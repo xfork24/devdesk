@@ -42,13 +42,13 @@ export function RuntimeApproval({
     }
   }
   return (
-    <article className="manager-interaction" aria-label="运行时工具审批">
-      <ManagerDisclosure className="manager-disclosure" open>
+    <article className="sd-manager-interaction" aria-label="运行时工具审批">
+      <ManagerDisclosure className="sd-manager-disclosure" open>
         <summary>
           <strong>运行时工具审批</strong>
-          <span className="manager-interaction-status">待审批</span>
+          <span className="sd-manager-interaction-status">待审批</span>
         </summary>
-        <div className="manager-disclosure-body">
+        <div className="sd-manager-disclosure-body">
           <p>{displayText(interaction.reason)}</p>
           {interaction.tool && <pre>{displayText(interaction.tool)}</pre>}
           <DiscussionLink

@@ -122,7 +122,7 @@ function History({ request, projectId, rootId, ownerId, revision }: Scope) {
   if (error) return <p role="alert">{displayText(error)}</p>;
   if (!page) return <p role="status">正在读取审批历史…</p>;
   return (
-    <div className="manager-disclosure-body">
+    <div className="sd-manager-disclosure-body">
       {page.records.length === 0 && <p>暂无已处理的决定。</p>}
       <ul aria-label="已处理的决定">
         {page.records.map((item) => (
@@ -189,7 +189,7 @@ export function ManagerDecisionHistory(scope: Scope) {
   const [opened, setOpened] = useState(false);
   return (
     <ManagerDisclosure
-      className="manager-disclosure"
+      className="sd-manager-disclosure"
       onToggle={(event) => setOpened(event.currentTarget.open)}
     >
       <summary>审批历史</summary>

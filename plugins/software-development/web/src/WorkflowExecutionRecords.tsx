@@ -83,7 +83,7 @@ function ExecutionReader({
             <p className="muted">没有额外记录；不能据此补充推断执行经过。</p>
           )}
           {value.facts.map((fact: Row) => (
-            <section key={fact.id} className="execution-fact">
+            <section key={fact.id} className="sd-execution-fact">
               <h4>{displayText(fact.name)}</h4>
               <p className="muted">
                 {displayText(fact.type)} ·{" "}
@@ -214,8 +214,8 @@ export function WorkflowExecutionRecords({
         审计视角：核对步骤的派发、人工决定、确认与工具回执。冻结输入在上下文页，会话消息在角色讨论页。
       </p>
       <ReadState {...state} />
-      <div className="reading-layout">
-        <nav className="reading-directory" aria-label="执行轮次目录">
+      <div className="sd-reading-layout">
+        <nav className="sd-reading-directory" aria-label="执行轮次目录">
           {instances.map((id) => (
             <section key={id}>
               <h4>

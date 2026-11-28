@@ -10,7 +10,13 @@
 // Build independence: this command needs the SDK artifact, the package directory, Node and
 // Python (with jsonschema) for the schema checks. It needs no kernel sources.
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import path from "node:path";
 import process from "node:process";
 import { Failure, loadSdk, negotiate, readJson } from "../lib/sdk.mjs";
@@ -29,30 +35,45 @@ const flag = (name) => process.argv.includes(name);
 // --asset DIR:PREFIX (repeatable) brings in what was built elsewhere. --strip ui removes the
 // presentation target and its files, for a runtime-only package.
 const assetOptions = () =>
-  process.argv.flatMap((argument, at) =>
-    argument === "--asset" ? [process.argv[at + 1]] : [],
-  ).map((given) => {
-    const split = given.lastIndexOf(":");
-    if (split <= 0) throw new Failure(`--asset 需要 目录:前缀 形式：${given}`);
-    return { directory: given.slice(0, split), prefix: given.slice(split + 1) };
-  });
-const stripped = () =>
-  ["ui"].filter((block) => flag(`--no-${block}`));
+  process.argv
+    .flatMap((argument, at) =>
+      argument === "--asset" ? [process.argv[at + 1]] : [],
+    )
+    .map((given) => {
+      const split = given.lastIndexOf(":");
+      if (split <= 0)
+        throw new Failure(`--asset 需要 目录:前缀 形式：${given}`);
+      return {
+        directory: given.slice(0, split),
+        prefix: given.slice(split + 1),
+      };
+    });
+const stripped = () => ["ui"].filter((block) => flag(`--no-${block}`));
 const [command, ...rest] = process.argv.slice(2);
-const positional = () => rest.find((argument, at) => !argument.startsWith("--") && !(at && rest[at - 1].startsWith("--")));
+const positional = () =>
+  rest.find(
+    (argument, at) =>
+      !argument.startsWith("--") && !(at && rest[at - 1].startsWith("--")),
+  );
 const ordered = (left, right) => (left < right ? -1 : left > right ? 1 : 0);
 
 // The schema checks run in one Python process; the SDK carries the same schemas the Host
 // validates a package with at install.
 const schemaChecks = (sdk, items) => {
-  const temporary = mkdtempSync(path.join(process.env.TEMPDIR ?? process.env.TMPDIR ?? "/tmp", "devdesk-domain-"));
+  const temporary = mkdtempSync(
+    path.join(
+      process.env.TEMPDIR ?? process.env.TMPDIR ?? "/tmp",
+      "devdesk-domain-",
+    ),
+  );
   try {
     const run = spawnSync(
       process.env.DEVDESK_PYTHON ?? "python3",
       [path.join(sdk.root, "lib", "validate.py"), sdk.schemas],
       { encoding: "utf8", timeout: 60_000, input: JSON.stringify(items) },
     );
-    if (run.error) throw new Failure(`无法运行 Schema 校验器：${run.error.message}`);
+    if (run.error)
+      throw new Failure(`无法运行 Schema 校验器：${run.error.message}`);
     if (run.status !== 0) throw new Failure(`Schema 校验器失败：${run.stderr}`);
     return JSON.parse(run.stdout);
   } finally {
@@ -64,21 +85,26 @@ const schemaChecks = (sdk, items) => {
 function toolsOf(assembled, sdk) {
   const tools = new Map(sdk.tools);
   for (const source of assembled.sources)
-    if (source.type === "tool") tools.set(`${source.identity}:${source.revision}`, source.data);
+    if (source.type === "tool")
+      tools.set(`${source.identity}:${source.revision}`, source.data);
   const references = new Set();
   const visit = (value) => {
     if (Array.isArray(value)) value.forEach(visit);
     else if (value && typeof value === "object")
       for (const [key, item] of Object.entries(value)) {
-        if (key === "tool_ref" && typeof item === "string") references.add(item);
+        if (key === "tool_ref" && typeof item === "string")
+          references.add(item);
         else if (["tools", "tool_refs"].includes(key) && Array.isArray(item))
-          item.forEach((tool) => typeof tool === "string" && references.add(tool));
+          item.forEach(
+            (tool) => typeof tool === "string" && references.add(tool),
+          );
         else visit(item);
       }
   };
   // A published tool is itself a candidate, not only a reference to one.
   for (const source of assembled.sources)
-    if (source.type === "tool") references.add(`${source.identity}:${source.revision}`);
+    if (source.type === "tool")
+      references.add(`${source.identity}:${source.revision}`);
   assembled.sources.forEach(visit);
   // A Set iterates in insertion order; sort so the messages are stable.
   return [...references]
@@ -94,7 +120,9 @@ function toolsOf(assembled, sdk) {
 function toolProblems(assembled, sdk) {
   const problems = [];
   const prefix = `${assembled.manifest.id}.`;
-  const handlers = new Set(Object.keys(assembled.manifest.runtime?.handlers ?? {}));
+  const handlers = new Set(
+    Object.keys(assembled.manifest.runtime?.handlers ?? {}),
+  );
   const groups = new Set(assembled.manifest.requires.extensions);
   const offered = new Set(
     sdk.catalog.extensions
@@ -103,23 +131,95 @@ function toolProblems(assembled, sdk) {
   );
   for (const [reference, data] of toolsOf(assembled, sdk)) {
     if (data.implementation === "domain") {
-      if (!data.qualified_name.startsWith(prefix) || !handlers.has(data.handler))
+      if (
+        !data.qualified_name.startsWith(prefix) ||
+        !handlers.has(data.handler)
+      )
         problems.push(
           `工具 ${reference} 需要本包命名空间下的名称和本包注册的处理器（${data.handler ?? "缺少 handler"}）`,
         );
     } else if (data.implementation === "platform") {
       if (!sdk.catalog.platform_handlers.includes(data.qualified_name))
-        problems.push(`领域包发布了本 Host 没有的平台处理器 ${data.qualified_name} 上的工具`);
+        problems.push(
+          `领域包发布了本 Host 没有的平台处理器 ${data.qualified_name} 上的工具`,
+        );
       if (
         offered.size &&
         !offered.has(data.qualified_name) &&
-        sdk.catalog.extensions.some((group) => group.handlers.includes(data.qualified_name))
+        sdk.catalog.extensions.some((group) =>
+          group.handlers.includes(data.qualified_name),
+        )
       )
         problems.push(
-          `平台工具 ${data.qualified_name} 由扩展组 ${sdk.catalog.extensions
-            .find((group) => group.handlers.includes(data.qualified_name))
-            ?.id} 提供，领域包没有声明依赖`,
+          `平台工具 ${data.qualified_name} 由扩展组 ${
+            sdk.catalog.extensions.find((group) =>
+              group.handlers.includes(data.qualified_name),
+            )?.id
+          } 提供，领域包没有声明依赖`,
         );
+    }
+  }
+  return problems;
+}
+
+// A package's styles reach the whole workbench, so each of its selectors must name a class
+// of the package's own: one carrying the prefix the manifest declares (Web SDK contract W6).
+// Checked here, where a build fails locally, rather than in the kernel.
+function selectorsOf(prelude) {
+  const parts = [];
+  let part = "";
+  let nested = 0;
+  for (const character of prelude) {
+    if ("([".includes(character)) nested += 1;
+    else if (")]".includes(character)) nested -= 1;
+    if (character === "," && !nested) {
+      parts.push(part);
+      part = "";
+    } else part += character;
+  }
+  parts.push(part);
+  return parts.map((item) => item.trim()).filter(Boolean);
+}
+
+function styleProblems(assembled) {
+  const ui = assembled.manifest.ui ?? {};
+  const styles = (ui.targets ?? []).flatMap((target) => target.styles ?? []);
+  if (!styles.length) return [];
+  const prefix = ui.style_prefix;
+  if (!prefix)
+    return ["目标声明了样式，包必须在 ui.style_prefix 声明其选择器的前缀"];
+  const own = new RegExp(`\\.${prefix}[a-z0-9][a-z0-9-]*`);
+  const problems = [];
+  for (const style of styles) {
+    const file = assembled.files.get(style);
+    if (!file) continue; // a runtime-only build strips the UI
+    const text = file.toString("utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+    const check = (prelude) => {
+      for (const selector of selectorsOf(prelude))
+        if (!own.test(selector))
+          problems.push(
+            `样式 ${style} 的选择器不带前缀 ${prefix}：${selector}`,
+          );
+    };
+    // Rule preludes at the top level and one block deep (a media query); keyframe
+    // steps and anything nested deeper take no class.
+    let depth = 0;
+    let buffer = "";
+    let media = false;
+    for (const character of text) {
+      if (character === "{") {
+        const prelude = buffer.trim().replace(/\s+/g, " ");
+        buffer = "";
+        if (!depth) {
+          if (/^@(media|supports|container)\b/.test(prelude)) media = true;
+          else check(prelude);
+        } else if (depth === 1 && media) check(prelude);
+        depth += 1;
+      } else if (character === "}") {
+        depth -= 1;
+        if (!depth) media = false;
+        buffer = "";
+      } else if (!depth || (depth === 1 && media)) buffer += character;
     }
   }
   return problems;
@@ -130,7 +230,10 @@ try {
     const id = positional();
     if (!id || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,139}$/.test(id))
       throw new Failure("init 需要一个包 ID（字母数字与 . _ -）");
-    const directory = path.resolve(rest.find((argument) => !argument.startsWith("--") && argument !== id) ?? id);
+    const directory = path.resolve(
+      rest.find((argument) => !argument.startsWith("--") && argument !== id) ??
+        id,
+    );
     if (existsSync(path.join(directory, "domain.json")))
       throw new Failure(`${directory} 已经是一个领域包`);
     mkdirSync(path.join(directory, "runtime"), { recursive: true });
@@ -168,7 +271,10 @@ try {
   } else if (command === "check" || command === "build") {
     const sdk = loadSdk({ flag: option("--sdk") });
     const directory = path.resolve(positional() ?? ".");
-    const assembled = assemble(directory, sdk, { assets: assetOptions(), strip: stripped() });
+    const assembled = assemble(directory, sdk, {
+      assets: assetOptions(),
+      strip: stripped(),
+    });
     // Format and protocol are answered before the schema, so a package written for another
     // generation learns what this SDK speaks instead of a list of schema errors.
     const problems = [];
@@ -181,34 +287,56 @@ try {
         `领域包协议 ${assembled.manifest.domain_protocol}；本 SDK 生成协议 ${sdk.catalog.domain_protocol}`,
       );
     const asked = [
-      { schema: "domain-package.schema.json", instance: assembled.manifest, label: "manifest" },
+      {
+        schema: "domain-package.schema.json",
+        instance: assembled.manifest,
+        label: "manifest",
+      },
     ];
     if (assembled.manifest.entity_types)
       asked.push({
         schema: "domain-entity-types.schema.json",
-        instance: JSON.parse(assembled.files.get(assembled.manifest.entity_types).toString("utf8")),
+        instance: JSON.parse(
+          assembled.files.get(assembled.manifest.entity_types).toString("utf8"),
+        ),
         label: "entity_types",
       });
-    if (assembled.declaredUsage && !deepEqual(assembled.usage, assembled.declaredUsage))
-      problems.push("catalog 的引用索引已过期；用 devdesk-domain check --write 刷新后重新构建");
-    for (const problem of schemaChecks(sdk, asked)) if (problem) problems.push(problem);
-    problems.push(...negotiate(sdk.catalog, assembled.manifest.requires), ...toolProblems(assembled, sdk));
+    if (
+      assembled.declaredUsage &&
+      !deepEqual(assembled.usage, assembled.declaredUsage)
+    )
+      problems.push(
+        "catalog 的引用索引已过期；用 devdesk-domain check --write 刷新后重新构建",
+      );
+    for (const problem of schemaChecks(sdk, asked))
+      if (problem) problems.push(problem);
+    problems.push(
+      ...negotiate(sdk.catalog, assembled.manifest.requires),
+      ...toolProblems(assembled, sdk),
+      ...styleProblems(assembled),
+    );
     if (problems.length) throw new Failure(`\n  - ${problems.join("\n  - ")}`);
     if (command === "check") {
       if (flag("--write") && assembled.declaredUsage) {
         const written = path.join(
           directory,
           "catalog",
-          readJson(path.join(directory, "catalog", "manifest.json")).usage_index,
+          readJson(path.join(directory, "catalog", "manifest.json"))
+            .usage_index,
         );
         writeFileSync(written, `${JSON.stringify(assembled.usage, null, 2)}\n`);
-        console.log(`devdesk-domain: 引用索引已刷新 ${path.relative(directory, written)}`);
+        console.log(
+          `devdesk-domain: 引用索引已刷新 ${path.relative(directory, written)}`,
+        );
       }
       console.log(
         `devdesk-domain: OK — ${assembled.sources.length} 个源定义，${assembled.manifest.requires.handlers.length} 个平台处理器，${assembled.manifest.requires.extensions.length} 个扩展组`,
       );
     } else {
-      const target = path.resolve(option("--out") ?? `${assembled.manifest.id}-${assembled.manifest.version}.zip`);
+      const target = path.resolve(
+        option("--out") ??
+          `${assembled.manifest.id}-${assembled.manifest.version}.zip`,
+      );
       const archive = zip(Object.fromEntries(assembled.files));
       writeFileSync(target, archive);
       console.log(
@@ -232,7 +360,9 @@ try {
     );
   }
 } catch (error) {
-  fail(error instanceof Failure ? error.message : (error.stack ?? String(error)));
+  fail(
+    error instanceof Failure ? error.message : (error.stack ?? String(error)),
+  );
 }
 
 function deepEqual(left, right) {

@@ -154,7 +154,7 @@ for (const nested of [false, true]) {
         featureFrame.getByRole("region", { name: "项目经理协作", exact: true }),
       ).toBeVisible();
       await expect(
-        featureFrame.locator(".manager-collaboration.panel"),
+        featureFrame.locator(".sd-manager-collaboration.panel"),
       ).toHaveCount(0);
       if (!nested)
         await expect(
@@ -176,7 +176,7 @@ for (const nested of [false, true]) {
         ).toHaveCount(0);
         await expect(
           page
-            .locator(".manager-child-flow")
+            .locator(".sd-manager-child-flow")
             .getByRole("article", { name: "确认需求", exact: true }),
         ).toHaveCount(1);
         await expect(
@@ -187,12 +187,12 @@ for (const nested of [false, true]) {
         ).toBeVisible();
         await expect(
           page
-            .locator(".manager-child-flow")
+            .locator(".sd-manager-child-flow")
             .getByRole("heading", { name: /^子流程 · Task开发/ }),
         ).toBeVisible();
-        await expect(page.locator(".manager-child-flow > summary")).toHaveCount(
-          0,
-        );
+        await expect(
+          page.locator(".sd-manager-child-flow > summary"),
+        ).toHaveCount(0);
       }
       await expect(
         featureFrame
@@ -202,7 +202,7 @@ for (const nested of [false, true]) {
       if (nested)
         await expect(
           page
-            .locator(".manager-child-flow")
+            .locator(".sd-manager-child-flow")
             .getByRole("region", { name: "项目经理协作", exact: true })
             .getByLabel("回复项目经理", { exact: true }),
         ).toBeVisible();
@@ -272,11 +272,11 @@ for (const nested of [false, true]) {
         // This backend-only project is absent from the GitHub workspace list.
         // Read the completed native transition before refreshing its scoped card.
         await page
-          .locator(".manager-child-flow")
+          .locator(".sd-manager-child-flow")
           .getByRole("button", { name: "刷新管理状态", exact: true })
           .click();
         const designCard = page
-          .locator(".manager-child-flow")
+          .locator(".sd-manager-child-flow")
           .getByRole("article", { name: "确认设计", exact: true });
         await designCard
           .getByRole("button", { name: "确认：确认设计", exact: true })
@@ -289,7 +289,7 @@ for (const nested of [false, true]) {
           name: "步骤 · 设计",
           exact: true,
         });
-        await design.locator("button.workflow-step-toggle").click();
+        await design.locator("button.sd-workflow-step-toggle").click();
         await design
           .getByRole("button", { name: "确认此版本结果", exact: true })
           .click();

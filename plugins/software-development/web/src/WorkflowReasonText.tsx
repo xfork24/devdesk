@@ -45,7 +45,7 @@ export function WorkflowReasonText({
   const complete = typeof body === "string";
   return (
     <>
-      <span className="workflow-reason-text">
+      <span className="sd-workflow-reason-text">
         {displayText(complete ? body : preview || "")}
         {truncated && !complete && preview ? "…" : ""}
       </span>

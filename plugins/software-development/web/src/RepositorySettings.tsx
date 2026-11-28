@@ -80,14 +80,17 @@ export function RepositorySettings({
     };
   }, [project.id, ready, request, refresh, captureFeedback, setError]);
   return (
-    <section className="panel repository-settings" aria-label="GitHub 仓库状态">
+    <section
+      className="panel sd-repository-settings"
+      aria-label="GitHub 仓库状态"
+    >
       <div className="panel-heading">
         <div>
           <h2>GitHub 仓库</h2>
         </div>
       </div>
       <div style={{ padding: 20 }}>
-        <p className="repository-connection-summary">
+        <p className="sd-repository-connection-summary">
           <a
             href={`https://github.com/${repository}`}
             target="_blank"

@@ -248,7 +248,7 @@ export function WorkflowInstanceView({
       block: "start",
     });
     element
-      .querySelector<HTMLButtonElement>(".workflow-stage-toggle")
+      .querySelector<HTMLButtonElement>(".sd-workflow-stage-toggle")
       ?.focus({ preventScroll: true });
     setStageNavigation(undefined);
   }, [stageNavigation, activeData, stepOffset, open]);
@@ -346,7 +346,7 @@ export function WorkflowInstanceView({
     if (!element) return;
     element.scrollIntoView({ block: "center" });
     element
-      .querySelector<HTMLButtonElement>(".workflow-step-toggle")
+      .querySelector<HTMLButtonElement>(".sd-workflow-step-toggle")
       ?.focus({ preventScroll: true });
   }, [target.execution_id, open]);
   async function act(method: string, payload: Row = {}, execution?: Row) {
@@ -416,7 +416,7 @@ export function WorkflowInstanceView({
     );
   return (
     <section
-      className={`panel workflow-instance${nested ? " workflow-instance-child" : ""}`}
+      className={`panel sd-workflow-instance${nested ? " sd-workflow-instance-child" : ""}`}
       aria-label={displayText(nested ? "子流程进度" : "当前工作流")}
     >
       <div className="panel-heading">
@@ -488,7 +488,7 @@ export function WorkflowInstanceView({
       {historical.loading && <ReadState {...historical} />}
       {historical.error && <ReadState {...historical} />}
       {historical.value?.record && (
-        <article className="workflow-step-runtime" aria-label="历史流程步骤">
+        <article className="sd-workflow-step-runtime" aria-label="历史流程步骤">
           <h4>
             {displayText(historical.value.record.step_name)} · 历史执行第{" "}
             {displayText(historical.value.record.round)} 轮
@@ -539,12 +539,12 @@ export function WorkflowInstanceView({
               if (element) stageElements.current.set(stage.key, element);
               else stageElements.current.delete(stage.key);
             }}
-            className={`workflow-stage-row status-${status.key}`}
+            className={`sd-workflow-stage-row sd-status-${status.key}`}
             key={stage.key}
           >
             <ActionButton
               type="button"
-              className="workflow-stage-toggle"
+              className="sd-workflow-stage-toggle"
               aria-expanded={stageOpen}
               onClick={() => toggle(stageKey, true)}
             >
@@ -556,9 +556,9 @@ export function WorkflowInstanceView({
               </span>
             </ActionButton>
             {stageOpen ? (
-              <div className="workflow-stage-body">
+              <div className="sd-workflow-stage-body">
                 {stage.description ? (
-                  <p className="muted workflow-reason-text">
+                  <p className="muted sd-workflow-reason-text">
                     {displayText(stage.description)}
                   </p>
                 ) : null}
@@ -593,17 +593,19 @@ export function WorkflowInstanceView({
                           : undefined
                       }
                       aria-label={displayText(`步骤 · ${definition.name}`)}
-                      className={`workflow-step-runtime status-${execution.status}`}
+                      className={`sd-workflow-step-runtime sd-status-${execution.status}`}
                     >
                       <ActionButton
                         type="button"
-                        className="workflow-step-toggle"
+                        className="sd-workflow-step-toggle"
                         aria-expanded={stepOpen}
                         onClick={() => toggle(stepKey)}
                       >
                         <ChevronRight aria-hidden="true" />
                         <strong>{displayText(definition.name)}</strong>
-                        <span className={`badge status-${execution.status}`}>
+                        <span
+                          className={`sd-badge sd-status-${execution.status}`}
+                        >
                           {displayText(
                             recovery?.status === "exhausted"
                               ? "重试额度已用完"
@@ -614,7 +616,7 @@ export function WorkflowInstanceView({
                           )}
                         </span>
                       </ActionButton>
-                      <p className="workflow-step-summary">
+                      <p className="sd-workflow-step-summary">
                         {displayText(
                           activeData?.actors?.[execution.id]?.name ||
                             definition.executor?.type ||
@@ -654,7 +656,7 @@ export function WorkflowInstanceView({
                               ? "alert"
                               : "status"
                           }
-                          className="workflow-step-summary"
+                          className="sd-workflow-step-summary"
                         >
                           {["unresolved", "conflicted"].includes(
                             execution.reconciliation.status,
@@ -697,7 +699,7 @@ export function WorkflowInstanceView({
                         </p>
                       )}
                       {stepOpen ? (
-                        <div className="workflow-step-body">
+                        <div className="sd-workflow-step-body">
                           {definition.confirmation === "human" &&
                             completion &&
                             execution.status === "waiting_confirmation" &&
@@ -710,7 +712,7 @@ export function WorkflowInstanceView({
                                       ? "本步骤验收未通过，需要先返工。"
                                       : "本步骤验收已通过，请核对产物并确认此版本，后续步骤将等待你的确认。"}
                                 </p>
-                                <div className="reading-links">
+                                <div className="sd-reading-links">
                                   {Object.entries(definition.inputs || {}).map(
                                     ([name, binding]) => {
                                       const source = (binding as Row).source;
@@ -935,7 +937,7 @@ export function WorkflowInstanceView({
                                     此步骤由项目经理自动接纳，无需人工确认；也可在此手动接纳当前结果。
                                   </p>
                                 )}
-                              <div className="workflow-step-inline-input">
+                              <div className="sd-workflow-step-inline-input">
                                 <label>
                                   {displayText(
                                     unmet
@@ -1009,10 +1011,10 @@ export function WorkflowInstanceView({
                             </p>
                           ) : null}
                           {children.map((child: Row) => (
-                            <div className="workflow-child" key={child.id}>
+                            <div className="sd-workflow-child" key={child.id}>
                               <ActionButton
                                 type="button"
-                                className="workflow-child-toggle"
+                                className="sd-workflow-child-toggle"
                                 aria-expanded={!!open[child.id]}
                                 aria-label={displayText(
                                   `子流程 · ${child.name} · ${stateLabels[child.data.status] || child.data.status} · ${open[child.id] ? "折叠" : "展开"}`,
@@ -1024,7 +1026,7 @@ export function WorkflowInstanceView({
                                   子流程 · {displayText(child.name)}
                                 </strong>
                                 <span
-                                  className={`badge status-${child.data.status}`}
+                                  className={`sd-badge sd-status-${child.data.status}`}
                                 >
                                   {displayText(
                                     stateLabels[child.data.status] ||
@@ -1033,7 +1035,7 @@ export function WorkflowInstanceView({
                                 </span>
                               </ActionButton>
                               {open[child.id] ? (
-                                <div className="workflow-inline-subflow">
+                                <div className="sd-workflow-inline-subflow">
                                   <WorkflowInstanceView
                                     nested
                                     target={target}

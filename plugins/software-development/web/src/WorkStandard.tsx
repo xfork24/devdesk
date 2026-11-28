@@ -70,13 +70,13 @@ function LazyWorkStandard(props: WorkStandardProps) {
   }
   const expanded = panels.standard || panels.authorization;
   return (
-    <div className="work-standard">
-      <div className="work-standard-toggles">
+    <div className="sd-work-standard">
+      <div className="sd-work-standard-toggles">
         {(["standard", "authorization"] as const).map((panel) => (
           <button
             key={panel}
             type="button"
-            className="work-standard-toggle"
+            className="sd-work-standard-toggle"
             aria-expanded={panels[panel]}
             aria-controls={`${panelId}-${panel}`}
             onClick={() => {
@@ -292,7 +292,7 @@ function WorkStandardEditor({
       ) : null}
       <section
         id={`${panelId}-standard`}
-        className="work-standard-content"
+        className="sd-work-standard-content"
         hidden={!panels.standard}
         aria-label="采用的规范内容"
       >
@@ -314,7 +314,7 @@ function WorkStandardEditor({
         </p>
         {!ended ? (
           <fieldset
-            className="work-standard-fields"
+            className="sd-work-standard-fields"
             disabled={!ready || !instance || busy}
           >
             <RevisionSelect
@@ -349,7 +349,7 @@ function WorkStandardEditor({
       </section>
       <section
         id={`${panelId}-authorization`}
-        className="work-standard-content"
+        className="sd-work-standard-content"
         hidden={!panels.authorization}
         aria-label="执行者与授权内容"
       >
@@ -366,7 +366,7 @@ function WorkStandardEditor({
           <p role="status">正在读取执行者…</p>
         ) : null}
         <fieldset
-          className="work-standard-fields"
+          className="sd-work-standard-fields"
           disabled={!ready || !instance || ended || busy}
         >
           {(requirements?.roles || []).map((role: Row) => (
@@ -399,7 +399,7 @@ function WorkStandardEditor({
         </fieldset>
       </section>
       {instance && !ended ? (
-        <div className="work-standard-actions">
+        <div className="sd-work-standard-actions">
           <label>
             规范切换原因
             <input

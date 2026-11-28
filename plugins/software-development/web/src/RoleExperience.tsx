@@ -154,7 +154,7 @@ export function RoleExperience({
   }
 
   const filters = (
-    <div className="role-experience-filters">
+    <div className="sd-role-experience-filters">
       <label>
         项目名称
         <input
@@ -209,11 +209,11 @@ export function RoleExperience({
   );
   return (
     <details
-      className="experience-panel"
+      className="sd-experience-panel"
       onToggle={(event) => setOpen(event.currentTarget.open)}
     >
       <summary>角色经验</summary>
-      <div className="agent-information-content">
+      <div className="sd-agent-information-content">
         {!roleId ? (
           <p>选择角色后查看经验。</p>
         ) : (
@@ -237,8 +237,8 @@ export function RoleExperience({
                   key={key}
                   className={
                     referenced
-                      ? "experience-entry referenced"
-                      : "experience-entry"
+                      ? "sd-experience-entry sd-referenced"
+                      : "sd-experience-entry"
                   }
                 >
                   <strong>{displayText(title)}</strong>
@@ -347,7 +347,7 @@ export function RoleExperience({
                   </div>
                   {open && (
                     <section
-                      className="notice experience-detail"
+                      className="notice sd-experience-detail"
                       aria-label="快照摘要"
                     >
                       {detailError ? (
@@ -471,7 +471,7 @@ function snapshotSummary(content: string): string {
       if (messages.length)
         return messages
           .map(
-            (event) => `**${event.kind === "user" ? "用户" : "Agent"}**
+            (event) => `**${event.kind === "sd-user" ? "用户" : "Agent"}**
 
 ${event.content}`,
           )

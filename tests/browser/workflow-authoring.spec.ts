@@ -426,7 +426,7 @@ test("Workflow 通用步骤保存发布并恢复草稿，执行确认绑定确�
     name: "当前工作流",
     exact: true,
   });
-  await executionView.locator(".workflow-step-toggle").first().click();
+  await executionView.locator(".sd-workflow-step-toggle").first().click();
   await expect(
     page.getByRole("button", { name: /确认范围 · 本地草稿/ }).first(),
   ).toBeVisible();

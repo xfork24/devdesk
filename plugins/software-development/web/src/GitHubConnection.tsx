@@ -77,10 +77,10 @@ export function GitHubConnection({ request }: { request: Request }) {
         <h2 id="github-connection-heading">GitHub 连接</h2>
       </div>
       <ActionForm
-        className="setting-row github-connection-form"
+        className="setting-row sd-github-connection-form"
         onSubmit={(event) => void act(event)}
       >
-        <div className="github-connection-row">
+        <div className="sd-github-connection-row">
           <p role="status">
             {connection
               ? [
@@ -110,8 +110,8 @@ export function GitHubConnection({ request }: { request: Request }) {
             </p>
           )}
         </div>
-        <div className="github-connection-row">
-          <label className="github-connection-token">
+        <div className="sd-github-connection-row">
+          <label className="sd-github-connection-token">
             <span>GitHub Token</span>
             <input
               type="password"

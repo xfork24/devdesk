@@ -55,8 +55,7 @@ export function createDomainConfig({ entry, webSdk, webKit, outDir }) {
         input: entry,
         external: (id) => shared.has(id),
         output: {
-          paths: (id) =>
-            id === kit || id === "@devdesk/web-kit" ? kit : sdk,
+          paths: (id) => (id === kit || id === "@devdesk/web-kit" ? kit : sdk),
           entryFileNames: "workbench.mjs",
           chunkFileNames: "chunks/[name]-[hash].mjs",
         },

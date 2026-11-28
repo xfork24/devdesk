@@ -57,7 +57,7 @@ export function ConversationContent({
     />
   );
   return (
-    <article className={`conversation-message ${event.kind}`}>
+    <article className={`sd-conversation-message ${event.kind}`}>
       <header>
         <strong>{displayText(kindNames[event.kind] || event.kind)}</strong>
         {event.time && (
@@ -71,7 +71,7 @@ export function ConversationContent({
         )}
       </header>
       <div
-        className="conversation-message-content"
+        className="sd-conversation-message-content"
         role="group"
         aria-label="消息内容"
       >

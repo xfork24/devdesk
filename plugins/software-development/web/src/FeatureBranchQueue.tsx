@@ -34,7 +34,7 @@ function BranchStatus({ status }: { status: string }) {
   const terminalLabel = terminalLabels[status];
   return (
     <span
-      className={`badge queue-branch-status status-${terminalLabel ? status : "running"}`}
+      className={`sd-badge sd-queue-branch-status sd-status-${terminalLabel ? status : "sd-running"}`}
     >
       {terminalLabel || "工作中"}
     </span>
@@ -55,7 +55,7 @@ function BranchToggle({
   return (
     <button
       type="button"
-      className="queue-branch-toggle"
+      className="sd-queue-branch-toggle"
       aria-label={displayText(`${open ? "折叠" : "展开"} ${label}`)}
       aria-expanded={open}
       aria-controls={controls}
@@ -68,11 +68,11 @@ function BranchToggle({
 
 function BranchName({ branch }: { branch?: string | null }) {
   return branch ? (
-    <code className="queue-branch-ref" title={branch}>
+    <code className="sd-queue-branch-ref" title={branch}>
       {displayText(branch)}
     </code>
   ) : (
-    <span className="queue-branch-ref">尚无分支记录</span>
+    <span className="sd-queue-branch-ref">尚无分支记录</span>
   );
 }
 
@@ -100,7 +100,7 @@ function FeatureBranches({
   const page: BranchPage | undefined = state.value as BranchPage | undefined;
   if (!page)
     return (
-      <li className="queue-branch-message">
+      <li className="sd-queue-branch-message">
         <ReadState {...state} />
       </li>
     );
@@ -108,15 +108,15 @@ function FeatureBranches({
   return (
     <>
       <li>
-        <div className="queue-branch-row">
+        <div className="sd-queue-branch-row">
           <GitPullRequest size={17} aria-hidden="true" />
-          <span className="queue-branch-label">
+          <span className="sd-queue-branch-label">
             <strong>Candidate 分支</strong>
             <BranchName branch={candidate?.branch} />
           </span>
           {source.github && candidate?.pull_request_number && (
             <a
-              className="queue-branch-pr"
+              className="sd-queue-branch-pr"
               href={`${source.github}/pull/${candidate.pull_request_number}`}
               target="_blank"
               rel="noreferrer"
@@ -128,7 +128,7 @@ function FeatureBranches({
         </div>
       </li>
       <li>
-        <div className="queue-branch-row">
+        <div className="sd-queue-branch-row">
           <BranchToggle
             label="Feature 分支的 Tasks"
             open={tasksOpen}
@@ -136,7 +136,7 @@ function FeatureBranches({
             toggle={() => setTasksOpen((open) => !open)}
           />
           <GitBranch size={17} aria-hidden="true" />
-          <span className="queue-branch-label">
+          <span className="sd-queue-branch-label">
             <strong>Feature 分支</strong>
             <BranchName branch={page.feature_branch} />
           </span>
@@ -147,9 +147,9 @@ function FeatureBranches({
             (tasks.length ? (
               tasks.map((task) => (
                 <li key={task.id}>
-                  <div className="queue-branch-row">
+                  <div className="sd-queue-branch-row">
                     <GitBranch size={16} aria-hidden="true" />
-                    <span className="queue-branch-label">
+                    <span className="sd-queue-branch-label">
                       <strong>{displayText(task.title)}</strong>
                       <BranchName branch={task.branch} />
                     </span>
@@ -158,10 +158,10 @@ function FeatureBranches({
                 </li>
               ))
             ) : (
-              <li className="queue-branch-message">暂无 Task</li>
+              <li className="sd-queue-branch-message">暂无 Task</li>
             ))}
           {tasksOpen && (offsets.length > 1 || nextOffset != null) && (
-            <li className="queue-branch-message queue-task-pagination">
+            <li className="sd-queue-branch-message sd-queue-task-pagination">
               <button
                 type="button"
                 disabled={offsets.length === 1}
@@ -202,7 +202,7 @@ function FeatureNode({
   const branchList = useId();
   return (
     <li>
-      <div className={`queue-branch-row${selected ? " selected" : ""}`}>
+      <div className={`sd-queue-branch-row${selected ? " selected" : ""}`}>
         <BranchToggle
           label={feature.title}
           open={open}
@@ -211,7 +211,7 @@ function FeatureNode({
         />
         <button
           type="button"
-          className="queue-feature-select"
+          className="sd-queue-feature-select"
           aria-pressed={selected}
           onClick={() => {
             select(feature.id);
@@ -254,9 +254,9 @@ export function FeatureBranchQueue({
     : "";
   const source = { projectId, github, request, revision };
   return (
-    <ul className="feature-branch-queue" aria-label="项目分支结构">
+    <ul className="sd-feature-branch-queue" aria-label="项目分支结构">
       <li>
-        <div className="queue-branch-row queue-mainline">
+        <div className="sd-queue-branch-row sd-queue-mainline">
           <GitBranch size={18} aria-hidden="true" />
           <strong>{displayText(mainline)}</strong>
           <span>主分支</span>

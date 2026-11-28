@@ -69,7 +69,7 @@ export function WorkflowStepInput({
   }
   return (
     <form
-      className="workflow-step-inline-input"
+      className="sd-workflow-step-inline-input"
       onSubmit={(event) => {
         event.preventDefault();
         if (!busy && !stale && ready && input.trim()) void submit();

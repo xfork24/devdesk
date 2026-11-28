@@ -417,7 +417,7 @@ export function ProjectManager({
             {displayText(issue)}
           </p>
         ))}
-        <div className="configuration-list project-list">
+        <div className="configuration-list sd-project-list">
           {projects.map((row) => (
             <ActionButton
               key={row.id}
@@ -530,7 +530,7 @@ export function ProjectManager({
             </div>
           </div>
           <ActionForm
-            className="project-configuration-form"
+            className="sd-project-configuration-form"
             onSubmit={(e) => {
               captureFeedback();
 
@@ -559,7 +559,7 @@ export function ProjectManager({
                 替换某个 Spec、Delivery 或 Workflow 的确切版本；该修订在此
                 Standard 中的所有引用同步生效。
               </p>
-              <div className="project-configuration-row">
+              <div className="sd-project-configuration-row">
                 <label>
                   规范类型
                   <ActionSelect
@@ -755,7 +755,7 @@ export function ProjectManager({
                 新建或编辑 Agent
               </a>
             </p>
-            <div className="project-configuration-row project-orchestration-fields">
+            <div className="sd-project-configuration-row project-orchestration-fields">
               <label>
                 默认调度模式
                 <ActionSelect
@@ -805,7 +805,7 @@ export function ProjectManager({
                 }
               />
               {orchestrationRoles.size > 0 && (
-                <div className="project-configuration-row project-orchestration-agent-fields">
+                <div className="sd-project-configuration-row sd-project-orchestration-agent-fields">
                   {[...orchestrationRoles].map(([roleId, role]) => {
                     const accepts = agentForRole(roleId);
                     return (
@@ -837,7 +837,7 @@ export function ProjectManager({
               <>
                 <h3>流程所需 Role → Agent</h3>
                 <div
-                  className="project-configuration-row project-role-bindings"
+                  className="sd-project-configuration-row project-role-bindings"
                   role="group"
                   aria-label="流程所需 Role → Agent"
                 >

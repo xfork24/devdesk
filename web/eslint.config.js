@@ -39,7 +39,14 @@ export default tseslint.config(
     rules: {
       "no-restricted-imports": [
         "error",
-        { patterns: [{ group: ["**/kit/**", "**/core/**"], message: "SDK 不依赖 kit 与 core" }] },
+        {
+          patterns: [
+            {
+              group: ["**/kit/**", "**/core/**"],
+              message: "SDK 不依赖 kit 与 core",
+            },
+          ],
+        },
       ],
     },
   },

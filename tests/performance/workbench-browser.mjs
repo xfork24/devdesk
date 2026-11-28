@@ -354,7 +354,7 @@ async function followups(page, index) {
       index,
       async () => {
         const settled = page
-          .locator(".manager-interaction summary")
+          .locator(".sd-manager-interaction summary")
           .filter({
             hasText: /已确认|已退回|已撤回|例外批准|已过期/,
           })

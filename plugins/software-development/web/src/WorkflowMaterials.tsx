@@ -144,7 +144,7 @@ export function WorkflowMaterials({
     );
   }
   return (
-    <section aria-label="工作流产物" className="workflow-materials">
+    <section aria-label="工作流产物" className="sd-workflow-materials">
       <div className="panel-heading">
         <div>
           <h3>材料目录</h3>
@@ -171,7 +171,7 @@ export function WorkflowMaterials({
         </p>
       )}
       <form
-        className="material-search"
+        className="sd-material-search"
         onSubmit={(e) => {
           e.preventDefault();
           setSearch(draft.trim());
@@ -190,8 +190,8 @@ export function WorkflowMaterials({
           搜索产物
         </ActionButton>
       </form>
-      <div className="reading-layout">
-        <nav className="reading-directory" aria-label="材料目录">
+      <div className="sd-reading-layout">
+        <nav className="sd-reading-directory" aria-label="材料目录">
           <ReadState {...state} />
           {state.value && (
             <p role="status">

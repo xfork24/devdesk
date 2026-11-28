@@ -28,8 +28,8 @@ export function WorkflowReferences({
     ? source.outputs
     : Object.entries(source.outputs || {}).map(([port, id]) => ({ id, port }));
   return (
-    <div className="workflow-references">
-      <nav className="reading-links" aria-label="关联视图">
+    <div className="sd-workflow-references">
+      <nav className="sd-reading-links" aria-label="关联视图">
         {stepExecution && current !== "overview" && (
           <ReadingLink
             detail="overview"

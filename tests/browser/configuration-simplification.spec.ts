@@ -531,7 +531,7 @@ test("流式回复只有一条消息，工具正文与技术回执在新标签�
     0,
   );
   const log = page.getByRole("log", { name: "讨论记录", exact: true });
-  const tools = log.locator(".conversation-message.tool");
+  const tools = log.locator(".sd-conversation-message.tool");
   await expect(tools).toHaveCount(5);
   await expect(tools.getByLabel("工具名称", { exact: true })).toHaveText([
     "webSearch",
@@ -681,7 +681,7 @@ test("流式回复只有一条消息，工具正文与技术回执在新标签�
     await raw.close();
   }
   const link = log
-    .locator(".conversation-message.assistant")
+    .locator(".sd-conversation-message.assistant")
     .first()
     .getByRole("link", { name: "原始事件 ↗", exact: true });
   await expect(link).toHaveAttribute("target", "_blank");

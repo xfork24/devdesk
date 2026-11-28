@@ -161,7 +161,7 @@ test("Standard 决定入口，项目覆盖保存来源与差异并在重载后�
     await expect(target.locator("option")).toHaveCount(available.total + 1);
   }
   const overrideBoxes = await panel
-    .locator("details .project-configuration-row select")
+    .locator("details .sd-project-configuration-row select")
     .evaluateAll((nodes) =>
       nodes.map((node) => node.getBoundingClientRect().y),
     );

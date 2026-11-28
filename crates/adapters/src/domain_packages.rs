@@ -101,6 +101,9 @@ impl CoreInput {
 struct Ui {
     contributions: String,
     targets: Vec<Target>,
+    /// The prefix every class selector of the package's stylesheets carries.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    style_prefix: Option<String>,
 }
 
 #[derive(Clone, Deserialize, Serialize)]

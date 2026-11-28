@@ -686,7 +686,7 @@ export function RoleConversation({
   }
   const references = acceptsExperience && experienceRefs.length > 0 && (
     <section
-      className="notice experience-references"
+      className="notice sd-experience-references"
       aria-label="当前讨论引用的经验"
     >
       <strong>当前讨论引用的经验</strong>
@@ -727,7 +727,7 @@ export function RoleConversation({
     } else projected.push({ ...event, source_events: [event] });
   }
   return (
-    <div className="panel conversation-panel">
+    <div className="panel sd-conversation-panel">
       <div className="panel-heading">
         <div>
           <h2>角色讨论</h2>
@@ -815,11 +815,11 @@ export function RoleConversation({
             ))}
           </ActionSelect>
         </label>
-        <div className="discussion-agent-info" aria-label="Agent信息">
+        <div className="sd-discussion-agent-info" aria-label="Agent信息">
           {composite && (
             <section aria-label="Agent能力">
               <h3>Agent能力</h3>
-              <div className="agent-information-content">
+              <div className="sd-agent-information-content">
                 <p>
                   {["model_ref", "harness_ref"]
                     .map((key) => {
@@ -829,7 +829,7 @@ export function RoleConversation({
                     .filter(Boolean)
                     .join(" · ")}
                 </p>
-                <div className="agent-capability-lists">
+                <div className="sd-agent-capability-lists">
                   {(
                     [
                       ["skills", "Skills"],
@@ -1242,7 +1242,7 @@ export function RoleConversation({
             </p>
           )}
           {references}
-          <div role="log" aria-label="讨论记录" className="conversation-log">
+          <div role="log" aria-label="讨论记录" className="sd-conversation-log">
             {projected
               .filter((event) => !turnId || event.turn_id === turnId)
               .map((e) => (

@@ -80,6 +80,11 @@
       "required": ["contributions", "targets"],
       "properties": {
         "contributions": { "$ref": "#/$defs/path" },
+        "style_prefix": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9]*-$",
+          "description": "Every class selector of the package's stylesheets carries this prefix; required by devdesk-domain check when a target declares styles."
+        },
         "targets": {
           "type": "array",
           "items": {

@@ -220,7 +220,7 @@ export function WorkflowProjectManager({
   const title = nested
     ? `子流程 · ${/^执行各 Task(?: · \d+)?$/.test(current.name) ? "Task开发" : current.name}`
     : `主工作流 · ${current.name === "默认 Feature 开发流程" ? "Feature开发" : current.name}`;
-  const cardClass = `panel manager-workflow-card ${nested ? "manager-child-flow" : "manager-workflow-summary"}`;
+  const cardClass = `panel sd-manager-workflow-card ${nested ? "sd-manager-child-flow" : "manager-workflow-summary"}`;
   if (!data) {
     return (
       <section
@@ -267,7 +267,7 @@ export function WorkflowProjectManager({
         <h3>
           {displayText(title)}
           {nested && pendingIds.size > 0 && (
-            <span className="manager-interaction-status">
+            <span className="sd-manager-interaction-status">
               {displayText(pendingIds.size)} 项待处理
             </span>
           )}
@@ -345,7 +345,7 @@ export function WorkflowProjectManager({
           {displayText(error)}
         </p>
       ) : null}
-      <section aria-label="当前工作进度" className="manager-progress">
+      <section aria-label="当前工作进度" className="sd-manager-progress">
         <h4>当前工作进度</h4>
         <p>
           流程状态：{displayText(stateLabels[runtime.status] || runtime.status)}
@@ -388,7 +388,7 @@ export function WorkflowProjectManager({
               </li>
             ))}
         </ul>
-        <p className="reading-links">
+        <p className="sd-reading-links">
           <ReadingLink
             detail="overview"
             projectId={projectId}
@@ -405,7 +405,7 @@ export function WorkflowProjectManager({
           </ReadingLink>
         </p>
       </section>
-      <section className="manager-standard" aria-label="流程规范">
+      <section className="sd-manager-standard" aria-label="流程规范">
         {runtime.configuration_truncated && !fullConfiguration ? (
           <ActionButton
             disabled={configurationLoading}
@@ -446,14 +446,14 @@ export function WorkflowProjectManager({
       </section>
       {!nested && unstartedTasks.length > 0 && (
         <details
-          className="manager-task-settings"
+          className="sd-manager-task-settings"
           onToggle={(event) => {
             if (event.currentTarget.open) setTaskConfigurationOpened(true);
           }}
         >
           <summary>待启动任务的规范配置</summary>
           {taskConfigurationOpened && (
-            <div className="task-grid">
+            <div className="sd-task-grid">
               {unstartedTasks.map((task) => (
                 <article key={task.id}>
                   <strong>{displayText(task.title)}</strong>
@@ -481,7 +481,7 @@ export function WorkflowProjectManager({
         refresh={refreshManagement}
       >
         <details
-          className="manager-history"
+          className="sd-manager-history"
           onToggle={(event) => {
             if (event.currentTarget.open && !history && !historyLoading) {
               void loadHistory();

@@ -219,7 +219,7 @@ function registerProject(
 
 function Badge({ value }: { value: string }) {
   return (
-    <span className={`badge status-${value}`}>
+    <span className={`sd-badge sd-status-${value}`}>
       {displayText(labels[value] || value)}
     </span>
   );
@@ -1186,8 +1186,8 @@ function App({
   ] as const;
   if (caps?.authentication_required)
     return (
-      <div className="setup">
-        <div className="setup-card">
+      <div className="sd-setup">
+        <div className="sd-setup-card">
           <div className="brand">
             <Layers3 />
             <strong>DevDesk</strong>
@@ -1209,8 +1209,8 @@ function App({
     );
   if (caps?.setup_required)
     return (
-      <div className="setup">
-        <div className="setup-card">
+      <div className="sd-setup">
+        <div className="sd-setup-card">
           <div className="brand">
             <Layers3 />
             <strong>DevDesk</strong>
@@ -1388,8 +1388,8 @@ function App({
           </ActionButton>
         ))}
       </nav>
-      <div className="sidebar-bottom">
-        <div className="runtime-dot" />
+      <div className="sd-sidebar-bottom">
+        <div className="sd-runtime-dot" />
         <div>
           <strong>
             {displayText(project ? "GitHub 项目" : "打开 GitHub 仓库")}
@@ -1488,20 +1488,20 @@ function App({
     <Layout navigation={navigation} overlay={overlay}>
       <>
         <header>
-          <div className="breadcrumb">
+          <div className="sd-breadcrumb">
             <FolderOpen size={15} />
             <span>{displayText(project?.title || "工作空间")}</span>
             <ChevronRight size={14} />
             <span>{displayText(f?.title || "总览")}</span>
           </div>
-          <div className="header-right">
+          <div className="sd-header-right">
             <span
-              className={`connection ${connection === "已连接" ? "online" : ""}`}
+              className={`sd-connection ${connection === "已连接" ? "sd-online" : ""}`}
             >
               <CircleDot size={12} />
               {displayText(connection)}
             </span>
-            <span className="repository-status">
+            <span className="sd-repository-status">
               {displayText(
                 project
                   ? repositoryReady
@@ -1516,9 +1516,9 @@ function App({
           scope={configurationScope}
           className={
             tab === "execution"
-              ? "execution-page"
+              ? "sd-execution-page"
               : tab === "settings"
-                ? "settings-page"
+                ? "sd-settings-page"
                 : undefined
           }
         >
@@ -1564,7 +1564,7 @@ function App({
             )}
           <div className="page-heading">
             <div>
-              <span className="eyebrow">ENGINEERING WORKSPACE</span>
+              <span className="sd-eyebrow">ENGINEERING WORKSPACE</span>
               <h1>{displayText(nav.find((n) => n[0] === tab)?.[1])}</h1>
               <p>
                 {displayText(
@@ -1618,9 +1618,9 @@ function App({
             </section>
           )}
           {data && repositoryReady && tab === "overview" && (
-            <div className="overview-grid">
+            <div className="sd-overview-grid">
               <section
-                className="panel feature-queue-panel"
+                className="panel sd-feature-queue-panel"
                 aria-labelledby="feature-queue-title"
               >
                 <div className="panel-heading">
@@ -1664,7 +1664,7 @@ function App({
                   hasMore={(featurePage + 1) * 50 < data.total_features}
                 />
               </section>
-              <aside className="metrics" aria-label="项目统计">
+              <aside className="sd-metrics" aria-label="项目统计">
                 <Metric
                   title="项目 Features"
                   value={data.summary?.features ?? data.total_features ?? 0}
@@ -1695,7 +1695,7 @@ function App({
             </div>
           )}
           {loadedData && tab === "execution" && (
-            <div className="feature-picker">
+            <div className="sd-feature-picker">
               <label>
                 当前 Feature
                 <ActionSelect
@@ -1781,7 +1781,11 @@ function App({
               }
             >
               {f && <h2>{displayText(f.title)}</h2>}
-              <div className="detail-tabs" role="tablist" aria-label="执行详情">
+              <div
+                className="sd-detail-tabs"
+                role="tablist"
+                aria-label="执行详情"
+              >
                 {executionTabs.map(([key, label]) => (
                   <ActionButton
                     key={key}
@@ -2137,7 +2141,7 @@ function App({
                   </p>
                 </div>
                 <ActionButton
-                  className="danger"
+                  className="sd-danger"
                   onClick={() =>
                     show({
                       title: "退出当前内核",
@@ -2172,12 +2176,12 @@ function Metric({
   onClick: () => void;
 }) {
   return (
-    <div className="metric-card">
-      <ActionButton className="metric" type="button" onClick={onClick}>
-        <span className="metric-icon" aria-hidden="true">
+    <div className="sd-metric-card">
+      <ActionButton className="sd-metric" type="button" onClick={onClick}>
+        <span className="sd-metric-icon" aria-hidden="true">
           {icon}
         </span>
-        <span className="metric-label">{title}</span>
+        <span className="sd-metric-label">{title}</span>
         <strong>{value.toString().padStart(2, "0")}</strong>
       </ActionButton>
     </div>
@@ -2309,16 +2313,16 @@ function CommandDialog({
       </label>
     );
   return (
-    <div className="modal-backdrop">
+    <div className="sd-modal-backdrop">
       <ActionForm
-        className="modal"
+        className="sd-modal"
         ref={formRef}
         role="dialog"
         aria-modal="true"
         aria-label={displayText(spec.title)}
         onSubmit={send}
       >
-        <div className="modal-heading">
+        <div className="sd-modal-heading">
           <h2>{displayText(spec.title)}</h2>
           <ActionButton
             type="button"
@@ -2344,7 +2348,7 @@ function CommandDialog({
             {spec.fields.filter((f) => f.advanced).map(renderField)}
           </details>
         )}
-        <div className="modal-actions">
+        <div className="sd-modal-actions">
           <ActionButton type="button" disabled={busy} onClick={close}>
             取消
           </ActionButton>
@@ -2414,16 +2418,16 @@ function Reader({
   const ref = useRef<HTMLElement>(null);
   useModalFocus(ref, close);
   return (
-    <div className="modal-backdrop" onClick={close}>
+    <div className="sd-modal-backdrop" onClick={close}>
       <section
-        className="modal reader"
+        className="sd-modal sd-reader"
         ref={ref}
         role="dialog"
         aria-modal="true"
         aria-label={displayText(title)}
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="modal-heading">
+        <div className="sd-modal-heading">
           <h2>{displayText(title)}</h2>
           <ActionButton aria-label="关闭" onClick={close}>
             <X size={18} />

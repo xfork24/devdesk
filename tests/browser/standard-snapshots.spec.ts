@@ -520,7 +520,7 @@ test("同一 Feature 的 Task 实际采用不同 Standard 且切换保留执行�
     page.getByRole("region", { name: "项目经理协作", exact: true }),
   ).toBeVisible();
   const card = page
-    .locator(".task-grid article")
+    .locator(".sd-task-grid article")
     .filter({ has: page.getByText("Task B", { exact: true }) });
   await page.getByText("待启动任务的规范配置", { exact: true }).click();
   await card.getByRole("button", { name: "采用的规范", exact: true }).click();
@@ -584,9 +584,9 @@ test("同一 Feature 的 Task 实际采用不同 Standard 且切换保留执行�
   const oldOutput = old.view.outputs[old.execution.outputs.result];
   expect(oldOutput.value.inputs.marker).toBe("B");
   await page.reload();
-  await expect(page.locator(".task-grid article")).toHaveCount(0);
+  await expect(page.locator(".sd-task-grid article")).toHaveCount(0);
   const updatedCard = page.locator(
-    `.manager-child-flow[data-instance-id="${childB.id}"]`,
+    `.sd-manager-child-flow[data-instance-id="${childB.id}"]`,
   );
   await updatedCard
     .getByRole("button", { name: "采用的规范", exact: true })

@@ -329,11 +329,11 @@ test("在工作总览展开分支并选择 Feature，在执行工作台显式启
   await expect(
     page.getByRole("tablist", { name: "执行详情" }).getByRole("tab"),
   ).toHaveText(["项目经理", "工作流程", "材料", "上下文", "执行记录"]);
-  await expect(page.locator(".work-standard")).toBeVisible();
+  await expect(page.locator(".sd-work-standard")).toBeVisible();
   expect(submitted).toBeUndefined();
   await page.getByRole("tab", { name: "工作流程", exact: true }).click();
   await expect(start).toHaveCount(0);
-  await expect(page.locator(".work-standard")).toHaveCount(0);
+  await expect(page.locator(".sd-work-standard")).toHaveCount(0);
   await page.getByRole("button", { name: "工作总览", exact: true }).click();
   await page.getByRole("button", { name: "执行与交付", exact: true }).click();
   await expect(

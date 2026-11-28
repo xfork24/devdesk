@@ -80,7 +80,7 @@ export function ManagerInteraction({
   );
   return (
     <article
-      className="manager-interaction"
+      className="sd-manager-interaction"
       aria-label={displayText(interaction.title || "待决定的操作")}
     >
       {!settled && original && original.basis !== basis && (
@@ -92,14 +92,14 @@ export function ManagerInteraction({
         </p>
       )}
       <ManagerDisclosure
-        className="manager-disclosure"
+        className="sd-manager-disclosure"
         open={expanded || status === "pending" || awaitingInput}
       >
         <summary>
           <strong>
             {displayText(interaction.title || "此历史请求尚未记录完整材料说明")}
           </strong>
-          <span className="manager-interaction-status">
+          <span className="sd-manager-interaction-status">
             {displayText(
               awaitingInput
                 ? "待补充信息"
@@ -119,7 +119,7 @@ export function ManagerInteraction({
             )}
           </span>
         </summary>
-        <div className="manager-disclosure-body">
+        <div className="sd-manager-disclosure-body">
           {interaction.source_label && (
             <p className="muted">
               所属流程与步骤：{displayText(interaction.source_label)}
@@ -129,7 +129,7 @@ export function ManagerInteraction({
           {typeof interaction.supplemental_input === "string" && (
             <details>
               <summary>拟转交的补充输入（原文）</summary>
-              <p className="manager-feedback-text">
+              <p className="sd-manager-feedback-text">
                 {interaction.supplemental_input}
               </p>
             </details>
@@ -138,7 +138,7 @@ export function ManagerInteraction({
             <section aria-label="用户反馈">
               <h5>用户反馈</h5>
               {feedback.map((reply) => (
-                <p key={reply.id} className="manager-feedback-text">
+                <p key={reply.id} className="sd-manager-feedback-text">
                   {reply.input}
                 </p>
               ))}

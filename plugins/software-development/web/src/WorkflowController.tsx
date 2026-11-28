@@ -601,7 +601,7 @@ export function WorkflowController({
       aria-label={displayText(
         workspaceOnly ? "项目经理工作台" : "项目经理协作",
       )}
-      className={embedded ? "manager-collaboration" : "panel"}
+      className={embedded ? "sd-manager-collaboration" : "panel"}
     >
       <h3>{displayText(workspaceOnly ? "项目经理工作台" : "项目经理协作")}</h3>
       {!workspaceOnly && (
@@ -630,7 +630,7 @@ export function WorkflowController({
         )}
       {waiting.length > 0 && (
         <section
-          className="manager-blockers"
+          className="sd-manager-blockers"
           aria-label="当前阻塞点"
           aria-live="polite"
         >
@@ -667,7 +667,7 @@ export function WorkflowController({
               return (
                 <li key={item.execution_id}>
                   <ManagerDisclosure
-                    className="manager-disclosure"
+                    className="sd-manager-disclosure"
                     open={[
                       "waiting_input",
                       "failed",
@@ -698,7 +698,7 @@ export function WorkflowController({
                         )}
                       </strong>
                     </summary>
-                    <div className="manager-disclosure-body">
+                    <div className="sd-manager-disclosure-body">
                       <p>
                         <WorkflowReasonText
                           request={request}
@@ -853,7 +853,7 @@ export function WorkflowController({
       {workspaceOnly && (
         <details open>
           <summary>工作台配置与沟通</summary>
-          <div className="manager-configuration-row">
+          <div className="sd-manager-configuration-row">
             <RevisionSelect
               label={
                 workspaceOnly ? "工作台 Agent 精确修订" : "经理 Agent 精确修订"
@@ -1005,12 +1005,12 @@ export function WorkflowController({
         />
       )}
       {!!data?.messages?.length && (
-        <ManagerDisclosure className="manager-disclosure manager-log">
+        <ManagerDisclosure className="sd-manager-disclosure sd-manager-log">
           <summary>
             <strong>项目经理日志</strong>
             <span>{displayText(data.messages.length)} 条</span>
           </summary>
-          <div className="manager-disclosure-body">
+          <div className="sd-manager-disclosure-body">
             {data.messages
               .slice()
               .reverse()
@@ -1070,7 +1070,7 @@ export function WorkflowPlanChanges(
   };
   return (
     <details
-      className={props.embedded ? "manager-plan-changes" : "panel"}
+      className={props.embedded ? "sd-manager-plan-changes" : "panel"}
       onToggle={(event) => {
         if (event.currentTarget.open && !activated && !props.readOnly) {
           setActivated(true);

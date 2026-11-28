@@ -2,7 +2,14 @@
 // catalogs store, and init, check and build produce what the Host installs.
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -13,8 +20,9 @@ const run = promisify(execFile);
 const repo = fileURLToPath(new URL("../..", import.meta.url));
 const sdk = path.join(repo, "sdk", "domain");
 // The schema checks need jsonschema; the checkout's virtualenv carries it.
-const python = process.env.DEVDESK_PYTHON
-  ?? (existsSync(path.join(repo, ".venv/bin/python3"))
+const python =
+  process.env.DEVDESK_PYTHON ??
+  (existsSync(path.join(repo, ".venv/bin/python3"))
     ? path.join(repo, ".venv/bin/python3")
     : "python3");
 
@@ -49,14 +57,19 @@ test("init, check and build produce a package the catalog negotiates", async () 
     const out = path.join(directory, "try-shop.zip");
     await cli(["build", pack, "--sdk", sdk, "--out", out]);
     const { unzip } = await import("../../sdk/domain/lib/zip.mjs");
-    const manifest = JSON.parse(unzip(readFileSync(out))["manifest.json"].toString("utf8"));
+    const manifest = JSON.parse(
+      unzip(readFileSync(out))["manifest.json"].toString("utf8"),
+    );
     assert.equal(manifest.format, 2);
     assert.equal(manifest.domain_protocol, 2);
     assert.deepEqual(manifest.requires.handlers, []);
     // A second build is byte-for-byte the same archive.
     const again = path.join(directory, "again.zip");
     await cli(["build", pack, "--sdk", sdk, "--out", again]);
-    assert.ok(readFileSync(out).equals(readFileSync(again)), "the build is not reproducible");
+    assert.ok(
+      readFileSync(out).equals(readFileSync(again)),
+      "the build is not reproducible",
+    );
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
@@ -121,6 +134,83 @@ test("check refuses a domain tool that names a handler the package does not regi
       path.join(pack, "runtime", "worker.mjs"),
       `export const handlers = {\n  "try-shop.ping": () => ({ pong: 1 }),\n  "try-shop.missing": () => ({ allowed: true }),\n};\n`,
     );
+    await cli(["check", pack, "--sdk", sdk]);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test("check requires every selector of a package's styles to carry its declared prefix", async () => {
+  const directory = mkdtempSync(path.join(os.tmpdir(), "devdesk-sdk-test-"));
+  try {
+    const pack = path.join(directory, "styled-shop");
+    await cli(["init", "styled-shop", pack]);
+    mkdirSync(path.join(pack, "ui", "web"), { recursive: true });
+    writeFileSync(
+      path.join(pack, "ui", "web", "shop.mjs"),
+      "export const Counter = () => null;\n",
+    );
+    writeFileSync(
+      path.join(pack, "ui", "contributions.json"),
+      `${JSON.stringify(
+        [
+          {
+            id: "styled-shop.counter",
+            title: "Counter",
+            kind: "page",
+            context: "project",
+            query: "query.nothing",
+            inputs: [],
+            fields: [],
+          },
+        ],
+        null,
+        2,
+      )}\n`,
+    );
+    const domain = path.join(pack, "domain.json");
+    const declared = JSON.parse(readFileSync(domain, "utf8"));
+    const styled = {
+      ...declared,
+      ui: {
+        contributions: "ui/contributions.json",
+        style_prefix: "shop-",
+        targets: [
+          {
+            renderer: "web.react",
+            sdk: 1,
+            styles: ["ui/web/shop.css"],
+            bindings: [
+              {
+                contribution: "styled-shop.counter",
+                entry: "ui/web/shop.mjs",
+                export: "Counter",
+              },
+            ],
+          },
+        ],
+      },
+    };
+    const write = (value) =>
+      writeFileSync(domain, `${JSON.stringify(value, null, 2)}\n`);
+    const stylesheet = path.join(pack, "ui", "web", "shop.css");
+    write(styled);
+    writeFileSync(
+      stylesheet,
+      ".shop-counter > button { color: red; }\n@media (max-width: 1px) { .shop-counter, .plain { gap: 0; } }\n",
+    );
+    // The second selector of a rule is checked as strictly as the first.
+    await assert.rejects(
+      cli(["check", pack, "--sdk", sdk]),
+      /选择器不带前缀 shop-：.plain/,
+    );
+    // Without the prefix declared, styles are refused outright.
+    const { style_prefix, ...unprefixed } = styled.ui;
+    write({ ...styled, ui: unprefixed });
+    await assert.rejects(cli(["check", pack, "--sdk", sdk]), /ui.style_prefix/);
+    // A shared class is allowed next to the package's own; the own one must be there.
+    write(styled);
+    writeFileSync(stylesheet, ".panel .shop-counter { gap: 0; }\n");
     await cli(["check", pack, "--sdk", sdk]);
   } finally {
     rmSync(directory, { recursive: true, force: true });

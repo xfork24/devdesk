@@ -692,17 +692,16 @@ test("经理页刷新只展开当前待处理交互，历史折叠后仍可查�
   }
   async function expectDefaultDisclosure() {
     await expect(
-      scope.locator("details.manager-disclosure"),
+      scope.locator("details.sd-manager-disclosure"),
     ).not.toHaveAttribute("open");
     await expect(
-      copy.locator("details.manager-disclosure"),
+      copy.locator("details.sd-manager-disclosure"),
     ).not.toHaveAttribute("open");
-    await expect(current.locator("details.manager-disclosure")).toHaveAttribute(
-      "open",
-      "",
-    );
     await expect(
-      unanswered.locator("details.manager-disclosure"),
+      current.locator("details.sd-manager-disclosure"),
+    ).toHaveAttribute("open", "");
+    await expect(
+      unanswered.locator("details.sd-manager-disclosure"),
     ).toHaveAttribute("open", "");
   }
   async function openFeedback() {
@@ -926,7 +925,7 @@ test("manager scopes child confirmations and tool approvals, with errors beside 
     return route.fulfill({ json: { jsonrpc: "2.0", id: call.id, result } });
   });
   await page.goto(url);
-  const childPanel = page.locator(".manager-child-flow");
+  const childPanel = page.locator(".sd-manager-child-flow");
   await expect(childPanel).toBeVisible();
   await expect(childPanel.locator(":scope > summary")).toHaveCount(0);
   const mainCollaboration = page
@@ -964,11 +963,11 @@ test("manager scopes child confirmations and tool approvals, with errors beside 
       .click();
     for (const history of [rootHistory, childHistory])
       await expect(
-        history.locator("details.manager-disclosure"),
+        history.locator("details.sd-manager-disclosure"),
       ).not.toHaveAttribute("open");
     for (const current of [pending, runtime])
       await expect(
-        current.locator("details.manager-disclosure"),
+        current.locator("details.sd-manager-disclosure"),
       ).toHaveAttribute("open", "");
     await expect(
       pending.getByLabel("意见或修改要求", { exact: true }),
@@ -993,14 +992,14 @@ test("manager scopes child confirmations and tool approvals, with errors beside 
       exact: true,
     }),
   ).toHaveAttribute("href", /session_id=shared-manager-session/);
-  await expect(childCollaboration.locator(".manager-log")).not.toHaveAttribute(
-    "open",
-  );
-  await childCollaboration.locator(".manager-log > summary").click();
+  await expect(
+    childCollaboration.locator(".sd-manager-log"),
+  ).not.toHaveAttribute("open");
+  await childCollaboration.locator(".sd-manager-log > summary").click();
   await expect(
     childCollaboration.getByText("已同步当前流程进度", { exact: true }),
   ).toBeVisible();
-  const log = childCollaboration.locator(".manager-log");
+  const log = childCollaboration.locator(".sd-manager-log");
   await expect(log.locator(".notice")).toHaveCount(2);
   await expect(log.getByText("正在核对任务交付与后续执行计划…")).toBeVisible();
   const fullLog = log.getByRole("link", { name: "查看完整日志", exact: true });
@@ -1385,7 +1384,7 @@ test("manager shows the current blocker without scheduling configuration at desk
   await expect(
     manager
       .getByRole("region", { name: "当前阻塞点" })
-      .locator(".workflow-reason-text"),
+      .locator(".sd-workflow-reason-text"),
   ).toHaveText(reason);
   await expect(
     manager.getByText("调度与经理管理", { exact: true }),
@@ -1393,7 +1392,7 @@ test("manager shows the current blocker without scheduling configuration at desk
   await expect(manager.getByLabel("切换调度模式", { exact: true })).toHaveCount(
     0,
   );
-  await expect(manager.locator(".manager-configuration-row")).toHaveCount(0);
+  await expect(manager.locator(".sd-manager-configuration-row")).toHaveCount(0);
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(manager.getByLabel("回复项目经理", { exact: true })).toHaveCount(
     1,
@@ -1599,7 +1598,7 @@ test("Agent 模式在经理页展示步骤人工确认并保留失败结果给�
   await inputCard
     .getByText("拟转交的补充输入（原文）", { exact: true })
     .click();
-  await expect(inputCard.locator(".manager-feedback-text")).toHaveText(
+  await expect(inputCard.locator(".sd-manager-feedback-text")).toHaveText(
     "原报告：<script>保留原始文本</script>\n不得改写为通过。",
   );
   await expect(inputCard.locator("script")).toHaveCount(0);
@@ -1801,7 +1800,7 @@ for (const failure of ["catalog", "defaults"] as const) {
     await page.goto(url);
     const standard = page
       .getByRole("region", { name: "流程规范", exact: true })
-      .locator(".work-standard");
+      .locator(".sd-work-standard");
     await standard
       .getByRole("button", { name: "采用的规范", exact: true })
       .click();
@@ -1833,7 +1832,7 @@ test("a timed-out adopted configuration can be read again using its diagnostic I
   await page.goto(url);
   const panel = page
     .getByRole("region", { name: "流程规范", exact: true })
-    .locator(".work-standard");
+    .locator(".sd-work-standard");
   const open = panel.getByRole("button", { name: "采用的规范", exact: true });
   await expect(open).toBeVisible();
   await page.evaluate(() => {
@@ -1866,7 +1865,7 @@ test("Standard and authorization open independently on one row without compariso
   await page.goto(url);
   const standard = page
     .getByRole("region", { name: "流程规范", exact: true })
-    .locator(".work-standard");
+    .locator(".sd-work-standard");
   const adopted = standard.getByRole("button", {
     name: "采用的规范",
     exact: true,
@@ -2649,7 +2648,7 @@ test("workflow approval keeps its original draft versions and command identity a
   await expect(
     runtime.getByRole("heading", { name: "流程状态 5" }),
   ).toBeVisible();
-  await runtime.locator(".workflow-step-toggle").click();
+  await runtime.locator(".sd-workflow-step-toggle").click();
   const reason = runtime.getByLabel("手动批准理由（必填）");
   await reason.fill("基于最初产物的决定");
   revision = 9;
@@ -2829,8 +2828,8 @@ test("parallel supplemental inputs retain separate drafts and original control v
   ).toBeVisible();
   const first = runtime.getByRole("article", { name: "步骤 · first" });
   const second = runtime.getByRole("article", { name: "步骤 · second" });
-  await first.locator(".workflow-step-toggle").click();
-  await second.locator(".workflow-step-toggle").click();
+  await first.locator(".sd-workflow-step-toggle").click();
+  await second.locator(".sd-workflow-step-toggle").click();
   await first.getByLabel("补充本次任务").fill("第一步输入");
   await expect(second.getByLabel("补充本次任务")).toHaveValue("");
   await second.getByLabel("补充本次任务").fill("第二步输入");
@@ -3098,7 +3097,7 @@ test("folded work configuration is lazy and Standard apply keeps its original re
   ).toBeVisible();
   expect(workReads).toBe(0);
   expect(fullReads).toBe(0);
-  const standard = manager.locator(".work-standard").first();
+  const standard = manager.locator(".sd-work-standard").first();
   await standard
     .getByRole("button", { name: "采用的规范", exact: true })
     .click();
@@ -3239,7 +3238,7 @@ test("阶段卡片跨页加载并展开对应步骤后滚动定位", async ({ pa
   const runtime = page.getByRole("region", { name: "当前工作流", exact: true });
   const progress = runtime.getByRole("list", { name: "执行阶段进度" });
   const lastStage = runtime
-    .locator(".workflow-stage-toggle")
+    .locator(".sd-workflow-stage-toggle")
     .filter({ hasText: "交付阶段" });
   await lastStage.click();
   await expect(lastStage).toHaveAttribute("aria-expanded", "false");
@@ -3259,7 +3258,7 @@ test("阶段卡片跨页加载并展开对应步骤后滚动定位", async ({ pa
     .getByRole("button", { name: "跳转到阶段：前置阶段", exact: true })
     .click();
   const firstStage = runtime
-    .locator(".workflow-stage-toggle")
+    .locator(".sd-workflow-stage-toggle")
     .filter({ hasText: "前置阶段" });
   await expect(firstStage).toBeFocused();
   await expect(firstStage).toBeInViewport();
@@ -3378,7 +3377,7 @@ test("reconciliation shows its asynchronous failure beside the original executio
     page.getByText("最后确认阶段说明。", { exact: false }),
   ).toBeVisible();
   expect(reasonReads).toBe(0);
-  await execution.locator(".workflow-step-toggle").click();
+  await execution.locator(".sd-workflow-step-toggle").click();
   await expect(
     execution.getByText("保留原执行尾部的说明。", { exact: false }),
   ).toBeVisible();
@@ -3477,7 +3476,7 @@ test("workflow overview opens stage progress and bounded step actions together",
   }
   const progress = page.getByRole("list", { name: "执行阶段进度" });
   await expect(progress.getByRole("listitem")).toHaveCount(7);
-  await expect(progress.locator(".workflow-stage-arrow")).toHaveCount(6);
+  await expect(progress.locator(".sd-workflow-stage-arrow")).toHaveCount(6);
   await expect(page.getByRole("alert")).toHaveCount(0);
   const tops = await progress
     .getByRole("listitem")

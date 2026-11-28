@@ -67,20 +67,20 @@ export function WorkflowStageProgress({
       ? data
       : undefined;
   return (
-    <section className="workflow-progress-summary" aria-label="阶段进度">
+    <section className="sd-workflow-progress-summary" aria-label="阶段进度">
       <p role="status">
         {current
           ? `${current.counts.completed} / ${current.counts.total} 步骤已完成`
           : "正在读取阶段进度…"}
       </p>
-      <ol className="workflow-progress-stages" aria-label="执行阶段进度">
+      <ol className="sd-workflow-progress-stages" aria-label="执行阶段进度">
         {current?.stages.map((stage, index) => {
           const status = stageStatus(stage.counts);
           return (
-            <li className="workflow-progress-stage" key={stage.key}>
+            <li className="sd-workflow-progress-stage" key={stage.key}>
               <button
                 type="button"
-                className={`workflow-stage-row workflow-stage-progress status-${status.key}`}
+                className={`sd-workflow-stage-row sd-workflow-stage-progress sd-status-${status.key}`}
                 aria-controls={`workflow-stage-${record.id}-${stage.key}`}
                 aria-label={`跳转到阶段：${stage.name}`}
                 onClick={() => onStageSelect(stage.key, stage.counts.total)}
@@ -92,7 +92,7 @@ export function WorkflowStageProgress({
               </button>
               {index < current.stages.length - 1 && (
                 <ArrowRight
-                  className="workflow-stage-arrow"
+                  className="sd-workflow-stage-arrow"
                   aria-hidden="true"
                 />
               )}
