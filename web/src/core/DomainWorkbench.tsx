@@ -12,9 +12,8 @@ import {
   type FormEvent,
   type ReactNode,
 } from "react";
-import { DomainProvider } from "../sdk/domain-sdk";
+import { DomainProvider } from "../sdk/context";
 import {
-  FolderMinus,
   History,
   LayoutDashboard,
   Library,
@@ -30,7 +29,7 @@ import type {
   DomainContext,
   DomainDestination,
   DomainRoute,
-} from "../sdk/domain-sdk";
+} from "../sdk/context";
 import { RpcError } from "../sdk/rpc-types";
 import { version } from "../../package.json";
 
@@ -83,12 +82,6 @@ const supportedTarget = (directory?: Directory) =>
     ({ sdk, kit }) =>
       sdk === WEB_SDK_MAJOR && (kit === undefined || kit === WEB_KIT_RELEASE),
   );
-const DomainStorageSettings = lazy(() =>
-  import("../sdk/DomainStorageSettings").then(({ DomainStorageSettings }) => ({
-    default: DomainStorageSettings,
-  })),
-);
-
 async function rpc<T>(
   method: string,
   params: Data = {},
@@ -147,57 +140,6 @@ function clearProjectRoute(url: URL, tab = url.searchParams.get("tab")) {
   url.search = next.toString();
   history.replaceState(null, "", url);
   window.dispatchEvent(new PopStateEvent("popstate"));
-}
-
-function DomainProjectRemoval({
-  epoch,
-  project,
-}: {
-  epoch: number;
-  project: string;
-}) {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  return (
-    <span className="domain-project-removal">
-      <ActionButton
-        type="button"
-        disabled={busy}
-        title="从工作台列表移除，保留项目数据"
-        onClick={async () => {
-          const current = new URLSearchParams(location.search);
-          setBusy(true);
-          setError("");
-          try {
-            await rpc("domain.project.remove", {
-              epoch,
-              project_id: project,
-              command_id: crypto.randomUUID(),
-            });
-            const url = new URL(location.href);
-            if (
-              url.searchParams.get("view") === current.get("view") &&
-              url.searchParams.get("tab") === current.get("tab") &&
-              (url.searchParams.get("project_id") ?? project) === project
-            ) {
-              clearProjectRoute(url, "overview");
-            }
-          } catch (failure) {
-            setError(message(failure));
-          } finally {
-            setBusy(false);
-          }
-        }}
-      >
-        <FolderMinus size={15} aria-hidden="true" /> 移除项目
-      </ActionButton>
-      {error && (
-        <span className="error" role="alert">
-          {error}
-        </span>
-      )}
-    </span>
-  );
 }
 
 class PageBoundary extends Component<
@@ -726,18 +668,6 @@ export function AppRoot() {
   const [auth, setAuth] = useState(false);
   const [needsDataset, setNeedsDataset] = useState(false);
   const [busy, setBusy] = useState(false);
-  // Any project of the domain can be removed; the Host refuses while something runs in it.
-  const projectAction = useCallback(
-    (project: string) =>
-      directory ? (
-        <DomainProjectRemoval
-          key={project}
-          epoch={directory.epoch}
-          project={project}
-        />
-      ) : null,
-    [directory],
-  );
   const refresh = useCallback(async () => {
     const [next, installed] = await Promise.all([
       rpc<Directory>("query.domain.active"),
@@ -878,17 +808,6 @@ export function AppRoot() {
     );
   return (
     <WorkbenchLayout
-      domainProjectAction={contribution ? projectAction : undefined}
-      domainSettings={
-        directory?.active && contribution ? (
-          <Suspense fallback={null}>
-            <DomainStorageSettings
-              key={directory.epoch}
-              epoch={directory.epoch}
-            />
-          </Suspense>
-        ) : undefined
-      }
       navigation={
         <nav aria-label="工作台管理">
           <ActionButton

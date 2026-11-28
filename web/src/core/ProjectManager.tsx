@@ -1,5 +1,8 @@
 import { displayText } from "../sdk/display-text";
-import { useReadRequest, ignoreCancelledRefresh } from "../sdk/use-read-request";
+import {
+  useReadRequest,
+  ignoreCancelledRefresh,
+} from "../sdk/use-read-request";
 import { ActionButton, ActionForm, ActionSelect } from "../sdk/ActionFeedback";
 import { useActionFeedback } from "../sdk/action-feedback";
 import { ProjectIntegrationBindings } from "../kit/ProjectIntegrationBindings";
@@ -11,6 +14,7 @@ import {
 } from "../kit/configuration-state";
 import { RevisionSelect } from "../kit/configuration-ui";
 import { type Row, type Request } from "../sdk/rpc-types";
+import { DomainProjectActions } from "../sdk/slots";
 
 const isHarnessProfile = (row: Row) =>
   row.type === "permission_profile" && row.data?.target_kind === "harness";
@@ -860,11 +864,11 @@ export function ProjectManager({
             )}
             <ActionButton
               className="primary"
-              data-domain-project-save
               disabled={busy || !requirements || !preview}
             >
               保存项目配置
             </ActionButton>
+            <DomainProjectActions />
           </ActionForm>
         </section>
       )}

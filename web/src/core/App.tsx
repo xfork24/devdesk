@@ -1,6 +1,7 @@
 import { standaloneRequest } from "../sdk/workbench-request";
 import { DomainLayout, WorkbenchLayout } from "../sdk/workbench-layout";
-import type { DomainContext } from "../sdk/domain-sdk";
+import type { DomainContext } from "../sdk/context";
+import { DomainStorageSection, ProjectSelector } from "../sdk/domain-sdk";
 import { displayText, shortId as short } from "../sdk/display-text";
 import { WorkflowExecutionRecords } from "../kit/WorkflowExecutionRecords";
 import { WorkflowContexts } from "../kit/WorkflowContexts";
@@ -1289,29 +1290,41 @@ function App({
       </div>
     );
   const Layout = domain ? DomainLayout : WorkbenchLayout;
-  const navigation = (
-    <>
-      <div className="project-selector">
-        <span>当前项目</span>
-        <ActionSelect
-          aria-label="当前项目"
-          value={projectId}
-          disabled={busy}
-          onChange={(e) => openProject(e.target.value)}
-        >
-          <option value="">
-            {projects.length === 0 ? "尚无项目" : "选择项目"}
-          </option>
-          {projectOptions.map((p) => (
-            <option key={p.id} value={p.id}>
-              {displayText(p.title)}
-            </option>
-          ))}
-        </ActionSelect>
+  const projectSelector = domain ? (
+    // The package's selection is the core's project state; its create entry stays here.
+    <ProjectSelector
+      create={
         <ActionButton aria-label="打开 GitHub 项目" onClick={createProject}>
           <Plus size={16} />
         </ActionButton>
-      </div>
+      }
+    />
+  ) : (
+    <div className="project-selector">
+      <span>当前项目</span>
+      <ActionSelect
+        aria-label="当前项目"
+        value={projectId}
+        disabled={busy}
+        onChange={(e) => openProject(e.target.value)}
+      >
+        <option value="">
+          {projects.length === 0 ? "尚无项目" : "选择项目"}
+        </option>
+        {projectOptions.map((p) => (
+          <option key={p.id} value={p.id}>
+            {displayText(p.title)}
+          </option>
+        ))}
+      </ActionSelect>
+      <ActionButton aria-label="打开 GitHub 项目" onClick={createProject}>
+        <Plus size={16} />
+      </ActionButton>
+    </div>
+  );
+  const navigation = (
+    <>
+      {projectSelector}
       {(data?.total_projects || 0) > 50 && (
         <Pagination
           page={projectPage}
@@ -2006,7 +2019,7 @@ function App({
           )}
           {data && tab === "settings" && (
             <>
-              <section className="panel" data-domain-storage-outlet="">
+              <section className="panel">
                 <div className="panel-heading">
                   <h2>数据与运行</h2>
                   <span className="muted">按需准备运行环境</span>
@@ -2062,6 +2075,7 @@ function App({
                     </div>
                   </div>
                 )}
+                {domain && <DomainStorageSection />}
               </section>
               <GitHubConnection request={rpc} />
               <RuntimeSettings

@@ -601,7 +601,8 @@ try {
     await Promise.all([page, second].map((tab) => projectOption(tab).waitFor({ state: "attached" })));
     const removed = page.waitForResponse((response) =>
       response.request().postDataJSON()?.method === "domain.project.remove");
-    const projectActions = page.locator(".action-control").filter({
+    // The removal slot renders beside the save button in the page's own form.
+    const projectActions = page.locator("form").filter({
       has: page.getByRole("button", { name: "保存项目配置", exact: true }),
     });
     await projectActions.getByRole("button", { name: "移除项目", exact: true }).click();
@@ -609,8 +610,9 @@ try {
     assert.equal((await removalReply.json()).result?.id, project);
     await Promise.all([page, second].map((tab) =>
       tab.waitForURL((url) => !url.searchParams.has("project_id"))));
-    await page.waitForURL((url) => url.searchParams.get("tab") === "overview");
-    await page.getByRole("heading", { name: "工作总览", exact: true }).waitFor();
+    // The removal slot clears the project and the page keeps its view: the
+    // projects page now lists what is left.
+    await page.getByRole("heading", { name: "项目管理", exact: true }).waitFor();
     await projectCard(second, retainedRepository).waitFor();
     await projectCard(second).waitFor({ state: "detached" });
     await Promise.all([page, second].map((tab) => projectOption(tab).waitFor({ state: "detached" })));

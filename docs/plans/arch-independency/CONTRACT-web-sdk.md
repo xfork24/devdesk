@@ -152,7 +152,30 @@ export function Settings() {
 
 ## 5. 设计令牌
 
-SDK 文档化一组以 `--devdesk-` 开头的 CSS 自定义属性，覆盖颜色、间距、圆角和字号。它们从核心现有样式中的重复取值提取，首批只保证领域页面实际需要用到的那些。领域样式只能引用令牌，不复制核心的具体数值。
+SDK 文档化一组以 `--devdesk-` 开头的 CSS 自定义属性，覆盖颜色、间距、圆角和字号。它们从核心现有样式中的重复取值提取，首批只保证领域页面实际需要用到的那些。领域样式只能引用令牌，不复制核心的具体数值。核心样式表在 `:root` 上定义它们，领域页面随核心样式表取得。
+
+首批令牌（W-6，取值为改造时核心样式的原值；近似的散落值在后续批次并入）：
+
+| 类别 | 令牌 | 值 |
+|---|---|---|
+| 文本 | `--devdesk-text` | `#263148` |
+| | `--devdesk-text-muted` | `#5b657a` |
+| | `--devdesk-text-faint` | `#787d89` |
+| 面与边 | `--devdesk-border` | `#dce1ea` |
+| | `--devdesk-border-soft` | `#e2e7ef` |
+| | `--devdesk-surface` | `#fff` |
+| | `--devdesk-surface-sunken` | `#edf0f5` |
+| 强调 | `--devdesk-accent` | `#7161c5` |
+| | `--devdesk-accent-strong` | `#6051b1` |
+| | `--devdesk-accent-soft` | `#f0eefc` |
+| 状态 | `--devdesk-status-success` | `#40866c` |
+| | `--devdesk-status-warning` | `#d79d3d` |
+| | `--devdesk-status-danger` | `#bb675f` |
+| 圆角 | `--devdesk-radius-s` ~ `-2xl` | `4px`、`6px`、`8px`、`10px`、`12px` |
+| 字号 | `--devdesk-font-xs` ~ `-l` | `10px`、`11px`、`12px`、`13px`（正文 14px 是根字号） |
+| 间距 | `--devdesk-space-1` ~ `-9` | `4px`、`5px`、`6px`、`7px`、`8px`、`10px`、`12px`、`16px`、`20px` |
+
+领域自己的配色（软件开发的分支队列紫色、状态色、连线色）不是核心的取值，保留在领域样式表里，不进令牌。
 
 ## 6. Web Core 的内部结构
 

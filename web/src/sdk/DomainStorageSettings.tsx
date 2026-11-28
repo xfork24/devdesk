@@ -1,6 +1,7 @@
 import { useEffect, useId, useState } from "react";
 import { ActionButton, ActionForm } from "./ActionFeedback";
-import { standaloneRequest as request } from "./workbench-request";
+import { standaloneRequest } from "./workbench-request";
+import type { Request } from "./rpc-types";
 
 type StorageSettings = {
   package_id: string;
@@ -11,7 +12,13 @@ type StorageSettings = {
   project_roots: { data_root: string; projects: number }[];
 };
 
-export function DomainStorageSettings({ epoch }: { epoch: number }) {
+export function DomainStorageSettings({
+  epoch,
+  request = standaloneRequest,
+}: {
+  epoch: number;
+  request?: Request;
+}) {
   const formId = useId();
   const [settings, setSettings] = useState<StorageSettings>();
   const [busy, setBusy] = useState(false);
@@ -30,14 +37,10 @@ export function DomainStorageSettings({ epoch }: { epoch: number }) {
       },
     );
     return () => controller.abort();
-  }, [epoch]);
+  }, [epoch, request]);
 
   return (
-    <section
-      className="setting-row"
-      data-domain-storage-row=""
-      aria-label="领域数据目录设置"
-    >
+    <section className="setting-row" aria-label="领域数据目录设置">
       <div>
         <h3>领域数据目录</h3>
         {settings && <code>{settings.package_id}</code>}

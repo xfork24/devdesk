@@ -8,8 +8,8 @@
   padding: 0;
 }
 .feature-branch-queue {
-  padding: 12px clamp(8px, 2vw, 20px);
-  --branch-indent: clamp(12px, 2vw, 22px);
+  padding: var(--devdesk-space-7) clamp(var(--devdesk-space-5), 2vw, var(--devdesk-space-9));
+  --branch-indent: clamp(var(--devdesk-space-7), 2vw, 22px);
   --branch-line: #dce2ed;
 }
 .feature-branch-queue ul {
@@ -41,10 +41,10 @@
 .queue-branch-row {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--devdesk-space-5);
   min-height: 40px;
-  padding: 4px 7px;
-  border-radius: 6px;
+  padding: var(--devdesk-space-1) var(--devdesk-space-4);
+  border-radius: var(--devdesk-radius-m);
 }
 .queue-branch-row.selected {
   background: #f3f0fb;
@@ -55,8 +55,8 @@
   color: #7865b5;
 }
 .queue-mainline > span {
-  color: #626d83;
-  font-size: 12px;
+  color: var(--devdesk-text-muted);
+  font-size: var(--devdesk-font-m);
 }
 .queue-branch-toggle,
 .queue-feature-select {
@@ -65,7 +65,7 @@
 }
 .queue-branch-toggle {
   flex: none;
-  padding: 6px 4px;
+  padding: var(--devdesk-space-3) var(--devdesk-space-1);
 }
 .queue-branch-toggle[aria-expanded="true"] > svg {
   transform: rotate(90deg);
@@ -77,7 +77,7 @@
   text-align: start;
   white-space: normal;
   overflow-wrap: anywhere;
-  padding: 5px 4px;
+  padding: var(--devdesk-space-2) var(--devdesk-space-1);
 }
 .queue-branch-label {
   flex: 1;
@@ -86,17 +86,17 @@
 }
 .queue-branch-label strong,
 .queue-feature-select strong {
-  font-size: 13px;
+  font-size: var(--devdesk-font-l);
   font-weight: 600;
 }
 .queue-branch-ref {
   display: block;
-  color: #616d84;
-  font-size: 11px;
+  color: var(--devdesk-text-muted);
+  font-size: var(--devdesk-font-s);
 }
 .queue-branch-pr {
   color: #6250a7;
-  font-size: 11px;
+  font-size: var(--devdesk-font-s);
   white-space: nowrap;
 }
 .queue-branch-status.status-completed {
@@ -107,9 +107,9 @@
 }
 .queue-branch-message {
   min-height: 40px;
-  padding: 8px;
-  color: #616d84;
-  font-size: 12px;
+  padding: var(--devdesk-space-5);
+  color: var(--devdesk-text-muted);
+  font-size: var(--devdesk-font-m);
 }
 .queue-branch-message p {
   margin: 0;
@@ -117,13 +117,13 @@
 .queue-task-pagination {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: var(--devdesk-space-3);
 }
 .repository-connection-summary {
   display: flex;
   align-items: baseline;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: var(--devdesk-space-3);
 }
 .repository-settings > .panel-heading {
   border-bottom: 0;
@@ -131,13 +131,13 @@
 .setting-row.github-connection-form {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 12px;
+  gap: var(--devdesk-space-7);
 }
 .github-connection-row {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px 16px;
+  gap: var(--devdesk-space-5) var(--devdesk-space-8);
 }
 .github-connection-row > .action-control > button {
   margin-inline-start: auto;
@@ -164,8 +164,8 @@
 .role-experience-filters {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
-  gap: 10px 20px;
-  margin: 12px 0;
+  gap: var(--devdesk-space-6) var(--devdesk-space-9);
+  margin: var(--devdesk-space-7) 0;
 }
 :root .role-experience-filters > label:has(> input),
 :root .role-experience-filters > label > input {
