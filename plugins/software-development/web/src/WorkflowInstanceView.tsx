@@ -1,17 +1,22 @@
-import { displayText } from "../sdk/display-text";
+import {
+  type Request,
+  Row,
+  displayText,
+  ActionButton,
+  useActionFeedback,
+} from "@devdesk/web-sdk";
+
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRuntimeRefresh } from "./useRuntimeRefresh";
 import { ChevronRight } from "lucide-react";
-import { ActionButton } from "../sdk/ActionFeedback";
-import { useActionFeedback } from "../sdk/action-feedback";
-import { type Request, type Row } from "../sdk/rpc-types";
-import { ReadingLink, ReadState } from "./reading";
+
+import { ReadingLink, ReadState } from "@devdesk/web-kit";
 import { WorkflowStepInput } from "./WorkflowStepInput";
 import { WorkflowReasonText } from "./WorkflowReasonText";
 import { WorkflowReferences } from "./WorkflowReferences";
 import { WorkflowStageProgress } from "./WorkflowStageProgress";
-import { useReading } from "./reading-state";
-import { materialTitle } from "./workflow-material";
+import { useReading } from "@devdesk/web-kit";
+import { materialTitle } from "@devdesk/web-kit";
 
 type Props = {
   nested?: boolean;

@@ -23,7 +23,7 @@ import {
 import { ActionButton, ActionForm } from "../sdk/ActionFeedback";
 import { WorkbenchLayout } from "../sdk/workbench-layout";
 import { createRequest } from "../sdk/workbench-request";
-import { KernelAuthentication } from "./KernelConnection";
+import { KernelAuthentication } from "../kit/KernelConnection";
 import type {
   Data,
   DomainContext,

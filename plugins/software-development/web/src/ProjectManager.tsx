@@ -1,20 +1,24 @@
-import { displayText } from "../sdk/display-text";
 import {
+  type Row,
+  Request,
+  displayText,
   useReadRequest,
   ignoreCancelledRefresh,
-} from "../sdk/use-read-request";
-import { ActionButton, ActionForm, ActionSelect } from "../sdk/ActionFeedback";
-import { useActionFeedback } from "../sdk/action-feedback";
-import { ProjectIntegrationBindings } from "../kit/ProjectIntegrationBindings";
-import { useCallback, useEffect, useRef, useState } from "react";
+  ActionButton,
+  ActionForm,
+  ActionSelect,
+  useActionFeedback,
+  DomainProjectActions,
+} from "@devdesk/web-sdk";
 import {
   decodeConfigurationIndex,
   loadCatalogWithStandardHistory,
   useDraft,
-} from "../kit/configuration-state";
-import { RevisionSelect } from "../kit/configuration-ui";
-import { type Row, type Request } from "../sdk/rpc-types";
-import { DomainProjectActions } from "../sdk/slots";
+  RevisionSelect,
+} from "@devdesk/web-kit";
+
+import { ProjectIntegrationBindings } from "./ProjectIntegrationBindings";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 const isHarnessProfile = (row: Row) =>
   row.type === "permission_profile" && row.data?.target_kind === "harness";
@@ -658,7 +662,7 @@ export function ProjectManager({
                 {testSummary?.independent_runner === "python_unittest"
                   ? "Python unittest"
                   : "Node test"}
-                {" · "}回归入口：
+                {" · "} 回归入口：
                 {testCommand ||
                   (testFiles
                     ? `测试文件（${testFiles}）`

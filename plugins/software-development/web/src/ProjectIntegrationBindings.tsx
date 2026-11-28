@@ -1,10 +1,15 @@
-import { displayText } from "../sdk/display-text";
-import { ActionButton } from "../sdk/ActionFeedback";
-import { useActionFeedback } from "../sdk/action-feedback";
+import {
+  type Request,
+  Row,
+  displayText,
+  ActionButton,
+  useActionFeedback,
+} from "@devdesk/web-sdk";
+
 import { useCallback, useEffect, useState } from "react";
-import { latest } from "./configuration-state";
-import { RevisionSelect } from "./configuration-ui";
-import { type Request, type Row } from "../sdk/rpc-types";
+import { latest } from "@devdesk/web-kit";
+import { RevisionSelect } from "@devdesk/web-kit";
+
 export function ProjectIntegrationBindings({
   request,
   project,

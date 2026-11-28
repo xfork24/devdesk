@@ -1,9 +1,9 @@
 import { useId, useState } from "react";
 import { ChevronRight, GitBranch, GitPullRequest, Layers3 } from "lucide-react";
-import { displayText } from "../sdk/display-text";
-import { ReadState } from "./reading";
-import { useReading } from "./reading-state";
-import type { Request } from "../sdk/rpc-types";
+import { type Request, displayText } from "@devdesk/web-sdk";
+
+import { ReadState } from "@devdesk/web-kit";
+import { useReading } from "@devdesk/web-kit";
 
 export type FeatureQueueItem = { id: string; title: string; status: string };
 type BranchPage = {

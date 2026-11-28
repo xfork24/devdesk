@@ -1,8 +1,8 @@
 import { useCallback, useRef, useState } from "react";
 import { ArrowRight } from "lucide-react";
-import { ActionButton } from "../sdk/ActionFeedback";
+import { type Request, Row, ActionButton } from "@devdesk/web-sdk";
+
 import { useRuntimeRefresh } from "./useRuntimeRefresh";
-import type { Request, Row } from "../sdk/rpc-types";
 
 type Counts = {
   total: number;

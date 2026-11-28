@@ -1,7 +1,8 @@
-import { displayText } from "../sdk/display-text";
-import { DiscussionLink, ReadingLink } from "./reading";
-import type { Row } from "../sdk/rpc-types";
-import { materialTitle } from "./workflow-material";
+import { type Row, displayText } from "@devdesk/web-sdk";
+
+import { DiscussionLink, ReadingLink } from "@devdesk/web-kit";
+
+import { materialTitle } from "@devdesk/web-kit";
 
 export function WorkflowReferences({
   source,

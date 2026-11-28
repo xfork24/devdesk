@@ -1,8 +1,8 @@
 import { WorkflowInstanceView } from "./WorkflowInstanceView";
 import { WorkflowProjectManager } from "./WorkflowProjectManager";
-import { ReadState } from "./reading";
-import { useReading } from "./reading-state";
-import type { Request, Row } from "../sdk/rpc-types";
+import { ReadState } from "@devdesk/web-kit";
+import { useReading } from "@devdesk/web-kit";
+import { type Request, Row } from "@devdesk/web-sdk";
 
 export function WorkflowScope({
   projectId,

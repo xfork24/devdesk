@@ -1,11 +1,11 @@
-import { displayText } from "../sdk/display-text";
-import { materialTitle } from "./workflow-material";
+import { type Row, displayText, ActionButton } from "@devdesk/web-sdk";
+
+import { materialTitle } from "@devdesk/web-kit";
 import { useState } from "react";
-import { ActionButton } from "../sdk/ActionFeedback";
+
 import { ManagerDisclosure } from "./ManagerDisclosure";
-import { MarkdownPreview } from "./configuration-ui";
-import { ReadingLink } from "./reading";
-import type { Row } from "../sdk/rpc-types";
+import { MarkdownPreview } from "@devdesk/web-kit";
+import { ReadingLink } from "@devdesk/web-kit";
 
 type Props = {
   interaction: Row;

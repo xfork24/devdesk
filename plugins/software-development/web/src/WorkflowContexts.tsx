@@ -1,13 +1,13 @@
-import { displayText } from "../sdk/display-text";
-import { type Request, type Row } from "../sdk/rpc-types";
-import { AgentTaskView } from "./WorkflowTaskPreview";
-import { RawJsonLink, ReadState, ReadableValue } from "./reading";
+import { type Request, Row, displayText } from "@devdesk/web-sdk";
+
+import { AgentTaskView } from "@devdesk/web-kit";
+import { RawJsonLink, ReadState, ReadableValue } from "@devdesk/web-kit";
 import {
   useReading,
   navigateReading,
   executionUrl,
   readingKeys,
-} from "./reading-state";
+} from "@devdesk/web-kit";
 import { useState } from "react";
 import { WorkflowReferences } from "./WorkflowReferences";
 

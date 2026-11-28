@@ -1,7 +1,11 @@
-import { displayText } from "../sdk/display-text";
-import { ActionButton } from "../sdk/ActionFeedback";
-import { useActionFeedback } from "../sdk/action-feedback";
-import { type Request, type Row } from "../sdk/rpc-types";
+import {
+  type Request,
+  Row,
+  displayText,
+  ActionButton,
+  useActionFeedback,
+} from "@devdesk/web-sdk";
+
 import { useEffect, useState } from "react";
 const operationLabels: Record<string, string> = {
   prepared: "等待接入",

@@ -12,7 +12,9 @@
       ],
       "react": ["../../web/node_modules/@types/react"],
       "react/*": ["../../web/node_modules/@types/react/*"],
-      "react-dom/*": ["../../web/node_modules/@types/react-dom/*"]
+      "react-dom/*": ["../../web/node_modules/@types/react-dom/*"],
+      "@devdesk/web-sdk": ["../../web/src/sdk/domain-sdk.ts"],
+      "@devdesk/web-kit": ["../../web/src/kit/kit-main.ts"]
     }
   },
   "include": ["./**/*.ts", "./**/*.tsx", "../fixtures/workbench"]

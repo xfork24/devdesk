@@ -1,5 +1,6 @@
 /target/
 /web/node_modules/
+/plugins/*/web/node_modules
 /web/dist/
 /data*/
 /.devdesk-storage-backups/

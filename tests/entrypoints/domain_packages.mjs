@@ -29,7 +29,6 @@ try {
   const manuscriptZip = path.join(tmp, "manuscript.zip");
   const softwareZip = packagedSoftware ?? path.join(tmp, "software-development.zip");
   if (!packagedSoftware) {
-    await execFile("npm", ["--prefix", path.join(root, "web"), "run", "build:software"]);
     await execFile("python3", [path.join(root, "plugins/software-development/build.py"), softwareZip]);
   }
   const digests = await Promise.all([gitZip, manuscriptZip, softwareZip].map(async (file) =>

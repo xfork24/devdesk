@@ -1,7 +1,4 @@
 {
   "core-to-domain": [],
-  "domain-to-core": [
-    "plugins/software-development/web/entry.tsx -> web/src/core/App",
-    "plugins/software-development/web/entry.tsx -> web/src/sdk/domain-sdk"
-  ]
+  "domain-to-core": []
 }

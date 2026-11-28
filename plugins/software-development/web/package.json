@@ -1,0 +1,21 @@
+{
+  "name": "@devdesk/software-development-web",
+  "version": "0.6.0",
+  "private": true,
+  "type": "module",
+  "//": "The software package's UI. Its dependencies are the Web Core entries (kept external by the build) and the same third-party packages the core carries; a checkout shares web/node_modules through a node_modules symlink, an SDK-only build installs its own.",
+  "scripts": {
+    "build": "vite build"
+  },
+  "dependencies": {
+    "lucide-react": "^0.468.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "typescript": "~5.9.0",
+    "vite": "^7.0.0"
+  }
+}

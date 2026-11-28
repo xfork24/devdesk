@@ -1,9 +1,8 @@
 import { useState } from "react";
-import { displayText } from "../sdk/display-text";
-import { ActionButton } from "../sdk/ActionFeedback";
+import { type Request, Row, displayText, ActionButton } from "@devdesk/web-sdk";
+
 import { ManagerDisclosure } from "./ManagerDisclosure";
-import { DiscussionLink } from "./reading";
-import type { Request, Row } from "../sdk/rpc-types";
+import { DiscussionLink } from "@devdesk/web-kit";
 
 export function RuntimeApproval({
   request,

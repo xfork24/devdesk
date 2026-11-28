@@ -1,4 +1,12 @@
-import { displayText } from "../sdk/display-text";
+import {
+  type Request,
+  Row,
+  displayText,
+  runtimeDisplayKey,
+  ActionButton,
+  deferPage,
+} from "@devdesk/web-sdk";
+
 import {
   useCallback,
   useContext,
@@ -9,16 +17,13 @@ import {
 } from "react";
 import { ManagerDisclosureContext } from "./manager-disclosure-state";
 import { useRuntimeRefresh } from "./useRuntimeRefresh";
-import { runtimeDisplayKey } from "../sdk/runtime-state";
-import { ActionButton } from "../sdk/ActionFeedback";
-import { deferPage } from "../sdk/deferred-page";
+
 import {
   WorkflowController,
   WorkflowPlanChanges,
   type WorkflowCollaboration,
 } from "./WorkflowController";
-import { ReadingLink, RawJsonLink } from "./reading";
-import { type Request, type Row } from "../sdk/rpc-types";
+import { ReadingLink, RawJsonLink } from "@devdesk/web-kit";
 
 const { Page: WorkStandard } = deferPage(() =>
   import("./WorkStandard").then((module) => module.WorkStandard),

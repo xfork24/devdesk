@@ -1,9 +1,15 @@
-import { displayText, shortId } from "../sdk/display-text";
-import { ActionButton } from "../sdk/ActionFeedback";
-import { useActionFeedback } from "../sdk/action-feedback";
+import {
+  type Request,
+  Row,
+  displayText,
+  shortId,
+  ActionButton,
+  useActionFeedback,
+} from "@devdesk/web-sdk";
+
 import { useEffect, useState } from "react";
-import { MarkdownPreview } from "./configuration-ui";
-import { type Request, type Row } from "../sdk/rpc-types";
+import { MarkdownPreview } from "@devdesk/web-kit";
+
 import { experienceKey } from "./experience-reference";
 
 const pageSize = 10;

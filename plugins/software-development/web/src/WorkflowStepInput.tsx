@@ -1,6 +1,5 @@
 import { useRef, useState } from "react";
-import { ActionButton } from "../sdk/ActionFeedback";
-import type { Request, Row } from "../sdk/rpc-types";
+import { type Request, Row, ActionButton } from "@devdesk/web-sdk";
 
 export function WorkflowStepInput({
   request,

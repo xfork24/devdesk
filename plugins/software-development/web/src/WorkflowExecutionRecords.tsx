@@ -1,8 +1,9 @@
-import { displayText } from "../sdk/display-text";
+import { type Request, Row, displayText } from "@devdesk/web-sdk";
+
 import { useEffect, useState } from "react";
-import { type Request, type Row } from "../sdk/rpc-types";
-import { RawJsonLink, ReadableValue, ReadState } from "./reading";
-import { useReading, navigateReading, executionUrl } from "./reading-state";
+
+import { RawJsonLink, ReadableValue, ReadState } from "@devdesk/web-kit";
+import { useReading, navigateReading, executionUrl } from "@devdesk/web-kit";
 import { WorkflowReferences } from "./WorkflowReferences";
 const labels: Record<string, string> = {
   completed: "已完成",

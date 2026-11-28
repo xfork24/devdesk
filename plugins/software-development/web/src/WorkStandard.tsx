@@ -1,10 +1,11 @@
-import { displayText } from "../sdk/display-text";
+import { type Request, Row, displayText, ActionButton } from "@devdesk/web-sdk";
+
 import { useEffect, useId, useRef, useState } from "react";
-import { ActionButton } from "../sdk/ActionFeedback";
-import { loadCatalog } from "./configuration-state";
-import { RevisionSelect } from "./configuration-ui";
-import { type Request, type Row } from "../sdk/rpc-types";
-import { StandardDiff } from "./StandardDiff";
+
+import { loadCatalog } from "@devdesk/web-kit";
+import { RevisionSelect } from "@devdesk/web-kit";
+
+import { StandardDiff } from "@devdesk/web-kit";
 
 type WorkStandardProps = {
   request: Request;

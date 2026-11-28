@@ -1,32 +1,26 @@
-import { standaloneRequest } from "../sdk/workbench-request";
-import { DomainLayout, WorkbenchLayout } from "../sdk/workbench-layout";
-import type { DomainContext } from "../sdk/context";
-import { DomainStorageSection, ProjectSelector } from "../sdk/domain-sdk";
-import { displayText, shortId as short } from "../sdk/display-text";
-import { WorkflowExecutionRecords } from "../kit/WorkflowExecutionRecords";
-import { WorkflowContexts } from "../kit/WorkflowContexts";
-import { RawJsonReader } from "../kit/reading";
-import { navigateReading, readingKeys } from "../kit/reading-state";
-import { useCatalogGeneration } from "../sdk/template-catalog";
-import { TemplateSettings } from "../kit/TemplateSettings";
-import { deferPage } from "../sdk/deferred-page";
 import {
-  preloadConfigurationTab,
-  selectedConfigurationTab,
-} from "../kit/configuration-page-chunks";
-import { ActionButton, ActionForm, ActionSelect } from "../sdk/ActionFeedback";
-import {
+  type DomainContext,
+  ActionTarget,
+  HostVersion,
+  ResourceVersion,
+  Row,
+  Request,
+  RequestOptions,
+  standaloneRequest,
+  DomainLayout,
+  WorkbenchLayout,
+  DomainStorageSection,
+  ProjectSelector,
+  displayText,
+  shortId as short,
+  useCatalogGeneration,
+  deferPage,
+  ActionButton,
+  ActionForm,
+  ActionSelect,
   currentActionTarget,
   publishActionFeedback,
-  type ActionTarget,
   useActionFeedback,
-} from "../sdk/action-feedback";
-import {
-  FeatureBranchQueue,
-  type FeatureQueueItem,
-} from "../kit/FeatureBranchQueue";
-import { ConfigurationScope } from "../kit/configuration-scope";
-import {
   configurationIndexParams,
   getConfigurationSession,
   invalidateConfigurationQueries,
@@ -34,8 +28,31 @@ import {
   observeConfigurationVersion,
   prefetchConfiguration,
   subscribeConfigurationSession,
-} from "../sdk/configuration-client";
-import { observeRuntimeEvent } from "../sdk/runtime-state";
+  observeRuntimeEvent,
+} from "@devdesk/web-sdk";
+import {
+  RawJsonReader,
+  navigateReading,
+  readingKeys,
+  TemplateSettings,
+  preloadConfigurationTab,
+  selectedConfigurationTab,
+  ConfigurationScope,
+  MarkdownField,
+  MarkdownPreview,
+  RuntimePreparationStatus,
+  KernelAuthentication,
+  KernelConnection,
+} from "@devdesk/web-kit";
+
+import { WorkflowExecutionRecords } from "./WorkflowExecutionRecords";
+import { WorkflowContexts } from "./WorkflowContexts";
+
+import {
+  FeatureBranchQueue,
+  type FeatureQueueItem,
+} from "./FeatureBranchQueue";
+
 import React, {
   useState,
   useEffect,
@@ -45,14 +62,7 @@ import React, {
   useSyncExternalStore,
   FormEvent,
 } from "react";
-import { MarkdownField, MarkdownPreview } from "../kit/configuration-ui";
-import {
-  type HostVersion,
-  type ResourceVersion,
-  type Row,
-  type Request,
-  type RequestOptions,
-} from "../sdk/rpc-types";
+
 import {
   Layers3,
   LayoutDashboard,
@@ -72,41 +82,33 @@ import {
   Box,
   AlertTriangle,
 } from "lucide-react";
-import { WorkflowMaterials } from "../kit/WorkflowMaterials";
-import { WorkflowScope } from "../kit/WorkflowScope";
+import { WorkflowMaterials } from "./WorkflowMaterials";
+import { WorkflowScope } from "./WorkflowScope";
 import { GitHubConnection } from "./GitHubConnection";
-import { RuntimePreparationStatus } from "../kit/RuntimePreparationStatus";
-import { KernelAuthentication, KernelConnection } from "./KernelConnection";
 
 const { Page: ProjectManager, preload: loadProjectManager } = deferPage(() =>
   import("./ProjectManager").then((module) => module.ProjectManager),
 );
 const { Page: ConfigurationPage, preload: loadConfigurationPage } = deferPage(
-  () =>
-    import("../kit/ConfigurationPages").then(
-      (module) => module.ConfigurationPage,
-    ),
+  () => import("@devdesk/web-kit").then((module) => module.ConfigurationPage),
 );
 const { Page: CallHistory, preload: loadCallHistory } = deferPage(() =>
-  import("../kit/Integrations").then((module) => module.CallHistory),
+  import("@devdesk/web-kit").then((module) => module.CallHistory),
 );
 const { Page: AgentCatalog, preload: loadAgentCatalog } = deferPage(() =>
-  import("../kit/AgentCatalog").then((module) => module.AgentCatalog),
+  import("@devdesk/web-kit").then((module) => module.AgentCatalog),
 );
 const { Page: WorkStandard } = deferPage(() =>
-  import("../kit/WorkStandard").then((module) => module.WorkStandard),
+  import("./WorkStandard").then((module) => module.WorkStandard),
 );
 const { Page: RepositorySettings } = deferPage(() =>
-  import("../kit/RepositorySettings").then(
-    (module) => module.RepositorySettings,
-  ),
+  import("./RepositorySettings").then((module) => module.RepositorySettings),
 );
 const { Page: RoleConversation, preload: loadRoleConversation } = deferPage(
-  () =>
-    import("../kit/RoleConversation").then((module) => module.RoleConversation),
+  () => import("./RoleConversation").then((module) => module.RoleConversation),
 );
 const { Page: RuntimeSettings, preload: loadRuntimeSettings } = deferPage(() =>
-  import("../kit/RuntimeSettings").then((module) => module.RuntimeSettings),
+  import("@devdesk/web-kit").then((module) => module.RuntimeSettings),
 );
 
 const navigationChunks: Record<string, () => Promise<unknown>> = {

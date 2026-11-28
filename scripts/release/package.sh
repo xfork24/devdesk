@@ -79,7 +79,6 @@ case "$target" in
     ;;
   software-development)
     npm --prefix web ci
-    npm --prefix web run build:software
     artifact="software-development-$(python3 plugins/software-development/build.py --version).zip"
     python3 plugins/software-development/build.py "$stage/$artifact"
     ;;
@@ -91,7 +90,8 @@ case "$target" in
     version=$(node -p 'require("./sdk/domain/package.json").version')
     name="devdesk-domain-sdk-$version"
     mkdir -p "$stage/$name/schemas" "$stage/$name/kernel"
-    cp -R sdk/domain/cli sdk/domain/lib sdk/domain/worker sdk/domain/package.json "$stage/$name/"
+    cp -R sdk/domain/cli sdk/domain/lib sdk/domain/worker sdk/domain/package.json \
+       sdk/domain/vite.mjs sdk/domain/tsconfig.web.json "$stage/$name/"
     cp schemas/domain-package.schema.json schemas/domain-contributions.schema.json \
        schemas/domain-entity-types.schema.json schemas/template-manifest.schema.json \
        schemas/source-definition.schema.json "$stage/$name/schemas/"

@@ -1,12 +1,19 @@
-import { displayText } from "../sdk/display-text";
+import {
+  type Request,
+  Row,
+  displayText,
+  ActionButton,
+  runtimeDisplayKey,
+} from "@devdesk/web-sdk";
+
 import { ManagerInteraction } from "./ManagerInteraction";
 import { ManagerDisclosure } from "./ManagerDisclosure";
 import { ManagerDecisionHistory } from "./ManagerDecisionHistory";
 import { RuntimeApproval } from "./RuntimeApproval";
 import { WorkflowStepInput } from "./WorkflowStepInput";
 import { WorkflowReasonText } from "./WorkflowReasonText";
-import { DiscussionLink, ReadingLink } from "./reading";
-import { StandardDiff } from "./StandardDiff";
+import { DiscussionLink, ReadingLink } from "@devdesk/web-kit";
+import { StandardDiff } from "@devdesk/web-kit";
 import {
   useCallback,
   useEffect,
@@ -14,12 +21,11 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { ActionButton } from "../sdk/ActionFeedback";
-import { MarkdownPreview, RevisionSelect } from "./configuration-ui";
-import { loadCatalog } from "./configuration-state";
-import { type Request, type Row } from "../sdk/rpc-types";
+
+import { MarkdownPreview, RevisionSelect } from "@devdesk/web-kit";
+import { loadCatalog } from "@devdesk/web-kit";
+
 import { useRuntimeRefresh } from "./useRuntimeRefresh";
-import { runtimeDisplayKey } from "../sdk/runtime-state";
 
 type Props = {
   request: Request;

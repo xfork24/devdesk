@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
-import { displayText } from "../sdk/display-text";
+import { type Request, Row, displayText } from "@devdesk/web-sdk";
+
 import { ManagerDisclosure } from "./ManagerDisclosure";
 import { ManagerInteraction } from "./ManagerInteraction";
-import { type Request, type Row } from "../sdk/rpc-types";
 
 type Scope = {
   request: Request;

@@ -24,13 +24,25 @@ def sdk():
     return Path(found).resolve()
 
 
+def build_web(web_dir: Path) -> None:
+    """Bundle the package's UI with its own Vite config; tooling comes from web/node_modules."""
+    vite = REPO / "web/node_modules/.bin/vite"
+    if not vite.exists():
+        raise SystemExit(f"找不到 vite：{vite}；先安装 web 的依赖")
+    subprocess.run([str(vite), "build"], cwd=PACKAGE / "web",
+                   env={**os.environ, "DEVDESK_SDK": str(sdk())}, check=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--version", action="version", version=VERSION)
     parser.add_argument("target", type=Path)
-    parser.add_argument("--web-dir", type=Path, default=REPO / "target/web/software")
+    parser.add_argument("--web-dir", type=Path,
+                        help="use an already-built Web bundle instead of building one")
     parser.add_argument("--runtime-only", action="store_true",
                         help="omit the Web target; used to build test fixtures")
+    parser.add_argument("--rebuild-web", action="store_true",
+                        help="build the Web bundle even if an old one exists")
     args = parser.parse_args()
 
     command = [
@@ -38,10 +50,13 @@ def main():
         "--sdk", str(sdk()), "--out", str(args.target),
     ]
     if not args.runtime_only:
-        if not args.web_dir.exists():
-            raise SystemExit(f"Web 构建产物缺失：{args.web_dir}；先运行 npm --prefix web run build:software")
+        web_dir = args.web_dir or (REPO / "target/web/software")
+        if args.web_dir is None or args.rebuild_web:
+            build_web(web_dir)
+        if not web_dir.exists():
+            raise SystemExit(f"Web 构建产物缺失：{web_dir}")
         # The static UI files live in the package; the built modules are brought in here.
-        command += ["--asset", f"{args.web_dir}:ui/web"]
+        command += ["--asset", f"{web_dir}:ui/web"]
     else:
         command += ["--no-ui"]
     run = subprocess.run(command, env={**os.environ, "DEVDESK_PYTHON": sys.executable})

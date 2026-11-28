@@ -3,7 +3,7 @@ import { ActionButton, ActionForm } from "../sdk/ActionFeedback";
 import { ConfigurationPage } from "../kit/ConfigurationPages";
 import { ConfigurationScope } from "../kit/configuration-scope";
 import { deferPage } from "../sdk/deferred-page";
-import { KernelConnection } from "./KernelConnection";
+import { KernelConnection } from "../kit/KernelConnection";
 import { RuntimePreparationStatus } from "../kit/RuntimePreparationStatus";
 import { RuntimeSettings } from "../kit/RuntimeSettings";
 import { TemplateSettings } from "../kit/TemplateSettings";

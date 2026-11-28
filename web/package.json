@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "npm run build:core && npm run build:software",
+    "build": "npm run build:core",
     "build:core": "tsc --noEmit -p tsconfig.core.json && vite build --config vite.core.config.ts",
     "test:e2e": "cd .. && playwright test --config tests/browser/playwright.config.ts",
     "lint": "cd .. && eslint --config web/eslint.config.js web tests/browser tests/fixtures/workbench --max-warnings 0",
@@ -12,7 +12,6 @@
     "format": "prettier --write . ../tests/browser ../tests/fixtures/workbench",
     "format:check": "prettier --check . ../tests/browser ../tests/fixtures/workbench",
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p ../tests/browser/tsconfig.json",
-    "build:software": "vite build --config vite.software.config.ts",
     "build:fixture": "vite build --config ../tests/fixtures/workbench/vite.config.ts"
   },
   "dependencies": {

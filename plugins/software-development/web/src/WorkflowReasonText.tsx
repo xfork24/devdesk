@@ -1,6 +1,6 @@
-import { displayText } from "../sdk/display-text";
-import { useReading } from "./reading-state";
-import type { Request } from "../sdk/rpc-types";
+import { type Request, displayText } from "@devdesk/web-sdk";
+
+import { useReading } from "@devdesk/web-kit";
 
 export function WorkflowReasonText({
   request,

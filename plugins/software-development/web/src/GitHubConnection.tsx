@@ -1,7 +1,10 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { ActionButton, ActionForm } from "../sdk/ActionFeedback";
-import { useActionFeedback } from "../sdk/action-feedback";
-import type { Request } from "../sdk/rpc-types";
+import {
+  type Request,
+  ActionButton,
+  ActionForm,
+  useActionFeedback,
+} from "@devdesk/web-sdk";
 
 type Connection = {
   revision: string;

@@ -1,13 +1,14 @@
-import { displayText } from "../sdk/display-text";
+import { type Request, Row, displayText, ActionButton } from "@devdesk/web-sdk";
+
 import { useEffect, useState } from "react";
-import { ActionButton } from "../sdk/ActionFeedback";
-import { DeliveryOutput } from "./DeliveryContent";
-import { MarkdownPreview } from "./configuration-ui";
-import { type Request, type Row } from "../sdk/rpc-types";
-import { RawJsonLink, ReadState } from "./reading";
-import { useReading, navigateReading, executionUrl } from "./reading-state";
+
+import { DeliveryOutput } from "@devdesk/web-kit";
+import { MarkdownPreview } from "@devdesk/web-kit";
+
+import { RawJsonLink, ReadState } from "@devdesk/web-kit";
+import { useReading, navigateReading, executionUrl } from "@devdesk/web-kit";
 import { WorkflowReferences } from "./WorkflowReferences";
-import { materialTitle } from "./workflow-material";
+import { materialTitle } from "@devdesk/web-kit";
 
 function MaterialReader({
   projectId,

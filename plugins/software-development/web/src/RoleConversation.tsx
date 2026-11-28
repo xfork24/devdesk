@@ -1,20 +1,29 @@
-import { displayText, shortId } from "../sdk/display-text";
-import { useReadRequest } from "../sdk/use-read-request";
-import { ReadableValue } from "./reading";
+import {
+  type Request,
+  Row,
+  displayText,
+  shortId,
+  useReadRequest,
+  ActionButton,
+  ActionForm,
+  ActionSelect,
+  useActionFeedback,
+  noteAgentRevision,
+} from "@devdesk/web-sdk";
+
+import { ReadableValue } from "@devdesk/web-kit";
 import { ConversationContent } from "./ConversationContent";
-import { ActionButton, ActionForm, ActionSelect } from "../sdk/ActionFeedback";
-import { useActionFeedback } from "../sdk/action-feedback";
-import { noteAgentRevision } from "../sdk/discussion-role-options";
-import { ExecutionTaskDetails } from "./WorkflowTaskPreview";
-import { loadCatalog } from "./configuration-state";
-import { MarkdownField } from "./configuration-ui";
-import { type Request, type Row } from "../sdk/rpc-types";
+
+import { ExecutionTaskDetails } from "@devdesk/web-kit";
+import { loadCatalog } from "@devdesk/web-kit";
+import { MarkdownField } from "@devdesk/web-kit";
+
 import { RoleExperience } from "./RoleExperience";
 import { experienceKey } from "./experience-reference";
-import { configurationHref } from "./configuration-links";
-import { ConfigurationLink } from "./ConfigurationLink";
+import { configurationHref } from "@devdesk/web-kit";
+import { ConfigurationLink } from "@devdesk/web-kit";
 import { WorkflowReferences } from "./WorkflowReferences";
-import { useReading } from "./reading-state";
+import { useReading } from "@devdesk/web-kit";
 import {
   FormEvent,
   useCallback,

@@ -82,6 +82,8 @@ function resourceDigest() {
     for (const entry of readdirSync(path, { withFileTypes: true }).sort(
       (a, b) => a.name.localeCompare(b.name),
     )) {
+      // A package's node_modules link is tooling, not domain content.
+      if (entry.name === "node_modules") continue;
       const file = join(path, entry.name);
       if (entry.isDirectory()) visit(file);
       else {

@@ -37,6 +37,7 @@ export * from "./configuration-scope";
 export * from "./configuration-state";
 export * from "./configuration-ui";
 export * from "./kernel-address";
+export * from "./KernelConnection";
 export * from "./markdown-links";
 export * from "./ollama-endpoint";
 export * from "./permission-resources-state";

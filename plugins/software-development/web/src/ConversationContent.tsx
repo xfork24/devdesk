@@ -1,9 +1,10 @@
-import { displayText } from "../sdk/display-text";
-import { MarkdownPreview } from "./configuration-ui";
-import { type Row } from "../sdk/rpc-types";
-import { RawJsonLink } from "./reading";
-import { ReportBody } from "./DeliveryContent";
-import { AgentTaskView } from "./WorkflowTaskPreview";
+import { type Row, displayText } from "@devdesk/web-sdk";
+
+import { MarkdownPreview } from "@devdesk/web-kit";
+
+import { RawJsonLink } from "@devdesk/web-kit";
+import { ReportBody } from "@devdesk/web-kit";
+import { AgentTaskView } from "@devdesk/web-kit";
 
 const kindNames: Record<string, string> = {
   user: "用户请求",
