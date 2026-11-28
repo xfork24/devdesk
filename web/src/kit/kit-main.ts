@@ -1,35 +1,51 @@
 // The component kit entry: kernel-concept UI versioned with Web Core. A domain UI imports
 // it as "@devdesk/web-kit", which the domain build redirects to /assets/devdesk-kit.mjs and
-// keeps external, so the kit is not compiled into domain packages.
-import { ConfigurationPage } from "../kit/ConfigurationPages";
-import { ConfigurationLink } from "../kit/ConfigurationLink";
-import { ConfigurationUsage } from "../kit/ConfigurationUsage";
-import { Integrations } from "../kit/Integrations";
-import { RuntimeSettings } from "../kit/RuntimeSettings";
-import { TemplateSettings } from "../kit/TemplateSettings";
-import { PermissionResources } from "../kit/PermissionResources";
-import { PermissionProfileHistory } from "../kit/PermissionProfileHistory";
-import { WorkflowScope } from "../kit/WorkflowScope";
-import { WorkflowInstanceView } from "../kit/WorkflowInstanceView";
-import { WorkflowProjectManager } from "../kit/WorkflowProjectManager";
-import { RoleConversation } from "../kit/RoleConversation";
-import { readingKeys, navigateReading } from "../kit/reading-state";
-import { DshProviderSettings } from "../kit/DshProviderSettings";
-
+// keeps external, so the kit is not compiled into domain packages and its module state is
+// the core's. Every module listed here is shared; a module only the software workbench
+// uses does not belong here.
+export * from "./AgentCatalog";
+export * from "./ConfigurationLink";
+export * from "./ConfigurationList";
+export * from "./ConfigurationPages";
+export * from "./ConfigurationUsage";
+export * from "./DeliveryContent";
+export * from "./DshProviderSettings";
+export * from "./Integrations";
+export * from "./MarkdownPreview";
+export * from "./PermissionProfileHistory";
+export * from "./PermissionResources";
+export * from "./PermissionTargetBinding";
+export * from "./RoleManager";
+export * from "./RuntimePreparationStatus";
+export * from "./RuntimeSettings";
+export * from "./SpecLint";
+export * from "./StandardDiff";
+export * from "./StandardManager";
+export * from "./TemplateSettings";
+export * from "./WorkflowDeliveries";
+export * from "./WorkflowManager";
+export * from "./WorkflowSpecifications";
+export * from "./WorkflowTaskPreview";
+export * from "./configuration-links";
+// The configuration editor's lazily loaded pages are its own; they share names with the
+// components below, which are the ones a page imports.
 export {
-  ConfigurationPage,
-  ConfigurationLink,
-  ConfigurationUsage,
-  Integrations,
-  RuntimeSettings,
-  TemplateSettings,
-  PermissionResources,
-  PermissionProfileHistory,
-  WorkflowScope,
-  WorkflowInstanceView,
-  WorkflowProjectManager,
-  RoleConversation,
-  readingKeys,
-  navigateReading,
-  DshProviderSettings,
-};
+  preloadConfigurationTab,
+  selectedConfigurationTab,
+} from "./configuration-page-chunks";
+export * from "./configuration-scope";
+export * from "./configuration-state";
+export * from "./configuration-ui";
+export * from "./kernel-address";
+export * from "./markdown-links";
+export * from "./ollama-endpoint";
+export * from "./permission-resources-state";
+export * from "./reading-state";
+export * from "./reading";
+export * from "./runtime-installations";
+export * from "./workflow-material";
+export { Integrations } from "./Integrations";
+export { PermissionResources } from "./PermissionResources";
+export { ResourceEditor } from "./AgentCatalog";
+export { StandardManager } from "./StandardManager";
+export { WorkflowManager } from "./WorkflowManager";

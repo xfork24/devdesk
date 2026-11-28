@@ -26,6 +26,7 @@ export function ProjectManager({
   request: parentRequest,
   project,
   onOpen,
+  register,
   refresh,
   bootstrap,
   domainDefaults = false,
@@ -33,6 +34,12 @@ export function ProjectManager({
   request: Request;
   project?: Row;
   onOpen: (id: string) => Promise<unknown>;
+  /** Register a GitHub project: `repository`, `mainline` and an optional `title`. */
+  register: (payload: {
+    repository: string;
+    mainline: string;
+    title?: string;
+  }) => Promise<Row>;
   refresh: () => Promise<unknown>;
   bootstrap?: Row;
   domainDefaults?: boolean;
@@ -441,10 +448,7 @@ export function ProjectManager({
               setBusy(true);
               setError("");
               try {
-                const row = await request("project.open_github", {
-                  command_id: crypto.randomUUID(),
-                  payload: { repository, mainline, title },
-                });
+                const row = await register({ repository, mainline, title });
                 await onOpen(row.id);
                 setRepository("");
                 setTitle("");

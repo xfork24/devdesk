@@ -1,15 +1,44 @@
 import {
   Children,
-  createContext,
   isValidElement,
+  useSyncExternalStore,
   type OptionHTMLAttributes,
   type ReactNode,
   type SelectHTMLAttributes,
 } from "react";
 
-export const HistoricalDiscussionAgents = createContext<
-  ReadonlySet<string> | undefined
->(undefined);
+// Agent revisions a page has found archived. The page that reads a revision reports it
+// through noteAgentRevision; the selects then hide it unless it is the selection.
+const archived = new Set<string>();
+const listeners = new Set<() => void>();
+
+export function noteAgentRevision(revision: {
+  id?: unknown;
+  archived?: unknown;
+}) {
+  const id = revision.id;
+  if (typeof id !== "string") return;
+  const next = revision.archived === true;
+  if (archived.has(id) === next) return;
+  if (next) archived.add(id);
+  else archived.delete(id);
+  for (const listener of listeners) listener();
+}
+
+function subscribe(listener: () => void) {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+export function useHistoricalDiscussionAgents(): ReadonlySet<string> {
+  return useSyncExternalStore(
+    subscribe,
+    () => archived,
+    () => archived,
+  );
+}
 
 export function discussionRoleOptions(
   children: ReactNode,

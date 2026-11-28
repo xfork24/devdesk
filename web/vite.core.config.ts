@@ -3,8 +3,10 @@ import { resolve } from "node:path";
 
 const pluginRoot = `${normalizePath(resolve("../plugins"))}/`;
 
+// The page is the build root, so it lands at <outDir>/index.html. The two library
+// entries are given by absolute path; paths resolve against web/.
 export default defineConfig({
-  root: "src",
+  root: "src/core",
   plugins: [
     {
       name: "core-workbench-imports",
@@ -26,7 +28,7 @@ export default defineConfig({
     },
   ],
   build: {
-    outDir: "../dist/core",
+    outDir: resolve("dist/core"),
     emptyOutDir: true,
     rollupOptions: {
       preserveEntrySignatures: "exports-only",

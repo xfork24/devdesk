@@ -1,4 +1,4 @@
-import { createRequest, standaloneRequest } from "../sdk/workbench-request";
+import { standaloneRequest } from "../sdk/workbench-request";
 import { DomainLayout, WorkbenchLayout } from "../sdk/workbench-layout";
 import type { DomainContext } from "../sdk/domain-sdk";
 import { displayText, shortId as short } from "../sdk/display-text";
@@ -13,11 +13,7 @@ import {
   preloadConfigurationTab,
   selectedConfigurationTab,
 } from "../kit/configuration-page-chunks";
-import {
-  ActionButton,
-  ActionForm,
-  ActionSelect,
-} from "../sdk/ActionFeedback";
+import { ActionButton, ActionForm, ActionSelect } from "../sdk/ActionFeedback";
 import {
   currentActionTarget,
   publishActionFeedback,
@@ -79,10 +75,7 @@ import { WorkflowMaterials } from "../kit/WorkflowMaterials";
 import { WorkflowScope } from "../kit/WorkflowScope";
 import { GitHubConnection } from "./GitHubConnection";
 import { RuntimePreparationStatus } from "../kit/RuntimePreparationStatus";
-import {
-  KernelAuthentication,
-  KernelConnection,
-} from "./KernelConnection";
+import { KernelAuthentication, KernelConnection } from "./KernelConnection";
 
 const { Page: ProjectManager, preload: loadProjectManager } = deferPage(() =>
   import("./ProjectManager").then((module) => module.ProjectManager),
@@ -109,14 +102,10 @@ const { Page: RepositorySettings } = deferPage(() =>
 );
 const { Page: RoleConversation, preload: loadRoleConversation } = deferPage(
   () =>
-    import("../kit/RoleConversation").then(
-      (module) => module.RoleConversation,
-    ),
+    import("../kit/RoleConversation").then((module) => module.RoleConversation),
 );
 const { Page: RuntimeSettings, preload: loadRuntimeSettings } = deferPage(() =>
-  import("../kit/RuntimeSettings").then(
-    (module) => module.RuntimeSettings,
-  ),
+  import("../kit/RuntimeSettings").then((module) => module.RuntimeSettings),
 );
 
 const navigationChunks: Record<string, () => Promise<unknown>> = {
@@ -206,23 +195,22 @@ const labels: Record<string, string> = {
   cleanup_failed: "清理失败",
 };
 const pretty = (v: unknown) => JSON.stringify(v, null, 2);
-function workbenchRequest(domain?: DomainContext): Request {
-  if (!domain) return standaloneRequest;
-  return createRequest((method, params, options) => {
-    if (method !== "project.open_github")
-      return domain.request(method, params, options);
-    const { repository, mainline, title } = params?.payload ?? {};
-    return domain.request(
-      "domain.project.create",
-      {
-        epoch: domain.epoch,
-        command_id: params?.command_id,
-        title: title || repository,
-        connection: { repository, mainline: mainline || "main" },
-        reuse_connection: true,
-      },
-      options,
-    );
+// Registering a GitHub project is a package's own command: the kernel learns the project
+// through domain.project.create and keeps the connection as the package's handler reads it.
+function registerProject(
+  request: Request,
+  domain: DomainContext,
+  payload: Row,
+): Promise<Row> {
+  return request("domain.project.create", {
+    epoch: domain.epoch,
+    command_id: crypto.randomUUID(),
+    title: payload.title || payload.repository,
+    connection: {
+      repository: payload.repository,
+      mainline: payload.mainline || "main",
+    },
+    reuse_connection: true,
   });
 }
 
@@ -280,7 +268,10 @@ function App({
 }) {
   const route = new URLSearchParams(location.search);
   const routeTab = routeTabValue(route, initialTab);
-  const rpc = useMemo(() => workbenchRequest(domain), [domain]);
+  // A domain page is given the core's request boundary, bound to its epoch.
+  const rpc = domain?.request ?? standaloneRequest;
+  const contribution = domain?.contribution;
+  const domainEvents = domain?.events;
   const catalogGeneration = useCatalogGeneration();
   const requestGeneration = useRef(0);
   const activePage = useRef({
@@ -314,6 +305,8 @@ function App({
   const initialCatalog = useRef("");
   useEffect(() => preloadPage(tab), [tab]);
   const [branchQueueRevision, setBranchQueueRevision] = useState(0);
+  // Bumped when an event reports the project directory changed, as from another client.
+  const [directoryRevision, setDirectoryRevision] = useState(0);
   const configurationSession = useSyncExternalStore(
     subscribeConfigurationSession,
     getConfigurationSession,
@@ -455,10 +448,10 @@ function App({
   const [workFilter, setWorkFilter] = useState(route.get("filter") || "");
   useEffect(() => {
     const params = new URLSearchParams();
-    if (domain) {
-      if (new URLSearchParams(location.search).get("view") !== domain.view)
+    if (contribution) {
+      if (new URLSearchParams(location.search).get("view") !== contribution)
         return;
-      params.set("view", domain.view);
+      params.set("view", contribution);
     }
     for (const key of [
       "config_tab",
@@ -518,12 +511,12 @@ function App({
     featurePage,
     historyScope,
     discussionFocus,
-    domain,
+    contribution,
   ]);
   useEffect(() => {
     const pop = () => {
       const p = new URLSearchParams(location.search);
-      if (domain && p.get("view") !== domain.view) return;
+      if (contribution && p.get("view") !== contribution) return;
       const pid = p.get("project_id") || "";
       if (pid !== projectId) {
         ++requestGeneration.current;
@@ -564,7 +557,7 @@ function App({
     };
     window.addEventListener("popstate", pop);
     return () => window.removeEventListener("popstate", pop);
-  }, [projectId, domain, initialTab]);
+  }, [projectId, contribution, initialTab]);
   const load = useCallback(
     async (afterCommand = false) => {
       // A command refresh must settle before another form captures its revision.
@@ -725,8 +718,9 @@ function App({
     if (caps?.setup_required !== false) return;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let branchFactsChanged = false;
+    let directoryChanged = false;
     const stream =
-      domain?.events(projectId) ??
+      domainEvents?.(projectId) ??
       new EventSource(
         `/events?tail=true&configuration=true${projectId ? `&project_id=${encodeURIComponent(projectId)}` : ""}`,
       );
@@ -760,6 +754,21 @@ function App({
           /^(project|repository|workspace|settings)\./.test(value.kind || "");
         if (value.kind === "resource.changed") {
           const versions: Row[] = JSON.parse(value.detail);
+          // The directory is what the project lists read; a change made by any
+          // client is read again rather than served from the cache.
+          // The directory is what the project lists read. A project added, removed or
+          // reopened by any client invalidates them and is read again, not served
+          // from the cache. A removal or reopening is recorded as the project's flag.
+          const directory = versions.some(
+            ({ resource }) =>
+              resource?.kind === "project_directory" ||
+              (resource?.kind === "setting" &&
+                String(resource.id ?? "").startsWith("project.removed:")),
+          );
+          if (directory) {
+            invalidateConfigurationQueries();
+            directoryChanged = true;
+          }
           if (activePage.current.tab === "overview")
             branchFactsChanged ||= versions.some(
               ({ resource }) =>
@@ -790,16 +799,18 @@ function App({
               "source_head",
             ].includes(resource?.kind),
           );
-          resourceShellChanged = versions.some(
-            ({ resource }) =>
-              resource?.kind === "runtime_installation" ||
-              (resource?.kind === "setting" &&
-                [
-                  "global_concurrency",
-                  "default_project_concurrency",
-                  "default_harness",
-                ].includes(resource.id)),
-          );
+          resourceShellChanged =
+            directory ||
+            versions.some(
+              ({ resource }) =>
+                resource?.kind === "runtime_installation" ||
+                (resource?.kind === "setting" &&
+                  [
+                    "global_concurrency",
+                    "default_project_concurrency",
+                    "default_harness",
+                  ].includes(resource.id)),
+            );
           if (
             versions.some(
               ({ resource }) =>
@@ -864,6 +875,10 @@ function App({
             branchFactsChanged = false;
             setBranchQueueRevision((revision) => revision + 1);
           }
+          if (directoryChanged) {
+            directoryChanged = false;
+            setDirectoryRevision((revision) => revision + 1);
+          }
           refreshWorkspace.current();
         }, 180);
     };
@@ -882,7 +897,7 @@ function App({
       document.removeEventListener("visibilitychange", visible);
       if (timer) clearTimeout(timer);
     };
-  }, [projectId, caps?.setup_required, domain]);
+  }, [projectId, caps?.setup_required, domainEvents]);
   const selectedProjectMatches =
     !loadedData?.active_project?.id ||
     loadedData.active_project.id === projectId;
@@ -924,7 +939,7 @@ function App({
     activityRequest.current?.abort();
     setDetailPages({});
     const params = new URLSearchParams({
-      ...(domain ? { view: domain.view } : {}),
+      ...(contribution ? { view: contribution } : {}),
       tab: feature ? "execution" : "overview",
     });
     if (overviewProject) params.set("project_id", overviewProject);
@@ -1037,15 +1052,21 @@ function App({
     setBusy(true);
     setError("");
     try {
-      const result = await rpc(method, {
-        project_id: projectId || undefined,
-        command_id: crypto.randomUUID(),
-        target: target || null,
-        expected_revision: revision ?? getRevision(target) ?? null,
-        payload,
-      });
+      const result =
+        method === "domain.project.create" && domain
+          ? await registerProject(rpc, domain, payload)
+          : await rpc(method, {
+              project_id: projectId || undefined,
+              command_id: crypto.randomUUID(),
+              target: target || null,
+              expected_revision: revision ?? getRevision(target) ?? null,
+              payload,
+            });
       if (feedback) publishActionFeedback(feedbackTarget, "操作已保存");
-      if (method === "project.open_github") {
+      if (
+        method === "project.open_github" ||
+        method === "domain.project.create"
+      ) {
         resetProjectView(result.id);
         setTab("projects");
       } else await load(true);
@@ -1062,7 +1083,7 @@ function App({
   const createProject = () =>
     show({
       title: "打开 GitHub 项目",
-      method: "project.open_github",
+      method: domain ? "domain.project.create" : "project.open_github",
       fields: [
         { key: "repository", label: "GitHub 仓库（owner/repo 或 URL）" },
         { key: "mainline", label: "主分支", value: "main" },
@@ -1936,12 +1957,20 @@ function App({
           )}
           {data && tab === "projects" && (
             <ProjectManager
-              key={`project-manager:${projectId || "global"}:${catalogGeneration}:${configurationSession}`}
+              key={`project-manager:${projectId || "global"}:${catalogGeneration}:${configurationSession}:${directoryRevision}`}
               bootstrap={data}
               domainDefaults={Boolean(domain)}
               request={configurationRequest}
               project={project}
               refresh={load}
+              register={(payload) =>
+                domain
+                  ? registerProject(rpc, domain, payload)
+                  : rpc("project.open_github", {
+                      command_id: crypto.randomUUID(),
+                      payload,
+                    })
+              }
               onOpen={async (id) => {
                 if (domain) openProject(id);
                 else await command("project.open_github", id, {});
@@ -2404,7 +2433,7 @@ export function AppRoot({
   initialTab,
 }: { domain?: DomainContext; initialTab?: string } = {}) {
   const route = new URLSearchParams(location.search);
-  const request = useMemo(() => workbenchRequest(domain), [domain]);
+  const request = domain?.request ?? standaloneRequest;
   return route.has("read") ? (
     <RawJsonReader request={request} />
   ) : (

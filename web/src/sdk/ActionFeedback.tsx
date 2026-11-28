@@ -1,7 +1,7 @@
 import { displayText } from "./display-text";
 import {
   discussionRoleOptions,
-  HistoricalDiscussionAgents,
+  useHistoricalDiscussionAgents,
 } from "./discussion-role-options";
 import {
   actionTargetFor,
@@ -16,7 +16,6 @@ import {
   SelectHTMLAttributes,
   forwardRef,
   useCallback,
-  useContext,
   useLayoutEffect,
   useRef,
   useState,
@@ -111,7 +110,7 @@ export function ActionSelect({
   ...props
 }: SelectHTMLAttributes<HTMLSelectElement>) {
   const target = useActionTarget();
-  const historicalAgents = useContext(HistoricalDiscussionAgents);
+  const historicalAgents = useHistoricalDiscussionAgents();
   const { ref, name } = useControlName<HTMLSelectElement>(props["aria-label"]);
   return (
     <>

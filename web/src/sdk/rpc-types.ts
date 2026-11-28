@@ -17,6 +17,17 @@ export type Request = (
 
 export class RpcResponseTimeout extends Error {}
 
+/** A refused call. The code and data are the kernel's; the message starts with the code. */
+export class RpcError extends Error {
+  constructor(
+    readonly code: string,
+    detail: string,
+    readonly data?: Row,
+  ) {
+    super([code, detail].filter(Boolean).join(" · "));
+  }
+}
+
 export type ResourceVersion = {
   resource: { kind: string; id: string };
   revision: number;

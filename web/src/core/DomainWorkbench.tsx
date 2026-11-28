@@ -22,10 +22,16 @@ import {
   Settings,
 } from "lucide-react";
 import { ActionButton, ActionForm } from "../sdk/ActionFeedback";
-import { HistoricalDiscussionAgents } from "../sdk/discussion-role-options";
 import { WorkbenchLayout } from "../sdk/workbench-layout";
+import { createRequest } from "../sdk/workbench-request";
 import { KernelAuthentication } from "./KernelConnection";
-import type { Data, DomainContext } from "../sdk/domain-sdk";
+import type {
+  Data,
+  DomainContext,
+  DomainDestination,
+  DomainRoute,
+} from "../sdk/domain-sdk";
+import { RpcError } from "../sdk/rpc-types";
 import { version } from "../../package.json";
 
 type Package = { id: string; version: string; digest: string };
@@ -78,9 +84,9 @@ const supportedTarget = (directory?: Directory) =>
       sdk === WEB_SDK_MAJOR && (kit === undefined || kit === WEB_KIT_RELEASE),
   );
 const DomainStorageSettings = lazy(() =>
-  import("../sdk/DomainStorageSettings").then(
-    ({ DomainStorageSettings }) => ({ default: DomainStorageSettings }),
-  ),
+  import("../sdk/DomainStorageSettings").then(({ DomainStorageSettings }) => ({
+    default: DomainStorageSettings,
+  })),
 );
 
 async function rpc<T>(
@@ -102,8 +108,31 @@ async function rpc<T>(
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
   const body = await response.json();
   if (body.error)
-    throw new Error(`${body.error.data?.code ?? ""} · ${body.error.message}`);
+    throw new RpcError(
+      body.error.data?.code ?? "",
+      body.error.message,
+      body.error.data,
+    );
   return body.result as T;
+}
+
+// `view` and `project_id` are the core's; every other query parameter is the domain's.
+const CORE_KEYS = new Set(["view", "project_id"]);
+function domainParams(search = location.search) {
+  const params: Record<string, string> = {};
+  new URLSearchParams(search).forEach((value, key) => {
+    if (!CORE_KEYS.has(key)) params[key] = value;
+  });
+  return params;
+}
+function mergedRoute(changes: Record<string, string | null>) {
+  const url = new URLSearchParams(location.search);
+  for (const [key, value] of Object.entries(changes)) {
+    if (CORE_KEYS.has(key)) continue;
+    if (value === null) url.delete(key);
+    else url.set(key, value);
+  }
+  return url;
 }
 
 function message(error: unknown) {
@@ -188,12 +217,22 @@ class PageBoundary extends Component<
   }
 }
 
+// What the shell holds for a mounted page: the project and the URL.
+type Shell = {
+  project: string;
+  selectProject: (id: string) => void;
+  route: DomainRoute;
+  navigate: (target: DomainDestination) => void;
+};
+
 function DomainPage({
   directory,
   contribution,
+  shell,
 }: {
   directory: Directory;
   contribution: Contribution;
+  shell: Shell;
 }) {
   const target = supportedTarget(directory);
   const binding = target?.bindings.find(
@@ -227,76 +266,62 @@ function DomainPage({
     [entry, exportName],
   );
   const lifetime = useRef<AbortController | null>(null);
-  const [historicalAgents, setHistoricalAgents] = useState<ReadonlySet<string>>(
-    () => new Set(),
-  );
   useLayoutEffect(() => {
     const controller = new AbortController();
     lifetime.current = controller;
     return () => controller.abort();
   }, []);
+  // The request boundary is bound to the epoch only: a navigation must not give the
+  // page a new request, cache and lifetime.
+  const request = useMemo(
+    () =>
+      createRequest((method, params, options) =>
+        rpc(
+          method,
+          { ...params, domain_epoch: epoch },
+          AbortSignal.any(
+            [lifetime.current?.signal, options?.signal].filter(
+              (signal): signal is AbortSignal => !!signal,
+            ),
+          ),
+        ),
+      ),
+    [epoch],
+  );
+  // A handler call ends with the page.
+  const invoke = useCallback(
+    (handler: string, input: Data) =>
+      rpc(
+        "query.domain.invoke",
+        { epoch, handler, input },
+        lifetime.current?.signal,
+      ),
+    [epoch],
+  );
+  const events = useCallback(
+    (projectId?: string) => {
+      const params = new URLSearchParams({
+        tail: "true",
+        configuration: "true",
+        domain_epoch: String(epoch),
+      });
+      if (projectId) params.set("project_id", projectId);
+      return new EventSource(`/events?${params}`);
+    },
+    [epoch],
+  );
   const context = useMemo<DomainContext>(
     () => ({
       epoch,
-      view: contribution.id,
-      projectConnection: directory.project_connection,
-      query: (handler, input) =>
-        rpc(
-          "query.domain.invoke",
-          { epoch, handler, input },
-          lifetime.current?.signal,
-        ),
-      request: (method, params, options) => {
-        const signals = [lifetime.current?.signal, options?.signal].filter(
-          (signal): signal is AbortSignal => !!signal,
-        );
-        const signal = AbortSignal.any(signals);
-        const projection = directory.contributions?.find(
-          (item) => item.projection && item.query === method,
-        );
-        if (projection)
-          return rpc(
-            "query.domain.contribution",
-            { epoch, contribution: projection.id, input: params },
-            signal,
-          );
-        const result = rpc<Data>(
-          method,
-          { ...params, domain_epoch: epoch },
-          signal,
-        );
-        if (method !== "query.agent_revision") return result;
-        return result.then((revision) => {
-          const id = revision.id;
-          if (typeof id === "string") {
-            const archived = revision.archived === true;
-            setHistoricalAgents((known) => {
-              if (known.has(id) === archived) return known;
-              const updated = new Set(known);
-              if (archived) updated.add(id);
-              else updated.delete(id);
-              return updated;
-            });
-          }
-          return revision;
-        });
-      },
-      events: (projectId) => {
-        const params = new URLSearchParams({
-          tail: "true",
-          configuration: "true",
-          domain_epoch: String(epoch),
-        });
-        if (projectId) params.set("project_id", projectId);
-        return new EventSource(`/events?${params}`);
-      },
+      contribution: contribution.id,
+      project: { id: shell.project, select: shell.selectProject },
+      route: shell.route,
+      request,
+      invoke,
+      events,
+      navigate: shell.navigate,
     }),
-    [
-      epoch,
-      contribution.id,
-      directory.project_connection,
-      directory.contributions,
-    ],
+    [epoch, contribution.id, shell, request, invoke, events],
   );
   if (reactTargets(directory).length > 0 && !target)
     return (
@@ -307,13 +332,11 @@ function DomainPage({
   if (target && Page)
     return (
       <DomainProvider.Provider value={context}>
-        <HistoricalDiscussionAgents.Provider value={historicalAgents}>
-          <PageBoundary>
-            <Suspense fallback={<p role="status">正在载入领域页面…</p>}>
-              <Page />
-            </Suspense>
-          </PageBoundary>
-        </HistoricalDiscussionAgents.Provider>
+        <PageBoundary>
+          <Suspense fallback={<p role="status">正在载入领域页面…</p>}>
+            <Page />
+          </Suspense>
+        </PageBoundary>
       </DomainProvider.Provider>
     );
   return (
@@ -335,7 +358,7 @@ function DomainPage({
                           contribution: contribution.id,
                           input,
                         })
-                      : context.query(contribution.query, input)
+                      : context.invoke(contribution.query, input)
                   }
                   fields={contribution.inputs}
                   resultFields={contribution.fields}
@@ -654,6 +677,51 @@ export function AppRoot() {
   const [selected, setSelected] = useState(() =>
     new URLSearchParams(location.search).get("view"),
   );
+  const [project, setProject] = useState(
+    () => new URLSearchParams(location.search).get("project_id") ?? "",
+  );
+  const [routeParams, setRouteParams] = useState(() => domainParams());
+  // The URL is the one source: every navigation writes it, then reads it back.
+  const readLocation = useCallback(() => {
+    const params = new URLSearchParams(location.search);
+    setSelected(params.get("view"));
+    setProject(params.get("project_id") ?? "");
+    setRouteParams(domainParams());
+  }, []);
+  const go = useCallback(
+    (params: URLSearchParams) => {
+      const search = `?${params}`;
+      if (location.search !== search) history.pushState({}, "", search);
+      readLocation();
+    },
+    [readLocation],
+  );
+  const writeRoute = useCallback(
+    (changes: Record<string, string | null>, push: boolean) => {
+      const search = `?${mergedRoute(changes)}`;
+      if (location.search !== search)
+        history[push ? "pushState" : "replaceState"]({}, "", search);
+      setRouteParams(domainParams(search));
+    },
+    [],
+  );
+  const route = useMemo<DomainRoute>(
+    () => ({
+      params: routeParams,
+      replace: (changes) => writeRoute(changes, false),
+      push: (changes) => writeRoute(changes, true),
+    }),
+    [routeParams, writeRoute],
+  );
+  const selectProject = useCallback(
+    (id: string) => {
+      const params = new URLSearchParams(location.search);
+      if (id) params.set("project_id", id);
+      else params.delete("project_id");
+      go(params);
+    },
+    [go],
+  );
   const [error, setError] = useState("");
   const [auth, setAuth] = useState(false);
   const [needsDataset, setNeedsDataset] = useState(false);
@@ -719,28 +787,36 @@ export function AppRoot() {
     };
     events.addEventListener("domain", () => void reload(true));
     void reload(false);
-    const pop = () =>
-      setSelected(new URLSearchParams(location.search).get("view"));
-    window.addEventListener("popstate", pop);
+    window.addEventListener("popstate", readLocation);
     return () => {
       events.close();
-      window.removeEventListener("popstate", pop);
+      window.removeEventListener("popstate", readLocation);
     };
-  }, [refresh]);
-  function select(id: string) {
-    const params = new URLSearchParams({ view: id });
-    const activeContributions = directory?.contributions ?? [];
-    if (activeContributions.some((item) => item.id === id)) {
+  }, [refresh, readLocation]);
+  const contributionIds = useRef<ReadonlySet<string>>(new Set());
+  contributionIds.current = new Set(
+    directory?.contributions?.map(({ id }) => id),
+  );
+  const navigate = useCallback(
+    ({ view, project: target, params = {} }: DomainDestination) => {
+      const url = new URLSearchParams({ ...params, view });
+      // A project belongs to the page that selected it: it follows a move between
+      // contributions and is dropped when a core page or another destination is opened.
       const current = new URLSearchParams(location.search);
-      if (activeContributions.some((item) => item.id === current.get("view"))) {
-        const project = current.get("project_id");
-        if (project) params.set("project_id", project);
-      }
-    }
-    if (location.search !== `?${params}`)
-      history.pushState({}, "", `?${params}`);
-    setSelected(id);
-  }
+      const follows =
+        target === undefined &&
+        contributionIds.current.has(view) &&
+        contributionIds.current.has(current.get("view") ?? "");
+      const id = target ?? (follows ? current.get("project_id") : undefined);
+      if (id) url.set("project_id", id);
+      go(url);
+    },
+    [go],
+  );
+  const select = useCallback(
+    (id: string) => navigate({ view: id }),
+    [navigate],
+  );
   async function mutate(action: () => Promise<unknown>, enterDomain = false) {
     setError("");
     setBusy(true);
@@ -755,6 +831,11 @@ export function AppRoot() {
       setBusy(false);
     }
   }
+  // Changes identity when the URL does, and only then.
+  const shell = useMemo(
+    () => ({ project, selectProject, route, navigate }),
+    [project, selectProject, route, navigate],
+  );
   const home = workbenchEntry(directory);
   const corePage =
     selected === "core" || selected === "history" || selected === "settings"
@@ -778,8 +859,8 @@ export function AppRoot() {
     const params = new URLSearchParams(selected ? "" : location.search);
     params.set("view", destination);
     history.replaceState({}, "", `?${params}`);
-    setSelected(destination);
-  }, [destination, selected]);
+    readLocation();
+  }, [destination, selected, readLocation]);
 
   if (auth)
     return (
@@ -867,9 +948,10 @@ export function AppRoot() {
       {error && <p role="alert">{error}</p>}
       {directory && contribution ? (
         <DomainPage
-          key={`${directory.epoch}:${contribution.id}`}
+          key={`${directory.epoch}:${contribution.id}:${project}`}
           directory={directory}
           contribution={contribution}
+          shell={shell}
         />
       ) : (
         <main>

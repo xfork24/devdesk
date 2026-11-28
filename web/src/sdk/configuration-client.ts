@@ -215,8 +215,9 @@ export function configurationMutation(method: string) {
     ].includes(method.split(".").at(-1) || "")
   )
     return false;
+  // domain.* are the kernel's package commands; their queries are query.domain.*.
   return (
-    /^(configuration|project|permission|integration|role|skill|spec|standard|capability|agent|model|model_provider|model_catalog|harness|sandbox|tool|delivery_type)\./.test(
+    /^(domain|configuration|project|permission|integration|role|skill|spec|standard|capability|agent|model|model_provider|model_catalog|harness|sandbox|tool|delivery_type)\./.test(
       method,
     ) ||
     /^workflow\.(draft\.|create|revise|publish|delete|retire|change\.apply)/.test(

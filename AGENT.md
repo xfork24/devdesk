@@ -14,7 +14,7 @@
 | `crates/core` | 配置编译、命令、查询、会话和调度。通过端口访问外部能力，裁定并提交权威终态 |
 | `crates/adapters` | SQLite、产物、Git、Docker、Harness、凭据及外部执行能力 |
 | `crates/host` | HTTP、SSE、认证、项目作用域、领域代次和端口装配 |
-| `web/src/core-main.tsx` | Web Core 入口。领域组件通过客户端贡献和公开 SDK 加载 |
+| `web/src/core/` | Web Core 入口与工作台外壳。领域组件通过客户端贡献和公开 SDK 加载 |
 | `kernel/core` | 随 Host 构建的核心配置与内核处理器的工具定义 |
 | `kernel/engineering` | 随 Host 构建的工程扩展工具定义，领域包声明扩展组时才提供给它的项目 |
 | `plugins/software-development` | 独立的软件目录、运行时处理器及 Web 入口 |

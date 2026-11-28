@@ -4,6 +4,7 @@ import { ReadableValue } from "./reading";
 import { ConversationContent } from "./ConversationContent";
 import { ActionButton, ActionForm, ActionSelect } from "../sdk/ActionFeedback";
 import { useActionFeedback } from "../sdk/action-feedback";
+import { noteAgentRevision } from "../sdk/discussion-role-options";
 import { ExecutionTaskDetails } from "./WorkflowTaskPreview";
 import { loadCatalog } from "./configuration-state";
 import { MarkdownField } from "./configuration-ui";
@@ -238,10 +239,11 @@ export function RoleConversation({
       project_id: global ? undefined : project.id,
     })
       .then((row) => {
-        if (current)
-          setCatalog((old) =>
-            old.some((r) => r.id === row.id) ? old : [...old, row],
-          );
+        if (!current) return;
+        noteAgentRevision(row);
+        setCatalog((old) =>
+          old.some((r) => r.id === row.id) ? old : [...old, row],
+        );
       })
       .catch(() => {});
     return () => {
