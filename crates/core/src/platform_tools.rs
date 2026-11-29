@@ -1,67 +1,10 @@
-//! Managed engineering operations. Handler identifiers are protocols, not business actions.
+//! Managed platform tool requests and dynamic handler registry facade.
 use crate::*;
 
-/// Every platform handler this kernel implements, whether or not a catalog publishes it.
-pub fn platform_handlers() -> &'static [&'static str] {
-    PLATFORM_HANDLERS
+/// Every platform handler registered on this Host (kernel + registered extensions).
+pub fn platform_handlers() -> Vec<&'static str> {
+    crate::handler_registry::registered_platform_handlers()
 }
-
-pub(crate) const PLATFORM_HANDLERS: &[&str] = &[
-    "spec.lint",
-    "project.overview",
-    "project.records.list",
-    "project.record.read",
-    "project.artifact.read",
-    "project.resources",
-    "configuration.catalog",
-    "configuration.read",
-    "configuration.usage",
-    "configuration.change.preview",
-    "configuration.change.apply",
-    "configuration.transfer.stage",
-    "configuration.transfer.apply",
-    "configuration.transfer.cancel",
-    "configuration.transfer.status",
-    "workflow.start",
-    "workflow.inspect",
-    "workflow.events.read",
-    "workflow.outputs.read",
-    "workflow.execution.inspect",
-    "workflow.step.dispatch",
-    "workflow.step.accept",
-    "workflow.step.input",
-    "workflow.step.retry",
-    "workflow.step.rework",
-    "workflow.rework.preview",
-    "workflow.execution.stop",
-    "workflow.pause",
-    "workflow.resume",
-    "workflow.cancel",
-    "workflow.change.preview",
-    "workflow.change.apply",
-    "workflow.materials.import",
-    "workflow.decision.request",
-    "workflow.execution.reconcile",
-    "workflow.complete",
-    "workflow.segment.dispatch",
-    "workflow.controller.wait",
-    "workflow.controller.notify",
-    "workspace.current",
-    "workspace.snapshot",
-    "workspace.checkpoint",
-    "workspace.target",
-    "tasks.create",
-    "tasks.complete",
-    "materials.capture",
-    "tests.run",
-    "tests.project",
-    "git.source.publish",
-    "git.delivery.open",
-    "git.delivery.merge",
-    "git.candidate",
-    "git.advance",
-    "git.publish",
-];
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PlatformToolRequest {
     #[serde(default)]

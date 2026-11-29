@@ -468,8 +468,10 @@ impl Engine {
                     output.r#type == "workflow_output"
                         && output.immutable
                         && output.data["provenance"]["kind"] == "platform"
-                        && [json!("workspace.snapshot"), json!("workspace.checkpoint")]
-                            .contains(&output.data["provenance"]["tool"])
+                        && output.data["provenance"]["tool"]
+                            .as_str()
+                            .and_then(crate::handler_registry::handler_semantics)
+                            .is_some_and(|s| s.produces_workspace_snapshot)
                         && workspace["owner_id"] == root.instance.owner_id
                         && head
                             .value

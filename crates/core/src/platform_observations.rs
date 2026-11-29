@@ -4,7 +4,7 @@ use crate::{
     concurrency::*,
     conversation_observations::checkpoint,
     governance::record,
-    platform_tools::PLATFORM_HANDLERS,
+    handler_registry::{handler_known, handler_semantics},
     provider_tools::ProviderPoll,
     workflow_resources::{WorkflowResources, live_workflow_chain, version},
     *,
@@ -335,7 +335,7 @@ impl Engine {
                     .and_then(|_| {
                         // A domain tool is run by the handler of the active package.
                         require(
-                            PLATFORM_HANDLERS.contains(&parsed.qualified_name.as_str())
+                            handler_known(&parsed.qualified_name)
                                 || parsed.implementation == "domain",
                             "平台处理器不可用",
                         )?;
@@ -350,23 +350,17 @@ impl Engine {
                             }),
                             "平台工具不属于原步骤权限",
                         )?;
+                        let semantics =
+                            handler_semantics(&parsed.qualified_name).unwrap_or_default();
                         for policy in [&permissions.harness.policy, &permissions.sandbox.policy] {
-                            if ![
-                                "spec.lint",
-                                "workspace.current",
-                                "materials.capture",
-                                "tests.run",
-                                "workflow.outputs.read",
-                            ]
-                            .contains(&parsed.qualified_name.as_str())
-                            {
+                            if !semantics.read_only_agent_call {
                                 require(
                                     policy.filesystem != FilesystemPermission::ReadOnly
                                         && permissions.approval == ApprovalPolicy::Never,
                                     "此权限不能直接执行平台写操作",
                                 )?;
                             }
-                            if parsed.qualified_name == "git.publish" {
+                            if semantics.requires_network {
                                 require(
                                     policy.network == NetworkPermission::Enabled,
                                     "Permission 禁止远端发布",

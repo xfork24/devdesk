@@ -99,7 +99,12 @@ impl Engine {
             return Ok(None);
         };
         let call = ConfigurationRecord::from_storage(raw)?;
-        if call.r#type != "platform_call" || call.data["handler"] != "git.publish" {
+        if call.r#type != "platform_call"
+            || !call.data["handler"]
+                .as_str()
+                .and_then(crate::handler_registry::handler_semantics)
+                .is_some_and(|s| s.reconciliation == crate::ReconciliationKind::RemotePublish)
+        {
             return Ok(None);
         }
         let data = &call.data;

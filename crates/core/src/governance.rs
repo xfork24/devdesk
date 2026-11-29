@@ -63,8 +63,7 @@ pub(crate) fn validate_source_payload(
             let t: ToolDefinition = decode(data)?;
             require(
                 match t.implementation.as_str() {
-                    "platform" => crate::platform_tools::PLATFORM_HANDLERS
-                        .contains(&t.qualified_name.as_str()),
+                    "platform" => crate::handler_registry::handler_known(&t.qualified_name),
                     // It names a handler of the active domain package, which checks that.
                     "domain" => t.handler.as_deref().is_some_and(|h| !h.trim().is_empty()),
                     "harness.native" => true,

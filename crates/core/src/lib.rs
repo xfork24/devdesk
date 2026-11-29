@@ -125,6 +125,11 @@ pub use configured_runtime::{
     ConfiguredAgentRequest, ConfiguredToolRequest, ConfiguredWorkflowInstance,
 };
 pub use configured_workflows::{ConfiguredWorkflowPlan, compile_workflow_sources};
+pub mod handler_registry;
+pub use handler_registry::{
+    ExtensionDescriptor, PlatformRegistry, ReconciliationKind, RegisteredHandler, ToolSemantics,
+    handler_known, handler_semantics, protected_workspace_paths, register_extension,
+};
 pub use platform_facts::EvidenceFact;
 pub use platform_preparation::PreparedConfiguredPlatform;
 pub use platform_tools::{PlatformToolRequest, platform_handlers};

@@ -903,7 +903,10 @@ pub fn compile_workflow_sources(
                             );
                         } else {
                             require(
-                                definition.qualified_name != "tests.run",
+                                !crate::handler_registry::handler_semantics(
+                                    &definition.qualified_name,
+                                )
+                                .is_some_and(|s| s.requires_runtime_lease),
                                 "测试工具必须选择冻结运行环境",
                             )?;
                         }
@@ -1030,8 +1033,7 @@ pub fn compile_workflow_sources(
                         let definition: ToolDefinition = tool.decode()?;
                         if definition.implementation == "platform" {
                             require(
-                                crate::platform_tools::PLATFORM_HANDLERS
-                                    .contains(&definition.qualified_name.as_str()),
+                                crate::handler_registry::handler_known(&definition.qualified_name),
                                 "平台工具处理器不受支持",
                             )?;
                         } else {
@@ -1062,7 +1064,8 @@ pub fn compile_workflow_sources(
                             plan.permission_locks.insert(tool.id.clone(), lock);
                         }
                         require(
-                            definition.qualified_name != "tests.run"
+                            !crate::handler_registry::handler_semantics(&definition.qualified_name)
+                                .is_some_and(|s| s.requires_runtime_lease)
                                 || tool.data["runtime"].is_object(),
                             "测试工具必须选择冻结运行环境",
                         )?;

@@ -129,7 +129,10 @@ impl Engine {
         let selected = one(self.store.as_ref(), "governance", call_id)?;
         let call = restored(self, &selected)?;
         if call.r#type != "platform_call"
-            || call.data["request"]["definition"]["qualified_name"] != "git.source.publish"
+            || !call.data["request"]["definition"]["qualified_name"]
+                .as_str()
+                .and_then(crate::handler_registry::handler_semantics)
+                .is_some_and(|s| s.reconciliation == crate::ReconciliationKind::SourcePublication)
             || call.data["status"] != "needs_reconciliation"
             || call.data["remote_effect"] != "unknown"
         {
@@ -451,7 +454,12 @@ impl Engine {
                 call.r#type == "platform_call"
                     && call.id == old.id
                     && call.scope.project_id() == Some(request.project_id.as_str())
-                    && call.data["handler"] == "git.delivery.merge"
+                    && call.data["handler"]
+                        .as_str()
+                        .and_then(crate::handler_registry::handler_semantics)
+                        .is_some_and(|s| {
+                            s.reconciliation == crate::ReconciliationKind::DeliveryMerge
+                        })
                     && call.data["root_instance_id"] == resources.instance.root_instance_id
                     && call.data["status"] == "succeeded"
                     && call.data["remote_effect"] == "applied"
@@ -472,7 +480,7 @@ impl Engine {
                 version(&selected),
                 self.platform_receipt_proof(
                     &resources.instance.root_instance_id,
-                    "git.delivery.merge",
+                    &request.definition.qualified_name,
                     receipt,
                 )?,
             ])?;

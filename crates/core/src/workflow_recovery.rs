@@ -80,7 +80,10 @@ impl Engine {
         if step.confirmation == ConfirmationPolicy::Human
             || !instance.plan.definitions.get(tool_ref).is_some_and(|tool| {
                 tool.data["implementation"] == "platform"
-                    && tool.data["qualified_name"] == "tests.run"
+                    && tool.data["qualified_name"]
+                        .as_str()
+                        .and_then(crate::handler_registry::handler_semantics)
+                        .is_some_and(|s| s.supports_test_recovery)
             })
         {
             return Ok(None);
@@ -136,10 +139,10 @@ impl Engine {
                 };
                 if snapshot.dependencies.len() != 1
                     || !instance.plan.definitions.get(tool_ref).is_some_and(|tool| {
-                        matches!(
-                            tool.data["qualified_name"].as_str(),
-                            Some("workspace.checkpoint" | "workspace.snapshot")
-                        )
+                        tool.data["qualified_name"]
+                            .as_str()
+                            .and_then(crate::handler_registry::handler_semantics)
+                            .is_some_and(|s| s.produces_workspace_snapshot)
                     })
                 {
                     return Ok(None);
@@ -166,7 +169,10 @@ impl Engine {
                 && output.definition_id == execution.id
                 && output.data["input_digest"] == execution.input_digest
                 && output.data["provenance"]["kind"] == "platform"
-                && output.data["provenance"]["tool"] == "tests.run"
+                && output.data["provenance"]["tool"]
+                    .as_str()
+                    .and_then(crate::handler_registry::handler_semantics)
+                    .is_some_and(|s| s.supports_test_recovery)
                 && output.data["provenance"]["call_id"] == *call_id
                 && output.data["value"] == *receipt
             {
@@ -248,7 +254,10 @@ impl Engine {
                 .as_object()
                 .is_some_and(|ports| ports.values().any(|id| id == &report_id))
             || output.scope != root.record.scope
-            || output.data["provenance"]["tool"] != "tests.run"
+            || !output.data["provenance"]["tool"]
+                .as_str()
+                .and_then(crate::handler_registry::handler_semantics)
+                .is_some_and(|s| s.supports_test_recovery)
             || output.data["value"]["failure_type"] != "assertion"
         {
             return Ok(None);
@@ -296,7 +305,9 @@ impl Engine {
                 .plan
                 .definitions
                 .get(tool_ref)
-                .is_some_and(|tool| tool.data["qualified_name"] == "tests.run")
+                .and_then(|tool| tool.data["qualified_name"].as_str())
+                .and_then(crate::handler_registry::handler_semantics)
+                .is_some_and(|s| s.supports_test_recovery)
                 || !matches!(arguments.get("expect_assertion_failure"), Some(InputBinding::Constant{value}) if value==true)
                 || !matches!(arguments.get("recipe"), Some(InputBinding::Source{source}) if source.step==recipe.step && source.port==recipe.port && source.pointer==recipe.pointer)
                 || !document
@@ -589,7 +600,10 @@ impl Engine {
             report.r#type == "workflow_output"
                 && report.immutable
                 && report.data["execution_id"] == rework.assessment["failed_execution_id"]
-                && report.data["provenance"]["tool"] == "tests.run",
+                && report.data["provenance"]["tool"]
+                    .as_str()
+                    .and_then(crate::handler_registry::handler_semantics)
+                    .is_some_and(|s| s.supports_test_recovery),
             "无法核对恢复步骤的原始测试报告",
         )?;
         commit.witness([version(&source)])?;

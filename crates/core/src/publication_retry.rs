@@ -49,7 +49,8 @@ pub(crate) fn completed_publication(
     }
     require(
         store.project_id().as_deref() == Some(request.project_id.as_str())
-            && request.definition.qualified_name == "git.publish"
+            && crate::handler_registry::handler_semantics(&request.definition.qualified_name)
+                .is_some_and(|s| s.reconciliation == crate::ReconciliationKind::RemotePublish)
             && request.execution_id == execution.id
             && request.instance_id == execution.workflow_instance_id
             && context.project == request.project_id,
@@ -110,7 +111,10 @@ pub(crate) fn completed_publication(
             call.r#type == "platform_call"
                 && call.id == call.definition_id
                 && call.id == old.id
-                && call.data["handler"] == "git.publish"
+                && call.data["handler"]
+                    .as_str()
+                    .and_then(crate::handler_registry::handler_semantics)
+                    .is_some_and(|s| s.reconciliation == crate::ReconciliationKind::RemotePublish)
                 && call.data["root_instance_id"] == root
                 && call.data["status"] == "succeeded"
                 && call.data["remote_effect"] == "applied",

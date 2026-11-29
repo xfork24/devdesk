@@ -149,7 +149,9 @@ impl Engine {
                 .plan
                 .definitions
                 .get(tool_ref)
-                .is_some_and(|r| r.data["qualified_name"] == "git.delivery.open"),
+                .and_then(|r| r.data["qualified_name"].as_str())
+                .and_then(crate::handler_registry::handler_semantics)
+                .is_some_and(|s| s.reconciliation == crate::ReconciliationKind::DeliveryOpen),
             "刷新不能改变发布合同",
         )?;
         let Some(InputBinding::Source { source }) = arguments.get("target") else {
@@ -700,8 +702,10 @@ impl Engine {
             row.r#type == "workflow_output"
                 && row.immutable
                 && row.data["provenance"]["kind"] == "platform"
-                && [json!("workspace.snapshot"), json!("workspace.checkpoint")]
-                    .contains(&row.data["provenance"]["tool"])
+                && row.data["provenance"]["tool"]
+                    .as_str()
+                    .and_then(crate::handler_registry::handler_semantics)
+                    .is_some_and(|s| s.produces_workspace_snapshot)
                 && row.data["provenance"]["pointer"] == ""
                 && call.r#type == "platform_call"
                 && call.data["status"] == "succeeded"

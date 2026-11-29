@@ -743,7 +743,7 @@ fn check_tools(prefix: &str, manifest: &Manifest, sources: &[ConfigurationRecord
             )?;
         } else if implementation == "platform" {
             let name = source.data["qualified_name"].as_str().unwrap_or_default();
-            if !devdesk_core::platform_handlers().contains(&name) {
+            if !devdesk_core::handler_known(name) {
                 return Err(err(
                     "handler_unsupported",
                     format!("领域包发布了本 Host 没有的平台处理器 {name} 上的工具"),
@@ -822,22 +822,19 @@ fn gate_extensions(manifest: &Manifest, sources: &[ConfigurationRecord]) -> Resu
             "领域包在扩展组下绑定了钩子或资源，但没有在 requires.extensions 中声明依赖",
         ));
     }
-    let group = |provided: Option<&'static devdesk_core::extensions::ExtensionGroup>,
-                 what: &str| {
-        match provided {
-            None => Ok(()),
-            Some(group) => (manifest.requires.extensions.contains(&group.reference()))
-                .then_some(())
-                .ok_or_else(|| {
-                    err(
-                        "extension_unavailable",
-                        format!(
-                            "{what}由扩展组 {} 提供，领域包没有声明依赖",
-                            group.reference()
-                        ),
-                    )
-                }),
-        }
+    let group = |provided: Option<devdesk_core::ExtensionDescriptor>, what: &str| match provided {
+        None => Ok(()),
+        Some(group) => (manifest.requires.extensions.contains(&group.reference()))
+            .then_some(())
+            .ok_or_else(|| {
+                err(
+                    "extension_unavailable",
+                    format!(
+                        "{what}由扩展组 {} 提供，领域包没有声明依赖",
+                        group.reference()
+                    ),
+                )
+            }),
     };
     if let Some(runtime) = &manifest.runtime {
         for handler in runtime.handlers.values() {

@@ -188,7 +188,7 @@ pub(crate) fn validate_capability(
                 "此 Harness 尚不支持平台工具桥",
             )?;
             require(
-                crate::platform_tools::PLATFORM_HANDLERS.contains(&t.qualified_name.as_str()),
+                crate::handler_registry::handler_known(&t.qualified_name),
                 "平台工具处理器不可用",
             )?;
             continue;

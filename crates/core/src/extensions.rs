@@ -29,105 +29,142 @@ pub struct ProvidedInput {
     pub source: ProvidedSource,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct ExtensionGroup {
-    pub id: &'static str,
-    pub version: u32,
-    /// Platform tool handlers only a package requiring this group may call.
-    pub handlers: &'static [&'static str],
-    /// Kernel inputs only such a package may declare for its handlers.
-    pub core_inputs: &'static [&'static str],
-    pub hooks: &'static [Hook],
-    /// Named file collections a package may publish for this group.
-    pub resources: &'static [&'static str],
-    /// Workflow inputs a workflow may declare this group the provider of.
-    pub provided_inputs: &'static [ProvidedInput],
+use crate::handler_registry::{
+    ExtensionDescriptor, ReconciliationKind, RegisteredHandler, ToolSemantics,
+};
+
+/// Temporary built-in extension descriptors registered until M-3 moves engineering
+/// registration out to `crates/engineering`.
+pub(crate) fn builtin_extension_descriptors() -> Vec<ExtensionDescriptor> {
+    vec![
+        ExtensionDescriptor {
+            id: "engineering.git",
+            version: 1,
+            handlers: vec![
+                RegisteredHandler {
+                    name: "workspace.current",
+                    semantics: ToolSemantics::read_only(),
+                },
+                RegisteredHandler {
+                    name: "workspace.snapshot",
+                    semantics: ToolSemantics {
+                        produces_workspace_snapshot: true,
+                        ..ToolSemantics::standard()
+                    },
+                },
+                RegisteredHandler {
+                    name: "workspace.checkpoint",
+                    semantics: ToolSemantics {
+                        produces_workspace_snapshot: true,
+                        is_workspace_checkpoint: true,
+                        ..ToolSemantics::standard()
+                    },
+                },
+                RegisteredHandler {
+                    name: "workspace.target",
+                    semantics: ToolSemantics::standard(),
+                },
+                RegisteredHandler {
+                    name: "git.source.publish",
+                    semantics: ToolSemantics {
+                        reconciliation: ReconciliationKind::SourcePublication,
+                        ..ToolSemantics::standard()
+                    },
+                },
+                RegisteredHandler {
+                    name: "git.delivery.open",
+                    semantics: ToolSemantics {
+                        reconciliation: ReconciliationKind::DeliveryOpen,
+                        ..ToolSemantics::standard()
+                    },
+                },
+                RegisteredHandler {
+                    name: "git.delivery.merge",
+                    semantics: ToolSemantics {
+                        reconciliation: ReconciliationKind::DeliveryMerge,
+                        ..ToolSemantics::standard()
+                    },
+                },
+                RegisteredHandler {
+                    name: "git.candidate",
+                    semantics: ToolSemantics::standard(),
+                },
+                RegisteredHandler {
+                    name: "git.advance",
+                    semantics: ToolSemantics::standard(),
+                },
+                RegisteredHandler {
+                    name: "git.publish",
+                    semantics: ToolSemantics {
+                        requires_network: true,
+                        reconciliation: ReconciliationKind::RemotePublish,
+                        ..ToolSemantics::standard()
+                    },
+                },
+            ],
+            core_inputs: vec!["engineering.git.head", "engineering.git.snapshot"],
+            hooks: vec![
+                Hook {
+                    name: "worktree_branch",
+                    core: None,
+                },
+                Hook {
+                    name: "pull_request_creation",
+                    core: None,
+                },
+            ],
+            resources: vec![],
+            provided_inputs: vec![],
+            protected_workspace_paths: vec![".git"],
+        },
+        ExtensionDescriptor {
+            id: "engineering.tests",
+            version: 1,
+            handlers: vec![
+                RegisteredHandler {
+                    name: "tests.run",
+                    semantics: ToolSemantics {
+                        read_only_agent_call: true,
+                        requires_runtime_lease: true,
+                        supports_test_recovery: true,
+                        ..ToolSemantics::standard()
+                    },
+                },
+                RegisteredHandler {
+                    name: "tests.project",
+                    semantics: ToolSemantics {
+                        optional_when_input_field_null: Some(("test_configuration", "regression")),
+                        ..ToolSemantics::standard()
+                    },
+                },
+            ],
+            core_inputs: vec![],
+            hooks: vec![Hook {
+                name: "test_discovery",
+                core: Some("engineering.git.snapshot"),
+            }],
+            resources: vec!["reporters"],
+            provided_inputs: vec![ProvidedInput {
+                name: "test_configuration",
+                source: ProvidedSource::ProjectTestConfiguration,
+            }],
+            protected_workspace_paths: vec![],
+        },
+    ]
 }
 
-impl ExtensionGroup {
-    pub fn reference(&self) -> String {
-        format!("{}/{}", self.id, self.version)
-    }
-
-    pub fn hook(&self, name: &str) -> Option<&'static Hook> {
-        self.hooks.iter().find(|hook| hook.name == name)
-    }
-
-    pub fn provided(&self, name: &str) -> Option<ProvidedSource> {
-        self.provided_inputs
-            .iter()
-            .find(|input| input.name == name)
-            .map(|input| input.source)
-    }
+pub fn extension_group(reference: &str) -> Option<ExtensionDescriptor> {
+    crate::handler_registry::registered_extension_group(reference)
 }
-
-pub const EXTENSION_GROUPS: &[ExtensionGroup] = &[
-    ExtensionGroup {
-        id: "engineering.git",
-        version: 1,
-        handlers: &[
-            "workspace.current",
-            "workspace.snapshot",
-            "workspace.checkpoint",
-            "workspace.target",
-            "git.source.publish",
-            "git.delivery.open",
-            "git.delivery.merge",
-            "git.candidate",
-            "git.advance",
-            "git.publish",
-        ],
-        core_inputs: &["engineering.git.head", "engineering.git.snapshot"],
-        hooks: &[
-            Hook {
-                name: "worktree_branch",
-                core: None,
-            },
-            Hook {
-                name: "pull_request_creation",
-                core: None,
-            },
-        ],
-        resources: &[],
-        provided_inputs: &[],
-    },
-    ExtensionGroup {
-        id: "engineering.tests",
-        version: 1,
-        handlers: &["tests.run", "tests.project"],
-        core_inputs: &[],
-        hooks: &[Hook {
-            name: "test_discovery",
-            core: Some("engineering.git.snapshot"),
-        }],
-        resources: &["reporters"],
-        provided_inputs: &[ProvidedInput {
-            name: "test_configuration",
-            source: ProvidedSource::ProjectTestConfiguration,
-        }],
-    },
-];
-
-pub fn extension_group(reference: &str) -> Option<&'static ExtensionGroup> {
-    EXTENSION_GROUPS
-        .iter()
-        .find(|group| group.reference() == reference)
-}
-
-/// Kernel inputs every package may declare for its handlers, whatever extensions it requires.
-/// An input of an extension group is listed with that group and needs the group to be required.
-pub const KERNEL_INPUTS: &[&str] = &["domain.entities"];
 
 /// Whether a kernel input of this name exists on this Host.
 pub fn core_input_known(input: &str) -> bool {
-    KERNEL_INPUTS.contains(&input) || group_of_core_input(input).is_some()
+    crate::handler_registry::registered_core_input_known(input)
 }
 
 /// The group providing a platform tool handler; `None` for a kernel-wide handler.
-pub fn group_of_handler(handler: &str) -> Option<&'static ExtensionGroup> {
-    EXTENSION_GROUPS
-        .iter()
-        .find(|group| group.handlers.contains(&handler))
+pub fn group_of_handler(handler: &str) -> Option<ExtensionDescriptor> {
+    crate::handler_registry::registered_group_of_handler(handler)
 }
 
 /// What a package that requires the Git extension means by a project connection: the
@@ -150,14 +187,12 @@ pub fn git_connection(connection: &Value) -> Result<(String, String)> {
 
 /// How the group fills a workflow input it is declared to provide.
 pub fn input_provider(group: &str, input: &str) -> Option<ProvidedSource> {
-    extension_group(group)?.provided(input)
+    crate::handler_registry::registered_input_provider(group, input)
 }
 
 /// The group a kernel input belongs to; `None` for a kernel-wide input.
-pub fn group_of_core_input(input: &str) -> Option<&'static ExtensionGroup> {
-    EXTENSION_GROUPS
-        .iter()
-        .find(|group| group.core_inputs.contains(&input))
+pub fn group_of_core_input(input: &str) -> Option<ExtensionDescriptor> {
+    crate::handler_registry::registered_group_of_core_input(input)
 }
 
 /// The groups engineering consults; packages decide which of their handlers to bind.

@@ -230,8 +230,7 @@ impl Engine {
                 && request.project_id == resources.instance.project_id
                 && request.runtime.is_none()
                 // The kernel runs a platform handler or the handler of a domain tool.
-                && (crate::platform_tools::PLATFORM_HANDLERS
-                    .contains(&request.definition.qualified_name.as_str())
+                && (crate::handler_registry::handler_known(&request.definition.qualified_name)
                     || request.definition.implementation == "domain"),
             "平台请求归属或处理器不符",
         )?;
@@ -271,6 +270,17 @@ impl Engine {
                 "platform-runtime",
             )?
         };
+        let optional_unconfigured =
+            crate::handler_registry::handler_semantics(&request.definition.qualified_name)
+                .and_then(|s| s.optional_when_input_field_null)
+                .is_some_and(|(port, field)| {
+                    resources
+                        .instance
+                        .inputs
+                        .get(port)
+                        .and_then(|c| c.get(field))
+                        .is_some_and(Value::is_null)
+                });
         let mut grant = record(
             "platform_call_preparation",
             request.execution_id.clone(),
@@ -278,7 +288,7 @@ impl Engine {
             "冻结平台调用".into(),
             1,
             None,
-            json!({"status":"prepared","command":c,"fingerprint":fingerprint,"request":request,"authority":authority,"source_basis":basis,"origin":origin,"runtime_operation_id":operation,"root_instance_id":resources.instance.root_instance_id,"regression_not_configured":request.definition.qualified_name == "tests.project" && resources.instance.inputs.get("test_configuration").and_then(|c|c.get("regression")).is_some_and(Value::is_null)}),
+            json!({"status":"prepared","command":c,"fingerprint":fingerprint,"request":request,"authority":authority,"source_basis":basis,"origin":origin,"runtime_operation_id":operation,"root_instance_id":resources.instance.root_instance_id,"regression_not_configured":optional_unconfigured}),
             false,
         );
         grant.id = key.id.clone();

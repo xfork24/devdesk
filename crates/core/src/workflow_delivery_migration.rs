@@ -65,11 +65,21 @@ impl Engine {
             .iter()
             .find(|step| step.key == source.step)
             .ok_or_else(|| err("storage", "缺少 PR 发布定义"))?;
-        require(
-            matches!(&definition.executor,StepExecutor::Tool{tool_ref,..} if root.instance.plan.definitions.get(tool_ref)
-            .is_some_and(|tool|tool.data["qualified_name"]=="git.delivery.open")),
-            "迁移只允许重建 PR 交付平台步骤",
-        )?;
+        let publication_handler = match &definition.executor {
+            StepExecutor::Tool { tool_ref, .. } => root
+                .instance
+                .plan
+                .definitions
+                .get(tool_ref)
+                .and_then(|tool| tool.data["qualified_name"].as_str())
+                .filter(|name| {
+                    crate::handler_registry::handler_semantics(name).is_some_and(|s| {
+                        s.reconciliation == crate::ReconciliationKind::DeliveryOpen
+                    })
+                }),
+            _ => None,
+        }
+        .ok_or_else(|| err("blocked", "迁移只允许重建 PR 交付平台步骤"))?;
         root.guard_request(c, Some(&publication_step.step))?;
         let selected = one(
             self.store.as_ref(),
@@ -139,7 +149,7 @@ impl Engine {
         commit.witness(preserved)?;
         commit.witness([self.platform_receipt_proof(
             &root.instance.root_instance_id,
-            "git.delivery.open",
+            publication_handler,
             &json!(publication),
         )?])?;
         let replacement = self.prepare_native_retry_scope(

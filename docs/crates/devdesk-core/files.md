@@ -55,6 +55,7 @@
 | [src/formal_sessions.rs](../../../crates/core/src/formal_sessions.rs) | [会话、运行资源与结果处理](session-resources-and-permissions.md) |
 | [src/frozen_views.rs](../../../crates/core/src/frozen_views.rs) | [配置加载、发布与编译](configuration-and-catalog.md) |
 | [src/governance.rs](../../../crates/core/src/governance.rs) | Configuration commands, immutable publication and workflow runtime coordination. |
+| [src/handler_registry.rs](../../../crates/core/src/handler_registry.rs) | Dynamic registration of kernel and extension platform handlers, capabilities, and domain-neutral tool semantics (P4 / M-1 & M-2). |
 | [src/human_governance.rs](../../../crates/core/src/human_governance.rs) | Business decisions remain human-owned regardless of the selected driver policy. |
 | [src/in_flight.rs](../../../crates/core/src/in_flight.rs) | In-process technical attempt registry; persistent intents retain authority. |
 | [src/integration_operations.rs](../../../crates/core/src/integration_operations.rs) | [工程资源与外部工具的应用流程](integrations-and-repositories.md) |

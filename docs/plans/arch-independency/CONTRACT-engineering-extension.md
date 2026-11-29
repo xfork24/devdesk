@@ -2,7 +2,7 @@
 
 | 项 | 内容 |
 |---|---|
-| 状态 | **草案待确认**（按 [PLAN.md](PLAN.md) 要求，须经确认后再启动 M-1 至 M-6 与 N-9 的代码实施） |
+| 状态 | **已确认（2026-11-29 按推荐方案拍板：双 crate、纯对象写入、M-5 同步提炼 `WorkflowInstanceView`、v64 不兼容旧 v63 项目库）** |
 | 日期 | 2026-11-29 |
 | 所属计划 | [架构独立性改造](PLAN.md) P4（WS8 + N-9） |
 | 关联契约 | [目标内核 SDK 契约](CONTRACT-kernel-sdk.md)、[目标 Web SDK 契约](CONTRACT-web-sdk.md) |
