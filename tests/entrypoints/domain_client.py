@@ -377,6 +377,18 @@ def run(origin, action, args):
             if row["id"] in (defaults["workflow_ref"], defaults["task_workflow_ref"]):
                 assert "delivery_policy" not in row["data"]
                 assert row["data"]["operation_evidence"]["git.delivery"]["checks"]["$completion"] == ["delivery_receipt"]
+        feature = "software-development.workflow-mixed-harness-feature:1"
+        task = "software-development.workflow-mixed-harness-task:1"
+        assert {feature, task} <= set(active["agent_workflows"])
+        definitions = {row["id"]: row["data"] for row in active["sources"]}
+        for original, derived in [(defaults["workflow_ref"], feature), (defaults["task_workflow_ref"], task)]:
+            previous, current = definitions[original], definitions[derived]
+            assert previous["operation_evidence"] == current["operation_evidence"]
+            for old, new in zip(previous["steps"], current["steps"], strict=True):
+                for key in ("key", "dependencies", "inputs", "outputs", "completion", "confirmation"):
+                    assert old.get(key) == new.get(key), (derived, key, old["key"])
+        implementation = next(row for row in definitions[feature]["steps"] if row["key"] == "implementation")
+        assert implementation["executor"]["workflow_ref"] == task
         coordinate = {"path": path, "revision": revision}
         actual = client.call("query.domain.invoke", epoch=epoch,
                              handler="software-development.tests.discover", input=coordinate)

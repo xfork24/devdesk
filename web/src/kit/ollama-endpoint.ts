@@ -1,3 +1,11 @@
+export const MODEL_HARNESS_LABELS = {
+  dsh: "DeepSeek Harness",
+  pi: "Pi Harness",
+  opencode: "OpenCode",
+  mcode: "mcode",
+  zcode: "ZCode",
+} as const;
+
 export function ollamaServiceAddress(value: string) {
   return value.trim().replace(/\/+$/, "").replace(/\/v1$/, "");
 }
@@ -26,6 +34,12 @@ export function normalizeOllamaServiceAddress(value: string) {
   return url.origin;
 }
 
+export function isOllamaProvider(id: unknown) {
+  return ["ollama", "pi-ollama", "opencode-ollama", "mcode-ollama"].some(
+    (provider) => provider === id,
+  );
+}
+
 export function modelProviderLabel(provider: { id: string; label: string }) {
-  return provider.id === "ollama" ? "本地 Ollama" : provider.label;
+  return isOllamaProvider(provider.id) ? "本地 Ollama" : provider.label;
 }

@@ -1,0 +1,15 @@
+{
+  "type": "standard",
+  "identity": "software-development.standard-mixed-harness-engineering",
+  "revision": 1,
+  "name": "跨 Harness 软件工程",
+  "scope": "global",
+  "root_workflow_refs": [
+    "software-development.workflow-mixed-harness-feature:1",
+    "software-development.workflow-mixed-harness-task:1"
+  ],
+  "default_workflow_ref": "software-development.workflow-mixed-harness-feature:1",
+  "data": {
+    "schema_version": 4
+  }
+}

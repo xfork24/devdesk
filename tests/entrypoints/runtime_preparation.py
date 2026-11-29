@@ -209,7 +209,8 @@ sys.exit(3)
         assert rpc('query.runtime_installations')['result']['installations'] == []
         assert not (root / 'calls').exists()
         defaults = rpc('query.configuration_defaults')['result']
-        assert len(defaults['role_agent_bindings']) == 6
+        software_defaults = json.loads((ROOT / 'plugins/software-development/catalog/defaults.json').read_text())
+        assert defaults['role_agent_bindings'] == software_defaults['role_agent_bindings']
         model = next(row for row in defaults['records'] if row['id'] == defaults['model_ref'])
         configuration = ROOT / 'kernel/core'
         manifest = json.loads((configuration/'manifest.json').read_text())

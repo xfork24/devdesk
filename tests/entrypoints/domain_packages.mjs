@@ -551,10 +551,8 @@ try {
     ["角色与代理", "Role", "需求分析师"],
     ["角色与代理", "Capability", "Requirements Analysis Capability"],
     ["角色与代理", "Agent", "Requirements Analyst"],
-    ["流程与规范", "Workflow", "Feature Development"],
     ["流程与规范", "Delivery", "Source Branch Publication Receipt"],
     ["流程与规范", "Spec", "PRD Specification"],
-    ["流程与规范", "Standard", "Engineering Standard"],
   ]) {
     await softwareNav(page)
       .getByRole("button", { name: group, exact: true })
@@ -566,6 +564,22 @@ try {
       .first()
       .waitFor();
   }
+  await page.getByRole("tab", { name: "Workflow", exact: true }).click();
+  await page.getByRole("button", { name: "返回流程列表", exact: true }).click();
+  await page
+    .getByText("Feature Development", { exact: false })
+    .filter({ visible: true })
+    .first()
+    .waitFor();
+  await page.getByRole("tab", { name: "Standard", exact: true }).click();
+  await page
+    .getByLabel("查看 Standard", { exact: true })
+    .selectOption("software-development.standard-engineering-delivery:6");
+  await page
+    .getByText("Engineering Standard", { exact: false })
+    .filter({ visible: true })
+    .first()
+    .waitFor();
   await page.getByText(/不可变规范快照/).waitFor();
   await page.getByText(/使用位置 · 当前 Standard.*（0）/).waitFor();
   const software = await native("software", repository, head);

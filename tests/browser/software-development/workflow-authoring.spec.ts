@@ -106,7 +106,7 @@ test("五组导航与默认配置完整，Role 独立编辑且不派生 Agent", 
     page.getByText("默认配置已准备好", { exact: true }),
   ).toBeVisible();
   const defaults = await domainDefaults(page);
-  expect(Object.keys(defaults.role_agent_bindings)).toHaveLength(6);
+  expect(Object.keys(defaults.role_agent_bindings)).toHaveLength(12);
   expect(defaults.capability_ref).toBe(
     "software-development.capability-developer-gpt-6-2-sol-codex:3",
   );
@@ -118,13 +118,19 @@ test("五组导航与默认配置完整，Role 独立编辑且不派生 Agent", 
       (row: any) => row.data.implementation === "harness.native",
     ),
   ).toHaveLength(2);
+  const nativeToolByHarness: Record<string, string> = {
+    "builtin-harness-codex-managed:2": "builtin-tool-codex-native:2",
+    "builtin-harness-dsh-multi-provider:2": "builtin-tool-dsh-native:2",
+    "builtin-harness-pi-managed:1": "builtin-tool-pi-native:1",
+    "builtin-harness-opencode-managed:1": "builtin-tool-opencode-native:1",
+    "builtin-harness-mcode-managed:1": "builtin-tool-mcode-native:1",
+    "builtin-harness-zcode-managed:2": "builtin-tool-zcode-native:1",
+  };
   for (const row of defaults.records.filter(
     (row: any) => row.type === "capability",
   )) {
-    const expectedNative =
-      row.harness_ref === "builtin-harness-dsh-multi-provider:2"
-        ? "builtin-tool-dsh-native:2"
-        : "builtin-tool-codex-native:2";
+    const expectedNative = nativeToolByHarness[row.harness_ref];
+    expect(expectedNative, row.harness_ref).toBeTruthy();
     expect(row.tools).toContain(expectedNative);
   }
   for (const agent of defaults.records.filter(
@@ -225,6 +231,10 @@ test("原生工具目录提供独立当前入口且不编辑 Schema", async ({ p
   await expect(list.locator("button strong")).toHaveText([
     "Codex Native Tools",
     "DeepSeek Native Tools",
+    "mcode 内置工具",
+    "OpenCode 内置工具",
+    "Pi Native Tools",
+    "zcode 内置工具",
   ]);
   const selected = list.getByRole("button", { name: /Codex Native Tools/ });
   await expect(selected).toHaveAttribute("aria-pressed", "true");

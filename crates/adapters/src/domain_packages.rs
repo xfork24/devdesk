@@ -310,7 +310,7 @@ struct Package {
 }
 
 impl Package {
-    fn read(bytes: &[u8]) -> Result<Self> {
+    fn read(bytes: &[u8], installed_root: Option<&Path>) -> Result<Self> {
         if bytes.len() > MAX_ARCHIVE {
             return Err(invalid("领域 ZIP 超出大小限制"));
         }
@@ -599,11 +599,26 @@ impl Package {
                         .ok_or_else(|| invalid("领域源文件缺失或编码无效"))
                 })?;
                 check_engineering_references(&bundle.entries, &manifest.requires.extensions)?;
-                let configuration = devdesk_core::validate_domain_configuration(
-                    &prefix,
-                    &bundle,
-                    &provided_sources(&manifest)?,
-                )?;
+                let provided = provided_sources(&manifest)?;
+                let configuration = match devdesk_core::validate_domain_configuration(
+                    &prefix, &bundle, &provided, None,
+                ) {
+                    Err(error) if error.code == "not_found" => {
+                        let Some(root) =
+                            installed_root.filter(|root| root.join("global.sqlite3").is_file())
+                        else {
+                            return Err(error);
+                        };
+                        let installed = GlobalStore::read_configuration(root)?;
+                        devdesk_core::validate_domain_configuration(
+                            &prefix,
+                            &bundle,
+                            &provided,
+                            Some(&installed.state),
+                        )?
+                    }
+                    result => result?,
+                };
                 (bundle.entries, bundle.defaults, configuration)
             } else {
                 (vec![], json!({}), Default::default())
@@ -1001,7 +1016,7 @@ impl DomainPackages {
             Ok(()) => {
                 let package = archive
                     .as_deref()
-                    .map(Package::read)
+                    .map(|bytes| Package::read(bytes, Some(root)))
                     .transpose()?
                     .map(Arc::new);
                 if package.as_ref().map(|p| &p.digest) != installed_digest.as_ref() {
@@ -1086,7 +1101,7 @@ impl DomainPackages {
     }
 
     pub fn install(&self, bytes: &[u8]) -> Result<Value> {
-        let package = Package::read(bytes)?;
+        let package = Package::read(bytes, None)?;
         let mut db = self.db.lock().unwrap();
         let tx = db.transaction().map_err(storage)?;
         tx.execute(
@@ -1135,7 +1150,7 @@ impl DomainPackages {
             .optional()
             .map_err(storage)?
             .ok_or_else(|| err("not_found", "领域包尚未安装"))?;
-        let package = Arc::new(Package::read(&archive)?);
+        let package = Arc::new(Package::read(&archive, Some(&self.root))?);
         if package.digest != digest {
             return Err(err("storage", "领域包内容与登记摘要不符"));
         }
@@ -1177,7 +1192,7 @@ impl DomainPackages {
             .as_str()
             .ok_or_else(|| err("storage", "领域包安装缺少摘要"))?
             .to_owned();
-        let package = Arc::new(Package::read(archive)?);
+        let package = Arc::new(Package::read(archive, Some(&self.root))?);
         let mut active = self.active.write().unwrap();
         if active.package.as_ref().is_some_and(|p| p.digest == digest) {
             return Ok((digest, active.epoch));
@@ -1795,7 +1810,12 @@ impl DomainPackages {
                     .optional()
                     .map_err(storage)?;
                 match archive {
-                    Some(bytes) => Package::read(&bytes)?.manifest.requires.extensions,
+                    Some(bytes) => {
+                        Package::read(&bytes, Some(&self.root))?
+                            .manifest
+                            .requires
+                            .extensions
+                    }
                     None => Vec::new(),
                 }
             }
@@ -1980,7 +2000,7 @@ fn next_epoch(epoch: u64) -> Result<u64> {
 /// followed by the package's own configurations) and its declared defaults for tests.
 #[cfg(any(test, feature = "test-fixtures"))]
 pub fn package_catalog_sources(archive: &[u8]) -> Result<(Vec<ConfigurationRecord>, Value)> {
-    let package = Package::read(archive)?;
+    let package = Package::read(archive, None)?;
     let mut records = engineering_tools(&package.manifest.requires.extensions)?;
     records.extend(package.sources.iter().cloned());
     Ok((records, package.defaults))
@@ -2047,7 +2067,7 @@ mod tests {
             "manifest.json".into(),
             serde_json::to_vec(&manifest).unwrap(),
         );
-        Ok(Package::read(&zip(files))?.manifest.requires)
+        Ok(Package::read(&zip(files), None)?.manifest.requires)
     }
 
     fn handler(core: Option<&str>) -> Value {
@@ -2087,7 +2107,7 @@ mod tests {
 
     #[test]
     fn hooks_and_resources_resolve_through_the_declared_group() {
-        let package = Package::read(&bound()).unwrap();
+        let package = Package::read(&bound(), None).unwrap();
         assert_eq!(
             package
                 .hook(GIT, "worktree_branch")
@@ -2113,19 +2133,19 @@ mod tests {
             json!({GIT: {"handlers": {"worktree_branch": "sample.branch"}}}),
             branches,
         );
-        assert!(Package::read(&invalid).is_err());
+        assert!(Package::read(&invalid, None).is_err());
         let discovers = json!({"sample.discover": handler(None)});
         let invalid = package(
             json!({TESTS: {"handlers": {"test_discovery": "sample.discover"}}}),
             discovers,
         );
-        assert!(Package::read(&invalid).is_err());
+        assert!(Package::read(&invalid, None).is_err());
         let without_schemas = json!({"sample.branch": json!({"core": null})});
         let invalid = package(
             json!({GIT: {"handlers": {"worktree_branch": "sample.branch"}}}),
             without_schemas,
         );
-        assert!(Package::read(&invalid).is_err());
+        assert!(Package::read(&invalid, None).is_err());
     }
 
     #[test]
@@ -2138,7 +2158,7 @@ mod tests {
             json!({TESTS: {"resources": {"images": {"node_test": "runtime/reporter.mjs"}}}}),
             json!({TESTS: {"resources": {"reporters": {"node_test": "runtime/missing.mjs"}}}}),
         ] {
-            assert!(Package::read(&package(extensions, handlers.clone())).is_err());
+            assert!(Package::read(&package(extensions, handlers.clone()), None).is_err());
         }
     }
 
@@ -2212,7 +2232,7 @@ mod tests {
             json!({"types": ["sample.item:1"]}),
             json!({"types": ["sample.item:1"], "max_items": 200}),
         ] {
-            let package = Package::read(&listing(entity_handler(Some(selection.clone()))));
+            let package = Package::read(&listing(entity_handler(Some(selection.clone()))), None);
             assert!(package.is_ok(), "{selection}: {:?}", package.err());
         }
         for selection in [
@@ -2224,18 +2244,18 @@ mod tests {
             json!({"types": ["sample.item:1"], "max_items": 201}),
             json!({"types": ["sample.item:1"], "related": []}),
         ] {
-            let error = Package::read(&listing(entity_handler(Some(selection.clone()))))
+            let error = Package::read(&listing(entity_handler(Some(selection.clone()))), None)
                 .err()
                 .expect("an entity input outside the package's types is refused");
             assert_eq!(error.code, "invalid_domain_package", "{selection}");
         }
-        let error = Package::read(&listing(entity_handler(None)))
+        let error = Package::read(&listing(entity_handler(None)), None)
             .err()
             .expect("the entity input needs its selection");
         assert_eq!(error.code, "invalid_domain_package");
         let mut stray = handler(None);
         stray["entities"] = json!({"types": ["sample.item:1"]});
-        let error = Package::read(&listing(stray))
+        let error = Package::read(&listing(stray), None)
             .err()
             .expect("a selection without its input is refused");
         assert_eq!(error.code, "invalid_domain_package");
@@ -2456,7 +2476,7 @@ mod tests {
             "configurations/manifest.json".into(),
             serde_json::to_vec(&bundle).unwrap(),
         );
-        let error = Package::read(&zip(files)).map(|_| ()).unwrap_err();
+        let error = Package::read(&zip(files), None).map(|_| ()).unwrap_err();
         assert_eq!(error.code, "invalid_domain_package");
     }
 
@@ -2481,12 +2501,15 @@ mod tests {
             json!([page(("sample.first", false)), page(("sample.second", true))]),
             json!([page(("sample.first", true)), page(("sample.second", false))]),
         ] {
-            Package::read(&package(bindings)).unwrap();
+            Package::read(&package(bindings), None).unwrap();
         }
-        let error = Package::read(&package(json!([
-            page(("sample.first", true)),
-            page(("sample.second", true))
-        ])))
+        let error = Package::read(
+            &package(json!([
+                page(("sample.first", true)),
+                page(("sample.second", true))
+            ])),
+            None,
+        )
         .map(|_| ())
         .unwrap_err();
         assert_eq!(error.code, "blocked");
@@ -2627,5 +2650,61 @@ mod tests {
                 .unwrap(),
             None
         );
+    }
+
+    #[test]
+    fn installed_domain_can_resolve_an_exact_removed_factory_harness() {
+        factory_bundle::initialize().unwrap();
+        let mut harness = factory_bundle::packaged_harness(HarnessProvider::Zcode).unwrap();
+        let historical_ref = "builtin-harness-zcode-managed:1";
+        harness.id = historical_ref.into();
+        harness.version = 1;
+        let capability = SourceDefinition {
+            r#type: "capability".into(),
+            identity: "test.domain-capability".into(),
+            revision: 1,
+            name: "Historical reviewer capability".into(),
+            scope: Scope::global(),
+            refs: References::from([
+                (
+                    "model_ref".into(),
+                    json!("builtin-model-zcode-minimax-m3-1-flash:1"),
+                ),
+                ("harness_ref".into(), json!(historical_ref)),
+                ("skills".into(), json!([])),
+                ("tools".into(), json!([])),
+            ]),
+            data: json!({}),
+        }
+        .into_record()
+        .unwrap();
+        let bundle = ConfigurationBundle {
+            bundle_version: "test".into(),
+            types: BTreeMap::new(),
+            usage_index: configuration_usage_index(std::slice::from_ref(&capability)).unwrap(),
+            entries: vec![capability],
+            defaults: json!({}),
+            hash: String::new(),
+        };
+        let mut catalog = EngineeringState {
+            governance: vec![harness.clone()],
+            ..Default::default()
+        };
+        assert!(validate_domain_configuration("test.", &bundle, &[], None).is_err());
+        assert!(validate_domain_configuration("test.", &bundle, &[], Some(&catalog)).is_err());
+        let membership = json!({
+            "kind":"harness", "generation":1, "template_key":historical_ref,
+            "source_hash":template_source_hash(&harness),
+        });
+        catalog.governance.push(ConfigurationRecord {
+            id: "test-membership".into(),
+            r#type: "template_catalog_member".into(),
+            definition_id: historical_ref.into(),
+            content_hash: content_digest(&References::new(), &membership),
+            refs: References::new(),
+            data: membership,
+            ..harness
+        });
+        assert!(validate_domain_configuration("test.", &bundle, &[], Some(&catalog)).is_ok());
     }
 }

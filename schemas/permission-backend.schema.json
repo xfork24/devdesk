@@ -24,7 +24,11 @@
             "enum": [
               "docker",
               "codex",
-              "dsh"
+              "dsh",
+              "pi",
+              "opencode",
+              "mcode",
+              "zcode"
             ]
           },
           "assets": {
@@ -74,7 +78,11 @@
                 "provider": {
                   "enum": [
                     "codex",
-                    "dsh"
+                    "dsh",
+                    "pi",
+                    "opencode",
+                    "mcode",
+                    "zcode"
                   ]
                 }
               }

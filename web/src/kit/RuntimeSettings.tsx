@@ -2,10 +2,16 @@ import { displayText } from "../sdk/display-text";
 import { ActionButton, ActionSelect } from "../sdk/ActionFeedback";
 import { useActionFeedback } from "../sdk/action-feedback";
 import { type ResourceVersion, type Request } from "../sdk/rpc-types";
-import { useEffect, useState } from "react";
-import { DshProviderSettings } from "./DshProviderSettings";
+import { useEffect, useState, useSyncExternalStore } from "react";
+import { getModelEpoch, subscribeModels } from "../sdk/configuration-client";
+import {
+  HarnessProviderSettings,
+  type ModelProvider,
+} from "./DshProviderSettings";
+import { MODEL_HARNESS_LABELS } from "./ollama-endpoint";
 
-type Provider = "codex" | "dsh";
+type Provider = "codex" | keyof typeof MODEL_HARNESS_LABELS;
+const additionalHarnesses = ["pi", "opencode", "mcode", "zcode"] as const;
 type Installation = {
   id: string;
   key: { provider: Provider; version: string; os: string; arch: string };
@@ -43,6 +49,23 @@ export function RuntimeSettings({
   const [preparing, setPreparing] = useState(false);
   const [runtimePreparing, setRuntimePreparing] = useState(false);
   const [phase, setPhase] = useState("");
+  const [modelProviders, setModelProviders] = useState<ModelProvider[]>([]);
+  const modelEpoch = useSyncExternalStore(subscribeModels, getModelEpoch);
+  useEffect(() => {
+    let active = true;
+    void request("query.model_providers")
+      .then((value) => {
+        if (active) setModelProviders(value.providers ?? []);
+      })
+      .catch(() => {
+        if (active) setMessage("无法读取模型服务商目录");
+      });
+    return () => {
+      active = false;
+    };
+  }, [request, setMessage, modelEpoch]);
+
+  const dshProviders = modelProviders.filter((item) => item.harness === "dsh");
   const loginComponents = installations.filter(
     (runtime) =>
       runtime.key.provider === "codex" &&
@@ -147,8 +170,16 @@ export function RuntimeSettings({
             }
           }}
         >
-          <option value="codex">Codex</option>
+          <option value="codex">Codex Harness</option>
           <option value="dsh">DeepSeek Harness</option>
+          {additionalHarnesses.map((id) =>
+            modelProviders.some((item) => item.harness === id) ||
+            provider === id ? (
+              <option key={id} value={id}>
+                {MODEL_HARNESS_LABELS[id]}
+              </option>
+            ) : null,
+          )}
         </ActionSelect>
       </div>
       <div className="setting-row">
@@ -382,7 +413,22 @@ export function RuntimeSettings({
           )}
         </div>
       </div>
-      <DshProviderSettings request={request} />
+      <HarnessProviderSettings
+        request={request}
+        harness="dsh"
+        providers={dshProviders}
+      />
+      {additionalHarnesses.map((id) => {
+        const providers = modelProviders.filter((item) => item.harness === id);
+        return providers.length > 0 ? (
+          <HarnessProviderSettings
+            key={id}
+            request={request}
+            harness={id}
+            providers={providers}
+          />
+        ) : null;
+      })}
       {phase && <p role="status">{displayText(phase)}</p>}
       {message && (
         <p role="status" aria-live="polite">

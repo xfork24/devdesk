@@ -783,7 +783,7 @@ mod role_discussion_instance_loading {
         let page = w
             .dispatch(
                 "query.configurations",
-                json!({"local":true,"project_id":pid,"include_history":true,"limit":100}),
+                json!({"local":true,"project_id":pid,"kind":"agent","include_history":true,"limit":100}),
             )
             .unwrap();
         let agent = page["records"]

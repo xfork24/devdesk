@@ -302,6 +302,7 @@ try {
         label: "entity_types",
       });
     if (
+      !(command === "check" && flag("--write")) &&
       assembled.declaredUsage &&
       !deepEqual(assembled.usage, assembled.declaredUsage)
     )

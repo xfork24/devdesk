@@ -598,7 +598,7 @@ mod tests {
         let project = create(&w, "thin configuration");
         let index = w.dispatch("query.configuration_index", json!({})).unwrap();
         assert!(
-            serde_json::to_vec(&index).unwrap().len() < 80 * 1024,
+            serde_json::to_vec(&index).unwrap().len() < 110 * 1024,
             "index bytes {}",
             index.to_string().len()
         );

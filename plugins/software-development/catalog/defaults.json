@@ -12,7 +12,13 @@
     "software-development.role-project-manager:1": "software-development.agent-gpt-6-2-sol-project-manager:4",
     "software-development.role-developer:1": "software-development.agent-gpt-6-2-sol-developer:3",
     "software-development.role-tester:1": "software-development.agent-gpt-6-2-sol-tester:4",
-    "software-development.role-reviewer:1": "software-development.agent-gpt-6-2-sol-reviewer:4"
+    "software-development.role-reviewer:1": "software-development.agent-gpt-6-2-sol-reviewer:4",
+    "software-development.role-mixed-analyst:1": "software-development.agent-mixed-analyst-pi:1",
+    "software-development.role-mixed-architect:1": "software-development.agent-mixed-architect-opencode:1",
+    "software-development.role-mixed-developer:1": "software-development.agent-mixed-developer-mcode:1",
+    "software-development.role-mixed-tester:1": "software-development.agent-mixed-tester-dsh:1",
+    "software-development.role-mixed-reviewer:1": "software-development.agent-mixed-reviewer-dsh:1",
+    "software-development.role-release-reviewer:1": "software-development.agent-mixed-release-reviewer-zcode:2"
   },
   "harness_permission_ref": "builtin-permission-harness-full-access:2",
   "sandbox_permission_ref": "builtin-permission-sandbox-full-access:2",

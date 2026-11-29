@@ -234,6 +234,10 @@ test("Spec 引用可定位到默认评审步骤和 GPT 需求分析能力", asyn
       usage.getByRole("link", { name: workflow, exact: true }),
     ).toBeVisible();
     await usage
+      .locator(":scope > ul > li")
+      .filter({
+        has: page.getByRole("link", { name: workflow, exact: true }),
+      })
       .getByRole("link", { name: new RegExp(`步骤：${step} · 适用规范`) })
       .click();
     await expect(page.getByLabel("步骤名称", { exact: true })).toHaveValue(
@@ -325,6 +329,13 @@ test("工具参数和子流程集合的 Delivery 引用可以双向定位", asyn
   );
   const usage = page.getByLabel("被引用情况", { exact: true });
   await usage
+    .locator(":scope > ul > li")
+    .filter({
+      has: page.getByRole("link", {
+        name: "Task Development",
+        exact: true,
+      }),
+    })
     .getByRole("link", {
       name: "阶段：独立测试 · 步骤：Run Red Tests · 工具参数：recipe",
       exact: true,
@@ -515,16 +526,19 @@ test("Skill、HTTP 工具和原生工具显示 Capability 引用，提交后同�
   await expect(detail.locator("code").first()).toHaveText("tests.run");
   await expect(detail).toContainText("builtin-sandbox-docker:2");
   const testUsage = detail.getByLabel("被引用情况");
-  await expect(
-    testUsage.getByRole("link", { name: "Task Development", exact: true }),
-  ).toBeVisible();
-  const redStep = testUsage.getByRole("link", {
+  const taskDevelopmentUsage = testUsage.locator(":scope > ul > li").filter({
+    has: page.getByRole("link", { name: "Task Development", exact: true }),
+  });
+  await expect(taskDevelopmentUsage).toBeVisible();
+  const redStep = taskDevelopmentUsage.getByRole("link", {
     name: "阶段：独立测试 · 步骤：Run Red Tests · 执行工具",
     exact: true,
   });
   await expect(redStep).toHaveAttribute("href", /workflow_node=step%3Ared/);
   await expect(
-    testUsage.getByRole("link", { name: /步骤：Run Independent Green Tests/ }),
+    taskDevelopmentUsage.getByRole("link", {
+      name: /步骤：Run Independent Green Tests/,
+    }),
   ).toBeVisible();
   await detail.getByText("工具输入与输出合同", { exact: true }).click();
   await expect(detail.locator("pre")).toContainText(

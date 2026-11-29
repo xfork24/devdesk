@@ -128,6 +128,8 @@ pub struct ContainerSpec {
     pub credential_env_file: Option<PathBuf>,
     #[serde(default)]
     pub profile_file: Option<PathBuf>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bridge_file: Option<PathBuf>,
     #[serde(default)]
     pub runner_file: Option<PathBuf>,
     #[serde(default)]
@@ -185,6 +187,32 @@ pub struct DockerSandbox {
     user: String,
     runtime_cache: Option<PathBuf>,
     minimum_runtime_free_bytes: u64,
+}
+
+pub(crate) fn require_local_daemon() -> Result<()> {
+    let endpoint = if let Ok(endpoint) = std::env::var("DOCKER_HOST") {
+        endpoint
+    } else {
+        let output = capture(
+            "docker",
+            &[
+                "context".into(),
+                "inspect".into(),
+                "--format".into(),
+                "{{.Endpoints.docker.Host}}".into(),
+            ],
+            Duration::from_secs(5),
+        )?;
+        require(
+            output.code == 0 && !output.truncated,
+            "无法核对 Docker daemon 地址",
+        )?;
+        String::from_utf8_lossy(&output.stdout).trim().to_owned()
+    };
+    require(
+        endpoint.starts_with("unix://"),
+        "宿主路由要求本地 Docker Unix socket",
+    )
 }
 
 impl DockerSandbox {
@@ -531,6 +559,21 @@ impl DockerSandbox {
             .as_ref()
             .map(|p| self.checked_file(p, &work, &state, false))
             .transpose()?;
+        let bridge = spec
+            .bridge_file
+            .as_ref()
+            .map(|path| self.checked_file(path, &work, &state, false))
+            .transpose()?;
+        if bridge.is_some() {
+            require(
+                spec.purpose == ContainerPurpose::Harness
+                    && spec
+                        .permissions
+                        .as_ref()
+                        .is_some_and(|p| p.enforcement.harness_backend == "pi-extension-v1"),
+                "动态工具配置仅可挂载到固定的 Pi Harness",
+            )?;
+        }
         require(
             !work.starts_with(&state) && !state.starts_with(&work),
             "工作目录与会话状态目录必须隔离",
@@ -552,6 +595,7 @@ impl DockerSandbox {
         canonical.state = state.clone();
         canonical.credential_env_file = credential.clone();
         canonical.profile_file = profile.clone();
+        canonical.bridge_file = bridge.clone();
         canonical.runner_file = runner.clone();
         let apparmor = if spec.nested_sandbox {
             self.nested_apparmor()?
@@ -559,6 +603,12 @@ impl DockerSandbox {
             None
         };
         let mut identity = json!({"spec":canonical,"profile_digest":profile.as_ref().map(|p|fs::read(p).map(|data|format!("{:x}",Sha256::digest(data)))).transpose().map_err(storage)?,"nested_policy":if spec.nested_sandbox {Some(format!("{:x}",Sha256::digest(include_bytes!("../../../permissions/backends/docker/seccomp/nested-v1.json"))))} else {None}});
+        if let Some(path) = &bridge {
+            identity["bridge_digest"] = json!(format!(
+                "{:x}",
+                Sha256::digest(fs::read(path).map_err(storage)?)
+            ));
+        }
         if let Some(digest) = &apparmor {
             identity["apparmor_policy"] = json!({"name":"devdesk-harness-v1","sha256":digest});
         }
@@ -601,10 +651,37 @@ impl DockerSandbox {
                 fs::read(&policy).map_err(storage)? == body,
                 "冻结权限文件发生漂移",
             )?;
-            let tool = include_bytes!("../../../permissions/backends/dsh/tool-policy.mjs");
+            let (tool, suffix, target) = if p.enforcement.harness_backend == "pi-extension-v1" {
+                (
+                    permissions::PI_TOOL_POLICY,
+                    "js",
+                    "/run/devdesk/tool-policy.js",
+                )
+            } else if p.enforcement.harness_backend == "zcode-hooks-v1" {
+                (
+                    permissions::ZCODE_POLICY,
+                    "mjs",
+                    "/run/devdesk/tool-policy.mjs",
+                )
+            } else if matches!(
+                p.enforcement.harness_backend.as_str(),
+                "opencode-plugin-v1" | "mcode-hooks-v1"
+            ) {
+                (
+                    permissions::ACP_TOOL_POLICY,
+                    "mjs",
+                    "/run/devdesk/tool-policy.mjs",
+                )
+            } else {
+                (
+                    include_bytes!("../../../permissions/backends/dsh/tool-policy.mjs").as_slice(),
+                    "mjs",
+                    "/run/devdesk/tool-policy.mjs",
+                )
+            };
             let tool_path = self
                 .root
-                .join(format!(".tool-policy-{:x}.mjs", Sha256::digest(tool)));
+                .join(format!(".tool-policy-{:x}.{suffix}", Sha256::digest(tool)));
             reject_symlink(&tool_path)?;
             if !tool_path.exists() {
                 fs::write(&tool_path, tool).map_err(storage)?;
@@ -613,7 +690,7 @@ impl DockerSandbox {
                 fs::read(&tool_path).map_err(storage)? == tool,
                 "工具后端发生漂移",
             )?;
-            Some((policy, tool_path))
+            Some((policy, tool_path, target))
         } else {
             None
         };
@@ -622,30 +699,7 @@ impl DockerSandbox {
                 spec.purpose == ContainerPurpose::Harness && spec.network,
                 "宿主模型地址映射仅用于联网 Harness worker",
             )?;
-            let context = std::env::var("DOCKER_HOST")
-                .ok()
-                .map(Ok)
-                .unwrap_or_else(|| {
-                    let out = capture(
-                        "docker",
-                        &[
-                            "context".into(),
-                            "inspect".into(),
-                            "--format".into(),
-                            "{{.Endpoints.docker.Host}}".into(),
-                        ],
-                        Duration::from_secs(5),
-                    )?;
-                    require(
-                        out.code == 0 && !out.truncated,
-                        "无法核对 Docker daemon 地址",
-                    )?;
-                    Ok(String::from_utf8_lossy(&out.stdout).trim().to_owned())
-                })?;
-            require(
-                context.starts_with("unix://"),
-                "远程 Docker daemon 需要显式配置 worker 可达的 Ollama 地址",
-            )?;
+            require_local_daemon()?;
         }
         let mut args: Vec<String> = vec![
             "create",
@@ -698,11 +752,8 @@ impl DockerSandbox {
                 }
             }
         }
-        if let Some((policy, tool)) = policy_files {
-            for (path, target) in [
-                (policy, "/run/devdesk/permission"),
-                (tool, "/run/devdesk/tool-policy.mjs"),
-            ] {
+        if let Some((policy, tool, target)) = policy_files {
+            for (path, target) in [(policy, "/run/devdesk/permission"), (tool, target)] {
                 args.extend([
                     "--mount".into(),
                     format!(
@@ -711,6 +762,15 @@ impl DockerSandbox {
                     ),
                 ]);
             }
+        }
+        if let Some(path) = bridge {
+            args.extend([
+                "--mount".into(),
+                format!(
+                    "type=bind,source={},target=/run/devdesk/dynamic-tools.json,readonly",
+                    path.display()
+                ),
+            ]);
         }
         if spec.nested_sandbox {
             args.extend([
@@ -739,7 +799,12 @@ impl DockerSandbox {
             .as_deref()
             .unwrap_or("/run/devdesk/profile");
         require(
-            ["/run/devdesk/profile", "/run/devdesk/test-reporter.mjs"].contains(&profile_target),
+            ["/run/devdesk/profile", "/run/devdesk/test-reporter.mjs"].contains(&profile_target)
+                || (profile_target == "/state/mcode/hooks.json"
+                    && spec
+                        .permissions
+                        .as_ref()
+                        .is_some_and(|p| p.enforcement.harness_backend == "mcode-hooks-v1")),
             "配置挂载目标无效",
         )?;
         if let Some(file) = runner {
@@ -1002,12 +1067,24 @@ done"#;
             .unwrap_or_else(|| vec![".git".into(), ".codex".into(), ".agents".into()]);
         for leaf in protected.iter().map(String::as_str) {
             require(
-                [".git", ".codex", ".agents"].contains(&leaf),
+                [
+                    ".git",
+                    ".codex",
+                    ".agents",
+                    ".minimax",
+                    ".mcp.json",
+                    ".zcode",
+                    "zcode.json",
+                ]
+                .contains(&leaf),
                 "受保护元数据路径不合法",
             )?;
             let target = work.join(leaf);
             reject_symlink(&target)?;
             if !target.exists() && spec.purpose == ContainerPurpose::Harness {
+                if matches!(leaf, ".mcp.json" | "zcode.json") {
+                    continue;
+                }
                 fs::create_dir(&target).map_err(storage)?;
             }
             if target.exists() {
@@ -1016,7 +1093,15 @@ done"#;
                 if target.is_dir() {
                     fs::create_dir_all(&hidden).map_err(storage)?;
                 } else {
-                    fs::write(&hidden, "").map_err(storage)?;
+                    fs::write(
+                        &hidden,
+                        if matches!(leaf, ".mcp.json" | "zcode.json") {
+                            "{}"
+                        } else {
+                            ""
+                        },
+                    )
+                    .map_err(storage)?;
                 }
                 args.extend([
                     "--mount".into(),

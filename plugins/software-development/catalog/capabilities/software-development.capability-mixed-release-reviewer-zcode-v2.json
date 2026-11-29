@@ -1,0 +1,24 @@
+{
+  "type": "capability",
+  "identity": "software-development.capability-mixed-release-reviewer-zcode",
+  "revision": 2,
+  "name": "独立交付评审 · ZCode / MiniMax",
+  "scope": "global",
+  "harness_ref": "builtin-harness-zcode-managed:2",
+  "model_ref": "builtin-model-zcode-minimax-m3-1-flash:1",
+  "skills": [
+    "software-development.skill-engineering-context:4",
+    "software-development.skill-code-review:1",
+    "software-development.skill-independent-review:3",
+    "software-development.skill-deliverable-validation:1"
+  ],
+  "tools": [
+    "builtin-tool-zcode-native:1",
+    "builtin-tool-workflow-outputs-read:3",
+    "builtin-tool-spec-lint:2"
+  ],
+  "data": {},
+  "spec_refs": [
+    "software-development.spec-delivery-review:3"
+  ]
+}

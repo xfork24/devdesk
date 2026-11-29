@@ -8,7 +8,13 @@
       "roles/builtin-role-developer-v1.json",
       "roles/builtin-role-tester-v1.json",
       "roles/builtin-role-reviewer-v1.json",
-      "roles/builtin-role-project-manager-v1.json"
+      "roles/builtin-role-project-manager-v1.json",
+      "roles/software-development.role-release-reviewer-v1.json",
+      "roles/software-development.role-mixed-analyst-v1.json",
+      "roles/software-development.role-mixed-architect-v1.json",
+      "roles/software-development.role-mixed-developer-v1.json",
+      "roles/software-development.role-mixed-tester-v1.json",
+      "roles/software-development.role-mixed-reviewer-v1.json"
     ],
     "skill": [
       "skills/builtin-skill-software-delivery-v1.json",
@@ -44,12 +50,15 @@
       "specs/software-development.preflight-contract-v1.json"
     ],
     "standard": [
-      "standards/builtin-standard-engineering-delivery-v6.json"
+      "standards/builtin-standard-engineering-delivery-v6.json",
+      "standards/software-development.standard-mixed-harness-engineering-v1.json"
     ],
     "workflow": [
       "workflows/builtin-workflow-feature-development-v6.json",
       "workflows/builtin-workflow-task-development-v5.json",
-      "workflows/software-development.repository-preflight-v1.json"
+      "workflows/software-development.repository-preflight-v1.json",
+      "workflows/software-development.workflow-mixed-harness-task-v1.json",
+      "workflows/software-development.workflow-mixed-harness-feature-v1.json"
     ],
     "delivery_type": [
       "deliveries/builtin-delivery-code-checkpoint-v2.json",
@@ -96,7 +105,14 @@
       "capabilities/builtin-capability-project-manager-gpt-6-2-sol-codex-v4.json",
       "capabilities/builtin-capability-developer-gpt-6-2-sol-codex-v3.json",
       "capabilities/builtin-capability-tester-gpt-6-2-sol-codex-v4.json",
-      "capabilities/builtin-capability-reviewer-gpt-6-2-sol-codex-v4.json"
+      "capabilities/builtin-capability-reviewer-gpt-6-2-sol-codex-v4.json",
+      "capabilities/software-development.capability-mixed-analyst-pi-v1.json",
+      "capabilities/software-development.capability-mixed-architect-opencode-v1.json",
+      "capabilities/software-development.capability-mixed-developer-mcode-v1.json",
+      "capabilities/software-development.capability-mixed-tester-dsh-v1.json",
+      "capabilities/software-development.capability-mixed-reviewer-dsh-v1.json",
+      "capabilities/software-development.capability-mixed-release-reviewer-pi-v1.json",
+      "capabilities/software-development.capability-mixed-release-reviewer-zcode-v2.json"
     ],
     "agent": [
       "agents/builtin-agent-minimax-analyst-v6.json",
@@ -116,7 +132,14 @@
       "agents/builtin-agent-gpt-6-2-sol-project-manager-v4.json",
       "agents/builtin-agent-gpt-6-2-sol-developer-v3.json",
       "agents/builtin-agent-gpt-6-2-sol-tester-v4.json",
-      "agents/builtin-agent-gpt-6-2-sol-reviewer-v4.json"
+      "agents/builtin-agent-gpt-6-2-sol-reviewer-v4.json",
+      "agents/software-development.agent-mixed-analyst-pi-v1.json",
+      "agents/software-development.agent-mixed-architect-opencode-v1.json",
+      "agents/software-development.agent-mixed-developer-mcode-v1.json",
+      "agents/software-development.agent-mixed-tester-dsh-v1.json",
+      "agents/software-development.agent-mixed-reviewer-dsh-v1.json",
+      "agents/software-development.agent-mixed-release-reviewer-pi-v1.json",
+      "agents/software-development.agent-mixed-release-reviewer-zcode-v2.json"
     ],
     "tool": [
       "tools/software-development.detect-test-entry-v1.json"
@@ -124,7 +147,9 @@
     "permission_profile": [
       "permissions/profiles/simplified-permission-read-v2.json",
       "permissions/profiles/simplified-permission-tests-v3.json",
-      "permissions/profiles/simplified-permission-implementation-v3.json"
+      "permissions/profiles/simplified-permission-implementation-v3.json",
+      "permissions/profiles/software-development.simplified-permission-tests-dsh-v1.json",
+      "permissions/profiles/software-development.simplified-permission-implementation-mcode-v1.json"
     ]
   },
   "defaults": "defaults.json",

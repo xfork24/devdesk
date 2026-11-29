@@ -7,14 +7,31 @@ Build independence: the CLI needs the SDK directory, this package directory, Nod
 (with jsonschema). Set DEVDESK_SDK to an SDK artifact to build without kernel sources.
 """
 import argparse
+import json
 import os
+import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
 PACKAGE = Path(__file__).resolve().parent
+DOMAIN = "software-development"
 VERSION = "0.6.0"
+
+
+def source(kind, name, data, **refs):
+    """Construct a declarative catalog source record in the software-development namespace."""
+    return {
+        "type": kind,
+        "identity": f"{DOMAIN}.{name}",
+        "revision": 1,
+        "name": name,
+        "scope": "global",
+        "data": data,
+        **refs,
+    }
 
 
 def sdk():
@@ -36,6 +53,50 @@ def build_web(web_dir: Path) -> None:
                    env={**os.environ, "DEVDESK_SDK": str(sdk())}, check=True)
 
 
+def build(target: Path, web: Path | None = None, *, extra_sources=(), version: str = VERSION,
+          runtime_only: bool = False) -> None:
+    """Build the software-development ZIP via devdesk-domain, optionally with extra probe sources."""
+    env = {**os.environ, "DEVDESK_PYTHON": sys.executable}
+    cli = str(sdk() / "cli/devdesk-domain.mjs")
+    if not extra_sources and version == VERSION:
+        command = ["node", cli, "build", str(PACKAGE), "--sdk", str(sdk()), "--out", str(target)]
+        if runtime_only:
+            command += ["--no-ui"]
+        else:
+            assert web is not None, "web directory is required unless runtime_only=True"
+            command += ["--asset", f"{web}:ui/web"]
+        subprocess.run(command, env=env, check=True)
+        return
+
+    with tempfile.TemporaryDirectory(prefix="devdesk-sd-build-") as stage_root:
+        staged = Path(stage_root) / "package"
+        shutil.copytree(PACKAGE, staged, ignore=shutil.ignore_patterns("node_modules", "dist"))
+        if version != VERSION:
+            domain_path = staged / "domain.json"
+            domain = json.loads(domain_path.read_text())
+            domain["version"] = version
+            domain_path.write_text(json.dumps(domain, ensure_ascii=False, indent=2) + "\n")
+        if extra_sources:
+            manifest_path = staged / "catalog/manifest.json"
+            manifest = json.loads(manifest_path.read_text())
+            for record in extra_sources:
+                rel = f"extra/{record['identity']}-v{record['revision']}.json"
+                dest = staged / "catalog" / rel
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                dest.write_text(json.dumps(record, ensure_ascii=False, indent=2) + "\n")
+                manifest["types"].setdefault(record["type"], []).append(rel)
+            manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n")
+            subprocess.run(["node", cli, "check", str(staged), "--sdk", str(sdk()), "--write"],
+                           env=env, check=True)
+        command = ["node", cli, "build", str(staged), "--sdk", str(sdk()), "--out", str(target)]
+        if runtime_only:
+            command += ["--no-ui"]
+        else:
+            assert web is not None, "web directory is required unless runtime_only=True"
+            command += ["--asset", f"{web}:ui/web"]
+        subprocess.run(command, env=env, check=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--version", action="version", version=VERSION)
@@ -48,22 +109,17 @@ def main():
                         help="build the Web bundle even if an old one exists")
     args = parser.parse_args()
 
-    command = [
-        "node", str(sdk() / "cli/devdesk-domain.mjs"), "build", str(PACKAGE),
-        "--sdk", str(sdk()), "--out", str(args.target),
-    ]
+    web_dir = None
     if not args.runtime_only:
         web_dir = args.web_dir or (REPO / "target/web/software")
         if args.web_dir is None or args.rebuild_web:
             build_web(web_dir)
         if not web_dir.exists():
             raise SystemExit(f"Web 构建产物缺失：{web_dir}")
-        # The static UI files live in the package; the built modules are brought in here.
-        command += ["--asset", f"{web_dir}:ui/web"]
-    else:
-        command += ["--no-ui"]
-    run = subprocess.run(command, env={**os.environ, "DEVDESK_PYTHON": sys.executable})
-    raise SystemExit(run.returncode)
+    try:
+        build(args.target, web_dir, runtime_only=args.runtime_only)
+    except subprocess.CalledProcessError as error:
+        raise SystemExit(error.returncode)
 
 
 if __name__ == "__main__":

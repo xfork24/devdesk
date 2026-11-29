@@ -302,7 +302,14 @@ test("配置各 Tab 的共享目录按名称排序并默认选中首个已有条
       await expect(items.locator("strong")).toHaveText([
         "GLM 5.3",
         "GPT-6.2 Sol High",
+        "mcode · GLM 5.3",
+        "mcode · MiniMax M3.1 Flash",
         "MiniMax M3.1 Flash",
+        "OpenCode · GLM 5.3",
+        "OpenCode · MiniMax M3.1 Flash",
+        "Pi · GLM 5.3",
+        "Pi · MiniMax M3.1 Flash",
+        "zcode · MiniMax M3.1 Flash",
       ]);
       await page.screenshot({
         path: info.outputPath("model-default-selection.png"),
@@ -311,8 +318,12 @@ test("配置各 Tab 的共享目录按名称排序并默认选中首个已有条
     }
     if (tab === "harness") {
       await expect(items.locator("strong")).toHaveText([
-        "Codex",
+        "Codex Harness",
         "DeepSeek Harness",
+        "mcode Harness",
+        "OpenCode Harness",
+        "Pi Harness",
+        "ZCode Harness",
       ]);
     }
   }
@@ -346,8 +357,10 @@ test("配置各 Tab 的共享目录按名称排序并默认选中首个已有条
     "Harness Full Access",
     "Harness Read-Only",
     "Implementation Workspace",
+    "Implementation Workspace · mcode",
     "Read-Only Workflow Step",
     "Test Authoring",
+    "Test Authoring · dsh",
   ]);
   await expect(sandbox).toHaveJSProperty("open", false);
   await sandbox.getByText("Sandbox", { exact: true }).click();

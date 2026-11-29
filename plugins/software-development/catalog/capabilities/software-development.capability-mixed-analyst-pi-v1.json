@@ -1,0 +1,23 @@
+{
+  "type": "capability",
+  "identity": "software-development.capability-mixed-analyst-pi",
+  "revision": 1,
+  "name": "需求分析 · Pi / MiniMax",
+  "scope": "global",
+  "harness_ref": "builtin-harness-pi-managed:1",
+  "model_ref": "builtin-model-pi-minimax-m3-1-flash:1",
+  "skills": [
+    "software-development.skill-engineering-context:4",
+    "software-development.skill-requirements-analysis:1",
+    "software-development.skill-deliverable-validation:1"
+  ],
+  "tools": [
+    "builtin-tool-pi-native:1",
+    "builtin-tool-workflow-outputs-read:3",
+    "builtin-tool-spec-lint:2"
+  ],
+  "data": {},
+  "spec_refs": [
+    "software-development.spec-stage-prd:4"
+  ]
+}

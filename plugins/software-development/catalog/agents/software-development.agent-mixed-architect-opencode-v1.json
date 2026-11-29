@@ -1,0 +1,10 @@
+{
+  "type": "agent",
+  "identity": "software-development.agent-mixed-architect-opencode",
+  "revision": 1,
+  "name": "架构设计 · OpenCode",
+  "scope": "global",
+  "capability_ref": "software-development.capability-mixed-architect-opencode:1",
+  "role_ref": "software-development.role-mixed-architect:1",
+  "data": {}
+}

@@ -405,7 +405,7 @@ impl Workspace {
         {
             eprintln!(
                 "{}",
-                json!({"type":"template_reset_recovery","generation":job.generation,"error_code":error.code})
+                json!({"type":"template_reset_recovery","generation":job.generation,"error_code":error.code,"message":error.message,"context":error.context})
             );
         }
         Ok(workspace)
@@ -1488,6 +1488,18 @@ impl Workspace {
         if method == "runtime.prepare" {
             let provider = serde_json::from_value(params["provider"].clone())
                 .map_err(|_| err("invalid_params", "需要 Harness provider"))?;
+            if matches!(
+                provider,
+                HarnessProvider::Pi
+                    | HarnessProvider::Opencode
+                    | HarnessProvider::Mcode
+                    | HarnessProvider::Zcode
+            ) {
+                let harness = self.global.default_execution_harness(provider)?;
+                return Ok(json!(
+                    self.materialize_harness(&self.configuration, &harness)?
+                ));
+            }
             return Ok(json!(self.ensure_runtime(provider, None)?));
         }
         if let Some(result) = self.permission_resource_api(method, &params) {
