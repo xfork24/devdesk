@@ -77,13 +77,13 @@ P2 的 17 个工作项中 9 个已提交，测试改造与 `App` 双模式删除
 
 | 组 | 文件 | 状态 |
 |---|---|---|
-| 内核修正：领域激活时全局作用域的写入看不到包的源 | `crates/adapters/src/domain_packages.rs`、`crates/core/src/configuration_catalog.rs`、`crates/host/src/{workspace,configuration_read,templates}.rs` | 已实现并构建。带 `domain_epoch` 的全局 RPC 先把活动包的源采用进全局目录（与项目同一机制，按代次与目录代次只做一次）；目录视图只在该领域提供这些源时显示副本，引用了被隐藏记录的定义一并隐藏。探针验证：全局新建 Agent、Delivery、Standard 引用包的记录成功；停用后目录只剩 64 条内核记录且不报错；重新激活恢复。**`cargo test --workspace` 暂停时仍在后台运行**，日志 `/tmp/devdesk-accept-logs/tests-kernel-fix.log`，尚未补单元测试 |
+| 内核修正：领域激活时全局作用域的写入看不到包的源 | `crates/adapters/src/domain_packages.rs`、`crates/core/src/configuration_catalog.rs`、`crates/host/src/{workspace,configuration_read,templates}.rs` | 已实现并构建。带 `domain_epoch` 的全局 RPC 先把活动包的源采用进全局目录（与项目同一机制，按代次与目录代次只做一次）；目录视图只在该领域提供这些源时显示副本，引用了被隐藏记录的定义一并隐藏。探针验证：全局新建 Agent、Delivery、Standard 引用包的记录成功；停用后目录只剩 64 条内核记录且不报错；重新激活恢复。**`cargo test --workspace` 的结果：50 个套件 627 通过、1 失败、34 忽略**，在失败处中止，其后的套件没有运行。失败的是 `crates/adapters/tests/workflow_progress.rs` 的 `one_hundred_reads_see_committed_progress_while_sql_writer_holds_uncommitted_update`（第 122 行，100 个并发读应看到已提交的修订 7），单独复跑两次仍失败。被测的存储代码不在本组改动范围内，但没有在 HEAD 上验证过它是否原本就失败。单元测试尚未补 |
 | 外壳修正：绑定页面的贡献在挂载前不显示核心回退导航 | `web/src/core/DomainWorkbench.tsx`、`web/src/sdk/workbench-layout.tsx` | 修复“用例在页面挂载前点到核心的‘设置’”的竞态，`settings-concurrency` 在正式制品上通过 |
 | 测试改造 T-1/T-3/T-2 | `tests/browser/**`（35 个 spec 移入 `software-development/` 与 `kernel/`，新增 `support/artifacts.ts`、`support/domain.ts`、`software-development/fixtures.ts`）、`tests/entrypoints/template_reset.py`、`tests/entrypoints/http_contract.py` | T-1 引导可用：每个用例启动正式 Host + 正式 Web Core，安装并激活 ZIP；`workbenchCall` 给直接 RPC 补 `domain_epoch`，把 `project.create` 翻译成 `domain.project.create`。**最近一轮全量 112 过 / 48 败（在内核修正之前跑的）**；`template_reset.py`、`lifecycle_contract.py`、`event_tail_contract.py`、`dataset_protocol.py` 已在正式 Host 通过；`http_contract.py` 未通过 |
 
 接续顺序：
 
-1. **收尾内核修正**：读后台测试结果；补单元测试（全局命令采用活动源；停用后副本与悬空依赖不出现在目录里）；跑 clippy 与格式检查；提交。
+1. **收尾内核修正**：先查清 `workflow_progress` 的失败是否与这组改动有关（暂存改动后在 HEAD 上复跑；若原本就失败，它是存储层的既有问题，单独记录），再用 `--no-fail-fast` 跑完整个 workspace；补单元测试（全局命令采用活动源；停用后副本与悬空依赖不出现在目录里）；跑 clippy 与格式检查；提交。
 2. **T-3 完成**：用新 Host 复跑 `tests/browser`。上次失败里“配置不存在 / 缺少源修订”一类应随内核修正消失；已知仍需处理的类别：
    - `workbench.spec.ts` 4 例：打开 GitHub 项目的流程改为 `domain.project.create`，用例仍拦截 `project.open_github`，且期望的错误文案是旧的；`ProjectSelector` 列出全部领域项目（含未接入仓库的）。
    - `settings-interactions` “清理项目后旧链接返回可用工作台”：带已删除项目 ID 的 URL 没有被清理，属于产品行为差异。
