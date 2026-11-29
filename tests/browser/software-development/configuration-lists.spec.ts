@@ -1,6 +1,7 @@
 import { expect, type Locator } from "@playwright/test";
-import { test } from "./support/kernel";
-import { useMockCodexCatalog } from "./support/model-catalog";
+import { test } from "./fixtures";
+import { workbenchCall } from "../support/domain";
+import { useMockCodexCatalog } from "../support/model-catalog";
 
 useMockCodexCatalog();
 
@@ -75,20 +76,19 @@ test("旧 Sandbox 详情先于最新目录恢复时保留编辑器和未保存�
   await expect(selected).toHaveValue(original);
   await editor.getByLabel("名称", { exact: true }).fill("未保存的旧版本草稿");
   const record = await page.request.post("/rpc", {
-    data: {
-      jsonrpc: "2.0",
-      id: 1,
-      method: "query.configuration_records",
-      params: { refs: [original] },
-    },
+    data: await workbenchCall(
+      page,
+      "query.configuration_records",
+      { refs: [original] },
+      1,
+    ),
   });
   const source = (await record.json()).result.records[0];
   const response = await page.request.post("/rpc", {
-    data: {
-      jsonrpc: "2.0",
-      id: 1,
-      method: "sandbox.revise",
-      params: {
+    data: await workbenchCall(
+      page,
+      "sandbox.revise",
+      {
         command_id: crypto.randomUUID(),
         target: original,
         expected_revision: source.revision,
@@ -103,7 +103,8 @@ test("旧 Sandbox 详情先于最新目录恢复时保留编辑器和未保存�
           },
         },
       },
-    },
+      1,
+    ),
   });
   expect((await response.json()).error).toBeUndefined();
 
@@ -140,12 +141,12 @@ test("目录读取晚于 Role 详情时保留已加载的职责正文", async ({
       JSON.stringify({
         version: 2,
         value: {
-          selected: "builtin-agent-glm-tester:6",
+          selected: "software-development.agent-glm-tester:6",
           name: "Test Engineer · GLM 5.3",
           scope: "global",
           data: {
-            role_ref: "builtin-role-tester:1",
-            capability_ref: "builtin-capability-tester-glm-dsh:6",
+            role_ref: "software-development.role-tester:1",
+            capability_ref: "software-development.capability-tester-glm-dsh:6",
           },
         },
       }),
@@ -162,7 +163,7 @@ test("目录读取晚于 Role 详情时保留已加载的职责正文", async ({
   const role = page.locator(".actor-role-summary");
   try {
     await page.goto(
-      "/?tab=actors&config_tab=agent&config_object=builtin-agent-glm-tester%3A6",
+      "/?tab=actors&config_tab=agent&config_object=software-development.agent-glm-tester%3A6",
     );
     await expect(
       role.getByRole("heading", { name: "职责", exact: true }),
@@ -202,11 +203,15 @@ test("Role、Capability 与 Agent 的内容区块和段落间距统一为 10px",
   for (const width of [1440, 430]) {
     await page.setViewportSize({ width, height: 1000 });
     for (const [kind, reference, name] of [
-      ["agent", "builtin-agent-glm-tester:6", "Test Engineer · GLM 5.3"],
-      ["role", "builtin-role-tester:1", "测试"],
+      [
+        "agent",
+        "software-development.agent-glm-tester:6",
+        "Test Engineer · GLM 5.3",
+      ],
+      ["role", "software-development.role-tester:1", "测试"],
       [
         "capability",
-        "builtin-capability-tester-glm-dsh:6",
+        "software-development.capability-tester-glm-dsh:6",
         "Test Engineering Capability · GLM 5.3",
       ],
     ]) {
@@ -411,25 +416,24 @@ test("明确链接保留指定条目，新建草稿在切换 Tab 和重载后保
 test("Model 管理停用未绑定的模型并保留确切修订", async ({ page }) => {
   await page.goto("/");
   const created = await page.request.post("/rpc", {
-    data: {
-      jsonrpc: "2.0",
-      id: 1,
-      method: "project.create",
-      params: {
+    data: await workbenchCall(
+      page,
+      "project.create",
+      {
         command_id: crypto.randomUUID(),
         payload: { title: "Model retirement", repository: "fixture/model" },
       },
-    },
+      1,
+    ),
   });
   const { result: project, error } = await created.json();
   expect(error).toBeUndefined();
   const { result: unbound, error: createError } = await (
     await page.request.post("/rpc", {
-      data: {
-        jsonrpc: "2.0",
-        id: 1,
-        method: "model.create",
-        params: {
+      data: await workbenchCall(
+        page,
+        "model.create",
+        {
           command_id: crypto.randomUUID(),
           payload: {
             name: "Unbound model",
@@ -442,7 +446,8 @@ test("Model 管理停用未绑定的模型并保留确切修订", async ({ page 
             },
           },
         },
-      },
+        1,
+      ),
     })
   ).json();
   expect(createError).toBeUndefined();
@@ -467,12 +472,12 @@ test("Model 管理停用未绑定的模型并保留确切修订", async ({ page 
   await expect(entry).toHaveCount(0);
 
   const exact = await page.request.post("/rpc", {
-    data: {
-      jsonrpc: "2.0",
-      id: 1,
-      method: "query.configuration_records",
-      params: { refs: [model] },
-    },
+    data: await workbenchCall(
+      page,
+      "query.configuration_records",
+      { refs: [model] },
+      1,
+    ),
   });
   expect((await exact.json()).result.records[0].id).toBe(model);
 });

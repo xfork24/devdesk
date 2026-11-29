@@ -1,4 +1,6 @@
-import { test, expect } from "@playwright/test";
+import { expect } from "@playwright/test";
+import { test } from "./fixtures";
+import { workbenchCall } from "../support/domain";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -138,12 +140,12 @@ test("DSH 服务商凭据独立，Ollama 免密且模型草稿可保存", async 
     page.getByText("新修订已保存，已有使用方保持原引用。", { exact: true }),
   ).toBeVisible();
   const response = await page.request.post("/rpc", {
-    data: {
-      jsonrpc: "2.0",
-      id: 1,
-      method: "query.configurations",
-      params: { kind: "model", include_history: true },
-    },
+    data: await workbenchCall(
+      page,
+      "query.configurations",
+      { kind: "model", include_history: true },
+      1,
+    ),
   });
   const record = (await response.json()).result.records.find(
     (r: { name: string }) => r.name === "Ollama 浏览器回归",

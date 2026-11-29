@@ -1,4 +1,6 @@
-import { test, expect, type Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
+import { test } from "./fixtures";
+import { workbenchCall } from "../support/domain";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -214,7 +216,7 @@ test("项目与 Global 历史合并事件和工具调用，统一排序分页并
 }, info) => {
   await setup(page);
   const workspaceResponse = await page.request.post("/rpc", {
-    data: { jsonrpc: "2.0", id: 1, method: "query.workspace", params: {} },
+    data: await workbenchCall(page, "query.workspace", {}, 1),
   });
   const base = (await workspaceResponse.json()).result;
   const project = {
@@ -435,8 +437,8 @@ test("角色讨论使用 Role 与 Agent 定义并直接选择开始讨论", asyn
   await page.getByRole("button", { name: "角色讨论", exact: true }).click();
   await page.getByLabel("讨论范围", { exact: true }).selectOption("global");
   const role = page.getByLabel("讨论角色", { exact: true });
-  await role.selectOption("builtin-role-analyst");
-  const agentId = "builtin-agent-gpt-6-2-sol-analyst:3";
+  await role.selectOption("software-development.role-analyst");
+  const agentId = "software-development.agent-gpt-6-2-sol-analyst:3";
   const agent = page.getByLabel("Agent", { exact: true });
   await agent.selectOption(agentId);
   await expect(agent).toHaveValue(agentId);

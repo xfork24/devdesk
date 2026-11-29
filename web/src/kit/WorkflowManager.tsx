@@ -100,6 +100,7 @@ export function WorkflowManager({
     setError,
     message,
     setMessage,
+    releaseFeedback,
     capture,
     beginFeedback,
     endFeedback,
@@ -275,9 +276,13 @@ export function WorkflowManager({
   const roles = records
     .filter((row) => row.type === "role")
     .map((row) => ({ ...row, id: row.id }));
+  const hasDesignatedOrchestrator = roles.some(
+    (row: Row) => row.workflow_orchestrator === true,
+  );
   const isOrchestratorRole = (row: Row) =>
     row.type === "role" &&
-    (row.workflow_orchestrator === true ||
+    (!hasDesignatedOrchestrator ||
+      row.workflow_orchestrator === true ||
       row.id === document.orchestrator_role_ref);
   const stage = draft.node.startsWith("stage:")
     ? document.stages.find((stage: Row) => stage.key === draft.node.slice(6))
@@ -636,6 +641,7 @@ export function WorkflowManager({
                       await load().catch(ignoreCancelledRefresh);
                       await choose(published);
                       await refresh();
+                      releaseFeedback();
                       setMessage("流程已发布。");
                     })
                   }

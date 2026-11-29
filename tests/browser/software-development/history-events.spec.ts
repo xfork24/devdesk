@@ -1,13 +1,14 @@
 import { expect, type Page } from "@playwright/test";
-import { test } from "./support/kernel";
-import { useMockCodexCatalog } from "./support/model-catalog";
-import { displayText } from "../../web/src/sdk/display-text";
+import { test } from "./fixtures";
+import { workbenchCall } from "../support/domain";
+import { useMockCodexCatalog } from "../support/model-catalog";
+import { displayText } from "../../../web/src/sdk/display-text";
 
 useMockCodexCatalog();
 
 async function rpc(page: Page, method: string, params: object = {}) {
   const value = await page.request
-    .post("/rpc", { data: { jsonrpc: "2.0", id: 1, method, params } })
+    .post("/rpc", { data: await workbenchCall(page, method, params) })
     .then((response) => response.json());
   expect(value.error, JSON.stringify(value)).toBeUndefined();
   return value.result;

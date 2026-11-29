@@ -1,5 +1,6 @@
 import { expect, type Response } from "@playwright/test";
-import { test } from "./support/kernel";
+import { test } from "./fixtures";
+import { workbenchCall } from "../support/domain";
 
 test("配置页面用轻量启动和项目目录，配置变更通过 SSE 更新版本", async ({
   page,
@@ -35,11 +36,10 @@ test("配置页面用轻量启动和项目目录，配置变更通过 SSE 更新
       return typeof version === "number" && version > initial;
     }),
     page.request.post("/rpc", {
-      data: {
-        jsonrpc: "2.0",
-        id: 1,
-        method: "role.create",
-        params: {
+      data: await workbenchCall(
+        page,
+        "role.create",
+        {
           command_id: crypto.randomUUID(),
           payload: {
             name: "SSE 配置版本",
@@ -47,7 +47,8 @@ test("配置页面用轻量启动和项目目录，配置变更通过 SSE 更新
             data: { instructions: "只用于配置读取回归" },
           },
         },
-      },
+        1,
+      ),
     }),
   ]);
   expect((await response.json()).error).toBeUndefined();
@@ -70,11 +71,10 @@ test("配置页保留未保存草稿，导航与事件更新不重置输入", as
   const title = page.getByLabel("Role 名称", { exact: true });
   await title.fill("尚未保存的角色");
   await page.request.post("/rpc", {
-    data: {
-      jsonrpc: "2.0",
-      id: 1,
-      method: "role.create",
-      params: {
+    data: await workbenchCall(
+      page,
+      "role.create",
+      {
         command_id: crypto.randomUUID(),
         payload: {
           name: "另一个标签页发布的角色",
@@ -82,7 +82,8 @@ test("配置页保留未保存草稿，导航与事件更新不重置输入", as
           data: { instructions: "触发后台配置刷新" },
         },
       },
-    },
+      1,
+    ),
   });
   await expect(
     page
@@ -100,18 +101,18 @@ test("配置页保留未保存草稿，导航与事件更新不重置输入", as
 test("项目预览后台刷新保留可操作表单与角色绑定", async ({ page }) => {
   await page.goto("/");
   const created = await page.request.post("/rpc", {
-    data: {
-      jsonrpc: "2.0",
-      id: 1,
-      method: "project.create",
-      params: {
+    data: await workbenchCall(
+      page,
+      "project.create",
+      {
         command_id: crypto.randomUUID(),
         payload: {
           title: "Refresh preview",
           repository: "fixture/refresh-preview",
         },
       },
-    },
+      1,
+    ),
   });
   const result = await created.json();
   expect(result.error).toBeUndefined();
@@ -138,11 +139,10 @@ test("项目预览后台刷新保留可操作表单与角色绑定", async ({ pa
   });
   try {
     await page.request.post("/rpc", {
-      data: {
-        jsonrpc: "2.0",
-        id: 2,
-        method: "role.create",
-        params: {
+      data: await workbenchCall(
+        page,
+        "role.create",
+        {
           command_id: crypto.randomUUID(),
           payload: {
             name: "Refresh signal",
@@ -150,7 +150,8 @@ test("项目预览后台刷新保留可操作表单与角色绑定", async ({ pa
             data: { instructions: "Refresh saved configuration" },
           },
         },
-      },
+        2,
+      ),
     });
     await expect.poll(() => pending).toBeGreaterThan(0);
     await expect(save).toBeEnabled();
@@ -213,18 +214,18 @@ test("项目目录索引按范围复用，浏览器前进与后退保留选择",
   await page.goto("/?tab=workflows");
   const create = async (title: string, repository: string) => {
     const response = await page.request.post("/rpc", {
-      data: {
-        jsonrpc: "2.0",
-        id: repository,
-        method: "project.create",
-        params: {
+      data: await workbenchCall(
+        page,
+        "project.create",
+        {
           command_id: crypto.randomUUID(),
           payload: {
             title,
             repository: `https://github.com/fixture/${repository}.git`,
           },
         },
-      },
+        repository,
+      ),
     });
     const outcome = await response.json();
     expect(outcome.error).toBeUndefined();

@@ -59,11 +59,11 @@ jobs:
           name: domain-sdk
           path: dist/devdesk-domain-sdk-*.tar.gz*
 
-  # Build independence: the runtime-only archive is built from the SDK artifact and the
-  # domain directory alone. The checkout carries nothing else.
+  # Build independence: the complete package (runtime + catalog + Web UI) is built from
+  # the SDK artifact and the domain directory alone. The checkout carries nothing else.
   independent-build:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     needs: domain-sdk
     steps:
       - uses: actions/setup-node@v5
@@ -78,15 +78,18 @@ jobs:
         with:
           sparse-checkout: plugins/software-development
           persist-credentials: false
-      - name: Build the runtime-only archive from the SDK artifact and the domain directory
+      - name: Build the complete domain archive from the SDK artifact and domain directory alone
         run: |
-          mkdir sdk-input
-          tar -C sdk-input -xzf sdk-artifact/devdesk-domain-sdk-*.tar.gz --strip-components 1
-          DEVDESK_SDK="$PWD/sdk-input" \
-            python3 plugins/software-development/build.py --runtime-only software-development.zip
+          mkdir -p sdk/domain
+          tar -C sdk/domain -xzf sdk-artifact/devdesk-domain-sdk-*.tar.gz --strip-components 1
+          npm --prefix plugins/software-development/web install
+          DEVDESK_SDK="$PWD/sdk/domain" npm --prefix plugins/software-development/web run lint
+          npm --prefix plugins/software-development/web run typecheck
+          DEVDESK_SDK="$PWD/sdk/domain" \
+            python3 plugins/software-development/build.py software-development.zip
       - uses: actions/upload-artifact@v4
         with:
-          name: independent-runtime-archive
+          name: independent-domain-archive
           path: software-development.zip
 
   workbench:

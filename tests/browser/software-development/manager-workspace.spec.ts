@@ -1,4 +1,6 @@
-import { test, expect } from "@playwright/test";
+import { expect } from "@playwright/test";
+import { test } from "./fixtures";
+import { workbenchCall } from "../support/domain";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -17,18 +19,13 @@ test("项目管理只保存配置并统一设置项目经理", async ({ page }) 
   }
   const created = await page.request
     .post("/rpc", {
-      data: {
-        jsonrpc: "2.0",
-        id: 1,
-        method: "project.create",
-        params: {
-          command_id: crypto.randomUUID(),
-          payload: {
-            title: "Manager without Feature",
-            repository: "https://github.com/fixture/manager.git",
-          },
+      data: await workbenchCall(page, "project.create", {
+        command_id: crypto.randomUUID(),
+        payload: {
+          title: "Manager without Feature",
+          repository: "https://github.com/fixture/manager.git",
         },
-      },
+      }),
     })
     .then((r) => r.json());
   expect(created.error, JSON.stringify(created)).toBeUndefined();
@@ -128,12 +125,12 @@ test("项目管理只保存配置并统一设置项目经理", async ({ page }) 
   expect(starts).toEqual([]);
   const result = await page.request
     .post("/rpc", {
-      data: {
-        jsonrpc: "2.0",
-        id: 2,
-        method: "query.project_knowledge",
-        params: { project_id: created.result.id },
-      },
+      data: await workbenchCall(
+        page,
+        "query.project_knowledge",
+        { project_id: created.result.id },
+        2,
+      ),
     })
     .then((r) => r.json());
   expect(result.error, JSON.stringify(result)).toBeUndefined();

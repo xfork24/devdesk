@@ -1,5 +1,6 @@
 import { expect } from "@playwright/test";
-import { test } from "./support/kernel";
+import { test } from "./fixtures";
+import { workbenchCall, domainDefaults } from "../support/domain";
 
 test("UUID 统一显示八位，同前缀轮次仍使用完整 ID 选择、请求、跳转和复制", async ({
   page,
@@ -8,14 +9,15 @@ test("UUID 统一显示八位，同前缀轮次仍使用完整 ID 选择、请�
   const rpc = async (method: string, params: object = {}) => {
     const value = await page.request
       .post("/rpc", {
-        data: { jsonrpc: "2.0", id: 1, method, params },
+        data: await workbenchCall(page, method, params),
       })
       .then((response) => response.json());
     expect(value.error).toBeUndefined();
     return value.result;
   };
-  const defaults = await rpc("query.configuration_defaults");
-  const agent = defaults.role_agent_bindings["builtin-role-analyst:1"];
+  const defaults = await domainDefaults(page);
+  const agent =
+    defaults.role_agent_bindings["software-development.role-analyst:1"];
   const instance = await rpc("agent.instance.create", {
     command_id: crypto.randomUUID(),
     payload: {
@@ -95,6 +97,9 @@ test("UUID 统一显示八位，同前缀轮次仍使用完整 ID 选择、请�
     return route.fallback();
   });
   await page.goto("/?tab=discussion");
+  await page
+    .getByLabel("讨论角色", { exact: true })
+    .selectOption("software-development.role-analyst");
   await page.getByLabel("Agent", { exact: true }).selectOption(agent);
   const role = page.getByLabel("讨论轮次", { exact: true });
   await expect(role).toBeVisible();

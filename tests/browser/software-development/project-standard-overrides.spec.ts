@@ -1,13 +1,14 @@
 import { expect, type Page } from "@playwright/test";
-import { test } from "./support/kernel";
-import { selectWidths } from "./support/select-sizing";
+import { test } from "./fixtures";
+import { workbenchCall } from "../support/domain";
+import { selectWidths } from "../support/select-sizing";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 async function rpc(page: Page, method: string, params: any = {}) {
   const result = await page.request
-    .post("/rpc", { data: { jsonrpc: "2.0", id: 1, method, params } })
+    .post("/rpc", { data: await workbenchCall(page, method, params) })
     .then((r) => r.json());
   expect(result.error, JSON.stringify(result)).toBeUndefined();
   return result.result;
@@ -44,7 +45,7 @@ test("Standard 决定入口，项目覆盖保存来源与差异并在重载后�
     project_id: project.id,
   });
   const spec = catalog.records.find(
-    (r: any) => r.id === "builtin-spec-stage-prd:4",
+    (r: any) => r.id === "software-development.spec-stage-prd:4",
   );
   const generation = await rpc(page, "query.template_catalog");
   const replacement = await rpc(page, "spec.revise", {

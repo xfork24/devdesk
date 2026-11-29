@@ -1,62 +1,14 @@
-import { fixtureHost, fixtureWebDir } from "../fixtures/workbench/host";
-import { test as base, expect, type Page } from "@playwright/test";
-import { spawn } from "node:child_process";
-import {
-  mkdtempSync,
-  readdirSync,
-  readFileSync,
-  openSync,
-  closeSync,
-} from "node:fs";
+import { expect, type Page } from "@playwright/test";
+import { readdirSync, readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
-import { createServer } from "node:net";
-import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { once } from "node:events";
+import { test as software } from "./fixtures";
+import { workbenchCall, domainDefaults } from "../support/domain";
 
-const test = base.extend<{ appUrl: string }>({
-  // An empty destructuring pattern is Playwright's way to ignore fixture args.
-  // eslint-disable-next-line no-empty-pattern
-  appUrl: async ({}, use) => {
-    const socket = createServer();
-    await new Promise<void>((done) => socket.listen(0, "127.0.0.1", done));
-    const port = (socket.address() as { port: number }).port;
-    await new Promise<void>((done) => socket.close(() => done()));
-    const root = mkdtempSync(join(tmpdir(), "devdesk-template-reset-e2e-"));
-    const log = openSync(join(root, "host.log"), "w");
-    const process = spawn(
-      fixtureHost,
-      [
-        "--port",
-        String(port),
-        "--data",
-        join(root, "data"),
-        "--web-dir",
-        fixtureWebDir,
-      ],
-      { stdio: ["ignore", log, log] },
-    );
-    closeSync(log);
-    const url = `http://127.0.0.1:${port}`;
-    try {
-      await expect
-        .poll(async () => {
-          try {
-            return (await fetch(`${url}/capabilities`)).status;
-          } catch {
-            return 0;
-          }
-        })
-        .toBeGreaterThan(0);
-      await use(url);
-    } finally {
-      if (process.exitCode === null) {
-        const exited = once(process, "exit");
-        process.kill("SIGTERM");
-        await exited;
-      }
-    }
-  },
+const test = software.extend<{ appUrl: string }>({
+  // The case's own formal Host with the software package installed, as every
+  // case of this suite has.
+  appUrl: async ({ kernel }, use) => use(kernel.origin),
 });
 
 test.afterEach(async ({ page }) => {
@@ -65,7 +17,9 @@ test.afterEach(async ({ page }) => {
 
 async function rpc(page: Page, url: string, method: string, params = {}) {
   const value = await page.request
-    .post(`${url}/rpc`, { data: { jsonrpc: "2.0", id: 1, method, params } })
+    .post(`${url}/rpc`, {
+      data: await workbenchCall(page, method, params),
+    })
     .then((r) => r.json());
   expect(value.error, JSON.stringify(value)).toBeUndefined();
   return value.result;
@@ -73,7 +27,7 @@ async function rpc(page: Page, url: string, method: string, params = {}) {
 function resourceDigest() {
   // The kernel catalog and the domain packages; a UI edit or reset touches neither.
   const hash = createHash("sha256"),
-    repo = resolve(import.meta.dirname, "../..");
+    repo = resolve(import.meta.dirname, "../../..");
   for (const name of ["kernel", "plugins"]) {
     hash.update(name);
     visit(join(repo, name));
@@ -124,7 +78,7 @@ test("UI 编辑保存数据库副本，确认重置恢复默认并隔离旧草�
   });
   const edited = original.records.find((r: any) => r.name === "自定义需求角色");
   expect(edited).toBeTruthy();
-  const defaults = await rpc(page, appUrl, "query.configuration_defaults");
+  const defaults = await domainDefaults(page);
   const customStandard = await rpc(page, appUrl, "standard.capture", {
     command_id: crypto.randomUUID(),
     payload: {
@@ -243,7 +197,7 @@ test("操作后关闭弹窗，失败可重新打开并读取最新预览", async
   await rpc(page, appUrl, "delivery_type.create", {
     command_id: crypto.randomUUID(),
     payload: {
-      spec_refs: ["builtin-spec-stage-prd:4"],
+      spec_refs: ["software-development.spec-stage-prd:4"],
       name: "Concurrent delivery",
       data: { format: "markdown", body: "concurrent" },
     },
@@ -345,7 +299,7 @@ test("重置超时后按原命令核对已经提交的回执", async ({ page, ap
   await rpc(page, appUrl, "delivery_type.create", {
     command_id: crypto.randomUUID(),
     payload: {
-      spec_refs: ["builtin-spec-stage-prd:4"],
+      spec_refs: ["software-development.spec-stage-prd:4"],
       name: "Reset timeout fixture",
       data: { format: "markdown", body: "will be reset" },
     },

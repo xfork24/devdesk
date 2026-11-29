@@ -1,13 +1,14 @@
 import { expect, type Page } from "@playwright/test";
-import { test } from "./support/kernel";
-import { useMockCodexCatalog } from "./support/model-catalog";
-import type { Row } from "../../web/src/sdk/rpc-types";
+import { test } from "./fixtures";
+import { workbenchCall } from "../support/domain";
+import { useMockCodexCatalog } from "../support/model-catalog";
+import type { Row } from "../../../web/src/sdk/rpc-types";
 
 useMockCodexCatalog();
 
 async function rpc(page: Page, method: string, params: Row = {}) {
   const response = await page.request.post("/rpc", {
-    data: { jsonrpc: "2.0", id: 1, method, params },
+    data: await workbenchCall(page, method, params),
   });
   const body = await response.json();
   expect(body.error, JSON.stringify(body)).toBeUndefined();
@@ -25,7 +26,7 @@ test("Spec 正文之前展示确切 Delivery 与 Capability，Delivery 展示生
   page,
 }, info) => {
   await page.goto(
-    "/?tab=workflows&config_tab=spec&config_object=builtin-spec-delivery-review%3A3",
+    "/?tab=workflows&config_tab=spec&config_object=software-development.spec-delivery-review%3A3",
   );
   const usage = page.getByLabel("被引用情况", { exact: true });
   await expect(
@@ -65,12 +66,29 @@ test("Spec 正文之前展示确切 Delivery 与 Capability，Delivery 展示生
     ),
   ).toBe(true);
   const builtin = await rpc(page, "query.configuration_usage", {
-    id: "builtin-spec-delivery-review:3",
+    id: "builtin-tool-codex-native:2",
     view: "builtin",
   });
+  expect(builtin.users).toEqual([]);
+  const currentTool = await rpc(page, "query.configuration_usage", {
+    id: "builtin-tool-codex-native:2",
+    view: "current",
+  });
   expect(
-    builtin.users.some(
-      (user: Row) => user.reference === "builtin-delivery-review:4",
+    currentTool.users.some(
+      (user: Row) =>
+        user.reference ===
+        "software-development.capability-analyst-gpt-6-2-sol-codex:3",
+    ),
+  ).toBe(true);
+  const packaged = await rpc(page, "query.configuration_usage", {
+    id: "software-development.spec-delivery-review:3",
+    view: "current",
+  });
+  expect(
+    packaged.users.some(
+      (user: Row) =>
+        user.reference === "software-development.delivery-review:4",
     ),
   ).toBe(true);
   await usage
@@ -125,7 +143,7 @@ test("Spec 正文之前展示确切 Delivery 与 Capability，Delivery 展示生
     "Review Report Specification",
   );
   await page.goto(
-    "/?tab=workflows&config_tab=delivery_type&config_object=builtin-delivery-prd%3A5",
+    "/?tab=workflows&config_tab=delivery_type&config_object=software-development.delivery-prd%3A5",
   );
   const featureUsage = usage.locator(":scope > ul > li").filter({
     has: page.getByRole("link", {
@@ -197,12 +215,12 @@ test("Spec 正文之前展示确切 Delivery 与 Capability，Delivery 展示生
 test("Spec 引用可定位到默认评审步骤和 GPT 需求分析能力", async ({ page }) => {
   const scenarios = [
     [
-      "builtin-spec-feature-code-review:2",
+      "software-development.spec-feature-code-review:2",
       "Feature Development",
       "Review Feature Changes",
     ],
     [
-      "builtin-spec-task-code-review:2",
+      "software-development.spec-task-code-review:2",
       "Task Development",
       "Review Task Changes Independently",
     ],
@@ -227,7 +245,7 @@ test("Spec 引用可定位到默认评审步骤和 GPT 需求分析能力", asyn
   }
 
   await page.goto(
-    "/?tab=workflows&config_tab=spec&config_object=builtin-spec-stage-prd%3A4",
+    "/?tab=workflows&config_tab=spec&config_object=software-development.spec-stage-prd%3A4",
   );
   await expect(
     usage.getByRole("link", {
@@ -240,7 +258,7 @@ test("Spec 引用可定位到默认评审步骤和 GPT 需求分析能力", asyn
     limit: 100,
   });
   const reviewer = agents.records.filter(
-    (row: Row) => row.role_ref === "builtin-role-reviewer:1",
+    (row: Row) => row.role_ref === "software-development.role-reviewer:1",
   );
   expect(reviewer.map((row: Row) => row.name).sort()).toEqual([
     "Independent Reviewer · GLM 5.3",
@@ -303,7 +321,7 @@ test("Spec 检查项默认折叠，编辑与删除保持对应行", async ({ pag
 
 test("工具参数和子流程集合的 Delivery 引用可以双向定位", async ({ page }) => {
   await page.goto(
-    "/?tab=workflows&config_tab=delivery_type&config_object=builtin-delivery-test-design%3A2",
+    "/?tab=workflows&config_tab=delivery_type&config_object=software-development.delivery-test-design%3A2",
   );
   const usage = page.getByLabel("被引用情况", { exact: true });
   await usage
@@ -324,7 +342,7 @@ test("工具参数和子流程集合的 Delivery 引用可以双向定位", asyn
     "Test Design",
   );
   await page.goto(
-    "/?tab=workflows&config_tab=delivery_type&config_object=builtin-delivery-task-creation-report%3A3",
+    "/?tab=workflows&config_tab=delivery_type&config_object=software-development.delivery-task-creation-report%3A3",
   );
   await usage
     .locator(":scope > ul > li")
@@ -381,13 +399,13 @@ test("Skill、HTTP 工具和原生工具显示 Capability 引用，提交后同�
     name: "引用演示能力",
     model_ref: "builtin-model-gpt-6-2-sol-high:1",
     harness_ref: "builtin-harness-codex-managed:2",
-    skills: ["builtin-skill-software-delivery:1"],
+    skills: ["software-development.skill-software-delivery:1"],
     tools: ["builtin-tool-codex-native:2", tool.id],
     data: {},
   };
   const capability = await command(page, "capability.create", payload);
   await page.goto(
-    "/?tab=components&config_tab=skills&config_object=builtin-skill-software-delivery%3A1",
+    "/?tab=components&config_tab=skills&config_object=software-development.skill-software-delivery%3A1",
   );
   await expect(
     page
@@ -455,7 +473,7 @@ test("Skill、HTTP 工具和原生工具显示 Capability 引用，提交后同�
   ).toHaveCount(0);
   await expect(usage).toContainText("当前没有配置引用此修订。");
   await page.goto(
-    "/?tab=actors&config_tab=capability&config_object=builtin-capability-reviewer-gpt-6-2-sol-codex%3A4",
+    "/?tab=actors&config_tab=capability&config_object=software-development.capability-reviewer-gpt-6-2-sol-codex%3A4",
   );
   await page
     .getByRole("link", {
@@ -536,8 +554,8 @@ test("Skill、HTTP 工具和原生工具显示 Capability 引用，提交后同�
     testUsage.getByRole("link", { name: "Task Development", exact: true }),
   ).toBeVisible();
   for (const skill of [
-    "builtin-skill-code-review:1",
-    "builtin-skill-independent-review:3",
+    "software-development.skill-code-review:1",
+    "software-development.skill-independent-review:3",
   ]) {
     await page.goto(
       `/?tab=components&config_tab=skills&config_object=${encodeURIComponent(skill)}`,

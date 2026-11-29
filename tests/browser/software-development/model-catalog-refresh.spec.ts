@@ -1,5 +1,6 @@
 import { expect } from "@playwright/test";
-import { test } from "./support/kernel";
+import { test } from "./fixtures";
+import { workbenchCall } from "../support/domain";
 
 test("模型目录刷新在配置版本更新后仍发出真实重试并保留草稿", async ({
   page,
@@ -59,21 +60,16 @@ test("模型目录刷新在配置版本更新后仍发出真实重试并保留�
     await expect.poll(() => refreshHeld).toBe(true);
     const result = await page.request
       .post("/rpc", {
-        data: {
-          jsonrpc: "2.0",
-          id: 1,
-          method: "role.create",
-          params: {
-            command_id: crypto.randomUUID(),
-            payload: {
-              name: "Invalidate configuration during model refresh",
-              scope: "global",
-              data: {
-                instructions: "Trigger a committed configuration version",
-              },
+        data: await workbenchCall(page, "role.create", {
+          command_id: crypto.randomUUID(),
+          payload: {
+            name: "Invalidate configuration during model refresh",
+            scope: "global",
+            data: {
+              instructions: "Trigger a committed configuration version",
             },
           },
-        },
+        }),
       })
       .then((response) => response.json());
     expect(result.error).toBeUndefined();

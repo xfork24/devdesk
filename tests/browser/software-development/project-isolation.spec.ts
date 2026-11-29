@@ -1,11 +1,13 @@
-import { test, expect, type Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
+import { test } from "./fixtures";
+import { workbenchCall } from "../support/domain";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 async function rpc(page: Page, method: string, params: object = {}) {
   const response = await page.request.post("/rpc", {
-    data: { jsonrpc: "2.0", id: 1, method, params },
+    data: await workbenchCall(page, method, params),
   });
   const value = await response.json();
   expect(value.error).toBeUndefined();
@@ -31,18 +33,29 @@ test("两个前端独立显示项目仓库位置，刷新继续使用标签页 U
     join(tmpdir(), `devdesk-isolated-${name}`, "repository"),
   );
   const projects = await Promise.all(
-    ["A", "B"].map((name, index) =>
+    ["A", "B"].map((name) =>
       rpc(page, "project.create", {
         command_id: crypto.randomUUID(),
         payload: {
           title: `独立项目 ${name}`,
           repository: `fixture/isolated-${name}`,
-          workspace: paths[index],
         },
       }),
     ),
   );
   const [a, b] = projects.map((project) => project.id as string);
+  await Promise.all(
+    [a, b].map(async (id, index) => {
+      const workspace = await rpc(page, "query.workspace", { project_id: id });
+      await rpc(page, "project.update", {
+        project_id: id,
+        command_id: crypto.randomUUID(),
+        target: id,
+        expected_revision: workspace.active_project.revision,
+        payload: { workspace: paths[index] },
+      });
+    }),
+  );
   const other = await browser.newContext();
   const opens: string[] = [];
   page.on("request", (request) => {
@@ -57,7 +70,14 @@ test("两个前端独立显示项目仓库位置，刷新继续使用标签页 U
       has: front.getByRole("heading", { name: "数据与运行", exact: true }),
     });
   const repositoryRow = (front: Page) =>
-    dataPanel(front).locator(".setting-row").last();
+    dataPanel(front)
+      .locator(".setting-row")
+      .filter({
+        has: front.getByRole("heading", {
+          name: "repository 位置",
+          exact: true,
+        }),
+      });
   try {
     const second = await other.newPage();
     await Promise.all([

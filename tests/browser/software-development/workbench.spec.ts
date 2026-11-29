@@ -1,4 +1,6 @@
-import { test, expect, Page } from "@playwright/test";
+import { expect, Page } from "@playwright/test";
+import { test } from "./fixtures";
+import { workbenchCall } from "../support/domain";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -25,7 +27,7 @@ async function confirm(page: Page) {
 // Actual repository receipts, Git, and provenance are covered by Rust integration tests.
 async function githubFixture(page: Page) {
   const response = await page.request.post("/rpc", {
-    data: { jsonrpc: "2.0", id: 1, method: "query.workspace", params: {} },
+    data: await workbenchCall(page, "query.workspace", {}, 1),
   });
   const base = (await response.json()).result;
   let project: any;
@@ -42,9 +44,13 @@ async function githubFixture(page: Page) {
     let result: any;
     let error: any;
     switch (request.method) {
-      case "project.open_github":
+      case "domain.project.create":
+      case "project.open_github": {
         commands.push(request);
-        if (request.params.payload.repository === "invalid") {
+        const repository =
+          request.params.connection?.repository ??
+          request.params.payload?.repository;
+        if (repository === "invalid") {
           error = {
             message: "请填写 GitHub owner/repo",
             data: { code: "invalid_params" },
@@ -73,6 +79,7 @@ async function githubFixture(page: Page) {
         };
         result = { id: project.id };
         break;
+      }
       case "query.ui_bootstrap":
       case "query.project_directory":
       case "query.execution_workspace":
@@ -243,10 +250,10 @@ test("打开 GitHub 项目自动接入，完成前阻止工程操作，重载保
   await expect(
     page.getByRole("button", { name: "新 Feature", exact: true }),
   ).toBeDisabled();
-  expect(fixture.commands[0].method).toBe("project.open_github");
+  expect(fixture.commands[0].method).toBe("domain.project.create");
   expect(
-    fixture.commands.find((call) => call.params.payload.repository)?.params
-      .payload,
+    fixture.commands.find((call) => call.params.connection?.repository)?.params
+      .connection,
   ).toMatchObject({
     repository: "fixture/repository",
     mainline: "main",
@@ -559,7 +566,7 @@ test("设置移除权限编辑，基础组件提供版本化权限且拒绝旧�
   ).toHaveCount(0);
   const reply = await page.request
     .post("/rpc", {
-      data: { jsonrpc: "2.0", id: 1, method: "query.permissions", params: {} },
+      data: await workbenchCall(page, "query.permissions", {}),
     })
     .then((r) => r.json());
   expect(reply.error.data.code).toBe("method_not_found");

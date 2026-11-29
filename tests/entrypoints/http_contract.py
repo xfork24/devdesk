@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Real host HTTP/security/lifecycle checks; all data lives in TemporaryDirectory."""
+import base64
 import http.client
 import http.cookiejar
 import json
@@ -18,7 +19,7 @@ import urllib.request
 import uuid
 
 ROOT = Path(__file__).resolve().parents[2]
-BINARY = Path(sys.argv[1]).resolve() if len(sys.argv)>1 and not sys.argv[1].startswith('--') else ROOT / 'target/fixtures/debug/devdesk-host'
+BINARY = Path(sys.argv[1]).resolve() if len(sys.argv)>1 and not sys.argv[1].startswith('--') else ROOT / 'target/debug/devdesk-host'
 
 def wait_for_shutdown(child, response, started):
     # Require both SSE EOF and a clean exit within the original four-second budget.
@@ -34,19 +35,34 @@ def lifecycle_command(req):
 def run():
     with tempfile.TemporaryDirectory(prefix='devdesk-http-') as directory:
         binary = BINARY
-        web_dir = ROOT / "target/web/fixture"
+        web_dir = ROOT / "web/dist/core"
         if '--standalone' in sys.argv:
             binary = Path(directory) / 'devdesk-host'
             shutil.copy2(BINARY, binary)
             web_dir = shutil.copytree(web_dir, Path(directory) / "web")
         # This test covers the HTTP boundary; fail closed if a workflow asks for
-        # external infrastructure. Never build images or contact GitHub here.
+        # external infrastructure. Never build images or contact GitHub here; only the
+        # domain worker's local describe/invoke protocol runs directly through Node.
         commands = Path(directory) / 'commands'
         commands.mkdir()
-        for name in ['docker', 'gh']:
-            command = commands / name
-            command.write_text('#!/bin/sh\nexit 1\n')
-            command.chmod(0o755)
+        gh = commands / 'gh'
+        gh.write_text('#!/bin/sh\nexit 1\n')
+        gh.chmod(0o755)
+        docker = commands / 'docker'
+        docker.write_text('#!' + sys.executable + '\n' + r'''
+import os, sys
+args = sys.argv[1:]
+if args[:1] == ['run'] and '/bootstrap.mjs' in args:
+    mounts = {}
+    for i, value in enumerate(args):
+        if i > 0 and args[i - 1] == '--mount':
+            fields = dict(part.split('=', 1) for part in value.split(',') if '=' in part)
+            if 'source' in fields and 'target' in fields:
+                mounts[fields['target']] = fields['source']
+    os.execvp('node', ['node', mounts['/bootstrap.mjs'], mounts['/entry.mjs']])
+sys.exit(1)
+''')
+        docker.chmod(0o755)
         env = {**os.environ, 'PATH': str(commands) + os.pathsep + os.environ['PATH']}
         env.pop('DEVDESK_ACCESS_TOKEN', None)
         dataset = Path(directory) / '中文 data set'
@@ -95,6 +111,22 @@ def run():
                 assert 'error' not in result, result
                 return result['result']
             assert rpc('query.workspace', {})['repository_ready'] is False
+            # The engineering content a project needs belongs to a domain package. The one
+            # the workbench runs on is installed as a user installs it; from here on a
+            # call carries the active epoch, and a project is opened through the package,
+            # as the workbench's own request does.
+            package = ROOT / 'tests/fixtures/domain-packages/software-development-current.zip'
+            installed = rpc('domain.install', {'archive': base64.b64encode(package.read_bytes()).decode()})
+            rpc('domain.activate', {'digest': installed['digest'], 'epoch': rpc('query.domain.active', {})['epoch']})
+            epoch = rpc('query.domain.active', {})['epoch']
+            kernel_rpc = rpc
+            def rpc(method, params):
+                if method == 'project.create':
+                    payload, params, method = params['payload'], {'command_id': params['command_id']}, 'domain.project.create'
+                    params |= {'epoch': epoch, 'title': payload['title']}
+                    if payload.get('repository'):
+                        params['connection'] = {'repository': payload['repository'], 'mainline': payload.get('mainline', 'main')}
+                return kernel_rpc(method, {**params, 'domain_epoch': epoch})
             defaults = rpc('query.settings', {})
             assert defaults['global_concurrency'] == 32
             assert defaults['default_project_concurrency'] == 8
@@ -121,7 +153,7 @@ def run():
             assert (dataset / 'global.sqlite3').is_file()
             assert not (dataset / 'engineering.sqlite3').exists()
             def configure(project_id):
-                defaults = rpc('query.configuration_defaults', {})
+                defaults = rpc('query.domain.active', {})['defaults']
                 workspace = rpc('query.workspace', {'project_id':project_id})
                 rpc('project.configuration.update', {'project_id':project_id,'command_id':'configure-'+project_id,'target':project_id,'expected_revision':workspace['active_project']['revision'],'payload':{'workflow_ref':defaults['workflow_ref'],'role_agent_bindings':defaults['role_agent_bindings'],'test_configuration':{'language':'JavaScript protocol fixture','independent_runner':'node_test','regression':{'runner':'node_test','files':['tests/fixture.test.mjs'],'image':'sha256:'+'a'*64,'timeout_seconds':30}}}})
             configure(pid)
@@ -149,7 +181,7 @@ def run():
             retired = json.load(req('/rpc', {'jsonrpc':'2.0','id':2,'method':'project.open',
                 'params':{'command_id':'retired-open','target':pid,'payload':{}}}))
             assert retired['error']['data']['code'] == 'method_not_found', retired
-            assert req('/artifacts/' + artifact_a + '?project_id=' + project_b).status == 404
+            assert req('/artifacts/' + artifact_a + '?project_id=' + project_b + '&domain_epoch=' + str(epoch)).status == 404
             assert rpc('query.workspace', {'project_id':pid})['active_project_id'] == pid
             original = rpc('query.workspace', {'project_id':pid})['active_project']
             rpc('project.update', {'project_id':pid,'command_id':'independent-a','target':pid,
@@ -165,12 +197,12 @@ def run():
                     assert project_db.execute('SELECT count(*) FROM features').fetchone()[0] == 1
                     assert not project_db.execute('PRAGMA foreign_key_check').fetchall()
             assert rpc('feature.create', {'project_id':pid,'command_id':'same-feature-id','payload':{'project_id':pid,'title':'仅属于 A'}}) == feature_a
-            assert req('/artifacts/' + artifact_a + '?project_id=' + pid).read().decode() == 'A 的独立产物'
+            assert req('/artifacts/' + artifact_a + '?project_id=' + pid + '&domain_epoch=' + str(epoch)).read().decode() == 'A 的独立产物'
             # SSE is pinned to the project selected when connecting; its cursor is namespaced.
             cookie_header = '; '.join(f'{c.name}={c.value}' for c in cookies)
             latest_a = max(e['id'] for e in rpc('query.events', {'project_id':pid}))
             old_stream = http.client.HTTPConnection(authority, timeout=2)
-            old_stream.request('GET', '/events?project_id=' + pid + '&cursor=' + str(latest_a), headers={'Cookie':cookie_header})
+            old_stream.request('GET', '/events?project_id=' + pid + '&cursor=' + str(latest_a) + '&domain_epoch=' + str(epoch), headers={'Cookie':cookie_header})
             old_response = old_stream.getresponse()
             assert old_response.status == 200
             rpc('feature.create', {'project_id':project_b,'command_id':'b-event','payload':{'project_id':project_b,'title':'只通知 B'}})
@@ -184,7 +216,7 @@ def run():
                 old_response.close()
                 old_stream.close()
             scoped_stream = http.client.HTTPConnection(authority, timeout=2)
-            scoped_stream.request('GET', '/events?project_id=' + project_b, headers={'Cookie':cookie_header,'Last-Event-ID':pid+':999999'})
+            scoped_stream.request('GET', '/events?project_id=' + project_b + '&domain_epoch=' + str(epoch), headers={'Cookie':cookie_header,'Last-Event-ID':pid+':999999'})
             scoped_response = scoped_stream.getresponse()
             assert scoped_response.readline().decode().strip().startswith('id: ' + project_b + ':')
             scoped_response.close()
@@ -261,7 +293,7 @@ def connection_contract():
         denied = subprocess.run([str(BINARY),'--host','192.0.2.10','--data',str(rejected_data)], env=clean_env, capture_output=True, text=True, timeout=10)
         assert denied.returncode != 0 and 'DEVDESK_ACCESS_TOKEN' in denied.stderr
         assert not rejected_data.exists()
-        child = subprocess.Popen([str(BINARY),'--host','127.0.0.1','--data',str(Path(directory)/'data'),'--port','0','--web-dir',str(ROOT/'target/web/fixture')], env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        child = subprocess.Popen([str(BINARY),'--host','127.0.0.1','--data',str(Path(directory)/'data'),'--port','0','--web-dir',str(ROOT/'web/dist/core')], env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
         peer = None
         try:
             child.stdout.readline()

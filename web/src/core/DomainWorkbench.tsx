@@ -785,7 +785,8 @@ export function AppRoot() {
           });
         } catch (failure) {
           if (
-            message(failure).startsWith("not_found ·") &&
+            failure instanceof RpcError &&
+            failure.code === "not_found" &&
             location.href === url.href
           )
             clearProjectRoute(url);
@@ -806,8 +807,15 @@ export function AppRoot() {
   useEffect(() => {
     const events = new EventSource("/domain-events");
     eventsRef.current = events;
-    events.addEventListener?.("domain", () => void reload(true));
-    void reload(true);
+    let connected = false;
+    events.addEventListener?.("domain", () => {
+      if (!connected) {
+        connected = true;
+        return;
+      }
+      void reload(true);
+    });
+    void reload(false);
     window.addEventListener("popstate", readLocation);
     return () => {
       events.close();

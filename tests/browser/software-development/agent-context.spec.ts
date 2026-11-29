@@ -1,9 +1,10 @@
 import { expect, type Page } from "@playwright/test";
-import { test } from "./support/kernel";
+import { test } from "./fixtures";
+import { workbenchCall, domainDefaults } from "../support/domain";
 
 async function rpc(page: Page, method: string, params: object = {}) {
   const response = await page.request.post("/rpc", {
-    data: { jsonrpc: "2.0", id: 1, method, params },
+    data: await workbenchCall(page, method, params),
   });
   const value = await response.json();
   expect(value.error, JSON.stringify(value)).toBeUndefined();
@@ -14,14 +15,15 @@ test("没有项目时可以选择 Agent 并查看完整能力和经验入口", a
   page,
 }, info) => {
   await page.goto("/");
-  const defaults = await rpc(page, "query.configuration_defaults");
-  const agent = defaults.role_agent_bindings["builtin-role-analyst:1"];
+  const defaults = await domainDefaults(page);
+  const agent =
+    defaults.role_agent_bindings["software-development.role-analyst:1"];
   await page.reload();
   await page.getByRole("button", { name: "角色讨论", exact: true }).click();
   await expect(page.getByLabel("讨论角色", { exact: true })).toBeEnabled();
   await page
     .getByLabel("讨论角色", { exact: true })
-    .selectOption("builtin-role-analyst");
+    .selectOption("software-development.role-analyst");
   await page.getByLabel("Agent", { exact: true }).selectOption(agent);
   await expect(page.getByLabel("讨论范围", { exact: true })).toHaveValue(
     "global",
@@ -65,10 +67,11 @@ test("没有项目时可以选择 Agent 并查看完整能力和经验入口", a
 
 test("全局讨论使用全局 Agent 定义并保留本页项目选择", async ({ page }) => {
   await page.goto("/");
-  const defaults = await rpc(page, "query.configuration_defaults");
+  const defaults = await domainDefaults(page);
   const template = defaults.records.find(
     (row: { id: string }) =>
-      row.id === defaults.role_agent_bindings["builtin-role-analyst:1"],
+      row.id ===
+      defaults.role_agent_bindings["software-development.role-analyst:1"],
   );
   const source = await rpc(page, "project.create", {
     command_id: crypto.randomUUID(),
@@ -97,7 +100,7 @@ test("全局讨论使用全局 Agent 定义并保留本页项目选择", async (
   await page.getByLabel("讨论范围", { exact: true }).selectOption("global");
   await page
     .getByLabel("讨论角色", { exact: true })
-    .selectOption("builtin-role-analyst");
+    .selectOption("software-development.role-analyst");
   const choice = page.getByLabel("Agent", { exact: true });
   await choice.selectOption(template.id);
   await expect(choice.locator(`option[value="${agent.id}"]`)).toHaveCount(0);
@@ -114,12 +117,10 @@ test("全局讨论使用全局 Agent 定义并保留本页项目选择", async (
   expect((await rpc(page, "query.ui_bootstrap")).active_project).toBeNull();
   const catalog = await page.request
     .post("/rpc", {
-      data: {
-        jsonrpc: "2.0",
-        id: 1,
-        method: "query.role_experience",
-        params: { scope: "global", role_id: "builtin-role-analyst" },
-      },
+      data: await workbenchCall(page, "query.role_experience", {
+        scope: "global",
+        role_id: "software-development.role-analyst",
+      }),
     })
     .then((r) => r.json());
   expect(catalog.result.total).toBe(0);
@@ -127,8 +128,9 @@ test("全局讨论使用全局 Agent 定义并保留本页项目选择", async (
 
 test("来源不可用时明确显示经验目录为历史摘要", async ({ page }) => {
   await page.goto("/");
-  const defaults = await rpc(page, "query.configuration_defaults");
-  const agent = defaults.role_agent_bindings["builtin-role-analyst:1"];
+  const defaults = await domainDefaults(page);
+  const agent =
+    defaults.role_agent_bindings["software-development.role-analyst:1"];
   await page.route("**/rpc", async (route) => {
     const call = route.request().postDataJSON();
     if (call.method !== "query.role_experience") return route.fallback();
@@ -163,7 +165,7 @@ test("来源不可用时明确显示经验目录为历史摘要", async ({ page 
   await page.getByRole("button", { name: "角色讨论", exact: true }).click();
   await page
     .getByLabel("讨论角色", { exact: true })
-    .selectOption("builtin-role-analyst");
+    .selectOption("software-development.role-analyst");
   await page.getByLabel("Agent", { exact: true }).selectOption(agent);
   await page.getByText("角色经验", { exact: true }).click();
   await expect(
@@ -173,8 +175,9 @@ test("来源不可用时明确显示经验目录为历史摘要", async ({ page 
 
 test("经验分页、引用、展开、删除及来源会话", async ({ page }, info) => {
   await page.goto("/");
-  const defaults = await rpc(page, "query.configuration_defaults");
-  const agent = defaults.role_agent_bindings["builtin-role-analyst:1"];
+  const defaults = await domainDefaults(page);
+  const agent =
+    defaults.role_agent_bindings["software-development.role-analyst:1"];
   const [instance, source, current] = await Promise.all([
     rpc(page, "agent.instance.create", {
       command_id: crypto.randomUUID(),
@@ -224,7 +227,7 @@ test("经验分页、引用、展开、删除及来源会话", async ({ page }, 
     let result;
     switch (method) {
       case "query.role_experience": {
-        expect(params.role_id).toBe("builtin-role-analyst");
+        expect(params.role_id).toBe("software-development.role-analyst");
         const entry = records.find(
           (row) => row.snapshot_id === params.snapshot_id,
         );
@@ -301,7 +304,7 @@ test("经验分页、引用、展开、删除及来源会话", async ({ page }, 
   await page.goto(`/?tab=discussion&project_id=${current.id}`);
   await page
     .getByLabel("讨论角色", { exact: true })
-    .selectOption("builtin-role-analyst");
+    .selectOption("software-development.role-analyst");
   await page.getByLabel("Agent", { exact: true }).selectOption(agent);
   await page.getByLabel("讨论会话", { exact: true }).selectOption("discussion");
   await page.getByText("角色经验", { exact: true }).click();
@@ -394,8 +397,9 @@ test("经验分页、引用、展开、删除及来源会话", async ({ page }, 
 
 test("从历史会话切换角色后归档 Agent 退出候选列表", async ({ page }) => {
   await page.goto("/");
-  const defaults = await rpc(page, "query.configuration_defaults");
-  const current = defaults.role_agent_bindings["builtin-role-analyst:1"];
+  const defaults = await domainDefaults(page);
+  const current =
+    defaults.role_agent_bindings["software-development.role-analyst:1"];
   const template = defaults.records.find(
     (row: { id: string }) => row.id === current,
   );
@@ -458,8 +462,9 @@ test("从历史会话切换角色后归档 Agent 退出候选列表", async ({ p
 
 test("已结束的会话可继承续聊并可删除历史轮次或会话", async ({ page }, info) => {
   await page.goto("/");
-  const defaults = await rpc(page, "query.configuration_defaults");
-  const agent = defaults.role_agent_bindings["builtin-role-analyst:1"];
+  const defaults = await domainDefaults(page);
+  const agent =
+    defaults.role_agent_bindings["software-development.role-analyst:1"];
   const project = await rpc(page, "project.create", {
     command_id: crypto.randomUUID(),
     payload: { title: "讨论续聊", repository: "fixture/discussion" },

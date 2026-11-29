@@ -1,8 +1,10 @@
-import { test, expect, type Page, type Locator } from "@playwright/test";
+import { expect, type Page, type Locator } from "@playwright/test";
+import { test } from "./fixtures";
+import { workbenchCall, domainDefaults } from "../support/domain";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { useMockCodexCatalog } from "./support/model-catalog";
+import { useMockCodexCatalog } from "../support/model-catalog";
 useMockCodexCatalog();
 async function setup(page: Page) {
   await page.goto("/");
@@ -19,15 +21,17 @@ async function setup(page: Page) {
 }
 async function rpc(page: Page, method: string, params = {}) {
   const value = await page.request
-    .post("/rpc", { data: { jsonrpc: "2.0", id: 1, method, params } })
+    .post("/rpc", { data: await workbenchCall(page, method, params) })
     .then((r) => r.json());
   expect(value.error, JSON.stringify(value)).toBeUndefined();
   return value.result;
 }
 async function createGlobalAgent(page: Page, name: string) {
-  const defaults = await rpc(page, "query.configuration_defaults");
+  const defaults = await domainDefaults(page);
   const definition = defaults.records.find(
-    (r: any) => r.id === defaults.role_agent_bindings["builtin-role-analyst:1"],
+    (r: any) =>
+      r.id ===
+      defaults.role_agent_bindings["software-development.role-analyst:1"],
   );
   return rpc(page, "agent.create", {
     command_id: crypto.randomUUID(),
@@ -144,8 +148,9 @@ test("反馈位于当前行左侧且无背景框，新建入口位于左侧顶�
 });
 test("同一角色切换 Agent 时角色经验保持展开", async ({ page }) => {
   await setup(page);
-  const template = await rpc(page, "query.configuration_defaults");
-  const first = template.role_agent_bindings["builtin-role-analyst:1"];
+  const template = await domainDefaults(page);
+  const first =
+    template.role_agent_bindings["software-development.role-analyst:1"];
   const second = await createGlobalAgent(page, "同角色的另一个 Agent");
   const queries: any[] = [];
   await page.route("**/rpc", async (route) => {
@@ -164,7 +169,7 @@ test("同一角色切换 Agent 时角色经验保持展开", async ({ page }) =>
   await page.getByLabel("讨论范围", { exact: true }).selectOption("global");
   await page
     .getByLabel("讨论角色", { exact: true })
-    .selectOption("builtin-role-analyst");
+    .selectOption("software-development.role-analyst");
   const agent = page.getByLabel("Agent", { exact: true });
   await agent.selectOption(first);
   await page.getByText("角色经验", { exact: true }).click();
@@ -174,7 +179,7 @@ test("同一角色切换 Agent 时角色经验保持展开", async ({ page }) =>
   expect(queries).toHaveLength(1);
   expect(queries[0]).toMatchObject({
     scope: "global",
-    role_id: "builtin-role-analyst",
+    role_id: "software-development.role-analyst",
   });
   expect(queries[0].agent_instance_id).toBeUndefined();
 });
@@ -266,7 +271,7 @@ test("切换 Agent 定义时隔离迟到的会话查询", async ({ page }) => {
   await page.getByLabel("讨论范围", { exact: true }).selectOption("global");
   await page
     .getByLabel("讨论角色", { exact: true })
-    .selectOption("builtin-role-analyst");
+    .selectOption("software-development.role-analyst");
   const identity = page.getByLabel("Agent", { exact: true });
   await identity.selectOption(firstCreated.id);
   const first = firstCreated.id;

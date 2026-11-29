@@ -1,4 +1,6 @@
-import { test, expect } from "@playwright/test";
+import { expect } from "@playwright/test";
+import { test } from "./fixtures";
+import { workbenchCall } from "../support/domain";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -17,11 +19,10 @@ test("Spec 草稿自检显示机器结构结论并保留语义判断边界", asy
   }
   const name = "结构自检测试规范";
   const created = await page.request.post("/rpc", {
-    data: {
-      jsonrpc: "2.0",
-      id: 1,
-      method: "spec.create",
-      params: {
+    data: await workbenchCall(
+      page,
+      "spec.create",
+      {
         command_id: crypto.randomUUID(),
         payload: {
           name,
@@ -39,7 +40,8 @@ test("Spec 草稿自检显示机器结构结论并保留语义判断边界", asy
           },
         },
       },
-    },
+      1,
+    ),
   });
   expect((await created.json()).error).toBeUndefined();
   await page.reload();

@@ -17,5 +17,5 @@
       "@devdesk/web-kit": ["../../web/src/kit/kit-main.ts"]
     }
   },
-  "include": ["./**/*.ts", "./**/*.tsx", "../fixtures/workbench"]
+  "include": ["./**/*.ts", "./**/*.tsx"]
 }

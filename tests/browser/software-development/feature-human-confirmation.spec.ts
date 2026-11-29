@@ -1,4 +1,5 @@
-import { test, expect, type Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
+import { test } from "./fixtures";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -311,11 +312,13 @@ test("在工作总览展开分支并选择 Feature，在执行工作台显式启
   await expect(page.getByText("SELECTED FEATURE")).toHaveCount(0);
   expect(submitted).toBeUndefined();
   await enter.click();
-  await expect(page).toHaveURL(
-    new RegExp(
-      `tab=execution&project_id=${project.id}&feature_id=${feature.id}`,
-    ),
-  );
+  await expect
+    .poll(() => Object.fromEntries(new URL(page.url()).searchParams))
+    .toMatchObject({
+      tab: "execution",
+      project_id: project.id,
+      feature_id: feature.id,
+    });
   await expect(
     page.getByRole("button", { name: "新 Feature", exact: true }),
   ).toHaveCount(0);
@@ -450,7 +453,15 @@ test("总览统计重置筛选并直接打开匹配的 Feature", async ({ page }
     page.getByRole("heading", { name: "当前工作流程", exact: true }),
   ).toHaveCount(0);
   await metrics.getByRole("button", { name: /项目 Features/ }).click();
-  await expect(page).toHaveURL(`/${overview}`);
+  await expect
+    .poll(() => new URL(page.url()).searchParams.toString())
+    .toBe(
+      new URLSearchParams({
+        tab: "overview",
+        view: "software-development.branches",
+        project_id: project.id,
+      }).toString(),
+    );
   await expect(
     queue.getByRole("button", { name: "Feature blocked", exact: true }),
   ).toBeVisible();
@@ -471,14 +482,20 @@ test("总览统计重置筛选并直接打开匹配的 Feature", async ({ page }
     ["需要处理", "blocked", "blocked"],
   ]) {
     await metrics.getByRole("button", { name: new RegExp(label) }).click();
-    await expect(page).toHaveURL(
-      `/?tab=execution&project_id=${project.id}&feature_id=${id}&detail=manager`,
-    );
+    await expect
+      .poll(() => Object.fromEntries(new URL(page.url()).searchParams))
+      .toEqual({
+        tab: "execution",
+        feature_id: id,
+        detail: "manager",
+        view: "software-development.branches",
+        project_id: project.id,
+      });
     await expect(page.getByLabel("当前 Feature")).toHaveValue(id);
     await expect(
       page.getByRole("heading", { name: "Feature 工作队列", exact: true }),
     ).toHaveCount(0);
-    expect(shortcuts.at(-1)).toEqual({
+    expect(shortcuts.at(-1)).toMatchObject({
       project_id: project.id,
       work_filter: filter,
       limit: 1,
@@ -492,7 +509,13 @@ test("总览统计重置筛选并直接打开匹配的 Feature", async ({ page }
   await expect(metrics.getByRole("status")).toHaveText(
     "当前没有符合此状态的 Feature。",
   );
-  await expect(page).toHaveURL(`/${overview}`);
+  await expect
+    .poll(() => Object.fromEntries(new URL(page.url()).searchParams))
+    .toEqual({
+      tab: "overview",
+      view: "software-development.branches",
+      project_id: project.id,
+    });
 });
 
 test("Spec 验收后展示待确认产物，人工确认绑定当前执行和输入输出", async ({

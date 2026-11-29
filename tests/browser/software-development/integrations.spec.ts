@@ -1,9 +1,10 @@
 import { expect, type Page, type Route } from "@playwright/test";
-import { test } from "./support/kernel";
+import { test } from "./fixtures";
+import { workbenchCall } from "../support/domain";
 import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { useMockCodexCatalog } from "./support/model-catalog";
+import { useMockCodexCatalog } from "../support/model-catalog";
 useMockCodexCatalog();
 test("工具核对保留首次编辑版本、证据和冲突请求身份", async ({ page }) => {
   let revision = 1;
@@ -104,7 +105,7 @@ async function setup(page: Page) {
 }
 async function rpc(page: Page, method: string, params: any = {}) {
   const response = await page.request.post("/rpc", {
-    data: { jsonrpc: "2.0", id: 1, method, params },
+    data: await workbenchCall(page, method, params),
   });
   const result = await response.json();
   expect(result.error, JSON.stringify(result)).toBeUndefined();
@@ -419,7 +420,7 @@ test("MCP 页面实际发现 stdio 服务、只授权选中工具并查看 Docke
         "-e",
         readFileSync(
           new URL(
-            "../fixtures/tool-integrations/mcp-service.mjs",
+            "../../fixtures/tool-integrations/mcp-service.mjs",
             import.meta.url,
           ),
           "utf8",

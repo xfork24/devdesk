@@ -1,4 +1,6 @@
-import { test, expect, type Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
+import { test } from "./fixtures";
+import { workbenchCall } from "../support/domain";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -85,7 +87,7 @@ test("两个前端修改同一设置时拒绝过期版本并保留草稿", async
       "全局 6 个 Run · 单项目默认 11 个 Run",
     );
     const authoritative = await page.request.post("/rpc", {
-      data: { jsonrpc: "2.0", id: 1, method: "query.settings", params: {} },
+      data: await workbenchCall(page, "query.settings", {}, 1),
     });
     expect((await authoritative.json()).result).toMatchObject({
       global_concurrency: 6,

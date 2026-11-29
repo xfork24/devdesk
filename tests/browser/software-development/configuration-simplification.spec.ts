@@ -1,10 +1,11 @@
 import { expect, type Page } from "@playwright/test";
-import { test } from "./support/kernel";
-import { useMockCodexCatalog } from "./support/model-catalog";
+import { test } from "./fixtures";
+import { workbenchCall, domainDefaults } from "../support/domain";
+import { useMockCodexCatalog } from "../support/model-catalog";
 useMockCodexCatalog();
 async function rpc(page: Page, method: string, params: object = {}) {
   const value = await page.request
-    .post("/rpc", { data: { jsonrpc: "2.0", id: 1, method, params } })
+    .post("/rpc", { data: await workbenchCall(page, method, params) })
     .then((r) => r.json());
   expect(value.error, JSON.stringify(value)).toBeUndefined();
   return value.result;
@@ -204,7 +205,7 @@ test("配置归属与权限分栏，Workflow 内嵌调度", async ({ page }, inf
   await expect(page.getByLabel("Docker 基础环境与构建")).toHaveValue(
     /base_image/,
   );
-  const defaults = await rpc(page, "query.configuration_defaults");
+  const defaults = await domainDefaults(page);
   await page.goto(
     `/?tab=workflows&config_tab=workflow&workflow_id=${encodeURIComponent(defaults.workflow_ref)}`,
   );
@@ -332,8 +333,9 @@ test("流式回复只有一条消息，工具正文与技术回执在新标签�
   context,
 }, info) => {
   await page.goto("/");
-  const defaults = await rpc(page, "query.configuration_defaults");
-  const agent = defaults.role_agent_bindings["builtin-role-analyst:1"];
+  const defaults = await domainDefaults(page);
+  const agent =
+    defaults.role_agent_bindings["software-development.role-analyst:1"];
   const instance = await rpc(page, "agent.instance.create", {
     command_id: crypto.randomUUID(),
     payload: { name: "展示验证", agent_revision_id: agent, scope: "global" },
@@ -522,6 +524,9 @@ test("流式回复只有一条消息，工具正文与技术回执在新标签�
     await route.fulfill({ json: { jsonrpc: "2.0", id: call.id, result } });
   });
   await page.getByRole("button", { name: "角色讨论", exact: true }).click();
+  await page
+    .getByLabel("讨论角色", { exact: true })
+    .selectOption("software-development.role-analyst");
   await page.getByLabel("Agent", { exact: true }).selectOption(agent);
   await page
     .getByRole("button", { name: "开始 / 续用讨论", exact: true })

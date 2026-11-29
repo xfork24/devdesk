@@ -133,7 +133,9 @@ impl Workspace {
                 |record| domain_packages::is_domain_record(record, &package_ids),
             )?;
             if let Some(sources) = domain_sources {
-                view = view.with_automation_sources(sources.automation);
+                view = view
+                    .with_automation_sources(sources.automation)
+                    .with_domain_defaults(&sources.defaults);
             }
             Arc::new(view)
         };

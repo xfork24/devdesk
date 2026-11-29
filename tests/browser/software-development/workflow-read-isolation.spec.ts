@@ -1,4 +1,6 @@
-import { test, expect, type Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
+import { test } from "./fixtures";
+import { workbenchCall } from "../support/domain";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -23,7 +25,7 @@ async function fixture(
   }
   const original = await page.request
     .post("/rpc", {
-      data: { jsonrpc: "2.0", id: 1, method: "query.workspace", params: {} },
+      data: await workbenchCall(page, "query.workspace", {}),
     })
     .then((r) => r.json());
   const project = {
@@ -2898,7 +2900,8 @@ test("manager loads an exact plan only on expansion and retains its draft throug
         },
       });
     if (call.method === "workflow.change.apply") {
-      submissions.push(call.params);
+      const { domain_epoch: _epoch, ...params } = call.params;
+      submissions.push(params);
       return route.fulfill({
         json: {
           jsonrpc: "2.0",
@@ -2921,7 +2924,8 @@ test("manager loads an exact plan only on expansion and retains its draft throug
       });
     if (call.method !== "query.workflow_instance") return route.fallback();
     fullReads++;
-    expect(call.params).toEqual({
+    const { domain_epoch: _epoch, ...instanceParams } = call.params;
+    expect(instanceParams).toEqual({
       project_id: "read-project",
       id: "read-instance",
     });

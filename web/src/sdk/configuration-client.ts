@@ -109,10 +109,13 @@ export function observeConfigurationResponse(value: Row, params: Row): boolean {
   if (value.data_root) {
     const next = `${origin()}:${value.data_root}`;
     if (identity !== next) {
+      const switching = !!identity;
       identity = next;
-      invalidateConfigurationQueries();
-      invalidateModelCatalogs();
-      resetGeneration = true;
+      if (switching) {
+        invalidateConfigurationQueries();
+        invalidateModelCatalogs();
+        resetGeneration = true;
+      }
       listeners.forEach((listener) => listener());
     }
   }

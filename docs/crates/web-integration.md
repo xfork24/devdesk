@@ -30,4 +30,4 @@ configuration 的目录版本、runtime 的显示 generation 和业务修改 exp
 
 新增查询时确认数据范围与大小；新增 mutation 时确认版本来源、草稿保留、忙碌和失败显示；新增事件处理时确认不会使每条 token 消息都触发全页面查询。
 
-测试入口：[project-isolation.spec.ts](../../tests/browser/project-isolation.spec.ts)、[workspace-refresh.spec.ts](../../tests/browser/workspace-refresh.spec.ts)、[settings-concurrency.spec.ts](../../tests/browser/settings-concurrency.spec.ts)、[workflow-approvals.spec.ts](../../tests/browser/workflow-approvals.spec.ts)。风格与异步约定见[Web 规范](standards/web.md)。
+测试入口：[project-isolation.spec.ts](../../tests/browser/software-development/project-isolation.spec.ts)、[workspace-refresh.spec.ts](../../tests/browser/software-development/workspace-refresh.spec.ts)、[settings-concurrency.spec.ts](../../tests/browser/software-development/settings-concurrency.spec.ts)、[workflow-approvals.spec.ts](../../tests/browser/software-development/workflow-approvals.spec.ts)。风格与异步约定见[Web 规范](standards/web.md)。

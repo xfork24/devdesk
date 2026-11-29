@@ -1,10 +1,11 @@
 import { expect, type Page } from "@playwright/test";
-import { test } from "./support/kernel";
-import { selectWidths } from "./support/select-sizing";
+import { test } from "./fixtures";
+import { workbenchCall } from "../support/domain";
+import { selectWidths } from "../support/select-sizing";
 
 async function rpc(page: Page, method: string, params: any = {}) {
   const response = await page.request.post("/rpc", {
-    data: { jsonrpc: "2.0", id: 1, method, params },
+    data: await workbenchCall(page, method, params),
   });
   const value = await response.json();
   expect(value.error, JSON.stringify(value)).toBeUndefined();

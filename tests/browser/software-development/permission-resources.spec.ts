@@ -1,4 +1,6 @@
-import { test, expect } from "@playwright/test";
+import { expect } from "@playwright/test";
+import { test } from "./fixtures";
+import { workbenchCall } from "../support/domain";
 import {
   mkdtempSync,
   readFileSync,
@@ -27,7 +29,7 @@ test("权限定义迁入基础组件，目标绑定与来源历史按组件管�
   }
   const rpc = async (method: string, params = {}) => {
     const reply = await page.request
-      .post("/rpc", { data: { jsonrpc: "2.0", id: 1, method, params } })
+      .post("/rpc", { data: await workbenchCall(page, method, params) })
       .then((r) => r.json());
     expect(reply.error).toBeUndefined();
     return reply.result;
@@ -319,7 +321,7 @@ test("Sandbox 版本独立绑定权限，范围预览固定当前目标并可查
   }
   const rpc = async (method: string, params: any = {}) => {
     const result = await page.request
-      .post("/rpc", { data: { jsonrpc: "2.0", id: 1, method, params } })
+      .post("/rpc", { data: await workbenchCall(page, method, params) })
       .then((r) => r.json());
     expect(result.error, JSON.stringify(result)).toBeUndefined();
     return result.result;

@@ -1,6 +1,6 @@
 import { expect } from "@playwright/test";
-import { test } from "./support/kernel";
-import { useMockCodexCatalog } from "./support/model-catalog";
+import { test } from "./fixtures";
+import { useMockCodexCatalog } from "../support/model-catalog";
 
 useMockCodexCatalog();
 

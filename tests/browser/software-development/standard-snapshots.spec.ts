@@ -1,14 +1,15 @@
 import { expect, type Page } from "@playwright/test";
-import { test } from "./support/kernel";
+import { test } from "./fixtures";
+import { workbenchCall, domainDefaults } from "../support/domain";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { useMockCodexCatalog } from "./support/model-catalog";
+import { useMockCodexCatalog } from "../support/model-catalog";
 useMockCodexCatalog();
 
 async function rpc(page: Page, method: string, params: any = {}) {
   const response = await page.request.post("/rpc", {
-    data: { jsonrpc: "2.0", id: 1, method, params },
+    data: await workbenchCall(page, method, params),
   });
   const value = await response.json();
   expect(value.error, JSON.stringify(value)).toBeUndefined();
@@ -199,7 +200,7 @@ test("Standard 内容相同时，默认启动入口未声明或不同均显示�
   page,
 }, info) => {
   await setup(page);
-  const defaults = await rpc(page, "query.configuration_defaults");
+  const defaults = await domainDefaults(page);
   const base = await rpc(page, "query.standard", { id: defaults.standard_ref });
   const copies = [];
   let previous = base.record;

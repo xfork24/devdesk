@@ -109,12 +109,18 @@ export function useActionFeedback() {
   const setBackgroundError = useCallback((text: string) => {
     localError(text);
   }, []);
+  const releaseFeedback = useCallback(() => {
+    published.current.forEach((target) => publishActionFeedback(target, ""));
+    published.current.clear();
+    anchor.current = null;
+  }, []);
   return {
     message,
     error,
     setMessage,
     setError,
     setBackgroundError,
+    releaseFeedback,
     capture,
     beginFeedback,
     endFeedback,

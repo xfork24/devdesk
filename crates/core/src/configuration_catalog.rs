@@ -195,6 +195,26 @@ impl ConfigurationCatalogSnapshot {
         self
     }
 
+    pub fn with_domain_defaults(mut self, defaults: &Value) -> Self {
+        let Some(entries) = defaults.as_object().filter(|entries| !entries.is_empty()) else {
+            return self;
+        };
+        let state = Arc::make_mut(&mut self.state);
+        if let Some(record) = state
+            .governance
+            .iter_mut()
+            .find(|r| r.id == TEMPLATE_CATALOG_STATE)
+            && let Some(target) = record.data["defaults"].as_object_mut()
+        {
+            for (key, value) in entries {
+                target.insert(key.clone(), value.clone());
+            }
+            record.content_hash = content_digest(&record.refs, &record.data);
+            self.fingerprint = configuration_hash(&(&self.fingerprint, entries));
+        }
+        self
+    }
+
     pub fn is_listed(&self, record: &ConfigurationRecord) -> bool {
         !self.automation_sources.contains(&record.id)
     }

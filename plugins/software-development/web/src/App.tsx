@@ -443,11 +443,13 @@ function App({
       ? readingTarget
       : {};
   const [workFilter, setWorkFilter] = useState(route.filter || "");
+  const syncingRoute = useRef(false);
   useEffect(() => {
     routeVersion.current++;
     const signature = routeSignature(domain.route.params);
     if (signature === lastWrittenRoute.current) return;
     lastWrittenRoute.current = signature;
+    syncingRoute.current = true;
     const p = domain.route.params;
     setTab(routeTabValue(p, initialTab));
     setHistoryScope(p.history_scope === "global" ? "global" : "project");
@@ -476,6 +478,10 @@ function App({
     setFeaturePage(Number(p.page || 0));
   }, [domain.route.params, projectId, initialTab]);
   useEffect(() => {
+    if (syncingRoute.current) {
+      syncingRoute.current = false;
+      return;
+    }
     const validReading =
       !projectId ||
       (readingTarget._project === projectId &&
@@ -546,6 +552,8 @@ function App({
     discussionFocus,
     domain.route,
   ]);
+  const domainRef = useRef(domain);
+  domainRef.current = domain;
   const load = useCallback(
     async (afterCommand = false) => {
       // A command refresh must settle before another form captures its revision.
@@ -615,14 +623,14 @@ function App({
           setTaskFilter("");
           setData(undefined);
           setView(undefined);
-          domain.route.replace({
+          domainRef.current.route.replace({
             feature_id: null,
             task_id: null,
             session_id: null,
             turn_id: null,
             session_scope: null,
           });
-          domain.project.select("");
+          domainRef.current.project.select("");
           return;
         }
         if (generation === requestGeneration.current) {
@@ -648,8 +656,6 @@ function App({
       tab,
       summaryPage,
       rpc,
-      domain.route,
-      domain.project,
     ],
   );
   refreshWorkspace.current = () => {

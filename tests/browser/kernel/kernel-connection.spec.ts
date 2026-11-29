@@ -1,5 +1,6 @@
-import { fixtureHost, fixtureWebDir } from "../fixtures/workbench/host";
-import { expect, test, Page } from "@playwright/test";
+import type { Page } from "@playwright/test";
+import { coreWeb, hostBinary } from "../support/artifacts";
+import { test, expect } from "../support/kernel";
 import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -29,7 +30,7 @@ async function protectedKernel() {
   const directory = mkdtempSync(join(tmpdir(), "devdesk-connection-target-"));
   const key = "synthetic-connection-key-for-browser-fixture-only";
   const child = spawn(
-    fixtureHost,
+    hostBinary,
     [
       "--data",
       directory,
@@ -38,7 +39,7 @@ async function protectedKernel() {
       "--port",
       "0",
       "--web-dir",
-      fixtureWebDir,
+      coreWeb,
     ],
     {
       env: { ...process.env, DEVDESK_ACCESS_TOKEN: key },
@@ -112,14 +113,14 @@ test("内核连接切换真实后端、认证后隔离数据，退出后仍可�
       window.history.replaceState(
         null,
         "",
-        "?tab=settings&project_id=old-kernel-project&feature_id=old-feature",
+        "?view=settings&project_id=old-kernel-project&feature_id=old-feature",
       ),
     );
     await page
       .getByLabel("内核地址", { exact: true })
       .fill(target.origin + "/");
     await page.getByRole("button", { name: "连接内核", exact: true }).click();
-    await expect(page).toHaveURL(target.origin + "/?tab=settings");
+    await expect(page).toHaveURL(target.origin + "/?view=settings");
     await expect(
       page.getByRole("region", { name: "内核认证", exact: true }),
     ).toBeVisible();
@@ -189,7 +190,7 @@ test("内核连接切换真实后端、认证后隔离数据，退出后仍可�
     await page.route(target.origin + "/rpc", async (route) => {
       if (
         !captured &&
-        route.request().postDataJSON().method === "query.workspace"
+        route.request().postDataJSON().method === "query.ui_bootstrap"
       ) {
         captured = true;
         const response = await route.fetch();
@@ -204,13 +205,10 @@ test("内核连接切换真实后端、认证后隔离数据，退出后仍可�
         data: {
           jsonrpc: "2.0",
           id: 2,
-          method: "project.update",
+          method: "project.create",
           params: {
-            project_id: project.response.result.id,
             command_id: crypto.randomUUID(),
-            target: project.response.result.id,
-            expected_revision: 1,
-            payload: { concurrency: 3 },
+            payload: { title: "Trigger global refresh" },
           },
         },
       })
@@ -245,7 +243,7 @@ test("内核连接切换真实后端、认证后隔离数据，退出后仍可�
     ).toBeVisible();
     await page.getByLabel("内核地址", { exact: true }).fill(baseURL!);
     await page.getByRole("button", { name: "连接内核", exact: true }).click();
-    await expect(page).toHaveURL(baseURL + "/?tab=settings");
+    await expect(page).toHaveURL(baseURL + "/?view=settings");
     await expect(
       page.getByRole("heading", { name: "数据与运行", exact: true }),
     ).toBeVisible();

@@ -909,6 +909,7 @@ fn automation_sources(
 pub struct DomainConfigurationSources {
     pub records: Arc<[ConfigurationRecord]>,
     pub automation: Arc<BTreeSet<Id>>,
+    pub defaults: Value,
 }
 
 struct Active {
@@ -1629,6 +1630,7 @@ impl DomainPackages {
                 Ok(DomainConfigurationSources {
                     records: records.into(),
                     automation: package.automation_sources.clone(),
+                    defaults: package.defaults.clone(),
                 })
             })
             .transpose()?;

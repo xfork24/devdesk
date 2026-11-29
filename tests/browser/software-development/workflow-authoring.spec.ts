@@ -1,9 +1,10 @@
 import { expect, Page } from "@playwright/test";
-import { test } from "./support/kernel";
+import { test } from "./fixtures";
+import { workbenchCall, domainDefaults } from "../support/domain";
 import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { useMockCodexCatalog } from "./support/model-catalog";
+import { useMockCodexCatalog } from "../support/model-catalog";
 useMockCodexCatalog();
 async function setup(page: Page) {
   await page.goto("/");
@@ -23,7 +24,7 @@ async function setup(page: Page) {
 }
 async function rpc(page: Page, method: string, params: any = {}) {
   const response = await page.request.post("/rpc", {
-    data: { jsonrpc: "2.0", id: 1, method, params },
+    data: await workbenchCall(page, method, params),
   });
   const value = await response.json();
   expect(value.error, JSON.stringify(value)).toBeUndefined();
@@ -52,15 +53,24 @@ test("内置 Delivery 全部关联内容标准并可查看确切规范", async (
   const manifest = JSON.parse(
     readFileSync(
       new URL(
-        "../fixtures/configuration/engineering-catalog.json",
+        "../../../plugins/software-development/catalog/manifest.json",
         import.meta.url,
       ),
       "utf8",
     ),
   );
-  expect(deliveries).toHaveLength(
-    manifest["manifest.json"].types.delivery_type.length,
+  const active = await rpc(page, "query.domain.active");
+  const listedDeliveries = (active.sources ?? []).filter(
+    (r: any) =>
+      r.type === "delivery_type" &&
+      !r.id.startsWith("software-development.repository-revision:") &&
+      !r.id.startsWith("software-development.test-configuration:"),
   );
+  expect(listedDeliveries.length).toBeGreaterThan(0);
+  expect(listedDeliveries.length).toBeLessThanOrEqual(
+    manifest.types.delivery_type.length,
+  );
+  expect(deliveries).toHaveLength(listedDeliveries.length);
   expect(deliveries.some((r: any) => r.name === "结构化材料")).toBe(false);
   for (const delivery of deliveries) {
     expect(delivery.spec_refs.length).toBeGreaterThan(0);
@@ -95,10 +105,10 @@ test("五组导航与默认配置完整，Role 独立编辑且不派生 Agent", 
   await expect(
     page.getByText("默认配置已准备好", { exact: true }),
   ).toBeVisible();
-  const defaults = await rpc(page, "query.configuration_defaults");
+  const defaults = await domainDefaults(page);
   expect(Object.keys(defaults.role_agent_bindings)).toHaveLength(6);
   expect(defaults.capability_ref).toBe(
-    "builtin-capability-developer-gpt-6-2-sol-codex:3",
+    "software-development.capability-developer-gpt-6-2-sol-codex:3",
   );
   const completeTools = await rpc(page, "query.configuration_records", {
     refs: ["builtin-tool-codex-native:2", "builtin-tool-dsh-native:2"],
@@ -110,8 +120,13 @@ test("五组导航与默认配置完整，Role 独立编辑且不派生 Agent", 
   ).toHaveLength(2);
   for (const row of defaults.records.filter(
     (row: any) => row.type === "capability",
-  ))
-    expect(row.tools).toContain("builtin-tool-codex-native:2");
+  )) {
+    const expectedNative =
+      row.harness_ref === "builtin-harness-dsh-multi-provider:2"
+        ? "builtin-tool-dsh-native:2"
+        : "builtin-tool-codex-native:2";
+    expect(row.tools).toContain(expectedNative);
+  }
   for (const agent of defaults.records.filter(
     (row: any) => row.type === "agent",
   )) {
@@ -313,7 +328,7 @@ test("基础组件、Capability 与 Agent 通过精确引用组合，跨 tab 保
   const capName = "Browser capability " + crypto.randomUUID().slice(0, 5);
   await page
     .getByLabel("Spec 精确版本", { exact: true })
-    .selectOption("builtin-spec-stage-prd:4");
+    .selectOption("software-development.spec-stage-prd:4");
   await page.getByLabel("名称", { exact: true }).fill(capName);
   await page
     .getByRole("button", { name: "创建 Capability", exact: true })
@@ -327,7 +342,7 @@ test("基础组件、Capability 与 Agent 通过精确引用组合，跨 tab 保
   });
   const cap = catalog.records.find((r: any) => r.name === capName);
   expect(cap).toBeTruthy();
-  expect(cap.spec_refs).toEqual(["builtin-spec-stage-prd:4"]);
+  expect(cap.spec_refs).toEqual(["software-development.spec-stage-prd:4"]);
   expect(cap.data).toEqual({});
   await page.getByRole("tab", { name: "Agent", exact: true }).click();
   const agentName = "Browser analyst " + crypto.randomUUID().slice(0, 5);
@@ -335,7 +350,7 @@ test("基础组件、Capability 与 Agent 通过精确引用组合，跨 tab 保
   await page.getByLabel("名称", { exact: true }).fill(agentName);
   await page
     .getByLabel("Role 精确版本", { exact: true })
-    .selectOption("builtin-role-analyst:1");
+    .selectOption("software-development.role-analyst:1");
   await page
     .getByLabel("Capability 精确版本", { exact: true })
     .selectOption(cap.id);
@@ -370,7 +385,9 @@ test("Workflow 通用步骤保存发布并恢复草稿，执行确认绑定确�
   const name = "业务确认 " + crypto.randomUUID().slice(0, 6);
   await editor.getByLabel("流程名称", { exact: true }).fill(name);
   const orchestrator = editor.getByLabel("编排角色", { exact: true });
-  await orchestrator.selectOption("builtin-role-project-manager:1");
+  await orchestrator.selectOption(
+    "software-development.role-project-manager:1",
+  );
   await expect(
     orchestrator.locator("option[value]:not([value=''])"),
   ).toHaveText([/项目经理/]);
@@ -405,7 +422,7 @@ test("Workflow 通用步骤保存发布并恢复草稿，执行确认绑定确�
   );
   expect(workflow.data.schema_version).toBe(6);
   expect(workflow.data.orchestrator_role_ref).toBe(
-    "builtin-role-project-manager:1",
+    "software-development.role-project-manager:1",
   );
   expect(workflow.data.steps[0].executor.type).toBe("control");
   const project = await rpc(page, "project.create", {
@@ -580,7 +597,7 @@ test("阶段 Role 可继承，任务指令与子流程调用是独立配置", as
   await editor.getByRole("button", { name: "工作", exact: true }).click();
   await editor
     .getByLabel("阶段默认 Role", { exact: true })
-    .selectOption("builtin-role-analyst:1");
+    .selectOption("software-development.role-analyst:1");
   await editor.getByRole("button", { name: "添加步骤", exact: true }).click();
   await editor.getByLabel("步骤名称", { exact: true }).fill("调查上下文");
   await editor
@@ -622,7 +639,7 @@ test("阶段 Role 可继承，任务指令与子流程调用是独立配置", as
   });
   expect(preview.task.task_instructions).toContain("按所加载的 Skill");
   expect(workflow.data.stages[0].default_role_ref).toBe(
-    "builtin-role-analyst:1",
+    "software-development.role-analyst:1",
   );
   expect(workflow.data.steps[1].executor.workflow_ref).toBe(published.id);
   await page.reload();
@@ -639,7 +656,7 @@ test("项目默认绑定保存时生成不可变 Standard", async ({ page }) => 
   });
   let workspace = await rpc(page, "query.workspace", { project_id: p.id });
   expect(workspace.configuration_ready).toBe(false);
-  const defaults = await rpc(page, "query.configuration_defaults");
+  const defaults = await domainDefaults(page);
   const config = await rpc(page, "project.configuration.update", {
     project_id: p.id,
     command_id: crypto.randomUUID(),
@@ -895,7 +912,7 @@ test("Delivery 定义和输入输出端口保存后保留精确修订", async ({
   await editor.getByLabel("步骤名称", { exact: true }).fill("产生材料");
   await editor
     .getByLabel("执行 Role（留空继承阶段）", { exact: true })
-    .selectOption("builtin-role-analyst:1");
+    .selectOption("software-development.role-analyst:1");
   await editor
     .getByRole("group", { name: "任务指令", exact: true })
     .getByRole("button", { name: "任务指令", exact: true })

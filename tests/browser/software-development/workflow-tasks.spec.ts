@@ -1,11 +1,13 @@
-import { test, expect, Page } from "@playwright/test";
+import { expect, Page } from "@playwright/test";
+import { test } from "./fixtures";
+import { workbenchCall } from "../support/domain";
 import { mkdtempSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 
 async function rpc(page: Page, method: string, params: any = {}) {
   const result = await page.request
-    .post("/rpc", { data: { jsonrpc: "2.0", id: 1, method, params } })
+    .post("/rpc", { data: await workbenchCall(page, method, params) })
     .then((r) => r.json());
   expect(result.error, JSON.stringify(result)).toBeUndefined();
   return result.result;
@@ -45,9 +47,14 @@ test("Agent Step 的任务原文在 UI 编辑保存发布，并与 Role Skill Sp
             key: "discuss",
             name: "执行可编辑任务",
             stage: "work",
-            executor: { type: "agent", role_ref: "builtin-role-analyst:1" },
-            required_skill_refs: ["builtin-skill-requirements-analysis:1"],
-            spec_refs: ["builtin-spec-stage-prd:4"],
+            executor: {
+              type: "agent",
+              role_ref: "software-development.role-analyst:1",
+            },
+            required_skill_refs: [
+              "software-development.skill-requirements-analysis:1",
+            ],
+            spec_refs: ["software-development.spec-stage-prd:4"],
             task_instructions: original,
           },
         ],
@@ -101,7 +108,7 @@ test("Agent Step 的任务原文在 UI 编辑保存发布，并与 Role Skill Sp
   await editor.getByText("预览任务与执行上下文", { exact: true }).click();
   await editor
     .getByLabel("预览 Agent（可选）", { exact: true })
-    .selectOption("builtin-agent-gpt-6-2-sol-analyst:3");
+    .selectOption("software-development.agent-gpt-6-2-sol-analyst:3");
   await editor
     .getByRole("button", { name: "预览当前任务", exact: true })
     .click();

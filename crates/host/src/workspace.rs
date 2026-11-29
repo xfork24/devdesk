@@ -137,6 +137,9 @@ impl Workspace {
     ) -> Result<T> {
         if let Some(project) = project {
             self.require_listed_project(project)?;
+            if project != GLOBAL_DISCUSSION_NAMESPACE && self.global.project(project)?.is_none() {
+                return Err(err("not_found", "项目不存在或尚未创建完成"));
+            }
         }
         if let (Some(project), Some(packages)) = (project, self.domains.get()) {
             return packages
@@ -148,6 +151,58 @@ impl Workspace {
             self.domain_packages()?.check_epoch(epoch)?;
         }
         action(epoch)
+    }
+
+    fn global_catalog_mutation(method: &str) -> bool {
+        if method.starts_with("query.")
+            || matches!(
+                method,
+                "configuration.templates.reset"
+                    | "workflow.inspect"
+                    | "workflow.execution.inspect"
+                    | "workflow.outputs.read"
+                    | "workflow.events.read"
+            )
+            || matches!(
+                method.rsplit('.').next(),
+                Some(
+                    "preflight"
+                        | "export"
+                        | "browse"
+                        | "read"
+                        | "list"
+                        | "status"
+                        | "check"
+                        | "validate"
+                        | "diff"
+                        | "inspect"
+                )
+            )
+        {
+            return false;
+        }
+        matches!(
+            method.split('.').next(),
+            Some(
+                "configuration"
+                    | "role"
+                    | "capability"
+                    | "agent"
+                    | "model"
+                    | "model_provider"
+                    | "model_catalog"
+                    | "harness"
+                    | "sandbox"
+                    | "tool"
+                    | "skill"
+                    | "spec"
+                    | "standard"
+                    | "workflow"
+                    | "delivery_type"
+                    | "integration"
+                    | "permission"
+            )
+        )
     }
 
     /// A command at global scope resolves the active package's sources the way a project
@@ -210,7 +265,9 @@ impl Workspace {
         let mut reply = if let (None, Some(epoch)) = (project.as_deref(), epoch) {
             let packages = self.domain_packages()?;
             packages.check_epoch(epoch)?;
-            self.adopt_domain_sources_globally(epoch)?;
+            if Self::global_catalog_mutation(method) {
+                self.adopt_domain_sources_globally(epoch)?;
+            }
             let reply = self.dispatch_display_read(method, params, Some(epoch))?;
             packages.check_epoch(epoch)?;
             reply

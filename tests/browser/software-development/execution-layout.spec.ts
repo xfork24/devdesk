@@ -1,11 +1,12 @@
 import { expect, type Page } from "@playwright/test";
-import { test } from "./support/kernel";
+import { test } from "./fixtures";
+import { workbenchCall } from "../support/domain";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 async function rpc(page: Page, method: string, params: any = {}) {
   const r = await page.request
-    .post("/rpc", { data: { jsonrpc: "2.0", id: 1, method, params } })
+    .post("/rpc", { data: await workbenchCall(page, method, params) })
     .then((r) => r.json());
   expect(r.error, JSON.stringify(r)).toBeUndefined();
   return r.result;

@@ -1,9 +1,10 @@
 import { expect, type Page } from "@playwright/test";
-import { test } from "./support/kernel";
+import { test } from "./fixtures";
+import { workbenchCall } from "../support/domain";
 
 async function rpc(page: Page, method: string, params: object = {}) {
   const response = await page.request.post("/rpc", {
-    data: { jsonrpc: "2.0", id: 1, method, params },
+    data: await workbenchCall(page, method, params),
   });
   const result = await response.json();
   expect(result.error, JSON.stringify(result)).toBeUndefined();

@@ -654,6 +654,16 @@ impl Engine {
 impl Engine {
     /// Adopt a package's immutable revisions into the project's catalog before starting work.
     pub fn adopt_domain_sources(&self, sources: &[ConfigurationRecord]) -> Result<()> {
+        for attempt in 0..3 {
+            match self.adopt_domain_sources_once(sources) {
+                Err(error) if error.code == "revision_conflict" && attempt < 2 => continue,
+                result => return result,
+            }
+        }
+        unreachable!()
+    }
+
+    fn adopt_domain_sources_once(&self, sources: &[ConfigurationRecord]) -> Result<()> {
         let before = self.store.configuration_snapshot()?;
         let mut candidate = before.state.as_ref().clone();
         for source in sources {

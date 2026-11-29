@@ -1,5 +1,6 @@
 import { expect } from "@playwright/test";
-import { test } from "./support/kernel";
+import { test } from "./fixtures";
+import { workbenchCall } from "../support/domain";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -20,7 +21,7 @@ test("frequent workflow events cannot starve a slower workspace response", async
   }
   const response = await page.request
     .post("/rpc", {
-      data: { jsonrpc: "2.0", id: 1, method: "query.workspace", params: {} },
+      data: await workbenchCall(page, "query.workspace", {}),
     })
     .then((r) => r.json());
   const project = {
@@ -49,7 +50,8 @@ test("frequent workflow events cannot starve a slower workspace response", async
   );
   await page.route("**/rpc", async (route) => {
     const call = route.request().postDataJSON();
-    if (call.method !== "query.workspace") return route.fallback();
+    if (!["query.workspace", "query.execution_workspace"].includes(call.method))
+      return route.fallback();
     active++;
     maximum = Math.max(maximum, active);
     try {
@@ -95,7 +97,7 @@ test("frequent workflow events cannot starve a slower workspace response", async
       },
     });
   });
-  await page.goto("/?tab=execution");
+  await page.goto(`/?tab=execution&project_id=${project.id}`);
   await expect(
     page.getByRole("banner").getByText(project.title, { exact: true }),
   ).toBeVisible({ timeout: 5000 });
@@ -161,7 +163,7 @@ test("resource preference events refresh the configuration shell without changin
   const next = harness === "codex" ? "dsh" : "codex";
   const snapshot = await page.request
     .post("/rpc", {
-      data: { jsonrpc: "2.0", id: 1, method: "query.settings", params: {} },
+      data: await workbenchCall(page, "query.settings", {}),
     })
     .then((response) => response.json());
   const guard = snapshot.result.versions.find(
@@ -169,16 +171,16 @@ test("resource preference events refresh the configuration shell without changin
   );
   const response = await page.request
     .post("/rpc", {
-      data: {
-        jsonrpc: "2.0",
-        id: 2,
-        method: "settings.update",
-        params: {
+      data: await workbenchCall(
+        page,
+        "settings.update",
+        {
           command_id: crypto.randomUUID(),
           preconditions: [guard],
           payload: { default_harness: next },
         },
-      },
+        2,
+      ),
     })
     .then((response) => response.json());
   expect(response.error).toBeUndefined();
