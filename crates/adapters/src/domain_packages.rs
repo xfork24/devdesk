@@ -1705,6 +1705,56 @@ impl DomainPackages {
             .map(|id| format!("{id}.")))
     }
 
+    /// What a project may inherit from the global catalog: every known package id (to identify
+    /// domain-owned copies), this project's own `{id}.` namespace, and the engineering tool
+    /// identities its package's extension groups provide.
+    pub fn project_allowed_domain_sources(
+        &self,
+        project: &str,
+    ) -> Result<(Vec<String>, Option<String>, BTreeSet<String>)> {
+        let package_ids = self.package_ids()?;
+        let Some(domain) = self.project_domain(project)?.filter(|id| !id.is_empty()) else {
+            return Ok((package_ids, None, BTreeSet::new()));
+        };
+        let extensions = {
+            let active = self
+                .active
+                .try_read()
+                .map_err(|_| err("domain_busy", "领域正在切换，请重试"))?;
+            if let Some(package) = active
+                .package
+                .as_deref()
+                .filter(|package| package.manifest.id == domain)
+            {
+                package.manifest.requires.extensions.clone()
+            } else {
+                drop(active);
+                let archive: Option<Vec<u8>> = self
+                    .db
+                    .lock()
+                    .unwrap()
+                    .query_row(
+                        "SELECT p.zip FROM domain_projects d
+                         JOIN domain_packages p ON p.digest=d.digest
+                         WHERE d.project=?",
+                        [project],
+                        |row| row.get(0),
+                    )
+                    .optional()
+                    .map_err(storage)?;
+                match archive {
+                    Some(bytes) => Package::read(&bytes)?.manifest.requires.extensions,
+                    None => Vec::new(),
+                }
+            }
+        };
+        let tools = engineering_tools(&extensions)?
+            .into_iter()
+            .map(|record| record.definition_id)
+            .collect();
+        Ok((package_ids, Some(format!("{domain}.")), tools))
+    }
+
     pub fn bind_project(&self, project: &str, digest: &str) -> Result<()> {
         self.bind_project_at(project, digest, None)
     }

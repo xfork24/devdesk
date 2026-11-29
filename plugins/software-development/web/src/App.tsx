@@ -1,14 +1,11 @@
 import {
   type DomainContext,
   ActionTarget,
-  HostVersion,
   ResourceVersion,
   Row,
   Request,
   RequestOptions,
-  standaloneRequest,
   DomainLayout,
-  WorkbenchLayout,
   DomainStorageSection,
   ProjectSelector,
   displayText,
@@ -32,7 +29,6 @@ import {
 } from "@devdesk/web-sdk";
 import {
   RawJsonReader,
-  navigateReading,
   readingKeys,
   TemplateSettings,
   preloadConfigurationTab,
@@ -41,7 +37,6 @@ import {
   MarkdownField,
   MarkdownPreview,
   RuntimePreparationStatus,
-  KernelAuthentication,
   KernelConnection,
 } from "@devdesk/web-kit";
 
@@ -176,7 +171,6 @@ type DialogSpec = {
   fields: Field[];
   revision?: number;
   preconditions?: ResourceVersion[];
-  hostVersion?: HostVersion;
   commandId?: string;
   feedbackTarget?: ActionTarget | null;
 };
@@ -232,12 +226,11 @@ function Empty({ children }: { children: React.ReactNode }) {
     </div>
   );
 }
-function routeTabValue(p: URLSearchParams, fallback = "overview") {
-  const original = p.toString();
-  const tab = p.get("tab");
-  if (tab === "workflows" && p.has("workflow_id"))
-    p.set("config_tab", "workflow");
-  if (original !== p.toString()) history.replaceState(null, "", `?${p}`);
+function routeTabValue(
+  params: Readonly<Record<string, string>>,
+  fallback = "overview",
+) {
+  const tab = params.tab;
   return [
     "overview",
     "projects",
@@ -251,6 +244,11 @@ function routeTabValue(p: URLSearchParams, fallback = "overview") {
   ].includes(tab || "")
     ? tab!
     : fallback;
+}
+function routeSignature(params: Readonly<Record<string, string>>) {
+  return JSON.stringify(
+    Object.entries(params).sort(([left], [right]) => left.localeCompare(right)),
+  );
 }
 const defaultExecutionTab = "manager";
 type ActivityFilter = "running" | "waiting_confirmation" | "blocked";
@@ -266,17 +264,19 @@ function App({
   domain,
   initialTab,
 }: {
-  domain?: DomainContext;
+  domain: DomainContext;
   initialTab?: string;
 }) {
-  const route = new URLSearchParams(location.search);
+  const route = domain.route.params;
   const routeTab = routeTabValue(route, initialTab);
   // A domain page is given the core's request boundary, bound to its epoch.
-  const rpc = domain?.request ?? standaloneRequest;
-  const contribution = domain?.contribution;
-  const domainEvents = domain?.events;
+  const rpc = domain.request;
+  const contribution = domain.contribution;
+  const domainEvents = domain.events;
   const catalogGeneration = useCatalogGeneration();
   const requestGeneration = useRef(0);
+  const routeVersion = useRef(0);
+  const lastWrittenRoute = useRef("");
   const activePage = useRef({
     tab: routeTab,
     featureId: "",
@@ -301,9 +301,8 @@ function App({
   const [loadedData, setData] = useState<Row>();
   const configurationReadVersion = JSON.stringify(loadedData?.catalog_version);
   // Refresh editor reads on a committed configuration change while retaining their draft/feedback state.
-  const [caps, setCaps] = useState<Row>();
-  const [projectId, setProjectId] = useState(route.get("project_id") || "");
-  const [featureId, setFeatureId] = useState(route.get("feature_id") || "");
+  const [projectId, setProjectId] = useState(domain.project.id);
+  const [featureId, setFeatureId] = useState(route.feature_id || "");
   const [tab, setTab] = useState(routeTab);
   const initialCatalog = useRef("");
   useEffect(() => preloadPage(tab), [tab]);
@@ -368,9 +367,9 @@ function App({
   const [busy, setBusy] = useState(false);
   const mutationInFlight = useRef(false);
   const [historyScope, setHistoryScope] = useState(
-    route.get("history_scope") === "global" ? "global" : "project",
+    route.history_scope === "global" ? "global" : "project",
   );
-  const [featurePage, setFeaturePage] = useState(0);
+  const [featurePage, setFeaturePage] = useState(Number(route.page || 0));
   const [projectPage, setProjectPage] = useState(0);
   const [view, setView] = useState<{
     title: string;
@@ -378,19 +377,16 @@ function App({
     format?: "markdown";
     metadata?: Row;
   }>();
-  const [setupPath, setSetupPath] = useState("./data");
   const [focusedSession, setFocusedSession] = useState<Row | undefined>(() =>
-    route.get("session_id") && route.get("tab") === "discussion"
+    route.session_id && route.tab === "discussion"
       ? {
-          id: route.get("session_id"),
+          id: route.session_id,
           owner_id:
-            route.get("session_scope") === "global"
+            route.session_scope === "global"
               ? "global"
-              : route.get("task_id") ||
-                route.get("feature_id") ||
-                route.get("project_id"),
-          project_id: route.get("project_id") || "",
-          turn_id: route.get("turn_id"),
+              : route.task_id || route.feature_id || domain.project.id,
+          project_id: domain.project.id,
+          turn_id: route.turn_id,
         }
       : undefined,
   );
@@ -398,17 +394,15 @@ function App({
     tab === "discussion" && focusedSession?.project_id === projectId
       ? focusedSession
       : undefined;
-  const [taskFilter, setTaskFilter] = useState(route.get("task_id") || "");
+  const [taskFilter, setTaskFilter] = useState(route.task_id || "");
   const [readingTarget, setReadingTarget] = useState<Row>(() => ({
-    ...Object.fromEntries(
-      readingKeys.map((key) => [key, route.get(key) || ""]),
-    ),
-    _project: route.get("project_id") || "",
-    _feature: route.get("feature_id") || "",
+    ...Object.fromEntries(readingKeys.map((key) => [key, route[key] || ""])),
+    _project: domain.project.id,
+    _feature: route.feature_id || "",
   }));
   const [executionTab, setExecutionTab] = useState(
-    route.get("detail") ||
-      (route.get("tab") === "documents" ? "documents" : defaultExecutionTab),
+    route.detail ||
+      (route.tab === "documents" ? "documents" : defaultExecutionTab),
   );
   activePage.current = { tab, featureId, taskFilter, executionTab };
   const workspaceFeatureId = tab === "overview" ? "" : featureId;
@@ -448,60 +442,96 @@ function App({
     readingTarget._project === projectId && readingTarget._feature === featureId
       ? readingTarget
       : {};
-  const [workFilter, setWorkFilter] = useState(route.get("filter") || "");
+  const [workFilter, setWorkFilter] = useState(route.filter || "");
   useEffect(() => {
-    const params = new URLSearchParams();
-    if (contribution) {
-      if (new URLSearchParams(location.search).get("view") !== contribution)
-        return;
-      params.set("view", contribution);
-    }
-    for (const key of [
-      "config_tab",
-      "config_object",
-      "workflow_id",
-      "workflow_node",
-      "workflow_port",
-      "tool_ref",
-      "standard_id",
-      "permission_ref",
-    ]) {
-      const value = new URLSearchParams(location.search).get(key);
-      if (value) params.set(key, value);
-    }
-    if (
+    routeVersion.current++;
+    const signature = routeSignature(domain.route.params);
+    if (signature === lastWrittenRoute.current) return;
+    lastWrittenRoute.current = signature;
+    const p = domain.route.params;
+    setTab(routeTabValue(p, initialTab));
+    setHistoryScope(p.history_scope === "global" ? "global" : "project");
+    setFeatureId(p.feature_id || "");
+    setTaskFilter(p.task_id || "");
+    setExecutionTab(p.detail || defaultExecutionTab);
+    setReadingTarget({
+      ...Object.fromEntries(readingKeys.map((key) => [key, p[key] || ""])),
+      _project: projectId,
+      _feature: p.feature_id || "",
+    });
+    setFocusedSession(
+      p.tab === "discussion" && p.session_id
+        ? {
+            id: p.session_id,
+            owner_id:
+              p.session_scope === "global"
+                ? "global"
+                : p.task_id || p.feature_id || projectId,
+            project_id: projectId,
+            turn_id: p.turn_id,
+          }
+        : undefined,
+    );
+    setWorkFilter(p.filter || "");
+    setFeaturePage(Number(p.page || 0));
+  }, [domain.route.params, projectId, initialTab]);
+  useEffect(() => {
+    const validReading =
       !projectId ||
       (readingTarget._project === projectId &&
-        readingTarget._feature === featureId)
-    ) {
-      for (const key of readingKeys)
-        if (readingTarget[key]) params.set(key, readingTarget[key]);
+        readingTarget._feature === featureId);
+    const changes: Record<string, string | null> = {
+      tab,
+      feature_id: featureId || null,
+      task_id: taskFilter || null,
+      detail: tab === "execution" ? executionTab : null,
+      history_scope: tab === "history" ? historyScope : null,
+      filter: workFilter || null,
+      page: featurePage ? String(featurePage) : null,
+    };
+    for (const key of readingKeys) {
+      changes[key] =
+        validReading && readingTarget[key] ? readingTarget[key] : null;
     }
-    params.set("tab", tab);
-    if (projectId) params.set("project_id", projectId);
-    if (featureId) params.set("feature_id", featureId);
-    if (taskFilter) params.set("task_id", taskFilter);
     if (discussionFocus) {
-      params.set("session_id", discussionFocus.id);
-      if (discussionFocus.turn_id)
-        params.set("turn_id", discussionFocus.turn_id);
-      else params.delete("turn_id");
-      if (discussionFocus.owner_id === "global")
-        params.set("session_scope", "global");
+      changes.session_id = discussionFocus.id;
+      changes.turn_id = discussionFocus.turn_id || null;
+      changes.session_scope =
+        discussionFocus.owner_id === "global" ? "global" : null;
+    } else {
+      changes.session_scope = null;
     }
-    if (tab === "execution") params.set("detail", executionTab);
-    if (tab === "history") params.set("history_scope", historyScope);
-    if (workFilter) params.set("filter", workFilter);
-    if (featurePage) params.set("page", String(featurePage));
-    const url = `?${params}`;
-    if (location.search !== url) {
-      const previous = new URLSearchParams(location.search),
-        canonical = new URLSearchParams(params);
-      previous.sort();
-      canonical.sort();
-      if (previous.toString() === canonical.toString())
-        window.history.replaceState(null, "", url);
-      else window.history.pushState(null, "", url);
+    if (
+      tab === "workflows" &&
+      domain.route.params.workflow_id &&
+      domain.route.params.config_tab !== "workflow"
+    ) {
+      changes.config_tab = "workflow";
+    }
+    const current = domain.route.params;
+    const changed = Object.entries(changes).some(
+      ([key, value]) => (current[key] ?? null) !== value,
+    );
+    if (!changed) {
+      lastWrittenRoute.current = routeSignature(current);
+      return;
+    }
+    const next: Record<string, string> = { ...current };
+    for (const [key, value] of Object.entries(changes)) {
+      if (value === null) delete next[key];
+      else next[key] = value;
+    }
+    lastWrittenRoute.current = routeSignature(next);
+    routeVersion.current++;
+    if (
+      Object.keys(changes).every(
+        (key) =>
+          key === "config_tab" || (current[key] ?? null) === changes[key],
+      )
+    ) {
+      domain.route.replace(changes);
+    } else {
+      domain.route.push(changes);
     }
   }, [
     tab,
@@ -514,53 +544,8 @@ function App({
     featurePage,
     historyScope,
     discussionFocus,
-    contribution,
+    domain.route,
   ]);
-  useEffect(() => {
-    const pop = () => {
-      const p = new URLSearchParams(location.search);
-      if (contribution && p.get("view") !== contribution) return;
-      const pid = p.get("project_id") || "";
-      if (pid !== projectId) {
-        ++requestGeneration.current;
-        ++projectGeneration.current;
-        setProjectId(pid);
-        setData(undefined);
-        setView(undefined);
-      }
-      setTab(routeTabValue(p, initialTab));
-      setHistoryScope(
-        p.get("history_scope") === "global" ? "global" : "project",
-      );
-      setFeatureId(p.get("feature_id") || "");
-      setTaskFilter(p.get("task_id") || "");
-      setExecutionTab(p.get("detail") || defaultExecutionTab);
-      setReadingTarget({
-        ...Object.fromEntries(
-          readingKeys.map((key) => [key, p.get(key) || ""]),
-        ),
-        _project: p.get("project_id") || "",
-        _feature: p.get("feature_id") || "",
-      });
-      setFocusedSession(
-        p.get("tab") === "discussion" && p.get("session_id")
-          ? {
-              id: p.get("session_id"),
-              owner_id:
-                p.get("session_scope") === "global"
-                  ? "global"
-                  : p.get("task_id") || p.get("feature_id") || pid,
-              project_id: pid,
-              turn_id: p.get("turn_id"),
-            }
-          : undefined,
-      );
-      setWorkFilter(p.get("filter") || "");
-      setFeaturePage(Number(p.get("page") || 0));
-    };
-    window.addEventListener("popstate", pop);
-    return () => window.removeEventListener("popstate", pop);
-  }, [projectId, contribution, initialTab]);
   const load = useCallback(
     async (afterCommand = false) => {
       // A command refresh must settle before another form captures its revision.
@@ -570,85 +555,52 @@ function App({
       workspaceLoads.current++;
       const generation = ++requestGeneration.current;
       try {
-        let response = await fetch("/capabilities", {
-          signal: AbortSignal.timeout(10000),
-        });
-        if (response.status === 401) {
-          // A restarted local kernel can establish a fresh session without a
-          // key; a protected remote kernel instead presents its login form.
-          const session = await fetch("/session", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: "{}",
-            signal: AbortSignal.timeout(10000),
-          });
-          if (session.ok)
-            response = await fetch("/capabilities", {
-              signal: AbortSignal.timeout(10000),
-            });
-        }
+        const configurationPage =
+          ["projects", "workflows", "actors", "components"].includes(tab) ||
+          (tab === "discussion" && !workspaceFeatureId && !taskFilter);
+        const d = await rpc(
+          summaryPage
+            ? "query.execution_workspace"
+            : configurationPage
+              ? "query.ui_bootstrap"
+              : "query.workspace",
+          summaryPage
+            ? {
+                project_id: projectId,
+                feature_id: workspaceFeatureId || undefined,
+                offset: featurePage * 50,
+                task_offset: (detailPages.tasks || 0) * 50,
+                project_offset: projectPage * 50,
+                github_only: true,
+                limit: 50,
+                work_filter: workFilter,
+              }
+            : {
+                project_id: projectId || undefined,
+                feature_id: workspaceFeatureId || undefined,
+                offset: featurePage * 50,
+                project_offset: projectPage * 50,
+                github_only: true,
+                limit: 50,
+                detail_pages: detailPages,
+                work_filter: workFilter,
+                task_id: taskFilter || undefined,
+              },
+        );
         if (generation !== requestGeneration.current) return;
-        if (response.status === 401) {
-          setCaps({ authentication_required: true });
-          setData(undefined);
-          setConnection("等待认证");
-          return;
-        }
-        if (!response.ok)
-          throw new Error(`无法连接内核 · HTTP ${response.status}`);
-        const c = await response.json();
-        if (c.protocol_version !== 1 && c.protocol_version !== undefined)
-          throw new Error("内核协议版本不兼容，请更新后重试。");
-        if (generation !== requestGeneration.current) return;
-        setCaps(c);
         setConnection("已连接");
-        if (!c.setup_required) {
-          const configurationPage =
-            ["projects", "workflows", "actors", "components"].includes(tab) ||
-            (tab === "discussion" && !workspaceFeatureId && !taskFilter);
-          const d = await rpc(
-            summaryPage
-              ? "query.execution_workspace"
-              : configurationPage
-                ? "query.ui_bootstrap"
-                : "query.workspace",
-            summaryPage
-              ? {
-                  project_id: projectId,
-                  feature_id: workspaceFeatureId || undefined,
-                  offset: featurePage * 50,
-                  task_offset: (detailPages.tasks || 0) * 50,
-                  project_offset: projectPage * 50,
-                  github_only: true,
-                  limit: 50,
-                  work_filter: workFilter,
-                }
-              : {
-                  project_id: projectId || undefined,
-                  feature_id: workspaceFeatureId || undefined,
-                  offset: featurePage * 50,
-                  project_offset: projectPage * 50,
-                  github_only: true,
-                  limit: 50,
-                  detail_pages: detailPages,
-                  work_filter: workFilter,
-                  task_id: taskFilter || undefined,
-                },
-          );
-          if (generation !== requestGeneration.current) return;
-          if (d.catalog_version) {
-            configurationVersion.current = JSON.stringify(d.catalog_version);
-            const params = initialCatalogQuery(tab, projectId || undefined);
-            const key = JSON.stringify([d.catalog_version, params]);
-            if (params && key !== initialCatalog.current) {
-              initialCatalog.current = key;
-              void rpc("query.configuration_index", params, {
-                prefetch: true,
-              }).catch(() => {});
-            }
+        if (d.catalog_version) {
+          configurationVersion.current = JSON.stringify(d.catalog_version);
+          const params = initialCatalogQuery(tab, projectId || undefined);
+          const key = JSON.stringify([d.catalog_version, params]);
+          if (params && key !== initialCatalog.current) {
+            initialCatalog.current = key;
+            void rpc("query.configuration_index", params, {
+              prefetch: true,
+            }).catch(() => {});
           }
-          setData(d);
         }
+        setData(d);
       } catch (e) {
         if (
           generation === requestGeneration.current &&
@@ -663,15 +615,14 @@ function App({
           setTaskFilter("");
           setData(undefined);
           setView(undefined);
-          const url = new URL(location.href);
-          for (const key of [
-            "project_id",
-            "feature_id",
-            "task_id",
-            "session_id",
-          ])
-            url.searchParams.delete(key);
-          history.replaceState(null, "", `${url.pathname}${url.search}`);
+          domain.route.replace({
+            feature_id: null,
+            task_id: null,
+            session_id: null,
+            turn_id: null,
+            session_scope: null,
+          });
+          domain.project.select("");
           return;
         }
         if (generation === requestGeneration.current) {
@@ -697,6 +648,8 @@ function App({
       tab,
       summaryPage,
       rpc,
+      domain.route,
+      domain.project,
     ],
   );
   refreshWorkspace.current = () => {
@@ -711,22 +664,11 @@ function App({
   useEffect(() => {
     load();
   }, [load]);
-  const datasetOpening = caps?.lifecycle?.status === "initializing";
   useEffect(() => {
-    if (!datasetOpening) return;
-    const timer = setInterval(() => refreshWorkspace.current(), 1000);
-    return () => clearInterval(timer);
-  }, [datasetOpening]);
-  useEffect(() => {
-    if (caps?.setup_required !== false) return;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let branchFactsChanged = false;
     let directoryChanged = false;
-    const stream =
-      domainEvents?.(projectId) ??
-      new EventSource(
-        `/events?tail=true&configuration=true${projectId ? `&project_id=${encodeURIComponent(projectId)}` : ""}`,
-      );
+    const stream = domainEvents(projectId);
     stream.onopen = () => {
       if (!kernelStopped.current) setConnection("已连接");
     };
@@ -900,7 +842,7 @@ function App({
       document.removeEventListener("visibilitychange", visible);
       if (timer) clearTimeout(timer);
     };
-  }, [projectId, caps?.setup_required, domainEvents]);
+  }, [projectId, domainEvents]);
   const selectedProjectMatches =
     !loadedData?.active_project?.id ||
     loadedData.active_project.id === projectId;
@@ -933,25 +875,21 @@ function App({
     ? loadedData.active_project
     : undefined;
   const repositoryReady = loadedData?.repository_ready === true;
-  const projectOptions =
-    project && !projects.some((p) => p.id === project.id)
-      ? [project, ...projects]
-      : projects;
   const overviewProject = projectId || project?.id || "";
   const openOverviewRoute = (feature?: string) => {
     activityRequest.current?.abort();
     setDetailPages({});
-    const params = new URLSearchParams({
-      ...(contribution ? { view: contribution } : {}),
-      tab: feature ? "execution" : "overview",
+    domain.navigate({
+      view: contribution,
+      project: overviewProject,
+      params: feature
+        ? {
+            tab: "execution",
+            feature_id: feature,
+            detail: defaultExecutionTab,
+          }
+        : { tab: "overview" },
     });
-    if (overviewProject) params.set("project_id", overviewProject);
-    if (feature) {
-      params.set("feature_id", feature);
-      params.set("detail", defaultExecutionTab);
-    }
-    const url = `?${params}`;
-    if (location.search !== url) navigateReading(url);
   };
   const openFeatureByActivity = async (filter: ActivityFilter) => {
     if (!overviewProject) return;
@@ -959,7 +897,7 @@ function App({
     const request = new AbortController();
     activityRequest.current = request;
     const { signal } = request;
-    const source = location.search;
+    const source = routeVersion.current;
     const target = currentActionTarget();
     publishActionFeedback(target, "");
     try {
@@ -972,7 +910,7 @@ function App({
         },
         { signal, fresh: true },
       );
-      if (signal.aborted || source !== location.search) return;
+      if (signal.aborted || source !== routeVersion.current) return;
       const match = results.features[0];
       if (match) openOverviewRoute(match.id);
       else publishActionFeedback(target, "当前没有符合此状态的 Feature。");
@@ -982,7 +920,7 @@ function App({
       if (activityRequest.current === request) activityRequest.current = null;
     }
   };
-  const resetProjectView = (id: string) => {
+  const resetProjectView = (id: string, nextTab = tab) => {
     activityRequest.current?.abort();
     ++requestGeneration.current;
     ++projectGeneration.current;
@@ -994,10 +932,15 @@ function App({
     setTaskFilter("");
     setView(undefined);
     setData(undefined);
+    domain.navigate({
+      view: contribution,
+      project: id,
+      params: { tab: nextTab },
+    });
   };
-  const openProject = (id: string) => {
-    resetProjectView(id);
+  const openProject = (id: string, nextTab = tab) => {
     setDialog(undefined);
+    resetProjectView(id, nextTab);
   };
   const pager = (key: string) => {
     const page = detailPages[key] || 0;
@@ -1032,7 +975,6 @@ function App({
     setDialog({
       ...spec,
       revision: spec.revision ?? getRevision(spec.target),
-      hostVersion: caps?.lifecycle,
       commandId: crypto.randomUUID(),
       preconditions:
         spec.method === "settings.update"
@@ -1056,7 +998,7 @@ function App({
     setError("");
     try {
       const result =
-        method === "domain.project.create" && domain
+        method === "domain.project.create"
           ? await registerProject(rpc, domain, payload)
           : await rpc(method, {
               project_id: projectId || undefined,
@@ -1066,12 +1008,9 @@ function App({
               payload,
             });
       if (feedback) publishActionFeedback(feedbackTarget, "操作已保存");
-      if (
-        method === "project.open_github" ||
-        method === "domain.project.create"
-      ) {
-        resetProjectView(result.id);
+      if (method === "domain.project.create") {
         setTab("projects");
+        resetProjectView(result.id, "projects");
       } else await load(true);
       return result;
     } catch (e) {
@@ -1086,7 +1025,7 @@ function App({
   const createProject = () =>
     show({
       title: "打开 GitHub 项目",
-      method: domain ? "domain.project.create" : "project.open_github",
+      method: "domain.project.create",
       fields: [
         { key: "repository", label: "GitHub 仓库（owner/repo 或 URL）" },
         { key: "mainline", label: "主分支", value: "main" },
@@ -1184,116 +1123,8 @@ function App({
     ["history", "历史记录", History],
     ["settings", "设置", Settings],
   ] as const;
-  if (caps?.authentication_required)
-    return (
-      <div className="sd-setup">
-        <div className="sd-setup-card">
-          <div className="brand">
-            <Layers3 />
-            <strong>DevDesk</strong>
-          </div>
-          <KernelAuthentication
-            authenticated={async () => {
-              setError("");
-              await load();
-            }}
-          />
-          {error && (
-            <div className="error" role="alert">
-              {displayText(error)}
-            </div>
-          )}
-          <KernelConnection />
-        </div>
-      </div>
-    );
-  if (caps?.setup_required)
-    return (
-      <div className="sd-setup">
-        <div className="sd-setup-card">
-          <div className="brand">
-            <Layers3 />
-            <strong>DevDesk</strong>
-            <span>WORKBENCH 0.3</span>
-          </div>
-          <h1>为工程建立一个工作空间</h1>
-          <p>
-            选择当前内核所在主机的 data
-            目录。工程状态、文档和执行历史将保存在这里。
-          </p>
-          <div className="notice">
-            打开 GitHub 仓库开始工作，所需 Harness 运行环境由 DevDesk 按需准备
-          </div>
-          <ActionForm
-            onSubmit={async (e) => {
-              e.preventDefault();
-              if (datasetOpening || busy) return;
-              setError("");
-              try {
-                setBusy(true);
-                const commandId = crypto.randomUUID();
-                const r = await fetch("/setup", {
-                  method: "POST",
-                  headers: { "Content-Type": "application/json" },
-                  body: JSON.stringify({
-                    path: setupPath,
-                    command_id: commandId,
-                    instance_id: caps.lifecycle?.instance_id,
-                    expected_revision: caps.lifecycle?.revision,
-                  }),
-                }).then((r) => r.json());
-                if (r.lifecycle)
-                  setCaps((current) => ({
-                    ...current,
-                    lifecycle: r.lifecycle,
-                  }));
-                if (r.lifecycle?.status === "ready") {
-                  await load();
-                  return;
-                }
-                if (r.lifecycle?.status === "initializing") return;
-                if (r.error) throw new Error(`${r.code || ""} · ${r.error}`);
-                await load();
-              } catch (e) {
-                setError(String(e));
-              } finally {
-                setBusy(false);
-              }
-            }}
-          >
-            <label>
-              数据目录
-              <input
-                value={setupPath}
-                onChange={(e) => setSetupPath(e.target.value)}
-                disabled={busy || datasetOpening}
-                required
-              />
-            </label>
-            <p className="muted">
-              支持空目录或已有 DevDesk 数据集。切换目录需重启程序。
-            </p>
-            <ActionButton className="primary" disabled={busy || datasetOpening}>
-              初始化 / 打开数据集 <ArrowRight size={16} />
-            </ActionButton>
-          </ActionForm>
-          {(datasetOpening || busy) && (
-            <p className="muted" role="status">
-              正在打开数据集，完成后将自动进入工作台。
-            </p>
-          )}
-          {error && (
-            <div className="error" role="alert">
-              {displayText(error)}
-            </div>
-          )}
-          <KernelConnection />
-        </div>
-      </div>
-    );
-  const Layout = domain ? DomainLayout : WorkbenchLayout;
-  const projectSelector = domain ? (
-    // The package's selection is the core's project state; its create entry stays here.
+  // The package's selection is the core's project state; its create entry stays here.
+  const projectSelector = (
     <ProjectSelector
       create={
         <ActionButton aria-label="打开 GitHub 项目" onClick={createProject}>
@@ -1301,28 +1132,6 @@ function App({
         </ActionButton>
       }
     />
-  ) : (
-    <div className="project-selector">
-      <span>当前项目</span>
-      <ActionSelect
-        aria-label="当前项目"
-        value={projectId}
-        disabled={busy}
-        onChange={(e) => openProject(e.target.value)}
-      >
-        <option value="">
-          {projects.length === 0 ? "尚无项目" : "选择项目"}
-        </option>
-        {projectOptions.map((p) => (
-          <option key={p.id} value={p.id}>
-            {displayText(p.title)}
-          </option>
-        ))}
-      </ActionSelect>
-      <ActionButton aria-label="打开 GitHub 项目" onClick={createProject}>
-        <Plus size={16} />
-      </ActionButton>
-    </div>
   );
   const navigation = (
     <>
@@ -1410,28 +1219,12 @@ function App({
           submit={async (payload) => {
             let result;
             if (dialog.method === "shutdown") {
-              const response = await fetch("/shutdown", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({
-                  command_id: dialog.commandId,
-                  instance_id: dialog.hostVersion?.instance_id,
-                  expected_revision: dialog.hostVersion?.revision,
-                }),
-              });
-              const outcome = await response.json();
-              if (!response.ok || outcome.error)
-                throw new Error(
-                  outcome.error
-                    ? `${outcome.code} · ${outcome.error}`
-                    : `退出失败 HTTP ${response.status}`,
-                );
               kernelStopped.current = true;
               ++requestGeneration.current;
               ++projectGeneration.current;
+              await domain.shutdown();
               setView(undefined);
               setConnection("已断开");
-              setCaps(undefined);
               setData(undefined);
             } else if (dialog.method === "settings.update") {
               const changes = Object.fromEntries(
@@ -1485,7 +1278,7 @@ function App({
     </>
   );
   return (
-    <Layout navigation={navigation} overlay={overlay}>
+    <DomainLayout navigation={navigation} overlay={overlay}>
       <>
         <header>
           <div className="sd-breadcrumb">
@@ -1744,7 +1537,28 @@ function App({
                 const global =
                   entry.project_id === "00000000-0000-4000-8000-000000000000";
                 const sourceProject = global ? projectId : entry.project_id;
-                if (sourceProject !== projectId) openProject(sourceProject);
+                if (sourceProject !== projectId) {
+                  domain.navigate({
+                    view: contribution,
+                    project: sourceProject,
+                    params: {
+                      tab: "discussion",
+                      session_id: entry.session_id,
+                      ...(entry.turn_id ? { turn_id: entry.turn_id } : {}),
+                      ...(global
+                        ? { session_scope: "global" }
+                        : {
+                            ...(entry.feature_id
+                              ? { feature_id: entry.feature_id }
+                              : {}),
+                            ...(entry.task_id
+                              ? { task_id: entry.task_id }
+                              : {}),
+                          }),
+                    },
+                  });
+                  return;
+                }
                 if (!global) {
                   setFeatureId(entry.feature_id || "");
                   setTaskFilter(entry.task_id || "");
@@ -1978,22 +1792,14 @@ function App({
             <ProjectManager
               key={`project-manager:${projectId || "global"}:${catalogGeneration}:${configurationSession}:${directoryRevision}`}
               bootstrap={data}
-              domainDefaults={Boolean(domain)}
+              domainDefaults
               request={configurationRequest}
               project={project}
               refresh={load}
-              register={(payload) =>
-                domain
-                  ? registerProject(rpc, domain, payload)
-                  : rpc("project.open_github", {
-                      command_id: crypto.randomUUID(),
-                      payload,
-                    })
-              }
+              register={(payload) => registerProject(rpc, domain, payload)}
               onOpen={async (id) => {
-                if (domain) openProject(id);
-                else await command("project.open_github", id, {});
                 setTab("projects");
+                openProject(id, "projects");
               }}
             />
           )}
@@ -2081,7 +1887,7 @@ function App({
                     </div>
                   </div>
                 )}
-                {domain && <DomainStorageSection />}
+                <DomainStorageSection />
               </section>
               <GitHubConnection request={rpc} />
               <RuntimeSettings
@@ -2161,7 +1967,7 @@ function App({
           )}
         </ConfigurationMain>
       </>
-    </Layout>
+    </DomainLayout>
   );
 }
 function Metric({
@@ -2451,11 +2257,12 @@ function Reader({
 export function AppRoot({
   domain,
   initialTab,
-}: { domain?: DomainContext; initialTab?: string } = {}) {
-  const route = new URLSearchParams(location.search);
-  const request = domain?.request ?? standaloneRequest;
-  return route.has("read") ? (
-    <RawJsonReader request={request} />
+}: {
+  domain: DomainContext;
+  initialTab?: string;
+}) {
+  return "read" in domain.route.params ? (
+    <RawJsonReader request={domain.request} />
   ) : (
     <App domain={domain} initialTab={initialTab} />
   );

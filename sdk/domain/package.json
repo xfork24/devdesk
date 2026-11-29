@@ -3,9 +3,16 @@
   "version": "0.6.0",
   "private": true,
   "type": "module",
-  "description": "DevDesk domain SDK: package format schemas, handler bootstrap, devdesk-domain CLI",
+  "description": "DevDesk domain SDK: package format schemas, handler bootstrap, Web SDK build/lint/types, devdesk-domain CLI",
   "bin": {
     "devdesk-domain": "cli/devdesk-domain.mjs"
+  },
+  "exports": {
+    "./vite": "./vite.mjs",
+    "./eslint": "./eslint.mjs",
+    "./tsconfig.web.json": "./tsconfig.web.json",
+    "./worker": "./worker/bootstrap.mjs",
+    "./schemas/*": "./schemas/*"
   },
   "engines": {
     "node": ">=24"
@@ -16,6 +23,10 @@
     "worker",
     "schemas",
     "kernel",
+    "web",
+    "vite.mjs",
+    "eslint.mjs",
+    "tsconfig.web.json",
     "catalog.json"
   ]
 }

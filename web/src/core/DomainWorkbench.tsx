@@ -22,17 +22,21 @@ import {
 } from "lucide-react";
 import { ActionButton, ActionForm } from "../sdk/ActionFeedback";
 import { WorkbenchLayout } from "../sdk/workbench-layout";
-import { createRequest } from "../sdk/workbench-request";
-import { KernelAuthentication } from "../kit/KernelConnection";
+import { standaloneRequest } from "../sdk/workbench-request";
+import {
+  KernelAuthentication,
+  KernelConnection,
+} from "../kit/KernelConnection";
 import type {
   Data,
   DomainContext,
   DomainDestination,
   DomainRoute,
 } from "../sdk/context";
-import { RpcError } from "../sdk/rpc-types";
+import { RpcError, type HostVersion, type Request } from "../sdk/rpc-types";
 import { version } from "../../package.json";
 
+type Lifecycle = HostVersion & { status?: string };
 type Package = { id: string; version: string; digest: string };
 type Contribution = {
   id: string;
@@ -172,6 +176,7 @@ type Shell = {
   selectProject: (id: string) => void;
   route: DomainRoute;
   navigate: (target: DomainDestination) => void;
+  shutdown: () => Promise<void>;
 };
 
 function DomainPage({
@@ -220,20 +225,20 @@ function DomainPage({
     lifetime.current = controller;
     return () => controller.abort();
   }, []);
-  // The request boundary is bound to the epoch only: a navigation must not give the
-  // page a new request, cache and lifetime.
-  const request = useMemo(
-    () =>
-      createRequest((method, params, options) =>
-        rpc(
-          method,
-          { ...params, domain_epoch: epoch },
-          AbortSignal.any(
-            [lifetime.current?.signal, options?.signal].filter(
+  // Share the core's own request boundary and cache, scoped to this epoch and lifetime.
+  const request = useCallback<Request>(
+    (method, params = {}, options = {}) =>
+      standaloneRequest(
+        method,
+        { ...params, domain_epoch: epoch },
+        {
+          ...options,
+          signal: AbortSignal.any(
+            [lifetime.current?.signal, options.signal].filter(
               (signal): signal is AbortSignal => !!signal,
             ),
           ),
-        ),
+        },
       ),
     [epoch],
   );
@@ -269,6 +274,7 @@ function DomainPage({
       invoke,
       events,
       navigate: shell.navigate,
+      shutdown: shell.shutdown,
     }),
     [epoch, contribution.id, shell, request, invoke, events],
   );
@@ -406,9 +412,18 @@ function CoreQuery({
   );
 }
 
-function DatasetSetup({ opened }: { opened: () => Promise<void> }) {
+function DatasetSetup({
+  lifecycle,
+  onLifecycle,
+  opened,
+}: {
+  lifecycle?: Lifecycle;
+  onLifecycle: (next?: Lifecycle) => void;
+  opened: () => Promise<void>;
+}) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const initializing = lifecycle?.status === "initializing";
   return (
     <section className="panel">
       <div className="panel-heading">
@@ -417,6 +432,7 @@ function DatasetSetup({ opened }: { opened: () => Promise<void> }) {
       <ActionForm
         onSubmit={async (event) => {
           event.preventDefault();
+          if (busy || initializing) return;
           const path = new FormData(event.currentTarget).get("path");
           setBusy(true);
           setError("");
@@ -424,6 +440,7 @@ function DatasetSetup({ opened }: { opened: () => Promise<void> }) {
             const capabilities = await fetch("/capabilities").then((response) =>
               response.json(),
             );
+            onLifecycle(capabilities.lifecycle);
             if (capabilities.setup_required) {
               const response = await fetch("/setup", {
                 method: "POST",
@@ -431,11 +448,13 @@ function DatasetSetup({ opened }: { opened: () => Promise<void> }) {
                 body: JSON.stringify({
                   path,
                   command_id: crypto.randomUUID(),
-                  instance_id: capabilities.lifecycle.instance_id,
-                  expected_revision: capabilities.lifecycle.revision,
+                  instance_id: capabilities.lifecycle?.instance_id,
+                  expected_revision: capabilities.lifecycle?.revision,
                 }),
               });
               const result = await response.json();
+              if (result.lifecycle) onLifecycle(result.lifecycle);
+              if (result.lifecycle?.status === "initializing") return;
               if (result.error) throw new Error(result.error);
             }
             await opened();
@@ -448,13 +467,22 @@ function DatasetSetup({ opened }: { opened: () => Promise<void> }) {
       >
         <label>
           数据目录
-          <input name="path" defaultValue="./data" disabled={busy} required />
+          <input
+            name="path"
+            defaultValue="./data"
+            disabled={busy || initializing}
+            required
+          />
         </label>
-        <ActionButton className="primary" disabled={busy}>
+        <ActionButton className="primary" disabled={busy || initializing}>
           初始化 / 打开数据集
         </ActionButton>
       </ActionForm>
+      {(initializing || busy) && (
+        <p role="status">正在打开数据集，完成后将自动进入工作台。</p>
+      )}
       {error && <p role="alert">{error}</p>}
+      <KernelConnection />
     </section>
   );
 }
@@ -674,27 +702,74 @@ export function AppRoot() {
   const [error, setError] = useState("");
   const [auth, setAuth] = useState(false);
   const [needsDataset, setNeedsDataset] = useState(false);
+  const [lifecycle, setLifecycle] = useState<Lifecycle>();
+  const lifecycleRef = useRef<Lifecycle | undefined>(undefined);
+  lifecycleRef.current = lifecycle;
+  const [connectFailed, setConnectFailed] = useState(false);
+  const [stopped, setStopped] = useState(false);
+  const stoppedRef = useRef(false);
+  const eventsRef = useRef<EventSource | null>(null);
   const [busy, setBusy] = useState(false);
   const refresh = useCallback(async () => {
     const [next, installed] = await Promise.all([
       rpc<Directory>("query.domain.active"),
       rpc<Package[]>("query.domain.installed"),
     ]);
+    if (stoppedRef.current) return next;
     setDirectory((previous) =>
       previous && previous.epoch > next.epoch ? previous : next,
     );
     setPackages(installed);
     setNeedsDataset(false);
+    setConnectFailed(false);
     return next;
   }, []);
-  useEffect(() => {
-    const events = new EventSource("/domain-events");
-    const reload = async (checkProject: boolean) => {
+  const reload = useCallback(
+    async (checkProject: boolean) => {
+      if (stoppedRef.current) return;
       try {
+        let response = await fetch("/capabilities", {
+          signal: AbortSignal.timeout(10000),
+        });
+        if (response.status === 401) {
+          const session = await fetch("/session", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: "{}",
+            signal: AbortSignal.timeout(10000),
+          });
+          if (session.ok)
+            response = await fetch("/capabilities", {
+              signal: AbortSignal.timeout(10000),
+            });
+        }
+        if (stoppedRef.current) return;
+        if (response.status === 401) {
+          setAuth(true);
+          setConnectFailed(false);
+          return;
+        }
+        if (!response.ok)
+          throw new Error(`无法连接内核 · HTTP ${response.status}`);
+        const capabilities = await response.json();
+        if (
+          capabilities.protocol_version !== 1 &&
+          capabilities.protocol_version !== undefined
+        )
+          throw new Error("内核协议版本不兼容，请更新后重试。");
+        if (stoppedRef.current) return;
+        setLifecycle(capabilities.lifecycle);
+        setConnectFailed(false);
+        if (capabilities.setup_required) {
+          setNeedsDataset(true);
+          setError("");
+          return;
+        }
         const next = await refresh();
+        if (stoppedRef.current) return;
         const url = new URL(location.href);
         const project = url.searchParams.get("project_id");
-        const view = url.searchParams.get("view");
+        const view = url.searchParams.get("view") || workbenchEntry(next);
         if (
           !checkProject ||
           !project ||
@@ -716,20 +791,67 @@ export function AppRoot() {
             clearProjectRoute(url);
         }
       } catch (failure) {
+        if (stoppedRef.current) return;
         const detail = message(failure);
         if (detail === "HTTP 401") setAuth(true);
         else if (detail.startsWith("setup_required ·")) setNeedsDataset(true);
-        else setError(detail);
+        else {
+          setError(detail);
+          setConnectFailed(true);
+        }
       }
-    };
-    events.addEventListener("domain", () => void reload(true));
-    void reload(false);
+    },
+    [refresh],
+  );
+  useEffect(() => {
+    const events = new EventSource("/domain-events");
+    eventsRef.current = events;
+    events.addEventListener?.("domain", () => void reload(true));
+    void reload(true);
     window.addEventListener("popstate", readLocation);
     return () => {
       events.close();
+      eventsRef.current = null;
       window.removeEventListener("popstate", readLocation);
     };
-  }, [refresh, readLocation]);
+  }, [reload, readLocation]);
+  const datasetInitializing =
+    needsDataset && lifecycle?.status === "initializing";
+  useEffect(() => {
+    if (!datasetInitializing) return;
+    const timer = setInterval(() => void reload(true), 1000);
+    return () => clearInterval(timer);
+  }, [datasetInitializing, reload]);
+  const shutdown = useCallback(async () => {
+    let current = lifecycleRef.current;
+    if (!current) {
+      const capabilities = await fetch("/capabilities")
+        .then((response) => response.json())
+        .catch(() => undefined);
+      current = capabilities?.lifecycle;
+    }
+    const response = await fetch("/shutdown", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        command_id: crypto.randomUUID(),
+        instance_id: current?.instance_id,
+        expected_revision: current?.revision,
+      }),
+    });
+    const outcome = await response.json();
+    if (!response.ok || outcome.error)
+      throw new Error(
+        outcome.error
+          ? `${outcome.code} · ${outcome.error}`
+          : `退出失败 HTTP ${response.status}`,
+      );
+    stoppedRef.current = true;
+    eventsRef.current?.close();
+    setStopped(true);
+    setDirectory(undefined);
+    setError("");
+  }, []);
   const contributionIds = useRef<ReadonlySet<string>>(new Set());
   contributionIds.current = new Set(
     directory?.contributions?.map(({ id }) => id),
@@ -770,8 +892,8 @@ export function AppRoot() {
   }
   // Changes identity when the URL does, and only then.
   const shell = useMemo(
-    () => ({ project, selectProject, route, navigate }),
-    [project, selectProject, route, navigate],
+    () => ({ project, selectProject, route, navigate, shutdown }),
+    [project, selectProject, route, navigate, shutdown],
   );
   const home = workbenchEntry(directory);
   const corePage =
@@ -879,7 +1001,14 @@ export function AppRoot() {
       }
     >
       {error && <p role="alert">{error}</p>}
-      {directory && contribution ? (
+      {stopped ? (
+        <main>
+          <section className="panel">
+            <p role="status">内核已退出，请连接其他内核或重新启动后连接。</p>
+            <KernelConnection />
+          </section>
+        </main>
+      ) : directory && contribution ? (
         <DomainPage
           key={`${directory.epoch}:${contribution.id}:${project}`}
           directory={directory}
@@ -890,15 +1019,24 @@ export function AppRoot() {
         <main>
           {needsDataset ? (
             <DatasetSetup
+              lifecycle={lifecycle}
+              onLifecycle={setLifecycle}
               opened={async () => {
-                await refresh();
+                await reload(true);
               }}
             />
           ) : !directory ? (
-            <p role="status">正在连接工作台…</p>
+            connectFailed ? (
+              <section className="panel">
+                <p role="status">当前内核无法连接，可重试或连接其他内核。</p>
+                <KernelConnection />
+              </section>
+            ) : (
+              <p role="status">正在连接工作台…</p>
+            )
           ) : corePage ? (
             <Suspense fallback={<p role="status">正在读取工作台…</p>}>
-              <CorePages page={corePage} />
+              <CorePages page={corePage} onShutdown={shutdown} />
             </Suspense>
           ) : selected === "workflow" && directory?.active ? (
             <WorkflowLookup key={directory.epoch} directory={directory} />

@@ -447,6 +447,51 @@ pub fn compose_configuration_catalog(
     )
 }
 
+/// Retain records matching `visible` and drop any record that transitively refers to
+/// a hidden record, so the remaining slice remains a closed configuration graph.
+pub fn retain_visible_governance(
+    governance: &mut Vec<ConfigurationRecord>,
+    visible: &dyn Fn(&ConfigurationRecord) -> bool,
+) -> Result<()> {
+    let mut hidden = BTreeSet::new();
+    let mut kept = Vec::with_capacity(governance.len());
+    for record in std::mem::take(governance) {
+        if visible(&record) {
+            kept.push(record);
+        } else {
+            hidden.insert(record.id);
+        }
+    }
+    *governance = kept;
+    if hidden.is_empty() {
+        return Ok(());
+    }
+    loop {
+        let mut next = Vec::with_capacity(governance.len());
+        let mut newly_hidden = Vec::new();
+        for record in std::mem::take(governance) {
+            let drop_record = (matches!(
+                record.r#type.as_str(),
+                "template_catalog_member" | "configuration_retirement" | "standard_archive"
+            ) && hidden.contains(&record.definition_id))
+                || configuration_edges(&record)?
+                    .iter()
+                    .any(|edge| hidden.contains(&edge.to));
+            if drop_record {
+                newly_hidden.push(record.id);
+            } else {
+                next.push(record);
+            }
+        }
+        *governance = next;
+        if newly_hidden.is_empty() {
+            break;
+        }
+        hidden.extend(newly_hidden);
+    }
+    Ok(())
+}
+
 /// Include active domain sources and discoverable project Roles in one read view.
 pub fn compose_configuration_directory(
     global: &ConfigurationCatalogSnapshot,
@@ -480,42 +525,7 @@ pub fn compose_configuration_directory(
             && package_role_identity(record).is_none_or(|role| package_roles.contains(role))
             && (!domain_record(record) || provided.contains(source_identity(record)))
     };
-    let before = state.governance.len();
-    state.governance.retain(&visible);
-    if state.governance.len() != before {
-        // A definition that refers to a hidden record is hidden with it, down the chain:
-        // without what it refers to it is not a definition the directory can offer.
-        let mut hidden: BTreeSet<String> = global
-            .state
-            .governance
-            .iter()
-            .filter(|record| !state.governance.iter().any(|kept| kept.id == record.id))
-            .map(|record| record.id.clone())
-            .collect();
-        loop {
-            let mut next = Vec::with_capacity(state.governance.len());
-            let mut newly_hidden = Vec::new();
-            for record in state.governance {
-                let drop_record = (matches!(
-                    record.r#type.as_str(),
-                    "template_catalog_member" | "configuration_retirement" | "standard_archive"
-                ) && hidden.contains(&record.definition_id))
-                    || configuration_edges(&record)?
-                        .iter()
-                        .any(|edge| hidden.contains(&edge.to));
-                if drop_record {
-                    newly_hidden.push(record.id);
-                } else {
-                    next.push(record);
-                }
-            }
-            state.governance = next;
-            if newly_hidden.is_empty() {
-                break;
-            }
-            hidden.extend(newly_hidden);
-        }
-    }
+    retain_visible_governance(&mut state.governance, &visible)?;
     let mut known: BTreeMap<String, String> = state
         .governance
         .iter()

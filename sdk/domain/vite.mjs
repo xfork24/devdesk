@@ -7,13 +7,22 @@ import { dirname, resolve } from "node:path";
 // Vite's own normalizer; inlined so this helper carries no dependency.
 const normalizePath = (path) => path.replaceAll("\\", "/");
 
-export function createDomainConfig({ entry, webSdk, webKit, outDir }) {
-  const sdk = "/assets/devdesk-ui.mjs";
-  const kit = "/assets/devdesk-kit.mjs";
-  const matchers = new Map([
-    [webKit, kit],
-    [webSdk, sdk],
-  ]);
+export function createDomainConfig({
+  entry,
+  outDir,
+  basePath = "/assets/",
+  webSdk,
+  webKit,
+}) {
+  const prefix = basePath.endsWith("/") ? basePath : `${basePath}/`;
+  const sdk = `${prefix}devdesk-ui.mjs`;
+  const kit = `${prefix}devdesk-kit.mjs`;
+  const matchers = new Map(
+    [
+      [webKit, kit],
+      [webSdk, sdk],
+    ].filter(([pattern]) => pattern instanceof RegExp),
+  );
   // The entries are package names in the domain's sources and runtime paths in
   // its bundle; `paths` rewrites them for the output.
   const shared = new Set([

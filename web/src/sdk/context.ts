@@ -40,6 +40,8 @@ export type DomainContext = {
   invoke: (handler: string, input: Data) => Promise<unknown>;
   events: (projectId?: string) => EventSource;
   navigate: (target: DomainDestination) => void;
+  /** Stop the connected Host; the shell unmounts the page and offers reconnection. */
+  shutdown: () => Promise<void>;
 };
 
 export const DomainProvider = createContext<DomainContext | undefined>(

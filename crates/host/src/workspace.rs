@@ -201,7 +201,6 @@ impl Workspace {
             .or_else(|| params["payload"]["project_id"].as_str())
             .map(str::to_owned);
         let defaults = if method == "query.configuration_defaults"
-            && params["view"] == "selection"
             && let Some(epoch) = epoch
         {
             self.domain_packages()?.defaults_at(epoch)?
@@ -383,14 +382,43 @@ impl Workspace {
         {
             return Ok(());
         }
-        let package_namespace = match (e.store.project_id(), self.domains.get()) {
-            (Some(project), Some(packages)) => packages
+        let project_id = e.store.project_id();
+        if project_id.as_deref() == Some(GLOBAL_DISCUSSION_NAMESPACE) {
+            e.sync_shared_configuration_with_filter(self.global.as_ref(), None, |_| true)?;
+        } else if let (Some(project), Some(packages)) = (project_id.as_deref(), self.domains.get())
+        {
+            let (package_ids, namespace, allowed_tools) = packages
                 .as_ref()
                 .map_err(Clone::clone)?
-                .project_package_namespace(&project)?,
-            _ => None,
-        };
-        e.sync_shared_configuration(self.global.as_ref(), package_namespace.as_deref())?;
+                .project_allowed_domain_sources(project)?;
+            e.sync_shared_configuration_with_filter(
+                self.global.as_ref(),
+                namespace.as_deref(),
+                |record| {
+                    let identity = match record.r#type.as_str() {
+                        "template_catalog_member" => record
+                            .definition_id
+                            .rsplit_once(':')
+                            .map_or(record.definition_id.as_str(), |(base, _)| base),
+                        _ => record.definition_id.as_str(),
+                    };
+                    if domain_packages::is_domain_record(record, &package_ids) {
+                        namespace
+                            .as_deref()
+                            .is_some_and(|prefix| identity.starts_with(prefix))
+                            || allowed_tools.contains(identity)
+                    } else {
+                        devdesk_core::package_role_identity(record).is_none_or(|role| {
+                            namespace
+                                .as_deref()
+                                .is_some_and(|prefix| role.starts_with(prefix))
+                        })
+                    }
+                },
+            )?;
+        } else {
+            e.sync_shared_configuration(self.global.as_ref(), None)?;
+        }
         // Cache only the clocks captured before publication. A concurrent new
         // source must cause another sync, never be labelled already copied.
         self.configuration_sync_epochs

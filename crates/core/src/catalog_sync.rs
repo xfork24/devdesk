@@ -46,10 +46,22 @@ impl Engine {
         global: &dyn EngineeringStore,
         package_namespace: Option<&str>,
     ) -> Result<()> {
+        self.sync_shared_configuration_with_filter(global, package_namespace, |record| {
+            package_role_identity(record).is_none_or(|identity| {
+                package_namespace.is_some_and(|namespace| identity.starts_with(namespace))
+            })
+        })
+    }
+    pub fn sync_shared_configuration_with_filter(
+        &self,
+        global: &dyn EngineeringStore,
+        package_namespace: Option<&str>,
+        allow_record: impl Fn(&ConfigurationRecord) -> bool,
+    ) -> Result<()> {
         // Rebuild only this derived copy after a concurrent catalog publication.
         // The caller's original business command/versions are never retried.
         for attempt in 0..3 {
-            match self.sync_shared_configuration_once(global, package_namespace) {
+            match self.sync_shared_configuration_once(global, package_namespace, &allow_record) {
                 Err(error) if error.code == "revision_conflict" && attempt < 2 => continue,
                 result => return result,
             }
@@ -60,14 +72,10 @@ impl Engine {
         &self,
         global: &dyn EngineeringStore,
         package_namespace: Option<&str>,
+        allowed: impl Fn(&ConfigurationRecord) -> bool,
     ) -> Result<()> {
         let existing = self.store.configuration_snapshot()?;
         let known = global.configuration_snapshot()?;
-        let allowed = |record: &ConfigurationRecord| {
-            package_role_identity(record).is_none_or(|identity| {
-                package_namespace.is_some_and(|namespace| identity.starts_with(namespace))
-            })
-        };
         if existing.needs_factory_reset_from(&known) {
             return self.sync_factory_reset(global, allowed);
         }
@@ -95,6 +103,8 @@ impl Engine {
         {
             return Ok(());
         }
+        let mut visible_global = known.state.as_ref().clone();
+        retain_visible_governance(&mut visible_global.governance, &allowed)?;
         let mut next = existing.state.as_ref().clone();
         let mut ids = next
             .governance
@@ -103,12 +113,15 @@ impl Engine {
             .collect::<std::collections::BTreeMap<_, _>>();
         // Use the same global snapshot as the reset check. Role records just
         // published to the directory are already present in this project.
-        for record in known.state.governance.iter().filter(|r| {
+        for record in visible_global.governance.iter().filter(|r| {
             r.r#type != "template_catalog_member"
                 && r.immutable
-                && allowed(r)
                 && (matches!(r.r#type.as_str(), "role" | "role_retirement")
-                    || configuration_visible(&known.state, r, self.store.project_id().as_deref()))
+                    || configuration_visible(
+                        &visible_global,
+                        r,
+                        self.store.project_id().as_deref(),
+                    ))
         }) {
             if let Some(hash) = ids.get(&record.id) {
                 require(
@@ -120,7 +133,7 @@ impl Engine {
                 next.governance.push(record.clone());
             }
         }
-        copy_template_catalog(&known.state, &mut next)?;
+        copy_template_catalog(&visible_global, &mut next)?;
         // Definitions/Harness/Sandbox views are rebuilt from source revisions;
         // they are not a second mutable configuration store.
         next.refresh_configuration_views()?;
@@ -143,13 +156,8 @@ impl Engine {
         if !existing.needs_factory_reset_from(&known) {
             return Ok(());
         }
-        let records: Vec<_> = known
-            .state
-            .governance
-            .iter()
-            .filter(|r| allowed(r))
-            .cloned()
-            .collect();
+        let mut records = known.state.governance.clone();
+        retain_visible_governance(&mut records, &allowed)?;
         let publication = self
             .store
             .prepare_configuration_reset(&records, existing.revision)?;

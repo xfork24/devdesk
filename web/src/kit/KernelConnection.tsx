@@ -74,7 +74,7 @@ export function KernelConnection() {
       }
       // Load the target's client and session together. Project IDs, RPC,
       // artifacts and SSE remain scoped to that kernel's origin.
-      window.location.assign(`${origin}/?tab=settings`);
+      window.location.assign(`${origin}/?view=settings`);
     } catch (failure) {
       if (!controller.signal.aborted)
         setError(

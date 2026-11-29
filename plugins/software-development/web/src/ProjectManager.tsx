@@ -368,7 +368,9 @@ export function ProjectManager({
         </div>
         {defaults && (!configuration || (domainDefaults && project)) && (
           <div className="notice">
-            <strong>默认配置已准备好</strong>
+            <strong>
+              {configuration ? "可恢复领域默认配置" : "默认配置已准备好"}
+            </strong>
             <p>
               可按默认 Standard、角色和 Agent 初始化草稿，保存后应用到当前项目。
             </p>

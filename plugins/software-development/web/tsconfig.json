@@ -3,16 +3,32 @@
   "compilerOptions": {
     "baseUrl": ".",
     "paths": {
-      "@devdesk/web-sdk": ["../../../web/src/sdk/domain-sdk.ts"],
-      "@devdesk/web-kit": ["../../../web/src/kit/kit-main.ts"],
-      "react": ["../../../web/node_modules/@types/react"],
-      "react/*": ["../../../web/node_modules/@types/react/*"],
-      "react-dom/*": ["../../../web/node_modules/@types/react-dom/*"],
+      "@devdesk/web-sdk": [
+        "../../../sdk/domain/web/sdk/domain-sdk.d.ts",
+        "../../../web/src/sdk/domain-sdk.ts"
+      ],
+      "@devdesk/web-kit": [
+        "../../../sdk/domain/web/kit/kit-main.d.ts",
+        "../../../web/src/kit/kit-main.ts"
+      ],
+      "react": [
+        "./node_modules/@types/react",
+        "../../../web/node_modules/@types/react"
+      ],
+      "react/*": [
+        "./node_modules/@types/react/*",
+        "../../../web/node_modules/@types/react/*"
+      ],
+      "react-dom/*": [
+        "./node_modules/@types/react-dom/*",
+        "../../../web/node_modules/@types/react-dom/*"
+      ],
       "lucide-react": [
+        "./node_modules/lucide-react/dist/lucide-react.d.ts",
         "../../../web/node_modules/lucide-react/dist/lucide-react.d.ts"
       ]
     },
-    "typeRoots": ["../../../web/node_modules/@types"]
+    "typeRoots": ["./node_modules/@types", "../../../web/node_modules/@types"]
   },
   "include": ["entry.tsx", "src"]
 }

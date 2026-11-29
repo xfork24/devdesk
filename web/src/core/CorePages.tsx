@@ -16,7 +16,13 @@ const { Page: CallHistory } = deferPage(() =>
 
 const coreConfigurationScope = { request, storageNamespace: "core" };
 
-export function CorePages({ page }: { page: "core" | "history" | "settings" }) {
+export function CorePages({
+  page,
+  onShutdown,
+}: {
+  page: "core" | "history" | "settings";
+  onShutdown?: () => Promise<void>;
+}) {
   if (page === "history")
     return (
       <>
@@ -28,12 +34,18 @@ export function CorePages({ page }: { page: "core" | "history" | "settings" }) {
     );
   return (
     <ConfigurationScope.Provider value={coreConfigurationScope}>
-      <CoreConfiguration page={page} />
+      <CoreConfiguration page={page} onShutdown={onShutdown} />
     </ConfigurationScope.Provider>
   );
 }
 
-function CoreConfiguration({ page }: { page: "core" | "settings" }) {
+function CoreConfiguration({
+  page,
+  onShutdown,
+}: {
+  page: "core" | "settings";
+  onShutdown?: () => Promise<void>;
+}) {
   const [data, setData] = useState<Row>();
   const [error, setError] = useState("");
   const refresh = useCallback(async () => {
@@ -41,13 +53,37 @@ function CoreConfiguration({ page }: { page: "core" | "settings" }) {
   }, []);
   useEffect(() => {
     const controller = new AbortController();
-    void request("query.ui_bootstrap", {}, { signal: controller.signal }).then(
-      setData,
-      (failure: unknown) => {
-        if (!controller.signal.aborted) setError(String(failure));
-      },
-    );
-    return () => controller.abort();
+    const load = (fresh = false) =>
+      void request(
+        "query.ui_bootstrap",
+        {},
+        { fresh, signal: controller.signal },
+      ).then(
+        (next) => {
+          if (!controller.signal.aborted) setData(next);
+        },
+        (failure: unknown) => {
+          if (!controller.signal.aborted) setError(String(failure));
+        },
+      );
+    load(false);
+    const events = new EventSource("/events?tail=true&configuration=true");
+    events.onmessage = (message) => {
+      try {
+        const value: Row = JSON.parse(message.data);
+        if (
+          value.kind === "resource.changed" ||
+          /^(project|settings)\./.test(value.kind || "")
+        )
+          load(true);
+      } catch {
+        // Ignore malformed tail payloads.
+      }
+    };
+    return () => {
+      events.close();
+      controller.abort();
+    };
   }, []);
 
   if (error) return <p role="alert">{error}</p>;
@@ -90,7 +126,65 @@ function CoreConfiguration({ page }: { page: "core" | "settings" }) {
             <TemplateSettings request={request} refresh={refresh} />
             <ConcurrencySettings data={data} refresh={refresh} />
           </section>
+          {onShutdown && <ShutdownSection onShutdown={onShutdown} />}
         </>
+      )}
+    </>
+  );
+}
+
+function ShutdownSection({ onShutdown }: { onShutdown: () => Promise<void> }) {
+  const [confirming, setConfirming] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  return (
+    <>
+      <div className="setting-row">
+        <div>
+          <h3>退出内核</h3>
+          <p className="muted">
+            未确认的运行在下次启动后标记中断，可显式重试。
+          </p>
+        </div>
+        <ActionButton
+          type="button"
+          onClick={() => {
+            setError("");
+            setConfirming(true);
+          }}
+        >
+          退出
+        </ActionButton>
+      </div>
+      {confirming && (
+        <section role="dialog" aria-modal="true" aria-label="退出当前内核">
+          <h2>退出当前内核</h2>
+          {error && <p role="alert">{error}</p>}
+          <ActionButton
+            type="button"
+            disabled={busy}
+            onClick={async () => {
+              setBusy(true);
+              setError("");
+              try {
+                await onShutdown();
+              } catch (failure) {
+                setError(String(failure));
+              } finally {
+                setBusy(false);
+              }
+            }}
+          >
+            确认
+          </ActionButton>
+          <ActionButton
+            type="button"
+            disabled={busy}
+            onClick={() => setConfirming(false)}
+          >
+            取消
+          </ActionButton>
+        </section>
       )}
     </>
   );
