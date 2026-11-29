@@ -780,7 +780,7 @@ mod tests {
         assert_eq!(view.record(&binding_id), Some(old_binding));
         assert!(view.record(role_id).is_some());
         assert!(
-            compose_configuration_directory(&global, &[], &[stale], |_| true)
+            compose_configuration_directory(&global, &[], &[stale], |_| true, |_| false)
                 .unwrap()
                 .record(role_id)
                 .is_none()

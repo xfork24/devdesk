@@ -113,6 +113,12 @@ impl Workspace {
         {
             global
         } else {
+            // A copy of a domain's source that the global catalog adopted shows only
+            // while the active domain provides it.
+            let package_ids = match self.domains.get() {
+                Some(packages) => packages.as_ref().map_err(Clone::clone)?.package_ids()?,
+                None => Vec::new(),
+            };
             let mut view = compose_configuration_directory(
                 &global,
                 domain_sources
@@ -124,6 +130,7 @@ impl Workspace {
                         .as_ref()
                         .is_none_or(|scope| scope.includes(project))
                 },
+                |record| domain_packages::is_domain_record(record, &package_ids),
             )?;
             if let Some(sources) = domain_sources {
                 view = view.with_automation_sources(sources.automation);

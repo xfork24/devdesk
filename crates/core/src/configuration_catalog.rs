@@ -453,17 +453,69 @@ pub fn compose_configuration_directory(
     domain_sources: &[ConfigurationRecord],
     projects: &[Arc<ConfigurationCatalogSnapshot>],
     include_project: impl Fn(&str) -> bool,
+    domain_record: impl Fn(&ConfigurationRecord) -> bool,
 ) -> Result<ConfigurationCatalogSnapshot> {
     let mut state = global.state.as_ref().clone();
     let package_roles: BTreeSet<_> = domain_sources
         .iter()
         .filter_map(package_role_identity)
         .collect();
+    // A copy of a domain's source that the global catalog adopted shows only while the
+    // active domain provides that source; its template member follows it.
+    let provided: BTreeSet<_> = domain_sources
+        .iter()
+        .map(|source| source.definition_id.as_str())
+        .collect();
+    fn source_identity(record: &ConfigurationRecord) -> &str {
+        match record.r#type.as_str() {
+            "template_catalog_member" => record
+                .definition_id
+                .rsplit_once(':')
+                .map_or(record.definition_id.as_str(), |(base, _)| base),
+            _ => record.definition_id.as_str(),
+        }
+    }
     let visible = |record: &ConfigurationRecord| {
         record.scope.project_id().is_none_or(&include_project)
             && package_role_identity(record).is_none_or(|role| package_roles.contains(role))
+            && (!domain_record(record) || provided.contains(source_identity(record)))
     };
+    let before = state.governance.len();
     state.governance.retain(&visible);
+    if state.governance.len() != before {
+        // A definition that refers to a hidden record is hidden with it, down the chain:
+        // without what it refers to it is not a definition the directory can offer.
+        let mut hidden: BTreeSet<String> = global
+            .state
+            .governance
+            .iter()
+            .filter(|record| !state.governance.iter().any(|kept| kept.id == record.id))
+            .map(|record| record.id.clone())
+            .collect();
+        loop {
+            let mut next = Vec::with_capacity(state.governance.len());
+            let mut newly_hidden = Vec::new();
+            for record in state.governance {
+                let drop_record = (matches!(
+                    record.r#type.as_str(),
+                    "template_catalog_member" | "configuration_retirement" | "standard_archive"
+                ) && hidden.contains(&record.definition_id))
+                    || configuration_edges(&record)?
+                        .iter()
+                        .any(|edge| hidden.contains(&edge.to));
+                if drop_record {
+                    newly_hidden.push(record.id);
+                } else {
+                    next.push(record);
+                }
+            }
+            state.governance = next;
+            if newly_hidden.is_empty() {
+                break;
+            }
+            hidden.extend(newly_hidden);
+        }
+    }
     let mut known: BTreeMap<String, String> = state
         .governance
         .iter()
@@ -558,6 +610,7 @@ mod tests {
             std::slice::from_ref(&packaged),
             std::slice::from_ref(&local),
             |_| true,
+            |_| false,
         )
         .unwrap();
         assert!(directory.record(&project_copy.id).is_none());
@@ -576,6 +629,97 @@ mod tests {
         );
         assert_eq!(view.record(&project_copy.id), Some(&project_copy));
         assert!(view.is_archived(&project_copy));
+    }
+
+    #[test]
+    fn adopted_domain_copies_show_only_while_the_domain_provides_them() {
+        let packaged = record(
+            "skill",
+            "sample-domain.skill".into(),
+            Scope::global(),
+            "Domain skill".into(),
+            1,
+            None,
+            json!({"body":"Follow the domain rules.","rules":[]}),
+            true,
+        );
+        let kernel = record(
+            "role",
+            "builtin-role-writer".into(),
+            Scope::global(),
+            "Writer".into(),
+            1,
+            None,
+            json!({"instructions":"Write."}),
+            true,
+        );
+        // A global definition written while the domain was active refers to the copy.
+        let capability = crate::governance::record_with_refs(
+            "capability",
+            "global-review-capability".into(),
+            Scope::global(),
+            "Review capability".into(),
+            1,
+            None,
+            References::from([
+                ("harness_ref".into(), json!("builtin-harness:1")),
+                ("model_ref".into(), json!("builtin-model:1")),
+                ("skills".into(), json!([packaged.id])),
+                ("tools".into(), json!([])),
+            ]),
+            json!({}),
+            true,
+        );
+        // And a definition that refers to that capability goes with it, down the chain.
+        let agent = crate::governance::record_with_refs(
+            "agent",
+            "global-reviewer-agent".into(),
+            Scope::global(),
+            "Reviewer agent".into(),
+            1,
+            None,
+            References::from([
+                ("role_ref".into(), json!(kernel.id)),
+                ("capability_ref".into(), json!(capability.id)),
+            ]),
+            json!({}),
+            true,
+        );
+        let global = ConfigurationCatalogSnapshot::new(
+            EngineeringState {
+                governance: vec![
+                    packaged.clone(),
+                    capability.clone(),
+                    agent.clone(),
+                    kernel.clone(),
+                ],
+                ..Default::default()
+            },
+            1,
+            false,
+        )
+        .unwrap();
+        let is_domain =
+            |record: &ConfigurationRecord| record.definition_id.starts_with("sample-domain.");
+
+        let active = compose_configuration_directory(
+            &global,
+            std::slice::from_ref(&packaged),
+            &[],
+            |_| true,
+            is_domain,
+        )
+        .unwrap();
+        for id in [&packaged.id, &capability.id, &agent.id, &kernel.id] {
+            assert!(active.record(id).is_some(), "{id} is visible while active");
+        }
+
+        let inactive =
+            compose_configuration_directory(&global, &[], &[], |_| true, is_domain).unwrap();
+        assert!(inactive.record(&packaged.id).is_none());
+        assert!(inactive.record(&capability.id).is_none());
+        assert!(inactive.record(&agent.id).is_none());
+        assert!(inactive.record(&kernel.id).is_some());
     }
 
     #[test]
@@ -615,7 +759,8 @@ mod tests {
 
         // Older hosts could publish package Roles into the shared catalog.
         let core =
-            compose_configuration_directory(&global, &[], &[Arc::new(local)], |_| true).unwrap();
+            compose_configuration_directory(&global, &[], &[Arc::new(local)], |_| true, |_| false)
+                .unwrap();
         assert_eq!(core.records("role").count(), 0);
         assert!(core.record(&member_id).is_none());
         let core_project = compose_configuration_catalog(&core, &composed, "project").unwrap();

@@ -1635,6 +1635,44 @@ impl DomainPackages {
         Ok((visibility, sources))
     }
 
+    /// The epoch of the active domain, when a domain is active.
+    pub fn active_epoch(&self) -> Result<Option<u64>> {
+        let active = self
+            .active
+            .try_read()
+            .map_err(|_| err("domain_busy", "领域正在切换，请重试"))?;
+        Ok(active.package.as_ref().map(|_| active.epoch))
+    }
+
+    /// The sources a command at global scope resolves against while a domain is active:
+    /// the package's own and the engineering tools its groups provide. A project adopts
+    /// them before it works; the global catalog adopts them the same way, on demand.
+    pub fn active_sources(&self) -> Result<Vec<ConfigurationRecord>> {
+        let active = self
+            .active
+            .try_read()
+            .map_err(|_| err("domain_busy", "领域正在切换，请重试"))?;
+        let Some(package) = active.package.as_ref() else {
+            return Ok(Vec::new());
+        };
+        let mut sources = package.sources.to_vec();
+        sources.extend(engineering_tools(&package.manifest.requires.extensions)?);
+        Ok(sources)
+    }
+
+    /// The ids of every package this dataset has held.
+    pub fn package_ids(&self) -> Result<Vec<String>> {
+        let db = self.db.lock().unwrap();
+        let mut query = db
+            .prepare("SELECT DISTINCT id FROM domain_package_identities")
+            .map_err(storage)?;
+        query
+            .query_map([], |row| row.get(0))
+            .map_err(storage)?
+            .collect::<rusqlite::Result<_>>()
+            .map_err(storage)
+    }
+
     pub fn permits_project(&self, project: &str) -> Result<bool> {
         let active = self.active.read().unwrap();
         let saved = self.project_domain(project)?;
@@ -1807,6 +1845,20 @@ impl DomainPackages {
         let package = active.package.as_ref().filter(|p| p.digest == digest)?;
         package.files.get(path).cloned()
     }
+}
+
+/// Whether a record of the global catalog is a copy of a domain's source: a tool one of
+/// the kernel's engineering groups provides, or a definition in a package's namespace
+/// (`<package id>.<name>`, also for a template member of such a definition). The
+/// directory view shows such a copy only while the active domain provides the source.
+pub fn is_domain_record(record: &ConfigurationRecord, packages: &[String]) -> bool {
+    let identity = record.definition_id.as_str();
+    identity.starts_with("engineering-tool-")
+        || packages.iter().any(|id| {
+            identity
+                .strip_prefix(id.as_str())
+                .is_some_and(|rest| rest.starts_with('.'))
+        })
 }
 
 fn check_epoch(expected: u64, actual: u64) -> Result<()> {

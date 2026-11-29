@@ -52,6 +52,9 @@ pub struct Workspace {
     configuration: Arc<Engine>,
     reset_publication: Mutex<()>,
     pub(super) domain_project_open: Mutex<()>,
+    /// The (domain epoch, template generation) whose sources the global catalog has
+    /// adopted; see `adopt_domain_sources_globally`.
+    domain_sources_adopted: Mutex<Option<(u64, u64)>>,
     adapters: ports::ExecutionAdapters,
     opened: Mutex<BTreeMap<String, Arc<Engine>>>,
     loading: Mutex<BTreeMap<String, EngineInitialization>>,
@@ -147,6 +150,32 @@ impl Workspace {
         action(epoch)
     }
 
+    /// A command at global scope resolves the active package's sources the way a project
+    /// does: they are adopted into the global catalog as immutable revisions. Once per
+    /// domain epoch and template generation is enough. A reset of the templates drops the
+    /// copies and the next command adopts them again; the directory view hides the copies
+    /// while no domain provides them.
+    fn adopt_domain_sources_globally(&self, epoch: u64) -> Result<()> {
+        let Some(packages) = self.domains.get() else {
+            return Ok(());
+        };
+        let packages = packages.as_ref().map_err(Clone::clone)?;
+        if packages.active_epoch()? != Some(epoch) {
+            return Ok(());
+        }
+        let generation = template_catalog_generation(&self.global.configuration_snapshot()?.state);
+        let mut adopted = self.domain_sources_adopted.lock().unwrap();
+        if adopted.is_some_and(|key| key == (epoch, generation)) {
+            return Ok(());
+        }
+        let sources = packages.active_sources()?;
+        if !sources.is_empty() {
+            self.configuration.adopt_domain_sources(&sources)?;
+        }
+        *adopted = Some((epoch, generation));
+        Ok(())
+    }
+
     pub(super) fn require_listed_project(&self, project: &str) -> Result<()> {
         if self.global.project_removed(project)? {
             return Err(err("not_found", "GitHub 项目已移除，请重新打开仓库"));
@@ -182,6 +211,7 @@ impl Workspace {
         let mut reply = if let (None, Some(epoch)) = (project.as_deref(), epoch) {
             let packages = self.domain_packages()?;
             packages.check_epoch(epoch)?;
+            self.adopt_domain_sources_globally(epoch)?;
             let reply = self.dispatch_display_read(method, params, Some(epoch))?;
             packages.check_epoch(epoch)?;
             reply
@@ -240,6 +270,7 @@ impl Workspace {
             configuration,
             reset_publication: Mutex::new(()),
             domain_project_open: Mutex::new(()),
+            domain_sources_adopted: Mutex::new(None),
             adapters,
             opened: Mutex::new(BTreeMap::new()),
             loading: Default::default(),
@@ -3347,6 +3378,7 @@ impl Workspace {
             configuration,
             reset_publication: Mutex::new(()),
             domain_project_open: Mutex::new(()),
+            domain_sources_adopted: Mutex::new(None),
             codex_auth: devdesk_adapters::codex_auth::CodexAuthentication::new(root)?,
             github: github::GitHubPullRequests::new(root)?,
             adapters,

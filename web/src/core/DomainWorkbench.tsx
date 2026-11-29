@@ -82,6 +82,13 @@ const supportedTarget = (directory?: Directory) =>
     ({ sdk, kit }) =>
       sdk === WEB_SDK_MAJOR && (kit === undefined || kit === WEB_KIT_RELEASE),
   );
+// Whether the page of a contribution is one the package binds: such a page carries its
+// own navigation, where a contribution without a binding gets the core's form.
+const hasBinding = (directory: Directory | undefined, id?: string) =>
+  !!id &&
+  !!supportedTarget(directory)?.bindings.some(
+    ({ contribution }) => contribution === id,
+  );
 async function rpc<T>(
   method: string,
   params: Data = {},
@@ -784,6 +791,9 @@ export function AppRoot() {
       ? contributions?.find((item) => item.id === home)
       : undefined);
   const destination = contribution?.id;
+  // A bound page brings its own navigation. The core's links would only flash before
+  // the page mounts, and a click on one would leave the page the URL asks for.
+  const bound = hasBinding(directory, contribution?.id);
   useLayoutEffect(() => {
     if (!destination || destination === selected) return;
     const params = new URLSearchParams(selected ? "" : location.search);
@@ -819,49 +829,53 @@ export function AppRoot() {
           </ActionButton>
         </nav>
       }
+      // The core's links serve the core's own views: not before the directory is in,
+      // and not while the page the URL asks for is about to mount.
       fallbackNavigation={
-        <nav aria-label="工作台导航">
-          {home && !contribution && (
-            <ActionButton className="nav" onClick={() => select(home)}>
-              <LayoutDashboard size={18} aria-hidden="true" /> 领域工作台
-            </ActionButton>
-          )}
-          {(
-            [
-              ["core", "基础组件", Library],
-              ["history", "历史记录", History],
-              ["settings", "设置", Settings],
-            ] as const
-          ).map(([id, title, Icon]) => {
-            const active = corePage === id;
-            return (
-              <ActionButton
-                key={id}
-                className={active ? "nav active" : "nav"}
-                aria-current={active ? "page" : undefined}
-                onClick={() => select(id)}
-              >
-                <Icon size={18} /> {title}
+        !directory || bound ? undefined : (
+          <nav aria-label="工作台导航">
+            {home && !contribution && (
+              <ActionButton className="nav" onClick={() => select(home)}>
+                <LayoutDashboard size={18} aria-hidden="true" /> 领域工作台
               </ActionButton>
-            );
-          })}
-          {!home && directory?.active && (
-            <ActionButton className="nav" onClick={() => select("workflow")}>
-              领域工作流
-            </ActionButton>
-          )}
-          {(!home || contribution) &&
-            contributions?.map((item) => (
-              <ActionButton
-                className="nav"
-                aria-current={selected === item.id ? "page" : undefined}
-                key={item.id}
-                onClick={() => select(item.id)}
-              >
-                {item.title}
+            )}
+            {(
+              [
+                ["core", "基础组件", Library],
+                ["history", "历史记录", History],
+                ["settings", "设置", Settings],
+              ] as const
+            ).map(([id, title, Icon]) => {
+              const active = corePage === id;
+              return (
+                <ActionButton
+                  key={id}
+                  className={active ? "nav active" : "nav"}
+                  aria-current={active ? "page" : undefined}
+                  onClick={() => select(id)}
+                >
+                  <Icon size={18} /> {title}
+                </ActionButton>
+              );
+            })}
+            {!home && directory?.active && (
+              <ActionButton className="nav" onClick={() => select("workflow")}>
+                领域工作流
               </ActionButton>
-            ))}
-        </nav>
+            )}
+            {(!home || contribution) &&
+              contributions?.map((item) => (
+                <ActionButton
+                  className="nav"
+                  aria-current={selected === item.id ? "page" : undefined}
+                  key={item.id}
+                  onClick={() => select(item.id)}
+                >
+                  {item.title}
+                </ActionButton>
+              ))}
+          </nav>
+        )
       }
     >
       {error && <p role="alert">{error}</p>}

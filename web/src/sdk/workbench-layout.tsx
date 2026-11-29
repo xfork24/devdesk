@@ -22,6 +22,7 @@ export function WorkbenchLayout({
   overlay,
 }: {
   navigation: ReactNode;
+  /** The core's own links; shown only while no domain page is mounted. */
   fallbackNavigation?: ReactNode;
   children: ReactNode;
   overlay?: ReactNode;
