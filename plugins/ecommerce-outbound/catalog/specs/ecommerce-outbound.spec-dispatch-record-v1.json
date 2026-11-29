@@ -1,0 +1,19 @@
+{
+  "type": "spec",
+  "identity": "ecommerce-outbound.spec-dispatch-record",
+  "revision": 1,
+  "name": "发运记录规范",
+  "scope": "global",
+  "data": {
+    "schema_version": 3,
+    "body": "# 发运记录规范\n\n运单号唯一，收件人敏感信息已脱敏，包裹数量与发货单一致。",
+    "checks": [
+      {
+        "key": "fact-completeness",
+        "name": "事实完整性",
+        "instructions": "运单号唯一，收件人敏感信息已脱敏，包裹数量与发货单一致。",
+        "evidence_required": true
+      }
+    ]
+  }
+}

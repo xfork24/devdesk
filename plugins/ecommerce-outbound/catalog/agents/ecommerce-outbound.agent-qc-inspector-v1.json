@@ -1,0 +1,10 @@
+{
+  "type": "agent",
+  "identity": "ecommerce-outbound.agent-qc-inspector",
+  "revision": 1,
+  "name": "质检员",
+  "scope": "global",
+  "role_ref": "ecommerce-outbound.role-qc-inspector:1",
+  "capability_ref": "ecommerce-outbound.capability-qc-inspector:1",
+  "data": {}
+}

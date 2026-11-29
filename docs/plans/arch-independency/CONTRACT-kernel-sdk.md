@@ -216,7 +216,7 @@ export const handlers = {
 | `sources` | 事实来自哪个步骤端口，可标注它须是平台操作或人工确认 |
 | `checks` | 每个操作在执行前必须具备的事实名 |
 
-触发时机：步骤派发前，以及工作流完成前。验证器收到 `{contract, operation, context, facts}`，返回 `{allowed, reason}`。拒绝时步骤进入阻塞并保留原因，事实没有变化之前不自动重试。`facts` 条目有 JSON Schema，并与 Rust 类型做一致性测试。
+触发时机：步骤派发前，以及工作流完成前。验证器收到 `{contract, operation, context, facts}`，返回 `{allowed, reason}`。拒绝时步骤进入阻塞并保留原因，事实没有变化之前不自动重试。`facts` 条目有 JSON Schema，并与 Rust 类型做一致性测试。若合同 `sources` 指向带执行条件（`condition != Always`）的步骤且该步骤合法进入 `skipped`，内核在工具派发与 `$completion` 校验中跳过其必需性检查并从 `facts` 中省略该条目，由领域验证器按业务条件决定是否放行（P3 实测补齐）。
 
 **工作流输入的提供者是声明出来的。** 基线中内核按名字自动填充 `test_configuration`。目标形态由工作流输入声明 `provided_by`，取值为扩展组；内核只为声明了提供者且扩展已启用的输入自动填充。
 
@@ -279,9 +279,13 @@ export const handlers = {
 | 引擎里的工具名特判 | 十余处字面量 | 工具语义改为定义属性 | D4、D5 |
 | 构建与检查 | 读取内核内部文件，脚本写死目录 | SDK 制品与命令行工具 | F1、F4 |
 
-## 12. 留到实施时确定
+## 12. 留到实施时确定与 P3 反馈登记
 
-- 工程扩展模块的 crate 划分和模块注册接口的确切形状，在工程迁移的设计步骤中结合电商领域的反馈确定。
-- `entities.create` 的参数、权限与幂等语义。
-- `domain.entities` 中关系遍历的深度与预算。
+- 工程扩展模块的 crate 划分和模块注册接口的确切形状，在工程迁移的设计步骤（M-0）中结合电商领域的反馈确定。
+- `entities.create` 的参数、权限与幂等语义（随 M-0 / M-4 确定）。
+- `domain.entities` 中关系遍历的深度与预算（当前实现上限 256 对象、单页最多 100、处理器输入最多 200 条 / 512 KiB）。
 - 处理器运行时的延迟。每次调用启动一个新容器，是否需要常驻 worker 属于性能议题，不在本计划内。
+- **P3（E-9）已修复的内核抽象缺口**：条件步骤（`condition != Always`）合法 `skipped` 时，内核在 `operation_facts` 与 `$completion` 证据校验中不再报错阻塞，而是省略该条目交由领域验证器裁决（已在 `crates/core/src/platform_delivery.rs` 与 `crates/core/src/workflow_controls.rs` 修复并纳入电商出库端到端测试）。
+- **P3（E-9）登记的待演进缺口**：
+  1. `rework_policies` 当前绑定带结构化 `content_checks` 的评审步骤及 `workflow.rework.preview`，不支持由工具步骤的 `operation_evidence` 门禁拒绝直接触发策略返工；非评审报告驱动的返工需不声明 `rework_policies` 并使用直接 `workflow.step.rework`（见 [PLAN.md](PLAN.md) U12）。
+  2. `devdesk-domain check` 尚缺三项 Host `domain.install` 校验的提前镜像：`contributions.json` 中 `query.*` 须声明 `projection: true`、`permission_profile` 的 `filesystem.rules[].access` 枚举（`read` / `read_write`）、以及步骤 `harness_permission_ref.policy.tool_refs` 须为 Agent `capability.tools` 子集（见 [PLAN.md](PLAN.md) U13）。

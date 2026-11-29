@@ -615,6 +615,23 @@ impl Engine {
                     "整体完成条件或最终交付未满足",
                 )?;
                 for entry in evidence {
+                    let skipped_conditional = root
+                        .instance
+                        .steps
+                        .iter()
+                        .find(|step| step.step == entry.source.step)
+                        .is_some_and(|step| step.status == StepExecutionStatus::Skipped)
+                        && root
+                            .instance
+                            .plan
+                            .document
+                            .steps
+                            .iter()
+                            .find(|step| step.key == entry.source.step)
+                            .is_some_and(|step| step.condition != CompletionRule::Always);
+                    if skipped_conditional {
+                        continue;
+                    }
                     let proof = facts
                         .facts
                         .value(&entry.source)

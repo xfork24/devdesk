@@ -1,0 +1,11 @@
+{
+  "type": "skill",
+  "identity": "ecommerce-outbound.skill-quality-check",
+  "revision": 1,
+  "name": "出库质检",
+  "scope": "global",
+  "data": {
+    "rules": [],
+    "body_file": "quality-check.md"
+  }
+}

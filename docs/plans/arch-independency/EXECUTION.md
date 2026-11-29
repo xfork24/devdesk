@@ -339,3 +339,49 @@
 - 未在 GitHub Actions Linux runner 上运行 `.github/workflows/e2e.yml` 与 `.github/workflows/domain-release.yml`（本地已在 macOS 完整复现独立构建作业与全量测试）。
 - 未运行需要真实模型凭据或 GitHub 远端写入的实弹探针（`probe_streamlined_workflow.py`、真实模型交付验收）。
 - 未运行依赖发行版五件套的 `tests/entrypoints/domain_release.mjs`（计划归属 P5 门禁 5）。
+
+
+## P3 第二个领域（电商出库 `ecommerce-outbound`）— 已完成（门禁 3 通过）
+
+在合流基线 `main@96284da4` 上，按[电商出库领域设计](DOMAIN-ecommerce-outbound.md)完成了 E-1 至 E-9 与 D-1（其中 E-8 真实模型验收按计划 R5 单独标记未运行，不阻塞门禁 3），并同时起草了 P4 前置设计契约 [CONTRACT-engineering-extension.md](CONTRACT-engineering-extension.md)（M-0 待确认）。
+
+### 交付清单
+
+| 工作项 | 关键产出 |
+|---|---|
+| E-1 | `devdesk-domain init ecommerce-outbound plugins/ecommerce-outbound`；声明式格式 2 清单 `plugins/ecommerce-outbound/domain.json`（零 `requires.extensions`、零 `project_connection`、`sdk: 1`、`kit: "0.6"`、`style_prefix: "eo-"`） |
+| E-2 | `plugins/ecommerce-outbound/entity-types/outbound.json`：7 种对象类型（`order`、`sales-order`、`shipment`、`delivery-receipt`、`warehouse`、`carrier`、`stock-item`）、基数关系与 3 条工作流交付绑定 |
+| E-3 | `plugins/ecommerce-outbound/runtime/worker.mjs`：13 个零依赖纯函数处理器（10 个业务处理器 + 3 个证据门禁验证器，`order.validate`/`order.accept`/`warehouse.allocate`/`logistics.select-carrier` 声明 `domain.entities` 内核输入）与 10 个 `implementation: "domain"` 工具定义；`tests/entrypoints/ecommerce_outbound_handlers.mjs` 覆盖 13 处理器正常与错误分支 |
+| E-4 | `plugins/ecommerce-outbound/catalog/`：6 角色 + 职责正文、7 技能 + 正文、19 规范与 19 交付物、3 权限预设（`permission-read`、`permission-order-review`、`permission-draft`）、6 能力与 6 Agent（零 `engineering-tool-*`）、1 规范快照及 `manifest.json`/`defaults.json`/`usage-index.json`，共 80 个源定义 |
+| E-5 | 3 个工作流（`workflow-order-placement:1`、`workflow-warehouse-operations:1`、`workflow-logistics-delivery:1`）与 3 个通用证据合同（`order-acceptance`、`warehouse-handover`、`logistics-delivery`） |
+| E-6 | 3 个页面（`OrdersQueue`、`FulfillmentWorkbench`、`OutboundSettings`）与 `eo-` 前缀样式 `ui/web/outbound.css`，仅依赖 `@devdesk/web-sdk` 与 `@devdesk/web-kit` |
+| E-7 | `crates/adapters/tests/ecommerce_outbound.rs`（安装与能力协商拒绝、三流程端到端含 `needs_input` 人工补充、Agent 调用领域工具 `order-validate`、人工确认、短拣与物流异常门禁拒绝、返工恢复、条件步骤 `exception-review` 跳过与反向验证）+ `tests/browser/ecommerce-outbound/outbound.spec.ts`（正式 Host + 正式 Web Core + 仅装 `ecommerce-outbound.zip` 三页面端到端）；接入 `scripts/release/package.sh`、`scripts/check/check-defaults.py`、`scripts/check/check-style.sh`、`scripts/check/check.sh`、`web/package.json` 及 `.github/workflows/{domain-release,e2e,web}.yml` |
+| E-8 | 未运行（本环境无商业模型凭据；按 PLAN R5 单列于未验证范围） |
+| E-9 | 修复内核两处条件步骤合法 `skipped` 时证据门禁报错的缺陷；将三项待演进缺口回写至 [CONTRACT-kernel-sdk.md](CONTRACT-kernel-sdk.md)、[CONTRACT-web-sdk.md](CONTRACT-web-sdk.md) 与 [PLAN.md](PLAN.md) 第 7 节（U11–U13） |
+
+### 门禁 3 验收命令与实测结果
+
+| 验收维度 | 命令 | 实际结果 |
+|---|---|---|
+| 权限、默认目录、架构与边界守卫 | `./scripts/check/check-permissions.sh && python3 tests/entrypoints/permission_schema.py && ./scripts/check/check-defaults.sh && ./scripts/check/check-architecture.sh && python3 tests/entrypoints/test_architecture_checker.py && node scripts/check/check-web-boundaries.mjs` | 全部通过；`check-defaults` 检出 `ecommerce-outbound-1 — 80 sources`（仅依赖 `core`，零 `engineering`）；`check-architecture` 零违规；`web-boundaries` `core-to-domain 0, domain-to-core 0` |
+| 文档与 RPC 合同 | `python3 scripts/check/check-docs.py && python3 tests/entrypoints/test_docs_checker.py && python3 tests/entrypoints/rpc_contract_inventory.py` | 全部通过；8/8 文档测试、308 RPC 合同 |
+| 风格与编译守卫 | `./scripts/check/check-style.sh` | 全部通过：`rustfmt`、三套 `eslint`（core + `software-development` + `ecommerce-outbound` 零警告）、三套 `tsc` + 浏览器 `tsc`、`prettier --check`、`web` 生产构建、`cargo clippy --workspace --all-targets --locked -- -D warnings` |
+| Node 与 Python 单元测试 | `node --test tests/entrypoints/{ci_workflow_gate,configuration_query_cache,domain_sdk,domain_worker,ecommerce_outbound_handlers,web_boundaries}.mjs`；`python3 -m unittest discover -s tests/live -p 'test_*.py'` | Node 6 组 **31/31 通过**（含 `ecommerce_outbound_handlers.mjs` 5/5 覆盖全部 13 处理器与 3 验证器）；Python live **86/86 通过** |
+| 电商出库 Rust 端到端与协商 | `cargo test -p devdesk-adapters --features test-fixtures --test ecommerce_outbound --locked` | **2/2 通过**（零扩展安装、缺失处理器与缺失扩展组拒绝、三流程全链 `order -> sales-order -> shipment -> delivery-receipt`、真实 JS 处理器与 `domain.entities`、`needs_input`、Agent 调用领域工具、人工确认、短拣/异常门禁拒绝、返工、条件步骤 `skipped` 与零 `software-development`/零仓库反向验证） |
+| 核心与工作流回归 | `cargo test -p devdesk-core --locked && cargo test -p devdesk-adapters --features test-fixtures --test configured_workflows --locked` | `devdesk-core` **44/44 通过**；`configured_workflows` **108/108 通过**（验证内核两处条件步骤证据修复无回归） |
+| 正式 Host + Web Core 浏览器端到端 | `./web/node_modules/.bin/playwright test --config tests/browser/playwright.config.ts tests/browser/ecommerce-outbound/outbound.spec.ts tests/browser/kernel/` | **5/5 通过（18.4s）**：未安装软件开发包，仅安装 `ecommerce-outbound.zip`，覆盖三页面、仅标题创建/移除店铺项目、主数据录入、套件 `ConfigurationPage` 无工程假设、真实 `order-validate` 执行、流程取消与反向验证 |
+| 独立构建演练（仅 SDK 制品） | `./scripts/release/package.sh sdk` 后在 `/tmp` 隔离目录仅解压 SDK 制品并复制 `plugins/ecommerce-outbound`，执行 `eslint`、`tsc`、`build.py` 并 `cmp` 比对 | 全部通过；产出 89 文件、**76,641 字节**，与仓内 `target/web/ecommerce-outbound.zip` 逐字节一致 |
+
+### 执行中的发现（E-9 抽象缺口与修复）
+
+1. **已修复的内核缺陷 — 条件步骤合法 `skipped` 阻塞证据门禁**：`ecommerce-outbound.workflow-logistics-delivery:1` 的 `exception-review` 仅在 `tracking_timeline.has_exception == true` 时运行，正常无异常场景合法转为 `skipped`。原内核两处代码（`crates/core/src/platform_delivery.rs` 的 `operation_facts` 与 `crates/core/src/workflow_controls.rs` 的 `$completion` 证据校验）一律要求来源步骤为 `Completed`，导致无异常配送无法签收与完成。现已修复：仅当来源步骤声明了执行条件（`condition != Always`）且合法进入 `Skipped` 时跳过必需性检查并从 `facts` 省略，由领域验证器按业务事实裁决；无条件步骤仍严格要求 `Completed`。
+2. **已登记的三项待演进缺口**：
+   - **U11**：`WorkflowInstanceView` 仍位于 `plugins/software-development/web/src/`（携带 `sd-` 样式与 `feature_id`/`sourceRework` 假设），尚未进入 `@devdesk/web-kit`，电商出库当前以轻量视图运行；计划随 P4（M-5）对象化后统一提炼。
+   - **U12**：`rework_policies` 当前绑定带 `content_checks` 评审报告的 `workflow.rework.preview`，不支持由工具步骤的 `operation_evidence` 门禁拒绝直接触发策略返工；电商出库改用直接步骤返工 `workflow.step.rework`。
+   - **U13**：`devdesk-domain check` 尚缺三项 Host `domain.install` 校验的提前镜像（`contributions.json` `query.*` 需 `projection: true`、`permission_profile` `access` 枚举值、步骤 `harness_permission_ref.policy.tool_refs` 须为 Agent `capability.tools` 子集）。
+
+### 未验证范围
+
+- **E-8 真实模型验收**：未运行需要商业模型凭据与 Docker 实弹的端到端订单履约（按 PLAN R5 单列）。
+- 未在 GitHub Actions Linux runner 上运行更新后的 `.github/workflows/{domain-release,e2e,web}.yml`（本地已在 macOS 完整复现独立构建作业与自动化测试）。
+- `git push origin main` 因本机代理 `198.18.1.103` 关闭 SSH 22 端口未能推送，需由用户在网络/代理恢复后手动推送。

@@ -1,0 +1,33 @@
+{
+  "type": "delivery_type",
+  "identity": "ecommerce-outbound.delivery-dispatch-record",
+  "revision": 1,
+  "name": "发运记录",
+  "scope": "global",
+  "spec_refs": [
+    "ecommerce-outbound.spec-dispatch-record:1"
+  ],
+  "data": {
+    "format": "json",
+    "content_schema": {
+      "type": "object",
+      "required": [
+        "shipment_no",
+        "waybill_no",
+        "carrier_code",
+        "carrier_name",
+        "service_level",
+        "dispatched_at",
+        "promised_delivery_by",
+        "masked_recipient",
+        "package_count"
+      ]
+    },
+    "producer": {
+      "kind": "platform",
+      "tools": [
+        "ecommerce-outbound.logistics-dispatch"
+      ]
+    }
+  }
+}

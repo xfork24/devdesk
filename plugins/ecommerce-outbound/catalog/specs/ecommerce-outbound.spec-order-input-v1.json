@@ -1,0 +1,19 @@
+{
+  "type": "spec",
+  "identity": "ecommerce-outbound.spec-order-input",
+  "revision": 1,
+  "name": "原始订单输入规范",
+  "scope": "global",
+  "data": {
+    "schema_version": 3,
+    "body": "# 原始订单输入规范\n\n原始订单结构满足下单输入合同，包含订单号、客户信息、四级地址、商品行与金额。",
+    "checks": [
+      {
+        "key": "fact-completeness",
+        "name": "事实完整性",
+        "instructions": "原始订单结构满足下单输入合同，包含订单号、客户信息、四级地址、商品行与金额。",
+        "evidence_required": true
+      }
+    ]
+  }
+}

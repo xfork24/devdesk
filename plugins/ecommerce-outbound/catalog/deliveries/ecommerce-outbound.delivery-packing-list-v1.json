@@ -1,0 +1,30 @@
+{
+  "type": "delivery_type",
+  "identity": "ecommerce-outbound.delivery-packing-list",
+  "revision": 1,
+  "name": "装箱单",
+  "scope": "global",
+  "spec_refs": [
+    "ecommerce-outbound.spec-packing-list:1"
+  ],
+  "data": {
+    "format": "json",
+    "content_schema": {
+      "type": "object",
+      "required": [
+        "sales_order_no",
+        "warehouse_code",
+        "package_count",
+        "total_weight_kg",
+        "total_volume_cm3",
+        "packages"
+      ]
+    },
+    "producer": {
+      "kind": "platform",
+      "tools": [
+        "ecommerce-outbound.warehouse-pack"
+      ]
+    }
+  }
+}

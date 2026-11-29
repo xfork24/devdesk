@@ -1,0 +1,19 @@
+{
+  "type": "spec",
+  "identity": "ecommerce-outbound.spec-delivery-receipt",
+  "revision": 1,
+  "name": "签收凭证规范",
+  "scope": "global",
+  "data": {
+    "schema_version": 3,
+    "body": "# 签收凭证规范\n\n签收结果取值合法，凭证引用完整且与发运记录匹配。",
+    "checks": [
+      {
+        "key": "fact-completeness",
+        "name": "事实完整性",
+        "instructions": "签收结果取值合法，凭证引用完整且与发运记录匹配。",
+        "evidence_required": true
+      }
+    ]
+  }
+}

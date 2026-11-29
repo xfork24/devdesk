@@ -1,0 +1,11 @@
+{
+  "type": "skill",
+  "identity": "ecommerce-outbound.skill-carrier-selection",
+  "revision": 1,
+  "name": "承运商选择",
+  "scope": "global",
+  "data": {
+    "rules": [],
+    "body_file": "carrier-selection.md"
+  }
+}

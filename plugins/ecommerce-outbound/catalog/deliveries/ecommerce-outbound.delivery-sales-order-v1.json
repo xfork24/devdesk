@@ -1,0 +1,163 @@
+{
+  "type": "delivery_type",
+  "identity": "ecommerce-outbound.delivery-sales-order",
+  "revision": 1,
+  "name": "销售订单",
+  "scope": "global",
+  "spec_refs": [
+    "ecommerce-outbound.spec-sales-order:1"
+  ],
+  "data": {
+    "format": "json",
+    "content_schema": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "sales_order_no",
+        "order_number",
+        "customer_name",
+        "customer_phone",
+        "service_level",
+        "address",
+        "items",
+        "total_amount",
+        "promised_ship_by",
+        "accepted_at"
+      ],
+      "properties": {
+        "sales_order_no": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "order_number": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "customer_name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "customer_phone": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "service_level": {
+          "enum": [
+            "standard",
+            "express"
+          ]
+        },
+        "address": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "province",
+            "city",
+            "district",
+            "street"
+          ],
+          "properties": {
+            "province": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "city": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "district": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "street": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        },
+        "items": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 32,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "sku",
+              "name",
+              "quantity",
+              "reserved_qty",
+              "unit_price",
+              "weight_kg",
+              "volume_cm3",
+              "fragile"
+            ],
+            "properties": {
+              "sku": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 120
+              },
+              "quantity": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "reserved_qty": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "unit_price": {
+                "type": "number",
+                "minimum": 0
+              },
+              "weight_kg": {
+                "type": "number",
+                "minimum": 0
+              },
+              "volume_cm3": {
+                "type": "number",
+                "minimum": 0
+              },
+              "fragile": {
+                "type": "boolean"
+              }
+            }
+          }
+        },
+        "total_amount": {
+          "type": "number",
+          "minimum": 0
+        },
+        "promised_ship_by": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "accepted_at": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        }
+      }
+    },
+    "producer": {
+      "kind": "platform",
+      "tools": [
+        "ecommerce-outbound.order-accept"
+      ]
+    }
+  }
+}

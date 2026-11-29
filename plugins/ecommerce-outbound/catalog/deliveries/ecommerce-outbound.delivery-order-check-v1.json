@@ -1,0 +1,54 @@
+{
+  "type": "delivery_type",
+  "identity": "ecommerce-outbound.delivery-order-check",
+  "revision": 1,
+  "name": "订单校验结果",
+  "scope": "global",
+  "spec_refs": [
+    "ecommerce-outbound.spec-order-check:1"
+  ],
+  "data": {
+    "format": "json",
+    "content_schema": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "valid",
+        "status",
+        "order_number",
+        "computed_total",
+        "issues",
+        "stock_summary"
+      ],
+      "properties": {
+        "valid": {
+          "type": "boolean"
+        },
+        "status": {
+          "enum": [
+            "passed",
+            "issues_found"
+          ]
+        },
+        "order_number": {
+          "type": "string"
+        },
+        "computed_total": {
+          "type": "number"
+        },
+        "issues": {
+          "type": "array"
+        },
+        "stock_summary": {
+          "type": "array"
+        }
+      }
+    },
+    "producer": {
+      "kind": "platform",
+      "tools": [
+        "ecommerce-outbound.order-validate"
+      ]
+    }
+  }
+}

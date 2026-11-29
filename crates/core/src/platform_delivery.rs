@@ -320,8 +320,23 @@ impl Engine {
                 .steps
                 .iter()
                 .find(|step| step.step == evidence.source.step)
-                .filter(|step| step.status == StepExecutionStatus::Completed)
                 .ok_or_else(|| err("blocked", "证据要求的步骤尚未接纳"))?;
+            if execution.status == StepExecutionStatus::Skipped
+                && resources
+                    .instance
+                    .plan
+                    .document
+                    .steps
+                    .iter()
+                    .find(|step| step.key == evidence.source.step)
+                    .is_some_and(|step| step.condition != CompletionRule::Always)
+            {
+                continue;
+            }
+            require(
+                execution.status == StepExecutionStatus::Completed,
+                "证据要求的步骤尚未接纳",
+            )?;
             let result = selected
                 .facts
                 .value(&evidence.source)

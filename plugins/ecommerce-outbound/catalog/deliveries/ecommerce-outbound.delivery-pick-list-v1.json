@@ -1,0 +1,16 @@
+{
+  "type": "delivery_type",
+  "identity": "ecommerce-outbound.delivery-pick-list",
+  "revision": 1,
+  "name": "拣货单",
+  "scope": "global",
+  "spec_refs": [
+    "ecommerce-outbound.spec-pick-list:1"
+  ],
+  "data": {
+    "format": "markdown",
+    "producer": {
+      "kind": "agent"
+    }
+  }
+}

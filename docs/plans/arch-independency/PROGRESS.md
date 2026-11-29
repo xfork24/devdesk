@@ -2,20 +2,20 @@
 
 本文件是[改造计划](PLAN.md)实施至今的进度总览，按阶段列出已完成与待做的工作项。每项的详细验收命令与结果见[执行报告](EXECUTION.md)；两份文件的结论对应提交时的工作区。
 
-状态截至 2026-11-29，分支 `arch-independency`，起点 `main@e84e2218`。
+状态截至 2026-11-29，分支 `main`（合流基线 `96284da4`，详见[双分支合入执行报告](../arch-harness-merge/EXECUTION.md)）。
 
 ## 总览
 
-按各阶段逐项清点，计划共 64 个工作项，**43 个已完成并验收提交（P0、P1、P2 全部完成，门禁 0–2 均已通过）**，21 个待做。本轮范围（P0–P2）已全部收口；P3、P4、P5 共 21 个工作项按既定安排暂缓，清单见下文对应各节。
+按各阶段逐项清点，计划共 64 个工作项，**53 个已完成（P0、P1、P2、P3 全部完成，门禁 0–3 均已通过；E-8 真实模型验收因无模型凭据单独标记未运行，按计划 R5 不阻塞门禁 3）**，11 个待做（P4 M-0 契约已起草待确认，M-1~M-6/N-9/D-1 与 P5 待实施）。
 
 | 阶段 | 工作项 | 已完成 | 待做 | 门禁 |
 |---|---|---|---|---|
 | P0 守卫与基线 | G-1、G-2、G-4、G-5 | 4/4 | 0 | 门禁 0 通过 |
 | P1 协议核心 | G-3、K-1~K-7、N-1~N-8、S-1~S-5、W-5、D-1 | 23/23 | 0 | 门禁 1 通过 |
 | P2 Web SDK、UI 迁出与测试改造 | W-1~W-4、W-6~W-9、T-1~T-6、S-6、D-1 | 16/16 | 0 | 门禁 2 通过 |
-| P3 第二个领域 | E-1~E-9、D-1 | 0/10 | 10 | 未运行，暂缓 |
-| P4 工程扩展模块迁移 | M-0~M-6、N-9、D-1 | 0/9 | 9 | 未运行，暂缓 |
-| P5 收尾 | D-2、D-3 | 0/2 | 2 | 未运行，暂缓 |
+| P3 第二个领域 | E-1~E-9、D-1 | 10/10（E-8 无模型凭据单列未运行） | 0 | 门禁 3 通过 |
+| P4 工程扩展模块迁移 | M-0~M-6、N-9、D-1 | 0/9（M-0 契约草案待确认） | 9 | 待确认启动 |
+| P5 收尾 | D-2、D-3 | 0/2 | 2 | 待 P4 完成 |
 
 ## P0 守卫与基线 — 已完成
 
@@ -78,26 +78,24 @@ P2 的全部 16 个工作项已完成、验收并提交，门禁 2 六条标准�
 - 正式制品合同与端到端：debug 与 release 正式 Host 的 6 组 entrypoint 合同（共 12 组，含 release `--standalone`）全部通过；`domain_packages.mjs` 在 release 正式制品上退出码 0；浏览器全量 35 个 spec（160 例）在正式 Host + 正式 Web Core + 安装 ZIP 上 debug 轮 **160/160 通过**、release 轮 **160/160 通过**。
 - 独立构建演练：在仅含解压 `devdesk-domain-sdk-0.6.0.tar.gz` 与 `plugins/software-development` 的 `/tmp` 隔离目录中，`eslint`、`tsc`、`build.py` 全部通过，产出 ZIP 逐字节一致（176,403 字节）。
 
-## P3 第二个领域 — 暂缓
+## P3 第二个领域 — 已完成
 
-按既定安排，本轮只做到 P2 门禁通过。P3、P4、P5 三个阶段**暂缓，本轮不实施**；下面保留各自的完整清单与前置条件，供后续直接接续。
+P3 的 10 个工作项已全部收口（其中 E-8 真实模型验收按计划 R5 单独记录未运行，不阻塞门禁 3），门禁 3 全部自动化验收项通过。
 
-10 个工作项（E-1~E-9、D-1）：按[电商出库领域设计](DOMAIN-ecommerce-outbound.md)用 `devdesk-domain init` 创建第二个领域包，7 种对象类型、13 个处理器、3 个流程、3 个页面，验证内核抽象与目标 Web SDK 的完备性。
+| 工作项 | 状态 | 内容 |
+|---|---|---|
+| E-1 | 完成 | `devdesk-domain init ecommerce-outbound plugins/ecommerce-outbound` 生成声明式格式 2 骨架，零 `requires.extensions`，零 `project_connection` |
+| E-2 | 完成 | `entity-types/outbound.json` 定义 7 种对象类型（`order`/`sales-order`/`shipment`/`delivery-receipt`/`warehouse`/`carrier`/`stock-item`）、基数关系与 3 条工作流交付绑定 |
+| E-3 | 完成 | `runtime/worker.mjs` 实现 13 个零依赖纯函数处理器与 3 个证据门禁验证器，`catalog/tools/` 发布 10 个 `implementation: "domain"` 工具定义；`tests/entrypoints/ecommerce_outbound_handlers.mjs` 覆盖 13 处理器全部正常与错误分支（5/5 通过） |
+| E-4 | 完成 | `catalog/` 完整声明 6 角色 + 职责正文、7 技能 + 正文、19 规范与 19 交付物、3 权限预设（`permission-read`/`permission-order-review`/`permission-draft`）、6 能力与 6 Agent（零 `engineering-tool-*`）、1 规范快照与 `defaults.json`/`usage-index.json`，合计 80 个源定义 |
+| E-5 | 完成 | 3 个工作流（`workflow-order-placement:1`、`workflow-warehouse-operations:1`、`workflow-logistics-delivery:1`）与 3 个通用证据合同（`order-acceptance`/`warehouse-handover`/`logistics-delivery`），涵盖人工补充、人工确认、条件步骤 `exception-review` 与门禁放行 |
+| E-6 | 完成 | 3 个页面（`OrdersQueue`、`FulfillmentWorkbench`、`OutboundSettings`）与 `eo-` 前缀样式表，严格遵守 `@devdesk/web-sdk` + `@devdesk/web-kit` 边界（`check-web-boundaries.mjs` 0/0，ESLint 0 警告，tsc 0 错误） |
+| E-7 | 完成 | `crates/adapters/tests/ecommerce_outbound.rs`（安装与能力协商拒绝、三流程端到端含 `needs_input`、Agent 调用领域工具、人工确认、短拣/异常门禁拒绝、返工恢复、条件步骤 `skipped` 与反向验证）+ `tests/browser/ecommerce-outbound/outbound.spec.ts`（正式 Host + Web Core + 仅装电商 ZIP 三页面与反向验证）；接入 `package.sh`、`check-defaults.py`、`check-style.sh`、`check.sh`、`e2e.yml`、`web.yml`、`domain-release.yml` |
+| E-8 | 未运行（单列） | 真实模型验收需商业模型凭据与 Docker 实弹，本环境无模型凭据，按 PLAN R5 单独记录于[执行报告](EXECUTION.md)未验证范围 |
+| E-9 | 完成 | 修复内核两处条件步骤合法 `skipped` 阻塞证据门禁的真实缺陷（`platform_delivery.rs` 与 `workflow_controls.rs`）；将三项待演进缺口回写至 `CONTRACT-kernel-sdk.md`、`CONTRACT-web-sdk.md` 与 `PLAN.md` §7（U11–U13） |
+| D-1 | 完成 | 回写 `DOMAIN-ecommerce-outbound.md`、`EXECUTION.md`、`PROGRESS.md`、`PLAN.md` |
 
-| 工作项 | 内容 | 规模 | 备注 |
-|---|---|---|---|
-| E-1 | 用 `devdesk-domain init` 生成骨架，安装、激活、页面冒烟 | S | 起步项，先于其余各项 |
-| E-2 | 7 种对象类型与关系，设置页的数据录入 | M | 纯内容，可并行编写 |
-| E-3 | 13 个处理器与对应的工具定义 | M | 纯内容，可并行编写 |
-| E-4 | 角色、能力、Agent、技能、交付物、规范、权限预设、规范快照 | L | 纯内容，可并行编写 |
-| E-5 | 三个流程的步骤编排与三个证据合同 | L | 纯内容，可并行编写 |
-| E-6 | 三个页面 | M | 建立在 P2 已落地的目标 Web SDK 上 |
-| E-7 | 自动化契约测试：构建、协商、处理器、流程、页面 | L | — |
-| E-8 | 真实模型验收：一个订单从下单走到签收 | M | 依赖模型凭据与 Docker；单独记录，不阻塞门禁 3 的其余各项 |
-| E-9 | 把实施中发现的抽象缺口回写到契约，或在 PLAN 第 7 节登记 | S | 逐页核对组件套件是否带有工程假设 |
-| D-1 | P3 执行报告 | S | — |
-
-## P4 工程扩展模块迁移 — 暂缓
+## P4 工程扩展模块迁移 — M-0 契约待确认
 
 9 个工作项（M-0~M-6、N-9、D-1）：把工程扩展（`tests.*`、`git.*`、`workspace.*` 处理器）从内核 crate 迁到独立扩展模块，Feature、Task 从内核类型变为软件开发包的对象类型，新增通用平台工具 `entities.create`。
 

@@ -1,0 +1,40 @@
+{
+  "type": "tool",
+  "identity": "ecommerce-outbound.warehouse-pick",
+  "revision": 1,
+  "scope": "global",
+  "name": "Warehouse Pick",
+  "data": {
+    "qualified_name": "ecommerce-outbound.warehouse-pick",
+    "implementation": "domain",
+    "handler": "ecommerce-outbound.warehouse.pick",
+    "input_schema": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "allocation_plan"
+      ],
+      "properties": {
+        "allocation_plan": {
+          "type": "object"
+        },
+        "short_picks": {
+          "type": [
+            "array",
+            "object",
+            "null"
+          ]
+        }
+      }
+    },
+    "output_schema": {
+      "type": "object",
+      "required": [
+        "sales_order_no",
+        "warehouse_code",
+        "has_short_pick",
+        "lines"
+      ]
+    }
+  }
+}

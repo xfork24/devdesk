@@ -59,9 +59,13 @@ jobs:
           name: domain-sdk
           path: dist/devdesk-domain-sdk-*.tar.gz*
 
-  # Build independence: the complete package (runtime + catalog + Web UI) is built from
-  # the SDK artifact and the domain directory alone. The checkout carries nothing else.
+  # Build independence: each complete package (runtime + catalog + Web UI) is built from
+  # the SDK artifact and its domain directory alone. The checkout carries nothing else.
   independent-build:
+    strategy:
+      fail-fast: false
+      matrix:
+        domain: [software-development, ecommerce-outbound]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     needs: domain-sdk
@@ -76,21 +80,21 @@ jobs:
           path: sdk-artifact
       - uses: actions/checkout@v5
         with:
-          sparse-checkout: plugins/software-development
+          sparse-checkout: plugins/${{ matrix.domain }}
           persist-credentials: false
       - name: Build the complete domain archive from the SDK artifact and domain directory alone
         run: |
           mkdir -p sdk/domain
           tar -C sdk/domain -xzf sdk-artifact/devdesk-domain-sdk-*.tar.gz --strip-components 1
-          npm --prefix plugins/software-development/web install
-          DEVDESK_SDK="$PWD/sdk/domain" npm --prefix plugins/software-development/web run lint
-          npm --prefix plugins/software-development/web run typecheck
+          npm --prefix plugins/${{ matrix.domain }}/web install
+          DEVDESK_SDK="$PWD/sdk/domain" npm --prefix plugins/${{ matrix.domain }}/web run lint
+          npm --prefix plugins/${{ matrix.domain }}/web run typecheck
           DEVDESK_SDK="$PWD/sdk/domain" \
-            python3 plugins/software-development/build.py software-development.zip
+            python3 plugins/${{ matrix.domain }}/build.py ${{ matrix.domain }}.zip
       - uses: actions/upload-artifact@v4
         with:
-          name: independent-domain-archive
-          path: software-development.zip
+          name: independent-domain-archive-${{ matrix.domain }}
+          path: ${{ matrix.domain }}.zip
 
   workbench:
     runs-on: ubuntu-latest

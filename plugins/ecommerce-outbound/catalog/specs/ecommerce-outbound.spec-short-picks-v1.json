@@ -1,0 +1,19 @@
+{
+  "type": "spec",
+  "identity": "ecommerce-outbound.spec-short-picks",
+  "revision": 1,
+  "name": "短拣补充记录规范",
+  "scope": "global",
+  "data": {
+    "schema_version": 3,
+    "body": "# 短拣补充记录规范\n\n记录人工补充的短拣数量，无短拣时 items 为空数组。",
+    "checks": [
+      {
+        "key": "fact-completeness",
+        "name": "事实完整性",
+        "instructions": "记录人工补充的短拣数量，无短拣时 items 为空数组。",
+        "evidence_required": true
+      }
+    ]
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "type": "spec",
+  "identity": "ecommerce-outbound.spec-scan-events",
+  "revision": 1,
+  "name": "在途扫描事件规范",
+  "scope": "global",
+  "data": {
+    "schema_version": 3,
+    "body": "# 在途扫描事件规范\n\n扫描事件按时间有序排列，状态取值合法。",
+    "checks": [
+      {
+        "key": "fact-completeness",
+        "name": "事实完整性",
+        "instructions": "扫描事件按时间有序排列，状态取值合法。",
+        "evidence_required": true
+      }
+    ]
+  }
+}

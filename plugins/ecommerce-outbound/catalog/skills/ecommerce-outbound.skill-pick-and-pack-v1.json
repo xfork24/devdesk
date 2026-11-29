@@ -1,0 +1,11 @@
+{
+  "type": "skill",
+  "identity": "ecommerce-outbound.skill-pick-and-pack",
+  "revision": 1,
+  "name": "拣货与包装",
+  "scope": "global",
+  "data": {
+    "rules": [],
+    "body_file": "pick-and-pack.md"
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "type": "standard",
+  "identity": "ecommerce-outbound.standard-outbound-fulfillment",
+  "revision": 1,
+  "name": "电商出库履约规范",
+  "scope": "global",
+  "root_workflow_refs": [
+    "ecommerce-outbound.workflow-order-placement:1",
+    "ecommerce-outbound.workflow-warehouse-operations:1",
+    "ecommerce-outbound.workflow-logistics-delivery:1"
+  ],
+  "default_workflow_ref": "ecommerce-outbound.workflow-order-placement:1",
+  "data": {
+    "schema_version": 4
+  }
+}

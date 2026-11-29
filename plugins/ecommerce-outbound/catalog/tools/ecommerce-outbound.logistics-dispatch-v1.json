@@ -1,0 +1,42 @@
+{
+  "type": "tool",
+  "identity": "ecommerce-outbound.logistics-dispatch",
+  "revision": 1,
+  "scope": "global",
+  "name": "Logistics Dispatch",
+  "data": {
+    "qualified_name": "ecommerce-outbound.logistics-dispatch",
+    "implementation": "domain",
+    "handler": "ecommerce-outbound.logistics.dispatch",
+    "input_schema": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "shipment",
+        "carrier_plan"
+      ],
+      "properties": {
+        "shipment": {
+          "type": "object"
+        },
+        "carrier_plan": {
+          "type": "object"
+        }
+      }
+    },
+    "output_schema": {
+      "type": "object",
+      "required": [
+        "shipment_no",
+        "waybill_no",
+        "carrier_code",
+        "carrier_name",
+        "service_level",
+        "dispatched_at",
+        "promised_delivery_by",
+        "masked_recipient",
+        "package_count"
+      ]
+    }
+  }
+}

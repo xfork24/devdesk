@@ -1,0 +1,11 @@
+{
+  "type": "skill",
+  "identity": "ecommerce-outbound.skill-exception-handling",
+  "revision": 1,
+  "name": "异常处理",
+  "scope": "global",
+  "data": {
+    "rules": [],
+    "body_file": "exception-handling.md"
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "type": "spec",
+  "identity": "ecommerce-outbound.spec-corrected-order",
+  "revision": 1,
+  "name": "更正后的订单规范",
+  "scope": "global",
+  "data": {
+    "schema_version": 3,
+    "body": "# 更正后的订单规范\n\n仅改动需要更正的订单字段并列出改动说明；无需更正时标记 changed 为 false。",
+    "checks": [
+      {
+        "key": "fact-completeness",
+        "name": "事实完整性",
+        "instructions": "仅改动需要更正的订单字段并列出改动说明；无需更正时标记 changed 为 false。",
+        "evidence_required": true
+      }
+    ]
+  }
+}

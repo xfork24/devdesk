@@ -9,8 +9,8 @@
     "test:e2e": "cd .. && playwright test --config tests/browser/playwright.config.ts",
     "lint": "cd .. && eslint --config web/eslint.config.js web tests/browser --max-warnings 0",
     "lint:fix": "cd .. && eslint --config web/eslint.config.js web tests/browser --fix",
-    "format": "prettier --write . ../plugins/software-development/web ../tests/browser",
-    "format:check": "prettier --check . ../plugins/software-development/web ../tests/browser",
+    "format": "prettier --write . ../plugins/software-development/web ../plugins/ecommerce-outbound/web ../tests/browser",
+    "format:check": "prettier --check . ../plugins/software-development/web ../plugins/ecommerce-outbound/web ../tests/browser",
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p ../tests/browser/tsconfig.json"
   },
   "dependencies": {

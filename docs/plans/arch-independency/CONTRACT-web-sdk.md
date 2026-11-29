@@ -2,8 +2,8 @@
 
 | 项 | 内容 |
 |---|---|
-| 状态 | **P2 已实施（`sdk: 1`、`kit: "0.6"`）**。本文仍留在计划目录，待 P3/P4 核验完抽象缺口后于 P5（D-2）迁入正式设计文档 |
-| 日期 | 2026-11-26（P2 回写于 2026-11-29） |
+| 状态 | **P2 已实施、P3 已跨领域核验（`sdk: 1`、`kit: "0.6"`）**。本文仍留在计划目录，待 P4 完成后于 P5（D-2）迁入正式设计文档 |
+| 日期 | 2026-11-26（P2/P3 回写于 2026-11-29） |
 | 所属计划 | [架构独立性改造](PLAN.md) |
 | 改造前的事实 | [Web 嵌入基线](BASELINE-web-embedding.md) |
 
@@ -256,6 +256,8 @@ SDK 的绝对运行时路径由 `createDomainConfig({ basePath })` 的参数决�
 ## 10. 实施落地与遗留项
 
 - 52 个共享模块已完成拆分并归位：28 个软件开发专有文件迁入 `plugins/software-development/web/src/`，其余按外壳契约归入 `web/src/sdk/` 或按通用内核 UI 归入 `web/src/kit/`（详见[执行报告](EXECUTION.md) P2 一节）。
-- 首批 `--devdesk-` 设计令牌已落地于 `web/src/core/style.css` 与本文第 5 节。
-- `ProjectSelector` 中“新建项目”的领域自定义入口形态：P2 中软件开发包已接入 `ProjectSelector` 插槽，无仓库/非 Git 领域（如电商出库）的标题式新建入口将在 P3（E-6/E-9）中进一步核验。
+- 首批 `--devdesk-` 设计令牌已落地于 `web/src/core/style.css` 与本文第 5 节，并在电商出库样式 `plugins/ecommerce-outbound/ui/web/outbound.css`（前缀 `eo-`）中直接复用。
+- **P3（E-6/E-9）跨领域核验结论**：
+  - `DomainLayout`、`ProjectSelector`（标题式新建店铺项目）、`DomainStorageSection`、`DomainProjectActions`、`CoreLinks`、`ConfigurationPage`（`group="processes"`）、`MarkdownPreview` 均已在未安装 `software-development`、无仓库接入的电商出库工作台上端到端通过，未发现工程假设。
+  - **登记缺口（`WorkflowInstanceView` 暂未提炼到 `@devdesk/web-kit`）**：本文第 2 节示例列出的 `WorkflowInstanceView` 目前仍位于 `plugins/software-development/web/src/WorkflowInstanceView.tsx`（含 `sd-` 样式与 `feature_id`/`sourceRework` 等软件开发专有逻辑），尚未由 `@devdesk/web-kit` 导出；电商出库的 `FulfillmentWorkbench` 当前直接基于 `query.domain.workflow`、`workflow.step.confirm`、`workflow.step.input`、`workflow.cancel` 提供轻量工作流视图。已登记到 [PLAN.md](PLAN.md) 第 7 节（U11），待 P4 将 `Feature`/`Task` 转为领域对象后统一提炼到 `@devdesk/web-kit`。
 - 组件套件（`@devdesk/web-kit`）首版仅对仓库内领域承诺；且 `web/src/kit/` 内部部分历史配置编辑器仍直接读写 `location.search` / `history`，以及外壳仍保留核心层 Git 读查询入口，需在 P3/P4 中核对并收口。

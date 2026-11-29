@@ -1,0 +1,47 @@
+[
+  {
+    "id": "ecommerce-outbound.orders",
+    "title": "订单与出库队列",
+    "kind": "page",
+    "context": "project",
+    "projection": true,
+    "query": "query.domain.entities",
+    "inputs": [
+      { "key": "project_id", "label": "店铺项目 ID" }
+    ],
+    "fields": [
+      { "key": "items", "label": "履约对象队列" },
+      { "key": "next_cursor", "label": "下一页游标" }
+    ]
+  },
+  {
+    "id": "ecommerce-outbound.fulfillment",
+    "title": "履约工作台",
+    "kind": "page",
+    "context": "project",
+    "projection": true,
+    "query": "query.domain.workflow",
+    "inputs": [
+      { "key": "project_id", "label": "店铺项目 ID" },
+      { "key": "execution_id", "label": "流程实例 ID" }
+    ],
+    "fields": [
+      { "key": "record", "label": "流程状态" },
+      { "key": "domain_submission", "label": "产物交付" }
+    ]
+  },
+  {
+    "id": "ecommerce-outbound.settings",
+    "title": "出库设置",
+    "kind": "page",
+    "context": "project",
+    "projection": true,
+    "query": "query.domain.entities",
+    "inputs": [
+      { "key": "project_id", "label": "店铺项目 ID" }
+    ],
+    "fields": [
+      { "key": "items", "label": "仓库、承运商与库存商品" }
+    ]
+  }
+]

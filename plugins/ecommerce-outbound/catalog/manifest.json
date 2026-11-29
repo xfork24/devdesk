@@ -1,0 +1,113 @@
+{
+  "schema_version": 1,
+  "bundle_version": "ecommerce-outbound-1",
+  "usage_index": "usage-index.json",
+  "defaults": "defaults.json",
+  "types": {
+    "role": [
+      "roles/ecommerce-outbound.role-order-reviewer-v1.json",
+      "roles/ecommerce-outbound.role-warehouse-planner-v1.json",
+      "roles/ecommerce-outbound.role-qc-inspector-v1.json",
+      "roles/ecommerce-outbound.role-logistics-planner-v1.json",
+      "roles/ecommerce-outbound.role-exception-handler-v1.json",
+      "roles/ecommerce-outbound.role-outbound-manager-v1.json"
+    ],
+    "skill": [
+      "skills/ecommerce-outbound.skill-order-review-v1.json",
+      "skills/ecommerce-outbound.skill-inventory-allocation-v1.json",
+      "skills/ecommerce-outbound.skill-pick-and-pack-v1.json",
+      "skills/ecommerce-outbound.skill-quality-check-v1.json",
+      "skills/ecommerce-outbound.skill-carrier-selection-v1.json",
+      "skills/ecommerce-outbound.skill-exception-handling-v1.json",
+      "skills/ecommerce-outbound.skill-workflow-coordination-v1.json"
+    ],
+    "spec": [
+      "specs/ecommerce-outbound.spec-order-input-v1.json",
+      "specs/ecommerce-outbound.spec-order-check-v1.json",
+      "specs/ecommerce-outbound.spec-order-review-v1.json",
+      "specs/ecommerce-outbound.spec-corrected-order-v1.json",
+      "specs/ecommerce-outbound.spec-sales-order-v1.json",
+      "specs/ecommerce-outbound.spec-allocation-plan-v1.json",
+      "specs/ecommerce-outbound.spec-pick-list-v1.json",
+      "specs/ecommerce-outbound.spec-short-picks-v1.json",
+      "specs/ecommerce-outbound.spec-pick-record-v1.json",
+      "specs/ecommerce-outbound.spec-packing-list-v1.json",
+      "specs/ecommerce-outbound.spec-qc-report-v1.json",
+      "specs/ecommerce-outbound.spec-shipment-v1.json",
+      "specs/ecommerce-outbound.spec-carrier-plan-v1.json",
+      "specs/ecommerce-outbound.spec-dispatch-plan-v1.json",
+      "specs/ecommerce-outbound.spec-dispatch-record-v1.json",
+      "specs/ecommerce-outbound.spec-scan-events-v1.json",
+      "specs/ecommerce-outbound.spec-tracking-timeline-v1.json",
+      "specs/ecommerce-outbound.spec-exception-report-v1.json",
+      "specs/ecommerce-outbound.spec-delivery-receipt-v1.json"
+    ],
+    "standard": [
+      "standards/ecommerce-outbound.standard-outbound-fulfillment-v1.json"
+    ],
+    "workflow": [
+      "workflows/ecommerce-outbound.workflow-order-placement-v1.json",
+      "workflows/ecommerce-outbound.workflow-warehouse-operations-v1.json",
+      "workflows/ecommerce-outbound.workflow-logistics-delivery-v1.json"
+    ],
+    "delivery_type": [
+      "deliveries/ecommerce-outbound.delivery-order-input-v1.json",
+      "deliveries/ecommerce-outbound.delivery-order-check-v1.json",
+      "deliveries/ecommerce-outbound.delivery-order-review-v1.json",
+      "deliveries/ecommerce-outbound.delivery-corrected-order-v1.json",
+      "deliveries/ecommerce-outbound.delivery-sales-order-v1.json",
+      "deliveries/ecommerce-outbound.delivery-allocation-plan-v1.json",
+      "deliveries/ecommerce-outbound.delivery-pick-list-v1.json",
+      "deliveries/ecommerce-outbound.delivery-short-picks-v1.json",
+      "deliveries/ecommerce-outbound.delivery-pick-record-v1.json",
+      "deliveries/ecommerce-outbound.delivery-packing-list-v1.json",
+      "deliveries/ecommerce-outbound.delivery-qc-report-v1.json",
+      "deliveries/ecommerce-outbound.delivery-shipment-v1.json",
+      "deliveries/ecommerce-outbound.delivery-carrier-plan-v1.json",
+      "deliveries/ecommerce-outbound.delivery-dispatch-plan-v1.json",
+      "deliveries/ecommerce-outbound.delivery-dispatch-record-v1.json",
+      "deliveries/ecommerce-outbound.delivery-scan-events-v1.json",
+      "deliveries/ecommerce-outbound.delivery-tracking-timeline-v1.json",
+      "deliveries/ecommerce-outbound.delivery-exception-report-v1.json",
+      "deliveries/ecommerce-outbound.delivery-delivery-receipt-v1.json"
+    ],
+    "capability": [
+      "capabilities/ecommerce-outbound.capability-order-reviewer-v1.json",
+      "capabilities/ecommerce-outbound.capability-warehouse-planner-v1.json",
+      "capabilities/ecommerce-outbound.capability-qc-inspector-v1.json",
+      "capabilities/ecommerce-outbound.capability-logistics-planner-v1.json",
+      "capabilities/ecommerce-outbound.capability-exception-handler-v1.json",
+      "capabilities/ecommerce-outbound.capability-outbound-manager-v1.json"
+    ],
+    "agent": [
+      "agents/ecommerce-outbound.agent-order-reviewer-v1.json",
+      "agents/ecommerce-outbound.agent-warehouse-planner-v1.json",
+      "agents/ecommerce-outbound.agent-qc-inspector-v1.json",
+      "agents/ecommerce-outbound.agent-logistics-planner-v1.json",
+      "agents/ecommerce-outbound.agent-exception-handler-v1.json",
+      "agents/ecommerce-outbound.agent-outbound-manager-v1.json"
+    ],
+    "model": [],
+    "harness": [],
+    "sandbox": [],
+    "tool": [
+      "tools/ecommerce-outbound.order-validate-v1.json",
+      "tools/ecommerce-outbound.order-accept-v1.json",
+      "tools/ecommerce-outbound.warehouse-allocate-v1.json",
+      "tools/ecommerce-outbound.warehouse-pick-v1.json",
+      "tools/ecommerce-outbound.warehouse-pack-v1.json",
+      "tools/ecommerce-outbound.warehouse-handover-v1.json",
+      "tools/ecommerce-outbound.logistics-select-carrier-v1.json",
+      "tools/ecommerce-outbound.logistics-dispatch-v1.json",
+      "tools/ecommerce-outbound.logistics-track-v1.json",
+      "tools/ecommerce-outbound.logistics-deliver-v1.json"
+    ],
+    "permission_profile": [
+      "permissions/profiles/ecommerce-outbound.permission-read-v1.json",
+      "permissions/profiles/ecommerce-outbound.permission-order-review-v1.json",
+      "permissions/profiles/ecommerce-outbound.permission-draft-v1.json"
+    ],
+    "model_provider": [],
+    "model_catalog": []
+  }
+}

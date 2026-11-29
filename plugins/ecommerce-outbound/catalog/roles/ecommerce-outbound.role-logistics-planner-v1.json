@@ -1,0 +1,10 @@
+{
+  "type": "role",
+  "identity": "ecommerce-outbound.role-logistics-planner",
+  "revision": 1,
+  "name": "物流专员",
+  "scope": "global",
+  "data": {
+    "instructions_file": "logistics-planner.md"
+  }
+}

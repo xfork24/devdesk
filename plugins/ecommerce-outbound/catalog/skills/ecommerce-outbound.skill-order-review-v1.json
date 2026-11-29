@@ -1,0 +1,11 @@
+{
+  "type": "skill",
+  "identity": "ecommerce-outbound.skill-order-review",
+  "revision": 1,
+  "name": "订单审核",
+  "scope": "global",
+  "data": {
+    "rules": [],
+    "body_file": "order-review.md"
+  }
+}

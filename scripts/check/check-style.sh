@@ -9,8 +9,10 @@ cd "$(dirname "$0")/../.."
 cargo fmt --all -- --check
 npm --prefix web run lint
 npm --prefix plugins/software-development/web run lint
+npm --prefix plugins/ecommerce-outbound/web run lint
 npm --prefix web run typecheck
 npm --prefix plugins/software-development/web run typecheck
+npm --prefix plugins/ecommerce-outbound/web run typecheck
 npm --prefix web run format:check
 npm --prefix web run build
 cargo clippy --workspace --all-targets --locked -- -D warnings

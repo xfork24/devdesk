@@ -1,0 +1,479 @@
+{
+  "type": "workflow",
+  "identity": "ecommerce-outbound.workflow-logistics-delivery",
+  "revision": 1,
+  "name": "物流配送流程",
+  "scope": "global",
+  "data": {
+    "schema_version": 6,
+    "orchestrator_role_ref": "ecommerce-outbound.role-outbound-manager:1",
+    "stages": [
+      {
+        "key": "assign",
+        "name": "分派",
+        "description": "选择承运商并制定发运计划。"
+      },
+      {
+        "key": "transit",
+        "name": "在途",
+        "description": "发运出单、采集扫描事件并计算在途时间线。"
+      },
+      {
+        "key": "exception",
+        "name": "异常",
+        "description": "仅在在途标记异常或超时时执行异常处理。"
+      },
+      {
+        "key": "deliver",
+        "name": "签收",
+        "description": "经门禁放行后生成签收凭证并经人工确认。"
+      }
+    ],
+    "inputs": {
+      "shipment": {
+        "delivery_ref": "ecommerce-outbound.delivery-shipment:1"
+      }
+    },
+    "steps": [
+      {
+        "key": "select-carrier",
+        "name": "选择承运商",
+        "stage": "assign",
+        "dependencies": [],
+        "inputs": {
+          "shipment": {
+            "type": "source",
+            "source": {
+              "step": "$input",
+              "port": "shipment",
+              "pointer": ""
+            }
+          }
+        },
+        "outputs": {
+          "carrier_plan": {
+            "delivery_ref": "ecommerce-outbound.delivery-carrier-plan:1"
+          }
+        },
+        "executor": {
+          "type": "tool",
+          "tool_ref": "ecommerce-outbound.logistics-select-carrier:1",
+          "arguments": {
+            "shipment": {
+              "type": "source",
+              "source": {
+                "step": "$input",
+                "port": "shipment",
+                "pointer": ""
+              }
+            }
+          },
+          "output_mapping": {
+            "carrier_plan": ""
+          }
+        }
+      },
+      {
+        "key": "dispatch-plan",
+        "name": "制定发运计划",
+        "stage": "assign",
+        "dependencies": [
+          "select-carrier"
+        ],
+        "harness_permission_ref": "ecommerce-outbound.permission-draft:1",
+        "required_skill_refs": [
+          "ecommerce-outbound.skill-carrier-selection:1",
+          "ecommerce-outbound.skill-workflow-coordination:1"
+        ],
+        "spec_refs": [
+          "ecommerce-outbound.spec-dispatch-plan:1"
+        ],
+        "inputs": {
+          "shipment": {
+            "type": "source",
+            "source": {
+              "step": "$input",
+              "port": "shipment",
+              "pointer": ""
+            }
+          },
+          "carrier_plan": {
+            "type": "source",
+            "source": {
+              "step": "select-carrier",
+              "port": "carrier_plan",
+              "pointer": ""
+            }
+          }
+        },
+        "outputs": {
+          "dispatch_plan": {
+            "delivery_ref": "ecommerce-outbound.delivery-dispatch-plan:1"
+          }
+        },
+        "executor": {
+          "type": "agent",
+          "role_ref": "ecommerce-outbound.role-logistics-planner:1"
+        },
+        "task_instructions": "依据 shipment 与 carrier_plan 制定发运计划 dispatch_plan，说明中转节点、时效风险与注意事项。",
+        "budget": {
+          "max_turns": 8,
+          "timeout_seconds": 300,
+          "retry_limit": 2
+        }
+      },
+      {
+        "key": "dispatch",
+        "name": "发运出单",
+        "stage": "transit",
+        "dependencies": [
+          "dispatch-plan"
+        ],
+        "inputs": {
+          "shipment": {
+            "type": "source",
+            "source": {
+              "step": "$input",
+              "port": "shipment",
+              "pointer": ""
+            }
+          },
+          "carrier_plan": {
+            "type": "source",
+            "source": {
+              "step": "select-carrier",
+              "port": "carrier_plan",
+              "pointer": ""
+            }
+          }
+        },
+        "outputs": {
+          "dispatch_record": {
+            "delivery_ref": "ecommerce-outbound.delivery-dispatch-record:1"
+          }
+        },
+        "executor": {
+          "type": "tool",
+          "tool_ref": "ecommerce-outbound.logistics-dispatch:1",
+          "arguments": {
+            "shipment": {
+              "type": "source",
+              "source": {
+                "step": "$input",
+                "port": "shipment",
+                "pointer": ""
+              }
+            },
+            "carrier_plan": {
+              "type": "source",
+              "source": {
+                "step": "select-carrier",
+                "port": "carrier_plan",
+                "pointer": ""
+              }
+            }
+          },
+          "output_mapping": {
+            "dispatch_record": ""
+          }
+        }
+      },
+      {
+        "key": "scan",
+        "name": "整理在途扫描事件",
+        "stage": "transit",
+        "dependencies": [
+          "dispatch"
+        ],
+        "harness_permission_ref": "ecommerce-outbound.permission-draft:1",
+        "required_skill_refs": [
+          "ecommerce-outbound.skill-workflow-coordination:1"
+        ],
+        "spec_refs": [
+          "ecommerce-outbound.spec-scan-events:1"
+        ],
+        "inputs": {
+          "dispatch_record": {
+            "type": "source",
+            "source": {
+              "step": "dispatch",
+              "port": "dispatch_record",
+              "pointer": ""
+            }
+          }
+        },
+        "outputs": {
+          "scan_events": {
+            "delivery_ref": "ecommerce-outbound.delivery-scan-events:1"
+          }
+        },
+        "executor": {
+          "type": "agent",
+          "role_ref": "ecommerce-outbound.role-logistics-planner:1"
+        },
+        "task_instructions": "向人工请求实际物流扫描事件（needs_input），整理为按时间升序排列的结构化 scan_events。",
+        "budget": {
+          "max_turns": 8,
+          "timeout_seconds": 300,
+          "retry_limit": 2
+        }
+      },
+      {
+        "key": "track",
+        "name": "计算在途时间线",
+        "stage": "transit",
+        "dependencies": [
+          "scan"
+        ],
+        "inputs": {
+          "dispatch_record": {
+            "type": "source",
+            "source": {
+              "step": "dispatch",
+              "port": "dispatch_record",
+              "pointer": ""
+            }
+          },
+          "scan_events": {
+            "type": "source",
+            "source": {
+              "step": "scan",
+              "port": "scan_events",
+              "pointer": ""
+            }
+          }
+        },
+        "outputs": {
+          "tracking_timeline": {
+            "delivery_ref": "ecommerce-outbound.delivery-tracking-timeline:1"
+          }
+        },
+        "executor": {
+          "type": "tool",
+          "tool_ref": "ecommerce-outbound.logistics-track:1",
+          "arguments": {
+            "dispatch_record": {
+              "type": "source",
+              "source": {
+                "step": "dispatch",
+                "port": "dispatch_record",
+                "pointer": ""
+              }
+            },
+            "scan_events": {
+              "type": "source",
+              "source": {
+                "step": "scan",
+                "port": "scan_events",
+                "pointer": ""
+              }
+            }
+          },
+          "output_mapping": {
+            "tracking_timeline": ""
+          }
+        }
+      },
+      {
+        "key": "exception-review",
+        "name": "处理在途异常",
+        "stage": "exception",
+        "dependencies": [
+          "track"
+        ],
+        "condition": {
+          "op": "equals",
+          "source": {
+            "step": "track",
+            "port": "tracking_timeline",
+            "pointer": "/has_exception"
+          },
+          "value": true
+        },
+        "harness_permission_ref": "ecommerce-outbound.permission-draft:1",
+        "required_skill_refs": [
+          "ecommerce-outbound.skill-exception-handling:1",
+          "ecommerce-outbound.skill-workflow-coordination:1"
+        ],
+        "spec_refs": [
+          "ecommerce-outbound.spec-exception-report:1"
+        ],
+        "inputs": {
+          "dispatch_record": {
+            "type": "source",
+            "source": {
+              "step": "dispatch",
+              "port": "dispatch_record",
+              "pointer": ""
+            }
+          },
+          "tracking_timeline": {
+            "type": "source",
+            "source": {
+              "step": "track",
+              "port": "tracking_timeline",
+              "pointer": ""
+            }
+          }
+        },
+        "outputs": {
+          "exception_report": {
+            "delivery_ref": "ecommerce-outbound.delivery-exception-report:1"
+          }
+        },
+        "executor": {
+          "type": "agent",
+          "role_ref": "ecommerce-outbound.role-exception-handler:1"
+        },
+        "task_instructions": "仅在 tracking_timeline.has_exception 为 true 时执行：分析具体异常事件，给出处理方案与客户通知草稿，明确给出“结论：已处置可签收”或“结论：阻塞”。",
+        "budget": {
+          "max_turns": 8,
+          "timeout_seconds": 300,
+          "retry_limit": 2
+        }
+      },
+      {
+        "key": "deliver",
+        "name": "生成签收凭证",
+        "stage": "deliver",
+        "dependencies": [
+          "track",
+          "exception-review"
+        ],
+        "inputs": {
+          "shipment": {
+            "type": "source",
+            "source": {
+              "step": "$input",
+              "port": "shipment",
+              "pointer": ""
+            }
+          },
+          "dispatch_record": {
+            "type": "source",
+            "source": {
+              "step": "dispatch",
+              "port": "dispatch_record",
+              "pointer": ""
+            }
+          },
+          "tracking_timeline": {
+            "type": "source",
+            "source": {
+              "step": "track",
+              "port": "tracking_timeline",
+              "pointer": ""
+            }
+          }
+        },
+        "outputs": {
+          "delivery_receipt": {
+            "delivery_ref": "ecommerce-outbound.delivery-delivery-receipt:1"
+          }
+        },
+        "executor": {
+          "type": "tool",
+          "tool_ref": "ecommerce-outbound.logistics-deliver:1",
+          "arguments": {
+            "shipment": {
+              "type": "source",
+              "source": {
+                "step": "$input",
+                "port": "shipment",
+                "pointer": ""
+              }
+            },
+            "dispatch_record": {
+              "type": "source",
+              "source": {
+                "step": "dispatch",
+                "port": "dispatch_record",
+                "pointer": ""
+              }
+            },
+            "tracking_timeline": {
+              "type": "source",
+              "source": {
+                "step": "track",
+                "port": "tracking_timeline",
+                "pointer": ""
+              }
+            }
+          },
+          "output_mapping": {
+            "delivery_receipt": ""
+          }
+        },
+        "confirmation": "human"
+      }
+    ],
+    "outputs": {
+      "delivery_receipt": {
+        "step": "deliver",
+        "port": "delivery_receipt",
+        "pointer": ""
+      }
+    },
+    "operation_evidence": {
+      "logistics-delivery": {
+        "verifier": "ecommerce-outbound.logistics.authorize",
+        "context": {
+          "shipment_no": {
+            "from": "input",
+            "port": "shipment",
+            "pointer": "/shipment_no"
+          }
+        },
+        "sources": {
+          "dispatch": {
+            "source": {
+              "step": "dispatch",
+              "port": "dispatch_record",
+              "pointer": ""
+            }
+          },
+          "tracking": {
+            "source": {
+              "step": "track",
+              "port": "tracking_timeline",
+              "pointer": ""
+            }
+          },
+          "exception_report": {
+            "source": {
+              "step": "exception-review",
+              "port": "exception_report",
+              "pointer": ""
+            }
+          },
+          "delivery_receipt": {
+            "source": {
+              "step": "deliver",
+              "port": "delivery_receipt",
+              "pointer": ""
+            },
+            "human_confirmation": true
+          }
+        },
+        "checks": {
+          "ecommerce-outbound.logistics-deliver": [
+            "dispatch",
+            "tracking",
+            "exception_report"
+          ],
+          "$completion": [
+            "dispatch",
+            "tracking",
+            "exception_report",
+            "delivery_receipt"
+          ]
+        }
+      }
+    },
+    "completion": {
+      "op": "outcome",
+      "step": "deliver",
+      "outcome": "succeeded"
+    }
+  }
+}

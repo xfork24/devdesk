@@ -1,0 +1,19 @@
+{
+  "type": "spec",
+  "identity": "ecommerce-outbound.spec-pick-list",
+  "revision": 1,
+  "name": "拣货单规范",
+  "scope": "global",
+  "data": {
+    "schema_version": 3,
+    "body": "# 拣货单规范\n\n拣货单覆盖全部分配行，库位顺序明确，拆单与易碎品注意事项完整。",
+    "checks": [
+      {
+        "key": "fact-completeness",
+        "name": "事实完整性",
+        "instructions": "拣货单覆盖全部分配行，库位顺序明确，拆单与易碎品注意事项完整。",
+        "evidence_required": true
+      }
+    ]
+  }
+}

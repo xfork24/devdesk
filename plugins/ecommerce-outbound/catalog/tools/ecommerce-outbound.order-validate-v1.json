@@ -1,0 +1,65 @@
+{
+  "type": "tool",
+  "identity": "ecommerce-outbound.order-validate",
+  "revision": 1,
+  "scope": "global",
+  "name": "Order Validate",
+  "data": {
+    "qualified_name": "ecommerce-outbound.order-validate",
+    "implementation": "domain",
+    "handler": "ecommerce-outbound.order.validate",
+    "input_schema": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "order"
+      ],
+      "properties": {
+        "order": {
+          "type": "object"
+        },
+        "corrected_order": {
+          "type": [
+            "object",
+            "null"
+          ]
+        }
+      }
+    },
+    "output_schema": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "valid",
+        "status",
+        "order_number",
+        "computed_total",
+        "issues",
+        "stock_summary"
+      ],
+      "properties": {
+        "valid": {
+          "type": "boolean"
+        },
+        "status": {
+          "enum": [
+            "passed",
+            "issues_found"
+          ]
+        },
+        "order_number": {
+          "type": "string"
+        },
+        "computed_total": {
+          "type": "number"
+        },
+        "issues": {
+          "type": "array"
+        },
+        "stock_summary": {
+          "type": "array"
+        }
+      }
+    }
+  }
+}

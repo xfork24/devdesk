@@ -1,0 +1,39 @@
+{
+  "type": "tool",
+  "identity": "ecommerce-outbound.warehouse-handover",
+  "revision": 1,
+  "scope": "global",
+  "name": "Warehouse Handover",
+  "data": {
+    "qualified_name": "ecommerce-outbound.warehouse-handover",
+    "implementation": "domain",
+    "handler": "ecommerce-outbound.warehouse.handover",
+    "input_schema": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "sales_order",
+        "packing_list"
+      ],
+      "properties": {
+        "sales_order": {
+          "type": "object"
+        },
+        "packing_list": {
+          "type": "object"
+        }
+      }
+    },
+    "output_schema": {
+      "type": "object",
+      "required": [
+        "shipment_no",
+        "sales_order_no",
+        "order_number",
+        "packages",
+        "handover_deadline",
+        "handover_at"
+      ]
+    }
+  }
+}

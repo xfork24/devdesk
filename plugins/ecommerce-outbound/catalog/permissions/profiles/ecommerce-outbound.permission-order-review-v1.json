@@ -1,0 +1,39 @@
+{
+  "type": "permission_profile",
+  "identity": "ecommerce-outbound.permission-order-review",
+  "revision": 1,
+  "name": "订单审核权限",
+  "scope": "global",
+  "data": {
+    "schema_version": 2,
+    "target_kind": "harness",
+    "policy": {
+      "approval": "never",
+      "filesystem": {
+        "mode": "scoped",
+        "rules": [
+          {
+            "path": "/",
+            "access": "read"
+          },
+          {
+            "path": "/work",
+            "access": "read"
+          }
+        ]
+      },
+      "network": {
+        "mode": "enabled"
+      },
+      "tools": {
+        "mode": "all_available"
+      },
+      "tool_refs": [
+        "builtin-tool-codex-native:2",
+        "builtin-tool-workflow-outputs-read:3",
+        "builtin-tool-spec-lint:2",
+        "ecommerce-outbound.order-validate:1"
+      ]
+    }
+  }
+}

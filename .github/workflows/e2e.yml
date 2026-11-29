@@ -59,6 +59,7 @@ jobs:
       - run: npm --prefix web ci
       - run: npm --prefix web run build:core
       - run: python3 plugins/software-development/build.py target/web/software-development.zip
+      - run: python3 plugins/ecommerce-outbound/build.py target/web/ecommerce-outbound.zip
       - uses: actions-rust-lang/setup-rust-toolchain@v1
         with:
           cache: false

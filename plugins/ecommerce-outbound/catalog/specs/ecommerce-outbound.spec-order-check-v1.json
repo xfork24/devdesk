@@ -1,0 +1,19 @@
+{
+  "type": "spec",
+  "identity": "ecommerce-outbound.spec-order-check",
+  "revision": 1,
+  "name": "订单校验结果规范",
+  "scope": "global",
+  "data": {
+    "schema_version": 3,
+    "body": "# 订单校验结果规范\n\n校验结果字段齐全，状态取值合法，问题列表与状态完全一致。",
+    "checks": [
+      {
+        "key": "fact-completeness",
+        "name": "事实完整性",
+        "instructions": "校验结果字段齐全，状态取值合法，问题列表与状态完全一致。",
+        "evidence_required": true
+      }
+    ]
+  }
+}

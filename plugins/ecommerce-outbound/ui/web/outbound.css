@@ -1,0 +1,202 @@
+/* Ecommerce Outbound domain styles. Every class selector carries the declared eo- prefix. */
+.eo-nav {
+  display: flex;
+  flex-direction: column;
+  gap: var(--devdesk-space-2);
+}
+
+.eo-nav-item {
+  width: 100%;
+  text-align: left;
+  padding: var(--devdesk-space-3) var(--devdesk-space-5);
+  border: 1px solid transparent;
+  border-radius: var(--devdesk-radius-m);
+  background: transparent;
+  color: var(--devdesk-text);
+  font-size: var(--devdesk-font-l);
+  cursor: pointer;
+}
+
+.eo-nav-item-active {
+  background: var(--devdesk-accent-soft);
+  border-color: var(--devdesk-accent);
+  color: var(--devdesk-accent-strong);
+  font-weight: 600;
+}
+
+.eo-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--devdesk-space-7);
+}
+
+.eo-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: var(--devdesk-space-6);
+  flex-wrap: wrap;
+}
+
+.eo-subtitle {
+  margin: var(--devdesk-space-1) 0 0;
+  color: var(--devdesk-text-muted);
+  font-size: var(--devdesk-font-l);
+}
+
+.eo-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: var(--devdesk-space-6);
+}
+
+.eo-card {
+  background: var(--devdesk-surface);
+  border: 1px solid var(--devdesk-border);
+  border-radius: var(--devdesk-radius-l);
+  padding: var(--devdesk-space-6);
+  display: flex;
+  flex-direction: column;
+  gap: var(--devdesk-space-5);
+}
+
+.eo-card-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--devdesk-space-4);
+}
+
+.eo-count {
+  font-size: var(--devdesk-font-m);
+  padding: 2px var(--devdesk-space-3);
+  border-radius: var(--devdesk-radius-s);
+  background: var(--devdesk-surface-sunken);
+  color: var(--devdesk-text-muted);
+}
+
+.eo-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--devdesk-space-4);
+}
+
+.eo-row {
+  border: 1px solid var(--devdesk-border-soft);
+  border-radius: var(--devdesk-radius-m);
+  padding: var(--devdesk-space-5);
+  display: flex;
+  flex-direction: column;
+  gap: var(--devdesk-space-3);
+}
+
+.eo-row-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--devdesk-space-4);
+}
+
+.eo-meta {
+  color: var(--devdesk-text-muted);
+  font-size: var(--devdesk-font-m);
+}
+
+.eo-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--devdesk-space-3);
+}
+
+.eo-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: var(--devdesk-space-5);
+}
+
+.eo-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--devdesk-space-1);
+  font-size: var(--devdesk-font-m);
+  color: var(--devdesk-text);
+}
+
+.eo-field-wide {
+  grid-column: 1 / -1;
+}
+
+.eo-status-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px var(--devdesk-space-3);
+  border-radius: var(--devdesk-radius-s);
+  font-size: var(--devdesk-font-s);
+  background: var(--devdesk-accent-soft);
+  color: var(--devdesk-accent-strong);
+}
+
+.eo-status-ok {
+  background: #e6f4ee;
+  color: var(--devdesk-status-success);
+}
+
+.eo-status-warn {
+  background: #fdf4e4;
+  color: var(--devdesk-status-warning);
+}
+
+.eo-status-fail {
+  background: #fbeceb;
+  color: var(--devdesk-status-danger);
+}
+
+.eo-step-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--devdesk-space-4);
+}
+
+.eo-step-card {
+  border: 1px solid var(--devdesk-border);
+  border-radius: var(--devdesk-radius-m);
+  padding: var(--devdesk-space-5);
+  display: flex;
+  flex-direction: column;
+  gap: var(--devdesk-space-4);
+}
+
+.eo-json {
+  margin: 0;
+  padding: var(--devdesk-space-4);
+  background: var(--devdesk-surface-sunken);
+  border-radius: var(--devdesk-radius-s);
+  font-size: var(--devdesk-font-m);
+  overflow-x: auto;
+}
+
+.eo-empty {
+  color: var(--devdesk-text-faint);
+  font-size: var(--devdesk-font-l);
+  margin: 0;
+}
+
+.eo-banner {
+  padding: var(--devdesk-space-5);
+  border: 1px solid var(--devdesk-border);
+  border-radius: var(--devdesk-radius-m);
+  background: var(--devdesk-surface);
+  display: flex;
+  flex-direction: column;
+  gap: var(--devdesk-space-4);
+}
+
+.eo-project-create {
+  display: flex;
+  gap: var(--devdesk-space-3);
+  align-items: center;
+  flex-wrap: wrap;
+}

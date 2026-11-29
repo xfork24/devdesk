@@ -1,0 +1,46 @@
+{
+  "type": "tool",
+  "identity": "ecommerce-outbound.logistics-deliver",
+  "revision": 1,
+  "scope": "global",
+  "name": "Logistics Deliver",
+  "data": {
+    "qualified_name": "ecommerce-outbound.logistics-deliver",
+    "implementation": "domain",
+    "handler": "ecommerce-outbound.logistics.deliver",
+    "input_schema": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "shipment",
+        "dispatch_record",
+        "tracking_timeline"
+      ],
+      "properties": {
+        "shipment": {
+          "type": "object"
+        },
+        "dispatch_record": {
+          "type": "object"
+        },
+        "tracking_timeline": {
+          "type": "object"
+        }
+      }
+    },
+    "output_schema": {
+      "type": "object",
+      "required": [
+        "receipt_no",
+        "shipment_no",
+        "waybill_no",
+        "carrier_code",
+        "status",
+        "signed_by",
+        "signed_at",
+        "proof_ref",
+        "had_exception"
+      ]
+    }
+  }
+}

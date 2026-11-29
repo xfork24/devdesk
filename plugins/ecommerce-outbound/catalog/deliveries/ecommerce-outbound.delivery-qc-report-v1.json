@@ -1,0 +1,16 @@
+{
+  "type": "delivery_type",
+  "identity": "ecommerce-outbound.delivery-qc-report",
+  "revision": 1,
+  "name": "出库质检报告",
+  "scope": "global",
+  "spec_refs": [
+    "ecommerce-outbound.spec-qc-report:1"
+  ],
+  "data": {
+    "format": "markdown",
+    "producer": {
+      "kind": "agent"
+    }
+  }
+}

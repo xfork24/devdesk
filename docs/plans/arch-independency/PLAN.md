@@ -1,6 +1,6 @@
 # 架构独立性改造计划：领域无关内核、第二个领域与 SDK
 
-日期 2026-11-26（更新于 2026-11-29）。状态：**P0、P1、P2 已完成（门禁 0–2 均通过，见[执行报告](EXECUTION.md)与[执行进度报告](PROGRESS.md)）**。P3（第二个领域）、P4（工程扩展模块迁移）与 P5（收尾）暂缓待实施，其契约与成果尚未落地，不能当作已通过的验收。范围：把内核改为领域无关，用第二个领域验证抽象，消除三者之间的源码级耦合，并建立版本协商、脚手架和构建独立。不含新增 Harness，不含不可信领域的隔离。
+日期 2026-11-26（更新于 2026-11-29）。状态：**P0、P1、P2、P3 已完成（门禁 0–3 均通过，见[执行报告](EXECUTION.md)与[执行进度报告](PROGRESS.md)；E-8 真实模型验收因无模型凭据单独记录为未运行）**。P4（工程扩展模块迁移）已进入 M-0 契约设计步骤，待确认后再实施 M-1–M-6；P5（收尾）待 P4 完成后实施。范围：把内核改为领域无关，用第二个领域验证抽象，消除三者之间的源码级耦合，并建立版本协商、脚手架和构建独立。不含新增 Harness，不含不可信领域的隔离。
 
 ## 0. 结论与范围
 
@@ -329,6 +329,9 @@
 | U8 | 工程 crate 的划分 | 由 M-0 确定。倾向是沿内核的分层分成类型与应用逻辑、适配器两个 crate |
 | U9 | 与 Harness 扩展计划的落地先后 | **已拍板并合流**：P0–P2 与 `harness-integration` 已在 `main` 完成合流（见[双分支合入执行报告](../arch-harness-merge/EXECUTION.md)），后续在合流基线上继续推进 P3–P5 |
 | U10 | “不兼容”是否包括全局库 | 本计划只改动领域包格式与项目库，全局库沿用 Harness 计划的升级路径。如果你要连全局库也重建，Harness 计划第 3 章的升级路径就没有对象，本计划的 T-2 也要相应调整 |
+| U11 | `WorkflowInstanceView` 归入 `@devdesk/web-kit` 的时机（P3 E-9 登记） | 当前仍位于 `plugins/software-development/web/src/`（含 `sd-` 样式与 `feature_id`/`sourceRework` 假设），电商出库以轻量工作流视图运行；待 P4（M-4/M-5）对象化 `Feature`/`Task` 后统一抽离到 `@devdesk/web-kit` |
+| U12 | `rework_policies` 是否支持由证据门禁拒绝直接触发（P3 E-9 登记） | 当前 `workflow_retries.rs` 要求声明 `rework_policies` 的流程必须通过带 `content_checks` 评审报告的 `workflow.rework.preview` 返工；非评审报告触发的返工采用直接 `workflow.step.rework`。若需门禁触发策略返工，后续单独扩展返工来源协议 |
+| U13 | `devdesk-domain check` 提前镜像 Host 安装校验（P3 E-9 登记） | 在 `devdesk-domain check` 补齐三项当前仅在 `domain.install` 检查的规则：`contributions.json` `query.*` 需 `projection: true`、`permission_profile` `access` 枚举值、步骤 `harness_permission_ref.policy.tool_refs` 为 Agent `capability.tools` 子集 |
 
 ## 8. 实施约束
 

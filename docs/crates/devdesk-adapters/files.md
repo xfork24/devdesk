@@ -114,6 +114,7 @@
 | [tests/delivery_migration.rs](../../../crates/adapters/tests/delivery_migration.rs) | Explicit offline migration check against an isolated credential-free copy. |
 | [tests/directory_publication.rs](../../../crates/adapters/tests/directory_publication.rs) | Directory snapshots are derived observations, not authoritative project edits. |
 | [tests/docker_resources.rs](../../../crates/adapters/tests/docker_resources.rs) | [Harness 协议与 Docker 容器](harness-and-protocols.md) |
+| [tests/ecommerce_outbound.rs](../../../crates/adapters/tests/ecommerce_outbound.rs) | End-to-end verification of the `ecommerce-outbound` domain package (P3 / E-7). |
 | [tests/experience_directory.rs](../../../crates/adapters/tests/experience_directory.rs) | Derived metadata only; these fixtures do not run a workflow or a worker. |
 | [tests/experience_imports.rs](../../../crates/adapters/tests/experience_imports.rs) | Insert-only history import. Ports are test doubles; no external model is run. |
 | [tests/frozen_history_performance.rs](../../../crates/adapters/tests/frozen_history_performance.rs) | Read-only codec benchmark over an explicitly selected backup, never worker recovery. |

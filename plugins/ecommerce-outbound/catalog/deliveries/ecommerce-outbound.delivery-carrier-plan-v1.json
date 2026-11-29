@@ -1,0 +1,31 @@
+{
+  "type": "delivery_type",
+  "identity": "ecommerce-outbound.delivery-carrier-plan",
+  "revision": 1,
+  "name": "承运方案",
+  "scope": "global",
+  "spec_refs": [
+    "ecommerce-outbound.spec-carrier-plan:1"
+  ],
+  "data": {
+    "format": "json",
+    "content_schema": {
+      "type": "object",
+      "required": [
+        "shipment_no",
+        "carrier_code",
+        "carrier_name",
+        "service_level",
+        "estimated_transit_hours",
+        "max_weight_kg",
+        "estimated_delivery_by"
+      ]
+    },
+    "producer": {
+      "kind": "platform",
+      "tools": [
+        "ecommerce-outbound.logistics-select-carrier"
+      ]
+    }
+  }
+}

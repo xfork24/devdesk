@@ -1,0 +1,19 @@
+{
+  "type": "spec",
+  "identity": "ecommerce-outbound.spec-exception-report",
+  "revision": 1,
+  "name": "物流异常处理报告规范",
+  "scope": "global",
+  "data": {
+    "schema_version": 3,
+    "body": "# 物流异常处理报告规范\n\n异常原因必须指向具体扫描事件，处置方案可执行，客户通知草稿语气客观且与事实一致。",
+    "checks": [
+      {
+        "key": "fact-completeness",
+        "name": "事实完整性",
+        "instructions": "异常原因必须指向具体扫描事件，处置方案可执行，客户通知草稿语气客观且与事实一致。",
+        "evidence_required": true
+      }
+    ]
+  }
+}

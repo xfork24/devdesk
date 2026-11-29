@@ -1,0 +1,19 @@
+{
+  "type": "spec",
+  "identity": "ecommerce-outbound.spec-allocation-plan",
+  "revision": 1,
+  "name": "库存分配计划规范",
+  "scope": "global",
+  "data": {
+    "schema_version": 3,
+    "body": "# 库存分配计划规范\n\n每个行项目均有明确分配结果，任何缺货必须显式标记。",
+    "checks": [
+      {
+        "key": "fact-completeness",
+        "name": "事实完整性",
+        "instructions": "每个行项目均有明确分配结果，任何缺货必须显式标记。",
+        "evidence_required": true
+      }
+    ]
+  }
+}

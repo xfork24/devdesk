@@ -4,7 +4,7 @@ cd "$(dirname "$0")/../.."
 
 usage() {
   printf 'Usage: %s host [--profile size|speed|symbols]\n' "$0"
-  printf '       %s web|software-development|sdk\n' "$0"
+  printf '       %s web|software-development|ecommerce-outbound|sdk\n' "$0"
 }
 
 target="${1:-}"
@@ -33,7 +33,7 @@ case "$target" in
       exit 2
     fi
     ;;
-  web|software-development|sdk)
+  web|software-development|ecommerce-outbound|sdk)
     if [[ $# != 1 ]]; then
       usage >&2
       exit 2
@@ -81,6 +81,11 @@ case "$target" in
     npm --prefix web ci
     artifact="software-development-$(python3 plugins/software-development/build.py --version).zip"
     python3 plugins/software-development/build.py "$stage/$artifact"
+    ;;
+  ecommerce-outbound)
+    npm --prefix web ci
+    artifact="ecommerce-outbound-$(python3 plugins/ecommerce-outbound/build.py --version).zip"
+    python3 plugins/ecommerce-outbound/build.py "$stage/$artifact"
     ;;
   sdk)
     if ! command -v cargo >/dev/null && [ -f "$HOME/.cargo/env" ]; then source "$HOME/.cargo/env"; fi

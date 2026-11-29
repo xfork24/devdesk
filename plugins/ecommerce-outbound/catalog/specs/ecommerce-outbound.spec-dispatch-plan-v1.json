@@ -1,0 +1,19 @@
+{
+  "type": "spec",
+  "identity": "ecommerce-outbound.spec-dispatch-plan",
+  "revision": 1,
+  "name": "发运计划规范",
+  "scope": "global",
+  "data": {
+    "schema_version": 3,
+    "body": "# 发运计划规范\n\n发运计划覆盖中转节点、时效预估与风险提示，均有承运方案依据。",
+    "checks": [
+      {
+        "key": "fact-completeness",
+        "name": "事实完整性",
+        "instructions": "发运计划覆盖中转节点、时效预估与风险提示，均有承运方案依据。",
+        "evidence_required": true
+      }
+    ]
+  }
+}

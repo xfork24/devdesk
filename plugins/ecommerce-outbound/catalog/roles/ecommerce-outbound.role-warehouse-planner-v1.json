@@ -1,0 +1,10 @@
+{
+  "type": "role",
+  "identity": "ecommerce-outbound.role-warehouse-planner",
+  "revision": 1,
+  "name": "库房计划员",
+  "scope": "global",
+  "data": {
+    "instructions_file": "warehouse-planner.md"
+  }
+}

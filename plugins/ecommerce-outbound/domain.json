@@ -1,0 +1,538 @@
+{
+  "id": "ecommerce-outbound",
+  "version": "0.1.0",
+  "entity_types": "configurations/entity-types/outbound.json",
+  "runtime": {
+    "entry": "runtime/worker.mjs",
+    "handlers": {
+      "ecommerce-outbound.order.validate": {
+        "core": "domain.entities",
+        "entities": {
+          "types": [
+            "ecommerce-outbound.stock-item:1"
+          ],
+          "max_items": 200
+        },
+        "input_schema": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "order"
+          ],
+          "properties": {
+            "order": {
+              "type": "object"
+            },
+            "corrected_order": {
+              "type": [
+                "object",
+                "null"
+              ]
+            }
+          }
+        },
+        "output_schema": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "valid",
+            "status",
+            "order_number",
+            "computed_total",
+            "issues",
+            "stock_summary"
+          ],
+          "properties": {
+            "valid": {
+              "type": "boolean"
+            },
+            "status": {
+              "enum": [
+                "passed",
+                "issues_found"
+              ]
+            },
+            "order_number": {
+              "type": "string"
+            },
+            "computed_total": {
+              "type": "number"
+            },
+            "issues": {
+              "type": "array"
+            },
+            "stock_summary": {
+              "type": "array"
+            }
+          }
+        }
+      },
+      "ecommerce-outbound.order.accept": {
+        "core": "domain.entities",
+        "entities": {
+          "types": [
+            "ecommerce-outbound.stock-item:1"
+          ],
+          "max_items": 200
+        },
+        "input_schema": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "order"
+          ],
+          "properties": {
+            "order": {
+              "type": "object"
+            },
+            "corrected_order": {
+              "type": [
+                "object",
+                "null"
+              ]
+            }
+          }
+        },
+        "output_schema": {
+          "type": "object",
+          "required": [
+            "sales_order_no",
+            "order_number",
+            "items",
+            "promised_ship_by",
+            "accepted_at"
+          ]
+        }
+      },
+      "ecommerce-outbound.order.authorize": {
+        "input_schema": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "contract",
+            "operation",
+            "context",
+            "facts"
+          ],
+          "properties": {
+            "contract": {
+              "const": "order-acceptance"
+            },
+            "operation": {
+              "enum": [
+                "ecommerce-outbound.order-accept",
+                "$completion"
+              ]
+            },
+            "context": {
+              "type": "object"
+            },
+            "facts": {
+              "type": "object"
+            }
+          }
+        },
+        "output_schema": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "allowed"
+          ],
+          "properties": {
+            "allowed": {
+              "type": "boolean"
+            },
+            "reason": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "ecommerce-outbound.warehouse.allocate": {
+        "core": "domain.entities",
+        "entities": {
+          "types": [
+            "ecommerce-outbound.stock-item:1",
+            "ecommerce-outbound.warehouse:1"
+          ],
+          "max_items": 200
+        },
+        "input_schema": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "sales_order"
+          ],
+          "properties": {
+            "sales_order": {
+              "type": "object"
+            }
+          }
+        },
+        "output_schema": {
+          "type": "object",
+          "required": [
+            "sales_order_no",
+            "primary_warehouse",
+            "split_warehouse",
+            "has_shortage",
+            "lines",
+            "shortages"
+          ]
+        }
+      },
+      "ecommerce-outbound.warehouse.pick": {
+        "input_schema": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "allocation_plan"
+          ],
+          "properties": {
+            "allocation_plan": {
+              "type": "object"
+            },
+            "short_picks": {
+              "type": [
+                "array",
+                "object",
+                "null"
+              ]
+            }
+          }
+        },
+        "output_schema": {
+          "type": "object",
+          "required": [
+            "sales_order_no",
+            "warehouse_code",
+            "has_short_pick",
+            "lines"
+          ]
+        }
+      },
+      "ecommerce-outbound.warehouse.pack": {
+        "input_schema": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "sales_order",
+            "pick_record"
+          ],
+          "properties": {
+            "sales_order": {
+              "type": "object"
+            },
+            "pick_record": {
+              "type": "object"
+            }
+          }
+        },
+        "output_schema": {
+          "type": "object",
+          "required": [
+            "sales_order_no",
+            "warehouse_code",
+            "package_count",
+            "total_weight_kg",
+            "total_volume_cm3",
+            "packages"
+          ]
+        }
+      },
+      "ecommerce-outbound.warehouse.handover": {
+        "input_schema": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "sales_order",
+            "packing_list"
+          ],
+          "properties": {
+            "sales_order": {
+              "type": "object"
+            },
+            "packing_list": {
+              "type": "object"
+            }
+          }
+        },
+        "output_schema": {
+          "type": "object",
+          "required": [
+            "shipment_no",
+            "sales_order_no",
+            "order_number",
+            "packages",
+            "handover_deadline",
+            "handover_at"
+          ]
+        }
+      },
+      "ecommerce-outbound.warehouse.authorize": {
+        "input_schema": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "contract",
+            "operation",
+            "context",
+            "facts"
+          ],
+          "properties": {
+            "contract": {
+              "const": "warehouse-handover"
+            },
+            "operation": {
+              "enum": [
+                "ecommerce-outbound.warehouse-handover",
+                "$completion"
+              ]
+            },
+            "context": {
+              "type": "object"
+            },
+            "facts": {
+              "type": "object"
+            }
+          }
+        },
+        "output_schema": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "allowed"
+          ],
+          "properties": {
+            "allowed": {
+              "type": "boolean"
+            },
+            "reason": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "ecommerce-outbound.logistics.select-carrier": {
+        "core": "domain.entities",
+        "entities": {
+          "types": [
+            "ecommerce-outbound.carrier:1"
+          ],
+          "max_items": 200
+        },
+        "input_schema": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "shipment"
+          ],
+          "properties": {
+            "shipment": {
+              "type": "object"
+            }
+          }
+        },
+        "output_schema": {
+          "type": "object",
+          "required": [
+            "shipment_no",
+            "carrier_code",
+            "carrier_name",
+            "service_level",
+            "estimated_transit_hours",
+            "max_weight_kg",
+            "estimated_delivery_by"
+          ]
+        }
+      },
+      "ecommerce-outbound.logistics.dispatch": {
+        "input_schema": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "shipment",
+            "carrier_plan"
+          ],
+          "properties": {
+            "shipment": {
+              "type": "object"
+            },
+            "carrier_plan": {
+              "type": "object"
+            }
+          }
+        },
+        "output_schema": {
+          "type": "object",
+          "required": [
+            "shipment_no",
+            "waybill_no",
+            "carrier_code",
+            "carrier_name",
+            "service_level",
+            "dispatched_at",
+            "promised_delivery_by",
+            "masked_recipient",
+            "package_count"
+          ]
+        }
+      },
+      "ecommerce-outbound.logistics.track": {
+        "input_schema": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "dispatch_record",
+            "scan_events"
+          ],
+          "properties": {
+            "dispatch_record": {
+              "type": "object"
+            },
+            "scan_events": {
+              "type": "object"
+            }
+          }
+        },
+        "output_schema": {
+          "type": "object",
+          "required": [
+            "shipment_no",
+            "waybill_no",
+            "event_count",
+            "latest_status",
+            "has_exception",
+            "overdue",
+            "exception_codes",
+            "timeline"
+          ]
+        }
+      },
+      "ecommerce-outbound.logistics.deliver": {
+        "input_schema": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "shipment",
+            "dispatch_record",
+            "tracking_timeline"
+          ],
+          "properties": {
+            "shipment": {
+              "type": "object"
+            },
+            "dispatch_record": {
+              "type": "object"
+            },
+            "tracking_timeline": {
+              "type": "object"
+            }
+          }
+        },
+        "output_schema": {
+          "type": "object",
+          "required": [
+            "receipt_no",
+            "shipment_no",
+            "waybill_no",
+            "carrier_code",
+            "status",
+            "signed_by",
+            "signed_at",
+            "proof_ref",
+            "had_exception"
+          ]
+        }
+      },
+      "ecommerce-outbound.logistics.authorize": {
+        "input_schema": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "contract",
+            "operation",
+            "context",
+            "facts"
+          ],
+          "properties": {
+            "contract": {
+              "const": "logistics-delivery"
+            },
+            "operation": {
+              "enum": [
+                "ecommerce-outbound.logistics-deliver",
+                "$completion"
+              ]
+            },
+            "context": {
+              "type": "object"
+            },
+            "facts": {
+              "type": "object"
+            }
+          }
+        },
+        "output_schema": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "allowed"
+          ],
+          "properties": {
+            "allowed": {
+              "type": "boolean"
+            },
+            "reason": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    }
+  },
+  "ui": {
+    "contributions": "ui/contributions.json",
+    "style_prefix": "eo-",
+    "targets": [
+      {
+        "renderer": "web.react",
+        "sdk": 1,
+        "kit": "0.6",
+        "styles": [
+          "ui/web/outbound.css"
+        ],
+        "bindings": [
+          {
+            "contribution": "ecommerce-outbound.orders",
+            "entry": "ui/web/workbench.mjs",
+            "export": "OrdersQueue",
+            "home": true
+          },
+          {
+            "contribution": "ecommerce-outbound.fulfillment",
+            "entry": "ui/web/workbench.mjs",
+            "export": "FulfillmentWorkbench",
+            "home": false
+          },
+          {
+            "contribution": "ecommerce-outbound.settings",
+            "entry": "ui/web/workbench.mjs",
+            "export": "OutboundSettings",
+            "home": false
+          }
+        ]
+      }
+    ]
+  },
+  "assets": [
+    {
+      "directory": "entity-types",
+      "prefix": "configurations/entity-types"
+    }
+  ],
+  "exclude": [
+    "web",
+    "build.py"
+  ]
+}

@@ -1,0 +1,19 @@
+{
+  "type": "spec",
+  "identity": "ecommerce-outbound.spec-carrier-plan",
+  "revision": 1,
+  "name": "承运方案规范",
+  "scope": "global",
+  "data": {
+    "schema_version": 3,
+    "body": "# 承运方案规范\n\n所选承运商覆盖目的地省份，服务等级满足包裹总重。",
+    "checks": [
+      {
+        "key": "fact-completeness",
+        "name": "事实完整性",
+        "instructions": "所选承运商覆盖目的地省份，服务等级满足包裹总重。",
+        "evidence_required": true
+      }
+    ]
+  }
+}

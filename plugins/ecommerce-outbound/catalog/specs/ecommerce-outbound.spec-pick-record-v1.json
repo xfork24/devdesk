@@ -1,0 +1,19 @@
+{
+  "type": "spec",
+  "identity": "ecommerce-outbound.spec-pick-record",
+  "revision": 1,
+  "name": "实拣记录规范",
+  "scope": "global",
+  "data": {
+    "schema_version": 3,
+    "body": "# 实拣记录规范\n\n实拣数量不超过分配数量，短拣状态与行明细一致。",
+    "checks": [
+      {
+        "key": "fact-completeness",
+        "name": "事实完整性",
+        "instructions": "实拣数量不超过分配数量，短拣状态与行明细一致。",
+        "evidence_required": true
+      }
+    ]
+  }
+}

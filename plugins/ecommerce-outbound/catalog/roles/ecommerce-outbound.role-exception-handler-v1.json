@@ -1,0 +1,10 @@
+{
+  "type": "role",
+  "identity": "ecommerce-outbound.role-exception-handler",
+  "revision": 1,
+  "name": "异常处理专员",
+  "scope": "global",
+  "data": {
+    "instructions_file": "exception-handler.md"
+  }
+}

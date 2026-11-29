@@ -1,0 +1,21 @@
+{
+  "type": "capability",
+  "identity": "ecommerce-outbound.capability-order-reviewer",
+  "revision": 1,
+  "name": "订单审核能力",
+  "scope": "global",
+  "harness_ref": "builtin-harness-codex-managed:2",
+  "model_ref": "builtin-model-gpt-6-2-sol-high:1",
+  "skills": [
+    "ecommerce-outbound.skill-order-review:1",
+    "ecommerce-outbound.skill-workflow-coordination:1"
+  ],
+  "tools": [
+    "builtin-tool-codex-native:2",
+    "builtin-tool-workflow-outputs-read:3",
+    "builtin-tool-spec-lint:2",
+    "ecommerce-outbound.order-validate:1"
+  ],
+  "spec_refs": [],
+  "data": {}
+}

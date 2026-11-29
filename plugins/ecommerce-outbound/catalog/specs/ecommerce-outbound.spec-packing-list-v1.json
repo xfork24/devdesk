@@ -1,0 +1,19 @@
+{
+  "type": "spec",
+  "identity": "ecommerce-outbound.spec-packing-list",
+  "revision": 1,
+  "name": "装箱单规范",
+  "scope": "global",
+  "data": {
+    "schema_version": 3,
+    "body": "# 装箱单规范\n\n包裹数量、箱型、重量与体积均合法，易碎品独立成包。",
+    "checks": [
+      {
+        "key": "fact-completeness",
+        "name": "事实完整性",
+        "instructions": "包裹数量、箱型、重量与体积均合法，易碎品独立成包。",
+        "evidence_required": true
+      }
+    ]
+  }
+}

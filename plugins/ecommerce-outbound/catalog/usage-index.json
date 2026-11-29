@@ -1,0 +1,2363 @@
+{
+  "schema_version": 1,
+  "references": {
+    "builtin-tool-codex-native:2": [
+      {
+        "reference": "ecommerce-outbound.capability-exception-handler:1",
+        "name": "异常处理能力",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "ecommerce-outbound.capability-logistics-planner:1",
+        "name": "物流计划能力",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "ecommerce-outbound.capability-order-reviewer:1",
+        "name": "订单审核能力",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "ecommerce-outbound.capability-outbound-manager:1",
+        "name": "出库流程编排能力",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "ecommerce-outbound.capability-qc-inspector:1",
+        "name": "出库质检能力",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "ecommerce-outbound.capability-warehouse-planner:1",
+        "name": "库房计划能力",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      }
+    ],
+    "builtin-tool-spec-lint:2": [
+      {
+        "reference": "ecommerce-outbound.capability-exception-handler:1",
+        "name": "异常处理能力",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "ecommerce-outbound.capability-logistics-planner:1",
+        "name": "物流计划能力",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "ecommerce-outbound.capability-order-reviewer:1",
+        "name": "订单审核能力",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "ecommerce-outbound.capability-outbound-manager:1",
+        "name": "出库流程编排能力",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/21",
+        "kind": "reference"
+      },
+      {
+        "reference": "ecommerce-outbound.capability-qc-inspector:1",
+        "name": "出库质检能力",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "ecommerce-outbound.capability-warehouse-planner:1",
+        "name": "库房计划能力",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      }
+    ],
+    "builtin-tool-workflow-cancel:3": [
+      {
+        "reference": "ecommerce-outbound.capability-outbound-manager:1",
+        "name": "出库流程编排能力",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/14",
+        "kind": "reference"
+      }
+    ],
+    "builtin-tool-workflow-complete:3": [
+      {
+        "reference": "ecommerce-outbound.capability-outbound-manager:1",
+        "name": "出库流程编排能力",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/16",
+        "kind": "reference"
+      }
+    ],
+    "builtin-tool-workflow-controller-notify:2": [
+      {
+        "reference": "ecommerce-outbound.capability-outbound-manager:1",
+        "name": "出库流程编排能力",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/19",
+        "kind": "reference"
+      }
+    ],
+    "builtin-tool-workflow-controller-wait:2": [
+      {
+        "reference": "ecommerce-outbound.capability-outbound-manager:1",
+        "name": "出库流程编排能力",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/18",
+        "kind": "reference"
+      }
+    ],
+    "builtin-tool-workflow-decision-request:5": [
+      {
+        "reference": "ecommerce-outbound.capability-outbound-manager:1",
+        "name": "出库流程编排能力",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/15",
+        "kind": "reference"
+      }
+    ],
+    "builtin-tool-workflow-events-read:2": [
+      {
+        "reference": "ecommerce-outbound.capability-outbound-manager:1",
+        "name": "出库流程编排能力",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      }
+    ],
+    "builtin-tool-workflow-execution-inspect:2": [
+      {
+        "reference": "ecommerce-outbound.capability-outbound-manager:1",
+        "name": "出库流程编排能力",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/5",
+        "kind": "reference"
+      }
+    ],
+    "builtin-tool-workflow-execution-stop:3": [
+      {
+        "reference": "ecommerce-outbound.capability-outbound-manager:1",
+        "name": "出库流程编排能力",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/11",
+        "kind": "reference"
+      }
+    ],
+    "builtin-tool-workflow-inspect:3": [
+      {
+        "reference": "ecommerce-outbound.capability-outbound-manager:1",
+        "name": "出库流程编排能力",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      }
+    ],
+    "builtin-tool-workflow-outputs-read:3": [
+      {
+        "reference": "ecommerce-outbound.capability-exception-handler:1",
+        "name": "异常处理能力",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "ecommerce-outbound.capability-logistics-planner:1",
+        "name": "物流计划能力",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "ecommerce-outbound.capability-order-reviewer:1",
+        "name": "订单审核能力",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "ecommerce-outbound.capability-outbound-manager:1",
+        "name": "出库流程编排能力",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/4",
+        "kind": "reference"
+      },
+      {
+        "reference": "ecommerce-outbound.capability-qc-inspector:1",
+        "name": "出库质检能力",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "ecommerce-outbound.capability-warehouse-planner:1",
+        "name": "库房计划能力",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      }
+    ],
+    "builtin-tool-workflow-pause:3": [
+      {
+        "reference": "ecommerce-outbound.capability-outbound-manager:1",
+        "name": "出库流程编排能力",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/12",
+        "kind": "reference"
+      }
+    ],
+    "builtin-tool-workflow-resume:3": [
+      {
+        "reference": "ecommerce-outbound.capability-outbound-manager:1",
+        "name": "出库流程编排能力",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/13",
+        "kind": "reference"
+      }
+    ],
+    "builtin-tool-workflow-rework-preview:2": [
+      {
+        "reference": "ecommerce-outbound.capability-outbound-manager:1",
+        "name": "出库流程编排能力",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/20",
+        "kind": "reference"
+      }
+    ],
+    "builtin-tool-workflow-segment-dispatch:5": [
+      {
+        "reference": "ecommerce-outbound.capability-outbound-manager:1",
+        "name": "出库流程编排能力",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/17",
+        "kind": "reference"
+      }
+    ],
+    "builtin-tool-workflow-start:4": [
+      {
+        "reference": "ecommerce-outbound.capability-outbound-manager:1",
+        "name": "出库流程编排能力",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      }
+    ],
+    "builtin-tool-workflow-step-accept:3": [
+      {
+        "reference": "ecommerce-outbound.capability-outbound-manager:1",
+        "name": "出库流程编排能力",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/7",
+        "kind": "reference"
+      }
+    ],
+    "builtin-tool-workflow-step-dispatch:3": [
+      {
+        "reference": "ecommerce-outbound.capability-outbound-manager:1",
+        "name": "出库流程编排能力",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/6",
+        "kind": "reference"
+      }
+    ],
+    "builtin-tool-workflow-step-input:3": [
+      {
+        "reference": "ecommerce-outbound.capability-outbound-manager:1",
+        "name": "出库流程编排能力",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/8",
+        "kind": "reference"
+      }
+    ],
+    "builtin-tool-workflow-step-retry:3": [
+      {
+        "reference": "ecommerce-outbound.capability-outbound-manager:1",
+        "name": "出库流程编排能力",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/9",
+        "kind": "reference"
+      }
+    ],
+    "builtin-tool-workflow-step-rework:4": [
+      {
+        "reference": "ecommerce-outbound.capability-outbound-manager:1",
+        "name": "出库流程编排能力",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/10",
+        "kind": "reference"
+      }
+    ],
+    "ecommerce-outbound.delivery-allocation-plan:1": [
+      {
+        "reference": "ecommerce-outbound.workflow-warehouse-operations:1",
+        "name": "库房操作流程",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/steps/0/outputs/allocation_plan/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "plan",
+          "name": "计划"
+        },
+        "step": {
+          "key": "allocate",
+          "name": "分配仓库库存"
+        },
+        "port": "allocation_plan"
+      },
+      {
+        "reference": "ecommerce-outbound.workflow-warehouse-operations:1",
+        "name": "库房操作流程",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/steps/1/inputs/allocation_plan",
+        "kind": "step_input",
+        "stage": {
+          "key": "plan",
+          "name": "计划"
+        },
+        "step": {
+          "key": "pick-plan",
+          "name": "编制拣货单"
+        },
+        "port": "allocation_plan"
+      },
+      {
+        "reference": "ecommerce-outbound.workflow-warehouse-operations:1",
+        "name": "库房操作流程",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/steps/2/executor/arguments/allocation_plan",
+        "kind": "step_argument",
+        "stage": {
+          "key": "execute",
+          "name": "执行"
+        },
+        "step": {
+          "key": "pick",
+          "name": "登记实拣记录"
+        },
+        "port": "allocation_plan"
+      },
+      {
+        "reference": "ecommerce-outbound.workflow-warehouse-operations:1",
+        "name": "库房操作流程",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/steps/2/inputs/allocation_plan",
+        "kind": "step_input",
+        "stage": {
+          "key": "execute",
+          "name": "执行"
+        },
+        "step": {
+          "key": "pick",
+          "name": "登记实拣记录"
+        },
+        "port": "allocation_plan"
+      }
+    ],
+    "ecommerce-outbound.delivery-carrier-plan:1": [
+      {
+        "reference": "ecommerce-outbound.workflow-logistics-delivery:1",
+        "name": "物流配送流程",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/steps/0/outputs/carrier_plan/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "assign",
+          "name": "分派"
+        },
+        "step": {
+          "key": "select-carrier",
+          "name": "选择承运商"
+        },
+        "port": "carrier_plan"
+      },
+      {
+        "reference": "ecommerce-outbound.workflow-logistics-delivery:1",
+        "name": "物流配送流程",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/steps/1/inputs/carrier_plan",
+        "kind": "step_input",
+        "stage": {
+          "key": "assign",
+          "name": "分派"
+        },
+        "step": {
+          "key": "dispatch-plan",
+          "name": "制定发运计划"
+        },
+        "port": "carrier_plan"
+      },
+      {
+        "reference": "ecommerce-outbound.workflow-logistics-delivery:1",
+        "name": "物流配送流程",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/steps/2/executor/arguments/carrier_plan",
+        "kind": "step_argument",
+        "stage": {
+          "key": "transit",
+          "name": "在途"
+        },
+        "step": {
+          "key": "dispatch",
+          "name": "发运出单"
+        },
+        "port": "carrier_plan"
+      },
+      {
+        "reference": "ecommerce-outbound.workflow-logistics-delivery:1",
+        "name": "物流配送流程",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/steps/2/inputs/carrier_plan",
+        "kind": "step_input",
+        "stage": {
+          "key": "transit",
+          "name": "在途"
+        },
+        "step": {
+          "key": "dispatch",
+          "name": "发运出单"
+        },
+        "port": "carrier_plan"
+      }
+    ],
+    "ecommerce-outbound.delivery-corrected-order:1": [
+      {
+        "reference": "ecommerce-outbound.workflow-order-placement:1",
+        "name": "下单流程",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/steps/1/outputs/corrected_order/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "review",
+          "name": "审核"
+        },
+        "step": {
+          "key": "review",
+          "name": "审核订单风险"
+        },
+        "port": "corrected_order"
+      },
+      {
+        "reference": "ecommerce-outbound.workflow-order-placement:1",
+        "name": "下单流程",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/steps/2/executor/arguments/corrected_order",
+        "kind": "step_argument",
+        "stage": {
+          "key": "accept",
+          "name": "确认"
+        },
+        "step": {
+          "key": "accept",
+          "name": "生成销售订单"
+        },
+        "port": "corrected_order"
+      },
+      {
+        "reference": "ecommerce-outbound.workflow-order-placement:1",
+        "name": "下单流程",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/steps/2/inputs/corrected_order",
+        "kind": "step_input",
+        "stage": {
+          "key": "accept",
+          "name": "确认"
+        },
+        "step": {
+          "key": "accept",
+          "name": "生成销售订单"
+        },
+        "port": "corrected_order"
+      }
+    ],
+    "ecommerce-outbound.delivery-delivery-receipt:1": [
+      {
+        "reference": "ecommerce-outbound.workflow-logistics-delivery:1",
+        "name": "物流配送流程",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/outputs/delivery_receipt",
+        "kind": "workflow_output",
+        "port": "delivery_receipt"
+      },
+      {
+        "reference": "ecommerce-outbound.workflow-logistics-delivery:1",
+        "name": "物流配送流程",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/steps/6/outputs/delivery_receipt/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "deliver",
+          "name": "签收"
+        },
+        "step": {
+          "key": "deliver",
+          "name": "生成签收凭证"
+        },
+        "port": "delivery_receipt"
+      }
+    ],
+    "ecommerce-outbound.delivery-dispatch-plan:1": [
+      {
+        "reference": "ecommerce-outbound.workflow-logistics-delivery:1",
+        "name": "物流配送流程",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/steps/1/outputs/dispatch_plan/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "assign",
+          "name": "分派"
+        },
+        "step": {
+          "key": "dispatch-plan",
+          "name": "制定发运计划"
+        },
+        "port": "dispatch_plan"
+      }
+    ],
+    "ecommerce-outbound.delivery-dispatch-record:1": [
+      {
+        "reference": "ecommerce-outbound.workflow-logistics-delivery:1",
+        "name": "物流配送流程",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/steps/2/outputs/dispatch_record/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "transit",
+          "name": "在途"
+        },
+        "step": {
+          "key": "dispatch",
+          "name": "发运出单"
+        },
+        "port": "dispatch_record"
+      },
+      {
+        "reference": "ecommerce-outbound.workflow-logistics-delivery:1",
+        "name": "物流配送流程",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/steps/3/inputs/dispatch_record",
+        "kind": "step_input",
+        "stage": {
+          "key": "transit",
+          "name": "在途"
+        },
+        "step": {
+          "key": "scan",
+          "name": "整理在途扫描事件"
+        },
+        "port": "dispatch_record"
+      },
+      {
+        "reference": "ecommerce-outbound.workflow-logistics-delivery:1",
+        "name": "物流配送流程",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/steps/4/executor/arguments/dispatch_record",
+        "kind": "step_argument",
+        "stage": {
+          "key": "transit",
+          "name": "在途"
+        },
+        "step": {
+          "key": "track",
+          "name": "计算在途时间线"
+        },
+        "port": "dispatch_record"
+      },
+      {
+        "reference": "ecommerce-outbound.workflow-logistics-delivery:1",
+        "name": "物流配送流程",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/steps/4/inputs/dispatch_record",
+        "kind": "step_input",
+        "stage": {
+          "key": "transit",
+          "name": "在途"
+        },
+        "step": {
+          "key": "track",
+          "name": "计算在途时间线"
+        },
+        "port": "dispatch_record"
+      },
+      {
+        "reference": "ecommerce-outbound.workflow-logistics-delivery:1",
+        "name": "物流配送流程",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/steps/5/inputs/dispatch_record",
+        "kind": "step_input",
+        "stage": {
+          "key": "exception",
+          "name": "异常"
+        },
+        "step": {
+          "key": "exception-review",
+          "name": "处理在途异常"
+        },
+        "port": "dispatch_record"
+      },
+      {
+        "reference": "ecommerce-outbound.workflow-logistics-delivery:1",
+        "name": "物流配送流程",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/steps/6/executor/arguments/dispatch_record",
+        "kind": "step_argument",
+        "stage": {
+          "key": "deliver",
+          "name": "签收"
+        },
+        "step": {
+          "key": "deliver",
+          "name": "生成签收凭证"
+        },
+        "port": "dispatch_record"
+      },
+      {
+        "reference": "ecommerce-outbound.workflow-logistics-delivery:1",
+        "name": "物流配送流程",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/steps/6/inputs/dispatch_record",
+        "kind": "step_input",
+        "stage": {
+          "key": "deliver",
+          "name": "签收"
+        },
+        "step": {
+          "key": "deliver",
+          "name": "生成签收凭证"
+        },
+        "port": "dispatch_record"
+      }
+    ],
+    "ecommerce-outbound.delivery-exception-report:1": [
+      {
+        "reference": "ecommerce-outbound.workflow-logistics-delivery:1",
+        "name": "物流配送流程",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/steps/5/outputs/exception_report/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "exception",
+          "name": "异常"
+        },
+        "step": {
+          "key": "exception-review",
+          "name": "处理在途异常"
+        },
+        "port": "exception_report"
+      }
+    ],
+    "ecommerce-outbound.delivery-order-check:1": [
+      {
+        "reference": "ecommerce-outbound.workflow-order-placement:1",
+        "name": "下单流程",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/steps/0/outputs/order_check/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "validate",
+          "name": "校验"
+        },
+        "step": {
+          "key": "validate",
+          "name": "校验原始订单"
+        },
+        "port": "order_check"
+      },
+      {
+        "reference": "ecommerce-outbound.workflow-order-placement:1",
+        "name": "下单流程",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/steps/1/inputs/order_check",
+        "kind": "step_input",
+        "stage": {
+          "key": "review",
+          "name": "审核"
+        },
+        "step": {
+          "key": "review",
+          "name": "审核订单风险"
+        },
+        "port": "order_check"
+      }
+    ],
+    "ecommerce-outbound.delivery-order-input:1": [
+      {
+        "reference": "ecommerce-outbound.workflow-order-placement:1",
+        "name": "下单流程",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/inputs/order/delivery_ref",
+        "kind": "workflow_input",
+        "port": "order"
+      },
+      {
+        "reference": "ecommerce-outbound.workflow-order-placement:1",
+        "name": "下单流程",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/steps/0/executor/arguments/order",
+        "kind": "step_argument",
+        "stage": {
+          "key": "validate",
+          "name": "校验"
+        },
+        "step": {
+          "key": "validate",
+          "name": "校验原始订单"
+        },
+        "port": "order"
+      },
+      {
+        "reference": "ecommerce-outbound.workflow-order-placement:1",
+        "name": "下单流程",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/steps/0/inputs/order",
+        "kind": "step_input",
+        "stage": {
+          "key": "validate",
+          "name": "校验"
+        },
+        "step": {
+          "key": "validate",
+          "name": "校验原始订单"
+        },
+        "port": "order"
+      },
+      {
+        "reference": "ecommerce-outbound.workflow-order-placement:1",
+        "name": "下单流程",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/steps/1/inputs/order",
+        "kind": "step_input",
+        "stage": {
+          "key": "review",
+          "name": "审核"
+        },
+        "step": {
+          "key": "review",
+          "name": "审核订单风险"
+        },
+        "port": "order"
+      },
+      {
+        "reference": "ecommerce-outbound.workflow-order-placement:1",
+        "name": "下单流程",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/steps/2/executor/arguments/order",
+        "kind": "step_argument",
+        "stage": {
+          "key": "accept",
+          "name": "确认"
+        },
+        "step": {
+          "key": "accept",
+          "name": "生成销售订单"
+        },
+        "port": "order"
+      },
+      {
+        "reference": "ecommerce-outbound.workflow-order-placement:1",
+        "name": "下单流程",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/steps/2/inputs/order",
+        "kind": "step_input",
+        "stage": {
+          "key": "accept",
+          "name": "确认"
+        },
+        "step": {
+          "key": "accept",
+          "name": "生成销售订单"
+        },
+        "port": "order"
+      }
+    ],
+    "ecommerce-outbound.delivery-order-review:1": [
+      {
+        "reference": "ecommerce-outbound.workflow-order-placement:1",
+        "name": "下单流程",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/steps/1/outputs/order_review/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "review",
+          "name": "审核"
+        },
+        "step": {
+          "key": "review",
+          "name": "审核订单风险"
+        },
+        "port": "order_review"
+      }
+    ],
+    "ecommerce-outbound.delivery-packing-list:1": [
+      {
+        "reference": "ecommerce-outbound.workflow-warehouse-operations:1",
+        "name": "库房操作流程",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/steps/3/outputs/packing_list/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "execute",
+          "name": "执行"
+        },
+        "step": {
+          "key": "pack",
+          "name": "计算装箱与分包"
+        },
+        "port": "packing_list"
+      },
+      {
+        "reference": "ecommerce-outbound.workflow-warehouse-operations:1",
+        "name": "库房操作流程",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/steps/4/inputs/packing_list",
+        "kind": "step_input",
+        "stage": {
+          "key": "inspect",
+          "name": "复核"
+        },
+        "step": {
+          "key": "inspect",
+          "name": "独立出库质检"
+        },
+        "port": "packing_list"
+      },
+      {
+        "reference": "ecommerce-outbound.workflow-warehouse-operations:1",
+        "name": "库房操作流程",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/steps/5/executor/arguments/packing_list",
+        "kind": "step_argument",
+        "stage": {
+          "key": "handover",
+          "name": "交接"
+        },
+        "step": {
+          "key": "handover",
+          "name": "生成发货交接单"
+        },
+        "port": "packing_list"
+      },
+      {
+        "reference": "ecommerce-outbound.workflow-warehouse-operations:1",
+        "name": "库房操作流程",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/steps/5/inputs/packing_list",
+        "kind": "step_input",
+        "stage": {
+          "key": "handover",
+          "name": "交接"
+        },
+        "step": {
+          "key": "handover",
+          "name": "生成发货交接单"
+        },
+        "port": "packing_list"
+      }
+    ],
+    "ecommerce-outbound.delivery-pick-list:1": [
+      {
+        "reference": "ecommerce-outbound.workflow-warehouse-operations:1",
+        "name": "库房操作流程",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/steps/1/outputs/pick_list/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "plan",
+          "name": "计划"
+        },
+        "step": {
+          "key": "pick-plan",
+          "name": "编制拣货单"
+        },
+        "port": "pick_list"
+      }
+    ],
+    "ecommerce-outbound.delivery-pick-record:1": [
+      {
+        "reference": "ecommerce-outbound.workflow-warehouse-operations:1",
+        "name": "库房操作流程",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/steps/2/outputs/pick_record/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "execute",
+          "name": "执行"
+        },
+        "step": {
+          "key": "pick",
+          "name": "登记实拣记录"
+        },
+        "port": "pick_record"
+      },
+      {
+        "reference": "ecommerce-outbound.workflow-warehouse-operations:1",
+        "name": "库房操作流程",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/steps/3/executor/arguments/pick_record",
+        "kind": "step_argument",
+        "stage": {
+          "key": "execute",
+          "name": "执行"
+        },
+        "step": {
+          "key": "pack",
+          "name": "计算装箱与分包"
+        },
+        "port": "pick_record"
+      },
+      {
+        "reference": "ecommerce-outbound.workflow-warehouse-operations:1",
+        "name": "库房操作流程",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/steps/3/inputs/pick_record",
+        "kind": "step_input",
+        "stage": {
+          "key": "execute",
+          "name": "执行"
+        },
+        "step": {
+          "key": "pack",
+          "name": "计算装箱与分包"
+        },
+        "port": "pick_record"
+      },
+      {
+        "reference": "ecommerce-outbound.workflow-warehouse-operations:1",
+        "name": "库房操作流程",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/steps/4/inputs/pick_record",
+        "kind": "step_input",
+        "stage": {
+          "key": "inspect",
+          "name": "复核"
+        },
+        "step": {
+          "key": "inspect",
+          "name": "独立出库质检"
+        },
+        "port": "pick_record"
+      }
+    ],
+    "ecommerce-outbound.delivery-qc-report:1": [
+      {
+        "reference": "ecommerce-outbound.workflow-warehouse-operations:1",
+        "name": "库房操作流程",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/steps/4/outputs/qc_report/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "inspect",
+          "name": "复核"
+        },
+        "step": {
+          "key": "inspect",
+          "name": "独立出库质检"
+        },
+        "port": "qc_report"
+      }
+    ],
+    "ecommerce-outbound.delivery-sales-order:1": [
+      {
+        "reference": "ecommerce-outbound.workflow-order-placement:1",
+        "name": "下单流程",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/outputs/sales_order",
+        "kind": "workflow_output",
+        "port": "sales_order"
+      },
+      {
+        "reference": "ecommerce-outbound.workflow-order-placement:1",
+        "name": "下单流程",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/steps/2/outputs/sales_order/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "accept",
+          "name": "确认"
+        },
+        "step": {
+          "key": "accept",
+          "name": "生成销售订单"
+        },
+        "port": "sales_order"
+      },
+      {
+        "reference": "ecommerce-outbound.workflow-warehouse-operations:1",
+        "name": "库房操作流程",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/inputs/sales_order/delivery_ref",
+        "kind": "workflow_input",
+        "port": "sales_order"
+      },
+      {
+        "reference": "ecommerce-outbound.workflow-warehouse-operations:1",
+        "name": "库房操作流程",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/steps/0/executor/arguments/sales_order",
+        "kind": "step_argument",
+        "stage": {
+          "key": "plan",
+          "name": "计划"
+        },
+        "step": {
+          "key": "allocate",
+          "name": "分配仓库库存"
+        },
+        "port": "sales_order"
+      },
+      {
+        "reference": "ecommerce-outbound.workflow-warehouse-operations:1",
+        "name": "库房操作流程",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/steps/0/inputs/sales_order",
+        "kind": "step_input",
+        "stage": {
+          "key": "plan",
+          "name": "计划"
+        },
+        "step": {
+          "key": "allocate",
+          "name": "分配仓库库存"
+        },
+        "port": "sales_order"
+      },
+      {
+        "reference": "ecommerce-outbound.workflow-warehouse-operations:1",
+        "name": "库房操作流程",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/steps/1/inputs/sales_order",
+        "kind": "step_input",
+        "stage": {
+          "key": "plan",
+          "name": "计划"
+        },
+        "step": {
+          "key": "pick-plan",
+          "name": "编制拣货单"
+        },
+        "port": "sales_order"
+      },
+      {
+        "reference": "ecommerce-outbound.workflow-warehouse-operations:1",
+        "name": "库房操作流程",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/steps/3/executor/arguments/sales_order",
+        "kind": "step_argument",
+        "stage": {
+          "key": "execute",
+          "name": "执行"
+        },
+        "step": {
+          "key": "pack",
+          "name": "计算装箱与分包"
+        },
+        "port": "sales_order"
+      },
+      {
+        "reference": "ecommerce-outbound.workflow-warehouse-operations:1",
+        "name": "库房操作流程",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/steps/3/inputs/sales_order",
+        "kind": "step_input",
+        "stage": {
+          "key": "execute",
+          "name": "执行"
+        },
+        "step": {
+          "key": "pack",
+          "name": "计算装箱与分包"
+        },
+        "port": "sales_order"
+      },
+      {
+        "reference": "ecommerce-outbound.workflow-warehouse-operations:1",
+        "name": "库房操作流程",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/steps/4/inputs/sales_order",
+        "kind": "step_input",
+        "stage": {
+          "key": "inspect",
+          "name": "复核"
+        },
+        "step": {
+          "key": "inspect",
+          "name": "独立出库质检"
+        },
+        "port": "sales_order"
+      },
+      {
+        "reference": "ecommerce-outbound.workflow-warehouse-operations:1",
+        "name": "库房操作流程",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/steps/5/executor/arguments/sales_order",
+        "kind": "step_argument",
+        "stage": {
+          "key": "handover",
+          "name": "交接"
+        },
+        "step": {
+          "key": "handover",
+          "name": "生成发货交接单"
+        },
+        "port": "sales_order"
+      },
+      {
+        "reference": "ecommerce-outbound.workflow-warehouse-operations:1",
+        "name": "库房操作流程",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/steps/5/inputs/sales_order",
+        "kind": "step_input",
+        "stage": {
+          "key": "handover",
+          "name": "交接"
+        },
+        "step": {
+          "key": "handover",
+          "name": "生成发货交接单"
+        },
+        "port": "sales_order"
+      }
+    ],
+    "ecommerce-outbound.delivery-scan-events:1": [
+      {
+        "reference": "ecommerce-outbound.workflow-logistics-delivery:1",
+        "name": "物流配送流程",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/steps/3/outputs/scan_events/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "transit",
+          "name": "在途"
+        },
+        "step": {
+          "key": "scan",
+          "name": "整理在途扫描事件"
+        },
+        "port": "scan_events"
+      },
+      {
+        "reference": "ecommerce-outbound.workflow-logistics-delivery:1",
+        "name": "物流配送流程",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/steps/4/executor/arguments/scan_events",
+        "kind": "step_argument",
+        "stage": {
+          "key": "transit",
+          "name": "在途"
+        },
+        "step": {
+          "key": "track",
+          "name": "计算在途时间线"
+        },
+        "port": "scan_events"
+      },
+      {
+        "reference": "ecommerce-outbound.workflow-logistics-delivery:1",
+        "name": "物流配送流程",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/steps/4/inputs/scan_events",
+        "kind": "step_input",
+        "stage": {
+          "key": "transit",
+          "name": "在途"
+        },
+        "step": {
+          "key": "track",
+          "name": "计算在途时间线"
+        },
+        "port": "scan_events"
+      }
+    ],
+    "ecommerce-outbound.delivery-shipment:1": [
+      {
+        "reference": "ecommerce-outbound.workflow-logistics-delivery:1",
+        "name": "物流配送流程",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/inputs/shipment/delivery_ref",
+        "kind": "workflow_input",
+        "port": "shipment"
+      },
+      {
+        "reference": "ecommerce-outbound.workflow-logistics-delivery:1",
+        "name": "物流配送流程",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/steps/0/executor/arguments/shipment",
+        "kind": "step_argument",
+        "stage": {
+          "key": "assign",
+          "name": "分派"
+        },
+        "step": {
+          "key": "select-carrier",
+          "name": "选择承运商"
+        },
+        "port": "shipment"
+      },
+      {
+        "reference": "ecommerce-outbound.workflow-logistics-delivery:1",
+        "name": "物流配送流程",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/steps/0/inputs/shipment",
+        "kind": "step_input",
+        "stage": {
+          "key": "assign",
+          "name": "分派"
+        },
+        "step": {
+          "key": "select-carrier",
+          "name": "选择承运商"
+        },
+        "port": "shipment"
+      },
+      {
+        "reference": "ecommerce-outbound.workflow-logistics-delivery:1",
+        "name": "物流配送流程",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/steps/1/inputs/shipment",
+        "kind": "step_input",
+        "stage": {
+          "key": "assign",
+          "name": "分派"
+        },
+        "step": {
+          "key": "dispatch-plan",
+          "name": "制定发运计划"
+        },
+        "port": "shipment"
+      },
+      {
+        "reference": "ecommerce-outbound.workflow-logistics-delivery:1",
+        "name": "物流配送流程",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/steps/2/executor/arguments/shipment",
+        "kind": "step_argument",
+        "stage": {
+          "key": "transit",
+          "name": "在途"
+        },
+        "step": {
+          "key": "dispatch",
+          "name": "发运出单"
+        },
+        "port": "shipment"
+      },
+      {
+        "reference": "ecommerce-outbound.workflow-logistics-delivery:1",
+        "name": "物流配送流程",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/steps/2/inputs/shipment",
+        "kind": "step_input",
+        "stage": {
+          "key": "transit",
+          "name": "在途"
+        },
+        "step": {
+          "key": "dispatch",
+          "name": "发运出单"
+        },
+        "port": "shipment"
+      },
+      {
+        "reference": "ecommerce-outbound.workflow-logistics-delivery:1",
+        "name": "物流配送流程",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/steps/6/executor/arguments/shipment",
+        "kind": "step_argument",
+        "stage": {
+          "key": "deliver",
+          "name": "签收"
+        },
+        "step": {
+          "key": "deliver",
+          "name": "生成签收凭证"
+        },
+        "port": "shipment"
+      },
+      {
+        "reference": "ecommerce-outbound.workflow-logistics-delivery:1",
+        "name": "物流配送流程",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/steps/6/inputs/shipment",
+        "kind": "step_input",
+        "stage": {
+          "key": "deliver",
+          "name": "签收"
+        },
+        "step": {
+          "key": "deliver",
+          "name": "生成签收凭证"
+        },
+        "port": "shipment"
+      },
+      {
+        "reference": "ecommerce-outbound.workflow-warehouse-operations:1",
+        "name": "库房操作流程",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/outputs/shipment",
+        "kind": "workflow_output",
+        "port": "shipment"
+      },
+      {
+        "reference": "ecommerce-outbound.workflow-warehouse-operations:1",
+        "name": "库房操作流程",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/steps/5/outputs/shipment/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "handover",
+          "name": "交接"
+        },
+        "step": {
+          "key": "handover",
+          "name": "生成发货交接单"
+        },
+        "port": "shipment"
+      }
+    ],
+    "ecommerce-outbound.delivery-short-picks:1": [
+      {
+        "reference": "ecommerce-outbound.workflow-warehouse-operations:1",
+        "name": "库房操作流程",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/steps/1/outputs/short_picks/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "plan",
+          "name": "计划"
+        },
+        "step": {
+          "key": "pick-plan",
+          "name": "编制拣货单"
+        },
+        "port": "short_picks"
+      },
+      {
+        "reference": "ecommerce-outbound.workflow-warehouse-operations:1",
+        "name": "库房操作流程",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/steps/2/executor/arguments/short_picks",
+        "kind": "step_argument",
+        "stage": {
+          "key": "execute",
+          "name": "执行"
+        },
+        "step": {
+          "key": "pick",
+          "name": "登记实拣记录"
+        },
+        "port": "short_picks"
+      },
+      {
+        "reference": "ecommerce-outbound.workflow-warehouse-operations:1",
+        "name": "库房操作流程",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/steps/2/inputs/short_picks",
+        "kind": "step_input",
+        "stage": {
+          "key": "execute",
+          "name": "执行"
+        },
+        "step": {
+          "key": "pick",
+          "name": "登记实拣记录"
+        },
+        "port": "short_picks"
+      }
+    ],
+    "ecommerce-outbound.delivery-tracking-timeline:1": [
+      {
+        "reference": "ecommerce-outbound.workflow-logistics-delivery:1",
+        "name": "物流配送流程",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/steps/4/outputs/tracking_timeline/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "transit",
+          "name": "在途"
+        },
+        "step": {
+          "key": "track",
+          "name": "计算在途时间线"
+        },
+        "port": "tracking_timeline"
+      },
+      {
+        "reference": "ecommerce-outbound.workflow-logistics-delivery:1",
+        "name": "物流配送流程",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/steps/5/inputs/tracking_timeline",
+        "kind": "step_input",
+        "stage": {
+          "key": "exception",
+          "name": "异常"
+        },
+        "step": {
+          "key": "exception-review",
+          "name": "处理在途异常"
+        },
+        "port": "tracking_timeline"
+      },
+      {
+        "reference": "ecommerce-outbound.workflow-logistics-delivery:1",
+        "name": "物流配送流程",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/steps/6/executor/arguments/tracking_timeline",
+        "kind": "step_argument",
+        "stage": {
+          "key": "deliver",
+          "name": "签收"
+        },
+        "step": {
+          "key": "deliver",
+          "name": "生成签收凭证"
+        },
+        "port": "tracking_timeline"
+      },
+      {
+        "reference": "ecommerce-outbound.workflow-logistics-delivery:1",
+        "name": "物流配送流程",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/steps/6/inputs/tracking_timeline",
+        "kind": "step_input",
+        "stage": {
+          "key": "deliver",
+          "name": "签收"
+        },
+        "step": {
+          "key": "deliver",
+          "name": "生成签收凭证"
+        },
+        "port": "tracking_timeline"
+      }
+    ],
+    "ecommerce-outbound.logistics-deliver:1": [
+      {
+        "reference": "ecommerce-outbound.workflow-logistics-delivery:1",
+        "name": "物流配送流程",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/steps/6/executor/tool_ref",
+        "kind": "step_tool",
+        "stage": {
+          "key": "deliver",
+          "name": "签收"
+        },
+        "step": {
+          "key": "deliver",
+          "name": "生成签收凭证"
+        }
+      }
+    ],
+    "ecommerce-outbound.logistics-dispatch:1": [
+      {
+        "reference": "ecommerce-outbound.workflow-logistics-delivery:1",
+        "name": "物流配送流程",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/steps/2/executor/tool_ref",
+        "kind": "step_tool",
+        "stage": {
+          "key": "transit",
+          "name": "在途"
+        },
+        "step": {
+          "key": "dispatch",
+          "name": "发运出单"
+        }
+      }
+    ],
+    "ecommerce-outbound.logistics-select-carrier:1": [
+      {
+        "reference": "ecommerce-outbound.workflow-logistics-delivery:1",
+        "name": "物流配送流程",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/steps/0/executor/tool_ref",
+        "kind": "step_tool",
+        "stage": {
+          "key": "assign",
+          "name": "分派"
+        },
+        "step": {
+          "key": "select-carrier",
+          "name": "选择承运商"
+        }
+      }
+    ],
+    "ecommerce-outbound.logistics-track:1": [
+      {
+        "reference": "ecommerce-outbound.workflow-logistics-delivery:1",
+        "name": "物流配送流程",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/steps/4/executor/tool_ref",
+        "kind": "step_tool",
+        "stage": {
+          "key": "transit",
+          "name": "在途"
+        },
+        "step": {
+          "key": "track",
+          "name": "计算在途时间线"
+        }
+      }
+    ],
+    "ecommerce-outbound.order-accept:1": [
+      {
+        "reference": "ecommerce-outbound.workflow-order-placement:1",
+        "name": "下单流程",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/steps/2/executor/tool_ref",
+        "kind": "step_tool",
+        "stage": {
+          "key": "accept",
+          "name": "确认"
+        },
+        "step": {
+          "key": "accept",
+          "name": "生成销售订单"
+        }
+      }
+    ],
+    "ecommerce-outbound.order-validate:1": [
+      {
+        "reference": "ecommerce-outbound.capability-order-reviewer:1",
+        "name": "订单审核能力",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
+        "reference": "ecommerce-outbound.workflow-order-placement:1",
+        "name": "下单流程",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/steps/0/executor/tool_ref",
+        "kind": "step_tool",
+        "stage": {
+          "key": "validate",
+          "name": "校验"
+        },
+        "step": {
+          "key": "validate",
+          "name": "校验原始订单"
+        }
+      }
+    ],
+    "ecommerce-outbound.role-outbound-manager:1": [
+      {
+        "reference": "ecommerce-outbound.workflow-logistics-delivery:1",
+        "name": "物流配送流程",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/orchestrator_role_ref",
+        "kind": "reference"
+      },
+      {
+        "reference": "ecommerce-outbound.workflow-order-placement:1",
+        "name": "下单流程",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/orchestrator_role_ref",
+        "kind": "reference"
+      },
+      {
+        "reference": "ecommerce-outbound.workflow-warehouse-operations:1",
+        "name": "库房操作流程",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/orchestrator_role_ref",
+        "kind": "reference"
+      }
+    ],
+    "ecommerce-outbound.skill-carrier-selection:1": [
+      {
+        "reference": "ecommerce-outbound.capability-logistics-planner:1",
+        "name": "物流计划能力",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      }
+    ],
+    "ecommerce-outbound.skill-exception-handling:1": [
+      {
+        "reference": "ecommerce-outbound.capability-exception-handler:1",
+        "name": "异常处理能力",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      }
+    ],
+    "ecommerce-outbound.skill-inventory-allocation:1": [
+      {
+        "reference": "ecommerce-outbound.capability-warehouse-planner:1",
+        "name": "库房计划能力",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      }
+    ],
+    "ecommerce-outbound.skill-order-review:1": [
+      {
+        "reference": "ecommerce-outbound.capability-order-reviewer:1",
+        "name": "订单审核能力",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      }
+    ],
+    "ecommerce-outbound.skill-pick-and-pack:1": [
+      {
+        "reference": "ecommerce-outbound.capability-warehouse-planner:1",
+        "name": "库房计划能力",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      }
+    ],
+    "ecommerce-outbound.skill-quality-check:1": [
+      {
+        "reference": "ecommerce-outbound.capability-qc-inspector:1",
+        "name": "出库质检能力",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      }
+    ],
+    "ecommerce-outbound.skill-workflow-coordination:1": [
+      {
+        "reference": "ecommerce-outbound.capability-exception-handler:1",
+        "name": "异常处理能力",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "ecommerce-outbound.capability-logistics-planner:1",
+        "name": "物流计划能力",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "ecommerce-outbound.capability-order-reviewer:1",
+        "name": "订单审核能力",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "ecommerce-outbound.capability-outbound-manager:1",
+        "name": "出库流程编排能力",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "ecommerce-outbound.capability-qc-inspector:1",
+        "name": "出库质检能力",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "ecommerce-outbound.capability-warehouse-planner:1",
+        "name": "库房计划能力",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/2",
+        "kind": "reference"
+      }
+    ],
+    "ecommerce-outbound.spec-allocation-plan:1": [
+      {
+        "reference": "ecommerce-outbound.delivery-allocation-plan:1",
+        "name": "库存分配计划",
+        "type": "delivery_type",
+        "version": 1,
+        "scope": "global",
+        "path": "/spec_refs/0",
+        "kind": "reference"
+      }
+    ],
+    "ecommerce-outbound.spec-carrier-plan:1": [
+      {
+        "reference": "ecommerce-outbound.delivery-carrier-plan:1",
+        "name": "承运方案",
+        "type": "delivery_type",
+        "version": 1,
+        "scope": "global",
+        "path": "/spec_refs/0",
+        "kind": "reference"
+      }
+    ],
+    "ecommerce-outbound.spec-corrected-order:1": [
+      {
+        "reference": "ecommerce-outbound.delivery-corrected-order:1",
+        "name": "更正后的订单",
+        "type": "delivery_type",
+        "version": 1,
+        "scope": "global",
+        "path": "/spec_refs/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "ecommerce-outbound.workflow-order-placement:1",
+        "name": "下单流程",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/steps/1/spec_refs/1",
+        "kind": "step_spec",
+        "stage": {
+          "key": "review",
+          "name": "审核"
+        },
+        "step": {
+          "key": "review",
+          "name": "审核订单风险"
+        }
+      }
+    ],
+    "ecommerce-outbound.spec-delivery-receipt:1": [
+      {
+        "reference": "ecommerce-outbound.delivery-delivery-receipt:1",
+        "name": "签收凭证",
+        "type": "delivery_type",
+        "version": 1,
+        "scope": "global",
+        "path": "/spec_refs/0",
+        "kind": "reference"
+      }
+    ],
+    "ecommerce-outbound.spec-dispatch-plan:1": [
+      {
+        "reference": "ecommerce-outbound.delivery-dispatch-plan:1",
+        "name": "发运计划",
+        "type": "delivery_type",
+        "version": 1,
+        "scope": "global",
+        "path": "/spec_refs/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "ecommerce-outbound.workflow-logistics-delivery:1",
+        "name": "物流配送流程",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/steps/1/spec_refs/0",
+        "kind": "step_spec",
+        "stage": {
+          "key": "assign",
+          "name": "分派"
+        },
+        "step": {
+          "key": "dispatch-plan",
+          "name": "制定发运计划"
+        }
+      }
+    ],
+    "ecommerce-outbound.spec-dispatch-record:1": [
+      {
+        "reference": "ecommerce-outbound.delivery-dispatch-record:1",
+        "name": "发运记录",
+        "type": "delivery_type",
+        "version": 1,
+        "scope": "global",
+        "path": "/spec_refs/0",
+        "kind": "reference"
+      }
+    ],
+    "ecommerce-outbound.spec-exception-report:1": [
+      {
+        "reference": "ecommerce-outbound.delivery-exception-report:1",
+        "name": "物流异常处理报告",
+        "type": "delivery_type",
+        "version": 1,
+        "scope": "global",
+        "path": "/spec_refs/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "ecommerce-outbound.workflow-logistics-delivery:1",
+        "name": "物流配送流程",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/steps/5/spec_refs/0",
+        "kind": "step_spec",
+        "stage": {
+          "key": "exception",
+          "name": "异常"
+        },
+        "step": {
+          "key": "exception-review",
+          "name": "处理在途异常"
+        }
+      }
+    ],
+    "ecommerce-outbound.spec-order-check:1": [
+      {
+        "reference": "ecommerce-outbound.delivery-order-check:1",
+        "name": "订单校验结果",
+        "type": "delivery_type",
+        "version": 1,
+        "scope": "global",
+        "path": "/spec_refs/0",
+        "kind": "reference"
+      }
+    ],
+    "ecommerce-outbound.spec-order-input:1": [
+      {
+        "reference": "ecommerce-outbound.delivery-order-input:1",
+        "name": "原始订单输入",
+        "type": "delivery_type",
+        "version": 1,
+        "scope": "global",
+        "path": "/spec_refs/0",
+        "kind": "reference"
+      }
+    ],
+    "ecommerce-outbound.spec-order-review:1": [
+      {
+        "reference": "ecommerce-outbound.delivery-order-review:1",
+        "name": "订单审核结论",
+        "type": "delivery_type",
+        "version": 1,
+        "scope": "global",
+        "path": "/spec_refs/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "ecommerce-outbound.workflow-order-placement:1",
+        "name": "下单流程",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/steps/1/spec_refs/0",
+        "kind": "step_spec",
+        "stage": {
+          "key": "review",
+          "name": "审核"
+        },
+        "step": {
+          "key": "review",
+          "name": "审核订单风险"
+        }
+      }
+    ],
+    "ecommerce-outbound.spec-packing-list:1": [
+      {
+        "reference": "ecommerce-outbound.delivery-packing-list:1",
+        "name": "装箱单",
+        "type": "delivery_type",
+        "version": 1,
+        "scope": "global",
+        "path": "/spec_refs/0",
+        "kind": "reference"
+      }
+    ],
+    "ecommerce-outbound.spec-pick-list:1": [
+      {
+        "reference": "ecommerce-outbound.delivery-pick-list:1",
+        "name": "拣货单",
+        "type": "delivery_type",
+        "version": 1,
+        "scope": "global",
+        "path": "/spec_refs/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "ecommerce-outbound.workflow-warehouse-operations:1",
+        "name": "库房操作流程",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/steps/1/spec_refs/0",
+        "kind": "step_spec",
+        "stage": {
+          "key": "plan",
+          "name": "计划"
+        },
+        "step": {
+          "key": "pick-plan",
+          "name": "编制拣货单"
+        }
+      }
+    ],
+    "ecommerce-outbound.spec-pick-record:1": [
+      {
+        "reference": "ecommerce-outbound.delivery-pick-record:1",
+        "name": "实拣记录",
+        "type": "delivery_type",
+        "version": 1,
+        "scope": "global",
+        "path": "/spec_refs/0",
+        "kind": "reference"
+      }
+    ],
+    "ecommerce-outbound.spec-qc-report:1": [
+      {
+        "reference": "ecommerce-outbound.delivery-qc-report:1",
+        "name": "出库质检报告",
+        "type": "delivery_type",
+        "version": 1,
+        "scope": "global",
+        "path": "/spec_refs/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "ecommerce-outbound.workflow-warehouse-operations:1",
+        "name": "库房操作流程",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/steps/4/spec_refs/0",
+        "kind": "step_spec",
+        "stage": {
+          "key": "inspect",
+          "name": "复核"
+        },
+        "step": {
+          "key": "inspect",
+          "name": "独立出库质检"
+        }
+      }
+    ],
+    "ecommerce-outbound.spec-sales-order:1": [
+      {
+        "reference": "ecommerce-outbound.delivery-sales-order:1",
+        "name": "销售订单",
+        "type": "delivery_type",
+        "version": 1,
+        "scope": "global",
+        "path": "/spec_refs/0",
+        "kind": "reference"
+      }
+    ],
+    "ecommerce-outbound.spec-scan-events:1": [
+      {
+        "reference": "ecommerce-outbound.delivery-scan-events:1",
+        "name": "在途扫描事件",
+        "type": "delivery_type",
+        "version": 1,
+        "scope": "global",
+        "path": "/spec_refs/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "ecommerce-outbound.workflow-logistics-delivery:1",
+        "name": "物流配送流程",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/steps/3/spec_refs/0",
+        "kind": "step_spec",
+        "stage": {
+          "key": "transit",
+          "name": "在途"
+        },
+        "step": {
+          "key": "scan",
+          "name": "整理在途扫描事件"
+        }
+      }
+    ],
+    "ecommerce-outbound.spec-shipment:1": [
+      {
+        "reference": "ecommerce-outbound.delivery-shipment:1",
+        "name": "发货单",
+        "type": "delivery_type",
+        "version": 1,
+        "scope": "global",
+        "path": "/spec_refs/0",
+        "kind": "reference"
+      }
+    ],
+    "ecommerce-outbound.spec-short-picks:1": [
+      {
+        "reference": "ecommerce-outbound.delivery-short-picks:1",
+        "name": "短拣补充记录",
+        "type": "delivery_type",
+        "version": 1,
+        "scope": "global",
+        "path": "/spec_refs/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "ecommerce-outbound.workflow-warehouse-operations:1",
+        "name": "库房操作流程",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/steps/1/spec_refs/1",
+        "kind": "step_spec",
+        "stage": {
+          "key": "plan",
+          "name": "计划"
+        },
+        "step": {
+          "key": "pick-plan",
+          "name": "编制拣货单"
+        }
+      }
+    ],
+    "ecommerce-outbound.spec-tracking-timeline:1": [
+      {
+        "reference": "ecommerce-outbound.delivery-tracking-timeline:1",
+        "name": "在途跟踪时间线",
+        "type": "delivery_type",
+        "version": 1,
+        "scope": "global",
+        "path": "/spec_refs/0",
+        "kind": "reference"
+      }
+    ],
+    "ecommerce-outbound.warehouse-allocate:1": [
+      {
+        "reference": "ecommerce-outbound.workflow-warehouse-operations:1",
+        "name": "库房操作流程",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/steps/0/executor/tool_ref",
+        "kind": "step_tool",
+        "stage": {
+          "key": "plan",
+          "name": "计划"
+        },
+        "step": {
+          "key": "allocate",
+          "name": "分配仓库库存"
+        }
+      }
+    ],
+    "ecommerce-outbound.warehouse-handover:1": [
+      {
+        "reference": "ecommerce-outbound.workflow-warehouse-operations:1",
+        "name": "库房操作流程",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/steps/5/executor/tool_ref",
+        "kind": "step_tool",
+        "stage": {
+          "key": "handover",
+          "name": "交接"
+        },
+        "step": {
+          "key": "handover",
+          "name": "生成发货交接单"
+        }
+      }
+    ],
+    "ecommerce-outbound.warehouse-pack:1": [
+      {
+        "reference": "ecommerce-outbound.workflow-warehouse-operations:1",
+        "name": "库房操作流程",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/steps/3/executor/tool_ref",
+        "kind": "step_tool",
+        "stage": {
+          "key": "execute",
+          "name": "执行"
+        },
+        "step": {
+          "key": "pack",
+          "name": "计算装箱与分包"
+        }
+      }
+    ],
+    "ecommerce-outbound.warehouse-pick:1": [
+      {
+        "reference": "ecommerce-outbound.workflow-warehouse-operations:1",
+        "name": "库房操作流程",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/steps/2/executor/tool_ref",
+        "kind": "step_tool",
+        "stage": {
+          "key": "execute",
+          "name": "执行"
+        },
+        "step": {
+          "key": "pick",
+          "name": "登记实拣记录"
+        }
+      }
+    ]
+  }
+}

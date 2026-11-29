@@ -1,0 +1,10 @@
+{
+  "type": "role",
+  "identity": "ecommerce-outbound.role-outbound-manager",
+  "revision": 1,
+  "name": "出库流程经理",
+  "scope": "global",
+  "data": {
+    "instructions_file": "outbound-manager.md"
+  }
+}

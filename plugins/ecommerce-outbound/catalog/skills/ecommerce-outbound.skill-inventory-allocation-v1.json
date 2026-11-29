@@ -1,0 +1,11 @@
+{
+  "type": "skill",
+  "identity": "ecommerce-outbound.skill-inventory-allocation",
+  "revision": 1,
+  "name": "库存分配",
+  "scope": "global",
+  "data": {
+    "rules": [],
+    "body_file": "inventory-allocation.md"
+  }
+}

@@ -1,0 +1,36 @@
+{
+  "type": "tool",
+  "identity": "ecommerce-outbound.logistics-select-carrier",
+  "revision": 1,
+  "scope": "global",
+  "name": "Select Carrier",
+  "data": {
+    "qualified_name": "ecommerce-outbound.logistics-select-carrier",
+    "implementation": "domain",
+    "handler": "ecommerce-outbound.logistics.select-carrier",
+    "input_schema": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "shipment"
+      ],
+      "properties": {
+        "shipment": {
+          "type": "object"
+        }
+      }
+    },
+    "output_schema": {
+      "type": "object",
+      "required": [
+        "shipment_no",
+        "carrier_code",
+        "carrier_name",
+        "service_level",
+        "estimated_transit_hours",
+        "max_weight_kg",
+        "estimated_delivery_by"
+      ]
+    }
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "type": "role",
+  "identity": "ecommerce-outbound.role-qc-inspector",
+  "revision": 1,
+  "name": "质检员",
+  "scope": "global",
+  "data": {
+    "instructions_file": "qc-inspector.md"
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "type": "role",
+  "identity": "ecommerce-outbound.role-order-reviewer",
+  "revision": 1,
+  "name": "订单审核员",
+  "scope": "global",
+  "data": {
+    "instructions_file": "order-reviewer.md"
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "type": "spec",
+  "identity": "ecommerce-outbound.spec-tracking-timeline",
+  "revision": 1,
+  "name": "在途跟踪时间线规范",
+  "scope": "global",
+  "data": {
+    "schema_version": 3,
+    "body": "# 在途跟踪时间线规范\n\n超时与异常标记与扫描事件序列完全一致。",
+    "checks": [
+      {
+        "key": "fact-completeness",
+        "name": "事实完整性",
+        "instructions": "超时与异常标记与扫描事件序列完全一致。",
+        "evidence_required": true
+      }
+    ]
+  }
+}

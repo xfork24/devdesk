@@ -1,0 +1,70 @@
+{
+  "type": "delivery_type",
+  "identity": "ecommerce-outbound.delivery-corrected-order",
+  "revision": 1,
+  "name": "更正后的订单",
+  "scope": "global",
+  "spec_refs": [
+    "ecommerce-outbound.spec-corrected-order:1"
+  ],
+  "data": {
+    "format": "json",
+    "content_schema": {
+      "type": "object",
+      "required": [
+        "changed"
+      ],
+      "properties": {
+        "changed": {
+          "type": "boolean"
+        },
+        "changes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "customer_name": {
+          "type": "string"
+        },
+        "customer_phone": {
+          "type": "string"
+        },
+        "service_level": {
+          "enum": [
+            "standard",
+            "express"
+          ]
+        },
+        "address": {
+          "type": "object"
+        },
+        "items": {
+          "type": "array"
+        },
+        "discount": {
+          "type": "number"
+        },
+        "shipping_fee": {
+          "type": "number"
+        },
+        "total_amount": {
+          "type": "number"
+        },
+        "payment_status": {
+          "enum": [
+            "paid",
+            "unpaid",
+            "pending"
+          ]
+        },
+        "notes": {
+          "type": "string"
+        }
+      }
+    },
+    "producer": {
+      "kind": "agent"
+    }
+  }
+}

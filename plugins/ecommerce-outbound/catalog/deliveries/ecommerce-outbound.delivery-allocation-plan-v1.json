@@ -1,0 +1,30 @@
+{
+  "type": "delivery_type",
+  "identity": "ecommerce-outbound.delivery-allocation-plan",
+  "revision": 1,
+  "name": "库存分配计划",
+  "scope": "global",
+  "spec_refs": [
+    "ecommerce-outbound.spec-allocation-plan:1"
+  ],
+  "data": {
+    "format": "json",
+    "content_schema": {
+      "type": "object",
+      "required": [
+        "sales_order_no",
+        "primary_warehouse",
+        "split_warehouse",
+        "has_shortage",
+        "lines",
+        "shortages"
+      ]
+    },
+    "producer": {
+      "kind": "platform",
+      "tools": [
+        "ecommerce-outbound.warehouse-allocate"
+      ]
+    }
+  }
+}

@@ -1,0 +1,41 @@
+{
+  "type": "tool",
+  "identity": "ecommerce-outbound.logistics-track",
+  "revision": 1,
+  "scope": "global",
+  "name": "Logistics Track",
+  "data": {
+    "qualified_name": "ecommerce-outbound.logistics-track",
+    "implementation": "domain",
+    "handler": "ecommerce-outbound.logistics.track",
+    "input_schema": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "dispatch_record",
+        "scan_events"
+      ],
+      "properties": {
+        "dispatch_record": {
+          "type": "object"
+        },
+        "scan_events": {
+          "type": "object"
+        }
+      }
+    },
+    "output_schema": {
+      "type": "object",
+      "required": [
+        "shipment_no",
+        "waybill_no",
+        "event_count",
+        "latest_status",
+        "has_exception",
+        "overdue",
+        "exception_codes",
+        "timeline"
+      ]
+    }
+  }
+}

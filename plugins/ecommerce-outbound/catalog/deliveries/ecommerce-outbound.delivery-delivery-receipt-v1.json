@@ -1,0 +1,85 @@
+{
+  "type": "delivery_type",
+  "identity": "ecommerce-outbound.delivery-delivery-receipt",
+  "revision": 1,
+  "name": "签收凭证",
+  "scope": "global",
+  "spec_refs": [
+    "ecommerce-outbound.spec-delivery-receipt:1"
+  ],
+  "data": {
+    "format": "json",
+    "content_schema": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "receipt_no",
+        "shipment_no",
+        "waybill_no",
+        "carrier_code",
+        "status",
+        "signed_by",
+        "signed_at",
+        "proof_ref",
+        "had_exception"
+      ],
+      "properties": {
+        "receipt_no": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "shipment_no": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "waybill_no": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "carrier_code": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "status": {
+          "enum": [
+            "signed",
+            "refused",
+            "damaged"
+          ]
+        },
+        "signed_by": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "signed_at": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "proof_ref": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "had_exception": {
+          "type": "boolean"
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 500
+        }
+      }
+    },
+    "producer": {
+      "kind": "platform",
+      "tools": [
+        "ecommerce-outbound.logistics-deliver"
+      ]
+    }
+  }
+}

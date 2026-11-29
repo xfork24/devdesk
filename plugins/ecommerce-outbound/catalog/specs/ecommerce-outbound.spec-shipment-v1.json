@@ -1,0 +1,19 @@
+{
+  "type": "spec",
+  "identity": "ecommerce-outbound.spec-shipment",
+  "revision": 1,
+  "name": "发货单规范",
+  "scope": "global",
+  "data": {
+    "schema_version": 3,
+    "body": "# 发货单规范\n\n包裹清单与装箱单一致，交接时限不晚于承诺发货时限。",
+    "checks": [
+      {
+        "key": "fact-completeness",
+        "name": "事实完整性",
+        "instructions": "包裹清单与装箱单一致，交接时限不晚于承诺发货时限。",
+        "evidence_required": true
+      }
+    ]
+  }
+}

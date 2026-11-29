@@ -1,0 +1,19 @@
+{
+  "type": "spec",
+  "identity": "ecommerce-outbound.spec-sales-order",
+  "revision": 1,
+  "name": "销售订单规范",
+  "scope": "global",
+  "data": {
+    "schema_version": 3,
+    "body": "# 销售订单规范\n\n行项目与预留数量一致，承诺发货时限晚于下单时间。",
+    "checks": [
+      {
+        "key": "fact-completeness",
+        "name": "事实完整性",
+        "instructions": "行项目与预留数量一致，承诺发货时限晚于下单时间。",
+        "evidence_required": true
+      }
+    ]
+  }
+}
