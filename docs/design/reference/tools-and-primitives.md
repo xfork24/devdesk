@@ -85,7 +85,7 @@
 | 工具 | 用途与完整定义 | Schema 必需字段 |
 |---|---|---|
 | `workspace.current` | [Inspect Current Workspace](../../../kernel/engineering/tools/engineering-tool-workspace-current-v2.json) | 无；仍需运行上下文 |
-| `tasks.create` | [Create Tasks](../../../kernel/core/tools/builtin-tool-tasks-create-v2.json) | `tasks` |
+| `entities.create` | [Create Entities](../../../kernel/core/tools/builtin-tool-entities-create-v1.json) | `items` |
 | `materials.capture` | [Capture Input Artifacts](../../../kernel/core/tools/builtin-tool-materials-capture-v2.json) | 无；仍需运行上下文 |
 | `tests.run` | [Run Independent Tests](../../../kernel/engineering/tools/engineering-tool-tests-run-v3.json) | `workspace`、`recipe` |
 | `tests.project` | [Run Project Regression Tests](../../../kernel/engineering/tools/engineering-tool-project-tests-v3.json) | `workspace` |

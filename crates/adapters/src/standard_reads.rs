@@ -53,14 +53,17 @@ pub(super) fn work_configuration(
     workflow_details::with_catalog(store, |catalog| {
         let conn = store.connection.read()?;
         let transaction = conn.unchecked_transaction().map_err(storage)?;
-        let owner_project = transaction.query_row(
-            "SELECT id FROM projects WHERE id=?1
-             UNION ALL SELECT project_id FROM features WHERE id=?1
-             UNION ALL SELECT f.project_id FROM tasks t JOIN features f ON t.feature_id=f.id WHERE t.id=?1
-             LIMIT 1",
-            [owner],
-            |row| row.get::<_, String>(0),
-        ).optional().map_err(storage)?
+        let owner_project = transaction
+            .query_row(
+                "SELECT id FROM projects WHERE id=?1
+                 UNION ALL SELECT owner_project FROM governance_records
+                 WHERE type='domain_entity' AND json_extract(json_extract(data,'$.payload'),'$.id')=?1
+                 LIMIT 1",
+                [owner],
+                |row| row.get::<_, String>(0),
+            )
+            .optional()
+            .map_err(storage)?
             .ok_or_else(|| err("not_found", "工作对象不存在"))?;
         require(project.is_none_or(|id| id == owner_project), "工作跨项目")?;
         let mut configuration = records(
@@ -97,11 +100,9 @@ pub(super) fn snapshot(store: &SqliteStore, usage_ref: Option<&str>) -> Result<E
                 &[&reference],
             )?
         } else {
-            state.features = load_table(&transaction, "features")?;
-            state.tasks = load_table(&transaction, "tasks")?;
             records(
                 &transaction,
-                "type IN ('workflow_instance','workflow_plan_revision','workflow_invocation','workflow_waiver')",
+                "type IN ('domain_entity','workflow_instance','workflow_plan_revision','workflow_invocation','workflow_waiver')",
                 &[],
             )?
         };

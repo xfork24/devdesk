@@ -603,14 +603,27 @@ impl Engine {
         {
             true
         } else {
+            let key = devdesk_domain::domain_entity_key(
+                &instance.project_id,
+                &workspace.owner_id,
+            );
             let row = self
                 .store
-                .read_resources(&[ResourceKey::new("task", &workspace.owner_id)])?
+                .read_resources(&[ResourceKey::new("governance", &key)])?
                 .remove(0);
-            let allowed = row
-                .value
-                .as_ref()
-                .is_some_and(|t| t["feature_id"] == instance.owner_id);
+            let allowed = crate::domain_entities::extract(&row, &instance.project_id)?
+                .is_some_and(|entity| {
+                    entity["origin"]["owner_id"] == instance.owner_id
+                        || entity["relations"]
+                            .as_object()
+                            .is_some_and(|relations| {
+                                relations.values().any(|targets| {
+                                    targets
+                                        .as_array()
+                                        .is_some_and(|ids| ids.iter().any(|id| id == &instance.owner_id))
+                                })
+                            })
+                });
             guards = guards.merge([version(&row)])?;
             allowed
         };

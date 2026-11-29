@@ -168,7 +168,7 @@ impl Engine {
             None,
             json!({"status":if tool.rejection.is_some(){"failed"}else{"prepared"},"definition":tool.definition,"origin_project":origin_scope.project_id(),"request_id":request,"call_id":call,"error":tool.rejection,"reply_sent":false,
                 "provider_basis":basis,"conversation_authority":poll.authority,"provider_poll_id":poll.journal.as_ref().map(|j|&j.resource.id),"origin":{"kind":"native_worker","session_id":poll.session.id,"turn_id":poll.turn.id,"worker_operation_id":poll.worker},
-                "invocation":{"id":identity,"agent_instance_id":configuration.agent_instance_id,"agent_revision_id":configuration.agent_revision_id,"session_id":poll.session.id,"turn_id":poll.turn.id,"operation_id":poll.worker,"project_id":poll.session.project_id,"feature_id":poll.session.feature_id,"task_id":poll.session.task_id,
+                "invocation":{"id":identity,"agent_instance_id":configuration.agent_instance_id,"agent_revision_id":configuration.agent_revision_id,"session_id":poll.session.id,"turn_id":poll.turn.id,"operation_id":poll.worker,"project_id":poll.session.project_id,
                     "tool":{"revision_id":tool.reference,"definition":tool.definition},"arguments":arguments}}),
             false,
         );

@@ -309,15 +309,6 @@ pub const KERNEL_HANDLERS: &[RegisteredHandler] = &[
         name: "entities.create",
         semantics: ToolSemantics::standard(),
     },
-    // Temporary until M-4 replaces tasks.create / tasks.complete with entities.create.
-    RegisteredHandler {
-        name: "tasks.create",
-        semantics: ToolSemantics::standard(),
-    },
-    RegisteredHandler {
-        name: "tasks.complete",
-        semantics: ToolSemantics::standard(),
-    },
 ];
 
 /// In-memory registry of kernel handlers and dynamically registered extension modules.

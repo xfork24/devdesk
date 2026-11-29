@@ -468,8 +468,6 @@ impl Workspace {
                     let original_scope = &s.configuration(first_target)?.scope;
                     let replay_store: &dyn EngineeringStore = if original_scope.is_global() {
                         self.global.as_ref()
-                    } else if original_scope.is_feature() {
-                        return Err(err("invalid_scope", "Feature 不能持有可变目标默认"));
                     } else {
                         local
                             .as_ref()
@@ -513,9 +511,6 @@ impl Workspace {
                         b["enforcement_contract"] = json!(permission_contract(&s, &target)?);
                     }
                     match binding_scope {
-                        Some(scope) if scope.is_feature() => {
-                            Err(err("invalid_scope", "Feature 作用域不能作为可变目标默认"))
-                        }
                         Some(scope) if !scope.is_global() => local
                             .as_ref()
                             .filter(|e| e.store.project_id().as_deref() == scope.project_id())

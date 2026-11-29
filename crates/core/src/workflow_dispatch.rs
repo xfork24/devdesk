@@ -323,22 +323,6 @@ impl WorkflowCommit<'_> {
         let owner = WorkOwnerFacts::read(self.engine.store.as_ref(), &instance.owner_id)?;
         owner.require_editable()?;
         self.witness(owner.read_set.versions().iter().cloned())?;
-        if owner.owner.resource.kind == "task" {
-            let deps: Vec<Id> =
-                serde_json::from_value(owner.owner.value.as_ref().unwrap()["dependencies"].clone())
-                    .map_err(|e| err("storage", e.to_string()))?;
-            require(deps.len() <= WORKFLOW_STEP_LIMIT, "任务依赖超过预算")?;
-            for id in deps {
-                let actual = one(self.engine.store.as_ref(), "task", &id)?;
-                if !actual.value.as_ref().is_some_and(|v| {
-                    v["status"] == "completed"
-                        && v["feature_id"] == owner.owner.value.as_ref().unwrap()["feature_id"]
-                }) {
-                    return Err(err("task_dependencies", "Task 依赖尚未完成"));
-                }
-                self.witness([version(&actual)])?;
-            }
-        }
         for key in &step.dependencies {
             let dependent = root.step(self.engine, key)?;
             if !matches!(

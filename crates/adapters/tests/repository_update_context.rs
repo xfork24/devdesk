@@ -118,7 +118,7 @@ fn a_feature_created_after_preparation_invalidates_the_registration_predicate() 
     let root = tempfile::tempdir().unwrap();
     let (store, connection) = fixture(root.path());
     let prepared = registration(store.as_ref(), "before-feature");
-    connection.execute("INSERT INTO features(id,project_id,title,status,revision,input_version) VALUES('feature',?1,'Feature','running',1,1)",[PROJECT]).unwrap();
+    connection.execute("INSERT INTO governance_records(id,type,definition_id,scope,name,version,content_hash,refs,data,immutable,revision,created_at) VALUES('domain-entity:p:f','domain_entity','domain-entity:p:f',?1,'software-development.feature:1',1,'fixture','{}','{}',0,1,1)",[json!(format!("project:{PROJECT}")).to_string()]).unwrap();
     assert_eq!(
         store.commit_changes(&prepared).unwrap_err().code,
         "revision_conflict"
@@ -165,7 +165,7 @@ fn refresh_is_fenced_by_head_and_git_activity_without_loading_project_history() 
         store.commit_changes(&prepared).unwrap_err().code,
         "revision_conflict"
     );
-    connection.execute("INSERT INTO governance_records(id,type,definition_id,scope,name,version,content_hash,refs,data,immutable,revision,created_at) VALUES('git-call','platform_call','call',?1,'Git',1,'fixture','{}',?2,0,1,1)",params![json!(format!("feature:{PROJECT}:feature")).to_string(),json!({"status":"needs_reconciliation","request":{"definition":{"qualified_name":"git.status"}}}).to_string()]).unwrap();
+    connection.execute("INSERT INTO governance_records(id,type,definition_id,scope,name,version,content_hash,refs,data,immutable,revision,created_at) VALUES('git-call','platform_call','call',?1,'Git',1,'fixture','{}',?2,0,1,1)",params![json!(format!("project:{PROJECT}")).to_string(),json!({"status":"needs_reconciliation","request":{"definition":{"qualified_name":"git.status"}}}).to_string()]).unwrap();
     assert!(RepositoryRefreshContext::read(store.as_ref(), &command).is_err());
 }
 #[test]
@@ -185,6 +185,6 @@ fn unrelated_membership_changes_do_not_act_as_a_project_wide_write_lock() {
             .iter()
             .any(|guard| guard.resource == feature_collection(PROJECT))
     );
-    connection.execute("INSERT INTO features(id,project_id,title,status,revision,input_version) VALUES('unrelated',?1,'Unrelated','running',1,1)",[PROJECT]).unwrap();
+    connection.execute("INSERT INTO governance_records(id,type,definition_id,scope,name,version,content_hash,refs,data,immutable,revision,created_at) VALUES('domain-entity:p:u','domain_entity','domain-entity:p:u',?1,'software-development.feature:1',1,'fixture','{}','{}',0,1,1)",[json!(format!("project:{PROJECT}")).to_string()]).unwrap();
     store.commit_changes(&prepared).unwrap();
 }

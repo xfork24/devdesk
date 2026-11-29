@@ -34,6 +34,7 @@
     ],
     "spec": [
       "specs/builtin-spec-delivery-diff-v3.json",
+      "specs/software-development.spec-delivery-feature-request-v1.json",
       "specs/builtin-spec-delivery-review-v3.json",
       "specs/builtin-spec-delivery-task-creation-report-v3.json",
       "specs/builtin-spec-delivery-task-record-v3.json",
@@ -81,6 +82,7 @@
       "deliveries/builtin-delivery-task-record-v3.json",
       "deliveries/builtin-delivery-test-design-v2.json",
       "deliveries/builtin-delivery-workspace-snapshot-v3.json",
+      "deliveries/software-development.delivery-feature-request-v1.json",
       "deliveries/software-development.repository-revision-v1.json",
       "deliveries/software-development.test-configuration-v1.json"
     ],

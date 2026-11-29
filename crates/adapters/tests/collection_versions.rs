@@ -121,20 +121,18 @@ fn feature_membership_changes_without_conflicting_on_unrelated_feature_edits() {
     let (store, connection) = fixture(root.path());
     let features = feature_collection(PROJECT);
     let repository = repository_collection(PROJECT);
-    connection.execute("INSERT INTO features(id,project_id,title,status,revision,input_version) VALUES('feature',?1,'Feature','running',1,1)",[PROJECT]).unwrap();
+    connection.execute("INSERT INTO governance_records(id,type,definition_id,scope,name,version,content_hash,refs,data,immutable,revision,created_at) VALUES('domain-entity:p:e','domain_entity','domain-entity:p:e',?1,'software-development.feature:1',1,'fixture','{}','{}',0,1,1)",[json!(format!("project:{PROJECT}")).to_string()]).unwrap();
     let inserted = revision(&store, &features);
     assert_eq!(inserted, 1);
     assert_eq!(revision(&store, &repository), 0);
     connection
         .execute(
-            "UPDATE features SET title='Renamed',revision=revision+1 WHERE id='feature'",
+            "UPDATE governance_records SET revision=revision+1 WHERE id='domain-entity:p:e'",
             [],
         )
         .unwrap();
     assert_eq!(revision(&store, &features), inserted);
-    connection
-        .execute("DELETE FROM features WHERE id='feature'", [])
-        .unwrap();
+    connection.execute("INSERT INTO governance_records(id,type,definition_id,scope,name,version,content_hash,refs,data,immutable,revision,created_at) VALUES('domain-entity:p:e2','domain_entity','domain-entity:p:e2',?1,'software-development.feature:1',1,'fixture2','{}','{}',0,1,2)",[json!(format!("project:{PROJECT}")).to_string()]).unwrap();
     assert!(revision(&store, &features) > inserted);
 }
 #[test]
@@ -164,7 +162,7 @@ fn repository_heads_worktrees_and_git_calls_advance_only_the_relevant_token() {
     let before = revision(&store, &key);
     record("non-git", &format!("project:{PROJECT}"), "context.read");
     assert_eq!(revision(&store, &key), before);
-    record("git", &format!("feature:{PROJECT}:feature"), "git.status");
+    record("git", &format!("project:{PROJECT}"), "git.status");
     assert!(revision(&store, &key) > before);
     let before = revision(&store, &key);
     connection.execute("UPDATE governance_records SET data=json_set(data,'$.status','completed') WHERE id='git'",[]).unwrap();

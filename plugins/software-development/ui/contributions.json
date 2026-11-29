@@ -5,14 +5,13 @@
     "kind": "page",
     "context": "project",
     "projection": true,
-    "query": "query.feature_branches",
+    "query": "query.domain.entities",
     "inputs": [
-      { "key": "project_id", "label": "项目 ID" },
-      { "key": "feature_id", "label": "Feature ID" }
+      { "key": "project_id", "label": "项目 ID" }
     ],
     "fields": [
-      { "key": "candidate", "label": "试合并候选与 Pull Request" },
-      { "key": "tasks", "label": "Task 分支" }
+      { "key": "records", "label": "Feature 与分支队列" },
+      { "key": "next_after", "label": "下一页游标" }
     ]
   },
   {

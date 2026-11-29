@@ -5,10 +5,9 @@ use serde_json::json;
 pub const AGENT_CONTEXT_PROTOCOL: &str = "devdesk-agent-context/v1";
 
 pub fn agent_context_tools() -> Vec<ToolDefinition> {
-    let list = json!({"type":"object","description":"List this Agent instance's own historical experience, including project, Workflow and Feature sources. No current project is required. Read individual snapshots with agent.experience.read using each row's project_id as source_project_id. Follow next_offset for additional pages.","additionalProperties":false,"properties":{
+    let list = json!({"type":"object","description":"List this Agent instance's own historical experience, including project, Workflow and entity sources. No current project is required. Read individual snapshots with agent.experience.read using each row's project_id as source_project_id. Follow next_offset for additional pages.","additionalProperties":false,"properties":{
         "project_id":{"type":"string"},"project_name":{"type":"string"},
-        "workflow_instance_id":{"type":"string"},"feature_id":{"type":"string"},
-        "feature_name":{"type":"string"},"task_id":{"type":"string"},
+        "workflow_instance_id":{"type":"string"},"owner_id":{"type":"string"},
         "keyword":{"type":"string"},"from":{"type":"integer","minimum":0},
         "to":{"type":"integer","minimum":0},"offset":{"type":"integer","minimum":0},
         "limit":{"type":"integer","minimum":1,"maximum":100}}});

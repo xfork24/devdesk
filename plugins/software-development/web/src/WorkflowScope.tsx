@@ -1,7 +1,5 @@
-import { WorkflowInstanceView } from "./WorkflowInstanceView";
 import { WorkflowProjectManager } from "./WorkflowProjectManager";
-import { ReadState } from "@devdesk/web-kit";
-import { useReading } from "@devdesk/web-kit";
+import { ReadState, WorkflowInstanceView, useReading } from "@devdesk/web-kit";
 import { type Request, Row } from "@devdesk/web-sdk";
 
 export function WorkflowScope({
@@ -106,7 +104,8 @@ export function WorkflowScope({
             unstartedTasks={tasks.filter(
               (task) =>
                 !startedTaskOwners.has(task.id) &&
-                task.feature_id === record.data.owner_id,
+                (task.relations?.feature?.includes(record.data.owner_id) ||
+                  task.feature_id === record.data.owner_id),
             )}
           />
         ) : (

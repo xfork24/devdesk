@@ -110,11 +110,16 @@ pub(crate) fn select_work_configuration_for(
 ) -> Result<ConfigurationRecord> {
     let owner = work.id();
     let data = inherited.map(|r| &r.data).unwrap_or(&Value::Null);
-    let workflow = payload["workflow_ref"]
-        .as_str()
-        .or_else(|| data["workflow_ref"].as_str())
-        .ok_or_else(|| err("work_configuration_required", "工作尚未选择入口 Workflow"))?
-        .to_owned();
+    let workflow = if let Some(workflow) = payload["workflow_ref"].as_str() {
+        workflow.to_owned()
+    } else if let Some(standard) = payload["standard_ref"].as_str() {
+        standard_default_workflow(state, standard, scope)?
+    } else {
+        data["workflow_ref"]
+            .as_str()
+            .ok_or_else(|| err("work_configuration_required", "工作尚未选择入口 Workflow"))?
+            .to_owned()
+    };
     let standard = payload["standard_ref"]
         .as_str()
         .or_else(|| {
@@ -265,18 +270,14 @@ impl Engine {
                 .find(|r| r.id == owner)
                 .map(|r| r.revision)
                 .or_else(|| {
-                    state
-                        .features
-                        .iter()
-                        .find(|r| r.id == owner)
-                        .map(|r| r.revision)
-                })
-                .or_else(|| {
-                    state
-                        .tasks
-                        .iter()
-                        .find(|r| r.id == owner)
-                        .map(|r| r.revision)
+                    state.projects.iter().find_map(|project| {
+                        let key = domain_entity_key(&project.id, owner);
+                        state
+                            .governance
+                            .iter()
+                            .find(|r| r.id == key && r.r#type == "domain_entity")
+                            .map(|r| r.revision)
+                    })
                 });
             require(
                 actual.is_some() && c.expected_revision == actual,
@@ -298,12 +299,6 @@ impl Engine {
                 serde_json::from_value(row.data["role_agent_bindings"].clone())
                     .map_err(|e| err("invalid_params", e.to_string()))?;
             self.compile_configured_workflow(&selected, workflow, &row.scope, Some(&bindings))?;
-            if let Some(work) = state.features.iter_mut().find(|r| r.id == owner) {
-                work.revision += 1;
-            }
-            if let Some(work) = state.tasks.iter_mut().find(|r| r.id == owner) {
-                work.revision += 1;
-            }
             return Ok(Some(json!(row)));
         }
         if method != "standard.capture" {
@@ -318,7 +313,7 @@ impl Engine {
         }))
         .map_err(|e| err("invalid_params", e.to_string()))?;
         require(
-            !scope.is_feature() && scope.project_id() == self.store.project_id().as_deref(),
+            scope.project_id() == self.store.project_id().as_deref(),
             "Standard 源可见范围与当前入口不一致",
         )?;
         let replacement = p["base_standard_ref"]
@@ -818,8 +813,6 @@ pub fn compare_work_standards(
 
 pub fn work_standard_choices(state: &EngineeringState) -> Vec<Value> {
     state.projects.iter().map(|p|(p.id.as_str(),p.title.as_str()))
-        .chain(state.features.iter().map(|f|(f.id.as_str(),f.title.as_str())))
-        .chain(state.tasks.iter().map(|t|(t.id.as_str(),t.title.as_str())))
         .filter_map(|(owner,title)|{
             let record=selected_work_record(state,owner)?;
             let work=work_reference(state,owner).ok()?;

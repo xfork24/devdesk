@@ -31,11 +31,7 @@ fn destination(root: &Path, seal: &ArtifactSeal) -> Result<PathBuf> {
             }),
         "Artifact 路径不属于封存目录",
     )?;
-    let owner = material_owner(
-        seal.artifact.project_id.as_deref(),
-        seal.artifact.feature_id.as_deref(),
-        seal.artifact.task_id.as_deref(),
-    )?;
+    let owner = material_owner(seal.artifact.project_id.as_deref())?;
     let expected = ArtifactSeal::prepare(
         seal.artifact.id.clone(),
         &owner,

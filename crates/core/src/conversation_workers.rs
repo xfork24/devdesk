@@ -32,22 +32,6 @@ fn owner(session: &Session) -> Result<MaterialOwner> {
                     .clone()
                     .ok_or_else(|| err("invalid_scope", "缺少项目"))?,
             },
-            SessionScope::Feature => MaterialOwner::Feature {
-                id: session
-                    .feature_id
-                    .clone()
-                    .ok_or_else(|| err("invalid_scope", "缺少 Feature"))?,
-            },
-            SessionScope::Task => MaterialOwner::Task {
-                feature: session
-                    .feature_id
-                    .clone()
-                    .ok_or_else(|| err("invalid_scope", "缺少 Feature"))?,
-                id: session
-                    .task_id
-                    .clone()
-                    .ok_or_else(|| err("invalid_scope", "缺少 Task"))?,
-            },
         },
     )
 }

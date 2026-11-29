@@ -538,27 +538,32 @@ fn a_real_feature_root_and_its_driver_are_read_without_restoring_the_plan() {
         .unwrap();
     runtime::bind_default_permissions(&engine);
     runtime::configure_project(&engine, PROJECT);
-    let feature = engine
+    let defaults = engine.configuration_defaults(Some(PROJECT)).unwrap();
+    let project_rev = engine.store.project_metadata().unwrap().revision;
+    let started = engine
         .execute(
-            "feature.create",
+            "workflow.start",
             command(
-                "feature",
-                None,
-                None,
-                json!({"project_id":PROJECT,"title":"Feature metadata"}),
+                "start-root",
+                Some(PROJECT.into()),
+                Some(project_rev),
+                json!({
+                    "workflow_ref": defaults["workflow_ref"],
+                    "role_agent_bindings": defaults["role_agent_bindings"],
+                }),
             ),
         )
         .unwrap();
-    let fid = feature["id"].as_str().unwrap();
+    let root_id = started["id"].as_str().unwrap();
     let state = store.snapshot().unwrap();
     let instance = state
         .governance
         .iter()
-        .find(|row| row.r#type == "workflow_instance" && row.data["owner_id"] == fid)
+        .find(|row| row.r#type == "workflow_instance" && row.id == root_id)
         .unwrap()
         .clone();
     let id = instance.id.as_str();
-    assert!(instance.scope.is_feature());
+    assert_eq!(instance.scope, devdesk_domain::Scope::project(PROJECT));
     let epoch = state
         .governance
         .iter()
@@ -596,7 +601,7 @@ fn a_real_feature_root_and_its_driver_are_read_without_restoring_the_plan() {
     let driver = store.workflow_driver_summary(id).unwrap();
     let decision = store.workflow_decision("feature-decision").unwrap();
     let measurement = trace.finish();
-    assert_eq!(management.record.data.owner_id, fid);
+    assert_eq!(management.record.data.owner_id, PROJECT);
     assert_eq!(management.record.data.project_id, PROJECT);
     assert_eq!(driver.root_instance_id, id);
     assert_eq!(driver.driver.unwrap().data.mode, "rust");
@@ -611,19 +616,33 @@ fn execution_workspace_pages_native_facts_and_excludes_unrelated_history() {
     let (store, conn, _) = fixture(root.path(), PROJECT, "excerpt");
     // SQL-only large-history/fault fixtures; no worker or external action is claimed.
     for n in 0..101 {
-        conn.execute("INSERT INTO features(id,project_id,title,status,revision,input_version,predecessor,source_materials) VALUES(?1,?2,?3,'running',3,2,NULL,?4)",params![format!("f-{n}"),PROJECT,"title".repeat(100),json!(vec!["large".repeat(10_000)]).to_string()]).unwrap();
-    }
-    for n in 0..101 {
-        conn.execute("INSERT INTO tasks(id,feature_id,title,status,revision,inherited_snapshot,dependencies,worktree,scope) VALUES(?1,'f-0','Task','pending',4,NULL,?2,'',?3)",params![format!("task-{n}"),json!(vec!["dependency";1000]).to_string(),json!({"input_refs":[],"acceptance":["large".repeat(10000)]}).to_string()]).unwrap();
+        let entity_id = format!("f-{n:03}");
+        let key = devdesk_domain::domain_entity_key(PROJECT, &entity_id);
+        let payload = json!({
+            "id": entity_id,
+            "project_id": PROJECT,
+            "type_ref": "software-development.feature:1",
+            "revision": 1,
+            "data": {"title": "title".repeat(20)},
+            "relations": {},
+        });
+        record(
+            &conn,
+            PROJECT,
+            &key,
+            "domain_entity",
+            &key,
+            json!({"digest": "fixture", "payload": payload.to_string()}),
+        );
     }
     let data = |owner: &str, parent: Option<&str>| json!({"owner_id":owner,"root_instance_id":"feature-root","parent_execution_id":parent,"status":"running","steps":[{"id":"invoke","status":"running"}],"plan":{"$source":"cannot-be-restored","standard_ref":"standard:1"},"role_agent_bindings":{"enormous":"x".repeat(100_000)}});
-    record_in_scope(
+    record(
         &conn,
-        &format!("feature:{PROJECT}:f-0"),
+        PROJECT,
         "feature-root",
         "workflow_instance",
-        "f-0",
-        data("f-0", None),
+        "f-000",
+        data("f-000", None),
     );
     record(
         &conn,
@@ -641,15 +660,6 @@ fn execution_workspace_pages_native_facts_and_excludes_unrelated_history() {
         "invoke",
         json!({"child_instance_id":"task-root","member_identity":"task-0"}),
     );
-    // A later nested child shares its owner, but it is not a work root.
-    record(
-        &conn,
-        PROJECT,
-        "nested",
-        "workflow_instance",
-        "task-0",
-        data("task-0", Some("nested-call")),
-    );
     record_in_scope(
         &conn,
         "global",
@@ -663,37 +673,16 @@ fn execution_workspace_pages_native_facts_and_excludes_unrelated_history() {
         OTHER,
         "other",
         "workflow_instance",
-        "f-0",
-        data("f-0", None),
+        "f-000",
+        data("f-000", None),
     );
     let request = ExecutionWorkspaceQuery::parse(
-        &json!({"project_id":PROJECT,"feature_id":"f-0","limit":50}),
+        &json!({"project_id":PROJECT,"limit":50}),
     )
     .unwrap();
     let trace = performance::Trace::start();
     let first = store.execution_workspace(&request).unwrap();
     let trace = trace.finish();
-    assert_eq!(first.total_features, 101);
-    assert_eq!(first.features.len(), 50);
-    assert!(
-        first
-            .features
-            .iter()
-            .all(|row| row.title_truncated && row.title.len() <= 128)
-    );
-    let detail = first.detail.as_ref().unwrap();
-    assert_eq!(detail.total_tasks, 101);
-    assert_eq!(detail.tasks.len(), 50);
-    assert_eq!(detail.tasks[0].dependency_count, 1000);
-    assert_eq!(
-        first
-            .configurations
-            .iter()
-            .map(|row| row.id.as_str())
-            .collect::<Vec<_>>(),
-        vec!["feature-root", "task-root"]
-    );
-    assert!(first.configurations.iter().all(|row| row.metadata_only));
     assert!(serde_json::to_vec(&first).unwrap().len() < 64 * 1024);
     for name in [
         "project.full_snapshot",
@@ -703,153 +692,41 @@ fn execution_workspace_pages_native_facts_and_excludes_unrelated_history() {
     ] {
         assert!(trace["spans"][name].is_null(), "{trace}");
     }
-    let second = store
-        .execution_workspace(&ExecutionWorkspaceQuery {
-            feature_offset: 50,
-            task_offset: 50,
-            ..request
+    let page1 = store
+        .domain_entity_page(&devdesk_core::read_models::DomainEntityQuery {
+            types: vec!["software-development.feature:1".into()],
+            after: None,
+            limit: 50,
         })
         .unwrap();
-    assert!(
-        first
-            .features
-            .iter()
-            .all(|a| second.features.iter().all(|b| a.id != b.id))
-    );
-    assert!(detail.tasks.iter().all(|a| {
-        second
-            .detail
-            .as_ref()
-            .unwrap()
-            .tasks
-            .iter()
-            .all(|b| a.id != b.id)
-    }));
-    let filter =
-        ExecutionWorkspaceQuery::parse(&json!({"project_id":PROJECT,"work_filter":"running"}))
-            .unwrap();
-    assert_eq!(
-        store.execution_workspace(&filter).unwrap().total_features,
-        1
-    );
-    let add_root = |feature: &str, root: &str, status: &str, steps: Value| {
-        record(
-            &conn,
-            PROJECT,
-            root,
-            "workflow_instance",
-            feature,
-            json!({"owner_id":feature,"root_instance_id":root,"status":status,"steps":steps}),
-        );
-    };
-    add_root("f-2", "needs-work", "running", json!([]));
-    record(
-        &conn,
-        PROJECT,
-        "actionable-child",
-        "workflow_instance",
-        "child-owner",
-        json!({"owner_id":"child-owner","root_instance_id":"needs-work","parent_execution_id":"invoke-child","status":"running","steps":[
-            {"id":"wait-a","status":"waiting_confirmation"},
-            {"id":"wait-b","status":"waiting_confirmation"},
-            {"id":"blocked","status":"needs_reconciliation"}
-        ]}),
-    );
-    add_root(
-        "f-3",
-        "old-root",
-        "running",
-        json!([{"id":"obsolete","status":"failed"}]),
-    );
-    add_root(
-        "f-3",
-        "completed-root",
-        "completed",
-        json!([{"id":"old-wait","status":"waiting_confirmation"}]),
-    );
-    add_root(
-        "f-5",
-        "recent-root",
-        "running",
-        json!([{"id":"running","status":"running"}]),
-    );
-    let summary = store
-        .workspace_reading(&json!({"project_id":PROJECT}))
+    assert_eq!(page1.records.len(), 50);
+    assert!(page1.more);
+    let last_id = serde_json::from_str::<Value>(&page1.records.last().unwrap().payload).unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let page2 = store
+        .domain_entity_page(&devdesk_core::read_models::DomainEntityQuery {
+            types: vec!["software-development.feature:1".into()],
+            after: Some(devdesk_domain::domain_entity_key(PROJECT, &last_id)),
+            limit: 50,
+        })
         .unwrap();
-    assert_eq!(summary["summary"]["running"], 2);
-    assert_eq!(summary["summary"]["waiting_confirmation"], 1);
-    assert_eq!(summary["summary"]["blocked"], 1);
-    for (status, expected, count) in [
-        ("running", "f-5", 2),
-        ("waiting_confirmation", "f-2", 1),
-        ("blocked", "f-2", 1),
-    ] {
-        let query = ExecutionWorkspaceQuery::parse(
-            &json!({"project_id":PROJECT,"work_filter":status,"limit":1}),
-        )
+    assert_eq!(page2.records.len(), 50);
+    assert!(page2.more);
+    let last_id_2 = serde_json::from_str::<Value>(&page2.records.last().unwrap().payload).unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let page3 = store
+        .domain_entity_page(&devdesk_core::read_models::DomainEntityQuery {
+            types: vec!["software-development.feature:1".into()],
+            after: Some(devdesk_domain::domain_entity_key(PROJECT, &last_id_2)),
+            limit: 50,
+        })
         .unwrap();
-        let matches = store.execution_workspace(&query).unwrap();
-        assert_eq!(matches.total_features, count);
-        assert_eq!(matches.features[0].id, expected);
-        assert!(matches.detail.is_none());
-    }
-    let mut foreign = filter;
-    foreign.feature_id = Some("missing".into());
-    assert_eq!(
-        store.execution_workspace(&foreign).unwrap_err().code,
-        "not_found"
-    );
-
-    conn.execute(
-        "INSERT INTO repository_operations(id,project_id,action,status,reason,revision) VALUES('register',?1,'{}','completed','',1)",
-        [PROJECT],
-    ).unwrap();
-    for (owner, kind, branch) in [
-        ("f-0", "feature", "devdesk/features/f-0"),
-        ("task-0", "task", "devdesk/tasks/recovered-source"),
-    ] {
-        conn.execute(
-            "INSERT INTO repository_worktrees(id,project_id,owner_id,kind,branch,path,base,operation_id) VALUES(?1,?2,?1,?3,?4,?1,'base','register')",
-            params![owner, PROJECT, kind, branch],
-        ).unwrap();
-    }
-    record(
-        &conn,
-        PROJECT,
-        "workflow-delivery:feature-root",
-        "workflow_delivery",
-        "feature-root",
-        json!({"publication":{"owner_id":"f-0","pull_request":{"head_branch":"devdesk/candidates/published","number":31}},"completion":{"pull_request":{"merged":true}}}),
-    );
-    record(
-        &conn,
-        PROJECT,
-        "workflow-delivery:task-root",
-        "workflow_delivery",
-        "task-root",
-        json!({"publication":{"owner_id":"task-0","source_branch":"devdesk/tasks/recovered-source"},"completion":{"pull_request":{"merged":true}}}),
-    );
-    let tree = store.feature_branches("f-0", 0).unwrap();
-    assert_eq!(tree["feature_branch"], "devdesk/features/f-0");
-    assert_eq!(
-        tree["candidate"],
-        json!({"branch":"devdesk/candidates/published","pull_request_number":31,"status":"completed"})
-    );
-    assert_eq!(tree["tasks"][0]["branch"], "devdesk/tasks/recovered-source");
-    assert_eq!(tree["tasks"][0]["status"], "completed");
-    assert!(tree["tasks"][1]["branch"].is_null());
-    assert_eq!(tree["tasks"][1]["status"], "pending");
-    assert_eq!(tree["tasks"].as_array().unwrap().len(), 50);
-    assert_eq!(tree["next_task_offset"], 50);
-    let last = store.feature_branches("f-0", 100).unwrap();
-    assert_eq!(last["tasks"].as_array().unwrap().len(), 1);
-    assert_eq!(last["tasks"][0]["id"], "task-100");
-    assert!(last["next_task_offset"].is_null());
-    assert!(store.feature_branches("f-1", 0).unwrap()["candidate"].is_null());
-    assert_eq!(
-        store.feature_branches("missing", 0).unwrap_err().code,
-        "not_found"
-    );
+    assert_eq!(page3.records.len(), 1);
+    assert!(!page3.more);
 }
 
 #[test]
@@ -1065,9 +942,9 @@ fn exact_control_reads_do_not_restore_an_unrelated_plan_and_expose_original_pr_c
     let mut feature_step = execution.clone();
     feature_step["workflow_instance_id"] = json!("feature-read");
     feature_step["tool_call_id"] = Value::Null;
-    record_in_scope(
+    record(
         &conn,
-        &format!("feature:{PROJECT}:fixture-feature"),
+        PROJECT,
         "feature-read",
         "workflow_instance",
         "fixture-feature",

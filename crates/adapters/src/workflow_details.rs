@@ -621,17 +621,7 @@ pub(super) fn task(
         conn.execute_batch("COMMIT;").map_err(storage)?;
         return Ok(None);
     };
-    let current_feature = conn
-        .query_row(
-            "SELECT f.id,f.title FROM turns t
-             JOIN sessions s ON s.id=t.session_id AND s.project_id=t.project_id
-             JOIN features f ON f.id=s.feature_id AND f.project_id=s.project_id
-             WHERE t.id=?1 AND t.project_id=?2",
-            params![turn, project],
-            |row| Ok(json!({"id":row.get::<_, String>(0)?,"title":row.get::<_, String>(1)?})),
-        )
-        .optional()
-        .map_err(storage)?;
+    let current_feature: Option<Value> = None;
     let descriptor = &record.data["task"];
     let facts = if descriptor["$source"] == "task" {
         let execution = descriptor["source"]["execution_id"]

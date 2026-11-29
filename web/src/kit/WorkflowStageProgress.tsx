@@ -1,7 +1,7 @@
 import { useCallback, useRef, useState } from "react";
 import { ArrowRight } from "lucide-react";
-import { type Request, Row, ActionButton } from "@devdesk/web-sdk";
-
+import { ActionButton } from "../sdk/ActionFeedback";
+import { type Request, type Row } from "../sdk/rpc-types";
 import { useRuntimeRefresh } from "./useRuntimeRefresh";
 
 type Counts = {
@@ -67,20 +67,20 @@ export function WorkflowStageProgress({
       ? data
       : undefined;
   return (
-    <section className="sd-workflow-progress-summary" aria-label="阶段进度">
+    <section className="workflow-progress-summary" aria-label="阶段进度">
       <p role="status">
         {current
           ? `${current.counts.completed} / ${current.counts.total} 步骤已完成`
           : "正在读取阶段进度…"}
       </p>
-      <ol className="sd-workflow-progress-stages" aria-label="执行阶段进度">
+      <ol className="workflow-progress-stages" aria-label="执行阶段进度">
         {current?.stages.map((stage, index) => {
           const status = stageStatus(stage.counts);
           return (
-            <li className="sd-workflow-progress-stage" key={stage.key}>
+            <li className="workflow-progress-stage" key={stage.key}>
               <button
                 type="button"
-                className={`sd-workflow-stage-row sd-workflow-stage-progress sd-status-${status.key}`}
+                className={`workflow-stage-row workflow-stage-progress workflow-status-${status.key}`}
                 aria-controls={`workflow-stage-${record.id}-${stage.key}`}
                 aria-label={`跳转到阶段：${stage.name}`}
                 onClick={() => onStageSelect(stage.key, stage.counts.total)}
@@ -92,7 +92,7 @@ export function WorkflowStageProgress({
               </button>
               {index < current.stages.length - 1 && (
                 <ArrowRight
-                  className="sd-workflow-stage-arrow"
+                  className="workflow-stage-arrow"
                   aria-hidden="true"
                 />
               )}

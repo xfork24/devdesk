@@ -418,9 +418,10 @@ test("同一 Feature 的 Task 实际采用不同 Standard 且切换保留执行�
         stage: "work",
         executor: {
           type: "tool",
-          tool_ref: "builtin-tool-tasks-create:2",
+          tool_ref: "builtin-tool-entities-create:1",
           arguments: {
-            tasks: {
+            type_ref: { type: "constant", value: "software-development.task:1" },
+            items: {
               type: "constant",
               value: [
                 {
@@ -451,7 +452,7 @@ test("同一 Feature 的 Task 实际采用不同 Standard 且切换保留执行�
           workflow_ref: a.id,
           work_binding: { input: "item", pointer: "/work_ref" },
           foreach: {
-            source: { step: "create", port: "result", pointer: "/tasks" },
+            source: { step: "create", port: "result", pointer: "/created" },
             item_input: "item",
             max_concurrency: 2,
             min_items: 2,
@@ -496,14 +497,28 @@ test("同一 Feature 的 Task 实际采用不同 Standard 且切换保留执行�
     workspace.active_project.revision,
     { workflow_ref: parent.id, standard_ref: sa.id, role_agent_bindings: {} },
   );
-  const feature = await command(
-    page,
-    "feature.create",
-    project.id,
-    undefined,
-    undefined,
-    { project_id: project.id, title: "两项工作分别采用规范" },
-  );
+  const active = await rpc(page, "query.domain.active", {});
+  const featureId = crypto.randomUUID();
+  const feature = await rpc(page, "domain.entity.put", {
+    epoch: active.epoch,
+    project_id: project.id,
+    entity_id: featureId,
+    type_ref: "software-development.feature:1",
+    command_id: crypto.randomUUID(),
+    expected_revision: 0,
+    data: { title: "两项工作分别采用规范" },
+    relations: {},
+  });
+  await rpc(page, "domain.workflow.start", {
+    epoch: active.epoch,
+    project_id: project.id,
+    entity_id: feature.id,
+    expected_revision: feature.revision,
+    workflow_ref: parent.id,
+    command_id: crypto.randomUUID(),
+    mode: "rust",
+    inputs: {},
+  });
   let root = await rpc(page, "query.workflow_instance", {
     project_id: project.id,
     owner_id: feature.id,

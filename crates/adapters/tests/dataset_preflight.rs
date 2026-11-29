@@ -63,7 +63,7 @@ fn global_discussion_compatibility_is_checked_before_global_writes() {
     reject_unchanged(root.path(), "数据集协议不兼容");
 }
 #[test]
-fn current_projects_and_legacy_discussions_can_open_the_same_dataset() {
+fn v64_rejects_legacy_v63_project_and_discussion_databases_without_mutation() {
     let root = tempfile::tempdir().unwrap();
     GlobalStore::open(root.path()).unwrap();
     let project = id();
@@ -72,11 +72,9 @@ fn current_projects_and_legacy_discussions_can_open_the_same_dataset() {
     let discussion = SqliteStore::global_discussion_path(root.path()).unwrap();
     SqliteStore::open(&discussion).unwrap();
     let conn = rusqlite::Connection::open(discussion.join("engineering.sqlite3")).unwrap();
-    conn.execute_batch("PRAGMA user_version=60;").unwrap();
+    conn.execute_batch("PRAGMA user_version=63;").unwrap();
     drop(conn);
-    GlobalStore::open(root.path()).unwrap();
-    SqliteStore::open_project(root.path(), &project).unwrap();
-    SqliteStore::open(&discussion).unwrap();
+    reject_unchanged(root.path(), "数据集协议不兼容");
 }
 
 #[test]
@@ -211,7 +209,7 @@ fn pre_integration_global_resource_layout_is_rejected_without_writes() {
 }
 
 #[test]
-fn a_project_database_of_version_62_is_upgraded_with_its_project_intact() {
+fn a_project_database_of_version_63_or_older_is_rejected_and_v64_reports_unchanged() {
     let root = tempfile::tempdir().unwrap();
     GlobalStore::open(root.path()).unwrap();
     let project = id();
@@ -219,35 +217,13 @@ fn a_project_database_of_version_62_is_upgraded_with_its_project_intact() {
     let path = Path::new(&store.root()).join("engineering.sqlite3");
     drop(store);
     reserve(root.path(), &project, true);
+    let current = devdesk_adapters::project_migration::migrate(root.path(), &project).unwrap();
+    assert_eq!(current["version"], 64, "{current}");
+    assert_eq!(current["changed"], false, "{current}");
     {
-        // As version 62 kept it: no column for a project's connection.
         let conn = rusqlite::Connection::open(&path).unwrap();
-        conn.execute_batch("ALTER TABLE projects DROP COLUMN connection; PRAGMA user_version=62;")
-            .unwrap();
-        conn.execute(
-            "INSERT INTO projects(id,title,workspace,execution_mode,concurrency,revision,workspace_definition)
-             VALUES(?1,'Before','work','live',2,1,
-                    json_object('repository','','mainline','main','path','work'))",
-            [&project],
-        )
-        .unwrap();
+        conn.execute_batch("PRAGMA user_version=63;").unwrap();
     }
-    let report = devdesk_adapters::project_migration::migrate(root.path(), &project).unwrap();
-    assert_eq!(report["version"], 63, "{report}");
-    assert_eq!(report["changed"], true, "{report}");
-    let store = SqliteStore::open_project(root.path(), &project).unwrap();
-    let restored = store.project_metadata().unwrap();
-    assert_eq!(restored.title, "Before");
-    assert_eq!(
-        restored
-            .workspace_definition
-            .as_ref()
-            .map(|w| w.mainline.as_str()),
-        Some("main")
-    );
-    assert_eq!(restored.connection, None);
-    drop(store);
-    // The report of a database that is already current says so and changes nothing.
-    let again = devdesk_adapters::project_migration::migrate(root.path(), &project).unwrap();
-    assert_eq!(again["changed"], false, "{again}");
+    let rejected = devdesk_adapters::project_migration::migrate(root.path(), &project).unwrap_err();
+    assert!(rejected.message.contains("版本 v63"), "{rejected}");
 }

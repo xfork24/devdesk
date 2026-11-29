@@ -415,7 +415,6 @@ fn manager_five_configuration_scenarios_have_native_receipts_without_feature_or_
     );
     assert!(replies.iter().all(|r| r.success), "{:?}", *replies);
     let s = e.store.snapshot().unwrap();
-    assert!(s.features.is_empty() && s.tasks.is_empty());
     assert_eq!(
         s.configuration("local-workflow:2").unwrap().data["steps"]
             .as_array()

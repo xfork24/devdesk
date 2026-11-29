@@ -1,8 +1,7 @@
-import { type Row, displayText } from "@devdesk/web-sdk";
-
-import { DiscussionLink, ReadingLink } from "@devdesk/web-kit";
-
-import { materialTitle } from "@devdesk/web-kit";
+import { displayText } from "../sdk/display-text";
+import { type Row } from "../sdk/rpc-types";
+import { DiscussionLink, ReadingLink } from "./reading";
+import { materialTitle } from "./workflow-material";
 
 export function WorkflowReferences({
   source,
@@ -28,8 +27,8 @@ export function WorkflowReferences({
     ? source.outputs
     : Object.entries(source.outputs || {}).map(([port, id]) => ({ id, port }));
   return (
-    <div className="sd-workflow-references">
-      <nav className="sd-reading-links" aria-label="关联视图">
+    <div className="workflow-references">
+      <nav className="reading-links" aria-label="关联视图">
         {stepExecution && current !== "overview" && (
           <ReadingLink
             detail="overview"
@@ -83,8 +82,6 @@ export function WorkflowReferences({
           <DiscussionLink
             projectId={projectId}
             ownerId={source.owner_id || ownerId}
-            featureId={source.feature_id}
-            taskId={source.owner_kind === "task" ? source.owner_id : undefined}
             sessionId={source.session_id}
             turnId={source.turn_id}
           >

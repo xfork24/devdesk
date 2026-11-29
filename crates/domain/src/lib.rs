@@ -60,26 +60,11 @@ pub const GLOBAL_DISCUSSION_NAMESPACE: &str = "00000000-0000-4000-8000-000000000
 pub enum MaterialOwner {
     Global,
     Project { id: Id },
-    Feature { id: Id },
-    Task { feature: Id, id: Id },
 }
-pub fn material_owner(
-    project: Option<&str>,
-    feature: Option<&str>,
-    task: Option<&str>,
-) -> Result<MaterialOwner> {
-    match (project, feature, task) {
-        (None, None, None) => Ok(MaterialOwner::Global),
-        (Some(id), None, None) => Ok(MaterialOwner::Project { id: id.into() }),
-        (None, Some(id), None) => Ok(MaterialOwner::Feature { id: id.into() }),
-        (None, Some(feature), Some(id)) => Ok(MaterialOwner::Task {
-            feature: feature.into(),
-            id: id.into(),
-        }),
-        _ => Err(err(
-            "blocked",
-            "材料必须明确且唯一归属 Project、Feature 或 Task",
-        )),
+pub fn material_owner(project: Option<&str>) -> Result<MaterialOwner> {
+    match project {
+        None => Ok(MaterialOwner::Global),
+        Some(id) => Ok(MaterialOwner::Project { id: id.into() }),
     }
 }
 #[derive(Debug, Clone, Serialize, Deserialize, thiserror::Error)]
@@ -202,42 +187,10 @@ pub struct Project {
     pub revision: u64,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct Feature {
-    pub id: Id,
-    pub project_id: Id,
-    pub title: String,
-    pub status: Status,
-    pub revision: u64,
-    pub input_version: u64,
-    pub predecessor: Option<Id>,
-    #[serde(default)]
-    pub source_materials: Vec<Id>,
-}
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct Task {
-    pub id: Id,
-    pub feature_id: Id,
-    pub title: String,
-    pub status: Status,
-    pub revision: u64,
-    pub inherited_snapshot: Option<Id>,
-    pub dependencies: Vec<Id>,
-    pub worktree: String,
-    pub scope: TaskScope,
-}
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct TaskScope {
-    #[serde(default)]
-    pub input_refs: Vec<Id>,
-    pub acceptance: Vec<String>,
-}
-#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Document {
     pub id: Id,
-    pub feature_id: Option<Id>,
     #[serde(default)]
     pub project_id: Option<Id>,
-    pub task_id: Option<Id>,
     pub kind: String,
     pub title: String,
     pub body: String,
@@ -272,10 +225,6 @@ pub struct Session {
     #[serde(default)]
     pub project_id: Option<Id>,
     #[serde(default)]
-    pub feature_id: Option<Id>,
-    #[serde(default)]
-    pub task_id: Option<Id>,
-    #[serde(default)]
     pub scope: Option<SessionScope>,
     #[serde(default)]
     pub lifecycle: Option<SessionLifecycle>,
@@ -298,10 +247,8 @@ pub struct Context {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Snapshot {
     pub id: Id,
-    pub feature_id: Option<Id>,
     #[serde(default)]
     pub project_id: Option<Id>,
-    pub task_id: Option<Id>,
     pub kind: String,
     pub content: String,
     pub documents: Vec<Id>,
@@ -321,10 +268,8 @@ pub struct GitHead {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Artifact {
     pub id: Id,
-    pub feature_id: Option<Id>,
     #[serde(default)]
     pub project_id: Option<Id>,
-    pub task_id: Option<Id>,
     pub relative_path: String,
     pub sha256: String,
     pub media_type: String,
@@ -365,8 +310,6 @@ pub struct EngineeringState {
     #[serde(skip)]
     pub sandboxes: Vec<Sandbox>,
     pub projects: Vec<Project>,
-    pub features: Vec<Feature>,
-    pub tasks: Vec<Task>,
     pub documents: Vec<Document>,
     #[serde(skip)]
     pub definitions: Vec<Definition>,
@@ -376,32 +319,6 @@ pub struct EngineeringState {
     pub heads: Vec<GitHead>,
     pub artifacts: Vec<Artifact>,
     pub events: Vec<Event>,
-}
-impl EngineeringState {
-    pub fn document_in_feature(&self, document: &Document, feature: &str) -> bool {
-        if document.feature_id.as_deref() == Some(feature) {
-            return true;
-        }
-        self.features
-            .iter()
-            .find(|f| f.id == feature)
-            .is_some_and(|f| {
-                document.project_id.as_ref() == Some(&f.project_id)
-                    && f.source_materials.contains(&document.id)
-            })
-    }
-    pub fn feature(&self, id: &str) -> Result<&Feature> {
-        self.features
-            .iter()
-            .find(|x| x.id == id)
-            .ok_or_else(|| err("not_found", "Feature 不存在"))
-    }
-    pub fn task(&self, id: &str) -> Result<&Task> {
-        self.tasks
-            .iter()
-            .find(|x| x.id == id)
-            .ok_or_else(|| err("not_found", "Task 不存在"))
-    }
 }
 pub fn valid_dag(nodes: &[(String, Vec<String>)]) -> Result<()> {
     topological(nodes).map(|_| ())

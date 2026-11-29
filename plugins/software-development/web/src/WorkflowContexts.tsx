@@ -9,7 +9,7 @@ import {
   readingKeys,
 } from "@devdesk/web-kit";
 import { useState } from "react";
-import { WorkflowReferences } from "./WorkflowReferences";
+import { WorkflowReferences } from "@devdesk/web-kit";
 
 function ManualContext({
   context,

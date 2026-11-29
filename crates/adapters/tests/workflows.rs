@@ -26,13 +26,6 @@ fn revision(e: &Engine, target: &str) -> Option<u64> {
         .find(|x| x.id == target)
         .map(|x| x.revision)
         .or_else(|| {
-            s.features
-                .iter()
-                .find(|x| x.id == target)
-                .map(|x| x.revision)
-        })
-        .or_else(|| s.tasks.iter().find(|x| x.id == target).map(|x| x.revision))
-        .or_else(|| {
             s.contexts
                 .iter()
                 .find(|x| x.id == target)
@@ -68,12 +61,7 @@ fn result_id(v: Value) -> String {
 fn new_feature(e: &Engine) -> String {
     let pid = result_id(call(e, "project.create", "", json!({"title":"测试项目"})));
     runtime::configure_project(e, &pid);
-    result_id(call(
-        e,
-        "feature.create",
-        "",
-        json!({"project_id":pid,"title":"导出功能"}),
-    ))
+    pid
 }
 
 #[test]
@@ -298,7 +286,7 @@ fn current_databases_exclude_retired_permission_storage_and_conversion_indexes()
             SqliteStore::project_path(dir.path(), &project)
                 .unwrap()
                 .join("engineering.sqlite3"),
-            63,
+            64,
         ),
     ] {
         let db = rusqlite::Connection::open(path).unwrap();

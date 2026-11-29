@@ -110,20 +110,10 @@ impl WorkflowCommit<'_> {
                     matches!(
                         (&work, actual.owner.resource.kind.as_str()),
                         (WorkReference::Project { .. }, "project")
-                            | (WorkReference::Feature { .. }, "feature")
-                            | (WorkReference::Task { .. }, "task")
                             | (WorkReference::Entity { .. }, "governance")
                     ),
                     "工作引用类型与实际对象不符",
                 )?;
-                if matches!(work, WorkReference::Task { .. }) {
-                    require(
-                        actual.owner.value.as_ref().is_some_and(|t| {
-                            t["feature_id"] == instance.owner_id || t["id"] == instance.owner_id
-                        }),
-                        "Task 不属于当前父工作",
-                    )?;
-                }
                 require(owners.insert(work.id().to_owned()), "集合重复调用同一工作")?;
                 self.witness(actual.read_set.versions().iter().cloned())?;
                 let active = one(

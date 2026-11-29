@@ -220,7 +220,7 @@ fn workspace_changes_guard_repository_membership_without_blocking_title_edits() 
         &command("title", 1, json!({"title":"Allowed title edit"})),
     )
     .unwrap();
-    connection.execute("INSERT INTO features(id,project_id,title,status,revision,input_version) VALUES('feature',?1,'Fixture','running',1,1)",[PROJECT]).unwrap();
+    connection.execute("INSERT INTO governance_records(id,type,definition_id,scope,name,version,content_hash,refs,data,immutable,revision,created_at) VALUES('domain-entity:p:f','domain_entity','domain-entity:p:f',?1,'software-development.feature:1',1,'fixture','{}','{}',0,1,1)",[json!(format!("project:{PROJECT}")).to_string()]).unwrap();
     assert_eq!(
         store.commit_changes(&prepared).unwrap_err().code,
         "revision_conflict"

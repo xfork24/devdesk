@@ -62,18 +62,7 @@ pub(crate) fn project_platform_call(
             })
             .map(|definition| definition.id.as_str())
     });
-    let task = state
-        .tasks
-        .iter()
-        .find(|task| request["owner_id"] == task.id);
-    let feature = task.map(|task| task.feature_id.as_str()).or_else(|| {
-        state
-            .features
-            .iter()
-            .find(|feature| request["owner_id"] == feature.id)
-            .map(|feature| feature.id.as_str())
-    });
-    projected.data["invocation"] = json!({"id":record.id,"project_id":request["project_id"],"feature_id":feature,"task_id":task.map(|task|&task.id),"agent_instance_id":agent_instance,"session_id":caller["session_id"],"turn_id":caller["turn_id"],"operation_id":caller["operation_id"].as_str().unwrap_or(&record.id),"tool":{"revision_id":definition,"definition":request["definition"]},"arguments":request["arguments"],"input_hash":configuration_hash(&request["arguments"])});
+    projected.data["invocation"] = json!({"id":record.id,"project_id":request["project_id"],"owner_id":request["owner_id"],"agent_instance_id":agent_instance,"session_id":caller["session_id"],"turn_id":caller["turn_id"],"operation_id":caller["operation_id"].as_str().unwrap_or(&record.id),"tool":{"revision_id":definition,"definition":request["definition"]},"arguments":request["arguments"],"input_hash":configuration_hash(&request["arguments"])});
     projected.data["platform_receipt"] = record.data["receipt"].clone();
     projected.data["receipt"]=state.governance.iter().find(|reply|reply.r#type=="platform_tool_reply"&&reply.definition_id==record.id).map(|reply|reply.data["receipt"].clone()).unwrap_or_else(||json!({"success":record.data["status"]=="succeeded","structured_content":record.data["receipt"],"error":record.data["error"]}));
     projected

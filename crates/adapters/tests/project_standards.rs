@@ -31,7 +31,6 @@ fn cmd(e: &Engine, method: &str, target: Option<&str>, payload: Value) -> Result
             .ok()
             .map(|r| r.revision)
             .or_else(|| s.projects.iter().find(|r| r.id == id).map(|r| r.revision))
-            .or_else(|| s.features.iter().find(|r| r.id == id).map(|r| r.revision))
     });
     e.execute(
         method,
@@ -125,14 +124,43 @@ fn project_override_rewrites_the_graph_and_permissions_without_changing_frozen_f
     .unwrap();
     let old_standard = first["data"]["standard_ref"].as_str().unwrap();
     assert_eq!(old_standard, base);
-    let feature = cmd(
-        &e,
-        "feature.create",
-        None,
-        json!({"project_id":pid,"title":"Frozen","initial_requirement":"保持原规范"}),
+    let fid = id();
+    e.write_domain_entity(
+        "fixture-digest",
+        &Default::default(),
+        &Command {
+            command_id: id(),
+            target: Some(fid.clone()),
+            expected_revision: Some(0),
+            payload: json!({
+                "type_ref": "software-development.feature:1",
+                "data": {"title": "Frozen", "initial_requirement": "保持原规范"},
+                "relations": {},
+            }),
+        },
+        &InvocationContext::human(Some(pid.into())),
     )
     .unwrap();
-    let fid = feature["id"].as_str().unwrap();
+    let binding = DomainWorkflowBinding {
+        digest: "fixture-digest".into(),
+        owner_type: "software-development.feature:1".into(),
+        input: "feature".into(),
+        outputs: Default::default(),
+    };
+    e.start_domain_workflow(
+        &Command {
+            command_id: id(),
+            target: Some(fid.clone()),
+            expected_revision: Some(1),
+            payload: json!({
+                "standard_ref": old_standard,
+                "workflow_ref": defaults["workflow_ref"],
+                "role_agent_bindings": defaults["role_agent_bindings"],
+            }),
+        },
+        &binding,
+    )
+    .unwrap();
     let old_root = e
         .store
         .snapshot()
@@ -199,11 +227,35 @@ fn project_override_rewrites_the_graph_and_permissions_without_changing_frozen_f
         saved["data"]["harness_permission_ref"],
         defaults["harness_permission_ref"]
     );
-    let fresh = cmd(
-        &e,
-        "feature.create",
-        None,
-        json!({"project_id":pid,"title":"Uses override"}),
+    let fresh_id = id();
+    e.write_domain_entity(
+        "fixture-digest",
+        &Default::default(),
+        &Command {
+            command_id: id(),
+            target: Some(fresh_id.clone()),
+            expected_revision: Some(0),
+            payload: json!({
+                "type_ref": "software-development.feature:1",
+                "data": {"title": "Uses override"},
+                "relations": {},
+            }),
+        },
+        &InvocationContext::human(Some(pid.into())),
+    )
+    .unwrap();
+    e.start_domain_workflow(
+        &Command {
+            command_id: id(),
+            target: Some(fresh_id.clone()),
+            expected_revision: Some(1),
+            payload: json!({
+                "standard_ref": effective,
+                "workflow_ref": saved["data"]["workflow_ref"],
+                "role_agent_bindings": defaults["role_agent_bindings"],
+            }),
+        },
+        &binding,
     )
     .unwrap();
     let fresh_root = e
@@ -212,7 +264,7 @@ fn project_override_rewrites_the_graph_and_permissions_without_changing_frozen_f
         .unwrap()
         .governance
         .into_iter()
-        .find(|r| r.r#type == "workflow_instance" && r.data["owner_id"] == fresh["id"])
+        .find(|r| r.r#type == "workflow_instance" && r.data["owner_id"] == fresh_id)
         .unwrap();
     assert_eq!(fresh_root.data["plan"]["standard_ref"], effective);
     let other_path = dir.path().join("other-project");

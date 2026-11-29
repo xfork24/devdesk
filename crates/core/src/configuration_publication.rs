@@ -231,20 +231,19 @@ impl Engine {
                 .ok_or_else(|| err("project_required", "工作配置需要项目"))?;
             let keys = [
                 ResourceKey::new("project", owner_id),
-                ResourceKey::new("feature", owner_id),
-                ResourceKey::new("task", owner_id),
+                ResourceKey::new("governance", domain_entity_key(project, owner_id)),
                 ResourceKey::new("workflows_for_owner", owner_id),
             ];
             let rows = self.store.read_resources(&keys)?;
             require(
-                rows.len() == 4 && rows.iter().zip(&keys).all(|(r, k)| &r.resource == k),
+                rows.len() == 3 && rows.iter().zip(&keys).all(|(r, k)| &r.resource == k),
                 "工作选择原事实读取不完整",
             )?;
             require(
-                rows[3].value.as_ref().is_some_and(|v| v["exists"] == false),
+                rows[2].value.as_ref().is_some_and(|v| v["exists"] == false),
                 "工作已经开始，请通过计划变更切换规范",
             )?;
-            let owners = rows[..3]
+            let owners = rows[..2]
                 .iter()
                 .filter(|r| r.value.is_some())
                 .collect::<Vec<_>>();
@@ -257,7 +256,7 @@ impl Engine {
                     "原工作版本已改变，请重新预演并保留草稿",
                 ));
             }
-            let mut versions = rows
+            let versions = rows
                 .iter()
                 .map(|r| ResourceVersion {
                     resource: r.resource.clone(),
@@ -274,39 +273,19 @@ impl Engine {
                         Scope::project(project),
                     )
                 }
-                "feature" => {
-                    require(raw["project_id"] == project, "工作对象跨项目")?;
-                    (
-                        WorkReference::Feature {
-                            id: owner_id.clone(),
-                        },
-                        Scope::feature(project, owner_id),
-                    )
-                }
-                "task" => {
-                    let feature = text(raw, "feature_id")?;
-                    let parent = self
-                        .store
-                        .read_resources(&[ResourceKey::new("feature", &feature)])?
-                        .into_iter()
-                        .next()
-                        .ok_or_else(|| err("storage", "任务父对象读取不完整"))?;
+                "governance" => {
                     require(
-                        parent
-                            .value
-                            .as_ref()
-                            .is_some_and(|v| v["project_id"] == project),
-                        "任务父对象跨项目",
+                        raw["type"] == crate::domain_entities::KIND
+                            && serde_json::from_value::<Scope>(raw["scope"].clone())
+                                .is_ok_and(|scope| scope == Scope::project(project)),
+                        "领域对象不属于此项目",
                     )?;
-                    versions.push(ResourceVersion {
-                        resource: parent.resource,
-                        revision: parent.revision,
-                    });
                     (
-                        WorkReference::Task {
+                        WorkReference::Entity {
                             id: owner_id.clone(),
+                            project: project.into(),
                         },
-                        Scope::feature(project, &feature),
+                        Scope::project(project),
                     )
                 }
                 _ => return Err(err("invalid_scope", "无效工作归属")),
@@ -520,20 +499,19 @@ impl Engine {
         let before = self.store.configuration_snapshot()?;
         let keys = [
             ResourceKey::new("project", owner),
-            ResourceKey::new("feature", owner),
-            ResourceKey::new("task", owner),
+            ResourceKey::new("governance", domain_entity_key(&project, owner)),
             ResourceKey::new("workflows_for_owner", owner),
         ];
         let rows = self.store.read_resources(&keys)?;
         require(
-            rows.len() == 4 && rows.iter().zip(&keys).all(|(r, k)| &r.resource == k),
+            rows.len() == 3 && rows.iter().zip(&keys).all(|(r, k)| &r.resource == k),
             "工作配置原事实读取不完整",
         )?;
         require(
-            rows[3].value.as_ref().is_some_and(|v| v["exists"] == false),
+            rows[2].value.as_ref().is_some_and(|v| v["exists"] == false),
             "工作已开始，请通过计划变更切换规范",
         )?;
-        let owners = rows[..3]
+        let owners = rows[..2]
             .iter()
             .filter(|r| r.value.is_some())
             .collect::<Vec<_>>();
@@ -561,35 +539,19 @@ impl Engine {
                     Scope::project(&project),
                 )
             }
-            "feature" => {
-                require(raw["project_id"] == project, "工作对象跨项目")?;
-                (
-                    WorkReference::Feature { id: owner.into() },
-                    Scope::feature(&project, owner),
-                )
-            }
-            "task" => {
-                let feature = text(raw, "feature_id")?;
-                let parent = self
-                    .store
-                    .read_resources(&[ResourceKey::new("feature", &feature)])?
-                    .into_iter()
-                    .next()
-                    .ok_or_else(|| err("storage", "任务父对象读取不完整"))?;
+            "governance" => {
                 require(
-                    parent
-                        .value
-                        .as_ref()
-                        .is_some_and(|v| v["project_id"] == project),
-                    "任务父对象跨项目",
+                    raw["type"] == crate::domain_entities::KIND
+                        && serde_json::from_value::<Scope>(raw["scope"].clone())
+                            .is_ok_and(|scope| scope == Scope::project(&project)),
+                    "领域对象不属于此项目",
                 )?;
-                guards.push(ResourceVersion {
-                    resource: parent.resource,
-                    revision: parent.revision,
-                });
                 (
-                    WorkReference::Task { id: owner.into() },
-                    Scope::feature(&project, &feature),
+                    WorkReference::Entity {
+                        id: owner.into(),
+                        project: project.clone(),
+                    },
+                    Scope::project(&project),
                 )
             }
             _ => return Err(err("invalid_scope", "无效工作归属")),

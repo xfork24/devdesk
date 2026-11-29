@@ -64,13 +64,10 @@ fn command(e: &Engine, method: &str, target: Option<&str>, mut payload: Value) -
                     .map(|r| r.revision)
             })
             .or_else(|| {
-                state
-                    .features
-                    .iter()
-                    .find(|r| r.id == id)
-                    .map(|r| r.revision)
+                let project = state.projects.first().map(|p| p.id.as_str()).unwrap_or("");
+                let key = domain_entity_key(project, id);
+                state.configuration(&key).ok().map(|r| r.revision)
             })
-            .or_else(|| state.tasks.iter().find(|r| r.id == id).map(|r| r.revision))
     });
     if let Some(row) = target
         .and_then(|id| state.configuration(id).ok())
@@ -252,11 +249,17 @@ fn tasks_in_one_feature_execute_distinct_standards_and_keep_history_after_switch
     let a = child(&e, "A");
     let b = child(&e, "B");
     let sb = capture(&e, vec![b.clone()]);
+    let items_delivery = command(
+        &e,
+        "delivery_type.create",
+        None,
+        json!({"name":"items list","spec_refs":["fixture-spec:1"],"data":{"format":"json","content_schema":{"type":"array","items":{"type":"object"}}}}),
+    )
+    .unwrap();
     let parent = publish(
         &e,
-        json!({"schema_version":6,"stages":[{"key":"work","name":"工作"}],"steps":[
-            {"key":"create","name":"创建两项工作","stage":"work","executor":{"type":"tool","tool_ref":"builtin-tool-tasks-create:2","arguments":{"tasks":{"type":"constant","value":[{"key":"a","title":"Task A","instructions":"按当前规范处理材料","dependencies":[]},{"key":"b","title":"Task B","instructions":"按当前规范处理材料","dependencies":[]}]}}},"outputs":{"result":{"delivery_ref":"fixture-delivery-object:1"}}},
-            {"key":"call","name":"逐工作采用规范","stage":"work","dependencies":["create"],"executor":{"type":"workflow","workflow_ref":a,"work_binding":{"input":"item","pointer":"/work_ref"},"foreach":{"source":{"step":"create","port":"result","pointer":"/tasks"},"item_input":"item","max_concurrency":2,"min_items":2}},"outputs":{"result":{"delivery_ref":"fixture-standard-collection:1"}}}
+        json!({"schema_version":6,"stages":[{"key":"work","name":"工作"}],"inputs":{"items":{"delivery_ref":items_delivery["id"]}},"steps":[
+            {"key":"call","name":"逐工作采用规范","stage":"work","executor":{"type":"workflow","workflow_ref":a,"work_binding":{"input":"item","pointer":"/work_ref"},"foreach":{"source":{"step":"$input","port":"items"},"item_input":"item","max_concurrency":2,"min_items":2}},"outputs":{"result":{"delivery_ref":"fixture-standard-collection:1"}}}
         ]}),
     );
     let sa = capture(&e, vec![parent.clone(), a.clone()]);
@@ -281,44 +284,40 @@ fn tasks_in_one_feature_execute_distinct_standards_and_keep_history_after_switch
         .as_str()
         .unwrap()
         .to_owned();
-    let feature = command(
+    let ta = id();
+    let tb = id();
+    for (task_id, title) in [(&ta, "Task A"), (&tb, "Task B")] {
+        e.write_domain_entity(
+            "fixture-digest",
+            &Default::default(),
+            &Command {
+                command_id: id(),
+                target: Some(task_id.clone()),
+                expected_revision: Some(0),
+                payload: json!({
+                    "type_ref": "software-development.task:1",
+                    "data": {"title": title},
+                    "relations": {},
+                }),
+            },
+            &InvocationContext::human(Some(project.clone())),
+        )
+        .unwrap();
+    }
+    let items = json!([
+        {"key": "a", "title": "Task A", "work_ref": {"kind": "entity", "id": ta, "project": project}},
+        {"key": "b", "title": "Task B", "work_ref": {"kind": "entity", "id": tb, "project": project}},
+    ]);
+    let root = command(
         &e,
-        "feature.create",
-        None,
-        json!({"project_id":project,"title":"不同 Task 采用不同规范"}),
+        "workflow.start",
+        Some(&project),
+        json!({"workflow_ref":parent,"standard_ref":sa,"role_agent_bindings":{},"inputs":{"items":items}}),
     )
     .unwrap()["id"]
         .as_str()
         .unwrap()
         .to_owned();
-    let root = e
-        .store
-        .snapshot()
-        .unwrap()
-        .governance
-        .iter()
-        .find(|r| r.r#type == "workflow_instance" && r.data["owner_id"] == feature)
-        .unwrap()
-        .id
-        .clone();
-    dispatch(&e, &root, "create");
-    tools(&e);
-    accept(&e, &root, "create");
-    let state = e.store.snapshot().unwrap();
-    let ta = state
-        .tasks
-        .iter()
-        .find(|t| t.title == "Task A")
-        .unwrap()
-        .id
-        .clone();
-    let tb = state
-        .tasks
-        .iter()
-        .find(|t| t.title == "Task B")
-        .unwrap()
-        .id
-        .clone();
     command(
         &e,
         "work.configuration.update",

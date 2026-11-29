@@ -66,9 +66,6 @@ pub(super) fn facts(
                 .ok_or_else(|| err("invalid_scope", "快照缺少项目"))?,
         ));
     }
-    if let Some(feature) = &session.feature_id {
-        keys.push(ResourceKey::new("feature", feature));
-    }
     for kind in ["agent_session", "configured_session"] {
         let id = conn.query_row("SELECT id FROM governance_records WHERE type=?1 AND definition_id=?2 ORDER BY rowid LIMIT 1", params![kind,session.id], |r| r.get::<_,String>(0)).optional().map_err(storage)?;
         if let Some(id) = id {
@@ -132,18 +129,13 @@ pub(super) fn facts(
     {
         SessionScope::Global => ids(
             &conn,
-            "SELECT id FROM documents WHERE project_id IS NULL AND feature_id IS NULL AND task_id IS NULL ORDER BY rowid LIMIT 2049",
+            "SELECT id FROM documents WHERE project_id IS NULL ORDER BY rowid LIMIT 2049",
             &[],
         )?,
         SessionScope::Project => ids(
             &conn,
             "SELECT id FROM documents WHERE project_id=?1 ORDER BY rowid LIMIT 2049",
             &[&session.project_id],
-        )?,
-        SessionScope::Feature | SessionScope::Task => ids(
-            &conn,
-            "SELECT d.id FROM documents d WHERE (d.feature_id=?1 OR (d.project_id=?2 AND EXISTS(SELECT 1 FROM features f,json_each(f.source_materials) x WHERE f.id=?1 AND x.value=d.id))) AND (d.task_id IS NULL OR d.task_id=?3) AND NOT EXISTS(SELECT 1 FROM documents n WHERE n.supersedes=d.id AND n.kind=d.kind) ORDER BY d.rowid LIMIT 2049",
-            &[&session.feature_id, &session.project_id, &session.task_id],
         )?,
     };
     let execution_ids = ids(
@@ -154,10 +146,6 @@ pub(super) fn facts(
     let project = rows
         .iter()
         .find(|r| r.resource.kind == "project")
-        .and_then(|r| r.value.as_ref());
-    let feature = rows
-        .iter()
-        .find(|r| r.resource.kind == "feature")
         .and_then(|r| r.value.as_ref());
     let link = rows
         .iter()
@@ -190,7 +178,6 @@ pub(super) fn facts(
         project_title: project
             .map(|p| text_value(p, "title"))
             .unwrap_or_else(|| "全局 / 跨项目".into()),
-        feature_title: feature.map(|f| text_value(f, "title")),
         work_time: turn["finished"]
             .as_u64()
             .or_else(|| turn["started"].as_u64()),
@@ -220,9 +207,6 @@ pub(super) fn input(
                 .as_ref()
                 .ok_or_else(|| err("invalid_scope", "输入快照缺少项目"))?,
         ));
-    }
-    if let Some(feature) = &session.feature_id {
-        keys.push(ResourceKey::new("feature", feature));
     }
     for kind in ["agent_session", "configured_session"] {
         let id=conn.query_row("SELECT id FROM governance_records WHERE type=?1 AND definition_id=?2 ORDER BY rowid LIMIT 1",params![kind,session.id],|r|r.get::<_,String>(0)).optional().map_err(storage)?;
@@ -293,18 +277,13 @@ pub(super) fn input(
         {
             SessionScope::Global => ids(
                 &conn,
-                "SELECT d.id FROM documents d WHERE project_id IS NULL AND feature_id IS NULL AND task_id IS NULL AND NOT EXISTS(SELECT 1 FROM documents n WHERE n.supersedes=d.id AND n.kind=d.kind) ORDER BY d.rowid LIMIT 2049",
+                "SELECT d.id FROM documents d WHERE project_id IS NULL AND NOT EXISTS(SELECT 1 FROM documents n WHERE n.supersedes=d.id AND n.kind=d.kind) ORDER BY d.rowid LIMIT 2049",
                 &[],
             )?,
             SessionScope::Project => ids(
                 &conn,
                 "SELECT d.id FROM documents d WHERE project_id=?1 AND NOT EXISTS(SELECT 1 FROM documents n WHERE n.supersedes=d.id AND n.kind=d.kind) ORDER BY d.rowid LIMIT 2049",
                 &[&session.project_id],
-            )?,
-            SessionScope::Feature | SessionScope::Task => ids(
-                &conn,
-                "SELECT d.id FROM documents d WHERE (d.feature_id=?1 OR (d.project_id=?2 AND EXISTS(SELECT 1 FROM features f,json_each(f.source_materials) x WHERE f.id=?1 AND x.value=d.id))) AND (d.task_id IS NULL OR d.task_id=?3) AND NOT EXISTS(SELECT 1 FROM documents n WHERE n.supersedes=d.id AND n.kind=d.kind) ORDER BY d.rowid LIMIT 2049",
-                &[&session.feature_id, &session.project_id, &session.task_id],
             )?,
         }
     };
@@ -331,10 +310,6 @@ pub(super) fn input(
         .iter()
         .find(|r| r.resource.kind == "project")
         .and_then(|r| r.value.as_ref());
-    let feature = rows
-        .iter()
-        .find(|r| r.resource.kind == "feature")
-        .and_then(|r| r.value.as_ref());
     let mut result = ConversationCaptureFacts {
         read_set: ReadSet::new(
             rows.iter()
@@ -352,7 +327,6 @@ pub(super) fn input(
         project_title: project
             .map(|p| text_value(p, "title"))
             .unwrap_or_else(|| "全局 / 跨项目".into()),
-        feature_title: feature.map(|f| text_value(f, "title")),
         work_time: None,
     };
     if let Some(through) = through_turn {

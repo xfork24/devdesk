@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 const CODEC: u32 = 1;
 
+#[cfg(test)]
 pub(super) fn create(conn: &Connection) -> Result<()> {
     let definitions = include_str!("../../../sql/project/schema.sql")
         .split_once("-- Source dependency index.\n")
@@ -18,7 +19,7 @@ pub(super) fn enabled(conn: &Connection) -> Result<bool> {
     let version: u32 = conn
         .pragma_query_value(None, "user_version", |row| row.get(0))
         .map_err(storage)?;
-    Ok(version >= SOURCE_PROJECT_SCHEMA_VERSION)
+    Ok(version >= PROJECT_SCHEMA_VERSION)
 }
 
 pub(super) fn classify(data: &Value) -> Option<BTreeSet<String>> {
@@ -126,6 +127,7 @@ pub(super) fn reset_candidate_filter(legacy: &str) -> String {
     )
 }
 
+#[cfg(test)]
 pub(super) fn backfill(conn: &Connection) -> Result<Value> {
     let _payloads = payload_store::reset_read_scope(conn);
     let mut cursor = 0i64;

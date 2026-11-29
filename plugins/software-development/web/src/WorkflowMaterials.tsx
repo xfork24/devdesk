@@ -7,7 +7,7 @@ import { MarkdownPreview } from "@devdesk/web-kit";
 
 import { RawJsonLink, ReadState } from "@devdesk/web-kit";
 import { useReading, navigateReading, executionUrl } from "@devdesk/web-kit";
-import { WorkflowReferences } from "./WorkflowReferences";
+import { WorkflowReferences } from "@devdesk/web-kit";
 import { materialTitle } from "@devdesk/web-kit";
 
 function MaterialReader({

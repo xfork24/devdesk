@@ -4,7 +4,7 @@
 use crate::{
     concurrency::*,
     governance::{record, update_record},
-    material_commands::{material_parts, stable_object_id},
+    material_commands::stable_object_id,
     work_owners::WorkOwnerFacts,
     workflow_resources::{WorkflowResources, live_workflow_chain, version},
     *,
@@ -543,14 +543,7 @@ impl Engine {
             read_set = read_set.merge(row.iter().map(version))?;
         }
 
-        let (_, feature, task) = material_parts(&owner.material);
-        let session_scope = if task.is_some() {
-            SessionScope::Task
-        } else if feature.is_some() {
-            SessionScope::Feature
-        } else {
-            SessionScope::Project
-        };
+        let session_scope = SessionScope::Project;
         let predecessor = opt(&c.payload, "predecessor");
         let snapshot = opt(&c.payload, "snapshot_id");
         if let Some(previous) = &predecessor {
@@ -602,8 +595,6 @@ impl Engine {
             instance: None,
             origin: Origin::External,
             project_id: Some(owner.project.clone()),
-            feature_id: feature,
-            task_id: task,
             scope: Some(session_scope),
             lifecycle: Some(SessionLifecycle::Prepared),
             runtime_binding: Some(binding.clone()),

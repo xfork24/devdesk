@@ -16,13 +16,13 @@ Web 是 Rust 服务的客户端。本页补齐从界面动作到 RPC、SSE 和�
 | [runtime-state.ts](../../web/src/sdk/runtime-state.ts) | 工程命令和事件使相关运行查询失效 |
 | [query-cache.ts](../../web/src/sdk/query-cache.ts) | 有界查询缓存 |
 | [use-read-request.ts](../../web/src/sdk/use-read-request.ts) | 组件读取请求与取消处理 |
-| [useRuntimeRefresh.ts](../../plugins/software-development/web/src/useRuntimeRefresh.ts) | 运行页按事件和作用域刷新 |
+| [useRuntimeRefresh.ts](../../web/src/kit/useRuntimeRefresh.ts) | 运行页按事件和作用域刷新 |
 
 configuration 的目录版本、runtime 的显示 generation 和业务修改 expected_revision 不能互相替代。迟到响应需要核对请求身份，切项目后旧响应不能写进新项目页面。
 
 ## 从页面到业务
 
-[ProjectManager.tsx](../../plugins/software-development/web/src/ProjectManager.tsx) 与 [WorkflowProjectManager.tsx](../../plugins/software-development/web/src/WorkflowProjectManager.tsx) 提供经理视图；[WorkflowInstanceView.tsx](../../plugins/software-development/web/src/WorkflowInstanceView.tsx) 展示流程；[WorkflowStepInput.tsx](../../plugins/software-development/web/src/WorkflowStepInput.tsx) 处理步骤输入；[ManagerInteraction.tsx](../../plugins/software-development/web/src/ManagerInteraction.tsx) 组织交互决定。
+[ProjectManager.tsx](../../plugins/software-development/web/src/ProjectManager.tsx) 与 [WorkflowProjectManager.tsx](../../plugins/software-development/web/src/WorkflowProjectManager.tsx) 提供经理视图；[WorkflowInstanceView.tsx](../../web/src/kit/WorkflowInstanceView.tsx) 展示流程；[WorkflowStepInput.tsx](../../web/src/kit/WorkflowStepInput.tsx) 处理步骤输入；[ManagerInteraction.tsx](../../plugins/software-development/web/src/ManagerInteraction.tsx) 组织交互决定。
 
 这些组件提交对象和原版本，Host 记录可信来源并执行 core 规则。不要在组件中以本地状态推导永久终态，也不要在冲突后自动更新原版本再重发。
 

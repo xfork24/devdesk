@@ -923,7 +923,7 @@
       "producer": {
         "kind": "platform",
         "tools": [
-          "tasks.complete"
+          "workflow.complete"
         ]
       }
     }
@@ -2378,7 +2378,7 @@
     "name": "完成明确任务",
     "scope": "global",
     "data": {
-      "qualified_name": "tasks.complete",
+      "qualified_name": "workflow.complete",
       "implementation": "platform",
       "input_schema": {
         "type": "object",
@@ -5767,7 +5767,7 @@
       "producer": {
         "kind": "platform",
         "tools": [
-          "tasks.create"
+          "entities.create"
         ]
       }
     }
@@ -5827,7 +5827,7 @@
       "producer": {
         "kind": "platform",
         "tools": [
-          "tasks.create"
+          "entities.create"
         ]
       }
     }
@@ -7061,7 +7061,7 @@
     "name": "创建任务集合",
     "scope": "global",
     "data": {
-      "qualified_name": "tasks.create",
+      "qualified_name": "entities.create",
       "implementation": "platform",
       "input_schema": {
         "type": "object",

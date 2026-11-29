@@ -13,6 +13,7 @@ use devdesk_adapters::{FileArtifacts, SqliteStore};
 use devdesk_core::*;
 use devdesk_domain::*;
 use serde_json::{Value, json};
+use std::collections::BTreeMap;
 use std::sync::Arc;
 #[path = "support/segment_actions.rs"]
 mod segment_actions;
@@ -174,8 +175,6 @@ fn cmd(e: &Engine, method: &str, target: Option<&str>, mut p: Value) -> Result<V
             .ok()
             .map(|r| r.revision)
             .or_else(|| s.projects.iter().find(|r| r.id == id).map(|r| r.revision))
-            .or_else(|| s.features.iter().find(|r| r.id == id).map(|r| r.revision))
-            .or_else(|| s.tasks.iter().find(|r| r.id == id).map(|r| r.revision))
     });
     if let Some(row) = target
         .and_then(|id| s.configuration(id).ok())
@@ -215,25 +214,82 @@ fn cmd(e: &Engine, method: &str, target: Option<&str>, mut p: Value) -> Result<V
     }
     Ok(result)
 }
-fn start(e: &Engine, doc: Value) -> String {
-    let project = if let Ok(existing) = e.store.project_metadata() {
+fn start(e: &Engine, mut doc: Value) -> String {
+    if let Ok(existing) = e.store.project_metadata() {
         runtime::configure_project(e, &existing.id);
-        cmd(
-            e,
-            "feature.create",
-            None,
-            json!({"project_id":existing.id,"title":"独立工作夹具","start_workflow":false}),
+        let entity_id = id();
+        e.write_domain_entity(
+            "fixture-digest",
+            &BTreeMap::new(),
+            &Command {
+                command_id: id(),
+                target: Some(entity_id.clone()),
+                expected_revision: Some(0),
+                payload: json!({
+                    "type_ref": "fixture.work:1",
+                    "data": {"title": "独立工作夹具"},
+                    "relations": {},
+                }),
+            },
+            &InvocationContext::human(Some(existing.id.clone())),
         )
-        .unwrap()
-    } else {
-        cmd(
+        .unwrap();
+        let work_delivery = cmd(
             e,
-            "project.create",
+            "delivery_type.create",
             None,
-            json!({"title":"编排合同","workspace":"/tmp/fixture"}),
+            json!({"name":"work item","spec_refs":["fixture-spec:1"],"data":{"format":"json","content_schema":{"type":"object"}}}),
         )
-        .unwrap()
-    };
+        .unwrap();
+        let inputs = doc
+            .as_object_mut()
+            .unwrap()
+            .entry("inputs")
+            .or_insert_with(|| json!({}));
+        inputs
+            .as_object_mut()
+            .unwrap()
+            .entry("work")
+            .or_insert_with(|| json!({"delivery_ref": work_delivery["id"]}));
+        let draft = cmd(
+            e,
+            "workflow.create",
+            None,
+            json!({"name":"可控制流程","document":doc}),
+        )
+        .unwrap();
+        let workflow = cmd(e, "workflow.publish", draft["id"].as_str(), json!({})).unwrap();
+        let binding = DomainWorkflowBinding {
+            digest: "fixture-digest".into(),
+            owner_type: "fixture.work:1".into(),
+            input: "work".into(),
+            outputs: BTreeMap::new(),
+        };
+        return e
+            .start_domain_workflow(
+                &Command {
+                    command_id: id(),
+                    target: Some(entity_id),
+                    expected_revision: Some(1),
+                    payload: json!({
+                        "workflow_ref": workflow["id"],
+                        "role_agent_bindings": e.configuration_defaults(Some(&existing.id)).unwrap()["role_agent_bindings"],
+                    }),
+                },
+                &binding,
+            )
+            .unwrap()["id"]
+            .as_str()
+            .unwrap()
+            .into();
+    }
+    let project = cmd(
+        e,
+        "project.create",
+        None,
+        json!({"title":"编排合同","workspace":"/tmp/fixture"}),
+    )
+    .unwrap();
     let draft = cmd(
         e,
         "workflow.create",
@@ -246,7 +302,7 @@ fn start(e: &Engine, doc: Value) -> String {
         e,
         "workflow.start",
         project["id"].as_str(),
-            json!({"workflow_ref":workflow["id"],"role_agent_bindings":e.configuration_defaults(Some(project["id"].as_str().unwrap())).unwrap()["role_agent_bindings"]}),
+        json!({"workflow_ref":workflow["id"],"role_agent_bindings":e.configuration_defaults(Some(project["id"].as_str().unwrap())).unwrap()["role_agent_bindings"]}),
     )
     .unwrap()["id"]
         .as_str()
@@ -5570,7 +5626,7 @@ fn an_unknown_worker_reserves_its_root_capacity_until_reconciliation() {
 }
 
 #[test]
-fn task_dependencies_block_dispatch_without_starving_independent_tasks() {
+fn one_root_schedules_three_bound_entities_with_concurrency_and_human_gate() {
     let dir = tempfile::tempdir().unwrap();
     let e = engine(dir.path());
     let anchor = start(&e, document());
@@ -5578,301 +5634,146 @@ fn task_dependencies_block_dispatch_without_starving_independent_tasks() {
         .as_str()
         .unwrap()
         .to_owned();
-    let feature = id();
-    let tasks = [id(), id(), id()];
-    // Business records are fixtures; dispatch, inspection and completion use production commands.
-    e.store
-        .seed_fixture_state(None, &mut |state| {
-            state.features.push(Feature {
-                id: feature.clone(),
-                project_id: project.clone(),
-                title: "three tasks".into(),
-                status: Status::Draft,
-                revision: 1,
-                input_version: 1,
-                predecessor: None,
-                source_materials: vec![],
-            });
-            for (index, task) in tasks.iter().enumerate() {
-                state.tasks.push(Task {
-                    id: task.clone(),
-                    feature_id: feature.clone(),
-                    title: format!("Task {index}"),
-                    status: Status::Draft,
-                    revision: 1,
-                    inherited_snapshot: None,
-                    dependencies: if index == 1 {
-                        vec![tasks[0].clone()]
-                    } else {
-                        vec![]
-                    },
-                    worktree: String::new(),
-                    scope: TaskScope::default(),
-                });
-            }
-            Ok(Value::Null)
-        })
-        .unwrap();
-    let text_delivery = cmd(
-        &e,
-        "delivery_type.create",
-        None,
-        json!({"name":"task id","spec_refs":["fixture-spec:1"],"data":{"format":"text"}}),
+    let parent_entity = id();
+    e.write_domain_entity(
+        "fixture-digest",
+        &BTreeMap::new(),
+        &Command {
+            command_id: id(),
+            target: Some(parent_entity.clone()),
+            expected_revision: Some(0),
+            payload: json!({
+                "type_ref": "fixture.feature:1",
+                "data": {"title": "bound entities"},
+                "relations": {},
+            }),
+        },
+        &InvocationContext::human(Some(project.clone())),
     )
     .unwrap();
-    let draft = cmd(&e,"workflow.create",None,json!({"name":"task completion","document":{"schema_version":300,"stages":[{"key":"work","name":"work"}],"steps":[{"key":"finish","name":"finish","stage":"work","executor":{"type":"tool","tool_ref":"builtin-tool-tasks-complete:1","arguments":{"task_id":{"type":"source","source":{"step":"$input","port":"task"}}}}}],"inputs":{"task":{"delivery_ref":text_delivery["id"]}}}})).unwrap();
-    let workflow = cmd(&e, "workflow.publish", draft["id"].as_str(), json!({})).unwrap();
-    let mut roots = vec![];
-    for task in &tasks {
-        let root=e.execute("workflow.start",Command {command_id:id(),target:Some(task.clone()),expected_revision:Some(1),payload:json!({"workflow_ref":workflow["id"],"role_agent_bindings":{},"inputs":{"task":task}})}).unwrap()["id"].as_str().unwrap().to_owned();
-        roots.push(root);
-    }
-    let blocked = runtime(&e, &roots[1]);
-    assert_eq!(
-        blocked["steps"][0]["actions"]["dispatch"]["code"],
-        "task_dependencies"
-    );
-    assert!(
-        cmd(
-            &e,
-            "workflow.step.dispatch",
-            Some(&roots[1]),
-            json!({"step":"finish"})
-        )
-        .is_err()
-    );
-    let policy = rust_policy(&e, 16);
-    // B is deliberately selected first. A remains manual while independent C completes.
-    for index in [1, 2] {
-        cmd(
-            &e,
-            "workflow.driver.select",
-            Some(&roots[index]),
-            json!({"mode":"rust","policy_ref":policy}),
+    let members_ids = [id(), id(), id()];
+    for (index, member_id) in members_ids.iter().enumerate() {
+        e.write_domain_entity(
+            "fixture-digest",
+            &BTreeMap::new(),
+            &Command {
+                command_id: id(),
+                target: Some(member_id.clone()),
+                expected_revision: Some(0),
+                payload: json!({
+                    "type_ref": "fixture.task:1",
+                    "data": {"title": format!("Item {index}")},
+                    "relations": {},
+                }),
+            },
+            &InvocationContext::human(Some(project.clone())),
         )
         .unwrap();
     }
-    for _ in 0..8 {
-        e.drive_rust_workflows().unwrap();
-        for intent in e.pending_workflow_intents().unwrap() {
-            let command: Command = serde_json::from_value(intent.data["command"].clone()).unwrap();
-            let request = e.configured_platform_request(&command).unwrap().unwrap();
-            let result = e.enqueue_platform_tool(&command, &request);
-            e.observe_workflow_intent(&intent, &result).unwrap();
-        }
-        e.drive_platform_tools().unwrap();
-        e.evaluate_workflows().unwrap();
-    }
-    assert_eq!(runtime(&e, &roots[2])["runtime"]["status"], "completed");
-    assert_eq!(
-        runtime(&e, &roots[1])["runtime"]["steps"][0]["status"],
-        "queued"
-    );
-    cmd(
-        &e,
-        "workflow.driver.select",
-        Some(&roots[0]),
-        json!({"mode":"rust","policy_ref":policy}),
-    )
-    .unwrap();
-    for _ in 0..16 {
-        e.drive_rust_workflows().unwrap();
-        for intent in e.pending_workflow_intents().unwrap() {
-            let command: Command = serde_json::from_value(intent.data["command"].clone()).unwrap();
-            let request = e.configured_platform_request(&command).unwrap().unwrap();
-            let result = e.enqueue_platform_tool(&command, &request);
-            e.observe_workflow_intent(&intent, &result).unwrap();
-        }
-        e.drive_platform_tools().unwrap();
-        e.evaluate_workflows().unwrap();
-    }
-    for root in &roots {
-        assert_eq!(runtime(&e, root)["runtime"]["status"], "completed");
-    }
-    assert!(
-        e.store
-            .snapshot()
-            .unwrap()
-            .tasks
-            .iter()
-            .all(|t| t.status == Status::Completed)
-    );
-}
-
-#[test]
-fn one_root_schedules_three_bound_tasks_without_a_dependent_member_taking_a_slot() {
-    let dir = tempfile::tempdir().unwrap();
-    let e = engine(dir.path());
-    let anchor = start(&e, document());
-    let project = runtime(&e, &anchor)["runtime"]["project_id"]
-        .as_str()
-        .unwrap()
-        .to_owned();
-    let feature = id();
-    let tasks = [id(), id(), id()];
-    e.store
-        .seed_fixture_state(None, &mut |state| {
-            state.features.push(Feature {
-                id: feature.clone(),
-                project_id: project.clone(),
-                title: "bound tasks".into(),
-                status: Status::Draft,
-                revision: 1,
-                input_version: 1,
-                predecessor: None,
-                source_materials: vec![],
-            });
-            for (index, task) in tasks.iter().enumerate() {
-                state.tasks.push(Task {
-                    id: task.clone(),
-                    feature_id: feature.clone(),
-                    title: format!("Task {index}"),
-                    status: Status::Draft,
-                    revision: 1,
-                    inherited_snapshot: None,
-                    dependencies: if index == 1 {
-                        vec![tasks[0].clone()]
-                    } else {
-                        vec![]
-                    },
-                    worktree: String::new(),
-                    scope: TaskScope::default(),
-                });
-            }
-            Ok(Value::Null)
-        })
-        .unwrap();
-    let item=cmd(&e,"delivery_type.create",None,json!({"name":"bound item","spec_refs":["fixture-spec:1"],"data":{"format":"json","content_schema":{"type":"object"}}})).unwrap();
-    let items=cmd(&e,"delivery_type.create",None,json!({"name":"bound items","spec_refs":["fixture-spec:1"],"data":{"format":"json","content_schema":{"type":"array","items":{"type":"object"}}}})).unwrap();
-    let draft=cmd(&e,"workflow.create",None,json!({"name":"bound child","document":{"schema_version":900,"stages":[{"key":"work","name":"work"}],"inputs":{"item":{"delivery_ref":item["id"]}},"steps":[
+    let item = cmd(&e, "delivery_type.create", None, json!({"name":"bound item","spec_refs":["fixture-spec:1"],"data":{"format":"json","content_schema":{"type":"object"}}})).unwrap();
+    let items = cmd(&e, "delivery_type.create", None, json!({"name":"bound items","spec_refs":["fixture-spec:1"],"data":{"format":"json","content_schema":{"type":"array","items":{"type":"object"}}}})).unwrap();
+    let draft = cmd(&e, "workflow.create", None, json!({"name":"bound child","document":{"schema_version":900,"stages":[{"key":"work","name":"work"}],"inputs":{"item":{"delivery_ref":item["id"]}},"steps":[
         {"key":"gate","name":"A waits for a Human","stage":"work","executor":{"type":"control"},"condition":{"op":"equals","source":{"step":"$input","port":"item","pointer":"/key"},"value":"A"},"confirmation":"human"},
-        {"key":"finish","name":"complete Task","stage":"work","dependencies":["gate"],"executor":{"type":"tool","tool_ref":"builtin-tool-tasks-complete:1","arguments":{"task_id":{"type":"source","source":{"step":"$input","port":"item","pointer":"/id"}}}}}
+        {"key":"finish","name":"complete item","stage":"work","dependencies":["gate"],"executor":{"type":"control"}}
     ]}})).unwrap();
     let child = cmd(&e, "workflow.publish", draft["id"].as_str(), json!({})).unwrap();
-    let draft=cmd(&e,"workflow.create",None,json!({"name":"three bound Tasks","document":{"schema_version":901,"stages":[{"key":"work","name":"work"}],"inputs":{"items":{"delivery_ref":items["id"]}},"steps":[{"key":"members","name":"members","stage":"work","executor":{"type":"workflow","workflow_ref":child["id"],"work_binding":{"input":"item","pointer":"/work_ref"},"foreach":{"source":{"step":"$input","port":"items"},"item_input":"item","max_concurrency":2,"min_items":3}}}]}})).unwrap();
+    let draft = cmd(&e, "workflow.create", None, json!({"name":"three bound entities","document":{"schema_version":901,"stages":[{"key":"work","name":"work"}],"inputs":{"owner":{"delivery_ref":item["id"]},"items":{"delivery_ref":items["id"]}},"steps":[{"key":"members","name":"members","stage":"work","executor":{"type":"workflow","workflow_ref":child["id"],"work_binding":{"input":"item","pointer":"/work_ref"},"foreach":{"source":{"step":"$input","port":"items"},"item_input":"item","max_concurrency":2,"min_items":3}}}]}})).unwrap();
     let parent = cmd(&e, "workflow.publish", draft["id"].as_str(), json!({})).unwrap();
-    let members:Vec<_>=[1,0,2].into_iter().map(|index|json!({"key":(["A","B","C"][index]),"id":tasks[index],"work_ref":{"kind":"task","id":tasks[index]}})).collect();
-    let root=e.execute("workflow.start",Command {command_id:id(),target:Some(feature.clone()),expected_revision:Some(1),payload:json!({"workflow_ref":parent["id"],"role_agent_bindings":{},"inputs":{"items":members}})}).unwrap()["id"].as_str().unwrap().to_owned();
-    cmd(
-        &e,
-        "workflow.step.dispatch",
-        Some(&root),
-        json!({"step":"members"}),
-    )
-    .unwrap();
+    let members: Vec<_> = [0, 1, 2]
+        .into_iter()
+        .map(|index| {
+            json!({
+                "key": (["A", "B", "C"][index]),
+                "id": members_ids[index],
+                "work_ref": {"kind": "entity", "id": members_ids[index], "project": project},
+            })
+        })
+        .collect();
+    let binding = DomainWorkflowBinding {
+        digest: "fixture-digest".into(),
+        owner_type: "fixture.feature:1".into(),
+        input: "owner".into(),
+        outputs: BTreeMap::new(),
+    };
+    let root = e
+        .start_domain_workflow(
+            &Command {
+                command_id: id(),
+                target: Some(parent_entity.clone()),
+                expected_revision: Some(1),
+                payload: json!({
+                    "workflow_ref": parent["id"],
+                    "role_agent_bindings": {},
+                    "inputs": {"items": members},
+                }),
+            },
+            &binding,
+        )
+        .unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    cmd(&e, "workflow.step.dispatch", Some(&root), json!({"step":"members"})).unwrap();
     e.evaluate_workflows().unwrap();
     let state = e.store.snapshot().unwrap();
-    let children: Vec<_> = tasks
+    let children: Vec<_> = members_ids
         .iter()
-        .map(|task| {
+        .map(|member| {
             state
                 .governance
                 .iter()
                 .find(|row| {
                     row.r#type == "workflow_instance"
                         && row.data["root_instance_id"] == root
-                        && row.data["owner_id"] == *task
+                        && row.data["owner_id"] == *member
                 })
                 .unwrap()
                 .id
                 .clone()
         })
         .collect();
-    cmd(
-        &e,
-        "workflow.step.dispatch",
-        Some(&children[0]),
-        json!({"step":"gate"}),
-    )
-    .unwrap();
-    e.evaluate_workflows().unwrap();
-    let policy = json!({"id":{"max_concurrency":1,"max_actions_per_tick":16,"lease_seconds":60,"max_retries":0,"retry_error_codes":[]}});
+    let policy = rust_policy(&e, 16);
     cmd(
         &e,
         "workflow.driver.select",
         Some(&root),
-        json!({"mode":"rust","policy_ref":policy["id"]}),
+        json!({"mode":"rust","policy_ref":policy}),
     )
     .unwrap();
     let tick = || {
         e.drive_rust_workflows().unwrap();
-        for intent in e.pending_workflow_intents().unwrap() {
-            let command: Command = serde_json::from_value(intent.data["command"].clone()).unwrap();
-            let request = e.configured_platform_request(&command).unwrap().unwrap();
-            let result = e.enqueue_platform_tool(&command, &request);
-            e.observe_workflow_intent(&intent, &result).unwrap();
-        }
-        e.drive_platform_tools().unwrap();
         e.evaluate_workflows().unwrap();
     };
     for _ in 0..96 {
         tick();
-        if runtime(&e, &children[2])["runtime"]["status"] == "completed" {
+        if runtime(&e, &children[0])["runtime"]["steps"][0]["status"] == "waiting_confirmation"
+            && runtime(&e, &children[2])["runtime"]["status"] == "completed"
+        {
             break;
         }
     }
-    assert_eq!(
-        runtime(&e, &children[0])["runtime"]["steps"][0]["status"],
-        "waiting_confirmation"
-    );
-    assert_eq!(
-        runtime(&e, &children[1])["steps"][0]["actions"]["dispatch"]["code"],
-        "task_dependencies"
-    );
-    assert_eq!(runtime(&e, &children[2])["runtime"]["status"], "completed");
-    assert!(
-        runtime(&e, &children[1])["runtime"]["steps"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .all(|step| step["status"] == "queued")
-    );
     let view = runtime(&e, &children[0]);
+    assert_eq!(view["runtime"]["steps"][0]["status"], "waiting_confirmation");
     let inbox = e.workflow_driver_query(&json!({"id":root})).unwrap();
     assert!(
         inbox["approvals"]
             .as_array()
             .unwrap()
             .iter()
-            .any(|a| a["instance_id"] == children[0] && a["owner_id"] == tasks[0])
-    );
-    assert!(
-        runtime(&e, &root)["human_gates"]["items"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .any(|g| g["instance_id"] == children[0])
+            .any(|a| a["instance_id"] == children[0] && a["owner_id"] == members_ids[0])
     );
     let gate = &view["runtime"]["steps"][0];
-    cmd(&e,"workflow.step.confirm",Some(&children[0]),json!({"step":"gate","input_digest":gate["input_digest"],"outputs":gate["outputs"],"reason":"Fixture Human signs the exact waiting gate; no completion override"})).unwrap();
+    cmd(&e, "workflow.step.confirm", Some(&children[0]), json!({"step":"gate","input_digest":gate["input_digest"],"outputs":gate["outputs"],"reason":"Fixture Human signs the exact waiting gate"})).unwrap();
     for _ in 0..128 {
         tick();
         if runtime(&e, &root)["runtime"]["status"] == "completed" {
             break;
         }
     }
-    assert_eq!(
-        runtime(&e, &root)["runtime"]["status"],
-        "completed",
-        "root={} children={:?} driver={}",
-        runtime(&e, &root),
-        children
-            .iter()
-            .map(|id| runtime(&e, id))
-            .collect::<Vec<_>>(),
-        e.workflow_driver_query(&json!({"id":root})).unwrap()
-    );
+    assert_eq!(runtime(&e, &root)["runtime"]["status"], "completed");
     for child in &children {
         assert_eq!(runtime(&e, child)["runtime"]["status"], "completed");
     }
-    assert!(
-        e.store
-            .snapshot()
-            .unwrap()
-            .tasks
-            .iter()
-            .all(|task| task.status == Status::Completed)
-    );
 }
 
 #[test]

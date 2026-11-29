@@ -17,6 +17,7 @@ type BranchPage = {
   next_task_offset: number | null;
 };
 type BranchSource = {
+  epoch: number;
   projectId: string;
   github: string;
   request: Request;
@@ -88,11 +89,15 @@ function FeatureBranches({
   const [offsets, setOffsets] = useState([0]);
   const state = useReading(
     source.request,
-    "query.feature_branches",
+    "query.domain.invoke",
     {
+      epoch: source.epoch,
       project_id: source.projectId,
-      feature_id: feature.id,
-      task_offset: offsets[offsets.length - 1],
+      handler: "software-development.branches.list",
+      input: {
+        feature_id: feature.id,
+        task_offset: offsets[offsets.length - 1],
+      },
     },
     true,
     source.revision,
@@ -231,6 +236,7 @@ function FeatureNode({
 }
 
 export function FeatureBranchQueue({
+  epoch,
   features,
   selectedId,
   onSelect,
@@ -240,6 +246,7 @@ export function FeatureBranchQueue({
   request,
   revision,
 }: {
+  epoch: number;
   features: FeatureQueueItem[];
   selectedId: string;
   onSelect: (id: string) => void;
@@ -252,7 +259,7 @@ export function FeatureBranchQueue({
   const github = repository
     ? `https://github.com/${repository.split("/").map(encodeURIComponent).join("/")}`
     : "";
-  const source = { projectId, github, request, revision };
+  const source = { epoch, projectId, github, request, revision };
   return (
     <ul className="sd-feature-branch-queue" aria-label="项目分支结构">
       <li>

@@ -896,9 +896,7 @@ mod standard_comparison_tests {
             let project = create(&w, title);
             let current = w.global.project(&project).unwrap().unwrap();
             let configuration=w.dispatch("project.configuration.update",json!({"command_id":id(),"project_id":project,"target":project,"expected_revision":current.revision,"payload":{"workflow_ref":workflow["id"],"role_agent_bindings":{}}})).unwrap();
-            let feature=w.dispatch("feature.create",json!({"command_id":id(),"project_id":project,"payload":{"project_id":project,"title":"Shared work"}})).unwrap();
             projects.push(project);
-            features.push(feature["id"].as_str().unwrap().to_owned());
             standards.push(configuration["data"]["standard_ref"].clone());
         }
         read_project(&w, &projects[1]);
@@ -918,6 +916,11 @@ mod standard_comparison_tests {
             .unwrap();
         assert_eq!(configured["before"]["basis"], "configured");
         assert_eq!(configured["diff"]["equal"], true);
+        for project in &projects {
+            let rev = w.project_engine(Some(project)).unwrap().store.project_metadata().unwrap().revision;
+            w.dispatch("workflow.start",json!({"command_id":id(),"project_id":project,"target":project,"expected_revision":rev,"payload":{"workflow_ref":workflow["id"],"role_agent_bindings":{}}})).unwrap();
+            features.push(project.clone());
+        }
         let executed = w
             .dispatch(
                 "query.work_standard_diff",
@@ -933,7 +936,7 @@ mod standard_comparison_tests {
         let choices = w
             .dispatch("query.work_standard_choices", json!({"limit":100}))
             .unwrap();
-        assert_eq!(choices["total"], 4);
+        assert_eq!(choices["total"], 2);
         assert!(w.dispatch("query.work_standard_diff",json!({"before_owner_id":features[0],"after_owner_id":features[1],"before_plan_revision_id":executed["after"]["plan_revision_id"]})).is_err());
     }
 }

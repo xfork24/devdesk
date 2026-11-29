@@ -348,13 +348,24 @@ impl Engine {
             .map(|caller| caller.call_id.as_str())
             .unwrap_or(&request.execution_id);
 
+        let default_type_ref = request.arguments.get("type_ref").and_then(Value::as_str);
+        let default_relations = request.arguments.get("relations");
+
         let mut reads = ReadSet::new(vec![version(&live)])?;
         let mut changes = Vec::new();
         let mut created = Vec::with_capacity(items.len());
         let mut seen_keys = BTreeSet::new();
 
         for (index, item) in items.iter().enumerate() {
-            let key = match item.get("key") {
+            let item_obj = item
+                .as_object()
+                .ok_or_else(|| err("invalid_params", "领域对象项应为 JSON 对象"))?;
+            let wrapper_form = item_obj.get("data").is_some_and(Value::is_object)
+                && (item_obj.contains_key("type_ref")
+                    || item_obj
+                        .keys()
+                        .all(|k| matches!(k.as_str(), "key" | "type_ref" | "data" | "relations")));
+            let key = match item_obj.get("key") {
                 None => None,
                 Some(Value::String(k)) if !k.is_empty() && k.len() <= 64 => {
                     require(seen_keys.insert(k.clone()), "批量创建领域对象的 key 重复")?;
@@ -362,18 +373,34 @@ impl Engine {
                 }
                 _ => return Err(err("invalid_params", "领域对象 key 需为 1 到 64 字符字符串")),
             };
-            let type_ref = text(item, "type_ref")?;
-            let data = item
-                .get("data")
-                .filter(|value| value.is_object())
-                .ok_or_else(|| err("invalid_params", "领域对象 data 应为 JSON 对象"))?;
+            let (type_ref, data, raw_links) = if wrapper_form {
+                let type_ref = match item_obj.get("type_ref").and_then(Value::as_str) {
+                    Some(t) if !t.is_empty() => t.to_owned(),
+                    _ => default_type_ref
+                        .filter(|t| !t.is_empty())
+                        .ok_or_else(|| err("invalid_params", "领域对象缺少 type_ref"))?
+                        .to_owned(),
+                };
+                let data = item_obj
+                    .get("data")
+                    .filter(|value| value.is_object())
+                    .ok_or_else(|| err("invalid_params", "领域对象 data 应为 JSON 对象"))?;
+                let raw_links = relations(item_obj.get("relations").or(default_relations))?;
+                (type_ref, data, raw_links)
+            } else {
+                let type_ref = default_type_ref
+                    .filter(|t| !t.is_empty())
+                    .ok_or_else(|| err("invalid_params", "领域对象缺少 type_ref"))?
+                    .to_owned();
+                let raw_links = relations(default_relations)?;
+                (type_ref, item, raw_links)
+            };
             require(data.to_string().len() <= MAX_DATA_BYTES, "领域对象数据超出预算")?;
             let spec = domain_reader
                 .entity_type(&project, &type_ref)?
                 .ok_or_else(|| err("not_found", "活动包未声明此领域对象类型"))?;
             validator.validate_arguments(&spec.schema, data)?;
 
-            let raw_links = relations(item.get("relations"))?;
             let expanded_links: Relations = raw_links
                 .into_iter()
                 .map(|(relation_name, targets)| {
@@ -447,6 +474,13 @@ impl Engine {
                 "id": id,
                 "type_ref": type_ref,
                 "revision": 1,
+                "data": data,
+                "relations": expanded_links,
+                "work_ref": {
+                    "kind": "entity",
+                    "id": id,
+                    "project": project,
+                },
             });
             if let Some(k) = key {
                 entry["key"] = json!(k);

@@ -691,10 +691,27 @@ test("项目默认绑定保存时生成不可变 Standard", async ({ page }) => 
   expect(config.data.standard_ref).toMatch(/:1$/);
   workspace = await rpc(page, "query.workspace", { project_id: p.id });
   expect(workspace.configuration_ready).toBe(true);
-  const f = await rpc(page, "feature.create", {
+  const active = await rpc(page, "query.domain.active", {});
+  const featureId = crypto.randomUUID();
+  const f = await rpc(page, "domain.entity.put", {
+    epoch: active.epoch,
     project_id: p.id,
+    entity_id: featureId,
+    type_ref: "software-development.feature:1",
     command_id: crypto.randomUUID(),
-    payload: { project_id: p.id, title: "Frozen configuration" },
+    expected_revision: 0,
+    data: { title: "Frozen configuration" },
+    relations: {},
+  });
+  await rpc(page, "domain.workflow.start", {
+    epoch: active.epoch,
+    project_id: p.id,
+    entity_id: f.id,
+    expected_revision: f.revision,
+    workflow_ref: defaults.workflow_ref,
+    command_id: crypto.randomUUID(),
+    mode: "rust",
+    inputs: {},
   });
   const state = await rpc(page, "query.workspace", {
     project_id: p.id,

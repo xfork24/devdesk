@@ -10,50 +10,87 @@
   "data": {
     "format": "json",
     "content_schema": {
-      "type": "object",
-      "required": [
-        "id",
-        "feature_id",
-        "key",
-        "title",
-        "instructions",
-        "dependencies"
-      ],
-      "properties": {
-        "id": {
-          "type": "string",
-          "minLength": 1
+      "anyOf": [
+        {
+          "type": "object",
+          "required": [
+            "id",
+            "type_ref",
+            "revision",
+            "data",
+            "work_ref"
+          ],
+          "properties": {
+            "id": {
+              "type": "string",
+              "minLength": 1
+            },
+            "key": {
+              "type": "string",
+              "minLength": 1
+            },
+            "type_ref": {
+              "type": "string",
+              "minLength": 1
+            },
+            "revision": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "data": {
+              "type": "object"
+            },
+            "relations": {
+              "type": "object"
+            },
+            "work_ref": {
+              "type": "object"
+            }
+          },
+          "additionalProperties": true
         },
-        "feature_id": {
-          "type": "string",
-          "minLength": 1
-        },
-        "key": {
-          "type": "string",
-          "minLength": 1
-        },
-        "title": {
-          "type": "string",
-          "minLength": 1
-        },
-        "instructions": {
-          "type": "string",
-          "minLength": 1
-        },
-        "dependencies": {
-          "type": "array",
-          "items": {
-            "type": "string",
-            "minLength": 1
-          }
+        {
+          "type": "object",
+          "required": [
+            "key",
+            "title",
+            "instructions",
+            "dependencies",
+            "scope"
+          ],
+          "properties": {
+            "key": {
+              "type": "string",
+              "minLength": 1
+            },
+            "title": {
+              "type": "string",
+              "minLength": 1
+            },
+            "instructions": {
+              "type": "string",
+              "minLength": 1
+            },
+            "dependencies": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "scope": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "additionalProperties": true
         }
-      },
-      "additionalProperties": true
+      ]
     },
     "producer": {
       "kind": "platform",
       "tools": [
-        "tasks.create"
+        "entities.create"
       ]
     }
   }

@@ -246,7 +246,6 @@ mod tests {
             state.repository_operations[0].action,
             RepositoryAction::Connect { .. }
         ));
-        assert!(state.features.is_empty());
         drop(w);
         let w =
             Workspace::open_with_adapters(temp.path(), crate::test_runtime::adapters()).unwrap();

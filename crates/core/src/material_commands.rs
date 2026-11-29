@@ -19,12 +19,10 @@ pub(crate) fn stable_object_id(
     .map(|id| id.to_string())
     .map_err(|e| err("storage", e.to_string()))
 }
-pub(crate) fn material_parts(owner: &MaterialOwner) -> (Option<Id>, Option<Id>, Option<Id>) {
+pub(crate) fn material_project(owner: &MaterialOwner) -> Option<Id> {
     match owner {
-        MaterialOwner::Global => (None, None, None),
-        MaterialOwner::Project { id } => (Some(id.clone()), None, None),
-        MaterialOwner::Feature { id } => (None, Some(id.clone()), None),
-        MaterialOwner::Task { feature, id } => (None, Some(feature.clone()), Some(id.clone())),
+        MaterialOwner::Global => None,
+        MaterialOwner::Project { id } => Some(id.clone()),
     }
 }
 
@@ -145,7 +143,7 @@ impl Engine {
                 .iter()
                 .cloned(),
         )?;
-        let (project, feature, task) = material_parts(&owner.material);
+        let project = material_project(&owner.material);
         let previous = opt(&c.payload, "supersedes");
         let version = if let Some(previous) = &previous {
             let keys = [
@@ -167,11 +165,7 @@ impl Engine {
             )
             .map_err(|e| err("storage", e.to_string()))?;
             require(
-                old.project_id == project
-                    && old.feature_id == feature
-                    && old.task_id == task
-                    && old.kind == kind
-                    && rows[1].revision == 0,
+                old.project_id == project && old.kind == kind && rows[1].revision == 0,
                 "前版材料归属、类型不符或已有后继",
             )?;
             read_set = read_set.merge(rows.iter().map(|r| ResourceVersion {
@@ -195,8 +189,6 @@ impl Engine {
         let document = Document {
             id: did.clone(),
             project_id: project,
-            feature_id: feature,
-            task_id: task,
             kind,
             title,
             body: body.clone(),
@@ -293,16 +285,14 @@ impl Engine {
                 && inputs.iter().zip(&selected).all(|(r, k)| &r.resource == k),
             "快照所选材料读取不完整",
         )?;
-        let (project_id, feature_id, task_id) = material_parts(&owner.material);
+        let project_id = material_project(&owner.material);
         for row in &inputs {
             let value = row
                 .value
                 .as_ref()
                 .ok_or_else(|| err("not_found", "快照材料不存在"))?;
             require(
-                value["project_id"] == json!(project_id)
-                    && value["feature_id"] == json!(feature_id)
-                    && (value["task_id"].is_null() || value["task_id"] == json!(task_id)),
+                value["project_id"] == json!(project_id),
                 "快照材料不属于目标工作范围",
             )?;
         }
@@ -314,8 +304,6 @@ impl Engine {
         let snapshot = Snapshot {
             id: sid.clone(),
             project_id,
-            feature_id,
-            task_id,
             kind: "manual".into(),
             content: rows[0]
                 .value

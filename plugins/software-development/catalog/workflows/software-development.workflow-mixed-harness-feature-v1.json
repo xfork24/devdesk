@@ -35,6 +35,10 @@
       }
     ],
     "inputs": {
+      "feature": {
+        "delivery_ref": "software-development.delivery-feature-request:1",
+        "required": false
+      },
       "test_configuration": {
         "delivery_ref": "software-development.delivery-project-test-configuration:2",
         "provided_by": "engineering.tests/1"
@@ -456,9 +460,21 @@
         ],
         "executor": {
           "type": "tool",
-          "tool_ref": "builtin-tool-tasks-create:2",
+          "tool_ref": "builtin-tool-entities-create:1",
           "arguments": {
-            "tasks": {
+            "type_ref": {
+              "type": "constant",
+              "value": "software-development.task:1"
+            },
+            "relations": {
+              "type": "constant",
+              "value": {
+                "feature": [
+                  "$owner"
+                ]
+              }
+            },
+            "items": {
               "type": "source",
               "source": {
                 "step": "planning",
@@ -493,7 +509,7 @@
             "source": {
               "step": "tasks",
               "port": "result",
-              "pointer": "/tasks"
+              "pointer": "/created"
             },
             "item_input": "item",
             "max_concurrency": 4,

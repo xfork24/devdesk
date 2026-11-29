@@ -365,8 +365,8 @@ fn read_snapshot(root: &Path, entry: &Value, snapshot_id: &str) -> Result<Value>
         None => load_table_filtered_params(
             &conn,
             "artifacts",
-            "feature_id IS ?1 AND relative_path LIKE '%/snapshots/%'",
-            &[&snapshot.feature_id],
+            "project_id IS ?1 AND relative_path LIKE '%/snapshots/%'",
+            &[&snapshot.project_id],
         )?,
     };
     let files = FileArtifacts::new(path);

@@ -16,7 +16,7 @@ import {
   useState,
 } from "react";
 import { ManagerDisclosureContext } from "./manager-disclosure-state";
-import { useRuntimeRefresh } from "./useRuntimeRefresh";
+import { useRuntimeRefresh } from "@devdesk/web-kit";
 
 import {
   WorkflowController,

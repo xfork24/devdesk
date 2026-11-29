@@ -17,12 +17,10 @@ CREATE TRIGGER source_no_delete BEFORE DELETE ON source_definitions BEGIN SELECT
 
 
 CREATE TABLE "artifacts" (
- id TEXT PRIMARY KEY, feature_id TEXT REFERENCES features(id) DEFERRABLE INITIALLY DEFERRED,
- task_id TEXT REFERENCES tasks(id) DEFERRABLE INITIALLY DEFERRED, relative_path TEXT NOT NULL,
+ id TEXT PRIMARY KEY, relative_path TEXT NOT NULL,
  sha256 TEXT NOT NULL, media_type TEXT NOT NULL, origin TEXT NOT NULL,
  project_id TEXT REFERENCES projects(id) DEFERRABLE INITIALLY DEFERRED,
- CHECK(project_id IS NULL OR feature_id IS NULL), CHECK(task_id IS NULL OR feature_id IS NOT NULL),
- CHECK(project_id IS NOT NULL OR feature_id IS NOT NULL OR relative_path LIKE 'artifacts/global/%')
+ CHECK(project_id IS NOT NULL OR relative_path LIKE 'artifacts/global/%')
 );
 
 CREATE TABLE contexts (
@@ -52,8 +50,6 @@ CREATE TRIGGER conversation_event_no_delete BEFORE DELETE ON conversation_events
 
 CREATE TABLE "documents" (
  "id" TEXT PRIMARY KEY,
- "feature_id" TEXT REFERENCES features(id) DEFERRABLE INITIALLY DEFERRED,
- "task_id" TEXT REFERENCES tasks(id) DEFERRABLE INITIALLY DEFERRED,
  "kind" TEXT NOT NULL,
  "title" TEXT NOT NULL,
  "body" TEXT NOT NULL,
@@ -62,9 +58,7 @@ CREATE TABLE "documents" (
  input_refs JSON NOT NULL DEFAULT '[]' CHECK(json_valid(input_refs)),
  "origin" TEXT NOT NULL
 , artifact_id TEXT REFERENCES artifacts(id) DEFERRABLE INITIALLY DEFERRED,
- project_id TEXT REFERENCES projects(id) DEFERRABLE INITIALLY DEFERRED,
- CHECK ((project_id IS NOT NULL) != (feature_id IS NOT NULL)),
- CHECK (task_id IS NULL OR feature_id IS NOT NULL)
+ project_id TEXT NOT NULL REFERENCES projects(id) DEFERRABLE INITIALLY DEFERRED
 );
 
 CREATE TABLE events (
@@ -82,16 +76,6 @@ CREATE TABLE executions (
  started INTEGER,finished INTEGER
 , protocol_artifact TEXT REFERENCES artifacts(id) DEFERRABLE INITIALLY DEFERRED, kind TEXT NOT NULL DEFAULT 'harness' CHECK(kind IN ('harness','tests')), permissions JSON CHECK(permissions IS NULL OR json_valid(permissions)));
 
-CREATE TABLE features (
- "id" TEXT PRIMARY KEY,
- "project_id" TEXT NOT NULL REFERENCES projects(id) DEFERRABLE INITIALLY DEFERRED,
- "title" TEXT NOT NULL,
- "status" TEXT NOT NULL,
- "revision" INTEGER NOT NULL,
- "input_version" INTEGER NOT NULL,
- "predecessor" TEXT REFERENCES features(id) DEFERRABLE INITIALLY DEFERRED
-, source_materials JSON NOT NULL DEFAULT '[]' CHECK(json_valid(source_materials)));
-
 CREATE TABLE governance_records (
  id TEXT PRIMARY KEY,
  type TEXT NOT NULL,
@@ -99,7 +83,6 @@ CREATE TABLE governance_records (
  scope JSON NOT NULL CHECK(json_valid(scope)),
  owner_project TEXT GENERATED ALWAYS AS (CASE
    WHEN substr(json_extract(scope,'$'),1,8)='project:' THEN substr(json_extract(scope,'$'),9)
-   WHEN substr(json_extract(scope,'$'),1,8)='feature:' THEN substr(json_extract(scope,'$'),9,instr(substr(json_extract(scope,'$'),9),':')-1)
  END) VIRTUAL,
  name TEXT NOT NULL,
  version INTEGER NOT NULL CHECK(version > 0),
@@ -162,41 +145,25 @@ CREATE TABLE "sessions" (
  harness TEXT NOT NULL, sandbox TEXT NOT NULL,
  snapshot_id TEXT REFERENCES snapshots(id) DEFERRABLE INITIALLY DEFERRED,
  origin TEXT NOT NULL, instance JSON CHECK(instance IS NULL OR json_valid(instance)),
- project_id TEXT, feature_id TEXT REFERENCES features(id) DEFERRABLE INITIALLY DEFERRED,
- task_id TEXT REFERENCES tasks(id) DEFERRABLE INITIALLY DEFERRED,
+ project_id TEXT,
  runtime_binding JSON CHECK(runtime_binding IS NULL OR json_valid(runtime_binding)),
  external_session TEXT, predecessor TEXT REFERENCES sessions(id) DEFERRABLE INITIALLY DEFERRED,
  revision INTEGER NOT NULL DEFAULT 0,
  scope TEXT CHECK(COALESCE((
- (scope IS NULL AND project_id IS NULL AND feature_id IS NULL AND task_id IS NULL AND runtime_binding IS NULL)
- OR (scope='global' AND project_id='00000000-0000-4000-8000-000000000000' AND owner_id='global' AND feature_id IS NULL AND task_id IS NULL AND runtime_binding IS NOT NULL)
- OR (scope='project' AND project_id IS NOT NULL AND owner_id=project_id AND feature_id IS NULL AND task_id IS NULL AND runtime_binding IS NOT NULL)
- OR (scope='feature' AND project_id IS NOT NULL AND feature_id IS NOT NULL AND owner_id=feature_id AND task_id IS NULL AND runtime_binding IS NOT NULL)
- OR (scope='task' AND project_id IS NOT NULL AND feature_id IS NOT NULL AND task_id IS NOT NULL AND owner_id=task_id AND runtime_binding IS NOT NULL)
+ (scope IS NULL AND project_id IS NULL AND runtime_binding IS NULL)
+ OR (scope='global' AND project_id='00000000-0000-4000-8000-000000000000' AND owner_id='global' AND runtime_binding IS NOT NULL)
+ OR (scope='project' AND project_id IS NOT NULL AND owner_id=project_id AND runtime_binding IS NOT NULL)
  ),0)), lifecycle TEXT
 );
 
 CREATE TABLE "snapshots" (
- id TEXT PRIMARY KEY, feature_id TEXT REFERENCES features(id) DEFERRABLE INITIALLY DEFERRED,
- task_id TEXT REFERENCES tasks(id) DEFERRABLE INITIALLY DEFERRED, kind TEXT NOT NULL, content TEXT NOT NULL,
+ id TEXT PRIMARY KEY, kind TEXT NOT NULL, content TEXT NOT NULL,
  documents JSON NOT NULL CHECK(json_valid(documents)),
  inherited_from TEXT REFERENCES snapshots(id) DEFERRABLE INITIALLY DEFERRED,
  capture JSON NOT NULL CHECK(json_valid(capture)), project_id TEXT REFERENCES projects(id) DEFERRABLE INITIALLY DEFERRED,
  runtime_bindings JSON NOT NULL DEFAULT '[]' CHECK(json_valid(runtime_bindings)),
- execution_instances JSON NOT NULL DEFAULT '[]' CHECK(json_valid(execution_instances)),
- CHECK(project_id IS NULL OR feature_id IS NULL), CHECK(task_id IS NULL OR feature_id IS NOT NULL)
+ execution_instances JSON NOT NULL DEFAULT '[]' CHECK(json_valid(execution_instances))
 );
-
-CREATE TABLE tasks (
- "id" TEXT PRIMARY KEY,
- "feature_id" TEXT NOT NULL REFERENCES features(id) DEFERRABLE INITIALLY DEFERRED,
- "title" TEXT NOT NULL,
- "status" TEXT NOT NULL,
- "revision" INTEGER NOT NULL,
- "inherited_snapshot" TEXT REFERENCES snapshots(id) DEFERRABLE INITIALLY DEFERRED,
- "dependencies" JSON NOT NULL CHECK ("dependencies" IS NULL OR json_valid("dependencies")),
- "worktree" TEXT NOT NULL
-, scope JSON NOT NULL DEFAULT '{"input_refs":[],"acceptance":[]}' CHECK(json_valid(scope)));
 
 CREATE TABLE "turns" (
  id TEXT PRIMARY KEY, project_id TEXT NOT NULL, session_id TEXT NOT NULL,
@@ -212,24 +179,16 @@ CREATE TABLE "turns" (
 
 CREATE INDEX conversation_events_turn ON conversation_events(turn_id,sequence);
 
-CREATE INDEX idx_artifacts_feature_id ON artifacts(feature_id);
-
 CREATE INDEX idx_artifacts_project_id ON artifacts(project_id);
-
-CREATE INDEX idx_artifacts_task_id ON artifacts(task_id);
 
 CREATE INDEX idx_contexts_owner_id ON contexts("owner_id");
 
 CREATE UNIQUE INDEX idx_delivery_type_revision ON governance_records(type,definition_id,version)
  WHERE type='delivery_type';
 
-CREATE INDEX idx_documents_feature_id ON documents("feature_id");
-
 CREATE INDEX idx_documents_kind ON documents("kind");
 
 CREATE INDEX idx_documents_project_id ON documents(project_id);
-
-CREATE INDEX idx_documents_task_id ON documents("task_id");
 
 CREATE INDEX idx_events_kind ON events("kind");
 
@@ -237,12 +196,6 @@ CREATE INDEX idx_events_time ON events("time");
 
 CREATE UNIQUE INDEX idx_configured_execution_task ON governance_records(type,definition_id)
  WHERE type = 'configured_execution_task';
-
-
-
-CREATE INDEX idx_features_project_id ON features("project_id");
-
-CREATE INDEX idx_features_status ON features("status");
 
 CREATE INDEX idx_governance_capability_reference ON governance_records(json_extract(refs,'$.capability_ref')) WHERE type='agent';
 
@@ -267,19 +220,9 @@ CREATE INDEX idx_sessions_owner_id ON sessions(owner_id);
 
 CREATE INDEX idx_sessions_snapshot_id ON sessions(snapshot_id);
 
-
-CREATE INDEX idx_snapshots_feature_id ON snapshots(feature_id);
-
 CREATE INDEX idx_snapshots_kind ON snapshots(kind);
 
 CREATE INDEX idx_snapshots_project_id ON snapshots(project_id);
-
-CREATE INDEX idx_snapshots_task_id ON snapshots(task_id);
-
-
-CREATE INDEX idx_tasks_feature_id ON tasks("feature_id");
-
-CREATE INDEX idx_tasks_status ON tasks("status");
 
 CREATE INDEX idx_tool_call_session ON governance_records(json_extract(data,'$.invocation.session_id'),json_extract(data,'$.invocation.turn_id')) WHERE type='tool_call';
 
@@ -399,18 +342,6 @@ CREATE TRIGGER collection_heads_delete AFTER DELETE ON heads BEGIN
  INSERT INTO resource_versions(kind,resource_id,revision) VALUES('collection','repository:' || OLD.project_id,1) ON CONFLICT(kind,resource_id) DO UPDATE SET revision=CASE WHEN resource_versions.revision<9223372036854775807 THEN resource_versions.revision+1 ELSE RAISE(ABORT,'collection revision exhausted') END;
 END;
 
-CREATE TRIGGER collection_features_insert AFTER INSERT ON features BEGIN
- INSERT INTO resource_versions(kind,resource_id,revision) VALUES('collection','features:' || NEW.project_id,1) ON CONFLICT(kind,resource_id) DO UPDATE SET revision=CASE WHEN resource_versions.revision<9223372036854775807 THEN resource_versions.revision+1 ELSE RAISE(ABORT,'collection revision exhausted') END;
-END;
-
-CREATE TRIGGER collection_features_delete AFTER DELETE ON features BEGIN
- INSERT INTO resource_versions(kind,resource_id,revision) VALUES('collection','features:' || OLD.project_id,1) ON CONFLICT(kind,resource_id) DO UPDATE SET revision=CASE WHEN resource_versions.revision<9223372036854775807 THEN resource_versions.revision+1 ELSE RAISE(ABORT,'collection revision exhausted') END;
-END;
-
-CREATE TRIGGER collection_features_owner_update AFTER UPDATE OF project_id ON features WHEN OLD.project_id!=NEW.project_id BEGIN
- INSERT INTO resource_versions(kind,resource_id,revision) VALUES('collection','features:' || OLD.project_id,1),('collection','features:' || NEW.project_id,1) ON CONFLICT(kind,resource_id) DO UPDATE SET revision=CASE WHEN resource_versions.revision<9223372036854775807 THEN resource_versions.revision+1 ELSE RAISE(ABORT,'collection revision exhausted') END;
-END;
-
 CREATE TRIGGER collection_git_call_insert AFTER INSERT ON governance_records BEGIN
  INSERT INTO resource_versions(kind,resource_id,revision) SELECT 'collection','repository:' || NEW.owner_project,1 WHERE NEW.type='platform_call' AND NEW.owner_project IS NOT NULL AND substr(coalesce(json_extract(NEW.data,'$.handler'),json_extract(NEW.data,'$.request.definition.qualified_name')),1,4)='git.' ON CONFLICT(kind,resource_id) DO UPDATE SET revision=CASE WHEN resource_versions.revision<9223372036854775807 THEN resource_versions.revision+1 ELSE RAISE(ABORT,'collection revision exhausted') END;
 END;
@@ -464,8 +395,6 @@ END;
 CREATE TRIGGER transfer_no_delete BEFORE DELETE ON governance_records WHEN OLD.type='configuration_transfer' BEGIN SELECT RAISE(ABORT,'configuration transfer cannot be deleted'); END;
 
 CREATE UNIQUE INDEX idx_proposal_single_successor ON proposals(supersedes) WHERE supersedes IS NOT NULL;
-CREATE TRIGGER feature_owner_immutable BEFORE UPDATE ON features WHEN NEW.id!=OLD.id OR NEW.project_id!=OLD.project_id BEGIN SELECT RAISE(ABORT,'feature owner cannot change'); END;
-CREATE TRIGGER task_owner_immutable BEFORE UPDATE ON tasks WHEN NEW.id!=OLD.id OR NEW.feature_id!=OLD.feature_id BEGIN SELECT RAISE(ABORT,'task owner cannot change'); END;
 CREATE INDEX idx_context_owner ON contexts(owner_id);
 CREATE TRIGGER head_resource_insert AFTER INSERT ON heads BEGIN
  INSERT INTO resource_versions(kind,resource_id,revision) VALUES('head',NEW.id,1) ON CONFLICT(kind,resource_id) DO UPDATE SET revision=revision+1;
@@ -511,7 +440,7 @@ END;
 CREATE TRIGGER turn_capacity_update AFTER UPDATE OF status ON turns WHEN (OLD.status NOT IN ('queued','completed','failed','cancelled')) != (NEW.status NOT IN ('queued','completed','failed','cancelled')) BEGIN
  INSERT INTO resource_versions(kind,resource_id,revision) VALUES('collection','conversation-capacity:' || NEW.project_id,1) ON CONFLICT(kind,resource_id) DO UPDATE SET revision=CASE WHEN revision<9223372036854775807 THEN revision+1 ELSE RAISE(ABORT,'conversation capacity revision exhausted') END;
 END;
-CREATE TRIGGER session_authority_immutable BEFORE UPDATE ON sessions WHEN OLD.project_id IS NOT NEW.project_id OR OLD.feature_id IS NOT NEW.feature_id OR OLD.task_id IS NOT NEW.task_id OR OLD.scope IS NOT NEW.scope OR OLD.owner_id!=NEW.owner_id OR OLD.agent!=NEW.agent OR OLD.harness!=NEW.harness OR OLD.sandbox!=NEW.sandbox OR OLD.runtime_binding IS NOT NEW.runtime_binding OR OLD.predecessor IS NOT NEW.predecessor OR (OLD.external_session IS NOT NULL AND OLD.external_session IS NOT NEW.external_session) BEGIN SELECT RAISE(ABORT,'session authority is immutable'); END;
+CREATE TRIGGER session_authority_immutable BEFORE UPDATE ON sessions WHEN OLD.project_id IS NOT NEW.project_id OR OLD.scope IS NOT NEW.scope OR OLD.owner_id!=NEW.owner_id OR OLD.agent!=NEW.agent OR OLD.harness!=NEW.harness OR OLD.sandbox!=NEW.sandbox OR OLD.runtime_binding IS NOT NEW.runtime_binding OR OLD.predecessor IS NOT NEW.predecessor OR (OLD.external_session IS NOT NULL AND OLD.external_session IS NOT NEW.external_session) BEGIN SELECT RAISE(ABORT,'session authority is immutable'); END;
 CREATE UNIQUE INDEX idx_worker_stop_once ON governance_records(definition_id) WHERE type='worker_stop_intent';
 CREATE INDEX idx_runtime_work_seek ON governance_records(type,json_extract(data,'$.status'),id)
  WHERE json_extract(data,'$.status') IS NOT NULL;
@@ -525,7 +454,6 @@ CREATE INDEX idx_platform_call_active ON governance_records(id) WHERE type='plat
 CREATE INDEX idx_agent_platform_failed_intent ON governance_records(json_extract(data,'$.command.payload.agent_platform_call_id')) WHERE type='workflow_intent' AND json_extract(data,'$.status')='failed';
 CREATE INDEX idx_conversation_turn_kind ON conversation_events(turn_id,kind);
 CREATE INDEX idx_documents_project ON documents(project_id);
-CREATE INDEX idx_documents_feature ON documents(feature_id);
 CREATE INDEX idx_document_successors ON documents(supersedes,kind) WHERE supersedes IS NOT NULL;
 CREATE INDEX idx_step_authority_execution ON resource_versions(json_extract(resource_id,'$[1]')) WHERE kind='workflow_step_authority';
 CREATE TRIGGER conversation_association_before_worker BEFORE INSERT ON governance_records WHEN NEW.type IN ('configured_session','controller_session') AND EXISTS(SELECT 1 FROM executions WHERE session_id=NEW.definition_id) BEGIN SELECT RAISE(ABORT,'conversation authority must precede its worker'); END;
@@ -722,25 +650,12 @@ END;
 CREATE UNIQUE INDEX idx_repository_one_worktree_request ON repository_operations(json_extract(action,'$.owner')) WHERE json_extract(action,'$.kind')='create_worktree';
 CREATE UNIQUE INDEX idx_repository_one_connect ON repository_operations(project_id) WHERE json_extract(action,'$.kind')='connect';
 CREATE INDEX idx_repository_work_seek ON repository_operations(id) WHERE status IN ('prepared','dispatched','observed') OR (status='needs_reconciliation' AND reason='reconcile_requested');
-CREATE INDEX idx_task_unmaterialized ON tasks(id) WHERE worktree='' AND status!='completed';
 
 CREATE TRIGGER summary_projects_insert AFTER INSERT ON projects BEGIN INSERT INTO resource_versions(kind,resource_id,revision) VALUES('collection','record-summary:projects',1) ON CONFLICT(kind,resource_id) DO UPDATE SET revision=CASE WHEN revision<9223372036854775807 THEN revision+1 ELSE RAISE(ABORT,'summary revision exhausted') END; END;
 
 CREATE TRIGGER summary_projects_update AFTER UPDATE ON projects BEGIN INSERT INTO resource_versions(kind,resource_id,revision) VALUES('collection','record-summary:projects',1) ON CONFLICT(kind,resource_id) DO UPDATE SET revision=CASE WHEN revision<9223372036854775807 THEN revision+1 ELSE RAISE(ABORT,'summary revision exhausted') END; END;
 
 CREATE TRIGGER summary_projects_delete AFTER DELETE ON projects BEGIN INSERT INTO resource_versions(kind,resource_id,revision) VALUES('collection','record-summary:projects',1) ON CONFLICT(kind,resource_id) DO UPDATE SET revision=CASE WHEN revision<9223372036854775807 THEN revision+1 ELSE RAISE(ABORT,'summary revision exhausted') END; END;
-
-CREATE TRIGGER summary_features_insert AFTER INSERT ON features BEGIN INSERT INTO resource_versions(kind,resource_id,revision) VALUES('collection','record-summary:features',1) ON CONFLICT(kind,resource_id) DO UPDATE SET revision=CASE WHEN revision<9223372036854775807 THEN revision+1 ELSE RAISE(ABORT,'summary revision exhausted') END; END;
-
-CREATE TRIGGER summary_features_update AFTER UPDATE ON features BEGIN INSERT INTO resource_versions(kind,resource_id,revision) VALUES('collection','record-summary:features',1) ON CONFLICT(kind,resource_id) DO UPDATE SET revision=CASE WHEN revision<9223372036854775807 THEN revision+1 ELSE RAISE(ABORT,'summary revision exhausted') END; END;
-
-CREATE TRIGGER summary_features_delete AFTER DELETE ON features BEGIN INSERT INTO resource_versions(kind,resource_id,revision) VALUES('collection','record-summary:features',1) ON CONFLICT(kind,resource_id) DO UPDATE SET revision=CASE WHEN revision<9223372036854775807 THEN revision+1 ELSE RAISE(ABORT,'summary revision exhausted') END; END;
-
-CREATE TRIGGER summary_tasks_insert AFTER INSERT ON tasks BEGIN INSERT INTO resource_versions(kind,resource_id,revision) VALUES('collection','record-summary:tasks',1) ON CONFLICT(kind,resource_id) DO UPDATE SET revision=CASE WHEN revision<9223372036854775807 THEN revision+1 ELSE RAISE(ABORT,'summary revision exhausted') END; END;
-
-CREATE TRIGGER summary_tasks_update AFTER UPDATE ON tasks BEGIN INSERT INTO resource_versions(kind,resource_id,revision) VALUES('collection','record-summary:tasks',1) ON CONFLICT(kind,resource_id) DO UPDATE SET revision=CASE WHEN revision<9223372036854775807 THEN revision+1 ELSE RAISE(ABORT,'summary revision exhausted') END; END;
-
-CREATE TRIGGER summary_tasks_delete AFTER DELETE ON tasks BEGIN INSERT INTO resource_versions(kind,resource_id,revision) VALUES('collection','record-summary:tasks',1) ON CONFLICT(kind,resource_id) DO UPDATE SET revision=CASE WHEN revision<9223372036854775807 THEN revision+1 ELSE RAISE(ABORT,'summary revision exhausted') END; END;
 
 CREATE TRIGGER summary_documents_insert AFTER INSERT ON documents BEGIN INSERT INTO resource_versions(kind,resource_id,revision) VALUES('collection','record-summary:documents',1) ON CONFLICT(kind,resource_id) DO UPDATE SET revision=CASE WHEN revision<9223372036854775807 THEN revision+1 ELSE RAISE(ABORT,'summary revision exhausted') END; END;
 
@@ -848,6 +763,13 @@ CREATE TRIGGER summary_source_definitions_insert AFTER INSERT ON source_definiti
 
 CREATE TRIGGER summary_source_definitions_update AFTER UPDATE ON source_definitions BEGIN INSERT INTO resource_versions(kind,resource_id,revision) VALUES('collection','record-summary:governance',1) ON CONFLICT(kind,resource_id) DO UPDATE SET revision=CASE WHEN revision<9223372036854775807 THEN revision+1 ELSE RAISE(ABORT,'summary revision exhausted') END; END;
 
+CREATE TRIGGER collection_domain_entities_insert AFTER INSERT ON governance_records WHEN NEW.type='domain_entity' AND NEW.owner_project IS NOT NULL BEGIN
+ INSERT INTO resource_versions(kind,resource_id,revision) VALUES('collection','features:' || NEW.owner_project,1) ON CONFLICT(kind,resource_id) DO UPDATE SET revision=CASE WHEN resource_versions.revision<9223372036854775807 THEN resource_versions.revision+1 ELSE RAISE(ABORT,'collection revision exhausted') END;
+END;
+CREATE TRIGGER collection_domain_entities_delete AFTER DELETE ON governance_records WHEN OLD.type='domain_entity' AND OLD.owner_project IS NOT NULL BEGIN
+ INSERT INTO resource_versions(kind,resource_id,revision) VALUES('collection','features:' || OLD.owner_project,1) ON CONFLICT(kind,resource_id) DO UPDATE SET revision=CASE WHEN resource_versions.revision<9223372036854775807 THEN resource_versions.revision+1 ELSE RAISE(ABORT,'collection revision exhausted') END;
+END;
+
 CREATE TRIGGER summary_source_definitions_delete AFTER DELETE ON source_definitions BEGIN INSERT INTO resource_versions(kind,resource_id,revision) VALUES('collection','record-summary:governance',1) ON CONFLICT(kind,resource_id) DO UPDATE SET revision=CASE WHEN revision<9223372036854775807 THEN revision+1 ELSE RAISE(ABORT,'summary revision exhausted') END; END;
 
 -- Small committed read metadata; it contains no expanded configuration bodies.
@@ -878,5 +800,5 @@ CREATE TABLE governance_source_scans (
         reference TEXT NOT NULL, PRIMARY KEY(consumer,reference)
     ) WITHOUT ROWID;
     CREATE INDEX idx_governance_source_ref ON governance_source_refs(reference,consumer);
-PRAGMA user_version=63;
+PRAGMA user_version=64;
 COMMIT;

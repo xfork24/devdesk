@@ -27,29 +27,48 @@ impl ports::Git for RacingGit {
         else {
             panic!("unexpected operation")
         };
-        let key = ResourceKey::new(self.kind, owner);
+        let entity_key = domain_entity_key(&op.project_id, owner);
+        let key = ResourceKey::new("governance", &entity_key);
         let row = self
             .store
             .read_resources(std::slice::from_ref(&key))?
             .remove(0);
         let mut value = row.value.unwrap();
-        value["status"] = json!(if self.complete {
-            "completed"
-        } else {
-            "running"
-        });
         value["revision"] = json!(row.revision + 1);
+        let mut reads = vec![ResourceVersion {
+            resource: key.clone(),
+            revision: row.revision,
+        }];
+        let mut changes = vec![ResourceChange {
+            resource: key,
+            value,
+        }];
+        if self.complete {
+            let wt_key = ResourceKey::new("repository_worktree", format!("competing-{owner}"));
+            let wt_row = self.store.read_resources(std::slice::from_ref(&wt_key))?.remove(0);
+            reads.push(ResourceVersion {
+                resource: wt_key.clone(),
+                revision: wt_row.revision,
+            });
+            changes.push(ResourceChange {
+                resource: wt_key,
+                value: json!(RepositoryWorktree {
+                    id: format!("competing-{owner}"),
+                    owner_id: owner.clone(),
+                    project_id: op.project_id.clone(),
+                    kind: *worktree_kind,
+                    branch: format!("fixture/competing/{owner}"),
+                    path: format!("{}/execution/worktrees/competing/{owner}", self.store.root()),
+                    base: base.clone(),
+                    operation_id: op.id.clone(),
+                }),
+            });
+        }
         self.store.commit_changes(&PreparedChangeSet {
             command_id: "during-git".into(),
-            fingerprint: configuration_hash(&value),
-            read_set: ReadSet::new(vec![ResourceVersion {
-                resource: key.clone(),
-                revision: row.revision,
-            }])?,
-            changes: vec![ResourceChange {
-                resource: key,
-                value,
-            }],
+            fingerprint: configuration_hash(&changes),
+            read_set: ReadSet::new(reads)?,
+            changes,
             result: Value::Null,
             time: 2,
         })?;
@@ -109,31 +128,42 @@ fn race(kind: &'static str, complete: bool) {
         },
     )
     .unwrap();
+    e.write_domain_entity(
+        "fixture",
+        &Default::default(),
+        &Command {
+            command_id: "seed-feature".into(),
+            target: Some("feature".into()),
+            expected_revision: Some(0),
+            payload: json!({
+                "type_ref": "software-development.feature:1",
+                "data": {"title": "Feature"},
+                "relations": {},
+            }),
+        },
+        &InvocationContext::human(Some(project.into())),
+    )
+    .unwrap();
+    if kind == "task" {
+        e.write_domain_entity(
+            "fixture",
+            &Default::default(),
+            &Command {
+                command_id: "seed-task".into(),
+                target: Some("task".into()),
+                expected_revision: Some(0),
+                payload: json!({
+                    "type_ref": "software-development.task:1",
+                    "data": {"title": "Task"},
+                    "relations": {},
+                }),
+            },
+            &InvocationContext::human(Some(project.into())),
+        )
+        .unwrap();
+    }
     store
         .seed_fixture_state(None, &mut |s| {
-            s.features.push(Feature {
-                id: "feature".into(),
-                project_id: project.into(),
-                title: "Feature".into(),
-                status: Status::Draft,
-                revision: 1,
-                input_version: 1,
-                predecessor: None,
-                source_materials: vec![],
-            });
-            if kind == "task" {
-                s.tasks.push(Task {
-                    id: "task".into(),
-                    feature_id: "feature".into(),
-                    title: "Task".into(),
-                    status: Status::Draft,
-                    revision: 1,
-                    inherited_snapshot: None,
-                    dependencies: vec![],
-                    worktree: String::new(),
-                    scope: Default::default(),
-                });
-            }
             s.repository_operations.push(RepositoryOperation {
                 id: "create-worktree".into(),
                 project_id: project.into(),
@@ -171,7 +201,8 @@ fn race(kind: &'static str, complete: bool) {
     );
     if complete {
         assert_eq!(op.status, RepositoryOperationStatus::NeedsReconciliation);
-        assert!(s.repository_worktrees.is_empty());
+        assert_eq!(s.repository_worktrees.len(), 1);
+        assert_eq!(s.repository_worktrees[0].id, format!("competing-{kind}"));
     } else {
         assert_eq!(
             op.status,
@@ -180,10 +211,7 @@ fn race(kind: &'static str, complete: bool) {
             op.reason
         );
         assert_eq!(s.repository_worktrees.len(), 1);
-        if kind == "task" {
-            assert_eq!(s.tasks[0].status, Status::Running);
-            assert!(!s.tasks[0].worktree.is_empty());
-        }
+        assert_eq!(s.repository_worktrees[0].owner_id, kind);
     }
 }
 #[test]

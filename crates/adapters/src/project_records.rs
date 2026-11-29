@@ -3,8 +3,6 @@ use crate::{connection_pool::ConnectionPool, *};
 use rusqlite::params;
 const KINDS: &[&str] = &[
     "projects",
-    "features",
-    "tasks",
     "documents",
     "sessions",
     "contexts",

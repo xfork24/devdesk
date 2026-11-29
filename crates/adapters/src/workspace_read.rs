@@ -2,7 +2,6 @@
 //! history bodies are loaded only by their explicit readers.
 use crate::*;
 use devdesk_core::read_models::ExecutionWorkspaceQuery;
-use rusqlite::params;
 pub(super) fn read(store: &SqliteStore, p: &Value) -> Result<Value> {
     let _span = performance::Span::new("read_model.workspace_metadata");
     let project = store
@@ -27,79 +26,8 @@ pub(super) fn read(store: &SqliteStore, p: &Value) -> Result<Value> {
     result["kind"] = json!("workspace_metadata");
     let conn = store.connection.read()?;
     conn.execute_batch("BEGIN;").map_err(storage)?;
-    if let Some(feature) = &query.feature_id {
-        let actual = load_table_filtered_params::<Value>(
-            &conn,
-            "features",
-            "id=?1 AND project_id=?2",
-            &[&feature, &project],
-        )?
-        .pop()
-        .ok_or_else(|| err("not_found", "Feature 不属于当前项目"))?;
-        result["detail"]["feature"] = actual;
-        let tasks = load_table_filtered_params::<Value>(
-            &conn,
-            "tasks",
-            "id IN (SELECT id FROM tasks WHERE feature_id=?1 ORDER BY rowid LIMIT ?2 OFFSET ?3)",
-            &[&feature, &query.limit, &query.task_offset],
-        )?;
-        result["detail"]["tasks"] = json!(tasks);
-        for (kind, key) in [
-            ("documents", "documents"),
-            ("snapshots", "snapshots"),
-            ("executions", "executions"),
-        ] {
-            let offset = p["detail_pages"][key].as_u64().unwrap_or(0).min(20_000) * query.limit;
-            let fields = match kind {
-                "documents" => {
-                    "json_object('id',id,'title',title,'kind',kind,'version',version,'supersedes',supersedes,'artifact_id',artifact_id,'feature_id',feature_id,'task_id',task_id,'metadata_only',json('true'))"
-                }
-                "snapshots" => {
-                    "json_object('id',id,'kind',kind,'feature_id',feature_id,'task_id',task_id,'metadata_only',json('true'))"
-                }
-                _ => {
-                    "json_object('id',id,'session_id',session_id,'status',status,'kind',kind,'metadata_only',json('true'))"
-                }
-            };
-            let predicate = if kind == "executions" {
-                "session_id IN (SELECT id FROM sessions WHERE feature_id=?1)"
-            } else {
-                "feature_id=?1"
-            };
-            let sql = format!(
-                "SELECT {fields} FROM {kind} WHERE {predicate} ORDER BY rowid DESC LIMIT ?2 OFFSET ?3"
-            );
-            let mut q = conn.prepare_cached(&sql).map_err(storage)?;
-            let rows = q
-                .query_map(params![feature, query.limit, offset], |r| {
-                    r.get::<_, String>(0)
-                })
-                .map_err(storage)?
-                .collect::<rusqlite::Result<Vec<_>>>()
-                .map_err(storage)?
-                .into_iter()
-                .map(|v| serde_json::from_str::<Value>(&v).map_err(storage))
-                .collect::<Result<Vec<_>>>()?;
-            result["detail"][key] = json!(rows);
-        }
-        let mut q=conn.prepare_cached("SELECT json_object('id',id,'owner_id',owner_id,'revision',revision,'metadata_only',json('true')) FROM contexts WHERE owner_id=?1 OR owner_id IN (SELECT id FROM tasks WHERE feature_id=?1) ORDER BY rowid LIMIT ?2").map_err(storage)?;
-        let rows = q
-            .query_map(params![feature, query.limit], |r| r.get::<_, String>(0))
-            .map_err(storage)?
-            .collect::<rusqlite::Result<Vec<_>>>()
-            .map_err(storage)?
-            .into_iter()
-            .map(|v| serde_json::from_str::<Value>(&v).map_err(storage))
-            .collect::<Result<Vec<_>>>()?;
-        result["detail"]["contexts"] = json!(rows);
-    }
-    let (features, tasks): (u64, u64) = conn.query_row(
-        "SELECT (SELECT count(*) FROM features WHERE project_id=?1),
-                (SELECT count(*) FROM tasks t JOIN features f ON f.id=t.feature_id WHERE f.project_id=?1)",
-        [project], |row| Ok((row.get(0)?, row.get(1)?)),
-    ).map_err(storage)?;
     let (running, waiting, blocked) = execution_read::activity_counts(&conn, project)?;
-    result["summary"] = json!({"features":features,"tasks":tasks,"running":running,"waiting_confirmation":waiting,"blocked":blocked});
+    result["summary"] = json!({"features":0,"tasks":0,"running":running,"waiting_confirmation":waiting,"blocked":blocked});
     for (kind, key) in [
         ("delivery_type", "delivery_types"),
         ("agent", "definitions"),

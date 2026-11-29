@@ -191,5 +191,179 @@
         }
       }
     }
+  },
+  "software-development.feature:1": {
+    "name": "Feature",
+    "relations": {
+      "predecessor": {
+        "target": "software-development.feature:1",
+        "min_items": 0,
+        "max_items": 1
+      }
+    },
+    "schema": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "title"
+      ],
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "initial_requirement": {
+          "type": "string",
+          "maxLength": 8192
+        },
+        "summary": {
+          "type": "string",
+          "maxLength": 4096
+        },
+        "target_branch": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "repository_ref": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        }
+      }
+    },
+    "workflows": {
+      "software-development.workflow-feature-development:6": {
+        "input": "feature",
+        "outputs": {}
+      },
+      "software-development.workflow-mixed-harness-feature:1": {
+        "input": "feature",
+        "outputs": {}
+      }
+    }
+  },
+  "software-development.task:1": {
+    "name": "Task",
+    "relations": {
+      "feature": {
+        "target": "software-development.feature:1",
+        "min_items": 1,
+        "max_items": 1
+      }
+    },
+    "schema": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "key",
+        "title",
+        "instructions",
+        "dependencies",
+        "scope"
+      ],
+      "properties": {
+        "key": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "instructions": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 8192
+        },
+        "dependencies": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "scope": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048
+        },
+        "order": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "dependency_reasons": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "dependency",
+              "artifact",
+              "reason"
+            ],
+            "properties": {
+              "dependency": {
+                "type": "string",
+                "minLength": 1
+              },
+              "artifact": {
+                "type": "string",
+                "minLength": 1
+              },
+              "reason": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        },
+        "acceptance": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "independent_test",
+              "regression",
+              "condition"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "independent_test": {
+                "type": "string",
+                "minLength": 1
+              },
+              "regression": {
+                "type": "string",
+                "minLength": 1
+              },
+              "condition": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        }
+      }
+    },
+    "workflows": {
+      "software-development.workflow-task-development:5": {
+        "input": "item",
+        "outputs": {}
+      },
+      "software-development.workflow-mixed-harness-task:1": {
+        "input": "item",
+        "outputs": {}
+      }
+    }
   }
 }

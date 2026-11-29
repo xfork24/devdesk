@@ -531,14 +531,18 @@ mod tests {
         let engine = w.project_engine(Some(&a)).unwrap();
         let project = engine.store.snapshot().unwrap().projects[0].clone();
         let saved=w.dispatch("project.configuration.update",json!({"command_id":id(),"project_id":a,"target":a,"expected_revision":project.revision,"payload":{"workflow_ref":defaults["workflow_ref"],"standard_ref":null,"role_agent_bindings":defaults["role_agent_bindings"],"test_configuration":crate::test_runtime::fixture_test_configuration()}})).unwrap();
-        let feature = engine
+        let proj_rev = engine.store.project_metadata().unwrap().revision;
+        engine
             .execute(
-                "feature.create",
+                "workflow.start",
                 Command {
                     command_id: id(),
-                    target: None,
-                    expected_revision: None,
-                    payload: json!({"project_id":a,"title":"Frozen before reset"}),
+                    target: Some(a.clone()),
+                    expected_revision: Some(proj_rev),
+                    payload: json!({
+                        "workflow_ref": defaults["workflow_ref"],
+                        "role_agent_bindings": defaults["role_agent_bindings"],
+                    }),
                 },
             )
             .unwrap();
@@ -546,7 +550,7 @@ mod tests {
             .store
             .snapshot()
             .unwrap()
-            .frozen_test_plan(feature["id"].as_str().unwrap())
+            .frozen_test_plan(&a)
             .unwrap();
         assert!(!saved.is_null());
         let before_project = engine.store.snapshot().unwrap();
@@ -611,25 +615,20 @@ mod tests {
         );
         let after = engine.store.snapshot().unwrap();
         assert_eq!(
-            json!(
-                after
-                    .frozen_test_plan(feature["id"].as_str().unwrap())
-                    .unwrap()
-            ),
+            json!(after.frozen_test_plan(&a).unwrap()),
             json!(frozen)
         );
-        assert_eq!(json!(after.features), json!(before_project.features));
         assert_eq!(json!(after.sessions), json!(before_project.sessions));
         assert_eq!(after.executions, before_project.executions);
         assert!(
             engine
                 .execute(
-                    "feature.create",
+                    "workflow.start",
                     Command {
                         command_id: id(),
-                        target: None,
-                        expected_revision: None,
-                        payload: json!({"project_id":a,"title":"Requires configuration"}),
+                        target: Some(b.clone()),
+                        expected_revision: Some(1),
+                        payload: json!({}),
                     }
                 )
                 .is_err()

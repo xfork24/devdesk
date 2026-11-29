@@ -14,7 +14,6 @@ pub struct ConversationCaptureFacts {
     pub link: Option<ConfigurationRecord>,
     pub workflow: Option<ConfigurationRecord>,
     pub project_title: String,
-    pub feature_title: Option<String>,
     pub work_time: Option<u64>,
 }
 fn version(row: &ResourceSnapshot) -> ResourceVersion {
@@ -48,22 +47,6 @@ fn material_owner(session: &Session) -> Result<MaterialOwner> {
                     .project_id
                     .clone()
                     .ok_or_else(|| err("invalid_scope", "捕获缺少项目"))?,
-            },
-            SessionScope::Feature => MaterialOwner::Feature {
-                id: session
-                    .feature_id
-                    .clone()
-                    .ok_or_else(|| err("invalid_scope", "捕获缺少 Feature"))?,
-            },
-            SessionScope::Task => MaterialOwner::Task {
-                feature: session
-                    .feature_id
-                    .clone()
-                    .ok_or_else(|| err("invalid_scope", "捕获缺少 Feature"))?,
-                id: session
-                    .task_id
-                    .clone()
-                    .ok_or_else(|| err("invalid_scope", "捕获缺少 Task"))?,
             },
         },
     )
@@ -108,7 +91,7 @@ impl Engine {
             1,
             None,
             json!({"status":"captured","session":session,"turn_id":turn,"snapshot":{"id":snapshot.id},"artifact_id":artifact.artifact.id,
-                "experience":{"agent_instance_id":link.data["agent_instance_id"],"agent_revision_id":link.data["agent_revision_id"],"snapshot_id":snapshot.id,"session_id":session.id,"project_id":session.project_id,"project_name":facts.project_title,"feature_id":session.feature_id,"feature_name":facts.feature_title.clone().unwrap_or_default(),"task_id":session.task_id,"work_owner":link.data["work_owner"],
+                "experience":{"agent_instance_id":link.data["agent_instance_id"],"agent_revision_id":link.data["agent_revision_id"],"snapshot_id":snapshot.id,"session_id":session.id,"project_id":session.project_id,"project_name":facts.project_title,"work_owner":link.data["work_owner"],
                     "workflow_instance_id":workflow["instance_id"],"step_execution_id":workflow["execution_id"],"plan_revision_id":workflow["plan_revision_id"],"content_digest":configuration_hash(snapshot),"captured_at":snapshot.capture.captured_at,"work_time":facts.work_time,"binding":link.data["binding"],"kind":snapshot.kind}}),
             false,
         );
@@ -254,8 +237,6 @@ impl Engine {
                         .project_id
                         .clone()
                         .filter(|_| session.scope == Some(SessionScope::Project)),
-                    feature_id: session.feature_id.clone(),
-                    task_id: session.task_id.clone(),
                     kind: "conversation_completed".into(),
                     content: serde_json::to_string(&facts.content)
                         .map_err(|e| err("serialization", e.to_string()))?,
@@ -276,7 +257,7 @@ impl Engine {
                 };
                 data["status"] = json!("capturing");
                 data["snapshot"] = json!(snap);
-                data["experience"] = json!({"agent_instance_id":link.data["agent_instance_id"],"agent_revision_id":link.data["agent_revision_id"],"snapshot_id":sid,"session_id":session.id,"project_id":session.project_id,"project_name":facts.project_title,"feature_id":session.feature_id,"feature_name":facts.feature_title.clone().unwrap_or_default(),"task_id":session.task_id,"work_owner":link.data["work_owner"],"workflow_instance_id":workflow["instance_id"],"step_execution_id":workflow["execution_id"],"plan_revision_id":workflow["plan_revision_id"],"content_digest":configuration_hash(&snap),"captured_at":snap.capture.captured_at,"work_time":facts.work_time,"binding":link.data["binding"],"kind":snap.kind});
+                data["experience"] = json!({"agent_instance_id":link.data["agent_instance_id"],"agent_revision_id":link.data["agent_revision_id"],"snapshot_id":sid,"session_id":session.id,"project_id":session.project_id,"project_name":facts.project_title,"work_owner":link.data["work_owner"],"workflow_instance_id":workflow["instance_id"],"step_execution_id":workflow["execution_id"],"plan_revision_id":workflow["plan_revision_id"],"content_digest":configuration_hash(&snap),"captured_at":snap.capture.captured_at,"work_time":facts.work_time,"binding":link.data["binding"],"kind":snap.kind});
                 let body = serde_json::to_string_pretty(&snap)
                     .map_err(|e| err("serialization", e.to_string()))?;
                 let artifact_id = uuid::Uuid::parse_str(

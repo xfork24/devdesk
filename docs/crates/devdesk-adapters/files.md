@@ -133,6 +133,7 @@
 | [tests/support/mod.rs](../../../crates/adapters/tests/support/mod.rs) | Resolve a test installation on this Docker platform, then freeze its content ID. |
 | [tests/support/segment_actions.rs](../../../crates/adapters/tests/support/segment_actions.rs) | `delegated_completion_keeps_the_whole_workflow_rule`、`automated_delegation_does_not_wake_manager_for_ordinary_approval_or_completion`、`delegated_preparation_preserves_human_gate_and_completes_after_signature_across_restart` |
 | [tests/tool_integrations.rs](../../../crates/adapters/tests/tool_integrations.rs) | [HTTP、MCP、OAuth 与 Skill 接入](external-integrations.md) |
+| [tests/v64_entity_recovery.rs](../../../crates/adapters/tests/v64_entity_recovery.rs) | Integration test for v64 project DB: domain_entity-owned workflows, entities.create, host restart recovery, cancel, rework, and concurrent entity commits. |
 | [tests/workflow_performance.rs](../../../crates/adapters/tests/workflow_performance.rs) | Opt-in component measurements. No model, worker, network, or user dataset. |
 | [tests/workflow_progress.rs](../../../crates/adapters/tests/workflow_progress.rs) | Read-model fixtures only. No workflow, model, Git or native worker is run. |
 | [tests/workflow_resource_concurrency.rs](../../../crates/adapters/tests/workflow_resource_concurrency.rs) | Deterministic resource/reader acceptance. No production dataset or supplier. |

@@ -2,7 +2,7 @@
 use crate::{
     concurrency::*,
     governance::record,
-    material_commands::{material_parts, stable_object_id},
+    material_commands::{material_project, stable_object_id},
     work_owners::WorkOwnerFacts,
     *,
 };
@@ -114,12 +114,10 @@ impl Engine {
             &c.command_id,
             "conversation-input-snapshot",
         )?;
-        let (project_id, feature_id, task_id) = material_parts(&material);
+        let project_id = material_project(&material);
         let snapshot = Snapshot {
             id: snapshot_id.clone(),
             project_id,
-            feature_id,
-            task_id,
             kind: "conversation_input".into(),
             content: serde_json::to_string(&facts.content)
                 .map_err(|e| err("serialization", e.to_string()))?,

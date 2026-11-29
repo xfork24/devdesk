@@ -2,7 +2,7 @@
 //! Extraction and adoption never grant workflow or platform evidence.
 use crate::{
     concurrency::*,
-    material_commands::{material_parts, stable_object_id},
+    material_commands::{material_project, stable_object_id},
     work_owners::WorkOwnerFacts,
     *,
 };
@@ -337,12 +337,10 @@ impl Engine {
         )?;
         let did = stable_object_id(self.store.as_ref(), &c.command_id, "adopted-document")?;
         let key = ResourceKey::new("document", &did);
-        let (project_id, feature_id, task_id) = material_parts(&owner.material);
+        let project_id = material_project(&owner.material);
         let document = Document {
             id: did.clone(),
             project_id,
-            feature_id,
-            task_id,
             kind: proposal.content.delivery_ref.clone(),
             title: proposal.content.title.clone(),
             body: body.clone(),

@@ -16,15 +16,18 @@ fn governed(state: &EngineeringState, instance: &ConfigurationRecord) -> bool {
 }
 
 fn governed_owner(state: &EngineeringState, owner: &str) -> bool {
-    let feature = state
-        .tasks
-        .iter()
-        .find(|task| task.id == owner)
-        .map(|task| task.feature_id.as_str());
+    let parent = state.governance.iter().find_map(|row| {
+        (row.r#type == "domain_entity")
+            .then(|| row.data["payload"].as_str())
+            .flatten()
+            .and_then(|raw| serde_json::from_str::<Value>(raw).ok())
+            .filter(|entity| entity["id"] == owner)
+            .and_then(|entity| entity["origin"]["owner_id"].as_str().map(str::to_owned))
+    });
     state.governance.iter().any(|row| {
         row.r#type == "workflow_instance"
             && (row.data["owner_id"] == owner
-                || feature.is_some_and(|id| row.data["owner_id"] == id))
+                || parent.as_deref().is_some_and(|id| row.data["owner_id"] == id))
             && governed(state, row)
     })
 }
@@ -189,18 +192,25 @@ mod tests {
         let mut child = root.clone();
         child.id = "child".into();
         child.data["human_governance"] = json!(false);
-        state.governance.extend([root, child]);
-        state.tasks.push(Task {
-            id: "unstarted-task".into(),
-            feature_id: "feature".into(),
-            title: "已确认的任务".into(),
-            status: Status::Queued,
-            revision: 1,
-            inherited_snapshot: None,
-            dependencies: vec![],
-            worktree: String::new(),
-            scope: TaskScope::default(),
-        });
+        let mut child_entity = record(
+            "domain_entity",
+            "unstarted-task".into(),
+            Scope::global(),
+            "sample.child:1".into(),
+            1,
+            None,
+            json!({
+                "digest": "sample",
+                "payload": json!({
+                    "id": "unstarted-task",
+                    "type_ref": "sample.child:1",
+                    "origin": { "owner_id": "feature" }
+                }).to_string()
+            }),
+            false,
+        );
+        child_entity.id = "domain-entity:unstarted-task".into();
+        state.governance.extend([root, child, child_entity]);
         state
     }
     fn command(target: &str) -> Command {

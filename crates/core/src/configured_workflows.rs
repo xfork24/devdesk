@@ -539,8 +539,6 @@ impl Engine {
                 self.store.project_id().is_none(),
                 "全局定义必须在全局目录维护",
             )
-        } else if scope.is_feature() {
-            Err(err("invalid_scope", "不允许创建可变 Feature 定义"))
         } else {
             require(
                 self.store.project_id().as_deref() == scope.project_id(),

@@ -567,15 +567,6 @@
       ]
     },
     {
-      "method": "feature.create",
-      "access": "mutation",
-      "scope": "explicit",
-      "precondition": "absence_and_dependencies",
-      "sites": [
-        "crates/core/src/workspace_commands.rs"
-      ]
-    },
-    {
       "method": "git.advance",
       "access": "platform_mutation",
       "scope": "explicit",
@@ -1532,16 +1523,6 @@
       ]
     },
     {
-      "method": "query.feature_branches",
-      "access": "read",
-      "scope": "explicit",
-      "precondition": "none",
-      "sites": [
-        "crates/core/src/lib.rs",
-        "crates/host/src/workspace.rs"
-      ]
-    },
-    {
       "method": "query.history",
       "access": "read",
       "scope": "explicit",
@@ -2480,24 +2461,6 @@
       ]
     },
     {
-      "method": "tasks.complete",
-      "access": "platform_mutation",
-      "scope": "explicit",
-      "precondition": "execution_binding",
-      "sites": [
-        "crates/core/src/platform_tools.rs"
-      ]
-    },
-    {
-      "method": "tasks.create",
-      "access": "platform_mutation",
-      "scope": "explicit",
-      "precondition": "execution_binding",
-      "sites": [
-        "crates/core/src/platform_tools.rs"
-      ]
-    },
-    {
       "method": "tests.project",
       "access": "platform_mutation",
       "scope": "explicit",
@@ -3046,7 +3009,7 @@
     "runtime.platform_tools",
     "runtime.rust_driver",
     "runtime.step_checkpoint",
-    "runtime.task.worktree",
+    "runtime.entity.worktree",
     "runtime.workflow.change.activate",
     "runtime.workflow.change.quiesce",
     "runtime.workflow.observe",

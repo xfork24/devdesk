@@ -591,14 +591,8 @@ pub(super) fn check_engineering_baseline(path: &Path) -> Result<()> {
         .query_row("PRAGMA user_version", [], |r| r.get(0))
         .map_err(storage)?;
     require(
-        matches!(
-            version,
-            LEGACY_PROJECT_SCHEMA_VERSION
-                | PAYLOAD_PROJECT_SCHEMA_VERSION
-                | SOURCE_PROJECT_SCHEMA_VERSION
-                | PROJECT_SCHEMA_VERSION
-        ),
-        "数据集协议不兼容；请使用新的空数据目录",
+        version == PROJECT_SCHEMA_VERSION,
+        "数据集协议不兼容（当前需要 v64 项目库，请归档旧项目库后重建）",
     )?;
     check_dataset_layout(&connection)
 }

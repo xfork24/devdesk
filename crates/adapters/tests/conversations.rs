@@ -443,7 +443,6 @@ fn project_requirement_and_snapshot_have_real_owner_then_feature_pins_the_revisi
         .unwrap()
         .to_string();
     let requirement=call("document.revise",Some(&project),Some(1),json!({"kind":"requirement","title":"Export","body":"Export rows","acceptance":[{"key":"EMPTY","description":"Empty input keeps the header"}]})).unwrap()["id"].as_str().unwrap().to_string();
-    assert!(e.store.snapshot().unwrap().features.is_empty());
     let snapshot = call(
         "snapshot.save",
         Some(&project),
@@ -455,44 +454,22 @@ fn project_requirement_and_snapshot_have_real_owner_then_feature_pins_the_revisi
         .unwrap()
         .to_string();
     runtime::configure_project(&e, &project);
-    let feature = call(
-        "feature.create",
-        None,
-        None,
-        json!({"project_id":project,"title":"CSV export","source_materials":[requirement]}),
-    )
-    .unwrap()["id"]
-        .as_str()
-        .unwrap()
-        .to_string();
     let state = e.store.snapshot().unwrap();
     let document = state
         .documents
         .iter()
         .find(|d| d.id == requirement)
         .unwrap();
-    assert!(document.feature_id.is_none());
     assert_eq!(document.project_id.as_ref(), Some(&project));
-    assert_eq!(
-        state.feature(&feature).unwrap().source_materials.first(),
-        Some(&requirement)
-    );
-    assert!(state.document_in_feature(document, &feature));
     let saved = state.snapshots.iter().find(|s| s.id == snapshot).unwrap();
-    assert!(saved.feature_id.is_none());
     assert_eq!(saved.project_id.as_ref(), Some(&project));
     assert!(
         state
             .artifacts
             .iter()
-            .all(|a| a.feature_id.is_none() && a.project_id.as_ref() == Some(&project))
+            .all(|a| a.project_id.as_ref() == Some(&project))
     );
-    let newer=call("document.revise",Some(&project),Some(state.projects.iter().find(|p| p.id == project).unwrap().revision),json!({"kind":"requirement","title":"Export v2","body":"Export with errors","supersedes":requirement})).unwrap()["id"].as_str().unwrap().to_string();
-    let state = e.store.snapshot().unwrap();
-    assert!(!state.document_in_feature(
-        state.documents.iter().find(|d| d.id == newer).unwrap(),
-        &feature
-    ));
+    let _newer=call("document.revise",Some(&project),Some(state.projects.iter().find(|p| p.id == project).unwrap().revision),json!({"kind":"requirement","title":"Export v2","body":"Export with errors","supersedes":requirement})).unwrap()["id"].as_str().unwrap().to_string();
     let other_directory = tempfile::tempdir().unwrap();
     let other_engine = engine(other_directory.path());
     let other = other_engine
@@ -511,15 +488,6 @@ fn project_requirement_and_snapshot_have_real_owner_then_feature_pins_the_revisi
         .to_owned();
     assert!(
         call(
-            "feature.create",
-            None,
-            None,
-            json!({"project_id":other,"title":"invalid","source_materials":[requirement]})
-        )
-        .is_err()
-    );
-    assert!(
-        call(
             "snapshot.save",
             Some(&other),
             Some(1),
@@ -530,10 +498,6 @@ fn project_requirement_and_snapshot_have_real_owner_then_feature_pins_the_revisi
     drop(e);
     let reopened = engine(dir.path());
     let s = reopened.store.snapshot().unwrap();
-    assert_eq!(
-        s.feature(&feature).unwrap().source_materials.first(),
-        Some(&requirement)
-    );
     assert_eq!(
         s.documents
             .iter()
@@ -997,8 +961,6 @@ fn generic_proposal_adopts_typed_material_with_sources_without_creating_business
     );
     assert_eq!(document.kind, "fixture-delivery-object:1");
     assert!(document.body.contains("risks"));
-    assert!(state.features.is_empty());
-    assert!(state.tasks.is_empty());
     assert!(
         e.execute(
             "proposal.adopt",

@@ -222,9 +222,7 @@ fn test_request_schema_covers_frozen_code_documents_and_execution_instances() {
     };
     let document = Document {
         id: "test-1".into(),
-        feature_id: Some("feature-1".into()),
-        project_id: None,
-        task_id: Some("task-1".into()),
+        project_id: Some("project-1".into()),
         kind: "test_plan".into(),
         title: "Tests".into(),
         body: "Run native tests".into(),
@@ -502,7 +500,6 @@ fn execution_summary_reads_are_scoped_and_driver_selection_requires_both_version
 fn rpc_request_dispatch_validates_the_current_parameter_contracts() {
     let validator = SCHEMAS.validator("rpc.schema.json");
     for method in [
-        "feature.create",
         "workflow.create",
         "execution.retry_cleanup",
         "permission.bindings.apply",

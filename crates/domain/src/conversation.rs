@@ -6,8 +6,6 @@ use crate::*;
 pub enum SessionScope {
     Global,
     Project,
-    Feature,
-    Task,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -370,8 +368,6 @@ impl EngineeringState {
                         &old.harness,
                         &old.sandbox,
                         &old.project_id,
-                        &old.feature_id,
-                        &old.task_id,
                         old.scope,
                         &old.runtime_binding,
                         &old.predecessor,
@@ -383,8 +379,6 @@ impl EngineeringState {
                             &session.harness,
                             &session.sandbox,
                             &session.project_id,
-                            &session.feature_id,
-                            &session.task_id,
                             session.scope,
                             &session.runtime_binding,
                             &session.predecessor,
@@ -402,8 +396,6 @@ impl EngineeringState {
             let Some(scope) = session.scope else {
                 require(
                     session.project_id.is_none()
-                        && session.feature_id.is_none()
-                        && session.task_id.is_none()
                         && session.runtime_binding.is_none()
                         && session.external_session.is_none(),
                     "历史 Session 不能倒填真实运行身份",
@@ -422,43 +414,11 @@ impl EngineeringState {
             )?;
             match scope {
                 SessionScope::Global => require(
-                    session.owner_id == "global"
-                        && project == GLOBAL_DISCUSSION_NAMESPACE
-                        && session.feature_id.is_none()
-                        && session.task_id.is_none(),
+                    session.owner_id == "global" && project == GLOBAL_DISCUSSION_NAMESPACE,
                     "Global Session 归属不一致",
                 )?,
-                SessionScope::Project => require(
-                    session.owner_id == project
-                        && session.feature_id.is_none()
-                        && session.task_id.is_none(),
-                    "Project Session 归属不一致",
-                )?,
-                SessionScope::Feature | SessionScope::Task => {
-                    let feature = self.feature(
-                        session
-                            .feature_id
-                            .as_deref()
-                            .ok_or_else(|| err("blocked", "Session 缺少 Feature"))?,
-                    )?;
-                    require(feature.project_id == project, "Session 跨项目引用 Feature")?;
-                    if scope == SessionScope::Task {
-                        let task = self.task(
-                            session
-                                .task_id
-                                .as_deref()
-                                .ok_or_else(|| err("blocked", "Session 缺少 Task"))?,
-                        )?;
-                        require(
-                            task.feature_id == feature.id && session.owner_id == task.id,
-                            "Task Session 归属不一致",
-                        )?;
-                    } else {
-                        require(
-                            session.owner_id == feature.id && session.task_id.is_none(),
-                            "Feature Session 归属不一致",
-                        )?;
-                    }
+                SessionScope::Project => {
+                    require(session.owner_id == project, "Project Session 归属不一致")?
                 }
             }
             let binding = session
@@ -601,9 +561,13 @@ impl EngineeringState {
                                             && w.branch == view.context.source.branch
                                     })
                                     && (view.context.source.owner == turn.project_id
-                                        || self.tasks.iter().any(|task| {
-                                            task.id == view.context.source.owner
-                                                && task.feature_id == s.owner_id
+                                        || self.governance.iter().any(|row| {
+                                            row.id
+                                                == domain_entity_key(
+                                                    &turn.project_id,
+                                                    &view.context.source.owner,
+                                                )
+                                                && row.r#type == "domain_entity"
                                         }))
                             })
                         }),
@@ -616,12 +580,7 @@ impl EngineeringState {
                         &snap.id == id
                             && self
                                 .material_project(
-                                    &material_owner(
-                                        snap.project_id.as_deref(),
-                                        snap.feature_id.as_deref(),
-                                        snap.task_id.as_deref(),
-                                    )
-                                    .unwrap(),
+                                    &material_owner(snap.project_id.as_deref()).unwrap(),
                                 )
                                 .is_ok_and(|p| p == turn.project_id)
                     }),
@@ -894,23 +853,11 @@ impl EngineeringState {
                 .find(|p| &p.id == id)
                 .map(|p| p.id.as_str())
                 .ok_or_else(|| err("not_found", "材料 Project 不存在")),
-            MaterialOwner::Feature { id } => Ok(&self.feature(id)?.project_id),
-            MaterialOwner::Task { feature, id } => {
-                require(
-                    self.task(id)?.feature_id == *feature,
-                    "材料 Task 不属于指定 Feature",
-                )?;
-                Ok(&self.feature(feature)?.project_id)
-            }
         }
     }
     pub fn validate_material_owners(&self) -> Result<()> {
         for document in &self.documents {
-            let owner = material_owner(
-                document.project_id.as_deref(),
-                document.feature_id.as_deref(),
-                document.task_id.as_deref(),
-            )?;
+            let owner = material_owner(document.project_id.as_deref())?;
             let project = self.material_project(&owner)?;
             for reference in &document.input_refs {
                 if let Ok(output) = self.configuration(reference) {
@@ -927,11 +874,7 @@ impl EngineeringState {
                     .iter()
                     .find(|d| &d.id == reference)
                     .ok_or_else(|| err("scope_violation", "材料输入不存在"))?;
-                let input_owner = material_owner(
-                    input.project_id.as_deref(),
-                    input.feature_id.as_deref(),
-                    input.task_id.as_deref(),
-                )?;
+                let input_owner = material_owner(input.project_id.as_deref())?;
                 require(
                     self.material_project(&input_owner)? == project,
                     "材料输入跨项目",
@@ -944,21 +887,13 @@ impl EngineeringState {
                     .find(|a| &a.id == id)
                     .ok_or_else(|| err("blocked", "文档正文 Artifact 不存在"))?;
                 require(
-                    material_owner(
-                        artifact.project_id.as_deref(),
-                        artifact.feature_id.as_deref(),
-                        artifact.task_id.as_deref(),
-                    )? == owner,
+                    material_owner(artifact.project_id.as_deref())? == owner,
                     "文档与正文 Artifact 归属不一致",
                 )?;
             }
         }
         for snapshot in &self.snapshots {
-            let owner = material_owner(
-                snapshot.project_id.as_deref(),
-                snapshot.feature_id.as_deref(),
-                snapshot.task_id.as_deref(),
-            )?;
+            let owner = material_owner(snapshot.project_id.as_deref())?;
             let project = self.material_project(&owner)?;
             for id in &snapshot.documents {
                 let doc = self
@@ -966,39 +901,15 @@ impl EngineeringState {
                     .iter()
                     .find(|d| &d.id == id)
                     .ok_or_else(|| err("blocked", "Snapshot 文档修订不存在"))?;
-                let doc_owner = material_owner(
-                    doc.project_id.as_deref(),
-                    doc.feature_id.as_deref(),
-                    doc.task_id.as_deref(),
-                )?;
+                let doc_owner = material_owner(doc.project_id.as_deref())?;
                 require(
                     self.material_project(&doc_owner)? == project,
                     "Snapshot 文档跨项目",
                 )?;
-                if let Some(feature) = &snapshot.feature_id {
-                    require(
-                        self.document_in_feature(doc, feature),
-                        "Snapshot 文档不属于当前 Feature 范围",
-                    )?;
-                }
             }
         }
         for artifact in &self.artifacts {
-            self.material_project(&material_owner(
-                artifact.project_id.as_deref(),
-                artifact.feature_id.as_deref(),
-                artifact.task_id.as_deref(),
-            )?)?;
-        }
-        for feature in &self.features {
-            for id in &feature.source_materials {
-                require(
-                    self.documents
-                        .iter()
-                        .any(|d| &d.id == id && d.project_id.as_ref() == Some(&feature.project_id)),
-                    "Feature 输入材料不属于同项目",
-                )?;
-            }
+            self.material_project(&material_owner(artifact.project_id.as_deref())?)?;
         }
         Ok(())
     }

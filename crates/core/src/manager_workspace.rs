@@ -89,8 +89,6 @@ pub(crate) fn chunk(value: &Value, p: &Value) -> Result<Value> {
 fn record_kinds() -> &'static [&'static str] {
     &[
         "projects",
-        "features",
-        "tasks",
         "documents",
         "sessions",
         "contexts",
@@ -117,14 +115,6 @@ macro_rules! with_rows {
         match $kind {
             "projects" => {
                 let $rows = &$s.projects;
-                $body
-            }
-            "features" => {
-                let $rows = &$s.features;
-                $body
-            }
-            "tasks" => {
-                let $rows = &$s.tasks;
                 $body
             }
             "documents" => {

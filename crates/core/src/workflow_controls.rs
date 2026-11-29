@@ -765,35 +765,9 @@ impl Engine {
                     )?;
                     commit.witness([version(&delivery)])?;
                 }
-                if next.plan.document.uses_repository_delivery() {
-                    let task = one(self.store.as_ref(), "task", &next.owner_id)?;
-                    if let Some(raw) = &task.value {
-                        let mut completed = raw.clone();
-                        completed["status"] = json!(Status::Completed);
-                        completed["revision"] = json!(task.revision + 1);
-                        commit.witness([version(&task)])?;
-                        commit.change(ResourceChange {
-                            resource: task.resource,
-                            value: completed,
-                        })?;
-                    }
-                }
                 next.status = StepExecutionStatus::Completed;
                 next.control_version += 1;
                 commit.header(&root, &next)?;
-                if next.parent_execution_id.is_none() {
-                    let feature = one(self.store.as_ref(), "feature", &next.owner_id)?;
-                    if let Some(raw) = &feature.value {
-                        let mut completed = raw.clone();
-                        completed["status"] = json!(Status::Completed);
-                        completed["revision"] = json!(feature.revision + 1);
-                        commit.witness([version(&feature)])?;
-                        commit.change(ResourceChange {
-                            resource: feature.resource,
-                            value: completed,
-                        })?;
-                    }
-                }
                 commit
                     .finish(
                         fingerprint,

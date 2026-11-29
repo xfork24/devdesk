@@ -13,7 +13,6 @@ fn command(engine: &Engine, method: &str, target: Option<&str>, payload: Value) 
         let mut keys = vec![
             ResourceKey::new("governance", target),
             ResourceKey::new("project", target),
-            ResourceKey::new("feature", target),
         ];
         if target
             .rsplit_once(':')
@@ -37,6 +36,56 @@ fn command(engine: &Engine, method: &str, target: Option<&str>, payload: Value) 
                 expected_revision: revision,
                 payload,
             },
+        )
+        .unwrap()
+}
+
+fn seed_feature_entity(
+    engine: &Engine,
+    project: &str,
+    title: &str,
+    initial_requirement: Option<&str>,
+) -> Value {
+    let entity_id = id();
+    let mut data = json!({"title": title});
+    if let Some(requirement) = initial_requirement {
+        data["initial_requirement"] = json!(requirement);
+    }
+    engine
+        .write_domain_entity(
+            "performance-fixture",
+            &Default::default(),
+            &Command {
+                command_id: id(),
+                target: Some(entity_id),
+                expected_revision: Some(0),
+                payload: json!({
+                    "type_ref": "software-development.feature:1",
+                    "data": data,
+                    "relations": {},
+                }),
+            },
+            &devdesk_core::InvocationContext::human(Some(project.into())),
+        )
+        .unwrap()
+}
+
+fn start_feature_workflow(engine: &Engine, feature_id: &str) -> Value {
+    let binding = devdesk_core::DomainWorkflowBinding {
+        digest: "performance-fixture".into(),
+        owner_type: "software-development.feature:1".into(),
+        input: "feature".into(),
+        outputs: Default::default(),
+    };
+    engine
+        .start_domain_workflow(
+            &Command {
+                command_id: id(),
+                target: Some(feature_id.into()),
+                expected_revision: Some(1),
+                payload: json!({}),
+            },
+            &binding,
         )
         .unwrap()
 }
@@ -162,16 +211,16 @@ fn active_frontend_server() {
                 } else {
                     project_index < 2 && member < 2
                 };
-                let feature = command(
+                let feature = seed_feature_entity(
                     &engine,
-                    "feature.create",
-                    None,
-                    json!({"project_id":project,"title":format!("Control member {member}"),"initial_requirement":"Explicit control-only HTTP regression fixture","start_workflow":false}),
+                    &project,
+                    &format!("Control member {member}"),
+                    Some("Explicit control-only HTTP regression fixture"),
                 );
                 if real_runtime && active {
                     repository::feature(&engine, feature["id"].as_str().unwrap());
                 }
-                let run = command(&engine, "workflow.start", feature["id"].as_str(), json!({}));
+                let run = start_feature_workflow(&engine, feature["id"].as_str().unwrap());
                 let header = engine
                     .store
                     .read_resources(&[ResourceKey::new("governance", run["id"].as_str().unwrap())])
@@ -188,11 +237,11 @@ fn active_frontend_server() {
                     );
                 }
                 if active {
-                    let writer = command(
+                    let writer = seed_feature_entity(
                         &engine,
-                        "feature.create",
+                        &project,
+                        &format!("Independent editable load targets {member}"),
                         None,
-                        json!({"project_id":project,"title":format!("Independent editable load targets {member}"),"start_workflow":false}),
                     );
                     roots.push(
                         json!({"project_id":project,"id":run["id"],"feature_id":feature["id"],"write_owner_id":writer["id"]}),
@@ -201,13 +250,11 @@ fn active_frontend_server() {
                 }
             }
             if real_runtime && project_count == 10 {
-                let writer = command(
+                let writer = seed_feature_entity(
                     &engine,
-                    "feature.create",
+                    &project,
+                    "Independent D2 load targets",
                     None,
-                    json!({
-                        "project_id":project,"title":"Independent D2 load targets","start_workflow":false
-                    }),
                 );
                 d2_contexts.push(seed_contexts(&engine, &project, &writer["id"], 10));
             }

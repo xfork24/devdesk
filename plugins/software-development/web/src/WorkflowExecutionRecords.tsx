@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 
 import { RawJsonLink, ReadableValue, ReadState } from "@devdesk/web-kit";
 import { useReading, navigateReading, executionUrl } from "@devdesk/web-kit";
-import { WorkflowReferences } from "./WorkflowReferences";
+import { WorkflowReferences } from "@devdesk/web-kit";
 const labels: Record<string, string> = {
   completed: "已完成",
   running: "执行中",

@@ -22,7 +22,7 @@ import { RoleExperience } from "./RoleExperience";
 import { experienceKey } from "./experience-reference";
 import { configurationHref } from "@devdesk/web-kit";
 import { ConfigurationLink } from "@devdesk/web-kit";
-import { WorkflowReferences } from "./WorkflowReferences";
+import { WorkflowReferences } from "@devdesk/web-kit";
 import { useReading } from "@devdesk/web-kit";
 import {
   FormEvent,

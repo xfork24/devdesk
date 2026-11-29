@@ -18,21 +18,12 @@ impl ArtifactSeal {
         body: &str,
         origin: Origin,
     ) -> Result<Self> {
-        let (project_id, feature_id, task_id, folder) = match owner {
-            MaterialOwner::Global => (None, None, None, "global".to_owned()),
-            MaterialOwner::Project { id } => {
-                (Some(id.clone()), None, None, format!("project-{id}"))
-            }
-            MaterialOwner::Feature { id } => (None, Some(id.clone()), None, id.clone()),
-            MaterialOwner::Task { feature, id } => (
-                None,
-                Some(feature.clone()),
-                Some(id.clone()),
-                feature.clone(),
-            ),
+        let (project_id, folder) = match owner {
+            MaterialOwner::Global => (None, "global".to_owned()),
+            MaterialOwner::Project { id } => (Some(id.clone()), format!("project-{id}")),
         };
-        let task = task_id.as_deref().unwrap_or("feature");
-        for part in [folder.as_str(), task, category, id.as_str()] {
+        let partition = "root";
+        for part in [folder.as_str(), partition, category, id.as_str()] {
             require(
                 !part.is_empty()
                     && part.len() <= 256
@@ -49,9 +40,7 @@ impl ArtifactSeal {
             artifact: Artifact {
                 id: id.clone(),
                 project_id,
-                feature_id,
-                task_id: task_id.clone(),
-                relative_path: format!("artifacts/{folder}/{task}/{category}/{id}.{extension}"),
+                relative_path: format!("artifacts/{folder}/{partition}/{category}/{id}.{extension}"),
                 sha256: format!("{:x}", Sha256::digest(body.as_bytes())),
                 media_type: if json {
                     "application/json"

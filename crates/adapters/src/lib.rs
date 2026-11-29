@@ -71,11 +71,7 @@ pub use catalog::GlobalStore;
 use devdesk_core::*;
 use devdesk_domain::*;
 pub use runtime_registry::configuration_digest;
-const PROJECT_SCHEMA_VERSION: u32 = 63;
-/// The version that introduced the source dependency index.
-pub(crate) const SOURCE_PROJECT_SCHEMA_VERSION: u32 = 62;
-const PAYLOAD_PROJECT_SCHEMA_VERSION: u32 = 61;
-const LEGACY_PROJECT_SCHEMA_VERSION: u32 = 60;
+const PROJECT_SCHEMA_VERSION: u32 = 64;
 use rusqlite::{
     Connection,
     types::{Value as SqlValue, ValueRef},
@@ -277,8 +273,6 @@ impl SqliteStore {
         s.repository_operations = load_table(conn, "repository_operations")?;
         s.repository_worktrees = load_table(conn, "repository_worktrees")?;
         s.projects = load_table::<Project>(conn, "projects")?;
-        s.features = load_table::<Feature>(conn, "features")?;
-        s.tasks = load_table::<Task>(conn, "tasks")?;
         s.documents = load_table::<Document>(conn, "documents")?;
         s.refresh_configuration_views()?;
         s.turns = turns
@@ -327,8 +321,6 @@ impl SqliteStore {
         guard_fixture_revisions(conn, "session", &s.sessions, &before.sessions)?;
         guard_fixture_revisions(conn, "interaction", &s.interactions, &before.interactions)?;
         guard_fixture_revisions(conn, "project", &s.projects, &before.projects)?;
-        guard_fixture_revisions(conn, "feature", &s.features, &before.features)?;
-        guard_fixture_revisions(conn, "task", &s.tasks, &before.tasks)?;
         guard_fixture_revisions(conn, "context", &s.contexts, &before.contexts)?;
         guard_fixture_revisions(conn, "proposal", &s.proposals, &before.proposals)?;
         guard_fixture_revisions(
@@ -398,8 +390,6 @@ impl SqliteStore {
             &before.repository_worktrees,
         )?;
         save_table(conn, "projects", &s.projects, &before.projects)?;
-        save_table(conn, "features", &s.features, &before.features)?;
-        save_table(conn, "tasks", &s.tasks, &before.tasks)?;
         save_table(conn, "documents", &s.documents, &before.documents)?;
         let sessions = s
             .sessions
@@ -508,14 +498,8 @@ fn open_engineering_connection(path: &Path) -> Result<connection_pool::ManagedCo
         .query_row("PRAGMA user_version", [], |r| r.get(0))
         .map_err(storage)?;
     require(
-        matches!(
-            version,
-            0 | LEGACY_PROJECT_SCHEMA_VERSION
-                | PAYLOAD_PROJECT_SCHEMA_VERSION
-                | SOURCE_PROJECT_SCHEMA_VERSION
-                | PROJECT_SCHEMA_VERSION
-        ),
-        "数据集协议不兼容；请使用新的空数据目录",
+        matches!(version, 0 | PROJECT_SCHEMA_VERSION),
+        "数据集协议不兼容（当前需要 v64 项目库，请归档旧项目库后重建）",
     )?;
     if version != 0 {
         check_dataset_layout(&connection)?;
@@ -873,8 +857,6 @@ impl SqliteStore {
         drop(conn);
         let result = action(&mut state)?;
         normalize_fixture_revisions(&mut state.projects, &before.projects)?;
-        normalize_fixture_revisions(&mut state.features, &before.features)?;
-        normalize_fixture_revisions(&mut state.tasks, &before.tasks)?;
         normalize_fixture_revisions(&mut state.contexts, &before.contexts)?;
         normalize_fixture_revisions(&mut state.sessions, &before.sessions)?;
         normalize_fixture_revisions(&mut state.turns, &before.turns)?;
@@ -1266,16 +1248,6 @@ impl EngineeringStore for SqliteStore {
                 .as_deref()
                 .ok_or_else(|| err("project_required", "执行工作台需要明确项目"))?,
             query,
-        )
-    }
-    fn feature_branches(&self, feature: &str, task_offset: u64) -> Result<Value> {
-        execution_read::feature_branches(
-            &self.connection,
-            self.project_id
-                .as_deref()
-                .ok_or_else(|| err("project_required", "分支查询需要明确项目"))?,
-            feature,
-            task_offset,
         )
     }
     fn experience_headers(
@@ -1694,43 +1666,24 @@ impl ArtifactStore for FileArtifacts {
     }
     fn seal(
         &self,
-        feature: &str,
-        task: Option<&str>,
+        project: &str,
+        _unused: Option<&str>,
         category: &str,
         body: &str,
     ) -> Result<Artifact> {
         self.seal_scoped(
-            &if let Some(id) = task {
-                MaterialOwner::Task {
-                    feature: feature.into(),
-                    id: id.into(),
-                }
-            } else {
-                MaterialOwner::Feature { id: feature.into() }
-            },
+            &MaterialOwner::Project { id: project.into() },
             category,
             body,
         )
     }
     fn seal_scoped(&self, owner: &MaterialOwner, category: &str, body: &str) -> Result<Artifact> {
-        let (project_id, feature_id, task, folder) = match owner {
-            MaterialOwner::Global => (None, None, None, "global".into()),
-            MaterialOwner::Project { id } => {
-                (Some(id.clone()), None, None, format!("project-{id}"))
-            }
-            MaterialOwner::Feature { id } => (None, Some(id.clone()), None, id.clone()),
-            MaterialOwner::Task { feature, id } => (
-                None,
-                Some(feature.clone()),
-                Some(id.as_str()),
-                feature.clone(),
-            ),
+        let (project_id, folder) = match owner {
+            MaterialOwner::Global => (None, "global".to_owned()),
+            MaterialOwner::Project { id } => (Some(id.clone()), format!("project-{id}")),
         };
-        let feature = folder.as_str();
-        for part in std::iter::once(feature)
-            .chain(task)
-            .chain(std::iter::once(category))
-        {
+        let partition = "root";
+        for part in [folder.as_str(), partition, category] {
             require(
                 !part.is_empty()
                     && part
@@ -1745,12 +1698,9 @@ impl ArtifactStore for FileArtifacts {
         } else {
             "md"
         };
-        let path = format!(
-            "artifacts/{feature}/{}/{category}/{aid}.{extension}",
-            task.unwrap_or("feature")
-        );
+        let path = format!("artifacts/{folder}/{partition}/{category}/{aid}.{extension}");
         let dest = self.root.join(&path);
-        artifact_directory(&self.root, &[feature, task.unwrap_or("feature"), category])?;
+        artifact_directory(&self.root, &[folder.as_str(), partition, category])?;
         let temporary = dest.with_extension("pending");
         {
             use std::io::Write;
@@ -1762,9 +1712,7 @@ impl ArtifactStore for FileArtifacts {
         let sha256 = format!("{:x}", Sha256::digest(body.as_bytes()));
         Ok(Artifact {
             id: aid,
-            feature_id,
             project_id,
-            task_id: task.map(str::to_owned),
             relative_path: path,
             sha256,
             media_type: if extension == "json" {

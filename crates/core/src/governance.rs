@@ -195,8 +195,6 @@ fn decode<T: serde::de::DeserializeOwned>(v: &Value) -> Result<T> {
 fn check_scope(s: &EngineeringState, scope: &Scope, store_project: Option<&str>) -> Result<()> {
     if scope.is_global() {
         require(store_project.is_none(), "全局定义必须由全局配置入口编辑")
-    } else if scope.is_feature() {
-        Err(err("invalid_scope", "不能直接创建 Feature 局部可变定义"))
     } else {
         let project = scope.project_id();
         require(
@@ -623,7 +621,6 @@ impl Engine {
             "agent.instance.create" => {
                 let scope: Scope = decode(&p["scope"])?;
                 check_scope(s, &scope, self.store.project_id().as_deref())?;
-                require(!scope.is_feature(), "Agent 实例只属于全局或项目")?;
                 let key = text(p, "agent_revision_id")?;
                 let agent = s.configuration(&key)?;
                 require(

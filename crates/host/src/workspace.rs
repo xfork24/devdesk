@@ -1241,7 +1241,6 @@ impl Workspace {
             "query.workflow_instance"
                 | "query.workflow_driver"
                 | "query.execution_task"
-                | "query.feature_branches"
                 | "query.workflow_contexts"
                 | "query.workflow_materials"
                 | "query.workflow_executions"
@@ -1681,7 +1680,6 @@ impl Workspace {
             && matches!(
                 method,
                 "project.configuration.update"
-                    | "feature.create"
                     | "workflow.start"
                     | "session.open"
                     | "conversation.send"
@@ -1699,15 +1697,6 @@ impl Workspace {
         }
         if method == "experience.restore" {
             return self.restore_experience(&params, &e, domain_epoch);
-        }
-        if method == "feature.create" {
-            let mut params = params.clone();
-            if e.store.project_metadata()?.execution_mode == "live" {
-                params["payload"]["require_configuration"] = json!(true);
-            }
-            let c =
-                serde_json::from_value(params).map_err(|e| err("invalid_params", e.to_string()))?;
-            return e.execute(method, c);
         }
         if method == "session.open" {
             let command = serde_json::from_value(params)
@@ -2765,36 +2754,30 @@ mod tests {
         let a = create(&w, "项目 A");
         let engine_a = w.project_engine(Some(&a)).unwrap();
         crate::test_runtime::configure_project(&engine_a, &a);
-        let fa = cmd(
-            &w,
-            "feature.create",
-            Some(&a),
-            None,
-            "same-feature-command",
-            json!({"project_id":a,"title":"A Feature"}),
-        );
-        let fid = fa["id"].as_str().unwrap();
-        w.dispatch("document.revise",json!({"project_id":a,"command_id":"doc-a","target":fid,"expected_revision":engine_a.store.snapshot().unwrap().feature(fid).unwrap().revision,"payload":{"kind":"requirement","title":"A 需求","body":"项目 A 专属内容"}})).unwrap();
+        let rev_a = engine_a.store.project_metadata().unwrap().revision;
+        let doc_a = w
+            .dispatch(
+                "document.revise",
+                json!({"project_id":a,"command_id":"same-doc-command","target":a,"expected_revision":rev_a,"payload":{"kind":"requirement","title":"A 需求","body":"项目 A 专属内容"}}),
+            )
+            .unwrap();
         let artifact = engine_a.store.snapshot().unwrap().artifacts[0].clone();
         let b = create(&w, "项目 B");
         let engine_b = w.project_engine(Some(&b)).unwrap();
         crate::test_runtime::configure_project(&engine_b, &b);
-        let fb = cmd(
-            &w,
-            "feature.create",
-            Some(&b),
-            None,
-            "same-feature-command",
-            json!({"project_id":b,"title":"B Feature"}),
-        );
-        assert_ne!(fa, fb);
+        let rev_b = engine_b.store.project_metadata().unwrap().revision;
+        let doc_b = w
+            .dispatch(
+                "document.revise",
+                json!({"project_id":b,"command_id":"same-doc-command","target":b,"expected_revision":rev_b,"payload":{"kind":"requirement","title":"B 需求","body":"项目 B 专属内容"}}),
+            )
+            .unwrap();
+        assert_ne!(doc_a, doc_b);
         assert_ne!(engine_a.store.root(), engine_b.store.root());
         let view = w
             .dispatch("query.workspace", json!({"project_id":b}))
             .unwrap();
         assert_eq!(view["active_project_id"], b);
-        assert_eq!(view["features"].as_array().unwrap().len(), 1);
-        assert_eq!(view["features"][0]["title"], "B Feature");
         assert_eq!(view["total_projects"], 2);
         let page = w
             .dispatch("query.workspace", json!({"project_id":b,"limit":1}))
@@ -2808,31 +2791,30 @@ mod tests {
                 .is_err()
         );
         assert_eq!(read_project(&w, &a)["active_project_id"], a);
-        w.dispatch("feature.create",json!({"project_id":a,"command_id":"independent-a","payload":{"project_id":a,"title":"A 的独立请求"}})).unwrap();
+        let rev_a2 = engine_a.store.project_metadata().unwrap().revision;
+        w.dispatch("document.revise",json!({"project_id":a,"command_id":"independent-a","target":a,"expected_revision":rev_a2,"payload":{"kind":"requirement","title":"A 的独立请求","body":"独立内容"}})).unwrap();
         // Requests for A keep writing to A while another frontend reads B.
+        let rev_a3 = engine_a.store.project_metadata().unwrap().revision;
         engine_a
             .execute(
-                "feature.create",
+                "document.revise",
                 Command {
                     command_id: "in-flight-a".into(),
-                    target: None,
-                    expected_revision: None,
-                    payload: json!({"project_id":a,"title":"已绑定的 A 请求"}),
+                    target: Some(a.clone()),
+                    expected_revision: Some(rev_a3),
+                    payload: json!({"kind":"requirement","title":"已绑定的 A 请求","body":"绑定内容"}),
                 },
             )
             .unwrap();
-        assert_eq!(engine_b.store.snapshot().unwrap().features.len(), 1);
+        assert_eq!(engine_b.store.snapshot().unwrap().documents.len(), 1);
         read_project(&w, &a);
         assert_eq!(
-            cmd(
-                &w,
-                "feature.create",
-                Some(&a),
-                None,
-                "same-feature-command",
-                json!({"project_id":a,"title":"A Feature"})
-            ),
-            fa
+            w.dispatch(
+                "document.revise",
+                json!({"project_id":a,"command_id":"same-doc-command","target":a,"expected_revision":rev_a,"payload":{"kind":"requirement","title":"A 需求","body":"项目 A 专属内容"}}),
+            )
+            .unwrap(),
+            doc_a
         );
         assert_eq!(
             engine_a.artifacts.read(&artifact).unwrap(),
@@ -2840,16 +2822,12 @@ mod tests {
         );
         assert_eq!(engine_a.store.snapshot().unwrap().projects.len(), 1);
         assert_eq!(
-            w.dispatch("query.workspace", json!({})).unwrap()["features"]
+            w.dispatch("query.workspace", json!({})).unwrap()["documents"]
                 .as_array()
-                .unwrap()
-                .len(),
+                .map_or(0, Vec::len),
             0
         );
-        assert_eq!(
-            read_project(&w, &a)["features"].as_array().unwrap().len(),
-            3
-        );
+        assert_eq!(engine_a.store.snapshot().unwrap().documents.len(), 3);
     }
     #[test]
     fn global_settings_definitions_and_project_routing_survive_restart() {
@@ -2997,7 +2975,7 @@ mod tests {
 
 #[cfg(test)]
 mod adapter_injection_tests {
-    use super::tests::{cmd, create, read_project};
+    use super::tests::{create, read_project};
     use super::*;
     #[test]
     fn shutdown_during_tick_preserves_queued_work_and_cleans_up_the_started_writer() {
@@ -3326,15 +3304,16 @@ mod adapter_injection_tests {
         let two = create(&w, "Frozen");
         let e = w.project_engine(Some(&two)).unwrap();
         crate::test_runtime::configure_project(&e, &two);
-        let feature = cmd(
-            &w,
-            "feature.create",
-            Some(&two),
-            None,
-            "frozen-feature",
-            json!({"project_id":two,"title":"Frozen before scope change"}),
-        );
-        let fid = feature["id"].as_str().unwrap();
+        let rev_two = e.store.project_metadata().unwrap().revision;
+        let defaults = w
+            .dispatch("query.configuration_defaults", json!({"project_id":two}))
+            .unwrap();
+        w.dispatch(
+            "workflow.start",
+            json!({"project_id":two,"command_id":"frozen-workflow","target":two,"expected_revision":rev_two,"payload":{"workflow_ref":defaults["workflow_ref"],"role_agent_bindings":defaults["role_agent_bindings"]}}),
+        )
+        .unwrap();
+        let fid = two.as_str();
         let frozen = json!(e.store.snapshot().unwrap().frozen_test_plan(fid).unwrap());
         w.dispatch("role.revise",json!({"command_id":id(),"target":default_role_id("analyst"),"expected_revision":1,"payload":{"name":"Narrow analyst","data":{"instructions":"# Narrow responsibility","visibility":{"kind":"projects","project_ids":[one]}}}})).unwrap();
         w.sync_configuration(&e).unwrap();

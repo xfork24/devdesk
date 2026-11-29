@@ -16,11 +16,18 @@ fn stages(
     use devdesk_core::SchedulingStage as S;
     let segments = runtime_queries::segments_pending_sql();
     let repositories = format!(
-        "EXISTS(SELECT 1 FROM repository_operations WHERE {}) OR EXISTS(SELECT 1 FROM tasks
-            WHERE status!='completed' AND worktree=''
-              AND EXISTS(SELECT 1 FROM heads WHERE id=tasks.feature_id AND revision!='')
-              AND NOT EXISTS(SELECT 1 FROM repository_operations
-                WHERE json_extract(action,'$.kind')='create_worktree' AND json_extract(action,'$.owner')=tasks.id))",
+        "EXISTS(SELECT 1 FROM repository_operations WHERE {}) OR EXISTS(
+            SELECT 1 FROM governance_records w
+            JOIN projects p ON p.id=json_extract(w.data,'$.project_id')
+            WHERE w.type='workflow_instance'
+              AND json_extract(w.data,'$.status') NOT IN ('completed','failed','cancelled')
+              AND json_extract(w.data,'$.owner_id')!=p.id
+              AND p.workspace_definition IS NOT NULL
+              AND NOT EXISTS(SELECT 1 FROM repository_worktrees rw
+                  WHERE rw.project_id=p.id AND rw.owner_id=json_extract(w.data,'$.owner_id'))
+              AND NOT EXISTS(SELECT 1 FROM repository_operations o
+                  WHERE json_extract(o.action,'$.kind')='create_worktree'
+                    AND json_extract(o.action,'$.owner')=json_extract(w.data,'$.owner_id')))",
         repository_contexts::RUNNABLE_OPERATION,
     );
     let work = &[

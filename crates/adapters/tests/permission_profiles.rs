@@ -958,19 +958,18 @@ fn frozen_feature_pins_followed_bindings_before_the_target_default_changes() {
         ),
     )
     .unwrap();
-    let feature = execute(
+    let rev = e.store.snapshot().unwrap().projects[0].revision;
+    execute(
         &e,
         command(
-            "feature.create",
-            json!({"project_id":project,"title":"Frozen","requirement":"Keep permissions fixed"}),
-            None,
-            None,
+            "workflow.start",
+            json!({"workflow_ref":defaults["workflow_ref"],"role_agent_bindings":agents}),
+            Some(&project),
+            Some(rev),
         ),
     )
-    .unwrap()["id"]
-        .as_str()
-        .unwrap()
-        .to_owned();
+    .unwrap();
+    let feature = project.clone();
     let frozen = frozen_configured_permission(
         &e.store.snapshot().unwrap(),
         &feature,

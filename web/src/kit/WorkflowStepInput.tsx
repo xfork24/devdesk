@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
-import { type Request, Row, ActionButton } from "@devdesk/web-sdk";
+import { ActionButton } from "../sdk/ActionFeedback";
+import { type Request, type Row } from "../sdk/rpc-types";
 
 export function WorkflowStepInput({
   request,
@@ -69,7 +70,7 @@ export function WorkflowStepInput({
   }
   return (
     <form
-      className="sd-workflow-step-inline-input"
+      className="workflow-step-inline-input"
       onSubmit={(event) => {
         event.preventDefault();
         if (!busy && !stale && ready && input.trim()) void submit();

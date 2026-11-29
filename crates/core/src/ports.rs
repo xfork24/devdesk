@@ -824,9 +824,6 @@ pub trait EngineeringStore: Send + Sync {
     ) -> Result<crate::read_models::ExecutionWorkspace> {
         Err(err("unsupported", "存储未实现执行工作台摘要"))
     }
-    fn feature_branches(&self, _feature: &str, _task_offset: u64) -> Result<Value> {
-        Err(err("unsupported", "存储未实现 Feature 分支查询"))
-    }
     /// Core-prepared changes and every business read dependency commit atomically.
     fn commit_changes(
         &self,
@@ -1155,14 +1152,8 @@ pub trait ArtifactStore: Send + Sync {
     fn inspect_prepared(&self, _seal: &devdesk_domain::ArtifactSeal) -> Result<Option<Artifact>> {
         Err(err("unsupported", "产物存储未提供原身份封存核对"))
     }
-    fn seal_scoped(&self, owner: &MaterialOwner, category: &str, body: &str) -> Result<Artifact> {
-        match owner {
-            MaterialOwner::Feature { id } => self.seal(id, None, category, body),
-            MaterialOwner::Task { feature, id } => self.seal(feature, Some(id), category, body),
-            MaterialOwner::Global | MaterialOwner::Project { .. } => {
-                Err(err("unsupported", "ArtifactStore 未提供 Project 产物封存"))
-            }
-        }
+    fn seal_scoped(&self, _owner: &MaterialOwner, _category: &str, _body: &str) -> Result<Artifact> {
+        Err(err("unsupported", "ArtifactStore 未提供作用域产物封存"))
     }
     fn seal(
         &self,

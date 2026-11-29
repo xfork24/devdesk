@@ -3,7 +3,7 @@
 | 文件 | 数据库 | user_version |
 |---|---|---:|
 | `global/schema.sql` | `<data>/global.sqlite3`，共享源配置、安装与项目索引 | 25 |
-| `project/schema.sql` | `<data>/projects/<id>/engineering.sqlite3`，项目源选择、材料与执行事实 | 60 |
+| `project/schema.sql` | `<data>/projects/<id>/engineering.sqlite3`，项目源选择、材料与执行事实 | 64 |
 
 数据集标记为 `devdesk-profile-runtime-v2`。空库在事务中创建当前结构；清空后仅剩标记、锁及 Finder 元数据的目录可重新初始化。Host 启动时按当前版本检查已初始化的全局库。
 
@@ -17,7 +17,9 @@ project 60 的执行合同支持显式 time_limits v1 和步骤 time_budget 事�
 
 project 61 将运行记录的长正文字段改为不可变对象引用。SQLite 保留查询和校验所需的字段。归档表按摘要定位包内偏移和长度。project 60 通过显式命令迁移，Host 启动保持原版本。
 
-项目库另有从 Scope 计算的 owner_project 虚拟列及有界运行查询索引，覆盖 project/feature 归属与子流程父执行。通用事实编解码只选择可写的物理列；虚拟列不进入源正文或变更提交。
+project 64 移除内核 `features`、`tasks` 表及 `artifacts`/`documents`/`snapshots`/`sessions` 的 `feature_id`/`task_id` 专有列；内核工作流归属收敛为 `project` 与 `domain_entity` 两种，拒绝打开 v63 及更旧的项目库，不提供旧库迁移层。
+
+项目库另有从 Scope 计算的 owner_project 虚拟列及有界运行查询索引，覆盖 project/domain_entity 归属与子流程父执行。通用事实编解码只选择可写的物理列；虚拟列不进入源正文或变更提交。
 
 Session、Turn、RuntimeExecution、仓库操作及 Artifact 保存不可由配置重建的执行事实。幂等记录同样保存源引用，重放时解析；人工决定、失败报告、输入来源与实际回执不因解析而改写。流程修改在接纳时形成新的 Workflow 源修订，既有执行仍关联原计划和源修订。
 

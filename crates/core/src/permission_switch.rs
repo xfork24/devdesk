@@ -3,7 +3,7 @@ use crate::{
     concurrency::*,
     conversation_admission::NativeConversationInput,
     governance::{record, update_record},
-    material_commands::{material_parts, stable_object_id},
+    material_commands::{material_project, stable_object_id},
     work_owners::WorkOwnerFacts,
     workflow_resources::{WorkflowResources, live_workflow_chain, version},
     *,
@@ -179,10 +179,6 @@ impl Engine {
             require(
                 rows[3].value.is_none(),
                 "编排权限切换须通过版本化的经理后继入口",
-            )?;
-            require(
-                session.scope != Some(SessionScope::Task) || rows[2].value.is_some(),
-                "独立 Task 会话需要显式新建 Session 以切换配置",
             )?;
             require(
                 session
@@ -404,12 +400,10 @@ impl Engine {
             &c.command_id,
             "permission-handoff-snapshot",
         )?;
-        let (project_id, feature_id, task_id) = material_parts(&owner.material);
+        let project_id = material_project(&owner.material);
         let snapshot = Snapshot {
             id: snapshot_id.clone(),
             project_id,
-            feature_id,
-            task_id,
             kind: "permission_handoff".into(),
             content: serde_json::to_string(&facts.content)
                 .map_err(|e| err("serialization", e.to_string()))?,

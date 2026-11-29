@@ -51,7 +51,20 @@ fn registration_on(conn: &Connection, project: &str) -> Result<RepositoryRegistr
     )?
     .try_into()
     .map_err(|_| err("storage", "仓库上下文读取不完整"))?;
-    let (has_features,has_registration,has_mainline)=conn.query_row("SELECT EXISTS(SELECT 1 FROM features WHERE project_id=?1),EXISTS(SELECT 1 FROM repository_operations WHERE project_id=?1 AND json_extract(action,'$.kind')='connect'),EXISTS(SELECT 1 FROM repository_worktrees WHERE project_id=?1 AND kind='mainline')",[project],|row|Ok((row.get(0)?,row.get(1)?,row.get(2)?))).map_err(storage)?;
+    let (has_registration, has_mainline) = conn
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM repository_operations WHERE project_id=?1 AND json_extract(action,'$.kind')='connect'),EXISTS(SELECT 1 FROM repository_worktrees WHERE project_id=?1 AND kind='mainline')",
+            [project],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .map_err(storage)?;
+    let has_features: bool = conn
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM governance_records WHERE owner_project=?1 AND type='domain_entity')",
+            [project],
+            |row| row.get(0),
+        )
+        .map_err(storage)?;
     Ok(RepositoryRegistrationFacts {
         project: project_row,
         repository_scope,

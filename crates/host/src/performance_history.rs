@@ -9,6 +9,36 @@ pub(super) fn seed(engine: &Engine, project: &str, scale: usize) {
     assert!([1, 10].contains(&scale));
     let discussion = project == GLOBAL_DISCUSSION_NAMESPACE;
     let (session_id, _) = crate::test_runtime::queue_conversation(engine, project);
+    if !discussion {
+        let existing = engine
+            .store
+            .snapshot()
+            .unwrap()
+            .governance
+            .iter()
+            .filter(|r| r.r#type == "domain_entity")
+            .count();
+        for n in existing..(100 * scale) {
+            let entity_id = id();
+            engine
+                .write_domain_entity(
+                    "fixture",
+                    &Default::default(),
+                    &devdesk_core::Command {
+                        command_id: id(),
+                        target: Some(entity_id),
+                        expected_revision: Some(0),
+                        payload: json!({
+                            "type_ref": "software-development.feature:1",
+                            "data": {"title": format!("History fixture {n}")},
+                            "relations": {},
+                        }),
+                    },
+                    &devdesk_core::InvocationContext::human(Some(project.into())),
+                )
+                .unwrap();
+        }
+    }
     engine
         .store
         .seed_fixture_state(None, &mut |s| {
@@ -27,23 +57,6 @@ pub(super) fn seed(engine: &Engine, project: &str, scale: usize) {
                 original.lifecycle = Some(SessionLifecycle::Closed);
             }
             session.lifecycle = Some(SessionLifecycle::Closed);
-            let feature_count = s.features.len();
-            for n in feature_count..if discussion {
-                feature_count
-            } else {
-                100 * scale
-            } {
-                s.features.push(Feature {
-                    id: id(),
-                    project_id: project.into(),
-                    title: format!("History fixture {n}"),
-                    status: Status::Draft,
-                    revision: 1,
-                    input_version: 1,
-                    predecessor: None,
-                    source_materials: vec![],
-                });
-            }
             for n in 0..100 * scale {
                 let mut session = session.clone();
                 session.id = id();
@@ -95,7 +108,12 @@ pub(super) fn seed(engine: &Engine, project: &str, scale: usize) {
         })
         .unwrap();
     let state = engine.store.snapshot().unwrap();
-    assert!(discussion || state.features.len() >= 100 * scale);
+    let entities = state
+        .governance
+        .iter()
+        .filter(|r| r.r#type == "domain_entity")
+        .count();
+    assert!(discussion || entities >= 100 * scale);
     assert!(state.turns.len() >= 2_000 * scale);
     assert_eq!(state.conversation_events.len(), 10_000 * scale);
     let sessions = state
@@ -111,6 +129,6 @@ pub(super) fn seed(engine: &Engine, project: &str, scale: usize) {
     );
     eprintln!(
         "PERFORMANCE_HISTORY={}",
-        json!({"project":project,"features":state.features.len(),"turns":state.turns.len(),"conversation_events":state.conversation_events.len(),"scale":scale,"discussion_kind":"cancelled_before_dispatch"})
+        json!({"project":project,"entities":entities,"turns":state.turns.len(),"conversation_events":state.conversation_events.len(),"scale":scale,"discussion_kind":"cancelled_before_dispatch"})
     );
 }

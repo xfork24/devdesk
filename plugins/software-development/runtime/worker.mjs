@@ -7,6 +7,7 @@ const discover = "software-development.tests.discover";
 const planBranch = "software-development.branch.plan";
 const connect = "software-development.project.connect";
 const createPullRequest = "software-development.pull-request.create";
+const branchesList = "software-development.branches.list";
 
 function regression(runner, files, argv = null) {
   return {
@@ -151,12 +152,55 @@ export function pullRequestCreation({ request, marker }) {
   };
 }
 
+function entityWorkflowStatus(entity) {
+  if (entity?.workflow?.active) return entity.workflow.last?.status || "running";
+  return entity?.workflow?.last?.status || "draft";
+}
+
+export function listBranches({ feature_id, task_offset = 0 }, core) {
+  const entities = Array.isArray(core?.entities) ? core.entities : [];
+  const feature = entities.find(
+    (entry) =>
+      entry.id === feature_id &&
+      entry.type_ref === "software-development.feature:1",
+  );
+  if (!feature) {
+    throw refuse("not_found", "Feature 不存在");
+  }
+  const allTasks = entities.filter(
+    (entry) =>
+      entry.type_ref === "software-development.task:1" &&
+      Array.isArray(entry.relations?.feature) &&
+      entry.relations.feature.includes(feature_id),
+  );
+  const pageSize = 50;
+  const page = allTasks.slice(task_offset, task_offset + pageSize).map((task) => ({
+    id: task.id,
+    title: String(task.data?.title || task.data?.key || task.id),
+    status: entityWorkflowStatus(task),
+    branch: task.workflow?.last
+      ? worktreeBranch({ kind: "task", owner: task.id }).branch
+      : null,
+  }));
+  const next_task_offset =
+    task_offset + page.length < allTasks.length ? task_offset + page.length : null;
+  return {
+    candidate: null,
+    feature_branch: feature.workflow?.last
+      ? worktreeBranch({ kind: "feature", owner: feature.id }).branch
+      : null,
+    tasks: page,
+    next_task_offset,
+  };
+}
+
 export const handlers = {
   [planBranch]: (input) => worktreeBranch(input),
   ["software-development.delivery.authorize"]: (input) => authorizeDelivery(input),
   [connect]: (input) => connectProject(input),
   [createPullRequest]: (input) => pullRequestCreation(input),
   [discover]: (_input, core) => discoverTests(core),
+  [branchesList]: (input, core) => listBranches(input, core),
 };
 
 // A verifier receives what the kernel sealed for a guarded operation: the contract, the

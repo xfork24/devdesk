@@ -823,11 +823,22 @@ impl Engine {
                             self.store.as_ref(),
                             &request.owner_id,
                         )?;
+                        let belongs_to_target = crate::domain_entities::extract(
+                            &owner.owner,
+                            &context.project,
+                        )?
+                        .is_some_and(|entity| {
+                            entity["origin"]["owner_id"] == context.target.owner
+                                || entity["relations"].as_object().is_some_and(|relations| {
+                                    relations.values().any(|targets| {
+                                        targets.as_array().is_some_and(|ids| {
+                                            ids.iter().any(|id| id == &context.target.owner)
+                                        })
+                                    })
+                                })
+                        });
                         require(
-                            owner.owner.resource.kind == "task"
-                                && owner.owner.value.as_ref().is_some_and(|value| {
-                                    value["feature_id"] == context.target.owner
-                                }),
+                            owner.owner.resource.kind == "governance" && belongs_to_target,
                             "交付上级必须是工作项的实际归属",
                         )?;
                         plan.basis = plan

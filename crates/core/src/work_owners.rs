@@ -12,11 +12,7 @@ pub(crate) struct WorkOwnerFacts {
 }
 impl WorkOwnerFacts {
     pub fn read(store: &dyn EngineeringStore, id: &str) -> Result<Self> {
-        let mut keys = vec![
-            ResourceKey::new("project", id),
-            ResourceKey::new("feature", id),
-            ResourceKey::new("task", id),
-        ];
+        let mut keys = vec![ResourceKey::new("project", id)];
         if let Some(project) = store.project_id() {
             keys.push(ResourceKey::new(
                 "governance",
@@ -49,45 +45,6 @@ impl WorkOwnerFacts {
                 Scope::project(id),
                 None,
             ),
-            "feature" => {
-                let project = text(raw, "project_id")?;
-                (
-                    project.clone(),
-                    MaterialOwner::Feature { id: id.into() },
-                    Scope::feature(&project, id),
-                    None,
-                )
-            }
-            "task" => {
-                let feature = text(raw, "feature_id")?;
-                let parent_key = ResourceKey::new("feature", &feature);
-                let mut rows = store.read_resources(std::slice::from_ref(&parent_key))?;
-                require(
-                    rows.len() == 1 && rows[0].resource == parent_key,
-                    "任务父对象读取不完整",
-                )?;
-                let parent = rows.remove(0);
-                let project = text(
-                    parent
-                        .value
-                        .as_ref()
-                        .ok_or_else(|| err("not_found", "任务父对象缺失"))?,
-                    "project_id",
-                )?;
-                guards.push(ResourceVersion {
-                    resource: parent.resource.clone(),
-                    revision: parent.revision,
-                });
-                (
-                    project.clone(),
-                    MaterialOwner::Task {
-                        feature: feature.clone(),
-                        id: id.into(),
-                    },
-                    Scope::feature(&project, &feature),
-                    Some(parent),
-                )
-            }
             "governance" => {
                 let project = store
                     .project_id()
@@ -179,12 +136,6 @@ impl WorkOwnerFacts {
             "project" => WorkReference::Project {
                 id: self.id.clone(),
             },
-            "feature" => WorkReference::Feature {
-                id: self.id.clone(),
-            },
-            "task" => WorkReference::Task {
-                id: self.id.clone(),
-            },
             _ => WorkReference::Entity {
                 id: self.id.clone(),
                 project: self.project.clone(),
@@ -210,34 +161,14 @@ impl Engine {
         )?;
         let mut guards = Vec::new();
         for pair in rows.as_chunks::<2>().0 {
-            let valid = (if let Some(doc) = &pair[0].value {
-                if doc["project_id"] == project {
-                    true
-                } else if let Some(feature) = doc["feature_id"].as_str() {
-                    let parent = self
-                        .store
-                        .read_resources(&[ResourceKey::new("feature", feature)])?
-                        .into_iter()
-                        .next()
-                        .ok_or_else(|| err("storage", "材料归属父对象读取不完整"))?;
-                    let allowed = parent
-                        .value
-                        .as_ref()
-                        .is_some_and(|f| f["project_id"] == project);
-                    guards.push(ResourceVersion {
-                        resource: parent.resource,
-                        revision: parent.revision,
-                    });
-                    allowed
-                } else {
-                    false
-                }
-            } else {
-                false
-            }) || pair[1].value.as_ref().is_some_and(|r| {
-                serde_json::from_value::<Scope>(r["scope"].clone())
-                    .is_ok_and(|s| s.project_id() == Some(project))
-            });
+            let valid = pair[0]
+                .value
+                .as_ref()
+                .is_some_and(|doc| doc["project_id"] == project)
+                || pair[1].value.as_ref().is_some_and(|r| {
+                    serde_json::from_value::<Scope>(r["scope"].clone())
+                        .is_ok_and(|s| s.project_id() == Some(project))
+                });
             require(valid, "材料输入必须属于同一项目")?;
             guards.extend(pair.iter().map(|r| ResourceVersion {
                 resource: r.resource.clone(),

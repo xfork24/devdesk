@@ -23,9 +23,15 @@ export * from "./StandardDiff";
 export * from "./StandardManager";
 export * from "./TemplateSettings";
 export * from "./WorkflowDeliveries";
+export * from "./WorkflowInstanceView";
 export * from "./WorkflowManager";
+export * from "./WorkflowReasonText";
+export * from "./WorkflowReferences";
 export * from "./WorkflowSpecifications";
+export * from "./WorkflowStageProgress";
+export * from "./WorkflowStepInput";
 export * from "./WorkflowTaskPreview";
+export * from "./useRuntimeRefresh";
 export * from "./configuration-links";
 // The configuration editor's lazily loaded pages are its own; they share names with the
 // components below, which are the ones a page imports.

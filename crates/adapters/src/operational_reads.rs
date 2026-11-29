@@ -34,8 +34,7 @@ fn call_filter(p: &Value, project: Option<&str>, engineering: bool) -> (String, 
             } else {
                 match key {
                 "session_id" | "turn_id" => format!("coalesce(json_extract(r.data,'$.invocation.{key}'),json_extract(r.data,'$.request.caller.{key}'))"),
-                "task_id" => "coalesce(json_extract(r.data,'$.invocation.task_id'),(SELECT id FROM tasks WHERE id=json_extract(r.data,'$.request.owner_id')))".into(),
-                "feature_id" => "coalesce(json_extract(r.data,'$.invocation.feature_id'),(SELECT feature_id FROM tasks WHERE id=json_extract(r.data,'$.request.owner_id')),(SELECT id FROM features WHERE id=json_extract(r.data,'$.request.owner_id')))".into(),
+                "task_id" | "feature_id" => format!("json_extract(r.data,'$.invocation.{key}')"),
                 _ => "coalesce(json_extract(r.data,'$.invocation.agent_instance_id'),(SELECT json_extract(runtime_binding,'$.agent_configuration.agent_instance_id') FROM sessions WHERE id=json_extract(r.data,'$.request.caller.session_id')))".into(),
             }
             };
@@ -79,24 +78,6 @@ fn call(
     if record.r#type == "platform_call" {
         let request = &record.data["request"];
         let caller = &request["caller"];
-        let owner = request["owner_id"].as_str().unwrap_or("");
-        let task = if engineering {
-            conn.query_row("SELECT feature_id FROM tasks WHERE id=?1", [owner], |r| {
-                r.get::<_, String>(0)
-            })
-            .optional()
-            .map_err(storage)?
-        } else {
-            None
-        };
-        let feature = match &task {
-            Some(feature) => Some(feature.clone()),
-            None if engineering => conn
-                .query_row("SELECT id FROM features WHERE id=?1", [owner], |r| r.get(0))
-                .optional()
-                .map_err(storage)?,
-            None => None,
-        };
         let instance = if engineering {
             conn.query_row("SELECT json_extract(runtime_binding,'$.agent_configuration.agent_instance_id') FROM sessions WHERE id=?1",[caller["session_id"].as_str().unwrap_or("")],|r|r.get::<_,Option<String>>(0)).optional().map_err(storage)?.flatten()
         } else {
@@ -110,7 +91,7 @@ fn call(
                 .find(|r| r.r#type == "tool" && r.data == request["definition"])
                 .map(|r| r.id.clone())
         });
-        let invocation = json!({"id":record.id,"project_id":request["project_id"],"feature_id":feature,"task_id":task.as_ref().map(|_|owner),"agent_instance_id":instance,"session_id":caller["session_id"],"turn_id":caller["turn_id"],"operation_id":caller["operation_id"].as_str().unwrap_or(&record.id),"tool":{"revision_id":reference,"definition":request["definition"]},"arguments":request["arguments"],"input_hash":configuration_hash(&request["arguments"])});
+        let invocation = json!({"id":record.id,"project_id":request["project_id"],"owner_id":request["owner_id"],"agent_instance_id":instance,"session_id":caller["session_id"],"turn_id":caller["turn_id"],"operation_id":caller["operation_id"].as_str().unwrap_or(&record.id),"tool":{"revision_id":reference,"definition":request["definition"]},"arguments":request["arguments"],"input_hash":configuration_hash(&request["arguments"])});
         let reply = load_table_filtered_params::<ConfigurationRecord>(conn,"governance_records","id IN (SELECT id FROM governance_records WHERE type='platform_tool_reply' AND definition_id=?1 ORDER BY rowid DESC LIMIT 1)",&[&id])?.pop();
         let receipt=reply.map(|r|source_views::restore(&catalog.state,&r.data).map(|v|v["receipt"].clone())).transpose()?.unwrap_or_else(||json!({"success":record.data["status"]=="succeeded","structured_content":record.data["receipt"],"error":record.data["error"]}));
         record.data["platform_receipt"] = record.data["receipt"].clone();

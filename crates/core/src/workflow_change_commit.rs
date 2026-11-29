@@ -11,7 +11,7 @@ use crate::{
     workflow_start::queued_execution,
     *,
 };
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 impl Engine {
     pub(crate) fn native_workflow_change_reconcile(
         &self,
@@ -240,18 +240,6 @@ impl Engine {
                         .waivable_requirements
                         .contains(requirement),
                     "原控制策略不允许此豁免",
-                )?;
-            }
-            if changes.operations.iter().any(|op| {
-                matches!(
-                    op,
-                    WorkflowChangeOperation::ReviseTaskScope { .. }
-                        | WorkflowChangeOperation::ReviseTaskDependencies { .. }
-                )
-            }) {
-                require(
-                    controller.policy.allow_task_revision,
-                    "原控制策略未授权 Task 修订",
                 )?;
             }
             commit.witness([version(&actual)])?;
@@ -883,7 +871,7 @@ impl Engine {
         for (node, requirement) in &preview.waivers {
             commit.new_record(record("workflow_waiver",root.record.id.clone(),root.record.scope.clone(),changes.reason.clone(),1,None,json!({"plan_revision_id":next.active_plan_revision_id,"node_id":node,"requirement":requirement,"actor":actor,"change_id":change.id}),true),&format!("waiver:{node}:{requirement}"))?;
         }
-        self.prepare_changed_native_tasks(&mut commit, &changes, &preview)?;
+        let _ = &changes;
         let mut children = BTreeSet::new();
         for resources in &subtree {
             if resources.record.id != root.record.id && children.insert(resources.record.id.clone())
@@ -962,93 +950,6 @@ impl Engine {
             &preview.preview_hash,
         ));
         commit.finish(&fingerprint,json!({"id":change.id,"status":"applied","plan_revision_id":next.active_plan_revision_id}))?;
-        Ok(())
-    }
-    fn prepare_changed_native_tasks(
-        &self,
-        commit: &mut WorkflowCommit<'_>,
-        changes: &WorkflowChangeSet,
-        preview: &NativePreview,
-    ) -> Result<()> {
-        let mut updates = BTreeMap::<Id, (ResourceSnapshot, Task)>::new();
-        for raw in preview.footprint["tasks"].as_array().into_iter().flatten() {
-            let task: Task =
-                serde_json::from_value(raw.clone()).map_err(|e| err("storage", e.to_string()))?;
-            let selected = one(self.store.as_ref(), "task", &task.id)?;
-            require(
-                selected.value.as_ref() == Some(raw) && selected.revision == task.revision,
-                "原 Task 在停止期间变化",
-            )?;
-            updates.insert(task.id.clone(), (selected, task));
-        }
-        for op in &changes.operations {
-            match op {
-                WorkflowChangeOperation::ReviseTaskScope {
-                    task_id,
-                    title,
-                    scope,
-                } => {
-                    let (_, task) = updates
-                        .get_mut(task_id)
-                        .ok_or_else(|| err("storage", "原 Task 修订依据缺失"))?;
-                    task.title = title.clone();
-                    task.scope = scope.clone();
-                }
-                WorkflowChangeOperation::ReviseTaskDependencies {
-                    task_id,
-                    dependencies,
-                } => {
-                    let (_, task) = updates
-                        .get_mut(task_id)
-                        .ok_or_else(|| err("storage", "原 Task 依赖依据缺失"))?;
-                    task.dependencies = dependencies.clone();
-                }
-                _ => {}
-            }
-        }
-        let mut nodes = BTreeMap::new();
-        let mut todo = updates.values().map(|(_, t)| t.clone()).collect::<Vec<_>>();
-        while let Some(task) = todo.pop() {
-            if nodes.contains_key(&task.id) {
-                continue;
-            }
-            require(nodes.len() < WORKFLOW_STEP_LIMIT, "Task 依赖闭包超过预算")?;
-            for id in &task.dependencies {
-                let parent = if let Some((_, t)) = updates.get(id) {
-                    t.clone()
-                } else {
-                    let selected = one(self.store.as_ref(), "task", id)?;
-                    let actual: Task = serde_json::from_value(
-                        selected
-                            .value
-                            .clone()
-                            .ok_or_else(|| err("not_found", "原依赖 Task 缺失"))?,
-                    )
-                    .map_err(|e| err("storage", e.to_string()))?;
-                    commit.witness([version(&selected)])?;
-                    actual
-                };
-                require(parent.feature_id == task.feature_id, "Task 依赖跨 Feature")?;
-                todo.push(parent);
-            }
-            nodes.insert(task.id, task.dependencies);
-        }
-        valid_dag(&nodes.into_iter().collect::<Vec<_>>())?;
-        for (_, (selected, mut task)) in updates {
-            if preview.footprint["reset_tasks"]
-                .as_array()
-                .is_some_and(|ids| ids.iter().any(|id| id == &json!(task.id)))
-                && task.status == Status::Completed
-            {
-                task.status = Status::Draft;
-            }
-            task.revision += 1;
-            commit.witness([version(&selected)])?;
-            commit.change(ResourceChange {
-                resource: selected.resource,
-                value: json!(task),
-            })?;
-        }
         Ok(())
     }
 }

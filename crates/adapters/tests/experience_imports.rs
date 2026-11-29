@@ -30,7 +30,7 @@ fn fixture(path: &std::path::Path) -> Arc<Engine> {
     ))
 }
 fn detail() -> Value {
-    json!({"snapshot":Snapshot { id:"historical-snapshot".into(),feature_id:Some("historical-feature".into()),project_id:Some("historical-project".into()),task_id:None,kind:"turn_completed".into(),content:"Frozen historical context".into(),documents:vec!["historical-document".into()],inherited_from:None,capture:SnapshotCapture::default(),runtime_bindings:vec![],execution_instances:vec![] },"entry":{"id":"history","captured_at":100},"documents":[{"id":"historical-document","content":"Source data only"}]})
+    json!({"snapshot":Snapshot { id:"historical-snapshot".into(),project_id:Some("historical-project".into()),kind:"turn_completed".into(),content:"Frozen historical context".into(),documents:vec!["historical-document".into()],inherited_from:None,capture:SnapshotCapture::default(),runtime_bindings:vec![],execution_instances:vec![] },"entry":{"id":"history","captured_at":100},"documents":[{"id":"historical-document","content":"Source data only"}]})
 }
 fn command(id: &str) -> Command {
     Command {
@@ -88,12 +88,7 @@ fn one_hundred_replays_publish_one_snapshot_with_provenance_without_loading_hist
         .unwrap();
     let imported: Snapshot = serde_json::from_value(rows[0].value.clone().unwrap()).unwrap();
     assert_eq!(imported.project_id.as_deref(), Some(PROJECT));
-    assert!(
-        imported.feature_id.is_none()
-            && imported.task_id.is_none()
-            && imported.documents.is_empty()
-            && imported.inherited_from.is_none()
-    );
+    assert!(imported.documents.is_empty() && imported.inherited_from.is_none());
     assert!(imported.content.contains("Source data only"));
     let source = ConfigurationRecord::from_storage(rows[1].value.clone().unwrap()).unwrap();
     assert!(source.immutable);

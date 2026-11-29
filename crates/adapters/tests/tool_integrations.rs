@@ -211,8 +211,6 @@ fn invocation(_root: &std::path::Path, port: u16) -> ToolInvocation {
     ToolInvocation {
         id: id(),
         project_id: None,
-        feature_id: None,
-        task_id: None,
         agent_instance_id: None,
         session_id: None,
         turn_id: None,
@@ -801,8 +799,6 @@ fn registered_invocation(root: &std::path::Path) -> (Engine, ToolInvocation) {
     let i = ToolInvocation {
         id: id(),
         project_id: e.store.project_id(),
-        feature_id: None,
-        task_id: None,
         agent_instance_id: None,
         session_id: None,
         turn_id: None,

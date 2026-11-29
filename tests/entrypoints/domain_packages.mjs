@@ -919,7 +919,7 @@ try {
     await dialog
       .getByLabel("初始需求", { exact: true })
       .fill("验证领域页面创建 Feature 后可查看执行和历史。");
-    const creatingFeature = rpcReply("feature.create");
+    const creatingFeature = rpcReply("domain.entity.put");
     await dialog.getByRole("button", { name: "确认", exact: true }).click();
     feature = {
       project: connected.id,
@@ -949,7 +949,7 @@ try {
       "{}",
     );
     assert(
-      JSON.stringify(history).includes("feature.create"),
+      JSON.stringify(history).includes("domain.entity.put"),
       JSON.stringify(history).slice(0, 300),
     );
   }

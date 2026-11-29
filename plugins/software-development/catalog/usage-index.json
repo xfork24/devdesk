@@ -473,6 +473,42 @@
         "kind": "reference"
       }
     ],
+    "builtin-tool-entities-create:1": [
+      {
+        "reference": "software-development.workflow-feature-development:6",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 6,
+        "scope": "global",
+        "path": "/data/steps/7/executor/tool_ref",
+        "kind": "step_tool",
+        "stage": {
+          "key": "planning",
+          "name": "任务规划"
+        },
+        "step": {
+          "key": "tasks",
+          "name": "Register Approved Task Graph"
+        }
+      },
+      {
+        "reference": "software-development.workflow-mixed-harness-feature:1",
+        "name": "跨 Harness · Feature 开发",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/steps/7/executor/tool_ref",
+        "kind": "step_tool",
+        "stage": {
+          "key": "planning",
+          "name": "任务规划"
+        },
+        "step": {
+          "key": "tasks",
+          "name": "Register Approved Task Graph"
+        }
+      }
+    ],
     "builtin-tool-materials-capture:2": [
       {
         "reference": "software-development.workflow-feature-development:6",
@@ -831,42 +867,6 @@
         "scope": "global",
         "path": "/tools/2",
         "kind": "reference"
-      }
-    ],
-    "builtin-tool-tasks-create:2": [
-      {
-        "reference": "software-development.workflow-feature-development:6",
-        "name": "Feature Development",
-        "type": "workflow",
-        "version": 6,
-        "scope": "global",
-        "path": "/data/steps/7/executor/tool_ref",
-        "kind": "step_tool",
-        "stage": {
-          "key": "planning",
-          "name": "任务规划"
-        },
-        "step": {
-          "key": "tasks",
-          "name": "Register Approved Task Graph"
-        }
-      },
-      {
-        "reference": "software-development.workflow-mixed-harness-feature:1",
-        "name": "跨 Harness · Feature 开发",
-        "type": "workflow",
-        "version": 1,
-        "scope": "global",
-        "path": "/data/steps/7/executor/tool_ref",
-        "kind": "step_tool",
-        "stage": {
-          "key": "planning",
-          "name": "任务规划"
-        },
-        "step": {
-          "key": "tasks",
-          "name": "Register Approved Task Graph"
-        }
       }
     ],
     "builtin-tool-workflow-cancel:3": [
@@ -3421,6 +3421,28 @@
         "port": "design"
       }
     ],
+    "software-development.delivery-feature-request:1": [
+      {
+        "reference": "software-development.workflow-feature-development:6",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 6,
+        "scope": "global",
+        "path": "/data/inputs/feature/delivery_ref",
+        "kind": "workflow_input",
+        "port": "feature"
+      },
+      {
+        "reference": "software-development.workflow-mixed-harness-feature:1",
+        "name": "跨 Harness · Feature 开发",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/inputs/feature/delivery_ref",
+        "kind": "workflow_input",
+        "port": "feature"
+      }
+    ],
     "software-development.delivery-git-diff:2": [
       {
         "reference": "software-development.workflow-feature-development:6",
@@ -5892,7 +5914,7 @@
         "type": "workflow",
         "version": 6,
         "scope": "global",
-        "path": "/data/steps/7/executor/arguments/tasks",
+        "path": "/data/steps/7/executor/arguments/items",
         "kind": "step_argument",
         "stage": {
           "key": "planning",
@@ -5902,7 +5924,7 @@
           "key": "tasks",
           "name": "Register Approved Task Graph"
         },
-        "port": "tasks"
+        "port": "items"
       },
       {
         "reference": "software-development.workflow-mixed-harness-feature:1",
@@ -5964,7 +5986,7 @@
         "type": "workflow",
         "version": 1,
         "scope": "global",
-        "path": "/data/steps/7/executor/arguments/tasks",
+        "path": "/data/steps/7/executor/arguments/items",
         "kind": "step_argument",
         "stage": {
           "key": "planning",
@@ -5974,7 +5996,7 @@
           "key": "tasks",
           "name": "Register Approved Task Graph"
         },
-        "port": "tasks"
+        "port": "items"
       }
     ],
     "software-development.delivery-task-record:3": [
@@ -7800,6 +7822,17 @@
         "name": "Diff",
         "type": "delivery_type",
         "version": 2,
+        "scope": "global",
+        "path": "/spec_refs/0",
+        "kind": "reference"
+      }
+    ],
+    "software-development.spec-delivery-feature-request:1": [
+      {
+        "reference": "software-development.delivery-feature-request:1",
+        "name": "Feature Request",
+        "type": "delivery_type",
+        "version": 1,
         "scope": "global",
         "path": "/spec_refs/0",
         "kind": "reference"

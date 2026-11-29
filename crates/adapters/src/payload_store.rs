@@ -103,7 +103,7 @@ pub(super) fn enabled(conn: &Connection) -> Result<bool> {
     let version: u32 = conn
         .pragma_query_value(None, "user_version", |r| r.get(0))
         .map_err(storage)?;
-    Ok(version >= PAYLOAD_PROJECT_SCHEMA_VERSION)
+    Ok(version >= PROJECT_SCHEMA_VERSION)
 }
 
 // The leading decimal length keeps the history byte budget available in SQL.

@@ -65,8 +65,6 @@ impl Engine {
         )?;
         snap.id = snapid.clone();
         snap.project_id = project.map(str::to_owned);
-        snap.feature_id = None;
-        snap.task_id = None;
         snap.documents.clear();
         snap.inherited_from = rows[0].value.is_some().then_some(original.id.clone());
         snap.kind = "experience_import".into();

@@ -10,8 +10,11 @@ import { ManagerInteraction } from "./ManagerInteraction";
 import { ManagerDisclosure } from "./ManagerDisclosure";
 import { ManagerDecisionHistory } from "./ManagerDecisionHistory";
 import { RuntimeApproval } from "./RuntimeApproval";
-import { WorkflowStepInput } from "./WorkflowStepInput";
-import { WorkflowReasonText } from "./WorkflowReasonText";
+import {
+  WorkflowStepInput,
+  WorkflowReasonText,
+  useRuntimeRefresh,
+} from "@devdesk/web-kit";
 import { DiscussionLink, ReadingLink } from "@devdesk/web-kit";
 import { StandardDiff } from "@devdesk/web-kit";
 import {
@@ -25,7 +28,6 @@ import {
 import { MarkdownPreview, RevisionSelect } from "@devdesk/web-kit";
 import { loadCatalog } from "@devdesk/web-kit";
 
-import { useRuntimeRefresh } from "./useRuntimeRefresh";
 
 type Props = {
   request: Request;

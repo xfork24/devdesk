@@ -7,7 +7,7 @@
       "engineering.tests/1"
     ]
   },
-  "entity_types": "configurations/entity-types/repository.json",
+  "entity_types": "configurations/entity-types/engineering.json",
   "extensions": {
     "engineering.git/1": {
       "handlers": {
@@ -92,6 +92,22 @@
         },
         "output_schema": {
           "$file": "schemas/authorize-output.json"
+        }
+      },
+      "software-development.branches.list": {
+        "core": "domain.entities",
+        "entities": {
+          "types": [
+            "software-development.feature:1",
+            "software-development.task:1"
+          ],
+          "max_items": 200
+        },
+        "input_schema": {
+          "$file": "schemas/branches-input.json"
+        },
+        "output_schema": {
+          "$file": "schemas/branches-output.json"
         }
       }
     }

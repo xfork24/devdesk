@@ -110,7 +110,8 @@ test("项目管理只保存配置并统一设置项目经理", async ({ page }) 
         "orchestration.open",
         "orchestration.input",
         "workflow.start",
-        "feature.create",
+        "domain.entity.put",
+        "domain.workflow.start",
       ].includes(method)
     )
       starts.push(method);

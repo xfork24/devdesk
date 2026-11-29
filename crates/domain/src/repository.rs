@@ -202,15 +202,10 @@ impl EngineeringState {
             )?;
             let valid = match work.kind {
                 WorktreeKind::Mainline => work.owner_id == work.project_id,
-                WorktreeKind::Feature => self
-                    .features
-                    .iter()
-                    .any(|f| f.id == work.owner_id && f.project_id == work.project_id),
-                WorktreeKind::Task => self.tasks.iter().any(|t| {
-                    t.id == work.owner_id
-                        && self
-                            .feature(&t.feature_id)
-                            .is_ok_and(|f| f.project_id == work.project_id)
+                WorktreeKind::Feature | WorktreeKind::Task => self.governance.iter().any(|r| {
+                    r.r#type == "domain_entity"
+                        && r.id == domain_entity_key(&work.project_id, &work.owner_id)
+                        && r.scope == Scope::project(&work.project_id)
                 }),
                 WorktreeKind::Candidate => self.governance.iter().any(|r| {
                     r.r#type == "platform_call"
@@ -236,11 +231,10 @@ impl EngineeringState {
         }
         for old in before.projects.iter().filter(|p| {
             p.execution_mode == "live"
-                && (before
+                && before
                     .repository_worktrees
                     .iter()
                     .any(|w| w.project_id == p.id && w.kind == WorktreeKind::Mainline)
-                    || before.features.iter().any(|f| f.project_id == p.id))
         }) {
             if let Some(new) = self.projects.iter().find(|p| p.id == old.id) {
                 require(

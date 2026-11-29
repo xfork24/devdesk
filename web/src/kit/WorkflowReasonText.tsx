@@ -1,6 +1,6 @@
-import { type Request, displayText } from "@devdesk/web-sdk";
-
-import { useReading } from "@devdesk/web-kit";
+import { displayText } from "../sdk/display-text";
+import { type Request } from "../sdk/rpc-types";
+import { useReading } from "./reading-state";
 
 export function WorkflowReasonText({
   request,
@@ -45,7 +45,7 @@ export function WorkflowReasonText({
   const complete = typeof body === "string";
   return (
     <>
-      <span className="sd-workflow-reason-text">
+      <span className="workflow-reason-text">
         {displayText(complete ? body : preview || "")}
         {truncated && !complete && preview ? "…" : ""}
       </span>

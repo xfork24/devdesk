@@ -241,11 +241,23 @@ impl Engine {
         let inherited = if let Some(id) = c.payload["work_configuration_ref"].as_str() {
             Some(before.state.configuration(id)?.clone())
         } else {
-            crate::standards::work_configuration(&before.state, &owner.id).cloned()
+            crate::standards::work_configuration(&before.state, &owner.id)
+                .or_else(|| {
+                    before
+                        .state
+                        .governance
+                        .iter()
+                        .filter(|r| {
+                            r.r#type == "project_configuration" && r.definition_id == owner.project
+                        })
+                        .max_by_key(|r| r.version)
+                })
+                .cloned()
         };
         if let Some(row) = &inherited {
             require(
-                row.r#type == "work_configuration" && row.definition_id == owner.id,
+                (row.r#type == "work_configuration" && row.definition_id == owner.id)
+                    || (row.r#type == "project_configuration" && row.definition_id == owner.project),
                 "工作配置不属于此工作",
             )?;
         }
@@ -271,18 +283,10 @@ impl Engine {
             self.compile_configured_workflow(&selected, &workflow, &owner.scope, Some(&bindings))?;
         plan.standard_ref = Some(text(&configuration.data, "standard_ref")?);
         plan.work_configuration_ref = Some(configuration.id.clone());
-        let request = one(self.store.as_ref(), "feature_request_source", &owner.id)?;
-        commit.witness([version(&request)])?;
         let mut inputs: BTreeMap<String, Value> = serde_json::from_value(
             c.payload
                 .get("inputs")
                 .cloned()
-                .or_else(|| {
-                    request
-                        .value
-                        .as_ref()
-                        .and_then(|r| r["data"].get("workflow_inputs").cloned())
-                })
                 .unwrap_or(json!({})),
         )
         .map_err(|e| err("invalid_params", e.to_string()))?;
@@ -323,7 +327,31 @@ impl Engine {
                 ))
             })
             .collect::<Result<Vec<_>>>()?;
-        let mut instance=ConfiguredWorkflowInstance{active_plan_revision_id:String::new(),control_version:1,schema_version:WORKFLOW_INSTANCE_SCHEMA,owner_id:owner.id.clone(),workflow_ref:workflow.id.clone(),project_id:owner.project.clone(),plan,role_agent_bindings:bindings,inputs,user_request:request.value.as_ref().map(|r|r["data"]["user_request"].clone()).unwrap_or_else(||if owner.owner.resource.kind=="feature"{json!({"feature_id":owner.id,"title":owner.owner.value.as_ref().unwrap()["title"],"initial_requirement":""})}else{Value::Null}),human_governance:false,steps,status:StepExecutionStatus::Queued,paused:false,parent_execution_id:None,root_instance_id:instance_id.clone(),cancel_requested:false};
+        let user_request = c
+            .payload
+            .get("user_request")
+            .cloned()
+            .or_else(|| frozen_entity.as_ref().map(|(_, entity)| entity["data"].clone()))
+            .unwrap_or(Value::Null);
+        let mut instance = ConfiguredWorkflowInstance {
+            active_plan_revision_id: String::new(),
+            control_version: 1,
+            schema_version: WORKFLOW_INSTANCE_SCHEMA,
+            owner_id: owner.id.clone(),
+            workflow_ref: workflow.id.clone(),
+            project_id: owner.project.clone(),
+            plan,
+            role_agent_bindings: bindings,
+            inputs,
+            user_request,
+            human_governance: false,
+            steps,
+            status: StepExecutionStatus::Queued,
+            paused: false,
+            parent_execution_id: None,
+            root_instance_id: instance_id.clone(),
+            cancel_requested: false,
+        };
         let frozen = crate::orchestration::freeze_plan_record(
             &mut catalog,
             &mut instance,
@@ -375,21 +403,6 @@ impl Engine {
             );
             contract.id = workflow_binding_key(&row.id);
             commit.insert_record(&contract)?;
-        }
-        if owner.owner.resource.kind == "feature"
-            && owner
-                .owner
-                .value
-                .as_ref()
-                .is_some_and(|v| v["status"] != "running")
-        {
-            let mut next = owner.owner.value.clone().unwrap();
-            next["status"] = json!(Status::Running);
-            next["revision"] = json!(owner.owner.revision + 1);
-            commit.change(ResourceChange {
-                resource: owner.owner.resource.clone(),
-                value: next,
-            })?;
         }
         commit.initialize_rework_budgets(&instance, &row.scope)?;
         self.prepare_initial_native_driver(

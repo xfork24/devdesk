@@ -252,17 +252,10 @@ pub(super) fn source(
     let pid = raw_session["project_id"]
         .as_str()
         .ok_or_else(|| err("invalid_scope", "冻结会话缺少项目"))?;
-    let feature = raw_session["feature_id"].as_str();
-    let task_id = raw_session["task_id"].as_str();
-    let mut parameters: Vec<&dyn rusqlite::ToSql> = vec![&pid, &feature, &task_id];
+    let mut parameters: Vec<&dyn rusqlite::ToSql> = vec![&pid];
     let ownership = match scope {
-        SessionScope::Global => {
-            "d.project_id IS NULL AND d.feature_id IS NULL AND d.task_id IS NULL"
-        }
+        SessionScope::Global => "d.project_id IS NULL",
         SessionScope::Project => "d.project_id=?1",
-        SessionScope::Feature | SessionScope::Task => {
-            "(d.feature_id=?2 OR (d.project_id=?1 AND EXISTS(SELECT 1 FROM features f,json_each(f.source_materials) x WHERE f.id=?2 AND x.value=d.id))) AND (d.task_id IS NULL OR d.task_id=?3)"
-        }
     };
     let document_ids = snapshot
         .as_ref()
@@ -271,7 +264,7 @@ pub(super) fn source(
     let sql = if let Some(ids) = &document_ids {
         parameters.push(ids);
         format!(
-            "id IN (SELECT d.id FROM documents d WHERE ({ownership}) AND d.id IN (SELECT value FROM json_each(?4)) ORDER BY d.rowid LIMIT 2049)"
+            "id IN (SELECT d.id FROM documents d WHERE ({ownership}) AND d.id IN (SELECT value FROM json_each(?2)) ORDER BY d.rowid LIMIT 2049)"
         )
     } else {
         format!(

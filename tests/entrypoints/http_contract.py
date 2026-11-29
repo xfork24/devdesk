@@ -156,26 +156,33 @@ sys.exit(1)
                 defaults = rpc('query.domain.active', {})['defaults']
                 workspace = rpc('query.workspace', {'project_id':project_id})
                 rpc('project.configuration.update', {'project_id':project_id,'command_id':'configure-'+project_id,'target':project_id,'expected_revision':workspace['active_project']['revision'],'payload':{'workflow_ref':defaults['workflow_ref'],'role_agent_bindings':defaults['role_agent_bindings'],'test_configuration':{'language':'JavaScript protocol fixture','independent_runner':'node_test','regression':{'runner':'node_test','files':['tests/fixture.test.mjs'],'image':'sha256:'+'a'*64,'timeout_seconds':30}}}})
-            configure(pid)
-            feature_a = rpc('feature.create', {'project_id':pid,'command_id':'same-feature-id','payload':{'project_id':pid,'title':'仅属于 A'}})
+                return defaults
+            defaults_a = configure(pid)
+            feature_a_id = str(uuid.uuid4())
+            feature_a = rpc('domain.entity.put', {'epoch':epoch,'project_id':pid,'entity_id':feature_a_id,'type_ref':'software-development.feature:1','command_id':'same-feature-id','expected_revision':0,'data':{'title':'仅属于 A'},'relations':{}})
+            rpc('domain.workflow.start', {'epoch':epoch,'project_id':pid,'entity_id':feature_a['id'],'expected_revision':feature_a['revision'],'workflow_ref':defaults_a['workflow_ref'],'command_id':'start-feature-a','mode':'rust','inputs':{}})
             deadline = time.monotonic() + 5
-            while rpc('query.workspace', {'project_id':pid,'feature_id':feature_a['id']})['detail']['feature']['status'] == 'queued':
+            while rpc('query.workflow_instance', {'project_id':pid,'owner_id':feature_a['id']})['record']['data']['status'] == 'queued':
                 assert time.monotonic() < deadline, 'Feature runtime did not start'
                 time.sleep(.05)
-            rpc('document.revise', {'project_id':pid,'command_id':'a-doc','target':feature_a['id'],'expected_revision':rpc('query.workspace', {'project_id':pid,'feature_id':feature_a['id']})['detail']['feature']['revision'],'payload':{'kind':'requirement','title':'A 需求','body':'A 的独立产物'}})
-            view_a = rpc('query.workspace', {'project_id':pid,'feature_id':feature_a['id']})
+            proj_rev = rpc('query.workspace', {'project_id':pid})['active_project']['revision']
+            doc_a = rpc('document.revise', {'project_id':pid,'command_id':'a-doc','target':pid,'expected_revision':proj_rev,'payload':{'kind':'requirement','title':'A 需求','body':'A 的独立产物'}})
+            view_a = rpc('query.workspace', {'project_id':pid})
             assert view_a['active_project']['concurrency'] == 8
-            artifact_a = next(document['artifact_id'] for document in view_a['detail']['documents'] if document['title']=='A 需求')
+            with sqlite3.connect(db_a) as project_db:
+                artifact_a = project_db.execute('SELECT artifact_id FROM documents WHERE id=?', (doc_a['id'],)).fetchone()[0]
             rpc('settings.update', settings_command({'global_concurrency':7,'default_project_concurrency':11}, 'settings-concurrency'))
             assert project == rpc('project.create', {'command_id':'same-id','payload':{'title':'HTTP 持久化'}})
             assert rpc('query.workspace', {'project_id':pid})['active_project']['concurrency'] == 8
             project_b = rpc('project.create', {'command_id':'create-b','payload':{'title':'项目 B'}})['id']
             configure(project_b)
-            feature_b = rpc('feature.create', {'project_id':project_b,'command_id':'same-feature-id','payload':{'project_id':project_b,'title':'仅属于 B'}})
+            feature_b_id = str(uuid.uuid4())
+            feature_b = rpc('domain.entity.put', {'epoch':epoch,'project_id':project_b,'entity_id':feature_b_id,'type_ref':'software-development.feature:1','command_id':'same-feature-id','expected_revision':0,'data':{'title':'仅属于 B'},'relations':{}})
             assert feature_a != feature_b
             view_b = rpc('query.workspace', {'project_id':project_b})
             assert view_b['active_project_id'] == project_b
-            assert len(view_b['features']) == 1 and view_b['features'][0]['title'] == '仅属于 B'
+            entities_b = rpc('query.domain.entities', {'epoch':epoch,'project_id':project_b,'types':['software-development.feature:1']})['records']
+            assert len(entities_b) == 1 and entities_b[0]['data']['title'] == '仅属于 B'
             assert rpc('query.workspace', {})['active_project_id'] is None
             assert req('/events?project_id=missing-project').status == 409
             retired = json.load(req('/rpc', {'jsonrpc':'2.0','id':2,'method':'project.open',
@@ -194,9 +201,10 @@ sys.exit(1)
             for project_id in [pid, project_b]:
                 with sqlite3.connect(dataset / 'projects' / project_id / 'engineering.sqlite3') as project_db:
                     assert project_db.execute('SELECT id FROM projects').fetchall() == [(project_id,)]
-                    assert project_db.execute('SELECT count(*) FROM features').fetchone()[0] == 1
+                    assert not project_db.execute("SELECT name FROM sqlite_master WHERE name IN ('features','tasks')").fetchall()
+                    assert project_db.execute("SELECT count(*) FROM governance_records WHERE type='domain_entity'").fetchone()[0] == 1
                     assert not project_db.execute('PRAGMA foreign_key_check').fetchall()
-            assert rpc('feature.create', {'project_id':pid,'command_id':'same-feature-id','payload':{'project_id':pid,'title':'仅属于 A'}}) == feature_a
+            assert rpc('domain.entity.put', {'epoch':epoch,'project_id':pid,'entity_id':feature_a_id,'type_ref':'software-development.feature:1','command_id':'same-feature-id','expected_revision':0,'data':{'title':'仅属于 A'},'relations':{}}) == feature_a
             assert req('/artifacts/' + artifact_a + '?project_id=' + pid + '&domain_epoch=' + str(epoch)).read().decode() == 'A 的独立产物'
             # SSE is pinned to the project selected when connecting; its cursor is namespaced.
             cookie_header = '; '.join(f'{c.name}={c.value}' for c in cookies)
@@ -205,7 +213,7 @@ sys.exit(1)
             old_stream.request('GET', '/events?project_id=' + pid + '&cursor=' + str(latest_a) + '&domain_epoch=' + str(epoch), headers={'Cookie':cookie_header})
             old_response = old_stream.getresponse()
             assert old_response.status == 200
-            rpc('feature.create', {'project_id':project_b,'command_id':'b-event','payload':{'project_id':project_b,'title':'只通知 B'}})
+            rpc('domain.entity.put', {'epoch':epoch,'project_id':project_b,'entity_id':str(uuid.uuid4()),'type_ref':'software-development.feature:1','command_id':'b-event','expected_revision':0,'data':{'title':'只通知 B'},'relations':{}})
             old_stream.sock.settimeout(0.3)
             try:
                 leaked = old_response.readline()
@@ -244,7 +252,7 @@ sys.exit(1)
             assert restored['global_concurrency'] == 7
             assert restored['default_project_concurrency'] == 11
             assert restored['active_project']['concurrency'] == 3
-            assert len(restored['features']) == 1
+            assert len(rpc('query.domain.entities', {'epoch':epoch,'project_id':pid,'types':['software-development.feature:1']})['records']) == 1
             # Ctrl+C must wake the same scheduler stop checks and terminate an idle SSE.
             stream = http.client.HTTPConnection(url.removeprefix('http://'), timeout=2)
             stream.request('GET', '/events?cursor=999999999', headers={'Cookie':'; '.join(f'{c.name}={c.value}' for c in cookies)})

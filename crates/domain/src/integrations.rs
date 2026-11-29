@@ -314,8 +314,6 @@ pub struct IntegrationLock {
 pub struct ToolInvocation {
     pub id: Id,
     pub project_id: Option<Id>,
-    pub feature_id: Option<Id>,
-    pub task_id: Option<Id>,
     pub agent_instance_id: Option<Id>,
     pub session_id: Option<Id>,
     pub turn_id: Option<Id>,

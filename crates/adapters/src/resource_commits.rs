@@ -7,8 +7,6 @@ use std::time::{Duration, Instant};
 fn table(kind: &str) -> Result<&'static str> {
     match kind {
         "project" => Ok("projects"),
-        "feature" => Ok("features"),
-        "task" => Ok("tasks"),
         "context" => Ok("contexts"),
         "document" => Ok("documents"),
         "session" => Ok("sessions"),
@@ -33,22 +31,8 @@ fn table(kind: &str) -> Result<&'static str> {
 
 fn owner_documents(owner: &MaterialOwner) -> (&'static str, Vec<SqlValue>) {
     match owner {
-        MaterialOwner::Global => (
-            "project_id IS NULL AND feature_id IS NULL AND task_id IS NULL",
-            vec![],
-        ),
-        MaterialOwner::Project { id } => (
-            "project_id=?1 AND feature_id IS NULL AND task_id IS NULL",
-            vec![SqlValue::Text(id.clone())],
-        ),
-        MaterialOwner::Feature { id } => (
-            "project_id IS NULL AND feature_id=?1 AND task_id IS NULL",
-            vec![SqlValue::Text(id.clone())],
-        ),
-        MaterialOwner::Task { feature, id } => (
-            "project_id IS NULL AND feature_id=?1 AND (task_id IS NULL OR task_id=?2)",
-            vec![SqlValue::Text(feature.clone()), SqlValue::Text(id.clone())],
-        ),
+        MaterialOwner::Global => ("project_id IS NULL", vec![]),
+        MaterialOwner::Project { id } => ("project_id=?1", vec![SqlValue::Text(id.clone())]),
     }
 }
 
@@ -83,7 +67,7 @@ fn value(conn: &Connection, key: &ResourceKey) -> Result<Option<Value>> {
             let (session,client):(String,Option<String>)=serde_json::from_str(&key.id).map_err(storage)?;
             Ok(load_table_filtered_params::<Value>(conn,"governance_records","id=(SELECT id FROM governance_records WHERE type='permission_switch' AND definition_id=?1 AND ((?2 IS NULL AND json_extract(data,'$.status')!='adopted') OR (?2 IS NOT NULL AND json_extract(data,'$.status')='adopted' AND json_extract(data,'$.command.payload.client_message_id')=?2)) ORDER BY rowid DESC LIMIT 1)",&[&session,&client])?.into_iter().next())
         }
-        "repository_pending_page"|"tasks_need_worktree_page"=>{
+        "repository_pending_page"|"entities_need_worktree_page"=>{
             let (after,):(String,)=serde_json::from_str(&key.id).map_err(storage)?;
             let repository_sql;
             let sql = if key.kind == "repository_pending_page" {
@@ -93,10 +77,20 @@ fn value(conn: &Connection, key: &ResourceKey) -> Result<Option<Value>> {
                 );
                 repository_sql.as_str()
             } else {
-                "SELECT t.id FROM tasks t WHERE t.id>?1 AND t.worktree='' AND t.status!='completed'
-                    AND NOT EXISTS(SELECT 1 FROM repository_operations o
-                        WHERE json_extract(o.action,'$.kind')='create_worktree'
-                          AND json_extract(o.action,'$.owner')=t.id) ORDER BY t.id LIMIT 16"
+                "SELECT DISTINCT json_extract(w.data,'$.owner_id') AS owner_id
+                 FROM governance_records w
+                 JOIN projects p ON p.id=json_extract(w.data,'$.project_id')
+                 WHERE w.type='workflow_instance'
+                   AND json_extract(w.data,'$.status') NOT IN ('completed','failed','cancelled')
+                   AND json_extract(w.data,'$.owner_id')>?1
+                   AND json_extract(w.data,'$.owner_id')!=p.id
+                   AND p.workspace_definition IS NOT NULL
+                   AND NOT EXISTS(SELECT 1 FROM repository_worktrees rw
+                       WHERE rw.project_id=p.id AND rw.owner_id=json_extract(w.data,'$.owner_id'))
+                   AND NOT EXISTS(SELECT 1 FROM repository_operations o
+                       WHERE json_extract(o.action,'$.kind')='create_worktree'
+                         AND json_extract(o.action,'$.owner')=json_extract(w.data,'$.owner_id'))
+                 ORDER BY owner_id LIMIT 16"
             };
             let mut query = conn.prepare_cached(sql).map_err(storage)?;
             let ids = query.query_map([&after], |r| r.get::<_, String>(0)).map_err(storage)?
@@ -105,7 +99,6 @@ fn value(conn: &Connection, key: &ResourceKey) -> Result<Option<Value>> {
         }
         "repository_worktree_operation"=>Ok(load_table_filtered_params::<Value>(conn,"repository_operations","id=(SELECT id FROM repository_operations WHERE json_extract(action,'$.kind')='create_worktree' AND json_extract(action,'$.owner')=?1 ORDER BY id LIMIT 1)",&[&key.id])?.into_iter().next()),
         "repository_project_state"=>conn.query_row("SELECT json_object('connect_pending',json(CASE WHEN EXISTS(SELECT 1 FROM repository_operations WHERE project_id=?1 AND json_extract(action,'$.kind')='connect' AND status!='completed') THEN 'true' ELSE 'false' END),'connect_exists',json(CASE WHEN EXISTS(SELECT 1 FROM repository_operations WHERE project_id=?1 AND json_extract(action,'$.kind')='connect') THEN 'true' ELSE 'false' END),'pending',json(CASE WHEN EXISTS(SELECT 1 FROM repository_operations WHERE project_id=?1 AND status!='completed') THEN 'true' ELSE 'false' END),'git_pending',json(CASE WHEN EXISTS(SELECT 1 FROM governance_records WHERE type='platform_call' AND owner_project=?1 AND json_extract(data,'$.handler') LIKE 'git.%' AND json_extract(data,'$.status') IN ('prepared','running','needs_reconciliation')) THEN 'true' ELSE 'false' END),'worktree_exists',json(CASE WHEN EXISTS(SELECT 1 FROM repository_worktrees WHERE project_id=?1) THEN 'true' ELSE 'false' END))",[&key.id],|r|r.get::<_,String>(0)).map_err(storage).and_then(|s|serde_json::from_str(&s).map(Some).map_err(storage)),
-        "project_features_empty"=>conn.query_row("SELECT NOT EXISTS(SELECT 1 FROM features WHERE project_id=?1)",[&key.id],|r|r.get::<_,bool>(0)).map(|empty|Some(json!({"empty":empty}))).map_err(storage),
         "controller_latest_intent"=>{
             let (controller,epoch,method):(String,u64,String)=serde_json::from_str(&key.id).map_err(storage)?;
             Ok(load_table_filtered_params::<Value>(conn,"governance_records","id=(SELECT id FROM governance_records WHERE type='workflow_intent' AND definition_id=?1 AND json_extract(data,'$.controller')=1 AND json_extract(data,'$.command.payload.controller_epoch')=?2 AND json_extract(data,'$.method')=?3 ORDER BY rowid DESC LIMIT 1)",&[&controller,&epoch,&method])?.into_iter().next())
@@ -361,8 +354,7 @@ fn value(conn: &Connection, key: &ResourceKey) -> Result<Option<Value>> {
             let (owner,workspace):(String,bool)=serde_json::from_str(&key.id).map_err(storage)?;
             Ok(load_table_filtered_params::<Value>(conn,"governance_records","id=(SELECT id FROM governance_records WHERE type='workflow_controller' AND json_extract(data,'$.owner_id')=?1 AND coalesce(json_extract(data,'$.workspace_only'),0)=?2 AND json_extract(data,'$.status')!='closed' ORDER BY rowid DESC LIMIT 1)",&[&owner,&workspace])?.into_iter().next())
         }
-        "feature_request_source"=>Ok(load_table_filtered_params::<Value>(conn,"governance_records","id=(SELECT id FROM governance_records WHERE type='feature_request' AND definition_id=?1 ORDER BY rowid DESC LIMIT 1)",&[&key.id])?.into_iter().next()),
-        "workflow_governed_owner"=>conn.query_row("SELECT EXISTS(SELECT 1 FROM governance_records i WHERE i.type='workflow_instance' AND (json_extract(i.data,'$.owner_id')=?1 OR json_extract(i.data,'$.owner_id')=(SELECT feature_id FROM tasks WHERE id=?1)) AND EXISTS(SELECT 1 FROM governance_records g WHERE g.type='workflow_instance' AND json_extract(g.data,'$.root_instance_id')=json_extract(i.data,'$.root_instance_id') AND json_extract(g.data,'$.human_governance')=1))",[&key.id],|r|r.get::<_,bool>(0)).map(|governed|Some(json!({"governed":governed}))).map_err(storage),
+        "workflow_governed_owner"=>conn.query_row("SELECT EXISTS(SELECT 1 FROM governance_records i WHERE i.type='workflow_instance' AND (json_extract(i.data,'$.owner_id')=?1 OR json_extract(i.data,'$.owner_id')=(SELECT json_extract(json_extract(e.data,'$.payload'),'$.origin.owner_id') FROM governance_records e WHERE e.type='domain_entity' AND json_extract(json_extract(e.data,'$.payload'),'$.id')=?1 LIMIT 1)) AND EXISTS(SELECT 1 FROM governance_records g WHERE g.type='workflow_instance' AND json_extract(g.data,'$.root_instance_id')=json_extract(i.data,'$.root_instance_id') AND json_extract(g.data,'$.human_governance')=1))",[&key.id],|r|r.get::<_,bool>(0)).map(|governed|Some(json!({"governed":governed}))).map_err(storage),
         "step_platform_calls"=>{
             let rows=load_table_filtered_params::<Value>(conn,"governance_records","id IN (SELECT id FROM governance_records WHERE type='platform_call' AND coalesce(json_extract(data,'$.request.caller.execution_id'),definition_id)=?1 AND json_extract(data,'$.status') NOT IN ('succeeded','failed','cancelled') ORDER BY id LIMIT 65)",&[&key.id])?;
             require(rows.len()<=64,"单个执行活动平台调用超出预算")?;Ok(Some(json!(rows)))
@@ -419,13 +411,14 @@ fn value(conn: &Connection, key: &ResourceKey) -> Result<Option<Value>> {
             Ok(load_table_filtered_params::<Value>(conn,table,&selected,&[&kind,&key.id])?.into_iter().next())
         }
         "repository_owner_eligible"=> {
-            let (project,owner,kind,parent):(String,String,String,Option<String>)=serde_json::from_str(&key.id).map_err(storage)?;
-            require(matches!(kind.as_str(),"feature"|"task"),"无效工作副本归属类型")?;
-            let eligible:bool=conn.query_row("SELECT EXISTS(SELECT 1 FROM features WHERE ?3='feature' AND id=?2 AND project_id=?1 AND status!='completed') OR EXISTS(SELECT 1 FROM tasks t JOIN features f ON f.id=t.feature_id WHERE ?3='task' AND t.id=?2 AND t.feature_id=?4 AND f.project_id=?1 AND t.status!='completed' AND f.status!='completed' AND t.worktree='')",rusqlite::params![project,owner,kind,parent],|r|r.get(0)).map_err(storage)?;
+            let (project,owner,kind,_parent):(String,String,String,Option<String>)=serde_json::from_str(&key.id).map_err(storage)?;
+            require(kind == "governance","无效工作副本归属类型")?;
+            let entity_key = domain_entity_key(&project, &owner);
+            let eligible:bool=conn.query_row("SELECT EXISTS(SELECT 1 FROM governance_records WHERE id=?1 AND type='domain_entity' AND owner_project=?2) AND NOT EXISTS(SELECT 1 FROM repository_worktrees WHERE project_id=?2 AND owner_id=?3)",rusqlite::params![entity_key,project,owner],|r|r.get(0)).map_err(storage)?;
             Ok(Some(json!({"eligible":eligible})))
         }
         "project_live"=>conn.query_row("SELECT EXISTS(SELECT 1 FROM projects WHERE id=?1 AND execution_mode='live')",[&key.id],|r|r.get::<_,bool>(0)).map(|live|Some(json!({"live":live}))).map_err(storage),
-        "document_ownership"=>conn.query_row("SELECT json_object('project_id',project_id,'feature_id',feature_id,'task_id',task_id) FROM documents WHERE id=?1",[&key.id],|r|r.get::<_,String>(0)).optional().map_err(storage)?.map(|s|serde_json::from_str(&s).map_err(storage)).transpose(),
+        "document_ownership"=>conn.query_row("SELECT json_object('project_id',project_id) FROM documents WHERE id=?1",[&key.id],|r|r.get::<_,String>(0)).optional().map_err(storage)?.map(|s|serde_json::from_str(&s).map_err(storage)).transpose(),
         "workflow_output_scope"=>conn.query_row("SELECT scope FROM governance_records WHERE id=?1 AND type='workflow_output' AND immutable=1",[&key.id],|r|r.get::<_,String>(0)).optional().map_err(storage)?.map(|s|serde_json::from_str::<Value>(&s).map(|scope|json!({"scope":scope})).map_err(storage)).transpose(),
         "document_successor"=>conn.query_row("SELECT EXISTS(SELECT 1 FROM documents WHERE supersedes=?1)",[&key.id],|r|r.get::<_,bool>(0)).map(|exists|Some(json!({"exists":exists}))).map_err(storage),
         "proposal_successor"=>conn.query_row("SELECT EXISTS(SELECT 1 FROM proposals WHERE supersedes=?1)",[&key.id],|r|r.get::<_,bool>(0)).map(|exists|Some(json!({"exists":exists}))).map_err(storage),
@@ -584,7 +577,6 @@ fn revision_projection(kind: &str) -> Option<fn(Option<&Value>) -> u64> {
         | "workflow_stop_source"
         | "workspace_continuation_source"
         | "workflow_stop_history"
-        | "feature_request_source"
         | "controller_owner_source"
         | "workflow_driver_root"
         | "workflow_children_source"
@@ -656,16 +648,13 @@ fn current_revision(conn: &Connection, key: &ResourceKey) -> Result<u64> {
     }
     if matches!(
         key.kind.as_str(),
-        "repository_pending_page" | "tasks_need_worktree_page" | "controller_interaction_page"
+        "repository_pending_page" | "entities_need_worktree_page" | "controller_interaction_page"
     ) {
         return Ok(0);
     }
 
     if key.kind == "repository_project_state" {
         return current_revision(conn, &repository_collection(&key.id));
-    }
-    if key.kind == "project_features_empty" {
-        return current_revision(conn, &feature_collection(&key.id));
     }
 
     if key.kind == "controller_material_sources" {
@@ -1056,8 +1045,6 @@ fn current_revision(conn: &Connection, key: &ResourceKey) -> Result<u64> {
             | "interaction"
             | "governance"
             | "project"
-            | "feature"
-            | "task"
             | "context"
             | "proposal"
             | "repository_operation"
@@ -1067,8 +1054,6 @@ fn current_revision(conn: &Connection, key: &ResourceKey) -> Result<u64> {
             "interaction" => "interactions",
             "governance" => "governance_records",
             "project" => "projects",
-            "feature" => "features",
-            "task" => "tasks",
             "context" => "contexts",
             "proposal" => "proposals",
             "repository_operation" => "repository_operations",
@@ -1119,7 +1104,7 @@ fn current_revision(conn: &Connection, key: &ResourceKey) -> Result<u64> {
         "source_head" => conn.query_row("SELECT revision FROM source_definitions WHERE identity=?1 ORDER BY revision DESC LIMIT 1",[&key.id],|r|r.get::<_,u64>(0)).optional(),
         "source" => conn.query_row("SELECT 1 FROM source_definitions WHERE reference=?1",[&key.id],|r|r.get::<_,u64>(0)).optional(),
         kind => {
-            let expression = if matches!(kind,"project"|"feature"|"task"|"context"|"turn"|"interaction"|"proposal"|"governance"|"repository_operation") { "revision" } else { "1" };
+            let expression = if matches!(kind,"project"|"context"|"turn"|"interaction"|"proposal"|"governance"|"repository_operation") { "revision" } else { "1" };
             conn.query_row(&format!("SELECT {expression} FROM {} WHERE id=?1",table(kind)?),[&key.id],|r|r.get::<_,u64>(0)).optional()
         }
     }.map_err(sqlite_error)?;
@@ -1544,8 +1529,6 @@ fn prepare_writes(
                 | "interaction"
                 | "governance"
                 | "project"
-                | "feature"
-                | "task"
                 | "context"
                 | "proposal"
                 | "repository_operation"
@@ -1782,8 +1765,6 @@ fn commit_once(
                         | "interaction"
                         | "governance"
                         | "project"
-                        | "feature"
-                        | "task"
                         | "context"
                         | "proposal"
                         | "repository_operation"

@@ -192,6 +192,44 @@ const labels: Record<string, string> = {
   cleanup_failed: "清理失败",
 };
 const pretty = (v: unknown) => JSON.stringify(v, null, 2);
+const FEATURE_ENTITY_TYPE = "software-development.feature:1";
+const TASK_ENTITY_TYPE = "software-development.task:1";
+const DEFAULT_FEATURE_WORKFLOW_REF =
+  "software-development.workflow-feature-development:6";
+
+function entityWorkflowStatus(record: Row): string {
+  if (record?.workflow?.active) return record.workflow.last?.status || "running";
+  return record?.workflow?.last?.status || "draft";
+}
+
+function featureFromEntity(record: Row): Row {
+  return {
+    id: record.id,
+    project_id: record.project_id,
+    title: String(record.data?.title || record.id),
+    initial_requirement: String(record.data?.initial_requirement || ""),
+    status: entityWorkflowStatus(record),
+    revision: record.revision,
+    input_version: record.revision,
+    data: record.data || {},
+    relations: record.relations || {},
+    workflow: record.workflow,
+  };
+}
+
+function taskFromEntity(record: Row): Row {
+  return {
+    id: record.id,
+    project_id: record.project_id,
+    feature_id: record.relations?.feature?.[0] || "",
+    title: String(record.data?.title || record.data?.key || record.id),
+    status: entityWorkflowStatus(record),
+    revision: record.revision,
+    data: record.data || {},
+    relations: record.relations || {},
+    workflow: record.workflow,
+  };
+}
 // Registering a GitHub project is a package's own command: the kernel learns the project
 // through domain.project.create and keeps the connection as the package's handler reads it.
 function registerProject(
@@ -596,6 +634,62 @@ function App({
               },
         );
         if (generation !== requestGeneration.current) return;
+        const activeProjectId = d.active_project?.id || projectId;
+        if (activeProjectId && !configurationPage) {
+          try {
+            const entityPage = await rpc(
+              "query.domain.entities",
+              {
+                epoch: domainRef.current.epoch,
+                project_id: activeProjectId,
+                types: [FEATURE_ENTITY_TYPE, TASK_ENTITY_TYPE],
+                limit: 200,
+              },
+              { fresh: true },
+            );
+            if (generation !== requestGeneration.current) return;
+            const records: Row[] = Array.isArray(entityPage?.records)
+              ? entityPage.records
+              : [];
+            const mappedFeatures = records
+              .filter((r) => r.type_ref === FEATURE_ENTITY_TYPE)
+              .map(featureFromEntity);
+            const mappedTasks = records
+              .filter((r) => r.type_ref === TASK_ENTITY_TYPE)
+              .map(taskFromEntity);
+            d.features = mappedFeatures;
+            d.total_features = mappedFeatures.length;
+            d.summary = {
+              ...(d.summary || {}),
+              features: mappedFeatures.length,
+              running: mappedFeatures.filter((item) => item.workflow?.active)
+                .length,
+              waiting_confirmation: mappedFeatures.filter(
+                (item) => item.status === "waiting_confirmation",
+              ).length,
+              blocked: mappedFeatures.filter((item) =>
+                ["failed", "interrupted", "blocked", "needs_reconciliation"].includes(
+                  item.status,
+                ),
+              ).length,
+            };
+            if (workspaceFeatureId) {
+              const selectedFeature = mappedFeatures.find(
+                (item) => item.id === workspaceFeatureId,
+              );
+              const featureTasks = mappedTasks.filter(
+                (task) => task.feature_id === workspaceFeatureId,
+              );
+              d.detail = {
+                ...(d.detail || {}),
+                feature: selectedFeature,
+                tasks: featureTasks,
+              };
+            }
+          } catch {
+            // Project may not be bound to this domain package yet.
+          }
+        }
         setConnection("已连接");
         if (d.catalog_version) {
           configurationVersion.current = JSON.stringify(d.catalog_version);
@@ -723,11 +817,9 @@ function App({
           if (activePage.current.tab === "overview")
             branchFactsChanged ||= versions.some(
               ({ resource }) =>
-                ["feature", "task", "repository_worktree"].includes(
-                  resource?.kind,
-                ) ||
+                ["repository_worktree"].includes(resource?.kind) ||
                 (resource?.kind === "governance" &&
-                  /^(workflow-delivery|platform-publish-stage):/.test(
+                  /^(domain-entity|workflow-delivery|platform-publish-stage):/.test(
                     resource.id,
                   )),
             );
@@ -738,17 +830,18 @@ function App({
                 (!runtimeView.current ||
                   runtimeView.current.contexts.has(resource.id))),
           );
-          executionShellChanged ||= versions.some(({ resource }) =>
-            [
-              "feature",
-              "task",
-              "project",
-              "repository_operation",
-              "repository_worktree",
-              "head",
-              "source_definition",
-              "source_head",
-            ].includes(resource?.kind),
+          executionShellChanged ||= versions.some(
+            ({ resource }) =>
+              [
+                "project",
+                "repository_operation",
+                "repository_worktree",
+                "head",
+                "source_definition",
+                "source_head",
+              ].includes(resource?.kind) ||
+              (resource?.kind === "governance" &&
+                String(resource.id ?? "").startsWith("domain-entity:")),
           );
           resourceShellChanged =
             directory ||
@@ -907,17 +1000,29 @@ function App({
     const target = currentActionTarget();
     publishActionFeedback(target, "");
     try {
-      const results = await rpc(
-        "query.execution_workspace",
+      const entityPage = await rpc(
+        "query.domain.entities",
         {
+          epoch: domainRef.current.epoch,
           project_id: overviewProject,
-          work_filter: filter,
-          limit: 1,
+          types: [FEATURE_ENTITY_TYPE],
+          limit: 100,
         },
         { signal, fresh: true },
       );
       if (signal.aborted || source !== routeVersion.current) return;
-      const match = results.features[0];
+      const allFeatures: Row[] = (
+        Array.isArray(entityPage?.records) ? entityPage.records : []
+      ).map(featureFromEntity);
+      const match = allFeatures.find((item) =>
+        filter === "running"
+          ? item.workflow?.active
+          : filter === "waiting_confirmation"
+            ? item.status === "waiting_confirmation"
+            : ["failed", "interrupted", "blocked", "needs_reconciliation"].includes(
+                item.status,
+              ),
+      );
       if (match) openOverviewRoute(match.id);
       else publishActionFeedback(target, "当前没有符合此状态的 Feature。");
     } catch (error) {
@@ -1006,13 +1111,43 @@ function App({
       const result =
         method === "domain.project.create"
           ? await registerProject(rpc, domain, payload)
-          : await rpc(method, {
-              project_id: projectId || undefined,
-              command_id: crypto.randomUUID(),
-              target: target || null,
-              expected_revision: revision ?? getRevision(target) ?? null,
-              payload,
-            });
+          : method === "domain.entity.put"
+            ? await rpc("domain.entity.put", {
+                epoch: domain.epoch,
+                project_id: projectId,
+                entity_id: target || crypto.randomUUID(),
+                type_ref: FEATURE_ENTITY_TYPE,
+                command_id: crypto.randomUUID(),
+                expected_revision: revision ?? 0,
+                data: {
+                  title: payload.title,
+                  ...(payload.initial_requirement
+                    ? { initial_requirement: payload.initial_requirement }
+                    : {}),
+                },
+                relations: payload.predecessor
+                  ? { predecessor: [payload.predecessor] }
+                  : {},
+              })
+            : method === "domain.workflow.start"
+              ? await rpc("domain.workflow.start", {
+                  epoch: domain.epoch,
+                  project_id: projectId,
+                  entity_id: target,
+                  expected_revision: revision ?? getRevision(target) ?? 1,
+                  command_id: crypto.randomUUID(),
+                  workflow_ref:
+                    payload.workflow_ref || DEFAULT_FEATURE_WORKFLOW_REF,
+                  mode: "rust",
+                  inputs: payload.inputs || {},
+                })
+              : await rpc(method, {
+                  project_id: projectId || undefined,
+                  command_id: crypto.randomUUID(),
+                  target: target || null,
+                  expected_revision: revision ?? getRevision(target) ?? null,
+                  payload,
+                });
       if (feedback) publishActionFeedback(feedbackTarget, "操作已保存");
       if (method === "domain.project.create") {
         setTab("projects");
@@ -1052,27 +1187,22 @@ function App({
           })
         : undefined;
       const declaredInputs = Object.entries(workflow?.data?.inputs || {});
-      const choices: Row[] = [];
-      for (let offset = 0; ;) {
-        const page = await rpc("query.workspace", {
-          project_id: project?.id,
-          offset,
-          limit: 100,
-        });
-        choices.push(...page.features);
-        offset += page.features.length;
-        if (offset >= page.total_features || !page.features.length) break;
-      }
+      const entityPage = await rpc("query.domain.entities", {
+        epoch: domain.epoch,
+        project_id: project?.id,
+        types: [FEATURE_ENTITY_TYPE],
+        limit: 100,
+      });
+      const choices: Row[] = (
+        Array.isArray(entityPage?.records) ? entityPage.records : []
+      ).map(featureFromEntity);
       if (generation !== projectGeneration.current) return;
       show({
         title: "创建 Feature",
-        method: "feature.create",
+        method: "domain.entity.put",
         feedbackTarget: target,
         payload: {
           project_id: project?.id,
-          require_configuration: true,
-          start_workflow: false,
-          configuration_revision_id: configuration?.id,
         },
         fields: [
           { key: "title", label: "Feature 名称" },
@@ -1259,7 +1389,7 @@ function App({
                 false,
               );
             }
-            if (dialog.method === "feature.create" && result?.id) {
+            if (dialog.method === "domain.entity.put" && result?.id) {
               setFeatureId(result.id);
               setTab("overview");
             }
@@ -1442,6 +1572,7 @@ function App({
                 ) : (
                   <FeatureBranchQueue
                     key={overviewProject}
+                    epoch={domain.epoch}
                     projectId={overviewProject}
                     repository={project?.workspace_definition.repository || ""}
                     mainline={project?.workspace_definition.mainline || "main"}
@@ -1646,9 +1777,21 @@ function App({
                       <ActionButton
                         className="primary"
                         disabled={busy || !repositoryReady}
-                        onClick={() =>
-                          void command("workflow.start", f.id).catch(() => {})
-                        }
+                        onClick={() => {
+                          const configuration = data?.configurations
+                            ?.filter((r: Row) => r.type === "project_configuration")
+                            .sort((a: Row, b: Row) => b.version - a.version)[0];
+                          void command(
+                            "domain.workflow.start",
+                            f.id,
+                            {
+                              workflow_ref:
+                                configuration?.data?.workflow_ref ||
+                                DEFAULT_FEATURE_WORKFLOW_REF,
+                            },
+                            f.revision,
+                          ).catch(() => {});
+                        }}
                       >
                         启动 Feature
                       </ActionButton>

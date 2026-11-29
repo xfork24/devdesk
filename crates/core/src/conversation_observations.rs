@@ -428,8 +428,6 @@ impl Engine {
         Ok(ToolInvocation {
             id: format!("tool-call-{}", &identity[..32]),
             project_id: session.project_id.clone(),
-            feature_id: session.feature_id.clone(),
-            task_id: session.task_id.clone(),
             agent_instance_id: Some(config.agent_instance_id.clone()),
             session_id: Some(session.id.clone()),
             turn_id: Some(tid.clone()),

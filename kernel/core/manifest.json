@@ -54,7 +54,6 @@
       "tools/builtin-tool-project-records-list-v2.json",
       "tools/builtin-tool-project-resources-v2.json",
       "tools/builtin-tool-spec-lint-v2.json",
-      "tools/builtin-tool-tasks-create-v2.json",
       "tools/builtin-tool-workflow-cancel-v3.json",
       "tools/builtin-tool-workflow-change-apply-v5.json",
       "tools/builtin-tool-workflow-change-preview-v4.json",

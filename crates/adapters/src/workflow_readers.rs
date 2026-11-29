@@ -14,8 +14,14 @@ use std::collections::BTreeMap;
 // lookups. Both sides of these comparisons store text identities.
 const SCOPE: &str = "WITH RECURSIVE owners(id,kind,title) AS MATERIALIZED (
  SELECT id,'project',title FROM projects WHERE id=?1 AND id=?2
- UNION ALL SELECT id,'feature',title FROM features WHERE (id=?1 OR project_id=?1) AND project_id=?2
- UNION ALL SELECT t.id,'task',t.title FROM tasks t JOIN features f ON f.id=t.feature_id WHERE (t.id=?1 OR t.feature_id=?1 OR f.project_id=?1) AND f.project_id=?2
+ UNION ALL SELECT json_extract(json_extract(data,'$.payload'),'$.id'),'domain_entity',
+   coalesce(json_extract(json_extract(data,'$.payload'),'$.data.title'),
+            json_extract(json_extract(data,'$.payload'),'$.data.name'),
+            json_extract(json_extract(data,'$.payload'),'$.id'))
+ FROM governance_records
+ WHERE type='domain_entity' AND owner_project=?2
+   AND (?1=?2 OR json_extract(json_extract(data,'$.payload'),'$.id')=?1
+        OR json_extract(json_extract(data,'$.payload'),'$.origin.owner_id')=?1)
 ), roots(id) AS MATERIALIZED (
  SELECT i.id FROM owners o CROSS JOIN governance_records i INDEXED BY idx_workflow_owner_current ON json_extract(i.data,'$.owner_id')=+o.id
  WHERE i.type='workflow_instance' AND i.owner_project=?2
@@ -365,8 +371,7 @@ fn executions(
             );
         }
         let header = &instance_metadata[&instance];
-        let feature_id: Option<String> = conn.query_row("SELECT feature_id FROM tasks WHERE id=?1 UNION ALL SELECT id FROM features WHERE id=?1 LIMIT 1", [&owner], |r| r.get(0)).optional().map_err(storage)?;
-        let metadata = json!({"feature_id":feature_id,"parent_execution_id":header["parent_execution_id"],"root_instance_id":header["root_instance_id"],"context_available":e["status"]!="queued","execution_available":e["status"]!="queued","id":e["id"],"instance_id":instance,"instance_name":name,"owner_id":owner,"owner_title":title,
+        let metadata = json!({"parent_execution_id":header["parent_execution_id"],"root_instance_id":header["root_instance_id"],"context_available":e["status"]!="queued","execution_available":e["status"]!="queued","id":e["id"],"instance_id":instance,"instance_name":name,"owner_id":owner,"owner_title":title,
             "step_name":step["name"],"round":e["round"],"status":e["status"],"reason":e["reason"],"started":e["started"],"finished":e["finished"],"historical":historical,
             "session_id":e["session_id"],"turn_id":e["turn_id"],"actor":actor(conn,catalog,project,&e,step)?,"outputs":outputs});
         if execution.is_some() {
@@ -423,7 +428,7 @@ fn materials(
 ) -> Result<Value> {
     if let Some(id) = optional(p, "output_id") {
         let sql = format!(
-            "{SCOPE} SELECT d.id FROM documents d WHERE d.id=?3 AND coalesce(d.task_id,d.feature_id,d.project_id) IN (SELECT id FROM owners)"
+            "{SCOPE} SELECT d.id FROM documents d WHERE d.id=?3 AND d.project_id=?2"
         );
         if let Some(id) = conn
             .query_row(&sql, params![owner, project, id], |r| r.get::<_, String>(0))

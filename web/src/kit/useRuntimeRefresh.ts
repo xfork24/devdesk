@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { subscribeRuntime } from "@devdesk/web-sdk";
+import { subscribeRuntime } from "../sdk/runtime-state";
 
 export function useRuntimeRefresh(
   load: () => Promise<void>,

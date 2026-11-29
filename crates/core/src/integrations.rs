@@ -718,10 +718,9 @@ impl Engine {
         };
         let scope: Scope = decode(p.get("scope").unwrap_or(&json!("global")))?;
         require(
-            !scope.is_feature()
-                && scope
-                    .project_id()
-                    .is_none_or(|id| self.store.project_id().as_deref() == Some(id)),
+            scope
+                .project_id()
+                .is_none_or(|id| self.store.project_id().as_deref() == Some(id)),
             "接入作用域不符",
         )?;
         let data = p

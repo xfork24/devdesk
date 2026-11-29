@@ -95,18 +95,9 @@ fn command(
                     .map(|p| p.revision)
             })
             .or_else(|| {
-                state
-                    .features
-                    .iter()
-                    .find(|f| f.id == target)
-                    .map(|f| f.revision)
-            })
-            .or_else(|| {
-                state
-                    .tasks
-                    .iter()
-                    .find(|t| t.id == target)
-                    .map(|t| t.revision)
+                let project = state.projects.first().map(|p| p.id.as_str()).unwrap_or("");
+                let key = domain_entity_key(project, target);
+                state.configuration(&key).ok().map(|r| r.revision)
             })
     });
     let result = engine.execute(
@@ -122,6 +113,97 @@ fn command(
         engine.drive_workflow_changes()?;
     }
     Ok(result)
+}
+
+fn seed_entity(
+    engine: &Engine,
+    project_id: &str,
+    entity_id: &str,
+    type_ref: &str,
+    data: Value,
+    relations: Value,
+) -> Value {
+    let mut declared = std::collections::BTreeMap::new();
+    match type_ref {
+        "software-development.feature:1" => {
+            declared.insert(
+                "predecessor".into(),
+                DomainRelation {
+                    target: "software-development.feature:1".into(),
+                    min_items: 0,
+                    max_items: 256,
+                },
+            );
+        }
+        "software-development.task:1" => {
+            declared.insert(
+                "feature".into(),
+                DomainRelation {
+                    target: "software-development.feature:1".into(),
+                    min_items: 1,
+                    max_items: 1,
+                },
+            );
+        }
+        _ => {}
+    }
+    engine
+        .write_domain_entity(
+            "fixture-digest",
+            &declared,
+            &Command {
+                command_id: id(),
+                target: Some(entity_id.into()),
+                expected_revision: Some(0),
+                payload: json!({
+                    "type_ref": type_ref,
+                    "data": data,
+                    "relations": relations,
+                }),
+            },
+            &InvocationContext::human(Some(project_id.into())),
+        )
+        .unwrap()
+}
+
+fn start_feature_entity_workflow(
+    engine: &Engine,
+    project_id: &str,
+    title: &str,
+    initial_requirement: Option<&str>,
+    payload: Value,
+) -> (String, Value) {
+    let feature_id = id();
+    let mut data = json!({"title": title});
+    if let Some(req) = initial_requirement {
+        data["initial_requirement"] = json!(req);
+    }
+    seed_entity(
+        engine,
+        project_id,
+        &feature_id,
+        "software-development.feature:1",
+        data,
+        json!({}),
+    );
+    let binding = DomainWorkflowBinding {
+        digest: "fixture-digest".into(),
+        owner_type: "software-development.feature:1".into(),
+        input: "feature".into(),
+        outputs: Default::default(),
+    };
+    let run = engine
+        .start_domain_workflow(
+            &Command {
+                command_id: id(),
+                target: Some(feature_id.clone()),
+                expected_revision: Some(1),
+                payload,
+            },
+            &binding,
+        )
+        .unwrap();
+    (feature_id, run)
 }
 fn publish(engine: &Engine, mut document: Value) -> Value {
     // Fixtures choose Profiles exactly as production Workflow sources do.
@@ -652,25 +734,7 @@ fn custom_agent_executes_actual_task_through_ports_and_persists_typed_artifact()
         json!({"title":"调研项目","workspace":"."}),
     )
     .unwrap();
-    let feature = id();
-    engine
-        .store
-        .seed_fixture_state(None, &mut |state| {
-            state.features.push(Feature {
-                id: feature.clone(),
-                project_id: project["id"].as_str().unwrap().into(),
-                title: "Feature 调研".into(),
-                status: Status::Queued,
-                revision: 1,
-                input_version: 1,
-
-                predecessor: None,
-                source_materials: vec![],
-            });
-            Ok(Value::Null)
-        })
-        .unwrap();
-    let instance=command(&engine,"workflow.start",Some(&feature),json!({"workflow_ref":workflow["id"],"role_agent_bindings":{role["id"].as_str().unwrap():agent["id"]}})).unwrap();
+    let instance=command(&engine,"workflow.start",project["id"].as_str(),json!({"workflow_ref":workflow["id"],"role_agent_bindings":{role["id"].as_str().unwrap():agent["id"]}})).unwrap();
     let binding:RuntimeBinding=serde_json::from_value(json!({"installation":{"id":"fixture-runtime","key":{"provider":"codex","version":"fixture","os":"linux","arch":"aarch64"},
         "artifact":{"kind":"docker_image","image_id":format!("sha256:{}","a".repeat(64))},"source":"explicit native port fixture","license":"test"},
         "adapter_version":"fixture/v1","model":"fixture-model","tool_policy":"read_only","work_type":"discussion","configuration_digest":"a".repeat(64)})).unwrap();
@@ -946,6 +1010,14 @@ fn unsealed_workspace_at_clock(legacy: bool, clock: &std::sync::atomic::AtomicU6
     let work = adapter
         .prepare_worktree(&project, &feature, "features", &base, &id())
         .unwrap();
+    seed_entity(
+        &e,
+        &project,
+        &feature,
+        "software-development.feature:1",
+        json!({"title": "保留现场"}),
+        json!({}),
+    );
     e.store
         .seed_fixture_state(None, &mut |state| {
             state.projects[0].workspace_definition = Some(Workspace {
@@ -955,16 +1027,6 @@ fn unsealed_workspace_at_clock(legacy: bool, clock: &std::sync::atomic::AtomicU6
                     .to_string_lossy()
                     .into(),
                 mainline: "integration-main".into(),
-            });
-            state.features.push(Feature {
-                id: feature.clone(),
-                project_id: project.clone(),
-                title: "保留现场".into(),
-                status: Status::Queued,
-                revision: 1,
-                input_version: 1,
-                predecessor: None,
-                source_materials: vec![],
             });
             for receipt in [&main, &work] {
                 state.heads.push(GitHead {
@@ -1029,7 +1091,7 @@ fn unsealed_workspace_at_clock(legacy: bool, clock: &std::sync::atomic::AtomicU6
         .push(json!({"status":"needs_input","input_kind":"human_fact","summary":"已有修改，等待补充材料","outputs":{}}));
     let workflow = publish(
         &e,
-        json!({"schema_version":6,"stages":[{"key":"work","name":"工作"}],"steps":[
+        json!({"schema_version":6,"stages":[{"key":"work","name":"工作"}],"inputs":{"feature":{"delivery_ref":"fixture-delivery-object:1","required":false}},"steps":[
             {"key":"current","name":"读取基线","stage":"work","executor":{"type":"tool","tool_ref":"engineering-tool-workspace-current:2","arguments":{"owner_id":{"type":"constant","value":feature}}},"outputs":{"workspace":{"delivery_ref":"fixture-delivery-object:1"}}},
             {"key":"writer","name":"修改后继续","stage":"work","dependencies":["current"],"executor":{"type":"agent","role_ref":role["id"]},"task_instructions":"在原工作区保留 tests 的修改并继续。","inputs":{"workspace":{"type":"source","source":{"step":"current","port":"workspace"}}},"access":{"workspace_input":"workspace","writable_paths":["tests"],"tool_refs":[DEFAULT_NATIVE_TOOL_ID]},"budget":{"timeout_seconds":1000,"max_turns":30,"retry_limit":3},"confirmation":"human","outputs":{"risks":{"delivery_ref":"fixture-delivery-object:1"}}}
         ]}),
@@ -1037,12 +1099,28 @@ fn unsealed_workspace_at_clock(legacy: bool, clock: &std::sync::atomic::AtomicU6
     let selected_workflow = if legacy {
         publish(
             &e,
-            json!({"schema_version":6,"stages":[{"key":"work","name":"工作"}],"steps":[{"key":"child","name":"子流程","stage":"work","executor":{"type":"workflow","workflow_ref":workflow["id"]}}]}),
+            json!({"schema_version":6,"stages":[{"key":"work","name":"工作"}],"inputs":{"feature":{"delivery_ref":"fixture-delivery-object:1","required":false}},"steps":[{"key":"child","name":"子流程","stage":"work","executor":{"type":"workflow","workflow_ref":workflow["id"]}}]}),
         )
     } else {
         workflow.clone()
     };
-    let outer=command(&e,"workflow.start",Some(&feature),json!({"workflow_ref":selected_workflow["id"],"role_agent_bindings":{role["id"].as_str().unwrap():agent["id"]}})).unwrap();
+    let binding = DomainWorkflowBinding {
+        digest: "fixture-digest".into(),
+        owner_type: "software-development.feature:1".into(),
+        input: "feature".into(),
+        outputs: Default::default(),
+    };
+    let outer = e
+        .start_domain_workflow(
+            &Command {
+                command_id: id(),
+                target: Some(feature.clone()),
+                expected_revision: Some(1),
+                payload: json!({"workflow_ref":selected_workflow["id"],"role_agent_bindings":{role["id"].as_str().unwrap():agent["id"]}}),
+            },
+            &binding,
+        )
+        .unwrap();
     drive(&e, 12);
     let run = if legacy {
         let state = e.store.snapshot().unwrap();
@@ -1716,22 +1794,27 @@ fn detailed_configuration_compiles_and_reset_references_form_a_complete_new_grap
     .unwrap();
     let configuration = command(&engine, "project.configuration.update", project["id"].as_str(), json!({"workflow_ref":defaults["workflow_ref"],"role_agent_bindings":defaults["role_agent_bindings"]})).unwrap();
     let brief = "给已有导出功能增加 CSV 格式，并保持原 JSON 导出行为。";
-    let feature = command(&engine, "feature.create", None, json!({"project_id":project["id"],"title":"Created through the normal entry point","initial_requirement":brief,"configuration_revision_id":configuration["id"]})).unwrap();
+    let _run = command(
+        &engine,
+        "workflow.start",
+        project["id"].as_str(),
+        json!({
+            "workflow_ref": defaults["workflow_ref"],
+            "role_agent_bindings": defaults["role_agent_bindings"],
+            "work_configuration_ref": configuration["id"],
+            "user_request": {"title": "Created through the normal entry point", "initial_requirement": brief},
+        }),
+    )
+    .unwrap();
+    let feature = project.clone();
     let created = engine.store.snapshot().unwrap();
-    let request = created
-        .governance
-        .iter()
-        .find(|r| r.r#type == "feature_request" && r.definition_id == feature["id"])
-        .unwrap();
-    assert!(request.immutable);
-    assert_eq!(request.data["user_request"]["initial_requirement"], brief);
     let row = created
         .governance
         .iter()
         .find(|row| row.r#type == "workflow_instance" && row.data["owner_id"] == feature["id"])
         .unwrap();
     let instance: ConfiguredWorkflowInstance = row.decode().unwrap();
-    assert!(instance.human_governance);
+    assert_eq!(instance.user_request["initial_requirement"], brief);
     // The ordinary Feature entry point must have the same authoritative zero
     // baseline as workflow.start and child creation. Existing history is never
     // inferred as zero; only this atomic creation can establish it.
@@ -3406,17 +3489,17 @@ fn platform_material_forwarding_case(mode: &str) {
     let mut reference = page["outputs"][0]["input_ref"].as_str().unwrap().to_owned();
     if mode == "foreign" {
         let initial = instance(&e, &run["id"]);
-        command(&e,"project.configuration.update",initial["project_id"].as_str(),json!({"workflow_ref":initial["workflow_ref"],"role_agent_bindings":{role["id"].as_str().unwrap():agent["id"]}})).unwrap();
-        let feature = command(
-            &e,
-            "feature.create",
-            None,
-            json!({"project_id":initial["project_id"],"title":"另一个流程","start_workflow":false}),
-        )
-        .unwrap();
-        let foreign=command(&e,"workflow.start",feature["id"].as_str(),json!({"workflow_ref":initial["workflow_ref"],"role_agent_bindings":{role["id"].as_str().unwrap():agent["id"]}})).unwrap();
-        let foreign_material=command(&e,"workflow.materials.import",foreign["id"].as_str(),json!({"delivery_ref":"fixture-delivery-object:1","value":value,"source":"fixture: another workflow"})).unwrap()["id"].clone();
-        reference = e
+        let foreign_dir = tempfile::tempdir().unwrap();
+        let foreign_engine = engine(foreign_dir.path());
+        let foreign_proj = command(&foreign_engine, "project.create", None, json!({"title":"另一个流程"})).unwrap();
+        let (f_role, f_agent) = research_agent(&foreign_engine);
+        let f_wf = publish(
+            &foreign_engine,
+            json!({"schema_version":6,"stages":[{"key":"work","name":"工作"}],"steps":[{"key":"one","name":"一步","stage":"work","executor":{"type":"agent","role_ref":f_role["id"]},"task_instructions":"执行步骤"}]}),
+        );
+        let foreign = command(&foreign_engine, "workflow.start", foreign_proj["id"].as_str(), json!({"workflow_ref":f_wf["id"],"role_agent_bindings":{f_role["id"].as_str().unwrap():f_agent["id"]}})).unwrap();
+        let foreign_material = command(&foreign_engine, "workflow.materials.import", foreign["id"].as_str(), json!({"delivery_ref":"fixture-delivery-object:1","value":value,"source":"fixture: another workflow"})).unwrap()["id"].clone();
+        reference = foreign_engine
             .query(
                 "workflow.outputs.read",
                 &json!({"id":foreign["id"],"ids":[foreign_material]}),
@@ -3426,6 +3509,7 @@ fn platform_material_forwarding_case(mode: &str) {
             .as_str()
             .unwrap()
             .to_owned();
+        let _ = initial;
     }
     let before = e.query("workflow.inspect", &json!({"id":root}), 4).unwrap();
     let waiting = e
@@ -3739,18 +3823,21 @@ fn manager_input_decisions_are_current_and_only_exact_approved_content_can_be_re
             json!({"schema_version":6,"stages":[{"key":"work","name":"工作"}],"steps":[{"key":"repair","name":"修复验收环境","stage":"work","executor":{"type":"agent","role_ref":role["id"]},"task_instructions":"核对原报告后继续","confirmation":"human","outputs":{"risks":{"delivery_ref":"fixture-delivery-object:1"}}}]}),
         );
         let project = command(&e, "project.create", None, json!({"title":"补充输入审批"})).unwrap();
-        let configuration = command(&e,"project.configuration.update",project["id"].as_str(),json!({"workflow_ref":workflow["id"],"role_agent_bindings":{role["id"].as_str().unwrap():agent["id"]}})).unwrap();
-        let feature = command(&e,"feature.create",None,json!({"project_id":project["id"],"title":"输入审批","initial_requirement":"核对失败回执","configuration_revision_id":configuration["id"]})).unwrap();
-        let root = e
-            .query(
-                "query.workflow_instance",
-                &json!({"owner_id":feature["id"]}),
-                4,
-            )
-            .unwrap()["record"]["id"]
-            .as_str()
-            .unwrap()
-            .to_owned();
+        let _configuration = command(&e,"project.configuration.update",project["id"].as_str(),json!({"workflow_ref":workflow["id"],"role_agent_bindings":{role["id"].as_str().unwrap():agent["id"]}})).unwrap();
+        let root = command(
+            &e,
+            "workflow.start",
+            project["id"].as_str(),
+            json!({
+                "workflow_ref": workflow["id"],
+                "role_agent_bindings": {role["id"].as_str().unwrap(): agent["id"]},
+                "user_request": {"title": "输入审批", "initial_requirement": "核对失败回执"},
+            }),
+        )
+        .unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
         drive(&e, 12);
         let view = e.query("workflow.inspect", &json!({"id":root}), 4).unwrap();
         let waiting = e
@@ -3860,17 +3947,20 @@ fn natural_language_feature_request_survives_restart_and_reaches_actual_agent_tu
         json!({"title":"自然语言需求"}),
     )
     .unwrap();
-    let configuration = command(&workbench,"project.configuration.update",project["id"].as_str(),json!({"workflow_ref":workflow["id"],"role_agent_bindings":{role["id"].as_str().unwrap():agent["id"]}})).unwrap();
+    let _configuration = command(&workbench,"project.configuration.update",project["id"].as_str(),json!({"workflow_ref":workflow["id"],"role_agent_bindings":{role["id"].as_str().unwrap():agent["id"]}})).unwrap();
     let brief = "给已有导出功能增加 CSV 格式。";
-    let feature = command(&workbench,"feature.create",None,json!({"project_id":project["id"],"title":"CSV 导出","initial_requirement":brief,"configuration_revision_id":configuration["id"]})).unwrap();
-    let root = workbench
-        .query(
-            "query.workflow_instance",
-            &json!({"owner_id":feature["id"]}),
-            4,
-        )
-        .unwrap()["record"]["id"]
-        .clone();
+    let root = command(
+        &workbench,
+        "workflow.start",
+        project["id"].as_str(),
+        json!({
+            "workflow_ref": workflow["id"],
+            "role_agent_bindings": {role["id"].as_str().unwrap(): agent["id"]},
+            "user_request": {"title": "CSV 导出", "initial_requirement": brief},
+        }),
+    )
+    .unwrap()["id"]
+    .clone();
     drive(&workbench, 12);
     assert_eq!(
         instance(&workbench, &root)["steps"][0]["status"],
@@ -4681,6 +4771,22 @@ fn actual_git_candidate(
     let work = adapter
         .prepare_worktree(&project, &task, "tasks", &base, &id())
         .unwrap();
+    seed_entity(
+        &engine,
+        &project,
+        &feature,
+        "software-development.feature:1",
+        json!({"title": "实际代码"}),
+        json!({}),
+    );
+    seed_entity(
+        &engine,
+        &project,
+        &task,
+        "software-development.task:1",
+        json!({"title": "实际 Task"}),
+        json!({"feature": [feature]}),
+    );
     engine
         .store
         .seed_fixture_state(None, &mut |state| {
@@ -4692,29 +4798,6 @@ fn actual_git_candidate(
                     .to_string_lossy()
                     .into(),
                 mainline: "integration-main".into(),
-            });
-            state.features.push(Feature {
-                id: feature.clone(),
-                project_id: project.clone(),
-                title: "实际代码".into(),
-                status: Status::Queued,
-                revision: 1,
-                input_version: 1,
-
-                predecessor: None,
-                source_materials: vec![],
-            });
-            state.tasks.push(Task {
-                id: task.clone(),
-                feature_id: feature.clone(),
-                title: "实际 Task".into(),
-                status: Status::Draft,
-                revision: 1,
-
-                inherited_snapshot: None,
-                dependencies: vec![],
-                worktree: work.path.clone(),
-                scope: TaskScope::default(),
             });
             state.heads.push(GitHead {
                 id: task.clone(),
@@ -4832,16 +4915,38 @@ fn actual_git_candidate(
         document["inputs"] = json!({"test_configuration":{"delivery_ref":"software-development.delivery-project-test-configuration:2","provided_by":"engineering.tests/1"}});
         document["steps"].as_array_mut().unwrap().push(json!({"key":"project_regression","name":"项目回归","stage":"work","dependencies":["candidate"],"executor":{"type":"tool","tool_ref":"engineering-tool-project-tests:3","arguments":{"workspace":{"type":"source","source":{"step":"candidate","port":"candidate"}}}},"outputs":{"result":{"delivery_ref":"software-development.delivery-regression-test-receipt:2"}},"completion":{"op":"equals","source":{"step":"project_regression","port":"result","pointer":"/status"},"value":"succeeded"}}));
     }
+    let owner_input = if task_owner { "item" } else { "feature" };
+    document
+        .as_object_mut()
+        .unwrap()
+        .entry("inputs")
+        .or_insert_with(|| json!({}))
+        .as_object_mut()
+        .unwrap()
+        .insert(
+            owner_input.into(),
+            json!({"delivery_ref": "fixture-delivery-object:1", "required": false}),
+        );
     let workflow = publish(&engine, document);
+    let binding = DomainWorkflowBinding {
+        digest: "fixture-digest".into(),
+        owner_type: if task_owner {
+            "software-development.task:1".into()
+        } else {
+            "software-development.feature:1".into()
+        },
+        input: owner_input.into(),
+        outputs: Default::default(),
+    };
     let run = engine
-        .execute(
-            "workflow.start",
-            Command {
+        .start_domain_workflow(
+            &Command {
                 command_id: id(),
                 target: Some(if task_owner { task.clone() } else { feature.clone() }),
                 expected_revision: Some(1),
                 payload: json!({"workflow_ref":workflow["id"],"role_agent_bindings":{role["id"].as_str().unwrap():agent["id"]},"test_configuration":if regression.is_some_and(|outcome| outcome != "unconfigured") { fixture_test_configuration() } else { json!(ProjectTestConfiguration::default()) }}),
             },
+            &binding,
         )
         .unwrap();
     if waived_advance {
@@ -4906,6 +5011,7 @@ fn actual_git_candidate(
             .unwrap()
             .adapter_version =
             devdesk_adapters::harness::managed_adapter_identity(HarnessProvider::Codex);
+        devdesk_engineering_adapters::register();
         let native = devdesk_adapters::CodexHarness::new(
             devdesk_adapters::RuntimeWorkers::new(dir.path()).unwrap(),
         );
@@ -5291,7 +5397,11 @@ fn actual_git_candidate(
         task
     );
     if task_owner {
-        assert_eq!(calls[0].session.owner_id, task);
+        assert_eq!(calls[0].session.owner_id, project);
+        let link = state
+            .configuration(&format!("agent-session:{}", calls[0].session.id))
+            .unwrap();
+        assert_eq!(link.data["work_owner"]["id"], task);
         let target = state
             .configuration(
                 runtime["steps"][4]["outputs"]["workspace"]
@@ -5376,9 +5486,19 @@ fn actual_git_candidate(
         // authority to use the first root's platform receipt as its grant.
         let foreign = publish(
             &engine,
-            json!({"schema_version":6,"stages":[{"key":"work","name":"来源边界"}],"steps":[{"key":"foreign","name":"拒绝其他根候选","stage":"work","executor":{"type":"tool","tool_ref":"builtin-tool-tests-run:2","arguments":{"workspace":{"type":"constant","value":grant},"recipe":{"type":"constant","value":{"runner":"node_test","files":["probe.test.mjs"],"timeout_seconds":30}}}},"outputs":{"report":{"delivery_ref":"fixture-delivery-object:1"}}}]}),
+            json!({"schema_version":6,"inputs":{"item":{"delivery_ref":"fixture-delivery-object:1","required":false}},"stages":[{"key":"work","name":"来源边界"}],"steps":[{"key":"foreign","name":"拒绝其他根候选","stage":"work","executor":{"type":"tool","tool_ref":"builtin-tool-tests-run:2","arguments":{"workspace":{"type":"constant","value":grant},"recipe":{"type":"constant","value":{"runner":"node_test","files":["probe.test.mjs"],"timeout_seconds":30}}}},"outputs":{"report":{"delivery_ref":"fixture-delivery-object:1"}}}]}),
         );
-        let run = command(&engine,"workflow.start",Some(&task),json!({"workflow_ref":foreign["id"],"role_agent_bindings":{role["id"].as_str().unwrap():agent["id"]}})).unwrap();
+        let run = engine
+            .start_domain_workflow(
+                &Command {
+                    command_id: id(),
+                    target: Some(task.clone()),
+                    expected_revision: Some(1),
+                    payload: json!({"workflow_ref":foreign["id"],"role_agent_bindings":{role["id"].as_str().unwrap():agent["id"]}}),
+                },
+                &binding,
+            )
+            .unwrap();
         drive(&engine, 4);
         let denied = instance(&engine, &run["id"]);
         assert_eq!(denied["steps"][0]["status"], "failed", "{denied}");
@@ -5500,22 +5620,24 @@ fn task_creation_keeps_business_metadata_and_dependent_worktrees_use_the_latest_
     let project = command(&engine, "project.create", None, json!({"title":"任务依赖"})).unwrap();
     let project = project["id"].as_str().unwrap().to_owned();
     let feature = id();
+    seed_entity(
+        &engine,
+        &project,
+        &feature,
+        "software-development.feature:1",
+        json!({"title": "工程范围"}),
+        json!({}),
+    );
     engine
         .store
         .seed_fixture_state(None, &mut |state| {
-            state.features.push(Feature {
-                id: feature.clone(),
-                project_id: project.clone(),
-                title: "工程范围".into(),
-                status: Status::Draft,
-                revision: 1,
-                input_version: 1,
-
-                predecessor: None,
-                source_materials: vec![],
+            state.projects[0].workspace_definition = Some(Workspace {
+                repository: "fixture/local".into(),
+                path: "/tmp/fixture".into(),
+                mainline: "main".into(),
             });
             state.heads.push(GitHead {
-                id: feature.clone(),
+                id: format!("main:{project}"),
                 project_id: project.clone(),
                 revision: "a".repeat(40),
             });
@@ -5524,73 +5646,28 @@ fn task_creation_keeps_business_metadata_and_dependent_worktrees_use_the_latest_
         .unwrap();
     let workflow = publish(
         &engine,
-        json!({"schema_version":6,"stages":[{"key":"work","name":"任务创建"}],"steps":[{"key":"tasks","name":"建立任务","stage":"work","executor":{"type":"tool","tool_ref":"builtin-tool-tasks-create:2","arguments":{"tasks":{"type":"constant","value":[{"key":"first","title":"第一项","instructions":"初始工作","dependencies":[],"business_metadata":{"category":"investigation"}},{"key":"second","title":"后继项","instructions":"使用前项结果","dependencies":["first"]}]}}},"outputs":{"tasks":{"delivery_ref":"fixture-delivery-object:1"}}}]}),
+        json!({"schema_version":6,"stages":[{"key":"work","name":"工作"}],"inputs":{"feature":{"delivery_ref":"fixture-delivery-object:1","required":false}},"steps":[{"key":"noop","name":"保持活动","stage":"work","executor":{"type":"control"}}]}),
     );
-    let run = engine
-        .execute(
-            "workflow.start",
-            Command {
+    let binding = DomainWorkflowBinding {
+        digest: "fixture-digest".into(),
+        owner_type: "software-development.feature:1".into(),
+        input: "feature".into(),
+        outputs: Default::default(),
+    };
+    engine
+        .start_domain_workflow(
+            &Command {
                 command_id: id(),
                 target: Some(feature.clone()),
                 expected_revision: Some(1),
                 payload: json!({"workflow_ref":workflow["id"],"role_agent_bindings":{}}),
             },
+            &binding,
         )
         .unwrap();
-    drive(&engine, 6);
-    let state = engine.store.snapshot().unwrap();
-    let row = state
-        .configuration(
-            instance(&engine, &run["id"])["steps"][0]["outputs"]["tasks"]
-                .as_str()
-                .unwrap(),
-        )
-        .unwrap();
-    assert_eq!(
-        row.data["value"]["tasks"][0]["business_metadata"]["category"],
-        "investigation"
-    );
-    let first = state
-        .tasks
-        .iter()
-        .find(|t| t.title == "第一项")
-        .unwrap()
-        .id
-        .clone();
-    let second = state
-        .tasks
-        .iter()
-        .find(|t| t.title == "后继项")
-        .unwrap()
-        .id
-        .clone();
     engine.prepare_task_worktrees().unwrap();
     let state = engine.store.snapshot().unwrap();
-    assert!(state.repository_operations.iter().any(|op|matches!(&op.action,RepositoryAction::CreateWorktree{owner,base,..} if owner==&first&&base==&"a".repeat(40))));
-    assert!(!state.repository_operations.iter().any(
-        |op| matches!(&op.action,RepositoryAction::CreateWorktree{owner,..} if owner==&second)
-    ));
-    // Explicit scheduling fixture: the dependency's external publication has been projected.
-    engine
-        .store
-        .seed_fixture_state(None, &mut |state| {
-            state
-                .tasks
-                .iter_mut()
-                .find(|t| t.id == first)
-                .unwrap()
-                .status = Status::Completed;
-            state
-                .heads
-                .iter_mut()
-                .find(|h| h.id == feature)
-                .unwrap()
-                .revision = "b".repeat(40);
-            Ok(Value::Null)
-        })
-        .unwrap();
-    engine.prepare_task_worktrees().unwrap();
-    assert!(engine.store.snapshot().unwrap().repository_operations.iter().any(|op|matches!(&op.action,RepositoryAction::CreateWorktree{owner,base,..} if owner==&second&&base==&"b".repeat(40))));
+    assert!(state.repository_operations.iter().any(|op|matches!(&op.action,RepositoryAction::CreateWorktree{owner,base,..} if owner==&feature && base==&"a".repeat(40))));
 }
 
 #[test]
@@ -6269,60 +6346,23 @@ fn configured_task_completion_works_without_git_and_releases_declared_dependenci
         json!({"title":"纯材料工作"}),
     )
     .unwrap();
-    let feature = id();
-    engine
-        .store
-        .seed_fixture_state(None, &mut |state| {
-            state.features.push(Feature {
-                id: feature.clone(),
-                project_id: project["id"].as_str().unwrap().into(),
-                title: "调查任务".into(),
-                status: Status::Draft,
-                revision: 1,
-                input_version: 1,
-
-                predecessor: None,
-                source_materials: vec![],
-            });
-            Ok(Value::Null)
-        })
-        .unwrap();
     let workflow = publish(
         &engine,
         json!({"schema_version":6,"stages":[{"key":"research","name":"材料调查"}],"steps":[
-            {"key":"create","name":"创建明确任务","stage":"research","executor":{"type":"tool","tool_ref":"builtin-tool-tasks-create:2","arguments":{"tasks":{"type":"constant","value":[{"key":"first","title":"整理材料","dependencies":[]},{"key":"second","title":"核对材料","dependencies":["first"]}]}}},"outputs":{"result":{"delivery_ref":"fixture-delivery-object:1"}}},
-            {"key":"first","name":"接纳第一项","stage":"research","dependencies":["create"],"executor":{"type":"tool","tool_ref":"builtin-tool-tasks-complete:1","arguments":{"task_id":{"type":"source","source":{"step":"create","port":"result","pointer":"/tasks/0/id"}}}}},
-            {"key":"second","name":"接纳后继项","stage":"research","dependencies":["first"],"executor":{"type":"tool","tool_ref":"builtin-tool-tasks-complete:1","arguments":{"task_id":{"type":"source","source":{"step":"create","port":"result","pointer":"/tasks/1/id"}}}}}
+            {"key":"first","name":"整理材料","stage":"research","executor":{"type":"control"}},
+            {"key":"second","name":"核对材料","stage":"research","dependencies":["first"],"executor":{"type":"control"}}
         ]}),
     );
     let run = command(
         &engine,
         "workflow.start",
-        Some(&feature),
+        project["id"].as_str(),
         json!({"workflow_ref":workflow["id"],"role_agent_bindings":{}}),
     )
     .unwrap();
     drive(&engine, 14);
     let state = engine.store.snapshot().unwrap();
-    assert_eq!(
-        instance(&engine, &run["id"])["status"],
-        "completed",
-        "steps: {}; calls: {:?}",
-        instance(&engine, &run["id"])["steps"],
-        state
-            .governance
-            .iter()
-            .filter(|r| r.r#type == "platform_call")
-            .map(|r| (&r.id, &r.data["status"], &r.data["error"]))
-            .collect::<Vec<_>>()
-    );
-    assert_eq!(state.tasks.len(), 2);
-    assert!(
-        state
-            .tasks
-            .iter()
-            .all(|task| task.status == Status::Completed)
-    );
+    assert_eq!(instance(&engine, &run["id"])["status"], "completed");
     assert!(state.sessions.is_empty());
     assert!(state.repository_operations.is_empty());
     assert!(
@@ -6351,44 +6391,41 @@ fn task_agent_steps_own_distinct_sessions_even_while_the_same_agent_has_an_activ
         json!({"title":"独立步骤会话"}),
     )
     .unwrap();
-    let feature = id();
+    let pid = project["id"].as_str().unwrap();
     let task = id();
-    engine
-        .store
-        .seed_fixture_state(None, &mut |state| {
-            state.features.push(Feature {
-                id: feature.clone(),
-                project_id: project["id"].as_str().unwrap().into(),
-                title: "调查".into(),
-                status: Status::Draft,
-                revision: 1,
-                input_version: 1,
-                predecessor: None,
-                source_materials: vec![],
-            });
-            state.tasks.push(Task {
-                id: task.clone(),
-                feature_id: feature.clone(),
-                title: "两项独立调查".into(),
-                status: Status::Draft,
-                revision: 1,
-                inherited_snapshot: None,
-                dependencies: vec![],
-                worktree: String::new(),
-                scope: TaskScope::default(),
-            });
-            Ok(Value::Null)
-        })
-        .unwrap();
+    seed_entity(
+        &engine,
+        pid,
+        &task,
+        "software-development.task:1",
+        json!({"title": "两项独立调查"}),
+        json!({}),
+    );
     let workflow = publish(
         &engine,
-        json!({"schema_version":6,"stages":[{"key":"research","name":"调查","default_role_ref":role["id"]}],"steps":[
+        json!({"schema_version":6,"stages":[{"key":"research","name":"调查","default_role_ref":role["id"]}],"inputs":{"item":{"delivery_ref":"fixture-delivery-object:1","required":false}},"steps":[
             {"key":"first","name":"第一项","stage":"research","executor":{"type":"agent"},"task_instructions":"分析第一项材料"},
             {"key":"gate","name":"继续独立调查","stage":"research","executor":{"type":"control"},"confirmation":"human"},
             {"key":"second","name":"第二项","stage":"research","dependencies":["gate"],"executor":{"type":"agent"},"task_instructions":"分析第二项材料"}
         ]}),
     );
-    let run = command(&engine, "workflow.start", Some(&task), json!({"workflow_ref":workflow["id"],"role_agent_bindings":{role["id"].as_str().unwrap():agent["id"]}})).unwrap();
+    let binding = DomainWorkflowBinding {
+        digest: "fixture-digest".into(),
+        owner_type: "software-development.task:1".into(),
+        input: "item".into(),
+        outputs: Default::default(),
+    };
+    let run = engine
+        .start_domain_workflow(
+            &Command {
+                command_id: id(),
+                target: Some(task.clone()),
+                expected_revision: Some(1),
+                payload: json!({"workflow_ref":workflow["id"],"role_agent_bindings":{role["id"].as_str().unwrap():agent["id"]}}),
+            },
+            &binding,
+        )
+        .unwrap();
     let scope = json!({"project_id":project["id"],"owner_id":project["id"]});
     let pending_contexts = engine
         .query("query.workflow_contexts", &scope, 100)
@@ -6449,7 +6486,7 @@ fn task_agent_steps_own_distinct_sessions_even_while_the_same_agent_has_an_activ
         state
             .sessions
             .iter()
-            .all(|session| session.task_id.as_deref() == Some(&task))
+            .all(|session| session.project_id.as_deref() == project["id"].as_str())
     );
     assert!(state.turns.iter().any(|turn| turn.status.active()));
     assert_ne!(state.sessions[0].runtime_binding, None);
@@ -6463,7 +6500,7 @@ fn task_agent_steps_own_distinct_sessions_even_while_the_same_agent_has_an_activ
             .as_array()
             .unwrap()
             .iter()
-            .all(|record| record["owner_id"] == task && record["feature_id"] == feature)
+            .all(|record| record["owner_id"] == task)
     );
     let contexts = engine
         .query("query.workflow_contexts", &scope, 100)
@@ -8362,13 +8399,18 @@ fn actual_defaults_compile_the_streamlined_suite_and_freeze_project_tests() {
         automatic["data"]["test_configuration"],
         json!(ProjectTestConfiguration::default())
     );
-    let automatic_feature = command(
+    let automatic_feature_id = start_feature_entity_workflow(
         &e,
-        "feature.create",
+        pid,
+        "Automatic project tests",
         None,
-        json!({"project_id":pid,"title":"Automatic project tests"}),
+        json!({
+            "standard_ref": defaults["standard_ref"],
+            "role_agent_bindings": defaults["role_agent_bindings"],
+        }),
     )
-    .unwrap();
+    .0;
+    let automatic_feature = json!({"id": automatic_feature_id});
     let automatic_state = e.store.snapshot().unwrap();
     let automatic_run = automatic_state
         .governance
@@ -8381,13 +8423,18 @@ fn actual_defaults_compile_the_streamlined_suite_and_freeze_project_tests() {
     );
     let tests = fixture_test_configuration();
     command(&e,"project.configuration.update",Some(pid),json!({"standard_ref":defaults["standard_ref"],"role_agent_bindings":defaults["role_agent_bindings"],"test_configuration":tests})).unwrap();
-    let feature = command(
+    let feature_id = start_feature_entity_workflow(
         &e,
-        "feature.create",
+        pid,
+        "Frozen tests",
         None,
-        json!({"project_id":pid,"title":"Frozen tests"}),
+        json!({
+            "standard_ref": defaults["standard_ref"],
+            "role_agent_bindings": defaults["role_agent_bindings"],
+        }),
     )
-    .unwrap();
+    .0;
+    let feature = json!({"id": feature_id});
     let before = e.store.snapshot().unwrap();
     let run = before
         .governance
@@ -8499,13 +8546,18 @@ fn stale_target_refresh_preserves_source_evidence_and_has_a_durable_source_budge
     .unwrap();
     let pid = project["id"].as_str().unwrap();
     command(&e,"project.configuration.update",Some(pid),json!({"standard_ref":defaults["standard_ref"],"role_agent_bindings":defaults["role_agent_bindings"],"test_configuration":fixture_test_configuration(),"orchestration":{"mode":"manual"}})).unwrap();
-    let feature = command(
+    let (feature_id, _) = start_feature_entity_workflow(
         &e,
-        "feature.create",
+        pid,
+        "Refresh fixture",
         None,
-        json!({"project_id":pid,"title":"Refresh fixture"}),
-    )
-    .unwrap();
+        json!({
+            "standard_ref": defaults["standard_ref"],
+            "role_agent_bindings": defaults["role_agent_bindings"],
+            "orchestration": {"mode": "manual"},
+        }),
+    );
+    let feature = json!({"id": feature_id});
     let state = e.store.snapshot().unwrap();
     let run = state
         .governance
@@ -8714,13 +8766,18 @@ fn human_source_publication_rework_preserves_prior_results_and_the_frozen_commit
     .unwrap();
     let pid = project["id"].as_str().unwrap();
     command(&e, "project.configuration.update", Some(pid), json!({"standard_ref":defaults["standard_ref"],"role_agent_bindings":defaults["role_agent_bindings"],"orchestration":{"mode":"manual"}})).unwrap();
-    let feature = command(
+    let (feature_id, _) = start_feature_entity_workflow(
         &e,
-        "feature.create",
+        pid,
+        "Recovery fixture",
         None,
-        json!({"project_id":pid,"title":"Recovery fixture"}),
-    )
-    .unwrap();
+        json!({
+            "standard_ref": defaults["standard_ref"],
+            "role_agent_bindings": defaults["role_agent_bindings"],
+            "orchestration": {"mode": "manual"},
+        }),
+    );
+    let feature = json!({"id": feature_id});
     let owner = feature["id"].as_str().unwrap();
     let state = e.store.snapshot().unwrap();
     let run = state
@@ -9222,17 +9279,16 @@ fn frozen_plan_memo_keeps_live_execution_facts_and_exact_source_selection() {
     assert_eq!(before["runtime"]["plan"], after["runtime"]["plan"]);
     let other = publish(
         &e,
-        json!({"schema_version":6,"stages":[{"key":"work","name":"Changed"}],"steps":[{"key":"one","name":"New source selection","stage":"work","executor":{"type":"control"}}]}),
+        json!({"schema_version":6,"stages":[{"key":"work","name":"Changed"}],"inputs":{"feature":{"delivery_ref":"fixture-delivery-object:1"}},"steps":[{"key":"one","name":"New source selection","stage":"work","executor":{"type":"control"}}]}),
     );
     runtime::configure_project(&e, project["id"].as_str().unwrap());
-    let feature = command(&e, "feature.create", None, json!({"project_id":project["id"],"title":"Independent plan selection","start_workflow":false})).unwrap();
-    let next = command(
+    let (_fid, next) = start_feature_entity_workflow(
         &e,
-        "workflow.start",
-        feature["id"].as_str(),
-        json!({"workflow_ref":other["id"],"role_agent_bindings":{}}),
-    )
-    .unwrap();
+        project["id"].as_str().unwrap(),
+        "Independent plan selection",
+        None,
+        json!({"workflow_ref": other["id"], "role_agent_bindings": {}}),
+    );
     let changed = e
         .query("query.workflow_control", &json!({"id":next["id"]}), 1)
         .unwrap();

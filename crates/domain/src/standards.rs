@@ -21,17 +21,12 @@ impl ConfiguredStandard {
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum WorkReference {
     Project { id: Id },
-    Feature { id: Id },
-    Task { id: Id },
     Entity { id: Id, project: Id },
 }
 impl WorkReference {
     pub fn id(&self) -> &str {
         match self {
-            Self::Project { id }
-            | Self::Feature { id }
-            | Self::Task { id }
-            | Self::Entity { id, .. } => id,
+            Self::Project { id } | Self::Entity { id, .. } => id,
         }
     }
     pub fn scope(&self, state: &EngineeringState) -> Result<Scope> {
@@ -39,15 +34,6 @@ impl WorkReference {
             Self::Project { id } => {
                 require(state.projects.iter().any(|p| &p.id == id), "Project 不存在")?;
                 Ok(Scope::project(id))
-            }
-            Self::Feature { id } => {
-                let f = state.feature(id)?;
-                Ok(Scope::feature(&f.project_id, &f.id))
-            }
-            Self::Task { id } => {
-                let t = state.task(id)?;
-                let f = state.feature(&t.feature_id)?;
-                Ok(Scope::feature(&f.project_id, &f.id))
             }
             Self::Entity { project, .. } => {
                 require(
@@ -63,10 +49,6 @@ impl WorkReference {
 pub fn work_reference(state: &EngineeringState, owner: &str) -> Result<WorkReference> {
     if state.projects.iter().any(|r| r.id == owner) {
         Ok(WorkReference::Project { id: owner.into() })
-    } else if state.features.iter().any(|r| r.id == owner) {
-        Ok(WorkReference::Feature { id: owner.into() })
-    } else if state.tasks.iter().any(|r| r.id == owner) {
-        Ok(WorkReference::Task { id: owner.into() })
     } else if let Some(project) = state.projects.iter().find(|project| {
         let key = domain_entity_key(&project.id, owner);
         state.governance.iter().any(|row| {
@@ -353,7 +335,7 @@ pub fn standard_snapshot(
         source.r#type == "standard" && source.immutable,
         "需要不可变 Standard 修订",
     )?;
-    require(!source.scope.is_feature(), "Standard 不具有 Feature 归属")?;
+    let _ = &source.scope;
     if !source.scope.visible_from(scope) {
         return Err(err("source_scope_violation", "Standard 源不可见"));
     }

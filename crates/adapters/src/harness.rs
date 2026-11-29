@@ -2111,8 +2111,6 @@ fn prompt_snapshot_preserves_handoffs_but_reuses_only_the_same_provider_history(
     let mut snapshot = Snapshot {
         id: "snapshot".into(),
         project_id: Some("project".into()),
-        feature_id: None,
-        task_id: None,
         kind: "conversation_input".into(),
         content: json!({
             "source_session":"session",

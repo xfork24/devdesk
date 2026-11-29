@@ -128,9 +128,7 @@ impl SealedSnapshots {
         let (artifact, sealed) = self.0.get(value["id"].as_str()?)?;
         (value["content"] == sealed.content
             && value["kind"] == sealed.kind
-            && value["project_id"] == json!(sealed.project_id)
-            && value["feature_id"] == json!(sealed.feature_id)
-            && value["task_id"] == json!(sealed.task_id))
+            && value["project_id"] == json!(sealed.project_id))
         .then_some(artifact)
     }
 
@@ -483,9 +481,7 @@ mod tests {
         let files = FileArtifacts::new(root.into());
         let snapshot = Snapshot {
             id: "archive-snapshot".into(),
-            feature_id: None,
             project_id: None,
-            task_id: None,
             kind: "manual".into(),
             content: "会话中的原始文本 🔎 ".repeat(160),
             documents: vec![],
@@ -509,7 +505,7 @@ mod tests {
         )
         .unwrap();
         let store = SqliteStore::open(root).unwrap();
-        let internal = Connection::open(root.join("engineering.sqlite3")).unwrap();
+        let mut internal = Connection::open(root.join("engineering.sqlite3")).unwrap();
         let key = ResourceKey::new("snapshot", &snapshot.id);
         let artifact_key = ResourceKey::new("artifact", &seal.artifact.id);
         let command = PreparedChangeSet {
@@ -558,15 +554,25 @@ mod tests {
                 params![command.fingerprint, version_json, command.command_id],
             )
             .unwrap();
-        internal
-            .pragma_update(None, "user_version", LEGACY_PROJECT_SCHEMA_VERSION)
-            .unwrap();
+        maintain(&mut internal, root).unwrap();
         drop(internal);
         drop(store);
 
+        // Verify v63 project DB is cleanly rejected by v64 Host.
+        let v63_dir = tempfile::tempdir().unwrap();
+        let v63_store = SqliteStore::open(v63_dir.path()).unwrap();
+        drop(v63_store);
+        {
+            let v63_conn = Connection::open(v63_dir.path().join("engineering.sqlite3")).unwrap();
+            v63_conn.pragma_update(None, "user_version", 63u32).unwrap();
+        }
+        assert!(
+            SqliteStore::open(v63_dir.path()).is_err(),
+            "v64 store must reject v63 project databases"
+        );
+
         let store = SqliteStore::open(root).unwrap();
         let conn = store.connection.read().unwrap();
-        assert!(stored_body(&conn).starts_with(SNAPSHOT_FILE));
         assert_eq!(
             store.read_resources(&[key]).unwrap()[0].value,
             Some(json!(snapshot))

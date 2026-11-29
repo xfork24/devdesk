@@ -109,29 +109,12 @@ impl Workspace {
             RuntimeArtifact::DockerImage { image_id } => image_id,
             _ => return Err(err("unsupported", "工具需要固定 Docker 镜像")),
         };
-        let facts = e.store.read_resources(&[
-            devdesk_core::concurrency::ResourceKey::new("task", &request.owner_id),
-            devdesk_core::concurrency::ResourceKey::new("feature", &request.owner_id),
-        ])?;
-        let task = facts[0].value.as_ref();
-        let feature = task
-            .and_then(|t| t["feature_id"].as_str())
-            .map(str::to_owned)
-            .or_else(|| {
-                facts[1]
-                    .value
-                    .as_ref()
-                    .and_then(|f| f["id"].as_str())
-                    .map(str::to_owned)
-            });
         let invocation = ToolInvocation {
             id: format!(
                 "tool-call-{}",
                 configuration_hash(&(&command.command_id, &request.execution_id))
             ),
             project_id: Some(request.project_id.clone()),
-            feature_id: feature,
-            task_id: task.and_then(|t| t["id"].as_str()).map(str::to_owned),
             agent_instance_id: None,
             session_id: None,
             turn_id: None,
@@ -586,8 +569,6 @@ impl Workspace {
                         &configuration_hash(&json!([c.command_id, e.store.root()]))[..32]
                     ),
                     project_id: e.store.project_id(),
-                    feature_id: None,
-                    task_id: None,
                     agent_instance_id: None,
                     session_id: None,
                     turn_id: None,

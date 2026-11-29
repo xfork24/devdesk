@@ -380,10 +380,11 @@ mod envelope_tests {
             );
         }
         let project: Scope = serde_json::from_value(json!("project:p")).unwrap();
-        let feature: Scope = serde_json::from_value(json!("feature:p:f")).unwrap();
-        assert!(project.visible_from(&feature));
-        assert!(!feature.visible_from(&project));
-        assert!(!project.visible_from(&Scope::feature("other", "f")));
-        assert_eq!(feature.project_id(), Some("p"));
+        let other: Scope = serde_json::from_value(json!("project:other")).unwrap();
+        assert!(Scope::global().visible_from(&project));
+        assert!(project.visible_from(&project));
+        assert!(!project.visible_from(&other));
+        assert!(serde_json::from_value::<Scope>(json!("feature:p:f")).is_err());
+        assert_eq!(project.project_id(), Some("p"));
     }
 }

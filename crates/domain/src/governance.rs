@@ -3,7 +3,7 @@ use crate::*;
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
 
-/// Hierarchical scope locator: `global`, `project:<id>` or `feature:<pid>:<fid>`.
+/// Hierarchical scope locator: `global` or `project:<id>`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(transparent)]
 pub struct Scope(pub String);
@@ -23,12 +23,11 @@ impl<'de> Deserialize<'de> for Scope {
         let valid = match parts.as_slice() {
             ["global"] => true,
             ["project", project] => valid_id(project),
-            ["feature", project, feature] => valid_id(project) && valid_id(feature),
             _ => false,
         };
         if !valid {
             return Err(serde::de::Error::custom(
-                "Scope 必须为 global、project:<id> 或 feature:<pid>:<fid>",
+                "Scope 必须为 global 或 project:<id>",
             ));
         }
         Ok(Self(value))
@@ -41,41 +40,20 @@ impl Scope {
     pub fn project(project_id: impl Into<String>) -> Self {
         Self(format!("project:{}", project_id.into()))
     }
-    pub fn feature(project_id: impl Into<String>, feature_id: impl Into<String>) -> Self {
-        Self(format!(
-            "feature:{}:{}",
-            project_id.into(),
-            feature_id.into()
-        ))
-    }
     pub fn is_global(&self) -> bool {
         self.0 == "global"
     }
-    pub fn is_feature(&self) -> bool {
-        self.0.starts_with("feature:")
-    }
-    /// Owning project for project and feature scopes.
+    /// Owning project for project scopes.
     pub fn project_id(&self) -> Option<&str> {
-        let rest = self
-            .0
-            .strip_prefix("project:")
-            .or_else(|| self.0.strip_prefix("feature:"))?;
-        rest.split(':').next()
+        self.0.strip_prefix("project:")
     }
     pub fn visible_from(&self, target: &Self) -> bool {
         if self.is_global() {
             return true;
         }
-        if let Some(feature) = self.0.strip_prefix("feature:") {
-            return target.0.strip_prefix("feature:") == Some(feature);
-        }
-        self.0.strip_prefix("project:").is_some_and(|project| {
-            target.0.strip_prefix("project:") == Some(project)
-                || target
-                    .0
-                    .strip_prefix("feature:")
-                    .is_some_and(|f| f.split(':').next() == Some(project))
-        })
+        self.0
+            .strip_prefix("project:")
+            .is_some_and(|project| target.0.strip_prefix("project:") == Some(project))
     }
 }
 pub fn configuration_hash<T: Serialize>(value: &T) -> String {
@@ -412,7 +390,6 @@ impl EngineeringState {
                 }
             }
             if r.r#type == "standard" {
-                require(!r.scope.is_feature(), "Standard 不具有 Feature 归属")?;
                 r.decode::<ConfiguredStandard>()?.validate()?;
                 if !before.governance.iter().any(|old| old.id == r.id) {
                     standard_snapshot(self, &r.id, &r.scope)?;

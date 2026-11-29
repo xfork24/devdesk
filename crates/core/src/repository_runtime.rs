@@ -134,12 +134,6 @@ impl Engine {
                 flags["connect_exists"] == false,
                 "仓库登记已有原操作，请核对原操作",
             )?;
-            let features = one(self.store.as_ref(), "project_features_empty", target)?;
-            require(
-                features.value.as_ref().is_some_and(|v| v["empty"] == true),
-                "已有 Feature 的项目不能切换仓库",
-            )?;
-            commit.witness([version(&features)])?;
             let repository = text(&c.payload, "repository")?;
             let parts = repository.split('/').collect::<Vec<_>>();
             require(
@@ -262,7 +256,7 @@ impl Engine {
             .unwrap_or_default();
         let mut page = one(
             self.store.as_ref(),
-            "tasks_need_worktree_page",
+            "entities_need_worktree_page",
             &json!([after]).to_string(),
         )?;
         let mut ids: Vec<Id> = serde_json::from_value(page.value.take().unwrap_or(json!([])))
@@ -271,7 +265,7 @@ impl Engine {
             ids = serde_json::from_value(
                 one(
                     self.store.as_ref(),
-                    "tasks_need_worktree_page",
+                    "entities_need_worktree_page",
                     &json!([""]).to_string(),
                 )?
                 .value
@@ -285,36 +279,21 @@ impl Engine {
                 .map_err(|e| err("storage", e.to_string()))?
                 .insert(key.into(), id.clone());
             let owner = WorkOwnerFacts::read(self.store.as_ref(), &id)?;
-            let raw = owner.owner.value.as_ref().unwrap();
-            if raw["status"] == "completed" || raw["worktree"] != "" {
+            if owner.owner.resource.kind != "governance" {
                 continue;
             }
-            let mut reads = owner.read_set.clone();
-            let mut ready = true;
-            for dependency in raw["dependencies"]
-                .as_array()
-                .ok_or_else(|| err("storage", "Task 依赖缺失"))?
-            {
-                let selected = one(
-                    self.store.as_ref(),
-                    "task",
-                    dependency
-                        .as_str()
-                        .ok_or_else(|| err("storage", "Task 依赖 ID 无效"))?,
-                )?;
-                ready &= selected.value.as_ref().is_some_and(|t| {
-                    t["status"] == "completed" && t["feature_id"] == raw["feature_id"]
-                });
-                reads = reads.merge([version(&selected)])?;
-            }
-            if !ready {
+            let Some(entity) = crate::domain_entities::extract(&owner.owner, &owner.project)?
+            else {
                 continue;
-            }
-            let head = one(
-                self.store.as_ref(),
-                "head",
-                raw["feature_id"].as_str().unwrap_or(""),
-            )?;
+            };
+            let parent_owner = entity["origin"]["owner_id"]
+                .as_str()
+                .filter(|parent| !parent.is_empty() && *parent != owner.project);
+            let (base_head_id, kind) = match parent_owner {
+                Some(parent) => (parent.to_owned(), WorktreeKind::Task),
+                None => (format!("main:{}", owner.project), WorktreeKind::Feature),
+            };
+            let head = one(self.store.as_ref(), "head", &base_head_id)?;
             let Some(base) = head
                 .value
                 .as_ref()
@@ -323,9 +302,9 @@ impl Engine {
             else {
                 continue;
             };
-            reads = reads.merge([version(&head)])?;
+            let reads = owner.read_set.clone().merge([version(&head)])?;
             let c = Command {
-                command_id: format!("task-worktree:{id}"),
+                command_id: format!("entity-worktree:{id}"),
                 target: Some(id.clone()),
                 expected_revision: Some(owner.owner.revision),
                 payload: json!({"base":base}),
@@ -336,17 +315,17 @@ impl Engine {
                 },
                 Some(owner.project.clone()),
             );
-            let mut commit = WorkflowCommit::new(self, "runtime.task.worktree", &c, &context)?;
-            commit.coordinator_origin = Some(json!({"kind":"runtime_coordinator","task_id":id}));
+            let mut commit = WorkflowCommit::new(self, "runtime.entity.worktree", &c, &context)?;
+            commit.coordinator_origin = Some(json!({"kind":"runtime_coordinator","owner_id":id}));
             commit.witness(reads.versions().iter().cloned())?;
             self.prepare_native_worktree_intent(
                 &mut commit,
                 &owner.project,
                 &id,
-                WorktreeKind::Task,
+                kind,
                 base,
             )?;
-            let fingerprint = configuration_hash(&("task-worktree/v1", &id, base));
+            let fingerprint = configuration_hash(&("entity-worktree/v1", &id, base));
             match commit.finish(&fingerprint, json!({"id":id})) {
                 Err(error)
                     if matches!(error.code.as_str(), "storage_busy" | "revision_conflict") =>
@@ -535,22 +514,22 @@ impl Engine {
                         owner.project == op.project_id
                             && matches!(
                                 (owner.owner.resource.kind.as_str(), worktree_kind),
-                                ("feature", WorktreeKind::Feature) | ("task", WorktreeKind::Task)
+                                ("governance", WorktreeKind::Feature | WorktreeKind::Task)
                             ),
                         "原工作副本归属不符",
                     )?;
                     // Full owner versions authorize the external attempt. Its
                     // receipt depends on identity/scope/editability, not a
-                    // concurrent status transition such as draft -> running.
+                    // concurrent status transition.
                     qualifiers.extend(owner.read_set.versions().iter().cloned());
                     let eligibility = one(
                         self.store.as_ref(),
                         "repository_owner_eligible",
                         &json!([
                             op.project_id,
-                            owner.owner.resource.id,
+                            owner.id,
                             owner.owner.resource.kind,
-                            owner.parent.as_ref().map(|p| &p.resource.id)
+                            Option::<String>::None
                         ])
                         .to_string(),
                     )?;
@@ -569,18 +548,12 @@ impl Engine {
                             .filter(|v| v.resource.kind == "project_live")
                             .cloned(),
                     )?;
-                    let workspace = one(
-                        self.store.as_ref(),
-                        "repository_worktree",
-                        &owner.owner.resource.id,
-                    )?;
+                    let workspace = one(self.store.as_ref(), "repository_worktree", &owner.id)?;
                     require(workspace.value.is_none(), "工作副本已有实际归属")?;
                     basis = basis.merge([version(&workspace)])?;
-                    if *worktree_kind == WorktreeKind::Task {
-                        let head = one(self.store.as_ref(), "head", &owner.owner.resource.id)?;
-                        require(head.value.is_none(), "Task 代码头已存在")?;
-                        basis = basis.merge([version(&head)])?;
-                    }
+                    let head = one(self.store.as_ref(), "head", &owner.id)?;
+                    require(head.value.is_none(), "工作副本代码头已存在")?;
+                    basis = basis.merge([version(&head)])?;
                 }
                 RepositoryAction::RefreshMainline { context, .. } => {
                     let writers = one(self.store.as_ref(), "conversation_writers", &op.project_id)?;
@@ -1051,39 +1024,20 @@ impl Engine {
                         && branch.as_ref().is_none_or(|branch| branch == &work.branch),
                     "工作副本回执改变了原请求",
                 )?;
-                if *worktree_kind == WorktreeKind::Task {
-                    let key = ResourceKey::new("task", owner);
-                    let selected = one(self.store.as_ref(), &key.kind, &key.id)?;
-                    let current = selected
-                        .value
-                        .as_ref()
-                        .ok_or_else(|| err("not_found", "Task 缺失"))?;
-                    require(
-                        current["worktree"] == "" && current["status"] != "completed",
-                        "Task 工作副本已改变或冻结",
-                    )?;
-                    *reads = reads.merge([version(&selected)])?;
-                    let mut next = selected
-                        .value
-                        .ok_or_else(|| err("not_found", "Task 缺失"))?;
-                    next["worktree"] = json!(work.path);
-                    if next["status"] == "prepared" {
-                        next["status"] = json!("queued");
-                    }
-                    next["revision"] = json!(selected.revision + 1);
-                    changes.push(ResourceChange {
-                        resource: key,
-                        value: next,
-                    });
+                if matches!(worktree_kind, WorktreeKind::Feature | WorktreeKind::Task) {
                     let key = ResourceKey::new("head", owner);
-                    changes.push(ResourceChange {
-                        resource: key.clone(),
-                        value: json!(GitHead {
-                            id: key.id,
-                            project_id: op.project_id.clone(),
-                            revision: base.clone()
-                        }),
-                    });
+                    let existing_head = one(self.store.as_ref(), &key.kind, &key.id)?;
+                    if existing_head.value.is_none() {
+                        *reads = reads.merge([version(&existing_head)])?;
+                        changes.push(ResourceChange {
+                            resource: key.clone(),
+                            value: json!(GitHead {
+                                id: key.id,
+                                project_id: op.project_id.clone(),
+                                revision: base.clone()
+                            }),
+                        });
+                    }
                 }
                 worktree = Some(work);
             }

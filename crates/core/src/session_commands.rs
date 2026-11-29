@@ -3,7 +3,7 @@
 use crate::{
     concurrency::*,
     governance::record,
-    material_commands::{material_parts, stable_object_id},
+    material_commands::{material_project, stable_object_id},
     work_owners::WorkOwnerFacts,
     *,
 };
@@ -145,7 +145,7 @@ impl Engine {
             resource: ResourceKey::new("catalog_clock", "configuration"),
             revision: catalog.revision,
         }])?;
-        let (project, feature, task, session_scope, material, work_owner) = if target == "global" {
+        let (project, session_scope, material, work_owner) = if target == "global" {
             require(
                 catalog.state.projects.is_empty(),
                 "全局讨论必须使用独立讨论库",
@@ -153,8 +153,6 @@ impl Engine {
             context.require_scope(None)?;
             (
                 GLOBAL_DISCUSSION_NAMESPACE.to_owned(),
-                None,
-                None,
                 SessionScope::Global,
                 MaterialOwner::Global,
                 None,
@@ -166,22 +164,12 @@ impl Engine {
             }
             context.require_project(&owner.project)?;
             read_set = read_set.merge(owner.read_set.versions().iter().cloned())?;
-            let (_, feature, task) = material_parts(&owner.material);
             let scope = match owner.material {
                 MaterialOwner::Project { .. } => SessionScope::Project,
-                MaterialOwner::Feature { .. } => SessionScope::Feature,
-                MaterialOwner::Task { .. } => SessionScope::Task,
                 MaterialOwner::Global => return Err(err("invalid_scope", "无效会话工作范围")),
             };
             let work_owner = owner.work_reference();
-            (
-                owner.project,
-                feature,
-                task,
-                scope,
-                owner.material,
-                Some(work_owner),
-            )
+            (owner.project, scope, owner.material, Some(work_owner))
         };
         let partition_owner = if matches!(work_owner, Some(WorkReference::Entity { .. })) {
             project.as_str()
@@ -365,12 +353,10 @@ impl Engine {
                     &c.command_id,
                     "session-handoff-snapshot",
                 )?;
-                let (project_id, feature_id, task_id) = material_parts(&material);
+                let project_id = material_project(&material);
                 let snapshot = Snapshot {
                     id: sid.clone(),
                     project_id,
-                    feature_id,
-                    task_id,
                     kind: if branch.is_some() {
                         "discussion_continuation"
                     } else {
@@ -451,8 +437,6 @@ impl Engine {
             instance: None,
             origin: Origin::External,
             project_id: Some(project.clone()),
-            feature_id: feature,
-            task_id: task,
             scope: Some(session_scope),
             lifecycle: Some(SessionLifecycle::Prepared),
             runtime_binding: Some(binding.clone()),
@@ -757,22 +741,6 @@ impl Engine {
         let mut guards = vec![version(&row)];
         let source = if let Some(project) = snapshot["project_id"].as_str() {
             project.to_owned()
-        } else if let Some(feature) = snapshot["feature_id"].as_str() {
-            let parent = self
-                .store
-                .read_resources(&[ResourceKey::new("feature", feature)])?
-                .into_iter()
-                .next()
-                .ok_or_else(|| err("storage", "继承快照归属读取不完整"))?;
-            let project = text(
-                parent
-                    .value
-                    .as_ref()
-                    .ok_or_else(|| err("not_found", "继承快照父对象缺失"))?,
-                "project_id",
-            )?;
-            guards.push(version(&parent));
-            project
         } else {
             GLOBAL_DISCUSSION_NAMESPACE.into()
         };

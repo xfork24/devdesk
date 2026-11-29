@@ -4,7 +4,7 @@ use crate::{
     concurrency::*,
     controller_definitions::controller_definition,
     governance::record,
-    material_commands::material_parts,
+    material_commands::material_project,
     platform_facts::{one, restored},
     work_owners::WorkOwnerFacts,
     workflow_commits::{WorkflowCommit, WorkflowHeaderFacts},
@@ -174,12 +174,10 @@ impl Engine {
         commit.witness(facts.read_set.versions().iter().cloned())?;
         commit.witness(owner.read_set.versions().iter().cloned())?;
         let id = commit.object_id("controller-handoff-snapshot")?;
-        let (project_id, feature_id, task_id) = material_parts(&owner.material);
+        let project_id = material_project(&owner.material);
         let snapshot = Snapshot {
             id: id.clone(),
             project_id,
-            feature_id,
-            task_id,
             kind: "orchestration_handoff".into(),
             content: serde_json::to_string(&facts.content)
                 .map_err(|e| err("serialization", e.to_string()))?,

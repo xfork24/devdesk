@@ -132,15 +132,50 @@ impl Engine {
             original.project == request.project_id && selected.project == request.project_id,
             "平台工作空间跨项目",
         )?;
+        let entity_of = |facts: &WorkOwnerFacts| -> Option<Value> {
+            (facts.owner.resource.kind == "governance")
+                .then(|| crate::domain_entities::extract(&facts.owner, &request.project_id).ok())
+                .flatten()
+                .flatten()
+        };
+        let relates_to = |facts: &WorkOwnerFacts, target: &str| -> bool {
+            entity_of(facts).is_some_and(|entity| {
+                entity["origin"]["owner_id"].as_str() == Some(target)
+                    || entity["relations"].as_object().is_some_and(|relations| {
+                        relations.values().any(|targets| {
+                            targets
+                                .as_array()
+                                .is_some_and(|ids| ids.iter().any(|id| id == target))
+                        })
+                    })
+            })
+        };
+        let parent_of = |facts: &WorkOwnerFacts| -> Option<String> {
+            entity_of(facts).and_then(|entity| {
+                entity["origin"]["owner_id"]
+                    .as_str()
+                    .filter(|p| !p.is_empty() && *p != request.project_id)
+                    .map(str::to_owned)
+                    .or_else(|| {
+                        entity["relations"].as_object().and_then(|relations| {
+                            relations.values().find_map(|targets| {
+                                let ids = targets.as_array()?;
+                                (ids.len() == 1)
+                                    .then(|| ids[0].as_str())
+                                    .flatten()
+                                    .filter(|p| !p.is_empty() && *p != request.project_id)
+                                    .map(str::to_owned)
+                            })
+                        })
+                    })
+            })
+        };
+        let selected_parent = parent_of(&selected);
         let within = owner == request.owner_id
             || owner == request.project_id
-            || selected.owner.value.as_ref().is_some_and(|t| {
-                selected.owner.resource.kind == "task" && t["feature_id"] == request.owner_id
-            })
+            || relates_to(&selected, &request.owner_id)
             || (request.definition.qualified_name == "workspace.current"
-                && original.owner.value.as_ref().is_some_and(|t| {
-                    original.owner.resource.kind == "task" && t["feature_id"] == owner
-                }));
+                && relates_to(&original, owner));
         require(within, "工作空间不属于实际执行范围")?;
         let project = one(self.store.as_ref(), "project", &request.project_id)?;
         let project_value: Project = serde_json::from_value(
@@ -150,15 +185,8 @@ impl Engine {
                 .ok_or_else(|| err("not_found", "项目缺失"))?,
         )
         .map_err(|e| err("storage", e.to_string()))?;
-        let target_owner = selected
-            .owner
-            .value
-            .as_ref()
-            .and_then(|t| {
-                (selected.owner.resource.kind == "task")
-                    .then(|| t["feature_id"].as_str())
-                    .flatten()
-            })
+        let target_owner = selected_parent
+            .as_deref()
             .unwrap_or(&request.project_id);
         let source = one(
             self.store.as_ref(),
@@ -496,71 +524,6 @@ impl Engine {
                     plan.basis = plan.basis.merge(reads.versions().iter().cloned())?;
                     PlatformAction::Value(value)
                 }
-                "tasks.create" => {
-                    let (value, reads, changes) =
-                        self.native_platform_tasks(request, &resources)?;
-                    plan.basis = plan.basis.merge(reads.versions().iter().cloned())?;
-                    plan.changes = changes;
-                    PlatformAction::Value(value)
-                }
-                "tasks.complete" => {
-                    let tid = text(p, "task_id")?;
-                    let owner = WorkOwnerFacts::read(self.store.as_ref(), &tid)?;
-                    owner.require_editable()?;
-                    let raw = owner.owner.value.as_ref().unwrap();
-                    require(
-                        owner.owner.resource.kind == "task"
-                            && owner.project == request.project_id
-                            && (tid == request.owner_id || raw["feature_id"] == request.owner_id),
-                        "Task 不属于当前执行范围",
-                    )?;
-                    let dependencies: Vec<Id> = serde_json::from_value(raw["dependencies"].clone())
-                        .map_err(|e| err("storage", e.to_string()))?;
-                    require(
-                        dependencies.len() <= WORKFLOW_STEP_LIMIT,
-                        "Task 依赖超出预算",
-                    )?;
-                    plan.basis = plan
-                        .basis
-                        .merge(owner.read_set.versions().iter().cloned())?;
-                    for id in dependencies {
-                        let row = one(self.store.as_ref(), "task", &id)?;
-                        require(
-                            row.value.as_ref().is_some_and(|t| {
-                                t["feature_id"] == raw["feature_id"] && t["status"] == "completed"
-                            }),
-                            "Task 依赖尚未完成",
-                        )?;
-                        plan.basis = plan.basis.merge([version(&row)])?;
-                    }
-                    let project = one(self.store.as_ref(), "project", &request.project_id)?;
-                    let configured_repository = project
-                        .value
-                        .as_ref()
-                        .ok_or_else(|| err("not_found", "Task 项目缺失"))?["workspace_definition"]
-                        ["repository"]
-                        .as_str()
-                        .is_some_and(|repository| !repository.is_empty());
-                    plan.basis = plan.basis.merge([version(&project)])?;
-                    if configured_repository
-                        || raw["worktree"].as_str().is_some_and(|p| !p.is_empty())
-                    {
-                        let (context, _, reads) =
-                            self.platform_native_context(request, Some(&tid))?;
-                        plan.basis = plan.basis.merge(reads.versions().iter().cloned())?;
-                        self.platform_plan_fence(&mut plan, request, &context.source.worktree)?;
-                    }
-                    let mut next = raw.clone();
-                    next["status"] = json!(Status::Completed);
-                    next["revision"] = json!(owner.owner.revision + 1);
-                    plan.changes.push(ResourceChange {
-                        resource: owner.owner.resource,
-                        value: next,
-                    });
-                    PlatformAction::Value(
-                        json!({"task_id":tid,"status":"completed","operation_id":request.execution_id}),
-                    )
-                }
                 "workspace.current" => {
                     let (context, workspace, reads) =
                         self.platform_native_context(request, p["owner_id"].as_str())?;
@@ -864,202 +827,5 @@ impl Engine {
         fence.id = format!("platform-workspace-fence:{}", request.execution_id);
         plan.fence = Some(fence);
         Ok(())
-    }
-    fn native_platform_tasks(
-        &self,
-        request: &PlatformToolRequest,
-        resources: &WorkflowResources,
-    ) -> Result<(Value, ReadSet, Vec<ResourceChange>)> {
-        let owner = WorkOwnerFacts::read(self.store.as_ref(), &request.owner_id)?;
-        owner.require_editable()?;
-        require(
-            owner.owner.resource.kind == "feature" && owner.project == request.project_id,
-            "创建 Task 需要实际 Feature 所有者",
-        )?;
-        let items = request.arguments["tasks"]
-            .as_array()
-            .ok_or_else(|| err("invalid_params", "tasks 应为数组"))?;
-        require(
-            !items.is_empty() && items.len() <= WORKFLOW_STEP_LIMIT,
-            "Task 集合为空或超过预算",
-        )?;
-        let nodes = items
-            .iter()
-            .map(|v| {
-                Ok((
-                    text(v, "key")?,
-                    serde_json::from_value::<Vec<String>>(
-                        v.get("dependencies").cloned().unwrap_or(json!([])),
-                    )
-                    .map_err(|e| err("invalid_params", e.to_string()))?,
-                ))
-            })
-            .collect::<Result<Vec<_>>>()?;
-        let order = topological(&nodes)?;
-        for item in items {
-            if let Some(reasons) = item.get("dependency_reasons") {
-                let reasons = reasons
-                    .as_array()
-                    .ok_or_else(|| err("invalid_params", "依赖依据必须为数组"))?;
-                let deps = item["dependencies"]
-                    .as_array()
-                    .ok_or_else(|| err("invalid_params", "依赖必须为数组"))?;
-                require(
-                    reasons.len() == deps.len()
-                        && deps.iter().all(|dep| {
-                            reasons
-                                .iter()
-                                .filter(|r| {
-                                    r["dependency"] == *dep
-                                        && r["artifact"]
-                                            .as_str()
-                                            .is_some_and(|s| !s.trim().is_empty())
-                                        && r["reason"]
-                                            .as_str()
-                                            .is_some_and(|s| !s.trim().is_empty())
-                                })
-                                .count()
-                                == 1
-                        }),
-                    "每条直接依赖必须且只能有一份明确产物及原因",
-                )?;
-            }
-        }
-        let ids = order
-            .iter()
-            .map(|key| {
-                Ok((
-                    key.clone(),
-                    stable_object_id(
-                        self.store.as_ref(),
-                        &request.execution_id,
-                        &format!("task:{key}"),
-                    )?,
-                ))
-            })
-            .collect::<Result<std::collections::BTreeMap<_, _>>>()?;
-        let mut reads = owner.read_set;
-        let mut changes = vec![];
-        let mut members = vec![];
-        let parent = one(
-            self.store.as_ref(),
-            "work_configuration_source",
-            &request.owner_id,
-        )?;
-        reads = reads.merge([version(&parent)])?;
-        let original_catalog = self.store.configuration_snapshot()?;
-        reads = reads.merge([ResourceVersion {
-            resource: ResourceKey::new("catalog_clock", "configuration"),
-            revision: original_catalog.revision,
-        }])?;
-        let parent = parent
-            .value
-            .as_ref()
-            .map(|_| restored(self, &parent))
-            .transpose()?;
-        let mut catalog = original_catalog.state.as_ref().clone();
-        for key in order {
-            let item = items
-                .iter()
-                .find(|v| v["key"] == key)
-                .ok_or_else(|| err("storage", "排序后的 Task 缺失"))?;
-            let tid = ids[&key].clone();
-            let dependencies = nodes
-                .iter()
-                .find(|(k, _)| k == &key)
-                .unwrap()
-                .1
-                .iter()
-                .map(|k| ids[k].clone())
-                .collect::<Vec<_>>();
-            let task = Task {
-                id: tid.clone(),
-                feature_id: request.owner_id.clone(),
-                title: text(item, "title")?,
-                status: Status::Draft,
-                revision: 1,
-                inherited_snapshot: None,
-                dependencies: dependencies.clone(),
-                worktree: String::new(),
-                scope: TaskScope::default(),
-            };
-            let context = Context {
-                id: stable_object_id(
-                    self.store.as_ref(),
-                    &request.execution_id,
-                    &format!("task-context:{key}"),
-                )?,
-                owner_id: tid.clone(),
-                content: item.to_string(),
-                revision: 1,
-            };
-            changes.push(ResourceChange {
-                resource: ResourceKey::new("task", &tid),
-                value: json!(task),
-            });
-            changes.push(ResourceChange {
-                resource: ResourceKey::new("context", &context.id),
-                value: json!(context),
-            });
-            if let Some(parent) = &parent {
-                let standard = resources
-                    .instance
-                    .plan
-                    .standard_ref
-                    .as_deref()
-                    .or_else(|| parent.data["standard_ref"].as_str());
-                if let Some(standard) = standard {
-                    let definition = standard_snapshot(
-                        &catalog,
-                        standard,
-                        &Scope::project(&request.project_id),
-                    )?;
-                    if let Some(entry) =
-                        resources.instance.plan.document.steps.iter().find_map(|s| {
-                            match &s.executor {
-                                StepExecutor::Workflow {
-                                    workflow_ref,
-                                    work_binding: Some(_),
-                                    ..
-                                } if definition.nodes.iter().any(|n| {
-                                    n.kind == "workflow" && &n.reference == workflow_ref
-                                }) =>
-                                {
-                                    Some(workflow_ref.clone())
-                                }
-                                _ => None,
-                            }
-                        })
-                    {
-                        let before = catalog.governance.len();
-                        crate::standards::select_work_configuration_for(
-                            &mut catalog,
-                            &WorkReference::Task { id: tid.clone() },
-                            &owner.scope,
-                            &json!({"standard_ref":standard,"workflow_ref":entry,"role_agent_bindings":resources.instance.role_agent_bindings,"harness_permission_ref":resources.instance.plan.harness_permission_ref,"test_configuration":resources.instance.inputs.get("test_configuration").cloned().unwrap_or_else(||parent.data["test_configuration"].clone())}),
-                            Some(parent),
-                        )?;
-                        for row in &catalog.governance[before..] {
-                            changes.push(ResourceChange {
-                                resource: ResourceKey::new("governance", &row.id),
-                                value: self.store.encode_runtime_record(row)?,
-                            });
-                        }
-                    }
-                }
-            }
-            let mut member = item.clone();
-            member["id"] = json!(tid);
-            member["work_ref"] = json!({"kind":"task","id":tid});
-            member["feature_id"] = json!(request.owner_id);
-            member["dependency_keys"] = item.get("dependencies").cloned().unwrap_or(json!([]));
-            member["dependencies"] = json!(dependencies);
-            members.push(member);
-        }
-        reads = reads.merge(changes.iter().map(|c| ResourceVersion {
-            resource: c.resource.clone(),
-            revision: 0,
-        }))?;
-        Ok((json!({"tasks":members}), reads, changes))
     }
 }

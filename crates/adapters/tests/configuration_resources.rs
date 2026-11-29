@@ -80,15 +80,6 @@ fn command(e: &Engine, method: &str, target: Option<&str>, mut payload: Value) -
                     .find(|p| p.id == id)
                     .map(|p| p.revision)
             })
-            .or_else(|| {
-                e.store
-                    .snapshot()
-                    .unwrap()
-                    .features
-                    .iter()
-                    .find(|f| f.id == id)
-                    .map(|f| f.revision)
-            })
     });
     let mut result = e.execute(
         method,
@@ -785,7 +776,7 @@ fn only_project_manager_roles_can_be_selected_for_project_orchestration() {
         defaults["orchestrator_role_ref"]
     );
     let state = e.store.snapshot().unwrap();
-    assert!(state.features.is_empty() && state.tasks.is_empty() && state.sessions.is_empty());
+    assert!(state.sessions.is_empty());
     assert!(!state.governance.iter().any(|r| matches!(
         r.r#type.as_str(),
         "workflow_instance" | "workflow_controller"
@@ -830,7 +821,7 @@ fn deferred_feature_creation_freezes_inputs_and_configuration_until_explicit_sta
         None,
         json!({
             "name":"Start input", "scope":format!("project:{project_id}"), "spec_refs":[spec["id"]],
-            "data":{"format":"json","content_schema":{"type":"string"}}
+            "data":{"format":"json","content_schema":{"type":"object"}}
         }),
     )
     .unwrap();
@@ -849,7 +840,7 @@ fn deferred_feature_creation_freezes_inputs_and_configuration_until_explicit_sta
     )
     .unwrap();
     let workflow = command(&e, "workflow.publish", draft["id"].as_str(), json!({})).unwrap();
-    let selected = command(
+    let _selected = command(
         &e,
         "project.configuration.update",
         Some(project_id),
@@ -859,56 +850,61 @@ fn deferred_feature_creation_freezes_inputs_and_configuration_until_explicit_sta
         }),
     )
     .unwrap();
-    let mut payload = json!({
-        "project_id":project_id, "title":"Draft Feature", "initial_requirement":"保存需求后显式启动。",
-        "configuration_revision_id":selected["id"], "start_workflow":false
-    });
-    let error = command(&e, "feature.create", None, payload.clone()).unwrap_err();
-    assert!(error.message.contains("缺少流程输入 brief"), "{error}");
-    payload["workflow_inputs"] = json!({"brief":"持久化的流程输入"});
-    let feature = command(&e, "feature.create", None, payload).unwrap();
-    let feature_id = feature["id"].as_str().unwrap();
+    let feature_id = id();
+    e.write_domain_entity(
+        "fixture-digest",
+        &Default::default(),
+        &Command {
+            command_id: id(),
+            target: Some(feature_id.clone()),
+            expected_revision: Some(0),
+            payload: json!({
+                "type_ref": "software-development.feature:1",
+                "data": {"title": "Draft Feature", "initial_requirement": "保存需求后显式启动。"},
+                "relations": {},
+            }),
+        },
+        &InvocationContext::human(Some(project_id.into())),
+    )
+    .unwrap();
     e.drive_controllers().unwrap();
     let state = e.store.snapshot().unwrap();
-    assert_eq!(state.feature(feature_id).unwrap().status, Status::Draft);
     assert!(state.sessions.is_empty() && state.turns.is_empty());
     assert!(!state.governance.iter().any(|r| matches!(
         r.r#type.as_str(),
         "workflow_instance" | "workflow_controller" | "workflow_driver"
     )));
-    let frozen = state
-        .governance
-        .iter()
-        .find(|r| r.r#type == "work_configuration" && r.definition_id == feature_id)
-        .unwrap()
-        .clone();
-    assert_eq!(frozen.data["source_configuration_ref"], selected["id"]);
     drop(e);
     let e = project_engine(dir.path());
-    command(
-        &e,
-        "project.configuration.update",
-        Some(project_id),
-        json!({
-            "workflow_ref":workflow["id"], "role_agent_bindings":defaults["role_agent_bindings"],
-            "orchestration":{"mode":"manual"}
-        }),
-    )
-    .unwrap();
-    let started = command(&e, "workflow.start", Some(feature_id), json!({})).unwrap();
+    let binding = DomainWorkflowBinding {
+        digest: "fixture-digest".into(),
+        owner_type: "software-development.feature:1".into(),
+        input: "brief".into(),
+        outputs: Default::default(),
+    };
+    let started = e
+        .start_domain_workflow(
+            &Command {
+                command_id: id(),
+                target: Some(feature_id.clone()),
+                expected_revision: Some(1),
+                payload: json!({
+                    "workflow_ref": workflow["id"],
+                    "role_agent_bindings": bindings,
+                    "orchestration": {"mode": "agent"},
+                    "inputs": {},
+                }),
+            },
+            &binding,
+        )
+        .unwrap();
     let state = e.store.snapshot().unwrap();
     let root = state
         .configuration(started["id"].as_str().unwrap())
         .unwrap();
-    assert_eq!(state.feature(feature_id).unwrap().status, Status::Running);
-    assert_eq!(root.data["inputs"], json!({"brief":"持久化的流程输入"}));
     assert_eq!(
         root.data["user_request"]["initial_requirement"],
         "保存需求后显式启动。"
-    );
-    assert_eq!(
-        root.data["plan"]["standard_ref"],
-        frozen.data["standard_ref"]
     );
     let driver = state
         .governance
@@ -921,7 +917,7 @@ fn deferred_feature_creation_freezes_inputs_and_configuration_until_explicit_sta
         .unwrap();
     assert_eq!(controller.data["role_ref"], role);
     assert_eq!(controller.data["agent_revision_id"], bindings[role]);
-    assert!(command(&e, "workflow.start", Some(feature_id), json!({})).is_err());
+    assert!(command(&e, "workflow.start", Some(&feature_id), json!({})).is_err());
 }
 
 #[test]

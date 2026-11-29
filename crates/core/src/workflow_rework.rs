@@ -81,30 +81,6 @@ impl Engine {
         let owner =
             crate::work_owners::WorkOwnerFacts::read(self.store.as_ref(), &root.instance.owner_id)?;
         commit.witness(owner.read_set.versions().iter().cloned())?;
-        if owner.owner.resource.kind == "task"
-            && owner
-                .owner
-                .value
-                .as_ref()
-                .is_some_and(|v| v["status"] == "completed")
-        {
-            require(
-                owner
-                    .parent
-                    .as_ref()
-                    .is_none_or(|p| p.value.as_ref().is_some_and(|v| v["status"] != "completed")),
-                "已完成 Feature 的工作须先显式重新确认范围",
-            )?;
-            if !commit.contains_change(&owner.owner.resource) {
-                let mut next = owner.owner.value.clone().unwrap();
-                next["status"] = json!(Status::Running);
-                next["revision"] = json!(owner.owner.revision + 1);
-                commit.change(ResourceChange {
-                    resource: owner.owner.resource,
-                    value: next,
-                })?;
-            }
-        }
         Ok(())
     }
     fn policy_repair_steps(root: &WorkflowHeaderFacts, key: &str) -> BTreeSet<String> {

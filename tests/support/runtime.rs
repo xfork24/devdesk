@@ -114,8 +114,6 @@ pub fn queue_conversation_for_agent(
                 instance: None,
                 origin: Origin::External,
                 project_id: Some(project.into()),
-                feature_id: None,
-                task_id: None,
                 scope: Some(if project == GLOBAL_DISCUSSION_NAMESPACE {
                     SessionScope::Global
                 } else {

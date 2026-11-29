@@ -58,15 +58,6 @@ pub enum WorkflowChangeOperation {
         node_id: Id,
         requirement: String,
     },
-    ReviseTaskScope {
-        task_id: Id,
-        title: String,
-        scope: TaskScope,
-    },
-    ReviseTaskDependencies {
-        task_id: Id,
-        dependencies: Vec<Id>,
-    },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

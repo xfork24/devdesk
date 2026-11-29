@@ -1,0 +1,45 @@
+{
+  "type": "delivery_type",
+  "identity": "software-development.delivery-feature-request",
+  "revision": 1,
+  "name": "Feature Request",
+  "scope": "global",
+  "spec_refs": [
+    "software-development.spec-delivery-feature-request:1"
+  ],
+  "data": {
+    "format": "json",
+    "content_schema": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "title"
+      ],
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "initial_requirement": {
+          "type": "string",
+          "maxLength": 8192
+        },
+        "summary": {
+          "type": "string",
+          "maxLength": 4096
+        },
+        "target_branch": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "repository_ref": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        }
+      }
+    }
+  }
+}

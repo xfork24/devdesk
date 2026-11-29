@@ -34,8 +34,6 @@ pub(crate) struct NativePreview {
 pub(crate) struct ChangeFacts {
     pub catalog: Arc<ConfigurationCatalogSnapshot>,
     pub records: BTreeMap<Id, ConfigurationRecord>,
-    pub tasks: BTreeMap<Id, Task>,
-    pub features: BTreeMap<Id, Feature>,
     pub reads: ReadSet,
 }
 impl ChangeFacts {
@@ -44,16 +42,6 @@ impl ChangeFacts {
             .get(id)
             .or_else(|| self.catalog.record(id))
             .ok_or_else(|| err("not_found", format!("计划变更来源缺失: {id}")))
-    }
-    fn task(&self, id: &str) -> Result<&Task> {
-        self.tasks
-            .get(id)
-            .ok_or_else(|| err("not_found", "Task 事实缺失"))
-    }
-    fn feature(&self, id: &str) -> Result<&Feature> {
-        self.features
-            .get(id)
-            .ok_or_else(|| err("not_found", "Feature 事实缺失"))
     }
     fn row(
         &mut self,
@@ -192,8 +180,6 @@ impl Engine {
             ])?,
             catalog,
             records: BTreeMap::new(),
-            tasks: BTreeMap::new(),
-            features: BTreeMap::new(),
         };
         let mut todo = vec![(root.record.id.clone(), root.instance.clone(), 0)];
         let mut seen = BTreeSet::new();
@@ -210,15 +196,6 @@ impl Engine {
                 facts
                     .records
                     .insert(id.clone(), row.record.as_ref().clone());
-            }
-            if let Some(task_id) = instance.inputs.get("item").and_then(|v| v["id"].as_str()) {
-                let selected = one(self.store.as_ref(), "task", task_id)?;
-                facts.reads = facts.reads.merge([version(&selected)])?;
-                if let Some(raw) = selected.value {
-                    let task: Task =
-                        serde_json::from_value(raw).map_err(|e| err("storage", e.to_string()))?;
-                    facts.tasks.insert(task.id.clone(), task);
-                }
             }
             for e in &instance.steps {
                 if matches!(
@@ -281,27 +258,6 @@ impl Engine {
                     {
                         facts.row(self, "workflow_history_source", &text(e, "id")?)?;
                     }
-                }
-                WorkflowChangeOperation::ReviseTaskScope { task_id, .. }
-                | WorkflowChangeOperation::ReviseTaskDependencies { task_id, .. } => {
-                    let selected = one(self.store.as_ref(), "task", task_id)?;
-                    facts.reads = facts.reads.merge([version(&selected)])?;
-                    let task: Task = serde_json::from_value(
-                        selected
-                            .value
-                            .ok_or_else(|| err("not_found", "原 Task 缺失"))?,
-                    )
-                    .map_err(|e| err("storage", e.to_string()))?;
-                    let feature = one(self.store.as_ref(), "feature", &task.feature_id)?;
-                    facts.reads = facts.reads.merge([version(&feature)])?;
-                    let feature: Feature = serde_json::from_value(
-                        feature
-                            .value
-                            .ok_or_else(|| err("not_found", "原 Feature 缺失"))?,
-                    )
-                    .map_err(|e| err("storage", e.to_string()))?;
-                    facts.features.insert(feature.id.clone(), feature);
-                    facts.tasks.insert(task.id.clone(), task);
                 }
                 _ => {}
             }
@@ -538,7 +494,7 @@ impl Engine {
             .map(|e| e.step.clone())
             .collect();
         let mut waivers = vec![];
-        let mut task_changes = vec![];
+        let task_changes: Vec<Value> = vec![];
         let mut adopted: Option<(Id, Id)> = None;
         let mut permission_selection = old.plan.harness_permission_ref.clone();
         let mut execution_selection = old.plan.execution_selection.clone();
@@ -741,35 +697,6 @@ impl Engine {
                             !members.contains(&source.step),
                             "阶段仍提供最终输出，请显式调整最终交付",
                         )?;
-                    }
-                }
-                WorkflowChangeOperation::ReviseTaskScope { task_id, .. }
-                | WorkflowChangeOperation::ReviseTaskDependencies { task_id, .. } => {
-                    require(
-                        old.owner_id == *task_id
-                            || old.inputs.get("item").is_some_and(|i| i["id"] == *task_id),
-                        "请对该 Task 的确切子流程应用范围修改",
-                    )?;
-                    let task = facts.task(task_id)?;
-                    require(
-                        facts.feature(&task.feature_id)?.project_id == old.project_id,
-                        "任务跨项目",
-                    )?;
-                    task_changes.push(serde_json::to_value(task).unwrap());
-                    if let Some(item) = inputs.get_mut("item").and_then(Value::as_object_mut) {
-                        match op {
-                            WorkflowChangeOperation::ReviseTaskScope { title, scope, .. } => {
-                                item.insert("title".into(), json!(title));
-                                item.insert("scope".into(), json!(scope));
-                            }
-                            WorkflowChangeOperation::ReviseTaskDependencies {
-                                dependencies,
-                                ..
-                            } => {
-                                item.insert("dependencies".into(), json!(dependencies));
-                            }
-                            _ => {}
-                        }
                     }
                 }
             }
@@ -1149,13 +1076,6 @@ impl Engine {
             }
             if before == affected_executions.len() {
                 break;
-            }
-        }
-        for id in &reset_tasks {
-            if let Some(task) = facts.tasks.get(id)
-                && !task_changes.iter().any(|v| v["id"] == *id)
-            {
-                task_changes.push(json!(task));
             }
         }
         let invalidation_causes = json!({"seeds":seeds,"roles":plan.roles.iter().filter(|(k,v)|old.plan.roles.get(*k).is_some_and(|old|old!=*v)).map(|(k,_)|k).collect::<Vec<_>>(),

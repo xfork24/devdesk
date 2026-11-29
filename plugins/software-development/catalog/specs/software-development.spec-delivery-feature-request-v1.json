@@ -1,0 +1,18 @@
+{
+  "type": "spec",
+  "identity": "software-development.spec-delivery-feature-request",
+  "revision": 1,
+  "name": "Feature Request Specification",
+  "scope": "global",
+  "data": {
+    "schema_version": 3,
+    "checks": [
+      {
+        "key": "check-feature-request-completeness",
+        "name": "content",
+        "instructions": "核对功能需求标题与输入字段完整清晰，与实际提交内容一致。"
+      }
+    ],
+    "body_file": "delivery-feature-request.md"
+  }
+}

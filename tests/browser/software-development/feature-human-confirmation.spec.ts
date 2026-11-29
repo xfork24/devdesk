@@ -62,7 +62,7 @@ async function creationFixture(page: Page, inputs: Record<string, unknown>) {
     } else if (call.method === "query.workflow") {
       expect(call.params.id).toBe("selected-flow:1");
       result = { id: "selected-flow:1", type: "workflow", data: { inputs } };
-    } else if (call.method === "feature.create") {
+    } else if (call.method === "domain.entity.put") {
       submitted = call.params;
       // Stop at the command boundary; persistence and frozen Agent input are tested in Rust.
       return route.fulfill({
@@ -76,6 +76,8 @@ async function creationFixture(page: Page, inputs: Record<string, unknown>) {
           },
         },
       });
+    } else if (call.method === "query.domain.entities") {
+      result = { records: [], next_after: null };
     } else return route.fallback();
     return route.fulfill({ json: { jsonrpc: "2.0", id: call.id, result } });
   });
@@ -101,10 +103,10 @@ test("创建 Feature 接收自然语言需求，未声明输入时隐藏 JSON �
   await dialog.getByLabel("初始需求", { exact: true }).fill(brief);
   await dialog.getByRole("button", { name: "确认", exact: true }).click();
   await expect(dialog.getByRole("alert")).toContainText("已捕获创建请求");
-  expect(submitted().payload.initial_requirement).toBe(brief);
-  expect(submitted().payload.workflow_inputs).toBeUndefined();
-  expect(submitted().payload.configuration_revision_id).toBe("selected-config");
-  expect(submitted().payload.start_workflow).toBe(false);
+  expect(submitted().type_ref).toBe("software-development.feature:1");
+  expect(submitted().data.title).toBe("CSV 导出");
+  expect(submitted().data.initial_requirement).toBe(brief);
+  expect(submitted().expected_revision).toBe(0);
 });
 
 test("声明的流程输入放在折叠高级选项中，并与自然语言需求分别提交", async ({
@@ -130,10 +132,9 @@ test("声明的流程输入放在折叠高级选项中，并与自然语言需�
     .fill("基于提供的业务背景梳理导出需求。");
   await dialog.getByRole("button", { name: "确认", exact: true }).click();
   await expect(dialog.getByRole("alert")).toContainText("已捕获创建请求");
-  expect(submitted().payload.workflow_inputs).toEqual({
-    reference: "用户提供的业务背景",
-  });
-  expect(submitted().payload.initial_requirement).toBe(
+  expect(submitted().type_ref).toBe("software-development.feature:1");
+  expect(submitted().data.title).toBe("自定义流程");
+  expect(submitted().data.initial_requirement).toBe(
     "基于提供的业务背景梳理导出需求。",
   );
 });
