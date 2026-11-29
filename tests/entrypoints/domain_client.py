@@ -96,7 +96,7 @@ def prepare_document(client, epoch):
         assert "not_found" in str(failure), failure
     else:
         raise AssertionError("accepted relation to a different project")
-    return client.call("query.domain.entity", **target)
+    return {**client.call("query.domain.entity", **target), "sibling_id": sibling["entity_id"]}
 
 
 def start_for(client, epoch, entity, mode):
@@ -118,7 +118,8 @@ def wait_view(client, epoch, receipt, matches, timeout=25):
             return details
         status = details["record"]["data"]["status"]
         if status in {"failed", "cancelled", "needs_reconciliation"}:
-            raise AssertionError((status, receipt))
+            raise AssertionError((status, receipt, [(step["step"], step["status"], step.get("reason"))
+                                                   for step in details["runtime"]["steps"]]))
         time.sleep(0.25)
     raise AssertionError((receipt, [(step["step"], step["status"], step["reason"])
                                    for step in (details or {}).get("runtime", {}).get("steps", [])]))
@@ -159,7 +160,7 @@ def submitted_proof(client, epoch, receipt, timeout=25):
 def run(origin, action, args):
     client = Client(origin)
     with client.request("/capabilities") as response:
-        assert json.load(response)["domain_protocol"] == 1
+        assert json.load(response)["domain_protocol"] == 2
     active = client.call("query.domain.active")
     epoch = active["epoch"]
     if action == "install-contract":
@@ -190,7 +191,84 @@ def run(origin, action, args):
         assert "domain_submission" not in view
         confirm_proof(client, epoch, receipt, view)
         proof = submitted_proof(client, epoch, receipt)
-        return {**receipt, "entity_id": entity["id"], "proof_id": proof["id"]}
+        return {**receipt, "entity_id": entity["id"], "proof_id": proof["id"],
+                "sibling_id": entity["sibling_id"]}
+    if action == "entities":
+        project, owner, sibling, proof, execution = args
+        documents = ["manuscript.document:1"]
+        first = client.call("query.domain.entities", epoch=epoch, project_id=project,
+                            types=documents, limit=1)
+        assert len(first["records"]) == 1 and first["next_after"], first
+        second = client.call("query.domain.entities", epoch=epoch, project_id=project,
+                             types=documents, limit=1, after=first["next_after"])
+        assert len(second["records"]) == 1 and second["next_after"] is None, second
+        rows = {row["id"]: row for row in first["records"] + second["records"]}
+        assert set(rows) == {owner, sibling}, list(rows)
+        done = rows[owner]
+        # The stored data is what the editor wrote; only the worker's output is trimmed.
+        assert done["revision"] == 2 and done["data"]["title"].strip() == "Local manuscript", done
+        assert done["workflow"] == {"active": False, "last": {
+            "id": execution, "status": "completed", "workflow_ref": "manuscript.workflow:1"}}, done
+        assert rows[sibling]["workflow"] == {"active": False, "last": None}
+        proofs = client.call("query.domain.entities", epoch=epoch, project_id=project,
+                             types=["manuscript.proof:1"])
+        assert [row["id"] for row in proofs["records"]] == [proof] and proofs["next_after"] is None
+        assert proofs["records"][0]["origin"]["root_id"] == execution
+        assert proofs["records"][0]["workflow"] == {"active": False, "last": None}
+        for params, expected in [
+            ({"types": ["manuscript.unknown:1"]}, "not_found"),
+            ({"types": []}, "invalid_params"),
+            ({"types": documents, "limit": 0}, "invalid_params"),
+            ({"types": documents, "after": "not-an-id"}, "invalid_params"),
+        ]:
+            try:
+                client.call("query.domain.entities", epoch=epoch, project_id=project, **params)
+            except RuntimeError as failure:
+                assert expected in str(failure), (params, failure)
+            else:
+                raise AssertionError(f"accepted {params}")
+        try:
+            client.call("query.domain.invoke", epoch=epoch, handler="manuscript.documents.list", input={})
+        except RuntimeError as failure:
+            assert "invalid_params" in str(failure), failure
+        else:
+            raise AssertionError("a handler reading entities ran without a project")
+        # A handler's refusal comes back to the caller with its own code and message.
+        try:
+            client.call("query.domain.invoke", epoch=epoch, handler="manuscript.title.read",
+                        input={"title": "refuse"})
+        except RuntimeError as failure:
+            assert "domain_handler_rejected" in str(failure), failure
+            assert "title_rejected" in str(failure) and "文稿标题不被接受" in str(failure), failure
+        else:
+            raise AssertionError("a handler's refusal was not returned to the caller")
+        return True
+    if action == "list-through-step":
+        # A tool step whose handler reads domain.entities: the kernel resolves the input
+        # from the project the step runs in.
+        entity = prepare_document(client, epoch)
+        receipt = client.call("domain.workflow.start", epoch=epoch, workflow_ref="manuscript.inventory:1",
+                              mode="manual", project_id=entity["project_id"], entity_id=entity["id"],
+                              expected_revision=entity["revision"], command_id=uuid.uuid4().hex)
+        view = lookup(client, epoch, receipt)
+        client.call("workflow.step.dispatch", command_id=uuid.uuid4().hex, domain_epoch=epoch,
+                    project_id=receipt["project_id"], target=receipt["execution_id"],
+                    expected_revision=view["record"]["revision"],
+                    payload={"execution_id": view["runtime"]["steps"][0]["id"], "step": "title"})
+        view = wait_view(client, epoch, receipt,
+                         lambda view: view["runtime"]["steps"][0]["status"] == "waiting_confirmation")
+        confirm_proof(client, epoch, receipt, view)
+        view = lookup(client, epoch, receipt)
+        client.call("workflow.complete", command_id=uuid.uuid4().hex, domain_epoch=epoch,
+                    project_id=receipt["project_id"], target=receipt["execution_id"],
+                    expected_revision=view["record"]["revision"], payload={})
+        completed = wait_view(client, epoch, receipt,
+                              lambda view: view["record"]["data"]["status"] == "completed")
+        # The accepted output becomes a proof entity whose data is the handler's result.
+        outputs = client.call("query.domain.entity", epoch=epoch, project_id=receipt["project_id"],
+                              entity_id=completed["domain_submission"]["entities"]["observation"])["data"]
+        assert outputs["observedBy"] == "domain-worker", outputs
+        return outputs["title"].split("\n")
     if action == "prepare-owner":
         return prepare_document(client, epoch)
     if action == "manual":
@@ -293,13 +371,12 @@ def run(origin, action, args):
         defaults = active["defaults"]
         assert {defaults["workflow_ref"], defaults["task_workflow_ref"]} <= set(active["agent_workflows"])
         assert defaults["standard_ref"].rsplit(":", 1)[0] == "software-development.standard-engineering-delivery"
-        if active["active"]["version"] in ("0.5.0", "0.5.1", "0.5.2"):
-            assert defaults["workflow_ref"] == "software-development.workflow-feature-development:6"
-            assert defaults["task_workflow_ref"] == "software-development.workflow-task-development:5"
-            for row in active["sources"]:
-                if row["id"] in (defaults["workflow_ref"], defaults["task_workflow_ref"]):
-                    assert "delivery_policy" not in row["data"]
-                    assert row["data"]["operation_evidence"]["git.delivery"]["checks"]["$completion"] == ["delivery_receipt"]
+        assert defaults["workflow_ref"] == "software-development.workflow-feature-development:6"
+        assert defaults["task_workflow_ref"] == "software-development.workflow-task-development:5"
+        for row in active["sources"]:
+            if row["id"] in (defaults["workflow_ref"], defaults["task_workflow_ref"]):
+                assert "delivery_policy" not in row["data"]
+                assert row["data"]["operation_evidence"]["git.delivery"]["checks"]["$completion"] == ["delivery_receipt"]
         coordinate = {"path": path, "revision": revision}
         actual = client.call("query.domain.invoke", epoch=epoch,
                              handler="software-development.tests.discover", input=coordinate)

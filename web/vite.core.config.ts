@@ -3,8 +3,10 @@ import { resolve } from "node:path";
 
 const pluginRoot = `${normalizePath(resolve("../plugins"))}/`;
 
+// The page is the build root, so it lands at <outDir>/index.html. The two library
+// entries are given by absolute path; paths resolve against web/.
 export default defineConfig({
-  root: "src",
+  root: "src/core",
   plugins: [
     {
       name: "core-workbench-imports",
@@ -14,7 +16,7 @@ export default defineConfig({
           for (const id of Object.keys(output.modules)) {
             if (
               id.startsWith(pluginRoot) ||
-              /\/src\/(?:App\.tsx|components\/(?:FeatureBranchQueue|RepositorySettings)\.tsx)$/.test(
+              /\/src\/(?:core\/App\.tsx|kit\/(?:FeatureBranchQueue|RepositorySettings)\.tsx)$/.test(
                 id,
               )
             ) {
@@ -26,19 +28,22 @@ export default defineConfig({
     },
   ],
   build: {
-    outDir: "../dist/core",
+    outDir: resolve("dist/core"),
     emptyOutDir: true,
     rollupOptions: {
       preserveEntrySignatures: "exports-only",
       input: {
-        app: resolve("src/index.html"),
-        "devdesk-ui": resolve("src/domain-sdk.ts"),
+        app: resolve("src/core/index.html"),
+        "devdesk-ui": resolve("src/sdk/domain-sdk.ts"),
+        "devdesk-kit": resolve("src/kit/kit-main.ts"),
       },
       output: {
         entryFileNames: (chunk) =>
           chunk.name === "devdesk-ui"
             ? "assets/devdesk-ui.mjs"
-            : "assets/[name]-[hash].js",
+            : chunk.name === "devdesk-kit"
+              ? "assets/devdesk-kit.mjs"
+              : "assets/[name]-[hash].js",
       },
     },
   },

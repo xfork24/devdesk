@@ -6,7 +6,7 @@ pub const DEFAULT_HARNESS_ID: &str = "builtin-harness-codex-managed:2";
 
 pub const DEFAULT_SANDBOX_ID: &str = "builtin-sandbox-docker:2";
 
-pub const DEFAULT_STANDARD_ID: &str = "builtin-standard-engineering-delivery:5";
+pub const DEFAULT_STANDARD_ID: &str = "software-development.standard-engineering-delivery:6";
 
 pub const DEFAULT_DSH_NATIVE_TOOL_ID: &str = "builtin-tool-dsh-native:2";
 
@@ -17,17 +17,18 @@ pub fn default_agent_id(role: &str) -> String {
 }
 
 pub fn default_role_id(role: &str) -> String {
-    format!("builtin-role-{role}:1")
+    format!("software-development.role-{role}:1")
 }
 
-pub const DEFAULT_CAPABILITY_ID: &str = "builtin-capability-sol-high-codex:6";
+pub const DEFAULT_CAPABILITY_ID: &str =
+    "software-development.capability-developer-gpt-6-2-sol-codex:3";
 
 pub fn default_configured_agent_id(role: &str) -> String {
     let defaults: serde_json::Value = serde_json::from_str(include_str!(
-        "../fixtures/configuration/engineering-catalog.json"
+        "../../plugins/software-development/catalog/defaults.json"
     ))
     .unwrap();
-    defaults["defaults.json"]["role_agent_bindings"][default_role_id(role)]
+    defaults["role_agent_bindings"][default_role_id(role)]
         .as_str()
         .unwrap()
         .to_owned()

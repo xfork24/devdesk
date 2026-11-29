@@ -1030,7 +1030,7 @@ fn unsealed_workspace_at_clock(legacy: bool, clock: &std::sync::atomic::AtomicU6
     let workflow = publish(
         &e,
         json!({"schema_version":6,"stages":[{"key":"work","name":"工作"}],"steps":[
-            {"key":"current","name":"读取基线","stage":"work","executor":{"type":"tool","tool_ref":"builtin-tool-workspace-current:2","arguments":{"owner_id":{"type":"constant","value":feature}}},"outputs":{"workspace":{"delivery_ref":"fixture-delivery-object:1"}}},
+            {"key":"current","name":"读取基线","stage":"work","executor":{"type":"tool","tool_ref":"engineering-tool-workspace-current:2","arguments":{"owner_id":{"type":"constant","value":feature}}},"outputs":{"workspace":{"delivery_ref":"fixture-delivery-object:1"}}},
             {"key":"writer","name":"修改后继续","stage":"work","dependencies":["current"],"executor":{"type":"agent","role_ref":role["id"]},"task_instructions":"在原工作区保留 tests 的修改并继续。","inputs":{"workspace":{"type":"source","source":{"step":"current","port":"workspace"}}},"access":{"workspace_input":"workspace","writable_paths":["tests"],"tool_refs":[DEFAULT_NATIVE_TOOL_ID]},"budget":{"timeout_seconds":1000,"max_turns":30,"retry_limit":3},"confirmation":"human","outputs":{"risks":{"delivery_ref":"fixture-delivery-object:1"}}}
         ]}),
     );
@@ -1200,7 +1200,7 @@ fn unsealed_workspace_at_clock(legacy: bool, clock: &std::sync::atomic::AtomicU6
             "workflow.execution.reconcile".into(),
             json!({"instance_id":run["id"],"step":"writer","execution_id":timed_step["id"],"expected_revision":view["record"]["revision"],"expected_step_revision":waiting["step_revision"],"plan_revision_id":view["runtime"]["active_plan_revision_id"],"control_version":view["runtime"]["control_version"],"reason":"核对原始拒绝时间并恢复原执行，不申请 Human 判定"}),
         )];
-        command(&e,"orchestration.open",outer["id"].as_str(),json!({"role_ref":"builtin-role-project-manager:1","agent_ref":"builtin-agent-gpt-6-2-sol-project-manager:4"})).unwrap();
+        command(&e,"orchestration.open",outer["id"].as_str(),json!({"role_ref":"software-development.role-project-manager:1","agent_ref":"software-development.agent-gpt-6-2-sol-project-manager:4"})).unwrap();
         command(
             &e,
             "workflow.driver.select",
@@ -1628,7 +1628,7 @@ fn checkpoint_interface_contract_rejects_an_incompatible_test_plan_before_sealin
              "task_instructions":"声明独立测试所需的接口。",
                  "outputs":{"result":{"delivery_ref":"fixture-delivery-object:1"}}},
                 {"key":"checkpoint","name":"固定测试接口","stage":"work","dependencies":["prepare"],
-                 "executor":{"type":"tool","tool_ref":"simplified-tool-checkpoint:2","arguments":{
+                 "executor":{"type":"tool","tool_ref":"engineering-tool-checkpoint:2","arguments":{
                     "workspace":{"type":"constant","value":{}},
                     "allowed_paths":{"type":"constant","value":["."]},
                     "interfaces":{"type":"source","source":{"step":"prepare","port":"result","pointer":"/interfaces"}}
@@ -2028,10 +2028,17 @@ fn detailed_configuration_compiles_and_reset_references_form_a_complete_new_grap
     );
     let mut restored = state.clone();
     restore_template_catalog(&mut restored, "configured-reset").unwrap();
-    runtime::bind_default_permissions(&engine);
-    let defaults = current_template_defaults(&restored).unwrap();
+    let factory_defaults = current_template_defaults(&restored).unwrap();
+    assert_eq!(factory_defaults["model_ref"], DEFAULT_MODEL_ID);
+    assert!(factory_defaults["workflow_ref"].is_null());
+    let (packaged_sources, packaged_defaults) = runtime::software_package_sources();
+    for source in packaged_sources {
+        if restored.configuration(&source.id).is_err() {
+            restored.governance.push(source.clone());
+        }
+    }
     let definition: WorkflowDefinition = restored
-        .configuration(defaults["workflow_ref"].as_str().unwrap())
+        .configuration(packaged_defaults["workflow_ref"].as_str().unwrap())
         .unwrap()
         .decode()
         .unwrap();
@@ -2082,7 +2089,7 @@ fn automatic_review_blocks_rejection_and_advances_after_rework_without_confirmat
         &engine,
         &role,
         &agent,
-        json!({"confirmation":"automatic","spec_refs":[spec["id"]],"outputs":{"report":{"delivery_ref":"builtin-delivery-review:4","content_checks":true}},"completion":{"op":"equals","source":{"step":"study","port":"report","pointer":"/approve"},"value":true}}),
+        json!({"confirmation":"automatic","spec_refs":[spec["id"]],"outputs":{"report":{"delivery_ref":"software-development.delivery-review:4","content_checks":true}},"completion":{"op":"equals","source":{"step":"study","port":"report","pointer":"/approve"},"value":true}}),
     );
     drive(&engine, 12);
     let rejected = instance(&engine, &run["id"]);
@@ -2142,7 +2149,7 @@ fn dynamic_spec_rejection_cannot_be_confirmed_and_rework_keeps_the_original_repo
         &engine,
         &role,
         &agent,
-        json!({"spec_refs":[spec["id"]],"outputs":{"report":{"delivery_ref":"builtin-delivery-review:4","content_checks":true}},"completion":{"op":"equals","source":{"step":"study","port":"report","pointer":"/approve"},"value":true},"confirmation":"human"}),
+        json!({"spec_refs":[spec["id"]],"outputs":{"report":{"delivery_ref":"software-development.delivery-review:4","content_checks":true}},"completion":{"op":"equals","source":{"step":"study","port":"report","pointer":"/approve"},"value":true},"confirmation":"human"}),
     );
     drive(&engine, 12);
     let before = instance(&engine, &run["id"]);
@@ -2454,6 +2461,661 @@ fn cancelling_a_failed_workflow_remains_schedulable_and_allows_a_fresh_run() {
     assert_eq!(instance(&engine, &run["id"])["status"], "cancelled");
     assert!(!engine.store.has_pending_work().unwrap());
     command(&engine, "workflow.start", before["owner_id"].as_str(), json!({"workflow_ref":before["workflow_ref"],"role_agent_bindings":before["role_agent_bindings"]})).unwrap();
+}
+
+#[test]
+fn title_only_project_runs_an_agent_step_without_a_repository_or_workspace() {
+    // A domain without an engineering extension has no repository or worktree to lease.
+    let dir = tempfile::tempdir().unwrap();
+    let mut engine = engine(dir.path());
+    let recorder = Arc::new(RecordingAgent::default());
+    engine.harness = recorder.clone();
+    recorder.responses.lock().unwrap().push(
+        json!({"status":"completed","summary":"完成调查","outputs":{"finding":{"scope":"title only"}}}));
+    let (role, agent) = research_agent(&engine);
+    let run = launch(
+        &engine,
+        &role,
+        &agent,
+        json!({"outputs":{"finding":{"delivery_ref":"fixture-delivery-object:1"}}}),
+    );
+    drive(&engine, 12);
+    let after = instance(&engine, &run["id"]);
+    let state = engine.store.snapshot().unwrap();
+    let owner = after["owner_id"].as_str().unwrap();
+    let project = state.projects.iter().find(|p| p.id == owner).unwrap();
+    assert!(
+        project
+            .workspace_definition
+            .as_ref()
+            .is_some_and(|workspace| workspace.repository.is_empty()),
+        "a title-only project registers no repository"
+    );
+    assert!(state.repository_worktrees.is_empty());
+    let starts = recorder.starts.lock().unwrap();
+    assert_eq!(starts.len(), 1);
+    assert!(
+        starts[0].workspace.is_none() && starts[0].code_view.is_none(),
+        "the session must open without a workspace lease or a code view"
+    );
+    assert_eq!(after["steps"][0]["status"], "completed");
+}
+
+#[test]
+fn entities_are_listed_by_type_with_the_workflow_of_their_owner() {
+    // What a work queue of any domain reads: the entities of certain types, each with
+    // the state of the workflow that owns it, one stable page at a time.
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine(dir.path());
+    let project = command(
+        &engine,
+        "project.create",
+        None,
+        json!({"title": "对象队列"}),
+    )
+    .unwrap();
+    let project = project["id"].as_str().unwrap().to_owned();
+    let put = |kind: &str, data: Value| {
+        let id = id();
+        engine
+            .write_domain_entity(
+                "package-digest",
+                &std::collections::BTreeMap::new(),
+                &Command {
+                    command_id: format!("put:{id}"),
+                    target: Some(id.clone()),
+                    expected_revision: Some(0),
+                    payload: json!({"type_ref": kind, "data": data, "relations": {}}),
+                },
+                &InvocationContext::human(Some(project.clone())),
+            )
+            .unwrap();
+        id
+    };
+    let first = put("sample.item:1", json!({"title": "first"}));
+    let second = put("sample.item:1", json!({"title": "second"}));
+    let note = put("sample.note:1", json!({"body": "note"}));
+    let page = |types: &[&str], after: Option<&str>, limit| {
+        engine
+            .domain_entities(EntityQuery {
+                types: types.iter().map(|kind| (*kind).to_owned()).collect(),
+                after: after.map(str::to_owned),
+                limit,
+            })
+            .unwrap()
+    };
+    let ids = |page: &Value| {
+        page["records"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|row| row["id"].as_str().unwrap().to_owned())
+            .collect::<std::collections::BTreeSet<_>>()
+    };
+    let items = std::collections::BTreeSet::from([first.clone(), second.clone()]);
+    assert_eq!(ids(&page(&["sample.item:1"], None, 10)), items);
+    assert_eq!(
+        page(&["sample.item:1"], None, 10)["next_after"],
+        json!(null)
+    );
+    assert_eq!(
+        ids(&page(&["sample.note:1"], None, 10)),
+        std::collections::BTreeSet::from([note])
+    );
+    for row in page(&["sample.item:1"], None, 10)["records"]
+        .as_array()
+        .unwrap()
+    {
+        assert_eq!(row["project_id"], project);
+        assert_eq!(row["revision"], 1);
+        assert_eq!(row["workflow"], json!({"active": false, "last": null}));
+    }
+    // A workflow started for an entity stays in flight until it ends.
+    let kind = command(
+        &engine,
+        "delivery_type.create",
+        None,
+        json!({"name":"材料","spec_refs":["fixture-spec:1"],"data":{"body":"输入材料","format":"json",
+            "content_schema":{"type":"object"}}}),
+    )
+    .unwrap();
+    let workflow = publish(
+        &engine,
+        json!({"schema_version":6,"stages":[{"key":"work","name":"工作"}],
+            "inputs":{"manuscript":{"delivery_ref":kind["id"]}},
+            "steps":[{"key":"gate","name":"等待确认","stage":"work","executor":{"type":"control"},"confirmation":"human"}]}),
+    );
+    let run = engine
+        .start_domain_workflow(
+            &Command {
+                command_id: id(),
+                target: Some(first.clone()),
+                expected_revision: Some(1),
+                payload: json!({"workflow_ref":workflow["id"],"orchestration":{"mode":"manual"},
+                    "role_agent_bindings":{},"inputs":{}}),
+            },
+            &DomainWorkflowBinding {
+                digest: "package-digest".into(),
+                owner_type: "sample.item:1".into(),
+                input: "manuscript".into(),
+                outputs: Default::default(),
+            },
+        )
+        .unwrap();
+    let record = |id: &str| {
+        page(&["sample.item:1"], None, 10)["records"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row["id"] == id)
+            .unwrap()
+            .clone()
+    };
+    let owner = record(&first);
+    assert_eq!(owner["workflow"]["active"], true);
+    assert_eq!(owner["workflow"]["last"]["id"], run["id"]);
+    assert_eq!(owner["workflow"]["last"]["workflow_ref"], workflow["id"]);
+    assert_eq!(
+        record(&second)["workflow"],
+        json!({"active": false, "last": null})
+    );
+    // Pages do not overlap and continue after the last entity of the page before.
+    let mut seen = std::collections::BTreeSet::new();
+    let mut after = None;
+    for _ in 0..3 {
+        let next = page(&["sample.item:1"], after.as_deref(), 1);
+        assert_eq!(next["records"].as_array().unwrap().len(), 1);
+        assert!(seen.insert(next["records"][0]["id"].as_str().unwrap().to_owned()));
+        if next["next_after"].is_null() {
+            break;
+        }
+        after = next["next_after"].as_str().map(str::to_owned);
+    }
+    assert_eq!(seen, items);
+    // A handler's kernel input is the same read with a bound.
+    let input = |max_items| {
+        devdesk_core::handler_entities(
+            engine.store.as_ref(),
+            &project,
+            &EntitySelection {
+                types: vec!["sample.item:1".into()],
+                max_items,
+            },
+        )
+        .unwrap()
+    };
+    let bounded = input(1);
+    assert_eq!(bounded["entities"].as_array().unwrap().len(), 1);
+    assert_eq!(bounded["truncated"], true);
+    let whole = input(200);
+    assert_eq!(whole["entities"].as_array().unwrap().len(), 2);
+    assert_eq!(whole["truncated"], false);
+    assert_eq!(whole["entities"][0]["id"], bounded["entities"][0]["id"]);
+    for query in [
+        EntityQuery {
+            types: vec![],
+            after: None,
+            limit: 10,
+        },
+        EntityQuery {
+            types: vec!["sample.item:1".into(), "sample.item:1".into()],
+            after: None,
+            limit: 10,
+        },
+        EntityQuery {
+            types: vec!["sample.item:1".into()],
+            after: None,
+            limit: 0,
+        },
+        EntityQuery {
+            types: vec!["sample.item:1".into()],
+            after: None,
+            limit: 101,
+        },
+        EntityQuery {
+            types: vec!["sample.item:1".into()],
+            after: Some("not-an-id".into()),
+            limit: 10,
+        },
+    ] {
+        assert!(engine.domain_entities(query).is_err());
+    }
+    assert!(
+        devdesk_core::handler_entities(
+            engine.store.as_ref(),
+            &project,
+            &EntitySelection {
+                types: vec!["sample.item:1".into()],
+                max_items: 201,
+            },
+        )
+        .is_err()
+    );
+}
+
+/// Says the project's package requires every extension group it is asked about.
+struct EnabledReader;
+
+impl ports::DomainReader for EnabledReader {
+    fn read(&self, _project: &str, _handler: &str, _input: Value) -> Result<Value> {
+        Err(err("unsupported", "this fixture has no handler"))
+    }
+    fn extension_enabled(&self, _project: &str, _group: &str) -> Result<bool> {
+        Ok(true)
+    }
+}
+
+/// Answers each handler with its input, and remembers what the kernel asked for.
+#[derive(Default)]
+struct EchoReader {
+    calls: Mutex<Vec<(String, Value)>>,
+}
+
+impl ports::DomainReader for EchoReader {
+    fn read(&self, _project: &str, handler: &str, input: Value) -> Result<Value> {
+        self.calls
+            .lock()
+            .unwrap()
+            .push((handler.to_owned(), input.clone()));
+        Ok(json!({"echo": input}))
+    }
+}
+
+#[test]
+fn a_domain_tool_runs_its_handler_from_a_step_and_from_an_agent() {
+    // A tool of the active package carries the package's name and one of its handlers; the
+    // arguments are the handler's input. It is neither a kernel tool nor an integration tool.
+    let dir = tempfile::tempdir().unwrap();
+    let mut e = engine(dir.path());
+    let reader = Arc::new(EchoReader::default());
+    e.domain_reader = Some(reader.clone());
+    let tool = command(
+        &e,
+        "tool.create",
+        None,
+        json!({"name":"Echo","data":{"qualified_name":"sample.echo","implementation":"domain",
+            "handler":"sample.echo","input_schema":{"type":"object","required":["text"]},
+            "output_schema":{"type":"object"},"capabilities":[]}}),
+    )
+    .unwrap();
+    // Without its handler it is not a tool.
+    let error = command(
+        &e,
+        "tool.create",
+        None,
+        json!({"name":"Lost","data":{"qualified_name":"sample.lost","implementation":"domain",
+            "input_schema":{"type":"object"},"output_schema":{"type":"object"},"capabilities":[]}}),
+    )
+    .unwrap_err();
+    assert!(error.message.contains("领域处理器"), "{error}");
+
+    // From a step: the handler's input is bound like any tool argument.
+    let workflow = publish(
+        &e,
+        json!({"schema_version":6,"stages":[{"key":"work","name":"Echo"}],
+            "steps":[{"key":"echo","name":"Echo","stage":"work",
+                "executor":{"type":"tool","tool_ref":tool["id"],
+                    "arguments":{"text":{"type":"constant","value":"from a step"}}},
+                "outputs":{"result":{"delivery_ref":"fixture-delivery-object:1"}}}]}),
+    );
+    let project = command(&e, "project.create", None, json!({"title":"领域工具"})).unwrap();
+    let stepped = command(
+        &e,
+        "workflow.start",
+        project["id"].as_str(),
+        json!({"workflow_ref":workflow["id"],"role_agent_bindings":{}}),
+    )
+    .unwrap();
+    drive_platform_fixture(&e, 6);
+    assert_eq!(instance(&e, &stepped["id"])["status"], "completed");
+    assert_eq!(
+        *reader.calls.lock().unwrap(),
+        [("sample.echo".to_owned(), json!({"text":"from a step"}))]
+    );
+
+    // From an agent that adopted the tool: the frozen lock keeps it as its own class.
+    let harness = Arc::new(PlatformCallingAgent {
+        call_tool: Some("devdesk_sample_echo".into()),
+        call_arguments: Some(json!({"text":"from an agent"})),
+        final_outputs: Some(json!({"finding":{"scope":"echoed"}})),
+        ..Default::default()
+    });
+    e.harness = harness.clone();
+    let role = command(
+        &e,
+        "role.create",
+        None,
+        json!({"name":"Caller","data":{"instructions":"Call the package's tool"}}),
+    )
+    .unwrap();
+    let capability = command(
+        &e,
+        "capability.create",
+        None,
+        json!({"name":"Echo ability","data":{},"model_ref":DEFAULT_MODEL_ID,
+            "harness_ref":DEFAULT_HARNESS_ID,"skills":[],"tools":[DEFAULT_NATIVE_TOOL_ID,tool["id"]]}),
+    )
+    .unwrap();
+    let agent = command(
+        &e,
+        "agent.create",
+        None,
+        json!({"name":"Caller","role_ref":role["id"],"capability_ref":capability["id"],"data":{}}),
+    )
+    .unwrap();
+    let state = e.store.snapshot().unwrap();
+    let composition = state.resolve_agent(agent["id"].as_str().unwrap()).unwrap();
+    let lock = devdesk_core::freeze_integrations(&state, &composition, None).unwrap();
+    assert_eq!(
+        lock.domain_tools
+            .iter()
+            .map(|tool| tool.id.as_str())
+            .collect::<Vec<_>>(),
+        [tool["id"].as_str().unwrap()]
+    );
+    assert!(lock.platform_tools.is_empty());
+    // The step's frozen Profile names the tool, as for a kernel tool.
+    let calling = publish(
+        &e,
+        json!({"schema_version":6,"stages":[{"key":"work","name":"Call"}],
+            "steps":[{"key":"study","name":"Call","stage":"work",
+                "executor":{"type":"agent","role_ref":role["id"]},
+                "task_instructions":"Call the package's tool for the text.",
+                "access":{"tool_refs":[tool["id"]]},
+                "outputs":{"finding":{"delivery_ref":"fixture-delivery-object:1"}}}]}),
+    );
+    let _run = command(
+        &e,
+        "workflow.start",
+        project["id"].as_str(),
+        json!({"workflow_ref":calling["id"],
+            "role_agent_bindings":{role["id"].as_str().unwrap():agent["id"]}}),
+    )
+    .unwrap();
+    drive_platform_fixture(&e, 12);
+    let receipts = harness.replies.lock().unwrap();
+    assert_eq!(receipts.len(), 1);
+    assert!(receipts[0].success, "{:?}", receipts[0].error);
+    assert_eq!(
+        receipts[0].structured_content.as_ref().unwrap()["echo"]["text"],
+        "from an agent"
+    );
+    assert_eq!(reader.calls.lock().unwrap().len(), 2);
+    assert_eq!(
+        reader.calls.lock().unwrap()[1].1,
+        json!({"text":"from an agent"})
+    );
+}
+
+#[test]
+fn a_workflow_input_is_filled_only_when_it_declares_its_provider() {
+    // The name of an input says nothing to the kernel; the input names the extension
+    // group that fills it, and that group has to be enabled for the project.
+    let dir = tempfile::tempdir().unwrap();
+    let mut e = engine(dir.path());
+    let project = command(&e, "project.create", None, json!({"title": "输入的提供者"})).unwrap();
+    let document = |provided_by: Option<&str>| {
+        let mut port =
+            json!({"delivery_ref": "software-development.delivery-project-test-configuration:2"});
+        if let Some(group) = provided_by {
+            port["provided_by"] = json!(group);
+        }
+        json!({"schema_version":6,"stages":[{"key":"work","name":"等待"}],
+            "inputs": {"test_configuration": port},
+            "steps":[{"key":"gate","name":"等待确认","stage":"work",
+                "executor":{"type":"control"},"confirmation":"human"}]})
+    };
+    let start = |e: &Engine, workflow: &Value| {
+        command(
+            e,
+            "workflow.start",
+            project["id"].as_str(),
+            json!({"workflow_ref":workflow["id"],"role_agent_bindings":{}}),
+        )
+    };
+
+    // Without a declared provider the input is an ordinary one that nobody filled.
+    let plain = publish(&e, document(None));
+    let error = start(&e, &plain).unwrap_err();
+    assert!(
+        error.message.contains("缺少流程输入 test_configuration"),
+        "{error}"
+    );
+
+    // A group that does not provide the input is refused when the workflow is published.
+    let draft = command(
+        &e,
+        "workflow.create",
+        None,
+        json!({"name": "错误的提供者", "document": document(Some("engineering.git/1"))}),
+    )
+    .unwrap();
+    let error = command(&e, "workflow.publish", draft["id"].as_str(), json!({})).unwrap_err();
+    assert!(
+        error
+            .message
+            .contains("engineering.git/1 不提供工作流输入 test_configuration"),
+        "{error}"
+    );
+
+    let declared = publish(&e, document(Some("engineering.tests/1")));
+    // A package that does not require the group leaves the provider disabled.
+    e.domain_reader = Some(Arc::new(EchoReader::default()));
+    let error = start(&e, &declared).unwrap_err();
+    assert_eq!(error.code, "extension_unavailable", "{error}");
+    assert!(error.message.contains("没有启用"), "{error}");
+
+    // Enabled: the kernel fills the input from the project's test configuration.
+    let discovered = json!(e.discover_project_tests().unwrap().configuration);
+    e.domain_reader = Some(Arc::new(EnabledReader));
+    let run = start(&e, &declared).unwrap();
+    assert_eq!(
+        instance(&e, &run["id"])["inputs"]["test_configuration"],
+        discovered
+    );
+    command(
+        &e,
+        "workflow.cancel",
+        run["id"].as_str(),
+        json!({"reason": "the next case starts on the same project"}),
+    )
+    .unwrap();
+    // The waiting step has to take the cancellation before the owner is free again.
+    drive(&e, 6);
+    // Without an active package the workflow is the kernel's own, so a provider it
+    // names is there by construction.
+    e.domain_reader = None;
+    let run = start(&e, &declared).unwrap();
+    assert_eq!(
+        instance(&e, &run["id"])["inputs"]["test_configuration"],
+        discovered
+    );
+}
+
+/// Answers handlers with a fixed result, remembers every call, and refuses a verifier for
+/// the operations the test names, with the reason the test gives.
+#[derive(Default)]
+struct GateReader {
+    calls: Mutex<Vec<(String, Value)>>,
+    refusals: Mutex<std::collections::BTreeMap<String, String>>,
+}
+
+impl ports::DomainReader for GateReader {
+    fn read(&self, _project: &str, handler: &str, input: Value) -> Result<Value> {
+        self.calls
+            .lock()
+            .unwrap()
+            .push((handler.to_owned(), input.clone()));
+        Ok(match handler {
+            "sample.authorize" => match self
+                .refusals
+                .lock()
+                .unwrap()
+                .get(input["operation"].as_str().unwrap_or_default())
+            {
+                Some(reason) => json!({"allowed": false, "reason": reason}),
+                None => json!({"allowed": true}),
+            },
+            _ => json!({"ok": handler}),
+        })
+    }
+}
+
+#[test]
+fn a_contract_guards_the_operations_it_names_and_the_completion() {
+    // A contract of any domain: its verifier is asked before a tool it names runs and
+    // before the workflow completes. It receives what the contract declares and the
+    // sealed facts; when it refuses, the tool does not run and the workflow does not complete.
+    let schema = json!({"type": "object"});
+    let start = |refusals: &[(&str, &str)]| {
+        let dir = tempfile::tempdir().unwrap();
+        let mut e = engine(dir.path());
+        let reader = Arc::new(GateReader::default());
+        reader.refusals.lock().unwrap().extend(
+            refusals
+                .iter()
+                .map(|(operation, reason)| ((*operation).to_owned(), (*reason).to_owned())),
+        );
+        e.domain_reader = Some(reader.clone());
+        let tool = |name: &str| {
+            command(
+                &e,
+                "tool.create",
+                None,
+                json!({"name":name,"data":{"qualified_name":name,"implementation":"domain",
+                    "handler":name,"input_schema":schema,"output_schema":schema,"capabilities":[]}}),
+            )
+            .unwrap()
+        };
+        let collect = tool("sample.collect");
+        let publisher = tool("sample.publish");
+        let workflow = publish(
+            &e,
+            json!({"schema_version":6,"stages":[{"key":"work","name":"Work"}],
+                "inputs":{"note":{"delivery_ref":"fixture-delivery-object:1"}},
+                "operation_evidence":{"release":{
+                    "verifier":"sample.authorize",
+                    "sources":{"collected":{"source":{"step":"collect","port":"result","pointer":""}}},
+                    "checks":{"sample.publish":["collected"],"$completion":["collected"]},
+                    "context":{"owner":{"from":"owner"},
+                        "count":{"from":"arguments","pointer":"/count"},
+                        "note":{"from":"input","port":"note"}}}},
+                "steps":[
+                    {"key":"collect","name":"Collect","stage":"work",
+                     "executor":{"type":"tool","tool_ref":collect["id"],"arguments":{}},
+                     "outputs":{"result":{"delivery_ref":"fixture-delivery-object:1"}}},
+                    {"key":"publish","name":"Publish","stage":"work","dependencies":["collect"],
+                     "executor":{"type":"tool","tool_ref":publisher["id"],
+                                 "arguments":{"count":{"type":"constant","value":3}}},
+                     "outputs":{"result":{"delivery_ref":"fixture-delivery-object:1"}}}]}),
+        );
+        let project =
+            command(&e, "project.create", None, json!({"title": "受守护的操作"})).unwrap();
+        let run = command(
+            &e,
+            "workflow.start",
+            project["id"].as_str(),
+            json!({"workflow_ref":workflow["id"],"role_agent_bindings":{},
+                "inputs":{"note":{"text":"hello"}}}),
+        )
+        .unwrap();
+        drive_platform_fixture(&e, 8);
+        // The directory has to outlive the engine that keeps its database open.
+        (dir, e, reader, run, project)
+    };
+    let asked = |reader: &GateReader| -> Vec<Value> {
+        reader
+            .calls
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|(handler, _)| handler == "sample.authorize")
+            .map(|(_, input)| input.clone())
+            .collect()
+    };
+    let called = |reader: &GateReader| -> Vec<String> {
+        reader
+            .calls
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|(handler, _)| handler.clone())
+            .collect()
+    };
+
+    // Allowed: the verifier sees the declared context and the sealed fact before the tool
+    // and once more before completion; the tool itself runs in between.
+    let (_dir, e, reader, run, project) = start(&[]);
+    let first = instance(&e, &run["id"]);
+    let steps: Vec<Value> = first["steps"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|step| {
+            json!({"step":step["step"],"status":step["status"],"reason":step["reason"],
+            "error":step["error"], "attempt":step["attempt"]})
+        })
+        .collect();
+    assert_eq!(
+        first["status"],
+        "completed",
+        "{steps:?} {:?}",
+        called(&reader)
+    );
+    assert_eq!(
+        called(&reader),
+        [
+            "sample.collect",
+            "sample.authorize",
+            "sample.publish",
+            "sample.authorize"
+        ]
+    );
+    let questions = asked(&reader);
+    assert_eq!(questions.len(), 2);
+    for question in &questions {
+        assert_eq!(question["contract"], "release");
+        // The owner is the project the workflow runs for; the note is a workflow input.
+        assert_eq!(question["context"]["owner"]["id"], project["id"]);
+        assert_eq!(question["context"]["note"], json!({"text":"hello"}));
+        assert_eq!(question["facts"]["collected"]["step"], "collect");
+        assert_eq!(
+            question["facts"]["collected"]["result"],
+            json!({"ok":"sample.collect"})
+        );
+    }
+    // The operation's own arguments are there for the tool; completion has none.
+    assert_eq!(questions[0]["operation"], "sample.publish");
+    assert_eq!(questions[0]["context"]["count"], 3);
+    assert_eq!(questions[1]["operation"], "$completion");
+    assert_eq!(questions[1]["context"]["count"], Value::Null);
+
+    // Refused for the tool: the tool does not run and nothing else is asked.
+    let (_dir, e, reader, run, _) = start(&[("sample.publish", "评审未通过")]);
+    assert_eq!(
+        called(&reader),
+        ["sample.collect", "sample.authorize"],
+        "{:?}",
+        instance(&e, &run["id"])["steps"]
+    );
+    assert_ne!(instance(&e, &run["id"])["status"], "completed");
+
+    // Refused for completion: everything ran, the workflow stays uncompleted, and later
+    // attempts replay the answer instead of asking the verifier again for the same facts.
+    let (_dir, e, reader, run, _) = start(&[("$completion", "最终报告缺少签收")]);
+    assert_eq!(
+        called(&reader),
+        [
+            "sample.collect",
+            "sample.authorize",
+            "sample.publish",
+            "sample.authorize"
+        ]
+    );
+    assert_ne!(instance(&e, &run["id"])["status"], "completed");
+    drive_platform_fixture(&e, 4);
+    assert_eq!(asked(&reader).len(), 2, "{:?}", called(&reader));
+    assert_ne!(instance(&e, &run["id"])["status"], "completed");
 }
 
 #[test]
@@ -2837,7 +3499,7 @@ fn platform_material_forwarding_case(mode: &str) {
         ..Default::default()
     });
     e.harness = relay.clone();
-    command(&e,"orchestration.open",Some(root),json!({"role_ref":"builtin-role-project-manager:1","agent_ref":"builtin-agent-gpt-6-2-sol-project-manager:4"})).unwrap();
+    command(&e,"orchestration.open",Some(root),json!({"role_ref":"software-development.role-project-manager:1","agent_ref":"software-development.agent-gpt-6-2-sol-project-manager:4"})).unwrap();
     command(
         &e,
         "workflow.driver.select",
@@ -3102,7 +3764,7 @@ fn manager_input_decisions_are_current_and_only_exact_approved_content_can_be_re
             format!("人类决定：先修复环境再重跑，不放行失败结果。引用原报告：{value}");
         let mut arguments = json!({"instance_id":root,"plan_revision_id":view["runtime"]["active_plan_revision_id"],"expected_revision":view["record"]["revision"],"control_version":view["runtime"]["control_version"],"expected_step_revision":waiting["step_revision"],"execution_id":waiting["execution_id"],"step":"repair","input":approved_input});
         let pending = command(&e,"workflow.decision.request",Some(&root),json!({"operation":"workflow.step.input","reason":"请确认原样转交此报告","arguments":arguments,"interaction":{"title":"转交原失败报告","background":"步骤等待原报告","requested_action":"确认确切补充输入","completed_work":"已核对需转交的报告正文","review_summary":"本次只请求转交，未宣称验收通过","materials":[],"evidence":[{"instance_id":root,"execution_id":waiting["execution_id"],"label":"等待输入的执行","purpose":"核对确切问题和补充输入范围"}]}})).unwrap();
-        command(&e,"orchestration.open",Some(&root),json!({"role_ref":"builtin-role-project-manager:1","agent_ref":"builtin-agent-gpt-6-2-sol-project-manager:4"})).unwrap();
+        command(&e,"orchestration.open",Some(&root),json!({"role_ref":"software-development.role-project-manager:1","agent_ref":"software-development.agent-gpt-6-2-sol-project-manager:4"})).unwrap();
         let manager = e
             .query("query.orchestration", &json!({"root_instance_id":root}), 4)
             .unwrap();
@@ -3361,7 +4023,7 @@ fn waiting_for_a_managed_workspace_does_not_rewrite_the_platform_call() {
     let engine = engine(dir.path());
     let workflow = publish(
         &engine,
-        json!({"schema_version":6,"stages":[{"key":"work","name":"workspace wait"}],"steps":[{"key":"current","name":"Await managed workspace","stage":"work","executor":{"type":"tool","tool_ref":"builtin-tool-workspace-current:2","arguments":{}},"outputs":{"workspace":{"delivery_ref":"builtin-delivery-workspace-snapshot:3"}}}]}),
+        json!({"schema_version":6,"stages":[{"key":"work","name":"workspace wait"}],"steps":[{"key":"current","name":"Await managed workspace","stage":"work","executor":{"type":"tool","tool_ref":"engineering-tool-workspace-current:2","arguments":{}},"outputs":{"workspace":{"delivery_ref":"software-development.delivery-workspace-snapshot:3"}}}]}),
     );
     let project = command(
         &engine,
@@ -3715,7 +4377,7 @@ fn invalid_child_dispatch_is_rejected_without_blocking_independent_work() {
     let engine = engine(dir.path());
     let child = publish(
         &engine,
-        json!({"schema_version":6,"stages":[{"key":"work","name":"检查"}],"inputs":{"material":{"delivery_ref":"builtin-delivery-prd:5"}},"steps":[{"key":"finish","name":"完成","stage":"work","executor":{"type":"control"}}]}),
+        json!({"schema_version":6,"stages":[{"key":"work","name":"检查"}],"inputs":{"material":{"delivery_ref":"software-development.delivery-prd:5"}},"steps":[{"key":"finish","name":"完成","stage":"work","executor":{"type":"control"}}]}),
     );
     let parent = publish(
         &engine,
@@ -4105,13 +4767,15 @@ fn actual_git_candidate(
         })
         .unwrap();
     engine.git = adapter.clone();
+    // The workflow's test configuration input names engineering.tests/1 as its provider.
+    engine.domain_reader = Some(Arc::new(EnabledReader));
     std::fs::write(
         std::path::Path::new(&work.path).join("addition.txt"),
         "actual change\n",
     )
     .unwrap();
     let mut document = json!({"schema_version":6,"stages":[{"key":"work","name":"Git 工具"}],"steps":[
-        {"key":"current","name":"当前版本","stage":"work","executor":{"type":"tool","tool_ref":"builtin-tool-workspace-current:2","arguments":{"owner_id":{"type":"constant","value":task}}},"outputs":{"workspace":{"delivery_ref":"fixture-delivery-object:1"}}},
+        {"key":"current","name":"当前版本","stage":"work","executor":{"type":"tool","tool_ref":"engineering-tool-workspace-current:2","arguments":{"owner_id":{"type":"constant","value":task}}},"outputs":{"workspace":{"delivery_ref":"fixture-delivery-object:1"}}},
         {"key":"snapshot","name":"固定实际代码","stage":"work","dependencies":["current"],"executor":{"type":"tool","tool_ref":"builtin-tool-workspace-snapshot:2","arguments":{"workspace":{"type":"source","source":{"step":"current","port":"workspace"}},"allowed_paths":{"type":"constant","value":["addition.txt"]},"include_diff":{"type":"constant","value":true}}},"outputs":{"workspace":{"delivery_ref":"fixture-delivery-object:1"}}},
         {"key":"candidate","name":"实际候选","stage":"work","dependencies":["snapshot"],"executor":{"type":"tool","tool_ref":"builtin-tool-git-candidate:1","arguments":{"workspace":{"type":"source","source":{"step":"snapshot","port":"workspace"}},"target_revision":{"type":"constant","value":base}}},"outputs":{"candidate":{"delivery_ref":"fixture-delivery-object:1"}}}
       ,{"key":"inspect","name":"读取授权的 Task 候选","stage":"work","dependencies":["candidate"],"executor":{"type":"agent","role_ref":role["id"]},"task_instructions":"检查明确提供的代码视图。","inputs":{"workspace":{"type":"source","source":{"step":"candidate","port":"candidate"}},"changes":{"type":"source","source":{"step":"snapshot","port":"workspace","pointer":"/changes"}}},"access":{"workspace_input":"workspace"},"outputs":{"risks":{"delivery_ref":"fixture-delivery-object:1"}}}
@@ -4132,7 +4796,7 @@ fn actual_git_candidate(
     document["steps"][3]["inputs"]["candidate_diff"] =
         json!({"type":"source","source":{"step":"candidate","port":"diff"}});
     if task_owner {
-        document["steps"].as_array_mut().unwrap().push(json!({"key":"target","name":"读取所属 Feature 目标","stage":"work","executor":{"type":"tool","tool_ref":"builtin-tool-workspace-current:2","arguments":{"owner_id":{"type":"constant","value":feature}}},"outputs":{"workspace":{"delivery_ref":"fixture-delivery-object:1"}}}));
+        document["steps"].as_array_mut().unwrap().push(json!({"key":"target","name":"读取所属 Feature 目标","stage":"work","executor":{"type":"tool","tool_ref":"engineering-tool-workspace-current:2","arguments":{"owner_id":{"type":"constant","value":feature}}},"outputs":{"workspace":{"delivery_ref":"fixture-delivery-object:1"}}}));
         document["steps"][2]["dependencies"]
             .as_array_mut()
             .unwrap()
@@ -4158,15 +4822,15 @@ fn actual_git_candidate(
         document["steps"].as_array_mut().unwrap().push(json!({"key":"writer","name":"写入实现","stage":"work","dependencies":["current"],"executor":{"type":"agent","role_ref":role["id"]},"task_instructions":"按冻结工作区修改 addition.txt。","inputs":{"workspace":{"type":"source","source":{"step":"current","port":"workspace"}}},"access":{"workspace_input":"workspace","writable_paths":["addition.txt"],"tool_refs":[DEFAULT_NATIVE_TOOL_ID]},"outputs":{"risks":{"delivery_ref":"fixture-delivery-object:1"}}}));
     }
     if streamlined_checkpoint {
-        document["steps"][1]["executor"]["tool_ref"] = json!("simplified-tool-checkpoint:2");
+        document["steps"][1]["executor"]["tool_ref"] = json!("engineering-tool-checkpoint:2");
         for port in ["diff", "scope_diff"] {
             document["steps"][1]["outputs"][port]["delivery_ref"] =
-                json!("builtin-delivery-git-diff:2");
+                json!("software-development.delivery-git-diff:2");
         }
     }
     if regression.is_some() {
-        document["inputs"] = json!({"test_configuration":{"delivery_ref":"builtin-delivery-project-test-configuration:2"}});
-        document["steps"].as_array_mut().unwrap().push(json!({"key":"project_regression","name":"项目回归","stage":"work","dependencies":["candidate"],"executor":{"type":"tool","tool_ref":"simplified-tool-project-tests:3","arguments":{"workspace":{"type":"source","source":{"step":"candidate","port":"candidate"}}}},"outputs":{"result":{"delivery_ref":"builtin-delivery-regression-test-receipt:2"}},"completion":{"op":"equals","source":{"step":"project_regression","port":"result","pointer":"/status"},"value":"succeeded"}}));
+        document["inputs"] = json!({"test_configuration":{"delivery_ref":"software-development.delivery-project-test-configuration:2","provided_by":"engineering.tests/1"}});
+        document["steps"].as_array_mut().unwrap().push(json!({"key":"project_regression","name":"项目回归","stage":"work","dependencies":["candidate"],"executor":{"type":"tool","tool_ref":"engineering-tool-project-tests:3","arguments":{"workspace":{"type":"source","source":{"step":"candidate","port":"candidate"}}}},"outputs":{"result":{"delivery_ref":"software-development.delivery-regression-test-receipt:2"}},"completion":{"op":"equals","source":{"step":"project_regression","port":"result","pointer":"/status"},"value":"succeeded"}}));
     }
     let workflow = publish(&engine, document);
     let run = engine
@@ -6301,7 +6965,7 @@ fn manager_notice_requires_exhaustion_and_is_deduplicated() {
             ..Default::default()
         });
         e.harness = manager.clone();
-        command(&e,"orchestration.open",Some(id),json!({"role_ref":"builtin-role-project-manager:1","agent_ref":"builtin-agent-gpt-6-2-sol-project-manager:4"})).unwrap();
+        command(&e,"orchestration.open",Some(id),json!({"role_ref":"software-development.role-project-manager:1","agent_ref":"software-development.agent-gpt-6-2-sol-project-manager:4"})).unwrap();
         command(
             &e,
             "workflow.driver.select",
@@ -6364,7 +7028,7 @@ fn manager_review_can_recover_an_agents_unverified_human_input() {
     );
     drive(&e, 8);
     let root = run["id"].as_str().unwrap();
-    command(&e,"orchestration.open",Some(root),json!({"role_ref":"builtin-role-project-manager:1","agent_ref":"builtin-agent-gpt-6-2-sol-project-manager:4"})).unwrap();
+    command(&e,"orchestration.open",Some(root),json!({"role_ref":"software-development.role-project-manager:1","agent_ref":"software-development.agent-gpt-6-2-sol-project-manager:4"})).unwrap();
     command(
         &e,
         "workflow.driver.select",
@@ -6434,7 +7098,7 @@ fn manager_omission_reawakens_once_and_review_needs_rework_before_exception() {
     let (role, agent) = research_agent(&e);
     let run = rejection_plan(&e, &role, &agent, 1, false);
     let root = run["id"].as_str().unwrap();
-    command(&e,"orchestration.open",Some(root),json!({"role_ref":"builtin-role-project-manager:1","agent_ref":"builtin-agent-gpt-6-2-sol-project-manager:4"})).unwrap();
+    command(&e,"orchestration.open",Some(root),json!({"role_ref":"software-development.role-project-manager:1","agent_ref":"software-development.agent-gpt-6-2-sol-project-manager:4"})).unwrap();
     command(
         &e,
         "workflow.driver.select",
@@ -7617,15 +8281,15 @@ fn actual_defaults_compile_the_streamlined_suite_and_freeze_project_tests() {
     let defaults = e.configuration_defaults(None).unwrap();
     assert_eq!(
         defaults["workflow_ref"],
-        "builtin-workflow-feature-development:5"
+        "software-development.workflow-feature-development:6"
     );
     assert_eq!(
         defaults["task_workflow_ref"],
-        "builtin-workflow-task-development:4"
+        "software-development.workflow-task-development:5"
     );
     assert_eq!(
         defaults["standard_ref"],
-        "builtin-standard-engineering-delivery:5"
+        "software-development.standard-engineering-delivery:6"
     );
     let state = e.store.snapshot().unwrap();
     let bindings = serde_json::from_value(defaults["role_agent_bindings"].clone()).unwrap();
@@ -7643,11 +8307,11 @@ fn actual_defaults_compile_the_streamlined_suite_and_freeze_project_tests() {
             .unwrap();
         assert_eq!(
             plan.document.orchestrator_role_ref.as_deref(),
-            Some("builtin-role-project-manager:1")
+            Some("software-development.role-project-manager:1")
         );
         assert_eq!(plan.document.stages.len(), 5);
         assert_eq!(plan.document.steps.len(), count);
-        assert!(plan.document.delivery_policy.is_some());
+        assert!(!plan.document.operation_evidence.is_empty());
         if reference == &defaults["workflow_ref"] {
             let review = plan
                 .document
@@ -7751,17 +8415,20 @@ fn actual_defaults_compile_the_streamlined_suite_and_freeze_project_tests() {
         .unwrap();
     assert!(
         matches!(&tasks.executor,StepExecutor::Workflow{workflow_ref,foreach:Some(collection),..}
-        if workflow_ref=="builtin-workflow-task-development:4" && collection.max_concurrency==4)
+        if workflow_ref=="software-development.workflow-task-development:5" && collection.max_concurrency==4)
     );
     assert!(
         tasks.budget.timeout_seconds >= 7200,
         "汇合预算必须覆盖真实 Task 开发与回归，不能继承 300 秒工具默认值"
     );
-    for step in graph.steps.iter().filter(|s| matches!(&s.executor, StepExecutor::Tool {tool_ref,..} if tool_ref == "simplified-tool-project-tests:3")) {
+    for step in graph.steps.iter().filter(|s| matches!(&s.executor, StepExecutor::Tool {tool_ref,..} if tool_ref == "engineering-tool-project-tests:3")) {
         assert!(step.budget.timeout_seconds >= 7200, "项目配方可配置至 7200 秒，工具预算不能提前截断");
     }
     let collection_ref = &tasks.outputs["result"].delivery_ref;
-    assert_eq!(collection_ref, "builtin-delivery-task-merge-receipts:2");
+    assert_eq!(
+        collection_ref,
+        "software-development.delivery-task-merge-receipts:2"
+    );
     let completed = json!({"operation_id":"merge-operation","publication":{},
         "pull_request":{"merged":true,"merge_commit":"merged-sha"},"revision":"merged-sha",
         "sync":{"revision":"merged-sha","synchronized":true},"synchronized":true});
@@ -8118,13 +8785,13 @@ fn human_source_publication_rework_preserves_prior_results_and_the_frozen_commit
         revision: 1,
     };
     let request = PlatformToolRequest {
-        definition_ref: Some("simplified-tool-source-publish:2".into()),
+        definition_ref: Some("engineering-tool-source-publish:2".into()),
         execution_id: execution.clone(),
         instance_id: root.clone(),
         owner_id: owner.into(),
         project_id: pid.into(),
         definition: state
-            .configuration("simplified-tool-source-publish:2")
+            .configuration("engineering-tool-source-publish:2")
             .unwrap()
             .decode()
             .unwrap(),
@@ -8242,7 +8909,7 @@ fn human_source_publication_rework_preserves_prior_results_and_the_frozen_commit
                 "plan_revision_id":view["runtime"]["active_plan_revision_id"],"control_version":view["runtime"]["control_version"]}),
         )];
         if attempt == 0 {
-            command(&e, "orchestration.open", Some(&root), json!({"role_ref":"builtin-role-project-manager:1","agent_ref":"builtin-agent-gpt-6-2-sol-project-manager:4"})).unwrap();
+            command(&e, "orchestration.open", Some(&root), json!({"role_ref":"software-development.role-project-manager:1","agent_ref":"software-development.agent-gpt-6-2-sol-project-manager:4"})).unwrap();
             command(
                 &e,
                 "workflow.driver.select",

@@ -42,7 +42,8 @@
         "delivery_ref": "software-development.delivery-design-document:2"
       },
       "test_configuration": {
-        "delivery_ref": "software-development.delivery-project-test-configuration:2"
+        "delivery_ref": "software-development.delivery-project-test-configuration:2",
+        "provided_by": "engineering.tests/1"
       }
     },
     "steps": [
@@ -53,7 +54,7 @@
         "dependencies": [],
         "executor": {
           "type": "tool",
-          "tool_ref": "software-development.tool-workspace-current:2",
+          "tool_ref": "engineering-tool-workspace-current:2",
           "arguments": {
             "owner_id": {
               "type": "source",
@@ -152,7 +153,7 @@
         ],
         "executor": {
           "type": "tool",
-          "tool_ref": "software-development.simplified-tool-checkpoint:2",
+          "tool_ref": "engineering-tool-checkpoint:2",
           "arguments": {
             "workspace": {
               "type": "source",
@@ -209,7 +210,7 @@
         ],
         "executor": {
           "type": "tool",
-          "tool_ref": "software-development.simplified-tool-tests-run:3",
+          "tool_ref": "engineering-tool-tests-run:3",
           "arguments": {
             "workspace": {
               "type": "source",
@@ -359,7 +360,7 @@
         ],
         "executor": {
           "type": "tool",
-          "tool_ref": "software-development.simplified-tool-checkpoint:2",
+          "tool_ref": "engineering-tool-checkpoint:2",
           "arguments": {
             "workspace": {
               "type": "source",
@@ -426,7 +427,7 @@
         ],
         "executor": {
           "type": "tool",
-          "tool_ref": "software-development.simplified-tool-tests-run:3",
+          "tool_ref": "engineering-tool-tests-run:3",
           "arguments": {
             "workspace": {
               "type": "source",
@@ -600,7 +601,7 @@
         ],
         "executor": {
           "type": "tool",
-          "tool_ref": "software-development.simplified-tool-project-tests:3",
+          "tool_ref": "engineering-tool-project-tests:3",
           "arguments": {
             "workspace": {
               "type": "source",
@@ -655,7 +656,7 @@
         ],
         "executor": {
           "type": "tool",
-          "tool_ref": "software-development.simplified-tool-source-publish:2",
+          "tool_ref": "engineering-tool-source-publish:2",
           "arguments": {
             "workspace": {
               "type": "source",
@@ -687,7 +688,7 @@
         ],
         "executor": {
           "type": "tool",
-          "tool_ref": "software-development.simplified-tool-target:2",
+          "tool_ref": "engineering-tool-target:2",
           "arguments": {
             "workspace": {
               "type": "source",
@@ -719,7 +720,7 @@
         ],
         "executor": {
           "type": "tool",
-          "tool_ref": "software-development.simplified-tool-delivery-open:3",
+          "tool_ref": "engineering-tool-delivery-open:3",
           "arguments": {
             "workspace": {
               "type": "source",
@@ -759,7 +760,7 @@
         ],
         "executor": {
           "type": "tool",
-          "tool_ref": "software-development.simplified-tool-project-tests:3",
+          "tool_ref": "engineering-tool-project-tests:3",
           "arguments": {
             "workspace": {
               "type": "source",
@@ -814,7 +815,7 @@
         ],
         "executor": {
           "type": "tool",
-          "tool_ref": "software-development.simplified-tool-delivery-merge:2",
+          "tool_ref": "engineering-tool-delivery-merge:2",
           "arguments": {
             "workspace": {
               "type": "source",
@@ -933,6 +934,13 @@
     "operation_evidence": {
       "git.delivery": {
         "verifier": "software-development.delivery.authorize",
+        "context": {
+          "source_revision": { "from": "arguments", "pointer": "/workspace/revision" },
+          "source_branch": { "from": "platform", "pointer": "/source_branch" },
+          "destination": { "from": "platform", "pointer": "/destination" },
+          "candidate_revision": { "from": "arguments", "pointer": "/publication/revision" },
+          "test_configuration": { "from": "input", "port": "test_configuration" }
+        },
         "sources": {
           "review": {
             "source": {

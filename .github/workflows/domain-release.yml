@@ -37,6 +37,61 @@ jobs:
           name: core-host-${{ matrix.os }}
           path: dist/devdesk-core-host-*.tar.gz*
 
+  domain-sdk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    needs: core-host
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          name: core-host-ubuntu-latest
+          path: dist
+      - run: pip install jsonschema
+      - run: ./scripts/release/package.sh sdk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: domain-sdk
+          path: dist/devdesk-domain-sdk-*.tar.gz*
+
+  # Build independence: the complete package (runtime + catalog + Web UI) is built from
+  # the SDK artifact and the domain directory alone. The checkout carries nothing else.
+  independent-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    needs: domain-sdk
+    steps:
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - run: pip install jsonschema
+      - uses: actions/download-artifact@v4
+        with:
+          name: domain-sdk
+          path: sdk-artifact
+      - uses: actions/checkout@v5
+        with:
+          sparse-checkout: plugins/software-development
+          persist-credentials: false
+      - name: Build the complete domain archive from the SDK artifact and domain directory alone
+        run: |
+          mkdir -p sdk/domain
+          tar -C sdk/domain -xzf sdk-artifact/devdesk-domain-sdk-*.tar.gz --strip-components 1
+          npm --prefix plugins/software-development/web install
+          DEVDESK_SDK="$PWD/sdk/domain" npm --prefix plugins/software-development/web run lint
+          npm --prefix plugins/software-development/web run typecheck
+          DEVDESK_SDK="$PWD/sdk/domain" \
+            python3 plugins/software-development/build.py software-development.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: independent-domain-archive
+          path: software-development.zip
+
   workbench:
     runs-on: ubuntu-latest
     timeout-minutes: 25

@@ -26,6 +26,7 @@ fn global(path: &std::path::Path) -> (Arc<GlobalStore>, Engine) {
         devdesk_adapters::integrations::NativeTools::new(path).unwrap(),
     ));
     engine.bootstrap().unwrap();
+    runtime::install_software_domain(&engine);
     (store, engine)
 }
 fn command(
@@ -673,7 +674,7 @@ fn prepared_discussion(e: &Engine) -> (Id, Id, RuntimeBinding) {
                 command_id: id(),
                 target: Some(project.clone()),
                 expected_revision: Some(revision),
-                payload: json!({"agent":"builtin-agent-gpt-6-2-sol-analyst:3"}),
+                payload: json!({"agent":"software-development.agent-gpt-6-2-sol-analyst:3"}),
             },
         )
         .unwrap()["id"]
@@ -781,6 +782,7 @@ fn successor_switch_accepts_input_once_preserves_history_and_recovers_after_rest
         devdesk_adapters::integrations::NativeTools::new(dir.path()).unwrap(),
     ));
     e.bootstrap().unwrap();
+    runtime::install_software_domain(&e);
     let (_, sid, mut next) = prepared_discussion(&e);
     let original_digest = next.configuration_digest.clone();
     next = read_only_successor(&e, &next);
@@ -857,6 +859,7 @@ fn queued_input_prevents_permission_switch_and_cannot_be_reinterpreted() {
         devdesk_adapters::integrations::NativeTools::new(dir.path()).unwrap(),
     ));
     e.bootstrap().unwrap();
+    runtime::install_software_domain(&e);
     let (_, sid, mut next) = prepared_discussion(&e);
     execute(
         &e,
@@ -900,6 +903,7 @@ fn frozen_feature_pins_followed_bindings_before_the_target_default_changes() {
         devdesk_adapters::integrations::NativeTools::new(dir.path()).unwrap(),
     ));
     e.bootstrap().unwrap();
+    runtime::install_software_domain(&e);
     let project = execute(
         &e,
         command(
@@ -1041,6 +1045,7 @@ fn uncertain_stop_retains_the_intent_and_retry_uses_the_original_binding() {
         adapters,
     );
     e.bootstrap().unwrap();
+    runtime::install_software_domain(&e);
     let (_, sid, mut next) = prepared_discussion(&e);
     next = read_only_successor(&e, &next);
     let successor_digest = next.configuration_digest.clone();
@@ -1441,6 +1446,7 @@ fn permission_switch_survives_process_exit_at_durable_boundaries() {
             adapters(root, false),
         );
         engine.bootstrap().unwrap();
+        runtime::install_software_domain(&engine);
         let (_, sid, mut binding) = prepared_discussion(&engine);
         let original_digest = binding.configuration_digest.clone();
         binding = read_only_successor(&engine, &binding);
@@ -1512,6 +1518,7 @@ fn permission_switch_survives_process_exit_at_durable_boundaries() {
             adapters(root, false),
         );
         engine.bootstrap().unwrap();
+        runtime::install_software_domain(&engine);
         // A new default cannot replace the original durable switching intent.
         let mut changed = binding.clone();
         changed.configuration_digest = "c".repeat(64);

@@ -113,6 +113,12 @@ impl Workspace {
         {
             global
         } else {
+            // A copy of a domain's source that the global catalog adopted shows only
+            // while the active domain provides it.
+            let package_ids = match self.domains.get() {
+                Some(packages) => packages.as_ref().map_err(Clone::clone)?.package_ids()?,
+                None => Vec::new(),
+            };
             let mut view = compose_configuration_directory(
                 &global,
                 domain_sources
@@ -124,12 +130,12 @@ impl Workspace {
                         .as_ref()
                         .is_none_or(|scope| scope.includes(project))
                 },
+                |record| domain_packages::is_domain_record(record, &package_ids),
             )?;
-            if visibility.is_some() {
-                view = view.archive_legacy_software_roles();
-            }
             if let Some(sources) = domain_sources {
-                view = view.with_automation_sources(sources.automation);
+                view = view
+                    .with_automation_sources(sources.automation)
+                    .with_domain_defaults(&sources.defaults);
             }
             Arc::new(view)
         };
@@ -542,12 +548,13 @@ mod tests {
     fn discussion_agent_lookup_returns_one_exact_revision_in_its_project() {
         let dir = tempfile::tempdir().unwrap();
         let w = Workspace::open_with_adapters(dir.path(), crate::test_runtime::adapters()).unwrap();
+        w.install_software_domain();
         let project = create(&w, "discussion owner");
         let other = create(&w, "other project");
         let defaults = w
             .dispatch("query.configuration_defaults", json!({}))
             .unwrap();
-        let reference = &defaults["role_agent_bindings"]["builtin-role-analyst:1"];
+        let reference = &defaults["role_agent_bindings"]["software-development.role-analyst:1"];
         let template = defaults["records"]
             .as_array()
             .unwrap()
@@ -587,6 +594,7 @@ mod tests {
     fn thin_catalog_exact_records_and_memo_respect_committed_versions() {
         let dir = tempfile::tempdir().unwrap();
         let w = Workspace::open_with_adapters(dir.path(), crate::test_runtime::adapters()).unwrap();
+        w.install_software_domain();
         let project = create(&w, "thin configuration");
         let index = w.dispatch("query.configuration_index", json!({})).unwrap();
         assert!(
@@ -651,20 +659,22 @@ mod tests {
     fn reference_usage_reads_packaged_positions_and_tracks_scoped_committed_heads() {
         let dir = tempfile::tempdir().unwrap();
         let w = Workspace::open_with_adapters(dir.path(), crate::test_runtime::adapters()).unwrap();
+        w.install_software_domain();
         let project = create(&w, "usage owner");
         let other = create(&w, "usage other");
-        let skill = "builtin-skill-engineering-context:4";
+        let skill = "software-development.skill-engineering-context:4";
         let params = json!({"id":skill,"project_id":project});
         let before = w
             .dispatch("query.configuration_usage", params.clone())
             .unwrap();
+        assert!(!before["users"].as_array().unwrap().is_empty());
         let factory = w
             .dispatch(
                 "query.configuration_usage",
-                json!({"id":skill,"view":"builtin"}),
+                json!({"id":"builtin-tool-codex-native:2","view":"builtin"}),
             )
             .unwrap();
-        assert_eq!(before["users"], factory["users"]);
+        assert_eq!(factory["users"], json!([]));
         let payload = json!({"name":"Scoped usage","scope":format!("project:{project}"),
             "model_ref":"builtin-model-gpt-6-2-sol-high:1","harness_ref":"builtin-harness-codex-managed:2",
             "skills":[skill],"tools":["builtin-tool-codex-native:2"],"data":{}});
@@ -712,7 +722,7 @@ mod tests {
         assert_eq!(
             w.dispatch(
                 "query.configuration_usage",
-                json!({"id":skill,"view":"builtin"})
+                json!({"id":"builtin-tool-codex-native:2","view":"builtin"})
             )
             .unwrap()["users"],
             factory["users"]
@@ -720,7 +730,7 @@ mod tests {
         let delivery = w
             .dispatch(
                 "query.configuration_usage",
-                json!({"id":"builtin-delivery-prd:5"}),
+                json!({"id":"software-development.delivery-prd:5"}),
             )
             .unwrap();
         let locations = delivery["users"].as_array().unwrap();
@@ -735,7 +745,7 @@ mod tests {
         let recipe = w
             .dispatch(
                 "query.configuration_usage",
-                json!({"id":"builtin-delivery-test-design:2"}),
+                json!({"id":"software-development.delivery-test-design:2"}),
             )
             .unwrap();
         assert!(
@@ -750,7 +760,7 @@ mod tests {
         let trace = performance::Trace::start();
         w.dispatch(
             "query.configuration_usage",
-            json!({"id":"builtin-delivery-prd:5"}),
+            json!({"id":"software-development.delivery-prd:5"}),
         )
         .unwrap();
         let measured = trace.finish();

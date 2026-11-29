@@ -178,6 +178,7 @@ fn setup(path: &std::path::Path) -> (Engine, Arc<Scripted>, String) {
     shared
         .ensure_default_permissions(&permission_profiles::permission_contract)
         .unwrap();
+    runtime::install_software_domain(&shared);
     let creation = Command {
         command_id: id(),
         target: None,
@@ -202,7 +203,8 @@ fn setup(path: &std::path::Path) -> (Engine, Arc<Scripted>, String) {
         shared,
         inventory: global.clone(),
     });
-    e.sync_shared_configuration(global.as_ref(), None).unwrap();
+    e.sync_shared_configuration(global.as_ref(), Some("software-development."))
+        .unwrap();
     e.bootstrap().unwrap();
     e.execute("project.create", creation).unwrap();
     global
@@ -303,7 +305,10 @@ fn manager_five_configuration_scenarios_have_native_receipts_without_feature_or_
     ]);
     let mut agent = source("agent", "local-agent", &project, json!({}));
     agent.refs = References::from([
-        ("role_ref".into(), json!("builtin-role-analyst:1")),
+        (
+            "role_ref".into(),
+            json!("software-development.role-analyst:1"),
+        ),
         ("capability_ref".into(), json!("local-capability:1")),
     ]);
     let unused = source(
@@ -464,8 +469,8 @@ fn non_manager_agents_cannot_open_project_management_controllers() {
                     target: Some(project.clone()),
                     expected_revision: Some(e.store.snapshot().unwrap().projects[0].revision),
                     payload: json!({
-                        "role_ref": "builtin-role-analyst:1",
-                        "agent_ref": "builtin-agent-gpt-6-2-sol-analyst:3",
+                        "role_ref": "software-development.role-analyst:1",
+                        "agent_ref": "software-development.agent-gpt-6-2-sol-analyst:3",
                     }),
                 },
             )
@@ -482,7 +487,7 @@ fn non_manager_agents_cannot_open_project_management_controllers() {
                 command_id: id(),
                 target: Some(project.clone()),
                 expected_revision: Some(e.store.snapshot().unwrap().projects[0].revision),
-                payload: json!({"agent_ref":"builtin-agent-gpt-6-2-sol-analyst:3"}),
+                payload: json!({"agent_ref":"software-development.agent-gpt-6-2-sol-analyst:3"}),
             },
         )
         .unwrap_err();
@@ -498,7 +503,7 @@ fn non_manager_agents_cannot_open_project_management_controllers() {
     let manager = cmd(&e, "manager.open", Some(&project), json!({}));
     assert_eq!(
         manager["controller"]["role_ref"],
-        "builtin-role-project-manager:1"
+        "software-development.role-project-manager:1"
     );
 }
 
@@ -509,7 +514,7 @@ fn native_manager_read_tools_finish_with_durable_receipts() {
     h.actions.lock().unwrap().extend([
         (
             "configuration.read".into(),
-            json!({"id":"builtin-role-project-manager:1","pointer":"/data"}),
+            json!({"id":"software-development.role-project-manager:1","pointer":"/data"}),
         ),
         ("project.overview".into(), json!({})),
     ]);
@@ -736,7 +741,7 @@ fn explicitly_granted_shared_publication_keeps_actor_and_does_not_change_current
 fn instance_changes_preview_stably_and_keep_old_sessions_and_revisions_readable() {
     let dir = tempfile::tempdir().unwrap();
     let (e, _, project) = setup(dir.path());
-    let agent=e.configuration_defaults(Some(&project)).unwrap()["role_agent_bindings"]["builtin-role-analyst:1"].as_str().unwrap().to_owned();
+    let agent=e.configuration_defaults(Some(&project)).unwrap()["role_agent_bindings"]["software-development.role-analyst:1"].as_str().unwrap().to_owned();
     let change = ConfigurationChangeSet {
         operations: vec![ConfigurationOperation::ManageInstance {
             action: "create".into(),

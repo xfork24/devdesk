@@ -8,7 +8,7 @@
 实现、测试、评审和交付，把需求推进到 PR 合入。DevDesk 核验 checkpoint、测试运行、独立评审和
 合入回执，并在工作流要求人工决定时暂停等待。
 
-![Version](https://img.shields.io/badge/version-v0.5.0-365c49?style=flat-square)
+![Version](https://img.shields.io/badge/version-v0.6.0-365c49?style=flat-square)
 ![Rust](https://img.shields.io/badge/Rust-1.99.1-365c49?style=flat-square)
 ![Node](https://img.shields.io/badge/Node-24-365c49?style=flat-square)
 ![Protocol](https://img.shields.io/badge/protocol-JSON--RPC%202.0%20%C2%B7%20SSE-365c49?style=flat-square)
@@ -226,8 +226,8 @@ v0.5 并保留原数据。
 命令，根据实际 Host 文件名替换 `aarch64-apple-darwin`。
 
 ```bash
-host_archive=devdesk-core-host-0.5.0-aarch64-apple-darwin.tar.gz
-web_archive=devdesk-core-web-0.5.0.tar.gz
+host_archive=devdesk-core-host-0.6.0-aarch64-apple-darwin.tar.gz
+web_archive=devdesk-core-web-0.6.0.tar.gz
 if command -v sha256sum >/dev/null; then
   sha256sum -c "$host_archive.sha256" "$web_archive.sha256"
 else
@@ -245,16 +245,16 @@ fi &&
 
 | 制品 | 内容 |
 | :--- | :--- |
-| `devdesk-core-host-0.5.0-<target>.tar.gz` | Rust Host、核心配置及运行资产。支持空领域和纯 API 运行 |
-| `devdesk-core-web-0.5.0.tar.gz` | Web Core、共享 React 布局与 UI SDK、领域包 Schema |
-| `software-development-0.5.2.zip` | 软件开发配置、Node.js 运行时扩展和领域页面 |
+| `devdesk-core-host-0.6.0-<target>.tar.gz` | Rust Host、核心配置及运行资产。支持空领域和纯 API 运行 |
+| `devdesk-core-web-0.6.0.tar.gz` | Web Core、共享 React 布局与 UI SDK、领域包 Schema |
+| `software-development-0.6.0.zip` | 软件开发配置、Node.js 运行时扩展和领域页面 |
 
 > `devdesk-core-host` / `devdesk-core-web` 中的 `core` 指的是**领域无关的核心发行版**，不是
 > `devdesk-core` 这个 Rust crate。
 
 ### 安装软件开发领域插件
 
-在已经启动的工作台打开「领域管理」，导入 `software-development-0.5.2.zip`，再点击「激活」。
+在已经启动的工作台打开「领域管理」，导入 `software-development-0.6.0.zip`，再点击「激活」。
 领域工作台在同一浏览器会话中渲染，与核心工作台共用导航、布局和会话。领域包可在 Host 运行时
 加载、切换和卸载。
 

@@ -52,6 +52,9 @@ pub struct Workspace {
     configuration: Arc<Engine>,
     reset_publication: Mutex<()>,
     pub(super) domain_project_open: Mutex<()>,
+    /// The (domain epoch, template generation) whose sources the global catalog has
+    /// adopted; see `adopt_domain_sources_globally`.
+    domain_sources_adopted: Mutex<Option<(u64, u64)>>,
     adapters: ports::ExecutionAdapters,
     opened: Mutex<BTreeMap<String, Arc<Engine>>>,
     loading: Mutex<BTreeMap<String, EngineInitialization>>,
@@ -134,6 +137,9 @@ impl Workspace {
     ) -> Result<T> {
         if let Some(project) = project {
             self.require_listed_project(project)?;
+            if project != GLOBAL_DISCUSSION_NAMESPACE && self.global.project(project)?.is_none() {
+                return Err(err("not_found", "项目不存在或尚未创建完成"));
+            }
         }
         if let (Some(project), Some(packages)) = (project, self.domains.get()) {
             return packages
@@ -145,6 +151,84 @@ impl Workspace {
             self.domain_packages()?.check_epoch(epoch)?;
         }
         action(epoch)
+    }
+
+    fn global_catalog_mutation(method: &str) -> bool {
+        if method.starts_with("query.")
+            || matches!(
+                method,
+                "configuration.templates.reset"
+                    | "workflow.inspect"
+                    | "workflow.execution.inspect"
+                    | "workflow.outputs.read"
+                    | "workflow.events.read"
+            )
+            || matches!(
+                method.rsplit('.').next(),
+                Some(
+                    "preflight"
+                        | "export"
+                        | "browse"
+                        | "read"
+                        | "list"
+                        | "status"
+                        | "check"
+                        | "validate"
+                        | "diff"
+                        | "inspect"
+                )
+            )
+        {
+            return false;
+        }
+        matches!(
+            method.split('.').next(),
+            Some(
+                "configuration"
+                    | "role"
+                    | "capability"
+                    | "agent"
+                    | "model"
+                    | "model_provider"
+                    | "model_catalog"
+                    | "harness"
+                    | "sandbox"
+                    | "tool"
+                    | "skill"
+                    | "spec"
+                    | "standard"
+                    | "workflow"
+                    | "delivery_type"
+                    | "integration"
+                    | "permission"
+            )
+        )
+    }
+
+    /// A command at global scope resolves the active package's sources the way a project
+    /// does: they are adopted into the global catalog as immutable revisions. Once per
+    /// domain epoch and template generation is enough. A reset of the templates drops the
+    /// copies and the next command adopts them again; the directory view hides the copies
+    /// while no domain provides them.
+    fn adopt_domain_sources_globally(&self, epoch: u64) -> Result<()> {
+        let Some(packages) = self.domains.get() else {
+            return Ok(());
+        };
+        let packages = packages.as_ref().map_err(Clone::clone)?;
+        if packages.active_epoch()? != Some(epoch) {
+            return Ok(());
+        }
+        let generation = template_catalog_generation(&self.global.configuration_snapshot()?.state);
+        let mut adopted = self.domain_sources_adopted.lock().unwrap();
+        if adopted.is_some_and(|key| key == (epoch, generation)) {
+            return Ok(());
+        }
+        let sources = packages.active_sources()?;
+        if !sources.is_empty() {
+            self.configuration.adopt_domain_sources(&sources)?;
+        }
+        *adopted = Some((epoch, generation));
+        Ok(())
     }
 
     pub(super) fn require_listed_project(&self, project: &str) -> Result<()> {
@@ -172,7 +256,6 @@ impl Workspace {
             .or_else(|| params["payload"]["project_id"].as_str())
             .map(str::to_owned);
         let defaults = if method == "query.configuration_defaults"
-            && params["view"] == "selection"
             && let Some(epoch) = epoch
         {
             self.domain_packages()?.defaults_at(epoch)?
@@ -182,6 +265,9 @@ impl Workspace {
         let mut reply = if let (None, Some(epoch)) = (project.as_deref(), epoch) {
             let packages = self.domain_packages()?;
             packages.check_epoch(epoch)?;
+            if Self::global_catalog_mutation(method) {
+                self.adopt_domain_sources_globally(epoch)?;
+            }
             let reply = self.dispatch_display_read(method, params, Some(epoch))?;
             packages.check_epoch(epoch)?;
             reply
@@ -240,6 +326,7 @@ impl Workspace {
             configuration,
             reset_publication: Mutex::new(()),
             domain_project_open: Mutex::new(()),
+            domain_sources_adopted: Mutex::new(None),
             adapters,
             opened: Mutex::new(BTreeMap::new()),
             loading: Default::default(),
@@ -352,14 +439,43 @@ impl Workspace {
         {
             return Ok(());
         }
-        let package_namespace = match (e.store.project_id(), self.domains.get()) {
-            (Some(project), Some(packages)) => packages
+        let project_id = e.store.project_id();
+        if project_id.as_deref() == Some(GLOBAL_DISCUSSION_NAMESPACE) {
+            e.sync_shared_configuration_with_filter(self.global.as_ref(), None, |_| true)?;
+        } else if let (Some(project), Some(packages)) = (project_id.as_deref(), self.domains.get())
+        {
+            let (package_ids, namespace, allowed_tools) = packages
                 .as_ref()
                 .map_err(Clone::clone)?
-                .project_package_namespace(&project)?,
-            _ => None,
-        };
-        e.sync_shared_configuration(self.global.as_ref(), package_namespace.as_deref())?;
+                .project_allowed_domain_sources(project)?;
+            e.sync_shared_configuration_with_filter(
+                self.global.as_ref(),
+                namespace.as_deref(),
+                |record| {
+                    let identity = match record.r#type.as_str() {
+                        "template_catalog_member" => record
+                            .definition_id
+                            .rsplit_once(':')
+                            .map_or(record.definition_id.as_str(), |(base, _)| base),
+                        _ => record.definition_id.as_str(),
+                    };
+                    if domain_packages::is_domain_record(record, &package_ids) {
+                        namespace
+                            .as_deref()
+                            .is_some_and(|prefix| identity.starts_with(prefix))
+                            || allowed_tools.contains(identity)
+                    } else {
+                        devdesk_core::package_role_identity(record).is_none_or(|role| {
+                            namespace
+                                .as_deref()
+                                .is_some_and(|prefix| role.starts_with(prefix))
+                        })
+                    }
+                },
+            )?;
+        } else {
+            e.sync_shared_configuration(self.global.as_ref(), None)?;
+        }
         // Cache only the clocks captured before publication. A concurrent new
         // source must cause another sync, never be labelled already copied.
         self.configuration_sync_epochs
@@ -419,6 +535,16 @@ impl Workspace {
         Ok(activity["active"] == true
             && (activity["active_when_removed"] != false
                 || !self.global.project_removed(project)?))
+    }
+
+    /// Whether removing the project would hide work in flight: a running root workflow, or
+    /// a repository operation that is runnable or waits for reconciliation. An idle connection
+    /// review can wait until the project is opened again.
+    pub(super) fn domain_project_removal_blocked(&self, project: &str) -> Result<bool> {
+        Ok(
+            self.domain_project_activity(project, "domain_project_busy")?["active_when_removed"]
+                == true,
+        )
     }
 
     pub(super) fn domain_project_has_running_workflow(&self, project: &str) -> Result<bool> {
@@ -577,6 +703,7 @@ impl Workspace {
         if let Some(packages) = self.domains.get() {
             e.domain_reader = Some(Arc::new(crate::domains::ProjectReader {
                 packages: packages.as_ref().map_err(Clone::clone)?.clone(),
+                store: e.store.clone(),
             }));
         }
         let e = Arc::new(e);
@@ -586,6 +713,9 @@ impl Workspace {
                 e.store.project_metadata()?.id == id,
                 "项目数据库未包含对应的有效 Project",
             )?;
+        }
+        if let Some(packages) = self.domains.get() {
+            crate::domains::adopt_extension_tools(packages.as_ref().map_err(Clone::clone)?, &e)?;
         }
         self.configuration.recover_configuration_transfers(&e)?;
         self.sync_configuration(&e)?;
@@ -741,8 +871,40 @@ impl Workspace {
     }
     #[cfg(test)]
     pub fn dispatch(&self, method: &str, params: Value) -> Result<Value> {
-        self.dispatch_with_receipt(method, params, None)
-            .map(|outcome| outcome.value)
+        #[cfg(test)]
+        let epoch = self
+            .domains
+            .get()
+            .and_then(|packages| packages.as_ref().ok())
+            .and_then(|packages| packages.active_epoch().ok().flatten());
+        #[cfg(not(test))]
+        let epoch = None;
+        let mut value = self.dispatch_with_receipt(method, params, epoch)?.value;
+        #[cfg(test)]
+        if let Some(epoch) = epoch
+            && let Some(Ok(packages)) = self.domains.get()
+        {
+            if method == "project.create"
+                && let Some(project) = value["id"].as_str()
+                && let Some(digest) = packages.active_digest_for_test()
+            {
+                packages.bind_project(project, &digest)?;
+                self.configuration_sync_epochs.lock().unwrap().clear();
+                if let Ok(engine) = self.project_engine(Some(project)) {
+                    self.sync_configuration(&engine)?;
+                }
+            }
+            if method == "query.configuration_defaults"
+                && let Some(defaults) = packages
+                    .defaults_at(epoch)?
+                    .as_ref()
+                    .and_then(Value::as_object)
+                && let Some(selection) = value.as_object_mut()
+            {
+                selection.extend(defaults.clone());
+            }
+        }
+        Ok(value)
     }
     /// HTTP display snapshots may lag by at most this short cache interval.
     /// Native tools, exact bodies, editor baselines and action qualification
@@ -2023,6 +2185,19 @@ impl Workspace {
 }
 
 #[cfg(test)]
+impl Workspace {
+    pub(crate) fn install_software_domain(&self) {
+        let packages = self.domain_packages().unwrap();
+        packages
+            .activate_for_test(include_bytes!(
+                "../../../tests/fixtures/domain-packages/software-development-current.zip"
+            ))
+            .unwrap();
+        crate::test_runtime::install_software_domain(&self.configuration);
+    }
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use std::sync::atomic::AtomicUsize;
@@ -2031,10 +2206,11 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         let w =
             Workspace::open_with_adapters(root.path(), crate::test_runtime::adapters()).unwrap();
+        w.install_software_domain();
         let one = create(&w, "First experience project");
         let two = create(&w, "Second experience project");
         let analyst = default_configured_agent_id("analyst");
-        let alternate = "builtin-agent-glm-analyst:6";
+        let alternate = "software-development.agent-glm-analyst:6";
         let reviewer = default_configured_agent_id("reviewer");
         assert_ne!(analyst, alternate);
         let snapshot = id();
@@ -2072,7 +2248,7 @@ mod tests {
                 .unwrap();
         }
         let pid = &one;
-        let role = "builtin-role-analyst";
+        let role = "software-development.role-analyst";
         let project = json!({"project_id": pid, "role_id": role, "limit": 1});
         let result = w
             .dispatch("query.role_experience", project.clone())
@@ -2104,9 +2280,10 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         let w =
             Workspace::open_with_adapters(root.path(), crate::test_runtime::adapters()).unwrap();
+        w.install_software_domain();
         let pid = create(&w, "Experience source");
         let instance = w.dispatch("agent.instance.create", json!({"command_id":id(),"payload":{
-            "name":"Experience Agent","agent_revision_id":"builtin-agent-gpt-6-2-sol-analyst:3","scope":"global"
+            "name":"Experience Agent","agent_revision_id":"software-development.agent-gpt-6-2-sol-analyst:3","scope":"global"
         }})).unwrap();
         let engine = w.project_engine(Some(&pid)).unwrap();
         let snapshot = id();
@@ -2662,6 +2839,7 @@ mod tests {
     fn global_settings_definitions_and_project_routing_survive_restart() {
         let dir = tempfile::tempdir().unwrap();
         let w = Workspace::open(dir.path()).unwrap();
+        w.install_software_domain();
         let a = create(&w, "A");
         let old = w
             .global
@@ -3085,6 +3263,7 @@ mod adapter_injection_tests {
     fn composition_preserves_separate_harness_and_sandbox_permissions() {
         let dir = tempfile::tempdir().unwrap();
         let w = Workspace::open_with_adapters(dir.path(), crate::test_runtime::adapters()).unwrap();
+        w.install_software_domain();
         let pid = create(&w, "Permission references");
         let create_resource = |method: &str, payload: Value| {
             w.dispatch(method, json!({"command_id":id(),"payload":payload}))
@@ -3126,6 +3305,7 @@ mod adapter_injection_tests {
     fn role_revisions_do_not_change_agents_pinned_to_the_previous_source() {
         let dir = tempfile::tempdir().unwrap();
         let w = Workspace::open_with_adapters(dir.path(), crate::test_runtime::adapters()).unwrap();
+        w.install_software_domain();
         let one = create(&w, "Visible");
         let two = create(&w, "Frozen");
         let e = w.project_engine(Some(&two)).unwrap();
@@ -3201,8 +3381,10 @@ mod global_discussion_tests {
         let root = tempfile::tempdir().unwrap();
         let workspace =
             Workspace::open_with_adapters(root.path(), crate::test_runtime::adapters()).unwrap();
+        workspace.install_software_domain();
         let engine = workspace.initialize_global_discussion().unwrap();
-        let (catalog, _, _) = workspace.configuration_bundle(None).unwrap();
+        let epoch = workspace.domain_packages().unwrap().active_epoch().unwrap();
+        let (catalog, _, _) = workspace.configuration_bundle(epoch).unwrap();
         let agent = default_configured_agent_id("analyst");
         engine
             .import_discussion_agent_revision(&catalog, &agent)
@@ -3333,6 +3515,7 @@ impl Workspace {
             configuration,
             reset_publication: Mutex::new(()),
             domain_project_open: Mutex::new(()),
+            domain_sources_adopted: Mutex::new(None),
             codex_auth: devdesk_adapters::codex_auth::CodexAuthentication::new(root)?,
             github: github::GitHubPullRequests::new(root)?,
             adapters,

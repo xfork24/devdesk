@@ -12,7 +12,9 @@ pub use configuration_publication::{
     validate_domain_configuration,
 };
 pub mod credential_updates;
+pub mod domain_protocol;
 pub mod experience_directory;
+pub mod extensions;
 pub mod integration_operations;
 pub mod project_creation;
 pub mod project_reservation;
@@ -123,8 +125,9 @@ pub use configured_runtime::{
     ConfiguredAgentRequest, ConfiguredToolRequest, ConfiguredWorkflowInstance,
 };
 pub use configured_workflows::{ConfiguredWorkflowPlan, compile_workflow_sources};
+pub use platform_facts::EvidenceFact;
 pub use platform_preparation::PreparedConfiguredPlatform;
-pub use platform_tools::PlatformToolRequest;
+pub use platform_tools::{PlatformToolRequest, platform_handlers};
 mod command_catalog;
 pub mod frozen_views;
 pub mod template_reset_jobs;
@@ -132,7 +135,10 @@ mod templates;
 pub use command_catalog::*;
 pub use templates::{ConfigurationBundle, install_configuration_bundle};
 mod domain_entities;
-pub use domain_entities::{DomainOutputBinding, DomainRelation, DomainWorkflowBinding};
+pub use domain_entities::{
+    DomainOutputBinding, DomainRelation, DomainWorkflowBinding, EntityQuery, EntitySelection,
+    handler_entities,
+};
 mod driver_capabilities;
 pub use driver_capabilities::{
     DriverCapabilities, driver_capabilities, driver_supports, install_driver_capabilities,
@@ -145,7 +151,7 @@ pub use configuration::{
 use environment::now;
 pub use environment::{id, with_application_environment};
 pub use templates::{
-    copy_template_catalog, current_template_defaults, initialize_template_catalog,
+    builtin_sources, copy_template_catalog, current_template_defaults, initialize_template_catalog,
     register_template_members, reset_template_catalog, restore_template_catalog,
     template_bundle_info, template_catalog_counts, template_catalog_has_custom_history,
     template_catalog_pristine, template_factory_counts, template_hard_reset_generation,

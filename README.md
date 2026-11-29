@@ -9,7 +9,7 @@ Agent can autonomously coordinate requirements, design, implementation, testing,
 through to a merged pull request. DevDesk verifies checkpoints, test runs, independent reviews and
 merge receipts, and pauses for the human decisions required by the workflow.
 
-![Version](https://img.shields.io/badge/version-v0.5.0-365c49?style=flat-square)
+![Version](https://img.shields.io/badge/version-v0.6.0-365c49?style=flat-square)
 ![Rust](https://img.shields.io/badge/Rust-1.99.1-365c49?style=flat-square)
 ![Node](https://img.shields.io/badge/Node-24-365c49?style=flat-square)
 ![Protocol](https://img.shields.io/badge/protocol-JSON--RPC%202.0%20%C2%B7%20SSE-365c49?style=flat-square)
@@ -254,8 +254,8 @@ Run the following from that directory, replacing `aarch64-apple-darwin` with you
 target if needed.
 
 ```bash
-host_archive=devdesk-core-host-0.5.0-aarch64-apple-darwin.tar.gz
-web_archive=devdesk-core-web-0.5.0.tar.gz
+host_archive=devdesk-core-host-0.6.0-aarch64-apple-darwin.tar.gz
+web_archive=devdesk-core-web-0.6.0.tar.gz
 if command -v sha256sum >/dev/null; then
   sha256sum -c "$host_archive.sha256" "$web_archive.sha256"
 else
@@ -275,16 +275,16 @@ On an empty domain the workbench offers the basic components, the global history
 
 | Artifact | Contents |
 | :--- | :--- |
-| `devdesk-core-host-0.5.0-<target>.tar.gz` | The Rust Host, the core configuration and runtime assets. Supports an empty domain and API-only operation. |
-| `devdesk-core-web-0.5.0.tar.gz` | The Web Core, the shared React layout and UI SDK, and the domain package schemas. |
-| `software-development-0.5.2.zip` | The software-development configuration, the Node.js runtime extension and the domain pages. |
+| `devdesk-core-host-0.6.0-<target>.tar.gz` | The Rust Host, the core configuration and runtime assets. Supports an empty domain and API-only operation. |
+| `devdesk-core-web-0.6.0.tar.gz` | The Web Core, the shared React layout and UI SDK, and the domain package schemas. |
+| `software-development-0.6.0.zip` | The software-development configuration, the Node.js runtime extension and the domain pages. |
 
 > The `core` in `devdesk-core-host` / `devdesk-core-web` means the **domain-agnostic core
 > distribution** — it is not the `devdesk-core` Rust crate.
 
 ### Install the software-development plugin
 
-In a running workbench, open **domain management**, import `software-development-0.5.2.zip`, then
+In a running workbench, open **domain management**, import `software-development-0.6.0.zip`, then
 click **activate**. The domain workbench renders in the same browser session, sharing navigation,
 layout and session with the core workbench. Domain packages can be loaded, switched and uninstalled
 while the Host runs.

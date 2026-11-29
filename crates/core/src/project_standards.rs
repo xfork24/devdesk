@@ -394,20 +394,33 @@ impl Engine {
             })
             .max_by_key(|record| record.version)
             .and_then(|record| record.data["orchestrator_role_ref"].as_str());
+        let default_orchestrator = current_template_defaults(&state)
+            .is_some_and(|defaults| defaults["orchestrator_role_ref"].is_string());
         let orchestration = result
             .snapshot
             .root_workflow_refs
             .iter()
-            .map(|workflow_ref| {
-                let workflow = state.configuration(workflow_ref)?;
-                let role = crate::configuration::workflow_orchestration_role(
-                    &state,
-                    workflow,
-                    legacy_role,
-                )?;
-                Ok(
-                    json!({"workflow_ref":workflow.id,"workflow_name":workflow.name,
-                    "role_id":role.id,"role_name":role.name}),
+            .filter_map(|workflow_ref| {
+                let workflow = match state.configuration(workflow_ref) {
+                    Ok(workflow) => workflow,
+                    Err(error) => return Some(Err(error)),
+                };
+                if !workflow.data["orchestrator_role_ref"].is_string()
+                    && legacy_role.is_none()
+                    && !default_orchestrator
+                {
+                    return None;
+                }
+                Some(
+                    crate::configuration::workflow_orchestration_role(
+                        &state,
+                        workflow,
+                        legacy_role,
+                    )
+                    .map(|role| {
+                        json!({"workflow_ref":workflow.id,"workflow_name":workflow.name,
+                        "role_id":role.id,"role_name":role.name})
+                    }),
                 )
             })
             .collect::<Result<Vec<_>>>()?;

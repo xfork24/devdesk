@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Real HTTP/SQLite boundary with an explicit fake Docker CLI; no models/network/images."""
+import base64
 import concurrent.futures
 import http.cookiejar
 import json
@@ -14,7 +15,7 @@ import time
 import urllib.request
 
 ROOT = Path(__file__).resolve().parents[2]
-BINARY = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else ROOT / 'target/fixtures/debug/devdesk-host'
+BINARY = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else ROOT / 'target/debug/devdesk-host'
 
 with tempfile.TemporaryDirectory(prefix='devdesk-prepare-') as tmp:
     root = Path(tmp)
@@ -106,6 +107,14 @@ os.execv(real,[real,*args])
 import hashlib,json,os,sys,time
 from pathlib import Path
 root=Path(os.environ['DEVDESK_DOCKER_FIXTURE']);args=sys.argv[1:]
+if args[:1]==['run'] and '/bootstrap.mjs' in args:
+    mounts={}
+    for i,value in enumerate(args):
+        if i>0 and args[i-1]=='--mount':
+            fields=dict(part.split('=',1) for part in value.split(',') if '=' in part)
+            if 'source' in fields and 'target' in fields:
+                mounts[fields['target']]=fields['source']
+    os.execvp('node',['node',mounts['/bootstrap.mjs'],mounts['/entry.mjs']])
 with (root/'calls').open('a') as f:f.write(json.dumps(args)+'\n')
 if args[0]=='rm':sys.exit(0)
 if args[0]=='run':
@@ -158,6 +167,7 @@ sys.exit(3)
     env = {**os.environ, 'PATH': str(root) + os.pathsep + os.environ['PATH'], 'DEVDESK_DOCKER_FIXTURE': str(root), 'DEVDESK_REAL_GIT': real_git, 'DEVDESK_GIT_SOURCE': str(source), 'DEVDESK_GIT_HEAD': head}
     env.pop('GH_TOKEN', None)
     env.pop('GITHUB_TOKEN', None)
+    package_archive = base64.b64encode((ROOT / 'tests/fixtures/domain-packages/software-development-current.zip').read_bytes()).decode()
     def launch(dataset):
         child = subprocess.Popen([str(BINARY), '--data', str(root / dataset), '--port', '0'], cwd=root, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
         child.stdout.readline()
@@ -165,29 +175,50 @@ sys.exit(3)
         assert url.startswith('http://127.0.0.1:'), url
         return child, url
     child, url = launch('data-interrupted')
+    epoch = None
     try:
         def client():
             opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
             opener.open(urllib.request.Request(url + '/session', b'{}', {'Content-Type': 'application/json'}), timeout=10).close()
             return opener
-        def rpc(method, params=None):
+        def raw_rpc(method, params=None):
             request = urllib.request.Request(url + '/rpc', json.dumps({'jsonrpc':'2.0','id':1,'method':method,'params':params or {}}).encode(), {'Content-Type':'application/json'})
             with client().open(request, timeout=20) as response: return json.load(response)
+        def activate_software_domain():
+            global epoch
+            installed = raw_rpc('domain.install', {'archive': package_archive})
+            assert 'result' in installed, installed
+            current_epoch = raw_rpc('query.domain.active')['result']['epoch']
+            activated = raw_rpc('domain.activate', {'digest': installed['result']['digest'], 'epoch': current_epoch})
+            assert 'result' in activated, activated
+            epoch = raw_rpc('query.domain.active')['result']['epoch']
+        def rpc(method, params=None):
+            params = dict(params or {})
+            if epoch is not None and not method.startswith(('domain.', 'query.domain.', 'runtime.', 'github.')):
+                params.setdefault('domain_epoch', epoch)
+            return raw_rpc(method, params)
+        def open_github(command_id, repository):
+            return raw_rpc('domain.project.create', {
+                'epoch': epoch, 'command_id': command_id, 'title': repository,
+                'connection': {'repository': repository, 'mainline': 'main'},
+                'reuse_connection': True,
+            })
         # Queries and project opening do not prepare any Harness.
+        activate_software_domain()
         assert rpc('runtime.preparation_status')['result']['preparations'] == []
         assert rpc('query.runtime_installations')['result']['installations'] == []
         assert not (root / 'calls').exists()
         defaults = rpc('query.configuration_defaults')['result']
         assert len(defaults['role_agent_bindings']) == 6
         model = next(row for row in defaults['records'] if row['id'] == defaults['model_ref'])
-        configuration = ROOT / 'plugins/core'
+        configuration = ROOT / 'kernel/core'
         manifest = json.loads((configuration/'manifest.json').read_text())
         packaged_defaults = json.loads((configuration/manifest['defaults']).read_text())
         assert defaults['model_ref'] == packaged_defaults['model_ref']
         packaged_models = [json.loads((configuration/name).read_text()) for name in manifest['types']['model']]
         expected_model = next(source for source in packaged_models if f"{source['identity']}:{source['revision']}" == defaults['model_ref'])
         assert model['data'] == expected_model['data']
-        opened = rpc('project.open_github', {'command_id':'github-open-fixture', 'payload':{'repository':'https://github.com/fixture/repository.git'}})
+        opened = open_github('github-open-fixture', 'https://github.com/fixture/repository.git')
         assert 'result' in opened, opened
         github_id = opened['result']['id']
         assert rpc('query.workspace', {'project_id':github_id})['result']['repository_ready'] is False
@@ -223,7 +254,8 @@ sys.exit(3)
         # Verify successful onboarding independently, on a fresh dataset. The
         # interrupted dataset is retained; no business status is patched.
         child, url = launch('data')
-        opened = rpc('project.open_github', {'command_id':'github-open-ready', 'payload':{'repository':'https://github.com/fixture/repository.git'}})
+        activate_software_domain()
+        opened = open_github('github-open-ready', 'https://github.com/fixture/repository.git')
         assert 'result' in opened, opened
         github_id = opened['result']['id']
         deadline = time.monotonic() + 12
@@ -241,16 +273,16 @@ sys.exit(3)
         assert configuration is None, 'repository connection must leave configuration reviewable'
         assert rpc('query.workspace', {'project_id':github_id})['result']['configuration_ready'] is False
         assert len(state['worktrees']) == 1 and state['worktrees'][0]['base'] == head
-        assert rpc('project.open_github', {'command_id':'github-reopen-fixture','target':github_id,'payload':{}})['result']['id'] == github_id
+        assert open_github('github-reopen-fixture', 'https://github.com/fixture/repository.git')['result']['id'] == github_id
         assert (root/'clones').read_text().splitlines() == ['clone','clone']
         assert not (root / 'calls').exists(), 'opening a GitHub project must not prepare a Harness'
         assert rpc('query.workspace', {'github_only':True})['result']['total_projects'] == 1
 
         # A backend-only fixture selects Codex for a discussion. It must prepare that
         # Harness before reporting missing credentials, without sending any model input.
-        pid = rpc('project.create', {'command_id':'preparation-fixture', 'payload':{'title':'Runtime preparation fixture'}})['result']['id']
+        pid = raw_rpc('domain.project.create', {'epoch': epoch, 'command_id':'preparation-fixture', 'title':'Runtime preparation fixture'})['result']['id']
         revision = rpc('query.workspace', {'project_id':pid})['result']['active_project']['revision']
-        agent = defaults['role_agent_bindings']['builtin-role-analyst:1']
+        agent = defaults['role_agent_bindings']['software-development.role-analyst:1']
         # Pin a shared instance first. This scene measures concurrent runtime
         # preparation, not simultaneous independent catalog publications.
         selected = rpc('agent.instance.create', {'project_id':pid,'command_id':'preparation-agent',
@@ -311,9 +343,10 @@ sys.exit(3)
             assert child.returncode == 0
             (root/'require-github-token').touch()
             child, url = launch('data-auth')
+            activate_software_domain()
             status = rpc('github.auth_status')['result']
             assert status['status'] == 'unconfigured', status
-            opened = rpc('project.open_github', {'command_id':'github-open-auth', 'payload':{'repository':'fixture/repository'}})
+            opened = open_github('github-open-auth', 'fixture/repository')
             github_id = opened['result']['id']
             deadline = time.monotonic() + 12
             while time.monotonic() < deadline:

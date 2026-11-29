@@ -3,6 +3,7 @@ mod configuration_backend;
 mod configuration_cache;
 mod configuration_reset;
 mod connection_pool;
+mod domain_entity_page;
 mod execution_read;
 mod experience_directory;
 mod named_artifacts;
@@ -32,6 +33,7 @@ mod conversation_queries;
 mod conversation_reads;
 mod conversation_sources;
 mod factory_bundle;
+pub use factory_bundle::packaged_runtime;
 mod payload_store;
 pub mod project_migration;
 mod project_records;
@@ -74,7 +76,9 @@ pub use catalog::GlobalStore;
 use devdesk_core::*;
 use devdesk_domain::*;
 pub use runtime_registry::configuration_digest;
-const PROJECT_SCHEMA_VERSION: u32 = 62;
+const PROJECT_SCHEMA_VERSION: u32 = 63;
+/// The version that introduced the source dependency index.
+pub(crate) const SOURCE_PROJECT_SCHEMA_VERSION: u32 = 62;
 const PAYLOAD_PROJECT_SCHEMA_VERSION: u32 = 61;
 const LEGACY_PROJECT_SCHEMA_VERSION: u32 = 60;
 use rusqlite::{
@@ -512,6 +516,7 @@ fn open_engineering_connection(path: &Path) -> Result<connection_pool::ManagedCo
             version,
             0 | LEGACY_PROJECT_SCHEMA_VERSION
                 | PAYLOAD_PROJECT_SCHEMA_VERSION
+                | SOURCE_PROJECT_SCHEMA_VERSION
                 | PROJECT_SCHEMA_VERSION
         ),
         "数据集协议不兼容；请使用新的空数据目录",
@@ -1288,6 +1293,12 @@ impl EngineeringStore for SqliteStore {
         id: &str,
     ) -> Result<Option<devdesk_core::read_models::ExperienceDirectorySource>> {
         experience_directory::source(&self.connection, self.project_id.as_deref(), id)
+    }
+    fn domain_entity_page(
+        &self,
+        query: &devdesk_core::read_models::DomainEntityQuery,
+    ) -> Result<devdesk_core::read_models::DomainEntityPage> {
+        domain_entity_page::page(&self.connection, self.project_id.as_deref(), query)
     }
     fn event_cursor(&self) -> Result<u64> {
         store_changes::cursor(&*self.connection.read()?)

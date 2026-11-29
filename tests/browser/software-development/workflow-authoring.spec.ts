@@ -1,0 +1,1044 @@
+import { expect, Page } from "@playwright/test";
+import { test } from "./fixtures";
+import { workbenchCall, domainDefaults } from "../support/domain";
+import { mkdtempSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { useMockCodexCatalog } from "../support/model-catalog";
+useMockCodexCatalog();
+async function setup(page: Page) {
+  await page.goto("/");
+  if (
+    (await page.request.get("/capabilities").then((r) => r.json()))
+      .setup_required
+  ) {
+    await page
+      .getByLabel("数据目录")
+      .fill(mkdtempSync(join(tmpdir(), "devdesk-config-web-")));
+    await page.getByRole("button", { name: "初始化 / 打开数据集" }).click();
+    await expect(page.getByLabel("数据目录")).toHaveCount(0);
+  }
+  await expect(
+    page.getByRole("button", { name: "流程与规范", exact: true }),
+  ).toBeVisible();
+}
+async function rpc(page: Page, method: string, params: any = {}) {
+  const response = await page.request.post("/rpc", {
+    data: await workbenchCall(page, method, params),
+  });
+  const value = await response.json();
+  expect(value.error, JSON.stringify(value)).toBeUndefined();
+  return value.result;
+}
+
+test("内置 Delivery 全部关联内容标准并可查看确切规范", async ({ page }) => {
+  await setup(page);
+  const catalog = await rpc(page, "query.configurations", {
+    kind: "delivery_type",
+    limit: 100,
+  });
+  const specs = await rpc(page, "query.configurations", {
+    kind: "spec",
+    include_history: true,
+    limit: 100,
+  });
+  const deliveries = catalog.records.filter(
+    (r: any) => r.type === "delivery_type",
+  );
+  for (const spec of specs.records) {
+    for (const check of spec.data.checks) {
+      expect(check.key).toMatch(/^check-[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/);
+    }
+  }
+  const manifest = JSON.parse(
+    readFileSync(
+      new URL(
+        "../../../plugins/software-development/catalog/manifest.json",
+        import.meta.url,
+      ),
+      "utf8",
+    ),
+  );
+  const active = await rpc(page, "query.domain.active");
+  const listedDeliveries = (active.sources ?? []).filter(
+    (r: any) =>
+      r.type === "delivery_type" &&
+      !r.id.startsWith("software-development.repository-revision:") &&
+      !r.id.startsWith("software-development.test-configuration:"),
+  );
+  expect(listedDeliveries.length).toBeGreaterThan(0);
+  expect(listedDeliveries.length).toBeLessThanOrEqual(
+    manifest.types.delivery_type.length,
+  );
+  expect(deliveries).toHaveLength(listedDeliveries.length);
+  expect(deliveries.some((r: any) => r.name === "结构化材料")).toBe(false);
+  for (const delivery of deliveries) {
+    expect(delivery.spec_refs.length).toBeGreaterThan(0);
+    for (const id of delivery.spec_refs) {
+      const spec = specs.records.find((r: any) => r.id === id);
+      expect(spec?.data.body.length).toBeGreaterThan(0);
+      expect(spec?.data.checks.length).toBeGreaterThan(0);
+    }
+  }
+  await page.getByRole("button", { name: "流程与规范", exact: true }).click();
+  await page.getByRole("tab", { name: "Delivery", exact: true }).click();
+  await page.getByRole("button", { name: /^Test Report\s/ }).click();
+  const report = deliveries.find((r: any) => r.name === "Test Report");
+  await expect(page.getByLabel("内容规范", { exact: true })).toHaveValues(
+    report.spec_refs,
+  );
+  await page
+    .getByLabel("交付内容标准", { exact: true })
+    .locator("summary .configuration-summary-title > span")
+    .click();
+  await expect(page.getByLabel("交付内容标准", { exact: true })).toContainText(
+    "Test Report Specification",
+  );
+});
+test("五组导航与默认配置完整，Role 独立编辑且不派生 Agent", async ({
+  page,
+}) => {
+  await setup(page);
+  for (const name of ["项目管理", "流程与规范", "角色与代理", "基础组件"])
+    await expect(page.getByRole("button", { name, exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "项目管理", exact: true }).click();
+  await expect(
+    page.getByText("默认配置已准备好", { exact: true }),
+  ).toBeVisible();
+  const defaults = await domainDefaults(page);
+  expect(Object.keys(defaults.role_agent_bindings)).toHaveLength(6);
+  expect(defaults.capability_ref).toBe(
+    "software-development.capability-developer-gpt-6-2-sol-codex:3",
+  );
+  const completeTools = await rpc(page, "query.configuration_records", {
+    refs: ["builtin-tool-codex-native:2", "builtin-tool-dsh-native:2"],
+  });
+  expect(
+    completeTools.records.filter(
+      (row: any) => row.data.implementation === "harness.native",
+    ),
+  ).toHaveLength(2);
+  for (const row of defaults.records.filter(
+    (row: any) => row.type === "capability",
+  )) {
+    const expectedNative =
+      row.harness_ref === "builtin-harness-dsh-multi-provider:2"
+        ? "builtin-tool-dsh-native:2"
+        : "builtin-tool-codex-native:2";
+    expect(row.tools).toContain(expectedNative);
+  }
+  for (const agent of defaults.records.filter(
+    (row: any) => row.type === "agent",
+  )) {
+    expect(agent.data).toEqual({});
+    expect(agent.capability_ref).toBeTruthy();
+    expect(agent.role_ref).toBeTruthy();
+  }
+  const manager = defaults.records.find(
+    (r: any) =>
+      r.id === defaults.role_agent_bindings[defaults.orchestrator_role_ref],
+  );
+  expect(
+    defaults.records.find((r: any) => r.id === manager.capability_ref).tools,
+  ).toContain("builtin-tool-workflow-inspect:3");
+  await page.getByRole("button", { name: "基础组件", exact: true }).click();
+  await page.getByRole("tab", { name: "Harness Tools", exact: true }).click();
+  await expect(page.getByText("AgentID 经验检索", { exact: true })).toHaveCount(
+    0,
+  );
+  await expect(
+    page.getByRole("region", { name: "原生工具目录" }),
+  ).toBeVisible();
+  const before = await rpc(page, "query.configurations", {
+    kind: "agent",
+    include_history: true,
+    limit: 100,
+  });
+  await page.getByRole("button", { name: "角色与代理", exact: true }).click();
+  const role = page.getByRole("region", { name: "角色管理" });
+  await role.getByRole("button", { name: "新建 Role", exact: true }).click();
+  const name = "安全评审 " + crypto.randomUUID().slice(0, 6);
+  await role.getByLabel("Role 名称", { exact: true }).fill(name);
+  await role.getByRole("button", { name: "职责说明", exact: true }).click();
+  await role
+    .getByRole("textbox", { name: "职责说明", exact: true })
+    .fill("# Duties\n\nReview evidence and security boundaries.");
+  await role.getByRole("button", { name: "创建 Role", exact: true }).click();
+  await expect(role.getByRole("status")).toHaveText(/Role 已保存/);
+  await expect(
+    role.getByRole("heading", { name: "Duties", level: 1 }),
+  ).toBeVisible();
+  await expect(
+    role.getByRole("textbox", { name: "职责说明", exact: true }),
+  ).toHaveCount(0);
+  await role.getByLabel("Role 名称", { exact: true }).fill(name + " v2");
+  await role
+    .getByRole("button", { name: "保存 Role 新版本", exact: true })
+    .click();
+  await expect(
+    role.getByRole("button", { name: new RegExp(name + " v2") }),
+  ).toBeVisible();
+  const after = await rpc(page, "query.configurations", {
+    kind: "agent",
+    include_history: true,
+    limit: 100,
+  });
+  expect(after.total).toBe(before.total);
+  await role.getByRole("button", { name: "删除 Role", exact: true }).click();
+  await expect(
+    role.getByRole("button", { name: new RegExp(name + " v2") }),
+  ).toHaveCount(0);
+});
+test("原生工具目录提供独立当前入口且不编辑 Schema", async ({ page }, info) => {
+  await setup(page);
+  await page.goto(
+    "/?tab=components&config_tab=native&config_object=builtin-tool-codex-native:2",
+  );
+  await expect(
+    page.getByRole("region", { name: "原生工具目录" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("note", { name: "原生工具组说明" }),
+  ).toBeVisible();
+  await expect(
+    page.getByLabel("输入 JSON Schema", { exact: true }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByLabel("输出 JSON Schema", { exact: true }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "新建 Tool", exact: true }),
+  ).toHaveCount(0);
+  const native = page.locator(".native-tool-group").filter({
+    has: page.getByRole("heading", { name: "Codex Native Tools", exact: true }),
+  });
+  await expect(native.locator('a[href*="config_tab=harness"]')).toHaveCount(0);
+  await native
+    .getByRole("heading", { name: "Codex Native Tools", exact: true })
+    .click();
+  await expect(
+    page.getByRole("tab", { name: "Harness Tools", exact: true }),
+  ).toHaveAttribute("aria-selected", "true");
+  const list = page
+    .getByRole("region", { name: "原生工具目录" })
+    .locator(".configuration-list");
+  await expect(list.locator("button strong")).toHaveText([
+    "Codex Native Tools",
+    "DeepSeek Native Tools",
+  ]);
+  const selected = list.getByRole("button", { name: /Codex Native Tools/ });
+  await expect(selected).toHaveAttribute("aria-pressed", "true");
+  await expect(native).toContainText("适用 Harness：Codex Harness 0.167.0");
+  await expect(native).not.toContainText("Native Codex tool contracts");
+  await expect(native.getByLabel("内容预览")).toHaveCount(0);
+  const listBox = (await list.boundingBox())!;
+  const detailBox = (await page
+    .getByLabel("原生工具详情", { exact: true })
+    .boundingBox())!;
+  expect(listBox.x + listBox.width).toBeLessThan(detailBox.x);
+  await list.getByRole("button", { name: /DeepSeek Native Tools/ }).click();
+  await expect(
+    page
+      .getByLabel("原生工具详情")
+      .getByRole("heading", { name: "DeepSeek Native Tools", exact: true }),
+  ).toBeVisible();
+  await page.reload();
+  await expect(
+    list.getByRole("button", { name: /DeepSeek Native Tools/ }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByLabel("原生工具详情")).toContainText(
+    "适用 Harness：DeepSeek Harness 0.2.2-rc.1",
+  );
+  await expect(page.getByLabel("原生工具详情")).not.toContainText(
+    "DSH native tools",
+  );
+  await expect(
+    page.getByLabel("原生工具详情").getByLabel("内容预览"),
+  ).toHaveCount(0);
+  await page.screenshot({
+    path: info.outputPath("native-tool-list.png"),
+    fullPage: true,
+  });
+  await page.setViewportSize({ width: 430, height: 932 });
+  await expect(page.locator(".app")).toHaveCount(1);
+  const mobileList = (await list.boundingBox())!;
+  const mobileDetail = (await page
+    .getByLabel("原生工具详情", { exact: true })
+    .boundingBox())!;
+  expect(mobileList.y + mobileList.height).toBeLessThan(mobileDetail.y);
+  await page
+    .getByRole("region", { name: "原生工具目录", exact: true })
+    .evaluate((node) => node.scrollIntoView({ block: "start" }));
+  await page.screenshot({
+    path: info.outputPath("native-tool-list-mobile.png"),
+  });
+  await page.goto(
+    "/?tab=components&config_tab=native&config_object=builtin-tool-codex-native%3A2",
+  );
+  await expect(
+    list.getByRole("button", { name: /Codex Native Tools/ }),
+  ).toHaveAttribute("aria-pressed", "true");
+});
+
+test("基础组件、Capability 与 Agent 通过精确引用组合，跨 tab 保留草稿", async ({
+  page,
+}) => {
+  const pageErrors: string[] = [];
+  page.on("pageerror", (error) => pageErrors.push(error.message));
+  const runtimeRequests: string[] = [];
+  page.on("request", (request) => {
+    if (request.method() === "POST" && request.url().endsWith("/rpc")) {
+      const { method } = request.postDataJSON();
+      if (["session.open", "conversation.send"].includes(method))
+        runtimeRequests.push(method);
+    }
+  });
+  await setup(page);
+  await page.getByRole("button", { name: "基础组件", exact: true }).click();
+  const name = "Browser Model " + crypto.randomUUID().slice(0, 5);
+  await page.getByRole("button", { name: "新建 Model", exact: true }).click();
+  await page.getByLabel("名称", { exact: true }).fill(name);
+  await page
+    .getByLabel("模型标识", { exact: true })
+    .selectOption("fixture-model");
+  await page.getByRole("button", { name: "创建 Model", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: new RegExp(name) }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "角色与代理", exact: true }).click();
+  await page.getByRole("tab", { name: "Capability", exact: true }).click();
+  await page
+    .getByRole("button", { name: "新建 Capability", exact: true })
+    .click();
+  await page.getByLabel("名称", { exact: true }).fill("Unfinished capability");
+  await page.getByRole("tab", { name: "Agent", exact: true }).click();
+  await page.getByRole("tab", { name: "Capability", exact: true }).click();
+  await expect(page.getByLabel("名称", { exact: true })).toHaveValue(
+    "Unfinished capability",
+  );
+  await page
+    .getByLabel("Model 精确版本", { exact: true })
+    .selectOption("builtin-model-gpt-6-2-sol-high:1");
+  await page
+    .getByLabel("Harness 精确版本", { exact: true })
+    .selectOption("builtin-harness-codex-managed:2");
+  await page
+    .getByLabel("Tool 精确版本", { exact: true })
+    .selectOption("builtin-tool-codex-native:2");
+  const capName = "Browser capability " + crypto.randomUUID().slice(0, 5);
+  await page
+    .getByLabel("Spec 精确版本", { exact: true })
+    .selectOption("software-development.spec-stage-prd:4");
+  await page.getByLabel("名称", { exact: true }).fill(capName);
+  await page
+    .getByRole("button", { name: "创建 Capability", exact: true })
+    .click();
+  await expect(
+    page.getByRole("button", { name: new RegExp(capName) }),
+  ).toBeVisible();
+  const catalog = await rpc(page, "query.configurations", {
+    kind: "capability",
+    limit: 100,
+  });
+  const cap = catalog.records.find((r: any) => r.name === capName);
+  expect(cap).toBeTruthy();
+  expect(cap.spec_refs).toEqual(["software-development.spec-stage-prd:4"]);
+  expect(cap.data).toEqual({});
+  await page.getByRole("tab", { name: "Agent", exact: true }).click();
+  const agentName = "Browser analyst " + crypto.randomUUID().slice(0, 5);
+  await page.getByRole("button", { name: "新建 Agent", exact: true }).click();
+  await page.getByLabel("名称", { exact: true }).fill(agentName);
+  await page
+    .getByLabel("Role 精确版本", { exact: true })
+    .selectOption("software-development.role-analyst:1");
+  await page
+    .getByLabel("Capability 精确版本", { exact: true })
+    .selectOption(cap.id);
+  await page.getByRole("button", { name: "创建 Agent", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: new RegExp(agentName) }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "检查 DSH 容器连接", exact: true }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "实际模型与工具验证", exact: true }),
+  ).toHaveCount(0);
+  expect(runtimeRequests).toEqual([]);
+  expect(pageErrors).toEqual([]);
+  await page.getByLabel("名称", { exact: true }).fill(agentName + " · 未保存");
+  await page.reload();
+  await expect(
+    page.getByRole("tab", { name: "Agent", exact: true }),
+  ).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByLabel("名称", { exact: true })).toHaveValue(
+    agentName + " · 未保存",
+  );
+});
+test("Workflow 通用步骤保存发布并恢复草稿，执行确认绑定确切输入", async ({
+  page,
+}, info) => {
+  await setup(page);
+  await page.getByRole("button", { name: "流程与规范", exact: true }).click();
+  await page.getByRole("button", { name: "新建流程", exact: true }).click();
+  const editor = page.getByRole("region", { name: "工作流程管理" });
+  const name = "业务确认 " + crypto.randomUUID().slice(0, 6);
+  await editor.getByLabel("流程名称", { exact: true }).fill(name);
+  const orchestrator = editor.getByLabel("编排角色", { exact: true });
+  await orchestrator.selectOption(
+    "software-development.role-project-manager:1",
+  );
+  await expect(
+    orchestrator.locator("option[value]:not([value=''])"),
+  ).toHaveText([/项目经理/]);
+  await editor.getByRole("button", { name: "添加步骤", exact: true }).click();
+  await editor.getByLabel("步骤名称", { exact: true }).fill("确认调查范围");
+  await editor.getByLabel("执行方式", { exact: true }).selectOption("control");
+  await editor.getByLabel("完成确认", { exact: true }).selectOption("human");
+  await expect(editor.getByLabel("标准动作", { exact: true })).toHaveCount(0);
+  await editor.getByRole("button", { name: "保存草稿", exact: true }).click();
+  await expect(
+    editor.getByRole("status").filter({ hasText: /已保存|已发布|校验通过/ }),
+  ).toHaveText(/草稿已保存/);
+  await editor
+    .getByLabel("步骤名称", { exact: true })
+    .fill("确认范围 · 本地草稿");
+  await page.reload();
+  await expect(editor.getByLabel("步骤名称", { exact: true })).toHaveValue(
+    "确认范围 · 本地草稿",
+  );
+  await editor.getByRole("button", { name: "校验流程", exact: true }).click();
+  await expect(
+    editor.getByRole("status").filter({ hasText: /已保存|已发布|校验通过/ }),
+  ).toHaveText(/校验通过/);
+  await editor.getByRole("button", { name: "发布流程", exact: true }).click();
+  await expect(
+    editor.getByRole("status").filter({ hasText: /已保存|已发布|校验通过/ }),
+  ).toHaveText(/流程已发布/);
+  await page.reload();
+  const workflows = await rpc(page, "query.workflows", { limit: 100 });
+  const workflow = workflows.records.find(
+    (r: any) => r.type === "workflow" && r.name === name,
+  );
+  expect(workflow.data.schema_version).toBe(6);
+  expect(workflow.data.orchestrator_role_ref).toBe(
+    "software-development.role-project-manager:1",
+  );
+  expect(workflow.data.steps[0].executor.type).toBe("control");
+  const project = await rpc(page, "project.create", {
+    command_id: crypto.randomUUID(),
+    payload: { title: "浏览器执行闭环" },
+  });
+  const instance = await rpc(page, "workflow.start", {
+    project_id: project.id,
+    command_id: crypto.randomUUID(),
+    target: project.id,
+    expected_revision: (
+      await rpc(page, "query.workspace", { project_id: project.id })
+    ).active_project.revision,
+    payload: { workflow_ref: workflow.id, role_agent_bindings: {} },
+  });
+  await page.goto(`/?tab=execution&detail=overview&project_id=${project.id}`);
+  const executionView = page.getByRole("region", {
+    name: "当前工作流",
+    exact: true,
+  });
+  await executionView.locator(".sd-workflow-step-toggle").first().click();
+  await expect(
+    page.getByRole("button", { name: /确认范围 · 本地草稿/ }).first(),
+  ).toBeVisible();
+  await executionView
+    .getByRole("button", { name: "执行步骤", exact: true })
+    .click();
+  await expect
+    .poll(async () => {
+      const result = await rpc(page, "query.workflow_instance", {
+        project_id: project.id,
+        id: instance.id,
+        view: "status",
+      });
+      return result.runtime.steps[0].status;
+    })
+    .toBe("waiting_confirmation");
+  const { record: row, runtime } = await rpc(page, "query.workflow_instance", {
+    project_id: project.id,
+    id: instance.id,
+  });
+  const step = runtime.steps[0];
+  await rpc(page, "workflow.step.confirm", {
+    project_id: project.id,
+    command_id: crypto.randomUUID(),
+    target: row.id,
+    expected_revision: row.revision,
+    payload: {
+      plan_revision_id: runtime.active_plan_revision_id,
+      control_version: runtime.control_version,
+      step: step.step,
+      execution_id: step.id,
+      input_digest: step.input_digest,
+      outputs: step.outputs,
+    },
+  });
+  await page.reload();
+  const execution = page.getByRole("region", {
+    name: "当前工作流",
+    exact: true,
+  });
+  await execution
+    .getByRole("button", { name: "接纳结果", exact: true })
+    .click();
+  await execution
+    .getByRole("button", { name: "完成流程", exact: true })
+    .click();
+  await expect
+    .poll(
+      async () =>
+        (
+          await rpc(page, "query.workspace", { project_id: project.id })
+        ).configurations.find((r: any) => r.id === instance.id)?.data.status,
+    )
+    .toBe("completed");
+  await page.screenshot({
+    path: info.outputPath("configured-workflow.png"),
+    fullPage: true,
+  });
+});
+
+test("规范与基础组件 Markdown 默认预览，源码修改后保存与重载不丢失", async ({
+  page,
+}) => {
+  await setup(page);
+  const body =
+    '## Markdown 内容\n\n检查 **真实来源** 与 `revision`。\n\n- 保留换行\n- 保留列表\n\n| 字段 | 含义 |\n| --- | --- |\n| SHA | 代码修订 |\n\n```json\n{"source": "actual"}\n```';
+  for (const [nav, kind] of [
+    ["流程与规范", "Spec"],
+    ["基础组件", "Skills"],
+  ]) {
+    await page.getByRole("button", { name: nav, exact: true }).click();
+    await page.getByRole("tab", { name: kind, exact: true }).click();
+    const resourceKind = kind === "Skills" ? "Skill" : kind;
+    await page
+      .getByRole("button", { name: `新建 ${resourceKind}`, exact: true })
+      .click();
+    const field = page.getByRole("group", {
+      name: "正文",
+      exact: true,
+    });
+    await expect(field.getByRole("textbox")).toHaveCount(0);
+    await page
+      .getByLabel("名称", { exact: true })
+      .fill(`${kind} Markdown ` + crypto.randomUUID().slice(0, 6));
+    await field.getByRole("button", { name: "正文", exact: true }).click();
+    await field.getByRole("textbox", { name: "正文", exact: true }).fill(body);
+    await field
+      .getByRole("textbox", { name: "正文", exact: true })
+      .press("Tab");
+    await expect(field.getByRole("textbox")).toHaveCount(0);
+    await expect(
+      page.getByRole("button", { name: /编辑.*源码|预览正文/ }),
+    ).toHaveCount(0);
+    await expect(
+      field.getByRole("heading", { name: "Markdown 内容", level: 2 }),
+    ).toBeVisible();
+    await expect(field.locator("strong")).toHaveText("真实来源");
+    await expect(field.getByRole("table")).toBeVisible();
+    await expect(field.locator("pre code")).toHaveText('{"source": "actual"}');
+
+    await page
+      .getByRole("button", { name: `创建 ${resourceKind}`, exact: true })
+      .click();
+    await expect(page.getByRole("status")).toHaveText(/已保存/);
+    await page.reload();
+    await expect(
+      field.getByRole("heading", { name: "Markdown 内容", level: 2 }),
+    ).toBeVisible();
+    await expect(field.getByRole("textbox")).toHaveCount(0);
+    await field.getByRole("button", { name: "正文", exact: true }).click();
+    await expect(
+      field.getByRole("textbox", { name: "正文", exact: true }),
+    ).toHaveValue(body);
+    await page.getByLabel("名称", { exact: true }).click();
+    await expect(field.getByRole("textbox")).toHaveCount(0);
+    await expect(field.getByRole("table")).toBeVisible();
+  }
+});
+
+test("阶段 Role 可继承，任务指令与子流程调用是独立配置", async ({ page }) => {
+  await setup(page);
+  const child = await rpc(page, "workflow.create", {
+    command_id: crypto.randomUUID(),
+    payload: {
+      name: "可复用确认 " + crypto.randomUUID().slice(0, 6),
+      document: {
+        schema_version: 6,
+        stages: [{ key: "work", name: "工作" }],
+        steps: [
+          {
+            key: "done",
+            name: "检查输入",
+            stage: "work",
+            executor: { type: "control" },
+          },
+        ],
+      },
+    },
+  });
+  const published = await rpc(page, "workflow.publish", {
+    command_id: crypto.randomUUID(),
+    target: child.id,
+    expected_revision: child.revision,
+    payload: {},
+  });
+  await page.getByRole("button", { name: "流程与规范", exact: true }).click();
+  await page.getByRole("button", { name: "新建流程", exact: true }).click();
+  const editor = page.getByRole("region", { name: "工作流程管理" });
+  const name = "继承与组合 " + crypto.randomUUID().slice(0, 6);
+  await editor.getByLabel("流程名称", { exact: true }).fill(name);
+  await editor.getByRole("button", { name: "工作", exact: true }).click();
+  await editor
+    .getByLabel("阶段默认 Role", { exact: true })
+    .selectOption("software-development.role-analyst:1");
+  await editor.getByRole("button", { name: "添加步骤", exact: true }).click();
+  await editor.getByLabel("步骤名称", { exact: true }).fill("调查上下文");
+  await editor
+    .getByRole("group", { name: "任务指令", exact: true })
+    .getByRole("button", { name: "任务指令", exact: true })
+    .click();
+  await editor
+    .getByRole("textbox", { name: "任务指令", exact: true })
+    .fill("## 目标\n\n按所加载的 Skill 调查给定材料。");
+  await editor.getByLabel("步骤名称", { exact: true }).click();
+  await editor
+    .getByRole("button", { name: "折叠阶段：工作", exact: true })
+    .click();
+  await expect(editor.getByRole("button", { name: /^调查上下文/ })).toHaveCount(
+    0,
+  );
+  await editor
+    .getByRole("button", { name: "展开阶段：工作", exact: true })
+    .click();
+  await editor.getByRole("button", { name: /^调查上下文/ }).click();
+  await editor
+    .getByRole("button", { name: "添加子流程调用", exact: true })
+    .click();
+  await editor
+    .getByLabel("调用子流程", { exact: true })
+    .selectOption(published.id);
+  await expect(editor.getByLabel("任务指令", { exact: true })).toHaveCount(0);
+  await editor.getByRole("button", { name: "发布流程", exact: true }).click();
+  await expect(
+    editor.getByRole("status").filter({ hasText: /已保存|已发布|校验通过/ }),
+  ).toHaveText(/流程已发布/);
+  const records = await rpc(page, "query.workflows", { limit: 100 });
+  const workflow = records.records.find(
+    (r: any) => r.type === "workflow" && r.name === name,
+  );
+  const preview = await rpc(page, "query.workflow_task_preview", {
+    id: workflow.id,
+    step: workflow.data.steps[0].key,
+  });
+  expect(preview.task.task_instructions).toContain("按所加载的 Skill");
+  expect(workflow.data.stages[0].default_role_ref).toBe(
+    "software-development.role-analyst:1",
+  );
+  expect(workflow.data.steps[1].executor.workflow_ref).toBe(published.id);
+  await page.reload();
+  await expect(editor.getByLabel("流程名称", { exact: true })).toHaveValue(
+    name,
+  );
+});
+
+test("项目默认绑定保存时生成不可变 Standard", async ({ page }) => {
+  await setup(page);
+  const p = await rpc(page, "project.create", {
+    command_id: crypto.randomUUID(),
+    payload: { title: "Configuration RPC fixture" },
+  });
+  let workspace = await rpc(page, "query.workspace", { project_id: p.id });
+  expect(workspace.configuration_ready).toBe(false);
+  const defaults = await domainDefaults(page);
+  const config = await rpc(page, "project.configuration.update", {
+    project_id: p.id,
+    command_id: crypto.randomUUID(),
+    target: p.id,
+    expected_revision: workspace.active_project.revision,
+    payload: {
+      workflow_ref: defaults.workflow_ref,
+      role_agent_bindings: defaults.role_agent_bindings,
+      test_configuration: {
+        language: "JavaScript protocol fixture",
+        independent_runner: "node_test",
+        regression: {
+          runner: "node_test",
+          files: ["tests/fixture.test.mjs"],
+          image: "sha256:" + "a".repeat(64),
+          timeout_seconds: 30,
+        },
+      },
+    },
+  });
+  expect(config.data.schema_version).toBe(4);
+  expect(config.data.standard_ref).toMatch(/:1$/);
+  workspace = await rpc(page, "query.workspace", { project_id: p.id });
+  expect(workspace.configuration_ready).toBe(true);
+  const f = await rpc(page, "feature.create", {
+    project_id: p.id,
+    command_id: crypto.randomUUID(),
+    payload: { project_id: p.id, title: "Frozen configuration" },
+  });
+  const state = await rpc(page, "query.workspace", {
+    project_id: p.id,
+    feature_id: f.id,
+  });
+  const lock = (
+    await rpc(page, "query.work_configuration", {
+      project_id: p.id,
+      owner_id: f.id,
+    })
+  ).configuration;
+  expect(lock.data.schema_version).toBe(1);
+  expect(lock.data.role_agent_bindings).toEqual(defaults.role_agent_bindings);
+  const instance = state.configurations.find(
+    (r: any) => r.type === "workflow_instance" && r.data.owner_id === f.id,
+  );
+  const full = await rpc(page, "query.workflow_instance", {
+    project_id: p.id,
+    id: instance.id,
+  });
+  expect(full.record.data.schema_version).toBe(6);
+  expect(full.plan.steps.every((s: any) => s.executor && !s.action)).toBe(true);
+  await page.route("**/rpc", async (route) => {
+    if (
+      !["query.workspace", "query.ui_bootstrap"].includes(
+        route.request().postDataJSON().method,
+      )
+    )
+      return route.fallback();
+    const response = await route.fetch();
+    const value = await response.json();
+    if (value.result?.active_project?.id === p.id)
+      value.result.active_project.workspace_definition = {
+        repository: "fixture/layout",
+        path: "/tmp/devdesk-layout-fixture",
+        mainline: "main",
+      };
+    await route.fulfill({ response, json: value });
+  });
+  await page.goto(`/?tab=projects&project_id=${p.id}`);
+  const bindings = page.getByRole("group", {
+    name: "流程所需 Role → Agent",
+    exact: true,
+  });
+  await expect(bindings.getByRole("combobox")).toHaveCount(6);
+  await bindings.screenshot({ path: "/tmp/devdesk-role-binding-rows.png" });
+  const geometry = await bindings
+    .locator(":scope > label")
+    .evaluateAll((rows) =>
+      rows.map((row) => {
+        const label = row
+          .querySelector(".configuration-field-title")!
+          .getBoundingClientRect();
+        const select = row.querySelector("select")!.getBoundingClientRect();
+        return {
+          labelLeft: label.x,
+          labelBottom: label.bottom,
+          selectLeft: select.x,
+          top: select.top,
+          bottom: select.bottom,
+        };
+      }),
+    );
+  for (let i = 0; i < geometry.length; i++) {
+    expect(geometry[i].top).toBeGreaterThan(geometry[i].labelBottom);
+    expect(
+      Math.abs(geometry[i].selectLeft - geometry[i].labelLeft),
+    ).toBeLessThan(1);
+    if (i && geometry[i].top === geometry[i - 1].top)
+      expect(geometry[i].selectLeft).toBeGreaterThan(
+        geometry[i - 1].selectLeft,
+      );
+    else if (i) expect(geometry[i].top).toBeGreaterThan(geometry[i - 1].bottom);
+  }
+  expect(new Set(geometry.map((row) => row.top)).size).toBeLessThan(
+    geometry.length,
+  );
+  await page.unrouteAll({ behavior: "wait" });
+});
+
+test("配置页面保持 Tab 顺序，当前链接定位且 Tools 调用记录位于历史", async ({
+  page,
+}, info) => {
+  await setup(page);
+  const sidebar = page.getByRole("navigation");
+  await expect(
+    sidebar.getByRole("button", { name: "工作流程", exact: true }),
+  ).toHaveCount(0);
+  await expect(
+    sidebar.getByRole("button", { name: "规范", exact: true }),
+  ).toHaveCount(0);
+  await expect(
+    sidebar.getByRole("button", { name: "工具与技能接入", exact: true }),
+  ).toHaveCount(0);
+  await page.getByRole("button", { name: "流程与规范", exact: true }).click();
+  await expect(
+    page.getByRole("tablist", { name: "配置类别" }).getByRole("tab"),
+  ).toHaveText(["Workflow", "Delivery", "Spec", "Standard"]);
+  await page.getByRole("tab", { name: "Workflow", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: "新建流程", exact: true }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "基础组件", exact: true }).click();
+  await expect(
+    page.getByRole("tablist", { name: "配置类别" }).getByRole("tab"),
+  ).toHaveText([
+    "Model",
+    "Harness",
+    "Sandbox",
+    "Permission",
+    "MCP",
+    "Skills",
+    "Tools",
+    "Harness Tools",
+    "Internal Tools",
+  ]);
+  await page.getByRole("tab", { name: "Tools", exact: true }).click();
+  await expect(
+    page.getByRole("region", { name: "HTTP API 接入管理", exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("tab", { name: "调用记录", exact: true }),
+  ).toHaveCount(0);
+  await page.screenshot({
+    path: info.outputPath("combined-foundations.png"),
+    fullPage: true,
+  });
+  await page.goto("/?tab=workflows&config_tab=standard");
+  await expect(
+    page.getByRole("tab", { name: "Standard", exact: true }),
+  ).toHaveAttribute("aria-selected", "true");
+  await expect(page).toHaveURL(/tab=workflows/);
+  await page.goto("/?tab=components&config_tab=mcp");
+  await expect(
+    page.getByRole("tab", { name: "MCP", exact: true }),
+  ).toHaveAttribute("aria-selected", "true");
+  await expect(page).toHaveURL(/tab=components/);
+  await page.goto("/?tab=history&history_scope=tools");
+  await expect(page.getByLabel("历史范围", { exact: true })).toHaveValue(
+    "project",
+  );
+  await expect(
+    page.getByLabel("历史范围", { exact: true }).locator("option"),
+  ).toHaveText(["当前项目", "Global"]);
+  await expect(page.getByLabel("调用记录归属", { exact: true })).toHaveCount(0);
+  await page.getByLabel("历史范围", { exact: true }).selectOption("global");
+  await expect(page.getByRole("region", { name: "历史记录" })).toBeVisible();
+  await expect(page).toHaveURL(/tab=history/);
+  await page.reload();
+  await expect(page.getByLabel("历史范围", { exact: true })).toHaveValue(
+    "global",
+  );
+  await expect(
+    page
+      .getByRole("region", { name: "历史记录", exact: true })
+      .getByRole("heading", { name: "历史记录", exact: true }),
+  ).toBeVisible();
+});
+
+test("Delivery 定义和输入输出端口保存后保留精确修订", async ({
+  page,
+}, info) => {
+  await setup(page);
+  await page.getByRole("button", { name: "流程与规范", exact: true }).click();
+  await page.getByRole("tab", { name: "Delivery", exact: true }).click();
+  const name = "风险材料 " + crypto.randomUUID().slice(0, 6);
+  await page
+    .getByRole("button", { name: "新建 Delivery", exact: true })
+    .click();
+  await page.getByLabel("名称", { exact: true }).fill(name);
+  const specification = await rpc(page, "spec.create", {
+    command_id: crypto.randomUUID(),
+    payload: {
+      name: name + " 规范",
+      data: {
+        schema_version: 3,
+        body: "风险材料和真实来源。",
+        checks: [
+          {
+            key: "source",
+            name: "来源",
+            instructions: "核对风险材料和真实来源。",
+          },
+        ],
+      },
+    },
+  });
+  await page.reload();
+  await page.getByLabel("名称", { exact: true }).fill(name);
+  await page
+    .getByLabel("内容规范", { exact: true })
+    .selectOption([specification.id]);
+  await page.getByLabel("交付物格式", { exact: true }).selectOption("json");
+  await page.getByLabel("校验结构化内容", { exact: true }).check();
+  await expect(page.getByLabel("内容 JSON Schema")).toHaveValue(/"object"/);
+  const sample = page.getByText("检查内容样本", { exact: true });
+  await sample.click();
+  await page.getByLabel("自检内容编码", { exact: true }).selectOption("json");
+  const sampleContent = page.getByLabel("待检查内容", { exact: true });
+  const runSample = page.getByRole("button", { name: "运行结构自检" });
+  await sampleContent.fill("[]");
+  await runSample.click();
+  await expect(page.getByRole("status")).toContainText("结构检查未通过");
+  await sampleContent.fill("{}");
+  await runSample.click();
+  await expect(page.getByRole("status")).toContainText("结构检查通过");
+  await sample.click();
+  await page
+    .getByRole("button", { name: "创建 Delivery", exact: true })
+    .click();
+  await expect(page.getByRole("status")).toHaveText(/新修订已保存/);
+  const types = await rpc(page, "query.configurations", {
+    kind: "delivery_type",
+    limit: 100,
+  });
+  const delivery = types.records.find((r: any) => r.name === name);
+  expect(delivery.spec_refs).toEqual([specification.id]);
+  expect(delivery.data.body).toBeUndefined();
+  expect(delivery.data.content_schema).toEqual({ type: "object" });
+  await page.getByRole("tab", { name: "Workflow", exact: true }).click();
+  await page.getByRole("button", { name: "新建流程", exact: true }).click();
+  const editor = page.getByRole("region", { name: "工作流程管理" });
+  await editor.getByLabel("流程名称", { exact: true }).fill(name + " 流程");
+  await editor.getByRole("button", { name: "添加步骤", exact: true }).click();
+  await editor.getByLabel("步骤名称", { exact: true }).fill("产生材料");
+  await editor
+    .getByLabel("执行 Role（留空继承阶段）", { exact: true })
+    .selectOption("software-development.role-analyst:1");
+  await editor
+    .getByRole("group", { name: "任务指令", exact: true })
+    .getByRole("button", { name: "任务指令", exact: true })
+    .click();
+  await editor
+    .getByRole("textbox", { name: "任务指令", exact: true })
+    .fill("提交输入材料中的风险。");
+  await editor.getByLabel("步骤名称", { exact: true }).click();
+  await editor.getByRole("button", { name: "添加输出", exact: true }).click();
+  await editor.getByLabel("输出名称", { exact: true }).fill("risks");
+  await editor.getByLabel("步骤名称", { exact: true }).click();
+  await editor
+    .getByLabel("交付类型 · risks", { exact: true })
+    .selectOption(delivery.id);
+  await expect(
+    editor.locator('[id="workflow-port:output:risks"] > summary > span'),
+  ).toHaveText([`输出：${name}`, `类型：${name} v1`]);
+  await editor.getByRole("button", { name: "添加步骤", exact: true }).click();
+  await editor.getByLabel("步骤名称", { exact: true }).fill("确认材料");
+  await editor.getByLabel("执行方式", { exact: true }).selectOption("control");
+  await editor.getByRole("button", { name: "添加输入", exact: true }).click();
+  const option = await editor
+    .getByLabel("材料来源 · input_1", { exact: true })
+    .locator("option")
+    .last()
+    .getAttribute("value");
+  await editor
+    .getByLabel("材料来源 · input_1", { exact: true })
+    .selectOption(option!);
+  const inputRow = editor.locator('[id="workflow-port:input:input_1"]');
+  await expect(inputRow.locator("summary > span")).toHaveText([
+    `输入：${name}`,
+    `类型：${name} v1`,
+  ]);
+  await editor.getByRole("button", { name: "发布流程", exact: true }).click();
+  await expect(
+    editor.getByRole("status").filter({ hasText: /已保存|已发布|校验通过/ }),
+  ).toHaveText(/流程已发布/);
+  const catalog = await rpc(page, "query.workflows", { limit: 100 });
+  const saved = catalog.records.find(
+    (r: any) => r.type === "workflow" && r.name === name + " 流程",
+  );
+  const [producer, consumer] = saved.data.steps;
+  expect(producer.outputs.risks.delivery_ref).toBe(delivery.id);
+  expect(consumer.inputs.input_1.source).toEqual({
+    step: producer.key,
+    port: "risks",
+    pointer: "",
+  });
+  expect(consumer.dependencies).toContain(producer.key);
+  await rpc(page, "delivery_type.revise", {
+    command_id: crypto.randomUUID(),
+    target: delivery.id,
+    expected_revision: delivery.revision,
+    payload: {
+      name: `${name} 更新版`,
+      spec_refs: delivery.spec_refs,
+      data: delivery.data,
+    },
+  });
+  await page.reload();
+  await editor
+    .getByRole("button", { name: "展开阶段：工作", exact: true })
+    .click();
+  await editor.getByRole("button", { name: /^产生材料/ }).click();
+  const outputRow = editor.locator('[id="workflow-port:output:risks"]');
+  await expect(outputRow.locator("summary > span")).toHaveText([
+    `输出：${name}`,
+    `类型：${name} v1`,
+  ]);
+  await expect(outputRow.getByLabel("输出名称", { exact: true })).toBeHidden();
+  await editor.getByRole("button", { name: /^确认材料/ }).click();
+  await expect(inputRow.locator("summary > span")).toHaveText([
+    `输入：${name}`,
+    `类型：${name} v1`,
+  ]);
+  await expect(
+    inputRow.getByLabel("材料来源 · input_1", { exact: true }),
+  ).toBeHidden();
+  await inputRow.locator("summary").press("Enter");
+  await expect(
+    inputRow.getByLabel("材料来源 · input_1", { exact: true }),
+  ).toHaveValue(`${producer.key}:risks`);
+  await page.screenshot({
+    path: info.outputPath("delivery-reference.png"),
+    fullPage: true,
+  });
+});
+
+test("配置选择器可主动采用未选过的历史中间修订", async ({ page }) => {
+  await setup(page);
+  const identity = "history-skill-" + crypto.randomUUID();
+  for (let revision = 1; revision <= 3; revision++) {
+    const source = {
+      type: "skill",
+      identity,
+      revision,
+      name: "History skill",
+      scope: "global",
+      data: { body: `method ${revision}`, rules: [] },
+    };
+    const changeset = {
+      operations: [
+        revision === 1
+          ? { type: "create", source }
+          : {
+              type: "revise",
+              base_ref: `${identity}:${revision - 1}`,
+              expected_revision: 1,
+              source,
+            },
+      ],
+    };
+    const preview = await rpc(page, "configuration.change.preview", {
+      changeset,
+    });
+    await rpc(page, "configuration.change.apply", {
+      command_id: crypto.randomUUID(),
+      payload: { changeset, preview_hash: preview.preview_hash },
+    });
+  }
+  await page.getByRole("button", { name: "角色与代理", exact: true }).click();
+  await page.getByRole("tab", { name: "Capability", exact: true }).click();
+  const skills = page.getByLabel("Skill 精确版本", { exact: true });
+  await skills.focus();
+  await expect(skills.locator(`option[value^="${identity}:"]`)).toHaveCount(3);
+  await skills.selectOption(`${identity}:2`);
+  await expect(skills).toHaveValues([`${identity}:2`]);
+});

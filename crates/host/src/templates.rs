@@ -294,7 +294,7 @@ mod tests {
         let w = workspace(dir.path());
         let a = create(&w, "Reset first");
         let b = create(&w, "Reset second");
-        let role = write(&w, "role.revise", Some(&default_role_id("analyst")),
+        let role = write(&w, "role.create", None,
             json!({"name":"Reset role","data":{"instructions":"# old","visibility":{"kind":"global"}}}), None).unwrap();
         let role_id = role["id"].as_str().unwrap();
         let e = w.project_engine(Some(&a)).unwrap();
@@ -382,6 +382,7 @@ mod tests {
     fn factory_update_preserves_custom_sources_and_replays_the_reviewed_command() {
         let dir = tempfile::tempdir().unwrap();
         let w = workspace(dir.path());
+        w.install_software_domain();
         let custom = write(&w, "role.revise", Some(&default_role_id("analyst")),
             json!({"name":"Custom analyst","data":{"instructions":"Keep custom responsibility","visibility":{"kind":"global"}}}), None).unwrap();
         let before = w.global.snapshot().unwrap();
@@ -421,9 +422,10 @@ mod tests {
         );
         assert_eq!(receipt["changed"], true);
         assert_eq!(
-            current_template_defaults(&legacy).unwrap()["workflow_ref"],
-            "builtin-workflow-feature-development:5"
+            current_template_defaults(&legacy).unwrap()["model_ref"],
+            DEFAULT_MODEL_ID
         );
+        assert!(current_template_defaults(&legacy).unwrap()["workflow_ref"].is_null());
         for source in before.governance.iter().filter(|r| r.immutable) {
             assert_eq!(legacy.configuration(&source.id).unwrap(), source);
         }
@@ -500,10 +502,18 @@ mod tests {
     fn reset_deletes_custom_definitions_clears_invalid_bindings_and_preserves_execution_records() {
         let dir = tempfile::tempdir().unwrap();
         let w = workspace(dir.path());
+        w.install_software_domain();
         let a = create(&w, "Project A");
         let b = create(&w, "Project B");
         read_project(&w, &a);
-        let local=write(&w,"delivery_type.create",None,json!({"name":"Local custom delivery","scope":format!("project:{a}"),"spec_refs":["builtin-spec-stage-prd:4"],"data":{"format":"markdown","body":"custom delivery"}}),Some(&a)).unwrap();
+        let before_deliveries = w
+            .dispatch(
+                "query.configurations",
+                json!({"local":true,"project_id":a,"kind":"delivery_type","limit":100}),
+            )
+            .unwrap()["total"]
+            .clone();
+        let local=write(&w,"delivery_type.create",None,json!({"name":"Local custom delivery","scope":format!("project:{a}"),"spec_refs":["software-development.spec-stage-prd:4"],"data":{"format":"markdown","body":"custom delivery"}}),Some(&a)).unwrap();
         let role=write(&w,"role.revise",Some(&default_role_id("analyst")),json!({"name":"Edited analyst","data":{"instructions":"custom responsibility","visibility":{"kind":"global"}}}),None).unwrap();
         let defaults = w
             .dispatch("query.configuration_defaults", json!({"project_id":a}))
@@ -568,10 +578,7 @@ mod tests {
                 json!({"local":true,"project_id":a,"kind":"delivery_type","limit":100}),
             )
             .unwrap();
-        assert_eq!(
-            rows["total"],
-            template_factory_counts().unwrap()["delivery_type"]
-        );
+        assert_eq!(rows["total"], before_deliveries);
         assert!(
             !rows["records"]
                 .as_array()
@@ -621,7 +628,9 @@ mod tests {
             .dispatch("query.configuration_defaults", json!({}))
             .unwrap();
         assert_eq!(new_defaults["workflow_ref"], defaults["workflow_ref"]);
-        let shared = w.global.snapshot().unwrap();
+        let epoch = w.domain_packages().unwrap().active_epoch().unwrap();
+        let (bundle, _, _) = w.configuration_bundle(epoch).unwrap();
+        let shared = bundle.state.as_ref();
         for key in new_defaults["role_agent_bindings"]
             .as_object()
             .unwrap()
@@ -629,11 +638,11 @@ mod tests {
         {
             let agent_id = key.as_str().unwrap();
             let agent = shared.resolve_agent(agent_id).unwrap();
-            let selection = permission_selection(&shared).ok().unwrap();
+            let selection = permission_selection(shared).ok().unwrap();
             assert_eq!(json!(selection.sandbox_ref), new_defaults["sandbox_ref"]);
-            let lock = resolve_permission_lock(&shared, &agent.harness_ref, &selection).unwrap();
+            let lock = resolve_permission_lock(shared, &agent.harness_ref, &selection).unwrap();
             assert!(template_record_current(
-                &shared,
+                shared,
                 shared.configuration(&lock.harness.profile.id).unwrap()
             ));
         }
@@ -666,6 +675,7 @@ mod tests {
         );
         let engine = w.project_engine(Some(&a)).unwrap();
         let project = engine.store.project_metadata().unwrap();
+        w.install_software_domain();
         let defaults = w
             .dispatch("query.configuration_defaults", json!({"project_id":a}))
             .unwrap();
@@ -678,12 +688,13 @@ mod tests {
     fn historical_session_keeps_its_agent_and_role_after_reset() {
         let dir = tempfile::tempdir().unwrap();
         let w = workspace(dir.path());
+        w.install_software_domain();
         let project = create(&w, "Historical session");
         let base_role = default_role_id("analyst");
         let role = write(&w, "role.revise", Some(&base_role),
             json!({"name":"Historical role","data":{"instructions":"Pinned instructions","visibility":{"kind":"global"}}}), None).unwrap();
-        let agent = write(&w, "agent.revise", Some("builtin-agent-gpt-6-2-sol-analyst:3"),
-            json!({"name":"Historical agent","role_ref":role["id"],"capability_ref":"builtin-capability-analyst-gpt-6-2-sol-codex:3","data":{}}), None).unwrap();
+        let agent = write(&w, "agent.revise", Some("software-development.agent-gpt-6-2-sol-analyst:3"),
+            json!({"name":"Historical agent","role_ref":role["id"],"capability_ref":"software-development.capability-analyst-gpt-6-2-sol-codex:3","data":{}}), None).unwrap();
         let engine = w.project_engine(Some(&project)).unwrap();
         w.sync_configuration(&engine).unwrap();
         let agent_ref = agent["id"].as_str().unwrap();
@@ -750,7 +761,7 @@ mod tests {
             Ok("previous-permission-contract".into())
         });
         w.finish_template_reset().unwrap();
-        let role = write(&w, "role.revise", Some(&default_role_id("analyst")),
+        let role = write(&w, "role.create", None,
             json!({"name":"Old catalog role","data":{"instructions":"Old catalog responsibilities","visibility":{"kind":"global"}}}), None).unwrap();
         let role_id = role["id"].as_str().unwrap();
         w.sync_configuration(&engine).unwrap();
@@ -780,7 +791,7 @@ mod tests {
         assert_eq!(view.record(&binding_id), Some(old_binding));
         assert!(view.record(role_id).is_some());
         assert!(
-            compose_configuration_directory(&global, &[], &[stale], |_| true)
+            compose_configuration_directory(&global, &[], &[stale], |_| true, |_| false)
                 .unwrap()
                 .record(role_id)
                 .is_none()
@@ -828,12 +839,13 @@ mod tests {
     fn stale_preview_and_stale_pages_cannot_publish_and_failed_transaction_rolls_back() {
         let dir = tempfile::tempdir().unwrap();
         let w = workspace(dir.path());
+        w.install_software_domain();
         let old = reset_command(&w);
         write(
             &w,
             "delivery_type.create",
             None,
-            json!({"name":"Extra","spec_refs":["builtin-spec-stage-prd:4"],"data":{"format":"markdown","body":"extra"}}),
+            json!({"name":"Extra","spec_refs":["software-development.spec-stage-prd:4"],"data":{"format":"markdown","body":"extra"}}),
             None,
         )
         .unwrap();
@@ -855,7 +867,7 @@ mod tests {
         assert_eq!(json!(w.global.snapshot().unwrap()), json!(before));
         w.dispatch("configuration.templates.reset", reset_command(&w))
             .unwrap();
-        let stale=w.dispatch("delivery_type.create",json!({"command_id":id(),"expected_catalog_generation":1,"payload":{"name":"Stale","spec_refs":["builtin-spec-stage-prd:4"],"data":{"format":"markdown","body":"stale"}}})).unwrap_err();
+        let stale=w.dispatch("delivery_type.create",json!({"command_id":id(),"expected_catalog_generation":1,"payload":{"name":"Stale","spec_refs":["software-development.spec-stage-prd:4"],"data":{"format":"markdown","body":"stale"}}})).unwrap_err();
         assert_eq!(stale.code, "catalog_changed");
         assert_eq!(w.dispatch("role.revise",json!({"command_id":id(),"target":default_role_id("analyst"),"expected_revision":1,"expected_catalog_generation":1,"payload":{"name":"Stale edit","data":{"instructions":"old body","visibility":{"kind":"global"}}}})).unwrap_err().code,"catalog_changed");
     }
@@ -867,6 +879,7 @@ mod tests {
         w.dispatch("configuration.templates.reset", reset_command(&w))
             .unwrap();
         assert!(template_catalog_pristine(&w.global.snapshot().unwrap()));
+        w.install_software_domain();
         let initial = w.global.snapshot().unwrap();
         for kind in [
             "model",

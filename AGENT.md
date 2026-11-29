@@ -14,9 +14,11 @@
 | `crates/core` | 配置编译、命令、查询、会话和调度。通过端口访问外部能力，裁定并提交权威终态 |
 | `crates/adapters` | SQLite、产物、Git、Docker、Harness、凭据及外部执行能力 |
 | `crates/host` | HTTP、SSE、认证、项目作用域、领域代次和端口装配 |
-| `web/src/core-main.tsx` | Web Core 入口。领域组件通过客户端贡献和公开 SDK 加载 |
-| `plugins/core` | 随 Host 构建的核心配置 |
-| `plugins/software-development` | 独立的软件目录、运行时处理器及 Web 入口 |
+| `web/src/core/` | Web Core 入口与工作台外壳。领域组件通过客户端贡献和公开 SDK 加载 |
+| `kernel/core` | 随 Host 构建的核心配置与内核处理器的工具定义 |
+| `kernel/engineering` | 随 Host 构建的工程扩展工具定义，领域包声明扩展组时才提供给它的项目 |
+| `plugins/software-development/web` | 软件开发包的 UI：自带 package.json、Vite、TypeScript 配置，只依赖 Web SDK 的两个入口 |
+| `sdk/domain` | 领域 SDK 制品：Schema、处理器引导、命令行工具、Vite 与 TypeScript 基线 |
 
 依赖方向为 `host → adapters → core → domain`。Host 可独立构建并从空领域启动。业务配置在 ZIP 内发布，安装时校验包完整性，激活后由 Web Core 同文档渲染领域页面。程序通过领域的实际声明选择处理器。Web 和非浏览器客户端使用相同的项目、对象、运行和贡献标识。
 
@@ -47,7 +49,7 @@ cargo test --workspace --locked
 python3 scripts/check/check-docs.py
 ```
 
-运行完整 `./scripts/check/check.sh` 前安装 `scripts/check/requirements.txt`、Web 依赖和 Chromium。正式制品验证使用 `scripts/release/package.sh` 的 `host`、`web`、`software-development` 入口。单体时代的测试数据和浏览器入口仅供回归，显式使用 `fixture-catalog` 和 `npm --prefix web run build:fixture`。浏览器用例与夹具放在 `tests/`，生成的测试工作台、截图和报告放在忽略的 `target/web/`。跨端验收以正式制品为输入。见[测试索引](tests/README.md)。
+运行完整 `./scripts/check/check.sh` 前安装 `scripts/check/requirements.txt`、Web 依赖和 Chromium。正式制品验证使用 `scripts/release/package.sh` 的 `host`、`web`、`software-development` 与 `domain-sdk` 入口。浏览器与 HTTP 合同回归统一运行正式 `devdesk-host`、`web/dist/core` 与 `target/web/software-development.zip`；浏览器用例与夹具放在 `tests/`，生成的包、截图和报告放在忽略的 `target/web/`。跨端验收以正式制品为输入。见[测试索引](tests/README.md)。
 
 Rust 使用 rustfmt、clippy `-D warnings`，Web 使用 ESLint、TypeScript 和 Prettier。修改行为时同步更新合同和当前文档。调整 crate 文件后运行 `python3 scripts/check/check-docs.py --write` 更新索引。
 

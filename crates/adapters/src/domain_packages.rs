@@ -13,6 +13,7 @@ use uuid::Uuid;
 mod storage;
 mod worker;
 pub(crate) use storage::{externally_stored_projects, project_storage_root};
+pub use worker::limits as worker_limits;
 
 pub const MAX_ARCHIVE: usize = 2 * 1024 * 1024;
 pub const DOMAIN_STORAGE_UNAVAILABLE: &str = "domain_storage_unavailable";
@@ -24,10 +25,15 @@ struct Manifest {
     format: u32,
     id: String,
     version: String,
+    domain_protocol: u32,
+    #[serde(default)]
+    requires: devdesk_core::domain_protocol::Requires,
     files: BTreeMap<String, String>,
     runtime: Option<Runtime>,
     ui: Option<Ui>,
     entity_types: Option<String>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    extensions: BTreeMap<String, Extension>,
 }
 
 #[derive(Clone, Deserialize, Serialize)]
@@ -36,15 +42,18 @@ struct Runtime {
     entry: String,
     handlers: BTreeMap<String, Handler>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    worktree_branch: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    test_discovery: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     project_connection: Option<String>,
+}
+
+/// What a package binds to one extension group: its handlers on the group's hooks,
+/// and files in the collections the group names.
+#[derive(Clone, Default, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct Extension {
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    test_reporters: BTreeMap<String, String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pull_request_creation: Option<String>,
+    handlers: BTreeMap<String, String>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    resources: BTreeMap<String, BTreeMap<String, String>>,
 }
 
 #[derive(Clone, Deserialize, Serialize)]
@@ -58,13 +67,33 @@ struct Handler {
     core: Option<CoreInput>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     git_snapshot: Option<crate::git::GitSnapshotSelection>,
+    /// The entities a handler with the `domain.entities` input reads.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    entities: Option<devdesk_core::EntitySelection>,
 }
 
-#[derive(Clone, Deserialize, Serialize)]
-#[serde(rename_all = "snake_case")]
+/// The project store a handler reads the kernel input `domain.entities` from.
+pub type EntitySource<'a> = &'a Arc<dyn devdesk_core::EngineeringStore>;
+
+/// A kernel input a handler receives, written as the name the capability catalog lists.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
 enum CoreInput {
+    #[serde(rename = "engineering.git.head")]
     GitHead,
+    #[serde(rename = "engineering.git.snapshot")]
     GitSnapshot,
+    #[serde(rename = "domain.entities")]
+    DomainEntities,
+}
+
+impl CoreInput {
+    fn name(&self) -> &'static str {
+        match self {
+            Self::GitHead => "engineering.git.head",
+            Self::GitSnapshot => "engineering.git.snapshot",
+            Self::DomainEntities => "domain.entities",
+        }
+    }
 }
 
 #[derive(Clone, Deserialize, Serialize)]
@@ -72,13 +101,20 @@ enum CoreInput {
 struct Ui {
     contributions: String,
     targets: Vec<Target>,
+    /// The prefix every class selector of the package's stylesheets carries.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    style_prefix: Option<String>,
 }
 
 #[derive(Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 struct Target {
     renderer: String,
-    api: u32,
+    /// The major version of the Web SDK the target was written for.
+    sdk: u32,
+    /// The Web Core release whose component kit the target uses, as `major.minor`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    kit: Option<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     styles: Vec<String>,
     bindings: Vec<Binding>,
@@ -90,6 +126,9 @@ struct Binding {
     contribution: String,
     entry: String,
     export: String,
+    /// The page the workbench opens when the domain is entered.
+    #[serde(default)]
+    home: bool,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -141,13 +180,22 @@ pub struct WorkflowPackage<'a> {
     pub entity_bindings: BTreeMap<Id, DomainWorkflowBinding>,
 }
 
-pub(super) fn experience_domains(root: &Path) -> Result<BTreeMap<Id, String>> {
+pub(super) fn experience_domains(root: &Path) -> Result<(BTreeMap<Id, String>, Option<String>)> {
     let path = root.join("domain-packages.sqlite3");
     if !path.exists() {
-        return Ok(BTreeMap::new());
+        return Ok((BTreeMap::new(), None));
     }
     reject_symlink(&path)?;
     let db = Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
+        .map_err(storage)?;
+    let active = db
+        .query_row(
+            "SELECT p.id FROM active_domain a
+             JOIN domain_packages p ON p.digest=a.digest WHERE a.singleton=1",
+            [],
+            |row| row.get(0),
+        )
+        .optional()
         .map_err(storage)?;
     let mut query = db
         .prepare(
@@ -155,11 +203,12 @@ pub(super) fn experience_domains(root: &Path) -> Result<BTreeMap<Id, String>> {
                   LEFT JOIN domain_package_identities p ON p.digest=d.digest",
         )
         .map_err(storage)?;
-    query
+    let projects = query
         .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
         .map_err(storage)?
-        .collect::<rusqlite::Result<_>>()
-        .map_err(storage)
+        .collect::<rusqlite::Result<BTreeMap<_, _>>>()
+        .map_err(storage)?;
+    Ok((projects, active))
 }
 
 pub fn is_digest(value: &str) -> bool {
@@ -212,6 +261,13 @@ static ENTITY_TYPES_SCHEMA: std::sync::LazyLock<jsonschema::Validator> =
     std::sync::LazyLock::new(|| {
         embedded_schema(include_str!(
             "../../../schemas/domain-entity-types.schema.json"
+        ))
+    });
+// A package's configuration bundle is a bundle of the same kind as the factory's.
+static CONFIGURATION_MANIFEST_SCHEMA: std::sync::LazyLock<jsonschema::Validator> =
+    std::sync::LazyLock::new(|| {
+        embedded_schema(include_str!(
+            "../../../schemas/template-manifest.schema.json"
         ))
     });
 
@@ -301,10 +357,35 @@ impl Package {
         let data = files
             .remove("manifest.json")
             .ok_or_else(|| invalid("缺少领域清单"))?;
-        let manifest: Manifest = decode_contract(&MANIFEST_SCHEMA, &data)?;
-        if manifest.format != 1 || !is_identifier(&manifest.id) || !is_identifier(&manifest.version)
+        // The format and protocol are answered before any schema runs, so a package
+        // written for another generation learns what this Host speaks.
+        let declared: Value =
+            serde_json::from_slice(&data).map_err(|_| invalid("领域清单不是有效 JSON"))?;
+        let number =
+            |value: &Value| u32::try_from(value.as_u64().unwrap_or(u64::MAX)).unwrap_or(u32::MAX);
+        devdesk_core::domain_protocol::Capabilities::current().admit(
+            number(&declared["format"]),
+            number(&declared["domain_protocol"]),
+        )?;
+        // A kernel input is a name in the capability catalog; an input this Host does not
+        // have is reported by name, not as a schema violation.
+        for (handler, declared) in declared["runtime"]["handlers"]
+            .as_object()
+            .into_iter()
+            .flatten()
         {
-            return Err(invalid("领域包格式或标识不受支持"));
+            if let Some(input) = declared.get("core").and_then(Value::as_str)
+                && !devdesk_core::extensions::core_input_known(input)
+            {
+                return Err(err(
+                    "handler_unsupported",
+                    format!("处理器 {handler} 使用本 Host 没有的内核输入 {input}"),
+                ));
+            }
+        }
+        let manifest: Manifest = decode_contract(&MANIFEST_SCHEMA, &data)?;
+        if !is_identifier(&manifest.id) || !is_identifier(&manifest.version) {
+            return Err(invalid("领域包标识不受支持"));
         }
         if manifest.files.len() != files.len()
             || manifest
@@ -355,51 +436,38 @@ impl Package {
             return Err(invalid("领域运行入口或处理器无效"));
         }
         if let Some(runtime) = &manifest.runtime {
-            for (runner, path) in &runtime.test_reporters {
-                let extension = if runner == "node_test" { ".mjs" } else { ".py" };
-                require(
-                    path.starts_with("runtime/")
-                        && path.ends_with(extension)
-                        && files.get(path).is_some_and(|body| {
-                            !body.is_empty()
-                                && body.len() <= 64 * 1024
-                                && std::str::from_utf8(body).is_ok()
-                        }),
-                    "领域测试报告器需要对应运行器的有界文本资源",
-                )?;
-            }
-            if let Some(handler) = &runtime.test_discovery {
+            if let Some(handler) = &runtime.project_connection {
                 require(
                     runtime.handlers.get(handler).is_some_and(|handler| {
-                        matches!(handler.core, Some(CoreInput::GitSnapshot))
-                            && handler.input_schema.is_some()
-                            && handler.output_schema.is_some()
-                    }),
-                    "项目测试识别需要声明输入输出的 Git 快照处理器",
-                )?;
-            }
-            for name in [
-                &runtime.worktree_branch,
-                &runtime.project_connection,
-                &runtime.pull_request_creation,
-            ]
-            .into_iter()
-            .flatten()
-            {
-                require(
-                    runtime.handlers.get(name).is_some_and(|handler| {
                         handler.core.is_none()
                             && handler.input_schema.is_some()
                             && handler.output_schema.is_some()
                     }),
-                    "领域项目接入、分支和 PR 策略需要声明输入输出的纯处理器",
+                    "领域项目接入需要声明输入输出的纯处理器",
                 )?;
             }
+            // Each kernel input has the one selection that describes it, and no other.
             for handler in runtime.handlers.values() {
-                match (&handler.core, &handler.git_snapshot) {
-                    (Some(CoreInput::GitSnapshot), Some(selection)) => selection.validate()?,
-                    (Some(CoreInput::GitSnapshot), None) | (_, Some(_)) => {
-                        return Err(invalid("Git 快照需要独立的跟踪文件和搜索声明"));
+                match (&handler.core, &handler.git_snapshot, &handler.entities) {
+                    (Some(CoreInput::GitSnapshot), Some(selection), None) => {
+                        selection.validate()?
+                    }
+                    (Some(CoreInput::DomainEntities), None, Some(selection)) => {
+                        selection.validate()?;
+                        if selection
+                            .types
+                            .iter()
+                            .any(|kind| !entity_types.contains_key(kind))
+                        {
+                            return Err(invalid("领域处理器读取的对象类型没有在本包声明"));
+                        }
+                    }
+                    (Some(CoreInput::GitSnapshot | CoreInput::DomainEntities), _, _)
+                    | (_, Some(_), _)
+                    | (_, _, Some(_)) => {
+                        return Err(invalid(
+                            "内核输入需要与它对应的选择声明：Git 快照或领域对象",
+                        ));
                     }
                     _ => {}
                 }
@@ -414,6 +482,44 @@ impl Package {
                     .offline()
                     .build(schema)
                     .map_err(|_| invalid("领域处理器 Schema 不可用"))?;
+            }
+        }
+        for (reference, extension) in &manifest.extensions {
+            let group = devdesk_core::extensions::extension_group(reference)
+                .ok_or_else(|| invalid("领域包声明了未知的扩展组"))?;
+            for (name, handler) in &extension.handlers {
+                let declared = group
+                    .hook(name)
+                    .ok_or_else(|| invalid("扩展组没有声明这个钩子"))?;
+                require(
+                    manifest
+                        .runtime
+                        .as_ref()
+                        .and_then(|runtime| runtime.handlers.get(handler))
+                        .is_some_and(|handler| {
+                            handler.input_schema.is_some()
+                                && handler.output_schema.is_some()
+                                && handler.core.as_ref().map(CoreInput::name) == declared.core
+                        }),
+                    "领域钩子需要声明输入输出的处理器，并使用该钩子要求的内核输入",
+                )?;
+            }
+            for (collection, entries) in &extension.resources {
+                require(
+                    group.resources.contains(&collection.as_str()),
+                    "扩展组没有声明这个资源集合",
+                )?;
+                for path in entries.values() {
+                    require(
+                        path.starts_with("runtime/")
+                            && files.get(path).is_some_and(|body| {
+                                !body.is_empty()
+                                    && body.len() <= 64 * 1024
+                                    && std::str::from_utf8(body).is_ok()
+                            }),
+                        "扩展资源需要 runtime/ 下的有界文本文件",
+                    )?;
+                }
             }
         }
         let mut contributions: Vec<Contribution> = vec![];
@@ -446,10 +552,19 @@ impl Package {
             }
             let mut targets = BTreeSet::new();
             for target in &ui.targets {
+                require(
+                    target
+                        .bindings
+                        .iter()
+                        .filter(|binding| binding.home)
+                        .count()
+                        <= 1,
+                    "领域呈现目标最多标记一个首页",
+                )?;
                 let mut bindings = BTreeSet::new();
                 if !is_identifier(&target.renderer)
                     || !targets.insert(&target.renderer)
-                    || target.api == 0
+                    || target.sdk == 0
                     || target.styles.iter().any(|style| {
                         target.renderer != "web.react"
                             || !style.starts_with("ui/web/")
@@ -468,6 +583,13 @@ impl Package {
                 }
             }
         }
+        if let Some(body) = files.get("configurations/manifest.json") {
+            let value: Value =
+                serde_json::from_slice(body).map_err(|_| invalid("领域配置包清单不是有效 JSON"))?;
+            if !CONFIGURATION_MANIFEST_SCHEMA.is_valid(&value) {
+                return Err(invalid("领域配置包清单不符合出厂资源使用的 Schema"));
+            }
+        }
         let (sources, defaults, configuration) =
             if files.contains_key("configurations/manifest.json") {
                 let bundle = factory_bundle::read_bundle(|path| {
@@ -476,7 +598,12 @@ impl Package {
                         .and_then(|body| std::str::from_utf8(body).ok())
                         .ok_or_else(|| invalid("领域源文件缺失或编码无效"))
                 })?;
-                let configuration = devdesk_core::validate_domain_configuration(&prefix, &bundle)?;
+                check_engineering_references(&bundle.entries, &manifest.requires.extensions)?;
+                let configuration = devdesk_core::validate_domain_configuration(
+                    &prefix,
+                    &bundle,
+                    &provided_sources(&manifest)?,
+                )?;
                 (bundle.entries, bundle.defaults, configuration)
             } else {
                 (vec![], json!({}), Default::default())
@@ -495,6 +622,7 @@ impl Package {
                 )?;
             }
         }
+        check_tools(&prefix, &manifest, &sources)?;
         for (owner, entity) in &entity_types {
             for (reference, binding) in &entity.workflows {
                 let workflow = sources
@@ -536,6 +664,9 @@ impl Package {
                 )?;
             }
         }
+        let capabilities = devdesk_core::domain_protocol::Capabilities::current();
+        capabilities.negotiate(&manifest.requires)?;
+        gate_extensions(&manifest, &sources)?;
         let automation_sources = automation_sources(&sources, &entity_types, &defaults)?;
         Ok(Self {
             digest: digest(bytes),
@@ -558,6 +689,177 @@ impl Package {
     fn runtime(&self) -> Option<&Runtime> {
         self.manifest.runtime.as_ref()
     }
+
+    /// The handler bound to `hook` of the extension `group`; `None` when none is bound.
+    fn hook(&self, group: &str, hook: &str) -> Option<(&String, &Handler)> {
+        let name = self.manifest.extensions.get(group)?.handlers.get(hook)?;
+        self.runtime()?.handlers.get_key_value(name)
+    }
+
+    fn resource(&self, group: &str, collection: &str, key: &str) -> Option<&str> {
+        self.manifest
+            .extensions
+            .get(group)?
+            .resources
+            .get(collection)?
+            .get(key)
+            .map(String::as_str)
+    }
+}
+
+/// A tool of the package names one of its own handlers under its own namespace; a platform
+/// tool it publishes names a handler this kernel has.
+fn check_tools(prefix: &str, manifest: &Manifest, sources: &[ConfigurationRecord]) -> Result<()> {
+    for source in sources.iter().filter(|source| source.r#type == "tool") {
+        let Some(implementation) = source.data["implementation"].as_str() else {
+            continue;
+        };
+        if implementation == "domain" {
+            let tool: devdesk_domain::ToolDefinition = source.decode()?;
+            require(
+                tool.qualified_name.starts_with(prefix)
+                    && tool.handler.as_deref().is_some_and(|handler| {
+                        manifest
+                            .runtime
+                            .as_ref()
+                            .is_some_and(|runtime| runtime.handlers.contains_key(handler))
+                    }),
+                "领域工具需要本包命名空间下的名称和本包注册的处理器",
+            )?;
+        } else if implementation == "platform" {
+            let name = source.data["qualified_name"].as_str().unwrap_or_default();
+            if !devdesk_core::platform_handlers().contains(&name) {
+                return Err(err(
+                    "handler_unsupported",
+                    format!("领域包发布了本 Host 没有的平台处理器 {name} 上的工具"),
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// The engineering tools a package may use: those of the extension groups it requires.
+fn engineering_tools(required: &[String]) -> Result<Vec<ConfigurationRecord>> {
+    Ok(factory_bundle::engineering_bundle()?
+        .entries
+        .iter()
+        .filter(|source| {
+            devdesk_core::extensions::group_of_handler(
+                source.data["qualified_name"].as_str().unwrap_or_default(),
+            )
+            .is_some_and(|group| required.contains(&group.reference()))
+        })
+        .cloned()
+        .collect())
+}
+
+/// The kernel's sources a package's configuration may reference: everything the kernel
+/// publishes, and the engineering tools of the groups the package requires.
+fn provided_sources(manifest: &Manifest) -> Result<Vec<ConfigurationRecord>> {
+    crate::factory_bundle::initialize()?;
+    let mut provided = devdesk_core::builtin_sources()?;
+    provided.extend(engineering_tools(&manifest.requires.extensions)?);
+    Ok(provided)
+}
+
+/// A package may use an engineering tool only through the group it belongs to. Naming the
+/// group it did not require says more than the unresolved reference the check would find.
+fn check_engineering_references(
+    sources: &[ConfigurationRecord],
+    required: &[String],
+) -> Result<()> {
+    let tools = factory_bundle::engineering_bundle()?.entries.clone();
+    for source in sources {
+        for edge in configuration_edges(source)? {
+            let Some(tool) = tools.iter().find(|tool| tool.id == edge.to) else {
+                continue;
+            };
+            let handler = tool.data["qualified_name"].as_str().unwrap_or_default();
+            if let Some(group) = devdesk_core::extensions::group_of_handler(handler)
+                && !required.contains(&group.reference())
+            {
+                return Err(err(
+                    "extension_unavailable",
+                    format!(
+                        "领域源 {} 引用的 {} 由扩展组 {} 提供，领域包没有声明依赖",
+                        source.definition_id,
+                        edge.to,
+                        group.reference()
+                    ),
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// A package reaches an extension group only by requiring it, whether through a hook it
+/// binds, a kernel input it declares or a platform tool it publishes or names as a producer.
+fn gate_extensions(manifest: &Manifest, sources: &[ConfigurationRecord]) -> Result<()> {
+    let declared = manifest
+        .extensions
+        .keys()
+        .any(|reference| !manifest.requires.extensions.contains(reference));
+    if declared {
+        return Err(err(
+            "extension_unavailable",
+            "领域包在扩展组下绑定了钩子或资源，但没有在 requires.extensions 中声明依赖",
+        ));
+    }
+    let group = |provided: Option<&'static devdesk_core::extensions::ExtensionGroup>,
+                 what: &str| {
+        match provided {
+            None => Ok(()),
+            Some(group) => (manifest.requires.extensions.contains(&group.reference()))
+                .then_some(())
+                .ok_or_else(|| {
+                    err(
+                        "extension_unavailable",
+                        format!(
+                            "{what}由扩展组 {} 提供，领域包没有声明依赖",
+                            group.reference()
+                        ),
+                    )
+                }),
+        }
+    };
+    if let Some(runtime) = &manifest.runtime {
+        for handler in runtime.handlers.values() {
+            if let Some(core) = &handler.core {
+                group(
+                    devdesk_core::extensions::group_of_core_input(core.name()),
+                    "这个内核输入 ",
+                )?;
+            }
+        }
+    }
+    for source in sources {
+        match source.r#type.as_str() {
+            "tool" if source.data["implementation"] == "platform" => {
+                let name = source.data["qualified_name"].as_str().unwrap_or_default();
+                group(
+                    devdesk_core::extensions::group_of_handler(name),
+                    &format!("平台工具 {name} "),
+                )?;
+            }
+            "delivery_type" => {
+                for name in source.data["producer"]["tools"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(Value::as_str)
+                {
+                    group(
+                        devdesk_core::extensions::group_of_handler(name),
+                        &format!("交付的来源工具 {name} "),
+                    )?;
+                }
+            }
+            _ => {}
+        }
+    }
+    Ok(())
 }
 
 // Entity workflows own their private closure. Anything also reached by an
@@ -617,6 +919,7 @@ fn automation_sources(
 pub struct DomainConfigurationSources {
     pub records: Arc<[ConfigurationRecord]>,
     pub automation: Arc<BTreeSet<Id>>,
+    pub defaults: Value,
 }
 
 struct Active {
@@ -865,6 +1168,46 @@ impl DomainPackages {
         Ok(epoch)
     }
 
+    /// Installs and activates a packaged domain archive without launching Docker, for
+    /// unit tests exercising Host catalog/project scoping against a real package.
+    #[cfg(any(test, feature = "test-fixtures"))]
+    pub fn activate_for_test(&self, archive: &[u8]) -> Result<(String, u64)> {
+        let installed = self.install(archive)?;
+        let digest = installed["digest"]
+            .as_str()
+            .ok_or_else(|| err("storage", "领域包安装缺少摘要"))?
+            .to_owned();
+        let package = Arc::new(Package::read(archive)?);
+        let mut active = self.active.write().unwrap();
+        if active.package.as_ref().is_some_and(|p| p.digest == digest) {
+            return Ok((digest, active.epoch));
+        }
+        let epoch = next_epoch(active.epoch)?;
+        self.db
+            .lock()
+            .unwrap()
+            .execute(
+                "UPDATE active_domain SET epoch=?,digest=? WHERE singleton=1",
+                params![epoch, &digest],
+            )
+            .map_err(storage)?;
+        *active = Active {
+            epoch,
+            package: Some(package),
+        };
+        Ok((digest, epoch))
+    }
+
+    #[cfg(any(test, feature = "test-fixtures"))]
+    pub fn active_digest_for_test(&self) -> Option<String> {
+        self.active
+            .read()
+            .unwrap()
+            .package
+            .as_ref()
+            .map(|p| p.digest.clone())
+    }
+
     pub fn deactivate(
         &self,
         digest: &str,
@@ -931,17 +1274,30 @@ impl DomainPackages {
             .ok_or_else(|| err("method_not_found", "领域查询贡献未注册"))
     }
 
-    pub fn invoke(&self, epoch: u64, name: &str, input: Value) -> Result<Value> {
+    /// Runs a handler of the active package. `store` is the project a handler with the
+    /// `domain.entities` input reads; without one such a handler is refused.
+    pub fn invoke(
+        &self,
+        epoch: u64,
+        name: &str,
+        input: Value,
+        store: Option<EntitySource<'_>>,
+    ) -> Result<Value> {
         let active = self.active.read().unwrap();
         check_epoch(epoch, active.epoch)?;
         let package = active
             .package
             .as_deref()
             .ok_or_else(|| err("domain_inactive", "当前没有活动领域"))?;
-        Self::run_handler(package, name, input)
+        Self::run_handler(package, name, input, store)
     }
 
-    fn run_handler(package: &Package, name: &str, input: Value) -> Result<Value> {
+    fn run_handler(
+        package: &Package,
+        name: &str,
+        input: Value,
+        store: Option<EntitySource<'_>>,
+    ) -> Result<Value> {
         let runtime = package
             .runtime()
             .ok_or_else(|| err("method_not_found", "领域没有运行端"))?;
@@ -949,6 +1305,18 @@ impl DomainPackages {
             .handlers
             .get(name)
             .ok_or_else(|| err("method_not_found", "领域操作未注册"))?;
+        Self::run(package, name, handler, input, store)
+    }
+
+    /// Inputs of extension groups are resolved from the handler's input; `domain.entities`
+    /// is read from the store of the project the handler runs in.
+    fn run(
+        package: &Package,
+        name: &str,
+        handler: &Handler,
+        input: Value,
+        store: Option<EntitySource<'_>>,
+    ) -> Result<Value> {
         validate_exchange(handler.input_schema.as_ref(), &input)?;
         let core = match handler.core {
             Some(CoreInput::GitHead) => crate::git::local_git(&input, false)?,
@@ -959,137 +1327,174 @@ impl DomainPackages {
                     .ok_or_else(|| invalid("Git 快照声明缺失"))?;
                 json!(crate::git::local_git_snapshot(&input, selection)?)
             }
+            Some(CoreInput::DomainEntities) => {
+                let selection = handler
+                    .entities
+                    .as_ref()
+                    .ok_or_else(|| invalid("领域对象输入声明缺失"))?;
+                let Some((store, project)) = store
+                    .and_then(|store| store.project_id().map(|project| (store.as_ref(), project)))
+                else {
+                    return Err(err(
+                        "invalid_params",
+                        "这个处理器读取项目中的领域对象，需要指定项目",
+                    ));
+                };
+                json!(devdesk_core::handler_entities(store, &project, selection)?)
+            }
             None => Value::Null,
         };
+        let runtime = package
+            .runtime()
+            .ok_or_else(|| invalid("领域运行入口缺失"))?;
         let result = worker::invoke(package, runtime, name, input, core)?;
         validate_exchange(handler.output_schema.as_ref(), &result)?;
         Ok(result)
     }
 
-    pub fn read_for_project(&self, project: &str, name: &str, input: Value) -> Result<Value> {
-        let active = self.active.read().unwrap();
-        let package = self.require_project(&active, project)?;
-        Self::run_handler(package, name, input)
-    }
-
-    pub fn worktree_branch(
+    pub fn read_for_project(
         &self,
         project: &str,
-        owner: &str,
-        kind: WorktreeKind,
-    ) -> Result<Option<String>> {
+        name: &str,
+        input: Value,
+        store: EntitySource<'_>,
+    ) -> Result<Value> {
         let active = self.active.read().unwrap();
-        if self.project_domain(project)?.is_none() {
-            return Ok(None);
-        }
         let package = self.require_project(&active, project)?;
-        let Some(handler) = package
-            .runtime()
-            .and_then(|runtime| runtime.worktree_branch.as_deref())
-        else {
-            return Ok(None);
-        };
-        let value = Self::run_handler(package, handler, json!({"owner":owner,"kind":kind}))?;
-        require(
-            value["owner"] == owner && value["kind"] == json!(kind),
-            "领域策略改变了工作副本归属",
-        )?;
-        value["branch"]
-            .as_str()
-            .filter(|branch| {
-                !branch.is_empty()
-                    && branch.len() <= 240
-                    && !branch.starts_with('-')
-                    && !branch.chars().any(char::is_control)
-            })
-            .map(|value| Some(value.to_owned()))
-            .ok_or_else(|| invalid("领域策略返回了无效的分支"))
+        Self::run_handler(package, name, input, Some(store))
     }
 
-    pub fn pull_request_creation(
-        &self,
-        request: &PullRequestRequest,
-    ) -> Result<Option<PullRequestCreation>> {
-        let active = self.active.read().unwrap();
-        if self.project_domain(&request.project)?.is_none() {
-            return Ok(None);
-        }
-        let package = self.require_project(&active, &request.project)?;
-        let Some(handler) = package
-            .runtime()
-            .and_then(|runtime| runtime.pull_request_creation.as_deref())
-        else {
-            return Ok(None);
-        };
-        let result = Self::run_handler(
-            package,
-            handler,
-            json!({"request":request,"marker":request.marker()}),
-        )?;
-        let creation: PullRequestCreation = serde_json::from_value(result)
-            .map_err(|error| err("domain_contract", error.to_string()))?;
-        creation.validate(request)?;
-        Ok(Some(creation))
-    }
-
-    pub fn test_reporter(
+    /// A page of the entities of `types` in `project`, which has to belong to the active
+    /// package. The package decides which types exist; `list` reads the project.
+    pub fn entities(
         &self,
         project: &str,
-        runner: &TestRunner,
-    ) -> Result<Option<ports::TestReporter>> {
+        epoch: u64,
+        types: &[String],
+        after: Option<&str>,
+        limit: usize,
+        list: impl FnOnce(&[String], Option<&str>, usize) -> Result<Value>,
+    ) -> Result<Value> {
         let active = self.active.read().unwrap();
-        if self.project_domain(project)?.is_none() {
-            return Ok(None);
-        }
+        check_epoch(epoch, active.epoch)?;
         let package = self.require_project(&active, project)?;
-        let key = json!(runner);
-        let Some(path) = package
-            .runtime()
-            .and_then(|runtime| key.as_str().and_then(|key| runtime.test_reporters.get(key)))
-        else {
-            return Ok(None);
+        let undeclared = types
+            .iter()
+            .filter(|kind| !package.entity_types.contains_key(*kind))
+            .cloned()
+            .collect::<Vec<_>>();
+        if !undeclared.is_empty() {
+            return Err(err(
+                "not_found",
+                format!("活动包未声明领域对象类型 {}", undeclared.join("、")),
+            ));
+        }
+        list(types, after, limit)
+    }
+
+    /// Whether the package of `project` binds a handler to `hook` of the extension `group`.
+    pub fn has_hook(&self, project: &str, group: &str, hook: &str) -> Result<bool> {
+        let Some(package) = self.bound_package(project)? else {
+            return Ok(false);
         };
-        let content = std::str::from_utf8(&package.files[path]).map_err(storage)?;
-        Ok(Some(ports::TestReporter {
-            digest: package.manifest.files[path].clone(),
-            content: content.to_owned(),
+        Ok(package.hook(group, hook).is_some())
+    }
+
+    /// The kernel's engineering tool definitions for projects of the active package: those
+    /// of the extension groups the package requires. The package adopts them like its own
+    /// sources; a package that requires no group gets none.
+    pub fn extension_sources(&self) -> Result<Vec<ConfigurationRecord>> {
+        let active = self.active.read().unwrap();
+        let required = active
+            .package
+            .as_deref()
+            .map(|package| package.manifest.requires.extensions.clone())
+            .unwrap_or_default();
+        drop(active);
+        engineering_tools(&required)
+    }
+
+    /// Whether the active package declared that it requires the extension `group`.
+    pub fn requires(&self, group: &str) -> Result<bool> {
+        Ok(self
+            .active
+            .read()
+            .unwrap()
+            .package
+            .as_deref()
+            .is_some_and(|package| {
+                package
+                    .manifest
+                    .requires
+                    .extensions
+                    .iter()
+                    .any(|required| required == group)
+            }))
+    }
+
+    /// Whether the package of `project` declared that it requires the extension `group`.
+    pub fn extension_enabled(&self, project: &str, group: &str) -> Result<bool> {
+        Ok(self.bound_package(project)?.is_some_and(|package| {
+            package
+                .manifest
+                .requires
+                .extensions
+                .iter()
+                .any(|required| required == group)
         }))
     }
 
-    pub fn project_test_discovery(
+    /// Runs the handler bound to that hook; `None` when the package binds none.
+    pub fn hook(
         &self,
         project: &str,
-        mainline: &str,
-    ) -> Result<Option<ProjectTestDiscovery>> {
+        group: &str,
+        hook: &str,
+        input: Value,
+        store: EntitySource<'_>,
+    ) -> Result<Option<Value>> {
+        let Some(package) = self.bound_package(project)? else {
+            return Ok(None);
+        };
+        let Some((name, handler)) = package.hook(group, hook) else {
+            return Ok(None);
+        };
+        Some(Self::run(&package, name, handler, input, Some(store))).transpose()
+    }
+
+    /// A UTF-8 file of `collection` in that group with its digest; `None` when none is published.
+    pub fn resource(
+        &self,
+        project: &str,
+        group: &str,
+        collection: &str,
+        key: &str,
+    ) -> Result<Option<(String, String)>> {
+        let Some(package) = self.bound_package(project)? else {
+            return Ok(None);
+        };
+        let Some(path) = package.resource(group, collection, key) else {
+            return Ok(None);
+        };
+        let content = std::str::from_utf8(&package.files[path]).map_err(storage)?;
+        Ok(Some((
+            package.manifest.files[path].clone(),
+            content.to_owned(),
+        )))
+    }
+
+    /// The active package when `project` belongs to it. Project RPCs can already hold a
+    /// read lease, so a concurrent switch fails the read instead of waiting on a nested one.
+    fn bound_package(&self, project: &str) -> Result<Option<Arc<Package>>> {
         if self.project_domain(project)?.is_none() {
             return Ok(None);
         }
-        // Project RPCs can already own a read lease. A concurrent switch
-        // must fail this read promptly instead of waiting on a nested lease.
         let active = self
             .active
             .try_read()
-            .map_err(|_| err("domain_busy", "领域正在切换，请重新读取测试配置"))?;
-        let package = self.require_project(&active, project)?;
-        let Some(handler) = package
-            .runtime()
-            .and_then(|runtime| runtime.test_discovery.as_deref())
-        else {
-            return Ok(None);
-        };
-        let git = crate::git::CliGit::new(&self.root)?;
-        let Some((repo, revision)) = git.registered_revision(project, mainline)? else {
-            return Ok(Some(ProjectTestDiscovery::default()));
-        };
-        let reply = Self::run_handler(package, handler, json!({"path":repo,"revision":revision}))?;
-        let result: ProjectTestDiscovery = serde_json::from_value(reply)
-            .map_err(|error| err("domain_contract", error.to_string()))?;
-        require(
-            result.revision.as_deref() == Some(revision.as_str()),
-            "测试入口改变了原 Git 修订",
-        )?;
-        result.configuration.validate()?;
-        Ok(Some(result))
+            .map_err(|_| err("domain_busy", "领域正在切换，请重新读取"))?;
+        self.require_project(&active, project)?;
+        Ok(active.package.clone())
     }
 
     pub fn with_workflow<T>(
@@ -1180,7 +1585,7 @@ impl DomainPackages {
                     .runtime()
                     .and_then(|runtime| runtime.project_connection.as_deref())
                     .ok_or_else(|| err("unsupported", "活动领域没有声明项目连接处理器"))?;
-                Self::run_handler(package, handler, input.clone())
+                Self::run_handler(package, handler, input.clone(), None)
             })
             .transpose()?;
         action(&package.digest, &package.sources, plan)
@@ -1266,11 +1671,58 @@ impl DomainPackages {
         let sources = active
             .package
             .as_ref()
-            .map(|package| DomainConfigurationSources {
-                records: package.sources.clone(),
-                automation: package.automation_sources.clone(),
-            });
+            .map(|package| {
+                // The directory of a domain holds the package's sources and the engineering
+                // tools the kernel gives it; otherwise a project's copy of those tools reads
+                // as a source of a former generation.
+                let mut records = package.sources.to_vec();
+                records.extend(engineering_tools(&package.manifest.requires.extensions)?);
+                Ok(DomainConfigurationSources {
+                    records: records.into(),
+                    automation: package.automation_sources.clone(),
+                    defaults: package.defaults.clone(),
+                })
+            })
+            .transpose()?;
         Ok((visibility, sources))
+    }
+
+    /// The epoch of the active domain, when a domain is active.
+    pub fn active_epoch(&self) -> Result<Option<u64>> {
+        let active = self
+            .active
+            .try_read()
+            .map_err(|_| err("domain_busy", "领域正在切换，请重试"))?;
+        Ok(active.package.as_ref().map(|_| active.epoch))
+    }
+
+    /// The sources a command at global scope resolves against while a domain is active:
+    /// the package's own and the engineering tools its groups provide. A project adopts
+    /// them before it works; the global catalog adopts them the same way, on demand.
+    pub fn active_sources(&self) -> Result<Vec<ConfigurationRecord>> {
+        let active = self
+            .active
+            .try_read()
+            .map_err(|_| err("domain_busy", "领域正在切换，请重试"))?;
+        let Some(package) = active.package.as_ref() else {
+            return Ok(Vec::new());
+        };
+        let mut sources = package.sources.to_vec();
+        sources.extend(engineering_tools(&package.manifest.requires.extensions)?);
+        Ok(sources)
+    }
+
+    /// The ids of every package this dataset has held.
+    pub fn package_ids(&self) -> Result<Vec<String>> {
+        let db = self.db.lock().unwrap();
+        let mut query = db
+            .prepare("SELECT DISTINCT id FROM domain_package_identities")
+            .map_err(storage)?;
+        query
+            .query_map([], |row| row.get(0))
+            .map_err(storage)?
+            .collect::<rusqlite::Result<_>>()
+            .map_err(storage)
     }
 
     pub fn permits_project(&self, project: &str) -> Result<bool> {
@@ -1303,6 +1755,56 @@ impl DomainPackages {
             .project_domain(project)?
             .filter(|id| !id.is_empty())
             .map(|id| format!("{id}.")))
+    }
+
+    /// What a project may inherit from the global catalog: every known package id (to identify
+    /// domain-owned copies), this project's own `{id}.` namespace, and the engineering tool
+    /// identities its package's extension groups provide.
+    pub fn project_allowed_domain_sources(
+        &self,
+        project: &str,
+    ) -> Result<(Vec<String>, Option<String>, BTreeSet<String>)> {
+        let package_ids = self.package_ids()?;
+        let Some(domain) = self.project_domain(project)?.filter(|id| !id.is_empty()) else {
+            return Ok((package_ids, None, BTreeSet::new()));
+        };
+        let extensions = {
+            let active = self
+                .active
+                .try_read()
+                .map_err(|_| err("domain_busy", "领域正在切换，请重试"))?;
+            if let Some(package) = active
+                .package
+                .as_deref()
+                .filter(|package| package.manifest.id == domain)
+            {
+                package.manifest.requires.extensions.clone()
+            } else {
+                drop(active);
+                let archive: Option<Vec<u8>> = self
+                    .db
+                    .lock()
+                    .unwrap()
+                    .query_row(
+                        "SELECT p.zip FROM domain_projects d
+                         JOIN domain_packages p ON p.digest=d.digest
+                         WHERE d.project=?",
+                        [project],
+                        |row| row.get(0),
+                    )
+                    .optional()
+                    .map_err(storage)?;
+                match archive {
+                    Some(bytes) => Package::read(&bytes)?.manifest.requires.extensions,
+                    None => Vec::new(),
+                }
+            }
+        };
+        let tools = engineering_tools(&extensions)?
+            .into_iter()
+            .map(|record| record.definition_id)
+            .collect();
+        Ok((package_ids, Some(format!("{domain}.")), tools))
     }
 
     pub fn bind_project(&self, project: &str, digest: &str) -> Result<()> {
@@ -1447,6 +1949,20 @@ impl DomainPackages {
     }
 }
 
+/// Whether a record of the global catalog is a copy of a domain's source: a tool one of
+/// the kernel's engineering groups provides, or a definition in a package's namespace
+/// (`<package id>.<name>`, also for a template member of such a definition). The
+/// directory view shows such a copy only while the active domain provides the source.
+pub fn is_domain_record(record: &ConfigurationRecord, packages: &[String]) -> bool {
+    let identity = record.definition_id.as_str();
+    identity.starts_with("engineering-tool-")
+        || packages.iter().any(|id| {
+            identity
+                .strip_prefix(id.as_str())
+                .is_some_and(|rest| rest.starts_with('.'))
+        })
+}
+
 fn check_epoch(expected: u64, actual: u64) -> Result<()> {
     if expected != actual {
         return Err(err("domain_epoch_conflict", "活动的领域代次已变化"));
@@ -1458,4 +1974,658 @@ fn next_epoch(epoch: u64) -> Result<u64> {
     epoch
         .checked_add(1)
         .ok_or_else(|| err("storage", "领域代次溢出"))
+}
+
+/// Parses a packaged domain archive into the catalog sources (required extension tools
+/// followed by the package's own configurations) and its declared defaults for tests.
+#[cfg(any(test, feature = "test-fixtures"))]
+pub fn package_catalog_sources(archive: &[u8]) -> Result<(Vec<ConfigurationRecord>, Value)> {
+    let package = Package::read(archive)?;
+    let mut records = engineering_tools(&package.manifest.requires.extensions)?;
+    records.extend(package.sources.iter().cloned());
+    Ok((records, package.defaults))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Write;
+
+    const ENTRY: &str = "runtime/worker.mjs";
+    const GIT: &str = "engineering.git/1";
+    const TESTS: &str = "engineering.tests/1";
+
+    const SOFTWARE: &[u8] =
+        include_bytes!("../../../tests/fixtures/domain-packages/software-development-current.zip");
+
+    fn zip(files: BTreeMap<String, Vec<u8>>) -> Vec<u8> {
+        let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
+        for (name, body) in files {
+            zip.start_file(name, zip::write::SimpleFileOptions::default())
+                .unwrap();
+            zip.write_all(&body).unwrap();
+        }
+        zip.finish().unwrap().into_inner()
+    }
+
+    fn archive(manifest: Value, extra: &[(&str, &[u8])]) -> Vec<u8> {
+        let mut files =
+            BTreeMap::from([(ENTRY.to_owned(), b"export const handlers = {};".to_vec())]);
+        for (name, body) in extra {
+            files.insert((*name).to_owned(), body.to_vec());
+        }
+        let mut manifest = manifest;
+        manifest["files"] = json!(
+            files
+                .iter()
+                .map(|(name, body)| (name.clone(), digest(body)))
+                .collect::<BTreeMap<_, _>>()
+        );
+        files.insert(
+            "manifest.json".into(),
+            serde_json::to_vec(&manifest).unwrap(),
+        );
+        zip(files)
+    }
+
+    /// The software package with `edit` applied to its manifest; file digests are untouched.
+    /// Returns what the accepted package requires.
+    fn software(edit: impl FnOnce(&mut Value)) -> Result<devdesk_core::domain_protocol::Requires> {
+        crate::factory_bundle::initialize()?;
+        let mut original = zip::ZipArchive::new(Cursor::new(SOFTWARE)).unwrap();
+        let mut files = BTreeMap::new();
+        for index in 0..original.len() {
+            let mut entry = original.by_index(index).unwrap();
+            let mut body = Vec::new();
+            entry.read_to_end(&mut body).unwrap();
+            files.insert(entry.name().to_owned(), body);
+        }
+        let mut manifest: Value =
+            serde_json::from_slice(&files.remove("manifest.json").unwrap()).unwrap();
+        edit(&mut manifest);
+        files.insert(
+            "manifest.json".into(),
+            serde_json::to_vec(&manifest).unwrap(),
+        );
+        Ok(Package::read(&zip(files))?.manifest.requires)
+    }
+
+    fn handler(core: Option<&str>) -> Value {
+        let mut handler = json!({
+            "input_schema": {"type": "object"},
+            "output_schema": {"type": "object"},
+        });
+        if let Some(core) = core {
+            handler["core"] = json!(core);
+            handler["git_snapshot"] = json!({"files": [], "searches": {}});
+        }
+        handler
+    }
+
+    fn package(extensions: Value, handlers: Value) -> Vec<u8> {
+        archive(
+            json!({
+                "format": 2, "id": "sample", "version": "1", "domain_protocol": 2,
+                "requires": {"extensions": [GIT, TESTS]},
+                "extensions": extensions,
+                "runtime": {"entry": ENTRY, "handlers": handlers},
+            }),
+            &[("runtime/reporter.mjs", b"// reporter")],
+        )
+    }
+
+    fn bound() -> Vec<u8> {
+        package(
+            json!({
+                GIT: {"handlers": {"worktree_branch": "sample.branch"}},
+                TESTS: {"handlers": {"test_discovery": "sample.discover"},
+                        "resources": {"reporters": {"node_test": "runtime/reporter.mjs"}}},
+            }),
+            json!({"sample.branch": handler(None), "sample.discover": handler(Some("engineering.git.snapshot"))}),
+        )
+    }
+
+    #[test]
+    fn hooks_and_resources_resolve_through_the_declared_group() {
+        let package = Package::read(&bound()).unwrap();
+        assert_eq!(
+            package
+                .hook(GIT, "worktree_branch")
+                .map(|(name, _)| name.as_str()),
+            Some("sample.branch")
+        );
+        assert!(package.hook(GIT, "test_discovery").is_none());
+        assert!(package.hook(TESTS, "worktree_branch").is_none());
+        assert_eq!(
+            package.resource(TESTS, "reporters", "node_test"),
+            Some("runtime/reporter.mjs")
+        );
+        assert_eq!(
+            package.resource(TESTS, "reporters", "python_unittest"),
+            None
+        );
+    }
+
+    #[test]
+    fn a_hook_only_accepts_handlers_with_the_kernel_input_of_its_group() {
+        let branches = json!({"sample.branch": handler(Some("engineering.git.head"))});
+        let invalid = package(
+            json!({GIT: {"handlers": {"worktree_branch": "sample.branch"}}}),
+            branches,
+        );
+        assert!(Package::read(&invalid).is_err());
+        let discovers = json!({"sample.discover": handler(None)});
+        let invalid = package(
+            json!({TESTS: {"handlers": {"test_discovery": "sample.discover"}}}),
+            discovers,
+        );
+        assert!(Package::read(&invalid).is_err());
+        let without_schemas = json!({"sample.branch": json!({"core": null})});
+        let invalid = package(
+            json!({GIT: {"handlers": {"worktree_branch": "sample.branch"}}}),
+            without_schemas,
+        );
+        assert!(Package::read(&invalid).is_err());
+    }
+
+    #[test]
+    fn groups_hooks_and_collections_must_be_declared_by_the_kernel() {
+        let handlers = json!({"sample.branch": handler(None)});
+        for extensions in [
+            json!({"engineering.unknown/1": {"handlers": {"worktree_branch": "sample.branch"}}}),
+            json!({GIT: {"handlers": {"rename_worktree": "sample.branch"}}}),
+            json!({GIT: {"resources": {"reporters": {"node_test": "runtime/reporter.mjs"}}}}),
+            json!({TESTS: {"resources": {"images": {"node_test": "runtime/reporter.mjs"}}}}),
+            json!({TESTS: {"resources": {"reporters": {"node_test": "runtime/missing.mjs"}}}}),
+        ] {
+            assert!(Package::read(&package(extensions, handlers.clone())).is_err());
+        }
+    }
+
+    #[test]
+    fn the_software_package_declares_the_surface_it_uses() {
+        let requires = software(|_| {}).unwrap();
+        assert!(requires.handlers.contains(&"tests.run".to_owned()));
+        assert!(
+            requires
+                .extensions
+                .contains(&"engineering.git/1".to_owned())
+        );
+        assert!(
+            requires
+                .extensions
+                .contains(&"engineering.tests/1".to_owned())
+        );
+    }
+
+    #[test]
+    fn a_kernel_input_is_a_name_of_the_catalog() {
+        let requires = software(|manifest| {
+            manifest["runtime"]["handlers"]["software-development.tests.discover"]["core"] =
+                json!("engineering.git.snapshot");
+        })
+        .unwrap();
+        assert!(
+            requires
+                .extensions
+                .contains(&"engineering.git/1".to_owned())
+        );
+        for (input, code) in [
+            ("git_snapshot", "handler_unsupported"),
+            ("engineering.git.merge", "handler_unsupported"),
+        ] {
+            let error = software(|manifest| {
+                manifest["runtime"]["handlers"]["software-development.tests.discover"]["core"] =
+                    json!(input);
+            })
+            .unwrap_err();
+            assert_eq!(error.code, code, "{input}");
+            assert!(error.message.contains(input), "{}", error.message);
+        }
+    }
+
+    #[test]
+    fn an_entity_input_names_types_the_package_declares() {
+        let types =
+            br#"{"sample.item:1":{"name":"Item","schema":{"type":"object"},"relations":{}}}"#;
+        let listing = |handler: Value| {
+            archive(
+                json!({
+                    "format": 2, "id": "sample", "version": "1", "domain_protocol": 2,
+                    "requires": {}, "extensions": {},
+                    "entity_types": "configurations/entity-types/sample.json",
+                    "runtime": {"entry": ENTRY, "handlers": {"sample.list": handler}},
+                }),
+                &[("configurations/entity-types/sample.json", types)],
+            )
+        };
+        let entity_handler = |entities: Option<Value>| {
+            let mut handler = handler(None);
+            handler["core"] = json!("domain.entities");
+            if let Some(entities) = entities {
+                handler["entities"] = entities;
+            }
+            handler
+        };
+        // The input belongs to the kernel: a package requires no extension group to use it.
+        for selection in [
+            json!({"types": ["sample.item:1"]}),
+            json!({"types": ["sample.item:1"], "max_items": 200}),
+        ] {
+            let package = Package::read(&listing(entity_handler(Some(selection.clone()))));
+            assert!(package.is_ok(), "{selection}: {:?}", package.err());
+        }
+        for selection in [
+            json!({"types": ["sample.other:1"]}),
+            json!({"types": ["item:1"]}),
+            json!({"types": []}),
+            json!({"types": ["sample.item:1", "sample.item:1"]}),
+            json!({"types": ["sample.item:1"], "max_items": 0}),
+            json!({"types": ["sample.item:1"], "max_items": 201}),
+            json!({"types": ["sample.item:1"], "related": []}),
+        ] {
+            let error = Package::read(&listing(entity_handler(Some(selection.clone()))))
+                .err()
+                .expect("an entity input outside the package's types is refused");
+            assert_eq!(error.code, "invalid_domain_package", "{selection}");
+        }
+        let error = Package::read(&listing(entity_handler(None)))
+            .err()
+            .expect("the entity input needs its selection");
+        assert_eq!(error.code, "invalid_domain_package");
+        let mut stray = handler(None);
+        stray["entities"] = json!({"types": ["sample.item:1"]});
+        let error = Package::read(&listing(stray))
+            .err()
+            .expect("a selection without its input is refused");
+        assert_eq!(error.code, "invalid_domain_package");
+    }
+
+    #[test]
+    fn a_handler_refusal_reaches_the_caller_with_its_code() {
+        let worker = |error: Value| {
+            worker::answer(
+                json!({"jsonrpc":"2.0","id":"1","error":error}),
+                "1",
+                Some("shop.order.validate"),
+            )
+        };
+        let refusal = worker(json!({"code":-32000,"message":"订单结构不合法",
+            "data":{"code":"order_invalid","refused":true}}))
+        .unwrap_err();
+        assert_eq!(refusal.code, "domain_handler_rejected");
+        assert_eq!(refusal.message, "订单结构不合法");
+        assert_eq!(
+            refusal.context[0].details,
+            json!({"handler":"shop.order.validate","handler_code":"order_invalid"})
+        );
+        // A handler that fails without a code of its own is still the handler's answer.
+        for data in [
+            json!({"code":"handler_failed","refused":true}),
+            json!({"refused":true}),
+            json!({"code":"Not Snake","refused":true}),
+        ] {
+            let failed = worker(json!({"code":-32000,"message":"boom","data":data})).unwrap_err();
+            assert_eq!(failed.code, "domain_handler_rejected", "{data}");
+            assert_eq!(
+                failed.context[0].details["handler_code"], "handler_failed",
+                "{data}"
+            );
+        }
+        // The entry, the bootstrap and the transport are the kernel's to report.
+        let broken = worker(json!({"code":-32000,"message":"the entry has no handler x",
+            "data":{"code":"worker_failed"}}))
+        .unwrap_err();
+        assert_eq!(broken.code, "domain_worker_failed");
+        assert!(broken.message.contains("the entry has no handler x"));
+        assert!(
+            worker::answer(json!({"jsonrpc":"2.0","id":"2","result":{}}), "1", None)
+                .unwrap_err()
+                .code
+                == "domain_worker_failed"
+        );
+        assert!(
+            worker::answer(json!({"jsonrpc":"2.0","id":"1"}), "1", None)
+                .unwrap_err()
+                .code
+                == "domain_worker_failed"
+        );
+        assert_eq!(
+            worker::answer(
+                json!({"jsonrpc":"2.0","id":"1","result":{"ok":true}}),
+                "1",
+                None
+            )
+            .unwrap(),
+            json!({"ok":true})
+        );
+    }
+
+    #[test]
+    fn a_domain_tool_names_a_handler_of_its_package() {
+        let record = |data: Value| {
+            serde_json::from_value(json!({
+                "id": "sample.tool:1", "type": "tool", "definition_id": "sample.tool",
+                "scope": "global", "name": "Tool", "version": 1, "supersedes": null,
+                "content_hash": "hash", "refs": {}, "data": data, "immutable": false,
+                "revision": 1, "created_at": 0,
+            }))
+            .unwrap()
+        };
+        let schema = json!({"type": "object"});
+        let domain = |qualified_name: &str, handler: Option<&str>| {
+            record(
+                json!({"qualified_name": qualified_name, "implementation": "domain",
+                "handler": handler, "input_schema": schema, "output_schema": schema}),
+            )
+        };
+        let manifest: Manifest = serde_json::from_value(json!({
+            "format": 2, "id": "sample", "version": "1", "domain_protocol": 2,
+            "files": {},
+            "runtime": {"entry": ENTRY, "handlers": {"sample.echo": {
+                "input_schema": schema, "output_schema": schema}}},
+        }))
+        .unwrap();
+        check_tools(
+            "sample.",
+            &manifest,
+            &[domain("sample.echo", Some("sample.echo"))],
+        )
+        .unwrap();
+        for (tool, code) in [
+            (domain("sample.echo", Some("sample.missing")), "blocked"),
+            (domain("sample.echo", None), "blocked"),
+            (domain("other.echo", Some("sample.echo")), "blocked"),
+            // The single entry point of the baseline is gone with its platform handler.
+            (
+                record(
+                    json!({"qualified_name": "domain.read", "implementation": "platform",
+                    "input_schema": schema, "output_schema": schema}),
+                ),
+                "handler_unsupported",
+            ),
+        ] {
+            let error = check_tools("sample.", &manifest, &[tool]).unwrap_err();
+            assert_eq!(error.code, code);
+        }
+        check_tools(
+            "sample.",
+            &manifest,
+            &[record(
+                json!({"qualified_name": "workflow.inspect", "implementation": "platform",
+                "input_schema": schema, "output_schema": schema}),
+            )],
+        )
+        .unwrap();
+    }
+
+    #[test]
+    fn the_software_verifier_describes_the_kernel_s_fact() {
+        // A package states the shape of a fact in its verifier's input Schema. The kernel's
+        // fact has to fit it, with and without the optional bindings, and nothing else may
+        // be in a fact.
+        crate::factory_bundle::initialize().unwrap();
+        let mut original = zip::ZipArchive::new(Cursor::new(SOFTWARE)).unwrap();
+        let mut body = Vec::new();
+        original
+            .by_name("manifest.json")
+            .unwrap()
+            .read_to_end(&mut body)
+            .unwrap();
+        let manifest: Value = serde_json::from_slice(&body).unwrap();
+        let schema = &manifest["runtime"]["handlers"]["software-development.delivery.authorize"]["input_schema"]
+            ["properties"]["facts"]["additionalProperties"];
+        let validator = jsonschema::options().offline().build(schema).unwrap();
+        let bound = devdesk_core::EvidenceFact {
+            step: "review".into(),
+            execution_id: "execution".into(),
+            input_digest: "a".repeat(64),
+            output_digest: "b".repeat(64),
+            workspace_revision: Some("c".repeat(40)),
+            result: json!({"decision": "pass"}),
+            platform_operation: Some("git.source.publish".into()),
+            platform_call_id: Some("call".into()),
+            human_confirmation: Some("confirmation".into()),
+        };
+        assert!(validator.is_valid(&json!(bound)), "{bound:?}");
+        let sealed = devdesk_core::EvidenceFact {
+            workspace_revision: None,
+            platform_operation: None,
+            platform_call_id: None,
+            human_confirmation: None,
+            ..bound
+        };
+        assert!(validator.is_valid(&json!(sealed)), "{sealed:?}");
+        let mut invented = json!(sealed);
+        invented["invented"] = json!(true);
+        assert!(!validator.is_valid(&invented));
+        let mut headless = json!(sealed);
+        headless.as_object_mut().unwrap().remove("execution_id");
+        assert!(!validator.is_valid(&headless));
+    }
+
+    #[test]
+    fn a_package_must_speak_the_host_format_and_protocol() {
+        for (pointer, value) in [("/format", json!(1)), ("/domain_protocol", json!(1))] {
+            let error =
+                software(|manifest| *manifest.pointer_mut(pointer).unwrap() = value.clone())
+                    .unwrap_err();
+            assert_eq!(error.code, "domain_protocol_unsupported", "{pointer}");
+        }
+    }
+
+    #[test]
+    fn requirements_name_what_the_host_lacks() {
+        for (field, value, code) in [
+            ("host", json!("999.0.0"), "host_version_unsupported"),
+            (
+                "handlers",
+                json!(["workflow.teleport"]),
+                "handler_unsupported",
+            ),
+            (
+                "extensions",
+                json!(["engineering.git/1", "engineering.git/9"]),
+                "extension_unavailable",
+            ),
+            ("rpc", json!(["query.nowhere"]), "rpc_unsupported"),
+        ] {
+            let error =
+                software(|manifest| manifest["requires"][field] = value.clone()).unwrap_err();
+            assert_eq!(error.code, code, "{field}");
+        }
+    }
+
+    #[test]
+    fn the_configuration_bundle_manifest_is_a_bundle_manifest() {
+        crate::factory_bundle::initialize().unwrap();
+        let mut original = zip::ZipArchive::new(Cursor::new(SOFTWARE)).unwrap();
+        let mut files = BTreeMap::new();
+        for index in 0..original.len() {
+            let mut entry = original.by_index(index).unwrap();
+            let mut body = Vec::new();
+            entry.read_to_end(&mut body).unwrap();
+            files.insert(entry.name().to_owned(), body);
+        }
+        let mut bundle: Value =
+            serde_json::from_slice(&files["configurations/manifest.json"]).unwrap();
+        // The package lists every source type, as the factory bundle does.
+        assert_eq!(bundle["types"].as_object().unwrap().len(), 15);
+        bundle["types"].as_object_mut().unwrap().remove("sandbox");
+        files.insert(
+            "configurations/manifest.json".into(),
+            serde_json::to_vec(&bundle).unwrap(),
+        );
+        let error = Package::read(&zip(files)).map(|_| ()).unwrap_err();
+        assert_eq!(error.code, "invalid_domain_package");
+    }
+
+    #[test]
+    fn a_presentation_target_marks_at_most_one_home() {
+        let page = |(id, home): (&str, bool)| json!({"contribution": id, "entry": "ui/web/page.mjs", "export": "Page", "home": home});
+        let package = |bindings: Value| {
+            archive(
+                json!({
+                    "format": 2, "id": "sample", "version": "1", "domain_protocol": 2,
+                    "runtime": {"entry": ENTRY, "handlers": {"sample.read": handler(None)}},
+                    "ui": {"contributions": "ui/contributions.json", "targets": [
+                        {"renderer": "web.react", "sdk": 1, "bindings": bindings}]},
+                }),
+                &[
+                    ("ui/web/page.mjs", b"export function Page() {}"),
+                    ("ui/contributions.json", br#"[{"id":"sample.first","title":"First","kind":"page","context":"project","query":"sample.read","fields":[]},{"id":"sample.second","title":"Second","kind":"page","context":"project","query":"sample.read","fields":[]}]"#),
+                ],
+            )
+        };
+        for bindings in [
+            json!([page(("sample.first", false)), page(("sample.second", true))]),
+            json!([page(("sample.first", true)), page(("sample.second", false))]),
+        ] {
+            Package::read(&package(bindings)).unwrap();
+        }
+        let error = Package::read(&package(json!([
+            page(("sample.first", true)),
+            page(("sample.second", true))
+        ])))
+        .map(|_| ())
+        .unwrap_err();
+        assert_eq!(error.code, "blocked");
+    }
+
+    #[test]
+    fn engineering_capabilities_need_a_declared_extension_group() {
+        for groups in [
+            json!([]),
+            json!(["engineering.tests/1"]),
+            json!(["engineering.git/1"]),
+        ] {
+            let error = software(|manifest| manifest["requires"]["extensions"] = groups.clone())
+                .unwrap_err();
+            assert_eq!(error.code, "extension_unavailable", "{groups}");
+        }
+        // Without any bound hook, a published engineering tool still needs its group.
+        let error = software(|manifest| {
+            manifest["extensions"]
+                .as_object_mut()
+                .unwrap()
+                .remove("engineering.tests/1");
+            manifest["requires"]["extensions"] = json!(["engineering.git/1"]);
+        })
+        .unwrap_err();
+        assert!(
+            error.message.contains("engineering.tests/1"),
+            "the published tool still needs the group: {}",
+            error.message
+        );
+    }
+
+    #[test]
+    fn a_package_that_requires_an_extension_group_is_given_its_tools() {
+        crate::factory_bundle::initialize().unwrap();
+        let temporary = tempfile::tempdir().unwrap();
+        let packages = DomainPackages::open(temporary.path()).unwrap();
+        let installed = packages.install(SOFTWARE).unwrap();
+        let digest = installed["digest"].as_str().unwrap();
+        {
+            let db = packages.db.lock().unwrap();
+            db.execute(
+                "UPDATE active_domain SET epoch=1,digest=? WHERE singleton=1",
+                [digest],
+            )
+            .unwrap();
+        }
+        let packages = DomainPackages::open(temporary.path()).unwrap();
+        let tools = packages.extension_sources().unwrap();
+        let mut handlers: Vec<_> = tools
+            .iter()
+            .map(|tool| {
+                (
+                    tool.id.as_str(),
+                    tool.data["qualified_name"].as_str().unwrap(),
+                )
+            })
+            .collect();
+        handlers.sort();
+        assert_eq!(
+            handlers,
+            [
+                ("engineering-tool-checkpoint:2", "workspace.checkpoint"),
+                ("engineering-tool-delivery-merge:2", "git.delivery.merge"),
+                ("engineering-tool-delivery-open:3", "git.delivery.open"),
+                ("engineering-tool-project-tests:3", "tests.project"),
+                ("engineering-tool-source-publish:2", "git.source.publish"),
+                ("engineering-tool-target:2", "workspace.target"),
+                ("engineering-tool-tests-run:3", "tests.run"),
+                ("engineering-tool-workspace-current:2", "workspace.current"),
+            ]
+        );
+        // A package that requires no group is given none of them.
+        let plain = archive(
+            json!({
+                "format": 2, "id": "sample", "version": "1", "domain_protocol": 2,
+                "requires": {}, "extensions": {},
+                "runtime": {"entry": ENTRY, "handlers": {"sample.read": handler(None)}},
+            }),
+            &[],
+        );
+        let installed = packages.install(&plain).unwrap();
+        let other = installed["digest"].as_str().unwrap();
+        {
+            let db = packages.db.lock().unwrap();
+            db.execute(
+                "UPDATE active_domain SET epoch=2,digest=? WHERE singleton=1",
+                [other],
+            )
+            .unwrap();
+        }
+        let packages = DomainPackages::open(temporary.path()).unwrap();
+        assert!(packages.extension_sources().unwrap().is_empty());
+    }
+
+    #[test]
+    fn project_hooks_and_resources_follow_the_bound_package() {
+        let temporary = tempfile::tempdir().unwrap();
+        let packages = DomainPackages::open(temporary.path()).unwrap();
+        let installed = packages.install(&bound()).unwrap();
+        let package_digest = installed["digest"].as_str().unwrap();
+        let project = Uuid::new_v4().to_string();
+        {
+            let db = packages.db.lock().unwrap();
+            db.execute(
+                "UPDATE active_domain SET epoch=1,digest=? WHERE singleton=1",
+                [package_digest],
+            )
+            .unwrap();
+            db.execute(
+                "INSERT INTO domain_projects VALUES(?,?)",
+                params![project, package_digest],
+            )
+            .unwrap();
+        }
+        let packages = DomainPackages::open(temporary.path()).unwrap();
+        let outsider = Uuid::new_v4().to_string();
+        assert!(packages.has_hook(&project, GIT, "worktree_branch").unwrap());
+        assert!(
+            !packages
+                .has_hook(&project, GIT, "pull_request_creation")
+                .unwrap()
+        );
+        assert!(
+            !packages
+                .has_hook(&outsider, GIT, "worktree_branch")
+                .unwrap()
+        );
+        assert_eq!(
+            packages
+                .resource(&project, TESTS, "reporters", "node_test")
+                .unwrap(),
+            Some((digest(&b"// reporter"[..]), "// reporter".to_owned()))
+        );
+        assert_eq!(
+            packages
+                .resource(&outsider, TESTS, "reporters", "node_test")
+                .unwrap(),
+            None
+        );
+    }
 }

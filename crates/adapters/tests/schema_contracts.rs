@@ -54,7 +54,7 @@ fn all_published_schemas_and_definitions_resolve_offline() {
 #[test]
 fn template_manifest_rejects_unrecognized_source_categories() {
     let mut manifest: Value =
-        serde_json::from_str(include_str!("../../../plugins/core/manifest.json")).unwrap();
+        serde_json::from_str(include_str!("../../../kernel/core/manifest.json")).unwrap();
     SCHEMAS.assert_valid("template-manifest.schema.json", &manifest);
     manifest["types"]["workfow"] = json!([]);
     assert!(
@@ -95,6 +95,7 @@ fn published_configuration_wrappers_accept_current_builtin_revisions() {
         runtime::adapters(),
     );
     engine.bootstrap().unwrap();
+    runtime::install_software_domain(&engine);
     let state = engine.store.snapshot().unwrap();
     let mut covered = std::collections::BTreeSet::new();
     for record in &state.governance {
@@ -309,7 +310,7 @@ fn standalone_permission_contract_matches_rpc_and_preserves_null_rejection() {
     }
     for file in std::fs::read_dir(concat!(
         env!("CARGO_MANIFEST_DIR"),
-        "/../../plugins/core/permissions/profiles"
+        "/../../kernel/core/permissions/profiles"
     ))
     .unwrap()
     {
@@ -622,6 +623,7 @@ fn configuration_schemas_cover_stage_intent_capability_and_standard_snapshot() {
         runtime::adapters(),
     );
     e.bootstrap().unwrap();
+    runtime::install_software_domain(&e);
     let state = e.store.snapshot().unwrap();
     for row in state.governance.iter().filter(|r| r.r#type == "workflow") {
         let id = &row.id;
@@ -713,7 +715,7 @@ fn business_metadata_versions_do_not_gate_structurally_valid_definitions() {
         .unwrap();
     SCHEMAS.assert_valid("template-manifest.schema.json", &{
         let mut manifest: Value =
-            serde_json::from_str(include_str!("../../../plugins/core/manifest.json")).unwrap();
+            serde_json::from_str(include_str!("../../../kernel/core/manifest.json")).unwrap();
         manifest["schema_version"] = json!(999);
         manifest
     });

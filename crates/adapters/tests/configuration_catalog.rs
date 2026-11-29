@@ -37,6 +37,7 @@ fn configuration_cache_pins_revisions_and_ignores_fact_only_commits() {
     let directory = tempfile::tempdir().unwrap();
     let store = Arc::new(GlobalStore::open(directory.path()).unwrap());
     let _engine = initialized(store.clone());
+    runtime::install_software_domain(&_engine);
     let before = store.configuration_snapshot().unwrap();
     let trace = performance::Trace::start();
     assert!(Arc::ptr_eq(
@@ -88,6 +89,7 @@ fn configuration_and_events_do_not_decode_unrelated_engineering_history() {
     let directory = tempfile::tempdir().unwrap();
     let store = Arc::new(SqliteStore::open(directory.path()).unwrap());
     let _engine = initialized(store.clone());
+    runtime::install_software_domain(&_engine);
     // Deliberately damaged, unrelated history detects accidental full-history decoding.
     let conn = rusqlite::Connection::open(directory.path().join("engineering.sqlite3")).unwrap();
     conn.execute_batch("PRAGMA foreign_keys=OFF;").unwrap();
@@ -108,6 +110,7 @@ fn readonly_catalog_detects_commits_and_listeners_run_after_unlock() {
     let directory = tempfile::tempdir().unwrap();
     let store = Arc::new(GlobalStore::open(directory.path()).unwrap());
     let _engine = initialized(store.clone());
+    runtime::install_software_domain(&_engine);
     let before = GlobalStore::read_configuration(directory.path()).unwrap();
     let calls = Arc::new(AtomicUsize::new(0));
     let listener: Arc<dyn Fn() + Send + Sync> = {
@@ -140,6 +143,7 @@ fn configuration_source_scaling() {
     let directory = tempfile::tempdir().unwrap();
     let store = Arc::new(GlobalStore::open(directory.path()).unwrap());
     let _engine = initialized(store.clone());
+    runtime::install_software_domain(&_engine);
     let snapshot = store.configuration_snapshot().unwrap();
     let role = snapshot.records("role").next().unwrap().clone();
     for count in [200, 2000, 10000] {
@@ -174,6 +178,7 @@ fn indexed_membership_retirement_and_heads_match_authoritative_rules() {
     let directory = tempfile::tempdir().unwrap();
     let store = Arc::new(GlobalStore::open(directory.path()).unwrap());
     let _engine = initialized(store.clone());
+    runtime::install_software_domain(&_engine);
     let mut state = store
         .configuration_snapshot()
         .unwrap()

@@ -493,16 +493,6 @@
       ]
     },
     {
-      "method": "domain.read",
-      "access": "platform_read",
-      "scope": "explicit",
-      "precondition": "frozen_project_and_handler",
-      "sites": [
-        "crates/core/src/platform_facts.rs",
-        "crates/core/src/platform_tools.rs"
-      ]
-    },
-    {
       "method": "domain.storage.configure",
       "access": "mutation",
       "scope": "global",
@@ -1452,6 +1442,15 @@
     },
     {
       "method": "query.domain.entity",
+      "access": "read",
+      "scope": "explicit",
+      "precondition": "active_epoch",
+      "sites": [
+        "crates/host/src/domains.rs"
+      ]
+    },
+    {
+      "method": "query.domain.entities",
       "access": "read",
       "scope": "explicit",
       "precondition": "active_epoch",
@@ -3009,6 +3008,7 @@
     "configuration.global.write",
     "context.revised",
     "decision.changed",
+    "domain.entities",
     "execution.cleanup_retry_requested",
     "execution.reconciled",
     "execution.stopped",

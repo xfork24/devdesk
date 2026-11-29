@@ -725,6 +725,7 @@ mod tests {
     fn send_adopts_the_new_target_binding_in_a_successor_without_mutating_history() {
         let dir = tempfile::tempdir().unwrap();
         let w = Workspace::open_with_adapters(dir.path(), crate::test_runtime::adapters()).unwrap();
+        w.install_software_domain();
         let project = w
             .dispatch(
                 "project.create",

@@ -734,6 +734,7 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         let w =
             Workspace::open_with_adapters(root.path(), crate::test_runtime::adapters()).unwrap();
+        w.install_software_domain();
         let current = create(&w, "Current project");
         let other = create(&w, "Other project");
         let defaults = w
@@ -776,6 +777,7 @@ mod role_discussion_instance_loading {
         let root = tempfile::tempdir().unwrap();
         let w =
             Workspace::open_with_adapters(root.path(), crate::test_runtime::adapters()).unwrap();
+        w.install_software_domain();
         let pid = create(&w, "Role discussion");
         read_project(&w, &pid);
         let page = w
@@ -852,6 +854,7 @@ mod standard_comparison_tests {
         let root = tempfile::tempdir().unwrap();
         let w =
             Workspace::open_with_adapters(root.path(), crate::test_runtime::adapters()).unwrap();
+        w.install_software_domain();
         let defaults = w
             .dispatch("query.configuration_defaults", json!({}))
             .unwrap();

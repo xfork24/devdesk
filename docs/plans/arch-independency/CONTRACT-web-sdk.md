@@ -2,8 +2,8 @@
 
 | 项 | 内容 |
 |---|---|
-| 状态 | **待实施**。本文是目标契约，不是当前已实现的接口 |
-| 日期 | 2026-11-26 |
+| 状态 | **P2 已实施（`sdk: 1`、`kit: "0.6"`）**。本文仍留在计划目录，待 P3/P4 核验完抽象缺口后于 P5（D-2）迁入正式设计文档 |
+| 日期 | 2026-11-26（P2 回写于 2026-11-29） |
 | 所属计划 | [架构独立性改造](PLAN.md) |
 | 改造前的事实 | [Web 嵌入基线](BASELINE-web-embedding.md) |
 
@@ -38,6 +38,7 @@ import { WorkflowInstanceView } from "@devdesk/web-kit";
 ```json
 "ui": {
   "contributions": "ui/contributions.json",
+  "style_prefix": "eo-",
   "targets": [{
     "renderer": "web.react",
     "sdk": 1,
@@ -53,6 +54,7 @@ import { WorkflowInstanceView } from "@devdesk/web-kit";
 
 | 字段 | 含义 |
 |---|---|
+| `style_prefix` | 可选（P2 已实现，软件开发包声明为 `sd-`）。声明该领域 CSS 选择器的统一前缀，`devdesk-domain check` 校验每个样式表选择器是否带此前缀，内核 `Ui` 结构体解析并保留该字段 |
 | `sdk` | 必填。与 Web Core 的 `web_sdk` 主版本一致才加载 |
 | `kit` | 可选。使用了组件套件时填写所依赖的 Web Core 次版本，不一致时不加载 |
 | `bindings[].home` | 可选。标记“领域工作台”首页，取代基线中的“第一个绑定” |
@@ -71,12 +73,13 @@ import { WorkflowInstanceView } from "@devdesk/web-kit";
 | 成员 | 含义 |
 |---|---|
 | `epoch`、`contribution` | 当前代次与贡献 |
-| `project` | 当前项目及其切换方法。由核心持有并写入 URL |
-| `route` | 领域自己的查询参数读写 |
+| `project` | 当前项目及其切换方法（`{ id, select }`）。由核心持有并写入 URL |
+| `route` | 领域自己的查询参数读写（`{ params, replace, push }`）；`view` 与 `project_id` 归核心 |
 | `request` | 与核心页面是同一条请求边界：超时、错误格式、缓存、失效、配置目录代次 |
-| `invoke` | 调用领域处理器，结构化错误原样抛出 |
-| `events` | 事件流，绑定当前代次与项目 |
-| `navigate` | 前往另一贡献或核心页面 |
+| `invoke` | 调用领域处理器，结构化错误原样抛出（含 `RpcError.code` 与 `data`） |
+| `events` | 事件流工厂 `events(projectId?)`，绑定当前代次与项目 |
+| `navigate` | 前往另一贡献或核心页面（`{ view, project?, params? }`） |
+| `shutdown` | 停止已连接的 Host（`() => Promise<void>`）；外壳随后卸载领域页面并切回连接引导，页面无需直接 `fetch("/shutdown")` |
 
 基线中对具体方法名的特判全部移除：`query.agent_revision`、`project.open_github`，以及投影贡献对领域页面请求的拦截。投影贡献只服务于通用呈现的客户端。
 
@@ -152,7 +155,30 @@ export function Settings() {
 
 ## 5. 设计令牌
 
-SDK 文档化一组以 `--devdesk-` 开头的 CSS 自定义属性，覆盖颜色、间距、圆角和字号。它们从核心现有样式中的重复取值提取，首批只保证领域页面实际需要用到的那些。领域样式只能引用令牌，不复制核心的具体数值。
+SDK 文档化一组以 `--devdesk-` 开头的 CSS 自定义属性，覆盖颜色、间距、圆角和字号。它们从核心现有样式中的重复取值提取，首批只保证领域页面实际需要用到的那些。领域样式只能引用令牌，不复制核心的具体数值。核心样式表在 `:root` 上定义它们，领域页面随核心样式表取得。
+
+首批令牌（W-6，取值为改造时核心样式的原值；近似的散落值在后续批次并入）：
+
+| 类别 | 令牌 | 值 |
+|---|---|---|
+| 文本 | `--devdesk-text` | `#263148` |
+| | `--devdesk-text-muted` | `#5b657a` |
+| | `--devdesk-text-faint` | `#787d89` |
+| 面与边 | `--devdesk-border` | `#dce1ea` |
+| | `--devdesk-border-soft` | `#e2e7ef` |
+| | `--devdesk-surface` | `#fff` |
+| | `--devdesk-surface-sunken` | `#edf0f5` |
+| 强调 | `--devdesk-accent` | `#7161c5` |
+| | `--devdesk-accent-strong` | `#6051b1` |
+| | `--devdesk-accent-soft` | `#f0eefc` |
+| 状态 | `--devdesk-status-success` | `#40866c` |
+| | `--devdesk-status-warning` | `#d79d3d` |
+| | `--devdesk-status-danger` | `#bb675f` |
+| 圆角 | `--devdesk-radius-s` ~ `-2xl` | `4px`、`6px`、`8px`、`10px`、`12px` |
+| 字号 | `--devdesk-font-xs` ~ `-l` | `10px`、`11px`、`12px`、`13px`（正文 14px 是根字号） |
+| 间距 | `--devdesk-space-1` ~ `-9` | `4px`、`5px`、`6px`、`7px`、`8px`、`10px`、`12px`、`16px`、`20px` |
+
+领域自己的配色（软件开发的分支队列紫色、状态色、连线色）不是核心的取值，保留在领域样式表里，不进令牌。
 
 ## 6. Web Core 的内部结构
 
@@ -185,10 +211,10 @@ plugins/<id>/web/
 | 导出 | 用途 |
 |---|---|
 | `@devdesk/domain-sdk/vite` | `createDomainConfig()`，生成 Vite 配置：重定向两个入口、设为 external、输出 `workbench.mjs` 与分块 |
-| `@devdesk/domain-sdk/tsconfig.web.json` | 领域 UI 的 TypeScript 基线 |
-| `@devdesk/domain-sdk/eslint` | import 边界、样式前缀、入口形态的 lint 配置 |
-| `@devdesk/domain-sdk/worker` | 处理器的类型声明 |
-| `@devdesk/domain-sdk/schemas` | JSON Schema |
+| `@devdesk/domain-sdk/tsconfig.web.json` | 领域 UI 的 TypeScript 基线，自动映射 `@devdesk/web-sdk` 与 `@devdesk/web-kit` 到随 SDK 打包的 `web/web-sdk.d.ts`、`web/web-kit.d.ts` |
+| `@devdesk/domain-sdk/eslint` | `createDomainEslintConfig()`，提供 import 边界（禁 `web/src` 与 `web/dist`）、禁直接调用 `fetch`/`EventSource`/`location`/`history` 及入口仅导出 React 组件（W1/W2/W5）的 ESLint 扁平配置 |
+| `@devdesk/domain-sdk/worker` | 处理器的引导模块与类型声明 |
+| `@devdesk/domain-sdk/schemas/*` | JSON Schema |
 
 SDK 的绝对运行时路径由 `createDomainConfig({ basePath })` 的参数决定，默认是 `/assets/`。
 
@@ -227,9 +253,9 @@ SDK 的绝对运行时路径由 `createDomainConfig({ basePath })` 的参数决�
 | 28 个领域文件位于 `web/src` | 第 7 节 |
 | 构建配置位于 `web/` | W10 |
 
-## 10. 留到实施时确定
+## 10. 实施落地与遗留项
 
-- 52 个共享模块逐一归入 SDK、组件套件还是领域，在迁移时按“是否外壳契约”判定，首批结果记录在执行报告里。
-- 设计令牌的首批清单。
-- `ProjectSelector` 中“新建项目”的领域自定义入口形态。
-- 组件套件是否对外承诺稳定。首版只承诺给仓库内的领域使用。
+- 52 个共享模块已完成拆分并归位：28 个软件开发专有文件迁入 `plugins/software-development/web/src/`，其余按外壳契约归入 `web/src/sdk/` 或按通用内核 UI 归入 `web/src/kit/`（详见[执行报告](EXECUTION.md) P2 一节）。
+- 首批 `--devdesk-` 设计令牌已落地于 `web/src/core/style.css` 与本文第 5 节。
+- `ProjectSelector` 中“新建项目”的领域自定义入口形态：P2 中软件开发包已接入 `ProjectSelector` 插槽，无仓库/非 Git 领域（如电商出库）的标题式新建入口将在 P3（E-6/E-9）中进一步核验。
+- 组件套件（`@devdesk/web-kit`）首版仅对仓库内领域承诺；且 `web/src/kit/` 内部部分历史配置编辑器仍直接读写 `location.search` / `history`，以及外壳仍保留核心层 Git 读查询入口，需在 P3/P4 中核对并收口。

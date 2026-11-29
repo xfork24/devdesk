@@ -654,6 +654,16 @@ impl Engine {
 impl Engine {
     /// Adopt a package's immutable revisions into the project's catalog before starting work.
     pub fn adopt_domain_sources(&self, sources: &[ConfigurationRecord]) -> Result<()> {
+        for attempt in 0..3 {
+            match self.adopt_domain_sources_once(sources) {
+                Err(error) if error.code == "revision_conflict" && attempt < 2 => continue,
+                result => return result,
+            }
+        }
+        unreachable!()
+    }
+
+    fn adopt_domain_sources_once(&self, sources: &[ConfigurationRecord]) -> Result<()> {
         let before = self.store.configuration_snapshot()?;
         let mut candidate = before.state.as_ref().clone();
         for source in sources {
@@ -699,9 +709,12 @@ pub struct DomainConfiguration {
 
 /// A package's source graph is resolved against the platform bundle before it
 /// becomes active. ZIP handling and executable asset discovery stay in the adapter.
+/// Checks that a package's sources close over what they may use: their own definitions and
+/// `provided`, the kernel's sources the package may reference.
 pub fn validate_domain_configuration(
     namespace: &str,
     bundle: &ConfigurationBundle,
+    provided: &[ConfigurationRecord],
 ) -> Result<DomainConfiguration> {
     require(
         configuration_usage_index(&bundle.entries)? == bundle.usage_index
@@ -721,6 +734,7 @@ pub fn validate_domain_configuration(
     // These in-memory bindings only check graph closure. Activation resolves
     // the real enforcement contracts from the installed runtime.
     template_permission_defaults(&mut catalog, &|_, _| Ok("domain-package-validation".into()))?;
+    catalog.governance.extend(provided.iter().cloned());
     catalog.governance.extend(bundle.entries.iter().cloned());
     for (role, agent) in &bindings {
         let role = catalog.configuration(role)?;

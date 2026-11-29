@@ -8,43 +8,56 @@ use devdesk_core::{
 
 pub(super) struct ProjectReader {
     pub packages: Arc<DomainPackages>,
+    /// The store of the project this reader serves, for the kernel input `domain.entities`.
+    pub store: Arc<dyn devdesk_core::EngineeringStore>,
 }
 
 impl DomainReader for ProjectReader {
     fn read(&self, project: &str, handler: &str, input: Value) -> devdesk_domain::Result<Value> {
-        self.packages.read_for_project(project, handler, input)
+        self.packages
+            .read_for_project(project, handler, input, &self.store)
     }
 
-    fn worktree_branch(
+    fn has_hook(&self, project: &str, group: &str, hook: &str) -> devdesk_domain::Result<bool> {
+        self.packages.has_hook(project, group, hook)
+    }
+
+    fn extension_enabled(&self, project: &str, group: &str) -> devdesk_domain::Result<bool> {
+        self.packages.extension_enabled(project, group)
+    }
+
+    fn hook(
         &self,
         project: &str,
-        owner: &str,
-        kind: devdesk_domain::WorktreeKind,
-    ) -> devdesk_domain::Result<Option<String>> {
-        self.packages.worktree_branch(project, owner, kind)
+        group: &str,
+        hook: &str,
+        input: Value,
+    ) -> devdesk_domain::Result<Option<Value>> {
+        self.packages.hook(project, group, hook, input, &self.store)
     }
 
-    fn pull_request_creation(
-        &self,
-        request: &devdesk_domain::PullRequestRequest,
-    ) -> devdesk_domain::Result<Option<devdesk_domain::PullRequestCreation>> {
-        self.packages.pull_request_creation(request)
-    }
-
-    fn test_reporter(
+    fn resource(
         &self,
         project: &str,
-        runner: &devdesk_domain::TestRunner,
-    ) -> devdesk_domain::Result<Option<devdesk_core::ports::TestReporter>> {
-        self.packages.test_reporter(project, runner)
+        group: &str,
+        collection: &str,
+        key: &str,
+    ) -> devdesk_domain::Result<Option<(String, String)>> {
+        self.packages.resource(project, group, collection, key)
     }
+}
 
-    fn project_test_discovery(
-        &self,
-        project: &str,
-        mainline: &str,
-    ) -> devdesk_domain::Result<Option<devdesk_domain::ProjectTestDiscovery>> {
-        self.packages.project_test_discovery(project, mainline)
+/// Gives a project sources the kernel provides for the extension groups the active package
+/// requires. The package only says which groups it uses; the kernel embeds the definitions.
+pub(super) fn adopt_extension_tools(
+    packages: &DomainPackages,
+    engine: &devdesk_core::Engine,
+) -> devdesk_domain::Result<()> {
+    let sources = packages.extension_sources()?;
+    if sources.is_empty() {
+        Ok(())
+    } else {
+        engine.adopt_domain_sources(&sources)
     }
 }
 
@@ -218,6 +231,8 @@ pub(super) fn dispatch(app: &App, name: &str, params: Value) -> devdesk_domain::
             let title = text("title")?;
             let command = command_identity(&params)?;
             let expected_epoch = epoch()?;
+            // Read before the closure: the closure holds the package registry's read lease.
+            let extension = packages.extension_sources()?;
             packages.with_sources(expected_epoch, params.get("connection"), |digest, sources, plan| {
                 let mut payload = json!({"title":title});
                 let mut existing_project = None;
@@ -230,17 +245,31 @@ pub(super) fn dispatch(app: &App, name: &str, params: Value) -> devdesk_domain::
                 if reuse && let Some(previous) = workspace.global.replay_commit(&open_id, &fingerprint)? {
                     return Ok(previous.result);
                 }
+                // The kernel keeps what the package's handler made of the connection as it
+                // is. Only a package that requires the Git extension connects the project to
+                // a repository, and only then is a GitHub project reused or taken over.
+                let git = if let Some(plan) = &plan
+                    && packages.requires(devdesk_core::extensions::ENGINEERING_GIT)?
+                {
+                    let (repository, mainline) = devdesk_core::extensions::git_connection(plan)?;
+                    Some((
+                        crate::workspace::github_projects::repository_name(&repository)?,
+                        mainline,
+                    ))
+                } else {
+                    None
+                };
                 if let Some(plan) = &plan {
-                    let repository = plan["repository"].as_str().ok_or_else(|| err("domain_contract", "连接缺少仓库"))?;
-                    let mainline = plan["mainline"].as_str().ok_or_else(|| err("domain_contract", "连接缺少目标分支"))?;
-                    let repository = crate::workspace::github_projects::repository_name(repository)?;
+                    payload["connection"] = plan.clone();
+                }
+                if let Some((repository, mainline)) = &git {
                     if reuse {
                         let visibility = packages.project_visibility(Some(expected_epoch))?;
-                        existing_project = workspace.global.domain_github_project(&repository, mainline, &visibility)?
+                        existing_project = workspace.global.domain_github_project(repository, mainline, &visibility)?
                             .map(|project| json!(project));
                         if existing_project.is_none() {
                             let root = packages.project_import_root(digest)?;
-                            if let Some(project) = workspace.global.copied_github_project(&root, &repository, mainline)? {
+                            if let Some(project) = workspace.global.copied_github_project(&root, repository, mainline)? {
                                 packages.bind_copied_project(&project.id, digest, &root)?;
                                 existing_project = Some(workspace.load_copied_project(&project)?);
                             }
@@ -277,7 +306,12 @@ pub(super) fn dispatch(app: &App, name: &str, params: Value) -> devdesk_domain::
                     result => (result?, false),
                 };
                 engine.adopt_domain_sources(sources)?;
-                if let Some(plan) = plan {
+                if !extension.is_empty() {
+                    engine.adopt_domain_sources(&extension)?;
+                }
+                if let Some(plan) = plan
+                    && git.is_some()
+                {
                     let state = engine.store.read_resources(&[devdesk_core::concurrency::ResourceKey::new(
                         "repository_project_state", project,
                     )])?.remove(0);
@@ -311,18 +345,15 @@ pub(super) fn dispatch(app: &App, name: &str, params: Value) -> devdesk_domain::
                     .domain_project_open
                     .lock()
                     .map_err(|e| err("storage", e.to_string()))?;
-                let existing = workspace
+                workspace
                     .global
                     .project(project)?
                     .ok_or_else(|| err("not_found", "项目不存在"))?;
-                if existing
-                    .workspace_definition
-                    .as_ref()
-                    .is_none_or(|workspace| workspace.repository.is_empty())
-                {
+                // Any project of the domain can be removed once nothing is running in it.
+                if workspace.domain_project_removal_blocked(project)? {
                     return Err(err(
-                        "invalid_params",
-                        "只有已登记 GitHub 仓库的项目可以移除",
+                        "domain_busy",
+                        format!("请先结束项目 {project} 的在途领域工作流或核对仓库操作"),
                     ));
                 }
                 let id = format!(
@@ -478,8 +509,57 @@ pub(super) fn dispatch(app: &App, name: &str, params: Value) -> devdesk_domain::
                 .dispatch_public_rpc(&method, Value::Object(input))
                 .map(|reply| reply.value)
         }
+        "query.domain.entities" => {
+            let project = text("project_id")?;
+            let types = params["types"]
+                .as_array()
+                .ok_or_else(|| err("invalid_params", "types 需要是对象类型的数组"))?
+                .iter()
+                .map(|value| {
+                    value
+                        .as_str()
+                        .map(str::to_owned)
+                        .ok_or_else(|| err("invalid_params", "对象类型需要是字符串"))
+                })
+                .collect::<devdesk_domain::Result<Vec<_>>>()?;
+            let after = match params.get("after") {
+                None | Some(Value::Null) => None,
+                Some(Value::String(after)) => Some(after.as_str()),
+                _ => return Err(err("invalid_params", "after 需要是上一页最后的对象 ID")),
+            };
+            let limit = params["limit"].as_u64().unwrap_or(50);
+            packages.entities(
+                project,
+                epoch()?,
+                &types,
+                after,
+                usize::try_from(limit).unwrap_or(usize::MAX),
+                |types, after, limit| {
+                    workspace.project_engine(Some(project))?.domain_entities(
+                        devdesk_core::EntityQuery {
+                            types: types.to_vec(),
+                            after: after.map(str::to_owned),
+                            limit,
+                        },
+                    )
+                },
+            )
+        }
         "query.domain.invoke" => {
-            packages.invoke(epoch()?, text("handler")?, params["input"].clone())
+            // A handler reading the entities of a project needs the project's store.
+            let store = match params.get("project_id") {
+                None | Some(Value::Null) => None,
+                Some(Value::String(project)) => {
+                    Some(workspace.project_engine(Some(project))?.store.clone())
+                }
+                _ => return Err(err("invalid_params", "project_id 需要是项目 ID")),
+            };
+            packages.invoke(
+                epoch()?,
+                text("handler")?,
+                params["input"].clone(),
+                store.as_ref(),
+            )
         }
         _ => Err(err("method_not_found", "领域 RPC 未注册")),
     }
@@ -670,5 +750,175 @@ mod tests {
             workspace.domain_project_busy(project).unwrap(),
             "unresolved worktree effect"
         );
+    }
+
+    fn catalog_only_archive(identity: &str, spec_key: &str) -> Vec<u8> {
+        use sha2::{Digest, Sha256};
+        use std::collections::BTreeMap;
+        use std::io::Write;
+        let spec_file = format!("{identity}.{spec_key}.json");
+        let spec = json!({
+            "type": "spec",
+            "identity": format!("{identity}.{spec_key}"),
+            "revision": 1,
+            "scope": "global",
+            "name": "Domain spec",
+            "data": {
+                "schema_version": 3,
+                "body": "Check the domain output.",
+                "checks": [{"key": "ok", "name": "OK", "instructions": "Verify."}]
+            }
+        });
+        let kinds = [
+            "role",
+            "skill",
+            "spec",
+            "standard",
+            "workflow",
+            "delivery_type",
+            "capability",
+            "agent",
+            "model",
+            "model_provider",
+            "model_catalog",
+            "harness",
+            "sandbox",
+            "tool",
+            "permission_profile",
+        ];
+        let mut types = serde_json::Map::new();
+        for kind in kinds {
+            types.insert(
+                kind.into(),
+                if kind == "spec" {
+                    json!([spec_file])
+                } else {
+                    json!([])
+                },
+            );
+        }
+        let mut files: BTreeMap<String, Vec<u8>> = BTreeMap::from([
+            (
+                format!("configurations/{spec_file}"),
+                serde_json::to_vec(&spec).unwrap(),
+            ),
+            (
+                "configurations/defaults.json".into(),
+                serde_json::to_vec(&json!({})).unwrap(),
+            ),
+            (
+                "configurations/usage.json".into(),
+                serde_json::to_vec(&json!({
+                    "schema_version": 1,
+                    "references": { format!("{identity}.{spec_key}:1"): [] }
+                }))
+                .unwrap(),
+            ),
+            (
+                "configurations/manifest.json".into(),
+                serde_json::to_vec(&json!({
+                    "schema_version": 1,
+                    "bundle_version": "sample-1",
+                    "types": types,
+                    "defaults": "defaults.json",
+                    "usage_index": "usage.json",
+                }))
+                .unwrap(),
+            ),
+        ]);
+        let digests: BTreeMap<_, _> = files
+            .iter()
+            .map(|(path, body)| (path.clone(), format!("{:x}", Sha256::digest(body))))
+            .collect();
+        files.insert(
+            "manifest.json".into(),
+            serde_json::to_vec(&json!({
+                "format": 2,
+                "id": identity,
+                "version": "0.1.0",
+                "domain_protocol": 2,
+                "requires": { "handlers": [], "extensions": [] },
+                "files": digests,
+            }))
+            .unwrap(),
+        );
+        let mut writer = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+        for (name, body) in files {
+            writer
+                .start_file(name, zip::write::SimpleFileOptions::default())
+                .unwrap();
+            writer.write_all(&body).unwrap();
+        }
+        writer.finish().unwrap().into_inner()
+    }
+
+    #[test]
+    fn global_commands_adopt_active_domain_sources_and_deactivation_hides_them() {
+        use std::collections::BTreeSet;
+        let root = tempfile::tempdir().unwrap();
+        let workspace =
+            Workspace::open_with_adapters(root.path(), crate::test_runtime::adapters()).unwrap();
+        let packages = workspace.domain_packages().unwrap();
+        let spec_id = "sample-domain.spec-check:1";
+        let archive = catalog_only_archive("sample-domain", "spec-check");
+        let installed = packages.install(&archive).unwrap();
+        let digest = installed["digest"].as_str().unwrap();
+        let epoch = packages
+            .activate(digest, 0, |_| Ok(()), |_| Ok(()))
+            .unwrap();
+
+        let generation = devdesk_domain::template_catalog_generation(
+            &workspace.global.configuration_snapshot().unwrap().state,
+        );
+        let created = workspace
+            .dispatch_public_rpc(
+                "delivery_type.create",
+                json!({
+                    "domain_epoch": epoch,
+                    "command_id": id(),
+                    "expected_catalog_generation": generation,
+                    "payload": {
+                        "name": "Global domain delivery",
+                        "spec_refs": [spec_id],
+                        "data": {"format": "markdown", "body": "summary"}
+                    }
+                }),
+            )
+            .unwrap()
+            .value;
+        let delivery_id = created["id"].as_str().unwrap().to_owned();
+
+        let listed = |epoch_param: Option<u64>| -> BTreeSet<String> {
+            let mut params = json!({"limit": 1000});
+            if let Some(value) = epoch_param {
+                params["domain_epoch"] = json!(value);
+            }
+            workspace
+                .dispatch_public_rpc("query.configuration_index", params)
+                .unwrap()
+                .value["records"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter_map(|row| row["id"].as_str().map(str::to_owned))
+                .collect()
+        };
+        let active_ids = listed(Some(epoch));
+        assert!(active_ids.contains(spec_id));
+        assert!(active_ids.contains(&delivery_id));
+
+        let inactive_epoch = packages
+            .deactivate(digest, epoch, false, |_| Ok(()))
+            .unwrap();
+        let inactive_ids = listed(None);
+        assert!(!inactive_ids.contains(spec_id));
+        assert!(!inactive_ids.contains(&delivery_id));
+
+        let next_epoch = packages
+            .activate(digest, inactive_epoch, |_| Ok(()), |_| Ok(()))
+            .unwrap();
+        let restored_ids = listed(Some(next_epoch));
+        assert!(restored_ids.contains(spec_id));
+        assert!(restored_ids.contains(&delivery_id));
     }
 }

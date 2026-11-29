@@ -1,0 +1,79 @@
+export {
+  Children,
+  Component,
+  Fragment,
+  Suspense,
+  cloneElement,
+  createContext,
+  createElement,
+  forwardRef,
+  isValidElement,
+  lazy,
+  memo,
+  startTransition,
+  useCallback,
+  useContext,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useReducer,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
+export { default } from "react";
+export { createPortal } from "react-dom";
+export { jsx, jsxs } from "react/jsx-runtime";
+export { DomainLayout, WorkbenchLayout } from "./workbench-layout";
+export {
+  ActionButton,
+  ActionForm,
+  ActionInput,
+  ActionSelect,
+} from "./ActionFeedback";
+export * from "./action-feedback";
+
+// The boundary's state and helpers. A page reads through `request`; these let it observe
+// and refresh what the boundary holds, and share the display and read helpers with the core.
+export {
+  configurationIndexParams,
+  getConfigurationQueryEpoch,
+  getConfigurationSession,
+  invalidateConfigurationQueries,
+  invalidateModelCatalogs,
+  observeConfigurationVersion,
+  prefetchConfiguration,
+  subscribeConfigurationQueries,
+  subscribeConfigurationSession,
+} from "./configuration-client";
+export { createRequest, standaloneRequest } from "./workbench-request";
+export {
+  observeRuntimeEvent,
+  runtimeDisplayKey,
+  subscribeRuntime,
+} from "./runtime-state";
+export { useCatalogGeneration } from "./template-catalog";
+export { deferPage } from "./deferred-page";
+export { ignoreCancelledRefresh, useReadRequest } from "./use-read-request";
+export { displayText, shortId } from "./display-text";
+export { noteAgentRevision } from "./discussion-role-options";
+export { RpcError, RpcResponseTimeout } from "./rpc-types";
+export type {
+  HostVersion,
+  RequestOptions,
+  Request,
+  ResourceVersion,
+  Row,
+} from "./rpc-types";
+
+// The page context and the slots the core provides for it.
+export * from "./context";
+export {
+  CoreLinks,
+  DomainProjectActions,
+  DomainStorageSection,
+  ProjectSelector,
+} from "./slots";
+
+export type Data = Record<string, unknown>;

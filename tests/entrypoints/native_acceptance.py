@@ -31,7 +31,7 @@ def source_fingerprint():
     names = subprocess.check_output(['git', 'ls-files', '--cached', '--others', '--exclude-standard'], cwd=ROOT, text=True).splitlines()
     digest = hashlib.sha256()
     for name in sorted(set(names)):
-        if name in {'Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml'} or name.startswith(('crates/', 'plugins/', 'permissions/', 'tests/', 'sql/')):
+        if name in {'Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml'} or name.startswith(('crates/', 'kernel/', 'plugins/', 'permissions/', 'tests/', 'sql/')):
             path = ROOT / name
             if path.is_file():
                 digest.update(name.encode() + b'\0' + path.read_bytes() + b'\0')
@@ -122,14 +122,14 @@ def main():
             env['DEVDESK_LIVE_GITHUB_REPO'] = args.github_repo
             suites.append('github_resources')
         for suite in suites:
-            listing = run(suite + '-list', ['cargo', 'test', '--locked', '-p', 'devdesk-adapters', '--features', 'test-fixtures,fixture-catalog', '--test', suite, '--', '--ignored', '--list'])
+            listing = run(suite + '-list', ['cargo', 'test', '--locked', '-p', 'devdesk-adapters', '--features', 'test-fixtures', '--test', suite, '--', '--ignored', '--list'])
             tests = re.findall(r'^(.+): test$', listing, re.MULTILINE)
             if not tests:
                 raise RuntimeError(f'{suite} did not enumerate any external tests')
             expected = len(tests)
             report['tests'][suite] = tests
             report['expected_tests'] += expected
-            output = run(suite, ['cargo', 'test', '--locked', '-p', 'devdesk-adapters', '--features', 'test-fixtures,fixture-catalog', '--test', suite, '--', '--ignored', '--test-threads=1'])
+            output = run(suite, ['cargo', 'test', '--locked', '-p', 'devdesk-adapters', '--features', 'test-fixtures', '--test', suite, '--', '--ignored', '--test-threads=1'])
             if not re.search(rf'test result: ok\. {expected} passed; 0 failed; 0 ignored;', output):
                 raise RuntimeError(f'{suite} did not execute the expected {expected} external tests')
         if source_fingerprint() != report['source']['inputs_sha256']:

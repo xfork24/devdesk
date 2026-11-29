@@ -1,0 +1,31 @@
+{
+  "name": "@devdesk/software-development-web",
+  "version": "0.6.0",
+  "private": true,
+  "type": "module",
+  "//": "The software package's UI. Its dependencies are the Web Core entries (kept external by the build) and the same third-party packages the core carries; a checkout shares web/node_modules through a node_modules symlink, an SDK-only build installs its own.",
+  "scripts": {
+    "build": "vite build",
+    "lint": "eslint --config eslint.config.js . --max-warnings 0",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "lucide-react": "^0.468.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^24.19.2",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "eslint": "^10.15.0",
+    "eslint-config-prettier": "^10.1.8",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "eslint-plugin-react-refresh": "^0.5.7",
+    "globals": "^17.14.0",
+    "typescript": "~5.9.0",
+    "typescript-eslint": "^8.72.2",
+    "vite": "^7.0.0"
+  }
+}

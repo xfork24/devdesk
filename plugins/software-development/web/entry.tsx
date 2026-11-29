@@ -1,5 +1,5 @@
-import { AppRoot } from "../../../web/src/App";
-import { useDomain } from "../../../web/src/domain-sdk";
+import { AppRoot } from "./src/App";
+import { useDomain } from "@devdesk/web-sdk";
 
 export function BranchQueue() {
   return <AppRoot domain={useDomain()} initialTab="overview" />;

@@ -1566,10 +1566,13 @@
           "$ref": "#/$defs/NativeToolDefinition"
         },
         {
+          "$ref": "#/$defs/DomainToolDefinition"
+        },
+        {
           "$ref": "#/$defs/ExternalTool"
         }
       ],
-      "description": "Harness native tool groups and executable HTTP/MCP action definitions."
+      "description": "Harness native tool groups, domain package tools, and executable HTTP/MCP action definitions."
     },
     "AgentComposition": {
       "type": "object",
@@ -3790,6 +3793,43 @@
       ],
       "additionalProperties": false
     },
+    "DomainToolDefinition": {
+      "type": "object",
+      "description": "Tools provided by a domain package and executed by one of its declared handlers.",
+      "properties": {
+        "qualified_name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "implementation": {
+          "const": "domain"
+        },
+        "handler": {
+          "type": "string",
+          "minLength": 1
+        },
+        "input_schema": {
+          "type": "object"
+        },
+        "output_schema": {
+          "type": "object"
+        },
+        "capabilities": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "qualified_name",
+        "implementation",
+        "handler",
+        "input_schema",
+        "output_schema"
+      ],
+      "additionalProperties": false
+    },
     "TemplateCatalogState": {
       "type": "object",
       "required": [
@@ -3934,6 +3974,10 @@
         },
         "content_checks": {
           "type": "boolean"
+        },
+        "provided_by": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,139}/[1-9][0-9]{0,9}$"
         }
       },
       "required": [
@@ -6784,6 +6828,20 @@
             "minItems": 1,
             "uniqueItems": true,
             "items": { "type": "string" }
+          }
+        },
+        "context": {
+          "type": "object",
+          "maxProperties": 32,
+          "additionalProperties": {
+            "type": "object",
+            "required": ["from"],
+            "additionalProperties": false,
+            "properties": {
+              "from": { "enum": ["owner", "input", "arguments", "platform"] },
+              "port": { "type": "string", "minLength": 1 },
+              "pointer": { "type": "string", "pattern": "^(/.*)?$" }
+            }
           }
         }
       }

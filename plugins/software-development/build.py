@@ -1,225 +1,70 @@
-"""Build the software-development domain release ZIP."""
+#!/usr/bin/env python3
+"""Package the software-development domain ZIP through the devdesk-domain CLI.
+
+The package is declarative: domain.json and catalog/ hold what the ZIP carries; this script
+only brings in the Web bundle and hands the rest to the SDK artifact's command line tool.
+Build independence: the CLI needs the SDK directory, this package directory, Node and Python
+(with jsonschema). Set DEVDESK_SDK to an SDK artifact to build without kernel sources.
+"""
 import argparse
-import hashlib
-import json
+import os
+import subprocess
+import sys
 from pathlib import Path
-import runpy
-from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
+REPO = Path(__file__).resolve().parents[2]
 PACKAGE = Path(__file__).resolve().parent
-REPO = PACKAGE.parents[1]
-DOMAIN = "software-development"
-VERSION = "0.5.2"
-DISCOVER = f"{DOMAIN}.tests.discover"
-BRANCH = f"{DOMAIN}.branch.plan"
-CONNECT = f"{DOMAIN}.project.connect"
-PR_CREATE = f"{DOMAIN}.pull-request.create"
-AUTHORIZE = f"{DOMAIN}.delivery.authorize"
+VERSION = "0.6.0"
 
 
-def source(kind, key, data, **references):
-    return {"type": kind, "identity": f"{DOMAIN}.{key}", "revision": 1,
-            "scope": "global", "name": key.replace("-", " ").title(), "data": data, **references}
+def sdk():
+    found = os.environ.get("DEVDESK_SDK") or (REPO / "sdk/domain")
+    if not (Path(found) / "cli/devdesk-domain.mjs").exists():
+        raise SystemExit(f"找不到 SDK：{found} 里没有 cli/devdesk-domain.mjs")
+    return Path(found).resolve()
 
 
-def load_catalog():
-    catalog = PACKAGE / "catalog"
-    manifest = json.loads((catalog / "manifest.json").read_text())
-    entries = []
-    for paths in manifest["types"].values():
-        for path in paths:
-            source_path = catalog / path
-            record = json.loads(source_path.read_text())
-            data = record["data"]
-            for key in tuple(data):
-                if key.endswith("_file"):
-                    asset = source_path.parent / data.pop(key)
-                    data[key.removesuffix("_file")] = asset.read_text()
-            entries.append(record)
-    return entries, json.loads((catalog / manifest["defaults"]).read_text()), manifest["bundle_version"]
+def build_web(web_dir: Path) -> None:
+    """Bundle the package's UI with its own Vite config; tooling comes from node_modules."""
+    vite = next((candidate for candidate in (
+        PACKAGE / "web/node_modules/.bin/vite",
+        REPO / "web/node_modules/.bin/vite",
+    ) if candidate.exists()), None)
+    if vite is None:
+        raise SystemExit("找不到 vite；先在包或 web 目录安装依赖")
+    subprocess.run([str(vite), "build", "--outDir", str(web_dir.resolve())], cwd=PACKAGE / "web",
+                   env={**os.environ, "DEVDESK_SDK": str(sdk())}, check=True)
 
 
-def build(target, web):
-    coordinate = {
-        "type": "object", "additionalProperties": False, "required": ["path", "revision"],
-        "properties": {"path": {"type": "string", "minLength": 1, "maxLength": 4096},
-                       "revision": {"type": "string", "pattern": "^([0-9a-f]{40}|[0-9a-f]{64})$"}},
-    }
-    rpc = json.loads((REPO / "schemas/rpc.schema.json").read_text())["$defs"]
-    # The platform validator uses a linear-time regex engine.
-    rpc["ProjectTestRecipe"]["properties"]["files"]["items"] = {
-        "type": "string", "pattern": r"^[^/]+(?:/[^/]+)*$",
-        "not": {"pattern": r"(^[-/]|[\\\r\n\u0000]|(?:^|/)\.{1,2}(?:/|$))"},
-    }
-    output = {
-        "type": "object", "additionalProperties": False,
-        "required": ["revision", "source", "files", "notes", "configuration"],
-        "properties": {
-            "revision": coordinate["properties"]["revision"],
-            "source": {"enum": ["repository", "unconfigured"]},
-            "files": {"type": "array", "maxItems": 100, "items": {"type": "string"}},
-            "notes": {"type": "array", "items": {"type": "string"}},
-            "configuration": {"$ref": "#/$defs/ProjectTestConfiguration"},
-        },
-        "$defs": {key: rpc[key] for key in ("ProjectTestConfiguration", "ProjectTestRecipe", "TestCommand")},
-    }
-    branch_request = {
-        "type": "object", "additionalProperties": False, "required": ["kind", "owner"],
-        "properties": {
-            "kind": {"enum": ["feature", "task", "candidate"]},
-            "owner": {"type": "string", "pattern": "^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$"},
-        },
-    }
-    branch_result = {**branch_request, "required": ["kind", "owner", "branch"],
-                     "properties": {**branch_request["properties"], "branch": {"type": "string"}}}
-    workflow = f"{DOMAIN}.repository-preflight:1"
-    tool = f"{DOMAIN}.detect-test-entry:1"
-    result_type = f"{DOMAIN}.test-configuration:1"
-    entries = [
-        source("spec", "preflight-contract", {"schema_version": 3,
-               "body": "Identify a test command from tracked files at the exact commit. Runtime selection owns the image.",
-               "checks": [{"key": "revision", "name": "Revision",
-                           "instructions": "Preserve the exact selected Git commit."}]}),
-        source("delivery_type", "repository-revision", {"format": "json", "content_schema": coordinate},
-               spec_refs=[f"{DOMAIN}.preflight-contract:1"]),
-        source("delivery_type", "test-configuration", {
-            "format": "json", "content_schema": output,
-            "producer": {"kind": "platform", "tools": ["domain.read"]},
-        }, spec_refs=[f"{DOMAIN}.preflight-contract:1"]),
-        source("tool", "detect-test-entry", {
-            "qualified_name": "domain.read", "implementation": "platform",
-            "input_schema": {"type": "object", "required": ["handler", "input"]},
-            "output_schema": output,
-        }),
-        source("workflow", "repository-preflight", {
-            "schema_version": 6, "stages": [{"key": "prepare", "name": "Prepare"}],
-            "inputs": {"repository": {"delivery_ref": f"{DOMAIN}.repository-revision:1"}},
-            "steps": [{"key": "discover", "name": "Discover tests", "stage": "prepare",
-                       "inputs": {"repository": {"type": "source", "source": {"step": "$input", "port": "repository"}}},
-                       "executor": {"type": "tool", "tool_ref": tool, "arguments": {
-                           "handler": {"type": "constant", "value": DISCOVER},
-                           "input": {"type": "source", "source": {"step": "$input", "port": "repository"}},
-                       }}, "outputs": {"test_configuration": {"delivery_ref": result_type}}}],
-            "outputs": {"test_configuration": {"step": "discover", "port": "test_configuration"}},
-        }),
-    ]
-
-    delivery_sources, defaults, bundle_version = load_catalog()
-    entries.extend(delivery_sources)
-    connection_input = {
-        "type": "object", "additionalProperties": False, "required": ["repository"],
-        "properties": {"repository": {"type": "string", "minLength": 1, "maxLength": 300},
-                       "mainline": {"type": "string", "minLength": 1, "maxLength": 200}},
-    }
-    connection_result = {
-        **connection_input, "required": ["repository", "mainline"],
-        "properties": {**connection_input["properties"],
-                       "repository": {"type": "string", "pattern": r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$"}},
-    }
-    pr_request = {
-        "type": "object", "additionalProperties": False, "required": ["request", "marker"],
-        "properties": {
-            "marker": {"type": "string", "minLength": 1, "maxLength": 256},
-            "request": {"type": "object",
-                        "required": ["merge", "head_branch", "base_branch", "candidate", "expected_target"],
-                        "properties": {key: {"type": "string", "minLength": 1}
-                                       for key in ("merge", "head_branch", "base_branch", "candidate", "expected_target")}},
-        },
-    }
-    pr_result = {"type": "object", "additionalProperties": False,
-                 "required": ["head", "base", "title", "body"],
-                 "properties": {key: {"type": "string", "minLength": 1}
-                                for key in ("head", "base", "title", "body")}}
-    types = {}
-    files = {"runtime/worker.mjs": (PACKAGE / "runtime/worker.mjs").read_bytes()}
-    reporters = {"node_test": "runtime/node-reporter.mjs",
-                 "python_unittest": "runtime/project-tests.py", "command": "runtime/project-tests.py"}
-    for path in sorted(set(reporters.values()), reverse=True):
-        files[path] = (PACKAGE / path).read_bytes()
-    for record in entries:
-        filename = f"{record['identity']}-v{record['revision']}.json"
-        types.setdefault(record["type"], []).append(filename)
-        files[f"configurations/{filename}"] = json.dumps(record).encode()
-    usage = runpy.run_path(str(REPO / "scripts/check/configuration_usage.py"))["usage_index"]
-    entity_types = "configurations/entity-types/repository.json"
-    files.update({
-        "configurations/manifest.json": json.dumps({
-            "schema_version": 1, "bundle_version": bundle_version, "types": types,
-            "defaults": "defaults.json", "usage_index": "usage.json",
-        }).encode(),
-        "configurations/defaults.json": json.dumps(defaults).encode(),
-        "configurations/usage.json": json.dumps({"references": usage(entries)}).encode(),
-        entity_types: json.dumps({
-            f"{DOMAIN}.repository:1": {"name": "Repository revision", "schema": coordinate,
-                  "workflows": {workflow: {"input": "repository", "outputs": {"test_configuration": result_type}}}},
-            result_type: {"name": "Test configuration", "schema": output},
-        }).encode(),
-    })
-    if not (web / "workbench.mjs").is_file():
-        raise ValueError(f"Missing Web entry in {web}; run npm --prefix web run build:software")
-    contributions = PACKAGE / "web/contributions.json"
-    files["ui/contributions.json"] = contributions.read_bytes()
-    stylesheet = "ui/web/workbench.css"
-    files[stylesheet] = (PACKAGE / "web/workbench.css").read_bytes()
-    for asset in web.rglob("*.mjs"):
-        files[f"ui/web/{asset.relative_to(web).as_posix()}"] = asset.read_bytes()
-    ui = {
-        "contributions": "ui/contributions.json",
-        "targets": [{"renderer": "web.react", "api": 2, "styles": [stylesheet], "bindings": [
-            {"contribution": row["id"], "entry": "ui/web/workbench.mjs", "export": export}
-            for row, export in zip(json.loads(contributions.read_text()),
-                                   ("BranchQueue", "DeliveryWorkbench", "EngineeringSettings"), strict=True)
-        ]}],
-    }
-    manifest = {"format": 1, "id": DOMAIN, "version": VERSION, "entity_types": entity_types,
-                "files": {path: hashlib.sha256(contents).hexdigest() for path, contents in files.items()},
-                "runtime": {"entry": "runtime/worker.mjs", "worktree_branch": BRANCH, "test_discovery": DISCOVER,
-                            "project_connection": CONNECT, "test_reporters": reporters,
-                            "pull_request_creation": PR_CREATE, "handlers": {
-                    PR_CREATE: {"input_schema": pr_request, "output_schema": pr_result},
-                    CONNECT: {"input_schema": connection_input, "output_schema": connection_result},
-                    BRANCH: {"input_schema": branch_request, "output_schema": branch_result},
-                    DISCOVER: {"core": "git_snapshot", "input_schema": coordinate, "output_schema": output,
-                               "git_snapshot": {
-                                   "files": [".devdesk/tests.json", "package.json", "pyproject.toml", "pytest.ini",
-                                             "setup.cfg", "Cargo.toml", "go.mod"],
-                                   "searches": {"rust_tests": {"glob": "*.rs",
-                                      "needles": ["#[test", "#[tokio::test", "#[async_std::test"]}},
-                               }},
-                }}}
-    manifest["runtime"]["handlers"][AUTHORIZE] = {
-        "input_schema": {
-            "type": "object", "additionalProperties": False,
-            "required": ["operation", "source_revision", "source_branch", "destination",
-                         "candidate_revision", "regression_configured", "facts"],
-            "properties": {
-                "operation": {"enum": ["workspace.target", "git.source.publish", "git.delivery.open",
-                                       "git.delivery.merge"]},
-                "source_revision": coordinate["properties"]["revision"],
-                "source_branch": {"type":"string", "minLength":1},
-                "destination": {"enum": ["mainline", "parent_work"]},
-                "candidate_revision": {"type":["null", "string"]},
-                "regression_configured": {"type":"boolean"},
-                "facts": {"type":"object", "maxProperties": 32},
-            },
-        },
-        "output_schema": {
-            "type": "object", "required": ["allowed"], "additionalProperties": False,
-            "properties": {"allowed": {"type":"boolean"}, "reason": {"type":"string"}},
-        }
-    }
-    manifest["ui"] = ui
-    files["manifest.json"] = json.dumps(manifest).encode()
-    target.parent.mkdir(parents=True, exist_ok=True)
-    with ZipFile(target, "w") as archive:
-        for name, data in sorted(files.items()):
-            archive.writestr(ZipInfo(name), data, compress_type=ZIP_DEFLATED)
-
-
-if __name__ == "__main__":
+def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--version", action="version", version=VERSION)
     parser.add_argument("target", type=Path)
-    parser.add_argument("--web-dir", type=Path, default=REPO / "target/web/software")
+    parser.add_argument("--web-dir", type=Path,
+                        help="use an already-built Web bundle instead of building one")
+    parser.add_argument("--runtime-only", action="store_true",
+                        help="omit the Web target; used to build test fixtures")
+    parser.add_argument("--rebuild-web", action="store_true",
+                        help="build the Web bundle even if an old one exists")
     args = parser.parse_args()
-    build(args.target, args.web_dir)
+
+    command = [
+        "node", str(sdk() / "cli/devdesk-domain.mjs"), "build", str(PACKAGE),
+        "--sdk", str(sdk()), "--out", str(args.target),
+    ]
+    if not args.runtime_only:
+        web_dir = args.web_dir or (REPO / "target/web/software")
+        if args.web_dir is None or args.rebuild_web:
+            build_web(web_dir)
+        if not web_dir.exists():
+            raise SystemExit(f"Web 构建产物缺失：{web_dir}")
+        # The static UI files live in the package; the built modules are brought in here.
+        command += ["--asset", f"{web_dir}:ui/web"]
+    else:
+        command += ["--no-ui"]
+    run = subprocess.run(command, env={**os.environ, "DEVDESK_PYTHON": sys.executable})
+    raise SystemExit(run.returncode)
+
+
+if __name__ == "__main__":
+    main()

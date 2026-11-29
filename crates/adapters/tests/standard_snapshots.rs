@@ -502,7 +502,7 @@ fn input_and_agent_binding_changes_preserve_the_normative_snapshot() {
     let e = project_engine(dir.path());
     let workflow = publish(
         &e,
-        json!({"schema_version":6,"inputs":{"data":{"delivery_ref":"fixture-delivery-object:1"}},"stages":[{"key":"work","name":"处理"}],"steps":[{"key":"inspect","name":"核对材料","stage":"work","executor":{"type":"agent","role_ref":"builtin-role-analyst:1"},"task_instructions":"核对明确输入的材料。","inputs":{"data":{"type":"source","source":{"step":"$input","port":"data"}}},"outputs":{"result":{"delivery_ref":"fixture-delivery-object:1"}}}]}),
+        json!({"schema_version":6,"inputs":{"data":{"delivery_ref":"fixture-delivery-object:1"}},"stages":[{"key":"work","name":"处理"}],"steps":[{"key":"inspect","name":"核对材料","stage":"work","executor":{"type":"agent","role_ref":"software-development.role-analyst:1"},"task_instructions":"核对明确输入的材料。","inputs":{"data":{"type":"source","source":{"step":"$input","port":"data"}}},"outputs":{"result":{"delivery_ref":"fixture-delivery-object:1"}}}]}),
     );
     let project = command(
         &e,
@@ -511,16 +511,16 @@ fn input_and_agent_binding_changes_preserve_the_normative_snapshot() {
         json!({"title":"同一规范下的执行选择"}),
     )
     .unwrap();
-    let root=command(&e,"workflow.start",project["id"].as_str(),json!({"workflow_ref":workflow,"role_agent_bindings":{"builtin-role-analyst:1":"builtin-agent-gpt-6-2-sol-analyst:3"},"inputs":{"data":{"value":"before"}}})).unwrap()["id"].as_str().unwrap().to_owned();
+    let root=command(&e,"workflow.start",project["id"].as_str(),json!({"workflow_ref":workflow,"role_agent_bindings":{"software-development.role-analyst:1":"software-development.agent-gpt-6-2-sol-analyst:3"},"inputs":{"data":{"value":"before"}}})).unwrap()["id"].as_str().unwrap().to_owned();
     let initial = row(&e, &root);
     let standard = initial.data["plan"]["standard_ref"].clone();
-    let source_record = row(&e, "builtin-agent-gpt-6-2-sol-analyst:3");
+    let source_record = row(&e, "software-development.agent-gpt-6-2-sol-analyst:3");
     let mut payload = json!({"name":"同职责的另一执行者","scope":format!("project:{}", project["id"].as_str().unwrap()),"data":source_record.data});
     for (key, value) in &source_record.refs {
         payload[key] = value.clone();
     }
     let replacement = command(&e, "agent.create", None, payload).unwrap();
-    let changes = json!({"plan_revision_id":initial.data["active_plan_revision_id"],"reason":"仅调整运行输入和执行者","operations":[{"type":"set_inputs","inputs":{"data":{"value":"after"}}},{"type":"set_bindings","bindings":{"builtin-role-analyst:1":replacement["id"]}}]});
+    let changes = json!({"plan_revision_id":initial.data["active_plan_revision_id"],"reason":"仅调整运行输入和执行者","operations":[{"type":"set_inputs","inputs":{"data":{"value":"after"}}},{"type":"set_bindings","bindings":{"software-development.role-analyst:1":replacement["id"]}}]});
     let preview = e
         .query(
             "workflow.change.preview",

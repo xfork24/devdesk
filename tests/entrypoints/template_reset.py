@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""Exercise a copied Host: preserving update, explicit destructive reset and restart."""
+"""Exercise a copied formal Host: preserving update, explicit destructive reset and restart.
+
+The factory catalog is the kernel's own (models, harnesses, sandboxes, tools); the custom
+definition the reset removes is a model, so the check needs no domain package."""
 import http.cookiejar
 import json
 import os
@@ -46,15 +49,17 @@ def run():
         child, rpc = start()
         try:
             defaults = rpc("query.configuration_defaults")
-            delivery_count = rpc("query.configurations", {"kind": "delivery_type", "limit": 100})["total"]
+            assert "workflow_ref" not in defaults, "the factory catalog carries no domain content"
+            model_count = rpc("query.configurations", {"kind": "model", "limit": 100})["total"]
             preferences = {"global_concurrency":3,"default_project_concurrency":6,"default_harness":"dsh"}
             versions = rpc("query.settings")["versions"]
             rpc("settings.update", {"command_id":"settings-before-reset",
                 "preconditions":[version for version in versions if version["resource"]["id"] in preferences],
                 "payload":preferences})
-            custom = rpc("delivery_type.create", {"command_id": "custom-delivery", "payload": {"spec_refs":["builtin-spec-stage-prd:4"],
-                "name": "Standalone custom delivery", "data": {"format":"markdown","body":"database copy"}
-            }})
+            custom = rpc("model.create", {"command_id": "custom-model", "payload": {"scope": "global",
+                "name": "Standalone custom model",
+                "data": {"provider": "openai", "model": "fixture-custom-model", "parameters": {},
+                         "capabilities": ["structured-output", "tool-calling"]}}})
             preview = rpc("query.template_reset_preview")
             preserving = rpc("configuration.templates.reset", {"command_id": "preserving-update", "payload": {
                 "expected_catalog_generation": preview["generation"],
@@ -62,7 +67,7 @@ def run():
                 "preserve_custom": True,
             }})
             assert preserving["changed"] is False
-            assert custom in rpc("query.configurations", {"kind": "delivery_type", "limit": 100})["records"]
+            assert custom in rpc("query.configurations", {"kind": "model", "limit": 100})["records"]
             preview = rpc("query.template_reset_preview")
             command = {"command_id": "reset-standalone", "payload": {
                 "expected_catalog_generation": preview["generation"],
@@ -71,10 +76,10 @@ def run():
             result = rpc("configuration.templates.reset", command)
             assert result["generation"] == 2
             assert rpc("configuration.templates.reset", command) == result
-            current = rpc("query.configurations", {"kind": "delivery_type", "limit": 100})
-            assert current["total"] == delivery_count
+            current = rpc("query.configurations", {"kind": "model", "limit": 100})
+            assert current["total"] == model_count
             assert not any(record["id"] == custom["id"] for record in current["records"])
-            history = rpc("query.configurations", {"kind": "delivery_type", "include_archived": True, "include_history": True, "limit": 100})
+            history = rpc("query.configurations", {"kind": "model", "include_archived": True, "include_history": True, "limit": 100})
             # The default reset is explicitly destructive. Historical evidence
             # preservation belongs to preserve_custom, checked above.
             assert not any(record["id"] == custom["id"] for record in history["records"])
@@ -88,8 +93,8 @@ def run():
         child, rpc = start()
         try:
             assert rpc("query.template_catalog")["generation"] == 2
-            assert rpc("query.configuration_defaults")["workflow_ref"] == restored["workflow_ref"]
-            assert rpc("query.configurations", {"kind": "delivery_type"})["total"] == delivery_count
+            assert rpc("query.configuration_defaults")["model_ref"] == restored["model_ref"]
+            assert rpc("query.configurations", {"kind": "model"})["total"] == model_count
             preview = rpc("query.template_reset_preview")
             result = rpc("configuration.templates.reset", {"command_id": "repeat-standalone", "payload": {
                 "expected_catalog_generation": preview["generation"],
