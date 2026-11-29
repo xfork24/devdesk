@@ -834,14 +834,14 @@ mod tests {
         let record = state
             .governance
             .iter()
-            .find(|r| r.r#type == "agent")
+            .find(|r| r.r#type == "model")
             .unwrap();
         let original = json!(record);
         let packed = pack(&state, &original).unwrap();
         assert_eq!(packed["$source"], "source");
         assert_eq!(restore(&state, &packed).unwrap(), original);
         let mut forged = original.clone();
-        forged["data"]["role_ref"] = json!("untrusted:1");
+        forged["data"]["model"] = json!("untrusted");
         assert_eq!(pack(&state, &forged).unwrap(), forged);
         let actual = json!({"arguments":{"$source":"source","ref":record.id},"inputs":{"nested":forged},"outputs":{"$source":"unrecognized-user-value"}});
         assert_eq!(

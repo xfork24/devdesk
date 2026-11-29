@@ -19,11 +19,8 @@ base64 = "0.22"
 url = "2"
 [dev-dependencies]
 rusqlite = { version = "0.37", features = ["bundled"] }
-devdesk-adapters = { path = "../adapters", default-features = false, features = ["test-fixtures", "fixture-catalog"] }
+devdesk-adapters = { path = "../adapters", default-features = false, features = ["test-fixtures"] }
 devdesk-core = { path = "../core", features = ["test-fixtures"] }
 sha2 = "0.10"
 tempfile = "3"
 zip = { version = "7", default-features = false, features = ["deflate"] }
-
-[features]
-fixture-catalog = ["devdesk-adapters/fixture-catalog"]

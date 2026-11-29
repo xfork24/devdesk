@@ -45,7 +45,7 @@ fn command(e: &Engine, method: &str, target: Option<&str>, mut payload: Value) -
                 .and_then(|r| reference_value(&r.refs, "role_ref").as_str())
                 .and_then(|id| state.configuration(id).ok())
                 .map(|r| r.definition_id.clone())
-                .unwrap_or_else(|| format!("builtin-role-{role}"));
+                .unwrap_or_else(|| format!("software-development.role-{role}"));
             bindings.insert(key, agent.clone());
         }
         payload.as_object_mut().unwrap().remove("agent_refs");
@@ -125,7 +125,7 @@ fn agent_instances_pin_composition_and_choose_independent_scope() {
         Arc::new(SqliteStore::open_project(root.path(), &project).unwrap()),
     );
     local_engine
-        .sync_shared_configuration(directory.as_ref(), None)
+        .sync_shared_configuration(directory.as_ref(), Some("software-development."))
         .unwrap();
     local_engine.execute("project.create", create).unwrap();
     let global = command(
@@ -192,6 +192,7 @@ fn experience_is_agent_id_scoped_across_read_only_project_stores_and_checks_inte
         devdesk_adapters::integrations::NativeTools::new(&root).unwrap(),
     ));
     shared.bootstrap().unwrap();
+    runtime::install_software_domain(&shared);
     let agent = setup_agent(&shared, "analyst");
     let instance = command(
         &shared,
@@ -235,7 +236,8 @@ fn experience_is_agent_id_scoped_across_read_only_project_stores_and_checks_inte
         );
         e.bootstrap().unwrap();
         runtime::bind_default_permissions(&e);
-        e.sync_shared_configuration(global.as_ref(), None).unwrap();
+        e.sync_shared_configuration(global.as_ref(), Some("software-development."))
+            .unwrap();
         e.execute("project.create", create).unwrap();
         global
             .publish_project(&e.store.snapshot().unwrap().projects[0])

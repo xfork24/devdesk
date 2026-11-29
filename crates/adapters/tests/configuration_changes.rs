@@ -486,6 +486,7 @@ fn agent_capability_skill_chain_can_be_published_in_reverse_order_without_rebind
     let temp = tempfile::tempdir().unwrap();
     let e = engine(Arc::new(GlobalStore::open(temp.path()).unwrap()));
     e.bootstrap().unwrap();
+    runtime::install_software_domain(&e);
     let defaults = e.configuration_defaults(None).unwrap();
     let original = defaults["role_agent_bindings"]
         .as_object()

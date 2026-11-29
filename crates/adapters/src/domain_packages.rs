@@ -180,13 +180,22 @@ pub struct WorkflowPackage<'a> {
     pub entity_bindings: BTreeMap<Id, DomainWorkflowBinding>,
 }
 
-pub(super) fn experience_domains(root: &Path) -> Result<BTreeMap<Id, String>> {
+pub(super) fn experience_domains(root: &Path) -> Result<(BTreeMap<Id, String>, Option<String>)> {
     let path = root.join("domain-packages.sqlite3");
     if !path.exists() {
-        return Ok(BTreeMap::new());
+        return Ok((BTreeMap::new(), None));
     }
     reject_symlink(&path)?;
     let db = Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
+        .map_err(storage)?;
+    let active = db
+        .query_row(
+            "SELECT p.id FROM active_domain a
+             JOIN domain_packages p ON p.digest=a.digest WHERE a.singleton=1",
+            [],
+            |row| row.get(0),
+        )
+        .optional()
         .map_err(storage)?;
     let mut query = db
         .prepare(
@@ -194,11 +203,12 @@ pub(super) fn experience_domains(root: &Path) -> Result<BTreeMap<Id, String>> {
                   LEFT JOIN domain_package_identities p ON p.digest=d.digest",
         )
         .map_err(storage)?;
-    query
+    let projects = query
         .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
         .map_err(storage)?
-        .collect::<rusqlite::Result<_>>()
-        .map_err(storage)
+        .collect::<rusqlite::Result<BTreeMap<_, _>>>()
+        .map_err(storage)?;
+    Ok((projects, active))
 }
 
 pub fn is_digest(value: &str) -> bool {
@@ -1158,6 +1168,46 @@ impl DomainPackages {
         Ok(epoch)
     }
 
+    /// Installs and activates a packaged domain archive without launching Docker, for
+    /// unit tests exercising Host catalog/project scoping against a real package.
+    #[cfg(any(test, feature = "test-fixtures"))]
+    pub fn activate_for_test(&self, archive: &[u8]) -> Result<(String, u64)> {
+        let installed = self.install(archive)?;
+        let digest = installed["digest"]
+            .as_str()
+            .ok_or_else(|| err("storage", "领域包安装缺少摘要"))?
+            .to_owned();
+        let package = Arc::new(Package::read(archive)?);
+        let mut active = self.active.write().unwrap();
+        if active.package.as_ref().is_some_and(|p| p.digest == digest) {
+            return Ok((digest, active.epoch));
+        }
+        let epoch = next_epoch(active.epoch)?;
+        self.db
+            .lock()
+            .unwrap()
+            .execute(
+                "UPDATE active_domain SET epoch=?,digest=? WHERE singleton=1",
+                params![epoch, &digest],
+            )
+            .map_err(storage)?;
+        *active = Active {
+            epoch,
+            package: Some(package),
+        };
+        Ok((digest, epoch))
+    }
+
+    #[cfg(any(test, feature = "test-fixtures"))]
+    pub fn active_digest_for_test(&self) -> Option<String> {
+        self.active
+            .read()
+            .unwrap()
+            .package
+            .as_ref()
+            .map(|p| p.digest.clone())
+    }
+
     pub fn deactivate(
         &self,
         digest: &str,
@@ -1924,6 +1974,16 @@ fn next_epoch(epoch: u64) -> Result<u64> {
     epoch
         .checked_add(1)
         .ok_or_else(|| err("storage", "领域代次溢出"))
+}
+
+/// Parses a packaged domain archive into the catalog sources (required extension tools
+/// followed by the package's own configurations) and its declared defaults for tests.
+#[cfg(any(test, feature = "test-fixtures"))]
+pub fn package_catalog_sources(archive: &[u8]) -> Result<(Vec<ConfigurationRecord>, Value)> {
+    let package = Package::read(archive)?;
+    let mut records = engineering_tools(&package.manifest.requires.extensions)?;
+    records.extend(package.sources.iter().cloned());
+    Ok((records, package.defaults))
 }
 
 #[cfg(test)]

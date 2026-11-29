@@ -1030,7 +1030,7 @@ fn unsealed_workspace_at_clock(legacy: bool, clock: &std::sync::atomic::AtomicU6
     let workflow = publish(
         &e,
         json!({"schema_version":6,"stages":[{"key":"work","name":"工作"}],"steps":[
-            {"key":"current","name":"读取基线","stage":"work","executor":{"type":"tool","tool_ref":"builtin-tool-workspace-current:2","arguments":{"owner_id":{"type":"constant","value":feature}}},"outputs":{"workspace":{"delivery_ref":"fixture-delivery-object:1"}}},
+            {"key":"current","name":"读取基线","stage":"work","executor":{"type":"tool","tool_ref":"engineering-tool-workspace-current:2","arguments":{"owner_id":{"type":"constant","value":feature}}},"outputs":{"workspace":{"delivery_ref":"fixture-delivery-object:1"}}},
             {"key":"writer","name":"修改后继续","stage":"work","dependencies":["current"],"executor":{"type":"agent","role_ref":role["id"]},"task_instructions":"在原工作区保留 tests 的修改并继续。","inputs":{"workspace":{"type":"source","source":{"step":"current","port":"workspace"}}},"access":{"workspace_input":"workspace","writable_paths":["tests"],"tool_refs":[DEFAULT_NATIVE_TOOL_ID]},"budget":{"timeout_seconds":1000,"max_turns":30,"retry_limit":3},"confirmation":"human","outputs":{"risks":{"delivery_ref":"fixture-delivery-object:1"}}}
         ]}),
     );
@@ -1200,7 +1200,7 @@ fn unsealed_workspace_at_clock(legacy: bool, clock: &std::sync::atomic::AtomicU6
             "workflow.execution.reconcile".into(),
             json!({"instance_id":run["id"],"step":"writer","execution_id":timed_step["id"],"expected_revision":view["record"]["revision"],"expected_step_revision":waiting["step_revision"],"plan_revision_id":view["runtime"]["active_plan_revision_id"],"control_version":view["runtime"]["control_version"],"reason":"核对原始拒绝时间并恢复原执行，不申请 Human 判定"}),
         )];
-        command(&e,"orchestration.open",outer["id"].as_str(),json!({"role_ref":"builtin-role-project-manager:1","agent_ref":"builtin-agent-gpt-6-2-sol-project-manager:4"})).unwrap();
+        command(&e,"orchestration.open",outer["id"].as_str(),json!({"role_ref":"software-development.role-project-manager:1","agent_ref":"software-development.agent-gpt-6-2-sol-project-manager:4"})).unwrap();
         command(
             &e,
             "workflow.driver.select",
@@ -1628,7 +1628,7 @@ fn checkpoint_interface_contract_rejects_an_incompatible_test_plan_before_sealin
              "task_instructions":"声明独立测试所需的接口。",
                  "outputs":{"result":{"delivery_ref":"fixture-delivery-object:1"}}},
                 {"key":"checkpoint","name":"固定测试接口","stage":"work","dependencies":["prepare"],
-                 "executor":{"type":"tool","tool_ref":"simplified-tool-checkpoint:2","arguments":{
+                 "executor":{"type":"tool","tool_ref":"engineering-tool-checkpoint:2","arguments":{
                     "workspace":{"type":"constant","value":{}},
                     "allowed_paths":{"type":"constant","value":["."]},
                     "interfaces":{"type":"source","source":{"step":"prepare","port":"result","pointer":"/interfaces"}}
@@ -2028,10 +2028,17 @@ fn detailed_configuration_compiles_and_reset_references_form_a_complete_new_grap
     );
     let mut restored = state.clone();
     restore_template_catalog(&mut restored, "configured-reset").unwrap();
-    runtime::bind_default_permissions(&engine);
-    let defaults = current_template_defaults(&restored).unwrap();
+    let factory_defaults = current_template_defaults(&restored).unwrap();
+    assert_eq!(factory_defaults["model_ref"], DEFAULT_MODEL_ID);
+    assert!(factory_defaults["workflow_ref"].is_null());
+    let (packaged_sources, packaged_defaults) = runtime::software_package_sources();
+    for source in packaged_sources {
+        if restored.configuration(&source.id).is_err() {
+            restored.governance.push(source.clone());
+        }
+    }
     let definition: WorkflowDefinition = restored
-        .configuration(defaults["workflow_ref"].as_str().unwrap())
+        .configuration(packaged_defaults["workflow_ref"].as_str().unwrap())
         .unwrap()
         .decode()
         .unwrap();
@@ -2082,7 +2089,7 @@ fn automatic_review_blocks_rejection_and_advances_after_rework_without_confirmat
         &engine,
         &role,
         &agent,
-        json!({"confirmation":"automatic","spec_refs":[spec["id"]],"outputs":{"report":{"delivery_ref":"builtin-delivery-review:4","content_checks":true}},"completion":{"op":"equals","source":{"step":"study","port":"report","pointer":"/approve"},"value":true}}),
+        json!({"confirmation":"automatic","spec_refs":[spec["id"]],"outputs":{"report":{"delivery_ref":"software-development.delivery-review:4","content_checks":true}},"completion":{"op":"equals","source":{"step":"study","port":"report","pointer":"/approve"},"value":true}}),
     );
     drive(&engine, 12);
     let rejected = instance(&engine, &run["id"]);
@@ -2142,7 +2149,7 @@ fn dynamic_spec_rejection_cannot_be_confirmed_and_rework_keeps_the_original_repo
         &engine,
         &role,
         &agent,
-        json!({"spec_refs":[spec["id"]],"outputs":{"report":{"delivery_ref":"builtin-delivery-review:4","content_checks":true}},"completion":{"op":"equals","source":{"step":"study","port":"report","pointer":"/approve"},"value":true},"confirmation":"human"}),
+        json!({"spec_refs":[spec["id"]],"outputs":{"report":{"delivery_ref":"software-development.delivery-review:4","content_checks":true}},"completion":{"op":"equals","source":{"step":"study","port":"report","pointer":"/approve"},"value":true},"confirmation":"human"}),
     );
     drive(&engine, 12);
     let before = instance(&engine, &run["id"]);
@@ -2848,7 +2855,8 @@ fn a_workflow_input_is_filled_only_when_it_declares_its_provider() {
     let mut e = engine(dir.path());
     let project = command(&e, "project.create", None, json!({"title": "输入的提供者"})).unwrap();
     let document = |provided_by: Option<&str>| {
-        let mut port = json!({"delivery_ref": "builtin-delivery-project-test-configuration:2"});
+        let mut port =
+            json!({"delivery_ref": "software-development.delivery-project-test-configuration:2"});
         if let Some(group) = provided_by {
             port["provided_by"] = json!(group);
         }
@@ -3491,7 +3499,7 @@ fn platform_material_forwarding_case(mode: &str) {
         ..Default::default()
     });
     e.harness = relay.clone();
-    command(&e,"orchestration.open",Some(root),json!({"role_ref":"builtin-role-project-manager:1","agent_ref":"builtin-agent-gpt-6-2-sol-project-manager:4"})).unwrap();
+    command(&e,"orchestration.open",Some(root),json!({"role_ref":"software-development.role-project-manager:1","agent_ref":"software-development.agent-gpt-6-2-sol-project-manager:4"})).unwrap();
     command(
         &e,
         "workflow.driver.select",
@@ -3756,7 +3764,7 @@ fn manager_input_decisions_are_current_and_only_exact_approved_content_can_be_re
             format!("人类决定：先修复环境再重跑，不放行失败结果。引用原报告：{value}");
         let mut arguments = json!({"instance_id":root,"plan_revision_id":view["runtime"]["active_plan_revision_id"],"expected_revision":view["record"]["revision"],"control_version":view["runtime"]["control_version"],"expected_step_revision":waiting["step_revision"],"execution_id":waiting["execution_id"],"step":"repair","input":approved_input});
         let pending = command(&e,"workflow.decision.request",Some(&root),json!({"operation":"workflow.step.input","reason":"请确认原样转交此报告","arguments":arguments,"interaction":{"title":"转交原失败报告","background":"步骤等待原报告","requested_action":"确认确切补充输入","completed_work":"已核对需转交的报告正文","review_summary":"本次只请求转交，未宣称验收通过","materials":[],"evidence":[{"instance_id":root,"execution_id":waiting["execution_id"],"label":"等待输入的执行","purpose":"核对确切问题和补充输入范围"}]}})).unwrap();
-        command(&e,"orchestration.open",Some(&root),json!({"role_ref":"builtin-role-project-manager:1","agent_ref":"builtin-agent-gpt-6-2-sol-project-manager:4"})).unwrap();
+        command(&e,"orchestration.open",Some(&root),json!({"role_ref":"software-development.role-project-manager:1","agent_ref":"software-development.agent-gpt-6-2-sol-project-manager:4"})).unwrap();
         let manager = e
             .query("query.orchestration", &json!({"root_instance_id":root}), 4)
             .unwrap();
@@ -4015,7 +4023,7 @@ fn waiting_for_a_managed_workspace_does_not_rewrite_the_platform_call() {
     let engine = engine(dir.path());
     let workflow = publish(
         &engine,
-        json!({"schema_version":6,"stages":[{"key":"work","name":"workspace wait"}],"steps":[{"key":"current","name":"Await managed workspace","stage":"work","executor":{"type":"tool","tool_ref":"builtin-tool-workspace-current:2","arguments":{}},"outputs":{"workspace":{"delivery_ref":"builtin-delivery-workspace-snapshot:3"}}}]}),
+        json!({"schema_version":6,"stages":[{"key":"work","name":"workspace wait"}],"steps":[{"key":"current","name":"Await managed workspace","stage":"work","executor":{"type":"tool","tool_ref":"engineering-tool-workspace-current:2","arguments":{}},"outputs":{"workspace":{"delivery_ref":"software-development.delivery-workspace-snapshot:3"}}}]}),
     );
     let project = command(
         &engine,
@@ -4369,7 +4377,7 @@ fn invalid_child_dispatch_is_rejected_without_blocking_independent_work() {
     let engine = engine(dir.path());
     let child = publish(
         &engine,
-        json!({"schema_version":6,"stages":[{"key":"work","name":"检查"}],"inputs":{"material":{"delivery_ref":"builtin-delivery-prd:5"}},"steps":[{"key":"finish","name":"完成","stage":"work","executor":{"type":"control"}}]}),
+        json!({"schema_version":6,"stages":[{"key":"work","name":"检查"}],"inputs":{"material":{"delivery_ref":"software-development.delivery-prd:5"}},"steps":[{"key":"finish","name":"完成","stage":"work","executor":{"type":"control"}}]}),
     );
     let parent = publish(
         &engine,
@@ -4767,7 +4775,7 @@ fn actual_git_candidate(
     )
     .unwrap();
     let mut document = json!({"schema_version":6,"stages":[{"key":"work","name":"Git 工具"}],"steps":[
-        {"key":"current","name":"当前版本","stage":"work","executor":{"type":"tool","tool_ref":"builtin-tool-workspace-current:2","arguments":{"owner_id":{"type":"constant","value":task}}},"outputs":{"workspace":{"delivery_ref":"fixture-delivery-object:1"}}},
+        {"key":"current","name":"当前版本","stage":"work","executor":{"type":"tool","tool_ref":"engineering-tool-workspace-current:2","arguments":{"owner_id":{"type":"constant","value":task}}},"outputs":{"workspace":{"delivery_ref":"fixture-delivery-object:1"}}},
         {"key":"snapshot","name":"固定实际代码","stage":"work","dependencies":["current"],"executor":{"type":"tool","tool_ref":"builtin-tool-workspace-snapshot:2","arguments":{"workspace":{"type":"source","source":{"step":"current","port":"workspace"}},"allowed_paths":{"type":"constant","value":["addition.txt"]},"include_diff":{"type":"constant","value":true}}},"outputs":{"workspace":{"delivery_ref":"fixture-delivery-object:1"}}},
         {"key":"candidate","name":"实际候选","stage":"work","dependencies":["snapshot"],"executor":{"type":"tool","tool_ref":"builtin-tool-git-candidate:1","arguments":{"workspace":{"type":"source","source":{"step":"snapshot","port":"workspace"}},"target_revision":{"type":"constant","value":base}}},"outputs":{"candidate":{"delivery_ref":"fixture-delivery-object:1"}}}
       ,{"key":"inspect","name":"读取授权的 Task 候选","stage":"work","dependencies":["candidate"],"executor":{"type":"agent","role_ref":role["id"]},"task_instructions":"检查明确提供的代码视图。","inputs":{"workspace":{"type":"source","source":{"step":"candidate","port":"candidate"}},"changes":{"type":"source","source":{"step":"snapshot","port":"workspace","pointer":"/changes"}}},"access":{"workspace_input":"workspace"},"outputs":{"risks":{"delivery_ref":"fixture-delivery-object:1"}}}
@@ -4788,7 +4796,7 @@ fn actual_git_candidate(
     document["steps"][3]["inputs"]["candidate_diff"] =
         json!({"type":"source","source":{"step":"candidate","port":"diff"}});
     if task_owner {
-        document["steps"].as_array_mut().unwrap().push(json!({"key":"target","name":"读取所属 Feature 目标","stage":"work","executor":{"type":"tool","tool_ref":"builtin-tool-workspace-current:2","arguments":{"owner_id":{"type":"constant","value":feature}}},"outputs":{"workspace":{"delivery_ref":"fixture-delivery-object:1"}}}));
+        document["steps"].as_array_mut().unwrap().push(json!({"key":"target","name":"读取所属 Feature 目标","stage":"work","executor":{"type":"tool","tool_ref":"engineering-tool-workspace-current:2","arguments":{"owner_id":{"type":"constant","value":feature}}},"outputs":{"workspace":{"delivery_ref":"fixture-delivery-object:1"}}}));
         document["steps"][2]["dependencies"]
             .as_array_mut()
             .unwrap()
@@ -4814,15 +4822,15 @@ fn actual_git_candidate(
         document["steps"].as_array_mut().unwrap().push(json!({"key":"writer","name":"写入实现","stage":"work","dependencies":["current"],"executor":{"type":"agent","role_ref":role["id"]},"task_instructions":"按冻结工作区修改 addition.txt。","inputs":{"workspace":{"type":"source","source":{"step":"current","port":"workspace"}}},"access":{"workspace_input":"workspace","writable_paths":["addition.txt"],"tool_refs":[DEFAULT_NATIVE_TOOL_ID]},"outputs":{"risks":{"delivery_ref":"fixture-delivery-object:1"}}}));
     }
     if streamlined_checkpoint {
-        document["steps"][1]["executor"]["tool_ref"] = json!("simplified-tool-checkpoint:2");
+        document["steps"][1]["executor"]["tool_ref"] = json!("engineering-tool-checkpoint:2");
         for port in ["diff", "scope_diff"] {
             document["steps"][1]["outputs"][port]["delivery_ref"] =
-                json!("builtin-delivery-git-diff:2");
+                json!("software-development.delivery-git-diff:2");
         }
     }
     if regression.is_some() {
-        document["inputs"] = json!({"test_configuration":{"delivery_ref":"builtin-delivery-project-test-configuration:2","provided_by":"engineering.tests/1"}});
-        document["steps"].as_array_mut().unwrap().push(json!({"key":"project_regression","name":"项目回归","stage":"work","dependencies":["candidate"],"executor":{"type":"tool","tool_ref":"simplified-tool-project-tests:3","arguments":{"workspace":{"type":"source","source":{"step":"candidate","port":"candidate"}}}},"outputs":{"result":{"delivery_ref":"builtin-delivery-regression-test-receipt:2"}},"completion":{"op":"equals","source":{"step":"project_regression","port":"result","pointer":"/status"},"value":"succeeded"}}));
+        document["inputs"] = json!({"test_configuration":{"delivery_ref":"software-development.delivery-project-test-configuration:2","provided_by":"engineering.tests/1"}});
+        document["steps"].as_array_mut().unwrap().push(json!({"key":"project_regression","name":"项目回归","stage":"work","dependencies":["candidate"],"executor":{"type":"tool","tool_ref":"engineering-tool-project-tests:3","arguments":{"workspace":{"type":"source","source":{"step":"candidate","port":"candidate"}}}},"outputs":{"result":{"delivery_ref":"software-development.delivery-regression-test-receipt:2"}},"completion":{"op":"equals","source":{"step":"project_regression","port":"result","pointer":"/status"},"value":"succeeded"}}));
     }
     let workflow = publish(&engine, document);
     let run = engine
@@ -6957,7 +6965,7 @@ fn manager_notice_requires_exhaustion_and_is_deduplicated() {
             ..Default::default()
         });
         e.harness = manager.clone();
-        command(&e,"orchestration.open",Some(id),json!({"role_ref":"builtin-role-project-manager:1","agent_ref":"builtin-agent-gpt-6-2-sol-project-manager:4"})).unwrap();
+        command(&e,"orchestration.open",Some(id),json!({"role_ref":"software-development.role-project-manager:1","agent_ref":"software-development.agent-gpt-6-2-sol-project-manager:4"})).unwrap();
         command(
             &e,
             "workflow.driver.select",
@@ -7020,7 +7028,7 @@ fn manager_review_can_recover_an_agents_unverified_human_input() {
     );
     drive(&e, 8);
     let root = run["id"].as_str().unwrap();
-    command(&e,"orchestration.open",Some(root),json!({"role_ref":"builtin-role-project-manager:1","agent_ref":"builtin-agent-gpt-6-2-sol-project-manager:4"})).unwrap();
+    command(&e,"orchestration.open",Some(root),json!({"role_ref":"software-development.role-project-manager:1","agent_ref":"software-development.agent-gpt-6-2-sol-project-manager:4"})).unwrap();
     command(
         &e,
         "workflow.driver.select",
@@ -7090,7 +7098,7 @@ fn manager_omission_reawakens_once_and_review_needs_rework_before_exception() {
     let (role, agent) = research_agent(&e);
     let run = rejection_plan(&e, &role, &agent, 1, false);
     let root = run["id"].as_str().unwrap();
-    command(&e,"orchestration.open",Some(root),json!({"role_ref":"builtin-role-project-manager:1","agent_ref":"builtin-agent-gpt-6-2-sol-project-manager:4"})).unwrap();
+    command(&e,"orchestration.open",Some(root),json!({"role_ref":"software-development.role-project-manager:1","agent_ref":"software-development.agent-gpt-6-2-sol-project-manager:4"})).unwrap();
     command(
         &e,
         "workflow.driver.select",
@@ -8273,15 +8281,15 @@ fn actual_defaults_compile_the_streamlined_suite_and_freeze_project_tests() {
     let defaults = e.configuration_defaults(None).unwrap();
     assert_eq!(
         defaults["workflow_ref"],
-        "builtin-workflow-feature-development:5"
+        "software-development.workflow-feature-development:6"
     );
     assert_eq!(
         defaults["task_workflow_ref"],
-        "builtin-workflow-task-development:4"
+        "software-development.workflow-task-development:5"
     );
     assert_eq!(
         defaults["standard_ref"],
-        "builtin-standard-engineering-delivery:5"
+        "software-development.standard-engineering-delivery:6"
     );
     let state = e.store.snapshot().unwrap();
     let bindings = serde_json::from_value(defaults["role_agent_bindings"].clone()).unwrap();
@@ -8299,11 +8307,11 @@ fn actual_defaults_compile_the_streamlined_suite_and_freeze_project_tests() {
             .unwrap();
         assert_eq!(
             plan.document.orchestrator_role_ref.as_deref(),
-            Some("builtin-role-project-manager:1")
+            Some("software-development.role-project-manager:1")
         );
         assert_eq!(plan.document.stages.len(), 5);
         assert_eq!(plan.document.steps.len(), count);
-        assert!(plan.document.delivery_policy.is_some());
+        assert!(!plan.document.operation_evidence.is_empty());
         if reference == &defaults["workflow_ref"] {
             let review = plan
                 .document
@@ -8407,17 +8415,20 @@ fn actual_defaults_compile_the_streamlined_suite_and_freeze_project_tests() {
         .unwrap();
     assert!(
         matches!(&tasks.executor,StepExecutor::Workflow{workflow_ref,foreach:Some(collection),..}
-        if workflow_ref=="builtin-workflow-task-development:4" && collection.max_concurrency==4)
+        if workflow_ref=="software-development.workflow-task-development:5" && collection.max_concurrency==4)
     );
     assert!(
         tasks.budget.timeout_seconds >= 7200,
         "汇合预算必须覆盖真实 Task 开发与回归，不能继承 300 秒工具默认值"
     );
-    for step in graph.steps.iter().filter(|s| matches!(&s.executor, StepExecutor::Tool {tool_ref,..} if tool_ref == "simplified-tool-project-tests:3")) {
+    for step in graph.steps.iter().filter(|s| matches!(&s.executor, StepExecutor::Tool {tool_ref,..} if tool_ref == "engineering-tool-project-tests:3")) {
         assert!(step.budget.timeout_seconds >= 7200, "项目配方可配置至 7200 秒，工具预算不能提前截断");
     }
     let collection_ref = &tasks.outputs["result"].delivery_ref;
-    assert_eq!(collection_ref, "builtin-delivery-task-merge-receipts:2");
+    assert_eq!(
+        collection_ref,
+        "software-development.delivery-task-merge-receipts:2"
+    );
     let completed = json!({"operation_id":"merge-operation","publication":{},
         "pull_request":{"merged":true,"merge_commit":"merged-sha"},"revision":"merged-sha",
         "sync":{"revision":"merged-sha","synchronized":true},"synchronized":true});
@@ -8774,13 +8785,13 @@ fn human_source_publication_rework_preserves_prior_results_and_the_frozen_commit
         revision: 1,
     };
     let request = PlatformToolRequest {
-        definition_ref: Some("simplified-tool-source-publish:2".into()),
+        definition_ref: Some("engineering-tool-source-publish:2".into()),
         execution_id: execution.clone(),
         instance_id: root.clone(),
         owner_id: owner.into(),
         project_id: pid.into(),
         definition: state
-            .configuration("simplified-tool-source-publish:2")
+            .configuration("engineering-tool-source-publish:2")
             .unwrap()
             .decode()
             .unwrap(),
@@ -8898,7 +8909,7 @@ fn human_source_publication_rework_preserves_prior_results_and_the_frozen_commit
                 "plan_revision_id":view["runtime"]["active_plan_revision_id"],"control_version":view["runtime"]["control_version"]}),
         )];
         if attempt == 0 {
-            command(&e, "orchestration.open", Some(&root), json!({"role_ref":"builtin-role-project-manager:1","agent_ref":"builtin-agent-gpt-6-2-sol-project-manager:4"})).unwrap();
+            command(&e, "orchestration.open", Some(&root), json!({"role_ref":"software-development.role-project-manager:1","agent_ref":"software-development.agent-gpt-6-2-sol-project-manager:4"})).unwrap();
             command(
                 &e,
                 "workflow.driver.select",

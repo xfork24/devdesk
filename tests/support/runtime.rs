@@ -78,7 +78,12 @@ pub fn queue_conversation_with(
     project: &str,
     configure: impl Fn(&EngineeringState, &mut RuntimeBinding) -> Result<()>,
 ) -> (Id, Id) {
-    queue_conversation_for_agent(e, project, "builtin-agent-gpt-6-2-sol-analyst:3", configure)
+    queue_conversation_for_agent(
+        e,
+        project,
+        "software-development.agent-gpt-6-2-sol-analyst:3",
+        configure,
+    )
 }
 pub fn queue_conversation_for_agent(
     e: &Engine,
@@ -86,6 +91,11 @@ pub fn queue_conversation_for_agent(
     agent: &str,
     configure: impl Fn(&EngineeringState, &mut RuntimeBinding) -> Result<()>,
 ) -> (Id, Id) {
+    if agent.starts_with("software-development.")
+        && e.store.snapshot().unwrap().configuration(agent).is_err()
+    {
+        install_software_domain(e);
+    }
     let sid = id();
     let tid = id();
     e.store
@@ -176,9 +186,72 @@ pub fn queue_conversation_for_agent(
 
 /// Tests explicitly opt into reference configuration; product creation never calls this helper.
 pub fn configure_project(e: &Engine, project: &str) {
+    let defaults = match e.configuration_defaults(Some(project)) {
+        Ok(defaults) if defaults["workflow_ref"].is_string() => defaults,
+        _ => {
+            install_software_domain(e);
+            e.configuration_defaults(Some(project)).unwrap()
+        }
+    };
     let s = e.store.snapshot().unwrap();
-    let defaults = e.configuration_defaults(Some(project)).unwrap();
     e.execute("project.configuration.update",Command{command_id:id(),target:Some(project.into()),expected_revision:Some(s.projects.iter().find(|p|p.id==project).unwrap().revision),payload:json!({"workflow_ref":defaults["workflow_ref"],"role_agent_bindings":defaults["role_agent_bindings"],"test_configuration":fixture_test_configuration()})}).unwrap();
+}
+
+static SOFTWARE_PACKAGE: std::sync::OnceLock<(Vec<ConfigurationRecord>, serde_json::Value)> =
+    std::sync::OnceLock::new();
+
+pub fn software_package_sources() -> &'static (Vec<ConfigurationRecord>, serde_json::Value) {
+    SOFTWARE_PACKAGE.get_or_init(|| {
+        devdesk_adapters::domain_packages::package_catalog_sources(include_bytes!(
+            "../fixtures/domain-packages/software-development-current.zip"
+        ))
+        .unwrap()
+    })
+}
+
+/// Adopt the packaged software-development catalog and its defaults into a direct Engine test.
+pub fn install_software_domain(e: &Engine) {
+    let (sources, defaults) = software_package_sources();
+    e.store
+        .seed_fixture_state(None, &mut |s| {
+            let mut changed = false;
+            for source in sources {
+                if s.configuration(&source.id).is_err() {
+                    s.governance.push(source.clone());
+                    changed = true;
+                }
+            }
+            if changed {
+                let generation = s
+                    .governance
+                    .iter()
+                    .find(|r| r.r#type == "template_catalog_state")
+                    .and_then(|r| r.data["generation"].as_u64())
+                    .unwrap_or(1);
+                devdesk_core::register_template_members(s, generation);
+            }
+            if let Some(state) = s
+                .governance
+                .iter_mut()
+                .find(|r| r.r#type == "template_catalog_state")
+                && let Some(entries) = defaults.as_object()
+                && let Some(current) = state.data["defaults"].as_object_mut()
+            {
+                let mut updated = false;
+                for (key, value) in entries {
+                    if current.get(key) != Some(value) {
+                        current.insert(key.clone(), value.clone());
+                        updated = true;
+                    }
+                }
+                if updated {
+                    state.revision += 1;
+                    state.content_hash = content_digest(&state.refs, &state.data);
+                }
+            }
+            Ok(json!(null))
+        })
+        .unwrap();
 }
 
 /// Explicit fixture grants for current built-in targets, through the production v2 command.
@@ -247,6 +320,7 @@ pub fn bind_default_permissions(e: &Engine) {
         )
         .unwrap();
     }
+    install_software_domain(e);
 }
 
 /// Explicit session-resource port fixture. It never discovers Docker or credentials.

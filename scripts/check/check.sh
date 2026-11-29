@@ -15,25 +15,26 @@ python3 tests/entrypoints/host_launcher.py
 node --test tests/entrypoints/ci_workflow_gate.mjs tests/entrypoints/configuration_query_cache.mjs tests/entrypoints/domain_sdk.mjs tests/entrypoints/domain_worker.mjs tests/entrypoints/web_boundaries.mjs
 python3 -m unittest discover -s tests/live -p 'test_*.py'
 ./scripts/check/check-style.sh
-npm --prefix web run build:fixture
+npm --prefix web run build:core
+python3 plugins/software-development/build.py target/web/software-development.zip
 python3 tests/entrypoints/prepare_project_test_runtime.py
 cargo test --workspace --locked
-cargo build --locked -p devdesk-host --features fixture-catalog --target-dir target/fixtures
-./scripts/platform/macos/sign-macos.sh target/fixtures/debug/devdesk-host
-python3 tests/entrypoints/lifecycle_contract.py target/fixtures/debug/devdesk-host
-python3 tests/entrypoints/event_tail_contract.py target/fixtures/debug/devdesk-host
-python3 tests/entrypoints/http_contract.py
-python3 tests/entrypoints/template_reset.py target/fixtures/debug/devdesk-host
-python3 tests/entrypoints/dataset_protocol.py target/fixtures/debug/devdesk-host
-python3 tests/entrypoints/runtime_preparation.py target/fixtures/debug/devdesk-host
+cargo build --locked -p devdesk-host
+./scripts/platform/macos/sign-macos.sh target/debug/devdesk-host
+python3 tests/entrypoints/lifecycle_contract.py target/debug/devdesk-host
+python3 tests/entrypoints/event_tail_contract.py target/debug/devdesk-host
+python3 tests/entrypoints/http_contract.py target/debug/devdesk-host
+python3 tests/entrypoints/template_reset.py target/debug/devdesk-host
+python3 tests/entrypoints/dataset_protocol.py target/debug/devdesk-host
+python3 tests/entrypoints/runtime_preparation.py target/debug/devdesk-host
 python3 tests/entrypoints/prepare_browser_runtime.py
 npm --prefix web run test:e2e
-cargo build --release --locked -p devdesk-host --features fixture-catalog --target-dir target/fixtures
-./scripts/platform/macos/sign-macos.sh target/fixtures/release/devdesk-host
-python3 tests/entrypoints/lifecycle_contract.py target/fixtures/release/devdesk-host
-python3 tests/entrypoints/event_tail_contract.py target/fixtures/release/devdesk-host
-python3 tests/entrypoints/http_contract.py target/fixtures/release/devdesk-host --standalone
-python3 tests/entrypoints/template_reset.py target/fixtures/release/devdesk-host
-python3 tests/entrypoints/dataset_protocol.py target/fixtures/release/devdesk-host
-python3 tests/entrypoints/runtime_preparation.py target/fixtures/release/devdesk-host
+cargo build --release --locked -p devdesk-host
+./scripts/platform/macos/sign-macos.sh target/release/devdesk-host
+python3 tests/entrypoints/lifecycle_contract.py target/release/devdesk-host
+python3 tests/entrypoints/event_tail_contract.py target/release/devdesk-host
+python3 tests/entrypoints/http_contract.py target/release/devdesk-host --standalone
+python3 tests/entrypoints/template_reset.py target/release/devdesk-host
+python3 tests/entrypoints/dataset_protocol.py target/release/devdesk-host
+python3 tests/entrypoints/runtime_preparation.py target/release/devdesk-host
 DEVDESK_E2E_PROFILE=release npm --prefix web run test:e2e

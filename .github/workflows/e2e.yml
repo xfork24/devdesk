@@ -55,39 +55,41 @@ jobs:
           node-version: 24
           cache: npm
           cache-dependency-path: web/package-lock.json
+      - run: python3 -m pip install -r scripts/check/requirements.txt
       - run: npm --prefix web ci
-      - run: npm --prefix web run build:fixture
+      - run: npm --prefix web run build:core
+      - run: python3 plugins/software-development/build.py target/web/software-development.zip
       - uses: actions-rust-lang/setup-rust-toolchain@v1
         with:
           cache: false
       - uses: Swatinem/rust-cache@v2
         with:
           cache-bin: false
-      - run: cargo build --locked -p devdesk-host --features fixture-catalog --target-dir target/fixtures
+      - run: cargo build --locked -p devdesk-host
       - run: npx playwright install --with-deps chromium
         working-directory: web
       - name: Install the named Linux nested sandbox policy
-        run: sudo ./target/fixtures/debug/devdesk-host sandbox-policy --install
+        run: sudo ./target/debug/devdesk-host sandbox-policy --install
       - name: Docker native acceptance (enumerated external tests, no paid models)
         run: python3 tests/entrypoints/native_acceptance.py --docker-only --prepare --reports /tmp/devdesk-native-acceptance
       - name: Prepare the selected browser Docker runtime
         run: python3 tests/entrypoints/prepare_browser_runtime.py
       - name: Debug HTTP and browser acceptance
         run: |
-          python3 tests/entrypoints/http_contract.py
-          python3 tests/entrypoints/template_reset.py target/fixtures/debug/devdesk-host
-          python3 tests/entrypoints/dataset_protocol.py target/fixtures/debug/devdesk-host
-          python3 tests/entrypoints/runtime_preparation.py target/fixtures/debug/devdesk-host
+          python3 tests/entrypoints/http_contract.py target/debug/devdesk-host
+          python3 tests/entrypoints/template_reset.py target/debug/devdesk-host
+          python3 tests/entrypoints/dataset_protocol.py target/debug/devdesk-host
+          python3 tests/entrypoints/runtime_preparation.py target/debug/devdesk-host
           npm --prefix web run test:e2e
-      - run: cargo build --release --locked -p devdesk-host --features fixture-catalog --target-dir target/fixtures
+      - run: cargo build --release --locked -p devdesk-host
       - name: Release standalone HTTP and browser acceptance
         env:
           DEVDESK_E2E_PROFILE: release
         run: |
-          python3 tests/entrypoints/http_contract.py target/fixtures/release/devdesk-host --standalone
-          python3 tests/entrypoints/template_reset.py target/fixtures/release/devdesk-host
-          python3 tests/entrypoints/dataset_protocol.py target/fixtures/release/devdesk-host
-          python3 tests/entrypoints/runtime_preparation.py target/fixtures/release/devdesk-host
+          python3 tests/entrypoints/http_contract.py target/release/devdesk-host --standalone
+          python3 tests/entrypoints/template_reset.py target/release/devdesk-host
+          python3 tests/entrypoints/dataset_protocol.py target/release/devdesk-host
+          python3 tests/entrypoints/runtime_preparation.py target/release/devdesk-host
           npm --prefix web run test:e2e
       - uses: actions/upload-artifact@v4
         if: always()

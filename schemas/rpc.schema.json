@@ -1566,10 +1566,13 @@
           "$ref": "#/$defs/NativeToolDefinition"
         },
         {
+          "$ref": "#/$defs/DomainToolDefinition"
+        },
+        {
           "$ref": "#/$defs/ExternalTool"
         }
       ],
-      "description": "Harness native tool groups and executable HTTP/MCP action definitions."
+      "description": "Harness native tool groups, domain package tools, and executable HTTP/MCP action definitions."
     },
     "AgentComposition": {
       "type": "object",
@@ -3785,6 +3788,43 @@
       "required": [
         "qualified_name",
         "implementation",
+        "input_schema",
+        "output_schema"
+      ],
+      "additionalProperties": false
+    },
+    "DomainToolDefinition": {
+      "type": "object",
+      "description": "Tools provided by a domain package and executed by one of its declared handlers.",
+      "properties": {
+        "qualified_name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "implementation": {
+          "const": "domain"
+        },
+        "handler": {
+          "type": "string",
+          "minLength": 1
+        },
+        "input_schema": {
+          "type": "object"
+        },
+        "output_schema": {
+          "type": "object"
+        },
+        "capabilities": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "qualified_name",
+        "implementation",
+        "handler",
         "input_schema",
         "output_schema"
       ],

@@ -10,7 +10,7 @@ const PROJECT_REPORTER_DIGEST: &str =
     "9538ce6eb3cabe73f2238cff30dbf961c2f2a0b4b66b70768d143f5df49cfe84";
 
 // The executor regression embeds frozen reporter fixtures; packages supply their own.
-#[cfg(any(feature = "fixture-catalog", feature = "test-fixtures", test))]
+#[cfg(any(feature = "test-fixtures", test))]
 fn fixture_reporter(runner: &TestRunner) -> Result<&'static [u8]> {
     Ok(if *runner == TestRunner::NodeTest {
         include_bytes!("../../../tests/fixtures/reporters/node-reporter.mjs")
@@ -19,7 +19,7 @@ fn fixture_reporter(runner: &TestRunner) -> Result<&'static [u8]> {
     })
 }
 
-#[cfg(not(any(feature = "fixture-catalog", feature = "test-fixtures", test)))]
+#[cfg(not(any(feature = "test-fixtures", test)))]
 fn fixture_reporter(_runner: &TestRunner) -> Result<&'static [u8]> {
     Err(err(
         "configuration_required",

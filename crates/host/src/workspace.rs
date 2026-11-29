@@ -871,8 +871,40 @@ impl Workspace {
     }
     #[cfg(test)]
     pub fn dispatch(&self, method: &str, params: Value) -> Result<Value> {
-        self.dispatch_with_receipt(method, params, None)
-            .map(|outcome| outcome.value)
+        #[cfg(test)]
+        let epoch = self
+            .domains
+            .get()
+            .and_then(|packages| packages.as_ref().ok())
+            .and_then(|packages| packages.active_epoch().ok().flatten());
+        #[cfg(not(test))]
+        let epoch = None;
+        let mut value = self.dispatch_with_receipt(method, params, epoch)?.value;
+        #[cfg(test)]
+        if let Some(epoch) = epoch
+            && let Some(Ok(packages)) = self.domains.get()
+        {
+            if method == "project.create"
+                && let Some(project) = value["id"].as_str()
+                && let Some(digest) = packages.active_digest_for_test()
+            {
+                packages.bind_project(project, &digest)?;
+                self.configuration_sync_epochs.lock().unwrap().clear();
+                if let Ok(engine) = self.project_engine(Some(project)) {
+                    self.sync_configuration(&engine)?;
+                }
+            }
+            if method == "query.configuration_defaults"
+                && let Some(defaults) = packages
+                    .defaults_at(epoch)?
+                    .as_ref()
+                    .and_then(Value::as_object)
+                && let Some(selection) = value.as_object_mut()
+            {
+                selection.extend(defaults.clone());
+            }
+        }
+        Ok(value)
     }
     /// HTTP display snapshots may lag by at most this short cache interval.
     /// Native tools, exact bodies, editor baselines and action qualification
@@ -2153,6 +2185,19 @@ impl Workspace {
 }
 
 #[cfg(test)]
+impl Workspace {
+    pub(crate) fn install_software_domain(&self) {
+        let packages = self.domain_packages().unwrap();
+        packages
+            .activate_for_test(include_bytes!(
+                "../../../tests/fixtures/domain-packages/software-development-current.zip"
+            ))
+            .unwrap();
+        crate::test_runtime::install_software_domain(&self.configuration);
+    }
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use std::sync::atomic::AtomicUsize;
@@ -2161,10 +2206,11 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         let w =
             Workspace::open_with_adapters(root.path(), crate::test_runtime::adapters()).unwrap();
+        w.install_software_domain();
         let one = create(&w, "First experience project");
         let two = create(&w, "Second experience project");
         let analyst = default_configured_agent_id("analyst");
-        let alternate = "builtin-agent-glm-analyst:6";
+        let alternate = "software-development.agent-glm-analyst:6";
         let reviewer = default_configured_agent_id("reviewer");
         assert_ne!(analyst, alternate);
         let snapshot = id();
@@ -2202,7 +2248,7 @@ mod tests {
                 .unwrap();
         }
         let pid = &one;
-        let role = "builtin-role-analyst";
+        let role = "software-development.role-analyst";
         let project = json!({"project_id": pid, "role_id": role, "limit": 1});
         let result = w
             .dispatch("query.role_experience", project.clone())
@@ -2234,9 +2280,10 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         let w =
             Workspace::open_with_adapters(root.path(), crate::test_runtime::adapters()).unwrap();
+        w.install_software_domain();
         let pid = create(&w, "Experience source");
         let instance = w.dispatch("agent.instance.create", json!({"command_id":id(),"payload":{
-            "name":"Experience Agent","agent_revision_id":"builtin-agent-gpt-6-2-sol-analyst:3","scope":"global"
+            "name":"Experience Agent","agent_revision_id":"software-development.agent-gpt-6-2-sol-analyst:3","scope":"global"
         }})).unwrap();
         let engine = w.project_engine(Some(&pid)).unwrap();
         let snapshot = id();
@@ -2792,6 +2839,7 @@ mod tests {
     fn global_settings_definitions_and_project_routing_survive_restart() {
         let dir = tempfile::tempdir().unwrap();
         let w = Workspace::open(dir.path()).unwrap();
+        w.install_software_domain();
         let a = create(&w, "A");
         let old = w
             .global
@@ -3215,6 +3263,7 @@ mod adapter_injection_tests {
     fn composition_preserves_separate_harness_and_sandbox_permissions() {
         let dir = tempfile::tempdir().unwrap();
         let w = Workspace::open_with_adapters(dir.path(), crate::test_runtime::adapters()).unwrap();
+        w.install_software_domain();
         let pid = create(&w, "Permission references");
         let create_resource = |method: &str, payload: Value| {
             w.dispatch(method, json!({"command_id":id(),"payload":payload}))
@@ -3256,6 +3305,7 @@ mod adapter_injection_tests {
     fn role_revisions_do_not_change_agents_pinned_to_the_previous_source() {
         let dir = tempfile::tempdir().unwrap();
         let w = Workspace::open_with_adapters(dir.path(), crate::test_runtime::adapters()).unwrap();
+        w.install_software_domain();
         let one = create(&w, "Visible");
         let two = create(&w, "Frozen");
         let e = w.project_engine(Some(&two)).unwrap();
@@ -3331,8 +3381,10 @@ mod global_discussion_tests {
         let root = tempfile::tempdir().unwrap();
         let workspace =
             Workspace::open_with_adapters(root.path(), crate::test_runtime::adapters()).unwrap();
+        workspace.install_software_domain();
         let engine = workspace.initialize_global_discussion().unwrap();
-        let (catalog, _, _) = workspace.configuration_bundle(None).unwrap();
+        let epoch = workspace.domain_packages().unwrap().active_epoch().unwrap();
+        let (catalog, _, _) = workspace.configuration_bundle(epoch).unwrap();
         let agent = default_configured_agent_id("analyst");
         engine
             .import_discussion_agent_revision(&catalog, &agent)

@@ -26,14 +26,15 @@ python3 -m pip install -r scripts/check/requirements.txt
 ./scripts/check/check.sh
 ```
 
-入口执行 Permission/出厂/架构检查、CI 依赖门禁的离线测试、风格/类型/Web 构建、Rust、debug/release Host HTTP/数据集/环境准备与 Chromium。浏览器测试位于 `tests/browser/`，测试工作台源码位于 `tests/fixtures/workbench/`。工作台构建输出和 Playwright 截图分别写入 `target/web/fixture/` 和 `target/web/test-results/`。接入浏览器用例使用逐测试独立 Host，避免运行准备状态污染其他规格。可使用 `DEVDESK_E2E_PORT=4329` 避免占用日常开发端口。HTTP standalone 检查会将二进制复制到临时空目录，验证运行不依赖源码。
+入口执行 Permission/出厂/架构检查、CI 依赖门禁的离线测试、风格/类型/Web 构建、Rust、debug/release 正式 Host HTTP/数据集/环境准备与 Chromium。浏览器测试位于 `tests/browser/`，直接运行正式 `devdesk-host`、`web/dist/core` 与 `target/web/software-development.zip`；Playwright 截图和报告写入 `target/web/test-results/`。接入浏览器用例使用逐测试独立 Host，避免运行准备状态污染其他规格。可使用 `DEVDESK_E2E_PORT=4329` 避免占用日常开发端口。HTTP standalone 检查会将二进制复制到临时空目录，验证运行不依赖源码。
 
 工作流专项：
 
 ```bash
-cargo test -p devdesk-adapters --features test-fixtures,fixture-catalog --test configured_workflows --test conversations --test schema_contracts --locked
-npm --prefix web run build:fixture
-cargo build --locked -p devdesk-host --features fixture-catalog --target-dir target/fixtures
+cargo test -p devdesk-adapters --features test-fixtures --test configured_workflows --test conversations --test schema_contracts --locked
+npm --prefix web run build:core
+python3 plugins/software-development/build.py target/web/software-development.zip
+cargo build --locked -p devdesk-host
 DEVDESK_E2E_PORT=4329 npm --prefix web run test:e2e
 ```
 
@@ -66,7 +67,7 @@ python3 tests/performance/configuration_loading.py --test-binary target/debug/de
 # release 使用 cargo test --release --no-run 产生的测试二进制。
 # 优化后 RPC 采样增加 --assert-configuration-isolation，检查完整快照与事务次数为零。
 node --test tests/entrypoints/configuration_query_cache.mjs
-cargo test -p devdesk-adapters --features test-fixtures,fixture-catalog --test configuration_catalog configuration_source_scaling -- --ignored --exact --nocapture
+cargo test -p devdesk-adapters --features test-fixtures --test configuration_catalog configuration_source_scaling -- --ignored --exact --nocapture
 ```
 
 ## 工作台与存储性能
@@ -103,7 +104,7 @@ GitHub request 的 repository/number 必须指定已存在的验收 PR；测试�
 DSH 原生 SDK 夹具使用不可变镜像和禁外网容器内的本地端点，不调用真实模型：
 
 ```bash
-DEVDESK_DSH_MOCK_IMAGE=sha256:… cargo test -p devdesk-adapters --features test-fixtures,fixture-catalog --test model_providers pinned_dsh_uses_local_fixture_streams_tools_and_native_resume --locked -- --ignored
+DEVDESK_DSH_MOCK_IMAGE=sha256:… cargo test -p devdesk-adapters --features test-fixtures --test model_providers pinned_dsh_uses_local_fixture_streams_tools_and_native_resume --locked -- --ignored
 ```
 
 `tests/live/probe_workflow_workbench.py` 使用当前配置与真实执行器，在专用 GitHub 测试仓库中创建或继续运行。它不按固定业务节点推导行为。需预先配置相应 Agent；可传入精确绑定、输入及补充文本。人工确认默认保留等待，显式 `--confirm` 才确认当前版本，永远不自动覆盖失败完成条件。该入口会调用实际模型和修改测试仓库，只能显式执行；历史 v3 验收报告不代表 v4 已通过同样的原生工程验收。
@@ -153,13 +154,13 @@ Workflow 执行性能的显式组件入口为 `crates/adapters/tests/workflow_pe
 
 ## 工作流读取与审批观察专项
 
-`python3 -m unittest discover -s tests/live -p test_workflow_observer.py` 覆盖精简版和子流程探针审批请求先保存后检查、诊断失败继续观察、重启端口变化和原件不可覆盖、两类材料联合覆盖、确切版本及只读观察。生产命令合同另由 `configured_workflows` 中的 `human_interaction_uses_production_union_and_exact_execution_context` 验证；单独运行适配器测试时加 `--features test-fixtures,fixture-catalog`。这些入口不调用模型或推进真实 Feature。
+`python3 -m unittest discover -s tests/live -p test_workflow_observer.py` 覆盖精简版和子流程探针审批请求先保存后检查、诊断失败继续观察、重启端口变化和原件不可覆盖、两类材料联合覆盖、确切版本及只读观察。生产命令合同另由 `configured_workflows` 中的 `human_interaction_uses_production_union_and_exact_execution_context` 验证；单独运行适配器测试时加 `--features test-fixtures`。这些入口不调用模型或推进真实 Feature。
 
 `tests/performance/workflow_reads.py --test-binary <release测试入口> --dataset <专用兼容备份> --output <新证据目录> --samples 200` 通过关闭调度的实际 HTTP 服务测 control、状态页及执行详情，保留逐请求错误、bytes、内容摘要和 trace 关联。结果只用于本机定位，不等于原生往返或正式容量。`joint_frontends.py --browser` 的 1/2 页面诊断支持混合读、写和导航，较高并发仍分别记录动作数和真实 RPC；导航取消只对已观测到的只读请求单列，修改失败不豁免。
 
 `joint_frontends.py` 的本机协议模式可用 `--scale 1 --projects 10 --seconds 120 --renew --trace --sse-configuration --sse-reconnect --reconnecting-clients 10`，让 10 个客户端各重连 10 次，剩余客户端维持连接。输出 `sse-reconnections.json` 记录重连游标、收到首条消息和读回项目状态的时延。
 
-`DEVDESK_STORAGE_PROFILE_OUTPUT=/tmp/全新目录 cargo test --release --locked -p devdesk-adapters --features test-fixtures,fixture-catalog --test workflow_storage_scaling workflow_storage_growth_profile -- --ignored --exact --nocapture` 创建四个隔离数据集，分别测冷实例数、当前 DAG 及真实历史尝试的十倍增长；每项预热另存、30 个组件样本，保存版本回读、WAL/checkpoint、进程 I/O 及完整性结果。只测空正文 Control 和可信单步骤存储 patch，没有模型、外部 writer 或业务并发，不代表业务延迟、真实执行或容量通过。使用归档二进制时把构建与采样分开。
+`DEVDESK_STORAGE_PROFILE_OUTPUT=/tmp/全新目录 cargo test --release --locked -p devdesk-adapters --features test-fixtures --test workflow_storage_scaling workflow_storage_growth_profile -- --ignored --exact --nocapture` 创建四个隔离数据集，分别测冷实例数、当前 DAG 及真实历史尝试的十倍增长；每项预热另存、30 个组件样本，保存版本回读、WAL/checkpoint、进程 I/O 及完整性结果。只测空正文 Control 和可信单步骤存储 patch，没有模型、外部 writer 或业务并发，不代表业务延迟、真实执行或容量通过。使用归档二进制时把构建与采样分开。
 
 预算专项在 `configured_workflows` 中用可控 UTC/单调时钟、真实 SQLite 验证显式 time_limits v1 的 Human 截止、签署/补充输入、技术重试/重启、时钟倒退及计划采用；缺省旧预算的序列化由 schema_contracts 验证。新项目基线为 62，支持显式迁移 60 和 61。旧 59 数据集拒绝测试核对原文件字节未改写。
 

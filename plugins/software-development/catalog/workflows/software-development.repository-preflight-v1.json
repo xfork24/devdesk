@@ -9,7 +9,8 @@
     "stages": [
       {
         "key": "prepare",
-        "name": "Prepare"
+        "name": "Prepare",
+        "description": "准备仓库上下文并识别项目测试入口。"
       }
     ],
     "inputs": {

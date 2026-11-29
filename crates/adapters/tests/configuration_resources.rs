@@ -50,7 +50,7 @@ fn command(e: &Engine, method: &str, target: Option<&str>, mut payload: Value) -
                 .and_then(|r| reference_value(&r.refs, "role_ref").as_str())
                 .and_then(|id| state.configuration(id).ok())
                 .map(|r| r.definition_id.clone())
-                .unwrap_or_else(|| format!("builtin-role-{role}"));
+                .unwrap_or_else(|| format!("software-development.role-{role}"));
             bindings.insert(key, agent.clone());
         }
         payload.as_object_mut().unwrap().remove("agent_refs");
@@ -199,7 +199,7 @@ fn defaults_pin_exact_revisions_without_discarding_published_history() {
         ("harness.revise", initial["harness_ref"].as_str().unwrap()),
         (
             "agent.revise",
-            initial["role_agent_bindings"]["builtin-role-analyst:1"]
+            initial["role_agent_bindings"]["software-development.role-analyst:1"]
                 .as_str()
                 .unwrap(),
         ),
@@ -220,7 +220,7 @@ fn defaults_pin_exact_revisions_without_discarding_published_history() {
         let chosen = match method {
             "model.revise" => &defaults["model_ref"],
             "harness.revise" => &defaults["harness_ref"],
-            _ => &defaults["role_agent_bindings"]["builtin-role-analyst:1"],
+            _ => &defaults["role_agent_bindings"]["software-development.role-analyst:1"],
         };
         assert_eq!(chosen, &json!(id));
         assert_ne!(chosen, &revision["id"]);
@@ -430,7 +430,7 @@ fn delivery_reuses_the_same_pinned_spec_for_producers_and_consumers() {
         json!({"name":"Shared document norm v2","data":{"schema_version":3,"body":"An explicitly adopted future norm","checks":[]}}),
     )
     .unwrap();
-    let draft = command(&e, "workflow.create", None, json!({"name":"Document flow","document":{"schema_version":6,"stages":[{"key":"work","name":"Work","default_role_ref":"builtin-role-analyst:1"}],"steps":[
+    let draft = command(&e, "workflow.create", None, json!({"name":"Document flow","document":{"schema_version":6,"stages":[{"key":"work","name":"Work","default_role_ref":"software-development.role-analyst:1"}],"steps":[
         {"key":"produce","name":"Produce","stage":"work","executor":{"type":"agent"},"task_instructions":"Write the document","outputs":{"document":{"delivery_ref":delivery["id"]}}},
         {"key":"consume","name":"Consume","stage":"work","executor":{"type":"agent"},"task_instructions":"Read the document","dependencies":["produce"],"inputs":{"document":{"type":"source","source":{"step":"produce","port":"document"}}}}
     ]}})).unwrap();
@@ -467,15 +467,12 @@ fn detailed_delivery_catalog_has_content_standards_and_real_diff_ports() {
         .filter(|r| r.r#type == "delivery_type" && r.id != "fixture-delivery-object:1")
         .collect();
     let manifest: Value = serde_json::from_str(include_str!(
-        "../../../tests/fixtures/configuration/engineering-catalog.json"
+        "../../../plugins/software-development/catalog/manifest.json"
     ))
     .unwrap();
     assert_eq!(
         deliveries.len(),
-        manifest["manifest.json"]["types"]["delivery_type"]
-            .as_array()
-            .unwrap()
-            .len()
+        manifest["types"]["delivery_type"].as_array().unwrap().len()
     );
     for delivery in &deliveries {
         state
@@ -636,7 +633,7 @@ fn dsh_stacks_publish_recommended_models_and_manager_tool_parity() {
     let defaults = e.configuration_defaults(None).unwrap();
     let codex_manager = state
         .resolve_agent(
-            defaults["role_agent_bindings"]["builtin-role-project-manager:1"]
+            defaults["role_agent_bindings"]["software-development.role-project-manager:1"]
                 .as_str()
                 .unwrap(),
         )
@@ -659,7 +656,7 @@ fn dsh_stacks_publish_recommended_models_and_manager_tool_parity() {
             "reviewer",
             "project-manager",
         ] {
-            let identity = format!("builtin-agent-{vendor}-{role}");
+            let identity = format!("software-development.agent-{vendor}-{role}");
             let agent = state
                 .governance
                 .iter()
@@ -680,7 +677,7 @@ fn dsh_stacks_publish_recommended_models_and_manager_tool_parity() {
                 composition
                     .skills
                     .iter()
-                    .any(|id| id == "builtin-skill-deliverable-validation:1"),
+                    .any(|id| id == "software-development.skill-deliverable-validation:1"),
                 "{vendor}/{role} lacks Deliverable Validation"
             );
             if role == "tester" {
@@ -688,14 +685,14 @@ fn dsh_stacks_publish_recommended_models_and_manager_tool_parity() {
                     composition
                         .skills
                         .iter()
-                        .any(|id| id == "builtin-skill-release-verification:3"),
+                        .any(|id| id == "software-development.skill-release-verification:3"),
                     "{vendor}/{role} lacks Release Verification"
                 );
             }
             if role == "reviewer" {
                 for skill in [
-                    "builtin-skill-code-review:1",
-                    "builtin-skill-independent-review:3",
+                    "software-development.skill-code-review:1",
+                    "software-development.skill-independent-review:3",
                 ] {
                     assert!(
                         composition.skills.iter().any(|id| id == skill),
@@ -705,9 +702,9 @@ fn dsh_stacks_publish_recommended_models_and_manager_tool_parity() {
             }
             if role == "project-manager" {
                 for skill in [
-                    "builtin-skill-project-operations:1",
-                    "builtin-skill-workflow-coordination:1",
-                    "builtin-skill-workflow-orchestration:6",
+                    "software-development.skill-project-operations:1",
+                    "software-development.skill-workflow-coordination:1",
+                    "software-development.skill-workflow-orchestration:6",
                 ] {
                     assert!(
                         composition.skills.iter().any(|id| id == skill),
@@ -723,7 +720,7 @@ fn dsh_stacks_publish_recommended_models_and_manager_tool_parity() {
             "builtin-model-glm-5-3:1"
         };
         let default = state
-            .configuration(&format!("builtin-capability-{vendor}-dsh:4"))
+            .configuration(&format!("software-development.capability-{vendor}-dsh:4"))
             .unwrap();
         assert_eq!(default.refs["model_ref"], json!(model_id));
     }
@@ -732,7 +729,7 @@ fn dsh_stacks_publish_recommended_models_and_manager_tool_parity() {
         assert!(
             composition
                 .skills
-                .contains(&"builtin-skill-engineering-context:4".to_string()),
+                .contains(&"software-development.skill-engineering-context:4".to_string()),
             "{vendor}/{role}"
         );
     }
@@ -743,7 +740,7 @@ fn dsh_stacks_publish_recommended_models_and_manager_tool_parity() {
     assert!(
         analyst
             .skills
-            .contains(&"builtin-skill-requirements-analysis:1".to_string())
+            .contains(&"software-development.skill-requirements-analysis:1".to_string())
     );
 }
 
@@ -767,7 +764,7 @@ fn only_project_manager_roles_can_be_selected_for_project_orchestration() {
         json!({
             "workflow_ref": defaults["workflow_ref"],
             "role_agent_bindings": defaults["role_agent_bindings"],
-            "orchestrator_role_ref": "builtin-role-analyst:1",
+            "orchestrator_role_ref": "software-development.role-analyst:1",
         }),
     )
     .unwrap_err();
@@ -942,7 +939,8 @@ fn dsh_agents_cannot_be_bound_as_the_orchestrator() {
     let defaults = e.configuration_defaults(Some(project_id)).unwrap();
     // Binding the PM role to a dsh agent while designating it the orchestrator is rejected.
     let mut bindings = defaults["role_agent_bindings"].clone();
-    bindings["builtin-role-project-manager:1"] = json!("builtin-agent-minimax-project-manager:11");
+    bindings["software-development.role-project-manager:1"] =
+        json!("software-development.agent-minimax-project-manager:11");
     let error = command(
         &e,
         "project.configuration.update",
@@ -950,7 +948,7 @@ fn dsh_agents_cannot_be_bound_as_the_orchestrator() {
         json!({
             "workflow_ref": defaults["workflow_ref"],
             "role_agent_bindings": bindings,
-            "orchestrator_role_ref": "builtin-role-project-manager:1",
+            "orchestrator_role_ref": "software-development.role-project-manager:1",
         }),
     )
     .unwrap_err();
@@ -960,7 +958,8 @@ fn dsh_agents_cannot_be_bound_as_the_orchestrator() {
     );
     // Sharing the required method still does not grant the default workflow's tools.
     let mut workers = defaults["role_agent_bindings"].clone();
-    workers["builtin-role-analyst:1"] = json!("builtin-agent-glm-analyst:6");
+    workers["software-development.role-analyst:1"] =
+        json!("software-development.agent-glm-analyst:6");
     let boundary = command(
         &e,
         "project.configuration.update",
@@ -997,8 +996,8 @@ fn dsh_workers_compile_custom_workflows_without_platform_tool_grants() {
         &e,
         "workflow.create",
         None,
-        json!({"name":"Dsh worker flow","document":{"schema_version":6,"stages":[{"key":"work","name":"Work","default_role_ref":"builtin-role-analyst:1"}],"steps":[
-            {"key":"draft","name":"Draft","stage":"work","executor":{"type":"agent"},"task_instructions":"Write the document","outputs":{"document":{"delivery_ref":"builtin-delivery-review:4"}}}
+        json!({"name":"Dsh worker flow","document":{"schema_version":6,"stages":[{"key":"work","name":"Work","default_role_ref":"software-development.role-analyst:1"}],"steps":[
+            {"key":"draft","name":"Draft","stage":"work","executor":{"type":"agent"},"task_instructions":"Write the document","outputs":{"document":{"delivery_ref":"software-development.delivery-review:4"}}}
         ]}}),
     )
     .unwrap();
@@ -1009,7 +1008,8 @@ fn dsh_workers_compile_custom_workflows_without_platform_tool_grants() {
     // platform-tool grants; the factory flows are the codex-bound ones, not the mechanism.
     let mut bindings =
         e.configuration_defaults(Some(project_id)).unwrap()["role_agent_bindings"].clone();
-    bindings["builtin-role-analyst:1"] = json!("builtin-agent-glm-analyst:6");
+    bindings["software-development.role-analyst:1"] =
+        json!("software-development.agent-glm-analyst:6");
     let saved = command(
         &e,
         "project.configuration.update",
@@ -1022,8 +1022,8 @@ fn dsh_workers_compile_custom_workflows_without_platform_tool_grants() {
     )
     .unwrap();
     assert_eq!(
-        saved["data"]["role_agent_bindings"]["builtin-role-analyst:1"],
-        json!("builtin-agent-glm-analyst:6")
+        saved["data"]["role_agent_bindings"]["software-development.role-analyst:1"],
+        json!("software-development.agent-glm-analyst:6")
     );
 }
 
