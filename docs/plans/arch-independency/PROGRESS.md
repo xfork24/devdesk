@@ -90,6 +90,7 @@ P2 的 17 个工作项中 9 个已提交，测试改造与 `App` 双模式删除
    - `kernel/kernel-connection.spec.ts` 3 例：按 Web Core 外壳重写（“设置”是核心页 `view=settings`，没有 `tab` 参数）。
    - URL 字面量缺 `view=`（`feature-human-confirmation`）；`project_required`、`默认配置已准备好` 提示、`Skill 修订不存在`、`流程已发布`、`workflow-read-isolation` 与 `workspace-refresh` 的事件刷新类用例待逐个核对。
    - 判定原则：用例假设只对单体成立就改用例；正式制品上的真实缺陷就改产品并记录。
+   - 随 spec 移动断开的 6 处文档链接（`check-docs.py` 报出：`web-integration.md`、`http-and-security.md`、`workflow-changes.md`）在 T-3 提交前修正。
 3. **W-7c**：`plugins/software-development/web/src/App.tsx` 删除单体分支（`domain` 必填；去掉自己的项目选择器、`WorkbenchLayout`、`project.open_github`、认证与数据集屏幕、独立 `EventSource`）；`/capabilities`、`/shutdown` 这类生命周期请求经上下文由核心提供，页面不再直接 `fetch`；SDK 提供 ESLint 配置（import 边界、入口形态、禁止 `location`/`fetch`）并接入 `check-style.sh`。领域仍直接读写 `location` 管理 URL 参数，契约 W5 的“只经 `route`”尚未实现，若本轮不做须登记到 PLAN 第 7 节。
 4. **T-4**：删除 `tests/fixtures/workbench/*`、`build:fixture`，`check.sh` 与 `e2e.yml` 改为构建正式 Host（debug 与 release）+ 正式 Web Core + ZIP；浏览器套件 debug、release 各跑一遍。
 5. **T-2/T-5/T-6**：`http_contract.py` 在激活夹具包时需要 worker（测试的 PATH 里是假的 `docker`，报 `domain_worker_failed`）；`runtime_preparation.py` 改到正式 Host；移除 `fixture-catalog` feature（`crates/adapters/build.rs`、两个 `Cargo.toml`、`crates/adapters/src/tests.rs` 的报告器、`check.sh`、`e2e.yml`、`native_acceptance.py`、`AGENT.md`、`tests/README.md`）；Rust 测试需要的工程内容改由夹具领域包提供（`tests/support/defaults.rs`）；最小领域包夹具构建器改用 `devdesk-domain`。
