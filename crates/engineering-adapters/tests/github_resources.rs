@@ -1,6 +1,6 @@
-use devdesk_adapters::github::GitHubPullRequests;
 use devdesk_core::ports::PullRequests;
 use devdesk_domain::PullRequestRequest;
+use devdesk_engineering_adapters::github::GitHubPullRequests;
 
 #[test]
 #[ignore = "requires an explicit existing dedicated acceptance PR request and real gh credentials"]

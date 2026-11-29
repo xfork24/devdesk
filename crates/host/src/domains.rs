@@ -124,10 +124,10 @@ pub(super) fn dispatch(app: &App, name: &str, params: Value) -> devdesk_domain::
     };
     match name {
         "query.core.git.head" => {
-            return devdesk_adapters::git::local_git(&params, false);
+            return devdesk_engineering_adapters::git::local_git(&params, false);
         }
         "query.core.git.diff" => {
-            return devdesk_adapters::git::local_git(&params, true);
+            return devdesk_engineering_adapters::git::local_git(&params, true);
         }
         _ => {}
     }

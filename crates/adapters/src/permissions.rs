@@ -116,13 +116,14 @@ pub fn compile_resolved_permissions(
         }
     }
     let acp = provider.traits().tool_transport == ToolTransport::HostMcp;
-    let mut protected_metadata = vec![".git".into(), ".codex".into(), ".agents".into()];
+    let mut harness_protected = vec![".codex", ".agents"];
     if provider == HarnessProvider::Zcode {
-        protected_metadata.extend([".zcode".into(), "zcode.json".into()]);
+        harness_protected.extend([".zcode", "zcode.json"]);
     }
     if provider == HarnessProvider::Mcode {
-        protected_metadata.extend([".minimax".into(), ".mcp.json".into()]);
+        harness_protected.extend([".minimax", ".mcp.json"]);
     }
+    let protected_metadata = devdesk_core::protected_workspace_paths(&harness_protected, None);
     let nested = !acp
         && provider != HarnessProvider::Pi
         && (harness.policy.filesystem != FilesystemPermission::FullAccess

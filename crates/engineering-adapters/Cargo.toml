@@ -1,0 +1,30 @@
+[package]
+name = "devdesk-engineering-adapters"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+devdesk-domain = { path = "../domain" }
+devdesk-core = { path = "../core" }
+devdesk-engineering = { path = "../engineering" }
+devdesk-adapters = { path = "../adapters" }
+serde.workspace = true
+serde_json.workspace = true
+rusqlite = { version = "0.37", features = ["bundled"] }
+sha2 = "0.10"
+fs2 = "0.4"
+uuid.workspace = true
+tempfile = "3"
+chrono = { version = "0.4", default-features = false, features = ["std"] }
+
+[features]
+test-fixtures = ["devdesk-core/test-fixtures", "devdesk-adapters/test-fixtures"]
+
+[dev-dependencies]
+devdesk-core = { path = "../core", features = ["test-fixtures"] }
+devdesk-adapters = { path = "../adapters", features = ["test-fixtures"] }
+rusqlite = { version = "0.37", features = ["bundled"] }
+jsonschema = { version = "0.61", default-features = false }

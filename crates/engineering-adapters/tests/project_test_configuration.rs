@@ -1,6 +1,6 @@
-use devdesk_adapters::CliGit;
 use devdesk_core::{id, ports::Git};
 use devdesk_domain::*;
+use devdesk_engineering_adapters::CliGit;
 use serde_json::json;
 use std::{fs, path::Path, process::Command};
 
@@ -405,7 +405,7 @@ fn software_domain_branch_is_frozen_before_git_writes_and_inspected_without_rese
         writes: AtomicUsize::new(0),
         reads: AtomicUsize::new(0),
     });
-    let mut adapters = devdesk_adapters::execution_adapters(root.path()).unwrap();
+    let mut adapters = devdesk_engineering_adapters::execution_adapters(root.path()).unwrap();
     adapters.git = git_effects.clone();
     let mut engine = Engine::new(
         store.clone(),

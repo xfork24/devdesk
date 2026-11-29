@@ -24,4 +24,4 @@ core 为 Git、测试、交付和接入工具确定执行条件，并检查结�
 
 [manager_publication.rs](../../../crates/core/src/manager_publication.rs) 和 [experience_directory.rs](../../../crates/core/src/experience_directory.rs) 等维护共享目录和查询入口。跨库摘要可以稍后同步，但不能代替来源库的授权与最终提交。
 
-验证入口：[repository_dispatch.rs](../../../crates/adapters/tests/repository_dispatch.rs)、[delivery_acceptance.rs](../../../crates/adapters/tests/delivery_acceptance.rs)、[integration_operations.rs](../../../crates/adapters/tests/integration_operations.rs)、[credential_updates.rs](../../../crates/adapters/tests/credential_updates.rs)。外部实现见[工程适配器](../devdesk-adapters/engineering-resources.md)和[接入适配器](../devdesk-adapters/external-integrations.md)。
+验证入口：[repository_dispatch.rs](../../../crates/adapters/tests/repository_dispatch.rs)、[delivery_acceptance.rs](../../../crates/engineering-adapters/tests/delivery_acceptance.rs)、[integration_operations.rs](../../../crates/adapters/tests/integration_operations.rs)、[credential_updates.rs](../../../crates/adapters/tests/credential_updates.rs)。外部实现见[工程适配器](../devdesk-adapters/engineering-resources.md)和[接入适配器](../devdesk-adapters/external-integrations.md)。

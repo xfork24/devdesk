@@ -353,7 +353,7 @@ impl DockerSandbox {
             },
         })
     }
-    pub(crate) fn for_dataset(root: &Path, data: &Path) -> Result<Self> {
+    pub fn for_dataset(root: &Path, data: &Path) -> Result<Self> {
         let mut sandbox = Self::new(root)?;
         if sandbox.runtime_cache.is_none() {
             sandbox.runtime_cache = Some(crate::storage_maintenance::shared_runtime(data)?);
@@ -1058,25 +1058,29 @@ done"#;
                 ),
             ]);
         }
-        // Git metadata and repository-local runtime config never enter the managed agent view.
+        // Extension-protected and repository-local runtime config never enter the managed agent view.
         // Existing targets also let the inner sandbox mount its protected paths under a read-only work root.
+        let default_protected =
+            devdesk_core::protected_workspace_paths(&[".codex", ".agents"], None);
+        let allowed_protected = devdesk_core::protected_workspace_paths(
+            &[
+                ".codex",
+                ".agents",
+                ".minimax",
+                ".mcp.json",
+                ".zcode",
+                "zcode.json",
+            ],
+            None,
+        );
         let protected = spec
             .permissions
             .as_ref()
             .map(|p| p.isolation.protected_metadata.clone())
-            .unwrap_or_else(|| vec![".git".into(), ".codex".into(), ".agents".into()]);
+            .unwrap_or(default_protected);
         for leaf in protected.iter().map(String::as_str) {
             require(
-                [
-                    ".git",
-                    ".codex",
-                    ".agents",
-                    ".minimax",
-                    ".mcp.json",
-                    ".zcode",
-                    "zcode.json",
-                ]
-                .contains(&leaf),
+                allowed_protected.iter().any(|allowed| allowed == leaf),
                 "受保护元数据路径不合法",
             )?;
             let target = work.join(leaf);
@@ -1163,7 +1167,7 @@ done"#;
             .ok_or_else(|| err("needs_reconciliation", "测试容器已丢失"))?;
         self.logs_for_stopped(operation, &receipt)
     }
-    pub(crate) fn logs_for_stopped(
+    pub fn logs_for_stopped(
         &self,
         operation: &str,
         receipt: &ContainerReceipt,

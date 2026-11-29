@@ -1,0 +1,13 @@
+[package]
+name = "devdesk-engineering"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+devdesk-domain = { path = "../domain" }
+devdesk-core = { path = "../core" }
+serde.workspace = true
+serde_json.workspace = true

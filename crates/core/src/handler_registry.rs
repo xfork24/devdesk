@@ -1,11 +1,46 @@
 //! Dynamic registration of kernel and extension platform handlers, capabilities,
 //! and domain-neutral tool semantics (P4 / M-1 & M-2).
 use crate::extensions::{Hook, ProvidedInput, ProvidedSource};
-use devdesk_domain::{Result, err};
+use devdesk_domain::{GitContext, RepositoryWorktree, Result, err};
+use serde_json::Value;
 use std::{
     collections::{BTreeMap, BTreeSet},
-    sync::{OnceLock, RwLock},
+    path::Path,
+    sync::{Arc, OnceLock, RwLock},
 };
+
+/// Extension-supplied provider for a kernel input declared on a domain handler
+/// (for example `engineering.git.head` or `engineering.git.snapshot`).
+pub trait CoreInputProvider: Send + Sync {
+    fn validate_selection(&self, _selection: &Value) -> Result<()> {
+        Ok(())
+    }
+
+    fn provide(&self, input: &Value, selection: Option<&Value>) -> Result<Value>;
+}
+
+/// Extension-supplied workspace view adapter used by managed Harness sessions and
+/// project storage relocation when a project uses an engineering repository workspace.
+pub trait WorkspaceViewProvider: Send + Sync {
+    fn export_revision(
+        &self,
+        root: &Path,
+        context: &GitContext,
+        revision: &str,
+        work: &Path,
+    ) -> Result<()>;
+
+    fn validate_view(&self, root: &Path, context: &GitContext, revision: &str) -> Result<()>;
+
+    fn repair_relocated_worktrees(
+        &self,
+        host: &Path,
+        old: &Path,
+        new: &Path,
+        repository: &str,
+        relocated: &[RepositoryWorktree],
+    ) -> Result<()>;
+}
 
 /// How the workflow engine reconciles or retries a platform tool step with durable effects.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -509,6 +544,82 @@ pub fn registered_input_provider(group: &str, input: &str) -> Option<ProvidedSou
         .read()
         .unwrap()
         .input_provider(group, input)
+}
+
+static CORE_INPUT_PROVIDERS: OnceLock<RwLock<BTreeMap<String, Arc<dyn CoreInputProvider>>>> =
+    OnceLock::new();
+static WORKSPACE_VIEW_PROVIDER: OnceLock<RwLock<Option<Arc<dyn WorkspaceViewProvider>>>> =
+    OnceLock::new();
+
+fn core_input_providers() -> &'static RwLock<BTreeMap<String, Arc<dyn CoreInputProvider>>> {
+    CORE_INPUT_PROVIDERS.get_or_init(|| RwLock::new(BTreeMap::new()))
+}
+
+fn workspace_view_slot() -> &'static RwLock<Option<Arc<dyn WorkspaceViewProvider>>> {
+    WORKSPACE_VIEW_PROVIDER.get_or_init(|| RwLock::new(None))
+}
+
+/// Registers an extension-supplied core input provider (idempotent per input name).
+pub fn register_core_input_provider(name: &str, provider: Arc<dyn CoreInputProvider>) {
+    core_input_providers()
+        .write()
+        .unwrap()
+        .insert(name.to_owned(), provider);
+}
+
+/// Validates a handler's selection payload for a registered core input.
+pub fn validate_core_input_selection(name: &str, selection: &Value) -> Result<()> {
+    if let Some(provider) = core_input_providers().read().unwrap().get(name).cloned() {
+        return provider.validate_selection(selection);
+    }
+    if registered_core_input_known(name) {
+        if !selection.is_object() {
+            return Err(err(
+                "invalid_domain_package",
+                format!("内核输入 {name} 的选择声明必须是 JSON 对象"),
+            ));
+        }
+        return Ok(());
+    }
+    Err(err(
+        "extension_unavailable",
+        format!("本 Host 未注册内核输入 {name} 的提供者"),
+    ))
+}
+
+/// Resolves a registered extension core input for a domain handler invocation.
+pub fn provide_core_input(name: &str, input: &Value, selection: Option<&Value>) -> Result<Value> {
+    let provider = core_input_providers()
+        .read()
+        .unwrap()
+        .get(name)
+        .cloned()
+        .ok_or_else(|| {
+            err(
+                "extension_unavailable",
+                format!("本 Host 未注册内核输入 {name} 的提供者"),
+            )
+        })?;
+    provider.provide(input, selection)
+}
+
+/// Registers the active workspace view provider (implemented by `devdesk-engineering-adapters`).
+pub fn register_workspace_view_provider(provider: Arc<dyn WorkspaceViewProvider>) {
+    *workspace_view_slot().write().unwrap() = Some(provider);
+}
+
+/// Returns the registered workspace view provider, if an engineering workspace extension is active.
+pub fn workspace_view_provider() -> Result<Arc<dyn WorkspaceViewProvider>> {
+    workspace_view_slot()
+        .read()
+        .unwrap()
+        .clone()
+        .ok_or_else(|| {
+            err(
+                "extension_unavailable",
+                "本 Host 未注册工程工作区视图适配器",
+            )
+        })
 }
 
 pub fn protected_workspace_paths(

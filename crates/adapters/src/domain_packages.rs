@@ -66,7 +66,7 @@ struct Handler {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     core: Option<CoreInput>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    git_snapshot: Option<crate::git::GitSnapshotSelection>,
+    git_snapshot: Option<Value>,
     /// The entities a handler with the `domain.entities` input reads.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     entities: Option<devdesk_core::EntitySelection>,
@@ -450,7 +450,10 @@ impl Package {
             for handler in runtime.handlers.values() {
                 match (&handler.core, &handler.git_snapshot, &handler.entities) {
                     (Some(CoreInput::GitSnapshot), Some(selection), None) => {
-                        selection.validate()?
+                        devdesk_core::validate_core_input_selection(
+                            CoreInput::GitSnapshot.name(),
+                            selection,
+                        )?
                     }
                     (Some(CoreInput::DomainEntities), None, Some(selection)) => {
                         selection.validate()?;
@@ -1331,13 +1334,19 @@ impl DomainPackages {
     ) -> Result<Value> {
         validate_exchange(handler.input_schema.as_ref(), &input)?;
         let core = match handler.core {
-            Some(CoreInput::GitHead) => crate::git::local_git(&input, false)?,
+            Some(CoreInput::GitHead) => {
+                devdesk_core::provide_core_input(CoreInput::GitHead.name(), &input, None)?
+            }
             Some(CoreInput::GitSnapshot) => {
                 let selection = handler
                     .git_snapshot
                     .as_ref()
                     .ok_or_else(|| invalid("Git 快照声明缺失"))?;
-                json!(crate::git::local_git_snapshot(&input, selection)?)
+                devdesk_core::provide_core_input(
+                    CoreInput::GitSnapshot.name(),
+                    &input,
+                    Some(selection),
+                )?
             }
             Some(CoreInput::DomainEntities) => {
                 let selection = handler

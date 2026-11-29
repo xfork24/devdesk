@@ -7,7 +7,7 @@
 | 改动 | 先读什么 | 主要测试入口 |
 |---|---|---|
 | 领域规则或格式 | domain、对应 Schema | domain 内联测试、[schema_contracts](../../crates/adapters/tests/schema_contracts.rs) |
-| 配置发布/编译 | configuration_*、configured_workflows | [configuration_changes](../../crates/adapters/tests/configuration_changes.rs)、[configured_workflows](../../crates/adapters/tests/configured_workflows.rs) |
+| 配置发布/编译 | configuration_*、configured_workflows | [configuration_changes](../../crates/adapters/tests/configuration_changes.rs)、[configured_workflows](../../crates/engineering-adapters/tests/configured_workflows.rs) |
 | 派发/接纳/返工 | workflow_* | [workflows](../../crates/adapters/tests/workflows.rs)、[workflow_resource_concurrency](../../crates/adapters/tests/workflow_resource_concurrency.rs) |
 | 经理/工具权限 | controller_*、platform_* | [manager_workspace](../../crates/adapters/tests/manager_workspace.rs)、[orchestration](../../crates/adapters/tests/orchestration.rs) |
 | SQL 和查询 | resource_commits、专用读模型 | [resource_commits](../../crates/adapters/tests/resource_commits.rs)、[advisory_read_bounds](../../crates/adapters/tests/advisory_read_bounds.rs) |

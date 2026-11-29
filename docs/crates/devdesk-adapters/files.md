@@ -36,14 +36,6 @@
 | [src/experience_directory.rs](../../../crates/adapters/src/experience_directory.rs) | Bounded display metadata from authoritative experience rows. No source view reconstruction, execution history or snapshot body is read here. |
 | [src/experience_index.rs](../../../crates/adapters/src/experience_index.rs) | Read experience metadata and immutable snapshot text without rebuilding execution history. |
 | [src/factory_bundle.rs](../../../crates/adapters/src/factory_bundle.rs) | [适配器工厂与配置装载](factory-and-configuration.md) |
-| [src/git.rs](../../../crates/adapters/src/git.rs) | [Git、测试和 GitHub 适配器](engineering-resources.md) |
-| [src/git_delivery_projection.rs](../../../crates/adapters/src/git_delivery_projection.rs) | [Git、测试和 GitHub 适配器](engineering-resources.md) |
-| [src/git_diff.rs](../../../crates/adapters/src/git_diff.rs) | Compare committed Git objects, bounding patch expansion before reading blobs. Large objects remain addressable by their exact names and object identities. |
-| [src/git_test_configuration.rs](../../../crates/adapters/src/git_test_configuration.rs) | [Git、测试和 GitHub 适配器](engineering-resources.md) |
-| [src/git_workspace_continuation.rs](../../../crates/adapters/src/git_workspace_continuation.rs) | [Git、测试和 GitHub 适配器](engineering-resources.md) |
-| [src/github.rs](../../../crates/adapters/src/github.rs) | [Git、测试和 GitHub 适配器](engineering-resources.md) |
-| [src/github_auth.rs](../../../crates/adapters/src/github_auth.rs) | `SavedCredential`、`GitHubAuthStatus`、`prepare_command` |
-| [src/github_delivery.rs](../../../crates/adapters/src/github_delivery.rs) | [Git、测试和 GitHub 适配器](engineering-resources.md) |
 | [src/global_migration.rs](../../../crates/adapters/src/global_migration.rs) | Explicit offline upgrades for the global database. Keep the dataset lock across the backup and the transaction that replaces the installation table. |
 | [src/harness.rs](../../../crates/adapters/src/harness.rs) | [Harness 协议与 Docker 容器](harness-and-protocols.md) |
 | [src/harness_acp.rs](../../../crates/adapters/src/harness_acp.rs) | ACP v1 client. A native process and its bridge serve exactly one DevDesk Turn. |
@@ -87,7 +79,6 @@
 | [src/standard_reads.rs](../../../crates/adapters/src/standard_reads.rs) | Read adoption records without reconstructing the execution history. |
 | [src/storage_maintenance.rs](../../../crates/adapters/src/storage_maintenance.rs) | Host-owned cache storage. Cached files linked to an idle session are materialized privately before Docker can write to them. |
 | [src/store_changes.rs](../../../crates/adapters/src/store_changes.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md) |
-| [src/tests.rs](../../../crates/adapters/src/tests.rs) | [Git、测试和 GitHub 适配器](engineering-resources.md) |
 | [src/tool_calls.rs](../../../crates/adapters/src/tool_calls.rs) | Select a finite set of native tool rows and restore their exact frozen views. |
 | [src/workflow_details.rs](../../../crates/adapters/src/workflow_details.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md) |
 | [src/workflow_events.rs](../../../crates/adapters/src/workflow_events.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md) |
@@ -101,16 +92,13 @@
 | [tests/agent_capabilities.rs](../../../crates/adapters/tests/agent_capabilities.rs) | `CallingHarness`、`open_session`、`dispatch_turn` |
 | [tests/catalog_commit_cache.rs](../../../crates/adapters/tests/catalog_commit_cache.rs) | [适配器工厂与配置装载](factory-and-configuration.md) |
 | [tests/collection_versions.rs](../../../crates/adapters/tests/collection_versions.rs) | Predicate tokens are maintained by SQLite for every fact writer; no I/O or business lock is acquired by this read-set protection. |
-| [tests/command_tests.rs](../../../crates/adapters/tests/command_tests.rs) | [Git、测试和 GitHub 适配器](engineering-resources.md) |
 | [tests/configuration_catalog.rs](../../../crates/adapters/tests/configuration_catalog.rs) | [适配器工厂与配置装载](factory-and-configuration.md) |
 | [tests/configuration_changes.rs](../../../crates/adapters/tests/configuration_changes.rs) | `engine`、`source`、`spec` |
 | [tests/configuration_resources.rs](../../../crates/adapters/tests/configuration_resources.rs) | `engine`、`project_engine`、`engine_with_store` |
 | [tests/configuration_simplification.rs](../../../crates/adapters/tests/configuration_simplification.rs) | Contracts for Profile-only permissions, owned installation inputs and Workflow scheduling. |
-| [tests/configured_workflows.rs](../../../crates/adapters/tests/configured_workflows.rs) | `engine`、`command`、`publish` |
 | [tests/conversations.rs](../../../crates/adapters/tests/conversations.rs) | `engine`、`pending_startups_reserve_slots_and_cancel_without_sending_input`、`Deferred` |
 | [tests/credential_updates.rs](../../../crates/adapters/tests/credential_updates.rs) | [凭据与权限后端](credentials-and-permissions.md) |
 | [tests/dataset_preflight.rs](../../../crates/adapters/tests/dataset_preflight.rs) | [适配器工厂与配置装载](factory-and-configuration.md) |
-| [tests/delivery_acceptance.rs](../../../crates/adapters/tests/delivery_acceptance.rs) | Explicit local acceptance using the production Git and Docker test adapters. No model, credentials, remote repository, or user dataset is used. |
 | [tests/delivery_migration.rs](../../../crates/adapters/tests/delivery_migration.rs) | Explicit offline migration check against an isolated credential-free copy. |
 | [tests/directory_publication.rs](../../../crates/adapters/tests/directory_publication.rs) | Directory snapshots are derived observations, not authoritative project edits. |
 | [tests/docker_resources.rs](../../../crates/adapters/tests/docker_resources.rs) | [Harness 协议与 Docker 容器](harness-and-protocols.md) |
@@ -118,8 +106,6 @@
 | [tests/experience_directory.rs](../../../crates/adapters/tests/experience_directory.rs) | Derived metadata only; these fixtures do not run a workflow or a worker. |
 | [tests/experience_imports.rs](../../../crates/adapters/tests/experience_imports.rs) | Insert-only history import. Ports are test doubles; no external model is run. |
 | [tests/frozen_history_performance.rs](../../../crates/adapters/tests/frozen_history_performance.rs) | Read-only codec benchmark over an explicitly selected backup, never worker recovery. |
-| [tests/git_resources.rs](../../../crates/adapters/tests/git_resources.rs) | [Git、测试和 GitHub 适配器](engineering-resources.md) |
-| [tests/github_resources.rs](../../../crates/adapters/tests/github_resources.rs) | [Git、测试和 GitHub 适配器](engineering-resources.md) |
 | [tests/governance.rs](../../../crates/adapters/tests/governance.rs) | `engine`、`project_engine`、`engine_with_store` |
 | [tests/integration_operations.rs](../../../crates/adapters/tests/integration_operations.rs) | [HTTP、MCP、OAuth 与 Skill 接入](external-integrations.md) |
 | [tests/manager_workspace.rs](../../../crates/adapters/tests/manager_workspace.rs) | `Scripted`、`next`、`change` |
@@ -131,7 +117,6 @@
 | [tests/project_creation.rs](../../../crates/adapters/tests/project_creation.rs) | Scoped metadata admission only, not directory provisioning or workflow capacity. |
 | [tests/project_reservations.rs](../../../crates/adapters/tests/project_reservations.rs) | Reservation admission only; no Host provisioning or worker is started. |
 | [tests/project_standards.rs](../../../crates/adapters/tests/project_standards.rs) | Project standards are immutable effective graphs, with frozen consumers and durable provenance. |
-| [tests/project_test_configuration.rs](../../../crates/adapters/tests/project_test_configuration.rs) | `git`、`discover`、`missing_repository_and_empty_repository_have_executable_default_recipes` |
 | [tests/project_update_context.rs](../../../crates/adapters/tests/project_update_context.rs) | Isolated finite-use-case checks. The production dispatcher deliberately stays on the old path until every writer sharing Project invariants is migrated. |
 | [tests/publication_retry.rs](../../../crates/adapters/tests/publication_retry.rs) | Opt-in recovery regression on a credential-free COPY of a real failed scene. This fixture controls its offline workflow explicitly; it is not evidence of autonomous manager recovery and must never point at a live dataset. |
 | [tests/read_models.rs](../../../crates/adapters/tests/read_models.rs) | SQL projection fixtures deliberately contain an unreadable historical plan. They do not represent a dispatched worker or a workflow acceptance run. |

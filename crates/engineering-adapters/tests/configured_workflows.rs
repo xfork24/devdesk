@@ -359,7 +359,7 @@ struct RecordingAgent {
     calls: Mutex<Vec<ports::TurnDispatch>>,
     pending: Mutex<HashMap<Id, Vec<ports::ConversationObservation>>>,
     writes: Mutex<Vec<(std::path::PathBuf, String)>>,
-    view_validator: Mutex<Option<Arc<devdesk_adapters::CliGit>>>,
+    view_validator: Mutex<Option<Arc<devdesk_engineering_adapters::CliGit>>>,
 }
 impl RecordingAgent {
     fn scripted_call(
@@ -837,7 +837,7 @@ fn unsealed_work_survives_supplemental_input_and_host_restart_in_the_same_execut
 fn historical_workspace_recovery_preserves_changes_and_unblocks_parent_projection() {
     unsealed_workspace_case(true);
 }
-struct UncheckpointedGit(Arc<devdesk_adapters::CliGit>);
+struct UncheckpointedGit(Arc<devdesk_engineering_adapters::CliGit>);
 impl ports::Git for UncheckpointedGit {
     fn identity(&self) -> String {
         ports::Git::identity(self.0.as_ref())
@@ -938,7 +938,7 @@ fn unsealed_workspace_at_clock(legacy: bool, clock: &std::sync::atomic::AtomicU6
     git(&repo, &["add", "."]);
     git(&repo, &["commit", "-m", "baseline"]);
     let base = git(&repo, &["rev-parse", "HEAD"]);
-    let adapter = Arc::new(devdesk_adapters::CliGit::new(directory.path()).unwrap());
+    let adapter = Arc::new(devdesk_engineering_adapters::CliGit::new(directory.path()).unwrap());
     let feature = id();
     let main = adapter
         .prepare_mainline(&project, "integration-main", &base, &id())
@@ -4669,7 +4669,7 @@ fn actual_git_candidate(
     git(&repo, &["add", "."]);
     git(&repo, &["commit", "-m", "baseline"]);
     let base = git(&repo, &["rev-parse", "HEAD"]);
-    let adapter = Arc::new(devdesk_adapters::CliGit::new(dir.path()).unwrap());
+    let adapter = Arc::new(devdesk_engineering_adapters::CliGit::new(dir.path()).unwrap());
     let feature = id();
     let task = id();
     let main = adapter

@@ -6,8 +6,14 @@ import re
 import subprocess
 
 ROOT = Path(__file__).resolve().parents[2]
-RANKS = {'devdesk-domain': 0, 'devdesk-core': 1, 'devdesk-adapters': 2,
-         'devdesk-host': 3}
+RANKS = {
+    'devdesk-domain': 0,
+    'devdesk-core': 1,
+    'devdesk-engineering': 2,
+    'devdesk-adapters': 2,
+    'devdesk-engineering-adapters': 3,
+    'devdesk-host': 4,
+}
 KERNEL_SOURCE_SUFFIXES = {'.rs', '.toml', '.mjs', '.json'}
 # Kernel code that still names a domain package or a retired factory identity. Each entry
 # is the reason it exists and the rules it is allowed to trip. The list must match exactly:

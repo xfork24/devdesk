@@ -2,15 +2,14 @@
 //! No model, credentials, remote repository, or user dataset is used.
 #[path = "../../../tests/support/runtime.rs"]
 mod runtime;
-use devdesk_adapters::{
-    CliGit, CommandTests, FileArtifacts, SqliteStore, integrations::NativeTools,
-};
+use devdesk_adapters::{FileArtifacts, SqliteStore, integrations::NativeTools};
 use devdesk_core::id;
 use devdesk_core::{
     Command, Engine,
     ports::{Git, TestReporter, TestRequest, Tests, ToolExecutor},
 };
 use devdesk_domain::*;
+use devdesk_engineering_adapters::{CliGit, CommandTests};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::{

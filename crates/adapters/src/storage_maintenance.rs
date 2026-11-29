@@ -143,7 +143,7 @@ pub(crate) fn remove_scratch(path: &Path) -> Result<()> {
     }
 }
 
-pub(crate) fn retire_test(job: &Path) -> Result<()> {
+pub fn retire_test(job: &Path) -> Result<()> {
     reject_symlink(job)?;
     remove_scratch(&job.join("work"))?;
     remove_scratch(&job.join("state"))?;

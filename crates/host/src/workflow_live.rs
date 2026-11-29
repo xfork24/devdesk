@@ -67,7 +67,7 @@ fn actual_git_docker_workflow_handoffs() {
     git(&repo, &["add", "."]);
     git(&repo, &["commit", "-m", "isolated workflow probe input"]);
     let base = git(&repo, &["rev-parse", "HEAD"]);
-    let adapter = CliGit::new(&root).unwrap();
+    let adapter = devdesk_engineering_adapters::CliGit::new(&root).unwrap();
     let work = adapter
         .prepare_mainline(&project, "integration-main", &base, &id())
         .unwrap();

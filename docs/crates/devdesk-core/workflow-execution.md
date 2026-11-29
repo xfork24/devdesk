@@ -32,4 +32,4 @@
 
 ## 验证重点
 
-修改派发或接纳时，覆盖重复请求、过期版本、错误来源、缺失端口、等待输入和迟到结果。相关测试：[workflows.rs](../../../crates/adapters/tests/workflows.rs)、[workflow_resource_concurrency.rs](../../../crates/adapters/tests/workflow_resource_concurrency.rs)、[delivery_acceptance.rs](../../../crates/adapters/tests/delivery_acceptance.rs)。
+修改派发或接纳时，覆盖重复请求、过期版本、错误来源、缺失端口、等待输入和迟到结果。相关测试：[workflows.rs](../../../crates/adapters/tests/workflows.rs)、[workflow_resource_concurrency.rs](../../../crates/adapters/tests/workflow_resource_concurrency.rs)、[delivery_acceptance.rs](../../../crates/engineering-adapters/tests/delivery_acceptance.rs)。

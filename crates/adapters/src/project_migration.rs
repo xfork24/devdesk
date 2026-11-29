@@ -73,8 +73,9 @@ pub(crate) fn relocate(host: &Path, project_id: &str, old: &Path, new: &Path) ->
             .filter(|(old, new)| old.path != new.path)
             .map(|(old, new)| (old.path.as_str(), new.path.as_str()))
             .collect();
-        if path_changed || !moved.is_empty() {
-            git::CliGit::new(host)?.repair_relocated_worktrees(
+        if (path_changed && new_repo.join(".git").exists()) || !moved.is_empty() {
+            devdesk_core::workspace_view_provider()?.repair_relocated_worktrees(
+                host,
                 old,
                 new,
                 &workspace.repository,

@@ -4,13 +4,13 @@
 
 ## Git 工作区
 
-[git.rs](../../../crates/adapters/src/git.rs) 的 CliGit 管理仓库克隆、worktree、快照、提交关系、diff 和 Git 端口操作。`prepare_worktree`、`snapshot_worktree_scoped`、`commit_parents`、`diff` 是重要阅读点。
+[git.rs](../../../crates/engineering-adapters/src/git.rs) 的 CliGit 管理仓库克隆、worktree、快照、提交关系、diff 和 Git 端口操作。`prepare_worktree`、`snapshot_worktree_scoped`、`commit_parents`、`diff` 是重要阅读点。
 
-[repository_contexts.rs](../../../crates/adapters/src/repository_contexts.rs) 处理仓库上下文，[git_workspace_continuation.rs](../../../crates/adapters/src/git_workspace_continuation.rs) 处理工作区继续执行。输入应绑定项目和原版本，不能接受模型任意选择宿主目录。
+[repository_contexts.rs](../../../crates/adapters/src/repository_contexts.rs) 处理仓库上下文，[git_workspace_continuation.rs](../../../crates/engineering-adapters/src/git_workspace_continuation.rs) 处理工作区继续执行。输入应绑定项目和原版本，不能接受模型任意选择宿主目录。
 
 版本推进需要核对候选提交、父提交、diff 和目标是否仍为预期值。命令退出码正常，不足以证明返回的仓库就是原请求的工作区。
 
-[git_diff.rs](../../../crates/adapters/src/git_diff.rs) 在展开补丁前读取完整的 Git 文件清单与对象大小。超过内联预算时保留全部路径和对象身份，返回 `patch_complete: false` 的有界摘要；它不能被当作完整补丁。快照只处理当前仓库的可暂存内容，忽略规则和新增文件大小检查将运行依赖挡在提交前，已跟踪的文件不会被静默删除。
+[git_diff.rs](../../../crates/engineering-adapters/src/git_diff.rs) 在展开补丁前读取完整的 Git 文件清单与对象大小。超过内联预算时保留全部路径和对象身份，返回 `patch_complete: false` 的有界摘要；它不能被当作完整补丁。快照只处理当前仓库的可暂存内容，忽略规则和新增文件大小检查将运行依赖挡在提交前，已跟踪的文件不会被静默删除。
 
 `workspace.checkpoint` 按冻结测试计划中的路径和导出名称创建缺失接口。Node 测试可声明 ESM `.mjs` 或 CommonJS `.cjs`，Python 测试可声明 `.py`。CommonJS 空函数返回解析为 `undefined` 的 Promise，支持使用 `assert.rejects` 核对异步接口。检查点保留已有的接口文件。
 
@@ -20,9 +20,9 @@
 
 ## 真实测试
 
-[tests.rs](../../../crates/adapters/src/tests.rs) 是生产 CommandTests 实现。它在 Docker 中运行 TestRequest 指定的测试，提供 poll、stop、cleanup、inspect/reconcile 等能力。测试报告关联候选版本、环境和实际运行。
+[tests.rs](../../../crates/engineering-adapters/src/tests.rs) 是生产 CommandTests 实现。它在 Docker 中运行 TestRequest 指定的测试，提供 poll、stop、cleanup、inspect/reconcile 等能力。测试报告关联候选版本、环境和实际运行。
 
-[git_test_configuration.rs](../../../crates/adapters/src/git_test_configuration.rs) 读取项目测试配置。测试安装、命令、代码输入和产物都要关联原请求；不能让模型返回一段“测试通过”替代运行结果。
+[git_test_configuration.rs](../../../crates/engineering-adapters/src/git_test_configuration.rs) 读取项目测试配置。测试安装、命令、代码输入和产物都要关联原请求；不能让模型返回一段“测试通过”替代运行结果。
 
 [verify_project_regression.py](../../../tests/live/verify_project_regression.py) 只读核对完整交付：冻结原合同、确切 Human 签核、独立 Red/Green、每个 Task/Feature 的源与合并候选回归、测试文件与 Git 内容一致、PR 合入和目标同步、原生 worker 回收。配置为空、测试跳过或零用例不能算回归通过。`--unassisted` 还拒绝额外维护输入、运行时计划修补和普通签核以外的人工控制；[workflow_benchmark.py](../../../tests/live/workflow_benchmark.py) 仅为满足该条件的已完成流程导出时序、执行、Token 和本地查询样本，不代签或推进流程。
 
@@ -30,7 +30,7 @@
 
 ## 远端交付
 
-[github.rs](../../../crates/adapters/src/github.rs) 的 GitHubPullRequests 实现远端操作，[github_delivery.rs](../../../crates/adapters/src/github_delivery.rs) 处理交付状态和合入，[git_delivery_projection.rs](../../../crates/adapters/src/git_delivery_projection.rs) 处理本地交付结果。
+[github.rs](../../../crates/engineering-adapters/src/github.rs) 的 GitHubPullRequests 实现远端操作，[github_delivery.rs](../../../crates/engineering-adapters/src/github_delivery.rs) 处理交付状态和合入，[git_delivery_projection.rs](../../../crates/engineering-adapters/src/git_delivery_projection.rs) 处理本地交付结果。
 
 合入要核对确切源、目标和试合并结果。无保护目标通过 beforeOid 与 force=false 限定快进；有保护目标遵守 PR 门禁。操作后读取实际提交关系与 tree，不能只因为 PR 存在就报告本次交付完成。
 
@@ -38,4 +38,4 @@
 
 网络中断时远端可能已经发生修改。inspect/reconcile 读取原操作对应的状态，帮助 core 决定如何接纳。已发生的推送不会因取消本地工作流而回滚。
 
-验证入口：[git_resources.rs](../../../crates/adapters/tests/git_resources.rs)、[github_resources.rs](../../../crates/adapters/tests/github_resources.rs)、[command_tests.rs](../../../crates/adapters/tests/command_tests.rs)、[worktree_receipt_concurrency.rs](../../../crates/adapters/tests/worktree_receipt_concurrency.rs)。真实 GitHub 验收需专用仓库和授权，不能从协议夹具推断账号实际可用。
+验证入口：[git_resources.rs](../../../crates/engineering-adapters/tests/git_resources.rs)、[github_resources.rs](../../../crates/engineering-adapters/tests/github_resources.rs)、[command_tests.rs](../../../crates/engineering-adapters/tests/command_tests.rs)、[worktree_receipt_concurrency.rs](../../../crates/adapters/tests/worktree_receipt_concurrency.rs)。真实 GitHub 验收需专用仓库和授权，不能从协议夹具推断账号实际可用。

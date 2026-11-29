@@ -781,6 +781,7 @@ fn scheduler_error_event(error: &Error) -> Option<Value> {
 
 #[tokio::main]
 async fn main() {
+    devdesk_engineering_adapters::register();
     if let Err(e) = run().await {
         eprintln!("DevDesk: {e}");
         std::process::exit(1);

@@ -48,7 +48,7 @@ pub struct Workspace {
     pub global: Arc<GlobalStore>,
     domains: std::sync::OnceLock<Result<Arc<domain_packages::DomainPackages>>>,
     codex_auth: codex_auth::CodexAuthentication,
-    github: github::GitHubPullRequests,
+    github: devdesk_engineering_adapters::github::GitHubPullRequests,
     configuration: Arc<Engine>,
     reset_publication: Mutex<()>,
     pub(super) domain_project_open: Mutex<()>,
@@ -289,7 +289,10 @@ impl Workspace {
     }
 
     pub fn open(root: &Path) -> Result<Arc<Self>> {
-        Self::open_with_adapters(root, execution_adapters(root)?)
+        Self::open_with_adapters(
+            root,
+            devdesk_engineering_adapters::execution_adapters(root)?,
+        )
     }
 
     pub fn open_with_adapters(
@@ -318,9 +321,10 @@ impl Workspace {
             }
         }
         workspace_defaults(&configuration)?;
+        devdesk_engineering_adapters::register();
         let workspace = Arc::new(Self {
             codex_auth: codex_auth::CodexAuthentication::new(root)?,
-            github: github::GitHubPullRequests::new(root)?,
+            github: devdesk_engineering_adapters::github::GitHubPullRequests::new(root)?,
             global,
             domains: Default::default(),
             configuration,
@@ -3529,7 +3533,7 @@ impl Workspace {
             domain_project_open: Mutex::new(()),
             domain_sources_adopted: Mutex::new(None),
             codex_auth: devdesk_adapters::codex_auth::CodexAuthentication::new(root)?,
-            github: github::GitHubPullRequests::new(root)?,
+            github: devdesk_engineering_adapters::github::GitHubPullRequests::new(root)?,
             adapters,
             opened: Mutex::new(opened),
             loading: Default::default(),

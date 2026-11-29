@@ -20,4 +20,4 @@ StepExecutionStatus 区分 queued、running、waiting_input、waiting_confirmati
 
 [workflow_change.rs](../../../crates/domain/src/workflow_change.rs) 表达计划变更，[workflow_failure.rs](../../../crates/domain/src/workflow_failure.rs) 区分失败类别和副作用状态，[workflow_time.rs](../../../crates/domain/src/workflow_time.rs) 支持时间与预算计算。调用方提供时间，domain 不直接读取时钟。
 
-相关验证：本文件内纯规则测试，以及 [configured_workflows.rs](../../../crates/adapters/tests/configured_workflows.rs)、[workflows.rs](../../../crates/adapters/tests/workflows.rs)。执行逻辑见 [core 工作流](../devdesk-core/workflow-execution.md)。
+相关验证：本文件内纯规则测试，以及 [configured_workflows.rs](../../../crates/engineering-adapters/tests/configured_workflows.rs)、[workflows.rs](../../../crates/adapters/tests/workflows.rs)。执行逻辑见 [core 工作流](../devdesk-core/workflow-execution.md)。

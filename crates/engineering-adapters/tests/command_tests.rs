@@ -1,7 +1,8 @@
-use devdesk_adapters::{CliGit, CommandTests, configuration_digest};
+use devdesk_adapters::configuration_digest;
 use devdesk_core::id;
 use devdesk_core::{TestRequest, ports::Tests};
 use devdesk_domain::*;
+use devdesk_engineering_adapters::{CliGit, CommandTests};
 use serde_json::Value;
 use sha2::Digest;
 use std::{
@@ -10,6 +11,7 @@ use std::{
     process::Command,
     time::{Duration, Instant},
 };
+#[path = "../../adapters/tests/support/mod.rs"]
 mod support;
 fn git(p: &Path, args: &[&str]) -> String {
     let r = Command::new("git")

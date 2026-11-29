@@ -16,7 +16,7 @@ mod resource_read_scope;
 mod runtime_queries;
 mod scheduling_read;
 mod standard_reads;
-mod storage_maintenance;
+pub mod storage_maintenance;
 mod store_changes;
 mod tool_calls;
 mod workflow_details;
@@ -53,22 +53,16 @@ pub mod docker;
 pub mod domain_packages;
 pub mod experience;
 mod experience_index;
-pub mod git;
-pub mod github;
-mod github_delivery;
+pub mod harness;
 pub mod integration_oauth;
 pub mod integrations;
+mod jsonl;
+pub mod model_providers;
+mod native_command_output;
 pub mod permission_profiles;
 pub mod permissions;
-pub mod tests;
-pub use tests::CommandTests;
-pub mod harness;
-pub mod model_providers;
-pub use git::CliGit;
-mod jsonl;
-mod native_command_output;
 pub use harness::{CodexHarness, DshHarness, RoutingHarness, RuntimeWorkers};
-mod process;
+pub mod process;
 mod runtime_images;
 pub mod runtime_preparation;
 mod runtime_registry;
@@ -1636,7 +1630,7 @@ impl EngineeringStore for SqliteStore {
         self.fixture_transaction(key, None, action)
     }
 }
-fn reject_symlink(path: &Path) -> Result<()> {
+pub fn reject_symlink(path: &Path) -> Result<()> {
     if let Ok(metadata) = fs::symlink_metadata(path) {
         require(
             !metadata.file_type().is_symlink(),
@@ -1808,17 +1802,6 @@ impl ArtifactStore for FileArtifacts {
             &artifact.sha256,
         )
     }
-}
-
-/// Native execution providers. Construction performs no Docker, GitHub or model calls.
-pub fn execution_adapters(root: &Path) -> Result<ports::ExecutionAdapters> {
-    fs::create_dir_all(root).map_err(storage)?;
-    Ok(ports::ExecutionAdapters {
-        harness: std::sync::Arc::new(RoutingHarness::new(root)?),
-        git: std::sync::Arc::new(CliGit::new(root)?),
-        tests: std::sync::Arc::new(CommandTests::new(root)?),
-        pull_requests: Some(std::sync::Arc::new(github::GitHubPullRequests::new(root)?)),
-    })
 }
 
 /// Test fixture composition for callers constructing a state without a Store.

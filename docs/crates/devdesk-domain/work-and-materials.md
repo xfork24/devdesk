@@ -20,4 +20,4 @@ Artifact 保存身份、类别、来源和内容摘要等元数据。`ArtifactSe
 
 修改输出类型时，应一起核对 Delivery/Spec Schema、core 的输出接纳、出厂定义和显示组件。已有执行仍引用原定义，不能通过修改最新默认偷偷重解释旧产物。
 
-相关验证：[schema_contracts.rs](../../../crates/adapters/tests/schema_contracts.rs)、[delivery_acceptance.rs](../../../crates/adapters/tests/delivery_acceptance.rs)。前者关注格式，后者覆盖交付检查；它们不替代真实模型产出验收。
+相关验证：[schema_contracts.rs](../../../crates/adapters/tests/schema_contracts.rs)、[delivery_acceptance.rs](../../../crates/engineering-adapters/tests/delivery_acceptance.rs)。前者关注格式，后者覆盖交付检查；它们不替代真实模型产出验收。

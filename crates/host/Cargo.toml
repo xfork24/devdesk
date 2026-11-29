@@ -7,7 +7,9 @@ workspace = true
 [dependencies]
 devdesk-domain = { path = "../domain" }
 devdesk-core = { path = "../core" }
+devdesk-engineering = { path = "../engineering" }
 devdesk-adapters = { path = "../adapters", default-features = false }
+devdesk-engineering-adapters = { path = "../engineering-adapters" }
 serde_json.workspace = true
 serde.workspace = true
 axum = "0.8"

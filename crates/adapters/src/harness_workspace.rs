@@ -70,19 +70,20 @@ pub(super) fn prepare(
                     })),
             "代码视图归属不符",
         )?;
-        let git = CliGit::new(root)?;
+        let workspace_view = devdesk_core::workspace_view_provider()?;
         if !writer {
             let parent = metadata.join(format!("view-{}", request.execution.operation_id));
             private_dir(&parent)?;
             let work = parent.join("work");
-            git.export_revision(&view.context, &view.revision, &work)?;
+            workspace_view.export_revision(root, &view.context, &view.revision, &work)?;
             return Ok(work);
         } else {
             require(
                 request.configured_task.is_some(),
                 "工程工作树写入需要 Workflow 步骤的冻结任务与权限范围",
             )?;
-            git.validate_view(&view.context, &view.revision)
+            workspace_view
+                .validate_view(root, &view.context, &view.revision)
                 .map_err(|error| {
                     if error.execution_failure.is_some() {
                         error

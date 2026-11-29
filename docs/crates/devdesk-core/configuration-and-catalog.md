@@ -31,4 +31,4 @@
 
 新增配置类型或引用时同时检查 domain、Schema、发布资源、编译器和界面编辑器。若改变任务正文，检查对应运行身份摘要与恢复语义，避免旧执行悄悄采用新输入。
 
-测试入口：[configuration_catalog.rs](../../../crates/adapters/tests/configuration_catalog.rs)、[configuration_changes.rs](../../../crates/adapters/tests/configuration_changes.rs)、[configured_workflows.rs](../../../crates/adapters/tests/configured_workflows.rs)、[standard_snapshots.rs](../../../crates/adapters/tests/standard_snapshots.rs)。
+测试入口：[configuration_catalog.rs](../../../crates/adapters/tests/configuration_catalog.rs)、[configuration_changes.rs](../../../crates/adapters/tests/configuration_changes.rs)、[configured_workflows.rs](../../../crates/engineering-adapters/tests/configured_workflows.rs)、[standard_snapshots.rs](../../../crates/adapters/tests/standard_snapshots.rs)。

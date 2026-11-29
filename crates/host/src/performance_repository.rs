@@ -1,8 +1,8 @@
 //! Test-only seed of a private local repository from actual Git receipts.
 use super::*;
 use crate::workspace::Workspace as HostWorkspace;
-use devdesk_adapters::CliGit;
 use devdesk_domain::*;
+use devdesk_engineering_adapters::CliGit;
 use std::path::Path;
 
 fn git(path: &Path, args: &[&str]) -> String {

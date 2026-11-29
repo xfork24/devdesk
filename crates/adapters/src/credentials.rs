@@ -108,7 +108,7 @@ impl CredentialVault {
             ),
         })
     }
-    pub(crate) fn github(dataset: &Path) -> Result<Self> {
+    pub fn github(dataset: &Path) -> Result<Self> {
         let dataset = Self::new(dataset)?;
         Ok(Self {
             service: format!(
@@ -117,7 +117,7 @@ impl CredentialVault {
             ),
         })
     }
-    pub(crate) fn write_github(&self, value: &str) -> Result<()> {
+    pub fn write_github(&self, value: &str) -> Result<()> {
         self.write_integration(GITHUB_REFERENCE, value)
             .map_err(|error| {
                 if error.code == "blocked" || error.code == "needs_reconciliation" {
@@ -130,7 +130,7 @@ impl CredentialVault {
                 }
             })
     }
-    pub(crate) fn read_github(&self) -> Result<Option<Vec<u8>>> {
+    pub fn read_github(&self) -> Result<Option<Vec<u8>>> {
         let account = Self::integration_account(GITHUB_REFERENCE)?;
         #[cfg(target_os = "linux")]
         {

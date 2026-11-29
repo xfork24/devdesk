@@ -277,6 +277,35 @@ dependencies = [
 ]
 
 [[package]]
+name = "devdesk-engineering"
+version = "0.6.0"
+dependencies = [
+ "devdesk-core",
+ "devdesk-domain",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "devdesk-engineering-adapters"
+version = "0.6.0"
+dependencies = [
+ "chrono",
+ "devdesk-adapters",
+ "devdesk-core",
+ "devdesk-domain",
+ "devdesk-engineering",
+ "fs2",
+ "jsonschema",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tempfile",
+ "uuid",
+]
+
+[[package]]
 name = "devdesk-host"
 version = "0.6.0"
 dependencies = [
@@ -285,6 +314,8 @@ dependencies = [
  "devdesk-adapters",
  "devdesk-core",
  "devdesk-domain",
+ "devdesk-engineering",
+ "devdesk-engineering-adapters",
  "futures-util",
  "mime_guess",
  "rusqlite",
