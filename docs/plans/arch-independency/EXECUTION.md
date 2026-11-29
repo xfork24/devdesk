@@ -264,3 +264,78 @@
 - **报告器的扩展名规则不再由清单校验负责。** 清单只做通用的有界 UTF-8 文件检查；落地时的文件名一直由测试运行器自己决定。
 - **读取项目的钩子与资源时用 `try_read`。** 与 `configuration_scope` 的做法一致：项目 RPC 可能已经持有一份读锁，切换领域时直接返回 `domain_busy`，不等待嵌套的锁。
 - **单独运行适配器的集成测试需要 `--features test-fixtures,fixture-catalog`。** 只开 `test-fixtures` 时出厂目录不含角色与 Agent，依赖默认绑定的用例会失败。`cargo test --workspace` 通过 Host 的开发依赖带上了这两个 feature，所以完整检查不受影响。这正是 T-6 要消除的耦合。
+
+
+## P2 Web SDK、UI 迁出与测试改造
+
+| 项 | 内容 |
+|---|---|
+| 日期 | 2026-11-28 ~ 2026-11-29 |
+| 分支 | `arch-independency`，独立 git worktree |
+| 结论 | 门禁 2 通过。Web SDK / Kit 双入口、领域 UI 独立迁出与构建、单体模式移除、正式制品全量测试与独立构建演练均已验收通过 |
+
+### 已完成的工作项
+
+| 工作项 | 提交 | 内容 |
+|---|---|---|
+| W-1 | `de719983`、`8c6c6659` | `web/src` 拆分为 `sdk/`、`kit/`、`core/` 三层，ESLint 边界规则升为错误级；记录过渡期两条 domain-to-core 基线 |
+| W-2 | `b2090176` | 构建第二个运行时入口 `assets/devdesk-kit.mjs`（`@devdesk/web-kit`）与对应 `.d.ts`，与 `assets/devdesk-ui.mjs`（`@devdesk/web-sdk`）并列 |
+| W-3 | `a61978ae`、`cf20ca93` | `useDomain()` 补全契约成员（`epoch`、`contribution`、`project`、`route`、`request`、`invoke`、`events`、`navigate`、`shutdown`）；领域页面与核心页面共用同一请求边界与缓存实例；移除 `query.agent_revision`、`project.open_github` 与投影贡献拦截三处特判；领域包不再重复编译 52 个共享模块（ZIP 从 299 KB 降至 171 KB） |
+| W-4 + W-6 | `b46146db` | 提供 `DomainStorageSection`、`DomainProjectActions`、`ProjectSelector`、`CoreLinks` 四个显式插槽组件；删除 `DomainLayout` 中的 DOM 探测与 `MutationObserver`；提取首批 `--devdesk-` 设计令牌写入 `web/src/core/style.css` 与契约第 5 节 |
+| W-7 | `6ebc292f`、`cf20ca93` | 28 个软件开发专有文件迁入 `plugins/software-development/web/src/`，`web-boundaries.json` 清零（0/0）；删除 `plugins/software-development/web/src/App.tsx` 单体模式分支，全部生命周期/路由/事件改走 `useDomain()`（彻底落地契约 W1/W2/W5） |
+| W-8 | `6ebc292f`、`cf20ca93` | 领域 UI 自带 `package.json`、`vite.config.ts`、`tsconfig.json`、`eslint.config.js`；SDK 提供 `@devdesk/domain-sdk/vite`、`@devdesk/domain-sdk/eslint`、`tsconfig.web.json` 与打包进 SDK 制品的 `web/web-sdk.d.ts`、`web/web-kit.d.ts`；`check-style.sh` 纳入软件开发包 lint 与 typecheck；移除 `web/` 下的领域构建配置 |
+| W-9 | `b4807565` | 核心样式表移出领域专有选择器（66.7 KB → 35 KB）；软件开发样式统一带 `sd-` 前缀，`domain.json` 声明 `ui.style_prefix: "sd-"`，内核 `Ui` 结构体与 `devdesk-domain check` 共同校验 |
+| 内核与外壳修正 | `5beb0a08`、`2891371f`、`84449d80` | 全局目录变更 RPC 延迟采用活动领域源并在停用后按视图过滤副本；挂载前隐藏外壳回退导航；修复测试暴露的多处正式制品真实缺陷（见“执行中的发现”） |
+| T-1 + T-2 + T-3 + T-5 | `2891371f` | 35 个浏览器用例（160 条）拆为 `tests/browser/kernel/` 与 `tests/browser/software-development/`，全部改跑正式 Host + 正式 Web Core + 运行时安装 ZIP；6 组 entrypoint 合同测试（含 `--standalone`）迁移到正式 Host；`tests/fixtures/domain-packages/build.py` 改用 `devdesk-domain build` |
+| S-6 | `2891371f` | 更新 `.github/workflows/domain-release.yml` 独立构建作业以覆盖完整领域包 + 领域 UI；本地隔离目录演练通过且产物逐字节一致 |
+| T-4 + T-6 | `cf20ca93`、`c707d173` | 删除 `fixture-catalog` feature、`tests/fixtures/configuration/engineering-catalog.json`、`tests/fixtures/workbench/*` 与 `build:fixture`；`retired-engineering.json` 补齐 6 个历史 `builtin-role-*` 定义实现自包含并保留待 M-4 处理；Rust 适配器与 Host 测试改为加载夹具领域包 `software-development-current.zip`；`check.sh`、`e2e.yml`、`native_acceptance.py`、`AGENT.md`、`tests/README.md` 全面切至正式制品 |
+| D-1 | 本次提交 | 回写 `CONTRACT-web-sdk.md`、`EXECUTION.md`、`PROGRESS.md`、`PLAN.md` |
+
+### 门禁 2 验收结果
+
+在提交 `84449d80`（含 `c707d173` 构建的 debug/release 正式 Host 与 `target/web/software-development.zip`，以及 `84449d80` 构建的正式 `web/dist/core`）上执行完整核验，环境为 macOS arm64、Docker、Rust、Node、`.venv` Python：
+
+| 类别 | 命令 / 范围 | 实际结果 |
+|---|---|---|
+| 边界与静态守卫 | `node scripts/check/check-web-boundaries.mjs` | 通过：`core-to-domain 0, domain-to-core 0` |
+| | `./scripts/check/check-architecture.sh` 与 `python3 tests/entrypoints/test_architecture_checker.py` | 通过；6/6 回归测试通过 |
+| | `./scripts/check/check-defaults.sh` | 通过：`core-v1` 58、`engineering-v1` 8、`software-development-1` 104 |
+| | `./scripts/check/check-permissions.sh` 与 `python3 tests/entrypoints/permission_schema.py` | 通过（6 presets、4 backends、7 immutable files；2/2 通过） |
+| | `python3 scripts/check/check-docs.py` 与 `python3 tests/entrypoints/test_docs_checker.py` | 通过（73 篇文档、8/8 通过） |
+| | `python3 tests/entrypoints/rpc_contract_inventory.py` | 通过（308 条合同、11 条路由） |
+| | `MutationObserver` 与单体模式残留检查 | `web/src/` 中 `MutationObserver` 为 0；`Cargo.toml` / `crates/` / `scripts/` / `.github/` / `web/package.json` 中 `fixture-catalog` / `build:fixture` / `engineering-catalog.json` 均为 0 |
+| 样式与构建 | `./scripts/check/check-style.sh` | 通过：`rustfmt`、`clippy --workspace --all-targets`、核心与软件开发包 ESLint（`--max-warnings 0`）、双 `tsc`、`prettier`、Web Core 正式构建全部通过 |
+| 轻量单测与启动器 | `node --test tests/entrypoints/{ci_workflow_gate,configuration_query_cache,domain_sdk,domain_worker,web_boundaries}.mjs` | 5 组 26/26 通过 |
+| | `python3 -m unittest discover -s tests/live -p 'test_*.py'` | 86/86 通过 |
+| | `tests/entrypoints/host_launcher.py` | 通过（1/1；需在 `SIGHUP` 为 `SIG_DFL` 的进程中运行，见下“执行中的发现”） |
+| Rust 全量工作区测试 | `cargo test --workspace --locked` | 60 个套件，**810 通过，0 失败，39 忽略**（首轮运行至 `tool_integrations` 时 `one_hundred_independent_manual_calls_share_read_only_configuration_guards` 在高并发下偶发一次 SQLite `storage_busy` 中止；立即重跑 `tool_integrations` 37/37 与其余全部套件均 0 失败通过；暂停点曾报告失败的 `workflow_progress` 实测 3/3 通过） |
+| 正式 Host 合同（debug + release） | `lifecycle_contract.py`、`event_tail_contract.py`、`http_contract.py`（debug 常规与 release `--standalone`）、`template_reset.py`、`dataset_protocol.py`、`runtime_preparation.py` | debug 正式 Host 6/6 通过；release 正式 Host 6/6 通过（共 12 组全部通过） |
+| 领域包端到端 | `node tests/entrypoints/domain_packages.mjs target/release/devdesk-host web/dist/core target/web/software-development.zip` | 退出码 0（Docker worker + Playwright + Python 客户端 + 回滚与重启全部通过） |
+| 浏览器全量套件（debug） | `./web/node_modules/.bin/playwright test --config tests/browser/playwright.config.ts --workers=3` | **160 通过，0 失败**（4.4m，35 个 spec 全部在正式 Host + 正式 Web Core + 安装 ZIP 上运行） |
+| 浏览器全量套件（release） | `DEVDESK_E2E_PROFILE=release ./web/node_modules/.bin/playwright test --config tests/browser/playwright.config.ts --workers=3` | **160 通过，0 失败**（3.8m） |
+| S-6 独立构建演练 | `./scripts/release/package.sh sdk` 解压到 `/tmp` 隔离目录 + 仅复制 `plugins/software-development`（不含主仓库 `web/` 与 `crates/`），执行 `eslint`、`tsc`、`python3 build.py` | 全部通过；产出 120 文件、**176,403 字节**，与仓内 `target/web/software-development.zip` 逐字节一致 |
+
+### 执行中的发现（P2 暴露并修复的真实缺陷）
+
+将测试从单体夹具切换到正式制品后，暴露出一批单体时代被掩盖的真实产品缺陷，均已按“真实缺陷修产品”原则修复并纳入回归验证：
+
+1. **全局目录采用范围过宽引发 `catalog_clock` 漂移与 `preview_hash` 不一致**：`dispatch_public_rpc` 最初对所有非 `query.*` RPC 调用 `adopt_domain_sources_globally`，导致页面初始化时的 `runtime.preparation_status`、`settings.update`、`project.create` 也在后台刷新全局目录代次；同时 `configuration.change.preview` 若不同步采用，又会与 `apply` 产生 `preview_hash` 冲突。最终在 `crates/host/src/workspace.rs` 以 `global_catalog_mutation(method)` 精确限定触发范围（包含 `*.preview`，排除 `query.*`、`runtime.*`、`settings.update`、`project.create`、`configuration.templates.reset`），并在 `crates/core/src/configuration_publication.rs` 的 `adopt_domain_sources` 中补充 3 次 `revision_conflict` 重试。
+2. **`observeConfigurationResponse` 初始发现 `data_root` 时误清模型目录状态**：首次响应写入 `identity` 时无条件触发失效，导致初始加载期缓存与错误态抖动。修正为仅在已有 `identity` 发生切换（`if (switching)`）时才失效。
+3. **外壳回退导航与路由同步竞态**：绑定页面的领域贡献在异步挂载完成前短暂露出核心回退导航；`App.tsx` 在 `popstate` 前进导航时反复写回 URL、`load()` 依赖易变的 `domain` 引用引发多余 `query.ui_bootstrap`；跨领域项目切换缺少归属同步隔离。分别在 `DomainWorkbench.tsx`、`workbench-layout.tsx`、`App.tsx` 中修复。
+4. **`AgentCatalog` 异步选行覆写用户草稿**：切换 Harness 页签后，若用户在 `autoSelectFirst` 触发的异步 `loadConfigurationRecord` 返回前修改了表单，`choose` 完成时会覆写用户刚选中的值（在 160 例全量并行跑中暴露）。在 `web/src/kit/AgentCatalog.tsx` 的 `patch` 与名称/范围编辑处补上 `choice.current?.abort()` 后根治。
+5. **`WorkflowManager` 发布提示卸载竞态**：发布工作流后未先释放反馈绑定导致状态提示偶发丢失，调整 `releaseFeedback()` 顺序解决。
+6. **`schemas/rpc.schema.json` 与打包流程定义缺口**：移除 `fixture-catalog` 后，`schema_contracts` 暴露出 `ToolDefinition.oneOf` 缺少 `DomainToolDefinition`（`implementation: "domain"`），以及 `software-development.repository-preflight-v1.json` 的 `prepare` 阶段 `description` 为空字符串。两者已修复并重生成 `software-development-current.zip`。
+7. **全局讨论的经验可见性**：移除单体目录后，`crates/adapters/src/experience.rs` 的 `visible_entries` 误将活动领域下项目产生的经验从 `GLOBAL_DISCUSSION_NAMESPACE` 隐藏。扩展 `domain_packages::experience_domains` 返回活动领域，使全局讨论可见活动领域项目经验且继续隔离非活动领域。
+8. **`host_launcher.py` 的 `SIGHUP` 运行环境注意**：在父进程默认忽略 `SIGHUP`（`SIG_IGN`）的自动化子 Shell 中运行 `tests/entrypoints/host_launcher.py` 会导致 `SIGHUP` 退出测试超时；将子进程 `SIGHUP` 恢复为 `SIG_DFL` 后 1/1 通过。
+
+### 与计划的偏差
+
+1. **契约 W5 路由合规在 P2 完整落地，未留例外**：暂停前曾评估是否将软件开发包直接访问 `location` 登记到 PLAN 第 7 节；最终在 `cf20ca93` 中完整迁完，并通过 `@devdesk/domain-sdk/eslint` 以错误级规则固化禁止 `fetch`/`EventSource`/`location`/`history`。
+2. **`retired-engineering.json` 保留并自包含**：按 `PLAN.md` T-6，仅移除 `engineering-catalog.json` 与 `fixture-catalog`，保留 `retired-engineering.json` 待 P4（M-4）决定去留；为避免依赖已删除的 `engineering-catalog.json`，将 6 个历史 `builtin-role-*` 定义直接收进 `retired-engineering.json`。
+3. **镜像预热步骤与 P0/P1 一致跳过联网拉取**：本地 Docker 已有固定测试镜像，未执行需连接 Docker Hub 的 `prepare_project_test_runtime.py` / `prepare_browser_runtime.py` 在线拉取，其余 `check.sh` 全部检查项均已完整执行。
+
+### 未验证范围
+
+- 未在 GitHub Actions Linux runner 上运行 `.github/workflows/e2e.yml` 与 `.github/workflows/domain-release.yml`（本地已在 macOS 完整复现独立构建作业与全量测试）。
+- 未运行需要真实模型凭据或 GitHub 远端写入的实弹探针（`probe_streamlined_workflow.py`、真实模型交付验收）。
+- 未运行依赖发行版五件套的 `tests/entrypoints/domain_release.mjs`（计划归属 P5 门禁 5）。
