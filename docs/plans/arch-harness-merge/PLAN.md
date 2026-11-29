@@ -3,7 +3,7 @@
 | 项 | 内容 |
 |---|---|
 | 日期 | 2026-11-29 |
-| 状态 | **执行中**（正在 `/Users/hengliu/workspace/devdesk` 的 `main` 分支合入） |
+| 状态 | **已完成**（已于 `/Users/hengliu/workspace/devdesk` 的 `main` 分支完成双分支合入并通过全部合流门禁，详见[执行报告](EXECUTION.md)） |
 | 共同基线 | `main@444ebea8`（`refine README.md`） |
 | 待合入分支 1 | `arch-independency@a8455eea`（领先 `main` 48 次提交；P0–P2 已完成，门禁 0–2 通过） |
 | 待合入分支 2 | `harness-integration@e592a327`（领先 `main` 7 次提交；Pi/mcode/OpenCode/ZCode 五 Harness 接入、全局库 v25、跨 Harness 软件工程 Standard 与模板重置恢复已完成） |
