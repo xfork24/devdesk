@@ -257,6 +257,14 @@ pub enum ConversationObservation {
     },
 }
 
+/// Specification of one entity type declared by an active domain package.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct DomainEntityTypeSpec {
+    pub package_digest: String,
+    pub schema: Value,
+    pub relations: std::collections::BTreeMap<String, crate::DomainRelation>,
+}
+
 /// Validations perform no I/O. Calls are asynchronously dispatched after persistence.
 /// Read-only services furnished by the active domain package for its projects. The port
 /// names no capability of its own: a package binds handlers to the hooks of an extension
@@ -298,6 +306,15 @@ pub trait DomainReader: Send + Sync {
         _collection: &str,
         _key: &str,
     ) -> Result<Option<(String, String)>> {
+        Ok(None)
+    }
+
+    /// Specification of one entity type declared by the active package of `project`.
+    fn entity_type(
+        &self,
+        _project: &str,
+        _type_ref: &str,
+    ) -> Result<Option<DomainEntityTypeSpec>> {
         Ok(None)
     }
 }

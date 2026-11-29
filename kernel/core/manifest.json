@@ -46,6 +46,7 @@
       "tools/builtin-tool-configuration-transfer-status-v2.json",
       "tools/builtin-tool-configuration-usage-v2.json",
       "tools/builtin-tool-dsh-native-v2.json",
+      "tools/builtin-tool-entities-create-v1.json",
       "tools/builtin-tool-materials-capture-v2.json",
       "tools/builtin-tool-project-artifact-read-v2.json",
       "tools/builtin-tool-project-overview-v2.json",

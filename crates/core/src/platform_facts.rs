@@ -479,6 +479,13 @@ impl Engine {
                 "materials.capture" => PlatformAction::Value(
                     json!({"inputs":p,"captured_at":now(),"operation_id":request.execution_id}),
                 ),
+                "entities.create" => {
+                    let (value, reads, changes) =
+                        self.native_platform_entities_create(request, &resources)?;
+                    plan.basis = plan.basis.merge(reads.versions().iter().cloned())?;
+                    plan.changes = changes;
+                    PlatformAction::Value(value)
+                }
                 "spec.lint" => {
                     let (value, reads) = self.native_platform_lint(request, &resources)?;
                     plan.basis = plan.basis.merge(reads.versions().iter().cloned())?;

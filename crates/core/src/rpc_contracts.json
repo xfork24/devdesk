@@ -520,6 +520,15 @@
       ]
     },
     {
+      "method": "entities.create",
+      "access": "platform_mutation",
+      "scope": "explicit",
+      "precondition": "execution_binding",
+      "sites": [
+        "crates/core/src/platform_tools.rs"
+      ]
+    },
+    {
       "method": "execution.retry_cleanup",
       "access": "mutation",
       "scope": "explicit",

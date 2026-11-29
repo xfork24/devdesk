@@ -1,7 +1,11 @@
 //! Domain-owned object data is scoped to its project across package versions.
 use crate::{
-    concurrency::*, governance::record, platform_facts::one, workflow_commits::WorkflowCommit,
-    workflow_resources::version, *,
+    concurrency::*,
+    governance::record,
+    platform_facts::one,
+    workflow_commits::WorkflowCommit,
+    workflow_resources::{WorkflowResources, version},
+    *,
 };
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -310,6 +314,172 @@ impl Engine {
             .project_id()
             .ok_or_else(|| err("invalid_scope", "领域对象需要项目库"))
     }
+
+    pub(crate) fn native_platform_entities_create(
+        &self,
+        request: &PlatformToolRequest,
+        resources: &WorkflowResources,
+    ) -> Result<(Value, ReadSet, Vec<ResourceChange>)> {
+        const MAX_ITEMS: usize = 64;
+        const MAX_DATA_BYTES: usize = 16 * 1024;
+        let project = self.domain_entity_project()?;
+        require(project == request.project_id, "领域对象创建跨项目")?;
+        let live = one(self.store.as_ref(), "project_live", &project)?;
+        require(live.revision == 1, "历史项目只读")?;
+        let items = request.arguments["items"]
+            .as_array()
+            .ok_or_else(|| err("invalid_params", "items 应为数组"))?;
+        require(
+            !items.is_empty() && items.len() <= MAX_ITEMS,
+            "批量创建领域对象数量需在 1 到 64 之间",
+        )?;
+        let domain_reader = self
+            .domain_reader
+            .as_ref()
+            .ok_or_else(|| err("domain_inactive", "领域运行端未启用"))?;
+        let validator = self
+            .tool_executor
+            .as_ref()
+            .ok_or_else(|| err("configuration_required", "缺少领域对象 Schema 校验器"))?;
+        let step_execution_id = request.step_execution_id();
+        let tool_call_id = request
+            .caller
+            .as_ref()
+            .map(|caller| caller.call_id.as_str())
+            .unwrap_or(&request.execution_id);
+
+        let mut reads = ReadSet::new(vec![version(&live)])?;
+        let mut changes = Vec::new();
+        let mut created = Vec::with_capacity(items.len());
+        let mut seen_keys = BTreeSet::new();
+
+        for (index, item) in items.iter().enumerate() {
+            let key = match item.get("key") {
+                None => None,
+                Some(Value::String(k)) if !k.is_empty() && k.len() <= 64 => {
+                    require(seen_keys.insert(k.clone()), "批量创建领域对象的 key 重复")?;
+                    Some(k.clone())
+                }
+                _ => return Err(err("invalid_params", "领域对象 key 需为 1 到 64 字符字符串")),
+            };
+            let type_ref = text(item, "type_ref")?;
+            let data = item
+                .get("data")
+                .filter(|value| value.is_object())
+                .ok_or_else(|| err("invalid_params", "领域对象 data 应为 JSON 对象"))?;
+            require(data.to_string().len() <= MAX_DATA_BYTES, "领域对象数据超出预算")?;
+            let spec = domain_reader
+                .entity_type(&project, &type_ref)?
+                .ok_or_else(|| err("not_found", "活动包未声明此领域对象类型"))?;
+            validator.validate_arguments(&spec.schema, data)?;
+
+            let raw_links = relations(item.get("relations"))?;
+            let expanded_links: Relations = raw_links
+                .into_iter()
+                .map(|(relation_name, targets)| {
+                    let resolved = targets
+                        .into_iter()
+                        .map(|target| {
+                            if target == "$owner" {
+                                request.owner_id.clone()
+                            } else {
+                                target
+                            }
+                        })
+                        .collect();
+                    (relation_name, resolved)
+                })
+                .collect();
+
+            let slot = key
+                .as_deref()
+                .map(|k| format!("key:{k}"))
+                .unwrap_or_else(|| format!("index:{index}"));
+            let id = deterministic_entity_id(
+                self.store.as_ref(),
+                step_execution_id,
+                tool_call_id,
+                &slot,
+            )?;
+            let rel_versions = relation_versions(
+                self.store.as_ref(),
+                &project,
+                &id,
+                &spec.relations,
+                &expanded_links,
+            )?;
+            reads = reads.merge(rel_versions)?;
+
+            let storage_key = domain_entity_key(&project, &id);
+            let existing = one(self.store.as_ref(), "governance", &storage_key)?;
+            let entity = json!({
+                "id": id,
+                "project_id": project,
+                "type_ref": type_ref,
+                "revision": 1,
+                "data": data,
+                "relations": expanded_links,
+                "origin": {
+                    "owner_id": request.owner_id,
+                    "root_id": resources.instance.root_instance_id,
+                    "execution_id": step_execution_id,
+                    "tool_call_id": tool_call_id,
+                },
+            });
+            reads = reads.merge([version(&existing)])?;
+            if let Some(previous) = extract(&existing, &project)? {
+                if previous != entity {
+                    return Err(err(
+                        "revision_conflict",
+                        "目标领域对象 ID 已存在且与本次创建内容不符",
+                    ));
+                }
+            } else {
+                require(existing.revision == 0, "领域对象原记录状态异常")?;
+                let stored = storage_record(&project, &storage_key, &spec.package_digest, &entity, 1)?;
+                changes.push(ResourceChange {
+                    resource: existing.resource,
+                    value: stored.to_storage(),
+                });
+            }
+
+            let mut entry = json!({
+                "id": id,
+                "type_ref": type_ref,
+                "revision": 1,
+            });
+            if let Some(k) = key {
+                entry["key"] = json!(k);
+            }
+            created.push(entry);
+        }
+
+        Ok((json!({"created": created}), reads, changes))
+    }
+}
+
+fn deterministic_entity_id(
+    store: &dyn EngineeringStore,
+    execution_id: &str,
+    tool_call_id: &str,
+    item_slot: &str,
+) -> Result<Id> {
+    let digest = configuration_hash(&(
+        "domain-entity/v5",
+        store.namespace(),
+        store.root(),
+        execution_id,
+        tool_call_id,
+        item_slot,
+    ));
+    let mut bytes = [0u8; 16];
+    for (slot, chunk) in bytes.iter_mut().zip(digest.as_bytes().as_chunks::<2>().0) {
+        let hex = std::str::from_utf8(chunk).map_err(|e| err("storage", e.to_string()))?;
+        *slot = u8::from_str_radix(hex, 16).map_err(|e| err("storage", e.to_string()))?;
+    }
+    bytes[6] = (bytes[6] & 0x0f) | 0x50;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    Ok(uuid::Uuid::from_bytes(bytes).to_string())
 }
 
 /// A page of the project's entities of certain types. Each record is the entity as

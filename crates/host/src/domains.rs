@@ -45,6 +45,14 @@ impl DomainReader for ProjectReader {
     ) -> devdesk_domain::Result<Option<(String, String)>> {
         self.packages.resource(project, group, collection, key)
     }
+
+    fn entity_type(
+        &self,
+        project: &str,
+        type_ref: &str,
+    ) -> devdesk_domain::Result<Option<devdesk_core::ports::DomainEntityTypeSpec>> {
+        self.packages.entity_type(project, type_ref)
+    }
 }
 
 /// Gives a project sources the kernel provides for the extension groups the active package

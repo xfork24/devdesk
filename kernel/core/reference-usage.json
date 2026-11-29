@@ -12,6 +12,7 @@
     "builtin-tool-configuration-transfer-status:2": [],
     "builtin-tool-configuration-usage:2": [],
     "builtin-tool-dsh-native:2": [],
+    "builtin-tool-entities-create:1": [],
     "builtin-tool-materials-capture:2": [],
     "builtin-tool-mcode-native:1": [],
     "builtin-tool-opencode-native:1": [],

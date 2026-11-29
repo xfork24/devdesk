@@ -305,6 +305,10 @@ pub const KERNEL_HANDLERS: &[RegisteredHandler] = &[
         name: "materials.capture",
         semantics: ToolSemantics::read_only(),
     },
+    RegisteredHandler {
+        name: "entities.create",
+        semantics: ToolSemantics::standard(),
+    },
     // Temporary until M-4 replaces tasks.create / tasks.complete with entities.create.
     RegisteredHandler {
         name: "tasks.create",

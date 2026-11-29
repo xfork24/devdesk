@@ -1900,6 +1900,22 @@ impl DomainPackages {
         action(&package.digest)
     }
 
+    pub fn entity_type(
+        &self,
+        project: &str,
+        type_ref: &str,
+    ) -> Result<Option<devdesk_core::ports::DomainEntityTypeSpec>> {
+        let active = self.active.read().unwrap();
+        let package = self.require_project(&active, project)?;
+        Ok(package.entity_types.get(type_ref).map(|entity| {
+            devdesk_core::ports::DomainEntityTypeSpec {
+                package_digest: package.digest.clone(),
+                schema: entity.schema.clone(),
+                relations: entity.relations.clone(),
+            }
+        }))
+    }
+
     pub fn validate_entity(
         &self,
         project: &str,
