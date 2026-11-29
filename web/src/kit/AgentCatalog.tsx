@@ -317,11 +317,13 @@ export function ResourceEditor({
   const projectInstallations = installations.filter(
     (r) => r.key?.provider === data.provider && isProjectRuntimeInstallation(r),
   );
-  const patch = (value: Row) =>
+  const patch = (value: Row) => {
+    choice.current?.abort();
     setDraft((current) => ({
       ...current,
       data: { ...current.data, ...value },
     }));
+  };
   const options = (family: string) => records.filter((r) => r.type === family);
   const select = (
     label: string,
@@ -633,6 +635,7 @@ export function ResourceEditor({
                 value={draft.name}
                 onChange={(e) => {
                   captureFeedback();
+                  choice.current?.abort();
                   return setDraft({ ...draft, name: e.target.value });
                 }}
               />
@@ -644,6 +647,7 @@ export function ResourceEditor({
                 value={draft.scope}
                 onChange={(e) => {
                   captureFeedback();
+                  choice.current?.abort();
                   return setDraft({ ...draft, scope: e.target.value });
                 }}
               >
