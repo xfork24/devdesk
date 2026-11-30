@@ -25,9 +25,9 @@
 
 签名 Host 从发布 tarball 解包运行。领域包安装、版本回滚、崩溃重启、原项目恢复和多 Host 协作检查均通过。新项目成功保存跨 Harness Standard 与 Agent 模式。
 
-五步调度试验的根实例为 `8f852af1-ffb1-2401-7810-d2ff06302386`。Codex 项目经理使用 `gpt-6.2-sol` 提交 `workflow.segment.dispatch`。Pi、OpenCode、mcode、DSH、Pi 依次交付 11、12、13、14、15，各轮确认使用 MiniMax-M3.1-Flash，并由 Host 消费。Host 依据同一经理委托登记 `workflow.complete`，回执 ID 为 `9a1a2611-eddc-998b-50ae-473f8ad3859f`。本机审计记录为 `review/mixed-harness/agent-latest/result.json`。
+五步调度试验的根实例为 `8f852af1-ffb1-2401-7810-d2ff06302386`。Codex 项目经理使用 `gpt-6.2-sol` 提交 `workflow.segment.dispatch`。Pi、OpenCode、mcode、DSH、Pi 依次交付 11、12、13、14、15，各轮确认使用 MiniMax-M3.1-Flash，并由 Host 消费。Host 依据同一经理委托登记 `workflow.complete`，回执 ID 为 `9a1a2611-eddc-998b-50ae-473f8ad3859f`。本机审计记录为 [五步调度审计](../arch-independency/review-evidence/mixed-harness/agent-latest/result.json)。
 
-正式 Feature 的根实例为 `1c78ab8a-0fe4-a5b6-54cf-ffc919309976`。首轮收到 Markdown 围栏中的 PRD，合同按规则拒收。在需求步骤增加 JSON 封套示例后复跑通过。Pi 完成 PRD，DSH 对确切产物完成独立评审并返回 `approve: true`。流程停在 `requirements_review` 的 `waiting_confirmation`，`source_workspace` 仍待执行。复跑记录在 `review/mixed-harness/feature-entry-latest/engineering-workflow.json`。正式 Feature 的后续阶段及其 Task 子流程尚未实跑。
+正式 Feature 的根实例为 `1c78ab8a-0fe4-a5b6-54cf-ffc919309976`。首轮收到 Markdown 围栏中的 PRD，合同按规则拒收。在需求步骤增加 JSON 封套示例后复跑通过。Pi 完成 PRD，DSH 对确切产物完成独立评审并返回 `approve: true`。流程停在 `requirements_review` 的 `waiting_confirmation`，`source_workspace` 仍待执行。复跑记录在 [Feature 入口复跑](../arch-independency/review-evidence/mixed-harness/feature-entry-latest/engineering-workflow.json)。正式 Feature 的后续阶段及其 Task 子流程尚未实跑。
 
 实跑确认 OpenCode 2.4.1 的 Anthropic 路由需要在基础地址保留 `/v1`。适配器现在补齐该路径且避免重复。定向回归、Clippy 和文档检查通过。`cargo test --workspace --locked` 汇总 790 项通过，39 项按仓库原有标记跳过。
 
@@ -37,15 +37,15 @@
 
 0.5.4 将最终交付评审改绑本机 ZCode 3.18.2-48。Host 复用 ACP 和 MCP 接线，以固定版本的 ZCode 进程执行。它使用只读评审工具和独立设置，从 Docker 临时目录读取本轮个人 BYOK 配置。原始 ZCode 发行包只用于本机镜像准备。
 
-签名 Host 下，Codex 使用 `gpt-6.2-sol` 完成真实五步调度，工作模型为 MiniMax-M3.1-Flash。最后一步由 ZCode 执行并通过宿主 MCP 读取 DSH 的确切产物。完成凭证和独立的工具回执保存在 `review/mixed-harness/full-foundation/agent-zcode-mcp/`。
+签名 Host 下，Codex 使用 `gpt-6.2-sol` 完成真实五步调度，工作模型为 MiniMax-M3.1-Flash。最后一步由 ZCode 执行并通过宿主 MCP 读取 DSH 的确切产物。完成凭证和独立的工具回执保存在 [ZCode 宿主 MCP 验收](../arch-independency/review-evidence/mixed-harness/full-foundation/agent-zcode-mcp/)。
 
 在原 `data` 目录，锁定后升级全局库 v24 → v25 和 `devdesk-project-1` 工程库 v61 → v62，保留迁移工具产生的两份旧库。新库与备份均通过 SQLite `quick_check`。按保留自定义配置的入口更新出厂目录，应用原 Profile 并通过 GitHub 连接复用原项目。
 
 正式 Feature 在原项目以 Agent 模式启动。执行前固定仓库的七个 Node 测试文件和本机 jsdom 26.1.0 依赖。Linux arm64 基线共 43 项通过。修正已迁移数据集无法为失效模型凭据重绑的问题，启动前拒绝的凭据检查也记录为尚无运行副作用。Host 允许说明文字后唯一且完整的裸 JSON 或 JSON 围栏，继续按原合同校验输出及证据。
 
-实跑根实例为 `3072b9e7-cfe8-4fc7-c26f-bb9216d05c1d`，Task 子实例为 `2d21157d-cb0b-d35e-cc2e-cea9afb58cdb`。GPT/Codex 派发 Pi 编写 PRD、OpenCode 设计、Codex 拆分单一 Task 及 DSH 独立评审。依次核对冻结的 PRD、设计和 Task 计划及其评审报告，在用户授权下通过原门禁代签。三份批准回执为 `03bddff6-bfc6-0db7-bf8e-17108017718d`、`efec5408-903a-b2a4-1b56-83cba79e8426` 和 `64e29859-0913-a4fb-a8fd-7102f7134c7c`。最终一轮的记录位于 `review/mixed-harness/full-foundation/project-feature-final/`。
+实跑根实例为 `3072b9e7-cfe8-4fc7-c26f-bb9216d05c1d`，Task 子实例为 `2d21157d-cb0b-d35e-cc2e-cea9afb58cdb`。GPT/Codex 派发 Pi 编写 PRD、OpenCode 设计、Codex 拆分单一 Task 及 DSH 独立评审。依次核对冻结的 PRD、设计和 Task 计划及其评审报告，在用户授权下通过原门禁代签。三份批准回执为 `03bddff6-bfc6-0db7-bf8e-17108017718d`、`efec5408-903a-b2a4-1b56-83cba79e8426` 和 `64e29859-0913-a4fb-a8fd-7102f7134c7c`。最终一轮的记录位于 [最终交付记录](../arch-independency/review-evidence/mixed-harness/full-foundation/project-feature-final/)。
 
-DSH 的计划评审工具调用把 Markdown 证据的行号编码成字符串。原合同拒收，评审者保留原核对结论，改用经平台校验的结构化 JSON Pointer，并在报告中记录两份 Markdown 的摘要与对应章节。独立测试作者的容器暴露了按镜像摘要分区的共享缓存接线问题。按实际挂载位置补齐 jsdom 26.1.0 后，以只读源码、断网的 Linux arm64 镜像重跑冻结源码 `e3eedd89f2d5e9271890bb7e79f121f98c4dd076`。正式工作流使用的镜像 `sha256:cfdd13360965d846cf746bf829782d65247e5cb8e986c71271124f908e09673d` 跑完七个文件，43 项通过。基线实测记录在 `review/mixed-harness/full-foundation/baseline-workflow-image-verified/`。
+DSH 的计划评审工具调用把 Markdown 证据的行号编码成字符串。原合同拒收，评审者保留原核对结论，改用经平台校验的结构化 JSON Pointer，并在报告中记录两份 Markdown 的摘要与对应章节。独立测试作者的容器暴露了按镜像摘要分区的共享缓存接线问题。按实际挂载位置补齐 jsdom 26.1.0 后，以只读源码、断网的 Linux arm64 镜像重跑冻结源码 `e3eedd89f2d5e9271890bb7e79f121f98c4dd076`。正式工作流使用的镜像 `sha256:cfdd13360965d846cf746bf829782d65247e5cb8e986c71271124f908e09673d` 跑完七个文件，43 项通过。基线实测记录在 [基线测试审计](../arch-independency/review-evidence/mixed-harness/full-foundation/baseline-workflow-image-verified/audit.json)。
 
 DSH 将独立断言写入 Task 验证目录，预演时修正了切换到英文后重试用例仍期望中文的错误。平台正式 Red 使用冻结快照 `d65562c011f264ab953fa4592a1f1df66030ba9c`。相比源码基线，它只增加这个独立测试文件。运行 `a4498080-27be-40ba-2e23-c07a8f6f5986` 发现 9 项，5 项为旧的中英文空状态触发的业务断言失败，4 项通过。隔离执行返回退出码 1 及停止证明。该回执接纳后才派发 mcode 实现。
 
@@ -63,4 +63,4 @@ Feature 已发布源 `eded7bf8b54adb2559cf1b0a177af56b24fdd589` 和合入候选 
 
 2026-11-28 15:34（北京时间），PR 合入 `main`。GitHub 的合入 SHA、本地主干工作区和已测试候选均为 `494c7bedc61aa1a056567624fc94bfa3d7981c35`。合入后，本地同步遇到 Git 索引时间戳误判。逐字核对工作树和索引仍是冻结旧主干，正常刷新状态后，通过原 merge 执行核对远端回执并完成本地同步。索引误判的源码修复单独验证了文件内容相同且时间戳变化的场景，并确认实际未提交改动仍会阻止同步。[Feature PR #43](https://github.com/xfork24/devdesk-project-1/pull/43)
 
-Feature 和 Task 均完成，项目经理控制器已关闭。`tests/live/audit_domain_delivery.py` 核对 38 次由 Agent 委托派发、四份实际人审、十个已完成的岗位轮次、六份仪表化测试回执及两个 GitHub 合入回执。机器审计见 `review/mixed-harness/full-foundation/project-feature-final/delivery-audit.json`。
+Feature 和 Task 均完成，项目经理控制器已关闭。`tests/live/audit_domain_delivery.py` 核对 38 次由 Agent 委托派发、四份实际人审、十个已完成的岗位轮次、六份仪表化测试回执及两个 GitHub 合入回执。机器审计见 [Feature 与 Task 交付审计](../arch-independency/review-evidence/mixed-harness/full-foundation/project-feature-final/delivery-audit.json)。

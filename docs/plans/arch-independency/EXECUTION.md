@@ -426,3 +426,7 @@ Host 登记的是两个工程扩展组。注册表提供处理器语义与项目
 版本回切在同一协议下使用项目库 v64 与可安装的测试基线。正式包与夹具同版本时，测试仅调整临时 ZIP 的版本，再另行断言 Host 拒绝相同版本的不同内容。
 
 Linux GitHub Actions 的新文件产物暂待远端执行验证。本地制品及验收日志分别保存在 `dist/arch-independency-0.6.0/` 与 `target/arch-independency/`。
+
+## 历史 Harness 验收证据
+
+原本机 `review/` 中由执行报告引用的历史 Harness 结果，随验收文档集中留存。[结果索引](review-evidence/README.md)
