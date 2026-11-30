@@ -81,7 +81,7 @@
 | 工作流与经理 | workflow.*、orchestration.*、manager.* | [控制入口](../../../crates/core/src/workflow_controls.rs) |
 | 执行显示 | query.workflow_progress、query.execution_workspace、query.domain.workflow、query.domain.entities | [读取模型](../../../crates/core/src/read_models.rs) |
 | 历史与工具调用 | query.history、query.events、query.tool_calls、query.artifact | [运行读取](../../../crates/host/src/runtime_reads.rs) |
-| 模型服务与接入 | models.list、integration.*、skill.import_package | [模型目录](../../../crates/host/src/model_providers.rs)、[接入](../../../crates/host/src/integrations.rs) |
+| 模型服务与接入 | `models.list`、`credentials.configure`、`integration.*`、`skill.import_package` | [模型目录](../../../crates/host/src/model_providers.rs)、[凭据入口](../../../crates/host/src/workspace.rs)、[接入](../../../crates/host/src/integrations.rs) |
 
 `query.orchestration` 接受项目及根流程范围。省略 `view` 时返回原完整协作视图。`current` 返回摘要、当前待处理决定和协作信息。`history` 需要 `root_instance_id`，以 `decision_before` 读取下一页，只返回已处理决定及签署与材料摘要。`decision` 需要 `root_instance_id` 和决定 `id`，核对归属后返回原决定和签署意见。历史游标独立于当前视图的待处理项。
 

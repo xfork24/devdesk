@@ -27,6 +27,8 @@
 | `project.resources` | [Inspect Project Resources](../../../kernel/core/tools/builtin-tool-project-resources-v2.json) | 无；仍需运行上下文 |
 | `spec.lint` | [Validate Specification](../../../kernel/core/tools/builtin-tool-spec-lint-v2.json) | `value` |
 
+评审草稿可在 `value` 中传完整 JSON 字符串，行号或字符偏移也可用十进制字符串传入预检。正式输出按冻结的 Delivery 和内容检查合同提交 JSON 对象，使用整数坐标和字符串 JSON Pointer，来源与摘要也要匹配。 [草稿校验实现](../../../crates/core/src/platform_reads.rs)
+
 ## 配置查询与变更
 
 结果及副作用：查询返回定义或使用关系；preview 返回影响；apply/transfer 保存变更。

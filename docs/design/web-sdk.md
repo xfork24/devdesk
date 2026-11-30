@@ -210,7 +210,7 @@ plugins/<id>/web/
 | 导出 | 用途 |
 |---|---|
 | `@devdesk/domain-sdk/vite` | `createDomainConfig()`，生成 Vite 配置：重定向两个入口、设为 external、输出 `workbench.mjs` 与分块 |
-| `@devdesk/domain-sdk/tsconfig.web.json` | 领域 UI 的 TypeScript 基线，自动映射 `@devdesk/web-sdk` 与 `@devdesk/web-kit` 到随 SDK 打包的 `web/sdk/domain-sdk.d.ts`、`web/kit/kit-main.d.ts` |
+| `@devdesk/domain-sdk/tsconfig.web.json` | 领域 UI 的 TypeScript 基线。领域自己的 `tsconfig.json` 把两个共享入口映射到 SDK 制品的 `web/sdk/domain-sdk.d.ts`、`web/kit/kit-main.d.ts` |
 | `@devdesk/domain-sdk/eslint` | `createDomainEslintConfig()`，提供 import 边界（禁 `web/src` 与 `web/dist`）、禁直接调用 `fetch`/`EventSource`/`location`/`history` 及入口仅导出 React 组件（W1/W2/W5）的 ESLint 扁平配置 |
 | `@devdesk/domain-sdk/worker` | 处理器引导模块 |
 | `@devdesk/domain-sdk/schemas/*` | JSON Schema |

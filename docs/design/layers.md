@@ -36,7 +36,7 @@ flowchart TD
     C --> D
 ```
 
-箭头表示生产 Cargo 依赖。domain 不依赖其余应用层；core 不导入 adapters。Web 和其他客户端通过协议访问 Host。领域 ZIP 通过配置和处理器协议接入。Host 注册工程扩展，领域包通过 `requires.extensions` 选择工程能力。
+箭头表示生产 Cargo 依赖。domain 提供共享纯类型，core 定义应用端口，adapters 实现这些端口。Web 和其他客户端通过协议访问 Host。领域 ZIP 通过配置和处理器协议接入。Host 注册工程扩展，领域包通过 `requires.extensions` 选择工程能力。领域 SDK、Web Core 和 ZIP 的构建和运行关系见[制品依赖图](domain-packages.md#构建与运行依赖)。
 
 ## core 如何调用 adapters
 

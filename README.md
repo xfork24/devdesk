@@ -24,7 +24,7 @@ merge receipts, and pauses for the human decisions required by the workflow.
 ---
 
 The Rust **Host** manages workflows, permissions and execution history in local SQLite databases.
-The **Web Core** provides the browser workbench and shared SDK. Both ship independently of
+The **Web Core** provides the browser workbench and the shared front-end runtime. Both ship independently of
 **domain plugins**, which the Host loads from versioned ZIP packages at runtime. Other domains can
 reuse the same orchestration and execution engine by packaging their own entity types, workflows,
 roles, skills and validation rules, with optional runtime handlers and workbench pages. The Host
@@ -38,7 +38,7 @@ can start with an empty dataset and serve non-browser clients over HTTP, JSON-RP
 | **Installable domain packages** | Business configuration, runtime handlers and UI ship as a versioned ZIP with per-file SHA-256; install, activate, switch and uninstall at runtime without rebuilding the host. |
 | **Evidence-based delivery** | Steps produce receipts — workspace checkpoints, real test runs, independent review conclusions, remote source and merge revisions — so completion is verified rather than asserted. |
 | **Autonomous agent orchestration** | The software-development package defaults to `agent` dispatch. `manual` and `rust` are also available, and all three share the dependency, permission, acceptance and completion rules. |
-| **Replaceable agent runtime** | Codex or DSH harnesses run inside Docker sandboxes; models, providers, tools, skills and permission profiles are configuration, not code. |
+| **Replaceable agent runtime** | Codex, DeepSeek Harness (DSH), Pi, OpenCode, mcode and ZCode run in Docker sandboxes. Role bindings select models, tools, skills and permissions. |
 | **One protocol, many clients** | Browser and non-browser clients use HTTP, JSON-RPC 2.0 and SSE. Agents access platform tools through their harness sessions. |
 | **Git delivery with receipts** | Source publish, pull request, protected or unprotected merge and local sync — each confirmed against actual remote state, with unknown outcomes reconciled instead of retried blindly. |
 | **Enforced permissions** | Runtime preparation verifies the required permission backends and blocks execution when a required backend is unavailable. |
@@ -98,6 +98,13 @@ definitions. Activation is a separate action that advances the epoch shared by a
 workbench can have one active domain or run in the empty domain. Switching or deactivating a domain
 checks for in-flight workflows and repository operations awaiting reconciliation. Uninstalling a
 package requires the domain's workflows to stop executing and preserves project data and history.
+
+The root `sdk/domain/` directory produces the **Domain SDK** used to validate and build either
+domain ZIP. Its release combines the Host's capability snapshot with TypeScript declarations
+generated from `web/`. **Web Core** provides the matching `@devdesk/web-sdk` and
+`@devdesk/web-kit` JavaScript modules in the browser. Install the Host, Web Core and your chosen ZIP
+to run a domain workbench. The SDK stays with the build tools, and the two domain ZIPs can be built
+and installed independently. [Build and runtime dependency diagram](docs/design/domain-packages.md#构建与运行依赖)
 
 ### Web SDK and shared React layout
 
@@ -251,8 +258,8 @@ complete engineering acceptance.
 | Docker-native protocol acceptance | Real installation and container protocol and isolation behavior | Paid model inference and real GitHub delivery |
 | Real engineering acceptance | The delivery process on a named model, repository, credential and machine | Other configurations, other platforms, or every capacity requirement |
 
-Root manager orchestration currently requires Codex. DeepSeek Harness (DSH) supports regular
-sessions and step execution. The target of 100 active frontends is tracked in the
+Root manager orchestration currently requires Codex. DSH, Pi, OpenCode, mcode and ZCode support
+regular sessions and authorized workflow steps. The target of 100 active frontends is tracked in the
 [concurrency acceptance contract](docs/plans/single-host-concurrency/ACCEPTANCE.md) and awaits
 formal validation. To upgrade from project schema 63 or older, archive the old data and start 0.6 with a fresh dataset. See the [storage instructions](docs/design/run-binary.md#数据与退出).
 
@@ -326,6 +333,21 @@ docker pull node@sha256:4660b1ca8b28d6d1906fd644abe34b2ed81d15434d26d845ef0aced3
 The full GitHub delivery workflow requires Docker, Git, GitHub CLI, GitHub authorization and a
 working connection to the selected model provider.
 
+To use the **Mixed Harness Software Engineering** Standard, select it and its Feature workflow in
+project settings, choose **Agent dispatch** and apply the role bindings. Codex manages the workflow.
+Pi handles requirements, OpenCode designs, mcode implements, DSH tests and reviews, and ZCode
+reviews the final Feature delivery. Save the MiniMax key separately under each of the five
+worker Harnesses. ZCode builds locally from pinned upstream CLI source on first preparation.
+[Harness setup](docs/design/run-binary.md#模型与运行准备) · [Mixed-Harness delivery](docs/design/engineering-delivery.md#跨-harness-软件工程)
+
+### Run the ecommerce outbound workbench
+
+Import and activate `ecommerce-outbound-0.1.0.zip`, create a shop project by title, then configure
+warehouses, carriers and stock items. Enter an order and start order placement from the queue.
+The resulting sales order starts warehouse operations, and its shipment starts delivery. Use
+the fulfillment workbench to review outputs, supply missing input and confirm the required steps.
+[Ecommerce outbound walkthrough](docs/design/ecommerce-outbound.md)
+
 ### Build from source
 
 The repository pins **Rust 1.99.1** and **Node 24**. The local Python pin is **3.12** and the Rust
@@ -339,7 +361,7 @@ checks in CI use **3.13**. See `rust-toolchain.toml`, `.nvmrc`, `.python-version
 arguments at startup. On macOS, configure a stable signing identity for Keychain access before
 building. See [macOS signing and Keychain](docs/crates/devdesk-adapters/signing-and-keychain.md).
 
-Build each release artifact independently.
+Choose the release targets you need.
 
 ```bash
 ./scripts/release/package.sh host
@@ -351,6 +373,9 @@ Build each release artifact independently.
 
 Output lands in `dist/`, each artifact accompanied by a `.sha256` file. The Host builds on its own,
 without the Node or web build outputs and without the domain sources.
+
+To build a domain outside the repository, extract the Domain SDK and install the domain's UI
+dependencies. [Independent build commands](docs/design/kernel-sdk.md#10-领域包的构建与脚手架)
 
 The Host defaults to the size-optimized profile. Use `host --profile speed` for normal speed
 optimization, or `host --profile symbols` to keep symbols for diagnostics.
@@ -559,9 +584,10 @@ manifest definition, and a per-session available set; those three sets are not t
 
 The core platform tool set includes `workflow.step.dispatch`, `workflow.step.accept`,
 `workflow.outputs.read`, `workflow.inspect`, `workflow.execution.inspect`, `workflow.events.read`,
-`workflow.complete` and `workflow.decision.request`. The software-development package publishes
-additional definitions for configuration, workflow control and engineering delivery. Each harness
-also exposes its own native tools according to the session's permissions.
+`workflow.complete` and `workflow.decision.request`. Core and the engineering extension publish
+their tool definitions in `kernel/core` and `kernel/engineering`. Domain packages adopt those tools
+and can define their own handlers. Each Harness exposes native tools according to the session's
+permissions.
 
 ## Documentation
 
@@ -569,9 +595,11 @@ also exposes its own native tools according to the session's permissions.
 | :--- | :--- |
 | Understand the system and its layers | [System overview](docs/design/overview.md) · [Layers and dependencies](docs/design/layers.md) · [Core concepts](docs/design/domain-model.md) |
 | Install, run and troubleshoot the Host | [Run guide](docs/design/run-binary.md) |
-| Build a domain package or another client | [Domain packages](docs/design/domain-packages.md) · [Kernel SDK](docs/design/kernel-sdk.md) · [Web SDK](docs/design/web-sdk.md) · [RPC reference](docs/design/reference/rpc.md) |
+| Build a domain package or another client | [Artifact dependency diagram](docs/design/domain-packages.md#构建与运行依赖) · [Kernel SDK](docs/design/kernel-sdk.md) · [Web SDK](docs/design/web-sdk.md) · [RPC reference](docs/design/reference/rpc.md) |
 | Configure agents, roles, models and permissions | [Configuration](docs/design/configuration.md) · [Permissions and credentials](docs/design/security.md) |
+| Prepare a Harness and model connection | [Runtime setup](docs/design/run-binary.md#模型与运行准备) · [Harness and model matrix](docs/design/reference/integrations.md#harness-与模型服务) |
 | Follow a workflow from requirement to delivery | [Workflow](docs/design/workflow.md) · [Agent runtime](docs/design/agent-runtime.md) · [Engineering delivery](docs/design/engineering-delivery.md) |
+| Run order fulfillment | [Ecommerce outbound](docs/design/ecommerce-outbound.md) |
 | Understand the client and tool surfaces | [Tools and interfaces](docs/design/interfaces.md) · [Tools and primitives](docs/design/reference/tools-and-primitives.md) |
 | Connect external services | [Integrations](docs/design/reference/integrations.md) · [Data formats](docs/design/reference/contracts.md) |
 | Reason about storage, concurrency and recovery | [Data, concurrency and recovery](docs/design/data-and-recovery.md) |

@@ -4,20 +4,20 @@
 
 ## Harness 与模型服务
 
-| 项目 | 当前方式 | 注意事项 |
+| Harness | 会话协议与工具传输 | 出厂模型连接 |
 |---|---|---|
-| Codex | 官方 OAuth、app-server | 当前声明根工作流编排能力 |
-| DSH | 受管 SDK 会话与工具桥 | 支持普通讨论、步骤工具和根经理编排 |
-| Pi | 受管 RPC 会话与扩展工具桥 | 支持普通讨论和步骤工具。仓库扩展、原生 MCP 与上下文自动发现关闭 |
-| OpenCode、mcode | 受管 ACP v1 会话与宿主 MCP 桥 | 支持普通讨论和有授权的步骤工具。宿主桥要求本地 Docker daemon |
-| DeepSeek | DSH 原生路由，Pi、OpenCode、mcode 的 OpenAI 兼容路由 | 凭据与预算按 Harness 选择 |
-| 智谱国内编程订阅 | OpenAI Chat Completions 兼容端点 | 使用对应订阅配置，不能默换按量端点 |
-| MiniMax 国内订阅 | Anthropic Messages 兼容端点 | 账号、密钥与目录独立 |
-| Ollama | 本机服务的 OpenAI 兼容 API | 默认免密，需指定实际存在的模型与容量 |
+| Codex | app-server，请求和回执通过会话协议 | OpenAI 官方 OAuth。支持根经理编排 |
+| DeepSeek Harness（DSH） | 受管 SDK 会话，请求和回执通过会话协议 | DeepSeek 原生、智谱、MiniMax、Ollama。支持根经理编排 |
+| Pi | 受管 RPC 会话，通过私有扩展的对话消息调用宿主工具 | DeepSeek、智谱、MiniMax、Ollama |
+| OpenCode | 受管 ACP v1，会话工具通过宿主 MCP 桥调用 | DeepSeek、智谱、MiniMax、Ollama |
+| mcode | 受管 ACP v1，会话工具通过宿主 MCP 桥调用 | DeepSeek、智谱、MiniMax、Ollama |
+| ZCode | ZCode app-server，经内置桥转换至公共 ACP 适配，工具走宿主 MCP 桥 | MiniMax M Plan API key。Host 提供固定官方源码的本地 Docker 构建配方 |
 
-DSH、Pi、OpenCode、mcode 分别登记智谱、MiniMax 与 Ollama 路由。保存的凭据和 Ollama 地址按 Harness 隔离。具体端点见[出厂服务商源](../../../kernel/core/model-providers)，驱动转换见 [model_providers.rs](../../../crates/adapters/src/model_providers.rs)。未知模型需要明确容量声明；填写容量不会修改服务端限制。
+DSH、Pi、OpenCode、mcode 和 ZCode 支持普通角色讨论及有授权的工作流步骤。OpenCode、mcode、ZCode 的宿主 MCP 桥要求本地 Docker daemon。Pi 使用受管扩展，关闭对仓库扩展、原生 MCP 与项目上下文的自动发现。具体驱动能力和工具边界见[运行协议](../agent-runtime.md#host-与容器怎样交换消息)。
 
 Model 的 `provider` 选择智谱、MiniMax 等服务商系列。每个 Harness 引用该系列的连接定义，自定义连接可通过 `model_family` 声明共享系列。新执行需要唯一匹配的连接。
+
+连接按所采用的服务商源修订确定。Pi、OpenCode、mcode 的 DeepSeek 使用 OpenAI 兼容路由，智谱国内编程订阅使用对应的 OpenAI Chat Completions 兼容端点，MiniMax 国内订阅使用 Anthropic Messages 兼容端点。保存的凭据和 Ollama 地址按 Harness 隔离。同一 MiniMax key 用于多个 Harness 时，需要逐项保存。未知模型需要明确上下文和输出容量。 [出厂服务商源](../../../kernel/core/model-providers) · [驱动转换](../../../crates/adapters/src/model_providers.rs)
 
 ### 本机 Ollama 与容器
 

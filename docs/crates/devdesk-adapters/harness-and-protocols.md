@@ -16,14 +16,18 @@
 
 | core 操作 | 供应商转换 |
 |---|---|
-| 打开或恢复会话 | Codex `thread/start` 或 `thread/resume`，DSH 会话准备，Pi 固定会话 ID 后读取 `get_state`，OpenCode 与 mcode 使用 ACP `session/new` 或 `session/load` |
-| dispatch_turn | Codex `turn/start`，DSH 与 ACP `session/prompt`，Pi `prompt` |
+| 打开或恢复会话 | Codex `thread/start` 或 `thread/resume`，DSH 会话准备，Pi 固定会话 ID 后读取 `get_state`，OpenCode、mcode 和经桥转换的 ZCode 使用 ACP `session/new` 或 `session/load` |
+| dispatch_turn | Codex `turn/start`，DSH 与 ACP `session/prompt`，Pi `prompt`。ZCode 桥把 ACP 请求转成原生 `session/send` |
 | poll_session | 将通知、响应、交互和终态转换成 ConversationObservation |
-| answer_tool_call | 回复 Codex / DSH 原工具请求、Pi 扩展对话，或 OpenCode / mcode 的 MCP 请求 |
+| answer_tool_call | 回复 Codex / DSH 原工具请求、Pi 扩展对话，或 OpenCode、mcode、ZCode 的 MCP 请求 |
 
 [harness_pi.rs](../../../crates/adapters/src/harness_pi.rs) 将 Pi 的输入接纳、消息增量、工具与 `agent_settled` 映射为消费及终态观察。启动时先核对冻结权限扩展的装载确认。宿主工具的参数、授权和回执仍走 core 的工具执行路径。
 
-[harness_acp.rs](../../../crates/adapters/src/harness_acp.rs) 负责 ACP v1 握手、模型核对、恢复、流式输出、审批和终态。[harness_acp_setup.rs](../../../crates/adapters/src/harness_acp_setup.rs) 装配两个供应商各自的配置和冻结策略。[harness_bridge.rs](../../../crates/adapters/src/harness_bridge.rs) 在主 API 之外监听 MCP。worker 在提示派发前把令牌绑定到唯一轮次。调用入队即唤醒调度，终态撤销该轮令牌，回执经既有 core 审计链返回。
+[harness_acp.rs](../../../crates/adapters/src/harness_acp.rs) 负责 ACP v1 握手、模型核对、恢复、流式输出、审批和终态。ACP 的 `session/prompt` 在轮次结算时应答，运行中的更新按当前轮次送入 core。[harness_acp_setup.rs](../../../crates/adapters/src/harness_acp_setup.rs) 为三个驱动装配各自的会话配置与冻结策略。ZCode 还通过[容器内协议桥](../../../permissions/backends/zcode/bridge.mjs) 订阅原生事件，将输入接纳、消息与停止转换到公共 ACP 路径。
+
+[harness_bridge.rs](../../../crates/adapters/src/harness_bridge.rs) 在主 API 之外监听 MCP。worker 在提示派发前把令牌绑定到唯一轮次。调用入队会唤醒调度，核心按冻结工具锁执行并保存回执。相同请求 ID 和参数可取得原回执，换参或迟到调用会被拒绝。取消和终态撤销该轮令牌。ACP 日志按协议结构脱敏，正式回执留在 core 的审计链。
+
+驱动能力以 [HarnessTraits](../../../crates/domain/src/runtime.rs) 和 [适配器能力注册](../../../crates/adapters/src/harness.rs) 为准。六种驱动分别登记身份、会话历史归属和工具传输。Codex 和 DSH 声明根编排能力。更改驱动时核对断网握手、输入接纳、工具、取消和恢复，再更新模板、Schema 和验证入口。
 
 `provider_turn_text` 选择已经准备好的任务输入；供应商线程恢复时避免把同一历史正文再重复注入。协议日志和正式响应应分别处理。
 

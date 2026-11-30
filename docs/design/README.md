@@ -26,6 +26,7 @@ DevDesk 将需求、Agent 执行、工程验证和人工决定组织成可追踪
 | [数据、并发与恢复](data-and-recovery.md) | 状态存在哪里，中断或冲突后怎样继续？ |
 | [权限与凭据](security.md) | 谁可以做什么，限制如何落到实际进程？ |
 | [工程交付](engineering-delivery.md) | Git、测试、评审和合入怎样形成可核对的结果？ |
+| [电商出库工作台](ecommerce-outbound.md) | 怎样从订单录入走到库房出库、配送与签收？ |
 | [Web 工作台](web-workbench.md) | 页面如何提交命令并显示后台进展？ |
 | [质量与限制](quality-and-limits.md) | 测试证明了什么，当前架构有哪些取舍？ |
 

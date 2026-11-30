@@ -8,6 +8,10 @@ Workspace 持有 GlobalStore、配置 Engine、项目 Engine 缓存、运行准�
 
 `engine` 函数创建 FileArtifacts、NativeTools，并给 Engine 接入经验读取和配置后端。项目读取通过 `project_engine` 选定作用域；一旦进入具体 Engine，就不会因为另一浏览器切换项目而换库。
 
+## 领域包生命周期
+
+Host 启动时登记内核和工程扩展能力。[domains.rs](../../../crates/host/src/domains.rs) 处理安装、激活、停用及卸载，安装时由[领域包适配器](../../../crates/adapters/src/domain_packages.rs) 核对归档、协议和依赖。切换活动包需要当前代次和项目静止条件。切换成功后发布新代次，客户端再发现贡献和项目。项目登记的包摘要用于恢复配置和历史。 [领域包契约](../../design/domain-packages.md#安装激活和版本)
+
 ## 生命周期与业务状态分离
 
 [lifecycle.rs](../../../crates/host/src/lifecycle.rs) 的 Lifecycle 保存 Host instance、revision 和状态，`begin` 为 setup/shutdown 检查原实例、原版本及 command_id。已完成的同命令返回原结果，正在执行的操作返回明确进行中状态。

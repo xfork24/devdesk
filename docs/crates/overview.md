@@ -19,10 +19,10 @@ Host 装配内核和工程扩展。通用适配器依赖 core 和 domain，工�
 
 | 目录 | 与运行的关系 |
 |---|---|
-| [web](../../web) | 独立发布的 Web Core、SDK 与领域页面组件 |
+| [web](../../web) | 独立发布的 Web Core 外壳、Web SDK 和 Kit 运行时，以及生成类型声明的入口 |
 | [kernel](../../kernel/README.md) | 内核的出厂配置目录：模型、Harness、Sandbox、权限预设和内核处理器的工具定义，构建时内嵌进 Host |
-| [plugins](../../plugins/README.md) | 领域包的源定义、正文、运行处理器、安装资源和默认选择 |
-| [sdk/domain](../../sdk/domain/package.json) | 领域构建 CLI、处理器引导和 Web 构建配置 |
+| [plugins](../../plugins/README.md) | 两个独立领域 ZIP 的源定义、处理器、页面、安装资源和默认选择 |
+| [sdk/domain](../../sdk/domain/package.json) | 领域构建 CLI、处理器引导和 Web 构建配置；发版时纳入 Schema、Host 能力快照和生成的 Web 类型 |
 | [crates/adapters/runtime](../../crates/adapters/runtime) | 适配器使用的 worker 资产：HTTP/MCP 等接入的 tool-worker.mjs，领域处理器引导模块 domain-worker.mjs |
 | [schemas](../../schemas/README.md) | 数据形状及协议合同 |
 | [sql](../../sql/README.md) | 当前数据库基线和结构 |

@@ -2,6 +2,41 @@
 
 DevDesk 0.6 分别发布 Host、Web Core、领域 SDK、软件开发 ZIP 和电商出库 ZIP。Host 从空领域启动，可在运行时安装所需的 ZIP。内核提供 Model、Harness、Sandbox、工作流与权限。工程扩展随 Host 装配，通过领域包的依赖声明启用。
 
+## 构建与运行依赖
+
+| 发布目标 | 源码位置 | 职责 |
+|---|---|---|
+| `host` | `crates/host/` 及其 Rust 依赖 | 持有数据和执行状态，安装、激活及运行领域包，提供 HTTP、JSON-RPC 和 SSE。可作为 API 服务独立启动 |
+| `web` | 根目录 `web/` | Web Core 外壳及 `@devdesk/web-sdk`、`@devdesk/web-kit` 的浏览器运行时。Host 用 `--web-dir` 指定目录并提供静态文件 |
+| `sdk` | `sdk/domain/` | 领域作者使用的 `@devdesk/domain-sdk`，包含 CLI、Schema、Host 能力快照、处理器引导、Web 类型与构建配置 |
+| `software-development` | `plugins/software-development/` | 软件工程配置、处理器及页面，声明 Git 和测试扩展 |
+| `ecommerce-outbound` | `plugins/ecommerce-outbound/` | 电商出库配置、处理器及页面，使用通用内核能力 |
+
+```mermaid
+flowchart TB
+    subgraph Build["构建与发行"]
+        HS["devdesk-host"] -->|"capabilities --print"| SDK["sdk · 领域 SDK"]
+        WS["web · Web Core 源码"] -->|"生成 TypeScript 声明"| SDK
+        SDK -->|"校验和打包"| SD["software-development.zip"]
+        SDK -->|"校验和打包"| EC["ecommerce-outbound.zip"]
+    end
+    subgraph Run["安装与运行"]
+        H["devdesk-host"]
+        W["浏览器 · Web Core"]
+        UI["活动领域页面"]
+        Worker["活动领域 Worker"]
+        H -->|"按 --web-dir 提供静态文件"| W
+        W -->|"调用 RPC、订阅 SSE"| H
+        W -->|"动态加载页面"| UI
+        UI -->|"导入 Web SDK / Kit"| W
+        H -->|"按需调用领域处理器"| Worker
+    end
+    SD -->|"安装、校验与激活"| H
+    EC -->|"安装、校验与激活"| H
+```
+
+两个 ZIP 分别构建、安装和版本化。发布 SDK 时，Host 生成 `catalog.json`，Web 源码生成 `.d.ts`；这两类输入随 SDK 一起交付，领域作者可以用解包的 SDK 和自己的领域目录独立构建。领域页面打包时保留对共享 Web 模块的外部引用。部署领域 Web 工作台使用 Host、Web Core 和选定的 ZIP，SDK 用在开发端。 [发布脚本](../../scripts/release/package.sh) · [独立构建 CI](../../.github/workflows/domain-release.yml)
+
 ## ZIP 内容
 
 | 内容 | 职责 |
@@ -11,7 +46,7 @@ DevDesk 0.6 分别发布 Host、Web Core、领域 SDK、软件开发 ZIP 和电�
 | `runtime/` | 可选 JavaScript 处理器、输入输出合同关联和运行辅助文件 |
 | `ui/` | 可选客户端贡献声明与目标专属资产 |
 
-格式由[领域包 Schema](../../schemas/domain-package.schema.json)、[对象定义](../../schemas/domain-entity-types.schema.json)和[客户端贡献](../../schemas/domain-contributions.schema.json)共同描述。软件开发包声明 Feature、Task 和仓库对象、工程扩展、交付证据及页面。电商出库包声明订单、销售单、出库单、签收单等对象和三个履约工作流，仅采用内核能力。见[软件开发清单](../../plugins/software-development/domain.json)和[电商出库清单](../../plugins/ecommerce-outbound/domain.json)。
+格式由[领域包 Schema](../../schemas/domain-package.schema.json)、[对象定义](../../schemas/domain-entity-types.schema.json)和[客户端贡献](../../schemas/domain-contributions.schema.json)共同描述。软件开发包声明 Feature、Task 和仓库对象、工程扩展、交付证据及页面。电商出库包声明订单、销售单、发货单、签收凭证等对象和三个履约工作流，仅采用内核能力。见[软件开发清单](../../plugins/software-development/domain.json)和[电商出库使用流程](ecommerce-outbound.md)。
 
 ## 依赖与协商
 
@@ -26,6 +61,8 @@ DevDesk 0.6 分别发布 Host、Web Core、领域 SDK、软件开发 ZIP 和电�
 | `handler_unsupported` | 本 Host 没有列出的平台处理器，或处理器声明了能力目录里没有的内核输入 |
 | `extension_unavailable` | 本 Host 没有列出的扩展组；或包使用了某个扩展组提供的工具、内核输入、钩子与资源，却没有声明依赖该组 |
 | `rpc_unsupported` | 本 Host 没有列出的 RPC |
+
+浏览器另按呈现目标协商。两个领域目前都声明 `web.react`、`sdk: 1` 和 `kit: "0.6"`。Web Core 从活动贡献目录解析绑定，再从 Host 的 `/domain-assets/{epoch}/{digest}/…` 动态导入页面及样式。前端版本不匹配时工作台仍可管理领域。 [Web SDK 契约](web-sdk.md#3-清单声明) · [页面加载](../../web/src/core/DomainWorkbench.tsx)
 
 Git、GitHub 与测试属于扩展组 `engineering.git/1` 和 `engineering.tests/1`。只有声明依赖的包才能发布这些处理器上的工具定义、把处理器列为交付的生产者、声明该组的内核输入（Git 组为 `engineering.git.head` 与 `engineering.git.snapshot`），或在清单的 `extensions` 下把处理器绑定到该组的钩子。内核输入以能力目录中的名称书写，名称带着提供它的扩展组。钩子与资源集合由内核登记：`worktree_branch` 与 `pull_request_creation` 属于 Git 组，`test_discovery` 与 `reporters` 资源属于测试组。
 

@@ -4,7 +4,7 @@ Agent 通过 Harness 与模型交互，Harness 在 Docker Sandbox 中运行。Ho
 
 ## Harness 与 Sandbox
 
-Harness 是模型程序及其协议适配，例如 Codex app-server、DSH SDK、Pi RPC 和 OpenCode、mcode 的 ACP。Sandbox 是执行它的隔离环境，包括基础镜像、系统依赖、挂载和网络限制。
+Harness 是模型程序及其协议适配。当前 Host 受管运行 Codex、DSH、Pi、OpenCode、mcode 和 ZCode。Sandbox 是执行它的隔离环境，包括基础镜像、系统依赖、挂载和网络限制。
 
 适配器把选定的 Harness 与 Sandbox 组合成执行配方，准备镜像并检查协议。共享镜像可以减少重复安装；每个会话仍有自己的状态目录、进程连接和执行身份。Agent 不获得 Docker daemon socket，不能自行创建任意同级容器。
 
@@ -38,16 +38,17 @@ sequenceDiagram
 
 Docker 适配器通过 `docker start --attach --interactive` 连接容器进程。JSONL 层通过标准输入/输出交换带请求 ID 的消息，并分离协议帧与日志。它不是给每个 Agent 暴露一个任意可调用的 Host HTTP 管理接口。
 
-| 行为 | Codex | DSH | Pi | OpenCode / mcode |
-|---|---|---|---|---|
-| 会话准备 | `thread/start` / `thread/resume` | DSH 会话协议，由驱动转换 | 固定 `--session-id`，用 `get_state` 核对会话与模型 | ACP `session/new` / `session/load` |
-| 发起一轮任务 | `turn/start` | `session/prompt` | `prompt` | `session/prompt` |
-| 动态工具请求 | `item/tool/call` | `devdesk/tool/call` | 受管扩展发送 `extension_ui_request` | 独立宿主 MCP 端点的 `tools/call` |
-| 回复工具 | Host 回复原请求 | Host 回复原请求 | `extension_ui_response` | MCP 回执，按 worker 和轮次核对 |
+| Harness | 打开或恢复，发送任务 | 动态工具及回执 |
+|---|---|---|
+| Codex | `thread/start` / `thread/resume`，`turn/start` | `item/tool/call`，回复原请求 |
+| DSH | DSH 会话协议，`session/prompt` | `devdesk/tool/call`，回复原请求 |
+| Pi | 固定 `--session-id` 后用 `get_state` 核对，`prompt` | 受管扩展 `extension_ui_request` / `extension_ui_response` |
+| OpenCode、mcode | ACP `session/new` / `session/load`，`session/prompt` | 宿主 MCP 的 `tools/call`，按 worker 和轮次返回回执 |
+| ZCode | 内置适配把 ACP 会话请求转换成原生 `session/create` / `session/resume`、`session/subscribe` 和 `session/send` | 共用宿主 MCP，原生事件映射回统一的轮次观察 |
 
 适配器把供应商事件转换成统一的 ConversationObservation。core 处理这些观察结果，检查调用身份，再执行授权范围内的工具或保存会话结果。
 
-Codex 和 DSH 驱动声明根工作流编排能力。Pi、OpenCode、mcode 支持普通讨论与有授权的步骤工具。支持范围见[接入参考](reference/integrations.md)。
+Codex 和 DSH 驱动声明根工作流编排能力。Pi、OpenCode、mcode 和 ZCode 支持普通讨论与有授权的步骤工具。Host 在派发前冻结工具目录，工作流步骤按会话授权取得平台和领域工具，普通讨论只得到其获准的上下文工具及已绑定接入。宿主 MCP 桥在派发前绑定当前轮次，提前到达的工具调用可以唤醒宿主调度，回执仍由 core 审计并持久化。取消或结算会撤销本轮授权。 [接入参考](reference/integrations.md) · [适配器实现](../crates/devdesk-adapters/harness-and-protocols.md)
 
 ## PRD 怎样成为正式结果
 
@@ -57,13 +58,11 @@ Codex 和 DSH 驱动声明根工作流编排能力。Pi、OpenCode、mcode 支�
 {
   "status": "completed",
   "summary": "完成需求说明",
-  "outputs": { "result": "# PRD
-
-用户、范围和验收条件……" }
+  "outputs": { "result": "# PRD\n\n用户、范围和验收条件……" }
 }
 ```
 
-core 从对应 Turn 的真实结果读取这段内容，核对输出端口及 Delivery/Spec，然后准备 Artifact 和 `workflow_output` 记录。输出关联原执行、输入摘要、产物及来源，不以容器中恰好存在某个 `PRD.md` 为完成依据。
+core 从对应 Turn 的真实结果读取唯一且完整的 JSON 封套，接受裸 JSON 或可识别的 JSON 围栏。mcode 附带的文件卡片保留在会话里。core 从封套读取工作流输出，核对输出端口及 Delivery/Spec，再准备 Artifact 和 `workflow_output` 记录。输出关联原执行、输入摘要、产物及来源。 [输出解析](../../crates/core/src/configured_runtime.rs)
 
 经理用 `workflow.outputs.read` 读取这些已保存的结果；下游步骤按配置的输入引用使用产物。大内容通过受限分块读取，通知本身不承担全文传输。
 

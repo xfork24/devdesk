@@ -21,6 +21,8 @@ Profile 是权限规则的来源，Binding 选择把哪份 Profile 应用到哪�
 
 core 保存本次采用的权限选择，adapters 将其转换成实际执行参数和后端策略。不能实现的规则会阻止启动，不采用“尽量限制”的方式假装成功。
 
+受管 Harness 使用私有配置和冻结策略。受保护的工作区路径按实际 Harness 与项目的扩展组登记，例如 Git 扩展的 `.git`。使用宿主 MCP 的驱动还要通过轮次认证及冻结工具锁，Host 在结算或取消时撤销该轮权限。 [Harness 协议](../crates/devdesk-adapters/harness-and-protocols.md) · [扩展契约](kernel-sdk.md#6-扩展组)
+
 Docker 隔离不等于默认只读或默认禁网；实际权限由所选 Profile 决定。模型请求通常需要网络，测试容器也有自己独立的授权范围。Agent 不持有 Docker daemon socket。
 
 当前默认全权限配置把整个 Harness 容器作为信任范围，同容器的工具可能访问该运行的模型凭据和状态。宿主凭据库、其他项目及未挂载目录仍在容器外。应用层权限选择不会授予 Keychain 或 Secret Service 的系统访问权。
@@ -29,7 +31,7 @@ Docker 隔离不等于默认只读或默认禁网；实际权限由所选 Profil
 
 ## 凭据如何保存和使用
 
-API key 和工具 token 存入系统凭据库，配置中只保存不透明引用。Host 为授权的运行读取相应凭据，按驱动要求注入受控的运行环境，不把它作为普通项目材料传给模型。
+API key 和工具 token 存入系统凭据库，配置中只保存不透明引用。模型凭据按数据集、Harness 和服务商隔离，绑定名为 `credentials.{harness}.{provider}`。Host 为授权的运行读取相应凭据，并按驱动要求注入受控的运行环境。
 
 macOS 由证书签名的 `devdesk-host` 直接访问钥匙串。Host 验证自身签名并检查凭据的服务名和账户范围。后台读写关闭弹窗，显式授权期间暂停其他钥匙串调用。
 

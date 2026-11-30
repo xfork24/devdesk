@@ -14,6 +14,7 @@
 | Harness/Docker | harness、jsonl、docker | 内联协议测试、[docker_resources](../../crates/adapters/tests/docker_resources.rs)、[native_acceptance](../../tests/entrypoints/native_acceptance.py) |
 | 外部工具/认证 | integrations、tool-worker、integration_oauth | [tool_integrations](../../crates/adapters/tests/tool_integrations.rs)、[integration_operations](../../crates/adapters/tests/integration_operations.rs) |
 | HTTP/生命周期 | main、workspace、lifecycle | [http_contract](../../tests/entrypoints/http_contract.py)、[lifecycle_contract](../../tests/entrypoints/lifecycle_contract.py) |
+| 领域 ZIP 或 SDK | 包装配、协议协商、运行时、贡献绑定 | [domain_sdk](../../tests/entrypoints/domain_sdk.mjs)、[domain_packages](../../tests/entrypoints/domain_packages.mjs)、[domain_release](../../tests/entrypoints/domain_release.mjs) |
 | Web 交互 | App、查询客户端和组件 | tests/browser 下对应行为用例 |
 | 文档/索引 | 当前说明与 check-docs | 文档检查及检查器定向测试 |
 
@@ -21,7 +22,7 @@
 
 1. 明确工具是查询还是修改、谁可调用、输入输出及副作用。
 2. 在 core 增加处理路径和必要的端口调用，保留调用身份、权限与原版本检查。
-3. 在 configurations 发布 ToolDefinition，更新 manifest，并由需要它的 Capability 明确采用。
+3. 按归属在 `kernel/core` 或对应扩展目录发布 ToolDefinition，更新 manifest 和引用索引，并由需要它的 Capability 明确采用。扩展工具还要在描述符中登记语义，领域包声明扩展依赖。领域自有工具从领域目录以 `implementation: "domain"` 发布。
 4. 核对 Harness 工具 Schema 和实际驱动能力，不能只增加 handler 就认为模型可调用。
 5. 覆盖未授权、错误参数、重复调用、版本冲突及外部结果未知的情况；更新工具参考。
 
@@ -50,6 +51,13 @@ npm --prefix web run typecheck
 完整检查入口为 `./scripts/check/check.sh`，包含更多 HTTP、数据集和浏览器验证；部分准备依赖 Docker 和包源网络。详细前置条件见[测试索引](../../tests/README.md)。
 
 真实 Docker 协议验收使用 `tests/entrypoints/native_acceptance.py --docker-only --prepare`，准备当前配置要求的安装。真实模型或 GitHub 交付需要明确的专用认证和仓库，不由普通回归自动代替。
+
+| 范围 | 验证入口 |
+|---|---|
+| 领域构建独立性与安装 | [独立构建 CI](../../.github/workflows/domain-release.yml) 仅向每个领域提供 SDK 制品和其源码。把五份制品及摘要放进同一目录后用 `node tests/entrypoints/domain_release.mjs <release-dir>` 验证安装、回滚、重启和项目归属 |
+| 两个领域与工程准入 | 使用正式 Host、Web Core 和各自 ZIP 跑浏览器用例。电商三流程由 [ecommerce_outbound](../../crates/adapters/tests/ecommerce_outbound.rs) 验证，缺少扩展组时的处理器拒绝由 [configured_workflows](../../crates/engineering-adapters/tests/configured_workflows.rs) 验证 |
+| Harness 会话与工具 | [pi_harness.py](../../tests/entrypoints/pi_harness.py) 覆盖 Pi、OpenCode、mcode 的 Host 链路。[harness_g0.py](../../tests/entrypoints/harness_g0.py) 可对本地准备的 ZCode 镜像核对协议、项目配置掩蔽、权限、宿主 MCP 和恢复 |
+| 跨 Harness 调度及交付 | [probe_mixed_harness_workflow.py](../../tests/live/probe_mixed_harness_workflow.py) 核对真实模型下的根调度、岗位冻结和跨步产物，[audit_domain_delivery.py](../../tests/live/audit_domain_delivery.py) 核对真实交付的证据 |
 
 ## 怎样报告结果
 

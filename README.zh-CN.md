@@ -23,7 +23,7 @@
 ---
 
 Rust **Host** 在本地 SQLite 数据库中管理工作流、权限和执行历史。**Web Core** 提供浏览器工作台
-和共享 SDK。两者独立发行，**领域插件**则以版本化 ZIP 在运行时安装。其他领域可以沿用同一套调度
+和共享前端运行时。两者独立发行，**领域插件**则以版本化 ZIP 在运行时安装。其他领域可以沿用同一套调度
 和执行引擎，把自己的对象类型、工作流、Role、Skill 和校验规则打包，也可附带运行处理器和工作台页面。
 Host 支持从空数据集启动，并通过 HTTP、JSON-RPC 和 SSE 服务非浏览器客户端。
 
@@ -35,7 +35,7 @@ Host 支持从空数据集启动，并通过 HTTP、JSON-RPC 和 SSE 服务非�
 | **可安装的领域包** | 业务配置、运行处理器和 UI 以带逐文件 SHA-256 的版本化 ZIP 交付；运行时即可安装、激活、切换和卸载，无需重新构建 Host。 |
 | **基于证据的交付** | 步骤产出回执——工作区 checkpoint、真实测试运行、独立评审结论、远端源版本和合入版本——完成状态是被核验的，而不是被宣称的。 |
 | **Agent 自主调度** | 软件开发包默认采用 `agent` 调度，也支持 `manual` 和 `rust`。三种方式共用依赖、权限、接纳和完成规则。 |
-| **可替换的 Agent 运行时** | Codex 或 DSH Harness 运行在 Docker Sandbox 内；模型、服务商、工具、Skill 和权限预设都是配置，不是代码。 |
+| **可替换的 Agent 运行时** | Codex、DeepSeek Harness（DSH）、Pi、OpenCode、mcode 和 ZCode 在 Docker Sandbox 中运行。岗位绑定选择模型、工具、Skill 和权限。 |
 | **一套协议，多种客户端** | 浏览器和非浏览器客户端使用 HTTP、JSON-RPC 2.0 和 SSE。Agent 通过 Harness 会话调用平台工具。 |
 | **带回执的 Git 交付** | 源发布、Pull Request、受保护或未受保护的合入、本地同步——每一步都对真实远端状态核实，结果不明时先核对而不是盲目重发。 |
 | **权限校验** | 准备运行环境时核验必需的权限后端。后端不可用时阻止执行。 |
@@ -92,6 +92,11 @@ Host 直接修改业务状态。
 安装时，Host 计算 ZIP 的 SHA-256，并校验清单、逐文件摘要和包内定义。激活是单独的操作，会推进
 所有客户端共享的活动代次。一个工作台可激活一个领域，也可以运行在空领域。切换或停用时会检查在途
 工作流和待核对的仓库操作。卸载要求该领域的工作流已停止执行，并保留项目数据和历史。
+
+根目录的 `sdk/domain/` 产出 **领域 SDK**，用于校验和构建两个领域 ZIP。制品汇集 Host 导出的
+能力快照和 `web/` 源码生成的 TypeScript 声明。**Web Core** 在浏览器中提供相应的
+`@devdesk/web-sdk` 与 `@devdesk/web-kit` JavaScript 模块。部署领域工作台使用 Host、Web Core
+和所选 ZIP，领域 SDK 用于开发。两个领域 ZIP 各自构建、安装。 [构建与运行依赖图](docs/design/domain-packages.md#构建与运行依赖)
 
 ### Web SDK 与共享 React 布局
 
@@ -225,7 +230,7 @@ SQLite、文件和远端服务的统一 exactly-once 事务。
 | Docker 原生协议验收 | 固定安装与容器的实际协议和隔离行为 | 付费模型推理和真实 GitHub 交付 |
 | 真实工程验收 | 指定模型、仓库、认证和机器上的交付过程 | 其他配置、其他平台或全部容量要求 |
 
-根经理编排目前要求 Codex。DeepSeek Harness（DSH）支持普通会话和步骤执行。100 个活跃前端的
+根经理编排目前要求 Codex。DSH、Pi、OpenCode、mcode 和 ZCode 支持普通会话和有授权的流程步骤。100 个活跃前端的
 容量目标及判据见[并发验收合同](docs/plans/single-host-concurrency/ACCEPTANCE.md)，完整容量仍待正式
 验证。从 v63 及更旧的项目库切换到 0.6 时，先归档旧数据，再用空目录启动。见[数据与退出](docs/design/run-binary.md#数据与退出)。
 
@@ -288,6 +293,18 @@ docker pull node@sha256:4660b1ca8b28d6d1906fd644abe34b2ed81d15434d26d845ef0aced3
 
 完整 GitHub 交付流程需要 Docker、Git、GitHub CLI、GitHub 授权，以及可用的模型服务连接。
 
+要使用「跨 Harness 软件工程」Standard，在项目设置选择它和对应的 Feature 工作流，启用
+「Agent 调度」并应用岗位绑定。Codex 做项目经理，Pi 分析需求，OpenCode 负责设计，mcode 实现，
+DSH 测试和评审，ZCode 负责 Feature 最终交付评审。五种业务 Harness 分别保存 MiniMax key，
+ZCode 首次准备时从固定的上游 CLI 源码在本机 Docker 中构建。
+[运行准备](docs/design/run-binary.md#模型与运行准备) · [跨 Harness 交付](docs/design/engineering-delivery.md#跨-harness-软件工程)
+
+### 运行电商出库工作台
+
+导入并激活 `ecommerce-outbound-0.1.0.zip`，按标题创建店铺项目，设置仓库、承运商和库存商品。
+在队列录入订单并发起下单，生成销售订单后开始出库，生成发货单后开始配送。在「履约工作台」核对产物，
+补充所需输入并确认要求人审的步骤。 [电商出库操作指南](docs/design/ecommerce-outbound.md)
+
 ### 从源码开发
 
 仓库固定 **Rust 1.99.1** 和 **Node 24**。本地 Python 版本固定为 **3.12**，CI 的 Rust 检查使用
@@ -300,7 +317,7 @@ docker pull node@sha256:4660b1ca8b28d6d1906fd644abe34b2ed81d15434d26d845ef0aced3
 `dev.sh` 在缺少前端依赖时安装依赖，构建 Web Core 和 debug Host，然后转发参数并启动。macOS 上
 如需访问钥匙串，请在构建前配置稳定签名身份。见 [macOS 签名与钥匙串](docs/crates/devdesk-adapters/signing-and-keychain.md)。
 
-分别构建发行制品。
+按需选择发行目标。
 
 ```bash
 ./scripts/release/package.sh host
@@ -312,6 +329,8 @@ docker pull node@sha256:4660b1ca8b28d6d1906fd644abe34b2ed81d15434d26d845ef0aced3
 
 默认输出在 `dist/`，每份制品都附带一个 `.sha256` 文件。Host 可独立于 Node、Web 构建产物和领域
 源码构建。
+
+在仓库外构建领域包时，解压领域 SDK 并安装该领域的 UI 依赖。 [独立构建命令](docs/design/kernel-sdk.md#10-领域包的构建与脚手架)
 
 Host 默认使用体积优先的 `size` 配置。使用 `host --profile speed` 启用常规速度优化，或用
 `host --profile symbols` 保留符号供诊断。
@@ -508,8 +527,8 @@ Agent 不能调用任意 RPC 方法。平台工具有明确的注册表、manife
 
 核心平台工具包括 `workflow.step.dispatch`、`workflow.step.accept`、`workflow.outputs.read`、
 `workflow.inspect`、`workflow.execution.inspect`、`workflow.events.read`、`workflow.complete`
-和 `workflow.decision.request`。软件开发包另外发布配置、流程控制和工程交付的工具定义。各 Harness
-也会按会话权限提供自己的原生工具。
+和 `workflow.decision.request`。内核与工程扩展的工具定义分别随 `kernel/core` 和
+`kernel/engineering` 发布。领域包可采用这些工具并定义自己的处理器。各 Harness 按会话权限提供原生工具。
 
 ## 文档
 
@@ -517,9 +536,11 @@ Agent 不能调用任意 RPC 方法。平台工具有明确的注册表、manife
 | :--- | :--- |
 | 理解系统与分层 | [系统总览](docs/design/overview.md) · [分层与依赖](docs/design/layers.md) · [核心概念](docs/design/domain-model.md) |
 | 安装、运行与排查 Host | [运行指南](docs/design/run-binary.md) |
-| 开发领域包或接入其他客户端 | [领域包架构](docs/design/domain-packages.md) · [内核 SDK](docs/design/kernel-sdk.md) · [Web SDK](docs/design/web-sdk.md) · [RPC 参考](docs/design/reference/rpc.md) |
+| 开发领域包或接入其他客户端 | [制品依赖图](docs/design/domain-packages.md#构建与运行依赖) · [内核 SDK](docs/design/kernel-sdk.md) · [Web SDK](docs/design/web-sdk.md) · [RPC 参考](docs/design/reference/rpc.md) |
 | 配置 Agent、Role、模型和权限 | [配置如何生效](docs/design/configuration.md) · [权限与凭据](docs/design/security.md) |
+| 准备 Harness 和模型连接 | [运行准备](docs/design/run-binary.md#模型与运行准备) · [Harness 和模型矩阵](docs/design/reference/integrations.md#harness-与模型服务) |
 | 跟进从需求到交付的流程 | [工作流](docs/design/workflow.md) · [Agent 运行](docs/design/agent-runtime.md) · [工程交付](docs/design/engineering-delivery.md) |
+| 运行订单履约 | [电商出库工作台](docs/design/ecommerce-outbound.md) |
 | 理解客户端与工具面 | [工具和接口](docs/design/interfaces.md) · [工具和调度原语](docs/design/reference/tools-and-primitives.md) |
 | 接入外部服务 | [外部接入](docs/design/reference/integrations.md) · [数据格式](docs/design/reference/contracts.md) |
 | 理解存储、并发和恢复 | [数据、并发与恢复](docs/design/data-and-recovery.md) |

@@ -8,6 +8,25 @@ Feature 先完成需求、设计和计划，再建立 Task 子流程。Task 的�
 
 Feature 汇总子流程后，对整体代码继续评审和回归。Feature 评审接收已批准的冻结 Task Plan 及各 Task 的交付回执，用于核对计划范围与实际交付。当前软件开发包的流程在需求、设计、计划评审及最终主线交付处包含人工确认。具体依赖和输入以[当前 Feature](../../plugins/software-development/catalog/workflows/builtin-workflow-feature-development-v6.json)与[Task](../../plugins/software-development/catalog/workflows/builtin-workflow-task-development-v5.json)定义为准。
 
+## 跨 Harness 软件工程
+
+软件开发包提供可选的「跨 Harness 软件工程」Standard。它发布单独的 Feature 和 Task 入口，沿用默认 Feature v6 和 Task v5 的依赖、交付证据、人工确认、独立 Red/Green 及回归门禁。岗位绑定由包内声明式目录发布。 [Standard](../../plugins/software-development/catalog/standards/software-development.standard-mixed-harness-engineering-v1.json) · [Feature](../../plugins/software-development/catalog/workflows/software-development.workflow-mixed-harness-feature-v1.json) · [Task](../../plugins/software-development/catalog/workflows/software-development.workflow-mixed-harness-task-v1.json)
+
+| 岗位 | 出厂 Harness | 出厂模型 |
+|---|---|---|
+| 项目经理、任务拆解和根调度 | Codex | GPT-6.2-Sol |
+| 需求分析 | Pi | MiniMax-M3.1-Flash |
+| 架构设计 | OpenCode | MiniMax-M3.1-Flash |
+| Task 实现 | mcode | MiniMax-M3.1-Flash |
+| 独立测试、阶段评审与 Task 评审 | DSH | MiniMax-M3.1-Flash |
+| Feature 独立交付评审 | ZCode | MiniMax-M3.1-Flash |
+
+1. 激活软件开发 ZIP 并打开 GitHub 项目。准备各 Harness 的镜像和凭据，核对项目测试配置。 [运行准备](run-binary.md#模型与运行准备)
+2. 在项目设置选用「跨 Harness 软件工程」Standard、配套 Feature 工作流与「Agent 调度」，核对各 Role 的 Agent 和权限后保存并应用到项目。工作或项目的已保存岗位绑定优先，领域包默认值补齐其余岗位。
+3. 新建并启动 Feature。经理派发各岗位，Host 保存各步确切的 Agent、模型连接、安装与权限；子流程使用配套 Task 入口。通过工作台核对四次人审和实际 Red/Green、评审及 Git 交付回执。
+
+历史实跑覆盖五种业务 Harness 调用真实模型、Codex 根经理调度及 Feature 和 Task 的合入。0.6 主线复验包含完整 Codex Feature，以及使用正式镜像和受控模型的 Harness 分项验证。 [跨 Harness 交付记录](../plans/mixed-harness-workflow/EXECUTION.md#054-与现有项目验收) · [0.6 主线复验](../plans/arch-harness-merge/MAIN-FEATURE-ACCEPTANCE.md)
+
 ## 每一阶段产出什么证据
 
 | 阶段 | 关键结果 | 下一阶段为何需要 |
@@ -24,6 +43,8 @@ Feature 汇总子流程后，对整体代码继续评审和回归。Feature 评�
 core 根据工作流准备 `tests.run`、`workspace.checkpoint`、`git.source.publish` 等操作，检查来源、版本和权限。软件开发包用 `operation_evidence` 绑定已接纳的流程事实，并声明验证器需要的上下文（源与候选修订、来源分支、目标、项目测试配置）；四次交付操作执行前与流程完成前，Docker 内的领域处理器核对这些事实与确切源、评审、测试和人工批准。证据合同的通用规则见[领域包设计](domain-packages.md#依赖与协商)。adapters 调用 Git、Docker 测试容器及 GitHub API/CLI，core 根据实际回执接纳结果。
 
 测试命令由项目测试配置和当前流程选择。测试容器不会因此获得模型凭据。测试实现细节见[工程适配器](../crates/devdesk-adapters/engineering-resources.md)。
+
+流程完成时，Host 从已接纳的合入回执和原始平台意图恢复交付上下文，按验证器的完整输入摘要查找可复用的决定。若远端已合入且本地已同步，可以核对原执行并完成登记。 [完成证据实现](../../crates/core/src/platform_delivery.rs)
 
 ## 合入时的并发控制
 

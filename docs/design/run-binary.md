@@ -36,6 +36,8 @@ docker pull node@sha256:4660b1ca8b28d6d1906fd644abe34b2ed81d15434d26d845ef0aced3
 | 软件开发 ZIP 0.6.0 | 清单格式 2，依赖 `engineering.git/1` 与 `engineering.tests/1`。声明 Feature、Task、仓库对象和交付工作流 |
 | 电商出库 ZIP 0.1.0 | 清单格式 2，仅依赖通用内核能力。提供下单、库房操作和物流配送三个工作流 |
 
+Host 可以独立服务 API 客户端。搭建领域 Web 工作台时再部署 Web Core 和所选 ZIP。开发者使用领域 SDK 制品构建 ZIP。 [制品依赖图](domain-packages.md#构建与运行依赖) · [电商出库流程](ecommerce-outbound.md)
+
 非浏览器客户端先调用 `POST /session` 建立 Host 会话，随后从 `query.domain.active` 读取活动代次和贡献目录，并监听 `GET /domain-events`。项目事件流和已有项目 RPC 携带 `project_id` 及 `domain_epoch`。声明 `projection: true` 的贡献用 `query.domain.contribution` 读取，其他贡献的包处理器沿用 `query.domain.invoke`。
 
 ```json
@@ -81,9 +83,12 @@ devdesk-host storage rebuild-workflow-display --data /path/to/data --project <pr
 
 ## 模型与运行准备
 
-在设置中配置模型认证，选择 Agent、Harness、Sandbox 和权限。安装检查成功说明程序与协议准备完成，仍需实际会话验证模型连接和工具调用。
+1. 在工作台设置中选择「默认 Agent Harness」，用「准备所选 Harness 执行镜像」检查默认配方。自定义 Harness 修订可在基础组件中单独准备。首次分配任务或开始讨论可自动准备相应镜像。
+2. 在模型服务商设置中按 Harness 配置凭据及服务地址。Codex 使用官方 OAuth，Ollama 默认免密。ZCode 出厂连接使用 MiniMax M Plan API key。即便使用同一 MiniMax key，也要在每个采用它的 Harness 下分别保存。
+3. 为项目的 Role 选择引用相应 Model 和 Harness 的 Agent，核对 Sandbox 和两层权限绑定。准备成功后，先运行一个角色讨论，再用实际步骤核对已授权工具及回执。
+4. 使用 Agent 调度时，为根经理选用 Codex。业务岗位可使用 DSH、Pi、OpenCode、mcode 或 ZCode。运行软件开发包的跨 Harness Standard 参见[岗位及启动步骤](engineering-delivery.md#跨-harness-软件工程)。
 
-当前 Codex 支持根经理编排。DSH 可以运行所支持的普通模型会话和步骤，不能仅凭工具桥存在就选择它承担需要根编排能力的会话。
+OpenCode、mcode 和 ZCode 使用本地 Docker daemon 访问宿主 MCP 桥。首次准备 ZCode 时，Host 下载固定的官方源码归档，校验摘要并在本机 Docker 内构建 CLI。镜像构建和导出共用 40 分钟上限。发布 Host 提供可验证的配方，后续可复用已核验的本地镜像。 [Harness 与出厂模型连接](reference/integrations.md#harness-与模型服务) · [配方与协议检查](../crates/devdesk-adapters/runtime-preparation.md)
 
 Ollama 可填写本机服务根地址。容器必须实际访问到该服务；Linux 的 host-gateway 不会自动开放只监听 loopback 的进程。更改地址后保存并采用新的 Model/Agent 组合，原会话继续使用原连接。
 
@@ -128,7 +133,9 @@ sudo ./devdesk-host sandbox-policy --install
 |---|---|
 | 数据集被占用 | 是否已有 Host 使用相同目录，避免并行启动 |
 | 安装或容器启动失败 | Docker 是否运行、挂载是否允许、镜像及权限策略是否可用 |
+| ZCode 首次准备超时 | 检查 Docker 磁盘、源码和依赖访问、原准备状态。核对原操作后用同一配方重试，可复用已有构建缓存 |
 | 模型连接失败 | 所选配置版本、系统凭据授权、容器网络及服务地址 |
+| 旧讨论在权限更新后无法继续 | 保留原会话，核对当前 Profile 和 Binding，并按提示建立继承上下文的后继会话 |
 | GitHub 仓库接入失败 | 设置中的 GitHub 连接状态、目标仓库权限和网络 |
 | 步骤等待而无进展 | 是等待输入、等待人工确认、预算阻止，还是外部结果待核对 |
 | 远程工作台拒绝连接 | 连接密钥、公开地址与 Host/Origin 是否匹配 |

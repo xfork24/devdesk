@@ -142,6 +142,8 @@ ZIP 最多 2 MiB，解压后最多 8 MiB，最多包含 256 个文件。清单�
 
 扩展描述符由 Host 装配。它列出平台处理器及 `ToolSemantics`、内核输入、钩子、资源集合和工作流输入提供者。安装时核对绑定的钩子、资源集合及处理器 Schema。若钩子指定内核输入，绑定处理器必须声明相同的输入。领域包通过包清单使用扩展。
 
+执行前还会核对当前项目是否声明该处理器所属的扩展组，配置目录中存在工具定义并不授予执行资格。内核按 `ToolSemantics` 判断只读调用、网络、运行时租约、工作区快照和副作用核对类别。新增工程实现通过扩展注册这些属性，业务包通过 `requires.extensions` 采用。 [处理器注册](../../crates/core/src/handler_registry.rs) · [工程描述符](../../crates/engineering/src/lib.rs)
+
 ## 7. 处理器运行时
 
 **入口是纯模块。** 领域入口只导出处理器表，不处理标准输入输出：
@@ -174,7 +176,7 @@ export const handlers = {
 | `engineering.git.head` | 工程扩展 | 无 | `{"head":"<oid>"}` |
 | `engineering.git.snapshot` | 工程扩展 | `git_snapshot` 中声明文件和搜索条件 | 包含提交标识、文件读取结果和搜索结果的仓库快照 |
 
-`domain.entities` 填补基线中“处理器只能拿到 Git 数据”的空白。电商领域用它在处理器里读取库存、仓库和承运商，见 [领域设计](../plans/arch-independency/DOMAIN-ecommerce-outbound.md)。
+`domain.entities` 为领域处理器提供项目内的通用对象输入。电商出库处理器用它读取库存、仓库和承运商。 [电商出库流程](ecommerce-outbound.md)
 
 ## 8. 工作流扩展点
 
@@ -246,7 +248,8 @@ export const handlers = {
 |---|---|
 | `schemas/` | 包格式、贡献、对象类型、配置包与配置源的 JSON Schema |
 | `worker/bootstrap.mjs` | 处理器引导模块，与 Host 内置的是同一份 |
-| `web/` | Web SDK 与组件套件的类型声明。运行时 ES 模块随 Web Core 发布，见 [Web SDK 契约](web-sdk.md) |
+| `web/` | 从 Web Core 源码生成的 Web SDK 和 Kit 类型声明。运行时 ES 模块随 Web Core 发布，见 [Web SDK 契约](web-sdk.md) |
+| `vite.mjs`、`eslint.mjs`、`tsconfig.web.json` | 领域页面的构建、边界检查和 TypeScript 基线 |
 | `catalog.json`、`kernel/` | Host 能力快照、内核和工程扩展的配置资源 |
 | `cli/` | `devdesk-domain` 命令行工具 |
 
@@ -262,6 +265,21 @@ export const handlers = {
 | `verify --url <host>` | 建立 Host 会话后核对格式、协议与 `requires`。需要连接密钥时设置 `DEVDESK_VERIFY_ACCESS_TOKEN` |
 
 独立构建需要 SDK 制品、领域目录、Node 24、Python 及 `jsonschema`，Web 工具依赖从领域的 `web/package.json` 安装。CI 用这组输入为两个领域分别构建 ZIP。
+
+在仓库中可用 `./scripts/release/package.sh sdk` 生成 `devdesk-domain-sdk-*.tar.gz`。以下示例在独立构建目录执行，假定其中已有 `plugins/ecommerce-outbound` 源码和 SDK 压缩包。软件开发包采用相同步骤。
+
+```bash
+mkdir -p sdk/domain
+tar -xzf devdesk-domain-sdk-0.6.0.tar.gz -C sdk/domain --strip-components 1
+export DEVDESK_SDK="$PWD/sdk/domain"
+npm --prefix plugins/ecommerce-outbound/web install
+npm --prefix plugins/ecommerce-outbound/web run lint
+npm --prefix plugins/ecommerce-outbound/web run typecheck
+node sdk/domain/cli/devdesk-domain.mjs check plugins/ecommerce-outbound
+python3 plugins/ecommerce-outbound/build.py "$PWD/ecommerce-outbound.zip"
+```
+
+需要核对目标 Host 时，在同一目录调用 `node sdk/domain/cli/devdesk-domain.mjs verify plugins/ecommerce-outbound --url http://127.0.0.1:4317`，按实际监听地址替换 URL。安装和激活可以在「领域管理」完成。发布者生成 SDK 时需要 Host 和 Web 源码，领域作者使用解包后的制品即可。 [发布脚本](../../scripts/release/package.sh) · [运行指南](run-binary.md#领域工作台独立发行)
 
 引用索引算法只保留一份实现，位于 `devdesk-domain`。内核现有的 Python 检查脚本改为调用它。Harness 扩展计划引用的 `scripts/check/configuration_usage.py --write` 保留等价入口。
 

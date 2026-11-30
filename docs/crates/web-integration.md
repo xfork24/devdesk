@@ -8,6 +8,8 @@ Web 是 Rust 服务的客户端。本页补齐从界面动作到 RPC、SSE 和�
 
 请求和未完全类型化的数据边界定义在 [rpc-types.ts](../../web/src/sdk/rpc-types.ts)。Row/Request 是现有宽类型边界；新组件已知的 Props、状态和返回结构应使用具体类型，不能把 Row 当作已经通过校验的证明。
 
+Host 通过 `--web-dir` 提供独立的 Web Core，领域页面来自活动 ZIP 的 `/domain-assets/` 路由。Web Core 检查活动代次、渲染器、SDK 和 Kit，再挂载选定的贡献。软件开发和电商出库各自编译 `workbench.mjs`，ES 模块在浏览器中导入 Web Core 提供的共享 React 和 Kit。 [Web 构建入口](../../web/vite.core.config.ts) · [领域页面构建配置](../../sdk/domain/vite.mjs) · [电商页面入口](../../plugins/ecommerce-outbound/web/entry.tsx)
+
 ## 配置与运行查询
 
 | 模块 | 作用 |
