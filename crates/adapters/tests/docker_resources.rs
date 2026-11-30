@@ -192,6 +192,7 @@ fn check_runtime_cache(shared: bool) {
 #[test]
 #[ignore = "requires the real Docker daemon and the pinned acceptance image"]
 fn real_container_ownership_idempotence_stop_and_cleanup() {
+    devdesk_engineering::register();
     let root = tempfile::tempdir().unwrap();
     let work = root.path().join("work");
     let state = root.path().join("state");
