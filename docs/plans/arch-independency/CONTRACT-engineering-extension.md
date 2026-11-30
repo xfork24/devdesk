@@ -5,7 +5,7 @@
 | 状态 | **已确认（2026-11-29 按推荐方案拍板：双 crate、纯对象写入、M-5 同步提炼 `WorkflowInstanceView`、v64 不兼容旧 v63 项目库）** |
 | 日期 | 2026-11-29 |
 | 所属计划 | [架构独立性改造](PLAN.md) P4（WS8 + N-9） |
-| 关联契约 | [目标内核 SDK 契约](CONTRACT-kernel-sdk.md)、[目标 Web SDK 契约](CONTRACT-web-sdk.md) |
+| 关联契约 | [目标内核 SDK 契约](../../design/kernel-sdk.md)、[目标 Web SDK 契约](../../design/web-sdk.md) |
 | 基线版本 | `devdesk` `0.6.0`、全局库 v25、项目库 v63（门禁 0–3 均已通过） |
 
 ---

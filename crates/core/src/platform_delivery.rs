@@ -21,18 +21,18 @@ pub(crate) use projection::PROJECTION_PREFLIGHT_NOT_APPLIED;
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub(crate) enum DeliveryAction {
     Target {
-        context: GitContext,
+        context: RepositoryContext,
         expected: String,
         workspace: Id,
         operation: Id,
     },
     Source {
-        context: GitContext,
+        context: RepositoryContext,
         revision: String,
         operation: Id,
     },
     Open {
-        context: GitContext,
+        context: RepositoryContext,
         source: String,
         target: String,
         workspace: Id,
@@ -41,7 +41,7 @@ pub(crate) enum DeliveryAction {
         state: ResourceSnapshot,
     },
     OpenSource {
-        context: GitContext,
+        context: RepositoryContext,
         source: String,
         target: String,
         workspace: Id,
@@ -52,24 +52,24 @@ pub(crate) enum DeliveryAction {
         projection: Option<DeliveryProjection>,
     },
     Merge {
-        context: GitContext,
+        context: RepositoryContext,
         publication: Box<DeliveryPublication>,
         operation: Id,
         state: ResourceSnapshot,
     },
     Sync {
-        context: GitContext,
+        context: RepositoryContext,
         publication: Box<DeliveryPublication>,
-        receipt: Box<PullRequestReceipt>,
+        receipt: Box<ChangeRequestReceipt>,
         operation: Id,
     },
 }
 pub(crate) fn delivery_merge_request(
-    context: &GitContext,
+    context: &RepositoryContext,
     publication: &DeliveryPublication,
-) -> Result<PullRequestMergeRequest> {
-    Ok(PullRequestMergeRequest {
-        request: PullRequestRequest {
+) -> Result<ChangeRequestMergeRequest> {
+    Ok(ChangeRequestMergeRequest {
+        request: ChangeRequestParams {
             repository: context.workspace.repository.clone(),
             project: context.project.clone(),
             merge: publication
@@ -92,7 +92,11 @@ pub(crate) fn delivery_merge_request(
             .then(|| publication.revision.clone()),
     })
 }
-fn operation(id: &str, context: &GitContext, action: RepositoryAction) -> RepositoryOperation {
+fn operation(
+    id: &str,
+    context: &RepositoryContext,
+    action: RepositoryAction,
+) -> RepositoryOperation {
     RepositoryOperation {
         id: id.into(),
         project_id: context.project.clone(),
@@ -105,7 +109,7 @@ fn operation(id: &str, context: &GitContext, action: RepositoryAction) -> Reposi
 }
 pub(crate) fn delivery_source_operation(
     id: &str,
-    context: &GitContext,
+    context: &RepositoryContext,
     revision: &str,
 ) -> RepositoryOperation {
     operation(
@@ -466,7 +470,7 @@ impl Engine {
         binding: &OperationEvidence,
         request: &PlatformToolRequest,
         resources: &WorkflowResources,
-        context: &GitContext,
+        context: &RepositoryContext,
         plan: &mut PlatformPlan,
     ) -> Result<()> {
         let operation = &request.definition.qualified_name;
@@ -623,281 +627,278 @@ impl Engine {
             &request.execution_id,
             "delivery-operation",
         )?;
-        let action =
-            match request.definition.qualified_name.as_str() {
-                "workspace.target" => {
-                    let target = one(
-                        self.store.as_ref(),
-                        "repository_worktree_owner",
-                        &json!([request.project_id, context.target.owner]).to_string(),
-                    )?;
-                    plan.basis = plan.basis.merge([version(&target)])?;
-                    let target: RepositoryWorktree = serde_json::from_value(
-                        target
-                            .value
-                            .ok_or_else(|| err("resource_pending", "上级 worktree 未就绪"))?,
-                    )
-                    .map_err(|e| err("storage", e.to_string()))?;
-                    self.platform_plan_fence(plan, request, &context.target.worktree)?;
-                    plan.head = Some(one(
-                        self.store.as_ref(),
-                        "head",
-                        &if context.target.owner == context.project {
-                            format!("main:{}", context.project)
-                        } else {
-                            context.target.owner.clone()
-                        },
-                    )?);
-                    let expected = text(
-                        plan.head
-                            .as_ref()
-                            .unwrap()
-                            .value
-                            .as_ref()
-                            .ok_or_else(|| err("resource_pending", "上级代码头未就绪"))?,
-                        "revision",
-                    )?;
-                    DeliveryAction::Target {
-                        context,
-                        expected,
-                        workspace: target.id,
-                        operation: op,
-                    }
-                }
-
-                "git.source.publish" => {
-                    if let Some(policy) = legacy {
-                        self.delivery_test_gate(
-                            resources,
-                            &policy.source_regression_step,
-                            &source,
-                            plan,
-                        )?;
-                        self.delivery_step_result(resources, &policy.code_review_step, plan)?;
-                    }
-                    self.platform_plan_fence(plan, request, &context.source.worktree)?;
-                    DeliveryAction::Source {
-                        context,
-                        revision: source,
-                        operation: op,
-                    }
-                }
-                "git.delivery.open" => {
-                    if let Some(policy) = legacy {
-                        if context.target.owner == context.project {
-                            self.delivery_children_gate(resources, plan)?;
-                        }
-                        let pushed = self.delivery_step_result(
-                            resources,
-                            &policy.source_publication_step,
-                            plan,
-                        )?;
-                        require(
-                            pushed["revision"] == source
-                                && pushed["branch"] == context.source.branch,
-                            "PR 创建必须使用已推送的确切开发分支",
-                        )?;
-                        plan.basis = plan.basis.merge([self.platform_receipt_proof(
-                            &resources.instance.root_instance_id,
-                            "git.source.publish",
-                            &pushed,
-                        )?])?;
-                        self.delivery_test_gate(
-                            resources,
-                            &policy.source_regression_step,
-                            &source,
-                            plan,
-                        )?;
-                    }
-                    let target = &request.arguments["target"];
-                    require(
-                        target["owner_id"] == context.target.owner,
-                        "PR base 必须为实际工作上级",
-                    )?;
-                    let proof = self
-                        .platform_receipt_proof(
-                            &resources.instance.root_instance_id,
-                            "workspace.target",
-                            target,
-                        )
-                        .or_else(|_| {
-                            self.platform_receipt_proof(
-                                &resources.instance.root_instance_id,
-                                "workspace.current",
-                                target,
-                            )
-                        })?;
-                    plan.basis = plan.basis.merge([proof])?;
-                    DeliveryAction::OpenSource {
-                        projection: if context.target.owner == context.project {
-                            let projection = DeliveryProjection {
-                                source_revision: source.clone(),
-                                target_revision: text(target, "revision")?,
-                                validation_paths: serde_json::from_value(
-                                    request
-                                        .arguments
-                                        .get("validation_paths")
-                                        .cloned()
-                                        .unwrap_or(json!(["tests/.devdesk", "evidence/.devdesk"])),
-                                )
-                                .map_err(|e| err("invalid_params", e.to_string()))?,
-                            };
-                            projection.validate()?;
-                            Some(projection)
-                        } else {
-                            None
-                        },
-                        context,
-                        source,
-                        target: text(target, "revision")?,
-                        workspace: workspace.id,
-                        operation: op,
-                        delivery: resources.record.id.clone(),
-                        state,
-                    }
-                }
-                "git.delivery.merge" => {
-                    let publication: DeliveryPublication =
-                        serde_json::from_value(request.arguments["publication"].clone())
-                            .map_err(|e| err("invalid_params", e.to_string()))?;
-                    require(
-                        publication.owner_id == request.owner_id
-                            && publication.source_revision == source
-                            && publication.source_branch == context.source.branch
-                            && publication.pull_request.base_branch == context.target.branch,
-                        "PR 项目、源版本或上级归属不符",
-                    )?;
-                    plan.basis = plan.basis.merge([self.platform_receipt_proof(
-                        &resources.instance.root_instance_id,
-                        "git.delivery.open",
-                        &json!(publication),
-                    )?])?;
-                    let saved = restored(self, &state)?;
-                    require(
-                        saved.data["publication"] == json!(publication),
-                        "交付已被后继候选替换",
-                    )?;
-                    if let Some(policy) = legacy {
-                        self.delivery_test_gate(
-                            resources,
-                            &policy.source_regression_step,
-                            &source,
-                            plan,
-                        )?;
-                        self.delivery_test_gate(
-                            resources,
-                            &policy.merge_regression_step,
-                            &publication.revision,
-                            plan,
-                        )?;
-                        self.delivery_step_result(resources, &policy.code_review_step, plan)?;
-                        if context.target.owner == context.project {
-                            let key = policy.human_confirmation_step.as_ref().ok_or_else(|| {
-                                err("permission_denied", "主分支需要真实 Human 审核")
-                            })?;
-                            let execution = resources
-                                .instance
-                                .steps
-                                .iter()
-                                .find(|e| &e.step == key)
-                                .ok_or_else(|| err("storage", "人工审核步骤缺失"))?;
-                            self.witnessed_human_delivery(
-                                resources,
-                                execution,
-                                &json!(publication),
-                                plan,
-                            )?;
-                            let children = policy.children_step.as_ref().ok_or_else(|| {
-                                err("configuration_required", "主分支交付需要当前子流程汇合")
-                            })?;
-                            self.delivery_step_result(resources, children, plan)?;
-                        } else {
-                            let key = policy.independent_green_step.as_ref().ok_or_else(|| {
-                                err("configuration_required", "Task 自动合入需要独立 Green")
-                            })?;
-                            self.delivery_test_gate(resources, key, &source, plan)?;
-                        }
-                    }
-                    if context.target.owner != context.project {
-                        let owner = crate::work_owners::WorkOwnerFacts::read(
-                            self.store.as_ref(),
-                            &request.owner_id,
-                        )?;
-                        let belongs_to_target = crate::domain_entities::extract(
-                            &owner.owner,
-                            &context.project,
-                        )?
-                        .is_some_and(|entity| {
-                            entity["origin"]["owner_id"] == context.target.owner
-                                || entity["relations"].as_object().is_some_and(|relations| {
-                                    relations.values().any(|targets| {
-                                        targets.as_array().is_some_and(|ids| {
-                                            ids.iter().any(|id| id == &context.target.owner)
-                                        })
-                                    })
-                                })
-                        });
-                        require(
-                            owner.owner.resource.kind == "governance" && belongs_to_target,
-                            "交付上级必须是工作项的实际归属",
-                        )?;
-                        plan.basis = plan
-                            .basis
-                            .merge(owner.read_set.versions().iter().cloned())?;
-                    }
-                    self.platform_plan_fence(plan, request, &context.target.worktree)?;
-                    plan.head = Some(one(
-                        self.store.as_ref(),
-                        "head",
-                        &if context.target.owner == context.project {
-                            format!("main:{}", context.project)
-                        } else {
-                            context.target.owner.clone()
-                        },
-                    )?);
-                    if saved.data["synchronized"] == true {
-                        let receipt = &saved.data["completion"];
-                        self.require_completed_delivery_retry(request, resources, receipt, plan)?;
-                        require(
-                            self.git.workspace_revision(&context)? == publication.source_revision
-                                && plan
-                                    .head
-                                    .as_ref()
-                                    .unwrap()
-                                    .value
-                                    .as_ref()
-                                    .is_some_and(|v| v["revision"] == receipt["revision"])
-                                && self.git.delivery_sync_ready(
-                                    &context,
-                                    &publication.target_revision,
-                                    &text(receipt, "revision")?,
-                                )?,
-                            "原交付已完成，但当前本地目标不再是已核对的同步版本",
-                        )?;
-                        // A new explicit retry adopts the original physical result.
-                        // It never executes status publication, merge or checkout.
-                        return Ok(PlatformAction::Value(receipt.clone()));
-                    }
-                    if !plan
-                        .head
+        let action = match request.definition.qualified_name.as_str() {
+            "workspace.target" => {
+                let target = one(
+                    self.store.as_ref(),
+                    "repository_worktree_owner",
+                    &json!([request.project_id, context.target.owner]).to_string(),
+                )?;
+                plan.basis = plan.basis.merge([version(&target)])?;
+                let target: RepositoryWorktree = serde_json::from_value(
+                    target
+                        .value
+                        .ok_or_else(|| err("resource_pending", "上级 worktree 未就绪"))?,
+                )
+                .map_err(|e| err("storage", e.to_string()))?;
+                self.platform_plan_fence(plan, request, &context.target.worktree)?;
+                plan.head = Some(one(
+                    self.store.as_ref(),
+                    "head",
+                    &if context.target.owner == context.project {
+                        format!("main:{}", context.project)
+                    } else {
+                        context.target.owner.clone()
+                    },
+                )?);
+                let expected = text(
+                    plan.head
                         .as_ref()
                         .unwrap()
                         .value
                         .as_ref()
-                        .is_some_and(|v| v["revision"] == publication.target_revision)
-                    {
-                        return Err(err("stale_target", "本地目标已变化，必须重新回归和审核")
-                            .technical_not_applied());
+                        .ok_or_else(|| err("resource_pending", "上级代码头未就绪"))?,
+                    "revision",
+                )?;
+                DeliveryAction::Target {
+                    context,
+                    expected,
+                    workspace: target.id,
+                    operation: op,
+                }
+            }
+
+            "git.source.publish" => {
+                if let Some(policy) = legacy {
+                    self.delivery_test_gate(
+                        resources,
+                        &policy.source_regression_step,
+                        &source,
+                        plan,
+                    )?;
+                    self.delivery_step_result(resources, &policy.code_review_step, plan)?;
+                }
+                self.platform_plan_fence(plan, request, &context.source.worktree)?;
+                DeliveryAction::Source {
+                    context,
+                    revision: source,
+                    operation: op,
+                }
+            }
+            "git.delivery.open" => {
+                if let Some(policy) = legacy {
+                    if context.target.owner == context.project {
+                        self.delivery_children_gate(resources, plan)?;
                     }
-                    DeliveryAction::Merge {
-                        context,
-                        publication: Box::new(publication),
-                        operation: op,
-                        state,
+                    let pushed = self.delivery_step_result(
+                        resources,
+                        &policy.source_publication_step,
+                        plan,
+                    )?;
+                    require(
+                        pushed["revision"] == source && pushed["branch"] == context.source.branch,
+                        "PR 创建必须使用已推送的确切开发分支",
+                    )?;
+                    plan.basis = plan.basis.merge([self.platform_receipt_proof(
+                        &resources.instance.root_instance_id,
+                        "git.source.publish",
+                        &pushed,
+                    )?])?;
+                    self.delivery_test_gate(
+                        resources,
+                        &policy.source_regression_step,
+                        &source,
+                        plan,
+                    )?;
+                }
+                let target = &request.arguments["target"];
+                require(
+                    target["owner_id"] == context.target.owner,
+                    "PR base 必须为实际工作上级",
+                )?;
+                let proof = self
+                    .platform_receipt_proof(
+                        &resources.instance.root_instance_id,
+                        "workspace.target",
+                        target,
+                    )
+                    .or_else(|_| {
+                        self.platform_receipt_proof(
+                            &resources.instance.root_instance_id,
+                            "workspace.current",
+                            target,
+                        )
+                    })?;
+                plan.basis = plan.basis.merge([proof])?;
+                DeliveryAction::OpenSource {
+                    projection: if context.target.owner == context.project {
+                        let projection = DeliveryProjection {
+                            source_revision: source.clone(),
+                            target_revision: text(target, "revision")?,
+                            validation_paths: serde_json::from_value(
+                                request
+                                    .arguments
+                                    .get("validation_paths")
+                                    .cloned()
+                                    .unwrap_or(json!(["tests/.devdesk", "evidence/.devdesk"])),
+                            )
+                            .map_err(|e| err("invalid_params", e.to_string()))?,
+                        };
+                        projection.validate()?;
+                        Some(projection)
+                    } else {
+                        None
+                    },
+                    context,
+                    source,
+                    target: text(target, "revision")?,
+                    workspace: workspace.id,
+                    operation: op,
+                    delivery: resources.record.id.clone(),
+                    state,
+                }
+            }
+            "git.delivery.merge" => {
+                let publication: DeliveryPublication =
+                    serde_json::from_value(request.arguments["publication"].clone())
+                        .map_err(|e| err("invalid_params", e.to_string()))?;
+                require(
+                    publication.owner_id == request.owner_id
+                        && publication.source_revision == source
+                        && publication.source_branch == context.source.branch
+                        && publication.pull_request.base_branch == context.target.branch,
+                    "PR 项目、源版本或上级归属不符",
+                )?;
+                plan.basis = plan.basis.merge([self.platform_receipt_proof(
+                    &resources.instance.root_instance_id,
+                    "git.delivery.open",
+                    &json!(publication),
+                )?])?;
+                let saved = restored(self, &state)?;
+                require(
+                    saved.data["publication"] == json!(publication),
+                    "交付已被后继候选替换",
+                )?;
+                if let Some(policy) = legacy {
+                    self.delivery_test_gate(
+                        resources,
+                        &policy.source_regression_step,
+                        &source,
+                        plan,
+                    )?;
+                    self.delivery_test_gate(
+                        resources,
+                        &policy.merge_regression_step,
+                        &publication.revision,
+                        plan,
+                    )?;
+                    self.delivery_step_result(resources, &policy.code_review_step, plan)?;
+                    if context.target.owner == context.project {
+                        let key = policy
+                            .human_confirmation_step
+                            .as_ref()
+                            .ok_or_else(|| err("permission_denied", "主分支需要真实 Human 审核"))?;
+                        let execution = resources
+                            .instance
+                            .steps
+                            .iter()
+                            .find(|e| &e.step == key)
+                            .ok_or_else(|| err("storage", "人工审核步骤缺失"))?;
+                        self.witnessed_human_delivery(
+                            resources,
+                            execution,
+                            &json!(publication),
+                            plan,
+                        )?;
+                        let children = policy.children_step.as_ref().ok_or_else(|| {
+                            err("configuration_required", "主分支交付需要当前子流程汇合")
+                        })?;
+                        self.delivery_step_result(resources, children, plan)?;
+                    } else {
+                        let key = policy.independent_green_step.as_ref().ok_or_else(|| {
+                            err("configuration_required", "子工作自动合入需要独立 Green")
+                        })?;
+                        self.delivery_test_gate(resources, key, &source, plan)?;
                     }
                 }
-                _ => return Err(err("unsupported", "未知精简交付动作")),
-            };
+                if context.target.owner != context.project {
+                    let owner = crate::work_owners::WorkOwnerFacts::read(
+                        self.store.as_ref(),
+                        &request.owner_id,
+                    )?;
+                    let belongs_to_target =
+                        crate::domain_entities::extract(&owner.owner, &context.project)?
+                            .is_some_and(|entity| {
+                                entity["origin"]["owner_id"] == context.target.owner
+                                    || entity["relations"].as_object().is_some_and(|relations| {
+                                        relations.values().any(|targets| {
+                                            targets.as_array().is_some_and(|ids| {
+                                                ids.iter().any(|id| id == &context.target.owner)
+                                            })
+                                        })
+                                    })
+                            });
+                    require(
+                        owner.owner.resource.kind == "governance" && belongs_to_target,
+                        "交付上级必须是工作项的实际归属",
+                    )?;
+                    plan.basis = plan
+                        .basis
+                        .merge(owner.read_set.versions().iter().cloned())?;
+                }
+                self.platform_plan_fence(plan, request, &context.target.worktree)?;
+                plan.head = Some(one(
+                    self.store.as_ref(),
+                    "head",
+                    &if context.target.owner == context.project {
+                        format!("main:{}", context.project)
+                    } else {
+                        context.target.owner.clone()
+                    },
+                )?);
+                if saved.data["synchronized"] == true {
+                    let receipt = &saved.data["completion"];
+                    self.require_completed_delivery_retry(request, resources, receipt, plan)?;
+                    require(
+                        self.git.workspace_revision(&context)? == publication.source_revision
+                            && plan
+                                .head
+                                .as_ref()
+                                .unwrap()
+                                .value
+                                .as_ref()
+                                .is_some_and(|v| v["revision"] == receipt["revision"])
+                            && self.git.delivery_sync_ready(
+                                &context,
+                                &publication.target_revision,
+                                &text(receipt, "revision")?,
+                            )?,
+                        "原交付已完成，但当前本地目标不再是已核对的同步版本",
+                    )?;
+                    // A new explicit retry adopts the original physical result.
+                    // It never executes status publication, merge or checkout.
+                    return Ok(PlatformAction::Value(receipt.clone()));
+                }
+                if !plan
+                    .head
+                    .as_ref()
+                    .unwrap()
+                    .value
+                    .as_ref()
+                    .is_some_and(|v| v["revision"] == publication.target_revision)
+                {
+                    return Err(err("stale_target", "本地目标已变化，必须重新回归和审核")
+                        .technical_not_applied());
+                }
+                DeliveryAction::Merge {
+                    context,
+                    publication: Box::new(publication),
+                    operation: op,
+                    state,
+                }
+            }
+            _ => return Err(err("unsupported", "未知精简交付动作")),
+        };
         Ok(PlatformAction::Delivery(Box::new(action)))
     }
     pub(crate) fn delivery_admission_change(
@@ -956,7 +957,7 @@ impl Engine {
     pub(crate) fn legacy_unapplied_pr_preflight(
         &self,
         effect: &ConfigurationRecord,
-        context: &GitContext,
+        context: &RepositoryContext,
     ) -> Result<Option<(ReadSet, Error)>> {
         if context.target.owner != context.project {
             return Ok(None);
@@ -1104,7 +1105,7 @@ impl Engine {
                 delivery,
                 state,
             } => {
-                // New Feature parents may not have a remote ref yet. Mainline
+                // New parent branches may not have a remote ref yet. Mainline
                 // refs are never created or advanced by this action.
                 if context.target.owner != context.project {
                     let id = crate::material_commands::stable_object_id(
@@ -1208,7 +1209,7 @@ impl Engine {
                 {
                     return Ok(None);
                 }
-                let request = PullRequestRequest {
+                let request = ChangeRequestParams {
                     repository: context.workspace.repository.clone(),
                     project: context.project.clone(),
                     merge: delivery.clone(),
@@ -1222,7 +1223,7 @@ impl Engine {
                 let Some(value) = stage("pr", PublishAction::DeliveryPullRequest(request))? else {
                     return Ok(None);
                 };
-                let pull_request: PullRequestReceipt = serde_json::from_value(value)
+                let pull_request: ChangeRequestReceipt = serde_json::from_value(value)
                     .map_err(|e| err("adapter_contract", e.to_string()))?;
                 require(
                     pull_request.repository == context.workspace.repository
@@ -1290,7 +1291,7 @@ impl Engine {
                     .map(|_| restored(self, state))
                     .transpose()?;
                 let previous = previous.as_ref().map(|row| &row.data["publication"]);
-                let request = PullRequestRequest {
+                let request = ChangeRequestParams {
                     repository: context.workspace.repository.clone(),
                     project: context.project.clone(),
                     merge: delivery.clone(),
@@ -1310,7 +1311,7 @@ impl Engine {
                 else {
                     return Ok(None);
                 };
-                let pull_request: PullRequestReceipt = serde_json::from_value(value)
+                let pull_request: ChangeRequestReceipt = serde_json::from_value(value)
                     .map_err(|e| err("adapter_contract", e.to_string()))?;
                 require(
                     pull_request.head == *source
@@ -1320,7 +1321,7 @@ impl Engine {
                         && pull_request.marker == request.marker(),
                     "源分支 PR 回执与冻结版本不符",
                 )?;
-                let request = PullRequestRequest {
+                let request = ChangeRequestParams {
                     number: Some(pull_request.number),
                     ..request
                 };
@@ -1329,7 +1330,7 @@ impl Engine {
                 else {
                     return Ok(None);
                 };
-                let candidate: PullRequestMergeCandidate = serde_json::from_value(value)
+                let candidate: ChangeRequestMergeCandidate = serde_json::from_value(value)
                     .map_err(|e| err("adapter_contract", e.to_string()))?;
                 require(
                     candidate.source_revision == *source && candidate.target_revision == *target,
@@ -1385,7 +1386,7 @@ impl Engine {
                 let Some(value) = stage("merge", PublishAction::DeliveryMerge(request))? else {
                     return Ok(None);
                 };
-                let receipt: PullRequestReceipt = serde_json::from_value(value)
+                let receipt: ChangeRequestReceipt = serde_json::from_value(value)
                     .map_err(|e| err("adapter_contract", e.to_string()))?;
                 require(
                     receipt.merged

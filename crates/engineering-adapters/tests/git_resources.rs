@@ -28,7 +28,7 @@ fn git(path: &Path, args: &[&str]) -> String {
     String::from_utf8(output.stdout).unwrap().trim().into()
 }
 
-fn snapshot_worktree_fixture() -> (tempfile::TempDir, CliGit, GitContext, String) {
+fn snapshot_worktree_fixture() -> (tempfile::TempDir, CliGit, RepositoryContext, String) {
     let directory = tempfile::tempdir().unwrap();
     let project = id();
     let repo = directory
@@ -48,7 +48,7 @@ fn snapshot_worktree_fixture() -> (tempfile::TempDir, CliGit, GitContext, String
     let work = adapter
         .prepare_worktree(&project, &owner, "tasks", &base, &id())
         .unwrap();
-    let context = GitContext {
+    let context = RepositoryContext {
         project: project.clone(),
         workspace: Workspace {
             repository: "fixture/local".into(),
@@ -268,7 +268,7 @@ fn native_continuation_preserves_exact_pending_work_and_rejects_other_writers_or
         .prepare_worktree(&project, &owner, "tasks", &revision, &id())
         .unwrap();
     let repo = fs::canonicalize(repo).unwrap();
-    let context = GitContext {
+    let context = RepositoryContext {
         project: project.clone(),
         workspace: Workspace {
             repository: "fixture/local".into(),
@@ -425,7 +425,7 @@ fn mainline_projection_keeps_real_tests_and_source_materials_without_advancing_a
     let work = adapter
         .prepare_worktree(&project, &feature, "features", &base, &id())
         .unwrap();
-    let context = GitContext {
+    let context = RepositoryContext {
         project: project.clone(),
         workspace: Workspace {
             repository: "fixture/local".into(),
@@ -561,7 +561,7 @@ fn actual_worktrees_single_parent_candidate_cas_and_recovery() {
     let t = adapter
         .prepare_worktree(&project, &task, "tasks", &base, &id())
         .unwrap();
-    let context = GitContext {
+    let context = RepositoryContext {
         project: project.clone(),
         workspace: Workspace {
             repository: "fixture/local".into(),
@@ -723,7 +723,7 @@ fn dirty_targets_and_foreign_contexts_are_rejected_without_modifying_refs() {
     let t = a
         .prepare_worktree(&project, &id(), "tasks", &base, &id())
         .unwrap();
-    let c = GitContext {
+    let c = RepositoryContext {
         project,
         workspace: Workspace {
             repository: "local".into(),
@@ -822,7 +822,7 @@ fn delivery_sync_preserves_dirty_worktrees_and_recovers_a_lost_checkout() {
     let task = adapter
         .prepare_worktree(&project, &id(), "tasks", &base, &id())
         .unwrap();
-    let context = GitContext {
+    let context = RepositoryContext {
         project: project.clone(),
         workspace: Workspace {
             repository: "fixture/local".into(),
@@ -1014,7 +1014,7 @@ fn pr_test_merge_is_fetched_and_pinned_locally_without_remote_candidate_branches
             &format!("git://127.0.0.1:{port}/remote.git"),
         ],
     );
-    let context = GitContext {
+    let context = RepositoryContext {
         project: project.clone(),
         workspace: Workspace {
             repository: "fixture/local".into(),

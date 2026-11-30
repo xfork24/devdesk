@@ -71,9 +71,10 @@ export function negotiate(catalog, requires) {
     const absent = wanted.filter((name) => !provided.includes(name));
     if (absent.length) problems.push(`本 Host 没有这些${what}：${absent.join("、")}`);
   };
-  if (requires.host && !atLeast(catalog.host_version, requires.host))
+  const version = catalog.host_version ?? catalog.version;
+  if (requires.host && (typeof version !== "string" || !atLeast(version, requires.host)))
     problems.push(
-      `领域包要求 Host 版本不低于 ${requires.host}；本 Host 是 ${catalog.host_version}`,
+      `领域包要求 Host 版本不低于 ${requires.host}；本 Host 是 ${version ?? "未知版本"}`,
     );
   missing(requires.handlers ?? [], catalog.platform_handlers, "平台处理器");
   missing(

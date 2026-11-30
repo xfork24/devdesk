@@ -38,9 +38,20 @@ fn actual_git_docker_workflow_handoffs() {
     let root = output.join("data");
     let w = Workspace::open(&root).unwrap();
     let root = std::fs::canonicalize(root).unwrap();
+    let packages = w.domain_packages().unwrap();
+    let installed = packages
+        .install(include_bytes!(
+            "../../../tests/fixtures/domain-packages/software-development-current.zip"
+        ))
+        .unwrap();
+    let digest = installed["digest"].as_str().unwrap();
+    packages
+        .activate(digest, 0, |_| Ok(()), |_| Ok(()))
+        .unwrap();
     let project = tests::create(&w, "Dedicated workflow transport probe");
+    packages.bind_project(&project, digest).unwrap();
     let e = w.project_engine(Some(&project)).unwrap();
-    crate::test_runtime::retired_configuration::install(&e);
+    crate::test_runtime::install_software_domain(&e);
     let command = |method: &str, target: Option<&str>, payload: Value| {
         let state = e.store.snapshot().unwrap();
         let global = w.global.snapshot().unwrap();
@@ -90,7 +101,7 @@ fn actual_git_docker_workflow_handoffs() {
                 id: work.owner.clone(),
                 owner_id: work.owner.clone(),
                 project_id: project.clone(),
-                kind: WorktreeKind::Mainline,
+                kind: WorkspaceSlotKind::Mainline,
                 branch: work.branch.clone(),
                 path: work.path.clone(),
                 base: base.clone(),
@@ -101,12 +112,12 @@ fn actual_git_docker_workflow_handoffs() {
                 project_id: project.clone(),
                 action: RepositoryAction::CreateWorktree {
                     owner: work.owner.clone(),
-                    worktree_kind: WorktreeKind::Mainline,
+                    worktree_kind: WorkspaceSlotKind::Mainline,
                     base: base.clone(),
                     branch: None,
                 },
                 status: RepositoryOperationStatus::Completed,
-                receipt: Some(RepositoryReceipt::Worktree {
+                receipt: Some(RepositoryReceipt::WorkspaceSlot {
                     worktree: wt.clone(),
                 }),
                 reason: String::new(),
@@ -122,11 +133,11 @@ fn actual_git_docker_workflow_handoffs() {
     )
     .unwrap();
     let mut steps = vec![
-        json!({"key":"current","name":"Read actual Git revision","stage":"probe","executor":{"type":"tool","tool_ref":"builtin-tool-workspace-current:2","arguments":{"owner_id":{"type":"constant","value":"$project"}}},"outputs":{"workspace":{"delivery_ref":"builtin-delivery-workspace-snapshot:3"}}}),
-        json!({"key":"snapshot","name":"Freeze actual Git files","stage":"probe","dependencies":["current"],"executor":{"type":"tool","tool_ref":"builtin-tool-workspace-snapshot:2","arguments":{"workspace":{"type":"source","source":{"step":"current","port":"workspace"}},"allowed_paths":{"type":"constant","value":["note.txt"]},"include_diff":{"type":"constant","value":false}}},"outputs":{"workspace":{"delivery_ref":"builtin-delivery-workspace-snapshot:3"}}}),
+        json!({"key":"current","name":"Read actual Git revision","stage":"probe","executor":{"type":"tool","tool_ref":"engineering-tool-workspace-current:2","arguments":{}},"outputs":{"workspace":{"delivery_ref":"software-development.delivery-workspace-snapshot:3"}}}),
+        json!({"key":"snapshot","name":"Freeze actual Git files","stage":"probe","dependencies":["current"],"executor":{"type":"tool","tool_ref":"engineering-tool-checkpoint:2","arguments":{"workspace":{"type":"source","source":{"step":"current","port":"workspace"}},"allowed_paths":{"type":"constant","value":["note.txt"]},"include_diff":{"type":"constant","value":false}}},"outputs":{"workspace":{"delivery_ref":"software-development.delivery-code-checkpoint:2"}}}),
     ];
     for n in 0..6 {
-        steps.push(json!({"key":format!("docker_{n}"),"name":format!("Actual Docker test {n}"),"stage":"probe","dependencies":[if n==0 {"snapshot".into()}else{format!("docker_{}",n-1)}],"executor":{"type":"tool","tool_ref":"simplified-tool-tests-run:3","arguments":{"workspace":{"type":"source","source":{"step":"snapshot","port":"workspace"}},"recipe":{"type":"constant","value":{"runner":"node_test","files":["probe.test.mjs"],"timeout_seconds":30}}}},"outputs":{"report":{"delivery_ref":"builtin-delivery-test-report:2"}},"completion":{"op":"equals","source":{"step":format!("docker_{n}"),"port":"report","pointer":"/status"},"value":"succeeded"}}));
+        steps.push(json!({"key":format!("docker_{n}"),"name":format!("Actual Docker test {n}"),"stage":"probe","dependencies":[if n==0 {"snapshot".into()}else{format!("docker_{}",n-1)}],"executor":{"type":"tool","tool_ref":"engineering-tool-tests-run:3","arguments":{"workspace":{"type":"source","source":{"step":"snapshot","port":"workspace"}},"recipe":{"type":"constant","value":{"runner":"node_test","files":["probe.test.mjs"],"timeout_seconds":30}}}},"outputs":{"report":{"delivery_ref":"software-development.delivery-independent-test-report:2"}},"completion":{"op":"equals","source":{"step":format!("docker_{n}"),"port":"report","pointer":"/status"},"value":"succeeded"}}));
     }
     let draft = command(
         "workflow.create",

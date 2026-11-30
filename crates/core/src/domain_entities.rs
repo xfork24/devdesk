@@ -371,7 +371,12 @@ impl Engine {
                     require(seen_keys.insert(k.clone()), "批量创建领域对象的 key 重复")?;
                     Some(k.clone())
                 }
-                _ => return Err(err("invalid_params", "领域对象 key 需为 1 到 64 字符字符串")),
+                _ => {
+                    return Err(err(
+                        "invalid_params",
+                        "领域对象 key 需为 1 到 64 字符字符串",
+                    ));
+                }
             };
             let (type_ref, data, raw_links) = if wrapper_form {
                 let type_ref = match item_obj.get("type_ref").and_then(Value::as_str) {
@@ -395,7 +400,10 @@ impl Engine {
                 let raw_links = relations(default_relations)?;
                 (type_ref, item, raw_links)
             };
-            require(data.to_string().len() <= MAX_DATA_BYTES, "领域对象数据超出预算")?;
+            require(
+                data.to_string().len() <= MAX_DATA_BYTES,
+                "领域对象数据超出预算",
+            )?;
             let spec = domain_reader
                 .entity_type(&project, &type_ref)?
                 .ok_or_else(|| err("not_found", "活动包未声明此领域对象类型"))?;
@@ -454,7 +462,10 @@ impl Engine {
                 },
             });
             reads = reads.merge([version(&existing)])?;
-            if let Some(previous) = extract(&existing, &project)? {
+            if let Some(mut previous) = extract(&existing, &project)? {
+                // A subsequent work configuration change can advance the owner revision.
+                // Replaying the creation compares its original data and provenance.
+                previous["revision"] = entity["revision"].clone();
                 if previous != entity {
                     return Err(err(
                         "revision_conflict",
@@ -463,7 +474,8 @@ impl Engine {
                 }
             } else {
                 require(existing.revision == 0, "领域对象原记录状态异常")?;
-                let stored = storage_record(&project, &storage_key, &spec.package_digest, &entity, 1)?;
+                let stored =
+                    storage_record(&project, &storage_key, &spec.package_digest, &entity, 1)?;
                 changes.push(ResourceChange {
                     resource: existing.resource,
                     value: stored.to_storage(),
@@ -537,13 +549,7 @@ pub fn entity_page(
         .records
         .into_iter()
         .map(|row| {
-            let mut entity: Value = serde_json::from_str(&row.payload)
-                .map_err(|error| err("storage", error.to_string()))?;
-            require(
-                entity["project_id"] == project
-                    && entity["revision"].as_u64() == Some(row.revision),
-                "领域对象与存储行不符",
-            )?;
+            let mut entity = read_payload(&row.payload, project, row.revision)?;
             let last = row
                 .last
                 .map(|last| serde_json::from_str::<Value>(&last))
@@ -789,7 +795,20 @@ pub(crate) fn extract(row: &ResourceSnapshot, project: &str) -> Result<Option<Va
     let payload = record.data["payload"]
         .as_str()
         .ok_or_else(|| err("storage", "领域对象数据缺失"))?;
-    serde_json::from_str(payload)
-        .map(Some)
-        .map_err(|e| err("storage", e.to_string()))
+    read_payload(payload, project, row.revision).map(Some)
+}
+
+fn read_payload(payload: &str, project: &str, revision: u64) -> Result<Value> {
+    let mut entity: Value =
+        serde_json::from_str(payload).map_err(|error| err("storage", error.to_string()))?;
+    require(
+        entity["project_id"] == project
+            && entity["revision"]
+                .as_u64()
+                .is_some_and(|payload_revision| (1..=revision).contains(&payload_revision)),
+        "领域对象与存储行不符",
+    )?;
+    // Work configuration publication advances the row without rewriting its opaque data.
+    entity["revision"] = json!(revision);
+    Ok(entity)
 }

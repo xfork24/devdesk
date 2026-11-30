@@ -1,6 +1,6 @@
 # 领域包与客户端扩展
 
-DevDesk v0.5 独立交付 Rust Host、Web Core 和领域 ZIP。Host 带有 Model、Harness、Docker Sandbox、Git 和领域无关的工具、权限预设及领域模型。业务部署可从空领域开始，在运行时安装所需的 ZIP。
+DevDesk 0.6 分别发布 Host、Web Core、领域 SDK、软件开发 ZIP 和电商出库 ZIP。Host 从空领域启动，可在运行时安装所需的 ZIP。内核提供 Model、Harness、Sandbox、工作流与权限。工程扩展随 Host 装配，通过领域包的依赖声明启用。
 
 ## ZIP 内容
 
@@ -11,7 +11,7 @@ DevDesk v0.5 独立交付 Rust Host、Web Core 和领域 ZIP。Host 带有 Model
 | `runtime/` | 可选 JavaScript 处理器、输入输出合同关联和运行辅助文件 |
 | `ui/` | 可选客户端贡献声明与目标专属资产 |
 
-格式由[领域包 Schema](../../schemas/domain-package.schema.json)、[对象定义](../../schemas/domain-entity-types.schema.json)和[客户端贡献](../../schemas/domain-contributions.schema.json)共同描述。源码分别位于 [kernel/core](../../kernel/core/manifest.json) 和 [plugins/software-development](../../plugins/software-development/README.md)。软件开发包的 Feature、Task 使用冻结证据授权，仓库识别、分支命名、PR 文案、测试报告和页面入口也随包发布。
+格式由[领域包 Schema](../../schemas/domain-package.schema.json)、[对象定义](../../schemas/domain-entity-types.schema.json)和[客户端贡献](../../schemas/domain-contributions.schema.json)共同描述。软件开发包声明 Feature、Task 和仓库对象、工程扩展、交付证据及页面。电商出库包声明订单、销售单、出库单、签收单等对象和三个履约工作流，仅采用内核能力。见[软件开发清单](../../plugins/software-development/domain.json)和[电商出库清单](../../plugins/ecommerce-outbound/domain.json)。
 
 ## 依赖与协商
 
@@ -45,15 +45,15 @@ Git、GitHub 与测试属于扩展组 `engineering.git/1` 和 `engineering.tests
 
 核心工作台读取核心配置与未绑定领域的项目。领域工作台携带活动 `domain_epoch`，读取当前包的源修订和同领域的项目目录。项目归属使用清单中的领域 ID。打开 GitHub 仓库时按领域 ID、仓库和主分支复用项目，包括曾被移除但保留数据的项目。同一领域的各版本共享项目、对象和历史记录。项目登记保留原包摘要及领域身份，卸载后仍可恢复归属。旧登记可从已登记的外部数据目录恢复领域身份，也可通过导入原 ZIP 恢复。
 
-项目的接入信息对内核不透明。`domain.project.create` 带 `connection` 时，活动包的 `project_connection` 处理器解析它，返回的结果原样保存为项目的 `connection`，领域页面从 `query.workspace` 读回。只有声明了 `engineering.git/1` 的包，内核的工程部分才从接入信息里读出仓库与主分支，据此登记仓库、复用或接管 GitHub 项目；这部分随工程扩展模块迁出。`domain.project.remove` 对任何领域项目可用，项目里有在途的领域工作流或待核对的仓库操作时拒绝。工程库版本为 63，从 62 及更早版本的离线升级会补上保存接入信息的列。
+项目的接入信息对内核不透明。`domain.project.create` 带 `connection` 时，活动包的 `project_connection` 处理器解析它，返回的结果原样保存为项目的 `connection`，领域页面从 `query.workspace` 读回。只有声明了 `engineering.git/1` 的包，内核的工程部分才从接入信息里读出仓库与主分支，据此登记仓库、复用或接管 GitHub 项目；工程适配器负责与仓库交互。`domain.project.remove` 对任何领域项目可用，项目里有在途的领域工作流或待核对的仓库操作时拒绝。项目库版本为 64。v63 及更早的项目库须归档并重建，新版继续读取 v64 中冻结的工作流和对象记录。
 
-选定项目之前即可读取包内修订。项目建立时采用包内源定义，执行使用冻结的源修订和交付约束。仅供领域对象工作流使用的源定义由对象入口调用，日常配置目录只列出可选配置。软件开发的 Repository Preflight 属于仓库对象入口。更新 ZIP 使用新版本；同 ID、同版本的不同内容会被拒绝。现有早期包的离线回切检验使用真实历史 ZIP 夹具。
+选定项目之前即可读取包内修订。项目建立时采用包内源定义，执行使用冻结的源修订和交付约束。仅供领域对象工作流使用的源定义由对象入口调用，日常配置目录只列出可选配置。软件开发的 Repository Preflight 属于仓库对象入口。更新 ZIP 使用新版本；同 ID、同版本的不同内容会被拒绝。兼容格式与协议下的版本回切由发布验收用例检验。
 
 包内 Role 和用户在领域工作台创建的 Role 新修订都按领域显示。旧 Host 发布到全局库的包内 Role 副本仍可由所属领域工作台读取。
 
 从旧数据集接回的项目库可能带有历史执行所引用的全局配置修订。领域工作台的当前目录以 Host 和活动包的定义为准，这些旧副本按历史修订读取。项目级配置仍按自身作用域显示。
 
-领域数据目录位于对应领域工作台设置页的「数据与运行」区块末尾。通过 Web SDK 的 `DomainLayout` 挂载的工作台在 `main.settings-page` 内用 `data-domain-storage-outlet` 标记此区块。目录设置按领域包 ID 保存在 Host 的领域登记库，空值表示使用 Host 数据目录。配置独立目录时选择空目录或已登记给同一领域的目录。更换 Host 时可沿用原目录，标记按领域 ID 校验，项目数据库在打开时取得独占锁。新项目在绑定领域包时固定存储位置，工程库、仓库、执行记录和产物位于该目录的 `projects/<project-id>`。保存设置时，Host 接回已移到所选目录且身份匹配的已登记项目。设置页列出仍有项目数据库的可用目录。Host 启动或保存设置时，清除已移除项目指向不存在的旧目录的存储路径，保留项目登记。Host 数据目录保存领域 ZIP、项目索引、共享设置和凭据。架构重构前的数据集可先归档，再用腾出的目录承接新领域项目。
+领域数据目录位于对应领域工作台设置页的「数据与运行」区块末尾。领域页面通过 Web SDK 的 `DomainLayout` 挂载，并显式渲染 `DomainStorageSection`。目录设置按领域包 ID 保存在 Host 的领域登记库，空值表示使用 Host 数据目录。配置独立目录时选择空目录或已登记给同一领域的目录。更换 Host 时可沿用原目录，标记按领域 ID 校验，项目数据库在打开时取得独占锁。新项目在绑定领域包时固定存储位置，工程库、仓库、执行记录和产物位于该目录的 `projects/<project-id>`。保存设置时，Host 接回已移到所选目录且身份匹配的已登记项目。设置页列出仍有项目数据库的可用目录。Host 启动或保存设置时，清除已移除项目指向不存在的旧目录的存储路径，保留项目登记。Host 数据目录保存领域 ZIP、项目索引、共享设置和凭据。架构重构前的数据集可先归档，再用腾出的目录承接新领域项目。
 
 ## 运行端与前端
 
@@ -65,10 +65,10 @@ Git、GitHub 与测试属于扩展组 `engineering.git/1` 和 `engineering.tests
 
 领域包的运行入口是纯模块，只导出处理器表：`export const handlers = { "<包>.<处理器>": (input, core) => 结果 }`，自身不读写标准输入输出。容器里运行的是内核的引导模块：它读取请求、加载入口、按名称调用处理器并写回结果，激活时的握手也由它应答，所以入口导出的处理器必须与清单一致。处理器拒绝或失败时抛出 Error；带 `code` 属性（小写字母、数字、下划线）的错误连同信息由 Host 以 `domain_handler_rejected` 返回调用方，`data.context` 里是处理器的代码。没有代码的错误记为 `handler_failed`。入口、引导模块和传输本身的问题记为 `domain_worker_failed`。Host 在调用前后按处理器声明的 Schema 验证输入与返回值。验证器的拒绝不是错误，仍是正常结果。
 
-沙箱边界写在 `GET /capabilities` 的 `worker` 里，领域作者可以直接读到：没有网络，文件系统只读且只挂载引导模块与入口，内存 128 MiB、1 CPU、48 个进程，宿主侧 15 秒，入口是单个文件，不能有本地 import 和 npm 依赖。核心 Git、持久化模型、调度与发起外部操作的权限仍由平台管理。
+沙箱边界写在 `GET /capabilities` 的 `worker` 里，领域作者可以直接读到：没有网络，文件系统只读且只挂载引导模块与入口，内存 128 MiB、1 CPU、48 个进程，宿主侧 15 秒，入口是单个文件，不能有本地 import 和 npm 依赖。Host 负责持久化、调度与外部操作的授权，工程适配器执行 Git 操作。
 
 呈现目标声明 `renderer`、它所用的 Web SDK 主版本 `sdk`，以及使用组件套件时对应的 Web Core 版本 `kit`（`major.minor`）。Web Core 只加载 `sdk` 与自身一致、且 `kit` 与自身版本一致的目标，否则提示领域包与 Web Core 版本不兼容。绑定可以用 `home: true` 标记进入领域时打开的首页。Web Core 使用 `web.react` SDK 1 将活动包的 ES 模块装进同一 React 树。组件获取当前项目、导航、RPC 和订阅上下文。领域页共用布局和主题，以包提供的样式表扩展。执行脚本与核心前端共用浏览器上下文，前端资源请求需要匹配当前包摘要和代次。
 
 非浏览器客户端通过 `query.domain.active` 和 `/domain-events` 读取相同代次及贡献目录。它可以用通用动作、字段和数据查询自行呈现，也可以实现包声明的专属呈现目标。项目操作与事件订阅使用相同的作用域规则。原生客户端无需加载 Web 资产。
 
-协议示例见[RPC 参考](reference/rpc.md)，安装与兼容矩阵见[运行指南](run-binary.md)，跨端制品验收见[测试索引](../../tests/README.md)。
+开发包时使用[内核 SDK 契约](kernel-sdk.md)和[Web SDK 契约](web-sdk.md)。协议示例见[RPC 参考](reference/rpc.md)，安装与兼容矩阵见[运行指南](run-binary.md)，跨端制品验收见[测试索引](../../tests/README.md)。

@@ -1,9 +1,17 @@
 import { expect, type Page } from "@playwright/test";
 import { test } from "./fixtures";
-import { workbenchCall, domainDefaults } from "../support/domain";
-import { mkdtempSync } from "node:fs";
+import { workbenchCall, domainDefaults, domainEpoch } from "../support/domain";
+import { execFileSync } from "node:child_process";
+import {
+  cpSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { useMockCodexCatalog } from "../support/model-catalog";
 useMockCodexCatalog();
 
@@ -98,6 +106,7 @@ async function fixtures(page: Page) {
   return {
     material: await create("object"),
     collection: await create("array"),
+    spec: spec.id,
   };
 }
 async function child(page: Page, marker: string, material: string) {
@@ -116,7 +125,7 @@ async function child(page: Page, marker: string, material: string) {
       },
     },
   );
-  return publish(page, {
+  const workflow = await publish(page, {
     schema_version: 6,
     stages: [{ key: "work", name: "材料处理" }],
     inputs: { item: { delivery_ref: material } },
@@ -146,6 +155,108 @@ async function child(page: Page, marker: string, material: string) {
     ],
     outputs: { result: { step: "capture", port: "result" } },
   });
+  return { ...workflow, spec: spec.id };
+}
+
+async function activateStandardsFixture(
+  page: Page,
+  references: string[],
+  parent: string,
+) {
+  const { records } = await rpc(page, "query.configuration_records", {
+    refs: references,
+  });
+  const mapped = new Map<string, string>(
+    references.map((reference, index) => [
+      reference,
+      `software-development.standard-fixture-${index + 1}:1`,
+    ]),
+  );
+  const rewrite = (source: object) =>
+    JSON.parse(
+      JSON.stringify(source, (_key, value) =>
+        typeof value === "string" ? (mapped.get(value) ?? value) : value,
+      ),
+    );
+  const root = fileURLToPath(new URL("../../..", import.meta.url));
+  const temporary = mkdtempSync(join(tmpdir(), "devdesk-standard-package-"));
+  try {
+    const directory = join(temporary, "software-development");
+    cpSync(join(root, "plugins/software-development"), directory, {
+      recursive: true,
+      filter: (source) => basename(source) !== "web" || source.includes("/ui/"),
+    });
+    const read = (name: string) =>
+      JSON.parse(readFileSync(join(directory, name), "utf8"));
+    const write = (name: string, value: object) =>
+      writeFileSync(join(directory, name), JSON.stringify(value, null, 2));
+    const domain = read("domain.json");
+    domain.version += "-standard-fixture";
+    write("domain.json", domain);
+    const manifest = read("catalog/manifest.json");
+    for (const row of records) {
+      const identity = mapped.get(row.id)!.slice(0, -2);
+      const file = `${identity}.json`;
+      write(
+        `catalog/${file}`,
+        rewrite({
+          type: row.type,
+          identity,
+          revision: 1,
+          name: row.name,
+          scope: "global",
+          data: row.data,
+          ...(row.spec_refs ? { spec_refs: row.spec_refs } : {}),
+        }),
+      );
+      manifest.types[row.type].push(file);
+    }
+    write("catalog/manifest.json", manifest);
+    const entities = read("entity-types/engineering.json");
+    entities["software-development.feature:1"].workflows[mapped.get(parent)!] =
+      {
+        input: "feature",
+        outputs: {},
+      };
+    write("entity-types/engineering.json", entities);
+    const sdk = resolve(root, "sdk/domain");
+    const cli = join(sdk, "cli/devdesk-domain.mjs");
+    const asset = `${join(root, "target/web/software")}:ui/web`;
+    const zip = join(temporary, "standard-fixture.zip");
+    execFileSync(process.execPath, [
+      cli,
+      "check",
+      directory,
+      "--sdk",
+      sdk,
+      "--asset",
+      asset,
+      "--write",
+    ]);
+    execFileSync(process.execPath, [
+      cli,
+      "build",
+      directory,
+      "--sdk",
+      sdk,
+      "--asset",
+      asset,
+      "--out",
+      zip,
+    ]);
+    const installed = await rpc(page, "domain.install", {
+      archive: readFileSync(zip).toString("base64"),
+    });
+    await rpc(page, "domain.activate", {
+      digest: installed.digest,
+      epoch: await domainEpoch(page),
+    });
+    await domainEpoch(page, true);
+    await page.reload();
+    return mapped;
+  } finally {
+    rmSync(temporary, { recursive: true, force: true });
+  }
 }
 async function control(
   page: Page,
@@ -405,12 +516,13 @@ test("同一 Feature 的 Task 实际采用不同 Standard 且切换保留执行�
   page,
 }) => {
   await setup(page);
-  const { material, collection } = await fixtures(page);
-  const a = await child(page, "A", material),
-    b = await child(page, "B", material);
-  const parent = await publish(page, {
+  const { material, collection, spec } = await fixtures(page);
+  const first = await child(page, "A", material),
+    second = await child(page, "B", material);
+  const draft = await publish(page, {
     schema_version: 6,
     stages: [{ key: "work", name: "工作" }],
+    inputs: { feature: { delivery_ref: material } },
     steps: [
       {
         key: "create",
@@ -420,7 +532,11 @@ test("同一 Feature 的 Task 实际采用不同 Standard 且切换保留执行�
           type: "tool",
           tool_ref: "builtin-tool-entities-create:1",
           arguments: {
-            type_ref: { type: "constant", value: "software-development.task:1" },
+            type_ref: {
+              type: "constant",
+              value: "software-development.task:1",
+            },
+            relations: { type: "constant", value: { feature: ["$owner"] } },
             items: {
               type: "constant",
               value: [
@@ -429,12 +545,14 @@ test("同一 Feature 的 Task 实际采用不同 Standard 且切换保留执行�
                   title: "Task A",
                   instructions: "按当前规范处理材料",
                   dependencies: [],
+                  scope: "封存 A 材料",
                 },
                 {
                   key: "b",
                   title: "Task B",
                   instructions: "按当前规范处理材料",
                   dependencies: [],
+                  scope: "封存 B 材料",
                 },
               ],
             },
@@ -449,7 +567,7 @@ test("同一 Feature 的 Task 实际采用不同 Standard 且切换保留执行�
         dependencies: ["create"],
         executor: {
           type: "workflow",
-          workflow_ref: a.id,
+          workflow_ref: first.id,
           work_binding: { input: "item", pointer: "/work_ref" },
           foreach: {
             source: { step: "create", port: "result", pointer: "/created" },
@@ -462,13 +580,34 @@ test("同一 Feature 的 Task 实际采用不同 Standard 且切换保留执行�
       },
     ],
   });
+  const mapped = await activateStandardsFixture(
+    page,
+    [
+      spec,
+      material,
+      collection,
+      first.spec,
+      second.spec,
+      first.id,
+      second.id,
+      draft.id,
+    ],
+    draft.id,
+  );
+  const parent = mapped.get(draft.id)!;
+  const a = mapped.get(first.id)!;
+  const b = mapped.get(second.id)!;
   const sa = await command(
     page,
     "standard.capture",
     undefined,
     undefined,
     undefined,
-    { name: "共同规范 A", root_workflow_refs: [parent.id] },
+    {
+      name: "共同规范 A",
+      root_workflow_refs: [parent, a],
+      default_workflow_ref: parent,
+    },
   );
   const sb = await command(
     page,
@@ -476,7 +615,7 @@ test("同一 Feature 的 Task 实际采用不同 Standard 且切换保留执行�
     undefined,
     undefined,
     undefined,
-    { name: "材料规范 B", root_workflow_refs: [b.id] },
+    { name: "材料规范 B", root_workflow_refs: [b] },
   );
   const project = await command(
     page,
@@ -486,7 +625,7 @@ test("同一 Feature 的 Task 实际采用不同 Standard 且切换保留执行�
     undefined,
     { title: "Standard 浏览器验收" },
   );
-  let workspace = await rpc(page, "query.workspace", {
+  const workspace = await rpc(page, "query.workspace", {
     project_id: project.id,
   });
   const projectSelection = await command(
@@ -495,7 +634,7 @@ test("同一 Feature 的 Task 实际采用不同 Standard 且切换保留执行�
     project.id,
     project.id,
     workspace.active_project.revision,
-    { workflow_ref: parent.id, standard_ref: sa.id, role_agent_bindings: {} },
+    { workflow_ref: parent, standard_ref: sa.id, role_agent_bindings: {} },
   );
   const active = await rpc(page, "query.domain.active", {});
   const featureId = crypto.randomUUID();
@@ -509,26 +648,28 @@ test("同一 Feature 的 Task 实际采用不同 Standard 且切换保留执行�
     data: { title: "两项工作分别采用规范" },
     relations: {},
   });
-  await rpc(page, "domain.workflow.start", {
+  const started = await rpc(page, "domain.workflow.start", {
     epoch: active.epoch,
     project_id: project.id,
     entity_id: feature.id,
     expected_revision: feature.revision,
-    workflow_ref: parent.id,
+    workflow_ref: parent,
     command_id: crypto.randomUUID(),
-    mode: "rust",
+    mode: "manual",
     inputs: {},
   });
   let root = await rpc(page, "query.workflow_instance", {
     project_id: project.id,
-    owner_id: feature.id,
+    id: started.execution_id,
   });
   await captureStep(page, project.id, root.record.id, "create");
-  workspace = await rpc(page, "query.workspace", {
+  const tasks = await rpc(page, "query.domain.entities", {
+    epoch: active.epoch,
     project_id: project.id,
-    feature_id: feature.id,
+    types: ["software-development.task:1"],
   });
-  const tb = workspace.detail.tasks.find((t: any) => t.title === "Task B");
+  const tb = tasks.records.find((task: any) => task.data.title === "Task B");
+  expect(tb.relations.feature).toEqual([feature.id]);
   await page.goto(
     `/?tab=execution&detail=manager&project_id=${project.id}&feature_id=${feature.id}`,
   );
@@ -554,7 +695,7 @@ test("同一 Feature 的 Task 实际采用不同 Standard 且切换保留执行�
     tb.revision,
     {
       standard_ref: sb.id,
-      workflow_ref: b.id,
+      workflow_ref: b,
       role_agent_bindings: {},
     },
   );
@@ -576,30 +717,43 @@ test("同一 Feature 的 Task 实际采用不同 Standard 且切换保留执行�
     .poll(
       async () =>
         (
-          await rpc(page, "query.workspace", {
+          await rpc(page, "query.workflow_instance", {
             project_id: project.id,
-            feature_id: feature.id,
+            id: started.execution_id,
           })
-        ).configurations.filter(
-          (r: any) =>
-            r.type === "workflow_instance" && r.data.parent_execution_id,
-        ).length,
+        ).children.length,
     )
     .toBe(2);
-  workspace = await rpc(page, "query.workspace", {
+  root = await rpc(page, "query.workflow_instance", {
     project_id: project.id,
-    feature_id: feature.id,
+    id: started.execution_id,
   });
-  const children = workspace.configurations.filter(
-    (r: any) => r.type === "workflow_instance" && r.data.parent_execution_id,
-  );
-  const childB = children.find((r: any) => r.data.owner_id === tb.id);
-  expect(childB.data.plan.standard_ref).toBe(sb.id);
+  const childB = root.children.find((r: any) => r.data.owner_id === tb.id);
   const old = await captureStep(page, project.id, childB.id, "capture");
+  expect(old.view.runtime.plan.standard_ref).toBe(sb.id);
   const oldPlan = old.view.runtime.active_plan_revision_id;
   const oldOutput = old.view.outputs[old.execution.outputs.result];
   expect(oldOutput.value.inputs.marker).toBe("B");
+  const entitiesAfterReload = page.waitForResponse((response) => {
+    if (!response.url().endsWith("/rpc")) return false;
+    const request = response.request().postDataJSON();
+    return (
+      request?.method === "query.domain.entities" &&
+      request.params.project_id === project.id
+    );
+  });
   await page.reload();
+  const listing = await (await entitiesAfterReload).json();
+  expect(listing.error, JSON.stringify(listing)).toBeUndefined();
+  expect(listing.result.records.map((row: any) => row.id)).toContain(
+    feature.id,
+  );
+  const task = await rpc(page, "query.domain.entity", {
+    epoch: await domainEpoch(page),
+    project_id: project.id,
+    entity_id: tb.id,
+  });
+  expect(task.revision).toBe(tb.revision + 1);
   await expect(page.locator(".sd-task-grid article")).toHaveCount(0);
   const updatedCard = page.locator(
     `.sd-manager-child-flow[data-instance-id="${childB.id}"]`,
@@ -617,7 +771,7 @@ test("同一 Feature 的 Task 实际采用不同 Standard 且切换保留执行�
   await updatedCard.getByLabel("采用的入口 Workflow", { exact: true }).focus();
   await updatedCard
     .getByLabel("采用的入口 Workflow", { exact: true })
-    .selectOption(a.id);
+    .selectOption(a);
   await updatedCard
     .getByLabel("规范切换原因", { exact: true })
     .fill("本次修改显式采用 A 规范，保留 B 的原始依据");

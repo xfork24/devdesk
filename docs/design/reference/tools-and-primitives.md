@@ -4,7 +4,9 @@
 
 ## 发布和授权
 
-工具定义按归属发布。内核目录 [kernel/core](../../../kernel/core/manifest.json) 发布 43 个定义：41 个 platform 工具和 2 个 Harness 原生能力声明，标识用 `builtin-` 前缀，对所有项目可用。工程扩展目录 [kernel/engineering](../../../kernel/engineering/manifest.json) 发布 8 个工程工具定义（`tests.*`、`git.*`、`workspace.*` 处理器），标识用 `engineering-` 前缀，只在领域包声明了对应扩展组时提供给它的项目。领域包只发布自己的工具，并采用上面两类。core 注册表包含 54 个平台处理器；注册但未发布为工具的处理器有 `workspace.snapshot`、`tasks.complete`、`git.candidate`、`git.advance`、`git.publish`。不能将这 54 个处理器全部描述为当前 Agent 可调用工具。领域包自己的工具是另一类：`implementation` 为 `domain`，名称在包的命名空间下，`handler` 指向包内注册的处理器，参数就是处理器的输入。软件开发包的 `detect-test-entry` 由构建脚本生成，属于这一类。
+内核目录发布 47 个以 `builtin-` 开头的工具定义，其中 41 个由平台处理器执行，6 个声明 Harness 原生能力。工程扩展发布 8 个以 `engineering-` 开头的工具定义，供声明对应扩展组的领域项目采用。Host 登记的 53 个平台处理器中，`workspace.snapshot`、`git.candidate`、`git.advance` 和 `git.publish` 供内部调度使用。[内核目录](../../../kernel/core/manifest.json) · [工程扩展目录](../../../kernel/engineering/manifest.json)
+
+领域工具的 `implementation` 为 `domain`，名称位于所属包的命名空间内，`handler` 指向包内注册的处理器，参数由处理器的输入 Schema 定义。[软件开发的测试入口探测工具](../../../plugins/software-development/catalog/tools/software-development.detect-test-entry-v1.json)
 
 实际可见集合由 Capability 引用、运行配置、驱动能力和权限进一步限制。平台工具的模型调用名由 `devdesk_` 前缀加将点号替换为下划线的 qualified_name 生成；本文使用更容易阅读的 qualified_name。
 
@@ -76,17 +78,26 @@
 | `workflow.decision.request` | [Request Human Decision](../../../kernel/core/tools/builtin-tool-workflow-decision-request-v5.json) | `plan_revision_id`、`reason`、`operation`、`arguments`、`interaction`、`expected_revision`、`control_version` |
 | `workflow.rework.preview` | [Preview Workflow Rework](../../../kernel/core/tools/builtin-tool-workflow-rework-preview-v2.json) | `instance_id`、`plan_revision_id`、`rework` |
 
+## 领域对象与输入材料
+
+| 工具 | 用途与完整定义 | Schema 必需字段 |
+|---|---|---|
+| `entities.create` | [创建领域对象](../../../kernel/core/tools/builtin-tool-entities-create-v1.json) | `items` |
+| `materials.capture` | [封存输入材料](../../../kernel/core/tools/builtin-tool-materials-capture-v2.json) | 无。调用需要运行上下文 |
+
+`entities.create` 在当前项目为授权的工作流步骤批量创建 1 至 64 个对象。条目可以带 `key`、`type_ref`、`data` 和 `relations`，也可以在调用层声明公共类型和关系，再直接提交对象数据。类型须由所属包声明。内核检查数据 Schema、16 KiB 单项预算和关系的类型与基数。关系里的 `$owner` 指向当前执行归属对象。
+
+对象与工具回执按提交结果一同保存。对象身份由执行、工具调用和条目 `key` 或位置确定，重放保留原身份及溯源。`created` 返回对象 ID、类型、修订、数据、关系及供后续步骤使用的 `work_ref`。
+
 ## 工程执行与交付
 
 结果及副作用：产生工作区、测试、代码发布或合入结果，可能有外部副作用。
 
-授权重点：所属执行与工程权限；需要对应输入和结果证明。
+工程工具由 `engineering.git/1` 与 `engineering.tests/1` 提供。领域包声明依赖后，还需为具体执行授权并提供对应输入和证据。
 
 | 工具 | 用途与完整定义 | Schema 必需字段 |
 |---|---|---|
 | `workspace.current` | [Inspect Current Workspace](../../../kernel/engineering/tools/engineering-tool-workspace-current-v2.json) | 无；仍需运行上下文 |
-| `entities.create` | [Create Entities](../../../kernel/core/tools/builtin-tool-entities-create-v1.json) | `items` |
-| `materials.capture` | [Capture Input Artifacts](../../../kernel/core/tools/builtin-tool-materials-capture-v2.json) | 无；仍需运行上下文 |
 | `tests.run` | [Run Independent Tests](../../../kernel/engineering/tools/engineering-tool-tests-run-v3.json) | `workspace`、`recipe` |
 | `tests.project` | [Run Project Regression Tests](../../../kernel/engineering/tools/engineering-tool-project-tests-v3.json) | `workspace` |
 | `workspace.checkpoint` | [Create Workspace Checkpoint](../../../kernel/engineering/tools/engineering-tool-checkpoint-v2.json) | `workspace`、`allowed_paths` |

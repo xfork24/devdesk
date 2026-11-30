@@ -185,7 +185,7 @@ impl RepositoryRegistrationContext {
         let id = project_id(store)?;
         let facts = store.repository_registration_facts()?;
         let (project, project_token) = project(facts.project, &id, command)?;
-        require(!facts.has_features, "请在尚未创建 Feature 的项目中登记仓库")?;
+        require(!facts.has_features, "请在尚未创建领域对象的项目中登记仓库")?;
         require(
             !facts.has_registration && !facts.has_mainline,
             "仓库登记已存在，请核对原操作",
@@ -268,7 +268,7 @@ impl RepositoryRefreshContext {
             worktree.id == id
                 && worktree.project_id == id
                 && worktree.owner_id == id
-                && worktree.kind == WorktreeKind::Mainline,
+                && worktree.kind == WorkspaceSlotKind::Mainline,
             "主干 worktree 归属不符",
         )?;
         let head_token = token(&facts.head, ResourceKey::new("head", format!("main:{id}")))?;
@@ -322,7 +322,7 @@ impl RepositoryRefreshContext {
             worktree: self.worktree.path,
         };
         let action = RepositoryAction::RefreshMainline {
-            context: GitContext {
+            context: RepositoryContext {
                 project: self.project.id.clone(),
                 workspace,
                 source: location.clone(),

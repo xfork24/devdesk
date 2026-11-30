@@ -108,7 +108,13 @@ export function discoverTests({ revision, files, paths, omitted, matches }) {
 }
 
 export function worktreeBranch({ kind, owner }) {
-  const directory = { feature: "features", task: "tasks", candidate: "candidates" }[kind];
+  const directory = {
+    primary: "features",
+    child: "tasks",
+    feature: "features",
+    task: "tasks",
+    candidate: "candidates",
+  }[kind];
   if (!directory) throw refuse("worktree_kind_unknown", "unknown worktree kind");
   return { owner, kind, branch: `devdesk/${directory}/${owner}` };
 }

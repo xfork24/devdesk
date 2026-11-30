@@ -11,24 +11,24 @@ use crate::{
 #[derive(Serialize, Deserialize)]
 pub(crate) enum PublishAction {
     DeliveryTargetHead {
-        context: GitContext,
+        context: RepositoryContext,
         expected: String,
     },
     Repository(Box<RepositoryOperation>),
-    PullRequest(PullRequestRequest),
+    PublishChange(ChangeRequestParams),
     DeliveryTarget {
-        context: GitContext,
+        context: RepositoryContext,
     },
-    DeliveryPullRequest(PullRequestRequest),
+    DeliveryPullRequest(ChangeRequestParams),
     PlannedDeliveryPullRequest {
-        request: PullRequestRequest,
-        creation: PullRequestCreation,
+        request: ChangeRequestParams,
+        creation: ChangeRequestCreation,
     },
-    DeliveryStatus(PullRequestMergeRequest),
-    DeliveryCandidate(PullRequestRequest),
-    DeliveryMerge(PullRequestMergeRequest),
+    DeliveryStatus(ChangeRequestMergeRequest),
+    DeliveryCandidate(ChangeRequestParams),
+    DeliveryMerge(ChangeRequestMergeRequest),
     DeliverySync {
-        context: GitContext,
+        context: RepositoryContext,
         expected: String,
         revision: String,
         operation: Id,
@@ -69,8 +69,12 @@ impl Engine {
         }
         if !inspect_only
             && let Some(domain) = &self.domain_reader
-            && let Some(branch) =
-                extensions::worktree_branch(domain, project, candidate, WorktreeKind::Candidate)?
+            && let Some(branch) = extensions::worktree_branch(
+                domain,
+                project,
+                candidate,
+                WorkspaceSlotKind::Candidate,
+            )?
         {
             return Ok(branch);
         }
@@ -240,7 +244,7 @@ impl Engine {
                     })
                 }
             }
-            PublishAction::PullRequest(request) => {
+            PublishAction::PublishChange(request) => {
                 let adapter = self
                     .pull_requests
                     .as_ref()
@@ -349,7 +353,7 @@ impl Engine {
                 "发布 ref 回执改变了冻结分支或提交",
             )?;
         }
-        let request = PullRequestRequest {
+        let request = ChangeRequestParams {
             repository: context.workspace.repository.clone(),
             project: context.project.clone(),
             merge: physical,
@@ -363,13 +367,13 @@ impl Engine {
         let Some(value) = self.platform_publish_stage(
             effect,
             "pull_request",
-            PublishAction::PullRequest(request.clone()),
+            PublishAction::PublishChange(request.clone()),
             inspect_only,
         )?
         else {
             return Ok(None);
         };
-        let original: PullRequestReceipt =
+        let original: ChangeRequestReceipt =
             serde_json::from_value(value).map_err(|e| err("adapter_contract", e.to_string()))?;
         require(
             original.repository == request.repository
@@ -383,7 +387,7 @@ impl Engine {
             .pull_requests
             .as_ref()
             .ok_or_else(|| err("unsupported", "未配置 PR 适配器"))?
-            .read(&PullRequestRequest {
+            .read(&ChangeRequestParams {
                 number: Some(original.number),
                 ..request.clone()
             })?;

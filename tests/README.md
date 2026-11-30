@@ -5,7 +5,7 @@
 | 位置 | 验证内容 |
 |---|---|
 | `crates/*/src/` | 领域规则、协议解析、权限落实、进程/凭据边界、Host 装配及项目隔离。 |
-| `crates/adapters/tests/configured_workflows.rs` | 自由 Role、Workflow v6 发布和重载、确切任务派发、动态 Spec、结构化产物、人工确认、补充输入、重试、返工、子流程集合、取消、祖先暂停、平台调用防伪及真实 Git 工作空间/候选。 |
+| `crates/engineering-adapters/tests/configured_workflows.rs` | 自由 Role、Workflow v6 发布和重载、确切任务派发、动态 Spec、结构化产物、人工确认、补充输入、重试、返工、子流程集合、取消、祖先暂停、平台调用防伪及真实 Git 工作空间/候选。 |
 | `crates/adapters/tests/standard_snapshots.rs` | 不可变规范闭包与关联、通用工作采用、同一 Feature 的不同 Task 实际执行不同 Standard、运行切换与旧依据恢复。 |
 | `crates/adapters/tests/conversations.rs` | 原生轮次、消费及停止证明、不可变绑定、未知结果不重发、通用材料提案与输入引用。 |
 | `crates/adapters/tests/schema_contracts.rs` | 离线编译全部 Schema / `$defs`，检查当前配置、Serde、实际冻结计划及 StepExecution。 |
@@ -31,7 +31,8 @@ python3 -m pip install -r scripts/check/requirements.txt
 工作流专项：
 
 ```bash
-cargo test -p devdesk-adapters --features test-fixtures --test configured_workflows --test conversations --test schema_contracts --locked
+cargo test -p devdesk-engineering-adapters --features test-fixtures --test configured_workflows --locked
+cargo test -p devdesk-adapters --features test-fixtures --test conversations --test schema_contracts --locked
 npm --prefix web run build:core
 python3 plugins/software-development/build.py target/web/software-development.zip
 cargo build --locked -p devdesk-host
@@ -46,14 +47,16 @@ DEVDESK_E2E_PORT=4329 npm --prefix web run test:e2e
 export DEVDESK_RELEASE_OUT="$(mktemp -d)"
 ./scripts/release/package.sh host
 ./scripts/release/package.sh web
+./scripts/release/package.sh sdk
 ./scripts/release/package.sh software-development
+./scripts/release/package.sh ecommerce-outbound
 node --test tests/entrypoints/domain_delivery_evidence.mjs
 node tests/entrypoints/domain_release.mjs "$DEVDESK_RELEASE_OUT"
 ```
 
 `node --test tests/entrypoints/domain_worker.mjs` 用本机的 Node 运行内核的领域 worker 引导模块，覆盖握手、处理器调用、处理器拒绝与 worker 失败，不需要 Docker。`node --test tests/entrypoints/domain_sdk.mjs` 验证 SDK 命令行工具：引用索引与内核目录一致、init/check/build 可复现、领域工具必须指向本包注册的处理器。两者都由 `check.sh` 与 Rust 的 CI 作业执行。
 
-用 `domain_packages.mjs` 配合解压后的 Host、Web Core 目录和软件 ZIP，验证浏览器与 Python 协议客户端操作同一领域目录、对象、流程和代次，以及真正的 Docker 处理器调用。制品验收也覆盖既有领域版本回切和重启恢复。运行前准备[领域 worker 镜像](../docs/design/run-binary.md#领域工作台独立发行)。
+用 `domain_packages.mjs` 配合解压后的 Host、Web Core 目录和软件 ZIP，验证浏览器与 Python 协议客户端操作同一领域目录、对象、流程和代次，以及真正的 Docker 处理器调用。制品验收校验五个 SHA-256 文件，用发行 SDK 核对两包能力，验证电商 ZIP 单独激活、软件开发版本回切和重启恢复。运行前准备[领域 worker 镜像](../docs/design/run-binary.md#领域工作台独立发行)。
 
 ## 配置加载性能
 

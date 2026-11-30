@@ -16,7 +16,7 @@
 | `check/` | `doctor.sh` | 检查宿主环境、Docker、GitHub CLI 和所选权限后端 |
 | `check/` | `check-*.py`、`configuration_usage.py`、`doctor.py` | 检查实现、配置引用索引与宿主诊断 |
 | `check/` | `measure-project-storage.py` | 测量项目数据库与内容归档 |
-| `release/` | `package.sh` | 按 `host`、`web`、`software-development` 分别生成独立制品及 SHA-256 |
+| `release/` | `package.sh` | 按 `host`、`web`、`sdk`、`software-development`、`ecommerce-outbound` 生成独立制品及 SHA-256 |
 | `release/` | `package-source.sh`、`package-source.py` | 打包当前工作区源码与文件清单，排除运行数据和构建产物 |
 | `platform/macos/` | `setup-macos-signing.sh` | 准备或导入 DevDesk 本地稳定签名身份 |
 | `platform/macos/` | `sign-macos.sh` | 对 Host 应用配置好的签名身份 |
@@ -32,7 +32,9 @@
 ./scripts/check/check.sh
 ./scripts/release/package.sh host
 ./scripts/release/package.sh web
+./scripts/release/package.sh sdk
 ./scripts/release/package.sh software-development
+./scripts/release/package.sh ecommerce-outbound
 ./scripts/release/package-source.sh
 ```
 

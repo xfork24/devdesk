@@ -796,7 +796,7 @@ impl Engine {
                 operation,
             } => {
                 let revision = if fresh {
-                    let actual = self.git.workspace_revision(&GitContext {
+                    let actual = self.git.workspace_revision(&RepositoryContext {
                         source: context.target.clone(),
                         ..context.clone()
                     })?;

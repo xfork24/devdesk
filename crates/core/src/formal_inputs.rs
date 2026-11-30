@@ -603,27 +603,23 @@ impl Engine {
         {
             true
         } else {
-            let key = devdesk_domain::domain_entity_key(
-                &instance.project_id,
-                &workspace.owner_id,
-            );
+            let key = devdesk_domain::domain_entity_key(&instance.project_id, &workspace.owner_id);
             let row = self
                 .store
                 .read_resources(&[ResourceKey::new("governance", &key)])?
                 .remove(0);
-            let allowed = crate::domain_entities::extract(&row, &instance.project_id)?
-                .is_some_and(|entity| {
+            let allowed = crate::domain_entities::extract(&row, &instance.project_id)?.is_some_and(
+                |entity| {
                     entity["origin"]["owner_id"] == instance.owner_id
-                        || entity["relations"]
-                            .as_object()
-                            .is_some_and(|relations| {
-                                relations.values().any(|targets| {
-                                    targets
-                                        .as_array()
-                                        .is_some_and(|ids| ids.iter().any(|id| id == &instance.owner_id))
+                        || entity["relations"].as_object().is_some_and(|relations| {
+                            relations.values().any(|targets| {
+                                targets.as_array().is_some_and(|ids| {
+                                    ids.iter().any(|id| id == &instance.owner_id)
                                 })
                             })
-                });
+                        })
+                },
+            );
             guards = guards.merge([version(&row)])?;
             allowed
         };
@@ -632,13 +628,16 @@ impl Engine {
                 && workspace.project_id == instance.project_id
                 && target.project_id == instance.project_id
                 && (step.access.writable_paths.is_empty()
-                    || matches!(workspace.kind, WorktreeKind::Feature | WorktreeKind::Task)),
+                    || matches!(
+                        workspace.kind,
+                        WorkspaceSlotKind::Primary | WorkspaceSlotKind::Child
+                    )),
             "正式代码工作空间不属于实际执行范围",
         )?;
         Ok((
             Some(FrozenCode {
                 revision,
-                context: GitContext {
+                context: RepositoryContext {
                     project: instance.project_id.clone(),
                     workspace: project
                         .workspace_definition

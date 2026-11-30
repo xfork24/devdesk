@@ -134,8 +134,8 @@ impl Engine {
                 && grant.data["issuer"] == "kernel_platform",
             "原发布阶段身份不符",
         )?;
-        let request: PullRequestRequest =
-            serde_json::from_value(grant.data["action"]["PullRequest"].clone())
+        let request: ChangeRequestParams =
+            serde_json::from_value(grant.data["action"]["PublishChange"].clone())
                 .map_err(|e| err("storage", e.to_string()))?;
         let observation = one(
             self.store.as_ref(),
@@ -159,7 +159,7 @@ impl Engine {
         let Some(value) = row.data["result"].get("Ok") else {
             return Ok(None);
         };
-        let receipt: PullRequestReceipt =
+        let receipt: ChangeRequestReceipt =
             serde_json::from_value(value.clone()).map_err(|e| err("storage", e.to_string()))?;
         require(
             receipt.head == data["request"]["arguments"]["candidate"]["revision"]

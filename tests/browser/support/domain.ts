@@ -7,8 +7,8 @@ export type Row = any;
 const epochs = new WeakMap<Page, Promise<number>>();
 
 /** The active domain's epoch. A case reads it once per page. */
-export function domainEpoch(page: Page): Promise<number> {
-  let epoch = epochs.get(page);
+export function domainEpoch(page: Page, refresh = false): Promise<number> {
+  let epoch = refresh ? undefined : epochs.get(page);
   if (!epoch) {
     epoch = page.request
       .post("/rpc", {

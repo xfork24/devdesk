@@ -240,23 +240,38 @@ mod tests {
             rpc: vec![capabilities.rpc[0].clone()],
         };
         capabilities.negotiate(&requires).unwrap();
-        // A group's handlers and kernel inputs are published with the group.
-        let git = capabilities
+        // Dynamic extension registration publishes handlers, core inputs, hooks and provided inputs.
+        let _ = crate::register_extension(crate::ExtensionDescriptor {
+            id: "sample.ext",
+            version: 1,
+            handlers: vec![crate::RegisteredHandler {
+                name: "sample.ext.op",
+                semantics: crate::ToolSemantics::standard(),
+            }],
+            core_inputs: vec!["sample.ext.snapshot"],
+            core_input_selections: vec!["sample.ext.snapshot"],
+            hooks: vec![crate::extensions::Hook {
+                name: "sample_hook",
+                core: Some("sample.ext.snapshot"),
+            }],
+            resources: vec![],
+            provided_inputs: vec![crate::extensions::ProvidedInput {
+                name: "sample_config",
+                source: crate::extensions::ProvidedSource::VerificationConfiguration,
+            }],
+            protected_workspace_paths: vec![],
+        });
+        let capabilities = Capabilities::current();
+        let ext = capabilities
             .extensions
             .iter()
-            .find(|group| group.id == "engineering.git")
+            .find(|group| group.id == "sample.ext")
             .unwrap();
-        assert_eq!(git.reference(), "engineering.git/1");
-        assert!(git.handlers.contains(&"workspace.snapshot"));
-        assert!(git.core_inputs.contains(&"engineering.git.snapshot"));
-        assert!(git.hooks.contains(&"pull_request_creation"));
-        assert!(git.provided_inputs.is_empty());
-        let tests = capabilities
-            .extensions
-            .iter()
-            .find(|group| group.id == "engineering.tests")
-            .unwrap();
-        assert_eq!(tests.provided_inputs, ["test_configuration"]);
+        assert_eq!(ext.reference(), "sample.ext/1");
+        assert!(ext.handlers.contains(&"sample.ext.op"));
+        assert!(ext.core_inputs.contains(&"sample.ext.snapshot"));
+        assert!(ext.hooks.contains(&"sample_hook"));
+        assert_eq!(ext.provided_inputs, ["sample_config"]);
         let too_new = Requires {
             host: Some("999.0.0".into()),
             ..Default::default()

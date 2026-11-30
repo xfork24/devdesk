@@ -766,8 +766,11 @@ impl CliGit {
             "worktree 指向其他仓库",
         )
     }
-    fn context(&self, c: &GitContext) -> Result<PathBuf> {
-        require(c.origin == Origin::External, "CliGit 拒绝模拟 GitContext")?;
+    fn context(&self, c: &RepositoryContext) -> Result<PathBuf> {
+        require(
+            c.origin == Origin::External,
+            "CliGit 拒绝模拟 RepositoryContext",
+        )?;
         let path = self.repository(&c.project)?;
         require(
             c.workspace.path == path.to_string_lossy(),
@@ -777,7 +780,7 @@ impl CliGit {
     }
     pub fn snapshot_worktree(
         &self,
-        c: &GitContext,
+        c: &RepositoryContext,
         expected: &str,
         operation: &str,
     ) -> Result<String> {
@@ -785,7 +788,7 @@ impl CliGit {
     }
     pub fn snapshot_worktree_scoped(
         &self,
-        c: &GitContext,
+        c: &RepositoryContext,
         expected: &str,
         operation: &str,
         allowed_paths: &[String],
@@ -864,7 +867,7 @@ impl CliGit {
         require(out.code == 0, "源分支推进未知，需核对快照 ref")?;
         Ok(commit)
     }
-    pub fn commit_parents(&self, c: &GitContext, revision: &str) -> Result<Vec<String>> {
+    pub fn commit_parents(&self, c: &RepositoryContext, revision: &str) -> Result<Vec<String>> {
         let repo = self.context(c)?;
         require(valid_oid(revision), "提交父节点查询必须使用固定对象")?;
         let output = self.output(&repo, &["rev-list", "--parents", "-n", "1", revision, "--"])?;
@@ -877,12 +880,12 @@ impl CliGit {
         )?;
         Ok(parents)
     }
-    pub fn validate_view(&self, c: &GitContext, revision: &str) -> Result<()> {
+    pub fn validate_view(&self, c: &RepositoryContext, revision: &str) -> Result<()> {
         self.validate_working_view(c, revision, true)
     }
     fn validate_working_view(
         &self,
-        c: &GitContext,
+        c: &RepositoryContext,
         revision: &str,
         continuation: bool,
     ) -> Result<()> {
@@ -925,7 +928,7 @@ impl CliGit {
     /// Export exact blobs without invoking archive filters or extracting an untrusted host tar stream.
     pub fn export_revision(
         &self,
-        c: &GitContext,
+        c: &RepositoryContext,
         revision: &str,
         destination: &Path,
     ) -> Result<()> {
@@ -1080,7 +1083,7 @@ impl CliGit {
         fs::rename(&staging, destination).map_err(storage)?;
         Ok(())
     }
-    fn target_clean(&self, c: &GitContext, expected: &str) -> Result<()> {
+    fn target_clean(&self, c: &RepositoryContext, expected: &str) -> Result<()> {
         let repo = self.context(c)?;
         let path = PathBuf::from(&c.target.worktree);
         self.verify_worktree(&repo, &path, &c.target.branch)?;
@@ -1094,7 +1097,7 @@ impl CliGit {
         )?;
         require(self.oid(&path, "HEAD")? == expected, "目标已变化")
     }
-    fn sync_target(&self, c: &GitContext, expected: &str, candidate: &str) -> Result<()> {
+    fn sync_target(&self, c: &RepositoryContext, expected: &str, candidate: &str) -> Result<()> {
         let repo = self.context(c)?;
         let path = PathBuf::from(&c.target.worktree);
         self.verify_worktree(&repo, &path, &c.target.branch)?;
@@ -1164,7 +1167,7 @@ impl CliGit {
     fn remote_head(
         &self,
         repo: &Path,
-        context: &GitContext,
+        context: &RepositoryContext,
         branch: &str,
     ) -> Result<Option<String>> {
         let timeout = Duration::from_secs(8);
@@ -1195,7 +1198,7 @@ impl CliGit {
     }
     fn publish_ref(
         &self,
-        c: &GitContext,
+        c: &RepositoryContext,
         branch: &str,
         revision: &str,
         expected: Option<&str>,
@@ -1358,7 +1361,7 @@ impl CliGit {
     }
     fn refresh_mainline(
         &self,
-        c: &GitContext,
+        c: &RepositoryContext,
         expected: &str,
         revision: &str,
         operation: &str,
@@ -1416,7 +1419,7 @@ impl CliGit {
     }
     fn candidate_unlocked(
         &self,
-        c: &GitContext,
+        c: &RepositoryContext,
         source: &str,
         target: &str,
         operation: &str,
@@ -1473,7 +1476,7 @@ impl CliGit {
 }
 impl CliGit {
     fn perform_repository_operation(&self, op: &RepositoryOperation) -> Result<RepositoryReceipt> {
-        let make = |r: WorktreeReceipt, kind: WorktreeKind| RepositoryWorktree {
+        let make = |r: WorktreeReceipt, kind: WorkspaceSlotKind| RepositoryWorktree {
             id: r.owner.clone(),
             project_id: op.project_id.clone(),
             owner_id: r.owner,
@@ -1604,7 +1607,7 @@ impl CliGit {
                 &op.id,
                 *stage,
             ),
-            RepositoryAction::PullRequest { .. } => {
+            RepositoryAction::PublishChange { .. } => {
                 Err(err("unsupported", "PR API 属于独立 PullRequests 端口"))
             }
             RepositoryAction::Snapshot {
@@ -1652,7 +1655,7 @@ impl CliGit {
                         mainline: facts.mainline,
                     },
                     head: facts.head,
-                    worktree: make(work, WorktreeKind::Mainline),
+                    worktree: make(work, WorkspaceSlotKind::Mainline),
                 })
             }
             RepositoryAction::CreateWorktree {
@@ -1662,10 +1665,10 @@ impl CliGit {
                 branch,
             } => {
                 let kind = match worktree_kind {
-                    WorktreeKind::Feature => "features",
-                    WorktreeKind::Task => "tasks",
-                    WorktreeKind::Candidate => "candidates",
-                    WorktreeKind::Mainline => {
+                    WorkspaceSlotKind::Primary => "features",
+                    WorkspaceSlotKind::Child => "tasks",
+                    WorkspaceSlotKind::Candidate => "candidates",
+                    WorkspaceSlotKind::Mainline => {
                         return Err(err("blocked", "Mainline 必须在仓库登记时创建"));
                     }
                 };
@@ -1674,7 +1677,7 @@ impl CliGit {
                 } else {
                     self.prepare_worktree(&op.project_id, owner, kind, base, &op.id)?
                 };
-                Ok(RepositoryReceipt::Worktree {
+                Ok(RepositoryReceipt::WorkspaceSlot {
                     worktree: make(work, *worktree_kind),
                 })
             }
@@ -1802,10 +1805,10 @@ impl CliGit {
                 branch,
             } => {
                 let kind = match worktree_kind {
-                    WorktreeKind::Feature => "features",
-                    WorktreeKind::Task => "tasks",
-                    WorktreeKind::Candidate => "candidates",
-                    WorktreeKind::Mainline => {
+                    WorkspaceSlotKind::Primary => "features",
+                    WorkspaceSlotKind::Child => "tasks",
+                    WorkspaceSlotKind::Candidate => "candidates",
+                    WorkspaceSlotKind::Mainline => {
                         return Err(err("invalid_params", "Mainline 只由接入创建"));
                     }
                 };
@@ -1852,7 +1855,7 @@ impl CliGit {
                 {
                     return Ok(None);
                 }
-                return Ok(Some(RepositoryReceipt::Worktree {
+                return Ok(Some(RepositoryReceipt::WorkspaceSlot {
                     worktree: RepositoryWorktree {
                         id: owner.clone(),
                         project_id: op.project_id.clone(),
@@ -2013,7 +2016,7 @@ impl ports::Git for CliGit {
         &self,
         project: &str,
         mainline: &str,
-    ) -> Result<ProjectTestDiscovery> {
+    ) -> Result<VerificationDiscovery> {
         self.discover_tests(project, mainline)
     }
     fn registered_revision(
@@ -2024,10 +2027,15 @@ impl ports::Git for CliGit {
         Ok(CliGit::registered_revision(self, project, mainline)?
             .map(|(repository, revision)| (repository.to_string_lossy().into_owned(), revision)))
     }
-    fn observe_delivery_target(&self, c: &GitContext) -> Result<Option<String>> {
+    fn observe_delivery_target(&self, c: &RepositoryContext) -> Result<Option<String>> {
         self.remote_head(&self.context(c)?, c, &c.target.branch)
     }
-    fn delivery_sync_ready(&self, c: &GitContext, expected: &str, revision: &str) -> Result<bool> {
+    fn delivery_sync_ready(
+        &self,
+        c: &RepositoryContext,
+        expected: &str,
+        revision: &str,
+    ) -> Result<bool> {
         let repo = self.context(c)?;
         let path = PathBuf::from(&c.target.worktree);
         self.verify_worktree(&repo, &path, &c.target.branch)?;
@@ -2067,7 +2075,7 @@ impl ports::Git for CliGit {
                     &["rev-parse", "--verify", &format!("{revision}^{{tree}}")],
                 )?)
     }
-    fn fetch_delivery_commit(&self, c: &GitContext, revision: &str) -> Result<()> {
+    fn fetch_delivery_commit(&self, c: &RepositoryContext, revision: &str) -> Result<()> {
         require(valid_oid(revision), "PR 候选必须为固定 SHA")?;
         let repo = self.context(c)?;
         let reference = format!("refs/devdesk/pr-candidates/{revision}");
@@ -2090,7 +2098,7 @@ impl ports::Git for CliGit {
         )?;
         Ok(())
     }
-    fn fetch_delivery_target(&self, c: &GitContext, expected: &str) -> Result<()> {
+    fn fetch_delivery_target(&self, c: &RepositoryContext, expected: &str) -> Result<()> {
         let repo = self.context(c)?;
         if self.remote_head(&repo, c, &c.target.branch)?.as_deref() != Some(expected) {
             return Err(
@@ -2104,7 +2112,7 @@ impl ports::Git for CliGit {
             "交付目标抓取不符",
         )
     }
-    fn commit_tree(&self, c: &GitContext, revision: &str) -> Result<String> {
+    fn commit_tree(&self, c: &RepositoryContext, revision: &str) -> Result<String> {
         let repo = self.context(c)?;
         require(valid_oid(revision), "tree 查询需要确切 SHA")?;
         self.output(
@@ -2114,7 +2122,7 @@ impl ports::Git for CliGit {
     }
     fn sync_delivery(
         &self,
-        c: &GitContext,
+        c: &RepositoryContext,
         expected: &str,
         revision: &str,
         operation: &str,
@@ -2344,7 +2352,11 @@ impl ports::Git for CliGit {
         }
         self.repository_operation(op).map(Some)
     }
-    fn inspect_advance(&self, c: &GitContext, operation: &str) -> Result<AdvanceObservation> {
+    fn inspect_advance(
+        &self,
+        c: &RepositoryContext,
+        operation: &str,
+    ) -> Result<AdvanceObservation> {
         checked_uuid(operation)?;
         let repo = self.context(c)?;
         let path = self
@@ -2383,32 +2395,32 @@ impl ports::Git for CliGit {
         }
         Ok(AdvanceObservation::Applied { revision })
     }
-    fn workspace_revision(&self, c: &GitContext) -> Result<String> {
+    fn workspace_revision(&self, c: &RepositoryContext) -> Result<String> {
         let repo = self.context(c)?;
         self.oid(&repo, &format!("refs/heads/{}", c.source.branch))
     }
-    fn validate_workspace(&self, c: &GitContext, revision: &str) -> Result<()> {
+    fn validate_workspace(&self, c: &RepositoryContext, revision: &str) -> Result<()> {
         self.validate_working_view(c, revision, false)
     }
-    fn working_state(&self, c: &GitContext, revision: &str) -> Result<Option<Value>> {
+    fn working_state(&self, c: &RepositoryContext, revision: &str) -> Result<Option<Value>> {
         self.pending_work_state(c, revision).map(Some)
     }
     fn candidate(
         &self,
-        c: &GitContext,
+        c: &RepositoryContext,
         source: &str,
         target: &str,
         operation: &str,
     ) -> Result<String> {
         self.candidate_unlocked(c, source, target, operation)
     }
-    fn commit_parents(&self, c: &GitContext, revision: &str) -> Result<Vec<String>> {
+    fn commit_parents(&self, c: &RepositoryContext, revision: &str) -> Result<Vec<String>> {
         CliGit::commit_parents(self, c, revision)
     }
-    fn diff(&self, c: &GitContext, base: &str, head: &str) -> Result<String> {
+    fn diff(&self, c: &RepositoryContext, base: &str, head: &str) -> Result<String> {
         CliGit::diff(self, c, base, head)
     }
-    fn preflight_advance(&self, c: &GitContext, expected: &str) -> Result<()> {
+    fn preflight_advance(&self, c: &RepositoryContext, expected: &str) -> Result<()> {
         self.context(c)?;
         if c.target.branch != c.workspace.mainline {
             self.target_clean(c, expected)?;
@@ -2426,7 +2438,7 @@ impl ports::Git for CliGit {
     }
     fn advance(
         &self,
-        c: &GitContext,
+        c: &RepositoryContext,
         actual: &str,
         expected: &str,
         candidate: &str,
@@ -2468,7 +2480,11 @@ impl ports::Git for CliGit {
         )?;
         Err(err("needs_reconciliation", "CAS 回执未知"))
     }
-    fn reconcile_advance(&self, c: &GitContext, operation: &str) -> Result<AdvanceObservation> {
+    fn reconcile_advance(
+        &self,
+        c: &RepositoryContext,
+        operation: &str,
+    ) -> Result<AdvanceObservation> {
         checked_uuid(operation)?;
         let repo = self.context(c)?;
         let path = self

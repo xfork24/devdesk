@@ -116,7 +116,7 @@ test("通用工作流按阶段排列，真实子流程内联展开且折叠可�
   const runtime = page.getByRole("region", { name: "当前工作流", exact: true });
   const progress = runtime.getByRole("list", { name: "执行阶段进度" });
   await expect(progress.getByRole("listitem")).toHaveCount(2);
-  await expect(progress.locator(".sd-workflow-stage-arrow")).toHaveCount(1);
+  await expect(progress.locator(".workflow-stage-arrow")).toHaveCount(1);
   const stageTops = await progress
     .getByRole("listitem")
     .evaluateAll((items) =>
@@ -132,16 +132,16 @@ test("通用工作流按阶段排列，真实子流程内联展开且折叠可�
   );
   // 执行阶段默认展开，步骤详情与子流程按需展开。
   const stageOne = runtime
-    .locator(".sd-workflow-stage-toggle")
+    .locator(".workflow-stage-toggle")
     .filter({ hasText: "业务阶段一" });
   const stageTwo = runtime
-    .locator(".sd-workflow-stage-toggle")
+    .locator(".workflow-stage-toggle")
     .filter({ hasText: "业务阶段二" });
   await expect(stageOne).toBeVisible();
   await expect(stageTwo).toBeVisible();
   await expect(stageOne).toHaveAttribute("aria-expanded", "true");
   const stages = await runtime
-    .locator(":scope > .sd-workflow-stage-row")
+    .locator(":scope > .workflow-stage-row")
     .first()
     .boundingBox();
   expect(stages).toBeTruthy();
@@ -149,7 +149,7 @@ test("通用工作流按阶段排列，真实子流程内联展开且折叠可�
     name: "步骤 · 处理子流程",
     exact: true,
   });
-  await nested.locator(".sd-workflow-step-toggle").click();
+  await nested.locator(".workflow-step-toggle").click();
   const childToggle = runtime.getByRole("button", { name: /子流程 ·.*展开/ });
   await expect(childToggle).toBeVisible();
   await childToggle.click();
@@ -160,7 +160,7 @@ test("通用工作流按阶段排列，真实子流程内联展开且折叠可�
   await expect(childRegion).toBeVisible();
   // 子流程实例内的执行阶段同样默认展开。
   await expect(
-    childRegion.locator(".sd-workflow-stage-toggle").first(),
+    childRegion.locator(".workflow-stage-toggle").first(),
   ).toHaveAttribute("aria-expanded", "true");
   await expect(
     page.getByRole("button", { name: /检查原始材料/ }),
@@ -174,7 +174,7 @@ test("通用工作流按阶段排列，真实子流程内联展开且折叠可�
   await expect(
     manager.getByRole("region", { name: "项目经理协作" }),
   ).toBeVisible();
-  await expect(page.locator(".sd-workflow-stage-row")).toHaveCount(0);
+  await expect(page.locator(".workflow-stage-row")).toHaveCount(0);
   const childManager = page.locator(".sd-manager-child-flow");
   await expect(
     childManager.locator(".sd-manager-standard > .sd-work-standard"),
@@ -289,7 +289,7 @@ test("直接调整运行计划、复用成果、绕过与移动端刷新", async
     name: "步骤 · 整理材料",
     exact: true,
   });
-  await collect.locator(".sd-workflow-step-toggle").click();
+  await collect.locator(".workflow-step-toggle").click();
   await collect.getByRole("button", { name: "执行步骤", exact: true }).click();
   await collect.getByRole("button", { name: "接纳结果", exact: true }).click();
   await expect
@@ -357,7 +357,7 @@ test("直接调整运行计划、复用成果、绕过与移动端刷新", async
     name: "步骤 · 补充交接",
     exact: true,
   });
-  await added.locator(".sd-workflow-step-toggle").click();
+  await added.locator(".workflow-step-toggle").click();
   await added.getByRole("button", { name: "执行步骤", exact: true }).click();
   await added.getByRole("button", { name: "接纳结果", exact: true }).click();
   await runtime.getByRole("button", { name: "完成流程", exact: true }).click();

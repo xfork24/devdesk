@@ -926,8 +926,8 @@ try {
       id: (await accepted(creatingFeature)).id,
     };
     const branches = rpcReply(
-      "query.domain.contribution",
-      (params) => params.contribution === "software-development.branches",
+      "query.domain.invoke",
+      (params) => params.handler === "software-development.branches.list",
     );
     await page
       .getByRole("button", { name: "展开 P5 Web domain feature", exact: true })
@@ -936,10 +936,11 @@ try {
     assert.deepEqual(
       webBranch,
       await native(
-        "contribution",
+        "invoke",
         String(software.epoch),
-        "software-development.branches",
-        JSON.stringify({ project_id: connected.id, feature_id: feature.id }),
+        "software-development.branches.list",
+        JSON.stringify({ feature_id: feature.id, task_offset: 0 }),
+        connected.id,
       ),
     );
     const history = await native(

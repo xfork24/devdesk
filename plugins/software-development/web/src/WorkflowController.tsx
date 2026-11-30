@@ -28,7 +28,6 @@ import {
 import { MarkdownPreview, RevisionSelect } from "@devdesk/web-kit";
 import { loadCatalog } from "@devdesk/web-kit";
 
-
 type Props = {
   request: Request;
   instance: Row;

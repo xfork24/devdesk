@@ -24,6 +24,7 @@ tempfile = "3"
 chrono = { version = "0.4", default-features = false, features = ["std"] }
 [dev-dependencies]
 devdesk-core = { path = "../core", features = ["test-fixtures"] }
+devdesk-engineering = { path = "../engineering" }
 jsonschema = { version = "0.61", default-features = false }
 
 [target.'cfg(unix)'.dependencies]

@@ -16,14 +16,14 @@ import time
 
 ROOT = Path(__file__).resolve().parents[2]
 SUITES = (
-    'command_tests',
-    'delivery_acceptance',
-    'docker_resources',
-    'model_providers',
-    'permission_profiles',
-    'permissions',
-    'runtime_resources',
-    'tool_integrations',
+    ('devdesk-engineering-adapters', 'command_tests'),
+    ('devdesk-engineering-adapters', 'delivery_acceptance'),
+    ('devdesk-adapters', 'docker_resources'),
+    ('devdesk-adapters', 'model_providers'),
+    ('devdesk-adapters', 'permission_profiles'),
+    ('devdesk-adapters', 'permissions'),
+    ('devdesk-adapters', 'runtime_resources'),
+    ('devdesk-adapters', 'tool_integrations'),
 )
 
 
@@ -126,16 +126,17 @@ def main():
         if args.github_request:
             env['DEVDESK_LIVE_PR_REQUEST'] = str(args.github_request)
             env['DEVDESK_LIVE_GITHUB_REPO'] = args.github_repo
-            suites.append('github_resources')
-        for suite in suites:
-            listing = run(suite + '-list', ['cargo', 'test', '--locked', '-p', 'devdesk-adapters', '--features', 'test-fixtures', '--test', suite, '--', '--ignored', '--list'])
+            suites.append(('devdesk-engineering-adapters', 'github_resources'))
+        for package, suite in suites:
+            command = ['cargo', 'test', '--locked', '-p', package, '--features', 'test-fixtures', '--test', suite, '--', '--ignored']
+            listing = run(suite + '-list', [*command, '--list'])
             tests = re.findall(r'^(.+): test$', listing, re.MULTILINE)
             if not tests:
                 raise RuntimeError(f'{suite} did not enumerate any external tests')
             expected = len(tests)
             report['tests'][suite] = tests
             report['expected_tests'] += expected
-            output = run(suite, ['cargo', 'test', '--locked', '-p', 'devdesk-adapters', '--features', 'test-fixtures', '--test', suite, '--', '--ignored', '--test-threads=1'])
+            output = run(suite, [*command, '--test-threads=1'])
             if not re.search(rf'test result: ok\. {expected} passed; 0 failed; 0 ignored;', output):
                 raise RuntimeError(f'{suite} did not execute the expected {expected} external tests')
         if source_fingerprint() != report['source']['inputs_sha256']:

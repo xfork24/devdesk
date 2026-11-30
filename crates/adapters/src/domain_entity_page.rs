@@ -24,9 +24,25 @@ pub(super) fn page(
     // The entity is inside the row as a JSON string; its id and type are read from there.
     let payload = "json_extract(e.data,'$.payload')";
     let owner = format!("json_extract({payload},'$.id')");
+    let step_matches = |states: &str| {
+        format!(
+            "EXISTS(SELECT 1 FROM workflow_display_headers h
+             JOIN workflow_display_steps s ON s.instance_id=h.instance_id
+             WHERE json_extract(h.record,'$.data.root_instance_id')=i.id
+             AND json_extract(h.record,'$.data.status') NOT IN ('completed','cancelled')
+             AND json_extract(s.data,'$.status') IN ({states}))"
+        )
+    };
+    let waiting = step_matches("'waiting_confirmation'");
+    let blocked = step_matches("'failed','needs_reconciliation'");
     // rowid is the start order of the instances, which their updates do not change.
     let latest = format!(
-        "SELECT json_object('id',i.id,'status',json_extract(i.data,'$.status'),'workflow_ref',json_extract(i.data,'$.plan.workflow_ref')) FROM governance_records i WHERE i.type='workflow_instance' AND i.owner_project=?1 AND json_extract(i.data,'$.owner_id')={owner} AND json_extract(i.data,'$.parent_execution_id') IS NULL ORDER BY i.rowid DESC LIMIT 1"
+        "SELECT json_patch(
+           json_patch(json_object('id',i.id,'status',json_extract(i.data,'$.status'),'workflow_ref',json_extract(i.data,'$.plan.workflow_ref')),CASE WHEN {waiting} THEN '{{\"waiting_confirmation\":true}}' ELSE '{{}}' END),
+           CASE WHEN {blocked} THEN '{{\"blocked\":true}}' ELSE '{{}}' END)
+         FROM governance_records i WHERE i.type='workflow_instance' AND i.owner_project=?1
+         AND json_extract(i.data,'$.owner_id')={owner}
+         AND json_extract(i.data,'$.parent_execution_id') IS NULL ORDER BY i.rowid DESC LIMIT 1"
     );
     let mut statement = conn
         .prepare_cached(&format!(

@@ -14,6 +14,8 @@
 | [domain](devdesk-domain/overview.md) | 对象、配置、规则如何表达？ |
 | [core](devdesk-core/overview.md) | 应用流程怎样检查、执行并提交状态？ |
 | [adapters](devdesk-adapters/overview.md) | 外部系统和存储怎样实现？ |
+| [engineering](devdesk-engineering/files.md) | 工程扩展及能力如何登记？ |
+| [engineering-adapters](devdesk-engineering-adapters/files.md) | Git、GitHub 和项目测试端口在哪里实现？ |
 | [host](devdesk-host/overview.md) | 服务如何启动、装配、接收请求和调度？ |
 | [Web 与 Host](web-integration.md) | 页面怎样查询、发送命令并更新？ |
 

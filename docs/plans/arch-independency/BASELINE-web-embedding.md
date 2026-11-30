@@ -1,6 +1,6 @@
 # Web 嵌入基线：改造前的事实
 
-本文记录改造开始前领域 UI 进入前端的实际方式，基线 `main@2d8421c6`（2026-11-26），由架构审阅整理。统计数字来自对 `web/src` 与 `plugins/software-development/web` 的 import 闭包计算。目标契约见 [目标 Web SDK 契约](CONTRACT-web-sdk.md)，处理方式见 [改造计划](PLAN.md)。
+本文记录改造开始前领域 UI 进入前端的实际方式，基线 `main@2d8421c6`（2026-11-26），由架构审阅整理。统计数字来自对 `web/src` 与 `plugins/software-development/web` 的 import 闭包计算。目标契约见 [目标 Web SDK 契约](../../design/web-sdk.md)，处理方式见 [改造计划](PLAN.md)。
 
 阅读时注意：下文是当时的事实描述，不是目标状态。本文是事实记录；[改造计划](PLAN.md)的状态是待实施。
 

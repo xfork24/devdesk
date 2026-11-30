@@ -38,9 +38,10 @@ def run(name, command):
 
 try:
     if 'git' in groups:
-        run('git', ['cargo', 'test', '--locked', '-p', 'devdesk-adapters', '--features', 'test-fixtures', '--test', 'git_resources'])
+        run('git', ['cargo', 'test', '--locked', '-p', 'devdesk-engineering-adapters', '--features', 'test-fixtures', '--test', 'git_resources'])
     if 'docker' in groups:
-        run('docker', ['cargo', 'test', '--locked', '-p', 'devdesk-adapters', '--features', 'test-fixtures', '--test', 'command_tests', '--test', 'docker_resources', '--', '--include-ignored'])
+        run('command-tests', ['cargo', 'test', '--locked', '-p', 'devdesk-engineering-adapters', '--features', 'test-fixtures', '--test', 'command_tests', '--', '--include-ignored'])
+        run('docker', ['cargo', 'test', '--locked', '-p', 'devdesk-adapters', '--features', 'test-fixtures', '--test', 'docker_resources', '--', '--include-ignored'])
     if 'permissions' in groups:
         run('permissions', ['cargo', 'test', '--locked', '-p', 'devdesk-adapters', '--features', 'test-fixtures', '--test', 'permissions', '--test', 'permission_profiles', '--', '--include-ignored'])
     if 'workbench' in groups:

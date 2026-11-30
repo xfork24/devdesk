@@ -253,7 +253,7 @@ fn access_rank(a: FileAccess) -> u8 {
     }
 }
 fn default_protected_metadata() -> Vec<String> {
-    vec![".git".into(), ".codex".into(), ".agents".into()]
+    vec![".codex".into(), ".agents".into()]
 }
 
 /// A test process has no model connection and receives a fixed read-only code export.

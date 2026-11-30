@@ -76,7 +76,7 @@ impl TurnStatus {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct FrozenCode {
-    pub context: GitContext,
+    pub context: RepositoryContext,
     pub revision: String,
 }
 /// Server-verified identity of a resource before a worker acquires it.

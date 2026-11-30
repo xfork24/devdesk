@@ -350,9 +350,30 @@ try {
     if (!url) throw new Failure("verify 需要 --url <host>");
     const directory = path.resolve(positional() ?? ".");
     const { manifest } = assemble(directory, sdk);
-    const response = await fetch(new URL("/capabilities", url));
+    const session = await fetch(new URL("/session", url), {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ access_token: process.env.DEVDESK_VERIFY_ACCESS_TOKEN }),
+      redirect: "error",
+      signal: AbortSignal.timeout(15_000),
+    });
+    if (session.status === 401)
+      throw new Failure("Host 需要连接密钥；请设置 DEVDESK_VERIFY_ACCESS_TOKEN");
+    if (!session.ok) throw new Failure(`Host 会话返回 HTTP ${session.status}`);
+    const cookie = session.headers.get("set-cookie")?.split(";", 1)[0];
+    if (!cookie) throw new Failure("Host 没有返回会话 Cookie");
+    const response = await fetch(new URL("/capabilities", url), {
+      headers: { cookie },
+      redirect: "error",
+      signal: AbortSignal.timeout(15_000),
+    });
     if (!response.ok) throw new Failure(`Host 返回 HTTP ${response.status}`);
-    const problems = negotiate(await response.json(), manifest.requires);
+    const catalog = await response.json();
+    if (catalog.package_format !== manifest.format || catalog.domain_protocol !== manifest.domain_protocol)
+      throw new Failure(
+        `领域包使用格式 ${manifest.format}、协议 ${manifest.domain_protocol}；本 Host 提供格式 ${catalog.package_format}、协议 ${catalog.domain_protocol}`,
+      );
+    const problems = negotiate(catalog, manifest.requires);
     if (problems.length) throw new Failure(`\n  - ${problems.join("\n  - ")}`);
     console.log(`devdesk-domain: ${url} 提供此包需要的全部能力`);
   } else {

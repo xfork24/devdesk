@@ -15,7 +15,9 @@ DevDesk 将需求、Agent 执行、工程验证和人工决定组织成可追踪
 |---|---|
 | [系统总览](overview.md) | 系统解决什么问题，各进程在哪里运行？ |
 | [分层与依赖](layers.md) | core、domain、adapters、host 如何分工和配合？ |
-| [领域包与客户端](domain-packages.md) | Host、Web Core 和领域 ZIP 如何独立发布和协作？ |
+| [领域包与客户端](domain-packages.md) | Host、Web Core、SDK 和两种领域 ZIP 如何独立发布和协作？ |
+| [内核 SDK 契约](kernel-sdk.md) | 如何声明对象、扩展、处理器和证据，并构建领域 ZIP？ |
+| [Web SDK 契约](web-sdk.md) | 如何使用 Web SDK 与组件套件构建领域页面？ |
 | [核心概念](domain-model.md) | 工作项、步骤、会话、产物之间有什么关系？ |
 | [配置如何生效](configuration.md) | 一个 Agent 的角色、模型、工具、权限怎样确定？ |
 | [工作流](workflow.md) | 从需求到交付，谁派发、谁检查、谁批准？ |

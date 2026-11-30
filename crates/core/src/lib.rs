@@ -128,10 +128,10 @@ pub use configured_workflows::{ConfiguredWorkflowPlan, compile_workflow_sources}
 pub mod handler_registry;
 pub use handler_registry::{
     CoreInputProvider, ExtensionDescriptor, PlatformRegistry, ReconciliationKind,
-    RegisteredHandler, ToolSemantics, WorkspaceViewProvider, handler_known, handler_semantics,
-    protected_workspace_paths, provide_core_input, register_core_input_provider,
-    register_extension, register_workspace_view_provider, validate_core_input_selection,
-    workspace_view_provider,
+    RegisteredHandler, ToolSemantics, WorkspaceViewProvider, core_input_requires_selection,
+    handler_known, handler_semantics, protected_workspace_paths, provide_core_input,
+    register_core_input_provider, register_extension, register_workspace_view_provider,
+    validate_core_input_selection, workspace_view_provider,
 };
 pub use platform_facts::EvidenceFact;
 pub use platform_preparation::PreparedConfiguredPlatform;

@@ -197,8 +197,51 @@ const TASK_ENTITY_TYPE = "software-development.task:1";
 const DEFAULT_FEATURE_WORKFLOW_REF =
   "software-development.workflow-feature-development:6";
 
+async function readProjectEntities(
+  request: Request,
+  epoch: number,
+  projectId: string,
+  types: string[],
+  options?: RequestOptions,
+): Promise<Row[]> {
+  const records: Row[] = [];
+  let after: string | undefined;
+  do {
+    const page = await request(
+      "query.domain.entities",
+      { epoch, project_id: projectId, types, limit: 100, after },
+      options,
+    );
+    records.push(...page.records);
+    after = page.next_after ?? undefined;
+  } while (after);
+  return records;
+}
+
+function matchesActivity(item: Row, filter: string): boolean {
+  switch (filter) {
+    case "running":
+      return item.workflow?.active === true;
+    case "waiting_confirmation":
+      return item.workflow?.last?.waiting_confirmation === true;
+    case "blocked":
+      return (
+        item.workflow?.last?.blocked === true ||
+        ["failed", "interrupted", "blocked", "needs_reconciliation"].includes(
+          item.status,
+        )
+      );
+    default:
+      return true;
+  }
+}
+
 function entityWorkflowStatus(record: Row): string {
-  if (record?.workflow?.active) return record.workflow.last?.status || "running";
+  if (record?.workflow?.last?.waiting_confirmation)
+    return "waiting_confirmation";
+  if (record?.workflow?.last?.blocked) return "blocked";
+  if (record?.workflow?.active)
+    return record.workflow.last?.status || "running";
   return record?.workflow?.last?.status || "draft";
 }
 
@@ -637,40 +680,39 @@ function App({
         const activeProjectId = d.active_project?.id || projectId;
         if (activeProjectId && !configurationPage) {
           try {
-            const entityPage = await rpc(
-              "query.domain.entities",
-              {
-                epoch: domainRef.current.epoch,
-                project_id: activeProjectId,
-                types: [FEATURE_ENTITY_TYPE, TASK_ENTITY_TYPE],
-                limit: 200,
-              },
+            const records = await readProjectEntities(
+              rpc,
+              domainRef.current.epoch,
+              activeProjectId,
+              [FEATURE_ENTITY_TYPE, TASK_ENTITY_TYPE],
               { fresh: true },
             );
             if (generation !== requestGeneration.current) return;
-            const records: Row[] = Array.isArray(entityPage?.records)
-              ? entityPage.records
-              : [];
             const mappedFeatures = records
               .filter((r) => r.type_ref === FEATURE_ENTITY_TYPE)
               .map(featureFromEntity);
             const mappedTasks = records
               .filter((r) => r.type_ref === TASK_ENTITY_TYPE)
               .map(taskFromEntity);
-            d.features = mappedFeatures;
-            d.total_features = mappedFeatures.length;
+            const visible = mappedFeatures.filter((item) =>
+              matchesActivity(item, workFilter),
+            );
+            d.features = visible.slice(
+              featurePage * 50,
+              (featurePage + 1) * 50,
+            );
+            d.total_features = visible.length;
             d.summary = {
               ...(d.summary || {}),
               features: mappedFeatures.length,
-              running: mappedFeatures.filter((item) => item.workflow?.active)
-                .length,
-              waiting_confirmation: mappedFeatures.filter(
-                (item) => item.status === "waiting_confirmation",
+              running: mappedFeatures.filter((item) =>
+                matchesActivity(item, "running"),
+              ).length,
+              waiting_confirmation: mappedFeatures.filter((item) =>
+                matchesActivity(item, "waiting_confirmation"),
               ).length,
               blocked: mappedFeatures.filter((item) =>
-                ["failed", "interrupted", "blocked", "needs_reconciliation"].includes(
-                  item.status,
-                ),
+                matchesActivity(item, "blocked"),
               ).length,
             };
             if (workspaceFeatureId) {
@@ -1000,29 +1042,17 @@ function App({
     const target = currentActionTarget();
     publishActionFeedback(target, "");
     try {
-      const entityPage = await rpc(
-        "query.domain.entities",
-        {
-          epoch: domainRef.current.epoch,
-          project_id: overviewProject,
-          types: [FEATURE_ENTITY_TYPE],
-          limit: 100,
-        },
+      const records = await readProjectEntities(
+        rpc,
+        domainRef.current.epoch,
+        overviewProject,
+        [FEATURE_ENTITY_TYPE],
         { signal, fresh: true },
       );
       if (signal.aborted || source !== routeVersion.current) return;
-      const allFeatures: Row[] = (
-        Array.isArray(entityPage?.records) ? entityPage.records : []
-      ).map(featureFromEntity);
-      const match = allFeatures.find((item) =>
-        filter === "running"
-          ? item.workflow?.active
-          : filter === "waiting_confirmation"
-            ? item.status === "waiting_confirmation"
-            : ["failed", "interrupted", "blocked", "needs_reconciliation"].includes(
-                item.status,
-              ),
-      );
+      const match = records
+        .map(featureFromEntity)
+        .find((item) => matchesActivity(item, filter));
       if (match) openOverviewRoute(match.id);
       else publishActionFeedback(target, "当前没有符合此状态的 Feature。");
     } catch (error) {
@@ -1138,7 +1168,7 @@ function App({
                   command_id: crypto.randomUUID(),
                   workflow_ref:
                     payload.workflow_ref || DEFAULT_FEATURE_WORKFLOW_REF,
-                  mode: "rust",
+                  mode: payload.mode || "agent",
                   inputs: payload.inputs || {},
                 })
               : await rpc(method, {
@@ -1187,15 +1217,12 @@ function App({
           })
         : undefined;
       const declaredInputs = Object.entries(workflow?.data?.inputs || {});
-      const entityPage = await rpc("query.domain.entities", {
-        epoch: domain.epoch,
-        project_id: project?.id,
-        types: [FEATURE_ENTITY_TYPE],
-        limit: 100,
-      });
-      const choices: Row[] = (
-        Array.isArray(entityPage?.records) ? entityPage.records : []
-      ).map(featureFromEntity);
+      const records = project
+        ? await readProjectEntities(rpc, domain.epoch, project.id, [
+            FEATURE_ENTITY_TYPE,
+          ])
+        : [];
+      const choices = records.map(featureFromEntity);
       if (generation !== projectGeneration.current) return;
       show({
         title: "创建 Feature",
@@ -1779,7 +1806,9 @@ function App({
                         disabled={busy || !repositoryReady}
                         onClick={() => {
                           const configuration = data?.configurations
-                            ?.filter((r: Row) => r.type === "project_configuration")
+                            ?.filter(
+                              (r: Row) => r.type === "project_configuration",
+                            )
                             .sort((a: Row, b: Row) => b.version - a.version)[0];
                           void command(
                             "domain.workflow.start",
@@ -1788,6 +1817,7 @@ function App({
                               workflow_ref:
                                 configuration?.data?.workflow_ref ||
                                 DEFAULT_FEATURE_WORKFLOW_REF,
+                              mode: configuration?.data?.orchestration?.mode,
                             },
                             f.revision,
                           ).catch(() => {});

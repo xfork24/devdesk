@@ -906,19 +906,19 @@ impl ports::Git for UncheckpointedGit {
     fn identity(&self) -> String {
         ports::Git::identity(self.0.as_ref())
     }
-    fn identity_for(&self, c: Option<&GitContext>) -> String {
+    fn identity_for(&self, c: Option<&RepositoryContext>) -> String {
         ports::Git::identity_for(self.0.as_ref(), c)
     }
-    fn workspace_revision(&self, c: &GitContext) -> Result<String> {
+    fn workspace_revision(&self, c: &RepositoryContext) -> Result<String> {
         ports::Git::workspace_revision(self.0.as_ref(), c)
     }
-    fn validate_workspace(&self, c: &GitContext, r: &str) -> Result<()> {
+    fn validate_workspace(&self, c: &RepositoryContext, r: &str) -> Result<()> {
         ports::Git::validate_workspace(self.0.as_ref(), c, r)
     }
-    fn candidate(&self, c: &GitContext, s: &str, t: &str, o: &str) -> Result<String> {
+    fn candidate(&self, c: &RepositoryContext, s: &str, t: &str, o: &str) -> Result<String> {
         ports::Git::candidate(self.0.as_ref(), c, s, t, o)
     }
-    fn advance(&self, c: &GitContext, b: &str, e: &str, r: &str, o: &str) -> Result<String> {
+    fn advance(&self, c: &RepositoryContext, b: &str, e: &str, r: &str, o: &str) -> Result<String> {
         ports::Git::advance(self.0.as_ref(), c, b, e, r, o)
     }
 }
@@ -1039,9 +1039,9 @@ fn unsealed_workspace_at_clock(legacy: bool, clock: &std::sync::atomic::AtomicU6
                     owner_id: receipt.owner.clone(),
                     project_id: project.clone(),
                     kind: if receipt.owner == project {
-                        WorktreeKind::Mainline
+                        WorkspaceSlotKind::Mainline
                     } else {
-                        WorktreeKind::Feature
+                        WorkspaceSlotKind::Primary
                     },
                     branch: receipt.branch.clone(),
                     path: receipt.path.clone(),
@@ -1054,15 +1054,15 @@ fn unsealed_workspace_at_clock(legacy: bool, clock: &std::sync::atomic::AtomicU6
                     action: RepositoryAction::CreateWorktree {
                         owner: receipt.owner.clone(),
                         worktree_kind: if receipt.owner == project {
-                            WorktreeKind::Mainline
+                            WorkspaceSlotKind::Mainline
                         } else {
-                            WorktreeKind::Feature
+                            WorkspaceSlotKind::Primary
                         },
                         base: base.clone(),
                         branch: None,
                     },
                     status: RepositoryOperationStatus::Completed,
-                    receipt: Some(RepositoryReceipt::Worktree {
+                    receipt: Some(RepositoryReceipt::WorkspaceSlot {
                         worktree: state.repository_worktrees.last().unwrap().clone(),
                     }),
                     reason: String::new(),
@@ -3015,6 +3015,47 @@ fn a_workflow_input_is_filled_only_when_it_declares_its_provider() {
     );
 }
 
+#[test]
+fn a_platform_handler_requires_its_extension_in_the_current_project() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut engine = engine(dir.path());
+    engine.domain_reader = Some(Arc::new(EchoReader::default()));
+    let project = command(
+        &engine,
+        "project.create",
+        None,
+        json!({"title":"Document project"}),
+    )
+    .unwrap();
+    let workflow = publish(
+        &engine,
+        json!({"schema_version":6,"stages":[{"key":"work","name":"Work"}],"steps":[
+            {"key":"current","name":"Workspace","stage":"work",
+             "executor":{"type":"tool","tool_ref":"engineering-tool-workspace-current:2","arguments":{}},
+             "outputs":{"workspace":{"delivery_ref":"fixture-delivery-object:1"}}}
+        ]}),
+    );
+    let run = command(
+        &engine,
+        "workflow.start",
+        project["id"].as_str(),
+        json!({"workflow_ref":workflow["id"],"role_agent_bindings":{}}),
+    )
+    .unwrap();
+    command(
+        &engine,
+        "workflow.step.dispatch",
+        run["id"].as_str(),
+        json!({"step":"current"}),
+    )
+    .unwrap();
+    drive(&engine, 6);
+    assert_eq!(
+        instance(&engine, &run["id"])["steps"][0]["failure"]["code"],
+        "extension_unavailable"
+    );
+}
+
 /// Answers handlers with a fixed result, remembers every call, and refuses a verifier for
 /// the operations the test names, with the reason the test gives.
 #[derive(Default)]
@@ -3491,7 +3532,13 @@ fn platform_material_forwarding_case(mode: &str) {
         let initial = instance(&e, &run["id"]);
         let foreign_dir = tempfile::tempdir().unwrap();
         let foreign_engine = engine(foreign_dir.path());
-        let foreign_proj = command(&foreign_engine, "project.create", None, json!({"title":"另一个流程"})).unwrap();
+        let foreign_proj = command(
+            &foreign_engine,
+            "project.create",
+            None,
+            json!({"title":"另一个流程"}),
+        )
+        .unwrap();
         let (f_role, f_agent) = research_agent(&foreign_engine);
         let f_wf = publish(
             &foreign_engine,
@@ -3835,9 +3882,9 @@ fn manager_input_decisions_are_current_and_only_exact_approved_content_can_be_re
             }),
         )
         .unwrap()["id"]
-        .as_str()
-        .unwrap()
-        .to_owned();
+            .as_str()
+            .unwrap()
+            .to_owned();
         drive(&e, 12);
         let view = e.query("workflow.inspect", &json!({"id":root}), 4).unwrap();
         let waiting = e
@@ -3960,7 +4007,7 @@ fn natural_language_feature_request_survives_restart_and_reaches_actual_agent_tu
         }),
     )
     .unwrap()["id"]
-    .clone();
+        .clone();
     drive(&workbench, 12);
     assert_eq!(
         instance(&workbench, &root)["steps"][0]["status"],
@@ -4815,9 +4862,9 @@ fn actual_git_candidate(
                 revision: base.clone(),
             });
             for (receipt, kind) in [
-                (&main, WorktreeKind::Mainline),
-                (&feature_work, WorktreeKind::Feature),
-                (&work, WorktreeKind::Task),
+                (&main, WorkspaceSlotKind::Mainline),
+                (&feature_work, WorkspaceSlotKind::Primary),
+                (&work, WorkspaceSlotKind::Child),
             ] {
                 state.repository_worktrees.push(RepositoryWorktree {
                     id: receipt.owner.clone(),
@@ -4839,7 +4886,7 @@ fn actual_git_candidate(
                         branch: None,
                     },
                     status: RepositoryOperationStatus::Completed,
-                    receipt: Some(RepositoryReceipt::Worktree {
+                    receipt: Some(RepositoryReceipt::WorkspaceSlot {
                         worktree: state.repository_worktrees.last().unwrap().clone(),
                     }),
                     reason: String::new(),
@@ -4944,7 +4991,7 @@ fn actual_git_candidate(
                 command_id: id(),
                 target: Some(if task_owner { task.clone() } else { feature.clone() }),
                 expected_revision: Some(1),
-                payload: json!({"workflow_ref":workflow["id"],"role_agent_bindings":{role["id"].as_str().unwrap():agent["id"]},"test_configuration":if regression.is_some_and(|outcome| outcome != "unconfigured") { fixture_test_configuration() } else { json!(ProjectTestConfiguration::default()) }}),
+                payload: json!({"workflow_ref":workflow["id"],"role_agent_bindings":{role["id"].as_str().unwrap():agent["id"]},"test_configuration":if regression.is_some_and(|outcome| outcome != "unconfigured") { fixture_test_configuration() } else { json!(VerificationConfiguration::default()) }}),
             },
             &binding,
         )
@@ -6392,6 +6439,15 @@ fn task_agent_steps_own_distinct_sessions_even_while_the_same_agent_has_an_activ
     )
     .unwrap();
     let pid = project["id"].as_str().unwrap();
+    let feature = id();
+    seed_entity(
+        &engine,
+        pid,
+        &feature,
+        "software-development.feature:1",
+        json!({"title": "父需求"}),
+        json!({}),
+    );
     let task = id();
     seed_entity(
         &engine,
@@ -6399,7 +6455,7 @@ fn task_agent_steps_own_distinct_sessions_even_while_the_same_agent_has_an_activ
         &task,
         "software-development.task:1",
         json!({"title": "两项独立调查"}),
-        json!({}),
+        json!({"feature": [feature]}),
     );
     let workflow = publish(
         &engine,
@@ -8397,7 +8453,7 @@ fn actual_defaults_compile_the_streamlined_suite_and_freeze_project_tests() {
     let automatic = command(&e,"project.configuration.update",Some(pid),json!({"standard_ref":defaults["standard_ref"],"role_agent_bindings":defaults["role_agent_bindings"]})).unwrap();
     assert_eq!(
         automatic["data"]["test_configuration"],
-        json!(ProjectTestConfiguration::default())
+        json!(VerificationConfiguration::default())
     );
     let automatic_feature_id = start_feature_entity_workflow(
         &e,
@@ -8419,7 +8475,7 @@ fn actual_defaults_compile_the_streamlined_suite_and_freeze_project_tests() {
         .unwrap();
     assert_eq!(
         automatic_run.data["inputs"]["test_configuration"],
-        json!(ProjectTestConfiguration::default())
+        json!(VerificationConfiguration::default())
     );
     let tests = fixture_test_configuration();
     command(&e,"project.configuration.update",Some(pid),json!({"standard_ref":defaults["standard_ref"],"role_agent_bindings":defaults["role_agent_bindings"],"test_configuration":tests})).unwrap();
@@ -8690,11 +8746,18 @@ fn human_source_publication_rework_preserves_prior_results_and_the_frozen_commit
     #[derive(Default)]
     struct SourceRemote(Mutex<(Option<String>, usize)>);
     impl Git for SourceRemote {
-        fn candidate(&self, _: &GitContext, _: &str, _: &str, _: &str) -> Result<String> {
+        fn candidate(&self, _: &RepositoryContext, _: &str, _: &str, _: &str) -> Result<String> {
             panic!("source recovery must not construct a candidate")
         }
 
-        fn advance(&self, _: &GitContext, _: &str, _: &str, _: &str, _: &str) -> Result<String> {
+        fn advance(
+            &self,
+            _: &RepositoryContext,
+            _: &str,
+            _: &str,
+            _: &str,
+            _: &str,
+        ) -> Result<String> {
             panic!("source recovery must not advance a target")
         }
 
@@ -8805,7 +8868,7 @@ fn human_source_publication_rework_preserves_prior_results_and_the_frozen_commit
     let execution = source.id.clone();
     let branch = format!("devdesk/features/{owner}");
     let revision = "a".repeat(40);
-    let context = GitContext {
+    let context = RepositoryContext {
         project: pid.into(),
         workspace: Workspace {
             repository: "test/fixture".into(),

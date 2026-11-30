@@ -11,6 +11,9 @@ use devdesk_domain::{Result, err};
 use serde_json::Value;
 use std::sync::OnceLock;
 
+pub const ENGINEERING_GIT: &str = "engineering.git/1";
+pub const ENGINEERING_TESTS: &str = "engineering.tests/1";
+
 /// Descriptor for the `engineering.git/1` extension group.
 pub fn git_extension() -> ExtensionDescriptor {
     ExtensionDescriptor {
@@ -79,6 +82,7 @@ pub fn git_extension() -> ExtensionDescriptor {
             },
         ],
         core_inputs: vec!["engineering.git.head", "engineering.git.snapshot"],
+        core_input_selections: vec!["engineering.git.snapshot"],
         hooks: vec![
             Hook {
                 name: "worktree_branch",
@@ -119,6 +123,7 @@ pub fn tests_extension() -> ExtensionDescriptor {
             },
         ],
         core_inputs: vec![],
+        core_input_selections: vec![],
         hooks: vec![Hook {
             name: "test_discovery",
             core: Some("engineering.git.snapshot"),
@@ -126,7 +131,7 @@ pub fn tests_extension() -> ExtensionDescriptor {
         resources: vec!["reporters"],
         provided_inputs: vec![ProvidedInput {
             name: "test_configuration",
-            source: ProvidedSource::ProjectTestConfiguration,
+            source: ProvidedSource::VerificationConfiguration,
         }],
         protected_workspace_paths: vec![],
     }

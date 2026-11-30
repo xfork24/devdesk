@@ -225,7 +225,10 @@ fn v64_domain_entity_workflow_survives_restart_rework_cancel_and_concurrent_comm
                 |r| r.get(0),
             )
             .unwrap();
-        assert_eq!(legacy, 0, "v64 DB must not contain legacy features/tasks tables");
+        assert_eq!(
+            legacy, 0,
+            "v64 DB must not contain legacy features/tasks tables"
+        );
     }
 
     // Create project row so WorkOwnerFacts and workflow execution operate on this project.
@@ -388,7 +391,10 @@ fn v64_domain_entity_workflow_survives_restart_rework_cancel_and_concurrent_comm
     let before_restart = engine
         .query("workflow.inspect", &json!({"id": instance_id}), 4)
         .unwrap();
-    assert_eq!(before_restart["runtime"]["steps"][0]["status"], "completed", "{before_restart}");
+    assert_eq!(
+        before_restart["runtime"]["steps"][0]["status"], "completed",
+        "{before_restart}"
+    );
 
     // 4. Simulate host restart: drop engine & store, reopen from SQLite.
     drop(engine);
@@ -406,7 +412,10 @@ fn v64_domain_entity_workflow_survives_restart_rework_cancel_and_concurrent_comm
     let after_restart = reopened
         .query("workflow.inspect", &json!({"id": instance_id}), 4)
         .unwrap();
-    assert_eq!(after_restart["runtime"]["steps"][0]["status"], "completed", "{after_restart}");
+    assert_eq!(
+        after_restart["runtime"]["steps"][0]["status"], "completed",
+        "{after_restart}"
+    );
     let first_round_output = after_restart["runtime"]["steps"][0]["outputs"]["result"].clone();
     assert!(first_round_output.is_string());
 
@@ -433,8 +442,14 @@ fn v64_domain_entity_workflow_survives_restart_rework_cancel_and_concurrent_comm
     let after_rework = reopened
         .query("workflow.inspect", &json!({"id": instance_id}), 4)
         .unwrap();
-    assert_eq!(after_rework["runtime"]["steps"][0]["round"], 2, "{after_rework}");
-    assert_eq!(after_rework["runtime"]["steps"][0]["status"], "completed", "{after_rework}");
+    assert_eq!(
+        after_rework["runtime"]["steps"][0]["round"], 2,
+        "{after_rework}"
+    );
+    assert_eq!(
+        after_rework["runtime"]["steps"][0]["status"], "completed",
+        "{after_rework}"
+    );
     // Prior round output record remains readable in frozen history.
     assert!(
         reopened

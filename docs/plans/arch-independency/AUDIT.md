@@ -1,6 +1,6 @@
 # 边界审计：反向依赖与概念泄漏清单
 
-本文逐条列出内核、Web Core、领域包三者之间不应存在的依赖。每条给出位置、现象、影响和处理方向。处理方向的展开见 [目标内核 SDK 契约](CONTRACT-kernel-sdk.md)、[目标 Web SDK 契约](CONTRACT-web-sdk.md) 和 [报告](REPORT.md)。
+本文逐条列出内核、Web Core、领域包三者之间不应存在的依赖。每条给出位置、现象、影响和处理方向。处理方向的展开见 [目标内核 SDK 契约](../../design/kernel-sdk.md)、[目标 Web SDK 契约](../../design/web-sdk.md) 和 [报告](REPORT.md)。
 
 基线 `main@2d8421c6`（2026-11-26）。所有位置均已对照源码核实行号；代码改动后以符号名为准。本文是事实记录，不含已实施的变更；[改造计划](PLAN.md)的状态是待实施。
 
@@ -92,7 +92,7 @@
 
 - **位置**：[engineering-catalog.json](../../../tests/fixtures/configuration/engineering-catalog.json)（约 301 KB）；[adapters/Cargo.toml](../../../crates/adapters/Cargo.toml) 第 37 行的 `fixture-catalog`；[e2e.yml](../../../.github/workflows/e2e.yml) 第 59、66、82 行
 - **现象**：Host 可以用 `fixture-catalog` feature 把整套工程目录编译进二进制，Web 可以构建成不含领域的单体应用。两者配合用于端到端测试。Web 一侧的成因是 [App.tsx](../../../web/src/App.tsx) 第 1270 行按有无 `domain` 选择两种布局，使它既能作为领域页面，又能作为独立应用运行；[tests/fixtures/workbench/main.tsx](../../../tests/fixtures/workbench/main.tsx) 直接以它为入口。这套双模式是领域页面可以直接依赖核心全部模块的原因之一。
-- **影响**：内核与 Web 都保留了“领域内容直接编入”的第二条路径，见 [目标 Web SDK 契约](CONTRACT-web-sdk.md)。
+- **影响**：内核与 Web 都保留了“领域内容直接编入”的第二条路径，见 [目标 Web SDK 契约](../../design/web-sdk.md)。
 - **方向**：已决定移除，端到端测试改为安装真实 ZIP。见 [改造计划](PLAN.md)。
 
 ### B3 示例程序直接读取 `plugins/core`
@@ -109,7 +109,7 @@
 - **位置**：[domain-package.schema.json](../../../schemas/domain-package.schema.json) 第 24–32 行；[domain_packages.rs](../../../crates/adapters/src/domain_packages.rs) 第 35–48 行
 - **现象**：`runtime` 下的 `worktree_branch`、`test_discovery`、`project_connection`、`pull_request_creation`、`test_reporters` 是顶层字段，`test_reporters` 的键限定为三种测试运行器。
 - **影响**：任何领域的清单 Schema 都带着软件工程的词汇。新增一种钩子要改 Schema、Rust 结构体和适配器调用点。
-- **方向**：移入带版本号的扩展组，见 [目标内核 SDK 契约](CONTRACT-kernel-sdk.md)。
+- **方向**：移入带版本号的扩展组，见 [目标内核 SDK 契约](../../design/kernel-sdk.md)。
 
 ### C2 处理器的内核输入只有 Git 两种
 
@@ -204,7 +204,7 @@
 - **位置**：[entry.tsx](../../../plugins/software-development/web/entry.tsx) 第 1–2 行；[App.tsx](../../../web/src/App.tsx) 及 27 个组件
 - **现象**：见 [Web 嵌入基线](BASELINE-web-embedding.md)。28 个只被领域使用的文件（约 419 KB）位于核心包。
 - **影响**：Web Core 的源码、lint、类型检查、构建都包含领域代码。领域的任何界面改动都是核心包的改动。
-- **方向**：移入领域目录，见 [目标 Web SDK 契约](CONTRACT-web-sdk.md)。
+- **方向**：移入领域目录，见 [目标 Web SDK 契约](../../design/web-sdk.md)。
 
 ### E3 核心样式表包含领域选择器
 

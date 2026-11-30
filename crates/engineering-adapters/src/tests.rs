@@ -43,7 +43,7 @@ pub struct CommandTests {
     cells: Mutex<std::collections::BTreeMap<String, std::sync::Weak<Mutex<()>>>>,
 }
 impl CommandTests {
-    fn command(recipe: &TestRecipe) -> Result<Vec<String>> {
+    fn command(recipe: &VerificationRecipe) -> Result<Vec<String>> {
         if recipe.runner == TestRunner::NodeTest {
             require(
                 recipe.preparation.is_empty(),
@@ -110,7 +110,7 @@ impl CommandTests {
         cells.insert(operation.into(), Arc::downgrade(&cell));
         Ok(cell)
     }
-    fn recipe(&self, r: &TestRequest) -> Result<TestRecipe> {
+    fn recipe(&self, r: &TestRequest) -> Result<VerificationRecipe> {
         let recipe = r
             .recipe
             .as_ref()
@@ -370,7 +370,7 @@ impl CommandTests {
     }
     fn result(
         r: &TestRequest,
-        recipe: &TestRecipe,
+        recipe: &VerificationRecipe,
         receipt: &crate::docker::ContainerReceipt,
         log: &str,
         timed_out: bool,

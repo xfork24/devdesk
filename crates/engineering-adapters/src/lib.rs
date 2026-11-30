@@ -62,14 +62,19 @@ impl WorkspaceViewProvider for CliGitWorkspaceViewProvider {
     fn export_revision(
         &self,
         root: &Path,
-        context: &GitContext,
+        context: &RepositoryContext,
         revision: &str,
         work: &Path,
     ) -> Result<()> {
         CliGit::new(root)?.export_revision(context, revision, work)
     }
 
-    fn validate_view(&self, root: &Path, context: &GitContext, revision: &str) -> Result<()> {
+    fn validate_view(
+        &self,
+        root: &Path,
+        context: &RepositoryContext,
+        revision: &str,
+    ) -> Result<()> {
         CliGit::new(root)?.validate_view(context, revision)
     }
 
@@ -81,6 +86,9 @@ impl WorkspaceViewProvider for CliGitWorkspaceViewProvider {
         repository: &str,
         relocated: &[RepositoryWorktree],
     ) -> Result<()> {
+        if !new.join("repository").join(".git").exists() && relocated.is_empty() {
+            return Ok(());
+        }
         CliGit::new(host)?.repair_relocated_worktrees(old, new, repository, relocated)
     }
 }

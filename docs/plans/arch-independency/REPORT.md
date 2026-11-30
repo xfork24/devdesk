@@ -126,7 +126,7 @@ Rust 四个 crate 之间的依赖方向有完整守卫，crate 与 `plugins/` �
 | [架构基线](BASELINE-architecture.md) | 改造前三个组件的归属、构建期与运行期依赖、六条关键交互流程、能力面速查、当时的守卫 |
 | [内核 SDK 基线](BASELINE-kernel-sdk.md) | 改造前内核向领域包暴露的全部契约 |
 | [Web 嵌入基线](BASELINE-web-embedding.md) | 改造前领域 UI 进入前端的方式与 18 条隐式契约 |
-| [目标内核 SDK 契约](CONTRACT-kernel-sdk.md) | 改造后的目标 |
-| [目标 Web SDK 契约](CONTRACT-web-sdk.md) | 改造后的目标 |
+| [目标内核 SDK 契约](../../design/kernel-sdk.md) | 改造后的目标 |
+| [目标 Web SDK 契约](../../design/web-sdk.md) | 改造后的目标 |
 | [电商出库领域设计](DOMAIN-ecommerce-outbound.md) | 用来验证抽象的第二个领域 |
 | [改造计划](PLAN.md) | 工作项、阶段、验收 |

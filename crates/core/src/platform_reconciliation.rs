@@ -137,7 +137,7 @@ impl Engine {
         self.validate_platform_result(&plan.action, receipt)?;
         // The new reconciliation grant supplies its own explicit workflow and
         // lifecycle witnesses. Every original business/source/target version is
-        // retained: adopting a physical receipt never rebases a Task or head.
+        // retained: adopting a physical receipt never rebases a child work or head.
         commit.witness(
             reconciliation_business_basis(&plan, &selected.resource)?
                 .versions()

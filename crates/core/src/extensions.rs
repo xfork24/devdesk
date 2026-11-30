@@ -2,8 +2,8 @@
 //! A domain package binds its own handlers to the hooks a group declares.
 use crate::{Result, ports, ports::DomainReader};
 use devdesk_domain::{
-    ProjectTestDiscovery, PullRequestCreation, PullRequestRequest, TestRunner, WorktreeKind, err,
-    require,
+    ChangeRequestCreation, ChangeRequestParams, TestRunner, VerificationDiscovery,
+    WorkspaceSlotKind, err, require,
 };
 use serde_json::{Value, json};
 use std::sync::Arc;
@@ -19,7 +19,7 @@ pub struct Hook {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ProvidedSource {
     /// The test configuration selected for the project the workflow runs in.
-    ProjectTestConfiguration,
+    VerificationConfiguration,
 }
 
 /// A workflow input an extension group fills.
@@ -30,128 +30,8 @@ pub struct ProvidedInput {
 }
 
 use crate::handler_registry::{
-    ExtensionDescriptor, ReconciliationKind, RegisteredHandler, ToolSemantics,
+    ExtensionDescriptor, registered_group_for_hook, registered_group_for_resource,
 };
-
-/// Temporary built-in extension descriptors registered until M-3 moves engineering
-/// registration out to `crates/engineering`.
-pub(crate) fn builtin_extension_descriptors() -> Vec<ExtensionDescriptor> {
-    vec![
-        ExtensionDescriptor {
-            id: "engineering.git",
-            version: 1,
-            handlers: vec![
-                RegisteredHandler {
-                    name: "workspace.current",
-                    semantics: ToolSemantics::read_only(),
-                },
-                RegisteredHandler {
-                    name: "workspace.snapshot",
-                    semantics: ToolSemantics {
-                        produces_workspace_snapshot: true,
-                        ..ToolSemantics::standard()
-                    },
-                },
-                RegisteredHandler {
-                    name: "workspace.checkpoint",
-                    semantics: ToolSemantics {
-                        produces_workspace_snapshot: true,
-                        is_workspace_checkpoint: true,
-                        ..ToolSemantics::standard()
-                    },
-                },
-                RegisteredHandler {
-                    name: "workspace.target",
-                    semantics: ToolSemantics::standard(),
-                },
-                RegisteredHandler {
-                    name: "git.source.publish",
-                    semantics: ToolSemantics {
-                        reconciliation: ReconciliationKind::SourcePublication,
-                        ..ToolSemantics::standard()
-                    },
-                },
-                RegisteredHandler {
-                    name: "git.delivery.open",
-                    semantics: ToolSemantics {
-                        reconciliation: ReconciliationKind::DeliveryOpen,
-                        ..ToolSemantics::standard()
-                    },
-                },
-                RegisteredHandler {
-                    name: "git.delivery.merge",
-                    semantics: ToolSemantics {
-                        reconciliation: ReconciliationKind::DeliveryMerge,
-                        ..ToolSemantics::standard()
-                    },
-                },
-                RegisteredHandler {
-                    name: "git.candidate",
-                    semantics: ToolSemantics::standard(),
-                },
-                RegisteredHandler {
-                    name: "git.advance",
-                    semantics: ToolSemantics::standard(),
-                },
-                RegisteredHandler {
-                    name: "git.publish",
-                    semantics: ToolSemantics {
-                        requires_network: true,
-                        reconciliation: ReconciliationKind::RemotePublish,
-                        ..ToolSemantics::standard()
-                    },
-                },
-            ],
-            core_inputs: vec!["engineering.git.head", "engineering.git.snapshot"],
-            hooks: vec![
-                Hook {
-                    name: "worktree_branch",
-                    core: None,
-                },
-                Hook {
-                    name: "pull_request_creation",
-                    core: None,
-                },
-            ],
-            resources: vec![],
-            provided_inputs: vec![],
-            protected_workspace_paths: vec![".git"],
-        },
-        ExtensionDescriptor {
-            id: "engineering.tests",
-            version: 1,
-            handlers: vec![
-                RegisteredHandler {
-                    name: "tests.run",
-                    semantics: ToolSemantics {
-                        read_only_agent_call: true,
-                        requires_runtime_lease: true,
-                        supports_test_recovery: true,
-                        ..ToolSemantics::standard()
-                    },
-                },
-                RegisteredHandler {
-                    name: "tests.project",
-                    semantics: ToolSemantics {
-                        optional_when_input_field_null: Some(("test_configuration", "regression")),
-                        ..ToolSemantics::standard()
-                    },
-                },
-            ],
-            core_inputs: vec![],
-            hooks: vec![Hook {
-                name: "test_discovery",
-                core: Some("engineering.git.snapshot"),
-            }],
-            resources: vec!["reporters"],
-            provided_inputs: vec![ProvidedInput {
-                name: "test_configuration",
-                source: ProvidedSource::ProjectTestConfiguration,
-            }],
-            protected_workspace_paths: vec![],
-        },
-    ]
-}
 
 pub fn extension_group(reference: &str) -> Option<ExtensionDescriptor> {
     crate::handler_registry::registered_extension_group(reference)
@@ -167,9 +47,7 @@ pub fn group_of_handler(handler: &str) -> Option<ExtensionDescriptor> {
     crate::handler_registry::registered_group_of_handler(handler)
 }
 
-/// What a package that requires the Git extension means by a project connection: the
-/// repository to register and the mainline to follow. It belongs with the engineering code
-/// and leaves with it.
+/// Project connection fields for a repository-backed workspace extension.
 pub fn git_connection(connection: &Value) -> Result<(String, String)> {
     let field = |name: &str, missing: &str| {
         connection[name]
@@ -195,20 +73,19 @@ pub fn group_of_core_input(input: &str) -> Option<ExtensionDescriptor> {
     crate::handler_registry::registered_group_of_core_input(input)
 }
 
-/// The groups engineering consults; packages decide which of their handlers to bind.
-pub const ENGINEERING_GIT: &str = "engineering.git/1";
-pub const ENGINEERING_TESTS: &str = "engineering.tests/1";
-
-/// The branch a package names for a worktree of `owner`; `None` when it binds no policy.
+/// The branch a package names for a workspace slot of `owner`; `None` when it binds no policy.
 pub(crate) fn worktree_branch(
     domain: &Arc<dyn DomainReader>,
     project: &str,
     owner: &str,
-    kind: WorktreeKind,
+    kind: WorkspaceSlotKind,
 ) -> Result<Option<String>> {
+    let Some(group) = registered_group_for_hook("worktree_branch") else {
+        return Ok(None);
+    };
     let Some(value) = domain.hook(
         project,
-        ENGINEERING_GIT,
+        &group,
         "worktree_branch",
         json!({"owner": owner, "kind": kind}),
     )?
@@ -231,21 +108,24 @@ pub(crate) fn worktree_branch(
         .ok_or_else(|| err("invalid_domain_package", "领域策略返回了无效的分支"))
 }
 
-/// The title and body a package writes for a delivery pull request; `None` when it binds no policy.
+/// The title and body a package writes for a delivery publication; `None` when it binds no policy.
 pub(crate) fn pull_request_creation(
     domain: &Arc<dyn DomainReader>,
-    request: &PullRequestRequest,
-) -> Result<Option<PullRequestCreation>> {
+    request: &ChangeRequestParams,
+) -> Result<Option<ChangeRequestCreation>> {
+    let Some(group) = registered_group_for_hook("pull_request_creation") else {
+        return Ok(None);
+    };
     let Some(value) = domain.hook(
         &request.project,
-        ENGINEERING_GIT,
+        &group,
         "pull_request_creation",
         json!({"request": request, "marker": request.marker()}),
     )?
     else {
         return Ok(None);
     };
-    let creation: PullRequestCreation =
+    let creation: ChangeRequestCreation =
         serde_json::from_value(value).map_err(|error| err("domain_contract", error.to_string()))?;
     creation.validate(request)?;
     Ok(Some(creation))
@@ -257,39 +137,40 @@ pub(crate) fn test_reporter(
     project: &str,
     runner: &TestRunner,
 ) -> Result<Option<ports::TestReporter>> {
+    let Some(group) = registered_group_for_resource("reporters") else {
+        return Ok(None);
+    };
     let key = json!(runner);
     Ok(domain
-        .resource(
-            project,
-            ENGINEERING_TESTS,
-            "reporters",
-            key.as_str().unwrap_or(""),
-        )?
+        .resource(project, &group, "reporters", key.as_str().unwrap_or(""))?
         .map(|(digest, content)| ports::TestReporter { digest, content }))
 }
 
-/// The test entries a package recognizes in a tracked Git snapshot; `None` when it binds no policy.
+/// The test entries a package recognizes in a tracked snapshot; `None` when it binds no policy.
 pub(crate) fn project_test_discovery(
     domain: &Arc<dyn DomainReader>,
     git: &dyn ports::Git,
     project: &str,
     mainline: &str,
-) -> Result<Option<ProjectTestDiscovery>> {
+) -> Result<Option<VerificationDiscovery>> {
+    let Some(group) = registered_group_for_hook("test_discovery") else {
+        return Ok(None);
+    };
     let Some((path, revision)) = git.registered_revision(project, mainline)? else {
         return Ok(domain
-            .has_hook(project, ENGINEERING_TESTS, "test_discovery")?
-            .then(ProjectTestDiscovery::default));
+            .has_hook(project, &group, "test_discovery")?
+            .then(VerificationDiscovery::default));
     };
     let Some(value) = domain.hook(
         project,
-        ENGINEERING_TESTS,
+        &group,
         "test_discovery",
         json!({"path": path, "revision": revision}),
     )?
     else {
         return Ok(None);
     };
-    let result: ProjectTestDiscovery =
+    let result: VerificationDiscovery =
         serde_json::from_value(value).map_err(|error| err("domain_contract", error.to_string()))?;
     require(
         result.revision.as_deref() == Some(revision.as_str()),

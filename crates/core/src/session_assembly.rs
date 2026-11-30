@@ -180,7 +180,7 @@ impl Engine {
                             .and_then(|r| r.scope.project_id())
                             .or_else(|| state.projects.first().map(|p| p.id.as_str())),
                     )),
-            "Agent 及其 Role/Capability 不适用于此项目，已有 Feature 保留冻结配置",
+            "Agent 及其 Role/Capability 不适用于此项目，已有在途工作保留冻结配置",
         )?;
 
         if let Some(role_ref) = &agent.role_ref {
@@ -191,7 +191,7 @@ impl Engine {
                 .any(|r| r.r#type == "role_retirement" && r.definition_id == role.definition_id);
             require(
                 !retired || frozen,
-                "Role 已删除，新的项目讨论不能再采用它；已有 Feature 保留冻结版本",
+                "Role 已删除，新的项目讨论不能再采用它；已有在途工作保留冻结版本",
             )?;
         }
         let model: ModelDefinition = state.configuration(&agent.model_ref)?.decode()?;

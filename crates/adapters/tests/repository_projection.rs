@@ -97,7 +97,7 @@ impl Fixture {
                 id: PROJECT.into(),
                 project_id: PROJECT.into(),
                 owner_id: PROJECT.into(),
-                kind: WorktreeKind::Mainline,
+                kind: WorkspaceSlotKind::Mainline,
                 branch: "main".into(),
                 path: format!(
                     "{}/execution/worktrees/mainlines/{PROJECT}",

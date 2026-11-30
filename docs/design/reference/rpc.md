@@ -32,9 +32,9 @@
 | `domain.storage.configure` | 按 `epoch` 和 `expected_revision` 验证并保存绝对路径 `data_root`，接受已登记给同一领域的目录。接回已移动的项目，并自动接入所选外部目录中的兼容项目。跳过其他 Host 正在使用的项目，清除已移除项目指向不存在的旧目录的存储路径。传 `null` 使用 Host 数据目录 |
 | `domain.workflow.start` | 提交 `epoch`、确切的 `workflow_ref` 和 `command_id`。实体工作流还需 `project_id`、`entity_id` 和 `expected_revision`。默认 `rust`，也可选 `manual`。活动目录的 `agent_workflows` 列出可由 `agent` 调度的修订 |
 | `query.domain.workflow` | 按原项目、执行 ID 及当前 `epoch` 读取流程详情。结束后从 `domain_submission.entities` 回读已提交的领域对象 ID |
-| `domain.entity.put` | 携带 `epoch`、`project_id`、`entity_id`、`type_ref`、`expected_revision`、`command_id` 和 `data`。新建使用修订 0。更新保留对象类型，Host 按该类型的 Schema 校验载荷 |
-| `query.domain.entity` | 按 `epoch`、`project_id` 和 `entity_id` 读取对象当前修订 |
-| `query.domain.entities` | 按 `epoch`、`project_id` 和对象类型数组 `types` 分页列出对象，每页最多 `limit` 个（默认 50，最多 100），`after` 是上一页 `next_after` 返回的对象 ID。类型须由活动包声明。顺序稳定但不代表时间先后。每条记录是 `query.domain.entity` 的对象加上 `workflow`：`active` 表示归属对象有在途的根流程，`last` 是最近一次启动的根流程（`id`、`status`、`workflow_ref`），没有则为空 |
+| `domain.entity.put` | 携带 `epoch`、`project_id`、`entity_id`、`type_ref`、`expected_revision`、`command_id` 和 `data`，可带 `relations`。新建使用修订 0。更新保留对象类型，Host 按该类型的 Schema 校验载荷。软件开发包通过该接口保存 Feature、Task |
+| `query.domain.entity` | 按 `epoch`、`project_id` 和 `entity_id` 读取对象。修订随对象数据或工作配置推进，以项目库的当前记录为准 |
+| `query.domain.entities` | 按 `epoch`、`project_id` 和对象类型数组 `types` 分页列出对象，每页最多 `limit` 个（默认 50，最多 100），`after` 是上一页 `next_after` 返回的对象 ID。类型须由活动包声明。对象按 ID 排序。每条记录带 `workflow.active` 和最近启动的根流程 `workflow.last`，后者含 `id`、`status`、`workflow_ref`。根流程或活动子流程含待人工确认、失败或待核对步骤时，分别附带 `waiting_confirmation` 或 `blocked` |
 | `GET /domain-events` | 连接时收到当前代次，后续收到 `domain` 事件。客户端据此重读活动目录 |
 | `GET /domain-assets/{epoch}/{digest}/{path}` | Web 读取活动包的渲染资源。当前代次和摘要都需匹配 |
 | `query.core.git.head`、`query.core.git.diff` | 读取指定宿主本地仓库的 HEAD 或通过两个完整 OID 比较修订 |
@@ -79,7 +79,7 @@
 | 会话输入与控制 | session.open、session.delete、conversation.send、conversation.delete_turn、会话及交互方法 | [会话命令](../../../crates/core/src/session_commands.rs) |
 | Agent 经验 | query.agent_experience、experience.delete、experience.restore | [经验读写](../../../crates/host/src/governance.rs) |
 | 工作流与经理 | workflow.*、orchestration.*、manager.* | [控制入口](../../../crates/core/src/workflow_controls.rs) |
-| 执行显示 | query.workflow_progress、query.execution_workspace、query.feature_branches、流程详情查询 | [读取模型](../../../crates/core/src/read_models.rs) |
+| 执行显示 | query.workflow_progress、query.execution_workspace、query.domain.workflow、query.domain.entities | [读取模型](../../../crates/core/src/read_models.rs) |
 | 历史与工具调用 | query.history、query.events、query.tool_calls、query.artifact | [运行读取](../../../crates/host/src/runtime_reads.rs) |
 | 模型服务与接入 | models.list、integration.*、skill.import_package | [模型目录](../../../crates/host/src/model_providers.rs)、[接入](../../../crates/host/src/integrations.rs) |
 

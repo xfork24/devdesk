@@ -7,11 +7,12 @@
     "projection": true,
     "query": "query.domain.entities",
     "inputs": [
-      { "key": "project_id", "label": "店铺项目 ID" }
+      { "key": "project_id", "label": "店铺项目 ID" },
+      { "key": "types", "label": "履约对象类型" }
     ],
     "fields": [
-      { "key": "items", "label": "履约对象队列" },
-      { "key": "next_cursor", "label": "下一页游标" }
+      { "key": "records", "label": "履约对象队列" },
+      { "key": "next_after", "label": "下一页游标" }
     ]
   },
   {
@@ -38,10 +39,11 @@
     "projection": true,
     "query": "query.domain.entities",
     "inputs": [
-      { "key": "project_id", "label": "店铺项目 ID" }
+      { "key": "project_id", "label": "店铺项目 ID" },
+      { "key": "types", "label": "设置对象类型" }
     ],
     "fields": [
-      { "key": "items", "label": "仓库、承运商与库存商品" }
+      { "key": "records", "label": "仓库、承运商与库存商品" }
     ]
   }
 ]

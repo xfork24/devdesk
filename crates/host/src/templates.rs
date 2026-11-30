@@ -614,10 +614,7 @@ mod tests {
                 .is_err()
         );
         let after = engine.store.snapshot().unwrap();
-        assert_eq!(
-            json!(after.frozen_test_plan(&a).unwrap()),
-            json!(frozen)
-        );
+        assert_eq!(json!(after.frozen_test_plan(&a).unwrap()), json!(frozen));
         assert_eq!(json!(after.sessions), json!(before_project.sessions));
         assert_eq!(after.executions, before_project.executions);
         assert!(

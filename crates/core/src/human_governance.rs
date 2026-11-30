@@ -27,7 +27,9 @@ fn governed_owner(state: &EngineeringState, owner: &str) -> bool {
     state.governance.iter().any(|row| {
         row.r#type == "workflow_instance"
             && (row.data["owner_id"] == owner
-                || parent.as_deref().is_some_and(|id| row.data["owner_id"] == id))
+                || parent
+                    .as_deref()
+                    .is_some_and(|id| row.data["owner_id"] == id))
             && governed(state, row)
     })
 }

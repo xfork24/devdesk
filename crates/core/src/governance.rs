@@ -215,7 +215,7 @@ pub(crate) fn reference<'a>(
     let r = s.configuration(id)?;
     require(
         !crate::configuration::retired(s, r),
-        "该定义已停用，不能新绑定；已有 Feature 保持原配置",
+        "该定义已停用，不能新绑定；已有在途工作保持原配置",
     )?;
     require(
         r.r#type == kind && r.immutable && (r.r#type == "role" || r.scope.visible_from(scope)),
@@ -322,7 +322,6 @@ pub(crate) fn install_agent_profile(
     });
 }
 
-// Experience is a current Feature index; sealed snapshots retain the evidence history.
 #[cfg(test)]
 fn store_experience(state: &mut EngineeringState, mut entry: ConfigurationRecord) {
     if let Some(feature) = entry.data["feature_id"].as_str() {

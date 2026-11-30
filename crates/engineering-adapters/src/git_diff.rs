@@ -81,7 +81,7 @@ impl CliGit {
         Ok(())
     }
 
-    pub fn diff(&self, context: &GitContext, base: &str, head: &str) -> Result<String> {
+    pub fn diff(&self, context: &RepositoryContext, base: &str, head: &str) -> Result<String> {
         require(valid_oid(base) && valid_oid(head), "diff 必须使用固定对象")?;
         let repo = self.context(context)?;
         // Raw records contain only modes, object IDs, status and paths. They

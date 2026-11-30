@@ -33,7 +33,7 @@ fn git(p: &Path, args: &[&str]) -> String {
     assert!(r.status.success());
     String::from_utf8(r.stdout).unwrap().trim().into()
 }
-fn git_fixture(root: &Path, body: &str) -> (GitContext, String) {
+fn git_fixture(root: &Path, body: &str) -> (RepositoryContext, String) {
     let project = id();
     let repo = root.join("projects").join(&project).join("repository");
     fs::create_dir_all(&repo).unwrap();
@@ -43,7 +43,7 @@ fn git_fixture(root: &Path, body: &str) -> (GitContext, String) {
     git(&repo, &["add", "."]);
     git(&repo, &["commit", "-m", "Frozen test fixture"]);
     let candidate = git(&repo, &["rev-parse", "HEAD"]);
-    let code = GitContext {
+    let code = RepositoryContext {
         project: project.clone(),
         workspace: Workspace {
             repository: "fixture/local".into(),
@@ -66,7 +66,7 @@ fn git_fixture(root: &Path, body: &str) -> (GitContext, String) {
 }
 fn fixture(root: &Path, body: &str, phase: &str) -> TestRequest {
     let (code, candidate) = git_fixture(root, body);
-    let recipe = TestRecipe {
+    let recipe = VerificationRecipe {
         command: None,
         preparation: vec![],
         runner: TestRunner::NodeTest,

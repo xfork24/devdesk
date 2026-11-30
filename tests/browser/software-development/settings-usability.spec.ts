@@ -207,6 +207,28 @@ test("创建 Feature 提供全部同项目的前序选项，并说明关联语�
   );
   await page.route("**/rpc", async (route) => {
     const c = route.request().postDataJSON();
+    if (c.method === "query.domain.entities") {
+      const { after, limit } = c.params;
+      const start = after
+        ? features.findIndex((feature) => feature.id === after) + 1
+        : 0;
+      const rows = features.slice(start, start + limit);
+      return route.fulfill({
+        json: {
+          jsonrpc: "2.0",
+          id: c.id,
+          result: {
+            records: rows.map((feature) => ({
+              ...feature,
+              type_ref: "software-development.feature:1",
+              data: { title: feature.title },
+            })),
+            next_after:
+              start + limit < features.length ? rows.at(-1)?.id : null,
+          },
+        },
+      });
+    }
     if (c.method !== "query.workspace") return route.fallback();
     const p = {
       id: pid,

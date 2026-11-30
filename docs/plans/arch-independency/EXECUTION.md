@@ -357,7 +357,7 @@
 | E-6 | 3 个页面（`OrdersQueue`、`FulfillmentWorkbench`、`OutboundSettings`）与 `eo-` 前缀样式 `ui/web/outbound.css`，仅依赖 `@devdesk/web-sdk` 与 `@devdesk/web-kit` |
 | E-7 | `crates/adapters/tests/ecommerce_outbound.rs`（安装与能力协商拒绝、三流程端到端含 `needs_input` 人工补充、Agent 调用领域工具 `order-validate`、人工确认、短拣与物流异常门禁拒绝、返工恢复、条件步骤 `exception-review` 跳过与反向验证）+ `tests/browser/ecommerce-outbound/outbound.spec.ts`（正式 Host + 正式 Web Core + 仅装 `ecommerce-outbound.zip` 三页面端到端）；接入 `scripts/release/package.sh`、`scripts/check/check-defaults.py`、`scripts/check/check-style.sh`、`scripts/check/check.sh`、`web/package.json` 及 `.github/workflows/{domain-release,e2e,web}.yml` |
 | E-8 | 未运行（本环境无商业模型凭据；按 PLAN R5 单列于未验证范围） |
-| E-9 | 修复内核两处条件步骤合法 `skipped` 时证据门禁报错的缺陷；将三项待演进缺口回写至 [CONTRACT-kernel-sdk.md](CONTRACT-kernel-sdk.md)、[CONTRACT-web-sdk.md](CONTRACT-web-sdk.md) 与 [PLAN.md](PLAN.md) 第 7 节（U11–U13） |
+| E-9 | 修复内核两处条件步骤合法 `skipped` 时证据门禁报错的缺陷；将三项待演进缺口回写至 [CONTRACT-kernel-sdk.md](../../design/kernel-sdk.md)、[CONTRACT-web-sdk.md](../../design/web-sdk.md) 与 [PLAN.md](PLAN.md) 第 7 节（U11–U13） |
 
 ### 门禁 3 验收命令与实测结果
 
@@ -385,3 +385,44 @@
 - **E-8 真实模型验收**：未运行需要商业模型凭据与 Docker 实弹的端到端订单履约（按 PLAN R5 单列）。
 - 未在 GitHub Actions Linux runner 上运行更新后的 `.github/workflows/{domain-release,e2e,web}.yml`（本地已在 macOS 完整复现独立构建作业与自动化测试）。
 - `git push origin main` 因本机代理 `198.18.1.103` 关闭 SSH 22 端口未能推送，需由用户在网络/代理恢复后手动推送。
+
+## P4 工程扩展模块迁移
+
+基线为 `main@4c7d0f65`。M-0 至 M-5 与 N-9 分别落在 `276a1216`、`56f49528`、`0028afd5`、`25fc11e2` 和 `4c7d0f65`。工作区已有工程描述符登记、项目读写工具和守卫的收尾改动。P5 复验时补上平台动作的运行期扩展检查，按测试套件迁移后的 crate 路径更新了真实资源验收入口。
+
+| 验收项 | 命令与范围 | 实测结果 |
+|---|---|---|
+| 架构守卫与对象化 | `./scripts/check/check-architecture.sh`、`python3 tests/entrypoints/rpc_contract_inventory.py`、项目库基线和 `dataset_preflight` | 选定工程词表零命中，内核 Feature/Task 专用类型与表已移除，原创建 RPC 由领域对象入口替代。v64 拒绝旧 v63 项目与全局讨论库，拒绝后原库内容保持一致 |
+| 扩展准入 | `cargo test -p devdesk-engineering-adapters --features test-fixtures --locked --test configured_workflows a_platform_handler_requires_its_extension_in_the_current_project -- --exact` | 1/1 通过。即使项目目录中已有工程工具定义，未声明所属扩展组的项目执行该处理器仍收到 `extension_unavailable` |
+| 电商履约与协商 | `cargo test --workspace --locked` 的 `ecommerce_outbound` 套件 | 2/2 通过。验证任意缺失处理器/扩展的拒绝，以及无工程扩展的下单、库房、配送全链和证据门禁 |
+| 实际 Git 与 Docker 交付 | 指定本机固定 Node 镜像 ID 后执行 `cargo test --locked -p devdesk-engineering-adapters --features test-fixtures --test delivery_acceptance -- --ignored --nocapture` | 1/1 通过。实际执行 Red、Green 和候选测试，校验三份报告、独立测试文档与固定 Git 对象 Diff 的持久化证据 |
+| 完整软件开发工作流 | 安装并绑定软件开发运行时 ZIP 后，运行 `workspace::workflow_live::actual_git_docker_workflow_handoffs` | 1/1 通过。末轮真实调度推进 129 次，持久化 8 个平台回执，其中 6 个来自 Docker 测试运行。工作流、调度决策与回执保存于 `target/arch-independency/workflow-handoffs-current/` |
+| 软件开发证据授权 | `node --test tests/entrypoints/domain_delivery_evidence.mjs` | 4/4 通过，涵盖独立测试证据、确切提交和人工审批凭据 |
+| Rust 工作区 | `CARGO_INCREMENTAL=0 cargo test --workspace --locked` | 833 项通过，0 失败，38 项按默认配置忽略，含最终 rustdoc 阶段。工程工作流套件 109/109 通过。完整日志见 `target/arch-independency/workspace-current.log` |
+| 浏览器全量 | `DEVDESK_E2E_PROFILE=debug` 和 `release` 分别运行 `npm --prefix web run test:e2e -- --workers=2` | debug 161/161，release 161/161。两轮均运行最终 Host、Web Core 和领域 ZIP，日志见 `target/arch-independency/browser-{debug,release}-current.log` |
+| Host 入口合同 | 对 debug 与 release Host 分别运行 `lifecycle_contract.py`、`event_tail_contract.py`、`http_contract.py`、`template_reset.py`、`dataset_protocol.py` 与 `runtime_preparation.py` | 12/12 组通过，release HTTP 用例以 `--standalone` 运行 |
+| 静态检查与单元测试 | `check.sh` 中的权限、默认资源、架构、RPC、启动器和格式检查，Rust Clippy、三套 ESLint/TypeScript、浏览器类型检查及 Prettier | 全部通过。检查到 305 项 RPC 合同，Web 双向边界零违规，Node 35/35（含 4 项软件开发证据授权），Python 86/86 |
+
+Host 登记的是两个工程扩展组。注册表提供处理器语义与项目准入，工程适配器执行 Git、GitHub 和测试命令。Core 仍调度部分仓库动作、适配器端口和对账路径。M-0 草案中的通用 `ExtensionModule::execute_handler` trait 由当前的描述符注册与端口装配实现其调用需求。共享工作流视图已由 Web Kit 导出，电商领域保有自己的履约视图。
+
+此次本地交付验收使用临时 Git 仓库和真实容器。付费模型驱动并写入 GitHub 的软件开发探针需要专用仓库、授权和人工审批，未执行。电商 E-8 沿用 R5 单独记录。
+
+## P5 收尾与发行
+
+- D-2 将两份 SDK 契约移入设计文档，按当前的版本协商、对象批量创建、Web 入口和发行内容定稿。[内核 SDK](../../design/kernel-sdk.md) · [Web SDK](../../design/web-sdk.md)
+- D-3 更新设计文档、仓库指南和双语 README。发行流水线同时构建和上传电商 ZIP 及其 SHA-256，工作台验收同时使用 Host、Web Core、SDK、软件开发 ZIP 和电商 ZIP。
+- SDK 的 `verify` 通过 Host 会话读取版本和能力目录。领域贡献声明使用对象、流程投影时，Host 将查询转发至对应的领域读取入口。Web Core 的历史讨论选项按命名空间识别修订，源码与构建资源均移除了对两个已发布领域名称的引用。
+- 软件开发工作台按域对象接口的单页上限分页读取。Feature 汇总包含活跃子流程的确认和阻塞状态。对象列表与详情都使用项目库行的当前修订，工作规范更新后仍可读取已写入的 v64 对象。浏览器验收覆盖保存 Task 规范、重载页面和查看执行时冻结的原规范。
+
+| 验收项 | 命令与范围 | 实测结果 |
+|---|---|---|
+| 当前文档 | `python3 scripts/check/check-docs.py`、`python3 tests/entrypoints/test_docs_checker.py` | 77 篇当前文档的链接和索引、8 项检查器回归通过。SDK 示例与 Host 能力目录、电商证据合同和 Web 绑定一致 |
+| 五类制品 | `./scripts/release/package.sh` 的 `host`、`web`、`sdk`、`software-development`、`ecommerce-outbound` | 本地 macOS arm64 输出到 `dist/arch-independency-0.6.0/`，五类制品均带 SHA-256 文件 |
+| SDK 独立构建 | 解压发行 SDK，只复制两个领域目录，分别运行 npm 安装、Lint、TypeScript 和 `build.py`，用 `cmp` 核对 ZIP | 两个领域全部通过。软件开发 ZIP 201,139 字节，电商 ZIP 76,661 字节，均与仓内发行构建逐字节一致 |
+| Web Core 领域隔离 | `node scripts/check/check-web-boundaries.mjs`，扫描 `web/src` 和 `web/dist/core` 内两个领域标识 | 双向 import 边界零违规，源码与构建资源零命中 |
+| 五件套端到端 | `node tests/entrypoints/domain_release.mjs dist/arch-independency-0.6.0` | 7/7 场景通过。覆盖五个文件摘要、SDK 对真实 Host 协商、电商包独立渲染与对象投影、软件开发 ZIP 版本回切、100 并发读取、SIGKILL 恢复、外部目录接回和项目独占写入 |
+| 正式 Host 的双客户端验收 | `node tests/entrypoints/domain_packages.mjs <解压后的Host> <解压后的Web> <软件开发ZIP>` | 通过。浏览器与 Python 客户端共享领域激活、对象、工作流与配置目录。软件开发仓库预检及手稿流程使用真实 Docker 处理器 |
+
+版本回切在同一协议下使用项目库 v64 与可安装的测试基线。正式包与夹具同版本时，测试仅调整临时 ZIP 的版本，再另行断言 Host 拒绝相同版本的不同内容。
+
+Linux GitHub Actions 的新文件产物暂待远端执行验证。本地制品及验收日志分别保存在 `dist/arch-independency-0.6.0/` 与 `target/arch-independency/`。

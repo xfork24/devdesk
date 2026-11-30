@@ -187,7 +187,7 @@ pub(crate) fn select_work_configuration_for(
         .cloned()
         .unwrap_or(Value::Null);
     if !tests.is_null() {
-        serde_json::from_value::<ProjectTestConfiguration>(tests.clone())
+        serde_json::from_value::<VerificationConfiguration>(tests.clone())
             .map_err(|e| err("invalid_params", e.to_string()))?
             .validate()?;
     }

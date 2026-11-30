@@ -47,7 +47,7 @@ fn git(path: &Path, args: &[&str]) -> String {
     run(path, "git", &flags)
 }
 fn test_request(
-    context: &GitContext,
+    context: &RepositoryContext,
     revision: &str,
     image: &str,
     expect_red: bool,
@@ -67,7 +67,7 @@ fn test_request(
         origin: Origin::External,
         code: Some(context.clone()),
         expect_assertion_failure: expect_red,
-        recipe: Some(TestRecipe {
+        recipe: Some(VerificationRecipe {
             command: None,
             preparation: vec![],
             runner: TestRunner::NodeTest,
@@ -168,7 +168,7 @@ fn actual_docker_red_green_candidate_reports_and_git_diff_match_their_specs() {
     let source = adapter
         .prepare_worktree(project, &id(), "tasks", &base, &id())
         .unwrap();
-    let context = GitContext {
+    let context = RepositoryContext {
         project: project.into(),
         workspace: Workspace {
             repository: "acceptance/local".into(),

@@ -257,7 +257,7 @@ pub(super) fn dispatch(app: &App, name: &str, params: Value) -> devdesk_domain::
                 // is. Only a package that requires the Git extension connects the project to
                 // a repository, and only then is a GitHub project reused or taken over.
                 let git = if let Some(plan) = &plan
-                    && packages.requires(devdesk_core::extensions::ENGINEERING_GIT)?
+                    && packages.requires(devdesk_engineering::ENGINEERING_GIT)?
                 {
                     let (repository, mainline) = devdesk_core::extensions::git_connection(plan)?;
                     Some((
@@ -512,10 +512,18 @@ pub(super) fn dispatch(app: &App, name: &str, params: Value) -> devdesk_domain::
                 .filter(|fields| fields.get("project_id").and_then(Value::as_str).is_some())
                 .cloned()
                 .ok_or_else(|| err("invalid_params", "领域贡献需要项目作用域"))?;
-            input.insert("domain_epoch".into(), json!(epoch));
-            workspace
-                .dispatch_public_rpc(&method, Value::Object(input))
-                .map(|reply| reply.value)
+            match method.as_str() {
+                "query.domain.entities" | "query.domain.entity" | "query.domain.workflow" => {
+                    input.insert("epoch".into(), json!(epoch));
+                    dispatch(app, &method, Value::Object(input))
+                }
+                _ => {
+                    input.insert("domain_epoch".into(), json!(epoch));
+                    workspace
+                        .dispatch_public_rpc(&method, Value::Object(input))
+                        .map(|reply| reply.value)
+                }
+            }
         }
         "query.domain.entities" => {
             let project = text("project_id")?;
@@ -659,7 +667,7 @@ mod tests {
     use super::*;
     use devdesk_core::id;
     use devdesk_domain::{
-        RepositoryAction, RepositoryOperation, RepositoryOperationStatus, WorktreeKind,
+        RepositoryAction, RepositoryOperation, RepositoryOperationStatus, WorkspaceSlotKind,
         configuration_hash,
     };
 
@@ -742,7 +750,7 @@ mod tests {
                     project_id: project.to_owned(),
                     action: RepositoryAction::CreateWorktree {
                         owner: id(),
-                        worktree_kind: WorktreeKind::Feature,
+                        worktree_kind: WorkspaceSlotKind::Primary,
                         base: "a".repeat(40),
                         branch: None,
                     },

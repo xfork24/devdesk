@@ -24,10 +24,18 @@ const domainVersion = (await execFile("python3", [
   path.join(root, "plugins/software-development/build.py"), "--version",
 ])).stdout.trim();
 const candidate = path.join(releaseDir, `software-development-${domainVersion}.zip`);
-const legacy = path.join(root, "tests/fixtures/domain-packages", "software-development-current.zip");
-const legacyVersion = (await execFile("python3", ["-c",
+const outboundVersion = (await execFile("python3", [
+  path.join(root, "plugins/ecommerce-outbound/build.py"), "--version",
+])).stdout.trim();
+const outbound = path.join(releaseDir, `ecommerce-outbound-${outboundVersion}.zip`);
+const sdkVersion = require(path.join(root, "sdk/domain/package.json")).version;
+const sdkName = `devdesk-domain-sdk-${sdkVersion}`;
+const baselineFixture = path.join(root, "tests/fixtures/domain-packages", "software-development-current.zip");
+const fixtureVersion = (await execFile("python3", ["-c",
   "import json,sys,zipfile;print(json.loads(zipfile.ZipFile(sys.argv[1]).read('manifest.json'))['version'])",
-  legacy])).stdout.trim();
+  baselineFixture])).stdout.trim();
+const legacyVersion = fixtureVersion === domainVersion ? `${domainVersion}-release-baseline` : fixtureVersion;
+const legacy = path.join(temp, "software-baseline.zip");
 const manuscript = path.join(temp, "manuscript.zip");
 const incompatible = path.join(temp, "unsupported.zip");
 const repository = path.join(temp, "repository");
@@ -50,7 +58,10 @@ async function extract(artifacts, cwd, verify) {
     : /^devdesk-core-web(?:-.*)?\.tar\.gz$/.test(file));
   assert.equal(webArchives.length, 1, "Expected one Web Core archive");
   const [web] = webArchives;
-  for (const name of [...hosts, web, ...(verify ? [path.basename(candidate)] : [])]) {
+  const releaseOnly = verify
+    ? [path.basename(candidate), path.basename(outbound), `${sdkName}.tar.gz`]
+    : [];
+  for (const name of [...hosts, web, ...releaseOnly]) {
     if (verify) {
       const expected = (await readFile(path.join(artifacts, name + ".sha256"), "utf8")).split(/\s/)[0];
       assert.equal(digest(await readFile(path.join(artifacts, name))), expected, name);
@@ -140,7 +151,7 @@ async function withHost(host, web, operation, { crashAfter = false, legacyHost =
       assert.deepEqual((await active()).active, before.active);
       assert.equal((await active()).epoch, before.epoch);
     };
-    const checked = await operation({ result, install, active, activate, native, canRender, rejected });
+    const checked = await operation({ base, result, install, active, activate, native, canRender, rejected });
     completed = true;
     return checked;
   } catch (error) {
@@ -159,20 +170,35 @@ try {
   const previous = baselineDir
     ? await extract(baselineDir, await mkdtemp(path.join(temp, "previous-")), false)
     : current;
-  await readFile(path.join(current.web, "sdk/domain-sdk.d.ts"));
+  await access(path.join(current.web, "sdk/sdk/domain-sdk.d.ts"));
+  await access(path.join(current.web, "sdk/kit/kit-main.d.ts"));
   await readFile(path.join(current.web, "sdk/domain-contributions.schema.json"));
+  const sdk = path.join(temp, sdkName);
+  const { stdout: hostCatalog } = await execFile(current.host, ["capabilities", "--print"], { cwd: temp });
+  assert.deepEqual(JSON.parse(await readFile(path.join(sdk, "catalog.json"), "utf8")), JSON.parse(hostCatalog));
+  await access(path.join(sdk, "web/sdk/domain-sdk.d.ts"));
+  await access(path.join(sdk, "web/kit/kit-main.d.ts"));
+  pass.push("All five archive checksums and the packaged SDK capability catalog");
   await execFile("python3", [path.join(root, "tests/fixtures/domain-packages/build.py"), temp]);
   await execFile("python3", ["-c", `
 from zipfile import ZipFile, ZIP_DEFLATED
 import json, sys
-with ZipFile(sys.argv[1]) as original, ZipFile(sys.argv[3]) as legacy:
-    old_names = set(legacy.namelist())
+with ZipFile(sys.argv[1]) as original, ZipFile(sys.argv[3]) as fixture:
+    old_names = set(fixture.namelist())
     shared = (name for name in original.namelist()
               if name in old_names and name.startswith("configurations/")
               and name not in {"configurations/manifest.json", "configurations/defaults.json", "configurations/usage.json"})
-    assert all(original.read(name) == legacy.read(name) for name in shared)
+    assert all(original.read(name) == fixture.read(name) for name in shared)
     manifest = json.loads(original.read("manifest.json"))
     assert "software-development.delivery.authorize" in manifest["runtime"]["handlers"]
+    with ZipFile(sys.argv[4], "w", ZIP_DEFLATED) as baseline:
+        for name in fixture.namelist():
+            body = fixture.read(name)
+            if name == "manifest.json":
+                manifest = json.loads(body)
+                manifest["version"] = sys.argv[5]
+                body = json.dumps(manifest).encode()
+            baseline.writestr(name, body)
 with ZipFile(sys.argv[1]) as original, ZipFile(sys.argv[2], "w", ZIP_DEFLATED) as rewritten:
     for name in original.namelist():
         body = original.read(name)
@@ -181,7 +207,7 @@ with ZipFile(sys.argv[1]) as original, ZipFile(sys.argv[2], "w", ZIP_DEFLATED) a
             manifest["format"] = 999
             body = json.dumps(manifest).encode()
         rewritten.writestr(name, body)
-`, candidate, incompatible, legacy]);
+`, candidate, incompatible, baselineFixture, legacy, legacyVersion]);
   await execFile("git", ["init", "-b", "main", repository]);
   await writeFile(path.join(repository, "package.json"), '{"scripts":{"test":"node --test"}}');
   await execFile("git", ["-C", repository, "add", "package.json"]);
@@ -190,6 +216,32 @@ with ZipFile(sys.argv[1]) as original, ZipFile(sys.argv[2], "w", ZIP_DEFLATED) a
     "core.hooksPath=/dev/null", "commit", "-m", "release test input"]);
   const head = (await execFile("git", ["-C", repository, "rev-parse", "HEAD"])).stdout.trim();
   browser = await chromium.launch();
+
+  await withHost(current.host, current.web, async (client) => {
+    for (const domain of ["software-development", "ecommerce-outbound"]) {
+      await execFile(process.execPath, [
+        path.join(sdk, "cli/devdesk-domain.mjs"), "verify", path.join(root, "plugins", domain),
+        "--sdk", sdk, "--url", client.base,
+      ], { cwd: temp });
+    }
+    const installed = await client.install(outbound);
+    assert.equal(installed.version, outboundVersion);
+    const active = await client.activate(installed.digest);
+    assert.equal(active.active.id, "ecommerce-outbound");
+    await client.canRender("ecommerce-outbound.orders", (page) =>
+      page.getByRole("heading", { name: "订单与出库队列", exact: true }));
+    const project = await client.result("domain.project.create", {
+      epoch: active.epoch, title: "Release ecommerce project", command_id: crypto.randomUUID(),
+    });
+    const orders = await client.result("query.domain.contribution", {
+      epoch: active.epoch, contribution: "ecommerce-outbound.orders",
+      input: { project_id: project.id, types: ["ecommerce-outbound.order:1"] },
+    });
+    assert.deepEqual(orders.records, []);
+    assert.deepEqual((await client.result("query.domain.installed")).map((domain) => domain.id),
+      ["ecommerce-outbound"]);
+    pass.push("Packaged SDK verifies both domains and the ecommerce ZIP renders without the software ZIP");
+  }, { dataset: path.join(temp, "ecommerce-data") });
 
   const original = await withHost(previous.host, current.web, async (client) => {
     assert.equal((await client.active()).active, null);
@@ -220,6 +272,7 @@ with ZipFile(sys.argv[1]) as original, ZipFile(sys.argv[2], "w", ZIP_DEFLATED) a
     const upgraded = await client.install(candidate);
     assert.equal(upgraded.version, domainVersion);
     await client.activate(upgraded.digest);
+    if (fixtureVersion === domainVersion) await client.rejected(baselineFixture);
     await client.canRender("software-development.engineering-settings", (page) => page.getByRole("heading", { name: "数据与运行" }));
     const samples = await Promise.all(Array.from({ length: 100 }, () => client.active()));
     assert(samples.every((state) => state.active.digest === upgraded.digest));

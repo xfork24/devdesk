@@ -1,11 +1,10 @@
-# 目标 Web SDK 契约
+# Web SDK 契约
 
 | 项 | 内容 |
 |---|---|
-| 状态 | **P2 已实施、P3 已跨领域核验（`sdk: 1`、`kit: "0.6"`）**。本文仍留在计划目录，待 P4 完成后于 P5（D-2）迁入正式设计文档 |
-| 日期 | 2026-11-26（P2/P3 回写于 2026-11-29） |
-| 所属计划 | [架构独立性改造](PLAN.md) |
-| 改造前的事实 | [Web 嵌入基线](BASELINE-web-embedding.md) |
+| 版本 | `sdk: 1`，Web Core 0.6 对应 `kit: "0.6"` |
+| 源码 | [SDK 入口](../../web/src/sdk/domain-sdk.ts)、[组件套件入口](../../web/src/kit/kit-main.ts) |
+| 变更记录 | [架构独立性改造](../plans/arch-independency/EXECUTION.md) |
 
 ## 1. 原则
 
@@ -17,12 +16,12 @@
 
 ## 2. 两个入口
 
-基线中名义 SDK 只有 4 个模块，另外 48 个核心模块被领域直接编译。把这 52 个共享模块按稳定性分成两层：
+Web Core 提供两个带版本的 ES 模块入口。
 
 | 入口 | 运行时路径 | 内容 | 版本 |
 |---|---|---|---|
 | `@devdesk/web-sdk` | `/assets/devdesk-ui.mjs` | React 本体、上下文、布局、插槽组件、请求与事件、反馈组件、设计令牌、类型 | `web_sdk` 主版本，独立于 Web Core |
-| `@devdesk/web-kit` | `/assets/devdesk-kit.mjs` | 内核概念的通用界面：配置编辑器、工作流视图、运行时设置、接入、权限 | 与 Web Core 同版本 |
+| `@devdesk/web-kit` | `/assets/devdesk-kit.mjs` | 内核概念的通用界面：配置编辑器、工作流视图、运行时设置、接入、权限 | 与 Web Core 的 major.minor 一致 |
 
 分成两个入口的原因是变化速度不同。外壳契约应当很少变化，可以给领域一个稳定的目标；配置编辑器和工作流视图随内核功能演进，把它们放进 SDK 会让 SDK 无法稳定，不让领域使用又要各自重写一遍。
 
@@ -45,8 +44,9 @@ import { WorkflowInstanceView } from "@devdesk/web-kit";
     "kit": "0.6",
     "styles": ["ui/web/outbound.css"],
     "bindings": [
-      { "contribution": "ecommerce-outbound.orders", "entry": "ui/web/outbound.mjs", "export": "OrderQueue", "home": true },
-      { "contribution": "ecommerce-outbound.fulfillment", "entry": "ui/web/outbound.mjs", "export": "FulfillmentWorkbench" }
+      { "contribution": "ecommerce-outbound.orders", "entry": "ui/web/workbench.mjs", "export": "OrdersQueue", "home": true },
+      { "contribution": "ecommerce-outbound.fulfillment", "entry": "ui/web/workbench.mjs", "export": "FulfillmentWorkbench" },
+      { "contribution": "ecommerce-outbound.settings", "entry": "ui/web/workbench.mjs", "export": "OutboundSettings" }
     ]
   }]
 }
@@ -54,11 +54,11 @@ import { WorkflowInstanceView } from "@devdesk/web-kit";
 
 | 字段 | 含义 |
 |---|---|
-| `style_prefix` | 可选（P2 已实现，软件开发包声明为 `sd-`）。声明该领域 CSS 选择器的统一前缀，`devdesk-domain check` 校验每个样式表选择器是否带此前缀，内核 `Ui` 结构体解析并保留该字段 |
+| `style_prefix` | 含样式的包通过此字段声明 CSS 类选择器前缀，由 `devdesk-domain check` 校验 |
 | `sdk` | 必填。与 Web Core 的 `web_sdk` 主版本一致才加载 |
 | `kit` | 可选。使用了组件套件时填写所依赖的 Web Core 次版本，不一致时不加载 |
 | `bindings[].home` | 可选。标记“领域工作台”首页，取代基线中的“第一个绑定” |
-| `styles` | 路径规则由渲染器自己描述，不再写进通用 Schema |
+| `styles` | `web.react` 目标的包内样式表路径，位于 `ui/web/` 下并以 `.css` 结尾 |
 
 版本不匹配时页面区域显示“领域包与 Web Core 版本不兼容”，导航与领域管理保持可用。
 
@@ -81,7 +81,7 @@ import { WorkflowInstanceView } from "@devdesk/web-kit";
 | `navigate` | 前往另一贡献或核心页面（`{ view, project?, params? }`） |
 | `shutdown` | 停止已连接的 Host（`() => Promise<void>`）；外壳随后卸载领域页面并切回连接引导，页面无需直接 `fetch("/shutdown")` |
 
-基线中对具体方法名的特判全部移除：`query.agent_revision`、`project.open_github`，以及投影贡献对领域页面请求的拦截。投影贡献只服务于通用呈现的客户端。
+领域页面可以直接使用 SDK 请求领域 RPC。通用客户端通过 `query.domain.contribution` 读取声明了 `projection: true` 的贡献。读取域对象时，Host 将调用转到相应的领域接口并应用当前代次和项目范围。
 
 **W4 布局与插槽。** 页面根必须是 `DomainLayout`，导航由它送入核心侧栏。核心提供的插槽改为 SDK 组件，由领域在自己的页面里渲染：
 
@@ -102,7 +102,7 @@ Web Core 不再探测领域 DOM，不再使用 `MutationObserver`，不再需要
 
 **W8 失败隔离。** 页面的渲染错误只影响页面区域。页面不得覆盖核心的认证、数据集和领域管理状态。
 
-**W9 数据。** 领域页面与核心页面共用同一个请求边界和同一份缓存实例。基线中两个 bundle 各持一份模块级状态的情况随重复编译一起消失。[Web 开发规范](../../crates/standards/web.md)对草稿、版本冲突和刷新的要求同样适用于领域页面。
+**W9 数据。** 领域页面与核心页面共用同一个请求边界和同一份缓存实例。基线中两个 bundle 各持一份模块级状态的情况随重复编译一起消失。[Web 开发规范](../crates/standards/web.md)对草稿、版本冲突和刷新的要求同样适用于领域页面。
 
 **W10 构建。** 领域 UI 随领域包构建，构建配置由 SDK 提供。`web/` 下不再有针对具体领域的配置、类型检查范围或 npm script。
 
@@ -125,7 +125,6 @@ Web Core 不再探测领域 DOM，不再使用 `MutationObserver`，不再需要
 ```tsx
 import {
   DomainLayout,
-  DomainProjectActions,
   DomainStorageSection,
   useDomain,
 } from "@devdesk/web-sdk";
@@ -151,7 +150,7 @@ export function Settings() {
 }
 ```
 
-与改造前的 [entry.tsx](../../../plugins/software-development/web/entry.tsx) 相比，差别只有两点：全部依赖来自 SDK，核心的插槽组件由领域显式渲染。
+可运行的入口见[软件开发领域](../../plugins/software-development/web/entry.tsx)和[电商出库领域](../../plugins/ecommerce-outbound/web/entry.tsx)。
 
 ## 5. 设计令牌
 
@@ -198,22 +197,22 @@ SDK 文档化一组以 `--devdesk-` 开头的 CSS 自定义属性，覆盖颜色
 
 ```text
 plugins/<id>/web/
-  package.json        # 依赖 @devdesk/domain-sdk 与自己的第三方依赖
-  vite.config.ts      # import { createDomainConfig } from "@devdesk/domain-sdk/vite"
-  tsconfig.json       # extends "@devdesk/domain-sdk/tsconfig.web.json"
+  package.json        # UI 的第三方依赖与构建命令
+  vite.config.ts      # 从 SDK 目录加载 createDomainConfig
+  tsconfig.json       # 继承 SDK 的 tsconfig.web.json 并映射类型入口
   eslint.config.js    # SDK 提供的边界与样式规则
   src/
   <entry>.tsx
 ```
 
-`@devdesk/domain-sdk` 是一个 npm 包，就是[内核 SDK 契约](CONTRACT-kernel-sdk.md)第 10 节的 SDK 制品。对领域作者来说，Schema、命令行工具、处理器的类型、Web 的类型和构建配置都来自这一个包。
+`@devdesk/domain-sdk` 是一个 npm 包，就是[内核 SDK 契约](kernel-sdk.md)第 10 节的 SDK 制品。对领域作者来说，Schema、命令行工具、处理器引导模块、Web 类型和构建配置都来自这一个包。
 
 | 导出 | 用途 |
 |---|---|
 | `@devdesk/domain-sdk/vite` | `createDomainConfig()`，生成 Vite 配置：重定向两个入口、设为 external、输出 `workbench.mjs` 与分块 |
-| `@devdesk/domain-sdk/tsconfig.web.json` | 领域 UI 的 TypeScript 基线，自动映射 `@devdesk/web-sdk` 与 `@devdesk/web-kit` 到随 SDK 打包的 `web/web-sdk.d.ts`、`web/web-kit.d.ts` |
+| `@devdesk/domain-sdk/tsconfig.web.json` | 领域 UI 的 TypeScript 基线，自动映射 `@devdesk/web-sdk` 与 `@devdesk/web-kit` 到随 SDK 打包的 `web/sdk/domain-sdk.d.ts`、`web/kit/kit-main.d.ts` |
 | `@devdesk/domain-sdk/eslint` | `createDomainEslintConfig()`，提供 import 边界（禁 `web/src` 与 `web/dist`）、禁直接调用 `fetch`/`EventSource`/`location`/`history` 及入口仅导出 React 组件（W1/W2/W5）的 ESLint 扁平配置 |
-| `@devdesk/domain-sdk/worker` | 处理器的引导模块与类型声明 |
+| `@devdesk/domain-sdk/worker` | 处理器引导模块 |
 | `@devdesk/domain-sdk/schemas/*` | JSON Schema |
 
 SDK 的绝对运行时路径由 `createDomainConfig({ basePath })` 的参数决定，默认是 `/assets/`。
@@ -224,40 +223,14 @@ SDK 的绝对运行时路径由 `createDomainConfig({ basePath })` 的参数决�
 
 | 用例类别 | 使用的领域包 | 位置 |
 |---|---|---|
-| 内核 Web 外壳与通用界面 | 测试自建的最小领域包，沿用 [tests/fixtures/domain-packages](../../../tests/fixtures/domain-packages/build.py) 的构建器 | `tests/browser/kernel/` |
+| 内核 Web 外壳与通用界面 | 测试自建的最小领域包，沿用 [tests/fixtures/domain-packages](../../tests/fixtures/domain-packages/build.py) 的构建器 | `tests/browser/kernel/` |
 | 软件开发界面 | 软件开发 ZIP | `tests/browser/software-development/` |
 | 电商出库界面 | 电商出库 ZIP | `tests/browser/ecommerce-outbound/` |
 
 测试引导提供安装与激活领域包的公共步骤，每个用例声明自己需要的领域。内核的用例不再依赖软件开发包的配置内容。
 
-## 9. 与基线的对照
+## 9. 在领域间复用组件
 
-| 基线中的隐式契约 | 目标 |
-|---|---|
-| C1 入口是 ES 模块，导出是函数 | W1，加类型约束 |
-| C2 React 必须来自 SDK | W2，按包名重定向 |
-| C3 上下文经 `useDomain()` | W3，能力完整，领域不再需要核心的其他模块 |
-| C4 `api` 的两种渲染 | 移除，只有一种 |
-| C5 领域必须自带回到核心的导航 | W4，`CoreLinks` |
-| C6 首页是第一个绑定 | 清单显式标记 |
-| C7 双方各自读写 URL | W5 |
-| C8、C9 请求路径不同且有方法名特判 | W3、W9 |
-| C10 事件 | W3 |
-| C11 全局样式无作用域 | W6 |
-| C12、C13 DOM 探测插槽 | W4 |
-| C14 生命周期靠约定 | W7 |
-| C15 没有版本校验，路径写死 | 第 3 节，第 7 节 |
-| C16、C17 资源与类型 | SDK 提供类型 |
-| C18 信任前提未写明 | W11 |
-| 48 个核心模块被重复编译 | 两个入口 |
-| 28 个领域文件位于 `web/src` | 第 7 节 |
-| 构建配置位于 `web/` | W10 |
+软件开发工作台通过 `@devdesk/web-kit` 使用 `WorkflowInstanceView`，传入项目 ID、工作流记录、请求函数，以及刷新和打开讨论的回调。电商出库工作台使用同一 SDK 和通用配置组件，以 [FulfillmentWorkbench](../../plugins/ecommerce-outbound/web/src/FulfillmentWorkbench.tsx) 呈现自己的订单、出库和物流状态。组件套件按 Web Core 的次版本使用，目前面向仓库内领域。
 
-## 10. 实施落地与遗留项
-
-- 52 个共享模块已完成拆分并归位：28 个软件开发专有文件迁入 `plugins/software-development/web/src/`，其余按外壳契约归入 `web/src/sdk/` 或按通用内核 UI 归入 `web/src/kit/`（详见[执行报告](EXECUTION.md) P2 一节）。
-- 首批 `--devdesk-` 设计令牌已落地于 `web/src/core/style.css` 与本文第 5 节，并在电商出库样式 `plugins/ecommerce-outbound/ui/web/outbound.css`（前缀 `eo-`）中直接复用。
-- **P3（E-6/E-9）跨领域核验结论**：
-  - `DomainLayout`、`ProjectSelector`（标题式新建店铺项目）、`DomainStorageSection`、`DomainProjectActions`、`CoreLinks`、`ConfigurationPage`（`group="processes"`）、`MarkdownPreview` 均已在未安装 `software-development`、无仓库接入的电商出库工作台上端到端通过，未发现工程假设。
-  - **登记缺口（`WorkflowInstanceView` 暂未提炼到 `@devdesk/web-kit`）**：本文第 2 节示例列出的 `WorkflowInstanceView` 目前仍位于 `plugins/software-development/web/src/WorkflowInstanceView.tsx`（含 `sd-` 样式与 `feature_id`/`sourceRework` 等软件开发专有逻辑），尚未由 `@devdesk/web-kit` 导出；电商出库的 `FulfillmentWorkbench` 当前直接基于 `query.domain.workflow`、`workflow.step.confirm`、`workflow.step.input`、`workflow.cancel` 提供轻量工作流视图。已登记到 [PLAN.md](PLAN.md) 第 7 节（U11），待 P4 将 `Feature`/`Task` 转为领域对象后统一提炼到 `@devdesk/web-kit`。
-- 组件套件（`@devdesk/web-kit`）首版仅对仓库内领域承诺；且 `web/src/kit/` 内部部分历史配置编辑器仍直接读写 `location.search` / `history`，以及外壳仍保留核心层 Git 读查询入口，需在 P3/P4 中核对并收口。
+领域 UI 的包配置可参考两个领域的 `web/` 目录。独立构建时，把 SDK 解压至构建目录的 `sdk/domain`，在领域的 `web/` 下安装 npm 依赖，并使用[内核 SDK 的构建命令](kernel-sdk.md#10-领域包的构建与脚手架)生成 ZIP。

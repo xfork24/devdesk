@@ -6,7 +6,7 @@
 | 日期 | 2026-11-26（P3 落地回写于 2026-11-29） |
 | 所属计划 | [架构独立性改造](PLAN.md) |
 | 包标识 | `ecommerce-outbound`，首版 `0.1.0` |
-| 依赖的契约 | [目标内核 SDK](CONTRACT-kernel-sdk.md)、[目标 Web SDK](CONTRACT-web-sdk.md) |
+| 依赖的契约 | [目标内核 SDK](../../design/kernel-sdk.md)、[目标 Web SDK](../../design/web-sdk.md) |
 
 ## 1. 目的与边界
 
@@ -57,7 +57,7 @@ flowchart LR
 - 工具步骤调用本领域的处理器，工具定义的 `implementation` 为 `domain`。
 - Agent 步骤的最终输出遵循 `status`、`summary`、`outputs`，各输出按交付物定义接纳。
 - “人工确认”指步骤的 `confirmation` 为 `Human`。“人工补充”指 Agent 以 `needs_input` 请求、人通过步骤输入提供。
-- 门禁是[目标内核 SDK](CONTRACT-kernel-sdk.md)第 8 节的通用证据门禁。
+- 门禁是[目标内核 SDK](../../design/kernel-sdk.md)第 8 节的通用证据门禁。
 
 ### 3.1 下单流程
 
@@ -141,7 +141,7 @@ flowchart LR
 | `capability-exception-handler` | 异常处理、流程协同 | Harness 原生工具、工作流输出读取、规范检查 | 可在工作目录起草 |
 | `capability-outbound-manager` | 流程协同 | 经理工具组、工作流输出读取、规范检查 | 只读 |
 
-经理工具组是内核处理器的定义，包括 `workflow.inspect`、`workflow.step.dispatch`、`workflow.controller.wait`、`workflow.decision.request` 等。它们的定义按[目标内核 SDK](CONTRACT-kernel-sdk.md)第 5 节随内核发布。
+经理工具组是内核处理器的定义，包括 `workflow.inspect`、`workflow.step.dispatch`、`workflow.controller.wait`、`workflow.decision.request` 等。它们的定义按[目标内核 SDK](../../design/kernel-sdk.md)第 5 节随内核发布。
 
 权限使用两个本领域预设加一个内核预设：
 
@@ -203,7 +203,7 @@ Agent 形如 `ecommerce-outbound.agent-order-reviewer:1`，由上面的角色和
 
 ## 8. 处理器
 
-全部是无依赖的纯函数，位于单文件 `runtime/worker.mjs`，按[目标内核 SDK](CONTRACT-kernel-sdk.md)第 7 节只导出处理器表。
+全部是无依赖的纯函数，位于单文件 `runtime/worker.mjs`，按[目标内核 SDK](../../design/kernel-sdk.md)第 7 节只导出处理器表。
 
 | 处理器 | 内核输入 | 规则要点 | 可能的错误 |
 |---|---|---|---|

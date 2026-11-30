@@ -329,11 +329,11 @@ pub fn catalog_changed(before: &EngineeringState, after: &EngineeringState) -> b
         || before
             .repository_worktrees
             .iter()
-            .any(|w| w.kind == WorktreeKind::Mainline)
+            .any(|w| w.kind == WorkspaceSlotKind::Mainline)
             != after
                 .repository_worktrees
                 .iter()
-                .any(|w| w.kind == WorktreeKind::Mainline)
+                .any(|w| w.kind == WorkspaceSlotKind::Mainline)
 }
 
 pub fn catalog_projection(state: &EngineeringState) -> EngineeringState {

@@ -1,5 +1,5 @@
 use devdesk_core::ports::PullRequests;
-use devdesk_domain::PullRequestRequest;
+use devdesk_domain::ChangeRequestParams;
 use devdesk_engineering_adapters::github::GitHubPullRequests;
 
 #[test]
@@ -7,7 +7,7 @@ use devdesk_engineering_adapters::github::GitHubPullRequests;
 fn lost_pr_receipt_is_recovered_by_the_original_marker_without_creating_a_second_pr() {
     let path =
         std::env::var("DEVDESK_LIVE_PR_REQUEST").expect("set an explicit receipt request path");
-    let mut request: PullRequestRequest =
+    let mut request: ChangeRequestParams =
         serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
     assert_eq!(
         request.repository,

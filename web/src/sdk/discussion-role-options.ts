@@ -70,21 +70,21 @@ export function discussionRoleOptions(
   // A historical session can select the predecessor of a packaged revision.
   // Show its exact selection when the two options would have the same label.
   const legacy = "builtin-agent-";
-  const packaged = "software-development.agent-";
+  const packaged = /^[a-z][a-z0-9-]*\.agent-/;
+  const equivalentLegacy = new Map<string, string>();
+  for (const [revision, label] of labels) {
+    if (!packaged.test(revision)) continue;
+    const predecessor = revision.replace(packaged, legacy);
+    if (label === labels.get(predecessor)) {
+      equivalentLegacy.set(revision, predecessor);
+    }
+  }
+  const replaced = new Set(equivalentLegacy.values());
   return options.filter((option) => {
     const revision = revisions.get(option);
     if (!revision) return true;
-    if (revision.startsWith(legacy)) {
-      const equivalent = packaged + revision.slice(legacy.length);
-      return (
-        selected === revision || labels.get(revision) !== labels.get(equivalent)
-      );
-    }
-    const equivalent = legacy + revision.slice(packaged.length);
-    return (
-      !revision.startsWith(packaged) ||
-      selected !== equivalent ||
-      labels.get(revision) !== labels.get(equivalent)
-    );
+    if (replaced.has(revision)) return selected === revision;
+    const predecessor = equivalentLegacy.get(revision);
+    return predecessor === undefined || selected !== predecessor;
   });
 }

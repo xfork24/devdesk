@@ -1386,7 +1386,7 @@ test("manager shows the current blocker without scheduling configuration at desk
   await expect(
     manager
       .getByRole("region", { name: "当前阻塞点" })
-      .locator(".sd-workflow-reason-text"),
+      .locator(".workflow-reason-text"),
   ).toHaveText(reason);
   await expect(
     manager.getByText("调度与经理管理", { exact: true }),
@@ -2650,7 +2650,7 @@ test("workflow approval keeps its original draft versions and command identity a
   await expect(
     runtime.getByRole("heading", { name: "流程状态 5" }),
   ).toBeVisible();
-  await runtime.locator(".sd-workflow-step-toggle").click();
+  await runtime.locator(".workflow-step-toggle").click();
   const reason = runtime.getByLabel("手动批准理由（必填）");
   await reason.fill("基于最初产物的决定");
   revision = 9;
@@ -2830,8 +2830,8 @@ test("parallel supplemental inputs retain separate drafts and original control v
   ).toBeVisible();
   const first = runtime.getByRole("article", { name: "步骤 · first" });
   const second = runtime.getByRole("article", { name: "步骤 · second" });
-  await first.locator(".sd-workflow-step-toggle").click();
-  await second.locator(".sd-workflow-step-toggle").click();
+  await first.locator(".workflow-step-toggle").click();
+  await second.locator(".workflow-step-toggle").click();
   await first.getByLabel("补充本次任务").fill("第一步输入");
   await expect(second.getByLabel("补充本次任务")).toHaveValue("");
   await second.getByLabel("补充本次任务").fill("第二步输入");
@@ -3242,7 +3242,7 @@ test("阶段卡片跨页加载并展开对应步骤后滚动定位", async ({ pa
   const runtime = page.getByRole("region", { name: "当前工作流", exact: true });
   const progress = runtime.getByRole("list", { name: "执行阶段进度" });
   const lastStage = runtime
-    .locator(".sd-workflow-stage-toggle")
+    .locator(".workflow-stage-toggle")
     .filter({ hasText: "交付阶段" });
   await lastStage.click();
   await expect(lastStage).toHaveAttribute("aria-expanded", "false");
@@ -3262,7 +3262,7 @@ test("阶段卡片跨页加载并展开对应步骤后滚动定位", async ({ pa
     .getByRole("button", { name: "跳转到阶段：前置阶段", exact: true })
     .click();
   const firstStage = runtime
-    .locator(".sd-workflow-stage-toggle")
+    .locator(".workflow-stage-toggle")
     .filter({ hasText: "前置阶段" });
   await expect(firstStage).toBeFocused();
   await expect(firstStage).toBeInViewport();
@@ -3381,7 +3381,7 @@ test("reconciliation shows its asynchronous failure beside the original executio
     page.getByText("最后确认阶段说明。", { exact: false }),
   ).toBeVisible();
   expect(reasonReads).toBe(0);
-  await execution.locator(".sd-workflow-step-toggle").click();
+  await execution.locator(".workflow-step-toggle").click();
   await expect(
     execution.getByText("保留原执行尾部的说明。", { exact: false }),
   ).toBeVisible();
@@ -3480,7 +3480,7 @@ test("workflow overview opens stage progress and bounded step actions together",
   }
   const progress = page.getByRole("list", { name: "执行阶段进度" });
   await expect(progress.getByRole("listitem")).toHaveCount(7);
-  await expect(progress.locator(".sd-workflow-stage-arrow")).toHaveCount(6);
+  await expect(progress.locator(".workflow-stage-arrow")).toHaveCount(6);
   await expect(page.getByRole("alert")).toHaveCount(0);
   const tops = await progress
     .getByRole("listitem")

@@ -163,12 +163,50 @@ def kernel_domain_errors(root: Path) -> list[str]:
     return errors
 
 
+ENGINEERING_VOCABULARY = re.compile(
+    r'\bFeature(?:Brief|Detail|Snapshot)?\b'
+    r'|\bTask(?:Brief|Detail)?\b'
+    r'|\bGitContext\b'
+    r'|\bPullRequest(?:Request|Receipt|Creation|MergeRequest|MergeCandidate)?\b'
+    r'|\bWorktree(?:Kind)?\b'
+    r'|\bTestRecipe\b'
+    r'|\bProjectTestConfiguration\b'
+    r'|\bfeature_branches\b'
+    r'|engineering\.git'
+    r'|engineering\.tests'
+    r'|"\.git"'
+)
+KERNEL_VOCAB_CRATES = ('crates/domain/src', 'crates/core/src', 'crates/adapters/src')
+# External Harness ACP protocol tool-list literal ("Task" is Claude Code's built-in tool name).
+EXTERNAL_ACP_DISALLOWED = re.compile(r'"disallowedTools"\s*:\s*\[[^\]]*\]')
+
+
+def engineering_vocabulary_errors(root: Path) -> list[str]:
+    """Ratchet guard: kernel crates must have zero engineering vocabulary in production code."""
+    errors = []
+    for rel_dir in KERNEL_VOCAB_CRATES:
+        for path in sorted((root / rel_dir).rglob('*.rs')):
+            location = path.relative_to(root).as_posix()
+            production = path.read_text().split('#[cfg(test)]')[0]
+            sanitized = EXTERNAL_ACP_DISALLOWED.sub('"disallowedTools":[]', production)
+            for hit in ENGINEERING_VOCABULARY.finditer(sanitized):
+                line = sanitized.count('\n', 0, hit.start()) + 1
+                errors.append(
+                    f'{location}:{line} contains engineering vocabulary: {hit.group(0)!r}'
+                )
+    return errors
+
+
 def main() -> None:
-    errors = layer_errors(ROOT) + kernel_domain_errors(ROOT)
+    errors = (
+        layer_errors(ROOT)
+        + kernel_domain_errors(ROOT)
+        + engineering_vocabulary_errors(ROOT)
+    )
     if errors:
         raise SystemExit('\n'.join(errors))
     print('architecture: OK — layer dependencies, pure domain, resource boundary, '
-          'application authority, kernel/domain boundary')
+          'application authority, kernel/domain boundary, engineering vocabulary (0 hits)')
 
 
 if __name__ == '__main__':

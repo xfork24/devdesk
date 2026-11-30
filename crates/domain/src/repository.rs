@@ -2,54 +2,54 @@
 use crate::*;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-pub enum WorktreeKind {
+pub enum WorkspaceSlotKind {
     Mainline,
-    Feature,
-    Task,
+    Primary,
+    Child,
     Candidate,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum RepositoryAction {
     Checkpoint {
-        context: GitContext,
+        context: RepositoryContext,
         expected: String,
         allowed_paths: Vec<String>,
         protected_paths: Vec<String>,
         interfaces: Vec<TestInterface>,
     },
     RefreshMainline {
-        context: GitContext,
+        context: RepositoryContext,
         expected: String,
         revision: String,
     },
     Candidate {
         merge: Id,
-        context: GitContext,
+        context: RepositoryContext,
         source: String,
         target: String,
         session: Id,
     },
     ProjectDelivery {
-        context: GitContext,
+        context: RepositoryContext,
         projection: DeliveryProjection,
     },
     PublishRef {
         merge: Id,
-        context: GitContext,
+        context: RepositoryContext,
         branch: String,
         revision: String,
         expected: Option<String>,
         stage: PublishStage,
     },
-    PullRequest {
+    PublishChange {
         merge: Id,
-        request: PullRequestRequest,
+        request: ChangeRequestParams,
         observe_only: bool,
     },
     Snapshot {
         run: Id,
-        context: GitContext,
+        context: RepositoryContext,
         expected: String,
         allowed_paths: Vec<String>,
         #[serde(default)]
@@ -61,7 +61,7 @@ pub enum RepositoryAction {
     },
     CreateWorktree {
         owner: Id,
-        worktree_kind: WorktreeKind,
+        worktree_kind: WorkspaceSlotKind,
         base: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         branch: Option<String>,
@@ -83,10 +83,7 @@ impl DeliveryProjection {
                 .all(|sha| sha.len() == 40 && sha.bytes().all(|b| b.is_ascii_hexdigit()))
                 && self.validation_paths.len() <= 100
                 && self.validation_paths.iter().all(|path| {
-                    test_relative_path(path)
-                        && path != ".git"
-                        && !path.starts_with(".git/")
-                        && !path.contains(':')
+                    test_relative_path(path) && !path.starts_with('.') && !path.contains(':')
                 }),
             "交付投影需要固定源、目标及明确的流程验证材料路径",
         )
@@ -122,8 +119,8 @@ pub enum RepositoryReceipt {
         revision: String,
         branch: String,
     },
-    PullRequest {
-        pull_request: PullRequestReceipt,
+    ChangePublished {
+        pull_request: ChangeRequestReceipt,
     },
     Snapshot {
         revision: String,
@@ -134,7 +131,7 @@ pub enum RepositoryReceipt {
         head: String,
         worktree: RepositoryWorktree,
     },
-    Worktree {
+    WorkspaceSlot {
         worktree: RepositoryWorktree,
     },
 }
@@ -143,7 +140,7 @@ pub struct RepositoryWorktree {
     pub id: Id,
     pub project_id: Id,
     pub owner_id: Id,
-    pub kind: WorktreeKind,
+    pub kind: WorkspaceSlotKind,
     pub branch: String,
     pub path: String,
     pub base: String,
@@ -201,13 +198,15 @@ impl EngineeringState {
                 "worktree 归属或路径重复",
             )?;
             let valid = match work.kind {
-                WorktreeKind::Mainline => work.owner_id == work.project_id,
-                WorktreeKind::Feature | WorktreeKind::Task => self.governance.iter().any(|r| {
-                    r.r#type == "domain_entity"
-                        && r.id == domain_entity_key(&work.project_id, &work.owner_id)
-                        && r.scope == Scope::project(&work.project_id)
-                }),
-                WorktreeKind::Candidate => self.governance.iter().any(|r| {
+                WorkspaceSlotKind::Mainline => work.owner_id == work.project_id,
+                WorkspaceSlotKind::Primary | WorkspaceSlotKind::Child => {
+                    self.governance.iter().any(|r| {
+                        r.r#type == "domain_entity"
+                            && r.id == domain_entity_key(&work.project_id, &work.owner_id)
+                            && r.scope == Scope::project(&work.project_id)
+                    })
+                }
+                WorkspaceSlotKind::Candidate => self.governance.iter().any(|r| {
                     r.r#type == "platform_call"
                         && r.definition_id == work.owner_id
                         && r.scope.project_id() == Some(work.project_id.as_str())
@@ -234,7 +233,7 @@ impl EngineeringState {
                 && before
                     .repository_worktrees
                     .iter()
-                    .any(|w| w.project_id == p.id && w.kind == WorktreeKind::Mainline)
+                    .any(|w| w.project_id == p.id && w.kind == WorkspaceSlotKind::Mainline)
         }) {
             if let Some(new) = self.projects.iter().find(|p| p.id == old.id) {
                 require(
@@ -272,13 +271,13 @@ pub struct DeliveryPublication {
     pub workspace_id: Id,
     pub owner_id: Id,
     pub operation_id: Id,
-    pub pull_request: PullRequestReceipt,
+    pub pull_request: ChangeRequestReceipt,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub projection: Option<DeliveryProjection>,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct PullRequestMergeRequest {
-    pub request: PullRequestRequest,
+pub struct ChangeRequestMergeRequest {
+    pub request: ChangeRequestParams,
     pub tree: String,
     /// Frozen GitHub test-merge commit for direct source-branch PRs.
     /// Absent on historical candidate-branch publications.
@@ -286,14 +285,14 @@ pub struct PullRequestMergeRequest {
     pub merge_revision: Option<String>,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct PullRequestMergeCandidate {
+pub struct ChangeRequestMergeCandidate {
     pub revision: String,
     pub tree: String,
     pub source_revision: String,
     pub target_revision: String,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct PullRequestRequest {
+pub struct ChangeRequestParams {
     pub repository: String,
     pub project: Id,
     pub merge: Id,
@@ -305,7 +304,7 @@ pub struct PullRequestRequest {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub projection: Option<DeliveryProjection>,
 }
-impl PullRequestRequest {
+impl ChangeRequestParams {
     pub fn marker(&self) -> String {
         format!(
             "<!-- devdesk:project={}:merge={} -->",
@@ -315,15 +314,15 @@ impl PullRequestRequest {
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct PullRequestCreation {
+pub struct ChangeRequestCreation {
     pub title: String,
     pub body: String,
     pub head: String,
     pub base: String,
 }
 
-impl PullRequestCreation {
-    pub fn validate(&self, request: &PullRequestRequest) -> Result<()> {
+impl ChangeRequestCreation {
+    pub fn validate(&self, request: &ChangeRequestParams) -> Result<()> {
         require(
             self.head == request.head_branch
                 && self.base == request.base_branch
@@ -343,7 +342,7 @@ impl PullRequestCreation {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct PullRequestReceipt {
+pub struct ChangeRequestReceipt {
     pub repository: String,
     pub number: u64,
     pub url: String,

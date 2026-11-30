@@ -7,7 +7,8 @@
     "projection": true,
     "query": "query.domain.entities",
     "inputs": [
-      { "key": "project_id", "label": "项目 ID" }
+      { "key": "project_id", "label": "项目 ID" },
+      { "key": "types", "label": "领域对象类型" }
     ],
     "fields": [
       { "key": "records", "label": "Feature 与分支队列" },

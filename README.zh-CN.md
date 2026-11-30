@@ -42,24 +42,34 @@ Host 支持从空数据集启动，并通过 HTTP、JSON-RPC 和 SSE 服务非�
 
 ## 深入功能
 
-### 四层架构与依赖方向
+### 内核、工程扩展与 Host
 
 | 层 | 职责 |
 | :--- | :--- |
 | `crates/domain` | 纯业务类型、源合同和校验——不做 I/O，不读时钟，不访问环境。 |
 | `crates/core` | 应用流程、授权、版本检查和状态变化。持有端口 trait；适配器本身不能推进领域终态。 |
-| `crates/adapters` | 具体的外部能力：SQLite 存储、产物文件、Git、GitHub、Docker、Harness 协议、凭据后端。 |
+| `crates/adapters` | 具体的外部能力：SQLite 存储、产物文件、Docker、Harness 协议及凭据后端。 |
+| `crates/engineering` | 内置工程扩展描述符和工具语义。 |
+| `crates/engineering-adapters` | Git、GitHub、工作树及项目测试实现。 |
 | `crates/host` | 唯一的二进制。HTTP 路由、会话认证、项目作用域、领域代次、后台调度和端口装配。 |
 
 ```mermaid
 flowchart TD
     H["devdesk-host<br/>HTTP、项目路由、调度和装配"]
-    A["devdesk-adapters<br/>SQLite、文件、Git、Docker 和 Harness 协议"]
+    A["devdesk-adapters<br/>SQLite、文件、Docker 和 Harness 协议"]
     C["devdesk-core<br/>工作流、权限、证据与端口 trait"]
     D["devdesk-domain<br/>类型、配置合同和校验"]
     H --> A
     H --> C
     H --> D
+    H --> E[devdesk-engineering]
+    H --> EA[devdesk-engineering-adapters]
+    EA --> E
+    EA --> A
+    EA --> C
+    EA --> D
+    E --> C
+    E --> D
     A -->|实现端口 trait| C
     A --> D
     C --> D
@@ -85,18 +95,20 @@ Host 直接修改业务状态。
 
 ### Web SDK 与共享 React 布局
 
-`web.react` API 2 把领域包的 ES 模块加载进与核心工作台*同一个* React 实例，因此领域页面共用
+`web.react` 使用 `sdk: 1` 把领域包的 ES 模块加载进与核心工作台*同一个* React 实例，因此领域页面共用
 布局、主题和会话。贡献声明自己的输入、字段以及填充它的查询。SDK 通过 `DomainContext` 提供
 活动代次、当前视图及作用域内的查询、请求和订阅接口。前端资源请求必须同时匹配活动包摘要和
-当前代次。
+当前代次。使用 `@devdesk/web-kit` 的领域在 `kit` 声明依赖的 Web Core 次版本。
 
 软件开发包贡献三个页面：
 
 | 贡献 | 页面 | 数据来源 |
 | :--- | :--- | :--- |
-| `software-development.branches` | 分支队列 | `query.feature_branches` |
+| `software-development.branches` | 分支队列 | `query.domain.entities` |
 | `software-development.delivery` | Pull Requests 与 Diff | `query.workflow_materials` |
 | `software-development.engineering-settings` | 工程设置 | `query.repository` |
+
+电商出库包使用同一内核运行下单、库房操作和物流配送，项目无需仓库或工程扩展。软件开发包声明依赖 `engineering.git/1` 和 `engineering.tests/1`，并把 Feature、Task 定义为领域对象。
 
 ### 工作项、工作流调度与回执
 
@@ -180,7 +192,7 @@ DevDesk 将保存的 API key 和集成 token 存入**系统凭据库**，配置�
 的存储位置，也能接回已移动到该目录的项目。已有项目在重新接回之前使用其登记的存储位置。
 
 当前生产布局是 `single-host-domain-packages-v1`，数据标记是 `devdesk-profile-runtime-v2`，SQLite
-基线为全局库 `24` 和项目库 `62`。带版本保护的写命令携带 `command_id` 和它读到的对象版本。core
+基线为全局库 `25` 和项目库 `64`。带版本保护的写命令携带 `command_id` 和它读到的对象版本。core
 准备有界读写集合，存储适配器在短事务内核对版本并提交。两个人同时从 Feature
 修订 5 开始：第一次提交产生修订 6，第二次不能覆盖旧草稿，系统返回 `revision_conflict`，页面保留
 草稿与原版本以便核对差异并重新决定。同一条命令 ID 配同样参数重放返回原结果，换参数则被拒绝。
@@ -215,8 +227,7 @@ SQLite、文件和远端服务的统一 exactly-once 事务。
 
 根经理编排目前要求 Codex。DeepSeek Harness（DSH）支持普通会话和步骤执行。100 个活跃前端的
 容量目标及判据见[并发验收合同](docs/plans/single-host-concurrency/ACCEPTANCE.md)，完整容量仍待正式
-验证。兼容的项目库版本 60 和 61 可通过维护命令显式迁移。从早期单体版切换时，请用新数据目录启动
-v0.5 并保留原数据。
+验证。从 v63 及更旧的项目库切换到 0.6 时，先归档旧数据，再用空目录启动。见[数据与退出](docs/design/run-binary.md#数据与退出)。
 
 ## 快速开始
 
@@ -247,6 +258,8 @@ fi &&
 | :--- | :--- |
 | `devdesk-core-host-0.6.0-<target>.tar.gz` | Rust Host、核心配置及运行资产。支持空领域和纯 API 运行 |
 | `devdesk-core-web-0.6.0.tar.gz` | Web Core、共享 React 布局与 UI SDK、领域包 Schema |
+| `devdesk-domain-sdk-0.6.0.tar.gz` | Schema、CLI、Host 能力快照、处理器引导、Web 类型与构建配置 |
+| `ecommerce-outbound-0.1.0.zip` | 下单、库房操作和物流配送工作流与页面 |
 | `software-development-0.6.0.zip` | 软件开发配置、Node.js 运行时扩展和领域页面 |
 
 > `devdesk-core-host` / `devdesk-core-web` 中的 `core` 指的是**领域无关的核心发行版**，不是
@@ -292,7 +305,9 @@ docker pull node@sha256:4660b1ca8b28d6d1906fd644abe34b2ed81d15434d26d845ef0aced3
 ```bash
 ./scripts/release/package.sh host
 ./scripts/release/package.sh web
+./scripts/release/package.sh sdk
 ./scripts/release/package.sh software-development
+./scripts/release/package.sh ecommerce-outbound
 ```
 
 默认输出在 `dist/`，每份制品都附带一个 `.sha256` 文件。Host 可独立于 Node、Web 构建产物和领域
@@ -502,7 +517,7 @@ Agent 不能调用任意 RPC 方法。平台工具有明确的注册表、manife
 | :--- | :--- |
 | 理解系统与分层 | [系统总览](docs/design/overview.md) · [分层与依赖](docs/design/layers.md) · [核心概念](docs/design/domain-model.md) |
 | 安装、运行与排查 Host | [运行指南](docs/design/run-binary.md) |
-| 开发领域包或接入其他客户端 | [领域包架构](docs/design/domain-packages.md) · [RPC 参考](docs/design/reference/rpc.md) |
+| 开发领域包或接入其他客户端 | [领域包架构](docs/design/domain-packages.md) · [内核 SDK](docs/design/kernel-sdk.md) · [Web SDK](docs/design/web-sdk.md) · [RPC 参考](docs/design/reference/rpc.md) |
 | 配置 Agent、Role、模型和权限 | [配置如何生效](docs/design/configuration.md) · [权限与凭据](docs/design/security.md) |
 | 跟进从需求到交付的流程 | [工作流](docs/design/workflow.md) · [Agent 运行](docs/design/agent-runtime.md) · [工程交付](docs/design/engineering-delivery.md) |
 | 理解客户端与工具面 | [工具和接口](docs/design/interfaces.md) · [工具和调度原语](docs/design/reference/tools-and-primitives.md) |

@@ -64,7 +64,7 @@ struct Handler {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     output_schema: Option<Value>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    core: Option<CoreInput>,
+    core: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     git_snapshot: Option<Value>,
     /// The entities a handler with the `domain.entities` input reads.
@@ -74,27 +74,6 @@ struct Handler {
 
 /// The project store a handler reads the kernel input `domain.entities` from.
 pub type EntitySource<'a> = &'a Arc<dyn devdesk_core::EngineeringStore>;
-
-/// A kernel input a handler receives, written as the name the capability catalog lists.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
-enum CoreInput {
-    #[serde(rename = "engineering.git.head")]
-    GitHead,
-    #[serde(rename = "engineering.git.snapshot")]
-    GitSnapshot,
-    #[serde(rename = "domain.entities")]
-    DomainEntities,
-}
-
-impl CoreInput {
-    fn name(&self) -> &'static str {
-        match self {
-            Self::GitHead => "engineering.git.head",
-            Self::GitSnapshot => "engineering.git.snapshot",
-            Self::DomainEntities => "domain.entities",
-        }
-    }
-}
 
 #[derive(Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -448,14 +427,12 @@ impl Package {
             }
             // Each kernel input has the one selection that describes it, and no other.
             for handler in runtime.handlers.values() {
-                match (&handler.core, &handler.git_snapshot, &handler.entities) {
-                    (Some(CoreInput::GitSnapshot), Some(selection), None) => {
-                        devdesk_core::validate_core_input_selection(
-                            CoreInput::GitSnapshot.name(),
-                            selection,
-                        )?
-                    }
-                    (Some(CoreInput::DomainEntities), None, Some(selection)) => {
+                match (
+                    handler.core.as_deref(),
+                    &handler.git_snapshot,
+                    &handler.entities,
+                ) {
+                    (Some("domain.entities"), None, Some(selection)) => {
                         selection.validate()?;
                         if selection
                             .types
@@ -465,14 +442,23 @@ impl Package {
                             return Err(invalid("领域处理器读取的对象类型没有在本包声明"));
                         }
                     }
-                    (Some(CoreInput::GitSnapshot | CoreInput::DomainEntities), _, _)
-                    | (_, Some(_), _)
-                    | (_, _, Some(_)) => {
-                        return Err(invalid(
-                            "内核输入需要与它对应的选择声明：Git 快照或领域对象",
-                        ));
+                    (Some(input), Some(selection), None)
+                        if input != "domain.entities"
+                            && devdesk_core::core_input_requires_selection(input) =>
+                    {
+                        devdesk_core::validate_core_input_selection(input, selection)?
                     }
-                    _ => {}
+                    (Some(input), None, None)
+                        if input != "domain.entities"
+                            && devdesk_core::extensions::core_input_known(input)
+                            && !devdesk_core::core_input_requires_selection(input) => {}
+                    (None, None, None) => {}
+                    (Some(input), _, _) if !devdesk_core::extensions::core_input_known(input) => {
+                        return Err(invalid(format!("未知的内核输入：{input}")));
+                    }
+                    _ => {
+                        return Err(invalid("内核输入需要与它对应的选择声明：快照或领域对象"));
+                    }
                 }
             }
             for schema in runtime
@@ -502,7 +488,7 @@ impl Package {
                         .is_some_and(|handler| {
                             handler.input_schema.is_some()
                                 && handler.output_schema.is_some()
-                                && handler.core.as_ref().map(CoreInput::name) == declared.core
+                                && handler.core.as_deref() == declared.core
                         }),
                     "领域钩子需要声明输入输出的处理器，并使用该钩子要求的内核输入",
                 )?;
@@ -843,7 +829,7 @@ fn gate_extensions(manifest: &Manifest, sources: &[ConfigurationRecord]) -> Resu
         for handler in runtime.handlers.values() {
             if let Some(core) = &handler.core {
                 group(
-                    devdesk_core::extensions::group_of_core_input(core.name()),
+                    devdesk_core::extensions::group_of_core_input(core.as_str()),
                     "这个内核输入 ",
                 )?;
             }
@@ -1333,22 +1319,8 @@ impl DomainPackages {
         store: Option<EntitySource<'_>>,
     ) -> Result<Value> {
         validate_exchange(handler.input_schema.as_ref(), &input)?;
-        let core = match handler.core {
-            Some(CoreInput::GitHead) => {
-                devdesk_core::provide_core_input(CoreInput::GitHead.name(), &input, None)?
-            }
-            Some(CoreInput::GitSnapshot) => {
-                let selection = handler
-                    .git_snapshot
-                    .as_ref()
-                    .ok_or_else(|| invalid("Git 快照声明缺失"))?;
-                devdesk_core::provide_core_input(
-                    CoreInput::GitSnapshot.name(),
-                    &input,
-                    Some(selection),
-                )?
-            }
-            Some(CoreInput::DomainEntities) => {
+        let core = match handler.core.as_deref() {
+            Some("domain.entities") => {
                 let selection = handler
                     .entities
                     .as_ref()
@@ -1362,6 +1334,19 @@ impl DomainPackages {
                     ));
                 };
                 json!(devdesk_core::handler_entities(store, &project, selection)?)
+            }
+            Some(input_name) => {
+                let selection = if devdesk_core::core_input_requires_selection(input_name) {
+                    Some(
+                        handler
+                            .git_snapshot
+                            .as_ref()
+                            .ok_or_else(|| invalid("扩展输入选择声明缺失"))?,
+                    )
+                } else {
+                    None
+                };
+                devdesk_core::provide_core_input(input_name, &input, selection)?
             }
             None => Value::Null,
         };
@@ -2051,6 +2036,7 @@ mod tests {
     }
 
     fn archive(manifest: Value, extra: &[(&str, &[u8])]) -> Vec<u8> {
+        devdesk_engineering::register();
         let mut files =
             BTreeMap::from([(ENTRY.to_owned(), b"export const handlers = {};".to_vec())]);
         for (name, body) in extra {
@@ -2073,6 +2059,7 @@ mod tests {
     /// The software package with `edit` applied to its manifest; file digests are untouched.
     /// Returns what the accepted package requires.
     fn software(edit: impl FnOnce(&mut Value)) -> Result<devdesk_core::domain_protocol::Requires> {
+        devdesk_engineering::register();
         crate::factory_bundle::initialize()?;
         let mut original = zip::ZipArchive::new(Cursor::new(SOFTWARE)).unwrap();
         let mut files = BTreeMap::new();
@@ -2186,6 +2173,7 @@ mod tests {
 
     #[test]
     fn the_software_package_declares_the_surface_it_uses() {
+        devdesk_engineering::register();
         let requires = software(|_| {}).unwrap();
         assert!(requires.handlers.contains(&"tests.run".to_owned()));
         assert!(
@@ -2566,6 +2554,7 @@ mod tests {
 
     #[test]
     fn a_package_that_requires_an_extension_group_is_given_its_tools() {
+        devdesk_engineering::register();
         crate::factory_bundle::initialize().unwrap();
         let temporary = tempfile::tempdir().unwrap();
         let packages = DomainPackages::open(temporary.path()).unwrap();

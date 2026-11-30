@@ -40,7 +40,9 @@ impl ArtifactSeal {
             artifact: Artifact {
                 id: id.clone(),
                 project_id,
-                relative_path: format!("artifacts/{folder}/{partition}/{category}/{id}.{extension}"),
+                relative_path: format!(
+                    "artifacts/{folder}/{partition}/{category}/{id}.{extension}"
+                ),
                 sha256: format!("{:x}", Sha256::digest(body.as_bytes())),
                 media_type: if json {
                     "application/json"

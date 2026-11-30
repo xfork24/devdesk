@@ -45,7 +45,10 @@ impl ports::Git for RacingGit {
         }];
         if self.complete {
             let wt_key = ResourceKey::new("repository_worktree", format!("competing-{owner}"));
-            let wt_row = self.store.read_resources(std::slice::from_ref(&wt_key))?.remove(0);
+            let wt_row = self
+                .store
+                .read_resources(std::slice::from_ref(&wt_key))?
+                .remove(0);
             reads.push(ResourceVersion {
                 resource: wt_key.clone(),
                 revision: wt_row.revision,
@@ -58,7 +61,10 @@ impl ports::Git for RacingGit {
                     project_id: op.project_id.clone(),
                     kind: *worktree_kind,
                     branch: format!("fixture/competing/{owner}"),
-                    path: format!("{}/execution/worktrees/competing/{owner}", self.store.root()),
+                    path: format!(
+                        "{}/execution/worktrees/competing/{owner}",
+                        self.store.root()
+                    ),
                     base: base.clone(),
                     operation_id: op.id.clone(),
                 }),
@@ -72,7 +78,7 @@ impl ports::Git for RacingGit {
             result: Value::Null,
             time: 2,
         })?;
-        Ok(RepositoryReceipt::Worktree {
+        Ok(RepositoryReceipt::WorkspaceSlot {
             worktree: RepositoryWorktree {
                 id: owner.clone(),
                 owner_id: owner.clone(),
@@ -93,10 +99,10 @@ impl ports::Git for RacingGit {
             },
         })
     }
-    fn candidate(&self, _: &GitContext, _: &str, _: &str, _: &str) -> Result<String> {
+    fn candidate(&self, _: &RepositoryContext, _: &str, _: &str, _: &str) -> Result<String> {
         unreachable!()
     }
-    fn advance(&self, _: &GitContext, _: &str, _: &str, _: &str, _: &str) -> Result<String> {
+    fn advance(&self, _: &RepositoryContext, _: &str, _: &str, _: &str, _: &str) -> Result<String> {
         unreachable!()
     }
 }
@@ -170,9 +176,9 @@ fn race(kind: &'static str, complete: bool) {
                 action: RepositoryAction::CreateWorktree {
                     owner: kind.into(),
                     worktree_kind: if kind == "task" {
-                        WorktreeKind::Task
+                        WorkspaceSlotKind::Child
                     } else {
-                        WorktreeKind::Feature
+                        WorkspaceSlotKind::Primary
                     },
                     base: "a".repeat(40),
                     branch: None,
@@ -246,10 +252,10 @@ impl ports::Git for ConnectGit {
     ) -> Result<Option<RepositoryReceipt>> {
         panic!("the saved successful observation must be used");
     }
-    fn candidate(&self, _: &GitContext, _: &str, _: &str, _: &str) -> Result<String> {
+    fn candidate(&self, _: &RepositoryContext, _: &str, _: &str, _: &str) -> Result<String> {
         unreachable!()
     }
-    fn advance(&self, _: &GitContext, _: &str, _: &str, _: &str, _: &str) -> Result<String> {
+    fn advance(&self, _: &RepositoryContext, _: &str, _: &str, _: &str, _: &str) -> Result<String> {
         unreachable!()
     }
 }
@@ -303,7 +309,7 @@ fn connect_receipt(op: &RepositoryOperation, root: &str) -> RepositoryReceipt {
             id: project.clone(),
             project_id: project.clone(),
             owner_id: project.clone(),
-            kind: WorktreeKind::Mainline,
+            kind: WorkspaceSlotKind::Mainline,
             branch: mainline.clone(),
             path: format!("{root}/execution/worktrees/mainlines/{project}"),
             base: head,

@@ -112,7 +112,7 @@ test("经理阻塞链接定位分页外的真实步骤，刷新及前进后退�
   const step = page.locator(`#workflow-execution-${target.execution_id}`);
   await expect(step).toBeVisible();
   await expect(step).toHaveAttribute("aria-current", "step");
-  await expect(step.locator(".sd-workflow-step-toggle")).toBeFocused();
+  await expect(step.locator(".workflow-step-toggle")).toBeFocused();
   await page.reload();
   await expect(step).toBeVisible();
   await page.goBack();
@@ -329,7 +329,7 @@ test("根经理页处理子流程的真实例外申请，理由必填且只批�
   await blocker.click();
   await expect(page.locator(`#workflow-execution-${review.id}`)).toBeVisible();
   await expect(
-    page.locator(`#workflow-execution-${review.id} .sd-workflow-step-toggle`),
+    page.locator(`#workflow-execution-${review.id} .workflow-step-toggle`),
   ).toBeFocused();
   await page.reload();
   await expect(page.locator(`#workflow-execution-${review.id}`)).toBeVisible();

@@ -40,7 +40,7 @@ pub(crate) fn completed_publication(
     request: &PlatformToolRequest,
     execution: &StepExecution,
     root: &str,
-    context: &GitContext,
+    context: &RepositoryContext,
 ) -> Result<Option<CompletedPublication>> {
     // Native calls inside an Agent are separate operations, not a direct tool
     // step's explicit retry. Rework starts a new round and clears retry_of.
@@ -170,7 +170,7 @@ pub(crate) fn completed_publication(
             "原发布仓库、目标或候选已变化",
         )?;
         let receipt = &call.data["receipt"];
-        let pr: PullRequestReceipt = serde_json::from_value(receipt["pull_request"].clone())
+        let pr: ChangeRequestReceipt = serde_json::from_value(receipt["pull_request"].clone())
             .map_err(|e| err("storage", e.to_string()))?;
         require(
             receipt["revision"] == *candidate
@@ -296,8 +296,8 @@ mod tests {
         row.id = id.into();
         row
     }
-    fn fixture(reconciled: bool) -> (Store, PlatformToolRequest, StepExecution, GitContext) {
-        let context = GitContext {
+    fn fixture(reconciled: bool) -> (Store, PlatformToolRequest, StepExecution, RepositoryContext) {
+        let context = RepositoryContext {
             project: "project".into(),
             workspace: Workspace {
                 repository: "fixture/test".into(),
@@ -407,6 +407,24 @@ mod tests {
     #[test]
     fn an_explicit_retry_reuses_the_original_completed_publication_without_rewriting_cancellation()
     {
+        let _ = crate::register_extension(crate::ExtensionDescriptor {
+            id: "test.publish",
+            version: 1,
+            handlers: vec![crate::RegisteredHandler {
+                name: "git.publish",
+                semantics: crate::ToolSemantics {
+                    requires_network: true,
+                    reconciliation: crate::ReconciliationKind::RemotePublish,
+                    ..crate::ToolSemantics::standard()
+                },
+            }],
+            core_inputs: vec![],
+            core_input_selections: vec![],
+            hooks: vec![],
+            resources: vec![],
+            provided_inputs: vec![],
+            protected_workspace_paths: vec![],
+        });
         for reconciled in [false, true] {
             let (store, request, execution, context) = fixture(reconciled);
             let completed = completed_publication(&store, &request, &execution, "root", &context)
@@ -495,6 +513,24 @@ mod tests {
 
     #[test]
     fn an_unapplied_intermediate_retry_can_follow_its_exact_older_applied_attempt() {
+        let _ = crate::register_extension(crate::ExtensionDescriptor {
+            id: "test.publish",
+            version: 1,
+            handlers: vec![crate::RegisteredHandler {
+                name: "git.publish",
+                semantics: crate::ToolSemantics {
+                    requires_network: true,
+                    reconciliation: crate::ReconciliationKind::RemotePublish,
+                    ..crate::ToolSemantics::standard()
+                },
+            }],
+            core_inputs: vec![],
+            core_input_selections: vec![],
+            hooks: vec![],
+            resources: vec![],
+            provided_inputs: vec![],
+            protected_workspace_paths: vec![],
+        });
         let (mut store, request, mut execution, context) = fixture(true);
         let mut intermediate = store.0["history"].clone();
         intermediate.id = "intermediate-history".into();

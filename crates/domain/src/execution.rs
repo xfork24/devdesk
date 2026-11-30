@@ -75,7 +75,7 @@ pub struct CodeLocation {
 }
 /// Immutable routing information: an adapter must not infer a global repository.
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct GitContext {
+pub struct RepositoryContext {
     pub project: Id,
     pub workspace: Workspace,
     pub source: CodeLocation,

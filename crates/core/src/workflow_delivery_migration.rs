@@ -140,7 +140,7 @@ impl Engine {
                             )
                     })
                 }),
-            "交付迁移不能重跑开发、评审或 Task 子流程",
+            "交付迁移不能重跑开发、评审或子工作流程",
         )?;
         let mut commit = WorkflowCommit::new(self, "workflow.delivery.republish", c, context)?;
         commit.authorize(&root)?;

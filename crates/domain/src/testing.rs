@@ -65,12 +65,12 @@ pub fn test_relative_path(file: &str) -> bool {
 }
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct ProjectTestConfiguration {
+pub struct VerificationConfiguration {
     pub language: String,
     pub independent_runner: TestRunner,
-    pub regression: Option<TestRecipe>,
+    pub regression: Option<VerificationRecipe>,
 }
-impl Default for ProjectTestConfiguration {
+impl Default for VerificationConfiguration {
     fn default() -> Self {
         Self {
             language: "JavaScript / Node.js".into(),
@@ -80,17 +80,17 @@ impl Default for ProjectTestConfiguration {
     }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct ProjectTestDiscovery {
-    pub configuration: ProjectTestConfiguration,
+pub struct VerificationDiscovery {
+    pub configuration: VerificationConfiguration,
     pub source: String,
     pub files: Vec<String>,
     pub notes: Vec<String>,
     pub revision: Option<String>,
 }
-impl Default for ProjectTestDiscovery {
+impl Default for VerificationDiscovery {
     fn default() -> Self {
         Self {
-            configuration: ProjectTestConfiguration::default(),
+            configuration: VerificationConfiguration::default(),
             source: "unconfigured".into(),
             files: vec![],
             notes: vec![],
@@ -167,7 +167,7 @@ impl TestInterface {
         }
     }
 }
-impl ProjectTestConfiguration {
+impl VerificationConfiguration {
     pub fn validate(&self) -> Result<()> {
         require(
             !self.language.trim().is_empty() && self.language.len() <= 100,
@@ -188,7 +188,7 @@ impl ProjectTestConfiguration {
 }
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct TestRecipe {
+pub struct VerificationRecipe {
     pub runner: TestRunner,
     pub files: Vec<String>,
     #[serde(default, skip_serializing_if = "String::is_empty")]
@@ -199,7 +199,7 @@ pub struct TestRecipe {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub preparation: Vec<TestCommand>,
 }
-impl TestRecipe {
+impl VerificationRecipe {
     pub fn validate(&self) -> Result<()> {
         require(
             self.image.starts_with("sha256:")

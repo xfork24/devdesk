@@ -84,7 +84,7 @@ impl CliGit {
     }
     pub(super) fn project_delivery(
         &self,
-        context: &GitContext,
+        context: &RepositoryContext,
         projection: &DeliveryProjection,
         operation: &str,
     ) -> Result<String> {

@@ -917,7 +917,13 @@ mod standard_comparison_tests {
         assert_eq!(configured["before"]["basis"], "configured");
         assert_eq!(configured["diff"]["equal"], true);
         for project in &projects {
-            let rev = w.project_engine(Some(project)).unwrap().store.project_metadata().unwrap().revision;
+            let rev = w
+                .project_engine(Some(project))
+                .unwrap()
+                .store
+                .project_metadata()
+                .unwrap()
+                .revision;
             w.dispatch("workflow.start",json!({"command_id":id(),"project_id":project,"target":project,"expected_revision":rev,"payload":{"workflow_ref":workflow["id"],"role_agent_bindings":{}}})).unwrap();
             features.push(project.clone());
         }

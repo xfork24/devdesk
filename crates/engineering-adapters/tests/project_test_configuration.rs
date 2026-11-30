@@ -70,7 +70,7 @@ fn seed_repository(
     (repo, head)
 }
 
-fn discover(files: &[(&str, &str)]) -> ProjectTestDiscovery {
+fn discover(files: &[(&str, &str)]) -> VerificationDiscovery {
     let (root, project, _, head) = repository_fixture(files);
     let detection = CliGit::new(root.path())
         .unwrap()
@@ -95,7 +95,7 @@ fn missing_repository_and_empty_repository_have_executable_default_recipes() {
     detection.configuration.validate().unwrap();
     assert_eq!(detection.source, "unconfigured");
     let empty = discover(&[]);
-    assert_eq!(empty.configuration, ProjectTestConfiguration::default());
+    assert_eq!(empty.configuration, VerificationConfiguration::default());
     assert!(empty.configuration.regression.is_none());
 }
 #[test]
@@ -164,8 +164,8 @@ fn python_configuration_selects_unittest_or_existing_pytest() {
 }
 #[test]
 fn explicit_repository_configuration_overrides_conventions_without_machine_specific_images() {
-    let configuration = ProjectTestConfiguration {
-        regression: Some(TestRecipe {
+    let configuration = VerificationConfiguration {
+        regression: Some(VerificationRecipe {
             runner: TestRunner::NodeTest,
             files: vec!["tests/example.test.mjs".into()],
             image: format!("sha256:{}", "a".repeat(64)),
@@ -173,7 +173,7 @@ fn explicit_repository_configuration_overrides_conventions_without_machine_speci
             command: None,
             preparation: vec![],
         }),
-        ..ProjectTestConfiguration::default()
+        ..VerificationConfiguration::default()
     };
     let body = serde_json::to_string(&configuration).unwrap();
     let result = discover(&[
@@ -275,7 +275,7 @@ fn software_domain_worker_matches_legacy_test_discovery() {
                 None,
             )
             .unwrap_or_else(|error| panic!("software domain failed on {files:?}: {error}"));
-        let actual: ProjectTestDiscovery = serde_json::from_value(result).unwrap();
+        let actual: VerificationDiscovery = serde_json::from_value(result).unwrap();
         actual.configuration.validate().unwrap();
         assert_eq!(json!(actual), json!(baseline), "{files:?}");
     }
@@ -347,7 +347,7 @@ fn software_domain_branch_is_frozen_before_git_writes_and_inspected_without_rese
             if matches!(
                 op.action,
                 RepositoryAction::CreateWorktree {
-                    worktree_kind: WorktreeKind::Feature,
+                    worktree_kind: WorkspaceSlotKind::Primary,
                     ..
                 }
             ) {
@@ -368,7 +368,7 @@ fn software_domain_branch_is_frozen_before_git_writes_and_inspected_without_rese
         }
         fn candidate(
             &self,
-            context: &GitContext,
+            context: &RepositoryContext,
             source: &str,
             target: &str,
             op: &str,
@@ -377,7 +377,7 @@ fn software_domain_branch_is_frozen_before_git_writes_and_inspected_without_rese
         }
         fn advance(
             &self,
-            context: &GitContext,
+            context: &RepositoryContext,
             actual: &str,
             expected: &str,
             candidate: &str,
@@ -474,8 +474,8 @@ fn software_domain_branch_is_frozen_before_git_writes_and_inspected_without_rese
                 scope: Default::default(),
             });
             for (owner, kind) in [
-                (&feature, WorktreeKind::Feature),
-                (&task, WorktreeKind::Task),
+                (&feature, WorkspaceSlotKind::Primary),
+                (&task, WorkspaceSlotKind::Child),
             ] {
                 state.repository_operations.push(RepositoryOperation {
                     id: id(),
@@ -559,7 +559,7 @@ fn software_domain_branch_is_frozen_before_git_writes_and_inspected_without_rese
             "tasks"
         };
         assert_eq!(branch, &format!("devdesk/{kind}/{owner}"));
-        let RepositoryReceipt::Worktree { worktree } = git_adapter
+        let RepositoryReceipt::WorkspaceSlot { worktree } = git_adapter
             .inspect_repository_operation(operation)
             .unwrap()
             .expect("original physical receipt")

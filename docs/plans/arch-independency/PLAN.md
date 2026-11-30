@@ -1,6 +1,6 @@
 # 架构独立性改造计划：领域无关内核、第二个领域与 SDK
 
-日期 2026-11-26（更新于 2026-11-29）。状态：**P0、P1、P2、P3 已完成（门禁 0–3 均通过，见[执行报告](EXECUTION.md)与[执行进度报告](PROGRESS.md)；E-8 真实模型验收因无模型凭据单独记录为未运行）**。P4（工程扩展模块迁移）已进入 M-0 契约设计步骤，待确认后再实施 M-1–M-6；P5（收尾）待 P4 完成后实施。范围：把内核改为领域无关，用第二个领域验证抽象，消除三者之间的源码级耦合，并建立版本协商、脚手架和构建独立。不含新增 Harness，不含不可信领域的隔离。
+日期 2026-11-26（更新于 2026-11-30）。P0–P3 已验收，P4 的工程扩展和项目库 v64 已通过本地复验，P5 的 SDK 文档和五件套已通过本地发行验收。实际设计差异和待运行的外部验收见[执行报告](EXECUTION.md)和[进度总览](PROGRESS.md)。
 
 ## 0. 结论与范围
 
@@ -42,15 +42,15 @@
 | [报告](REPORT.md) | 审阅结论、发现、应当保留的设计、决策记录 |
 | [审计清单](AUDIT.md) | 32 条问题，工作项用它来追溯 |
 | [架构基线](BASELINE-architecture.md)、[内核 SDK 基线](BASELINE-kernel-sdk.md)、[Web 嵌入基线](BASELINE-web-embedding.md) | 改造前的事实 |
-| [目标内核 SDK 契约](CONTRACT-kernel-sdk.md) | 清单格式 2、能力目录、扩展组、通用证据门禁、处理器运行时、SDK 制品 |
-| [目标 Web SDK 契约](CONTRACT-web-sdk.md) | 两个入口、契约条目、插槽、领域 UI 的构建 |
+| [内核 SDK 契约](../../design/kernel-sdk.md) | 清单格式 2、能力目录、扩展组、通用证据门禁、处理器运行时、SDK 制品 |
+| [Web SDK 契约](../../design/web-sdk.md) | 两个入口、契约条目、插槽、领域 UI 的构建 |
 | [电商出库领域设计](DOMAIN-ecommerce-outbound.md) | 对象、三个流程、角色与交付物、处理器、页面、验证矩阵 |
 
-先读报告，再读两份契约，最后读领域设计。本文的工作项用“审计项”指 [AUDIT](AUDIT.md) 的编号，用“K 节”指[目标内核 SDK 契约](CONTRACT-kernel-sdk.md)的节号，用“W 节”指[目标 Web SDK 契约](CONTRACT-web-sdk.md)的节号。
+先读报告，再读两份契约，最后读领域设计。本文的工作项用“审计项”指 [AUDIT](AUDIT.md) 的编号，用“K 节”指[内核 SDK 契约](../../design/kernel-sdk.md)的节号，用“W 节”指[Web SDK 契约](../../design/web-sdk.md)的节号。
 
 ### 0.5 与 Harness 扩展计划的关系
 
-[Harness 扩展共享地基](../harness-shared-foundation/PLAN.md)及其四条接入线（pi、mcode、opencode、zcode）与本计划都待实施，有十一处交叠。Harness 是内核定义的通用概念，两份计划在定位上一致：它们向内核增加 Harness，本计划不改 Harness 的归属。交叠在路径、测试基建和工具种类上，规则见下表。同一张表也写在共享地基的第 8 章。两处不一致时，以先落地的一方当时写入的为准，并由后落地的一方同步另一处。
+[Harness 扩展共享地基](../harness-shared-foundation/PLAN.md)及其四条接入线（pi、mcode、opencode、zcode）与本计划在 main 合流，涉及十一处交叠。Harness 是内核定义的通用概念，两份计划在定位上一致：它们向内核增加 Harness，本计划不改 Harness 的归属。交叠在路径、测试基建和工具种类上，规则见下表。同一张表也写在共享地基的第 8 章。两处不一致时，以先落地的一方当时写入的为准，并由后落地的一方同步另一处。
 
 | 交叠点 | Harness 计划 | 本计划 | 规则 |
 |---|---|---|---|
@@ -68,9 +68,8 @@
 
 本计划提升项目库版本（工作项 M-4），取值在实施时按 [SQL 说明](../../../sql/README.md)的当时值递增。
 
-**落地先后尚未决定**（U9）。两种先后都能走通。Harness 的生产批次先落地，pi 更早可用，代价是本计划的 P2、T-4、T-6 要多迁移一批刚改过的文件，用户先后经历一次全局库升级和一次项目库重建。本计划的 P1 到 P4 先落地，用户只重建一次，Harness 批次随后直接在新的目录、组件套件和测试引导上落地，代价是 pi 推迟可用。四条接入线的 P0 都是只读探针，不受先后影响。
-
-## 1. 现状
+P0–P2 与 Harness 扩展已合流。全局库沿用 Harness 的 v25 基线与独立升级路径，项目库在 P4 升至 v64。
+## 1. 改造前的基线
 
 三者的独立性只在运行期与制品层成立。内核生产代码有两处字面引用软件开发包；领域包协议、内核端口和 Host 的领域 RPC 按首个领域的形状编写；领域 UI 约 96% 的源码在 `web/src`，48 个核心模块被重复编译进领域包；边界没有机器守卫。完整情况见[报告](REPORT.md)。
 
@@ -209,7 +208,7 @@
 | 编号 | 工作项 | 规模 |
 |---|---|---|
 | D-1 | 每个阶段结束写执行报告：运行的命令、实际结果、未验证的范围 | S |
-| D-2 | 实现落地后，两份契约从计划目录迁入设计文档，成为 SDK 的正式文档 | M |
+| D-2 | 实现落地后，两份契约迁入设计文档并按当前实现定稿，成为 SDK 的正式文档 | M |
 | D-3 | 更新设计文档：领域包、分层、配置、总览、Web 工作台、RPC、工具参考；更新仓库指南与 README | M |
 
 ## 4. 分阶段交付
@@ -296,7 +295,7 @@
 1. 在 `crates/` 的非测试代码中搜索两个领域包的标识和工程词表，结果为空，由检查保证。
 2. `plugins/` 下的任何领域都能在只有 SDK 制品的目录里构建，由 CI 的独立作业保证。
 3. 两个领域包的清单都声明依赖，安装期核对有正向和反向的测试。
-4. 电商出库不声明任何扩展组即可完整运行；软件开发包声明三个工程扩展组。
+4. 电商出库不声明任何扩展组即可完整运行；软件开发包声明 `engineering.git/1` 与 `engineering.tests/1`。
 5. Web Core 的源码与制品都不包含领域代码，领域 UI 只依赖两个入口。
 6. 文档与实现一致。
 
@@ -326,10 +325,10 @@
 | U5 | 电商领域的样本数据 | 首版用一组手工构造的仓库、承运商和库存商品。如果你有更贴近真实业务的样例，可以替换 |
 | U6 | 电商领域 Agent 的模型绑定 | 首版沿用内核出厂的默认 Model 与 Harness，每个角色一套 |
 | U7 | 组件套件是否对外承诺稳定 | 首版只承诺给仓库内的领域使用 |
-| U8 | 工程 crate 的划分 | 由 M-0 确定。倾向是沿内核的分层分成类型与应用逻辑、适配器两个 crate |
+| U8 | 工程 crate 的划分 | 已确定。拆为 `devdesk-engineering` 与 `devdesk-engineering-adapters` |
 | U9 | 与 Harness 扩展计划的落地先后 | **已拍板并合流**：P0–P2 与 `harness-integration` 已在 `main` 完成合流（见[双分支合入执行报告](../arch-harness-merge/EXECUTION.md)），后续在合流基线上继续推进 P3–P5 |
-| U10 | “不兼容”是否包括全局库 | 本计划只改动领域包格式与项目库，全局库沿用 Harness 计划的升级路径。如果你要连全局库也重建，Harness 计划第 3 章的升级路径就没有对象，本计划的 T-2 也要相应调整 |
-| U11 | `WorkflowInstanceView` 归入 `@devdesk/web-kit` 的时机（P3 E-9 登记） | 当前仍位于 `plugins/software-development/web/src/`（含 `sd-` 样式与 `feature_id`/`sourceRework` 假设），电商出库以轻量工作流视图运行；待 P4（M-4/M-5）对象化 `Feature`/`Task` 后统一抽离到 `@devdesk/web-kit` |
+| U10 | “不兼容”是否包括全局库 | 全局库沿用 Harness 的 v25 升级路径。P4 的 v64 项目库启用归档重建 |
+| U11 | `WorkflowInstanceView` 归入 `@devdesk/web-kit` 的时机（P3 E-9 登记） | 共享视图已由 `@devdesk/web-kit` 导出，软件开发传入运行与交付回调。电商出库继续使用自己的履约界面 |
 | U12 | `rework_policies` 是否支持由证据门禁拒绝直接触发（P3 E-9 登记） | 当前 `workflow_retries.rs` 要求声明 `rework_policies` 的流程必须通过带 `content_checks` 评审报告的 `workflow.rework.preview` 返工；非评审报告触发的返工采用直接 `workflow.step.rework`。若需门禁触发策略返工，后续单独扩展返工来源协议 |
 | U13 | `devdesk-domain check` 提前镜像 Host 安装校验（P3 E-9 登记） | 在 `devdesk-domain check` 补齐三项当前仅在 `domain.install` 检查的规则：`contributions.json` `query.*` 需 `projection: true`、`permission_profile` `access` 枚举值、步骤 `harness_permission_ref.policy.tool_refs` 为 Agent `capability.tools` 子集 |
 

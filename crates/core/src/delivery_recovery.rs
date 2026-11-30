@@ -543,7 +543,7 @@ impl Engine {
                 self.platform_observe(&stage, "recovery_merge", &Ok(Some(value.clone())))?;
             (proof, value)
         };
-        let receipt: PullRequestReceipt =
+        let receipt: ChangeRequestReceipt =
             serde_json::from_value(value).map_err(|e| err("adapter_contract", e.to_string()))?;
         require(
             receipt.merged

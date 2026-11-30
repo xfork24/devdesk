@@ -453,7 +453,7 @@ test("Workflow 通用步骤保存发布并恢复草稿，执行确认绑定确�
     name: "当前工作流",
     exact: true,
   });
-  await executionView.locator(".sd-workflow-step-toggle").first().click();
+  await executionView.locator(".workflow-step-toggle").first().click();
   await expect(
     page.getByRole("button", { name: /确认范围 · 本地草稿/ }).first(),
   ).toBeVisible();
@@ -703,7 +703,7 @@ test("项目默认绑定保存时生成不可变 Standard", async ({ page }) => 
     data: { title: "Frozen configuration" },
     relations: {},
   });
-  await rpc(page, "domain.workflow.start", {
+  const run = await rpc(page, "domain.workflow.start", {
     epoch: active.epoch,
     project_id: p.id,
     entity_id: f.id,
@@ -713,10 +713,6 @@ test("项目默认绑定保存时生成不可变 Standard", async ({ page }) => 
     mode: "rust",
     inputs: {},
   });
-  const state = await rpc(page, "query.workspace", {
-    project_id: p.id,
-    feature_id: f.id,
-  });
   const lock = (
     await rpc(page, "query.work_configuration", {
       project_id: p.id,
@@ -725,12 +721,9 @@ test("项目默认绑定保存时生成不可变 Standard", async ({ page }) => 
   ).configuration;
   expect(lock.data.schema_version).toBe(1);
   expect(lock.data.role_agent_bindings).toEqual(defaults.role_agent_bindings);
-  const instance = state.configurations.find(
-    (r: any) => r.type === "workflow_instance" && r.data.owner_id === f.id,
-  );
   const full = await rpc(page, "query.workflow_instance", {
     project_id: p.id,
-    id: instance.id,
+    id: run.execution_id,
   });
   expect(full.record.data.schema_version).toBe(6);
   expect(full.plan.steps.every((s: any) => s.executor && !s.action)).toBe(true);

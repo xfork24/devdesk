@@ -1,4 +1,4 @@
-//! The source Feature retains validation materials. Only its reviewed code
+//! The source work retains validation materials. Only its reviewed code
 //! projection is published as a mainline PR, after all source gates have passed.
 use super::*;
 
@@ -54,31 +54,31 @@ impl Engine {
             .plan
             .document
             .delivery_evidence_step("children")
-            .ok_or_else(|| err("configuration_required", "正式交付需要冻结的 Task 汇合步骤"))?;
+            .ok_or_else(|| err("configuration_required", "正式交付需要冻结的子工作汇合步骤"))?;
         self.delivery_step_result(resources, key, plan)?;
         let parent = resources
             .instance
             .steps
             .iter()
             .find(|step| step.step == key)
-            .ok_or_else(|| err("storage", "Task 汇合执行缺失"))?;
+            .ok_or_else(|| err("storage", "子工作汇合执行缺失"))?;
         let collection = one(self.store.as_ref(), "workflow_children_source", &parent.id)?;
         plan.basis = plan.basis.merge([version(&collection)])?;
         let ids = collection
             .value
             .as_ref()
             .and_then(|row| row["data"]["children"].as_array())
-            .ok_or_else(|| err("blocked", "Task 子流程集合尚未封存"))?;
-        require(ids.len() <= WORKFLOW_STEP_LIMIT, "Task 子流程集合超出预算")?;
+            .ok_or_else(|| err("blocked", "子工作流程集合尚未封存"))?;
+        require(ids.len() <= WORKFLOW_STEP_LIMIT, "子工作流程集合超出预算")?;
         for id in ids {
             let id = id
                 .as_str()
-                .ok_or_else(|| err("storage", "Task 子流程身份无效"))?;
+                .ok_or_else(|| err("storage", "子工作流程身份无效"))?;
             let child = crate::workflow_commits::WorkflowHeaderFacts::read(self, id)?;
             require(
                 child.instance.parent_execution_id.as_deref() == Some(parent.id.as_str())
                     && child.instance.status == StepExecutionStatus::Completed,
-                "所有 Task 必须完成实施和测试并合入 Feature，才能生成正式 candidates",
+                "所有子工作必须完成实施和测试并合入父工作，才能生成正式 candidates",
             )?;
             let delivery = one(
                 self.store.as_ref(),
@@ -88,7 +88,7 @@ impl Engine {
             let saved = restored(self, &delivery)?;
             require(
                 saved.data["synchronized"] == true,
-                "Task 合入 Feature 尚未完成本地同步",
+                "子工作合入父工作尚未完成本地同步",
             )?;
             plan.basis = plan
                 .basis
@@ -205,7 +205,7 @@ impl Engine {
         {
             return Ok(None);
         }
-        let request = PullRequestRequest {
+        let request = ChangeRequestParams {
             repository: context.workspace.repository.clone(),
             project: context.project.clone(),
             merge: delivery.clone(),
@@ -228,7 +228,7 @@ impl Engine {
         else {
             return Ok(None);
         };
-        let pull_request: PullRequestReceipt =
+        let pull_request: ChangeRequestReceipt =
             serde_json::from_value(value).map_err(|e| err("adapter_contract", e.to_string()))?;
         require(
             pull_request.head == revision

@@ -188,7 +188,7 @@ fn execution_and_interaction_schemas_match_serde_defaults_and_nested_values() {
 
 #[test]
 fn test_request_schema_covers_frozen_code_documents_and_execution_instances() {
-    let context = GitContext {
+    let context = RepositoryContext {
         project: "project-1".into(),
         workspace: Workspace {
             repository: "owner/repo".into(),
@@ -207,12 +207,12 @@ fn test_request_schema_covers_frozen_code_documents_and_execution_instances() {
         },
         origin: Origin::External,
     };
-    round_trip::<GitContext>("GitContext", json!(context));
+    round_trip::<RepositoryContext>("GitContext", json!(context));
     round_trip::<FrozenCode>(
         "FrozenCode",
         json!({"context":context,"revision":"a".repeat(40)}),
     );
-    let recipe = TestRecipe {
+    let recipe = VerificationRecipe {
         command: None,
         preparation: vec![],
         runner: TestRunner::NodeTest,
@@ -547,16 +547,16 @@ fn immutable_manifests_reject_incomplete_current_shapes() {
 
 #[test]
 fn test_recipe_schema_rejects_the_same_unsafe_paths_as_the_domain() {
-    let automatic = ProjectTestConfiguration::default();
+    let automatic = VerificationConfiguration::default();
     automatic.validate().unwrap();
-    round_trip::<ProjectTestConfiguration>("ProjectTestConfiguration", json!(automatic));
+    round_trip::<VerificationConfiguration>("ProjectTestConfiguration", json!(automatic));
     assert!(automatic.regression.is_none());
     for path in [
         "tests/example.test.mjs",
         "tests/nested/test.mjs",
         "a..b.mjs",
     ] {
-        let recipe = TestRecipe {
+        let recipe = VerificationRecipe {
             command: None,
             preparation: vec![],
             runner: TestRunner::NodeTest,
@@ -578,7 +578,7 @@ fn test_recipe_schema_rejects_the_same_unsafe_paths_as_the_domain() {
         "tests\\example.mjs",
         "tests/line\nbreak.mjs",
     ] {
-        let recipe = TestRecipe {
+        let recipe = VerificationRecipe {
             command: None,
             preparation: vec![],
             runner: TestRunner::NodeTest,

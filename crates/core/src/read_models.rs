@@ -547,32 +547,6 @@ impl ExecutionWorkspaceQuery {
         })
     }
 }
-#[derive(Debug, Serialize)]
-pub struct FeatureBrief {
-    pub id: String,
-    pub project_id: String,
-    pub title: String,
-    pub title_truncated: bool,
-    pub status: String,
-    pub revision: u64,
-    pub input_version: u64,
-}
-#[derive(Debug, Serialize)]
-pub struct TaskBrief {
-    pub id: String,
-    pub feature_id: String,
-    pub title: String,
-    pub title_truncated: bool,
-    pub status: String,
-    pub revision: u64,
-    pub dependency_count: u64,
-}
-#[derive(Debug, Serialize)]
-pub struct ExecutionFeatureDetail {
-    pub feature: FeatureBrief,
-    pub tasks: Vec<TaskBrief>,
-    pub total_tasks: u64,
-}
 /// Display metadata only. Editing requires an explicit management/configuration read.
 #[derive(Debug, Serialize)]
 pub struct WorkRootMetadata {
@@ -601,9 +575,9 @@ pub struct ExecutionWorkspace {
     pub cursor: u64,
     pub active_project: devdesk_domain::Project,
     pub repository_ready: bool,
-    pub features: Vec<FeatureBrief>,
+    pub features: Vec<Value>,
     pub total_features: u64,
-    pub detail: Option<ExecutionFeatureDetail>,
+    pub detail: Option<Value>,
     pub configurations: Vec<WorkRootMetadata>,
     pub observed_only: bool,
 }

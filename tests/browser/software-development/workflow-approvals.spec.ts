@@ -290,7 +290,7 @@ for (const nested of [false, true]) {
           name: "步骤 · 设计",
           exact: true,
         });
-        await design.locator("button.sd-workflow-step-toggle").click();
+        await design.locator("button.workflow-step-toggle").click();
         await design
           .getByRole("button", { name: "确认此版本结果", exact: true })
           .click();

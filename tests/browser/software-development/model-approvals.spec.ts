@@ -108,7 +108,7 @@ for (const allowOverride of [false, true])
       name: "当前工作流",
       exact: true,
     });
-    await runtime.locator(".sd-workflow-step-toggle").first().click();
+    await runtime.locator(".workflow-step-toggle").first().click();
     await runtime
       .getByRole("button", { name: "执行步骤", exact: true })
       .click();
@@ -234,9 +234,9 @@ test("并行等待审批的步骤分别保存理由", async ({ page }) => {
     name: "步骤 · second",
     exact: true,
   });
-  await first.locator(".sd-workflow-step-toggle").click();
+  await first.locator(".workflow-step-toggle").click();
   await first.getByRole("button", { name: "执行步骤", exact: true }).click();
-  await second.locator(".sd-workflow-step-toggle").click();
+  await second.locator(".workflow-step-toggle").click();
   await second.getByRole("button", { name: "执行步骤", exact: true }).click();
   await first.getByLabel("手动批准理由（必填）").fill("第一步的人工决定");
   await second.getByLabel("手动批准理由（必填）").focus();

@@ -104,7 +104,7 @@ impl Engine {
                 ));
             }
             let value = match source {
-                extensions::ProvidedSource::ProjectTestConfiguration => {
+                extensions::ProvidedSource::VerificationConfiguration => {
                     let tests = configuration
                         .data
                         .get("test_configuration")
@@ -117,7 +117,7 @@ impl Engine {
                             },
                             Ok,
                         )?;
-                    serde_json::from_value::<ProjectTestConfiguration>(tests.clone())
+                    serde_json::from_value::<VerificationConfiguration>(tests.clone())
                         .map_err(|e| err("invalid_params", e.to_string()))?
                         .validate()?;
                     tests
@@ -257,7 +257,8 @@ impl Engine {
         if let Some(row) = &inherited {
             require(
                 (row.r#type == "work_configuration" && row.definition_id == owner.id)
-                    || (row.r#type == "project_configuration" && row.definition_id == owner.project),
+                    || (row.r#type == "project_configuration"
+                        && row.definition_id == owner.project),
                 "工作配置不属于此工作",
             )?;
         }
@@ -283,13 +284,9 @@ impl Engine {
             self.compile_configured_workflow(&selected, &workflow, &owner.scope, Some(&bindings))?;
         plan.standard_ref = Some(text(&configuration.data, "standard_ref")?);
         plan.work_configuration_ref = Some(configuration.id.clone());
-        let mut inputs: BTreeMap<String, Value> = serde_json::from_value(
-            c.payload
-                .get("inputs")
-                .cloned()
-                .unwrap_or(json!({})),
-        )
-        .map_err(|e| err("invalid_params", e.to_string()))?;
+        let mut inputs: BTreeMap<String, Value> =
+            serde_json::from_value(c.payload.get("inputs").cloned().unwrap_or(json!({})))
+                .map_err(|e| err("invalid_params", e.to_string()))?;
         if let Some((binding, entity)) = &frozen_entity {
             require(
                 !inputs.contains_key(&binding.input),
@@ -331,7 +328,11 @@ impl Engine {
             .payload
             .get("user_request")
             .cloned()
-            .or_else(|| frozen_entity.as_ref().map(|(_, entity)| entity["data"].clone()))
+            .or_else(|| {
+                frozen_entity
+                    .as_ref()
+                    .map(|(_, entity)| entity["data"].clone())
+            })
             .unwrap_or(Value::Null);
         let mut instance = ConfiguredWorkflowInstance {
             active_plan_revision_id: String::new(),

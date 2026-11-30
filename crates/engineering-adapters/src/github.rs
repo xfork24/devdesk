@@ -218,7 +218,7 @@ impl GitHubPullRequests {
         )?;
         serde_json::from_slice(&output.stdout).map_err(storage)
     }
-    fn validate_request(&self, r: &PullRequestRequest) -> Result<()> {
+    fn validate_request(&self, r: &ChangeRequestParams) -> Result<()> {
         require(
             uuid::Uuid::parse_str(&r.project).is_ok() && uuid::Uuid::parse_str(&r.merge).is_ok(),
             "PR 归属无效",
@@ -241,7 +241,7 @@ impl GitHubPullRequests {
         // belongs to the merge path, not to publication validation.
         Self::validate_repository_branch(&r.repository, &r.base_branch)
     }
-    pub(crate) fn receipt(r: &PullRequestRequest, row: &Value) -> Result<PullRequestReceipt> {
+    pub(crate) fn receipt(r: &ChangeRequestParams, row: &Value) -> Result<ChangeRequestReceipt> {
         require(
             row["head"]["repo"]["full_name"]
                 .as_str()
@@ -264,7 +264,7 @@ impl GitHubPullRequests {
             .as_u64()
             .ok_or_else(|| err("adapter_contract", "PR number 缺失"))?;
         require(r.number.is_none_or(|v| v == number), "PR number 不符")?;
-        Ok(PullRequestReceipt {
+        Ok(ChangeRequestReceipt {
             repository: r.repository.clone(),
             number,
             url: row["html_url"]
@@ -285,47 +285,51 @@ impl GitHubPullRequests {
     }
 }
 impl ports::PullRequests for GitHubPullRequests {
-    fn delivery_target(&self, c: &GitContext) -> Result<Value> {
+    fn delivery_target(&self, c: &RepositoryContext) -> Result<Value> {
         self.observe_delivery_target(c)
     }
     fn ensure_delivery(
         &self,
-        r: &PullRequestRequest,
+        r: &ChangeRequestParams,
         inspect: bool,
-    ) -> Result<Option<PullRequestReceipt>> {
+    ) -> Result<Option<ChangeRequestReceipt>> {
         self.delivery_ensure(r, inspect, None)
     }
     fn ensure_planned_delivery(
         &self,
-        request: &PullRequestRequest,
-        creation: &PullRequestCreation,
+        request: &ChangeRequestParams,
+        creation: &ChangeRequestCreation,
         inspect: bool,
-    ) -> Result<Option<PullRequestReceipt>> {
+    ) -> Result<Option<ChangeRequestReceipt>> {
         self.delivery_ensure(request, inspect, Some(creation))
     }
     fn delivery_candidate(
         &self,
-        request: &PullRequestRequest,
-    ) -> Result<Option<PullRequestMergeCandidate>> {
+        request: &ChangeRequestParams,
+    ) -> Result<Option<ChangeRequestMergeCandidate>> {
         self.observe_delivery_candidate(request)
     }
-    fn delivery_status(&self, r: &PullRequestMergeRequest, inspect: bool) -> Result<Option<Value>> {
+    fn delivery_status(
+        &self,
+        r: &ChangeRequestMergeRequest,
+        inspect: bool,
+    ) -> Result<Option<Value>> {
         self.delivery_report_status(r, inspect)
     }
     fn merge_delivery(
         &self,
-        r: &PullRequestMergeRequest,
+        r: &ChangeRequestMergeRequest,
         inspect: bool,
-    ) -> Result<Option<PullRequestReceipt>> {
+    ) -> Result<Option<ChangeRequestReceipt>> {
         self.delivery_merge(r, inspect)
     }
-    fn delivery_merge_ready(&self, r: &PullRequestMergeRequest) -> Result<bool> {
+    fn delivery_merge_ready(&self, r: &ChangeRequestMergeRequest) -> Result<bool> {
         self.delivery_ready(r)
     }
     fn identity(&self) -> String {
         "github-pr/v1:indirect-merge-only".into()
     }
-    fn ensure(&self, r: &PullRequestRequest) -> Result<PullRequestReceipt> {
+    fn ensure(&self, r: &ChangeRequestParams) -> Result<ChangeRequestReceipt> {
         self.validate_request(r)?;
         if r.number.is_some() {
             return self.read(r);
@@ -361,7 +365,7 @@ impl ports::PullRequests for GitHubPullRequests {
         };
         Self::receipt(r, &row)
     }
-    fn inspect(&self, r: &PullRequestRequest) -> Result<Option<PullRequestReceipt>> {
+    fn inspect(&self, r: &ChangeRequestParams) -> Result<Option<ChangeRequestReceipt>> {
         self.validate_request(r)?;
         if r.number.is_some() {
             return self.read(r).map(Some);
@@ -390,7 +394,7 @@ impl ports::PullRequests for GitHubPullRequests {
             })
             .transpose()
     }
-    fn read(&self, r: &PullRequestRequest) -> Result<PullRequestReceipt> {
+    fn read(&self, r: &ChangeRequestParams) -> Result<ChangeRequestReceipt> {
         self.validate_request(r)?;
         let number = r
             .number
@@ -440,7 +444,7 @@ mod tests {
     #[test]
     fn pr_request_validation_does_not_query_or_require_branch_protection() {
         let merge = uuid::Uuid::new_v4().to_string();
-        let request = PullRequestRequest {
+        let request = ChangeRequestParams {
             repository: "owner/repo".into(),
             project: uuid::Uuid::new_v4().to_string(),
             head_branch: format!("devdesk/candidates/{merge}"),

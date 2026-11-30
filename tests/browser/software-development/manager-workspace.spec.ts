@@ -135,8 +135,8 @@ test("项目管理只保存配置并统一设置项目经理", async ({ page }) 
     })
     .then((r) => r.json());
   expect(result.error, JSON.stringify(result)).toBeUndefined();
-  expect(result.result.counts.features).toBe(0);
-  expect(result.result.counts.tasks).toBe(0);
+  expect(result.result.counts.sessions).toBe(0);
+  expect(result.result.counts.executions).toBe(0);
   await page.getByRole("button", { name: "工作总览", exact: true }).click();
   await expect(
     page.getByRole("button", { name: "新 Feature", exact: true }),

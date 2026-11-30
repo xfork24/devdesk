@@ -270,7 +270,7 @@ impl Engine {
         };
         Ok((
             Some(FrozenCode {
-                context: GitContext {
+                context: RepositoryContext {
                     project: project.into(),
                     workspace: metadata
                         .workspace_definition

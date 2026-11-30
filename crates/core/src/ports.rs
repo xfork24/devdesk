@@ -3,9 +3,9 @@
 //! These runtime interfaces are separate from `devdesk_domain::Harness` and
 //! `devdesk_domain::Sandbox`, which describe persisted configuration and instances.
 use devdesk_domain::{
-    AdvanceObservation, Artifact, ConfiguredAgentTask, Document, EngineeringState,
-    ExecutionInstance, GitContext, Id, MaterialOwner, Origin, PullRequestReceipt,
-    PullRequestRequest, RepositoryOperation, RepositoryReceipt, Result, Session, err,
+    AdvanceObservation, Artifact, ChangeRequestParams, ChangeRequestReceipt, ConfiguredAgentTask,
+    Document, EngineeringState, ExecutionInstance, Id, MaterialOwner, Origin, RepositoryContext,
+    RepositoryOperation, RepositoryReceipt, Result, Session, err,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -310,11 +310,7 @@ pub trait DomainReader: Send + Sync {
     }
 
     /// Specification of one entity type declared by the active package of `project`.
-    fn entity_type(
-        &self,
-        _project: &str,
-        _type_ref: &str,
-    ) -> Result<Option<DomainEntityTypeSpec>> {
+    fn entity_type(&self, _project: &str, _type_ref: &str) -> Result<Option<DomainEntityTypeSpec>> {
         Ok(None)
     }
 }
@@ -357,8 +353,8 @@ pub trait Git: Send + Sync {
         &self,
         _project: &str,
         _mainline: &str,
-    ) -> Result<devdesk_domain::ProjectTestDiscovery> {
-        Ok(devdesk_domain::ProjectTestDiscovery::default())
+    ) -> Result<devdesk_domain::VerificationDiscovery> {
+        Ok(devdesk_domain::VerificationDiscovery::default())
     }
     /// The registered local repository and the exact commit its `mainline` points to.
     fn registered_revision(
@@ -368,30 +364,30 @@ pub trait Git: Send + Sync {
     ) -> Result<Option<(String, String)>> {
         Ok(None)
     }
-    fn observe_delivery_target(&self, _context: &GitContext) -> Result<Option<String>> {
+    fn observe_delivery_target(&self, _context: &RepositoryContext) -> Result<Option<String>> {
         Err(err("unsupported", "Git 未实现远端目标只读观察"))
     }
     fn delivery_sync_ready(
         &self,
-        _context: &GitContext,
+        _context: &RepositoryContext,
         _expected: &str,
         _revision: &str,
     ) -> Result<bool> {
         Err(err("unsupported", "Git 未实现同步前现场核对"))
     }
-    fn fetch_delivery_target(&self, _context: &GitContext, _expected: &str) -> Result<()> {
+    fn fetch_delivery_target(&self, _context: &RepositoryContext, _expected: &str) -> Result<()> {
         Err(err("unsupported", "Git 未实现隔离交付目标读取"))
     }
     /// Fetch a fixed PR test-merge object without publishing a branch.
-    fn fetch_delivery_commit(&self, _context: &GitContext, _revision: &str) -> Result<()> {
+    fn fetch_delivery_commit(&self, _context: &RepositoryContext, _revision: &str) -> Result<()> {
         Err(err("unsupported", "Git 未实现确切 PR 候选对象读取"))
     }
-    fn commit_tree(&self, _context: &GitContext, _revision: &str) -> Result<String> {
+    fn commit_tree(&self, _context: &RepositoryContext, _revision: &str) -> Result<String> {
         Err(err("unsupported", "Git 未实现确切提交 tree 核对"))
     }
     fn sync_delivery(
         &self,
-        _context: &GitContext,
+        _context: &RepositoryContext,
         _expected: &str,
         _revision: &str,
         _operation: &str,
@@ -403,11 +399,11 @@ pub trait Git: Send + Sync {
     fn identity(&self) -> String {
         std::any::type_name::<Self>().into()
     }
-    fn identity_for(&self, _context: Option<&devdesk_domain::GitContext>) -> String {
+    fn identity_for(&self, _context: Option<&devdesk_domain::RepositoryContext>) -> String {
         self.identity()
     }
     /// Read/freeze the code revision for an execution stage.
-    fn workspace_revision(&self, _context: &GitContext) -> Result<String> {
+    fn workspace_revision(&self, _context: &RepositoryContext) -> Result<String> {
         Err(devdesk_domain::err(
             "unsupported",
             "Git 适配器缺少工作空间版本查询",
@@ -415,12 +411,16 @@ pub trait Git: Send + Sync {
     }
     /// Read-only preflight for a writer: exact revision and no unsealed changes.
     /// The runtime must repeat this check before mounting the writable worktree.
-    fn validate_workspace(&self, _context: &GitContext, _revision: &str) -> Result<()> {
+    fn validate_workspace(&self, _context: &RepositoryContext, _revision: &str) -> Result<()> {
         Err(err("unsupported", "Git 适配器缺少写入工作空间校验"))
     }
     /// Read the exact pending work without staging, committing or restoring it.
     /// None means this adapter has no physical workspace checkpoint support.
-    fn working_state(&self, _context: &GitContext, _revision: &str) -> Result<Option<Value>> {
+    fn working_state(
+        &self,
+        _context: &RepositoryContext,
+        _revision: &str,
+    ) -> Result<Option<Value>> {
         Ok(None)
     }
     fn repository_operation(
@@ -459,39 +459,39 @@ pub trait Git: Send + Sync {
     }
     fn inspect_advance(
         &self,
-        _context: &GitContext,
+        _context: &RepositoryContext,
         _operation_id: &str,
     ) -> Result<AdvanceObservation> {
         Err(err("unsupported", "Git 缺少只读推进核对"))
     }
     fn reconcile_advance(
         &self,
-        _context: &GitContext,
+        _context: &RepositoryContext,
         _operation_id: &str,
     ) -> Result<AdvanceObservation> {
         Ok(AdvanceObservation::Unknown)
     }
     fn candidate(
         &self,
-        context: &GitContext,
+        context: &RepositoryContext,
         source: &str,
         target: &str,
         operation: &str,
     ) -> Result<String>;
     /// Read the exact commit graph in the coordinator, without exposing repository metadata to a model.
-    fn commit_parents(&self, _context: &GitContext, _revision: &str) -> Result<Vec<String>> {
+    fn commit_parents(&self, _context: &RepositoryContext, _revision: &str) -> Result<Vec<String>> {
         Err(devdesk_domain::err(
             "unsupported",
             "Git 适配器未提供提交父节点查询",
         ))
     }
-    fn diff(&self, _context: &GitContext, _base: &str, _head: &str) -> Result<String> {
+    fn diff(&self, _context: &RepositoryContext, _base: &str, _head: &str) -> Result<String> {
         Err(devdesk_domain::err(
             "unsupported",
             "Git 适配器未提供固定版本 diff",
         ))
     }
-    fn preflight_advance(&self, _context: &GitContext, _expected: &str) -> Result<()> {
+    fn preflight_advance(&self, _context: &RepositoryContext, _expected: &str) -> Result<()> {
         Err(devdesk_domain::err(
             "unsupported",
             "Git 适配器未提供远端/策略预检",
@@ -499,7 +499,7 @@ pub trait Git: Send + Sync {
     }
     fn advance(
         &self,
-        context: &GitContext,
+        context: &RepositoryContext,
         actual: &str,
         expected: &str,
         candidate: &str,
@@ -520,7 +520,7 @@ pub struct TestRequest {
     #[serde(default)]
     pub expect_assertion_failure: bool,
     #[serde(default)]
-    pub recipe: Option<devdesk_domain::TestRecipe>,
+    pub recipe: Option<devdesk_domain::VerificationRecipe>,
     pub operation_id: Id,
     #[serde(default)]
     pub session_id: Option<Id>,
@@ -528,7 +528,7 @@ pub struct TestRequest {
     pub environment: String,
     pub origin: Origin,
     #[serde(default)]
-    pub code: Option<GitContext>,
+    pub code: Option<RepositoryContext>,
     #[serde(default)]
     pub runtime: Option<ExecutionInstance>,
 }
@@ -589,28 +589,28 @@ pub struct ExecutionAdapters {
 
 /// PR API facts are separate from Git refs and model output; no protection bypass.
 pub trait PullRequests: Send + Sync {
-    fn delivery_target(&self, _context: &GitContext) -> Result<Value> {
+    fn delivery_target(&self, _context: &RepositoryContext) -> Result<Value> {
         Err(err("unsupported", "PR 适配器未实现目标分支只读观察"))
     }
     fn ensure_delivery(
         &self,
-        _request: &PullRequestRequest,
+        _request: &ChangeRequestParams,
         _inspect_only: bool,
-    ) -> Result<Option<PullRequestReceipt>> {
+    ) -> Result<Option<ChangeRequestReceipt>> {
         Err(err("unsupported", "PR 适配器未实现精简交付发布"))
     }
     fn ensure_planned_delivery(
         &self,
-        _request: &PullRequestRequest,
-        _creation: &devdesk_domain::PullRequestCreation,
+        _request: &ChangeRequestParams,
+        _creation: &devdesk_domain::ChangeRequestCreation,
         _inspect_only: bool,
-    ) -> Result<Option<PullRequestReceipt>> {
+    ) -> Result<Option<ChangeRequestReceipt>> {
         Err(err("unsupported", "PR 适配器未实现已冻结的创建请求"))
     }
     fn delivery_candidate(
         &self,
-        _request: &PullRequestRequest,
-    ) -> Result<Option<devdesk_domain::PullRequestMergeCandidate>> {
+        _request: &ChangeRequestParams,
+    ) -> Result<Option<devdesk_domain::ChangeRequestMergeCandidate>> {
         Err(err(
             "unsupported",
             "PR 适配器未实现源分支 PR 的确切试合并观察",
@@ -618,34 +618,34 @@ pub trait PullRequests: Send + Sync {
     }
     fn delivery_status(
         &self,
-        _request: &devdesk_domain::PullRequestMergeRequest,
+        _request: &devdesk_domain::ChangeRequestMergeRequest,
         _inspect_only: bool,
     ) -> Result<Option<Value>> {
         Err(err("unsupported", "PR 适配器未实现确切回归状态登记"))
     }
     fn merge_delivery(
         &self,
-        _request: &devdesk_domain::PullRequestMergeRequest,
+        _request: &devdesk_domain::ChangeRequestMergeRequest,
         _inspect_only: bool,
-    ) -> Result<Option<PullRequestReceipt>> {
+    ) -> Result<Option<ChangeRequestReceipt>> {
         Err(err("unsupported", "PR 适配器未实现受保护合入"))
     }
     fn delivery_merge_ready(
         &self,
-        _request: &devdesk_domain::PullRequestMergeRequest,
+        _request: &devdesk_domain::ChangeRequestMergeRequest,
     ) -> Result<bool> {
         Err(err("unsupported", "PR 适配器未实现远端门禁观察"))
     }
     fn identity(&self) -> String;
     fn ensure(
         &self,
-        request: &devdesk_domain::PullRequestRequest,
-    ) -> Result<devdesk_domain::PullRequestReceipt>;
+        request: &devdesk_domain::ChangeRequestParams,
+    ) -> Result<devdesk_domain::ChangeRequestReceipt>;
     fn read(
         &self,
-        request: &devdesk_domain::PullRequestRequest,
-    ) -> Result<devdesk_domain::PullRequestReceipt>;
-    fn inspect(&self, _request: &PullRequestRequest) -> Result<Option<PullRequestReceipt>> {
+        request: &devdesk_domain::ChangeRequestParams,
+    ) -> Result<devdesk_domain::ChangeRequestReceipt>;
+    fn inspect(&self, _request: &ChangeRequestParams) -> Result<Option<ChangeRequestReceipt>> {
         Err(err("unsupported", "PR 适配器缺少只读 marker 核对"))
     }
 }
@@ -1119,7 +1119,7 @@ pub trait EngineeringStore: Send + Sync {
         let ready = state
             .repository_worktrees
             .iter()
-            .any(|w| w.kind == devdesk_domain::WorktreeKind::Mainline);
+            .any(|w| w.kind == devdesk_domain::WorkspaceSlotKind::Mainline);
         Ok(Arc::new(crate::ConfigurationCatalogSnapshot::new(
             crate::catalog_projection(&state),
             0,
@@ -1152,7 +1152,12 @@ pub trait ArtifactStore: Send + Sync {
     fn inspect_prepared(&self, _seal: &devdesk_domain::ArtifactSeal) -> Result<Option<Artifact>> {
         Err(err("unsupported", "产物存储未提供原身份封存核对"))
     }
-    fn seal_scoped(&self, _owner: &MaterialOwner, _category: &str, _body: &str) -> Result<Artifact> {
+    fn seal_scoped(
+        &self,
+        _owner: &MaterialOwner,
+        _category: &str,
+        _body: &str,
+    ) -> Result<Artifact> {
         Err(err("unsupported", "ArtifactStore 未提供作用域产物封存"))
     }
     fn seal(

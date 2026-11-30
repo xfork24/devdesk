@@ -26,7 +26,7 @@ impl Engine {
         commit: &mut WorkflowCommit<'_>,
         project: &str,
         owner: &str,
-        kind: WorktreeKind,
+        kind: WorkspaceSlotKind,
         base: &str,
     ) -> Result<()> {
         let existing = one(self.store.as_ref(), "repository_worktree_operation", owner)?;
@@ -184,7 +184,7 @@ impl Engine {
                 worktree: workspace.path,
             };
             RepositoryAction::RefreshMainline {
-                context: GitContext {
+                context: RepositoryContext {
                     project: target.into(),
                     workspace: project
                         .workspace_definition
@@ -290,8 +290,11 @@ impl Engine {
                 .as_str()
                 .filter(|parent| !parent.is_empty() && *parent != owner.project);
             let (base_head_id, kind) = match parent_owner {
-                Some(parent) => (parent.to_owned(), WorktreeKind::Task),
-                None => (format!("main:{}", owner.project), WorktreeKind::Feature),
+                Some(parent) => (parent.to_owned(), WorkspaceSlotKind::Child),
+                None => (
+                    format!("main:{}", owner.project),
+                    WorkspaceSlotKind::Primary,
+                ),
             };
             let head = one(self.store.as_ref(), "head", &base_head_id)?;
             let Some(base) = head
@@ -318,13 +321,7 @@ impl Engine {
             let mut commit = WorkflowCommit::new(self, "runtime.entity.worktree", &c, &context)?;
             commit.coordinator_origin = Some(json!({"kind":"runtime_coordinator","owner_id":id}));
             commit.witness(reads.versions().iter().cloned())?;
-            self.prepare_native_worktree_intent(
-                &mut commit,
-                &owner.project,
-                &id,
-                kind,
-                base,
-            )?;
+            self.prepare_native_worktree_intent(&mut commit, &owner.project, &id, kind, base)?;
             let fingerprint = configuration_hash(&("entity-worktree/v1", &id, base));
             match commit.finish(&fingerprint, json!({"id":id})) {
                 Err(error)
@@ -514,7 +511,10 @@ impl Engine {
                         owner.project == op.project_id
                             && matches!(
                                 (owner.owner.resource.kind.as_str(), worktree_kind),
-                                ("governance", WorktreeKind::Feature | WorktreeKind::Task)
+                                (
+                                    "governance",
+                                    WorkspaceSlotKind::Primary | WorkspaceSlotKind::Child
+                                )
                             ),
                         "原工作副本归属不符",
                     )?;
@@ -981,7 +981,7 @@ impl Engine {
                         && workspace.mainline == *mainline
                         && workspace.path == format!("{}/repository", self.store.root())
                         && work.owner_id == op.project_id
-                        && work.kind == WorktreeKind::Mainline
+                        && work.kind == WorkspaceSlotKind::Mainline
                         && work.base == *head,
                     "仓库接入回执改变了原请求或策略依据",
                 )?;
@@ -1015,7 +1015,7 @@ impl Engine {
                     base,
                     branch,
                 },
-                RepositoryReceipt::Worktree { worktree: work },
+                RepositoryReceipt::WorkspaceSlot { worktree: work },
             ) => {
                 require(
                     work.owner_id == *owner
@@ -1024,7 +1024,10 @@ impl Engine {
                         && branch.as_ref().is_none_or(|branch| branch == &work.branch),
                     "工作副本回执改变了原请求",
                 )?;
-                if matches!(worktree_kind, WorktreeKind::Feature | WorktreeKind::Task) {
+                if matches!(
+                    worktree_kind,
+                    WorkspaceSlotKind::Primary | WorkspaceSlotKind::Child
+                ) {
                     let key = ResourceKey::new("head", owner);
                     let existing_head = one(self.store.as_ref(), &key.kind, &key.id)?;
                     if existing_head.value.is_none() {
@@ -1083,10 +1086,10 @@ impl Engine {
         }
         if let Some(work) = worktree {
             let folder = match work.kind {
-                WorktreeKind::Mainline => "mainlines",
-                WorktreeKind::Feature => "features",
-                WorktreeKind::Task => "tasks",
-                WorktreeKind::Candidate => "candidates",
+                WorkspaceSlotKind::Mainline => "mainlines",
+                WorkspaceSlotKind::Primary => "features",
+                WorkspaceSlotKind::Child => "tasks",
+                WorkspaceSlotKind::Candidate => "candidates",
             };
             require(
                 work.id == work.owner_id

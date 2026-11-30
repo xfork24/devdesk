@@ -1,7 +1,7 @@
 //! Dynamic registration of kernel and extension platform handlers, capabilities,
 //! and domain-neutral tool semantics (P4 / M-1 & M-2).
 use crate::extensions::{Hook, ProvidedInput, ProvidedSource};
-use devdesk_domain::{GitContext, RepositoryWorktree, Result, err};
+use devdesk_domain::{RepositoryContext, RepositoryWorktree, Result, err};
 use serde_json::Value;
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -9,8 +9,7 @@ use std::{
     sync::{Arc, OnceLock, RwLock},
 };
 
-/// Extension-supplied provider for a kernel input declared on a domain handler
-/// (for example `engineering.git.head` or `engineering.git.snapshot`).
+/// Extension-supplied provider for a kernel input declared on a domain handler.
 pub trait CoreInputProvider: Send + Sync {
     fn validate_selection(&self, _selection: &Value) -> Result<()> {
         Ok(())
@@ -25,12 +24,13 @@ pub trait WorkspaceViewProvider: Send + Sync {
     fn export_revision(
         &self,
         root: &Path,
-        context: &GitContext,
+        context: &RepositoryContext,
         revision: &str,
         work: &Path,
     ) -> Result<()>;
 
-    fn validate_view(&self, root: &Path, context: &GitContext, revision: &str) -> Result<()>;
+    fn validate_view(&self, root: &Path, context: &RepositoryContext, revision: &str)
+    -> Result<()>;
 
     fn repair_relocated_worktrees(
         &self,
@@ -116,6 +116,7 @@ pub struct ExtensionDescriptor {
     pub version: u32,
     pub handlers: Vec<RegisteredHandler>,
     pub core_inputs: Vec<&'static str>,
+    pub core_input_selections: Vec<&'static str>,
     pub hooks: Vec<Hook>,
     pub resources: Vec<&'static str>,
     pub provided_inputs: Vec<ProvidedInput>,
@@ -426,6 +427,26 @@ impl PlatformRegistry {
         self.core_inputs.contains(&input) || self.group_of_core_input(input).is_some()
     }
 
+    pub fn core_input_requires_selection(&self, input: &str) -> bool {
+        self.extensions
+            .iter()
+            .any(|group| group.core_input_selections.contains(&input))
+    }
+
+    pub fn group_for_hook(&self, hook: &str) -> Option<String> {
+        self.extensions
+            .iter()
+            .find(|group| group.hook(hook).is_some())
+            .map(ExtensionDescriptor::reference)
+    }
+
+    pub fn group_for_resource(&self, collection: &str) -> Option<String> {
+        self.extensions
+            .iter()
+            .find(|group| group.resources.contains(&collection))
+            .map(ExtensionDescriptor::reference)
+    }
+
     pub fn input_provider(&self, group: &str, input: &str) -> Option<ProvidedSource> {
         self.extension_group(group)?.provided(input)
     }
@@ -463,15 +484,7 @@ impl PlatformRegistry {
 static GLOBAL_REGISTRY: OnceLock<RwLock<PlatformRegistry>> = OnceLock::new();
 
 fn global_registry() -> &'static RwLock<PlatformRegistry> {
-    GLOBAL_REGISTRY.get_or_init(|| {
-        let mut registry = PlatformRegistry::kernel_only();
-        for descriptor in crate::extensions::builtin_extension_descriptors() {
-            registry
-                .register_extension(descriptor)
-                .expect("built-in extension descriptors must be unique");
-        }
-        RwLock::new(registry)
-    })
+    GLOBAL_REGISTRY.get_or_init(|| RwLock::new(PlatformRegistry::kernel_only()))
 }
 
 /// Registers an extension module into the process-wide platform registry.
@@ -524,6 +537,24 @@ pub fn registered_group_of_core_input(input: &str) -> Option<ExtensionDescriptor
         .unwrap()
         .group_of_core_input(input)
         .cloned()
+}
+
+pub fn core_input_requires_selection(input: &str) -> bool {
+    global_registry()
+        .read()
+        .unwrap()
+        .core_input_requires_selection(input)
+}
+
+pub fn registered_group_for_hook(hook: &str) -> Option<String> {
+    global_registry().read().unwrap().group_for_hook(hook)
+}
+
+pub fn registered_group_for_resource(collection: &str) -> Option<String> {
+    global_registry()
+        .read()
+        .unwrap()
+        .group_for_resource(collection)
 }
 
 pub fn registered_core_inputs() -> Vec<&'static str> {
@@ -656,6 +687,7 @@ mod tests {
                 },
             }],
             core_inputs: vec!["sample.ext.snapshot"],
+            core_input_selections: vec!["sample.ext.snapshot"],
             hooks: vec![Hook {
                 name: "sample_hook",
                 core: Some("sample.ext.snapshot"),
@@ -699,6 +731,7 @@ mod tests {
                 semantics: ToolSemantics::standard(),
             }],
             core_inputs: vec![],
+            core_input_selections: vec![],
             hooks: vec![],
             resources: vec![],
             provided_inputs: vec![],

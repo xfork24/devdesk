@@ -189,6 +189,10 @@ def run(origin, action, args):
         receipt = start_for(client, epoch, entity, "rust")
         view = wait_view(client, epoch, receipt, lambda view: view["runtime"]["steps"][0]["status"] == "waiting_confirmation")
         assert "domain_submission" not in view
+        records = client.call("query.domain.entities", epoch=epoch, project_id=receipt["project_id"],
+                              types=["manuscript.document:1"])["records"]
+        summary = next(row["workflow"]["last"] for row in records if row["id"] == entity["id"])
+        assert summary["status"] == "running" and summary["waiting_confirmation"] is True, summary
         confirm_proof(client, epoch, receipt, view)
         proof = submitted_proof(client, epoch, receipt)
         return {**receipt, "entity_id": entity["id"], "proof_id": proof["id"],
@@ -357,6 +361,9 @@ def run(origin, action, args):
     if action == "contribution":
         return client.call("query.domain.contribution", epoch=int(args[0]), contribution=args[1],
                            input=json.loads(args[2]))
+    if action == "invoke":
+        return client.call("query.domain.invoke", epoch=int(args[0]), handler=args[1],
+                           input=json.loads(args[2]), project_id=args[3])
     if action == "stale-contribution":
         try:
             client.call("query.domain.contribution", epoch=int(args[0]), contribution=args[1],

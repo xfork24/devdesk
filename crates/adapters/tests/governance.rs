@@ -653,10 +653,17 @@ fn mainline_refresh_is_an_explicit_frozen_intent_and_accepts_only_matching_recei
                 revision: revision.clone(),
             }))
         }
-        fn candidate(&self, _: &GitContext, _: &str, _: &str, _: &str) -> Result<String> {
+        fn candidate(&self, _: &RepositoryContext, _: &str, _: &str, _: &str) -> Result<String> {
             unreachable!()
         }
-        fn advance(&self, _: &GitContext, _: &str, _: &str, _: &str, _: &str) -> Result<String> {
+        fn advance(
+            &self,
+            _: &RepositoryContext,
+            _: &str,
+            _: &str,
+            _: &str,
+            _: &str,
+        ) -> Result<String> {
             unreachable!()
         }
     }
@@ -694,7 +701,7 @@ fn mainline_refresh_is_an_explicit_frozen_intent_and_accepts_only_matching_recei
                 id: pid.clone(),
                 project_id: pid.clone(),
                 owner_id: pid.clone(),
-                kind: WorktreeKind::Mainline,
+                kind: WorkspaceSlotKind::Mainline,
                 branch: "main".into(),
                 path: "owned/mainline".into(),
                 base: old.clone(),
@@ -705,12 +712,12 @@ fn mainline_refresh_is_an_explicit_frozen_intent_and_accepts_only_matching_recei
                 project_id: pid.clone(),
                 action: RepositoryAction::CreateWorktree {
                     owner: pid.clone(),
-                    worktree_kind: WorktreeKind::Mainline,
+                    worktree_kind: WorkspaceSlotKind::Mainline,
                     base: old.clone(),
                     branch: None,
                 },
                 status: RepositoryOperationStatus::Completed,
-                receipt: Some(RepositoryReceipt::Worktree {
+                receipt: Some(RepositoryReceipt::WorkspaceSlot {
                     worktree: worktree.clone(),
                 }),
                 reason: String::new(),

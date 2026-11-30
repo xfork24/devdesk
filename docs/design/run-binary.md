@@ -1,4 +1,4 @@
-# DevDesk v0.5 运行指南
+# DevDesk 0.6 运行指南
 
 Host、Web Core 和领域 ZIP 独立发行。运行已打包的制品无需 Python、Rust、宿主 Node 或数据库服务。
 
@@ -14,7 +14,7 @@ Host、Web Core 和领域 ZIP 独立发行。运行已打包的制品无需 Pyth
 
 ## 领域工作台独立发行
 
-解压与操作系统及 CPU 匹配的 `devdesk-core-host-0.6.0-<target>.tar.gz` 和 `devdesk-core-web-0.6.0.tar.gz`。启动后，在工作台「领域管理」页导入并激活 `software-development-0.6.0.zip`。发行渠道提供的 SHA-256 校验文件可用于核对下载内容。
+解压与操作系统及 CPU 匹配的 `devdesk-core-host-0.6.0-<target>.tar.gz` 和 `devdesk-core-web-0.6.0.tar.gz`。启动后，在工作台「领域管理」页导入并激活所选领域的 ZIP，例如 `software-development-0.6.0.zip` 或 `ecommerce-outbound-0.1.0.zip`。发行渠道提供的 SHA-256 校验文件可用于核对下载内容。
 
 ```bash
 ./devdesk-host --data /path/to/new-dataset --web-dir /path/to/devdesk-core-web-0.6.0
@@ -30,9 +30,11 @@ docker pull node@sha256:4660b1ca8b28d6d1906fd644abe34b2ed81d15434d26d845ef0aced3
 
 | 工件 | 合同和兼容性 |
 | --- | --- |
-| Core Host 0.6.0 | JSON-RPC 2.0、领域协议 2、领域包清单格式 2。`GET /capabilities` 发布能力目录，安装时协商 Host 版本、平台处理器、扩展组与 RPC；只接受格式 2 的包。接入 Codex、DSH、Pi、OpenCode、mcode 与 ZCode（本机源码配方）。数据库基线为 global 25 / project 63 |
+| Core Host 0.6.0 | JSON-RPC 2.0、领域协议 2、领域包清单格式 2。`GET /capabilities` 发布能力目录，安装时协商 Host 版本、平台处理器、扩展组与 RPC；只接受格式 2 的包。接入 Codex、DSH、Pi、OpenCode、mcode 与 ZCode（本机源码配方）。数据库基线为 global 25 / project 64 |
 | Web Core 0.6.0 | 呈现目标为 `web.react`、Web SDK 主版本 1，使用组件套件时声明 `kit`（`0.6`）。只加载 `sdk` 与自身一致、`kit` 与自身版本一致的目标。提供共享 React 实例、组件、布局、项目 RPC 和事件作用域。模块从 `/assets/devdesk-ui.mjs` 与 `/assets/devdesk-kit.mjs` 获取运行时，类型声明和 JSON Schema 随 `@devdesk/domain-sdk` 发布 |
-| 软件开发 ZIP 0.6.0 | 清单格式 2。领域工具的 `implementation` 为 `domain`；工作流的 `test_configuration` 输入声明 `engineering.tests/1` 为提供者；运行入口是只导出处理器表的纯模块；内置可选「跨 Harness 软件工程」Standard。要求 Host 不低于 0.6.0 |
+| 领域 SDK 0.6.0 | `devdesk-domain`、Schema、Host 能力快照、处理器引导、Web 类型和构建配置。见[内核 SDK 契约](kernel-sdk.md) |
+| 软件开发 ZIP 0.6.0 | 清单格式 2，依赖 `engineering.git/1` 与 `engineering.tests/1`。声明 Feature、Task、仓库对象和交付工作流 |
+| 电商出库 ZIP 0.1.0 | 清单格式 2，仅依赖通用内核能力。提供下单、库房操作和物流配送三个工作流 |
 
 非浏览器客户端先调用 `POST /session` 建立 Host 会话，随后从 `query.domain.active` 读取活动代次和贡献目录，并监听 `GET /domain-events`。项目事件流和已有项目 RPC 携带 `project_id` 及 `domain_epoch`。声明 `projection: true` 的贡献用 `query.domain.contribution` 读取，其他贡献的包处理器沿用 `query.domain.invoke`。
 
@@ -46,33 +48,32 @@ docker pull node@sha256:4660b1ca8b28d6d1906fd644abe34b2ed81d15434d26d845ef0aced3
     "contribution": "software-development.branches",
     "input": {
       "project_id": "b510137f-93ce-48d4-927e-d069e39a6701",
-      "feature_id": "d66ba20f-74b6-4439-8498-bd7c7c10d3ac",
-      "task_offset": 0
+      "types": ["software-development.feature:1"],
+      "limit": 50
     }
   }
 }
 ```
 
-请求示例中的代次、项目和 Feature 来自当前活动目录和项目数据。前端可选择适合自身平台的呈现绑定并使用同一贡献目录及 RPC。激活包的 Web 插件与 Web Core 共享当前浏览器会话和 DOM。
+请求示例中的代次和项目来自当前活动目录和项目数据。前端可选择适合自身平台的呈现绑定并使用同一贡献目录及 RPC。激活包的 Web 插件与 Web Core 共享当前浏览器会话和 DOM。
 
 ## 数据与退出
 
-同一数据集只能由一个 Host 管理。生产数据标记为 `devdesk-profile-runtime-v2`，全局布局为 `single-host-domain-packages-v1`，数据库基线为 global 25 / project 63。领域平台的 global 24 数据集须先执行离线升级。首次从单体安装切换时，请为 v0.6 指定新的数据目录并保留原数据。兼容的工程库存储修订 60、61、62 可按下述方式显式迁移。
+同一数据集只能由一个 Host 管理。生产数据标记为 `devdesk-profile-runtime-v2`，全局布局为 `single-host-domain-packages-v1`，数据库基线为 global 25 / project 64。切换到 0.6 前，归档 v63 及更旧的项目库和全局讨论库，使用空路径初始化新数据集。兼容的 v64 数据集若仍使用 global 24，可单独离线升级全局库。
 
 停止该数据集的 Host 后，可以执行显式维护命令。
 
 ```sh
 devdesk-host storage upgrade-global --data /path/to/data
-devdesk-host storage migrate --data /path/to/data --project <project-id>
 devdesk-host storage compact --data /path/to/data --project <project-id>
 devdesk-host storage rebuild-workflow-display --data /path/to/data --project <project-id>
 ```
 
 全局升级命令持有数据集独占锁，先在数据集外备份 global 24，再升级安装表并保留已有安装。输出包含源版本、目标版本、安装行数与备份路径。
 
-项目迁移命令接受 project 60 和 61，回填源依赖索引并输出回填数量、事件位置、迁移前后的工程库大小和备份路径。全局讨论库使用项目参数 `00000000-0000-4000-8000-000000000000`。归档命令将仍被引用的对象合并，核验每条索引对应的正文后清理散文件。恢复旧版时使用迁移输出的备份。正常备份新版项目时，一起保存工程库、`artifacts/` 和 `payloads/`。
+全局讨论库使用项目参数 `00000000-0000-4000-8000-000000000000`。`storage compact` 将仍被引用的对象合并，核验每条索引对应的正文后清理散文件。备份项目时一起保存项目库、`artifacts/` 和 `payloads/`。
 
-流程展示回填使用固定的项目事件位置，从已提交的流程实例和步骤版本批量恢复展示表。回填事务提交前核对数量及精确引用，可用于 project 60、61 和 62。
+流程展示回填使用固定的项目事件位置，从已提交的流程实例和步骤版本批量恢复展示表。回填事务提交前核对数量及精确引用，支持 v64。
 
 遇到不兼容错误时保留原数据。验证新版本请使用独立空目录，不以清空旧目录作为恢复步骤。切换数据目录需退出后重新启动。
 

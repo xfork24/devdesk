@@ -18,7 +18,7 @@ pub(crate) enum PlatformAction {
         input: Value,
     },
     WorkspaceCurrent {
-        context: GitContext,
+        context: RepositoryContext,
         workspace: RepositoryWorktree,
     },
     Snapshot {
@@ -29,27 +29,27 @@ pub(crate) enum PlatformAction {
     },
     Test(ports::TestRequest),
     Candidate {
-        context: GitContext,
+        context: RepositoryContext,
         source: String,
         target: String,
         operation: Id,
         workspace: Id,
     },
     Advance {
-        context: GitContext,
+        context: RepositoryContext,
         expected: String,
         candidate: String,
         operation: Id,
     },
     Publish {
-        context: GitContext,
+        context: RepositoryContext,
         expected: String,
         candidate: String,
         operation: Id,
         operations: Value,
     },
     ReusedPublication {
-        context: GitContext,
+        context: RepositoryContext,
         expected: String,
         candidate: String,
         receipt: Value,
@@ -119,7 +119,7 @@ impl Engine {
         &self,
         request: &PlatformToolRequest,
         owner: Option<&str>,
-    ) -> Result<(GitContext, RepositoryWorktree, ReadSet)> {
+    ) -> Result<(RepositoryContext, RepositoryWorktree, ReadSet)> {
         let owner = owner.unwrap_or(&request.owner_id);
         let owner = if owner == "$project" {
             request.project_id.as_str()
@@ -185,9 +185,7 @@ impl Engine {
                 .ok_or_else(|| err("not_found", "项目缺失"))?,
         )
         .map_err(|e| err("storage", e.to_string()))?;
-        let target_owner = selected_parent
-            .as_deref()
-            .unwrap_or(&request.project_id);
+        let target_owner = selected_parent.as_deref().unwrap_or(&request.project_id);
         let source = one(
             self.store.as_ref(),
             "repository_worktree_owner",
@@ -217,7 +215,7 @@ impl Engine {
             .merge(selected.read_set.versions().iter().cloned())?
             .merge([version(&project), version(&source), version(&target)])?;
         Ok((
-            GitContext {
+            RepositoryContext {
                 project: request.project_id.clone(),
                 workspace: project_value
                     .workspace_definition
@@ -267,7 +265,7 @@ impl Engine {
         &self,
         request: &PlatformToolRequest,
         resources: &WorkflowResources,
-    ) -> Result<(GitContext, RepositoryWorktree, ReadSet)> {
+    ) -> Result<(RepositoryContext, RepositoryWorktree, ReadSet)> {
         let grant = &request.arguments["workspace"];
         let id = text(grant, "workspace_id")?;
         let workspace = one(self.store.as_ref(), "repository_worktree", &id)?;
@@ -462,6 +460,18 @@ impl Engine {
         &self,
         request: &PlatformToolRequest,
     ) -> Result<PlatformPlan> {
+        if request.definition.implementation == "platform"
+            && let Some(domain) = &self.domain_reader
+            && let Some(group) = extensions::group_of_handler(&request.definition.qualified_name)
+        {
+            let group = group.reference();
+            if !domain.extension_enabled(&request.project_id, &group)? {
+                return Err(err(
+                    "extension_unavailable",
+                    format!("当前项目未启用平台处理器所属的扩展组 {group}"),
+                ));
+            }
+        }
         let resources = WorkflowResources::read(
             self.store.as_ref(),
             &request.instance_id,
@@ -667,7 +677,7 @@ impl Engine {
                                         "configuration_required",
                                         "测试镜像未冻结"
                                     ))?);
-                                let recipe: TestRecipe = serde_json::from_value(recipe)
+                                let recipe: VerificationRecipe = serde_json::from_value(recipe)
                                     .map_err(|e| err("invalid_params", e.to_string()))?;
                                 recipe.validate()?;
                                 let reporter = self

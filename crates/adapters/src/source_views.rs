@@ -272,7 +272,7 @@ fn pack_reference(state: &EngineeringState, value: &Value) -> Result<Option<Valu
             return Ok(Some(json!({"$source":"source_definition","ref":reference})));
         }
     }
-    // Task shape is recognized structurally — a task-source fingerprint plus a live
+    // Step shape is recognized structurally — a step-source fingerprint plus a live
     // workflow instance — never by a renderer string. Restore-equality remains the
     // correctness proof, so a forged shape simply fails to compress.
     if value["source"]["workflow_instance_id"].is_string()

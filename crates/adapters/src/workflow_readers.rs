@@ -427,9 +427,7 @@ fn materials(
     p: &Value,
 ) -> Result<Value> {
     if let Some(id) = optional(p, "output_id") {
-        let sql = format!(
-            "{SCOPE} SELECT d.id FROM documents d WHERE d.id=?3 AND d.project_id=?2"
-        );
+        let sql = format!("{SCOPE} SELECT d.id FROM documents d WHERE d.id=?3 AND d.project_id=?2");
         if let Some(id) = conn
             .query_row(&sql, params![owner, project, id], |r| r.get::<_, String>(0))
             .optional()

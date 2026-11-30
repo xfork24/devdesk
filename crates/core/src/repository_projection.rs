@@ -213,7 +213,7 @@ impl Observation {
                         && worktree.id == self.project
                         && worktree.project_id == self.project
                         && worktree.owner_id == self.project
-                        && worktree.kind == WorktreeKind::Mainline
+                        && worktree.kind == WorkspaceSlotKind::Mainline
                         && worktree.branch == *mainline
                         && worktree.base == *head
                         && worktree.operation_id == operation.id

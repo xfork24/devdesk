@@ -277,7 +277,7 @@ fn finite_dispatch_ignores_unrelated_history_and_never_guesses_legacy_actor() {
             [&id],
         )
         .unwrap();
-    connection.execute("INSERT INTO repository_operations(id,project_id,action,status,receipt,reason,revision) VALUES('legacy-operation',?1,?2,'prepared',NULL,'fixture without provenance',1)",params![PROJECT,json!({"kind":"create_worktree","owner":"legacy-owner","worktree_kind":"feature","base":"a".repeat(40)}).to_string()]).unwrap();
+    connection.execute("INSERT INTO repository_operations(id,project_id,action,status,receipt,reason,revision) VALUES('legacy-operation',?1,?2,'prepared',NULL,'fixture without provenance',1)",params![PROJECT,json!({"kind":"create_worktree","owner":"legacy-owner","worktree_kind":"primary","base":"a".repeat(40)}).to_string()]).unwrap();
     assert!(matches!(
         RepositoryDispatchContext::read(store.as_ref(), "legacy-operation"),
         Err(error) if error.code == "provenance_required"

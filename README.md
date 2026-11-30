@@ -45,24 +45,34 @@ can start with an empty dataset and serve non-browser clients over HTTP, JSON-RP
 
 ## Features in Depth
 
-### Four-layer architecture and dependencies
+### Kernel, engineering extension and Host
 
 | Layer | Responsibility |
 | :--- | :--- |
 | `crates/domain` | Pure business types, source contracts and validation — no I/O, no clock, no environment access. |
 | `crates/core` | Application flows, authorization, version checks and state transitions. Owns the port traits; adapters cannot advance domain state on their own. |
-| `crates/adapters` | Concrete external capability: SQLite stores, artifact files, Git, GitHub, Docker, harness protocols, credential backends. |
+| `crates/adapters` | Concrete external capability: SQLite stores, artifact files, Docker, harness protocols and credential backends. |
+| `crates/engineering` | Built-in engineering extension descriptors and tool semantics. |
+| `crates/engineering-adapters` | Git, GitHub, worktrees and project test runners. |
 | `crates/host` | The only binary. HTTP routing, session authentication, project scoping, domain epochs, background scheduling and port assembly. |
 
 ```mermaid
 flowchart TD
     H["devdesk-host<br/>HTTP, project routing, scheduler and assembly"]
-    A["devdesk-adapters<br/>SQLite, files, Git, Docker and harness protocols"]
+    A["devdesk-adapters<br/>SQLite, files, Docker and harness protocols"]
     C["devdesk-core<br/>Workflows, permissions, evidence and port traits"]
     D["devdesk-domain<br/>Types, configuration contracts and validation"]
     H --> A
     H --> C
     H --> D
+    H --> E[devdesk-engineering]
+    H --> EA[devdesk-engineering-adapters]
+    EA --> E
+    EA --> A
+    EA --> C
+    EA --> D
+    E --> C
+    E --> D
     A -->|Implements port traits| C
     A --> D
     C --> D
@@ -91,19 +101,21 @@ package requires the domain's workflows to stop executing and preserves project 
 
 ### Web SDK and shared React layout
 
-`web.react` API 2 loads a package's ES modules into the *same* React instance as the core
+`web.react` with `sdk: 1` loads a package's ES modules into the *same* React instance as the core
 workbench, so domain pages share the layout, the theme and the session. A contribution declares its
 inputs, its fields and the query that fills it. The SDK gives the page a `DomainContext` with the
 active epoch, current view and helpers for scoped queries, requests and event subscriptions.
-Frontend asset requests must match both the active package digest and the current epoch.
+Domains use `@devdesk/web-sdk` for layout and requests and declare the Web Core minor version in `kit` when they use `@devdesk/web-kit`. Asset requests must match the active package digest and epoch.
 
 The software-development package contributes three pages:
 
 | Contribution | Page | Filled by |
 | :--- | :--- | :--- |
-| `software-development.branches` | Branch queue | `query.feature_branches` |
+| `software-development.branches` | Branch queue | `query.domain.entities` |
 | `software-development.delivery` | Pull requests and diff | `query.workflow_materials` |
 | `software-development.engineering-settings` | Engineering settings | `query.repository` |
+
+The ecommerce-outbound package runs order placement, warehouse operations and delivery without a repository or engineering extension. The software-development package declares `engineering.git/1` and `engineering.tests/1`, and models Feature and Task as domain entities.
 
 ### Work items, workflow drivers and receipts
 
@@ -197,7 +209,7 @@ Changing the directory sets the location for new projects and can reconnect proj
 there. Existing projects keep their recorded locations until reattached.
 
 The current production layout is `single-host-domain-packages-v1`, the data profile marker is
-`devdesk-profile-runtime-v2`, and the SQLite baselines are global `24` and project `62`. Versioned
+`devdesk-profile-runtime-v2`, and the SQLite baselines are global `25` and project `64`. Versioned
 write commands carry a `command_id` and the versions of the objects they read. Core prepares a
 bounded read set and write set, the storage adapter checks those versions inside a short
 transaction and commits. Two people starting from Feature revision 5 produce revision 6 and a
@@ -242,8 +254,7 @@ complete engineering acceptance.
 Root manager orchestration currently requires Codex. DeepSeek Harness (DSH) supports regular
 sessions and step execution. The target of 100 active frontends is tracked in the
 [concurrency acceptance contract](docs/plans/single-host-concurrency/ACCEPTANCE.md) and awaits
-formal validation. Compatible project schemas 60 and 61 have an explicit migration command. To
-move from a monolithic installation, start v0.5 with a fresh dataset and retain the original data.
+formal validation. To upgrade from project schema 63 or older, archive the old data and start 0.6 with a fresh dataset. See the [storage instructions](docs/design/run-binary.md#数据与退出).
 
 ## Quick Start
 
@@ -277,6 +288,8 @@ On an empty domain the workbench offers the basic components, the global history
 | :--- | :--- |
 | `devdesk-core-host-0.6.0-<target>.tar.gz` | The Rust Host, the core configuration and runtime assets. Supports an empty domain and API-only operation. |
 | `devdesk-core-web-0.6.0.tar.gz` | The Web Core, the shared React layout and UI SDK, and the domain package schemas. |
+| `devdesk-domain-sdk-0.6.0.tar.gz` | Schemas, CLI, Host capability catalog, handler bootstrap, Web types and build configuration. |
+| `ecommerce-outbound-0.1.0.zip` | Order, warehouse and delivery workflows and workbench pages. |
 | `software-development-0.6.0.zip` | The software-development configuration, the Node.js runtime extension and the domain pages. |
 
 > The `core` in `devdesk-core-host` / `devdesk-core-web` means the **domain-agnostic core
@@ -331,7 +344,9 @@ Build each release artifact independently.
 ```bash
 ./scripts/release/package.sh host
 ./scripts/release/package.sh web
+./scripts/release/package.sh sdk
 ./scripts/release/package.sh software-development
+./scripts/release/package.sh ecommerce-outbound
 ```
 
 Output lands in `dist/`, each artifact accompanied by a `.sha256` file. The Host builds on its own,
@@ -554,7 +569,7 @@ also exposes its own native tools according to the session's permissions.
 | :--- | :--- |
 | Understand the system and its layers | [System overview](docs/design/overview.md) · [Layers and dependencies](docs/design/layers.md) · [Core concepts](docs/design/domain-model.md) |
 | Install, run and troubleshoot the Host | [Run guide](docs/design/run-binary.md) |
-| Build a domain package or another client | [Domain packages](docs/design/domain-packages.md) · [RPC reference](docs/design/reference/rpc.md) |
+| Build a domain package or another client | [Domain packages](docs/design/domain-packages.md) · [Kernel SDK](docs/design/kernel-sdk.md) · [Web SDK](docs/design/web-sdk.md) · [RPC reference](docs/design/reference/rpc.md) |
 | Configure agents, roles, models and permissions | [Configuration](docs/design/configuration.md) · [Permissions and credentials](docs/design/security.md) |
 | Follow a workflow from requirement to delivery | [Workflow](docs/design/workflow.md) · [Agent runtime](docs/design/agent-runtime.md) · [Engineering delivery](docs/design/engineering-delivery.md) |
 | Understand the client and tool surfaces | [Tools and interfaces](docs/design/interfaces.md) · [Tools and primitives](docs/design/reference/tools-and-primitives.md) |

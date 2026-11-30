@@ -25,8 +25,8 @@ impl CliGit {
         &self,
         project: &str,
         mainline: &str,
-    ) -> Result<ProjectTestDiscovery> {
-        let mut result = ProjectTestDiscovery::default();
+    ) -> Result<VerificationDiscovery> {
+        let mut result = VerificationDiscovery::default();
         let Some((repo, revision)) = self.registered_revision(project, mainline)? else {
             return Ok(result);
         };
@@ -101,12 +101,12 @@ impl CliGit {
     }
 }
 
-fn command(result: &mut ProjectTestDiscovery, file: &str, language: &str, argv: &[&str]) {
+fn command(result: &mut VerificationDiscovery, file: &str, language: &str, argv: &[&str]) {
     result.source = "repository".into();
     result.files = vec![file.into()];
     result.notes.clear();
     result.configuration.language = language.into();
-    result.configuration.regression = Some(TestRecipe {
+    result.configuration.regression = Some(VerificationRecipe {
         runner: TestRunner::Command,
         files: vec![file.into()],
         command: Some(TestCommand {
@@ -124,10 +124,10 @@ fn detect(
     manifests: &BTreeMap<String, String>,
     entries: &BTreeMap<String, String>,
     rust_tests: bool,
-    result: &mut ProjectTestDiscovery,
+    result: &mut VerificationDiscovery,
 ) -> Result<()> {
     if let Some(body) = manifests.get(".devdesk/tests.json") {
-        match serde_json::from_str::<ProjectTestConfiguration>(body).and_then(|configuration| {
+        match serde_json::from_str::<VerificationConfiguration>(body).and_then(|configuration| {
             configuration.validate().map_err(serde::de::Error::custom)?;
             Ok(configuration)
         }) {
@@ -240,7 +240,7 @@ fn detect(
             .cloned()
             .collect();
         if !files.is_empty() {
-            result.configuration.regression = Some(TestRecipe {
+            result.configuration.regression = Some(VerificationRecipe {
                 runner: TestRunner::PythonUnittest,
                 files: files.clone(),
                 image: String::new(),

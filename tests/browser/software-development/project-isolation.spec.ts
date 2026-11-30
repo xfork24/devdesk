@@ -45,16 +45,20 @@ test("两个前端独立显示项目仓库位置，刷新继续使用标签页 U
   );
   const [a, b] = projects.map((project) => project.id as string);
   await Promise.all(
-    [a, b].map(async (id, index) => {
-      const workspace = await rpc(page, "query.workspace", { project_id: id });
-      await rpc(page, "project.update", {
-        project_id: id,
-        command_id: crypto.randomUUID(),
-        target: id,
-        expected_revision: workspace.active_project.revision,
-        payload: { workspace: paths[index] },
-      });
-    }),
+    [a, b].map((id, index) =>
+      expect(async () => {
+        const workspace = await rpc(page, "query.workspace", {
+          project_id: id,
+        });
+        await rpc(page, "project.update", {
+          project_id: id,
+          command_id: crypto.randomUUID(),
+          target: id,
+          expected_revision: workspace.active_project.revision,
+          payload: { workspace: paths[index] },
+        });
+      }).toPass({ timeout: 5_000 }),
+    ),
   );
   const other = await browser.newContext();
   const opens: string[] = [];

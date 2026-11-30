@@ -5,7 +5,11 @@ use rusqlite::OpenFlags;
 use std::{collections::BTreeSet, io::Read};
 
 impl CliGit {
-    pub(super) fn pending_work_state(&self, c: &GitContext, revision: &str) -> Result<Value> {
+    pub(super) fn pending_work_state(
+        &self,
+        c: &RepositoryContext,
+        revision: &str,
+    ) -> Result<Value> {
         let repo = self.context(c)?;
         let path = Path::new(&c.source.worktree);
         self.verify_worktree(&repo, path, &c.source.branch)?;
@@ -111,7 +115,7 @@ impl CliGit {
 
     pub(super) fn native_workspace_continuation(
         &self,
-        c: &GitContext,
+        c: &RepositoryContext,
         revision: &str,
     ) -> Result<bool> {
         let database = self.project(&c.project)?.join("engineering.sqlite3");

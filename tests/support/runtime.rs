@@ -38,16 +38,17 @@ impl ports::Harness for IdleHarness {
 }
 struct UnavailableGit;
 impl ports::Git for UnavailableGit {
-    fn candidate(&self, _: &GitContext, _: &str, _: &str, _: &str) -> Result<String> {
+    fn candidate(&self, _: &RepositoryContext, _: &str, _: &str, _: &str) -> Result<String> {
         Err(err("fixture_unavailable", "No candidate fixture supplied"))
     }
-    fn advance(&self, _: &GitContext, _: &str, _: &str, _: &str, _: &str) -> Result<String> {
+    fn advance(&self, _: &RepositoryContext, _: &str, _: &str, _: &str, _: &str) -> Result<String> {
         Err(err("fixture_unavailable", "No advance fixture supplied"))
     }
 }
 struct UnavailableTests;
 impl ports::Tests for UnavailableTests {}
 pub fn adapters() -> ports::ExecutionAdapters {
+    devdesk_engineering::register();
     ports::ExecutionAdapters {
         harness: Arc::new(IdleHarness),
         git: Arc::new(UnavailableGit),

@@ -676,10 +676,8 @@ fn execution_workspace_pages_native_facts_and_excludes_unrelated_history() {
         "f-000",
         data("f-000", None),
     );
-    let request = ExecutionWorkspaceQuery::parse(
-        &json!({"project_id":PROJECT,"limit":50}),
-    )
-    .unwrap();
+    let request =
+        ExecutionWorkspaceQuery::parse(&json!({"project_id":PROJECT,"limit":50})).unwrap();
     let trace = performance::Trace::start();
     let first = store.execution_workspace(&request).unwrap();
     let trace = trace.finish();
@@ -701,10 +699,11 @@ fn execution_workspace_pages_native_facts_and_excludes_unrelated_history() {
         .unwrap();
     assert_eq!(page1.records.len(), 50);
     assert!(page1.more);
-    let last_id = serde_json::from_str::<Value>(&page1.records.last().unwrap().payload).unwrap()["id"]
-        .as_str()
-        .unwrap()
-        .to_owned();
+    let last_id =
+        serde_json::from_str::<Value>(&page1.records.last().unwrap().payload).unwrap()["id"]
+            .as_str()
+            .unwrap()
+            .to_owned();
     let page2 = store
         .domain_entity_page(&devdesk_core::read_models::DomainEntityQuery {
             types: vec!["software-development.feature:1".into()],
@@ -714,7 +713,8 @@ fn execution_workspace_pages_native_facts_and_excludes_unrelated_history() {
         .unwrap();
     assert_eq!(page2.records.len(), 50);
     assert!(page2.more);
-    let last_id_2 = serde_json::from_str::<Value>(&page2.records.last().unwrap().payload).unwrap()["id"]
+    let last_id_2 = serde_json::from_str::<Value>(&page2.records.last().unwrap().payload).unwrap()
+        ["id"]
         .as_str()
         .unwrap()
         .to_owned();
@@ -874,7 +874,7 @@ fn exact_control_reads_do_not_restore_an_unrelated_plan_and_expose_original_pr_c
         "publish-execution",
         json!({"handler":"git.publish","issuer":"kernel_platform","root_instance_id":"root","status":"dispatched","effect_id":"effect","request":{"execution_id":"publish-execution","instance_id":"root","project_id":PROJECT,"arguments":{"candidate":{"revision":"candidate"}}}}),
     );
-    let request = devdesk_domain::PullRequestRequest {
+    let request = devdesk_domain::ChangeRequestParams {
         repository: "fixture/repo".into(),
         project: PROJECT.into(),
         merge: "physical".into(),
@@ -892,7 +892,7 @@ fn exact_control_reads_do_not_restore_an_unrelated_plan_and_expose_original_pr_c
         stage,
         "platform_publish_stage",
         "effect",
-        json!({"issuer":"kernel_platform","action":{"PullRequest":request}}),
+        json!({"issuer":"kernel_platform","action":{"PublishChange":request}}),
     );
     let receipt = json!({"repository":"fixture/repo","number":7,"url":"https://example.test/7","head":"candidate","base":"parent","head_branch":"candidate-branch","base_branch":"main","merged":false,"merge_commit":null,"marker":request.marker()});
     record(

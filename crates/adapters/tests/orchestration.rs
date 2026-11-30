@@ -2018,7 +2018,7 @@ fn a_controller_does_not_inherit_a_live_owners_code_view() {
                 id: id(),
                 project_id: project.clone(),
                 owner_id: project.clone(),
-                kind: WorktreeKind::Mainline,
+                kind: WorkspaceSlotKind::Mainline,
                 branch: "main".into(),
                 path,
                 base: base.clone(),
@@ -2029,12 +2029,12 @@ fn a_controller_does_not_inherit_a_live_owners_code_view() {
                 project_id: project.clone(),
                 action: RepositoryAction::CreateWorktree {
                     owner: project.clone(),
-                    worktree_kind: WorktreeKind::Mainline,
+                    worktree_kind: WorkspaceSlotKind::Mainline,
                     base: base.clone(),
                     branch: None,
                 },
                 status: RepositoryOperationStatus::Completed,
-                receipt: Some(RepositoryReceipt::Worktree {
+                receipt: Some(RepositoryReceipt::WorkspaceSlot {
                     worktree: worktree.clone(),
                 }),
                 reason: "Explicit Git-context fixture".into(),
@@ -5713,7 +5713,13 @@ fn one_root_schedules_three_bound_entities_with_concurrency_and_human_gate() {
         .as_str()
         .unwrap()
         .to_owned();
-    cmd(&e, "workflow.step.dispatch", Some(&root), json!({"step":"members"})).unwrap();
+    cmd(
+        &e,
+        "workflow.step.dispatch",
+        Some(&root),
+        json!({"step":"members"}),
+    )
+    .unwrap();
     e.evaluate_workflows().unwrap();
     let state = e.store.snapshot().unwrap();
     let children: Vec<_> = members_ids
@@ -5753,7 +5759,10 @@ fn one_root_schedules_three_bound_entities_with_concurrency_and_human_gate() {
         }
     }
     let view = runtime(&e, &children[0]);
-    assert_eq!(view["runtime"]["steps"][0]["status"], "waiting_confirmation");
+    assert_eq!(
+        view["runtime"]["steps"][0]["status"],
+        "waiting_confirmation"
+    );
     let inbox = e.workflow_driver_query(&json!({"id":root})).unwrap();
     assert!(
         inbox["approvals"]

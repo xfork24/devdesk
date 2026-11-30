@@ -250,12 +250,8 @@ fn active_frontend_server() {
                 }
             }
             if real_runtime && project_count == 10 {
-                let writer = seed_feature_entity(
-                    &engine,
-                    &project,
-                    "Independent D2 load targets",
-                    None,
-                );
+                let writer =
+                    seed_feature_entity(&engine, &project, "Independent D2 load targets", None);
                 d2_contexts.push(seed_contexts(&engine, &project, &writer["id"], 10));
             }
             if scale > 0 {

@@ -25,7 +25,7 @@ pub struct ConfiguredWorkflowPlan {
 }
 
 impl Engine {
-    pub fn discover_project_tests(&self) -> Result<ProjectTestDiscovery> {
+    pub fn discover_project_tests(&self) -> Result<VerificationDiscovery> {
         let project = self.store.project_metadata()?;
         let mainline = project
             .workspace_definition
@@ -363,7 +363,7 @@ impl Engine {
                     None => json!(self.discover_project_tests()?.configuration),
                 };
                 let test_configuration =
-                    serde_json::from_value::<ProjectTestConfiguration>(test_configuration)
+                    serde_json::from_value::<VerificationConfiguration>(test_configuration)
                         .map_err(|e| err("invalid_params", e.to_string()))?;
                 test_configuration.validate()?;
                 let row = record(

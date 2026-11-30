@@ -173,6 +173,14 @@ test("在工作总览展开分支并选择 Feature，在执行工作台显式启
       role_agent_bindings: {},
     },
   };
+  const projectConfiguration = {
+    type: "project_configuration",
+    version: 1,
+    data: {
+      workflow_ref: "software-development.workflow-feature-development:6",
+      orchestration: { mode: "manual" },
+    },
+  };
   let submitted: any;
   const branchReads: any[] = [];
   await page.route("**/capabilities", (route) =>
@@ -194,7 +202,7 @@ test("在工作总览展开分支并选择 Feature，在执行工作台显式启
           total_projects: 1,
           repository_ready: true,
           configuration_ready: true,
-          configurations: [configuration],
+          configurations: [configuration, projectConfiguration],
           summary: {},
           definitions: [],
           harnesses: [],
@@ -210,12 +218,14 @@ test("在工作总览展开分支并选择 Feature，在执行工作台显式启
           },
         };
         break;
-      case "query.feature_branches":
+      case "query.domain.invoke":
+        if (call.params.handler !== "software-development.branches.list")
+          return route.fallback();
         branchReads.push(call.params);
         result = {
-          feature_branch: `devdesk/features/${call.params.feature_id}`,
+          feature_branch: `devdesk/features/${call.params.input.feature_id}`,
           candidate:
-            call.params.feature_id === delivered.id
+            call.params.input.feature_id === delivered.id
               ? {
                   branch: "devdesk/candidates/published",
                   status: "completed",
@@ -223,7 +233,7 @@ test("在工作总览展开分支并选择 Feature，在执行工作台显式启
                 }
               : null,
           tasks:
-            call.params.feature_id === delivered.id
+            call.params.input.feature_id === delivered.id
               ? [
                   {
                     id: "published-task",
@@ -252,7 +262,7 @@ test("在工作总览展开分支并选择 Feature，在执行工作台显式启
       case "query.workflow_requirements":
         result = { roles: [] };
         break;
-      case "workflow.start":
+      case "domain.workflow.start":
         submitted = call.params;
         return route.fulfill({
           json: {
@@ -290,7 +300,7 @@ test("在工作总览展开分支并选择 Feature，在执行工作台显式启
   );
   expect(branchReads[0]).toMatchObject({
     project_id: project.id,
-    feature_id: delivered.id,
+    input: { feature_id: delivered.id, task_offset: 0 },
   });
   await expect(queue.getByText("实现交付功能")).toHaveCount(0);
   await queue
@@ -373,9 +383,10 @@ test("在工作总览展开分支并选择 Feature，在执行工作台显式启
     .poll(() => submitted)
     .toMatchObject({
       project_id: project.id,
-      target: feature.id,
+      entity_id: feature.id,
       expected_revision: feature.revision,
-      payload: {},
+      workflow_ref: projectConfiguration.data.workflow_ref,
+      mode: "manual",
     });
   await expect(start.getByText(/已捕获启动请求/)).toBeVisible();
 });
@@ -402,7 +413,7 @@ test("总览统计重置筛选并直接打开匹配的 Feature", async ({ page }
   };
   const shortcuts: {
     project_id: string;
-    work_filter: string;
+    types: string[];
     limit: number;
   }[] = [];
   await page.route("**/capabilities", (route) =>
@@ -410,12 +421,39 @@ test("总览统计重置筛选并直接打开匹配的 Feature", async ({ page }
   );
   await page.route("**/rpc", async (route) => {
     const call = route.request().postDataJSON();
+    if (call.method === "query.domain.entities") {
+      const { after, types } = call.params;
+      if (types.length === 1) shortcuts.push(call.params);
+      const rows = after ? features.slice(2) : features.slice(0, 2);
+      const records = rows.map((feature) => ({
+        id: feature.id,
+        project_id: project.id,
+        type_ref: "software-development.feature:1",
+        data: { title: feature.title },
+        revision: feature.revision,
+        workflow: {
+          active: matches.running.includes(feature),
+          last: {
+            status: "running",
+            waiting_confirmation:
+              matches.waiting_confirmation.includes(feature),
+            blocked: matches.blocked.includes(feature),
+          },
+        },
+      }));
+      return route.fulfill({
+        json: {
+          jsonrpc: "2.0",
+          id: call.id,
+          result: { records, next_after: after ? null : features[1].id },
+        },
+      });
+    }
     if (!["query.workspace", "query.execution_workspace"].includes(call.method))
       return route.fallback();
     const { work_filter, feature_id, limit } = call.params;
     const rows = matches[work_filter] ?? features;
     const active = features.find((feature) => feature.id === feature_id);
-    if (limit === 1) shortcuts.push(call.params);
     await route.fulfill({
       json: {
         jsonrpc: "2.0",
@@ -477,10 +515,10 @@ test("总览统计重置筛选并直接打开匹配的 Feature", async ({ page }
   }
   await page.screenshot({ path: info.outputPath("overview-statistics.png") });
 
-  for (const [label, filter, id] of [
-    ["等待人确认", "waiting_confirmation", "review"],
-    ["运行中", "running", "recent"],
-    ["需要处理", "blocked", "blocked"],
+  for (const [label, id] of [
+    ["等待人确认", "review"],
+    ["运行中", "recent"],
+    ["需要处理", "blocked"],
   ]) {
     await metrics.getByRole("button", { name: new RegExp(label) }).click();
     await expect
@@ -498,8 +536,9 @@ test("总览统计重置筛选并直接打开匹配的 Feature", async ({ page }
     ).toHaveCount(0);
     expect(shortcuts.at(-1)).toMatchObject({
       project_id: project.id,
-      work_filter: filter,
-      limit: 1,
+      types: ["software-development.feature:1"],
+      limit: 100,
+      after: "review",
     });
     await page.goBack();
     await expect(metrics).toBeVisible();

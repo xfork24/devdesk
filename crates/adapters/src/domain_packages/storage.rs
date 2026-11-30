@@ -540,6 +540,7 @@ mod tests {
 
     #[test]
     fn obsolete_removed_root_is_forgotten_and_a_backup_can_be_reattached() {
+        devdesk_engineering::register();
         let temp = tempfile::tempdir().unwrap();
         let global = crate::GlobalStore::open(temp.path()).unwrap();
         let host = PathBuf::from(global.root());
@@ -685,6 +686,7 @@ mod tests {
 
     #[test]
     fn missing_configured_directory_deactivates_package_without_any_projects() {
+        devdesk_engineering::register();
         crate::factory_bundle::initialize().unwrap();
         let temp = tempfile::tempdir().unwrap();
         let host = temp.path().canonicalize().unwrap();

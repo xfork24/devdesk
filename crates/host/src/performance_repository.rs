@@ -62,7 +62,7 @@ pub(super) fn seed(workspace: &Arc<HostWorkspace>, root: &Path, project: &str) {
                 id: work.owner.clone(),
                 owner_id: work.owner.clone(),
                 project_id: project.to_owned(),
-                kind: WorktreeKind::Mainline,
+                kind: WorkspaceSlotKind::Mainline,
                 branch: work.branch.clone(),
                 path: work.path.clone(),
                 base: base.clone(),
@@ -73,12 +73,12 @@ pub(super) fn seed(workspace: &Arc<HostWorkspace>, root: &Path, project: &str) {
                 project_id: project.to_owned(),
                 action: RepositoryAction::CreateWorktree {
                     owner: work.owner.clone(),
-                    worktree_kind: WorktreeKind::Mainline,
+                    worktree_kind: WorkspaceSlotKind::Mainline,
                     base: base.clone(),
                     branch: None,
                 },
                 status: RepositoryOperationStatus::Completed,
-                receipt: Some(RepositoryReceipt::Worktree {
+                receipt: Some(RepositoryReceipt::WorkspaceSlot {
                     worktree: wt.clone(),
                 }),
                 reason: String::new(),

@@ -65,40 +65,40 @@ impl GitHubPullRequests {
         policy.compatible = policy.blocked_reasons.is_empty();
         Ok(policy)
     }
-    pub(crate) fn observe_delivery_target(&self, context: &GitContext) -> Result<Value> {
+    pub(crate) fn observe_delivery_target(&self, context: &RepositoryContext) -> Result<Value> {
         self.with_delivery(|client| {
             client.delivery_target(&context.workspace.repository, &context.target.branch)
         })
     }
     pub(crate) fn delivery_ensure(
         &self,
-        request: &PullRequestRequest,
+        request: &ChangeRequestParams,
         inspect: bool,
-        creation: Option<&PullRequestCreation>,
-    ) -> Result<Option<PullRequestReceipt>> {
+        creation: Option<&ChangeRequestCreation>,
+    ) -> Result<Option<ChangeRequestReceipt>> {
         self.with_delivery(|client| client.delivery_ensure(request, inspect, creation))
     }
     pub(crate) fn observe_delivery_candidate(
         &self,
-        request: &PullRequestRequest,
-    ) -> Result<Option<PullRequestMergeCandidate>> {
+        request: &ChangeRequestParams,
+    ) -> Result<Option<ChangeRequestMergeCandidate>> {
         self.with_delivery(|client| client.delivery_candidate(request))
     }
     pub(crate) fn delivery_report_status(
         &self,
-        request: &PullRequestMergeRequest,
+        request: &ChangeRequestMergeRequest,
         inspect: bool,
     ) -> Result<Option<Value>> {
         self.with_delivery(|client| client.delivery_report_status(request, inspect))
     }
-    pub(crate) fn delivery_ready(&self, request: &PullRequestMergeRequest) -> Result<bool> {
+    pub(crate) fn delivery_ready(&self, request: &ChangeRequestMergeRequest) -> Result<bool> {
         self.with_delivery(|client| client.delivery_ready(request))
     }
     pub(crate) fn delivery_merge(
         &self,
-        request: &PullRequestMergeRequest,
+        request: &ChangeRequestMergeRequest,
         inspect: bool,
-    ) -> Result<Option<PullRequestReceipt>> {
+    ) -> Result<Option<ChangeRequestReceipt>> {
         self.with_delivery(|client| client.delivery_merge(request, inspect))
     }
     fn with_delivery<T>(
@@ -119,7 +119,11 @@ impl DeliveryClient<'_> {
     fn delivery_api(&self, method: &str, endpoint: &str, input: Option<Value>) -> Result<Value> {
         (self.api)(method, endpoint, input)
     }
-    fn receipt(&self, request: &PullRequestRequest, value: &Value) -> Result<PullRequestReceipt> {
+    fn receipt(
+        &self,
+        request: &ChangeRequestParams,
+        value: &Value,
+    ) -> Result<ChangeRequestReceipt> {
         GitHubPullRequests::receipt(request, value)
     }
     fn delivery_target(&self, repository: &str, branch: &str) -> Result<Value> {
@@ -133,7 +137,7 @@ impl DeliveryClient<'_> {
 
     fn advance_unprotected_target(
         &self,
-        request: &PullRequestRequest,
+        request: &ChangeRequestParams,
         revision: &str,
     ) -> Result<()> {
         let repository =
@@ -178,7 +182,7 @@ impl DeliveryClient<'_> {
         )?;
         Ok(())
     }
-    fn delivery_request(&self, r: &PullRequestRequest) -> Result<()> {
+    fn delivery_request(&self, r: &ChangeRequestParams) -> Result<()> {
         require(
             uuid::Uuid::parse_str(&r.project).is_ok()
                 && uuid::Uuid::parse_str(&r.merge).is_ok()
@@ -221,8 +225,8 @@ impl DeliveryClient<'_> {
     }
     fn delivery_candidate(
         &self,
-        request: &PullRequestRequest,
-    ) -> Result<Option<PullRequestMergeCandidate>> {
+        request: &ChangeRequestParams,
+    ) -> Result<Option<ChangeRequestMergeCandidate>> {
         self.delivery_request(request)?;
         let row = self.delivery_pr(request)?;
         self.receipt(request, &row)?;
@@ -265,14 +269,14 @@ impl DeliveryClient<'_> {
                 .all(|sha| sha.len() == 40 && sha.bytes().all(|c| c.is_ascii_hexdigit())),
             "PR 试合并对象无效",
         )?;
-        Ok(Some(PullRequestMergeCandidate {
+        Ok(Some(ChangeRequestMergeCandidate {
             revision: revision.into(),
             tree: tree.into(),
             source_revision: request.candidate.clone(),
             target_revision: request.expected_target.clone(),
         }))
     }
-    fn validate_merge_candidate(&self, request: &PullRequestMergeRequest) -> Result<()> {
+    fn validate_merge_candidate(&self, request: &ChangeRequestMergeRequest) -> Result<()> {
         if let Some(revision) = &request.merge_revision {
             require(
                 revision.len() == 40 && revision.bytes().all(|c| c.is_ascii_hexdigit()),
@@ -299,7 +303,7 @@ impl DeliveryClient<'_> {
         }
         Ok(())
     }
-    fn delivery_pr(&self, r: &PullRequestRequest) -> Result<Value> {
+    fn delivery_pr(&self, r: &ChangeRequestParams) -> Result<Value> {
         let number = r
             .number
             .ok_or_else(|| err("blocked", "交付 PR 缺少 number"))?;
@@ -309,7 +313,7 @@ impl DeliveryClient<'_> {
             None,
         )
     }
-    fn delivery_target_head(&self, r: &PullRequestRequest) -> Result<String> {
+    fn delivery_target_head(&self, r: &ChangeRequestParams) -> Result<String> {
         // PR.base.sha can remain the creation snapshot while the branch moves.
         // Read the actual branch. Unprotected targets additionally compare
         // beforeOid on the server; protected targets retain their merge rules.
@@ -333,10 +337,10 @@ impl DeliveryClient<'_> {
     }
     pub(crate) fn delivery_ensure(
         &self,
-        r: &PullRequestRequest,
+        r: &ChangeRequestParams,
         inspect: bool,
-        creation: Option<&PullRequestCreation>,
-    ) -> Result<Option<PullRequestReceipt>> {
+        creation: Option<&ChangeRequestCreation>,
+    ) -> Result<Option<ChangeRequestReceipt>> {
         self.delivery_request(r)?;
         if let Some(creation) = creation {
             creation.validate(r)?;
@@ -426,7 +430,7 @@ impl DeliveryClient<'_> {
     }
     pub(crate) fn delivery_report_status(
         &self,
-        r: &PullRequestMergeRequest,
+        r: &ChangeRequestMergeRequest,
         inspect: bool,
     ) -> Result<Option<Value>> {
         self.delivery_request(&r.request)?;
@@ -469,7 +473,7 @@ impl DeliveryClient<'_> {
         )
         .map(Some)
     }
-    pub(crate) fn delivery_ready(&self, r: &PullRequestMergeRequest) -> Result<bool> {
+    pub(crate) fn delivery_ready(&self, r: &ChangeRequestMergeRequest) -> Result<bool> {
         self.delivery_request(&r.request)?;
         self.validate_merge_candidate(r)?;
         let row = self.delivery_pr(&r.request)?;
@@ -487,9 +491,9 @@ impl DeliveryClient<'_> {
     }
     pub(crate) fn delivery_merge(
         &self,
-        r: &PullRequestMergeRequest,
+        r: &ChangeRequestMergeRequest,
         inspect: bool,
-    ) -> Result<Option<PullRequestReceipt>> {
+    ) -> Result<Option<ChangeRequestReceipt>> {
         self.delivery_request(&r.request)?;
         self.validate_merge_candidate(r)?;
         let mut row = self.delivery_pr(&r.request)?;
@@ -594,9 +598,9 @@ impl DeliveryClient<'_> {
 mod tests {
     use super::*;
     use std::cell::{Cell, RefCell};
-    fn request() -> PullRequestRequest {
+    fn request() -> ChangeRequestParams {
         let merge = uuid::Uuid::new_v4().to_string();
-        PullRequestRequest {
+        ChangeRequestParams {
             repository: "owner/repo".into(),
             project: uuid::Uuid::new_v4().to_string(),
             head_branch: format!("devdesk/candidates/{merge}"),
@@ -608,10 +612,10 @@ mod tests {
             projection: None,
         }
     }
-    fn pr(request: &PullRequestRequest, merged: bool, state: &str) -> Value {
+    fn pr(request: &ChangeRequestParams, merged: bool, state: &str) -> Value {
         json!({"number":7,"html_url":"https://github.com/owner/repo/pull/7","body":request.marker(),"head":{"repo":{"full_name":request.repository},"ref":request.head_branch,"sha":request.candidate},"base":{"repo":{"full_name":request.repository},"ref":request.base_branch,"sha":request.expected_target},"merged":merged,"merge_commit_sha":if merged {Some(request.candidate.clone())} else {None},"mergeable":true,"mergeable_state":state})
     }
-    fn candidate(request: &PullRequestRequest) -> Value {
+    fn candidate(request: &ChangeRequestParams) -> Value {
         json!({"parents":[{"sha":request.expected_target}],"tree":{"sha":"tested-tree"}})
     }
     #[test]
@@ -622,7 +626,7 @@ mod tests {
             request.head_branch = format!("devdesk/features/{}", uuid::Uuid::new_v4());
             let exists = Cell::new(false);
             let writes = RefCell::new(Vec::new());
-            let creation = PullRequestCreation {
+            let creation = ChangeRequestCreation {
                 title: "Packaged delivery".into(),
                 body: format!("{}\n\nFrozen candidate", request.marker()),
                 head: request.head_branch.clone(),
@@ -718,7 +722,7 @@ mod tests {
             _ => panic!("gate must prevent {method} {endpoint}"),
         };
         let client = DeliveryClient { api: &api };
-        let merge = PullRequestMergeRequest {
+        let merge = ChangeRequestMergeRequest {
             request: request.clone(),
             tree: "tested-tree".into(),
             merge_revision: None,
@@ -756,7 +760,7 @@ mod tests {
             _ => panic!("unexpected request {method} {endpoint}"),
         };
         let client = DeliveryClient { api: &api };
-        let merge = PullRequestMergeRequest {
+        let merge = ChangeRequestMergeRequest {
             request: request.clone(),
             tree: "tested-tree".into(),
             merge_revision: None,
@@ -797,7 +801,7 @@ mod tests {
             _ => panic!("must not bypass a protected merge using {method} {endpoint}"),
         };
         let client = DeliveryClient { api: &api };
-        let merge = PullRequestMergeRequest {
+        let merge = ChangeRequestMergeRequest {
             request: request.clone(),
             tree: "tested-tree".into(),
             merge_revision: None,
@@ -830,7 +834,7 @@ mod tests {
             _ => panic!("unexpected request {method} {endpoint}"),
         };
         let client = DeliveryClient { api: &api };
-        let merge = PullRequestMergeRequest {
+        let merge = ChangeRequestMergeRequest {
             request: request.clone(),
             tree: "tested-tree".into(),
             merge_revision: None,
@@ -855,7 +859,7 @@ mod tests {
             _ => panic!("lost receipt must not write: {method} {endpoint}"),
         };
         let client = DeliveryClient { api: &api };
-        let merge = PullRequestMergeRequest {
+        let merge = ChangeRequestMergeRequest {
             request: request.clone(),
             tree: "tested-tree".into(),
             merge_revision: None,
@@ -904,7 +908,7 @@ mod tests {
             _ => panic!("must preserve repository policy: {method} {endpoint}"),
         };
         let client = DeliveryClient { api: &api };
-        let merge = PullRequestMergeRequest {
+        let merge = ChangeRequestMergeRequest {
             request: request.clone(),
             tree: "tested-tree".into(),
             merge_revision: None,
@@ -1027,7 +1031,7 @@ mod tests {
             ),
         };
         let client = DeliveryClient { api: &api };
-        let merge = PullRequestMergeRequest {
+        let merge = ChangeRequestMergeRequest {
             request: request.clone(),
             tree: tree.clone(),
             merge_revision: Some(candidate_sha.clone()),
@@ -1133,7 +1137,7 @@ mod tests {
                 ),
                 _ => panic!("changed evidence cannot authorize {method} {endpoint}"),
             };
-            let merge = PullRequestMergeRequest {
+            let merge = ChangeRequestMergeRequest {
                 request: request.clone(),
                 tree: "d".repeat(40),
                 merge_revision: Some(revision.clone()),
