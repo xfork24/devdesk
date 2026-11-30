@@ -61,7 +61,7 @@ python3 tests/entrypoints/pi_harness.py --binary target/debug/devdesk-host \
 
 ## macOS 验证结果
 
-2026-11-28。分支起点 `7aad459d`，macOS 26.7.3 arm64，Docker context `desktop-linux`，服务端 `linux/arm64` 29.9.3。模型、MCP 令牌、工作目录和数据集均为本轮夹具。验收结果见[macOS G0 与 Pi 升级证据](../arch-independency/review-evidence/harness-g0-macos/)。
+2026-11-28。分支起点 `7aad459d`，macOS 26.7.3 arm64，Docker context `desktop-linux`，服务端 `linux/arm64` 29.9.3。模型、MCP 令牌、工作目录和数据集均为本轮夹具。
 
 ### 批次 A 与发布制品
 
@@ -79,9 +79,9 @@ python3 tests/entrypoints/pi_harness.py --binary target/debug/devdesk-host \
 | mcode 0.7.9 | arm64 实测 npm 11.16.0 安装白名单、原生 SQLite、断网握手、三次成功、失败、取消、恢复及 4 次 `mcp__g0__fixture_echo` 回执。私有 Hook 确认 `SessionStart` 和 `PreToolUse` 并拦下测试写入。 | 默认可执行项目 MCP。只读覆盖 `.minimax` 和 `.mcp.json` 的独立测试通过，DevDesk 容器接线及跨轮次请求归属仍待验。 |
 | ZCode 3.18.2-48 / 0.17.1 | Linux arm64 Node bundle 断网建会话。完整 manual model 规则及 `modelSelection.options.reasoningLevel` 使个人 BYOK 在 `host` 模式进入 Registry。`session/send` 即时返回 `accepted: true`。三次完成、模型失败、`session/stop` 取消和重启恢复均取得终态。4 次 `mcp__g0__fixture_echo` 的 HTTP `_meta.turn_id` 与协议轮次一致。 | 当时尚待验证宿主账号请求头和冻结策略。实际随包包含四个文档插件，运行时投放了对应工具。固定包许可文件的复核结果见下文。 |
 
-OpenCode 的真实工具名和时序见 [OpenCode HTTP 审计](../arch-independency/review-evidence/harness-g0-macos/opencode-p0-final/http-audit.json)。超时后的旧令牌重放由探针在恢复轮次中发送，收到 HTTP 401，新令牌下真实 CLI 完成往返。这验证了分代令牌的可行性。DevDesk 还需要工作轮次内的令牌生命周期、队列唤醒、core 审计及写操作超时核对。[mcode 协议结果](../arch-independency/review-evidence/harness-g0-macos/mcode-p0-r6/)和[保护挂载结果](../arch-independency/review-evidence/harness-g0-macos/mcode-p0-masked/) 分别保留项目 MCP 执行和保护挂载的证据。
+OpenCode 的 HTTP 审计记录了真实工具名与请求时序。探针在恢复轮次中重放超时后的旧令牌，收到 HTTP 401。真实 CLI 使用新令牌完成往返。这验证了分代令牌的可行性。该阶段仍需在 DevDesk 验证工作轮次内的令牌生命周期、队列唤醒、core 审计及写操作超时核对。mcode 的两轮探针分别验证了项目 MCP 执行和保护挂载。
 
-ZCode 证据在 [ZCode 轮次与 HTTP 审计](../arch-independency/review-evidence/harness-g0-macos/zcode-p0-terminal/)。取消终态是 `turn.completed` 且 `resultType: "cancelled"`。[固定包版本锁](../arch-independency/review-evidence/harness-g0-macos/zcode-runtime.lock.json)记录 appVersion `3.18.2`、SHA-512 `awE4sRAH1TPBhvLGWoFJxhn5PyL0Ji4kfMf3+YW/w1BvGWJaE4biHaBg7QR/UZNXYPtYPvsuYTdyYgYyFgyMsw==`。这些行为基于该私有协议的固定版本实测。再分发核对来源为 npm 包内 `docs/THIRD_PARTY_CONTENT.md` 及 `vendor/packages/` 的四份技能许可证。
+ZCode 的 G0 探针记录取消终态为 `turn.completed`，`resultType` 为 `"cancelled"`。固定包版本锁记录 appVersion `3.18.2`、SHA-512 `awE4sRAH1TPBhvLGWoFJxhn5PyL0Ji4kfMf3+YW/w1BvGWJaE4biHaBg7QR/UZNXYPtYPvsuYTdyYgYyFgyMsw==`。这些行为基于该私有协议的固定版本实测。再分发核对来源为 npm 包内 `docs/THIRD_PARTY_CONTENT.md` 及 `vendor/packages/` 的四份技能许可证。
 
 Docker Desktop 的 16 GiB 虚拟盘在早期并行构建时耗尽。清理本轮失败构建生成的缓存后，Pi 用正常 `runtime.prepare` 完成构建。批次 B 的 arm64 实跑使用已核验的 OpenCode 二进制和容器内安装的 npm 包，由只读挂载提供。OpenCode 公共 GitHub 下载配方的完整镜像导出仍需复验。原有容器和本地镜像均保留。
 
@@ -117,11 +117,11 @@ Docker Desktop 的 16 GiB 虚拟盘在早期并行构建时耗尽。清理本轮
 - `host` 模式下，在断网容器为固定目录中的智谱订阅模型发送账号配置。用受支持的 `reasoningLevel: "high"` 派发后，收到 `interaction/requestProviderRuntimeHeaders`，含 `providerId`、`sessionId`、`turnId` 及 `reason: "model-request"`。返回 `headersApplied: false` 后，运行时结算同轮 `turn.failed` 并保留宿主错误。返回格式正确的夹具认证后，运行时进入模型请求并按网络错误结算。这是智谱内置账号回调的夹具验证。MiniMax M Plan 的 API Key 另有真实工作流回执。
 - 原始 npm tarball 的 SHA-256 为 `5908564a9f1529258ff3e4bb0c444b9ee9e1e65814c452bf48fe318002b03501`。包内 `docs/THIRD_PARTY_CONTENT.md` 将文档、PDF、演示文稿和表格技能描述为非商业使用，商业使用要求书面许可。同一 tarball 中四个 `vendor/packages/*/skills/*/LICENSE.txt` 均为字节相同的 Apache-2.0 文本，SHA-256 为 `ea44298d818719ddb3da9b8d56a0cc507e5dab0f4afea57a2da619cd0644d0c5`。公开上游源码许可证也有独立适用范围。预构建镜像的再分发延期，待核对该二进制制品和四个插件的许可及声明要求。[固定版本第三方声明](https://github.com/kingsword09/zcode-cli/blob/v3.18.2-48/docs/THIRD_PARTY_CONTENT.md)
 
-批次 B 的证据包括最终签名 Host 的 OpenCode 和 mcode 工作流、模型审计与工具回执，旧数据副本和 Pi 后继结果，以及 ZCode G0 协议和审计。[OpenCode](../arch-independency/review-evidence/harness-batch-b/opencode-release-accepted/) · [mcode](../arch-independency/review-evidence/harness-batch-b/mcode-final/) · [v25 副本](../arch-independency/review-evidence/harness-batch-b/v25-copy-fixed/result.json) · [ZCode](../arch-independency/review-evidence/harness-batch-b/zcode-account-verified/)
+批次 B 验收核对了最终签名 Host 的 OpenCode 和 mcode 工作流、模型审计与工具回执，旧数据副本和 Pi 后继结果，以及 ZCode G0 协议和审计。[主线 Harness 复验](../arch-harness-merge/MAIN-FEATURE-ACCEPTANCE.md#harness-复验)
 
 ## 发布条件复验
 
-2026-11-28。[发布条件复验结果](../arch-independency/review-evidence/mixed-harness/release-readiness/)在 `data` 中保留原项目，实库全局版本 25、项目版本 62，SQLite 快速检查通过。解包后的签名 Host、Web Core 和领域包通过校验、激活、回滚、重启恢复和多 Host 写入隔离检查。[发布条件复验结果](../arch-independency/review-evidence/mixed-harness/release-readiness/)
+2026-11-28。复验在 `data` 中保留原项目，实库全局版本 25、项目版本 62，SQLite 快速检查通过。解包后的签名 Host、Web Core 和领域包通过校验、激活、回滚、重启恢复和多 Host 写入隔离检查。
 
 每个 Harness 使用至少一个真实模型完成相关功能验收即可满足模型发布门槛。Pi、DSH、mcode、OpenCode、ZCode 均已使用 `MiniMax-M3.1-Flash` 完成正式工作流岗位。原生 Linux amd64 整链验证另行安排。
 
@@ -138,4 +138,4 @@ Docker Desktop 的 16 GiB 虚拟盘在早期并行构建时耗尽。清理本轮
 
 最新签名 Host 在同一项目完成 Feature `98d438b8-28fb-9dce-ff97-0d69dc54c156`。GPT/Codex 调度，Pi、DSH、OpenCode、mcode 和 ZCode 均在冻结的岗位上实际执行。Red 出现 8 个预期业务断言失败，Green 使用字节相同的独立测试文件通过 8 项。Task 与 Feature 的源提交和合入候选各通过 53 项实际回归，没有跳过。四项人工确认使用原门禁。一次 PRD 退回和一次 Red 技术恢复保留在历史中，两次计划修订均可核对原冻结版本。[Task PR #44](https://github.com/xfork24/devdesk-project-1/pull/44) [Feature PR #45](https://github.com/xfork24/devdesk-project-1/pull/45)
 
-Feature 最终合入 `6e82c7a10cc6d48f852ab170da463358cd58c972`，等于受测候选、本地工作树和远端 `main` 的 SHA。最新 Host 用相同 SHA 重做了一次时间戳误判回归，仓库刷新成功，源码字节未变。[交付审计](../arch-independency/review-evidence/mixed-harness/release-readiness/project-feature/delivery-audit.json) · [仓库刷新回执](../arch-independency/review-evidence/mixed-harness/release-readiness/git-sync-latest-host.json)
+Feature 最终合入 `6e82c7a10cc6d48f852ab170da463358cd58c972`，等于受测候选、本地工作树和当时远端 `main` 的 SHA。验收用 Host 对相同 SHA 再跑了一次时间戳误判回归，仓库刷新成功，源码字节未变。

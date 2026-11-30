@@ -429,4 +429,4 @@ Linux GitHub Actions 的新文件产物暂待远端执行验证。本地制品�
 
 ## 历史 Harness 验收证据
 
-原本机 `review/` 中由执行报告引用的历史 Harness 结果，随验收文档集中留存。[结果索引](review-evidence/README.md)
+历史 G0、批次 B 和跨 Harness Feature 的验收结果见[共享地基执行报告](../harness-shared-foundation/EXECUTION.md)和[跨 Harness 执行报告](../mixed-harness-workflow/EXECUTION.md)。合流后的 Harness 复验和两轮完整 Feature 见[主线验收记录](../arch-harness-merge/MAIN-FEATURE-ACCEPTANCE.md)。
