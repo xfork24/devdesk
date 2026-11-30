@@ -52,6 +52,8 @@ with sqlite3.connect(f"{(dataset / 'domain-packages.sqlite3').as_uri()}?mode=ro"
 assert package_digest == context["domain_digest"] == hashlib.sha256(archive).hexdigest()
 with ZipFile(io.BytesIO(archive)) as installed:
     manifest = json.loads(installed.read("manifest.json"))
+reporter_paths = (manifest.get("extensions", {}).get("engineering.tests/1", {}).get("resources", {}).get("reporters")
+                  or manifest["runtime"].get("test_reporters", {}))
 
 def payload(value):
     if not isinstance(value, dict) or "$devdesk_project_payload_v1" not in value:
@@ -345,7 +347,10 @@ for effect, call, record in db.execute(
 ):
     plan = payload(json.loads(record)["plan"])
     action = payload(plan["action"])
-    if check := plan.get("domain_check"):
+    checks = plan.get("domain_checks", [])
+    if not checks and plan.get("domain_check"):
+        checks = [plan["domain_check"]]
+    for check in checks:
         raw, = db.execute("SELECT data FROM governance_records WHERE id=? AND type='platform_call'", (call,)).fetchone()
         call_data = json.loads(raw)
         if call_data["status"] == "succeeded":
@@ -361,7 +366,7 @@ for effect, call, record in db.execute(
     if action.get("Test",{}).get("reporter"):
         test = action["Test"]
         reporter = test["reporter"]
-        reporter_path = manifest["runtime"]["test_reporters"][test["recipe"]["runner"]]
+        reporter_path = reporter_paths[test["recipe"]["runner"]]
         assert (hashlib.sha256(reporter["content"].encode()).hexdigest()
                 == reporter["digest"] == manifest["files"][reporter_path])
         reporters[test["operation_id"]] = reporter["digest"]
@@ -380,6 +385,12 @@ if args.require_delivery_evidence:
             assert operation_evidence(active) == operation_evidence(frozen)
             for policy in ("completion", "review_policies", "rework_policies"):
                 assert active.get(policy) == frozen.get(policy), policy
+        completion = [json.loads(raw) for (raw,) in db.execute(
+            "SELECT data FROM governance_records WHERE type='workflow_completion_evidence' AND definition_id=?",
+            (identity,),
+        )]
+        assert any(row["contract"] == "git.delivery" and row["decision"]["allowed"] is True
+                   for row in completion), "Missing authorized workflow completion"
     for verified in evidence_decisions.values():
         assert set(verified) == {"workspace.target", "git.source.publish", "git.delivery.open", "git.delivery.merge"}
 result = {"domain_digest": package_digest, "domain_version": manifest["version"],

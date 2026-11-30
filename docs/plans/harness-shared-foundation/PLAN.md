@@ -1,6 +1,6 @@
 # Harness 扩展共享地基（pi / mcode / zcode / opencode 四条接入线）
 
-日期：2026-11-25。状态：**批次 A 已通过 Linux amd64 和 macOS arm64 验收。批次 B 的共享 ACP 和宿主 MCP 桥已接入 OpenCode 与 mcode，并通过 Linux arm64 正式镜像的工作流夹具验收。ZCode 延期。** 范围：四条接入线共同依赖的 Provider 能力表、协议传输、凭据泛化、宿主侧工具桥、配方生成面与全局库地基。
+日期 2026-11-25，更新于 2026-11-30。**批次 A 和 B 已合入 `main`。** Pi、OpenCode 和 mcode 通过正式 Linux arm64 镜像复验。共享 ACP 和宿主 MCP 桥已进入现行发布。ZCode 随 Host 提供固定官方源码的本地构建配方。计划覆盖 Provider 能力表、协议传输、凭据泛化、宿主工具桥、配方和全局库。见[架构与 Harness 复验](../arch-harness-merge/MAIN-FEATURE-ACCEPTANCE.md)。
 
 配套计划：[pi 接入](../pi-harness/PLAN.md)、[mcode 接入](../mcode-harness/PLAN.md)、[opencode 接入](../opencode-harness/PLAN.md)、[zcode 接入](../zcode-harness/PLAN.md)。
 

@@ -43,11 +43,15 @@ def sdk():
 
 def build_web(web_dir: Path) -> None:
     """Bundle the package's UI with its own Vite config; tooling comes from node_modules."""
-    vite = next((candidate for candidate in (
-        PACKAGE / "web/node_modules/.bin/vite",
-        REPO / "web/node_modules/.bin/vite",
-    ) if candidate.exists()), None)
-    if vite is None:
+    modules = PACKAGE / "web/node_modules"
+    shared = REPO / "web/node_modules"
+    if not modules.exists() and (shared / ".bin/vite").is_file():
+        try:
+            modules.symlink_to(os.path.relpath(shared, modules.parent), target_is_directory=True)
+        except FileExistsError:
+            pass
+    vite = modules / ".bin/vite"
+    if not vite.is_file():
         raise SystemExit("找不到 vite；先在包或 web 目录安装依赖")
     subprocess.run([str(vite), "build", "--outDir", str(web_dir.resolve())], cwd=PACKAGE / "web",
                    env={**os.environ, "DEVDESK_SDK": str(sdk())}, check=True)

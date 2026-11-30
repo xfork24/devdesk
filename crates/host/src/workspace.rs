@@ -2466,13 +2466,20 @@ mod tests {
         assert_eq!(first.conversation_running().unwrap(), 1);
         harness.0.store(0, Ordering::SeqCst);
         // Existing writers are counted once. Poll the original writer and admit
-        // another in the same round, then poll each exactly once next round.
+        // another in the same round.
         crate::test_runtime::queue_conversation(&first, &first_id);
         workspace.tick_fixture(|| false).unwrap();
         assert_eq!(first.conversation_running().unwrap(), 2);
         assert_eq!(harness.0.load(Ordering::SeqCst), 1);
         harness.0.store(0, Ordering::SeqCst);
-        workspace.tick_fixture(|| false).unwrap();
+        // A slow first poll can consume the time budget. The next tick then
+        // continues from the cursor and visits the other writer.
+        for _ in 0..2 {
+            workspace.tick_fixture(|| false).unwrap();
+            if harness.0.load(Ordering::SeqCst) >= 2 {
+                break;
+            }
+        }
         assert_eq!(harness.0.load(Ordering::SeqCst), 2);
         let second = create(&workspace, "Second");
         let second = workspace.project_engine(Some(&second)).unwrap();

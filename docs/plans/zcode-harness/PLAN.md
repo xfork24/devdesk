@@ -4,6 +4,8 @@
 
 当前 Host 的 Harness 修订 `builtin-harness-zcode-managed:2` 从官方 ZCode v3.18.2 的 `apps/zcode-cli` 源码构建 `app-server`。配方固定提交 `fec975905a2abd4c07e35c40d51fa097a2258ec9` 和源码归档 SHA-256，构建工具采用 Node.js 24.14.0 和 pnpm 10.33.2。软件开发领域包 0.5.5 的评审 Agent 指向此修订。发布包携带配方，预构建镜像留在本机。[官方 CLI 源码](https://github.com/zai-org/ZCode/tree/v3.18.2/apps/zcode-cli)
 
+2026-11-30 在 `main` 的正式 Host 上用 Linux arm64 本地源码配方完成准备和协议核验。用该镜像复验项目配置掩蔽、私有 Hook、宿主 MCP、轮次失败、取消、重启恢复和断网账号凭据回调。[主线复验](../arch-harness-merge/MAIN-FEATURE-ACCEPTANCE.md#harness-复验)
+
 2026-11-28 在 `devdesk-project-1` 的正式 Feature 中，固定 ZCode 3.18.2-48 使用本机 MiniMax API Key 调用 `MiniMax-M3.1-Flash`，完成只读最终评审、Host MCP 往返和最终调度。使用同一来源的密钥查询 MiniMax 官方套餐接口，确认有有效的套餐记录。这条真实模型路径满足 Harness 的模型验收门槛。[跨 Harness 验收](../mixed-harness-workflow/EXECUTION.md#054-与现有项目验收)
 
 前置依赖为 [Harness 扩展共享地基](../harness-shared-foundation/PLAN.md) 的通用管线和宿主 MCP 桥。G0 依共享地基第 7 章并行验证，协议、权限与再分发条件通过后，可以在 MCP 桥具备测试闭环时并行接入。架构独立性改造并行推进，zcode 按当前基线实施，后期归并按共享地基第 8 章执行。

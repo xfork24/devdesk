@@ -680,17 +680,14 @@ impl Engine {
                     let names = binding.checks["$completion"].clone();
                     let sealed =
                         self.operation_facts(&binding, &names, &resources, &mut evidence, None)?;
-                    commit.witness(evidence.basis.versions().iter().cloned())?;
-                    let input = self.operation_evidence_input(
+                    let input = self.completion_evidence_input(
                         &contract,
-                        "$completion",
                         &binding,
                         &resources,
-                        &root.instance.owner_id,
-                        None,
-                        &Value::Null,
                         sealed,
+                        &mut evidence,
                     )?;
+                    commit.witness(evidence.basis.versions().iter().cloned())?;
                     // The answer is observed against the facts it was given. Until the facts
                     // change, a later attempt replays it instead of asking the verifier again.
                     let mut anchor = record(
@@ -707,10 +704,7 @@ impl Engine {
                         "workflow-completion-evidence:{}",
                         configuration_hash(&(root.record.id.as_str(), contract.as_str()))
                     );
-                    let phase = format!(
-                        "domain-authorization:{}",
-                        configuration_hash(&input["facts"])
-                    );
+                    let phase = format!("domain-authorization:{}", configuration_hash(&input));
                     let answer = if let Some((witnessed, answer)) =
                         self.platform_observed(&anchor, &phase)?
                     {

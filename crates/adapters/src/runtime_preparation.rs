@@ -162,7 +162,8 @@ impl GlobalStore {
                                 format!("devdesk.recipe={digest}"),
                                 context.to_string_lossy().into_owned(),
                             ],
-                            Duration::from_secs(1200),
+                            // A cold source build must also finish exporting the image.
+                            Duration::from_secs(40 * 60),
                         )?;
                         require(output.code == 0 && !output.truncated, "执行镜像构建失败")?;
                         tag = String::from_utf8(output.stdout)

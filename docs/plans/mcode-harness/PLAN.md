@@ -2,6 +2,8 @@
 
 日期：2026-11-25。状态：**已接入批次 B，Linux arm64 正式镜像通过讨论、权限及两步依赖工作流验收。** 范围：接入 mcode 0.7.9（`@minimax-ai/code`，MIT），提供四家模型服务商、讨论会话和 workflow 步骤工具。
 
+2026-11-30 在 `main` 的正式 Host 上复验 mcode，覆盖 Linux arm64 讨论、冻结权限、续跑、取消、两步依赖工作流与宿主 MCP 回执。[主线复验](../arch-harness-merge/MAIN-FEATURE-ACCEPTANCE.md#harness-复验)
+
 前置依赖为 [Harness 扩展共享地基](../harness-shared-foundation/PLAN.md) 的通用管线、ACP 适配器、宿主 MCP 桥和 npm 安装能力。G0 依共享地基第 7 章并行验证，首个 ACP 接入者按 0.5 确定。架构独立性改造并行推进，mcode 按当前基线实施，后期归并按共享地基第 8 章执行。
 
 ## 0. 已确认决策

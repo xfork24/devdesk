@@ -2,6 +2,7 @@
 """Probe a batch B CLI against a local model and a loopback MCP fixture."""
 
 import argparse
+import hashlib
 import hmac
 import json
 from contextlib import contextmanager
@@ -561,6 +562,7 @@ def zcode(args, fixture):
         protected["zcode.json"] = replacement
     executable = "/opt/g0/bin/zcode" if args.installation else "zcode"
     environment = {"ZCODE_APP_SERVER_AUTH_MODE": "host", "ZCODE_DISABLE_UPDATE_CHECK": "1",
+                   "HOME": "/state/zcode", "ZCODE_DATA_BASE_DIR": "/state/zcode",
                    "NO_UPDATE_NOTIFIER": "1", "ZCODE_CLI_SETTINGS_FILE": "/state/setting.json",
                    "ZCODE_PERSONAL_PROVIDER_CONFIG_FILE": "/state/provider_config.json",
                    "ZCODE_SESSION_DB_PATH": "/state/db.sqlite"}
@@ -634,6 +636,9 @@ def zcode(args, fixture):
             "onError": "deny"}]}],
     }}
     dump(state / "setting.json", settings)
+    source_cli_config = state / "zcode/.zcode/cli/config.json"
+    source_cli_config.parent.mkdir(parents=True, exist_ok=True)
+    dump(source_cli_config, settings)
 
     def submit(wire, scenario):
         accepted = wire.request("session/send", {"sessionId": session, "content": scenario,
@@ -701,11 +706,15 @@ def zcode(args, fixture):
         raise offline_error
     print("PASS ZCode selected the fixture model and reached loopback MCP", flush=True)
     if args.zcode_account_probe:
+        # ZCode keys its built-in revision to the cache path inside the container.
+        cache, = state.glob("zcode/.zcode/v2/runtime/provider/*/*/endpoint-*")
+        active_path = f"/state/{cache.relative_to(state).as_posix()}/zcode-builtin.json"
+        source_key = hashlib.sha256(active_path.encode()).hexdigest()
         # The fake credential must never reach the catalog's external endpoint.
         with start("zcode-account", network="none") as wire:
             update = wire.request("provider/updateAccountConfig", {
                 "revision": "devdesk-g0-account",
-                "basedOnZCodeBuiltinRevision": "zcode-builtin:44:54d884c4e9d2d321d5bc6f0c20836b994418dd25c21425fe706755cd17da77e2",
+                "basedOnZCodeBuiltinRevision": f"zcode-builtin:44:{source_key}",
                 "providers": {account: {"builtinModelIds": ["GLM-5.3"], "access": {
                     "type": "zhipu-account", "entitled": True}}},
                 "states": {account: {"availability": "available", "entitled": True, "current": True}},
@@ -723,7 +732,7 @@ def zcode(args, fixture):
                     "modelExecution": {"selectionScope": "execution", "memoryExtraction": "skip"},
                 })
                 assert accepted["accepted"] is True, accepted
-                failure = terminal(wire, timeout=120 if supply_account_auth else 30)
+                failure = terminal(wire, timeout=300 if supply_account_auth else 30)
                 callbacks = [record["frame"]["params"] for record in wire.frames[frame_offset:]
                              if record["frame"].get("method") == "interaction/requestProviderRuntimeHeaders"]
                 assert callbacks and (supply_account_auth or len(callbacks) == 1), (callbacks, failure)

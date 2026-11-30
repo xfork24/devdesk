@@ -146,10 +146,10 @@ try:
         test_configuration = configuration['data']['test_configuration']
         if args.existing_project:
             assert test_configuration and test_configuration['regression'], 'Existing acceptance project must have actual regression tests configured'
-        feature = client.command('feature.create', payload={'project_id': project, 'title': args.title,
-            'initial_requirement': args.requirement_file.read_text(), 'start_workflow': False, 'configuration_revision_id': configuration['id']})['id']
-        client.command('workflow.start', feature, client.feature(feature)['feature']['revision'])
-        root = client.rpc('query.workflow_instance', {'owner_id': feature})['record']['id']
+        feature, root = client.start_domain_feature(
+            title=args.title, requirement=args.requirement_file.read_text(),
+            workflow_ref=configuration['data']['workflow_ref'], mode=args.mode,
+        )
         context = {'url': urls[0], 'project': project, 'feature': feature, 'root': root, 'binary_sha256': identity,
                    'defaults': defaults, 'domain_epoch': client.domain_epoch, 'domain_digest': domain_digest, 'test_configuration': test_configuration, 'suite': 'streamlined', 'mainline': args.mainline, 'mode': args.mode, 'human_decisions_by_probe': 0}
         context['workflow_ref'] = configuration['data']['workflow_ref']

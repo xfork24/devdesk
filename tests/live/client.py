@@ -23,6 +23,18 @@ class Client:
   return self.rpc(method,{'command_id':command_id or str(uuid.uuid4()),'target':target,'expected_revision':revision,'payload':payload or {}})
  def open(self,project):
   self.rpc('query.ui_bootstrap',{'project_id':project});self.project=project
+ def start_domain_feature(self, *, title, requirement, workflow_ref, mode):
+  request_scope = {'epoch': self.domain_epoch, 'project_id': self.project}
+  feature = self.rpc('domain.entity.put', {
+      **request_scope, 'entity_id': str(uuid.uuid4()), 'type_ref': 'software-development.feature:1',
+      'command_id': str(uuid.uuid4()), 'expected_revision': 0,
+      'data': {'title': title, 'initial_requirement': requirement}, 'relations': {},
+  })
+  started = self.rpc('domain.workflow.start', {
+      **request_scope, 'entity_id': feature['id'], 'expected_revision': feature['revision'],
+      'workflow_ref': workflow_ref, 'mode': mode, 'command_id': str(uuid.uuid4()), 'inputs': {},
+  })
+  return feature['id'], started['execution_id']
  def feature(self,feature):return self.rpc('query.workspace',{'feature_id':feature,'limit':100})['detail']
  def discuss(self,owner,revision,role,provider,prompt,timeout=240,work_type='discussion'):
   records=self.rpc('query.configurations',{'include_history':False,'limit':1000})['records'];by_id={r['id']:r for r in records}

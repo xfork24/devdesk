@@ -6,12 +6,12 @@
 
 | 计划 | 报告与证据 | 状态与范围 |
 |---|---|---|
-| [双分支合入计划](arch-harness-merge/PLAN.md) | [合入执行报告](arch-harness-merge/EXECUTION.md)（已完成） | 已将 `arch-independency`（P0–P2）与 `harness-integration` 合入 `main`，对齐 11 处交叠并完成全量回归验收 |
+| [双分支合入计划](arch-harness-merge/PLAN.md) | [合入执行报告](arch-harness-merge/EXECUTION.md)、[主线复验](arch-harness-merge/MAIN-FEATURE-ACCEPTANCE.md) | `arch-independency` 的 P0–P5 和 `harness-integration` 均已合入 `main`。初次合流对齐了 11 处交叠。 |
 | [架构独立性改造](arch-independency/PLAN.md) | [审阅报告](arch-independency/REPORT.md)、[审计清单](arch-independency/AUDIT.md)；[内核 SDK](../design/kernel-sdk.md)、[Web SDK](../design/web-sdk.md)；[执行报告](arch-independency/EXECUTION.md)、[进度总览](arch-independency/PROGRESS.md) | 内核改为领域无关，工程能力迁为内置扩展模块；用第二个领域 ecommerce-outbound（下单、库房操作、物流配送三个流程）验证抽象；消除内核、Web Core 与领域包之间的源码级耦合，建立版本协商、脚手架与构建独立；不做兼容层，移除单体测试模式；六个阶段交付（P0 守卫、P1 协议核心、P2 Web 与测试、P3 第二个领域、P4 工程迁移、P5 收尾）；与 Harness 扩展计划的十一处交叠见计划 0.5 节 |
 | [Harness 扩展共享地基](harness-shared-foundation/PLAN.md) | [批次 B 产品验收](harness-shared-foundation/EXECUTION.md#批次-b-产品验收) | 共享 ACP 和宿主 MCP 已接入。每个 worker 绑定唯一轮次，早到请求唤醒调度，终态撤销旧令牌 |
 | [mcode Harness 接入](mcode-harness/PLAN.md) | [批次 B 产品验收](harness-shared-foundation/EXECUTION.md#批次-b-产品验收) | mcode 0.7.9 的 Linux arm64 正式镜像通过两步依赖工作流和冻结权限验收 |
 | [opencode Harness 接入](opencode-harness/PLAN.md) | [批次 B 产品验收](harness-shared-foundation/EXECUTION.md#批次-b-产品验收) | OpenCode 2.4.1 的 Linux arm64 正式镜像通过两步依赖工作流和冻结权限验收 |
-| [zcode Harness 接入](zcode-harness/PLAN.md) | [门槛核对](harness-shared-foundation/EXECUTION.md#zcode-门槛核对) | 私有 Hook 与宿主凭据回调的拒绝路径已验证。固定包许可声明存在冲突，接入延期 |
+| [zcode Harness 接入](zcode-harness/PLAN.md) | [主线复验](arch-harness-merge/MAIN-FEATURE-ACCEPTANCE.md#harness-复验)、[发布记录](harness-shared-foundation/EXECUTION.md#批次-b-产品验收) | Host 提供固定官方源码的本地构建配方。已有真实模型工作流、宿主 MCP 和凭据回调记录。 |
 | [pi Harness 接入](pi-harness/PLAN.md) | [批次 A 验收](harness-shared-foundation/EXECUTION.md#批次-a-验收) | Pi 1.6.0 已接入。Linux amd64 和 macOS arm64 原生验收覆盖讨论、冻结权限、步骤工具和 v24 数据集升级 |
 | 跨 Harness 软件工程 | [定义与验收](mixed-harness-workflow/EXECUTION.md) | 从 Feature v6 与 Task v5 派生可选 Standard，按岗位绑定不同 Harness，由 Codex 项目经理使用 Agent 调度 |
 | [领域插件化改造](domain-plugins/PLAN.md) | [实施与验证](domain-plugins/EXECUTION.md) | 空领域、独立制品、双端热切换和三种调度的真实软件交付已记录。当前实现见 [v0.5 领域包](../design/domain-packages.md) |

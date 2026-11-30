@@ -2,6 +2,8 @@
 
 日期：2026-11-25。状态：**已接入批次 B，Linux arm64 正式镜像通过讨论、权限及两步依赖工作流验收。** 范围：接入 opencode CLI v2.4.1（MIT）为新增 Harness，支持模型服务商、讨论会话和 workflow 步骤工具。
 
+2026-11-30 在 `main` 的正式 Host 上复验 OpenCode，覆盖 Linux arm64 讨论、冻结权限、续跑、取消、两步依赖工作流与宿主 MCP 回执。[主线复验](../arch-harness-merge/MAIN-FEATURE-ACCEPTANCE.md#harness-复验)
+
 前置依赖为 [Harness 扩展共享地基](../harness-shared-foundation/PLAN.md) 的通用管线、ACP 适配器、宿主 MCP 桥和二进制安装能力。G0 依共享地基第 7 章并行验证。架构独立性改造并行推进，opencode 按当前基线实施，后期归并按共享地基第 8 章执行。
 
 > **批次顺序**：opencode 和 mcode 均通过 P0 时，由 opencode 提供 ACP 与 MCP 桥的首个真实验收。仅一条通过时由该线先接入。opencode 负责自身的启动、模型、策略、ACP 方言与 MCP 注入。

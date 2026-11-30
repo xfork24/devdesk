@@ -263,11 +263,27 @@ impl Engine {
             )?;
         }
         let work = owner.work_reference();
+        // Domain starts use package bindings as defaults for roles the owner has not configured.
+        let mut domain_selection;
+        let selection_payload = if domain.is_some()
+            && let Some(configured) = inherited
+                .as_ref()
+                .and_then(|row| row.data["role_agent_bindings"].as_object())
+            && let Some(defaults) = c.payload["role_agent_bindings"].as_object()
+        {
+            let mut bindings = defaults.clone();
+            bindings.extend(configured.clone());
+            domain_selection = c.payload.clone();
+            domain_selection["role_agent_bindings"] = Value::Object(bindings);
+            &domain_selection
+        } else {
+            &c.payload
+        };
         let configuration = crate::standards::select_work_configuration_for(
             &mut catalog,
             &work,
             &owner.scope,
-            &c.payload,
+            selection_payload,
             inherited.as_ref(),
         )?;
         let workflow = crate::governance::reference(

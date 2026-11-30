@@ -231,17 +231,16 @@ def verify_probe(client, directory, stages, mode, view, manager):
 
 
 def observe_feature_entry(client, directory, configuration):
-    feature = client.command("feature.create", payload={
-        "project_id": client.project, "title": "Normalize whitespace without losing case",
-        "initial_requirement": (
+    feature, root = client.start_domain_feature(
+        title="Normalize whitespace without losing case",
+        requirement=(
             "Add a public Python function normalize_whitespace(value: str) that trims leading and "
             "trailing whitespace without altering internal spaces or letter case. Empty input must remain empty. "
             "The function accepts Python str only; behavior for other input is out of scope. "
             "Document these cases for an isolated acceptance probe."
         ),
-        "start_workflow": False, "configuration_revision_id": configuration["id"],
-    })["id"]
-    root = client.command("workflow.start", feature, client.feature(feature)["feature"]["revision"])["id"]
+        workflow_ref=configuration["data"]["workflow_ref"], mode="agent",
+    )
 
     def observe():
         view = client.rpc("query.workflow_instance", {"id": root})

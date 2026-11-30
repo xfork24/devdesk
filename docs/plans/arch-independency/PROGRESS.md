@@ -6,7 +6,7 @@
 
 ## 总览
 
-P0–P3 的门禁已有历史验收记录。P4 和 P5 的本地门禁已通过。Linux GitHub Actions 和需要专用账号的实弹探针仍待运行，详见[执行报告](EXECUTION.md)。
+P0–P5 均已合入 `main`，各阶段门禁记录见[执行报告](EXECUTION.md)。五件套、领域独立性和软件开发 Feature 的主线实测见[架构与 Harness 复验](../arch-harness-merge/MAIN-FEATURE-ACCEPTANCE.md)。
 
 | 阶段 | 工作项 | 已完成 | 待做 | 门禁 |
 |---|---|---|---|---|

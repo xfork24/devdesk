@@ -434,6 +434,93 @@ impl Engine {
         Ok(json!({"contract":contract,"operation":operation,"context":context,"facts":facts}))
     }
 
+    pub(crate) fn completion_evidence_input(
+        &self,
+        contract: &str,
+        binding: &OperationEvidence,
+        resources: &WorkflowResources,
+        facts: BTreeMap<String, Value>,
+        plan: &mut PlatformPlan,
+    ) -> Result<Value> {
+        let mut input = self.operation_evidence_input(
+            contract,
+            "$completion",
+            binding,
+            resources,
+            &resources.instance.owner_id,
+            None,
+            &Value::Null,
+            facts,
+        )?;
+        let from_delivery =
+            |origin| matches!(origin, ContextOrigin::Arguments | ContextOrigin::Platform);
+        if contract != REPOSITORY_DELIVERY_EVIDENCE
+            || !binding
+                .context
+                .values()
+                .any(|source| from_delivery(source.from))
+        {
+            return Ok(input);
+        }
+
+        // Completion has no Git arguments of its own. Take that context from the
+        // authorized merge that produced the already witnessed completion receipt.
+        let receipt = input["facts"]
+            .as_object()
+            .and_then(|facts| {
+                facts
+                    .values()
+                    .find(|fact| fact["platform_operation"] == "git.delivery.merge")
+            })
+            .ok_or_else(|| err("blocked", "完成交付缺少已接纳的合并证据"))?;
+        let call_row = one(
+            self.store.as_ref(),
+            "governance",
+            &text(receipt, "platform_call_id")?,
+        )?;
+        let call = restored(self, &call_row)?;
+        let request: crate::platform_tools::PlatformToolRequest =
+            serde_json::from_value(call.data["request"].clone())
+                .map_err(|error| err("storage", error.to_string()))?;
+        let effect_row = one(
+            self.store.as_ref(),
+            "governance",
+            &text(&call.data, "effect_id")?,
+        )?;
+        let effect = restored(self, &effect_row)?;
+        require(
+            call.r#type == "platform_call"
+                && call.data["status"] == "succeeded"
+                && call.data["receipt"] == receipt["result"]
+                && effect.r#type == "platform_effect_intent"
+                && effect.immutable
+                && effect.definition_id == call.id
+                && effect.scope == call.scope
+                && effect.data["request_digest"] == configuration_hash(&request),
+            "完成交付缺少匹配的原始合并意图",
+        )?;
+        let original: PlatformPlan = serde_json::from_value(effect.data["plan"].clone())
+            .map_err(|error| err("storage", error.to_string()))?;
+        let check = original
+            .domain_checks
+            .iter()
+            .find(|check| {
+                check.handler == binding.verifier
+                    && check.input["contract"] == contract
+                    && check.input["operation"] == "git.delivery.merge"
+            })
+            .ok_or_else(|| err("blocked", "原始合并意图缺少交付验证上下文"))?;
+        plan.basis = plan
+            .basis
+            .merge([version(&call_row), version(&effect_row)])?;
+        for (field, source) in &binding.context {
+            if from_delivery(source.from) {
+                input["context"][field] = check.input["context"][field].clone();
+            }
+        }
+        Ok(input)
+    }
+
     /// The evidence a workflow declares for an operation other than the repository delivery,
     /// which the engineering part prepares with what it knows about the repository.
     pub(crate) fn prepare_operation_evidence(

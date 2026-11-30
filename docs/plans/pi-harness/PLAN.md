@@ -2,6 +2,8 @@
 
 日期：2026-11-25。状态：**批次 A 已实现，Linux amd64 与 macOS arm64 原生验收通过**。范围：接入 pi 1.6.0（`@earendil-works/pi-coding-agent`，MIT）为第三个 Harness，能力对齐 DSH：四家模型服务商、讨论会话、workflow 步骤工具。不含根编排。
 
+2026-11-30 在 `main` 的正式 Host 上复验 Linux arm64 Pi 镜像，覆盖讨论、冻结权限、重启恢复、取消、步骤工具和 HTTP 工具回执。[主线复验](../arch-harness-merge/MAIN-FEATURE-ACCEPTANCE.md#harness-复验)
+
 > **批次与依赖**：pi 是批次 A 首条接入线，和通用管线一起交付。Provider 能力表、凭据与设置页泛化、全局库 v25、Schema 枚举和 `model_profile_digest` 分派可独立实现，pi 的 UI 隧道待重设计时仍可用 Codex/DSH 验证通用改动。跨计划口径见 [Harness 扩展共享地基](../harness-shared-foundation/PLAN.md)。架构独立性改造并行推进，pi 按当前基线实施，后期归并按共享地基第 8 章执行。
 
 ## 0. 已确认决策
