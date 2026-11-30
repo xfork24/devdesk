@@ -26,7 +26,8 @@ impl WorkflowCommit<'_> {
                         .execution
                         .failure
                         .as_ref()
-                        .is_some_and(|f| f.code == "needs_manager"));
+                        .is_some_and(|f| f.code == "needs_manager"))
+                    || self.can_repair_agent_output(&resources)?;
                 if manager_diagnosis {
                     self.witness(resources.reads.versions().iter().cloned())?;
                 }

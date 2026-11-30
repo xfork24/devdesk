@@ -643,6 +643,8 @@ fn restore_reference(
             let reference = value["agent_ref"].as_str().unwrap_or("");
             let agent = state.resolve_agent(reference)?;
             let model: ModelDefinition = lookup(&agent.model_ref)?.decode()?;
+            let provider =
+                state.model_provider_for_harness(lookup(&agent.harness_ref)?, &model.provider)?;
             let lock = restore_value(state, &value["integration_lock"], memo, index)?;
             Ok(json!(AgentExecutionConfiguration {
                 context_protocol: value["context_protocol"].as_str().map(str::to_owned),
@@ -651,7 +653,7 @@ fn restore_reference(
                 composition_hash: lookup(reference)?.content_hash.clone(),
                 model_revision_id: agent.model_ref,
                 harness_revision_id: agent.harness_ref,
-                model_provider: model.provider,
+                model_provider: provider.id,
                 model_parameters: model.parameters,
                 tool_revisions: agent.tools,
                 integration_lock: serde_json::from_value(lock).map_err(storage)?

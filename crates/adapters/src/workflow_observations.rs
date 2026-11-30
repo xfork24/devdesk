@@ -4,7 +4,16 @@ use crate::*;
 use rusqlite::OptionalExtension;
 
 pub(super) fn turn(conn: &Connection, id: &str) -> Result<Option<Value>> {
-    let raw=conn.query_row("SELECT json_object('id',id,'session_id',session_id,'project_id',project_id,'client_message_id',client_message_id,'input_digest',input_digest,'status',status,'consumed',json(CASE WHEN consumed THEN 'true' ELSE 'false' END),'cancel_requested',json(CASE WHEN cancel_requested THEN 'true' ELSE 'false' END),'started',started,'finished',finished,'revision',revision) FROM turns WHERE id=?1",[id],|r|r.get::<_,String>(0)).optional().map_err(storage)?;
+    let raw = conn.query_row(
+        "SELECT json_object('id',t.id,'session_id',t.session_id,'project_id',t.project_id,'client_message_id',t.client_message_id,
+            'input_digest',t.input_digest,'status',t.status,'consumed',json(CASE WHEN t.consumed THEN 'true' ELSE 'false' END),
+            'cancel_requested',json(CASE WHEN t.cancel_requested THEN 'true' ELSE 'false' END),'started',t.started,'finished',t.finished,'revision',t.revision,
+            'session_has_workspace',json(CASE WHEN EXISTS (
+                SELECT 1 FROM turns previous WHERE previous.session_id=t.session_id AND (previous.code_view IS NOT NULL
+                    OR EXISTS (SELECT 1 FROM governance_records w WHERE w.id='conversation-workspace:'||previous.id))
+            ) THEN 'true' ELSE 'false' END)) FROM turns t WHERE t.id=?1",
+        [id], |r| r.get::<_,String>(0),
+    ).optional().map_err(storage)?;
     let Some(raw) = raw else {
         return Ok(None);
     };

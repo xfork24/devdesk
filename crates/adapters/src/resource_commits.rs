@@ -185,6 +185,7 @@ fn value(conn: &Connection, key: &ResourceKey) -> Result<Option<Value>> {
             }
             Ok(Some(json!(notices)))
         }
+        "controller_rejected_reviews"=>runtime_queries::controller_rejected_reviews(conn,&key.id).map(Some),
         "controller_runtime_events"=>{
             let (root,cursor):(String,u64)=serde_json::from_str(&key.id).map_err(storage)?;
             let mut q=conn.prepare_cached("SELECT id,target,kind,detail,time FROM events INDEXED BY events_workflow_root WHERE kind='workflow.runtime' AND json_extract(CASE WHEN kind='workflow.runtime' THEN detail ELSE '{}' END,'$.root_instance_id')=?1 AND id>?2 ORDER BY id LIMIT 32").map_err(storage)?;
@@ -477,7 +478,7 @@ fn value(conn: &Connection, key: &ResourceKey) -> Result<Option<Value>> {
             Ok(load_table_filtered_params::<Value>(conn,"governance_records","id=(SELECT id FROM governance_records WHERE type='context_call_observation' AND definition_id=?1 AND json_extract(data,'$.call_version.revision')=?2 AND json_extract(data,'$.phase')=?3 ORDER BY id LIMIT 1)",&[&call,&revision,&phase])?.into_iter().next())
         }
         "controller_authority" => conn.query_row("SELECT json_object('type',type,'scope',json(scope),'data',json_object('epoch',json_extract(data,'$.epoch'),'status',json_extract(data,'$.status'),'session_id',json_extract(data,'$.session_id'))) FROM governance_records WHERE id=?1 AND type='workflow_controller'",[&key.id],|r|r.get::<_,String>(0)).optional().map_err(storage)?.map(|s|serde_json::from_str(&s).map_err(storage)).transpose(),
-        "workflow_run_authority" => conn.query_row("SELECT json_object('scope',json(scope),'project_id',json_extract(data,'$.project_id'),'root_instance_id',json_extract(data,'$.root_instance_id'),'status',json_extract(data,'$.status'),'paused',json(coalesce(data->'$.paused','false')),'cancel_requested',json(coalesce(data->'$.cancel_requested','false')),'parent_execution_id',json_extract(data,'$.parent_execution_id')) FROM governance_records WHERE id=?1 AND type='workflow_instance'",[&key.id],|r|r.get::<_,String>(0)).optional().map_err(storage)?.map(|s|serde_json::from_str(&s).map_err(storage)).transpose(),
+        "workflow_run_authority" => conn.query_row("SELECT json_object('scope',json(scope),'project_id',json_extract(data,'$.project_id'),'root_instance_id',json_extract(data,'$.root_instance_id'),'active_plan_revision_id',json_extract(data,'$.active_plan_revision_id'),'status',json_extract(data,'$.status'),'paused',json(coalesce(data->'$.paused','false')),'cancel_requested',json(coalesce(data->'$.cancel_requested','false')),'parent_execution_id',json_extract(data,'$.parent_execution_id')) FROM governance_records WHERE id=?1 AND type='workflow_instance'",[&key.id],|r|r.get::<_,String>(0)).optional().map_err(storage)?.map(|s|serde_json::from_str(&s).map_err(storage)).transpose(),
         "workflow_step_authority" => {
             let (instance,execution):(String,String)=serde_json::from_str(&key.id).map_err(storage)?;
             conn.query_row("SELECT json_object('id',json_extract(value,'$.id'),'status',json_extract(value,'$.status'),'failure_code',json_extract(value,'$.failure.code'),'plan_revision_id',json_extract(value,'$.plan_revision_id'),'input_digest',json_extract(value,'$.input_digest'),'contract_digest',json_extract(value,'$.contract_digest'),'node_id',json_extract(value,'$.node_id'),'session_id',json_extract(value,'$.session_id'),'stop_requested',json(CASE WHEN EXISTS(SELECT 1 FROM governance_records s WHERE s.type IN ('workflow_stop','workflow_stop_reassertion') AND s.definition_id=?2 AND NOT EXISTS(SELECT 1 FROM governance_records r WHERE r.type='workflow_stop_reconciliation' AND r.definition_id=s.id AND r.immutable=1 AND json_extract(r.data,'$.issuer')='kernel_workspace_reconciliation')) THEN 'true' ELSE 'false' END)) FROM json_each((SELECT data FROM governance_records WHERE id=?1 AND type='workflow_instance'),'$.steps') WHERE json_extract(value,'$.id')=?2 LIMIT 1",rusqlite::params![instance,execution],|r|r.get::<_,String>(0)).optional().map_err(storage)?.map(|s|serde_json::from_str(&s).map_err(storage)).transpose()
@@ -648,7 +649,10 @@ fn current_revision(conn: &Connection, key: &ResourceKey) -> Result<u64> {
     }
     if matches!(
         key.kind.as_str(),
-        "repository_pending_page" | "entities_need_worktree_page" | "controller_interaction_page"
+        "repository_pending_page"
+            | "entities_need_worktree_page"
+            | "controller_interaction_page"
+            | "controller_rejected_reviews"
     ) {
         return Ok(0);
     }

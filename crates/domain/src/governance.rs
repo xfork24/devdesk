@@ -189,6 +189,7 @@ impl ConfigurationRecord {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ModelDefinition {
+    /// Service family, or an exact legacy connector ID for historical sources.
     pub provider: String,
     pub model: String,
     #[serde(default)]

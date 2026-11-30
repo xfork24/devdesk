@@ -517,6 +517,16 @@ export function ResourceEditor({
     capability = records.find((r) => r.id === data.capability_ref);
   const model = records.find((r) => r.id === data.model_ref),
     harness = records.find((r) => r.id === data.harness_ref);
+  const modelFamilies = new Map<string, ModelProvider>();
+  if (kind === "model") {
+    for (const provider of providers) {
+      const family = provider.model_family || provider.id;
+      if (!modelFamilies.has(family) || family === provider.id)
+        modelFamilies.set(family, provider);
+      if (data.provider === provider.id && provider.id !== family)
+        modelFamilies.set(provider.id, provider);
+    }
+  }
   return (
     <section className="panel" aria-label={displayText(`${labels[kind]} 管理`)}>
       <div className="panel-heading">
@@ -750,10 +760,13 @@ export function ResourceEditor({
                   <p className="notice">
                     {displayText(
                       harness.model_providers?.length &&
-                        !harness.model_providers.some(
-                          (ref: string) =>
-                            providers.find((p) => p.reference === ref)?.id ===
-                            model.data.provider,
+                        !harness.model_providers.some((ref: string) =>
+                          providers.some(
+                            (p) =>
+                              p.reference === ref &&
+                              (p.id === model.data.provider ||
+                                p.model_family === model.data.provider),
+                          ),
                         )
                         ? "此 Harness 不支持选定模型后端，保存时会拒绝。"
                         : `${model.name} / ${harness.name}`,
@@ -781,8 +794,8 @@ export function ResourceEditor({
                       });
                     }}
                   >
-                    {providers.map((p) => (
-                      <option key={p.id} value={p.id}>
+                    {[...modelFamilies].map(([family, p]) => (
+                      <option key={family} value={family}>
                         {displayText(modelProviderLabel(p))}
                       </option>
                     ))}

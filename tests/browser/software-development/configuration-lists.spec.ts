@@ -301,15 +301,9 @@ test("配置各 Tab 的共享目录按名称排序并默认选中首个已有条
     if (tab === "model") {
       await expect(items.locator("strong")).toHaveText([
         "GLM 5.3",
+        "GLM 5.3 Flash",
         "GPT-6.2 Sol High",
-        "mcode · GLM 5.3",
-        "mcode · MiniMax M3.1 Flash",
         "MiniMax M3.1 Flash",
-        "OpenCode · GLM 5.3",
-        "OpenCode · MiniMax M3.1 Flash",
-        "Pi · GLM 5.3",
-        "Pi · MiniMax M3.1 Flash",
-        "zcode · MiniMax M3.1 Flash",
       ]);
       await page.screenshot({
         path: info.outputPath("model-default-selection.png"),

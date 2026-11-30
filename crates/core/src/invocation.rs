@@ -71,7 +71,14 @@ impl InvocationContext {
                 }
                 require(rows[3].revision == 1, "配置调用经理租约已失效")?;
                 let catalog = store.configuration_snapshot()?;
-                crate::configuration::project_manager_role(&catalog.state, &controller.role_ref)?;
+                if crate::manager_workspace::manager_operation(method) == "project.read" {
+                    crate::configuration::admitted_controller_role(&catalog.state, &controller)?;
+                } else {
+                    crate::configuration::project_manager_role(
+                        &catalog.state,
+                        &controller.role_ref,
+                    )?;
+                }
                 let raw_session = rows[4]
                     .value
                     .as_ref()

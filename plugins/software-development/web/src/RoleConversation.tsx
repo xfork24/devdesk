@@ -222,9 +222,32 @@ export function RoleConversation({
     },
     [roles],
   );
-  const roleId =
-    roleOf(composite) || selectedRole || roles[0]?.definition_id || "";
+  const availableAgents = catalog.filter(
+    (row) =>
+      row.type === "agent" &&
+      !row.archived &&
+      (!global || row.scope === "global") &&
+      roles.some((role) => role.definition_id === roleOf(row)) &&
+      (!selectedRole || roleOf(row) === selectedRole),
+  );
+  const preferredAgent =
+    availableAgents.find((row) => row.id === recommendation) ||
+    availableAgents.find(
+      (row) =>
+        row.definition_id ===
+        "software-development.agent-gpt-6-2-sol-project-manager",
+    ) ||
+    availableAgents[0];
   const pinned = detail?.session.agent === agent || Boolean(sessionAnchor);
+  // The Role control must agree with the default Agent before its selection effect runs.
+  const agentRole = roleOf(composite);
+  const roleId =
+    (pinned && agentRole) ||
+    selectedRole ||
+    agentRole ||
+    roleOf(preferredAgent) ||
+    roles[0]?.definition_id ||
+    "";
   const roleChoices =
     roles.some((r) => r.definition_id === roleId) || !roleId || !pinned
       ? roles
@@ -281,37 +304,13 @@ export function RoleConversation({
       });
     return () => controller.abort();
   }, [request, project.id, global, setError]);
+  const selectedAgentAvailable = availableAgents.some(
+    (row) => row.id === agent,
+  );
   useEffect(() => {
-    if (sessionId || sessionAnchor || !catalog.length) return;
-    if (agent && catalog.some((r) => r.id === agent && !r.archived)) return;
-    const candidates = catalog.filter(
-      (row) =>
-        row.type === "agent" &&
-        !row.archived &&
-        (!global || row.scope === "global") &&
-        roles.some((role) => role.definition_id === roleOf(row)) &&
-        (!selectedRole || roleOf(row) === selectedRole),
-    );
-    const selected =
-      candidates.find((row) => row.id === recommendation) ||
-      candidates.find(
-        (row) =>
-          row.definition_id ===
-          "software-development.agent-gpt-6-2-sol-project-manager",
-      ) ||
-      candidates[0];
-    if (selected) setAgent(selected.id);
-  }, [
-    agent,
-    catalog,
-    global,
-    recommendation,
-    roleOf,
-    roles,
-    selectedRole,
-    sessionAnchor,
-    sessionId,
-  ]);
+    if (sessionId || sessionAnchor || selectedAgentAvailable) return;
+    if (preferredAgent) setAgent(preferredAgent.id);
+  }, [preferredAgent, selectedAgentAvailable, sessionAnchor, sessionId]);
   const active = detail?.turns.find(
     (t: Row) => !["completed", "failed", "cancelled"].includes(t.status),
   );

@@ -12,7 +12,7 @@ pub(crate) fn agent_output_envelope(assistant: &str) -> Result<Value> {
         Ok(value) => return Ok(value),
         Err(error) => error,
     };
-    let invalid = || {
+    let invalid = |error: &serde_json::Error| {
         err(
             "output_invalid",
             format!("实际 Agent 输出不是声明的 JSON 封套: {error}"),
@@ -24,7 +24,7 @@ pub(crate) fn agent_output_envelope(assistant: &str) -> Result<Value> {
     for line in assistant.split_inclusive('\n') {
         let trimmed = line.trim();
         if trimmed.starts_with('{') {
-            return serde_json::from_str(&assistant[offset..]).map_err(|_| invalid());
+            return serde_json::from_str(&assistant[offset..]).map_err(|error| invalid(&error));
         }
         offset += line.len();
         if trimmed == "```json" {
@@ -42,19 +42,20 @@ pub(crate) fn agent_output_envelope(assistant: &str) -> Result<Value> {
                                 line.starts_with(['{', '[']) || line.starts_with("```")
                             }))
                     {
-                        return Err(invalid());
+                        return Err(invalid(&error));
                     }
-                    return serde_json::from_str(&remainder[..body_len]).map_err(|_| invalid());
+                    return serde_json::from_str(&remainder[..body_len])
+                        .map_err(|error| invalid(&error));
                 }
                 body_len += line.len();
             }
-            return Err(invalid());
+            return Err(invalid(&error));
         }
         if trimmed.starts_with('[') || trimmed.starts_with("```") {
-            return Err(invalid());
+            return Err(invalid(&error));
         }
     }
-    Err(invalid())
+    Err(invalid(&error))
 }
 
 /// MCode appends file cards outside the final response. They stay in the
@@ -98,6 +99,13 @@ fn formal_agent_output_accepts_one_final_json_fence() {
         value
     );
     let assets = "<deliver-assets>\n<media type=\"file\" src=\"/work/public/screenshots.js\" name=\"public/screenshots.js\" />\n</deliver-assets>";
+    let incomplete = format!("Lint passed.\n\n{}", &output[..output.len() - 1]);
+    assert!(
+        agent_output_envelope(&incomplete)
+            .unwrap_err()
+            .message
+            .contains("EOF")
+    );
     assert_eq!(
         agent_output_envelope(&format!(
             "Implementation is complete.\n\n```json\n{output}\n```\n\n**Delivered**\n\n- Source file\n\n{assets}"

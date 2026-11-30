@@ -47,7 +47,7 @@ Docker 适配器通过 `docker start --attach --interactive` 连接容器进程�
 
 适配器把供应商事件转换成统一的 ConversationObservation。core 处理这些观察结果，检查调用身份，再执行授权范围内的工具或保存会话结果。
 
-Codex 驱动声明根工作流编排能力。DSH、Pi、OpenCode、mcode 支持普通讨论与有授权的步骤工具。支持范围见[接入参考](reference/integrations.md)。
+Codex 和 DSH 驱动声明根工作流编排能力。Pi、OpenCode、mcode 支持普通讨论与有授权的步骤工具。支持范围见[接入参考](reference/integrations.md)。
 
 ## PRD 怎样成为正式结果
 

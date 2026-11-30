@@ -635,7 +635,11 @@ impl Engine {
                 candidate.governance.push(source.clone());
             }
         }
-        register_template_members(&mut candidate, template_catalog_generation(&before.state));
+        crate::templates::publish_template_members(
+            &mut candidate,
+            sources,
+            template_catalog_generation(&before.state),
+        );
         candidate.validate_governance(&before.state)?;
         let candidate =
             ConfigurationCatalogSnapshot::new(candidate, before.revision, before.repository_ready)?;

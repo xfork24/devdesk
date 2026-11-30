@@ -94,7 +94,7 @@ impl HarnessProvider {
                 host_model_route: true,
                 tool_transport: ToolTransport::ProtocolRequest,
                 command_output: false,
-                orchestration: false,
+                orchestration: true,
             },
             Self::Opencode | Self::Mcode => HarnessTraits {
                 identity: InputIdentity::HostTurn,

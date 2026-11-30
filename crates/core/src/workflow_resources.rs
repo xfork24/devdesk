@@ -305,7 +305,7 @@ fn workflow_chain(
         } else {
             status == "running"
                 || (resume_child_failure
-                    && status == "failed"
+                    && matches!(status.as_str(), Some("failed" | "needs_reconciliation"))
                     && step["failure_code"] == "child_execution_failed")
                 || (leaf_status == StepExecutionStatus::NeedsReconciliation
                     && status == "needs_reconciliation")

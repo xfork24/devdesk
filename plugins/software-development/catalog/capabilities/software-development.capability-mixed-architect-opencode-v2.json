@@ -1,11 +1,11 @@
 {
   "type": "capability",
   "identity": "software-development.capability-mixed-architect-opencode",
-  "revision": 1,
+  "revision": 2,
   "name": "架构设计 · OpenCode / MiniMax",
   "scope": "global",
   "harness_ref": "builtin-harness-opencode-managed:1",
-  "model_ref": "builtin-model-opencode-minimax-m3-1-flash:1",
+  "model_ref": "builtin-model-minimax-m3-1-flash:1",
   "skills": [
     "software-development.skill-engineering-context:4",
     "software-development.skill-software-design:1",

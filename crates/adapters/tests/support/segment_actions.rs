@@ -188,6 +188,148 @@ fn automated_delegation_does_not_wake_manager_for_ordinary_approval_or_completio
 }
 
 #[test]
+fn delegated_segment_resumes_the_exact_authorized_retry() {
+    check_delegated_retry(false);
+    check_delegated_retry(true);
+}
+
+fn check_delegated_retry(reconcile: bool) {
+    use devdesk_core::concurrency::*;
+    let directory = tempfile::tempdir().unwrap();
+    let mut e = engine(directory.path());
+    e.harness = Arc::new(NativeManager {
+        segment: true,
+        segment_wait: true,
+        automated_segment: true,
+        ..Default::default()
+    });
+    let root = start(&e, document());
+    cmd(&e,"orchestration.open",Some(&root),json!({"role_ref":"software-development.role-project-manager:1","agent_ref":"software-development.agent-gpt-6-2-sol-project-manager:4"})).unwrap();
+    cmd(
+        &e,
+        "workflow.driver.select",
+        Some(&root),
+        json!({"mode":"agent"}),
+    )
+    .unwrap();
+    let grant = (0..40)
+        .find_map(|_| {
+            drive_manager_cycle(&e, true, false);
+            e.store
+                .snapshot()
+                .unwrap()
+                .governance
+                .into_iter()
+                .find(|row| row.r#type == "workflow_segment" && row.definition_id == root)
+        })
+        .expect("original native grant");
+
+    let failed = runtime(&e, &root)["runtime"]["steps"][0]["id"].clone();
+    let key = ResourceKey::new("workflow_step", json!([root, failed]).to_string());
+    let set_failure = |status: &str, code: &str, effect: &str, kind: &str, reason: &str| {
+        let row = e
+            .store
+            .read_resources(std::slice::from_ref(&key))
+            .unwrap()
+            .remove(0);
+        let mut step = row.value.unwrap();
+        step["status"] = json!(status);
+        step["reason"] = json!(reason);
+        step["failure"] =
+            json!({"code":code,"effect":effect,"kind":kind,"message":reason,"source_ref":failed});
+        e.store
+            .commit_changes(&PreparedChangeSet {
+                command_id: id(),
+                fingerprint: id(),
+                read_set: ReadSet::new(vec![ResourceVersion {
+                    resource: key.clone(),
+                    revision: row.revision,
+                }])
+                .unwrap(),
+                changes: vec![ResourceChange {
+                    resource: key.clone(),
+                    value: step,
+                }],
+                result: Value::Null,
+                time: 1,
+            })
+            .unwrap();
+    };
+    if reconcile {
+        set_failure(
+            "needs_reconciliation",
+            "result_unknown",
+            "unknown",
+            "unknown",
+            "实际 Agent 轮次失败",
+        );
+    } else {
+        set_failure(
+            "failed",
+            "output_invalid",
+            "applied",
+            "business",
+            "实际 Agent 输出不是声明的 JSON 封套: incomplete",
+        );
+    }
+    e.drive_workflow_segments().unwrap();
+    let stopped = e.store.snapshot().unwrap();
+    let stopped = stopped.configuration(&grant.id).unwrap();
+    assert_eq!(stopped.data["status"], "stopped");
+    assert_eq!(stopped.data["blocked_execution_id"], failed);
+    assert_eq!(stopped.data["operations"], grant.data["operations"]);
+    if reconcile {
+        set_failure(
+            "failed",
+            "agent_failed_not_applied",
+            "not_applied",
+            "technical",
+            "原 Agent 轮次已失败并停止",
+        );
+    }
+    e.drive_workflow_segments().unwrap();
+    assert_eq!(
+        e.store
+            .snapshot()
+            .unwrap()
+            .configuration(&grant.id)
+            .unwrap()
+            .revision,
+        stopped.revision
+    );
+
+    let retry = cmd(
+        &e,
+        "workflow.step.retry",
+        Some(&root),
+        json!({
+            "step":"one", "execution_id":failed, "reason":"Retry the exact rejected output",
+        }),
+    )
+    .unwrap();
+    let replacement = &retry["execution"]["id"];
+    assert_ne!(replacement, &failed);
+    assert_eq!(retry["step_revision"], 1);
+    e.drive_workflow_segments().unwrap();
+    let state = e.store.snapshot().unwrap();
+    let active = state.configuration(&grant.id).unwrap();
+    assert_eq!(active.data["status"], "active");
+    assert!(active.data.get("blocked_execution_id").is_none());
+    assert_eq!(
+        active.data["operations"].as_u64().unwrap(),
+        grant.data["operations"].as_u64().unwrap() + 1
+    );
+    assert_ne!(
+        state.configuration(&root).unwrap().data["steps"][0]["status"],
+        "queued"
+    );
+    assert_eq!(
+        state.configuration(&root).unwrap().data["steps"][0]["id"],
+        *replacement
+    );
+}
+
+#[test]
 fn delegated_preparation_preserves_human_gate_and_completes_after_signature_across_restart() {
     let directory = tempfile::tempdir().unwrap();
     let e = engine(directory.path());

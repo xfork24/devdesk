@@ -19,6 +19,8 @@ parser.add_argument('--codex-auth-source', type=Path)
 parser.add_argument('--github-repo', required=True)
 parser.add_argument('--mainline', default='main')
 parser.add_argument('--mode', choices=('manual', 'rust', 'agent'), default='agent')
+parser.add_argument('--manager-harness', choices=('codex', 'dsh'), default='codex',
+                    help='Prepare the Harness selected for the root manager')
 parser.add_argument('--web-dir', type=Path, help='Serve release Web Core for browser review')
 parser.add_argument('--domain-zip', type=Path, required=True, help='Software development release ZIP')
 parser.add_argument('--title', default='Normalize, format and compose with concurrent DAG')
@@ -123,7 +125,7 @@ try:
             assert reopened['id'] == project, 'GitHub reopen did not reuse the requested project'
         client.wait(lambda: client.rpc('query.workspace'), lambda v: v['repository_ready'], 300)
         client.timeout = 1250
-        runtime = client.rpc('runtime.prepare', {'provider': 'codex'})
+        runtime = client.rpc('runtime.prepare', {'provider': args.manager_harness})
         client.timeout = 180
         discovery = client.rpc('query.project_test_configuration')
         (out / 'test-discovery.json').write_text(json.dumps(discovery, ensure_ascii=False, indent=2))

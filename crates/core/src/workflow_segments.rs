@@ -18,6 +18,82 @@ pub(crate) fn segment_driver_matches(driver: Option<&Value>, grant: &Value) -> b
     }
 }
 impl Engine {
+    fn segment_recovery_witnesses(
+        &self,
+        root: &WorkflowHeaderFacts,
+        segment: &ConfigurationRecord,
+    ) -> Result<Option<Vec<ResourceVersion>>> {
+        let blocked = segment.data["blocked_execution_id"].as_str();
+        let nodes = segment.data["node_ids"]
+            .as_array()
+            .ok_or_else(|| err("storage", "原委托节点缺失"))?;
+        for current in &root.instance.steps {
+            if !nodes.iter().any(|node| node == &current.node_id) {
+                continue;
+            }
+            // Subflow recovery updates the same parent execution instead of
+            // creating a replacement. Its normal acceptance still verifies
+            // the child's current completion proof.
+            if blocked == Some(current.id.as_str())
+                && segment.data["reason"]
+                    .as_str()
+                    .is_some_and(|reason| reason.starts_with("实际子流程执行未成功"))
+                && matches!(
+                    current.status,
+                    StepExecutionStatus::AwaitingAcceptance
+                        | StepExecutionStatus::WaitingConfirmation
+                        | StepExecutionStatus::Completed
+                )
+                && current.failure.is_none()
+                && root.instance.plan.document.steps.iter().any(|step| {
+                    step.node_id == current.node_id
+                        && matches!(step.executor, StepExecutor::Workflow { .. })
+                })
+            {
+                let recovered = root.step(self, &current.id)?;
+                return Ok(Some(vec![version(&recovered.step)]));
+            }
+            let Some(previous) = current.retry_of.as_deref() else {
+                continue;
+            };
+            if matches!(
+                current.status,
+                StepExecutionStatus::Failed
+                    | StepExecutionStatus::Cancelled
+                    | StepExecutionStatus::NeedsReconciliation
+                    | StepExecutionStatus::WaitingInput
+            ) || blocked.is_some_and(|id| id != previous)
+            {
+                continue;
+            }
+            let original = one(self.store.as_ref(), "workflow_history_source", previous)?;
+            let Some(record) = original.value.as_ref() else {
+                continue;
+            };
+            let history = &record["data"];
+            if record["definition_id"] != previous
+                || history["workflow_instance_id"] != root.record.id
+                || history["node_id"] != current.node_id
+                || history["plan_revision_id"] != root.instance.active_plan_revision_id
+                || history["status"] != "failed"
+                || (blocked.is_none()
+                    && !((history["reason"] == segment.data["reason"]
+                        && history["failure"]["code"] == "output_invalid")
+                        || (segment.data["reason"] == "实际 Agent 轮次失败"
+                            && history["failure"]["code"] == "agent_failed_not_applied"
+                            && history["failure"]["effect"] == "not_applied")
+                        || (segment.data["reason"] == "步骤完成条件尚未满足"
+                            && history["failure"]["code"] == "project_regression_environment"
+                            && history["failure"]["effect"] == "not_applied")))
+            {
+                continue;
+            }
+            let retry = root.step(self, &current.id)?;
+            return Ok(Some(vec![version(&original), version(&retry.step)]));
+        }
+        Ok(None)
+    }
+
     pub(crate) fn native_segment_dispatch(
         &self,
         c: &Command,
@@ -143,7 +219,16 @@ impl Engine {
     pub fn drive_workflow_segments(&self) -> Result<()> {
         for selected in self.pending_runtime_records("workflow_segment", "stopped")? {
             let segment = restored(self, &selected)?;
-            if segment.data["reason"] != "blocked: 原委托决定者已撤权"
+            let restored_authority = segment.data["reason"] == "blocked: 原委托决定者已撤权";
+            // Earlier Hosts stopped before recording the exact failed execution.
+            let legacy_retry = segment.data["reason"].as_str().is_some_and(|reason| {
+                reason == "实际 Agent 轮次失败"
+                    || reason == "步骤完成条件尚未满足"
+                    || reason.starts_with("实际 Agent 输出不是声明的 JSON 封套:")
+            });
+            if !(restored_authority
+                || segment.data["blocked_execution_id"].is_string()
+                || legacy_retry)
                 || segment.data["actor"]["kind"] != "controller"
                 || segment.data["operations"].as_u64().unwrap_or(u64::MAX)
                     >= segment.data["max_operations"].as_u64().unwrap_or(0)
@@ -176,23 +261,28 @@ impl Engine {
             {
                 continue;
             }
+            let mut guards = vec![
+                version(&selected),
+                version(&root.header),
+                version(&driver),
+                version(&authority),
+            ];
+            if !restored_authority {
+                let Some(retry) = self.segment_recovery_witnesses(&root, &segment)? else {
+                    continue;
+                };
+                guards.extend(retry);
+            }
             let mut next = segment.clone();
             let mut data = next.data.clone();
             data["status"] = json!("active");
             data["reason"] = json!("");
+            data.as_object_mut().unwrap().remove("blocked_execution_id");
             update_record(&mut next, data);
             match self.store.commit_changes(&PreparedChangeSet {
-                command_id: format!(
-                    "segment-authority-restored:{}:{}",
-                    segment.id, selected.revision
-                ),
+                command_id: format!("segment-resume:{}:{}", segment.id, selected.revision),
                 fingerprint: configuration_hash(&next.data),
-                read_set: ReadSet::new(vec![
-                    version(&selected),
-                    version(&root.header),
-                    version(&driver),
-                    version(&authority),
-                ])?,
+                read_set: ReadSet::new(guards)?,
                 changes: vec![ResourceChange {
                     resource: selected.resource,
                     value: self.store.encode_runtime_record(&next)?,
@@ -237,6 +327,7 @@ impl Engine {
                 None
             };
             let mut complete = true;
+            let mut blocked_execution_id = None;
             if status.is_none() && !root.instance.paused {
                 for id in ids {
                     let resources = root.step(
@@ -260,6 +351,12 @@ impl Engine {
                             | StepExecutionStatus::WaitingInput
                     ) {
                         status = Some(("stopped", e.reason.clone()));
+                        if matches!(
+                            e.status,
+                            StepExecutionStatus::Failed | StepExecutionStatus::NeedsReconciliation
+                        ) {
+                            blocked_execution_id = Some(e.id.clone());
+                        }
                         break;
                     }
                     let ready = self.native_step_readiness(&root, &resources)?;
@@ -372,6 +469,9 @@ impl Engine {
                 let mut data = next.data.clone();
                 data["status"] = json!(status);
                 data["reason"] = json!(reason);
+                if let Some(execution_id) = blocked_execution_id {
+                    data["blocked_execution_id"] = json!(execution_id);
+                }
                 update_record(&mut next, data);
                 let result = self.store.commit_changes(&PreparedChangeSet {
                     command_id: format!("segment-status:{}:{}", segment.id, selected.revision),

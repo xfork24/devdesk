@@ -65,11 +65,15 @@ impl WorkflowCommit<'_> {
         let (mut authority, guards) = if self.method == "workflow.step.input"
             && method == "conversation.send"
             && resources.execution.status == StepExecutionStatus::Failed
-            && resources
+            && (resources
                 .execution
                 .failure
                 .as_ref()
                 .is_some_and(|f| f.code == "needs_manager")
+                || crate::workflow_repair_attempts::rejected_agent_output(&resources.execution)
+                || crate::workflow_repair_attempts::interrupted_agent_output_repair(
+                    &resources.execution,
+                ))
             && execution.id == resources.execution.id
             && execution.status == StepExecutionStatus::Running
         {

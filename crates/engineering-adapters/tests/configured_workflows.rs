@@ -432,6 +432,7 @@ fn child_closure_rejects_wrong_type_and_recursive_calls_before_publish() {
 #[derive(Default)]
 struct RecordingAgent {
     native_input: Option<Value>,
+    fail_terminal: bool,
     native_steps: Mutex<Vec<(String, Value)>>,
     agent_reads: Mutex<Vec<Value>>,
     native_replies: Mutex<Vec<(bool, ToolReceipt)>>,
@@ -606,6 +607,30 @@ impl ports::Harness for RecordingAgent {
             std::fs::write(path, content).unwrap();
         }
         drop(writes);
+        if self.fail_terminal {
+            let turn = request.turn.id.clone();
+            self.pending.lock().unwrap().insert(
+                request.session.id.clone(),
+                vec![
+                    Event::Admitted {
+                        turn: turn.clone(),
+                        message: Some("fixture-message".into()),
+                        external_turn: Some(format!("fixture-{turn}")),
+                    },
+                    Event::Consumed {
+                        turn: turn.clone(),
+                        message: Some("fixture-message".into()),
+                    },
+                    Event::Terminal {
+                        turn,
+                        outcome: ports::ProviderTerminal::Failed,
+                        reason: "acp_provider_failure".into(),
+                        quiescent: true,
+                    },
+                ],
+            );
+            return Ok(());
+        }
         self.pending.lock().unwrap().insert(request.session.id.clone(),vec![
             Event::Admitted{turn:request.turn.id.clone(),message:Some("fixture-message".into()),external_turn:Some(format!("fixture-{}",request.turn.id))},
             Event::Consumed{turn:request.turn.id.clone(),message:Some("fixture-message".into())},
@@ -895,12 +920,23 @@ fn custom_agent_executes_actual_task_through_ports_and_persists_typed_artifact()
 
 #[test]
 fn unsealed_work_survives_supplemental_input_and_host_restart_in_the_same_execution() {
-    unsealed_workspace_case(false);
+    unsealed_workspace_case(PendingWorkspace::Input);
 }
 #[test]
 fn historical_workspace_recovery_preserves_changes_and_unblocks_parent_projection() {
-    unsealed_workspace_case(true);
+    unsealed_workspace_case(PendingWorkspace::Legacy);
 }
+#[test]
+fn manager_can_correct_rejected_agent_output_with_the_original_work_and_budget() {
+    unsealed_workspace_case(PendingWorkspace::RejectedOutput);
+}
+
+enum PendingWorkspace {
+    Input,
+    Legacy,
+    RejectedOutput,
+}
+
 struct UncheckpointedGit(Arc<devdesk_engineering_adapters::CliGit>);
 impl ports::Git for UncheckpointedGit {
     fn identity(&self) -> String {
@@ -922,7 +958,7 @@ impl ports::Git for UncheckpointedGit {
         ports::Git::advance(self.0.as_ref(), c, b, e, r, o)
     }
 }
-fn unsealed_workspace_case(legacy: bool) {
+fn unsealed_workspace_case(case: PendingWorkspace) {
     struct Clock(std::sync::atomic::AtomicU64);
     impl ports::ApplicationEnvironment for Clock {
         fn allocate_id(&self) -> String {
@@ -942,10 +978,13 @@ fn unsealed_workspace_case(legacy: bool) {
             .as_millis() as u64,
     )));
     devdesk_core::with_application_environment(clock.clone(), || {
-        unsealed_workspace_at_clock(legacy, &clock.0)
+        unsealed_workspace_at_clock(case, &clock.0)
     });
 }
-fn unsealed_workspace_at_clock(legacy: bool, clock: &std::sync::atomic::AtomicU64) {
+fn unsealed_workspace_at_clock(case: PendingWorkspace, clock: &std::sync::atomic::AtomicU64) {
+    let legacy = matches!(case, PendingWorkspace::Legacy);
+    let rejected_output = matches!(case, PendingWorkspace::RejectedOutput);
+    let child = legacy || rejected_output;
     fn git(path: &std::path::Path, args: &[&str]) -> String {
         let out = std::process::Command::new("git")
             .args([
@@ -1084,19 +1123,28 @@ fn unsealed_workspace_at_clock(legacy: bool, clock: &std::sync::atomic::AtomicU6
         .lock()
         .unwrap()
         .push((changed.clone(), "preserve this unsealed work\n".into()));
-    recorder
-        .responses
-        .lock()
-        .unwrap()
-        .push(json!({"status":"needs_input","input_kind":"human_fact","summary":"已有修改，等待补充材料","outputs":{}}));
-    let workflow = publish(
-        &e,
-        json!({"schema_version":6,"stages":[{"key":"work","name":"工作"}],"inputs":{"feature":{"delivery_ref":"fixture-delivery-object:1","required":false}},"steps":[
-            {"key":"current","name":"读取基线","stage":"work","executor":{"type":"tool","tool_ref":"engineering-tool-workspace-current:2","arguments":{"owner_id":{"type":"constant","value":feature}}},"outputs":{"workspace":{"delivery_ref":"fixture-delivery-object:1"}}},
-            {"key":"writer","name":"修改后继续","stage":"work","dependencies":["current"],"executor":{"type":"agent","role_ref":role["id"]},"task_instructions":"在原工作区保留 tests 的修改并继续。","inputs":{"workspace":{"type":"source","source":{"step":"current","port":"workspace"}}},"access":{"workspace_input":"workspace","writable_paths":["tests"],"tool_refs":[DEFAULT_NATIVE_TOOL_ID]},"budget":{"timeout_seconds":1000,"max_turns":30,"retry_limit":3},"confirmation":"human","outputs":{"risks":{"delivery_ref":"fixture-delivery-object:1"}}}
-        ]}),
-    );
-    let selected_workflow = if legacy {
+    let first_output = if rejected_output {
+        json!({"status":"completed","summary":"已编写独立测试","outputs":{"risks":{"interfaces":[{"path":"index.html","runner":"node_test","exports":["probe"]}]}}})
+    } else {
+        json!({"status":"needs_input","input_kind":"human_fact","summary":"已有修改，等待补充材料","outputs":{}})
+    };
+    recorder.responses.lock().unwrap().push(first_output);
+    let mut document = json!({"schema_version":6,"stages":[{"key":"work","name":"工作"}],"inputs":{"feature":{"delivery_ref":"fixture-delivery-object:1","required":false}},"steps":[
+        {"key":"current","name":"读取基线","stage":"work","executor":{"type":"tool","tool_ref":"engineering-tool-workspace-current:2","arguments":{"owner_id":{"type":"constant","value":feature}}},"outputs":{"workspace":{"delivery_ref":"fixture-delivery-object:1"}}},
+        {"key":"writer","name":"修改后继续","stage":"work","dependencies":["current"],"executor":{"type":"agent","role_ref":role["id"]},"task_instructions":"在原工作区保留 tests 的修改并继续。","inputs":{"workspace":{"type":"source","source":{"step":"current","port":"workspace"}}},"access":{"workspace_input":"workspace","writable_paths":["tests"],"tool_refs":[DEFAULT_NATIVE_TOOL_ID]},"budget":{"timeout_seconds":1000,"max_turns":30,"retry_limit":3},"confirmation":"human","outputs":{"risks":{"delivery_ref":"fixture-delivery-object:1"}}}
+    ]});
+    if rejected_output {
+        document["steps"].as_array_mut().unwrap().push(json!({
+            "key":"checkpoint","name":"固定测试接口","stage":"work","dependencies":["writer"],
+            "executor":{"type":"tool","tool_ref":"engineering-tool-checkpoint:2","arguments":{
+                "workspace":{"type":"source","source":{"step":"current","port":"workspace"}},
+                "allowed_paths":{"type":"constant","value":["tests"]},
+                "interfaces":{"type":"source","source":{"step":"writer","port":"risks","pointer":"/interfaces"}}
+            }}
+        }));
+    }
+    let workflow = publish(&e, document);
+    let selected_workflow = if child {
         publish(
             &e,
             json!({"schema_version":6,"stages":[{"key":"work","name":"工作"}],"inputs":{"feature":{"delivery_ref":"fixture-delivery-object:1","required":false}},"steps":[{"key":"child","name":"子流程","stage":"work","executor":{"type":"workflow","workflow_ref":workflow["id"]}}]}),
@@ -1122,7 +1170,7 @@ fn unsealed_workspace_at_clock(legacy: bool, clock: &std::sync::atomic::AtomicU6
         )
         .unwrap();
     drive(&e, 12);
-    let run = if legacy {
+    let run = if child {
         let state = e.store.snapshot().unwrap();
         json!({"id":state.governance.iter().find(|r|r.r#type=="workflow_instance" && r.data["workflow_ref"]==workflow["id"]).unwrap().id})
     } else {
@@ -1136,7 +1184,14 @@ fn unsealed_workspace_at_clock(legacy: bool, clock: &std::sync::atomic::AtomicU6
         .find(|s| s["step"] == "writer")
         .unwrap()
         .clone();
-    assert_eq!(original["status"], "waiting_input");
+    assert_eq!(
+        original["status"],
+        if rejected_output {
+            "failed"
+        } else {
+            "waiting_input"
+        }
+    );
     let checkpoints = e
         .store
         .snapshot()
@@ -1148,6 +1203,11 @@ fn unsealed_workspace_at_clock(legacy: bool, clock: &std::sync::atomic::AtomicU6
         .collect::<Vec<_>>();
     assert_eq!(checkpoints.len(), usize::from(!legacy));
     let status = git(std::path::Path::new(&work.path), &["status", "--porcelain"]);
+    if rejected_output {
+        // The stopped author did no work while the rejected delivery waited
+        // for its manager. This pause exceeds the legacy activity budget.
+        clock.fetch_add(2_000_000, std::sync::atomic::Ordering::SeqCst);
+    }
     drop(e);
     let mut e = Engine::new(
         Arc::new(SqliteStore::open_project(directory.path(), &project).unwrap()),
@@ -1157,14 +1217,79 @@ fn unsealed_workspace_at_clock(legacy: bool, clock: &std::sync::atomic::AtomicU6
     .with_tool_executor(Arc::new(NativeTools::new(directory.path()).unwrap()));
     e.git = adapter;
     e.harness = recorder.clone();
-    command(
-        &e,
-        "workflow.step.input",
-        run["id"].as_str(),
-        json!({"step":"writer","input":"继续处理，保留已有修改"}),
-    )
-    .unwrap();
-    drive(&e, 12);
+    if rejected_output {
+        assert_eq!(original["failure"]["code"], "output_invalid");
+        assert_eq!(original["outputs"], json!({}));
+        assert_eq!(instance(&e, &outer["id"])["steps"][0]["status"], "failed");
+        let repair = |engine: &Engine| {
+            engine
+                .query("workflow.inspect", &json!({"id":run["id"]}), 4)
+                .unwrap()
+        };
+        let view = repair(&e);
+        let step = &view["steps"][1];
+        assert_eq!(step["recovery"]["operation"], "workflow.step.input");
+        assert_eq!(step["recovery"]["turn_id"], original["turn_id"]);
+        assert_eq!(step["retry_count"], 0);
+        recorder.responses.lock().unwrap().push(json!({
+            "status":"completed","summary":"更正可执行测试接口",
+            "outputs":{"risks":{"interfaces":[{"path":"tests/pending.mjs","runner":"node_test","exports":["probe"]}]}}
+        }));
+        *recorder.native_steps.lock().unwrap() = vec![(
+            "workflow.step.input".into(),
+            json!({"instance_id":run["id"],"step":"writer","execution_id":original["id"],
+                "expected_revision":view["record"]["revision"],
+                "expected_step_revision":step["step_revision"],
+                "plan_revision_id":view["runtime"]["active_plan_revision_id"],
+                "control_version":view["runtime"]["control_version"],
+                "input":"只将 tests/pending.mjs 声明为可执行接口，保留已写文件及原门禁"}),
+        )];
+        command(&e,"orchestration.open",outer["id"].as_str(),json!({"role_ref":"software-development.role-project-manager:1","agent_ref":"software-development.agent-gpt-6-2-sol-project-manager:4"})).unwrap();
+        command(
+            &e,
+            "workflow.driver.select",
+            outer["id"].as_str(),
+            json!({"mode":"agent"}),
+        )
+        .unwrap();
+        for _ in 0..16 {
+            e.drive_controllers().unwrap();
+            drive(&e, 1);
+        }
+        let audited = e.store.snapshot().unwrap();
+        let calls = audited.governance.iter().filter(|row| row.r#type == "controller_tool_call")
+            .map(|row| json!({"status":row.data["status"],"method":row.data["method"],"error":row.data["error"]})).collect::<Vec<_>>();
+        assert_eq!(
+            instance(&e, &outer["id"])["steps"][0]["status"],
+            "running",
+            "{calls:?}"
+        );
+        let current = repair(&e);
+        assert_eq!(current["steps"][1]["retry_count"], 1);
+        assert_eq!(current["steps"][2]["execution"]["status"], "queued");
+        assert!(audited.governance.iter().any(|row| {
+            row.r#type == "workflow_wait_interval"
+                && row.definition_id == original["id"]
+                && row.data["reason"] == "agent_output_repair"
+                && row.data["started"] == original["finished"]
+                && row.data["finished"].as_u64().unwrap() - row.data["started"].as_u64().unwrap()
+                    == 2_000_000
+        }));
+        assert!(audited.governance.iter().any(|row| {
+            row.r#type == "controller_tool_call"
+                && row.data["method"] == "workflow.step.input"
+                && row.data["status"] == "succeeded"
+        }));
+    } else {
+        command(
+            &e,
+            "workflow.step.input",
+            run["id"].as_str(),
+            json!({"step":"writer","input":"继续处理，保留已有修改"}),
+        )
+        .unwrap();
+        drive(&e, 12);
+    }
     if legacy {
         let failed = instance(&e, &run["id"]);
         let failed_step = failed["steps"]
@@ -1643,6 +1768,9 @@ fn drive(engine: &Engine, rounds: usize) {
     }
 }
 fn research_agent(engine: &Engine) -> (Value, Value) {
+    research_agent_with_tools(engine, &[DEFAULT_NATIVE_TOOL_ID])
+}
+fn research_agent_with_tools(engine: &Engine, tools: &[&str]) -> (Value, Value) {
     let role = command(
         engine,
         "role.create",
@@ -1650,7 +1778,7 @@ fn research_agent(engine: &Engine) -> (Value, Value) {
         json!({"name":"合规调查员","data":{"instructions":"分析明确输入并提供依据"}}),
     )
     .unwrap();
-    let capability=command(engine,"capability.create",None,json!({"name":"调查能力","model_ref":DEFAULT_MODEL_ID,"harness_ref":DEFAULT_HARNESS_ID,"skills":[],"tools":[DEFAULT_NATIVE_TOOL_ID],"data":{}})).unwrap();
+    let capability=command(engine,"capability.create",None,json!({"name":"调查能力","model_ref":DEFAULT_MODEL_ID,"harness_ref":DEFAULT_HARNESS_ID,"skills":[],"tools":tools,"data":{}})).unwrap();
     let agent=command(engine,"agent.create",None,json!({"name":"调查 Agent","role_ref":role["id"],"capability_ref":capability["id"],"data":{}})).unwrap();
     (role, agent)
 }
@@ -4728,7 +4856,7 @@ impl ports::Tests for CandidateTests {
     fn poll_test(&self, request: &ports::TestRequest) -> Result<Option<Value>> {
         self.0.lock().unwrap().push(request.clone());
         let fail = self.1.load(std::sync::atomic::Ordering::SeqCst);
-        Ok(Some(json!(TestResult {
+        let mut result = json!(TestResult {
             operation_id: request.operation_id.clone(),
             status: if fail {
                 TestOutcome::Failed
@@ -4741,7 +4869,12 @@ impl ports::Tests for CandidateTests {
             assertion_failed: false,
             expected_failure: false,
             failure_type: fail.then(|| "environment".into()),
-        })))
+        });
+        if fail {
+            result["writer_revoked"] = json!(true);
+            result["exit_code"] = json!(1);
+        }
+        Ok(Some(result))
     }
     fn cleanup_test(&self, _: &ports::TestRequest) -> Result<()> {
         Ok(())
@@ -5107,6 +5240,32 @@ fn actual_git_candidate(
         if outcome == "failed" {
             assert_ne!(runtime["status"], "completed");
             assert_eq!(call.data["receipt"]["failure_type"], "environment");
+            let failure = runtime["steps"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|step| step["step"] == "project_regression")
+                .unwrap();
+            assert_eq!(failure["status"], "failed");
+            assert_eq!(failure["failure"]["code"], "project_regression_environment");
+            assert_eq!(failure["failure"]["effect"], "not_applied");
+            let receipt_ref = failure["outputs"]["result"].as_str().unwrap();
+            assert_eq!(
+                state.configuration(receipt_ref).unwrap().data["value"],
+                call.data["receipt"]
+            );
+            candidate_tests
+                .1
+                .store(false, std::sync::atomic::Ordering::SeqCst);
+            let retry = command(&engine, "workflow.step.retry", run["id"].as_str(), json!({
+                "step":"project_regression", "execution_id":failure["id"], "reason":"Repair the test runtime",
+            })).unwrap();
+            assert_ne!(retry["execution"]["id"], failure["id"]);
+            drive(&engine, 12);
+            let requests = candidate_tests.0.lock().unwrap();
+            assert_eq!(requests.len(), 2);
+            assert_ne!(requests[0].operation_id, requests[1].operation_id);
+            assert_eq!(requests[0].candidate, requests[1].candidate);
         }
         if !configured {
             assert_eq!(call.data["receipt"]["reason"], "no_regression_configured");
@@ -7717,6 +7876,123 @@ fn drive_platform_fixture(e: &Engine, rounds: usize) {
         }
         e.drive_platform_tools().unwrap();
         e.tick_conversations(4).unwrap();
+    }
+}
+
+#[test]
+fn reconciliation_of_a_failed_agent_requires_proof_of_no_business_effect() {
+    for (profile, tool, old_inspection) in [
+        ("builtin-permission-harness-read-only:2", None, false),
+        ("builtin-permission-harness-full-access:2", None, true),
+        (
+            "builtin-permission-harness-full-access:2",
+            Some("builtin-tool-entities-create:1"),
+            false,
+        ),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let mut engine = engine(dir.path());
+        engine.harness = Arc::new(RecordingAgent {
+            fail_terminal: true,
+            ..Default::default()
+        });
+        let tools = [Some(DEFAULT_NATIVE_TOOL_ID), tool]
+            .into_iter()
+            .flatten()
+            .collect::<Vec<_>>();
+        let (role, agent) = research_agent_with_tools(&engine, &tools);
+        let run = launch(
+            &engine,
+            &role,
+            &agent,
+            json!({
+                "harness_permission_ref":profile,
+                "access":{"tool_refs":tool.into_iter().collect::<Vec<_>>()},
+                "outputs":{"result":{"delivery_ref":"fixture-delivery-object:1"}}
+            }),
+        );
+        drive_platform_fixture(&engine, 8);
+        let before = instance(&engine, &run["id"]);
+        let step = &before["steps"][0];
+        assert_eq!(step["status"], "needs_reconciliation");
+        command(
+            &engine,
+            "workflow.execution.reconcile",
+            run["id"].as_str(),
+            json!({"execution_id":step["id"],"resolution":"inspect"}),
+        )
+        .unwrap();
+        if old_inspection {
+            let state = engine.store.snapshot().unwrap();
+            let inspection = state
+                .governance
+                .iter()
+                .find(|record| record.r#type == "workflow_reconciliation")
+                .unwrap();
+            let key = concurrency::ResourceKey::new("governance", &inspection.id);
+            let stored = engine
+                .store
+                .read_resources(std::slice::from_ref(&key))
+                .unwrap()
+                .remove(0);
+            let mut value = stored.value.unwrap();
+            value["revision"] = json!(stored.revision + 1);
+            value["data"]["status"] = json!("unresolved");
+            value["data"]["error"] = json!(err(
+                "needs_reconciliation",
+                "previous kernel could not prove the effect"
+            ));
+            engine
+                .store
+                .commit_changes(&concurrency::PreparedChangeSet {
+                    command_id: id(),
+                    fingerprint: configuration_hash(&value),
+                    read_set: concurrency::ReadSet::new(vec![concurrency::ResourceVersion {
+                        resource: key.clone(),
+                        revision: stored.revision,
+                    }])
+                    .unwrap(),
+                    changes: vec![concurrency::ResourceChange {
+                        resource: key,
+                        value,
+                    }],
+                    result: json!({"id":inspection.id}),
+                    time: inspection.created_at as i64,
+                })
+                .unwrap();
+            assert!(
+                engine
+                    .store
+                    .scheduling_hints()
+                    .unwrap()
+                    .stages
+                    .contains(&SchedulingStage::Workflows)
+            );
+        }
+        control_fixture::evaluate(&engine).unwrap();
+        let after = instance(&engine, &run["id"]);
+        let actual = &after["steps"][0];
+        assert_eq!(actual["id"], step["id"]);
+        assert_eq!(actual["turn_id"], step["turn_id"]);
+        assert_eq!(actual["outputs"], json!({}));
+        if tool.is_none() {
+            let state = engine.store.snapshot().unwrap();
+            let reconciliation = state
+                .governance
+                .iter()
+                .find(|record| record.r#type == "workflow_reconciliation")
+                .unwrap();
+            assert_eq!(
+                actual["status"], "failed",
+                "reconciliation: {:?}",
+                reconciliation.data["error"],
+            );
+            assert_eq!(actual["failure"]["kind"], "technical");
+            assert_eq!(actual["failure"]["effect"], "not_applied");
+            assert_eq!(actual["failure"]["source_ref"], step["turn_id"]);
+        } else {
+            assert_eq!(actual["status"], "needs_reconciliation");
+        }
     }
 }
 

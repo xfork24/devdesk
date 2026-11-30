@@ -794,14 +794,7 @@ impl Engine {
             == "inspect"
             && commit.command.payload["execution_id"] == execution.id
             && !root.instance.cancel_requested
-            && execution.status == StepExecutionStatus::Failed
-            && execution.session_id.is_some()
-            && execution.outputs.is_empty()
-            && execution.failure.as_ref().is_some_and(|failure| {
-                failure.code == "output_invalid"
-                    && failure.effect == ExecutionFailureEffect::Applied
-                    && execution.turn_id.as_ref() == Some(&failure.source_ref)
-            });
+            && crate::workflow_repair_attempts::rejected_agent_output(execution);
         require(
             execution.status == StepExecutionStatus::NeedsReconciliation || recheck_output,
             "原执行无需核对",

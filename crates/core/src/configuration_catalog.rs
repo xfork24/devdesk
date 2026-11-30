@@ -62,6 +62,7 @@ pub struct ConfigurationCatalogSnapshot {
     current: BTreeSet<String>,
     automation_sources: Arc<BTreeSet<Id>>,
     domain_catalog: bool,
+    domain_namespace: Option<String>,
     historical_sources: BTreeSet<Id>,
     all_heads: BTreeMap<(String, String), u64>,
     retired_identities: BTreeSet<String>,
@@ -91,6 +92,7 @@ impl ConfigurationCatalogSnapshot {
             current: Default::default(),
             automation_sources: Default::default(),
             domain_catalog: false,
+            domain_namespace: None,
             historical_sources: BTreeSet::new(),
             all_heads: Default::default(),
             retired_identities: Default::default(),
@@ -212,6 +214,12 @@ impl ConfigurationCatalogSnapshot {
             record.content_hash = content_digest(&record.refs, &record.data);
             self.fingerprint = configuration_hash(&(&self.fingerprint, entries));
         }
+        self
+    }
+
+    pub fn with_domain_namespace(mut self, namespace: String) -> Self {
+        self.domain_catalog = true;
+        self.domain_namespace = Some(namespace);
         self
     }
 
@@ -430,8 +438,16 @@ pub fn compose_configuration_catalog(
         .records("role")
         .filter_map(package_role_identity)
         .collect();
+    // A new revision of the same domain can remove a Role from the directory.
+    // Its old project bindings still need the exact locally adopted source.
     state.governance.retain(|record| {
-        package_role_identity(record).is_none_or(|role| package_roles.contains(role))
+        package_role_identity(record).is_none_or(|role| {
+            package_roles.contains(role)
+                || global
+                    .domain_namespace
+                    .as_ref()
+                    .is_some_and(|namespace| role.starts_with(namespace))
+        })
     });
     // A hard reset may recreate IDs such as permission bindings at revision one.
     // The independent snapshots can straddle either side of the reset.
@@ -638,6 +654,8 @@ mod tests {
             )
         };
         let project_copy = role("old-project-global-reviewer", Scope::global());
+        let prior_revision = role("software-development.role-former-reviewer", Scope::global());
+        let foreign_role = role("another-domain.role-reviewer", Scope::global());
         let project_role = role("project-reviewer", Scope::project("project"));
         let packaged = role("software-development.role-reviewer", Scope::global());
         let global =
@@ -645,7 +663,12 @@ mod tests {
         let local = Arc::new(
             ConfigurationCatalogSnapshot::new(
                 EngineeringState {
-                    governance: vec![project_copy.clone(), project_role.clone()],
+                    governance: vec![
+                        project_copy.clone(),
+                        project_role.clone(),
+                        prior_revision.clone(),
+                        foreign_role.clone(),
+                    ],
                     ..Default::default()
                 },
                 1,
@@ -660,8 +683,10 @@ mod tests {
             |_| true,
             |_| false,
         )
-        .unwrap();
+        .unwrap()
+        .with_domain_namespace("software-development.".into());
         assert!(directory.record(&project_copy.id).is_none());
+        assert!(directory.record(&prior_revision.id).is_none());
         let view = compose_configuration_catalog(&directory, &local, "project").unwrap();
         let sources =
             crate::configuration_index(&view, &json!({"kind":"role"}), Some("project")).unwrap();
@@ -677,6 +702,9 @@ mod tests {
         );
         assert_eq!(view.record(&project_copy.id), Some(&project_copy));
         assert!(view.is_archived(&project_copy));
+        assert_eq!(view.record(&prior_revision.id), Some(&prior_revision));
+        assert!(view.is_archived(&prior_revision));
+        assert!(view.record(&foreign_role.id).is_none());
     }
 
     #[test]

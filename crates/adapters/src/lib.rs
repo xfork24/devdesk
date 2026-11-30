@@ -1394,9 +1394,9 @@ impl EngineeringStore for SqliteStore {
             format!(
                 "SELECT c.id FROM governance_records c INDEXED BY idx_runtime_work_seek WHERE c.type=?1 AND json_extract(c.data,'$.status')=?2 AND c.id>?3 AND {} ORDER BY c.id LIMIT 17",
                 if status == "budget_exhausted" {
-                    runtime_queries::CONTROLLER_RECOVERABLE_BUDGET
+                    runtime_queries::CONTROLLER_RECOVERABLE_BUDGET.to_owned()
                 } else {
-                    runtime_queries::CONTROLLER_READY
+                    runtime_queries::controller_ready()
                 }
             )
         } else if kind == "workflow_segment" && status == "stopped" {

@@ -35,7 +35,10 @@ pub fn append_workflow_events(before: &EngineeringState, state: &mut Engineering
     for row in state.governance.iter().filter(|r| {
         matches!(
             r.r#type.as_str(),
-            "workflow_instance" | "workflow_pending_decision" | "workflow_confirmation"
+            "workflow_instance"
+                | "workflow_pending_decision"
+                | "workflow_confirmation"
+                | "workflow_agent_output_repair"
         )
     }) {
         let previous = old.get(row.id.as_str()).copied();
@@ -99,6 +102,19 @@ pub fn append_workflow_events(before: &EngineeringState, state: &mut Engineering
             {
                 facts.push((target(instance),json!({"kind":"execution.reconciled","reconciliation_id":row.id,"execution_id":row.data["execution_id"],"status":row.data["status"],"error":row.data["error"]})));
             }
+        } else if row.r#type == "workflow_agent_output_repair"
+            && previous.is_none()
+            && row.data["available"] == true
+            && let Some(instance) = state
+                .governance
+                .iter()
+                .find(|i| i.id == row.definition_id && i.r#type == "workflow_instance")
+        {
+            facts.push((
+                target(instance),
+                json!({"kind":"execution.output_repair_available",
+                "execution_id":row.data["execution_id"],"turn_id":row.data["turn_id"]}),
+            ));
         } else if row.r#type == "workflow_confirmation"
             && previous.is_none()
             && let Some(instance) = state.governance.iter().find(|i| {

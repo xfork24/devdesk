@@ -736,6 +736,69 @@ fn dsh_stacks_publish_recommended_models_and_manager_tool_parity() {
 }
 
 #[test]
+fn shared_models_select_exact_subscription_connectors_per_harness() {
+    let dir = tempfile::tempdir().unwrap();
+    let state = engine(dir.path()).store.snapshot().unwrap();
+    let shared = "builtin-model-minimax-m3-1-flash:1";
+    let glm = "builtin-model-glm-5-3:1";
+    let flash = "builtin-model-glm-5-3-flash:1";
+    for (name, model, provider) in [
+        ("builtin-harness-dsh-multi-provider:2", shared, "minimax-cn"),
+        ("builtin-harness-pi-managed:1", shared, "pi-minimax-cn"),
+        (
+            "builtin-harness-opencode-managed:1",
+            shared,
+            "opencode-minimax-cn",
+        ),
+        (
+            "builtin-harness-mcode-managed:1",
+            shared,
+            "mcode-minimax-cn",
+        ),
+        (
+            "builtin-harness-zcode-managed:2",
+            shared,
+            "zcode-minimax-cn",
+        ),
+        (
+            "builtin-harness-mcode-managed:1",
+            glm,
+            "mcode-zai-coding-cn",
+        ),
+        ("builtin-harness-pi-managed:1", flash, "pi-zai-coding-cn"),
+    ] {
+        let harness = state.configuration(name).unwrap();
+        let row = state.configuration(model).unwrap();
+        assert!(template_record_current(&state, row), "{model}");
+        let connection = state
+            .resolve_model_connection(&row.decode().unwrap(), harness)
+            .unwrap()
+            .unwrap();
+        assert_eq!(connection.provider, provider, "{name}/{model}");
+        assert!(connection.endpoint.starts_with("https://"));
+        assert!(!connection.api_key_env.is_empty());
+    }
+    let old = state
+        .configuration("builtin-model-pi-minimax-m3-1-flash:1")
+        .unwrap();
+    assert!(!template_record_current(&state, old));
+    let original = old.decode().unwrap();
+    let pi = state.configuration("builtin-harness-pi-managed:1").unwrap();
+    let mc = state
+        .configuration("builtin-harness-mcode-managed:1")
+        .unwrap();
+    assert_eq!(
+        state
+            .resolve_model_connection(&original, pi)
+            .unwrap()
+            .unwrap()
+            .provider,
+        "pi-minimax-cn"
+    );
+    assert!(state.resolve_model_connection(&original, mc).is_err());
+}
+
+#[test]
 fn only_project_manager_roles_can_be_selected_for_project_orchestration() {
     let dir = tempfile::tempdir().unwrap();
     let e = project_engine(dir.path());
@@ -921,23 +984,22 @@ fn deferred_feature_creation_freezes_inputs_and_configuration_until_explicit_sta
 }
 
 #[test]
-fn dsh_agents_cannot_be_bound_as_the_orchestrator() {
+fn dsh_agents_can_be_bound_as_the_orchestrator_without_changing_worker_grants() {
     let dir = tempfile::tempdir().unwrap();
     let e = project_engine(dir.path());
     let project = command(
         &e,
         "project.create",
         None,
-        json!({"title":"Codex-only orchestration"}),
+        json!({"title":"DSH orchestration"}),
     )
     .unwrap();
     let project_id = project["id"].as_str().unwrap();
     let defaults = e.configuration_defaults(Some(project_id)).unwrap();
-    // Binding the PM role to a dsh agent while designating it the orchestrator is rejected.
     let mut bindings = defaults["role_agent_bindings"].clone();
     bindings["software-development.role-project-manager:1"] =
-        json!("software-development.agent-minimax-project-manager:11");
-    let error = command(
+        json!("software-development.agent-glm-project-manager:11");
+    command(
         &e,
         "project.configuration.update",
         Some(project_id),
@@ -945,14 +1007,10 @@ fn dsh_agents_cannot_be_bound_as_the_orchestrator() {
             "workflow_ref": defaults["workflow_ref"],
             "role_agent_bindings": bindings,
             "orchestrator_role_ref": "software-development.role-project-manager:1",
+            "orchestration": {"mode": "agent"},
         }),
     )
-    .unwrap_err();
-    assert!(
-        error.message.contains("此 Harness 尚不支持编排原生工具桥"),
-        "expected orchestration harness rejection, got: {error}"
-    );
-    // Sharing the required method still does not grant the default workflow's tools.
+    .unwrap();
     let mut workers = defaults["role_agent_bindings"].clone();
     workers["software-development.role-analyst:1"] =
         json!("software-development.agent-glm-analyst:6");

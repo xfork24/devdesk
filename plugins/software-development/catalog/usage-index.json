@@ -547,10 +547,10 @@
     ],
     "builtin-tool-mcode-native:1": [
       {
-        "reference": "software-development.capability-mixed-developer-mcode:1",
+        "reference": "software-development.capability-mixed-developer-mcode:2",
         "name": "实现 · mcode / MiniMax",
         "type": "capability",
-        "version": 1,
+        "version": 2,
         "scope": "global",
         "path": "/tools/0",
         "kind": "reference"
@@ -558,10 +558,10 @@
     ],
     "builtin-tool-opencode-native:1": [
       {
-        "reference": "software-development.capability-mixed-architect-opencode:1",
+        "reference": "software-development.capability-mixed-architect-opencode:2",
         "name": "架构设计 · OpenCode / MiniMax",
         "type": "capability",
-        "version": 1,
+        "version": 2,
         "scope": "global",
         "path": "/tools/0",
         "kind": "reference"
@@ -569,19 +569,19 @@
     ],
     "builtin-tool-pi-native:1": [
       {
-        "reference": "software-development.capability-mixed-analyst-pi:1",
+        "reference": "software-development.capability-mixed-analyst-pi:2",
         "name": "需求分析 · Pi / MiniMax",
         "type": "capability",
-        "version": 1,
+        "version": 2,
         "scope": "global",
         "path": "/tools/0",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-mixed-release-reviewer-pi:1",
+        "reference": "software-development.capability-mixed-release-reviewer-pi:2",
         "name": "验收回退 · 独立交付评审 · Pi / MiniMax",
         "type": "capability",
-        "version": 1,
+        "version": 2,
         "scope": "global",
         "path": "/tools/0",
         "kind": "reference"
@@ -761,46 +761,46 @@
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-mixed-analyst-pi:1",
+        "reference": "software-development.capability-mixed-analyst-pi:2",
         "name": "需求分析 · Pi / MiniMax",
         "type": "capability",
-        "version": 1,
+        "version": 2,
         "scope": "global",
         "path": "/tools/2",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-mixed-architect-opencode:1",
+        "reference": "software-development.capability-mixed-architect-opencode:2",
         "name": "架构设计 · OpenCode / MiniMax",
         "type": "capability",
-        "version": 1,
+        "version": 2,
         "scope": "global",
         "path": "/tools/2",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-mixed-developer-mcode:1",
+        "reference": "software-development.capability-mixed-developer-mcode:2",
         "name": "实现 · mcode / MiniMax",
         "type": "capability",
-        "version": 1,
+        "version": 2,
         "scope": "global",
         "path": "/tools/2",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-mixed-release-reviewer-pi:1",
+        "reference": "software-development.capability-mixed-release-reviewer-pi:2",
         "name": "验收回退 · 独立交付评审 · Pi / MiniMax",
         "type": "capability",
-        "version": 1,
+        "version": 2,
         "scope": "global",
         "path": "/tools/2",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-mixed-release-reviewer-zcode:2",
+        "reference": "software-development.capability-mixed-release-reviewer-zcode:3",
         "name": "独立交付评审 · ZCode / MiniMax",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/tools/2",
         "kind": "reference"
@@ -1275,46 +1275,46 @@
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-mixed-analyst-pi:1",
+        "reference": "software-development.capability-mixed-analyst-pi:2",
         "name": "需求分析 · Pi / MiniMax",
         "type": "capability",
-        "version": 1,
+        "version": 2,
         "scope": "global",
         "path": "/tools/1",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-mixed-architect-opencode:1",
+        "reference": "software-development.capability-mixed-architect-opencode:2",
         "name": "架构设计 · OpenCode / MiniMax",
         "type": "capability",
-        "version": 1,
+        "version": 2,
         "scope": "global",
         "path": "/tools/1",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-mixed-developer-mcode:1",
+        "reference": "software-development.capability-mixed-developer-mcode:2",
         "name": "实现 · mcode / MiniMax",
         "type": "capability",
-        "version": 1,
+        "version": 2,
         "scope": "global",
         "path": "/tools/1",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-mixed-release-reviewer-pi:1",
+        "reference": "software-development.capability-mixed-release-reviewer-pi:2",
         "name": "验收回退 · 独立交付评审 · Pi / MiniMax",
         "type": "capability",
-        "version": 1,
+        "version": 2,
         "scope": "global",
         "path": "/tools/1",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-mixed-release-reviewer-zcode:2",
+        "reference": "software-development.capability-mixed-release-reviewer-zcode:3",
         "name": "独立交付评审 · ZCode / MiniMax",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/tools/1",
         "kind": "reference"
@@ -1684,10 +1684,10 @@
     ],
     "builtin-tool-zcode-native:1": [
       {
-        "reference": "software-development.capability-mixed-release-reviewer-zcode:2",
+        "reference": "software-development.capability-mixed-release-reviewer-zcode:3",
         "name": "独立交付评审 · ZCode / MiniMax",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/tools/0",
         "kind": "reference"
@@ -6890,19 +6890,19 @@
     ],
     "software-development.skill-code-review:1": [
       {
-        "reference": "software-development.capability-mixed-release-reviewer-pi:1",
+        "reference": "software-development.capability-mixed-release-reviewer-pi:2",
         "name": "验收回退 · 独立交付评审 · Pi / MiniMax",
         "type": "capability",
-        "version": 1,
+        "version": 2,
         "scope": "global",
         "path": "/skills/1",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-mixed-release-reviewer-zcode:2",
+        "reference": "software-development.capability-mixed-release-reviewer-zcode:3",
         "name": "独立交付评审 · ZCode / MiniMax",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/1",
         "kind": "reference"
@@ -7027,46 +7027,46 @@
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-mixed-analyst-pi:1",
+        "reference": "software-development.capability-mixed-analyst-pi:2",
         "name": "需求分析 · Pi / MiniMax",
         "type": "capability",
-        "version": 1,
+        "version": 2,
         "scope": "global",
         "path": "/skills/2",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-mixed-architect-opencode:1",
+        "reference": "software-development.capability-mixed-architect-opencode:2",
         "name": "架构设计 · OpenCode / MiniMax",
         "type": "capability",
-        "version": 1,
+        "version": 2,
         "scope": "global",
         "path": "/skills/2",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-mixed-developer-mcode:1",
+        "reference": "software-development.capability-mixed-developer-mcode:2",
         "name": "实现 · mcode / MiniMax",
         "type": "capability",
-        "version": 1,
+        "version": 2,
         "scope": "global",
         "path": "/skills/2",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-mixed-release-reviewer-pi:1",
+        "reference": "software-development.capability-mixed-release-reviewer-pi:2",
         "name": "验收回退 · 独立交付评审 · Pi / MiniMax",
         "type": "capability",
-        "version": 1,
+        "version": 2,
         "scope": "global",
         "path": "/skills/3",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-mixed-release-reviewer-zcode:2",
+        "reference": "software-development.capability-mixed-release-reviewer-zcode:3",
         "name": "独立交付评审 · ZCode / MiniMax",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/3",
         "kind": "reference"
@@ -7272,46 +7272,46 @@
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-mixed-analyst-pi:1",
+        "reference": "software-development.capability-mixed-analyst-pi:2",
         "name": "需求分析 · Pi / MiniMax",
         "type": "capability",
-        "version": 1,
+        "version": 2,
         "scope": "global",
         "path": "/skills/0",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-mixed-architect-opencode:1",
+        "reference": "software-development.capability-mixed-architect-opencode:2",
         "name": "架构设计 · OpenCode / MiniMax",
         "type": "capability",
-        "version": 1,
+        "version": 2,
         "scope": "global",
         "path": "/skills/0",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-mixed-developer-mcode:1",
+        "reference": "software-development.capability-mixed-developer-mcode:2",
         "name": "实现 · mcode / MiniMax",
         "type": "capability",
-        "version": 1,
+        "version": 2,
         "scope": "global",
         "path": "/skills/0",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-mixed-release-reviewer-pi:1",
+        "reference": "software-development.capability-mixed-release-reviewer-pi:2",
         "name": "验收回退 · 独立交付评审 · Pi / MiniMax",
         "type": "capability",
-        "version": 1,
+        "version": 2,
         "scope": "global",
         "path": "/skills/0",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-mixed-release-reviewer-zcode:2",
+        "reference": "software-development.capability-mixed-release-reviewer-zcode:3",
         "name": "独立交付评审 · ZCode / MiniMax",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/0",
         "kind": "reference"
@@ -7427,19 +7427,19 @@
     ],
     "software-development.skill-independent-review:3": [
       {
-        "reference": "software-development.capability-mixed-release-reviewer-pi:1",
+        "reference": "software-development.capability-mixed-release-reviewer-pi:2",
         "name": "验收回退 · 独立交付评审 · Pi / MiniMax",
         "type": "capability",
-        "version": 1,
+        "version": 2,
         "scope": "global",
         "path": "/skills/2",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-mixed-release-reviewer-zcode:2",
+        "reference": "software-development.capability-mixed-release-reviewer-zcode:3",
         "name": "独立交付评审 · ZCode / MiniMax",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/2",
         "kind": "reference"
@@ -7577,10 +7577,10 @@
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-mixed-analyst-pi:1",
+        "reference": "software-development.capability-mixed-analyst-pi:2",
         "name": "需求分析 · Pi / MiniMax",
         "type": "capability",
-        "version": 1,
+        "version": 2,
         "scope": "global",
         "path": "/skills/1",
         "kind": "reference"
@@ -7644,10 +7644,10 @@
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-mixed-architect-opencode:1",
+        "reference": "software-development.capability-mixed-architect-opencode:2",
         "name": "架构设计 · OpenCode / MiniMax",
         "type": "capability",
-        "version": 1,
+        "version": 2,
         "scope": "global",
         "path": "/skills/1",
         "kind": "reference"
@@ -7749,10 +7749,10 @@
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-mixed-developer-mcode:1",
+        "reference": "software-development.capability-mixed-developer-mcode:2",
         "name": "实现 · mcode / MiniMax",
         "type": "capability",
-        "version": 1,
+        "version": 2,
         "scope": "global",
         "path": "/skills/1",
         "kind": "reference"
@@ -7840,19 +7840,19 @@
     ],
     "software-development.spec-delivery-review:3": [
       {
-        "reference": "software-development.capability-mixed-release-reviewer-pi:1",
+        "reference": "software-development.capability-mixed-release-reviewer-pi:2",
         "name": "验收回退 · 独立交付评审 · Pi / MiniMax",
         "type": "capability",
-        "version": 1,
+        "version": 2,
         "scope": "global",
         "path": "/spec_refs/0",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-mixed-release-reviewer-zcode:2",
+        "reference": "software-development.capability-mixed-release-reviewer-zcode:3",
         "name": "独立交付评审 · ZCode / MiniMax",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/spec_refs/0",
         "kind": "reference"
@@ -7976,10 +7976,10 @@
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-mixed-architect-opencode:1",
+        "reference": "software-development.capability-mixed-architect-opencode:2",
         "name": "架构设计 · OpenCode / MiniMax",
         "type": "capability",
-        "version": 1,
+        "version": 2,
         "scope": "global",
         "path": "/spec_refs/0",
         "kind": "reference"
@@ -8127,10 +8127,10 @@
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-mixed-developer-mcode:1",
+        "reference": "software-development.capability-mixed-developer-mcode:2",
         "name": "实现 · mcode / MiniMax",
         "type": "capability",
-        "version": 1,
+        "version": 2,
         "scope": "global",
         "path": "/spec_refs/0",
         "kind": "reference"
@@ -8291,10 +8291,10 @@
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-mixed-analyst-pi:1",
+        "reference": "software-development.capability-mixed-analyst-pi:2",
         "name": "需求分析 · Pi / MiniMax",
         "type": "capability",
-        "version": 1,
+        "version": 2,
         "scope": "global",
         "path": "/spec_refs/0",
         "kind": "reference"

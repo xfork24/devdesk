@@ -4202,6 +4202,64 @@ fn control_version_fences_commands_while_budget_observations_change_row_revision
 }
 
 #[test]
+fn a_signed_step_rejection_reaches_the_manager_once_with_its_actual_reason() {
+    let directory = tempfile::tempdir().unwrap();
+    let mut e = engine(directory.path());
+    e.harness = Arc::new(NativeManager::default());
+    let mut doc = document();
+    doc["steps"][0]["confirmation"] = json!("human");
+    let root = start(&e, doc);
+    cmd(
+        &e,
+        "workflow.step.dispatch",
+        Some(&root),
+        json!({"step":"one"}),
+    )
+    .unwrap();
+    cmd(&e, "orchestration.open", Some(&root), json!({"role_ref":"software-development.role-project-manager:1","agent_ref":"software-development.agent-gpt-6-2-sol-project-manager:4"})).unwrap();
+    let before = runtime(&e, &root);
+    let step = &before["runtime"]["steps"][0];
+    let task = json!({"instance_id":root,"plan_revision_id":before["runtime"]["active_plan_revision_id"],"step":"one",
+        "execution_id":step["id"],"input_digest":step["input_digest"],"outputs":step["outputs"]});
+    let pending = cmd(&e, "workflow.decision.request", Some(&root), json!({"operation":"workflow.step.confirm","arguments":task,"reason":"Review the exact result"})).unwrap();
+    for _ in 0..16 {
+        drive_manager(&e);
+    }
+    let reason = "The independently authored plan conflicts with the permitted test directory.";
+    let signed = cmd(
+        &e,
+        "workflow.decision.resolve",
+        pending["id"].as_str(),
+        json!({"approved":false,"reason":reason}),
+    )
+    .unwrap();
+    for _ in 0..16 {
+        drive_manager(&e);
+    }
+    let state = e.store.snapshot().unwrap();
+    let deliveries = state
+        .turns
+        .iter()
+        .filter_map(|turn| serde_json::from_str::<Value>(&turn.input).ok())
+        .flat_map(|envelope| {
+            envelope["signed_review_feedback"]
+                .as_array()
+                .cloned()
+                .unwrap_or_default()
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(deliveries.len(), 1);
+    assert_eq!(deliveries[0]["decision_ref"], signed["decision_ref"]);
+    assert_eq!(deliveries[0]["execution_id"], step["id"]);
+    assert_eq!(deliveries[0]["reason"], reason);
+    assert_eq!(deliveries[0]["approved"], false);
+    assert_eq!(
+        runtime(&e, &root)["runtime"]["steps"][0]["status"],
+        "waiting_confirmation"
+    );
+}
+
+#[test]
 fn a_pending_human_decision_signs_only_the_exact_current_business_gate() {
     let directory = tempfile::tempdir().unwrap();
     let e = engine(directory.path());

@@ -54,6 +54,11 @@ pub(crate) fn read_bundle<'a>(
     let manifest: Value = serde_json::from_str(resource("manifest.json")?).map_err(storage)?;
     let types: BTreeMap<String, Vec<String>> =
         serde_json::from_value(manifest["types"].clone()).map_err(storage)?;
+    let archived_sources: BTreeSet<Id> = manifest
+        .get("archived_sources")
+        .map(|value| serde_json::from_value(value.clone()).map_err(storage))
+        .transpose()?
+        .unwrap_or_default();
     let mut entries = Vec::new();
     let mut keys = BTreeSet::new();
     let mut hashed = BTreeMap::new();
@@ -102,8 +107,15 @@ pub(crate) fn read_bundle<'a>(
     let usage: Value = serde_json::from_str(resource(usage_path)?).map_err(storage)?;
     let usage_index: ConfigurationUsageIndex =
         serde_json::from_value(usage["references"].clone()).map_err(storage)?;
-    let hash =
-        configuration_hash(&json!({"sources":hashed,"defaults":defaults,"usage_index":usage}));
+    require(
+        archived_sources.is_subset(&keys),
+        "归档出厂修订必须存在于包中",
+    )?;
+    let mut contents = json!({"sources":hashed,"defaults":defaults,"usage_index":usage});
+    if !archived_sources.is_empty() {
+        contents["archived_sources"] = json!(archived_sources);
+    }
+    let hash = configuration_hash(&contents);
     Ok(devdesk_core::ConfigurationBundle {
         bundle_version: manifest["bundle_version"]
             .as_str()
@@ -111,6 +123,7 @@ pub(crate) fn read_bundle<'a>(
             .into(),
         types,
         entries,
+        archived_sources,
         defaults,
         usage_index,
         hash,

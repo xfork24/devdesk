@@ -1,7 +1,8 @@
 //! A native writer may continue only the exact quiescent work recorded by the
-//! kernel for that same Session, execution, frozen input and permission scope.
+//! kernel for that execution, frozen input and permission scope. A stopped
+//! author needs a kernel-verified checkpoint to hand its work to a successor.
 use super::*;
-use rusqlite::OpenFlags;
+use rusqlite::{OpenFlags, OptionalExtension};
 use std::{collections::BTreeSet, io::Read};
 
 impl CliGit {
@@ -162,18 +163,46 @@ impl CliGit {
         {
             return Ok(false);
         }
-        let mut q = conn.prepare("SELECT w.data FROM governance_records w JOIN turns t ON t.id=json_extract(w.data,'$.turn_id') AND t.status='completed' WHERE w.type='workspace_continuation_checkpoint' AND w.immutable=1 AND w.definition_id=?1 ORDER BY w.rowid DESC LIMIT 1").map_err(storage)?;
-        let saved = q
-            .query_map([pending["session_id"].as_str().unwrap_or("")], |r| {
-                r.get::<_, String>(0)
-            })
-            .map_err(storage)?
-            .collect::<std::result::Result<Vec<_>, _>>()
-            .map_err(storage)?;
-        let Some(saved) = saved.first() else {
+        let session = pending["session_id"].as_str().unwrap_or("");
+        let same_session: Option<String> = conn.query_row(
+            "SELECT w.data FROM governance_records w JOIN turns t ON t.id=json_extract(w.data,'$.turn_id') AND t.status='completed' WHERE w.type='workspace_continuation_checkpoint' AND w.immutable=1 AND w.definition_id=?1 ORDER BY w.rowid DESC LIMIT 1",
+            [session], |r| r.get(0),
+        ).optional().map_err(storage)?;
+        let (saved, copied_from) = if same_session.is_some() {
+            (same_session, None)
+        } else if let Some(previous) = request["session"]["predecessor"].as_str() {
+            let saved = conn.query_row(
+                "SELECT w.data FROM governance_records handoff
+                 JOIN governance_records proof ON proof.id=json_extract(handoff.data,'$.recovery_proof')
+                 JOIN governance_records w ON w.id=json_extract(handoff.data,'$.checkpoint_id')
+                 JOIN turns t ON t.id=json_extract(w.data,'$.turn_id') AND t.status='cancelled'
+                 WHERE handoff.id='workspace-output-repair-successor:'||?1 AND handoff.definition_id=?1
+                   AND handoff.type='workspace_output_repair_successor' AND handoff.immutable=1
+                   AND json_extract(handoff.data,'$.previous_session_id')=?2
+                   AND proof.type='workflow_agent_output_repair' AND proof.immutable=1
+                   AND json_extract(proof.data,'$.available')=1
+                   AND json_extract(proof.data,'$.checkpoint_id')=w.id
+                   AND proof.scope=handoff.scope AND w.scope=handoff.scope
+                   AND w.type='workspace_continuation_checkpoint' AND w.immutable=1 AND w.definition_id=?2
+                   AND t.session_id=?2",
+                rusqlite::params![session, previous], |r| r.get(0),
+            ).optional().map_err(storage)?;
+            (saved, Some(previous))
+        } else {
+            (None, None)
+        };
+        let Some(saved) = saved else {
             return Ok(false);
         };
-        let checkpoint: Value = serde_json::from_str(saved).map_err(storage)?;
+        let mut checkpoint: Value = serde_json::from_str(&saved).map_err(storage)?;
+        if let Some(previous) = copied_from {
+            if checkpoint["session_id"] != previous
+                || checkpoint["authority"]["session_id"] != previous
+            {
+                return Ok(false);
+            }
+            checkpoint["authority"]["session_id"] = json!(session);
+        }
         if checkpoint["issuer"] != "kernel_workspace_checkpoint"
             || checkpoint["authority"] != *authority
             || checkpoint["view"] != view

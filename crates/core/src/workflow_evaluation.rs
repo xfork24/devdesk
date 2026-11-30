@@ -2,6 +2,7 @@
 //! Business dispatch/acceptance remains an explicit versioned command.
 use crate::{
     concurrency::*,
+    governance::record,
     platform_facts::{one, restored},
     workflow_commits::{WorkflowCommit, WorkflowHeaderFacts},
     workflow_outputs::WorkflowOutputProof,
@@ -15,6 +16,60 @@ fn runtime_command(execution: &StepExecution, method: &str, sequence: u64) -> St
         configuration_hash(&(execution.id.as_str(), sequence, method))
     )
 }
+
+fn awaiting_output_repair_check(root: &WorkflowHeaderFacts, execution: &StepExecution) -> bool {
+    !root.instance.paused && crate::workflow_repair_attempts::rejected_agent_output(execution)
+}
+
+fn awaiting_project_regression_check(
+    root: &WorkflowHeaderFacts,
+    execution: &StepExecution,
+) -> bool {
+    !root.instance.paused
+        && execution.status == StepExecutionStatus::AwaitingAcceptance
+        && execution.tool_call_id.is_some()
+        && root.instance.plan.document.steps.iter().any(|step| {
+            step.key == execution.step
+                && matches!(&step.executor, StepExecutor::Tool { tool_ref, .. }
+                    if root.instance.plan.definitions.get(tool_ref).is_some_and(|tool|
+                        tool.data["qualified_name"] == "tests.project"))
+        })
+}
+
+fn project_regression_environment_failure(
+    call: &ConfigurationRecord,
+    execution: &StepExecution,
+    receipt: &Value,
+) -> Option<WorkflowFailure> {
+    let request = &call.data["request"];
+    let candidate = request["arguments"]["workspace"]["revision"].as_str()?;
+    if call.r#type != "platform_call"
+        || call.data["handler"] != "tests.project"
+        || call.data["status"] != "succeeded"
+        || request["execution_id"] != execution.id
+        || request["instance_id"] != execution.workflow_instance_id
+        || call.scope.project_id() != request["project_id"].as_str()
+        || receipt["operation_id"] != call.id
+        || receipt["candidate"] != candidate
+        || receipt["status"] != "failed"
+        || receipt["failure_type"] != "environment"
+        || receipt["origin"] != "external"
+        || receipt["writer_revoked"] != true
+        || receipt["expected_failure"] != false
+        || receipt["assertion_failed"] != false
+        || !receipt["exit_code"].as_i64().is_some_and(|code| code != 0)
+    {
+        return None;
+    }
+    Some(WorkflowFailure {
+        code: "project_regression_environment".into(),
+        message: "项目回归测试环境失败；原报告已保留。修复运行环境后可按原额度重试。".into(),
+        source_ref: call.id.clone(),
+        kind: ExecutionFailureKind::Technical,
+        effect: ExecutionFailureEffect::NotApplied,
+    })
+}
+
 impl Engine {
     pub(crate) fn observed_workflow_intent(
         &self,
@@ -48,6 +103,8 @@ impl Engine {
         resources: &WorkflowResources,
     ) -> Result<()> {
         let execution = &resources.execution;
+        let output_repair = awaiting_output_repair_check(root, execution);
+        let project_regression = awaiting_project_regression_check(root, execution);
         let child_failure = execution
             .failure
             .as_ref()
@@ -68,6 +125,8 @@ impl Engine {
             execution.status,
             StepExecutionStatus::Running | StepExecutionStatus::NeedsReconciliation
         ) && !child_failure
+            && !output_repair
+            && !project_regression
             && !root.instance.cancel_requested
             && !timed
         {
@@ -98,6 +157,20 @@ impl Engine {
         let cancelled = self.native_workflow_cancelled(&mut commit, root, resources)?;
         let stop = one(self.store.as_ref(), "workflow_stop_source", &execution.id)?;
         commit.witness([version(&stop)])?;
+        if !cancelled && !root.instance.paused && stop.value.is_some() {
+            if self.observe_output_repair_timeout(&mut commit, resources, &stop, &mut next)? {
+                commit.step(resources, &mut next)?;
+            }
+            if commit.has_changes() {
+                let fingerprint = configuration_hash(&(
+                    "workflow-output-repair-timeout/v1",
+                    &command,
+                    &commit.reads,
+                ));
+                commit.finish(&fingerprint, json!({"id":next.id}))?;
+                return Ok(());
+            }
+        }
         if cancelled || stop.value.is_some() {
             if !matches!(
                 execution.status,
@@ -115,7 +188,112 @@ impl Engine {
             commit.finish(&fingerprint, json!({"id":next.id}))?;
             return Ok(());
         }
+        if output_repair {
+            let turn = execution.turn_id.as_deref().unwrap();
+            let id = format!("workflow-agent-output-repair:{}:{turn}", execution.id);
+            if one(self.store.as_ref(), "governance", &id)?.value.is_none() {
+                let available = commit.can_repair_agent_output(resources)?
+                    && !commit.execution_active(resources)?;
+                let mut observed = record(
+                    "workflow_agent_output_repair",
+                    root.record.id.clone(),
+                    root.record.scope.clone(),
+                    "核对未接纳交付的原工作区".into(),
+                    1,
+                    None,
+                    json!({"execution_id":execution.id,"turn_id":turn,"available":available}),
+                    true,
+                );
+                observed.id = id;
+                commit.insert_record(&observed)?;
+                let fingerprint = configuration_hash(&(
+                    "workflow-agent-output-repair/v1",
+                    &command,
+                    &commit.reads,
+                ));
+                commit.finish(&fingerprint, json!({"id":observed.id}))?;
+            }
+            return Ok(());
+        }
+        if project_regression {
+            let call_id = execution.tool_call_id.as_deref().unwrap();
+            let selected = one(self.store.as_ref(), "governance", call_id)?;
+            let call = restored(self, &selected)?;
+            if call.data["receipt"]["status"] != "failed" {
+                return Ok(());
+            }
+            let checked_id = format!("workflow-regression-observed:{}:{call_id}", execution.id);
+            if one(self.store.as_ref(), "governance", &checked_id)?
+                .value
+                .is_some()
+            {
+                return Ok(());
+            }
+            commit.witness([version(&selected)])?;
+            let receipt = &call.data["receipt"];
+            let mut failure = project_regression_environment_failure(&call, execution, receipt);
+            if failure.is_some() {
+                let mut sealed = false;
+                for id in execution.outputs.values() {
+                    let selected = one(self.store.as_ref(), "governance", id)?;
+                    let output = restored(self, &selected)?;
+                    if output.r#type == "workflow_output"
+                        && output.immutable
+                        && output.definition_id == execution.id
+                        && output.data["input_digest"] == execution.input_digest
+                        && output.data["provenance"]["kind"] == "platform"
+                        && output.data["provenance"]["call_id"] == call_id
+                        && output.data["value"] == *receipt
+                    {
+                        commit.witness([version(&selected)])?;
+                        sealed = true;
+                        break;
+                    }
+                }
+                if !sealed {
+                    failure = None;
+                }
+            }
+            if let Some(failure) = failure {
+                next.status = StepExecutionStatus::Failed;
+                next.reason = failure.message.clone();
+                next.failure = Some(failure);
+                commit.step(resources, &mut next)?;
+            } else {
+                let mut checked = record(
+                    "workflow_regression_observation",
+                    execution.id.clone(),
+                    root.record.scope.clone(),
+                    "核对项目回归执行".into(),
+                    1,
+                    None,
+                    json!({"call_id":call_id}),
+                    true,
+                );
+                checked.id = checked_id;
+                commit.insert_record(&checked)?;
+            }
+            let fingerprint = configuration_hash(&(
+                "workflow-regression-observation/v1",
+                &command,
+                &commit.reads,
+            ));
+            commit.finish(&fingerprint, json!({"id":execution.id}))?;
+            return Ok(());
+        }
         if execution.status == StepExecutionStatus::NeedsReconciliation && !child_failure {
+            if self.observe_unresolved_agent_failure(&mut commit, resources, &mut next)? {
+                commit.step(resources, &mut next)?;
+            }
+            if commit.has_changes() {
+                let fingerprint = configuration_hash(&(
+                    "workflow-observe-stopped-agent/v1",
+                    &command,
+                    &commit.reads,
+                    &next,
+                ));
+                commit.finish(&fingerprint, json!({"id":next.id}))?;
+            }
             return Ok(());
         }
         if let Err(error) = self.require_execution_time(resources) {
@@ -365,6 +543,9 @@ impl Engine {
                                         )?;
                                         receipt.structured_content.unwrap_or(json!(receipt.content))
                                     };
+                                    let regression_failure = project_regression_environment_failure(
+                                        &call, execution, &receipt,
+                                    );
                                     let outputs = crate::configured_runtime::mapped_tool_outputs(
                                         step, &receipt,
                                     )?;
@@ -384,6 +565,11 @@ impl Engine {
                                         },
                                         finished,
                                     )?;
+                                    if let Some(failure) = regression_failure {
+                                        next.status = StepExecutionStatus::Failed;
+                                        next.reason = failure.message.clone();
+                                        next.failure = Some(failure);
+                                    }
                                 }
                                 Some("needs_reconciliation") => {
                                     next.status = StepExecutionStatus::NeedsReconciliation;
@@ -589,10 +775,11 @@ impl Engine {
                                 e.status,
                                 StepExecutionStatus::Running
                                     | StepExecutionStatus::NeedsReconciliation
-                            ) || e
-                                .failure
-                                .as_ref()
-                                .is_some_and(|f| f.code == "child_execution_failed")
+                            ) || awaiting_output_repair_check(&root, e)
+                                || awaiting_project_regression_check(&root, e)
+                                || e.failure
+                                    .as_ref()
+                                    .is_some_and(|f| f.code == "child_execution_failed")
                                 || (e
                                     .time_budget
                                     .as_ref()

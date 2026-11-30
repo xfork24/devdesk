@@ -1,11 +1,11 @@
 {
   "type": "capability",
-  "identity": "software-development.capability-mixed-release-reviewer-pi",
-  "revision": 1,
-  "name": "验收回退 · 独立交付评审 · Pi / MiniMax",
+  "identity": "software-development.capability-mixed-release-reviewer-zcode",
+  "revision": 3,
+  "name": "独立交付评审 · ZCode / MiniMax",
   "scope": "global",
-  "harness_ref": "builtin-harness-pi-managed:1",
-  "model_ref": "builtin-model-pi-minimax-m3-1-flash:1",
+  "harness_ref": "builtin-harness-zcode-managed:2",
+  "model_ref": "builtin-model-minimax-m3-1-flash:1",
   "skills": [
     "software-development.skill-engineering-context:4",
     "software-development.skill-code-review:1",
@@ -13,7 +13,7 @@
     "software-development.skill-deliverable-validation:1"
   ],
   "tools": [
-    "builtin-tool-pi-native:1",
+    "builtin-tool-zcode-native:1",
     "builtin-tool-workflow-outputs-read:3",
     "builtin-tool-spec-lint:2"
   ],

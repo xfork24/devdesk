@@ -918,6 +918,7 @@ fn automation_sources(
 }
 
 pub struct DomainConfigurationSources {
+    pub namespace: String,
     pub records: Arc<[ConfigurationRecord]>,
     pub automation: Arc<BTreeSet<Id>>,
     pub defaults: Value,
@@ -1684,6 +1685,7 @@ impl DomainPackages {
                 let mut records = package.sources.to_vec();
                 records.extend(engineering_tools(&package.manifest.requires.extensions)?);
                 Ok(DomainConfigurationSources {
+                    namespace: format!("{}.", package.manifest.id),
                     records: records.into(),
                     automation: package.automation_sources.clone(),
                     defaults: package.defaults.clone(),
@@ -2694,6 +2696,7 @@ mod tests {
             types: BTreeMap::new(),
             usage_index: configuration_usage_index(std::slice::from_ref(&capability)).unwrap(),
             entries: vec![capability],
+            archived_sources: Default::default(),
             defaults: json!({}),
             hash: String::new(),
         };

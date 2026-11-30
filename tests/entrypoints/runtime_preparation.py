@@ -13,6 +13,7 @@ import sys
 import tempfile
 import time
 import urllib.request
+from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parents[2]
 BINARY = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else ROOT / 'target/debug/devdesk-host'
@@ -167,7 +168,10 @@ sys.exit(3)
     env = {**os.environ, 'PATH': str(root) + os.pathsep + os.environ['PATH'], 'DEVDESK_DOCKER_FIXTURE': str(root), 'DEVDESK_REAL_GIT': real_git, 'DEVDESK_GIT_SOURCE': str(source), 'DEVDESK_GIT_HEAD': head}
     env.pop('GH_TOKEN', None)
     env.pop('GITHUB_TOKEN', None)
-    package_archive = base64.b64encode((ROOT / 'tests/fixtures/domain-packages/software-development-current.zip').read_bytes()).decode()
+    package_path = ROOT / 'tests/fixtures/domain-packages/software-development-current.zip'
+    package_archive = base64.b64encode(package_path.read_bytes()).decode()
+    with ZipFile(package_path) as package:
+        software_defaults = json.loads(package.read('configurations/defaults.json'))
     def launch(dataset):
         child = subprocess.Popen([str(BINARY), '--data', str(root / dataset), '--port', '0'], cwd=root, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
         child.stdout.readline()
@@ -209,7 +213,6 @@ sys.exit(3)
         assert rpc('query.runtime_installations')['result']['installations'] == []
         assert not (root / 'calls').exists()
         defaults = rpc('query.configuration_defaults')['result']
-        software_defaults = json.loads((ROOT / 'plugins/software-development/catalog/defaults.json').read_text())
         assert defaults['role_agent_bindings'] == software_defaults['role_agent_bindings']
         model = next(row for row in defaults['records'] if row['id'] == defaults['model_ref'])
         configuration = ROOT / 'kernel/core'

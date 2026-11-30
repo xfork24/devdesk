@@ -1,10 +1,10 @@
 {
   "type": "agent",
   "identity": "software-development.agent-mixed-release-reviewer-pi",
-  "revision": 1,
+  "revision": 2,
   "name": "验收回退 · 独立交付评审 · Pi",
   "scope": "global",
-  "capability_ref": "software-development.capability-mixed-release-reviewer-pi:1",
+  "capability_ref": "software-development.capability-mixed-release-reviewer-pi:2",
   "role_ref": "software-development.role-release-reviewer:1",
   "data": {}
 }

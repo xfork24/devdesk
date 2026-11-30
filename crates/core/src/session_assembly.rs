@@ -244,7 +244,8 @@ impl Engine {
         } else {
             e.execute("agent.instance.create",Command{command_id:format!("{}:agent-instance",command.command_id),target:None,expected_revision:None,payload:json!({"name":format!("{} · {}",record.name,title),"scope":scope,"agent_revision_id":agent_id})})?["id"].as_str().unwrap().into()
         };
-        state.resolve_model_connection(&model, &harness_record)?;
+        let model_provider = state.model_provider_for_harness(&harness_record, &model.provider)?;
+        resolve_model_connection(&model, &model_provider)?;
         let materialized = if let Some(configured) = &configured {
             e.materialize_harness_in_sandbox(
                 resources,
@@ -271,7 +272,7 @@ impl Engine {
             composition_hash: record.content_hash.clone(),
             model_revision_id: agent.model_ref.clone(),
             harness_revision_id: agent.harness_ref.clone(),
-            model_provider: model.provider.clone(),
+            model_provider: model_provider.id,
             model_parameters: model.parameters.clone(),
             tool_revisions: agent.tools.clone()
         });

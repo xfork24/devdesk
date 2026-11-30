@@ -13,6 +13,8 @@ pub struct ConfigurationBundle {
     pub bundle_version: String,
     pub types: BTreeMap<String, Vec<String>>,
     pub entries: Vec<ConfigurationRecord>,
+    /// Immutable compatibility sources that remain outside the current catalog.
+    pub archived_sources: BTreeSet<Id>,
     pub defaults: Value,
     pub usage_index: ConfigurationUsageIndex,
     pub hash: String,
@@ -71,7 +73,11 @@ fn materialize(
     let mut origins = Vec::new();
     for entry in &b.entries {
         let r = entry.clone();
-        origins.push((r.id.clone(), entry.id.clone()));
+        if b.archived_sources.contains(&r.id) {
+            add_member(&mut s, &r, 0, Some((&entry.id, &template_source_hash(&r))));
+        } else {
+            origins.push((r.id.clone(), entry.id.clone()));
+        }
         s.governance.push(r);
     }
     s.refresh_configuration_views()?;
@@ -289,6 +295,25 @@ pub fn copy_template_catalog(
     source: &EngineeringState,
     target: &mut EngineeringState,
 ) -> Result<()> {
+    let generation = template_catalog_generation(source);
+    if generation > template_catalog_generation(target)
+        && template_hard_reset_generation(source) == template_hard_reset_generation(target)
+    {
+        // An in-place factory update preserves the project's current local
+        // definitions. Shared definitions follow the incoming membership.
+        let shared: BTreeSet<_> = source.governance.iter().map(|row| &row.id).collect();
+        let local: Vec<_> = target
+            .governance
+            .iter()
+            .filter(|row| {
+                template_definition_kind(&row.r#type)
+                    && template_record_current(target, row)
+                    && !shared.contains(&row.id)
+            })
+            .cloned()
+            .collect();
+        publish_template_members(target, &local, generation);
+    }
     // Register existing local resources in the fixed initial generation, including unopened projects.
     for member in source
         .governance
@@ -312,17 +337,33 @@ pub fn copy_template_catalog(
     }
     Ok(())
 }
+
+pub(crate) fn publish_template_members(
+    state: &mut EngineeringState,
+    sources: &[ConfigurationRecord],
+    generation: u64,
+) {
+    for source in sources {
+        add_member(state, source, generation, None);
+    }
+}
 /// Publish the new factory closure and defaults without archiving custom or
 /// project members. A generation is still an append-only complete selection.
 pub fn update_factory_catalog(s: &mut EngineeringState, command_id: &str) -> Result<Value> {
     let old = template_catalog_generation(s);
+    let archived = &bundle()?.archived_sources;
     let (next, defaults, origins) = materialize(None)?;
     if current_template_defaults(s).as_ref() == Some(&defaults)
-        && next.governance.iter().all(|source| {
-            s.governance
-                .iter()
-                .any(|r| r.source() == source.source() && template_record_current(s, r))
-        })
+        && next
+            .governance
+            .iter()
+            .filter(|r| template_definition_kind(&r.r#type))
+            .all(|source| {
+                s.governance.iter().any(|r| {
+                    r.source() == source.source()
+                        && template_record_current(s, r) != archived.contains(&r.id)
+                })
+            })
     {
         return Ok(json!({"generation":old,"changed":false,"counts":template_catalog_counts(s)}));
     }
@@ -332,7 +373,11 @@ pub fn update_factory_catalog(s: &mut EngineeringState, command_id: &str) -> Res
     let existing: Vec<_> = s
         .governance
         .iter()
-        .filter(|r| template_definition_kind(&r.r#type) && template_record_current(s, r))
+        .filter(|r| {
+            template_definition_kind(&r.r#type)
+                && template_record_current(s, r)
+                && !archived.contains(&r.id)
+        })
         .cloned()
         .collect();
     for source in next.governance {
@@ -631,6 +676,7 @@ mod portable_bundle_tests {
             bundle_version: "arbitrary-label".into(),
             types: BTreeMap::from([("skill".into(), vec!["not-a-real-file".into()])]),
             entries: vec![source.clone()],
+            archived_sources: BTreeSet::new(),
             defaults: json!({}),
             usage_index: configuration_usage_index([&source]).unwrap(),
             hash: "unit-test-bundle".into(),
@@ -661,6 +707,17 @@ mod portable_bundle_tests {
         custom.id = "custom-skill:1".into();
         custom.definition_id = "custom-skill".into();
         state.governance.push(custom.clone());
+
+        let mut project_catalog = state.clone();
+        let mut shared_catalog = state.clone();
+        shared_catalog.governance.retain(|row| row.id != custom.id);
+        set_state(&mut shared_catalog, 2, json!({})).unwrap();
+        add_member(&mut shared_catalog, &source, 2, None);
+        copy_template_catalog(&shared_catalog, &mut project_catalog).unwrap();
+        assert!(template_record_current(&project_catalog, &custom));
+        assert!(!template_record_current(&project_catalog, &older));
+        publish_template_members(&mut project_catalog, std::slice::from_ref(&older), 2);
+        assert!(template_record_current(&project_catalog, &older));
 
         reset_template_catalog(&mut state, "reset-command").unwrap();
         let archive = state.configuration(&older.id).unwrap();

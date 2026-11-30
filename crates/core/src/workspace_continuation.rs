@@ -15,6 +15,159 @@ pub(crate) struct WorkspaceRecoveryAuthority<'a> {
     pub basis: &'a ReadSet,
 }
 
+pub(crate) fn checkpoint_within_scope(checkpoint: &Value) -> bool {
+    let scope = &checkpoint["authorization"];
+    let within = |name: &str, parent: &str| {
+        parent == "." || name == parent || name.starts_with(&format!("{parent}/"))
+    };
+    checkpoint["state"]["files"]
+        .as_array()
+        .is_some_and(|files| {
+            files.iter().all(|file| {
+                let name = file["path"].as_str().unwrap_or("");
+                !name.is_empty()
+                    && scope["writable_paths"].as_array().is_some_and(|paths| {
+                        paths
+                            .iter()
+                            .any(|p| p.as_str().is_some_and(|p| within(name, p)))
+                    })
+                    && !scope["read_only_paths"].as_array().is_some_and(|paths| {
+                        paths
+                            .iter()
+                            .any(|p| p.as_str().is_some_and(|p| within(name, p)))
+                    })
+            })
+        })
+}
+
+impl WorkflowCommit<'_> {
+    pub(crate) fn prepare_output_repair_successor(
+        &mut self,
+        resources: &crate::workflow_resources::WorkflowResources,
+        next: &mut StepExecution,
+    ) -> Result<()> {
+        let id = self.object_id("output-repair-successor-session")?;
+        let previous = resources.execution.session_id.as_deref().unwrap();
+        let selected = one(self.engine.store.as_ref(), "session", previous)?;
+        self.witness([version(&selected)])?;
+        let mut session: Session = serde_json::from_value(
+            self.engine.store.restore_runtime_value(
+                selected
+                    .value
+                    .as_ref()
+                    .ok_or_else(|| err("not_found", "原作者会话缺失"))?,
+            )?,
+        )
+        .map_err(|error| err("storage", error.to_string()))?;
+        require(
+            session.lifecycle == Some(SessionLifecycle::RequiresSuccessor)
+                && session.origin == Origin::External
+                && session.project_id.as_deref() == Some(&resources.instance.project_id)
+                && Some(&session.agent) == resources.execution.agent_revision_id.as_ref(),
+            "原作者会话状态或绑定已变化",
+        )?;
+        session.id = id.clone();
+        session.predecessor = Some(previous.into());
+        session.external_session = None;
+        session.lifecycle = Some(SessionLifecycle::Prepared);
+        session.revision = 1;
+        let session_key = ResourceKey::new("session", &id);
+        self.witness([ResourceVersion {
+            resource: session_key.clone(),
+            revision: 0,
+        }])?;
+        self.change(ResourceChange {
+            resource: session_key,
+            value: self.engine.store.encode_runtime_value(&json!(session))?,
+        })?;
+        for (kind, prefix) in [
+            ("agent_session", "agent-session"),
+            ("configured_session", "formal-session-source"),
+        ] {
+            let old = one(
+                self.engine.store.as_ref(),
+                "governance",
+                &format!("{prefix}:{previous}"),
+            )?;
+            let source = restored(self.engine, &old)?;
+            require(
+                source.r#type == kind
+                    && source.immutable
+                    && source.definition_id == previous
+                    && source.scope == resources.record.scope,
+                "原作者会话关联已变化",
+            )?;
+            self.witness([version(&old)])?;
+            let mut association = record(
+                kind,
+                id.clone(),
+                source.scope,
+                source.name,
+                1,
+                None,
+                source.data,
+                true,
+            );
+            association.id = format!("{prefix}:{id}");
+            self.insert_record(&association)?;
+        }
+        let turn = resources.execution.turn_id.as_deref().unwrap();
+        let mut handoff = record(
+            "workspace_output_repair_successor",
+            id.clone(),
+            resources.record.scope.clone(),
+            "后继作者沿用原授权工作区".into(),
+            1,
+            None,
+            json!({"previous_session_id":previous, "checkpoint_id":format!("workspace-checkpoint:{turn}"),
+                "recovery_proof":format!("workflow-agent-output-repair:{}:{turn}",next.id)}),
+            true,
+        );
+        handoff.id = format!("workspace-output-repair-successor:{id}");
+        self.insert_record(&handoff)?;
+        next.runtime_context["binding"] = crate::workflow_runtime_facts::public_binding(
+            &id,
+            session
+                .runtime_binding
+                .as_ref()
+                .ok_or_else(|| err("storage", "原作者会话没有冻结运行绑定"))?,
+        );
+        next.session_id = Some(id);
+        Ok(())
+    }
+
+    pub(crate) fn record_output_repair_wait(
+        &mut self,
+        resources: &crate::workflow_resources::WorkflowResources,
+        turn: &str,
+        started: u64,
+        finished: u64,
+    ) -> Result<()> {
+        require(finished >= started, "原交付校验失败晚于补正派发")?;
+        let id = format!(
+            "workflow-output-repair-wait:{}:{turn}",
+            resources.execution.id
+        );
+        let previous = one(self.engine.store.as_ref(), "governance", &id)?;
+        self.witness([version(&previous)])?;
+        if previous.value.is_none() {
+            let mut wait = record(
+                "workflow_wait_interval",
+                resources.execution.id.clone(),
+                resources.record.scope.clone(),
+                "等待补正未接纳交付".into(),
+                1,
+                None,
+                json!({"started":started,"finished":finished,"reason":"agent_output_repair","turn_id":turn}),
+                true,
+            );
+            wait.id = id;
+            self.insert_record(&wait)?;
+        }
+        Ok(())
+    }
+}
+
 impl Engine {
     pub(crate) fn workspace_turn_checkpoint(
         &self,
@@ -339,23 +492,10 @@ impl Engine {
                     == resources.execution.contract_digest,
             "历史现场不属于当前冻结任务",
         )?;
-        let within = |name: &str, parent: &str| {
-            parent == "." || name == parent || name.starts_with(&format!("{parent}/"))
-        };
-        for file in checkpoint.data["state"]["files"].as_array().unwrap() {
-            let name = file["path"].as_str().unwrap_or("");
-            let scope = &checkpoint.data["authorization"];
-            require(
-                scope["writable_paths"].as_array().is_some_and(|p| {
-                    p.iter()
-                        .any(|p| p.as_str().is_some_and(|p| within(name, p)))
-                }) && !scope["read_only_paths"].as_array().is_some_and(|p| {
-                    p.iter()
-                        .any(|p| p.as_str().is_some_and(|p| within(name, p)))
-                }),
-                "现有修改超出原执行范围，保留现场待核对",
-            )?;
-        }
+        require(
+            checkpoint_within_scope(&checkpoint.data),
+            "现有修改超出原执行范围，保留现场待核对",
+        )?;
         let fresh_checkpoint =
             checkpoint_reads.require(&ResourceKey::new("governance", &checkpoint.id))? == 0;
         require(

@@ -28,6 +28,94 @@ pub(crate) fn reviewed_input_repair(execution: &StepExecution, input: &str) -> b
     execution.status == StepExecutionStatus::WaitingInput && input.starts_with(REPAIR_INPUT_PREFIX)
 }
 
+pub(crate) fn rejected_agent_output(execution: &StepExecution) -> bool {
+    failed_agent_output(execution, "output_invalid")
+}
+
+pub(crate) fn interrupted_agent_output_repair(execution: &StepExecution) -> bool {
+    failed_agent_output(execution, "agent_output_repair_interrupted")
+}
+
+fn failed_agent_output(execution: &StepExecution, code: &str) -> bool {
+    execution.status == StepExecutionStatus::Failed
+        && execution.outputs.is_empty()
+        && execution.session_id.is_some()
+        && execution.failure.as_ref().is_some_and(|failure| {
+            failure.code == code
+                && failure.effect == ExecutionFailureEffect::Applied
+                && execution.turn_id.as_ref() == Some(&failure.source_ref)
+        })
+}
+
+impl WorkflowCommit<'_> {
+    pub(crate) fn can_repair_agent_output(
+        &mut self,
+        resources: &WorkflowResources,
+    ) -> Result<bool> {
+        let execution = &resources.execution;
+        let interrupted = interrupted_agent_output_repair(execution);
+        if !interrupted && !rejected_agent_output(execution) {
+            return Ok(false);
+        }
+        let (Some(session), Some(turn)) = (&execution.session_id, &execution.turn_id) else {
+            return Ok(false);
+        };
+        let latest = one(self.engine.store.as_ref(), "session_latest_turn", session)?;
+        let checkpoint = one(
+            self.engine.store.as_ref(),
+            "governance",
+            &format!("workspace-checkpoint:{turn}"),
+        )?;
+        self.witness([version(&latest), version(&checkpoint)])?;
+        let final_status = if interrupted {
+            let evidence = one(
+                self.engine.store.as_ref(),
+                "governance",
+                &format!("workflow-agent-output-repair:{}:{turn}", execution.id),
+            )?;
+            self.witness([version(&evidence)])?;
+            if !evidence.value.as_ref().is_some_and(|row| {
+                row["type"] == "workflow_agent_output_repair"
+                    && row["immutable"] == true
+                    && row["definition_id"] == resources.record.id
+                    && row["data"]["available"] == true
+                    && row["data"]["execution_id"] == execution.id
+                    && row["data"]["turn_id"] == *turn
+                    && row["data"]["checkpoint_id"] == checkpoint.resource.id
+            }) {
+                return Ok(false);
+            }
+            "cancelled"
+        } else {
+            "completed"
+        };
+        Ok(latest
+            .value
+            .as_ref()
+            .is_some_and(|latest| latest["id"] == *turn && latest["status"] == final_status)
+            && checkpoint.value.as_ref().is_some_and(|row| {
+                let data = &row["data"];
+                let authority = &data["authority"];
+                row["type"] == "workspace_continuation_checkpoint"
+                    && row["immutable"] == true
+                    && row["definition_id"] == *session
+                    && data["issuer"] == "kernel_workspace_checkpoint"
+                    && data["session_id"] == *session
+                    && data["turn_id"] == *turn
+                    && data["agent_revision_id"] == json!(execution.agent_revision_id)
+                    && authority["execution_id"] == execution.id
+                    && authority["session_id"] == *session
+                    && authority["plan_revision_id"] == execution.plan_revision_id
+                    && authority["node_id"] == execution.node_id
+                    && authority["input_digest"] == execution.input_digest
+                    && authority["contract_digest"] == execution.contract_digest
+                    && data["state"]["files"]
+                        .as_array()
+                        .is_some_and(|files| !files.is_empty())
+            }))
+    }
+}
+
 impl Engine {
     pub(crate) fn workflow_has_manager(
         &self,

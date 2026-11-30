@@ -24,7 +24,7 @@ fn session_instances(conn: &Connection, session: &str) -> Result<Vec<String>> {
 fn record_instance(conn: &Connection, record: &Value) -> Result<Option<String>> {
     match record["type"].as_str() {
         Some("workflow_instance") => Ok(record["id"].as_str().map(str::to_owned)),
-        Some("workflow_pending_decision" | "workflow_segment" | "workflow_change") => Ok(record["definition_id"].as_str().map(str::to_owned)),
+        Some("workflow_pending_decision" | "workflow_segment" | "workflow_change" | "workflow_agent_output_repair") => Ok(record["definition_id"].as_str().map(str::to_owned)),
         Some("workflow_reconciliation") => Ok(record["data"]["instance_id"].as_str().map(str::to_owned)),
         Some("workflow_confirmation") => conn.query_row("SELECT i.id FROM governance_records i,json_each(i.data,'$.steps') s WHERE i.type='workflow_instance' AND json_extract(s.value,'$.id')=?1 LIMIT 1",[record["definition_id"].as_str().unwrap_or("")],|r|r.get(0)).optional().map_err(storage),
         _=>Ok(None),
@@ -52,6 +52,7 @@ pub(super) fn capture(conn: &Connection, prepared: &PreparedChangeSet) -> Result
                             | "workflow_confirmation"
                             | "workflow_segment"
                             | "workflow_reconciliation"
+                            | "workflow_agent_output_repair"
                             | "workflow_change"
                     )
                 ) =>
@@ -416,6 +417,12 @@ pub(super) fn append(
             Some(
                 json!({"kind":"human.confirmed","execution_id":next["definition_id"],"confirmation_ref":next["id"]}),
             )
+        } else if kind == "workflow_agent_output_repair"
+            && old.is_none()
+            && next["data"]["available"] == true
+        {
+            Some(json!({"kind":"execution.output_repair_available",
+                "execution_id":next["data"]["execution_id"],"turn_id":next["data"]["turn_id"]}))
         } else if kind == "workflow_segment"
             && old.is_none_or(|r| r["data"]["status"] != next["data"]["status"])
         {

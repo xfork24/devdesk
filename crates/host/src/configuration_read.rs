@@ -134,6 +134,7 @@ impl Workspace {
             )?;
             if let Some(sources) = domain_sources {
                 view = view
+                    .with_domain_namespace(sources.namespace)
                     .with_automation_sources(sources.automation)
                     .with_domain_defaults(&sources.defaults);
             }

@@ -88,6 +88,7 @@ impl Workspace {
                         json!({
                             "id": p.id, "reference": reference, "label": p.label,
                             "kind": p.kind, "harness": p.harness, "route": p.route,
+                            "model_family": p.model_family(),
                             "protocol": p.protocol, "endpoint": p.endpoint,
                             "auth_kind": if p.kind == ProviderKind::OAuthManaged { "oauth" }
                                 else if p.requires_key { "api_key" } else { "none" },

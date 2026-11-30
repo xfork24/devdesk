@@ -870,7 +870,9 @@ impl RuntimeWorkers {
                         .ok_or_else(|| err("invalid_configuration", "缺少模型连接"))?;
                     let parameters = binding.effective_model_parameters();
                     let max_tokens = connection.output_budget(
-                        r.configured_task.is_some() || binding.tool_policy != ToolPolicy::ReadOnly,
+                        r.configured_task.is_some()
+                            || binding.work_type == WorkType::Orchestration
+                            || binding.tool_policy != ToolPolicy::ReadOnly,
                         parameters,
                     )?;
                     // The SDK loads its plugins before answering on a cold worker.

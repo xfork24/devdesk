@@ -1,10 +1,10 @@
 {
   "type": "agent",
   "identity": "software-development.agent-mixed-analyst-pi",
-  "revision": 1,
+  "revision": 2,
   "name": "需求分析 · Pi",
   "scope": "global",
-  "capability_ref": "software-development.capability-mixed-analyst-pi:1",
+  "capability_ref": "software-development.capability-mixed-analyst-pi:2",
   "role_ref": "software-development.role-mixed-analyst:1",
   "data": {}
 }

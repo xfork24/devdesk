@@ -1,6 +1,27 @@
 //! Workflow scheduling reads through the shared pool, without restoring history.
 use super::*;
 
+// Only current signed rejections can wake a manager. The receipt is written
+// alongside its next conversation intent, so reopening a project is idempotent.
+pub(super) const CONTROLLER_REJECTED_REVIEWS: &str = "
+ governance_records pending
+ JOIN governance_records workflow ON workflow.id=pending.definition_id AND workflow.type='workflow_instance'
+ JOIN governance_records human ON human.id=json_extract(pending.data,'$.decision_ref')
+ JOIN workflow_display_steps step ON step.instance_id=workflow.id
+   AND step.execution_id=json_extract(pending.data,'$.request.arguments.execution_id')
+ WHERE pending.type='workflow_pending_decision' AND json_extract(pending.data,'$.status')='rejected'
+   AND json_extract(pending.data,'$.request.operation') IN ('workflow.step.confirm','workflow.step.accept','workflow.step.approve')
+   AND json_extract(workflow.data,'$.root_instance_id')=json_extract(c.data,'$.root_instance_id')
+   AND json_extract(workflow.data,'$.active_plan_revision_id')=json_extract(pending.data,'$.plan_revision_id')
+   AND json_extract(workflow.data,'$.status') NOT IN ('completed','cancelled')
+   AND coalesce(json_extract(workflow.data,'$.cancel_requested'),0)=0
+   AND json_extract(step.data,'$.status') IN ('waiting_confirmation','awaiting_acceptance','failed')
+   AND human.type='workflow_human_decision' AND human.definition_id=pending.id
+   AND human.scope=pending.scope AND human.immutable=1
+   AND json_extract(human.data,'$.approved')=0 AND json_extract(human.data,'$.actor.kind')='human'
+   AND NOT EXISTS(SELECT 1 FROM governance_records delivered
+     WHERE delivered.id='controller-review-delivery:'||c.id||':'||human.id)";
+
 // Shared by admission hints and cursor pages. An active authorization alone
 // must not restore a waiting controller on every scheduler pass.
 pub(super) const CONTROLLER_READY: &str = "(
@@ -24,7 +45,6 @@ pub(super) const CONTROLLER_RECOVERABLE_BUDGET: &str = "(
 // replacement changes it, so their revoked delegations cannot match this read.
 pub(super) const SEGMENT_RECOVERABLE: &str = "(
  json_extract(c.data,'$.status')='stopped'
- AND json_extract(c.data,'$.reason')='blocked: 原委托决定者已撤权'
  AND json_extract(c.data,'$.actor.kind')='controller'
  AND json_extract(c.data,'$.operations')<json_extract(c.data,'$.max_operations')
  AND EXISTS(SELECT 1 FROM governance_records a WHERE a.id=json_extract(c.data,'$.actor.controller_id')
@@ -33,7 +53,35 @@ pub(super) const SEGMENT_RECOVERABLE: &str = "(
  AND EXISTS(SELECT 1 FROM governance_records w WHERE w.id=c.definition_id AND w.type='workflow_instance'
    AND json_extract(w.data,'$.active_plan_revision_id')=json_extract(c.data,'$.plan_revision_id')
    AND json_extract(w.data,'$.status') NOT IN ('completed','cancelled')
-   AND coalesce(json_extract(w.data,'$.paused'),0)=0 AND coalesce(json_extract(w.data,'$.cancel_requested'),0)=0)
+   AND coalesce(json_extract(w.data,'$.paused'),0)=0 AND coalesce(json_extract(w.data,'$.cancel_requested'),0)=0
+   AND (json_extract(c.data,'$.reason')='blocked: 原委托决定者已撤权'
+     OR (json_extract(c.data,'$.reason') LIKE '实际子流程执行未成功%' AND EXISTS(
+       SELECT 1 FROM json_each(w.data,'$.steps') child
+       WHERE json_extract(child.value,'$.id')=json_extract(c.data,'$.blocked_execution_id')
+         AND json_extract(child.value,'$.node_id') IN (SELECT value FROM json_each(c.data,'$.node_ids'))
+         AND json_extract(child.value,'$.status') IN ('awaiting_acceptance','waiting_confirmation','completed')
+         AND json_extract(child.value,'$.failure') IS NULL))
+     OR EXISTS(
+     SELECT 1 FROM json_each(w.data,'$.steps') AS step
+     JOIN governance_records old ON old.type='workflow_execution_history'
+       AND old.definition_id=json_extract(step.value,'$.retry_of')
+     WHERE json_extract(step.value,'$.status') NOT IN ('failed','cancelled','needs_reconciliation','waiting_input')
+       AND json_extract(step.value,'$.node_id') IN (SELECT value FROM json_each(c.data,'$.node_ids'))
+       AND json_extract(old.data,'$.workflow_instance_id')=w.id
+       AND json_extract(old.data,'$.node_id')=json_extract(step.value,'$.node_id')
+       AND json_extract(old.data,'$.plan_revision_id')=json_extract(c.data,'$.plan_revision_id')
+       AND json_extract(old.data,'$.status')='failed'
+       AND (old.definition_id=json_extract(c.data,'$.blocked_execution_id')
+         OR (json_extract(c.data,'$.blocked_execution_id') IS NULL
+           AND ((json_extract(old.data,'$.reason')=json_extract(c.data,'$.reason')
+             AND json_extract(c.data,'$.reason') LIKE '实际 Agent 输出不是声明的 JSON 封套:%'
+             AND json_extract(old.data,'$.failure.code')='output_invalid')
+             OR (json_extract(c.data,'$.reason')='实际 Agent 轮次失败'
+               AND json_extract(old.data,'$.failure.code')='agent_failed_not_applied'
+               AND json_extract(old.data,'$.failure.effect')='not_applied')
+             OR (json_extract(c.data,'$.reason')='步骤完成条件尚未满足'
+               AND json_extract(old.data,'$.failure.code')='project_regression_environment'
+               AND json_extract(old.data,'$.failure.effect')='not_applied')))))))
  AND EXISTS(SELECT 1 FROM governance_records d WHERE d.id=json_extract(c.data,'$.driver_id')
    AND d.type='workflow_driver' AND json_extract(d.data,'$.epoch')=json_extract(c.data,'$.driver_epoch')
    AND json_extract(d.data,'$.mode')=json_extract(c.data,'$.driver_mode'))
@@ -64,6 +112,52 @@ pub(super) const WORKFLOW_READY: &str = "(
       json_extract(c.data,'$.status')!='needs_reconciliation')
    OR (json_extract(s.data,'$.status')='failed' AND json_extract(c.data,'$.status') NOT IN ('failed','needs_reconciliation'))
    OR (json_extract(c.data,'$.status')='queued' AND json_extract(s.data,'$.started') IS NOT NULL)))
+ OR (coalesce(json_extract(c.data,'$.paused'),0)=0 AND EXISTS(
+   SELECT 1 FROM json_each(c.data,'$.steps') step
+   JOIN governance_records call ON call.id=json_extract(step.value,'$.tool_call_id') AND call.type='platform_call'
+   WHERE json_extract(step.value,'$.status')='awaiting_acceptance'
+     AND json_extract(call.data,'$.handler')='tests.project'
+     AND json_extract(call.data,'$.status')='succeeded'
+     AND json_extract(call.data,'$.receipt.status')='failed'
+     AND NOT EXISTS(SELECT 1 FROM governance_records checked
+       WHERE checked.id='workflow-regression-observed:'||json_extract(step.value,'$.id')||':'||call.id)))
+ OR EXISTS(SELECT 1 FROM workflow_display_steps s
+   JOIN governance_records inspection ON inspection.type='workflow_reconciliation' AND inspection.definition_id=s.execution_id
+   JOIN turns t ON t.id=json_extract(s.data,'$.turn_id')
+   WHERE s.instance_id=c.id AND json_extract(s.data,'$.status')='needs_reconciliation'
+     AND json_extract(inspection.data,'$.status')='unresolved' AND json_extract(inspection.data,'$.resolution')='inspect'
+     AND json_extract(inspection.data,'$.error.code')='needs_reconciliation'
+     AND json_extract(inspection.data,'$.original_step_revision')+1=s.step_revision
+     AND coalesce(json_extract(inspection.data,'$.stopped_agent_failure_checked'),0)=0
+     AND t.status='failed')
+ OR (coalesce(json_extract(c.data,'$.paused'),0)=0
+   AND EXISTS(SELECT 1 FROM json_each(c.data,'$.steps') e
+     JOIN workflow_display_steps s ON s.instance_id=c.id AND s.execution_id=json_extract(e.value,'$.id')
+     JOIN turns t ON t.id=json_extract(e.value,'$.turn_id')
+     JOIN governance_records inspection ON inspection.type='workflow_reconciliation' AND inspection.definition_id=s.execution_id
+     JOIN governance_records inspected_attempt ON inspected_attempt.id=json_extract(inspection.data,'$.attempt_id')
+     JOIN governance_records attempt ON attempt.id='workflow-repair:'||s.execution_id||':'||json_extract(e.value,'$.sequence')
+     WHERE json_extract(e.value,'$.status')='needs_reconciliation'
+       AND json_extract(e.value,'$.failure.code')='execution_timeout'
+       AND json_extract(e.value,'$.time_budget') IS NULL
+       AND t.status='cancelled'
+       AND json_extract(inspection.data,'$.status')='unresolved'
+       AND json_extract(inspection.data,'$.resolution')='inspect'
+       AND json_extract(inspection.data,'$.original_step_revision')+1=s.step_revision
+       AND json_extract(inspected_attempt.data,'$.turn_id')=t.id
+       AND json_extract(attempt.data,'$.source_failure.code')='output_invalid'
+       AND NOT EXISTS(SELECT 1 FROM governance_records checked
+         WHERE checked.id='workflow-agent-output-repair:'||s.execution_id||':'||t.id)))
+ OR (coalesce(json_extract(c.data,'$.paused'),0)=0
+   AND EXISTS(SELECT 1 FROM json_each(c.data,'$.steps') s
+     JOIN governance_records checkpoint ON checkpoint.id='workspace-checkpoint:'||json_extract(s.value,'$.turn_id')
+     WHERE json_extract(s.value,'$.status')='failed'
+       AND json_extract(s.value,'$.failure.code')='output_invalid'
+       AND json_extract(s.value,'$.failure.effect')='applied'
+       AND json_extract(s.value,'$.failure.source_ref')=json_extract(s.value,'$.turn_id')
+       AND checkpoint.type='workspace_continuation_checkpoint' AND checkpoint.immutable=1
+       AND NOT EXISTS(SELECT 1 FROM governance_records checked
+         WHERE checked.id='workflow-agent-output-repair:'||json_extract(s.value,'$.id')||':'||json_extract(s.value,'$.turn_id'))))
  OR EXISTS(SELECT 1 FROM governance_records stop WHERE stop.type IN ('workflow_stop','workflow_stop_reassertion')
    AND stop.definition_id=json_extract(c.data,'$.parent_execution_id')
    AND NOT EXISTS(SELECT 1 FROM governance_records resolved WHERE resolved.type='workflow_stop_reconciliation'
@@ -88,7 +182,26 @@ pub(super) const WORKFLOW_READY: &str = "(
 ))";
 
 pub(super) fn controllers(conn: &Connection) -> Result<bool> {
-    conn.query_row(&format!("SELECT EXISTS(SELECT 1 FROM governance_records c WHERE c.type='workflow_controller' AND ((json_extract(c.data,'$.status')='active' AND {CONTROLLER_READY}) OR {CONTROLLER_RECOVERABLE_BUDGET}))"), [], |r|r.get(0)).map_err(storage)
+    conn.query_row(&format!("SELECT EXISTS(SELECT 1 FROM governance_records c WHERE c.type='workflow_controller' AND ((json_extract(c.data,'$.status')='active' AND {}) OR {CONTROLLER_RECOVERABLE_BUDGET}))", controller_ready()), [], |r|r.get(0)).map_err(storage)
+}
+
+pub(super) fn controller_ready() -> String {
+    format!("({CONTROLLER_READY} OR EXISTS(SELECT 1 FROM {CONTROLLER_REJECTED_REVIEWS}))")
+}
+
+pub(super) fn controller_rejected_reviews(conn: &Connection, id: &str) -> Result<Value> {
+    let mut query = conn
+        .prepare_cached(&format!(
+            "SELECT human.id FROM governance_records c CROSS JOIN {CONTROLLER_REJECTED_REVIEWS}
+        AND c.id=?1 ORDER BY pending.rowid DESC LIMIT 4"
+        ))
+        .map_err(storage)?;
+    let ids = query
+        .query_map([id], |row| row.get::<_, String>(0))
+        .map_err(storage)?
+        .collect::<rusqlite::Result<Vec<_>>>()
+        .map_err(storage)?;
+    Ok(json!(ids))
 }
 // Values are supplied by the application clock. This hint neither authorizes
 // expiry nor compares monotonic counters from different process epochs.
@@ -205,15 +318,16 @@ mod tests {
         conn.execute_batch(
             "CREATE TABLE turns(id TEXT,session_id TEXT,status TEXT,cancel_requested BOOLEAN);
             CREATE TABLE executions(session_id TEXT,writer_revoked BOOLEAN);
-            CREATE TABLE governance_records(id TEXT,type TEXT,definition_id TEXT,data JSON);
-             CREATE TABLE events(id INTEGER,kind TEXT,detail TEXT);",
+            CREATE TABLE governance_records(id TEXT,type TEXT,definition_id TEXT,data JSON,scope TEXT,immutable INTEGER);
+            CREATE TABLE workflow_display_steps(instance_id TEXT,execution_id TEXT,data JSON);
+            CREATE TABLE events(id INTEGER,kind TEXT,detail TEXT);",
         )
         .unwrap();
         conn
     }
     fn record(conn: &Connection, id: &str, kind: &str, parent: &str, data: Value) {
         conn.execute(
-            "INSERT INTO governance_records VALUES(?1,?2,?3,?4)",
+            "INSERT INTO governance_records(id,type,definition_id,data) VALUES(?1,?2,?3,?4)",
             rusqlite::params![id, kind, parent, data.to_string()],
         )
         .unwrap();

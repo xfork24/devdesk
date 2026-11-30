@@ -7,7 +7,7 @@
 | 项目 | 当前方式 | 注意事项 |
 |---|---|---|
 | Codex | 官方 OAuth、app-server | 当前声明根工作流编排能力 |
-| DSH | 受管 SDK 会话与工具桥 | 支持普通讨论和步骤工具 |
+| DSH | 受管 SDK 会话与工具桥 | 支持普通讨论、步骤工具和根经理编排 |
 | Pi | 受管 RPC 会话与扩展工具桥 | 支持普通讨论和步骤工具。仓库扩展、原生 MCP 与上下文自动发现关闭 |
 | OpenCode、mcode | 受管 ACP v1 会话与宿主 MCP 桥 | 支持普通讨论和有授权的步骤工具。宿主桥要求本地 Docker daemon |
 | DeepSeek | DSH 原生路由，Pi、OpenCode、mcode 的 OpenAI 兼容路由 | 凭据与预算按 Harness 选择 |
@@ -17,9 +17,11 @@
 
 DSH、Pi、OpenCode、mcode 分别登记智谱、MiniMax 与 Ollama 路由。保存的凭据和 Ollama 地址按 Harness 隔离。具体端点见[出厂服务商源](../../../kernel/core/model-providers)，驱动转换见 [model_providers.rs](../../../crates/adapters/src/model_providers.rs)。未知模型需要明确容量声明；填写容量不会修改服务端限制。
 
+Model 的 `provider` 选择智谱、MiniMax 等服务商系列。每个 Harness 引用该系列的连接定义，自定义连接可通过 `model_family` 声明共享系列。新执行需要唯一匹配的连接。
+
 ### 本机 Ollama 与容器
 
-设置保存服务根地址，Model 修订保存实际采用的地址。更改默认地址后，应保存并采用新 Model 及相关组合；已有会话不自动改连接。
+Ollama 的默认服务根地址按 Harness 保存。Model 可以保存显式覆盖地址。会话沿用其运行绑定冻结的端点。
 
 宿主 loopback 可在 worker 连接中转换为 `host.docker.internal`。Linux 的 host-gateway 映射只解决寻址，不会使仅监听 loopback 的服务对 bridge 开放；需要服务监听或代理本身可达。远程 Docker daemon 的网关也不能假定是 Host 所在机器。
 

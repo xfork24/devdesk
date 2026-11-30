@@ -1,10 +1,10 @@
 {
   "type": "agent",
   "identity": "software-development.agent-mixed-developer-mcode",
-  "revision": 1,
+  "revision": 2,
   "name": "实现 · mcode",
   "scope": "global",
-  "capability_ref": "software-development.capability-mixed-developer-mcode:1",
+  "capability_ref": "software-development.capability-mixed-developer-mcode:2",
   "role_ref": "software-development.role-mixed-developer:1",
   "data": {}
 }

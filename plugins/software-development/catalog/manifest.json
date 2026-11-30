@@ -108,13 +108,13 @@
       "capabilities/builtin-capability-developer-gpt-6-2-sol-codex-v3.json",
       "capabilities/builtin-capability-tester-gpt-6-2-sol-codex-v4.json",
       "capabilities/builtin-capability-reviewer-gpt-6-2-sol-codex-v4.json",
-      "capabilities/software-development.capability-mixed-analyst-pi-v1.json",
-      "capabilities/software-development.capability-mixed-architect-opencode-v1.json",
-      "capabilities/software-development.capability-mixed-developer-mcode-v1.json",
+      "capabilities/software-development.capability-mixed-analyst-pi-v2.json",
+      "capabilities/software-development.capability-mixed-architect-opencode-v2.json",
+      "capabilities/software-development.capability-mixed-developer-mcode-v2.json",
       "capabilities/software-development.capability-mixed-tester-dsh-v1.json",
       "capabilities/software-development.capability-mixed-reviewer-dsh-v1.json",
-      "capabilities/software-development.capability-mixed-release-reviewer-pi-v1.json",
-      "capabilities/software-development.capability-mixed-release-reviewer-zcode-v2.json"
+      "capabilities/software-development.capability-mixed-release-reviewer-pi-v2.json",
+      "capabilities/software-development.capability-mixed-release-reviewer-zcode-v3.json"
     ],
     "agent": [
       "agents/builtin-agent-minimax-analyst-v6.json",
@@ -135,13 +135,13 @@
       "agents/builtin-agent-gpt-6-2-sol-developer-v3.json",
       "agents/builtin-agent-gpt-6-2-sol-tester-v4.json",
       "agents/builtin-agent-gpt-6-2-sol-reviewer-v4.json",
-      "agents/software-development.agent-mixed-analyst-pi-v1.json",
-      "agents/software-development.agent-mixed-architect-opencode-v1.json",
-      "agents/software-development.agent-mixed-developer-mcode-v1.json",
+      "agents/software-development.agent-mixed-analyst-pi-v2.json",
+      "agents/software-development.agent-mixed-architect-opencode-v2.json",
+      "agents/software-development.agent-mixed-developer-mcode-v2.json",
       "agents/software-development.agent-mixed-tester-dsh-v1.json",
       "agents/software-development.agent-mixed-reviewer-dsh-v1.json",
-      "agents/software-development.agent-mixed-release-reviewer-pi-v1.json",
-      "agents/software-development.agent-mixed-release-reviewer-zcode-v2.json"
+      "agents/software-development.agent-mixed-release-reviewer-pi-v2.json",
+      "agents/software-development.agent-mixed-release-reviewer-zcode-v3.json"
     ],
     "tool": [
       "tools/software-development.detect-test-entry-v1.json"

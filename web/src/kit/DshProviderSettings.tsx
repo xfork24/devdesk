@@ -29,6 +29,7 @@ export type ModelProvider = {
   reference: string;
   label: string;
   harness: string;
+  model_family?: string;
   endpoint?: string;
   auth_kind: string;
   models: { id: string; context_window?: number; max_output_tokens?: number }[];
@@ -424,7 +425,10 @@ export function ModelFields({
   const [readAt, setReadAt] = useState(0);
   const codex = data.provider === "openai";
   const ollama = isOllamaProvider(data.provider);
-  const selected = providers.find((provider) => provider.id === data.provider);
+  const selected =
+    providers.find((provider) => provider.id === data.provider) ||
+    providers.find((provider) => provider.model_family === data.provider);
+  const catalogProvider = selected?.id || data.provider;
   const endpoint = ollama ? data.endpoint || selected?.endpoint : undefined;
 
   useEffect(() => {
@@ -454,7 +458,7 @@ export function ModelFields({
         void request(
           "query.model_catalog_identity",
           {
-            model_provider: data.provider,
+            model_provider: catalogProvider,
             ...(endpoint ? { endpoint } : {}),
           },
           { signal: controller.signal },
@@ -469,7 +473,7 @@ export function ModelFields({
             consumedRefresh.current = revision;
             const result = await readModelCatalog(
               request,
-              data.provider,
+              catalogProvider,
               endpoint,
               identity.identity,
               identity.installation_id,
@@ -491,9 +495,18 @@ export function ModelFields({
       controller.abort();
       window.clearTimeout(timer);
     };
-  }, [request, data.provider, endpoint, codex, ollama, revision, modelEpoch]);
+  }, [request, catalogProvider, endpoint, codex, ollama, revision, modelEpoch]);
 
-  const choices: Candidate[] = [...(selected?.models || []), ...candidates];
+  const choices: Candidate[] = [
+    ...providers
+      .filter(
+        (provider) =>
+          provider.id === data.provider ||
+          provider.model_family === data.provider,
+      )
+      .flatMap((provider) => provider.models),
+    ...candidates,
+  ];
   if (data.model && !choices.some((model) => model.id === data.model))
     choices.push({ id: data.model });
   const available = [

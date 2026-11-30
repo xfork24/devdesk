@@ -24,8 +24,11 @@ pub enum ProviderKind {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ProviderFacts {
-    /// Public provider identifier used by model definitions and credential references.
+    /// Connector identifier used for credential lookup and execution audit.
     pub id: String,
+    /// Shared provider selector used by Model sources.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model_family: Option<String>,
     pub label: String,
     pub kind: ProviderKind,
     /// Owning harness provider ("codex" / "dsh").
@@ -62,12 +65,37 @@ fn one() -> u64 {
 }
 
 impl ProviderFacts {
+    /// Harness-specific connectors use a namespaced ID while publishing the
+    /// same service route. Existing unprefixed service IDs remain stable.
+    pub fn model_family(&self) -> &str {
+        if let Some(family) = &self.model_family {
+            family
+        } else if !self.route.is_empty()
+            && self
+                .id
+                .strip_prefix(&self.harness)
+                .is_some_and(|rest| rest.starts_with('-'))
+        {
+            &self.route
+        } else {
+            &self.id
+        }
+    }
+
     pub fn validate(&self) -> Result<()> {
         require(
             !self.id.trim().is_empty()
                 && !self.id.chars().any(|c| c.is_whitespace() || c.is_control())
                 && self.id.len() <= 64,
             "服务商标识无效",
+        )?;
+        require(
+            self.model_family.as_ref().is_none_or(|family| {
+                !family.is_empty()
+                    && family.len() <= 64
+                    && !family.chars().any(|c| c.is_whitespace() || c.is_control())
+            }),
+            "共享模型服务商标识无效",
         )?;
         require(!self.label.trim().is_empty(), "服务商需要名称")?;
         require(
@@ -254,11 +282,17 @@ impl EngineeringState {
                 return self.provider_facts(r, provider_id);
             }
         }
-        self.governance
+        if let Some(exact) = self
+            .governance
             .iter()
             .find(|r| r.r#type == "model_provider" && r.data["id"] == provider_id)
-            .map(|r| r.decode())
-            .transpose()?
+        {
+            return exact.decode();
+        }
+        self.governance
+            .iter()
+            .filter(|r| r.r#type == "harness")
+            .find_map(|harness| self.model_provider_for_harness(harness, provider_id).ok())
             .ok_or_else(|| err("unsupported_model_provider", "未知 Model 服务商"))
     }
 
@@ -267,8 +301,40 @@ impl EngineeringState {
         m: &ModelDefinition,
         h: &ConfigurationRecord,
     ) -> Result<Option<ModelConnection>> {
-        let facts = self.provider_facts(h, &m.provider)?;
+        let facts = self.model_provider_for_harness(h, &m.provider)?;
         resolve_model_connection(m, &facts)
+    }
+
+    /// An exact legacy connector binding wins. Shared models select a unique
+    /// connector from the chosen immutable Harness revision.
+    pub fn model_provider_for_harness(
+        &self,
+        harness: &ConfigurationRecord,
+        family: &str,
+    ) -> Result<ProviderFacts> {
+        if let Ok(exact) = self.provider_facts(harness, family) {
+            return Ok(exact);
+        }
+        let definition: HarnessDefinition = harness.decode()?;
+        let roster = reference_list(&harness.refs, "model_providers")?;
+        let mut candidates = std::collections::BTreeSet::new();
+        for row in self.governance.iter().filter(|row| {
+            row.r#type == "model_provider"
+                && (roster.is_empty() || roster.contains(&row.id))
+                && row.data["harness"] == definition.provider
+        }) {
+            let facts: ProviderFacts = row.decode()?;
+            if facts.model_family() == family
+                && (!roster.is_empty()
+                    || self
+                        .provider_facts(harness, &facts.id)
+                        .is_ok_and(|effective| effective.model_family() == family))
+            {
+                candidates.insert(facts.id);
+            }
+        }
+        require(candidates.len() == 1, "Harness 没有唯一的兼容模型服务商")?;
+        self.provider_facts(harness, candidates.first().unwrap())
     }
 }
 

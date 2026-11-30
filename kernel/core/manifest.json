@@ -1,6 +1,15 @@
 {
   "schema_version": 1,
   "bundle_version": "core-v1",
+  "archived_sources": [
+    "builtin-model-pi-glm-5-3:1",
+    "builtin-model-pi-minimax-m3-1-flash:1",
+    "builtin-model-opencode-glm-5-3:1",
+    "builtin-model-opencode-minimax-m3-1-flash:1",
+    "builtin-model-mcode-glm-5-3:1",
+    "builtin-model-mcode-minimax-m3-1-flash:1",
+    "builtin-model-zcode-minimax-m3-1-flash:1"
+  ],
   "usage_index": "reference-usage.json",
   "types": {
     "role": [],
@@ -15,6 +24,7 @@
       "models/builtin-model-gpt-6-2-sol-high-v1.json",
       "models/builtin-model-minimax-m3-1-flash-v1.json",
       "models/builtin-model-glm-5-3-v1.json",
+      "models/builtin-model-glm-5-3-flash-v1.json",
       "models/builtin-model-pi-glm-5-3-v1.json",
       "models/builtin-model-pi-minimax-m3-1-flash-v1.json",
       "models/builtin-model-opencode-glm-5-3-v1.json",

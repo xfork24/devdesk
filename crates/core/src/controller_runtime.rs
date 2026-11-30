@@ -10,6 +10,88 @@ use crate::{
     *,
 };
 impl Engine {
+    fn prepare_controller_review_feedback(
+        &self,
+        commit: &mut WorkflowCommit<'_>,
+        controller: &ConfigurationRecord,
+    ) -> Result<Vec<Value>> {
+        let selected = one(
+            self.store.as_ref(),
+            "controller_rejected_reviews",
+            &controller.id,
+        )?;
+        let mut feedback = Vec::new();
+        for reference in selected
+            .value
+            .as_ref()
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+        {
+            let decision_id = reference
+                .as_str()
+                .ok_or_else(|| err("storage", "审核决定引用无效"))?;
+            let signed = one(self.store.as_ref(), "governance", decision_id)?;
+            let signed_record = restored(self, &signed)?;
+            let pending = one(
+                self.store.as_ref(),
+                "governance",
+                &signed_record.definition_id,
+            )?;
+            let request = restored(self, &pending)?;
+            let run = one(
+                self.store.as_ref(),
+                "workflow_run_authority",
+                &request.definition_id,
+            )?;
+            require(
+                signed_record.immutable
+                    && signed_record.r#type == "workflow_human_decision"
+                    && signed_record.scope == controller.scope
+                    && signed_record.data["actor"]["kind"] == "human"
+                    && signed_record.data["approved"] == false
+                    && request.r#type == "workflow_pending_decision"
+                    && request.scope == signed_record.scope
+                    && request.data["decision_ref"] == signed_record.id
+                    && request.data["status"] == "rejected"
+                    && run.value.as_ref().is_some_and(|r| {
+                        r["root_instance_id"] == controller.data["root_instance_id"]
+                            && r["active_plan_revision_id"] == request.data["plan_revision_id"]
+                    }),
+                "审核反馈不属于当前经理流程或原人类签署",
+            )?;
+            let receipt_id = format!("controller-review-delivery:{}:{decision_id}", controller.id);
+            let receipt = one(self.store.as_ref(), "governance", &receipt_id)?;
+            commit.witness([
+                version(&signed),
+                version(&pending),
+                version(&run),
+                version(&receipt),
+            ])?;
+            if receipt.value.is_some() {
+                continue;
+            }
+            let reason = text(&signed_record.data, "reason")?;
+            let mut delivery = record(
+                "controller_review_delivery",
+                controller.id.clone(),
+                controller.scope.clone(),
+                "经理唤醒包含已签署的审核意见".into(),
+                1,
+                None,
+                json!({"decision_ref":decision_id,"request_ref":request.id}),
+                true,
+            );
+            delivery.id = receipt_id;
+            commit.insert_record(&delivery)?;
+            feedback.push(json!({"decision_ref":decision_id,"request_ref":request.id,
+                "instance_id":request.definition_id,"plan_revision_id":request.data["plan_revision_id"],
+                "execution_id":request.data["request"]["arguments"]["execution_id"],"approved":false,
+                "reason":reason.chars().take(2048).collect::<String>(),"reason_truncated":reason.chars().count()>2048}));
+        }
+        Ok(feedback)
+    }
+
     fn prepare_controller_runtime_intent(
         &self,
         commit: &mut WorkflowCommit<'_>,
@@ -293,8 +375,13 @@ impl Engine {
                         commit.witness([version(page)])?;
                     }
                     let deadline = controller.wait_deadline.is_some_and(|d| d <= now());
-                    let no_wakeup =
-                        !bootstrap && events.is_empty() && users.is_empty() && !deadline;
+                    let review_feedback =
+                        self.prepare_controller_review_feedback(&mut commit, &row)?;
+                    let no_wakeup = !bootstrap
+                        && events.is_empty()
+                        && users.is_empty()
+                        && review_feedback.is_empty()
+                        && !deadline;
                     let mut recovery_reminder = None;
                     if no_wakeup
                         && controller.run_state != "needs_attention"
@@ -371,6 +458,12 @@ impl Engine {
                                 row.id, controller.epoch, controller.event_cursor
                             );
                             let mut snapshot = json!({"renderer_version":ORCHESTRATION_RENDERER,"delivery_id":controller.delivery_id,"controller_id":row.id,"epoch":controller.epoch,"owner_id":controller.owner_id,"root_instance_id":controller.root_instance_id,"project_id":controller.project_id,"workspace_only":controller.workspace_only,"bootstrap":bootstrap,"events":events,"deadline_reached":deadline,"user_messages":users.iter().map(|r|&r["data"]["input"]).collect::<Vec<_>>()});
+                            if !review_feedback.is_empty() {
+                                snapshot["signed_review_feedback"] = json!(review_feedback);
+                                snapshot["review_feedback_read"] = json!(
+                                    "Use workflow.inspect with decision_ref to read the full signed review."
+                                );
+                            }
                             if let Some(pending) = recovery_reminder {
                                 snapshot["recovery_reminder"] = json!({"executions":pending,"instruction":"The previous manager turn ended without disposing of these recoverable steps. Read their actual failure records and history, then act within the frozen authority."});
                             }

@@ -222,7 +222,13 @@ impl Engine {
                         &resources.execution,
                         &input,
                     );
+                let output_repair = commit.can_repair_agent_output(&resources)?;
+                let successor = output_repair
+                    && crate::workflow_repair_attempts::interrupted_agent_output_repair(
+                        &resources.execution,
+                    );
                 let technical = reviewed_repair
+                    || output_repair
                     || (resources.execution.status == StepExecutionStatus::Failed
                         && resources
                             .execution
@@ -240,6 +246,18 @@ impl Engine {
                 )?;
                 if technical {
                     self.require_logical_retry_budget(&mut commit, &resources, step)?;
+                }
+                if output_repair && !successor {
+                    let started = resources
+                        .execution
+                        .finished
+                        .ok_or_else(|| err("storage", "原交付校验失败缺少结束时间"))?;
+                    commit.record_output_repair_wait(
+                        &resources,
+                        resources.execution.turn_id.as_deref().unwrap(),
+                        started,
+                        now(),
+                    )?;
                 }
                 require(input.len() <= 65536, "补充输入超出预算")?;
                 let input = if reviewed_repair {
@@ -271,6 +289,9 @@ impl Engine {
                 next.turn_id = None;
                 next.status = StepExecutionStatus::Running;
                 next.budget_wait_started = None;
+                if successor {
+                    commit.prepare_output_repair_successor(&resources, &mut next)?;
+                }
                 if next
                     .failure
                     .as_ref()
@@ -323,21 +344,28 @@ impl Engine {
                         );
                         rendered.to_string()
                     }
+                } else if output_repair {
+                    json!({"origin":"technical_recovery",
+                        "instructions":"Correct the rejected delivery using the original task and workspace. Keep existing authorized changes and submit the complete corrected output. The original acceptance rules and approvals still apply.",
+                        "failure":resources.execution.failure,"input":input}).to_string()
                 } else if technical {
                     json!({"origin":"technical_recovery","instructions":"Follow the supplied diagnosis within the existing business, test, workspace and approval scope. Keep prior work and verify the proposed repair.","input":input}).to_string()
                 } else {
                     input
                 };
                 let rendered = render_source_task(&resources.instance, step, &next, Some(&input))?;
-                let session = one(
-                    self.store.as_ref(),
-                    "session",
-                    next.session_id
-                        .as_deref()
-                        .ok_or_else(|| err("not_found", "原步骤会话缺失"))?,
-                )?;
-                commit.witness([version(&session)])?;
-                commit.runtime_intent(&resources,&next,"conversation.send",next.session_id.as_deref().unwrap(),Some(session.revision),json!({"client_message_id":format!("{}:{}",next.id,next.sequence),"input":rendered}))?;
+                let session_id = next
+                    .session_id
+                    .as_deref()
+                    .ok_or_else(|| err("not_found", "原步骤会话缺失"))?;
+                let session_revision = if successor {
+                    1
+                } else {
+                    let session = one(self.store.as_ref(), "session", session_id)?;
+                    commit.witness([version(&session)])?;
+                    session.revision
+                };
+                commit.runtime_intent(&resources,&next,"conversation.send",session_id,Some(session_revision),json!({"client_message_id":format!("{}:{}",next.id,next.sequence),"input":rendered}))?;
                 if technical {
                     self.reopen_native_ancestors(&mut commit, &root)?;
                     if root.instance.status == StepExecutionStatus::Failed {
@@ -386,6 +414,10 @@ impl Engine {
             reason,
         )?;
         let mut result = json!({"id":root.record.id,"accepted":true,"execution":next,"plan_revision_id":root.instance.active_plan_revision_id,"control_version":root.instance.control_version});
+        if next.id != resources.execution.id && next.status == StepExecutionStatus::Queued {
+            // Replacement inserts a new step resource at its initial version.
+            result["step_revision"] = json!(1);
+        }
         if let Some(reference) = &commit.material_input {
             result["input_origin"] = json!("platform_material");
             result["human_decision_required"] = json!(false);

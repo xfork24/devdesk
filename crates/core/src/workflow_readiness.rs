@@ -238,6 +238,9 @@ impl Engine {
                 .transpose()?;
             let fixture_available = fixture_remaining.is_some_and(|remaining| remaining > 0);
             let may_continue = actions.retry.allowed
+                && e.failure
+                    .as_ref()
+                    .is_some_and(|failure| failure.code == "needs_manager")
                 && e.session_id.is_some()
                 && e.turn_id.is_some()
                 && e.sequence < step.budget.max_turns;
@@ -250,6 +253,21 @@ impl Engine {
                 "human_required":exhausted,
                 "continue_operation":if may_continue {Some("workflow.step.input")} else {None},
                 "fixture_repair":fixture_available.then_some("workflow.step.rework"),
+            });
+        }
+        if common.is_none()
+            && (actions.retry.allowed || actions.retry.code == "retry_budget")
+            && selected.can_repair_agent_output(resources)?
+        {
+            let exhausted = !actions.retry.allowed || e.sequence >= step.budget.max_turns;
+            result["recovery"] = json!({
+                "status": if exhausted {"exhausted"} else {"needs_manager"},
+                "kind":"agent_output_repair",
+                "operation":if exhausted {None} else {Some("workflow.step.input")},
+                "continue_operation":if exhausted {None} else {Some("workflow.step.input")},
+                "remaining":if exhausted {0} else {step.budget.retry_limit.saturating_sub(retry_count)},
+                "human_required":exhausted,
+                "turn_id":e.turn_id,
             });
         }
         if e.status == StepExecutionStatus::WaitingInput
