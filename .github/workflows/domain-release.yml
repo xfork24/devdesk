@@ -130,7 +130,7 @@ jobs:
           printf 'archive=dist/software-development-%s.zip\n' "$version" >> "$GITHUB_OUTPUT"
       - run: ./scripts/release/package.sh ecommerce-outbound
       - run: ./web/node_modules/.bin/playwright install --with-deps chromium
-      - run: docker pull node@sha256:4660b1ca8b28d6d1906fd644abe34b2ed81d15434d26d845ef0aced307cf4b6f
+      - run: python3 tests/entrypoints/prepare_domain_worker_runtime.py
       - run: node --test tests/entrypoints/domain_delivery_evidence.mjs
       - name: Validate the published archives and version rollback
         run: node tests/entrypoints/domain_release.mjs dist

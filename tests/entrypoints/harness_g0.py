@@ -5,6 +5,7 @@ import argparse
 import hashlib
 import hmac
 import json
+import os
 from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -246,6 +247,9 @@ def container(args, label, command, *, state=None, work=None, environment=None, 
     name = f"devdesk-g0-{uuid.uuid4().hex[:12]}"
     flags = ["docker", "run", "--name", name, "--rm", "-i", "--read-only", "--cap-drop", "ALL",
              "--tmpfs", "/tmp:rw,nosuid,nodev", "--workdir", "/work"]
+    if hasattr(os, "getuid"):
+        # The dropped-capability process must own the bind-mounted fixture directories.
+        flags += ["--user", f"{os.getuid()}:{os.getgid()}"]
     if network:
         flags += ["--network", network]
     else:

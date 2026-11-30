@@ -83,6 +83,7 @@ def main():
         return value['Id']
 
     try:
+        run('domain-worker-image', ['python3', 'tests/entrypoints/prepare_domain_worker_runtime.py'])
         run('pi-host-build', ['cargo', 'build', '--locked', '-p', 'devdesk-host', '--bin', 'devdesk-host'])
         host = Path(env.get('CARGO_TARGET_DIR', 'target')) / 'debug/devdesk-host'
         pi_reports = reports / 'pi-host'

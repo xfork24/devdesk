@@ -14,10 +14,10 @@ python3 tests/entrypoints/rpc_contract_inventory.py
 python3 tests/entrypoints/host_launcher.py
 node --test tests/entrypoints/ci_workflow_gate.mjs tests/entrypoints/configuration_query_cache.mjs tests/entrypoints/domain_sdk.mjs tests/entrypoints/domain_worker.mjs tests/entrypoints/ecommerce_outbound_handlers.mjs tests/entrypoints/web_boundaries.mjs
 python3 -m unittest discover -s tests/live -p 'test_*.py'
-./scripts/check/check-style.sh
-npm --prefix web run build:core
 python3 plugins/software-development/build.py target/web/software-development.zip
 python3 plugins/ecommerce-outbound/build.py target/web/ecommerce-outbound.zip
+./scripts/check/check-style.sh
+python3 tests/entrypoints/prepare_domain_worker_runtime.py
 python3 tests/entrypoints/prepare_project_test_runtime.py
 cargo test --workspace --locked
 cargo build --locked -p devdesk-host
