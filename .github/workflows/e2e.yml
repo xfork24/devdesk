@@ -58,8 +58,6 @@ jobs:
       - run: python3 -m pip install -r scripts/check/requirements.txt
       - run: npm --prefix web ci
       - run: npm --prefix web run build:core
-      - run: python3 plugins/software-development/build.py target/web/software-development.zip
-      - run: python3 plugins/ecommerce-outbound/build.py target/web/ecommerce-outbound.zip
       - uses: actions-rust-lang/setup-rust-toolchain@v1
         with:
           cache: false
@@ -77,6 +75,11 @@ jobs:
         run: python3 tests/entrypoints/native_acceptance.py --docker-only --prepare --reports /tmp/devdesk-native-acceptance
       - name: Prepare the selected browser Docker runtime
         run: python3 tests/entrypoints/prepare_browser_runtime.py
+      # The Rust cache also covers target/, which contains the browser fixtures.
+      - name: Build the domain archives for browser acceptance
+        run: |
+          python3 plugins/software-development/build.py target/web/software-development.zip
+          python3 plugins/ecommerce-outbound/build.py target/web/ecommerce-outbound.zip
       - name: Debug HTTP and browser acceptance
         run: |
           python3 tests/entrypoints/http_contract.py target/debug/devdesk-host
