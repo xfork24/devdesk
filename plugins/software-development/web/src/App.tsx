@@ -1008,6 +1008,16 @@ function App({
       ? undefined
       : data?.detail;
   const f = detail?.feature;
+  const featureMayStart =
+    f?.status === "draft" &&
+    !f.workflow?.active &&
+    !f.workflow?.last &&
+    !data?.configurations?.some(
+      (record: Row) =>
+        record.type === "workflow_instance" &&
+        record.data.owner_id === f.id &&
+        record.data.parent_execution_id == null,
+    );
   const projectWorkflowSelected =
     tab === "execution" &&
     !featureId &&
@@ -1817,65 +1827,50 @@ function App({
                   {featureId ? "正在读取 Feature…" : "请选择 Feature"}
                 </p>
               )}
-              {f &&
-                executionTab === "manager" &&
-                !["completed", "cancelled"].includes(f.status) &&
-                !data?.configurations?.some(
-                  (r: Row) =>
-                    r.type === "workflow_instance" &&
-                    r.data.owner_id === f.id &&
-                    r.data.parent_execution_id == null,
-                ) && (
-                  <section className="panel" aria-label="启动 Feature">
-                    <div className="panel-heading">
-                      <div>
-                        <h3>Feature 尚未启动</h3>
-                        <p>
-                          已保存需求和执行配置，点击启动后创建工作流并采用已选调度模式。
-                        </p>
-                      </div>
-                      <ActionButton
-                        className="primary"
-                        disabled={busy || !repositoryReady}
-                        onClick={() => {
-                          const configuration = data?.configurations
-                            ?.filter(
-                              (r: Row) => r.type === "project_configuration",
-                            )
-                            .sort((a: Row, b: Row) => b.version - a.version)[0];
-                          void command(
-                            "domain.workflow.start",
-                            f.id,
-                            {
-                              workflow_ref:
-                                configuration?.data?.workflow_ref ||
-                                DEFAULT_FEATURE_WORKFLOW_REF,
-                              mode: configuration?.data?.orchestration?.mode,
-                            },
-                            f.revision,
-                          ).catch(() => {});
-                        }}
-                      >
-                        启动 Feature
-                      </ActionButton>
+              {featureMayStart && executionTab === "manager" && (
+                <section className="panel" aria-label="启动 Feature">
+                  <div className="panel-heading">
+                    <div>
+                      <h3>Feature 尚未启动</h3>
+                      <p>
+                        已保存需求和执行配置，点击启动后创建工作流并采用已选调度模式。
+                      </p>
                     </div>
-                  </section>
-                )}
-              {f &&
-                executionTab === "manager" &&
-                !data?.configurations?.some(
-                  (r: Row) =>
-                    r.type === "workflow_instance" &&
-                    r.data.owner_id === f.id &&
-                    r.data.parent_execution_id == null,
-                ) && (
-                  <WorkStandard
-                    request={rpc}
-                    projectId={projectId}
-                    owner={f}
-                    refresh={load}
-                  />
-                )}
+                    <ActionButton
+                      className="primary"
+                      disabled={busy || !repositoryReady}
+                      onClick={() => {
+                        const configuration = data?.configurations
+                          ?.filter(
+                            (r: Row) => r.type === "project_configuration",
+                          )
+                          .sort((a: Row, b: Row) => b.version - a.version)[0];
+                        void command(
+                          "domain.workflow.start",
+                          f.id,
+                          {
+                            workflow_ref:
+                              configuration?.data?.workflow_ref ||
+                              DEFAULT_FEATURE_WORKFLOW_REF,
+                            mode: configuration?.data?.orchestration?.mode,
+                          },
+                          f.revision,
+                        ).catch(() => {});
+                      }}
+                    >
+                      启动 Feature
+                    </ActionButton>
+                  </div>
+                </section>
+              )}
+              {featureMayStart && executionTab === "manager" && (
+                <WorkStandard
+                  request={rpc}
+                  projectId={projectId}
+                  owner={f}
+                  refresh={load}
+                />
+              )}
               {featureId && executionTab === "documents" && (
                 <>
                   <WorkflowMaterials

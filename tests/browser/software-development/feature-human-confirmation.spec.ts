@@ -182,6 +182,7 @@ test("在工作总览展开分支并选择 Feature，在执行工作台显式启
     },
   };
   let submitted: any;
+  let workflowStarted = false;
   const branchReads: any[] = [];
   await page.route("**/capabilities", (route) =>
     route.fulfill({
@@ -244,6 +245,25 @@ test("在工作总览展开分支并选择 Feature，在执行工作台显式启
                 ]
               : [],
           next_task_offset: null,
+        };
+        break;
+      case "query.domain.entities":
+        if (!workflowStarted) return route.fallback();
+        result = {
+          records: [
+            {
+              id: feature.id,
+              project_id: project.id,
+              type_ref: "software-development.feature:1",
+              revision: feature.revision,
+              data: { title: feature.title },
+              workflow: {
+                active: true,
+                last: { id: "feature-root", status: "running" },
+              },
+            },
+          ],
+          next_after: null,
         };
         break;
       case "query.work_configuration":
@@ -389,6 +409,13 @@ test("在工作总览展开分支并选择 Feature，在执行工作台显式启
       mode: "manual",
     });
   await expect(start.getByText(/已捕获启动请求/)).toBeVisible();
+  workflowStarted = true;
+  await page.reload();
+  await expect(page.getByText("运行中", { exact: true })).toBeVisible();
+  await expect(start).toHaveCount(0);
+  await expect(
+    page.locator(".manager-feature-view .sd-work-standard"),
+  ).toHaveCount(0);
 });
 
 test("总览统计重置筛选并直接打开匹配的 Feature", async ({ page }, info) => {
