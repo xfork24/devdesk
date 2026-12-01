@@ -91,7 +91,12 @@ pub fn prepare_configuration_publication(
         "配置发布版本读取不完整",
     )?;
     if rows[0].revision != before.revision {
-        return Err(err("revision_conflict", "配置目录已变化，请重新载入并合并"));
+        return Err(err("revision_conflict", "配置目录已变化，请重新载入并合并")
+            .technical_not_applied()
+            .with_context(
+                "prepare_configuration_publication",
+                json!({"resource": keys[0], "expected_revision": before.revision, "actual_revision": rows[0].revision}),
+            ));
     }
     let mut guards = rows
         .iter()

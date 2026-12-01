@@ -69,7 +69,22 @@ impl Engine {
     ) -> Result<Value> {
         let context = InvocationContext::human(self.store.project_id());
         let fingerprint = configuration_hash(&("domain.workflow.start", c, binding, &context));
-        self.start_workflow(c, &fingerprint, &context, Some(binding))
+        // A neighboring start can publish its plan while this request is compiling.
+        // Rebuild from the current catalog, retaining the original owner version and command ID.
+        for attempt in 0..3 {
+            match self.start_workflow(c, &fingerprint, &context, Some(binding)) {
+                Err(error)
+                    if attempt < 2
+                        && error.code == "revision_conflict"
+                        && error.retryable_conflict()
+                        && error.context.iter().any(|context| {
+                            context.details["resource"]["kind"] == "catalog_clock"
+                                && context.details["resource"]["id"] == "configuration"
+                        }) => {}
+                result => return result,
+            }
+        }
+        unreachable!()
     }
 
     /// Fills the workflow inputs that name an extension group as their provider. The group

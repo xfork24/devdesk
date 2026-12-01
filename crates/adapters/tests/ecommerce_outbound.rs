@@ -12,6 +12,9 @@
 
 #[path = "../../../tests/support/control.rs"]
 mod control_fixture;
+#[macro_use]
+#[path = "../../../tests/support/delegating_store.rs"]
+mod delegating_store;
 #[path = "../../../tests/support/runtime.rs"]
 mod runtime;
 #[path = "../../../tests/support/workflow_intents.rs"]
@@ -1206,25 +1209,71 @@ fn ecommerce_outbound_three_workflows_end_to_end_with_gates_rework_and_condition
     // Round 1: exception scan -> exception-review executes (blocking) -> deliver rejected
     // Rework -> Round 2: clean scan -> exception-review Skipped -> deliver + human confirm -> receipt
     // =========================================================================
-    let wf3 = engine
-        .start_domain_workflow(
-            &Command {
-                command_id: id(),
-                target: Some(shipment_id.clone()),
-                expected_revision: Some(1),
-                payload: json!({
-                    "workflow_ref": "ecommerce-outbound.workflow-logistics-delivery:2",
-                    "orchestration": { "mode": "rust" },
-                    "role_agent_bindings": role_agent_bindings,
-                    "inputs": {}
-                }),
-            },
-            &workflow_binding(
-                "ecommerce-outbound.shipment:1",
-                "ecommerce-outbound.workflow-logistics-delivery:2",
-            ),
-        )
+    use devdesk_core::concurrency::{CommitOutcome, PreparedChangeSet};
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    struct ConcurrentPublication {
+        inner: Arc<dyn EngineeringStore>,
+        writer: Engine,
+        publication: Command,
+        attempts: AtomicUsize,
+    }
+    impl EngineeringStore for ConcurrentPublication {
+        fn root(&self) -> String {
+            self.inner.root()
+        }
+        fn snapshot(&self) -> Result<EngineeringState> {
+            self.inner.snapshot()
+        }
+        delegated_native_store!();
+        fn submit_changes(&self, changes: &PreparedChangeSet) -> Result<CommitOutcome> {
+            if self.attempts.fetch_add(1, Ordering::SeqCst) == 0 {
+                // Change the same catalog clock while the delivery start is preparing its commit.
+                self.writer
+                    .execute("spec.create", self.publication.clone())?;
+            }
+            self.inner.submit_changes(changes)
+        }
+    }
+
+    let logistics = "ecommerce-outbound.workflow-logistics-delivery:2";
+    let binding = workflow_binding("ecommerce-outbound.shipment:1", logistics);
+    let spec = sources
+        .iter()
+        .find(|row| row.id == "ecommerce-outbound.spec-shipment:1")
         .unwrap();
+    let underlying = engine.store.clone();
+    let racing = Arc::new(ConcurrentPublication {
+        inner: underlying.clone(),
+        writer: Engine::new(
+            underlying.clone(),
+            engine.artifacts.clone(),
+            runtime::adapters(),
+        )
+        .with_tool_executor(engine.tool_executor.as_ref().unwrap().clone()),
+        publication: Command {
+            command_id: id(),
+            target: None,
+            expected_revision: None,
+            payload: json!({"name":"Concurrent shipment specification", "data":spec.data}),
+        },
+        attempts: AtomicUsize::new(0),
+    });
+    engine.store = racing.clone();
+    let command = Command {
+        command_id: id(),
+        target: Some(shipment_id.clone()),
+        expected_revision: Some(1),
+        payload: json!({"workflow_ref": logistics, "orchestration": {"mode": "rust"},
+            "role_agent_bindings": role_agent_bindings, "inputs": {}}),
+    };
+    let wf3 = engine.start_domain_workflow(&command, &binding).unwrap();
+    assert_eq!(
+        engine.start_domain_workflow(&command, &binding).unwrap()["id"],
+        wf3["id"]
+    );
+    assert_eq!(racing.attempts.load(Ordering::SeqCst), 2);
+    engine.store = underlying;
     let wf3_id = wf3["id"].as_str().unwrap().to_owned();
     drive(&engine, 16);
 
