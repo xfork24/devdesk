@@ -304,8 +304,8 @@ it in an isolated project. This workflow runs with the Rust driver and needs no 
 | `devdesk-core-host-0.6.0-<target>.tar.gz` | The Rust Host, the core configuration and runtime assets. Supports an empty domain and API-only operation. |
 | `devdesk-core-web-0.6.0.tar.gz` | The Web Core, the shared React layout and UI SDK, and the domain package schemas. |
 | `devdesk-domain-sdk-0.6.0.tar.gz` | Schemas, CLI, Host capability catalog, handler bootstrap, Web types and build configuration. |
-| `ecommerce-outbound-0.1.8.zip` | Order, warehouse and delivery workflows and workbench pages. |
-| `software-development-0.6.1.zip` | The software-development configuration, the Node.js runtime extension and the domain pages. |
+| `ecommerce-outbound-0.1.9.zip` | Order, warehouse and delivery workflows and workbench pages. |
+| `software-development-0.6.2.zip` | The software-development configuration, the Node.js runtime extension and the domain pages. |
 
 > The `core` in `devdesk-core-host` / `devdesk-core-web` means the **domain-agnostic core
 > distribution** — it is not the `devdesk-core` Rust crate.
@@ -318,7 +318,7 @@ Before activating the plugin, pull the pinned Worker image on the Host's Docker 
 docker pull node@sha256:4660b1ca8b28d6d1906fd644abe34b2ed81d15434d26d845ef0aced307cf4b6f
 ```
 
-In the running workbench, open **Domain Management**, import `software-development-0.6.1.zip`,
+In the running workbench, open **Domain Management**, import `software-development-0.6.2.zip`,
 then click **Activate**. The file picker accepts multiple ZIPs. When a file is rejected, the
 remaining files are still processed and the import result identifies the failed file. The selected
 domain renders in the same browser session as Web Core.
@@ -349,7 +349,7 @@ worker Harnesses. ZCode builds locally from pinned upstream CLI source on first 
 
 ### Run the ecommerce outbound workbench
 
-Import and activate `ecommerce-outbound-0.1.8.zip`, create a shop project by title, then configure
+Import and activate `ecommerce-outbound-0.1.9.zip`, create a shop project by title, then configure
 warehouses, carriers and stock items. Create orders in the fulfillment workbench. Search or page through orders on the left and expand an
 order to start order placement, warehouse operations or delivery. Select a workflow to review its
 outputs, supply input and confirm required steps in the detail pane.

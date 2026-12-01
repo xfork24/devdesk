@@ -10,7 +10,7 @@ Feature 汇总子流程后，对整体代码继续评审和回归。Feature 评�
 
 ## 跨 Harness 软件工程
 
-软件开发包提供可选的「跨 Harness 软件工程」Standard。它发布单独的 Feature 和 Task 入口，沿用默认 Feature v7 和 Task v5 的依赖、交付证据、人工确认、独立 Red/Green 及回归门禁。岗位绑定由包内声明式目录发布。 [Standard](../../plugins/software-development/catalog/standards/software-development.standard-mixed-harness-engineering-v2.json) · [Feature](../../plugins/software-development/catalog/workflows/software-development.workflow-mixed-harness-feature-v2.json) · [Task](../../plugins/software-development/catalog/workflows/software-development.workflow-mixed-harness-task-v1.json)
+软件开发包提供可选的「跨 Harness 软件工程」Standard。它发布单独的 Feature 和 Task 入口，沿用 Feature v7 和 Task v6 的依赖、交付证据、人工确认、独立 Red/Green 及回归门禁。岗位绑定由包内声明式目录发布。 [Standard](../../plugins/software-development/catalog/standards/software-development.standard-mixed-harness-engineering-v3.json) · [Feature](../../plugins/software-development/catalog/workflows/software-development.workflow-mixed-harness-feature-v3.json) · [Task](../../plugins/software-development/catalog/workflows/software-development.workflow-mixed-harness-task-v2.json)
 
 | 岗位 | 出厂 Harness | 出厂模型 |
 |---|---|---|

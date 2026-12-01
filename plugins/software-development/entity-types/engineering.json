@@ -249,6 +249,10 @@
       "software-development.workflow-mixed-harness-feature:2": {
         "input": "feature",
         "outputs": {}
+      },
+      "software-development.workflow-mixed-harness-feature:3": {
+        "input": "feature",
+        "outputs": {}
       }
     }
   },
@@ -368,7 +372,15 @@
         "input": "item",
         "outputs": {}
       },
+      "software-development.workflow-task-development:6": {
+        "input": "item",
+        "outputs": {}
+      },
       "software-development.workflow-mixed-harness-task:1": {
+        "input": "item",
+        "outputs": {}
+      },
+      "software-development.workflow-mixed-harness-task:2": {
         "input": "item",
         "outputs": {}
       }

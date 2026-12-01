@@ -54,7 +54,8 @@
       "standards/builtin-standard-engineering-delivery-v6.json",
       "standards/builtin-standard-engineering-delivery-v7.json",
       "standards/software-development.standard-mixed-harness-engineering-v1.json",
-      "standards/software-development.standard-mixed-harness-engineering-v2.json"
+      "standards/software-development.standard-mixed-harness-engineering-v2.json",
+      "standards/software-development.standard-mixed-harness-engineering-v3.json"
     ],
     "workflow": [
       "workflows/builtin-workflow-feature-development-v6.json",
@@ -64,7 +65,9 @@
       "workflows/software-development.repository-preflight-v1.json",
       "workflows/software-development.workflow-mixed-harness-task-v1.json",
       "workflows/software-development.workflow-mixed-harness-feature-v1.json",
-      "workflows/software-development.workflow-mixed-harness-feature-v2.json"
+      "workflows/software-development.workflow-mixed-harness-feature-v2.json",
+      "workflows/software-development.workflow-mixed-harness-task-v2.json",
+      "workflows/software-development.workflow-mixed-harness-feature-v3.json"
     ],
     "delivery_type": [
       "deliveries/builtin-delivery-code-checkpoint-v2.json",

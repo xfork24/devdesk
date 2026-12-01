@@ -541,6 +541,23 @@
           "key": "tasks",
           "name": "Register Approved Task Graph"
         }
+      },
+      {
+        "reference": "software-development.workflow-mixed-harness-feature:3",
+        "name": "跨 Harness · Feature 开发",
+        "type": "workflow",
+        "version": 3,
+        "scope": "global",
+        "path": "/data/steps/7/executor/tool_ref",
+        "kind": "step_tool",
+        "stage": {
+          "key": "planning",
+          "name": "任务规划"
+        },
+        "step": {
+          "key": "tasks",
+          "name": "Register Approved Task Graph"
+        }
       }
     ],
     "builtin-tool-materials-capture:2": [
@@ -600,6 +617,23 @@
         "name": "跨 Harness · Feature 开发",
         "type": "workflow",
         "version": 2,
+        "scope": "global",
+        "path": "/data/steps/17/executor/tool_ref",
+        "kind": "step_tool",
+        "stage": {
+          "key": "delivery",
+          "name": "Feature 交付"
+        },
+        "step": {
+          "key": "approval",
+          "name": "Approve Main Branch Merge"
+        }
+      },
+      {
+        "reference": "software-development.workflow-mixed-harness-feature:3",
+        "name": "跨 Harness · Feature 开发",
+        "type": "workflow",
+        "version": 3,
         "scope": "global",
         "path": "/data/steps/17/executor/tool_ref",
         "kind": "step_tool",
@@ -1831,6 +1865,23 @@
         }
       },
       {
+        "reference": "software-development.workflow-mixed-harness-feature:3",
+        "name": "跨 Harness · Feature 开发",
+        "type": "workflow",
+        "version": 3,
+        "scope": "global",
+        "path": "/data/steps/10/executor/tool_ref",
+        "kind": "step_tool",
+        "stage": {
+          "key": "delivery",
+          "name": "Feature 交付"
+        },
+        "step": {
+          "key": "workspace",
+          "name": "Capture Feature Checkpoint and Diff"
+        }
+      },
+      {
         "reference": "software-development.workflow-mixed-harness-task:1",
         "name": "跨 Harness · Task 开发",
         "type": "workflow",
@@ -1852,6 +1903,40 @@
         "name": "跨 Harness · Task 开发",
         "type": "workflow",
         "version": 1,
+        "scope": "global",
+        "path": "/data/steps/5/executor/tool_ref",
+        "kind": "step_tool",
+        "stage": {
+          "key": "implementation",
+          "name": "实施"
+        },
+        "step": {
+          "key": "implementation_snapshot",
+          "name": "Capture Implementation Checkpoint and Diff"
+        }
+      },
+      {
+        "reference": "software-development.workflow-mixed-harness-task:2",
+        "name": "跨 Harness · Task 开发",
+        "type": "workflow",
+        "version": 2,
+        "scope": "global",
+        "path": "/data/steps/2/executor/tool_ref",
+        "kind": "step_tool",
+        "stage": {
+          "key": "tests",
+          "name": "独立测试"
+        },
+        "step": {
+          "key": "tests_snapshot",
+          "name": "Capture Test Checkpoint"
+        }
+      },
+      {
+        "reference": "software-development.workflow-mixed-harness-task:2",
+        "name": "跨 Harness · Task 开发",
+        "type": "workflow",
+        "version": 2,
         "scope": "global",
         "path": "/data/steps/5/executor/tool_ref",
         "kind": "step_tool",
@@ -2003,10 +2088,44 @@
         }
       },
       {
+        "reference": "software-development.workflow-mixed-harness-feature:3",
+        "name": "跨 Harness · Feature 开发",
+        "type": "workflow",
+        "version": 3,
+        "scope": "global",
+        "path": "/data/steps/18/executor/tool_ref",
+        "kind": "step_tool",
+        "stage": {
+          "key": "delivery",
+          "name": "Feature 交付"
+        },
+        "step": {
+          "key": "merge",
+          "name": "Merge into Main and Sync Workspace"
+        }
+      },
+      {
         "reference": "software-development.workflow-mixed-harness-task:1",
         "name": "跨 Harness · Task 开发",
         "type": "workflow",
         "version": 1,
+        "scope": "global",
+        "path": "/data/steps/13/executor/tool_ref",
+        "kind": "step_tool",
+        "stage": {
+          "key": "integration",
+          "name": "合入"
+        },
+        "step": {
+          "key": "merge",
+          "name": "Merge Task and Record Completion"
+        }
+      },
+      {
+        "reference": "software-development.workflow-mixed-harness-task:2",
+        "name": "跨 Harness · Task 开发",
+        "type": "workflow",
+        "version": 2,
         "scope": "global",
         "path": "/data/steps/13/executor/tool_ref",
         "kind": "step_tool",
@@ -2124,10 +2243,44 @@
         }
       },
       {
+        "reference": "software-development.workflow-mixed-harness-feature:3",
+        "name": "跨 Harness · Feature 开发",
+        "type": "workflow",
+        "version": 3,
+        "scope": "global",
+        "path": "/data/steps/15/executor/tool_ref",
+        "kind": "step_tool",
+        "stage": {
+          "key": "delivery",
+          "name": "Feature 交付"
+        },
+        "step": {
+          "key": "publication",
+          "name": "Prepare Merge Candidate and Open Pull Request"
+        }
+      },
+      {
         "reference": "software-development.workflow-mixed-harness-task:1",
         "name": "跨 Harness · Task 开发",
         "type": "workflow",
         "version": 1,
+        "scope": "global",
+        "path": "/data/steps/11/executor/tool_ref",
+        "kind": "step_tool",
+        "stage": {
+          "key": "submission",
+          "name": "提交"
+        },
+        "step": {
+          "key": "publication",
+          "name": "Open Task Pull Request"
+        }
+      },
+      {
+        "reference": "software-development.workflow-mixed-harness-task:2",
+        "name": "跨 Harness · Task 开发",
+        "type": "workflow",
+        "version": 2,
         "scope": "global",
         "path": "/data/steps/11/executor/tool_ref",
         "kind": "step_tool",
@@ -2313,6 +2466,40 @@
         }
       },
       {
+        "reference": "software-development.workflow-mixed-harness-feature:3",
+        "name": "跨 Harness · Feature 开发",
+        "type": "workflow",
+        "version": 3,
+        "scope": "global",
+        "path": "/data/steps/12/executor/tool_ref",
+        "kind": "step_tool",
+        "stage": {
+          "key": "delivery",
+          "name": "Feature 交付"
+        },
+        "step": {
+          "key": "regression",
+          "name": "Run Feature Source Regression Tests"
+        }
+      },
+      {
+        "reference": "software-development.workflow-mixed-harness-feature:3",
+        "name": "跨 Harness · Feature 开发",
+        "type": "workflow",
+        "version": 3,
+        "scope": "global",
+        "path": "/data/steps/16/executor/tool_ref",
+        "kind": "step_tool",
+        "stage": {
+          "key": "delivery",
+          "name": "Feature 交付"
+        },
+        "step": {
+          "key": "merge_regression",
+          "name": "Run Merge Candidate Regression Tests"
+        }
+      },
+      {
         "reference": "software-development.workflow-mixed-harness-task:1",
         "name": "跨 Harness · Task 开发",
         "type": "workflow",
@@ -2334,6 +2521,40 @@
         "name": "跨 Harness · Task 开发",
         "type": "workflow",
         "version": 1,
+        "scope": "global",
+        "path": "/data/steps/8/executor/tool_ref",
+        "kind": "step_tool",
+        "stage": {
+          "key": "acceptance",
+          "name": "验收"
+        },
+        "step": {
+          "key": "regression",
+          "name": "Run Task Source Regression Tests"
+        }
+      },
+      {
+        "reference": "software-development.workflow-mixed-harness-task:2",
+        "name": "跨 Harness · Task 开发",
+        "type": "workflow",
+        "version": 2,
+        "scope": "global",
+        "path": "/data/steps/12/executor/tool_ref",
+        "kind": "step_tool",
+        "stage": {
+          "key": "integration",
+          "name": "合入"
+        },
+        "step": {
+          "key": "merge_regression",
+          "name": "Run Merge Candidate Regression Tests"
+        }
+      },
+      {
+        "reference": "software-development.workflow-mixed-harness-task:2",
+        "name": "跨 Harness · Task 开发",
+        "type": "workflow",
+        "version": 2,
         "scope": "global",
         "path": "/data/steps/8/executor/tool_ref",
         "kind": "step_tool",
@@ -2485,10 +2706,44 @@
         }
       },
       {
+        "reference": "software-development.workflow-mixed-harness-feature:3",
+        "name": "跨 Harness · Feature 开发",
+        "type": "workflow",
+        "version": 3,
+        "scope": "global",
+        "path": "/data/steps/13/executor/tool_ref",
+        "kind": "step_tool",
+        "stage": {
+          "key": "delivery",
+          "name": "Feature 交付"
+        },
+        "step": {
+          "key": "source_publish",
+          "name": "Commit and Push Feature Branch"
+        }
+      },
+      {
         "reference": "software-development.workflow-mixed-harness-task:1",
         "name": "跨 Harness · Task 开发",
         "type": "workflow",
         "version": 1,
+        "scope": "global",
+        "path": "/data/steps/9/executor/tool_ref",
+        "kind": "step_tool",
+        "stage": {
+          "key": "submission",
+          "name": "提交"
+        },
+        "step": {
+          "key": "source_publish",
+          "name": "Commit and Push Task Branch"
+        }
+      },
+      {
+        "reference": "software-development.workflow-mixed-harness-task:2",
+        "name": "跨 Harness · Task 开发",
+        "type": "workflow",
+        "version": 2,
         "scope": "global",
         "path": "/data/steps/9/executor/tool_ref",
         "kind": "step_tool",
@@ -2606,10 +2861,44 @@
         }
       },
       {
+        "reference": "software-development.workflow-mixed-harness-feature:3",
+        "name": "跨 Harness · Feature 开发",
+        "type": "workflow",
+        "version": 3,
+        "scope": "global",
+        "path": "/data/steps/14/executor/tool_ref",
+        "kind": "step_tool",
+        "stage": {
+          "key": "delivery",
+          "name": "Feature 交付"
+        },
+        "step": {
+          "key": "target",
+          "name": "Resolve Main Branch Baseline"
+        }
+      },
+      {
         "reference": "software-development.workflow-mixed-harness-task:1",
         "name": "跨 Harness · Task 开发",
         "type": "workflow",
         "version": 1,
+        "scope": "global",
+        "path": "/data/steps/10/executor/tool_ref",
+        "kind": "step_tool",
+        "stage": {
+          "key": "submission",
+          "name": "提交"
+        },
+        "step": {
+          "key": "target",
+          "name": "Resolve Feature Branch Baseline"
+        }
+      },
+      {
+        "reference": "software-development.workflow-mixed-harness-task:2",
+        "name": "跨 Harness · Task 开发",
+        "type": "workflow",
+        "version": 2,
         "scope": "global",
         "path": "/data/steps/10/executor/tool_ref",
         "kind": "step_tool",
@@ -2680,6 +2969,40 @@
         "name": "跨 Harness · Task 开发",
         "type": "workflow",
         "version": 1,
+        "scope": "global",
+        "path": "/data/steps/6/executor/tool_ref",
+        "kind": "step_tool",
+        "stage": {
+          "key": "implementation",
+          "name": "实施"
+        },
+        "step": {
+          "key": "green",
+          "name": "Run Independent Green Tests"
+        }
+      },
+      {
+        "reference": "software-development.workflow-mixed-harness-task:2",
+        "name": "跨 Harness · Task 开发",
+        "type": "workflow",
+        "version": 2,
+        "scope": "global",
+        "path": "/data/steps/3/executor/tool_ref",
+        "kind": "step_tool",
+        "stage": {
+          "key": "tests",
+          "name": "独立测试"
+        },
+        "step": {
+          "key": "red",
+          "name": "Run Red Tests"
+        }
+      },
+      {
+        "reference": "software-development.workflow-mixed-harness-task:2",
+        "name": "跨 Harness · Task 开发",
+        "type": "workflow",
+        "version": 2,
         "scope": "global",
         "path": "/data/steps/6/executor/tool_ref",
         "kind": "step_tool",
@@ -2899,10 +3222,61 @@
         }
       },
       {
+        "reference": "software-development.workflow-mixed-harness-feature:3",
+        "name": "跨 Harness · Feature 开发",
+        "type": "workflow",
+        "version": 3,
+        "scope": "global",
+        "path": "/data/steps/2/executor/tool_ref",
+        "kind": "step_tool",
+        "stage": {
+          "key": "design",
+          "name": "设计"
+        },
+        "step": {
+          "key": "source_workspace",
+          "name": "Capture Source Baseline"
+        }
+      },
+      {
+        "reference": "software-development.workflow-mixed-harness-feature:3",
+        "name": "跨 Harness · Feature 开发",
+        "type": "workflow",
+        "version": 3,
+        "scope": "global",
+        "path": "/data/steps/9/executor/tool_ref",
+        "kind": "step_tool",
+        "stage": {
+          "key": "delivery",
+          "name": "Feature 交付"
+        },
+        "step": {
+          "key": "workspace_current",
+          "name": "Read Integrated Feature Workspace"
+        }
+      },
+      {
         "reference": "software-development.workflow-mixed-harness-task:1",
         "name": "跨 Harness · Task 开发",
         "type": "workflow",
         "version": 1,
+        "scope": "global",
+        "path": "/data/steps/0/executor/tool_ref",
+        "kind": "step_tool",
+        "stage": {
+          "key": "tests",
+          "name": "独立测试"
+        },
+        "step": {
+          "key": "workspace",
+          "name": "Prepare Task Baseline"
+        }
+      },
+      {
+        "reference": "software-development.workflow-mixed-harness-task:2",
+        "name": "跨 Harness · Task 开发",
+        "type": "workflow",
+        "version": 2,
         "scope": "global",
         "path": "/data/steps/0/executor/tool_ref",
         "kind": "step_tool",
@@ -3456,6 +3830,132 @@
         "port": "workspace"
       },
       {
+        "reference": "software-development.workflow-mixed-harness-feature:3",
+        "name": "跨 Harness · Feature 开发",
+        "type": "workflow",
+        "version": 3,
+        "scope": "global",
+        "path": "/data/steps/10/outputs/result/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "delivery",
+          "name": "Feature 交付"
+        },
+        "step": {
+          "key": "workspace",
+          "name": "Capture Feature Checkpoint and Diff"
+        },
+        "port": "result"
+      },
+      {
+        "reference": "software-development.workflow-mixed-harness-feature:3",
+        "name": "跨 Harness · Feature 开发",
+        "type": "workflow",
+        "version": 3,
+        "scope": "global",
+        "path": "/data/steps/11/inputs/workspace",
+        "kind": "step_input",
+        "stage": {
+          "key": "delivery",
+          "name": "Feature 交付"
+        },
+        "step": {
+          "key": "review",
+          "name": "Review Feature Changes"
+        },
+        "port": "workspace"
+      },
+      {
+        "reference": "software-development.workflow-mixed-harness-feature:3",
+        "name": "跨 Harness · Feature 开发",
+        "type": "workflow",
+        "version": 3,
+        "scope": "global",
+        "path": "/data/steps/12/executor/arguments/workspace",
+        "kind": "step_argument",
+        "stage": {
+          "key": "delivery",
+          "name": "Feature 交付"
+        },
+        "step": {
+          "key": "regression",
+          "name": "Run Feature Source Regression Tests"
+        },
+        "port": "workspace"
+      },
+      {
+        "reference": "software-development.workflow-mixed-harness-feature:3",
+        "name": "跨 Harness · Feature 开发",
+        "type": "workflow",
+        "version": 3,
+        "scope": "global",
+        "path": "/data/steps/13/executor/arguments/workspace",
+        "kind": "step_argument",
+        "stage": {
+          "key": "delivery",
+          "name": "Feature 交付"
+        },
+        "step": {
+          "key": "source_publish",
+          "name": "Commit and Push Feature Branch"
+        },
+        "port": "workspace"
+      },
+      {
+        "reference": "software-development.workflow-mixed-harness-feature:3",
+        "name": "跨 Harness · Feature 开发",
+        "type": "workflow",
+        "version": 3,
+        "scope": "global",
+        "path": "/data/steps/14/executor/arguments/workspace",
+        "kind": "step_argument",
+        "stage": {
+          "key": "delivery",
+          "name": "Feature 交付"
+        },
+        "step": {
+          "key": "target",
+          "name": "Resolve Main Branch Baseline"
+        },
+        "port": "workspace"
+      },
+      {
+        "reference": "software-development.workflow-mixed-harness-feature:3",
+        "name": "跨 Harness · Feature 开发",
+        "type": "workflow",
+        "version": 3,
+        "scope": "global",
+        "path": "/data/steps/15/executor/arguments/workspace",
+        "kind": "step_argument",
+        "stage": {
+          "key": "delivery",
+          "name": "Feature 交付"
+        },
+        "step": {
+          "key": "publication",
+          "name": "Prepare Merge Candidate and Open Pull Request"
+        },
+        "port": "workspace"
+      },
+      {
+        "reference": "software-development.workflow-mixed-harness-feature:3",
+        "name": "跨 Harness · Feature 开发",
+        "type": "workflow",
+        "version": 3,
+        "scope": "global",
+        "path": "/data/steps/18/executor/arguments/workspace",
+        "kind": "step_argument",
+        "stage": {
+          "key": "delivery",
+          "name": "Feature 交付"
+        },
+        "step": {
+          "key": "merge",
+          "name": "Merge into Main and Sync Workspace"
+        },
+        "port": "workspace"
+      },
+      {
         "reference": "software-development.workflow-mixed-harness-task:1",
         "name": "跨 Harness · Task 开发",
         "type": "workflow",
@@ -3676,6 +4176,240 @@
         "name": "跨 Harness · Task 开发",
         "type": "workflow",
         "version": 1,
+        "scope": "global",
+        "path": "/data/steps/9/executor/arguments/workspace",
+        "kind": "step_argument",
+        "stage": {
+          "key": "submission",
+          "name": "提交"
+        },
+        "step": {
+          "key": "source_publish",
+          "name": "Commit and Push Task Branch"
+        },
+        "port": "workspace"
+      },
+      {
+        "reference": "software-development.workflow-mixed-harness-task:2",
+        "name": "跨 Harness · Task 开发",
+        "type": "workflow",
+        "version": 2,
+        "scope": "global",
+        "path": "/data/steps/10/executor/arguments/workspace",
+        "kind": "step_argument",
+        "stage": {
+          "key": "submission",
+          "name": "提交"
+        },
+        "step": {
+          "key": "target",
+          "name": "Resolve Feature Branch Baseline"
+        },
+        "port": "workspace"
+      },
+      {
+        "reference": "software-development.workflow-mixed-harness-task:2",
+        "name": "跨 Harness · Task 开发",
+        "type": "workflow",
+        "version": 2,
+        "scope": "global",
+        "path": "/data/steps/11/executor/arguments/workspace",
+        "kind": "step_argument",
+        "stage": {
+          "key": "submission",
+          "name": "提交"
+        },
+        "step": {
+          "key": "publication",
+          "name": "Open Task Pull Request"
+        },
+        "port": "workspace"
+      },
+      {
+        "reference": "software-development.workflow-mixed-harness-task:2",
+        "name": "跨 Harness · Task 开发",
+        "type": "workflow",
+        "version": 2,
+        "scope": "global",
+        "path": "/data/steps/13/executor/arguments/workspace",
+        "kind": "step_argument",
+        "stage": {
+          "key": "integration",
+          "name": "合入"
+        },
+        "step": {
+          "key": "merge",
+          "name": "Merge Task and Record Completion"
+        },
+        "port": "workspace"
+      },
+      {
+        "reference": "software-development.workflow-mixed-harness-task:2",
+        "name": "跨 Harness · Task 开发",
+        "type": "workflow",
+        "version": 2,
+        "scope": "global",
+        "path": "/data/steps/2/outputs/result/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "tests",
+          "name": "独立测试"
+        },
+        "step": {
+          "key": "tests_snapshot",
+          "name": "Capture Test Checkpoint"
+        },
+        "port": "result"
+      },
+      {
+        "reference": "software-development.workflow-mixed-harness-task:2",
+        "name": "跨 Harness · Task 开发",
+        "type": "workflow",
+        "version": 2,
+        "scope": "global",
+        "path": "/data/steps/3/executor/arguments/workspace",
+        "kind": "step_argument",
+        "stage": {
+          "key": "tests",
+          "name": "独立测试"
+        },
+        "step": {
+          "key": "red",
+          "name": "Run Red Tests"
+        },
+        "port": "workspace"
+      },
+      {
+        "reference": "software-development.workflow-mixed-harness-task:2",
+        "name": "跨 Harness · Task 开发",
+        "type": "workflow",
+        "version": 2,
+        "scope": "global",
+        "path": "/data/steps/4/inputs/workspace",
+        "kind": "step_input",
+        "stage": {
+          "key": "implementation",
+          "name": "实施"
+        },
+        "step": {
+          "key": "implementation",
+          "name": "Implement and Verify Task"
+        },
+        "port": "workspace"
+      },
+      {
+        "reference": "software-development.workflow-mixed-harness-task:2",
+        "name": "跨 Harness · Task 开发",
+        "type": "workflow",
+        "version": 2,
+        "scope": "global",
+        "path": "/data/steps/5/executor/arguments/workspace",
+        "kind": "step_argument",
+        "stage": {
+          "key": "implementation",
+          "name": "实施"
+        },
+        "step": {
+          "key": "implementation_snapshot",
+          "name": "Capture Implementation Checkpoint and Diff"
+        },
+        "port": "workspace"
+      },
+      {
+        "reference": "software-development.workflow-mixed-harness-task:2",
+        "name": "跨 Harness · Task 开发",
+        "type": "workflow",
+        "version": 2,
+        "scope": "global",
+        "path": "/data/steps/5/outputs/result/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "implementation",
+          "name": "实施"
+        },
+        "step": {
+          "key": "implementation_snapshot",
+          "name": "Capture Implementation Checkpoint and Diff"
+        },
+        "port": "result"
+      },
+      {
+        "reference": "software-development.workflow-mixed-harness-task:2",
+        "name": "跨 Harness · Task 开发",
+        "type": "workflow",
+        "version": 2,
+        "scope": "global",
+        "path": "/data/steps/6/executor/arguments/workspace",
+        "kind": "step_argument",
+        "stage": {
+          "key": "implementation",
+          "name": "实施"
+        },
+        "step": {
+          "key": "green",
+          "name": "Run Independent Green Tests"
+        },
+        "port": "workspace"
+      },
+      {
+        "reference": "software-development.workflow-mixed-harness-task:2",
+        "name": "跨 Harness · Task 开发",
+        "type": "workflow",
+        "version": 2,
+        "scope": "global",
+        "path": "/data/steps/7/inputs/changes",
+        "kind": "step_input",
+        "stage": {
+          "key": "acceptance",
+          "name": "验收"
+        },
+        "step": {
+          "key": "review",
+          "name": "Review Task Changes Independently"
+        },
+        "port": "changes"
+      },
+      {
+        "reference": "software-development.workflow-mixed-harness-task:2",
+        "name": "跨 Harness · Task 开发",
+        "type": "workflow",
+        "version": 2,
+        "scope": "global",
+        "path": "/data/steps/7/inputs/workspace",
+        "kind": "step_input",
+        "stage": {
+          "key": "acceptance",
+          "name": "验收"
+        },
+        "step": {
+          "key": "review",
+          "name": "Review Task Changes Independently"
+        },
+        "port": "workspace"
+      },
+      {
+        "reference": "software-development.workflow-mixed-harness-task:2",
+        "name": "跨 Harness · Task 开发",
+        "type": "workflow",
+        "version": 2,
+        "scope": "global",
+        "path": "/data/steps/8/executor/arguments/workspace",
+        "kind": "step_argument",
+        "stage": {
+          "key": "acceptance",
+          "name": "验收"
+        },
+        "step": {
+          "key": "regression",
+          "name": "Run Task Source Regression Tests"
+        },
+        "port": "workspace"
+      },
+      {
+        "reference": "software-development.workflow-mixed-harness-task:2",
+        "name": "跨 Harness · Task 开发",
+        "type": "workflow",
+        "version": 2,
         "scope": "global",
         "path": "/data/steps/9/executor/arguments/workspace",
         "kind": "step_argument",
@@ -4592,6 +5326,114 @@
         "port": "design"
       },
       {
+        "reference": "software-development.workflow-mixed-harness-feature:3",
+        "name": "跨 Harness · Feature 开发",
+        "type": "workflow",
+        "version": 3,
+        "scope": "global",
+        "path": "/data/steps/11/inputs/design",
+        "kind": "step_input",
+        "stage": {
+          "key": "delivery",
+          "name": "Feature 交付"
+        },
+        "step": {
+          "key": "review",
+          "name": "Review Feature Changes"
+        },
+        "port": "design"
+      },
+      {
+        "reference": "software-development.workflow-mixed-harness-feature:3",
+        "name": "跨 Harness · Feature 开发",
+        "type": "workflow",
+        "version": 3,
+        "scope": "global",
+        "path": "/data/steps/3/outputs/result/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "design",
+          "name": "设计"
+        },
+        "step": {
+          "key": "design",
+          "name": "Design Architecture and Interfaces"
+        },
+        "port": "result"
+      },
+      {
+        "reference": "software-development.workflow-mixed-harness-feature:3",
+        "name": "跨 Harness · Feature 开发",
+        "type": "workflow",
+        "version": 3,
+        "scope": "global",
+        "path": "/data/steps/4/inputs/design",
+        "kind": "step_input",
+        "stage": {
+          "key": "design",
+          "name": "设计"
+        },
+        "step": {
+          "key": "design_review",
+          "name": "Review and Approve Design"
+        },
+        "port": "design"
+      },
+      {
+        "reference": "software-development.workflow-mixed-harness-feature:3",
+        "name": "跨 Harness · Feature 开发",
+        "type": "workflow",
+        "version": 3,
+        "scope": "global",
+        "path": "/data/steps/5/inputs/design",
+        "kind": "step_input",
+        "stage": {
+          "key": "planning",
+          "name": "任务规划"
+        },
+        "step": {
+          "key": "planning",
+          "name": "Plan Tasks and Dependencies"
+        },
+        "port": "design"
+      },
+      {
+        "reference": "software-development.workflow-mixed-harness-feature:3",
+        "name": "跨 Harness · Feature 开发",
+        "type": "workflow",
+        "version": 3,
+        "scope": "global",
+        "path": "/data/steps/6/inputs/design",
+        "kind": "step_input",
+        "stage": {
+          "key": "planning",
+          "name": "任务规划"
+        },
+        "step": {
+          "key": "plan_review",
+          "name": "Review and Approve Task Plan"
+        },
+        "port": "design"
+      },
+      {
+        "reference": "software-development.workflow-mixed-harness-feature:3",
+        "name": "跨 Harness · Feature 开发",
+        "type": "workflow",
+        "version": 3,
+        "scope": "global",
+        "path": "/data/steps/8/inputs/design",
+        "kind": "step_input",
+        "stage": {
+          "key": "implementation",
+          "name": "实施"
+        },
+        "step": {
+          "key": "implementation",
+          "name": "Execute Task Dependency Graph"
+        },
+        "port": "design"
+      },
+      {
         "reference": "software-development.workflow-mixed-harness-task:1",
         "name": "跨 Harness · Task 开发",
         "type": "workflow",
@@ -4634,6 +5476,70 @@
         "step": {
           "key": "implementation",
           "name": "Implement and Verify Task"
+        },
+        "port": "design"
+      },
+      {
+        "reference": "software-development.workflow-mixed-harness-task:2",
+        "name": "跨 Harness · Task 开发",
+        "type": "workflow",
+        "version": 2,
+        "scope": "global",
+        "path": "/data/inputs/design/delivery_ref",
+        "kind": "workflow_input",
+        "port": "design"
+      },
+      {
+        "reference": "software-development.workflow-mixed-harness-task:2",
+        "name": "跨 Harness · Task 开发",
+        "type": "workflow",
+        "version": 2,
+        "scope": "global",
+        "path": "/data/steps/1/inputs/design",
+        "kind": "step_input",
+        "stage": {
+          "key": "tests",
+          "name": "独立测试"
+        },
+        "step": {
+          "key": "tests",
+          "name": "Design Independent Behavioral Tests"
+        },
+        "port": "design"
+      },
+      {
+        "reference": "software-development.workflow-mixed-harness-task:2",
+        "name": "跨 Harness · Task 开发",
+        "type": "workflow",
+        "version": 2,
+        "scope": "global",
+        "path": "/data/steps/4/inputs/design",
+        "kind": "step_input",
+        "stage": {
+          "key": "implementation",
+          "name": "实施"
+        },
+        "step": {
+          "key": "implementation",
+          "name": "Implement and Verify Task"
+        },
+        "port": "design"
+      },
+      {
+        "reference": "software-development.workflow-mixed-harness-task:2",
+        "name": "跨 Harness · Task 开发",
+        "type": "workflow",
+        "version": 2,
+        "scope": "global",
+        "path": "/data/steps/7/inputs/design",
+        "kind": "step_input",
+        "stage": {
+          "key": "acceptance",
+          "name": "验收"
+        },
+        "step": {
+          "key": "review",
+          "name": "Review Task Changes Independently"
         },
         "port": "design"
       },
@@ -4784,6 +5690,16 @@
         "name": "跨 Harness · Feature 开发",
         "type": "workflow",
         "version": 2,
+        "scope": "global",
+        "path": "/data/inputs/feature/delivery_ref",
+        "kind": "workflow_input",
+        "port": "feature"
+      },
+      {
+        "reference": "software-development.workflow-mixed-harness-feature:3",
+        "name": "跨 Harness · Feature 开发",
+        "type": "workflow",
+        "version": 3,
         "scope": "global",
         "path": "/data/inputs/feature/delivery_ref",
         "kind": "workflow_input",
@@ -5008,6 +5924,60 @@
         "port": "diff"
       },
       {
+        "reference": "software-development.workflow-mixed-harness-feature:3",
+        "name": "跨 Harness · Feature 开发",
+        "type": "workflow",
+        "version": 3,
+        "scope": "global",
+        "path": "/data/steps/10/outputs/diff/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "delivery",
+          "name": "Feature 交付"
+        },
+        "step": {
+          "key": "workspace",
+          "name": "Capture Feature Checkpoint and Diff"
+        },
+        "port": "diff"
+      },
+      {
+        "reference": "software-development.workflow-mixed-harness-feature:3",
+        "name": "跨 Harness · Feature 开发",
+        "type": "workflow",
+        "version": 3,
+        "scope": "global",
+        "path": "/data/steps/10/outputs/scope_diff/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "delivery",
+          "name": "Feature 交付"
+        },
+        "step": {
+          "key": "workspace",
+          "name": "Capture Feature Checkpoint and Diff"
+        },
+        "port": "scope_diff"
+      },
+      {
+        "reference": "software-development.workflow-mixed-harness-feature:3",
+        "name": "跨 Harness · Feature 开发",
+        "type": "workflow",
+        "version": 3,
+        "scope": "global",
+        "path": "/data/steps/11/inputs/diff",
+        "kind": "step_input",
+        "stage": {
+          "key": "delivery",
+          "name": "Feature 交付"
+        },
+        "step": {
+          "key": "review",
+          "name": "Review Feature Changes"
+        },
+        "port": "diff"
+      },
+      {
         "reference": "software-development.workflow-mixed-harness-task:1",
         "name": "跨 Harness · Task 开发",
         "type": "workflow",
@@ -5066,6 +6036,78 @@
         "name": "跨 Harness · Task 开发",
         "type": "workflow",
         "version": 1,
+        "scope": "global",
+        "path": "/data/steps/7/inputs/diff",
+        "kind": "step_input",
+        "stage": {
+          "key": "acceptance",
+          "name": "验收"
+        },
+        "step": {
+          "key": "review",
+          "name": "Review Task Changes Independently"
+        },
+        "port": "diff"
+      },
+      {
+        "reference": "software-development.workflow-mixed-harness-task:2",
+        "name": "跨 Harness · Task 开发",
+        "type": "workflow",
+        "version": 2,
+        "scope": "global",
+        "path": "/data/steps/2/outputs/diff/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "tests",
+          "name": "独立测试"
+        },
+        "step": {
+          "key": "tests_snapshot",
+          "name": "Capture Test Checkpoint"
+        },
+        "port": "diff"
+      },
+      {
+        "reference": "software-development.workflow-mixed-harness-task:2",
+        "name": "跨 Harness · Task 开发",
+        "type": "workflow",
+        "version": 2,
+        "scope": "global",
+        "path": "/data/steps/5/outputs/diff/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "implementation",
+          "name": "实施"
+        },
+        "step": {
+          "key": "implementation_snapshot",
+          "name": "Capture Implementation Checkpoint and Diff"
+        },
+        "port": "diff"
+      },
+      {
+        "reference": "software-development.workflow-mixed-harness-task:2",
+        "name": "跨 Harness · Task 开发",
+        "type": "workflow",
+        "version": 2,
+        "scope": "global",
+        "path": "/data/steps/5/outputs/scope_diff/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "implementation",
+          "name": "实施"
+        },
+        "step": {
+          "key": "implementation_snapshot",
+          "name": "Capture Implementation Checkpoint and Diff"
+        },
+        "port": "scope_diff"
+      },
+      {
+        "reference": "software-development.workflow-mixed-harness-task:2",
+        "name": "跨 Harness · Task 开发",
+        "type": "workflow",
+        "version": 2,
         "scope": "global",
         "path": "/data/steps/7/inputs/diff",
         "kind": "step_input",
@@ -5262,6 +6304,42 @@
         "port": "implementation"
       },
       {
+        "reference": "software-development.workflow-mixed-harness-task:2",
+        "name": "跨 Harness · Task 开发",
+        "type": "workflow",
+        "version": 2,
+        "scope": "global",
+        "path": "/data/steps/4/outputs/result/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "implementation",
+          "name": "实施"
+        },
+        "step": {
+          "key": "implementation",
+          "name": "Implement and Verify Task"
+        },
+        "port": "result"
+      },
+      {
+        "reference": "software-development.workflow-mixed-harness-task:2",
+        "name": "跨 Harness · Task 开发",
+        "type": "workflow",
+        "version": 2,
+        "scope": "global",
+        "path": "/data/steps/7/inputs/implementation",
+        "kind": "step_input",
+        "stage": {
+          "key": "acceptance",
+          "name": "验收"
+        },
+        "step": {
+          "key": "review",
+          "name": "Review Task Changes Independently"
+        },
+        "port": "implementation"
+      },
+      {
         "reference": "software-development.workflow-task-development:5",
         "name": "Task Development",
         "type": "workflow",
@@ -5412,6 +6490,96 @@
         "name": "跨 Harness · Task 开发",
         "type": "workflow",
         "version": 1,
+        "scope": "global",
+        "path": "/data/steps/7/inputs/red",
+        "kind": "step_input",
+        "stage": {
+          "key": "acceptance",
+          "name": "验收"
+        },
+        "step": {
+          "key": "review",
+          "name": "Review Task Changes Independently"
+        },
+        "port": "red"
+      },
+      {
+        "reference": "software-development.workflow-mixed-harness-task:2",
+        "name": "跨 Harness · Task 开发",
+        "type": "workflow",
+        "version": 2,
+        "scope": "global",
+        "path": "/data/steps/3/outputs/result/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "tests",
+          "name": "独立测试"
+        },
+        "step": {
+          "key": "red",
+          "name": "Run Red Tests"
+        },
+        "port": "result"
+      },
+      {
+        "reference": "software-development.workflow-mixed-harness-task:2",
+        "name": "跨 Harness · Task 开发",
+        "type": "workflow",
+        "version": 2,
+        "scope": "global",
+        "path": "/data/steps/4/inputs/red",
+        "kind": "step_input",
+        "stage": {
+          "key": "implementation",
+          "name": "实施"
+        },
+        "step": {
+          "key": "implementation",
+          "name": "Implement and Verify Task"
+        },
+        "port": "red"
+      },
+      {
+        "reference": "software-development.workflow-mixed-harness-task:2",
+        "name": "跨 Harness · Task 开发",
+        "type": "workflow",
+        "version": 2,
+        "scope": "global",
+        "path": "/data/steps/6/outputs/result/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "implementation",
+          "name": "实施"
+        },
+        "step": {
+          "key": "green",
+          "name": "Run Independent Green Tests"
+        },
+        "port": "result"
+      },
+      {
+        "reference": "software-development.workflow-mixed-harness-task:2",
+        "name": "跨 Harness · Task 开发",
+        "type": "workflow",
+        "version": 2,
+        "scope": "global",
+        "path": "/data/steps/7/inputs/green",
+        "kind": "step_input",
+        "stage": {
+          "key": "acceptance",
+          "name": "验收"
+        },
+        "step": {
+          "key": "review",
+          "name": "Review Task Changes Independently"
+        },
+        "port": "green"
+      },
+      {
+        "reference": "software-development.workflow-mixed-harness-task:2",
+        "name": "跨 Harness · Task 开发",
+        "type": "workflow",
+        "version": 2,
         "scope": "global",
         "path": "/data/steps/7/inputs/red",
         "kind": "step_input",
@@ -5678,6 +6846,24 @@
           "name": "Approve Main Branch Merge"
         },
         "port": "result"
+      },
+      {
+        "reference": "software-development.workflow-mixed-harness-feature:3",
+        "name": "跨 Harness · Feature 开发",
+        "type": "workflow",
+        "version": 3,
+        "scope": "global",
+        "path": "/data/steps/17/outputs/result/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "delivery",
+          "name": "Feature 交付"
+        },
+        "step": {
+          "key": "approval",
+          "name": "Approve Main Branch Merge"
+        },
+        "port": "result"
       }
     ],
     "software-development.delivery-merge-sync:2": [
@@ -5794,6 +6980,34 @@
         "port": "result"
       },
       {
+        "reference": "software-development.workflow-mixed-harness-feature:3",
+        "name": "跨 Harness · Feature 开发",
+        "type": "workflow",
+        "version": 3,
+        "scope": "global",
+        "path": "/data/outputs/result",
+        "kind": "workflow_output",
+        "port": "result"
+      },
+      {
+        "reference": "software-development.workflow-mixed-harness-feature:3",
+        "name": "跨 Harness · Feature 开发",
+        "type": "workflow",
+        "version": 3,
+        "scope": "global",
+        "path": "/data/steps/18/outputs/result/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "delivery",
+          "name": "Feature 交付"
+        },
+        "step": {
+          "key": "merge",
+          "name": "Merge into Main and Sync Workspace"
+        },
+        "port": "result"
+      },
+      {
         "reference": "software-development.workflow-mixed-harness-task:1",
         "name": "跨 Harness · Task 开发",
         "type": "workflow",
@@ -5808,6 +7022,34 @@
         "name": "跨 Harness · Task 开发",
         "type": "workflow",
         "version": 1,
+        "scope": "global",
+        "path": "/data/steps/13/outputs/result/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "integration",
+          "name": "合入"
+        },
+        "step": {
+          "key": "merge",
+          "name": "Merge Task and Record Completion"
+        },
+        "port": "result"
+      },
+      {
+        "reference": "software-development.workflow-mixed-harness-task:2",
+        "name": "跨 Harness · Task 开发",
+        "type": "workflow",
+        "version": 2,
+        "scope": "global",
+        "path": "/data/outputs/result",
+        "kind": "workflow_output",
+        "port": "result"
+      },
+      {
+        "reference": "software-development.workflow-mixed-harness-task:2",
+        "name": "跨 Harness · Task 开发",
+        "type": "workflow",
+        "version": 2,
         "scope": "global",
         "path": "/data/steps/13/outputs/result/delivery_ref",
         "kind": "step_output",
@@ -6402,6 +7644,178 @@
         "port": "requirements"
       },
       {
+        "reference": "software-development.workflow-mixed-harness-feature:3",
+        "name": "跨 Harness · Feature 开发",
+        "type": "workflow",
+        "version": 3,
+        "scope": "global",
+        "path": "/data/steps/0/outputs/result/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "requirements",
+          "name": "需求"
+        },
+        "step": {
+          "key": "requirements",
+          "name": "Draft Product Requirements"
+        },
+        "port": "result"
+      },
+      {
+        "reference": "software-development.workflow-mixed-harness-feature:3",
+        "name": "跨 Harness · Feature 开发",
+        "type": "workflow",
+        "version": 3,
+        "scope": "global",
+        "path": "/data/steps/1/inputs/work",
+        "kind": "step_input",
+        "stage": {
+          "key": "requirements",
+          "name": "需求"
+        },
+        "step": {
+          "key": "requirements_review",
+          "name": "Review and Approve PRD"
+        },
+        "port": "work"
+      },
+      {
+        "reference": "software-development.workflow-mixed-harness-feature:3",
+        "name": "跨 Harness · Feature 开发",
+        "type": "workflow",
+        "version": 3,
+        "scope": "global",
+        "path": "/data/steps/11/inputs/requirements",
+        "kind": "step_input",
+        "stage": {
+          "key": "delivery",
+          "name": "Feature 交付"
+        },
+        "step": {
+          "key": "review",
+          "name": "Review Feature Changes"
+        },
+        "port": "requirements"
+      },
+      {
+        "reference": "software-development.workflow-mixed-harness-feature:3",
+        "name": "跨 Harness · Feature 开发",
+        "type": "workflow",
+        "version": 3,
+        "scope": "global",
+        "path": "/data/steps/3/inputs/requirements",
+        "kind": "step_input",
+        "stage": {
+          "key": "design",
+          "name": "设计"
+        },
+        "step": {
+          "key": "design",
+          "name": "Design Architecture and Interfaces"
+        },
+        "port": "requirements"
+      },
+      {
+        "reference": "software-development.workflow-mixed-harness-feature:3",
+        "name": "跨 Harness · Feature 开发",
+        "type": "workflow",
+        "version": 3,
+        "scope": "global",
+        "path": "/data/steps/4/inputs/requirements",
+        "kind": "step_input",
+        "stage": {
+          "key": "design",
+          "name": "设计"
+        },
+        "step": {
+          "key": "design_review",
+          "name": "Review and Approve Design"
+        },
+        "port": "requirements"
+      },
+      {
+        "reference": "software-development.workflow-mixed-harness-feature:3",
+        "name": "跨 Harness · Feature 开发",
+        "type": "workflow",
+        "version": 3,
+        "scope": "global",
+        "path": "/data/steps/5/inputs/requirements",
+        "kind": "step_input",
+        "stage": {
+          "key": "planning",
+          "name": "任务规划"
+        },
+        "step": {
+          "key": "planning",
+          "name": "Plan Tasks and Dependencies"
+        },
+        "port": "requirements"
+      },
+      {
+        "reference": "software-development.workflow-mixed-harness-feature:3",
+        "name": "跨 Harness · Feature 开发",
+        "type": "workflow",
+        "version": 3,
+        "scope": "global",
+        "path": "/data/steps/6/inputs/requirements",
+        "kind": "step_input",
+        "stage": {
+          "key": "planning",
+          "name": "任务规划"
+        },
+        "step": {
+          "key": "plan_review",
+          "name": "Review and Approve Task Plan"
+        },
+        "port": "requirements"
+      },
+      {
+        "reference": "software-development.workflow-mixed-harness-feature:3",
+        "name": "跨 Harness · Feature 开发",
+        "type": "workflow",
+        "version": 3,
+        "scope": "global",
+        "path": "/data/steps/8/inputs/requirements",
+        "kind": "step_input",
+        "stage": {
+          "key": "implementation",
+          "name": "实施"
+        },
+        "step": {
+          "key": "implementation",
+          "name": "Execute Task Dependency Graph"
+        },
+        "port": "requirements"
+      },
+      {
+        "reference": "software-development.workflow-mixed-harness-task:2",
+        "name": "跨 Harness · Task 开发",
+        "type": "workflow",
+        "version": 2,
+        "scope": "global",
+        "path": "/data/inputs/requirements/delivery_ref",
+        "kind": "workflow_input",
+        "port": "requirements"
+      },
+      {
+        "reference": "software-development.workflow-mixed-harness-task:2",
+        "name": "跨 Harness · Task 开发",
+        "type": "workflow",
+        "version": 2,
+        "scope": "global",
+        "path": "/data/steps/7/inputs/requirements",
+        "kind": "step_input",
+        "stage": {
+          "key": "acceptance",
+          "name": "验收"
+        },
+        "step": {
+          "key": "review",
+          "name": "Review Task Changes Independently"
+        },
+        "port": "requirements"
+      },
+      {
         "reference": "software-development.workflow-task-development:6",
         "name": "Task Development",
         "type": "workflow",
@@ -6832,6 +8246,106 @@
         "port": "test_configuration"
       },
       {
+        "reference": "software-development.workflow-mixed-harness-feature:3",
+        "name": "跨 Harness · Feature 开发",
+        "type": "workflow",
+        "version": 3,
+        "scope": "global",
+        "path": "/data/inputs/test_configuration/delivery_ref",
+        "kind": "workflow_input",
+        "port": "test_configuration"
+      },
+      {
+        "reference": "software-development.workflow-mixed-harness-feature:3",
+        "name": "跨 Harness · Feature 开发",
+        "type": "workflow",
+        "version": 3,
+        "scope": "global",
+        "path": "/data/steps/3/inputs/test_configuration",
+        "kind": "step_input",
+        "stage": {
+          "key": "design",
+          "name": "设计"
+        },
+        "step": {
+          "key": "design",
+          "name": "Design Architecture and Interfaces"
+        },
+        "port": "test_configuration"
+      },
+      {
+        "reference": "software-development.workflow-mixed-harness-feature:3",
+        "name": "跨 Harness · Feature 开发",
+        "type": "workflow",
+        "version": 3,
+        "scope": "global",
+        "path": "/data/steps/4/inputs/test_configuration",
+        "kind": "step_input",
+        "stage": {
+          "key": "design",
+          "name": "设计"
+        },
+        "step": {
+          "key": "design_review",
+          "name": "Review and Approve Design"
+        },
+        "port": "test_configuration"
+      },
+      {
+        "reference": "software-development.workflow-mixed-harness-feature:3",
+        "name": "跨 Harness · Feature 开发",
+        "type": "workflow",
+        "version": 3,
+        "scope": "global",
+        "path": "/data/steps/5/inputs/test_configuration",
+        "kind": "step_input",
+        "stage": {
+          "key": "planning",
+          "name": "任务规划"
+        },
+        "step": {
+          "key": "planning",
+          "name": "Plan Tasks and Dependencies"
+        },
+        "port": "test_configuration"
+      },
+      {
+        "reference": "software-development.workflow-mixed-harness-feature:3",
+        "name": "跨 Harness · Feature 开发",
+        "type": "workflow",
+        "version": 3,
+        "scope": "global",
+        "path": "/data/steps/6/inputs/test_configuration",
+        "kind": "step_input",
+        "stage": {
+          "key": "planning",
+          "name": "任务规划"
+        },
+        "step": {
+          "key": "plan_review",
+          "name": "Review and Approve Task Plan"
+        },
+        "port": "test_configuration"
+      },
+      {
+        "reference": "software-development.workflow-mixed-harness-feature:3",
+        "name": "跨 Harness · Feature 开发",
+        "type": "workflow",
+        "version": 3,
+        "scope": "global",
+        "path": "/data/steps/8/inputs/test_configuration",
+        "kind": "step_input",
+        "stage": {
+          "key": "implementation",
+          "name": "实施"
+        },
+        "step": {
+          "key": "implementation",
+          "name": "Execute Task Dependency Graph"
+        },
+        "port": "test_configuration"
+      },
+      {
         "reference": "software-development.workflow-mixed-harness-task:1",
         "name": "跨 Harness · Task 开发",
         "type": "workflow",
@@ -6864,6 +8378,52 @@
         "name": "跨 Harness · Task 开发",
         "type": "workflow",
         "version": 1,
+        "scope": "global",
+        "path": "/data/steps/4/inputs/test_configuration",
+        "kind": "step_input",
+        "stage": {
+          "key": "implementation",
+          "name": "实施"
+        },
+        "step": {
+          "key": "implementation",
+          "name": "Implement and Verify Task"
+        },
+        "port": "test_configuration"
+      },
+      {
+        "reference": "software-development.workflow-mixed-harness-task:2",
+        "name": "跨 Harness · Task 开发",
+        "type": "workflow",
+        "version": 2,
+        "scope": "global",
+        "path": "/data/inputs/test_configuration/delivery_ref",
+        "kind": "workflow_input",
+        "port": "test_configuration"
+      },
+      {
+        "reference": "software-development.workflow-mixed-harness-task:2",
+        "name": "跨 Harness · Task 开发",
+        "type": "workflow",
+        "version": 2,
+        "scope": "global",
+        "path": "/data/steps/1/inputs/test_configuration",
+        "kind": "step_input",
+        "stage": {
+          "key": "tests",
+          "name": "独立测试"
+        },
+        "step": {
+          "key": "tests",
+          "name": "Design Independent Behavioral Tests"
+        },
+        "port": "test_configuration"
+      },
+      {
+        "reference": "software-development.workflow-mixed-harness-task:2",
+        "name": "跨 Harness · Task 开发",
+        "type": "workflow",
+        "version": 2,
         "scope": "global",
         "path": "/data/steps/4/inputs/test_configuration",
         "kind": "step_input",
@@ -7332,6 +8892,96 @@
         "port": "publication"
       },
       {
+        "reference": "software-development.workflow-mixed-harness-feature:3",
+        "name": "跨 Harness · Feature 开发",
+        "type": "workflow",
+        "version": 3,
+        "scope": "global",
+        "path": "/data/steps/15/outputs/result/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "delivery",
+          "name": "Feature 交付"
+        },
+        "step": {
+          "key": "publication",
+          "name": "Prepare Merge Candidate and Open Pull Request"
+        },
+        "port": "result"
+      },
+      {
+        "reference": "software-development.workflow-mixed-harness-feature:3",
+        "name": "跨 Harness · Feature 开发",
+        "type": "workflow",
+        "version": 3,
+        "scope": "global",
+        "path": "/data/steps/16/executor/arguments/workspace",
+        "kind": "step_argument",
+        "stage": {
+          "key": "delivery",
+          "name": "Feature 交付"
+        },
+        "step": {
+          "key": "merge_regression",
+          "name": "Run Merge Candidate Regression Tests"
+        },
+        "port": "workspace"
+      },
+      {
+        "reference": "software-development.workflow-mixed-harness-feature:3",
+        "name": "跨 Harness · Feature 开发",
+        "type": "workflow",
+        "version": 3,
+        "scope": "global",
+        "path": "/data/steps/17/executor/arguments/publication",
+        "kind": "step_argument",
+        "stage": {
+          "key": "delivery",
+          "name": "Feature 交付"
+        },
+        "step": {
+          "key": "approval",
+          "name": "Approve Main Branch Merge"
+        },
+        "port": "publication"
+      },
+      {
+        "reference": "software-development.workflow-mixed-harness-feature:3",
+        "name": "跨 Harness · Feature 开发",
+        "type": "workflow",
+        "version": 3,
+        "scope": "global",
+        "path": "/data/steps/17/inputs/publication",
+        "kind": "step_input",
+        "stage": {
+          "key": "delivery",
+          "name": "Feature 交付"
+        },
+        "step": {
+          "key": "approval",
+          "name": "Approve Main Branch Merge"
+        },
+        "port": "publication"
+      },
+      {
+        "reference": "software-development.workflow-mixed-harness-feature:3",
+        "name": "跨 Harness · Feature 开发",
+        "type": "workflow",
+        "version": 3,
+        "scope": "global",
+        "path": "/data/steps/18/executor/arguments/publication",
+        "kind": "step_argument",
+        "stage": {
+          "key": "delivery",
+          "name": "Feature 交付"
+        },
+        "step": {
+          "key": "merge",
+          "name": "Merge into Main and Sync Workspace"
+        },
+        "port": "publication"
+      },
+      {
         "reference": "software-development.workflow-mixed-harness-task:1",
         "name": "跨 Harness · Task 开发",
         "type": "workflow",
@@ -7372,6 +9022,60 @@
         "name": "跨 Harness · Task 开发",
         "type": "workflow",
         "version": 1,
+        "scope": "global",
+        "path": "/data/steps/13/executor/arguments/publication",
+        "kind": "step_argument",
+        "stage": {
+          "key": "integration",
+          "name": "合入"
+        },
+        "step": {
+          "key": "merge",
+          "name": "Merge Task and Record Completion"
+        },
+        "port": "publication"
+      },
+      {
+        "reference": "software-development.workflow-mixed-harness-task:2",
+        "name": "跨 Harness · Task 开发",
+        "type": "workflow",
+        "version": 2,
+        "scope": "global",
+        "path": "/data/steps/11/outputs/result/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "submission",
+          "name": "提交"
+        },
+        "step": {
+          "key": "publication",
+          "name": "Open Task Pull Request"
+        },
+        "port": "result"
+      },
+      {
+        "reference": "software-development.workflow-mixed-harness-task:2",
+        "name": "跨 Harness · Task 开发",
+        "type": "workflow",
+        "version": 2,
+        "scope": "global",
+        "path": "/data/steps/12/executor/arguments/workspace",
+        "kind": "step_argument",
+        "stage": {
+          "key": "integration",
+          "name": "合入"
+        },
+        "step": {
+          "key": "merge_regression",
+          "name": "Run Merge Candidate Regression Tests"
+        },
+        "port": "workspace"
+      },
+      {
+        "reference": "software-development.workflow-mixed-harness-task:2",
+        "name": "跨 Harness · Task 开发",
+        "type": "workflow",
+        "version": 2,
         "scope": "global",
         "path": "/data/steps/13/executor/arguments/publication",
         "kind": "step_argument",
@@ -7928,6 +9632,114 @@
         "port": "source_regression"
       },
       {
+        "reference": "software-development.workflow-mixed-harness-feature:3",
+        "name": "跨 Harness · Feature 开发",
+        "type": "workflow",
+        "version": 3,
+        "scope": "global",
+        "path": "/data/steps/12/outputs/result/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "delivery",
+          "name": "Feature 交付"
+        },
+        "step": {
+          "key": "regression",
+          "name": "Run Feature Source Regression Tests"
+        },
+        "port": "result"
+      },
+      {
+        "reference": "software-development.workflow-mixed-harness-feature:3",
+        "name": "跨 Harness · Feature 开发",
+        "type": "workflow",
+        "version": 3,
+        "scope": "global",
+        "path": "/data/steps/16/outputs/result/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "delivery",
+          "name": "Feature 交付"
+        },
+        "step": {
+          "key": "merge_regression",
+          "name": "Run Merge Candidate Regression Tests"
+        },
+        "port": "result"
+      },
+      {
+        "reference": "software-development.workflow-mixed-harness-feature:3",
+        "name": "跨 Harness · Feature 开发",
+        "type": "workflow",
+        "version": 3,
+        "scope": "global",
+        "path": "/data/steps/17/executor/arguments/merge_regression",
+        "kind": "step_argument",
+        "stage": {
+          "key": "delivery",
+          "name": "Feature 交付"
+        },
+        "step": {
+          "key": "approval",
+          "name": "Approve Main Branch Merge"
+        },
+        "port": "merge_regression"
+      },
+      {
+        "reference": "software-development.workflow-mixed-harness-feature:3",
+        "name": "跨 Harness · Feature 开发",
+        "type": "workflow",
+        "version": 3,
+        "scope": "global",
+        "path": "/data/steps/17/executor/arguments/source_regression",
+        "kind": "step_argument",
+        "stage": {
+          "key": "delivery",
+          "name": "Feature 交付"
+        },
+        "step": {
+          "key": "approval",
+          "name": "Approve Main Branch Merge"
+        },
+        "port": "source_regression"
+      },
+      {
+        "reference": "software-development.workflow-mixed-harness-feature:3",
+        "name": "跨 Harness · Feature 开发",
+        "type": "workflow",
+        "version": 3,
+        "scope": "global",
+        "path": "/data/steps/17/inputs/merge_regression",
+        "kind": "step_input",
+        "stage": {
+          "key": "delivery",
+          "name": "Feature 交付"
+        },
+        "step": {
+          "key": "approval",
+          "name": "Approve Main Branch Merge"
+        },
+        "port": "merge_regression"
+      },
+      {
+        "reference": "software-development.workflow-mixed-harness-feature:3",
+        "name": "跨 Harness · Feature 开发",
+        "type": "workflow",
+        "version": 3,
+        "scope": "global",
+        "path": "/data/steps/17/inputs/source_regression",
+        "kind": "step_input",
+        "stage": {
+          "key": "delivery",
+          "name": "Feature 交付"
+        },
+        "step": {
+          "key": "approval",
+          "name": "Approve Main Branch Merge"
+        },
+        "port": "source_regression"
+      },
+      {
         "reference": "software-development.workflow-mixed-harness-task:1",
         "name": "跨 Harness · Task 开发",
         "type": "workflow",
@@ -7950,6 +9762,42 @@
         "name": "跨 Harness · Task 开发",
         "type": "workflow",
         "version": 1,
+        "scope": "global",
+        "path": "/data/steps/8/outputs/result/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "acceptance",
+          "name": "验收"
+        },
+        "step": {
+          "key": "regression",
+          "name": "Run Task Source Regression Tests"
+        },
+        "port": "result"
+      },
+      {
+        "reference": "software-development.workflow-mixed-harness-task:2",
+        "name": "跨 Harness · Task 开发",
+        "type": "workflow",
+        "version": 2,
+        "scope": "global",
+        "path": "/data/steps/12/outputs/result/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "integration",
+          "name": "合入"
+        },
+        "step": {
+          "key": "merge_regression",
+          "name": "Run Merge Candidate Regression Tests"
+        },
+        "port": "result"
+      },
+      {
+        "reference": "software-development.workflow-mixed-harness-task:2",
+        "name": "跨 Harness · Task 开发",
+        "type": "workflow",
+        "version": 2,
         "scope": "global",
         "path": "/data/steps/8/outputs/result/delivery_ref",
         "kind": "step_output",
@@ -8470,10 +10318,136 @@
         "port": "result"
       },
       {
+        "reference": "software-development.workflow-mixed-harness-feature:3",
+        "name": "跨 Harness · Feature 开发",
+        "type": "workflow",
+        "version": 3,
+        "scope": "global",
+        "path": "/data/steps/1/outputs/result/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "requirements",
+          "name": "需求"
+        },
+        "step": {
+          "key": "requirements_review",
+          "name": "Review and Approve PRD"
+        },
+        "port": "result"
+      },
+      {
+        "reference": "software-development.workflow-mixed-harness-feature:3",
+        "name": "跨 Harness · Feature 开发",
+        "type": "workflow",
+        "version": 3,
+        "scope": "global",
+        "path": "/data/steps/11/outputs/result/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "delivery",
+          "name": "Feature 交付"
+        },
+        "step": {
+          "key": "review",
+          "name": "Review Feature Changes"
+        },
+        "port": "result"
+      },
+      {
+        "reference": "software-development.workflow-mixed-harness-feature:3",
+        "name": "跨 Harness · Feature 开发",
+        "type": "workflow",
+        "version": 3,
+        "scope": "global",
+        "path": "/data/steps/17/executor/arguments/review",
+        "kind": "step_argument",
+        "stage": {
+          "key": "delivery",
+          "name": "Feature 交付"
+        },
+        "step": {
+          "key": "approval",
+          "name": "Approve Main Branch Merge"
+        },
+        "port": "review"
+      },
+      {
+        "reference": "software-development.workflow-mixed-harness-feature:3",
+        "name": "跨 Harness · Feature 开发",
+        "type": "workflow",
+        "version": 3,
+        "scope": "global",
+        "path": "/data/steps/17/inputs/review",
+        "kind": "step_input",
+        "stage": {
+          "key": "delivery",
+          "name": "Feature 交付"
+        },
+        "step": {
+          "key": "approval",
+          "name": "Approve Main Branch Merge"
+        },
+        "port": "review"
+      },
+      {
+        "reference": "software-development.workflow-mixed-harness-feature:3",
+        "name": "跨 Harness · Feature 开发",
+        "type": "workflow",
+        "version": 3,
+        "scope": "global",
+        "path": "/data/steps/4/outputs/result/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "design",
+          "name": "设计"
+        },
+        "step": {
+          "key": "design_review",
+          "name": "Review and Approve Design"
+        },
+        "port": "result"
+      },
+      {
+        "reference": "software-development.workflow-mixed-harness-feature:3",
+        "name": "跨 Harness · Feature 开发",
+        "type": "workflow",
+        "version": 3,
+        "scope": "global",
+        "path": "/data/steps/6/outputs/result/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "planning",
+          "name": "任务规划"
+        },
+        "step": {
+          "key": "plan_review",
+          "name": "Review and Approve Task Plan"
+        },
+        "port": "result"
+      },
+      {
         "reference": "software-development.workflow-mixed-harness-task:1",
         "name": "跨 Harness · Task 开发",
         "type": "workflow",
         "version": 1,
+        "scope": "global",
+        "path": "/data/steps/7/outputs/result/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "acceptance",
+          "name": "验收"
+        },
+        "step": {
+          "key": "review",
+          "name": "Review Task Changes Independently"
+        },
+        "port": "result"
+      },
+      {
+        "reference": "software-development.workflow-mixed-harness-task:2",
+        "name": "跨 Harness · Task 开发",
+        "type": "workflow",
+        "version": 2,
         "scope": "global",
         "path": "/data/steps/7/outputs/result/delivery_ref",
         "kind": "step_output",
@@ -8598,10 +10572,46 @@
         "port": "result"
       },
       {
+        "reference": "software-development.workflow-mixed-harness-feature:3",
+        "name": "跨 Harness · Feature 开发",
+        "type": "workflow",
+        "version": 3,
+        "scope": "global",
+        "path": "/data/steps/13/outputs/result/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "delivery",
+          "name": "Feature 交付"
+        },
+        "step": {
+          "key": "source_publish",
+          "name": "Commit and Push Feature Branch"
+        },
+        "port": "result"
+      },
+      {
         "reference": "software-development.workflow-mixed-harness-task:1",
         "name": "跨 Harness · Task 开发",
         "type": "workflow",
         "version": 1,
+        "scope": "global",
+        "path": "/data/steps/9/outputs/result/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "submission",
+          "name": "提交"
+        },
+        "step": {
+          "key": "source_publish",
+          "name": "Commit and Push Task Branch"
+        },
+        "port": "result"
+      },
+      {
+        "reference": "software-development.workflow-mixed-harness-task:2",
+        "name": "跨 Harness · Task 开发",
+        "type": "workflow",
+        "version": 2,
         "scope": "global",
         "path": "/data/steps/9/outputs/result/delivery_ref",
         "kind": "step_output",
@@ -8798,6 +10808,42 @@
         "port": "target"
       },
       {
+        "reference": "software-development.workflow-mixed-harness-feature:3",
+        "name": "跨 Harness · Feature 开发",
+        "type": "workflow",
+        "version": 3,
+        "scope": "global",
+        "path": "/data/steps/14/outputs/result/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "delivery",
+          "name": "Feature 交付"
+        },
+        "step": {
+          "key": "target",
+          "name": "Resolve Main Branch Baseline"
+        },
+        "port": "result"
+      },
+      {
+        "reference": "software-development.workflow-mixed-harness-feature:3",
+        "name": "跨 Harness · Feature 开发",
+        "type": "workflow",
+        "version": 3,
+        "scope": "global",
+        "path": "/data/steps/15/executor/arguments/target",
+        "kind": "step_argument",
+        "stage": {
+          "key": "delivery",
+          "name": "Feature 交付"
+        },
+        "step": {
+          "key": "publication",
+          "name": "Prepare Merge Candidate and Open Pull Request"
+        },
+        "port": "target"
+      },
+      {
         "reference": "software-development.workflow-mixed-harness-task:1",
         "name": "跨 Harness · Task 开发",
         "type": "workflow",
@@ -8820,6 +10866,42 @@
         "name": "跨 Harness · Task 开发",
         "type": "workflow",
         "version": 1,
+        "scope": "global",
+        "path": "/data/steps/11/executor/arguments/target",
+        "kind": "step_argument",
+        "stage": {
+          "key": "submission",
+          "name": "提交"
+        },
+        "step": {
+          "key": "publication",
+          "name": "Open Task Pull Request"
+        },
+        "port": "target"
+      },
+      {
+        "reference": "software-development.workflow-mixed-harness-task:2",
+        "name": "跨 Harness · Task 开发",
+        "type": "workflow",
+        "version": 2,
+        "scope": "global",
+        "path": "/data/steps/10/outputs/result/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "submission",
+          "name": "提交"
+        },
+        "step": {
+          "key": "target",
+          "name": "Resolve Feature Branch Baseline"
+        },
+        "port": "result"
+      },
+      {
+        "reference": "software-development.workflow-mixed-harness-task:2",
+        "name": "跨 Harness · Task 开发",
+        "type": "workflow",
+        "version": 2,
         "scope": "global",
         "path": "/data/steps/11/executor/arguments/target",
         "kind": "step_argument",
@@ -9046,6 +11128,41 @@
           "key": "implementation",
           "name": "Execute Task Dependency Graph"
         }
+      },
+      {
+        "reference": "software-development.workflow-mixed-harness-feature:3",
+        "name": "跨 Harness · Feature 开发",
+        "type": "workflow",
+        "version": 3,
+        "scope": "global",
+        "path": "/data/steps/7/outputs/result/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "planning",
+          "name": "任务规划"
+        },
+        "step": {
+          "key": "tasks",
+          "name": "Register Approved Task Graph"
+        },
+        "port": "result"
+      },
+      {
+        "reference": "software-development.workflow-mixed-harness-feature:3",
+        "name": "跨 Harness · Feature 开发",
+        "type": "workflow",
+        "version": 3,
+        "scope": "global",
+        "path": "/data/steps/8/executor/foreach/source",
+        "kind": "step_collection",
+        "stage": {
+          "key": "implementation",
+          "name": "实施"
+        },
+        "step": {
+          "key": "implementation",
+          "name": "Execute Task Dependency Graph"
+        }
       }
     ],
     "software-development.delivery-task-merge-receipts:2": [
@@ -9180,6 +11297,42 @@
         "name": "跨 Harness · Feature 开发",
         "type": "workflow",
         "version": 2,
+        "scope": "global",
+        "path": "/data/steps/8/outputs/result/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "implementation",
+          "name": "实施"
+        },
+        "step": {
+          "key": "implementation",
+          "name": "Execute Task Dependency Graph"
+        },
+        "port": "result"
+      },
+      {
+        "reference": "software-development.workflow-mixed-harness-feature:3",
+        "name": "跨 Harness · Feature 开发",
+        "type": "workflow",
+        "version": 3,
+        "scope": "global",
+        "path": "/data/steps/11/inputs/tasks",
+        "kind": "step_input",
+        "stage": {
+          "key": "delivery",
+          "name": "Feature 交付"
+        },
+        "step": {
+          "key": "review",
+          "name": "Review Feature Changes"
+        },
+        "port": "tasks"
+      },
+      {
+        "reference": "software-development.workflow-mixed-harness-feature:3",
+        "name": "跨 Harness · Feature 开发",
+        "type": "workflow",
+        "version": 3,
         "scope": "global",
         "path": "/data/steps/8/outputs/result/delivery_ref",
         "kind": "step_output",
@@ -9482,6 +11635,78 @@
           "name": "Register Approved Task Graph"
         },
         "port": "items"
+      },
+      {
+        "reference": "software-development.workflow-mixed-harness-feature:3",
+        "name": "跨 Harness · Feature 开发",
+        "type": "workflow",
+        "version": 3,
+        "scope": "global",
+        "path": "/data/steps/11/inputs/plan",
+        "kind": "step_input",
+        "stage": {
+          "key": "delivery",
+          "name": "Feature 交付"
+        },
+        "step": {
+          "key": "review",
+          "name": "Review Feature Changes"
+        },
+        "port": "plan"
+      },
+      {
+        "reference": "software-development.workflow-mixed-harness-feature:3",
+        "name": "跨 Harness · Feature 开发",
+        "type": "workflow",
+        "version": 3,
+        "scope": "global",
+        "path": "/data/steps/5/outputs/result/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "planning",
+          "name": "任务规划"
+        },
+        "step": {
+          "key": "planning",
+          "name": "Plan Tasks and Dependencies"
+        },
+        "port": "result"
+      },
+      {
+        "reference": "software-development.workflow-mixed-harness-feature:3",
+        "name": "跨 Harness · Feature 开发",
+        "type": "workflow",
+        "version": 3,
+        "scope": "global",
+        "path": "/data/steps/6/inputs/plan",
+        "kind": "step_input",
+        "stage": {
+          "key": "planning",
+          "name": "任务规划"
+        },
+        "step": {
+          "key": "plan_review",
+          "name": "Review and Approve Task Plan"
+        },
+        "port": "plan"
+      },
+      {
+        "reference": "software-development.workflow-mixed-harness-feature:3",
+        "name": "跨 Harness · Feature 开发",
+        "type": "workflow",
+        "version": 3,
+        "scope": "global",
+        "path": "/data/steps/7/executor/arguments/items",
+        "kind": "step_argument",
+        "stage": {
+          "key": "planning",
+          "name": "任务规划"
+        },
+        "step": {
+          "key": "tasks",
+          "name": "Register Approved Task Graph"
+        },
+        "port": "items"
       }
     ],
     "software-development.delivery-task-record:3": [
@@ -9554,6 +11779,88 @@
         "name": "跨 Harness · Task 开发",
         "type": "workflow",
         "version": 1,
+        "scope": "global",
+        "path": "/data/steps/7/inputs/task",
+        "kind": "step_input",
+        "stage": {
+          "key": "acceptance",
+          "name": "验收"
+        },
+        "step": {
+          "key": "review",
+          "name": "Review Task Changes Independently"
+        },
+        "port": "task"
+      },
+      {
+        "reference": "software-development.workflow-mixed-harness-task:2",
+        "name": "跨 Harness · Task 开发",
+        "type": "workflow",
+        "version": 2,
+        "scope": "global",
+        "path": "/data/inputs/item/delivery_ref",
+        "kind": "workflow_input",
+        "port": "item"
+      },
+      {
+        "reference": "software-development.workflow-mixed-harness-task:2",
+        "name": "跨 Harness · Task 开发",
+        "type": "workflow",
+        "version": 2,
+        "scope": "global",
+        "path": "/data/steps/0/executor/arguments/owner_id",
+        "kind": "step_argument",
+        "stage": {
+          "key": "tests",
+          "name": "独立测试"
+        },
+        "step": {
+          "key": "workspace",
+          "name": "Prepare Task Baseline"
+        },
+        "port": "owner_id"
+      },
+      {
+        "reference": "software-development.workflow-mixed-harness-task:2",
+        "name": "跨 Harness · Task 开发",
+        "type": "workflow",
+        "version": 2,
+        "scope": "global",
+        "path": "/data/steps/1/inputs/task",
+        "kind": "step_input",
+        "stage": {
+          "key": "tests",
+          "name": "独立测试"
+        },
+        "step": {
+          "key": "tests",
+          "name": "Design Independent Behavioral Tests"
+        },
+        "port": "task"
+      },
+      {
+        "reference": "software-development.workflow-mixed-harness-task:2",
+        "name": "跨 Harness · Task 开发",
+        "type": "workflow",
+        "version": 2,
+        "scope": "global",
+        "path": "/data/steps/4/inputs/task",
+        "kind": "step_input",
+        "stage": {
+          "key": "implementation",
+          "name": "实施"
+        },
+        "step": {
+          "key": "implementation",
+          "name": "Implement and Verify Task"
+        },
+        "port": "task"
+      },
+      {
+        "reference": "software-development.workflow-mixed-harness-task:2",
+        "name": "跨 Harness · Task 开发",
+        "type": "workflow",
+        "version": 2,
         "scope": "global",
         "path": "/data/steps/7/inputs/task",
         "kind": "step_input",
@@ -9810,6 +12117,96 @@
         "name": "跨 Harness · Task 开发",
         "type": "workflow",
         "version": 1,
+        "scope": "global",
+        "path": "/data/steps/6/executor/arguments/recipe",
+        "kind": "step_argument",
+        "stage": {
+          "key": "implementation",
+          "name": "实施"
+        },
+        "step": {
+          "key": "green",
+          "name": "Run Independent Green Tests"
+        },
+        "port": "recipe"
+      },
+      {
+        "reference": "software-development.workflow-mixed-harness-task:2",
+        "name": "跨 Harness · Task 开发",
+        "type": "workflow",
+        "version": 2,
+        "scope": "global",
+        "path": "/data/steps/1/outputs/result/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "tests",
+          "name": "独立测试"
+        },
+        "step": {
+          "key": "tests",
+          "name": "Design Independent Behavioral Tests"
+        },
+        "port": "result"
+      },
+      {
+        "reference": "software-development.workflow-mixed-harness-task:2",
+        "name": "跨 Harness · Task 开发",
+        "type": "workflow",
+        "version": 2,
+        "scope": "global",
+        "path": "/data/steps/2/executor/arguments/interfaces",
+        "kind": "step_argument",
+        "stage": {
+          "key": "tests",
+          "name": "独立测试"
+        },
+        "step": {
+          "key": "tests_snapshot",
+          "name": "Capture Test Checkpoint"
+        },
+        "port": "interfaces"
+      },
+      {
+        "reference": "software-development.workflow-mixed-harness-task:2",
+        "name": "跨 Harness · Task 开发",
+        "type": "workflow",
+        "version": 2,
+        "scope": "global",
+        "path": "/data/steps/3/executor/arguments/recipe",
+        "kind": "step_argument",
+        "stage": {
+          "key": "tests",
+          "name": "独立测试"
+        },
+        "step": {
+          "key": "red",
+          "name": "Run Red Tests"
+        },
+        "port": "recipe"
+      },
+      {
+        "reference": "software-development.workflow-mixed-harness-task:2",
+        "name": "跨 Harness · Task 开发",
+        "type": "workflow",
+        "version": 2,
+        "scope": "global",
+        "path": "/data/steps/4/inputs/recipe",
+        "kind": "step_input",
+        "stage": {
+          "key": "implementation",
+          "name": "实施"
+        },
+        "step": {
+          "key": "implementation",
+          "name": "Implement and Verify Task"
+        },
+        "port": "recipe"
+      },
+      {
+        "reference": "software-development.workflow-mixed-harness-task:2",
+        "name": "跨 Harness · Task 开发",
+        "type": "workflow",
+        "version": 2,
         "scope": "global",
         "path": "/data/steps/6/executor/arguments/recipe",
         "kind": "step_argument",
@@ -10564,6 +12961,168 @@
         "port": "result"
       },
       {
+        "reference": "software-development.workflow-mixed-harness-feature:3",
+        "name": "跨 Harness · Feature 开发",
+        "type": "workflow",
+        "version": 3,
+        "scope": "global",
+        "path": "/data/steps/10/executor/arguments/diff_base",
+        "kind": "step_argument",
+        "stage": {
+          "key": "delivery",
+          "name": "Feature 交付"
+        },
+        "step": {
+          "key": "workspace",
+          "name": "Capture Feature Checkpoint and Diff"
+        },
+        "port": "diff_base"
+      },
+      {
+        "reference": "software-development.workflow-mixed-harness-feature:3",
+        "name": "跨 Harness · Feature 开发",
+        "type": "workflow",
+        "version": 3,
+        "scope": "global",
+        "path": "/data/steps/10/executor/arguments/workspace",
+        "kind": "step_argument",
+        "stage": {
+          "key": "delivery",
+          "name": "Feature 交付"
+        },
+        "step": {
+          "key": "workspace",
+          "name": "Capture Feature Checkpoint and Diff"
+        },
+        "port": "workspace"
+      },
+      {
+        "reference": "software-development.workflow-mixed-harness-feature:3",
+        "name": "跨 Harness · Feature 开发",
+        "type": "workflow",
+        "version": 3,
+        "scope": "global",
+        "path": "/data/steps/11/inputs/baseline",
+        "kind": "step_input",
+        "stage": {
+          "key": "delivery",
+          "name": "Feature 交付"
+        },
+        "step": {
+          "key": "review",
+          "name": "Review Feature Changes"
+        },
+        "port": "baseline"
+      },
+      {
+        "reference": "software-development.workflow-mixed-harness-feature:3",
+        "name": "跨 Harness · Feature 开发",
+        "type": "workflow",
+        "version": 3,
+        "scope": "global",
+        "path": "/data/steps/2/outputs/result/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "design",
+          "name": "设计"
+        },
+        "step": {
+          "key": "source_workspace",
+          "name": "Capture Source Baseline"
+        },
+        "port": "result"
+      },
+      {
+        "reference": "software-development.workflow-mixed-harness-feature:3",
+        "name": "跨 Harness · Feature 开发",
+        "type": "workflow",
+        "version": 3,
+        "scope": "global",
+        "path": "/data/steps/3/inputs/workspace",
+        "kind": "step_input",
+        "stage": {
+          "key": "design",
+          "name": "设计"
+        },
+        "step": {
+          "key": "design",
+          "name": "Design Architecture and Interfaces"
+        },
+        "port": "workspace"
+      },
+      {
+        "reference": "software-development.workflow-mixed-harness-feature:3",
+        "name": "跨 Harness · Feature 开发",
+        "type": "workflow",
+        "version": 3,
+        "scope": "global",
+        "path": "/data/steps/4/inputs/workspace",
+        "kind": "step_input",
+        "stage": {
+          "key": "design",
+          "name": "设计"
+        },
+        "step": {
+          "key": "design_review",
+          "name": "Review and Approve Design"
+        },
+        "port": "workspace"
+      },
+      {
+        "reference": "software-development.workflow-mixed-harness-feature:3",
+        "name": "跨 Harness · Feature 开发",
+        "type": "workflow",
+        "version": 3,
+        "scope": "global",
+        "path": "/data/steps/5/inputs/workspace",
+        "kind": "step_input",
+        "stage": {
+          "key": "planning",
+          "name": "任务规划"
+        },
+        "step": {
+          "key": "planning",
+          "name": "Plan Tasks and Dependencies"
+        },
+        "port": "workspace"
+      },
+      {
+        "reference": "software-development.workflow-mixed-harness-feature:3",
+        "name": "跨 Harness · Feature 开发",
+        "type": "workflow",
+        "version": 3,
+        "scope": "global",
+        "path": "/data/steps/6/inputs/workspace",
+        "kind": "step_input",
+        "stage": {
+          "key": "planning",
+          "name": "任务规划"
+        },
+        "step": {
+          "key": "plan_review",
+          "name": "Review and Approve Task Plan"
+        },
+        "port": "workspace"
+      },
+      {
+        "reference": "software-development.workflow-mixed-harness-feature:3",
+        "name": "跨 Harness · Feature 开发",
+        "type": "workflow",
+        "version": 3,
+        "scope": "global",
+        "path": "/data/steps/9/outputs/result/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "delivery",
+          "name": "Feature 交付"
+        },
+        "step": {
+          "key": "workspace_current",
+          "name": "Read Integrated Feature Workspace"
+        },
+        "port": "result"
+      },
+      {
         "reference": "software-development.workflow-mixed-harness-task:1",
         "name": "跨 Harness · Task 开发",
         "type": "workflow",
@@ -10622,6 +13181,78 @@
         "name": "跨 Harness · Task 开发",
         "type": "workflow",
         "version": 1,
+        "scope": "global",
+        "path": "/data/steps/5/executor/arguments/diff_base",
+        "kind": "step_argument",
+        "stage": {
+          "key": "implementation",
+          "name": "实施"
+        },
+        "step": {
+          "key": "implementation_snapshot",
+          "name": "Capture Implementation Checkpoint and Diff"
+        },
+        "port": "diff_base"
+      },
+      {
+        "reference": "software-development.workflow-mixed-harness-task:2",
+        "name": "跨 Harness · Task 开发",
+        "type": "workflow",
+        "version": 2,
+        "scope": "global",
+        "path": "/data/steps/0/outputs/result/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "tests",
+          "name": "独立测试"
+        },
+        "step": {
+          "key": "workspace",
+          "name": "Prepare Task Baseline"
+        },
+        "port": "result"
+      },
+      {
+        "reference": "software-development.workflow-mixed-harness-task:2",
+        "name": "跨 Harness · Task 开发",
+        "type": "workflow",
+        "version": 2,
+        "scope": "global",
+        "path": "/data/steps/1/inputs/workspace",
+        "kind": "step_input",
+        "stage": {
+          "key": "tests",
+          "name": "独立测试"
+        },
+        "step": {
+          "key": "tests",
+          "name": "Design Independent Behavioral Tests"
+        },
+        "port": "workspace"
+      },
+      {
+        "reference": "software-development.workflow-mixed-harness-task:2",
+        "name": "跨 Harness · Task 开发",
+        "type": "workflow",
+        "version": 2,
+        "scope": "global",
+        "path": "/data/steps/2/executor/arguments/workspace",
+        "kind": "step_argument",
+        "stage": {
+          "key": "tests",
+          "name": "独立测试"
+        },
+        "step": {
+          "key": "tests_snapshot",
+          "name": "Capture Test Checkpoint"
+        },
+        "port": "workspace"
+      },
+      {
+        "reference": "software-development.workflow-mixed-harness-task:2",
+        "name": "跨 Harness · Task 开发",
+        "type": "workflow",
+        "version": 2,
         "scope": "global",
         "path": "/data/steps/5/executor/arguments/diff_base",
         "kind": "step_argument",
@@ -10923,10 +13554,28 @@
         "kind": "reference"
       },
       {
+        "reference": "software-development.workflow-mixed-harness-feature:3",
+        "name": "跨 Harness · Feature 开发",
+        "type": "workflow",
+        "version": 3,
+        "scope": "global",
+        "path": "/data/orchestrator_role_ref",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.workflow-mixed-harness-task:1",
         "name": "跨 Harness · Task 开发",
         "type": "workflow",
         "version": 1,
+        "scope": "global",
+        "path": "/data/orchestrator_role_ref",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.workflow-mixed-harness-task:2",
+        "name": "跨 Harness · Task 开发",
+        "type": "workflow",
+        "version": 2,
         "scope": "global",
         "path": "/data/orchestrator_role_ref",
         "kind": "reference"
@@ -12190,6 +14839,40 @@
           "key": "design_review",
           "name": "Review and Approve Design"
         }
+      },
+      {
+        "reference": "software-development.workflow-mixed-harness-feature:3",
+        "name": "跨 Harness · Feature 开发",
+        "type": "workflow",
+        "version": 3,
+        "scope": "global",
+        "path": "/data/steps/3/spec_refs/0",
+        "kind": "step_spec",
+        "stage": {
+          "key": "design",
+          "name": "设计"
+        },
+        "step": {
+          "key": "design",
+          "name": "Design Architecture and Interfaces"
+        }
+      },
+      {
+        "reference": "software-development.workflow-mixed-harness-feature:3",
+        "name": "跨 Harness · Feature 开发",
+        "type": "workflow",
+        "version": 3,
+        "scope": "global",
+        "path": "/data/steps/4/spec_refs/0",
+        "kind": "step_spec",
+        "stage": {
+          "key": "design",
+          "name": "设计"
+        },
+        "step": {
+          "key": "design_review",
+          "name": "Review and Approve Design"
+        }
       }
     ],
     "software-development.spec-feature-code-review:2": [
@@ -12260,6 +14943,23 @@
           "key": "review",
           "name": "Review Feature Changes"
         }
+      },
+      {
+        "reference": "software-development.workflow-mixed-harness-feature:3",
+        "name": "跨 Harness · Feature 开发",
+        "type": "workflow",
+        "version": 3,
+        "scope": "global",
+        "path": "/data/steps/11/spec_refs/0",
+        "kind": "step_spec",
+        "stage": {
+          "key": "delivery",
+          "name": "Feature 交付"
+        },
+        "step": {
+          "key": "review",
+          "name": "Review Feature Changes"
+        }
       }
     ],
     "software-development.spec-implementation-report:2": [
@@ -12313,6 +15013,23 @@
         "name": "跨 Harness · Task 开发",
         "type": "workflow",
         "version": 1,
+        "scope": "global",
+        "path": "/data/steps/4/spec_refs/0",
+        "kind": "step_spec",
+        "stage": {
+          "key": "implementation",
+          "name": "实施"
+        },
+        "step": {
+          "key": "implementation",
+          "name": "Implement and Verify Task"
+        }
+      },
+      {
+        "reference": "software-development.workflow-mixed-harness-task:2",
+        "name": "跨 Harness · Task 开发",
+        "type": "workflow",
+        "version": 2,
         "scope": "global",
         "path": "/data/steps/4/spec_refs/0",
         "kind": "step_spec",
@@ -12624,6 +15341,40 @@
           "key": "requirements_review",
           "name": "Review and Approve PRD"
         }
+      },
+      {
+        "reference": "software-development.workflow-mixed-harness-feature:3",
+        "name": "跨 Harness · Feature 开发",
+        "type": "workflow",
+        "version": 3,
+        "scope": "global",
+        "path": "/data/steps/0/spec_refs/0",
+        "kind": "step_spec",
+        "stage": {
+          "key": "requirements",
+          "name": "需求"
+        },
+        "step": {
+          "key": "requirements",
+          "name": "Draft Product Requirements"
+        }
+      },
+      {
+        "reference": "software-development.workflow-mixed-harness-feature:3",
+        "name": "跨 Harness · Feature 开发",
+        "type": "workflow",
+        "version": 3,
+        "scope": "global",
+        "path": "/data/steps/1/spec_refs/0",
+        "kind": "step_spec",
+        "stage": {
+          "key": "requirements",
+          "name": "需求"
+        },
+        "step": {
+          "key": "requirements_review",
+          "name": "Review and Approve PRD"
+        }
       }
     ],
     "software-development.spec-task-code-review:2": [
@@ -12632,6 +15383,23 @@
         "name": "跨 Harness · Task 开发",
         "type": "workflow",
         "version": 1,
+        "scope": "global",
+        "path": "/data/steps/7/spec_refs/0",
+        "kind": "step_spec",
+        "stage": {
+          "key": "acceptance",
+          "name": "验收"
+        },
+        "step": {
+          "key": "review",
+          "name": "Review Task Changes Independently"
+        }
+      },
+      {
+        "reference": "software-development.workflow-mixed-harness-task:2",
+        "name": "跨 Harness · Task 开发",
+        "type": "workflow",
+        "version": 2,
         "scope": "global",
         "path": "/data/steps/7/spec_refs/0",
         "kind": "step_spec",
@@ -12851,6 +15619,40 @@
           "key": "plan_review",
           "name": "Review and Approve Task Plan"
         }
+      },
+      {
+        "reference": "software-development.workflow-mixed-harness-feature:3",
+        "name": "跨 Harness · Feature 开发",
+        "type": "workflow",
+        "version": 3,
+        "scope": "global",
+        "path": "/data/steps/5/spec_refs/0",
+        "kind": "step_spec",
+        "stage": {
+          "key": "planning",
+          "name": "任务规划"
+        },
+        "step": {
+          "key": "planning",
+          "name": "Plan Tasks and Dependencies"
+        }
+      },
+      {
+        "reference": "software-development.workflow-mixed-harness-feature:3",
+        "name": "跨 Harness · Feature 开发",
+        "type": "workflow",
+        "version": 3,
+        "scope": "global",
+        "path": "/data/steps/6/spec_refs/0",
+        "kind": "step_spec",
+        "stage": {
+          "key": "planning",
+          "name": "任务规划"
+        },
+        "step": {
+          "key": "plan_review",
+          "name": "Review and Approve Task Plan"
+        }
       }
     ],
     "software-development.spec-test-design:2": [
@@ -12904,6 +15706,23 @@
         "name": "跨 Harness · Task 开发",
         "type": "workflow",
         "version": 1,
+        "scope": "global",
+        "path": "/data/steps/1/spec_refs/0",
+        "kind": "step_spec",
+        "stage": {
+          "key": "tests",
+          "name": "独立测试"
+        },
+        "step": {
+          "key": "tests",
+          "name": "Design Independent Behavioral Tests"
+        }
+      },
+      {
+        "reference": "software-development.workflow-mixed-harness-task:2",
+        "name": "跨 Harness · Task 开发",
+        "type": "workflow",
+        "version": 2,
         "scope": "global",
         "path": "/data/steps/1/spec_refs/0",
         "kind": "step_spec",
