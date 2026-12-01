@@ -281,7 +281,7 @@ impl Engine {
         let failure: Result<ports::SessionReceipt> =
             serde_json::from_value(observation.data["value"]["result"].clone())
                 .map_err(|e| err("storage", e.to_string()))?;
-        let Err(error) = failure else {
+        let Err(mut error) = failure else {
             return Ok(None);
         };
         if observation.r#type != "conversation_start_observation"
@@ -297,23 +297,61 @@ impl Engine {
                     || t["consumed"] == true
                     || !t["external_turn"].is_null()
             })
-            || error
-                .execution_failure
-                .as_ref()
-                .is_none_or(|f| f.effect != ExecutionFailureEffect::NotApplied)
         {
             return Ok(None);
         }
-        Ok(Some((
-            error,
-            observation.id,
-            ReadSet::new(vec![
-                version(&seed),
-                version(&observed),
-                version(&dispatch),
-                version(&turn),
-            ])?,
-        )))
+        let mut versions = vec![
+            version(&seed),
+            version(&observed),
+            version(&dispatch),
+            version(&turn),
+        ];
+        if error
+            .execution_failure
+            .as_ref()
+            .is_none_or(|f| f.effect != ExecutionFailureEffect::NotApplied)
+        {
+            // The old Codex cache rejected a domain home outside the core root during
+            // local preparation. Recognize this persisted adapter error only when the
+            // same startup has no provider session, container, or issued input.
+            if error.execution_failure.is_some()
+                || error.code != "storage"
+                || error.message != "prefix not found"
+                || !error.context.iter().any(|context| {
+                    context.operation == "adapter storage"
+                        && context.details["cause"] == "StripPrefixError(())"
+                })
+            {
+                return Ok(None);
+            }
+            let session_id = text(&original.data, "session_id")?;
+            let session = one(self.store.as_ref(), "session", &session_id)?;
+            let worker = one(
+                self.store.as_ref(),
+                "execution",
+                &text(&original.data, "execution_id")?,
+            )?;
+            if !session.value.as_ref().is_some_and(|row| {
+                row["runtime_binding"]["installation"]["key"]["provider"] == "codex"
+                    && row["external_session"].is_null()
+            }) || !worker.value.as_ref().is_some_and(|row| {
+                row["session_id"] == session_id
+                    && row["operation_id"] == original.data["worker_operation_id"]
+                    && row["status"] == "released"
+                    && row["writer_revoked"] == true
+                    && row["container_id"].is_null()
+            }) || !turn
+                .value
+                .as_ref()
+                .is_some_and(|row| row["external_message"].is_null())
+            {
+                return Ok(None);
+            }
+            versions.extend([version(&session), version(&worker)]);
+            error.message = "旧版 Codex 会话缓存准备失败，原轮次输入未发送".into();
+            error = error.technical_not_applied();
+        }
+        Ok(Some((error, observation.id, ReadSet::new(versions)?)))
     }
 
     pub(crate) fn reconcile_workspace_continuation(

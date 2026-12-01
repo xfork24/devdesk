@@ -1,14 +1,9 @@
-import {
-  type Request,
-  Row,
-  displayText,
-  shortId,
-  ActionButton,
-  useActionFeedback,
-} from "@devdesk/web-sdk";
-
 import { useEffect, useState } from "react";
-import { MarkdownPreview } from "@devdesk/web-kit";
+import { ActionButton } from "../sdk/ActionFeedback";
+import { useActionFeedback } from "../sdk/action-feedback";
+import { displayText, shortId } from "../sdk/display-text";
+import type { Request, Row } from "../sdk/rpc-types";
+import { MarkdownPreview } from "./configuration-ui";
 
 import { experienceKey } from "./experience-reference";
 
@@ -20,6 +15,7 @@ type Props = {
   request: Request;
   projectId: string;
   roleId: string;
+  workItemLabel?: string;
   currentInstance?: string;
   owner: Row;
   onRestored: (id: string) => void;
@@ -33,6 +29,7 @@ export function RoleExperience({
   revision,
   projectId,
   roleId,
+  workItemLabel,
   currentInstance,
   owner,
   onRestored,
@@ -154,7 +151,7 @@ export function RoleExperience({
   }
 
   const filters = (
-    <div className="sd-role-experience-filters">
+    <div className="role-experience-filters">
       <label>
         项目名称
         <input
@@ -167,18 +164,19 @@ export function RoleExperience({
           }}
         />
       </label>
-      <label>
-        Feature 名称
-        <input
-          value={feature}
-          onChange={(e) => {
-            captureFeedback();
-
-            setFeature(e.target.value);
-            setPage(0);
-          }}
-        />
-      </label>
+      {workItemLabel && (
+        <label>
+          {workItemLabel} 名称
+          <input
+            value={feature}
+            onChange={(e) => {
+              captureFeedback();
+              setFeature(e.target.value);
+              setPage(0);
+            }}
+          />
+        </label>
+      )}
       <label>
         起始时间
         <input
@@ -209,11 +207,11 @@ export function RoleExperience({
   );
   return (
     <details
-      className="sd-experience-panel"
+      className="experience-panel"
       onToggle={(event) => setOpen(event.currentTarget.open)}
     >
       <summary>角色经验</summary>
-      <div className="sd-agent-information-content">
+      <div className="agent-information-content">
         {!roleId ? (
           <p>选择角色后查看经验。</p>
         ) : (
@@ -237,8 +235,8 @@ export function RoleExperience({
                   key={key}
                   className={
                     referenced
-                      ? "sd-experience-entry sd-referenced"
-                      : "sd-experience-entry"
+                      ? "experience-entry referenced"
+                      : "experience-entry"
                   }
                 >
                   <strong>{displayText(title)}</strong>
@@ -347,7 +345,7 @@ export function RoleExperience({
                   </div>
                   {open && (
                     <section
-                      className="notice sd-experience-detail"
+                      className="notice experience-detail"
                       aria-label="快照摘要"
                     >
                       {detailError ? (

@@ -308,7 +308,7 @@ test("经验分页、引用、展开、删除及来源会话", async ({ page }, 
   await page.getByLabel("Agent", { exact: true }).selectOption(agent);
   await page.getByLabel("讨论会话", { exact: true }).selectOption("discussion");
   await page.getByText("角色经验", { exact: true }).click();
-  const entries = page.locator(".sd-experience-entry");
+  const entries = page.locator(".experience-entry");
   await expect(entries).toHaveCount(10);
   const first = entries.filter({
     has: page.getByText("历史项目 / 工作 1", { exact: true }),

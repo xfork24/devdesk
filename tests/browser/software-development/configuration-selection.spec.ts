@@ -50,18 +50,31 @@ for (const [group, kind, label] of [
 test("Workflow 查看后返回列表保持原顺序和选中状态", async ({ page }) => {
   await page.goto("/?tab=workflows&config_tab=workflow");
   const list = page.getByRole("region", { name: "工作流程管理" });
-  await list.getByRole("button", { name: "返回流程列表", exact: true }).click();
+  const back = list.getByRole("button", { name: "返回流程列表", exact: true });
   const entries = list.locator(".configuration-list button:has(strong)");
   await expect(entries.first()).toBeVisible();
+  await expect(back).toHaveCount(0);
   const names = await entries.locator("strong").allTextContents();
   expect(names.length).toBeGreaterThan(1);
 
   for (const name of [names[0], names.at(-1)!, names[0]]) {
     await entries.filter({ hasText: name }).click();
-    await list
-      .getByRole("button", { name: "返回流程列表", exact: true })
-      .click();
+    await expect(page).toHaveURL(/workflow_id=/);
+    await back.click();
+    await expect(page).not.toHaveURL(/workflow_id=/);
     await expect(entries.locator("strong")).toHaveText(names);
     await expect(entries.filter({ hasText: name })).toHaveClass(/selected/);
   }
+  await page.reload();
+  await expect(entries.locator("strong")).toHaveText(names);
+  await expect(back).toHaveCount(0);
+
+  await entries.first().click();
+  await expect(page).toHaveURL(/workflow_id=/);
+  const detailUrl = page.url();
+  await page.goto("/?tab=workflows&config_tab=workflow");
+  await expect(entries.locator("strong")).toHaveText(names);
+  await expect(back).toHaveCount(0);
+  await page.goto(detailUrl);
+  await expect(back).toBeVisible();
 });

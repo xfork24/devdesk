@@ -1,22 +1,38 @@
 # 电商出库工作台
 
-`ecommerce-outbound-0.1.0.zip` 按店铺项目管理订单到签收的过程。每阶段使用内核提供的对象、工作流、权限和证据记录。领域包自带对象定义、三份工作流、处理器和页面。店铺项目按标题创建，所需主数据也在项目内维护。 [领域清单](../../plugins/ecommerce-outbound/domain.json) · [对象与关系](../../plugins/ecommerce-outbound/entity-types/outbound.json)
+`ecommerce-outbound-0.1.7.zip` 按店铺项目管理订单到签收的过程。每阶段使用内核提供的对象、工作流、权限和证据记录。领域包自带对象定义、三份工作流、处理器和页面。店铺项目按标题创建，所需主数据也在项目内维护。 [领域清单](../../plugins/ecommerce-outbound/domain.json) · [对象与关系](../../plugins/ecommerce-outbound/entity-types/outbound.json)
 
 ## 从订单到签收
 
 1. 启动 Host 和 Web Core，准备固定的领域 Worker 镜像。在「领域管理」导入并激活电商出库 ZIP。为需要模型的岗位准备相应 Harness 与凭据。 [运行指南](run-binary.md#领域工作台独立发行)
-2. 在「订单与出库队列」创建或选择店铺项目。在「出库设置」维护仓库、承运商和库存商品，再核对项目采用的流程和规范。
+2. 在「订单与出库队列」创建或选择店铺项目。在「出库设置」的仓库、承运商和库存商品子页签中，从列表新增、编辑或删除资源。在「流程与规范」核对 Workflow、Delivery、Spec 和 Standard。
 3. 返回队列录入订单，点「发起下单流程」。销售订单进入队列后点「开始出库」。发货单生成后点「开始配送」。
 4. 在「履约工作台」跟踪执行、检查产物、提交人工补充并确认需要人审的步骤。通过后回到队列查看下一阶段的对象。
 
 | 流程 | 输入与主要步骤 | 完成后登记 |
 |---|---|---|
 | [下单](../../plugins/ecommerce-outbound/catalog/workflows/ecommerce-outbound.workflow-order-placement-v1.json) | 原始订单 `order`。校验订单和库存信息，审核风险并取得人工确认 | 销售订单 `sales-order` |
-| [库房操作](../../plugins/ecommerce-outbound/catalog/workflows/ecommerce-outbound.workflow-warehouse-operations-v1.json) | 销售订单。分配库存，生成拣货单，登记实拣，装箱并独立质检 | 发货单 `shipment` |
-| [物流配送](../../plugins/ecommerce-outbound/catalog/workflows/ecommerce-outbound.workflow-logistics-delivery-v1.json) | 发货单。选择承运商、制定发运计划、提交在途扫描，按条件处理异常并确认签收 | 签收凭证 `delivery-receipt` |
+| [库房操作](../../plugins/ecommerce-outbound/catalog/workflows/ecommerce-outbound.workflow-warehouse-operations-v2.json) | 销售订单。分配库存，生成拣货单，登记实拣，装箱并独立质检 | 发货单 `shipment` |
+| [物流配送](../../plugins/ecommerce-outbound/catalog/workflows/ecommerce-outbound.workflow-logistics-delivery-v2.json) | 发货单。选择承运商、制定发运计划、提交在途扫描，按条件处理异常并确认签收 | 签收凭证 `delivery-receipt` |
+
+出库质检直接读取封存的库存分配计划。发运计划使用封存发货单和已核验的承运方案。实际中转节点由后续扫描记录确认。
+
+物流配送的 `scan` 等待承运商的真实扫描轨迹。用包裹面单或承运商后台的真实运单号查询，逐条录入北京时间、地点和状态，备注可选。工作台同时显示承运商和系统生成的发运编号。尚无记录或最新记录仍在揽收、运输或派送时，等承运商更新。生成签收凭证需要最新记录为已签收、已拒收或已破损。
 
 流程用 `operation_evidence` 约束接纳、交接及签收。缺少人工确认、出现短拣或未解决的在途异常时，门禁保留拒绝原因。按流程补充材料或返工后再推进。没有异常时，条件步骤合法进入 `skipped`，验证器按其余已封存事实核对签收。三个流程使用店铺对象及流程输入中的业务数据，领域处理器在内核的受限 Worker 中执行。 [证据合同](kernel-sdk.md#8-工作流扩展点) · [处理器](../../plugins/ecommerce-outbound/runtime/worker.mjs)
 
+流程受阻时，可以交给出库流程经理检查，或在履约工作台直接核对原执行。确认原审核会话未启动后，可以重试该步骤，或查看已封存的上游产物并提交人工审核依据和产物。Host 按原交付规范校验并记录人工来源，随后进入原有的人工确认环节。原执行已经启动且结果待核对时，先查实际回执。若在外部系统核实了原操作未生效，可提交人工核对依据，等待核对后重试。
+
+从自动调度交回同一流程的经理时，Host 会先检查原经理会话的执行者是否已停止，并保留原会话上下文。核对仍拿不到原结果时，履约工作台会显示原因。有依据确认原操作未生效时，可以点「人工核对未生效」后重试原步骤。
+
+点击「取消流程」后，Host 会根据已有执行证据完成取消。若外部操作结果仍待确认，可以在履约工作台点「核对执行结果」，必要时用「人工核对取消结果」提交核实依据。流程变为 `cancelled` 后，可回订单队列为同一订单重新发起。在途流程全部结束后，领域可以卸载。
+
+仓库编码、承运商编码和 SKU 在编辑时保留，已有流程和库位可以继续使用原编码。库存商品仍使用某个仓库时，先调整该商品的库位，再删除仓库。
+
+下单校验发现缺少 SKU 或库存不足时，履约工作台会显示具体问题。点「去维护库存」可进入库存商品列表，新增商品或在编辑表单修改可用数量。返回同一流程后点「重新校验订单」。流程会读取当前库存，归档旧校验和审核结果，并重新审核和确认后再生成销售订单。
+
+电商工作台在业务入口下提供「角色讨论」「流程与规范」「角色与代理」「基础组件」「历史记录」「设置」。出库流程经理等包内定义可用于全局或店铺内的讨论。基础组件可查看领域发布的 Skills 和 Internal Tools。领域数据目录在「设置」的「数据与运行」里管理。
+
 ## 代码与验证
 
-浏览器页面通过公开 Web SDK 与 Kit 访问 Host。客户端可通过 `query.domain.contribution` 读「订单与出库队列」「履约工作台」「出库设置」的声明式投影。自动化验收包含仅安装电商出库包的浏览器流程，以及三阶段对象、条件分支、门禁和返工的内核测试。 [贡献声明](../../plugins/ecommerce-outbound/ui/contributions.json) · [浏览器用例](../../tests/browser/ecommerce-outbound/outbound.spec.ts) · [内核验收](../../crates/adapters/tests/ecommerce_outbound.rs)
+浏览器页面通过公开 Web SDK 与 Kit 访问 Host。客户端可通过 `query.domain.contribution` 读取业务页和领域配置目录的声明式投影。自动化验收包含仅安装电商出库包的浏览器流程，以及三阶段对象、条件分支、门禁和返工的内核测试。 [贡献声明](../../plugins/ecommerce-outbound/ui/contributions.json) · [浏览器用例](../../tests/browser/ecommerce-outbound/outbound.spec.ts) · [内核验收](../../crates/adapters/tests/ecommerce_outbound.rs)

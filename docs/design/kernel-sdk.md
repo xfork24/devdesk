@@ -233,6 +233,7 @@ export const handlers = {
 | 接口 | 说明 |
 |---|---|
 | `domain.entity.put`、`query.domain.entity` | 人工读写，类型不可变，工作流提交的对象不可覆盖。读取使用项目库当前修订 |
+| `domain.entity.delete` | 人工按确切修订删除。引用目标、已有流程记录的对象和工作流提交的产物受保护，删除结果保留版本标记 |
 | 对象类型、关系、工作流绑定 | 关系按声明校验类型与基数，关系图必须无环。工作流完成时用已接纳的产物创建交付对象 |
 | `query.domain.entities` | 按类型分页列出对象，每页最多 100 条，附带在途和最近一次工作流的摘要 |
 | `domain.project.create` | 领域可用 `project_connection` 处理器解析项目接入信息 |
@@ -259,7 +260,7 @@ export const handlers = {
 
 | 命令 | 作用 |
 |---|---|
-| `init <id>` | 生成目录骨架、最小处理器、最小页面和构建配置 |
+| `init <id>` | 生成 `domain.json` 和最小 `ping` 处理器。页面与构建配置可按[上手指南](../onboard/README.md#3-给同一个包加一个-web-页面)加入 |
 | `check` | 归属与引用闭合、命名空间、引用索引、Schema；从源引用推导 `requires.handlers`，用 `--write` 更新引用索引 |
 | `build` | 校验并生成 ZIP；以 Host 安装校验作为最终判定 |
 | `verify --url <host>` | 建立 Host 会话后核对格式、协议与 `requires`。需要连接密钥时设置 `DEVDESK_VERIFY_ACCESS_TOKEN` |

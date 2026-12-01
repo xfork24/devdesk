@@ -1,0 +1,10 @@
+{
+  "type": "skill",
+  "identity": "builtin-devdesk-skill-workflow-smoke",
+  "revision": 1,
+  "name": "DevDesk 基础流程验收",
+  "scope": "global",
+  "data": {
+    "body": "# DevDesk 基础流程验收\n\n打开基础测试流程，核对执行生成的回执。确认回执中的 probe、采集时间和执行 ID 与当前运行对应，再提交人工确认。报告实际状态，不将未完成的检查当作通过。"
+  }
+}

@@ -11,6 +11,7 @@ from pathlib import Path
 from urllib.parse import quote
 from zipfile import ZipFile
 
+from export_evidence import evidence_roots
 from verify_project_regression import check_test
 
 parser = argparse.ArgumentParser(description=__doc__)
@@ -23,13 +24,7 @@ args = parser.parse_args()
 root = args.report.resolve()
 context = json.loads((root / "context.json").read_text())
 views = json.loads((root / "latest-tree.json").read_text())
-dataset = (args.data_root or root / "data").resolve()
-project = dataset / "projects" / context["project"]
-if not (project / "engineering.sqlite3").is_file():
-    with sqlite3.connect(f"{(dataset / 'domain-packages.sqlite3').as_uri()}?mode=ro", uri=True) as registry:
-        directory, = registry.execute("SELECT data_root FROM domain_project_storage WHERE project=?",
-                                      (context["project"],)).fetchone()
-    project = Path(directory) / "projects" / context["project"]
+dataset, project = evidence_roots(args.data_root or root / "data", context["project"])
 db = sqlite3.connect(f"file:{project / 'engineering.sqlite3'}?mode=ro", uri=True)
 repo = args.github_repo
 assert context.get("github_repo") == repo or "test" in repo.lower(), "use the exact designated acceptance repository"

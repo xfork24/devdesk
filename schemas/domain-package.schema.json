@@ -6,7 +6,7 @@
   "required": ["format", "id", "version", "domain_protocol", "files"],
   "properties": {
     "format": { "const": 2 },
-    "id": { "$ref": "#/$defs/identifier" },
+    "id": { "$ref": "#/$defs/identifier", "not": { "pattern": "^[Cc][Oo][Rr][Ee]$" } },
     "version": { "$ref": "#/$defs/identifier" },
     "domain_protocol": { "const": 2 },
     "requires": { "$ref": "#/$defs/requires" },

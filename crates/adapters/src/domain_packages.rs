@@ -289,6 +289,36 @@ struct Package {
 }
 
 impl Package {
+    // A display update may add new source revisions, but cannot change or remove
+    // anything an existing execution can use. Extension packages still require
+    // the normal quiescence check because they may bind additional project state.
+    fn retains_active_contract(&self, previous: &Self) -> bool {
+        let presentation = |path: &str| {
+            path.starts_with("ui/")
+                || matches!(
+                    path,
+                    "configurations/manifest.json"
+                        | "configurations/defaults.json"
+                        | "configurations/usage.json"
+                )
+        };
+        self.manifest.id == previous.manifest.id
+            && self.manifest.extensions.is_empty()
+            && previous.manifest.extensions.is_empty()
+            && self.manifest.requires.extensions.is_empty()
+            && previous.manifest.requires.extensions.is_empty()
+            && self.manifest.entity_types == previous.manifest.entity_types
+            && json!(self.manifest.runtime) == json!(previous.manifest.runtime)
+            && previous.manifest.files.iter().all(|(path, digest)| {
+                presentation(path) || self.manifest.files.get(path) == Some(digest)
+            })
+            && self.manifest.files.keys().all(|path| {
+                presentation(path)
+                    || path.starts_with("configurations/")
+                    || previous.manifest.files.contains_key(path)
+            })
+    }
+
     fn read(bytes: &[u8], installed_root: Option<&Path>) -> Result<Self> {
         if bytes.len() > MAX_ARCHIVE {
             return Err(invalid("领域 ZIP 超出大小限制"));
@@ -951,6 +981,7 @@ impl ProjectVisibility {
 /// the bounded worker exits so that deactivation cannot publish mid-operation.
 pub struct DomainPackages {
     root: PathBuf,
+    data_parent: PathBuf,
     db: Mutex<Connection>,
     active: RwLock<Active>,
 }
@@ -960,7 +991,7 @@ impl DomainPackages {
         root.join("domain-packages.sqlite3").exists()
     }
 
-    pub fn open(root: &Path) -> Result<Self> {
+    pub fn open(root: &Path, data_parent: &Path) -> Result<Self> {
         let path = root.join("domain-packages.sqlite3");
         reject_symlink(&path)?;
         let db = Connection::open(path).map_err(storage)?;
@@ -1010,8 +1041,12 @@ impl DomainPackages {
                     return Err(err("storage", "活动领域包摘要与存储内容不符"));
                 }
                 if let Some(package) = &package
-                    && let Err(error) =
-                        storage::recover_configured_projects(&db, root, &package.manifest.id)
+                    && let Err(error) = storage::recover_configured_projects(
+                        &db,
+                        root,
+                        data_parent,
+                        &package.manifest.id,
+                    )
                 {
                     eprintln!(
                         "{}",
@@ -1039,6 +1074,7 @@ impl DomainPackages {
         };
         Ok(Self {
             root: root.into(),
+            data_parent: data_parent.into(),
             db: Mutex::new(db),
             active: RwLock::new(Active { epoch, package }),
         })
@@ -1146,14 +1182,21 @@ impl DomainPackages {
             worker::describe(&package, runtime)?;
         }
         // Reopening a project can read the current domain lease.
-        storage::recover_configured_projects(&self.db.lock().unwrap(), &self.root, id)?;
+        storage::recover_configured_projects(
+            &self.db.lock().unwrap(),
+            &self.root,
+            &self.data_parent,
+            id,
+        )?;
         prepare(self.projects(id)?)?;
         let mut active = self.active.write().unwrap();
         check_epoch(expected, active.epoch)?;
         if active.package.as_ref().is_some_and(|p| p.digest == digest) {
             return Ok(active.epoch);
         }
-        if let Some(previous) = &active.package {
+        if let Some(previous) = &active.package
+            && !package.retains_active_contract(previous)
+        {
             quiescent(self.projects(&previous.manifest.id)?)?;
         }
         let db = self.db.lock().unwrap();
@@ -1849,12 +1892,19 @@ impl DomainPackages {
             .map_err(storage)?;
         require(same_domain, "项目已登记到其他领域")?;
         if inserted == 1 {
+            let package: String = tx
+                .query_row(
+                    "SELECT id FROM domain_packages WHERE digest=?1",
+                    [digest],
+                    |row| row.get(0),
+                )
+                .map_err(storage)?;
+            let destination = storage::project_import_root(&tx, &self.data_parent, &package)?;
             tx.execute(
-                "INSERT INTO domain_project_storage(project,data_root)
-                 SELECT ?1,s.data_root FROM domain_storage s JOIN domain_packages p ON s.package_id=p.id
-                 WHERE p.digest=?2 AND s.data_root IS NOT NULL",
-                params![project, digest],
-            ).map_err(storage)?;
+                "INSERT INTO domain_project_storage(project,data_root) VALUES(?1,?2)",
+                params![project, destination.to_str()],
+            )
+            .map_err(storage)?;
         }
         if let Some(expected) = root {
             let pinned: Option<String> = tx
@@ -1865,7 +1915,7 @@ impl DomainPackages {
                 )
                 .optional()
                 .map_err(storage)?;
-            if pinned.as_deref().map(Path::new).unwrap_or(&self.root) != expected {
+            if pinned.as_deref().map(Path::new) != Some(expected) {
                 return Err(err(
                     "revision_conflict",
                     "领域项目数据目录已改变，请重新打开项目",
@@ -2493,6 +2543,45 @@ mod tests {
     }
 
     #[test]
+    fn an_active_contract_allows_presentation_and_new_sources_but_fences_workers() {
+        let source = "configurations/sample.role-v1.json";
+        let manifest = json!({
+            "format":2, "id":"sample", "version":"1", "domain_protocol":2,
+            "runtime":{"entry":ENTRY,"handlers":{"sample.read":handler(None)}},
+        });
+        let mut previous = Package::read(&archive(manifest.clone(), &[]), None).unwrap();
+        previous
+            .manifest
+            .files
+            .insert(source.into(), "original".into());
+        let mut update = Package::read(&archive(manifest, &[]), None).unwrap();
+        update
+            .manifest
+            .files
+            .insert(source.into(), "original".into());
+        update
+            .manifest
+            .files
+            .insert("configurations/sample.role-v2.json".into(), "new".into());
+        update
+            .manifest
+            .files
+            .insert("ui/web/page.mjs".into(), "new".into());
+        assert!(update.retains_active_contract(&previous));
+        update
+            .manifest
+            .files
+            .insert(ENTRY.into(), "changed worker".into());
+        assert!(!update.retains_active_contract(&previous));
+        update
+            .manifest
+            .files
+            .insert(ENTRY.into(), previous.manifest.files[ENTRY].clone());
+        update.manifest.files.remove(source);
+        assert!(!update.retains_active_contract(&previous));
+    }
+
+    #[test]
     fn a_presentation_target_marks_at_most_one_home() {
         let page = |(id, home): (&str, bool)| json!({"contribution": id, "entry": "ui/web/page.mjs", "export": "Page", "home": home});
         let package = |bindings: Value| {
@@ -2559,7 +2648,7 @@ mod tests {
         devdesk_engineering::register();
         crate::factory_bundle::initialize().unwrap();
         let temporary = tempfile::tempdir().unwrap();
-        let packages = DomainPackages::open(temporary.path()).unwrap();
+        let packages = DomainPackages::open(temporary.path(), temporary.path()).unwrap();
         let installed = packages.install(SOFTWARE).unwrap();
         let digest = installed["digest"].as_str().unwrap();
         {
@@ -2570,7 +2659,7 @@ mod tests {
             )
             .unwrap();
         }
-        let packages = DomainPackages::open(temporary.path()).unwrap();
+        let packages = DomainPackages::open(temporary.path(), temporary.path()).unwrap();
         let tools = packages.extension_sources().unwrap();
         let mut handlers: Vec<_> = tools
             .iter()
@@ -2614,14 +2703,14 @@ mod tests {
             )
             .unwrap();
         }
-        let packages = DomainPackages::open(temporary.path()).unwrap();
+        let packages = DomainPackages::open(temporary.path(), temporary.path()).unwrap();
         assert!(packages.extension_sources().unwrap().is_empty());
     }
 
     #[test]
     fn project_hooks_and_resources_follow_the_bound_package() {
         let temporary = tempfile::tempdir().unwrap();
-        let packages = DomainPackages::open(temporary.path()).unwrap();
+        let packages = DomainPackages::open(temporary.path(), temporary.path()).unwrap();
         let installed = packages.install(&bound()).unwrap();
         let package_digest = installed["digest"].as_str().unwrap();
         let project = Uuid::new_v4().to_string();
@@ -2638,7 +2727,7 @@ mod tests {
             )
             .unwrap();
         }
-        let packages = DomainPackages::open(temporary.path()).unwrap();
+        let packages = DomainPackages::open(temporary.path(), temporary.path()).unwrap();
         let outsider = Uuid::new_v4().to_string();
         assert!(packages.has_hook(&project, GIT, "worktree_branch").unwrap());
         assert!(

@@ -1,0 +1,43 @@
+{
+  "type": "workflow",
+  "identity": "builtin-devdesk-workflow-smoke",
+  "revision": 1,
+  "name": "DevDesk 基础测试流程",
+  "scope": "global",
+  "data": {
+    "schema_version": 6,
+    "orchestrator_role_ref": "builtin-devdesk-role-administrator:1",
+    "stages": [
+      {
+        "key": "check",
+        "name": "基础测试"
+      }
+    ],
+    "steps": [
+      {
+        "key": "capture",
+        "name": "生成并确认测试回执",
+        "stage": "check",
+        "outputs": {
+          "receipt": {
+            "delivery_ref": "builtin-devdesk-delivery-workflow-smoke:1"
+          }
+        },
+        "executor": {
+          "type": "tool",
+          "tool_ref": "builtin-tool-materials-capture:2",
+          "arguments": {
+            "probe": {
+              "type": "constant",
+              "value": "devdesk-smoke"
+            }
+          },
+          "output_mapping": {
+            "receipt": ""
+          }
+        },
+        "confirmation": "human"
+      }
+    ]
+  }
+}

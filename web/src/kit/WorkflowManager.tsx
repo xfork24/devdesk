@@ -9,7 +9,6 @@ import { ActionButton, ActionSelect } from "../sdk/ActionFeedback";
 import { useActionFeedback } from "../sdk/action-feedback";
 import {
   latest,
-  isPristineConfigurationDraft,
   loadCatalog,
   loadConfigurationRecord,
   mergeConfigurationRecords,
@@ -66,6 +65,13 @@ const splitPaths = (value: string) =>
     .split(/[\n,，]/)
     .map((value) => value.trim())
     .filter(Boolean);
+function clearWorkflowLocation() {
+  const params = new URLSearchParams(location.search);
+  for (const name of ["workflow_id", "workflow_node", "workflow_port"])
+    params.delete(name);
+  history.replaceState(null, "", `?${params}`);
+}
+
 function replacePort(
   value: unknown,
   step: string,
@@ -111,12 +117,12 @@ export function WorkflowManager({
     [validation, setValidation] = useState<Row>();
   const [authoring, setAuthoring] = useState<Row>();
   const [importText, setImportText] = useState("");
+  const [showEditor, setShowEditor] = useState(false);
   const emptyDraft = () => ({
     selected: "",
     revision: 1,
     name: "",
     scope: "global",
-    view: "list",
     editing: true,
     node: "workflow",
     document: emptyDocument() as Row,
@@ -195,7 +201,6 @@ export function WorkflowManager({
           revision: row.revision,
           name: row.name,
           scope: row.scope === "global" ? "global" : "project",
-          view: "editor",
           editing: row.type === "workflow_draft",
           node,
           document: structuredClone(document),
@@ -205,6 +210,7 @@ export function WorkflowManager({
               ? [requestedStage.key]
               : [],
         });
+        setShowEditor(true);
         setValidation(undefined);
         params.set("workflow_id", row.id);
         if (!requestedNode) {
@@ -219,28 +225,27 @@ export function WorkflowManager({
     [setDraft, request, project?.id, setError],
   );
   useEffect(() => {
-    if (!rows.length || routeSelected.current) return;
+    if (!records.length || routeSelected.current) return;
     routeSelected.current = true;
     const selected = new URLSearchParams(location.search).get("workflow_id");
     const row =
       rows.find((row) => row.id === selected) ||
       (selected ? { id: selected, _index: true } : undefined);
     const node = new URLSearchParams(location.search).get("workflow_node");
-    if (
-      row &&
-      (draft.selected !== row.id ||
-        draft.view !== "editor" ||
-        (!!node && draft.node !== node))
-    )
-      choose(row);
-  }, [rows, choose, draft]);
+    if (!row) return;
+    if (draft.selected === row.id && (!node || draft.node === node)) {
+      setShowEditor(true);
+    } else {
+      void choose(row);
+    }
+  }, [records.length, rows, choose, draft]);
   const scrolledLocation = useRef("");
   useEffect(() => {
     const params = new URLSearchParams(location.search);
     const node = params.get("workflow_node");
     const port = params.get("workflow_port");
     if (
-      draft.view !== "editor" ||
+      !showEditor ||
       params.get("workflow_id") !== draft.selected ||
       !node ||
       draft.node !== node
@@ -256,7 +261,7 @@ export function WorkflowManager({
       if (target instanceof HTMLDetailsElement) target.open = true;
       target.scrollIntoView({ block: "center" });
     }
-  }, [draft.selected, draft.view, draft.node]);
+  }, [draft.selected, showEditor, draft.node]);
   const document = draft.document;
   const sourceDelivery = (source?: Row) => {
     const port =
@@ -469,32 +474,30 @@ export function WorkflowManager({
             capture();
             routeSelected.current = true;
             choice.current?.abort();
+            clearWorkflowLocation();
             setDraft({
               selected: "",
               revision: 1,
               name: "",
               scope: project ? "project" : "global",
-              view: "editor",
               editing: true,
               node: "workflow",
               document: emptyDocument(),
               expandedStages: [],
             });
+            setShowEditor(true);
             setValidation(undefined);
           }}
         >
           新建流程
         </ActionButton>
       </div>
-      {draft.view === "list" ? (
+      {!showEditor ? (
         <ConfigurationList
           records={latest(visibleRows)}
           selectedId={draft.selected}
           ready={records.length > 0}
-          autoSelectFirst={
-            !new URLSearchParams(location.search).has("workflow_id") &&
-            isPristineConfigurationDraft(draft, emptyDraft())
-          }
+          autoSelectFirst={false}
           onSelect={(row) => {
             capture();
             routeSelected.current = true;
@@ -508,13 +511,13 @@ export function WorkflowManager({
             <ActionButton
               disabled={busy}
               onClick={() => {
+                clearWorkflowLocation();
                 setDraft((current) => ({
                   ...current,
                   selected: "",
                   revision: 1,
                   name: `${current.name} 副本`,
                   editing: true,
-                  view: "editor",
                   node: "workflow",
                 }));
               }}
@@ -566,13 +569,13 @@ export function WorkflowManager({
                         document: imported,
                         project_id: project?.id,
                       });
+                      clearWorkflowLocation();
                       setDraft((current) => ({
                         ...current,
                         selected: "",
                         revision: 1,
                         name: value.name || "导入流程",
                         editing: true,
-                        view: "editor",
                         node: "workflow",
                         document: imported,
                         expandedStages: [],
@@ -592,7 +595,9 @@ export function WorkflowManager({
               type="button"
               onClick={() => {
                 capture();
-                setDraft((current) => ({ ...current, view: "list" }));
+                choice.current?.abort();
+                clearWorkflowLocation();
+                setShowEditor(false);
               }}
             >
               返回流程列表

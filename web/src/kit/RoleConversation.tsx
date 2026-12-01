@@ -1,29 +1,22 @@
-import {
-  type Request,
-  Row,
-  displayText,
-  shortId,
-  useReadRequest,
-  ActionButton,
-  ActionForm,
-  ActionSelect,
-  useActionFeedback,
-  noteAgentRevision,
-} from "@devdesk/web-sdk";
-
-import { ReadableValue } from "@devdesk/web-kit";
+import { ActionButton, ActionForm, ActionSelect } from "../sdk/ActionFeedback";
+import { useActionFeedback } from "../sdk/action-feedback";
+import { displayText, shortId } from "../sdk/display-text";
+import { noteAgentRevision } from "../sdk/discussion-role-options";
+import type { Request, Row } from "../sdk/rpc-types";
+import { useReadRequest } from "../sdk/use-read-request";
+import { ReadableValue } from "./reading";
 import { ConversationContent } from "./ConversationContent";
 
-import { ExecutionTaskDetails } from "@devdesk/web-kit";
-import { loadCatalog } from "@devdesk/web-kit";
-import { MarkdownField } from "@devdesk/web-kit";
+import { ExecutionTaskDetails } from "./WorkflowTaskPreview";
+import { loadCatalog } from "./configuration-state";
+import { MarkdownField } from "./configuration-ui";
 
 import { RoleExperience } from "./RoleExperience";
 import { experienceKey } from "./experience-reference";
-import { configurationHref } from "@devdesk/web-kit";
-import { ConfigurationLink } from "@devdesk/web-kit";
-import { WorkflowReferences } from "@devdesk/web-kit";
-import { useReading } from "@devdesk/web-kit";
+import { configurationHref } from "./configuration-links";
+import { ConfigurationLink } from "./ConfigurationLink";
+import { WorkflowReferences } from "./WorkflowReferences";
+import { useReading } from "./reading-state";
 import {
   FormEvent,
   useCallback,
@@ -35,8 +28,12 @@ import {
 
 type Props = {
   project?: Row;
-  feature?: Row;
-  tasks: Row[];
+  relatedOwners?: readonly { record: Row; label: string }[];
+  workItemLabel?: string;
+  roleAliases?: Readonly<Record<string, string>>;
+  preferredAgentId?: string;
+  showWorkflowReferences?: boolean;
+  workflowHref?: (session: Row) => string | undefined;
   configurations?: Row[];
   onLocateExperience?: (entry: Row) => void;
   onDiscussionDeleted?: (session: string, turn?: string) => void;
@@ -47,14 +44,6 @@ type Props = {
   refresh: () => Promise<void>;
 };
 const globalOwner = { id: "global", title: "全局 / 跨项目", revision: 0 };
-const migratedRoles = new Set([
-  "analyst",
-  "architect",
-  "developer",
-  "project-manager",
-  "reviewer",
-  "tester",
-]);
 
 function roleIdentity(ref: string | undefined) {
   return ref?.replace(/:[1-9]\d*$/, "") || "";
@@ -62,8 +51,12 @@ function roleIdentity(ref: string | undefined) {
 
 export function RoleConversation({
   project = globalOwner,
-  feature,
-  tasks,
+  relatedOwners = [],
+  workItemLabel,
+  roleAliases,
+  preferredAgentId,
+  showWorkflowReferences,
+  workflowHref,
   configurations = [],
   onLocateExperience,
   onDiscussionDeleted,
@@ -104,7 +97,11 @@ export function RoleConversation({
       instance_id: workflowContext?.instance_id,
       execution_id: workflowContext?.step_instance_id,
     },
-    Boolean(workflowContext?.step_instance_id && project.id !== "global"),
+    Boolean(
+      showWorkflowReferences &&
+      workflowContext?.step_instance_id &&
+      project.id !== "global",
+    ),
   );
   const currentBinding =
     detail?.current_runtime_binding || detail?.session.runtime_binding;
@@ -159,9 +156,7 @@ export function RoleConversation({
     ? globalOwner
     : owner === project.id
       ? project
-      : owner === feature?.id
-        ? feature
-        : tasks.find((t) => t.id === owner);
+      : relatedOwners.find(({ record }) => record.id === owner)?.record;
   const runtime = configurations
     .filter(
       (r) =>
@@ -211,16 +206,12 @@ export function RoleConversation({
   const roleOf = useCallback(
     (record: Row | undefined) => {
       const identity = roleIdentity(record?.role_ref);
-      const legacy = identity.startsWith("builtin-role-")
-        ? identity.slice("builtin-role-".length)
-        : "";
-      const packaged = `software-development.role-${legacy}`;
-      return migratedRoles.has(legacy) &&
-        roles.some((r) => r.definition_id === packaged)
+      const packaged = roleAliases?.[identity];
+      return packaged && roles.some((r) => r.definition_id === packaged)
         ? packaged
         : identity;
     },
-    [roles],
+    [roleAliases, roles],
   );
   const availableAgents = catalog.filter(
     (row) =>
@@ -232,11 +223,7 @@ export function RoleConversation({
   );
   const preferredAgent =
     availableAgents.find((row) => row.id === recommendation) ||
-    availableAgents.find(
-      (row) =>
-        row.definition_id ===
-        "software-development.agent-gpt-6-2-sol-project-manager",
-    ) ||
+    availableAgents.find((row) => row.definition_id === preferredAgentId) ||
     availableAgents[0];
   const pinned = detail?.session.agent === agent || Boolean(sessionAnchor);
   // The Role control must agree with the default Agent before its selection effect runs.
@@ -322,6 +309,7 @@ export function RoleConversation({
     (detail?.output_contract?.id &&
       detail.output_contract.id !== "proposal-content/v1"),
   );
+  const formalWorkflowHref = detail && workflowHref?.(detail.session);
   const controller = detail?.controller;
   const acceptsExperience = !formalOutput && !controller;
   const requiresContinuation =
@@ -685,7 +673,7 @@ export function RoleConversation({
   }
   const references = acceptsExperience && experienceRefs.length > 0 && (
     <section
-      className="notice sd-experience-references"
+      className="notice experience-references"
       aria-label="当前讨论引用的经验"
     >
       <strong>当前讨论引用的经验</strong>
@@ -726,7 +714,7 @@ export function RoleConversation({
     } else projected.push({ ...event, source_events: [event] });
   }
   return (
-    <div className="panel sd-conversation-panel">
+    <div className="panel conversation-panel">
       <div className="panel-heading">
         <div>
           <h2>角色讨论</h2>
@@ -756,14 +744,9 @@ export function RoleConversation({
                 项目 · {displayText(project.title)}
               </option>
             )}
-            {feature && (
-              <option value={feature.id}>
-                Feature · {displayText(feature.title)}
-              </option>
-            )}
-            {tasks.map((t) => (
-              <option key={t.id} value={t.id}>
-                Task · {displayText(t.title)}
+            {relatedOwners.map(({ record, label }) => (
+              <option key={record.id} value={record.id}>
+                {label} · {displayText(record.title)}
               </option>
             ))}
           </ActionSelect>
@@ -814,11 +797,11 @@ export function RoleConversation({
             ))}
           </ActionSelect>
         </label>
-        <div className="sd-discussion-agent-info" aria-label="Agent信息">
+        <div className="discussion-agent-info" aria-label="Agent信息">
           {composite && (
             <section aria-label="Agent能力">
               <h3>Agent能力</h3>
-              <div className="sd-agent-information-content">
+              <div className="agent-information-content">
                 <p>
                   {["model_ref", "harness_ref"]
                     .map((key) => {
@@ -828,7 +811,7 @@ export function RoleConversation({
                     .filter(Boolean)
                     .join(" · ")}
                 </p>
-                <div className="sd-agent-capability-lists">
+                <div className="agent-capability-lists">
                   {(
                     [
                       ["skills", "Skills"],
@@ -887,6 +870,7 @@ export function RoleConversation({
             request={request}
             projectId={global ? "global" : project.id}
             roleId={roleId}
+            workItemLabel={workItemLabel}
             currentInstance={continuationAgent}
             owner={selectedOwner || project}
             references={experienceRefs}
@@ -1064,7 +1048,7 @@ export function RoleConversation({
                 此会话需要通过后继会话续聊。点击继续此会话会继承已保存的上下文。
               </p>
             )}
-            {workflowContext?.step_instance_id ? (
+            {workflowContext?.step_instance_id && showWorkflowReferences ? (
               <>
                 <p className="muted">
                   此会话绑定流程步骤；这里查看 Agent
@@ -1088,7 +1072,7 @@ export function RoleConversation({
                   current="discussion"
                 />
               </>
-            ) : (
+            ) : !workflowContext?.step_instance_id ? (
               <p className="muted">
                 {displayText(
                   controller
@@ -1096,7 +1080,7 @@ export function RoleConversation({
                     : "独立角色讨论：未绑定流程步骤，因此没有对应的流程执行或步骤上下文。",
                 )}
               </p>
-            )}
+            ) : null}
           </section>
           {detail.session.predecessor &&
           detail.predecessor_available !== false ? (
@@ -1243,7 +1227,7 @@ export function RoleConversation({
             </p>
           )}
           {references}
-          <div role="log" aria-label="讨论记录" className="sd-conversation-log">
+          <div role="log" aria-label="讨论记录" className="conversation-log">
             {projected
               .filter((event) => !turnId || event.turn_id === turnId)
               .map((e) => (
@@ -1419,7 +1403,7 @@ export function RoleConversation({
           </ActionForm>
           {controller && (
             <p className="muted">
-              消息会交给项目经理处理。仅有一个待审批事项时，明确回复“确认”或“确认PRD，继续执行后续步骤”会登记为你对当前版本的批准；多个事项请到项目经理页分别确认。
+              消息会交给流程经理处理。仅有一个待审批事项时，明确回复“确认”会登记为你对当前版本的批准；多个事项请到对应流程页面分别确认。
             </p>
           )}
           {controller && detail.approval_context?.length > 0 && (
@@ -1440,22 +1424,9 @@ export function RoleConversation({
           )}
           {formalOutput && !controller && (
             <p className="muted">
-              该会话用于正式执行或校验。请在“执行与交付”的对应步骤查看模型结论并执行人类
-              Approve。
-              {detail.session.feature_id && (
-                <a
-                  href={`/?${new URLSearchParams({
-                    tab: "execution",
-                    detail: "overview",
-                    project_id: detail.session.project_id,
-                    feature_id: detail.session.feature_id,
-                    ...(detail.session.task_id
-                      ? { task_id: detail.session.task_id }
-                      : {}),
-                  })}`}
-                >
-                  返回当前工作流
-                </a>
+              该会话用于正式执行或校验。请在对应流程步骤查看模型结论并人工确认。
+              {formalWorkflowHref && (
+                <a href={formalWorkflowHref}>返回当前工作流</a>
               )}
             </p>
           )}

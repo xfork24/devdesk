@@ -7,6 +7,7 @@ type StorageSettings = {
   package_id: string;
   revision: number;
   configured_root: string | null;
+  data_parent: string;
   data_root: string;
   available?: boolean;
   project_roots: { data_root: string; projects: number }[];
@@ -72,17 +73,18 @@ export function DomainStorageSettings({
             }}
           >
             <label>
-              新项目数据目录
+              数据父目录
               <input
                 name="data_root"
                 defaultValue={settings.configured_root ?? ""}
-                placeholder={settings.data_root}
+                placeholder={settings.data_parent}
                 spellCheck={false}
               />
             </label>
             <p className="muted">
-              输入 Host 所在机器上的绝对路径，留空使用 Host 数据目录。
-              新项目的数据写入此处。Host 会核对并接回已移到此处的项目。
+              输入 Host 所在机器上的绝对路径，留空使用 Host 数据父目录。
+              新项目写入该父目录下以领域 ID 命名的子目录。Host
+              会核对并接回该子目录里的项目。
             </p>
             <p>
               {settings.available === false ? "已登记目录" : "当前生效目录"}{" "}

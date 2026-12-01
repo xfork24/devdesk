@@ -1,11 +1,103 @@
 {
   "schema_version": 1,
   "references": {
-    "builtin-tool-codex-native:2": [],
-    "builtin-tool-configuration-catalog:2": [],
+    "builtin-devdesk-delivery-workflow-smoke:1": [
+      {
+        "reference": "builtin-devdesk-workflow-smoke:1",
+        "name": "DevDesk 基础测试流程",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/steps/0/outputs/receipt/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "check",
+          "name": "基础测试"
+        },
+        "step": {
+          "key": "capture",
+          "name": "生成并确认测试回执"
+        },
+        "port": "receipt"
+      }
+    ],
+    "builtin-devdesk-role-administrator:1": [
+      {
+        "reference": "builtin-devdesk-workflow-smoke:1",
+        "name": "DevDesk 基础测试流程",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/orchestrator_role_ref",
+        "kind": "reference"
+      }
+    ],
+    "builtin-devdesk-skill-workflow-smoke:1": [
+      {
+        "reference": "builtin-devdesk-capability-administrator:1",
+        "name": "DevDesk 管理员能力",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      }
+    ],
+    "builtin-devdesk-spec-workflow-smoke:1": [
+      {
+        "reference": "builtin-devdesk-capability-administrator:1",
+        "name": "DevDesk 管理员能力",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/spec_refs/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-delivery-workflow-smoke:1",
+        "name": "DevDesk 基础测试回执",
+        "type": "delivery_type",
+        "version": 1,
+        "scope": "global",
+        "path": "/spec_refs/0",
+        "kind": "reference"
+      }
+    ],
+    "builtin-tool-codex-native:2": [
+      {
+        "reference": "builtin-devdesk-capability-administrator:1",
+        "name": "DevDesk 管理员能力",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      }
+    ],
+    "builtin-tool-configuration-catalog:2": [
+      {
+        "reference": "builtin-devdesk-capability-administrator:1",
+        "name": "DevDesk 管理员能力",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      }
+    ],
     "builtin-tool-configuration-change-apply:2": [],
     "builtin-tool-configuration-change-preview:2": [],
-    "builtin-tool-configuration-read:2": [],
+    "builtin-tool-configuration-read:2": [
+      {
+        "reference": "builtin-devdesk-capability-administrator:1",
+        "name": "DevDesk 管理员能力",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      }
+    ],
     "builtin-tool-configuration-transfer-apply:3": [],
     "builtin-tool-configuration-transfer-cancel:3": [],
     "builtin-tool-configuration-transfer-stage:2": [],
@@ -13,7 +105,25 @@
     "builtin-tool-configuration-usage:2": [],
     "builtin-tool-dsh-native:2": [],
     "builtin-tool-entities-create:1": [],
-    "builtin-tool-materials-capture:2": [],
+    "builtin-tool-materials-capture:2": [
+      {
+        "reference": "builtin-devdesk-workflow-smoke:1",
+        "name": "DevDesk 基础测试流程",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/steps/0/executor/tool_ref",
+        "kind": "step_tool",
+        "stage": {
+          "key": "check",
+          "name": "基础测试"
+        },
+        "step": {
+          "key": "capture",
+          "name": "生成并确认测试回执"
+        }
+      }
+    ],
     "builtin-tool-mcode-native:1": [],
     "builtin-tool-opencode-native:1": [],
     "builtin-tool-pi-native:1": [],
@@ -34,9 +144,29 @@
     "builtin-tool-workflow-execution-inspect:2": [],
     "builtin-tool-workflow-execution-reconcile:3": [],
     "builtin-tool-workflow-execution-stop:3": [],
-    "builtin-tool-workflow-inspect:3": [],
+    "builtin-tool-workflow-inspect:3": [
+      {
+        "reference": "builtin-devdesk-capability-administrator:1",
+        "name": "DevDesk 管理员能力",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      }
+    ],
     "builtin-tool-workflow-materials-import:3": [],
-    "builtin-tool-workflow-outputs-read:3": [],
+    "builtin-tool-workflow-outputs-read:3": [
+      {
+        "reference": "builtin-devdesk-capability-administrator:1",
+        "name": "DevDesk 管理员能力",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/4",
+        "kind": "reference"
+      }
+    ],
     "builtin-tool-workflow-pause:3": [],
     "builtin-tool-workflow-resume:3": [],
     "builtin-tool-workflow-rework-preview:2": [],

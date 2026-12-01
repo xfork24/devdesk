@@ -1,0 +1,82 @@
+import { test, expect } from "../support/kernel";
+
+test("空领域默认提供共享页面，管理员基础流程生成回执并接受人工确认", async ({
+  page,
+  kernel,
+}) => {
+  await page.goto("/");
+  const nav = page.getByRole("navigation", { name: "工作台导航" });
+  await expect(nav.getByRole("button")).toHaveText([
+    "角色讨论",
+    "流程与规范",
+    "角色与代理",
+    "基础组件",
+    "历史记录",
+    "设置",
+  ]);
+  await nav.getByRole("button", { name: "角色讨论", exact: true }).click();
+  await expect(page.getByLabel("Agent", { exact: true })).toHaveValue(
+    "builtin-devdesk-agent-administrator:1",
+  );
+  await expect(page.getByLabel("讨论角色", { exact: true })).toHaveValue(
+    "builtin-devdesk-role-administrator",
+  );
+  await nav.getByRole("button", { name: "角色与代理", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: /DevDesk 管理员/ }).first(),
+  ).toBeVisible();
+
+  await nav.getByRole("button", { name: "流程与规范", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "流程与规范", exact: true }),
+  ).toBeVisible();
+  const workflows = page.getByRole("region", { name: "工作流程管理" });
+  const entry = workflows.getByRole("button", { name: /DevDesk 基础测试流程/ });
+  await expect(entry).toBeVisible();
+  await expect(
+    workflows.getByRole("button", { name: "返回流程列表", exact: true }),
+  ).toHaveCount(0);
+  await page.getByRole("tab", { name: "Standard", exact: true }).click();
+  await expect(
+    page.getByRole("combobox", { name: "查看 Standard", exact: true }),
+  ).toHaveValue("builtin-devdesk-standard-maintenance:1");
+  await page.getByRole("button", { name: "运行基础测试", exact: true }).click();
+  await expect(page).toHaveURL(/smoke_instance=/);
+  const params = new URL(page.url()).searchParams;
+  const project_id = params.get("smoke_project");
+  const id = params.get("smoke_instance");
+  const workflow = page.getByRole("region", { name: "当前工作流" });
+  const stage = workflow.locator(".workflow-stage-toggle");
+  await expect(stage).toContainText("等待人类确认");
+  if ((await stage.getAttribute("aria-expanded")) === "false")
+    await stage.click();
+  const step = workflow.locator(".workflow-step-toggle");
+  await expect(step).toContainText("生成并确认测试回执");
+  if ((await step.getAttribute("aria-expanded")) === "false")
+    await step.click();
+  const confirm = workflow.getByRole("button", {
+    name: "确认此版本结果",
+    exact: true,
+  });
+  await expect(confirm).toBeEnabled();
+  await workflow.getByLabel("确认说明").fill("核对当前基础测试回执");
+  await confirm.click();
+  await expect
+    .poll(() =>
+      kernel.rpc("query.workflow_instance", { project_id, id, view: "status" }),
+    )
+    .toMatchObject({
+      result: {
+        record: { data: { status: "completed" } },
+        runtime: {
+          steps: [
+            { status: "completed", outputs: { receipt: expect.any(String) } },
+          ],
+        },
+      },
+    });
+  await page.reload();
+  await expect(workflow.locator(".workflow-stage-toggle")).toContainText(
+    "已完成",
+  );
+});

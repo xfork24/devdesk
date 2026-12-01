@@ -92,6 +92,10 @@ import { WorkflowInstanceView } from "@devdesk/web-kit";
 | `ProjectSelector` | 当前项目选择与新建 | 领域自己实现，核心从它的下拉框读项目 |
 | `CoreLinks` | 通往基础组件、历史记录、设置、领域管理的导航项 | 领域重复一份 |
 
+领域导航可用 `ActionButton` 的 `nav` 类复用工作台的图标、文字和悬停样式。桌面工作台可拖动侧栏右边缘，或聚焦分隔条后用左右方向键调整宽度。窄屏时导航和项目选择器显示在内容上方。
+
+建议领域工作台将业务入口排在上方，随后依次提供「角色讨论」「流程与规范」「角色与代理」「基础组件」「历史记录」「设置」。前四项是领域工作台约定。领域可按业务调整配置与界面，安装协议未要求这些页面。工作台内的通用页面通过 `useDomain()` 取得请求和项目，复用 Kit 的 `RoleConversation`、`ConfigurationPage`、`AgentCatalog` 和 `CallHistory` 等组件，读取活动领域及当前项目的配置和记录。Workflow 默认显示列表，带 `workflow_id` 的链接打开指定流程。
+
 Web Core 不再探测领域 DOM，不再使用 `MutationObserver`，不再需要知道领域的类名和文案。
 
 **W5 路由。** 核心拥有 `view` 与 `project_id`。领域只能经 `route` 读写其余参数，不直接访问 `location`。

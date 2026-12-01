@@ -170,6 +170,8 @@ try {
   const previous = baselineDir
     ? await extract(baselineDir, await mkdtemp(path.join(temp, "previous-")), false)
     : current;
+  const previousNamespaced = !baselineDir || (await execFile(previous.host, ["--help"], { cwd: temp }))
+    .stdout.includes("Default data parent:");
   await access(path.join(current.web, "sdk/sdk/domain-sdk.d.ts"));
   await access(path.join(current.web, "sdk/kit/kit-main.d.ts"));
   await readFile(path.join(current.web, "sdk/domain-contributions.schema.json"));
@@ -243,7 +245,7 @@ with ZipFile(sys.argv[1]) as original, ZipFile(sys.argv[2], "w", ZIP_DEFLATED) a
     pass.push("Packaged SDK verifies both domains and the ecommerce ZIP renders without the software ZIP");
   }, { dataset: path.join(temp, "ecommerce-data") });
 
-  const original = await withHost(previous.host, current.web, async (client) => {
+  const setupBaseline = async (client, legacyHost) => {
     assert.equal((await client.active()).active, null);
     const permissions = await client.result("query.permission_resources");
     assert.equal(permissions.source.is_builtin, true);
@@ -251,10 +253,23 @@ with ZipFile(sys.argv[1]) as original, ZipFile(sys.argv[2], "w", ZIP_DEFLATED) a
     await client.canRender("core", (page) => page.getByText("GPT-6.2 Sol High").first());
     const state = await client.activate((await client.install(legacy)).digest);
     assert.equal(state.active.version, legacyVersion);
-    await client.rejected(baselineDir ? candidate : incompatible);
-    if (baselineDir) pass.push("Web Core upgrade with previous Host and domain");
+    await client.rejected(legacyHost ? candidate : incompatible);
+    if (legacyHost) pass.push("Web Core upgrade with previous Host and domain");
     return client.native("software", repository, head);
-  }, { legacyHost: Boolean(baselineDir) });
+  };
+  if (!previousNamespaced) {
+    const legacyData = path.join(temp, "legacy-host-data");
+    await withHost(previous.host, current.web, (client) => setupBaseline(client, true),
+      { legacyHost: true, dataset: legacyData });
+    await assert.rejects(
+      execFile(current.host, ["--data", legacyData, "--port", "0"], { cwd: temp, timeout: 10_000 }),
+      /请选择数据父目录/,
+    );
+    pass.push("Legacy flat data is rejected without migration");
+  }
+  const legacyHost = Boolean(baselineDir && previousNamespaced);
+  const original = await withHost(previousNamespaced ? previous.host : current.host, current.web,
+    (client) => setupBaseline(client, legacyHost), { legacyHost });
 
   await withHost(current.host, previous.web, async (client) => {
     assert.equal((await client.active()).active.version, legacyVersion);
@@ -263,7 +278,7 @@ with ZipFile(sys.argv[1]) as original, ZipFile(sys.argv[2], "w", ZIP_DEFLATED) a
     assert.equal(read.domain_submission.entities.test_configuration, original.proof_id);
     await client.activate((await client.install(manuscript)).digest);
     await client.canRender("manuscript.overview", (page) => page.getByLabel("领域处理器"));
-    if (baselineDir) pass.push("Host upgrade with previous Web Core and domain");
+    if (baselineDir) pass.push("Current Host reads namespaced data with previous Web Core and domain");
   });
 
   const upgraded = await withHost(current.host, current.web, async (client) => {
@@ -289,6 +304,8 @@ with ZipFile(sys.argv[1]) as original, ZipFile(sys.argv[2], "w", ZIP_DEFLATED) a
   const external = path.join(temp, "external-domain-data");
   const unmounted = path.join(temp, "unmounted-domain-data");
   const replacement = path.join(temp, "new-domain-data");
+  const replacementRoot = path.join(replacement, "software-development");
+  const unmountedRoot = path.join(unmounted, "software-development");
   const recoveryRepository = "fixture/storage-recovery";
   const saved = await withHost(current.host, current.web, async (client) => {
     const state = await client.active();
@@ -362,14 +379,14 @@ with sqlite3.connect(database) as db:
     await assert.rejects(create(), /domain_storage_unavailable/);
     await assert.rejects(access(external), { code: "ENOENT" });
     await assert.rejects(client.result("domain.storage.configure", {
-      ...scope, expected_revision: settings.revision, data_root: repository,
-    }), /请使用空目录/);
+      ...scope, expected_revision: settings.revision, data_root: path.join(data, "core"),
+    }), /请选择数据父目录/);
     const configured = await client.result("domain.storage.configure", {
       ...scope, expected_revision: settings.revision, data_root: replacement,
     });
     assert.equal(configured.available, true);
     const project = await create();
-    await access(path.join(replacement, "projects", project.id, "engineering.sqlite3"));
+    await access(path.join(replacementRoot, "projects", project.id, "engineering.sqlite3"));
     return project;
   });
 
@@ -381,8 +398,8 @@ with sqlite3.connect(database) as db:
     assert.equal((await client.result("query.workspace", {
       project_id: replacementProject.id, domain_epoch: restored.epoch,
     })).active_project.id, replacementProject.id);
-    const relocated = path.join(replacement, "projects", saved.project.id);
-    await rename(path.join(unmounted, "projects", saved.project.id), relocated);
+    const relocated = path.join(replacementRoot, "projects", saved.project.id);
+    await rename(path.join(unmountedRoot, "projects", saved.project.id), relocated);
     const scope = { epoch: restored.epoch };
     const settings = await client.result("query.domain.storage", scope);
     const configured = await client.result("domain.storage.configure", {
@@ -407,7 +424,7 @@ with sqlite3.connect(database) as db:
   });
 
   const secondDataset = path.join(temp, "second-host-data");
-  const markerPath = path.join(replacement, ".devdesk-domain-storage");
+  const markerPath = path.join(replacementRoot, ".devdesk-domain-storage");
   const previousMarker = await readFile(markerPath, "utf8");
   assert.equal(JSON.parse(previousMarker).host_root, await realpath(data));
   await withHost(current.host, current.web, async (client) => {
@@ -415,16 +432,16 @@ with sqlite3.connect(database) as db:
     const active = await client.activate(installed.digest);
     const scope = { epoch: active.epoch };
     await client.canRender("software-development.engineering-settings", async (page) => {
-      await page.getByLabel("新项目数据目录").fill(replacement);
+      await page.getByLabel("数据父目录").fill(replacement);
       await page.getByRole("button", { name: "保存领域数据目录", exact: true }).click();
       await page.getByText("领域数据目录已保存", { exact: true }).waitFor();
       return page.getByRole("listitem").filter({ hasText: "2 个项目" });
     });
     const configured = await client.result("query.domain.storage", scope);
-    assert.equal(configured.data_root, await realpath(replacement));
+    assert.equal(configured.data_root, await realpath(replacementRoot));
     assert.equal(configured.available, true);
     assert.equal(await readFile(markerPath, "utf8"), previousMarker);
-    assert.deepEqual(configured.project_roots, [{ data_root: await realpath(replacement), projects: 2 }]);
+    assert.deepEqual(configured.project_roots, [{ data_root: await realpath(replacementRoot), projects: 2 }]);
     const directory = await client.result("query.project_directory", { domain_epoch: scope.epoch });
     assert.equal(directory.total_projects, 2);
     for (const project of [saved.project, replacementProject]) {
@@ -438,7 +455,7 @@ with sqlite3.connect(database) as db:
   // Simulate a Host that saved the directory before discovery was supported.
   await execFile("python3", ["-c", `
 import pathlib, sqlite3, sys
-root = pathlib.Path(sys.argv[1])
+root = pathlib.Path(sys.argv[1]) / "core"
 with sqlite3.connect(root / "domain-packages.sqlite3") as registry:
     registry.executescript("DELETE FROM domain_project_storage; DELETE FROM domain_projects;")
 with sqlite3.connect(root / "global.sqlite3") as catalog:
@@ -459,7 +476,7 @@ with sqlite3.connect(root / "global.sqlite3") as catalog:
       const active = await other.active();
       const scope = { epoch: active.epoch };
       const settings = await other.result("query.domain.storage", scope);
-      assert.equal(settings.data_root, await realpath(replacement));
+      assert.equal(settings.data_root, await realpath(replacementRoot));
       assert.equal((await other.result("domain.storage.configure", {
         ...scope, expected_revision: settings.revision, data_root: replacement,
       })).available, true);

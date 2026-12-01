@@ -3,6 +3,7 @@
 import {
   useContext,
   useEffect,
+  useId,
   useState,
   useSyncExternalStore,
   type ReactNode,
@@ -80,6 +81,7 @@ const directoryRead = {
 /** The current project's selection, with room for the page's own create action. */
 export function ProjectSelector({ create }: { create?: ReactNode }) {
   const { project, request } = useDomain();
+  const selectId = useId();
   // The directory is what the selects list; the boundary invalidates it when
   // a project is added, removed or reopened, here or by another client.
   const version = useSyncExternalStore(
@@ -102,19 +104,23 @@ export function ProjectSelector({ create }: { create?: ReactNode }) {
   }, [request, version, project.id]);
   return (
     <div className="project-selector">
-      <span>当前项目</span>
-      <ActionSelect
-        aria-label="当前项目"
-        value={project.id}
-        onChange={(event) => project.select(event.target.value)}
-      >
-        <option value="">{!projects?.length ? "尚无项目" : "选择项目"}</option>
-        {(projects ?? []).map((row) => (
-          <option key={row.id} value={row.id}>
-            {displayText(row.title)}
+      <div className="project-selector-field">
+        <label htmlFor={selectId}>当前项目</label>
+        <ActionSelect
+          id={selectId}
+          value={project.id}
+          onChange={(event) => project.select(event.target.value)}
+        >
+          <option value="">
+            {!projects?.length ? "尚无项目" : "选择项目"}
           </option>
-        ))}
-      </ActionSelect>
+          {(projects ?? []).map((row) => (
+            <option key={row.id} value={row.id}>
+              {displayText(row.title)}
+            </option>
+          ))}
+        </ActionSelect>
+      </div>
       {create}
     </div>
   );

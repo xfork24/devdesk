@@ -1,20 +1,21 @@
 import { useState, type ReactNode } from "react";
+import { ListOrdered, PackageCheck, Settings2 } from "lucide-react";
 import {
   ActionButton,
   ActionForm,
   ActionInput,
-  CoreLinks,
   DomainLayout,
   ProjectSelector,
   useDomain,
 } from "@devdesk/web-sdk";
 import { CONTRIBUTIONS, errorMessage } from "./types";
+import { workbenchTab, workbenchTabs } from "./workbench-navigation";
 
-const navItems: readonly [string, string][] = [
-  [CONTRIBUTIONS.orders, "订单与出库队列"],
-  [CONTRIBUTIONS.fulfillment, "履约工作台"],
-  [CONTRIBUTIONS.settings, "出库设置"],
-];
+const navItems = [
+  [CONTRIBUTIONS.orders, "订单与出库队列", ListOrdered],
+  [CONTRIBUTIONS.fulfillment, "履约工作台", PackageCheck],
+  [CONTRIBUTIONS.settings, "出库设置", Settings2],
+] as const;
 
 function CreateShopAction() {
   const { epoch, project, request } = useDomain();
@@ -72,19 +73,21 @@ function CreateShopAction() {
         onChange={(event) => setTitle(event.target.value)}
         disabled={busy}
       />
-      <ActionButton type="submit" disabled={busy}>
-        创建
-      </ActionButton>
-      <ActionButton
-        type="button"
-        disabled={busy}
-        onClick={() => {
-          setOpen(false);
-          setError("");
-        }}
-      >
-        取消
-      </ActionButton>
+      <div className="eo-actions">
+        <ActionButton className="primary" type="submit" disabled={busy}>
+          创建
+        </ActionButton>
+        <ActionButton
+          type="button"
+          disabled={busy}
+          onClick={() => {
+            setOpen(false);
+            setError("");
+          }}
+        >
+          取消
+        </ActionButton>
+      </div>
       {error && (
         <span className="error" role="alert">
           {error}
@@ -101,43 +104,66 @@ export function OutboundShell({
   children,
 }: {
   active: string;
-  title: string;
-  subtitle: string;
+  title?: string;
+  subtitle?: string;
   children: ReactNode;
 }) {
-  const { navigate, project } = useDomain();
+  const { navigate, project, route } = useDomain();
   const navigation = (
     <>
       <ProjectSelector create={<CreateShopAction />} />
-      <nav className="eo-nav" aria-label="电商出库导航">
-        {navItems.map(([view, label]) => (
+      <nav aria-label="电商出库导航">
+        {navItems.map(([view, label, Icon]) => (
           <ActionButton
             key={view}
             type="button"
-            className={
-              active === view ? "eo-nav-item eo-nav-item-active" : "eo-nav-item"
-            }
+            className="nav"
             aria-current={active === view ? "page" : undefined}
             onClick={() => navigate({ view })}
           >
+            <Icon size={18} aria-hidden="true" />
             {label}
           </ActionButton>
         ))}
       </nav>
-      <CoreLinks />
+      <nav aria-label="工作台导航">
+        {workbenchTabs.map(([tab, label, Icon]) => (
+          <ActionButton
+            key={tab}
+            type="button"
+            className="nav"
+            aria-current={
+              active === CONTRIBUTIONS.workbench &&
+              workbenchTab(route.params.tab) === tab
+                ? "page"
+                : undefined
+            }
+            onClick={() =>
+              navigate({ view: CONTRIBUTIONS.workbench, params: { tab } })
+            }
+          >
+            <Icon size={18} aria-hidden="true" />
+            {label}
+          </ActionButton>
+        ))}
+      </nav>
     </>
   );
 
   return (
     <DomainLayout navigation={navigation}>
       <main className="eo-page">
-        <header className="eo-header">
-          <div>
-            <h1>{title}</h1>
-            <p className="eo-subtitle">{subtitle}</p>
-          </div>
-        </header>
-        {!project.id && active !== CONTRIBUTIONS.settings ? (
+        {title && (
+          <header className="eo-header">
+            <div>
+              <h1>{title}</h1>
+              {subtitle && <p className="eo-subtitle">{subtitle}</p>}
+            </div>
+          </header>
+        )}
+        {!project.id &&
+        (active === CONTRIBUTIONS.orders ||
+          active === CONTRIBUTIONS.fulfillment) ? (
           <section className="eo-banner" aria-label="创建店铺项目引导">
             <h2>尚未选择店铺项目</h2>
             <p className="eo-empty">

@@ -50,7 +50,7 @@ impl WorkOwnerFacts {
                     .project_id()
                     .ok_or_else(|| err("invalid_scope", "领域对象需要项目库"))?;
                 require(
-                    raw["type"] == crate::domain_entities::KIND
+                    crate::domain_entities::live_entity_record(raw)
                         && serde_json::from_value::<Scope>(raw["scope"].clone())
                             .is_ok_and(|scope| scope == Scope::project(&project)),
                     "领域对象不属于此项目",

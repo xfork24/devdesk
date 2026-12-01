@@ -153,6 +153,15 @@
         "owner_relations": {
           "shipment": ["sales_order"]
         }
+      },
+      "ecommerce-outbound.workflow-warehouse-operations:2": {
+        "input": "sales_order",
+        "outputs": {
+          "shipment": "ecommerce-outbound.shipment:1"
+        },
+        "owner_relations": {
+          "shipment": ["sales_order"]
+        }
       }
     }
   },
@@ -247,6 +256,15 @@
     },
     "workflows": {
       "ecommerce-outbound.workflow-logistics-delivery:1": {
+        "input": "shipment",
+        "outputs": {
+          "delivery_receipt": "ecommerce-outbound.delivery-receipt:1"
+        },
+        "owner_relations": {
+          "delivery_receipt": ["shipment"]
+        }
+      },
+      "ecommerce-outbound.workflow-logistics-delivery:2": {
         "input": "shipment",
         "outputs": {
           "delivery_receipt": "ecommerce-outbound.delivery-receipt:1"

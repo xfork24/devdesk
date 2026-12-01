@@ -576,6 +576,8 @@ pub fn compose_configuration_directory(
     }
     let visible = |record: &ConfigurationRecord| {
         record.scope.project_id().is_none_or(&include_project)
+            && (domain_sources.is_empty()
+                || !source_identity(record).starts_with(crate::templates::CORE_WORKBENCH_PREFIX))
             && package_role_identity(record).is_none_or(|role| package_roles.contains(role))
             && (!domain_record(record) || provided.contains(source_identity(record)))
     };

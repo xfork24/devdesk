@@ -46,6 +46,7 @@ enum ProjectOpen {
 }
 pub struct Workspace {
     pub global: Arc<GlobalStore>,
+    pub(super) data_parent: PathBuf,
     domains: std::sync::OnceLock<Result<Arc<domain_packages::DomainPackages>>>,
     codex_auth: codex_auth::CodexAuthentication,
     github: devdesk_engineering_adapters::github::GitHubPullRequests,
@@ -100,8 +101,10 @@ impl Workspace {
     pub(super) fn domain_packages(&self) -> Result<&Arc<domain_packages::DomainPackages>> {
         self.domains
             .get_or_init(|| {
-                let packages =
-                    domain_packages::DomainPackages::open(Path::new(&self.global.root()))?;
+                let packages = domain_packages::DomainPackages::open(
+                    Path::new(&self.global.root()),
+                    &self.data_parent,
+                )?;
                 packages.forget_missing_removed_roots(&self.global)?;
                 Ok(Arc::new(packages))
             })
@@ -288,15 +291,26 @@ impl Workspace {
         e.open_prepared_session(&self.session_resources(), command)
     }
 
-    pub fn open(root: &Path) -> Result<Arc<Self>> {
-        Self::open_with_adapters(
-            root,
-            devdesk_engineering_adapters::execution_adapters(root)?,
+    pub fn open(base: &Path) -> Result<Arc<Self>> {
+        let core = core_data_root(base)?;
+        Self::open_core(
+            &core,
+            core.parent().expect("Core has a data parent"),
+            devdesk_engineering_adapters::execution_adapters(&core)?,
         )
     }
 
+    #[cfg(test)]
     pub fn open_with_adapters(
         root: &Path,
+        adapters: ports::ExecutionAdapters,
+    ) -> Result<Arc<Self>> {
+        Self::open_core(root, root, adapters)
+    }
+
+    fn open_core(
+        root: &Path,
+        data_parent: &Path,
         adapters: ports::ExecutionAdapters,
     ) -> Result<Arc<Self>> {
         let global = Arc::new(GlobalStore::open(root)?);
@@ -323,6 +337,7 @@ impl Workspace {
         workspace_defaults(&configuration)?;
         devdesk_engineering_adapters::register();
         let workspace = Arc::new(Self {
+            data_parent: data_parent.to_owned(),
             codex_auth: codex_auth::CodexAuthentication::new(root)?,
             github: devdesk_engineering_adapters::github::GitHubPullRequests::new(root)?,
             global,
@@ -887,26 +902,14 @@ impl Workspace {
         #[cfg(test)]
         if let Some(epoch) = epoch
             && let Some(Ok(packages)) = self.domains.get()
+            && method == "query.configuration_defaults"
+            && let Some(defaults) = packages
+                .defaults_at(epoch)?
+                .as_ref()
+                .and_then(Value::as_object)
+            && let Some(selection) = value.as_object_mut()
         {
-            if method == "project.create"
-                && let Some(project) = value["id"].as_str()
-                && let Some(digest) = packages.active_digest_for_test()
-            {
-                packages.bind_project(project, &digest)?;
-                self.configuration_sync_epochs.lock().unwrap().clear();
-                if let Ok(engine) = self.project_engine(Some(project)) {
-                    self.sync_configuration(&engine)?;
-                }
-            }
-            if method == "query.configuration_defaults"
-                && let Some(defaults) = packages
-                    .defaults_at(epoch)?
-                    .as_ref()
-                    .and_then(Value::as_object)
-                && let Some(selection) = value.as_object_mut()
-            {
-                selection.extend(defaults.clone());
-            }
+            selection.extend(defaults.clone());
         }
         Ok(value)
     }
@@ -1632,7 +1635,15 @@ impl Workspace {
         if method == "project.create" {
             let command: Command =
                 serde_json::from_value(params).map_err(|e| err("invalid_params", e.to_string()))?;
-            return self.create_project(command, |_| Ok(()));
+            return self.create_project(command, |_project| {
+                #[cfg(test)]
+                if let Some(Ok(packages)) = self.domains.get()
+                    && let Some(digest) = packages.active_digest_for_test()
+                {
+                    packages.bind_project(_project, &digest)?;
+                }
+                Ok(())
+            });
         }
         if method == "project.open" {
             return Err(err(
@@ -2952,31 +2963,14 @@ mod tests {
                 .is_err()
         );
         assert_eq!(read_project(&w, &a)["active_project_id"], a);
-        std::fs::rename(
-            dir.path()
-                .join("projects")
-                .join(&reserved)
-                .join("engineering.sqlite3"),
-            dir.path().join("missing.sqlite3"),
-        )
-        .unwrap();
+        let projects = dir.path().join("core/projects");
+        let missing = projects.join(&reserved).join("engineering.sqlite3");
+        std::fs::rename(&missing, missing.with_file_name("missing.sqlite3")).unwrap();
         assert_eq!(read_project(&w, &a)["active_project_id"], a);
         drop(w);
         assert!(Workspace::open(dir.path()).is_err());
-        assert!(
-            !dir.path()
-                .join("projects")
-                .join(&reserved)
-                .join("engineering.sqlite3")
-                .exists()
-        );
-        assert!(
-            dir.path()
-                .join("projects")
-                .join(&a)
-                .join("engineering.sqlite3")
-                .is_file()
-        );
+        assert!(!missing.exists());
+        assert!(projects.join(&a).join("engineering.sqlite3").is_file());
     }
 }
 
@@ -3513,6 +3507,7 @@ impl Workspace {
         }
         Ok(Arc::new(Self {
             global,
+            data_parent: root.to_owned(),
             domains: Default::default(),
             configuration,
             reset_publication: Mutex::new(()),

@@ -225,7 +225,8 @@ sys.exit(3)
         opened = open_github('github-open-fixture', 'https://github.com/fixture/repository.git')
         assert 'result' in opened, opened
         github_id = opened['result']['id']
-        assert rpc('query.workspace', {'project_id':github_id})['result']['repository_ready'] is False
+        workspace = rpc('query.workspace', {'project_id':github_id})['result']
+        assert workspace['repository_ready'] is False
         deadline = time.monotonic() + 12
         while time.monotonic() < deadline:
             state = rpc('query.repository', {'project_id':github_id})['result']
@@ -249,7 +250,7 @@ sys.exit(3)
         assert op['reason'] != 'reconcile_requested', state
         assert (root/'clones').read_text().splitlines() == ['clone']
         assert not (root/'fetches').exists()
-        preserved = root/'data-interrupted'/'projects'/github_id/'repository'/'preserve-fixture'
+        preserved = Path(workspace['project_data_root']) / 'repository/preserve-fixture'
         assert preserved.read_text() == 'must survive reconciliation'
         child.send_signal(signal.SIGTERM)
         child.communicate(timeout=20)

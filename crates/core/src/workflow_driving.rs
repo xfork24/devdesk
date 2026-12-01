@@ -20,6 +20,9 @@ impl Engine {
             matches!(context.actor(), WorkflowActor::Human),
             "切换根驱动需要真实 Human",
         )?;
+        if let Some(result) = self.replay_sealed_command(&c.command_id, fingerprint)? {
+            return Ok(result);
+        }
         if let Some(r) = self.store.replay_commit(&c.command_id, fingerprint)? {
             return Ok(r.result);
         }
@@ -62,13 +65,49 @@ impl Engine {
             resource: ResourceKey::new("catalog_clock", "configuration"),
             revision: catalog.revision,
         }])?;
+        let mut handoff = None;
         let controller = if selection.mode == "agent" {
-            Some(self.prepare_native_root_controller(
-                &mut commit,
-                &root.record,
-                &root.instance,
-                &catalog,
-            )?)
+            let owner = one(
+                self.store.as_ref(),
+                "controller_owner_source",
+                &json!([root.instance.owner_id, false]).to_string(),
+            )?;
+            commit.witness([version(&owner)])?;
+            if let Some(existing) = owner.value.as_ref().filter(|row| {
+                row["data"]["status"] == "paused"
+                    && row["data"]["root_instance_id"] == root.record.id
+            }) {
+                let row = restored(self, &owner)?;
+                let mut controller: WorkflowController = row.decode()?;
+                require(
+                    controller.owner_id == root.instance.owner_id
+                        && controller.project_id == root.instance.project_id,
+                    "原经理归属不符",
+                )?;
+                let (next, snapshot) = self.prepare_controller_restart(
+                    &mut commit,
+                    &mut controller,
+                    Some((&root.record.id, &root.instance)),
+                    &catalog.state,
+                    &json!({}),
+                )?;
+                handoff = snapshot;
+                let current = ResourceSnapshot {
+                    resource: ResourceKey::new("governance", &row.id),
+                    revision: owner.revision,
+                    value: Some(existing.clone()),
+                };
+                commit.replace_record(&current, row.clone(), json!(next))?;
+                self.prepare_controller_lease(&mut commit, &row.id, &next, true)?;
+                Some(row.id)
+            } else {
+                Some(self.prepare_native_root_controller(
+                    &mut commit,
+                    &root.record,
+                    &root.instance,
+                    &catalog,
+                )?)
+            }
         } else {
             if let Some(id) = previous
                 .as_ref()
@@ -115,7 +154,13 @@ impl Engine {
             commit.insert_record(&row)?;
             row.id
         };
-        commit.finish(fingerprint, json!({"id":id,"driver":data}))
+        let result = json!({"id":id,"driver":data});
+        if let Some((seal, body)) = handoff {
+            let prepared = commit.prepare(fingerprint, result)?;
+            self.seal_command_changes(prepared, seal, &body, root.record.scope.clone())
+        } else {
+            commit.finish(fingerprint, result)
+        }
     }
     pub(crate) fn native_workflow_members(&self, root: &str, cursor: &str) -> Result<Vec<Id>> {
         let key = ResourceKey::new("workflow_members", json!([root, cursor, 16]).to_string());

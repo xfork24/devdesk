@@ -190,7 +190,11 @@ impl ports::SessionResources for SessionResourceAdapter<'_> {
         state: &EngineeringState,
     ) -> Result<Option<String>> {
         match provider {
-            HarnessProvider::Codex => Ok(Some(self.codex_auth.credential_reference()?)),
+            HarnessProvider::Codex => self
+                .codex_auth
+                .credential_reference()
+                .map(Some)
+                .map_err(Error::technical_not_applied),
             HarnessProvider::Dsh
             | HarnessProvider::Pi
             | HarnessProvider::Opencode

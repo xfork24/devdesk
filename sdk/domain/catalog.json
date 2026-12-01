@@ -146,6 +146,7 @@
     "document.revise",
     "domain.activate",
     "domain.deactivate",
+    "domain.entity.delete",
     "domain.entity.put",
     "domain.install",
     "domain.project.create",

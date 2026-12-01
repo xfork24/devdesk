@@ -17,7 +17,7 @@ merge receipts, and pauses for the human decisions required by the workflow.
 
 **English** | [简体中文](README.zh-CN.md)
 
-[Overview](#overview) · [Features in Depth](#features-in-depth) · [Quick Start](#quick-start) · [Deployment](#deployment-options) · [How It Works](#how-it-works) · [Protocol and Agent](#protocol-and-agent) · [Documentation](#documentation)
+[Overview](#overview) · [Features in Depth](#features-in-depth) · [Quick Start](#quick-start) · [Develop a Domain](#develop-a-domain-plugin) · [Deployment](#deployment-options) · [How It Works](#how-it-works) · [Protocol and Agent](#protocol-and-agent) · [Documentation](#documentation)
 
 </div>
 
@@ -35,7 +35,7 @@ can start with an empty dataset and serve non-browser clients over HTTP, JSON-RP
 | Capability | What it does |
 | :--- | :--- |
 | **Workbench host** | One Rust service manages configuration, work items, workflows, agent sessions, permissions and history in SQLite, with artifact contents stored separately. |
-| **Installable domain packages** | Business configuration, runtime handlers and UI ship as a versioned ZIP with per-file SHA-256; install, activate, switch and uninstall at runtime without rebuilding the host. |
+| **Installable domain packages** | Business configuration, runtime handlers and UI ship as versioned ZIPs with per-file SHA-256. The running Host supports batch import, activation, deactivation and package removal. |
 | **Evidence-based delivery** | Steps produce receipts — workspace checkpoints, real test runs, independent review conclusions, remote source and merge revisions — so completion is verified rather than asserted. |
 | **Autonomous agent orchestration** | The software-development package defaults to `agent` dispatch. `manual` and `rust` are also available, and all three share the dependency, permission, acceptance and completion rules. |
 | **Replaceable agent runtime** | Codex, DeepSeek Harness (DSH), Pi, OpenCode, mcode and ZCode run in Docker sandboxes. Role bindings select models, tools, skills and permissions. |
@@ -96,8 +96,9 @@ environment access, and blocks the host from mutating business state directly.
 On install, the Host calculates the ZIP's SHA-256 and validates the manifest, file digests and package
 definitions. Activation is a separate action that advances the epoch shared by all clients. A
 workbench can have one active domain or run in the empty domain. Switching or deactivating a domain
-checks for in-flight workflows and repository operations awaiting reconciliation. Uninstalling a
-package requires the domain's workflows to stop executing and preserves project data and history.
+checks for in-flight workflows and repository operations awaiting reconciliation. In **Domain
+Management**, **卸载** deactivates the domain and keeps the installed ZIP available for reactivation.
+**删除** removes a deactivated package after confirmation and preserves its project data and history.
 
 The root `sdk/domain/` directory produces the **Domain SDK** used to validate and build either
 domain ZIP. Its release combines the Host's capability snapshot with TypeScript declarations
@@ -112,7 +113,13 @@ and installed independently. [Build and runtime dependency diagram](docs/design/
 workbench, so domain pages share the layout, the theme and the session. A contribution declares its
 inputs, its fields and the query that fills it. The SDK gives the page a `DomainContext` with the
 active epoch, current view and helpers for scoped queries, requests and event subscriptions.
-Domains use `@devdesk/web-sdk` for layout and requests and declare the Web Core minor version in `kit` when they use `@devdesk/web-kit`. Asset requests must match the active package digest and epoch.
+Domains use `@devdesk/web-sdk` for layout and requests and declare the Web Core minor version in `kit`
+when they use `@devdesk/web-kit`. Asset requests must match the active package digest and epoch.
+
+The built-in workbenches place business pages above Role Discussion, Processes and Specifications,
+Roles and Agents, Foundations, History and Settings. These pages keep the active domain and project
+scope, so the domain's published roles, skills and tools are visible alongside the available platform
+components. Workflow opens on the list, and a workflow link opens the specified revision.
 
 The software-development package contributes three pages:
 
@@ -208,12 +215,12 @@ and fail if that credential becomes unreadable.
 | Artifacts directory | Documents, structured output and other content | The database stores identity, ownership and digest; contents are verified on read. |
 | Runtime resources | Containers, state directories, Git worktrees, private auth material | Lifecycle is linked to business records, but not by the same transaction. |
 
-Each Host dataset has an exclusive lock. In the domain workbench, **Settings → Data and Runtime**
-can select a separate domain data directory. Different Hosts can use that directory with their own
-settings and credentials. When opening an active domain or saving its storage setting, the Host
-can discover compatible projects by their original IDs and skips projects locked by another Host.
-Changing the directory sets the location for new projects and can reconnect projects already moved
-there. Existing projects keep their recorded locations until reattached.
+The Host uses `./data` as its default data parent. Core stores its databases, credentials and
+shared cache in `data/core/`. Each domain uses a sibling directory named after its ID by default,
+such as `data/software-development/`. Project databases, artifacts and worktrees live in the
+owner's `projects/<project-id>/` directory. **Settings → Data and Runtime** can select a different
+parent for a domain. The Host still appends the domain ID and checks directory ownership. Compatible
+projects can reopen at their recorded paths and keep their original IDs and project locks.
 
 The current production layout is `single-host-domain-packages-v1`, the data profile marker is
 `devdesk-profile-runtime-v2`, and the SQLite baselines are global `25` and project `64`. Versioned
@@ -258,8 +265,10 @@ complete engineering acceptance.
 | Docker-native protocol acceptance | Real installation and container protocol and isolation behavior | Paid model inference and real GitHub delivery |
 | Real engineering acceptance | The delivery process on a named model, repository, credential and machine | Other configurations, other platforms, or every capacity requirement |
 
-Root manager orchestration currently requires Codex. DSH, Pi, OpenCode, mcode and ZCode support
-regular sessions and authorized workflow steps. The target of 100 active frontends is tracked in the
+Codex and DSH support root manager orchestration. Pi, OpenCode, mcode and ZCode support regular
+sessions and authorized workflow steps. [Harness support matrix](docs/design/reference/integrations.md#harness-与模型服务)
+
+The target of 100 active frontends is tracked in the
 [concurrency acceptance contract](docs/plans/single-host-concurrency/ACCEPTANCE.md) and awaits
 formal validation. To upgrade from project schema 63 or older, archive the old data and start 0.6 with a fresh dataset. See the [storage instructions](docs/design/run-binary.md#数据与退出).
 
@@ -284,19 +293,18 @@ fi &&
   "./${host_archive%.tar.gz}/devdesk-host" --data ./data --web-dir "./${web_archive%.tar.gz}"
 ```
 
-Open **<http://127.0.0.1:4317>**. The terminal prints the listening address. On first run you can omit
-`--data` and choose a dataset directory in the Web setup page. To serve API clients alone, omit
-`--web-dir` and pass `--data` to open or initialize the dataset.
+Open **<http://127.0.0.1:4317>**. The terminal prints the listening address. Without `--data` the Host opens or initializes `./data`. Use `--setup` to choose a data parent in the Web setup page. To serve API clients alone, omit `--web-dir`.
 
-On an empty domain the workbench offers the basic components, the global history, settings and
-**domain management**.
+The empty domain includes the DevDesk administrator and the same shared workbench pages. In
+**Processes and Specifications**, run the built-in smoke workflow to generate a receipt and confirm
+it in an isolated project. This workflow runs with the Rust driver and needs no model credentials.
 
 | Artifact | Contents |
 | :--- | :--- |
 | `devdesk-core-host-0.6.0-<target>.tar.gz` | The Rust Host, the core configuration and runtime assets. Supports an empty domain and API-only operation. |
 | `devdesk-core-web-0.6.0.tar.gz` | The Web Core, the shared React layout and UI SDK, and the domain package schemas. |
 | `devdesk-domain-sdk-0.6.0.tar.gz` | Schemas, CLI, Host capability catalog, handler bootstrap, Web types and build configuration. |
-| `ecommerce-outbound-0.1.0.zip` | Order, warehouse and delivery workflows and workbench pages. |
+| `ecommerce-outbound-0.1.7.zip` | Order, warehouse and delivery workflows and workbench pages. |
 | `software-development-0.6.0.zip` | The software-development configuration, the Node.js runtime extension and the domain pages. |
 
 > The `core` in `devdesk-core-host` / `devdesk-core-web` means the **domain-agnostic core
@@ -304,17 +312,16 @@ On an empty domain the workbench offers the basic components, the global history
 
 ### Install the software-development plugin
 
-In a running workbench, open **domain management**, import `software-development-0.6.0.zip`, then
-click **activate**. The domain workbench renders in the same browser session, sharing navigation,
-layout and session with the core workbench. Domain packages can be loaded, switched and uninstalled
-while the Host runs.
-
-Before connecting a repository or running the domain handlers, pull their pinned Node image on the
-Host's Docker engine.
+Before activating the plugin, pull the pinned Worker image on the Host's Docker engine.
 
 ```bash
 docker pull node@sha256:4660b1ca8b28d6d1906fd644abe34b2ed81d15434d26d845ef0aced307cf4b6f
 ```
+
+In the running workbench, open **Domain Management**, import `software-development-0.6.0.zip`,
+then click **Activate**. The file picker accepts multiple ZIPs. When a file is rejected, the
+remaining files are still processed and the import result identifies the failed file. The selected
+domain renders in the same browser session as Web Core.
 
 ### Run a delivery workflow
 
@@ -342,11 +349,23 @@ worker Harnesses. ZCode builds locally from pinned upstream CLI source on first 
 
 ### Run the ecommerce outbound workbench
 
-Import and activate `ecommerce-outbound-0.1.0.zip`, create a shop project by title, then configure
+Import and activate `ecommerce-outbound-0.1.7.zip`, create a shop project by title, then configure
 warehouses, carriers and stock items. Enter an order and start order placement from the queue.
 The resulting sales order starts warehouse operations, and its shipment starts delivery. Use
 the fulfillment workbench to review outputs, supply missing input and confirm the required steps.
 [Ecommerce outbound walkthrough](docs/design/ecommerce-outbound.md)
+
+### Develop a domain plugin
+
+Start with the **Domain SDK** and the matching Host and Web Core releases. Use the SDK CLI to
+initialize a Worker, check its declarations and build a ZIP. Verify the target Host, then import
+and activate the ZIP in a local test dataset. Add a Web contribution with the shared SDK and a
+business catalog of your own Role, Capability, Agent, Workflow, Delivery, Spec and Standard
+definitions as needed. [Domain developer onboarding](docs/onboard/README.md)
+
+Use ecommerce outbound as a reference for project-scoped objects, business tools and workflow
+evidence. Use software development as a reference when the domain needs Git, GitHub and test
+extensions. [Ecommerce plugin](plugins/ecommerce-outbound/README.md) · [Software development plugin](plugins/software-development/README.md)
 
 ### Build from source
 
@@ -361,21 +380,19 @@ checks in CI use **3.13**. See `rust-toolchain.toml`, `.nvmrc`, `.python-version
 arguments at startup. On macOS, configure a stable signing identity for Keychain access before
 building. See [macOS signing and Keychain](docs/crates/devdesk-adapters/signing-and-keychain.md).
 
-Choose the release targets you need.
+Pass one or more release targets in the same command.
 
 ```bash
 ./scripts/release/package.sh host
-./scripts/release/package.sh web
-./scripts/release/package.sh sdk
-./scripts/release/package.sh software-development
-./scripts/release/package.sh ecommerce-outbound
+./scripts/release/package.sh ecommerce-outbound web sdk
+./scripts/release/package.sh software-development ecommerce-outbound
 ```
 
 Output lands in `dist/`, each artifact accompanied by a `.sha256` file. The Host builds on its own,
 without the Node or web build outputs and without the domain sources.
 
-To build a domain outside the repository, extract the Domain SDK and install the domain's UI
-dependencies. [Independent build commands](docs/design/kernel-sdk.md#10-领域包的构建与脚手架)
+The published Domain SDK supports independent builds of either plugin using its own source and
+Web dependencies. [Independent build and verification](docs/onboard/README.md)
 
 The Host defaults to the size-optimized profile. Use `host --profile speed` for normal speed
 optimization, or `host --profile symbols` to keep symbols for diagnostics.
@@ -595,7 +612,8 @@ permissions.
 | :--- | :--- |
 | Understand the system and its layers | [System overview](docs/design/overview.md) · [Layers and dependencies](docs/design/layers.md) · [Core concepts](docs/design/domain-model.md) |
 | Install, run and troubleshoot the Host | [Run guide](docs/design/run-binary.md) |
-| Build a domain package or another client | [Artifact dependency diagram](docs/design/domain-packages.md#构建与运行依赖) · [Kernel SDK](docs/design/kernel-sdk.md) · [Web SDK](docs/design/web-sdk.md) · [RPC reference](docs/design/reference/rpc.md) |
+| Create, build and debug a domain plugin | [Domain developer onboarding](docs/onboard/README.md) · [Artifact dependency diagram](docs/design/domain-packages.md#构建与运行依赖) · [Kernel SDK](docs/design/kernel-sdk.md) · [Web SDK](docs/design/web-sdk.md) |
+| Integrate another client | [RPC and SSE reference](docs/design/reference/rpc.md) · [Tools and interfaces](docs/design/interfaces.md) |
 | Configure agents, roles, models and permissions | [Configuration](docs/design/configuration.md) · [Permissions and credentials](docs/design/security.md) |
 | Prepare a Harness and model connection | [Runtime setup](docs/design/run-binary.md#模型与运行准备) · [Harness and model matrix](docs/design/reference/integrations.md#harness-与模型服务) |
 | Follow a workflow from requirement to delivery | [Workflow](docs/design/workflow.md) · [Agent runtime](docs/design/agent-runtime.md) · [Engineering delivery](docs/design/engineering-delivery.md) |

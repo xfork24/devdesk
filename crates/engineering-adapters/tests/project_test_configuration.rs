@@ -237,7 +237,7 @@ fn software_domain_worker_matches_legacy_test_discovery() {
 
     let temporary = tempfile::tempdir().unwrap();
     devdesk_adapters::seed_factory_configuration(&mut EngineeringState::default());
-    let packages = DomainPackages::open(temporary.path()).unwrap();
+    let packages = DomainPackages::open(temporary.path(), temporary.path()).unwrap();
     let installed = packages.install(SOFTWARE_DOMAIN_FIXTURE).unwrap();
     let digest = installed["digest"].as_str().unwrap();
     let epoch = packages
@@ -424,7 +424,7 @@ fn software_domain_branch_is_frozen_before_git_writes_and_inspected_without_rese
             },
         )
         .unwrap();
-    let packages = DomainPackages::open(root.path()).unwrap();
+    let packages = DomainPackages::open(root.path(), root.path()).unwrap();
     let installed = packages.install(SOFTWARE_DOMAIN_FIXTURE).unwrap();
     let digest = installed["digest"].as_str().unwrap();
     packages

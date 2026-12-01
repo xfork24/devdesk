@@ -426,6 +426,47 @@ impl SqliteStore {
         Ok(())
     }
 }
+/// Resolve the parent selected at Host startup or in Web setup.
+pub fn core_data_root(base: &Path) -> Result<PathBuf> {
+    let base = data_parent(base)?;
+    let core = base.join("core");
+    reject_symlink(&core)?;
+    require(
+        !core
+            .join(".devdesk-domain-storage")
+            .try_exists()
+            .map_err(storage)?,
+        "core 目录已登记为领域数据目录",
+    )?;
+    Ok(core)
+}
+
+fn data_parent(path: &Path) -> Result<PathBuf> {
+    // Check the closest existing ancestor before creating anything under it.
+    let mut existing = path;
+    while !existing.try_exists().map_err(storage)? {
+        existing = existing
+            .parent()
+            .filter(|parent| !parent.as_os_str().is_empty())
+            .unwrap_or_else(|| Path::new("."));
+    }
+    let existing = existing.canonicalize().map_err(storage)?;
+    for ancestor in existing.ancestors() {
+        require(
+            ![
+                ".devdesk-dataset",
+                ".devdesk-domain-storage",
+                "global.sqlite3",
+            ]
+            .iter()
+            .any(|name| ancestor.join(name).exists()),
+            "请选择数据父目录，Core 和各领域各自使用独立子目录",
+        )?;
+    }
+    fs::create_dir_all(path).map_err(storage)?;
+    path.canonicalize().map_err(storage)
+}
+
 fn lock_dataset(path: &Path) -> Result<(PathBuf, File)> {
     fs::create_dir_all(path).map_err(storage)?;
     let root = path.canonicalize().map_err(storage)?;

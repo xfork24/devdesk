@@ -1523,28 +1523,14 @@ fn unsealed_workspace_at_clock(case: PendingWorkspace, clock: &std::sync::atomic
 
 struct RefusedStartup {
     asynchronous: bool,
-    known: bool,
-}
-impl RefusedStartup {
-    fn failure(&self) -> Error {
-        let mut error = err("fixture_start_refused", "fixture: no input submitted");
-        error.execution_failure = Some(ExecutionFailureDisposition {
-            kind: ExecutionFailureKind::Business,
-            effect: if self.known {
-                ExecutionFailureEffect::NotApplied
-            } else {
-                ExecutionFailureEffect::Unknown
-            },
-        });
-        error
-    }
+    error: Error,
 }
 impl ports::Harness for RefusedStartup {
     fn begin_session(&self, _: &ports::SessionStart) -> Result<Option<ports::SessionReceipt>> {
         if self.asynchronous {
             Ok(None)
         } else {
-            Err(self.failure())
+            Err(self.error.clone())
         }
     }
     fn poll_session_start(
@@ -1552,7 +1538,7 @@ impl ports::Harness for RefusedStartup {
         _: &Session,
         _: &RuntimeExecution,
     ) -> Result<Option<ports::SessionReceipt>> {
-        Err(self.failure())
+        Err(self.error.clone())
     }
     fn dispatch_turn(&self, _: &ports::TurnDispatch) -> Result<()> {
         panic!("refused startup must never submit input")
@@ -1575,9 +1561,18 @@ fn startup_not_applied_is_not_misclassified_as_unknown_in_sync_async_or_legacy_r
     for (asynchronous, known) in [(false, true), (true, true), (false, false), (true, false)] {
         let dir = tempfile::tempdir().unwrap();
         let mut e = engine(dir.path());
+        let mut error = err("fixture_start_refused", "fixture: no input submitted");
+        error.execution_failure = Some(ExecutionFailureDisposition {
+            kind: ExecutionFailureKind::Business,
+            effect: if known {
+                ExecutionFailureEffect::NotApplied
+            } else {
+                ExecutionFailureEffect::Unknown
+            },
+        });
         e.harness = Arc::new(RefusedStartup {
             asynchronous,
-            known,
+            error,
         });
         let (role, agent) = research_agent(&e);
         let run = launch(
@@ -1645,6 +1640,53 @@ fn startup_not_applied_is_not_misclassified_as_unknown_in_sync_async_or_legacy_r
                     .any(|r| r.r#type == "workflow_manual_effect_decision")
             );
         }
+    }
+}
+
+#[test]
+fn cancelling_legacy_cache_failure_uses_the_stopped_startup_receipt() {
+    for proven in [true, false] {
+        let dir = tempfile::tempdir().unwrap();
+        let mut e = engine(dir.path());
+        let error = err("storage", "prefix not found");
+        e.harness = Arc::new(RefusedStartup {
+            asynchronous: true,
+            error: if proven {
+                error.with_context("adapter storage", json!({"cause":"StripPrefixError(())"}))
+            } else {
+                error
+            },
+        });
+        let (role, agent) = research_agent(&e);
+        let run = launch(&e, &role, &agent, json!({}));
+        drive(&e, 8);
+        let before = instance(&e, &run["id"]);
+        assert_eq!(before["status"], "needs_reconciliation");
+        command(&e, "workflow.cancel", run["id"].as_str(), json!({})).unwrap();
+        drive(&e, 8);
+        let after = instance(&e, &run["id"]);
+        assert_eq!(
+            after["status"],
+            if proven {
+                "cancelled"
+            } else {
+                "needs_reconciliation"
+            }
+        );
+        if proven {
+            assert_eq!(after["steps"][0]["failure"]["effect"], "not_applied");
+            let fresh = command(&e, "workflow.start", before["owner_id"].as_str(),
+                json!({"workflow_ref":before["workflow_ref"],"role_agent_bindings":before["role_agent_bindings"]})).unwrap();
+            assert_ne!(fresh["id"], run["id"]);
+        }
+        assert!(
+            !e.store
+                .snapshot()
+                .unwrap()
+                .governance
+                .iter()
+                .any(|r| r.r#type == "workflow_manual_effect_decision")
+        );
     }
 }
 
@@ -2672,6 +2714,50 @@ fn cancelling_a_failed_workflow_remains_schedulable_and_allows_a_fresh_run() {
     assert_eq!(instance(&engine, &run["id"])["status"], "cancelled");
     assert!(!engine.store.has_pending_work().unwrap());
     command(&engine, "workflow.start", before["owner_id"].as_str(), json!({"workflow_ref":before["workflow_ref"],"role_agent_bindings":before["role_agent_bindings"]})).unwrap();
+}
+
+#[test]
+fn cancelling_a_legacy_session_preflight_failure_allows_a_fresh_run() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine(dir.path());
+    let (role, agent) = research_agent(&engine);
+    let run = launch(&engine, &role, &agent, json!({}));
+    control_fixture::evaluate(&engine).unwrap();
+    let intent = engine.pending_workflow_intents().unwrap().remove(0);
+    assert_eq!(intent.data["method"], "session.open");
+    engine
+        .observe_workflow_intent(
+            &intent,
+            &Err(err("authentication_required", "provider login required")),
+        )
+        .unwrap();
+    control_fixture::evaluate(&engine).unwrap();
+    let before = instance(&engine, &run["id"]);
+    let step = &before["steps"][0];
+    assert_eq!(before["status"], "needs_reconciliation");
+    assert_eq!(step["failure"]["effect"], "unknown");
+    assert_eq!(step["failure"]["source_ref"], intent.id);
+    assert!(step["session_id"].is_null() && step["turn_id"].is_null());
+
+    command(&engine, "workflow.cancel", run["id"].as_str(), json!({})).unwrap();
+    drop(engine);
+    let engine = crate::engine(dir.path());
+    assert!(engine.store.has_pending_work().unwrap());
+    control_fixture::evaluate(&engine).unwrap();
+    let cancelled = instance(&engine, &run["id"]);
+    assert_eq!(cancelled["status"], "cancelled");
+    assert_eq!(cancelled["steps"][0]["status"], "cancelled");
+    assert_eq!(cancelled["steps"][0]["failure"]["effect"], "not_applied");
+    assert_eq!(cancelled["steps"][0]["failure"]["source_ref"], intent.id);
+    assert!(engine.pending_workflow_intents().unwrap().is_empty());
+    let fresh = command(
+        &engine,
+        "workflow.start",
+        before["owner_id"].as_str(),
+        json!({"workflow_ref":before["workflow_ref"],"role_agent_bindings":before["role_agent_bindings"]}),
+    )
+    .unwrap();
+    assert_ne!(fresh["id"], run["id"]);
 }
 
 #[test]
@@ -7992,6 +8078,18 @@ fn reconciliation_of_a_failed_agent_requires_proof_of_no_business_effect() {
             assert_eq!(actual["failure"]["source_ref"], step["turn_id"]);
         } else {
             assert_eq!(actual["status"], "needs_reconciliation");
+            let view = engine
+                .query("query.workflow_instance", &json!({"id":run["id"]}), 4)
+                .unwrap();
+            let reconciliation = &view["step_reconciliations"][actual["id"].as_str().unwrap()];
+            assert_eq!(reconciliation["status"], "unresolved");
+            assert_eq!(reconciliation["error"]["code"], "needs_reconciliation");
+            command(&engine, "workflow.cancel", run["id"].as_str(), json!({})).unwrap();
+            control_fixture::evaluate(&engine).unwrap();
+            let stopping = instance(&engine, &run["id"]);
+            assert_eq!(stopping["cancel_requested"], true);
+            assert_eq!(stopping["status"], "needs_reconciliation");
+            assert_eq!(stopping["steps"][0]["status"], "needs_reconciliation");
         }
     }
 }

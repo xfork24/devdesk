@@ -16,6 +16,7 @@ export * from "./PermissionProfileHistory";
 export * from "./PermissionResources";
 export * from "./PermissionTargetBinding";
 export * from "./RoleManager";
+export * from "./RoleConversation";
 export * from "./RuntimePreparationStatus";
 export * from "./RuntimeSettings";
 export * from "./SpecLint";
@@ -31,6 +32,7 @@ export * from "./WorkflowSpecifications";
 export * from "./WorkflowStageProgress";
 export * from "./WorkflowStepInput";
 export * from "./WorkflowTaskPreview";
+export * from "./WorkbenchSettings";
 export * from "./useRuntimeRefresh";
 export * from "./configuration-links";
 // The configuration editor's lazily loaded pages are its own; they share names with the

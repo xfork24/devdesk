@@ -63,9 +63,15 @@ impl Engine {
             "workflow.step.rework",
             "workflow.step.reconcile",
             "workflow.execution.reconcile",
+            "workflow.step.human_review",
         ]
         .contains(&method)
         {
+            if method == "workflow.step.human_review"
+                && let Some(result) = self.replay_sealed_command(&c.command_id, fingerprint)?
+            {
+                return Ok(Some(result));
+            }
             if let Some(receipt) = self.store.replay_commit(&c.command_id, fingerprint)? {
                 return Ok(Some(receipt.result));
             }

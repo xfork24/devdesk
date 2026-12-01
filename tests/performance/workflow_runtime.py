@@ -93,7 +93,7 @@ def read_timings(directory, allow_incomplete=False):
     agent_durable = []
     actions = []
     open_execution_state = []
-    for database in (directory / "data/projects").glob("*/engineering.sqlite3"):
+    for database in (directory / "data").rglob("projects/*/engineering.sqlite3"):
         with sqlite3.connect(database.as_uri() + "?mode=ro", uri=True) as db:
             for call_id, body, created in db.execute("SELECT id,data,created_at FROM governance_records WHERE type='controller_tool_call'"):
                 data = json.loads(body)

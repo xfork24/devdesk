@@ -127,7 +127,10 @@ def kernel_domain_errors(root: Path) -> list[str]:
     test_only = test_only_modules(sources)
     domains = sorted(p.name for p in plugins.iterdir() if p.is_dir())
     factory = json.loads((root / 'kernel/core/manifest.json').read_text())
-    retired = [prefix for kind, prefix in BUSINESS_TYPES.items() if not factory['types'].get(kind)]
+    retired = [
+        prefix for kind, prefix in BUSINESS_TYPES.items()
+        if not any(Path(source).name.startswith(prefix) for source in factory['types'].get(kind, []))
+    ]
     alternation = '|'.join(map(re.escape, domains))
     rules = [
         ('references a domain package path',
@@ -135,7 +138,8 @@ def kernel_domain_errors(root: Path) -> list[str]:
         ('names a domain package namespace',
          re.compile(rf'"(?:{alternation})(?:[."])') if domains else None, False),
         ('names the factory directory', re.compile(r'\.\./kernel"|kernel/(?:core|engineering)[/"]'), True),
-        ('names a retired factory identity', re.compile('|'.join(map(re.escape, retired))), False),
+        ('names a retired factory identity',
+         re.compile('|'.join(map(re.escape, retired))) if retired else None, False),
     ]
     loader = (root / FACTORY_BUNDLE_LOADER).resolve()
     errors, covered = [], set()

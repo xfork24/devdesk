@@ -256,9 +256,7 @@ test("Role、Capability 与 Agent 的内容区块和段落间距统一为 10px",
   }
 });
 
-test("配置各 Tab 的共享目录按名称排序并默认选中首个已有条目", async ({
-  page,
-}, info) => {
+test("配置目录按名称排序，Workflow 默认停留在列表", async ({ page }, info) => {
   const tabs = [
     ["components", "model"],
     ["components", "harness"],
@@ -322,13 +320,10 @@ test("配置各 Tab 的共享目录按名称排序并默认选中首个已有条
     }
   }
   await page.goto("/?tab=workflows&config_tab=workflow");
-  await expect(page.getByLabel("流程名称", { exact: true })).not.toHaveValue(
-    "",
-  );
-  await expect(page).toHaveURL(/workflow_id=/);
-  await page.getByRole("button", { name: "返回流程列表", exact: true }).click();
   const workflows = page.locator(".configuration-list button:has(strong)");
-  await expect(workflows.first()).toHaveAttribute("aria-pressed", "true");
+  await expect(workflows.first()).toHaveAttribute("aria-pressed", "false");
+  await expect(page.getByLabel("流程名称", { exact: true })).toHaveCount(0);
+  await expect(page).not.toHaveURL(/workflow_id=/);
   const workflowNames = await workflows.locator("strong").allTextContents();
   expect(workflowNames).toEqual([...workflowNames].sort(names.compare));
 

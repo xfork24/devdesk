@@ -10,17 +10,17 @@ Host、Web Core 和领域 ZIP 独立发行。运行已打包的制品无需 Pyth
 ./devdesk-host --data "/完整路径/DevDesk 数据" --port 4317
 ```
 
-运行 Web 工作台时解压 Web Core，并加上 `--web-dir`。终端会显示连接地址，默认是 `http://127.0.0.1:4317`。通过 Web 首次初始化时，可省略 `--data` 并在页面选择空目录。macOS 使用可访问 Keychain 的签名 Host。见[签名与凭据](../crates/devdesk-adapters/signing-and-keychain.md)。
+运行 Web 工作台时解压 Web Core，并加上 `--web-dir`。终端会显示连接地址，默认是 `http://127.0.0.1:4317`。默认使用启动目录下的 `./data` 作为数据父目录。用 `--data PATH` 指定其他父目录，或用 `--setup` 在 Web 页面选择。macOS 使用可访问 Keychain 的签名 Host。见[签名与凭据](../crates/devdesk-adapters/signing-and-keychain.md)。
 
 ## 领域工作台独立发行
 
-解压与操作系统及 CPU 匹配的 `devdesk-core-host-0.6.0-<target>.tar.gz` 和 `devdesk-core-web-0.6.0.tar.gz`。启动后，在工作台「领域管理」页导入并激活所选领域的 ZIP，例如 `software-development-0.6.0.zip` 或 `ecommerce-outbound-0.1.0.zip`。发行渠道提供的 SHA-256 校验文件可用于核对下载内容。
+解压与操作系统及 CPU 匹配的 `devdesk-core-host-0.6.0-<target>.tar.gz` 和 `devdesk-core-web-0.6.0.tar.gz`。启动后，在工作台「领域管理」页导入并激活所选领域的 ZIP，例如 `software-development-0.6.0.zip` 或 `ecommerce-outbound-0.1.7.zip`。发行渠道提供的 SHA-256 校验文件可用于核对下载内容。
 
 ```bash
 ./devdesk-host --data /path/to/new-dataset --web-dir /path/to/devdesk-core-web-0.6.0
 ```
 
-空领域工作台提供核心配置、历史记录和设置。Git 查询通过核心 RPC 提供。领域包支持运行时导入、激活和卸载。切换更新所有客户端的活动代次，并检查在途工作流和待核对的仓库操作。只要该领域没有正在执行的工作流，即可卸载。同一领域的不同版本共享项目目录和历史，打开同一 GitHub 仓库及主分支会复用已有项目。运行领域处理器需要可用的 Docker 及下文的固定 Node 镜像。
+空领域工作台提供管理员讨论、流程与规范、角色与代理、基础组件、历史记录和设置。可从「流程与规范」运行内置基础测试。领域管理支持批量导入 ZIP，激活、卸载和删除分别操作。卸载保留安装包，删除保留项目数据。切换更新所有客户端的活动代次，并检查在途工作流和待核对的仓库操作。同一领域的不同版本共享项目目录和历史，打开同一 GitHub 仓库及主分支会复用已有项目。激活带处理器的包之前，在 Host 的 Docker Engine 准备 `GET /capabilities` 中的 `worker.image`。 [领域开发者上手指南](../onboard/README.md#用本地-host-安装和验证)
 
 打开数据集时，如果原活动领域设置的数据目录找不到，Host 会进入空领域。可以在「领域管理」导入并激活该包，再到领域工作台的「设置 → 数据与运行」指定并验证可用目录。若原项目数据库已移到所选目录，Host 会核对项目 ID 和仓库归属，修复当前 Git 工作树路径，并按原项目 ID 打开。保留原项目数据库的目录继续承担该项目的存储。
 
@@ -61,9 +61,9 @@ Host 可以独立服务 API 客户端。搭建领域 Web 工作台时再部署 W
 
 ## 数据与退出
 
-同一数据集只能由一个 Host 管理。生产数据标记为 `devdesk-profile-runtime-v2`，全局布局为 `single-host-domain-packages-v1`，数据库基线为 global 25 / project 64。切换到 0.6 前，归档 v63 及更旧的项目库和全局讨论库，使用空路径初始化新数据集。兼容的 v64 数据集若仍使用 global 24，可单独离线升级全局库。
+Core 使用父目录下的 `core/`，领域默认使用同一父目录下以领域 ID 命名的子目录。Core 数据目录只能由一个 Host 管理。旧版平铺目录应单独归档，启动时使用新的数据父目录。生产数据标记为 `devdesk-profile-runtime-v2`，全局布局为 `single-host-domain-packages-v1`，数据库基线为 global 25 / project 64。切换到 0.6 前，归档 v63 及更旧的项目库和全局讨论库，使用空路径初始化新数据集。兼容的 v64 数据集若仍使用 global 24，可单独离线升级全局库。
 
-停止该数据集的 Host 后，可以执行显式维护命令。
+停止该数据集的 Host 后，可以执行显式维护命令。`--data` 仍指向父目录。
 
 ```sh
 devdesk-host storage upgrade-global --data /path/to/data

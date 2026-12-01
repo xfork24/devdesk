@@ -1,29 +1,4 @@
 /* Ecommerce Outbound domain styles. Every class selector carries the declared eo- prefix. */
-.eo-nav {
-  display: flex;
-  flex-direction: column;
-  gap: var(--devdesk-space-2);
-}
-
-.eo-nav-item {
-  width: 100%;
-  text-align: left;
-  padding: var(--devdesk-space-3) var(--devdesk-space-5);
-  border: 1px solid transparent;
-  border-radius: var(--devdesk-radius-m);
-  background: transparent;
-  color: var(--devdesk-text);
-  font-size: var(--devdesk-font-l);
-  cursor: pointer;
-}
-
-.eo-nav-item-active {
-  background: var(--devdesk-accent-soft);
-  border-color: var(--devdesk-accent);
-  color: var(--devdesk-accent-strong);
-  font-weight: 600;
-}
-
 .eo-page {
   display: flex;
   flex-direction: column;
@@ -195,8 +170,65 @@
 }
 
 .eo-project-create {
+  width: 100%;
   display: flex;
+  flex-direction: column;
   gap: var(--devdesk-space-3);
-  align-items: center;
+}
+
+.eo-resource-tabs {
+  flex-direction: row;
   flex-wrap: wrap;
+  gap: var(--devdesk-space-4);
+}
+
+.eo-resource-tabs [aria-selected="true"] {
+  background: var(--devdesk-accent-soft);
+  border-color: var(--devdesk-accent);
+  color: var(--devdesk-accent-strong);
+}
+
+.eo-resource-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--devdesk-border-soft);
+  border-radius: var(--devdesk-radius-m);
+}
+
+.eo-resource-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--devdesk-space-4);
+  padding: var(--devdesk-space-4) var(--devdesk-space-5);
+}
+
+.eo-resource-row + .eo-resource-row {
+  border-top: 1px solid var(--devdesk-border-soft);
+}
+
+.eo-resource-row[data-recovery="true"] {
+  background: var(--devdesk-accent-soft);
+}
+
+.eo-resource-summary {
+  display: grid;
+  gap: var(--devdesk-space-1);
+  overflow-wrap: anywhere;
+}
+
+.eo-resource-editor,
+.eo-resource-fields {
+  border: 1px solid var(--devdesk-border-soft);
+  border-radius: var(--devdesk-radius-m);
+  padding: var(--devdesk-space-5);
+  min-width: 0;
+  margin: 0;
+}
+
+.eo-resource-fields-row {
+  align-items: end;
+  margin-bottom: var(--devdesk-space-5);
 }

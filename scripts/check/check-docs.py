@@ -60,6 +60,7 @@ def current_documents() -> list[Path]:
         ROOT / 'README.md', ROOT / 'README.zh-CN.md', ROOT / 'AGENT.md',
         *sorted((ROOT / 'docs').glob('*.md')),
         *sorted((ROOT / 'docs/design').rglob('*.md')),
+        *sorted((ROOT / 'docs/onboard').rglob('*.md')),
         *sorted((ROOT / 'docs/crates').rglob('*.md')),
         *sorted((ROOT / 'docs/benchmarks').glob('*.md')),
         *(ROOT / path for path in (

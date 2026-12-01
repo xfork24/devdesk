@@ -1,10 +1,9 @@
-import { type Row, displayText } from "@devdesk/web-sdk";
-
-import { MarkdownPreview } from "@devdesk/web-kit";
-
-import { RawJsonLink } from "@devdesk/web-kit";
-import { ReportBody } from "@devdesk/web-kit";
-import { AgentTaskView } from "@devdesk/web-kit";
+import { displayText } from "../sdk/display-text";
+import type { Row } from "../sdk/rpc-types";
+import { ReportBody } from "./DeliveryContent";
+import { MarkdownPreview } from "./configuration-ui";
+import { AgentTaskView } from "./WorkflowTaskPreview";
+import { RawJsonLink } from "./reading";
 
 const kindNames: Record<string, string> = {
   user: "用户请求",
@@ -57,7 +56,7 @@ export function ConversationContent({
     />
   );
   return (
-    <article className={`sd-conversation-message ${event.kind}`}>
+    <article className={`conversation-message ${event.kind}`}>
       <header>
         <strong>{displayText(kindNames[event.kind] || event.kind)}</strong>
         {event.time && (
@@ -71,7 +70,7 @@ export function ConversationContent({
         )}
       </header>
       <div
-        className="sd-conversation-message-content"
+        className="conversation-message-content"
         role="group"
         aria-label="消息内容"
       >

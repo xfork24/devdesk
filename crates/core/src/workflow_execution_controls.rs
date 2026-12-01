@@ -137,13 +137,45 @@ impl WorkflowCommit<'_> {
         let execution = &resources.execution;
         let active = self.execution_active(resources)?;
         let mut next = execution.clone();
-        if !active
-            && execution.status != StepExecutionStatus::NeedsReconciliation
-            && !execution
+        let needs_proof = execution.status == StepExecutionStatus::NeedsReconciliation
+            || execution
                 .failure
                 .as_ref()
-                .is_some_and(|f| f.effect == ExecutionFailureEffect::Unknown)
-        {
+                .is_some_and(|f| f.effect == ExecutionFailureEffect::Unknown);
+        let mut can_cancel = !active && !needs_proof;
+        // Older pre-admission failures can be marked unknown despite the original intent proving no effect.
+        if !active && needs_proof {
+            let reconciliation = one(
+                self.engine.store.as_ref(),
+                "workflow_reconciliation_active",
+                &execution.id,
+            )?;
+            self.witness([version(&reconciliation)])?;
+            if reconciliation.value.is_none() {
+                if let Some((_, proof)) = self.engine.unadmitted_workflow_operation(resources)? {
+                    self.witness(proof.versions().iter().cloned())?;
+                    if let Some(failure) = next.failure.as_mut() {
+                        failure.effect = ExecutionFailureEffect::NotApplied;
+                    }
+                    can_cancel = true;
+                } else if let Some((error, source, proof)) =
+                    self.engine.unapplied_workflow_agent_start(resources)?
+                {
+                    self.witness(proof.versions().iter().cloned())?;
+                    next.reason = error.message.clone();
+                    next.failure = Some(WorkflowFailure::from_error(
+                        &error,
+                        source,
+                        ExecutionFailureKind::Technical,
+                    ));
+                    can_cancel = true;
+                }
+                if can_cancel && let Some(context) = next.runtime_context.as_object_mut() {
+                    context.remove("reconciliation_request_id");
+                }
+            }
+        }
+        if can_cancel {
             next.status = StepExecutionStatus::Cancelled;
             next.finished = Some(now());
             self.step(resources, &mut next)?;
@@ -206,6 +238,9 @@ impl Engine {
         }
         let reason = c.payload["reason"].as_str().unwrap_or(method);
         let next = match method {
+            "workflow.step.human_review" => {
+                return self.submit_workflow_human_review(commit, &root, &resources, fingerprint);
+            }
             "workflow.execution.stop" => commit.stop_execution(&resources, reason)?,
             "workflow.step.input" => {
                 let step = resources
@@ -424,5 +459,120 @@ impl Engine {
             result["material_input_ref"] = json!(reference.reference());
         }
         commit.finish(fingerprint, result)
+    }
+
+    fn submit_workflow_human_review(
+        &self,
+        mut commit: WorkflowCommit<'_>,
+        root: &WorkflowHeaderFacts,
+        resources: &WorkflowResources,
+        fingerprint: &str,
+    ) -> Result<Value> {
+        let original = &resources.execution;
+        let payload = &commit.command.payload;
+        require(
+            matches!(commit.context.actor(), WorkflowActor::Human)
+                && payload["execution_id"] == original.id
+                && payload["input_digest"] == original.input_digest
+                && payload["plan_revision_id"] == root.instance.active_plan_revision_id
+                && payload["control_version"] == root.instance.control_version
+                && payload["expected_step_revision"] == resources.step.revision,
+            "人工审核必须绑定原流程、步骤、输入和版本",
+        )?;
+        let step = root
+            .instance
+            .plan
+            .document
+            .steps
+            .iter()
+            .find(|step| step.key == original.step)
+            .ok_or_else(|| err("storage", "原审核步骤定义缺失"))?;
+        let binding = one(
+            self.store.as_ref(),
+            "governance",
+            &crate::domain_entities::workflow_binding_key(&root.record.id),
+        )?;
+        require(
+            binding.value.is_some()
+                && root.instance.plan.document.delivery_policy.is_none()
+                && matches!(step.executor, StepExecutor::Agent { .. })
+                && step.confirmation == ConfirmationPolicy::Human
+                && step.access.workspace_input.is_none()
+                && !step.outputs.is_empty()
+                && matches!(
+                    original.status,
+                    StepExecutionStatus::Failed | StepExecutionStatus::NeedsReconciliation
+                ),
+            "仅业务领域中等待人工确认的审核步骤可以接收人工结论",
+        )?;
+        let pending = one(
+            self.store.as_ref(),
+            "workflow_reconciliation_active",
+            &original.id,
+        )?;
+        require(pending.value.is_none(), "请等待原执行核对完成")?;
+        let (source, reads) = self
+            .unadmitted_workflow_operation(resources)?
+            .ok_or_else(|| {
+                err(
+                    "needs_reconciliation",
+                    "缺少原审核未启动的依据，请先核对原执行",
+                )
+            })?;
+        commit.witness([version(&binding), version(&pending)])?;
+        commit.witness(reads.versions().iter().cloned())?;
+        let evidence = text(payload, "evidence")?;
+        require(evidence.chars().count() <= 4096, "人工审核依据超过内容预算")?;
+        let decision = commit.new_record(
+            record(
+                "workflow_human_review",
+                original.id.clone(),
+                root.record.scope.clone(),
+                "提交人工审核".into(),
+                1,
+                None,
+                json!({"actor":commit.context.actor(),"instance_id":root.record.id,
+                    "execution_id":original.id,"input_digest":original.input_digest,
+                    "plan_revision_id":original.plan_revision_id,
+                    "failed_intent_id":source,"evidence":evidence}),
+                true,
+            ),
+            "workflow-human-review",
+        )?;
+        let mut next = original.clone();
+        next.failure = None;
+        if let Some(context) = next.runtime_context.as_object_mut() {
+            context.remove("reconciliation_request_id");
+        }
+        let files = self.prepare_native_outputs(
+            &mut commit,
+            resources,
+            &mut next,
+            &json!({"status":"completed","summary":evidence,"outputs":payload["outputs"]}),
+            &crate::workflow_outputs::WorkflowOutputProof::HumanReview {
+                decision_id: decision,
+            },
+            now(),
+        )?;
+        commit.step(resources, &mut next)?;
+        if root.instance.status != StepExecutionStatus::Running {
+            let mut header = root.instance.as_ref().clone();
+            header.status = StepExecutionStatus::Running;
+            commit.header(root, &header)?;
+        }
+        commit.decision(root, Some(original), "human_review", &evidence)?;
+        let prepared =
+            commit.prepare(fingerprint, json!({"id":root.record.id,"execution":next}))?;
+        let borrowed = files
+            .iter()
+            .map(|(seal, body)| (seal.clone(), body.as_str()))
+            .collect::<Vec<_>>();
+        if borrowed.is_empty() {
+            self.store
+                .commit_changes(&prepared)
+                .map(|receipt| receipt.result)
+        } else {
+            self.seal_command_batch_changes(prepared, &borrowed, root.record.scope.clone())
+        }
     }
 }

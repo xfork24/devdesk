@@ -58,7 +58,7 @@ impl CodexCache {
         )
     }
 
-    pub(crate) fn prepare(&self, home: &Path, account: &str) -> Result<()> {
+    pub(crate) fn prepare(&self, home: &Path, account: &str, version: &str) -> Result<()> {
         let _guard = self.gate.lock().map_err(storage)?;
         let (state, index_file) = session_cache_paths(home)?;
         let objects = self.objects()?;
@@ -89,7 +89,7 @@ impl CodexCache {
         }
         remove_cached_file(&index_file)?;
         self.prepare_remote(home, account)?;
-        self.prepare_models(home, account)
+        self.prepare_models(home, account, version)
     }
 
     fn prepare_remote(&self, home: &Path, account: &str) -> Result<()> {
@@ -234,15 +234,12 @@ impl CodexCache {
         remove_cached_file(&local)
     }
 
-    fn prepare_models(&self, home: &Path, account: &str) -> Result<()> {
+    fn prepare_models(&self, home: &Path, account: &str, version: &str) -> Result<()> {
         let local = cache_subdir(home, MODEL_FILE)?;
         if local.exists() {
             return Ok(());
         }
-        let Some(version) = self.session_version(home, account)? else {
-            return Ok(());
-        };
-        let directory = self.models(account, &version)?;
+        let directory = self.models(account, version)?;
         let candidates = entries(&directory)?
             .into_iter()
             .filter_map(|entry| {
@@ -268,54 +265,6 @@ impl CodexCache {
             )?;
         }
         Ok(())
-    }
-
-    fn session_version(&self, home: &Path, account: &str) -> Result<Option<String>> {
-        if !self.model_account(account)?.is_dir() {
-            return Ok(None);
-        }
-        let relative = home.strip_prefix(&self.data).map_err(storage)?;
-        let components = relative
-            .iter()
-            .filter_map(|part| part.to_str())
-            .collect::<Vec<_>>();
-        let (root, session) = match components.as_slice() {
-            [
-                "projects",
-                project,
-                "execution",
-                "sessions",
-                session,
-                "state",
-                "codex",
-            ] => (SqliteStore::project_path(&self.data, project)?, *session),
-            [
-                "conversations",
-                "global",
-                "execution",
-                "sessions",
-                session,
-                "state",
-                "codex",
-            ] => (SqliteStore::global_discussion_path(&self.data)?, *session),
-            _ => return Ok(None),
-        };
-        let db = cache_subdir(&root, "engineering.sqlite3")?;
-        if !db.is_file() {
-            return Ok(None);
-        }
-        let connection = connection_pool::ManagedConnection::read_only(&db)?;
-        use rusqlite::OptionalExtension;
-        connection
-            .query_row(
-                "SELECT json_extract(runtime_binding,'$.installation.key.version') FROM sessions
-             WHERE id=?1 AND json_extract(runtime_binding,'$.credential_ref')=?2",
-                [session, account],
-                |row| row.get::<_, Option<String>>(0),
-            )
-            .optional()
-            .map(Option::flatten)
-            .map_err(storage)
     }
 }
 
@@ -496,14 +445,14 @@ mod tests {
         }
         assert_eq!(entries(&cache.objects().unwrap()).unwrap().len(), 2);
         assert!(private.exists());
-        cache.prepare(&first, &account).unwrap();
+        cache.prepare(&first, &account, "0.167.0").unwrap();
         let package = first
             .parent()
             .unwrap()
             .join("runtime/node/node_modules/pkg/index.js");
         assert_eq!(fs::read(&package).unwrap(), b"package");
         fs::write(&package, b"edited privately").unwrap();
-        cache.prepare(&second, &account).unwrap();
+        cache.prepare(&second, &account, "0.167.0").unwrap();
         assert_eq!(
             fs::read(
                 second
@@ -539,7 +488,7 @@ mod tests {
         cache.retire(&home, &account).unwrap();
         assert_eq!(object.metadata().unwrap().nlink(), 1);
         assert!(!file.exists());
-        cache.prepare(&home, &account).unwrap();
+        cache.prepare(&home, &account, "0.167.0").unwrap();
         assert_eq!(fs::read(&file).unwrap(), content);
         assert_ne!(
             file.metadata().unwrap().ino(),
@@ -551,28 +500,15 @@ mod tests {
     fn models_keep_latest_bytes_and_load_only_for_the_frozen_account_and_version() {
         let dir = tempfile::tempdir().unwrap();
         let data = dir.path().canonicalize().unwrap();
-        let cache = CodexCache::new(&data);
+        let cache = CodexCache::new(&data.join("core"));
         let account = format!("codex:{}", "a".repeat(64));
         let other = format!("codex:{}", "b".repeat(64));
-        let project = data.join("projects").join(id());
-        fs::create_dir_all(&project).unwrap();
-        let db = Connection::open(project.join("engineering.sqlite3")).unwrap();
-        db.execute_batch(
-            "CREATE TABLE sessions(id TEXT PRIMARY KEY, runtime_binding TEXT NOT NULL)",
-        )
-        .unwrap();
-        let session = |account: &str, version: &str| {
-            let id = id();
-            let binding =
-                json!({"installation":{"key":{"version":version}},"credential_ref":account});
-            db.execute(
-                "INSERT INTO sessions VALUES (?1,?2)",
-                [&id, &binding.to_string()],
-            )
-            .unwrap();
+        // A domain project can live beside the core or in a different data parent.
+        let project = data.join("ecommerce-outbound/projects").join(id());
+        let session = || {
             let home = project
                 .join("execution/sessions")
-                .join(id)
+                .join(id())
                 .join("state/codex");
             fs::create_dir_all(&home).unwrap();
             home
@@ -580,8 +516,8 @@ mod tests {
         let body = |version: &str, fetched: &str, etag: &str| {
             json!({"client_version":version,"identity":"opaque","fetched_at":fetched,"etag":etag,"models":[{}]}).to_string()
         };
-        let a = session(&account, "0.167.0");
-        let b = session(&account, "0.167.0");
+        let a = session();
+        let b = session();
         let newest = body("0.167.0", "2026-11-22T10:00:00Z", "latest");
         put(&a.join(MODEL_FILE), &newest);
         cache.retire(&a, &account).unwrap();
@@ -592,14 +528,18 @@ mod tests {
         cache.retire(&b, &account).unwrap();
         assert!(!a.join(MODEL_FILE).exists() && !b.join(MODEL_FILE).exists());
 
-        let different_account = session(&other, "0.167.0");
-        let different_version = session(&account, "0.168.0");
-        cache.prepare(&different_account, &other).unwrap();
-        cache.prepare(&different_version, &account).unwrap();
+        let different_account = session();
+        let different_version = session();
+        cache
+            .prepare(&different_account, &other, "0.167.0")
+            .unwrap();
+        cache
+            .prepare(&different_version, &account, "0.168.0")
+            .unwrap();
         assert!(!different_account.join(MODEL_FILE).exists());
         assert!(!different_version.join(MODEL_FILE).exists());
 
-        cache.prepare(&a, &account).unwrap();
+        cache.prepare(&a, &account, "0.167.0").unwrap();
         assert_eq!(fs::read_to_string(a.join(MODEL_FILE)).unwrap(), newest);
     }
 
@@ -622,9 +562,9 @@ mod tests {
             .unwrap();
         cache.retire(&a, &account).unwrap();
         cache.retire(&b, &account).unwrap();
-        cache.prepare(&b, &other).unwrap();
+        cache.prepare(&b, &other, "0.167.0").unwrap();
         assert!(!b.join(relative).exists());
-        cache.prepare(&a, &account).unwrap();
+        cache.prepare(&a, &account, "0.167.0").unwrap();
         assert_eq!(fs::read(a.join(relative)).unwrap(), b"newest");
     }
 }

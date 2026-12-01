@@ -1,8 +1,8 @@
 //! Domain-owned object data is scoped to its project across package versions.
 use crate::{
     concurrency::*,
-    governance::record,
-    platform_facts::one,
+    governance::{record, update_record},
+    platform_facts::{one, restored},
     workflow_commits::WorkflowCommit,
     workflow_resources::{WorkflowResources, version},
     *,
@@ -267,6 +267,9 @@ impl Engine {
         }
         let type_ref = text(&command.payload, "type_ref")?;
         let previous = extract(&row, &project)?;
+        if row.value.is_some() && previous.is_none() {
+            return Err(err("not_found", "领域对象已删除"));
+        }
         require(
             previous
                 .as_ref()
@@ -304,6 +307,90 @@ impl Engine {
                     value: stored.to_storage(),
                 }],
                 result: entity,
+                time: now() as i64,
+            })
+            .map(|receipt| receipt.result)
+    }
+
+    pub fn delete_domain_entity(
+        &self,
+        digest: &str,
+        command: &Command,
+        context: &InvocationContext,
+    ) -> Result<Value> {
+        let project = self.domain_entity_project()?;
+        context.require_project(&project)?;
+        require(
+            matches!(context.actor(), WorkflowActor::Human),
+            "领域对象删除需要人类会话",
+        )?;
+        let id = command
+            .target
+            .as_deref()
+            .ok_or_else(|| err("invalid_params", "领域对象缺少 ID"))?;
+        let receipt_id = format!(
+            "domain-entity:{}",
+            configuration_hash(&(digest, &project, &command.command_id))
+        );
+        let fingerprint = configuration_hash(&("delete", digest, &project, command, context));
+        if let Some(receipt) = self.store.replay_commit(&receipt_id, &fingerprint)? {
+            return Ok(receipt.result);
+        }
+        let live = one(self.store.as_ref(), "project_live", &project)?;
+        require(live.revision == 1, "历史项目只读")?;
+        let key = domain_entity_key(&project, id);
+        let row = one(self.store.as_ref(), "governance", &key)?;
+        let entity =
+            extract(&row, &project)?.ok_or_else(|| err("not_found", "领域对象不存在或已删除"))?;
+        if command.expected_revision != Some(row.revision) {
+            return Err(err("revision_conflict", "领域对象修订已变化"));
+        }
+        require(
+            entity.get("origin").is_none(),
+            "工作流提交的领域产物不可删除",
+        )?;
+        let workflows = one(self.store.as_ref(), "workflows_for_owner", id)?;
+        if workflows.revision != 0 {
+            return Err(err(
+                "domain_entity_in_use",
+                "该对象已有工作流记录，无法删除",
+            ));
+        }
+        let references = one(
+            self.store.as_ref(),
+            "domain_entity_referenced",
+            &json!([project, id]).to_string(),
+        )?;
+        if references.revision != 0 {
+            return Err(err(
+                "domain_entity_in_use",
+                "该对象仍被其他领域对象引用，请先解除关联",
+            ));
+        }
+
+        // Keep the governance identity and advance its version without retaining live payload.
+        let mut deleted = restored(self, &row)?;
+        update_record(&mut deleted, json!({"digest":digest,"deleted":true}));
+        deleted.immutable = true;
+        let revision = deleted.revision;
+        self.store
+            .commit_changes(&PreparedChangeSet {
+                command_id: receipt_id,
+                fingerprint,
+                read_set: ReadSet::new(
+                    [
+                        version(&row),
+                        version(&live),
+                        version(&workflows),
+                        version(&references),
+                    ]
+                    .into(),
+                )?,
+                changes: vec![ResourceChange {
+                    resource: row.resource,
+                    value: deleted.to_storage(),
+                }],
+                result: json!({"id":id,"revision":revision,"deleted":true}),
                 time: now() as i64,
             })
             .map(|receipt| receipt.result)
@@ -792,10 +879,17 @@ pub(crate) fn extract(row: &ResourceSnapshot, project: &str) -> Result<Option<Va
         record.r#type == KIND && record.scope == Scope::project(project),
         "领域对象不属于当前项目",
     )?;
+    if record.data["deleted"] == true {
+        return Ok(None);
+    }
     let payload = record.data["payload"]
         .as_str()
         .ok_or_else(|| err("storage", "领域对象数据缺失"))?;
     read_payload(payload, project, row.revision).map(Some)
+}
+
+pub(crate) fn live_entity_record(raw: &Value) -> bool {
+    raw["type"] == KIND && raw["data"]["deleted"] != true
 }
 
 fn read_payload(payload: &str, project: &str, revision: u64) -> Result<Value> {

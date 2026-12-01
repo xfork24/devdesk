@@ -19,7 +19,8 @@ if (!output || process.platform !== 'linux') throw new Error('Linux and --output
 const binary = path.resolve(option('--binary', 'target/debug/devdesk-host'));
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'devdesk-linux-credentials-'));
 const dataset = path.join(root, 'data');
-const service = 'devdesk.' + createHash('sha256').update(dataset).digest('hex');
+const core = path.join(dataset, 'core');
+const service = 'devdesk.' + createHash('sha256').update(core).digest('hex');
 const secrets = [randomBytes(24).toString('hex'), randomBytes(24).toString('hex')];
 const references = [];
 const providerReferences = new Map();
@@ -129,8 +130,8 @@ try {
   check((await rpc('credentials.status', { model_provider: 'ollama' })).auth_kind === 'none', 'ollama_needs_no_key');
   const storage = await page.evaluate(() => JSON.stringify([Object.entries(localStorage), Object.entries(sessionStorage)]));
   check(!secrets.some(secret => storage.includes(secret)), 'browser_storage_contains_no_secret');
-  for (const name of fs.readdirSync(dataset).filter(name => name.startsWith('global.sqlite3'))) {
-    const bytes = fs.readFileSync(path.join(dataset, name));
+  for (const name of fs.readdirSync(core).filter(name => name.startsWith('global.sqlite3'))) {
+    const bytes = fs.readFileSync(path.join(core, name));
     check(!secrets.some(secret => bytes.includes(secret)), 'sqlite_contains_no_secret');
   }
   await stop();
@@ -152,7 +153,7 @@ try {
   const failed = await rpc('credentials.check', {}, true);
   check(failed.error?.data?.code === 'authentication_required', 'unavailable_backend_explicit_error');
   check(Date.now() - started < 20000, 'unavailable_backend_read_is_bounded');
-  check(!fs.existsSync(path.join(dataset, 'runtime.json')), 'no_plaintext_fallback');
+  check(!fs.existsSync(path.join(core, 'runtime.json')), 'no_plaintext_fallback');
   await stop();
   await start();
   await rpc('credentials.check');

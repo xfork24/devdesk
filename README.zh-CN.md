@@ -264,7 +264,7 @@ fi &&
 | `devdesk-core-host-0.6.0-<target>.tar.gz` | Rust Host、核心配置及运行资产。支持空领域和纯 API 运行 |
 | `devdesk-core-web-0.6.0.tar.gz` | Web Core、共享 React 布局与 UI SDK、领域包 Schema |
 | `devdesk-domain-sdk-0.6.0.tar.gz` | Schema、CLI、Host 能力快照、处理器引导、Web 类型与构建配置 |
-| `ecommerce-outbound-0.1.0.zip` | 下单、库房操作和物流配送工作流与页面 |
+| `ecommerce-outbound-0.1.7.zip` | 下单、库房操作和物流配送工作流与页面 |
 | `software-development-0.6.0.zip` | 软件开发配置、Node.js 运行时扩展和领域页面 |
 
 > `devdesk-core-host` / `devdesk-core-web` 中的 `core` 指的是**领域无关的核心发行版**，不是
@@ -301,7 +301,7 @@ ZCode 首次准备时从固定的上游 CLI 源码在本机 Docker 中构建。
 
 ### 运行电商出库工作台
 
-导入并激活 `ecommerce-outbound-0.1.0.zip`，按标题创建店铺项目，设置仓库、承运商和库存商品。
+导入并激活 `ecommerce-outbound-0.1.7.zip`，按标题创建店铺项目，设置仓库、承运商和库存商品。
 在队列录入订单并发起下单，生成销售订单后开始出库，生成发货单后开始配送。在「履约工作台」核对产物，
 补充所需输入并确认要求人审的步骤。 [电商出库操作指南](docs/design/ecommerce-outbound.md)
 

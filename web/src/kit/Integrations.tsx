@@ -187,6 +187,16 @@ export function Integrations({
     </>
   );
 }
+function inToolCatalog(row: Row, native: boolean) {
+  const implementation = row.data?.implementation;
+  return (
+    row.type === "tool" &&
+    (native
+      ? implementation === "harness.native"
+      : implementation === "platform" || implementation === "domain")
+  );
+}
+
 function ToolCatalog({
   request,
   project,
@@ -197,7 +207,6 @@ function ToolCatalog({
   kind: "native" | "internal";
 }) {
   const native = kind === "native";
-  const implementation = native ? "harness.native" : "platform";
   const { error, setError } = useActionFeedback();
   const [rows, setRows] = useState<Row[]>([]);
   const [loading, setLoading] = useState(true);
@@ -222,11 +231,7 @@ function ToolCatalog({
           controller.signal,
         );
         if (controller.signal.aborted) return;
-        if (
-          record.type !== "tool" ||
-          record.data.implementation !== implementation
-        )
-          return;
+        if (!inToolCatalog(record, native)) return;
         setRows((rows) => mergeConfigurationRecords(rows, [record]));
         setDetail(record);
         selectedRef.current = record.id;
@@ -239,7 +244,7 @@ function ToolCatalog({
         if (!controller.signal.aborted) setError(String(error));
       }
     },
-    [request, project?.id, implementation, setSelection, setError],
+    [request, project?.id, native, setSelection, setError],
   );
   useEffect(() => {
     const controller = new AbortController();
@@ -257,10 +262,7 @@ function ToolCatalog({
         const target = new URLSearchParams(location.search).get(
           "config_object",
         );
-        const tools = rows.filter(
-          (row) =>
-            row.type === "tool" && row.data.implementation === implementation,
-        );
+        const tools = rows.filter((row) => inToolCatalog(row, native));
         const row = target
           ? tools.find((row) => row.id === target) || {
               id: target,
@@ -280,15 +282,11 @@ function ToolCatalog({
         }
       });
     return () => controller.abort();
-  }, [request, project?.id, native, implementation, choose, setError]);
+  }, [request, project?.id, native, choose, setError]);
   const selected = detail?.id === selection.selected ? detail : undefined;
-  const tools = latest(
-    rows.filter(
-      (row) =>
-        row.type === "tool" && row.data.implementation === implementation,
-    ),
-  ).map((row) =>
-    selected && selected.definition_id === row.definition_id ? selected : row,
+  const tools = latest(rows.filter((row) => inToolCatalog(row, native))).map(
+    (row) =>
+      selected && selected.definition_id === row.definition_id ? selected : row,
   );
   const harnesses =
     native && selected

@@ -16,6 +16,9 @@ impl Engine {
         }
         let mut next = before.state.as_ref().clone();
         seed_configuration(&mut next);
+        if matches!(self.store.namespace(), StoreNamespace::Configuration) {
+            crate::templates::seed_core_workbench(&mut next)?;
+        }
         let candidate =
             ConfigurationCatalogSnapshot::new(next, before.revision, before.repository_ready)?;
         let publication =

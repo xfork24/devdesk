@@ -14,7 +14,7 @@ DevDesk 将可查询的状态放在 SQLite，将较大的交付内容保存为�
 
 配置源以 `source_definitions` 为主存储。UI 列表、运行摘要和缓存是读取视图，不能独立替代配置或执行事实。SQL 布局见[迁移与基线索引](../../sql/README.md)。
 
-数据集内，全局配置数据库是 `global.sqlite3`，项目数据库是 `projects/<project-id>/engineering.sqlite3`，全局讨论数据库是 `conversations/global/engineering.sqlite3`。这些是诊断时的定位信息，外部调用者仍应通过带作用域的接口访问，不能直接写表改变执行状态。
+默认数据父目录为 `./data`。Core 的全局配置库是 `core/global.sqlite3`，领域登记库是 `core/domain-packages.sqlite3`，全局讨论库是 `core/conversations/global/engineering.sqlite3`。Core 项目库位于 `core/projects/<project-id>/engineering.sqlite3`，领域项目库默认位于 `<领域 ID>/projects/<project-id>/engineering.sqlite3`。这些是诊断时的定位信息，外部调用者仍应通过带作用域的接口访问，不能直接写表改变执行状态。
 
 ## 一次可靠的外部操作
 

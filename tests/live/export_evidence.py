@@ -35,14 +35,28 @@ def sanitize(value):
         return [sanitize(item) for item in value]
     return value
 
+def evidence_roots(data, project):
+    base = data.resolve()
+    core = base / 'core' if (base / 'core/global.sqlite3').is_file() else base
+    root = core
+    registry = core / 'domain-packages.sqlite3'
+    if registry.is_file():
+        with closing(sqlite3.connect(registry.as_uri() + '?mode=ro', uri=True)) as db:
+            if db.execute("SELECT 1 FROM sqlite_schema WHERE name='domain_project_storage'").fetchone():
+                location = db.execute("SELECT data_root FROM domain_project_storage WHERE project=?",
+                                      (project,)).fetchone()
+                if location:
+                    root = Path(location[0])
+    return core, root / 'projects' / project
+
 def export(data, project, output, binary=None):
     if not project or any(c not in 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_' for c in project):
         raise ValueError('invalid project identifier')
-    project_root = data.resolve() / 'projects' / project
+    core, project_root = evidence_roots(data, project)
     database = project_root / 'engineering.sqlite3'
     if not database.is_file():
         raise FileNotFoundError(database)
-    for path in [data.resolve()/'projects', project_root, database, project_root/'artifacts']:
+    for path in [project_root.parent, project_root, database, project_root/'artifacts']:
         if path.is_symlink():
             raise ValueError('symlink in evidence source')
     output.mkdir(parents=True, exist_ok=False, mode=0o700)
@@ -88,7 +102,7 @@ def export(data, project, output, binary=None):
         destination.write_bytes(content)
         if actual != artifact['sha256']:
             manifest['errors'].append({'artifact_id': artifact['id'], 'error': 'content_drift', 'expected': artifact['sha256'], 'actual': actual})
-    global_database = data.resolve() / 'global.sqlite3'
+    global_database = core / 'global.sqlite3'
     if global_database.is_file():
         with closing(sqlite3.connect(global_database.as_uri() + '?mode=ro', uri=True)) as global_db:
             global_db.row_factory = sqlite3.Row

@@ -275,7 +275,11 @@ impl Engine {
                         state
                             .governance
                             .iter()
-                            .find(|r| r.id == key && r.r#type == "domain_entity")
+                            .find(|r| {
+                                r.id == key
+                                    && r.r#type == "domain_entity"
+                                    && r.data["deleted"] != true
+                            })
                             .map(|r| r.revision)
                     })
                 });

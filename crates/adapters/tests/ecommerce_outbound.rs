@@ -773,16 +773,16 @@ fn confirm_human_step(engine: &Engine, root_id: &str, step_key: &str) {
 #[test]
 fn ecommerce_outbound_package_installs_with_zero_extensions_and_rejects_missing_capabilities() {
     let dir = tempfile::tempdir().unwrap();
-    let packages = DomainPackages::open(dir.path()).unwrap();
+    let packages = DomainPackages::open(dir.path(), dir.path()).unwrap();
 
     // 1. Valid package installs cleanly with ZERO extensions.
     let summary = packages.install(ECOMMERCE_ARCHIVE).unwrap();
     assert_eq!(summary["id"], "ecommerce-outbound");
-    assert_eq!(summary["version"], "0.1.0");
     let manifest: Value = serde_json::from_str(include_str!(
         "../../../plugins/ecommerce-outbound/domain.json"
     ))
     .unwrap();
+    assert_eq!(summary["version"], manifest["version"]);
     assert!(
         manifest["requires"]
             .get("extensions")
@@ -793,7 +793,27 @@ fn ecommerce_outbound_package_installs_with_zero_extensions_and_rejects_missing_
 
     // 2. Catalog sources contain ZERO engineering tools.
     let (sources, defaults) = package_catalog_sources(ECOMMERCE_ARCHIVE).unwrap();
-    assert_eq!(sources.len(), 80);
+    let source = |id: &str| sources.iter().find(|record| record.id == id).unwrap();
+    let standard = source(defaults["standard_ref"].as_str().unwrap());
+    assert_eq!(
+        standard.refs["root_workflow_refs"],
+        json!([
+            "ecommerce-outbound.workflow-order-placement:1",
+            "ecommerce-outbound.workflow-warehouse-operations:2",
+            "ecommerce-outbound.workflow-logistics-delivery:2",
+        ])
+    );
+    let warehouse = source("ecommerce-outbound.workflow-warehouse-operations:2");
+    let qc = warehouse.data["steps"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|step| step["key"] == "inspect")
+        .unwrap();
+    assert_eq!(
+        qc["inputs"]["allocation_plan"]["source"]["step"],
+        "allocate"
+    );
     assert!(
         sources
             .iter()
@@ -1107,7 +1127,7 @@ fn ecommerce_outbound_three_workflows_end_to_end_with_gates_rework_and_condition
                 target: Some(sales_order_id.clone()),
                 expected_revision: Some(1),
                 payload: json!({
-                    "workflow_ref": "ecommerce-outbound.workflow-warehouse-operations:1",
+                    "workflow_ref": "ecommerce-outbound.workflow-warehouse-operations:2",
                     "orchestration": { "mode": "rust" },
                     "role_agent_bindings": role_agent_bindings,
                     "inputs": {}
@@ -1115,7 +1135,7 @@ fn ecommerce_outbound_three_workflows_end_to_end_with_gates_rework_and_condition
             },
             &workflow_binding(
                 "ecommerce-outbound.sales-order:1",
-                "ecommerce-outbound.workflow-warehouse-operations:1",
+                "ecommerce-outbound.workflow-warehouse-operations:2",
             ),
         )
         .unwrap();
@@ -1193,7 +1213,7 @@ fn ecommerce_outbound_three_workflows_end_to_end_with_gates_rework_and_condition
                 target: Some(shipment_id.clone()),
                 expected_revision: Some(1),
                 payload: json!({
-                    "workflow_ref": "ecommerce-outbound.workflow-logistics-delivery:1",
+                    "workflow_ref": "ecommerce-outbound.workflow-logistics-delivery:2",
                     "orchestration": { "mode": "rust" },
                     "role_agent_bindings": role_agent_bindings,
                     "inputs": {}
@@ -1201,7 +1221,7 @@ fn ecommerce_outbound_three_workflows_end_to_end_with_gates_rework_and_condition
             },
             &workflow_binding(
                 "ecommerce-outbound.shipment:1",
-                "ecommerce-outbound.workflow-logistics-delivery:1",
+                "ecommerce-outbound.workflow-logistics-delivery:2",
             ),
         )
         .unwrap();

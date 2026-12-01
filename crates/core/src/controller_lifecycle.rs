@@ -12,6 +12,45 @@ use crate::{
     *,
 };
 impl Engine {
+    pub(crate) fn prepare_controller_restart(
+        &self,
+        commit: &mut WorkflowCommit<'_>,
+        controller: &mut WorkflowController,
+        root: Option<(&str, &ConfiguredWorkflowInstance)>,
+        catalog: &EngineeringState,
+        payload: &Value,
+    ) -> Result<(WorkflowController, Option<(ArtifactSeal, String)>)> {
+        let mut payload = payload.clone();
+        for (key, value) in [
+            ("role_ref", controller.role_ref.as_str()),
+            ("agent_ref", controller.agent_revision_id.as_str()),
+            (
+                "harness_permission_ref",
+                controller.harness_permission_ref.as_str(),
+            ),
+        ] {
+            if payload.get(key).is_none() {
+                payload[key] = json!(value);
+            }
+        }
+        let mut next = controller_definition(
+            catalog,
+            &controller.project_id,
+            &controller.owner_id,
+            root,
+            controller.workspace_only,
+            &payload,
+        )?;
+        next.epoch = controller.epoch + 1;
+        next.checkpoint = controller.checkpoint.clone();
+        // Wakeup cursors remain monotonic across restarts of the same Controller ID.
+        next.event_cursor = controller.event_cursor;
+        let handoff = self.prepare_controller_handoff(commit, controller)?;
+        next.predecessor_session_id = controller.predecessor_session_id.clone();
+        next.snapshot_id = controller.snapshot_id.clone();
+        Ok((next, handoff))
+    }
+
     pub(crate) fn prepare_controller_turn_cancellation(
         &self,
         commit: &mut WorkflowCommit<'_>,
@@ -526,36 +565,15 @@ impl Engine {
                     .as_ref()
                     .map(|id| WorkflowHeaderFacts::read(self, id))
                     .transpose()?;
-                let mut payload = c.payload.clone();
-                for (key, value) in [
-                    ("role_ref", controller.role_ref.as_str()),
-                    ("agent_ref", controller.agent_revision_id.as_str()),
-                    (
-                        "harness_permission_ref",
-                        controller.harness_permission_ref.as_str(),
-                    ),
-                ] {
-                    if payload.get(key).is_none() {
-                        payload[key] = json!(value);
-                    }
-                }
-                let mut next = controller_definition(
-                    &catalog.state,
-                    &controller.project_id,
-                    &controller.owner_id,
+                let (mut next, snapshot) = self.prepare_controller_restart(
+                    &mut commit,
+                    &mut controller,
                     root.as_ref()
                         .map(|r| (r.record.id.as_str(), r.instance.as_ref())),
-                    controller.workspace_only,
-                    &payload,
+                    &catalog.state,
+                    &c.payload,
                 )?;
-                next.epoch = controller.epoch + 1;
-                next.checkpoint = controller.checkpoint.clone();
-                // Wakeup event cursors are monotonic for this Controller ID,
-                // including failed-start recovery across epochs.
-                next.event_cursor = controller.event_cursor;
-                handoff = self.prepare_controller_handoff(&mut commit, &mut controller)?;
-                next.predecessor_session_id = controller.predecessor_session_id.clone();
-                next.snapshot_id = controller.snapshot_id.clone();
+                handoff = snapshot;
                 if next.agent_revision_id != controller.agent_revision_id
                     || next.role_ref != controller.role_ref
                     || next.harness_permission_ref != controller.harness_permission_ref

@@ -1,0 +1,19 @@
+{
+  "type": "spec",
+  "identity": "builtin-devdesk-spec-workflow-smoke",
+  "revision": 1,
+  "name": "DevDesk 基础测试回执规范",
+  "scope": "global",
+  "data": {
+    "schema_version": 3,
+    "body": "# DevDesk 基础测试回执规范\n\n确认回执包含固定测试标识、采集时间和本次执行 ID。",
+    "checks": [
+      {
+        "key": "capture-receipt",
+        "name": "核对基础测试回执",
+        "instructions": "核对 inputs.probe 为 devdesk-smoke，captured_at 为记录生成时间，operation_id 为实际执行 ID。",
+        "evidence_required": true
+      }
+    ]
+  }
+}

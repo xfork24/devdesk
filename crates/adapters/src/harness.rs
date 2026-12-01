@@ -557,7 +557,10 @@ impl RuntimeWorkers {
                     .strip_prefix("codex:")
                     .filter(|s| s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit()))
                     .ok_or_else(|| err("blocked", "Codex 凭据引用无效"))?;
-                self.cache.prepare(&home, reference)?;
+                // Cache hydration is local preparation before any provider session starts.
+                self.cache
+                    .prepare(&home, reference, &binding.installation.key.version)
+                    .map_err(Error::technical_not_applied)?;
                 let source = self
                     .root
                     .join("credentials/codex-accounts")

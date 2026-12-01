@@ -57,7 +57,7 @@ export function configurationHref(
       const tab =
         implementation === "harness.native"
           ? "native"
-          : implementation === "platform"
+          : implementation === "platform" || implementation === "domain"
             ? "internal"
             : implementation?.kind === "mcp"
               ? "mcp"

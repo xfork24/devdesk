@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "bundle_version": "core-v1",
+  "bundle_version": "core-v2",
   "archived_sources": [
     "builtin-model-pi-glm-5-3:1",
     "builtin-model-pi-minimax-m3-1-flash:1",
@@ -12,14 +12,30 @@
   ],
   "usage_index": "reference-usage.json",
   "types": {
-    "role": [],
-    "skill": [],
-    "spec": [],
-    "standard": [],
-    "workflow": [],
-    "delivery_type": [],
-    "capability": [],
-    "agent": [],
+    "role": [
+      "roles/builtin-devdesk-role-administrator-v1.json"
+    ],
+    "skill": [
+      "skills/builtin-devdesk-skill-workflow-smoke-v1.json"
+    ],
+    "spec": [
+      "specs/builtin-devdesk-spec-workflow-smoke-v1.json"
+    ],
+    "standard": [
+      "standards/builtin-devdesk-standard-maintenance-v1.json"
+    ],
+    "workflow": [
+      "workflows/builtin-devdesk-workflow-smoke-v1.json"
+    ],
+    "delivery_type": [
+      "deliveries/builtin-devdesk-delivery-workflow-smoke-v1.json"
+    ],
+    "capability": [
+      "capabilities/builtin-devdesk-capability-administrator-v1.json"
+    ],
+    "agent": [
+      "agents/builtin-devdesk-agent-administrator-v1.json"
+    ],
     "model": [
       "models/builtin-model-gpt-6-2-sol-high-v1.json",
       "models/builtin-model-minimax-m3-1-flash-v1.json",

@@ -451,7 +451,7 @@ def rehearse_upgrade(args, server, reports, start, stop):
         assert migration["source_version"] == 24 and migration["target_version"] == 25
         assert migration["runtime_installations"] >= 2
     else:
-        with sqlite3.connect(f"{(reports / 'data/global.sqlite3').as_uri()}?mode=ro", uri=True) as database:
+        with sqlite3.connect(f"{(reports / 'data/core/global.sqlite3').as_uri()}?mode=ro", uri=True) as database:
             assert database.execute("PRAGMA user_version").fetchone() == (25,)
     new = start()
     assert {r["id"] for r in new.rpc("query.model_providers")["providers"]} == before_ids

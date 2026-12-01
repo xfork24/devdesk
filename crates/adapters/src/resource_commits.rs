@@ -415,7 +415,7 @@ fn value(conn: &Connection, key: &ResourceKey) -> Result<Option<Value>> {
             let (project,owner,kind,_parent):(String,String,String,Option<String>)=serde_json::from_str(&key.id).map_err(storage)?;
             require(kind == "governance","无效工作副本归属类型")?;
             let entity_key = domain_entity_key(&project, &owner);
-            let eligible:bool=conn.query_row("SELECT EXISTS(SELECT 1 FROM governance_records WHERE id=?1 AND type='domain_entity' AND owner_project=?2) AND NOT EXISTS(SELECT 1 FROM repository_worktrees WHERE project_id=?2 AND owner_id=?3)",rusqlite::params![entity_key,project,owner],|r|r.get(0)).map_err(storage)?;
+            let eligible:bool=conn.query_row("SELECT EXISTS(SELECT 1 FROM governance_records WHERE id=?1 AND type='domain_entity' AND owner_project=?2 AND json_extract(data,'$.deleted') IS NOT 1) AND NOT EXISTS(SELECT 1 FROM repository_worktrees WHERE project_id=?2 AND owner_id=?3)",rusqlite::params![entity_key,project,owner],|r|r.get(0)).map_err(storage)?;
             Ok(Some(json!({"eligible":eligible})))
         }
         "project_live"=>conn.query_row("SELECT EXISTS(SELECT 1 FROM projects WHERE id=?1 AND execution_mode='live')",[&key.id],|r|r.get::<_,bool>(0)).map(|live|Some(json!({"live":live}))).map_err(storage),
@@ -467,6 +467,16 @@ fn value(conn: &Connection, key: &ResourceKey) -> Result<Option<Value>> {
             Ok(Some(json!(rows)))
         }
         "workflows_for_owner" => conn.query_row("SELECT EXISTS(SELECT 1 FROM governance_records WHERE type='workflow_instance' AND json_extract(data,'$.owner_id')=?1)",[&key.id],|r|r.get::<_,bool>(0)).map(|exists|Some(json!({"exists":exists}))).map_err(storage),
+        "domain_entity_referenced" => {
+            let (project, id): (String, String) = serde_json::from_str(&key.id).map_err(storage)?;
+            conn.query_row(
+                "SELECT EXISTS(SELECT 1 FROM governance_records e
+                    JOIN json_each(json_extract(e.data,'$.payload'),'$.relations') links
+                    JOIN json_each(links.value) target
+                    WHERE e.type='domain_entity' AND e.owner_project=?1 AND target.value=?2)",
+                rusqlite::params![project, id], |row| row.get::<_, bool>(0),
+            ).map(|exists| Some(json!({"exists":exists}))).map_err(storage)
+        }
         "controller_lease_active" => {
             let (controller,epoch):(String,u64)=serde_json::from_str(&key.id).map_err(storage)?;
             conn.query_row("SELECT EXISTS(SELECT 1 FROM orchestration_leases WHERE controller_id=?1 AND epoch=?2 AND expires_at>=CAST(unixepoch('subsec')*1000 AS INTEGER))",rusqlite::params![controller,epoch],|r|r.get::<_,bool>(0)).map(|active|Some(json!({"active":active}))).map_err(storage)
@@ -926,7 +936,10 @@ fn current_revision(conn: &Connection, key: &ResourceKey) -> Result<u64> {
             &ResourceKey::new("collection", "configuration-transfers"),
         );
     }
-    if key.kind == "workflows_for_owner" {
+    if matches!(
+        key.kind.as_str(),
+        "workflows_for_owner" | "domain_entity_referenced"
+    ) {
         return Ok(u64::from(
             value(conn, key)?.is_some_and(|v| v["exists"] == true),
         ));

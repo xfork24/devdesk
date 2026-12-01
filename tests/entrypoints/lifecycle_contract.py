@@ -28,6 +28,8 @@ def run():
             args = [str(binary), "--port", "0"]
             if dataset:
                 args += ["--data", str(dataset)]
+            else:
+                args += ["--setup"]
             child = subprocess.Popen(args, cwd=root, env=environment, stdout=subprocess.PIPE,
                                      stderr=subprocess.PIPE, text=True)
             child.stdout.readline()
@@ -120,14 +122,14 @@ def run():
             child.stderr.close()
             child, request = start()
             foreign = root / "foreign"
-            foreign.mkdir()
-            (foreign / "retained.txt").write_text("preserve this directory")
+            (foreign / "core").mkdir(parents=True)
+            (foreign / "core/retained.txt").write_text("preserve this directory")
             failed_command = {**command(request("/capabilities")[1]["lifecycle"]), "path":str(foreign)}
             failed = request("/setup", failed_command)
             assert failed[0] == 200 and "error" in failed[1], failed
             assert failed[1]["lifecycle"]["status"] == "uninitialized"
             assert request("/setup", failed_command) == failed
-            assert (foreign / "retained.txt").read_text() == "preserve this directory"
+            assert (foreign / "core/retained.txt").read_text() == "preserve this directory"
             initial_disconnect = request("/capabilities")[1]["lifecycle"]
             disconnected_command = {**command(initial_disconnect), "path": str(root / "disconnect")}
             connection = http.client.HTTPConnection(urllib.parse.urlsplit(request.origin).netloc, timeout=30)

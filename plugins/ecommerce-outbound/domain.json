@@ -1,6 +1,6 @@
 {
   "id": "ecommerce-outbound",
-  "version": "0.1.0",
+  "version": "0.1.7",
   "entity_types": "configurations/entity-types/outbound.json",
   "runtime": {
     "entry": "runtime/worker.mjs",
@@ -519,6 +519,12 @@
             "contribution": "ecommerce-outbound.settings",
             "entry": "ui/web/workbench.mjs",
             "export": "OutboundSettings",
+            "home": false
+          },
+          {
+            "contribution": "ecommerce-outbound.workbench",
+            "entry": "ui/web/workbench.mjs",
+            "export": "OutboundWorkbench",
             "home": false
           }
         ]

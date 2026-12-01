@@ -1,0 +1,23 @@
+{
+  "type": "capability",
+  "identity": "builtin-devdesk-capability-administrator",
+  "revision": 1,
+  "name": "DevDesk 管理员能力",
+  "scope": "global",
+  "harness_ref": "builtin-harness-codex-managed:2",
+  "model_ref": "builtin-model-gpt-6-2-sol-high:1",
+  "skills": [
+    "builtin-devdesk-skill-workflow-smoke:1"
+  ],
+  "tools": [
+    "builtin-tool-codex-native:2",
+    "builtin-tool-configuration-catalog:2",
+    "builtin-tool-configuration-read:2",
+    "builtin-tool-workflow-inspect:3",
+    "builtin-tool-workflow-outputs-read:3"
+  ],
+  "spec_refs": [
+    "builtin-devdesk-spec-workflow-smoke:1"
+  ],
+  "data": {}
+}

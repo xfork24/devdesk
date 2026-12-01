@@ -14,14 +14,15 @@ export const ENTITY_TYPES = {
 
 export const WORKFLOW_REFS = {
   orderPlacement: "ecommerce-outbound.workflow-order-placement:1",
-  warehouseOperations: "ecommerce-outbound.workflow-warehouse-operations:1",
-  logisticsDelivery: "ecommerce-outbound.workflow-logistics-delivery:1",
+  warehouseOperations: "ecommerce-outbound.workflow-warehouse-operations:2",
+  logisticsDelivery: "ecommerce-outbound.workflow-logistics-delivery:2",
 } as const;
 
 export const CONTRIBUTIONS = {
   orders: "ecommerce-outbound.orders",
   fulfillment: "ecommerce-outbound.fulfillment",
   settings: "ecommerce-outbound.settings",
+  workbench: "ecommerce-outbound.workbench",
 } as const;
 
 export type EntityItem = {

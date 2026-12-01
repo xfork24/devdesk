@@ -45,5 +45,20 @@
     "fields": [
       { "key": "records", "label": "仓库、承运商与库存商品" }
     ]
+  },
+  {
+    "id": "ecommerce-outbound.workbench",
+    "title": "电商领域工作台",
+    "kind": "page",
+    "context": "project",
+    "projection": true,
+    "query": "query.configuration_index",
+    "inputs": [
+      { "key": "project_id", "label": "店铺项目 ID" },
+      { "key": "type", "label": "配置类型" }
+    ],
+    "fields": [
+      { "key": "records", "label": "店铺项目的配置目录" }
+    ]
   }
 ]

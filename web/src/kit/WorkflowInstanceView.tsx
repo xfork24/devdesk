@@ -19,7 +19,7 @@ type Props = {
   record: Row;
   projectId: string;
   refresh: () => Promise<void>;
-  onDiscussion: (id: string, owner: string, turnId?: string) => void;
+  onDiscussion?: (id: string, owner: string, turnId?: string) => void;
   target?: Row;
   ownerId?: string;
 };
@@ -795,7 +795,7 @@ export function WorkflowInstanceView({
                                   接纳结果
                                 </ActionButton>
                               )}
-                            {execution.session_id ? (
+                            {execution.session_id && onDiscussion ? (
                               <ActionButton
                                 type="button"
                                 onClick={() =>

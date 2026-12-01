@@ -76,7 +76,11 @@ mod nested;
         self.assertEqual(architecture.kernel_domain_errors(self.root),
                          [f'{SHIM}:1 names a retired factory identity'])
         self.write('kernel/core/manifest.json',
-                   '{"types": {"role": ["roles/reviewer.json"], "tool": []}}')
+                   '{"types": {"role": ["roles/builtin-devdesk-role-administrator-v1.json"]}}')
+        self.assertEqual(architecture.kernel_domain_errors(self.root),
+                         [f'{SHIM}:1 names a retired factory identity'])
+        self.write('kernel/core/manifest.json',
+                   '{"types": {"role": ["roles/builtin-role-reviewer-v1.json"], "tool": []}}')
         self.write('crates/kernel/src/tool.rs', 'pub const A: &str = "builtin-tool-review:1";\n')
         self.assertEqual(architecture.kernel_domain_errors(self.root), [])
 

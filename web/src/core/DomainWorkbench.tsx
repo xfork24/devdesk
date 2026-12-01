@@ -17,8 +17,11 @@ import {
   History,
   LayoutDashboard,
   Library,
+  MessagesSquare,
   PackageOpen,
   Settings,
+  UsersRound,
+  Workflow,
 } from "lucide-react";
 import { ActionButton, ActionForm } from "../sdk/ActionFeedback";
 import { WorkbenchLayout } from "../sdk/workbench-layout";
@@ -651,6 +654,10 @@ function workbenchEntry(directory?: Directory) {
 export function AppRoot() {
   const [directory, setDirectory] = useState<Directory>();
   const [packages, setPackages] = useState<Package[]>([]);
+  const [importResult, setImportResult] = useState<{
+    total: number;
+    failures: { name: string; reason: string }[];
+  }>();
   const [selected, setSelected] = useState(() =>
     new URLSearchParams(location.search).get("view"),
   );
@@ -904,11 +911,16 @@ export function AppRoot() {
     [project, selectProject, route, navigate, shutdown],
   );
   const home = workbenchEntry(directory);
+  const coreTab = route.params.tab;
   const corePage =
-    selected === "core" || selected === "history" || selected === "settings"
+    selected === "history" || selected === "settings"
       ? selected
-      : selected === null && !directory?.active
-        ? "core"
+      : selected === "core" || (selected === null && !directory?.active)
+        ? coreTab === "discussion" ||
+          coreTab === "workflows" ||
+          coreTab === "actors"
+          ? coreTab
+          : "core"
         : undefined;
   const platformView =
     selected === "packages" ||
@@ -969,6 +981,23 @@ export function AppRoot() {
                 <LayoutDashboard size={18} aria-hidden="true" /> 领域工作台
               </ActionButton>
             )}
+            {!directory.active &&
+              (
+                [
+                  ["discussion", "角色讨论", MessagesSquare],
+                  ["workflows", "流程与规范", Workflow],
+                  ["actors", "角色与代理", UsersRound],
+                ] as const
+              ).map(([tab, title, Icon]) => (
+                <ActionButton
+                  key={tab}
+                  className="nav"
+                  aria-current={corePage === tab ? "page" : undefined}
+                  onClick={() => navigate({ view: "core", params: { tab } })}
+                >
+                  <Icon size={18} aria-hidden="true" /> {title}
+                </ActionButton>
+              ))}
             {(
               [
                 ["core", "基础组件", Library],
@@ -1044,7 +1073,12 @@ export function AppRoot() {
             )
           ) : corePage ? (
             <Suspense fallback={<p role="status">正在读取工作台…</p>}>
-              <CorePages page={corePage} onShutdown={shutdown} />
+              <CorePages
+                key={corePage}
+                page={corePage}
+                route={route}
+                onShutdown={shutdown}
+              />
             </Suspense>
           ) : selected === "workflow" && directory?.active ? (
             <WorkflowLookup key={directory.epoch} directory={directory} />
@@ -1065,26 +1099,67 @@ export function AppRoot() {
               <form
                 onSubmit={(event) => {
                   event.preventDefault();
-                  const value = new FormData(event.currentTarget).get(
-                    "archive",
-                  );
-                  if (value instanceof File && value.size)
-                    void mutate(async () => {
-                      await rpc("domain.install", {
-                        archive: await archive(value),
-                      });
-                    });
+                  const form = event.currentTarget;
+                  const files = new FormData(form)
+                    .getAll("archive")
+                    .filter(
+                      (value): value is File =>
+                        value instanceof File && Boolean(value.name),
+                    );
+                  if (busy || !files.length) return;
+                  setImportResult(undefined);
+                  void mutate(async () => {
+                    const failures = [];
+                    for (const file of files) {
+                      try {
+                        await rpc("domain.install", {
+                          archive: await archive(file),
+                        });
+                      } catch (failure) {
+                        failures.push({
+                          name: file.name,
+                          reason: message(failure),
+                        });
+                      }
+                    }
+                    if (!failures.length) form.reset();
+                    setImportResult({ total: files.length, failures });
+                  });
                 }}
               >
                 <label>
                   领域 ZIP
-                  <input type="file" name="archive" accept=".zip" required />
+                  <input
+                    type="file"
+                    name="archive"
+                    accept=".zip"
+                    multiple
+                    required
+                    disabled={busy}
+                  />
                 </label>
                 <button type="submit" disabled={busy || !directory}>
                   导入
                 </button>
               </form>
-              <ul>
+              {importResult && (
+                <div role={importResult.failures.length ? "alert" : "status"}>
+                  <p>
+                    已导入 {importResult.total - importResult.failures.length} /{" "}
+                    {importResult.total} 个领域包。
+                  </p>
+                  {importResult.failures.length > 0 && (
+                    <ul aria-label="导入失败的文件">
+                      {importResult.failures.map(({ name, reason }, index) => (
+                        <li key={index}>
+                          {name} · {reason}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              )}
+              <ul aria-label="已安装的领域包">
                 {packages.map((item) => (
                   <li key={item.digest}>
                     {item.id} {item.version}{" "}
@@ -1108,10 +1183,12 @@ export function AppRoot() {
                       激活
                     </button>{" "}
                     <button
-                      disabled={busy || !directory}
+                      disabled={
+                        busy || item.digest !== directory.active?.digest
+                      }
                       onClick={() =>
                         void mutate(() =>
-                          rpc("domain.uninstall", {
+                          rpc("domain.deactivate", {
                             digest: item.digest,
                             epoch: directory?.epoch,
                           }),
@@ -1119,6 +1196,27 @@ export function AppRoot() {
                       }
                     >
                       卸载
+                    </button>{" "}
+                    <button
+                      disabled={
+                        busy || item.digest === directory.active?.digest
+                      }
+                      onClick={() => {
+                        if (
+                          !window.confirm(
+                            `删除领域包 ${item.id} ${item.version}？已保存的项目数据会保留。`,
+                          )
+                        )
+                          return;
+                        void mutate(() =>
+                          rpc("domain.uninstall", {
+                            digest: item.digest,
+                            epoch: directory?.epoch,
+                          }),
+                        );
+                      }}
+                    >
+                      删除
                     </button>
                   </li>
                 ))}

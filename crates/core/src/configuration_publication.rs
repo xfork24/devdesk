@@ -275,7 +275,7 @@ impl Engine {
                 }
                 "governance" => {
                     require(
-                        raw["type"] == crate::domain_entities::KIND
+                        crate::domain_entities::live_entity_record(raw)
                             && serde_json::from_value::<Scope>(raw["scope"].clone())
                                 .is_ok_and(|scope| scope == Scope::project(project)),
                         "领域对象不属于此项目",
@@ -541,7 +541,7 @@ impl Engine {
             }
             "governance" => {
                 require(
-                    raw["type"] == crate::domain_entities::KIND
+                    crate::domain_entities::live_entity_record(raw)
                         && serde_json::from_value::<Scope>(raw["scope"].clone())
                             .is_ok_and(|scope| scope == Scope::project(&project)),
                     "领域对象不属于此项目",

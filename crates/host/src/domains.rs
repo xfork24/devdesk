@@ -495,6 +495,28 @@ pub(super) fn dispatch(app: &App, name: &str, params: Value) -> devdesk_domain::
                     )
             })
         }
+        "domain.entity.delete" => {
+            let project = text("project_id")?;
+            let id = entity()?;
+            let expected = params["expected_revision"]
+                .as_u64()
+                .ok_or_else(|| err("invalid_params", "缺少领域对象原修订"))?;
+            let command = Command {
+                command_id: command_identity(&params)?.into(),
+                target: Some(id.into()),
+                expected_revision: Some(expected),
+                payload: Value::Null,
+            };
+            packages.with_project(project, epoch()?, |digest| {
+                workspace
+                    .project_engine(Some(project))?
+                    .delete_domain_entity(
+                        digest,
+                        &command,
+                        &InvocationContext::human(Some(project.into())),
+                    )
+            })
+        }
         "query.domain.entity" => {
             let project = text("project_id")?;
             let id = entity()?;

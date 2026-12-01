@@ -157,9 +157,27 @@ impl Engine {
         let mut completion_status = BTreeMap::new();
         let mut actors = BTreeMap::new();
         let mut source_publication_rework = BTreeMap::new();
+        let mut step_reconciliations = BTreeMap::new();
         let mut output_names = BTreeMap::new();
         for execution in steps {
             let id = text(execution, "id")?;
+            if execution["status"] == "needs_reconciliation"
+                && let Some(reconciliation) =
+                    execution["runtime_context"]["reconciliation_request_id"].as_str()
+            {
+                let selected =
+                    crate::platform_facts::one(self.store.as_ref(), "governance", reconciliation)?;
+                if let Some(record) = selected.value.as_ref().filter(|record| {
+                    record["type"] == "workflow_reconciliation"
+                        && record["definition_id"] == id
+                        && record["data"]["instance_id"] == row.id
+                }) {
+                    let data = &record["data"];
+                    step_reconciliations.insert(id.clone(), json!({
+                        "status":data["status"],"error":{"code":data["error"]["code"],"message":data["error"]["message"]}
+                    }));
+                }
+            }
             let step = plan
                 .steps
                 .iter()
@@ -234,7 +252,7 @@ impl Engine {
         Ok(
             json!({"cursor":selected.cursor,"record":visible_record,"runtime":display.data,"plan":if query.view==WorkflowDetailView::Status {status_plan(&selected.plan_document)} else {selected.plan_document},
             "outputs":outputs,"output_names":output_names,"children":selected.children,"children_more":selected.children_more,"next_child_offset":selected.next_child_offset,
-            "step_total":selected.step_total,"next_step_offset":selected.next_step_offset,"step_offset":selected.step_offset,"child_offset":selected.child_offset,"focus":selected.focus,"step_revisions":selected.step_revisions,"completion_status":completion_status,"actors":actors,"history":selected.history,
+            "step_total":selected.step_total,"next_step_offset":selected.next_step_offset,"step_offset":selected.step_offset,"child_offset":selected.child_offset,"focus":selected.focus,"step_revisions":selected.step_revisions,"step_reconciliations":step_reconciliations,"completion_status":completion_status,"actors":actors,"history":selected.history,
             "history_more":selected.next_history_before.is_some(),"next_history_before":selected.next_history_before,"source_publication_rework":source_publication_rework,
             "representation":if query.view==WorkflowDetailView::Status {"workflow_status"} else {"workflow_detail"}}),
         )

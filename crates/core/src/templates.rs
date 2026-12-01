@@ -20,6 +20,8 @@ pub struct ConfigurationBundle {
     pub hash: String,
 }
 static BUNDLE: OnceLock<ConfigurationBundle> = OnceLock::new();
+
+pub(crate) const CORE_WORKBENCH_PREFIX: &str = "builtin-devdesk-";
 pub fn install_configuration_bundle(bundle: ConfigurationBundle) -> Result<()> {
     require(
         bundle.usage_index == configuration_usage_index(&bundle.entries)?,
@@ -46,6 +48,32 @@ fn bundle() -> Result<&'static ConfigurationBundle> {
 /// The kernel's own published sources, as a package may reference them.
 pub fn builtin_sources() -> Result<Vec<ConfigurationRecord>> {
     Ok(bundle()?.entries.clone())
+}
+
+/// Extend an existing factory catalog with the empty workbench's sources.
+/// Keep its generation and any newer or archived revisions of these identities.
+pub(crate) fn seed_core_workbench(s: &mut EngineeringState) -> Result<()> {
+    let generation = template_catalog_generation(s);
+    for source in bundle()?
+        .entries
+        .iter()
+        .filter(|source| source.definition_id.starts_with(CORE_WORKBENCH_PREFIX))
+    {
+        if s.governance
+            .iter()
+            .any(|existing| existing.definition_id == source.definition_id)
+        {
+            continue;
+        }
+        s.governance.push(source.clone());
+        add_member(
+            s,
+            source,
+            generation,
+            Some((&source.id, &template_source_hash(source))),
+        );
+    }
+    Ok(())
 }
 
 pub(crate) fn builtin_configuration_usages(

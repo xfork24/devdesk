@@ -1,0 +1,10 @@
+{
+  "type": "agent",
+  "identity": "builtin-devdesk-agent-administrator",
+  "revision": 1,
+  "name": "DevDesk 管理员 Agent",
+  "scope": "global",
+  "role_ref": "builtin-devdesk-role-administrator:1",
+  "capability_ref": "builtin-devdesk-capability-administrator:1",
+  "data": {}
+}

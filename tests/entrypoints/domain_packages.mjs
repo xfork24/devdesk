@@ -86,7 +86,7 @@ try {
     });
     env.PATH = [fixtureBin, env.PATH].join(path.delimiter);
   }
-  host = spawn(hostBinary, ["--web-dir", web, "--port", "0"], {
+  host = spawn(hostBinary, ["--setup", "--web-dir", web, "--port", "0"], {
     env,
     cwd: tmp,
   });
@@ -447,18 +447,19 @@ try {
   const active = await rpc(page, "query.domain.active");
   const scope = { domain_epoch: active.epoch };
   const hostRoot = await realpath(path.join(tmp, "data"));
-  const softwareRoot = path.join(await realpath(tmp), "software-data");
+  const softwareParent = path.join(await realpath(tmp), "software-data");
+  const softwareRoot = path.join(softwareParent, "software-development");
   const storageQuery = { epoch: active.epoch };
   const initialStorage = await rpc(page, "query.domain.storage", storageQuery);
-  assert.equal(initialStorage.data_root, hostRoot);
+  assert.equal(initialStorage.data_root, path.join(hostRoot, "software-development"));
   assert.equal(initialStorage.configured_root, null);
   await assert.rejects(
     rpc(page, "domain.storage.configure", {
       ...storageQuery,
       expected_revision: initialStorage.revision,
-      data_root: repository,
+      data_root: path.join(hostRoot, "core"),
     }),
-    /请使用空目录/,
+    /请选择数据父目录/,
   );
   await page.getByRole("button", { name: "领域管理", exact: true }).click();
   await page.getByRole("button", { name: "设置", exact: true }).click();
@@ -482,8 +483,8 @@ try {
     name: "领域数据目录设置",
   });
   await storagePanel
-    .getByLabel("新项目数据目录", { exact: true })
-    .fill(softwareRoot);
+    .getByLabel("数据父目录", { exact: true })
+    .fill(softwareParent);
   assert(
     await storagePanel.evaluate(
       (row) => row.parentElement.lastElementChild === row,
@@ -494,7 +495,7 @@ try {
     .click();
   await page.getByText("领域数据目录已保存", { exact: true }).waitFor();
   const savedStorage = await rpc(page, "query.domain.storage", storageQuery);
-  assert.equal(savedStorage.configured_root, softwareRoot);
+  assert.equal(savedStorage.configured_root, softwareParent);
   await assert.rejects(
     rpc(page, "domain.storage.configure", {
       ...storageQuery,
@@ -565,12 +566,15 @@ try {
       .waitFor();
   }
   await page.getByRole("tab", { name: "Workflow", exact: true }).click();
-  await page.getByRole("button", { name: "返回流程列表", exact: true }).click();
   await page
     .getByText("Feature Development", { exact: false })
     .filter({ visible: true })
     .first()
     .waitFor();
+  assert.equal(
+    await page.getByRole("button", { name: "返回流程列表", exact: true }).count(),
+    0,
+  );
   await page.getByRole("tab", { name: "Standard", exact: true }).click();
   await page
     .getByLabel("查看 Standard", { exact: true })
@@ -1025,13 +1029,13 @@ try {
   const restoredStorage = await rpc(page, "query.domain.storage", {
     epoch: updatedEpoch,
   });
-  assert.equal(restoredStorage.configured_root, softwareRoot);
+  assert.equal(restoredStorage.configured_root, softwareParent);
   const resetStorage = await rpc(page, "domain.storage.configure", {
     epoch: updatedEpoch,
     expected_revision: restoredStorage.revision,
     data_root: null,
   });
-  assert.equal(resetStorage.data_root, hostRoot);
+  assert.equal(resetStorage.data_root, path.join(hostRoot, "software-development"));
   assert(
     resetStorage.project_roots.some(
       (root) => root.data_root === softwareRoot && root.projects > 0,

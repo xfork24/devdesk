@@ -139,7 +139,46 @@ enum ReconciliationFact {
     },
 }
 impl Engine {
-    fn unadmitted_workflow_operation(
+    pub(crate) fn unapplied_workflow_agent_start(
+        &self,
+        resources: &WorkflowResources,
+    ) -> Result<Option<(Error, Id, ReadSet)>> {
+        let execution = &resources.execution;
+        let Some(tid) = execution
+            .turn_id
+            .as_deref()
+            .filter(|_| execution.tool_call_id.is_none())
+        else {
+            return Ok(None);
+        };
+        let turn = one(self.store.as_ref(), "workflow_turn_observation", tid)?;
+        if !turn
+            .value
+            .as_ref()
+            .is_some_and(|value| is_original_agent_turn(resources, value))
+        {
+            return Ok(None);
+        }
+        let Some((error, source, proof)) = self.unapplied_conversation_start(tid)? else {
+            return Ok(None);
+        };
+        let calls = one(self.store.as_ref(), "step_platform_calls", &execution.id)?;
+        if !calls
+            .value
+            .as_ref()
+            .and_then(Value::as_array)
+            .is_some_and(Vec::is_empty)
+        {
+            return Ok(None);
+        }
+        Ok(Some((
+            error,
+            source,
+            proof.merge([version(&turn), version(&calls)])?,
+        )))
+    }
+
+    pub(crate) fn unadmitted_workflow_operation(
         &self,
         resources: &WorkflowResources,
     ) -> Result<Option<(Id, ReadSet)>> {
@@ -758,7 +797,7 @@ impl Engine {
             if value["turn"]["status"] == "completed" {
                 return Ok(ReconciliationFact::Agent { observation: value });
             }
-            if let Some((error, source, _)) = self.unapplied_conversation_start(tid)? {
+            if let Some((error, source, _)) = self.unapplied_workflow_agent_start(resources)? {
                 return Ok(ReconciliationFact::AgentStartNotApplied { source, error });
             }
             let resolution = attempt.data["resolution"].as_str().unwrap_or("inspect");
@@ -1214,7 +1253,7 @@ impl Engine {
             ReconciliationFact::AgentStartNotApplied { source, error } => {
                 let tid = text(&attempt.data, "turn_id")?;
                 let (actual, proof, reads) = self
-                    .unapplied_conversation_start(&tid)?
+                    .unapplied_workflow_agent_start(resources)?
                     .ok_or_else(|| err("revision_conflict", "原启动未执行证明已变化"))?;
                 require(
                     proof == source && json!(actual) == json!(error),
@@ -1226,7 +1265,7 @@ impl Engine {
                     .value
                     .clone()
                     .ok_or_else(|| err("not_found", "原轮次缺失"))?;
-                raw["status"] = json!("failed");
+                raw["status"] = json!(if stopped { "cancelled" } else { "failed" });
                 raw["finished"] = json!(now());
                 raw["revision"] = json!(turn.revision + 1);
                 commit.change(ResourceChange {
@@ -1253,13 +1292,20 @@ impl Engine {
                 } else {
                     StepExecutionStatus::Failed
                 };
-                next.failure = Some(WorkflowFailure {
-                    code: "observed_not_applied".into(),
-                    message: "原意图具有未应用的实际依据，原执行不重新派发".into(),
-                    source_ref: source,
-                    kind: ExecutionFailureKind::Technical,
-                    effect: ExecutionFailureEffect::NotApplied,
-                });
+                if let Some(failure) = next.failure.as_mut()
+                    && failure.code == "authentication_required"
+                    && failure.source_ref == source
+                {
+                    failure.effect = ExecutionFailureEffect::NotApplied;
+                } else {
+                    next.failure = Some(WorkflowFailure {
+                        code: "observed_not_applied".into(),
+                        message: "原意图具有未应用的实际依据，原执行不重新派发".into(),
+                        source_ref: source,
+                        kind: ExecutionFailureKind::Technical,
+                        effect: ExecutionFailureEffect::NotApplied,
+                    });
+                }
             }
             ReconciliationFact::HumanEffect {
                 resolution,

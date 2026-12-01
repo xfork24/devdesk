@@ -675,7 +675,11 @@ mod tests {
                 json!({"id":"builtin-tool-codex-native:2","view":"builtin"}),
             )
             .unwrap();
-        assert_eq!(factory["users"], json!([]));
+        assert_eq!(
+            factory["users"][0]["reference"],
+            "builtin-devdesk-capability-administrator:1"
+        );
+        assert_eq!(factory["users"][0]["path"], "/tools/0");
         let payload = json!({"name":"Scoped usage","scope":format!("project:{project}"),
             "model_ref":"builtin-model-gpt-6-2-sol-high:1","harness_ref":"builtin-harness-codex-managed:2",
             "skills":[skill],"tools":["builtin-tool-codex-native:2"],"data":{}});

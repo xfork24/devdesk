@@ -37,7 +37,7 @@ fn actual_git_docker_workflow_handoffs() {
     std::fs::create_dir(&output).expect("new evidence directory");
     let root = output.join("data");
     let w = Workspace::open(&root).unwrap();
-    let root = std::fs::canonicalize(root).unwrap();
+    let root = PathBuf::from(w.global.root());
     let packages = w.domain_packages().unwrap();
     let installed = packages
         .install(include_bytes!(
@@ -71,7 +71,9 @@ fn actual_git_docker_workflow_handoffs() {
         });
         w.dispatch(method,json!({"project_id":project,"command_id":id(),"target":target,"expected_revision":revision,"payload":payload})).unwrap()
     };
-    let repo = root.join("projects").join(&project).join("repository");
+    let repo = SqliteStore::project_path(&root, &project)
+        .unwrap()
+        .join("repository");
     std::fs::create_dir(&repo).unwrap();
     git(&repo, &["init", "-b", "main"]);
     std::fs::write(repo.join("probe.test.mjs"), "import {test} from 'node:test'; import assert from 'node:assert/strict'; test('actual frozen workflow input',()=>assert.equal(2+3,5));\n").unwrap();

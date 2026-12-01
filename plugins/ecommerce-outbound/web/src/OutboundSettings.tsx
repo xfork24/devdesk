@@ -1,15 +1,14 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   ActionButton,
-  ActionForm,
-  ActionInput,
-  ActionSelect,
   DomainProjectActions,
-  DomainStorageSection,
-  displayText,
   useDomain,
+  type Row,
 } from "@devdesk/web-sdk";
-import { ConfigurationPage, ConfigurationScope } from "@devdesk/web-kit";
+import {
+  OutboundResourceForm,
+  type OutboundResource,
+} from "./OutboundResourceForm";
 import { OutboundShell } from "./OutboundShell";
 import {
   CONTRIBUTIONS,
@@ -18,523 +17,392 @@ import {
   type EntityItem,
 } from "./types";
 
-export function OutboundSettingsPage() {
+const resourceLabels = {
+  warehouse: "仓库",
+  carrier: "承运商",
+  stockItem: "库存商品",
+} satisfies Record<OutboundResource, string>;
+const resourceTabs: OutboundResource[] = ["warehouse", "carrier", "stockItem"];
+const tabId = (resource: OutboundResource) => `eo-resource-tab-${resource}`;
+
+function resourceCode(item: EntityItem) {
+  return String(item.data.code ?? item.data.sku);
+}
+
+function resourceSummary(resource: OutboundResource, item: EntityItem) {
+  const { data } = item;
+  if (resource === "stockItem") {
+    const locations = data.warehouses as {
+      warehouse_code: string;
+      available_qty: number;
+    }[];
+    return (
+      locations
+        .map((entry) => `${entry.warehouse_code} · 可用 ${entry.available_qty}`)
+        .join("、") || "未设置库存"
+    );
+  }
+  const status = data.active ? "启用" : "停用";
+  return resource === "warehouse"
+    ? `${data.province} ${data.city} · ${status}`
+    : `${data.provinces.join("、")} · 最大 ${data.max_weight_kg} kg · ${status}`;
+}
+
+function ResourceList({
+  resource,
+  recoverySku,
+}: {
+  resource: OutboundResource;
+  recoverySku?: string;
+}) {
   const { epoch, project, request } = useDomain();
+  const [records, setRecords] = useState<EntityItem[]>([]);
   const [warehouses, setWarehouses] = useState<EntityItem[]>([]);
-  const [carriers, setCarriers] = useState<EntityItem[]>([]);
-  const [stockItems, setStockItems] = useState<EntityItem[]>([]);
+  const [editor, setEditor] = useState<EntityItem | "new">();
+  const [deleting, setDeleting] = useState<EntityItem>();
+  const [ready, setReady] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [statusMessage, setStatusMessage] = useState("");
+  const [message, setMessage] = useState("");
+  const label = resourceLabels[resource];
 
-  // Warehouse form
-  const [whCode, setWhCode] = useState("WH-HZ-01");
-  const [whName, setWhName] = useState("杭州一号仓");
-  const [whProvince, setWhProvince] = useState("浙江省");
-  const [whCity, setWhCity] = useState("杭州市");
-
-  // Carrier form
-  const [caCode, setCaCode] = useState("SF-EXP");
-  const [caName, setCaName] = useState("顺丰速运");
-  const [caProvinces, setCaProvinces] = useState("浙江省,江苏省,上海市");
-  const [caMaxWeight, setCaMaxWeight] = useState("50");
-  const [caExpressHours, setCaExpressHours] = useState("24");
-
-  // Stock item form
-  const [sku, setSku] = useState("SKU-MUG-01");
-  const [skuName, setSkuName] = useState("陶瓷保温杯");
-  const [skuPrice, setSkuPrice] = useState("120");
-  const [skuWeight, setSkuWeight] = useState("0.45");
-  const [skuVolume, setSkuVolume] = useState("1200");
-  const [skuFragile, setSkuFragile] = useState("true");
-  const [skuWarehouseId, setSkuWarehouseId] = useState("");
-  const [skuQty, setSkuQty] = useState("50");
-  const [skuBin, setSkuBin] = useState("A-01-02");
-
-  const configScope = useMemo(
-    () => ({
-      request,
-      storageNamespace: "ecommerce-outbound",
-      project: project.id ? { id: project.id } : undefined,
-    }),
-    [project.id, request],
+  const fetchResources = useCallback(
+    async (type: OutboundResource, signal?: AbortSignal) => {
+      const all: EntityItem[] = [];
+      let after: string | undefined;
+      do {
+        const page = await request(
+          "query.domain.entities",
+          {
+            epoch,
+            project_id: project.id,
+            types: [ENTITY_TYPES[type]],
+            limit: 100,
+            after,
+          },
+          { fresh: true, signal },
+        );
+        all.push(...page.records);
+        after = page.next_after ?? undefined;
+      } while (after);
+      return all.sort((a, b) => resourceCode(a).localeCompare(resourceCode(b)));
+    },
+    [epoch, project.id, request],
   );
 
-  const loadMasterData = useCallback(async () => {
-    if (!project.id) {
-      setWarehouses([]);
-      setCarriers([]);
-      setStockItems([]);
+  useEffect(() => {
+    const controller = new AbortController();
+    void Promise.all([
+      fetchResources(resource, controller.signal),
+      resource === "stockItem"
+        ? fetchResources("warehouse", controller.signal)
+        : Promise.resolve([]),
+    ])
+      .then(([items, choices]) => {
+        if (controller.signal.aborted) return;
+        setRecords(items);
+        setWarehouses(choices);
+        setReady(true);
+      })
+      .catch((failure) => {
+        if (!controller.signal.aborted) setError(errorMessage(failure));
+      });
+    return () => controller.abort();
+  }, [fetchResources, resource]);
+
+  async function save({
+    data,
+    relations,
+  }: {
+    data: Row;
+    relations: Record<string, string[]>;
+  }) {
+    if (!editor) return;
+    const item = editor === "new" ? undefined : editor;
+    const code = String(data.code ?? data.sku);
+    setMessage("");
+    if (!item && records.some((row) => resourceCode(row) === code)) {
+      setError(`编码 ${code} 已存在。`);
       return;
     }
+    setBusy(true);
     setError("");
     try {
-      const result = await request(
-        "query.domain.entities",
-        {
-          epoch,
-          project_id: project.id,
-          types: [
-            ENTITY_TYPES.warehouse,
-            ENTITY_TYPES.carrier,
-            ENTITY_TYPES.stockItem,
-          ],
-          limit: 100,
-        },
-        { fresh: true },
+      const result: EntityItem = await request("domain.entity.put", {
+        epoch,
+        project_id: project.id,
+        entity_id: item?.id ?? crypto.randomUUID(),
+        expected_revision: item?.revision ?? 0,
+        type_ref: ENTITY_TYPES[resource],
+        command_id: crypto.randomUUID(),
+        relations,
+        data,
+      });
+      setRecords((current) =>
+        [...current.filter((row) => row.id !== result.id), result].sort(
+          (a, b) => resourceCode(a).localeCompare(resourceCode(b)),
+        ),
       );
-      const list: EntityItem[] = Array.isArray(result?.records)
-        ? result.records
-        : [];
-      const whs = list.filter(
-        (item) => item.type_ref === ENTITY_TYPES.warehouse,
-      );
-      setWarehouses(whs);
-      setCarriers(
-        list.filter((item) => item.type_ref === ENTITY_TYPES.carrier),
-      );
-      setStockItems(
-        list.filter((item) => item.type_ref === ENTITY_TYPES.stockItem),
-      );
-      if (whs.length > 0 && !skuWarehouseId) {
-        setSkuWarehouseId(whs[0].id);
+      setEditor(undefined);
+      setMessage(`已保存${label} ${code}`);
+    } catch (failure) {
+      setError(errorMessage(failure));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function remove(item: EntityItem) {
+    setBusy(true);
+    setError("");
+    setMessage("");
+    try {
+      if (resource === "warehouse") {
+        const stock = await fetchResources("stockItem");
+        const code = resourceCode(item);
+        const unbound = stock.find(
+          (row) =>
+            !row.relations?.warehouse?.includes(item.id) &&
+            row.data.warehouses.some(
+              (entry: { warehouse_code: string }) =>
+                entry.warehouse_code === code,
+            ),
+        );
+        if (unbound) {
+          throw new Error(
+            `库存商品 ${resourceCode(unbound)} 仍使用仓库 ${code}，请先调整该商品的库位。`,
+          );
+        }
       }
-    } catch (failure) {
-      setError(errorMessage(failure));
-    }
-  }, [epoch, project.id, request, skuWarehouseId]);
-
-  useEffect(() => {
-    void loadMasterData();
-  }, [loadMasterData]);
-
-  async function saveWarehouse() {
-    if (!project.id) return;
-    setBusy(true);
-    setError("");
-    setStatusMessage("");
-    try {
-      await request("domain.entity.put", {
+      await request("domain.entity.delete", {
         epoch,
         project_id: project.id,
-        entity_id: crypto.randomUUID(),
-        type_ref: ENTITY_TYPES.warehouse,
+        entity_id: item.id,
+        expected_revision: item.revision,
         command_id: crypto.randomUUID(),
-        expected_revision: 0,
-        data: {
-          code: whCode.trim(),
-          name: whName.trim(),
-          province: whProvince.trim(),
-          city: whCity.trim(),
-          active: true,
-        },
       });
-      setStatusMessage(`已保存仓库 ${whCode.trim()}`);
-      await loadMasterData();
+      setRecords((current) => current.filter((row) => row.id !== item.id));
+      if (editor !== "new" && editor?.id === item.id) setEditor(undefined);
+      setDeleting(undefined);
+      setMessage(`已删除${label} ${resourceCode(item)}`);
     } catch (failure) {
       setError(errorMessage(failure));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function saveCarrier() {
-    if (!project.id) return;
-    setBusy(true);
-    setError("");
-    setStatusMessage("");
-    try {
-      const provinces = caProvinces
-        .split(/[,，]/)
-        .map((part) => part.trim())
-        .filter(Boolean);
-      const maxWeight = Number(caMaxWeight);
-      const expressHours = Number.parseInt(caExpressHours, 10);
-      await request("domain.entity.put", {
-        epoch,
-        project_id: project.id,
-        entity_id: crypto.randomUUID(),
-        type_ref: ENTITY_TYPES.carrier,
-        command_id: crypto.randomUUID(),
-        expected_revision: 0,
-        data: {
-          code: caCode.trim(),
-          name: caName.trim(),
-          active: true,
-          provinces,
-          max_weight_kg: maxWeight,
-          services: [
-            {
-              level: "express",
-              transit_hours: expressHours,
-              max_weight_kg: maxWeight,
-            },
-            {
-              level: "standard",
-              transit_hours: expressHours * 2,
-              max_weight_kg: maxWeight,
-            },
-          ],
-        },
-      });
-      setStatusMessage(`已保存承运商 ${caCode.trim()}`);
-      await loadMasterData();
-    } catch (failure) {
-      setError(errorMessage(failure));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function saveStockItem() {
-    if (!project.id) return;
-    const selectedWh = warehouses.find((wh) => wh.id === skuWarehouseId);
-    const warehouseCode = selectedWh
-      ? String(selectedWh.data.code)
-      : whCode.trim();
-    setBusy(true);
-    setError("");
-    setStatusMessage("");
-    try {
-      await request("domain.entity.put", {
-        epoch,
-        project_id: project.id,
-        entity_id: crypto.randomUUID(),
-        type_ref: ENTITY_TYPES.stockItem,
-        command_id: crypto.randomUUID(),
-        expected_revision: 0,
-        relations: selectedWh ? { warehouse: [selectedWh.id] } : {},
-        data: {
-          sku: sku.trim(),
-          name: skuName.trim(),
-          unit_price: Number(skuPrice),
-          weight_kg: Number(skuWeight),
-          volume_cm3: Number(skuVolume),
-          fragile: skuFragile === "true",
-          warehouses: [
-            {
-              warehouse_code: warehouseCode,
-              available_qty: Number.parseInt(skuQty, 10),
-              bin_location: skuBin.trim(),
-            },
-          ],
-        },
-      });
-      setStatusMessage(`已保存库存商品 ${sku.trim()}`);
-      await loadMasterData();
-    } catch (failure) {
-      setError(errorMessage(failure));
+      setDeleting(undefined);
     } finally {
       setBusy(false);
     }
   }
 
   return (
-    <OutboundShell
-      active={CONTRIBUTIONS.settings}
-      title="出库设置"
-      subtitle="维护仓库、承运商、库存商品，以及领域数据目录与项目生命周期。"
-    >
+    <>
+      <div className="eo-card-header">
+        <h2>{label}</h2>
+        <ActionButton
+          type="button"
+          className="primary"
+          disabled={!ready || busy || editor === "new"}
+          onClick={() => {
+            setEditor("new");
+            setDeleting(undefined);
+            setError("");
+            setMessage("");
+          }}
+        >
+          新增{label}
+        </ActionButton>
+      </div>
       {error && (
         <p className="error" role="alert">
           {error}
         </p>
       )}
-      {statusMessage && <p role="status">{statusMessage}</p>}
-
-      <section className="eo-card" aria-label="领域数据目录与项目操作">
-        <div className="eo-card-header">
-          <h2>数据目录与项目操作</h2>
-          <DomainProjectActions />
-        </div>
-        <DomainStorageSection />
-      </section>
-
-      {project.id && (
-        <div className="eo-grid">
-          <section className="eo-card" aria-label="仓库设置">
-            <div className="eo-card-header">
-              <h2>仓库</h2>
-              <span className="eo-count">{warehouses.length}</span>
-            </div>
-            <ActionForm
-              className="eo-form"
-              onSubmit={(event) => {
-                event.preventDefault();
-                void saveWarehouse();
-              }}
-            >
-              <label className="eo-field">
-                仓库编码
-                <ActionInput
-                  value={whCode}
-                  onChange={(event) => setWhCode(event.target.value)}
-                  required
-                />
-              </label>
-              <label className="eo-field">
-                仓库名称
-                <ActionInput
-                  value={whName}
-                  onChange={(event) => setWhName(event.target.value)}
-                  required
-                />
-              </label>
-              <label className="eo-field">
-                省份
-                <ActionInput
-                  value={whProvince}
-                  onChange={(event) => setWhProvince(event.target.value)}
-                  required
-                />
-              </label>
-              <label className="eo-field">
-                城市
-                <ActionInput
-                  value={whCity}
-                  onChange={(event) => setWhCity(event.target.value)}
-                  required
-                />
-              </label>
-              <div className="eo-field eo-field-wide">
-                <ActionButton type="submit" disabled={busy}>
-                  新增仓库
-                </ActionButton>
-              </div>
-            </ActionForm>
-            <ul className="eo-list">
-              {warehouses.map((wh) => (
-                <li className="eo-row" key={wh.id}>
-                  <strong>
-                    {displayText(wh.data.code)} · {displayText(wh.data.name)}
-                  </strong>
-                  <span className="eo-meta">
-                    {displayText(wh.data.province)} {displayText(wh.data.city)}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </section>
-
-          <section className="eo-card" aria-label="承运商设置">
-            <div className="eo-card-header">
-              <h2>承运商</h2>
-              <span className="eo-count">{carriers.length}</span>
-            </div>
-            <ActionForm
-              className="eo-form"
-              onSubmit={(event) => {
-                event.preventDefault();
-                void saveCarrier();
-              }}
-            >
-              <label className="eo-field">
-                承运商编码
-                <ActionInput
-                  value={caCode}
-                  onChange={(event) => setCaCode(event.target.value)}
-                  required
-                />
-              </label>
-              <label className="eo-field">
-                承运商名称
-                <ActionInput
-                  value={caName}
-                  onChange={(event) => setCaName(event.target.value)}
-                  required
-                />
-              </label>
-              <label className="eo-field eo-field-wide">
-                覆盖省份（逗号分隔）
-                <ActionInput
-                  value={caProvinces}
-                  onChange={(event) => setCaProvinces(event.target.value)}
-                  required
-                />
-              </label>
-              <label className="eo-field">
-                最大重量（kg）
-                <ActionInput
-                  type="number"
-                  min={1}
-                  value={caMaxWeight}
-                  onChange={(event) => setCaMaxWeight(event.target.value)}
-                  required
-                />
-              </label>
-              <label className="eo-field">
-                加急时效（小时）
-                <ActionInput
-                  type="number"
-                  min={1}
-                  value={caExpressHours}
-                  onChange={(event) => setCaExpressHours(event.target.value)}
-                  required
-                />
-              </label>
-              <div className="eo-field eo-field-wide">
-                <ActionButton type="submit" disabled={busy}>
-                  新增承运商
-                </ActionButton>
-              </div>
-            </ActionForm>
-            <ul className="eo-list">
-              {carriers.map((carrier) => (
-                <li className="eo-row" key={carrier.id}>
-                  <strong>
-                    {displayText(carrier.data.code)} ·{" "}
-                    {displayText(carrier.data.name)}
-                  </strong>
-                  <span className="eo-meta">
-                    覆盖{" "}
-                    {Array.isArray(carrier.data.provinces)
-                      ? carrier.data.provinces.join("、")
-                      : ""}{" "}
-                    · 上限 {displayText(carrier.data.max_weight_kg)} kg
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </section>
-
-          <section className="eo-card" aria-label="库存商品设置">
-            <div className="eo-card-header">
-              <h2>库存商品</h2>
-              <span className="eo-count">{stockItems.length}</span>
-            </div>
-            <ActionForm
-              className="eo-form"
-              onSubmit={(event) => {
-                event.preventDefault();
-                void saveStockItem();
-              }}
-            >
-              <label className="eo-field">
-                SKU 编码
-                <ActionInput
-                  value={sku}
-                  onChange={(event) => setSku(event.target.value)}
-                  required
-                />
-              </label>
-              <label className="eo-field">
-                商品名称
-                <ActionInput
-                  value={skuName}
-                  onChange={(event) => setSkuName(event.target.value)}
-                  required
-                />
-              </label>
-              <label className="eo-field">
-                单价（元）
-                <ActionInput
-                  type="number"
-                  min={0}
-                  step="0.01"
-                  value={skuPrice}
-                  onChange={(event) => setSkuPrice(event.target.value)}
-                  required
-                />
-              </label>
-              <label className="eo-field">
-                单件重量（kg）
-                <ActionInput
-                  type="number"
-                  min={0.01}
-                  step="0.01"
-                  value={skuWeight}
-                  onChange={(event) => setSkuWeight(event.target.value)}
-                  required
-                />
-              </label>
-              <label className="eo-field">
-                单件体积（cm³）
-                <ActionInput
-                  type="number"
-                  min={1}
-                  value={skuVolume}
-                  onChange={(event) => setSkuVolume(event.target.value)}
-                  required
-                />
-              </label>
-              <label className="eo-field">
-                易碎品
-                <ActionSelect
-                  value={skuFragile}
-                  onChange={(event) => setSkuFragile(event.target.value)}
-                >
-                  <option value="true">是（单独封装）</option>
-                  <option value="false">否</option>
-                </ActionSelect>
-              </label>
-              <label className="eo-field">
-                关联仓库
-                <ActionSelect
-                  value={skuWarehouseId}
-                  onChange={(event) => setSkuWarehouseId(event.target.value)}
-                >
-                  <option value="">不绑定仓库对象</option>
-                  {warehouses.map((wh) => (
-                    <option key={wh.id} value={wh.id}>
-                      {displayText(wh.data.code)} · {displayText(wh.data.name)}
-                    </option>
-                  ))}
-                </ActionSelect>
-              </label>
-              <label className="eo-field">
-                可用库存
-                <ActionInput
-                  type="number"
-                  min={0}
-                  value={skuQty}
-                  onChange={(event) => setSkuQty(event.target.value)}
-                  required
-                />
-              </label>
-              <label className="eo-field">
-                库位
-                <ActionInput
-                  value={skuBin}
-                  onChange={(event) => setSkuBin(event.target.value)}
-                  required
-                />
-              </label>
-              <div className="eo-field eo-field-wide">
-                <ActionButton type="submit" disabled={busy}>
-                  新增库存商品
-                </ActionButton>
-              </div>
-            </ActionForm>
-            <ul className="eo-list">
-              {stockItems.map((item) => (
-                <li className="eo-row" key={item.id}>
-                  <strong>
-                    {displayText(item.data.sku)} · {displayText(item.data.name)}
-                  </strong>
-                  <span className="eo-meta">
-                    ¥{displayText(item.data.unit_price)} ·{" "}
-                    {displayText(item.data.weight_kg)} kg ·{" "}
-                    {item.data.fragile ? "易碎" : "常规"}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </section>
-        </div>
+      {message && <p role="status">{message}</p>}
+      {editor && (
+        <OutboundResourceForm
+          key={editor === "new" ? editor : editor.id}
+          resource={resource}
+          label={label}
+          item={editor === "new" ? undefined : editor}
+          warehouses={warehouses}
+          recoverySku={recoverySku}
+          busy={busy}
+          onSave={(values) => void save(values)}
+          onCancel={() => {
+            setEditor(undefined);
+            setError("");
+          }}
+        />
       )}
+      {ready && records.length === 0 && <p className="eo-meta">暂无{label}</p>}
+      {!ready && !error && <p role="status">正在加载…</p>}
+      {records.length > 0 && (
+        <ul className="eo-resource-list" aria-label={`${label}列表`}>
+          {records.map((item) => {
+            const code = resourceCode(item);
+            return (
+              <li
+                className="eo-resource-row"
+                key={item.id}
+                data-recovery={code === recoverySku ? "true" : undefined}
+              >
+                <div className="eo-resource-summary">
+                  <strong>{item.data.name}</strong>
+                  <span className="eo-meta">
+                    {code} · {resourceSummary(resource, item)}
+                  </span>
+                </div>
+                {deleting?.id === item.id ? (
+                  <div
+                    className="eo-actions"
+                    role="group"
+                    aria-label={`删除 ${code}`}
+                  >
+                    <span>删除 {item.data.name}？</span>
+                    <ActionButton
+                      type="button"
+                      className="danger"
+                      disabled={busy}
+                      onClick={() => void remove(item)}
+                    >
+                      确认删除
+                    </ActionButton>
+                    <ActionButton
+                      type="button"
+                      disabled={busy}
+                      onClick={() => setDeleting(undefined)}
+                    >
+                      取消
+                    </ActionButton>
+                  </div>
+                ) : (
+                  <div className="eo-actions">
+                    <ActionButton
+                      type="button"
+                      disabled={
+                        busy || (editor !== "new" && editor?.id === item.id)
+                      }
+                      onClick={() => {
+                        setEditor(item);
+                        setDeleting(undefined);
+                        setError("");
+                        setMessage("");
+                      }}
+                    >
+                      编辑
+                    </ActionButton>
+                    <ActionButton
+                      type="button"
+                      disabled={busy}
+                      onClick={() => {
+                        setDeleting(item);
+                        setError("");
+                        setMessage("");
+                      }}
+                    >
+                      删除
+                    </ActionButton>
+                  </div>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </>
+  );
+}
 
-      <section className="eo-card" aria-label="领域流程与规范配置">
-        <h2>领域流程与规范配置</h2>
-        <ConfigurationScope.Provider value={configScope}>
-          <ConfigurationPage
-            group="processes"
-            request={request}
-            project={project.id ? { id: project.id } : undefined}
-            installations={[]}
-            refresh={loadMasterData}
-          />
-        </ConfigurationScope.Provider>
-      </section>
+export function OutboundSettingsPage() {
+  const { navigate, project, route } = useDomain();
+  const {
+    entity_id: entityId,
+    execution_id: executionId,
+    sku: recoverySku,
+  } = route.params;
+  const selected =
+    resourceTabs.find((resource) => resource === route.params.resource) ??
+    (executionId ? "stockItem" : "warehouse");
+
+  return (
+    <OutboundShell active={CONTRIBUTIONS.settings} title="出库设置">
+      {project.id && (
+        <>
+          <section className="eo-card" aria-label="店铺项目操作">
+            <h2>店铺项目操作</h2>
+            <DomainProjectActions />
+          </section>
+          <div
+            className="eo-card eo-resource-tabs"
+            role="tablist"
+            aria-label="出库资源"
+          >
+            {resourceTabs.map((resource, index) => (
+              <ActionButton
+                key={resource}
+                id={tabId(resource)}
+                role="tab"
+                type="button"
+                aria-controls={`eo-resource-panel-${resource}`}
+                aria-selected={selected === resource}
+                tabIndex={selected === resource ? 0 : -1}
+                onClick={() => route.replace({ resource })}
+                onKeyDown={(event) => {
+                  const next =
+                    event.key === "Home"
+                      ? resourceTabs[0]
+                      : event.key === "End"
+                        ? resourceTabs[resourceTabs.length - 1]
+                        : event.key === "ArrowRight"
+                          ? resourceTabs[(index + 1) % resourceTabs.length]
+                          : event.key === "ArrowLeft"
+                            ? resourceTabs[
+                                (index + resourceTabs.length - 1) %
+                                  resourceTabs.length
+                              ]
+                            : undefined;
+                  if (!next) return;
+                  event.preventDefault();
+                  route.replace({ resource: next });
+                  document.getElementById(tabId(next))?.focus();
+                }}
+              >
+                {resourceLabels[resource]}
+              </ActionButton>
+            ))}
+          </div>
+          <section
+            className="eo-card"
+            role="tabpanel"
+            aria-labelledby={tabId(selected)}
+            id={`eo-resource-panel-${selected}`}
+          >
+            {executionId && (
+              <div className="eo-actions">
+                {recoverySku && <span>订单所用 SKU：{recoverySku}</span>}
+                <ActionButton
+                  type="button"
+                  onClick={() =>
+                    navigate({
+                      view: CONTRIBUTIONS.fulfillment,
+                      params: {
+                        execution_id: executionId,
+                        ...(entityId ? { entity_id: entityId } : {}),
+                      },
+                    })
+                  }
+                >
+                  返回履约工作台
+                </ActionButton>
+              </div>
+            )}
+            <ResourceList
+              key={`${project.id}:${selected}`}
+              resource={selected}
+              recoverySku={selected === "stockItem" ? recoverySku : undefined}
+            />
+          </section>
+        </>
+      )}
     </OutboundShell>
   );
 }

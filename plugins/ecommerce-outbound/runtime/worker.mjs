@@ -3,6 +3,7 @@
 
 const MAX_PACKAGE_WEIGHT_KG = 30;
 const MAX_PACKAGE_VOLUME_CM3 = 50000;
+const RECEIPT_SCAN_STATUSES = new Set(["signed", "refused", "damaged"]);
 const EXCEPTION_STATUSES = new Set([
   "exception",
   "damaged",
@@ -827,18 +828,15 @@ export const handlers = {
       throw reject("missing_tracking_timeline", "缺少在途跟踪时间线");
     }
     const latest = tracking.timeline[tracking.timeline.length - 1];
-    const status =
-      latest.status === "refused"
-        ? "refused"
-        : latest.status === "damaged"
-          ? "damaged"
-          : "signed";
+    if (!RECEIPT_SCAN_STATUSES.has(latest.status)) {
+      throw reject("delivery_scan_pending", "尚无签收、拒收或破损的实际扫描结果，无法生成签收凭证");
+    }
     return {
       receipt_no: `DR-${shipment.shipment_no}`,
       shipment_no: shipment.shipment_no,
       waybill_no: dispatchRecord.waybill_no,
       carrier_code: dispatchRecord.carrier_code,
-      status,
+      status: latest.status,
       signed_by: shipment.recipient_name,
       signed_at: latest.timestamp,
       proof_ref: `PROOF-${dispatchRecord.waybill_no}`,
@@ -874,6 +872,9 @@ export const handlers = {
           reason: "异常处理报告结论为阻断签收，请先返工补充后续扫描事件或取消",
         };
       }
+    }
+    if (!RECEIPT_SCAN_STATUSES.has(tracking.latest_status)) {
+      return { allowed: false, reason: "尚无签收、拒收或破损的实际扫描结果，无法生成签收凭证" };
     }
     if (operation === "$completion") {
       const receipt = facts?.delivery_receipt;

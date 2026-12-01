@@ -69,13 +69,7 @@ impl DomainPackages {
                 |row| row.get(0),
             )
             .map_err(storage)?;
-        let (configured, _) = storage_setting(&db, &package)?;
-        let Some(configured) = configured else {
-            return Ok(self.root.clone());
-        };
-        let root = PathBuf::from(configured);
-        validate_root(&root, Some(&package))?;
-        Ok(root)
+        project_import_root(&db, &self.data_parent, &package)
     }
 
     pub fn storage(&self, epoch: u64) -> Result<Value> {
@@ -99,8 +93,7 @@ impl DomainPackages {
             return Ok(());
         };
         let root = match self.project_import_root(&package.digest) {
-            Ok(root) if root != self.root => root,
-            Ok(_) => return Ok(()),
+            Ok(root) => root,
             Err(error) if error.code == DOMAIN_STORAGE_UNAVAILABLE => return Ok(()),
             Err(error) => return Err(error),
         };
@@ -132,24 +125,24 @@ impl DomainPackages {
                 "领域数据目录已修改，请重新读取设置",
             ));
         }
-        let path = path
-            .map(|path| claim_root(&self.root, &package.manifest.id, path))
-            .transpose()?;
-        let path = path.as_ref().and_then(|p| (p != &self.root).then_some(p));
-        let configured = path
-            .map(|p| {
-                p.to_str()
-                    .ok_or_else(|| err("invalid_params", "目录路径需要使用 UTF-8"))
-            })
-            .transpose()?;
+        let parent = if let Some(path) = path {
+            require(path.is_absolute(), "请输入 Host 所在机器上的绝对路径")?;
+            crate::data_parent(path)?
+        } else {
+            self.data_parent.clone()
+        };
+        let target = claim_root(&parent, &package.manifest.id)?;
+        let configured = if parent == self.data_parent {
+            None
+        } else {
+            Some(
+                target
+                    .to_str()
+                    .ok_or_else(|| err("invalid_params", "目录路径需要使用 UTF-8"))?,
+            )
+        };
         let tx = db.unchecked_transaction().map_err(storage)?;
-        recover_project_roots(
-            &tx,
-            &self.root,
-            &package.manifest.id,
-            path.unwrap_or(&self.root),
-            Some(global),
-        )?;
+        recover_project_roots(&tx, &self.root, &package.manifest.id, &target, Some(global))?;
         if current.as_deref() != configured {
             tx.execute(
                 "INSERT INTO domain_storage VALUES(?,?,?)
@@ -182,23 +175,27 @@ impl DomainPackages {
                 |row| row.get(0),
             )
             .map_err(storage)?;
-        recover_configured_projects(&db, &self.root, &package)
+        recover_configured_projects(&db, &self.root, &self.data_parent, &package)
     }
 
     fn storage_view(&self, db: &Connection, package: &Package) -> Result<Value> {
         let (configured_root, revision) = storage_setting(db, &package.manifest.id)?;
+        let default_root = self.data_parent.join(&package.manifest.id);
+        let target = configured_root
+            .as_deref()
+            .map_or(default_root.as_path(), Path::new);
         let mut query = db
             .prepare(
-                "SELECT d.project, coalesce(s.data_root, ?1)
+                "SELECT d.project, s.data_root
              FROM domain_projects d
              JOIN domain_package_identities p ON p.digest=d.digest
-             LEFT JOIN domain_project_storage s ON s.project=d.project
-             WHERE p.id=?2 AND NOT EXISTS(
+             JOIN domain_project_storage s ON s.project=d.project
+             WHERE p.id=?1 AND NOT EXISTS(
                  SELECT 1 FROM domain_detached_projects x WHERE x.project=d.project)",
             )
             .map_err(storage)?;
         let projects = query
-            .query_map(params![self.root.to_str(), package.manifest.id], |r| {
+            .query_map([&package.manifest.id], |r| {
                 Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
             })
             .map_err(storage)?;
@@ -214,17 +211,15 @@ impl DomainPackages {
         }
         let rows: Vec<_> = roots
             .into_iter()
-            .filter(|(root, _)| {
-                let root = Path::new(root);
-                root == self.root || validate_root(root, Some(&package.manifest.id)).is_ok()
-            })
+            .filter(|(root, _)| validate_root(Path::new(root), Some(&package.manifest.id)).is_ok())
             .map(|(root, projects)| json!({"data_root":root, "projects":projects}))
             .collect();
         Ok(json!({
-            "package_id":package.manifest.id, "revision":revision, "configured_root":configured_root,
-            "available": configured_root.as_deref().is_none_or(|path|
-                validate_root(Path::new(path), Some(&package.manifest.id)).is_ok()),
-            "data_root":configured_root.as_deref().or(self.root.to_str()), "project_roots":rows
+            "package_id":package.manifest.id, "revision":revision,
+            "configured_root":configured_root.as_deref().and_then(|path| Path::new(path).parent()),
+            "data_parent":&self.data_parent,
+            "available": validate_root(target, Some(&package.manifest.id)).is_ok(),
+            "data_root":target, "project_roots":rows
         }))
     }
 }
@@ -275,13 +270,15 @@ fn storage_setting(db: &Connection, package: &str) -> Result<(Option<String>, u6
         .unwrap_or_default())
 }
 
-fn claim_root(host: &Path, package: &str, path: &Path) -> Result<PathBuf> {
-    require(path.is_absolute(), "请输入 Host 所在机器上的绝对路径")?;
-    fs::create_dir_all(path).map_err(storage)?;
-    let root = path.canonicalize().map_err(storage)?;
-    if root == host {
-        return Ok(root);
-    }
+fn claim_root(parent: &Path, package: &str) -> Result<PathBuf> {
+    require(
+        is_identifier(package) && !package.eq_ignore_ascii_case("core"),
+        "无效的领域数据目录名称",
+    )?;
+    let root = parent.join(package);
+    reject_symlink(&root)?;
+    fs::create_dir_all(&root).map_err(storage)?;
+    let root = root.canonicalize().map_err(storage)?;
     let marker = root.join(OWNER);
     reject_symlink(&marker)?;
     if !marker.exists() {
@@ -296,7 +293,7 @@ fn claim_root(host: &Path, package: &str, path: &Path) -> Result<PathBuf> {
         // Keep the old field so older Hosts can still open directories they own.
         serde_json::to_writer(
             &mut temporary,
-            &json!({"host_root":host, "package_id":package}),
+            &json!({"host_root":parent, "package_id":package}),
         )
         .map_err(storage)?;
         temporary.as_file().sync_all().map_err(storage)?;
@@ -356,21 +353,33 @@ pub(super) fn require_configured_storage(db: &Connection, package: &str) -> Resu
     Ok(())
 }
 
+pub(super) fn project_import_root(
+    db: &Connection,
+    parent: &Path,
+    package: &str,
+) -> Result<PathBuf> {
+    if let Some(path) = storage_setting(db, package)?.0 {
+        let root = PathBuf::from(path);
+        validate_root(&root, Some(package))?;
+        Ok(root)
+    } else {
+        claim_root(parent, package)
+    }
+}
+
 pub(super) fn recover_configured_projects(
     db: &Connection,
     host: &Path,
+    parent: &Path,
     package: &str,
 ) -> Result<()> {
-    let configured = storage_setting(db, package)?.0;
-    let target = configured.as_deref().map_or(host, Path::new);
-    if target != host {
-        match validate_root(target, Some(package)) {
-            Err(error) if error.code == DOMAIN_STORAGE_UNAVAILABLE => return Ok(()),
-            result => result?,
-        }
-    }
+    let target = match project_import_root(db, parent, package) {
+        Ok(target) => target,
+        Err(error) if error.code == DOMAIN_STORAGE_UNAVAILABLE => return Ok(()),
+        Err(error) => return Err(error),
+    };
     let tx = db.unchecked_transaction().map_err(storage)?;
-    recover_project_roots(&tx, host, package, target, None)?;
+    recover_project_roots(&tx, host, package, &target, None)?;
     tx.commit().map_err(storage)
 }
 
@@ -445,17 +454,12 @@ fn recover_project_roots(
             Err(error) if error.code == "dataset_locked" => continue,
             result => result?,
         }
-        if target == host {
-            db.execute("DELETE FROM domain_project_storage WHERE project=?", [&id])
-                .map_err(storage)?;
-        } else {
-            db.execute(
-                "INSERT INTO domain_project_storage VALUES(?,?)
-                 ON CONFLICT(project) DO UPDATE SET data_root=excluded.data_root",
-                params![id, target.to_str()],
-            )
-            .map_err(storage)?;
-        }
+        db.execute(
+            "INSERT INTO domain_project_storage VALUES(?,?)
+             ON CONFLICT(project) DO UPDATE SET data_root=excluded.data_root",
+            params![id, target.to_str()],
+        )
+        .map_err(storage)?;
         db.execute(
             "DELETE FROM domain_detached_projects WHERE project=?",
             [&id],
@@ -489,9 +493,9 @@ pub(crate) fn project_storage_root(host: &Path, project: &str) -> Result<Option<
         return Ok(None);
     };
     let binding = if has_identities {
-        "SELECT s.data_root, i.id FROM domain_project_storage s
-         JOIN domain_projects d ON d.project=s.project
-         LEFT JOIN domain_package_identities i ON i.digest=d.digest WHERE s.project=?1"
+        "SELECT s.data_root, i.id FROM domain_projects d
+         LEFT JOIN domain_project_storage s ON d.project=s.project
+         LEFT JOIN domain_package_identities i ON i.digest=d.digest WHERE d.project=?1"
     } else {
         "SELECT data_root, NULL FROM domain_project_storage WHERE project=?1"
     };
@@ -514,7 +518,7 @@ pub(crate) fn project_storage_root(host: &Path, project: &str) -> Result<Option<
         }
         Some((None, _)) => Err(err(
             DOMAIN_STORAGE_UNAVAILABLE,
-            "已移除项目的数据目录已取消登记",
+            "领域项目的数据目录未登记或已取消登记",
         )),
         None => Ok(None),
     }
@@ -542,12 +546,13 @@ mod tests {
     fn obsolete_removed_root_is_forgotten_and_a_backup_can_be_reattached() {
         devdesk_engineering::register();
         let temp = tempfile::tempdir().unwrap();
-        let global = crate::GlobalStore::open(temp.path()).unwrap();
+        let parent = temp.path().canonicalize().unwrap();
+        let global = crate::GlobalStore::open(&crate::core_data_root(&parent).unwrap()).unwrap();
         let host = PathBuf::from(global.root());
         let domain = "software-development";
-        let old = claim_root(&host, domain, &host.join("old")).unwrap();
-        let current = claim_root(&host, domain, &host.join("current")).unwrap();
-        let unavailable = claim_root(&host, domain, &host.join("unavailable")).unwrap();
+        let old = claim_root(&parent.join("old"), domain).unwrap();
+        let current = claim_root(&parent.join("current"), domain).unwrap();
+        let unavailable = claim_root(&parent.join("unavailable"), domain).unwrap();
         let removed = id();
         let checkout = SqliteStore::project_path_in(&old, &removed).unwrap();
         let repo = checkout.join("repository");
@@ -596,7 +601,7 @@ mod tests {
         SqliteStore::open(&SqliteStore::project_path_in(&current, &available).unwrap()).unwrap();
         let active = id();
         {
-            let packages = DomainPackages::open(&host).unwrap();
+            let packages = DomainPackages::open(&host, &parent).unwrap();
             let digest = packages
                 .install(include_bytes!(
                     "../../../../tests/fixtures/domain-packages/software-development-current.zip"
@@ -633,11 +638,13 @@ mod tests {
                 .unwrap();
             }
         }
-        let backup = host.join("backup");
+        let backup_parent = parent.join("backup");
+        fs::create_dir(&backup_parent).unwrap();
+        let backup = backup_parent.join(domain);
         fs::rename(&old, &backup).unwrap();
         fs::remove_file(unavailable.join(OWNER)).unwrap();
         fs::remove_dir(&unavailable).unwrap();
-        let packages = DomainPackages::open(&host).unwrap();
+        let packages = DomainPackages::open(&host, &parent).unwrap();
         let settings = packages.storage(1).unwrap();
         assert_eq!(
             settings["project_roots"],
@@ -671,7 +678,7 @@ mod tests {
         assert_eq!(registered_root(&active).as_deref(), unavailable.to_str());
         drop(db);
         let (settings, _) = packages
-            .configure_storage(&global, 1, 1, Some(&backup))
+            .configure_storage(&global, 1, 1, Some(&backup_parent))
             .unwrap();
         assert_eq!(
             settings["project_roots"],
@@ -690,9 +697,9 @@ mod tests {
         crate::factory_bundle::initialize().unwrap();
         let temp = tempfile::tempdir().unwrap();
         let host = temp.path().canonicalize().unwrap();
-        let external = claim_root(&host, "software-development", &host.join("external")).unwrap();
+        let external = claim_root(&host.join("external"), "software-development").unwrap();
         let digest = {
-            let packages = DomainPackages::open(&host).unwrap();
+            let packages = DomainPackages::open(&host, &host).unwrap();
             let archive = include_bytes!(
                 "../../../../tests/fixtures/domain-packages/software-development-current.zip"
             );
@@ -715,7 +722,7 @@ mod tests {
         };
         fs::rename(&external, host.join("unmounted")).unwrap();
         for _ in 0..2 {
-            let packages = DomainPackages::open(&host).unwrap();
+            let packages = DomainPackages::open(&host, &host).unwrap();
             assert_eq!(packages.status()["active"], Value::Null);
             assert_eq!(packages.epoch(), 2);
             assert_eq!(packages.installed().unwrap()[0]["digest"], digest);
@@ -733,10 +740,10 @@ mod tests {
         let host_dir = tempfile::tempdir().unwrap();
         let host = host_dir.path().canonicalize().unwrap();
         let project_dir = tempfile::tempdir().unwrap();
-        let external = claim_root(&host, "software-development", project_dir.path()).unwrap();
+        let external = claim_root(project_dir.path(), "software-development").unwrap();
         let digest = "ab".repeat(32);
         {
-            let packages = DomainPackages::open(&host).unwrap();
+            let packages = DomainPackages::open(&host, &host).unwrap();
             let db = packages.db.lock().unwrap();
             db.execute(
                 "INSERT INTO domain_projects VALUES('old-project',?)",
@@ -749,7 +756,7 @@ mod tests {
             )
             .unwrap();
         }
-        let packages = DomainPackages::open(&host).unwrap();
+        let packages = DomainPackages::open(&host, &host).unwrap();
         assert_eq!(packages.installed().unwrap(), json!([]));
         assert_eq!(
             packages.projects("software-development").unwrap(),

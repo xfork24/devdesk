@@ -100,7 +100,20 @@ const { Page: RepositorySettings } = deferPage(() =>
   import("./RepositorySettings").then((module) => module.RepositorySettings),
 );
 const { Page: RoleConversation, preload: loadRoleConversation } = deferPage(
-  () => import("./RoleConversation").then((module) => module.RoleConversation),
+  () => import("@devdesk/web-kit").then((module) => module.RoleConversation),
+);
+const discussionRoleAliases = Object.fromEntries(
+  [
+    "analyst",
+    "architect",
+    "developer",
+    "project-manager",
+    "reviewer",
+    "tester",
+  ].map((role) => [
+    `builtin-role-${role}`,
+    `software-development.role-${role}`,
+  ]),
 );
 const { Page: RuntimeSettings, preload: loadRuntimeSettings } = deferPage(() =>
   import("@devdesk/web-kit").then((module) => module.RuntimeSettings),
@@ -1278,8 +1291,8 @@ function App({
   const nav = [
     ["overview", "工作总览", LayoutDashboard],
     ["execution", "执行与交付", Workflow],
-    ["discussion", "角色讨论", FileText],
     ["projects", "项目管理", Layers3],
+    ["discussion", "角色讨论", FileText],
     ["workflows", "流程与规范", Workflow],
     ["actors", "角色与代理", Library],
     ["components", "基础组件", Settings],
@@ -1694,8 +1707,28 @@ function App({
               initialSession={discussionFocus?.id}
               initialTurn={discussionFocus?.turn_id || undefined}
               project={project}
-              feature={f}
-              tasks={detail?.tasks || []}
+              relatedOwners={[
+                ...(f ? [{ record: f, label: "Feature" }] : []),
+                ...(detail?.tasks || []).map((record: Row) => ({
+                  record,
+                  label: "Task",
+                })),
+              ]}
+              workItemLabel="Feature"
+              roleAliases={discussionRoleAliases}
+              preferredAgentId="software-development.agent-gpt-6-2-sol-project-manager"
+              showWorkflowReferences
+              workflowHref={(session) =>
+                session.feature_id
+                  ? `/?${new URLSearchParams({
+                      tab: "execution",
+                      detail: "overview",
+                      project_id: session.project_id,
+                      feature_id: session.feature_id,
+                      ...(session.task_id ? { task_id: session.task_id } : {}),
+                    })}`
+                  : undefined
+              }
               configurations={data.configurations || []}
               onLocateExperience={(entry) => {
                 const global =

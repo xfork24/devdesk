@@ -4758,6 +4758,78 @@ fn source_control_policy_is_canonical_after_reload_without_changing_authorizatio
 }
 
 #[test]
+fn selecting_agent_again_hands_off_the_stopped_manager_session() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut engine = engine(dir.path());
+    engine.harness = Arc::new(NativeManager::default());
+    let root = start(&engine, document());
+    let selected = cmd(
+        &engine,
+        "workflow.driver.select",
+        Some(&root),
+        json!({"mode":"agent"}),
+    )
+    .unwrap();
+    let manager = selected["driver"]["controller_id"].as_str().unwrap();
+    for _ in 0..20 {
+        drive_manager_cycle(&engine, true, false);
+        if engine
+            .store
+            .snapshot()
+            .unwrap()
+            .executions
+            .iter()
+            .any(|execution| !execution.writer_revoked)
+        {
+            break;
+        }
+    }
+    let before = engine.store.snapshot().unwrap();
+    let old = before.configuration(manager).unwrap();
+    let old_session = old.data["session_id"].as_str().unwrap();
+    assert!(
+        before
+            .executions
+            .iter()
+            .any(|execution| execution.session_id == old_session && !execution.writer_revoked)
+    );
+    cmd(
+        &engine,
+        "workflow.driver.select",
+        Some(&root),
+        json!({"mode":"rust"}),
+    )
+    .unwrap();
+    assert!(
+        cmd(
+            &engine,
+            "workflow.driver.select",
+            Some(&root),
+            json!({"mode":"agent"})
+        )
+        .is_err()
+    );
+    for _ in 0..5 {
+        engine.tick_conversations(4).unwrap();
+    }
+    let resumed = cmd(
+        &engine,
+        "workflow.driver.select",
+        Some(&root),
+        json!({"mode":"agent"}),
+    )
+    .unwrap();
+    assert_eq!(resumed["driver"]["controller_id"], manager);
+    let after = engine.store.snapshot().unwrap();
+    let next = after.configuration(manager).unwrap();
+    assert_eq!(next.data["status"], "active");
+    assert_eq!(next.data["epoch"], old.data["epoch"].as_u64().unwrap() + 2);
+    assert_eq!(next.data["predecessor_session_id"], old_session);
+    assert!(next.data["snapshot_id"].is_string());
+    assert!(next.data["session_id"].is_null());
+}
+
+#[test]
 fn human_adopts_root_manager_sources_only_after_the_old_writer_is_stopped() {
     let dir = tempfile::tempdir().unwrap();
     let mut e = engine(dir.path());

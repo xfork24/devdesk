@@ -1,0 +1,19 @@
+{
+  "type": "spec",
+  "identity": "ecommerce-outbound.spec-dispatch-plan",
+  "revision": 2,
+  "name": "发运计划规范",
+  "scope": "global",
+  "data": {
+    "schema_version": 3,
+    "body": "# 发运计划规范\n\n依据封存发货单与平台承运方案，记录发运交接安排、重量和省份覆盖校验、时效预估及风险。中转节点仅在有确切资料时列明。路线未知时注明由承运商调度，发运后以扫描事件核实。",
+    "checks": [
+      {
+        "key": "fact-completeness",
+        "name": "事实完整性",
+        "instructions": "依据封存发货单与平台承运方案，记录发运交接安排、重量和省份覆盖校验、时效预估及风险。中转节点仅在有确切资料时列明。路线未知时注明由承运商调度，发运后以扫描事件核实。",
+        "evidence_required": true
+      }
+    ]
+  }
+}

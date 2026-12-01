@@ -14,6 +14,9 @@ pub(crate) enum WorkflowOutputProof {
     Agent {
         runtime: Vec<Value>,
     },
+    HumanReview {
+        decision_id: Id,
+    },
     Tool {
         call: Box<ConfigurationRecord>,
         receipt: Value,
@@ -363,7 +366,11 @@ impl Engine {
                 },
                 "workflow-outputs",
                 &body,
-                Origin::External,
+                if matches!(proof, WorkflowOutputProof::HumanReview { .. }) {
+                    Origin::Human
+                } else {
+                    Origin::External
+                },
             )?;
             let output = record(
                 "workflow_output",
@@ -414,6 +421,17 @@ impl Engine {
                 out["kind"] = json!("agent");
                 out["turn_id"] = json!(execution.turn_id);
                 out["runtime_executions"] = json!(runtime);
+            }
+            WorkflowOutputProof::HumanReview { decision_id } => {
+                require(
+                    !matches!(
+                        definition.producer,
+                        Some(DeliveryProducer::Platform { .. } | DeliveryProducer::Workflow)
+                    ),
+                    "人工审核不能替代平台或子流程回执",
+                )?;
+                out["kind"] = json!("human_review");
+                out["decision_id"] = json!(decision_id);
             }
             WorkflowOutputProof::Tool { call, receipt } => {
                 let StepExecutor::Tool { output_mapping, .. } = &step.executor else {

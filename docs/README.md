@@ -4,7 +4,8 @@
 |---|---|
 | 安装 Host、Web Core 或领域 ZIP | [运行指南](design/run-binary.md) |
 | 理解平台分层与执行数据 | [系统总览](design/overview.md) · [数据和恢复](design/data-and-recovery.md) |
-| 开发领域包或接入其他客户端 | [制品依赖图](design/domain-packages.md#构建与运行依赖) · [内核 SDK](design/kernel-sdk.md) · [Web SDK](design/web-sdk.md) · [客户端协议](design/reference/rpc.md) |
+| 开发、构建和调试领域包 | [领域开发者上手指南](onboard/README.md) · [制品依赖图](design/domain-packages.md#构建与运行依赖) · [内核 SDK](design/kernel-sdk.md) · [Web SDK](design/web-sdk.md) |
+| 接入其他客户端 | [客户端协议](design/reference/rpc.md) · [工具和接口](design/interfaces.md) |
 | 配置或运行工作流 | [源配置](design/configuration.md) · [工作流](design/workflow.md) · [Agent 运行](design/agent-runtime.md) |
 | 准备模型和 Harness | [运行准备](design/run-binary.md#模型与运行准备) · [Harness 和连接矩阵](design/reference/integrations.md#harness-与模型服务) |
 | 运行软件交付或电商出库 | [工程交付](design/engineering-delivery.md) · [跨 Harness Standard](design/engineering-delivery.md#跨-harness-软件工程) · [电商出库工作台](design/ecommerce-outbound.md) |

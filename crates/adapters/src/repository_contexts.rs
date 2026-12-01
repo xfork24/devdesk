@@ -60,7 +60,7 @@ fn registration_on(conn: &Connection, project: &str) -> Result<RepositoryRegistr
         .map_err(storage)?;
     let has_features: bool = conn
         .query_row(
-            "SELECT EXISTS(SELECT 1 FROM governance_records WHERE owner_project=?1 AND type='domain_entity')",
+            "SELECT EXISTS(SELECT 1 FROM governance_records WHERE owner_project=?1 AND type='domain_entity' AND json_extract(data,'$.deleted') IS NOT 1)",
             [project],
             |row| row.get(0),
         )
