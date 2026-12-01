@@ -9,6 +9,8 @@ pub const IMAGE: &str = "sha256:4660b1ca8b28d6d1906fd644abe34b2ed81d15434d26d845
 pub const RUNTIME: &str = "node-24";
 /// The Host-side bound of one call, container start included.
 pub const TIMEOUT: Duration = Duration::from_secs(15);
+/// Activation only loads the read-only worker and checks its advertised handlers.
+const DESCRIBE_TIMEOUT: Duration = Duration::from_secs(45);
 /// The protocol the bootstrap speaks; a handshake names it.
 pub const API: u64 = 2;
 const MEMORY_MB: u64 = 128;
@@ -49,6 +51,11 @@ fn mounted(body: &[u8]) -> Result<tempfile::NamedTempFile> {
 }
 
 fn request(package: &Package, runtime: &Runtime, method: &str, params: Value) -> Result<Value> {
+    let timeout = if method == "describe" {
+        DESCRIBE_TIMEOUT
+    } else {
+        TIMEOUT
+    };
     let bootstrap = mounted(BOOTSTRAP.as_bytes())?;
     let entry = mounted(&package.files[&runtime.entry])?;
     let container = format!("devdesk-domain-{}", Uuid::new_v4());
@@ -81,7 +88,7 @@ fn request(package: &Package, runtime: &Runtime, method: &str, params: Value) ->
         "timeout".into(),
         IMAGE.into(),
         "--kill-after=2s".into(),
-        format!("{}s", TIMEOUT.as_secs() + GRACE.as_secs()),
+        format!("{}s", timeout.as_secs() + GRACE.as_secs()),
         "node".into(),
         "/bootstrap.mjs".into(),
     ];
@@ -92,7 +99,7 @@ fn request(package: &Package, runtime: &Runtime, method: &str, params: Value) ->
         serde_json::to_vec(&json!({"jsonrpc":"2.0","id":id,"method":method,"params":params}))
             .map_err(storage)?;
     input.push(b'\n');
-    let result = crate::process::capture_command(command, TIMEOUT, Some(input));
+    let result = crate::process::capture_command(command, timeout, Some(input));
     if result.is_err() {
         let _ = crate::process::capture(
             "docker",
@@ -152,7 +159,17 @@ fn is_handler_code(code: &str) -> bool {
 }
 
 pub(super) fn describe(package: &Package, runtime: &Runtime) -> Result<()> {
-    let response = request(package, runtime, "describe", json!({}))?;
+    let response = request(package, runtime, "describe", json!({})).map_err(|error| {
+        if error.code == "needs_reconciliation" {
+            err(
+                "domain_worker_unavailable",
+                "领域 worker 启动握手超时，请检查 Docker 是否就绪",
+            )
+            .technical_not_applied()
+        } else {
+            error
+        }
+    })?;
     let expected = runtime.handlers.keys().collect::<Vec<_>>();
     require(
         response["api"] == API && response["handlers"] == json!(expected),

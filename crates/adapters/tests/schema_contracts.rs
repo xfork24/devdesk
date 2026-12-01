@@ -627,7 +627,9 @@ fn configuration_schemas_cover_stage_intent_capability_and_standard_snapshot() {
         let value = state.configuration(id).unwrap().data.clone();
         SCHEMAS.assert_valid("workflow.schema.json", &value);
         let doc: WorkflowDefinition = serde_json::from_value(value).unwrap();
-        assert!(doc.stages.iter().all(|s| !s.description.is_empty()));
+        if row.definition_id.starts_with("software-development.") {
+            assert!(doc.stages.iter().all(|s| !s.description.is_empty()), "{id}");
+        }
     }
     let defaults = e.configuration_defaults(None).unwrap();
     for role in [

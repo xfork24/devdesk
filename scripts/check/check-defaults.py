@@ -23,20 +23,24 @@ REFERENCE_FIELDS = (
 def check_catalog(directory, dependencies, domain=None):
     manifest = json.loads((directory / "manifest.json").read_text())
     owned = {"manifest.json", manifest["defaults"]}
-    by_identity = set()
+    identity_types = {}
+    revisions = set()
     sources = []
     for kind, paths in manifest["types"].items():
         for relative in paths:
             path = directory / relative
             source = json.loads(path.read_text())
             identity = source["identity"]
-            if source["type"] != kind or source["scope"] != "global" or identity in by_identity:
-                raise ValueError(f"{path}: unexpected type, scope or duplicate identity")
+            revision = (identity, source["revision"])
+            if (source["type"] != kind or source["scope"] != "global"
+                    or identity_types.get(identity, kind) != kind or revision in revisions):
+                raise ValueError(f"{path}: unexpected type, scope or duplicate revision")
             if domain and not identity.startswith(f"{domain}."):
                 raise ValueError(f"{path}: source identity is outside {domain}")
             if "delivery_policy" in source["data"]:
                 raise ValueError(f"{path}: use explicit operation_evidence")
-            by_identity.add(identity)
+            identity_types[identity] = kind
+            revisions.add(revision)
             owned.add(relative)
             sources.append(source)
             for key, value in source["data"].items():
