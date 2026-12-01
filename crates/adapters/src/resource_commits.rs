@@ -1248,7 +1248,7 @@ pub(super) fn read_on(conn: &Connection, keys: &[ResourceKey]) -> Result<Vec<Res
         .collect()
 }
 
-fn sqlite_error(error: rusqlite::Error) -> Error {
+pub(super) fn sqlite_error(error: rusqlite::Error) -> Error {
     if matches!(
         error.sqlite_error_code(),
         Some(rusqlite::ErrorCode::DatabaseBusy | rusqlite::ErrorCode::DatabaseLocked)

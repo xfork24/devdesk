@@ -1,6 +1,7 @@
 //! Global configuration for the current split-database layout.
 use super::*;
 use rusqlite::{OptionalExtension, params};
+use std::time::{Duration, Instant};
 
 const DOMAIN_DATASET_LAYOUT: &str = "single-host-domain-packages-v1";
 use crate::global_migration::GLOBAL_SCHEMA_VERSION;
@@ -418,16 +419,27 @@ impl GlobalStore {
                 );
             }
         }
-        let conn = self.connection.lock().map_err(storage)?;
-        let updated = conn
-            .execute(
+        let encoded = serde_json::to_string(project).map_err(storage)?;
+        let deadline = Instant::now() + Duration::from_millis(500);
+        let updated = loop {
+            let result = self.connection.lock_until(deadline)?.execute(
                 "UPDATE project_catalog SET project=?1 WHERE id=?2 AND (project IS NULL OR json_extract(project,'$.revision')<?3)",
-                params![serde_json::to_string(project).map_err(storage)?, project.id, project.revision],
-            )
-            .map_err(storage)?;
+                params![encoded, project.id, project.revision],
+            ).map_err(resource_commits::sqlite_error);
+            // This conditional update is atomic. Release the connection before waiting
+            // and retain the same project revision on every attempt.
+            match result {
+                Err(error) if error.code == "storage_busy" && Instant::now() < deadline => {
+                    std::thread::sleep(Duration::from_millis(5));
+                }
+                result => break result?,
+            }
+        };
         require(
             updated == 1
-                || conn
+                || self
+                    .connection
+                    .read()?
                     .query_row(
                         "SELECT EXISTS(SELECT 1 FROM project_catalog WHERE id=?1)",
                         [&project.id],
@@ -436,7 +448,6 @@ impl GlobalStore {
                     .map_err(storage)?,
             "项目未登记",
         )?;
-        drop(conn);
         if updated == 1 {
             self.changes.notify();
         } else if let Some(current) = self.project(&project.id)? {

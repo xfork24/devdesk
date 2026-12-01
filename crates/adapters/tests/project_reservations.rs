@@ -1,9 +1,12 @@
-//! Reservation admission only; no Host provisioning or worker is started.
-use devdesk_adapters::GlobalStore;
-use devdesk_core::{Command, EngineeringStore, InvocationContext, project_reservation};
+//! Project reservation and directory publication without starting a Host or worker.
+use devdesk_adapters::{GlobalStore, SqliteStore};
+use devdesk_core::{
+    Command, EngineeringStore, InvocationContext, project_creation, project_reservation,
+};
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
 use std::sync::{Arc, Barrier, mpsc};
+use std::time::Duration;
 fn command(id: &str) -> Command {
     Command {
         command_id: id.into(),
@@ -137,4 +140,36 @@ fn compatible_old_reservations_replay_and_scope_mismatches_leave_no_rows() {
             .unwrap(),
         1
     );
+}
+
+#[test]
+fn project_directory_publication_waits_for_a_short_sqlite_writer() {
+    let root = tempfile::tempdir().unwrap();
+    let store = GlobalStore::open(root.path()).unwrap();
+    let create = command("publish-after-lock");
+    let id = store
+        .reserve_project(&create, &InvocationContext::human(None))
+        .unwrap();
+    let project_store = SqliteStore::open_project(root.path(), &id).unwrap();
+    project_creation::create(
+        &project_store,
+        &create,
+        &InvocationContext::human(Some(id.clone())),
+    )
+    .unwrap();
+    let project = project_store.project_metadata().unwrap();
+
+    let (holding, locked) = mpsc::channel();
+    let writer = rusqlite::Connection::open(root.path().join("global.sqlite3")).unwrap();
+    let other = std::thread::spawn(move || {
+        writer.execute_batch("BEGIN IMMEDIATE;").unwrap();
+        holding.send(()).unwrap();
+        std::thread::sleep(Duration::from_millis(100));
+        writer.execute_batch("COMMIT;").unwrap();
+    });
+    locked.recv().unwrap();
+    let result = store.publish_project(&project);
+    other.join().unwrap();
+    result.unwrap();
+    assert_eq!(json!(store.project(&id).unwrap().unwrap()), json!(project));
 }
