@@ -5013,6 +5013,105 @@ fn source_control_policy_is_canonical_after_reload_without_changing_authorizatio
 }
 
 #[test]
+fn handback_to_rust_recovers_from_concurrent_manager_progress() {
+    use devdesk_core::concurrency::*;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    struct ManagerProgress {
+        inner: Arc<dyn EngineeringStore>,
+        manager: String,
+        attempts: AtomicUsize,
+    }
+    impl EngineeringStore for ManagerProgress {
+        fn root(&self) -> String {
+            self.inner.root()
+        }
+        fn snapshot(&self) -> Result<EngineeringState> {
+            self.inner.snapshot()
+        }
+        delegated_native_store!();
+        fn submit_changes(&self, changes: &PreparedChangeSet) -> Result<CommitOutcome> {
+            if self.attempts.fetch_add(1, Ordering::SeqCst) == 0 {
+                let resource = ResourceKey::new("governance", &self.manager);
+                let mut manager = self.inner.snapshot()?.configuration(&self.manager)?.clone();
+                let expected = manager.revision;
+                manager.revision += 1;
+                manager.data["reason"] = json!("经理在交回调度时更新了检查进度");
+                manager.content_hash = content_digest(&manager.refs, &manager.data);
+                self.inner.commit_changes(&PreparedChangeSet {
+                    command_id: "observed-manager-progress".into(),
+                    fingerprint: "observed-manager-progress".into(),
+                    read_set: ReadSet::new(vec![ResourceVersion {
+                        resource: resource.clone(),
+                        revision: expected,
+                    }])?,
+                    changes: vec![ResourceChange {
+                        resource,
+                        value: manager.to_storage(),
+                    }],
+                    result: Value::Null,
+                    time: 1,
+                })?;
+            }
+            self.inner.submit_changes(changes)
+        }
+    }
+
+    let dir = tempfile::tempdir().unwrap();
+    let mut engine = engine(dir.path());
+    let root = start(&engine, document());
+    let selected = cmd(
+        &engine,
+        "workflow.driver.select",
+        Some(&root),
+        json!({"mode":"agent"}),
+    )
+    .unwrap();
+    let manager = selected["driver"]["controller_id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let view = engine.store.snapshot().unwrap();
+    let row = view.configuration(&root).unwrap();
+    let command = Command {
+        command_id: id(),
+        target: Some(root),
+        expected_revision: Some(row.revision),
+        payload: json!({"mode":"rust", "expected_driver_epoch": selected["driver"]["epoch"],
+            "control_version": row.data["control_version"], "plan_revision_id": row.data["active_plan_revision_id"]}),
+    };
+    let racing = Arc::new(ManagerProgress {
+        inner: engine.store.clone(),
+        manager: manager.clone(),
+        attempts: AtomicUsize::new(0),
+    });
+    engine.store = racing.clone();
+    let handback = engine
+        .execute("workflow.driver.select", command.clone())
+        .unwrap();
+    assert_eq!(handback["driver"]["mode"], "rust");
+    assert_eq!(
+        handback["driver"]["epoch"],
+        selected["driver"]["epoch"].as_u64().unwrap() + 1
+    );
+    assert_eq!(
+        engine.execute("workflow.driver.select", command).unwrap(),
+        handback
+    );
+    assert_eq!(racing.attempts.load(Ordering::SeqCst), 2);
+    assert_eq!(
+        engine
+            .store
+            .snapshot()
+            .unwrap()
+            .configuration(&manager)
+            .unwrap()
+            .data["status"],
+        "paused"
+    );
+}
+
+#[test]
 fn selecting_agent_again_hands_off_the_stopped_manager_session() {
     let dir = tempfile::tempdir().unwrap();
     let mut engine = engine(dir.path());

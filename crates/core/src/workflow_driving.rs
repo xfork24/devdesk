@@ -16,6 +16,33 @@ impl Engine {
         fingerprint: &str,
         context: &InvocationContext,
     ) -> Result<Value> {
+        // Manager progress can race an atomic handback. Each attempt revalidates
+        // the original plan, driver epoch and human command.
+        for attempt in 0..3 {
+            match self.native_driver_select_once(c, fingerprint, context) {
+                Err(error)
+                    if c.payload["mode"] == "rust"
+                        && attempt < 2
+                        && error.retryable_conflict()
+                        && error
+                            .context
+                            .iter()
+                            .any(|fact| fact.operation == "verify_read_set") =>
+                {
+                    continue;
+                }
+                result => return result,
+            }
+        }
+        unreachable!()
+    }
+
+    fn native_driver_select_once(
+        &self,
+        c: &Command,
+        fingerprint: &str,
+        context: &InvocationContext,
+    ) -> Result<Value> {
         require(
             matches!(context.actor(), WorkflowActor::Human),
             "切换根驱动需要真实 Human",
