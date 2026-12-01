@@ -265,14 +265,14 @@ fi &&
 | `devdesk-core-web-0.6.0.tar.gz` | Web Core、共享 React 布局与 UI SDK、领域包 Schema |
 | `devdesk-domain-sdk-0.6.0.tar.gz` | Schema、CLI、Host 能力快照、处理器引导、Web 类型与构建配置 |
 | `ecommerce-outbound-0.1.8.zip` | 下单、库房操作和物流配送工作流与页面 |
-| `software-development-0.6.0.zip` | 软件开发配置、Node.js 运行时扩展和领域页面 |
+| `software-development-0.6.1.zip` | 软件开发配置、Node.js 运行时扩展和领域页面 |
 
 > `devdesk-core-host` / `devdesk-core-web` 中的 `core` 指的是**领域无关的核心发行版**，不是
 > `devdesk-core` 这个 Rust crate。
 
 ### 安装软件开发领域插件
 
-在已经启动的工作台打开「领域管理」，导入 `software-development-0.6.0.zip`，再点击「激活」。
+在已经启动的工作台打开「领域管理」，导入 `software-development-0.6.1.zip`，再点击「激活」。
 领域工作台在同一浏览器会话中渲染，与核心工作台共用导航、布局和会话。领域包可在 Host 运行时
 加载、切换和卸载。
 

@@ -147,6 +147,7 @@ export function WorkflowInstanceView({
                 "awaiting_acceptance",
                 "waiting_input",
                 "failed",
+                "needs_reconciliation",
               ].includes(step.status),
           )
           .map(async (step: Row) => {
@@ -568,6 +569,14 @@ export function WorkflowInstanceView({
                   ].includes(execution.reconciliation?.resolution);
                   const unmet = completion?.satisfied === false;
                   const recovery = completion?.recovery;
+                  const managerRecovering =
+                    ["needs_manager", "in_flight"].includes(recovery?.status) &&
+                    (completion?.manager_assigned === true ||
+                      completion?.human_can_accept === false);
+                  const platformMaterial =
+                    execution.status === "waiting_input" &&
+                    (execution.failure?.code === "platform_material_needed" ||
+                      recovery?.kind === "platform_material");
                   const confirmation = completion?.confirmation;
                   const humanSatisfied =
                     completion?.human_satisfied ??
@@ -811,7 +820,7 @@ export function WorkflowInstanceView({
                             ) : null}
                             {["failed", "cancelled"].includes(
                               execution.status,
-                            ) ? (
+                            ) && !managerRecovering ? (
                               <ActionButton
                                 type="button"
                                 disabled={busy}
@@ -843,7 +852,8 @@ export function WorkflowInstanceView({
                                 从此步骤返工
                               </ActionButton>
                             ) : null}
-                            {execution.status === "needs_reconciliation" ? (
+                            {execution.status === "needs_reconciliation" &&
+                            !managerRecovering ? (
                               <ActionButton
                                 type="button"
                                 disabled={busy || sourceRework?.pending}
@@ -857,7 +867,9 @@ export function WorkflowInstanceView({
                               </ActionButton>
                             ) : null}
                             {execution.status === "needs_reconciliation" &&
-                            sourceRework ? (
+                            sourceRework &&
+                            (sourceRework.human_required ||
+                              completion?.human_can_accept !== false) ? (
                               <ActionButton
                                 type="button"
                                 disabled={busy || sourceRework.pending}
@@ -878,7 +890,9 @@ export function WorkflowInstanceView({
                               </ActionButton>
                             ) : null}
                           </div>
-                          {execution.status === "waiting_input" && !recovery ? (
+                          {execution.status === "waiting_input" &&
+                          !platformMaterial &&
+                          !recovery ? (
                             <WorkflowStepInput
                               key={`${projectId}:${record.id}:${execution.id}`}
                               request={request}
@@ -899,14 +913,23 @@ export function WorkflowInstanceView({
                               }}
                             />
                           ) : null}
-                          {recovery && (
+                          {platformMaterial && (
+                            <p role="status">
+                              {recovery?.status === "exhausted"
+                                ? "原会话的补充轮次已用完，请核对调度 Agent 的恢复记录。"
+                                : "等待平台材料。调度 Agent 转交已封存的原始材料后继续执行。"}
+                            </p>
+                          )}
+                          {recovery && !platformMaterial && (
                             <p role="status">
                               {recovery.reason
                                 ? `${displayText(recovery.reason)} `
                                 : ""}
-                              {recovery.human_required
-                                ? "自动恢复已用完相关步骤的重试额度，请核对测试或执行记录。"
-                                : "项目经理将核对执行记录并安排修复和重试。"}
+                              {recovery.status === "exhausted"
+                                ? "请核对失败回执和已尝试的修复。"
+                                : recovery.reason
+                                  ? ""
+                                  : "调度 Agent 将核对执行记录并安排修复和重试。"}
                             </p>
                           )}
                           {(!recovery ||

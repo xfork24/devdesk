@@ -48,20 +48,23 @@ async function rowFeedback(button: Locator, text: string) {
   const box = button.locator("..");
   const feedback = box.locator(".action-feedback");
   await expect(feedback).toContainText(text);
-  const b = await button.boundingBox(),
-    f = await feedback.boundingBox();
-  expect(f!.y - (b!.y + b!.height)).toBeLessThan(20);
-  expect(f!.y).toBeGreaterThanOrEqual(b!.y + b!.height);
-  const rowLeft = await button.evaluate((element) => {
+  const { verticalGap, leftOffset } = await button.evaluate((element) => {
+    const note = element.parentElement!.querySelector(".action-feedback")!;
+    const noteRect = note.getBoundingClientRect();
     let row = element.parentElement!;
     while (getComputedStyle(row).display === "contents")
       row = row.parentElement!;
-    return (
-      row.getBoundingClientRect().left +
-      parseFloat(getComputedStyle(row).paddingLeft)
-    );
+    return {
+      verticalGap: noteRect.top - element.getBoundingClientRect().bottom,
+      leftOffset:
+        noteRect.left -
+        row.getBoundingClientRect().left -
+        parseFloat(getComputedStyle(row).paddingLeft),
+    };
   });
-  expect(Math.abs(f!.x - rowLeft)).toBeLessThan(1);
+  expect(verticalGap).toBeGreaterThanOrEqual(0);
+  expect(verticalGap).toBeLessThan(20);
+  expect(Math.abs(leftOffset)).toBeLessThan(1);
   const style = await feedback.evaluate((element) => ({
     background: getComputedStyle(element).backgroundColor,
     border: getComputedStyle(element).borderTopWidth,

@@ -394,7 +394,7 @@ result = {"domain_digest": package_digest, "domain_version": manifest["version"]
           "human_decisions":len(authorizations),"step_confirmations":len(confirmations),
           "dispatch_actors":dispatch_actors,"plan_lineages":plan_lineages,
           "domain_evidence_decisions":evidence_decisions}
-if context.get("standard_ref") == "software-development.standard-mixed-harness-engineering:1":
+if (context.get("standard_ref") or "").rsplit(":", 1)[0] == "software-development.standard-mixed-harness-engineering":
     result["native_harness_turns"] = mixed_harness_evidence()
 (root / "delivery-audit.json").write_text(json.dumps(result,indent=2,ensure_ascii=False)+"\n")
 print(json.dumps(result,ensure_ascii=False))

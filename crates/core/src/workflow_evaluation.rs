@@ -326,6 +326,7 @@ impl Engine {
             .ok_or_else(|| err("storage", "原执行步骤定义缺失"))?;
         let mut failure_source = execution.id.clone();
         let mut observed_effect = None;
+        let mut input_admission_pending = false;
         let operation = (|| -> Result<()> {
             match &step.executor {
                 StepExecutor::Agent { .. } => {
@@ -384,7 +385,7 @@ impl Engine {
                                     &actual,
                                 )?;
                                 let supplemental =
-                                    self.native_retry_supplement(&mut commit, &next)?;
+                                    self.native_retry_supplement(&mut commit, resources, &next)?;
                                 let input = render_source_task(
                                     &resources.instance,
                                     step,
@@ -402,6 +403,8 @@ impl Engine {
                         )?;
                         commit.witness([version(&input)])?;
                         if let Some(raw) = &input.value {
+                            input_admission_pending =
+                                next.turn_id.is_none() && raw["data"]["status"] == "prepared";
                             if raw["data"]["status"] == "failed" {
                                 self.native_step_failure(
                                     &mut next,
@@ -488,9 +491,19 @@ impl Engine {
                                     ExecutionFailureKind::Unknown,
                                 ),
                                 Some("cancelled") => {
-                                    next.status = StepExecutionStatus::Cancelled;
-                                    next.reason = "实际 Agent 轮次已经取消".into();
-                                    next.finished = turn["finished"].as_u64();
+                                    self.native_step_failure(
+                                        &mut next,
+                                        &json!(
+                                            err(
+                                                "agent_interrupted",
+                                                "Agent 轮次意外取消，需核对原执行结果"
+                                            )
+                                            .technical_unknown()
+                                        ),
+                                        &tid,
+                                        "Agent 轮次意外取消",
+                                        ExecutionFailureKind::Technical,
+                                    );
                                 }
                                 _ => {}
                             }
@@ -596,9 +609,19 @@ impl Engine {
                                     ExecutionFailureKind::Unknown,
                                 ),
                                 Some("cancelled") => {
-                                    next.status = StepExecutionStatus::Cancelled;
-                                    next.reason = "原工具已经取消".into();
-                                    next.finished = call.data["finished"].as_u64();
+                                    let error = err("tool_interrupted", "工具意外取消");
+                                    let error = if call.data["remote_effect"] == "not_applied" {
+                                        error.technical_not_applied()
+                                    } else {
+                                        error.technical_unknown()
+                                    };
+                                    self.native_step_failure(
+                                        &mut next,
+                                        &json!(error),
+                                        &call.id,
+                                        "工具意外取消",
+                                        ExecutionFailureKind::Technical,
+                                    );
                                 }
                                 _ => {}
                             }
@@ -650,6 +673,15 @@ impl Engine {
         }
         if next.status == StepExecutionStatus::Running {
             self.update_native_workflow_budget(&mut commit, root, resources, &mut next)?;
+            // An unadmitted turn still witnesses this exact step version.
+            // Observe real timeouts, but defer accounting-only changes until
+            // the prepared input is admitted or fails.
+            if input_admission_pending
+                && next.status == StepExecutionStatus::Running
+                && !commit.has_changes()
+            {
+                return Ok(());
+            }
         }
         if matches!(
             next.status,

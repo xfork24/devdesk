@@ -175,6 +175,13 @@ impl WorkflowCommit<'_> {
             !self.execution_active(resources)?,
             "执行者或未核对副作用尚未停止",
         )?;
+        let engine = self.engine;
+        if engine
+            .exact_human_review_rejection(self, resources)?
+            .is_some()
+        {
+            return Err(err("review_rework_required", "本轮评审产物已被人工退回"));
+        }
         let approvals = one(
             self.engine.store.as_ref(),
             "workflow_confirmations",

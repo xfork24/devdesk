@@ -26,6 +26,10 @@ fn record_instance(conn: &Connection, record: &Value) -> Result<Option<String>> 
         Some("workflow_instance") => Ok(record["id"].as_str().map(str::to_owned)),
         Some("workflow_pending_decision" | "workflow_segment" | "workflow_change" | "workflow_agent_output_repair") => Ok(record["definition_id"].as_str().map(str::to_owned)),
         Some("workflow_reconciliation") => Ok(record["data"]["instance_id"].as_str().map(str::to_owned)),
+        Some("typed_material")
+            if record["data"]["root_instance_id"] == record["definition_id"] => {
+                Ok(record["definition_id"].as_str().map(str::to_owned))
+            }
         Some("workflow_confirmation") => conn.query_row("SELECT i.id FROM governance_records i,json_each(i.data,'$.steps') s WHERE i.type='workflow_instance' AND json_extract(s.value,'$.id')=?1 LIMIT 1",[record["definition_id"].as_str().unwrap_or("")],|r|r.get(0)).optional().map_err(storage),
         _=>Ok(None),
     }
@@ -54,6 +58,7 @@ pub(super) fn capture(conn: &Connection, prepared: &PreparedChangeSet) -> Result
                             | "workflow_reconciliation"
                             | "workflow_agent_output_repair"
                             | "workflow_change"
+                            | "typed_material"
                     )
                 ) =>
             {
@@ -413,6 +418,10 @@ pub(super) fn append(
             Some(
                 json!({"kind":"execution.reconciled","reconciliation_id":next["id"],"execution_id":next["data"]["execution_id"],"status":next["data"]["status"],"resolution":next["data"]["resolution"],"error":next["data"]["error"]}),
             )
+        } else if kind == "typed_material" && old.is_none() && next["immutable"] == true {
+            Some(json!({"kind":"material.available","output_id":next["id"],
+                "delivery_ref":next["data"]["delivery_ref"],"value_digest":next["data"]["value_digest"],
+                "read_tool":"workflow.outputs.read","pointer":""}))
         } else if kind == "workflow_confirmation" && old.is_none() {
             Some(
                 json!({"kind":"human.confirmed","execution_id":next["definition_id"],"confirmation_ref":next["id"]}),
@@ -442,6 +451,14 @@ pub(super) fn append(
             && let Some(id) = record_instance(conn, next)?
             && let Some(instance) = row(conn, &id)?
         {
+            if kind == "typed_material"
+                && (instance["type"] != "workflow_instance"
+                    || next["scope"] != instance["scope"]
+                    || next["data"]["project_id"] != instance["data"]["project_id"]
+                    || next["data"]["root_instance_id"] != instance["data"]["root_instance_id"])
+            {
+                continue;
+            }
             let execution = if kind == "workflow_confirmation"
                 && next["data"]["actor"]["kind"] == "human"
                 && next["data"]["override_completion"] != true

@@ -1409,7 +1409,7 @@ test("manager shows the current blocker without scheduling configuration at desk
   ).toBe(true);
 });
 
-test("经理页可直接回答子流程阻塞，保留过期草稿并幂等重试", async ({ page }) => {
+test("经理页区分平台材料与人工输入，并保留过期的人工回答", async ({ page }) => {
   const url = await fixture(page);
   let revision = 5;
   let fail = true;
@@ -1442,6 +1442,14 @@ test("经理页可直接回答子流程阻塞，保留过期草稿并幂等重�
             control_version: 3,
             step_revision: revision,
           },
+          {
+            instance_id: "read-instance",
+            execution_id: "design-review",
+            step: "design_review",
+            status: "waiting_input",
+            reason: "请转交冻结源码",
+            failure_code: "platform_material_needed",
+          },
         ],
       };
     else if (call.method === "workflow.step.input") {
@@ -1460,7 +1468,11 @@ test("经理页可直接回答子流程阻塞，保留过期草稿并幂等重�
   });
   await page.goto(url);
   const blockers = page.getByRole("region", { name: "当前阻塞点" });
+  await expect(
+    blockers.getByText("design_review · 等待平台材料"),
+  ).toBeVisible();
   const input = blockers.getByLabel("补充本次任务", { exact: true });
+  await expect(input).toHaveCount(1);
   const raw = "保留原断言。\n核对原报告与修复后的结果。";
   await input.fill(raw);
   revision = 6;

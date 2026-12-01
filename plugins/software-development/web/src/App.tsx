@@ -208,7 +208,7 @@ const pretty = (v: unknown) => JSON.stringify(v, null, 2);
 const FEATURE_ENTITY_TYPE = "software-development.feature:1";
 const TASK_ENTITY_TYPE = "software-development.task:1";
 const DEFAULT_FEATURE_WORKFLOW_REF =
-  "software-development.workflow-feature-development:6";
+  "software-development.workflow-feature-development:7";
 
 async function readProjectEntities(
   request: Request,

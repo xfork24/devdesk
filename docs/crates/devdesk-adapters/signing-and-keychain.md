@@ -18,7 +18,7 @@
 
 升级后如果钥匙串仍信任旧助手，首次访问该条目时需要用户确认新的签名 Host。模型的 API Key 可在服务商设置中点击钥匙串授权。后台读取遇到未授权条目时返回认证错误。
 
-使用以下命令为所选数据集的 GitHub Token 授权。
+GitHub 连接提示需要钥匙串授权时，可在设置中点击「授权钥匙串」。授权由正在运行的 Host 发起，返回结果包含授权后的连接检查。在终端也可以为所选数据集的 GitHub Token 发起授权。
 
 ```bash
 ./devdesk-host --data "/完整路径/DevDesk 数据" --authorize-credential github

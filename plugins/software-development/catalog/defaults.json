@@ -1,11 +1,11 @@
 {
-  "workflow_ref": "software-development.workflow-feature-development:6",
+  "workflow_ref": "software-development.workflow-feature-development:7",
   "task_workflow_ref": "software-development.workflow-task-development:5",
   "model_ref": "builtin-model-gpt-6-2-sol-high:1",
   "harness_ref": "builtin-harness-codex-managed:2",
   "sandbox_ref": "builtin-sandbox-docker:2",
   "capability_ref": "software-development.capability-developer-gpt-6-2-sol-codex:3",
-  "standard_ref": "software-development.standard-engineering-delivery:6",
+  "standard_ref": "software-development.standard-engineering-delivery:7",
   "role_agent_bindings": {
     "software-development.role-analyst:1": "software-development.agent-gpt-6-2-sol-analyst:3",
     "software-development.role-architect:1": "software-development.agent-gpt-6-2-sol-architect:3",

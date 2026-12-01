@@ -211,6 +211,7 @@ impl Engine {
     pub(crate) fn native_retry_supplement(
         &self,
         commit: &mut WorkflowCommit<'_>,
+        resources: &WorkflowResources,
         execution: &StepExecution,
     ) -> Result<Option<String>> {
         let mut previous = execution.retry_of.clone();
@@ -252,7 +253,50 @@ impl Engine {
                 let task: Value =
                     serde_json::from_str(&text(&facts.record.data["command"]["payload"], "input")?)
                         .map_err(|e| err("storage", e.to_string()))?;
-                return Ok(task["supplemental_input"].as_str().map(str::to_owned));
+                let supplemental = task["supplemental_input"].as_str();
+                if let Some(reference) = supplemental
+                    .and_then(|input| serde_json::from_str::<Value>(input).ok())
+                    .filter(|value| {
+                        value["kind"] == "platform_material"
+                            && value["read_tool"] == "workflow.outputs.read"
+                    })
+                    .and_then(|value| {
+                        Some(crate::workflow_material_inputs::MaterialInput {
+                            source_id: value["source_id"].as_str()?.into(),
+                            pointer: value["pointer"].as_str()?.into(),
+                            value_digest: value["value_digest"].as_str()?.into(),
+                        })
+                    })
+                {
+                    if old.plan_revision_id != execution.plan_revision_id
+                        || old.contract_digest != execution.contract_digest
+                        || old.input_digest != execution.input_digest
+                    {
+                        return Ok(None);
+                    }
+                    let Some(reads) = self.supplemental_material_read(
+                        &resources.instance,
+                        &old,
+                        &reference.source_id,
+                        &reference.pointer,
+                    )?
+                    else {
+                        return Ok(None);
+                    };
+                    let (_, value, _) = self.workflow_material_source(
+                        &resources.instance.project_id,
+                        &resources.instance.root_instance_id,
+                        &reference.source_id,
+                        &reference.pointer,
+                    )?;
+                    require(
+                        configuration_hash(&value) == reference.value_digest,
+                        "原补充材料摘要已变化",
+                    )?;
+                    commit.witness(reads.versions().iter().cloned())?;
+                    commit.grant_material_input(resources, execution, &reference)?;
+                }
+                return Ok(supplemental.map(str::to_owned));
             }
             previous = old.retry_of;
         }

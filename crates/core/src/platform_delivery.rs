@@ -17,7 +17,7 @@ use std::collections::{BTreeMap, BTreeSet};
 mod migration;
 #[path = "platform_delivery_projection.rs"]
 mod projection;
-pub(crate) use projection::PROJECTION_PREFLIGHT_NOT_APPLIED;
+pub(crate) use projection::{PROJECTION_PREFLIGHT_NOT_APPLIED, PROJECTION_REF_NOT_APPLIED};
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub(crate) enum DeliveryAction {
     Target {
@@ -212,16 +212,29 @@ impl Engine {
                     .domain_reader
                     .as_ref()
                     .ok_or_else(|| err("domain_inactive", "缺少原领域运行端"))?;
-                let decision = reader.read(project, &check.handler, check.input.clone())?;
+                let decision = reader
+                    .read(project, &check.handler, check.input.clone())
+                    .map_err(Error::technical_not_applied)?;
                 if decision["allowed"] != true {
-                    return Err(err(
+                    let mut error = err(
                         "domain_evidence_rejected",
                         decision["reason"].as_str().unwrap_or("领域拒绝交付证据"),
-                    ));
+                    );
+                    error.execution_failure = Some(ExecutionFailureDisposition {
+                        kind: ExecutionFailureKind::Business,
+                        effect: ExecutionFailureEffect::NotApplied,
+                    });
+                    return Err(error);
                 }
                 Ok(Some(decision))
             })()
-            .map_err(|error: Error| error.technical_not_applied());
+            .map_err(|error: Error| {
+                if error.execution_failure.is_some() {
+                    error
+                } else {
+                    error.technical_not_applied()
+                }
+            });
             self.platform_observe(effect, PHASE, &result)?;
             result
         };

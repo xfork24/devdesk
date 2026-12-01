@@ -241,6 +241,14 @@
       "software-development.workflow-mixed-harness-feature:1": {
         "input": "feature",
         "outputs": {}
+      },
+      "software-development.workflow-feature-development:7": {
+        "input": "feature",
+        "outputs": {}
+      },
+      "software-development.workflow-mixed-harness-feature:2": {
+        "input": "feature",
+        "outputs": {}
       }
     }
   },

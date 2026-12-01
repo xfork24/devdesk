@@ -59,9 +59,12 @@ test("配置页面用轻量启动和项目目录，配置变更通过 SSE 更新
   ).toContainText("SSE 配置版本");
   expect(methods).not.toContain("query.workspace");
   await page.getByRole("button", { name: "流程与规范", exact: true }).click();
-  await expect(page.getByLabel("流程名称", { exact: true })).not.toHaveValue(
-    "",
-  );
+  await expect(
+    page.getByRole("region", { name: "工作流程管理" }).getByRole("button", {
+      name: /^Feature Development v/,
+    }),
+  ).toBeVisible();
+  await expect(page.getByLabel("流程名称", { exact: true })).toHaveCount(0);
   expect(methods).not.toContain("query.workspace");
 });
 
@@ -193,6 +196,12 @@ test("配置索引跨页复用，仅读取默认或明确选中的配置正文",
     (m) => m === "query.configuration_index",
   ).length;
   await page.getByRole("button", { name: "流程与规范", exact: true }).click();
+  const workflow = page
+    .getByRole("region", { name: "工作流程管理" })
+    .getByRole("button", { name: /^Feature Development v/ });
+  await expect(workflow).toBeVisible();
+  await expect(page.getByLabel("流程名称", { exact: true })).toHaveCount(0);
+  await workflow.click();
   await expect(page.getByLabel("流程名称", { exact: true })).not.toHaveValue(
     "",
   );
@@ -247,24 +256,26 @@ test("项目目录索引按范围复用，浏览器前进与后退保留选择",
 
   await page.goto(`/?tab=workflows&project_id=${a}`);
   const picker = page.getByLabel("当前项目", { exact: true });
-  const workflow = page.getByLabel("流程名称", { exact: true });
+  const workflow = page
+    .getByRole("region", { name: "工作流程管理" })
+    .getByRole("button", { name: /^Feature Development v/ });
   await expect(picker).toHaveValue(a);
-  await expect(workflow).not.toHaveValue("");
+  await expect(workflow).toBeVisible();
   expect(reads).toContain(a);
   const countA = reads.filter((id) => id === a).length;
   await picker.selectOption(b);
   await expect(page).toHaveURL(new RegExp(b));
-  await expect(workflow).not.toHaveValue("");
+  await expect(workflow).toBeVisible();
   await expect.poll(() => reads.includes(b)).toBe(true);
   const countB = reads.filter((id) => id === b).length;
 
   await page.goBack();
   await expect(picker).toHaveValue(a);
-  await expect(workflow).not.toHaveValue("");
+  await expect(workflow).toBeVisible();
   expect(reads.filter((id) => id === a)).toHaveLength(countA);
   await page.goForward();
   await expect(picker).toHaveValue(b);
-  await expect(workflow).not.toHaveValue("");
+  await expect(workflow).toBeVisible();
   expect(reads.filter((id) => id === b)).toHaveLength(countB);
 });
 

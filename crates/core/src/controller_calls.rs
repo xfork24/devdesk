@@ -83,6 +83,14 @@ impl Engine {
             .root_instance_id
             .as_deref()
             .ok_or_else(|| err("not_found", "经理没有工作流根"))?;
+        let driver = one(self.store.as_ref(), "workflow_driver_root", root)?;
+        require(
+            driver.value.as_ref().is_none_or(|driver| {
+                driver["data"]["retiring_controller_id"] != call.definition_id
+            }),
+            "原经理的根调度权已撤销",
+        )?;
+        commit.witness([version(&driver)])?;
         if method == "workflow.controller.notify" {
             let target = args["instance_id"]
                 .as_str()
@@ -289,6 +297,18 @@ impl Engine {
             &json!([row.id, controller.epoch]).to_string(),
         )?;
         require(lease.revision == 1, "原经理租约已过期")?;
+        let driver = controller
+            .root_instance_id
+            .as_deref()
+            .map(|root| one(self.store.as_ref(), "workflow_driver_root", root))
+            .transpose()?;
+        require(
+            !driver
+                .as_ref()
+                .and_then(|row| row.value.as_ref())
+                .is_some_and(|row| row["data"]["retiring_controller_id"] == call.definition_id),
+            "原经理的根调度权已撤销",
+        )?;
         let (current, instance) = self.controller_instance_current(&controller)?;
         require(current, "原经理 Agent 实例已停用或换绑")?;
         let native = self.native_worker_guards(

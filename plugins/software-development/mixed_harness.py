@@ -4,11 +4,11 @@ from copy import deepcopy
 
 
 DOMAIN = "software-development"
-FEATURE_SOURCE = f"{DOMAIN}.workflow-feature-development:6"
+FEATURE_SOURCE = f"{DOMAIN}.workflow-feature-development:7"
 TASK_SOURCE = f"{DOMAIN}.workflow-task-development:5"
-FEATURE = f"{DOMAIN}.workflow-mixed-harness-feature:1"
+FEATURE = f"{DOMAIN}.workflow-mixed-harness-feature:2"
 TASK = f"{DOMAIN}.workflow-mixed-harness-task:1"
-STANDARD = f"{DOMAIN}.standard-mixed-harness-engineering:1"
+STANDARD = f"{DOMAIN}.standard-mixed-harness-engineering:2"
 RELEASE_REVIEWER = f"{DOMAIN}.role-release-reviewer:1"
 ZCODE_REVIEWER = f"{DOMAIN}.agent-mixed-release-reviewer-zcode:2"
 STEP_TOOLS = ("builtin-tool-workflow-outputs-read:3", "builtin-tool-spec-lint:2")
@@ -79,7 +79,7 @@ def definitions(entries):
         elif step["key"] == "requirements":
             step["task_instructions"] += f"\n\n{PRD_OUTPUT}"
     standard = revision(
-        by_ref[f"{DOMAIN}.standard-engineering-delivery:6"], STANDARD, "跨 Harness 软件工程",
+        by_ref[f"{DOMAIN}.standard-engineering-delivery:7"], STANDARD, "跨 Harness 软件工程",
     )
     standard.update(root_workflow_refs=[FEATURE, TASK], default_workflow_ref=FEATURE)
     reviewer = revision(by_ref[role("reviewer")], RELEASE_REVIEWER, "独立交付评审")

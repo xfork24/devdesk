@@ -28,6 +28,40 @@ fn version(row: &ResourceSnapshot) -> ResourceVersion {
 }
 
 impl Engine {
+    pub(crate) fn sealed_command_record(
+        &self,
+        command: &str,
+    ) -> Result<Option<(ResourceSnapshot, ConfigurationRecord)>> {
+        let key = key(self.store.as_ref(), command);
+        let original = crate::platform_facts::one(self.store.as_ref(), &key.kind, &key.id)?;
+        if original.value.is_none() {
+            return Ok(None);
+        }
+        let record = crate::platform_facts::restored(self, &original)?;
+        require(
+            record.r#type == "sealed_command_intent" && record.data["command_id"] == command,
+            "封存记录与原命令身份不符",
+        )?;
+        Ok(Some((original, record)))
+    }
+
+    pub(crate) fn sealed_admission_error(record: &ConfigurationRecord) -> Result<Option<Error>> {
+        if record.data["status"] != "conflicted"
+            || record.data["error"]["code"] != "revision_conflict"
+        {
+            return Ok(None);
+        }
+        let original_error: Error = serde_json::from_value(record.data["error"].clone())
+            .map_err(|e| err("storage", e.to_string()))?;
+        Ok(Some(
+            err(
+                "sealed_admission_conflict",
+                format!("补充输入未接纳：{}", original_error.message),
+            )
+            .technical_not_applied(),
+        ))
+    }
+
     pub(crate) fn replay_sealed_command(
         &self,
         command: &str,
@@ -36,26 +70,22 @@ impl Engine {
         if let Some(receipt) = self.store.replay_commit(command, fingerprint)? {
             return Ok(Some(receipt.result));
         }
-        let key = key(self.store.as_ref(), command);
-        let mut rows = self.store.read_resources(std::slice::from_ref(&key))?;
-        require(
-            rows.len() == 1 && rows[0].resource == key,
-            "材料命令意图读取不完整",
-        )?;
-        let original = rows.remove(0);
-        let Some(raw) = &original.value else {
+        let Some((original, record)) = self.sealed_command_record(command)? else {
             return Ok(None);
         };
         require(
-            raw["data"]["fingerprint"] == fingerprint,
+            record.data["fingerprint"] == fingerprint,
             "command_id 被另一份材料请求复用",
         )?;
-        let _attempt = self.effect_in_flight.enter(&key.id)?.ok_or_else(|| {
-            err(
-                "resource_pending",
-                "原材料命令仍在封存或接纳，请保留原命令身份",
-            )
-        })?;
+        let _attempt = self
+            .effect_in_flight
+            .enter(&original.resource.id)?
+            .ok_or_else(|| {
+                err(
+                    "resource_pending",
+                    "原材料命令仍在封存或接纳，请保留原命令身份",
+                )
+            })?;
         self.admit_sealed_command(&original).map(Some)
     }
 

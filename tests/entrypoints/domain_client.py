@@ -378,13 +378,13 @@ def run(origin, action, args):
         defaults = active["defaults"]
         assert {defaults["workflow_ref"], defaults["task_workflow_ref"]} <= set(active["agent_workflows"])
         assert defaults["standard_ref"].rsplit(":", 1)[0] == "software-development.standard-engineering-delivery"
-        assert defaults["workflow_ref"] == "software-development.workflow-feature-development:6"
+        assert defaults["workflow_ref"] == "software-development.workflow-feature-development:7"
         assert defaults["task_workflow_ref"] == "software-development.workflow-task-development:5"
         for row in active["sources"]:
             if row["id"] in (defaults["workflow_ref"], defaults["task_workflow_ref"]):
                 assert "delivery_policy" not in row["data"]
                 assert row["data"]["operation_evidence"]["git.delivery"]["checks"]["$completion"] == ["delivery_receipt"]
-        feature = "software-development.workflow-mixed-harness-feature:1"
+        feature = "software-development.workflow-mixed-harness-feature:2"
         task = "software-development.workflow-mixed-harness-task:1"
         assert {feature, task} <= set(active["agent_workflows"])
         definitions = {row["id"]: row["data"] for row in active["sources"]}
@@ -394,6 +394,12 @@ def run(origin, action, args):
             for old, new in zip(previous["steps"], current["steps"], strict=True):
                 for key in ("key", "dependencies", "inputs", "outputs", "completion", "confirmation"):
                     assert old.get(key) == new.get(key), (derived, key, old["key"])
+        for ref in (defaults["workflow_ref"], feature):
+            design_review = next(step for step in definitions[ref]["steps"] if step["key"] == "design_review")
+            assert design_review["inputs"]["workspace"]["source"]["step"] == "source_workspace"
+            assert design_review["access"]["workspace_input"] == "workspace"
+            assert design_review["harness_permission_ref"] == "software-development.simplified-permission-read:2"
+            assert design_review["confirmation"] == "human"
         implementation = next(row for row in definitions[feature]["steps"] if row["key"] == "implementation")
         assert implementation["executor"]["workflow_ref"] == task
         coordinate = {"path": path, "revision": revision}

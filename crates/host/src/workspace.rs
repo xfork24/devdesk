@@ -973,6 +973,16 @@ impl Workspace {
                 commit: None,
             });
         }
+        if method == "credentials.authorize" && params["reference"] == "github" {
+            credentials::CredentialVault::authorize_for_dataset(
+                Path::new(&self.global.root()),
+                "github",
+            )?;
+            return Ok(RpcOutcome {
+                value: json!(self.github.auth_status()?),
+                commit: None,
+            });
+        }
         if method == "github.configure_auth" {
             require(
                 params.as_object().is_some_and(|fields| {

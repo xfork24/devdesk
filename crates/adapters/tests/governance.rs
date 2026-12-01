@@ -871,7 +871,11 @@ fn sealing_interleaving(mode: &str) {
         command_id: "original-seal".into(),
         target: Some(project["id"].as_str().unwrap().into()),
         expected_revision: Some(1),
-        payload: json!({"kind":"prd","title":"Exact material","body":"Original body"}),
+        payload: json!({"kind":"prd","title":"Exact material","body":if mode=="owner_changed" {
+            "Original body ".repeat(4096)
+        } else {
+            "Original body".into()
+        }}),
     };
     let fired = Arc::new(AtomicBool::new(false));
     let entered = fired.clone();
@@ -980,6 +984,16 @@ fn sealing_interleaving(mode: &str) {
             assert_eq!(result.unwrap_err().code, "revision_conflict");
             assert_eq!(intent.data["status"], "conflicted");
             assert!(state.documents.is_empty());
+            let replay = e.execute("document.revise", cmd.clone()).unwrap_err();
+            assert_eq!(replay.code, "revision_conflict");
+            let mut changed = cmd;
+            changed.payload["body"] = json!("Unrelated replacement material");
+            assert!(
+                e.execute("document.revise", changed)
+                    .unwrap_err()
+                    .message
+                    .contains("command_id 被另一份材料请求复用")
+            );
         } else {
             assert_eq!(e.execute("document.revise", cmd).unwrap(), result.unwrap());
             assert_eq!(intent.data["status"], "completed");

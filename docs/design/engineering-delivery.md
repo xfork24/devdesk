@@ -6,11 +6,11 @@
 
 Feature 先完成需求、设计和计划，再建立 Task 子流程。Task 的主要过程是准备工作区、编写测试、记录测试代码、运行红灯测试、实现、记录实现版本、运行绿灯测试、独立评审、回归和交付。
 
-Feature 汇总子流程后，对整体代码继续评审和回归。Feature 评审接收已批准的冻结 Task Plan 及各 Task 的交付回执，用于核对计划范围与实际交付。当前软件开发包的流程在需求、设计、计划评审及最终主线交付处包含人工确认。具体依赖和输入以[当前 Feature](../../plugins/software-development/catalog/workflows/builtin-workflow-feature-development-v6.json)与[Task](../../plugins/software-development/catalog/workflows/builtin-workflow-task-development-v5.json)定义为准。
+Feature 汇总子流程后，对整体代码继续评审和回归。Feature 评审接收已批准的冻结 Task Plan 及各 Task 的交付回执，用于核对计划范围与实际交付。当前软件开发包的流程在需求、设计、计划评审及最终主线交付处包含人工确认。具体依赖和输入以[当前 Feature](../../plugins/software-development/catalog/workflows/builtin-workflow-feature-development-v7.json)与[Task](../../plugins/software-development/catalog/workflows/builtin-workflow-task-development-v5.json)定义为准。
 
 ## 跨 Harness 软件工程
 
-软件开发包提供可选的「跨 Harness 软件工程」Standard。它发布单独的 Feature 和 Task 入口，沿用默认 Feature v6 和 Task v5 的依赖、交付证据、人工确认、独立 Red/Green 及回归门禁。岗位绑定由包内声明式目录发布。 [Standard](../../plugins/software-development/catalog/standards/software-development.standard-mixed-harness-engineering-v1.json) · [Feature](../../plugins/software-development/catalog/workflows/software-development.workflow-mixed-harness-feature-v1.json) · [Task](../../plugins/software-development/catalog/workflows/software-development.workflow-mixed-harness-task-v1.json)
+软件开发包提供可选的「跨 Harness 软件工程」Standard。它发布单独的 Feature 和 Task 入口，沿用默认 Feature v7 和 Task v5 的依赖、交付证据、人工确认、独立 Red/Green 及回归门禁。岗位绑定由包内声明式目录发布。 [Standard](../../plugins/software-development/catalog/standards/software-development.standard-mixed-harness-engineering-v2.json) · [Feature](../../plugins/software-development/catalog/workflows/software-development.workflow-mixed-harness-feature-v2.json) · [Task](../../plugins/software-development/catalog/workflows/software-development.workflow-mixed-harness-task-v1.json)
 
 | 岗位 | 出厂 Harness | 出厂模型 |
 |---|---|---|

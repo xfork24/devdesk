@@ -45,6 +45,7 @@ impl Engine {
         next.checkpoint = controller.checkpoint.clone();
         // Wakeup cursors remain monotonic across restarts of the same Controller ID.
         next.event_cursor = controller.event_cursor;
+        next.timeout_restarts = controller.timeout_restarts;
         let handoff = self.prepare_controller_handoff(commit, controller)?;
         next.predecessor_session_id = controller.predecessor_session_id.clone();
         next.snapshot_id = controller.snapshot_id.clone();

@@ -345,6 +345,25 @@ impl Engine {
             if assessment.is_none() && commit.method != "workflow.delivery.republish" {
                 self.consume_native_rework_budgets(commit, root, &impacted)?;
             }
+            if matches!(commit.context.actor(), WorkflowActor::Human)
+                && root.record.id == root.instance.root_instance_id
+            {
+                let driver = one(self.store.as_ref(), "workflow_driver_root", &root.record.id)?;
+                commit.witness([version(&driver)])?;
+                if let Some(driver) = driver.value.filter(|row| row["data"]["mode"] == "agent")
+                    && let Some(blocked) = root.instance.steps.iter().find(|step| {
+                        impacted.contains(&step.step)
+                            && driver["data"]["recovery_execution_id"] == step.id
+                    })
+                {
+                    let blocked = root.step(self, &blocked.id)?;
+                    let ready = self.native_step_readiness(root, &blocked)?;
+                    if ready["recovery"]["status"] == "external_blocked" {
+                        commit.witness(blocked.reads.versions().iter().cloned())?;
+                        self.return_external_recovery_to_rust(commit, root, &blocked.execution.id)?;
+                    }
+                }
+            }
         }
         let checkpoint = if rework {
             self.native_rework_checkpoint(commit, resources, definition)?
@@ -848,9 +867,30 @@ impl Engine {
                 "副作用人工裁定需要实际 Human 签署",
             )?;
             text(&commit.command.payload, "evidence")?;
+            if !root.instance.cancel_requested
+                && self.workflow_has_recovery_manager(commit, root, &execution.id)?
+                && self.workflow_reconciliation_recovery(commit, resources)?["human_required"]
+                    != true
+            {
+                return Err(err(
+                    "technical_recovery_pending",
+                    "请等待调度 Agent 核对原执行，再按外部证据裁定副作用",
+                ));
+            }
         }
+        let inspection_attempts = if !source_recovery && resolution == "inspect" {
+            let recovery = self.workflow_reconciliation_recovery(commit, resources)?;
+            require(
+                !matches!(commit.context.actor(), WorkflowActor::Controller { .. })
+                    || recovery["status"] == "needs_manager",
+                "原执行已核对或核对额度已用完，请按原回执处理",
+            )?;
+            recovery["attempts"].as_u64().unwrap_or(0).saturating_add(1)
+        } else {
+            0
+        };
         let mut next = resources.execution.clone();
-        let id=commit.new_record(record("workflow_reconciliation",next.id.clone(),root.record.scope.clone(),"核对原执行结果".into(),1,None,json!({"status":"prepared","instance_id":root.record.id,"node_id":next.node_id,"execution_id":next.id,"plan_revision_id":next.plan_revision_id,"input_digest":next.input_digest,"contract_digest":next.contract_digest,"original_step_revision":resources.step.revision,"original_header_version":version(&root.header),"command":commit.command,"actor":commit.context.actor(),"resolution":resolution,"evidence":commit.command.payload["evidence"],"issuer":"kernel_reconciliation"}),false),"workflow-reconciliation")?;
+        let id=commit.new_record(record("workflow_reconciliation",next.id.clone(),root.record.scope.clone(),"核对原执行结果".into(),1,None,json!({"status":"prepared","instance_id":root.record.id,"node_id":next.node_id,"execution_id":next.id,"plan_revision_id":next.plan_revision_id,"input_digest":next.input_digest,"contract_digest":next.contract_digest,"original_step_revision":resources.step.revision,"original_header_version":version(&root.header),"command":commit.command,"actor":commit.context.actor(),"resolution":resolution,"evidence":commit.command.payload["evidence"],"issuer":"kernel_reconciliation","inspection_attempts":inspection_attempts}),false),"workflow-reconciliation")?;
         if !next.runtime_context.is_object() {
             next.runtime_context = json!({});
         }

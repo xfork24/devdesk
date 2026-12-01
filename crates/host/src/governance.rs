@@ -861,11 +861,17 @@ mod standard_comparison_tests {
         let base = w
             .dispatch("query.standard", json!({"id":defaults["standard_ref"]}))
             .unwrap();
+        let alternative = base["root_workflow_refs"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|workflow| **workflow != defaults["workflow_ref"])
+            .expect("the standard must contain an alternative root workflow");
         let project = create(&w, "Default entry metadata");
         let mut previous = w.dispatch("standard.capture", json!({"project_id":project,"command_id":id(),"payload":{
             "name":"Project standard baseline","root_workflow_refs":base["root_workflow_refs"],"default_workflow_ref":defaults["workflow_ref"]
         }})).unwrap();
-        for entry in [Value::Null, defaults["task_workflow_ref"].clone()] {
+        for entry in [Value::Null, alternative.clone()] {
             let copy = w.dispatch("standard.capture", json!({"project_id":project,"command_id":id(),"target":previous["id"],"expected_revision":previous["revision"],"payload":{
                 "name":"Same project standard","root_workflow_refs":base["root_workflow_refs"],"default_workflow_ref":entry
             }})).unwrap();

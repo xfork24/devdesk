@@ -3,6 +3,7 @@ import {
   type Request,
   ActionButton,
   ActionForm,
+  RpcError,
   useActionFeedback,
 } from "@devdesk/web-sdk";
 
@@ -31,6 +32,7 @@ export function GitHubConnection({ request }: { request: Request }) {
   const [connection, setConnection] = useState<Connection>();
   const [draft, setDraft] = useState<{ token: string; revision: string }>();
   const [busy, setBusy] = useState(false);
+  const [authorizationRequired, setAuthorizationRequired] = useState(false);
   const { message, error, setMessage, setError, beginFeedback, endFeedback } =
     useActionFeedback();
 
@@ -41,12 +43,18 @@ export function GitHubConnection({ request }: { request: Request }) {
         if (!controller.signal.aborted) setConnection(value);
       })
       .catch((failure) => {
-        if (!controller.signal.aborted) setError(String(failure));
+        if (!controller.signal.aborted) {
+          setAuthorizationRequired(
+            failure instanceof RpcError &&
+              failure.code === "authentication_required",
+          );
+          setError(String(failure));
+        }
       });
     return () => controller.abort();
   }, [request, setError]);
 
-  async function act(event?: FormEvent) {
+  async function act(event?: FormEvent, authorize = false) {
     event?.preventDefault();
     beginFeedback();
     setError("");
@@ -61,9 +69,18 @@ export function GitHubConnection({ request }: { request: Request }) {
         setDraft(undefined);
         setMessage("GitHub Token 已保存");
       } else {
-        setConnection(await request("github.auth_status"));
+        setConnection(
+          authorize
+            ? await request("credentials.authorize", { reference: "github" })
+            : await request("github.auth_status"),
+        );
       }
+      setAuthorizationRequired(false);
     } catch (failure) {
+      setAuthorizationRequired(
+        failure instanceof RpcError &&
+          failure.code === "authentication_required",
+      );
       setError(String(failure));
     } finally {
       endFeedback();
@@ -101,6 +118,15 @@ export function GitHubConnection({ request }: { request: Request }) {
           >
             检查连接
           </ActionButton>
+          {authorizationRequired && (
+            <ActionButton
+              type="button"
+              disabled={busy}
+              onClick={() => void act(undefined, true)}
+            >
+              授权钥匙串
+            </ActionButton>
+          )}
           {connection?.message && (
             <p className="muted full-width">{connection.message}</p>
           )}

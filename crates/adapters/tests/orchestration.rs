@@ -2250,6 +2250,99 @@ fn committed_native_action_recovers_its_receipt_after_host_interruption_and_take
 }
 
 #[test]
+fn a_manager_timeout_stops_the_original_turn_before_one_automatic_successor() {
+    let directory = tempfile::tempdir().unwrap();
+    let mut e = engine(directory.path());
+    e.harness = Arc::new(NativeManager::default());
+    let root = start(&e, document());
+    let open = cmd(&e,"orchestration.open",Some(&root),json!({"role_ref":"software-development.role-project-manager:1","agent_ref":"software-development.agent-gpt-6-2-sol-project-manager:4"})).unwrap();
+    let controller = open["id"].as_str().unwrap();
+    cmd(
+        &e,
+        "workflow.driver.select",
+        Some(&root),
+        json!({"mode":"agent"}),
+    )
+    .unwrap();
+    let mut source = None;
+    for _ in 0..20 {
+        drive_manager_cycle(&e, true, false);
+        let state = e.store.snapshot().unwrap();
+        if let Some(turn) = state
+            .turns
+            .iter()
+            .find(|turn| turn.status.active() && turn.started.is_some())
+        {
+            source = Some((turn.id.clone(), turn.session_id.clone()));
+            break;
+        }
+    }
+    let (turn, session) = source.expect("a real provider turn");
+    e.store
+        .seed_fixture_state(None, &mut |state| {
+            let source = state.turns.iter_mut().find(|item| item.id == turn).unwrap();
+            source.started = Some(1);
+            Ok(Value::Null)
+        })
+        .unwrap();
+    e.drive_controllers().unwrap();
+    let state = e.store.snapshot().unwrap();
+    let old = &state.configuration(controller).unwrap().data;
+    assert_eq!(old["status"], "failed");
+    assert_eq!(old["run_state"], "timeout_recovery");
+    e.drive_controllers().unwrap();
+    assert_eq!(
+        e.store
+            .snapshot()
+            .unwrap()
+            .configuration(controller)
+            .unwrap()
+            .data["epoch"],
+        1
+    );
+    for _ in 0..6 {
+        e.tick_conversations(1).unwrap();
+        e.drive_controllers().unwrap();
+        if e.store
+            .snapshot()
+            .unwrap()
+            .configuration(controller)
+            .unwrap()
+            .data["epoch"]
+            == 2
+        {
+            break;
+        }
+    }
+    let state = e.store.snapshot().unwrap();
+    let next = &state.configuration(controller).unwrap().data;
+    assert_eq!(next["epoch"], 2);
+    assert_eq!(next["timeout_restarts"], 1);
+    assert_eq!(next["root_instance_id"], root);
+    assert_eq!(next["agent_revision_id"], old["agent_revision_id"]);
+    assert_eq!(next["predecessor_session_id"], session);
+    assert!(
+        state
+            .executions
+            .iter()
+            .filter(|writer| writer.session_id == session)
+            .all(|writer| writer.writer_revoked)
+    );
+    assert!(
+        state
+            .turns
+            .iter()
+            .any(|item| item.id == turn && item.status == TurnStatus::Cancelled)
+    );
+    assert!(
+        !state
+            .governance
+            .iter()
+            .any(|row| row.r#type == "workflow_confirmation")
+    );
+}
+
+#[test]
 fn cancelling_manager_turn_revokes_prepared_calls_before_any_business_dispatch() {
     let directory = tempfile::tempdir().unwrap();
     let mut e = engine(directory.path());
@@ -2902,6 +2995,52 @@ fn accepting_a_proven_legacy_result_clears_the_resolved_unknown_effect() {
     assert_eq!(step["status"], "completed");
     assert!(step["failure"].is_null());
     assert_ne!(step["reason"], "原工具副作用需要核对");
+}
+
+#[test]
+fn a_confirmed_external_auth_failure_reports_the_required_user_action() {
+    use devdesk_core::concurrency::*;
+    let directory = tempfile::tempdir().unwrap();
+    let e = engine(directory.path());
+    let root = start(&e, document());
+    let current = runtime(&e, &root);
+    let execution = current["runtime"]["steps"][0]["id"].as_str().unwrap();
+    let key = ResourceKey::new("workflow_step", json!([root, execution]).to_string());
+    let snapshot = e
+        .store
+        .read_resources(std::slice::from_ref(&key))
+        .unwrap()
+        .remove(0);
+    let mut value = snapshot.value.unwrap();
+    let detail = "GitHub 钥匙串需要用户显式授权";
+    value["status"] = json!("failed");
+    value["failure"] = json!({"code":"authentication_required","message":detail,
+        "kind":"technical","effect":"not_applied","source_ref":execution});
+    e.store
+        .commit_changes(&PreparedChangeSet {
+            command_id: id(),
+            fingerprint: id(),
+            read_set: ReadSet::new(vec![ResourceVersion {
+                resource: key.clone(),
+                revision: snapshot.revision,
+            }])
+            .unwrap(),
+            changes: vec![ResourceChange {
+                resource: key,
+                value,
+            }],
+            result: Value::Null,
+            time: 1,
+        })
+        .unwrap();
+    let view = e
+        .query("workflow.inspect", &json!({"id":root,"view":"summary"}), 4)
+        .unwrap();
+    let recovery = &view["steps"][0]["recovery"];
+    assert_eq!(recovery["status"], "external_blocked");
+    assert_eq!(recovery["human_required"], true);
+    assert_eq!(recovery["reason"], detail);
+    assert!(recovery["operation"].is_null());
 }
 
 #[test]
@@ -3598,6 +3737,22 @@ fn output_reads_are_root_scoped_and_large_unicode_materials_are_chunked() {
         json!({"delivery_ref":material_type["id"],"value":value,"source":"用户长文档"}),
     )
     .unwrap();
+    let facts: Vec<Value> = e
+        .store
+        .snapshot()
+        .unwrap()
+        .events
+        .iter()
+        .filter(|event| event.kind == "workflow.runtime")
+        .filter_map(|event| serde_json::from_str::<Value>(&event.detail).ok())
+        .filter(|fact| fact["change"]["kind"] == "material.available")
+        .collect();
+    assert_eq!(facts.len(), 1);
+    assert_eq!(facts[0]["root_instance_id"], root);
+    assert_eq!(facts[0]["change"]["output_id"], material["id"]);
+    assert_eq!(facts[0]["change"]["read_tool"], "workflow.outputs.read");
+    assert_eq!(facts[0]["change"]["delivery_ref"], material_type["id"]);
+    assert!(facts[0]["change"].get("value").is_none());
     let mut offset = 0;
     let mut combined = String::new();
     loop {
@@ -4329,6 +4484,106 @@ fn a_pending_human_decision_signs_only_the_exact_current_business_gate() {
         )
         .is_err()
     );
+}
+
+#[test]
+fn a_signed_rejection_of_a_passing_review_enters_bounded_producer_rework() {
+    let directory = tempfile::tempdir().unwrap();
+    let e = engine(directory.path());
+    let mut doc = document();
+    for (index, step) in doc["steps"].as_array_mut().unwrap().iter_mut().enumerate() {
+        step["executor"] = json!({"type":"tool","tool_ref":"builtin-tool-materials-capture:2",
+            "arguments":{"material":{"type":"constant","value":{"approve":index == 1}}}});
+        step["outputs"] = json!({"result":{"delivery_ref":"fixture-delivery-object:1"}});
+    }
+    let approval = json!({"step":"two","port":"result","pointer":"/inputs/material/approve"});
+    doc["steps"][1]["completion"] = json!({"op":"equals","source":approval,"value":true});
+    doc["steps"][1]["confirmation"] = json!("human");
+    doc["review_policies"] = json!({"review":{"review_step":"two","rework_policy":"repair",
+        "rejected_when":{"op":"equals","source":approval,"value":false},"allow_human_approval":true}});
+    doc["rework_policies"] =
+        json!({"repair":{"entry_step":"one","max_reworks":1,"allowed_targets":["producer_step"]}});
+    let root = start(&e, doc);
+    for key in ["one", "two"] {
+        cmd(
+            &e,
+            "workflow.step.dispatch",
+            Some(&root),
+            json!({"step":key}),
+        )
+        .unwrap();
+        let intent = e
+            .pending_workflow_intents()
+            .unwrap()
+            .into_iter()
+            .find(|r| r.data["method"] == "workflow.tool.execute")
+            .unwrap();
+        let command: Command = serde_json::from_value(intent.data["command"].clone()).unwrap();
+        let prepared = e.prepare_configured_platform(&command).unwrap().unwrap();
+        let result = e.enqueue_prepared_platform_tool(&command, prepared.request(), &prepared);
+        e.observe_workflow_intent(&intent, &result).unwrap();
+        result.unwrap();
+        e.drive_platform_tools().unwrap();
+        e.evaluate_workflows().unwrap();
+        if key == "one" {
+            accept(&e, &root, key);
+        }
+    }
+    cmd(&e, "orchestration.open", Some(&root), json!({"role_ref":"software-development.role-project-manager:1","agent_ref":"software-development.agent-gpt-6-2-sol-project-manager:4"})).unwrap();
+    cmd(
+        &e,
+        "workflow.driver.select",
+        Some(&root),
+        json!({"mode":"agent"}),
+    )
+    .unwrap();
+    let current = runtime(&e, &root);
+    let producer = &current["runtime"]["steps"][0];
+    let review = &current["runtime"]["steps"][1];
+    let plan = &current["runtime"]["active_plan_revision_id"];
+    assert_eq!(current["steps"][1]["completion_satisfied"], true);
+    let args = json!({"instance_id":root,"plan_revision_id":plan,"step":"two",
+        "execution_id":review["id"],"input_digest":review["input_digest"],"outputs":review["outputs"]});
+    let selection = json!({"policy":"repair","target":"producer_step","review_instance_id":root,
+        "review_execution_id":review["id"],"report_output_id":review["outputs"]["result"],
+        "producer_output_id":producer["outputs"]["result"],"assessment":"The approved scope needs revision",
+        "acceptance_requirements":"Deliver one independently testable task"});
+    let params = json!({"instance_id":root,"plan_revision_id":plan,"rework":selection});
+    assert!(e.query("workflow.rework.preview", &params, 4).is_err());
+    let pending = cmd(
+        &e,
+        "workflow.decision.request",
+        Some(&root),
+        json!({
+        "operation":"workflow.step.confirm","arguments":args,"reason":"Review the exact result"}),
+    )
+    .unwrap();
+    let signed = cmd(&e, "workflow.decision.resolve", pending["id"].as_str(),
+        json!({"approved":false,"reason":"The deliverable needs a single independent test boundary"})).unwrap();
+    let readiness = runtime(&e, &root);
+    assert_eq!(
+        readiness["steps"][1]["actions"]["accept"]["code"],
+        "review_rework_required"
+    );
+    let recovery = &readiness["steps"][1]["recovery"];
+    assert_eq!(recovery["kind"], "review_rework");
+    assert_eq!(recovery["human_decision_ref"], signed["decision_ref"]);
+    assert_eq!(recovery["human_required"], false);
+    assert!(cmd(&e, "workflow.step.confirm", Some(&root), args).is_err());
+    let preview = e.query("workflow.rework.preview", &params, 4).unwrap();
+    assert_eq!(preview["human_decision_ref"], signed["decision_ref"]);
+    cmd(
+        &e,
+        "workflow.step.rework",
+        Some(&root),
+        json!({"step":"one","rework":selection,
+        "preview_hash":preview["preview_hash"],"reason":"Revise the exact rejected deliverable"}),
+    )
+    .unwrap();
+    let revised = runtime(&e, &root);
+    assert_ne!(revised["runtime"]["steps"][0]["id"], producer["id"]);
+    assert_ne!(revised["runtime"]["steps"][1]["id"], review["id"]);
+    assert_eq!(revised["rework_budgets"][0]["remaining"], 0);
 }
 
 fn pending_business_gate(e: &Engine, root: &str) -> Value {

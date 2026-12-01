@@ -3,6 +3,7 @@
 use super::*;
 
 pub(crate) const PROJECTION_PREFLIGHT_NOT_APPLIED: &str = "projection_preflight_not_applied";
+pub(crate) const PROJECTION_REF_NOT_APPLIED: &str = "projection_ref_not_applied";
 
 impl Engine {
     fn projection_before_publication(
@@ -42,6 +43,77 @@ impl Engine {
         self.projection_before_publication(effect)?
             .map(|reads| reads.merge([observation]))
             .transpose()
+    }
+
+    pub(crate) fn unapplied_projection_ref(
+        &self,
+        effect: &ConfigurationRecord,
+        context: &RepositoryContext,
+        delivery: &str,
+    ) -> Result<Option<ReadSet>> {
+        let pr = one(
+            self.store.as_ref(),
+            "governance",
+            &format!("platform-publish-stage:{}:projected-pr", effect.id),
+        )?;
+        let reference = one(
+            self.store.as_ref(),
+            "governance",
+            &format!("platform-publish-stage:{}:projected-ref", effect.id),
+        )?;
+        if pr.value.is_some() || reference.value.is_none() {
+            return Ok(None);
+        }
+        let stage = restored(self, &reference)?;
+        require(
+            stage.r#type == "platform_publish_stage"
+                && stage.immutable
+                && stage.definition_id == effect.id
+                && stage.data["parent_effect"] == effect.id,
+            "候选分支缺少原发布阶段",
+        )?;
+        let Some((observation, Err(error))) = self.platform_observed(&stage, "result")? else {
+            return Ok(None);
+        };
+        // This original error is recorded only after Git returned a nonzero
+        // exit code and the adapter read the remote ref again.
+        if error.code != "blocked" || error.message != "精确 lease 推送未成功，需核对远端目标"
+        {
+            return Ok(None);
+        }
+        let action: PublishAction = serde_json::from_value(stage.data["action"].clone())
+            .map_err(|error| err("storage", error.to_string()))?;
+        let PublishAction::Repository(operation) = action else {
+            return Ok(None);
+        };
+        let RepositoryAction::PublishRef {
+            context: original,
+            merge,
+            branch,
+            expected: None,
+            stage: PublishStage::DeliveryProjection,
+            ..
+        } = operation.action
+        else {
+            return Ok(None);
+        };
+        if operation.project_id != context.project
+            || json!(original) != json!(context)
+            || merge != delivery
+            || !branch.starts_with("devdesk/candidates/")
+        {
+            return Ok(None);
+        }
+        let mut candidate = context.clone();
+        candidate.target.branch = branch;
+        if self.git.observe_delivery_target(&candidate)?.is_some() {
+            return Ok(None);
+        }
+        Ok(Some(ReadSet::new(vec![
+            version(&reference),
+            version(&pr),
+            observation,
+        ])?))
     }
 
     pub(super) fn delivery_children_gate(
@@ -197,13 +269,27 @@ impl Engine {
                 stage: PublishStage::DeliveryProjection,
             },
         );
-        if stage(
+        let published = stage(
             "projected-ref",
             PublishAction::Repository(Box::new(publish)),
-        )?
-        .is_none()
-        {
-            return Ok(None);
+        );
+        match published {
+            Err(_) | Ok(None)
+                if self
+                    .unapplied_projection_ref(effect, context, delivery)?
+                    .is_some() =>
+            {
+                return Err(err(
+                    PROJECTION_REF_NOT_APPLIED,
+                    "原候选推送已退出，远端候选分支仍不存在且尚未创建 PR，可按冻结流程重试",
+                )
+                .technical_not_applied());
+            }
+            result => {
+                if result?.is_none() {
+                    return Ok(None);
+                }
+            }
         }
         let request = ChangeRequestParams {
             repository: context.workspace.repository.clone(),

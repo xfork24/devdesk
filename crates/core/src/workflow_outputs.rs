@@ -234,7 +234,9 @@ impl Engine {
                 let active = one(self.store.as_ref(), "workflow_active_wait", &next.id)?;
                 require(active.value.is_none(), "原执行已有未结束等待区间")?;
                 commit.witness([version(&active)])?;
-                commit.new_record(record("workflow_wait_interval",next.id.clone(),resources.record.scope.clone(),"等待实际人类输入".into(),1,None,json!({"started":finished,"finished":null,"turn_id":next.turn_id,"reason":"waiting_input"}),false),"workflow-wait-interval")?;
+                commit.new_record(record("workflow_wait_interval",next.id.clone(),resources.record.scope.clone(),
+                    if next.failure.as_ref().is_some_and(|f| f.code == "platform_material_needed") {"等待平台材料"} else {"等待补充输入"}.into(),
+                    1,None,json!({"started":finished,"finished":null,"turn_id":next.turn_id,"reason":"waiting_input"}),false),"workflow-wait-interval")?;
                 return Ok(vec![]);
             }
             Some("blocked") => {

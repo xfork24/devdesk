@@ -352,7 +352,8 @@
       "scope": "global",
       "precondition": "intent_revision",
       "sites": [
-        "crates/host/src/model_providers.rs"
+        "crates/host/src/model_providers.rs",
+        "crates/host/src/workspace.rs"
       ]
     },
     {
@@ -3018,6 +3019,7 @@
     "repository.dispatched",
     "repository.needs_reconciliation",
     "runtime.controller.observe",
+    "runtime.controller.timeout_restart",
     "runtime.controller.unlimit",
     "runtime.controller_calls",
     "runtime.controller_reply",
@@ -3040,6 +3042,8 @@
     "workflow.changed",
     "workflow.compile",
     "workflow.decision",
+    "workflow.driver.recovery_handoff",
+    "workflow.driver.retire_controller",
     "workflow.driver.selected",
     "workflow.runtime",
     "workflow.updated"

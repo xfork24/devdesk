@@ -3,8 +3,8 @@
 use super::*;
 use std::collections::{BTreeMap, BTreeSet};
 
-const INLINE_BYTES: u64 = 96 * 1024;
-const FILE_BYTES: u64 = 24 * 1024;
+const INLINE_BYTES: u64 = 256 * 1024;
+const FILE_BYTES: u64 = 96 * 1024;
 const COMPLETE_BYTES: u64 = 384 * 1024;
 
 impl CliGit {
@@ -193,11 +193,21 @@ impl CliGit {
         files.sort_by_key(|(path, _, _)| (path.matches('/').count(), path.clone()));
         let mut remaining = INLINE_BYTES;
         let mut selected = Vec::new();
+        let mut deferred = Vec::new();
         for (path, _, ids) in &files {
             let bytes = weight(ids);
             if bytes <= FILE_BYTES && bytes <= remaining && selected.len() < 128 {
                 remaining -= bytes;
                 selected.push(format!(":(literal){path}"));
+            } else {
+                deferred.push(path);
+            }
+        }
+        if !deferred.is_empty() {
+            report.push_str("\n# Paths whose patches were deferred\n");
+            for path in deferred {
+                report.push_str(&serde_json::to_string(path).map_err(storage)?);
+                report.push('\n');
             }
         }
         if !selected.is_empty() {

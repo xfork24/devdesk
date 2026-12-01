@@ -4,7 +4,9 @@
 use crate::{
     concurrency::*,
     governance::{record, update_record},
-    platform_delivery::{DeliveryAction, PROJECTION_PREFLIGHT_NOT_APPLIED},
+    platform_delivery::{
+        DeliveryAction, PROJECTION_PREFLIGHT_NOT_APPLIED, PROJECTION_REF_NOT_APPLIED,
+    },
     platform_facts::{PlatformAction, PlatformPlan, one, restored},
     workflow_commits::{WorkflowCommit, WorkflowHeaderFacts},
     workflow_outputs::WorkflowOutputProof,
@@ -17,7 +19,7 @@ fn proved_unapplied_delivery(action: &PlatformAction, error: &Error) -> bool {
         (action.as_ref(), error.code.as_str()),
         (DeliveryAction::Merge { .. }, "stale_target")
             | (DeliveryAction::Open { .. }, "obsolete_protection_preflight")
-            | (DeliveryAction::OpenSource { projection: Some(_), .. }, PROJECTION_PREFLIGHT_NOT_APPLIED)
+            | (DeliveryAction::OpenSource { projection: Some(_), .. }, PROJECTION_PREFLIGHT_NOT_APPLIED | PROJECTION_REF_NOT_APPLIED)
     )) && error.execution_failure.as_ref().is_some_and(|failure| {
         failure.kind == ExecutionFailureKind::Technical
             && failure.effect == ExecutionFailureEffect::NotApplied
@@ -126,6 +128,10 @@ enum ReconciliationFact {
         source: Id,
         error: Error,
     },
+    AgentInputNotAdmitted {
+        source: Id,
+        error: Error,
+    },
     WorkspaceContinuation {
         failed_turn_id: Id,
         previous_turn_id: Id,
@@ -139,6 +145,96 @@ enum ReconciliationFact {
     },
 }
 impl Engine {
+    pub(crate) fn unadmitted_workflow_input(
+        &self,
+        resources: &WorkflowResources,
+    ) -> Result<Option<(Error, ResourceVersion, ReadSet)>> {
+        let execution = &resources.execution;
+        let Some(session) = execution
+            .session_id
+            .as_deref()
+            .filter(|_| execution.turn_id.is_none() && execution.tool_call_id.is_none())
+        else {
+            return Ok(None);
+        };
+        let row =
+            self.observed_workflow_intent(resources, "conversation.send", execution.sequence)?;
+        let Some(raw) = row
+            .value
+            .as_ref()
+            .filter(|raw| raw["data"]["status"] == "failed" && raw["data"]["result"].is_null())
+        else {
+            return Ok(None);
+        };
+        // The task renderer depends on execution state. Use the literal
+        // request preserved when the seal was prepared, not a new rendering.
+        let original = &raw["data"]["command"];
+        let command = text(original, "command_id")?;
+        let client = text(&original["payload"], "client_message_id")?;
+        require(
+            original["target"] == session
+                && client == format!("{}:{}", execution.id, execution.sequence),
+            "补充输入意图不属于当前步骤和会话",
+        )?;
+        let Some((sealed, record)) = self.sealed_command_record(&command)? else {
+            return Ok(None);
+        };
+        let Some(error) = Self::sealed_admission_error(&record)? else {
+            return Ok(None);
+        };
+        let fingerprint = text(&record.data, "fingerprint")?;
+        let (method, target, expected, payload): (String, Option<Id>, Option<u64>, Value) =
+            serde_json::from_str(&fingerprint)
+                .map_err(|error| err("storage", error.to_string()))?;
+        let basis: ReadSet = serde_json::from_value(record.data["read_set"].clone())
+            .map_err(|error| err("storage", error.to_string()))?;
+        let intent = ResourceKey::new("governance", text(raw, "id")?);
+        require(
+            method == "conversation.send"
+                && target.as_deref() == Some(session)
+                && json!(expected) == original["expected_revision"]
+                && payload["client_message_id"] == client
+                && record.scope == resources.record.scope
+                && Some(basis.require(&intent)?) == row.revision.checked_sub(1)
+                && record.data["result"]["id"]
+                    == crate::material_commands::stable_object_id(
+                        self.store.as_ref(),
+                        &command,
+                        "conversation-turn",
+                    )?,
+            "未接纳的材料命令与原输入意图不符",
+        )?;
+        if self.store.replay_commit(&command, &fingerprint)?.is_some() {
+            return Ok(None);
+        }
+        let proof = version(&sealed);
+        let admitted = one(
+            self.store.as_ref(),
+            "conversation_client",
+            &json!([session, client]).to_string(),
+        )?;
+        let workers = one(self.store.as_ref(), "session_live_workers", session)?;
+        if admitted.value.is_some()
+            || !workers
+                .value
+                .as_ref()
+                .and_then(Value::as_array)
+                .is_some_and(Vec::is_empty)
+        {
+            return Ok(None);
+        }
+        Ok(Some((
+            error,
+            proof.clone(),
+            ReadSet::new(vec![
+                version(&row),
+                version(&admitted),
+                version(&workers),
+                proof,
+            ])?,
+        )))
+    }
+
     pub(crate) fn unapplied_workflow_agent_start(
         &self,
         resources: &WorkflowResources,
@@ -767,6 +863,14 @@ impl Engine {
             revision: attempt.revision,
             value: Some(attempt.to_storage()),
         };
+        if attempt.data["resolution"] == "inspect"
+            && let Some((error, proof, _)) = self.unadmitted_workflow_input(resources)?
+        {
+            return Ok(ReconciliationFact::AgentInputNotAdmitted {
+                source: proof.resource.id,
+                error,
+            });
+        }
         if let Some(sid) = attempt.data["session_id"].as_str() {
             let selected = one(self.store.as_ref(), "session", sid)?;
             let session: Session = serde_json::from_value(
@@ -1062,6 +1166,19 @@ impl Engine {
                         })?;
                     commit.witness(proof.versions().iter().cloned())?;
                 }
+                if error.code == PROJECTION_REF_NOT_APPLIED
+                    && let PlatformAction::Delivery(action) = &plan.action
+                    && let DeliveryAction::OpenSource {
+                        context, delivery, ..
+                    } = action.as_ref()
+                {
+                    let proof = self
+                        .unapplied_projection_ref(&effect, context, delivery)?
+                        .ok_or_else(|| {
+                            err("revision_conflict", "远端候选分支证明已变化，请重新核对")
+                        })?;
+                    commit.witness(proof.versions().iter().cloned())?;
+                }
                 commit.witness([version(&original)])?;
                 commit.witness(
                     crate::platform_reconciliation::reconciliation_business_basis(
@@ -1285,6 +1402,26 @@ impl Engine {
                     kind: failure.kind,
                     effect: failure.effect,
                 });
+            }
+            ReconciliationFact::AgentInputNotAdmitted { source, error } => {
+                let (actual, proof, reads) = self
+                    .unadmitted_workflow_input(resources)?
+                    .ok_or_else(|| err("revision_conflict", "原补充输入未接纳证明已变化"))?;
+                require(
+                    proof.resource.id == source && json!(actual) == json!(error),
+                    "原补充输入的封存冲突回执已变化",
+                )?;
+                commit.witness(reads.versions().iter().cloned())?;
+                next.status = if stopped {
+                    StepExecutionStatus::Cancelled
+                } else {
+                    StepExecutionStatus::Failed
+                };
+                next.failure = Some(WorkflowFailure::from_error(
+                    &error,
+                    source,
+                    ExecutionFailureKind::Technical,
+                ));
             }
             ReconciliationFact::NotApplied { source } => {
                 next.status = if stopped {

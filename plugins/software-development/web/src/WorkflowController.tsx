@@ -154,9 +154,12 @@ export function WorkflowController({
           summary.runtime_approval_pending || summary.workflow_approval_pending;
         const actionSteps = ((summary.waiting || []) as Row[])
           .filter((step) =>
-            ["awaiting_acceptance", "needs_reconciliation"].includes(
-              step.status,
-            ),
+            [
+              "awaiting_acceptance",
+              "needs_reconciliation",
+              "failed",
+              "waiting_input",
+            ].includes(step.status),
           )
           .map(({ instance_id, execution_id, step_revision }) => ({
             instance_id,
@@ -188,9 +191,10 @@ export function WorkflowController({
                   ...item,
                   ...detail,
                   reason_truncated:
-                    typeof detail?.reason === "string"
+                    detail?.reason_truncated ??
+                    (typeof detail?.reason === "string"
                       ? false
-                      : item.reason_truncated,
+                      : item.reason_truncated),
                 };
               })
             : details.waiting,
@@ -662,6 +666,10 @@ export function WorkflowController({
           <ul aria-label="调度等待条件">
             {waiting.map((item) => {
               const recovery = item.source_publication_recovery;
+              const platformMaterial =
+                item.status === "waiting_input" &&
+                (item.failure_code === "platform_material_needed" ||
+                  item.recovery?.kind === "platform_material");
               const gate = (Object.values(item.actions || {}) as Row[]).find(
                 (action) => item.waiting_for?.includes(action.code),
               );
@@ -682,20 +690,28 @@ export function WorkflowController({
                         ·{" "}
                         {displayText(
                           item.recovery?.status === "exhausted"
-                            ? "重试额度已用完"
-                            : item.recovery?.status === "needs_manager"
-                              ? "待项目经理恢复"
-                              : item.status === "awaiting_acceptance" &&
-                                  data?.driver?.data.mode === "agent" &&
-                                  !decisions.some(
-                                    (d: Row) =>
-                                      d.current !== false &&
-                                      d.data.status === "pending" &&
-                                      d.data.request.arguments.execution_id ===
-                                        item.execution_id,
-                                  )
-                                ? "待经理研判"
-                                : waitingLabels[item.status] || item.status,
+                            ? "恢复额度已用完"
+                            : platformMaterial
+                              ? "等待平台材料"
+                              : item.recovery?.status === "external_blocked"
+                                ? "需要外部协助"
+                                : item.recovery?.status === "in_flight"
+                                  ? "正在核对原执行"
+                                  : item.recovery?.status === "needs_manager"
+                                    ? "待项目经理恢复"
+                                    : item.status === "awaiting_acceptance" &&
+                                        data?.driver?.data.mode === "agent" &&
+                                        !decisions.some(
+                                          (d: Row) =>
+                                            d.current !== false &&
+                                            d.data.status === "pending" &&
+                                            d.data.request.arguments
+                                              .execution_id ===
+                                              item.execution_id,
+                                        )
+                                      ? "待经理研判"
+                                      : waitingLabels[item.status] ||
+                                        item.status,
                         )}
                       </strong>
                     </summary>
@@ -726,11 +742,19 @@ export function WorkflowController({
                           </>
                         )}
                       </p>
-                      {item.recovery && (
+                      {platformMaterial && (
                         <p role="status">
-                          {item.recovery.human_required
-                            ? "自动恢复已用完相关步骤的重试额度，请核对失败报告与已尝试的修复。"
-                            : "项目经理将核对失败原因并安排原步骤重试。"}{" "}
+                          {item.recovery?.status === "exhausted"
+                            ? "原会话的补充轮次已用完，请核对项目经理的恢复记录。"
+                            : "项目经理需要定位并转交已封存的原始材料，转交后继续执行。"}
+                        </p>
+                      )}
+                      {item.recovery && !platformMaterial && (
+                        <p role="status">
+                          {item.recovery.reason ||
+                            (item.recovery.human_required
+                              ? "自动恢复已用完相关步骤的重试额度，请核对失败报告与已尝试的修复。"
+                              : "项目经理将核对失败原因并安排原步骤重试。")}{" "}
                           本步骤已重试 {item.retry_count}/{item.retry_limit}{" "}
                           次。
                         </p>
@@ -759,20 +783,22 @@ export function WorkflowController({
                           )}
                         </>
                       )}
-                      {item.status === "waiting_input" && !item.recovery && (
-                        <WorkflowStepInput
-                          key={`${projectId}:${item.instance_id}:${item.execution_id}`}
-                          request={request}
-                          projectId={projectId}
-                          item={item}
-                          refresh={async () => {
-                            await Promise.all([
-                              (shared?.reload || load)(true),
-                              refresh(),
-                            ]);
-                          }}
-                        />
-                      )}
+                      {item.status === "waiting_input" &&
+                        !platformMaterial &&
+                        !item.recovery && (
+                          <WorkflowStepInput
+                            key={`${projectId}:${item.instance_id}:${item.execution_id}`}
+                            request={request}
+                            projectId={projectId}
+                            item={item}
+                            refresh={async () => {
+                              await Promise.all([
+                                (shared?.reload || load)(true),
+                                refresh(),
+                              ]);
+                            }}
+                          />
+                        )}
                       {item.status === "awaiting_acceptance" &&
                         item.actions?.accept?.allowed === true &&
                         typeof item.input_digest === "string" &&

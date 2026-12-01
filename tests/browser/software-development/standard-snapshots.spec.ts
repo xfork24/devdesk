@@ -313,9 +313,13 @@ test("Standard 内容相同时，默认启动入口未声明或不同均显示�
   await setup(page);
   const defaults = await domainDefaults(page);
   const base = await rpc(page, "query.standard", { id: defaults.standard_ref });
+  const alternative = (base.root_workflow_refs as string[]).find(
+    (ref) => ref !== defaults.workflow_ref,
+  );
+  expect(alternative).toBeDefined();
   const copies = [];
   let previous = base.record;
-  for (const entry of [null, defaults.task_workflow_ref]) {
+  for (const entry of [null, alternative]) {
     const copy = await command(
       page,
       "standard.capture",

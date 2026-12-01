@@ -75,9 +75,24 @@ impl Engine {
             if let Some(receipt) = self.store.replay_commit(&c.command_id, fingerprint)? {
                 return Ok(Some(receipt.result));
             }
-            return self
-                .native_workflow_execution_control(method, c, fingerprint, context)
-                .map(Some);
+            // External human review can revoke an automatically assigned manager.
+            // The manager may finish startup concurrently. Refresh only the
+            // internal witnesses and keep the exact signed step arguments.
+            let attempts = if matches!(
+                method,
+                "workflow.step.human_review" | "workflow.step.rework"
+            ) {
+                3
+            } else {
+                1
+            };
+            for attempt in 0..attempts {
+                match self.native_workflow_execution_control(method, c, fingerprint, context) {
+                    Err(error) if error.retryable_conflict() && attempt + 1 < attempts => {}
+                    result => return result.map(Some),
+                }
+            }
+            unreachable!("the final bounded attempt always returns");
         }
         if method == "workflow.step.dispatch" {
             if let Some(receipt) = self.store.replay_commit(&c.command_id, fingerprint)? {
@@ -347,6 +362,11 @@ impl Engine {
                         && arguments["plan_revision_id"] == root.instance.active_plan_revision_id,
                     "请求必须绑定原计划和确切参数",
                 )?;
+                if operation.starts_with("workflow.step.")
+                    || operation == "workflow.execution.reconcile"
+                {
+                    text(arguments, "execution_id")?;
+                }
                 if let Some(target) = arguments["instance_id"]
                     .as_str()
                     .or_else(|| arguments["id"].as_str())
@@ -804,6 +824,11 @@ impl Engine {
                 && payload["outputs"] == json!(execution.outputs),
             "确认内容不属于原执行",
         )?;
+        require(
+            self.exact_human_review_rejection(commit, resources)?
+                .is_none(),
+            "本轮评审产物已被人工退回，需返工后重新审批",
+        )?;
         let step = resources
             .instance
             .plan
@@ -946,6 +971,25 @@ impl Engine {
                     .is_some_and(|failure| failure.code == "platform_material_needed"),
                 "已存在的平台材料应由经理原样转交",
             )?;
+        }
+        if matches!(commit.context.actor(), WorkflowActor::Controller { .. })
+            && matches!(
+                operation,
+                "workflow.step.retry" | "workflow.step.rework" | "workflow.execution.reconcile"
+            )
+        {
+            let ready = self.native_step_readiness(root, &resources)?;
+            if matches!(
+                ready["recovery"]["status"].as_str(),
+                Some("needs_manager" | "in_flight")
+            ) || ready["source_publication_recovery"]["retry_allowed"] == true
+                || ready["source_publication_recovery"]["pending"] == true
+            {
+                return Err(err(
+                    "technical_recovery_pending",
+                    "调度 Agent 须先处理此执行的可恢复异常",
+                ));
+            }
         }
         commit.witness(resources.reads.versions().iter().cloned())
     }

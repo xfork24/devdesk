@@ -418,7 +418,15 @@ impl RuntimeWorkers {
             &binding.writable_paths,
             &meta,
             work,
-        )?;
+        )
+        // No provider worker or input has been started at this boundary.
+        .map_err(|error| {
+            if error.execution_failure.is_some() {
+                error
+            } else {
+                error.technical_not_applied()
+            }
+        })?;
         for relative in binding.writable_paths.iter().filter(|p| p.as_str() != ".") {
             scoped_directory(&work, relative)?;
         }

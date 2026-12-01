@@ -158,6 +158,8 @@ pub struct WorkflowController {
     pub event_cursor: u64,
     pub wakeup_turns: u64,
     #[serde(default)]
+    pub timeout_restarts: u64,
+    #[serde(default)]
     pub source_cursor: u64,
     #[serde(default)]
     pub acknowledged_cursor: u64,

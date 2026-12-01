@@ -668,7 +668,7 @@ test("履约设置可在分类列表中新增、编辑和删除，并保护仓�
   expect(deleted.error).toMatchObject({ data: { code: "not_found" } });
 });
 
-test("审核启动失败后可交给流程经理核对并由人工提交有效产物继续", async ({
+test("审核启动失败后自动移交，确认需要外部登录后可以人工继续", async ({
   page,
   kernel,
 }) => {
@@ -711,8 +711,9 @@ test("审核启动失败后可交给流程经理核对并由人工提交有效�
   await expect(
     review.getByRole("button", { name: "重试此步骤" }),
   ).toBeVisible();
-  await page.getByRole("button", { name: "交给出库流程经理检查" }).click();
-  await expect(page.getByText("已交给出库流程经理检查")).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "交回自动调度" }),
+  ).toBeVisible();
   await page.getByRole("button", { name: "交回自动调度" }).click();
   await expect(page.getByText("已交回自动调度")).toBeVisible();
   const route = new URL(page.url()).searchParams;
@@ -737,8 +738,6 @@ test("审核启动失败后可交给流程经理核对并由人工提交有效�
   const resumed = await manager();
   expect(resumed.id).toBe(paused.id);
   expect(resumed.data.epoch).toBeGreaterThan(paused.data.epoch);
-  await page.getByRole("button", { name: "交回自动调度" }).click();
-  await expect(page.getByText("已交回自动调度")).toBeVisible();
 
   await review.getByRole("button", { name: "人工审核继续" }).click();
   await review
@@ -749,6 +748,9 @@ test("审核启动失败后可交给流程经理核对并由人工提交有效�
   await review.getByRole("button", { name: "提交人工审核" }).click();
   await expect(
     page.getByRole("alert").filter({ hasText: "缺少实际输出" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "交回自动调度" }),
   ).toBeVisible();
   await outputs.fill(
     JSON.stringify({
@@ -767,6 +769,7 @@ test("审核启动失败后可交给流程经理核对并由人工提交有效�
   const { params } = submitted.request().postDataJSON();
   const accepted = await submitted.json();
   expect(accepted.error).toBeUndefined();
+  await expect.poll(async () => (await manager()).data.status).toBe("paused");
   const read = await kernel.rpc("workflow.outputs.read", {
     domain_epoch: params.domain_epoch,
     project_id: params.project_id,

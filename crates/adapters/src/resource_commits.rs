@@ -129,6 +129,14 @@ fn value(conn: &Connection, key: &ResourceKey) -> Result<Option<Value>> {
             let rows=load_table_filtered_params::<Value>(conn,"governance_records","id IN (SELECT id FROM governance_records WHERE type='workflow_pending_decision' AND json_extract(data,'$.status')='pending' AND json_extract(data,'$.request.arguments.execution_id')=?1 ORDER BY rowid LIMIT 33)",&[&key.id])?;
             require(rows.len()<=32,"单个执行待决定项超过预算")?;Ok(Some(json!(rows)))
         }
+        "workflow_step_rejected_decision" => Ok(load_table_filtered_params::<Value>(
+            conn, "governance_records", r#"id=(
+                SELECT id FROM governance_records WHERE type='workflow_pending_decision'
+                AND json_extract(data,'$.status')='rejected'
+                AND json_extract(data,'$.request.operation') IN ('workflow.step.confirm','workflow.step.accept')
+                AND json_extract(data,'$.request.arguments.execution_id')=?1
+                ORDER BY rowid DESC LIMIT 1
+            )"#,&[&key.id])?.into_iter().next()),
         "controller_interaction_page" => {
             let mut notices = load_table_filtered_params::<Value>(
                 conn,
@@ -695,7 +703,10 @@ fn current_revision(conn: &Connection, key: &ResourceKey) -> Result<u64> {
                 .unwrap_or(0),
         );
     }
-    if key.kind == "workflow_step_decisions" {
+    if matches!(
+        key.kind.as_str(),
+        "workflow_step_decisions" | "workflow_step_rejected_decision"
+    ) {
         let owner = value(conn, &ResourceKey::new("workflow_execution_owner", &key.id))?
             .ok_or_else(|| err("not_found", "原决定执行缺失"))?;
         let instance = value(

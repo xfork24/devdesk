@@ -406,8 +406,12 @@ fn standard_comparison_ignores_missing_and_different_default_entries() {
         "root_workflow_refs",
     )
     .unwrap();
+    let alternative = roots
+        .iter()
+        .find(|workflow| Some(workflow.as_str()) != defaults["workflow_ref"].as_str())
+        .expect("the standard must contain an alternative root workflow");
     let mut previous = base.to_owned();
-    for entry in [Value::Null, defaults["task_workflow_ref"].clone()] {
+    for entry in [Value::Null, json!(alternative)] {
         let after = cmd(
             &e,
             "standard.capture",

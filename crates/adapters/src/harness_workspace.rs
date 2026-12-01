@@ -47,29 +47,36 @@ pub(super) fn prepare(
             FrozenResourceSource::GitWorktree { view } => {
                 require(
                     view.revision == lease.handle.version
-                        && view.context.source.owner == lease.handle.owner_id,
+                        && view.context.source.owner == lease.handle.owner_id
+                        && view.context.project == lease.handle.project_id,
                     "代码租约与原资源不符",
                 )?;
                 Some(view.as_ref())
             }
         }
     } else {
+        // Old requests without a lease still use the original owner check.
+        if let Some(view) = &request.code_view {
+            require(
+                request.session.project_id.as_deref() == Some(view.context.project.as_str())
+                    && (view.context.source.owner == request.session.owner_id
+                        || request.configured_task.as_ref().is_some_and(|task| {
+                            task.task["authorization"]["workspace_input"]
+                                .as_str()
+                                .is_some_and(|key| {
+                                    task.task["inputs"][key]["owner_id"]
+                                        == view.context.source.owner
+                                        && task.task["inputs"][key]["revision"] == view.revision
+                                })
+                        })),
+                "代码视图归属不符",
+            )?;
+        }
         request.code_view.as_ref()
     };
     if let Some(view) = view {
-        require(
-            request.session.project_id.as_deref() == Some(view.context.project.as_str())
-                && (view.context.source.owner == request.session.owner_id
-                    || request.configured_task.as_ref().is_some_and(|task| {
-                        task.task["authorization"]["workspace_input"]
-                            .as_str()
-                            .is_some_and(|key| {
-                                task.task["inputs"][key]["owner_id"] == view.context.source.owner
-                                    && task.task["inputs"][key]["revision"] == view.revision
-                            })
-                    })),
-            "代码视图归属不符",
-        )?;
+        // A Git lease comes from the kernel's frozen execution. Rendered task
+        // inputs may contain only an output reference when the diff is large.
         let workspace_view = devdesk_core::workspace_view_provider()?;
         if !writer {
             let parent = metadata.join(format!("view-{}", request.execution.operation_id));
@@ -100,6 +107,93 @@ pub(super) fn prepare(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    struct WorkspaceProbe;
+
+    impl devdesk_core::WorkspaceViewProvider for WorkspaceProbe {
+        fn export_revision(
+            &self,
+            _root: &Path,
+            _context: &RepositoryContext,
+            _revision: &str,
+            _work: &Path,
+        ) -> Result<()> {
+            panic!("writer should mount the verified worktree")
+        }
+
+        fn validate_view(
+            &self,
+            root: &Path,
+            context: &RepositoryContext,
+            revision: &str,
+        ) -> Result<()> {
+            assert_eq!(Path::new(&context.source.worktree), root.join("task"));
+            assert_eq!(context.source.owner, "task");
+            assert_eq!(revision, "a".repeat(40));
+            Ok(())
+        }
+
+        fn repair_relocated_worktrees(
+            &self,
+            _host: &Path,
+            _old: &Path,
+            _new: &Path,
+            _repository: &str,
+            _worktrees: &[RepositoryWorktree],
+        ) -> Result<()> {
+            unreachable!()
+        }
+    }
+
+    #[test]
+    fn chunked_workflow_input_mounts_the_authorized_task_worktree() {
+        let root = tempfile::tempdir().unwrap();
+        devdesk_core::register_workspace_view_provider(Arc::new(WorkspaceProbe));
+        let revision = "a".repeat(40);
+        let task = json!({
+            "renderer_version":"fixture","source":{"execution_id":"step"},
+            "authorization":{"workspace_input":"workspace"},
+            "inputs":{"workspace":{"complete":false,"total_bytes":44000,"source_output_id":"sealed-output"}}
+        });
+        let mut request: SessionStart = serde_json::from_value(json!({
+            "session":{"id":"session","owner_id":"project","project_id":"project","agent":"agent",
+                "harness":"fixture","sandbox":"fixture","origin":"external"},
+            "agent":{"id":"agent","family":"agent","name":"Fixture","version":1,"body":""},
+            "skills":[],"documents":[],
+            "execution":{"id":"execution","kind":"harness","session_id":"session",
+                "operation_id":"operation","image_digest":"fixture","status":"prepared","writer_revoked":false},
+            "project_root":root.path(),
+            "configured_task":{"renderer_version":"fixture","turn_id":"turn","agent_revision_id":"agent",
+                "source":task["source"],"task":task,"rendered_input":task.to_string(),
+                "digest":configuration_hash(&task)},
+            "workspace":{"operation_id":"operation","session_id":"session","exclusive_write":true,
+                "handle":{"project_id":"project","owner_id":"task","version":revision,
+                    "source":{"kind":"git_worktree","view":{"revision":revision,"context":{
+                        "project":"project","origin":"external",
+                        "source":{"owner":"task","branch":"task","worktree":root.path().join("task")},
+                        "target":{"owner":"project","branch":"main","worktree":root.path().join("main")},
+                        "workspace":{"repository":"fixture/repo","path":root.path(),"mainline":"main"}
+                    }}}}}
+        })).unwrap();
+        let mount = |r: &SessionStart| {
+            prepare(
+                root.path(),
+                r,
+                ToolPolicy::WorkspaceWrite,
+                &[".".into()],
+                root.path(),
+                root.path().join("private"),
+            )
+        };
+        assert_eq!(mount(&request).unwrap(), root.path().join("task"));
+        let lease = request.workspace.as_mut().unwrap();
+        lease.handle.project_id = "other-project".into();
+        assert!(mount(&request).is_err());
+        let lease = request.workspace.as_mut().unwrap();
+        lease.handle.project_id = "project".into();
+        lease.handle.version = "b".repeat(40);
+        assert!(mount(&request).is_err());
+    }
 
     #[test]
     fn artifact_workspace_requires_exact_read_only_lease_and_sealed_bytes() {

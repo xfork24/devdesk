@@ -4184,6 +4184,7 @@ fn manager_input_decisions_are_current_and_only_exact_approved_content_can_be_re
 
 #[test]
 fn natural_language_feature_request_survives_restart_and_reaches_actual_agent_turns() {
+    use devdesk_core::concurrency::ResourceKey;
     let directory = tempfile::tempdir().unwrap();
     let mut workbench = engine(directory.path());
     let recorder = Arc::new(RecordingAgent::default());
@@ -4241,6 +4242,18 @@ fn natural_language_feature_request_survives_restart_and_reaches_actual_agent_tu
         json!({"step":"clarify","input":"只导出 ID 和名称。"}),
     )
     .unwrap();
+    let step = instance(&workbench, &root)["steps"][0]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let source = ResourceKey::new("workflow_step", json!([root, step]).to_string());
+    let prepared = workbench
+        .store
+        .read_resources(std::slice::from_ref(&source))
+        .unwrap();
+    workbench.evaluate_workflows().unwrap();
+    let observed = workbench.store.read_resources(&[source]).unwrap();
+    assert_eq!(observed[0].revision, prepared[0].revision);
     drive(&workbench, 12);
     let calls = recorder.calls.lock().unwrap();
     assert_eq!(calls.len(), 2);
@@ -6081,6 +6094,25 @@ fn failed_child_send_is_reported_and_retry_resumes_the_parent_invocation() {
             .contains("dispatch failure")
     );
     assert_eq!(instance(&engine, &run["id"])["status"], "failed");
+    let parent_recovery = engine
+        .query(
+            "workflow.inspect",
+            &json!({"id":run["id"],"view":"summary"}),
+            4,
+        )
+        .unwrap();
+    let child_recovery = engine
+        .query(
+            "workflow.inspect",
+            &json!({"id":child.id,"view":"summary"}),
+            4,
+        )
+        .unwrap();
+    assert!(parent_recovery["steps"][0]["recovery"].is_null());
+    assert_eq!(
+        child_recovery["steps"][0]["recovery"]["status"],
+        "needs_manager"
+    );
     // A retained child failure is an observation, not a new failure on each
     // sweep. Rewriting its finish time creates conflict storms for recovery.
     let parent_before = engine
@@ -7183,13 +7215,15 @@ fn supplemental_turns_do_not_spend_retry_quota_and_recovery_keeps_the_task_conte
     let before = instance(&e, &run["id"])["steps"][0].clone();
     assert_eq!(before["sequence"], 2);
     assert_eq!(before["failure"]["code"], "temporary_admission_failure");
-    command(
+    let retry = command(
         &e,
         "workflow.step.retry",
         run["id"].as_str(),
         json!({"step":"study"}),
     )
     .unwrap();
+    assert_eq!(retry["dispatch_required"], true);
+    assert_eq!(retry["dispatch_operation"], "workflow.step.dispatch");
     let after = instance(&e, &run["id"])["steps"][0].clone();
     assert_eq!(after["retry_of"], before["id"]);
     harness.responses.lock().unwrap().push(json!({"status":"completed","summary":"Recovered without dropping context","outputs":{"document":{"done":true}}}));
@@ -7217,6 +7251,87 @@ fn supplemental_turns_do_not_spend_retry_quota_and_recovery_keeps_the_task_conte
         )
         .is_err()
     );
+}
+
+#[test]
+fn technical_retry_regrants_the_original_supplemental_material() {
+    let directory = tempfile::tempdir().unwrap();
+    let mut e = engine(directory.path());
+    let harness = Arc::new(RecordingAgent::default());
+    e.harness = harness.clone();
+    harness.responses.lock().unwrap().push(json!({"status":"needs_input","input_kind":"platform_material","summary":"Need the frozen material","outputs":{}}));
+    let (role, agent) = research_agent(&e);
+    let run = launch(
+        &e,
+        &role,
+        &agent,
+        json!({"outputs":{"document":{"delivery_ref":"fixture-delivery-object:1"}}}),
+    );
+    let root = run["id"].as_str().unwrap();
+    drive(&e, 8);
+    assert_eq!(
+        instance(&e, &run["id"])["steps"][0]["status"],
+        "waiting_input"
+    );
+    let original = instance(&e, &run["id"])["steps"][0]["id"].clone();
+    let material = command(&e, "workflow.materials.import", Some(root), json!({
+        "delivery_ref":"fixture-delivery-object:1","value":{"verified":"original"},"source":"Original fixture evidence"
+    })).unwrap();
+    let output = e
+        .query(
+            "workflow.outputs.read",
+            &json!({"id":root,"ids":[material["id"]]}),
+            4,
+        )
+        .unwrap();
+    command(
+        &e,
+        "workflow.step.input",
+        Some(root),
+        json!({
+            "step":"study","input":output["outputs"][0]["input_ref"]
+        }),
+    )
+    .unwrap();
+    let pending = e.pending_workflow_intents().unwrap();
+    let send = pending
+        .iter()
+        .find(|intent| intent.data["method"] == "conversation.send")
+        .unwrap();
+    e.observe_workflow_intent(
+        send,
+        &Err(err("temporary_admission_failure", "supplement not admitted").technical_not_applied()),
+    )
+    .unwrap();
+    e.evaluate_workflows().unwrap();
+    let retry = command(
+        &e,
+        "workflow.step.retry",
+        Some(root),
+        json!({"step":"study"}),
+    )
+    .unwrap();
+    harness.responses.lock().unwrap().push(
+        json!({"status":"completed","summary":"Recovered","outputs":{"document":{"done":true}}}),
+    );
+    drive(&e, 10);
+    let state = e.store.snapshot().unwrap();
+    let grant = |execution: &Value| {
+        state
+            .governance
+            .iter()
+            .find(|record| {
+                record.r#type == "workflow_material_input"
+                    && json!(record.definition_id) == *execution
+            })
+            .unwrap()
+    };
+    let old = grant(&original);
+    let new = grant(&retry["execution"]["id"]);
+    assert_eq!(old.data["material"], new.data["material"]);
+    assert_eq!(new.data["material"]["source_id"], material["id"]);
+    assert_eq!(new.data["sequence"], 1);
+    assert_eq!(instance(&e, &run["id"])["status"], "completed");
 }
 
 #[test]
@@ -8001,6 +8116,11 @@ fn reconciliation_of_a_failed_agent_requires_proof_of_no_business_effect() {
         let before = instance(&engine, &run["id"]);
         let step = &before["steps"][0];
         assert_eq!(step["status"], "needs_reconciliation");
+        let view = engine
+            .query("workflow.inspect", &json!({"id":run["id"]}), 4)
+            .unwrap();
+        assert_eq!(view["steps"][0]["recovery"]["status"], "needs_manager");
+        assert_eq!(view["steps"][0]["recovery"]["human_required"], false);
         command(
             &engine,
             "workflow.execution.reconcile",
@@ -8079,6 +8199,11 @@ fn reconciliation_of_a_failed_agent_requires_proof_of_no_business_effect() {
         } else {
             assert_eq!(actual["status"], "needs_reconciliation");
             let view = engine
+                .query("workflow.inspect", &json!({"id":run["id"]}), 4)
+                .unwrap();
+            assert_eq!(view["steps"][0]["recovery"]["status"], "external_blocked");
+            assert_eq!(view["steps"][0]["recovery"]["human_required"], true);
+            let view = engine
                 .query("query.workflow_instance", &json!({"id":run["id"]}), 4)
                 .unwrap();
             let reconciliation = &view["step_reconciliations"][actual["id"].as_str().unwrap()];
@@ -8092,6 +8217,111 @@ fn reconciliation_of_a_failed_agent_requires_proof_of_no_business_effect() {
             assert_eq!(stopping["steps"][0]["status"], "needs_reconciliation");
         }
     }
+}
+
+#[test]
+fn rust_hands_an_unknown_worker_failure_to_the_manager_before_human_escalation() {
+    const MANAGER_ROLE: &str = "software-development.role-project-manager:1";
+    const MANAGER_AGENT: &str = "software-development.agent-gpt-6-2-sol-project-manager:4";
+    let dir = tempfile::tempdir().unwrap();
+    let mut e = engine(dir.path());
+    e.harness = Arc::new(RecordingAgent {
+        fail_terminal: true,
+        ..Default::default()
+    });
+    let (role, agent) = research_agent(&e);
+    let definition = publish(
+        &e,
+        json!({
+            "schema_version":6,"orchestrator_role_ref":MANAGER_ROLE,
+            "stages":[{"key":"work","name":"调查"}],
+            "steps":[{"key":"study","name":"调查","stage":"work","harness_permission_ref":"builtin-permission-harness-read-only:2",
+                "executor":{"type":"agent","role_ref":role["id"]},"task_instructions":"按冻结输入调查。",
+                "outputs":{"result":{"delivery_ref":"fixture-delivery-object:1"}}}]
+        }),
+    );
+    let project = command(&e, "project.create", None, json!({"title":"调度移交"})).unwrap();
+    let run = command(&e, "workflow.start", project["id"].as_str(), json!({
+        "workflow_ref":definition["id"],"orchestration":{"mode":"rust"},
+        "role_agent_bindings":{role["id"].as_str().unwrap():agent["id"],(MANAGER_ROLE):MANAGER_AGENT}
+    })).unwrap();
+    let root = run["id"].as_str().unwrap();
+    drive_platform_fixture(&e, 8);
+    let view = e.query("workflow.inspect", &json!({"id":root}), 4).unwrap();
+    let step = &view["steps"][0];
+    let execution = &step["execution"]["id"];
+    assert_eq!(
+        step["recovery"]["operation"],
+        "workflow.execution.reconcile"
+    );
+    let err = command(
+        &e,
+        "workflow.step.reconcile",
+        Some(root),
+        json!({
+            "execution_id":execution,"resolution":"not_applied","evidence":"unverified"
+        }),
+    )
+    .unwrap_err();
+    assert_eq!(err.code, "technical_recovery_pending");
+
+    e.drive_rust_workflows().unwrap();
+    let driver = e
+        .query("query.workflow_driver", &json!({"id":root}), 4)
+        .unwrap();
+    assert_eq!(driver["driver"]["data"]["mode"], "agent");
+    assert_eq!(
+        driver["driver"]["data"]["recovery_execution_id"],
+        execution.clone()
+    );
+    let view = e.query("workflow.inspect", &json!({"id":root}), 4).unwrap();
+    let reconcile = json!({"instance_id":root,"plan_revision_id":view["runtime"]["active_plan_revision_id"],
+        "control_version":view["runtime"]["control_version"],"expected_revision":view["record"]["revision"],
+        "expected_step_revision":view["steps"][0]["step_revision"],"step":"study","execution_id":execution});
+    let notice = json!({"instance_id":root,"plan_revision_id":reconcile["plan_revision_id"],
+        "interaction":{"title":"技术故障","background":"执行结果未知","requested_action":"请裁定是否写入",
+            "completed_work":"读取阻塞状态","review_summary":"缺少原回执","materials":[],
+            "evidence":[{"instance_id":root,"execution_id":execution,"label":"原执行","purpose":"核对副作用"}]}});
+    let manager = Arc::new(RecordingAgent {
+        native_steps: Mutex::new(vec![
+            ("workflow.controller.notify".into(), notice),
+            ("workflow.execution.reconcile".into(), reconcile),
+        ]),
+        ..Default::default()
+    });
+    e.harness = manager.clone();
+    for _ in 0..16 {
+        e.drive_controllers().unwrap();
+        drive_platform_fixture(&e, 1);
+    }
+    let replies = manager.native_replies.lock().unwrap();
+    assert_eq!(replies.len(), 2, "{replies:?}");
+    assert!(format!("{:?}", replies[0].1).contains("technical_recovery_pending"));
+    assert!(replies[1].1.success, "{replies:?}");
+    let view = e.query("workflow.inspect", &json!({"id":root}), 4).unwrap();
+    assert_eq!(
+        view["steps"][0]["execution"]["failure"]["effect"],
+        "not_applied"
+    );
+    assert_eq!(
+        view["steps"][0]["recovery"]["operation"],
+        "workflow.step.retry"
+    );
+    let state = e.store.snapshot().unwrap();
+    assert!(
+        state
+            .governance
+            .iter()
+            .any(|row| row.r#type == "workflow_reconciliation"
+                && row.data["actor"]["kind"] == "controller"
+                && row.data["status"] == "completed")
+    );
+    assert!(
+        !state
+            .governance
+            .iter()
+            .any(|row| row.r#type == "controller_interaction")
+    );
 }
 
 #[test]
@@ -8748,7 +8978,7 @@ fn actual_defaults_compile_the_streamlined_suite_and_freeze_project_tests() {
     let defaults = e.configuration_defaults(None).unwrap();
     assert_eq!(
         defaults["workflow_ref"],
-        "software-development.workflow-feature-development:6"
+        "software-development.workflow-feature-development:7"
     );
     assert_eq!(
         defaults["task_workflow_ref"],
@@ -8756,7 +8986,7 @@ fn actual_defaults_compile_the_streamlined_suite_and_freeze_project_tests() {
     );
     assert_eq!(
         defaults["standard_ref"],
-        "software-development.standard-engineering-delivery:6"
+        "software-development.standard-engineering-delivery:7"
     );
     let state = e.store.snapshot().unwrap();
     let bindings = serde_json::from_value(defaults["role_agent_bindings"].clone()).unwrap();
@@ -8780,6 +9010,19 @@ fn actual_defaults_compile_the_streamlined_suite_and_freeze_project_tests() {
         assert_eq!(plan.document.steps.len(), count);
         assert!(!plan.document.operation_evidence.is_empty());
         if reference == &defaults["workflow_ref"] {
+            let design_review = plan
+                .document
+                .steps
+                .iter()
+                .find(|step| step.key == "design_review")
+                .unwrap();
+            assert_eq!(
+                design_review.access.workspace_input.as_deref(),
+                Some("workspace")
+            );
+            assert_eq!(design_review.access.read_only_paths, ["."]);
+            assert!(design_review.access.writable_paths.is_empty());
+            assert_eq!(design_review.confirmation, ConfirmationPolicy::Human);
             let review = plan
                 .document
                 .steps
@@ -8892,7 +9135,17 @@ fn actual_defaults_compile_the_streamlined_suite_and_freeze_project_tests() {
         .unwrap();
     assert!(
         matches!(&tasks.executor,StepExecutor::Workflow{workflow_ref,foreach:Some(collection),..}
-        if workflow_ref=="software-development.workflow-task-development:5" && collection.max_concurrency==4)
+        if workflow_ref=="software-development.workflow-task-development:6" && collection.max_concurrency==4)
+    );
+    assert_eq!(
+        tasks.inputs.get("requirements"),
+        Some(&InputBinding::Source {
+            source: PortSource {
+                step: "requirements".into(),
+                port: "result".into(),
+                pointer: String::new(),
+            },
+        })
     );
     assert!(
         tasks.budget.timeout_seconds >= 7200,

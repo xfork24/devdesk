@@ -30,6 +30,64 @@ pub(crate) fn require_exception_hard_rules(
 }
 
 impl Engine {
+    pub(crate) fn exact_human_review_rejection(
+        &self,
+        commit: &mut WorkflowCommit<'_>,
+        resources: &WorkflowResources,
+    ) -> Result<Option<ConfigurationRecord>> {
+        let e = &resources.execution;
+        if !resources
+            .instance
+            .plan
+            .document
+            .review_policies
+            .values()
+            .any(|policy| policy.review_step == e.step)
+        {
+            return Ok(None);
+        }
+        let pending = one(
+            self.store.as_ref(),
+            "workflow_step_rejected_decision",
+            &e.id,
+        )?;
+        commit.witness([version(&pending)])?;
+        let Some(raw) = pending.value else {
+            return Ok(None);
+        };
+        let pending = ConfigurationRecord::from_storage(raw)?;
+        let request = &pending.data["request"];
+        let args = &request["arguments"];
+        if pending.definition_id != resources.record.id
+            || pending.scope != resources.record.scope
+            || pending.data["plan_revision_id"] != resources.instance.active_plan_revision_id
+            || args["execution_id"] != e.id
+            || args["input_digest"] != e.input_digest
+            || args["outputs"] != json!(e.outputs)
+        {
+            return Ok(None);
+        }
+        let selected = one(
+            self.store.as_ref(),
+            "governance",
+            &text(&pending.data, "decision_ref")?,
+        )?;
+        let signed = restored(self, &selected)?;
+        commit.witness([version(&selected)])?;
+        require(
+            signed.r#type == "workflow_human_decision"
+                && signed.immutable
+                && signed.scope == pending.scope
+                && signed.definition_id == pending.id
+                && signed.data["plan_revision_id"] == pending.data["plan_revision_id"]
+                && signed.data["request"] == *request
+                && signed.data["actor"]["kind"] == "human"
+                && signed.data["approved"] == false,
+            "返工所依据的人类退回签署与原决定不符",
+        )?;
+        Ok(Some(signed))
+    }
+
     pub(crate) fn review_recovery(
         &self,
         commit: &mut WorkflowCommit<'_>,
@@ -53,24 +111,32 @@ impl Engine {
         else {
             return Ok(Value::Null);
         };
-        let mut selection = FactSelection::default();
-        selection.rule(&policy.rejected_when);
-        let facts = resources.selected_facts(self.store.as_ref(), &selection)?;
-        commit.witness(facts.reads.versions().iter().cloned())?;
-        if !policy.rejected_when.evaluate(&facts.facts) {
-            return Ok(Value::Null);
+        let human_rejection = self.exact_human_review_rejection(commit, resources)?;
+        if human_rejection.is_none() {
+            let mut selection = FactSelection::default();
+            selection.rule(&policy.rejected_when);
+            let facts = resources.selected_facts(self.store.as_ref(), &selection)?;
+            commit.witness(facts.reads.versions().iter().cloned())?;
+            if !policy.rejected_when.evaluate(&facts.facts) {
+                return Ok(Value::Null);
+            }
         }
         let (selected, budget) = self.rework_budget_view(root, &policy.rework_policy)?;
         commit.witness([version(&selected)])?;
         let history = self.review_repair_history(root, &policy.rework_policy)?;
         commit.witness([version(&history)])?;
         let exhausted = budget["history_baseline_known"] == true && budget["remaining"] == 0;
-        Ok(
-            json!({"kind":"review_rework","status":if exhausted {"exhausted"} else {"needs_manager"},
+        let mut recovery = json!({"kind":"review_rework","status":if exhausted {"exhausted"} else {"needs_manager"},
             "operation":"workflow.rework.preview","budget":budget,"remaining":budget["remaining"],
             "human_required":exhausted,"allow_human_approval":policy.allow_human_approval,"reports":e.outputs,"history":history.value,
-            "reason":"独立评审未通过，请按原报告定位责任步骤并核对真实返工依据"}),
-        )
+            "reason":"独立评审未通过，请按原报告定位责任步骤并核对真实返工依据"});
+        if let Some(signed) = human_rejection {
+            recovery["human_decision_ref"] = json!(signed.id);
+            recovery["allow_human_approval"] = json!(false);
+            recovery["reason"] =
+                json!("人工已退回此确切产物，请读取原签署意见并在当前返工额度内修订");
+        }
+        Ok(recovery)
     }
 
     pub(crate) fn native_approval_basis(

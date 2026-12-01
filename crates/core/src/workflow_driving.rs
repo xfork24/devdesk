@@ -67,70 +67,32 @@ impl Engine {
         }])?;
         let mut handoff = None;
         let controller = if selection.mode == "agent" {
-            let owner = one(
-                self.store.as_ref(),
-                "controller_owner_source",
-                &json!([root.instance.owner_id, false]).to_string(),
-            )?;
-            commit.witness([version(&owner)])?;
-            if let Some(existing) = owner.value.as_ref().filter(|row| {
-                row["data"]["status"] == "paused"
-                    && row["data"]["root_instance_id"] == root.record.id
-            }) {
-                let row = restored(self, &owner)?;
-                let mut controller: WorkflowController = row.decode()?;
-                require(
-                    controller.owner_id == root.instance.owner_id
-                        && controller.project_id == root.instance.project_id,
-                    "原经理归属不符",
-                )?;
-                let (next, snapshot) = self.prepare_controller_restart(
-                    &mut commit,
-                    &mut controller,
-                    Some((&root.record.id, &root.instance)),
-                    &catalog.state,
-                    &json!({}),
-                )?;
-                handoff = snapshot;
-                let current = ResourceSnapshot {
-                    resource: ResourceKey::new("governance", &row.id),
-                    revision: owner.revision,
-                    value: Some(existing.clone()),
-                };
-                commit.replace_record(&current, row.clone(), json!(next))?;
-                self.prepare_controller_lease(&mut commit, &row.id, &next, true)?;
-                Some(row.id)
-            } else {
-                Some(self.prepare_native_root_controller(
-                    &mut commit,
-                    &root.record,
-                    &root.instance,
-                    &catalog,
-                )?)
-            }
+            let (id, snapshot) = self.prepare_driver_controller(&mut commit, &root, &catalog)?;
+            handoff = snapshot;
+            Some(id)
         } else {
             if let Some(id) = previous
                 .as_ref()
                 .and_then(|r| r.data["controller_id"].as_str())
             {
-                let selected = one(self.store.as_ref(), "governance", id)?;
-                let row = restored(self, &selected)?;
-                let mut actual: WorkflowController = row.decode()?;
-                require(
-                    actual.root_instance_id.as_deref() == Some(root.record.id.as_str()),
-                    "原经理归属不符",
-                )?;
-                actual.epoch += 1;
-                actual.status = "paused".into();
-                actual.reason = "根调度控制已切换".into();
-                self.prepare_controller_turn_cancellation(&mut commit, &actual)?;
-                commit.replace_record(&selected, row, json!(actual))?;
-                self.prepare_controller_lease(&mut commit, id, &actual, false)?;
+                self.pause_driver_controller(&mut commit, &root.record.id, id)?;
             }
             None
         };
+        let previous_recovery = previous
+            .as_ref()
+            .map(|driver| &driver.data["recovery_execution_id"])
+            .unwrap_or(&Value::Null);
+        let retiring_controller = previous
+            .as_ref()
+            .map(|driver| &driver.data["retiring_controller_id"])
+            .unwrap_or(&Value::Null);
+        require(
+            retiring_controller.is_null() || selection.mode == "rust",
+            "正在收回原调度授权，请刷新状态",
+        )?;
         let policy = &root.instance.plan.document.scheduling;
-        let data = json!({"mode":selection.mode,"policy":policy,"epoch":epoch.checked_add(1).filter(|e|*e<=i64::MAX as u64).ok_or_else(||err("resource_exhausted","驱动代次超出范围"))?,"controller_id":controller,"expires_at":now()+policy.lease_seconds*1000,"reason":"","origin":context.actor()});
+        let data = json!({"mode":selection.mode,"policy":policy,"epoch":epoch.checked_add(1).filter(|e|*e<=i64::MAX as u64).ok_or_else(||err("resource_exhausted","驱动代次超出范围"))?,"controller_id":controller,"expires_at":now()+policy.lease_seconds*1000,"reason":"","origin":context.actor(),"recovery_execution_id":previous_recovery,"retiring_controller_id":retiring_controller});
         let id = if let Some(previous) = previous {
             let actual = ResourceSnapshot {
                 resource: ResourceKey::new("governance", &previous.id),
@@ -160,6 +122,116 @@ impl Engine {
             self.seal_command_changes(prepared, seal, &body, root.record.scope.clone())
         } else {
             commit.finish(fingerprint, result)
+        }
+    }
+    fn pause_driver_controller(
+        &self,
+        commit: &mut WorkflowCommit<'_>,
+        root_id: &str,
+        id: &str,
+    ) -> Result<()> {
+        let selected = one(self.store.as_ref(), "governance", id)?;
+        let row = restored(self, &selected)?;
+        let mut actual: WorkflowController = row.decode()?;
+        require(
+            actual.root_instance_id.as_deref() == Some(root_id),
+            "原经理归属不符",
+        )?;
+        if actual.status == "closed" {
+            return Ok(());
+        }
+        actual.epoch += 1;
+        actual.status = "paused".into();
+        actual.reason = "根调度控制已切换".into();
+        self.prepare_controller_turn_cancellation(commit, &actual)?;
+        commit.replace_record(&selected, row, json!(actual))?;
+        self.prepare_controller_lease(commit, id, &actual, false)
+    }
+
+    pub(crate) fn return_external_recovery_to_rust(
+        &self,
+        commit: &mut WorkflowCommit<'_>,
+        root: &WorkflowHeaderFacts,
+        execution_id: &str,
+    ) -> Result<()> {
+        let selected = one(self.store.as_ref(), "workflow_driver_root", &root.record.id)?;
+        commit.witness([version(&selected)])?;
+        let Some(raw) = selected.value.as_ref().filter(|row| {
+            row["data"]["mode"] == "agent" && row["data"]["recovery_execution_id"] == execution_id
+        }) else {
+            return Ok(());
+        };
+        let driver = restored(self, &selected)?;
+        let mut data = driver.data.clone();
+        let id = text(&data, "controller_id")?;
+        data["mode"] = json!("rust");
+        data["epoch"] = json!(
+            data["epoch"]
+                .as_u64()
+                .and_then(|epoch| epoch.checked_add(1))
+                .filter(|epoch| *epoch <= i64::MAX as u64)
+                .ok_or_else(|| err("resource_exhausted", "驱动代次超出范围"))?
+        );
+        data["controller_id"] = Value::Null;
+        // Artifact admission must not depend on the former manager's transient
+        // session or turn revisions. The driver fences calls immediately and
+        // the Rust scheduler closes the former lease before dispatching.
+        data["retiring_controller_id"] = json!(id);
+        data["origin"] = json!(commit.context.actor());
+        data["reason"] = json!("已处理外部异常，交回规则调度");
+        commit.replace_record(
+            &ResourceSnapshot {
+                resource: ResourceKey::new("governance", &driver.id),
+                revision: selected.revision,
+                value: Some(raw.clone()),
+            },
+            driver,
+            data,
+        )
+    }
+
+    fn prepare_driver_controller(
+        &self,
+        commit: &mut WorkflowCommit<'_>,
+        root: &WorkflowHeaderFacts,
+        catalog: &ConfigurationCatalogSnapshot,
+    ) -> Result<(Id, Option<(ArtifactSeal, String)>)> {
+        let owner = one(
+            self.store.as_ref(),
+            "controller_owner_source",
+            &json!([root.instance.owner_id, false]).to_string(),
+        )?;
+        commit.witness([version(&owner)])?;
+        if let Some(existing) = owner.value.as_ref().filter(|row| {
+            row["data"]["status"] == "paused" && row["data"]["root_instance_id"] == root.record.id
+        }) {
+            let row = restored(self, &owner)?;
+            let mut controller: WorkflowController = row.decode()?;
+            require(
+                controller.owner_id == root.instance.owner_id
+                    && controller.project_id == root.instance.project_id,
+                "原经理归属不符",
+            )?;
+            let (next, snapshot) = self.prepare_controller_restart(
+                commit,
+                &mut controller,
+                Some((&root.record.id, &root.instance)),
+                &catalog.state,
+                &json!({}),
+            )?;
+            let current = ResourceSnapshot {
+                resource: ResourceKey::new("governance", &row.id),
+                revision: owner.revision,
+                value: Some(existing.clone()),
+            };
+            commit.replace_record(&current, row.clone(), json!(next))?;
+            self.prepare_controller_lease(commit, &row.id, &next, true)?;
+            Ok((row.id, snapshot))
+        } else {
+            Ok((
+                self.prepare_native_root_controller(commit, &root.record, &root.instance, catalog)?,
+                None,
+            ))
         }
     }
     pub(crate) fn native_workflow_members(&self, root: &str, cursor: &str) -> Result<Vec<Id>> {
@@ -275,6 +347,8 @@ impl Engine {
                     resources.execution.status,
                     StepExecutionStatus::AwaitingAcceptance
                         | StepExecutionStatus::NeedsReconciliation
+                        | StepExecutionStatus::Failed
+                        | StepExecutionStatus::WaitingInput
                 )
             {
                 continue;
@@ -339,6 +413,10 @@ impl Engine {
             item["recovery"] = recovery.clone();
             item["retry_count"] = selected["retry_count"].clone();
             item["retry_limit"] = selected["retry_limit"].clone();
+            item["manager_assigned"] = selected["manager_assigned"].clone();
+        }
+        if selected["human_input_requested"] == true {
+            item["human_input_requested"] = json!(true);
         }
         Ok(item)
     }
@@ -374,6 +452,38 @@ impl Engine {
         let mut selected = selected.clone();
         let mut row = restored(self, &selected)?;
         let root = WorkflowHeaderFacts::read(self, &row.definition_id)?;
+        if let Some(id) = row.data["retiring_controller_id"]
+            .as_str()
+            .map(str::to_owned)
+        {
+            let command = Command {
+                command_id: format!("rust-retire-controller:{}:{}", row.id, selected.revision),
+                target: Some(root.record.id.clone()),
+                expected_revision: Some(root.record.revision),
+                payload: json!({"controller_id":id}),
+            };
+            let context = InvocationContext::workflow(
+                WorkflowActor::Driver {
+                    driver_id: row.id.clone(),
+                    epoch: row.data["epoch"].as_u64().unwrap_or(0),
+                },
+                Some(root.instance.project_id.clone()),
+            );
+            let mut commit = WorkflowCommit::new(
+                self,
+                "workflow.driver.retire_controller",
+                &command,
+                &context,
+            )?;
+            commit.witness([version(&root.header)])?;
+            self.pause_driver_controller(&mut commit, &root.record.id, &id)?;
+            let mut data = row.data.clone();
+            data["retiring_controller_id"] = Value::Null;
+            commit.replace_record(&selected, row, data)?;
+            let fingerprint = configuration_hash(&("workflow-driver-retire/v1", &command));
+            commit.finish(&fingerprint, json!({"id":id}))?;
+            return Ok(());
+        }
         if matches!(
             root.instance.status,
             StepExecutionStatus::Completed | StepExecutionStatus::Cancelled
@@ -403,6 +513,13 @@ impl Engine {
             selected = one(self.store.as_ref(), "governance", &row.id)?;
         }
         let catalog = self.store.configuration_snapshot()?;
+        let recovery_handoff = root
+            .instance
+            .plan
+            .document
+            .orchestrator_role_ref
+            .as_ref()
+            .is_some_and(|role| root.instance.role_agent_bindings.contains_key(role));
         let control = profile_control_policy(
             &catalog.state,
             root.instance
@@ -494,19 +611,26 @@ impl Engine {
                     StepExecutionStatus::AwaitingAcceptance
                     | StepExecutionStatus::WaitingConfirmation => true,
                     StepExecutionStatus::Failed => {
-                        execution.failure.as_ref().is_some_and(|failure| {
-                            failure.automatic_retry_safe()
-                                && ((failure.code == "stale_target"
-                                    && member.instance.plan.document.uses_repository_delivery())
-                                    || member
-                                        .instance
-                                        .plan
-                                        .document
-                                        .scheduling
-                                        .retry_error_codes
-                                        .contains(&failure.code))
-                        })
+                        (recovery_handoff && execution.failure.is_some())
+                            || execution.failure.as_ref().is_some_and(|failure| {
+                                failure.automatic_retry_safe()
+                                    && ((failure.code == "stale_target"
+                                        && member
+                                            .instance
+                                            .plan
+                                            .document
+                                            .uses_repository_delivery())
+                                        || member
+                                            .instance
+                                            .plan
+                                            .document
+                                            .scheduling
+                                            .retry_error_codes
+                                            .contains(&failure.code))
+                            })
                     }
+                    StepExecutionStatus::WaitingInput => recovery_handoff,
+                    StepExecutionStatus::NeedsReconciliation => recovery_handoff,
                     _ => false,
                 })
                 .collect::<Vec<_>>();
@@ -526,6 +650,21 @@ impl Engine {
                     .insert(step_key.clone(), e.id.clone());
                 let resources = member.step(self, &e.id)?;
                 let ready = self.native_step_readiness(&member, &resources)?;
+                if recovery_handoff
+                    && row.data["recovery_execution_id"] != e.id
+                    && !root.instance.paused
+                    && !root.instance.cancel_requested
+                    && e.failure
+                        .as_ref()
+                        .is_none_or(|f| f.code != "child_execution_failed")
+                    && (matches!(
+                        ready["recovery"]["status"].as_str(),
+                        Some("needs_manager" | "in_flight" | "exhausted" | "external_blocked")
+                    ) || ready["source_publication_recovery"]["retry_allowed"] == true)
+                {
+                    self.handoff_rust_recovery(&selected, &root, &resources, &catalog)?;
+                    return Ok(());
+                }
                 let scheduling = &member.instance.plan.document.scheduling;
                 let retry = if permits("retry")
                     && ready["actions"]["retry"]["allowed"] == true
@@ -612,6 +751,67 @@ impl Engine {
                 break;
             }
             actions += 1;
+        }
+        Ok(())
+    }
+
+    fn handoff_rust_recovery(
+        &self,
+        selected: &ResourceSnapshot,
+        root: &WorkflowHeaderFacts,
+        blocked: &WorkflowResources,
+        catalog: &ConfigurationCatalogSnapshot,
+    ) -> Result<()> {
+        let driver = restored(self, selected)?;
+        let epoch = driver.data["epoch"].as_u64().unwrap_or(0);
+        let next_epoch = epoch
+            .checked_add(1)
+            .filter(|epoch| *epoch <= i64::MAX as u64)
+            .ok_or_else(|| err("resource_exhausted", "驱动代次超出范围"))?;
+        let command = Command {
+            command_id: format!("rust-recovery-handoff:{}:{}", driver.id, selected.revision),
+            target: Some(root.record.id.clone()),
+            expected_revision: Some(root.record.revision),
+            payload: json!({"execution_id":blocked.execution.id, "step_revision":blocked.step.revision}),
+        };
+        let context = InvocationContext::workflow(
+            WorkflowActor::Driver {
+                driver_id: driver.id.clone(),
+                epoch,
+            },
+            Some(root.instance.project_id.clone()),
+        );
+        let mut commit =
+            WorkflowCommit::new(self, "workflow.driver.recovery_handoff", &command, &context)?;
+        commit.witness([
+            version(selected),
+            version(&root.header),
+            ResourceVersion {
+                resource: ResourceKey::new("catalog_clock", "configuration"),
+                revision: catalog.revision,
+            },
+        ])?;
+        commit.witness(blocked.reads.versions().iter().cloned())?;
+        let (controller, handoff) = self.prepare_driver_controller(&mut commit, root, catalog)?;
+        let mut data = driver.data.clone();
+        data["mode"] = json!("agent");
+        data["epoch"] = json!(next_epoch);
+        data["controller_id"] = json!(controller);
+        data["origin"] = json!(context.actor());
+        data["recovery_execution_id"] = json!(blocked.execution.id);
+        data["reason"] = json!("自动调度已将异常交给调度 Agent");
+        commit.replace_record(selected, driver, data)?;
+        let fingerprint = configuration_hash(&("workflow-recovery-handoff/v1", &command));
+        let result = json!({"id":controller, "execution_id":blocked.execution.id});
+        if let Some((seal, body)) = handoff {
+            self.seal_command_changes(
+                commit.prepare(&fingerprint, result)?,
+                seal,
+                &body,
+                root.record.scope.clone(),
+            )?;
+        } else {
+            commit.finish(&fingerprint, result)?;
         }
         Ok(())
     }

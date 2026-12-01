@@ -330,14 +330,17 @@ impl Engine {
                 "评审与返工策略不匹配",
             )?;
         }
-        let mut facts = FactSelection::default();
-        facts.rule(&review_policy.rejected_when);
-        let facts = resources.selected_facts(self.store.as_ref(), &facts)?;
-        commit.witness(facts.reads.versions().iter().cloned())?;
-        require(
-            review_policy.rejected_when.evaluate(&facts.facts),
-            "评审未被拒绝",
-        )?;
+        let human_rejection = self.exact_human_review_rejection(commit, &resources)?;
+        if human_rejection.is_none() {
+            let mut facts = FactSelection::default();
+            facts.rule(&review_policy.rejected_when);
+            let facts = resources.selected_facts(self.store.as_ref(), &facts)?;
+            commit.witness(facts.reads.versions().iter().cloned())?;
+            require(
+                review_policy.rejected_when.evaluate(&facts.facts),
+                "评审未被拒绝",
+            )?;
+        }
         require(
             e.outputs
                 .values()
@@ -552,6 +555,9 @@ impl Engine {
         let mut value = json!({"instance_id":root.record.id,"plan_revision_id":root.instance.active_plan_revision_id,"control_version":root.instance.control_version,
             "rework":selection,"review_input_digest":e.input_digest,"report_output_id":selection.report_output_id,"report_digest":configuration_hash(&report.data),
             "invalidated":steps,"retained":retained,"budgets":budgets,"withdrawn_parent_results":withdrawn_calls,"instances":instances,"parent_execution_id":root.instance.parent_execution_id,"header_revision":root.header.revision});
+        if let Some(signed) = human_rejection {
+            value["human_decision_ref"] = json!(signed.id);
+        }
         let history = self.review_repair_history(root, &selection.policy)?;
         commit.witness([version(&history)])?;
         if let Some(items) = history
@@ -593,7 +599,10 @@ impl Engine {
                 ),
             ));
         }
-        let action = json!({"target":selection.target,"assessment":selection.assessment,"acceptance_requirements":selection.acceptance_requirements});
+        let mut action = json!({"target":selection.target,"assessment":selection.assessment,"acceptance_requirements":selection.acceptance_requirements});
+        if let Some(reference) = preview.get("human_decision_ref") {
+            action["human_decision_ref"] = reference.clone();
+        }
         let digest = configuration_hash(&(
             &preview["review_input_digest"],
             &selection.target,

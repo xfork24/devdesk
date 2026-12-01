@@ -206,29 +206,33 @@ impl Engine {
         result["retry_limit"] = json!(step.budget.retry_limit);
         if !completion && !overridden {
             result["recovery"] = self.test_recovery_view(&mut selected, root, resources)?;
-            if result["recovery"].is_null()
-                && matches!(
-                    e.status,
-                    StepExecutionStatus::AwaitingAcceptance
-                        | StepExecutionStatus::WaitingConfirmation
-                )
-                && root
-                    .instance
-                    .plan
-                    .document
-                    .review_policies
-                    .values()
-                    .any(|p| p.review_step == e.step)
-                && self.workflow_has_manager(&mut selected, root)?
-            {
-                result["recovery"] = self.review_recovery(&mut selected, root, resources)?;
-            }
+        }
+        if ((!completion && !overridden) || actions.accept.code == "review_rework_required")
+            && result["recovery"].is_null()
+            && matches!(
+                e.status,
+                StepExecutionStatus::AwaitingAcceptance | StepExecutionStatus::WaitingConfirmation
+            )
+            && root
+                .instance
+                .plan
+                .document
+                .review_policies
+                .values()
+                .any(|p| p.review_step == e.step)
+            && self.workflow_has_recovery_manager(&mut selected, root, &e.id)?
+        {
+            result["recovery"] = self.review_recovery(&mut selected, root, resources)?;
         }
         if e.status == StepExecutionStatus::Failed
             && e.failure.as_ref().is_some_and(|failure| {
-                failure.code == "needs_manager"
-                    || (failure.kind == ExecutionFailureKind::Technical
-                        && failure.effect != ExecutionFailureEffect::Unknown)
+                failure.effect != ExecutionFailureEffect::Unknown
+                    && ((failure.kind == ExecutionFailureKind::Technical
+                        && !matches!(
+                            failure.code.as_str(),
+                            "domain_evidence_rejected" | "child_execution_failed"
+                        ))
+                        || matches!(step.executor, StepExecutor::Agent { .. }))
             })
         {
             let fixture = self.test_fixture_recovery(&mut selected, root, resources)?;
@@ -244,13 +248,19 @@ impl Engine {
                 && e.session_id.is_some()
                 && e.turn_id.is_some()
                 && e.sequence < step.budget.max_turns;
-            let exhausted = actions.retry.code == "retry_budget" && !fixture_available;
+            let external = e.failure.as_ref().filter(|failure| {
+                failure.code == "authentication_required"
+                    && failure.effect == ExecutionFailureEffect::NotApplied
+            });
+            let exhausted = (actions.retry.code == "retry_budget" && !fixture_available)
+                || actions.retry.code == "execution_wall_timeout";
             result["recovery"] = json!({
-                "status":if actions.retry.allowed || fixture_available {"needs_manager"} else if exhausted {"exhausted"} else {"blocked"},
+                "status":if external.is_some() {"external_blocked"} else if actions.retry.allowed || fixture_available {"needs_manager"} else if exhausted {"exhausted"} else {"blocked"},
                 "kind":if e.failure.as_ref().is_some_and(|failure| failure.code=="needs_manager") {"agent_diagnosis"} else {"technical_failure"},
-                "operation":if !actions.retry.allowed && fixture_available {"workflow.step.rework"} else {"workflow.step.retry"},
+                "operation":if external.is_some() || exhausted {None} else if !actions.retry.allowed && fixture_available {Some("workflow.step.rework")} else {Some("workflow.step.retry")},
                 "remaining":step.budget.retry_limit.saturating_sub(retry_count),
-                "human_required":exhausted,
+                "human_required":exhausted || external.is_some(),
+                "reason":external.map(|failure| failure.message.as_str()),
                 "continue_operation":if may_continue {Some("workflow.step.input")} else {None},
                 "fixture_repair":fixture_available.then_some("workflow.step.rework"),
             });
@@ -275,13 +285,15 @@ impl Engine {
                 .as_ref()
                 .is_some_and(|failure| failure.code == "platform_material_needed")
         {
-            result["recovery"] = json!({"status":"needs_manager","kind":"platform_material",
-                "operation":"workflow.outputs.read","continue_operation":"workflow.step.input",
-                "human_required":false,"reason":"项目经理需定位并转交已存在的平台材料"});
+            let exhausted = e.sequence >= step.budget.max_turns;
+            result["recovery"] = json!({"status":if exhausted {"exhausted"} else {"needs_manager"},
+                "kind":"platform_material","operation":"workflow.outputs.read",
+                "continue_operation":(!exhausted).then_some("workflow.step.input"),
+                "human_required":exhausted,"reason":"调度 Agent 需定位并转交已存在的平台材料"});
         }
         if e.status == StepExecutionStatus::WaitingInput
             && result["recovery"].is_null()
-            && self.workflow_has_manager(&mut selected, root)?
+            && self.workflow_has_recovery_manager(&mut selected, root, &e.id)?
         {
             let decisions = one(self.store.as_ref(), "workflow_step_decisions", &e.id)?;
             selected.witness([version(&decisions)])?;
@@ -294,6 +306,7 @@ impl Engine {
                 .any(|row| {
                     let data = &row["data"];
                     data["actor"]["kind"] == "controller"
+                        && matches!(data["status"].as_str(), Some("pending" | "approved"))
                         && data["request"]["operation"] == "workflow.step.input"
                         && data["plan_revision_id"] == root.instance.active_plan_revision_id
                         && data["request"]["arguments"]["control_version"]
@@ -301,11 +314,30 @@ impl Engine {
                         && data["request"]["arguments"]["expected_step_revision"]
                             == resources.step.revision
                 });
+            result["human_input_requested"] = json!(reviewed);
             if !reviewed {
                 result["recovery"] = json!({"kind":"input_review","status":"needs_manager",
                     "operation":"workflow.inspect","continue_operation":"workflow.step.input",
-                    "human_required":false,"reason":"项目经理需先核对现有材料及是否确实需要人类输入"});
+                    "human_required":false,"reason":"调度 Agent 需先核对现有材料及是否确实需要人类输入"});
             }
+        }
+        if e.status == StepExecutionStatus::NeedsReconciliation
+            && pending.value.is_none()
+            && !e
+                .failure
+                .as_ref()
+                .is_some_and(|failure| failure.code == "child_execution_failed")
+        {
+            let publication = self.source_publication_recovery_view(root, resources)?;
+            if publication.is_null()
+                || (publication["retry_allowed"] != true
+                    && publication["pending"] != true
+                    && publication["human_required"] != true)
+            {
+                result["recovery"] =
+                    self.workflow_reconciliation_recovery(&mut selected, resources)?;
+            }
+            result["source_publication_recovery"] = publication;
         }
         if !result["recovery"].is_null() && result["recovery"].get("history").is_none() {
             let history = self.workflow_repair_history(resources)?;
@@ -320,13 +352,11 @@ impl Engine {
                     .collect::<Vec<_>>()
             );
         }
-        result["delivery_refresh"] = delivery_refresh;
-        if e.status == StepExecutionStatus::NeedsReconciliation
-            && let Ok(recovery) = self.source_publication_recovery_view(root, resources)
-            && !recovery.is_null()
-        {
-            result["source_publication_recovery"] = recovery;
+        if !result["recovery"].is_null() {
+            result["manager_assigned"] =
+                json!(self.workflow_has_recovery_manager(&mut selected, root, &e.id)?);
         }
+        result["delivery_refresh"] = delivery_refresh;
         if matches!(
             e.status,
             StepExecutionStatus::Running | StepExecutionStatus::NeedsReconciliation

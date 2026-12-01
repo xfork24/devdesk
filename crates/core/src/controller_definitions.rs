@@ -161,6 +161,7 @@ pub(crate) fn controller_definition(
         status: "active".into(),
         event_cursor: 0,
         wakeup_turns: 0,
+        timeout_restarts: 0,
         source_cursor: 0,
         acknowledged_cursor: 0,
         delivery_id: String::new(),

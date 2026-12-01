@@ -96,6 +96,7 @@ export function FulfillmentDetail({
   const [entity, setEntity] = useState<EntityItem>();
   const [workflow, setWorkflow] = useState<Row>();
   const [driver, setDriver] = useState<Row>();
+  const [stepReadiness, setStepReadiness] = useState<Record<string, Row>>({});
   const [materials, setMaterials] = useState<Record<string, Row>>({});
   const [orderCheck, setOrderCheck] = useState<{ id: string; value: Row }>();
   const [busy, setBusy] = useState(false);
@@ -232,8 +233,41 @@ export function FulfillmentDetail({
             entityId ? readEntity(entityId).catch(() => undefined) : undefined,
           ]);
         if (readVersion.current !== version) return;
+        const blocked = (loadedWorkflow.runtime?.steps || [])
+          .filter((step: Row) =>
+            ["failed", "needs_reconciliation", "waiting_input"].includes(
+              step.status,
+            ),
+          )
+          .map((step: Row) => ({
+            instance_id: executionId,
+            execution_id: step.id,
+            step_revision: loadedWorkflow.step_revisions?.[step.id],
+          }))
+          .filter((step: Row) => typeof step.step_revision === "number");
+        const readiness = blocked.length
+          ? await request(
+              "query.workflow_driver",
+              {
+                project_id: project.id,
+                id: executionId,
+                view: "actions",
+                steps: blocked,
+              },
+              { fresh: true },
+            ).catch(() => undefined)
+          : undefined;
+        if (readVersion.current !== version) return;
         setWorkflow(loadedWorkflow);
         setDriver(driverSummary.driver?.data);
+        setStepReadiness(
+          Object.fromEntries(
+            (readiness?.waiting || []).map((item: Row) => [
+              item.execution_id,
+              item,
+            ]),
+          ),
+        );
         const owner = loadedWorkflow.record?.data?.owner_id;
         const loadedEntity =
           typeof owner === "string" && owner !== entityId
@@ -344,7 +378,7 @@ export function FulfillmentDetail({
           execution_id: step.id,
           input_digest: step.input_digest,
           outputs: step.outputs,
-          accept_result: approve,
+          accept_result: approve && driver?.mode !== "agent",
           plan_revision_id: workflow.runtime?.active_plan_revision_id,
           control_version: workflow.runtime?.control_version,
           ...(stepRevision !== undefined
@@ -759,6 +793,17 @@ export function FulfillmentDetail({
               const transfersAllocation = legacyInspection === step;
               const materialRequested =
                 step.failure?.code === "platform_material_needed";
+              const readiness = stepReadiness[step.id];
+              const recovery = readiness?.recovery;
+              const managerRecovering =
+                ["failed", "needs_reconciliation", "waiting_input"].includes(
+                  step.status,
+                ) &&
+                readiness?.human_input_requested !== true &&
+                readiness?.manager_assigned === true &&
+                ["needs_manager", "in_flight", "blocked"].includes(
+                  recovery?.status,
+                );
               const scanStep = isLogistics && step.step === "scan";
               const scanWaiting =
                 canControl &&
@@ -766,6 +811,7 @@ export function FulfillmentDetail({
                 !materialRequested;
               const canReview =
                 canControl &&
+                !managerRecovering &&
                 !stockBlocksReview &&
                 definition?.executor?.type === "agent" &&
                 definition.confirmation === "human" &&
@@ -778,6 +824,7 @@ export function FulfillmentDetail({
               const canConfirmNotApplied =
                 step.status === "needs_reconciliation" &&
                 reconciliation?.status === "unresolved" &&
+                !managerRecovering &&
                 step.session_id &&
                 step.turn_id;
               const draft =
@@ -817,6 +864,12 @@ export function FulfillmentDetail({
                       </p>
                     )}
                   {reconciling && <p role="status">正在核对原执行结果</p>}
+                  {managerRecovering && !reconciling && (
+                    <p role="status">
+                      {recovery?.reason ||
+                        "出库流程经理正在核对原执行和可用材料。"}
+                    </p>
+                  )}
                   {reconciliation?.error?.message && (
                     <p role="status">
                       {displayText(reconciliation.error.message)}
@@ -824,6 +877,7 @@ export function FulfillmentDetail({
                   )}
                   {canReconcile &&
                     !reconciling &&
+                    !managerRecovering &&
                     (step.status === "needs_reconciliation" ||
                       (canControl && step.status === "failed")) && (
                       <div className="eo-actions">
@@ -1020,7 +1074,7 @@ export function FulfillmentDetail({
                     </ActionForm>
                   )}
 
-                  {canControl && transfersAllocation && (
+                  {canControl && transfersAllocation && !managerRecovering && (
                     <>
                       {allocationSent ? (
                         <p>
@@ -1057,7 +1111,7 @@ export function FulfillmentDetail({
                       )}
                     </>
                   )}
-                  {canControl && scanStep && (
+                  {canControl && scanStep && !managerRecovering && (
                     <ShipmentScanForm
                       dispatchId={dispatchId}
                       readOutput={fetchOutput}
@@ -1072,12 +1126,13 @@ export function FulfillmentDetail({
                     materialRequested &&
                     !transfersAllocation && (
                       <p>
-                        当前步骤需要已有的平台原件，请交给出库流程经理核对并转交。
+                        当前步骤需要已有的平台原件，由出库流程经理核对并转交。
                       </p>
                     )}
                   {canControl &&
                     step.status === "waiting_input" &&
                     !materialRequested &&
+                    !managerRecovering &&
                     !scanStep && (
                       <ActionForm
                         className="eo-form"

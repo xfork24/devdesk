@@ -117,20 +117,126 @@ impl WorkflowCommit<'_> {
 }
 
 impl Engine {
-    pub(crate) fn workflow_has_manager(
+    pub(crate) fn workflow_has_recovery_manager(
         &self,
         commit: &mut WorkflowCommit<'_>,
-        root: &WorkflowHeaderFacts,
+        member: &WorkflowHeaderFacts,
+        execution_id: &str,
     ) -> Result<bool> {
         let driver = one(
             self.store.as_ref(),
             "workflow_driver_root",
-            &root.instance.root_instance_id,
+            &member.instance.root_instance_id,
         )?;
         commit.witness([version(&driver)])?;
-        Ok(driver
+        let Some(row) = driver.value else {
+            return Ok(false);
+        };
+        if row["data"]["mode"] == "agent" {
+            return Ok(true);
+        }
+        if row["data"]["mode"] != "rust" || row["data"]["recovery_execution_id"] == execution_id {
+            return Ok(false);
+        }
+        let root = WorkflowHeaderFacts::read(self, &member.instance.root_instance_id)?;
+        commit.witness([version(&root.header)])?;
+        Ok(root
+            .instance
+            .plan
+            .document
+            .orchestrator_role_ref
+            .as_ref()
+            .is_some_and(|role| root.instance.role_agent_bindings.contains_key(role)))
+    }
+
+    pub(crate) fn workflow_reconciliation_recovery(
+        &self,
+        commit: &mut WorkflowCommit<'_>,
+        resources: &WorkflowResources,
+    ) -> Result<Value> {
+        let execution = &resources.execution;
+        let request = one(
+            self.store.as_ref(),
+            "workflow_reconciliation_latest",
+            &execution.id,
+        )?;
+        commit.witness([version(&request)])?;
+        let data = request
             .value
-            .is_some_and(|row| row["data"]["mode"] == "agent"))
+            .as_ref()
+            .filter(|row| {
+                let data = &row["data"];
+                row["type"] == "workflow_reconciliation"
+                    && data["instance_id"] == resources.record.id
+                    && data["execution_id"] == execution.id
+                    && data["plan_revision_id"] == execution.plan_revision_id
+                    && data["input_digest"] == execution.input_digest
+                    && data["contract_digest"] == execution.contract_digest
+                    && execution.runtime_context["reconciliation_request_id"] == row["id"]
+            })
+            .map(|row| &row["data"])
+            .unwrap_or(&Value::Null);
+        let attempts = data["inspection_attempts"]
+            .as_u64()
+            .unwrap_or(u64::from(data["status"] == "unresolved"));
+        let retry_limit = resources
+            .instance
+            .plan
+            .document
+            .steps
+            .iter()
+            .find(|step| step.node_id == execution.node_id)
+            .ok_or_else(|| err("storage", "原核对步骤定义缺失"))?
+            .budget
+            .retry_limit;
+        let transient = matches!(
+            data["error"]["code"].as_str(),
+            Some("provider_unavailable" | "storage_busy" | "timeout" | "rate_limited")
+        );
+        let remaining = retry_limit.saturating_add(1).saturating_sub(attempts);
+        if data["status"] == "unresolved" && data["resolution"] == "inspect" {
+            let proof = if execution.turn_id.is_some() {
+                self.unapplied_workflow_agent_start(resources)?
+                    .map(|(error, _, reads)| (error, reads))
+            } else {
+                self.unadmitted_workflow_input(resources)?
+                    .map(|(error, _, reads)| (error, reads))
+            };
+            if let Some((error, reads)) = proof {
+                commit.witness(reads.versions().iter().cloned())?;
+                return Ok(json!({
+                    "status":"needs_manager","kind":"reconciliation","human_required":false,
+                    "operation":"workflow.execution.reconcile","attempts":attempts,
+                    "reason":error.message
+                }));
+            }
+        }
+        Ok(match data["status"].as_str() {
+            Some("prepared" | "inspecting") => json!({
+                "status":"in_flight","kind":"reconciliation","human_required":false,
+                "attempts":attempts,
+                "reason":"正在查询原执行的结果和副作用"
+            }),
+            Some("unresolved") if data["resolution"] == "inspect" && transient => json!({
+                "status":if remaining > 0 {"needs_manager"} else {"exhausted"},
+                "kind":"reconciliation","human_required":remaining == 0,
+                "operation":(remaining > 0).then_some("workflow.execution.reconcile"),
+                "attempts":attempts,"remaining":remaining,"error":data["error"],
+                "reason":"原执行核对遇到暂时性故障"
+            }),
+            Some("unresolved") if data["resolution"] == "inspect" => json!({
+                "status":"external_blocked","kind":"reconciliation","human_required":true,
+                "attempts":attempts,
+                "reconciliation_id":execution.runtime_context["reconciliation_request_id"],
+                "error":data["error"],"reason":"已查询原执行；仍缺少能判定副作用的外部证据"
+            }),
+            _ => json!({
+                "status":"needs_manager","kind":"reconciliation","human_required":false,
+                "operation":"workflow.execution.reconcile",
+                "attempts":if data["status"] == "conflicted" {attempts.saturating_sub(1)} else {attempts},
+                "reason":"调度 Agent 需先查询原执行的结果和副作用"
+            }),
+        })
     }
 
     pub(crate) fn workflow_notice_escalation(
@@ -221,7 +327,8 @@ impl Engine {
                 let refresh = &ready["delivery_refresh"];
                 if technical["status"] == "needs_manager"
                     || publication["retry_allowed"] == true
-                    || (include_in_flight && publication["pending"] == true)
+                    || (include_in_flight
+                        && (publication["pending"] == true || technical["status"] == "in_flight"))
                     || refresh["remaining"]
                         .as_u64()
                         .is_some_and(|remaining| remaining > 0)
@@ -229,8 +336,10 @@ impl Engine {
                     commit.witness([version(&step.step)])?;
                     pending.push((current.id.clone(), step.step.revision));
                 }
-                if technical["status"] == "exhausted"
-                    || publication["human_required"] == true
+                if matches!(
+                    technical["status"].as_str(),
+                    Some("exhausted" | "external_blocked")
+                ) || publication["human_required"] == true
                     || refresh["remaining"].as_u64() == Some(0)
                 {
                     commit.witness([version(&step.step)])?;
@@ -278,7 +387,31 @@ impl Engine {
                 .iter()
                 .find(|s| s.key == step.execution.step)
                 .map_or(step.execution.step.as_str(), |s| s.name.as_str());
-            let title = format!("{label}恢复额度已用完");
+            let readiness = self.native_step_readiness(&root, &step)?;
+            let external = readiness["recovery"]["status"] == "external_blocked";
+            let title = if external {
+                format!("{label}需要外部协助")
+            } else {
+                format!("{label}恢复额度已用完")
+            };
+            let completed_work = if external {
+                readiness["recovery"]["reason"]
+                    .as_str()
+                    .unwrap_or("已核对原执行")
+            } else {
+                "适用的自动恢复额度已用完"
+            };
+            let requested_action = if external
+                && step
+                    .execution
+                    .failure
+                    .as_ref()
+                    .is_some_and(|failure| failure.code == "authentication_required")
+            {
+                "按失败详情完成外部授权，随后通知项目经理核对并继续"
+            } else {
+                "核对原执行和已尝试的修复后决定后续处置"
+            };
             let mut notice = record(
                 "controller_interaction",
                 controller.into(),
@@ -287,8 +420,8 @@ impl Engine {
                 1,
                 None,
                 json!({"instance_id":instance,"plan_revision_id":root.instance.active_plan_revision_id,"recovery_execution_id":id,
-                    "interaction":{"title":title,"background":"原执行仍未满足完成条件","requested_action":"核对原执行和已尝试的修复后决定后续处置",
-                        "completed_work":"适用的自动恢复额度已用完","review_summary":step.execution.reason.chars().take(512).collect::<String>(),
+                    "interaction":{"title":title,"background":"原执行仍未满足完成条件","requested_action":requested_action,
+                        "completed_work":completed_work,"review_summary":step.execution.reason.chars().take(512).collect::<String>(),
                         "materials":[],"evidence":[{"instance_id":instance,"execution_id":id,"label":label,"purpose":"核对原执行、产物和实际恢复历史"}]}}),
                 true,
             );

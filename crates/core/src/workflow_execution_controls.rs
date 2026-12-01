@@ -333,6 +333,7 @@ impl Engine {
                     .is_some_and(|failure| failure.code == "platform_material_needed")
                 {
                     next.failure = None;
+                    next.reason.clear();
                 }
                 if technical {
                     let history = self.prepare_workflow_repair_attempt(
@@ -452,6 +453,8 @@ impl Engine {
         if next.id != resources.execution.id && next.status == StepExecutionStatus::Queued {
             // Replacement inserts a new step resource at its initial version.
             result["step_revision"] = json!(1);
+            result["dispatch_required"] = json!(true);
+            result["dispatch_operation"] = json!("workflow.step.dispatch");
         }
         if let Some(reference) = &commit.material_input {
             result["input_origin"] = json!("platform_material");
@@ -511,6 +514,19 @@ impl Engine {
             &original.id,
         )?;
         require(pending.value.is_none(), "请等待原执行核对完成")?;
+        let mut external_review = false;
+        if !root.instance.cancel_requested
+            && self.workflow_has_recovery_manager(&mut commit, root, &original.id)?
+        {
+            let recovery = self.native_step_readiness(root, resources)?;
+            if recovery["recovery"]["human_required"] != true {
+                return Err(err(
+                    "technical_recovery_pending",
+                    "请等待调度 Agent 核对原执行并处理可恢复异常",
+                ));
+            }
+            external_review = recovery["recovery"]["status"] == "external_blocked";
+        }
         let (source, reads) = self
             .unadmitted_workflow_operation(resources)?
             .ok_or_else(|| {
@@ -523,6 +539,9 @@ impl Engine {
         commit.witness(reads.versions().iter().cloned())?;
         let evidence = text(payload, "evidence")?;
         require(evidence.chars().count() <= 4096, "人工审核依据超过内容预算")?;
+        if external_review {
+            self.return_external_recovery_to_rust(&mut commit, root, &original.id)?;
+        }
         let decision = commit.new_record(
             record(
                 "workflow_human_review",

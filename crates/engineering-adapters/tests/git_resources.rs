@@ -172,6 +172,14 @@ fn snapshots_keep_source_and_evidence_ignore_runtime_dependencies_and_bound_larg
     fs::write(path.join("source.txt"), "updated source\n").unwrap();
     fs::write(path.join("new-source.txt"), "new code\n").unwrap();
     fs::write(
+        path.join("review-source.txt"),
+        format!(
+            "{}last source line\n",
+            "unchanged source line\n".repeat(1500)
+        ),
+    )
+    .unwrap();
+    fs::write(
         evidence.join("acceptance.md"),
         "observed acceptance evidence\n",
     )
@@ -210,7 +218,17 @@ fn snapshots_keep_source_and_evidence_ignore_runtime_dependencies_and_bound_larg
     assert!(report.contains("large.txt"));
     assert!(report.contains("+updated source"));
     assert!(report.contains("+new code"));
+    assert!(report.contains("+last source line"));
     assert!(report.contains("+observed acceptance evidence"));
+    let deferred = report
+        .split_once("# Paths whose patches were deferred\n")
+        .unwrap()
+        .1
+        .split_once("# Inline patches for bounded files\n")
+        .unwrap()
+        .0;
+    assert!(deferred.contains("\"large.txt\""));
+    assert!(!deferred.contains("review-source.txt"));
     assert!(!report.contains("runtime.bin"));
     assert!(report.len() < 1024 * 1024);
     assert_eq!(

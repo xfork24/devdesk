@@ -24,7 +24,16 @@ pub(crate) fn agent_output_envelope(assistant: &str) -> Result<Value> {
     for line in assistant.split_inclusive('\n') {
         let trimmed = line.trim();
         if trimmed.starts_with('{') {
-            return serde_json::from_str(&assistant[offset..]).map_err(|error| invalid(&error));
+            let body = &assistant[offset..];
+            return serde_json::from_str(body).or_else(|error| {
+                if error.is_eof()
+                    && !has_delivery_assets
+                    && let Some(result) = decode_completed_output_tail(body)
+                {
+                    return Ok(result);
+                }
+                Err(invalid(&error))
+            });
         }
         offset += line.len();
         if trimmed == "```json" {
@@ -56,6 +65,27 @@ pub(crate) fn agent_output_envelope(assistant: &str) -> Result<Value> {
         }
     }
     Err(invalid(&error))
+}
+
+/// Some completed provider messages omit the outer delimiter after delivering
+/// the entire output object. Preserve the original message and admit only the
+/// exact three completed fields. All declared ports and evidence are still
+/// validated by the workflow before admission.
+fn decode_completed_output_tail(body: &str) -> Option<Value> {
+    #[derive(Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct CompletedEnvelope {
+        status: String,
+        summary: String,
+        outputs: serde_json::Map<String, Value>,
+    }
+
+    if !body.trim_end().ends_with('}') {
+        return None;
+    }
+    let result: CompletedEnvelope = serde_json::from_str(&format!("{body}}}")).ok()?;
+    (result.status == "completed" && !result.outputs.is_empty())
+        .then(|| json!({"status":result.status,"summary":result.summary,"outputs":result.outputs}))
 }
 
 /// MCode appends file cards outside the final response. They stay in the
@@ -126,6 +156,34 @@ fn formal_agent_output_accepts_one_final_json_fence() {
     ] {
         assert_eq!(
             agent_output_envelope(&rejected).unwrap_err().code,
+            "output_invalid"
+        );
+    }
+}
+
+#[test]
+fn completed_agent_output_recovers_only_the_missing_outer_delimiter() {
+    let value = json!({"status":"completed","summary":"done","outputs":{"result":"完整需求\n正文内已有 } 及引号"}});
+    let complete = format!(
+        "{{\n\"status\":\"completed\",\n\"summary\":\"done\",\n\"outputs\":{}\n}}",
+        value["outputs"]
+    );
+    let body = complete.strip_suffix('}').unwrap();
+    assert_eq!(agent_output_envelope(body).unwrap(), value);
+    assert_eq!(
+        agent_output_envelope(&format!("Status note.\n{body}")).unwrap(),
+        value
+    );
+    for invalid in [
+        body.trim_end().strip_suffix('}').unwrap().to_owned(),
+        r#"{"status":"completed","summary":"done","outputs":{"result":"partial"#.into(),
+        r#"{"status":"completed","summary":"done","outputs":{"result":"a"},"other":{}"#.into(),
+        r#"{"status":"completed","status":"completed","summary":"done","outputs":{"result":"a"}"#
+            .into(),
+        r#"{"status":"needs_input","summary":"question","outputs":{"result":"a"}"#.into(),
+    ] {
+        assert_eq!(
+            agent_output_envelope(&invalid).unwrap_err().code,
             "output_invalid"
         );
     }

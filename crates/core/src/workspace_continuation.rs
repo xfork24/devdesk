@@ -40,6 +40,40 @@ pub(crate) fn checkpoint_within_scope(checkpoint: &Value) -> bool {
         })
 }
 
+fn legacy_chunked_workspace_refusal(original: &Value, error: &Error) -> bool {
+    if error.code != "blocked" || error.message != "代码视图归属不符" {
+        return false;
+    }
+    let request = &original["request"];
+    let lease = &request["workspace"];
+    let handle = &lease["handle"];
+    let view = &handle["source"]["view"];
+    let task = &request["configured_task"]["task"];
+    let Some(port) = task["authorization"]["workspace_input"].as_str() else {
+        return false;
+    };
+    let rendered = &task["inputs"][port];
+    let source = &task["input_sources"][port];
+    handle["source"]["kind"] == "git_worktree"
+        && handle["version"].is_string()
+        && handle["version"] == view["revision"]
+        && handle["project_id"].is_string()
+        && handle["project_id"] == request["session"]["project_id"]
+        && handle["project_id"] == view["context"]["project"]
+        && handle["owner_id"].is_string()
+        && handle["owner_id"] == view["context"]["source"]["owner"]
+        && handle["owner_id"] != request["session"]["owner_id"]
+        && request["session"]["id"] == original["session_id"]
+        && request["execution"]["operation_id"] == original["worker_operation_id"]
+        && lease["session_id"] == original["session_id"]
+        && lease["operation_id"] == original["worker_operation_id"]
+        && rendered["complete"] == false
+        && rendered["source_output_id"].is_string()
+        && rendered["source_output_id"] == source["source_output_id"]
+        && rendered["value_digest"].is_string()
+        && rendered["value_digest"] == source["value_digest"]
+}
+
 impl WorkflowCommit<'_> {
     pub(crate) fn prepare_output_repair_successor(
         &mut self,
@@ -311,17 +345,16 @@ impl Engine {
             .as_ref()
             .is_none_or(|f| f.effect != ExecutionFailureEffect::NotApplied)
         {
-            // The old Codex cache rejected a domain home outside the core root during
-            // local preparation. Recognize this persisted adapter error only when the
-            // same startup has no provider session, container, or issued input.
-            if error.execution_failure.is_some()
-                || error.code != "storage"
-                || error.message != "prefix not found"
-                || !error.context.iter().any(|context| {
+            // These older local refusals lacked a typed disposition. Require
+            // the matching open receipt and proof of no worker or issued input.
+            let legacy_cache = error.code == "storage"
+                && error.message == "prefix not found"
+                && error.context.iter().any(|context| {
                     context.operation == "adapter storage"
                         && context.details["cause"] == "StripPrefixError(())"
-                })
-            {
+                });
+            let legacy_workspace = legacy_chunked_workspace_refusal(&original.data, &error);
+            if error.execution_failure.is_some() || (!legacy_cache && !legacy_workspace) {
                 return Ok(None);
             }
             let session_id = text(&original.data, "session_id")?;
@@ -332,7 +365,8 @@ impl Engine {
                 &text(&original.data, "execution_id")?,
             )?;
             if !session.value.as_ref().is_some_and(|row| {
-                row["runtime_binding"]["installation"]["key"]["provider"] == "codex"
+                (!legacy_cache
+                    || row["runtime_binding"]["installation"]["key"]["provider"] == "codex")
                     && row["external_session"].is_null()
             }) || !worker.value.as_ref().is_some_and(|row| {
                 row["session_id"] == session_id
@@ -348,7 +382,12 @@ impl Engine {
                 return Ok(None);
             }
             versions.extend([version(&session), version(&worker)]);
-            error.message = "旧版 Codex 会话缓存准备失败，原轮次输入未发送".into();
+            error.message = if legacy_workspace {
+                "旧版工作区挂载误将产物引用当作授权，原轮次输入未发送"
+            } else {
+                "旧版 Codex 会话缓存准备失败，原轮次输入未发送"
+            }
+            .into();
             error = error.technical_not_applied();
         }
         Ok(Some((error, observation.id, ReadSet::new(versions)?)))

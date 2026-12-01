@@ -39,6 +39,7 @@ pub fn append_workflow_events(before: &EngineeringState, state: &mut Engineering
                 | "workflow_pending_decision"
                 | "workflow_confirmation"
                 | "workflow_agent_output_repair"
+                | "typed_material"
         )
     }) {
         let previous = old.get(row.id.as_str()).copied();
@@ -78,6 +79,24 @@ pub fn append_workflow_events(before: &EngineeringState, state: &mut Engineering
                     ));
                 }
             }
+        } else if row.r#type == "typed_material"
+            && previous.is_none()
+            && row.immutable
+            && row.data["root_instance_id"] == row.definition_id
+            && let Some(instance) = state.governance.iter().find(|i| {
+                i.r#type == "workflow_instance"
+                    && i.id == row.definition_id
+                    && i.scope == row.scope
+                    && i.data["project_id"] == row.data["project_id"]
+                    && i.data["root_instance_id"] == row.data["root_instance_id"]
+            })
+        {
+            facts.push((
+                target(instance),
+                json!({"kind":"material.available","output_id":row.id,
+                "delivery_ref":row.data["delivery_ref"],"value_digest":row.data["value_digest"],
+                "read_tool":"workflow.outputs.read","pointer":""}),
+            ));
         } else if row.r#type == "workflow_pending_decision"
             && previous.is_none_or(|r| r.data["status"] != row.data["status"])
         {

@@ -123,6 +123,12 @@ impl Engine {
     }
     pub fn drive_controllers(&self) -> Result<()> {
         self.drive_native_controller_calls()?;
+        for selected in self.pending_runtime_records("workflow_controller", "failed")? {
+            match self.restart_stopped_timed_out_controller(&selected) {
+                Err(error) if error.retryable_conflict() => continue,
+                result => result?,
+            }
+        }
         // Older hosts permanently suspended managers after a finite number of
         // wakeups. Restore that technical suspension without changing the
         // manager's authority, epoch, session or any Human decision.
@@ -255,6 +261,12 @@ impl Engine {
                 }) {
                     controller.status = "failed".into();
                     controller.reason = "经理轮次超时，已请求停止".into();
+                    if !controller.workspace_only
+                        && controller.root_instance_id.is_some()
+                        && controller.timeout_restarts == 0
+                    {
+                        controller.run_state = "timeout_recovery".into();
+                    }
                     self.prepare_controller_turn_cancellation(&mut commit, &controller)?;
                 }
                 self.renew_native_controller_lease(&mut commit, &row.id, &controller)?;
@@ -461,7 +473,7 @@ impl Engine {
                             if !review_feedback.is_empty() {
                                 snapshot["signed_review_feedback"] = json!(review_feedback);
                                 snapshot["review_feedback_read"] = json!(
-                                    "Use workflow.inspect with decision_ref to read the full signed review."
+                                    "Use workflow.inspect with decision_ref to read the full signed review. For a review with a declared rework policy, the signed return is the basis for bounded producer rework even when the independent report passed. Use workflow.rework.preview and workflow.step.rework before proposing any plan change. Seek approval again only for the revised business deliverable."
                                 );
                             }
                             if let Some(pending) = recovery_reminder {
@@ -470,10 +482,13 @@ impl Engine {
                             if let Some(root) = controller.root_instance_id.as_deref() {
                                 snapshot["human_gates"] = self.controller_human_gates(root)?;
                                 snapshot["technical_recovery"] = json!(
-                                    "For the deepest affected step, use workflow.inspect and the exact failure receipt. With recovery.status=needs_manager, diagnose it and act in this turn: call recovery.operation using this failed step's execution_id, step, expected_step_revision, plan_revision_id, control_version and expected_revision. For workflow.step.rework omit rework/preview_hash: the kernel chooses the producer based on the exact test report and the frozen graph. Dispatch the returned producer and affected steps normally, then wait for the independent receipt. For recovery.kind=red_coverage, the baseline tests all passed. Delegate a frozen-scope coverage audit to the independent test author. Require evidence of a real missing behavior before adding an assertion. If no genuine Red can be established, preserve the passing evidence and bring the unresolved acceptance question to the human only after bounded recovery. If recovery.fixture_repair is present and the implementation diagnosis is grounded in a reproducible fixture fault, use workflow.step.rework on that failed implementation instead of repeating the same implementation. The kernel selects the independent test author and retains the verified Red baseline. When recovery.continue_operation is available and you can resolve the diagnosed blocker, use workflow.step.input on the exact same execution and provide the verified technical guidance in input. This preserves unfinished working files. When recovery.kind=platform_material, read it first and pass only the exact returned input_ref. Treat history as part of every proposal; a retry reason must name a concrete different action. Technical notices are admitted only after the applicable retry budget is exhausted. An ordinary human-input step still requires actual Human input or an exact platform material reference. Never request workflow.change.apply, a waiver, or approval for this repair. For recovery.status=exhausted, report the failure receipt, attempted repairs and actual retry counts once for that execution and wait for the human. Ask the human for decisions changing frozen business requirements, test expectations, scope, permissions or explicit human gates. Do not retry an unknown side effect without reconciliation."
+                                    "For the deepest affected step, use workflow.inspect and the exact failure receipt. With recovery.status=needs_manager, diagnose it and act in this turn: call recovery.operation using this failed step's execution_id, step, expected_step_revision, plan_revision_id, control_version and expected_revision. For workflow.step.rework omit rework/preview_hash: the kernel chooses the producer based on the exact test report and the frozen graph. Dispatch the returned producer and affected steps normally, then wait for the independent receipt. For recovery.kind=red_coverage, the baseline tests all passed. Delegate a frozen-scope coverage audit to the independent test author. Require evidence of a real missing behavior before adding an assertion. If no genuine Red can be established, preserve the passing evidence and bring the unresolved acceptance question to the human only after bounded recovery. If recovery.fixture_repair is present and the implementation diagnosis is grounded in a reproducible fixture fault, use workflow.step.rework on that failed implementation instead of repeating the same implementation. The kernel selects the independent test author and retains the verified Red baseline. When recovery.continue_operation is available and you can resolve the diagnosed blocker, use workflow.step.input on the exact same execution and provide the verified technical guidance in input. This preserves unfinished working files. When recovery.kind=platform_material, read it first and pass only the exact returned input_ref. A material.available event gives the exact new output_id and digest. Read that output with workflow.outputs.read before deciding whether it matches the blocker. Reopen the deepest step's current version before forwarding. After a user confirms restored external access, verify the original failed step and retry only if its effect is not_applied and the current retry action is allowed. Treat history as part of every proposal; a retry reason must name a concrete different action. A retry receipt with dispatch_required=true created a queued successor. Inspect its exact version, then dispatch it or authorize a new segment that covers it before waiting for results. Technical notices are admitted only after the applicable retry budget is exhausted or the original receipts establish an external blocker. An ordinary human-input step still requires actual Human input or an exact platform material reference. Never request workflow.change.apply, a waiver, or approval for this repair. For recovery.status=exhausted, report the failure receipt, attempted repairs and actual retry counts once for that execution and wait for the human. Ask the human for decisions changing frozen business requirements, test expectations, scope, permissions or explicit human gates. Do not retry an unknown side effect without reconciliation."
                                 );
                                 snapshot["failure_reporting"] = json!(
                                     "执行或核对失败时，读取实际阻塞的最深子步骤，报告最新错误码、诊断、核对结果、实际尝试次数和下一步。确定未写入的技术故障按步骤额度重试。结果未知时先检查原操作。源发布例外：workflow.inspect 返回 source_publication_recovery.retry_allowed=true 时，用原 execution_id 和同一次读取的版本调用 workflow.step.retry，等待结果事件后再读取状态。该重试只允许创建绑定原提交且不存在的开发分支。pending=true 时等待；human_required=true 时停止重试，说明额度、最后一次错误及原分支和提交，让用户从项目经理待办或流程步骤确认返工。其他未知结果仅核对原操作。涉及凭据助手版本、签名、钥匙串权限或 GitHub Token 时按 Host 诊断报告，禁止索取凭据。"
+                                );
+                                snapshot["reconciliation_recovery"] = json!(
+                                    "For recovery.kind=reconciliation and status=needs_manager, inspect the original side effect now using workflow.execution.reconcile with the exact versions from workflow.inspect. The tool queries the original execution. For status=in_flight, wait for execution.reconciled. For status=external_blocked, cite that exact reconciliation and only ask for the missing external evidence or authorization. Re-dispatch requires proof the original effect did not occur. If an older parent is blocked by a child, act on the deepest failed execution."
                                 );
                                 snapshot["review_and_input_recovery"] = json!(
                                     "For review_rework, read the exact rejection and its budget and history. Choose the smallest authorized producer repair, preview the precise scope with workflow.rework.preview, submit the same rework with its preview_hash, then dispatch the returned work and an independent review. If it is an ordinary repair, use the remaining rework budget before proposing an exception. For input_review, a step's claim that it needs a human answer is unverified. Check the execution and its existing sources. Transfer a platform input_ref when available. For a technical correction continue the original execution with workflow.step.input and input beginning with devdesk-repair: followed by the distinct technical action. Genuine human facts and business decisions require workflow.decision.request for the exact waiting execution, with the reason only a human can decide and a reference to the inspected execution. Do not use a generic notification in place of recovery or a formal human decision."
@@ -590,6 +605,107 @@ impl Engine {
                 &commit.reads,
             ));
             let prepared = commit.prepare(&fingerprint, json!({"id":row.id}))?;
+            self.store.commit_changes(&prepared)?;
+        }
+        Ok(())
+    }
+    fn restart_stopped_timed_out_controller(&self, selected: &ResourceSnapshot) -> Result<()> {
+        if !selected
+            .value
+            .as_ref()
+            .is_some_and(|row| row["data"]["run_state"] == "timeout_recovery")
+        {
+            return Ok(());
+        }
+        let row = restored(self, selected)?;
+        let mut original: WorkflowController = row.decode()?;
+        if original.workspace_only || original.timeout_restarts != 0 {
+            return Ok(());
+        }
+        let (Some(root_id), Some(session)) = (
+            original.root_instance_id.as_deref(),
+            original.session_id.as_deref(),
+        ) else {
+            return Ok(());
+        };
+        let root = WorkflowHeaderFacts::read(self, root_id)?;
+        let driver = one(self.store.as_ref(), "workflow_driver_root", root_id)?;
+        let latest = one(self.store.as_ref(), "session_latest_turn", session)?;
+        let workers = one(self.store.as_ref(), "session_live_workers", session)?;
+        let inputs = one(self.store.as_ref(), "session_input_state", session)?;
+        if root.instance.paused
+            || root.instance.cancel_requested
+            || matches!(
+                root.instance.status,
+                StepExecutionStatus::Completed | StepExecutionStatus::Cancelled
+            )
+            || !driver.value.as_ref().is_some_and(|driver| {
+                driver["data"]["mode"] == "agent" && driver["data"]["controller_id"] == row.id
+            })
+            || !latest
+                .value
+                .as_ref()
+                .is_some_and(|turn| turn["status"] == "cancelled")
+            || !workers
+                .value
+                .as_ref()
+                .and_then(Value::as_array)
+                .is_some_and(Vec::is_empty)
+            || !inputs
+                .value
+                .as_ref()
+                .is_some_and(|row| row["active"] == false)
+        {
+            return Ok(());
+        }
+        let (current, authority) = self.controller_instance_current(&original)?;
+        if !current {
+            return Ok(());
+        }
+        let catalog = self.store.configuration_snapshot()?;
+        let c = Command {
+            command_id: format!("controller-timeout-restart:{}:{}", row.id, original.epoch),
+            target: Some(row.id.clone()),
+            expected_revision: Some(selected.revision),
+            payload: json!({"epoch":original.epoch,"stopped_turn":latest.value.as_ref().unwrap()["id"]}),
+        };
+        let context = InvocationContext::workflow(
+            WorkflowActor::Coordinator {
+                source_id: row.id.clone(),
+            },
+            Some(original.project_id.clone()),
+        );
+        let mut commit =
+            WorkflowCommit::new(self, "runtime.controller.timeout_restart", &c, &context)?;
+        commit.witness([
+            version(&root.header),
+            version(&driver),
+            version(&latest),
+            version(&workers),
+            version(&inputs),
+            ResourceVersion {
+                resource: ResourceKey::new("catalog_clock", "configuration"),
+                revision: catalog.revision,
+            },
+        ])?;
+        commit.witness(authority.versions().iter().cloned())?;
+        let (mut next, handoff) = self.prepare_controller_restart(
+            &mut commit,
+            &mut original,
+            Some((root.record.id.as_str(), root.instance.as_ref())),
+            &catalog.state,
+            &json!({}),
+        )?;
+        next.timeout_restarts += 1;
+        commit.replace_record(selected, row.clone(), json!(next))?;
+        self.prepare_controller_lease(&mut commit, &row.id, &next, true)?;
+        let prepared = commit.prepare(
+            &configuration_hash(&c),
+            json!({"id":row.id,"epoch":next.epoch}),
+        )?;
+        if let Some((seal, body)) = handoff {
+            self.seal_command_changes(prepared, seal, &body, row.scope)?;
+        } else {
             self.store.commit_changes(&prepared)?;
         }
         Ok(())

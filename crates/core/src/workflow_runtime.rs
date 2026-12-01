@@ -132,6 +132,19 @@ impl Engine {
         let receipt = self
             .store
             .replay_commit(&command.command_id, &fingerprint)?;
+        let seal_failure = if receipt.is_none()
+            && method == "conversation.send"
+            && result
+                .as_ref()
+                .is_err_and(|error| error.code == "revision_conflict")
+            && let Some((_, record)) = self.sealed_command_record(&command.command_id)?
+            && record.data["fingerprint"] == fingerprint
+        {
+            Self::sealed_admission_error(&record)?.map(Err)
+        } else {
+            None
+        };
+        let result = seal_failure.as_ref().unwrap_or(result);
         // No operation was admitted. Preserve the exact durable command for a
         // fresh scheduling pass; a transient conflict is not a failed execution.
         // A committed receipt takes precedence over the caller's stale response.

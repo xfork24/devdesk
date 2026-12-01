@@ -60,7 +60,7 @@ impl Engine {
                 None
             };
             return Ok(
-                json!({"id":root.record.id,"execution_id":execution,"step_revision":resources.step.revision,"completion_status":{execution.clone():{"satisfied":ready["completion_satisfied"],"pending":false,"human_satisfied":ready["human_satisfied"],"human_can_accept":human_can_accept,"confirmation":confirmation,"recovery":ready["recovery"]}},"advisory":true}),
+                json!({"id":root.record.id,"execution_id":execution,"step_revision":resources.step.revision,"completion_status":{execution.clone():{"satisfied":ready["completion_satisfied"],"pending":false,"human_satisfied":ready["human_satisfied"],"human_can_accept":human_can_accept,"confirmation":confirmation,"recovery":ready["recovery"],"manager_assigned":ready["manager_assigned"]}},"advisory":true}),
             );
         }
         let query = WorkflowDetailQuery::parse(p)?;

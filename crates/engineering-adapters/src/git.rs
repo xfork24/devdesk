@@ -1345,14 +1345,18 @@ impl CliGit {
                 None,
             )?;
             // Re-read even when the subprocess lost/failed its acknowledgement.
-            require(
-                self.remote_head(&repo, c, branch)?.as_deref() == Some(revision),
-                if output.code == 0 {
+            let observed = self.remote_head(&repo, c, branch)?;
+            if observed.as_deref() != Some(revision) {
+                let reason = if output.code == 0 {
                     "远端写入回执未确认"
                 } else {
                     "精确 lease 推送未成功，需核对远端目标"
-                },
-            )?;
+                };
+                return Err(err("blocked", reason).with_context(
+                    "git.push_exact_lease",
+                    json!({"branch":branch,"revision":revision,"expected":expected,"observed":observed,"exit_code":output.code}),
+                ));
+            }
         }
         Ok(RepositoryReceipt::PublishedRef {
             revision: revision.into(),
