@@ -74,6 +74,14 @@ impl Engine {
         package_namespace: Option<&str>,
         allowed: impl Fn(&ConfigurationRecord) -> bool,
     ) -> Result<()> {
+        let project = self.store.project_id();
+        let scope = project.as_deref().map(Scope::project);
+        let allowed = |record: &ConfigurationRecord| {
+            allowed(record)
+                && scope
+                    .as_ref()
+                    .is_none_or(|scope| record.scope.visible_from(scope))
+        };
         let existing = self.store.configuration_snapshot()?;
         let known = global.configuration_snapshot()?;
         if existing.needs_factory_reset_from(&known) {
@@ -117,11 +125,7 @@ impl Engine {
             r.r#type != "template_catalog_member"
                 && r.immutable
                 && (matches!(r.r#type.as_str(), "role" | "role_retirement")
-                    || configuration_visible(
-                        &visible_global,
-                        r,
-                        self.store.project_id().as_deref(),
-                    ))
+                    || configuration_visible(&visible_global, r, project.as_deref()))
         }) {
             if let Some(hash) = ids.get(&record.id) {
                 require(
@@ -133,7 +137,11 @@ impl Engine {
                 next.governance.push(record.clone());
             }
         }
-        copy_template_catalog(&visible_global, &mut next)?;
+        crate::templates::copy_template_catalog_in_scope(
+            &visible_global,
+            &mut next,
+            scope.as_ref(),
+        )?;
         // Definitions/Harness/Sandbox views are rebuilt from source revisions;
         // they are not a second mutable configuration store.
         next.refresh_configuration_views()?;

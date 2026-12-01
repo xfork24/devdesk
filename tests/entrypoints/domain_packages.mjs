@@ -1130,7 +1130,7 @@ try {
     // The removal slot clears the project and the page keeps its view: the
     // projects page now lists what is left.
     await page
-      .getByRole("heading", { name: "项目管理", exact: true })
+      .getByRole("heading", { name: "项目管理", exact: true, level: 1 })
       .waitFor();
     await projectCard(second, retainedRepository).waitFor();
     await projectCard(second).waitFor({ state: "detached" });

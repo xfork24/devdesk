@@ -187,24 +187,38 @@ fn add_member(
     s.governance.push(member);
 }
 pub fn register_template_members(s: &mut EngineeringState, generation: u64) {
+    register_template_members_where(s, generation, |_| true);
+}
+fn register_template_members_where(
+    s: &mut EngineeringState,
+    generation: u64,
+    allowed: impl Fn(&ConfigurationRecord) -> bool,
+) {
     let records: Vec<_> = s
         .governance
         .iter()
-        .filter(|r| template_definition_kind(&r.r#type) && template_catalog_member(s, r).is_none())
+        .filter(|r| {
+            allowed(r)
+                && template_definition_kind(&r.r#type)
+                && template_catalog_member(s, r).is_none()
+        })
         .cloned()
         .collect();
     for r in records {
         add_member(s, &r, generation, None);
     }
 }
-fn register_existing_members(s: &mut EngineeringState) {
+fn register_existing_members(
+    s: &mut EngineeringState,
+    allowed: impl Fn(&ConfigurationRecord) -> bool,
+) {
     let before: BTreeSet<_> = s
         .governance
         .iter()
         .filter(|r| r.r#type == "template_catalog_member")
         .map(|r| r.id.clone())
         .collect();
-    register_template_members(s, TEMPLATE_INITIAL_GENERATION);
+    register_template_members_where(s, TEMPLATE_INITIAL_GENERATION, allowed);
     for member in s.governance.iter_mut().filter(|r| {
         r.r#type == "template_catalog_member"
             && !before.contains(&r.id)
@@ -315,7 +329,7 @@ pub fn initialize_template_catalog(s: &mut EngineeringState) -> Result<()> {
     if empty {
         register_template_members(s, TEMPLATE_INITIAL_GENERATION);
     } else {
-        register_existing_members(s);
+        register_existing_members(s, |_| true);
     }
     set_state(s, TEMPLATE_INITIAL_GENERATION, defaults)
 }
@@ -323,6 +337,16 @@ pub fn copy_template_catalog(
     source: &EngineeringState,
     target: &mut EngineeringState,
 ) -> Result<()> {
+    copy_template_catalog_in_scope(source, target, None)
+}
+
+pub(crate) fn copy_template_catalog_in_scope(
+    source: &EngineeringState,
+    target: &mut EngineeringState,
+    scope: Option<&Scope>,
+) -> Result<()> {
+    let allowed =
+        |record: &ConfigurationRecord| scope.is_none_or(|scope| record.scope.visible_from(scope));
     let generation = template_catalog_generation(source);
     if generation > template_catalog_generation(target)
         && template_hard_reset_generation(source) == template_hard_reset_generation(target)
@@ -334,7 +358,8 @@ pub fn copy_template_catalog(
             .governance
             .iter()
             .filter(|row| {
-                template_definition_kind(&row.r#type)
+                allowed(row)
+                    && template_definition_kind(&row.r#type)
                     && template_record_current(target, row)
                     && !shared.contains(&row.id)
             })
@@ -346,13 +371,13 @@ pub fn copy_template_catalog(
     for member in source
         .governance
         .iter()
-        .filter(|r| r.r#type == "template_catalog_member")
+        .filter(|r| r.r#type == "template_catalog_member" && allowed(r))
     {
         if !target.governance.iter().any(|r| r.id == member.id) {
             target.governance.push(member.clone());
         }
     }
-    register_existing_members(target);
+    register_existing_members(target, allowed);
     if template_catalog_generation(target) > template_catalog_generation(source) {
         return Ok(());
     }

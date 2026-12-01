@@ -33,6 +33,44 @@ fn source(identity: &str) -> ConfigurationRecord {
 }
 
 #[test]
+fn importing_the_shared_catalog_keeps_private_role_memberships_in_their_project() {
+    let directory = tempfile::tempdir().unwrap();
+    let store = Arc::new(GlobalStore::open(directory.path()).unwrap());
+    let _engine = initialized(store.clone());
+    let owner = devdesk_core::id();
+    let sibling = devdesk_core::id();
+    let mut private = source("project-private-role");
+    private.scope = Scope::project(&owner);
+    let shared = source("shared-role");
+    store
+        .seed_fixture_state(None, &mut |state| {
+            state.governance.extend([private.clone(), shared.clone()]);
+            devdesk_core::register_template_members(state, template_catalog_generation(state));
+            Ok(json!({}))
+        })
+        .unwrap();
+
+    for (project, has_private) in [(owner, true), (sibling, false)] {
+        let local = initialized(Arc::new(
+            SqliteStore::open_project(directory.path(), &project).unwrap(),
+        ));
+        local
+            .sync_shared_configuration(store.as_ref(), None)
+            .unwrap();
+        let catalog = local.store.configuration_snapshot().unwrap();
+        let has_member = |id: &str| {
+            catalog
+                .records("template_catalog_member")
+                .any(|row| row.definition_id == id)
+        };
+        assert!(catalog.record(&shared.id).is_some());
+        assert!(has_member(&shared.id));
+        assert_eq!(catalog.record(&private.id).is_some(), has_private);
+        assert_eq!(has_member(&private.id), has_private);
+    }
+}
+
+#[test]
 fn configuration_cache_pins_revisions_and_ignores_fact_only_commits() {
     let directory = tempfile::tempdir().unwrap();
     let store = Arc::new(GlobalStore::open(directory.path()).unwrap());
