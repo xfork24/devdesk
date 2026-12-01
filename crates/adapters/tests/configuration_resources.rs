@@ -461,9 +461,12 @@ fn detailed_delivery_catalog_has_content_standards_and_real_diff_ports() {
         "../../../plugins/software-development/catalog/manifest.json"
     ))
     .unwrap();
+    let core: Value =
+        serde_json::from_str(include_str!("../../../kernel/core/manifest.json")).unwrap();
     assert_eq!(
         deliveries.len(),
         manifest["types"]["delivery_type"].as_array().unwrap().len()
+            + core["types"]["delivery_type"].as_array().unwrap().len()
     );
     for delivery in &deliveries {
         state

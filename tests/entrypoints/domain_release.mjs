@@ -426,7 +426,7 @@ with sqlite3.connect(database) as db:
   const secondDataset = path.join(temp, "second-host-data");
   const markerPath = path.join(replacementRoot, ".devdesk-domain-storage");
   const previousMarker = await readFile(markerPath, "utf8");
-  assert.equal(JSON.parse(previousMarker).host_root, await realpath(data));
+  assert.equal(JSON.parse(previousMarker).host_root, await realpath(replacement));
   await withHost(current.host, current.web, async (client) => {
     const installed = await client.install(candidate);
     const active = await client.activate(installed.digest);
