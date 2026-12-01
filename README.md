@@ -304,7 +304,7 @@ it in an isolated project. This workflow runs with the Rust driver and needs no 
 | `devdesk-core-host-0.6.0-<target>.tar.gz` | The Rust Host, the core configuration and runtime assets. Supports an empty domain and API-only operation. |
 | `devdesk-core-web-0.6.0.tar.gz` | The Web Core, the shared React layout and UI SDK, and the domain package schemas. |
 | `devdesk-domain-sdk-0.6.0.tar.gz` | Schemas, CLI, Host capability catalog, handler bootstrap, Web types and build configuration. |
-| `ecommerce-outbound-0.1.7.zip` | Order, warehouse and delivery workflows and workbench pages. |
+| `ecommerce-outbound-0.1.8.zip` | Order, warehouse and delivery workflows and workbench pages. |
 | `software-development-0.6.0.zip` | The software-development configuration, the Node.js runtime extension and the domain pages. |
 
 > The `core` in `devdesk-core-host` / `devdesk-core-web` means the **domain-agnostic core
@@ -349,10 +349,10 @@ worker Harnesses. ZCode builds locally from pinned upstream CLI source on first 
 
 ### Run the ecommerce outbound workbench
 
-Import and activate `ecommerce-outbound-0.1.7.zip`, create a shop project by title, then configure
-warehouses, carriers and stock items. Enter an order and start order placement from the queue.
-The resulting sales order starts warehouse operations, and its shipment starts delivery. Use
-the fulfillment workbench to review outputs, supply missing input and confirm the required steps.
+Import and activate `ecommerce-outbound-0.1.8.zip`, create a shop project by title, then configure
+warehouses, carriers and stock items. Create orders in the fulfillment workbench. Search or page through orders on the left and expand an
+order to start order placement, warehouse operations or delivery. Select a workflow to review its
+outputs, supply input and confirm required steps in the detail pane.
 [Ecommerce outbound walkthrough](docs/design/ecommerce-outbound.md)
 
 ### Develop a domain plugin

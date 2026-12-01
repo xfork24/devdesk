@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { ListOrdered, PackageCheck, Settings2 } from "lucide-react";
+import { PackageCheck, Settings2 } from "lucide-react";
 import {
   ActionButton,
   ActionForm,
@@ -12,9 +12,8 @@ import { CONTRIBUTIONS, errorMessage } from "./types";
 import { workbenchTab, workbenchTabs } from "./workbench-navigation";
 
 const navItems = [
-  [CONTRIBUTIONS.orders, "订单与出库队列", ListOrdered],
   [CONTRIBUTIONS.fulfillment, "履约工作台", PackageCheck],
-  [CONTRIBUTIONS.settings, "出库设置", Settings2],
+  [CONTRIBUTIONS.settings, "履约设置", Settings2],
 ] as const;
 
 function CreateShopAction() {
@@ -161,9 +160,7 @@ export function OutboundShell({
             </div>
           </header>
         )}
-        {!project.id &&
-        (active === CONTRIBUTIONS.orders ||
-          active === CONTRIBUTIONS.fulfillment) ? (
+        {!project.id && active === CONTRIBUTIONS.fulfillment ? (
           <section className="eo-banner" aria-label="创建店铺项目引导">
             <h2>尚未选择店铺项目</h2>
             <p className="eo-empty">

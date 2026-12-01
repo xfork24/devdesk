@@ -1,6 +1,6 @@
 {
   "id": "ecommerce-outbound",
-  "version": "0.1.7",
+  "version": "0.1.8",
   "entity_types": "configurations/entity-types/outbound.json",
   "runtime": {
     "entry": "runtime/worker.mjs",
@@ -506,14 +506,14 @@
           {
             "contribution": "ecommerce-outbound.orders",
             "entry": "ui/web/workbench.mjs",
-            "export": "OrdersQueue",
-            "home": true
+            "export": "FulfillmentWorkbench",
+            "home": false
           },
           {
             "contribution": "ecommerce-outbound.fulfillment",
             "entry": "ui/web/workbench.mjs",
             "export": "FulfillmentWorkbench",
-            "home": false
+            "home": true
           },
           {
             "contribution": "ecommerce-outbound.settings",

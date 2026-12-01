@@ -14,7 +14,7 @@ Host、Web Core 和领域 ZIP 独立发行。运行已打包的制品无需 Pyth
 
 ## 领域工作台独立发行
 
-解压与操作系统及 CPU 匹配的 `devdesk-core-host-0.6.0-<target>.tar.gz` 和 `devdesk-core-web-0.6.0.tar.gz`。启动后，在工作台「领域管理」页导入并激活所选领域的 ZIP，例如 `software-development-0.6.0.zip` 或 `ecommerce-outbound-0.1.7.zip`。发行渠道提供的 SHA-256 校验文件可用于核对下载内容。
+解压与操作系统及 CPU 匹配的 `devdesk-core-host-0.6.0-<target>.tar.gz` 和 `devdesk-core-web-0.6.0.tar.gz`。启动后，在工作台「领域管理」页导入并激活所选领域的 ZIP，例如 `software-development-0.6.0.zip` 或 `ecommerce-outbound-0.1.8.zip`。发行渠道提供的 SHA-256 校验文件可用于核对下载内容。
 
 ```bash
 ./devdesk-host --data /path/to/new-dataset --web-dir /path/to/devdesk-core-web-0.6.0

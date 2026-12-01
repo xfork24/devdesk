@@ -77,13 +77,17 @@ test("电商侧栏统一导航样式，调整宽度后仍可创建店铺项目",
   await page.setViewportSize({ width: 850, height: 900 });
   await page.goto("/");
   const navigation = page.getByRole("navigation", { name: "电商出库导航" });
+  await expect(navigation.getByRole("button")).toHaveText([
+    "履约工作台",
+    "履约设置",
+  ]);
   const coreLink = page
     .getByRole("navigation", { name: "工作台导航", exact: true })
     .getByRole("button", { name: "基础组件", exact: true });
   const navigationColor = await coreLink.evaluate(
     (button) => getComputedStyle(button).color,
   );
-  for (const name of ["订单与出库队列", "履约工作台", "出库设置"]) {
+  for (const name of ["履约工作台", "履约设置"]) {
     const item = navigation.getByRole("button", { name, exact: true });
     await expect(item.locator("svg")).toBeVisible();
     await expect(item).toHaveCSS("color", navigationColor);
@@ -175,7 +179,7 @@ test("电商侧栏统一导航样式，调整宽度后仍可创建店铺项目",
   await expect(start).toBeVisible();
 });
 
-test("电商出库三页面、取消后重新发起、卸载领域与移除项目", async ({
+test("履约工作台取消后可重新发起、卸载领域与移除项目", async ({
   page,
   kernel,
 }) => {
@@ -184,7 +188,7 @@ test("电商出库三页面、取消后重新发起、卸载领域与移除项�
 
   await page.goto("/");
   await expect(
-    page.getByRole("heading", { name: "订单与出库队列", exact: true }),
+    page.getByRole("heading", { name: "履约工作台", exact: true }),
   ).toBeVisible();
 
   // Reverse verification: no GitHub/repository/branch/PR prompts on empty state
@@ -207,10 +211,10 @@ test("电商出库三页面、取消后重新发起、卸载领域与移除项�
   // Navigate to Outbound Settings and enter Warehouse, Carrier, Stock Item
   await page
     .getByRole("navigation", { name: "电商出库导航" })
-    .getByRole("button", { name: "出库设置", exact: true })
+    .getByRole("button", { name: "履约设置", exact: true })
     .click();
   await expect(
-    page.getByRole("heading", { name: "出库设置", exact: true }),
+    page.getByRole("heading", { name: "履约设置", exact: true }),
   ).toBeVisible();
   await expect(
     page.getByRole("button", { name: "移除项目", exact: true }),
@@ -230,20 +234,21 @@ test("电商出库三页面、取消后重新发起、卸载领域与移除项�
   // Return to Orders Queue, create an order, and verify queue rendering
   await page
     .getByRole("navigation", { name: "电商出库导航" })
-    .getByRole("button", { name: "订单与出库队列", exact: true })
+    .getByRole("button", { name: "履约工作台", exact: true })
     .click();
   await expect(
     page.getByRole("heading", { name: "新建订单", exact: true }),
   ).toBeVisible();
+  await page.getByRole("heading", { name: "新建订单", exact: true }).click();
   await page.getByRole("button", { name: "录入订单", exact: true }).click();
   await expect(
     page
-      .getByRole("region", { name: "待确认订单" })
+      .getByRole("region", { name: "订单列表" })
       .getByText("ORD-20261129-001"),
   ).toBeVisible();
 
   const startButton = page
-    .getByRole("region", { name: "待确认订单" })
+    .getByRole("region", { name: "订单列表" })
     .getByRole("button", { name: "发起下单流程", exact: true });
   async function startOrderWorkflow() {
     const starting = page.waitForResponse(
@@ -279,7 +284,6 @@ test("电商出库三页面、取消后重新发起、卸载领域与移除项�
     await expect(workflowHeader).toContainText("cancelled");
   }
   await cancelOrderWorkflow();
-  await page.getByRole("button", { name: "返回队列", exact: true }).click();
   const second = await startOrderWorkflow();
   expect(second.owner_id).toBe(first.owner_id);
   expect(second.execution_id).not.toBe(first.execution_id);
@@ -305,7 +309,7 @@ test("电商出库三页面、取消后重新发起、卸载领域与移除项�
     .selectOption({ label: "华东自营店" });
   await page
     .getByRole("navigation", { name: "电商出库导航" })
-    .getByRole("button", { name: "出库设置", exact: true })
+    .getByRole("button", { name: "履约设置", exact: true })
     .click();
   await page.getByRole("button", { name: "移除项目", exact: true }).click();
   await expect(page.getByLabel("当前项目", { exact: true })).toHaveValue("");
@@ -313,7 +317,206 @@ test("电商出库三页面、取消后重新发起、卸载领域与移除项�
   expect(errors).toEqual([]);
 });
 
-test("出库设置可在分类列表中新增、编辑和删除，并保护仓库关联", async ({
+test("履约工作台按订单查询、翻页并在右侧切换三段流程", async ({
+  page,
+  kernel,
+}) => {
+  const epoch = (await kernel.rpc("query.domain.active")).result?.epoch;
+  const shop = await kernel.rpc("domain.project.create", {
+    epoch,
+    title: "订单分栏验收",
+    command_id: crypto.randomUUID(),
+  });
+  expect(shop.error).toBeUndefined();
+  const projectId = String(shop.result?.id);
+  const address = {
+    province: "浙江省",
+    city: "杭州市",
+    district: "西湖区",
+    street: "验收路 1 号",
+  };
+  const item = {
+    sku: "SKU-WORKBENCH",
+    name: "验收商品",
+    quantity: 1,
+    unit_price: 20,
+  };
+  const now = new Date().toISOString();
+  const promised = new Date(Date.now() + 86400000).toISOString();
+  const ownerId = (index: number) =>
+    `00000000-0000-4000-8000-${String(index).padStart(12, "0")}`;
+  async function put(type: string, id: string, data: object, relations = {}) {
+    const reply = await kernel.rpc("domain.entity.put", {
+      epoch,
+      project_id: projectId,
+      entity_id: id,
+      expected_revision: 0,
+      command_id: crypto.randomUUID(),
+      type_ref: `ecommerce-outbound.${type}:1`,
+      data,
+      relations,
+    });
+    expect(reply.error).toBeUndefined();
+  }
+  for (let index = 1; index <= 22; index++) {
+    await put("order", ownerId(index), {
+      order_number: `PAGED-${String(Math.min(index, 21)).padStart(3, "0")}`,
+      customer_name: index === 21 ? "查询%目标" : `客户 ${index}`,
+      customer_phone: "00000000000",
+      address,
+      items: [item],
+      service_level: "standard",
+      discount: 0,
+      shipping_fee: 0,
+      total_amount: 20,
+      payment_status: "paid",
+      created_at: now,
+    });
+  }
+  for (const [index, name] of [
+    [21, "目标"],
+    [22, "同号另一单"],
+  ] as const) {
+    await put(
+      "sales-order",
+      ownerId(index + 25),
+      {
+        sales_order_no: `SO-${name}`,
+        order_number: "PAGED-021",
+        customer_name: name,
+        customer_phone: "00000000000",
+        service_level: "standard",
+        address,
+        total_amount: 20,
+        items: [
+          {
+            ...item,
+            reserved_qty: 1,
+            weight_kg: 1,
+            volume_cm3: 100,
+            fragile: false,
+          },
+        ],
+        promised_ship_by: promised,
+        accepted_at: now,
+      },
+      { order: [ownerId(index)] },
+    );
+  }
+  await put(
+    "shipment",
+    ownerId(70),
+    {
+      shipment_no: "SH-目标",
+      sales_order_no: "SO-目标",
+      order_number: "PAGED-021",
+      warehouse_code: "WH-TEST",
+      service_level: "standard",
+      destination: address,
+      recipient_name: "验收收件人",
+      recipient_phone: "00000000000",
+      packages: [
+        {
+          package_no: "BOX-1",
+          box_size: "S",
+          weight_kg: 1,
+          volume_cm3: 100,
+          fragile: false,
+          items: [{ sku: item.sku, quantity: 1 }],
+        },
+      ],
+      total_weight_kg: 1,
+      promised_ship_by: promised,
+      handover_deadline: promised,
+      handover_at: now,
+    },
+    { sales_order: [ownerId(46)] },
+  );
+
+  await page.goto(`/?view=ecommerce-outbound.orders&project_id=${projectId}`);
+  const list = page.getByRole("region", { name: "订单列表" });
+  const detail = page.getByRole("region", { name: "流程详情" });
+  const pagination = list.getByRole("navigation", { name: "订单分页" });
+  await expect(page.getByRole("heading", { name: "履约工作台" })).toBeVisible();
+  const orderButtons = list.getByRole("button", { name: /^PAGED-/ });
+  await expect(orderButtons).toHaveCount(20);
+  const firstPage = await orderButtons.allTextContents();
+  await pagination.getByRole("button", { name: "下一页" }).click();
+  await expect(pagination).toContainText("第 2 页");
+  await expect(orderButtons).toHaveCount(2);
+  const lastPage = await orderButtons.allTextContents();
+  expect([...firstPage, ...lastPage].sort()).toEqual(
+    Array.from(
+      { length: 22 },
+      (_, i) => `PAGED-${String(Math.min(i + 1, 21)).padStart(3, "0")}`,
+    ),
+  );
+  const nextPageCustomer = (await list
+    .locator(".eo-order-heading > .eo-meta")
+    .first()
+    .textContent())!
+    .trim()
+    .split(" · ")[0];
+  await expect(
+    pagination.getByRole("button", { name: "下一页" }),
+  ).toBeDisabled();
+  await pagination.getByRole("button", { name: "上一页" }).click();
+  await expect(orderButtons).toHaveText(firstPage);
+
+  const search = list.getByRole("searchbox", { name: "订单号或客户姓名" });
+  await search.fill(nextPageCustomer);
+  await search.press("Enter");
+  await expect(
+    list.getByText(`${nextPageCustomer} · ¥20`, { exact: true }),
+  ).toBeVisible();
+  await search.fill("查询%目标");
+  await search.press("Enter");
+  const order = list.getByRole("button", { name: "PAGED-021" });
+  await expect(order).toHaveAttribute("aria-expanded", "false");
+  await order.press("Enter");
+  await expect(order).toHaveAttribute("aria-expanded", "true");
+  await expect(list).toContainText("SO-目标");
+  await expect(list).toContainText("SH-目标");
+  await expect(list).not.toContainText("SO-同号另一单");
+  expect((await detail.boundingBox())!.x).toBeGreaterThan(
+    (await list.boundingBox())!.x,
+  );
+
+  await list.getByRole("button", { name: "发起下单流程" }).click();
+  await expect(detail.getByLabel("履约流程步骤")).toContainText("validate");
+  const owner = detail.locator("details").filter({ hasText: "工作流对象" });
+  await expect(owner).toBeVisible();
+  await expect(owner.locator("pre")).toBeHidden();
+  await owner.locator("summary").click();
+  await expect(owner.locator("pre")).toContainText(
+    '"order_number": "PAGED-021"',
+  );
+  await expect(owner.locator("pre")).toBeVisible();
+  await owner.locator("summary").click();
+  await expect(owner.locator("pre")).toBeHidden();
+
+  await list.getByRole("button", { name: "开始出库" }).click();
+  await expect(detail.getByLabel("履约流程步骤")).toContainText("allocate");
+  await expect(owner).toContainText("SO-目标");
+  await expect(owner.locator("pre")).toBeHidden();
+  await list.getByRole("button", { name: "开始配送" }).click();
+  await expect(detail.getByLabel("履约流程步骤")).toContainText(
+    "dispatch-plan",
+  );
+  await expect(owner).toContainText("SH-目标");
+  await list.getByRole("button", { name: "库房处理流程", exact: true }).click();
+  await expect(detail.getByLabel("履约流程步骤")).toContainText("allocate");
+  await list.getByRole("button", { name: "下单流程", exact: true }).click();
+  await expect(detail.getByLabel("履约流程步骤")).toContainText("validate");
+  await order.click();
+  await expect(order).toHaveAttribute("aria-expanded", "false");
+  await expect(
+    list.getByRole("button", { name: "下单流程", exact: true }),
+  ).toHaveCount(0);
+  await expect(detail.getByLabel("履约流程步骤")).toContainText("validate");
+});
+
+test("履约设置可在分类列表中新增、编辑和删除，并保护仓库关联", async ({
   page,
   kernel,
 }) => {
@@ -331,9 +534,9 @@ test("出库设置可在分类列表中新增、编辑和删除，并保护仓�
   const projectId = await project.inputValue();
   await page
     .getByRole("navigation", { name: "电商出库导航" })
-    .getByRole("button", { name: "出库设置", exact: true })
+    .getByRole("button", { name: "履约设置", exact: true })
     .click();
-  const tabs = page.getByRole("tablist", { name: "出库资源" });
+  const tabs = page.getByRole("tablist", { name: "履约资源" });
   await expect(tabs.getByRole("tab")).toHaveText([
     "仓库",
     "承运商",
@@ -480,14 +683,13 @@ test("审核启动失败后可交给流程经理核对并由人工提交有效�
     page.getByRole("heading", { name: "新建订单", exact: true }),
   ).toBeVisible();
   const nav = page.getByRole("navigation", { name: "电商出库导航" });
-  await nav.getByRole("button", { name: "出库设置", exact: true }).click();
+  await nav.getByRole("button", { name: "履约设置", exact: true }).click();
   await addDefaultResource(page, "库存商品");
-  await nav
-    .getByRole("button", { name: "订单与出库队列", exact: true })
-    .click();
+  await nav.getByRole("button", { name: "履约工作台", exact: true }).click();
+  await page.getByRole("heading", { name: "新建订单", exact: true }).click();
   await page.getByRole("button", { name: "录入订单", exact: true }).click();
   await page
-    .getByRole("region", { name: "待确认订单" })
+    .getByRole("region", { name: "订单列表" })
     .getByRole("button", { name: "发起下单流程", exact: true })
     .click();
 
@@ -850,6 +1052,7 @@ test("库存阻塞可修正并在原流程重新校验和审核", async ({ page,
     .click();
   await page.getByLabel("店铺项目名称").fill("库存校验验收店铺");
   await page.getByRole("button", { name: "创建", exact: true }).click();
+  await page.getByRole("heading", { name: "新建订单", exact: true }).click();
   await page.getByRole("button", { name: "录入订单", exact: true }).click();
   const starting = page.waitForResponse(
     (response) =>
@@ -1127,7 +1330,7 @@ test("卸载保留领域包，确认删除才移除，重新导入可打开原�
   await expect(activate).toBeEnabled();
   await activate.click();
   await expect(
-    page.getByRole("heading", { name: "订单与出库队列", exact: true }),
+    page.getByRole("heading", { name: "履约工作台", exact: true }),
   ).toBeVisible();
   await page.getByRole("button", { name: "领域管理", exact: true }).click();
   await unload.click();

@@ -21,6 +21,10 @@ pub(super) fn page(
     let _span = performance::Span::new("read_model.domain_entity_page");
     let conn = pool.read()?;
     let types = json!(query.types).to_string();
+    let search = query.filter.search.as_ref();
+    let fields = search.map(|search| json!(search.fields).to_string());
+    let related =
+        (!query.filter.related_to.is_empty()).then(|| json!(query.filter.related_to).to_string());
     // The entity is inside the row as a JSON string; its id and type are read from there.
     let payload = "json_extract(e.data,'$.payload')";
     let owner = format!("json_extract({payload},'$.id')");
@@ -46,7 +50,18 @@ pub(super) fn page(
     );
     let mut statement = conn
         .prepare_cached(&format!(
-            "SELECT e.revision,{payload},{} AS active,({latest}) AS last FROM governance_records e WHERE e.type='domain_entity' AND e.owner_project=?1 AND json_extract({payload},'$.type_ref') IN (SELECT value FROM json_each(?2)) AND e.id>?3 ORDER BY e.id LIMIT ?4",
+            "SELECT e.revision,{payload},{} AS active,({latest}) AS last
+             FROM governance_records e WHERE e.type='domain_entity' AND e.owner_project=?1
+             AND json_extract({payload},'$.type_ref') IN (SELECT value FROM json_each(?2)) AND e.id>?3
+             AND (?5 IS NULL OR EXISTS (
+               SELECT 1 FROM json_each({payload},'$.data') field
+               WHERE field.key IN (SELECT value FROM json_each(?6)) AND field.type='text'
+               AND instr(lower(field.value), lower(?5))>0))
+             AND (?7 IS NULL OR EXISTS (
+               SELECT 1 FROM json_each({payload},'$.relations') relation
+               JOIN json_each(relation.value) target
+               WHERE target.value IN (SELECT value FROM json_each(?7))))
+             ORDER BY e.id LIMIT ?4",
             active_root_workflows(&owner)
         ))
         .map_err(storage)?;
@@ -54,7 +69,15 @@ pub(super) fn page(
         .map_err(|_| err("invalid_params", "领域对象分页超出限制"))?;
     let mut rows = statement
         .query_map(
-            params![project, types, query.after.as_deref().unwrap_or(""), limit],
+            params![
+                project,
+                types,
+                query.after.as_deref().unwrap_or(""),
+                limit,
+                search.map(|search| search.text.trim()),
+                fields,
+                related,
+            ],
             |row| {
                 Ok(DomainEntityRow {
                     revision: row.get(0)?,

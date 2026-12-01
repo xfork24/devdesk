@@ -603,6 +603,7 @@ pub struct DomainEntityQuery {
     pub types: Vec<String>,
     pub after: Option<String>,
     pub limit: usize,
+    pub filter: crate::EntityFilter,
 }
 
 /// An entity row with the workflow state of its owner. The payload is the entity as its

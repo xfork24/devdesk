@@ -317,6 +317,8 @@ export function OutboundSettingsPage() {
   const {
     entity_id: entityId,
     execution_id: executionId,
+    order_id: orderId,
+    order_search: orderSearch,
     sku: recoverySku,
   } = route.params;
   const selected =
@@ -324,7 +326,7 @@ export function OutboundSettingsPage() {
     (executionId ? "stockItem" : "warehouse");
 
   return (
-    <OutboundShell active={CONTRIBUTIONS.settings} title="出库设置">
+    <OutboundShell active={CONTRIBUTIONS.settings} title="履约设置">
       {project.id && (
         <>
           <section className="eo-card" aria-label="店铺项目操作">
@@ -334,7 +336,7 @@ export function OutboundSettingsPage() {
           <div
             className="eo-card eo-resource-tabs"
             role="tablist"
-            aria-label="出库资源"
+            aria-label="履约资源"
           >
             {resourceTabs.map((resource, index) => (
               <ActionButton
@@ -387,6 +389,8 @@ export function OutboundSettingsPage() {
                       params: {
                         execution_id: executionId,
                         ...(entityId ? { entity_id: entityId } : {}),
+                        ...(orderId ? { order_id: orderId } : {}),
+                        ...(orderSearch ? { order_search: orderSearch } : {}),
                       },
                     })
                   }

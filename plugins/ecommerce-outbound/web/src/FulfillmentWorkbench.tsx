@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import {
   ActionButton,
   ActionForm,
@@ -8,11 +8,9 @@ import {
   type Row,
 } from "@devdesk/web-sdk";
 import { MarkdownPreview } from "@devdesk/web-kit";
-import { OutboundShell } from "./OutboundShell";
 import { ShipmentScanForm } from "./ShipmentScanForm";
 import {
   CONTRIBUTIONS,
-  ENTITY_TYPES,
   WORKFLOW_REFS,
   errorMessage,
   type EntityItem,
@@ -84,9 +82,17 @@ function OutputPreview({
   );
 }
 
-export function FulfillmentWorkbenchPage() {
-  const { epoch, events, navigate, project, request, route } = useDomain();
-  const [entities, setEntities] = useState<EntityItem[]>([]);
+export function FulfillmentDetail({
+  entityId,
+  executionId,
+  refreshVersion,
+}: {
+  entityId: string;
+  executionId: string;
+  refreshVersion: number;
+}) {
+  const { epoch, navigate, project, request, route } = useDomain();
+  const readVersion = useRef(0);
   const [entity, setEntity] = useState<EntityItem>();
   const [workflow, setWorkflow] = useState<Row>();
   const [driver, setDriver] = useState<Row>();
@@ -111,8 +117,6 @@ export function FulfillmentWorkbenchPage() {
     confirmNotApplied: boolean;
   }>();
 
-  const entityId = route.params.entity_id || "";
-  const executionId = route.params.execution_id || "";
   const steps: Row[] = workflow?.runtime?.steps || [];
   const isOrderPlacement =
     workflow?.runtime?.workflow_ref === WORKFLOW_REFS.orderPlacement;
@@ -201,46 +205,20 @@ export function FulfillmentWorkbenchPage() {
     };
   }, [executionId, fetchOutput, orderCheckId, project.id]);
 
-  const loadList = useCallback(async () => {
-    if (!project.id) return;
-    try {
-      const result = await request(
-        "query.domain.entities",
-        {
-          epoch,
-          project_id: project.id,
-          types: [
-            ENTITY_TYPES.order,
-            ENTITY_TYPES.salesOrder,
-            ENTITY_TYPES.shipment,
-          ],
-          limit: 100,
-        },
-        { fresh: true },
-      );
-      setEntities(Array.isArray(result?.records) ? result.records : []);
-    } catch {
-      // List load failure is surfaced via the primary view.
-    }
-  }, [epoch, project.id, request]);
-
   const loadDetail = useCallback(
     async (clearError = false) => {
       if (!project.id) return;
+      const version = ++readVersion.current;
       if (clearError) setError("");
+      const readEntity = (id: string) =>
+        request(
+          "query.domain.entity",
+          { epoch, project_id: project.id, entity_id: id },
+          { fresh: true },
+        );
       try {
-        if (entityId) {
-          const loadedEntity = await request(
-            "query.domain.entity",
-            { epoch, project_id: project.id, entity_id: entityId },
-            { fresh: true },
-          );
-          setEntity(loadedEntity as EntityItem);
-        } else {
-          setEntity(undefined);
-        }
-        if (executionId) {
-          const [loadedWorkflow, driverSummary] = await Promise.all([
+        const [loadedWorkflow, driverSummary, selectedEntity] =
+          await Promise.all([
             request(
               "query.domain.workflow",
               { epoch, project_id: project.id, execution_id: executionId },
@@ -251,15 +229,20 @@ export function FulfillmentWorkbenchPage() {
               { project_id: project.id, id: executionId },
               { fresh: true },
             ),
+            entityId ? readEntity(entityId).catch(() => undefined) : undefined,
           ]);
-          setWorkflow(loadedWorkflow);
-          setDriver(driverSummary.driver?.data);
-        } else {
-          setWorkflow(undefined);
-          setDriver(undefined);
-        }
+        if (readVersion.current !== version) return;
+        setWorkflow(loadedWorkflow);
+        setDriver(driverSummary.driver?.data);
+        const owner = loadedWorkflow.record?.data?.owner_id;
+        const loadedEntity =
+          typeof owner === "string" && owner !== entityId
+            ? await readEntity(owner)
+            : selectedEntity;
+        if (readVersion.current === version)
+          setEntity(loadedEntity as EntityItem | undefined);
       } catch (failure) {
-        setError(errorMessage(failure));
+        if (readVersion.current === version) setError(errorMessage(failure));
       }
     },
     [entityId, epoch, executionId, project.id, request],
@@ -341,19 +324,8 @@ export function FulfillmentWorkbenchPage() {
   ]);
 
   useEffect(() => {
-    void loadList();
     void loadDetail();
-  }, [loadDetail, loadList]);
-
-  useEffect(() => {
-    if (!project.id) return;
-    const source = events(project.id);
-    source.onmessage = () => {
-      void loadDetail();
-      void loadList();
-    };
-    return () => source.close();
-  }, [events, loadDetail, loadList, project.id]);
+  }, [loadDetail, refreshVersion]);
 
   async function confirmStep(step: Row, approve: boolean) {
     if (!project.id || !workflow?.record) return;
@@ -595,11 +567,7 @@ export function FulfillmentWorkbenchPage() {
         acceptance.failure?.effect === "not_applied"));
 
   return (
-    <OutboundShell
-      active={CONTRIBUTIONS.fulfillment}
-      title="履约工作台"
-      subtitle="查看选中对象的流程步骤、封存产物、人工确认与补充输入。"
-    >
+    <div className="eo-step-list">
       {error && (
         <p className="error" role="alert">
           {error}
@@ -607,77 +575,24 @@ export function FulfillmentWorkbenchPage() {
       )}
       {message && <p role="status">{message}</p>}
 
-      {!executionId && (
-        <section className="eo-card" aria-label="选择履约流程">
-          <h2>选择要查看的履约对象</h2>
-          {entities.filter((e) => e.workflow?.active || e.workflow?.last)
-            .length === 0 ? (
-            <p className="eo-empty">
-              当前店铺尚无已发起的履约流程，请先在「订单与出库队列」发起。
-            </p>
-          ) : (
-            <ul className="eo-list">
-              {entities
-                .filter((e) => e.workflow?.active || e.workflow?.last)
-                .map((item) => {
-                  const ref = item.workflow?.last;
-                  return (
-                    <li className="eo-row" key={item.id}>
-                      <div className="eo-row-top">
-                        <strong>
-                          {displayText(
-                            item.data.order_number ||
-                              item.data.sales_order_no ||
-                              item.data.shipment_no ||
-                              item.id,
-                          )}
-                        </strong>
-                        <span className={statusClass(ref?.status || "")}>
-                          {displayText(ref?.status)}
-                        </span>
-                      </div>
-                      <div className="eo-actions">
-                        <ActionButton
-                          type="button"
-                          onClick={() =>
-                            route.replace({
-                              entity_id: item.id,
-                              execution_id: ref?.id || null,
-                            })
-                          }
-                        >
-                          打开流程
-                        </ActionButton>
-                      </div>
-                    </li>
-                  );
-                })}
-            </ul>
-          )}
-        </section>
-      )}
-
+      {!workflow && !error && <p role="status">正在加载流程详情…</p>}
       {entity && (
-        <section className="eo-card" aria-label="归属对象摘要">
-          <div className="eo-card-header">
-            <h2>
-              对象：{displayText(entity.type_ref)} ·{" "}
+        <details className="eo-card eo-disclosure">
+          <summary>
+            <h2>工作流对象</h2>
+            <span className="eo-meta">
               {displayText(
-                entity.data.order_number ||
+                entity.data.shipment_no ||
                   entity.data.sales_order_no ||
-                  entity.data.shipment_no ||
+                  entity.data.order_number ||
                   entity.id,
               )}
-            </h2>
-            <ActionButton
-              type="button"
-              onClick={() => navigate({ view: CONTRIBUTIONS.orders })}
-            >
-              返回队列
-            </ActionButton>
-          </div>
+              {" · "}
+              {displayText(entity.type_ref)}
+            </span>
+          </summary>
           <pre className="eo-json">{JSON.stringify(entity.data, null, 2)}</pre>
-        </section>
+        </details>
       )}
 
       {workflow && (
@@ -736,7 +651,7 @@ export function FulfillmentWorkbenchPage() {
             </p>
           )}
           {workflowStatus === "cancelled" && (
-            <p role="status">流程已取消。可回到订单与出库队列重新发起。</p>
+            <p role="status">流程已取消。可在左侧订单下重新发起。</p>
           )}
           {orderIssues.length > 0 && (
             <div
@@ -755,7 +670,7 @@ export function FulfillmentWorkbenchPage() {
               {stockBlocked && canControl && (
                 <>
                   <p>
-                    请在出库设置中补齐商品资料和实际库存，再重新校验。已有审核结论将保留在历史中，新的校验结果需要重新审核。
+                    请在履约设置中补齐商品资料和实际库存，再重新校验。已有审核结论将保留在历史中，新的校验结果需要重新审核。
                   </p>
                   <div className="eo-actions">
                     <ActionButton
@@ -765,8 +680,14 @@ export function FulfillmentWorkbenchPage() {
                         navigate({
                           view: CONTRIBUTIONS.settings,
                           params: {
-                            entity_id: entityId,
+                            entity_id: entity?.id || entityId,
                             execution_id: executionId,
+                            ...(route.params.order_id
+                              ? { order_id: route.params.order_id }
+                              : {}),
+                            ...(route.params.order_search
+                              ? { order_search: route.params.order_search }
+                              : {}),
                             ...(stockIssues.length === 1 &&
                             typeof field === "string" &&
                             field.startsWith("items.")
@@ -1192,6 +1113,6 @@ export function FulfillmentWorkbenchPage() {
           </div>
         </section>
       )}
-    </OutboundShell>
+    </div>
   );
 }

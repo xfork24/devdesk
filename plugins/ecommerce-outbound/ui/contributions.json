@@ -1,7 +1,7 @@
 [
   {
     "id": "ecommerce-outbound.orders",
-    "title": "订单与出库队列",
+    "title": "履约工作台",
     "kind": "page",
     "context": "project",
     "projection": true,
@@ -33,7 +33,7 @@
   },
   {
     "id": "ecommerce-outbound.settings",
-    "title": "出库设置",
+    "title": "履约设置",
     "kind": "page",
     "context": "project",
     "projection": true,

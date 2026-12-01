@@ -35,7 +35,7 @@
 | `domain.entity.put` | 携带 `epoch`、`project_id`、`entity_id`、`type_ref`、`expected_revision`、`command_id` 和 `data`，可带 `relations`。新建使用修订 0。更新保留对象类型，Host 按该类型的 Schema 校验载荷。软件开发包通过该接口保存 Feature、Task |
 | `domain.entity.delete` | 携带 `epoch`、`project_id`、`entity_id`、`expected_revision` 和 `command_id`。人工发起后，Host 在同一事务中核对修订、传入关系和工作流归属。成功响应包含 `id`、`revision` 和 `deleted:true`，原 ID 从对象读接口移除。 |
 | `query.domain.entity` | 按 `epoch`、`project_id` 和 `entity_id` 读取对象。修订随对象数据或工作配置推进，以项目库的当前记录为准 |
-| `query.domain.entities` | 按 `epoch`、`project_id` 和对象类型数组 `types` 分页列出对象，每页最多 `limit` 个（默认 50，最多 100），`after` 是上一页 `next_after` 返回的对象 ID。类型须由活动包声明。对象按 ID 排序。每条记录带 `workflow.active` 和最近启动的根流程 `workflow.last`，后者含 `id`、`status`、`workflow_ref`。根流程或活动子流程含待人工确认、失败或待核对步骤时，分别附带 `waiting_confirmation` 或 `blocked` |
+| `query.domain.entities` | 按 `epoch`、`project_id` 和对象类型数组 `types` 分页列出对象，每页最多 `limit` 个（默认 50，最多 100），`after` 是上一页 `next_after` 返回的对象 ID。类型须由活动包声明。对象按 ID 排序。可选 `filter.search` 指定 `text` 和对象数据中的文本字段数组 `fields`，按字面子串匹配。可选 `filter.related_to` 仅返回直接关联到任一目标 ID 的对象。筛选在分页前执行，应用后返回 `filter_applied: true`。每条记录带 `workflow.active` 和最近启动的根流程 `workflow.last`，后者含 `id`、`status`、`workflow_ref`。根流程或活动子流程含待人工确认、失败或待核对步骤时，分别附带 `waiting_confirmation` 或 `blocked` |
 | `GET /domain-events` | 连接时收到当前代次，后续收到 `domain` 事件。客户端据此重读活动目录 |
 | `GET /domain-assets/{epoch}/{digest}/{path}` | Web 读取活动包的渲染资源。当前代次和摘要都需匹配 |
 | `query.core.git.head`、`query.core.git.diff` | 读取指定宿主本地仓库的 HEAD 或通过两个完整 OID 比较修订 |

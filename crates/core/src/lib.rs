@@ -144,8 +144,8 @@ pub use command_catalog::*;
 pub use templates::{ConfigurationBundle, install_configuration_bundle};
 mod domain_entities;
 pub use domain_entities::{
-    DomainOutputBinding, DomainRelation, DomainWorkflowBinding, EntityQuery, EntitySelection,
-    handler_entities,
+    DomainOutputBinding, DomainRelation, DomainWorkflowBinding, EntityFilter, EntityQuery,
+    EntitySearch, EntitySelection, handler_entities,
 };
 mod driver_capabilities;
 pub use driver_capabilities::{

@@ -19,7 +19,6 @@ export const WORKFLOW_REFS = {
 } as const;
 
 export const CONTRIBUTIONS = {
-  orders: "ecommerce-outbound.orders",
   fulfillment: "ecommerce-outbound.fulfillment",
   settings: "ecommerce-outbound.settings",
   workbench: "ecommerce-outbound.workbench",

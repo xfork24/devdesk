@@ -566,6 +566,9 @@ pub(super) fn dispatch(app: &App, name: &str, params: Value) -> devdesk_domain::
                 _ => return Err(err("invalid_params", "after 需要是上一页最后的对象 ID")),
             };
             let limit = params["limit"].as_u64().unwrap_or(50);
+            let filter: Option<devdesk_core::EntityFilter> =
+                serde_json::from_value(params["filter"].clone())
+                    .map_err(|error| err("invalid_params", error.to_string()))?;
             packages.entities(
                 project,
                 epoch()?,
@@ -573,13 +576,19 @@ pub(super) fn dispatch(app: &App, name: &str, params: Value) -> devdesk_domain::
                 after,
                 usize::try_from(limit).unwrap_or(usize::MAX),
                 |types, after, limit| {
-                    workspace.project_engine(Some(project))?.domain_entities(
-                        devdesk_core::EntityQuery {
-                            types: types.to_vec(),
-                            after: after.map(str::to_owned),
-                            limit,
-                        },
-                    )
+                    let engine = workspace.project_engine(Some(project))?;
+                    let query = devdesk_core::EntityQuery {
+                        types: types.to_vec(),
+                        after: after.map(str::to_owned),
+                        limit,
+                    };
+                    if let Some(filter) = filter {
+                        let mut result = engine.domain_entities_filtered(query, filter)?;
+                        result["filter_applied"] = json!(true);
+                        Ok(result)
+                    } else {
+                        engine.domain_entities(query)
+                    }
                 },
             )
         }

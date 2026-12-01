@@ -230,8 +230,8 @@ with ZipFile(sys.argv[1]) as original, ZipFile(sys.argv[2], "w", ZIP_DEFLATED) a
     assert.equal(installed.version, outboundVersion);
     const active = await client.activate(installed.digest);
     assert.equal(active.active.id, "ecommerce-outbound");
-    await client.canRender("ecommerce-outbound.orders", (page) =>
-      page.getByRole("heading", { name: "订单与出库队列", exact: true }));
+    await client.canRender("ecommerce-outbound.fulfillment", (page) =>
+      page.getByRole("heading", { name: "履约工作台", exact: true }));
     const project = await client.result("domain.project.create", {
       epoch: active.epoch, title: "Release ecommerce project", command_id: crypto.randomUUID(),
     });

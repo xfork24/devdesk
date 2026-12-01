@@ -695,6 +695,7 @@ fn execution_workspace_pages_native_facts_and_excludes_unrelated_history() {
             types: vec!["software-development.feature:1".into()],
             after: None,
             limit: 50,
+            filter: Default::default(),
         })
         .unwrap();
     assert_eq!(page1.records.len(), 50);
@@ -709,6 +710,7 @@ fn execution_workspace_pages_native_facts_and_excludes_unrelated_history() {
             types: vec!["software-development.feature:1".into()],
             after: Some(devdesk_domain::domain_entity_key(PROJECT, &last_id)),
             limit: 50,
+            filter: Default::default(),
         })
         .unwrap();
     assert_eq!(page2.records.len(), 50);
@@ -723,6 +725,7 @@ fn execution_workspace_pages_native_facts_and_excludes_unrelated_history() {
             types: vec!["software-development.feature:1".into()],
             after: Some(devdesk_domain::domain_entity_key(PROJECT, &last_id_2)),
             limit: 50,
+            filter: Default::default(),
         })
         .unwrap();
     assert_eq!(page3.records.len(), 1);

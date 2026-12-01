@@ -58,6 +58,51 @@ pub struct EntityQuery {
     pub limit: usize,
 }
 
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct EntityFilter {
+    pub search: Option<EntitySearch>,
+    #[serde(default)]
+    pub related_to: Vec<Id>,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct EntitySearch {
+    pub text: String,
+    pub fields: Vec<String>,
+}
+
+impl EntityFilter {
+    fn validate(&self) -> Result<()> {
+        if self.related_to.len() > MAX_ENTITY_PAGE
+            || self.related_to.iter().any(|id| {
+                uuid::Uuid::parse_str(id).map_or(true, |parsed| parsed.to_string() != *id)
+            })
+        {
+            return Err(err(
+                "invalid_params",
+                "related_to 最多接受 100 个规范对象 ID",
+            ));
+        }
+        if let Some(search) = &self.search
+            && (search.text.trim().is_empty()
+                || search.text.chars().count() > 100
+                || !(1..=8).contains(&search.fields.len())
+                || search
+                    .fields
+                    .iter()
+                    .any(|field| field.is_empty() || field.len() > 64))
+        {
+            return Err(err(
+                "invalid_params",
+                "search 需要 1 到 100 字的关键词和 1 到 8 个数据字段",
+            ));
+        }
+        Ok(())
+    }
+}
+
 /// The most entities one handler receives.
 pub const MAX_ENTITY_ITEMS: usize = 200;
 /// The most entities one page returns.
@@ -201,8 +246,16 @@ fn relation_versions(
 impl Engine {
     /// A page of this project's entities of certain types, each with the state of its workflows.
     pub fn domain_entities(&self, query: EntityQuery) -> Result<Value> {
+        self.domain_entities_filtered(query, EntityFilter::default())
+    }
+
+    pub fn domain_entities_filtered(
+        &self,
+        query: EntityQuery,
+        filter: EntityFilter,
+    ) -> Result<Value> {
         let project = self.domain_entity_project()?;
-        entity_page(self.store.as_ref(), &project, query)
+        filtered_entity_page(self.store.as_ref(), &project, query, filter)
     }
 
     pub fn read_domain_entity(&self, id: &str) -> Result<Value> {
@@ -623,7 +676,17 @@ pub fn entity_page(
     project: &str,
     query: EntityQuery,
 ) -> Result<Value> {
+    filtered_entity_page(store, project, query, EntityFilter::default())
+}
+
+fn filtered_entity_page(
+    store: &dyn EngineeringStore,
+    project: &str,
+    query: EntityQuery,
+    filter: EntityFilter,
+) -> Result<Value> {
     query.validate()?;
+    filter.validate()?;
     let page = store.domain_entity_page(&crate::read_models::DomainEntityQuery {
         types: query.types.clone(),
         after: query
@@ -631,6 +694,7 @@ pub fn entity_page(
             .as_deref()
             .map(|id| domain_entity_key(project, id)),
         limit: query.limit,
+        filter,
     })?;
     let records = page
         .records

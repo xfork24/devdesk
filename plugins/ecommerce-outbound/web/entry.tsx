@@ -1,11 +1,6 @@
-import { OrdersQueuePage } from "./src/OrdersQueue";
-import { FulfillmentWorkbenchPage } from "./src/FulfillmentWorkbench";
+import { FulfillmentWorkbenchPage } from "./src/FulfillmentPage";
 import { OutboundSettingsPage } from "./src/OutboundSettings";
 import { OutboundWorkbenchPage } from "./src/OutboundWorkbench";
-
-export function OrdersQueue() {
-  return <OrdersQueuePage />;
-}
 
 export function FulfillmentWorkbench() {
   return <FulfillmentWorkbenchPage />;
