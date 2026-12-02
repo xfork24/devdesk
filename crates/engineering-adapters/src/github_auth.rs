@@ -80,8 +80,9 @@ impl GitHubPullRequests {
         Ok((token, "0".into(), source))
     }
 
-    /// Called by the foreground development launcher before serving requests.
-    pub fn prepare_authentication(&self, root: &Path) -> Result<()> {
+    /// Check configured credentials before serving requests. An explicit
+    /// preflight also validates the fallback GitHub CLI session.
+    pub fn prepare_authentication(&self, root: &Path, required: bool) -> Result<()> {
         let credential = match self.effective_credential() {
             Err(error) if error.code == "authentication_required" && cfg!(target_os = "macos") => {
                 eprintln!(
@@ -92,8 +93,8 @@ impl GitHubPullRequests {
             }
             result => result,
         }?;
-        if let Some(token) = credential.0 {
-            Self::verify_login(Some(&token))?;
+        if required || credential.0.is_some() {
+            Self::verify_login(credential.0.as_deref())?;
         }
         Ok(())
     }

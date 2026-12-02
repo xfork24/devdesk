@@ -4,8 +4,8 @@
 //! `devdesk_domain::Sandbox`, which describe persisted configuration and instances.
 use devdesk_domain::{
     AdvanceObservation, Artifact, ChangeRequestParams, ChangeRequestReceipt, ConfiguredAgentTask,
-    Document, EngineeringState, ExecutionInstance, Id, MaterialOwner, Origin, RepositoryContext,
-    RepositoryOperation, RepositoryReceipt, Result, Session, err,
+    Document, EngineeringState, Error, ExecutionInstance, Id, MaterialOwner, Origin,
+    RepositoryContext, RepositoryOperation, RepositoryReceipt, Result, Session, err,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -449,11 +449,12 @@ pub trait Git: Send + Sync {
     ) -> Result<RepositoryReceipt> {
         Err(err("unsupported", "Git 缺少源分支发布恢复"))
     }
-    /// Resume explicitly requested onboarding only with proof that the
-    /// original operation never reached its first local Git effect.
-    fn resume_unstarted_connection(
+    /// Resume the original onboarding when its local Git effects are absent
+    /// and any attempted clone has returned.
+    fn resume_connection(
         &self,
         _operation: &RepositoryOperation,
+        _original_failure: &Error,
     ) -> Result<Option<RepositoryReceipt>> {
         Ok(None)
     }

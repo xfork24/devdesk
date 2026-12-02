@@ -345,7 +345,15 @@ impl Engine {
                         .validate_evidence(
                             &crate::spec_lint::step_content_checks(&resources.instance, step)?,
                             &input_evidence_from_manifest(next, evidence.as_ref())?,
-                        )?;
+                        )
+                        .map_err(|mut error| {
+                            if matches!(proof, WorkflowOutputProof::Agent { .. }) {
+                                // The Agent can correct its report against the same
+                                // frozen inputs without repeating the business step.
+                                error.code = "output_invalid".into();
+                            }
+                            error
+                        })?;
                 }
                 let provenance = self.native_output_provenance(
                     resources,

@@ -151,11 +151,11 @@ pub(super) fn project(
         if frame.get("method").is_none() {
             if frame["id"] == activity.request {
                 let reason = frame["result"]["stopReason"].as_str();
-                if frame.get("error").is_some() && activity.external.is_none() {
+                if let Some(error) = frame.get("error")
+                    && activity.external.is_none()
+                {
                     acp.bridge.revoke();
-                    return Err(
-                        err("provider_rejected", "ACP 拒绝原轮输入").technical_not_applied()
-                    );
+                    return Err(prompt_rejection(error));
                 }
                 let (outcome, reason) = stop_reason(reason, frame.get("error").is_some())?;
                 terminal = Some((outcome, reason));
@@ -280,6 +280,35 @@ pub(super) fn project(
         });
     }
     Ok(output)
+}
+
+fn prompt_rejection(error: &Value) -> Error {
+    if error["data"]["errorName"] == "provider.rate-limit" {
+        return err(
+            "rate_limited",
+            "模型服务商限流，原轮次未接纳，请待服务恢复后重试",
+        )
+        .technical_not_applied();
+    }
+    err("provider_rejected", "ACP 拒绝原轮输入").technical_not_applied()
+}
+
+#[test]
+fn prompt_rejection_preserves_the_provider_rate_limit() {
+    let error = prompt_rejection(&json!({
+        "code": -32603,
+        "message": "[redacted]",
+        "data": {"errorName":"provider.rate-limit","service":"session"}
+    }));
+    assert_eq!(error.code, "rate_limited");
+    assert_eq!(
+        error.execution_failure.unwrap().effect,
+        ExecutionFailureEffect::NotApplied
+    );
+    assert_eq!(
+        prompt_rejection(&json!({"code":-32603})).code,
+        "provider_rejected"
+    );
 }
 
 fn stop_reason(reason: Option<&str>, error: bool) -> Result<(ProviderTerminal, &'static str)> {

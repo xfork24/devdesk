@@ -29,7 +29,10 @@ pub(super) const CONTROLLER_READY: &str = "(
  OR EXISTS(SELECT 1 FROM turns t WHERE t.session_id=json_extract(c.data,'$.session_id')
    AND t.status IN ('queued','dispatching','running','waiting_interaction','needs_reconciliation','failed','cancelled'))
  OR (coalesce(json_extract(c.data,'$.workspace_only'),0)=0
-   AND json_extract(c.data,'$.bootstrap_epoch')!=json_extract(c.data,'$.epoch'))
+   AND (json_extract(c.data,'$.bootstrap_epoch')!=json_extract(c.data,'$.epoch')
+     OR EXISTS(SELECT 1 FROM governance_records root
+       WHERE root.id=json_extract(c.data,'$.root_instance_id') AND root.type='workflow_instance'
+         AND json_extract(root.data,'$.status') IN ('completed','cancelled'))))
  OR json_extract(c.data,'$.wait_deadline')<=CAST(strftime('%s','now') AS INTEGER)*1000
  OR EXISTS(SELECT 1 FROM governance_records u WHERE u.type='controller_input' AND u.definition_id=c.id AND json_extract(u.data,'$.consumed')=0)
  OR EXISTS(SELECT 1 FROM events e WHERE e.kind='workflow.runtime' AND e.id>coalesce(json_extract(c.data,'$.source_cursor'),0)
@@ -502,6 +505,55 @@ mod tests {
         conn.execute("UPDATE turns SET status='cancelled'", [])
             .unwrap();
         assert!(pending(&conn, Controllers).unwrap());
+    }
+
+    #[test]
+    fn waiting_controller_observes_its_terminal_root_after_reading_the_last_event() {
+        let conn = database();
+        let mut controller = json!({"status":"active","run_state":"waiting","session_id":"manager","root_instance_id":"root","epoch":1,"bootstrap_epoch":1,"source_cursor":100});
+        record(
+            &conn,
+            "controller",
+            "workflow_controller",
+            "root",
+            controller.clone(),
+        );
+        record(
+            &conn,
+            "unrelated",
+            "workflow_instance",
+            "project",
+            json!({"status":"completed"}),
+        );
+        record(
+            &conn,
+            "root",
+            "workflow_instance",
+            "project",
+            json!({"status":"running"}),
+        );
+        conn.execute(
+            "INSERT INTO turns VALUES('turn','manager','completed',0)",
+            [],
+        )
+        .unwrap();
+        assert!(!controllers(&conn).unwrap());
+
+        for terminal in ["completed", "cancelled"] {
+            conn.execute(
+                "UPDATE governance_records SET data=?1 WHERE id='root'",
+                [json!({"status":terminal}).to_string()],
+            )
+            .unwrap();
+            assert!(controllers(&conn).unwrap());
+        }
+        controller["status"] = json!("closed");
+        conn.execute(
+            "UPDATE governance_records SET data=?1 WHERE id='controller'",
+            [controller.to_string()],
+        )
+        .unwrap();
+        assert!(!controllers(&conn).unwrap());
     }
 
     #[test]

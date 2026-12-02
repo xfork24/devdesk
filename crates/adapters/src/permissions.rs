@@ -11,6 +11,8 @@ pub const LINUX_APPARMOR_POLICY: &str =
 pub const ACP_TOOL_POLICY: &[u8] =
     include_bytes!("../../../permissions/backends/acp/tool-policy.mjs");
 
+pub(crate) const MCODE_SKILL_ROOT: &str = "/state/mcode/skills";
+
 pub(crate) const ZCODE_BRIDGE: &[u8] =
     include_bytes!("../../../permissions/backends/zcode/bridge.mjs");
 pub(crate) const ZCODE_POLICY: &[u8] =

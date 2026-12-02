@@ -195,7 +195,15 @@ def verify(client, root, data_root, unassisted=False):
                             all(c.get('passed') is True for c in review['checks']),
                             'Independent review rejected or has failed checks')
 
-            policy = plan['delivery_policy']
+            policy = plan.get('delivery_policy')
+            if policy is None:
+                sources = plan['operation_evidence']['git.delivery']['sources']
+                policy = {
+                    'source_publication_step': sources['source_publication']['source']['step'],
+                    'source_regression_step': sources['source_regression']['source']['step'],
+                    'merge_regression_step': sources['candidate_regression']['source']['step'],
+                    'independent_green_step': sources.get('green', {}).get('source', {}).get('step'),
+                }
             config = runtime['inputs'].get('test_configuration', {}).get('regression')
             require(config and config['runner'] == 'node_test' and config.get('files'),
                     'Expected frozen Node project regression configuration')
@@ -295,7 +303,10 @@ if __name__ == '__main__':
     parser.add_argument('--unassisted', action='store_true',
                         help='Reject maintenance inputs, plan repairs and Human controls beyond ordinary confirmations')
     args = parser.parse_args()
-    result = verify(Client(args.url, args.project), args.root, args.data, args.unassisted)
+    domain = Client(args.url).rpc('query.domain.active')
+    domain_epoch = domain['epoch'] if domain.get('active') else None
+    result = verify(Client(args.url, args.project, domain_epoch=domain_epoch),
+                    args.root, args.data, args.unassisted)
     args.report.parent.mkdir(parents=True, exist_ok=True)
     args.report.write_text(json.dumps(result, ensure_ascii=False, indent=2) + '\n')
     print(args.report)

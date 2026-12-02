@@ -433,6 +433,12 @@ impl RuntimeWorkers {
         for relative in binding.writable_paths.iter().filter(|p| p.as_str() != ".") {
             scoped_directory(&work, relative)?;
         }
+        let provider = binding.installation.key.provider;
+        let skill_root = if provider == HarnessProvider::Mcode {
+            permissions::MCODE_SKILL_ROOT
+        } else {
+            "/skills"
+        };
         let mut skill_paths = serde_json::Map::new();
         let skill_directory = if let Some(lock) = binding
             .agent_configuration
@@ -455,7 +461,7 @@ impl RuntimeWorkers {
                     }
                     write_private(&target, file.content.as_bytes())?;
                 }
-                skill_paths.insert(id.clone(),json!({"path":format!("/skills/{key}/SKILL.md"),"description":package.description,"digest":configuration_hash(package)}));
+                skill_paths.insert(id.clone(),json!({"path":format!("{skill_root}/{key}/SKILL.md"),"description":package.description,"digest":configuration_hash(package)}));
             }
             Some(directory)
         } else {
@@ -508,7 +514,6 @@ impl RuntimeWorkers {
                     .is_some_and(|lock| lock.skills.contains_key(&skill.id))
             })
             .collect();
-        let provider = binding.installation.key.provider;
         let log = meta.join(format!("{}.jsonl", r.execution.operation_id));
         let command_output_directory = if provider.traits().command_output {
             let path = crate::native_command_output::directory(&log)?;
@@ -785,7 +790,15 @@ impl RuntimeWorkers {
         if let Some(path) = env {
             fs::remove_file(path).map_err(storage)?;
         }
-        let receipt = created?;
+        let recover_docker = |error: Error| {
+            if error.code == crate::docker::DAEMON_UNAVAILABLE
+                && stop_before_turn(&sandbox, &r.execution.operation_id, cancelled).is_ok()
+            {
+                return error.technical_not_applied();
+            }
+            error
+        };
+        let receipt = created.map_err(&recover_docker)?;
         if cancelled.is_some_and(|flag| flag.load(std::sync::atomic::Ordering::Acquire)) {
             sandbox.stop(&r.execution.operation_id)?;
             return Err(err("cancelled", "启动已停止，未发送轮次输入").technical_not_applied());
@@ -793,7 +806,9 @@ impl RuntimeWorkers {
         require(!receipt.running, "已有 worker 仍在运行，必须先核对并撤销")?;
         let wakeups = self.wakeups.clone();
         let mut wire = JsonlProcess::managed_with_wakeup(
-            sandbox.attach_command(&r.execution.operation_id)?,
+            sandbox
+                .attach_command(&r.execution.operation_id)
+                .map_err(recover_docker)?,
             &log,
             secrets,
             Arc::new(move || wakeups.notify()),
@@ -939,13 +954,11 @@ impl RuntimeWorkers {
         let sid = match initialized {
             Ok(sid) => sid,
             Err(e) => {
-                let stopped = sandbox.stop(&r.execution.operation_id);
-                if provider == HarnessProvider::Dsh
-                    && e.code == "needs_reconciliation"
-                    && stopped.is_ok()
-                {
-                    // The startup worker never sends the reserved Turn. Stop proof
-                    // makes this a failed startup, even if the handshake timed out.
+                drop(wire);
+                let stopped = stop_before_turn(&sandbox, &r.execution.operation_id, cancelled);
+                if e.code == "needs_reconciliation" && stopped.is_ok() {
+                    // Only the core dispatches the reserved Turn after admitting
+                    // the startup receipt. No Turn was sent by this worker.
                     return Err(err("provider_unavailable", e.message).technical_not_applied());
                 }
                 return Err(e);
@@ -1108,6 +1121,28 @@ impl RuntimeWorkers {
             mode,
             requires_successor,
         })
+    }
+}
+
+fn stop_before_turn(
+    sandbox: &DockerSandbox,
+    operation: &str,
+    cancelled: Option<&std::sync::atomic::AtomicBool>,
+) -> Result<()> {
+    loop {
+        let stopped = sandbox.stop(operation);
+        match &stopped {
+            Err(error)
+                if error.code == crate::docker::DAEMON_UNAVAILABLE
+                    && cancelled
+                        .is_some_and(|flag| !flag.load(std::sync::atomic::Ordering::Acquire)) =>
+            {
+                // The startup receipt is still pending. Keep the same operation
+                // until Docker can stop the original container or the core cancels it.
+                std::thread::sleep(std::time::Duration::from_secs(2));
+            }
+            _ => return stopped,
+        }
     }
 }
 impl Worker {
@@ -1887,10 +1922,13 @@ macro_rules! provider {
             fn cleanup_worker(&self, s: &Session, e: &RuntimeExecution) -> Result<()> {
                 let base = self.workers.location(s)?;
                 let cell = self.workers.cell(&s.id)?;
-                let slot = cell.lock().map_err(storage)?;
+                let mut slot = cell.lock().map_err(storage)?;
                 let sandbox = DockerSandbox::new(base.parent().unwrap().parent().unwrap())?;
                 sandbox.remove(&e.operation_id)?;
                 self.workers.release_start(&s.id, &e.operation_id)?;
+                if slot.as_ref().is_some_and(|worker| worker.operation == e.operation_id) {
+                    *slot = None;
+                }
                 if let Err(error) = self.workers.retire_cache(s, e, &base, slot.is_none()) {
                     eprintln!("DevDesk session cache cleanup: {}", error.message);
                 }

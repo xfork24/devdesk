@@ -1644,6 +1644,50 @@ fn startup_not_applied_is_not_misclassified_as_unknown_in_sync_async_or_legacy_r
 }
 
 #[test]
+fn legacy_handshake_failure_can_retry_after_the_original_writer_is_revoked() {
+    for matches_runtime in [true, false] {
+        let dir = tempfile::tempdir().unwrap();
+        let mut e = engine(dir.path());
+        let mut error = err(
+            "needs_reconciliation",
+            "协议调用 session/new 超时或协议通道关闭；禁止重复派发",
+        );
+        if matches_runtime {
+            error.location = Some(ErrorLocation {
+                file: "crates/adapters/src/jsonl.rs".into(),
+                line: 711,
+                column: 21,
+            });
+        }
+        e.harness = Arc::new(RefusedStartup {
+            asynchronous: true,
+            error,
+        });
+        let (role, agent) = research_agent(&e);
+        let run = launch(&e, &role, &agent, json!({}));
+        drive(&e, 8);
+        let before = instance(&e, &run["id"]);
+        let step = &before["steps"][0];
+        assert_eq!(step["status"], "needs_reconciliation");
+        command(
+            &e,
+            "workflow.execution.reconcile",
+            run["id"].as_str(),
+            json!({"execution_id":step["id"],"step":"study","reason":"核对原握手和写权限撤销证明"}),
+        )
+        .unwrap();
+        drive(&e, 8);
+        let after = instance(&e, &run["id"]);
+        if matches_runtime {
+            assert_eq!(after["steps"][0]["status"], "failed");
+            assert_eq!(after["steps"][0]["failure"]["effect"], "not_applied");
+        } else {
+            assert_eq!(after["steps"][0]["status"], "needs_reconciliation");
+        }
+    }
+}
+
+#[test]
 fn cancelling_legacy_cache_failure_uses_the_stopped_startup_receipt() {
     for proven in [true, false] {
         let dir = tempfile::tempdir().unwrap();
@@ -3549,15 +3593,20 @@ fn cancelling_a_child_under_a_paused_ancestor_still_releases_the_invocation() {
 
 #[test]
 fn declared_delivery_inputs_carry_persisted_raw_evidence_without_other_outputs() {
-    persisted_evidence_case(false);
+    persisted_evidence_case(false, false);
 }
 
 #[test]
 fn large_delivery_inputs_are_read_in_full_from_their_authorized_output_reference() {
-    persisted_evidence_case(true);
+    persisted_evidence_case(true, true);
 }
 
-fn persisted_evidence_case(large: bool) {
+#[test]
+fn large_bound_delivery_inputs_stay_inline_without_a_paging_tool() {
+    persisted_evidence_case(true, false);
+}
+
+fn persisted_evidence_case(large: bool, paging_tool: bool) {
     let dir = tempfile::tempdir().unwrap();
     let mut workbench = engine(dir.path());
     let recorder = Arc::new(RecordingAgent::default());
@@ -3567,7 +3616,7 @@ fn persisted_evidence_case(large: bool) {
         evidence["runs"][0]["stdout"] = json!("原始执行日志\n".repeat(12000));
     }
     let (role, mut agent) = research_agent(&workbench);
-    if large {
+    if paging_tool {
         let capability = command(&workbench,"capability.create",None,json!({"name":"Evidence reader","model_ref":DEFAULT_MODEL_ID,"harness_ref":DEFAULT_HARNESS_ID,"skills":[],"tools":[DEFAULT_NATIVE_TOOL_ID,"builtin-tool-workflow-outputs-read:3"],"data":{}})).unwrap();
         agent = command(&workbench,"agent.revise",agent["id"].as_str(),json!({"name":"Evidence reader","role_ref":role["id"],"capability_ref":capability["id"],"data":{}})).unwrap();
     }
@@ -3579,7 +3628,7 @@ fn persisted_evidence_case(large: bool) {
         &workbench,
         json!({"schema_version":6,"stages":[{"key":"work","name":"证据交付","default_role_ref":role["id"]}],"steps":[
             {"key":"produce","name":"记录执行","stage":"work","executor":{"type":"agent"},"task_instructions":"将真实记录作为 evidence 输出交付。","outputs":{"evidence":{"delivery_ref":"builtin-delivery-execution-evidence:2"},"unrelated":{"delivery_ref":"fixture-delivery-object:1"}}},
-            {"key":"inspect","name":"检查证据","stage":"work","dependencies":["produce"],"executor":{"type":"agent"},"task_instructions":"只检查声明的 evidence 输入。","access":{"tool_refs":if large {json!(["builtin-tool-workflow-outputs-read:3"])} else {json!([])}},"inputs":{"evidence":{"type":"source","source":{"step":"produce","port":"evidence"}}},"outputs":{"result":{"delivery_ref":"fixture-delivery-object:1"}}}
+            {"key":"inspect","name":"检查证据","stage":"work","dependencies":["produce"],"executor":{"type":"agent"},"task_instructions":"只检查声明的 evidence 输入。","access":{"tool_refs":if paging_tool {json!(["builtin-tool-workflow-outputs-read:3"])} else {json!([])}},"inputs":{"evidence":{"type":"source","source":{"step":"produce","port":"evidence"}}},"outputs":{"result":{"delivery_ref":"fixture-delivery-object:1"}}}
         ]}),
     );
     let project = command(
@@ -3629,7 +3678,7 @@ fn persisted_evidence_case(large: bool) {
     );
     assert_eq!(observed[0]["writer_revoked"], true);
     assert!(evidence["runs"][0]["environment"].get("image").is_none());
-    if large {
+    if paging_tool {
         assert_eq!(inspect["inputs"]["evidence"]["complete"], false);
         assert_eq!(inspect["inputs"]["evidence"]["source_output_id"], output_id);
         assert!(calls[1].turn.input.len() < 32768);
@@ -3656,6 +3705,10 @@ fn persisted_evidence_case(large: bool) {
         );
     } else {
         assert_eq!(inspect["inputs"], json!({"evidence":evidence}));
+        if large {
+            assert!(calls[1].turn.input.len() > 32 * 1024);
+            assert_eq!(inspect["authorization"]["tool_refs"], json!([]));
+        }
     }
     assert_eq!(
         inspect["input_sources"]["evidence"]["source_output_id"],
@@ -7132,7 +7185,9 @@ fn review_locations_are_bound_to_actual_frozen_inputs_and_rejection_history_surv
         .unwrap()
         .push(json!({"status":"completed","summary":"Claim","outputs":{"review":bad}}));
     drive(&e, 8);
-    assert_eq!(instance(&e, &run["id"])["steps"][0]["status"], "failed");
+    let rejected = instance(&e, &run["id"]);
+    assert_eq!(rejected["steps"][0]["status"], "failed");
+    assert_eq!(rejected["steps"][0]["failure"]["code"], "output_invalid");
     command(
         &e,
         "workflow.step.retry",
@@ -7155,6 +7210,12 @@ fn review_locations_are_bound_to_actual_frozen_inputs_and_rejection_history_surv
     assert_eq!(completed["status"], "completed");
     let calls = harness.calls.lock().unwrap();
     let task = &calls.last().unwrap().configured_task.as_ref().unwrap().task;
+    let guidance = &task["input_sources"]["document"]["location_guidance"];
+    assert_eq!(guidance["line_count"], 2);
+    assert_eq!(
+        guidance["root_locator"],
+        json!({"type":"json_pointer","pointer":""})
+    );
     let schema = &task["output_contract"];
     let mut response =
         json!({"status":"completed","summary":"Grounded","outputs":{"review":valid}});

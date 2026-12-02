@@ -319,6 +319,8 @@ pub fn bind_default_permissions(e: &Engine) {
         )
         .unwrap();
     }
+    e.ensure_default_permissions(&devdesk_adapters::permission_profiles::permission_contract)
+        .unwrap();
     install_software_domain(e);
 }
 

@@ -270,10 +270,11 @@ impl Engine {
         let manual_technical_retry = !rework
             && (matches!(commit.context.actor(), WorkflowActor::Human)
                 || commit.method == "runtime.workflow.reconciliation.retry")
-            && execution
+            && (execution
                 .failure
                 .as_ref()
-                .is_some_and(WorkflowFailure::automatic_retry_safe);
+                .is_some_and(WorkflowFailure::automatic_retry_safe)
+                || crate::configured_runtime::can_manually_retry_unpaged_input(execution));
         require(
             !rework || scope.is_some() || root.instance.plan.document.rework_policies.is_empty(),
             "此 Workflow 的业务返工需要经理选择方式、评审依据及确切预演",

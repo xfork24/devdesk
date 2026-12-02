@@ -16,6 +16,8 @@
 
 正常重编译时，保留签名证书、`dev.devdesk.host` 标识和同一数据目录。二进制 SHA 可以变化，macOS 可按相同的签名要求识别新构建。开发启动器也会按数据目录在 `~/Library/Application Support/DevDesk/runtime/` 下复用固定的私有运行路径，以便兼容记录了应用路径的旧访问控制。启动器锁定该运行路径，先验证新副本的签名再原子替换。用 `codesign -d -r- target/debug/devdesk-host` 查看指定签名要求。直接使用 `cargo build` 时，运行前用 `scripts/platform/macos/sign-macos.sh target/debug/devdesk-host` 签回原身份。
 
+本机自签开发证书没有 Apple Team ID。macOS 可按二进制的 CodeDirectory 哈希限制钥匙串条目，即使证书、标识和运行路径保持一致，换成不同构建也可能要求重新授权。源码开发时用 `scripts/dev/dev.sh` 从权限为 `600` 的本地 `.env` 获取 GitHub 和模型凭据。正式发行使用同一 Team 的 Developer ID Application 签名并保留 Host 标识，凭据仍通过发行版设置保存到钥匙串。发行归档不包含 `.env`。
+
 ## 为旧凭据授权
 
 升级后如果钥匙串仍信任旧助手，首次访问该条目时需要用户确认新的签名 Host。模型的 API Key 可在服务商设置中点击钥匙串授权。后台读取遇到未授权条目时返回认证错误。

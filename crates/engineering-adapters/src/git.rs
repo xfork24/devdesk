@@ -688,29 +688,57 @@ impl CliGit {
         let parent = self.project(project)?;
         require(parent.is_dir(), "Project 数据目录不存在")?;
         self.output(&parent, &["check-ref-format", "--branch", mainline])?;
-        self.operation(
+        let marker = self.operation(
             project,
             operation,
             &json!({"kind":"clone","repository":repository,"mainline":mainline}),
         )?;
         let path = parent.join("repository");
         reject_symlink(&path)?;
-        if !path.exists() {
+        if !path.try_exists().map_err(storage)? {
+            let stopped = marker.with_file_name(format!("clone_stopped-{operation}.json"));
+            reject_symlink(&stopped)?;
+            match fs::remove_file(&stopped) {
+                Ok(()) => (),
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => (),
+                Err(error) => return Err(storage(error)),
+            }
             let url = format!("https://github.com/{repository}.git");
-            let result = self.git_with_timeout(
-                &parent,
-                &[
-                    "clone",
-                    "--bare",
-                    "--no-recurse-submodules",
-                    "--",
-                    &url,
-                    "repository",
-                ],
-                None,
-                Duration::from_secs(180),
-            )?;
-            require(result.code == 0, "仓库 clone 结果需核对，不能更换身份重试")?;
+            let result = self
+                .git_with_timeout(
+                    &parent,
+                    &[
+                        "clone",
+                        "--bare",
+                        "--no-recurse-submodules",
+                        "--",
+                        &url,
+                        "repository",
+                    ],
+                    None,
+                    Duration::from_secs(180),
+                )
+                .and_then(|result| {
+                    if result.code == 0 {
+                        Ok(())
+                    } else {
+                        Err(err(
+                            "git_clone_failed",
+                            format!(
+                                "Git clone 失败（退出码 {}），请检查 GitHub 连接后核对原操作",
+                                result.code
+                            ),
+                        ))
+                    }
+                });
+            if let Err(error) = result {
+                if !path.try_exists().map_err(storage)? {
+                    // The bounded adapter has reaped the Git process group.
+                    self.operation(project, operation, &json!({"kind":"clone_stopped","repository":repository,"mainline":mainline}))?;
+                    return Err(error.technical_not_applied());
+                }
+                return Err(error);
+            }
         } else {
             // A killed clone can leave a valid bare repository with no requested branch.
             // Resume into the same owned repository after checking identity; never delete it.
@@ -1469,12 +1497,16 @@ impl CliGit {
                     )?;
                 }
                 let refspec = format!("{revision}:refs/heads/{branch}");
-                self.output(&repo, &["push", "--porcelain", "origin", &refspec])
-                    .map_err(before_source_push)?;
-                require(
-                    self.remote_head(&repo, c, branch)?.as_deref() == Some(revision),
-                    "源分支推送回执未确认",
-                )?;
+                let pushed = self
+                    .output(&repo, &["push", "--porcelain", "origin", &refspec])
+                    .map_err(before_source_push);
+                let observed = self.remote_head(&repo, c, branch);
+                if !matches!(&observed, Ok(Some(actual)) if actual == revision) {
+                    pushed?;
+                    return Err(observed
+                        .err()
+                        .unwrap_or_else(|| err("needs_reconciliation", "源分支推送回执未确认")));
+                }
                 return Ok(RepositoryReceipt::PublishedRef {
                     revision: revision.into(),
                     branch: branch.into(),
@@ -1495,14 +1527,16 @@ impl CliGit {
             let reference = format!("refs/heads/{branch}");
             let lease = format!("--force-with-lease={reference}:{}", expected.unwrap_or(""));
             let refspec = format!("{revision}:{reference}");
-            let output = self.git(
+            let pushed = self.git(
                 &repo,
                 &["push", "--porcelain", &lease, "origin", &refspec],
                 None,
-            )?;
+            );
             // Re-read even when the subprocess lost/failed its acknowledgement.
-            let observed = self.remote_head(&repo, c, branch)?;
-            if observed.as_deref() != Some(revision) {
+            let observed = self.remote_head(&repo, c, branch);
+            if !matches!(&observed, Ok(Some(actual)) if actual == revision) {
+                let output = pushed?;
+                let observed = observed?;
                 let reason = if output.code == 0 {
                     "远端写入回执未确认"
                 } else {
@@ -2468,13 +2502,18 @@ impl ports::Git for CliGit {
             }
         }
     }
-    fn resume_unstarted_connection(
+    fn resume_connection(
         &self,
         op: &RepositoryOperation,
+        original_failure: &Error,
     ) -> Result<Option<RepositoryReceipt>> {
-        if !matches!(op.action, RepositoryAction::Connect { .. }) {
+        let RepositoryAction::Connect {
+            repository,
+            mainline: branch,
+        } = &op.action
+        else {
             return Ok(None);
-        }
+        };
         let operation = uuid::Uuid::parse_str(&op.id).map_err(storage)?;
         let mainline = mainline_operation_id(operation);
         let project = self.project(&op.project_id)?;
@@ -2495,9 +2534,8 @@ impl ports::Git for CliGit {
         if let Some(receipt) = self.inspect_original_repository_operation(op)? {
             return Ok(Some(receipt));
         }
-        // Clone and worktree markers are written before the first physical changes.
+        // A registered local target is only recoverable through its receipt.
         for path in [
-            operations.join(format!("clone-{}.json", op.id)),
             operations.join(format!("worktree-{mainline}.json")),
             operations.join(format!("repository_receipt-{}.json", op.id)),
             project.join("repository"),
@@ -2509,6 +2547,38 @@ impl ports::Git for CliGit {
             if path.try_exists().map_err(storage)? {
                 return Ok(None);
             }
+        }
+        let clone = operations.join(format!("clone-{}.json", op.id));
+        reject_symlink(&clone)?;
+        if clone.try_exists().map_err(storage)? {
+            self.operation(
+                &op.project_id,
+                &op.id,
+                &json!({"kind":"clone","repository":repository,"mainline":branch}),
+            )?;
+            let stopped = operations.join(format!("clone_stopped-{}.json", op.id));
+            let retry = operations.join(format!("clone_retry-{}.json", op.id));
+            reject_symlink(&stopped)?;
+            reject_symlink(&retry)?;
+            if stopped.try_exists().map_err(storage)? {
+                self.operation(
+                    &op.project_id,
+                    &op.id,
+                    &json!({"kind":"clone_stopped","repository":repository,"mainline":branch}),
+                )?;
+            } else if original_failure.code != "blocked"
+                || original_failure.message != "仓库 clone 结果需核对，不能更换身份重试"
+                || retry.try_exists().map_err(storage)?
+            {
+                return Ok(None);
+            }
+            // Older hosts used the original nonzero exit diagnostic as their
+            // only proof. Consume it once before any new attempt.
+            self.operation(
+                &op.project_id,
+                &op.id,
+                &json!({"kind":"clone_retry","repository":repository,"mainline":branch}),
+            )?;
         }
         self.repository_operation(op).map(Some)
     }

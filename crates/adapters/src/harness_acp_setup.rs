@@ -217,7 +217,8 @@ pub(super) fn prepare(
             // The hook command and roster are mounted read-only with the profile.
             let script =
                 include_str!("../runtime/mcode-tool-transport.mjs").replace('\'', "'\"'\"'");
-            let hook = format!("node --input-type=module -e '{script}' {tools}");
+            let skill_root = permissions::MCODE_SKILL_ROOT;
+            let hook = format!("node --input-type=module -e '{script}' {tools} {skill_root}");
             write_private(&path, &serde_json::to_vec(&json!({"enabled":true,"hooks":{"PreToolUse":[{"hooks":[{"type":"command","command":hook}]}]}})).map_err(storage)?)?;
             profile = Some(path);
             profile_target = Some("/state/mcode/hooks.json".into());

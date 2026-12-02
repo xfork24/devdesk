@@ -467,17 +467,11 @@ impl DockerSandbox {
         Ok(path)
     }
     fn inspect_owned(&self, name: &str) -> Result<Option<(ContainerReceipt, Value)>> {
-        let output = self.call(vec!["container".into(), "inspect".into(), name.into()])?;
+        let inspect = || self.call(vec!["container".into(), "inspect".into(), name.into()]);
+        let mut output = inspect()?;
         if output.code != 0 {
             // Differentiate an absent object from an unreachable daemon. Never infer deletion from a transport failure.
-            let info = self.call(vec![
-                "info".into(),
-                "--format".into(),
-                "{{.ServerVersion}}".into(),
-            ])?;
-            if info.code != 0 {
-                return Err(err(DAEMON_UNAVAILABLE, DAEMON_UNAVAILABLE_MESSAGE));
-            }
+            daemon_info("{{.ServerVersion}}", Duration::from_secs(5))?;
             let ls = self.call(vec![
                 "container".into(),
                 "ls".into(),
@@ -487,8 +481,20 @@ impl DockerSandbox {
                 "--format".into(),
                 "{{.ID}}".into(),
             ])?;
-            require(ls.code == 0 && ls.stdout.is_empty(), "容器存在但无法核对")?;
-            return Ok(None);
+            if ls.code != 0 {
+                daemon_info("{{.ServerVersion}}", Duration::from_secs(5))?;
+            }
+            require(ls.code == 0 && !ls.truncated, "无法核对 Docker 容器列表")?;
+            if ls.stdout.trim_ascii().is_empty() {
+                return Ok(None);
+            }
+            // A reconnect or an in-flight create can make the exact name
+            // visible between inspect and list.
+            output = inspect()?;
+            if output.code != 0 {
+                daemon_info("{{.ServerVersion}}", Duration::from_secs(5))?;
+                return Err(err("needs_reconciliation", "容器存在但无法核对"));
+            }
         }
         require(!output.truncated, "容器元数据超出限制")?;
         let value: Value = serde_json::from_slice(&output.stdout).map_err(storage)?;
@@ -1083,6 +1089,21 @@ done"#;
                     path.display()
                 ),
             ]);
+            if spec
+                .permissions
+                .as_ref()
+                .is_some_and(|p| p.enforcement.harness_backend == "mcode-hooks-v1")
+            {
+                // MiniMax Code's native Read tool permits its managed skill directory.
+                args.extend([
+                    "--mount".into(),
+                    format!(
+                        "type=bind,source={},target={},readonly",
+                        path.display(),
+                        permissions::MCODE_SKILL_ROOT
+                    ),
+                ]);
+            }
         }
         // Extension-protected and repository-local runtime config never enter the managed agent view.
         // Existing targets also let the inner sandbox mount its protected paths under a read-only work root.
@@ -1238,6 +1259,9 @@ done"#;
                 "5".into(),
                 receipt.name,
             ])?;
+            if result.code != 0 {
+                daemon_info("{{.ServerVersion}}", Duration::from_secs(5))?;
+            }
             require(result.code == 0, "容器停止失败")?;
         }
         require(

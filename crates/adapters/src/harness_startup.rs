@@ -116,13 +116,17 @@ impl RuntimeWorkers {
         Ok(())
     }
     // Called only after core durably released the execution and Docker cleanup
-    // succeeded. Replay authority stays in that durable ledger, not this cache.
+    // succeeded. A cancellation with proven container removal can also
+    // follow a read-only reconciliation of a failed stop.
     pub(super) fn release_start(&self, session: &str, operation: &str) -> Result<()> {
         let mut starts = self.starts.lock().map_err(storage)?;
         if let Some(start) = starts.get(session)
             && start.operation == operation
         {
-            require(start.stopped, "启动尚未取得停止证明")?;
+            require(
+                start.stopped || start.cancelled.load(Ordering::Acquire),
+                "启动尚未取得停止证明",
+            )?;
             starts.remove(session);
         }
         Ok(())

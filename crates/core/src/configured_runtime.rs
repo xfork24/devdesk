@@ -2,7 +2,7 @@
 use crate::*;
 use std::collections::{BTreeMap, BTreeSet};
 
-/// Decode the single final object after an optional provider status note.
+/// Decode the single structured result from an assistant message.
 /// Output ports and evidence still go through admission.
 pub(crate) fn agent_output_envelope(assistant: &str) -> Result<Value> {
     let original = assistant.trim();
@@ -36,21 +36,21 @@ pub(crate) fn agent_output_envelope(assistant: &str) -> Result<Value> {
             });
         }
         offset += line.len();
-        if trimmed == "```json" {
+        if trimmed == "```" || trimmed.eq_ignore_ascii_case("```json") {
             let remainder = &assistant[offset..];
             let mut body_len = 0;
             for line in remainder.split_inclusive('\n') {
                 if line.trim() == "```" {
                     let trailing = remainder[body_len + line.len()..].trim();
-                    // MCode accompanies its file cards with a delivery note.
-                    // No later fence or stand-alone JSON candidate may compete.
-                    if !trailing.is_empty()
-                        && (!has_delivery_assets
-                            || trailing.lines().any(|line| {
-                                let line = line.trim_start();
-                                line.starts_with(['{', '[']) || line.starts_with("```")
-                            }))
-                    {
+                    // ACP assistants can add a prose note after the fenced
+                    // result. A second result or malformed file cards remain
+                    // ambiguous and must be rejected.
+                    if trailing.lines().any(|line| {
+                        let line = line.trim_start();
+                        line.starts_with(['{', '['])
+                            || line.starts_with("```")
+                            || line.starts_with("<deliver-assets")
+                    }) {
                         return Err(invalid(&error));
                     }
                     return serde_json::from_str(&remainder[..body_len])
@@ -58,7 +58,9 @@ pub(crate) fn agent_output_envelope(assistant: &str) -> Result<Value> {
                 }
                 body_len += line.len();
             }
-            return Err(invalid(&error));
+            // Some completed ACP responses omit the closing Markdown fence.
+            // Require the entire remaining text to be one complete JSON value.
+            return serde_json::from_str(remainder).map_err(|error| invalid(&error));
         }
         if trimmed.starts_with('[') || trimmed.starts_with("```") {
             return Err(invalid(&error));
@@ -128,6 +130,17 @@ fn formal_agent_output_accepts_one_final_json_fence() {
         agent_output_envelope(&format!("Lint passed.\n\n```json\n{output}\n```")).unwrap(),
         value
     );
+    assert_eq!(
+        agent_output_envelope(&format!(
+            "Independent review\n\n```json\n{output}\n```\n\n说明：评审依据已记录。"
+        ))
+        .unwrap(),
+        value
+    );
+    assert_eq!(
+        agent_output_envelope(&format!("Review complete.\n\n```\n{output}")).unwrap(),
+        value
+    );
     let assets = "<deliver-assets>\n<media type=\"file\" src=\"/work/public/screenshots.js\" name=\"public/screenshots.js\" />\n</deliver-assets>";
     let incomplete = format!("Lint passed.\n\n{}", &output[..output.len() - 1]);
     assert!(
@@ -147,8 +160,8 @@ fn formal_agent_output_accepts_one_final_json_fence() {
         format!("{output}\n```json\n{output}\n```"),
         format!("Two possible outputs\n{output}\n```json\n{output}\n```"),
         format!("```json\n{output}\n```\n```json\n{output}\n```"),
-        format!("```json\n{output}\n```\nAnother result"),
-        format!("```json\n{output}"),
+        format!("```json\n{output}\n```\nAnother result:\n{output}"),
+        format!("```json\n{}", &output[..output.len() - 1]),
         format!("```json\n{output}\n```\n{output}\n{assets}"),
         format!("```json\n{output}\n```\n\n```json\n{output}\n```\n{assets}"),
         format!("```json\n{output}\n```\n<deliver-assets>\n{output}\n</deliver-assets>"),
@@ -304,6 +317,19 @@ pub(crate) fn material_inputs(
         .collect()
 }
 
+pub(crate) fn can_manually_retry_unpaged_input(execution: &StepExecution) -> bool {
+    execution.status == StepExecutionStatus::Failed
+        && execution.session_id.is_none()
+        && execution.turn_id.is_none()
+        && execution.tool_call_id.is_none()
+        && execution.outputs.is_empty()
+        && execution.failure.as_ref().is_some_and(|failure| {
+            failure.code == "blocked"
+                && failure.effect == ExecutionFailureEffect::NotApplied
+                && failure.message == "大产物需要当前步骤授权的 workflow.outputs.read 完整读取能力"
+        })
+}
+
 pub fn task_input(
     instance: &ConfiguredWorkflowInstance,
     step: &StepDefinition,
@@ -318,24 +344,87 @@ pub fn task_input(
         if ["markdown","text","diff"].contains(&definition.format.as_str()) {constraints.push(json!({"type":"string","description":"Text content encoded as a JSON string; do not wrap it in a title/body object."}));}
         if let Some(schema)=definition.content_schema {constraints.push(schema);}
         if port.content_checks {
-            constraints.push(json!({"type":"object","required":["approve","summary","checks"],"properties":{"approve":{"type":"boolean"},"summary":{"type":"string"},"checks":{"type":"array","minItems":checks.len(),"maxItems":checks.len(),"items":{"type":"object","required":["key","passed","evidence"],"properties":{"key":{"enum":checks.iter().map(|check|&check.key).collect::<Vec<_>>()},"passed":{"type":"boolean"},"evidence":{"type":"string","minLength":1},"locations":{"type":"array","maxItems":16,"items":EvidenceLocation::json_schema()}},"additionalProperties":false}}},"additionalProperties":false}));
+            constraints.push(json!({"type":"object","required":["approve","summary","checks"],"properties":{"approve":{"type":"boolean"},"summary":{"type":"string"},"checks":{"type":"array","minItems":checks.len(),"maxItems":checks.len(),"items":{"type":"object","required":["key","passed","evidence"],"properties":{"key":{"enum":checks.iter().map(|check|&check.key).collect::<Vec<_>>()},"passed":{"type":"boolean"},"evidence":{"type":"string","minLength":1},"locations":{"type":"array","maxItems":ContentCheckReport::MAX_LOCATIONS_PER_CHECK,"items":EvidenceLocation::json_schema()}},"additionalProperties":false}}},"additionalProperties":false}));
         }
         Ok((name.clone(),match constraints.len(){0=>json!({}),1=>constraints.remove(0),_=>json!({"allOf":constraints})}))
     }).collect::<Result<_>>()?;
-    let outputs = step.outputs.iter().map(|(name,port)|Ok((name.clone(),json!({"required":port.required,"schema":port_schemas[name],"content_checks":port.content_checks,
-        "required_checks":if port.content_checks {json!(checks)}else{Value::Null},
-        "check_report_contract":if port.content_checks {json!({"required":["approve","summary","checks"],"check_fields":["key","passed","evidence","locations"],"locations":{"requirement":"Required for evidence_required or machine assertions; optional for other semantic checks.","source_ref":"Copy the exact input_sources.<input>.evidence_source_ref value into this source_ref field.","value_digest":"Copy input_sources.<input>.value_digest.","locator":"Use the typed locator in the supplied schema: lines are 1-based inclusive, characters are 0-based with exclusive end; json_pointer addresses the frozen input value.","quote":EVIDENCE_QUOTE_INSTRUCTIONS},"approve":"true exactly when all declared checks pass"})}else{Value::Null},
-        "definition":definitions.get(&port.delivery_ref).ok_or_else(||err("configuration_required","交付类型不在配置闭包中"))?}))))
+    let outputs = step
+        .outputs
+        .iter()
+        .map(|(name, port)| {
+            let definition = definitions.get(&port.delivery_ref).ok_or_else(|| {
+                err("configuration_required", "交付类型不在配置闭包中")
+            })?;
+            let report_contract = port.content_checks.then(|| {
+                json!({
+                    "required": ["approve", "summary", "checks"],
+                    "check_fields": ["key", "passed", "evidence", "locations"],
+                    "locations": {
+                        "requirement": "Required for evidence_required or machine assertions. Use the smallest set of locations that establishes each conclusion.",
+                        "max_per_check": ContentCheckReport::MAX_LOCATIONS_PER_CHECK,
+                        "max_across_all_checks": ContentCheckReport::MAX_TOTAL_LOCATIONS,
+                        "source_ref": "Copy the exact input_sources.<input>.evidence_source_ref value into this source_ref field.",
+                        "value_digest": "Copy input_sources.<input>.value_digest as supplied.",
+                        "locator": "Copy a relevant exact locator from input_sources.<input>.location_guidance. Use root_locator for a whole-input check and a section locator for a specific Markdown section. Calculate any other range on the decoded frozen input and check it against line_count or character_count. Lines are 1-based inclusive. Characters are 0-based with exclusive end.",
+                        "machine_assertions": "Cite only inputs the assertion evaluates. The checker runs the assertion on the whole frozen value of every input you cite, regardless of its locator. For example, cite the plan for a Task DAG assertion, and use separate semantic checks to cite the PRD or design.",
+                        "quote": EVIDENCE_QUOTE_INSTRUCTIONS
+                    },
+                    "approve": "true exactly when all declared checks pass"
+                })
+            });
+            Ok((name.clone(), json!({
+                "required": port.required,
+                "schema": port_schemas[name],
+                "content_checks": port.content_checks,
+                "required_checks": port.content_checks.then_some(&checks),
+                "check_report_contract": report_contract,
+                "definition": definition
+            })))
+        })
         .collect::<Result<BTreeMap<_,_>>>()?;
-    let mut input_sources:BTreeMap<_,_>=step.inputs.iter().map(|(name,binding)| {
-        let source_output_id=match binding {InputBinding::Source{source} if source.step!="$input"=>instance.steps.iter().find(|step|step.step==source.step).and_then(|step|step.outputs.get(&source.port)),_=>None};
-        (name.clone(),json!({"binding":match binding {InputBinding::Source{source}=>json!({"type":"source","source":source}),InputBinding::Constant{..}=>json!({"type":"constant"}),InputBinding::Material{material_ref}=>json!({"type":"material","material_ref":material_ref})},"source_output_id":source_output_id,"evidence_source_ref":format!("execution-input:{}:{}",execution.id,name),"value_digest":execution.inputs.get(name).map(configuration_hash)}))
-    }).collect();
-    for (name, source) in &mut input_sources {
-        if let Some(runs) = execution.runtime_context["inputs"][name].get("runtime_executions") {
-            source["runtime_executions"] = runs.clone();
-        }
-    }
+    let review = step.outputs.values().any(|port| port.content_checks);
+    let mut input_sources: BTreeMap<_, _> = step
+        .inputs
+        .iter()
+        .map(|(name, binding)| {
+            let (binding, source_output_id) = match binding {
+                InputBinding::Source { source } => (
+                    json!({"type":"source","source":source}),
+                    instance
+                        .steps
+                        .iter()
+                        .find(|step| step.step == source.step && source.step != "$input")
+                        .and_then(|step| step.outputs.get(&source.port)),
+                ),
+                InputBinding::Constant { .. } => (json!({"type":"constant"}), None),
+                InputBinding::Material { material_ref } => {
+                    (json!({"type":"material","material_ref":material_ref}), None)
+                }
+            };
+            let value = execution.inputs.get(name);
+            let value_digest = value.map(configuration_hash);
+            let source_ref = format!("execution-input:{}:{}", execution.id, name);
+            let mut source = json!({
+                "binding": binding,
+                "source_output_id": source_output_id,
+                "evidence_source_ref": source_ref,
+                "value_digest": value_digest,
+            });
+            if let Some(runs) = execution.runtime_context["inputs"][name].get("runtime_executions")
+            {
+                source["runtime_executions"] = runs.clone();
+            }
+            if review && let Some((value, digest)) = value.zip(value_digest) {
+                source["location_guidance"] = EvidenceTarget {
+                    source_ref,
+                    value_digest: digest,
+                    value: value.clone(),
+                }
+                .location_guidance();
+            }
+            (name.clone(), source)
+        })
+        .collect();
     if let Some(checkpoint) = &execution.rework_workspace
         && let Some(name) = &step.access.workspace_input
         && execution.inputs.get(name) == Some(&checkpoint.workspace)
@@ -346,27 +435,31 @@ pub fn task_input(
         source["rework_checkpoint"] = json!(checkpoint);
     }
     let mut rendered_inputs = execution.inputs.clone();
-    for (name, value) in &execution.inputs {
-        let bytes = serde_json::to_vec(value).map_err(|e| err("serialization", e.to_string()))?;
-        if bytes.len() > 32768
-            && let Some(id) = input_sources
-                .get(name)
-                .and_then(|source| source["source_output_id"].as_str())
-        {
+    let can_page_inputs = instance.plan.definitions.values().any(|record| {
+        record.r#type == "tool"
+            && record.data["qualified_name"] == "workflow.outputs.read"
+            && step.access.tool_refs.contains(&record.id)
+    });
+    // Bound inputs already belong to the step. Keep them inline under the
+    // overall task limit when the step has no authorized paging tool.
+    if can_page_inputs {
+        for (name, value) in &execution.inputs {
+            let Some(source) = input_sources.get(name) else {
+                continue;
+            };
+            let Some(id) = source["source_output_id"].as_str() else {
+                continue;
+            };
+            let bytes =
+                serde_json::to_vec(value).map_err(|e| err("serialization", e.to_string()))?;
+            if bytes.len() <= 32 * 1024 {
+                continue;
+            }
             let pointer = match &step.inputs[name] {
-                _ if input_sources[name].get("rework_checkpoint").is_some() => "",
+                _ if source.get("rework_checkpoint").is_some() => "",
                 InputBinding::Source { source } => source.pointer.as_str(),
                 _ => "",
             };
-            let reader = instance.plan.definitions.values().find(|r| {
-                r.r#type == "tool"
-                    && r.data["qualified_name"] == "workflow.outputs.read"
-                    && step.access.tool_refs.contains(&r.id)
-            });
-            require(
-                reader.is_some(),
-                "大产物需要当前步骤授权的 workflow.outputs.read 完整读取能力",
-            )?;
             rendered_inputs.insert(name.clone(), json!({"complete":false,"source_output_id":id,"pointer":pointer,"value_digest":configuration_hash(value),"total_bytes":bytes.len(),"read_tool":OUTPUT_READ_CALL_NAME,"arguments":{"ids":[id],"pointer":pointer,"offset":0,"max_bytes":OUTPUT_READ_PAGE_BYTES},"instructions":"Read every chunk through next_offset before judging this input. The reference is not the content."}));
         }
     }

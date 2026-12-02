@@ -27,7 +27,9 @@
 
 [harness_bridge.rs](../../../crates/adapters/src/harness_bridge.rs) 在主 API 之外监听 MCP。worker 在提示派发前把令牌绑定到唯一轮次。调用入队会唤醒调度，核心按冻结工具锁执行并保存回执。相同请求 ID 和参数可取得原回执，换参或迟到调用会被拒绝。取消和终态撤销该轮令牌。ACP 日志按协议结构脱敏，正式回执留在 core 的审计链。
 
-驱动能力以 [HarnessTraits](../../../crates/domain/src/runtime.rs) 和 [适配器能力注册](../../../crates/adapters/src/harness.rs) 为准。六种驱动分别登记身份、会话历史归属和工具传输。Codex 和 DSH 声明根编排能力。更改驱动时核对断网握手、输入接纳、工具、取消和恢复，再更新模板、Schema 和验证入口。
+已选 Skill 以只读方式挂载。MiniMax Code 通过它原生支持的 `/state/mcode/skills` 读取文件，Host 按同一份冻结权限检查工具及文件路径。
+
+驱动能力以 [HarnessTraits](../../../crates/domain/src/runtime.rs) 和 [适配器能力注册](../../../crates/adapters/src/harness.rs) 为准。六种驱动分别登记身份、会话历史归属和工具传输，并可在获得根编排权限后派发业务步骤。更改驱动时核对断网握手、输入接纳、工具、取消和恢复，再更新模板、Schema 和验证入口。
 
 `provider_turn_text` 选择已经准备好的任务输入；供应商线程恢复时避免把同一历史正文再重复注入。协议日志和正式响应应分别处理。
 

@@ -769,7 +769,7 @@ impl Engine {
                             )?;
                             return self
                                 .git
-                                .resume_unstarted_connection(&operation)?
+                                .resume_connection(&operation, original_error)?
                                 .ok_or_else(|| original_error.clone());
                         }
                         Err(err(

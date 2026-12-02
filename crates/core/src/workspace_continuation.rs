@@ -354,7 +354,16 @@ impl Engine {
                         && context.details["cause"] == "StripPrefixError(())"
                 });
             let legacy_workspace = legacy_chunked_workspace_refusal(&original.data, &error);
-            if error.execution_failure.is_some() || (!legacy_cache && !legacy_workspace) {
+            let legacy_handshake = error.code == "needs_reconciliation"
+                && error.message.starts_with("协议调用 ")
+                && error.message.ends_with(" 超时或协议通道关闭；禁止重复派发")
+                && error
+                    .location
+                    .as_ref()
+                    .is_some_and(|location| location.file == "crates/adapters/src/jsonl.rs");
+            if error.execution_failure.is_some()
+                || (!legacy_cache && !legacy_workspace && !legacy_handshake)
+            {
                 return Ok(None);
             }
             let session_id = text(&original.data, "session_id")?;
@@ -371,7 +380,8 @@ impl Engine {
             }) || !worker.value.as_ref().is_some_and(|row| {
                 row["session_id"] == session_id
                     && row["operation_id"] == original.data["worker_operation_id"]
-                    && row["status"] == "released"
+                    && (row["status"] == "released"
+                        || (legacy_handshake && row["status"] == "cleanup_failed"))
                     && row["writer_revoked"] == true
                     && row["container_id"].is_null()
             }) || !turn
@@ -382,7 +392,9 @@ impl Engine {
                 return Ok(None);
             }
             versions.extend([version(&session), version(&worker)]);
-            error.message = if legacy_workspace {
+            error.message = if legacy_handshake {
+                "原 Harness 握手失败，已撤销原容器写权限，轮次输入未发送"
+            } else if legacy_workspace {
                 "旧版工作区挂载误将产物引用当作授权，原轮次输入未发送"
             } else {
                 "旧版 Codex 会话缓存准备失败，原轮次输入未发送"

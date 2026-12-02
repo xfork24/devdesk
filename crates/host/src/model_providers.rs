@@ -26,7 +26,7 @@ impl Workspace {
             }
             result => result,
         };
-        handle(self.github.prepare_authentication(&root))?;
+        handle(self.github.prepare_authentication(&root, required))?;
         handle((|| {
             let vault = credentials::CredentialVault::new(&root)?;
             for (_, provider) in self.model_provider_facts()? {

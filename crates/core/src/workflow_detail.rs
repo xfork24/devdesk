@@ -63,7 +63,10 @@ impl Engine {
                 .execution
                 .failure
                 .as_ref()
-                .is_some_and(WorkflowFailure::automatic_retry_safe);
+                .is_some_and(WorkflowFailure::automatic_retry_safe)
+                || crate::configured_runtime::can_manually_retry_unpaged_input(
+                    &resources.execution,
+                );
             return Ok(
                 json!({"id":root.record.id,"execution_id":execution,"step_revision":resources.step.revision,"completion_status":{execution.clone():{"satisfied":ready["completion_satisfied"],"pending":false,"human_satisfied":ready["human_satisfied"],"human_can_accept":human_can_accept,"confirmation":confirmation,"recovery":ready["recovery"],"manager_assigned":ready["manager_assigned"],"manual_technical_retry":manual_technical_retry}},"advisory":true}),
             );

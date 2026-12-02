@@ -412,6 +412,9 @@ pub struct ContentCheckReport {
     pub checks: Vec<ContentCheckResult>,
 }
 impl ContentCheckReport {
+    pub const MAX_LOCATIONS_PER_CHECK: usize = 16;
+    pub const MAX_TOTAL_LOCATIONS: usize = 32;
+
     pub fn validate(&self, expected: &[ContentCheckDefinition]) -> Result<()> {
         require(
             !expected.is_empty() && !self.summary.trim().is_empty(),
@@ -431,7 +434,8 @@ impl ContentCheckReport {
         for check in expected {
             let result = self.checks.iter().find(|r| r.key == check.key).unwrap();
             require(
-                result.locations.len() <= 16 && result.evidence.len() <= 32768,
+                result.locations.len() <= Self::MAX_LOCATIONS_PER_CHECK
+                    && result.evidence.len() <= 32768,
                 "证据超出数量或文本边界",
             )?;
             require(
@@ -452,8 +456,9 @@ impl ContentCheckReport {
     ) -> Result<()> {
         self.validate(expected)?;
         require(
-            self.checks.iter().map(|c| c.locations.len()).sum::<usize>() <= 32,
-            "证据位置总数超过 32",
+            self.checks.iter().map(|c| c.locations.len()).sum::<usize>()
+                <= Self::MAX_TOTAL_LOCATIONS,
+            format!("证据位置总数超过 {}", Self::MAX_TOTAL_LOCATIONS),
         )?;
         let bytes = authorized.iter().try_fold(0usize, |sum, target| {
             serde_json::to_vec(&target.value)
