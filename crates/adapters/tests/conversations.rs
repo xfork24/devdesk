@@ -1,9 +1,6 @@
 #[macro_use]
 #[path = "../../../tests/support/delegating_store.rs"]
 mod delegating_store;
-#[path = "../../../tests/support/defaults.rs"]
-mod default_fixture;
-use default_fixture::*;
 #[path = "../../../tests/support/runtime.rs"]
 mod runtime;
 #[path = "../../../tests/support/schemas.rs"]
@@ -1376,7 +1373,7 @@ fn global_agent_discussion_has_no_project_and_persists_identity_messages_and_sna
     );
     e.bootstrap().unwrap();
     runtime::bind_default_permissions(&e);
-    let agent = default_agent_id("analyst");
+    let agent = "software-development.agent-gpt-6-2-sol-analyst:4";
     let instance = e.execute("agent.instance.create",Command{command_id:id(),target:None,expected_revision:None,payload:json!({"name":"Global analyst","scope":"global","agent_revision_id":agent})}).unwrap()["id"].as_str().unwrap().to_owned();
     let opened = e
         .open_prepared_session(

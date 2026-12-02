@@ -167,6 +167,12 @@ test("五组导航与默认配置完整，Role 独立编辑且不派生 Agent", 
     expect(agent.data).toEqual({});
     expect(agent.capability_ref).toBeTruthy();
     expect(agent.role_ref).toBeTruthy();
+    const capability = defaults.records.find(
+      (row: any) => row.id === agent.capability_ref,
+    );
+    const role = defaults.records.find((row: any) => row.id === agent.role_ref);
+    const [, harness, model] = capability.name.split(" · ");
+    expect(agent.name, agent.id).toBe(`${role.name} · ${harness} · ${model}`);
   }
   const manager = defaults.records.find(
     (r: any) =>
@@ -336,27 +342,42 @@ test("各原生工具组显示真实 Capability 和项目 Workflow 引用", asyn
     ["DeepSeek Pro", "deepseek-pro"],
     ["DeepSeek Flash", "deepseek-flash"],
   ] as const;
-  for (const [driver, label, models, capability] of [
+  for (const [driver, label, models, capability, defaultStep] of [
     [
       "dsh",
       "DeepSeek",
       six,
       "Project Management Capability · DeepSeek · DeepSeek Pro",
+      "Design Architecture and Interfaces",
     ],
     [
       "mcode",
       "MiniMax Code",
       minimax,
       "Project Management Capability · MiniMax Code · MiniMax M3",
+      "Design Independent Behavioral Tests",
     ],
     [
       "opencode",
       "OpenCode",
       six,
       "Project Management Capability · OpenCode · DeepSeek Flash",
+      "Review Feature Changes",
     ],
-    ["pi", "Pi", six, "Independent Review Capability · Pi · GLM 5.3 Flash"],
-    ["zcode", "ZCode", glm, "Project Management Capability · ZCode · GLM 5.3"],
+    [
+      "pi",
+      "Pi",
+      six,
+      "Independent Review Capability · Pi · GLM 5.3 Flash",
+      "Implement and Verify Task",
+    ],
+    [
+      "zcode",
+      "ZCode",
+      glm,
+      "Project Management Capability · ZCode · GLM 5.3",
+      "Draft Product Requirements",
+    ],
   ] as const) {
     await page.goto(
       `/?tab=components&config_tab=native&config_object=builtin-tool-${driver}-native:2`,
@@ -402,9 +423,12 @@ test("各原生工具组显示真实 Capability 和项目 Workflow 引用", asyn
       const href = new URL((await link.getAttribute("href")) ?? "", page.url());
       expect(href.searchParams.get("config_object")).toBe(record.id);
     }
-    expect(
-      users.filter((entry: any) => entry.kind === "workflow_agent"),
-    ).toHaveLength(0);
+    expect(users).toContainEqual(
+      expect.objectContaining({
+        kind: "workflow_agent",
+        step: expect.objectContaining({ name: defaultStep }),
+      }),
+    );
   }
 
   const defaults = await domainDefaults(page);
@@ -459,6 +483,10 @@ test("各原生工具组显示真实 Capability 和项目 Workflow 引用", asyn
     expect.objectContaining({
       reference: defaults.workflow_ref,
       step: expect.objectContaining({ key: "planning" }),
+    }),
+    expect.objectContaining({
+      reference: defaults.task_workflow_ref,
+      step: expect.objectContaining({ key: "tests" }),
     }),
   ]);
   const reviewer = await rpc(page, "query.configuration_usage", {

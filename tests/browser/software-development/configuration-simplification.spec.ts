@@ -865,6 +865,15 @@ test("项目默认调度与 Profile 保存恢复，已配置项目不提示默�
   const mode = panel.getByLabel("默认调度模式", { exact: true });
   const profile = panel.getByLabel("Harness Profile", { exact: true });
   const fullAccess = "builtin-permission-harness-full-access:2";
+  const expectedAgentNames = {
+    "Project Manager": "Project Manager · Codex · GPT-6.2 Sol High",
+    "Requirements Analyst": "Requirements Analyst · ZCode · GLM 5.3 Flash",
+    "Software Architect": "Software Architect · DeepSeek · GLM 5.3",
+    "Software Developer": "Software Developer · Pi · GLM 5.3 Flash",
+    "Independent Reviewer":
+      "Independent Reviewer · OpenCode · MiniMax M3.1 Flash",
+    "Test Engineer": "Test Engineer · MiniMax Code · MiniMax M3",
+  };
   const defaultNotice = page.locator(".notice").filter({
     hasText: "默认配置已准备好",
   });
@@ -873,6 +882,35 @@ test("项目默认调度与 Profile 保存恢复，已配置项目不提示默�
     exact: true,
   });
   await expect(defaultNotice).toBeVisible();
+  const standard = panel.getByLabel("基础 Standard", { exact: true });
+  await expect(standard).toHaveValue(
+    "software-development.standard-engineering-delivery:8",
+  );
+  const standardHistory = await rpc(page, "query.configuration_index", {
+    project_id: project.id,
+    kind: "standard",
+    include_archived: true,
+    include_history: true,
+  });
+  expect(standardHistory.records.map((row: any) => row.id)).toEqual([
+    "software-development.standard-engineering-delivery:8",
+  ]);
+  await standard.focus();
+  await expect(
+    standard.locator("option").filter({ hasText: "DevDesk 基础维护标准" }),
+  ).toHaveCount(0);
+  const defaults = await rpc(page, "query.configuration_defaults", {
+    project_id: project.id,
+    view: "selection",
+  });
+  expect(Object.keys(defaults.role_agent_bindings)).toHaveLength(6);
+  for (const [role, name] of Object.entries(expectedAgentNames)) {
+    const select = panel.getByLabel(
+      role === "Project Manager" ? "编排 Agent" : `${role} 的 Agent`,
+      { exact: true },
+    );
+    await expect(select.locator("option:checked")).toContainText(name);
+  }
   await expect(mode).toHaveValue("agent");
   await expect(profile).toHaveValue(fullAccess);
   await expect(profile.locator("option:checked")).toContainText(
@@ -903,6 +941,9 @@ test("项目默认调度与 Profile 保存恢复，已配置项目不提示默�
     expect(saved.configuration.data.orchestration.mode).toBe(expectedMode);
     expect(saved.configuration.data.harness_permission_ref).toBe(
       expectedProfile,
+    );
+    expect(saved.configuration.data.role_agent_bindings).toEqual(
+      defaults.role_agent_bindings,
     );
     await expect(defaultNotice).toHaveCount(0);
     await expect(adoptDefaults).toHaveCount(0);

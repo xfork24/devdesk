@@ -1,0 +1,10 @@
+{
+  "type": "agent",
+  "identity": "software-development.agent-developer-dsh-glm-5-3-flash",
+  "revision": 3,
+  "name": "Software Developer · DeepSeek · GLM 5.3 Flash",
+  "scope": "global",
+  "capability_ref": "software-development.capability-developer-dsh-glm-5-3-flash:2",
+  "role_ref": "software-development.role-developer:2",
+  "data": {}
+}

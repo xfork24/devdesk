@@ -271,9 +271,9 @@ test("Spec 引用可定位到默认评审步骤和 GPT 需求分析能力", asyn
   );
   expect(reviewer.map((row: Row) => row.name)).toEqual(
     expect.arrayContaining([
-      "Independent Reviewer · GLM 5.3",
-      "Independent Reviewer · GPT-6.2 Sol High",
-      "Independent Reviewer · MiniMax M3.1 Flash",
+      "Independent Reviewer · DeepSeek · GLM 5.3",
+      "Independent Reviewer · Codex · GPT-6.2 Sol High",
+      "Independent Reviewer · DeepSeek · MiniMax M3.1 Flash",
     ]),
   );
 });

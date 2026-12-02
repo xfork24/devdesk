@@ -397,6 +397,8 @@ sys.exit(1)
                 return rpc('domain.entity.put', {'epoch':epoch,'project_id':pid,'entity_id':str(uuid.uuid4()),
                     'type_ref':feature_type,'command_id':str(uuid.uuid4()),'expected_revision':0,'data':{'title':label}})
             old_draft = draft('升级前创建的草稿')
+            unconfigured_legacy = rpc('project.create', {'command_id': 'http-project-before-upgrade',
+                'payload': {'title': '升级后首次保存项目配置'}})['id']
             previous_ref = defaults_a['workflow_ref']
             original_run = rpc('query.workflow_instance', {'project_id':pid,'owner_id':feature_a_id})
             reference = 'software-development.workflow-feature-development:8'
@@ -406,6 +408,30 @@ sys.exit(1)
             active = rpc('domain.activate', {'epoch':epoch,'digest':upgraded['digest'],'force':True})
             epoch = active['epoch']
             assert any(source['id'] == reference for source in active['sources'])
+            standard = active['defaults']['standard_ref']
+            legacy_workspace = rpc('query.workspace', {'project_id': unconfigured_legacy})
+            legacy_database = Path(legacy_workspace['project_database'])
+            with sqlite3.connect(legacy_database) as project_db:
+                assert project_db.execute('SELECT 1 FROM source_definitions WHERE reference=?', (standard,)).fetchone() is None
+            defaults = active['defaults']
+            preview = rpc('query.project_standard_preview', {'project_id': unconfigured_legacy,
+                'standard_ref': standard, 'harness_permission_ref': defaults['harness_permission_ref'],
+                'standard_overrides': [], 'view': 'summary'})
+            with sqlite3.connect(legacy_database) as project_db:
+                assert project_db.execute('SELECT 1 FROM source_definitions WHERE reference=?', (standard,)).fetchone() is None
+            update = {'project_id': unconfigured_legacy, 'target': unconfigured_legacy,
+                'command_id': 'http-save-legacy-project-with-current-standard',
+                'expected_revision': legacy_workspace['active_project']['revision'], 'payload': {
+                    'standard_ref': standard, 'standard_overrides': [], 'standard_preview_hash': preview['preview_hash'],
+                    'orchestration': defaults['orchestration'], 'role_agent_bindings': defaults['role_agent_bindings'],
+                    'harness_permission_ref': defaults['harness_permission_ref'], 'sandbox_ref': defaults['sandbox_ref'],
+                    'sandbox_permission_ref': defaults['sandbox_permission_ref'],
+                }}
+            saved = rpc('project.configuration.update', update)
+            assert rpc('project.configuration.update', update) == saved
+            recorded = rpc('query.project_configuration', {'project_id': unconfigured_legacy, 'view': 'selection'})['configuration']
+            assert recorded['id'] == saved['id'] and recorded['data']['standard_ref'] == standard
+            assert recorded['data']['role_agent_bindings'] == defaults['role_agent_bindings']
             assert rpc('query.workflow', {'project_id':pid,'id':reference})['id'] == reference
             with sqlite3.connect(db_a) as project_db:
                 assert project_db.execute('SELECT 1 FROM source_definitions WHERE reference=?', (reference,)).fetchone() is None
@@ -437,6 +463,8 @@ sys.exit(1)
                 'expected_revision':current['revision'],'payload':{
                     'standard_ref':standard,'orchestration':{'mode':'manual'},
                     'role_agent_bindings':active['defaults']['role_agent_bindings'],
+                    'harness_permission_ref':active['defaults']['harness_permission_ref'],
+                    'sandbox_permission_ref':active['defaults']['sandbox_permission_ref'],
                     'test_configuration':project_config['data']['test_configuration']}})
             configured_draft = draft('工程规范 v8 启动回归')
             chosen = rpc('query.work_configuration', {'project_id':pid,'owner_id':configured_draft['id'],'view':'start'})['configuration']

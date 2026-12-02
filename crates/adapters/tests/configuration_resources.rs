@@ -944,6 +944,8 @@ fn only_project_manager_roles_can_be_selected_for_project_orchestration() {
             "workflow_ref": defaults["workflow_ref"],
             "role_agent_bindings": defaults["role_agent_bindings"],
             "orchestrator_role_ref": defaults["orchestrator_role_ref"],
+            "harness_permission_ref": defaults["harness_permission_ref"],
+            "sandbox_permission_ref": defaults["sandbox_permission_ref"],
         }),
     )
     .unwrap();
@@ -1123,6 +1125,8 @@ fn dsh_agents_can_be_bound_to_the_factory_manager_and_worker_roles() {
             "role_agent_bindings": bindings,
             "orchestrator_role_ref": "software-development.role-project-manager:2",
             "orchestration": {"mode": "agent"},
+            "harness_permission_ref": defaults["harness_permission_ref"],
+            "sandbox_permission_ref": defaults["sandbox_permission_ref"],
         }),
     )
     .unwrap();

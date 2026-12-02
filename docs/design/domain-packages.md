@@ -98,7 +98,7 @@ Host 默认使用 `./data` 作为数据父目录。Core 在 `data/core` 保存�
 
 ## 运行端与前端
 
-建议每个领域随包发布自己的 Role、Capability、Agent、Workflow、Delivery、Spec 和 Standard，并在工作台提供 Agent 角色讨论。这是一项设计约定。空领域使用内置的 DevDesk 管理员和基础维护标准，工作台可从「流程与规范」运行一个独立的基础测试。该流程由 Rust 调度，调用内核的 `materials.capture` 生成回执并等待人工确认，无需模型凭据。 [内置基础测试流程](../../kernel/core/workflows/builtin-devdesk-workflow-smoke-v1.json)
+建议每个领域随包发布自己的 Role、Capability、Agent、Workflow、Delivery、Spec 和 Standard，并在工作台提供 Agent 角色讨论。这是一项设计约定。空领域使用内置的 DevDesk 管理员和基础维护标准，工作台可从「流程与规范」运行一个独立的基础测试。该流程由 Rust 调度，调用内核的 `materials.capture` 生成回执并等待人工确认，无需模型凭据。领域项目的配置选项来自领域与项目目录，基础自检专用定义由空领域工作台提供。 [内置基础测试流程](../../kernel/core/workflows/builtin-devdesk-workflow-smoke-v1.json)
 
 独立 Host 可以同时配置同一领域数据目录，各自使用自己的全局设置和凭据。项目库的独占锁由打开项目的 Host 持有。目录加载会跳过其他 Host 正在使用的项目，其他项目可照常打开。同一个 Host 支持多个 Web 前端同时操作它管理的项目。
 

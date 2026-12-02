@@ -1,0 +1,10 @@
+{
+  "type": "agent",
+  "identity": "software-development.agent-architect-dsh-glm-5-3-flash",
+  "revision": 3,
+  "name": "Software Architect · DeepSeek · GLM 5.3 Flash",
+  "scope": "global",
+  "capability_ref": "software-development.capability-architect-dsh-glm-5-3-flash:2",
+  "role_ref": "software-development.role-architect:2",
+  "data": {}
+}

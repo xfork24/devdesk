@@ -1,0 +1,10 @@
+{
+  "type": "agent",
+  "identity": "software-development.agent-project-manager-dsh-deepseek-flash",
+  "revision": 3,
+  "name": "Project Manager · DeepSeek · DeepSeek Flash",
+  "scope": "global",
+  "capability_ref": "software-development.capability-project-manager-dsh-deepseek-flash:2",
+  "role_ref": "software-development.role-project-manager:2",
+  "data": {}
+}

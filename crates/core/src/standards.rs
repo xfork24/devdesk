@@ -516,6 +516,7 @@ impl Engine {
                     .governance
                     .iter()
                     .filter(|r| r.r#type == "standard" && r.scope.visible_from(&scope))
+                    .filter(|r| catalog.is_listed(r))
                     .filter(|r| p["include_archived"] == true || !archived(r))
                     .map(|r| {
                         let mut value = json!(r);

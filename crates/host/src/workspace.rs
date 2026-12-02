@@ -1808,6 +1808,16 @@ impl Workspace {
             return Ok(result);
         }
         let c = serde_json::from_value(params).map_err(|e| err("invalid_params", e.to_string()))?;
+        if method == "project.configuration.update"
+            && let Some(epoch) = domain_epoch
+        {
+            // The preview overlays the active package on the project directory.
+            // A project created before an upgrade or reset may still lack those sources.
+            let (_, sources) = self.domain_packages()?.configuration_scope(Some(epoch))?;
+            if let Some(sources) = sources {
+                e.adopt_domain_sources(&sources.records)?;
+            }
+        }
         let result = e.execute(method, c)?;
         self.global.publish_project(&e.store.project_metadata()?)?;
         Ok(result)

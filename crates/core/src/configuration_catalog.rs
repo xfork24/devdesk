@@ -225,6 +225,10 @@ impl ConfigurationCatalogSnapshot {
 
     pub fn is_listed(&self, record: &ConfigurationRecord) -> bool {
         !self.automation_sources.contains(&record.id)
+            && !(self.domain_catalog
+                && record
+                    .definition_id
+                    .starts_with(crate::templates::CORE_WORKBENCH_PREFIX))
     }
 
     fn with_historical_sources(mut self, sources: BTreeSet<Id>) -> Self {
@@ -494,11 +498,12 @@ pub fn compose_configuration_catalog(
         })
         .map(|r| r.id.clone())
         .collect();
-    Ok(
+    let mut catalog =
         ConfigurationCatalogSnapshot::new(state, local.revision, local.repository_ready)?
             .with_automation_sources(global.automation_sources.clone())
-            .with_historical_sources(historical_sources),
-    )
+            .with_historical_sources(historical_sources);
+    catalog.domain_catalog = global.domain_catalog;
+    Ok(catalog)
 }
 
 /// Retain records matching `visible` and drop any record that transitively refers to

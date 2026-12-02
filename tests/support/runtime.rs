@@ -193,7 +193,7 @@ pub fn configure_project(e: &Engine, project: &str) {
         }
     };
     let s = e.store.snapshot().unwrap();
-    e.execute("project.configuration.update",Command{command_id:id(),target:Some(project.into()),expected_revision:Some(s.projects.iter().find(|p|p.id==project).unwrap().revision),payload:json!({"workflow_ref":defaults["workflow_ref"],"role_agent_bindings":defaults["role_agent_bindings"],"test_configuration":fixture_test_configuration()})}).unwrap();
+    e.execute("project.configuration.update",Command{command_id:id(),target:Some(project.into()),expected_revision:Some(s.projects.iter().find(|p|p.id==project).unwrap().revision),payload:json!({"workflow_ref":defaults["workflow_ref"],"role_agent_bindings":defaults["role_agent_bindings"],"harness_permission_ref":defaults["harness_permission_ref"],"sandbox_permission_ref":defaults["sandbox_permission_ref"],"test_configuration":fixture_test_configuration()})}).unwrap();
 }
 
 static SOFTWARE_PACKAGE: std::sync::OnceLock<(Vec<ConfigurationRecord>, serde_json::Value)> =
