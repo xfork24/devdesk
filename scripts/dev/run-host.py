@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
-"""Keep a running macOS Host's signed executable independent of later builds."""
-import os
+"""Run macOS Hosts from a fixed, private signed copy for each data directory."""
 from datetime import datetime, timezone
+import filecmp
+import hashlib
 import json
+import os
 from pathlib import Path
 import shutil
 import signal
@@ -27,6 +29,72 @@ def lifecycle(event, **fields):
     )
 
 
+def runtime_directory(arguments):
+    if "--setup" in arguments:
+        identity = f"setup:{Path.cwd()}"
+    else:
+        values = zip(arguments, arguments[1:])
+        data = next((value for name, value in values if name == "--data"), "data")
+        identity = f"data:{Path(data).resolve()}"
+    digest = hashlib.sha256(os.fsencode(identity)).hexdigest()
+    root = Path.home() / "Library/Application Support/DevDesk/runtime"
+    root.mkdir(mode=0o700, parents=True, exist_ok=True)
+    runtime = root / digest
+    runtime.mkdir(mode=0o700, exist_ok=True)
+    if runtime.is_symlink():
+        raise SystemExit("DevDesk Host 运行目录不能是符号链接。")
+    return runtime
+
+
+def verify_signature(executable):
+    subprocess.run(
+        ["/usr/bin/codesign", "--verify", "--strict", str(executable)],
+        check=True,
+    )
+
+
+def publish_executable(binary, runtime):
+    executable = runtime / "devdesk-host"
+    if (not executable.is_symlink() and executable.is_file()
+            and filecmp.cmp(binary, executable, shallow=False)):
+        verify_signature(executable)
+        return executable
+    with tempfile.TemporaryDirectory(prefix=".host-", dir=runtime) as directory:
+        staged = Path(directory) / "devdesk-host"
+        shutil.copy2(binary, staged)
+        staged.chmod(0o700)
+        verify_signature(staged)
+        os.replace(staged, executable)
+    return executable
+
+
+def run_child(executable, arguments):
+    child = subprocess.Popen([str(executable), *arguments])
+    lifecycle(
+        "started",
+        host_pid=child.pid,
+        process_group=os.getpgrp(),
+        session_id=os.getsid(0),
+    )
+
+    def forward(signum, _frame):
+        lifecycle("signal_received", signal=signal.Signals(signum).name)
+        if child.poll() is None:
+            child.send_signal(signum)
+
+    for signum in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+        signal.signal(signum, forward)
+    try:
+        status = child.wait()
+    finally:
+        if child.poll() is None:
+            lifecycle("terminating_child", host_pid=child.pid)
+            child.terminate()
+            child.wait()
+    lifecycle("exited", host_pid=child.pid, returncode=status)
+    return status if status >= 0 else 128 - status
+
+
 def main():
     if len(sys.argv) < 2:
         raise SystemExit("Usage: run-host.py HOST_BINARY [HOST_ARGUMENTS...]")
@@ -34,39 +102,30 @@ def main():
     arguments = sys.argv[2:]
     if sys.platform != "darwin":
         os.execv(binary, [str(binary), *arguments])
-    with tempfile.TemporaryDirectory(prefix="devdesk-host-") as directory:
-        runtime = Path(directory)
-        executable = runtime / "devdesk-host"
-        shutil.copy2(binary, executable)
-        executable.chmod(0o700)
-        subprocess.run(
-            ["/usr/bin/codesign", "--verify", "--strict", str(executable)],
-            check=True,
-        )
-        child = subprocess.Popen([str(executable), *arguments])
-        lifecycle(
-            "started",
-            host_pid=child.pid,
-            process_group=os.getpgrp(),
-            session_id=os.getsid(0),
-        )
+    import fcntl
 
-        def forward(signum, _frame):
-            lifecycle("signal_received", signal=signal.Signals(signum).name)
-            if child.poll() is None:
-                child.send_signal(signum)
+    operation = arguments[0] if arguments else None
+    if (
+        {"--help", "--version", "-V"}.intersection(arguments)
+        or operation in {"capabilities", "sandbox-policy", "storage"}
+    ):
+        with tempfile.TemporaryDirectory(prefix="devdesk-host-") as directory:
+            return run_child(publish_executable(binary, Path(directory)), arguments)
 
-        for signum in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
-            signal.signal(signum, forward)
+    runtime = runtime_directory(arguments)
+    with (runtime / "launcher.lock").open("ab") as lock:
         try:
-            status = child.wait()
-        finally:
-            if child.poll() is None:
-                lifecycle("terminating_child", host_pid=child.pid)
-                child.terminate()
-                child.wait()
-        lifecycle("exited", host_pid=child.pid, returncode=status)
-        return status if status >= 0 else 128 - status
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            if "--authorize-credential" not in arguments:
+                raise SystemExit("此数据目录的 DevDesk Host 已由启动器运行。") from None
+            executable = runtime / "devdesk-host"
+            if not executable.is_file() or executable.is_symlink():
+                raise SystemExit("请等待 DevDesk Host 启动后再授权钥匙串。") from None
+            verify_signature(executable)
+        else:
+            executable = publish_executable(binary, runtime)
+        return run_child(executable, arguments)
 
 
 if __name__ == "__main__":

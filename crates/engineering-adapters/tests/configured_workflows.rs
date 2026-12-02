@@ -9368,6 +9368,20 @@ fn stale_target_refresh_preserves_source_evidence_and_has_a_durable_source_budge
 
 #[test]
 fn child_retry_reconciles_failed_pr_parent_branch_and_preserves_completed_steps() {
+    retry_failed_pr_parent_branch("Open", false);
+}
+
+#[test]
+fn child_retry_reconciles_failed_pr_parent_branch_for_task_source_pr() {
+    retry_failed_pr_parent_branch("OpenSource", false);
+}
+
+#[test]
+fn child_retry_reconciles_failed_pr_parent_branch_without_reopening_a_granted_task_pr() {
+    retry_failed_pr_parent_branch("OpenSource", true);
+}
+
+fn retry_failed_pr_parent_branch(action: &str, pr_granted: bool) {
     use devdesk_core::ports::Git;
 
     struct ParentRef(Mutex<Option<String>>);
@@ -9515,7 +9529,7 @@ fn child_retry_reconciles_failed_pr_parent_branch_and_preserves_completed_steps(
         effect_id.clone(),
         &execution,
         json!({
-            "plan":{"action":{"Delivery":{"Open":{"context":context,"source":"b".repeat(40),
+            "plan":{"action":{"Delivery":{(action):{"context":context,"source":"b".repeat(40),
                 "target":revision,"workspace":id(),"operation":operation,"delivery":child.id,
                 "state":{"resource":{"kind":"governance","id":format!("workflow-delivery:{}",child.id)},"revision":0,"value":null}}}},
                 "basis":[],"changes":[],"head":null,"fence":null,"permit":null}
@@ -9566,15 +9580,29 @@ fn child_retry_reconciles_failed_pr_parent_branch_and_preserves_completed_steps(
             row.content_hash = content_digest(&row.refs, &row.data);
         }
         state.governance.extend([stage.clone(), observation.clone(), effect.clone(), call.clone()]);
+        if pr_granted {
+            state.governance.push(record(
+                "platform_publish_stage",
+                format!("platform-publish-stage:{effect_id}:source-pr"),
+                &effect_id,
+                json!({"status":"granted","parent_effect":effect_id,"issuer":"kernel_platform"}),
+                true,
+            ));
+        }
         Ok(Value::Null)
     }).unwrap();
 
     let retry = || {
+        let (instance, target) = if action == "OpenSource" {
+            (&child.id, &execution)
+        } else {
+            (&root, &parent_execution)
+        };
         command(
             &e,
             "workflow.step.retry",
-            Some(&root),
-            json!({"execution_id":parent_execution}),
+            Some(instance),
+            json!({"execution_id":target}),
         )
     };
     assert_eq!(retry().unwrap()["execution"]["id"], execution);
@@ -9587,6 +9615,19 @@ fn child_retry_reconciles_failed_pr_parent_branch_and_preserves_completed_steps(
     assert_eq!(retry().unwrap()["execution"]["id"], execution);
     e.tick(16).unwrap();
     let queued = e.store.snapshot().unwrap();
+    if pr_granted {
+        let original = instance(&e, &json!(child.id));
+        assert_eq!(original["steps"][1]["id"], execution);
+        assert_eq!(original["steps"][1]["status"], "needs_reconciliation");
+        assert!(
+            queued
+                .governance
+                .iter()
+                .all(|row| row.r#type != "workflow_reconciliation"
+                    || row.data["status"] != "retry_ready")
+        );
+        return;
+    }
     assert!(queued.governance.iter().any(|row| {
         row.r#type == "workflow_reconciliation" && row.data["status"] == "retry_ready"
     }));

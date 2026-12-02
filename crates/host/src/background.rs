@@ -1,5 +1,6 @@
 //! Bounded scheduler workers. This registry deduplicates coordinator stages;
 //! requests and resource commits never acquire it to read or write business data.
+use devdesk_adapters::docker::DAEMON_UNAVAILABLE;
 use devdesk_domain::{Error, Result, configuration_hash, err};
 use serde_json::{Value, json};
 use std::{
@@ -11,7 +12,7 @@ use std::{
     thread::JoinHandle,
 };
 const WORKERS: usize = 8;
-struct ConflictRetry {
+struct StageRetry {
     signature: String,
     attempts: u32,
     first: std::time::Instant,
@@ -76,49 +77,48 @@ pub(super) struct Background {
     pub runnable: AtomicBool,
     maintenance: Mutex<Option<std::time::Instant>>,
     idle_stages: Mutex<BTreeMap<String, (u64, std::time::Instant)>>,
-    conflicts: Mutex<BTreeMap<String, ConflictRetry>>,
+    stage_retries: Mutex<BTreeMap<String, StageRetry>>,
+    docker_wait_notice: Mutex<Option<std::time::Instant>>,
 }
 impl Background {
-    pub(super) fn clear_conflict(&self, key: &str) -> Result<()> {
-        self.conflicts
+    pub(super) fn clear_stage_retry(&self, key: &str) -> Result<()> {
+        self.stage_retries
             .lock()
             .map_err(|e| err("scheduler", e.to_string()))?
             .remove(key);
         Ok(())
     }
-    pub(super) fn retry_conflict(&self, key: &str, error: &Error) -> Result<Option<Error>> {
+    pub(super) fn retry_stage(&self, key: &str, error: &Error) -> Result<Option<Error>> {
         // Re-read on the next scheduling attempt. Never label this as an idle
         // successful stage or reuse its old task/view/command with a new identity.
         self.idle_stages
             .lock()
             .map_err(|e| err("scheduler", e.to_string()))?
             .remove(key);
-        let mut conflicts = self
-            .conflicts
+        let mut retries = self
+            .stage_retries
             .lock()
             .map_err(|e| err("scheduler", e.to_string()))?;
         let signature = configuration_hash(&json!(error));
         let now = std::time::Instant::now();
-        if conflicts.len() >= 128
-            && !conflicts.contains_key(key)
-            && let Some(oldest) = conflicts
+        if retries.len() >= 128
+            && !retries.contains_key(key)
+            && let Some(oldest) = retries
                 .iter()
                 .min_by_key(|(_, state)| state.first)
                 .map(|(key, _)| key.clone())
         {
-            conflicts.remove(&oldest);
+            retries.remove(&oldest);
         }
-        let state = conflicts
-            .entry(key.into())
-            .or_insert_with(|| ConflictRetry {
-                signature: signature.clone(),
-                attempts: 0,
-                first: now,
-                next: now,
-                reported: None,
-            });
+        let state = retries.entry(key.into()).or_insert_with(|| StageRetry {
+            signature: signature.clone(),
+            attempts: 0,
+            first: now,
+            next: now,
+            reported: None,
+        });
         if state.signature != signature {
-            *state = ConflictRetry {
+            *state = StageRetry {
                 signature,
                 attempts: 0,
                 first: now,
@@ -127,6 +127,20 @@ impl Background {
             };
         }
         state.attempts = state.attempts.saturating_add(1);
+        if error.code == DAEMON_UNAVAILABLE {
+            state.next = now + std::time::Duration::from_secs(2);
+            let mut reported = self
+                .docker_wait_notice
+                .lock()
+                .map_err(|e| err("scheduler", e.to_string()))?;
+            if reported
+                .is_none_or(|last| now.duration_since(last) >= std::time::Duration::from_secs(30))
+            {
+                *reported = Some(now);
+                eprintln!("DevDesk: {} Docker 恢复后会自动重试。", error.message);
+            }
+            return Ok(None);
+        }
         state.next =
             now + std::time::Duration::from_millis((25u64 << state.attempts.min(6)).min(1000));
         if state.attempts >= 8
@@ -137,7 +151,7 @@ impl Background {
         {
             state.reported = Some(now);
             return Ok(Some(err("scheduler_retry_stalled", "调度阶段持续遇到相同冲突，自动重试未取得进展")
-                .with_context("Background::retry_conflict", json!({"attempts":state.attempts,"elapsed_ms":state.first.elapsed().as_millis(),"retry_scheduled":true,"last_error":error}))));
+                .with_context("Background::retry_stage", json!({"attempts":state.attempts,"elapsed_ms":state.first.elapsed().as_millis(),"retry_scheduled":true,"last_error":error}))));
         }
         Ok(None)
     }
@@ -156,18 +170,15 @@ impl Background {
                 )
             });
             let error = match result {
-                Err(error) if error.retryable_conflict() => {
+                Err(error) if error.retryable_conflict() || error.code == DAEMON_UNAVAILABLE => {
                     if stopping {
                         None
                     } else {
-                        self.retry_conflict(&key, &error)?
+                        self.retry_stage(&key, &error)?
                     }
                 }
                 other => {
-                    self.conflicts
-                        .lock()
-                        .map_err(|e| err("scheduler", e.to_string()))?
-                        .remove(&key);
+                    self.clear_stage_retry(&key)?;
                     other.err()
                 }
             };
@@ -282,7 +293,7 @@ impl Background {
             .lock()
             .map_err(|e| err("scheduler", e.to_string()))?;
         if self
-            .conflicts
+            .stage_retries
             .lock()
             .map_err(|e| err("scheduler", e.to_string()))?
             .get(&key)
@@ -306,7 +317,7 @@ impl Background {
                     eprintln!("{}", serde_json::json!({"type":"performance","context":"scheduler_stage","stage":stage,"success":result.is_ok(),"measurement":trace.finish()}));
                 }
                 result.map_err(|error| {
-                    if error.retryable_conflict() { error } else {
+                    if error.retryable_conflict() || error.code == DAEMON_UNAVAILABLE { error } else {
                         error.with_context("scheduler worker", json!({"project_id":work_project,"stage":stage_name(&stage),"stage_key":stage,"boundary_backtrace":std::backtrace::Backtrace::force_capture().to_string()}))
                     }
                 })
@@ -407,7 +418,7 @@ mod recovery_tests {
                 .unwrap()
         );
         background
-            .conflicts
+            .stage_retries
             .lock()
             .unwrap()
             .get_mut(key)
@@ -424,7 +435,60 @@ mod recovery_tests {
         wait_finished(&background);
         background.poll().unwrap();
         assert_eq!(attempts.load(Ordering::SeqCst), 1);
-        assert!(!background.conflicts.lock().unwrap().contains_key(key));
+        assert!(!background.stage_retries.lock().unwrap().contains_key(key));
+    }
+    #[test]
+    fn unavailable_docker_defers_only_its_stage_and_recovers_when_it_returns() {
+        let background = Background::default();
+        let key = "project:stage:0";
+        let fail = || {
+            Err(err(
+                DAEMON_UNAVAILABLE,
+                devdesk_adapters::docker::DAEMON_UNAVAILABLE_MESSAGE,
+            ))
+        };
+        background
+            .spawn(key.into(), "project".into(), None, fail)
+            .unwrap();
+        wait_finished(&background);
+        background.poll().unwrap();
+        let reported = *background.docker_wait_notice.lock().unwrap();
+        assert!(reported.is_some());
+        background
+            .retry_stage("another:stage:0", &fail().unwrap_err())
+            .unwrap();
+        assert_eq!(*background.docker_wait_notice.lock().unwrap(), reported);
+        assert!(
+            !background
+                .spawn(key.into(), "project".into(), None, fail)
+                .unwrap()
+        );
+        assert!(
+            background
+                .spawn("project:stage:1".into(), "project".into(), None, || Ok(()))
+                .unwrap()
+        );
+        wait_finished(&background);
+        background.poll().unwrap();
+
+        for work in [fail as fn() -> Result<()>, || Ok(())] {
+            background
+                .stage_retries
+                .lock()
+                .unwrap()
+                .get_mut(key)
+                .unwrap()
+                .next = std::time::Instant::now();
+            assert!(
+                background
+                    .spawn(key.into(), "project".into(), None, work)
+                    .unwrap()
+            );
+            wait_finished(&background);
+            background.poll().unwrap();
+            assert_eq!(*background.docker_wait_notice.lock().unwrap(), reported);
+        }
+        assert!(!background.stage_retries.lock().unwrap().contains_key(key));
     }
     #[test]
     fn real_errors_and_panic_payloads_are_all_retained_alongside_normal_conflicts() {
@@ -476,16 +540,16 @@ mod recovery_tests {
         let key = "stalled:stage:7";
         let original = err("revision_conflict", "unchanged stale selection");
         for _ in 0..7 {
-            assert!(background.retry_conflict(key, &original).unwrap().is_none());
+            assert!(background.retry_stage(key, &original).unwrap().is_none());
         }
         background
-            .conflicts
+            .stage_retries
             .lock()
             .unwrap()
             .get_mut(key)
             .unwrap()
             .first -= std::time::Duration::from_secs(6);
-        let failure = background.retry_conflict(key, &original).unwrap().unwrap();
+        let failure = background.retry_stage(key, &original).unwrap().unwrap();
         assert_eq!(failure.code, "scheduler_retry_stalled");
         assert_eq!(failure.context[0].details["retry_scheduled"], true);
         assert_eq!(
@@ -493,12 +557,12 @@ mod recovery_tests {
             "revision_conflict"
         );
         assert!(
-            background.retry_conflict(key, &original).unwrap().is_none(),
+            background.retry_stage(key, &original).unwrap().is_none(),
             "repeated diagnostics must be rate-limited"
         );
         let fresh = original.with_context("changed step", json!({"actual_revision":2}));
-        assert!(background.retry_conflict(key, &fresh).unwrap().is_none());
-        assert_eq!(background.conflicts.lock().unwrap()[key].attempts, 1);
+        assert!(background.retry_stage(key, &fresh).unwrap().is_none());
+        assert_eq!(background.stage_retries.lock().unwrap()[key].attempts, 1);
     }
     #[test]
     fn an_unknown_effect_is_not_suppressed_as_contention() {
@@ -514,6 +578,6 @@ mod recovery_tests {
             error.context[0].details["failures"][0]["error"]["execution_failure"]["effect"],
             "unknown"
         );
-        assert!(background.conflicts.lock().unwrap().is_empty());
+        assert!(background.stage_retries.lock().unwrap().is_empty());
     }
 }

@@ -10,21 +10,23 @@ import tempfile
 import time
 import unittest
 
+LAUNCHER = Path(__file__).resolve().parents[2] / "scripts/dev/run-host.py"
+WRAPPER = """
+from pathlib import Path
+import runpy, subprocess, sys
+from unittest.mock import patch
+launcher, home, worker, *arguments = sys.argv[1:]
+sys.argv = [launcher, worker, *arguments]
+with patch('pathlib.Path.home', return_value=Path(home)), patch('subprocess.run', return_value=subprocess.CompletedProcess([], 0)):
+    runpy.run_path(launcher, run_name='__main__')
+"""
+
 
 @unittest.skipUnless(sys.platform == "darwin", "macOS launcher owns the signed child")
 class LauncherLifecycle(unittest.TestCase):
     def test_detached_launcher_records_and_forwards_termination(self):
-        launcher = Path(__file__).resolve().parents[2] / "scripts/dev/run-host.py"
         # Only code-signature validation is replaced. Popen, signal forwarding,
-        # temporary copies, process ownership and waits run through production code.
-        wrapper = """
-import runpy, subprocess, sys
-from unittest.mock import patch
-launcher, worker = sys.argv[1:]
-sys.argv = [launcher, worker]
-with patch('subprocess.run', return_value=subprocess.CompletedProcess([], 0)):
-    runpy.run_path(launcher, run_name='__main__')
-"""
+        # process ownership and waits run through production code in a private home.
         for signum in (signal.SIGTERM, signal.SIGHUP):
             with self.subTest(signal=signum.name), tempfile.TemporaryDirectory() as directory:
                 root = Path(directory)
@@ -39,7 +41,8 @@ with patch('subprocess.run', return_value=subprocess.CompletedProcess([], 0)):
                 output = root / "launcher.log"
                 with output.open("w") as log:
                     process = subprocess.Popen(
-                        [sys.executable, "-c", wrapper, str(launcher), str(worker)],
+                        [sys.executable, "-c", WRAPPER, str(LAUNCHER), str(root), str(worker),
+                         "--data", str(root / "data")],
                         stdin=subprocess.DEVNULL,
                         stdout=log,
                         stderr=subprocess.STDOUT,
@@ -67,6 +70,71 @@ with patch('subprocess.run', return_value=subprocess.CompletedProcess([], 0)):
                 self.assertEqual(exit_event["host_pid"], start["host_pid"])
                 with self.assertRaises(ProcessLookupError):
                     os.kill(start["host_pid"], 0)
+
+    def test_preserves_authorized_path_across_rebuilds(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            binary = root / "worker"
+            base = [sys.executable, "-c", WRAPPER, str(LAUNCHER), str(root), str(binary)]
+            binary.write_text(
+                "#!" + sys.executable + "\n"
+                "import sys, time\n"
+                "print(sys.argv[0], flush=True)\n"
+                "if '--authorize-credential' not in sys.argv: time.sleep(30)\n"
+            )
+            binary.chmod(0o700)
+            output = root / "launcher.log"
+            with output.open("w") as log:
+                process = subprocess.Popen(
+                    [*base, "--data", "./data"], cwd=root, stdin=subprocess.DEVNULL,
+                    stdout=log, stderr=subprocess.STDOUT, start_new_session=True,
+                )
+                try:
+                    deadline = time.monotonic() + 5
+                    while not (paths := [
+                        line for line in output.read_text().splitlines() if line.startswith("/")
+                    ]):
+                        self.assertIsNone(process.poll(), output.read_text())
+                        self.assertLess(time.monotonic(), deadline, output.read_text())
+                        time.sleep(0.01)
+                    executable = Path(paths[0])
+                    original = executable.read_bytes()
+                    binary.write_text(
+                        "#!" + sys.executable + "\n"
+                        "import sys\n"
+                        "print(sys.argv[0], flush=True)\n"
+                        "print('rebuilt-host', flush=True)\n"
+                    )
+                    duplicate = subprocess.run(
+                        [*base, "--data", str(root / "data")], cwd=root, capture_output=True,
+                        text=True, timeout=5,
+                    )
+                    self.assertNotEqual(duplicate.returncode, 0)
+                    self.assertIn("已由启动器运行", duplicate.stderr)
+                    self.assertEqual(executable.read_bytes(), original)
+                    authorization = subprocess.run(
+                        [*base, "--data", str(root / "data"), "--authorize-credential", "github"],
+                        cwd=root, capture_output=True, text=True, timeout=5, check=True,
+                    )
+                    self.assertEqual(authorization.stdout.strip(), str(executable))
+                    version = subprocess.run(
+                        [*base, "--data", str(root / "data"), "--version"],
+                        cwd=root, capture_output=True, text=True, timeout=5, check=True,
+                    )
+                    self.assertIn("rebuilt-host", version.stdout)
+                    self.assertEqual(executable.read_bytes(), original)
+                    process.send_signal(signal.SIGTERM)
+                    self.assertEqual(process.wait(timeout=5), 128 + signal.SIGTERM)
+                finally:
+                    if process.poll() is None:
+                        os.killpg(process.pid, signal.SIGKILL)
+                        process.wait(timeout=5)
+            rebuilt = subprocess.run(
+                [*base, "--data", str(root / "data")], cwd=root,
+                capture_output=True, text=True, timeout=5, check=True,
+            )
+            self.assertEqual(rebuilt.stdout.splitlines(), [str(executable), "rebuilt-host"])
+            self.assertEqual(executable.read_bytes(), binary.read_bytes())
 
 
 if __name__ == "__main__":

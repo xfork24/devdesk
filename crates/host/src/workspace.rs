@@ -1876,7 +1876,7 @@ impl Workspace {
         let mut failures = vec![];
         let mut report = |project: Option<&str>, operation: &str, error: Error| {
             let error = if error.retryable_conflict() {
-                match self.background.retry_conflict(
+                match self.background.retry_stage(
                     &format!("{}:{operation}", project.unwrap_or("global")),
                     &error,
                 ) {
@@ -1892,7 +1892,7 @@ impl Workspace {
         };
         let resolved = |project: Option<&str>, operation: &str| {
             self.background
-                .clear_conflict(&format!("{}:{operation}", project.unwrap_or("global")))
+                .clear_stage_retry(&format!("{}:{operation}", project.unwrap_or("global")))
         };
         if let Err(error) = completed {
             report(None, "collect_background", error);

@@ -132,6 +132,7 @@ sudo ./devdesk-host sandbox-policy --install
 | 症状 | 优先检查 |
 |---|---|
 | 数据集被占用 | 是否已有 Host 使用相同目录，避免并行启动 |
+| Host 提示等待 Docker | 启动 Docker Desktop 或 Docker 服务。Host 会自动复查原容器，Docker 恢复后继续调度 |
 | 安装或容器启动失败 | Docker 是否运行、挂载是否允许、镜像及权限策略是否可用 |
 | ZCode 首次准备超时 | 检查 Docker 磁盘、源码和依赖访问、原准备状态。核对原操作后用同一配方重试，可复用已有构建缓存 |
 | 模型连接失败 | 所选配置版本、系统凭据授权、容器网络及服务地址 |

@@ -20,6 +20,7 @@ fn proved_unapplied_delivery(action: &PlatformAction, error: &Error) -> bool {
         (action.as_ref(), error.code.as_str()),
         (DeliveryAction::Merge { .. }, "stale_target")
             | (DeliveryAction::Open { .. }, "obsolete_protection_preflight" | DELIVERY_PARENT_REF_NOT_APPLIED)
+            | (DeliveryAction::OpenSource { projection: None, .. }, DELIVERY_PARENT_REF_NOT_APPLIED)
             | (DeliveryAction::OpenSource { projection: Some(_), .. }, PROJECTION_PREFLIGHT_NOT_APPLIED | PROJECTION_REF_NOT_APPLIED)
     )) && error.execution_failure.as_ref().is_some_and(|failure| {
         failure.kind == ExecutionFailureKind::Technical

@@ -14,11 +14,15 @@
 
 已有证书可用 `DEVDESK_CODESIGN_IDENTITY` 指定。保持同一个签名身份，macOS 才能按代码签名要求识别后续构建。发布包会核对签名及 Host 标识。开发期间可以用 `scripts/dev/run-host.py` 运行稳定的签名副本。直接运行 `target/release/devdesk-host` 时，重新构建前应结束旧进程。
 
+正常重编译时，保留签名证书、`dev.devdesk.host` 标识和同一数据目录。二进制 SHA 可以变化，macOS 可按相同的签名要求识别新构建。开发启动器也会按数据目录在 `~/Library/Application Support/DevDesk/runtime/` 下复用固定的私有运行路径，以便兼容记录了应用路径的旧访问控制。启动器锁定该运行路径，先验证新副本的签名再原子替换。用 `codesign -d -r- target/debug/devdesk-host` 查看指定签名要求。直接使用 `cargo build` 时，运行前用 `scripts/platform/macos/sign-macos.sh target/debug/devdesk-host` 签回原身份。
+
 ## 为旧凭据授权
 
 升级后如果钥匙串仍信任旧助手，首次访问该条目时需要用户确认新的签名 Host。模型的 API Key 可在服务商设置中点击钥匙串授权。后台读取遇到未授权条目时返回认证错误。
 
-GitHub 连接提示需要钥匙串授权时，可在设置中点击「授权钥匙串」。授权由正在运行的 Host 发起，返回结果包含授权后的连接检查。在终端也可以为所选数据集的 GitHub Token 发起授权。
+GitHub 连接提示需要钥匙串授权时，可在设置中点击「授权钥匙串」。授权由正在运行的 Host 发起，返回结果包含授权后的连接检查。要持久授权，请在 macOS 弹窗选择「始终允许」。「仅允许一次」等临时授权需要再次确认。首次切换到固定运行路径、使用新证书或签名标识、钥匙串撤销原条目授权，或从旧凭据助手迁移时，可能需要重新授权。钥匙串锁定时先解锁。更换数据目录会使用不同的凭据条目，需要为该数据集配置凭据。
+
+从发布包直接运行的 Host 也可以在终端授权。源码开发使用 Web 设置，或在同样的命令前加上 `python3 scripts/dev/run-host.py`，使授权对应当前数据目录的固定运行副本。
 
 ```bash
 ./devdesk-host --data "/完整路径/DevDesk 数据" --authorize-credential github

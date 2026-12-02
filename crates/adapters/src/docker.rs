@@ -3,6 +3,10 @@ use super::*;
 use crate::process::{Output, capture, capture_split};
 use std::time::Duration;
 
+pub const DAEMON_UNAVAILABLE: &str = "docker_daemon_unavailable";
+pub const DAEMON_UNAVAILABLE_MESSAGE: &str =
+    "无法连接 Docker。请确认 Docker Desktop 或 Docker 服务已启动。";
+
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ContainerPurpose {
@@ -451,7 +455,9 @@ impl DockerSandbox {
                 "--format".into(),
                 "{{.ServerVersion}}".into(),
             ])?;
-            require(info.code == 0, "Docker daemon 不可用；不能确定容器状态")?;
+            if info.code != 0 {
+                return Err(err(DAEMON_UNAVAILABLE, DAEMON_UNAVAILABLE_MESSAGE));
+            }
             let ls = self.call(vec![
                 "container".into(),
                 "ls".into(),

@@ -35,7 +35,7 @@ fn validate(service: &str, account: &str) -> Result<()> {
     if !available() {
         return Err(err(
             "credential_store_unavailable",
-            "钥匙串需要以证书签名的 DevDesk Host，请使用签名后的发行版",
+            "钥匙串需要证书签名的 DevDesk Host，请使用已签名的构建或发行版",
         ));
     }
     let valid_service = service.strip_prefix("devdesk.").is_some_and(|suffix| {
@@ -74,9 +74,17 @@ fn validate(service: &str, account: &str) -> Result<()> {
 
 fn keychain_error(error: KeychainError) -> Error {
     match error.code() {
-        -25308 | -25293 | -128 => err(
+        -25308 => err(
             "authentication_required",
-            "钥匙串尚未授权此 Host，请解锁钥匙串并显式授权",
+            "访问钥匙串需要确认。请解锁登录钥匙串，并在授权弹窗中选择「始终允许」以保留对当前签名身份的授权",
+        ),
+        -25293 => err(
+            "authentication_required",
+            "钥匙串认证未通过，请解锁登录钥匙串后重试",
+        ),
+        -128 => err(
+            "authentication_required",
+            "已取消钥匙串授权，可以重新打开授权弹窗",
         ),
         ITEM_NOT_FOUND => err("credentials_required", "钥匙串中没有此凭据"),
         code => err("credential_store", format!("钥匙串操作失败（{code}）")),

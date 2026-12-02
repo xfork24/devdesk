@@ -1118,12 +1118,19 @@ impl Engine {
         effect: &ConfigurationRecord,
         action: &DeliveryAction,
     ) -> Result<Option<ReadSet>> {
-        let DeliveryAction::Open {
+        let (DeliveryAction::Open {
             context,
             target,
             operation: delivery_operation,
             ..
-        } = action
+        }
+        | DeliveryAction::OpenSource {
+            context,
+            target,
+            operation: delivery_operation,
+            projection: None,
+            ..
+        }) = action
         else {
             return Ok(None);
         };
@@ -1139,6 +1146,7 @@ impl Engine {
             "candidate",
             "candidate-ref",
             "pr",
+            "source-pr",
         ]
         .map(|name| {
             ResourceKey::new(
@@ -1218,6 +1226,50 @@ impl Engine {
         let stage = |name: &str, action: PublishAction| {
             self.platform_publish_stage(effect, name, action, inspect)
         };
+        let publish_parent =
+            |context: &RepositoryContext, op: &str, target: &str| -> Result<bool> {
+                if context.target.owner == context.project {
+                    return Ok(true);
+                }
+                let not_applied = || {
+                    err(
+                        DELIVERY_PARENT_REF_NOT_APPLIED,
+                        "父分支发布失败，候选和 PR 尚未开始，可按原提交重试 PR 步骤",
+                    )
+                    .technical_not_applied()
+                };
+                if inspect
+                    && self
+                        .unapplied_delivery_parent_ref(effect, action)?
+                        .is_some()
+                {
+                    return Err(not_applied());
+                }
+                let id =
+                    crate::material_commands::stable_object_id(self.store.as_ref(), op, "base")?;
+                let operation = operation(
+                    &id,
+                    context,
+                    RepositoryAction::PublishRef {
+                        merge: op.into(),
+                        context: context.clone(),
+                        branch: context.target.branch.clone(),
+                        revision: target.into(),
+                        expected: None,
+                        stage: PublishStage::DeliveryBase,
+                    },
+                );
+                let result = stage("parent-ref", PublishAction::Repository(Box::new(operation)));
+                if result.is_err()
+                    && !inspect
+                    && self
+                        .unapplied_delivery_parent_ref(effect, action)
+                        .is_ok_and(|proof| proof.is_some())
+                {
+                    return Err(not_applied());
+                }
+                Ok(result?.is_some())
+            };
         match action {
             DeliveryAction::Target {
                 context,
@@ -1294,53 +1346,8 @@ impl Engine {
             } => {
                 // New parent branches may not have a remote ref yet. Mainline
                 // refs are never created or advanced by this action.
-                if context.target.owner != context.project {
-                    let parent_not_applied = || {
-                        err(
-                            DELIVERY_PARENT_REF_NOT_APPLIED,
-                            "父分支发布失败，候选和 PR 尚未开始，可按原提交重试 PR 步骤",
-                        )
-                        .technical_not_applied()
-                    };
-                    if inspect
-                        && self
-                            .unapplied_delivery_parent_ref(effect, action)?
-                            .is_some()
-                    {
-                        return Err(parent_not_applied());
-                    }
-                    let id = crate::material_commands::stable_object_id(
-                        self.store.as_ref(),
-                        op,
-                        "base",
-                    )?;
-                    let operation = operation(
-                        &id,
-                        context,
-                        RepositoryAction::PublishRef {
-                            merge: op.clone(),
-                            context: context.clone(),
-                            branch: context.target.branch.clone(),
-                            revision: target.clone(),
-                            expected: None,
-                            stage: PublishStage::DeliveryBase,
-                        },
-                    );
-                    match stage("parent-ref", PublishAction::Repository(Box::new(operation))) {
-                        Err(_)
-                            if !inspect
-                                && self
-                                    .unapplied_delivery_parent_ref(effect, action)
-                                    .is_ok_and(|proof| proof.is_some()) =>
-                        {
-                            return Err(parent_not_applied());
-                        }
-                        result => {
-                            if result?.is_none() {
-                                return Ok(None);
-                            }
-                        }
-                    }
+                if !publish_parent(context, op, target)? {
+                    return Ok(None);
                 }
                 if stage(
                     "protection",
@@ -1474,27 +1481,8 @@ impl Engine {
                 if projection.is_some() {
                     return self.drive_delivery_projection(effect, action, inspect);
                 }
-                if context.target.owner != context.project {
-                    let id = crate::material_commands::stable_object_id(
-                        self.store.as_ref(),
-                        op,
-                        "base",
-                    )?;
-                    let action = operation(
-                        &id,
-                        context,
-                        RepositoryAction::PublishRef {
-                            merge: op.clone(),
-                            context: context.clone(),
-                            branch: context.target.branch.clone(),
-                            revision: target.clone(),
-                            expected: None,
-                            stage: PublishStage::DeliveryBase,
-                        },
-                    );
-                    if stage("parent-ref", PublishAction::Repository(Box::new(action)))?.is_none() {
-                        return Ok(None);
-                    }
+                if !publish_parent(context, op, target)? {
+                    return Ok(None);
                 }
                 let previous = state
                     .value
