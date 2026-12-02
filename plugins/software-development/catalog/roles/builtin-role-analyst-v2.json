@@ -1,0 +1,10 @@
+{
+  "type": "role",
+  "identity": "software-development.role-analyst",
+  "revision": 2,
+  "name": "Requirements Analyst",
+  "scope": "global",
+  "data": {
+    "instructions_file": "analyst.md"
+  }
+}

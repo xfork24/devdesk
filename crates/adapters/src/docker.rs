@@ -7,6 +7,26 @@ pub const DAEMON_UNAVAILABLE: &str = "docker_daemon_unavailable";
 pub const DAEMON_UNAVAILABLE_MESSAGE: &str =
     "无法连接 Docker。请确认 Docker Desktop 或 Docker 服务已启动。";
 
+pub(crate) fn daemon_info(format: &str, timeout: Duration) -> Result<Output> {
+    let unavailable = || err(DAEMON_UNAVAILABLE, DAEMON_UNAVAILABLE_MESSAGE);
+    let output = capture(
+        "docker",
+        &["info".into(), "--format".into(), format.into()],
+        timeout,
+    )
+    .map_err(|error| {
+        if error.code == "needs_reconciliation" {
+            unavailable()
+        } else {
+            error
+        }
+    })?;
+    if output.code != 0 {
+        return Err(unavailable());
+    }
+    Ok(output)
+}
+
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ContainerPurpose {

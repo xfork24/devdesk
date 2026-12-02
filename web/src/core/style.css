@@ -1626,6 +1626,10 @@ pre {
   flex: none;
 }
 
+.domain-package-force {
+  display: inline-flex;
+}
+
 .extension-navigation:not(:empty) {
   margin-top: 20px;
 }

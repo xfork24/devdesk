@@ -121,13 +121,12 @@ pub(super) fn snapshot(store: &SqliteStore, usage_ref: Option<&str>) -> Result<E
                     )
             }),
         )?;
-        if let Some(reference) = usage_ref {
-            state.governance.retain(|record| {
-                !matches!(
-                    record.r#type.as_str(),
-                    "project_configuration" | "work_configuration"
-                ) || record.data["standard_ref"] != reference
-            });
+        if usage_ref.is_some() {
+            let restored_ids: std::collections::BTreeSet<_> =
+                selected.iter().map(|record| record.id.as_str()).collect();
+            state
+                .governance
+                .retain(|record| !restored_ids.contains(record.id.as_str()));
         }
         state.governance.extend(selected);
         state.refresh_configuration_views()?;

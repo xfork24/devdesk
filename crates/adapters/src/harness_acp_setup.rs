@@ -1,5 +1,6 @@
 //! Provider-specific model and policy inputs for the shared ACP client.
 use super::*;
+use base64::Engine as _;
 use std::time::Duration;
 
 pub(super) struct Setup {
@@ -146,9 +147,17 @@ pub(super) fn prepare(
         .ok_or_else(|| err("policy_not_enforced", "ACP 需要冻结权限"))?;
     permissions::validate_execution_permissions(permissions, provider)?;
     let tools = pi::tool_definitions(binding)?;
+    let mcode_bridge_tools = (provider == HarnessProvider::Mcode).then(|| {
+        tools
+            .iter()
+            .filter_map(|tool| tool["name"].as_str())
+            .map(|name| format!("mcp__devdesk__{name}"))
+            .collect::<Vec<_>>()
+    });
     let (bridge, url, token) = bridge::Bridge::start(
         bridge::listen_address()?,
         tools,
+        provider,
         wakeup,
         Duration::from_secs(110),
     )?;
@@ -202,7 +211,14 @@ pub(super) fn prepare(
             let home = state.join("mcode");
             private_dir(&home)?;
             let path = meta.join("acp-hooks.json");
-            write_private(&path, br#"{"enabled":true,"hooks":{"PreToolUse":[{"hooks":[{"type":"command","command":"node /run/devdesk/tool-policy.mjs"}]}]}}"#)?;
+            let tools = base64::engine::general_purpose::STANDARD.encode(
+                serde_json::to_vec(&mcode_bridge_tools.unwrap_or_default()).map_err(storage)?,
+            );
+            // The hook command and roster are mounted read-only with the profile.
+            let script =
+                include_str!("../runtime/mcode-tool-transport.mjs").replace('\'', "'\"'\"'");
+            let hook = format!("node --input-type=module -e '{script}' {tools}");
+            write_private(&path, &serde_json::to_vec(&json!({"enabled":true,"hooks":{"PreToolUse":[{"hooks":[{"type":"command","command":hook}]}]}})).map_err(storage)?)?;
             profile = Some(path);
             profile_target = Some("/state/mcode/hooks.json".into());
             servers.push(json!({"name":"devdesk","type":"http","url":url,

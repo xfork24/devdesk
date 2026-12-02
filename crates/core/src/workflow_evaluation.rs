@@ -36,7 +36,7 @@ fn awaiting_project_regression_check(
         })
 }
 
-fn project_regression_environment_failure(
+fn project_regression_failure(
     call: &ConfigurationRecord,
     execution: &StepExecution,
     receipt: &Value,
@@ -52,20 +52,34 @@ fn project_regression_environment_failure(
         || receipt["operation_id"] != call.id
         || receipt["candidate"] != candidate
         || receipt["status"] != "failed"
-        || receipt["failure_type"] != "environment"
         || receipt["origin"] != "external"
         || receipt["writer_revoked"] != true
         || receipt["expected_failure"] != false
-        || receipt["assertion_failed"] != false
         || !receipt["exit_code"].as_i64().is_some_and(|code| code != 0)
     {
         return None;
     }
+    let (code, message, kind) = match (
+        receipt["failure_type"].as_str(),
+        receipt["assertion_failed"].as_bool(),
+    ) {
+        (Some("environment"), Some(false)) => (
+            "project_regression_environment",
+            "项目回归测试环境失败；原报告已保留。修复运行环境后可按原额度重试。",
+            ExecutionFailureKind::Technical,
+        ),
+        (Some("assertion"), Some(true)) => (
+            "project_regression_assertion",
+            "项目回归测试断言失败；原报告已保留。核对原因后可按原额度复测同一候选。",
+            ExecutionFailureKind::Business,
+        ),
+        _ => return None,
+    };
     Some(WorkflowFailure {
-        code: "project_regression_environment".into(),
-        message: "项目回归测试环境失败；原报告已保留。修复运行环境后可按原额度重试。".into(),
+        code: code.into(),
+        message: message.into(),
         source_ref: call.id.clone(),
-        kind: ExecutionFailureKind::Technical,
+        kind,
         effect: ExecutionFailureEffect::NotApplied,
     })
 }
@@ -132,9 +146,14 @@ impl Engine {
         {
             return Ok(());
         }
+        let observation = if project_regression {
+            "workflow-regression-observe-v2"
+        } else {
+            "workflow-observe"
+        };
         let command = Command {
             command_id: format!(
-                "workflow-observe:{}:{}:{}",
+                "{observation}:{}:{}:{}",
                 execution.id, resources.step.revision, root.header.revision
             ),
             target: Some(root.record.id.clone()),
@@ -222,7 +241,7 @@ impl Engine {
             if call.data["receipt"]["status"] != "failed" {
                 return Ok(());
             }
-            let checked_id = format!("workflow-regression-observed:{}:{call_id}", execution.id);
+            let checked_id = format!("workflow-regression-observed-v2:{}:{call_id}", execution.id);
             if one(self.store.as_ref(), "governance", &checked_id)?
                 .value
                 .is_some()
@@ -231,7 +250,7 @@ impl Engine {
             }
             commit.witness([version(&selected)])?;
             let receipt = &call.data["receipt"];
-            let mut failure = project_regression_environment_failure(&call, execution, receipt);
+            let mut failure = project_regression_failure(&call, execution, receipt);
             if failure.is_some() {
                 let mut sealed = false;
                 for id in execution.outputs.values() {
@@ -274,7 +293,7 @@ impl Engine {
                 commit.insert_record(&checked)?;
             }
             let fingerprint = configuration_hash(&(
-                "workflow-regression-observation/v1",
+                "workflow-regression-observation/v2",
                 &command,
                 &commit.reads,
             ));
@@ -556,9 +575,8 @@ impl Engine {
                                         )?;
                                         receipt.structured_content.unwrap_or(json!(receipt.content))
                                     };
-                                    let regression_failure = project_regression_environment_failure(
-                                        &call, execution, &receipt,
-                                    );
+                                    let regression_failure =
+                                        project_regression_failure(&call, execution, &receipt);
                                     let outputs = crate::configured_runtime::mapped_tool_outputs(
                                         step, &receipt,
                                     )?;

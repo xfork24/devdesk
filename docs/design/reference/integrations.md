@@ -10,14 +10,14 @@
 | DeepSeek Harness（DSH） | 受管 SDK 会话，请求和回执通过会话协议 | DeepSeek 原生、智谱、MiniMax、Ollama。支持根经理编排 |
 | Pi | 受管 RPC 会话，通过私有扩展的对话消息调用宿主工具 | DeepSeek、智谱、MiniMax、Ollama |
 | OpenCode | 受管 ACP v1，会话工具通过宿主 MCP 桥调用 | DeepSeek、智谱、MiniMax、Ollama |
-| mcode | 受管 ACP v1，会话工具通过宿主 MCP 桥调用 | DeepSeek、智谱、MiniMax、Ollama |
-| ZCode | ZCode app-server，经内置桥转换至公共 ACP 适配，工具走宿主 MCP 桥 | MiniMax M Plan API key。Host 提供固定官方源码的本地 Docker 构建配方 |
+| MiniMax Code | 受管 ACP v1，会话工具通过宿主 MCP 桥调用 | MiniMax M Plan API key |
+| ZCode | ZCode app-server，经内置桥转换至公共 ACP 适配，工具走宿主 MCP 桥 | 智谱官方编程订阅。Host 提供固定官方源码的本地 Docker 构建配方 |
 
-DSH、Pi、OpenCode、mcode 和 ZCode 支持普通角色讨论及有授权的工作流步骤。OpenCode、mcode、ZCode 的宿主 MCP 桥要求本地 Docker daemon。Pi 使用受管扩展，关闭对仓库扩展、原生 MCP 与项目上下文的自动发现。具体驱动能力和工具边界见[运行协议](../agent-runtime.md#host-与容器怎样交换消息)。
+六种受管 Harness 均支持根经理编排、角色讨论及有授权的工作流步骤。OpenCode、MiniMax Code、ZCode 的宿主 MCP 桥要求本地 Docker daemon。Pi 使用受管扩展，关闭对仓库扩展、原生 MCP 与项目上下文的自动发现。具体驱动能力和工具边界见[运行协议](../agent-runtime.md#host-与容器怎样交换消息)。
 
 Model 的 `provider` 选择智谱、MiniMax 等服务商系列。每个 Harness 引用该系列的连接定义，自定义连接可通过 `model_family` 声明共享系列。新执行需要唯一匹配的连接。
 
-连接按所采用的服务商源修订确定。Pi、OpenCode、mcode 的 DeepSeek 使用 OpenAI 兼容路由，智谱国内编程订阅使用对应的 OpenAI Chat Completions 兼容端点，MiniMax 国内订阅使用 Anthropic Messages 兼容端点。保存的凭据和 Ollama 地址按 Harness 隔离。同一 MiniMax key 用于多个 Harness 时，需要逐项保存。未知模型需要明确上下文和输出容量。 [出厂服务商源](../../../kernel/core/model-providers) · [驱动转换](../../../crates/adapters/src/model_providers.rs)
+设置页实时查询 DSH 的智谱、MiniMax 和 DeepSeek 模型目录。目录返回的模型可以在采用该服务商系列的 Harness 中使用。连接按所采用的服务商源修订确定。Pi 和 OpenCode 的 DeepSeek 使用 OpenAI 兼容路由，智谱国内编程订阅使用 OpenAI Chat Completions 兼容端点，MiniMax 国内订阅使用 Anthropic Messages 兼容端点。保存的凭据和 Ollama 地址按 Harness 隔离。未知模型需要明确上下文和输出容量。 [出厂服务商源](../../../kernel/core/model-providers) · [驱动转换](../../../crates/adapters/src/model_providers.rs)
 
 ### 本机 Ollama 与容器
 

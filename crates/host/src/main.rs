@@ -42,6 +42,7 @@ struct App {
     origin: String,
     access_token: Option<String>,
     web_root: Option<PathBuf>,
+    require_startup_credentials: bool,
     domain_epoch: tokio::sync::watch::Sender<u64>,
     stopping: AtomicBool,
     shutdown: tokio::sync::Notify,
@@ -441,7 +442,8 @@ async fn open_dataset(
     ticket: lifecycle::Ticket,
     path: PathBuf,
 ) -> devdesk_domain::Result<Value> {
-    let opened = tokio::task::spawn_blocking(move || Workspace::open(&path))
+    let require_credentials = app.require_startup_credentials;
+    let opened = tokio::task::spawn_blocking(move || startup_workspace(&path, require_credentials))
         .await
         .unwrap_or_else(|error| Err(err("internal", error.to_string())));
     let result = match opened {
@@ -463,6 +465,17 @@ async fn open_dataset(
         }
     };
     app.lifecycle.record(ticket, result)
+}
+
+fn startup_workspace(
+    path: &std::path::Path,
+    require_credentials: bool,
+) -> devdesk_domain::Result<Arc<Workspace>> {
+    let workspace = Workspace::open(path)?;
+    if require_credentials || !cfg!(debug_assertions) {
+        workspace.prepare_saved_credentials(require_credentials)?;
+    }
+    Ok(workspace)
 }
 async fn integration_oauth_callback(
     State(app): State<Arc<App>>,
@@ -795,7 +808,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
     }
     if args.iter().any(|a| a == "--help") {
         println!(
-            "DevDesk {}\nUsage: devdesk-host [--data PATH | --setup] [--host IP] [--port 4317] [--public-url http(s)://HOST:PORT] [--web-dir DIR]\n       devdesk-host --data PATH --authorize-credential REFERENCE\n       devdesk-host storage upgrade-global --data PATH\n       devdesk-host sandbox-policy --print|--check|--install\nDefault data parent: ./data. Use --setup to choose a data parent in the Web setup page.\nDefault host: 127.0.0.1. Remote listening requires DEVDESK_ACCESS_TOKEN (32+ characters).\nWithout --web-dir the Host serves the client protocol only.",
+            "DevDesk {}\nUsage: devdesk-host [--data PATH | --setup] [--host IP] [--port 4317] [--public-url http(s)://HOST:PORT] [--web-dir DIR] [--prepare-credentials]\n       devdesk-host --data PATH --authorize-credential REFERENCE\n       devdesk-host storage upgrade-global --data PATH\n       devdesk-host sandbox-policy --print|--check|--install\nDefault data parent: ./data. Use --setup to choose a data parent in the Web setup page.\nDefault host: 127.0.0.1. Remote listening requires DEVDESK_ACCESS_TOKEN (32+ characters).\nWithout --web-dir the Host serves the client protocol only.\n--prepare-credentials requires startup credential checks to succeed before opening the workspace.",
             env!("CARGO_PKG_VERSION")
         );
         return Ok(());
@@ -901,13 +914,18 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
     let access_token = connection_key(listen, public_url.is_some(), token)?;
     let startup = performance_logging().then(devdesk_adapters::performance::Trace::start);
     let base = option("--data");
+    let require_startup_credentials = args.iter().any(|arg| arg == "--prepare-credentials");
     let workspace = if args.iter().any(|arg| arg == "--setup") {
         if base.is_some() {
             return Err(err("invalid_params", "--setup 和 --data 只能指定一个").into());
         }
         Ok(None)
     } else {
-        Workspace::open(&PathBuf::from(base.unwrap_or_else(|| "data".into()))).map(Some)
+        startup_workspace(
+            std::path::Path::new(&base.unwrap_or_else(|| "data".into())),
+            require_startup_credentials,
+        )
+        .map(Some)
     };
     if let Some(trace) = startup {
         eprintln!(
@@ -938,6 +956,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         origin: origin.clone(),
         access_token,
         web_root,
+        require_startup_credentials,
         domain_epoch: tokio::sync::watch::channel(0).0,
         stopping: AtomicBool::new(false),
         shutdown: tokio::sync::Notify::new(),

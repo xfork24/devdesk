@@ -6,8 +6,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 const acpHarnesses = [
-  ["opencode", "OpenCode"],
-  ["mcode", "mcode"],
+  ["opencode", "OpenCode", "opencode-zai-coding-cn", 4],
+  ["mcode", "MiniMax Code", "mcode-minimax-cn", 1],
+  ["zcode", "ZCode", "zcode-zai-coding-cn", 1],
 ] as const;
 
 test("Harness 服务商凭据独立，Ollama 免密且模型草稿可保存", async ({
@@ -127,7 +128,7 @@ test("Harness 服务商凭据独立，Ollama 免密且模型草稿可保存", as
   await expect(
     pi.getByText("已保存到系统凭据库", { exact: true }),
   ).toBeVisible();
-  for (const [harness, label] of acpHarnesses) {
+  for (const [harness, label, connector, count] of acpHarnesses) {
     const section = page.getByRole("region", { name: label, exact: true });
     const provider = section.getByLabel(`${label} 模型服务商`, { exact: true });
     await expect(
@@ -135,10 +136,12 @@ test("Harness 服务商凭据独立，Ollama 免密且模型草稿可保存", as
         .getByLabel("默认 Agent Harness")
         .locator(`option[value="${harness}"]`),
     ).toHaveText(label);
-    await expect(provider.locator("option")).toHaveCount(4);
-    await provider.selectOption(`${harness}-ollama`);
-    await expect(section.getByLabel("配置或更换 API key")).toHaveCount(0);
-    await provider.selectOption(`${harness}-zai-coding-cn`);
+    await expect(provider.locator("option")).toHaveCount(count);
+    if (harness === "opencode") {
+      await provider.selectOption("opencode-ollama");
+      await expect(section.getByLabel("配置或更换 API key")).toHaveCount(0);
+    }
+    await provider.selectOption(connector);
     await section
       .getByLabel("配置或更换 API key", { exact: true })
       .fill("FAKE_ACP_BROWSER_KEY");
@@ -154,7 +157,8 @@ test("Harness 服务商凭据独立，Ollama 免密且模型草稿可保存", as
     "minimax-cn",
     "pi-zai-coding-cn",
     "opencode-zai-coding-cn",
-    "mcode-zai-coding-cn",
+    "mcode-minimax-cn",
+    "zcode-zai-coding-cn",
   ]);
   expect(configuredHarnesses).toEqual([
     "dsh",
@@ -162,6 +166,7 @@ test("Harness 服务商凭据独立，Ollama 免密且模型草稿可保存", as
     "pi",
     "opencode",
     "mcode",
+    "zcode",
   ]);
   await select.selectOption("ollama");
   await expect(select.locator('option[value="ollama"]')).toHaveText(

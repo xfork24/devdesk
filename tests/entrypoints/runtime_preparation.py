@@ -17,6 +17,7 @@ from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parents[2]
 BINARY = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else ROOT / 'target/debug/devdesk-host'
+DEVELOPMENT_DOTENV = '--development-dotenv' in sys.argv[2:]
 
 with tempfile.TemporaryDirectory(prefix='devdesk-prepare-') as tmp:
     root = Path(tmp)
@@ -118,6 +119,22 @@ if args[:1]==['run'] and '/bootstrap.mjs' in args:
     os.execvp('node',['node',mounts['/bootstrap.mjs'],mounts['/entry.mjs']])
 with (root/'calls').open('a') as f:f.write(json.dumps(args)+'\n')
 if args[0]=='rm':sys.exit(0)
+if args[0]=='run' and any(arg.startswith('devdesk-model-catalog-') for arg in args):
+    route = next(arg.split('=', 1)[1] for arg in args if arg.startswith('DEVDESK_CATALOG_ROUTE='))
+    assert all('fixture-deepseek-key' not in arg for arg in args)
+    if route == 'deepseek-official':
+        assert sys.stdin.read() == 'fixture-deepseek-key\n'
+        models = ('deepseek-flash', 'deepseek-v4-pro')
+    elif route == 'zai-coding-cn':
+        assert sys.stdin.read() == '\n'
+        models = ('glm-5.3', 'glm-5.3-flash')
+    elif route == 'minimax-cn':
+        assert sys.stdin.read() == '\n'
+        models = ('MiniMax-M3', 'MiniMax-M3.1-Flash')
+    else:
+        sys.exit(1)
+    print('DEVDESK_DSH_MODELS=' + json.dumps([{'id': model} for model in models]))
+    sys.exit(0)
 if args[0]=='run':
     for line in sys.stdin:
         request=json.loads(line)
@@ -168,12 +185,16 @@ sys.exit(3)
     env = {**os.environ, 'PATH': str(root) + os.pathsep + os.environ['PATH'], 'DEVDESK_DOCKER_FIXTURE': str(root), 'DEVDESK_REAL_GIT': real_git, 'DEVDESK_GIT_SOURCE': str(source), 'DEVDESK_GIT_HEAD': head}
     env.pop('GH_TOKEN', None)
     env.pop('GITHUB_TOKEN', None)
+    env.pop('DEVDESK_ENV_FILE', None)
     package_path = ROOT / 'tests/fixtures/domain-packages/software-development-current.zip'
     package_archive = base64.b64encode(package_path.read_bytes()).decode()
     with ZipFile(package_path) as package:
         software_defaults = json.loads(package.read('configurations/defaults.json'))
-    def launch(dataset):
-        child = subprocess.Popen([str(BINARY), '--data', str(root / dataset), '--port', '0'], cwd=root, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    def launch(dataset, *options, dotenv=None):
+        process_env = dict(env)
+        if dotenv:
+            process_env['DEVDESK_ENV_FILE'] = str(dotenv)
+        child = subprocess.Popen([str(BINARY), '--data', str(root / dataset), '--port', '0', *options], cwd=root, env=process_env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
         child.stdout.readline()
         url = child.stdout.readline().strip()
         assert url.startswith('http://127.0.0.1:'), url
@@ -287,7 +308,7 @@ sys.exit(3)
         # Harness before reporting missing credentials, without sending any model input.
         pid = raw_rpc('domain.project.create', {'epoch': epoch, 'command_id':'preparation-fixture', 'title':'Runtime preparation fixture'})['result']['id']
         revision = rpc('query.workspace', {'project_id':pid})['result']['active_project']['revision']
-        agent = defaults['role_agent_bindings']['software-development.role-analyst:1']
+        agent = defaults['role_agent_bindings']['software-development.role-analyst:2']
         # Pin a shared instance first. This scene measures concurrent runtime
         # preparation, not simultaneous independent catalog publications.
         selected = rpc('agent.instance.create', {'project_id':pid,'command_id':'preparation-agent',
@@ -339,9 +360,62 @@ sys.exit(3)
         # Embedded build contexts are temporary; no source checkout was available to the host.
         assert not list((root/'data'/'runtimes').glob('build-*'))
         (root/'offline').touch()
-        assert 'error' in rpc('runtime.prepare', {'provider':'codex'})
+        offline = rpc('runtime.prepare', {'provider':'codex'})
+        assert offline['error']['data']['code'] == 'docker_daemon_unavailable', offline
+        assert 'Docker Desktop' in offline['error']['message'], offline
+        (root/'offline').unlink()
         assert len(rpc('query.runtime_installations')['result']['installations']) == 2
         assert 'error' in rpc('runtime.prepare', {'provider':'unknown'})
+        child.terminate()
+        child.communicate(timeout=20)
+        assert child.returncode == 0
+        (root/'require-github-token').touch()
+        file_data = root / 'data-file-auth'
+        file_data.mkdir()
+        dotenv = file_data / '.env'
+        dotenv.touch(mode=0o600)
+        fixture_dotenv = ('github-access-token=fixture-valid-token\nminimax-api-key="fixture-minimax-key"\n'
+                          'GLM_API_KEY=fixture-glm-key\nDEEPSEEK_API_KEY=fixture-deepseek-key\n')
+        dotenv.write_text(fixture_dotenv)
+        child, url = launch('data-file-auth', '--prepare-credentials', dotenv=dotenv)
+        activate_software_domain()
+        file_auth = rpc('github.auth_status')['result']
+        if DEVELOPMENT_DOTENV:
+            assert file_auth['source'] == 'file' and file_auth['status'] == 'connected', file_auth
+        else:
+            assert file_auth['status'] == 'unconfigured', file_auth
+        for harness, provider in [('dsh','minimax-cn'), ('pi','pi-minimax-cn'),
+                                  ('opencode','opencode-minimax-cn'), ('mcode','mcode-minimax-cn'),
+                                  ('zcode','zcode-zai-coding-cn')]:
+            credential = rpc('credentials.status', {'provider': harness, 'model_provider': provider})
+            assert 'result' in credential, credential
+            assert (credential['result']['storage'] == 'dotenv') == DEVELOPMENT_DOTENV, credential
+            assert credential['result']['configured'] == DEVELOPMENT_DOTENV, credential
+            assert 'fixture-minimax-key' not in json.dumps(credential)
+        for provider in ('deepseek', 'pi-deepseek', 'opencode-deepseek'):
+            identity = rpc('query.model_catalog_identity', {'model_provider':provider})['result']
+            assert identity['available'] == DEVELOPMENT_DOTENV, identity
+            if DEVELOPMENT_DOTENV:
+                prepared = rpc('runtime.prepare', {'provider':'dsh'})
+                assert 'result' in prepared, prepared
+                catalog = rpc('models.list', {'model_provider':provider})['result']
+                assert catalog['source'] == 'dsh_runtime' and not catalog['inference_verified']
+                assert {model['id'] for model in catalog['models']} == {'deepseek-flash','deepseek-v4-pro'}
+        if DEVELOPMENT_DOTENV:
+            for provider, expected in [('zcode-zai-coding-cn', {'glm-5.3','glm-5.3-flash'}),
+                                       ('mcode-minimax-cn', {'MiniMax-M3','MiniMax-M3.1-Flash'})]:
+                catalog = rpc('models.list', {'model_provider':provider})['result']
+                assert catalog['source'] == 'dsh_runtime'
+                assert {model['id'] for model in catalog['models']} == expected
+        if DEVELOPMENT_DOTENV:
+            dotenv.write_text(fixture_dotenv.replace('fixture-valid-token', 'fixture-invalid-token'))
+            assert rpc('github.auth_status')['result']['status'] == 'invalid'
+            dotenv.chmod(0o644)
+            invalid_file = rpc('github.auth_status')
+            assert invalid_file['error']['data']['code'] == 'credential_file_invalid', invalid_file
+            print('PASS: development .env supplies GitHub and model connectors, refreshes the official DeepSeek catalog and enforces private file permissions')
+        else:
+            print('PASS: release ignores .env even when explicitly pointed to a valid credential file')
         if sys.platform.startswith('linux'):
             child.terminate()
             child.communicate(timeout=20)

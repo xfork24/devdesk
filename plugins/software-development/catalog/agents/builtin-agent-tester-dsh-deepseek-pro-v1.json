@@ -1,0 +1,10 @@
+{
+  "type": "agent",
+  "identity": "software-development.agent-tester-dsh-deepseek-pro",
+  "revision": 1,
+  "name": "Test Engineer · DeepSeek Pro",
+  "scope": "global",
+  "capability_ref": "software-development.capability-tester-dsh-deepseek-pro:1",
+  "role_ref": "software-development.role-tester:2",
+  "data": {}
+}

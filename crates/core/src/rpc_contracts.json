@@ -467,6 +467,15 @@
       ]
     },
     {
+      "method": "domain.entity.purge",
+      "access": "mutation",
+      "scope": "explicit",
+      "precondition": "command_id_active_epoch_and_expected_revision",
+      "sites": [
+        "crates/host/src/domains.rs"
+      ]
+    },
+    {
       "method": "domain.entity.put",
       "access": "mutation",
       "scope": "explicit",

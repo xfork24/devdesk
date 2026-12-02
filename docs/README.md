@@ -8,7 +8,7 @@
 | 接入其他客户端 | [客户端协议](design/reference/rpc.md) · [工具和接口](design/interfaces.md) |
 | 配置或运行工作流 | [源配置](design/configuration.md) · [工作流](design/workflow.md) · [Agent 运行](design/agent-runtime.md) |
 | 准备模型和 Harness | [运行准备](design/run-binary.md#模型与运行准备) · [Harness 和连接矩阵](design/reference/integrations.md#harness-与模型服务) |
-| 运行软件交付或电商出库 | [工程交付](design/engineering-delivery.md) · [跨 Harness Standard](design/engineering-delivery.md#跨-harness-软件工程) · [电商出库工作台](design/ecommerce-outbound.md) |
+| 运行软件交付或电商出库 | [工程交付](design/engineering-delivery.md) · [岗位与 Agent](design/engineering-delivery.md#岗位与-agent) · [电商出库工作台](design/ecommerce-outbound.md) |
 | 修改实现、构建和验证 | [代码手册](crates/README.md) · [测试索引](../tests/README.md) · [脚本索引](../scripts/README.md) |
 
 [设计主题全集](design/README.md)涵盖安全、权限、外部系统、UI 和详细合同。[计划与验收](plans/README.md)及[性能基准](benchmarks/README.md)保存各轮实验和实施记录。

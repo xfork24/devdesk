@@ -241,6 +241,8 @@ impl Workspace {
         let query = devdesk_core::read_models::ExecutionWorkspaceQuery::parse(params)?;
         let engine = self.project_engine(Some(&project))?;
         let mut result = json!(engine.store.execution_workspace(&query)?);
+        // Older installed Web packages still read this display-only field.
+        result["configurations"] = result["workflow_roots"].clone();
         let directory = self.project_directory(params, domain_epoch)?;
         result["projects"] = directory["projects"].clone();
         result["total_projects"] = directory["total_projects"].clone();
@@ -321,7 +323,7 @@ impl Workspace {
         result["execution_mode"] = json!(current.map_or("live", |p| p.execution_mode.as_str()));
         Ok(result)
     }
-    fn configuration_view(
+    pub(super) fn configuration_view(
         &self,
         global: &Arc<ConfigurationCatalogSnapshot>,
         local: &Arc<ConfigurationCatalogSnapshot>,
@@ -555,7 +557,7 @@ mod tests {
         let defaults = w
             .dispatch("query.configuration_defaults", json!({}))
             .unwrap();
-        let reference = &defaults["role_agent_bindings"]["software-development.role-analyst:1"];
+        let reference = &defaults["role_agent_bindings"]["software-development.role-analyst:2"];
         let template = defaults["records"]
             .as_array()
             .unwrap()

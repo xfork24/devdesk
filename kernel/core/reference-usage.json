@@ -125,8 +125,11 @@
       }
     ],
     "builtin-tool-mcode-native:1": [],
+    "builtin-tool-mcode-native:2": [],
     "builtin-tool-opencode-native:1": [],
+    "builtin-tool-opencode-native:2": [],
     "builtin-tool-pi-native:1": [],
+    "builtin-tool-pi-native:2": [],
     "builtin-tool-project-artifact-read:2": [],
     "builtin-tool-project-overview:2": [],
     "builtin-tool-project-record-read:2": [],
@@ -177,6 +180,7 @@
     "builtin-tool-workflow-step-input:3": [],
     "builtin-tool-workflow-step-retry:3": [],
     "builtin-tool-workflow-step-rework:4": [],
-    "builtin-tool-zcode-native:1": []
+    "builtin-tool-zcode-native:1": [],
+    "builtin-tool-zcode-native:2": []
   }
 }

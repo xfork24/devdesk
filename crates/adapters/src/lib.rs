@@ -4,6 +4,7 @@ mod configuration_cache;
 mod configuration_reset;
 mod connection_pool;
 mod domain_entity_page;
+mod domain_work_purge;
 mod execution_read;
 mod experience_directory;
 mod named_artifacts;
@@ -96,6 +97,7 @@ pub struct SqliteStore {
     root: PathBuf,
     _lock: File,
     project_id: Option<String>,
+    work_purge_cleanup: Mutex<()>,
 }
 impl Drop for SqliteStore {
     fn drop(&mut self) {
@@ -129,6 +131,7 @@ impl SqliteStore {
             root,
             _lock: lock,
             project_id: None,
+            work_purge_cleanup: Mutex::new(()),
         })
     }
     /// Flat, isolated project root for offline legacy fixtures. Production must
@@ -974,6 +977,19 @@ impl SqliteStore {
     }
 }
 impl EngineeringStore for SqliteStore {
+    fn purge_domain_work(
+        &self,
+        request: &Value,
+        repository_cleanup: &dyn Fn(&Value) -> Result<()>,
+    ) -> Result<Value> {
+        self.purge_work(request, repository_cleanup)
+    }
+    fn finish_domain_work_purges(
+        &self,
+        repository_cleanup: &dyn Fn(&Value) -> Result<()>,
+    ) -> Result<()> {
+        self.finish_work_purges(repository_cleanup)
+    }
     fn operational_read(&self, method: &str, params: &Value) -> Result<Value> {
         workflow_details::with_catalog(self, |catalog| {
             operational_reads::read(

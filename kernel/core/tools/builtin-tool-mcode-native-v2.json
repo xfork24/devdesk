@@ -1,0 +1,20 @@
+{
+  "type": "tool",
+  "identity": "builtin-tool-mcode-native",
+  "revision": 2,
+  "name": "MiniMax Code Native Tools",
+  "scope": "global",
+  "data": {
+    "capabilities": [],
+    "harness_provider": "mcode",
+    "implementation": "harness.native",
+    "input_schema": {
+      "description": "MiniMax Code native tools constrained by the frozen DevDesk permissions and work scope.",
+      "type": "object"
+    },
+    "output_schema": {
+      "type": "object"
+    },
+    "qualified_name": "mcode.native"
+  }
+}

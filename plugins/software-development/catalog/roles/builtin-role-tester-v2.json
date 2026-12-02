@@ -1,0 +1,10 @@
+{
+  "type": "role",
+  "identity": "software-development.role-tester",
+  "revision": 2,
+  "name": "Test Engineer",
+  "scope": "global",
+  "data": {
+    "instructions_file": "tester.md"
+  }
+}

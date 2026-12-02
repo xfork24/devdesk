@@ -345,7 +345,7 @@ project settings, choose **Agent dispatch** and apply the role bindings. Codex m
 Pi handles requirements, OpenCode designs, mcode implements, DSH tests and reviews, and ZCode
 reviews the final Feature delivery. Save the MiniMax key separately under each of the five
 worker Harnesses. ZCode builds locally from pinned upstream CLI source on first preparation.
-[Harness setup](docs/design/run-binary.md#模型与运行准备) · [Mixed-Harness delivery](docs/design/engineering-delivery.md#跨-harness-软件工程)
+[Harness setup](docs/design/run-binary.md#模型与运行准备) · [Engineering roles and agents](docs/design/engineering-delivery.md#岗位与-agent)
 
 ### Run the ecommerce outbound workbench
 

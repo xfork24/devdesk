@@ -1,0 +1,22 @@
+{
+  "type": "capability",
+  "identity": "software-development.capability-tester-dsh-deepseek-flash",
+  "revision": 2,
+  "name": "Test Engineering Capability · DeepSeek · DeepSeek Flash",
+  "scope": "global",
+  "harness_ref": "builtin-harness-dsh-multi-provider:2",
+  "model_ref": "builtin-model-deepseek-flash:1",
+  "skills": [
+    "software-development.skill-engineering-context:4",
+    "software-development.skill-test-design:3",
+    "software-development.skill-release-verification:3",
+    "software-development.skill-deliverable-validation:1"
+  ],
+  "tools": [
+    "builtin-tool-dsh-native:2"
+  ],
+  "data": {},
+  "spec_refs": [
+    "software-development.spec-test-design:2"
+  ]
+}

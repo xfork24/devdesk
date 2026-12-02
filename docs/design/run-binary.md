@@ -14,7 +14,7 @@ Host、Web Core 和领域 ZIP 独立发行。运行已打包的制品无需 Pyth
 
 ## 领域工作台独立发行
 
-解压与操作系统及 CPU 匹配的 `devdesk-core-host-0.6.0-<target>.tar.gz` 和 `devdesk-core-web-0.6.0.tar.gz`。启动后，在工作台「领域管理」页导入并激活所选领域的 ZIP，例如 `software-development-0.6.2.zip` 或 `ecommerce-outbound-0.1.9.zip`。发行渠道提供的 SHA-256 校验文件可用于核对下载内容。
+解压与操作系统及 CPU 匹配的 `devdesk-core-host-0.6.0-<target>.tar.gz` 和 `devdesk-core-web-0.6.0.tar.gz`。启动后，在工作台「领域管理」页导入并激活所选领域的 ZIP，例如 `software-development-0.6.3.zip` 或 `ecommerce-outbound-0.1.9.zip`。发行渠道提供的 SHA-256 校验文件可用于核对下载内容。
 
 ```bash
 ./devdesk-host --data /path/to/new-dataset --web-dir /path/to/devdesk-core-web-0.6.0
@@ -84,9 +84,9 @@ devdesk-host storage rebuild-workflow-display --data /path/to/data --project <pr
 ## 模型与运行准备
 
 1. 在工作台设置中选择「默认 Agent Harness」，用「准备所选 Harness 执行镜像」检查默认配方。自定义 Harness 修订可在基础组件中单独准备。首次分配任务或开始讨论可自动准备相应镜像。
-2. 在模型服务商设置中按 Harness 配置凭据及服务地址。Codex 使用官方 OAuth，Ollama 默认免密。ZCode 出厂连接使用 MiniMax M Plan API key。即便使用同一 MiniMax key，也要在每个采用它的 Harness 下分别保存。
+2. 在模型服务商设置中按 Harness 配置凭据及服务地址。Codex 使用官方 OAuth，Ollama 默认免密。ZCode 使用智谱编程订阅，MiniMax Code 使用 MiniMax M Plan。编辑 Model 时，选定智谱、MiniMax 或 DeepSeek 后会读取本机 DSH 的模型目录。保存的 Model 按供应商和模型 ID 共享，各 Harness 使用自己的连接和凭据。
 3. 为项目的 Role 选择引用相应 Model 和 Harness 的 Agent，核对 Sandbox 和两层权限绑定。准备成功后，先运行一个角色讨论，再用实际步骤核对已授权工具及回执。
-4. 使用 Agent 调度时，为根经理选用 Codex。业务岗位可使用 DSH、Pi、OpenCode、mcode 或 ZCode。运行软件开发包的跨 Harness Standard 参见[岗位及启动步骤](engineering-delivery.md#跨-harness-软件工程)。
+4. 使用 Agent 调度时，为根经理选择支持编排的 Agent。Software Development 的项目设置使用 Engineering Standard，并按岗位配置 Agent。 [岗位与 Agent](engineering-delivery.md#岗位与-agent)
 
 OpenCode、mcode 和 ZCode 使用本地 Docker daemon 访问宿主 MCP 桥。首次准备 ZCode 时，Host 下载固定的官方源码归档，校验摘要并在本机 Docker 内构建 CLI。镜像构建和导出共用 40 分钟上限。发布 Host 提供可验证的配方，后续可复用已核验的本地镜像。 [Harness 与出厂模型连接](reference/integrations.md#harness-与模型服务) · [配方与协议检查](../crates/devdesk-adapters/runtime-preparation.md)
 
@@ -98,7 +98,11 @@ macOS 由签名后的 `devdesk-host` 直接访问钥匙串。旧版创建的条�
 
 Linux 需要 `secret-tool` 和已解锁的 Secret Service/D-Bus 会话，例如 libsecret-tools 与 GNOME Keyring。不降级为明文 API key 文件。Codex OAuth 使用数据集私有认证文件，Ollama 默认免密。
 
-在“设置 → GitHub 连接”中检查账号或保存个人访问令牌。DevDesk 验证账号后，将 Token 写入当前数据集对应的系统凭据库。未保存 Token 时使用 Host 的 `GH_TOKEN`、`GITHUB_TOKEN` 或 GitHub CLI 登录。如果认证在克隆开始前失败，更新凭据后可在原项目中点击“核对并重试原操作”。
+本地测试用 `scripts/dev/dev.sh` 启动时会读取仓库根目录权限为 `600` 的 `.env`。调试构建也可用 `DEVDESK_ENV_FILE` 明确指定路径。GitHub 识别 `GITHUB_TOKEN` 和 `GITHUB_ACCESS_TOKEN`。内置的固定端点模型可使用各 Harness 声明的密钥名，也支持共用的 `MINIMAX_API_KEY`、`DEEPSEEK_API_KEY` 与 `GLM_API_KEY`。键名中的连字符可替代下划线。Host 按已配置的服务端点使用对应密钥。
+
+发行构建不含 `.env` 加载功能，发行归档也不含本地 `.env`。请在发行版的设置页面配置 GitHub 连接和模型服务商凭据，由系统凭据库保存。
+
+发行版在挂载数据集、开始调度前验证已配置的 GitHub Token，并检查已保存的模型凭据。需要钥匙串确认时会在前台请求授权。首次可在设置页录入凭据。重新启动时如果校验失败，发行版会在终端报告原因，并保留设置页供用户更新凭据。开发脚本完成签名后传入 `--prepare-credentials`，让凭据检查失败直接结束本次启动。如果认证在克隆开始前失败，更新凭据后可在原项目中点击“核对并重试原操作”。
 
 仓库接入期间可以继续保存项目配置。Host 核对仓库、主干和工作区绑定，并将已经保存的 Git 回执应用到最新项目修订。旧记录中因项目修订冲突而挂起的接入也会重新核对这些条件，复用原回执。
 

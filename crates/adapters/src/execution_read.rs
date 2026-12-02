@@ -57,7 +57,7 @@ pub(super) fn workspace(
     let features = Vec::new();
     let detail = None;
     let owners = vec![id];
-    let mut configurations = Vec::new();
+    let mut workflow_roots = Vec::new();
     let mut statement = tx.prepare_cached("SELECT i.id,substr(i.name,1,128),i.revision,json_extract(i.data,'$.owner_id'),coalesce(json_extract(i.data,'$.root_instance_id'),i.id),json_extract(i.data,'$.parent_execution_id'),json_extract(i.data,'$.active_plan_revision_id'),json_extract(i.data,'$.workflow_ref'),json_extract(i.data,'$.status'),json_extract(i.data,'$.plan.standard_ref'),json_extract(i.data,'$.plan.harness_permission_ref') FROM governance_records i WHERE i.type='workflow_instance' AND i.definition_id=?1 AND i.owner_project=?2 AND json_extract(i.data,'$.owner_id')=?1 AND coalesce(json_extract(i.data,'$.project_id'),?2)=?2 AND (json_extract(i.data,'$.parent_execution_id') IS NULL OR EXISTS(SELECT 1 FROM governance_records v WHERE v.type='workflow_invocation' AND v.owner_project=?2 AND json_extract(v.data,'$.child_instance_id')=i.id AND json_extract(v.data,'$.member_identity')=?1)) ORDER BY i.rowid DESC LIMIT 1").map_err(storage)?;
     for owner in owners {
         if let Some(root) = statement
@@ -86,7 +86,7 @@ pub(super) fn workspace(
             .optional()
             .map_err(storage)?
         {
-            configurations.push(root);
+            workflow_roots.push(root);
         }
     }
     drop(statement);
@@ -112,7 +112,7 @@ pub(super) fn workspace(
         features,
         total_features,
         detail,
-        configurations,
+        workflow_roots,
         observed_only: true,
     })
 }

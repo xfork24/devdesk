@@ -766,8 +766,7 @@ fn publish_pack(conn: &mut Connection, root: &Path, bodies: &[&Body]) -> Result<
     outcome
 }
 
-/// Caller owns both dataset and project locks for the entire mark and publish phase.
-pub(super) fn compact(conn: &mut Connection, root: &Path) -> Result<Value> {
+fn referenced_bodies(conn: &Connection) -> Result<BTreeMap<String, Body>> {
     let mut live = BTreeMap::new();
     for (sql, text) in [
         (
@@ -802,6 +801,62 @@ pub(super) fn compact(conn: &mut Connection, root: &Path) -> Result<Value> {
             }
         }
     }
+    Ok(live)
+}
+
+pub(super) fn purge_unreferenced<'a>(
+    conn: &Connection,
+    root: &Path,
+    hashes: impl Iterator<Item = &'a str>,
+) -> Result<()> {
+    let live = referenced_bodies(conn)?;
+    for hash in hashes.filter(|hash| !live.contains_key(*hash)) {
+        let entry: Option<(String, u64, u64)> = conn
+            .query_row(
+                "SELECT pack,offset,bytes FROM payload_pack_objects WHERE sha256=?1",
+                [hash],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+            )
+            .optional()
+            .map_err(storage)?;
+        if let Some((pack, mut offset, mut bytes)) = entry {
+            // Zero just the retired extent. Other bodies and already-open
+            // read snapshots can retain their exact offsets in this pack.
+            let file = OpenOptions::new()
+                .write(true)
+                .open(pack_path(root, &pack)?)
+                .map_err(storage)?;
+            require(
+                offset
+                    .checked_add(bytes)
+                    .is_some_and(|end| file.metadata().is_ok_and(|meta| end <= meta.len())),
+                "正文归档偏移越界",
+            )?;
+            let zeroes = [0; 8192];
+            while bytes > 0 {
+                let count = bytes.min(zeroes.len() as u64) as usize;
+                file.write_all_at(&zeroes[..count], offset)
+                    .map_err(storage)?;
+                offset += count as u64;
+                bytes -= count as u64;
+            }
+            file.sync_data().map_err(storage)?;
+            conn.execute("DELETE FROM payload_pack_objects WHERE sha256=?1", [hash])
+                .map_err(storage)?;
+        }
+        let path = object_path(root, hash, false)?;
+        match fs::remove_file(&path) {
+            Ok(()) => sync_directory(path.parent().unwrap())?,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => return Err(storage(error)),
+        }
+    }
+    Ok(())
+}
+
+/// Caller owns both dataset and project locks for the entire mark and publish phase.
+pub(super) fn compact(conn: &mut Connection, root: &Path) -> Result<Value> {
+    let live = referenced_bodies(conn)?;
     let entries = {
         let mut q = conn
             .prepare("SELECT sha256,pack FROM payload_pack_objects")
@@ -926,6 +981,50 @@ mod tests {
             .unwrap();
         fs::write(pack_path(&root, &pack).unwrap(), b"corrupted").unwrap();
         assert!(decode_result(&conn, &stored.to_string()).is_err());
+    }
+
+    #[test]
+    fn purge_clears_only_unreferenced_pack_extents() {
+        let directory = tempfile::tempdir().unwrap();
+        let root = directory.path().canonicalize().unwrap();
+        drop(SqliteStore::open(&root).unwrap());
+        let mut conn = Connection::open(root.join("engineering.sqlite3")).unwrap();
+        let mut bodies = Vec::new();
+        for (id, original) in [("removed", "x".repeat(1000)), ("shared", "y".repeat(1000))] {
+            let mut stored = json!(original);
+            result(&root, &mut stored).unwrap();
+            let body: Body = serde_json::from_value(stored[KEY].clone()).unwrap();
+            bodies.push(body);
+            conn.execute(
+                "INSERT INTO operations(id,fingerprint,result) VALUES(?1,?1,?2)",
+                params![id, stored.to_string()],
+            )
+            .unwrap();
+        }
+        compact(&mut conn, &root).unwrap();
+        let removed = &bodies[0];
+        let shared = &bodies[1];
+        let (pack, offset): (String, usize) = conn
+            .query_row(
+                "SELECT pack,offset FROM payload_pack_objects WHERE sha256=?",
+                [&removed.sha256],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .unwrap();
+        conn.execute("DELETE FROM operations WHERE id='removed'", [])
+            .unwrap();
+        purge_unreferenced(&conn, &root, bodies.iter().map(|body| body.sha256.as_str())).unwrap();
+        let bytes = fs::read(pack_path(&root, &pack).unwrap()).unwrap();
+        assert_eq!(
+            &bytes[offset..offset + removed.bytes],
+            vec![0; removed.bytes]
+        );
+        assert!(
+            packed(&conn, &root, &removed.sha256, removed.bytes)
+                .unwrap()
+                .is_none()
+        );
+        verify(shared, &read(&conn, shared).unwrap()).unwrap();
     }
 
     #[test]

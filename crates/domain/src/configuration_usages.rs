@@ -15,6 +15,7 @@ pub enum ConfigurationUsageKind {
     StepOutput,
     StepSpec,
     StepTool,
+    WorkflowAgent,
     WorkflowOutput,
 }
 

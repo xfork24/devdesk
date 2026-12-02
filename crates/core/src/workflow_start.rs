@@ -69,10 +69,21 @@ impl Engine {
     ) -> Result<Value> {
         let context = InvocationContext::human(self.store.project_id());
         let fingerprint = configuration_hash(&("domain.workflow.start", c, binding, &context));
+        self.start_domain_workflow_with_fingerprint(c, binding, &fingerprint)
+    }
+
+    /// Configured launches keep their request identity independently of configuration lookup.
+    pub fn start_domain_workflow_with_fingerprint(
+        &self,
+        c: &Command,
+        binding: &DomainWorkflowBinding,
+        fingerprint: &str,
+    ) -> Result<Value> {
+        let context = InvocationContext::human(self.store.project_id());
         // A neighboring start can publish its plan while this request is compiling.
         // Rebuild from the current catalog, retaining the original owner version and command ID.
         for attempt in 0..3 {
-            match self.start_workflow(c, &fingerprint, &context, Some(binding)) {
+            match self.start_workflow(c, fingerprint, &context, Some(binding)) {
                 Err(error)
                     if attempt < 2
                         && error.code == "revision_conflict"
@@ -253,21 +264,13 @@ impl Engine {
         }
         let before = self.store.configuration_snapshot()?;
         let mut catalog = before.state.as_ref().clone();
-        let inherited = if let Some(id) = c.payload["work_configuration_ref"].as_str() {
-            Some(before.state.configuration(id)?.clone())
-        } else {
-            crate::standards::work_configuration(&before.state, &owner.id)
-                .or_else(|| {
-                    before
-                        .state
-                        .governance
-                        .iter()
-                        .filter(|r| {
-                            r.r#type == "project_configuration" && r.definition_id == owner.project
-                        })
-                        .max_by_key(|r| r.version)
-                })
-                .cloned()
+        let current_configuration = || {
+            crate::standards::current_work_configuration(&before.state, &owner.id, &owner.project)
+        };
+        let requested_configuration = c.payload["work_configuration_ref"].as_str();
+        let inherited = match requested_configuration {
+            Some(id) => Some(before.state.configuration(id)?.clone()),
+            None => current_configuration().cloned(),
         };
         if let Some(row) = &inherited {
             require(
@@ -278,22 +281,41 @@ impl Engine {
             )?;
         }
         let work = owner.work_reference();
+        let pinned_domain_selection = domain.is_some() && requested_configuration.is_some();
+        if pinned_domain_selection {
+            let selected = inherited
+                .as_ref()
+                .expect("explicit configuration was resolved");
+            let mode = selected.data["orchestration"]["mode"]
+                .as_str()
+                .unwrap_or("manual");
+            if current_configuration().map(|row| row.id.as_str()) != Some(selected.id.as_str())
+                || c.payload["workflow_ref"] != selected.data["workflow_ref"]
+                || c.payload["orchestration"]["mode"] != mode
+            {
+                return Err(err(
+                    "revision_conflict",
+                    "启动时工作配置已变化，请重新读取执行规范后启动",
+                ));
+            }
+        }
         // Domain starts use package bindings as defaults for roles the owner has not configured.
-        let mut domain_selection;
-        let selection_payload = if domain.is_some()
-            && let Some(configured) = inherited
+        let mut domain_selection = domain.map(|_| c.payload.clone());
+        if let Some(selection) = &mut domain_selection {
+            if let Some(configured) = inherited
                 .as_ref()
                 .and_then(|row| row.data["role_agent_bindings"].as_object())
-            && let Some(defaults) = c.payload["role_agent_bindings"].as_object()
-        {
-            let mut bindings = defaults.clone();
-            bindings.extend(configured.clone());
-            domain_selection = c.payload.clone();
-            domain_selection["role_agent_bindings"] = Value::Object(bindings);
-            &domain_selection
-        } else {
-            &c.payload
-        };
+                && let Some(defaults) = c.payload["role_agent_bindings"].as_object()
+            {
+                let mut bindings = defaults.clone();
+                bindings.extend(configured.clone());
+                selection["role_agent_bindings"] = Value::Object(bindings);
+            }
+            if pinned_domain_selection {
+                selection.as_object_mut().unwrap().remove("orchestration");
+            }
+        }
+        let selection_payload = domain_selection.as_ref().unwrap_or(&c.payload);
         let configuration = crate::standards::select_work_configuration_for(
             &mut catalog,
             &work,

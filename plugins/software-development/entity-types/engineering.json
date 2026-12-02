@@ -234,23 +234,7 @@
       }
     },
     "workflows": {
-      "software-development.workflow-feature-development:6": {
-        "input": "feature",
-        "outputs": {}
-      },
-      "software-development.workflow-mixed-harness-feature:1": {
-        "input": "feature",
-        "outputs": {}
-      },
-      "software-development.workflow-feature-development:7": {
-        "input": "feature",
-        "outputs": {}
-      },
-      "software-development.workflow-mixed-harness-feature:2": {
-        "input": "feature",
-        "outputs": {}
-      },
-      "software-development.workflow-mixed-harness-feature:3": {
+      "software-development.workflow-feature-development:8": {
         "input": "feature",
         "outputs": {}
       }
@@ -368,19 +352,7 @@
       }
     },
     "workflows": {
-      "software-development.workflow-task-development:5": {
-        "input": "item",
-        "outputs": {}
-      },
-      "software-development.workflow-task-development:6": {
-        "input": "item",
-        "outputs": {}
-      },
-      "software-development.workflow-mixed-harness-task:1": {
-        "input": "item",
-        "outputs": {}
-      },
-      "software-development.workflow-mixed-harness-task:2": {
+      "software-development.workflow-task-development:7": {
         "input": "item",
         "outputs": {}
       }

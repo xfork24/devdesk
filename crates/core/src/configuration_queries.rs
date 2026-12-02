@@ -1,7 +1,7 @@
 //! Disposable query projections. Exact source revisions remain the authority for editing and execution.
 use crate::*;
 use std::{
-    collections::{BTreeMap, VecDeque},
+    collections::{BTreeMap, BTreeSet, VecDeque},
     sync::atomic::{AtomicUsize, Ordering},
 };
 
@@ -223,7 +223,7 @@ pub fn configuration_reference_usages(
         Some("builtin") => true,
         _ => return Err(err("invalid_params", "引用视图必须为 current 或 builtin")),
     };
-    let users: Vec<ConfigurationReferenceUsage> = if builtin {
+    let mut users: Vec<ConfigurationReferenceUsage> = if builtin {
         crate::templates::builtin_configuration_usages(id)?
     } else {
         let index = catalog.cached_query(format!("reference-usage-index:{project:?}"), || {
@@ -239,8 +239,11 @@ pub fn configuration_reference_usages(
         serde_json::from_value(index.get(id).cloned().unwrap_or_else(|| json!([])))
             .map_err(|e| err("storage", e.to_string()))?
     };
+    if !builtin && record.data["implementation"] == "harness.native" {
+        users.extend(native_tool_workflow_usages(catalog, project, id));
+    }
     let version = configuration_hash(&(
-        "configuration-usage/v3",
+        "configuration-usage/v4",
         &catalog.fingerprint,
         project,
         builtin,
@@ -258,6 +261,125 @@ pub fn configuration_reference_usages(
         "引用摘要超过预算，请缩小分页",
     )?;
     Ok(result)
+}
+
+/// A native group is declared by a Capability. Workflows inherit it from an
+/// exact Agent binding in the selected project, work, or factory defaults.
+fn native_tool_workflow_usages(
+    catalog: &ConfigurationCatalogSnapshot,
+    project: Option<&str>,
+    tool: &str,
+) -> Vec<ConfigurationReferenceUsage> {
+    let defaults = crate::templates::current_template_defaults(&catalog.state);
+    let project_selection = project.and_then(|project| {
+        catalog
+            .records("project_configuration")
+            .filter(|record| record.definition_id == project)
+            .max_by_key(|record| record.version)
+    });
+    let work_selections = catalog.records("work_configuration").filter(|record| {
+        project.is_some_and(|project| record.scope == Scope::project(project))
+            && catalog.is_head(record)
+    });
+    let selections = project_selection
+        .map(|record| &record.data)
+        .or(defaults.as_ref())
+        .into_iter()
+        .chain(work_selections.map(|record| &record.data));
+    let mut usages = BTreeMap::new();
+    for selection in selections {
+        let Some(bindings) = selection["role_agent_bindings"].as_object() else {
+            continue;
+        };
+        let roles: BTreeSet<_> = bindings
+            .iter()
+            .filter(|(_, agent)| {
+                agent
+                    .as_str()
+                    .and_then(|id| catalog.record(id))
+                    .and_then(|record| record.refs.get("capability_ref"))
+                    .and_then(Value::as_str)
+                    .and_then(|id| catalog.record(id))
+                    .is_some_and(|capability| {
+                        capability
+                            .refs
+                            .get("tools")
+                            .and_then(Value::as_array)
+                            .is_some_and(|tools| tools.iter().any(|reference| reference == tool))
+                    })
+            })
+            .map(|(role, _)| role.as_str())
+            .collect();
+        if roles.is_empty() {
+            continue;
+        }
+        let mut pending: Vec<_> = selection["workflow_ref"]
+            .as_str()
+            .map(|id| (id.to_owned(), true))
+            .into_iter()
+            .collect();
+        let mut seen = BTreeSet::new();
+        while let Some((id, root)) = pending.pop() {
+            if !seen.insert(id.clone()) {
+                continue;
+            }
+            let Some(record) = catalog.record(&id).filter(|record| {
+                record.r#type == "workflow"
+                    && configuration_visible(&catalog.state, record, project)
+            }) else {
+                continue;
+            };
+            let Ok(workflow) = record.decode::<WorkflowDefinition>() else {
+                continue;
+            };
+            let mut add = |path: String, stage, step| {
+                usages.entry((id.clone(), path.clone())).or_insert_with(|| {
+                    ConfigurationReferenceUsage {
+                        reference: id.clone(),
+                        name: record.name.clone(),
+                        r#type: "workflow".into(),
+                        version: record.version,
+                        scope: record.scope.clone(),
+                        path,
+                        kind: ConfigurationUsageKind::WorkflowAgent,
+                        stage,
+                        step,
+                        port: None,
+                    }
+                });
+            };
+            if root
+                && selection["orchestration"]["mode"] == "agent"
+                && workflow
+                    .orchestrator_role_ref
+                    .as_deref()
+                    .is_some_and(|role| roles.contains(role))
+            {
+                add("/data/orchestrator_role_ref".into(), None, None);
+            }
+            for (index, step) in workflow.steps.iter().enumerate() {
+                if let StepExecutor::Workflow { workflow_ref, .. } = &step.executor {
+                    pending.push((workflow_ref.clone(), false));
+                }
+                if workflow.role(step).is_some_and(|role| roles.contains(role)) {
+                    let stage = workflow
+                        .stages
+                        .iter()
+                        .find(|stage| stage.key == step.stage)
+                        .map(|stage| ConfigurationUsageNode {
+                            key: stage.key.clone(),
+                            name: stage.name.clone(),
+                        });
+                    let node = ConfigurationUsageNode {
+                        key: step.key.clone(),
+                        name: step.name.clone(),
+                    };
+                    add(format!("/data/steps/{index}/executor"), stage, Some(node));
+                }
+            }
+        }
+    }
+    usages.into_values().collect()
 }
 
 pub fn project_configuration_context(

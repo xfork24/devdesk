@@ -1,0 +1,18 @@
+{
+  "type": "model",
+  "identity": "builtin-model-minimax-m3",
+  "revision": 1,
+  "name": "MiniMax M3",
+  "scope": "global",
+  "data": {
+    "capabilities": [
+      "structured-output",
+      "tool-calling"
+    ],
+    "context_window": 1000000,
+    "max_output_tokens": 524288,
+    "model": "MiniMax-M3",
+    "parameters": {},
+    "provider": "minimax-cn"
+  }
+}

@@ -17,7 +17,7 @@ test("没有项目时可以选择 Agent 并查看完整能力和经验入口", a
   await page.goto("/");
   const defaults = await domainDefaults(page);
   const agent =
-    defaults.role_agent_bindings["software-development.role-analyst:1"];
+    defaults.role_agent_bindings["software-development.role-analyst:2"];
   await page.reload();
   await page.getByRole("button", { name: "角色讨论", exact: true }).click();
   await expect(page.getByLabel("讨论角色", { exact: true })).toBeEnabled();
@@ -71,7 +71,7 @@ test("全局讨论使用全局 Agent 定义并保留本页项目选择", async (
   const template = defaults.records.find(
     (row: { id: string }) =>
       row.id ===
-      defaults.role_agent_bindings["software-development.role-analyst:1"],
+      defaults.role_agent_bindings["software-development.role-analyst:2"],
   );
   const source = await rpc(page, "project.create", {
     command_id: crypto.randomUUID(),
@@ -130,7 +130,7 @@ test("来源不可用时明确显示经验目录为历史摘要", async ({ page 
   await page.goto("/");
   const defaults = await domainDefaults(page);
   const agent =
-    defaults.role_agent_bindings["software-development.role-analyst:1"];
+    defaults.role_agent_bindings["software-development.role-analyst:2"];
   await page.route("**/rpc", async (route) => {
     const call = route.request().postDataJSON();
     if (call.method !== "query.role_experience") return route.fallback();
@@ -177,7 +177,7 @@ test("经验分页、引用、展开、删除及来源会话", async ({ page }, 
   await page.goto("/");
   const defaults = await domainDefaults(page);
   const agent =
-    defaults.role_agent_bindings["software-development.role-analyst:1"];
+    defaults.role_agent_bindings["software-development.role-analyst:2"];
   const [instance, source, current] = await Promise.all([
     rpc(page, "agent.instance.create", {
       command_id: crypto.randomUUID(),
@@ -399,7 +399,7 @@ test("从历史会话切换角色后归档 Agent 退出候选列表", async ({ p
   await page.goto("/");
   const defaults = await domainDefaults(page);
   const current =
-    defaults.role_agent_bindings["software-development.role-analyst:1"];
+    defaults.role_agent_bindings["software-development.role-analyst:2"];
   const template = defaults.records.find(
     (row: { id: string }) => row.id === current,
   );
@@ -464,7 +464,7 @@ test("已结束的会话可继承续聊并可删除历史轮次或会话", async
   await page.goto("/");
   const defaults = await domainDefaults(page);
   const agent =
-    defaults.role_agent_bindings["software-development.role-analyst:1"];
+    defaults.role_agent_bindings["software-development.role-analyst:2"];
   const project = await rpc(page, "project.create", {
     command_id: crypto.randomUUID(),
     payload: { title: "讨论续聊", repository: "fixture/discussion" },

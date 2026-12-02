@@ -335,7 +335,7 @@ test("流式回复只有一条消息，工具正文与技术回执在新标签�
   await page.goto("/");
   const defaults = await domainDefaults(page);
   const agent =
-    defaults.role_agent_bindings["software-development.role-analyst:1"];
+    defaults.role_agent_bindings["software-development.role-analyst:2"];
   const instance = await rpc(page, "agent.instance.create", {
     command_id: crypto.randomUUID(),
     payload: { name: "展示验证", agent_revision_id: agent, scope: "global" },

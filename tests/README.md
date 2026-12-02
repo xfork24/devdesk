@@ -58,6 +58,8 @@ node tests/entrypoints/domain_release.mjs "$DEVDESK_RELEASE_OUT"
 
 用 `domain_packages.mjs` 配合解压后的 Host、Web Core 目录和软件 ZIP，验证浏览器与 Python 协议客户端操作同一领域目录、对象、流程和代次，以及真正的 Docker 处理器调用。制品验收校验五个 SHA-256 文件，用发行 SDK 核对两包能力，验证电商 ZIP 单独激活、软件开发版本回切和重启恢复。运行前准备[领域 worker 镜像](../docs/design/run-binary.md#领域工作台独立发行)。
 
+`entrypoints/http_contract.py` 用 `fixtures/domain-packages/software-development-pre-v7.zip`（`04b3eb30` 的 0.6.0 测试包）创建旧项目，再激活 `target/web/software-development.zip` 复验新旧草稿的启动以及既有流程的冻结修订。
+
 ## 配置加载性能
 
 配置加载性能使用 `tests/performance/configuration_loading.py`，显式传入冻结的 Host 测试二进制、源数据库副本、全新输出目录和样本数。该入口在线备份 SQLite 并添加 `.performance-copy` 标记，只装配查询，不运行调度器、模型或 Git；普通配置与 SQLite 路径为真实实现。浏览器模式使用明确的实时模型目录夹具，配置查询不模拟，保存原始请求、导航、主线程/空闲 CPU 证据。构建与测量分开执行，基线与优化采样顺序运行。导航同时记录 RPC 数据完成时间和可操作控件出现后的两帧展示时间，避免把缓存命中的零 RPC 误报为零渲染耗时。
@@ -117,7 +119,7 @@ DEVDESK_DSH_MOCK_IMAGE=sha256:… cargo test -p devdesk-adapters --features test
 ```bash
 python3 tests/live/probe_configured_workflow.py --binary target/debug/devdesk-host --codex-auth-source /专用/auth.json
 python3 tests/live/probe_streamlined_workflow.py --binary target/release/devdesk-host \
-  --domain-zip dist/software-development-0.6.2.zip --mode agent \
+  --domain-zip dist/software-development-0.6.3.zip --mode agent \
   --codex-auth-source /专用/auth.json --github-repo owner/dedicated-test-repo \
   --requirement-file /专用/requirement.md --report-directory /新的证据目录 --performance
 ```
@@ -160,7 +162,7 @@ Linux 宿主需用 `--listen` 指向本地 Docker 网桥地址。mcode 可以在
 
 `tests/live/probe_harness_orchestration.py` 使用实际 Codex 项目经理和业务 Agent，验证运行时绕过、实际平台调用及暂停重启后的后继 Session。`probe_streamlined_workflow.py` 使用独立数据集、专用 GitHub 仓库与真实 Codex、Docker、Git 执行默认 Feature/Task；人工确认精确绑定当前材料，不覆盖拒绝。二者必须显式提供二进制与认证源；临时复制凭据在退出时清理。
 
-`tests/live/probe_mixed_harness_workflow.py` 先验证软件开发 ZIP 中的跨 Harness Standard 可以被项目选择，再以单独的验收 ZIP 运行五步有依赖的 Agent 调度。通过标准输入提供 MiniMax key，并显式指定证书签名的 Host、真实 Codex 认证源、软件开发 ZIP 和新证据目录。它核对每步的冻结 Harness、模型、产物和实际 Codex 调度回执。`--feature-entry` 运行正式 Feature 入口并观察第一个人工门禁。
+`tests/live/probe_mixed_harness_workflow.py` 为六个通用岗位中的五个配置测试专用 Agent，在独立验收 ZIP 中验证五种 Harness 的调度、冻结模型、产物及 Codex 调度回执。提供 MiniMax Key、签名 Host、真实 Codex 认证源、软件开发 ZIP 和新证据目录。`--feature-entry` 使用标准出厂 Agent 验证 Feature 启动至第一个人工门禁。
 
 Standard 捕获、采用、历史冻结与项目隔离由 `crates/adapters/tests/standard_snapshots.rs` 覆盖。当前出厂精简版的真实完整工程使用 `probe_streamlined_workflow.py`；`probe_standard_snapshots.py` 和 `verify_standard_history.py` 保留用于旧版本独立两 Task 的历史证据复核，不作为当前出厂默认验收入口。
 

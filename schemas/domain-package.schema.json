@@ -13,7 +13,7 @@
     "entity_types": { "$ref": "#/$defs/path", "pattern": "^configurations/entity-types/.+[.]json$" },
     "files": {
       "type": "object",
-      "maxProperties": 255,
+      "maxProperties": 511,
       "propertyNames": { "$ref": "#/$defs/path" },
       "additionalProperties": { "type": "string", "pattern": "^[a-f0-9]{64}$" }
     },

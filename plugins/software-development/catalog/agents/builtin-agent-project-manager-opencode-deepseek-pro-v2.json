@@ -1,0 +1,10 @@
+{
+  "type": "agent",
+  "identity": "software-development.agent-project-manager-opencode-deepseek-pro",
+  "revision": 2,
+  "name": "Project Manager · OpenCode · DeepSeek Pro",
+  "scope": "global",
+  "capability_ref": "software-development.capability-project-manager-opencode-deepseek-pro:2",
+  "role_ref": "software-development.role-project-manager:2",
+  "data": {}
+}

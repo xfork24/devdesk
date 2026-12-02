@@ -9,7 +9,7 @@ import {
 
 type Connection = {
   revision: string;
-  source: "devdesk" | "environment" | "cli";
+  source: "devdesk" | "file" | "environment" | "cli";
   status: "connected" | "unconfigured" | "invalid" | "unavailable";
   login: string | null;
   message: string | null;
@@ -17,6 +17,7 @@ type Connection = {
 
 const sourceLabels = {
   devdesk: "DevDesk 系统凭据库",
+  file: "开发测试 .env",
   environment: "Host 环境变量",
   cli: "GitHub CLI",
 };
@@ -33,6 +34,7 @@ export function GitHubConnection({ request }: { request: Request }) {
   const [draft, setDraft] = useState<{ token: string; revision: string }>();
   const [busy, setBusy] = useState(false);
   const [authorizationRequired, setAuthorizationRequired] = useState(false);
+  const managed = connection?.source === "file";
   const { message, error, setMessage, setError, beginFeedback, endFeedback } =
     useActionFeedback();
 
@@ -144,7 +146,7 @@ export function GitHubConnection({ request }: { request: Request }) {
               autoComplete="new-password"
               aria-describedby="github-token-help"
               spellCheck={false}
-              disabled={busy || !connection}
+              disabled={busy || !connection || managed}
               required
               maxLength={4096}
               value={draft?.token ?? ""}
@@ -162,7 +164,9 @@ export function GitHubConnection({ request }: { request: Request }) {
             />
           </label>
           <p id="github-token-help" className="muted">
-            使用对目标仓库有权限的个人访问令牌。{" "}
+            {managed
+              ? "在开发测试的 .env 中更新 Token。"
+              : "使用对目标仓库有权限的个人访问令牌。"}{" "}
             <a
               href="https://github.com/settings/personal-access-tokens"
               target="_blank"
@@ -171,7 +175,10 @@ export function GitHubConnection({ request }: { request: Request }) {
               管理 GitHub Token
             </a>
           </p>
-          <ActionButton type="submit" disabled={busy || !draft?.token.trim()}>
+          <ActionButton
+            type="submit"
+            disabled={busy || managed || !draft?.token.trim()}
+          >
             验证并保存 Token
           </ActionButton>
           {message && (

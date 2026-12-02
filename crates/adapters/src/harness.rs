@@ -57,6 +57,9 @@ pub fn managed_adapter_identity(provider: HarnessProvider) -> String {
         hash.update(permissions::ZCODE_BRIDGE);
         hash.update(permissions::ZCODE_POLICY);
     }
+    if provider == HarnessProvider::Mcode {
+        hash.update(include_bytes!("../runtime/mcode-tool-transport.mjs"));
+    }
     hash.update(permissions::PI_TOOL_POLICY);
     hash.update(include_bytes!("harness_startup.rs"));
     hash.update(include_bytes!("harness_workspace.rs"));

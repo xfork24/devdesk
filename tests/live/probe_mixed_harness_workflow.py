@@ -5,6 +5,7 @@ import argparse
 import base64
 from contextlib import closing
 import json
+import os
 from pathlib import Path
 import shutil
 import signal
@@ -18,17 +19,22 @@ from client import Client
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "plugins/software-development"))
 from build import REPO, VERSION, build, source
-from mixed_harness import BINDINGS, FEATURE, RELEASE_REVIEWER, STANDARD, ZCODE_REVIEWER, mixed_role, role
-
-
 PROBE_WORKFLOW = "software-development.mixed-harness-scheduling-probe:1"
 PROBE_STANDARD = "software-development.mixed-harness-scheduling-probe-standard:1"
+FEATURE = "software-development.workflow-feature-development:8"
+STANDARD = "software-development.standard-engineering-delivery:8"
+
+
+def role(name):
+    return f"software-development.role-{name}:2"
+
+
 HARNESSES = {
-    mixed_role("analyst"): "pi",
-    mixed_role("architect"): "opencode",
-    mixed_role("developer"): "mcode",
-    mixed_role("tester"): "dsh",
-    RELEASE_REVIEWER: "zcode",
+    role("analyst"): ("pi", "builtin-harness-pi-managed:2"),
+    role("architect"): ("opencode", "builtin-harness-opencode-managed:2"),
+    role("developer"): ("mcode", "builtin-harness-mcode-managed:2"),
+    role("tester"): ("dsh", "builtin-harness-dsh-multi-provider:2"),
+    role("reviewer"): ("zcode", "builtin-harness-zcode-managed:3"),
 }
 TERMINAL_FAILURES = {"failed", "cancelled", "needs_reconciliation", "budget_exhausted"}
 MODEL = "MiniMax-M3.1-Flash"
@@ -47,7 +53,7 @@ def successful_methods(manager):
 
 
 def completion_receipt(directory, project, root, manager):
-    database = directory / "data" / "projects" / project / "engineering.sqlite3"
+    database = directory / "data" / "software-development" / "projects" / project / "engineering.sqlite3"
     with closing(sqlite3.connect(f"{database.as_uri()}?mode=ro", uri=True)) as connection:
         receipt = connection.execute(
             """SELECT completion.id, decision.data FROM governance_records AS completion
@@ -72,7 +78,7 @@ def completion_receipt(directory, project, root, manager):
 
 
 def zcode_read_receipt(directory, project, turn, output):
-    database = directory / "data" / "projects" / project / "engineering.sqlite3"
+    database = directory / "data" / "software-development" / "projects" / project / "engineering.sqlite3"
     with closing(sqlite3.connect(f"{database.as_uri()}?mode=ro", uri=True)) as connection:
         calls = connection.execute(
             """SELECT id, data FROM governance_records
@@ -89,13 +95,17 @@ def zcode_read_receipt(directory, project, turn, output):
 
 
 def prepare_credentials(client, key, refs):
-    for harness in sorted(set(HARNESSES.values())):
-        provider = "minimax-cn" if harness == "dsh" else f"{harness}-minimax-cn"
+    for harness, _ in HARNESSES.values():
+        provider = {"dsh": "minimax-cn", "zcode": "zcode-zai-coding-cn"}.get(
+            harness, f"{harness}-minimax-cn"
+        )
         params = {"provider": harness, "model_provider": provider}
         current = client.rpc("credentials.status", params)
         if current["configured"] and current["available"]:
-            print(f"PASS {harness} MiniMax credential available", flush=True)
+            print(f"PASS {harness} {provider} credential available", flush=True)
             continue
+        if harness == "zcode":
+            raise RuntimeError("ZCode needs the Zhipu coding subscription from the development .env")
         result = client.rpc("credentials.configure", {
             **params, "command_id": str(uuid4()), "expected_revision": current["credential_version"]["revision"],
             "provider_ref": current["provider_ref"], "api_key": key,
@@ -151,7 +161,19 @@ def probe_definitions():
     workflow = source("workflow", "mixed-harness-scheduling-probe", document)
     standard = source("standard", "mixed-harness-scheduling-probe-standard", {"schema_version": 4},
                       root_workflow_refs=[PROBE_WORKFLOW], default_workflow_ref=PROBE_WORKFLOW)
-    return [spec, output, workflow, standard], stages
+    bindings = {}
+    sources = [spec, output, workflow, standard]
+    for role_ref, (harness, harness_ref) in HARNESSES.items():
+        capability = source("capability", f"probe-capability-{harness}", {},
+                            harness_ref=harness_ref,
+                            model_ref="builtin-model-glm-5-3:1" if harness == "zcode" else "builtin-model-minimax-m3-1-flash:1",
+                            skills=[], tools={"zcode": ["builtin-tool-workflow-outputs-read:3"],
+                                              "dsh": ["builtin-tool-dsh-native:2"]}.get(harness, []))
+        agent = source("agent", f"probe-agent-{harness}", {}, role_ref=role_ref,
+                       capability_ref=f"{capability['identity']}:1")
+        sources.extend((capability, agent))
+        bindings[role_ref] = f"{agent['identity']}:1"
+    return sources, stages, bindings
 
 
 def run_probe(client, directory, stages, configuration):
@@ -206,7 +228,7 @@ def verify_probe(client, directory, stages, mode, view, manager):
         assert manager_model == "gpt-6.2-sol", manager_model
     evidence = []
     steps = {step["step"]: step for step in view["runtime"]["steps"]}
-    for expected, (step_key, harness) in enumerate(zip(stages, HARNESSES.values(), strict=True), 11):
+    for expected, (step_key, (harness, _)) in enumerate(zip(stages, HARNESSES.values(), strict=True), 11):
         step = steps[step_key]
         assert step["status"] == "completed"
         source = view["outputs"][step["outputs"]["result"]]["value"]
@@ -214,10 +236,11 @@ def verify_probe(client, directory, stages, mode, view, manager):
         session = client.rpc("query.session", {"id": step["session_id"]})
         binding = session["session"]["runtime_binding"]
         assert binding["installation"]["key"]["provider"] == harness, (step_key, harness)
-        assert binding["model"] == MODEL, (step_key, binding["model"])
+        expected_model = "glm-5.3" if harness == "zcode" else MODEL
+        assert binding["model"] == expected_model, (step_key, binding["model"])
         assert any(turn["id"] == step["turn_id"] and turn["consumed"] and turn["status"] == "completed"
                    for turn in session["turns"]), step_key
-        evidence.append({"step": step_key, "harness": harness, "model": MODEL, "turn": step["turn_id"],
+        evidence.append({"step": step_key, "harness": harness, "model": expected_model, "turn": step["turn_id"],
                          "value": source["value"]})
     write_json(directory, "result", {
         "root": view["record"]["id"], "manager": manager["record"]["id"] if manager else None,
@@ -255,11 +278,11 @@ def observe_feature_entry(client, directory, configuration):
             raise RuntimeError("Feature entry failed (see engineering-workflow.json)")
         if steps["requirements_review"]["status"] != "waiting_confirmation":
             return None
-        for key, harness in [("requirements", "pi"), ("requirements_review", "dsh")]:
+        for key in ("requirements", "requirements_review"):
             session = client.rpc("query.session", {"id": steps[key]["session_id"]})
             binding = session["session"]["runtime_binding"]
-            assert binding["installation"]["key"]["provider"] == harness
-            assert binding["model"] == MODEL
+            assert binding["installation"]["key"]["provider"] == "codex"
+            assert binding["model"] == "gpt-6.2-sol"
         assert steps["requirements"]["status"] == "completed"
         assert steps["source_workspace"]["status"] == "queued"
         review = steps["requirements_review"]
@@ -289,15 +312,19 @@ def main():
     mode.add_argument("--worker-only", action="store_true",
                       help="use Rust scheduling on the isolated worker probe")
     args = parser.parse_args()
-    key = sys.stdin.readline().strip()
-    if not key:
+    key = None if args.feature_entry else sys.stdin.readline().strip()
+    if not args.feature_entry and not key:
         parser.error("supply the MiniMax API key on stdin")
     directory = args.reports.resolve()
     directory.mkdir(parents=True, exist_ok=False, mode=0o700)
     data = directory / "data"
     refs = set()
+    environment = dict(os.environ)
+    if (REPO / ".env").is_file():
+        environment.setdefault("DEVDESK_ENV_FILE", str(REPO / ".env"))
     with (directory / "host.log").open("w") as log:
-        host = subprocess.Popen([str(args.binary.resolve()), "--data", str(data), "--port", "0"], stdout=log, stderr=log)
+        host = subprocess.Popen([str(args.binary.resolve()), "--data", str(data), "--port", "0"], stdout=log, stderr=log,
+                                env=environment)
     try:
         deadline = time.monotonic() + 30
         while time.monotonic() < deadline and host.poll() is None:
@@ -308,16 +335,20 @@ def main():
         else:
             raise RuntimeError("Host did not start (see host.log)")
         client = Client(urls[0], timeout=300)
-        auth = data / "credentials/codex/auth.json"
+        auth = data / "core/credentials/codex/auth.json"
         auth.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(args.codex_auth_source, auth)
         auth.chmod(0o600)
-        prepare_credentials(client, key, refs)
+        if key:
+            prepare_credentials(client, key, refs)
         del key
-        for harness in ["codex", *sorted(set(HARNESSES.values()))]:
+        harnesses = ["codex"]
+        if not args.feature_entry:
+            harnesses.extend(harness for harness, _ in HARNESSES.values())
+        for harness in harnesses:
             client.rpc("runtime.prepare", {"provider": harness})
             print(f"PASS {harness} runtime prepared", flush=True)
-        def configure_project(archive, workflow, standard, title, mode="agent"):
+        def configure_project(archive, workflow, standard, title, mode="agent", overrides=None):
             client.project = None
             active = client.rpc("query.domain.active")
             installed = client.rpc("domain.install", {"archive": base64.b64encode(archive.read_bytes()).decode()})
@@ -327,23 +358,23 @@ def main():
                                                                    "title": title})["id"]
             project = client.rpc("query.workspace")["active_project"]
             return client.command("project.configuration.update", client.project, project["revision"], {
-                "role_agent_bindings": bindings, "orchestration": {"mode": mode},
+                "role_agent_bindings": {**active["defaults"]["role_agent_bindings"], **(overrides or {})},
+                "orchestration": {"mode": mode},
                 "harness_permission_ref": active["defaults"]["harness_permission_ref"],
                 "workflow_ref": workflow, "standard_ref": standard,
             })
 
-        bindings = {**BINDINGS, RELEASE_REVIEWER: ZCODE_REVIEWER}
-        production = configure_project(args.domain_zip, FEATURE, STANDARD, "Cross-Harness Engineering")
+        production = configure_project(args.domain_zip, FEATURE, STANDARD, "Engineering Standard")
         write_json(directory, "engineering-configuration", production)
-        print("PASS cross-Harness Feature and Task Standard selected and validated", flush=True)
+        print("PASS published Engineering Standard selected and validated", flush=True)
         if args.feature_entry:
             observe_feature_entry(client, directory, production)
             return
-        extra_sources, stages = probe_definitions()
+        extra_sources, stages, bindings = probe_definitions()
         probe_archive = directory / "scheduling-probe.zip"
         build(probe_archive, args.web_dir, extra_sources=extra_sources, version=f"{VERSION}-scheduling-probe")
         probe = configure_project(probe_archive, PROBE_WORKFLOW, PROBE_STANDARD, "Isolated cross-Harness scheduling",
-                                  mode="rust" if args.worker_only else "agent")
+                                  mode="rust" if args.worker_only else "agent", overrides=bindings)
         run_probe(client, directory, stages, probe)
     finally:
         try:

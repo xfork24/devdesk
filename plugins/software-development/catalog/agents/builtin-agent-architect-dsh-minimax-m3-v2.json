@@ -1,0 +1,10 @@
+{
+  "type": "agent",
+  "identity": "software-development.agent-architect-dsh-minimax-m3",
+  "revision": 2,
+  "name": "Software Architect · MiniMax M3",
+  "scope": "global",
+  "capability_ref": "software-development.capability-architect-dsh-minimax-m3:2",
+  "role_ref": "software-development.role-architect:2",
+  "data": {}
+}

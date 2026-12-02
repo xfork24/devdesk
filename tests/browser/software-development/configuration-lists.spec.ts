@@ -298,9 +298,12 @@ test("配置目录按名称排序，Workflow 默认停留在列表", async ({ pa
     }
     if (tab === "model") {
       await expect(items.locator("strong")).toHaveText([
+        "DeepSeek Flash",
+        "DeepSeek Pro",
         "GLM 5.3",
         "GLM 5.3 Flash",
         "GPT-6.2 Sol High",
+        "MiniMax M3",
         "MiniMax M3.1 Flash",
       ]);
       await page.screenshot({
@@ -312,7 +315,7 @@ test("配置目录按名称排序，Workflow 默认停留在列表", async ({ pa
       await expect(items.locator("strong")).toHaveText([
         "Codex Harness",
         "DeepSeek Harness",
-        "mcode Harness",
+        "MiniMax Code Harness",
         "OpenCode Harness",
         "Pi Harness",
         "ZCode Harness",
@@ -345,11 +348,6 @@ test("配置目录按名称排序，Workflow 默认停留在列表", async ({ pa
   await expect(harnessEntries.locator("strong")).toHaveText([
     "Harness Full Access",
     "Harness Read-Only",
-    "Implementation Workspace",
-    "Implementation Workspace · mcode",
-    "Read-Only Workflow Step",
-    "Test Authoring",
-    "Test Authoring · dsh",
   ]);
   await expect(sandbox).toHaveJSProperty("open", false);
   await sandbox.getByText("Sandbox", { exact: true }).click();
@@ -358,6 +356,7 @@ test("配置目录按名称排序，Workflow 默认停留在列表", async ({ pa
   });
   await expect(sandbox.locator("button strong")).toHaveText([
     "Sandbox Full Access",
+    "Sandbox Read-Only",
   ]);
   await sandboxEntry.click();
   await expect(sandboxEntry).toHaveAttribute("aria-pressed", "true");

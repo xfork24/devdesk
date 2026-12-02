@@ -138,7 +138,7 @@ sys.exit(1)
             # the workbench runs on is installed as a user installs it; from here on a
             # call carries the active epoch, and a project is opened through the package,
             # as the workbench's own request does.
-            package = ROOT / 'tests/fixtures/domain-packages/software-development-current.zip'
+            package = ROOT / 'tests/fixtures/domain-packages/software-development-pre-v7.zip'
             installed = rpc('domain.install', {'archive': base64.b64encode(package.read_bytes()).decode()})
             rpc('domain.activate', {'digest': installed['digest'], 'epoch': rpc('query.domain.active', {})['epoch']})
             epoch = rpc('query.domain.active', {})['epoch']
@@ -300,6 +300,158 @@ sys.exit(1)
             assert restored['default_project_concurrency'] == 11
             assert restored['active_project']['concurrency'] == 3
             assert len(rpc('query.domain.entities', {'epoch':epoch,'project_id':pid,'types':['software-development.feature:1']})['records']) == 1
+            doomed_id, child_id = str(uuid.uuid4()), str(uuid.uuid4())
+            doomed_put = {'epoch':epoch,'project_id':pid,'entity_id':doomed_id,
+                          'type_ref':'software-development.feature:1','command_id':'purge-fixture-create',
+                          'expected_revision':0,'data':{'title':'可永久删除的 Feature'}}
+            doomed = rpc('domain.entity.put', doomed_put)
+            child_entity = rpc('domain.entity.put', {'epoch':epoch,'project_id':pid,'entity_id':child_id,
+                'type_ref':'software-development.task:1','command_id':'purge-fixture-child',
+                'expected_revision':0,'data':{'key':'purge-task','title':'待删除的 Task','instructions':'fixture',
+                                              'dependencies':[],'scope':'fixture'},'relations':{'feature':[doomed_id]}})
+            assert child_entity['id'] == child_id
+            successor_id = str(uuid.uuid4())
+            rpc('domain.entity.put', {**doomed_put,'entity_id':successor_id,'command_id':'purge-fixture-successor',
+                'data':{'title':'独立保留的后继 Feature'},'relations':{'predecessor':[doomed_id]}})
+            doomed_workflow = rpc('domain.workflow.start', {'epoch':epoch,'project_id':pid,'entity_id':doomed_id,
+                'expected_revision':doomed['revision'],'workflow_ref':defaults_a['workflow_ref'],
+                'command_id':'purge-fixture-workflow','mode':'manual','inputs':{}})['execution_id']
+            # Seed a historical output in the isolated dataset and create a real local
+            # worktree. The test never connects to a remote repository.
+            output_id, artifact_id = str(uuid.uuid4()), str(uuid.uuid4())
+            relative = f'artifacts/project-{pid}/root/workflow-outputs/{artifact_id}.json'
+            output_path = db_a.parent / relative
+            output_path.parent.mkdir(parents=True, exist_ok=True)
+            output_path.write_text('{}')
+            with sqlite3.connect(db_a) as project_db:
+                project_db.execute('INSERT INTO artifacts VALUES(?,?,?,?,?,?)',
+                    (artifact_id, relative, 'a'*64, 'application/json', 'human', pid))
+                project_db.execute('''INSERT INTO governance_records
+                    (id,type,definition_id,scope,name,version,content_hash,refs,data,immutable,revision,created_at)
+                    VALUES(?,?,?,?,?,1,?,'{}',?,1,1,1)''',
+                    (output_id,'workflow_output',doomed_workflow,json.dumps('project:'+pid),'purge fixture','a'*64,
+                     json.dumps({'artifact_id':artifact_id,'root_instance_id':doomed_workflow})))
+            experience_id, directory_id = str(uuid.uuid4()), str(uuid.uuid4())
+            with sqlite3.connect(db_a) as project_db:
+                project_db.execute('''INSERT INTO governance_records
+                    (id,type,definition_id,scope,name,version,content_hash,refs,data,immutable,revision,created_at)
+                    VALUES(?,?,?,?,?,1,?,'{}',?,1,1,1)''',
+                    (experience_id,'experience',output_id,json.dumps('project:'+pid),'purge fixture','a'*64,
+                     json.dumps({'workflow_instance_id':doomed_workflow,'project_id':pid,
+                                 'agent_instance_id':str(uuid.uuid4()),'snapshot_id':output_id})))
+            with sqlite3.connect(dataset / 'core/global.sqlite3') as global_db:
+                global_db.execute('''INSERT INTO governance_records
+                    (id,type,definition_id,scope,name,version,content_hash,refs,data,immutable,revision,created_at)
+                    VALUES(?,?,?,?,?,1,?,'{}',?,1,1,1)''',
+                    (directory_id,'experience_directory',experience_id,json.dumps('project:'+pid),'purge fixture','a'*64,
+                     json.dumps({'source_id':experience_id,'value':{'project_id':pid,'snapshot_id':output_id}})))
+            local_repo = db_a.parent / 'repository'
+            subprocess.run(['git','init','--bare',str(local_repo)], check=True, capture_output=True)
+            def git(*args, stdin=None):
+                return subprocess.run(['git','-C',str(local_repo),'-c','user.name=Fixture',
+                    '-c','user.email=fixture@localhost','-c','commit.gpgSign=false',*args],
+                    input=stdin,text=True,check=True,capture_output=True).stdout.strip()
+            tree = git('mktree',stdin='')
+            base = git('commit-tree',tree,'-m','fixture')
+            git('update-ref','refs/heads/main',base)
+            branch = f'devdesk/features/{doomed_id}'
+            git('update-ref','refs/heads/'+branch,base)
+            owned_tree = db_a.parent / 'execution/worktrees/features' / doomed_id
+            owned_tree.parent.mkdir(parents=True,exist_ok=True)
+            git('worktree','add',str(owned_tree),branch)
+            (owned_tree / 'untracked.txt').write_text('owned scratch data')
+            checkpoint = str(uuid.uuid4())
+            journal = db_a.parent / 'execution/git-operations' / f'checkpoint-{checkpoint}.json'
+            journal.parent.mkdir(parents=True,exist_ok=True)
+            journal.write_text(json.dumps({'kind':'checkpoint','action':{'context':{'source':{'owner':doomed_id}}}}))
+            git('update-ref',f'refs/devdesk/snapshots/{checkpoint}',base)
+            purge = {'epoch':epoch,'project_id':pid,'entity_id':doomed_id,'expected_revision':doomed['revision'],
+                     'command_id':'purge-fixture-delete','type_ref':'software-development.feature:1',
+                     'child_type_ref':'software-development.task:1','child_relation':'feature'}
+            assert rpc('domain.entity.purge', purge) == {'id':doomed_id,'deleted':True}
+            assert rpc('domain.entity.purge', purge) == {'id':doomed_id,'deleted':True}
+            assert not output_path.exists() and not owned_tree.exists()
+            assert git('for-each-ref','--format=%(refname)','refs/heads') == 'refs/heads/main'
+            assert not journal.exists() and not git('for-each-ref','--format=%(refname)','refs/devdesk/snapshots')
+            remaining = rpc('query.domain.entities', {'epoch':epoch,'project_id':pid,
+                'types':['software-development.feature:1','software-development.task:1']})['records']
+            assert {e['id'] for e in remaining} == {feature_a_id,successor_id}
+            assert next(e for e in remaining if e['id']==successor_id)['relations']['predecessor'] == []
+            with sqlite3.connect(dataset / 'core/global.sqlite3') as global_db:
+                assert not global_db.execute("SELECT id FROM governance_records WHERE type='experience_directory' AND json_extract(data,'$.source_id')=?", (experience_id,)).fetchall()
+            raw = json.load(req('/rpc', {'jsonrpc':'2.0','id':2,'method':'domain.entity.put',
+                'params':{**doomed_put,'domain_epoch':epoch}}))
+            assert raw['error']['data']['code'] == 'not_found', raw
+            with sqlite3.connect(db_a) as project_db:
+                assert not project_db.execute('SELECT id FROM artifacts WHERE id=?', (artifact_id,)).fetchall()
+                assert project_db.execute('SELECT count(*) FROM workflow_display_headers WHERE instance_id=?', (doomed_workflow,)).fetchone()[0] == 0
+                for identity in (doomed_id,child_id,doomed_workflow):
+                    assert not project_db.execute('SELECT id FROM governance_records WHERE instr(data,?)>0', (identity,)).fetchall()
+                assert not project_db.execute('PRAGMA foreign_key_check').fetchall()
+            assert req('/artifacts/' + artifact_a + '?project_id=' + pid + '&domain_epoch=' + str(epoch)).read().decode() == 'A 的独立产物'
+            # The package directory and the persisted project catalog are distinct.
+            # Upgrading an installed package must allow a start on the new workflow
+            # from the existing project without opening the project again.
+            feature_type = 'software-development.feature:1'
+            def draft(label):
+                return rpc('domain.entity.put', {'epoch':epoch,'project_id':pid,'entity_id':str(uuid.uuid4()),
+                    'type_ref':feature_type,'command_id':str(uuid.uuid4()),'expected_revision':0,'data':{'title':label}})
+            old_draft = draft('升级前创建的草稿')
+            previous_ref = defaults_a['workflow_ref']
+            original_run = rpc('query.workflow_instance', {'project_id':pid,'owner_id':feature_a_id})
+            reference = 'software-development.workflow-feature-development:8'
+            assert previous_ref == 'software-development.workflow-feature-development:6'
+            upgrade = ROOT / 'target/web/software-development.zip'
+            upgraded = rpc('domain.install', {'archive':base64.b64encode(upgrade.read_bytes()).decode()})
+            active = rpc('domain.activate', {'epoch':epoch,'digest':upgraded['digest'],'force':True})
+            epoch = active['epoch']
+            assert any(source['id'] == reference for source in active['sources'])
+            assert rpc('query.workflow', {'project_id':pid,'id':reference})['id'] == reference
+            with sqlite3.connect(db_a) as project_db:
+                assert project_db.execute('SELECT 1 FROM source_definitions WHERE reference=?', (reference,)).fetchone() is None
+            new_draft = draft('升级后创建的草稿')
+            for feature in (old_draft, new_draft):
+                launch = {'epoch':epoch,'project_id':pid,'entity_id':feature['id'],'expected_revision':feature['revision'],
+                          'command_id':str(uuid.uuid4()),'mode':'manual','workflow_ref':reference,'inputs':{}}
+                started_work = rpc('domain.workflow.start', launch)
+                assert rpc('domain.workflow.start', launch) == started_work
+                chosen = rpc('query.work_configuration', {'project_id':pid,'owner_id':feature['id'],'view':'selection'})
+                assert chosen['configuration']['data']['workflow_ref'] == reference
+            after = rpc('query.workflow_instance', {'project_id':pid,'id':original_run['record']['id']})
+            assert after['runtime']['active_plan_revision_id'] == original_run['runtime']['active_plan_revision_id']
+            with sqlite3.connect(db_a) as project_db:
+                assert project_db.execute('SELECT count(*) FROM source_definitions WHERE reference IN (?,?)',
+                    (reference,previous_ref)).fetchone()[0] == 2
+            standard = 'software-development.standard-engineering-delivery:8'
+            assert [source['id'] for source in active['sources'] if source['type'] == 'standard'] == [standard]
+            empty_project = rpc('project.create', {'command_id':'http-unconfigured-project','payload':{'title':'尚未设置执行规范'}})['id']
+            empty_draft = rpc('domain.entity.put', {'epoch':epoch,'project_id':empty_project,'entity_id':str(uuid.uuid4()),
+                'type_ref':feature_type,'command_id':'http-unconfigured-draft','expected_revision':0,'data':{'title':'禁止以默认流程启动'}})
+            missing = json.load(req('/rpc', {'jsonrpc':'2.0','id':1,'method':'domain.workflow.start',
+                'params':{'epoch':epoch,'project_id':empty_project,'entity_id':empty_draft['id'],
+                          'expected_revision':empty_draft['revision'],'command_id':'http-unconfigured-start'}}))
+            assert missing['error']['data']['code'] == 'work_configuration_required', missing
+            project_config = rpc('query.project_configuration', {'project_id':pid, 'view':'selection'})['configuration']
+            current = rpc('query.workspace', {'project_id':pid})['active_project']
+            rpc('project.configuration.update', {'project_id':pid,'command_id':'http-v8-configuration','target':pid,
+                'expected_revision':current['revision'],'payload':{
+                    'standard_ref':standard,'orchestration':{'mode':'manual'},
+                    'role_agent_bindings':active['defaults']['role_agent_bindings'],
+                    'test_configuration':project_config['data']['test_configuration']}})
+            configured_draft = draft('工程规范 v8 启动回归')
+            chosen = rpc('query.work_configuration', {'project_id':pid,'owner_id':configured_draft['id'],'view':'start'})['configuration']
+            assert chosen['data']['workflow_ref'] == reference, chosen
+            start = {'epoch':epoch,'project_id':pid,'entity_id':configured_draft['id'],'expected_revision':configured_draft['revision'],
+                     'command_id':'http-v8-start','inputs':{}}
+            mismatched = json.load(req('/rpc', {'jsonrpc':'2.0','id':1,'method':'domain.workflow.start',
+                'params':{**start, 'work_configuration_ref':project_config['id']}}))
+            assert mismatched['error']['data']['code'] == 'revision_conflict', mismatched
+            started_v8 = rpc('domain.workflow.start', start)
+            assert rpc('domain.workflow.start', start) == started_v8
+            frozen = rpc('query.workflow_instance', {'project_id':pid,'id':started_v8['execution_id']})['record']['data']
+            assert frozen['workflow_ref'] == reference, frozen['workflow_ref']
+            assert frozen['plan']['standard_ref'] == standard
+            assert frozen['role_agent_bindings'] == active['defaults']['role_agent_bindings']
             # Ctrl+C must wake the same scheduler stop checks and terminate an idle SSE.
             stream = http.client.HTTPConnection(url.removeprefix('http://'), timeout=2)
             stream.request('GET', '/events?cursor=999999999', headers={'Cookie':'; '.join(f'{c.name}={c.value}' for c in cookies)})

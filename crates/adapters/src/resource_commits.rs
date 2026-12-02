@@ -1769,6 +1769,9 @@ fn commit_once(
         let runtime_events = workflow_events::capture(&transaction, prepared)?;
         let mut versions = Vec::with_capacity(prepared.changes.len());
         for (change, write) in prepared.changes.iter().zip(writes) {
+            if change.resource.kind == "governance" && change.value["type"] == "domain_entity" {
+                crate::domain_work_purge::guard_entity_write(&transaction, &change.value)?;
+            }
             let expected = prepared.read_set.require(&change.resource)?;
             // Execution epochs also cover transitional writers. Their table
             // triggers advance exactly once for either kind of write.

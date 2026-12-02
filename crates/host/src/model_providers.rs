@@ -2,7 +2,74 @@
 //! compiled-in roster. Discovery I/O delegates to adapters.
 use super::*;
 
+fn dsh_catalog_route(provider: &ProviderFacts) -> Option<&'static str> {
+    if provider.kind != ProviderKind::CloudSubscription {
+        return None;
+    }
+    match provider.model_family() {
+        "deepseek" if provider.endpoint == "https://api.deepseek.com" && provider.requires_key => {
+            Some("deepseek-official")
+        }
+        "zai-coding-cn" => Some("zai-coding-cn"),
+        "minimax-cn" => Some("minimax-cn"),
+        _ => None,
+    }
+}
+
 impl Workspace {
+    pub(crate) fn prepare_saved_credentials(&self, required: bool) -> Result<()> {
+        let root = PathBuf::from(self.global.root());
+        let handle = |result: Result<()>| match result {
+            Err(error) if !required => {
+                eprintln!("DevDesk: 启动凭据检查 · {error}");
+                Ok(())
+            }
+            result => result,
+        };
+        handle(self.github.prepare_authentication(&root))?;
+        handle((|| {
+            let vault = credentials::CredentialVault::new(&root)?;
+            for (_, provider) in self.model_provider_facts()? {
+                if !provider.requires_key {
+                    continue;
+                }
+                let result = (|| {
+                    let saved = self.global.model_credential_reference(&provider)?;
+                    let status = vault.status_model_reference(&provider, saved.as_deref())?;
+                    let reference = if status.storage == "dotenv" {
+                        status.reference
+                    } else if let Some(saved) = saved {
+                        saved
+                    } else {
+                        return Ok(());
+                    };
+                    let check = || vault.verify_model_reference(&provider, &reference);
+                    match check() {
+                        Err(error)
+                            if cfg!(target_os = "macos")
+                                && error.code == "authentication_required" =>
+                        {
+                            eprintln!(
+                                "DevDesk: 请在 macOS 弹窗中授权 {} 的模型凭据（选择「始终允许」）。",
+                                provider.label
+                            );
+                            vault
+                                .authorize_interactively(&reference)
+                                .and_then(|()| check())
+                        }
+                        result => result,
+                    }
+                })();
+                handle(result.map_err(|mut error| {
+                    error.message =
+                        format!("{} 的模型凭据检查失败。{}", provider.label, error.message);
+                    error
+                }))?;
+            }
+            Ok(())
+        })())
+    }
+
     /// All published model providers as `(source reference, facts)` pairs, with
     /// catalog capacities attached when a harness covers them.
     pub(super) fn model_provider_facts(&self) -> Result<Vec<(Id, ProviderFacts)>> {
@@ -22,7 +89,11 @@ impl Workspace {
         }) {
             let mut p: ProviderFacts = r.decode()?;
             if seen.insert(p.id.clone()) && p.models.is_empty() {
-                for h in state.governance.iter().filter(|h| h.r#type == "harness") {
+                for h in state
+                    .governance
+                    .iter()
+                    .filter(|h| h.r#type == "harness" && template_record_current(state, h))
+                {
                     if let Ok(covered) = state.provider_facts(h, &p.id)
                         && !covered.models.is_empty()
                     {
@@ -50,6 +121,15 @@ impl Workspace {
             .into_iter()
             .find(|(_, p)| p.id == id)
             .ok_or_else(|| err("unsupported_model_provider", "未知模型服务商"))
+    }
+
+    fn model_catalog_credential(
+        &self,
+        provider: &ProviderFacts,
+    ) -> Result<credentials::CredentialStatus> {
+        let reference = self.global.model_credential_reference(provider)?;
+        let vault = credentials::CredentialVault::new(Path::new(&self.global.root()))?;
+        vault.status_model_reference(provider, reference.as_deref())
     }
 }
 
@@ -93,6 +173,7 @@ impl Workspace {
                             "auth_kind": if p.kind == ProviderKind::OAuthManaged { "oauth" }
                                 else if p.requires_key { "api_key" } else { "none" },
                             "models": p.models,
+                            "catalog_authority": dsh_catalog_route(&p).map(|_| "dsh_runtime"),
                         })
                     })
                     .collect();
@@ -105,11 +186,16 @@ impl Workspace {
                     (json!(account), account.is_some(), Value::Null)
                 } else {
                     let p = self.selected_provider(params)?;
-                    let reference = self.global.model_credential_reference(&p)?;
-                    let available =
-                        !(p.kind == ProviderKind::CloudSubscription && p.native && p.requires_key)
-                            || reference.is_some();
-                    (json!(reference), available, json!(p))
+                    if dsh_catalog_route(&p) == Some("deepseek-official") {
+                        let status = self.model_catalog_credential(&p)?;
+                        (
+                            json!(status.reference),
+                            status.configured && status.available,
+                            json!(p),
+                        )
+                    } else {
+                        (Value::Null, true, json!(p))
+                    }
                 };
                 let snapshot = self.configuration.store.configuration_snapshot()?;
                 let harnesses: Vec<_> = snapshot
@@ -157,20 +243,22 @@ impl Workspace {
                         params.get("endpoint").is_none(),
                         "云服务商目录不接受自定义端点",
                     )?;
-                    if p.kind == ProviderKind::CloudSubscription && p.native && p.requires_key {
-                        // The harness account's own provider exposes an account model directory.
-                        let reference = self.global.model_credential_reference(&p)?;
-                        let vault =
-                            credentials::CredentialVault::new(Path::new(&self.global.root()))?;
-                        let status = vault.status_model_reference(&p, reference.as_deref())?;
-                        require(
-                            status.configured,
-                            "请先配置 DeepSeek API key，再读取账号模型目录",
-                        )?;
-                        return devdesk_adapters::model_providers::discover_deepseek_models(
-                            Path::new(&self.global.root()),
+                    if let Some(route) = dsh_catalog_route(&p) {
+                        let credential = if route == "deepseek-official" {
+                            let status = self.model_catalog_credential(&p)?;
+                            require(
+                                status.configured && status.available,
+                                "请先配置并授权 DeepSeek API key，再读取账号模型目录",
+                            )?;
+                            Some(status.reference)
+                        } else {
+                            None
+                        };
+                        return devdesk_adapters::model_providers::discover_dsh_models(
+                            self.global.as_ref(),
                             &p,
-                            &status.reference,
+                            route,
+                            credential.as_deref(),
                         );
                     }
                     Ok(
@@ -207,7 +295,7 @@ impl Workspace {
             )?;
             require(status.configured, "请先保存所选服务商凭据")?;
             vault.validate_model_reference(&p, &status.reference)?;
-            if method == "credentials.authorize" {
+            if method == "credentials.authorize" && status.storage != "dotenv" {
                 vault.authorize_interactively(&status.reference)?;
             }
             vault.verify_model_reference(&p, &status.reference)?;

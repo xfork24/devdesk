@@ -118,6 +118,95 @@ fn project_directory_change(
         .map(|receipt| receipt.result)
 }
 
+fn start_configured_domain_work(
+    workspace: &Workspace,
+    packages: &DomainPackages,
+    epoch: u64,
+    (project, entity, revision): (&str, &str, u64),
+    command: &str,
+    expected_configuration: Option<&str>,
+    inputs: Value,
+) -> devdesk_domain::Result<Value> {
+    let digest = packages.with_project(project, epoch, |digest| Ok(digest.to_owned()))?;
+    let engine = workspace.project_engine(Some(project))?;
+    let identity = devdesk_domain::configuration_hash(&(&digest, command));
+    let command_id = format!("domain-configured-start:{identity}");
+    let fingerprint = devdesk_domain::configuration_hash(&(
+        "domain-configured-start/v1",
+        project,
+        entity,
+        revision,
+        expected_configuration,
+        &inputs,
+    ));
+    let result = |record: &Value| json!({"project_id":project,"execution_id":record["id"],"owner_id":entity});
+    if let Some(receipt) = engine.store.replay_commit(&command_id, &fingerprint)? {
+        return Ok(result(
+            &engine.store.restore_runtime_record(&receipt.result)?,
+        ));
+    }
+    let selection = engine.query(
+        "query.work_configuration",
+        &json!({"owner_id":entity,"view":"start"}),
+        1,
+    )?;
+    let configuration = &selection["configuration"];
+    let id = configuration["id"].as_str().ok_or_else(|| {
+        err(
+            "work_configuration_required",
+            "当前工作没有执行配置。请在项目或此工作的「采用的规范」中选择 Standard 后启动。",
+        )
+    })?;
+    if expected_configuration.is_some_and(|expected| expected != id) {
+        return Err(err(
+            "revision_conflict",
+            "启动配置已变化，请重新读取执行规范",
+        ));
+    }
+    let reference = configuration["data"]["workflow_ref"]
+        .as_str()
+        .ok_or_else(|| {
+            err(
+                "work_configuration_required",
+                "当前执行配置没有声明入口 Workflow",
+            )
+        })?;
+    let mode = configuration["data"]["orchestration"]["mode"]
+        .as_str()
+        .filter(|mode| matches!(*mode, "manual" | "rust" | "agent"))
+        .ok_or_else(|| {
+            err(
+                "work_configuration_required",
+                "当前执行配置没有有效的调度模式",
+            )
+        })?;
+    let entity_record = engine.read_domain_entity(entity)?;
+    let kind = entity_record["type_ref"]
+        .as_str()
+        .ok_or_else(|| err("storage", "对象缺少类型"))?;
+    packages.with_workflow(epoch, (reference, mode, Some(project)), |package| {
+        let binding = package.entity_bindings.get(kind).ok_or_else(|| {
+            err(
+                "work_configuration_required",
+                "当前配置的 Workflow 未获此工作类型授权",
+            )
+        })?;
+        engine.adopt_domain_sources(package.sources)?;
+        let started = engine.start_domain_workflow_with_fingerprint(
+            &Command {
+                command_id,
+                target: Some(entity.into()),
+                expected_revision: Some(revision),
+                payload: json!({"workflow_ref":reference,"orchestration":{"mode":mode},
+                "work_configuration_ref":id,"inputs":inputs}),
+            },
+            binding,
+            &fingerprint,
+        )?;
+        Ok(result(&started))
+    })
+}
+
 pub(super) fn dispatch(app: &App, name: &str, params: Value) -> devdesk_domain::Result<Value> {
     let workspace = app.workspace()?;
     if name != "domain.project.remove"
@@ -202,20 +291,32 @@ pub(super) fn dispatch(app: &App, name: &str, params: Value) -> devdesk_domain::
         }
         "domain.activate" | "domain.deactivate" | "domain.uninstall" => {
             let uninstall = name == "domain.uninstall";
+            let force = match params.get("force") {
+                None => false,
+                Some(Value::Bool(force)) => *force,
+                _ => return Err(err("invalid_params", "force 必须是布尔值")),
+            };
             let quiescent = |projects: Vec<String>| {
+                if force {
+                    return Ok(());
+                }
                 for project in projects {
-                    if uninstall {
-                        if workspace.domain_project_has_running_workflow(&project)? {
-                            return Err(err(
-                                "domain_busy",
-                                format!("项目 {project} 中仍有工作流正在执行"),
-                            ));
-                        }
-                    } else if workspace.domain_project_busy(&project)? {
-                        return Err(err(
-                            "domain_busy",
-                            format!("请先结束项目 {project} 的在途领域工作流或核对仓库操作"),
-                        ));
+                    let blocked = if uninstall {
+                        workspace.domain_project_has_running_workflow(&project)?
+                    } else {
+                        workspace.domain_project_busy(&project)?
+                    };
+                    if blocked {
+                        let title = workspace
+                            .global
+                            .project(&project)?
+                            .map_or_else(|| "未命名项目".into(), |project| project.title);
+                        let message = if uninstall {
+                            format!("项目「{title}」中仍有工作流正在执行")
+                        } else {
+                            format!("请先结束项目「{title}」的在途领域工作流或核对仓库操作")
+                        };
+                        return Err(err("domain_busy", message));
                     }
                 }
                 Ok(())
@@ -353,7 +454,7 @@ pub(super) fn dispatch(app: &App, name: &str, params: Value) -> devdesk_domain::
                     .domain_project_open
                     .lock()
                     .map_err(|e| err("storage", e.to_string()))?;
-                workspace
+                let metadata = workspace
                     .global
                     .project(project)?
                     .ok_or_else(|| err("not_found", "项目不存在"))?;
@@ -361,7 +462,10 @@ pub(super) fn dispatch(app: &App, name: &str, params: Value) -> devdesk_domain::
                 if workspace.domain_project_removal_blocked(project)? {
                     return Err(err(
                         "domain_busy",
-                        format!("请先结束项目 {project} 的在途领域工作流或核对仓库操作"),
+                        format!(
+                            "请先结束项目「{}」的在途领域工作流或核对仓库操作",
+                            metadata.title
+                        ),
                     ));
                 }
                 let id = format!(
@@ -385,7 +489,10 @@ pub(super) fn dispatch(app: &App, name: &str, params: Value) -> devdesk_domain::
             })
         }
         "domain.workflow.start" => {
-            let reference = text("workflow_ref")?;
+            let configuration = params
+                .get("work_configuration_ref")
+                .map(|_| text("work_configuration_ref"))
+                .transpose()?;
             let command = command_identity(&params)?;
             let mode = if params.get("mode").is_some() {
                 text("mode")?
@@ -410,16 +517,42 @@ pub(super) fn dispatch(app: &App, name: &str, params: Value) -> devdesk_domain::
             } else {
                 None
             };
+            if params.get("workflow_ref").is_none() {
+                let owner = owner
+                    .ok_or_else(|| err("invalid_params", "需要项目和工作对象来解析启动配置"))?;
+                if params.get("mode").is_some() {
+                    return Err(err("invalid_params", "调度模式由当前执行配置决定"));
+                }
+                return start_configured_domain_work(
+                    &workspace,
+                    packages,
+                    epoch()?,
+                    owner,
+                    command,
+                    configuration,
+                    inputs,
+                );
+            }
+            let reference = text("workflow_ref")?;
+            if configuration.is_some() && owner.is_none() {
+                return Err(err("invalid_params", "执行配置需要所属项目和工作对象"));
+            }
             packages.with_workflow(epoch()?, (reference, mode, owner.map(|owner| owner.0)), |package| {
                 let identity = devdesk_domain::configuration_hash(&(package.digest, command));
-                let payload = json!({"workflow_ref":reference,"orchestration":{"mode":mode},
+                let mut payload = json!({"workflow_ref":reference,"orchestration":{"mode":mode},
                     "role_agent_bindings":package.role_agent_bindings,"inputs":inputs});
+                if let Some(configuration) = configuration {
+                    payload["work_configuration_ref"] = json!(configuration);
+                }
                 if let Some((project, entity, revision)) = owner {
                     let engine = workspace.project_engine(Some(project))?;
                     let entity_record = engine.read_domain_entity(entity)?;
                     let kind = entity_record["type_ref"].as_str().ok_or_else(|| err("storage", "对象缺少类型"))?;
                     let binding = package.entity_bindings.get(kind)
                         .ok_or_else(|| err("blocked", "此领域对象类型未声明该工作流"))?;
+                    // A package can be upgraded while this project stays open. Its
+                    // active sources must be adopted before compiling the new run.
+                    engine.adopt_domain_sources(package.sources)?;
                     let result = engine.start_domain_workflow(&Command {
                         command_id: format!("domain-entity-start:{identity}"),
                         target: Some(entity.into()), expected_revision: Some(revision), payload,
@@ -495,12 +628,24 @@ pub(super) fn dispatch(app: &App, name: &str, params: Value) -> devdesk_domain::
                     )
             })
         }
-        "domain.entity.delete" => {
+        "domain.entity.delete" | "domain.entity.purge" => {
             let project = text("project_id")?;
             let id = entity()?;
             let expected = params["expected_revision"]
                 .as_u64()
                 .ok_or_else(|| err("invalid_params", "缺少领域对象原修订"))?;
+            if name == "domain.entity.purge" {
+                command_identity(&params)?;
+                let parent = text("type_ref")?;
+                let child = text("child_type_ref")?;
+                let relation = text("child_relation")?;
+                return packages.with_work_purge(project, epoch()?, (parent, child, relation), |optional_relations| {
+                    workspace.project_engine(Some(project))?.store.purge_domain_work(
+                        &json!({"id":id,"revision":expected,"type_ref":parent,"child_type_ref":child,"child_relation":relation,"optional_relations":optional_relations}),
+                        &|plan| workspace.purge_local_work(project, plan),
+                    )
+                });
+            }
             let command = Command {
                 command_id: command_identity(&params)?.into(),
                 target: Some(id.into()),

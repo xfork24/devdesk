@@ -1,0 +1,10 @@
+{
+  "type": "agent",
+  "identity": "software-development.agent-reviewer-pi-minimax-m3",
+  "revision": 2,
+  "name": "Independent Reviewer · Pi · MiniMax M3",
+  "scope": "global",
+  "capability_ref": "software-development.capability-reviewer-pi-minimax-m3:2",
+  "role_ref": "software-development.role-reviewer:2",
+  "data": {}
+}

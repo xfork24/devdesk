@@ -31,7 +31,7 @@ async function createGlobalAgent(page: Page, name: string) {
   const definition = defaults.records.find(
     (r: any) =>
       r.id ===
-      defaults.role_agent_bindings["software-development.role-analyst:1"],
+      defaults.role_agent_bindings["software-development.role-analyst:2"],
   );
   return rpc(page, "agent.create", {
     command_id: crypto.randomUUID(),
@@ -153,7 +153,7 @@ test("同一角色切换 Agent 时角色经验保持展开", async ({ page }) =>
   await setup(page);
   const template = await domainDefaults(page);
   const first =
-    template.role_agent_bindings["software-development.role-analyst:1"];
+    template.role_agent_bindings["software-development.role-analyst:2"];
   const second = await createGlobalAgent(page, "同角色的另一个 Agent");
   const queries: any[] = [];
   await page.route("**/rpc", async (route) => {

@@ -8,6 +8,7 @@ ROOT = Path(__file__).resolve().parents[2] / "plugins"
 REFERENCE_FIELDS = (
     "capability_ref",
     "role_ref",
+    "role_refs",
     "model_ref",
     "harness_ref",
     "sandbox_ref",

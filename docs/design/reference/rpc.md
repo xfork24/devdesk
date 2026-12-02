@@ -22,18 +22,19 @@
 | 方法或入口 | 作用和前置条件 |
 |---|---|
 | `domain.install` | 提交 Base64 ZIP `archive`，返回 ZIP SHA-256。重复安装相同 ZIP 可重放 |
-| `domain.activate`、`domain.deactivate`、`domain.uninstall` | 提交 `digest` 和原 `epoch`。激活核对已安装 ZIP，打开可用的项目。切换和停用检查在途工作流及待核对的仓库操作。卸载仅在该领域有工作流正在执行时返回 `domain_busy` |
+| `domain.activate`、`domain.deactivate`、`domain.uninstall` | 提交 `digest` 和原 `epoch`，可选布尔值 `force` 默认为 `false`。激活核对已安装 ZIP，打开可用的项目。切换和卸载检查在途工作流及待核对的仓库操作，删除活动包检查正在执行的工作流。项目活动导致的 `domain_busy` 包含项目名称。传 `force: true` 跳过这些项目活动检查 |
 | `query.domain.installed` | 列出安装的版本和摘要 |
 | `query.domain.contribution` | 提交当前 `epoch`、贡献 ID 和 `input`，返回公开投影 |
 | `query.domain.invoke` | 提交当前 `epoch`、声明的 `handler` 和 `input`。返回领域只读运行端的结果。处理器使用内核输入 `domain.entities` 时还需 `project_id`，内核从该项目的库读取对象。处理器抛出的错误以 `domain_handler_rejected` 返回，带处理器的代码与信息；worker 本身失败时为 `domain_worker_failed` |
 | `domain.project.create` | 提交 `epoch`、`title` 和 `command_id` 创建项目。提供 `connection` 时由活动包的 `project_connection` 处理器解析，结果原样保存为项目的 `connection`（不超过 64 KiB 的 JSON 对象），内核不读取它。包声明了 `engineering.git/1` 时，内核的工程部分再从中读出仓库与主分支并登记仓库；此时设置 `reuse_connection:true` 会优先复用同一领域 ID 下同仓库、同主分支的已有项目 |
-| `domain.project.remove` | 提交 `epoch`、`project_id` 和 `command_id`，从工作台列表移除任何领域项目，保留原项目存储；项目里有在途的领域工作流或待核对的仓库操作时返回 `domain_busy`。对 GitHub 项目，用 `domain.project.create` 和 `reuse_connection:true` 打开同一仓库及主分支可恢复 |
+| `domain.project.remove` | 提交 `epoch`、`project_id` 和 `command_id`，从工作台列表移除任何领域项目，保留原项目存储。项目里有在途的领域工作流或待核对的仓库操作时返回包含项目名称的 `domain_busy`。对 GitHub 项目，用 `domain.project.create` 和 `reuse_connection:true` 打开同一仓库及主分支可恢复 |
 | `query.domain.storage` | 按 `epoch` 读取 Host 数据父目录 `data_parent`、自定义父目录 `configured_root`、领域生效目录 `data_root`、可用状态、配置版本和已有项目目录 |
 | `domain.storage.configure` | 按 `epoch` 和 `expected_revision` 保存绝对父目录 `data_root`。Host 在该父目录下使用以领域 ID 命名的子目录。传 `null` 使用 Host 数据父目录。自动接回兼容项目并跳过其他 Host 正在使用的项目 |
-| `domain.workflow.start` | 提交 `epoch`、确切的 `workflow_ref` 和 `command_id`。实体工作流还需 `project_id`、`entity_id` 和 `expected_revision`。默认 `rust`，也可选 `manual`。活动目录的 `agent_workflows` 列出可由 `agent` 调度的修订 |
+| `domain.workflow.start` | 采用工作配置启动时提交 `epoch`、`command_id`、`project_id`、`entity_id` 和 `expected_revision`。Host 解析并冻结该工作的有效配置。可附上 `query.work_configuration` 的 `view: "start"` 返回的配置 ID 作为 `work_configuration_ref`，供 Host 校验显示版本。配置缺失或不适用于该对象时返回错误。显式入口调用使用活动包声明的确切 `workflow_ref`，默认 `rust`，受支持模式见活动目录的 `agent_workflows`。已存在的流程使用自己的冻结版本 |
 | `query.domain.workflow` | 按原项目、执行 ID 及当前 `epoch` 读取流程详情。结束后从 `domain_submission.entities` 回读已提交的领域对象 ID |
 | `domain.entity.put` | 携带 `epoch`、`project_id`、`entity_id`、`type_ref`、`expected_revision`、`command_id` 和 `data`，可带 `relations`。新建使用修订 0。更新保留对象类型，Host 按该类型的 Schema 校验载荷。软件开发包通过该接口保存 Feature、Task |
-| `domain.entity.delete` | 携带 `epoch`、`project_id`、`entity_id`、`expected_revision` 和 `command_id`。人工发起后，Host 在同一事务中核对修订、传入关系和工作流归属。成功响应包含 `id`、`revision` 和 `deleted:true`，原 ID 从对象读接口移除。 |
+| `domain.entity.delete` | 携带 `epoch`、`project_id`、`entity_id`、`expected_revision` 和 `command_id`。核对修订、传入关系和工作流归属，成功返回 `id`、`revision` 和 `deleted:true`。 |
+| `domain.entity.purge` | 携带原对象修订、`epoch`、`project_id`、`entity_id`、`command_id`、`type_ref`、`child_type_ref` 和 `child_relation`。子类型在活动领域须声明该关系且只允许一个父对象。用于人工发起的永久删除，清理对象和子对象的本地数据后返回 `id` 和 `deleted:true`。 |
 | `query.domain.entity` | 按 `epoch`、`project_id` 和 `entity_id` 读取对象。修订随对象数据或工作配置推进，以项目库的当前记录为准 |
 | `query.domain.entities` | 按 `epoch`、`project_id` 和对象类型数组 `types` 分页列出对象，每页最多 `limit` 个（默认 50，最多 100），`after` 是上一页 `next_after` 返回的对象 ID。类型须由活动包声明。对象按 ID 排序。可选 `filter.search` 指定 `text` 和对象数据中的文本字段数组 `fields`，按字面子串匹配。可选 `filter.related_to` 仅返回直接关联到任一目标 ID 的对象。筛选在分页前执行，应用后返回 `filter_applied: true`。每条记录带 `workflow.active` 和最近启动的根流程 `workflow.last`，后者含 `id`、`status`、`workflow_ref`。根流程或活动子流程含待人工确认、失败或待核对步骤时，分别附带 `waiting_confirmation` 或 `blocked` |
 | `GET /domain-events` | 连接时收到当前代次，后续收到 `domain` 事件。客户端据此重读活动目录 |

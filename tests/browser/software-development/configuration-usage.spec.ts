@@ -45,13 +45,13 @@ test("Spec 正文之前展示确切 Delivery 与 Capability，Delivery 展示生
   expect(Math.abs(referenceGap - 4)).toBeLessThan(1);
   await expect(
     usage.getByRole("link", {
-      name: "Independent Review Capability · GLM 5.3",
+      name: "Independent Review Capability · DeepSeek · GLM 5.3",
       exact: true,
     }),
   ).toBeVisible();
   await expect(
     usage.getByRole("link", {
-      name: "Independent Review Capability · GPT-6.2 Sol High",
+      name: "Independent Review Capability · Codex · GPT-6.2 Sol High",
       exact: true,
     }),
   ).toBeVisible();
@@ -83,7 +83,7 @@ test("Spec 正文之前展示确切 Delivery 与 Capability，Delivery 展示生
     currentTool.users.some(
       (user: Row) =>
         user.reference ===
-        "software-development.capability-analyst-gpt-6-2-sol-codex:3",
+        "software-development.capability-analyst-gpt-6-2-sol-codex:4",
     ),
   ).toBe(true);
   const packaged = await rpc(page, "query.configuration_usage", {
@@ -98,12 +98,12 @@ test("Spec 正文之前展示确切 Delivery 与 Capability，Delivery 展示生
   ).toBe(true);
   await usage
     .getByRole("link", {
-      name: "Independent Review Capability · GLM 5.3",
+      name: "Independent Review Capability · DeepSeek · GLM 5.3",
       exact: true,
     })
     .click();
   await expect(page.getByLabel("名称", { exact: true })).toHaveValue(
-    "Independent Review Capability · GLM 5.3",
+    "Independent Review Capability · DeepSeek · GLM 5.3",
   );
   const specLink = page.getByRole("link", {
     name: "查看 Review Report Specification · v3",
@@ -258,22 +258,24 @@ test("Spec 引用可定位到默认评审步骤和 GPT 需求分析能力", asyn
   );
   await expect(
     usage.getByRole("link", {
-      name: "Requirements Analysis Capability · GPT-6.2 Sol High",
+      name: "Requirements Analysis Capability · Codex · GPT-6.2 Sol High",
       exact: true,
     }),
   ).toBeVisible();
-  const agents = await rpc(page, "query.configurations", {
+  const agents = await rpc(page, "query.configuration_index", {
     kind: "agent",
-    limit: 100,
+    limit: 1000,
   });
   const reviewer = agents.records.filter(
-    (row: Row) => row.role_ref === "software-development.role-reviewer:1",
+    (row: Row) => row.role_ref === "software-development.role-reviewer:2",
   );
-  expect(reviewer.map((row: Row) => row.name).sort()).toEqual([
-    "Independent Reviewer · GLM 5.3",
-    "Independent Reviewer · GPT-6.2 Sol High",
-    "Independent Reviewer · MiniMax M3.1 Flash",
-  ]);
+  expect(reviewer.map((row: Row) => row.name)).toEqual(
+    expect.arrayContaining([
+      "Independent Reviewer · GLM 5.3",
+      "Independent Reviewer · GPT-6.2 Sol High",
+      "Independent Reviewer · MiniMax M3.1 Flash",
+    ]),
+  );
 });
 
 test("Spec 检查项默认折叠，编辑与删除保持对应行", async ({ page }) => {
@@ -515,11 +517,15 @@ test("Skill、HTTP 工具和原生工具显示 Capability 引用，提交后同�
   expect(listBox!.x + listBox!.width).toBeLessThan(detailBox!.x);
   await expect(
     detail.getByLabel("被引用情况").getByRole("link", {
-      name: "Independent Review Capability · GPT-6.2 Sol High",
+      name: "Independent Review Capability · Codex · GPT-6.2 Sol High",
       exact: true,
     }),
   ).toBeVisible();
-  for (const model of ["GLM 5.3", "GPT-6.2 Sol High", "MiniMax M3.1 Flash"]) {
+  for (const model of [
+    "DeepSeek · GLM 5.3",
+    "Codex · GPT-6.2 Sol High",
+    "DeepSeek · MiniMax M3.1 Flash",
+  ]) {
     await expect(
       detail.getByLabel("被引用情况").getByRole("link", {
         name: `Project Management Capability · ${model}`,
@@ -580,7 +586,11 @@ test("Skill、HTTP 工具和原生工具显示 Capability 引用，提交后同�
       `/?tab=components&config_tab=skills&config_object=${encodeURIComponent(skill)}`,
     );
     const skillUsage = page.getByLabel("被引用情况", { exact: true });
-    for (const model of ["GLM 5.3", "GPT-6.2 Sol High", "MiniMax M3.1 Flash"]) {
+    for (const model of [
+      "DeepSeek · GLM 5.3",
+      "Codex · GPT-6.2 Sol High",
+      "DeepSeek · MiniMax M3.1 Flash",
+    ]) {
       await expect(
         skillUsage.getByRole("link", {
           name: `Independent Review Capability · ${model}`,

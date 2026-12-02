@@ -1,0 +1,10 @@
+{
+  "type": "agent",
+  "identity": "software-development.agent-project-manager-dsh-deepseek-pro",
+  "revision": 1,
+  "name": "Project Manager · DeepSeek Pro",
+  "scope": "global",
+  "capability_ref": "software-development.capability-project-manager-dsh-deepseek-pro:1",
+  "role_ref": "software-development.role-project-manager:2",
+  "data": {}
+}

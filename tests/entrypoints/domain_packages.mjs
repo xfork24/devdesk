@@ -417,7 +417,7 @@ try {
     .selectOption("software-development.role-analyst");
   const discussionAgent = page.getByLabel("Agent", { exact: true });
   await discussionAgent.selectOption(
-    "software-development.agent-gpt-6-2-sol-analyst:3",
+    "software-development.agent-gpt-6-2-sol-analyst:4",
   );
   assert.equal(await discussionAgent.locator("option").count(), 4);
   await page.getByRole("heading", { name: "Agent能力", exact: true }).waitFor();
@@ -578,7 +578,7 @@ try {
   await page.getByRole("tab", { name: "Standard", exact: true }).click();
   await page
     .getByLabel("查看 Standard", { exact: true })
-    .selectOption("software-development.standard-engineering-delivery:7");
+    .selectOption("software-development.standard-engineering-delivery:8");
   await page
     .getByText("Engineering Standard", { exact: false })
     .filter({ visible: true })

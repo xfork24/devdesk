@@ -54,6 +54,50 @@ impl GitHubPullRequests {
         })
     }
 
+    fn development_token(&self) -> Result<Option<String>> {
+        self.vault
+            .as_ref()
+            .map(credentials::CredentialVault::github_env_token)
+            .transpose()
+            .map(Option::flatten)
+    }
+
+    fn effective_credential(&self) -> Result<(Option<String>, Id, &'static str)> {
+        if let Some(token) = self.development_token()? {
+            return Ok((Some(token), "0".into(), "file"));
+        }
+        if let Some(saved) = self.saved_credential()? {
+            return Ok((Some(saved.token), saved.revision, "devdesk"));
+        }
+        let token = ["GH_TOKEN", "GITHUB_TOKEN"]
+            .into_iter()
+            .find_map(|key| std::env::var(key).ok().filter(|value| !value.is_empty()));
+        let source = if token.is_some() {
+            "environment"
+        } else {
+            "cli"
+        };
+        Ok((token, "0".into(), source))
+    }
+
+    /// Called by the foreground development launcher before serving requests.
+    pub fn prepare_authentication(&self, root: &Path) -> Result<()> {
+        let credential = match self.effective_credential() {
+            Err(error) if error.code == "authentication_required" && cfg!(target_os = "macos") => {
+                eprintln!(
+                    "DevDesk: 请在 macOS 弹窗中授权已保存的 GitHub 凭据（选择「始终允许」）。"
+                );
+                credentials::CredentialVault::authorize_for_dataset(root, "github")?;
+                self.effective_credential()
+            }
+            result => result,
+        }?;
+        if let Some(token) = credential.0 {
+            Self::verify_login(Some(&token))?;
+        }
+        Ok(())
+    }
+
     fn saved_credential(&self) -> Result<Option<SavedCredential>> {
         let Some(vault) = &self.vault else {
             return Ok(None);
@@ -75,8 +119,8 @@ impl GitHubPullRequests {
 
     pub(crate) fn apply_git_auth(&self, command: &mut Command) -> Result<()> {
         prepare_command(command);
-        if let Some(credential) = self.saved_credential()? {
-            command.env("GH_TOKEN", credential.token);
+        if let Some(token) = self.effective_credential()?.0 {
+            command.env("GH_TOKEN", token);
         }
         Ok(())
     }
@@ -90,8 +134,8 @@ impl GitHubPullRequests {
 
     pub(crate) fn api_command(&self) -> Result<Command> {
         let mut command = Self::github_api();
-        if let Some(credential) = self.saved_credential()? {
-            command.env("GH_TOKEN", credential.token);
+        if let Some(token) = self.effective_credential()?.0 {
+            command.env("GH_TOKEN", token);
         }
         Ok(command)
     }
@@ -131,19 +175,8 @@ impl GitHubPullRequests {
     }
 
     pub fn auth_status(&self) -> Result<GitHubAuthStatus> {
-        let saved = self.saved_credential()?;
-        let source = if saved.is_some() {
-            "devdesk"
-        } else if ["GH_TOKEN", "GITHUB_TOKEN"]
-            .iter()
-            .any(|key| std::env::var_os(key).is_some_and(|value| !value.is_empty()))
-        {
-            "environment"
-        } else {
-            "cli"
-        };
-        let revision = saved.as_ref().map_or("0", |value| &value.revision).into();
-        match Self::verify_login(saved.as_ref().map(|value| value.token.as_str())) {
+        let (token, revision, source) = self.effective_credential()?;
+        match Self::verify_login(token.as_deref()) {
             Ok(login) => Ok(GitHubAuthStatus {
                 revision,
                 source,
@@ -166,6 +199,12 @@ impl GitHubPullRequests {
     }
 
     pub fn configure_auth(&self, expected: &str, token: &str) -> Result<GitHubAuthStatus> {
+        if self.development_token()?.is_some() {
+            return Err(err(
+                "credential_source_managed",
+                "GitHub Token 由开发测试的 .env 提供，请在该文件更新",
+            ));
+        }
         let token = token.trim();
         if !(8..=4096).contains(&token.len()) || !token.bytes().all(|b| b.is_ascii_graphic()) {
             return Err(err("invalid_params", "GitHub Token 格式无效"));

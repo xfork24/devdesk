@@ -1,0 +1,10 @@
+{
+  "type": "role",
+  "identity": "software-development.role-developer",
+  "revision": 2,
+  "name": "Software Developer",
+  "scope": "global",
+  "data": {
+    "instructions_file": "developer.md"
+  }
+}

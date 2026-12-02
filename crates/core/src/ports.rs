@@ -666,6 +666,19 @@ pub enum WorkflowRuntimeWork {
 }
 
 pub trait EngineeringStore: Send + Sync {
+    fn purge_domain_work(
+        &self,
+        _request: &Value,
+        _repository_cleanup: &dyn Fn(&Value) -> Result<()>,
+    ) -> Result<Value> {
+        Err(err("unsupported", "存储不支持永久删除领域工作"))
+    }
+    fn finish_domain_work_purges(
+        &self,
+        _repository_cleanup: &dyn Fn(&Value) -> Result<()>,
+    ) -> Result<()> {
+        Ok(())
+    }
     fn workspace_reading(&self, _params: &Value) -> Result<Value> {
         Err(err("unsupported", "存储未实现有界工作台读取"))
     }

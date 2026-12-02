@@ -5,7 +5,12 @@ import { type Request, displayText } from "@devdesk/web-sdk";
 import { ReadState } from "@devdesk/web-kit";
 import { useReading } from "@devdesk/web-kit";
 
-export type FeatureQueueItem = { id: string; title: string; status: string };
+export type FeatureQueueItem = {
+  id: string;
+  title: string;
+  status: string;
+  revision?: number;
+};
 type BranchPage = {
   candidate: {
     branch: string;

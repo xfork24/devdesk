@@ -292,6 +292,7 @@ fn active_frontend_server() {
             authority: address.to_string(),
             origin: format!("http://{address}"),
             access_token: None,
+            require_startup_credentials: false,
             web_root: None,
             domain_epoch: tokio::sync::watch::channel(0).0,
             stopping: AtomicBool::new(false),

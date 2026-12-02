@@ -1,6 +1,6 @@
 {
   "name": "@devdesk/software-development-web",
-  "version": "0.6.2",
+  "version": "0.6.8",
   "private": true,
   "type": "module",
   "//": "The software package's UI. Its dependencies are the Web Core entries (kept external by the build) and the same third-party packages the core carries; a checkout shares web/node_modules through a node_modules symlink, an SDK-only build installs its own.",

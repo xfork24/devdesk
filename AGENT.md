@@ -20,7 +20,7 @@
 | `web/src/sdk/`、`web/src/kit/` | 分别提供浏览器运行时 `@devdesk/web-sdk` 与 `@devdesk/web-kit`。Core 可使用二者，Kit 可使用 SDK |
 | `kernel/core` | 随 Host 构建的核心配置与内核处理器的工具定义 |
 | `kernel/engineering` | 随 Host 构建的工程扩展工具定义，领域包声明扩展组时才提供给它的项目 |
-| `plugins/software-development` | Feature/Task、工程交付、跨 Harness Standard、Worker 与领域 UI，使用 Git 和测试扩展 |
+| `plugins/software-development` | Feature/Task、工程交付、Engineering Standard、Worker 与领域 UI，使用 Git 和测试扩展 |
 | `plugins/ecommerce-outbound` | 下单、库房操作、物流配送、Worker 与领域 UI，使用通用内核能力 |
 | `sdk/domain` | 领域开发 SDK，发版时汇入 Host 能力快照、Schema、处理器引导、CLI、Web 类型与构建基线 |
 
@@ -41,7 +41,7 @@ Host 同时装配通用内核和工程扩展。内核依赖方向为 `adapters �
 
 ## Harness
 
-- Codex 和 DSH 提供根经理编排。Pi、OpenCode、mcode、ZCode 提供讨论和有授权的步骤执行。跨 Harness Standard 在软件开发包目录声明岗位，已保存的工作或项目绑定优先，包默认值补足其余岗位。 [岗位与交付流程](docs/design/engineering-delivery.md#跨-harness-软件工程)
+- Codex、DSH、Pi、OpenCode、MiniMax Code 和 ZCode 提供根经理编排、讨论和有授权的步骤执行。软件开发包的 Engineering Standard 声明通用岗位，通过项目和工作的 Agent 绑定选择 Harness 和模型。 [岗位与交付流程](docs/design/engineering-delivery.md#岗位与-agent)
 - 驱动能力、配方、出厂源和权限后端应一致。Pi 使用受管扩展，OpenCode、mcode、ZCode 的宿主 MCP 按当前轮次和冻结工具锁准入。ZCode 随 Host 发布固定官方源码的本地构建配方。 [协议与工具回执](docs/crates/devdesk-adapters/harness-and-protocols.md) · [运行准备](docs/design/run-binary.md#模型与运行准备)
 - 凭据按数据集、Harness、服务商隔离。运行绑定固定模型连接、安装与权限。权限资产不兼容时按后继会话或绑定流程处理。修改受管驱动时核对会话接纳、工具回执、权限、取消和恢复。
 

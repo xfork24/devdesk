@@ -27,7 +27,8 @@ type Usage = {
     | "step_collection"
     | "step_output"
     | "step_spec"
-    | "step_tool";
+    | "step_tool"
+    | "workflow_agent";
   stage?: { key: string; name: string };
   step?: { key: string; name: string };
   port?: string;
@@ -50,6 +51,9 @@ function usageDescription(location: Usage) {
       step_collection: "遍历来源",
       step_spec: "适用规范",
       step_tool: "执行工具",
+      workflow_agent: location.step
+        ? "Agent 使用的原生工具"
+        : "编排 Agent 使用的原生工具",
       reference: "引用",
     }[location.kind]
   }${location.port ? `：${location.port}` : ""}`;

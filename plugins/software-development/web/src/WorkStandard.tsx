@@ -154,6 +154,7 @@ function WorkStandardEditor({
   }
   const instanceBindings = JSON.stringify(instance?.data.role_agent_bindings);
   const runtime = instance?.data;
+  const configurationView = instance ? "selection" : "start";
   const activeStandard =
     runtime?.plan.standard_ref || configuration?.data.standard_ref;
   useEffect(() => {
@@ -168,7 +169,7 @@ function WorkStandardEditor({
         {
           project_id: projectId,
           owner_id: owner.id,
-          view: "selection",
+          view: configurationView,
         },
         { signal },
       ),
@@ -218,6 +219,7 @@ function WorkStandardEditor({
   }, [
     request,
     projectId,
+    configurationView,
     owner.id,
     owner.revision,
     instance?.data.active_plan_revision_id,

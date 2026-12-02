@@ -307,6 +307,78 @@ async function captureStep(
   return { view, execution };
 }
 
+test("项目可以读取领域包 Standard v8 的使用位置和比较结果", async ({
+  page,
+}) => {
+  await setup(page);
+  const defaults = await domainDefaults(page);
+  const standard = defaults.standard_ref;
+  const project = await command(
+    page,
+    "project.create",
+    undefined,
+    undefined,
+    undefined,
+    {
+      title: "Packaged Standard usage",
+      repository: "https://github.com/example/packaged-standard-usage",
+    },
+  );
+  const response = page.waitForResponse((reply) => {
+    const request = reply.request();
+    if (!reply.url().endsWith("/rpc") || request.method() !== "POST")
+      return false;
+    const body = request.postDataJSON();
+    return (
+      body.method === "query.standard_usage" &&
+      body.params.project_id === project.id
+    );
+  });
+  await page.goto(
+    `/?tab=workflows&config_tab=standard&standard_id=${encodeURIComponent(standard)}&project_id=${project.id}`,
+  );
+  expect(await (await response).json()).toMatchObject({
+    result: { total: 0, records: [] },
+  });
+  const panel = page.getByRole("region", { name: "Standard 规范快照" });
+  await expect(panel.getByLabel("查看 Standard", { exact: true })).toHaveValue(
+    standard,
+  );
+  await expect(
+    panel.getByText(/使用位置 · 当前 Standard：Engineering Standard/),
+  ).toBeVisible();
+  await expect(panel.getByRole("alert")).toHaveCount(0);
+  const workspace = await rpc(page, "query.workspace", {
+    project_id: project.id,
+  });
+  const adoption = await command(
+    page,
+    "project.configuration.update",
+    project.id,
+    project.id,
+    workspace.active_project.revision,
+    {
+      standard_ref: standard,
+      workflow_ref: defaults.workflow_ref,
+      role_agent_bindings: defaults.role_agent_bindings,
+    },
+  );
+  const usage = await rpc(page, "query.standard_usage", {
+    id: standard,
+    project_id: project.id,
+  });
+  expect(usage.records).toContainEqual(
+    expect.objectContaining({ id: adoption.id }),
+  );
+  const diff = await rpc(page, "query.standard_diff", {
+    before_ref: standard,
+    before_project_id: project.id,
+    after_ref: standard,
+    after_project_id: project.id,
+  });
+  expect(diff).toMatchObject({ equal: true, changes: [] });
+});
+
 test("Standard 内容相同时，默认启动入口未声明或不同均显示规范定义相同", async ({
   page,
 }, info) => {

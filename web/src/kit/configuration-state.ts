@@ -246,7 +246,14 @@ export function useGroupTab(group: string, allowed: string[]) {
 }
 // References are edited with payload fields, and written directly on the source envelope.
 const sourceReferenceFields: Record<string, string[]> = {
-  capability: ["harness_ref", "model_ref", "skills", "tools", "spec_refs"],
+  capability: [
+    "harness_ref",
+    "model_ref",
+    "skills",
+    "tools",
+    "spec_refs",
+    "role_refs",
+  ],
   agent: ["role_ref", "capability_ref"],
   delivery_type: ["spec_refs"],
   harness: ["model_providers", "model_catalog_ref"],
@@ -267,7 +274,7 @@ export function sourcePayload(type: string, content: Row): Row {
   const refs: Row = {};
   for (const key of sourceReferenceFields[type] || []) {
     if (key in data) {
-      refs[key] = data[key];
+      if (key !== "role_refs" || data[key].length) refs[key] = data[key];
       delete data[key];
     }
   }

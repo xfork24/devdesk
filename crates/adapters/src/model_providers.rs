@@ -142,61 +142,187 @@ pub fn discover_ollama_models(endpoint: &str) -> Result<Value> {
     )
 }
 
-/// Read the account's published model directory, never invoking inference.
-/// Authentication goes over curl's stdin, not process arguments or a file.
-pub fn discover_deepseek_models(
-    dataset: &Path,
+/// Read the selected provider using the installed DSH catalog. The catalog
+/// process has no project mounts and never creates a conversation or inference.
+pub fn discover_dsh_models(
+    store: &GlobalStore,
     facts: &ProviderFacts,
-    reference: &str,
+    route: &str,
+    reference: Option<&str>,
 ) -> Result<Value> {
-    let mut key = crate::credentials::CredentialVault::new(dataset)?
-        .read_model_reference(facts, reference)?;
+    let config = match route {
+        "deepseek-official" => "",
+        "zai-coding-cn" => {
+            "\n- id: llm-pi-ai\n  disabled: false\n  config: {providers: {zai-coding-cn: {}}}\n"
+        }
+        "minimax-cn" => {
+            "\n- id: llm-pi-ai\n  disabled: false\n  config: {providers: {minimax-cn: {}}}\n"
+        }
+        _ => return Err(err("unsupported_model_provider", "DSH 未提供此模型目录")),
+    };
+    let (_, recipe) = store.default_execution_recipe(HarnessProvider::Dsh)?;
+    let digest = recipe.recipe_digest();
+    let tag = recipe
+        .image
+        .clone()
+        .unwrap_or_else(|| crate::runtime_images::recipe_tag(HarnessProvider::Dsh, &digest));
+    let installed = match crate::runtime_registry::docker_image_info(&tag) {
+        Ok(image) => image,
+        Err(_) => {
+            crate::docker::daemon_info("{{.ServerVersion}}", std::time::Duration::from_secs(10))?;
+            return Err(err(
+                "runtime_unavailable",
+                "请先准备 DeepSeek Harness 运行时，再刷新模型目录",
+            ));
+        }
+    };
     require(
-        key.is_ascii() && !key.iter().any(|b| b.is_ascii_control()),
+        recipe.image.is_some() || installed["labels"]["devdesk.recipe"] == digest,
+        "DSH 目录镜像与所选运行配方不符",
+    )?;
+    let image = installed["id"]
+        .as_str()
+        .filter(|id| {
+            id.strip_prefix("sha256:").is_some_and(|suffix| {
+                suffix.len() == 64 && suffix.bytes().all(|byte| byte.is_ascii_hexdigit())
+            })
+        })
+        .ok_or_else(|| err("runtime_unavailable", "DSH 目录镜像没有可核对的身份"))?;
+    let root = PathBuf::from(store.root());
+    let files = tempfile::Builder::new()
+        .prefix("dsh-model-catalog-")
+        .tempdir_in(&root)
+        .map_err(storage)?;
+    let plugin = files.path().join("catalog.mjs");
+    let patch = files.path().join("catalog.yml");
+    std::fs::write(&plugin, include_bytes!("../runtime/dsh-model-catalog.mjs")).map_err(storage)?;
+    std::fs::write(
+        &patch,
+        format!(
+            "- id: sdk-jsonrpc-server\n  disabled: true\n- id: schedule\n  disabled: true\n- id: session-telemetry-otel\n  disabled: true\n- id: session-log-deepseek\n  disabled: true\n- insert:\n  - id: devdesk-model-catalog\n    name: /run/devdesk/catalog.mjs\n{config}"
+        ),
+    )
+    .map_err(storage)?;
+    let mut command = std::process::Command::new("docker");
+    let name = format!("devdesk-model-catalog-{}", id());
+    command.args([
+        "run",
+        "--rm",
+        "--pull",
+        "never",
+        "--name",
+        &name,
+        "-i",
+        "--read-only",
+        "--cap-drop",
+        "ALL",
+        "--security-opt",
+        "no-new-privileges",
+        "--memory",
+        "768m",
+        "--pids-limit",
+        "96",
+        "--tmpfs",
+        "/scratch:rw,nosuid,nodev,mode=1777",
+        "--env",
+        "DSH_HOME=/scratch/dsh",
+        "--env",
+        &format!("DEVDESK_CATALOG_ROUTE={route}"),
+    ]);
+    if reference.is_none() {
+        command.args(["--network", "none"]);
+    }
+    for (source, destination) in [(&plugin, "catalog.mjs"), (&patch, "catalog.yml")] {
+        let path = source
+            .to_str()
+            .ok_or_else(|| err("invalid_params", "DSH 目录路径无效"))?;
+        require(
+            !path.contains([',', '\n', '\r']),
+            "DSH 目录挂载路径不受支持",
+        )?;
+        command.args([
+            "--mount",
+            &format!("type=bind,src={path},dst=/run/devdesk/{destination},readonly"),
+        ]);
+    }
+    command.args([
+        "--entrypoint", "/bin/sh", image, "-c",
+        "IFS= read -r DEEPSEEK_API_KEY; export DEEPSEEK_API_KEY; exec dsh --profile sdk --patch /run/devdesk/catalog.yml",
+    ]);
+    let mut input = match reference {
+        Some(reference) => crate::credentials::CredentialVault::new(&root)?
+            .read_model_reference(facts, reference)?,
+        None => Vec::new(),
+    };
+    require(
+        input.is_ascii() && !input.iter().any(|byte| byte.is_ascii_control()),
         "模型凭据包含无效字符",
     )?;
-    let header = format!(
-        "Authorization: Bearer {}",
-        std::str::from_utf8(&key).map_err(storage)?
-    );
-    let input = format!(
-        "header = {}\n",
-        serde_json::to_string(&header).map_err(storage)?
-    )
-    .into_bytes();
-    key.fill(0);
-    let mut command = std::process::Command::new("curl");
-    command.args([
-        "-q",
-        "--config",
-        "-",
-        "--silent",
-        "--fail",
-        "--max-time",
-        "10",
-        "--max-redirs",
-        "0",
-        "--proto",
-        "=https",
-        "--url",
-        "https://api.deepseek.com/models",
-    ]);
+    input.push(b'\n');
     let result =
-        process::capture_command(command, std::time::Duration::from_secs(12), Some(input))?;
+        process::capture_command_split(command, std::time::Duration::from_secs(25), Some(input));
+    if result.is_err() {
+        let _ = process::capture(
+            "docker",
+            &["rm".into(), "-f".into(), name],
+            std::time::Duration::from_secs(5),
+        );
+    }
+    let result = result?;
     require(
         result.code == 0 && !result.truncated,
-        "无法读取 DeepSeek 模型目录，请检查所配置的 API key 与网络",
+        "DSH 模型目录读取失败，请检查所选服务商连接",
     )?;
-    let body: Value = serde_json::from_slice(&result.stdout)
-        .map_err(|_| err("model_catalog_invalid", "DeepSeek 返回了无效模型目录"))?;
-    let rows = body["data"]
-        .as_array()
-        .ok_or_else(|| err("model_catalog_invalid", "DeepSeek 目录缺少模型列表"))?;
-    let models:Vec<_>=rows.iter().filter_map(|row| {
-        let id=row["id"].as_str().filter(|id| !id.is_empty() && id.len()<=160 && !id.chars().any(char::is_control))?;
-        Some(json!({"id":id,"name":row["name"],"context_window":row["context_window"],"max_output_tokens":row["max_output_tokens"]}))
-    }).collect();
+    let body = std::str::from_utf8(&result.stdout).map_err(storage)?;
+    let payload = body
+        .lines()
+        .find_map(|line| line.strip_prefix("DEVDESK_DSH_MODELS="))
+        .ok_or_else(|| err("model_catalog_invalid", "DSH 没有返回模型目录"))?;
+    let mut models: Vec<Value> = serde_json::from_str(payload)
+        .map_err(|_| err("model_catalog_invalid", "DSH 模型目录格式无效"))?;
+    require(
+        models.len() <= 256
+            && models.iter().all(|model| {
+                model["id"].as_str().is_some_and(|id| {
+                    !id.is_empty() && id.len() <= 160 && !id.chars().any(char::is_control)
+                })
+            }),
+        "DSH 模型目录包含无效标识",
+    )?;
+    // Published model definitions can fill metadata gaps for returned IDs.
+    // The set of available IDs always comes from the live DSH catalog.
+    let catalog = store.configuration_snapshot()?;
+    for model in &mut models {
+        let definition = catalog.state.governance.iter().find(|row| {
+            row.r#type == "model"
+                && row.data["provider"] == facts.model_family()
+                && row.data["model"] == model["id"]
+                && template_record_current(&catalog.state, row)
+                && !configuration_retired(&catalog.state, row)
+        });
+        let published = facts
+            .models
+            .iter()
+            .find(|capacity| model["id"] == capacity.id);
+        for (field, capacity) in [
+            (
+                "context_window",
+                published.map(|entry| entry.context_window),
+            ),
+            (
+                "max_output_tokens",
+                published.map(|entry| entry.max_output_tokens),
+            ),
+        ] {
+            if model[field].is_null()
+                && let Some(value) =
+                    capacity.or_else(|| definition.and_then(|row| row.data[field].as_u64()))
+            {
+                model[field] = json!(value);
+            }
+        }
+    }
     Ok(
-        json!({"provider":facts.id,"source":"provider_endpoint","inference_verified":false,"models":models}),
+        json!({"provider":facts.id,"source":"dsh_runtime","inference_verified":false,"models":models}),
     )
 }

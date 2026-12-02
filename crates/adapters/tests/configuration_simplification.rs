@@ -59,7 +59,7 @@ fn factory_retires_detailed_sources_and_compiles_the_remaining_default_closure()
     .unwrap();
 }
 #[test]
-fn step_profiles_are_the_only_scope_and_do_not_share_a_lock_by_agent() {
+fn task_steps_freeze_matching_harness_and_sandbox_profiles() {
     let directory = tempfile::tempdir().unwrap();
     let engine = engine(directory.path(), true);
     let state = engine.store.snapshot().unwrap();
@@ -71,24 +71,36 @@ fn step_profiles_are_the_only_scope_and_do_not_share_a_lock_by_agent() {
     let plan = engine
         .compile_configured_workflow(&state, workflow, &Scope::global(), Some(&bindings))
         .unwrap();
-    let test = plan
-        .permission_locks
-        .get(&format!("{}:tests", workflow.id))
-        .unwrap();
-    let implementation = plan
-        .permission_locks
-        .get(&format!("{}:implementation", workflow.id))
-        .unwrap();
-    let scope = compile_permission_profiles(&state, test, None)
+    for step in ["tests", "implementation"] {
+        let lock = &plan.permission_locks[&format!("{}:{step}", workflow.id)];
+        assert_eq!(
+            lock.harness.profile.id,
+            "builtin-permission-harness-full-access:2"
+        );
+        assert_eq!(
+            lock.sandbox.profile.id,
+            "builtin-permission-sandbox-full-access:2"
+        );
+        let scope = compile_permission_profiles(&state, lock, None)
+            .unwrap()
+            .scope;
+        assert_eq!(scope.writable_paths, vec!["."]);
+        assert!(scope.read_only_paths.is_empty());
+    }
+    let review = &plan.permission_locks[&format!("{}:review", workflow.id)];
+    assert_eq!(
+        review.harness.profile.id,
+        "builtin-permission-harness-read-only:2"
+    );
+    assert_eq!(
+        review.sandbox.profile.id,
+        "builtin-permission-sandbox-read-only:1"
+    );
+    let scope = compile_permission_profiles(&state, review, None)
         .unwrap()
         .scope;
-    assert_eq!(scope.writable_paths, vec!["tests/.devdesk"]);
-    let scope = compile_permission_profiles(&state, implementation, None)
-        .unwrap()
-        .scope;
-    assert_eq!(scope.writable_paths, vec!["."]);
-    assert_eq!(scope.read_only_paths, vec!["tests/.devdesk"]);
-    assert_ne!(test.harness.profile.id, implementation.harness.profile.id);
+    assert!(scope.writable_paths.is_empty());
+    assert_eq!(scope.read_only_paths, vec!["."]);
     assert!(state.governance.iter().all(|r| {
         ![
             "permission_context",

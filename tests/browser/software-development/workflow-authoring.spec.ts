@@ -117,25 +117,35 @@ test("五组导航与默认配置完整，Role 独立编辑且不派生 Agent", 
     page.getByText("默认配置已准备好", { exact: true }),
   ).toBeVisible();
   const defaults = await domainDefaults(page);
-  expect(Object.keys(defaults.role_agent_bindings)).toHaveLength(12);
+  expect(Object.keys(defaults.role_agent_bindings)).toHaveLength(6);
   expect(defaults.capability_ref).toBe(
-    "software-development.capability-developer-gpt-6-2-sol-codex:3",
+    "software-development.capability-developer-gpt-6-2-sol-codex:4",
   );
   const completeTools = await rpc(page, "query.configuration_records", {
-    refs: ["builtin-tool-codex-native:2", "builtin-tool-dsh-native:2"],
+    refs: ["codex", "dsh", "mcode", "opencode", "pi", "zcode"].map(
+      (driver) => `builtin-tool-${driver}-native:2`,
+    ),
   });
   expect(
     completeTools.records.filter(
       (row: any) => row.data.implementation === "harness.native",
     ),
-  ).toHaveLength(2);
+  ).toHaveLength(6);
   const nativeToolByHarness: Record<string, string> = {
     "builtin-harness-codex-managed:2": "builtin-tool-codex-native:2",
     "builtin-harness-dsh-multi-provider:2": "builtin-tool-dsh-native:2",
-    "builtin-harness-pi-managed:1": "builtin-tool-pi-native:1",
-    "builtin-harness-opencode-managed:1": "builtin-tool-opencode-native:1",
-    "builtin-harness-mcode-managed:1": "builtin-tool-mcode-native:1",
-    "builtin-harness-zcode-managed:2": "builtin-tool-zcode-native:1",
+    "builtin-harness-mcode-managed:2": "builtin-tool-mcode-native:2",
+    "builtin-harness-opencode-managed:2": "builtin-tool-opencode-native:2",
+    "builtin-harness-pi-managed:2": "builtin-tool-pi-native:2",
+    "builtin-harness-zcode-managed:3": "builtin-tool-zcode-native:2",
+  };
+  const harnessNames: Record<string, string> = {
+    "builtin-harness-codex-managed:2": "Codex",
+    "builtin-harness-dsh-multi-provider:2": "DeepSeek",
+    "builtin-harness-mcode-managed:2": "MiniMax Code",
+    "builtin-harness-opencode-managed:2": "OpenCode",
+    "builtin-harness-pi-managed:2": "Pi",
+    "builtin-harness-zcode-managed:3": "ZCode",
   };
   for (const row of defaults.records.filter(
     (row: any) => row.type === "capability",
@@ -143,6 +153,13 @@ test("五组导航与默认配置完整，Role 独立编辑且不派生 Agent", 
     const expectedNative = nativeToolByHarness[row.harness_ref];
     expect(expectedNative, row.harness_ref).toBeTruthy();
     expect(row.tools).toContain(expectedNative);
+    const [role, harness, model, extra] = row.name.split(" · ");
+    expect(role, row.id).toMatch(/Capability$/);
+    expect(harness, row.id).toBe(harnessNames[row.harness_ref]);
+    expect(model, row.id).toBe(
+      defaults.records.find((r: any) => r.id === row.model_ref).name,
+    );
+    expect(extra).toBeUndefined();
   }
   for (const agent of defaults.records.filter(
     (row: any) => row.type === "agent",
@@ -242,10 +259,10 @@ test("原生工具目录提供独立当前入口且不编辑 Schema", async ({ p
   await expect(list.locator("button strong")).toHaveText([
     "Codex Native Tools",
     "DeepSeek Native Tools",
-    "mcode 内置工具",
-    "OpenCode 内置工具",
+    "MiniMax Code Native Tools",
+    "OpenCode Native Tools",
     "Pi Native Tools",
-    "zcode 内置工具",
+    "ZCode Native Tools",
   ]);
   const selected = list.getByRole("button", { name: /Codex Native Tools/ });
   await expect(selected).toHaveAttribute("aria-pressed", "true");
@@ -301,6 +318,179 @@ test("原生工具目录提供独立当前入口且不编辑 Schema", async ({ p
   ).toHaveAttribute("aria-pressed", "true");
 });
 
+test("各原生工具组显示真实 Capability 和项目 Workflow 引用", async ({
+  page,
+}) => {
+  await setup(page);
+  const glm = [
+    ["GLM 5.3", "glm-5-3"],
+    ["GLM 5.3 Flash", "glm-5-3-flash"],
+  ] as const;
+  const minimax = [
+    ["MiniMax M3.1 Flash", "minimax-m3-1-flash"],
+    ["MiniMax M3", "minimax-m3"],
+  ] as const;
+  const six = [
+    ...glm,
+    ...minimax,
+    ["DeepSeek Pro", "deepseek-pro"],
+    ["DeepSeek Flash", "deepseek-flash"],
+  ] as const;
+  for (const [driver, label, models, capability] of [
+    [
+      "dsh",
+      "DeepSeek",
+      six,
+      "Project Management Capability · DeepSeek · DeepSeek Pro",
+    ],
+    [
+      "mcode",
+      "MiniMax Code",
+      minimax,
+      "Project Management Capability · MiniMax Code · MiniMax M3",
+    ],
+    [
+      "opencode",
+      "OpenCode",
+      six,
+      "Project Management Capability · OpenCode · DeepSeek Flash",
+    ],
+    ["pi", "Pi", six, "Independent Review Capability · Pi · GLM 5.3 Flash"],
+    ["zcode", "ZCode", glm, "Project Management Capability · ZCode · GLM 5.3"],
+  ] as const) {
+    await page.goto(
+      `/?tab=components&config_tab=native&config_object=builtin-tool-${driver}-native:2`,
+    );
+    const detail = page.getByLabel("原生工具详情");
+    await expect(
+      detail.getByRole("heading", {
+        name: `${label} Native Tools`,
+        exact: true,
+      }),
+    ).toBeVisible();
+    await expect(
+      detail.getByRole("link", { name: capability, exact: true }),
+    ).toBeVisible();
+    const tool = `builtin-tool-${driver}-native:2`;
+    const { users } = await rpc(page, "query.configuration_usage", {
+      id: tool,
+    });
+    const capabilities = users.filter(
+      (entry: any) => entry.type === "capability",
+    );
+    expect(capabilities).toHaveLength(models.length * 7);
+    const general = capabilities.filter((entry: any) =>
+      entry.name.startsWith("General Engineering Capability · "),
+    );
+    const { records } = await rpc(page, "query.configuration_records", {
+      refs: general.map((entry: any) => entry.reference),
+    });
+    expect(records).toHaveLength(models.length);
+    const generalLinks = detail.getByRole("link", {
+      name: /^General Engineering Capability · /,
+    });
+    await expect(generalLinks).toHaveCount(models.length);
+    for (const [model, slug] of models) {
+      const name = `General Engineering Capability · ${label} · ${model}`;
+      const record = records.find((record: any) => record.name === name);
+      expect(record).toMatchObject({
+        model_ref: `builtin-model-${slug}:1`,
+        tools: [tool],
+      });
+      const link = detail.getByRole("link", { name, exact: true });
+      await expect(link).toBeVisible();
+      const href = new URL((await link.getAttribute("href")) ?? "", page.url());
+      expect(href.searchParams.get("config_object")).toBe(record.id);
+    }
+    expect(
+      users.filter((entry: any) => entry.kind === "workflow_agent"),
+    ).toHaveLength(0);
+  }
+
+  const defaults = await domainDefaults(page);
+  const codex = await rpc(page, "query.configuration_usage", {
+    id: "builtin-tool-codex-native:2",
+  });
+  expect(codex.users).toContainEqual(
+    expect.objectContaining({
+      reference: defaults.workflow_ref,
+      kind: "workflow_agent",
+      path: "/data/orchestrator_role_ref",
+    }),
+  );
+  const project = await rpc(page, "project.create", {
+    command_id: crypto.randomUUID(),
+    payload: {
+      title: "Native tool reference origin",
+      repository: "https://github.com/example/native-tool-references",
+      mainline: "main",
+    },
+  });
+  const scope = { project_id: project.id };
+  const workspace = await rpc(page, "query.workspace", scope);
+  await rpc(page, "project.configuration.update", {
+    ...scope,
+    target: project.id,
+    expected_revision: workspace.active_project.revision,
+    command_id: crypto.randomUUID(),
+    payload: {
+      workflow_ref: defaults.workflow_ref,
+      orchestration: { mode: "agent" },
+      role_agent_bindings: {
+        ...defaults.role_agent_bindings,
+        "software-development.role-project-manager:2":
+          "software-development.agent-project-manager-mcode-minimax-m3:2",
+        "software-development.role-reviewer:2":
+          "software-development.agent-reviewer-pi-glm-5-3-flash:2",
+      },
+    },
+  });
+  const manager = await rpc(page, "query.configuration_usage", {
+    ...scope,
+    id: "builtin-tool-mcode-native:2",
+  });
+  expect(
+    manager.users.filter((entry: any) => entry.kind === "workflow_agent"),
+  ).toEqual([
+    expect.objectContaining({
+      reference: defaults.workflow_ref,
+      path: "/data/orchestrator_role_ref",
+    }),
+    expect.objectContaining({
+      reference: defaults.workflow_ref,
+      step: expect.objectContaining({ key: "planning" }),
+    }),
+  ]);
+  const reviewer = await rpc(page, "query.configuration_usage", {
+    ...scope,
+    id: "builtin-tool-pi-native:2",
+  });
+  expect(reviewer.users).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        reference: defaults.workflow_ref,
+        kind: "workflow_agent",
+        step: expect.any(Object),
+      }),
+      expect.objectContaining({
+        reference: defaults.task_workflow_ref,
+        kind: "workflow_agent",
+        step: expect.any(Object),
+      }),
+    ]),
+  );
+  await page.goto(
+    `/?tab=components&config_tab=native&config_object=builtin-tool-mcode-native:2&project_id=${project.id}`,
+  );
+  const detail = page.getByLabel("原生工具详情");
+  await expect(
+    detail.getByRole("link", { name: "Feature Development", exact: true }),
+  ).toHaveAttribute("href", /workflow_id=.*workflow-feature-development/);
+  await expect(
+    detail.getByText("编排 Agent 使用的原生工具", { exact: true }),
+  ).toBeVisible();
+});
+
 test("基础组件、Capability 与 Agent 通过精确引用组合，跨 tab 保留草稿", async ({
   page,
 }) => {
@@ -346,6 +536,9 @@ test("基础组件、Capability 与 Agent 通过精确引用组合，跨 tab 保
   await page
     .getByLabel("Tool 精确版本", { exact: true })
     .selectOption("builtin-tool-codex-native:2");
+  await page
+    .getByLabel("适用 Role", { exact: true })
+    .selectOption("software-development.role-analyst:2");
   const capName = "Browser capability " + crypto.randomUUID().slice(0, 5);
   await page
     .getByLabel("Spec 精确版本", { exact: true })
@@ -364,17 +557,47 @@ test("基础组件、Capability 与 Agent 通过精确引用组合，跨 tab 保
   const cap = catalog.records.find((r: any) => r.name === capName);
   expect(cap).toBeTruthy();
   expect(cap.spec_refs).toEqual(["software-development.spec-stage-prd:4"]);
+  expect(cap.role_refs).toEqual(["software-development.role-analyst:2"]);
   expect(cap.data).toEqual({});
+  const mismatched = await page.request.post("/rpc", {
+    data: await workbenchCall(page, "agent.create", {
+      command_id: crypto.randomUUID(),
+      payload: {
+        name: "Mismatched browser agent",
+        scope: "global",
+        role_ref: "software-development.role-reviewer:2",
+        capability_ref: cap.id,
+        data: {},
+      },
+    }),
+  });
+  expect((await mismatched.json()).error?.message).toContain(
+    "Capability 不适用于所选 Role",
+  );
   await page.getByRole("tab", { name: "Agent", exact: true }).click();
   const agentName = "Browser analyst " + crypto.randomUUID().slice(0, 5);
   await page.getByRole("button", { name: "新建 Agent", exact: true }).click();
   await page.getByLabel("名称", { exact: true }).fill(agentName);
-  await page
-    .getByLabel("Role 精确版本", { exact: true })
-    .selectOption("software-development.role-analyst:1");
-  await page
-    .getByLabel("Capability 精确版本", { exact: true })
-    .selectOption(cap.id);
+  const role = page.getByLabel("Role 精确版本", { exact: true });
+  const capabilities = page.getByLabel("Capability 精确版本", { exact: true });
+  await expect(capabilities.locator("option")).toHaveCount(1);
+  await role.selectOption("software-development.role-analyst:2");
+  await capabilities.selectOption(cap.id);
+  await role.selectOption("software-development.role-reviewer:2");
+  await expect(capabilities).toHaveValue("");
+  await capabilities.focus();
+  await expect(
+    capabilities.locator("option").filter({
+      hasText: /Independent Review Capability · DeepSeek · DeepSeek Pro/,
+    }),
+  ).toHaveCount(1);
+  await expect(
+    capabilities.locator("option").filter({
+      hasText: /General Engineering|Requirements Analysis|Browser capability/,
+    }),
+  ).toHaveCount(0);
+  await role.selectOption("software-development.role-analyst:2");
+  await capabilities.selectOption(cap.id);
   await page.getByRole("button", { name: "创建 Agent", exact: true }).click();
   await expect(
     page.getByRole("button", { name: new RegExp(agentName) }),
@@ -407,11 +630,11 @@ test("Workflow 通用步骤保存发布并恢复草稿，执行确认绑定确�
   await editor.getByLabel("流程名称", { exact: true }).fill(name);
   const orchestrator = editor.getByLabel("编排角色", { exact: true });
   await orchestrator.selectOption(
-    "software-development.role-project-manager:1",
+    "software-development.role-project-manager:2",
   );
   await expect(
     orchestrator.locator("option[value]:not([value=''])"),
-  ).toHaveText([/项目经理/]);
+  ).toHaveText([/Project Manager/]);
   await editor.getByRole("button", { name: "添加步骤", exact: true }).click();
   await editor.getByLabel("步骤名称", { exact: true }).fill("确认调查范围");
   await editor.getByLabel("执行方式", { exact: true }).selectOption("control");
@@ -443,7 +666,7 @@ test("Workflow 通用步骤保存发布并恢复草稿，执行确认绑定确�
   );
   expect(workflow.data.schema_version).toBe(6);
   expect(workflow.data.orchestrator_role_ref).toBe(
-    "software-development.role-project-manager:1",
+    "software-development.role-project-manager:2",
   );
   expect(workflow.data.steps[0].executor.type).toBe("control");
   const project = await rpc(page, "project.create", {
@@ -512,12 +735,13 @@ test("Workflow 通用步骤保存发布并恢复草稿，执行确认绑定确�
     .getByRole("button", { name: "完成流程", exact: true })
     .click();
   await expect
-    .poll(
-      async () =>
-        (
-          await rpc(page, "query.workspace", { project_id: project.id })
-        ).configurations.find((r: any) => r.id === instance.id)?.data.status,
-    )
+    .poll(async () => {
+      const result = await rpc(page, "query.workflow_instance", {
+        project_id: project.id,
+        id: instance.id,
+      });
+      return result.record.data.status;
+    })
     .toBe("completed");
   await page.screenshot({
     path: info.outputPath("configured-workflow.png"),
@@ -618,7 +842,7 @@ test("阶段 Role 可继承，任务指令与子流程调用是独立配置", as
   await editor.getByRole("button", { name: "工作", exact: true }).click();
   await editor
     .getByLabel("阶段默认 Role", { exact: true })
-    .selectOption("software-development.role-analyst:1");
+    .selectOption("software-development.role-analyst:2");
   await editor.getByRole("button", { name: "添加步骤", exact: true }).click();
   await editor.getByLabel("步骤名称", { exact: true }).fill("调查上下文");
   await editor
@@ -660,7 +884,7 @@ test("阶段 Role 可继承，任务指令与子流程调用是独立配置", as
   });
   expect(preview.task.task_instructions).toContain("按所加载的 Skill");
   expect(workflow.data.stages[0].default_role_ref).toBe(
-    "software-development.role-analyst:1",
+    "software-development.role-analyst:2",
   );
   expect(workflow.data.steps[1].executor.workflow_ref).toBe(published.id);
   await page.reload();
@@ -943,7 +1167,7 @@ test("Delivery 定义和输入输出端口保存后保留精确修订", async ({
   await editor.getByLabel("步骤名称", { exact: true }).fill("产生材料");
   await editor
     .getByLabel("执行 Role（留空继承阶段）", { exact: true })
-    .selectOption("software-development.role-analyst:1");
+    .selectOption("software-development.role-analyst:2");
   await editor
     .getByRole("group", { name: "任务指令", exact: true })
     .getByRole("button", { name: "任务指令", exact: true })

@@ -71,6 +71,142 @@ kernelTest(
   },
 );
 
+test("领域忙碌时显示项目名称，勾选强制后可切换、卸载和删除", async ({
+  page,
+  kernel,
+}) => {
+  const installed = await kernel.rpc("domain.install", {
+    archive: readFileSync(softwarePackage).toString("base64"),
+  });
+  expect(installed.error).toBeUndefined();
+  const initial = (await kernel.rpc("query.domain.active")).result!;
+  const digest = (initial.active as { digest: string }).digest;
+  const title = "正在处理订单的华东店";
+  await page.goto("/");
+  await page
+    .locator("main")
+    .getByRole("button", { name: "新建店铺项目", exact: true })
+    .click();
+  await page.getByLabel("店铺项目名称").fill(title);
+  await page.getByRole("button", { name: "创建", exact: true }).click();
+  await page.getByRole("heading", { name: "新建订单", exact: true }).click();
+  const saving = page.waitForResponse(
+    (response) =>
+      response.request().postDataJSON()?.method === "domain.entity.put",
+  );
+  await page.getByRole("button", { name: "录入订单", exact: true }).click();
+  const saved = await (await saving).json();
+  expect(saved.error).toBeUndefined();
+  const order = saved.result;
+  const started = await kernel.rpc("domain.workflow.start", {
+    epoch: initial.epoch,
+    project_id: order.project_id,
+    entity_id: order.id,
+    expected_revision: order.revision,
+    command_id: crypto.randomUUID(),
+    workflow_ref: "ecommerce-outbound.workflow-order-placement:1",
+    mode: "manual",
+  });
+  expect(started.error).toBeUndefined();
+  const blockedRemoval = await kernel.rpc("domain.project.remove", {
+    epoch: initial.epoch,
+    project_id: order.project_id,
+    command_id: crypto.randomUUID(),
+  });
+  expect(blockedRemoval.error).toMatchObject({
+    data: { code: "domain_busy" },
+    message: `请先结束项目「${title}」的在途领域工作流或核对仓库操作`,
+  });
+
+  const openPackages = () =>
+    page.getByRole("button", { name: "领域管理", exact: true }).click();
+  await openPackages();
+  const list = page.getByRole("list", { name: "已安装的领域包" });
+  const commerce = list
+    .getByRole("listitem")
+    .filter({ hasText: "ecommerce-outbound" });
+  const software = list
+    .getByRole("listitem")
+    .filter({ hasText: "software-development" });
+  const forceCommerce = commerce.getByRole("checkbox", { name: "强制" });
+  const forceSoftware = software.getByRole("checkbox", { name: "强制" });
+  const activateSoftware = software.getByRole("button", { name: "激活" });
+  const unloadCommerce = commerce.getByRole("button", { name: "卸载" });
+  const deleteCommerce = commerce.getByRole("button", { name: "删除" });
+  const error = page.getByRole("alert");
+  await expect(forceCommerce).not.toBeChecked();
+  await expect(deleteCommerce).toBeDisabled();
+  await activateSoftware.click();
+  await expect(error).toHaveText(
+    `domain_busy · 请先结束项目「${title}」的在途领域工作流或核对仓库操作`,
+  );
+  await forceSoftware.check();
+  await expect(forceCommerce).not.toBeChecked();
+  await activateSoftware.click();
+  await expect(page.getByRole("heading", { name: "工作总览" })).toBeVisible();
+
+  await openPackages();
+  await expect(forceSoftware).not.toBeChecked();
+  await commerce.getByRole("button", { name: "激活" }).click();
+  await expect(page.getByRole("heading", { name: "履约工作台" })).toBeVisible();
+  const active = (await kernel.rpc("query.domain.active")).result!;
+  const workflow = await kernel.rpc("query.domain.workflow", {
+    epoch: active.epoch,
+    project_id: order.project_id,
+    execution_id: started.result?.execution_id,
+  });
+  expect(workflow.result?.runtime).toMatchObject({ status: "queued" });
+  const stale = await kernel.rpc("domain.deactivate", {
+    digest,
+    epoch: initial.epoch,
+    force: true,
+  });
+  expect(stale.error).toMatchObject({
+    data: { code: "domain_epoch_conflict" },
+  });
+  const invalid = await kernel.rpc("domain.deactivate", {
+    digest,
+    epoch: active.epoch,
+    force: "true",
+  });
+  expect(invalid.error).toMatchObject({ data: { code: "invalid_params" } });
+
+  await openPackages();
+  await unloadCommerce.click();
+  await expect(error).toContainText(`domain_busy · 请先结束项目「${title}」`);
+  await forceCommerce.check();
+  await unloadCommerce.click();
+  await expect(page.getByText("当前激活的领域：空领域")).toBeVisible();
+  await expect(commerce).toBeVisible();
+  await expect(forceCommerce).not.toBeChecked();
+
+  await commerce.getByRole("button", { name: "激活" }).click();
+  await expect(page.getByRole("heading", { name: "履约工作台" })).toBeVisible();
+  await openPackages();
+  await expect(deleteCommerce).toBeDisabled();
+  await forceCommerce.check();
+  page.once("dialog", (dialog) => dialog.accept());
+  await deleteCommerce.click();
+  await expect(commerce).toHaveCount(0);
+  await expect(page.getByText("当前激活的领域：空领域")).toBeVisible();
+  const reinstalled = await kernel.rpc("domain.install", {
+    archive: readFileSync(ecommercePackage).toString("base64"),
+  });
+  expect(reinstalled.result?.digest).toBe(digest);
+  const empty = (await kernel.rpc("query.domain.active")).result!;
+  const restored = await kernel.rpc("domain.activate", {
+    digest,
+    epoch: empty.epoch,
+  });
+  expect(restored.error).toBeUndefined();
+  const preserved = await kernel.rpc("query.domain.workflow", {
+    epoch: restored.result?.epoch,
+    project_id: order.project_id,
+    execution_id: started.result?.execution_id,
+  });
+  expect(preserved.result?.runtime).toMatchObject({ status: "queued" });
+});
+
 test("电商侧栏统一导航样式，调整宽度后仍可创建店铺项目", async ({
   page,
 }, info) => {

@@ -486,11 +486,22 @@ impl Engine {
                 .project_id()
                 .or_else(|| p["project_id"].as_str().map(str::to_owned));
             if method == "query.work_configuration" {
-                return self.store.work_configuration_view(
-                    &text(p, "owner_id")?,
+                let owner = text(p, "owner_id")?;
+                let start = p["view"] == "start";
+                let mut view = self.store.work_configuration_view(
+                    &owner,
                     project.as_deref(),
-                    p["view"] != "selection",
-                );
+                    !start && p["view"] != "selection",
+                )?;
+                if start && view["configuration"].is_null() {
+                    let project = project
+                        .as_deref()
+                        .ok_or_else(|| err("project_required", "启动配置需要明确项目"))?;
+                    let catalog = self.store.configuration_snapshot()?;
+                    view["configuration"] =
+                        json!(current_work_configuration(&catalog.state, &owner, project));
+                }
+                return Ok(view);
             }
             let scope = project.map(Scope::project).unwrap_or(Scope::global());
             let limit = p["limit"].as_u64().unwrap_or(100).clamp(1, 1000) as usize;
@@ -627,6 +638,20 @@ impl Engine {
             Ok(result)
         })())
     }
+}
+
+pub(crate) fn current_work_configuration<'a>(
+    state: &'a EngineeringState,
+    owner: &str,
+    project: &str,
+) -> Option<&'a ConfigurationRecord> {
+    work_configuration(state, owner).or_else(|| {
+        state
+            .governance
+            .iter()
+            .filter(|r| r.r#type == "project_configuration" && r.definition_id == project)
+            .max_by_key(|r| r.version)
+    })
 }
 
 pub(crate) fn work_configuration_view(

@@ -15,7 +15,7 @@ catalogs = [root/'kernel/core', root/'plugins/software-development/catalog']
 presets = [
     json.loads((catalog/path).read_text())
     for catalog in catalogs
-    for path in json.loads((catalog/'manifest.json').read_text())['types']['permission_profile']
+    for path in json.loads((catalog/'manifest.json').read_text())['types'].get('permission_profile', [])
 ]
 assert len({(p['identity'],p['revision']) for p in presets})==len(presets)
 for source in presets:

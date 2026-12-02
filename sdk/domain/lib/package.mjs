@@ -10,6 +10,7 @@ import { usageIndex } from "./usage-index.mjs";
 export const REFERENCE_FIELDS = [
   "capability_ref",
   "role_ref",
+  "role_refs",
   "model_ref",
   "harness_ref",
   "sandbox_ref",

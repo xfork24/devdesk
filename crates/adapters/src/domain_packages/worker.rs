@@ -107,6 +107,14 @@ fn request(package: &Package, runtime: &Runtime, method: &str, params: Value) ->
             Duration::from_secs(5),
         );
     }
+    if !result.as_ref().is_ok_and(|output| output.code == 0)
+        && let Err(error) = crate::docker::daemon_info("{{.ServerVersion}}", Duration::from_secs(5))
+        && error.code == crate::docker::DAEMON_UNAVAILABLE
+    {
+        // The domain container has no network or writable project mount. No
+        // validated reply reached the kernel, so this call has no applied effect.
+        return Err(error.technical_not_applied());
+    }
     let result = result?;
     if result.code != 0 || result.truncated {
         return Err(err(

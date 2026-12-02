@@ -699,7 +699,7 @@ mod tests {
         let base_role = default_role_id("analyst");
         let role = write(&w, "role.revise", Some(&base_role),
             json!({"name":"Historical role","data":{"instructions":"Pinned instructions","visibility":{"kind":"global"}}}), None).unwrap();
-        let agent = write(&w, "agent.revise", Some("software-development.agent-gpt-6-2-sol-analyst:3"),
+        let agent = write(&w, "agent.revise", Some("software-development.agent-gpt-6-2-sol-analyst:4"),
             json!({"name":"Historical agent","role_ref":role["id"],"capability_ref":"software-development.capability-analyst-gpt-6-2-sol-codex:3","data":{}}), None).unwrap();
         let engine = w.project_engine(Some(&project)).unwrap();
         w.sync_configuration(&engine).unwrap();

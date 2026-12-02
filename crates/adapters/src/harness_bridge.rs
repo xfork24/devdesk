@@ -35,6 +35,7 @@ struct Server {
     authority: String,
     lock: Mutex<Mailbox>,
     tools: BTreeMap<String, ExposedTool>,
+    complete_catalog: bool,
     wakeup: Arc<dyn Fn() + Send + Sync>,
     timeout: Duration,
 }
@@ -74,6 +75,7 @@ impl Bridge {
     pub(super) fn start(
         address: IpAddr,
         definitions: Vec<Value>,
+        provider: HarnessProvider,
         wakeup: Arc<dyn Fn() + Send + Sync>,
         timeout: Duration,
     ) -> Result<(Self, String, String)> {
@@ -91,6 +93,8 @@ impl Bridge {
             authority: authority.clone(),
             lock: Mutex::new(Mailbox::default()),
             tools: expose_tools(definitions)?,
+            // The pinned MiniMax Code ACP client reads only the initial page.
+            complete_catalog: provider == HarnessProvider::Mcode,
             wakeup,
             timeout,
         });
@@ -430,7 +434,11 @@ async fn request(State(server): State<Arc<Server>>, request: Request) -> Respons
                     .tools
                     .values()
                     .skip(cursor)
-                    .take(PAGE_SIZE)
+                    .take(if server.complete_catalog {
+                        server.tools.len()
+                    } else {
+                        PAGE_SIZE
+                    })
                     .map(|tool| &tool.definition)
                     .collect();
                 let next = cursor + tools.len();
@@ -626,10 +634,31 @@ mod tests {
     }
 
     fn bridge(timeout: Duration) -> (Bridge, Client, mpsc::Receiver<()>) {
+        bridge_with_tools(
+            timeout,
+            HarnessProvider::Opencode,
+            vec![
+                json!({"name":"materials.capture","description":"fixture","inputSchema":{"type":"object"}}),
+            ],
+        )
+    }
+
+    fn bridge_with_tools(
+        timeout: Duration,
+        provider: HarnessProvider,
+        tools: Vec<Value>,
+    ) -> (Bridge, Client, mpsc::Receiver<()>) {
         let (notify, events) = mpsc::channel();
-        let (bridge, url, token) = Bridge::start(Ipv4Addr::LOCALHOST.into(),
-            vec![json!({"name":"materials.capture","description":"fixture","inputSchema":{"type":"object"}})],
-            Arc::new(move || { let _ = notify.send(()); }), timeout).unwrap();
+        let (bridge, url, token) = Bridge::start(
+            Ipv4Addr::LOCALHOST.into(),
+            tools,
+            provider,
+            Arc::new(move || {
+                let _ = notify.send(());
+            }),
+            timeout,
+        )
+        .unwrap();
         let mut client = Client {
             authority: url
                 .strip_prefix("http://")
@@ -644,6 +673,41 @@ mod tests {
         assert_eq!(status, 200);
         client.transport = headers["mcp-session-id"].clone();
         (bridge, client, events)
+    }
+
+    #[test]
+    fn mcode_receives_workflow_dispatch_in_the_initial_catalog_page() {
+        let tools: Vec<_> = (0..41)
+            .map(|index| {
+                let name = if index == 40 {
+                    "workflow.segment.dispatch".into()
+                } else {
+                    format!("fixture_{index:02}")
+                };
+                json!({"name":name,"description":"fixture","inputSchema":{"type":"object"}})
+            })
+            .collect();
+        for (provider, expected) in [
+            (HarnessProvider::Opencode, PAGE_SIZE),
+            (HarnessProvider::Mcode, tools.len()),
+        ] {
+            let (_bridge, client, _) =
+                bridge_with_tools(Duration::from_secs(1), provider, tools.clone());
+            let (_, _, response) =
+                client.post(json!({"jsonrpc":"2.0","id":1,"method":"tools/list"}));
+            let page = &response["result"];
+            assert_eq!(page["tools"].as_array().unwrap().len(), expected);
+            let includes_dispatch = page["tools"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|tool| tool["name"] == "workflow_segment_dispatch");
+            assert_eq!(includes_dispatch, provider == HarnessProvider::Mcode);
+            assert_eq!(
+                page.get("nextCursor").is_some(),
+                provider != HarnessProvider::Mcode
+            );
+        }
     }
 
     #[test]

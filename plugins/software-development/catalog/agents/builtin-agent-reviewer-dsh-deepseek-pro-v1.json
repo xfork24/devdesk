@@ -1,0 +1,10 @@
+{
+  "type": "agent",
+  "identity": "software-development.agent-reviewer-dsh-deepseek-pro",
+  "revision": 1,
+  "name": "Independent Reviewer · DeepSeek Pro",
+  "scope": "global",
+  "capability_ref": "software-development.capability-reviewer-dsh-deepseek-pro:1",
+  "role_ref": "software-development.role-reviewer:2",
+  "data": {}
+}

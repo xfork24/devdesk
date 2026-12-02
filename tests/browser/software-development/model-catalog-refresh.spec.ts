@@ -2,6 +2,39 @@ import { expect } from "@playwright/test";
 import { test } from "./fixtures";
 import { workbenchCall } from "../support/domain";
 
+test("切换模型服务商时以实时 DSH 目录作为候选来源", async ({ page }) => {
+  const requests: string[] = [];
+  await page.route("**/rpc", async (route) => {
+    const call = route.request().postDataJSON();
+    if (call.method !== "models.list") return route.fallback();
+    const provider = call.params.model_provider;
+    requests.push(provider);
+    await route.fulfill({
+      json: {
+        jsonrpc: "2.0",
+        id: call.id,
+        result: {
+          source: "dsh_runtime",
+          models: [{ id: `${provider}-from-dsh`, context_window: 50000 }],
+        },
+      },
+    });
+  });
+  await page.goto("/?tab=components&config_tab=model");
+  await page.getByRole("button", { name: "新建 Model", exact: true }).click();
+  const provider = page.getByLabel("模型后端", { exact: true });
+  const model = page.getByLabel("模型标识", { exact: true });
+  for (const id of ["zai-coding-cn", "minimax-cn", "zai-coding-cn"]) {
+    const before = requests.length;
+    await provider.selectOption(id);
+    await expect(model.locator('option:not([value=""])')).toHaveText([
+      `${id}-from-dsh`,
+    ]);
+    await expect.poll(() => requests.slice(before)).toContain(id);
+  }
+  await expect(page.getByText(/DSH 实时模型目录/)).toBeVisible();
+});
+
 test("模型目录刷新在配置版本更新后仍发出真实重试并保留草稿", async ({
   page,
 }) => {

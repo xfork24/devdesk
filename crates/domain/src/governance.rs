@@ -69,7 +69,14 @@ pub type References = BTreeMap<String, Value>;
 /// Root-level reference keys owned by each definition type; unlisted types carry none.
 pub fn reference_fields(kind: &str) -> &'static [&'static str] {
     match kind {
-        "capability" => &["harness_ref", "model_ref", "skills", "tools", "spec_refs"],
+        "capability" => &[
+            "harness_ref",
+            "model_ref",
+            "skills",
+            "tools",
+            "spec_refs",
+            "role_refs",
+        ],
         "agent" => &["role_ref", "capability_ref"],
         "delivery_type" => &["spec_refs"],
         "harness" => &["model_providers", "model_catalog_ref"],

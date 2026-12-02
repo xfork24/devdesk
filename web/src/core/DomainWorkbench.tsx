@@ -654,6 +654,7 @@ function workbenchEntry(directory?: Directory) {
 export function AppRoot() {
   const [directory, setDirectory] = useState<Directory>();
   const [packages, setPackages] = useState<Package[]>([]);
+  const [forcedPackages, setForcedPackages] = useState(new Set<string>());
   const [importResult, setImportResult] = useState<{
     total: number;
     failures: { name: string; reason: string }[];
@@ -904,6 +905,23 @@ export function AppRoot() {
     } finally {
       setBusy(false);
     }
+  }
+  function changePackage(
+    method: "domain.activate" | "domain.deactivate" | "domain.uninstall",
+    digest: string,
+  ) {
+    if (!directory) return;
+    const force = forcedPackages.has(digest);
+    void mutate(async () => {
+      await rpc(method, { digest, epoch: directory.epoch, force });
+      if (force) {
+        setForcedPackages((previous) => {
+          const next = new Set(previous);
+          next.delete(digest);
+          return next;
+        });
+      }
+    }, method === "domain.activate");
   }
   // Changes identity when the URL does, and only then.
   const shell = useMemo(
@@ -1160,66 +1178,64 @@ export function AppRoot() {
                 </div>
               )}
               <ul aria-label="已安装的领域包">
-                {packages.map((item) => (
-                  <li key={item.digest}>
-                    {item.id} {item.version}{" "}
-                    <button
-                      disabled={
-                        busy ||
-                        !directory ||
-                        item.digest === directory.active?.digest
-                      }
-                      onClick={() =>
-                        void mutate(
-                          () =>
-                            rpc("domain.activate", {
-                              digest: item.digest,
-                              epoch: directory?.epoch,
-                            }),
-                          true,
-                        )
-                      }
-                    >
-                      激活
-                    </button>{" "}
-                    <button
-                      disabled={
-                        busy || item.digest !== directory.active?.digest
-                      }
-                      onClick={() =>
-                        void mutate(() =>
-                          rpc("domain.deactivate", {
-                            digest: item.digest,
-                            epoch: directory?.epoch,
-                          }),
-                        )
-                      }
-                    >
-                      卸载
-                    </button>{" "}
-                    <button
-                      disabled={
-                        busy || item.digest === directory.active?.digest
-                      }
-                      onClick={() => {
-                        if (
-                          !window.confirm(
-                            `删除领域包 ${item.id} ${item.version}？已保存的项目数据会保留。`,
+                {packages.map((item) => {
+                  const active = item.digest === directory.active?.digest;
+                  const force = forcedPackages.has(item.digest);
+                  return (
+                    <li key={item.digest}>
+                      {item.id} {item.version}{" "}
+                      <button
+                        disabled={busy || active}
+                        onClick={() =>
+                          changePackage("domain.activate", item.digest)
+                        }
+                      >
+                        激活
+                      </button>{" "}
+                      <button
+                        disabled={busy || !active}
+                        onClick={() =>
+                          changePackage("domain.deactivate", item.digest)
+                        }
+                      >
+                        卸载
+                      </button>{" "}
+                      <button
+                        disabled={busy || (active && !force)}
+                        onClick={() => {
+                          if (
+                            window.confirm(
+                              `${force ? "强制删除" : "删除"}领域包 ${item.id} ${item.version}？已保存的项目数据会保留。`,
+                            )
                           )
-                        )
-                          return;
-                        void mutate(() =>
-                          rpc("domain.uninstall", {
-                            digest: item.digest,
-                            epoch: directory?.epoch,
-                          }),
-                        );
-                      }}
-                    >
-                      删除
-                    </button>
-                  </li>
-                ))}
+                            changePackage("domain.uninstall", item.digest);
+                        }}
+                      >
+                        删除
+                      </button>{" "}
+                      <label
+                        className="domain-package-force"
+                        title="允许在项目有在途工作流或待核对操作时执行"
+                      >
+                        <input
+                          type="checkbox"
+                          checked={force}
+                          disabled={busy}
+                          onChange={(event) => {
+                            const checked = event.currentTarget.checked;
+                            setForcedPackages((previous) => {
+                              const next = new Set(previous);
+                              if (checked) next.add(item.digest);
+                              else next.delete(item.digest);
+                              return next;
+                            });
+                          }}
+                        />
+                        强制
+                      </label>
+                    </li>
+                  );
+                })}
               </ul>
             </section>
           )}

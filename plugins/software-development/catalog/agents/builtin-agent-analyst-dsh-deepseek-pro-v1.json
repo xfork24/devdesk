@@ -1,0 +1,10 @@
+{
+  "type": "agent",
+  "identity": "software-development.agent-analyst-dsh-deepseek-pro",
+  "revision": 1,
+  "name": "Requirements Analyst · DeepSeek Pro",
+  "scope": "global",
+  "capability_ref": "software-development.capability-analyst-dsh-deepseek-pro:1",
+  "role_ref": "software-development.role-analyst:2",
+  "data": {}
+}

@@ -85,7 +85,7 @@ jobs:
           python3 tests/entrypoints/http_contract.py target/debug/devdesk-host
           python3 tests/entrypoints/template_reset.py target/debug/devdesk-host
           python3 tests/entrypoints/dataset_protocol.py target/debug/devdesk-host
-          python3 tests/entrypoints/runtime_preparation.py target/debug/devdesk-host
+          python3 tests/entrypoints/runtime_preparation.py target/debug/devdesk-host --development-dotenv
           npm --prefix web run test:e2e
       - run: cargo build --release --locked -p devdesk-host
       - name: Release standalone HTTP and browser acceptance

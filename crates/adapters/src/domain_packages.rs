@@ -289,6 +289,12 @@ struct Package {
 }
 
 impl Package {
+    fn execution_sources(&self) -> Result<Vec<ConfigurationRecord>> {
+        let mut sources = self.sources.to_vec();
+        sources.extend(engineering_tools(&self.manifest.requires.extensions)?);
+        Ok(sources)
+    }
+
     // A display update may add new source revisions, but cannot change or remove
     // anything an existing execution can use. Extension packages still require
     // the normal quiescence check because they may bind additional project state.
@@ -325,7 +331,7 @@ impl Package {
         }
         let mut zip =
             zip::ZipArchive::new(Cursor::new(bytes)).map_err(|_| invalid("无效的领域 ZIP"))?;
-        require(zip.len() <= 256, "领域 ZIP 文件数超出限制")?;
+        require(zip.len() <= 512, "领域 ZIP 文件数超出限制")?;
         let mut files = BTreeMap::new();
         let mut seen = BTreeSet::new();
         let mut remaining = MAX_EXPANDED;
@@ -1609,9 +1615,10 @@ impl DomainPackages {
                 ))
             })
             .collect();
+        let sources = package.execution_sources()?;
         start(WorkflowPackage {
             digest: &package.digest,
-            sources: &package.sources,
+            sources: &sources,
             role_agent_bindings: &package.role_agent_bindings,
             entity_bindings,
         })
@@ -1725,11 +1732,9 @@ impl DomainPackages {
                 // The directory of a domain holds the package's sources and the engineering
                 // tools the kernel gives it; otherwise a project's copy of those tools reads
                 // as a source of a former generation.
-                let mut records = package.sources.to_vec();
-                records.extend(engineering_tools(&package.manifest.requires.extensions)?);
                 Ok(DomainConfigurationSources {
                     namespace: format!("{}.", package.manifest.id),
-                    records: records.into(),
+                    records: package.execution_sources()?.into(),
                     automation: package.automation_sources.clone(),
                     defaults: package.defaults.clone(),
                 })
@@ -1758,9 +1763,7 @@ impl DomainPackages {
         let Some(package) = active.package.as_ref() else {
             return Ok(Vec::new());
         };
-        let mut sources = package.sources.to_vec();
-        sources.extend(engineering_tools(&package.manifest.requires.extensions)?);
-        Ok(sources)
+        package.execution_sources()
     }
 
     /// The ids of every package this dataset has held.
@@ -1951,6 +1954,46 @@ impl DomainPackages {
                 relations: entity.relations.clone(),
             }
         }))
+    }
+
+    pub fn with_work_purge<T>(
+        &self,
+        project: &str,
+        epoch: u64,
+        (parent, child, relation): (&str, &str, &str),
+        action: impl FnOnce(BTreeMap<String, BTreeSet<String>>) -> Result<T>,
+    ) -> Result<T> {
+        let active = self.active.read().unwrap();
+        check_epoch(epoch, active.epoch)?;
+        let package = self.require_project(&active, project)?;
+        require(
+            parent != child
+                && package.entity_types.contains_key(parent)
+                && package
+                    .entity_types
+                    .get(child)
+                    .and_then(|child| child.relations.get(relation))
+                    .is_some_and(|link| {
+                        link.target == parent && link.min_items == 1 && link.max_items == 1
+                    }),
+            "永久删除需要活动领域声明的具有唯一父归属的子对象关系",
+        )?;
+        let optional_relations = package
+            .entity_types
+            .iter()
+            .filter_map(|(type_ref, entity)| {
+                let links: BTreeSet<_> = entity
+                    .relations
+                    .iter()
+                    .filter(|(_, link)| {
+                        link.min_items == 0 && (link.target == parent || link.target == child)
+                    })
+                    .map(|(name, _)| name.clone())
+                    .collect();
+                (!links.is_empty()).then(|| (type_ref.clone(), links))
+            })
+            .collect();
+        action(optional_relations)
     }
 
     pub fn validate_entity(
@@ -2757,7 +2800,12 @@ mod tests {
     #[test]
     fn installed_domain_can_resolve_an_exact_removed_factory_harness() {
         factory_bundle::initialize().unwrap();
-        let mut harness = factory_bundle::packaged_harness(HarnessProvider::Zcode).unwrap();
+        let mut harness = serde_json::from_str::<SourceDefinition>(include_str!(
+            "../../../kernel/core/harnesses/builtin-harness-zcode-managed-v2.json"
+        ))
+        .unwrap()
+        .into_record()
+        .unwrap();
         let historical_ref = "builtin-harness-zcode-managed:1";
         harness.id = historical_ref.into();
         harness.version = 1;

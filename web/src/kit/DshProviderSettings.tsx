@@ -30,6 +30,7 @@ export type ModelProvider = {
   label: string;
   harness: string;
   model_family?: string;
+  catalog_authority?: "dsh_runtime" | null;
   endpoint?: string;
   auth_kind: string;
   models: { id: string; context_window?: number; max_output_tokens?: number }[];
@@ -228,6 +229,7 @@ export function HarnessProviderSettings({
             value={provider}
             disabled={busy}
             onChange={(event) => {
+              if (event.target.value === provider) return;
               captureFeedback();
 
               setProvider(event.target.value);
@@ -297,7 +299,9 @@ export function HarnessProviderSettings({
               )}
             </p>
             <p className="muted">
-              密钥按 Harness 和服务商分别保存在系统凭据库。
+              {status?.storage === "dotenv"
+                ? "当前密钥来自 Host 的 .env。"
+                : "密钥按 Harness 和服务商分别保存在系统凭据库。"}
               {displayText(
                 provider === deepseekProvider
                   ? ""
@@ -415,7 +419,10 @@ export function ModelFields({
   parameters: ReactNode;
 }) {
   type Candidate = ModelProvider["models"][number] & { displayName?: string };
-  const [candidates, setCandidates] = useState<Candidate[]>([]);
+  const [directory, setDirectory] = useState<{
+    provider: string;
+    models: Candidate[];
+  }>();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [source, setSource] = useState("");
@@ -429,28 +436,31 @@ export function ModelFields({
     providers.find((provider) => provider.id === data.provider) ||
     providers.find((provider) => provider.model_family === data.provider);
   const catalogProvider = selected?.id || data.provider;
+  const useDshCatalog = selected?.catalog_authority === "dsh_runtime";
   const endpoint = ollama ? data.endpoint || selected?.endpoint : undefined;
 
   useEffect(() => {
     const controller = new AbortController();
     const forceRefresh = revision !== consumedRefresh.current;
     setLoading(true);
-    setCandidates([]);
+    setDirectory(undefined);
     setError("");
     setSource("");
     setReadAt(0);
     const accept = (result: Row) => {
       if (controller.signal.aborted) return;
-      setCandidates(result.models || []);
+      setDirectory({ provider: catalogProvider, models: result.models || [] });
       setReadAt(result.read_at || 0);
       setSource(
         codex
           ? "Codex 账号模型目录"
-          : result.source === "provider_endpoint"
-            ? "服务商账号模型目录"
-            : result.source === "host_endpoint"
-              ? "Ollama 服务模型目录"
-              : "当前 DSH 版本支持的模型目录",
+          : result.source === "dsh_runtime"
+            ? "DSH 实时模型目录"
+            : result.source === "provider_endpoint"
+              ? "服务商账号模型目录"
+              : result.source === "host_endpoint"
+                ? "Ollama 服务模型目录"
+                : "已发布的服务商模型目录",
       );
     };
     const timer = window.setTimeout(
@@ -466,7 +476,7 @@ export function ModelFields({
           .then(async (identity) => {
             if (controller.signal.aborted) return;
             if (!identity.available) {
-              setSource("已保存标识与版本声明目录；登录或配置凭据后可刷新");
+              setSource("登录或配置凭据后可读取模型目录");
               return;
             }
             // Keep the explicit refresh pending across an aborted identity read.
@@ -477,7 +487,10 @@ export function ModelFields({
               endpoint,
               identity.identity,
               identity.installation_id,
-              { signal: controller.signal, fresh: forceRefresh },
+              {
+                signal: controller.signal,
+                fresh: forceRefresh || useDshCatalog,
+              },
               accept,
             );
             accept(result);
@@ -495,17 +508,28 @@ export function ModelFields({
       controller.abort();
       window.clearTimeout(timer);
     };
-  }, [request, catalogProvider, endpoint, codex, ollama, revision, modelEpoch]);
+  }, [
+    request,
+    catalogProvider,
+    endpoint,
+    codex,
+    ollama,
+    revision,
+    modelEpoch,
+    useDshCatalog,
+  ]);
 
   const choices: Candidate[] = [
-    ...providers
-      .filter(
-        (provider) =>
-          provider.id === data.provider ||
-          provider.model_family === data.provider,
-      )
-      .flatMap((provider) => provider.models),
-    ...candidates,
+    ...(useDshCatalog
+      ? []
+      : providers
+          .filter(
+            (provider) =>
+              provider.id === data.provider ||
+              provider.model_family === data.provider,
+          )
+          .flatMap((provider) => provider.models)),
+    ...(directory?.provider === catalogProvider ? directory.models : []),
   ];
   if (data.model && !choices.some((model) => model.id === data.model))
     choices.push({ id: data.model });

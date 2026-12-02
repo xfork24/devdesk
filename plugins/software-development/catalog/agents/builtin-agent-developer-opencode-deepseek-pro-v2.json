@@ -1,0 +1,10 @@
+{
+  "type": "agent",
+  "identity": "software-development.agent-developer-opencode-deepseek-pro",
+  "revision": 2,
+  "name": "Software Developer · OpenCode · DeepSeek Pro",
+  "scope": "global",
+  "capability_ref": "software-development.capability-developer-opencode-deepseek-pro:2",
+  "role_ref": "software-development.role-developer:2",
+  "data": {}
+}

@@ -19,6 +19,116 @@ pub struct CredentialVault {
 // GitHub uses a fixed integration account under a separate service.
 const GITHUB_REFERENCE: &str = "integration-secret:6e331880-bdcc-4be3-bac8-2588f6b6af3d";
 
+#[cfg(debug_assertions)]
+fn read_private_file(path: &Path, limit: usize) -> Result<String> {
+    use std::io::Read;
+    let mut options = fs::OpenOptions::new();
+    options.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
+    }
+    let file = options
+        .open(path)
+        .map_err(|_| err("credential_file_invalid", "无法打开开发测试凭据文件"))?;
+    let metadata = file.metadata().map_err(storage)?;
+    let private = metadata.is_file();
+    #[cfg(unix)]
+    let private = {
+        use std::os::unix::fs::MetadataExt;
+        private && metadata.mode() & 0o077 == 0 && metadata.uid() == unsafe { libc::geteuid() }
+    };
+    if !private {
+        return Err(err(
+            "credential_file_invalid",
+            "本地凭据文件必须是当前用户独占的普通文件（chmod 600）",
+        ));
+    }
+    let mut body = String::new();
+    file.take(limit as u64 + 1)
+        .read_to_string(&mut body)
+        .map_err(|_| err("credential_file_invalid", "无法读取本地凭据文件"))?;
+    if body.len() > limit {
+        return Err(err("credential_file_invalid", "本地凭据文件超出大小限制"));
+    }
+    Ok(body)
+}
+
+#[cfg(debug_assertions)]
+fn valid_local_key(token: &str) -> bool {
+    (8..=4096).contains(&token.len()) && token.bytes().all(|b| b.is_ascii_graphic())
+}
+
+/// Load only the requested keys. The file is never evaluated as shell code.
+#[cfg(debug_assertions)]
+fn local_env_credential(names: &[&str]) -> Result<Option<String>> {
+    let Some(path) = std::env::var_os("DEVDESK_ENV_FILE") else {
+        return Ok(None);
+    };
+    let file = read_private_file(Path::new(&path), 64 * 1024)?;
+    for name in names {
+        let mut value = None;
+        for line in file.lines() {
+            let line = line.trim().strip_prefix("export ").unwrap_or(line.trim());
+            let Some((key, raw)) = line.split_once('=') else {
+                continue;
+            };
+            if key.trim().replace('-', "_").to_ascii_uppercase() != *name {
+                continue;
+            }
+            let raw = raw.trim();
+            let token = raw
+                .strip_prefix('"')
+                .and_then(|v| v.strip_suffix('"'))
+                .or_else(|| raw.strip_prefix('\'').and_then(|v| v.strip_suffix('\'')))
+                .unwrap_or(raw);
+            if !valid_local_key(token) || value.is_some() {
+                return Err(err(
+                    "credential_file_invalid",
+                    format!(".env 中的 {name} 无效或重复"),
+                ));
+            }
+            value = Some(token.to_owned());
+        }
+        if value.is_some() {
+            return Ok(value);
+        }
+    }
+    Ok(None)
+}
+
+#[cfg(debug_assertions)]
+fn local_model_key(variable: &str, endpoint: &str) -> Result<Option<String>> {
+    // A local key can only be routed to its known provider endpoint. Shared
+    // vendor names let several built-in Harnesses use the same subscription.
+    let aliases: &[&str] = match (variable, endpoint) {
+        (
+            "MINIMAX_CN_API_KEY" | "MCODE_MINIMAX_CN_API_KEY" | "OPENCODE_MINIMAX_CN_API_KEY",
+            "https://api.minimax.cn/anthropic",
+        )
+        | ("ZCODE_MINIMAX_CN_API_KEY", "https://api.minimax.cn/v1") => {
+            &["MINIMAX_CN_API_KEY", "MINIMAX_API_KEY"]
+        }
+        (
+            "DEEPSEEK_API_KEY" | "OPENCODE_DEEPSEEK_API_KEY" | "MCODE_DEEPSEEK_API_KEY",
+            "https://api.deepseek.com",
+        ) => &["DEEPSEEK_API_KEY"],
+        (
+            "ZAI_CODING_CN_API_KEY"
+            | "OPENCODE_ZAI_CODING_CN_API_KEY"
+            | "MCODE_ZAI_CODING_CN_API_KEY"
+            | "ZCODE_ZAI_CODING_CN_API_KEY",
+            "https://open.bigmodel.cn/api/coding/paas/v4",
+        ) => &["ZAI_CODING_CN_API_KEY", "GLM_API_KEY", "ZHIPU_API_KEY"],
+        _ => return Ok(None),
+    };
+    if let Some(key) = local_env_credential(&[variable])? {
+        return Ok(Some(key));
+    }
+    local_env_credential(aliases)
+}
+
 #[cfg(target_os = "linux")]
 fn secret_tool() -> Result<PathBuf> {
     std::env::var_os("PATH").and_then(|paths| std::env::split_paths(&paths).map(|p|p.join("secret-tool")).find(|p|p.is_file()))
@@ -116,6 +226,12 @@ impl CredentialVault {
                 Sha256::digest(format!("github/v1:{}", dataset.service))
             ),
         })
+    }
+    pub fn github_env_token(&self) -> Result<Option<String>> {
+        #[cfg(debug_assertions)]
+        return local_env_credential(&["GH_TOKEN", "GITHUB_TOKEN", "GITHUB_ACCESS_TOKEN"]);
+        #[cfg(not(debug_assertions))]
+        Ok(None)
     }
     pub fn write_github(&self, value: &str) -> Result<()> {
         self.write_integration(GITHUB_REFERENCE, value)
@@ -391,6 +507,14 @@ impl CredentialVault {
                 available: true,
             });
         }
+        #[cfg(debug_assertions)]
+        if local_model_key(&facts.api_key_env, &facts.endpoint)?.is_some() {
+            let mut status = self.model_status_value(provider, facts, "", true);
+            status.storage = "dotenv";
+            status.available = true;
+            status.reference = self.local_model_reference(&facts.credential_account);
+            return Ok(status);
+        }
         let Some(reference) = reference else {
             return Ok(self.model_status_value(provider, facts, "", false));
         };
@@ -451,7 +575,15 @@ impl CredentialVault {
     fn model_account(&self, facts: &ProviderFacts, reference: &str) -> Result<String> {
         self.account_for_prefix(&facts.credential_account, reference)
     }
+    #[cfg(debug_assertions)]
+    fn local_model_reference(&self, account: &str) -> String {
+        format!("dotenv:{}:{account}", self.service)
+    }
     pub fn validate_model_reference(&self, facts: &ProviderFacts, reference: &str) -> Result<()> {
+        #[cfg(debug_assertions)]
+        if reference == self.local_model_reference(&facts.credential_account) {
+            return Ok(());
+        }
         self.model_account(facts, reference).map(|_| ())
     }
     pub(crate) fn read_model_reference(
@@ -459,6 +591,10 @@ impl CredentialVault {
         facts: &ProviderFacts,
         reference: &str,
     ) -> Result<Vec<u8>> {
+        #[cfg(debug_assertions)]
+        if reference == self.local_model_reference(&facts.credential_account) {
+            return self.read_local_model_key(&facts.api_key_env, &facts.endpoint);
+        }
         self.model_account(facts, reference)?;
         self.read_reference(reference)
     }
@@ -473,8 +609,23 @@ impl CredentialVault {
             !connection.credential_account.is_empty(),
             "此模型连接不使用凭据",
         )?;
+        #[cfg(debug_assertions)]
+        if reference == self.local_model_reference(&connection.credential_account) {
+            require(
+                connection.kind == ProviderKind::CloudSubscription
+                    && connection.endpoint == connection.worker_endpoint,
+                ".env 模型凭据只用于固定服务商端点",
+            )?;
+            return self.read_local_model_key(&connection.api_key_env, &connection.endpoint);
+        }
         self.account_for_prefix(&connection.credential_account, reference)?;
         self.read_reference(reference)
+    }
+    #[cfg(debug_assertions)]
+    fn read_local_model_key(&self, variable: &str, endpoint: &str) -> Result<Vec<u8>> {
+        local_model_key(variable, endpoint)?
+            .map(String::into_bytes)
+            .ok_or_else(|| err("credentials_required", "当前 .env 中没有所选服务商的密钥"))
     }
     pub fn verify_model_reference(&self, facts: &ProviderFacts, reference: &str) -> Result<()> {
         let mut key = self.read_model_reference(facts, reference)?;

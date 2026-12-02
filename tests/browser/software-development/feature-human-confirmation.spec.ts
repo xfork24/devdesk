@@ -25,6 +25,10 @@ async function creationFixture(page: Page, inputs: Record<string, unknown>) {
     title: "需求确认项目",
     revision: 1,
     execution_mode: "live",
+    workspace_definition: {
+      repository: "fixture/requirements",
+      mainline: "main",
+    },
   };
   let submitted: any;
   await page.route("**/capabilities", (route) =>
@@ -58,6 +62,13 @@ async function creationFixture(page: Page, inputs: Record<string, unknown>) {
         definitions: [],
         harnesses: [],
         sandboxes: [],
+      };
+    } else if (call.method === "query.project_configuration") {
+      result = {
+        configuration: {
+          id: "selected-config",
+          data: { workflow_ref: "selected-flow:1" },
+        },
       };
     } else if (call.method === "query.workflow") {
       expect(call.params.id).toBe("selected-flow:1");
@@ -174,15 +185,17 @@ test("在工作总览展开分支并选择 Feature，在执行工作台显式启
     },
   };
   const projectConfiguration = {
+    id: "project-configuration:1",
     type: "project_configuration",
     version: 1,
     data: {
-      workflow_ref: "software-development.workflow-feature-development:7",
+      workflow_ref: "software-development.workflow-feature-development:8",
       orchestration: { mode: "manual" },
     },
   };
   let submitted: any;
   let workflowStarted = false;
+  let removal: unknown;
   const branchReads: any[] = [];
   await page.route("**/capabilities", (route) =>
     route.fulfill({
@@ -198,12 +211,12 @@ test("在工作总览展开分支并选择 Feature，在执行工作台显式启
         result = {
           active_project: project,
           projects: [project],
-          features: [feature, delivered],
-          total_features: 2,
+          features: removal ? [feature] : [feature, delivered],
+          total_features: removal ? 1 : 2,
           total_projects: 1,
           repository_ready: true,
           configuration_ready: true,
-          configurations: [configuration, projectConfiguration],
+          configurations: [],
           summary: {},
           definitions: [],
           harnesses: [],
@@ -267,7 +280,11 @@ test("在工作总览展开分支并选择 Feature，在执行工作台显式启
         };
         break;
       case "query.work_configuration":
-        result = { configuration, history: [] };
+        result = {
+          configuration:
+            call.params.view === "start" ? projectConfiguration : configuration,
+          history: [],
+        };
         break;
       case "query.project_configuration":
         result = { configuration: null };
@@ -295,6 +312,10 @@ test("在工作总览展开分支并选择 Feature，在执行工作台显式启
             },
           },
         });
+      case "domain.entity.purge":
+        removal = call.params;
+        result = { id: delivered.id, deleted: true };
+        break;
       default:
         return route.fallback();
     }
@@ -333,6 +354,42 @@ test("在工作总览展开分支并选择 Feature，在执行工作台显式启
     .click();
   await expect(queue.getByText("实现交付功能")).toHaveCount(0);
   await expect(enter).toHaveCount(0);
+  await queue
+    .getByRole("button", { name: delivered.title, exact: true })
+    .click();
+  const remove = queue.getByRole("button", {
+    name: "删除Feature",
+    exact: true,
+  });
+  await expect(remove).toBeEnabled();
+  expect((await remove.boundingBox())!.x).toBeLessThan(
+    (await enter.boundingBox())!.x,
+  );
+  let confirmations = 0;
+  const cancelSecond = async (dialog: import("@playwright/test").Dialog) => {
+    expect(dialog.message()).toContain(delivered.title);
+    if (++confirmations === 1) await dialog.accept();
+    else await dialog.dismiss();
+  };
+  page.on("dialog", cancelSecond);
+  await remove.click();
+  page.off("dialog", cancelSecond);
+  expect(confirmations).toBe(2);
+  expect(removal).toBeUndefined();
+  const acceptBoth = (dialog: import("@playwright/test").Dialog) =>
+    dialog.accept();
+  page.on("dialog", acceptBoth);
+  await remove.click();
+  page.off("dialog", acceptBoth);
+  await expect(
+    queue.getByRole("button", { name: delivered.title, exact: true }),
+  ).toHaveCount(0);
+  expect(removal).toMatchObject({
+    project_id: project.id,
+    entity_id: delivered.id,
+    expected_revision: delivered.revision,
+    child_relation: "feature",
+  });
   const draft = queue.getByRole("button", { name: feature.title, exact: true });
   await draft.click();
   await expect(draft).toHaveAttribute("aria-pressed", "true");
@@ -405,9 +462,10 @@ test("在工作总览展开分支并选择 Feature，在执行工作台显式启
       project_id: project.id,
       entity_id: feature.id,
       expected_revision: feature.revision,
-      workflow_ref: projectConfiguration.data.workflow_ref,
-      mode: "manual",
     });
+  expect(submitted).not.toHaveProperty("workflow_ref");
+  expect(submitted).not.toHaveProperty("mode");
+  expect(submitted).not.toHaveProperty("work_configuration_ref");
   await expect(start.getByText(/已捕获启动请求/)).toBeVisible();
   workflowStarted = true;
   await page.reload();

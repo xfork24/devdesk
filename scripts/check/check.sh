@@ -27,7 +27,7 @@ python3 tests/entrypoints/event_tail_contract.py target/debug/devdesk-host
 python3 tests/entrypoints/http_contract.py target/debug/devdesk-host
 python3 tests/entrypoints/template_reset.py target/debug/devdesk-host
 python3 tests/entrypoints/dataset_protocol.py target/debug/devdesk-host
-python3 tests/entrypoints/runtime_preparation.py target/debug/devdesk-host
+python3 tests/entrypoints/runtime_preparation.py target/debug/devdesk-host --development-dotenv
 python3 tests/entrypoints/prepare_browser_runtime.py
 npm --prefix web run test:e2e
 cargo build --release --locked -p devdesk-host

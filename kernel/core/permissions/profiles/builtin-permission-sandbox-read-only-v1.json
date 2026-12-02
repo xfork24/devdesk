@@ -1,0 +1,19 @@
+{
+  "type": "permission_profile",
+  "identity": "builtin-permission-sandbox-read-only",
+  "revision": 1,
+  "name": "Sandbox Read-Only",
+  "scope": "global",
+  "data": {
+    "policy": {
+      "filesystem": {
+        "mode": "read_only"
+      },
+      "network": {
+        "mode": "enabled"
+      }
+    },
+    "schema_version": 2,
+    "target_kind": "sandbox"
+  }
+}

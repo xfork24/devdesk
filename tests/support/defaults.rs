@@ -6,7 +6,7 @@ pub const DEFAULT_HARNESS_ID: &str = "builtin-harness-codex-managed:2";
 
 pub const DEFAULT_SANDBOX_ID: &str = "builtin-sandbox-docker:2";
 
-pub const DEFAULT_STANDARD_ID: &str = "software-development.standard-engineering-delivery:7";
+pub const DEFAULT_STANDARD_ID: &str = "software-development.standard-engineering-delivery:8";
 
 pub const DEFAULT_DSH_NATIVE_TOOL_ID: &str = "builtin-tool-dsh-native:2";
 
@@ -17,7 +17,7 @@ pub fn default_agent_id(role: &str) -> String {
 }
 
 pub fn default_role_id(role: &str) -> String {
-    format!("software-development.role-{role}:1")
+    format!("software-development.role-{role}:2")
 }
 
 pub const DEFAULT_CAPABILITY_ID: &str =

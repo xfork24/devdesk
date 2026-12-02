@@ -99,14 +99,10 @@ impl GlobalStore {
         self.preparation_intent(source, &digest, resource.provider, "preparing", None)?;
         let prepared: Result<RuntimeInstallation> = (|| {
             progress("正在检查 Docker 与所选 Harness/Sandbox");
-            let daemon = process::capture(
-                "docker",
-                &["info".into(), "--format".into(), "{{.OSType}}".into()],
-                Duration::from_secs(15),
-            )?;
+            let daemon = crate::docker::daemon_info("{{.OSType}}", Duration::from_secs(15))?;
             require(
-                daemon.code == 0 && String::from_utf8_lossy(&daemon.stdout).trim() == "linux",
-                "需要已启动的 Linux Docker Engine",
+                !daemon.truncated && String::from_utf8_lossy(&daemon.stdout).trim() == "linux",
+                "Docker 已连接，请切换到 Linux 容器模式",
             )?;
             let _image_lock = runtime_images::lock(resource.provider, &digest, || {
                 self.preparation_checkpoint(&digest)

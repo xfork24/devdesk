@@ -377,31 +377,33 @@ def run(origin, action, args):
         path, revision = args
         defaults = active["defaults"]
         assert {defaults["workflow_ref"], defaults["task_workflow_ref"]} <= set(active["agent_workflows"])
-        assert defaults["standard_ref"].rsplit(":", 1)[0] == "software-development.standard-engineering-delivery"
-        assert defaults["workflow_ref"] == "software-development.workflow-feature-development:7"
-        assert defaults["task_workflow_ref"] == "software-development.workflow-task-development:5"
+        assert defaults["standard_ref"] == "software-development.standard-engineering-delivery:8"
+        feature = defaults["workflow_ref"]
+        task = defaults["task_workflow_ref"]
+        assert feature == "software-development.workflow-feature-development:8"
+        assert task == "software-development.workflow-task-development:7"
+        assert [row["id"] for row in active["sources"] if row["type"] == "standard"] == [defaults["standard_ref"]]
         for row in active["sources"]:
             if row["id"] in (defaults["workflow_ref"], defaults["task_workflow_ref"]):
                 assert "delivery_policy" not in row["data"]
                 assert row["data"]["operation_evidence"]["git.delivery"]["checks"]["$completion"] == ["delivery_receipt"]
-        feature = "software-development.workflow-mixed-harness-feature:3"
-        task = "software-development.workflow-mixed-harness-task:2"
-        task_source = "software-development.workflow-task-development:6"
-        assert {feature, task} <= set(active["agent_workflows"])
         definitions = {row["id"]: row["data"] for row in active["sources"]}
-        for original, derived in [(defaults["workflow_ref"], feature), (task_source, task)]:
-            previous, current = definitions[original], definitions[derived]
-            assert previous["operation_evidence"] == current["operation_evidence"]
-            assert previous["inputs"] == current["inputs"]
-            for old, new in zip(previous["steps"], current["steps"], strict=True):
-                for key in ("key", "dependencies", "inputs", "outputs", "completion", "confirmation"):
-                    assert old.get(key) == new.get(key), (derived, key, old["key"])
-        for ref in (defaults["workflow_ref"], feature):
-            design_review = next(step for step in definitions[ref]["steps"] if step["key"] == "design_review")
-            assert design_review["inputs"]["workspace"]["source"]["step"] == "source_workspace"
-            assert design_review["access"]["workspace_input"] == "workspace"
-            assert design_review["harness_permission_ref"] == "software-development.simplified-permission-read:2"
-            assert design_review["confirmation"] == "human"
+        read_only = "builtin-permission-harness-read-only:2"
+        full_access = "builtin-permission-harness-full-access:2"
+        assert all("mixed-harness" not in reference for reference in definitions)
+        for ref in (feature, task):
+            for step in definitions[ref]["steps"]:
+                if step["executor"]["type"] == "agent":
+                    writable = ref == task and step["key"] in ("tests", "implementation")
+                    assert step["harness_permission_ref"] == (full_access if writable else read_only)
+                    assert step["sandbox_permission_ref"] == (
+                        "builtin-permission-sandbox-full-access:2" if writable
+                        else "builtin-permission-sandbox-read-only:1"
+                    )
+        design_review = next(step for step in definitions[feature]["steps"] if step["key"] == "design_review")
+        assert design_review["inputs"]["workspace"]["source"]["step"] == "source_workspace"
+        assert design_review["access"]["workspace_input"] == "workspace"
+        assert design_review["confirmation"] == "human"
         implementation = next(row for row in definitions[feature]["steps"] if row["key"] == "implementation")
         assert implementation["executor"]["workflow_ref"] == task
         coordinate = {"path": path, "revision": revision}

@@ -104,7 +104,7 @@ impl HarnessProvider {
                 host_model_route: true,
                 tool_transport: ToolTransport::HostMcp,
                 command_output: false,
-                orchestration: false,
+                orchestration: true,
             },
             Self::Zcode => HarnessTraits {
                 identity: InputIdentity::HostTurn,
@@ -114,7 +114,7 @@ impl HarnessProvider {
                 host_model_route: true,
                 tool_transport: ToolTransport::HostMcp,
                 command_output: false,
-                orchestration: false,
+                orchestration: true,
             },
             Self::Pi => HarnessTraits {
                 identity: InputIdentity::HostTurn,
@@ -124,7 +124,7 @@ impl HarnessProvider {
                 host_model_route: true,
                 tool_transport: ToolTransport::UiDialog,
                 command_output: false,
-                orchestration: false,
+                orchestration: true,
             },
         }
     }

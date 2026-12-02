@@ -1,0 +1,10 @@
+{
+  "type": "role",
+  "identity": "software-development.role-reviewer",
+  "revision": 2,
+  "name": "Independent Reviewer",
+  "scope": "global",
+  "data": {
+    "instructions_file": "reviewer.md"
+  }
+}

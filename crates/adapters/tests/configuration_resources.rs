@@ -190,7 +190,7 @@ fn defaults_pin_exact_revisions_without_discarding_published_history() {
         ("harness.revise", initial["harness_ref"].as_str().unwrap()),
         (
             "agent.revise",
-            initial["role_agent_bindings"]["software-development.role-analyst:1"]
+            initial["role_agent_bindings"]["software-development.role-analyst:2"]
                 .as_str()
                 .unwrap(),
         ),
@@ -211,7 +211,7 @@ fn defaults_pin_exact_revisions_without_discarding_published_history() {
         let chosen = match method {
             "model.revise" => &defaults["model_ref"],
             "harness.revise" => &defaults["harness_ref"],
-            _ => &defaults["role_agent_bindings"]["software-development.role-analyst:1"],
+            _ => &defaults["role_agent_bindings"]["software-development.role-analyst:2"],
         };
         assert_eq!(chosen, &json!(id));
         assert_ne!(chosen, &revision["id"]);
@@ -421,7 +421,7 @@ fn delivery_reuses_the_same_pinned_spec_for_producers_and_consumers() {
         json!({"name":"Shared document norm v2","data":{"schema_version":3,"body":"An explicitly adopted future norm","checks":[]}}),
     )
     .unwrap();
-    let draft = command(&e, "workflow.create", None, json!({"name":"Document flow","document":{"schema_version":6,"stages":[{"key":"work","name":"Work","default_role_ref":"software-development.role-analyst:1"}],"steps":[
+    let draft = command(&e, "workflow.create", None, json!({"name":"Document flow","document":{"schema_version":6,"stages":[{"key":"work","name":"Work","default_role_ref":"software-development.role-analyst:2"}],"steps":[
         {"key":"produce","name":"Produce","stage":"work","executor":{"type":"agent"},"task_instructions":"Write the document","outputs":{"document":{"delivery_ref":delivery["id"]}}},
         {"key":"consume","name":"Consume","stage":"work","executor":{"type":"agent"},"task_instructions":"Read the document","dependencies":["produce"],"inputs":{"document":{"type":"source","source":{"step":"produce","port":"document"}}}}
     ]}})).unwrap();
@@ -627,7 +627,7 @@ fn dsh_stacks_publish_recommended_models_and_manager_tool_parity() {
     let defaults = e.configuration_defaults(None).unwrap();
     let codex_manager = state
         .resolve_agent(
-            defaults["role_agent_bindings"]["software-development.role-project-manager:1"]
+            defaults["role_agent_bindings"]["software-development.role-project-manager:2"]
                 .as_str()
                 .unwrap(),
         )
@@ -754,19 +754,14 @@ fn shared_models_select_exact_subscription_connectors_per_harness() {
             "opencode-minimax-cn",
         ),
         (
-            "builtin-harness-mcode-managed:1",
+            "builtin-harness-mcode-managed:2",
             shared,
             "mcode-minimax-cn",
         ),
         (
-            "builtin-harness-zcode-managed:2",
-            shared,
-            "zcode-minimax-cn",
-        ),
-        (
-            "builtin-harness-mcode-managed:1",
+            "builtin-harness-zcode-managed:3",
             glm,
-            "mcode-zai-coding-cn",
+            "zcode-zai-coding-cn",
         ),
         ("builtin-harness-pi-managed:1", flash, "pi-zai-coding-cn"),
     ] {
@@ -788,7 +783,7 @@ fn shared_models_select_exact_subscription_connectors_per_harness() {
     let original = old.decode().unwrap();
     let pi = state.configuration("builtin-harness-pi-managed:1").unwrap();
     let mc = state
-        .configuration("builtin-harness-mcode-managed:1")
+        .configuration("builtin-harness-mcode-managed:2")
         .unwrap();
     assert_eq!(
         state
@@ -799,6 +794,121 @@ fn shared_models_select_exact_subscription_connectors_per_harness() {
         "pi-minimax-cn"
     );
     assert!(state.resolve_model_connection(&original, mc).is_err());
+    for (stored, current, model, connector) in [
+        (
+            "builtin-harness-zcode-managed:2",
+            "builtin-harness-zcode-managed:3",
+            shared,
+            "zcode-minimax-cn",
+        ),
+        (
+            "builtin-harness-mcode-managed:1",
+            "builtin-harness-mcode-managed:2",
+            glm,
+            "mcode-zai-coding-cn",
+        ),
+    ] {
+        let model = state.configuration(model).unwrap().decode().unwrap();
+        assert_eq!(
+            state
+                .resolve_model_connection(&model, state.configuration(stored).unwrap())
+                .unwrap()
+                .unwrap()
+                .provider,
+            connector
+        );
+        assert!(
+            state
+                .resolve_model_connection(&model, state.configuration(current).unwrap())
+                .is_err()
+        );
+    }
+}
+
+#[test]
+fn factory_matrix_binds_every_worker_and_root_manager_to_the_exact_model() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = project_engine(dir.path());
+    let project = command(
+        &engine,
+        "project.create",
+        None,
+        json!({"title":"Harness matrix"}),
+    )
+    .unwrap();
+    let project = project["id"].as_str().unwrap();
+    let defaults = engine.configuration_defaults(Some(project)).unwrap();
+    let state = engine.store.snapshot().unwrap();
+    let glm = ["glm-5-3", "glm-5-3-flash"];
+    let minimax = ["minimax-m3-1-flash", "minimax-m3"];
+    let six = [
+        "glm-5-3",
+        "glm-5-3-flash",
+        "minimax-m3-1-flash",
+        "minimax-m3",
+        "deepseek-pro",
+        "deepseek-flash",
+    ];
+    for (driver, models) in [
+        ("zcode", glm.as_slice()),
+        ("mcode", minimax.as_slice()),
+        ("opencode", six.as_slice()),
+        ("pi", six.as_slice()),
+        (
+            "dsh",
+            [
+                "glm-5-3-flash",
+                "minimax-m3",
+                "deepseek-pro",
+                "deepseek-flash",
+            ]
+            .as_slice(),
+        ),
+    ] {
+        assert!(driver_supports(driver, "orchestration"));
+        for model in models {
+            let mut bindings = serde_json::Map::new();
+            for role_slug in [
+                "analyst",
+                "architect",
+                "developer",
+                "project-manager",
+                "reviewer",
+                "tester",
+            ] {
+                let role = format!("software-development.role-{role_slug}:2");
+                let revision = if driver == "dsh" { 1 } else { 2 };
+                let agent =
+                    format!("software-development.agent-{role_slug}-{driver}-{model}:{revision}");
+                let composition = state.resolve_agent(&agent).unwrap();
+                assert_eq!(composition.model_ref, format!("builtin-model-{model}:1"));
+                assert_eq!(
+                    state.configuration(&composition.harness_ref).unwrap().data["provider"],
+                    driver
+                );
+                assert!(
+                    composition
+                        .tools
+                        .contains(&format!("builtin-tool-{driver}-native:2"))
+                );
+                bindings.insert(role, json!(agent));
+            }
+            let selected = command(
+                &engine,
+                "project.configuration.update",
+                Some(project),
+                json!({
+                    "workflow_ref": defaults["workflow_ref"],
+                    "role_agent_bindings": bindings,
+                    "harness_permission_ref": defaults["harness_permission_ref"],
+                    "sandbox_permission_ref": defaults["sandbox_permission_ref"],
+                    "orchestration": {"mode":"agent"},
+                }),
+            )
+            .unwrap_or_else(|error| panic!("{driver}/{model}: {error}"));
+            assert_eq!(selected["data"]["role_agent_bindings"], json!(bindings));
+        }
+    }
 }
 
 #[test]
@@ -821,7 +931,7 @@ fn only_project_manager_roles_can_be_selected_for_project_orchestration() {
         json!({
             "workflow_ref": defaults["workflow_ref"],
             "role_agent_bindings": defaults["role_agent_bindings"],
-            "orchestrator_role_ref": "software-development.role-analyst:1",
+            "orchestrator_role_ref": "software-development.role-analyst:2",
         }),
     )
     .unwrap_err();
@@ -987,7 +1097,7 @@ fn deferred_feature_creation_freezes_inputs_and_configuration_until_explicit_sta
 }
 
 #[test]
-fn dsh_agents_can_be_bound_as_the_orchestrator_without_changing_worker_grants() {
+fn dsh_agents_can_be_bound_to_the_factory_manager_and_worker_roles() {
     let dir = tempfile::tempdir().unwrap();
     let e = project_engine(dir.path());
     let project = command(
@@ -1000,36 +1110,26 @@ fn dsh_agents_can_be_bound_as_the_orchestrator_without_changing_worker_grants() 
     let project_id = project["id"].as_str().unwrap();
     let defaults = e.configuration_defaults(Some(project_id)).unwrap();
     let mut bindings = defaults["role_agent_bindings"].clone();
-    bindings["software-development.role-project-manager:1"] =
-        json!("software-development.agent-glm-project-manager:11");
-    command(
+    bindings["software-development.role-project-manager:2"] =
+        json!("software-development.agent-glm-project-manager:12");
+    bindings["software-development.role-analyst:2"] =
+        json!("software-development.agent-glm-analyst:7");
+    let saved = command(
         &e,
         "project.configuration.update",
         Some(project_id),
         json!({
             "workflow_ref": defaults["workflow_ref"],
             "role_agent_bindings": bindings,
-            "orchestrator_role_ref": "software-development.role-project-manager:1",
+            "orchestrator_role_ref": "software-development.role-project-manager:2",
             "orchestration": {"mode": "agent"},
         }),
     )
     .unwrap();
-    let mut workers = defaults["role_agent_bindings"].clone();
-    workers["software-development.role-analyst:1"] =
-        json!("software-development.agent-glm-analyst:6");
-    let boundary = command(
-        &e,
-        "project.configuration.update",
-        Some(project_id),
-        json!({
-            "workflow_ref": defaults["workflow_ref"],
-            "role_agent_bindings": workers,
-        }),
-    )
-    .unwrap_err();
-    assert!(
-        boundary.message.contains("不属于 Agent 能力集合"),
-        "expected the factory tool-grant boundary, got: {boundary}"
+    assert_eq!(saved["data"]["role_agent_bindings"], bindings);
+    assert_eq!(
+        saved["data"]["orchestrator_role_ref"],
+        "software-development.role-project-manager:2"
     );
 }
 
@@ -1038,7 +1138,7 @@ fn dsh_workers_compile_custom_workflows_without_platform_tool_grants() {
     let dir = tempfile::tempdir().unwrap();
     let e = project_engine(dir.path());
     let before = e.store.snapshot().unwrap();
-    // A custom permission context without the factory's codex-only step tool grants.
+    // A custom permission context with no step tool grants.
     let mut source = selected_harness_profile(&before).unwrap().clone();
     source.data["step_grants"] = json!([]);
     let context = command(&e, "permission.profile.create", None, {
@@ -1053,7 +1153,7 @@ fn dsh_workers_compile_custom_workflows_without_platform_tool_grants() {
         &e,
         "workflow.create",
         None,
-        json!({"name":"Dsh worker flow","document":{"schema_version":6,"stages":[{"key":"work","name":"Work","default_role_ref":"software-development.role-analyst:1"}],"steps":[
+        json!({"name":"Dsh worker flow","document":{"schema_version":6,"stages":[{"key":"work","name":"Work","default_role_ref":"software-development.role-analyst:2"}],"steps":[
             {"key":"draft","name":"Draft","stage":"work","executor":{"type":"agent"},"task_instructions":"Write the document","outputs":{"document":{"delivery_ref":"software-development.delivery-review:4"}}}
         ]}}),
     )
@@ -1061,12 +1161,11 @@ fn dsh_workers_compile_custom_workflows_without_platform_tool_grants() {
     let workflow = command(&e, "workflow.publish", draft["id"].as_str(), json!({})).unwrap();
     let project = command(&e, "project.create", None, json!({"title":"Dsh workers"})).unwrap();
     let project_id = project["id"].as_str().unwrap();
-    // Binding the analyst role to a dsh agent compiles a workflow whose steps carry no
-    // platform-tool grants; the factory flows are the codex-bound ones, not the mechanism.
+    // Bind a DSH analyst to a custom workflow that uses the explicit profile.
     let mut bindings =
         e.configuration_defaults(Some(project_id)).unwrap()["role_agent_bindings"].clone();
-    bindings["software-development.role-analyst:1"] =
-        json!("software-development.agent-glm-analyst:6");
+    bindings["software-development.role-analyst:2"] =
+        json!("software-development.agent-glm-analyst:7");
     let saved = command(
         &e,
         "project.configuration.update",
@@ -1079,8 +1178,8 @@ fn dsh_workers_compile_custom_workflows_without_platform_tool_grants() {
     )
     .unwrap();
     assert_eq!(
-        saved["data"]["role_agent_bindings"]["software-development.role-analyst:1"],
-        json!("software-development.agent-glm-analyst:6")
+        saved["data"]["role_agent_bindings"]["software-development.role-analyst:2"],
+        json!("software-development.agent-glm-analyst:7")
     );
 }
 

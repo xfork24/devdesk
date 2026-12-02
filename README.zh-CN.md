@@ -297,7 +297,7 @@ docker pull node@sha256:4660b1ca8b28d6d1906fd644abe34b2ed81d15434d26d845ef0aced3
 「Agent 调度」并应用岗位绑定。Codex 做项目经理，Pi 分析需求，OpenCode 负责设计，mcode 实现，
 DSH 测试和评审，ZCode 负责 Feature 最终交付评审。五种业务 Harness 分别保存 MiniMax key，
 ZCode 首次准备时从固定的上游 CLI 源码在本机 Docker 中构建。
-[运行准备](docs/design/run-binary.md#模型与运行准备) · [跨 Harness 交付](docs/design/engineering-delivery.md#跨-harness-软件工程)
+[运行准备](docs/design/run-binary.md#模型与运行准备) · [岗位与 Agent](docs/design/engineering-delivery.md#岗位与-agent)
 
 ### 运行电商出库工作台
 

@@ -132,6 +132,7 @@ pub(crate) fn read_bundle<'a>(
 /// Packaged defaults are ordinary source data, also usable before a dataset is initialized.
 pub(crate) fn packaged_harness(provider: HarnessProvider) -> Result<ConfigurationRecord> {
     let manifest: Value = serde_json::from_str(resource("manifest.json")?).map_err(storage)?;
+    let archived = manifest["archived_sources"].as_array();
     for path in manifest["types"]["harness"]
         .as_array()
         .into_iter()
@@ -140,7 +141,10 @@ pub(crate) fn packaged_harness(provider: HarnessProvider) -> Result<Configuratio
         let source: SourceDefinition =
             serde_json::from_str(resource(path.as_str().unwrap())?).map_err(storage)?;
         if source.data["provider"] == provider.as_str() {
-            return source.into_record();
+            let record = source.into_record()?;
+            if !archived.is_some_and(|entries| entries.iter().any(|id| id == &record.id)) {
+                return Ok(record);
+            }
         }
     }
     Err(err("configuration_required", "默认 Harness 缺失"))

@@ -83,7 +83,13 @@ impl Engine {
                             && history["failure"]["code"] == "agent_failed_not_applied"
                             && history["failure"]["effect"] == "not_applied")
                         || (segment.data["reason"] == "步骤完成条件尚未满足"
-                            && history["failure"]["code"] == "project_regression_environment"
+                            && matches!(
+                                history["failure"]["code"].as_str(),
+                                Some(
+                                    "project_regression_environment"
+                                        | "project_regression_assertion"
+                                )
+                            )
                             && history["failure"]["effect"] == "not_applied")))
             {
                 continue;

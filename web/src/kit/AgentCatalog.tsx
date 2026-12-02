@@ -59,6 +59,32 @@ const labels: Record<string, string> = {
   standard: "Standard",
   delivery_type: "Delivery",
 };
+function sourceIdentity(reference: string) {
+  return reference.replace(/:[1-9]\d*$/, "");
+}
+
+function capabilitiesForRole(records: Row[], roleRef: string) {
+  const role = sourceIdentity(roleRef);
+  const previouslyAssigned = new Set(
+    records
+      .filter(
+        (row) =>
+          row.type === "agent" &&
+          row.role_ref &&
+          row.capability_ref &&
+          sourceIdentity(row.role_ref) === role,
+      )
+      .map((row) => sourceIdentity(row.capability_ref)),
+  );
+  return (capability: Row) =>
+    !!role &&
+    (capability.role_refs
+      ? capability.role_refs.some(
+          (reference: string) => sourceIdentity(reference) === role,
+        )
+      : previouslyAssigned.has(capability.definition_id));
+}
+
 function initial(kind: string): Row {
   switch (kind) {
     case "agent":
@@ -73,6 +99,7 @@ function initial(kind: string): Row {
         tools: [],
         skills: [],
         spec_refs: [],
+        role_refs: [],
       };
     case "model":
       return {
@@ -284,6 +311,11 @@ export function ResourceEditor({
       (!records.find((r) => r.id === data.role_ref) ||
         records.find((r) => r.id === data.role_ref)?._index)
         ? [data.role_ref]
+        : []),
+      ...(kind === "agent" &&
+      data.capability_ref &&
+      !records.some((r) => r.id === data.capability_ref)
+        ? [data.capability_ref]
         : []),
       ...(kind === "capability"
         ? [data.model_ref, data.harness_ref].filter(
@@ -515,6 +547,12 @@ export function ResourceEditor({
   }
   const role = records.find((r) => r.id === data.role_ref),
     capability = records.find((r) => r.id === data.capability_ref);
+  const acceptsCapability =
+    kind === "agent"
+      ? capabilitiesForRole(records, data.role_ref || "")
+      : () => false;
+  const selectedCapability =
+    capability && acceptsCapability(capability) ? capability : undefined;
   const model = records.find((r) => r.id === data.model_ref),
     harness = records.find((r) => r.id === data.harness_ref);
   const modelFamilies = new Map<string, ModelProvider>();
@@ -669,35 +707,57 @@ export function ResourceEditor({
             </label>
             {kind === "agent" && (
               <>
-                {select("Role 精确版本", "role", "role_ref", false, true)}
-                {select(
-                  "Capability 精确版本",
-                  "capability",
-                  "capability_ref",
-                  false,
-                  true,
-                )}
+                <RevisionSelect
+                  label="Role 精确版本"
+                  records={options("role")}
+                  value={data.role_ref || ""}
+                  required
+                  onChange={(roleRef) => {
+                    captureFeedback();
+                    const keepCapability =
+                      capability &&
+                      capabilitiesForRole(records, roleRef)(capability);
+                    patch({
+                      role_ref: roleRef,
+                      capability_ref: keepCapability ? capability.id : "",
+                    });
+                  }}
+                />
+                <RevisionSelect
+                  label="Capability 精确版本"
+                  historyKind="capability"
+                  records={options("capability").filter(acceptsCapability)}
+                  accepts={acceptsCapability}
+                  value={selectedCapability?.id || ""}
+                  required
+                  onChange={(value) => {
+                    captureFeedback();
+                    patch({ capability_ref: value });
+                  }}
+                />
                 {role && (
                   <div className="notice actor-role-summary">
                     <strong>{displayText(role.name)}</strong>
                     <MarkdownPreview text={role.data.instructions} />
                   </div>
                 )}
-                {capability && (
+                {selectedCapability && (
                   <div className="notice">
                     Model：
                     {displayText(
-                      records.find((r) => r.id === capability.model_ref)
+                      records.find((r) => r.id === selectedCapability.model_ref)
                         ?.name || "固定修订",
                     )}{" "}
                     · Harness：
                     {displayText(
-                      records.find((r) => r.id === capability.harness_ref)
-                        ?.name || "固定修订",
+                      records.find(
+                        (r) => r.id === selectedCapability.harness_ref,
+                      )?.name || "固定修订",
                     )}{" "}
-                    · Tools {displayText(capability.tools.length)} · Skills{" "}
-                    {displayText(capability.skills.length)} · Specs{" "}
-                    {displayText(capability.spec_refs?.length || 0)}
+                    · Tools {displayText(selectedCapability.tools.length)} ·
+                    Skills {displayText(selectedCapability.skills.length)} ·
+                    Specs{" "}
+                    {displayText(selectedCapability.spec_refs?.length || 0)}
                   </div>
                 )}
                 <p className="muted full-width">
@@ -708,6 +768,7 @@ export function ResourceEditor({
             )}
             {kind === "capability" && (
               <>
+                {select("适用 Role", "role", "role_refs", true)}
                 {select("Model 精确版本", "model", "model_ref", false, true)}
                 {select(
                   "Harness 精确版本",
@@ -925,7 +986,7 @@ export function ResourceEditor({
                       [
                         ["pi", "Pi"],
                         ["opencode", "OpenCode"],
-                        ["mcode", "mcode"],
+                        ["mcode", "MiniMax Code"],
                         ["zcode", "ZCode"],
                       ] as const
                     ).map(([id, label]) =>

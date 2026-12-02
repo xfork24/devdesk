@@ -207,9 +207,6 @@ const labels: Record<string, string> = {
 const pretty = (v: unknown) => JSON.stringify(v, null, 2);
 const FEATURE_ENTITY_TYPE = "software-development.feature:1";
 const TASK_ENTITY_TYPE = "software-development.task:1";
-const DEFAULT_FEATURE_WORKFLOW_REF =
-  "software-development.workflow-feature-development:7";
-
 async function readProjectEntities(
   request: Request,
   epoch: number,
@@ -510,27 +507,31 @@ function App({
     loadedData?.kind === "execution_workspace" && !summaryPage
       ? undefined
       : loadedData;
+  const workflowRoots =
+    data?.kind === "execution_workspace"
+      ? (data.workflow_roots ?? data.configurations ?? [])
+      : (data?.configurations ?? []).filter(
+          (record: Row) => record.type === "workflow_instance",
+        );
   if (data && (!featureId || data.detail?.feature?.id === featureId)) {
     const owners = new Set([
       featureId,
       ...(data.detail?.tasks || []).map((task: Row) => task.id),
     ]);
-    runtimeView.current = Array.isArray(data.configurations)
-      ? {
-          roots: new Set(
-            data.configurations
-              .filter(
-                (record: Row) =>
-                  record.type === "workflow_instance" &&
-                  (!featureId || owners.has(record.data?.owner_id)),
-              )
-              .map((record: Row) => record.data?.root_instance_id || record.id),
-          ),
-          contexts: new Set(
-            (data.detail?.contexts || []).map((context: Row) => context.id),
-          ),
-        }
-      : undefined;
+    runtimeView.current = {
+      roots: new Set(
+        workflowRoots
+          .filter(
+            (record: Row) =>
+              record.type === "workflow_instance" &&
+              (!featureId || owners.has(record.data?.owner_id)),
+          )
+          .map((record: Row) => record.data?.root_instance_id || record.id),
+      ),
+      contexts: new Set(
+        (data.detail?.contexts || []).map((context: Row) => context.id),
+      ),
+    };
   } else runtimeView.current = undefined;
   const activeReadingTarget =
     readingTarget._project === projectId && readingTarget._feature === featureId
@@ -832,7 +833,9 @@ function App({
         const value: Row = JSON.parse(message.data);
         if (
           activePage.current.tab === "overview" &&
-          ["stream.ready", "stream.reset"].includes(value.kind)
+          ["stream.ready", "stream.reset", "domain.work.purged"].includes(
+            value.kind,
+          )
         )
           branchFactsChanged = true;
         observeConfigurationVersion(value.configuration_version, projectId);
@@ -848,9 +851,12 @@ function App({
             );
         }
         let executionShellChanged =
-          ["stream.ready", "stream.reset", "workflow.start"].includes(
-            value.kind,
-          ) ||
+          [
+            "stream.ready",
+            "stream.reset",
+            "workflow.start",
+            "domain.work.purged",
+          ].includes(value.kind) ||
           /^(project|repository|workspace|settings)\./.test(value.kind || "");
         if (value.kind === "resource.changed") {
           const versions: Row[] = JSON.parse(value.detail);
@@ -1012,7 +1018,7 @@ function App({
     f?.status === "draft" &&
     !f.workflow?.active &&
     !f.workflow?.last &&
-    !data?.configurations?.some(
+    !workflowRoots.some(
       (record: Row) =>
         record.type === "workflow_instance" &&
         record.data.owner_id === f.id &&
@@ -1022,7 +1028,7 @@ function App({
     tab === "execution" &&
     !featureId &&
     selectedProjectMatches &&
-    (data?.configurations || []).some(
+    workflowRoots.some(
       (record: Row) =>
         record.type === "workflow_instance" &&
         record.data.owner_id === projectId &&
@@ -1035,6 +1041,7 @@ function App({
   const features: FeatureQueueItem[] = selectedProjectMatches
     ? loadedData?.features || []
     : [];
+  const queuedFeature = features.find((feature) => feature.id === featureId);
   const project = loadedData?.active_project?.workspace_definition?.repository
     ? loadedData.active_project
     : undefined;
@@ -1182,25 +1189,33 @@ function App({
                   ? { predecessor: [payload.predecessor] }
                   : {},
               })
-            : method === "domain.workflow.start"
-              ? await rpc("domain.workflow.start", {
+            : method === "domain.entity.purge"
+              ? await rpc(method, {
                   epoch: domain.epoch,
                   project_id: projectId,
                   entity_id: target,
-                  expected_revision: revision ?? getRevision(target) ?? 1,
+                  expected_revision: revision,
                   command_id: crypto.randomUUID(),
-                  workflow_ref:
-                    payload.workflow_ref || DEFAULT_FEATURE_WORKFLOW_REF,
-                  mode: payload.mode || "agent",
-                  inputs: payload.inputs || {},
+                  type_ref: FEATURE_ENTITY_TYPE,
+                  child_type_ref: TASK_ENTITY_TYPE,
+                  child_relation: "feature",
                 })
-              : await rpc(method, {
-                  project_id: projectId || undefined,
-                  command_id: crypto.randomUUID(),
-                  target: target || null,
-                  expected_revision: revision ?? getRevision(target) ?? null,
-                  payload,
-                });
+              : method === "domain.workflow.start"
+                ? await rpc("domain.workflow.start", {
+                    epoch: domain.epoch,
+                    project_id: projectId,
+                    entity_id: target,
+                    expected_revision: revision ?? getRevision(target) ?? 1,
+                    command_id: crypto.randomUUID(),
+                    inputs: payload.inputs || {},
+                  })
+                : await rpc(method, {
+                    project_id: projectId || undefined,
+                    command_id: crypto.randomUUID(),
+                    target: target || null,
+                    expected_revision: revision ?? getRevision(target) ?? null,
+                    payload,
+                  });
       if (feedback) publishActionFeedback(feedbackTarget, "操作已保存");
       if (method === "domain.project.create") {
         setTab("projects");
@@ -1214,6 +1229,26 @@ function App({
     } finally {
       mutationInFlight.current = false;
       setBusy(false);
+    }
+  };
+  const deleteFeature = async (feature: FeatureQueueItem) => {
+    if (
+      !window.confirm(
+        `删除 Feature「${feature.title}」？关联任务、流程、产物和本地工作副本将一并清除。`,
+      ) ||
+      !window.confirm(
+        `请再次确认永久删除 Feature「${feature.title}」。该操作无法撤销。`,
+      )
+    )
+      return;
+    try {
+      await command("domain.entity.purge", feature.id, {}, feature.revision);
+      setFeatureId((current) => (current === feature.id ? "" : current));
+      setFeaturePage(0);
+      setTaskFilter("");
+      setDetailPages({});
+    } catch {
+      // command already renders the error beside the action.
     }
   };
   const createProject = () =>
@@ -1230,9 +1265,14 @@ function App({
     const target = currentActionTarget();
     const generation = projectGeneration.current;
     try {
-      const configuration = data?.configurations
-        ?.filter((r: Row) => r.type === "project_configuration")
-        .sort((a: Row, b: Row) => b.version - a.version)[0];
+      const configuration = project
+        ? (
+            await rpc("query.project_configuration", {
+              project_id: project.id,
+              view: "selection",
+            })
+          ).configuration
+        : undefined;
       const workflow = configuration?.data?.workflow_ref
         ? await rpc("query.workflow", {
             id: configuration.data.workflow_ref,
@@ -1607,14 +1647,24 @@ function App({
                     Feature 工作队列{" "}
                     <span>{displayText(data.total_features)}</span>
                   </h2>
-                  {features.some((feature) => feature.id === featureId) && (
-                    <button
-                      type="button"
-                      className="primary"
-                      onClick={() => openOverviewRoute(featureId)}
-                    >
-                      进入执行工作台 <ArrowRight size={15} aria-hidden="true" />
-                    </button>
+                  {queuedFeature && (
+                    <div className="actions">
+                      <ActionButton
+                        className="sd-danger"
+                        disabled={busy || queuedFeature.revision === undefined}
+                        onClick={() => void deleteFeature(queuedFeature)}
+                      >
+                        删除Feature
+                      </ActionButton>
+                      <button
+                        type="button"
+                        className="primary"
+                        onClick={() => openOverviewRoute(featureId)}
+                      >
+                        进入执行工作台{" "}
+                        <ArrowRight size={15} aria-hidden="true" />
+                      </button>
+                    </div>
                   )}
                 </div>
                 {features.length === 0 ? (
@@ -1839,24 +1889,14 @@ function App({
                     <ActionButton
                       className="primary"
                       disabled={busy || !repositoryReady}
-                      onClick={() => {
-                        const configuration = data?.configurations
-                          ?.filter(
-                            (r: Row) => r.type === "project_configuration",
-                          )
-                          .sort((a: Row, b: Row) => b.version - a.version)[0];
+                      onClick={() =>
                         void command(
                           "domain.workflow.start",
                           f.id,
-                          {
-                            workflow_ref:
-                              configuration?.data?.workflow_ref ||
-                              DEFAULT_FEATURE_WORKFLOW_REF,
-                            mode: configuration?.data?.orchestration?.mode,
-                          },
+                          {},
                           f.revision,
-                        ).catch(() => {});
-                      }}
+                        ).catch(() => {})
+                      }
                     >
                       启动 Feature
                     </ActionButton>
@@ -1961,7 +2001,7 @@ function App({
                 ownerId={workflowOwner}
                 request={rpc}
                 refresh={load}
-                records={data?.configurations || []}
+                records={workflowRoots}
                 tasks={detail?.tasks || []}
                 view={executionTab}
                 target={activeReadingTarget}

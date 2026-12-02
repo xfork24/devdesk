@@ -1,24 +1,18 @@
 {
-  "workflow_ref": "software-development.workflow-feature-development:7",
-  "task_workflow_ref": "software-development.workflow-task-development:5",
+  "workflow_ref": "software-development.workflow-feature-development:8",
+  "task_workflow_ref": "software-development.workflow-task-development:7",
   "model_ref": "builtin-model-gpt-6-2-sol-high:1",
   "harness_ref": "builtin-harness-codex-managed:2",
   "sandbox_ref": "builtin-sandbox-docker:2",
-  "capability_ref": "software-development.capability-developer-gpt-6-2-sol-codex:3",
-  "standard_ref": "software-development.standard-engineering-delivery:7",
+  "capability_ref": "software-development.capability-developer-gpt-6-2-sol-codex:4",
+  "standard_ref": "software-development.standard-engineering-delivery:8",
   "role_agent_bindings": {
-    "software-development.role-analyst:1": "software-development.agent-gpt-6-2-sol-analyst:3",
-    "software-development.role-architect:1": "software-development.agent-gpt-6-2-sol-architect:3",
-    "software-development.role-project-manager:1": "software-development.agent-gpt-6-2-sol-project-manager:4",
-    "software-development.role-developer:1": "software-development.agent-gpt-6-2-sol-developer:3",
-    "software-development.role-tester:1": "software-development.agent-gpt-6-2-sol-tester:4",
-    "software-development.role-reviewer:1": "software-development.agent-gpt-6-2-sol-reviewer:4",
-    "software-development.role-mixed-analyst:1": "software-development.agent-mixed-analyst-pi:2",
-    "software-development.role-mixed-architect:1": "software-development.agent-mixed-architect-opencode:2",
-    "software-development.role-mixed-developer:1": "software-development.agent-mixed-developer-mcode:2",
-    "software-development.role-mixed-tester:1": "software-development.agent-mixed-tester-dsh:1",
-    "software-development.role-mixed-reviewer:1": "software-development.agent-mixed-reviewer-dsh:1",
-    "software-development.role-release-reviewer:1": "software-development.agent-mixed-release-reviewer-zcode:3"
+    "software-development.role-analyst:2": "software-development.agent-gpt-6-2-sol-analyst:5",
+    "software-development.role-architect:2": "software-development.agent-gpt-6-2-sol-architect:5",
+    "software-development.role-project-manager:2": "software-development.agent-gpt-6-2-sol-project-manager:6",
+    "software-development.role-developer:2": "software-development.agent-gpt-6-2-sol-developer:5",
+    "software-development.role-tester:2": "software-development.agent-gpt-6-2-sol-tester:6",
+    "software-development.role-reviewer:2": "software-development.agent-gpt-6-2-sol-reviewer:6"
   },
   "harness_permission_ref": "builtin-permission-harness-full-access:2",
   "sandbox_permission_ref": "builtin-permission-sandbox-full-access:2",
@@ -32,5 +26,5 @@
       "retry_limit": 3
     }
   },
-  "orchestrator_role_ref": "software-development.role-project-manager:1"
+  "orchestrator_role_ref": "software-development.role-project-manager:2"
 }

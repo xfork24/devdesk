@@ -289,11 +289,13 @@ impl Workspace {
                         .adopt_domain_sources(std::slice::from_ref(role))?;
                 }
             }
-            let catalog = if matches!(method, "query.standard_usage" | "query.standard_diff") {
-                self.configuration_bundle(domain_epoch)?.0
-            } else {
-                self.global.configuration_snapshot()?
-            };
+            let (catalog, catalog_clock) =
+                if matches!(method, "query.standard_usage" | "query.standard_diff") {
+                    let (catalog, clock, _) = self.configuration_bundle(domain_epoch)?;
+                    (catalog, clock)
+                } else {
+                    (self.global.configuration_snapshot()?, String::new())
+                };
             let global = catalog.state.as_ref();
             let target_global = match target {
                 Some(id) if catalog.record(id).is_none() => self
@@ -340,12 +342,16 @@ impl Workspace {
                             }
                             let engine = self.project_engine(Some(&project.id))?;
                             let state = if method == "query.standard_diff" {
-                                engine
-                                    .store
-                                    .configuration_snapshot()?
-                                    .state
-                                    .as_ref()
-                                    .clone()
+                                let local = engine.store.configuration_snapshot()?;
+                                self.configuration_view(
+                                    &catalog,
+                                    &local,
+                                    &project.id,
+                                    &catalog_clock,
+                                )?
+                                .state
+                                .as_ref()
+                                .clone()
                             } else {
                                 engine.store.standard_work_snapshot(None)?
                             };
@@ -429,51 +435,65 @@ impl Workspace {
                 return Ok(diff_standard_snapshots(&left, &right));
             }
 
-            if method == "query.standard_usage" && params["project_id"].is_null() && target_global {
-                let reference = target.unwrap();
-                standard_snapshot(global, reference, &Scope::global())?;
+            if method == "query.standard_usage"
+                && let Some(reference) = params["id"].as_str()
+            {
+                let project = params["project_id"].as_str();
                 let visibility = self.project_visibility(domain_epoch)?;
                 let mut records = Vec::new();
-                let mut offset = 0;
-                loop {
-                    crate::check_read_cancelled()?;
-                    let (projects, total) = self.global.projects(offset, 100)?;
-                    for project in projects.iter().filter(|project| {
-                        visibility
-                            .as_ref()
-                            .is_none_or(|scope| scope.includes(&project.id))
-                    }) {
+                let mut read_usage = |engine: &Engine, project: &str| -> Result<()> {
+                    let state = engine.store.standard_work_snapshot(Some(reference))?;
+                    records.extend(state.governance.into_iter().filter(|r| {
+                        [
+                            "project_configuration",
+                            "work_configuration",
+                            "workflow_plan_revision",
+                        ]
+                        .contains(&r.r#type.as_str())
+                            && r.data["standard_ref"] == reference
+                            && r.scope.project_id() == Some(project)
+                    }));
+                    Ok(())
+                };
+                if let Some(id) = project {
+                    require(
+                        visibility.as_ref().is_none_or(|scope| scope.includes(id)),
+                        "项目不在当前领域中",
+                    )?;
+                    let engine = self.project_engine(Some(id))?;
+                    let local = engine.store.configuration_snapshot()?;
+                    let view = self.configuration_view(&catalog, &local, id, &catalog_clock)?;
+                    standard_snapshot(&view.state, reference, &Scope::project(id))?;
+                    read_usage(&engine, id)?;
+                } else {
+                    standard_snapshot(global, reference, &Scope::global())?;
+                    let mut offset = 0;
+                    loop {
                         crate::check_read_cancelled()?;
-                        if self.global.removed_project_missing(&project.id)? {
-                            continue;
+                        let (projects, total) = self.global.projects(offset, 100)?;
+                        for project in projects.iter().filter(|project| {
+                            visibility
+                                .as_ref()
+                                .is_none_or(|scope| scope.includes(&project.id))
+                        }) {
+                            crate::check_read_cancelled()?;
+                            if !self.global.removed_project_missing(&project.id)? {
+                                let engine = self.project_engine(Some(&project.id))?;
+                                read_usage(&engine, &project.id)?;
+                            }
                         }
-                        let state = self
-                            .project_engine(Some(&project.id))?
-                            .store
-                            .standard_work_snapshot(Some(reference))?;
-                        records.extend(
-                            state
-                                .governance
-                                .iter()
-                                .filter(|r| {
-                                    [
-                                        "project_configuration",
-                                        "work_configuration",
-                                        "workflow_plan_revision",
-                                    ]
-                                    .contains(&r.r#type.as_str())
-                                        && r.data["standard_ref"] == reference
-                                })
-                                .map(|r| json!(r)),
-                        );
-                    }
-                    offset += projects.len();
-                    if offset >= total || projects.is_empty() {
-                        break;
+                        offset += projects.len();
+                        if offset >= total || projects.is_empty() {
+                            break;
+                        }
                     }
                 }
                 let offset = params["offset"].as_u64().unwrap_or(0) as usize;
-                let limit = params["limit"].as_u64().unwrap_or(100).clamp(1, 100) as usize;
+                let limit = params["limit"]
+                    .as_u64()
+                    .unwrap_or(100)
+                    .clamp(1, if project.is_some() { 1000 } else { 100 })
+                    as usize;
                 return Ok(
                     json!({"total":records.len(),"offset":offset,"records":records.into_iter().skip(offset).take(limit).collect::<Vec<_>>()}),
                 );

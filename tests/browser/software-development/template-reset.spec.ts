@@ -58,7 +58,7 @@ test("UI 编辑保存数据库副本，确认重置恢复默认并隔离旧草�
   const before = resourceDigest();
   await page.goto(`${appUrl}/?tab=actors&config_tab=role`);
   await page
-    .getByRole("button", { name: /需求分析师/ })
+    .getByRole("button", { name: /Requirements Analyst/ })
     .first()
     .click();
   await page.getByLabel("Role 名称", { exact: true }).fill("自定义需求角色");
@@ -171,7 +171,7 @@ test("UI 编辑保存数据库副本，确认重置恢复默认并隔离旧草�
     selected.name,
   );
   await expect(
-    page.getByRole("button", { name: /需求分析师/ }).first(),
+    page.getByRole("button", { name: /Requirements Analyst/ }).first(),
   ).toBeVisible();
   expect(resourceDigest()).toBe(before);
   expect(errors).toEqual([]);

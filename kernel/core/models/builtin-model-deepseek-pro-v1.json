@@ -1,0 +1,18 @@
+{
+  "type": "model",
+  "identity": "builtin-model-deepseek-pro",
+  "revision": 1,
+  "name": "DeepSeek Pro",
+  "scope": "global",
+  "data": {
+    "capabilities": [
+      "structured-output",
+      "tool-calling"
+    ],
+    "context_window": 1048576,
+    "max_output_tokens": 393216,
+    "model": "deepseek-v4-pro",
+    "parameters": {},
+    "provider": "deepseek"
+  }
+}

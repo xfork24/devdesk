@@ -7,6 +7,7 @@ files=subprocess.check_output(['git','ls-files','-z','--cached','--others','--ex
 entries=[]
 for name in sorted(set(filter(None,files))):
  relative=Path(name)
+ if any(part == '.env' or (part.startswith('.env.') and not part.endswith('.example')) for part in relative.parts):continue
  if relative.parts[0] in {'data','dist','target','.git','chat'} or 'node_modules' in relative.parts or '__pycache__' in relative.parts or relative.suffix=='.pyc' or relative.name in {'.DS_Store'}:continue
  path=root/relative
  if not path.exists():continue

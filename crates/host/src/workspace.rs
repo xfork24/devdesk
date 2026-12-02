@@ -53,6 +53,7 @@ pub struct Workspace {
     configuration: Arc<Engine>,
     reset_publication: Mutex<()>,
     pub(super) domain_project_open: Mutex<()>,
+    work_experience_publication: Mutex<()>,
     /// The (domain epoch, template generation) whose sources the global catalog has
     /// adopted; see `adopt_domain_sources_globally`.
     domain_sources_adopted: Mutex<Option<(u64, u64)>>,
@@ -345,6 +346,7 @@ impl Workspace {
             configuration,
             reset_publication: Mutex::new(()),
             domain_project_open: Mutex::new(()),
+            work_experience_publication: Mutex::new(()),
             domain_sources_adopted: Mutex::new(None),
             adapters,
             opened: Mutex::new(BTreeMap::new()),
@@ -711,6 +713,10 @@ impl Workspace {
     fn initialize_project(&self, id: &str, mode: ProjectOpen) -> Result<Arc<Engine>> {
         let root = PathBuf::from(self.global.root());
         let store = SqliteStore::open_project(&root, id)?;
+        if let Err(error) = store.finish_domain_work_purges(&|plan| self.purge_local_work(id, plan))
+        {
+            eprintln!("DevDesk work cleanup remains pending: {}", error.message);
+        }
         store.maintain_runtime_storage(&root);
         let e = engine(Arc::new(store), &self.adapters, &root);
         let mut e = Arc::try_unwrap(e)
@@ -758,6 +764,19 @@ impl Workspace {
         }
         self.opened.lock().unwrap().insert(id.into(), e.clone());
         Ok(e)
+    }
+
+    pub(super) fn purge_local_work(&self, project: &str, plan: &Value) -> Result<()> {
+        {
+            let _publication = self
+                .work_experience_publication
+                .lock()
+                .map_err(|error| err("storage", error.to_string()))?;
+            self.global
+                .purge_work_experience(project, &plan["experiences"])?;
+        }
+        devdesk_engineering_adapters::git::CliGit::new(Path::new(&self.global.root()))?
+            .purge_local_work(project, plan)
     }
     #[cfg(test)]
     pub(super) fn performance_discussion_fixture(&self) -> Result<Arc<Engine>> {
@@ -1937,7 +1956,13 @@ impl Workspace {
                         }
                     }
                 }
-                if let Err(error) = engine.publish_experience_index(self.global.as_ref()) {
+                let publication = self
+                    .work_experience_publication
+                    .lock()
+                    .map_err(|error| err("storage", error.to_string()))?;
+                let published = engine.publish_experience_index(self.global.as_ref());
+                drop(publication);
+                if let Err(error) = published {
                     report(
                         engine.store.project_id().as_deref(),
                         "publish_experience_index",
@@ -2236,7 +2261,7 @@ mod tests {
         let one = create(&w, "First experience project");
         let two = create(&w, "Second experience project");
         let analyst = default_configured_agent_id("analyst");
-        let alternate = "software-development.agent-glm-analyst:6";
+        let alternate = "software-development.agent-glm-analyst:7";
         let reviewer = default_configured_agent_id("reviewer");
         assert_ne!(analyst, alternate);
         let snapshot = id();
@@ -2309,7 +2334,7 @@ mod tests {
         w.install_software_domain();
         let pid = create(&w, "Experience source");
         let instance = w.dispatch("agent.instance.create", json!({"command_id":id(),"payload":{
-            "name":"Experience Agent","agent_revision_id":"software-development.agent-gpt-6-2-sol-analyst:3","scope":"global"
+            "name":"Experience Agent","agent_revision_id":"software-development.agent-gpt-6-2-sol-analyst:4","scope":"global"
         }})).unwrap();
         let engine = w.project_engine(Some(&pid)).unwrap();
         let snapshot = id();
@@ -3522,6 +3547,7 @@ impl Workspace {
             configuration,
             reset_publication: Mutex::new(()),
             domain_project_open: Mutex::new(()),
+            work_experience_publication: Mutex::new(()),
             domain_sources_adopted: Mutex::new(None),
             codex_auth: devdesk_adapters::codex_auth::CodexAuthentication::new(root)?,
             github: devdesk_engineering_adapters::github::GitHubPullRequests::new(root)?,

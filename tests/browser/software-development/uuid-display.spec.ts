@@ -17,7 +17,7 @@ test("UUID 统一显示八位，同前缀轮次仍使用完整 ID 选择、请�
   };
   const defaults = await domainDefaults(page);
   const agent =
-    defaults.role_agent_bindings["software-development.role-analyst:1"];
+    defaults.role_agent_bindings["software-development.role-analyst:2"];
   const instance = await rpc("agent.instance.create", {
     command_id: crypto.randomUUID(),
     payload: {

@@ -1,0 +1,17 @@
+{
+  "type": "capability",
+  "identity": "software-development.capability-general-mcode-minimax-m3-1-flash",
+  "revision": 1,
+  "name": "General Engineering Capability · MiniMax Code · MiniMax M3.1 Flash",
+  "scope": "global",
+  "harness_ref": "builtin-harness-mcode-managed:2",
+  "model_ref": "builtin-model-minimax-m3-1-flash:1",
+  "skills": [
+    "software-development.skill-engineering-context:4",
+    "software-development.skill-software-delivery:1"
+  ],
+  "tools": [
+    "builtin-tool-mcode-native:2"
+  ],
+  "data": {}
+}

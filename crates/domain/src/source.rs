@@ -75,6 +75,7 @@ pub fn validate_references(kind: &str, refs: &References) -> Result<()> {
             "skills",
             "tools",
             "spec_refs",
+            "role_refs",
             "model_providers",
             "root_workflow_refs",
         ]
@@ -224,6 +225,17 @@ impl EngineeringState {
             role.r#type == "role" && capability.r#type == "capability",
             "Agent 引用类型不匹配",
         )?;
+        if capability.refs.contains_key("role_refs") {
+            require(
+                reference_list(&capability.refs, "role_refs")?
+                    .iter()
+                    .any(|reference| {
+                        parse_source_reference(reference)
+                            .is_ok_and(|(identity, _)| identity == role.definition_id)
+                    }),
+                "Capability 不适用于所选 Role",
+            )?;
+        }
         let role_data: RoleDefinition = role.decode()?;
         Ok(AgentComposition {
             role_ref: Some(role_reference),

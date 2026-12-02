@@ -75,10 +75,14 @@ impl Engine {
         let Some((observation, Err(error))) = self.platform_observed(&stage, "result")? else {
             return Ok(None);
         };
-        // This original error is recorded only after Git returned a nonzero
-        // exit code and the adapter read the remote ref again.
-        if error.code != "blocked" || error.message != "精确 lease 推送未成功，需核对远端目标"
-        {
+        // A timed-out push may have reached the remote. In both cases below,
+        // recovery requires a fresh remote read and a create-only original
+        // lease. The successor cannot overwrite a ref created by a late push.
+        let rejected =
+            error.code == "blocked" && error.message == "精确 lease 推送未成功，需核对远端目标";
+        let lost_acknowledgement =
+            error.code == "needs_reconciliation" && error.message.starts_with("Git push：");
+        if !rejected && !lost_acknowledgement {
             return Ok(None);
         }
         let action: PublishAction = serde_json::from_value(stage.data["action"].clone())
@@ -281,7 +285,7 @@ impl Engine {
             {
                 return Err(err(
                     PROJECTION_REF_NOT_APPLIED,
-                    "原候选推送已退出，远端候选分支仍不存在且尚未创建 PR，可按冻结流程重试",
+                    "远端候选分支当前不存在，原操作尚未申请创建 PR，可按冻结流程重试",
                 )
                 .technical_not_applied());
             }

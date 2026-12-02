@@ -1,0 +1,10 @@
+{
+  "type": "role",
+  "identity": "software-development.role-architect",
+  "revision": 2,
+  "name": "Software Architect",
+  "scope": "global",
+  "data": {
+    "instructions_file": "architect.md"
+  }
+}

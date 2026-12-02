@@ -133,6 +133,11 @@ pub(crate) fn validate_capability(
     let tools = reference_list(refs, "tools")?;
     let model_ref = reference_id(refs, "model_ref")?;
     let harness_ref = reference_id(refs, "harness_ref")?;
+    if refs.contains_key("role_refs") {
+        for role in reference_list(refs, "role_refs")? {
+            reference(s, &role, "role", scope)?;
+        }
+    }
     if refs.contains_key("spec_refs") {
         for spec in reference_list(refs, "spec_refs")? {
             reference(s, &spec, "spec", scope)?
@@ -222,14 +227,6 @@ pub(crate) fn validate_capability(
             "Harness 不支持 Tool 所需能力",
         )?;
     }
-    require(
-        tools
-            .iter()
-            .filter_map(|id| s.configuration(id).ok())
-            .filter_map(|r| r.decode::<ToolDefinition>().ok())
-            .any(|t| t.implementation == "harness.native"),
-        "当前 Harness 必须显式声明原生 Tool 集合",
-    )?;
     for skill in &skills {
         require(
             s.definitions

@@ -250,12 +250,168 @@ fn checked_uuid(value: &str) -> Result<()> {
 fn mainline_operation_id(operation: uuid::Uuid) -> uuid::Uuid {
     uuid::Uuid::from_u128(operation.as_u128() ^ 0x6d61696e6c696e650000000000000000)
 }
+
+fn owned_git_journal(
+    entry: &fs::DirEntry,
+    kind: &str,
+    owners: &std::collections::BTreeSet<&str>,
+) -> Result<bool> {
+    if !matches!(
+        kind,
+        "checkpoint"
+            | "snapshot"
+            | "publish_ref"
+            | "delivery_projection"
+            | "delivery_sync"
+            | "worktree"
+            | "repository_receipt"
+    ) || !entry.file_type().map_err(storage)?.is_file()
+        || entry.metadata().map_err(storage)?.len() > 4 * 1024 * 1024
+    {
+        return Ok(false);
+    }
+    let Ok(body): std::result::Result<Value, _> =
+        serde_json::from_slice(&fs::read(entry.path()).map_err(storage)?)
+    else {
+        return Ok(false);
+    };
+    Ok([
+        "/spec/owner",
+        "/action/owner",
+        "/receipt/worktree/owner",
+        "/context/source/owner",
+        "/context/target/owner",
+        "/action/context/source/owner",
+        "/action/context/target/owner",
+    ]
+    .into_iter()
+    .filter_map(|path| body.pointer(path).and_then(Value::as_str))
+    .any(|owner| owners.contains(owner)))
+}
+
 impl CliGit {
     pub fn new(root: &Path) -> Result<Self> {
         Ok(Self {
             root: fs::canonicalize(root).map_err(storage)?,
             github: crate::github::GitHubPullRequests::new(root)?,
         })
+    }
+    pub fn purge_local_work(&self, project: &str, plan: &Value) -> Result<()> {
+        let project_root = self.project(project)?;
+        let path = project_root.join("repository");
+        reject_symlink(&path)?;
+        if !path.is_dir() {
+            return Ok(());
+        }
+        let repo = self.repository(project)?;
+        let listed = self.output(&repo, &["worktree", "list", "--porcelain"])?;
+        let mut references = std::collections::BTreeSet::new();
+        let owners = ["owners", "workflows"]
+            .into_iter()
+            .flat_map(|key| {
+                plan[key]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(Value::as_str)
+            })
+            .collect::<std::collections::BTreeSet<_>>();
+        for owner in &owners {
+            checked_uuid(owner)?;
+            for kind in ["features", "tasks", "candidates"] {
+                let parent = project_root.join("execution/worktrees").join(kind);
+                for component in [
+                    project_root.join("execution"),
+                    project_root.join("execution/worktrees"),
+                    parent.clone(),
+                ] {
+                    reject_symlink(&component)?;
+                }
+                let tree = parent.join(owner);
+                reject_symlink(&tree)?;
+                let tree = tree
+                    .to_str()
+                    .ok_or_else(|| err("storage", "工作副本路径无效"))?;
+                references.insert(format!("refs/heads/devdesk/{kind}/{owner}"));
+                references.insert(format!("refs/remotes/origin/devdesk/{kind}/{owner}"));
+                if listed
+                    .lines()
+                    .any(|line| line.strip_prefix("worktree ") == Some(tree))
+                {
+                    self.output(&repo, &["worktree", "remove", "--force", "--", tree])?;
+                } else {
+                    require(
+                        !Path::new(tree).exists(),
+                        "未登记的本地工作副本需先核对归属",
+                    )?;
+                }
+            }
+        }
+        let keep = self.output(&repo, &["worktree", "list", "--porcelain"])?;
+        for branch in keep.lines().filter_map(|line| line.strip_prefix("branch ")) {
+            references.remove(branch);
+        }
+        let mut operations = plan["operations"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+            .filter(|id| uuid::Uuid::parse_str(id).is_ok_and(|parsed| parsed.to_string() == *id))
+            .map(str::to_owned)
+            .collect::<std::collections::BTreeSet<_>>();
+        let execution = project_root.join("execution");
+        let journal = execution.join("git-operations");
+        reject_symlink(&execution)?;
+        reject_symlink(&journal)?;
+        let mut journals = Vec::new();
+        if journal.is_dir() {
+            for entry in fs::read_dir(journal).map_err(storage)? {
+                let entry = entry.map_err(storage)?;
+                let name = entry.file_name();
+                let Some(stem) = name.to_str().and_then(|name| name.strip_suffix(".json")) else {
+                    continue;
+                };
+                let Some((kind, suffix)) = stem.split_at_checked(stem.len().saturating_sub(37))
+                else {
+                    continue;
+                };
+                let Some(id) = suffix
+                    .strip_prefix('-')
+                    .filter(|id| checked_uuid(id).is_ok())
+                else {
+                    continue;
+                };
+                if !operations.contains(id) && !owned_git_journal(&entry, kind, &owners)? {
+                    continue;
+                }
+                operations.insert(id.to_owned());
+                journals.push(entry.path());
+            }
+        }
+        for operation in &operations {
+            for kind in [
+                "snapshots",
+                "candidates",
+                "delivery-projections",
+                "advances",
+            ] {
+                references.insert(format!("refs/devdesk/{kind}/{operation}"));
+            }
+        }
+        let input: String = references
+            .into_iter()
+            .map(|reference| format!("delete {reference}\n"))
+            .collect();
+        let result = self.git(&repo, &["update-ref", "--stdin"], Some(input.into_bytes()))?;
+        require(
+            result.code == 0 && !result.truncated,
+            "本地工作分支清理失败",
+        )?;
+        for path in journals {
+            reject_symlink(&path)?;
+            fs::remove_file(path).map_err(storage)?;
+        }
+        Ok(())
     }
     pub(crate) fn repair_relocated_worktrees(
         &self,

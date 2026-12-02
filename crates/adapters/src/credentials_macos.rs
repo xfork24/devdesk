@@ -57,6 +57,7 @@ fn validate(service: &str, account: &str) -> Result<()> {
         "mcode-deepseek-api-key-",
         "mcode-minimax-cn-api-key-",
         "zcode-minimax-cn-api-key-",
+        "zcode-zai-coding-cn-api-key-",
         "mcode-zai-coding-cn-api-key-",
         "integration-key-",
     ]

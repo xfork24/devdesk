@@ -578,7 +578,7 @@ pub struct ExecutionWorkspace {
     pub features: Vec<Value>,
     pub total_features: u64,
     pub detail: Option<Value>,
-    pub configurations: Vec<WorkRootMetadata>,
+    pub workflow_roots: Vec<WorkRootMetadata>,
     pub observed_only: bool,
 }
 

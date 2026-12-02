@@ -1244,7 +1244,7 @@ fn unsealed_workspace_at_clock(case: PendingWorkspace, clock: &std::sync::atomic
                 "control_version":view["runtime"]["control_version"],
                 "input":"只将 tests/pending.mjs 声明为可执行接口，保留已写文件及原门禁"}),
         )];
-        command(&e,"orchestration.open",outer["id"].as_str(),json!({"role_ref":"software-development.role-project-manager:1","agent_ref":"software-development.agent-gpt-6-2-sol-project-manager:4"})).unwrap();
+        command(&e,"orchestration.open",outer["id"].as_str(),json!({"role_ref":"software-development.role-project-manager:2","agent_ref":"software-development.agent-gpt-6-2-sol-project-manager:5"})).unwrap();
         command(
             &e,
             "workflow.driver.select",
@@ -1403,7 +1403,7 @@ fn unsealed_workspace_at_clock(case: PendingWorkspace, clock: &std::sync::atomic
             "workflow.execution.reconcile".into(),
             json!({"instance_id":run["id"],"step":"writer","execution_id":timed_step["id"],"expected_revision":view["record"]["revision"],"expected_step_revision":waiting["step_revision"],"plan_revision_id":view["runtime"]["active_plan_revision_id"],"control_version":view["runtime"]["control_version"],"reason":"核对原始拒绝时间并恢复原执行，不申请 Human 判定"}),
         )];
-        command(&e,"orchestration.open",outer["id"].as_str(),json!({"role_ref":"software-development.role-project-manager:1","agent_ref":"software-development.agent-gpt-6-2-sol-project-manager:4"})).unwrap();
+        command(&e,"orchestration.open",outer["id"].as_str(),json!({"role_ref":"software-development.role-project-manager:2","agent_ref":"software-development.agent-gpt-6-2-sol-project-manager:5"})).unwrap();
         command(
             &e,
             "workflow.driver.select",
@@ -3844,7 +3844,7 @@ fn platform_material_forwarding_case(mode: &str) {
         ..Default::default()
     });
     e.harness = relay.clone();
-    command(&e,"orchestration.open",Some(root),json!({"role_ref":"software-development.role-project-manager:1","agent_ref":"software-development.agent-gpt-6-2-sol-project-manager:4"})).unwrap();
+    command(&e,"orchestration.open",Some(root),json!({"role_ref":"software-development.role-project-manager:2","agent_ref":"software-development.agent-gpt-6-2-sol-project-manager:5"})).unwrap();
     command(
         &e,
         "workflow.driver.select",
@@ -4112,7 +4112,7 @@ fn manager_input_decisions_are_current_and_only_exact_approved_content_can_be_re
             format!("人类决定：先修复环境再重跑，不放行失败结果。引用原报告：{value}");
         let mut arguments = json!({"instance_id":root,"plan_revision_id":view["runtime"]["active_plan_revision_id"],"expected_revision":view["record"]["revision"],"control_version":view["runtime"]["control_version"],"expected_step_revision":waiting["step_revision"],"execution_id":waiting["execution_id"],"step":"repair","input":approved_input});
         let pending = command(&e,"workflow.decision.request",Some(&root),json!({"operation":"workflow.step.input","reason":"请确认原样转交此报告","arguments":arguments,"interaction":{"title":"转交原失败报告","background":"步骤等待原报告","requested_action":"确认确切补充输入","completed_work":"已核对需转交的报告正文","review_summary":"本次只请求转交，未宣称验收通过","materials":[],"evidence":[{"instance_id":root,"execution_id":waiting["execution_id"],"label":"等待输入的执行","purpose":"核对确切问题和补充输入范围"}]}})).unwrap();
-        command(&e,"orchestration.open",Some(&root),json!({"role_ref":"software-development.role-project-manager:1","agent_ref":"software-development.agent-gpt-6-2-sol-project-manager:4"})).unwrap();
+        command(&e,"orchestration.open",Some(&root),json!({"role_ref":"software-development.role-project-manager:2","agent_ref":"software-development.agent-gpt-6-2-sol-project-manager:5"})).unwrap();
         let manager = e
             .query("query.orchestration", &json!({"root_instance_id":root}), 4)
             .unwrap();
@@ -4944,20 +4944,22 @@ fn unconfigured_project_regression_passes_without_runtime_but_configured_tests_e
     actual_git_candidate(false, true, false, false, false, Some("unconfigured"));
     actual_git_candidate(false, true, false, false, false, Some("succeeded"));
     actual_git_candidate(false, true, false, false, false, Some("failed"));
+    actual_git_candidate(false, true, false, false, false, Some("assertion"));
 }
 
 #[derive(Default)]
-struct CandidateTests(
-    Mutex<Vec<ports::TestRequest>>,
-    std::sync::atomic::AtomicBool,
-);
+struct CandidateTests(Mutex<Vec<ports::TestRequest>>, std::sync::atomic::AtomicU8);
 impl ports::Tests for CandidateTests {
     fn poll_test(&self, request: &ports::TestRequest) -> Result<Option<Value>> {
         self.0.lock().unwrap().push(request.clone());
-        let fail = self.1.load(std::sync::atomic::Ordering::SeqCst);
+        let failure_type = match self.1.load(std::sync::atomic::Ordering::SeqCst) {
+            1 => Some("environment"),
+            2 => Some("assertion"),
+            _ => None,
+        };
         let mut result = json!(TestResult {
             operation_id: request.operation_id.clone(),
-            status: if fail {
+            status: if failure_type.is_some() {
                 TestOutcome::Failed
             } else {
                 TestOutcome::Succeeded
@@ -4965,11 +4967,11 @@ impl ports::Tests for CandidateTests {
             candidate: request.candidate.clone(),
             environment: request.environment.clone(),
             origin: Origin::External,
-            assertion_failed: false,
+            assertion_failed: failure_type == Some("assertion"),
             expected_failure: false,
-            failure_type: fail.then(|| "environment".into()),
+            failure_type: failure_type.map(str::to_owned),
         });
-        if fail {
+        if failure_type.is_some() {
             result["writer_revoked"] = json!(true);
             result["exit_code"] = json!(1);
         }
@@ -5018,7 +5020,11 @@ fn actual_git_candidate(
     engine.harness = recorder.clone();
     let candidate_tests = Arc::new(CandidateTests::default());
     candidate_tests.1.store(
-        regression == Some("failed"),
+        match regression {
+            Some("failed") => 1,
+            Some("assertion") => 2,
+            _ => 0,
+        },
         std::sync::atomic::Ordering::SeqCst,
     );
     if verify_candidate || regression.is_some() {
@@ -5323,22 +5329,24 @@ fn actual_git_candidate(
             .iter()
             .find(|r| r.r#type == "platform_call" && r.data["handler"] == "tests.project")
             .unwrap();
+        let failed = matches!(outcome, "failed" | "assertion");
         assert_eq!(
             call.data["receipt"]["status"],
-            if outcome == "failed" {
-                "failed"
-            } else {
-                "succeeded"
-            }
+            if failed { "failed" } else { "succeeded" }
         );
         assert_eq!(call.data["receipt"]["skipped"] == true, !configured);
         assert_eq!(
             candidate_tests.0.lock().unwrap().len(),
             usize::from(configured)
         );
-        if outcome == "failed" {
+        if failed {
             assert_ne!(runtime["status"], "completed");
-            assert_eq!(call.data["receipt"]["failure_type"], "environment");
+            let (failure_type, failure_code, kind) = if outcome == "assertion" {
+                ("assertion", "project_regression_assertion", "business")
+            } else {
+                ("environment", "project_regression_environment", "technical")
+            };
+            assert_eq!(call.data["receipt"]["failure_type"], failure_type);
             let failure = runtime["steps"]
                 .as_array()
                 .unwrap()
@@ -5346,7 +5354,8 @@ fn actual_git_candidate(
                 .find(|step| step["step"] == "project_regression")
                 .unwrap();
             assert_eq!(failure["status"], "failed");
-            assert_eq!(failure["failure"]["code"], "project_regression_environment");
+            assert_eq!(failure["failure"]["code"], failure_code);
+            assert_eq!(failure["failure"]["kind"], kind);
             assert_eq!(failure["failure"]["effect"], "not_applied");
             let receipt_ref = failure["outputs"]["result"].as_str().unwrap();
             assert_eq!(
@@ -5355,7 +5364,7 @@ fn actual_git_candidate(
             );
             candidate_tests
                 .1
-                .store(false, std::sync::atomic::Ordering::SeqCst);
+                .store(0, std::sync::atomic::Ordering::SeqCst);
             let retry = command(&engine, "workflow.step.retry", run["id"].as_str(), json!({
                 "step":"project_regression", "execution_id":failure["id"], "reason":"Repair the test runtime",
             })).unwrap();
@@ -7418,7 +7427,7 @@ fn manager_notice_requires_exhaustion_and_is_deduplicated() {
             ..Default::default()
         });
         e.harness = manager.clone();
-        command(&e,"orchestration.open",Some(id),json!({"role_ref":"software-development.role-project-manager:1","agent_ref":"software-development.agent-gpt-6-2-sol-project-manager:4"})).unwrap();
+        command(&e,"orchestration.open",Some(id),json!({"role_ref":"software-development.role-project-manager:2","agent_ref":"software-development.agent-gpt-6-2-sol-project-manager:5"})).unwrap();
         command(
             &e,
             "workflow.driver.select",
@@ -7481,7 +7490,7 @@ fn manager_review_can_recover_an_agents_unverified_human_input() {
     );
     drive(&e, 8);
     let root = run["id"].as_str().unwrap();
-    command(&e,"orchestration.open",Some(root),json!({"role_ref":"software-development.role-project-manager:1","agent_ref":"software-development.agent-gpt-6-2-sol-project-manager:4"})).unwrap();
+    command(&e,"orchestration.open",Some(root),json!({"role_ref":"software-development.role-project-manager:2","agent_ref":"software-development.agent-gpt-6-2-sol-project-manager:5"})).unwrap();
     command(
         &e,
         "workflow.driver.select",
@@ -7551,7 +7560,7 @@ fn manager_omission_reawakens_once_and_review_needs_rework_before_exception() {
     let (role, agent) = research_agent(&e);
     let run = rejection_plan(&e, &role, &agent, 1, false);
     let root = run["id"].as_str().unwrap();
-    command(&e,"orchestration.open",Some(root),json!({"role_ref":"software-development.role-project-manager:1","agent_ref":"software-development.agent-gpt-6-2-sol-project-manager:4"})).unwrap();
+    command(&e,"orchestration.open",Some(root),json!({"role_ref":"software-development.role-project-manager:2","agent_ref":"software-development.agent-gpt-6-2-sol-project-manager:5"})).unwrap();
     command(
         &e,
         "workflow.driver.select",
@@ -8221,8 +8230,8 @@ fn reconciliation_of_a_failed_agent_requires_proof_of_no_business_effect() {
 
 #[test]
 fn rust_hands_an_unknown_worker_failure_to_the_manager_before_human_escalation() {
-    const MANAGER_ROLE: &str = "software-development.role-project-manager:1";
-    const MANAGER_AGENT: &str = "software-development.agent-gpt-6-2-sol-project-manager:4";
+    const MANAGER_ROLE: &str = "software-development.role-project-manager:2";
+    const MANAGER_AGENT: &str = "software-development.agent-gpt-6-2-sol-project-manager:5";
     let dir = tempfile::tempdir().unwrap();
     let mut e = engine(dir.path());
     e.harness = Arc::new(RecordingAgent {
@@ -8978,15 +8987,15 @@ fn actual_defaults_compile_the_streamlined_suite_and_freeze_project_tests() {
     let defaults = e.configuration_defaults(None).unwrap();
     assert_eq!(
         defaults["workflow_ref"],
-        "software-development.workflow-feature-development:7"
+        "software-development.workflow-feature-development:8"
     );
     assert_eq!(
         defaults["task_workflow_ref"],
-        "software-development.workflow-task-development:5"
+        "software-development.workflow-task-development:7"
     );
     assert_eq!(
         defaults["standard_ref"],
-        "software-development.standard-engineering-delivery:7"
+        "software-development.standard-engineering-delivery:8"
     );
     let state = e.store.snapshot().unwrap();
     let bindings = serde_json::from_value(defaults["role_agent_bindings"].clone()).unwrap();
@@ -9004,7 +9013,7 @@ fn actual_defaults_compile_the_streamlined_suite_and_freeze_project_tests() {
             .unwrap();
         assert_eq!(
             plan.document.orchestrator_role_ref.as_deref(),
-            Some("software-development.role-project-manager:1")
+            Some("software-development.role-project-manager:2")
         );
         assert_eq!(plan.document.stages.len(), 5);
         assert_eq!(plan.document.steps.len(), count);
@@ -9135,7 +9144,7 @@ fn actual_defaults_compile_the_streamlined_suite_and_freeze_project_tests() {
         .unwrap();
     assert!(
         matches!(&tasks.executor,StepExecutor::Workflow{workflow_ref,foreach:Some(collection),..}
-        if workflow_ref=="software-development.workflow-task-development:6" && collection.max_concurrency==4)
+        if workflow_ref=="software-development.workflow-task-development:7" && collection.max_concurrency==4)
     );
     assert_eq!(
         tasks.inputs.get("requirements"),
@@ -9368,26 +9377,46 @@ fn stale_target_refresh_preserves_source_evidence_and_has_a_durable_source_budge
 
 #[test]
 fn child_retry_reconciles_failed_pr_parent_branch_and_preserves_completed_steps() {
-    retry_failed_pr_parent_branch("Open", false);
+    retry_failed_pr_publication("Open", false, false);
 }
 
 #[test]
 fn child_retry_reconciles_failed_pr_parent_branch_for_task_source_pr() {
-    retry_failed_pr_parent_branch("OpenSource", false);
+    retry_failed_pr_publication("OpenSource", false, false);
 }
 
 #[test]
 fn child_retry_reconciles_failed_pr_parent_branch_without_reopening_a_granted_task_pr() {
-    retry_failed_pr_parent_branch("OpenSource", true);
+    retry_failed_pr_publication("OpenSource", true, false);
 }
 
-fn retry_failed_pr_parent_branch(action: &str, pr_granted: bool) {
+#[test]
+fn retry_reconciles_a_timed_out_feature_candidate_push_when_the_branch_is_absent() {
+    retry_failed_pr_publication("OpenSource", false, true);
+}
+
+#[test]
+fn retry_keeps_a_timed_out_feature_candidate_unknown_when_pr_creation_was_granted() {
+    retry_failed_pr_publication("OpenSource", true, true);
+}
+
+fn retry_failed_pr_publication(action: &str, pr_granted: bool, projected: bool) {
     use devdesk_core::ports::Git;
 
     struct ParentRef(Mutex<Option<String>>);
     impl Git for ParentRef {
         fn observe_delivery_target(&self, _: &RepositoryContext) -> Result<Option<String>> {
             Ok(self.0.lock().unwrap().clone())
+        }
+
+        fn fetch_delivery_target(&self, _: &RepositoryContext, expected: &str) -> Result<()> {
+            assert_eq!(expected, "a".repeat(40));
+            Ok(())
+        }
+
+        fn commit_parents(&self, _: &RepositoryContext, candidate: &str) -> Result<Vec<String>> {
+            assert_eq!(candidate, "d".repeat(40));
+            Ok(vec!["a".repeat(40)])
         }
 
         fn candidate(&self, _: &RepositoryContext, _: &str, _: &str, _: &str) -> Result<String> {
@@ -9462,7 +9491,7 @@ fn retry_failed_pr_parent_branch(action: &str, pr_granted: bool) {
     let execution = child.data["steps"][1]["id"].as_str().unwrap().to_owned();
     let original_source = child.data["steps"][0]["id"].clone();
     let revision = "a".repeat(40);
-    let context = RepositoryContext {
+    let mut context = RepositoryContext {
         project: pid.into(),
         workspace: Workspace {
             repository: "test/fixture".into(),
@@ -9483,12 +9512,56 @@ fn retry_failed_pr_parent_branch(action: &str, pr_granted: bool) {
     };
     let operation = id();
     let effect_id = format!("platform-effect:{execution}");
-    let stage_id = format!("platform-publish-stage:{effect_id}:parent-ref");
-    let failure = err("blocked", "精确 lease 推送未成功，需核对远端目标").with_context(
-        "git.push_exact_lease",
-        json!({"branch":context.target.branch,"revision":revision,
-            "expected":null,"observed":null,"exit_code":128}),
-    );
+    let source = "b".repeat(40);
+    let candidate = "d".repeat(40);
+    let projection = projected.then(|| {
+        context.target.owner = pid.into();
+        context.target.branch = "main".into();
+        context.source.branch = format!("devdesk/features/{}", context.source.owner);
+        json!({"source_revision":source,"target_revision":revision,"validation_paths":["tests"]})
+    });
+    let (ref_stage, pr_stage, branch, submitted, stage_kind, merge, failure) = if projected {
+        (
+            "projected-ref",
+            "projected-pr",
+            format!("devdesk/candidates/{}", child.id),
+            &candidate,
+            "delivery_projection",
+            &child.id,
+            err(
+                "needs_reconciliation",
+                "Git push：供应商调用超时或失联；必须查询原操作结果",
+            ),
+        )
+    } else {
+        (
+            "parent-ref",
+            "source-pr",
+            context.target.branch.clone(),
+            &revision,
+            "delivery_base",
+            &operation,
+            err("blocked", "精确 lease 推送未成功，需核对远端目标").with_context(
+                "git.push_exact_lease",
+                json!({"branch":context.target.branch,"revision":revision,
+                    "expected":null,"observed":null,"exit_code":128}),
+            ),
+        )
+    };
+    let physical_id = |kind| {
+        uuid::Uuid::parse_str(
+            &configuration_hash(&(
+                "material-object/v1",
+                e.store.namespace(),
+                e.store.root(),
+                &operation,
+                kind,
+            ))[..32],
+        )
+        .unwrap()
+        .to_string()
+    };
+    let stage_id = format!("platform-publish-stage:{effect_id}:{ref_stage}");
     let record = |kind: &str, key: String, definition: &str, data: Value, immutable| {
         let mut row = child.clone();
         row.id = key;
@@ -9507,8 +9580,8 @@ fn retry_failed_pr_parent_branch(action: &str, pr_granted: bool) {
         &effect_id,
         json!({
             "status":"granted","parent_effect":effect_id,"issuer":"kernel_platform",
-            "action":{"Repository":{"id":id(),"project_id":pid,"action":{"kind":"publish_ref","merge":operation,
-                "context":context,"branch":context.target.branch,"revision":revision,"expected":null,"stage":"delivery_base"},
+            "action":{"Repository":{"id":physical_id(ref_stage),"project_id":pid,"action":{"kind":"publish_ref","merge":merge,
+                "context":context,"branch":branch,"revision":submitted,"expected":null,"stage":stage_kind},
                 "status":"dispatched","receipt":null,"reason":"","revision":1}}
         }),
         true,
@@ -9529,8 +9602,8 @@ fn retry_failed_pr_parent_branch(action: &str, pr_granted: bool) {
         effect_id.clone(),
         &execution,
         json!({
-            "plan":{"action":{"Delivery":{(action):{"context":context,"source":"b".repeat(40),
-                "target":revision,"workspace":id(),"operation":operation,"delivery":child.id,
+            "plan":{"action":{"Delivery":{(action):{"context":context,"source":source,
+                "target":revision,"workspace":id(),"operation":operation,"delivery":child.id,"projection":projection,
                 "state":{"resource":{"kind":"governance","id":format!("workflow-delivery:{}",child.id)},"revision":0,"value":null}}}},
                 "basis":[],"changes":[],"head":null,"fence":null,"permit":null}
         }),
@@ -9562,6 +9635,32 @@ fn retry_failed_pr_parent_branch(action: &str, pr_granted: bool) {
         }),
         false,
     );
+    let projected_source = projection.as_ref().map(|projection| {
+        let candidate_stage = record(
+            "platform_publish_stage",
+            format!("platform-publish-stage:{effect_id}:projected-source"),
+            &effect_id,
+            json!({
+                "status":"granted","parent_effect":effect_id,"issuer":"kernel_platform",
+                "action":{"Repository":{"id":physical_id("delivery-projection"),"project_id":pid,
+                    "action":{"kind":"project_delivery","context":context,"projection":projection},
+                    "status":"dispatched","receipt":null,"reason":"","revision":1}}
+            }),
+            true,
+        );
+        let result: Result<Option<Value>> = Ok(Some(json!({"kind":"candidate","revision":candidate})));
+        let observation = record(
+            "platform_effect_observation",
+            id(),
+            &candidate_stage.id,
+            json!({
+                "phase":"result","effect_id":candidate_stage.id,"effect_digest":configuration_hash(&candidate_stage.data),
+                "result":result,"issuer":"kernel_platform"
+            }),
+            true,
+        );
+        [candidate_stage, observation]
+    });
     e.store.seed_fixture_state(None, &mut |state| {
         for row in state.governance.iter_mut().filter(|row| row.id == root || row.id == child.id) {
             let is_child = row.id == child.id;
@@ -9580,10 +9679,13 @@ fn retry_failed_pr_parent_branch(action: &str, pr_granted: bool) {
             row.content_hash = content_digest(&row.refs, &row.data);
         }
         state.governance.extend([stage.clone(), observation.clone(), effect.clone(), call.clone()]);
+        if let Some(records) = &projected_source {
+            state.governance.extend(records.clone());
+        }
         if pr_granted {
             state.governance.push(record(
                 "platform_publish_stage",
-                format!("platform-publish-stage:{effect_id}:source-pr"),
+                format!("platform-publish-stage:{effect_id}:{pr_stage}"),
                 &effect_id,
                 json!({"status":"granted","parent_effect":effect_id,"issuer":"kernel_platform"}),
                 true,
@@ -9956,7 +10058,7 @@ fn human_source_publication_rework_preserves_prior_results_and_the_frozen_commit
                 "plan_revision_id":view["runtime"]["active_plan_revision_id"],"control_version":view["runtime"]["control_version"]}),
         )];
         if attempt == 0 {
-            command(&e, "orchestration.open", Some(&root), json!({"role_ref":"software-development.role-project-manager:1","agent_ref":"software-development.agent-gpt-6-2-sol-project-manager:4"})).unwrap();
+            command(&e, "orchestration.open", Some(&root), json!({"role_ref":"software-development.role-project-manager:2","agent_ref":"software-development.agent-gpt-6-2-sol-project-manager:5"})).unwrap();
             command(
                 &e,
                 "workflow.driver.select",

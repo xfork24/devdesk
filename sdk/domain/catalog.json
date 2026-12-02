@@ -147,6 +147,7 @@
     "domain.activate",
     "domain.deactivate",
     "domain.entity.delete",
+    "domain.entity.purge",
     "domain.entity.put",
     "domain.install",
     "domain.project.create",
