@@ -18,6 +18,7 @@ mod migration;
 #[path = "platform_delivery_projection.rs"]
 mod projection;
 pub(crate) use projection::{PROJECTION_PREFLIGHT_NOT_APPLIED, PROJECTION_REF_NOT_APPLIED};
+pub(crate) const DELIVERY_PARENT_REF_NOT_APPLIED: &str = "delivery_parent_ref_not_applied";
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub(crate) enum DeliveryAction {
     Target {
@@ -1112,6 +1113,92 @@ impl Engine {
             error,
         )))
     }
+    pub(crate) fn unapplied_delivery_parent_ref(
+        &self,
+        effect: &ConfigurationRecord,
+        action: &DeliveryAction,
+    ) -> Result<Option<ReadSet>> {
+        let DeliveryAction::Open {
+            context,
+            target,
+            operation: delivery_operation,
+            ..
+        } = action
+        else {
+            return Ok(None);
+        };
+        if context.target.owner == context.project
+            || context.target.branch == context.workspace.mainline
+            || context.target.branch == context.source.branch
+        {
+            return Ok(None);
+        }
+        let stages = [
+            "parent-ref",
+            "protection",
+            "candidate",
+            "candidate-ref",
+            "pr",
+        ]
+        .map(|name| {
+            ResourceKey::new(
+                "governance",
+                format!("platform-publish-stage:{}:{name}", effect.id),
+            )
+        });
+        let rows = self.store.read_resources(&stages)?;
+        require(
+            rows.len() == stages.len() && rows.iter().zip(&stages).all(|(r, k)| &r.resource == k),
+            "PR 发布阶段读取不完整",
+        )?;
+        if rows[0].value.is_none() || rows[1..].iter().any(|row| row.value.is_some()) {
+            return Ok(None);
+        }
+        let stage = restored(self, &rows[0])?;
+        let phase: PublishAction = serde_json::from_value(stage.data["action"].clone())
+            .map_err(|error| err("storage", error.to_string()))?;
+        let matching_ref = match phase {
+            PublishAction::Repository(op) => {
+                op.project_id == context.project
+                    && matches!(
+                        &op.action,
+                        RepositoryAction::PublishRef {
+                            merge, context: frozen, branch, revision, expected: None, stage: PublishStage::DeliveryBase,
+                        } if merge == delivery_operation && json!(frozen) == json!(context)
+                            && branch == &context.target.branch && revision == target
+                    )
+            }
+            _ => false,
+        };
+        require(
+            stage.r#type == "platform_publish_stage"
+                && stage.immutable
+                && stage.definition_id == effect.id
+                && stage.data["parent_effect"] == effect.id
+                && matching_ref,
+            "父分支核对与原发布授权不符",
+        )?;
+        let Some((observed, Err(_))) = self.platform_observed(&stage, "result")? else {
+            return Ok(None);
+        };
+        if let Some(actual) = self.git.observe_delivery_target(context)?
+            && actual != *target
+        {
+            return Err(err(
+                "delivery_parent_ref_conflict",
+                format!(
+                    "远端父分支 {} 指向 {}，原 PR 要求 {}",
+                    context.target.branch, actual, target
+                ),
+            ));
+        }
+        // No candidate or PR operation was granted. An exact parent ref is
+        // safe to reuse, and an absent ref can be created with the same lease.
+        Ok(Some(ReadSet::new(
+            rows.iter().map(version).chain([observed]).collect(),
+        )?))
+    }
+
     pub(crate) fn drive_delivery(
         &self,
         effect: &ConfigurationRecord,
@@ -1208,6 +1295,20 @@ impl Engine {
                 // New parent branches may not have a remote ref yet. Mainline
                 // refs are never created or advanced by this action.
                 if context.target.owner != context.project {
+                    let parent_not_applied = || {
+                        err(
+                            DELIVERY_PARENT_REF_NOT_APPLIED,
+                            "父分支发布失败，候选和 PR 尚未开始，可按原提交重试 PR 步骤",
+                        )
+                        .technical_not_applied()
+                    };
+                    if inspect
+                        && self
+                            .unapplied_delivery_parent_ref(effect, action)?
+                            .is_some()
+                    {
+                        return Err(parent_not_applied());
+                    }
                     let id = crate::material_commands::stable_object_id(
                         self.store.as_ref(),
                         op,
@@ -1225,10 +1326,20 @@ impl Engine {
                             stage: PublishStage::DeliveryBase,
                         },
                     );
-                    if stage("parent-ref", PublishAction::Repository(Box::new(operation)))?
-                        .is_none()
-                    {
-                        return Ok(None);
+                    match stage("parent-ref", PublishAction::Repository(Box::new(operation))) {
+                        Err(_)
+                            if !inspect
+                                && self
+                                    .unapplied_delivery_parent_ref(effect, action)
+                                    .is_ok_and(|proof| proof.is_some()) =>
+                        {
+                            return Err(parent_not_applied());
+                        }
+                        result => {
+                            if result?.is_none() {
+                                return Ok(None);
+                            }
+                        }
                     }
                 }
                 if stage(

@@ -9367,6 +9367,265 @@ fn stale_target_refresh_preserves_source_evidence_and_has_a_durable_source_budge
 }
 
 #[test]
+fn child_retry_reconciles_failed_pr_parent_branch_and_preserves_completed_steps() {
+    use devdesk_core::ports::Git;
+
+    struct ParentRef(Mutex<Option<String>>);
+    impl Git for ParentRef {
+        fn observe_delivery_target(&self, _: &RepositoryContext) -> Result<Option<String>> {
+            Ok(self.0.lock().unwrap().clone())
+        }
+
+        fn candidate(&self, _: &RepositoryContext, _: &str, _: &str, _: &str) -> Result<String> {
+            panic!("reconciliation must not construct a candidate")
+        }
+
+        fn advance(
+            &self,
+            _: &RepositoryContext,
+            _: &str,
+            _: &str,
+            _: &str,
+            _: &str,
+        ) -> Result<String> {
+            panic!("reconciliation must not advance a target")
+        }
+
+        fn inspect_repository_operation(
+            &self,
+            _: &RepositoryOperation,
+        ) -> Result<Option<RepositoryReceipt>> {
+            Ok(None)
+        }
+    }
+
+    let directory = tempfile::tempdir().unwrap();
+    let mut e = engine(directory.path());
+    let remote = Arc::new(ParentRef(Mutex::new(Some("c".repeat(40)))));
+    e.git = remote.clone();
+    let child_template = publish(
+        &e,
+        json!({"schema_version":6,"stages":[{"key":"work","name":"Work"}],"steps":[
+            {"key":"source","name":"Source","stage":"work","executor":{"type":"control"}},
+            {"key":"publication","name":"Open PR","stage":"work","executor":{"type":"control"},"dependencies":["source"]}
+        ]}),
+    );
+    let parent_template = publish(
+        &e,
+        json!({"schema_version":6,"stages":[{"key":"work","name":"Work"}],"steps":[
+            {"key":"call","name":"Child task","stage":"work","executor":{"type":"workflow","workflow_ref":child_template["id"]}}
+        ]}),
+    );
+    let project = command(
+        &e,
+        "project.create",
+        None,
+        json!({"title":"Task PR recovery"}),
+    )
+    .unwrap();
+    let pid = project["id"].as_str().unwrap();
+    let root = command(&e, "workflow.start", Some(pid), json!({"workflow_ref":parent_template["id"],"role_agent_bindings":{},"orchestration":{"mode":"manual"}})).unwrap()["id"].as_str().unwrap().to_owned();
+    command(
+        &e,
+        "workflow.step.dispatch",
+        Some(&root),
+        json!({"step":"call"}),
+    )
+    .unwrap();
+    let state = e.store.snapshot().unwrap();
+    let root_record = state.configuration(&root).unwrap();
+    let child = state
+        .governance
+        .iter()
+        .find(|row| {
+            row.r#type == "workflow_instance" && row.data["parent_execution_id"].is_string()
+        })
+        .unwrap();
+    let parent_execution = root_record.data["steps"][0]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let execution = child.data["steps"][1]["id"].as_str().unwrap().to_owned();
+    let original_source = child.data["steps"][0]["id"].clone();
+    let revision = "a".repeat(40);
+    let context = RepositoryContext {
+        project: pid.into(),
+        workspace: Workspace {
+            repository: "test/fixture".into(),
+            path: "/fixture/repository".into(),
+            mainline: "main".into(),
+        },
+        source: CodeLocation {
+            owner: id(),
+            worktree: "/fixture/task".into(),
+            branch: format!("devdesk/tasks/{}", id()),
+        },
+        target: CodeLocation {
+            owner: id(),
+            worktree: "/fixture/feature".into(),
+            branch: format!("devdesk/features/{}", id()),
+        },
+        origin: Origin::External,
+    };
+    let operation = id();
+    let effect_id = format!("platform-effect:{execution}");
+    let stage_id = format!("platform-publish-stage:{effect_id}:parent-ref");
+    let failure = err("blocked", "精确 lease 推送未成功，需核对远端目标").with_context(
+        "git.push_exact_lease",
+        json!({"branch":context.target.branch,"revision":revision,
+            "expected":null,"observed":null,"exit_code":128}),
+    );
+    let record = |kind: &str, key: String, definition: &str, data: Value, immutable| {
+        let mut row = child.clone();
+        row.id = key;
+        row.r#type = kind.into();
+        row.definition_id = definition.into();
+        row.data = data;
+        row.refs.clear();
+        row.content_hash = content_digest(&row.refs, &row.data);
+        row.immutable = immutable;
+        row.revision = 1;
+        row
+    };
+    let stage = record(
+        "platform_publish_stage",
+        stage_id.clone(),
+        &effect_id,
+        json!({
+            "status":"granted","parent_effect":effect_id,"issuer":"kernel_platform",
+            "action":{"Repository":{"id":id(),"project_id":pid,"action":{"kind":"publish_ref","merge":operation,
+                "context":context,"branch":context.target.branch,"revision":revision,"expected":null,"stage":"delivery_base"},
+                "status":"dispatched","receipt":null,"reason":"","revision":1}}
+        }),
+        true,
+    );
+    let stage_result: Result<Option<Value>> = Err(failure.clone());
+    let observation = record(
+        "platform_effect_observation",
+        id(),
+        &stage_id,
+        json!({
+            "phase":"result","effect_id":stage_id,"effect_digest":configuration_hash(&stage.data),
+            "result":stage_result,"issuer":"kernel_platform"
+        }),
+        true,
+    );
+    let effect = record(
+        "platform_effect_intent",
+        effect_id.clone(),
+        &execution,
+        json!({
+            "plan":{"action":{"Delivery":{"Open":{"context":context,"source":"b".repeat(40),
+                "target":revision,"workspace":id(),"operation":operation,"delivery":child.id,
+                "state":{"resource":{"kind":"governance","id":format!("workflow-delivery:{}",child.id)},"revision":0,"value":null}}}},
+                "basis":[],"changes":[],"head":null,"fence":null,"permit":null}
+        }),
+        true,
+    );
+    let request = PlatformToolRequest {
+        definition_ref: Some("engineering-tool-delivery-open:3".into()),
+        execution_id: execution.clone(),
+        instance_id: child.id.clone(),
+        owner_id: child.data["owner_id"].as_str().unwrap().into(),
+        project_id: pid.into(),
+        definition: state
+            .configuration("engineering-tool-delivery-open:3")
+            .unwrap()
+            .decode()
+            .unwrap(),
+        arguments: json!({}),
+        runtime: None,
+        permissions: None,
+        caller: None,
+    };
+    let call = record(
+        "platform_call",
+        execution.clone(),
+        &execution,
+        json!({
+            "status":"needs_reconciliation","effect_id":effect_id,"remote_effect":"unknown","error":failure,
+        "request":request
+        }),
+        false,
+    );
+    e.store.seed_fixture_state(None, &mut |state| {
+        for row in state.governance.iter_mut().filter(|row| row.id == root || row.id == child.id) {
+            let is_child = row.id == child.id;
+            row.data["status"] = json!("needs_reconciliation");
+            let index = usize::from(is_child);
+            let step = &mut row.data["steps"][index];
+            step["status"] = json!("needs_reconciliation");
+            step["failure"] = json!({"code":if is_child {"blocked"} else {"child_execution_failed"},
+                "message":"Failed original operation","source_ref":execution,"kind":"unknown","effect":"unknown"});
+            if is_child {
+                step["input_digest"] = json!("original-input");
+                step["tool_call_id"] = json!(execution);
+                row.data["steps"][0]["status"] = json!("completed");
+            }
+            row.revision += 1;
+            row.content_hash = content_digest(&row.refs, &row.data);
+        }
+        state.governance.extend([stage.clone(), observation.clone(), effect.clone(), call.clone()]);
+        Ok(Value::Null)
+    }).unwrap();
+
+    let retry = || {
+        command(
+            &e,
+            "workflow.step.retry",
+            Some(&root),
+            json!({"execution_id":parent_execution}),
+        )
+    };
+    assert_eq!(retry().unwrap()["execution"]["id"], execution);
+    e.tick(16).unwrap();
+    let still_blocked = instance(&e, &json!(child.id));
+    assert_eq!(still_blocked["steps"][1]["status"], "needs_reconciliation");
+    assert_eq!(still_blocked["steps"][1]["id"], execution);
+
+    *remote.0.lock().unwrap() = None;
+    assert_eq!(retry().unwrap()["execution"]["id"], execution);
+    e.tick(16).unwrap();
+    let queued = e.store.snapshot().unwrap();
+    assert!(queued.governance.iter().any(|row| {
+        row.r#type == "workflow_reconciliation" && row.data["status"] == "retry_ready"
+    }));
+    assert!(
+        e.scheduling_hints()
+            .unwrap()
+            .stages
+            .contains(&SchedulingStage::Workflows)
+    );
+    drop(e);
+    let mut e = engine(directory.path());
+    e.git = remote;
+    for _ in 0..4 {
+        e.tick(16).unwrap();
+    }
+    let recovered = instance(&e, &json!(child.id));
+    assert_eq!(recovered["steps"][0]["id"], original_source);
+    assert_eq!(recovered["steps"][0]["status"], "completed");
+    assert_eq!(recovered["steps"][1]["retry_of"], execution);
+    assert_eq!(recovered["steps"][1]["input_digest"], "original-input");
+    assert_eq!(
+        instance(&e, &json!(root))["steps"][0]["id"],
+        parent_execution
+    );
+    let state = e.store.snapshot().unwrap();
+    assert_eq!(
+        state.configuration(&execution).unwrap().data["remote_effect"],
+        "not_applied"
+    );
+    assert!(
+        state
+            .governance
+            .iter()
+            .any(|row| row.r#type == "workflow_reconciliation"
+                && row.data["retry_execution_id"] == recovered["steps"][1]["id"])
+    );
+}
+
+#[test]
 fn human_source_publication_rework_preserves_prior_results_and_the_frozen_commit() {
     use devdesk_core::ports::Git;
 

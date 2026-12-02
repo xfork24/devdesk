@@ -526,9 +526,10 @@ impl Engine {
             .and_then(|v| v.as_array().cloned())
             .unwrap_or_default();
         let digest = action_digest(&resources.execution.input_digest, action);
-        if history
-            .iter()
-            .any(|item| item["started"].is_number() && item["record"]["action_digest"] == digest)
+        if phase != "human"
+            && history.iter().any(|item| {
+                item["started"].is_number() && item["record"]["action_digest"] == digest
+            })
         {
             return Err(err(
                 "duplicate_repair_action",

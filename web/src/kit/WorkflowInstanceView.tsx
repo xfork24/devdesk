@@ -573,6 +573,15 @@ export function WorkflowInstanceView({
                     ["needs_manager", "in_flight"].includes(recovery?.status) &&
                     (completion?.manager_assigned === true ||
                       completion?.human_can_accept === false);
+                  const childFailed =
+                    execution.failure_code === "child_execution_failed";
+                  const retryPending = [
+                    "prepared",
+                    "inspecting",
+                    "retry_ready",
+                  ].includes(execution.reconciliation?.status);
+                  const safeTechnicalFailure =
+                    completion?.manual_technical_retry === true;
                   const platformMaterial =
                     execution.status === "waiting_input" &&
                     (execution.failure?.code === "platform_material_needed" ||
@@ -820,14 +829,18 @@ export function WorkflowInstanceView({
                             ) : null}
                             {["failed", "cancelled"].includes(
                               execution.status,
-                            ) && !managerRecovering ? (
+                            ) &&
+                            !childFailed &&
+                            (!managerRecovering || safeTechnicalFailure) ? (
                               <ActionButton
                                 type="button"
-                                disabled={busy}
+                                disabled={busy || retryPending}
                                 onClick={() =>
-                                  void act("workflow.step.retry", {
-                                    step: execution.step,
-                                  })
+                                  void act(
+                                    "workflow.step.retry",
+                                    { execution_id: execution.id },
+                                    execution,
+                                  )
                                 }
                               >
                                 技术重试
@@ -852,11 +865,32 @@ export function WorkflowInstanceView({
                                 从此步骤返工
                               </ActionButton>
                             ) : null}
+                            {((execution.status === "needs_reconciliation" &&
+                              !sourceRework) ||
+                              (execution.status === "failed" &&
+                                childFailed)) && (
+                              <ActionButton
+                                type="button"
+                                disabled={busy || retryPending}
+                                onClick={() =>
+                                  void act(
+                                    "workflow.step.retry",
+                                    { execution_id: execution.id },
+                                    execution,
+                                  )
+                                }
+                              >
+                                {childFailed ? "恢复子流程" : "核对并重试"}
+                              </ActionButton>
+                            )}
                             {execution.status === "needs_reconciliation" &&
+                            !childFailed &&
                             !managerRecovering ? (
                               <ActionButton
                                 type="button"
-                                disabled={busy || sourceRework?.pending}
+                                disabled={
+                                  busy || retryPending || sourceRework?.pending
+                                }
                                 onClick={() =>
                                   void act("workflow.step.reconcile", {
                                     step: execution.step,

@@ -186,6 +186,79 @@ impl WorkflowCommit<'_> {
     }
 }
 impl Engine {
+    fn child_retry_target(
+        &self,
+        commit: &mut WorkflowCommit<'_>,
+        parent: &WorkflowResources,
+        depth: usize,
+    ) -> Result<Option<(WorkflowHeaderFacts, WorkflowResources)>> {
+        require(depth < WORKFLOW_DEPTH_LIMIT, "子流程超过深度预算")?;
+        commit.witness(parent.reads.versions().iter().cloned())?;
+        let children = one(
+            self.store.as_ref(),
+            "workflow_children_source",
+            &parent.execution.id,
+        )?;
+        commit.witness([version(&children)])?;
+        let Some(ids) = children
+            .value
+            .as_ref()
+            .and_then(|row| row["data"]["children"].as_array())
+        else {
+            return Ok(None);
+        };
+        require(ids.len() <= WORKFLOW_STEP_LIMIT, "子流程集合超过预算")?;
+        for id in ids {
+            let child = WorkflowHeaderFacts::read(
+                self,
+                id.as_str()
+                    .ok_or_else(|| err("storage", "子流程身份无效"))?,
+            )?;
+            require(
+                child.instance.parent_execution_id.as_deref() == Some(parent.execution.id.as_str())
+                    && child.instance.root_instance_id == parent.instance.root_instance_id,
+                "子流程不属于原执行",
+            )?;
+            commit.witness([version(&child.header)])?;
+            if child.instance.cancel_requested
+                || matches!(
+                    child.instance.status,
+                    StepExecutionStatus::Completed | StepExecutionStatus::Cancelled
+                )
+            {
+                continue;
+            }
+            for step in &child.instance.steps {
+                if !matches!(
+                    step.status,
+                    StepExecutionStatus::Failed | StepExecutionStatus::NeedsReconciliation
+                ) {
+                    continue;
+                }
+                let resources = child.step(self, &step.id)?;
+                if resources
+                    .execution
+                    .failure
+                    .as_ref()
+                    .is_some_and(|f| f.code == "child_execution_failed")
+                {
+                    if let Some(target) = self.child_retry_target(commit, &resources, depth + 1)? {
+                        return Ok(Some(target));
+                    }
+                } else if resources.execution.status == StepExecutionStatus::NeedsReconciliation
+                    || resources
+                        .execution
+                        .failure
+                        .as_ref()
+                        .is_some_and(WorkflowFailure::automatic_retry_safe)
+                {
+                    return Ok(Some((child, resources)));
+                }
+            }
+        }
+        Ok(None)
+    }
+
     pub(crate) fn native_workflow_execution_control(
         &self,
         method: &str,
@@ -236,12 +309,32 @@ impl Engine {
             }
             commit.require_no_change(&root.record.id)?;
         }
+        let human_retry =
+            method == "workflow.step.retry" && matches!(context.actor(), WorkflowActor::Human);
+        let descendant = if human_retry
+            && resources
+                .execution
+                .failure
+                .as_ref()
+                .is_some_and(|f| f.code == "child_execution_failed")
+        {
+            let target = self
+                .child_retry_target(&mut commit, &resources, 0)?
+                .ok_or_else(|| err("blocked", "原子流程没有可以恢复的技术失败步骤"))?;
+            commit.require_no_change(&target.0.record.id)?;
+            Some(target)
+        } else {
+            None
+        };
+        let (root, resources) = descendant
+            .as_ref()
+            .map_or((&root, &resources), |(root, resources)| (root, resources));
         let reason = c.payload["reason"].as_str().unwrap_or(method);
         let next = match method {
             "workflow.step.human_review" => {
-                return self.submit_workflow_human_review(commit, &root, &resources, fingerprint);
+                return self.submit_workflow_human_review(commit, root, resources, fingerprint);
             }
-            "workflow.execution.stop" => commit.stop_execution(&resources, reason)?,
+            "workflow.execution.stop" => commit.stop_execution(resources, reason)?,
             "workflow.step.input" => {
                 let step = resources
                     .instance
@@ -257,7 +350,7 @@ impl Engine {
                         &resources.execution,
                         &input,
                     );
-                let output_repair = commit.can_repair_agent_output(&resources)?;
+                let output_repair = commit.can_repair_agent_output(resources)?;
                 let successor = output_repair
                     && crate::workflow_repair_attempts::interrupted_agent_output_repair(
                         &resources.execution,
@@ -276,11 +369,11 @@ impl Engine {
                     "原步骤不在等待输入或已用尽预算",
                 )?;
                 require(
-                    !commit.execution_active(&resources)?,
+                    !commit.execution_active(resources)?,
                     "原输入执行者或工具副作用尚未核对",
                 )?;
                 if technical {
-                    self.require_logical_retry_budget(&mut commit, &resources, step)?;
+                    self.require_logical_retry_budget(&mut commit, resources, step)?;
                 }
                 if output_repair && !successor {
                     let started = resources
@@ -288,7 +381,7 @@ impl Engine {
                         .finished
                         .ok_or_else(|| err("storage", "原交付校验失败缺少结束时间"))?;
                     commit.record_output_repair_wait(
-                        &resources,
+                        resources,
                         resources.execution.turn_id.as_deref().unwrap(),
                         started,
                         now(),
@@ -325,7 +418,7 @@ impl Engine {
                 next.status = StepExecutionStatus::Running;
                 next.budget_wait_started = None;
                 if successor {
-                    commit.prepare_output_repair_successor(&resources, &mut next)?;
+                    commit.prepare_output_repair_successor(resources, &mut next)?;
                 }
                 if next
                     .failure
@@ -338,7 +431,7 @@ impl Engine {
                 if technical {
                     let history = self.prepare_workflow_repair_attempt(
                         &mut commit,
-                        &resources,
+                        resources,
                         &next,
                         &input,
                         "manager",
@@ -351,7 +444,7 @@ impl Engine {
                     next.reason.clear();
                 }
                 let input = if let Some(reference) = commit.material_input.clone() {
-                    commit.grant_material_input(&resources, &next, &reference)?;
+                    commit.grant_material_input(resources, &next, &reference)?;
                     let reader = resources.instance.plan.definitions.values().any(|r| {
                         r.r#type == "tool"
                             && r.data["qualified_name"] == "workflow.outputs.read"
@@ -401,50 +494,55 @@ impl Engine {
                     commit.witness([version(&session)])?;
                     session.revision
                 };
-                commit.runtime_intent(&resources,&next,"conversation.send",session_id,Some(session_revision),json!({"client_message_id":format!("{}:{}",next.id,next.sequence),"input":rendered}))?;
+                commit.runtime_intent(resources,&next,"conversation.send",session_id,Some(session_revision),json!({"client_message_id":format!("{}:{}",next.id,next.sequence),"input":rendered}))?;
                 if technical {
-                    self.reopen_native_ancestors(&mut commit, &root)?;
+                    self.reopen_native_ancestors(&mut commit, root)?;
                     if root.instance.status == StepExecutionStatus::Failed {
                         let mut header = root.instance.as_ref().clone();
                         header.status = StepExecutionStatus::Running;
-                        commit.header(&root, &header)?;
+                        commit.header(root, &header)?;
                     }
                 }
-                commit.step(&resources, &mut next)?;
+                commit.step(resources, &mut next)?;
                 next
             }
             "workflow.step.rework" if !c.payload["rework"].is_null() => {
-                self.prepare_selected_rework(&mut commit, &root)?
+                self.prepare_selected_rework(&mut commit, root)?
             }
             "workflow.step.rework"
-                if let Some(recovery) = self.test_recovery(&mut commit, &resources)? =>
+                if let Some(recovery) = self.test_recovery(&mut commit, resources)? =>
             {
-                self.prepare_test_recovery(&mut commit, &root, &resources, &recovery)?
+                self.prepare_test_recovery(&mut commit, root, resources, &recovery)?
             }
             "workflow.step.rework"
                 if let Some(recovery) =
-                    self.test_fixture_recovery(&mut commit, &root, &resources)? =>
+                    self.test_fixture_recovery(&mut commit, root, resources)? =>
             {
-                self.prepare_test_recovery(&mut commit, &root, &resources, &recovery)?
+                self.prepare_test_recovery(&mut commit, root, resources, &recovery)?
             }
             "workflow.step.rework" | "workflow.step.retry"
                 if resources.execution.status == StepExecutionStatus::NeedsReconciliation =>
             {
-                self.prepare_native_execution_reconciliation(&mut commit, &root, &resources)?
+                self.prepare_native_execution_reconciliation(
+                    &mut commit,
+                    root,
+                    resources,
+                    human_retry,
+                )?
             }
             "workflow.step.retry" | "workflow.step.rework" => self.prepare_native_retry(
                 &mut commit,
-                &root,
-                &resources,
+                root,
+                resources,
                 method == "workflow.step.rework",
             )?,
             "workflow.step.reconcile" | "workflow.execution.reconcile" => {
-                self.prepare_native_execution_reconciliation(&mut commit, &root, &resources)?
+                self.prepare_native_execution_reconciliation(&mut commit, root, resources, false)?
             }
             _ => return Err(err("method_not_found", "未知执行控制")),
         };
         commit.decision(
-            &root,
+            root,
             Some(&resources.execution),
             method.rsplit('.').next().unwrap_or(method),
             reason,

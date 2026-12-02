@@ -267,6 +267,13 @@ impl Engine {
         assessment: Option<&Value>,
     ) -> Result<StepExecution> {
         let execution = &resources.execution;
+        let manual_technical_retry = !rework
+            && (matches!(commit.context.actor(), WorkflowActor::Human)
+                || commit.method == "runtime.workflow.reconciliation.retry")
+            && execution
+                .failure
+                .as_ref()
+                .is_some_and(WorkflowFailure::automatic_retry_safe);
         require(
             !rework || scope.is_some() || root.instance.plan.document.rework_policies.is_empty(),
             "此 Workflow 的业务返工需要经理选择方式、评审依据及确切预演",
@@ -328,7 +335,9 @@ impl Engine {
                     "未知副作用必须先核对，不能技术重发",
                 ));
             }
-            self.require_logical_retry_budget(commit, resources, definition)?;
+            if !manual_technical_retry {
+                self.require_logical_retry_budget(commit, resources, definition)?;
+            }
         }
         let impacted = if let Some(scope) = scope {
             scope.clone()
@@ -571,7 +580,9 @@ impl Engine {
                             .unwrap_or("按原执行证据重跑")
                     });
                 let action: String = reason.unwrap_or(default).chars().take(2048).collect();
-                let phase = if matches!(commit.context.actor(), WorkflowActor::Driver { .. }) {
+                let phase = if manual_technical_retry {
+                    "human"
+                } else if matches!(commit.context.actor(), WorkflowActor::Driver { .. }) {
                     "driver"
                 } else {
                     "manager"
@@ -802,6 +813,7 @@ impl Engine {
         commit: &mut WorkflowCommit<'_>,
         root: &WorkflowHeaderFacts,
         resources: &WorkflowResources,
+        human_retry: bool,
     ) -> Result<StepExecution> {
         let execution = &resources.execution;
         let recheck_output = matches!(
@@ -825,20 +837,30 @@ impl Engine {
         )?;
         require(previous.value.is_none(), "原执行已有待处理核对请求")?;
         commit.witness([version(&previous)])?;
-        let source_recovery = matches!(
-            commit.method,
-            "workflow.step.rework" | "workflow.step.retry"
-        );
+        let source_target = if human_retry
+            || matches!(
+                commit.method,
+                "workflow.step.rework" | "workflow.step.retry"
+            ) {
+            self.source_publication_rework_target(root, resources)?
+        } else {
+            None
+        };
+        let source_recovery = source_target.is_some()
+            || (!human_retry
+                && matches!(
+                    commit.method,
+                    "workflow.step.rework" | "workflow.step.retry"
+                ));
         let resolution = if source_recovery {
             require(
-                commit.command.payload["execution_id"] == resources.execution.id,
+                human_retry || commit.command.payload["execution_id"] == resources.execution.id,
                 "恢复原源分支必须绑定确切执行",
             )?;
-            let (_, basis) = self
-                .source_publication_rework_target(root, resources)?
+            let (_, basis) = source_target
                 .ok_or_else(|| err("needs_reconciliation", "该步骤必须先取得原执行的可核对结果"))?;
             commit.witness(basis.versions().iter().cloned())?;
-            if commit.method == "workflow.step.retry" {
+            if commit.method == "workflow.step.retry" && !human_retry {
                 require(
                     matches!(commit.context.actor(), WorkflowActor::Controller { .. }),
                     "源分支技术重试由项目经理执行",
@@ -852,6 +874,8 @@ impl Engine {
                 )?;
                 crate::delivery_recovery::SOURCE_PUBLICATION_REWORK
             }
+        } else if human_retry {
+            "inspect"
         } else {
             commit.command.payload["resolution"]
                 .as_str()
@@ -890,7 +914,7 @@ impl Engine {
             0
         };
         let mut next = resources.execution.clone();
-        let id=commit.new_record(record("workflow_reconciliation",next.id.clone(),root.record.scope.clone(),"核对原执行结果".into(),1,None,json!({"status":"prepared","instance_id":root.record.id,"node_id":next.node_id,"execution_id":next.id,"plan_revision_id":next.plan_revision_id,"input_digest":next.input_digest,"contract_digest":next.contract_digest,"original_step_revision":resources.step.revision,"original_header_version":version(&root.header),"command":commit.command,"actor":commit.context.actor(),"resolution":resolution,"evidence":commit.command.payload["evidence"],"issuer":"kernel_reconciliation","inspection_attempts":inspection_attempts}),false),"workflow-reconciliation")?;
+        let id=commit.new_record(record("workflow_reconciliation",next.id.clone(),root.record.scope.clone(),"核对原执行结果".into(),1,None,json!({"status":"prepared","instance_id":root.record.id,"node_id":next.node_id,"execution_id":next.id,"plan_revision_id":next.plan_revision_id,"input_digest":next.input_digest,"contract_digest":next.contract_digest,"original_step_revision":resources.step.revision,"original_header_version":version(&root.header),"command":commit.command,"actor":commit.context.actor(),"resolution":resolution,"evidence":commit.command.payload["evidence"],"issuer":"kernel_reconciliation","inspection_attempts":inspection_attempts,"retry_requested":human_retry}),false),"workflow-reconciliation")?;
         if !next.runtime_context.is_object() {
             next.runtime_context = json!({});
         }

@@ -5,7 +5,8 @@ use crate::{
     concurrency::*,
     governance::{record, update_record},
     platform_delivery::{
-        DeliveryAction, PROJECTION_PREFLIGHT_NOT_APPLIED, PROJECTION_REF_NOT_APPLIED,
+        DELIVERY_PARENT_REF_NOT_APPLIED, DeliveryAction, PROJECTION_PREFLIGHT_NOT_APPLIED,
+        PROJECTION_REF_NOT_APPLIED,
     },
     platform_facts::{PlatformAction, PlatformPlan, one, restored},
     workflow_commits::{WorkflowCommit, WorkflowHeaderFacts},
@@ -18,7 +19,7 @@ fn proved_unapplied_delivery(action: &PlatformAction, error: &Error) -> bool {
     matches!(action, PlatformAction::Delivery(action) if matches!(
         (action.as_ref(), error.code.as_str()),
         (DeliveryAction::Merge { .. }, "stale_target")
-            | (DeliveryAction::Open { .. }, "obsolete_protection_preflight")
+            | (DeliveryAction::Open { .. }, "obsolete_protection_preflight" | DELIVERY_PARENT_REF_NOT_APPLIED)
             | (DeliveryAction::OpenSource { projection: Some(_), .. }, PROJECTION_PREFLIGHT_NOT_APPLIED | PROJECTION_REF_NOT_APPLIED)
     )) && error.execution_failure.as_ref().is_some_and(|failure| {
         failure.kind == ExecutionFailureKind::Technical
@@ -646,13 +647,18 @@ impl Engine {
     pub(crate) fn drive_native_workflow_reconciliations(&self) -> Result<()> {
         let began = std::time::Instant::now();
         let mut count = 0;
-        for status in ["prepared", "inspecting"] {
+        for status in ["retry_ready", "prepared", "inspecting"] {
             for selected in self.pending_runtime_records("workflow_reconciliation", status)? {
                 if count > 0 && began.elapsed() >= std::time::Duration::from_millis(25) {
                     return Ok(());
                 }
                 count += 1;
-                match self.observe_native_workflow_reconciliation(&selected) {
+                let result = if status == "retry_ready" {
+                    self.resume_reconciled_workflow_step(&selected)
+                } else {
+                    self.observe_native_workflow_reconciliation(&selected)
+                };
+                match result {
                     Err(error)
                         if matches!(
                             error.code.as_str(),
@@ -667,6 +673,78 @@ impl Engine {
         }
         Ok(())
     }
+
+    fn resume_reconciled_workflow_step(&self, selected: &ResourceSnapshot) -> Result<()> {
+        let request = restored(self, selected)?;
+        require(
+            request.r#type == "workflow_reconciliation"
+                && request.data["status"] == "retry_ready"
+                && request.data["actor"]["kind"] == "human"
+                && request.data["retry_requested"] == true
+                && request.data["issuer"] == "kernel_reconciliation",
+            "继续执行需要原人工重试请求",
+        )?;
+        let root = WorkflowHeaderFacts::read(self, &text(&request.data, "instance_id")?)?;
+        let execution = text(&request.data, "execution_id")?;
+        require(request.definition_id == execution, "重试与原核对目标不符")?;
+        let command = Command {
+            command_id: format!("workflow-reconciliation-retry:{}", request.id),
+            target: Some(root.record.id.clone()),
+            expected_revision: Some(root.record.revision),
+            payload: json!({"reconciliation_id":request.id,"execution_id":execution,
+                "reason":request.data["command"]["payload"]["reason"]
+                    .as_str().unwrap_or("用户请求核对后重试原步骤")}),
+        };
+        let context = InvocationContext::workflow(
+            WorkflowActor::Coordinator {
+                source_id: request.id.clone(),
+            },
+            Some(root.instance.project_id.clone()),
+        );
+        let mut data = request.data.clone();
+        data["status"] = json!("completed");
+        let method = "runtime.workflow.reconciliation.retry";
+        let mut commit = WorkflowCommit::new(self, method, &command, &context)?;
+        commit.coordinator_origin = Some(
+            json!({"kind":"runtime_coordinator","authorization_id":request.id,"observation_id":request.data["observation_id"]}),
+        );
+        commit.witness([version(selected), version(&root.header)])?;
+        if root.instance.steps.iter().any(|step| step.id == execution) {
+            let resources = root.step(self, &execution)?;
+            commit.witness(resources.reads.versions().iter().cloned())?;
+            if resources.execution.status == StepExecutionStatus::Failed
+                && resources.execution.plan_revision_id == request.data["plan_revision_id"]
+                && resources.execution.input_digest == request.data["input_digest"]
+                && resources.execution.contract_digest == request.data["contract_digest"]
+                && request.data["retry_step_revision"].as_u64() == Some(resources.step.revision)
+                && resources
+                    .execution
+                    .failure
+                    .as_ref()
+                    .is_some_and(WorkflowFailure::automatic_retry_safe)
+            {
+                let result = (|| {
+                    root.active()?;
+                    commit.require_no_change(&root.record.id)?;
+                    self.prepare_native_retry(&mut commit, &root, &resources, false)
+                })();
+                match result {
+                    Ok(next) => data["retry_execution_id"] = json!(next.id),
+                    Err(error) if error.retryable_conflict() => return Err(error),
+                    Err(error) => {
+                        commit.clear_changes();
+                        data["retry_error"] = json!(error);
+                    }
+                }
+            }
+        }
+        commit.replace_record(selected, request, data)?;
+        let fingerprint = configuration_hash(&(method, &command, version(selected)));
+        commit
+            .finish(&fingerprint, json!({"id":root.record.id}))
+            .map(|_| ())
+    }
+
     fn observe_native_workflow_reconciliation(&self, selected: &ResourceSnapshot) -> Result<()> {
         let mut request = restored(self, selected)?;
         let instance = text(&request.data, "instance_id")?;
@@ -815,7 +893,19 @@ impl Engine {
             revision: 1,
         };
         match result {
-            Ok(ReconciliationFact::Pending) => Ok(()),
+            Ok(ReconciliationFact::Pending) => self.finish_unresolved_reconciliation(
+                &ResourceSnapshot {
+                    resource: selected.resource.clone(),
+                    revision: guard.revision,
+                    value: Some(request.to_storage()),
+                },
+                &request,
+                Some(&observed),
+                &err(
+                    "needs_reconciliation",
+                    "尚无外部回执，外部条件恢复后可再次重试原步骤",
+                ),
+            ),
             Ok(fact) => {
                 let current = ResourceSnapshot {
                     resource: selected.resource.clone(),
@@ -1152,6 +1242,16 @@ impl Engine {
                         .legacy_unapplied_pr_preflight(&effect, context)?
                         .ok_or_else(|| {
                             err("revision_conflict", "旧预检的未写入证明已变化，请重新核对")
+                        })?;
+                    commit.witness(proof.versions().iter().cloned())?;
+                }
+                if error.code == DELIVERY_PARENT_REF_NOT_APPLIED
+                    && let PlatformAction::Delivery(action) = &plan.action
+                {
+                    let proof = self
+                        .unapplied_delivery_parent_ref(&effect, action)?
+                        .ok_or_else(|| {
+                            err("revision_conflict", "父分支的核对结果已变化，请重新检查")
                         })?;
                     commit.witness(proof.versions().iter().cloned())?;
                 }
@@ -1530,7 +1630,19 @@ impl Engine {
             self.reopen_native_ancestors(&mut commit, root)?;
         }
         let mut data = request.data.clone();
-        data["status"] = json!("completed");
+        if request.data["retry_requested"] == true
+            && request.data["actor"]["kind"] == "human"
+            && next.status == StepExecutionStatus::Failed
+            && next
+                .failure
+                .as_ref()
+                .is_some_and(WorkflowFailure::automatic_retry_safe)
+        {
+            data["status"] = json!("retry_ready");
+            data["retry_step_revision"] = json!(resources.step.revision + 1);
+        } else {
+            data["status"] = json!("completed");
+        }
         data["observation_id"] = json!(observed.resource.id);
         commit.replace_record(request_snapshot, request.clone(), data)?;
         let fingerprint =
