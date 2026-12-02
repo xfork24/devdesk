@@ -798,7 +798,7 @@ impl RuntimeWorkers {
             }
             error
         };
-        let receipt = created.map_err(&recover_docker)?;
+        let receipt = created.map_err(recover_docker)?;
         if cancelled.is_some_and(|flag| flag.load(std::sync::atomic::Ordering::Acquire)) {
             sandbox.stop(&r.execution.operation_id)?;
             return Err(err("cancelled", "启动已停止，未发送轮次输入").technical_not_applied());

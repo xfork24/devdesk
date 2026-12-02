@@ -800,20 +800,14 @@ mod role_discussion_instance_loading {
         w.install_software_domain();
         let pid = create(&w, "Role discussion");
         read_project(&w, &pid);
-        let page = w
+        let pinned = default_configured_agent_id("analyst");
+        let result = w
             .dispatch(
-                "query.configurations",
-                json!({"local":true,"project_id":pid,"kind":"agent","include_history":true,"limit":100}),
+                "query.configuration_records",
+                json!({"project_id":pid,"refs":[pinned]}),
             )
             .unwrap();
-        let agent = page["records"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .find(|r| r["type"] == "agent")
-            .unwrap()
-            .clone();
-        let pinned = agent["id"].as_str().unwrap();
+        let agent = &result["records"][0];
         let instance = w
             .dispatch(
                 "agent.instance.create",
@@ -856,7 +850,7 @@ mod role_discussion_instance_loading {
         find(instance["id"].as_str().unwrap());
         // Both revisions stay queryable so instances pinned to the old one
         // still resolve their composition.
-        find(pinned);
+        find(&pinned);
         find(revised["id"].as_str().unwrap());
         assert_eq!(
             find(instance["id"].as_str().unwrap())["data"]["agent_revision_id"],

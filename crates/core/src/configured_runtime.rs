@@ -366,7 +366,7 @@ pub fn task_input(
                         "source_ref": "Copy the exact input_sources.<input>.evidence_source_ref value into this source_ref field.",
                         "value_digest": "Copy input_sources.<input>.value_digest as supplied.",
                         "locator": "Copy a relevant exact locator from input_sources.<input>.location_guidance. Use root_locator for a whole-input check and a section locator for a specific Markdown section. Calculate any other range on the decoded frozen input and check it against line_count or character_count. Lines are 1-based inclusive. Characters are 0-based with exclusive end.",
-                        "machine_assertions": "Cite only inputs the assertion evaluates. The checker runs the assertion on the whole frozen value of every input you cite, regardless of its locator. For example, cite the plan for a Task DAG assertion, and use separate semantic checks to cite the PRD or design.",
+                        "machine_assertions": "Cite only inputs the assertion evaluates. The checker runs the assertion on the whole frozen value of every input you cite, regardless of its locator. For a graph assertion, cite the input containing the graph and use separate semantic checks for related documents.",
                         "quote": EVIDENCE_QUOTE_INSTRUCTIONS
                     },
                     "approve": "true exactly when all declared checks pass"

@@ -394,6 +394,11 @@ def run(origin, action, args):
         for ref in (feature, task):
             for step in definitions[ref]["steps"]:
                 if step["executor"]["type"] == "agent":
+                    if ref == feature and step["key"] == "plan_review":
+                        assert not step.get("access", {}).get("workspace_input")
+                        assert step.get("harness_permission_ref") is None
+                        assert step.get("sandbox_permission_ref") is None
+                        continue
                     writable = ref == task and step["key"] in ("tests", "implementation")
                     assert step["harness_permission_ref"] == (full_access if writable else read_only)
                     assert step["sandbox_permission_ref"] == (

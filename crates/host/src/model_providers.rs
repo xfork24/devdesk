@@ -359,7 +359,7 @@ mod tests {
             assert!(w.dispatch("models.list", params).is_err());
         }
         let models = w
-            .dispatch("models.list", json!({"model_provider":"minimax-cn"}))
+            .dispatch("models.list", json!({"model_provider":"openai"}))
             .unwrap();
         assert_eq!(models["inference_verified"], false);
         assert_eq!(models["source"], "pinned_catalog");
@@ -371,7 +371,7 @@ mod tests {
         };
         let model=create("model.create",json!({"provider":"ollama","model":"fixture-local","context_window":32768,"max_output_tokens":4096})).unwrap();
         assert!(create("capability.create",json!({"name":"rejected","scope":"global","model_ref":model["id"],"harness_ref":DEFAULT_HARNESS_ID,"tools":[DEFAULT_NATIVE_TOOL_ID],"skills":[],"data":{}})).is_err());
-        create("capability.create",json!({"name":"accepted","scope":"global","model_ref":model["id"],"harness_ref":"builtin-harness-dsh-multi-provider:2","tools":[DEFAULT_NATIVE_TOOL_ID],"skills":[],"data":{}})).unwrap();
+        create("capability.create",json!({"name":"accepted","scope":"global","model_ref":model["id"],"harness_ref":"builtin-harness-dsh-multi-provider:2","tools":[DEFAULT_DSH_NATIVE_TOOL_ID],"skills":[],"data":{}})).unwrap();
         assert!(
             w.dispatch("query.runtime_installations", json!({}))
                 .unwrap()["installations"]

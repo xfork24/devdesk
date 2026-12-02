@@ -528,6 +528,7 @@ mod tests {
         let defaults = w
             .dispatch("query.configuration_defaults", json!({"project_id":a}))
             .unwrap();
+        let role_count = defaults["role_agent_bindings"].as_object().unwrap().len();
         let engine = w.project_engine(Some(&a)).unwrap();
         let project = engine.store.snapshot().unwrap().projects[0].clone();
         let saved=w.dispatch("project.configuration.update",json!({"command_id":id(),"project_id":a,"target":a,"expected_revision":project.revision,"payload":{"workflow_ref":defaults["workflow_ref"],"standard_ref":null,"role_agent_bindings":defaults["role_agent_bindings"],"test_configuration":crate::test_runtime::fixture_test_configuration()}})).unwrap();
@@ -660,7 +661,7 @@ mod tests {
                 json!({"local":true,"project_id":b,"kind":"role","limit":100}),
             )
             .unwrap();
-        assert_eq!(second["total"], 12);
+        assert_eq!(second["total"], role_count);
         assert_eq!(
             w.dispatch("configuration.templates.reset", reset_command(&w))
                 .unwrap()["changed"],
@@ -672,7 +673,7 @@ mod tests {
         read_project(&w, &a);
         assert_eq!(
             w.dispatch("query.roles", json!({"limit":100})).unwrap()["total"],
-            12
+            role_count
         );
         assert_eq!(
             w.dispatch("query.project_configuration", json!({"project_id":a}))
@@ -699,8 +700,12 @@ mod tests {
         let base_role = default_role_id("analyst");
         let role = write(&w, "role.revise", Some(&base_role),
             json!({"name":"Historical role","data":{"instructions":"Pinned instructions","visibility":{"kind":"global"}}}), None).unwrap();
-        let agent = write(&w, "agent.revise", Some("software-development.agent-gpt-6-2-sol-analyst:4"),
-            json!({"name":"Historical agent","role_ref":role["id"],"capability_ref":"software-development.capability-analyst-gpt-6-2-sol-codex:3","data":{}}), None).unwrap();
+        let source = default_configured_agent_id("analyst");
+        let catalog = w
+            .dispatch("query.configuration_records", json!({"refs":[source]}))
+            .unwrap();
+        let agent = write(&w, "agent.revise", Some(&source),
+            json!({"name":"Historical agent","role_ref":role["id"],"capability_ref":catalog["records"][0]["capability_ref"],"data":{}}), None).unwrap();
         let engine = w.project_engine(Some(&project)).unwrap();
         w.sync_configuration(&engine).unwrap();
         let agent_ref = agent["id"].as_str().unwrap();

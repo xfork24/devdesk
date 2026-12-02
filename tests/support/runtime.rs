@@ -319,9 +319,9 @@ pub fn bind_default_permissions(e: &Engine) {
         )
         .unwrap();
     }
+    install_software_domain(e);
     e.ensure_default_permissions(&devdesk_adapters::permission_profiles::permission_contract)
         .unwrap();
-    install_software_domain(e);
 }
 
 /// Explicit session-resource port fixture. It never discovers Docker or credentials.
@@ -416,11 +416,11 @@ impl ports::SessionResources for ResourceFixture<'_> {
     }
     fn model_profile_digest(
         &self,
-        _: HarnessProvider,
-        _: &ModelConnection,
-        _: &str,
+        provider: HarnessProvider,
+        connection: &ModelConnection,
+        model: &str,
     ) -> Result<String> {
-        Ok("a".repeat(64))
+        devdesk_adapters::model_providers::model_profile_digest(provider, connection, model)
     }
     fn runtime_digest(&self, a: &Definition, b: &RuntimeBinding) -> Result<String> {
         devdesk_adapters::runtime_digest(a, b)

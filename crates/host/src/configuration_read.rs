@@ -600,12 +600,15 @@ mod tests {
         w.install_software_domain();
         let project = create(&w, "thin configuration");
         let index = w.dispatch("query.configuration_index", json!({})).unwrap();
+        let rows = index["records"].as_array().unwrap();
+        let index_bytes = serde_json::to_vec(&index).unwrap().len();
+        assert!(!rows.is_empty());
         assert!(
-            serde_json::to_vec(&index).unwrap().len() < 110 * 1024,
-            "index bytes {}",
-            index.to_string().len()
+            index_bytes < 1024 * rows.len(),
+            "index bytes {index_bytes} for {} rows",
+            rows.len()
         );
-        for row in index["records"].as_array().unwrap() {
+        for row in rows {
             assert!(row["data"]["instructions"].is_null());
             assert!(row["data"]["steps"].is_null());
             assert!(row["data"]["installations"].is_null());

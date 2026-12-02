@@ -730,21 +730,6 @@ mod tests {
             .as_str()
             .unwrap()
             .to_owned();
-        let apply = |profile: &str, expected: u64| {
-            let s = w.global.snapshot().unwrap();
-            let mut changes = vec![
-                json!({"target":permission_target(&s,PermissionTargetKind::Harness,DEFAULT_HARNESS_ID).unwrap(),"permission_revision_id":profile,"expected_revision":expected}),
-            ];
-            if false {
-                changes.push(json!({"target":permission_target(&s,PermissionTargetKind::Sandbox,DEFAULT_PERMISSION_SANDBOX).unwrap(),"permission_revision_id":"builtin-permission-sandbox-full-access:2","expected_revision":0}));
-            }
-            w.dispatch(
-                "permission.bindings.apply",
-                json!({"command_id":id(),"payload":{"bindings":changes}}),
-            )
-            .unwrap()
-        };
-        apply("builtin-permission-harness-full-access:2", 1);
         let data = json!(
             w.global
                 .snapshot()
@@ -761,10 +746,23 @@ mod tests {
             .configuration(data["capability_ref"].as_str().unwrap())
             .unwrap()
             .clone();
-        let mut refs = capability_source.refs.clone();
-        refs.insert("tools".into(), json!([DEFAULT_NATIVE_TOOL_ID]));
+        let harness = capability_source.refs["harness_ref"].as_str().unwrap();
+        let target = permission_target(&sources, PermissionTargetKind::Harness, harness).unwrap();
+        let apply = |profile: &str| {
+            let current = w.global.snapshot().unwrap();
+            let revision = active_permission_binding(&current, &target)
+                .unwrap()
+                .version;
+            w.dispatch(
+                "permission.bindings.apply",
+                json!({"command_id":id(),"payload":{"bindings":[{"target":target,
+                    "permission_revision_id":profile,"expected_revision":revision}]}}),
+            )
+            .unwrap()
+        };
+        apply("builtin-permission-harness-full-access:2");
         let mut payload = json!({"command_id":id(),"payload":{"name":"Native permission fixture","scope":"global","data":capability_source.data}});
-        for (key, value) in &refs {
+        for (key, value) in &capability_source.refs {
             payload["payload"][key] = value.clone();
         }
         let capability = w.dispatch("capability.create", payload).unwrap();
@@ -799,10 +797,13 @@ mod tests {
             .runtime_binding
             .clone()
             .unwrap();
-        apply("builtin-permission-harness-read-only:2", 2);
+        apply("builtin-permission-harness-read-only:2");
         let params = json!({"project_id":project,"command_id":id(),"target":original,"expected_revision":1,"payload":{"input":"Use the new permissions","client_message_id":"one-message"}});
         let sent = w.dispatch("conversation.send", params.clone()).unwrap();
-        assert_ne!(sent["effective_session_id"], original);
+        let successor = sent["effective_session_id"]
+            .as_str()
+            .expect("permission change must create a successor");
+        assert_ne!(successor, original);
         assert_eq!(
             w.dispatch("conversation.send", params.clone()).unwrap(),
             sent
@@ -828,7 +829,7 @@ mod tests {
         let next = snapshot
             .sessions
             .iter()
-            .find(|s| s.id == sent["effective_session_id"].as_str().unwrap())
+            .find(|s| s.id == successor)
             .unwrap();
         let b = next.runtime_binding.as_ref().unwrap();
         let same = json!({"project_id":project,"command_id":id(),"target":next.id,"expected_revision":next.revision,"payload":params["payload"]});
