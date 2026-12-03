@@ -167,7 +167,12 @@ impl WorkflowCommit<'_> {
                 .checked_add(document.steps.len())
                 .ok_or_else(|| err("resource_exhausted", "子流程展开计数溢出"))?;
             require(count <= WORKFLOW_STEP_LIMIT, "实际流程树展开超过步骤上限")?;
-            for child_step in &mut document.steps {
+            let child_roles: Vec<Option<Id>> = document
+                .steps
+                .iter()
+                .map(|child_step| document.role(child_step).map(str::to_owned))
+                .collect();
+            for (child_step, role) in document.steps.iter_mut().zip(child_roles) {
                 if let Some(lock) = plan
                     .permission_locks
                     .get(&format!("{}:{}", effective.id, child_step.key))
@@ -176,13 +181,12 @@ impl WorkflowCommit<'_> {
                         profile_pair_workspace_access(&lock.harness.profile, &lock.sandbox.profile);
                     child_step.access.writable_paths = write;
                     child_step.access.read_only_paths = read;
-                    child_step.access.tool_refs = lock
-                        .harness
-                        .profile
-                        .policy
-                        .tool_refs
-                        .clone()
-                        .unwrap_or_default();
+                    let integration = role
+                        .as_deref()
+                        .and_then(|role_id| bindings.get(role_id))
+                        .and_then(|agent_id| plan.integration_locks.get(agent_id));
+                    child_step.access.tool_refs =
+                        crate::configured_workflows::effective_step_tool_refs(lock, integration);
                 }
             }
             for (name, port) in &document.inputs {

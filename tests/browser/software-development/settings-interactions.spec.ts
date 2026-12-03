@@ -451,7 +451,7 @@ test("角色讨论使用 Role 与 Agent 定义并直接选择开始讨论", asyn
   await page.getByLabel("讨论范围", { exact: true }).selectOption("global");
   const role = page.getByLabel("讨论角色", { exact: true });
   await role.selectOption("software-development.role-analyst");
-  const agentId = "software-development.agent-analyst-zcode-glm-5-3-flash:2";
+  const agentId = "software-development.agent-analyst-zcode-glm-5-3-flash:3";
   const agent = page.getByLabel("Agent", { exact: true });
   await agent.selectOption(agentId);
   await expect(agent).toHaveValue(agentId);

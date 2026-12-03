@@ -540,6 +540,7 @@ impl ports::Harness for RecordingAgent {
             task.task["supplemental_input"]
                 .as_str()
                 .is_some_and(|text| text.contains("\"kind\":\"platform_material\""))
+                || task.task["rework_instructions"].is_object()
         }) {
             let mut reads = self.agent_reads.lock().unwrap();
             if reads.is_empty() {
@@ -1244,7 +1245,7 @@ fn unsealed_workspace_at_clock(case: PendingWorkspace, clock: &std::sync::atomic
                 "control_version":view["runtime"]["control_version"],
                 "input":"只将 tests/pending.mjs 声明为可执行接口，保留已写文件及原门禁"}),
         )];
-        command(&e,"orchestration.open",outer["id"].as_str(),json!({"role_ref":"software-development.role-project-manager:2","agent_ref":"software-development.agent-gpt-6-2-sol-project-manager:7"})).unwrap();
+        command(&e,"orchestration.open",outer["id"].as_str(),json!({"role_ref":"software-development.role-project-manager:2","agent_ref":"software-development.agent-gpt-6-2-sol-project-manager:8"})).unwrap();
         command(
             &e,
             "workflow.driver.select",
@@ -1403,7 +1404,7 @@ fn unsealed_workspace_at_clock(case: PendingWorkspace, clock: &std::sync::atomic
             "workflow.execution.reconcile".into(),
             json!({"instance_id":run["id"],"step":"writer","execution_id":timed_step["id"],"expected_revision":view["record"]["revision"],"expected_step_revision":waiting["step_revision"],"plan_revision_id":view["runtime"]["active_plan_revision_id"],"control_version":view["runtime"]["control_version"],"reason":"核对原始拒绝时间并恢复原执行，不申请 Human 判定"}),
         )];
-        command(&e,"orchestration.open",outer["id"].as_str(),json!({"role_ref":"software-development.role-project-manager:2","agent_ref":"software-development.agent-gpt-6-2-sol-project-manager:7"})).unwrap();
+        command(&e,"orchestration.open",outer["id"].as_str(),json!({"role_ref":"software-development.role-project-manager:2","agent_ref":"software-development.agent-gpt-6-2-sol-project-manager:8"})).unwrap();
         command(
             &e,
             "workflow.driver.select",
@@ -2386,7 +2387,7 @@ fn automatic_review_blocks_rejection_and_advances_after_rework_without_confirmat
         &engine,
         &role,
         &agent,
-        json!({"confirmation":"automatic","spec_refs":[spec["id"]],"outputs":{"report":{"delivery_ref":"software-development.delivery-review:4","content_checks":true}},"completion":{"op":"equals","source":{"step":"study","port":"report","pointer":"/approve"},"value":true}}),
+        json!({"confirmation":"automatic","spec_refs":[spec["id"]],"outputs":{"report":{"delivery_ref":"software-development.delivery-review:5","content_checks":true}},"completion":{"op":"equals","source":{"step":"study","port":"report","pointer":"/approve"},"value":true}}),
     );
     drive(&engine, 12);
     let rejected = instance(&engine, &run["id"]);
@@ -2446,7 +2447,7 @@ fn dynamic_spec_rejection_cannot_be_confirmed_and_rework_keeps_the_original_repo
         &engine,
         &role,
         &agent,
-        json!({"spec_refs":[spec["id"]],"outputs":{"report":{"delivery_ref":"software-development.delivery-review:4","content_checks":true}},"completion":{"op":"equals","source":{"step":"study","port":"report","pointer":"/approve"},"value":true},"confirmation":"human"}),
+        json!({"spec_refs":[spec["id"]],"outputs":{"report":{"delivery_ref":"software-development.delivery-review:5","content_checks":true}},"completion":{"op":"equals","source":{"step":"study","port":"report","pointer":"/approve"},"value":true},"confirmation":"human"}),
     );
     drive(&engine, 12);
     let before = instance(&engine, &run["id"]);
@@ -3897,7 +3898,7 @@ fn platform_material_forwarding_case(mode: &str) {
         ..Default::default()
     });
     e.harness = relay.clone();
-    command(&e,"orchestration.open",Some(root),json!({"role_ref":"software-development.role-project-manager:2","agent_ref":"software-development.agent-gpt-6-2-sol-project-manager:7"})).unwrap();
+    command(&e,"orchestration.open",Some(root),json!({"role_ref":"software-development.role-project-manager:2","agent_ref":"software-development.agent-gpt-6-2-sol-project-manager:8"})).unwrap();
     command(
         &e,
         "workflow.driver.select",
@@ -4165,7 +4166,7 @@ fn manager_input_decisions_are_current_and_only_exact_approved_content_can_be_re
             format!("人类决定：先修复环境再重跑，不放行失败结果。引用原报告：{value}");
         let mut arguments = json!({"instance_id":root,"plan_revision_id":view["runtime"]["active_plan_revision_id"],"expected_revision":view["record"]["revision"],"control_version":view["runtime"]["control_version"],"expected_step_revision":waiting["step_revision"],"execution_id":waiting["execution_id"],"step":"repair","input":approved_input});
         let pending = command(&e,"workflow.decision.request",Some(&root),json!({"operation":"workflow.step.input","reason":"请确认原样转交此报告","arguments":arguments,"interaction":{"title":"转交原失败报告","background":"步骤等待原报告","requested_action":"确认确切补充输入","completed_work":"已核对需转交的报告正文","review_summary":"本次只请求转交，未宣称验收通过","materials":[],"evidence":[{"instance_id":root,"execution_id":waiting["execution_id"],"label":"等待输入的执行","purpose":"核对确切问题和补充输入范围"}]}})).unwrap();
-        command(&e,"orchestration.open",Some(&root),json!({"role_ref":"software-development.role-project-manager:2","agent_ref":"software-development.agent-gpt-6-2-sol-project-manager:7"})).unwrap();
+        command(&e,"orchestration.open",Some(&root),json!({"role_ref":"software-development.role-project-manager:2","agent_ref":"software-development.agent-gpt-6-2-sol-project-manager:8"})).unwrap();
         let manager = e
             .query("query.orchestration", &json!({"root_instance_id":root}), 4)
             .unwrap();
@@ -4794,7 +4795,7 @@ fn invalid_child_dispatch_is_rejected_without_blocking_independent_work() {
     let engine = engine(dir.path());
     let child = publish(
         &engine,
-        json!({"schema_version":6,"stages":[{"key":"work","name":"检查"}],"inputs":{"material":{"delivery_ref":"software-development.delivery-prd:5"}},"steps":[{"key":"finish","name":"完成","stage":"work","executor":{"type":"control"}}]}),
+        json!({"schema_version":6,"stages":[{"key":"work","name":"检查"}],"inputs":{"material":{"delivery_ref":"software-development.delivery-prd:6"}},"steps":[{"key":"finish","name":"完成","stage":"work","executor":{"type":"control"}}]}),
     );
     let parent = publish(
         &engine,
@@ -7488,7 +7489,7 @@ fn manager_notice_requires_exhaustion_and_is_deduplicated() {
             ..Default::default()
         });
         e.harness = manager.clone();
-        command(&e,"orchestration.open",Some(id),json!({"role_ref":"software-development.role-project-manager:2","agent_ref":"software-development.agent-gpt-6-2-sol-project-manager:7"})).unwrap();
+        command(&e,"orchestration.open",Some(id),json!({"role_ref":"software-development.role-project-manager:2","agent_ref":"software-development.agent-gpt-6-2-sol-project-manager:8"})).unwrap();
         command(
             &e,
             "workflow.driver.select",
@@ -7551,7 +7552,7 @@ fn manager_review_can_recover_an_agents_unverified_human_input() {
     );
     drive(&e, 8);
     let root = run["id"].as_str().unwrap();
-    command(&e,"orchestration.open",Some(root),json!({"role_ref":"software-development.role-project-manager:2","agent_ref":"software-development.agent-gpt-6-2-sol-project-manager:7"})).unwrap();
+    command(&e,"orchestration.open",Some(root),json!({"role_ref":"software-development.role-project-manager:2","agent_ref":"software-development.agent-gpt-6-2-sol-project-manager:8"})).unwrap();
     command(
         &e,
         "workflow.driver.select",
@@ -7621,7 +7622,7 @@ fn manager_omission_reawakens_once_and_review_needs_rework_before_exception() {
     let (role, agent) = research_agent(&e);
     let run = rejection_plan(&e, &role, &agent, 1, false);
     let root = run["id"].as_str().unwrap();
-    command(&e,"orchestration.open",Some(root),json!({"role_ref":"software-development.role-project-manager:2","agent_ref":"software-development.agent-gpt-6-2-sol-project-manager:7"})).unwrap();
+    command(&e,"orchestration.open",Some(root),json!({"role_ref":"software-development.role-project-manager:2","agent_ref":"software-development.agent-gpt-6-2-sol-project-manager:8"})).unwrap();
     command(
         &e,
         "workflow.driver.select",
@@ -7802,15 +7803,45 @@ fn manager_recovery_counts_started_attempts_across_replacements_and_restart() {
     assert_eq!(exhausted["recovery"]["status"], "exhausted");
     assert_eq!(exhausted["recovery"]["human_required"], true);
     assert_eq!(harness.calls.lock().unwrap().len(), 4);
-    assert!(
-        command(
-            &reopened,
-            "workflow.step.retry",
-            Some(id),
-            json!({"step":"study"})
-        )
-        .is_err()
+    // Autonomous manager is blocked once started retry attempts reach retry_limit across restart.
+    let (_, manager) = open_autonomous_manager(&mut reopened, id);
+    let inspected = reopened
+        .query("workflow.inspect", &json!({"id":id}), 4)
+        .unwrap();
+    let study_step = inspected["steps"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|s| s["step"] == "study")
+        .unwrap();
+    let reply = run_manager_call(
+        &mut reopened,
+        &manager,
+        "workflow.step.retry",
+        json!({
+            "instance_id": id,
+            "plan_revision_id": inspected["runtime"]["active_plan_revision_id"],
+            "expected_revision": inspected["record"]["revision"],
+            "expected_step_revision": study_step["step_revision"],
+            "control_version": inspected["runtime"]["control_version"],
+            "step": "study",
+            "execution_id": study_step["execution"]["id"],
+            "reason": "自动重试验证"
+        }),
     );
+    assert!(!reply.success);
+    assert!(
+        json!(reply).to_string().contains("retry_budget_exhausted"),
+        "expected retry_budget_exhausted: {reply:?}"
+    );
+    // Direct human retry must still succeed past the exhausted automatic budget.
+    command(
+        &reopened,
+        "workflow.step.retry",
+        Some(id),
+        json!({"step":"study"}),
+    )
+    .unwrap();
 }
 
 struct RejectedBeforeDispatch {
@@ -8292,7 +8323,7 @@ fn reconciliation_of_a_failed_agent_requires_proof_of_no_business_effect() {
 #[test]
 fn rust_hands_an_unknown_worker_failure_to_the_manager_before_human_escalation() {
     const MANAGER_ROLE: &str = "software-development.role-project-manager:2";
-    const MANAGER_AGENT: &str = "software-development.agent-gpt-6-2-sol-project-manager:7";
+    const MANAGER_AGENT: &str = "software-development.agent-gpt-6-2-sol-project-manager:8";
     let dir = tempfile::tempdir().unwrap();
     let mut e = engine(dir.path());
     e.harness = Arc::new(RecordingAgent {
@@ -8648,6 +8679,59 @@ fn selected_rework(engine: &Engine, run: &Value, target: &str) -> Value {
         .unwrap();
     json!({"policy":"repair","target":target,"review_instance_id":run["id"],"review_execution_id":review["id"],"report_output_id":review["outputs"]["report"],"producer_output_id":author["outputs"]["doc"],"checkpoint_ref":checkpoint.id,"assessment":"上游确认有效；责任文档缺少实际浏览器观察，只重做依赖链并保留无关分支","acceptance_requirements":"实际执行 M-001 至 M-004 浏览器观察，关联当前候选、测试及封存证据"})
 }
+fn open_autonomous_manager(engine: &mut Engine, root_id: &str) -> (String, Arc<RecordingAgent>) {
+    let manager = Arc::new(RecordingAgent::default());
+    engine.harness = manager.clone();
+    let opened = command(
+        engine,
+        "orchestration.open",
+        Some(root_id),
+        json!({
+            "role_ref": "software-development.role-project-manager:2",
+            "agent_ref": default_configured_agent_id("project-manager")
+        }),
+    )
+    .unwrap();
+    command(
+        engine,
+        "workflow.driver.select",
+        Some(root_id),
+        json!({"mode":"agent"}),
+    )
+    .unwrap();
+    (opened["id"].as_str().unwrap().to_owned(), manager)
+}
+
+fn run_manager_call(
+    engine: &mut Engine,
+    manager: &Arc<RecordingAgent>,
+    method: &str,
+    args: Value,
+) -> ToolReceipt {
+    let previous_harness = engine.harness.clone();
+    engine.harness = manager.clone();
+    let before = manager.native_replies.lock().unwrap().len();
+    manager
+        .native_steps
+        .lock()
+        .unwrap()
+        .push((method.to_owned(), args));
+    for _ in 0..16 {
+        engine.drive_controllers().unwrap();
+        drive(engine, 1);
+        if manager.native_replies.lock().unwrap().len() > before {
+            break;
+        }
+    }
+    engine.harness = previous_harness;
+    let replies = manager.native_replies.lock().unwrap();
+    assert!(
+        replies.len() > before,
+        "manager did not emit a reply for {method}"
+    );
+    replies[before].1.clone()
+}
+
 #[test]
 fn policy_rework_shares_limits_preserves_checkpoint_and_replays_once() {
     for limit in [0, 1, 3] {
@@ -8658,6 +8742,7 @@ fn policy_rework_shares_limits_preserves_checkpoint_and_replays_once() {
         enqueue_rejection(&recorder);
         let (role, agent) = research_agent(&engine);
         let run = rejection_plan(&engine, &role, &agent, limit, false);
+        let root_id = run["id"].as_str().unwrap().to_owned();
         let original = instance(&engine, &run["id"]);
         let anchor = original["steps"][0].clone();
         let unrelated = original["steps"][3].clone();
@@ -8672,37 +8757,113 @@ fn policy_rework_shares_limits_preserves_checkpoint_and_replays_once() {
             let params = json!({"instance_id":run["id"],"plan_revision_id":current["active_plan_revision_id"],"rework":selection});
             let mut preview = engine.query("workflow.rework.preview", &params, 4).unwrap();
             let state = engine.store.snapshot().unwrap();
-            let row = state.configuration(run["id"].as_str().unwrap()).unwrap();
+            let row = state.configuration(&root_id).unwrap();
             let mut c = Command {
                 command_id: id(),
-                target: run["id"].as_str().map(str::to_owned),
+                target: Some(root_id.clone()),
                 expected_revision: Some(row.revision),
                 payload: json!({"plan_revision_id":current["active_plan_revision_id"],"step":"author","execution_id":current["steps"][1]["id"],"rework":selection,"preview_hash":preview["preview_hash"],"reason":"补齐真实浏览器证据"}),
             };
             if round == 2 {
-                assert_eq!(
-                    engine
-                        .execute("workflow.step.rework", c.clone())
-                        .unwrap_err()
-                        .code,
-                    "duplicate_repair_action"
+                // Autonomous manager cannot repeat the exact same repair action on the same review basis.
+                let (_, dup_manager) = open_autonomous_manager(&mut engine, &root_id);
+                let inspected = engine
+                    .query("workflow.inspect", &json!({"id":root_id}), 4)
+                    .unwrap();
+                let author_step = inspected["steps"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .find(|s| s["step"] == "author")
+                    .unwrap();
+                let dup = run_manager_call(
+                    &mut engine,
+                    &dup_manager,
+                    "workflow.step.rework",
+                    json!({
+                        "instance_id": root_id,
+                        "plan_revision_id": current["active_plan_revision_id"],
+                        "expected_revision": inspected["record"]["revision"],
+                        "expected_step_revision": author_step["step_revision"],
+                        "control_version": current["control_version"],
+                        "step": "author",
+                        "execution_id": current["steps"][1]["id"],
+                        "rework": selection,
+                        "preview_hash": preview["preview_hash"],
+                        "reason": "补齐真实浏览器证据"
+                    }),
                 );
+                assert!(!dup.success);
+                assert!(
+                    json!(dup).to_string().contains("duplicate_repair_action"),
+                    "expected duplicate_repair_action: {dup:?}"
+                );
+                engine.harness = recorder.clone();
                 assert_eq!(preview["repair_history"][0]["record"]["phase"], "review");
                 assert!(preview["repair_history"][0]["started"].is_number());
                 selection["assessment"] = json!("不同的浏览器故障诊断：针对启动入口补齐原始证据");
                 let mut params = params;
                 params["rework"] = selection.clone();
                 preview = engine.query("workflow.rework.preview", &params, 4).unwrap();
+                let latest = engine
+                    .store
+                    .snapshot()
+                    .unwrap()
+                    .configuration(&root_id)
+                    .unwrap()
+                    .revision;
                 c.command_id = id();
+                c.expected_revision = Some(latest);
                 c.payload["rework"] = selection;
                 c.payload["preview_hash"] = preview["preview_hash"].clone();
             }
-            let result = engine.execute("workflow.step.rework", c.clone());
             if round == limit {
-                assert_eq!(result.unwrap_err().code, "rework_budget_exhausted");
+                // Autonomous manager is blocked once automatic rework budget reaches limit.
+                let (_, manager) = open_autonomous_manager(&mut engine, &root_id);
+                let inspected = engine
+                    .query("workflow.inspect", &json!({"id":root_id}), 4)
+                    .unwrap();
+                let author_step = inspected["steps"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .find(|s| s["step"] == "author")
+                    .unwrap();
+                let reply = run_manager_call(
+                    &mut engine,
+                    &manager,
+                    "workflow.step.rework",
+                    json!({
+                        "instance_id": root_id,
+                        "plan_revision_id": current["active_plan_revision_id"],
+                        "expected_revision": inspected["record"]["revision"],
+                        "expected_step_revision": author_step["step_revision"],
+                        "control_version": current["control_version"],
+                        "step": "author",
+                        "execution_id": current["steps"][1]["id"],
+                        "rework": c.payload["rework"],
+                        "preview_hash": c.payload["preview_hash"],
+                        "reason": "补齐真实浏览器证据"
+                    }),
+                );
+                assert!(!reply.success);
+                assert!(
+                    json!(reply).to_string().contains("rework_budget_exhausted"),
+                    "expected rework_budget_exhausted: {reply:?}"
+                );
+                // Direct human rework must still succeed past the exhausted automatic budget.
+                let latest = engine
+                    .store
+                    .snapshot()
+                    .unwrap()
+                    .configuration(&root_id)
+                    .unwrap()
+                    .revision;
+                c.expected_revision = Some(latest);
+                engine.execute("workflow.step.rework", c).unwrap();
                 break;
             }
-            let result = result.unwrap();
+            let result = engine.execute("workflow.step.rework", c.clone()).unwrap();
             assert_eq!(engine.execute("workflow.step.rework", c).unwrap(), result);
             let next = instance(&engine, &run["id"]);
             assert_eq!(next["steps"][0], anchor);
@@ -8714,7 +8875,7 @@ fn policy_rework_shares_limits_preserves_checkpoint_and_replays_once() {
         let view = engine
             .query("workflow.inspect", &json!({"id":run["id"]}), 4)
             .unwrap();
-        assert_eq!(view["rework_budgets"][0]["used"], limit);
+        assert_eq!(view["rework_budgets"][0]["used"], limit + 1);
         assert_eq!(view["rework_budgets"][0]["remaining"], 0);
         assert_eq!(
             engine
@@ -8725,7 +8886,7 @@ fn policy_rework_shares_limits_preserves_checkpoint_and_replays_once() {
                 .iter()
                 .filter(|r| r.r#type == "workflow_rework_consumption")
                 .count(),
-            limit as usize
+            (limit + 1) as usize
         );
     }
 }
@@ -9048,15 +9209,15 @@ fn actual_defaults_compile_the_streamlined_suite_and_freeze_project_tests() {
     let defaults = e.configuration_defaults(None).unwrap();
     assert_eq!(
         defaults["workflow_ref"],
-        "software-development.workflow-feature-development:8"
+        "software-development.workflow-feature-development:10"
     );
     assert_eq!(
         defaults["task_workflow_ref"],
-        "software-development.workflow-task-development:7"
+        "software-development.workflow-task-development:8"
     );
     assert_eq!(
         defaults["standard_ref"],
-        "software-development.standard-engineering-delivery:8"
+        "software-development.standard-engineering-delivery:10"
     );
     let state = e.store.snapshot().unwrap();
     let bindings = serde_json::from_value(defaults["role_agent_bindings"].clone()).unwrap();
@@ -9093,6 +9254,24 @@ fn actual_defaults_compile_the_streamlined_suite_and_freeze_project_tests() {
             assert_eq!(design_review.access.read_only_paths, ["."]);
             assert!(design_review.access.writable_paths.is_empty());
             assert_eq!(design_review.confirmation, ConfirmationPolicy::Human);
+            let planning = plan
+                .document
+                .steps
+                .iter()
+                .find(|step| step.key == "planning")
+                .unwrap();
+            assert_eq!(
+                plan.document.role(planning),
+                Some("software-development.role-architect:2")
+            );
+            assert!(
+                !plan
+                    .document
+                    .steps
+                    .iter()
+                    .any(|step| plan.document.role(step)
+                        == Some("software-development.role-project-manager:2"))
+            );
             let review = plan
                 .document
                 .steps
@@ -9205,7 +9384,7 @@ fn actual_defaults_compile_the_streamlined_suite_and_freeze_project_tests() {
         .unwrap();
     assert!(
         matches!(&tasks.executor,StepExecutor::Workflow{workflow_ref,foreach:Some(collection),..}
-        if workflow_ref=="software-development.workflow-task-development:7" && collection.max_concurrency==4)
+        if workflow_ref=="software-development.workflow-task-development:8" && collection.max_concurrency==4)
     );
     assert_eq!(
         tasks.inputs.get("requirements"),
@@ -9288,7 +9467,7 @@ fn actual_defaults_compile_the_streamlined_suite_and_freeze_project_tests() {
 #[test]
 fn stale_target_refresh_preserves_source_evidence_and_has_a_durable_source_budget() {
     let dir = tempfile::tempdir().unwrap();
-    let e = engine(dir.path());
+    let mut e = engine(dir.path());
     let defaults = e.configuration_defaults(None).unwrap();
     let project = command(
         &e,
@@ -9341,7 +9520,7 @@ fn stale_target_refresh_preserves_source_evidence_and_has_a_durable_source_budge
         .id
         .clone();
     let source = "a".repeat(40);
-    for round in 0..4 {
+    for round in 0..6 {
         e.store
             .seed_fixture_state(None, &mut |state| {
                 let row = state
@@ -9377,17 +9556,55 @@ fn stale_target_refresh_preserves_source_evidence_and_has_a_durable_source_budge
                 Ok(Value::Null)
             })
             .unwrap();
-        let result = command(
+        if round == 5 {
+            // Autonomous manager must be blocked once automatic refresh budget (5) is exhausted.
+            let (_, manager) = open_autonomous_manager(&mut e, &root_id);
+            let inspected = e
+                .query("workflow.inspect", &json!({"id":root_id,"limit":32}), 4)
+                .unwrap();
+            let merge = inspected["steps"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|s| s["step"] == "merge")
+                .unwrap();
+            let reply = run_manager_call(
+                &mut e,
+                &manager,
+                "workflow.step.retry",
+                json!({
+                    "instance_id": root_id,
+                    "plan_revision_id": inspected["runtime"]["active_plan_revision_id"],
+                    "expected_revision": inspected["record"]["revision"],
+                    "expected_step_revision": merge["step_revision"],
+                    "control_version": inspected["runtime"]["control_version"],
+                    "step": "merge",
+                    "execution_id": merge["execution"]["id"],
+                    "reason": "Refresh only the tested target chain"
+                }),
+            );
+            assert!(!reply.success);
+            assert!(
+                json!(reply).to_string().contains("额度"),
+                "expected budget error: {reply:?}"
+            );
+            // Direct human retry must still succeed past the exhausted automatic budget.
+            command(
+                &e,
+                "workflow.step.retry",
+                Some(&root_id),
+                json!({"step":"merge","reason":"人工确认刷新目标分支"}),
+            )
+            .unwrap();
+            break;
+        }
+        command(
             &e,
             "workflow.step.retry",
             Some(&root_id),
             json!({"step":"merge","reason":"Refresh only the tested target chain"}),
-        );
-        if round == 3 {
-            assert!(result.unwrap_err().message.contains("额度"));
-            break;
-        }
-        result.unwrap();
+        )
+        .unwrap();
         let after: ConfiguredWorkflowInstance = e
             .store
             .snapshot()
@@ -9432,7 +9649,7 @@ fn stale_target_refresh_preserves_source_evidence_and_has_a_durable_source_budge
             .find(|r| r.r#type == "workflow_delivery_refresh_budget")
             .unwrap()
             .data["used"],
-        3
+        6
     );
 }
 
@@ -10119,7 +10336,7 @@ fn human_source_publication_rework_preserves_prior_results_and_the_frozen_commit
                 "plan_revision_id":view["runtime"]["active_plan_revision_id"],"control_version":view["runtime"]["control_version"]}),
         )];
         if attempt == 0 {
-            command(&e, "orchestration.open", Some(&root), json!({"role_ref":"software-development.role-project-manager:2","agent_ref":"software-development.agent-gpt-6-2-sol-project-manager:7"})).unwrap();
+            command(&e, "orchestration.open", Some(&root), json!({"role_ref":"software-development.role-project-manager:2","agent_ref":"software-development.agent-gpt-6-2-sol-project-manager:8"})).unwrap();
             command(
                 &e,
                 "workflow.driver.select",
@@ -11253,4 +11470,475 @@ fn uncertain_effects_and_real_dispatch_errors_are_not_retried_as_contention() {
         assert!(saved.data["error"]["location"].is_object());
         assert!(!e.workflow_intent_drivable(&pending).unwrap());
     }
+}
+
+#[test]
+fn rework_agent_automatically_gets_outputs_read_and_reads_previous_output_and_review_report() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut e = engine(dir.path());
+    let recorder = Arc::new(RecordingAgent::default());
+    e.harness = recorder.clone();
+    // Create an agent whose Capability does NOT declare builtin-tool-workflow-outputs-read:3.
+    let (role, agent) = research_agent(&e);
+    let cap_id = agent["capability_ref"].as_str().unwrap();
+    let cap_tools = e
+        .store
+        .snapshot()
+        .unwrap()
+        .configuration(cap_id)
+        .unwrap()
+        .refs["tools"]
+        .clone();
+    assert!(
+        !cap_tools
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|t| t == "builtin-tool-workflow-outputs-read:3")
+    );
+
+    let rejected_doc = "v1-design-original-body-sentinel-98231";
+    let review_evidence = "review-report-full-evidence-sentinel-44109";
+    recorder.responses.lock().unwrap().extend([
+        json!({"status":"completed","summary":"v1 draft","outputs":{"doc":{"content":rejected_doc,"candidate":"actual-candidate"}}}),
+        json!({"status":"completed","summary":"rejected v1","outputs":{"report":{"approve":false,"summary":"缺少关键异常与边界","checks":[{"key":"content","passed":false,"evidence":review_evidence}]}}}),
+    ]);
+
+    let run = rejection_plan(&e, &role, &agent, 5, false);
+    let current = instance(&e, &run["id"]);
+    let steps = current["steps"].as_array().unwrap();
+    let author = steps.iter().find(|s| s["step"] == "author").unwrap();
+    let review = steps.iter().find(|s| s["step"] == "review").unwrap();
+    let producer_output_id = author["outputs"]["doc"].as_str().unwrap().to_owned();
+    let review_output_id = review["outputs"]["report"].as_str().unwrap().to_owned();
+    let unrelated_output_id = id();
+
+    let mut selection = selected_rework(&e, &run, "producer_step");
+    selection["assessment"] = json!("简要根因：设计缺少关键异常与边界");
+    selection["acceptance_requirements"] = json!("请结合原文与评审报告补齐关键异常与边界");
+    let params = json!({"instance_id":run["id"],"plan_revision_id":current["active_plan_revision_id"],"rework":selection});
+    let preview = e.query("workflow.rework.preview", &params, 4).unwrap();
+    let row = e
+        .store
+        .snapshot()
+        .unwrap()
+        .configuration(run["id"].as_str().unwrap())
+        .unwrap()
+        .clone();
+    e.execute(
+        "workflow.step.rework",
+        Command {
+            command_id: id(),
+            target: run["id"].as_str().map(str::to_owned),
+            expected_revision: Some(row.revision),
+            payload: json!({
+                "plan_revision_id": current["active_plan_revision_id"],
+                "step": "author",
+                "execution_id": author["id"],
+                "rework": selection,
+                "preview_hash": preview["preview_hash"],
+                "reason": "触发返工，由返工 Agent 自主读取两份原文并增量修订"
+            }),
+        },
+    )
+    .unwrap();
+
+    // Queue the rework agent to call workflow.outputs.read on:
+    // 1) both producer_output_id and review_output_id (must succeed!)
+    // 2) an unrelated output_id (must be rejected!)
+    recorder.agent_reads.lock().unwrap().extend([
+        json!({"instance_id":run["id"],"ids":[producer_output_id.clone(),review_output_id.clone()],"max_bytes":65536}),
+        json!({"instance_id":run["id"],"ids":[unrelated_output_id.clone()],"max_bytes":65536}),
+    ]);
+    recorder.responses.lock().unwrap().extend([
+        json!({"status":"completed","summary":"v2 incremental revision","outputs":{"doc":{"content":"v2-revised-from-originals"}}}),
+        json!({"status":"completed","summary":"approved v2","outputs":{"report":{"approve":true,"summary":"passed","checks":[{"key":"content","passed":true,"evidence":"ok"}]}}}),
+    ]);
+    drive(&e, 24);
+
+    // 1. Inspect the rework turn prompt: neither document body is inlined, but rework_instructions + tool_refs + strict JSON rule are present.
+    let calls = recorder.calls.lock().unwrap();
+    let rework_task: Value = serde_json::from_str(&calls[2].turn.input).unwrap();
+    assert!(!calls[2].turn.input.contains(rejected_doc));
+    assert!(!calls[2].turn.input.contains(review_evidence));
+    assert!(
+        rework_task["authorization"]["tool_refs"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|t| t == "builtin-tool-workflow-outputs-read:3"),
+        "expected universal workflow.outputs.read in authorization.tool_refs: {}",
+        rework_task["authorization"]
+    );
+    assert_eq!(
+        rework_task["rework_instructions"]["mandatory_read_before_edit"],
+        json!(true)
+    );
+    assert_eq!(
+        rework_task["rework_instructions"]["read_tool"],
+        json!("workflow.outputs.read")
+    );
+    assert_eq!(
+        rework_task["rework_instructions"]["previous_output_ids"],
+        json!([producer_output_id])
+    );
+    assert_eq!(
+        rework_task["rework_instructions"]["review_report_output_id"],
+        json!(review_output_id)
+    );
+    assert!(
+        rework_task["output_contract"]["instructions"]
+            .as_str()
+            .unwrap()
+            .contains("STRICT OUTPUT FORMAT")
+    );
+
+    // 2. Verify actual platform tool replies recorded by RecordingAgent:
+    let receipts = recorder.native_replies.lock().unwrap();
+    let reads = receipts
+        .iter()
+        .filter(|(manager, _)| !*manager)
+        .map(|(_, r)| r)
+        .collect::<Vec<_>>();
+    assert_eq!(reads.len(), 2, "expected 2 tool replies: {reads:?}");
+    assert!(
+        reads[0].success,
+        "read of producer+review failed: {:?}",
+        reads[0]
+    );
+    let read_outputs = reads[0].structured_content.as_ref().unwrap()["outputs"]
+        .as_array()
+        .unwrap();
+    assert_eq!(read_outputs.len(), 2);
+    assert_eq!(
+        read_outputs[0]["data"]["value"]["content"],
+        json!(rejected_doc)
+    );
+    assert_eq!(
+        read_outputs[1]["data"]["value"]["checks"][0]["evidence"],
+        json!(review_evidence)
+    );
+    assert!(
+        !reads[1].success,
+        "reading unrelated output must be rejected: {:?}",
+        reads[1]
+    );
+}
+
+#[test]
+fn human_instructed_manager_can_rework_after_automatic_budget_exhausted() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut e = engine(dir.path());
+    let recorder = Arc::new(RecordingAgent::default());
+    e.harness = recorder.clone();
+    enqueue_rejection(&recorder);
+    let (role, agent) = research_agent(&e);
+    // max_reworks = 0: autonomous controller cannot rework even once, while human-instructed controller can.
+    let run = rejection_plan(&e, &role, &agent, 0, false);
+    let root = run["id"].as_str().unwrap().to_owned();
+    let current = instance(&e, &run["id"]);
+    let steps = current["steps"].as_array().unwrap();
+    let author = steps.iter().find(|s| s["step"] == "author").unwrap();
+    let selection = selected_rework(&e, &run, "producer_step");
+    let preview = e
+        .query(
+            "workflow.rework.preview",
+            &json!({"instance_id":root,"plan_revision_id":current["active_plan_revision_id"],"rework":selection}),
+            4,
+        )
+        .unwrap();
+    let inspected = e.query("workflow.inspect", &json!({"id":root}), 4).unwrap();
+    let author_step = inspected["steps"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|s| s["step"] == "author")
+        .unwrap();
+    let rework_args = json!({
+        "instance_id": root,
+        "plan_revision_id": current["active_plan_revision_id"],
+        "expected_revision": inspected["record"]["revision"],
+        "expected_step_revision": author_step["step_revision"],
+        "control_version": current["control_version"],
+        "step": "author",
+        "execution_id": author["id"],
+        "rework": selection,
+        "preview_hash": preview["preview_hash"],
+        "reason": "经理按要求执行返工"
+    });
+
+    // 1. Open Project Manager controller in autonomous mode (no user message in turn 1).
+    let manager_harness = Arc::new(RecordingAgent {
+        native_steps: Mutex::new(vec![("workflow.step.rework".into(), rework_args.clone())]),
+        ..Default::default()
+    });
+    e.harness = manager_harness.clone();
+    let opened = command(
+        &e,
+        "orchestration.open",
+        Some(&root),
+        json!({
+            "role_ref": "software-development.role-project-manager:2",
+            "agent_ref": default_configured_agent_id("project-manager")
+        }),
+    )
+    .unwrap();
+    command(
+        &e,
+        "workflow.driver.select",
+        Some(&root),
+        json!({"mode":"agent"}),
+    )
+    .unwrap();
+    for _ in 0..8 {
+        e.drive_controllers().unwrap();
+        drive(&e, 1);
+        if !manager_harness.native_replies.lock().unwrap().is_empty() {
+            break;
+        }
+    }
+    {
+        let replies = manager_harness.native_replies.lock().unwrap();
+        assert_eq!(replies.len(), 1);
+        assert!(
+            !replies[0].1.success,
+            "autonomous manager must be blocked by rework_budget_exhausted: {:?}",
+            replies[0]
+        );
+        assert!(
+            json!(replies[0].1)
+                .to_string()
+                .contains("rework_budget_exhausted"),
+            "expected rework_budget_exhausted: {:?}",
+            replies[0]
+        );
+    }
+
+    // 2. Human sends explicit instruction to Project Manager via orchestration.input.
+    manager_harness
+        .native_steps
+        .lock()
+        .unwrap()
+        .push(("workflow.step.rework".into(), rework_args));
+    command(
+        &e,
+        "orchestration.input",
+        opened["id"].as_str(),
+        json!({"epoch":1,"input":"请立即执行返工，不受自动返工额度限制"}),
+    )
+    .unwrap();
+    for _ in 0..10 {
+        e.drive_controllers().unwrap();
+        drive(&e, 1);
+        if manager_harness.native_replies.lock().unwrap().len() >= 2 {
+            break;
+        }
+    }
+    let replies = manager_harness.native_replies.lock().unwrap();
+    assert_eq!(replies.len(), 2, "expected 2 manager replies: {replies:?}");
+    assert!(
+        replies[1].1.success,
+        "human-instructed manager must succeed past automatic rework budget: {:?}",
+        replies[1]
+    );
+    let view = e.query("workflow.inspect", &json!({"id":root}), 4).unwrap();
+    assert_eq!(view["rework_budgets"][0]["used"], 1);
+    assert_eq!(view["rework_budgets"][0]["remaining"], 0);
+
+    // 3. After re-running and getting rejected again, direct human UI-style rework
+    // (without policy selection object) must also succeed past the exhausted budget.
+    e.harness = recorder.clone();
+    enqueue_rejection(&recorder);
+    drive(&e, 12);
+    let before_direct = instance(&e, &run["id"]);
+    let prev_author_id = before_direct["steps"][1]["id"].as_str().unwrap().to_owned();
+    command(
+        &e,
+        "workflow.step.rework",
+        Some(&root),
+        json!({"step":"author","reason":"用户直接在页面点击从此步骤返工"}),
+    )
+    .unwrap();
+    let after_direct = instance(&e, &run["id"]);
+    assert_ne!(after_direct["steps"][1]["id"], prev_author_id);
+    assert_eq!(after_direct["steps"][1]["status"], "queued");
+    let view = e.query("workflow.inspect", &json!({"id":root}), 4).unwrap();
+    assert_eq!(view["rework_budgets"][0]["used"], 2);
+    assert_eq!(view["rework_budgets"][0]["remaining"], 0);
+}
+
+#[test]
+fn human_driven_technical_retry_bypasses_automatic_retry_budget() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut e = engine(dir.path());
+    let recorder = Arc::new(RecordingAgent::default());
+    e.harness = recorder.clone();
+    recorder.responses.lock().unwrap().push(json!({
+        "status": "needs_manager",
+        "summary": "需要人工或经理决策后重试",
+        "outputs": {},
+        "recovery": {
+            "diagnosis": "环境依赖变更，首次执行失败",
+            "attempted_actions": ["检查冻结输入与本地环境"]
+        }
+    }));
+    let (role, agent) = research_agent(&e);
+    let workflow = publish(
+        &e,
+        json!({
+            "schema_version": 6,
+            "stages": [{"key": "work", "name": "执行"}],
+            "steps": [{
+                "key": "author",
+                "name": "编写文档",
+                "stage": "work",
+                "executor": {"type": "agent", "role_ref": role["id"]},
+                "task_instructions": "编写文档",
+                "budget": {
+                    "max_turns": 4,
+                    "timeout_seconds": 300,
+                    "retry_limit": 0,
+                    "time_limits": {"version": 1, "wall_seconds": 3600, "human_wait_seconds": 600}
+                },
+                "outputs": {"doc": {"delivery_ref": "fixture-delivery-object:1"}}
+            }]
+        }),
+    );
+    let project = command(
+        &e,
+        "project.create",
+        None,
+        json!({"title": "重试额度区分来源"}),
+    )
+    .unwrap();
+    let run = command(
+        &e,
+        "workflow.start",
+        project["id"].as_str(),
+        json!({"workflow_ref": workflow["id"], "role_agent_bindings": {role["id"].as_str().unwrap(): agent["id"]}}),
+    )
+    .unwrap();
+    let root = run["id"].as_str().unwrap().to_owned();
+    drive(&e, 8);
+    let failed = instance(&e, &run["id"]);
+    assert_eq!(failed["steps"][0]["status"], "failed");
+    assert_eq!(failed["steps"][0]["failure"]["code"], "needs_manager");
+
+    let build_retry_args = |e: &Engine| {
+        let inspected = e
+            .query("workflow.inspect", &json!({"id": root}), 4)
+            .unwrap();
+        let step_view = &inspected["steps"][0];
+        json!({
+            "instance_id": root,
+            "plan_revision_id": inspected["runtime"]["active_plan_revision_id"],
+            "expected_revision": inspected["record"]["revision"],
+            "expected_step_revision": step_view["step_revision"],
+            "control_version": inspected["runtime"]["control_version"],
+            "step": "author",
+            "execution_id": step_view["execution"]["id"],
+            "reason": "更换排查路径后重新执行"
+        })
+    };
+
+    // 1. Autonomous PM is blocked by retry_budget_exhausted (retry_limit = 0).
+    let retry_args = build_retry_args(&e);
+    let manager_harness = Arc::new(RecordingAgent {
+        native_steps: Mutex::new(vec![("workflow.step.retry".into(), retry_args.clone())]),
+        ..Default::default()
+    });
+    e.harness = manager_harness.clone();
+    let opened = command(
+        &e,
+        "orchestration.open",
+        Some(&root),
+        json!({
+            "role_ref": "software-development.role-project-manager:2",
+            "agent_ref": default_configured_agent_id("project-manager")
+        }),
+    )
+    .unwrap();
+    command(
+        &e,
+        "workflow.driver.select",
+        Some(&root),
+        json!({"mode": "agent"}),
+    )
+    .unwrap();
+    for _ in 0..8 {
+        e.drive_controllers().unwrap();
+        drive(&e, 1);
+        if !manager_harness.native_replies.lock().unwrap().is_empty() {
+            break;
+        }
+    }
+    {
+        let replies = manager_harness.native_replies.lock().unwrap();
+        assert_eq!(replies.len(), 1);
+        assert!(!replies[0].1.success);
+        assert!(
+            json!(replies[0].1)
+                .to_string()
+                .contains("retry_budget_exhausted"),
+            "expected retry_budget_exhausted: {:?}",
+            replies[0]
+        );
+    }
+
+    // 2. Human instructs PM via orchestration.input -> retry succeeds past retry_limit = 0.
+    let retry_args_2 = build_retry_args(&e);
+    manager_harness
+        .native_steps
+        .lock()
+        .unwrap()
+        .push(("workflow.step.retry".into(), retry_args_2));
+    command(
+        &e,
+        "orchestration.input",
+        opened["id"].as_str(),
+        json!({"epoch": 1, "input": "我已修好环境，请立即重试该步骤"}),
+    )
+    .unwrap();
+    for _ in 0..10 {
+        e.drive_controllers().unwrap();
+        drive(&e, 1);
+        if manager_harness.native_replies.lock().unwrap().len() >= 2 {
+            break;
+        }
+    }
+    {
+        let replies = manager_harness.native_replies.lock().unwrap();
+        assert_eq!(replies.len(), 2, "expected 2 manager replies: {replies:?}");
+        assert!(
+            replies[1].1.success,
+            "human-instructed manager retry must succeed: {:?}",
+            replies[1]
+        );
+    }
+
+    // 3. Even if that retry fails again, direct Human workflow.step.retry also succeeds.
+    e.harness = recorder.clone();
+    recorder.responses.lock().unwrap().push(json!({
+        "status": "needs_manager",
+        "summary": "再次失败",
+        "outputs": {},
+        "recovery": {
+            "diagnosis": "第二次人工排查",
+            "attempted_actions": ["复查修改后的环境"]
+        }
+    }));
+    drive(&e, 8);
+    let failed_again = instance(&e, &run["id"]);
+    assert_eq!(failed_again["steps"][0]["status"], "failed");
+    let prev_exec = failed_again["steps"][0]["id"].as_str().unwrap().to_owned();
+    command(
+        &e,
+        "workflow.step.retry",
+        Some(&root),
+        json!({"step": "author", "execution_id": prev_exec, "reason": "人工直接点击技术重试"}),
+    )
+    .unwrap();
+    let retried = instance(&e, &run["id"]);
+    assert_ne!(retried["steps"][0]["id"], prev_exec);
+    assert_eq!(retried["steps"][0]["status"], "queued");
 }

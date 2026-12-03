@@ -169,7 +169,7 @@ def bound_model(binding, agent_ref):
 def mixed_harness_evidence():
     expected = {
         context["root"]: {"requirements": "pi", "requirements_review": "dsh", "design": "opencode",
-                          "design_review": "dsh", "planning": "codex", "plan_review": "dsh", "review": "zcode"},
+                          "design_review": "dsh", "planning": "opencode", "plan_review": "dsh", "review": "zcode"},
         next(identity for identity in views if identity != context["root"]):
             {"tests": "dsh", "implementation": "mcode", "review": "dsh"},
     }

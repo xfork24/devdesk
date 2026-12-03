@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "bundle_version": "ecommerce-outbound-1",
+  "bundle_version": "ecommerce-outbound-2",
   "usage_index": "usage-index.json",
   "defaults": "defaults.json",
   "types": {
@@ -10,7 +10,7 @@
       "roles/ecommerce-outbound.role-qc-inspector-v1.json",
       "roles/ecommerce-outbound.role-logistics-planner-v1.json",
       "roles/ecommerce-outbound.role-exception-handler-v1.json",
-      "roles/ecommerce-outbound.role-outbound-manager-v1.json"
+      "roles/ecommerce-outbound.role-outbound-manager-v2.json"
     ],
     "skill": [
       "skills/ecommerce-outbound.skill-order-review-v1.json",
@@ -19,7 +19,7 @@
       "skills/ecommerce-outbound.skill-quality-check-v1.json",
       "skills/ecommerce-outbound.skill-carrier-selection-v1.json",
       "skills/ecommerce-outbound.skill-exception-handling-v1.json",
-      "skills/ecommerce-outbound.skill-workflow-coordination-v1.json"
+      "skills/ecommerce-outbound.skill-workflow-coordination-v2.json"
     ],
     "spec": [
       "specs/ecommerce-outbound.spec-order-input-v1.json",
@@ -43,12 +43,12 @@
       "specs/ecommerce-outbound.spec-delivery-receipt-v1.json"
     ],
     "standard": [
-      "standards/ecommerce-outbound.standard-outbound-fulfillment-v2.json"
+      "standards/ecommerce-outbound.standard-outbound-fulfillment-v3.json"
     ],
     "workflow": [
-      "workflows/ecommerce-outbound.workflow-order-placement-v1.json",
-      "workflows/ecommerce-outbound.workflow-warehouse-operations-v2.json",
-      "workflows/ecommerce-outbound.workflow-logistics-delivery-v2.json"
+      "workflows/ecommerce-outbound.workflow-order-placement-v2.json",
+      "workflows/ecommerce-outbound.workflow-warehouse-operations-v3.json",
+      "workflows/ecommerce-outbound.workflow-logistics-delivery-v3.json"
     ],
     "delivery_type": [
       "deliveries/ecommerce-outbound.delivery-order-input-v1.json",
@@ -72,20 +72,20 @@
       "deliveries/ecommerce-outbound.delivery-delivery-receipt-v1.json"
     ],
     "capability": [
-      "capabilities/ecommerce-outbound.capability-order-reviewer-v1.json",
-      "capabilities/ecommerce-outbound.capability-warehouse-planner-v1.json",
-      "capabilities/ecommerce-outbound.capability-qc-inspector-v1.json",
-      "capabilities/ecommerce-outbound.capability-logistics-planner-v1.json",
-      "capabilities/ecommerce-outbound.capability-exception-handler-v1.json",
-      "capabilities/ecommerce-outbound.capability-outbound-manager-v2.json"
+      "capabilities/ecommerce-outbound.capability-order-reviewer-v2.json",
+      "capabilities/ecommerce-outbound.capability-warehouse-planner-v2.json",
+      "capabilities/ecommerce-outbound.capability-qc-inspector-v2.json",
+      "capabilities/ecommerce-outbound.capability-logistics-planner-v2.json",
+      "capabilities/ecommerce-outbound.capability-exception-handler-v2.json",
+      "capabilities/ecommerce-outbound.capability-outbound-manager-v3.json"
     ],
     "agent": [
-      "agents/ecommerce-outbound.agent-order-reviewer-v1.json",
-      "agents/ecommerce-outbound.agent-warehouse-planner-v1.json",
-      "agents/ecommerce-outbound.agent-qc-inspector-v1.json",
-      "agents/ecommerce-outbound.agent-logistics-planner-v1.json",
-      "agents/ecommerce-outbound.agent-exception-handler-v1.json",
-      "agents/ecommerce-outbound.agent-outbound-manager-v2.json"
+      "agents/ecommerce-outbound.agent-order-reviewer-v2.json",
+      "agents/ecommerce-outbound.agent-warehouse-planner-v2.json",
+      "agents/ecommerce-outbound.agent-qc-inspector-v2.json",
+      "agents/ecommerce-outbound.agent-logistics-planner-v2.json",
+      "agents/ecommerce-outbound.agent-exception-handler-v2.json",
+      "agents/ecommerce-outbound.agent-outbound-manager-v3.json"
     ],
     "model": [],
     "harness": [],

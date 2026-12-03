@@ -309,7 +309,7 @@ impl Default for ExecutionBudget {
             time_limits: None,
             max_turns: 8,
             timeout_seconds: 300,
-            retry_limit: 3,
+            retry_limit: 5,
         }
     }
 }

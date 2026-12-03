@@ -1,0 +1,41 @@
+{
+  "type": "spec",
+  "identity": "software-development.spec-task-plan",
+  "revision": 3,
+  "name": "Task Plan Specification",
+  "scope": "global",
+  "data": {
+    "schema_version": 3,
+    "checks": [
+      {
+        "key": "check-scope-and-version",
+        "name": "范围与版本",
+        "instructions": "核对本次确切输入、职责与版本，提供冻结证据位置。",
+        "evidence_required": true
+      },
+      {
+        "key": "check-content-and-interfaces",
+        "name": "内容与接口",
+        "instructions": "核对任务拆分是否覆盖需求功能与设计边界、结构字段是否完备、关键依赖与验收责任是否清晰；无需逐行核对现有代码或测试实现细节，仅在存在关键缺失或依赖冲突时拒绝。",
+        "evidence_required": true
+      },
+      {
+        "key": "check-evidence-provenance",
+        "name": "真实来源",
+        "instructions": "区分平台回执、原生执行和模型解释，不要求尚未进入的后续步骤产物。",
+        "evidence_required": true
+      },
+      {
+        "key": "check-task-dependency-graph",
+        "name": "依赖图结构",
+        "instructions": "key 唯一、依赖存在、无自依赖、重复边与环。",
+        "evidence_required": true,
+        "assertion": {
+          "type": "task_dag",
+          "pointer": "/tasks"
+        }
+      }
+    ],
+    "body_file": "task-plan.md"
+  }
+}

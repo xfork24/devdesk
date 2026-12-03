@@ -1,0 +1,10 @@
+{
+  "type": "agent",
+  "identity": "ecommerce-outbound.agent-warehouse-planner",
+  "revision": 2,
+  "name": "库房计划员",
+  "scope": "global",
+  "role_ref": "ecommerce-outbound.role-warehouse-planner:1",
+  "capability_ref": "ecommerce-outbound.capability-warehouse-planner:2",
+  "data": {}
+}

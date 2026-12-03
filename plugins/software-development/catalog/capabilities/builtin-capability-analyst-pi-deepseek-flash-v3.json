@@ -1,0 +1,21 @@
+{
+  "type": "capability",
+  "identity": "software-development.capability-analyst-pi-deepseek-flash",
+  "revision": 3,
+  "name": "Requirements Analysis Capability · Pi · DeepSeek Flash",
+  "scope": "global",
+  "harness_ref": "builtin-harness-pi-managed:2",
+  "model_ref": "builtin-model-deepseek-flash:1",
+  "skills": [
+    "software-development.skill-engineering-context:4",
+    "software-development.skill-requirements-analysis:1",
+    "software-development.skill-deliverable-validation:1"
+  ],
+  "tools": [
+    "builtin-tool-pi-native:2"
+  ],
+  "data": {},
+  "spec_refs": [
+    "software-development.spec-stage-prd:5"
+  ]
+}

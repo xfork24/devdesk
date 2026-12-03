@@ -760,7 +760,13 @@ impl devdesk_core::ports::AgentContextReader for Reader {
             let Some(run) = selected.value else {
                 continue;
             };
-            let belongs:bool=conn.query_row("SELECT EXISTS(SELECT 1 FROM governance_records c JOIN sessions s ON s.id=c.definition_id WHERE c.type='configured_session' AND json_extract(c.data,'$.instance_id')=?1 AND coalesce(json_extract(s.runtime_binding,'$.agent_configuration.instance_ref'),json_extract(s.runtime_binding,'$.agent_configuration.agent_instance_id'))=?2)",rusqlite::params![workflow,instance_id],|r|r.get(0)).map_err(storage)?;
+            let belongs: bool = conn
+                .query_row(
+                    "SELECT EXISTS(SELECT 1 FROM governance_records c JOIN sessions s ON s.id=c.definition_id LEFT JOIN governance_records w ON w.type='workflow_instance' AND w.id=json_extract(c.data,'$.instance_id') WHERE c.type='configured_session' AND (json_extract(c.data,'$.instance_id')=?1 OR json_extract(w.data,'$.root_instance_id')=?3) AND coalesce(json_extract(s.runtime_binding,'$.agent_configuration.instance_ref'),json_extract(s.runtime_binding,'$.agent_configuration.agent_instance_id'))=?2)",
+                    rusqlite::params![workflow, instance_id, run["root_instance_id"].as_str()],
+                    |r| r.get(0),
+                )
+                .map_err(storage)?;
             require(belongs, "该 Agent 没有此工作流的历史参与记录")?;
             let ids: Vec<Id> =
                 serde_json::from_value(params.get("ids").cloned().unwrap_or(json!([])))

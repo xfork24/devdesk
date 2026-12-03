@@ -602,7 +602,7 @@ test("Agent 与 Capability 列表全部遵循三段命名，且未修改的旧�
         data: await workbenchCall(
           page,
           "query.configuration_records",
-          { refs: ["software-development.agent-reviewer-dsh-minimax-m3:3"] },
+          { refs: ["software-development.agent-reviewer-dsh-minimax-m3:4"] },
           1,
         ),
       })

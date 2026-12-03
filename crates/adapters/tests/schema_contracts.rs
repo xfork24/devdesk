@@ -81,7 +81,7 @@ fn time_limits_are_opt_in_and_legacy_budget_serialization_stays_exact() {
     round_trip::<ExecutionTimeLimits>("ExecutionTimeLimits", limits);
     assert_eq!(
         serde_json::to_value(ExecutionBudget::default()).unwrap(),
-        legacy
+        json!({"max_turns":8,"timeout_seconds":300,"retry_limit":5})
     );
 }
 

@@ -832,18 +832,36 @@ pub fn compile_workflow_sources(
                     )?;
                     crate::governance::validate_composition(state, &composition, scope)?;
                     let selection = step_permission_selection(state, step)?;
-                    plan.permission_locks.insert(
-                        format!("{}:{}", workflow.id, step.key),
-                        resolve_permission_lock(state, &composition.harness_ref, &selection)?,
-                    );
-                    plan.integration_locks.insert(
-                        agent.id.clone(),
-                        crate::integrations::freeze_integrations(
-                            state,
-                            &composition,
-                            scope.project_id(),
-                        )?,
-                    );
+                    let permission_lock =
+                        resolve_permission_lock(state, &composition.harness_ref, &selection)?;
+                    let mut integration_lock = crate::integrations::freeze_integrations(
+                        state,
+                        &composition,
+                        scope.project_id(),
+                    )?;
+                    if let Some(existing) = plan.integration_locks.get(&agent.id) {
+                        for tool in &existing.platform_tools {
+                            if !integration_lock
+                                .platform_tools
+                                .iter()
+                                .any(|t| t.id == tool.id)
+                            {
+                                integration_lock.platform_tools.push(tool.clone());
+                            }
+                        }
+                    }
+                    if let Some(reader) = workflow_outputs_read_tool(state, scope)
+                        && permission_lock_allows_tool(&permission_lock, reader)
+                        && !integration_lock
+                            .platform_tools
+                            .iter()
+                            .any(|t| t.data["qualified_name"] == "workflow.outputs.read")
+                    {
+                        integration_lock.platform_tools.push(reader.clone());
+                        plan.definitions.insert(reader.id.clone(), reader.clone());
+                    }
+                    plan.permission_locks
+                        .insert(format!("{}:{}", workflow.id, step.key), permission_lock);
                     require(
                         step.required_skill_refs
                             .iter()
@@ -851,12 +869,14 @@ pub fn compile_workflow_sources(
                         format!("{location}: Agent 缺少必需 Skill"),
                     )?;
                     require(
-                        step.access
-                            .tool_refs
-                            .iter()
-                            .all(|id| composition.tools.contains(id)),
+                        step.access.tool_refs.iter().all(|id| {
+                            composition.tools.contains(id)
+                                || integration_lock.platform_tools.iter().any(|t| &t.id == id)
+                        }),
                         format!("{location}: Step Tool 不属于 Agent 能力集合"),
                     )?;
+                    plan.integration_locks
+                        .insert(agent.id.clone(), integration_lock);
                     for id in std::iter::once(&agent.id)
                         .chain(composition.role_ref.iter())
                         .chain(composition.capability_ref.iter())
@@ -1204,7 +1224,13 @@ pub fn compile_workflow_sources(
         &mut plan,
         "",
     )?;
-    for step in &mut plan.document.steps {
+    let step_roles: Vec<Option<Id>> = plan
+        .document
+        .steps
+        .iter()
+        .map(|step| plan.document.role(step).map(str::to_owned))
+        .collect();
+    for (step, role) in plan.document.steps.iter_mut().zip(step_roles) {
         if let Some(lock) = plan
             .permission_locks
             .get(&format!("{}:{}", workflow.id, step.key))
@@ -1213,13 +1239,11 @@ pub fn compile_workflow_sources(
                 profile_pair_workspace_access(&lock.harness.profile, &lock.sandbox.profile);
             step.access.writable_paths = write;
             step.access.read_only_paths = read;
-            step.access.tool_refs = lock
-                .harness
-                .profile
-                .policy
-                .tool_refs
-                .clone()
-                .unwrap_or_default();
+            let integration = role
+                .as_deref()
+                .and_then(|role_id| bindings.and_then(|b| b.get(role_id)))
+                .and_then(|agent_id| plan.integration_locks.get(agent_id));
+            step.access.tool_refs = effective_step_tool_refs(lock, integration);
         }
     }
     for lock in plan.permission_locks.values() {
@@ -1234,4 +1258,75 @@ pub fn compile_workflow_sources(
         }
     }
     Ok(plan)
+}
+
+pub(crate) fn workflow_outputs_read_tool<'a>(
+    state: &'a EngineeringState,
+    scope: &Scope,
+) -> Option<&'a ConfigurationRecord> {
+    state
+        .governance
+        .iter()
+        .filter(|r| {
+            r.r#type == "tool"
+                && r.data["implementation"] == "platform"
+                && r.data["qualified_name"] == "workflow.outputs.read"
+                && crate::configuration::visible(state, r, scope.project_id())
+                && !crate::configuration::retired(state, r)
+                && crate::integrations::enabled(state, r).is_ok()
+        })
+        .max_by_key(|r| r.version)
+}
+
+pub(crate) fn permission_lock_allows_tool(
+    lock: &VersionedPermissionLock,
+    tool: &ConfigurationRecord,
+) -> bool {
+    let qualified_name = tool.data["qualified_name"].as_str().unwrap_or("");
+    if lock
+        .harness
+        .profile
+        .policy
+        .tool_refs
+        .as_ref()
+        .is_some_and(|refs| !refs.iter().any(|id| id == &tool.id))
+    {
+        return false;
+    }
+    [&lock.harness.profile.policy, &lock.sandbox.profile.policy]
+        .into_iter()
+        .all(|policy| match &policy.tools {
+            None | Some(ToolPermission::AllAvailable) => true,
+            Some(ToolPermission::Restricted { allow, deny }) => {
+                !deny.iter().any(|id| id == &tool.id || id == qualified_name)
+                    && (allow.is_empty()
+                        || allow
+                            .iter()
+                            .any(|id| id == &tool.id || id == qualified_name))
+            }
+        })
+}
+
+pub(crate) fn effective_step_tool_refs(
+    lock: &VersionedPermissionLock,
+    integration: Option<&IntegrationLock>,
+) -> Vec<Id> {
+    if let Some(refs) = &lock.harness.profile.policy.tool_refs {
+        return refs.clone();
+    }
+    let Some(integration) = integration else {
+        return Vec::new();
+    };
+    let mut seen = std::collections::BTreeSet::new();
+    let mut refs = Vec::new();
+    for tool in integration
+        .platform_tools
+        .iter()
+        .chain(&integration.domain_tools)
+    {
+        if permission_lock_allows_tool(lock, tool) && seen.insert(tool.id.clone()) {
+            refs.push(tool.id.clone());
+        }
+    }
+    refs
 }

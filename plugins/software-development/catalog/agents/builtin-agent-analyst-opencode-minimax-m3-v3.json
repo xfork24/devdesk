@@ -1,0 +1,10 @@
+{
+  "type": "agent",
+  "identity": "software-development.agent-analyst-opencode-minimax-m3",
+  "revision": 3,
+  "name": "Requirements Analyst · OpenCode · MiniMax M3",
+  "scope": "global",
+  "capability_ref": "software-development.capability-analyst-opencode-minimax-m3:3",
+  "role_ref": "software-development.role-analyst:2",
+  "data": {}
+}

@@ -1,0 +1,10 @@
+{
+  "type": "agent",
+  "identity": "software-development.agent-project-manager-dsh-minimax-m3",
+  "revision": 4,
+  "name": "Project Manager · DSH · MiniMax M3",
+  "scope": "global",
+  "capability_ref": "software-development.capability-project-manager-dsh-minimax-m3:3",
+  "role_ref": "software-development.role-project-manager:2",
+  "data": {}
+}

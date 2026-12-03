@@ -686,7 +686,7 @@ fn dsh_stacks_publish_recommended_models_and_manager_tool_parity() {
             if role == "reviewer" {
                 for skill in [
                     "software-development.skill-code-review:1",
-                    "software-development.skill-independent-review:3",
+                    "software-development.skill-independent-review:4",
                 ] {
                     assert!(
                         composition.skills.iter().any(|id| id == skill),
@@ -698,7 +698,7 @@ fn dsh_stacks_publish_recommended_models_and_manager_tool_parity() {
                 for skill in [
                     "software-development.skill-project-operations:1",
                     "software-development.skill-workflow-coordination:1",
-                    "software-development.skill-workflow-orchestration:6",
+                    "software-development.skill-workflow-orchestration:7",
                 ] {
                     assert!(
                         composition.skills.iter().any(|id| id == skill),
@@ -841,7 +841,12 @@ fn factory_matrix_binds_every_worker_and_root_manager_to_the_exact_model() {
                 "tester",
             ] {
                 let role = format!("software-development.role-{role_slug}:2");
-                let revision = if driver == "dsh" { 3 } else { 2 };
+                let base = if driver == "dsh" { 3 } else { 2 };
+                let revision = match role_slug {
+                    "developer" | "tester" => base,
+                    "architect" => base + 2,
+                    _ => base + 1,
+                };
                 let agent =
                     format!("software-development.agent-{role_slug}-{driver}-{model}:{revision}");
                 let composition = state.resolve_agent(&agent).unwrap();
@@ -1077,9 +1082,9 @@ fn dsh_agents_can_be_bound_to_the_factory_manager_and_worker_roles() {
     let defaults = e.configuration_defaults(Some(project_id)).unwrap();
     let mut bindings = defaults["role_agent_bindings"].clone();
     bindings["software-development.role-project-manager:2"] =
-        json!("software-development.agent-glm-project-manager:14");
+        json!("software-development.agent-glm-project-manager:15");
     bindings["software-development.role-analyst:2"] =
-        json!("software-development.agent-glm-analyst:9");
+        json!("software-development.agent-glm-analyst:10");
     let saved = command(
         &e,
         "project.configuration.update",
@@ -1122,7 +1127,7 @@ fn dsh_workers_compile_custom_workflows_without_platform_tool_grants() {
         "workflow.create",
         None,
         json!({"name":"Dsh worker flow","document":{"schema_version":6,"stages":[{"key":"work","name":"Work","default_role_ref":"software-development.role-analyst:2"}],"steps":[
-            {"key":"draft","name":"Draft","stage":"work","executor":{"type":"agent"},"task_instructions":"Write the document","outputs":{"document":{"delivery_ref":"software-development.delivery-review:4"}}}
+            {"key":"draft","name":"Draft","stage":"work","executor":{"type":"agent"},"task_instructions":"Write the document","outputs":{"document":{"delivery_ref":"software-development.delivery-review:5"}}}
         ]}}),
     )
     .unwrap();
@@ -1133,7 +1138,7 @@ fn dsh_workers_compile_custom_workflows_without_platform_tool_grants() {
     let mut bindings =
         e.configuration_defaults(Some(project_id)).unwrap()["role_agent_bindings"].clone();
     bindings["software-development.role-analyst:2"] =
-        json!("software-development.agent-glm-analyst:9");
+        json!("software-development.agent-glm-analyst:10");
     let saved = command(
         &e,
         "project.configuration.update",
@@ -1147,7 +1152,7 @@ fn dsh_workers_compile_custom_workflows_without_platform_tool_grants() {
     .unwrap();
     assert_eq!(
         saved["data"]["role_agent_bindings"]["software-development.role-analyst:2"],
-        json!("software-development.agent-glm-analyst:9")
+        json!("software-development.agent-glm-analyst:10")
     );
 }
 

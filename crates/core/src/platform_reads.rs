@@ -203,12 +203,16 @@ impl Engine {
                     )
                     && rework.assessment["failed_test_report_id"] == id
             });
+            let review_report = execution.rework.as_ref().filter(|rework| {
+                rework.assessment["report_output_id"].as_str() == Some(id.as_str())
+            });
+            let rework_producer = execution.rework.as_ref().filter(|rework| {
+                rework.outputs.values().any(|o| o == &id)
+                    || rework.assessment["producer_output_id"].as_str() == Some(id.as_str())
+            });
             let authorized = recovery_report.is_some()
-                || (pointer.is_empty()
-                    && execution
-                        .rework
-                        .as_ref()
-                        .is_some_and(|r| r.outputs.values().any(|o| o == &id)))
+                || review_report.is_some()
+                || rework_producer.is_some()
                 || (pointer.is_empty()
                     && execution.rework_workspace.as_ref().is_some_and(|c| {
                         c.output_id == id
@@ -266,6 +270,18 @@ impl Engine {
                         && row.data["execution_id"] == rework.assessment["failed_execution_id"],
                     "恢复报告不属于原独立测试执行",
                 )?;
+            }
+            if let Some(rework) = review_report {
+                require(
+                    row.r#type == "workflow_output"
+                        && rework.assessment["review_execution_id"]
+                            .as_str()
+                            .is_none_or(|exec_id| row.data["execution_id"] == exec_id),
+                    "评审报告不属于原拒绝评审执行",
+                )?;
+            }
+            if rework_producer.is_some() {
+                require(row.r#type == "workflow_output", "返工原产物不是工作流输出")?;
             }
             reads = reads.merge([version(&selected)])?;
             let value = row.data["value"]

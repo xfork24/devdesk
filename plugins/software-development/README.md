@@ -1,6 +1,6 @@
 # 软件开发领域 ZIP
 
-软件开发包 0.6.9 提供 Engineering Standard v8，包含 Feature v8、Task v7、角色、Agent、Skill、Spec、Delivery 和工程工具。项目为通用角色绑定 Agent，通过它的 Capability 选择 Harness 和模型。ZCode 提供 GLM 组合，MCode 提供 MiniMax 组合，DSH、OpenCode 和 Pi 提供 GLM、MiniMax 和 DeepSeek 组合。每个组合都提供 Project Manager Agent，可选作根工作流调度者。 [出厂目录](catalog/manifest.json) · [默认绑定](catalog/defaults.json)
+软件开发包 0.6.11 提供 Engineering Standard v10，包含 Feature v10、Task v8、角色、Agent、Skill、Spec、Delivery 和工程工具。项目为通用角色绑定 Agent，通过它的 Capability 选择 Harness 和模型。ZCode 提供 GLM 组合，MCode 提供 MiniMax 组合，DSH、OpenCode 和 Pi 提供 GLM、MiniMax 和 DeepSeek 组合。每个组合都提供 Project Manager Agent，可选作根工作流调度者。 [出厂目录](catalog/manifest.json) · [默认绑定](catalog/defaults.json)
 
 角色讨论按 Role 选择 Agent，并通过 `query.role_experience` 读取角色经验。
 

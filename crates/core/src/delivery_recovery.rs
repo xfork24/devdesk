@@ -59,7 +59,7 @@ impl Engine {
     ) -> Result<()> {
         let (budget, retries, used, limit) =
             self.source_publication_retry_budget(root, resources)?;
-        if used >= limit {
+        if used >= limit && !commit.is_human_driven(root)? {
             return Err(err(
                 "retry_budget_exhausted",
                 "源分支发布重试额度已用尽，请由人类确认返工",

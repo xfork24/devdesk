@@ -13,9 +13,9 @@ export const ENTITY_TYPES = {
 } as const;
 
 export const WORKFLOW_REFS = {
-  orderPlacement: "ecommerce-outbound.workflow-order-placement:1",
-  warehouseOperations: "ecommerce-outbound.workflow-warehouse-operations:2",
-  logisticsDelivery: "ecommerce-outbound.workflow-logistics-delivery:2",
+  orderPlacement: "ecommerce-outbound.workflow-order-placement:2",
+  warehouseOperations: "ecommerce-outbound.workflow-warehouse-operations:3",
+  logisticsDelivery: "ecommerce-outbound.workflow-logistics-delivery:3",
 } as const;
 
 export const CONTRIBUTIONS = {

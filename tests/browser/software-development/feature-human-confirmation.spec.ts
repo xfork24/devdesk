@@ -189,7 +189,7 @@ test("在工作总览展开分支并选择 Feature，在执行工作台显式启
     type: "project_configuration",
     version: 1,
     data: {
-      workflow_ref: "software-development.workflow-feature-development:8",
+      workflow_ref: "software-development.workflow-feature-development:10",
       orchestration: { mode: "manual" },
     },
   };

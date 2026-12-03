@@ -104,7 +104,7 @@ test("领域忙碌时显示项目名称，勾选强制后可切换、卸载和�
     entity_id: order.id,
     expected_revision: order.revision,
     command_id: crypto.randomUUID(),
-    workflow_ref: "ecommerce-outbound.workflow-order-placement:1",
+    workflow_ref: "ecommerce-outbound.workflow-order-placement:2",
     mode: "manual",
   });
   expect(started.error).toBeUndefined();
@@ -1336,7 +1336,7 @@ test("电商讨论、流程、角色和基础组件都保留店铺与领域目�
   page,
   kernel,
 }) => {
-  const manager = "ecommerce-outbound.agent-outbound-manager:2";
+  const manager = "ecommerce-outbound.agent-outbound-manager:3";
   const active = await kernel.rpc("query.domain.active");
   const created = await kernel.rpc("domain.project.create", {
     epoch: active.result?.epoch,
@@ -1401,7 +1401,7 @@ test("电商讨论、流程、角色和基础组件都保留店铺与领域目�
       await main.getByRole("tab", { name: "Standard", exact: true }).click();
       await expect(
         main.getByRole("combobox", { name: "查看 Standard", exact: true }),
-      ).toHaveValue("ecommerce-outbound.standard-outbound-fulfillment:2");
+      ).toHaveValue("ecommerce-outbound.standard-outbound-fulfillment:3");
     }
     if (name === "角色与代理") {
       await expect(

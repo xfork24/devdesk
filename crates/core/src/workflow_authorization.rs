@@ -381,6 +381,78 @@ impl WorkflowCommit<'_> {
                     && r["data"]["epoch"] == *epoch
             }))
     }
+    pub(crate) fn is_human_driven(&mut self, root: &WorkflowHeaderFacts) -> Result<bool> {
+        if matches!(self.context.actor(), WorkflowActor::Controller { .. })
+            && self.command.payload["decision_ref"].is_string()
+        {
+            self.require_signed_request(root)?;
+            return Ok(true);
+        }
+        self.is_human_driven_in_root(&root.instance.root_instance_id)
+    }
+    pub(crate) fn is_human_driven_in_root(&mut self, root_instance_id: &str) -> Result<bool> {
+        match self.context.actor() {
+            WorkflowActor::Human => Ok(true),
+            WorkflowActor::Controller {
+                controller_id,
+                session_id,
+                turn_id,
+                epoch,
+            } => {
+                let row = one(
+                    self.engine.store.as_ref(),
+                    "controller_turn_input",
+                    &json!([controller_id, epoch, turn_id]).to_string(),
+                )?;
+                self.witness([version(&row)])?;
+                let Some(raw) = row.value.as_ref() else {
+                    return Ok(false);
+                };
+                let payload = &raw["data"]["command"]["payload"];
+                if raw["definition_id"] != *controller_id
+                    || raw["data"]["command"]["target"] != *session_id
+                    || payload["controller_epoch"] != *epoch
+                {
+                    return Ok(false);
+                }
+                let Some(refs) = payload["controller_input_refs"].as_array() else {
+                    return Ok(false);
+                };
+                if refs.is_empty() {
+                    return Ok(false);
+                }
+                require(refs.len() <= 8, "原经理唤醒输入超过预算")?;
+                let mut has_human_message = false;
+                for id in refs {
+                    let row = one(
+                        self.engine.store.as_ref(),
+                        "governance",
+                        id.as_str()
+                            .ok_or_else(|| err("storage", "原用户输入引用无效"))?,
+                    )?;
+                    if let Some(raw) = &row.value {
+                        has_human_message |= raw["type"] == "controller_input"
+                            && raw["definition_id"] == *controller_id
+                            && raw["data"]["input"]
+                                .as_str()
+                                .is_some_and(|text| !text.trim().is_empty());
+                    }
+                    self.witness([version(&row)])?;
+                }
+                let controller = one(self.engine.store.as_ref(), "governance", controller_id)?;
+                self.witness([version(&controller)])?;
+                Ok(has_human_message
+                    && controller.value.as_ref().is_some_and(|r| {
+                        r["data"]["root_instance_id"] == root_instance_id
+                            && r["data"]["session_id"] == *session_id
+                            && r["data"]["epoch"] == *epoch
+                    }))
+            }
+            WorkflowActor::Driver { .. }
+            | WorkflowActor::Segment { .. }
+            | WorkflowActor::Coordinator { .. } => Ok(false),
+        }
+    }
     pub(crate) fn require_signed_request(&mut self, root: &WorkflowHeaderFacts) -> Result<()> {
         let mut arguments = self.command.payload.clone();
         let id = arguments

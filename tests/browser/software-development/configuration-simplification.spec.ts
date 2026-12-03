@@ -884,7 +884,7 @@ test("项目默认调度与 Profile 保存恢复，已配置项目不提示默�
   await expect(defaultNotice).toBeVisible();
   const standard = panel.getByLabel("基础 Standard", { exact: true });
   await expect(standard).toHaveValue(
-    "software-development.standard-engineering-delivery:8",
+    "software-development.standard-engineering-delivery:10",
   );
   const standardHistory = await rpc(page, "query.configuration_index", {
     project_id: project.id,
@@ -893,7 +893,7 @@ test("项目默认调度与 Profile 保存恢复，已配置项目不提示默�
     include_history: true,
   });
   expect(standardHistory.records.map((row: any) => row.id)).toEqual([
-    "software-development.standard-engineering-delivery:8",
+    "software-development.standard-engineering-delivery:10",
   ]);
   await standard.focus();
   await expect(

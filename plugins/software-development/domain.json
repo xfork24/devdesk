@@ -1,8 +1,10 @@
 {
   "id": "software-development",
-  "version": "0.6.9",
+  "version": "0.6.11",
   "requires": {
-    "rpc": ["domain.entity.purge"],
+    "rpc": [
+      "domain.entity.purge"
+    ],
     "extensions": [
       "engineering.git/1",
       "engineering.tests/1"

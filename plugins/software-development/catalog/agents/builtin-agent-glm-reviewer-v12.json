@@ -1,0 +1,10 @@
+{
+  "type": "agent",
+  "identity": "software-development.agent-glm-reviewer",
+  "revision": 12,
+  "name": "Independent Reviewer · DSH · GLM 5.3",
+  "scope": "global",
+  "capability_ref": "software-development.capability-reviewer-glm-dsh:9",
+  "role_ref": "software-development.role-reviewer:2",
+  "data": {}
+}

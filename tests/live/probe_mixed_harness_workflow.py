@@ -21,8 +21,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "plugins/software-d
 from build import REPO, VERSION, build, source
 PROBE_WORKFLOW = "software-development.mixed-harness-scheduling-probe:1"
 PROBE_STANDARD = "software-development.mixed-harness-scheduling-probe-standard:1"
-FEATURE = "software-development.workflow-feature-development:8"
-STANDARD = "software-development.standard-engineering-delivery:8"
+FEATURE = "software-development.workflow-feature-development:10"
+STANDARD = "software-development.standard-engineering-delivery:10"
 
 
 def role(name):

@@ -68,8 +68,11 @@ impl Engine {
             .as_ref()
             .and_then(|v| v["started"].as_u64())
             .unwrap_or(0);
-        if started != 0 && used >= definition.budget.retry_limit {
-            return Err(err("retry_budget_exhausted", "步骤实际重试额度已用尽"));
+        if started != 0
+            && used >= definition.budget.retry_limit
+            && !commit.is_human_driven_in_root(&resources.instance.root_instance_id)?
+        {
+            return Err(err("retry_budget_exhausted", "步骤自动重试额度已用尽"));
         }
         commit.witness([version(&attempts)])?;
         Ok(attempts)
@@ -213,10 +216,12 @@ impl Engine {
             .find(|s| s.key == failed.execution.step)
             .ok_or_else(|| err("storage", "目标刷新步骤合同缺失"))?;
         self.require_logical_retry_budget(commit, failed, definition)?;
-        require(
-            used < definition.budget.retry_limit,
-            "当前源版本的目标刷新额度已耗尽",
-        )?;
+        if !commit.is_human_driven(root)? {
+            require(
+                used < definition.budget.retry_limit,
+                "当前源版本的目标刷新额度已耗尽",
+            )?;
+        }
         let mut row = if budget.value.is_some() {
             crate::platform_facts::restored(self, &budget)?
         } else {
@@ -276,7 +281,10 @@ impl Engine {
                 .is_some_and(WorkflowFailure::automatic_retry_safe)
                 || crate::configured_runtime::can_manually_retry_unpaged_input(execution));
         require(
-            !rework || scope.is_some() || root.instance.plan.document.rework_policies.is_empty(),
+            !rework
+                || scope.is_some()
+                || root.instance.plan.document.rework_policies.is_empty()
+                || matches!(commit.context.actor(), WorkflowActor::Human),
             "此 Workflow 的业务返工需要经理选择方式、评审依据及确切预演",
         )?;
         self.require_execution_time(resources)?;

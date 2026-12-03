@@ -209,7 +209,8 @@ impl Engine {
                     "采用返工策略前需要明确历史额度基准，不能把历史轮次当成零次",
                 )?;
                 let used = budget["used"].as_u64().unwrap();
-                if used >= policy.max_reworks {
+                let human_driven = commit.is_human_driven(root)?;
+                if !human_driven && used >= policy.max_reworks {
                     return Err(err(
                         "rework_budget_exhausted",
                         format!(
@@ -220,7 +221,7 @@ impl Engine {
                 }
                 let mut data = budget.clone();
                 data["used"] = json!(used + 1);
-                data["remaining"] = json!(policy.max_reworks - used - 1);
+                data["remaining"] = json!(policy.max_reworks.saturating_sub(used + 1));
                 data["command_id"] = json!(commit.command.command_id);
                 if selected.value.is_some() {
                     let row = restored(self, &selected)?;
@@ -240,7 +241,7 @@ impl Engine {
                     commit.insert_record(&row)?;
                 }
                 commit.new_record(record("workflow_rework_consumption",selected.resource.id.clone(),member.record.scope.clone(),key.clone(),1,None,
-                    json!({"used":used+1,"limit":policy.max_reworks,"instance_id":member.record.id,"plan_revision_id":member.instance.active_plan_revision_id,"command_id":commit.command.command_id,"rework":commit.command.payload["rework"],"reason":commit.command.payload["reason"]}),true), &format!("rework-consumption:{}",selected.resource.id))?;
+                    json!({"used":used+1,"limit":policy.max_reworks,"human_driven":human_driven,"instance_id":member.record.id,"plan_revision_id":member.instance.active_plan_revision_id,"command_id":commit.command.command_id,"rework":commit.command.payload["rework"],"reason":commit.command.payload["reason"]}),true), &format!("rework-consumption:{}",selected.resource.id))?;
             }
         }
         Ok(())
@@ -580,16 +581,19 @@ impl Engine {
             commit.command.payload["preview_hash"] == preview["preview_hash"],
             "返工预演已过期，请保留原决定并重新预演",
         )?;
+        let human_driven = commit.is_human_driven(root)?;
         let policy_budget = budget_id(&root.instance, &selection.policy);
-        if let Some(budget) = preview["budgets"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .find(|budget| {
-                budget["id"] == policy_budget
-                    && budget["history_baseline_known"] == true
-                    && budget["remaining"] == 0
-            })
+        if !human_driven
+            && let Some(budget) =
+                preview["budgets"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .find(|budget| {
+                        budget["id"] == policy_budget
+                            && budget["history_baseline_known"] == true
+                            && budget["remaining"] == 0
+                    })
         {
             return Err(err(
                 "rework_budget_exhausted",
@@ -609,11 +613,14 @@ impl Engine {
             crate::workflow_repair_attempts::action_digest("", &selection.assessment),
             crate::workflow_repair_attempts::action_digest("", &selection.acceptance_requirements),
         ));
-        if preview["repair_history"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .any(|item| item["started"].is_number() && item["record"]["action_digest"] == digest)
+        if !human_driven
+            && preview["repair_history"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .any(|item| {
+                    item["started"].is_number() && item["record"]["action_digest"] == digest
+                })
         {
             return Err(err(
                 "duplicate_repair_action",

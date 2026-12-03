@@ -2,6 +2,8 @@
 use crate::*;
 use std::collections::{BTreeMap, BTreeSet};
 
+const JSON_ENVELOPE_FORMAT_RULE: &str = "STRICT OUTPUT FORMAT: Your final reply MUST be exactly one valid JSON object starting with '{' and ending with '}', with NO prose before or after it and NO markdown code fences (do not wrap in ```json). Put every required deliverable body as a properly escaped JSON string inside `outputs.<port>` (for example {\"status\":\"completed\",\"summary\":\"...\",\"outputs\":{\"result\":\"...\"}}); never place the deliverable outside JSON or write placeholders like 'see above'. Verify valid JSON syntax before sending.";
+
 /// Decode the single structured result from an assistant message.
 /// Output ports and evidence still go through admission.
 pub(crate) fn agent_output_envelope(assistant: &str) -> Result<Value> {
@@ -498,8 +500,47 @@ pub fn task_input(
             "description":"When status is completed, include every declared required output port. For needs_input or blocked, outputs may be empty.",
             "allOf":[{"if":{"properties":{"status":{"const":"completed"}}},"then":{"properties":{"outputs":{"required":step.outputs.iter().filter(|(_,port)|port.required).map(|(name,_)|name).collect::<Vec<_>>()}}}}],
             "properties":{"status":{"enum":["completed","needs_input","blocked"]},"summary":{"type":"string"},"outputs":{"type":"object","properties":port_schemas,"additionalProperties":false}},
-            "instructions":"Use the supplied input values and provenance. Request missing information only when required by this step. Return one JSON object. Output keys must be declared ports. Values must match their declared delivery schemas. Platform receipts are references, never model-generated evidence."}});
-    if execution.rework.is_none() {
+            "instructions":format!("Use the supplied input values and provenance. Request missing information only when required by this step. Output keys must be declared ports. Values must match their declared delivery schemas. Platform receipts are references, never model-generated evidence. {JSON_ENVELOPE_FORMAT_RULE}")}});
+    if let Some(rework) = &execution.rework {
+        let mut previous_output_ids = Vec::new();
+        let mut seen = BTreeSet::new();
+        if let Some(id) = rework.assessment["producer_output_id"].as_str()
+            && !id.is_empty()
+            && seen.insert(id.to_owned())
+        {
+            previous_output_ids.push(id.to_owned());
+        }
+        for id in rework.outputs.values() {
+            if !id.is_empty() && seen.insert(id.clone()) {
+                previous_output_ids.push(id.clone());
+            }
+        }
+        let review_report_output_id = rework.assessment["report_output_id"]
+            .as_str()
+            .filter(|id| !id.is_empty());
+        let read_tool_call = instance
+            .plan
+            .definitions
+            .values()
+            .find(|record| {
+                record.r#type == "tool"
+                    && record.data["qualified_name"] == "workflow.outputs.read"
+                    && step.access.tool_refs.contains(&record.id)
+            })
+            .and_then(|record| record.decode::<ToolDefinition>().ok())
+            .map(|definition| definition.call_name());
+        if !previous_output_ids.is_empty() || review_report_output_id.is_some() {
+            input["rework_instructions"] = json!({
+                "mandatory_read_before_edit": true,
+                "read_tool": "workflow.outputs.read",
+                "tool_call_name": read_tool_call.unwrap_or_else(|| "devdesk_workflow_outputs_read".into()),
+                "workflow_instance_id": execution.workflow_instance_id,
+                "previous_output_ids": previous_output_ids,
+                "review_report_output_id": review_report_output_id,
+                "instructions": "This is a rework round after review rejection. Neither the previous deliverable body nor the full review report is inlined in this prompt. Before revising or drafting your output, you MUST call the platform tool `workflow.outputs.read` (passing `instance_id` and `ids`, with `max_bytes: 65536`, following `next_offset` until null if paginated) to read the complete text of BOTH `previous_output_ids` (the rejected previous output) AND `review_report_output_id` (the full review report). Extract the concrete issues directly from the original review report, treat the orchestrator's `rework.assessment` and `acceptance_requirements` as concise scope guidance, and revise your previous output incrementally so previously accepted parts are preserved rather than rewritten from scratch. If you cannot read the required original outputs, return `needs_manager` or `blocked` with the exact error instead of guessing."
+            });
+        }
+    } else {
         input.as_object_mut().unwrap().remove("rework");
     }
     if instance.user_request.is_null() {
@@ -536,9 +577,9 @@ pub fn task_input(
         contract["description"] = json!(
             "When completing, include all required output ports. For needs_input, needs_manager or blocked, outputs may be empty."
         );
-        contract["instructions"] = json!(
-            "Use the supplied inputs and provenance. Diagnose technical problems and try safe repairs within the assigned permissions before escalating. If unresolved, return needs_manager with the diagnosis, actions actually attempted and a specific suggested next step in the summary. Use needs_input only for missing business information the human must decide. Preserve frozen requirements and approvals. Return one JSON object whose outputs match declared ports. Never manufacture platform evidence."
-        );
+        contract["instructions"] = json!(format!(
+            "Use the supplied inputs and provenance. Diagnose technical problems and try safe repairs within the assigned permissions before escalating. If unresolved, return needs_manager with the diagnosis, actions actually attempted and a specific suggested next step in the summary. Use needs_input only for missing business information the human must decide. Preserve frozen requirements and approvals. Never manufacture platform evidence. {JSON_ENVELOPE_FORMAT_RULE}"
+        ));
         if execution.runtime_context["repair_protocol"] == 1 {
             contract["properties"]["input_kind"] =
                 json!({"enum":["business_decision","human_fact","platform_material"]});
@@ -556,9 +597,9 @@ pub fn task_input(
                 "if":{"properties":{"status":{"const":"self_repair"}}},
                 "then":{"required":["recovery"],"properties":{"recovery":{"required":["proposed_action"]}}}
             }));
-            contract["instructions"] = json!(
-                "Read runtime_context.repair_history before acting. Investigate and diagnose the issue. When a distinct authorized repair is available, request self_repair with your evidence and concrete proposed_action before rerunning. The kernel admits actual repair turns within the frozen retry_limit and rejects repeated actions on the same frozen input. When no further authorized repair is available, return needs_manager with the diagnosis and actual attempted_actions. For needs_input set input_kind: business_decision for actual scope, acceptance or permission changes, human_fact for a necessary fact only the human has, or platform_material for an existing artifact the manager can transfer. Preserve the frozen task and permissions. Attach platform fact references and never manufacture receipts."
-            );
+            contract["instructions"] = json!(format!(
+                "Read runtime_context.repair_history before acting. Investigate and diagnose the issue. When a distinct authorized repair is available, request self_repair with your evidence and concrete proposed_action before rerunning. The kernel admits actual repair turns within the frozen retry_limit and rejects repeated actions on the same frozen input. When no further authorized repair is available, return needs_manager with the diagnosis and actual attempted_actions. For needs_input set input_kind: business_decision for actual scope, acceptance or permission changes, human_fact for a necessary fact only the human has, or platform_material for an existing artifact the manager can transfer. Preserve the frozen task and permissions. Attach platform fact references and never manufacture receipts. {JSON_ENVELOPE_FORMAT_RULE}"
+            ));
         }
     }
     let input = serde_json::to_string(&input).map_err(|e| err("serialization", e.to_string()))?;

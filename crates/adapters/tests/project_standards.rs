@@ -170,7 +170,7 @@ fn project_override_rewrites_the_graph_and_permissions_without_changing_frozen_f
         .find(|r| r.r#type == "workflow_instance" && r.data["owner_id"] == fid)
         .unwrap();
     let old_spec = original
-        .configuration("software-development.spec-stage-prd:4")
+        .configuration("software-development.spec-stage-prd:5")
         .unwrap();
     let mut data = old_spec.data.clone();
     data["body"] = json!(format!(
@@ -377,9 +377,9 @@ fn project_standard_rejects_stale_duplicate_and_wrong_type_overrides_atomically(
             .contains("预览")
     );
     for overrides in [
-        json!([{"source_ref":"software-development.spec-stage-prd:4","replacement_ref":defaults["workflow_ref"]}]),
-        json!([{"source_ref":"not-in-snapshot:1","replacement_ref":"software-development.spec-stage-prd:4"}]),
-        json!([{"source_ref":"software-development.spec-stage-prd:4","replacement_ref":"software-development.spec-design-document:2"},{"source_ref":"software-development.spec-stage-prd:4","replacement_ref":"software-development.spec-design-document:2"}]),
+        json!([{"source_ref":"software-development.spec-stage-prd:5","replacement_ref":defaults["workflow_ref"]}]),
+        json!([{"source_ref":"not-in-snapshot:1","replacement_ref":"software-development.spec-stage-prd:5"}]),
+        json!([{"source_ref":"software-development.spec-stage-prd:5","replacement_ref":"software-development.spec-design-document:3"},{"source_ref":"software-development.spec-stage-prd:5","replacement_ref":"software-development.spec-design-document:3"}]),
     ] {
         assert!(
             cmd(

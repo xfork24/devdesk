@@ -1,0 +1,10 @@
+{
+  "type": "agent",
+  "identity": "software-development.agent-project-manager-opencode-deepseek-flash",
+  "revision": 3,
+  "name": "Project Manager · OpenCode · DeepSeek Flash",
+  "scope": "global",
+  "capability_ref": "software-development.capability-project-manager-opencode-deepseek-flash:3",
+  "role_ref": "software-development.role-project-manager:2",
+  "data": {}
+}

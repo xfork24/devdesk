@@ -1,0 +1,11 @@
+{
+  "type": "skill",
+  "identity": "ecommerce-outbound.skill-workflow-coordination",
+  "revision": 2,
+  "name": "流程协同",
+  "scope": "global",
+  "data": {
+    "rules": [],
+    "body_file": "workflow-coordination.md"
+  }
+}

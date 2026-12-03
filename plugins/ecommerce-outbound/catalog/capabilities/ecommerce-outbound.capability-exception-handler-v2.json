@@ -1,0 +1,20 @@
+{
+  "type": "capability",
+  "identity": "ecommerce-outbound.capability-exception-handler",
+  "revision": 2,
+  "name": "异常处理能力",
+  "scope": "global",
+  "harness_ref": "builtin-harness-codex-managed:2",
+  "model_ref": "builtin-model-gpt-6-2-sol-high:1",
+  "skills": [
+    "ecommerce-outbound.skill-exception-handling:1",
+    "ecommerce-outbound.skill-workflow-coordination:2"
+  ],
+  "tools": [
+    "builtin-tool-codex-native:2",
+    "builtin-tool-workflow-outputs-read:3",
+    "builtin-tool-spec-lint:2"
+  ],
+  "spec_refs": [],
+  "data": {}
+}

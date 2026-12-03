@@ -852,7 +852,8 @@ export function WorkflowInstanceView({
                               "cancelled",
                               "waiting_confirmation",
                               "awaiting_acceptance",
-                            ].includes(execution.status) && !recovery ? (
+                            ].includes(execution.status) &&
+                            (!recovery || recovery.status === "exhausted") ? (
                               <ActionButton
                                 type="button"
                                 disabled={busy}
@@ -978,7 +979,7 @@ export function WorkflowInstanceView({
                               {unmet ? (
                                 <p role="status">
                                   {recovery?.status === "exhausted"
-                                    ? "返工额度已用完。可填写理由并签署当前版本的人工例外，原评审报告会保留。"
+                                    ? "自动返工额度已用完。可点击「从此步骤返工」人工触发或要求项目经理返工，也可填写理由签署当前版本的人工例外（原评审报告会保留）。"
                                     : "校验未通过，完成条件尚未满足。可以返工，或填写理由后手动批准，原校验报告会保留。"}
                                 </p>
                               ) : null}

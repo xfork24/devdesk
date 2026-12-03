@@ -22,7 +22,7 @@ Human 决定后，已显式委托的节点由平台重新校验确切签名和�
 
 ## 异常、返工与合入恢复
 
-评审拒绝保留原报告，读取 review/rework，以最小影响范围选择 producer_step、after_confirmed_checkpoint 或 child_workflow，共享额度不重置。计划或驱动变化后重新核对，不复用旧授权或创建重复活动委托。
+评审拒绝保留原报告，读取 review/rework，以最小影响范围选择 producer_step、after_confirmed_checkpoint 或 child_workflow，共享额度不重置。触发返工时平台已向返工 Agent 开放通用 `workflow.outputs.read` 工具并强制要求其自行读取上一轮输出原文与评审报告原文；经理在 `assessment` 与 `acceptance_requirements` 中只需给出简洁的根因判断、范围定性与关键修改方向，不必手工复述或搬运评审报告全文，让返工 Agent 基于两份原文自行提炼细节并增量修订。步骤重试额度与业务返工额度仅约束经理自发/自动执行的次数；额度用尽后应停止自动重试并向用户报告；若用户后续明确要求继续重试或返工，经理可在该用户指令轮次直接发起 `workflow.step.retry` 或 `workflow.step.rework`，平台对人工驱动的调用不以自动额度拦截。计划或驱动变化后重新核对，不复用旧授权或创建重复活动委托。
 
 未知副作用先核对原执行及实际停止状态；静止的调用直接 reconcile，不为核对先取消。已合入仅恢复同步，脏 worktree 保留，不重推、重建 PR 或重发 merge。delivery_refresh 只在原 stale_target 且效果已证明未应用时 workflow.step.retry，保留源发布与源评审，重做目标、候选回归和确切版本 Human 决定；目标竞争与技术重试不能重置业务额度。
 

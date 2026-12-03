@@ -218,8 +218,15 @@ pub fn restore_plan(
     if let Some(plan) = memo.get(&cache_key) {
         return Ok(plan.clone());
     }
+    let scope = value["project_id"]
+        .as_str()
+        .map(Scope::project)
+        .unwrap_or(Scope::global());
     let mut ids = BTreeSet::new();
     source_closure(state, value, &mut ids)?;
+    if let Some(reader) = crate::configured_workflows::workflow_outputs_read_tool(state, &scope) {
+        ids.insert(reader.id.clone());
+    }
     let mut context = EngineeringState {
         governance: state
             .governance
@@ -237,10 +244,6 @@ pub fn restore_plan(
             .filter(|r| r.r#type == "skill_package" && ids.contains(&r.definition_id))
             .cloned(),
     );
-    let scope = value["project_id"]
-        .as_str()
-        .map(Scope::project)
-        .unwrap_or(Scope::global());
     let choice: ExecutionPermissionSelection =
         serde_json::from_value(value["execution_selection"].clone()).map_err(storage)?;
     let mut selected = selection_configuration(&choice);

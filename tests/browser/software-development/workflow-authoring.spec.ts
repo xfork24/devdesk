@@ -463,9 +463,9 @@ test("各原生工具组显示真实 Capability 和项目 Workflow 引用", asyn
       role_agent_bindings: {
         ...defaults.role_agent_bindings,
         "software-development.role-project-manager:2":
-          "software-development.agent-project-manager-mcode-minimax-m3:2",
+          "software-development.agent-project-manager-mcode-minimax-m3:3",
         "software-development.role-reviewer:2":
-          "software-development.agent-reviewer-pi-glm-5-3-flash:2",
+          "software-development.agent-reviewer-pi-glm-5-3-flash:3",
       },
     },
   });
@@ -479,10 +479,6 @@ test("各原生工具组显示真实 Capability 和项目 Workflow 引用", asyn
     expect.objectContaining({
       reference: defaults.workflow_ref,
       path: "/data/orchestrator_role_ref",
-    }),
-    expect.objectContaining({
-      reference: defaults.workflow_ref,
-      step: expect.objectContaining({ key: "planning" }),
     }),
     expect.objectContaining({
       reference: defaults.task_workflow_ref,
@@ -570,7 +566,7 @@ test("基础组件、Capability 与 Agent 通过精确引用组合，跨 tab 保
   const capName = "Browser capability " + crypto.randomUUID().slice(0, 5);
   await page
     .getByLabel("Spec 精确版本", { exact: true })
-    .selectOption("software-development.spec-stage-prd:4");
+    .selectOption("software-development.spec-stage-prd:5");
   await page.getByLabel("名称", { exact: true }).fill(capName);
   await page
     .getByRole("button", { name: "创建 Capability", exact: true })
@@ -584,7 +580,7 @@ test("基础组件、Capability 与 Agent 通过精确引用组合，跨 tab 保
   });
   const cap = catalog.records.find((r: any) => r.name === capName);
   expect(cap).toBeTruthy();
-  expect(cap.spec_refs).toEqual(["software-development.spec-stage-prd:4"]);
+  expect(cap.spec_refs).toEqual(["software-development.spec-stage-prd:5"]);
   expect(cap.role_refs).toEqual(["software-development.role-analyst:2"]);
   expect(cap.data).toEqual({});
   const mismatched = await page.request.post("/rpc", {

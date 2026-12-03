@@ -584,7 +584,7 @@ try {
   await page.getByRole("tab", { name: "Standard", exact: true }).click();
   await page
     .getByLabel("查看 Standard", { exact: true })
-    .selectOption("software-development.standard-engineering-delivery:8");
+    .selectOption("software-development.standard-engineering-delivery:10");
   await page
     .getByText("Engineering Standard", { exact: false })
     .filter({ visible: true })

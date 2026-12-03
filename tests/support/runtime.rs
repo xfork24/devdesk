@@ -82,7 +82,7 @@ pub fn queue_conversation_with(
     queue_conversation_for_agent(
         e,
         project,
-        "software-development.agent-gpt-6-2-sol-analyst:6",
+        "software-development.agent-gpt-6-2-sol-analyst:7",
         configure,
     )
 }

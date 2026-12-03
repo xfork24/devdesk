@@ -1,0 +1,10 @@
+{
+  "type": "agent",
+  "identity": "software-development.agent-glm-architect",
+  "revision": 11,
+  "name": "Software Architect · DSH · GLM 5.3",
+  "scope": "global",
+  "capability_ref": "software-development.capability-architect-glm-dsh:9",
+  "role_ref": "software-development.role-architect:2",
+  "data": {}
+}
