@@ -190,14 +190,20 @@ sys.exit(3)
     package_archive = base64.b64encode(package_path.read_bytes()).decode()
     with ZipFile(package_path) as package:
         software_defaults = json.loads(package.read('configurations/defaults.json'))
-    def launch(dataset, *options, dotenv=None):
+    def host_process(dataset, *options, dotenv=None):
         process_env = dict(env)
         if dotenv:
             process_env['DEVDESK_ENV_FILE'] = str(dotenv)
-        child = subprocess.Popen([str(BINARY), '--data', str(root / dataset), '--port', '0', *options], cwd=root, env=process_env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        return subprocess.Popen([str(BINARY), '--data', str(root / dataset), '--port', '0', *options], cwd=root, env=process_env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+
+    def launch(dataset, *options, dotenv=None):
+        child = host_process(dataset, *options, dotenv=dotenv)
         child.stdout.readline()
         url = child.stdout.readline().strip()
-        assert url.startswith('http://127.0.0.1:'), url
+        if not url.startswith('http://127.0.0.1:'):
+            child.terminate()
+            _, stderr = child.communicate(timeout=10)
+            raise AssertionError(f'Host did not open a local listener: {url}\n{stderr}')
         return child, url
     child, url = launch('data-interrupted')
     epoch = None
@@ -377,7 +383,14 @@ sys.exit(3)
         fixture_dotenv = ('github-access-token=fixture-valid-token\nminimax-api-key="fixture-minimax-key"\n'
                           'GLM_API_KEY=fixture-glm-key\nDEEPSEEK_API_KEY=fixture-deepseek-key\n')
         dotenv.write_text(fixture_dotenv)
-        child, url = launch('data-file-auth', '--prepare-credentials', dotenv=dotenv)
+        if DEVELOPMENT_DOTENV:
+            child, url = launch('data-file-auth', '--prepare-credentials', dotenv=dotenv)
+        else:
+            with host_process('data-file-auth', '--prepare-credentials', dotenv=dotenv) as rejected:
+                stdout, stderr = rejected.communicate(timeout=15)
+                assert rejected.returncode != 0 and 'github_auth_required' in stderr, stderr
+                assert 'http://127.0.0.1:' not in stdout, stdout
+            child, url = launch('data-file-auth', dotenv=dotenv)
         activate_software_domain()
         file_auth = rpc('github.auth_status')['result']
         if DEVELOPMENT_DOTENV:
@@ -462,7 +475,8 @@ sys.exit(3)
         try: child.wait(timeout=10)
         except subprocess.TimeoutExpired: child.kill(); child.wait()
         if sys.exc_info()[0] is not None:
-            (root/'host-failure.log').write_text(child.stderr.read())
+            if not child.stderr.closed:
+                (root/'host-failure.log').write_text(child.stderr.read())
             retained = Path(tempfile.mkdtemp(prefix='devdesk-preparation-failure-'))
             shutil.copytree(root, retained, dirs_exist_ok=True)
             print('Retained failure:', retained, file=sys.stderr)

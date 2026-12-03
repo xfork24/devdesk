@@ -416,10 +416,17 @@ try {
     .getByLabel("讨论角色", { exact: true })
     .selectOption("software-development.role-analyst");
   const discussionAgent = page.getByLabel("Agent", { exact: true });
+  const active = await rpc(page, "query.domain.active");
   await discussionAgent.selectOption(
-    "software-development.agent-gpt-6-2-sol-analyst:4",
+    active.defaults.role_agent_bindings["software-development.role-analyst:2"],
   );
-  assert.equal(await discussionAgent.locator("option").count(), 4);
+  const analystOptions = await discussionAgent
+    .locator('option[value]:not([value=""])')
+    .allTextContents();
+  assert(analystOptions.length > 1);
+  assert(
+    analystOptions.every((name) => name.startsWith("Requirements Analyst")),
+  );
   await page.getByRole("heading", { name: "Agent能力", exact: true }).waitFor();
   assert.equal(await page.getByText("Agent定义", { exact: true }).count(), 0);
   await page.getByText("角色经验", { exact: true }).click();
@@ -444,7 +451,6 @@ try {
   assert.equal(await workbenchButton.locator("svg").count(), 1);
   await workbenchButton.click();
   await softwareNav(page).waitFor();
-  const active = await rpc(page, "query.domain.active");
   const scope = { domain_epoch: active.epoch };
   const hostRoot = await realpath(path.join(tmp, "data"));
   const softwareParent = path.join(await realpath(tmp), "software-data");
@@ -549,7 +555,7 @@ try {
   }
   for (const [group, tab, name] of [
     ["基础组件", "Skills", "Requirements Analysis"],
-    ["角色与代理", "Role", "需求分析师"],
+    ["角色与代理", "Role", "Requirements Analyst"],
     ["角色与代理", "Capability", "Requirements Analysis Capability"],
     ["角色与代理", "Agent", "Requirements Analyst"],
     ["流程与规范", "Delivery", "Source Branch Publication Receipt"],
