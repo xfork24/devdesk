@@ -49,7 +49,7 @@ test("项目管理只保存配置并统一设置项目经理", async ({ page }) 
   await expect(configuration.getByLabel("编排角色")).toHaveCount(0);
   await expect(
     configuration.getByText(
-      "Feature Development / Task Development · 项目经理",
+      "Feature Development / Task Development · Project Manager",
     ),
   ).toBeVisible();
   await expect(configuration.getByLabel("流程所需 Role → Agent")).toBeVisible();
@@ -84,15 +84,17 @@ test("项目管理只保存配置并统一设置项目经理", async ({ page }) 
   });
   const stepAgents = stepRoles.getByRole("combobox");
   await expect(stepAgents).toHaveCount(6);
-  for (const [index, name] of [
+  for (const name of [
     "Requirements Analyst",
     "Software Architect",
     "Software Developer",
     "Project Manager",
     "Independent Reviewer",
     "Test Engineer",
-  ].entries()) {
-    const choices = stepAgents.nth(index);
+  ]) {
+    const choices = stepRoles.getByRole("combobox", {
+      name: `${name} 的 Agent`,
+    });
     await choices.focus();
     const labels = await choices
       .locator("option[value]:not([value=''])")

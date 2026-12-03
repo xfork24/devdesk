@@ -903,7 +903,7 @@ fn frozen_feature_pins_followed_bindings_before_the_target_default_changes() {
         devdesk_adapters::integrations::NativeTools::new(dir.path()).unwrap(),
     ));
     e.bootstrap().unwrap();
-    runtime::install_software_domain(&e);
+    runtime::bind_default_permissions(&e);
     let project = execute(
         &e,
         command(
@@ -917,31 +917,24 @@ fn frozen_feature_pins_followed_bindings_before_the_target_default_changes() {
         .as_str()
         .unwrap()
         .to_owned();
-    bind_pair(
-        &e,
-        DEFAULT_HARNESS_ID,
-        "builtin-permission-harness-full-access:2",
-    );
     let defaults = e.configuration_defaults(Some(&project)).unwrap();
     let mut agents = defaults["role_agent_bindings"].clone();
     let role_key = e
         .store
         .snapshot()
         .unwrap()
-        .configuration(&default_role_id("analyst"))
+        .configuration(&default_role_id("reviewer"))
         .unwrap()
         .id
         .clone();
     let source = agents[&role_key].as_str().unwrap();
-    let record = e
-        .store
-        .snapshot()
-        .unwrap()
-        .configuration(source)
-        .unwrap()
-        .clone();
+    let state = e.store.snapshot().unwrap();
+    let harness = state.resolve_agent(source).unwrap().harness_ref;
+    let target = permission_target(&state, PermissionTargetKind::Harness, &harness).unwrap();
+    let binding_revision = active_permission_binding(&state, &target).unwrap().version;
+    let record = state.configuration(source).unwrap();
     let mut payload =
-        json!({"name":"Followed analyst","scope":Scope::project(&project),"data":record.data});
+        json!({"name":"Followed reviewer","scope":Scope::project(&project),"data":record.data});
     for (key, value) in &record.refs {
         payload[key] = value.clone();
     }
@@ -970,31 +963,24 @@ fn frozen_feature_pins_followed_bindings_before_the_target_default_changes() {
     )
     .unwrap();
     let feature = project.clone();
-    let frozen = frozen_configured_permission(
-        &e.store.snapshot().unwrap(),
-        &feature,
-        a["id"].as_str().unwrap(),
-    )
-    .unwrap();
+    let step = "plan_review";
+    let frozen =
+        frozen_configured_permission(&e.store.snapshot().unwrap(), &feature, step).unwrap();
+    assert_eq!(frozen, lock(&e, &harness));
     apply(
         &e,
         vec![change(
             &e,
             PermissionTargetKind::Harness,
-            DEFAULT_HARNESS_ID,
+            &harness,
             "builtin-permission-harness-read-only:2",
-            1,
+            binding_revision,
         )],
     )
     .unwrap();
-    assert_ne!(frozen, lock(&e, DEFAULT_HARNESS_ID));
+    assert_ne!(frozen, lock(&e, &harness));
     assert_eq!(
-        frozen_configured_permission(
-            &e.store.snapshot().unwrap(),
-            &feature,
-            a["id"].as_str().unwrap()
-        )
-        .unwrap(),
+        frozen_configured_permission(&e.store.snapshot().unwrap(), &feature, step).unwrap(),
         frozen
     );
 }
@@ -1601,7 +1587,7 @@ fn permission_switch_survives_process_exit_at_durable_boundaries() {
 fn frozen_configured_permission(
     state: &EngineeringState,
     feature: &str,
-    agent: &str,
+    step: &str,
 ) -> Result<VersionedPermissionLock> {
     let instance = state
         .governance
@@ -1611,18 +1597,8 @@ fn frozen_configured_permission(
     let plan: ConfiguredWorkflowPlan =
         serde_json::from_value(instance.data["plan"].clone()).unwrap();
     let instance: ConfiguredWorkflowInstance = instance.decode()?;
-    let role = state.resolve_agent(agent)?.role_ref.unwrap();
-    let step = plan
-        .document
-        .steps
-        .iter()
-        .find(|step| plan.document.role(step) == Some(role.as_str()))
-        .ok_or_else(|| err("not_found", "步骤不存在"))?;
     plan.permission_locks
-        .get(&format!(
-            "{}:{}",
-            instance.plan.workflow_revision_id, step.key
-        ))
+        .get(&format!("{}:{step}", instance.plan.workflow_revision_id))
         .cloned()
         .ok_or_else(|| err("not_found", "权限未冻结"))
 }

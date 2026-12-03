@@ -194,6 +194,28 @@ async function activateStandardsFixture(
     domain.version += "-standard-fixture";
     write("domain.json", domain);
     const manifest = read("catalog/manifest.json");
+    const defaults = read("catalog/defaults.json");
+    // This archive exercises Standard selection. Keep the default Agent
+    // compositions so it stays within the domain package file budget.
+    const selectedAgents = new Set(Object.values(defaults.role_agent_bindings));
+    const selectedCapabilities = new Set([defaults.capability_ref]);
+    const sourceRef = (source: { identity: string; revision: number }) =>
+      `${source.identity}:${source.revision}`;
+    const keepSelected = (files: string[], selected: Set<unknown>) =>
+      files.filter((file) => {
+        const entry = `catalog/${file}`;
+        const source = read(entry);
+        if (selected.has(sourceRef(source))) return true;
+        rmSync(join(directory, entry));
+        return false;
+      });
+    manifest.types.agent = keepSelected(manifest.types.agent, selectedAgents);
+    for (const file of manifest.types.agent)
+      selectedCapabilities.add(read(`catalog/${file}`).capability_ref);
+    manifest.types.capability = keepSelected(
+      manifest.types.capability,
+      selectedCapabilities,
+    );
     for (const row of records) {
       const identity = mapped.get(row.id)!.slice(0, -2);
       const file = `${identity}.json`;
