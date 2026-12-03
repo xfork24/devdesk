@@ -82,6 +82,13 @@ def main():
             raise RuntimeError('acceptance requires an immutable Linux image ID')
         return value['Id']
 
+    def ensure_image(name, reference):
+        if '@sha256:' not in reference or subprocess.run(
+            ['docker', 'image', 'inspect', reference], capture_output=True, cwd=ROOT
+        ).returncode != 0:
+            run(name, ['docker', 'pull', reference])
+        return inspect(reference)
+
     try:
         run('domain-worker-image', ['python3', 'tests/entrypoints/prepare_domain_worker_runtime.py'])
         run('pi-host-build', ['cargo', 'build', '--locked', '-p', 'devdesk-host', '--bin', 'devdesk-host'])
@@ -96,8 +103,7 @@ def main():
                 resource = recipes[provider]
                 tag = f'devdesk/native-acceptance:{provider}'
                 if resource.get('image'):
-                    run(f'pull-{provider}', ['docker', 'pull', resource['image']])
-                    tag = resource['image']
+                    image_id = ensure_image(f'pull-{provider}', resource['image'])
                 else:
                     with tempfile.TemporaryDirectory(prefix=f'devdesk-native-{provider}-') as directory:
                         context = Path(directory)
@@ -111,9 +117,9 @@ def main():
                             # The delivery fixture needs Node only, with the same
                             # pinned base as the selected runtime recipe.
                             base = re.search(r'^FROM (\S+)', (context / 'Dockerfile').read_text(), re.MULTILINE).group(1)
-                            run('pull-node', ['docker', 'pull', base])
-                            env['DEVDESK_ACCEPTANCE_NODE_IMAGE'] = inspect(base)
-                env[f'DEVDESK_TEST_{provider.upper()}_IMAGE'] = inspect(tag)
+                            env['DEVDESK_ACCEPTANCE_NODE_IMAGE'] = ensure_image('pull-node', base)
+                        image_id = inspect(tag)
+                env[f'DEVDESK_TEST_{provider.upper()}_IMAGE'] = image_id
             env['DEVDESK_DSH_MOCK_IMAGE'] = env['DEVDESK_TEST_DSH_IMAGE']
             env['DEVDESK_TOOL_TEST_IMAGE'] = env['DEVDESK_TEST_CODEX_IMAGE']
         for variable in ['DEVDESK_TEST_CODEX_IMAGE', 'DEVDESK_TEST_DSH_IMAGE', 'DEVDESK_DSH_MOCK_IMAGE', 'DEVDESK_TOOL_TEST_IMAGE', 'DEVDESK_ACCEPTANCE_NODE_IMAGE']:

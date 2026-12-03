@@ -107,6 +107,35 @@ const clientSource = stripTypeScriptTypes(
 const client = await import(
   "data:text/javascript," + encodeURIComponent(clientSource)
 );
+test("refreshing a provider keeps other providers' pending reads and cached models", async () => {
+  client.invalidateModelCatalogs();
+  let finishCodex;
+  let dshCalls = 0;
+  const request = (method) =>
+    method === "codex.auth.models"
+      ? new Promise((resolve) => (finishCodex = resolve))
+      : Promise.resolve({ models: [{ model: `dsh-${++dshCalls}` }] });
+  const codex = () =>
+    client.readModelCatalog(request, "openai", undefined, "codex", undefined);
+  const dsh = () =>
+    client.readModelCatalog(
+      request,
+      "minimax-cn",
+      undefined,
+      "dsh",
+      undefined,
+      {
+        fresh: true,
+      },
+    );
+  const pending = codex();
+  await dsh();
+  finishCodex({ models: [{ model: "codex" }] });
+  assert.equal((await pending).models[0].id, "codex");
+  assert.equal((await dsh()).models[0].id, "dsh-2");
+  assert.equal((await codex()).models[0].id, "codex");
+});
+
 test("configuration keys isolate projects/datasets/hosts and reject late older source clocks", async () => {
   const version = {
     host: "one",

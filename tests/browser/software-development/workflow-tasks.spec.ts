@@ -49,7 +49,7 @@ test("Agent Step 的任务原文在 UI 编辑保存发布，并与 Role Skill Sp
             stage: "work",
             executor: {
               type: "agent",
-              role_ref: "software-development.role-analyst:1",
+              role_ref: "software-development.role-analyst:2",
             },
             required_skill_refs: [
               "software-development.skill-requirements-analysis:1",
@@ -108,7 +108,7 @@ test("Agent Step 的任务原文在 UI 编辑保存发布，并与 Role Skill Sp
   await editor.getByText("预览任务与执行上下文", { exact: true }).click();
   await editor
     .getByLabel("预览 Agent（可选）", { exact: true })
-    .selectOption("software-development.agent-gpt-6-2-sol-analyst:3");
+    .selectOption("software-development.agent-analyst-zcode-glm-5-3-flash:2");
   await editor
     .getByRole("button", { name: "预览当前任务", exact: true })
     .click();

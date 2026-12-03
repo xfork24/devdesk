@@ -27,6 +27,13 @@ export class QueryCache {
   peek<T>(key: string): T | undefined {
     return this.entries.get(key)?.value as T | undefined;
   }
+  evictResolved(key: string) {
+    const entry = this.entries.get(key);
+    if (entry?.value !== undefined) {
+      this.entries.delete(key);
+      this.bytes -= entry.bytes;
+    }
+  }
   clear() {
     for (const entry of this.entries.values()) entry.controller.abort();
     this.entries.clear();

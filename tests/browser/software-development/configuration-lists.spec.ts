@@ -5,6 +5,14 @@ import { useMockCodexCatalog } from "../support/model-catalog";
 
 useMockCodexCatalog();
 
+const tester = {
+  agent: "software-development.agent-glm-tester:9",
+  agentName: "Test Engineer · DeepSeek · GLM 5.3",
+  role: "software-development.role-tester:2",
+  capability: "software-development.capability-tester-glm-dsh:7",
+  capabilityName: "Test Engineering Capability · DeepSeek · GLM 5.3",
+};
+
 for (const phase of ["目录", "详情"] as const) {
   test(`切换 Skill 导入时${phase}尚未载入，保留导入草稿并允许手动选择`, async ({
     page,
@@ -135,23 +143,23 @@ test("旧 Sandbox 详情先于最新目录恢复时保留编辑器和未保存�
 });
 
 test("目录读取晚于 Role 详情时保留已加载的职责正文", async ({ page }) => {
-  await page.addInitScript(() => {
+  await page.addInitScript((tester) => {
     localStorage.setItem(
       "devdesk:source-flat-v1:resource:global:agent",
       JSON.stringify({
         version: 2,
         value: {
-          selected: "software-development.agent-glm-tester:6",
-          name: "Test Engineer · GLM 5.3",
+          selected: tester.agent,
+          name: tester.agentName,
           scope: "global",
           data: {
-            role_ref: "software-development.role-tester:1",
-            capability_ref: "software-development.capability-tester-glm-dsh:6",
+            role_ref: tester.role,
+            capability_ref: tester.capability,
           },
         },
       }),
     );
-  });
+  }, tester);
   let release!: () => void;
   const pending = new Promise<void>((resolve) => (release = resolve));
   await page.route("**/rpc", async (route) => {
@@ -163,7 +171,7 @@ test("目录读取晚于 Role 详情时保留已加载的职责正文", async ({
   const role = page.locator(".actor-role-summary");
   try {
     await page.goto(
-      "/?tab=actors&config_tab=agent&config_object=software-development.agent-glm-tester%3A6",
+      `/?tab=actors&config_tab=agent&config_object=${encodeURIComponent(tester.agent)}`,
     );
     await expect(
       role.getByRole("heading", { name: "职责", exact: true }),
@@ -203,17 +211,9 @@ test("Role、Capability 与 Agent 的内容区块和段落间距统一为 10px",
   for (const width of [1440, 430]) {
     await page.setViewportSize({ width, height: 1000 });
     for (const [kind, reference, name] of [
-      [
-        "agent",
-        "software-development.agent-glm-tester:6",
-        "Test Engineer · GLM 5.3",
-      ],
-      ["role", "software-development.role-tester:1", "测试"],
-      [
-        "capability",
-        "software-development.capability-tester-glm-dsh:6",
-        "Test Engineering Capability · GLM 5.3",
-      ],
+      ["agent", tester.agent, tester.agentName],
+      ["role", tester.role, "Test Engineer"],
+      ["capability", tester.capability, tester.capabilityName],
     ]) {
       await page.goto(
         `/?tab=actors&config_tab=${kind}&config_object=${encodeURIComponent(reference)}`,

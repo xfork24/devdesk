@@ -190,8 +190,11 @@ test("创建 Feature 提供全部同项目的前序选项，并说明关联语�
   page,
 }) => {
   await setup(page);
+  const { id: pid } = await rpc(page, "project.create", {
+    command_id: crypto.randomUUID(),
+    payload: { title: "Fixture Project" },
+  });
   const base = await rpc(page, "query.workspace");
-  const pid = crypto.randomUUID();
   const features = Array.from({ length: 125 }, (_, i) => ({
     id: crypto.randomUUID(),
     title: `同项目 Feature ${i + 1}`,

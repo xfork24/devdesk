@@ -110,7 +110,7 @@ test("MiniMax 默认选择、行左侧反馈、自动模型目录与原生工具
   const model = page.getByRole("combobox", { name: "模型标识", exact: true });
   await expect(
     page.locator('.configuration-list button[aria-pressed="true"] strong'),
-  ).toHaveText("GLM 5.3");
+  ).toHaveText("DeepSeek Flash");
   await backend.selectOption("openai");
   await expect(model.locator('option[value="gpt-6.2-sol"]')).toHaveCount(1);
   await expect(
@@ -438,7 +438,7 @@ test("角色讨论使用 Role 与 Agent 定义并直接选择开始讨论", asyn
   await page.getByLabel("讨论范围", { exact: true }).selectOption("global");
   const role = page.getByLabel("讨论角色", { exact: true });
   await role.selectOption("software-development.role-analyst");
-  const agentId = "software-development.agent-gpt-6-2-sol-analyst:4";
+  const agentId = "software-development.agent-analyst-zcode-glm-5-3-flash:2";
   const agent = page.getByLabel("Agent", { exact: true });
   await agent.selectOption(agentId);
   await expect(agent).toHaveValue(agentId);

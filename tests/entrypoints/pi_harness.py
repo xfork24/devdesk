@@ -141,12 +141,34 @@ def command(client, method, payload, *, target=None, revision=None, global_scope
     return client.rpc(method, params)
 
 
-def create_agent(c, host_url, harness_provider):
-    if harness_provider != "dsh":
-        provider, harness, native = (f"{harness_provider}-ollama", f"builtin-harness-{harness_provider}-managed:1",
-                                     f"builtin-tool-{harness_provider}-native:1")
-    else:
-        provider, harness, native = "ollama", "builtin-harness-dsh-multi-provider:2", "builtin-tool-dsh-native:2"
+def fixture_runtime(client, harness_provider):
+    if harness_provider == "dsh":
+        return "ollama", "builtin-harness-dsh-multi-provider:2", "builtin-tool-dsh-native:2"
+    harness = f"builtin-harness-{harness_provider}-managed:2"
+    native = f"builtin-tool-{harness_provider}-native:2"
+    if harness_provider != "mcode":
+        return f"{harness_provider}-ollama", harness, native
+
+    # Publish a local connector only in this test dataset. The default MiniMax
+    # Code roster continues to point to its real MiniMax service.
+    records = client.rpc("query.configuration_records", {"refs": [
+        harness, "builtin-model-provider-mcode-ollama:1",
+    ]})["records"]
+    sources = {row["id"]: row["data"] for row in records}
+    provider_id = "fixture-mcode-ollama"
+    connector = command(client, "model_provider.create", {
+        "name": "MiniMax Code fixture connector", "scope": "global",
+        "data": {**sources["builtin-model-provider-mcode-ollama:1"], "id": provider_id},
+    })["id"]
+    local_harness = command(client, "harness.create", {
+        "name": "MiniMax Code fixture Harness", "scope": "global",
+        "model_providers": [connector], "data": sources[harness],
+    })["id"]
+    return provider_id, local_harness, native
+
+
+def create_agent(c, host_url, runtime):
+    provider, harness, native = runtime
     role = command(c, "role.create", {"name": "Pi fixture role", "scope": "global",
                    "data": {"instructions": ROLE_MARKER}})["id"]
     model = command(c, "model.create", {"name": "Pi fixture model", "scope": "global",
@@ -163,14 +185,15 @@ def create_agent(c, host_url, harness_provider):
     return role, model, instance
 
 
-def discussion(client, server, reports, restart):
+def discussion(client, server, reports, restart, runtime):
     c = client
     host_url = f"http://127.0.0.1:{server.server_port}/v1"
     provider = server.harness_provider
-    assert c.rpc("credentials.status", {"model_provider": f"{provider}-ollama"})["auth_kind"] == "none"
-    resources = c.rpc("query.permission_resources")
+    model_provider, harness_ref, _ = runtime
+    assert c.rpc("credentials.status", {"model_provider": model_provider})["auth_kind"] == "none"
+    resources = c.rpc("query.permission_resources", {"target_ref": harness_ref})
     harness_binding = next(row for row in resources["targets"]
-                           if row["target"]["revision_id"] == f"builtin-harness-{provider}-managed:1")
+                           if row["target"]["revision_id"] == harness_ref)
     harness = harness_binding["target"]
     profile = "builtin-permission-harness-read-only:2"
     preflight = c.rpc("permission.binding.preflight", {"target": harness, "permission_revision_id": profile})
@@ -179,7 +202,7 @@ def discussion(client, server, reports, restart):
         "target": harness, "permission_revision_id": profile,
         "expected_revision": (harness_binding["active"] or {}).get("revision", 0),
     }]})
-    role, model, instance = create_agent(c, host_url, provider)
+    role, model, instance = create_agent(c, host_url, runtime)
     session = command(c, "session.open", {"agent_instance_id": instance},
                       target="global", revision=0, global_scope=True)["id"]
 
@@ -266,11 +289,11 @@ def discussion(client, server, reports, restart):
     return c, role, model
 
 
-def bound_external_tool(c, server, reports, project, role, model):
+def bound_external_tool(c, server, reports, project, role, model, runtime):
     scope = "project:" + project
     origin = f"http://host.docker.internal:{server.server_port}"
     provider = server.harness_provider
-    harness = f"builtin-harness-{provider}-managed:1"
+    _, harness, native = runtime
     source = command(c, "integration.create", {"name": "Pi HTTP fixture", "scope": scope,
                      "data": {"source": {"kind": "http_api", "base_url": origin}}})["id"]
 
@@ -296,7 +319,7 @@ def bound_external_tool(c, server, reports, project, role, model):
     command(c, "integration.project.bind", {"project_id": project, "bindings": {source: binding}})
     capability = command(c, "capability.create", {
         "name": "Pi external tool capability", "scope": scope, "harness_ref": harness, "model_ref": model,
-        "tools": [f"builtin-tool-{provider}-native:1", included, unbound], "skills": [], "data": {},
+        "tools": [native, included, unbound], "skills": [], "data": {},
     })["id"]
     agent = command(c, "agent.create", {"name": "Pi external tool Agent", "scope": scope,
                     "role_ref": role, "capability_ref": capability, "data": {}})["id"]
@@ -325,8 +348,9 @@ def bound_external_tool(c, server, reports, project, role, model):
     print(f"PASS {provider} bound HTTP integration receipt and unbound tool filtering", flush=True)
 
 
-def workflow(client, server, reports, role, model):
+def workflow(client, server, reports, role, model, runtime):
     provider = server.harness_provider
+    _, harness, native = runtime
     root = Path(__file__).resolve().parents[2]
     fixtures = reports / "domains"
     subprocess.run(["python3", str(root / "tests/fixtures/domain-packages/build.py"), str(fixtures)], check=True)
@@ -345,8 +369,8 @@ def workflow(client, server, reports, role, model):
         "input_schema": {"type": "object", "additionalProperties": True}, "output_schema": {"type": "object"}},
     })["id"]
     capability = command(c, "capability.create", {
-        "name": "Pi step capability", "model_ref": model, "harness_ref": f"builtin-harness-{provider}-managed:1",
-        "tools": [f"builtin-tool-{provider}-native:1", capture], "skills": [], "data": {},
+        "name": "Pi step capability", "model_ref": model, "harness_ref": harness,
+        "tools": [native, capture], "skills": [], "data": {},
     })["id"]
     agent = command(c, "agent.create", {"name": "Pi step Agent", "role_ref": role,
                     "capability_ref": capability, "data": {}})["id"]
@@ -408,7 +432,7 @@ def workflow(client, server, reports, role, model):
     if provider != "pi":
         assert any(row["scenario"] == "PI_CONFIRM" and row["has_captured_material"] and row["results"] for row in server.audit)
     print(f"PASS {provider} completed {len(steps)} workflow steps with model, platform and conversation receipts", flush=True)
-    bound_external_tool(c, server, reports, project, role, model)
+    bound_external_tool(c, server, reports, project, role, model, runtime)
 
 
 def rehearse_upgrade(args, server, reports, start, stop):
@@ -420,7 +444,7 @@ def rehearse_upgrade(args, server, reports, start, stop):
     if args.v25_binary:
         harnesses.append("builtin-harness-pi-managed:1")
     installs = [old.rpc("runtime.prepare_harness", {"id": reference}) for reference in harnesses]
-    role, _, instance = create_agent(old, f"http://127.0.0.1:{server.server_port}/v1", "dsh")
+    role, _, instance = create_agent(old, f"http://127.0.0.1:{server.server_port}/v1", fixture_runtime(old, "dsh"))
     def dsh_turn(client, prompt, predecessor=None):
         payload = {"agent_instance_id": instance, "force_new": True}
         revision = 0
@@ -462,9 +486,7 @@ def rehearse_upgrade(args, server, reports, start, stop):
     })
     assert update["changed"]
     new.catalog_generation = update["generation"]
-    expected = {"pi-ollama"}
-    if args.provider != "pi" or args.v25_binary:
-        expected.update(("opencode-ollama", "mcode-ollama"))
+    expected = {"pi-ollama", "opencode-ollama"}
     assert expected <= {r["id"] for r in new.rpc("query.model_providers")["providers"]}
     assert any(row["id"] == role for row in new.rpc("query.configurations", {"kind": "role"})["records"])
     resources = new.rpc("query.permission_resources")
@@ -553,8 +575,9 @@ def main():
         prepared = client.rpc("runtime.prepare", {"provider": args.provider})
         (reports / "runtime.json").write_text(json.dumps(prepared, ensure_ascii=False, indent=2) + "\n")
         print(f"PASS {args.provider} runtime.prepare", flush=True)
-        client, role, model = discussion(client, server, reports, restart)
-        workflow(client, server, reports, role, model)
+        runtime = fixture_runtime(client, args.provider)
+        client, role, model = discussion(client, server, reports, restart, runtime)
+        workflow(client, server, reports, role, model, runtime)
     finally:
         server.release_cancel.set()
         stop()

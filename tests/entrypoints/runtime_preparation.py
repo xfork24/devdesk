@@ -308,11 +308,11 @@ sys.exit(3)
         # Harness before reporting missing credentials, without sending any model input.
         pid = raw_rpc('domain.project.create', {'epoch': epoch, 'command_id':'preparation-fixture', 'title':'Runtime preparation fixture'})['result']['id']
         revision = rpc('query.workspace', {'project_id':pid})['result']['active_project']['revision']
-        agent = defaults['role_agent_bindings']['software-development.role-analyst:2']
+        agent = defaults['role_agent_bindings'][software_defaults['orchestrator_role_ref']]
         # Pin a shared instance first. This scene measures concurrent runtime
         # preparation, not simultaneous independent catalog publications.
         selected = rpc('agent.instance.create', {'project_id':pid,'command_id':'preparation-agent',
-            'payload':{'name':'Runtime preparation analyst','agent_revision_id':agent,'scope':'project:'+pid}})
+            'payload':{'name':'Runtime preparation fixture','agent_revision_id':agent,'scope':'project:'+pid}})
         assert 'result' in selected, selected
         instance = selected['result']['id']
         def open_session(n):

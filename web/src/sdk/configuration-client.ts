@@ -264,7 +264,7 @@ export async function readModelCatalog(
     installationId || "",
   ]);
   if (options.fresh) {
-    models.clear();
+    models.evictResolved(key);
     modelFailures.delete(key);
   }
   const previous = models.peek<Row>(key);

@@ -308,7 +308,9 @@ test("模型目录慢或失败时仍能编辑；切回复用，换账号隔离",
       },
     });
   });
-  await page.goto("/?tab=components&config_tab=model");
+  await page.goto(
+    "/?tab=components&config_tab=model&config_object=builtin-model-gpt-6-2-sol-high%3A1",
+  );
   const panel = page.getByRole("region", { name: "Model 管理" });
   await expect(
     panel.locator(".configuration-list button:has(strong)").first(),
