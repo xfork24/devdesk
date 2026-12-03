@@ -853,6 +853,39 @@ pre {
   max-height: 70vh;
   overflow: auto;
 }
+.configuration-list-header {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: grid;
+  gap: var(--devdesk-space-3);
+  background: var(--devdesk-surface);
+  padding-bottom: var(--devdesk-space-4);
+  border-bottom: 1px solid var(--devdesk-surface-sunken);
+}
+.workflow-manager > .configuration-list {
+  padding: 0 var(--devdesk-space-9) var(--devdesk-space-9);
+}
+.workflow-manager > .configuration-list > .configuration-list-header {
+  padding-top: var(--devdesk-space-9);
+}
+.configuration-list-search {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+.configuration-list-search svg {
+  position: absolute;
+  left: 10px;
+  width: 14px;
+  height: 14px;
+  color: var(--devdesk-text-faint);
+  pointer-events: none;
+}
+.configuration-list-empty {
+  margin: var(--devdesk-space-2) 0;
+}
 .configuration-list button {
   display: flex;
   flex-direction: column;
@@ -1626,6 +1659,93 @@ pre {
   flex: none;
 }
 
+.concurrency-settings {
+  width: 100%;
+}
+.concurrency-fields {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--devdesk-space-6) 20px;
+  margin-top: var(--devdesk-space-5);
+}
+:root
+  .concurrency-fields
+  > label:has(> input:not([type="checkbox"], [type="radio"], [type="file"])) {
+  margin: 0;
+  min-width: 140px;
+}
+:root
+  .concurrency-fields
+  > label
+  > input:not(
+    [type="checkbox"],
+    [type="radio"],
+    [type="file"],
+    [type="hidden"]
+  ) {
+  min-width: 140px;
+}
+.concurrency-fields button {
+  min-height: 41px;
+  margin-left: auto;
+}
+:root
+  .model-selection-row
+  > label:has(
+    > :is(select, input:not([type="checkbox"], [type="radio"], [type="file"]))
+  ) {
+  margin: 0;
+}
+.spec-check-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--devdesk-space-6) 20px;
+}
+:root
+  .spec-check-controls
+  > label:has(
+    > :is(select, input:not([type="checkbox"], [type="radio"], [type="file"]))
+  ) {
+  margin: 0;
+}
+:root .spec-check-controls > label:has(> input[type="checkbox"]) {
+  min-height: 41px;
+  margin: 0;
+}
+:root .spec-check-controls input[type="checkbox"] {
+  margin: 0;
+}
+.spec-check-controls button {
+  min-height: 41px;
+  margin-left: auto;
+}
+:root
+  .configuration-list-search
+  input:not([type="checkbox"], [type="radio"], [type="file"], [type="hidden"]) {
+  field-sizing: fixed;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  padding: 7px 10px 7px 30px;
+  font-size: var(--devdesk-font-l);
+  border: 1px solid var(--devdesk-border);
+  border-radius: var(--devdesk-radius-m);
+  background: #fafbfd;
+}
+:root
+  .configuration-list-search
+  input:not(
+    [type="checkbox"],
+    [type="radio"],
+    [type="file"],
+    [type="hidden"]
+  ):focus {
+  background: var(--devdesk-surface);
+  border-color: #9d8fdb;
+}
+
 .domain-package-force {
   display: inline-flex;
 }
@@ -1994,7 +2114,12 @@ pre {
   border-bottom: 1px solid #e1e5eb;
   padding: var(--devdesk-space-7) 0;
 }
-.conversation-panel > :not(.panel-heading) {
+.conversation-panel > :not(.panel-heading),
+:root
+  .conversation-panel
+  > label:has(
+    > :is(select, input:not([type="checkbox"], [type="radio"], [type="file"]))
+  ) {
   margin-left: 20px;
   margin-right: 20px;
 }

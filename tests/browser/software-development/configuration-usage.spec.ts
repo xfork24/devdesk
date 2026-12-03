@@ -45,7 +45,7 @@ test("Spec 正文之前展示确切 Delivery 与 Capability，Delivery 展示生
   expect(Math.abs(referenceGap - 4)).toBeLessThan(1);
   await expect(
     usage.getByRole("link", {
-      name: "Independent Review Capability · DeepSeek · GLM 5.3",
+      name: "Independent Review Capability · DSH · GLM 5.3",
       exact: true,
     }),
   ).toBeVisible();
@@ -98,12 +98,12 @@ test("Spec 正文之前展示确切 Delivery 与 Capability，Delivery 展示生
   ).toBe(true);
   await usage
     .getByRole("link", {
-      name: "Independent Review Capability · DeepSeek · GLM 5.3",
+      name: "Independent Review Capability · DSH · GLM 5.3",
       exact: true,
     })
     .click();
   await expect(page.getByLabel("名称", { exact: true })).toHaveValue(
-    "Independent Review Capability · DeepSeek · GLM 5.3",
+    "Independent Review Capability · DSH · GLM 5.3",
   );
   const specLink = page.getByRole("link", {
     name: "查看 Review Report Specification · v3",
@@ -271,9 +271,9 @@ test("Spec 引用可定位到默认评审步骤和 GPT 需求分析能力", asyn
   );
   expect(reviewer.map((row: Row) => row.name)).toEqual(
     expect.arrayContaining([
-      "Independent Reviewer · DeepSeek · GLM 5.3",
+      "Independent Reviewer · DSH · GLM 5.3",
       "Independent Reviewer · Codex · GPT-6.2 Sol High",
-      "Independent Reviewer · DeepSeek · MiniMax M3.1 Flash",
+      "Independent Reviewer · DSH · MiniMax M3.1 Flash",
     ]),
   );
 });
@@ -308,7 +308,25 @@ test("Spec 检查项默认折叠，编辑与删除保持对应行", async ({ pag
     .fill("check-scope-and-version");
   await scope.getByLabel("检查名称", { exact: true }).fill("范围与版本");
   await expect(scope.locator("summary > span")).toHaveText(["范围与版本"]);
-  await scope.getByRole("button", { name: "删除检查项" }).click();
+  const primitive = scope.getByLabel("自动检查原语 1", { exact: true });
+  const evidenceCheck = scope.getByRole("checkbox", {
+    name: "评审必须提供可定位的冻结输入证据",
+    exact: true,
+  });
+  const deleteCheck = scope.getByRole("button", { name: "删除检查项" });
+  const primitiveBox = (await primitive.boundingBox())!;
+  const checkboxBox = (await evidenceCheck.boundingBox())!;
+  const deleteBox = (await deleteCheck.boundingBox())!;
+  const centerY = (box: { y: number; height: number }) =>
+    box.y + box.height / 2;
+  expect(Math.abs(centerY(primitiveBox) - centerY(checkboxBox))).toBeLessThan(
+    1.5,
+  );
+  expect(Math.abs(centerY(primitiveBox) - centerY(deleteBox))).toBeLessThan(
+    1.5,
+  );
+  expect(Math.abs(primitiveBox.y - deleteBox.y)).toBeLessThan(1.5);
+  await deleteCheck.click();
   await expect(rows).toHaveCount(1);
   await expect(rows.first().locator("summary > span")).toHaveText(["证据"]);
   await expect(
@@ -491,7 +509,7 @@ test("Skill、HTTP 工具和原生工具显示 Capability 引用，提交后同�
   ).toHaveCount(0);
   await expect(usage).toContainText("当前没有配置引用此修订。");
   await page.goto(
-    "/?tab=actors&config_tab=capability&config_object=software-development.capability-reviewer-gpt-6-2-sol-codex%3A4",
+    "/?tab=actors&config_tab=capability&config_object=software-development.capability-reviewer-gpt-6-2-sol-codex%3A5",
   );
   await page
     .getByRole("link", {
@@ -522,9 +540,9 @@ test("Skill、HTTP 工具和原生工具显示 Capability 引用，提交后同�
     }),
   ).toBeVisible();
   for (const model of [
-    "DeepSeek · GLM 5.3",
+    "DSH · GLM 5.3",
     "Codex · GPT-6.2 Sol High",
-    "DeepSeek · MiniMax M3.1 Flash",
+    "DSH · MiniMax M3.1 Flash",
   ]) {
     await expect(
       detail.getByLabel("被引用情况").getByRole("link", {
@@ -587,9 +605,9 @@ test("Skill、HTTP 工具和原生工具显示 Capability 引用，提交后同�
     );
     const skillUsage = page.getByLabel("被引用情况", { exact: true });
     for (const model of [
-      "DeepSeek · GLM 5.3",
+      "DSH · GLM 5.3",
       "Codex · GPT-6.2 Sol High",
-      "DeepSeek · MiniMax M3.1 Flash",
+      "DSH · MiniMax M3.1 Flash",
     ]) {
       await expect(
         skillUsage.getByRole("link", {

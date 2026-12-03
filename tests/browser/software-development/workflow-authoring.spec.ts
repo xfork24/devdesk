@@ -141,8 +141,8 @@ test("五组导航与默认配置完整，Role 独立编辑且不派生 Agent", 
   };
   const harnessNames: Record<string, string> = {
     "builtin-harness-codex-managed:2": "Codex",
-    "builtin-harness-dsh-multi-provider:2": "DeepSeek",
-    "builtin-harness-mcode-managed:2": "MiniMax Code",
+    "builtin-harness-dsh-multi-provider:2": "DSH",
+    "builtin-harness-mcode-managed:2": "MCode",
     "builtin-harness-opencode-managed:2": "OpenCode",
     "builtin-harness-pi-managed:2": "Pi",
     "builtin-harness-zcode-managed:3": "ZCode",
@@ -264,8 +264,8 @@ test("原生工具目录提供独立当前入口且不编辑 Schema", async ({ p
     .locator(".configuration-list");
   await expect(list.locator("button strong")).toHaveText([
     "Codex Native Tools",
-    "DeepSeek Native Tools",
-    "MiniMax Code Native Tools",
+    "DSH Native Tools",
+    "MCode Native Tools",
     "OpenCode Native Tools",
     "Pi Native Tools",
     "ZCode Native Tools",
@@ -280,15 +280,15 @@ test("原生工具目录提供独立当前入口且不编辑 Schema", async ({ p
     .getByLabel("原生工具详情", { exact: true })
     .boundingBox())!;
   expect(listBox.x + listBox.width).toBeLessThan(detailBox.x);
-  await list.getByRole("button", { name: /DeepSeek Native Tools/ }).click();
+  await list.getByRole("button", { name: /DSH Native Tools/ }).click();
   await expect(
     page
       .getByLabel("原生工具详情")
-      .getByRole("heading", { name: "DeepSeek Native Tools", exact: true }),
+      .getByRole("heading", { name: "DSH Native Tools", exact: true }),
   ).toBeVisible();
   await page.reload();
   await expect(
-    list.getByRole("button", { name: /DeepSeek Native Tools/ }),
+    list.getByRole("button", { name: /DSH Native Tools/ }),
   ).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByLabel("原生工具详情")).toContainText(
     "适用 Harness：DeepSeek Harness 0.2.2-rc.1",
@@ -345,16 +345,16 @@ test("各原生工具组显示真实 Capability 和项目 Workflow 引用", asyn
   for (const [driver, label, models, capability, defaultStep] of [
     [
       "dsh",
-      "DeepSeek",
+      "DSH",
       six,
-      "Project Management Capability · DeepSeek · DeepSeek Pro",
+      "Project Management Capability · DSH · DeepSeek Pro",
       "Design Architecture and Interfaces",
     ],
     [
       "mcode",
-      "MiniMax Code",
+      "MCode",
       minimax,
-      "Project Management Capability · MiniMax Code · MiniMax M3",
+      "Project Management Capability · MCode · MiniMax M3",
       "Design Independent Behavioral Tests",
     ],
     [
@@ -616,7 +616,7 @@ test("基础组件、Capability 与 Agent 通过精确引用组合，跨 tab 保
   await capabilities.focus();
   await expect(
     capabilities.locator("option").filter({
-      hasText: /Independent Review Capability · DeepSeek · DeepSeek Pro/,
+      hasText: /Independent Review Capability · DSH · DeepSeek Pro/,
     }),
   ).toHaveCount(1);
   await expect(

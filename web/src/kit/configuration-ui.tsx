@@ -89,12 +89,14 @@ export function RevisionSelect(props: RevisionSelectProps) {
   const [historyError, setHistoryError] = useState("");
   const historyOwner = useRef({
     active: true,
+    loaded: false,
     ticket: 0,
     controller: undefined as AbortController | undefined,
   });
   useEffect(() => {
     const owner = {
       active: true,
+      loaded: false,
       ticket: 0,
       controller: undefined as AbortController | undefined,
     };
@@ -107,7 +109,12 @@ export function RevisionSelect(props: RevisionSelectProps) {
     };
   }, [scope?.request, scope?.projectId, family]);
   const loadHistory = useCallback(async () => {
-    if (!scope || !family || history.length || historyOwner.current.controller)
+    if (
+      !scope ||
+      !family ||
+      historyOwner.current.loaded ||
+      historyOwner.current.controller
+    )
       return;
     const owner = historyOwner.current;
     const controller = new AbortController();
@@ -125,7 +132,10 @@ export function RevisionSelect(props: RevisionSelectProps) {
         family,
         true,
       );
-      if (owner.active && ticket === owner.ticket) setHistory(rows);
+      if (owner.active && ticket === owner.ticket) {
+        owner.loaded = true;
+        setHistory(rows);
+      }
     } catch (error) {
       if (
         owner.active &&
@@ -136,16 +146,24 @@ export function RevisionSelect(props: RevisionSelectProps) {
     } finally {
       owner.controller = undefined;
     }
-  }, [scope, records, family, history.length]);
-  useEffect(() => {
-    if (focused) void loadHistory();
-  }, [focused, loadHistory]);
+  }, [scope, records, family]);
   const ids = Array.isArray(value) ? value : [value];
   const options = [
     ...new Map([...history, ...records].map((row) => [row.id, row])).values(),
   ]
     .filter((row) => !accepts || accepts(row))
     .sort(compareConfigurationRecords);
+  const hasUnresolvedId = ids.some(
+    (id) => id && !options.some((row) => row.id === id),
+  );
+  useEffect(() => {
+    if (focused || hasUnresolvedId) void loadHistory();
+  }, [focused, hasUnresolvedId, loadHistory]);
+  const selectValue = multiple
+    ? ids.filter((id) => options.some((row) => row.id === id))
+    : options.some((row) => row.id === value)
+      ? value
+      : "";
   return (
     <label>
       <span className="configuration-field-title">
@@ -153,11 +171,8 @@ export function RevisionSelect(props: RevisionSelectProps) {
         {showReferenceLinks && (
           <span className="configuration-reference-links">
             {ids.filter(Boolean).map((id) => {
-              const row = options.find((row) => row.id === id) || {
-                id,
-                type: family,
-                name: "固定历史修订",
-              };
+              const row = options.find((row) => row.id === id);
+              if (!row) return null;
               return (
                 <ConfigurationLink
                   key={id}
@@ -173,7 +188,7 @@ export function RevisionSelect(props: RevisionSelectProps) {
         aria-label={displayText(label)}
         multiple={multiple}
         required={required}
-        value={value}
+        value={selectValue}
         onFocus={() => setFocused(true)}
         onBlur={() => setFocused(false)}
         onChange={(e) => {
@@ -193,13 +208,6 @@ export function RevisionSelect(props: RevisionSelectProps) {
             {displayText(r.scope?.startsWith("project:") ? " · 项目" : "")}
           </option>
         ))}
-        {ids
-          .filter((id) => id && !options.some((r) => r.id === id))
-          .map((id) => (
-            <option key={id} value={id}>
-              固定历史修订 · {displayText(id)}
-            </option>
-          ))}
       </ActionSelect>
       {historyError && <span role="alert">{displayText(historyError)}</span>}
     </label>

@@ -172,7 +172,7 @@ pub fn discover_dsh_models(
             crate::docker::daemon_info("{{.ServerVersion}}", std::time::Duration::from_secs(10))?;
             return Err(err(
                 "runtime_unavailable",
-                "请先准备 DeepSeek Harness 运行时，再刷新模型目录",
+                "请先准备 DSH 运行时，再刷新模型目录",
             ));
         }
     };

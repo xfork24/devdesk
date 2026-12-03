@@ -2271,7 +2271,7 @@ mod tests {
         let one = create(&w, "First experience project");
         let two = create(&w, "Second experience project");
         let analyst = default_configured_agent_id("analyst");
-        let alternate = "software-development.agent-glm-analyst:7";
+        let alternate = "software-development.agent-glm-analyst:9";
         let reviewer = default_configured_agent_id("reviewer");
         assert_ne!(analyst, alternate);
         let snapshot = id();
@@ -2344,7 +2344,7 @@ mod tests {
         w.install_software_domain();
         let pid = create(&w, "Experience source");
         let instance = w.dispatch("agent.instance.create", json!({"command_id":id(),"payload":{
-            "name":"Experience Agent","agent_revision_id":"software-development.agent-gpt-6-2-sol-analyst:4","scope":"global"
+            "name":"Experience Agent","agent_revision_id":"software-development.agent-gpt-6-2-sol-analyst:6","scope":"global"
         }})).unwrap();
         let engine = w.project_engine(Some(&pid)).unwrap();
         let snapshot = id();

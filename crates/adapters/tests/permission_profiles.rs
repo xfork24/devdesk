@@ -674,7 +674,7 @@ fn prepared_discussion(e: &Engine) -> (Id, Id, RuntimeBinding) {
                 command_id: id(),
                 target: Some(project.clone()),
                 expected_revision: Some(revision),
-                payload: json!({"agent":"software-development.agent-gpt-6-2-sol-analyst:4"}),
+                payload: json!({"agent":"software-development.agent-gpt-6-2-sol-analyst:6"}),
             },
         )
         .unwrap()["id"]

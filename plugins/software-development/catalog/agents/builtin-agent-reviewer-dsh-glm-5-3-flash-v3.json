@@ -2,7 +2,7 @@
   "type": "agent",
   "identity": "software-development.agent-reviewer-dsh-glm-5-3-flash",
   "revision": 3,
-  "name": "Independent Reviewer · DeepSeek · GLM 5.3 Flash",
+  "name": "Independent Reviewer · DSH · GLM 5.3 Flash",
   "scope": "global",
   "capability_ref": "software-development.capability-reviewer-dsh-glm-5-3-flash:2",
   "role_ref": "software-development.role-reviewer:2",

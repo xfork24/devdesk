@@ -2,7 +2,7 @@
   "type": "capability",
   "identity": "software-development.capability-reviewer-glm-dsh",
   "revision": 8,
-  "name": "Independent Review Capability · DeepSeek · GLM 5.3",
+  "name": "Independent Review Capability · DSH · GLM 5.3",
   "scope": "global",
   "harness_ref": "builtin-harness-dsh-multi-provider:2",
   "model_ref": "builtin-model-glm-5-3:1",

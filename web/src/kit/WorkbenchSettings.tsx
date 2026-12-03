@@ -158,11 +158,11 @@ function ConcurrencySettings({
         }
       }}
     >
-      <div>
+      <div className="concurrency-settings">
         <h3>并发额度设置</h3>
-        {limits.map(([id, label]) => (
-          <p key={id}>
-            <label>
+        <div className="concurrency-fields">
+          {limits.map(([id, label]) => (
+            <label key={id}>
               {label}
               <input
                 name={id}
@@ -173,13 +173,13 @@ function ConcurrencySettings({
                 defaultValue={data[id]}
               />
             </label>
-          </p>
-        ))}
+          ))}
+          <ActionButton disabled={busy}>保存额度</ActionButton>
+        </div>
         {feedback && (
           <p role={feedback.saved ? "status" : "alert"}>{feedback.text}</p>
         )}
       </div>
-      <ActionButton disabled={busy}>保存额度</ActionButton>
     </ActionForm>
   );
 }

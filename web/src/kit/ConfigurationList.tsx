@@ -1,4 +1,5 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import { Search } from "lucide-react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { displayText } from "../sdk/display-text";
 import { ActionButton } from "../sdk/ActionFeedback";
 import { compareConfigurationRecords } from "./configuration-state";
@@ -14,7 +15,27 @@ type Props = {
   newAction?: { label: string; onClick: () => void; selected: boolean };
   actions?: ReactNode;
   emptyMessage?: string;
+  filterLabel?: string;
+  filterPlaceholder?: string;
 };
+
+function matchesConfigurationQuery(row: Row, tokens: string[]) {
+  if (!tokens.length) return true;
+  const haystack = [
+    row.name,
+    row.data?.qualified_name,
+    row.data?.model,
+    row.data?.provider,
+    row.data?.harness_provider,
+    row.id,
+  ]
+    .filter(
+      (part): part is string => typeof part === "string" && part.length > 0,
+    )
+    .join(" ")
+    .toLowerCase();
+  return tokens.every((token) => haystack.includes(token));
+}
 
 export function ConfigurationList({
   records,
@@ -26,9 +47,16 @@ export function ConfigurationList({
   newAction,
   actions,
   emptyMessage,
+  filterLabel = "搜索列表",
+  filterPlaceholder = "搜索…",
 }: Props) {
   const initialized = useRef(false);
+  const [query, setQuery] = useState("");
   const rows = [...records].sort(compareConfigurationRecords);
+  const tokens = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const visible = tokens.length
+    ? rows.filter((row) => matchesConfigurationQuery(row, tokens))
+    : rows;
   useEffect(() => {
     if (initialized.current || !ready) return;
     initialized.current = true;
@@ -43,21 +71,35 @@ export function ConfigurationList({
           initialized.current = true;
       }}
     >
-      {newAction && (
-        <ActionButton
-          type="button"
-          className={
-            newAction.selected ? "new-resource selected" : "new-resource"
-          }
-          aria-pressed={newAction.selected}
-          disabled={disabled}
-          onClick={newAction.onClick}
-        >
-          {displayText(newAction.label)}
-        </ActionButton>
-      )}
-      {actions}
-      {rows.map((row) => (
+      <div className="configuration-list-header">
+        {newAction && (
+          <ActionButton
+            type="button"
+            className={
+              newAction.selected ? "new-resource selected" : "new-resource"
+            }
+            aria-pressed={newAction.selected}
+            disabled={disabled}
+            onClick={newAction.onClick}
+          >
+            {displayText(newAction.label)}
+          </ActionButton>
+        )}
+        {actions}
+        <div className="configuration-list-search">
+          <Search aria-hidden="true" />
+          <input
+            type="search"
+            value={query}
+            placeholder={filterPlaceholder}
+            aria-label={displayText(filterLabel)}
+            autoComplete="off"
+            spellCheck={false}
+            onChange={(event) => setQuery(event.target.value)}
+          />
+        </div>
+      </div>
+      {visible.map((row) => (
         <ActionButton
           type="button"
           key={row.id}
@@ -78,6 +120,9 @@ export function ConfigurationList({
           </span>
         </ActionButton>
       ))}
+      {ready && rows.length > 0 && !visible.length && (
+        <p className="muted configuration-list-empty">没有匹配的配置项。</p>
+      )}
       {ready && !rows.length && emptyMessage && (
         <p>{displayText(emptyMessage)}</p>
       )}

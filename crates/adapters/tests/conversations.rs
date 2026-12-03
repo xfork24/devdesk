@@ -201,7 +201,7 @@ fn initialize(e: &Engine) -> (Id, Id, Id) {
                 command_id: id(),
                 target: Some(pid.clone()),
                 expected_revision: Some(1),
-                payload: json!({"agent":"software-development.agent-gpt-6-2-sol-analyst:4"}),
+                payload: json!({"agent":"software-development.agent-gpt-6-2-sol-analyst:6"}),
             },
         )
         .unwrap()["id"]
@@ -1155,7 +1155,7 @@ fn coordinator_never_resends_unknown_input_or_finishes_without_stop_and_export()
                 command_id: id(),
                 target: Some(pid),
                 expected_revision: Some(1),
-                payload: json!({"agent":"software-development.agent-gpt-6-2-sol-analyst:4","force_new":true}),
+                payload: json!({"agent":"software-development.agent-gpt-6-2-sol-analyst:6","force_new":true}),
             },
         )
         .unwrap();
@@ -1373,7 +1373,7 @@ fn global_agent_discussion_has_no_project_and_persists_identity_messages_and_sna
     );
     e.bootstrap().unwrap();
     runtime::bind_default_permissions(&e);
-    let agent = "software-development.agent-gpt-6-2-sol-analyst:4";
+    let agent = "software-development.agent-gpt-6-2-sol-analyst:6";
     let instance = e.execute("agent.instance.create",Command{command_id:id(),target:None,expected_revision:None,payload:json!({"name":"Global analyst","scope":"global","agent_revision_id":agent})}).unwrap()["id"].as_str().unwrap().to_owned();
     let opened = e
         .open_prepared_session(

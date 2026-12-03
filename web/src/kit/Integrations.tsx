@@ -25,7 +25,12 @@ import {
   MarkdownPreview,
   RevisionSelect,
 } from "./configuration-ui";
-import { type Request, type Row } from "../sdk/rpc-types";
+import { RpcError, type Request, type Row } from "../sdk/rpc-types";
+function isNotFoundError(error: unknown) {
+  return error instanceof RpcError
+    ? error.code === "not_found"
+    : String(error).includes("not_found");
+}
 const tabs = ["http", "mcp", "skills", "native", "internal", "calls"];
 const names: Record<string, string> = {
   http: "HTTP API",
@@ -216,10 +221,12 @@ function ToolCatalog({
     () => ({ selected: "" }),
   );
   const selectedRef = useRef(selection.selected);
+  const rowsRef = useRef(rows);
+  rowsRef.current = rows;
   const choice = useRef<AbortController | null>(null);
   useEffect(() => () => choice.current?.abort(), []);
   const choose = useCallback(
-    async (row: Row) => {
+    async (row: Row, allowFallback = true) => {
       choice.current?.abort();
       const controller = new AbortController();
       choice.current = controller;
@@ -241,7 +248,36 @@ function ToolCatalog({
         params.set("config_object", record.id);
         history.replaceState(null, "", `?${params}`);
       } catch (error) {
-        if (!controller.signal.aborted) setError(String(error));
+        if (controller.signal.aborted) return;
+        if (isNotFoundError(error)) {
+          const params = new URLSearchParams(location.search);
+          if (params.get("config_object") === row.id) {
+            params.delete("config_object");
+            const query = params.toString();
+            history.replaceState(
+              null,
+              "",
+              query ? `?${query}` : location.pathname,
+            );
+          }
+          setError("");
+          const fallback = allowFallback
+            ? latest(
+                rowsRef.current.filter(
+                  (item) => inToolCatalog(item, native) && item.id !== row.id,
+                ),
+              )[0]
+            : undefined;
+          if (fallback) {
+            void choose(fallback, false);
+          } else {
+            selectedRef.current = "";
+            setDetail(undefined);
+            setSelection({ selected: "" });
+          }
+          return;
+        }
+        setError(String(error));
       }
     },
     [request, project?.id, native, setSelection, setError],
@@ -349,12 +385,7 @@ function ToolCatalog({
               ) : null}
               {harnesses.map((harness) => (
                 <p key={harness.id}>
-                  适用 Harness：
-                  {displayText(
-                    harness.data.provider === "dsh"
-                      ? "DeepSeek Harness"
-                      : harness.name,
-                  )}{" "}
+                  适用 Harness：{displayText(harness.name)}{" "}
                   {displayText(harness.data.runtime_version || "尚未定义")}
                 </p>
               ))}

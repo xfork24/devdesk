@@ -44,19 +44,42 @@ type Status = {
   auth_kind: string;
 };
 
+const PROVIDER_HARNESSES = ["dsh", "pi", "opencode", "mcode", "zcode"] as const;
+export type ModelHarness = keyof typeof MODEL_HARNESS_LABELS;
+
+function defaultProviderFor(
+  harness: ModelHarness,
+  providers: ModelProvider[],
+): string {
+  const prefix = harness === "dsh" ? "" : `${harness}-`;
+  const preferred = `${prefix}minimax-cn`;
+  if (providers.some((item) => item.id === preferred)) return preferred;
+  return providers[0]?.id ?? "";
+}
+
 /** Provider keys stay in component memory until submitted to the OS vault. */
 export function HarnessProviderSettings({
   request,
-  harness,
   providers,
+  initialHarness = "dsh",
 }: {
   request: Request;
-  harness: keyof typeof MODEL_HARNESS_LABELS;
   providers: ModelProvider[];
+  initialHarness?: ModelHarness;
 }) {
-  const prefix = harness === "dsh" ? "" : `${harness}-`;
-  const label = MODEL_HARNESS_LABELS[harness];
-  const defaultProvider = `${prefix}minimax-cn`;
+  const availableHarnesses = PROVIDER_HARNESSES.filter((id) =>
+    providers.some((item) => item.harness === id),
+  );
+  const harnessOptions: ModelHarness[] =
+    availableHarnesses.length > 0 ? availableHarnesses : [initialHarness];
+  const [harness, setHarness] = useState<ModelHarness>(initialHarness);
+  const activeHarness = harnessOptions.includes(harness)
+    ? harness
+    : harnessOptions[0];
+  const harnessProviders = providers.filter(
+    (item) => item.harness === activeHarness,
+  );
+  const prefix = activeHarness === "dsh" ? "" : `${activeHarness}-`;
   const localProvider = `${prefix}ollama`;
   const deepseekProvider = `${prefix}deepseek`;
   const {
@@ -67,8 +90,14 @@ export function HarnessProviderSettings({
     endFeedback,
   } = useActionFeedback();
 
-  const [provider, setProvider] = useState(defaultProvider);
+  const [provider, setProvider] = useState(() =>
+    defaultProviderFor(activeHarness, harnessProviders),
+  );
+  const activeProvider = harnessProviders.some((item) => item.id === provider)
+    ? provider
+    : defaultProviderFor(activeHarness, harnessProviders);
   const [status, setStatus] = useState<Status>();
+  const [statusError, setStatusError] = useState(false);
   const [secret, setSecret] = useState("");
   const [busy, setBusy] = useState(false);
   const [endpoint, setEndpoint] = useState("");
@@ -79,15 +108,42 @@ export function HarnessProviderSettings({
   >(undefined);
   const modelEpoch = useSyncExternalStore(subscribeModels, getModelEpoch);
   const draft = useRef<
-    | { version: ResourceVersion; providerRef: string; commandId: string }
+    | {
+        harness: ModelHarness;
+        provider: string;
+        version: ResourceVersion;
+        providerRef: string;
+        commandId: string;
+      }
     | undefined
   >(undefined);
+  const activeDraft =
+    draft.current?.harness === activeHarness &&
+    draft.current?.provider === activeProvider
+      ? draft.current
+      : undefined;
 
-  const ollamaReference = providers.find(
-    (provider) => provider.id === localProvider,
+  function resetSelectionState() {
+    endpointDraft.current = undefined;
+    endpointAttempt.current = undefined;
+    setEndpointRecord(undefined);
+    setEndpoint("");
+    draft.current = undefined;
+    setSecret("");
+    setStatus(undefined);
+    setStatusError(false);
+    setMessage("");
+  }
+
+  const ollamaReference = harnessProviders.find(
+    (item) => item.id === localProvider,
   )?.reference;
   useEffect(() => {
-    if (provider !== localProvider || !ollamaReference || endpointDraft.current)
+    if (
+      activeProvider !== localProvider ||
+      !ollamaReference ||
+      endpointDraft.current
+    )
       return;
     let active = true;
     void request("query.configuration_records", { refs: [ollamaReference] })
@@ -107,24 +163,36 @@ export function HarnessProviderSettings({
     return () => {
       active = false;
     };
-  }, [provider, localProvider, ollamaReference, request, setMessage]);
+  }, [activeProvider, localProvider, ollamaReference, request, setMessage]);
   useEffect(() => {
+    if (!activeProvider || activeProvider === localProvider) return;
     let active = true;
     setStatus(undefined);
+    setStatusError(false);
     request("credentials.status", {
-      provider: harness,
-      model_provider: provider,
+      provider: activeHarness,
+      model_provider: activeProvider,
     })
       .then((value) => {
         if (active) setStatus(value);
       })
       .catch(() => {
-        if (active) setMessage("无法读取所选服务商凭据状态");
+        if (active) {
+          setStatusError(true);
+          setMessage("无法读取所选服务商凭据状态");
+        }
       });
     return () => {
       active = false;
     };
-  }, [request, harness, provider, setMessage, modelEpoch]);
+  }, [
+    request,
+    activeHarness,
+    activeProvider,
+    localProvider,
+    setMessage,
+    modelEpoch,
+  ]);
   async function save(event: FormEvent) {
     captureFeedback();
 
@@ -133,18 +201,19 @@ export function HarnessProviderSettings({
     setBusy(true);
     setMessage("");
     try {
-      const baseline = draft.current;
+      const baseline = activeDraft;
       if (!baseline) throw new Error("缺少凭据的原始版本，请重新读取状态");
       setStatus(
         await request("credentials.configure", {
-          provider: harness,
-          model_provider: provider,
+          provider: activeHarness,
+          model_provider: activeProvider,
           command_id: baseline.commandId,
           expected_revision: baseline.version.revision,
           provider_ref: baseline.providerRef,
           api_key: secret,
         }),
       );
+      setStatusError(false);
       setSecret("");
       draft.current = undefined;
       window.dispatchEvent(new Event("devdesk:runtime-options-changed"));
@@ -163,7 +232,10 @@ export function HarnessProviderSettings({
     setBusy(true);
     setMessage("");
     try {
-      await request(method, { provider: harness, model_provider: provider });
+      await request(method, {
+        provider: activeHarness,
+        model_provider: activeProvider,
+      });
       setMessage("已验证凭据可读取；尚未验证模型调用");
     } catch (error) {
       setMessage(String(error));
@@ -209,52 +281,72 @@ export function HarnessProviderSettings({
       setBusy(false);
     }
   }
-  const selected = providers.find((p) => p.id === provider);
+  const selected = harnessProviders.find((p) => p.id === activeProvider);
   const keyInput =
-    harness === "dsh" && provider === deepseekProvider
+    activeHarness === "dsh" && activeProvider === deepseekProvider
       ? "deepseek-api-key"
-      : `${harness}-provider-api-key`;
-  const providerLabel = `${harness === "dsh" ? "DSH" : label.replace(/ Harness$/, "")} 模型服务商`;
+      : `${activeHarness}-provider-api-key`;
   return (
     <section
       className="setting-row"
-      aria-labelledby={`${harness}-model-service-heading`}
+      aria-labelledby="harness-model-service-heading"
     >
       <div>
-        <h3 id={`${harness}-model-service-heading`}>{label}</h3>
-        <label>
-          {providerLabel}
-          <ActionSelect
-            aria-label={providerLabel}
-            value={provider}
-            disabled={busy}
-            onChange={(event) => {
-              if (event.target.value === provider) return;
-              captureFeedback();
-
-              setProvider(event.target.value);
-              endpointDraft.current = undefined;
-              endpointAttempt.current = undefined;
-              setEndpointRecord(undefined);
-              setEndpoint("");
-              draft.current = undefined;
-              setSecret("");
-              setStatus(undefined);
-              setMessage("");
-            }}
-          >
-            {providers.length ? (
-              providers.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {displayText(modelProviderLabel(p))}
+        <h3 id="harness-model-service-heading">模型服务商与凭据</h3>
+        <div className="actions">
+          <label>
+            运行时后端
+            <ActionSelect
+              aria-label="运行时后端"
+              value={activeHarness}
+              disabled={busy}
+              onChange={(event) => {
+                const nextHarness = event.target.value as ModelHarness;
+                if (nextHarness === activeHarness) return;
+                captureFeedback();
+                const nextProviders = providers.filter(
+                  (item) => item.harness === nextHarness,
+                );
+                setHarness(nextHarness);
+                setProvider(defaultProviderFor(nextHarness, nextProviders));
+                resetSelectionState();
+              }}
+            >
+              {harnessOptions.map((id) => (
+                <option key={id} value={id}>
+                  {id === "pi" ? "Pi" : MODEL_HARNESS_LABELS[id]}
                 </option>
-              ))
-            ) : (
-              <option value={defaultProvider}>MiniMax 订阅 国内</option>
-            )}
-          </ActionSelect>
-        </label>
-        {provider === localProvider ? (
+              ))}
+            </ActionSelect>
+          </label>
+          <label>
+            模型服务商
+            <ActionSelect
+              aria-label="模型服务商"
+              value={activeProvider}
+              disabled={busy || harnessProviders.length === 0}
+              onChange={(event) => {
+                if (event.target.value === activeProvider) return;
+                captureFeedback();
+                setProvider(event.target.value);
+                resetSelectionState();
+              }}
+            >
+              {harnessProviders.length ? (
+                harnessProviders.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {displayText(modelProviderLabel(p))}
+                  </option>
+                ))
+              ) : (
+                <option value="" disabled>
+                  正在读取模型服务商…
+                </option>
+              )}
+            </ActionSelect>
+          </label>
+        </div>
+        {activeProvider === localProvider ? (
           <>
             <p className="muted">
               本地服务无需 API key。在 Model
@@ -295,15 +387,17 @@ export function HarnessProviderSettings({
                   ? status.configured
                     ? "已配置"
                     : "尚未配置"
-                  : "正在读取配置状态…",
+                  : statusError
+                    ? "无法读取配置状态"
+                    : "正在读取配置状态…",
               )}
             </p>
             <p className="muted">
               {status?.storage === "dotenv"
                 ? "当前密钥来自 Host 的 .env。"
-                : "密钥按 Harness 和服务商分别保存在系统凭据库。"}
+                : "密钥按运行时后端和服务商分别保存在系统凭据库。"}
               {displayText(
-                provider === deepseekProvider
+                activeProvider === deepseekProvider
                   ? ""
                   : "请使用所选国内订阅套餐的 key。",
               )}
@@ -355,11 +449,13 @@ export function HarnessProviderSettings({
                   if (!value) draft.current = undefined;
                   else {
                     const version =
-                      draft.current?.version || status?.credential_version;
+                      activeDraft?.version || status?.credential_version;
                     const providerRef =
-                      draft.current?.providerRef || status?.provider_ref;
+                      activeDraft?.providerRef || status?.provider_ref;
                     if (version && providerRef)
                       draft.current = {
+                        harness: activeHarness,
+                        provider: activeProvider,
                         version,
                         providerRef,
                         commandId: crypto.randomUUID(),
@@ -369,7 +465,7 @@ export function HarnessProviderSettings({
                 }}
                 disabled={
                   busy ||
-                  (!draft.current &&
+                  (!activeDraft &&
                     (!status?.credential_version || !status?.provider_ref))
                 }
                 minLength={8}
@@ -378,14 +474,14 @@ export function HarnessProviderSettings({
               />
               <ActionButton
                 type="submit"
-                disabled={busy || secret.length < 8 || !draft.current}
+                disabled={busy || secret.length < 8 || !activeDraft}
               >
                 保存密钥
               </ActionButton>
             </ActionForm>
           </>
         )}
-        {provider !== localProvider && selected?.endpoint && (
+        {activeProvider !== localProvider && selected?.endpoint && (
           <p className="muted">
             默认服务地址：<code>{displayText(selected.endpoint)}</code>
           </p>

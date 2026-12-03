@@ -2,7 +2,7 @@
   "type": "capability",
   "identity": "software-development.capability-reviewer-dsh-deepseek-pro",
   "revision": 2,
-  "name": "Independent Review Capability · DeepSeek · DeepSeek Pro",
+  "name": "Independent Review Capability · DSH · DeepSeek Pro",
   "scope": "global",
   "harness_ref": "builtin-harness-dsh-multi-provider:2",
   "model_ref": "builtin-model-deepseek-pro:1",

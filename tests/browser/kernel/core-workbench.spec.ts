@@ -23,7 +23,15 @@ test("空领域默认提供共享页面，管理员基础流程生成回执并�
   );
   await nav.getByRole("button", { name: "角色与代理", exact: true }).click();
   await expect(
-    page.getByRole("button", { name: /DevDesk 管理员/ }).first(),
+    page.getByRole("button", { name: /^DevDesk Manager\b/ }).first(),
+  ).toBeVisible();
+  await page.getByRole("tab", { name: "Capability", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: /DevDesk Manager Capability/ }).first(),
+  ).toBeVisible();
+  await page.getByRole("tab", { name: "Agent", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: /^DevDesk Manager\b/ }).first(),
   ).toBeVisible();
 
   await nav.getByRole("button", { name: "流程与规范", exact: true }).click();
@@ -79,4 +87,37 @@ test("空领域默认提供共享页面，管理员基础流程生成回执并�
   await expect(workflow.locator(".workflow-stage-toggle")).toContainText(
     "已完成",
   );
+
+  await nav.getByRole("button", { name: "设置", exact: true }).click();
+  const globalLimit = page.getByLabel("全局并发额度", { exact: true });
+  const projectLimit = page.getByLabel("单项目默认并发额度", { exact: true });
+  const saveLimits = page.getByRole("button", {
+    name: "保存额度",
+    exact: true,
+  });
+  const resetTemplate = page.getByRole("button", {
+    name: "重置模板定义",
+    exact: true,
+  });
+  await expect(globalLimit).toBeVisible();
+  await expect
+    .poll(async () => {
+      const [globalBox, projectBox, saveBox, resetBox] = await Promise.all([
+        globalLimit.boundingBox(),
+        projectLimit.boundingBox(),
+        saveLimits.boundingBox(),
+        resetTemplate.boundingBox(),
+      ]);
+      if (!globalBox || !projectBox || !saveBox || !resetBox) return false;
+      return (
+        globalBox.x + globalBox.width < projectBox.x &&
+        projectBox.x + projectBox.width < saveBox.x &&
+        Math.abs(globalBox.y - projectBox.y) < 1.5 &&
+        Math.abs(globalBox.y - saveBox.y) < 1.5 &&
+        Math.abs(globalBox.height - saveBox.height) < 1.5 &&
+        Math.abs(saveBox.x + saveBox.width - (resetBox.x + resetBox.width)) <
+          1.5
+      );
+    })
+    .toBe(true);
 });

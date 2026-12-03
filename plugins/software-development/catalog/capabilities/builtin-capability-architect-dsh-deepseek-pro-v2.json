@@ -2,7 +2,7 @@
   "type": "capability",
   "identity": "software-development.capability-architect-dsh-deepseek-pro",
   "revision": 2,
-  "name": "Software Design Capability · DeepSeek · DeepSeek Pro",
+  "name": "Software Design Capability · DSH · DeepSeek Pro",
   "scope": "global",
   "harness_ref": "builtin-harness-dsh-multi-provider:2",
   "model_ref": "builtin-model-deepseek-pro:1",

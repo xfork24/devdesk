@@ -2,7 +2,7 @@
   "type": "capability",
   "identity": "software-development.capability-analyst-mcode-minimax-m3",
   "revision": 2,
-  "name": "Requirements Analysis Capability · MiniMax Code · MiniMax M3",
+  "name": "Requirements Analysis Capability · MCode · MiniMax M3",
   "scope": "global",
   "harness_ref": "builtin-harness-mcode-managed:2",
   "model_ref": "builtin-model-minimax-m3:1",

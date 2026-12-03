@@ -65,7 +65,9 @@ export function RuntimeSettings({
     };
   }, [request, setMessage, modelEpoch]);
 
-  const dshProviders = modelProviders.filter((item) => item.harness === "dsh");
+  const harnessProviders = modelProviders.filter(
+    (item) => item.harness in MODEL_HARNESS_LABELS,
+  );
   const loginComponents = installations.filter(
     (runtime) =>
       runtime.key.provider === "codex" &&
@@ -171,7 +173,7 @@ export function RuntimeSettings({
           }}
         >
           <option value="codex">Codex Harness</option>
-          <option value="dsh">DeepSeek Harness</option>
+          <option value="dsh">DSH</option>
           {additionalHarnesses.map((id) =>
             modelProviders.some((item) => item.harness === id) ||
             provider === id ? (
@@ -413,22 +415,7 @@ export function RuntimeSettings({
           )}
         </div>
       </div>
-      <HarnessProviderSettings
-        request={request}
-        harness="dsh"
-        providers={dshProviders}
-      />
-      {additionalHarnesses.map((id) => {
-        const providers = modelProviders.filter((item) => item.harness === id);
-        return providers.length > 0 ? (
-          <HarnessProviderSettings
-            key={id}
-            request={request}
-            harness={id}
-            providers={providers}
-          />
-        ) : null;
-      })}
+      <HarnessProviderSettings request={request} providers={harnessProviders} />
       {phase && <p role="status">{displayText(phase)}</p>}
       {message && (
         <p role="status" aria-live="polite">

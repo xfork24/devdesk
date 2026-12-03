@@ -2,7 +2,7 @@
   "type": "capability",
   "identity": "software-development.capability-developer-dsh-minimax-m3",
   "revision": 2,
-  "name": "Software Development Capability · DeepSeek · MiniMax M3",
+  "name": "Software Development Capability · DSH · MiniMax M3",
   "scope": "global",
   "harness_ref": "builtin-harness-dsh-multi-provider:2",
   "model_ref": "builtin-model-minimax-m3:1",

@@ -2801,7 +2801,7 @@ mod tests {
     fn installed_domain_can_resolve_an_exact_removed_factory_harness() {
         factory_bundle::initialize().unwrap();
         let mut harness = serde_json::from_str::<SourceDefinition>(include_str!(
-            "../../../kernel/core/harnesses/builtin-harness-zcode-managed-v2.json"
+            "../../../kernel/core/harnesses/builtin-harness-zcode-managed-v3.json"
         ))
         .unwrap()
         .into_record()
@@ -2816,10 +2816,7 @@ mod tests {
             name: "Historical reviewer capability".into(),
             scope: Scope::global(),
             refs: References::from([
-                (
-                    "model_ref".into(),
-                    json!("builtin-model-zcode-minimax-m3-1-flash:1"),
-                ),
+                ("model_ref".into(), json!("builtin-model-glm-5-3:1")),
                 ("harness_ref".into(), json!(historical_ref)),
                 ("skills".into(), json!([])),
                 ("tools".into(), json!([])),

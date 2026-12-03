@@ -7,10 +7,10 @@ useMockCodexCatalog();
 
 const tester = {
   agent: "software-development.agent-glm-tester:9",
-  agentName: "Test Engineer · DeepSeek · GLM 5.3",
+  agentName: "Test Engineer · DSH · GLM 5.3",
   role: "software-development.role-tester:2",
   capability: "software-development.capability-tester-glm-dsh:7",
-  capabilityName: "Test Engineering Capability · DeepSeek · GLM 5.3",
+  capabilityName: "Test Engineering Capability · DSH · GLM 5.3",
 };
 
 for (const phase of ["目录", "详情"] as const) {
@@ -234,7 +234,7 @@ test("Role、Capability 与 Agent 的内容区块和段落间距统一为 10px",
           form
             .getByLabel("Tool 精确版本", { exact: true })
             .locator("option:checked"),
-        ).toHaveText("DeepSeek Native Tools · v2");
+        ).toHaveText("DSH Native Tools · v2");
       }
       if (kind !== "capability")
         await expect(
@@ -579,6 +579,306 @@ test("MCP 与 HTTP 的接入源、绑定和动作共用排序与首项选择", a
         "Zeta",
       ]);
       await expect(items.first()).toHaveAttribute("aria-pressed", "true");
+    }
+  }
+});
+
+test("Agent 与 Capability 列表全部遵循三段命名，且未修改的旧修订本地草稿自动更新到最新版本", async ({
+  page,
+}) => {
+  await page.goto("/?tab=actors&config_tab=agent");
+  const list = page.locator(".configuration-list button:has(strong)");
+  await expect(list).toHaveCount(138);
+  const agentNames = await list.locator("strong").allTextContents();
+  expect(agentNames.filter((name) => name.split(" · ").length !== 3)).toEqual(
+    [],
+  );
+
+  // Revise the agent once, then seed an unmodified stale localStorage draft
+  // pointing to the superseded revision to verify automatic head advancement.
+  const current = (
+    await (
+      await page.request.post("/rpc", {
+        data: await workbenchCall(
+          page,
+          "query.configuration_records",
+          { refs: ["software-development.agent-reviewer-dsh-minimax-m3:3"] },
+          1,
+        ),
+      })
+    ).json()
+  ).result.records[0];
+  const revisedName = "Independent Reviewer · DSH · MiniMax M3";
+  const revised = await page.request.post("/rpc", {
+    data: await workbenchCall(
+      page,
+      "agent.revise",
+      {
+        command_id: crypto.randomUUID(),
+        target: current.id,
+        expected_revision: current.revision,
+        payload: {
+          name: revisedName,
+          scope: "global",
+          role_ref: current.role_ref,
+          capability_ref: current.capability_ref,
+          data: {},
+        },
+      },
+      2,
+    ),
+  });
+  expect((await revised.json()).error).toBeUndefined();
+  const revisedId = (await revised.json()).result.id;
+  await page.evaluate((old) => {
+    const key = "devdesk:source-flat-v1:resource:global:agent";
+    const stale = {
+      selected: old.id,
+      name: old.name,
+      scope: "global",
+      data: {
+        role_ref: old.role_ref,
+        capability_ref: old.capability_ref,
+      },
+    };
+    localStorage.setItem(
+      key,
+      JSON.stringify({
+        version: 3,
+        value: stale,
+        drafts: { [stale.selected]: stale },
+      }),
+    );
+  }, current);
+  await page.goto("/?tab=actors&config_tab=agent");
+  await expect(page).toHaveURL(
+    new RegExp(`config_object=${encodeURIComponent(revisedId)}`),
+  );
+  await expect(page.getByLabel("名称", { exact: true })).toHaveValue(
+    revisedName,
+  );
+  await expect(
+    page
+      .locator(".configuration-list button[aria-pressed='true'] strong")
+      .first(),
+  ).toHaveText(revisedName);
+
+  await page.getByRole("tab", { name: "Capability", exact: true }).click();
+  await expect(list).toHaveCount(161);
+  const capabilityNames = await list.locator("strong").allTextContents();
+  expect(
+    capabilityNames.filter((name) => name.split(" · ").length !== 3),
+  ).toEqual([]);
+
+  await page.goto("/?tab=components&config_tab=harness");
+  const backend = page.getByLabel("运行时后端", { exact: true });
+  await expect(backend.locator('option[value="codex"]')).toHaveText("Codex");
+  await expect(backend.locator('option[value="dsh"]')).toHaveText("DSH");
+  await expect(backend.locator('option[value="mcode"]')).toHaveText("MCode");
+
+  // Seed a stale localStorage draft referencing deleted Role/Agent revisions
+  // and verify no 固定历史修订 placeholder or not_found alert is rendered.
+  await page.evaluate(() => {
+    const key = "devdesk:source-flat-v1:resource:global:agent";
+    const broken = {
+      selected: "",
+      name: "",
+      scope: "global",
+      data: {
+        role_ref: "software-development.role-mixed-tester:1",
+        capability_ref: "",
+      },
+    };
+    localStorage.setItem(
+      key,
+      JSON.stringify({
+        version: 3,
+        value: broken,
+        drafts: { "": broken },
+      }),
+    );
+  });
+  await page.goto("/?tab=actors&config_tab=agent");
+  await expect(
+    page.getByLabel("Role 精确版本", { exact: true }).locator("option"),
+  ).not.toContainText(["固定历史修订"]);
+  await expect(
+    page.getByLabel("Role 精确版本", { exact: true }),
+  ).not.toHaveValue("software-development.role-mixed-tester:1");
+  await expect(page.getByRole("alert")).toHaveCount(0);
+
+  await page.evaluate(() => {
+    const key = "devdesk:source-flat-v1:resource:global:agent";
+    const brokenSelected = {
+      selected: "software-development.agent-mixed-tester:1",
+      name: "Deleted Agent",
+      scope: "global",
+      data: {
+        role_ref: "software-development.role-mixed-tester:1",
+        capability_ref: "software-development.capability-mixed-tester:1",
+      },
+    };
+    localStorage.setItem(
+      key,
+      JSON.stringify({
+        version: 3,
+        value: brokenSelected,
+        drafts: { [brokenSelected.selected]: brokenSelected },
+      }),
+    );
+  });
+  await page.goto("/?tab=actors&config_tab=agent");
+  await expect(
+    page.getByLabel("Role 精确版本", { exact: true }).locator("option"),
+  ).not.toContainText(["固定历史修订"]);
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect(page.getByLabel("名称", { exact: true })).not.toHaveValue(
+    "Deleted Agent",
+  );
+});
+
+test("15 个配置列表均在顶部新建栏下方提供实时搜索过滤框", async ({
+  page,
+}, info) => {
+  const cases: {
+    url: string;
+    region?: string;
+    hasNewButton: boolean;
+    query: string;
+    expected: string;
+  }[] = [
+    {
+      url: "/?tab=workflows&config_tab=workflow",
+      hasNewButton: false,
+      query: "Task",
+      expected: "Task Development",
+    },
+    {
+      url: "/?tab=workflows&config_tab=delivery_type",
+      hasNewButton: true,
+      query: "PRD",
+      expected: "PRD",
+    },
+    {
+      url: "/?tab=workflows&config_tab=spec",
+      hasNewButton: true,
+      query: "Diff",
+      expected: "Diff Specification",
+    },
+    {
+      url: "/?tab=actors&config_tab=role",
+      hasNewButton: true,
+      query: "Architect",
+      expected: "Software Architect",
+    },
+    {
+      url: "/?tab=actors&config_tab=capability",
+      hasNewButton: true,
+      query: "dsh deepseek pro",
+      expected: "DSH · DeepSeek Pro",
+    },
+    {
+      url: "/?tab=actors&config_tab=agent",
+      hasNewButton: true,
+      query: "dsh glm 5.3 flash",
+      expected: "DSH · GLM 5.3 Flash",
+    },
+    {
+      url: "/?tab=components&config_tab=model",
+      hasNewButton: true,
+      query: "GLM 5.3 Flash",
+      expected: "GLM 5.3 Flash",
+    },
+    {
+      url: "/?tab=components&config_tab=harness",
+      hasNewButton: true,
+      query: "ZCode",
+      expected: "ZCode Harness",
+    },
+    {
+      url: "/?tab=components&config_tab=sandbox",
+      hasNewButton: true,
+      query: "Docker",
+      expected: "Docker Sandbox",
+    },
+    {
+      url: "/?tab=components&config_tab=permission",
+      region: "Harness",
+      hasNewButton: true,
+      query: "Full",
+      expected: "Full Access",
+    },
+    {
+      url: "/?tab=components&config_tab=mcp",
+      region: "MCP 接入管理",
+      hasNewButton: true,
+      query: "nonexistent-mcp",
+      expected: "",
+    },
+    {
+      url: "/?tab=components&config_tab=skills",
+      hasNewButton: true,
+      query: "Code Review",
+      expected: "Code Review",
+    },
+    {
+      url: "/?tab=components&config_tab=http",
+      region: "HTTP API 接入管理",
+      hasNewButton: true,
+      query: "nonexistent-http",
+      expected: "",
+    },
+    {
+      url: "/?tab=components&config_tab=native",
+      hasNewButton: false,
+      query: "ZCode",
+      expected: "ZCode Native Tools",
+    },
+    {
+      url: "/?tab=components&config_tab=internal",
+      hasNewButton: false,
+      query: "Validate",
+      expected: "Validate Specification",
+    },
+  ];
+
+  for (const item of cases) {
+    await page.goto(item.url);
+    const scope = item.region
+      ? item.url.includes("permission")
+        ? page
+            .locator("details.configuration-disclosure")
+            .filter({ hasText: item.region })
+            .first()
+        : page.getByRole("region", { name: item.region, exact: true })
+      : page;
+    const list = scope.locator(".configuration-list").first();
+    const search = list.getByRole("searchbox", { name: "搜索列表" });
+    await expect(search).toBeVisible();
+    if (item.hasNewButton) {
+      const newButton = list.locator("button.new-resource").first();
+      await expect(newButton).toBeVisible();
+      const [newBox, searchBox] = await Promise.all([
+        newButton.boundingBox(),
+        search.boundingBox(),
+      ]);
+      expect(newBox!.y + newBox!.height).toBeLessThanOrEqual(searchBox!.y + 1);
+    }
+    if (item.expected) {
+      await search.fill(item.query);
+      const filtered = list.locator("button:has(strong)");
+      await expect(filtered.first()).toContainText(item.expected);
+      if (item.url.includes("config_tab=agent")) {
+        await expect(filtered).toHaveCount(6);
+        await page.screenshot({
+          path: info.outputPath("agent-search-filter.png"),
+          fullPage: false,
+        });
+      }
+      await search.fill("__no_matching_entry__");
+      await expect(filtered).toHaveCount(0);
+      await expect(list.getByText("没有匹配的配置项。")).toBeVisible();
+      await search.fill("");
     }
   }
 });

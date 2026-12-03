@@ -231,7 +231,7 @@ fn new_harness_install_inputs_preserve_factory_recipe_digests() {
             "1860c19decc06f5d8ea33677e6010a34524199e573a3c6c140b340ecee85be9c",
         ),
         (
-            "builtin-harness-pi-managed:1",
+            "builtin-harness-pi-managed:2",
             "a04608bc0d75d6fc218bf13ebe78a8cf3caf8fa9207d1c67fadd51afe857f0ed",
         ),
     ] {
@@ -252,7 +252,7 @@ fn zcode_cli_recipe_locks_the_source_and_rejects_mixed_install_modes() {
     let state = engine(directory.path(), false).store.snapshot().unwrap();
     let sandbox = state.configuration("builtin-sandbox-docker:2").unwrap();
     let mut harness = serde_json::from_str::<SourceDefinition>(include_str!(
-        "../../../kernel/core/harnesses/builtin-harness-zcode-managed-v2.json"
+        "../../../kernel/core/harnesses/builtin-harness-zcode-managed-v3.json"
     ))
     .unwrap()
     .into_record()
@@ -280,7 +280,7 @@ fn harness_install_options_are_typed_and_contribute_to_recipe_identity() {
     let state = engine.store.snapshot().unwrap();
     let sandbox = state.configuration("builtin-sandbox-docker:2").unwrap();
     let mut harness = state
-        .configuration("builtin-harness-pi-managed:1")
+        .configuration("builtin-harness-pi-managed:2")
         .unwrap()
         .clone();
     harness.data["installation"]["npm_options"] = json!({

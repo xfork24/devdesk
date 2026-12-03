@@ -2,7 +2,7 @@
   "type": "capability",
   "identity": "software-development.capability-tester-dsh-deepseek-pro",
   "revision": 2,
-  "name": "Test Engineering Capability · DeepSeek · DeepSeek Pro",
+  "name": "Test Engineering Capability · DSH · DeepSeek Pro",
   "scope": "global",
   "harness_ref": "builtin-harness-dsh-multi-provider:2",
   "model_ref": "builtin-model-deepseek-pro:1",

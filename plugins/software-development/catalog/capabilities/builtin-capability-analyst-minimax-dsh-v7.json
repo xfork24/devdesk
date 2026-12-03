@@ -2,7 +2,7 @@
   "type": "capability",
   "identity": "software-development.capability-analyst-minimax-dsh",
   "revision": 7,
-  "name": "Requirements Analysis Capability · DeepSeek · MiniMax M3.1 Flash",
+  "name": "Requirements Analysis Capability · DSH · MiniMax M3.1 Flash",
   "scope": "global",
   "harness_ref": "builtin-harness-dsh-multi-provider:2",
   "model_ref": "builtin-model-minimax-m3-1-flash:1",

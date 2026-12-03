@@ -500,7 +500,7 @@ test("真实接入设置偏好、密钥表单与浏览器 OAuth 链接", async (
   await page.getByRole("button", { name: "设置", exact: true }).click();
   await expect(defaultHarness).toHaveValue("dsh");
   const dsh = page.getByRole("region", {
-    name: "DeepSeek Harness",
+    name: "模型服务商与凭据",
     exact: true,
   });
   const password = dsh.getByLabel("配置或更换 API key");

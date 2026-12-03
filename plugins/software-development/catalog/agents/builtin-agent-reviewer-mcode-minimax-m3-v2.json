@@ -2,7 +2,7 @@
   "type": "agent",
   "identity": "software-development.agent-reviewer-mcode-minimax-m3",
   "revision": 2,
-  "name": "Independent Reviewer · MiniMax Code · MiniMax M3",
+  "name": "Independent Reviewer · MCode · MiniMax M3",
   "scope": "global",
   "capability_ref": "software-development.capability-reviewer-mcode-minimax-m3:2",
   "role_ref": "software-development.role-reviewer:2",

@@ -35,7 +35,7 @@
     "builtin-devdesk-skill-workflow-smoke:1": [
       {
         "reference": "builtin-devdesk-capability-administrator:1",
-        "name": "DevDesk 管理员能力",
+        "name": "DevDesk Manager Capability",
         "type": "capability",
         "version": 1,
         "scope": "global",
@@ -46,7 +46,7 @@
     "builtin-devdesk-spec-workflow-smoke:1": [
       {
         "reference": "builtin-devdesk-capability-administrator:1",
-        "name": "DevDesk 管理员能力",
+        "name": "DevDesk Manager Capability",
         "type": "capability",
         "version": 1,
         "scope": "global",
@@ -66,7 +66,7 @@
     "builtin-tool-codex-native:2": [
       {
         "reference": "builtin-devdesk-capability-administrator:1",
-        "name": "DevDesk 管理员能力",
+        "name": "DevDesk Manager Capability",
         "type": "capability",
         "version": 1,
         "scope": "global",
@@ -77,7 +77,7 @@
     "builtin-tool-configuration-catalog:2": [
       {
         "reference": "builtin-devdesk-capability-administrator:1",
-        "name": "DevDesk 管理员能力",
+        "name": "DevDesk Manager Capability",
         "type": "capability",
         "version": 1,
         "scope": "global",
@@ -90,7 +90,7 @@
     "builtin-tool-configuration-read:2": [
       {
         "reference": "builtin-devdesk-capability-administrator:1",
-        "name": "DevDesk 管理员能力",
+        "name": "DevDesk Manager Capability",
         "type": "capability",
         "version": 1,
         "scope": "global",
@@ -124,11 +124,8 @@
         }
       }
     ],
-    "builtin-tool-mcode-native:1": [],
     "builtin-tool-mcode-native:2": [],
-    "builtin-tool-opencode-native:1": [],
     "builtin-tool-opencode-native:2": [],
-    "builtin-tool-pi-native:1": [],
     "builtin-tool-pi-native:2": [],
     "builtin-tool-project-artifact-read:2": [],
     "builtin-tool-project-overview:2": [],
@@ -150,7 +147,7 @@
     "builtin-tool-workflow-inspect:3": [
       {
         "reference": "builtin-devdesk-capability-administrator:1",
-        "name": "DevDesk 管理员能力",
+        "name": "DevDesk Manager Capability",
         "type": "capability",
         "version": 1,
         "scope": "global",
@@ -162,7 +159,7 @@
     "builtin-tool-workflow-outputs-read:3": [
       {
         "reference": "builtin-devdesk-capability-administrator:1",
-        "name": "DevDesk 管理员能力",
+        "name": "DevDesk Manager Capability",
         "type": "capability",
         "version": 1,
         "scope": "global",
@@ -180,7 +177,6 @@
     "builtin-tool-workflow-step-input:3": [],
     "builtin-tool-workflow-step-retry:3": [],
     "builtin-tool-workflow-step-rework:4": [],
-    "builtin-tool-zcode-native:1": [],
     "builtin-tool-zcode-native:2": []
   }
 }

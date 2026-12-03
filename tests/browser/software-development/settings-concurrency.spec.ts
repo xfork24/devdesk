@@ -168,11 +168,11 @@ test("凭据冲突保留密钥草稿、原始服务商修订和命令身份", as
     await configure(page);
     await configure(second);
     const firstDsh = page.getByRole("region", {
-      name: "DeepSeek Harness",
+      name: "模型服务商与凭据",
       exact: true,
     });
     const secondDsh = second.getByRole("region", {
-      name: "DeepSeek Harness",
+      name: "模型服务商与凭据",
       exact: true,
     });
     const firstSecret = firstDsh.getByLabel("配置或更换 API key", {

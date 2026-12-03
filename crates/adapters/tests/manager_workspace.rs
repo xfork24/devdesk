@@ -469,7 +469,7 @@ fn non_manager_agents_cannot_open_project_management_controllers() {
                     expected_revision: Some(e.store.snapshot().unwrap().projects[0].revision),
                     payload: json!({
                         "role_ref": "software-development.role-analyst:2",
-                        "agent_ref": "software-development.agent-gpt-6-2-sol-analyst:4",
+                        "agent_ref": "software-development.agent-gpt-6-2-sol-analyst:6",
                     }),
                 },
             )
@@ -486,7 +486,7 @@ fn non_manager_agents_cannot_open_project_management_controllers() {
                 command_id: id(),
                 target: Some(project.clone()),
                 expected_revision: Some(e.store.snapshot().unwrap().projects[0].revision),
-                payload: json!({"agent_ref":"software-development.agent-gpt-6-2-sol-analyst:4"}),
+                payload: json!({"agent_ref":"software-development.agent-gpt-6-2-sol-analyst:6"}),
             },
         )
         .unwrap_err();

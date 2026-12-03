@@ -35,7 +35,6 @@
       "specs/ecommerce-outbound.spec-qc-report-v1.json",
       "specs/ecommerce-outbound.spec-shipment-v1.json",
       "specs/ecommerce-outbound.spec-carrier-plan-v1.json",
-      "specs/ecommerce-outbound.spec-dispatch-plan-v1.json",
       "specs/ecommerce-outbound.spec-dispatch-plan-v2.json",
       "specs/ecommerce-outbound.spec-dispatch-record-v1.json",
       "specs/ecommerce-outbound.spec-scan-events-v1.json",
@@ -44,14 +43,11 @@
       "specs/ecommerce-outbound.spec-delivery-receipt-v1.json"
     ],
     "standard": [
-      "standards/ecommerce-outbound.standard-outbound-fulfillment-v1.json",
       "standards/ecommerce-outbound.standard-outbound-fulfillment-v2.json"
     ],
     "workflow": [
       "workflows/ecommerce-outbound.workflow-order-placement-v1.json",
-      "workflows/ecommerce-outbound.workflow-warehouse-operations-v1.json",
       "workflows/ecommerce-outbound.workflow-warehouse-operations-v2.json",
-      "workflows/ecommerce-outbound.workflow-logistics-delivery-v1.json",
       "workflows/ecommerce-outbound.workflow-logistics-delivery-v2.json"
     ],
     "delivery_type": [
@@ -68,7 +64,6 @@
       "deliveries/ecommerce-outbound.delivery-qc-report-v1.json",
       "deliveries/ecommerce-outbound.delivery-shipment-v1.json",
       "deliveries/ecommerce-outbound.delivery-carrier-plan-v1.json",
-      "deliveries/ecommerce-outbound.delivery-dispatch-plan-v1.json",
       "deliveries/ecommerce-outbound.delivery-dispatch-plan-v2.json",
       "deliveries/ecommerce-outbound.delivery-dispatch-record-v1.json",
       "deliveries/ecommerce-outbound.delivery-scan-events-v1.json",
@@ -82,7 +77,6 @@
       "capabilities/ecommerce-outbound.capability-qc-inspector-v1.json",
       "capabilities/ecommerce-outbound.capability-logistics-planner-v1.json",
       "capabilities/ecommerce-outbound.capability-exception-handler-v1.json",
-      "capabilities/ecommerce-outbound.capability-outbound-manager-v1.json",
       "capabilities/ecommerce-outbound.capability-outbound-manager-v2.json"
     ],
     "agent": [
@@ -91,7 +85,6 @@
       "agents/ecommerce-outbound.agent-qc-inspector-v1.json",
       "agents/ecommerce-outbound.agent-logistics-planner-v1.json",
       "agents/ecommerce-outbound.agent-exception-handler-v1.json",
-      "agents/ecommerce-outbound.agent-outbound-manager-v1.json",
       "agents/ecommerce-outbound.agent-outbound-manager-v2.json"
     ],
     "model": [],

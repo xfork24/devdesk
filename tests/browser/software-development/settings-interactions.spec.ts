@@ -83,7 +83,8 @@ test("MiniMax 默认选择、行左侧反馈、自动模型目录与原生工具
     return route.fulfill({ json: { jsonrpc: "2.0", id: call.id, result } });
   });
   await page.getByRole("button", { name: "设置", exact: true }).click();
-  await expect(page.getByLabel("DSH 模型服务商", { exact: true })).toHaveValue(
+  await expect(page.getByLabel("Harness", { exact: true })).toHaveValue("dsh");
+  await expect(page.getByLabel("模型服务商", { exact: true })).toHaveValue(
     "minimax-cn",
   );
   const defaultHarness = page.getByLabel("默认 Agent Harness", { exact: true });
@@ -131,7 +132,19 @@ test("MiniMax 默认选择、行左侧反馈、自动模型目录与原生工具
   await expect(
     page.getByRole("alert").filter({ hasText: "Fixture catalog unavailable" }),
   ).toBeVisible();
-  await page.getByRole("button", { name: "刷新模型目录", exact: true }).click();
+  const refreshModels = page.getByRole("button", {
+    name: "刷新模型目录",
+    exact: true,
+  });
+  const modelBox = (await model.boundingBox())!;
+  const refreshBox = (await refreshModels.boundingBox())!;
+  expect(Math.abs(modelBox.y - refreshBox.y)).toBeLessThan(1.5);
+  expect(
+    Math.abs(
+      modelBox.y + modelBox.height / 2 - (refreshBox.y + refreshBox.height / 2),
+    ),
+  ).toBeLessThan(1.5);
+  await refreshModels.click();
   await expect(model.locator('option[value="glm-5.3"]')).toHaveCount(1);
   expect(requested).toContain("openai");
   expect(requested).toContain("minimax-cn");
@@ -174,17 +187,17 @@ test("MiniMax 默认选择、行左侧反馈、自动模型目录与原生工具
   ).toHaveCount(0);
   const dsh = native.locator(".native-tool-group").filter({
     has: page.getByRole("heading", {
-      name: "DeepSeek Native Tools",
+      name: "DSH Native Tools",
       exact: true,
     }),
   });
   await native
     .locator(".configuration-list")
-    .getByRole("button", { name: /DeepSeek Native Tools/ })
+    .getByRole("button", { name: /DSH Native Tools/ })
     .click();
   await expect(dsh).toContainText("适用 Harness：DeepSeek Harness 0.2.2-rc.1");
   await dsh
-    .getByRole("heading", { name: "DeepSeek Native Tools", exact: true })
+    .getByRole("heading", { name: "DSH Native Tools", exact: true })
     .click();
   await expect(
     page.getByRole("tab", { name: "Harness Tools", exact: true }),

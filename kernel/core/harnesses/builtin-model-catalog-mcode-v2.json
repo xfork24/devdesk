@@ -2,7 +2,7 @@
   "type": "model_catalog",
   "identity": "builtin-model-catalog-mcode",
   "revision": 2,
-  "name": "MiniMax Code Model Catalog",
+  "name": "MCode Model Catalog",
   "scope": "global",
   "data": {
     "recipe_digest": "3e932ad0382858125d6e54471ba935a01910b6a7501ae3c4bfa4b87f05db3cbf",

@@ -2,7 +2,7 @@
   "type": "capability",
   "identity": "software-development.capability-project-manager-mcode-minimax-m3-1-flash",
   "revision": 2,
-  "name": "Project Management Capability · MiniMax Code · MiniMax M3.1 Flash",
+  "name": "Project Management Capability · MCode · MiniMax M3.1 Flash",
   "scope": "global",
   "harness_ref": "builtin-harness-mcode-managed:2",
   "model_ref": "builtin-model-minimax-m3-1-flash:1",

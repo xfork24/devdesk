@@ -1,8 +1,8 @@
 export const MODEL_HARNESS_LABELS = {
-  dsh: "DeepSeek Harness",
+  dsh: "DSH",
   pi: "Pi Harness",
   opencode: "OpenCode",
-  mcode: "MiniMax Code",
+  mcode: "MCode",
   zcode: "ZCode",
 } as const;
 

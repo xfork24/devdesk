@@ -2,7 +2,7 @@
   "type": "agent",
   "identity": "software-development.agent-architect-dsh-deepseek-flash",
   "revision": 3,
-  "name": "Software Architect · DeepSeek · DeepSeek Flash",
+  "name": "Software Architect · DSH · DeepSeek Flash",
   "scope": "global",
   "capability_ref": "software-development.capability-architect-dsh-deepseek-flash:2",
   "role_ref": "software-development.role-architect:2",

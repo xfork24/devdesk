@@ -16,7 +16,19 @@ import {
 } from "./configuration-state";
 import { MarkdownField } from "./configuration-ui";
 import { ConfigurationList } from "./ConfigurationList";
-import { type Row, type Request } from "../sdk/rpc-types";
+import { RpcError, type Row, type Request } from "../sdk/rpc-types";
+function isNotFoundError(error: unknown) {
+  return error instanceof RpcError
+    ? error.code === "not_found"
+    : String(error).includes("not_found");
+}
+function clearRouteObject(id: string) {
+  const params = new URLSearchParams(location.search);
+  if (params.get("config_object") !== id) return;
+  params.delete("config_object");
+  const query = params.toString();
+  history.replaceState(null, "", query ? `?${query}` : location.pathname);
+}
 export function RoleManager({
   request: parentRequest,
   project,
@@ -51,6 +63,8 @@ export function RoleManager({
     empty,
   );
   const [detailLoading, setDetailLoading] = useState(false);
+  const rowsRef = useRef(rows);
+  rowsRef.current = rows;
   const choice = useRef<AbortController | null>(null);
   useEffect(() => () => choice.current?.abort(), []);
   const load = useCallback(async () => {
@@ -74,7 +88,7 @@ export function RoleManager({
     };
   }, [load, setError]);
   const choose = useCallback(
-    async (row: Row) => {
+    async (row: Row, allowFallback = true) => {
       choice.current?.abort();
       const controller = new AbortController();
       choice.current = controller;
@@ -106,11 +120,31 @@ export function RoleManager({
               [row.scope.split(":")[1]].filter(Boolean),
           },
         });
+        setError("");
         const params = new URLSearchParams(location.search);
         params.set("config_object", row.id);
         history.replaceState(null, "", `?${params}`);
       } catch (error) {
-        if (!controller.signal.aborted) setError(String(error));
+        if (controller.signal.aborted) return;
+        if (isNotFoundError(error)) {
+          clearRouteObject(row.id);
+          setError("");
+          const candidates = latest(
+            rowsRef.current.filter((r) => r.id !== row.id),
+          );
+          const identity = row.id.replace(/:[1-9]\d*$/, "");
+          const fallback = allowFallback
+            ? candidates.find((r) => r.definition_id === identity) ||
+              candidates[0]
+            : undefined;
+          if (fallback) {
+            void choose(fallback, false);
+          } else {
+            setDraft(empty());
+          }
+          return;
+        }
+        setError(String(error));
       } finally {
         if (choice.current === controller) setDetailLoading(false);
       }
@@ -125,7 +159,9 @@ export function RoleManager({
       rows.find((r) => r.id === id) || (id ? { id, _index: true } : undefined);
     routeConsumed.current = true;
     if (row) {
-      if (draft.selected !== row.id) choose(row);
+      if (draft.selected !== row.id) void choose(row);
+    } else if (draft.selected && !rows.some((r) => r.id === draft.selected)) {
+      void choose({ id: draft.selected, _index: true });
     }
   }, [choose, draft, rows]);
   const old = rows.find((r) => r.id === draft.selected);

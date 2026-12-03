@@ -808,7 +808,7 @@ mod contract_tests {
         devdesk_core::seed_configuration(&mut state);
         let mut lock = resolve_permission_lock(
             &state,
-            "builtin-harness-pi-managed:1",
+            "builtin-harness-pi-managed:2",
             &ExecutionPermissionSelection {
                 sandbox_ref: "builtin-sandbox-docker:2".into(),
                 harness: PermissionSelection::Profile {

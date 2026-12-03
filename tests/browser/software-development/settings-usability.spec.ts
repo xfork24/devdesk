@@ -143,10 +143,10 @@ test("反馈位于当前行左侧且无背景框，新建入口位于左侧顶�
   await page
     .getByRole("region", { name: "原生工具目录", exact: true })
     .locator(".configuration-list")
-    .getByRole("button", { name: /DeepSeek Native Tools/ })
+    .getByRole("button", { name: /DSH Native Tools/ })
     .click();
   await expect(
-    page.getByRole("heading", { name: "DeepSeek Native Tools", exact: true }),
+    page.getByRole("heading", { name: "DSH Native Tools", exact: true }),
   ).toBeVisible();
 });
 test("同一角色切换 Agent 时角色经验保持展开", async ({ page }) => {
@@ -375,6 +375,10 @@ test("切换 Agent 定义时隔离迟到的会话查询", async ({ page }) => {
     name: "开始 / 续用讨论",
     exact: true,
   });
+  const sessionSelect = page.getByLabel("讨论会话", { exact: true });
+  const openBox = (await open.boundingBox())!;
+  const sessionBox = (await sessionSelect.boundingBox())!;
+  expect(Math.abs(openBox.x - sessionBox.x)).toBeLessThan(1.5);
   await open.click();
   await expect(
     page

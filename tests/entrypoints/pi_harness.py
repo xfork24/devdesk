@@ -152,16 +152,20 @@ def fixture_runtime(client, harness_provider):
     # Publish a local connector only in this test dataset. The default MiniMax
     # Code roster continues to point to its real MiniMax service.
     records = client.rpc("query.configuration_records", {"refs": [
-        harness, "builtin-model-provider-mcode-ollama:1",
+        harness, "builtin-model-provider-opencode-ollama:1",
     ]})["records"]
     sources = {row["id"]: row["data"] for row in records}
     provider_id = "fixture-mcode-ollama"
     connector = command(client, "model_provider.create", {
-        "name": "MiniMax Code fixture connector", "scope": "global",
-        "data": {**sources["builtin-model-provider-mcode-ollama:1"], "id": provider_id},
+        "name": "MCode fixture connector", "scope": "global",
+        "data": {
+            **sources["builtin-model-provider-opencode-ollama:1"],
+            "id": provider_id,
+            "harness": "mcode",
+        },
     })["id"]
     local_harness = command(client, "harness.create", {
-        "name": "MiniMax Code fixture Harness", "scope": "global",
+        "name": "MCode fixture Harness", "scope": "global",
         "model_providers": [connector], "data": sources[harness],
     })["id"]
     return provider_id, local_harness, native

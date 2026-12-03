@@ -45,7 +45,19 @@ import {
   MarkdownPreview,
   RevisionSelect,
 } from "./configuration-ui";
-import { type Row, type Request } from "../sdk/rpc-types";
+import { RpcError, type Row, type Request } from "../sdk/rpc-types";
+function isNotFoundError(error: unknown) {
+  return error instanceof RpcError
+    ? error.code === "not_found"
+    : String(error).includes("not_found");
+}
+function clearRouteObject(id: string) {
+  const params = new URLSearchParams(location.search);
+  if (params.get("config_object") !== id) return;
+  params.delete("config_object");
+  const query = params.toString();
+  history.replaceState(null, "", query ? `?${query}` : location.pathname);
+}
 const labels: Record<string, string> = {
   role: "Role",
   capability: "Capability",
@@ -210,6 +222,22 @@ export function AgentCatalog({
     </>
   );
 }
+function draftForRecord(kind: string, row: Row) {
+  let value = sourceContent(row);
+  if (kind === "agent") {
+    value = {
+      role_ref: value.role_ref || "",
+      capability_ref: value.capability_ref || "",
+    };
+  }
+  return {
+    selected: row.id,
+    name: row.name,
+    scope: row.scope === "global" ? "global" : "project",
+    data: value,
+  };
+}
+
 export function ResourceEditor({
   kind,
   request: parentRequest,
@@ -249,8 +277,22 @@ export function ResourceEditor({
   );
   const selectedRef = useRef(draft.selected);
   selectedRef.current = draft.selected;
+  const recordsRef = useRef(records);
+  recordsRef.current = records;
   const choice = useRef<AbortController | null>(null);
   useEffect(() => () => choice.current?.abort(), []);
+  const fallbackFor = useCallback(
+    (missingId: string) => {
+      const candidates = latest(
+        recordsRef.current.filter((r) => r.type === kind && r.id !== missingId),
+      );
+      const identity = sourceIdentity(missingId);
+      return (
+        candidates.find((r) => r.definition_id === identity) || candidates[0]
+      );
+    },
+    [kind],
+  );
   const load = useCallback(async () => {
     const [records, modelProviders, integrationResources] = await Promise.all([
       loadCatalog(request, project?.id, ["harness", "sandbox"].includes(kind)),
@@ -324,29 +366,6 @@ export function ResourceEditor({
         : []),
     ]),
   ]);
-  useEffect(() => {
-    const refs: string[] = JSON.parse(detailRefs);
-    if (!refs.length) return;
-    const controller = new AbortController();
-    void Promise.all(
-      refs.map((id) =>
-        loadConfigurationRecord(
-          request,
-          { id, _index: true },
-          project?.id,
-          controller.signal,
-        ),
-      ),
-    )
-      .then((rows) => {
-        if (!controller.signal.aborted)
-          setRecords((old) => mergeConfigurationRecords(old, rows));
-      })
-      .catch((error) => {
-        if (!controller.signal.aborted) setError(String(error));
-      });
-    return () => controller.abort();
-  }, [detailRefs, request, project?.id, setError]);
   const projectInstallations = installations.filter(
     (r) => r.key?.provider === data.provider && isProjectRuntimeInstallation(r),
   );
@@ -396,7 +415,7 @@ export function ResourceEditor({
     </label>
   );
   const choose = useCallback(
-    async (row: Row) => {
+    async (row: Row, allowFallback = true) => {
       choice.current?.abort();
       const controller = new AbortController();
       choice.current = controller;
@@ -421,29 +440,114 @@ export function ResourceEditor({
         if (controller.signal.aborted || row.type !== kind) return;
         setRecords((rows) => mergeConfigurationRecords(rows, [row]));
         setShowAdditionalEditor(false);
-        let value = sourceContent(row);
-        if (kind === "agent") {
-          value = {
-            role_ref: value.role_ref || "",
-            capability_ref: value.capability_ref || "",
-          };
-        }
-        setDraft({
-          selected: row.id,
-          name: row.name,
-          scope: row.scope === "global" ? "global" : "project",
-          data: value,
-        });
+        setDraft(draftForRecord(kind, row));
+        setError("");
         const params = new URLSearchParams(location.search);
         params.set("config_object", row.id);
         history.replaceState(null, "", `?${params}`);
         setMessage("");
       } catch (error) {
-        if (!controller.signal.aborted) setError(String(error));
+        if (controller.signal.aborted) return;
+        if (isNotFoundError(error)) {
+          clearRouteObject(row.id);
+          setError("");
+          const fallback = allowFallback ? fallbackFor(row.id) : undefined;
+          if (fallback) {
+            void choose(fallback, false);
+          } else {
+            setDraft({
+              selected: "",
+              name: "",
+              scope: "global",
+              data: initial(kind),
+            });
+          }
+          return;
+        }
+        setError(String(error));
       }
     },
-    [kind, setDraft, setMessage, request, project?.id, setError],
+    [kind, setDraft, setMessage, request, project?.id, setError, fallbackFor],
   );
+  useEffect(() => {
+    const refs: string[] = JSON.parse(detailRefs);
+    if (!refs.length) return;
+    const controller = new AbortController();
+    void Promise.allSettled(
+      refs.map((id) =>
+        loadConfigurationRecord(
+          request,
+          { id, _index: true },
+          project?.id,
+          controller.signal,
+        ),
+      ),
+    ).then((results) => {
+      if (controller.signal.aborted) return;
+      const loaded: Row[] = [];
+      const missing = new Set<string>();
+      const otherErrors: unknown[] = [];
+      results.forEach((result, index) => {
+        if (result.status === "fulfilled") {
+          loaded.push(result.value);
+        } else if (isNotFoundError(result.reason)) {
+          missing.add(refs[index]);
+        } else if (!(
+          result.reason instanceof Error && result.reason.name === "AbortError"
+        )) {
+          otherErrors.push(result.reason);
+        }
+      });
+      if (loaded.length)
+        setRecords((current) => mergeConfigurationRecords(current, loaded));
+      if (otherErrors.length) setError(String(otherErrors[0]));
+      if (missing.size) {
+        if (!otherErrors.length) setError("");
+        const missingSelected = selectedRef.current;
+        if (missingSelected && missing.has(missingSelected)) {
+          clearRouteObject(missingSelected);
+          const fallback = fallbackFor(missingSelected);
+          if (fallback) {
+            void choose(fallback, false);
+          } else {
+            setDraft({
+              selected: "",
+              name: "",
+              scope: "global",
+              data: initial(kind),
+            });
+          }
+        } else {
+          setDraft((current) => {
+            const next = { ...current.data };
+            let changed = false;
+            for (const key of [
+              "role_ref",
+              "capability_ref",
+              "model_ref",
+              "harness_ref",
+            ]) {
+              if (typeof next[key] === "string" && missing.has(next[key])) {
+                next[key] = "";
+                changed = true;
+              }
+            }
+            return changed ? { ...current, data: next } : current;
+          });
+        }
+      }
+    });
+    return () => controller.abort();
+  }, [
+    detailRefs,
+    request,
+    project?.id,
+    setError,
+    fallbackFor,
+    choose,
+    setDraft,
+    kind,
+  ]);
   const routeConsumed = useRef(false);
   useEffect(() => {
     if (routeConsumed.current || !records.length) return;
@@ -467,6 +571,17 @@ export function ResourceEditor({
       }
     }
   }, [records, kind, draft, choose]);
+  useEffect(() => {
+    if (!old || old._index) return;
+    if (new URLSearchParams(location.search).get("config_object") === old.id)
+      return;
+    if (!isPristineConfigurationDraft(draft, draftForRecord(kind, old))) return;
+    const head = latest(records.filter((row) => row.type === kind)).find(
+      (row) => row.definition_id === old.definition_id,
+    );
+    if (head && head.id !== old.id && head.version > old.version)
+      void choose(head);
+  }, [old, draft, kind, records, choose]);
   async function save(remove = false) {
     captureFeedback();
 
@@ -980,13 +1095,13 @@ export function ResourceEditor({
                       });
                     }}
                   >
-                    <option value="codex">Codex Harness</option>
+                    <option value="codex">Codex</option>
                     <option value="dsh">DSH</option>
                     {(
                       [
                         ["pi", "Pi"],
                         ["opencode", "OpenCode"],
-                        ["mcode", "MiniMax Code"],
+                        ["mcode", "MCode"],
                         ["zcode", "ZCode"],
                       ] as const
                     ).map(([id, label]) =>

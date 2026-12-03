@@ -868,11 +868,11 @@ test("项目默认调度与 Profile 保存恢复，已配置项目不提示默�
   const expectedAgentNames = {
     "Project Manager": "Project Manager · Codex · GPT-6.2 Sol High",
     "Requirements Analyst": "Requirements Analyst · ZCode · GLM 5.3 Flash",
-    "Software Architect": "Software Architect · DeepSeek · GLM 5.3",
+    "Software Architect": "Software Architect · DSH · GLM 5.3",
     "Software Developer": "Software Developer · Pi · GLM 5.3 Flash",
     "Independent Reviewer":
       "Independent Reviewer · OpenCode · MiniMax M3.1 Flash",
-    "Test Engineer": "Test Engineer · MiniMax Code · MiniMax M3",
+    "Test Engineer": "Test Engineer · MCode · MiniMax M3",
   };
   const defaultNotice = page.locator(".notice").filter({
     hasText: "默认配置已准备好",

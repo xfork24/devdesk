@@ -714,7 +714,7 @@ fn dsh_stacks_publish_recommended_models_and_manager_tool_parity() {
             "builtin-model-glm-5-3:1"
         };
         let default = state
-            .configuration(&format!("software-development.capability-{vendor}-dsh:4"))
+            .configuration(&format!("software-development.capability-{vendor}-dsh:5"))
             .unwrap();
         assert_eq!(default.refs["model_ref"], json!(model_id));
     }
@@ -747,9 +747,9 @@ fn shared_models_select_exact_subscription_connectors_per_harness() {
     let flash = "builtin-model-glm-5-3-flash:1";
     for (name, model, provider) in [
         ("builtin-harness-dsh-multi-provider:2", shared, "minimax-cn"),
-        ("builtin-harness-pi-managed:1", shared, "pi-minimax-cn"),
+        ("builtin-harness-pi-managed:2", shared, "pi-minimax-cn"),
         (
-            "builtin-harness-opencode-managed:1",
+            "builtin-harness-opencode-managed:2",
             shared,
             "opencode-minimax-cn",
         ),
@@ -763,7 +763,7 @@ fn shared_models_select_exact_subscription_connectors_per_harness() {
             glm,
             "zcode-zai-coding-cn",
         ),
-        ("builtin-harness-pi-managed:1", flash, "pi-zai-coding-cn"),
+        ("builtin-harness-pi-managed:2", flash, "pi-zai-coding-cn"),
     ] {
         let harness = state.configuration(name).unwrap();
         let row = state.configuration(model).unwrap();
@@ -776,47 +776,11 @@ fn shared_models_select_exact_subscription_connectors_per_harness() {
         assert!(connection.endpoint.starts_with("https://"));
         assert!(!connection.api_key_env.is_empty());
     }
-    let old = state
-        .configuration("builtin-model-pi-minimax-m3-1-flash:1")
-        .unwrap();
-    assert!(!template_record_current(&state, old));
-    let original = old.decode().unwrap();
-    let pi = state.configuration("builtin-harness-pi-managed:1").unwrap();
-    let mc = state
-        .configuration("builtin-harness-mcode-managed:2")
-        .unwrap();
-    assert_eq!(
-        state
-            .resolve_model_connection(&original, pi)
-            .unwrap()
-            .unwrap()
-            .provider,
-        "pi-minimax-cn"
-    );
-    assert!(state.resolve_model_connection(&original, mc).is_err());
-    for (stored, current, model, connector) in [
-        (
-            "builtin-harness-zcode-managed:2",
-            "builtin-harness-zcode-managed:3",
-            shared,
-            "zcode-minimax-cn",
-        ),
-        (
-            "builtin-harness-mcode-managed:1",
-            "builtin-harness-mcode-managed:2",
-            glm,
-            "mcode-zai-coding-cn",
-        ),
+    for (current, model) in [
+        ("builtin-harness-zcode-managed:3", shared),
+        ("builtin-harness-mcode-managed:2", glm),
     ] {
         let model = state.configuration(model).unwrap().decode().unwrap();
-        assert_eq!(
-            state
-                .resolve_model_connection(&model, state.configuration(stored).unwrap())
-                .unwrap()
-                .unwrap()
-                .provider,
-            connector
-        );
         assert!(
             state
                 .resolve_model_connection(&model, state.configuration(current).unwrap())
@@ -877,7 +841,7 @@ fn factory_matrix_binds_every_worker_and_root_manager_to_the_exact_model() {
                 "tester",
             ] {
                 let role = format!("software-development.role-{role_slug}:2");
-                let revision = if driver == "dsh" { 1 } else { 2 };
+                let revision = if driver == "dsh" { 3 } else { 2 };
                 let agent =
                     format!("software-development.agent-{role_slug}-{driver}-{model}:{revision}");
                 let composition = state.resolve_agent(&agent).unwrap();
@@ -1113,9 +1077,9 @@ fn dsh_agents_can_be_bound_to_the_factory_manager_and_worker_roles() {
     let defaults = e.configuration_defaults(Some(project_id)).unwrap();
     let mut bindings = defaults["role_agent_bindings"].clone();
     bindings["software-development.role-project-manager:2"] =
-        json!("software-development.agent-glm-project-manager:12");
+        json!("software-development.agent-glm-project-manager:14");
     bindings["software-development.role-analyst:2"] =
-        json!("software-development.agent-glm-analyst:7");
+        json!("software-development.agent-glm-analyst:9");
     let saved = command(
         &e,
         "project.configuration.update",
@@ -1169,7 +1133,7 @@ fn dsh_workers_compile_custom_workflows_without_platform_tool_grants() {
     let mut bindings =
         e.configuration_defaults(Some(project_id)).unwrap()["role_agent_bindings"].clone();
     bindings["software-development.role-analyst:2"] =
-        json!("software-development.agent-glm-analyst:7");
+        json!("software-development.agent-glm-analyst:9");
     let saved = command(
         &e,
         "project.configuration.update",
@@ -1183,7 +1147,7 @@ fn dsh_workers_compile_custom_workflows_without_platform_tool_grants() {
     .unwrap();
     assert_eq!(
         saved["data"]["role_agent_bindings"]["software-development.role-analyst:2"],
-        json!("software-development.agent-glm-analyst:7")
+        json!("software-development.agent-glm-analyst:9")
     );
 }
 

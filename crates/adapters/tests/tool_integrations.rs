@@ -115,7 +115,7 @@ fn project_binding_freezes_selected_tools_and_skill_dependencies() {
     let pid = project["id"].as_str().unwrap();
     let s = e.store.snapshot().unwrap();
     let mut a = s
-        .resolve_agent("software-development.agent-gpt-6-2-sol-analyst:4")
+        .resolve_agent("software-development.agent-gpt-6-2-sol-analyst:6")
         .unwrap();
     a.tools.push(tool["id"].as_str().unwrap().into());
     assert!(freeze_integrations(&s, &a, Some(pid)).is_err());

@@ -2,7 +2,7 @@
   "type": "tool",
   "identity": "builtin-tool-dsh-native",
   "revision": 2,
-  "name": "DeepSeek Native Tools",
+  "name": "DSH Native Tools",
   "scope": "global",
   "data": {
     "capabilities": [],

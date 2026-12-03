@@ -2,7 +2,7 @@
   "type": "model_provider",
   "identity": "builtin-model-provider-mcode-minimax-cn",
   "revision": 1,
-  "name": "mcode · MiniMax 订阅 国内",
+  "name": "MCode · MiniMax 订阅 国内",
   "scope": "global",
   "data": {
     "id": "mcode-minimax-cn",

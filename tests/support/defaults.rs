@@ -21,7 +21,7 @@ pub fn default_role_id(role: &str) -> String {
 }
 
 pub const DEFAULT_CAPABILITY_ID: &str =
-    "software-development.capability-developer-gpt-6-2-sol-codex:3";
+    "software-development.capability-developer-gpt-6-2-sol-codex:4";
 
 pub fn default_configured_agent_id(role: &str) -> String {
     let defaults: serde_json::Value = serde_json::from_str(include_str!(
