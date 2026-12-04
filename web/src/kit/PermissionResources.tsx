@@ -3,7 +3,6 @@ import { useReadRequest } from "../sdk/use-read-request";
 import { ActionButton, ActionInput } from "../sdk/ActionFeedback";
 import { useActionFeedback } from "../sdk/action-feedback";
 import { useEffect, useRef, useState } from "react";
-import { DirectoryPicker } from "../sdk/DirectoryPicker";
 import { type Request } from "../sdk/rpc-types";
 import { PermissionProfileHistory } from "./PermissionProfileHistory";
 import { compareConfigurationRecords } from "./configuration-state";
@@ -60,11 +59,10 @@ export function PermissionResources({
   const [expanded, setExpanded] = useState({ harness: true, sandbox: false });
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
-  const [choosingSource, setChoosingSource] = useState(false);
-  const [sourceDraftRevision, setSourceDraftRevision] = useState<number | null>(
-    null,
-  );
   const profile = catalog?.profiles.find((p) => p.id === selected);
+  const previousSources = (catalog?.source.history ?? []).filter(
+    (entry) => entry.revision < (catalog?.source.revision ?? 0),
+  );
   useEffect(() => {
     if (hydrated.current || !catalog) return;
     const profiles = [...catalog.profiles].sort(compareConfigurationRecords);
@@ -362,16 +360,11 @@ export function PermissionResources({
               />
             </label>
           </fieldset>
-          <PermissionProfileHistory
-            catalog={catalog}
-            profileId={selected}
-            onSelect={edit}
-            disabled={busy}
-          />
+          <PermissionProfileHistory catalog={catalog} profileId={selected} />
           <details>
             <summary>预定义来源与历史</summary>
             <p>
-              当前预设来源
+              当前预设来源：
               <span
                 className="permission-source-path"
                 aria-label="当前预设来源"
@@ -383,95 +376,19 @@ export function PermissionResources({
                 )}
               </span>
             </p>
-            <p className="muted">
-              “重新加载预设”读取当前来源。“重新加载内置预设”读取 Host
-              内置资源，成功后将它设为当前来源。
-            </p>
-            <div className="actions">
-              <ActionButton
-                type="button"
-                disabled={busy}
-                onClick={() => {
-                  captureFeedback();
-                  setSourceDraftRevision(catalog.source.revision);
-                  setChoosingSource(true);
-                }}
-              >
-                打开文件夹
-              </ActionButton>
-              <ActionButton
-                type="button"
-                disabled={busy}
-                onClick={() => {
-                  captureFeedback();
-                  return action(async () => {
-                    const result = await command(
-                      "permission.profile.reload",
-                      {},
-                      { expected_revision: catalog.source.revision },
-                    );
-                    await reload();
-                    setMessage(
-                      `预设重新加载完成：新增 ${result.added.length}，相同 ${result.unchanged.length}；活动绑定保持不变。`,
-                    );
-                  });
-                }}
-              >
-                重新加载预设
-              </ActionButton>
-              <ActionButton
-                type="button"
-                disabled={busy}
-                onClick={() => {
-                  captureFeedback();
-                  return action(async () => {
-                    const result = await command(
-                      "permission.profile.reload",
-                      {
-                        builtin: true,
-                      },
-                      { expected_revision: catalog.source.revision },
-                    );
-                    await reload();
-                    setMessage(
-                      `内置预设重新加载完成：新增 ${result.added.length}，相同 ${result.unchanged.length}。`,
-                    );
-                  });
-                }}
-              >
-                重新加载内置预设
-              </ActionButton>
-            </div>
-            {choosingSource ? (
-              <DirectoryPicker
-                request={request}
-                initialPath={catalog.source.path}
-                onClose={() => setChoosingSource(false)}
-                onSelect={async (path) => {
-                  await command(
-                    "permission.source.select",
-                    { path },
-                    { expected_revision: sourceDraftRevision },
-                  );
-                  await reload();
-                  setMessage("预设目录已替换，可重新加载预设。");
-                }}
-              />
-            ) : null}
-            <pre>
-              {displayText(
-                JSON.stringify(
-                  {
-                    origins: catalog.origins.filter(
-                      (origin) =>
-                        !selected || origin.definition_id === selected,
-                    ),
-                  },
-                  null,
-                  2,
-                ),
-              )}
-            </pre>
+            {previousSources.length > 0 && (
+              <ul className="permission-source-path" aria-label="历史预设来源">
+                {previousSources.map((entry) => (
+                  <li key={entry.revision}>
+                    {displayText(
+                      entry.path === catalog.source.builtin_path
+                        ? "Host 内置预设"
+                        : entry.path,
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
           </details>
           <p role="status">{displayText(message)}</p>
         </section>

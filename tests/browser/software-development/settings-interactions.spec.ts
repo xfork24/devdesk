@@ -463,6 +463,9 @@ test("角色讨论使用 Role 与 Agent 定义并直接选择开始讨论", asyn
       request.url().endsWith("/rpc") &&
       request.postDataJSON()?.method === "session.open",
   );
+  const permissionMessage =
+    "「ZCode」保存的权限绑定与当前版本的运行规则不一致。请在该组件重新应用权限。";
+  let openAttempts = 0;
   await page.route("**/rpc", async (route) => {
     const call = route.request().postDataJSON();
     if (call.method !== "session.open") return route.fallback();
@@ -470,16 +473,35 @@ test("角色讨论使用 Role 与 Agent 定义并直接选择开始讨论", asyn
       json: {
         jsonrpc: "2.0",
         id: call.id,
-        result: { id: "discussion-session" },
+        ...(++openAttempts === 1
+          ? {
+              error: {
+                code: -32000,
+                message: permissionMessage,
+                data: { code: "permission_asset_mismatch" },
+              },
+            }
+          : { result: { id: "discussion-session" } }),
       },
     });
   });
-  await page
-    .getByRole("button", { name: "开始 / 续用讨论", exact: true })
-    .click();
+  const openDiscussion = page.getByRole("button", {
+    name: "开始 / 续用讨论",
+    exact: true,
+  });
+  await openDiscussion.click();
   expect((await request).postDataJSON().params.payload).toEqual({
     agent: agentId,
   });
+  await expect(
+    page
+      .getByRole("alert", { name: "" })
+      .filter({ hasText: permissionMessage }),
+  ).toHaveText(permissionMessage);
+  await openDiscussion.click();
+  await expect(page.getByText(permissionMessage, { exact: true })).toHaveCount(
+    0,
+  );
 });
 
 test("清理项目后旧链接返回可用工作台", async ({ page }) => {

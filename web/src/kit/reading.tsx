@@ -259,13 +259,18 @@ export function DiscussionLink({
 export function LazyDetails({
   summary,
   children,
+  className,
 }: {
   summary: React.ReactNode;
   children: React.ReactNode;
+  className?: string;
 }) {
   const [open, setOpen] = useState(false);
   return (
-    <details onToggle={(e) => setOpen(e.currentTarget.open)}>
+    <details
+      className={className}
+      onToggle={(e) => setOpen(e.currentTarget.open)}
+    >
       <summary>{displayText(summary)}</summary>
       {displayText(open && children)}
     </details>

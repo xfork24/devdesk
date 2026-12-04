@@ -1,15 +1,19 @@
 import { type Request, Row, displayText } from "@devdesk/web-sdk";
 
 import { AgentTaskView } from "@devdesk/web-kit";
-import { RawJsonLink, ReadState, ReadableValue } from "@devdesk/web-kit";
 import {
-  useReading,
-  navigateReading,
-  executionUrl,
-  readingKeys,
+  LazyDetails,
+  RawJsonLink,
+  ReadState,
+  ReadableValue,
 } from "@devdesk/web-kit";
-import { useState } from "react";
-import { WorkflowReferences } from "@devdesk/web-kit";
+import { useReading, navigateReading, executionUrl } from "@devdesk/web-kit";
+import { useEffect, useRef, useState } from "react";
+import {
+  byStartTime,
+  contextEntries,
+  readingTime,
+} from "./workflow-record-data";
 
 function ManualContext({
   context,
@@ -62,73 +66,6 @@ function ManualContext({
   );
 }
 
-function FrozenContext({
-  entry,
-  projectId,
-  ownerId,
-  request,
-}: {
-  entry: Row;
-  projectId: string;
-  ownerId: string;
-  request: Request;
-}) {
-  const stepExecution = entry.kind !== "controller" && entry.execution_id;
-  const state = useReading(
-    request,
-    "query.execution_task",
-    { project_id: projectId, turn_id: entry.turn_id },
-    Boolean(entry.task_available && entry.turn_id),
-  );
-  const execution = useReading(
-    request,
-    "query.workflow_executions",
-    {
-      project_id: projectId,
-      owner_id: ownerId,
-      instance_id: entry.instance_id,
-      execution_id: entry.execution_id,
-    },
-    Boolean(stepExecution && !entry.task_available),
-  );
-  return (
-    <>
-      <ReadState {...state} />
-      {state.value && (
-        <AgentTaskView
-          value={state.value}
-          projectId={projectId}
-          ownerId={ownerId}
-        />
-      )}
-      {!entry.task_available && (
-        <>
-          <ReadState {...execution} />
-          {execution.value ? (
-            <>
-              <h4>步骤执行上下文快照</h4>
-              <ReadableValue
-                value={{
-                  plan_revision_id: execution.value.execution.plan_revision_id,
-                  input_digest: execution.value.execution.input_digest,
-                  inputs: execution.value.execution.inputs,
-                  input_sources: execution.value.execution.input_sources,
-                  runtime_context: execution.value.execution.runtime_context,
-                }}
-              />
-            </>
-          ) : (
-            !stepExecution && (
-              <p className="muted">
-                项目经理编排轮次的请求与响应见关联会话；它没有步骤冻结任务。
-              </p>
-            )
-          )}
-        </>
-      )}
-    </>
-  );
-}
 function AgentSnapshot({
   entry,
   projectId,
@@ -161,278 +98,231 @@ function AgentSnapshot({
     </details>
   );
 }
-export function WorkflowContexts({
+
+export function WorkflowFrozenInputs({
+  record,
+  execution,
+  request,
   projectId,
   ownerId,
-  request,
-  target = {},
-  contexts = [],
-  onEditContext,
+  target,
+  resolvedTurn,
 }: {
+  record: Row;
+  execution: Row;
+  request: Request;
   projectId: string;
   ownerId: string;
-  request: Request;
-  target?: Row;
-  contexts?: Row[];
-  onEditContext?: (context: Row) => void;
+  target: Row;
+  resolvedTurn?: Row;
 }) {
+  const focus = target._section === "frozen-input";
+  const [open, setOpen] = useState(focus);
   const [offset, setOffset] = useState(0);
-  const [manualOpen, setManualOpen] = useState(false);
-  const hasTarget = Boolean(
-    target.execution_id ||
-    target.turn_id ||
-    target.session_id ||
-    target.agent_instance_id,
-  );
-  const state = useReading(request, "query.workflow_contexts", {
+  const heading = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    if (focus) heading.current?.scrollIntoView({ block: "start" });
+  }, [focus]);
+  const scope = {
     project_id: projectId,
     owner_id: ownerId,
-    offset,
-    limit: 100,
-  });
-  const exactState = useReading(
+    kind: "step",
+    instance_id: record.instance_id,
+    execution_id: record.id,
+  };
+  const list = useReading(
+    request,
+    "query.workflow_contexts",
+    { ...scope, offset, limit: 100 },
+    open,
+  );
+  const matches = (entry: Row) =>
+    (!target.turn_id || target.turn_id === entry.turn_id) &&
+    (!target.session_id || target.session_id === entry.session_id);
+  const entries = contextEntries(list.value).filter(
+    (entry) => entry.execution_id === record.id && entry.kind === "step",
+  );
+  const anchored = Boolean(target.turn_id || target.session_id);
+  const exact = useReading(
     request,
     "query.workflow_contexts",
     {
-      project_id: projectId,
-      owner_id: ownerId,
-      ...Object.fromEntries(
-        readingKeys
-          .filter((key) => target[key])
-          .map((key) => [key, target[key]]),
-      ),
+      ...scope,
+      turn_id: target.turn_id || undefined,
+      session_id: target.session_id || undefined,
     },
-    hasTarget,
+    open && anchored && !resolvedTurn && !entries.some(matches),
   );
-  const turns: Row[] = [
-    ...new Map<string, Row>(
+  const rounds = [
+    ...new Map(
       [
-        ...(state.value?.agents || []),
-        ...(exactState.value?.agents || []),
-      ].flatMap((agent: Row) =>
-        agent.entries.map(
-          (entry: Row) =>
-            [
-              `${entry.session_id}:${entry.turn_id}`,
-              { ...entry, actor: entry.actor || agent.actor },
-            ] as const,
-        ),
-      ),
+        ...entries,
+        ...contextEntries(exact.value),
+        ...(resolvedTurn ? [resolvedTurn] : []),
+      ]
+        .filter(
+          (entry) =>
+            entry.execution_id === record.id &&
+            entry.kind === "step" &&
+            entry.turn_id,
+        )
+        .map((entry) => [entry.turn_id, entry] as const),
     ).values(),
-  ];
-  const executions: Row[] = (state.value?.executions || []).filter(
-    (execution: Row) =>
-      execution.context_available ?? execution.status !== "queued",
+  ].sort(byStartTime);
+  const entry = anchored
+    ? rounds.find(matches)
+    : rounds.find((item) => item.turn_id === record.turn_id) ||
+      rounds.find((item) => !item.historical) ||
+      rounds.at(-1);
+  const task = useReading(
+    request,
+    "query.execution_task",
+    { project_id: projectId, turn_id: entry?.turn_id },
+    open && Boolean(entry?.task_available && entry?.turn_id),
   );
-  const groups: Row[] = executions.map((execution) => {
-    const entries = turns.filter(
-      (entry) => entry.execution_id === execution.id,
-    );
-    return {
-      ...execution,
-      execution_id: execution.id,
-      entries: entries.length
-        ? entries
-        : [{ ...execution, execution_id: execution.id }],
-    };
-  });
-  for (const turn of turns) {
-    if (
-      !executions.some(
-        (execution) => turn.execution_id && execution.id === turn.execution_id,
-      )
-    ) {
-      const key = turn.execution_id || turn.session_id;
-      const group = groups.find((group) => group.key === key);
-      if (group) group.entries.push(turn);
-      else groups.push({ ...turn, key, entries: [turn] });
-    }
-  }
-  const matches = (entry: Row) =>
-    target.turn_id
-      ? entry.turn_id === target.turn_id
-      : target.execution_id
-        ? entry.execution_id === target.execution_id
-        : target.session_id
-          ? entry.session_id === target.session_id
-          : target.agent_instance_id &&
-            entry.actor?.agent_instance_id === target.agent_instance_id;
-  const selected =
-    groups.find((group) => group.entries.some(matches)) ||
-    (!hasTarget
-      ? groups.find((group) => !group.historical) || groups[0]
-      : undefined);
-  const entries: Row[] = selected?.entries || [];
-  const entry =
-    entries.find(matches) ||
-    entries.find((entry) => !entry.historical) ||
-    entries[0];
-  const visible = groups;
-  const instances = [
-    ...new Set(visible.map((group) => group.instance_id || group.session_id)),
-  ];
-  const choose = (entry: Row) =>
-    navigateReading(
-      executionUrl("context", projectId, ownerId, {
-        instance_id: entry.instance_id,
-        execution_id: entry.execution_id,
-        session_id: entry.session_id,
-        turn_id: entry.turn_id,
+  const currentRound = entry ? entry.turn_id === record.turn_id : !anchored;
+  const executionSource = {
+    execution_id: record.id,
+    ...(entry?.plan_revision_id && {
+      plan_revision_id: entry.plan_revision_id,
+    }),
+    ...(currentRound && {
+      plan_revision_id: execution.plan_revision_id,
+      input_digest: execution.input_digest,
+      agent_revision_id:
+        record.actor?.agent_revision_id || execution.agent_revision_id,
+      agent_instance_id: record.actor?.agent_instance_id,
+      role_ref: record.actor?.role_ref,
+      ...(Object.keys(execution.outputs || {}).length > 0 && {
+        产物引用: execution.outputs,
       }),
-    );
+    }),
+  };
   return (
-    <section aria-label="步骤上下文">
-      <div className="panel-heading">
-        <div>
-          <h3>步骤上下文快照</h3>
-          <p className="muted">
-            按流程、步骤和执行轮次查看冻结输入。会话与轮次 ID 与角色讨论共用。
-          </p>
-        </div>
-        <button onClick={state.retry} disabled={state.loading}>
-          刷新上下文
-        </button>
-      </div>
-      <ReadState {...state} />
-      {hasTarget && <ReadState {...exactState} />}
-      <div className="sd-reading-layout">
-        <nav className="sd-reading-directory" aria-label="流程步骤上下文目录">
-          {instances.map((id) => (
-            <section key={id}>
-              <h4>
-                {displayText(
-                  visible.find(
-                    (group) => (group.instance_id || group.session_id) === id,
-                  )?.instance_name || "项目经理编排",
-                )}
-              </h4>
-              {visible
-                .filter(
-                  (group) => (group.instance_id || group.session_id) === id,
-                )
-                .map((group) => (
-                  <div key={group.execution_id || group.key}>
-                    <button
-                      aria-current={group === selected}
-                      onClick={() =>
-                        choose(
-                          group.entries.find(
-                            (entry: Row) => !entry.historical,
-                          ) || group.entries[0],
-                        )
-                      }
-                    >
-                      {displayText(group.step_name || "编排控制")}
-                      <small>
-                        {displayText(group.owner_title)} ·{" "}
-                        {displayText(
-                          group.round ? `执行第 ${group.round} 轮 · ` : "",
-                        )}
-                        {displayText(
-                          group.entries.filter((entry: Row) => entry.turn_id)
-                            .length,
-                        )}{" "}
-                        个会话轮次
-                      </small>
-                    </button>
-                  </div>
+    <details
+      id="frozen-input"
+      ref={heading}
+      open={open}
+      onToggle={(event) => setOpen(event.currentTarget.open)}
+    >
+      <summary>冻结输入</summary>
+      {open && (
+        <>
+          <ReadState {...list} />
+          <ReadState {...exact} />
+          {rounds.length > 0 && (
+            <label>
+              会话与轮次
+              <select
+                aria-label="冻结输入会话轮次"
+                value={entry?.turn_id ?? ""}
+                onChange={(event) => {
+                  const next = rounds.find(
+                    (round) => round.turn_id === event.target.value,
+                  );
+                  if (next) {
+                    navigateReading(
+                      executionUrl("context", projectId, ownerId, {
+                        instance_id: record.instance_id,
+                        execution_id: record.id,
+                        session_id: next.session_id,
+                        turn_id: next.turn_id,
+                      }),
+                    );
+                  }
+                }}
+              >
+                {!entry && <option value="">选择会话轮次</option>}
+                {rounds.map((round) => (
+                  <option key={round.turn_id} value={round.turn_id}>
+                    {round.started ? readingTime(round.started) + " · " : ""}
+                    轮次 {displayText(round.turn_id)}
+                  </option>
                 ))}
-            </section>
-          ))}
-          {state.value && !groups.length && (
-            <p>当前范围尚无流程步骤上下文。独立角色讨论不自动成为流程步骤。</p>
+              </select>
+            </label>
           )}
-        </nav>
-        <article className="reading-body" aria-label="选中步骤上下文">
-          {entry ? (
-            <>
-              <h3>{displayText(entry.step_name || "项目经理编排")}</h3>
-              <p>
-                {displayText(entry.instance_name)} ·{" "}
-                {displayText(entry.actor?.name)} · {displayText(entry.status)}
-              </p>
-              {entry.turn_id && (
-                <label>
-                  会话与轮次
-                  <select
-                    aria-label="上下文任务与轮次"
-                    value={entry.turn_id}
-                    onChange={(event) => {
-                      const next = entries.find(
-                        (entry) => entry.turn_id === event.target.value,
-                      );
-                      if (next) choose(next);
-                    }}
-                  >
-                    {entries
-                      .filter((entry) => entry.turn_id)
-                      .map((entry) => (
-                        <option key={entry.turn_id} value={entry.turn_id}>
-                          {displayText(entry.status)} · 会话{" "}
-                          {displayText(entry.session_id)} · 轮次{" "}
-                          {displayText(entry.turn_id)}
-                        </option>
-                      ))}
-                  </select>
-                </label>
+          {(offset > 0 || list.value?.more) && (
+            <div className="actions">
+              {offset > 0 && (
+                <button onClick={() => setOffset(Math.max(0, offset - 100))}>
+                  上一页轮次
+                </button>
               )}
-              <WorkflowReferences
-                source={entry}
-                {...{ projectId, ownerId }}
-                current="context"
-              />
-              <FrozenContext
-                key={entry.turn_id || entry.execution_id}
-                {...{ entry, projectId, ownerId, request }}
-              />
-              {entry.snapshot_id && (
-                <AgentSnapshot
-                  key={entry.session_id}
-                  {...{ entry, projectId, ownerId, request }}
-                />
+              {list.value?.more && (
+                <button onClick={() => setOffset(list.value!.next_offset)}>
+                  下一页轮次
+                </button>
               )}
-            </>
-          ) : (
+            </div>
+          )}
+          <ReadState {...task} />
+          {task.value && (
+            <AgentTaskView
+              value={task.value}
+              {...{ projectId, ownerId, executionSource }}
+            />
+          )}
+          {list.value && anchored && !exact.loading && !entry ? (
             <p className="muted">
-              {displayText(
-                hasTarget && state.value
-                  ? "目标不属于当前流程范围，或对应轮次尚未产生。"
-                  : "选择步骤查看当时的上下文快照。",
-              )}
+              该轮次不属于这一条执行，或尚未保存冻结输入。
             </p>
+          ) : (
+            list.value &&
+            !entry?.task_available && (
+              <LazyDetails summary="来源与引用">
+                <ReadableValue
+                  value={
+                    currentRound
+                      ? {
+                          ...executionSource,
+                          inputs: execution.inputs,
+                          input_sources: execution.input_sources,
+                          runtime_context: execution.runtime_context,
+                        }
+                      : executionSource
+                  }
+                />
+              </LazyDetails>
+            )
           )}
-        </article>
-      </div>
-      {(offset > 0 || state.value?.more) && (
-        <div className="actions">
-          {offset > 0 && (
-            <button onClick={() => setOffset(Math.max(0, offset - 100))}>
-              上一页上下文
-            </button>
+          {entry?.snapshot_id && (
+            <AgentSnapshot
+              key={entry.session_id}
+              {...{ entry, projectId, ownerId, request }}
+            />
           )}
-          {state.value?.more && (
-            <button onClick={() => setOffset(state.value!.next_offset)}>
-              下一页上下文
-            </button>
-          )}
-        </div>
+        </>
       )}
-      {contexts.length > 0 && (
-        <details onToggle={(event) => setManualOpen(event.currentTarget.open)}>
-          <summary>共享工作背景 · 手工维护（不代表当轮已发送）</summary>
-          {manualOpen &&
-            contexts.map((context) => (
-              <ManualContext
-                key={context.id}
-                context={context}
-                projectId={projectId}
-                ownerId={ownerId}
-                request={request}
-                onEdit={onEditContext}
-              />
-            ))}
-        </details>
-      )}
-    </section>
+    </details>
+  );
+}
+
+export function WorkflowBackground({
+  contexts,
+  projectId,
+  ownerId,
+  request,
+  onEdit,
+}: {
+  contexts: Row[];
+  projectId: string;
+  ownerId: string;
+  request: Request;
+  onEdit?: (row: Row) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  if (!contexts.length) return null;
+  return (
+    <details onToggle={(event) => setOpen(event.currentTarget.open)}>
+      <summary>共享工作背景 · 手工维护（不代表当轮已发送）</summary>
+      {open &&
+        contexts.map((context) => (
+          <ManualContext
+            key={context.id}
+            {...{ context, projectId, ownerId, request, onEdit }}
+          />
+        ))}
+    </details>
   );
 }

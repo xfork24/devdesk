@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { Request, Row } from "../sdk/rpc-types";
+import { RpcError, type Request, type Row } from "../sdk/rpc-types";
 
 export type PermissionKind = "harness" | "sandbox";
 export type PermissionProfile = {
@@ -36,6 +36,7 @@ export type PermissionTarget = {
 export type PermissionBinding = {
   id: string;
   version: number;
+  created_at: number;
   data: {
     target: PermissionTargetRef;
     permission_revision_id: string;
@@ -57,6 +58,7 @@ export type PermissionCatalog = {
     builtin_path: string;
     is_builtin: boolean;
     revision: number;
+    history?: { path: string; revision: number }[];
   };
   default_sandbox_ref?: string;
 };
@@ -76,6 +78,12 @@ export const profileSource = (p: PermissionProfile) => ({
   scope: p.scope,
   data: { schema_version: 2, target_kind: p.target_kind, policy: p.policy },
 });
+
+export function permissionActionError(error: unknown): string {
+  return error instanceof RpcError && error.code === "permission_asset_mismatch"
+    ? error.detail
+    : String(error);
+}
 
 export function usePermissionResources(
   request: Request,

@@ -144,6 +144,45 @@ fn step_source<'a>(
         .find(|s| s["node_id"] == e["node_id"])
         .ok_or_else(|| err("not_found", "原执行步骤合同缺失"))
 }
+fn ancestor_stage(
+    conn: &Connection,
+    catalog: &ConfigurationCatalogSnapshot,
+    project: &str,
+    root: Option<&str>,
+    parent: &str,
+    plans: &mut BTreeMap<String, Value>,
+) -> Result<Option<String>> {
+    let mut parent = parent.to_owned();
+    for _ in 0..WORKFLOW_DEPTH_LIMIT {
+        let entry = conn.query_row(
+            "SELECT i.id,json_extract(i.data,'$.parent_execution_id'),coalesce(
+                (SELECT s.value FROM json_each(i.data,'$.steps') s WHERE json_extract(s.value,'$.id')=?1),
+                (SELECT h.data FROM governance_records h INDEXED BY idx_workflow_read_history
+                 WHERE h.type='workflow_execution_history' AND h.owner_project=?2
+                 AND json_extract(h.data,'$.workflow_instance_id')=+i.id AND h.definition_id=?1
+                 ORDER BY h.rowid DESC LIMIT 1))
+             FROM resource_versions v JOIN governance_records i ON i.id=json_extract(v.resource_id,'$[0]')
+             WHERE v.kind='workflow_step_authority' AND json_extract(v.resource_id,'$[1]')=?1
+             AND i.type='workflow_instance' AND i.owner_project=?2
+             AND (?3 IS NULL OR coalesce(json_extract(i.data,'$.root_instance_id'),i.id)=?3)",
+            params![parent, project, root],
+            |row| Ok((row.get::<_, String>(0)?, row.get::<_, Option<String>>(1)?, row.get::<_, Option<String>>(2)?)),
+        ).optional().map_err(storage)?;
+        let Some((instance, next, raw)) = entry else {
+            return Ok(None);
+        };
+        if let Some(next) = next {
+            parent = next;
+        } else if let Some(raw) = raw {
+            let execution: Value = serde_json::from_str(&raw).map_err(storage)?;
+            let step = step_source(conn, catalog, project, &instance, &execution, plans)?;
+            return Ok(optional(step, "stage").map(str::to_owned));
+        } else {
+            return Ok(None);
+        }
+    }
+    Ok(None)
+}
 fn actor(
     conn: &Connection,
     catalog: &ConfigurationCatalogSnapshot,
@@ -300,6 +339,47 @@ fn read_record(
     Ok(json!({"record":restored(catalog,raw)?}))
 }
 
+type RetryHistory = BTreeMap<String, (String, u64, Option<String>)>;
+
+fn read_retry_history(conn: &Connection, project: &str, instance: &str) -> Result<RetryHistory> {
+    let mut query = conn.prepare_cached(
+        "SELECT definition_id,json_extract(data,'$.step'),json_extract(data,'$.round'),json_extract(data,'$.retry_of')
+         FROM governance_records INDEXED BY idx_workflow_read_history
+         WHERE type='workflow_execution_history' AND owner_project=?1
+         AND json_extract(data,'$.workflow_instance_id')=?2 AND immutable=1",
+    ).map_err(storage)?;
+    query
+        .query_map(params![project, instance], |row| {
+            Ok((row.get(0)?, (row.get(1)?, row.get(2)?, row.get(3)?)))
+        })
+        .map_err(storage)?
+        .collect::<rusqlite::Result<_>>()
+        .map_err(storage)
+}
+
+fn execution_attempt(
+    history: &RetryHistory,
+    execution: &Value,
+    predecessor: &str,
+) -> Option<usize> {
+    let step = execution["step"].as_str()?;
+    let round = execution["round"].as_u64()?;
+    let mut previous = predecessor;
+    // Retry replaces the preceding execution. Rework starts a new chain.
+    // Bound the walk by the available history so a malformed cycle can't loop.
+    for attempt in 2..=history.len() + 1 {
+        let (old_step, old_round, retry_of) = history.get(previous)?;
+        if old_step != step || *old_round != round {
+            return None;
+        }
+        let Some(older) = retry_of else {
+            return Some(attempt);
+        };
+        previous = older;
+    }
+    None
+}
+
 fn executions(
     conn: &Connection,
     catalog: &ConfigurationCatalogSnapshot,
@@ -322,12 +402,13 @@ fn executions(
     };
     let sql = format!(
         "{SCOPE}, page AS MATERIALIZED (
-            SELECT instance_id,instance_name,owner_id,owner_title,{source} AS execution,historical,ordering,position
+            SELECT instance_id,instance_name,owner_id,owner_title,{source} AS execution,historical,ordering,position,
+                json_extract(entries.execution,'$.retry_of') AS retry_of
             FROM entries WHERE (?3 IS NULL OR instance_id=?3)
             AND (?4 IS NULL OR json_extract(entries.execution,'$.id')=?4)
             ORDER BY historical,ordering,position LIMIT ?5 OFFSET ?6
          )
-         SELECT instance_id,instance_name,owner_id,owner_title,{projection},historical
+         SELECT instance_id,instance_name,owner_id,owner_title,{projection},historical,retry_of
          FROM page ORDER BY historical,ordering,position"
     );
     let sql_span = performance::Span::new("workflow.list_sql");
@@ -343,6 +424,7 @@ fn executions(
                     r.get::<_, String>(3)?,
                     r.get::<_, String>(4)?,
                     r.get::<_, bool>(5)?,
+                    r.get::<_, Option<String>>(6)?,
                 ))
             },
         )
@@ -356,7 +438,9 @@ fn executions(
     let mut plans = BTreeMap::new();
     let mut exact = None;
     let mut instance_metadata = BTreeMap::<String, Value>::new();
-    for (instance, name, owner, title, raw, historical) in rows {
+    let mut ancestor_stages = BTreeMap::new();
+    let mut retry_history = BTreeMap::new();
+    for (instance, name, owner, title, raw, historical, retry_of) in rows {
         let e: Value =
             source_views::restore(&catalog.state, &payload_store::decode_step(conn, &raw)?)?;
         if execution.is_none() {
@@ -375,9 +459,42 @@ fn executions(
             );
         }
         let header = &instance_metadata[&instance];
+        let step_name = step["name"].clone();
+        let stage = step["stage"].clone();
+        let mut actor = actor(conn, catalog, project, &e, step)?;
+        if let Some(role) = optional(&actor, "role_ref")
+            .and_then(|reference| catalog.state.configuration(reference).ok())
+        {
+            actor["role_id"] = json!(role.definition_id);
+            actor["role_name"] = json!(role.name);
+        }
+        let root_stage = if let Some(parent) = optional(header, "parent_execution_id") {
+            let root = optional(header, "root_instance_id");
+            let key = (root.map(str::to_owned), parent.to_owned());
+            let stored = match ancestor_stages.entry(key) {
+                std::collections::btree_map::Entry::Occupied(entry) => entry.into_mut(),
+                std::collections::btree_map::Entry::Vacant(entry) => entry.insert(ancestor_stage(
+                    conn, catalog, project, root, parent, &mut plans,
+                )?),
+            };
+            stored.as_deref().or(stage.as_str())
+        } else {
+            stage.as_str()
+        };
+        let attempt = if let Some(predecessor) = retry_of.as_deref() {
+            let history = match retry_history.entry(instance.clone()) {
+                std::collections::btree_map::Entry::Occupied(entry) => entry.into_mut(),
+                std::collections::btree_map::Entry::Vacant(entry) => {
+                    entry.insert(read_retry_history(conn, project, &instance)?)
+                }
+            };
+            execution_attempt(history, &e, predecessor)
+        } else {
+            Some(1)
+        };
         let metadata = json!({"parent_execution_id":header["parent_execution_id"],"root_instance_id":header["root_instance_id"],"context_available":e["status"]!="queued","execution_available":e["status"]!="queued","id":e["id"],"instance_id":instance,"instance_name":name,"owner_id":owner,"owner_title":title,
-            "step_name":step["name"],"round":e["round"],"status":e["status"],"reason":e["reason"],"started":e["started"],"finished":e["finished"],"historical":historical,
-            "session_id":e["session_id"],"turn_id":e["turn_id"],"actor":actor(conn,catalog,project,&e,step)?,"outputs":outputs});
+            "step_name":step_name,"stage":stage,"root_stage":root_stage,"round":e["round"],"attempt":attempt,"retry_of":retry_of,"status":e["status"],"reason":e["reason"],"started":e["started"],"finished":e["finished"],"historical":historical,
+            "session_id":e["session_id"],"turn_id":e["turn_id"],"actor":actor,"outputs":outputs});
         if execution.is_some() {
             exact = Some((metadata.clone(), e));
         }
@@ -441,6 +558,47 @@ fn materials(
                 load_table_filtered_params::<Document>(conn, "documents", "id=?1", &[&id])?
                     .remove(0);
             return Ok(json!({"document":document}));
+        }
+        let sql = format!(
+            "{SCOPE} SELECT m.id,owners.title FROM governance_records m
+             JOIN selected s ON s.id=json_extract(m.data,'$.root_instance_id')
+             JOIN governance_records root ON root.id=s.id
+             JOIN owners ON owners.id=json_extract(root.data,'$.owner_id')
+             WHERE m.id=?3 AND m.type='typed_material' AND m.immutable=1 AND m.owner_project=?2"
+        );
+        if let Some((id, title)) = conn
+            .query_row(&sql, params![owner, project, id], |r| {
+                Ok((r.get::<_, Id>(0)?, r.get::<_, String>(1)?))
+            })
+            .optional()
+            .map_err(storage)?
+        {
+            let material = restored(catalog, record(conn, &id)?)?;
+            let reference = identifier(&material.data, "delivery_ref")?;
+            let mut definitions = BTreeMap::new();
+            let delivery = catalog.state.configuration(&reference).ok();
+            if let Some(delivery) = delivery.filter(|row| row.r#type == "delivery_type") {
+                for spec in delivery
+                    .refs
+                    .get("spec_refs")
+                    .and_then(Value::as_array)
+                    .into_iter()
+                    .flatten()
+                    .filter_map(Value::as_str)
+                {
+                    if let Ok(row) = catalog.state.configuration(spec)
+                        && row.r#type == "spec"
+                    {
+                        definitions.insert(spec.to_owned(), row);
+                    }
+                }
+                definitions.insert(reference.clone(), delivery);
+            }
+            return Ok(json!({
+                "record":{"id":id,"delivery_name":delivery.map_or(&reference, |row| &row.name),
+                    "owner_title":title,"step_name":"手工导入","status":"已导入"},
+                "output":material.data,"definitions":definitions
+            }));
         }
     }
     let (offset, limit) = page(p)?;
@@ -570,6 +728,86 @@ fn materials(
     Ok(json!({"records":rows,"total":total,"offset":offset,"limit":limit}))
 }
 
+fn controller_trigger(raw: &str) -> Value {
+    let Ok(input) = serde_json::from_str::<Value>(raw) else {
+        return Value::Null;
+    };
+    let mut seen = std::collections::BTreeSet::new();
+    let events = input["events"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|event| {
+            let change = &event["source"]["change"];
+            let kind = change["kind"].as_str()?;
+            let changes = change["changes"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|item| match item["kind"].as_str()? {
+                    "execution" => {
+                        let execution = &item["execution"];
+                        Some(json!({"execution_id":execution["execution_id"],"step":execution["step"],"status":execution["status"]}))
+                    }
+                    "status" => Some(json!({"status":item["value"]})),
+                    _ => None,
+                })
+                .take(6)
+                .collect::<Vec<_>>();
+            let event = json!({
+                "kind":kind,"status":change["status"],"changes":changes,
+            });
+            seen.insert(event.to_string()).then_some(event)
+        })
+        .take(16)
+        .collect::<Vec<_>>();
+    json!({
+        "bootstrap":input["bootstrap"] == true,
+        "resumed":input["epoch"].as_u64().is_some_and(|epoch| epoch > 1)
+            || !input["checkpoint"].is_null(),
+        "deadline_reached":input["deadline_reached"] == true,
+        "has_user_input":input["user_messages"].as_array().is_some_and(|rows| !rows.is_empty()),
+        "has_recovery_reminder":!input["recovery_reminder"].is_null(),
+        "events":events,
+    })
+}
+
+fn controller_actions(
+    conn: &Connection,
+    project: &str,
+    turns: &Value,
+) -> Result<BTreeMap<String, Vec<Value>>> {
+    let mut statement = conn
+        .prepare_cached(
+            "SELECT ids.value,json_extract(r.data,'$.method'),json_extract(r.data,'$.status'),
+                json_extract(r.data,'$.arguments.step'),count(*)
+         FROM json_each(?2) ids CROSS JOIN governance_records r INDEXED BY idx_controller_turn_calls
+         ON json_extract(r.data,'$.turn_id')=ids.value
+         WHERE r.type='controller_tool_call' AND r.owner_project=?1
+         GROUP BY 1,2,3,4 ORDER BY min(r.rowid)",
+        )
+        .map_err(storage)?;
+    let rows = statement
+        .query_map(params![project, turns.to_string()], |r| {
+            Ok((
+                r.get::<_, String>(0)?,
+                json!({
+                    "method":r.get::<_, Option<String>>(1)?,
+                    "status":r.get::<_, Option<String>>(2)?,
+                    "step":r.get::<_, Option<String>>(3)?,
+                    "count":r.get::<_, u64>(4)?,
+                }),
+            ))
+        })
+        .map_err(storage)?;
+    let mut actions = BTreeMap::<String, Vec<Value>>::new();
+    for row in rows {
+        let (turn, action) = row.map_err(storage)?;
+        actions.entry(turn).or_default().push(action);
+    }
+    Ok(actions)
+}
+
 fn contexts(
     conn: &Connection,
     catalog: &ConfigurationCatalogSnapshot,
@@ -597,7 +835,7 @@ fn contexts(
             SELECT instance_id,instance_name,owner_title,execution,historical,
                 json_extract(execution,'$.id') AS execution_id,
                 json_extract(display_execution,'$.session_id') AS session_id
-            FROM entries WHERE (?3 IS NULL OR instance_id=?3)
+            FROM entries WHERE (?3 IS NULL OR instance_id=?3) AND (?10 IS NULL OR ?10='step')
         ), step_sessions AS (
             SELECT instance_id,instance_name,owner_title,execution,historical,session_id
             FROM context_entries WHERE session_id IS NOT NULL
@@ -610,17 +848,19 @@ fn contexts(
                 s.id AS session_id,s.owner_id,s.snapshot_id,s.agent,s.runtime_binding
             FROM step_sessions e JOIN sessions s ON s.id=e.session_id AND s.project_id=?2 AND s.scope IS NOT NULL
             UNION ALL
-            SELECT json_extract(c.data,'$.root_instance_id'),'编排控制','',json_object('id',c.id),0,
+            SELECT root.id,root.name,o.title,json_object('id',c.id),0,
                 'controller',s.id,s.owner_id,s.snapshot_id,s.agent,s.runtime_binding
             FROM governance_records c JOIN sessions s ON s.id=json_extract(c.data,'$.session_id') AND s.project_id=?2
+            JOIN governance_records root ON root.id=json_extract(c.data,'$.root_instance_id')
+            JOIN owners o ON o.id=json_extract(root.data,'$.owner_id')
             WHERE c.type='workflow_controller' AND c.owner_project=?2
-                AND json_extract(c.data,'$.root_instance_id') IN (SELECT id FROM selected)
-                AND (?3 IS NULL OR json_extract(c.data,'$.root_instance_id')=?3)
+                AND root.id IN (SELECT id FROM selected)
+                AND (?3 IS NULL OR root.id=?3) AND (?10 IS NULL OR ?10='controller')
         )"
     );
     if let Some(snapshot) = optional(p, "snapshot_id") {
         let session = identifier(p, "session_id")?;
-        let allowed:bool=conn.query_row(&format!("{cte} SELECT EXISTS(SELECT 1 FROM scoped_sessions WHERE session_id=?4 AND snapshot_id=?5)"),params![owner,project,optional(p, "instance_id"),session,snapshot],|r|r.get(0)).map_err(storage)?;
+        let allowed:bool=conn.query_row(&format!("{cte} SELECT EXISTS(SELECT 1 FROM scoped_sessions WHERE session_id=?4 AND snapshot_id=?5)"),params![owner,project,optional(p, "instance_id"),session,snapshot,rusqlite::types::Null,rusqlite::types::Null,rusqlite::types::Null,rusqlite::types::Null,rusqlite::types::Null],|r|r.get(0)).map_err(storage)?;
         require(allowed, "快照不属于当前 Agent 上下文")?;
         let value = resource_commits::read_on(conn, &[ResourceKey::new("snapshot", snapshot)])?
             .remove(0)
@@ -629,23 +869,39 @@ fn contexts(
         return Ok(json!({"snapshot":source_views::restore(&catalog.state,&value)?}));
     }
     let (offset, limit) = page(p)?;
+    let kind = optional(p, "kind");
+    require(
+        kind.is_none_or(|value| matches!(value, "step" | "controller")),
+        "未知的上下文类型",
+    )?;
+    let include_activity = kind == Some("controller") || optional(p, "turn_id").is_some();
     let sql = format!(
-        "{cte} SELECT x.instance_id,x.instance_name,x.owner_title,json_object('id',json_extract(x.execution,'$.id'),'node_id',json_extract(x.execution,'$.node_id'),'plan_revision_id',json_extract(x.execution,'$.plan_revision_id'),'step',json_extract(x.execution,'$.step'),'turn_id',json_extract(x.execution,'$.turn_id'),'round',json_extract(x.execution,'$.round')),x.kind,x.session_id,x.owner_id,x.snapshot_id,x.agent,coalesce(json_extract(x.runtime_binding,'$.agent_configuration.instance_ref'),json_extract(x.runtime_binding,'$.agent_configuration.agent_instance_id')),t.id,t.status,t.started,EXISTS(SELECT 1 FROM governance_records q WHERE q.type IN ('configured_execution_task','archived_configured_execution_task') AND q.definition_id=t.id AND q.owner_project=?2),EXISTS(SELECT 1 FROM governance_records q WHERE q.type='archived_configured_execution_task' AND q.definition_id=t.id AND q.owner_project=?2),t.id=(SELECT n.id FROM turns n WHERE n.session_id=x.session_id ORDER BY n.rowid DESC LIMIT 1),x.historical FROM scoped_sessions x CROSS JOIN turns t INDEXED BY idx_turn_read_started ON t.session_id=x.session_id WHERE (?8 IS NULL OR t.id=?8) AND (?9 IS NULL OR json_extract(x.execution,'$.id')=?9) AND (?4 IS NULL OR coalesce(json_extract(x.runtime_binding,'$.agent_configuration.instance_ref'),json_extract(x.runtime_binding,'$.agent_configuration.agent_instance_id'),'session:'||x.session_id)=?4) AND (?5 IS NULL OR x.session_id=?5) ORDER BY t.started DESC,t.id LIMIT ?6 OFFSET ?7"
+        "{cte} SELECT x.instance_id,x.instance_name,x.owner_title,json_object('id',json_extract(x.execution,'$.id'),'node_id',json_extract(x.execution,'$.node_id'),'plan_revision_id',json_extract(x.execution,'$.plan_revision_id'),'step',json_extract(x.execution,'$.step'),'turn_id',json_extract(x.execution,'$.turn_id'),'round',json_extract(x.execution,'$.round')),x.kind,x.session_id,x.owner_id,x.snapshot_id,x.agent,coalesce(json_extract(x.runtime_binding,'$.agent_configuration.instance_ref'),json_extract(x.runtime_binding,'$.agent_configuration.agent_instance_id')),t.id,t.status,t.started,EXISTS(SELECT 1 FROM governance_records q WHERE q.type IN ('configured_execution_task','archived_configured_execution_task') AND q.definition_id=t.id AND q.owner_project=?2),EXISTS(SELECT 1 FROM governance_records q WHERE q.type='archived_configured_execution_task' AND q.definition_id=t.id AND q.owner_project=?2),t.id=(SELECT n.id FROM turns n WHERE n.session_id=x.session_id ORDER BY n.rowid DESC LIMIT 1),x.historical,t.finished,CASE WHEN x.kind='controller' AND ?11 THEN t.input END FROM scoped_sessions x CROSS JOIN turns t INDEXED BY idx_turn_read_started ON t.session_id=x.session_id WHERE (?8 IS NULL OR t.id=?8) AND (?9 IS NULL OR json_extract(x.execution,'$.id')=?9) AND (?4 IS NULL OR coalesce(json_extract(x.runtime_binding,'$.agent_configuration.instance_ref'),json_extract(x.runtime_binding,'$.agent_configuration.agent_instance_id'),'session:'||x.session_id)=?4) AND (?5 IS NULL OR x.session_id=?5) ORDER BY t.started ASC NULLS LAST,t.id LIMIT ?6 OFFSET ?7"
     );
     let sql_span = performance::Span::new("workflow.list_sql");
     let mut statement = conn.prepare_cached(&sql).map_err(storage)?;
-    let mut rows=statement.query_map(params![owner,project,optional(p, "instance_id"),optional(p, "agent_instance_id"),optional(p, "session_id"),limit+1,offset,optional(p, "turn_id"),optional(p, "execution_id")],|r|{
+    let mut rows=statement.query_map(params![owner,project,optional(p, "instance_id"),optional(p, "agent_instance_id"),optional(p, "session_id"),limit+1,offset,optional(p, "turn_id"),optional(p, "execution_id"),kind,include_activity],|r|{
         let _decode = performance::Span::new("workflow.row_decode");
         let e:Value=serde_json::from_str(&r.get::<_,String>(3)?).map_err(|e|rusqlite::Error::FromSqlConversionFailure(3,rusqlite::types::Type::Text,Box::new(e)))?;
         let kind:String=r.get(4)?;let turn:String=r.get(10)?;let latest:bool=r.get(15)?;
-        Ok((r.get::<_,String>(8)?,r.get::<_,Option<String>>(9)?,json!({"kind":kind,"instance_id":r.get::<_,String>(0)?,"instance_name":r.get::<_,String>(1)?,"owner_title":r.get::<_,String>(2)?,"execution_id":e["id"],"step":e["step"],"node_id":e["node_id"],"plan_revision_id":e["plan_revision_id"],"round":e["round"].as_u64().unwrap_or(0),"session_id":r.get::<_,String>(5)?,"owner_id":r.get::<_,String>(6)?,"snapshot_id":r.get::<_,Option<String>>(7)?,"turn_id":turn,"status":r.get::<_,String>(11)?,"started":r.get::<_,Option<u64>>(12)?,"task_available":r.get::<_,bool>(13)?,"archived":r.get::<_,bool>(14)?,"historical":if kind=="controller"{!latest}else{r.get::<_,bool>(16)? || e["turn_id"]!=turn}})))
+        Ok((r.get::<_,String>(8)?,r.get::<_,Option<String>>(9)?,json!({"kind":kind,"instance_id":r.get::<_,String>(0)?,"instance_name":r.get::<_,String>(1)?,"owner_title":r.get::<_,String>(2)?,"execution_id":e["id"],"step":e["step"],"node_id":e["node_id"],"plan_revision_id":e["plan_revision_id"],"round":e["round"].as_u64().unwrap_or(0),"session_id":r.get::<_,String>(5)?,"owner_id":r.get::<_,String>(6)?,"snapshot_id":r.get::<_,Option<String>>(7)?,"turn_id":turn,"status":r.get::<_,String>(11)?,"started":r.get::<_,Option<u64>>(12)?,"task_available":r.get::<_,bool>(13)?,"archived":r.get::<_,bool>(14)?,"historical":if kind=="controller"{!latest}else{r.get::<_,bool>(16)? || e["turn_id"]!=turn},"finished":r.get::<_,Option<u64>>(17)?}),r.get::<_,Option<String>>(18)?))
     }).map_err(storage)?.collect::<rusqlite::Result<Vec<_>>>().map_err(storage)?;
     drop(sql_span);
     let more = rows.len() > limit;
     rows.truncate(limit);
+    let controller_turns = rows
+        .iter()
+        .filter(|(_, _, entry, _)| include_activity && entry["kind"] == "controller")
+        .map(|(_, _, entry, _)| entry["turn_id"].clone())
+        .collect::<Vec<_>>();
+    let mut actions = if controller_turns.is_empty() {
+        BTreeMap::new()
+    } else {
+        controller_actions(conn, project, &json!(controller_turns))?
+    };
     let mut groups = BTreeMap::<String, Value>::new();
     let mut plans = BTreeMap::new();
-    for (reference, instance, mut entry) in rows {
+    for (reference, instance, mut entry, controller_input) in rows {
         let agent = catalog.state.configuration(&reference)?;
         let actor = json!({"agent_revision_id":reference,"agent_instance_id":instance,"name":agent.name,"role_ref":agent.refs.get("role_ref"),"session_id":entry["session_id"]});
         let key = instance
@@ -662,6 +918,17 @@ fn contexts(
             entry["step_name"] = step["name"].clone();
         } else {
             entry["step_name"] = json!("编排控制");
+            if include_activity {
+                entry["trigger"] = controller_input
+                    .as_deref()
+                    .map(controller_trigger)
+                    .unwrap_or(Value::Null);
+                entry["actions"] = json!(
+                    actions
+                        .remove(entry["turn_id"].as_str().unwrap())
+                        .unwrap_or_default()
+                );
+            }
         }
         entry["actor"] = actor.clone();
         let group = groups

@@ -17,11 +17,13 @@ export function AgentTaskView({
   compact = false,
   projectId,
   ownerId,
+  executionSource,
 }: {
   value: Row;
   compact?: boolean;
   projectId?: string;
   ownerId?: string;
+  executionSource?: Row;
 }) {
   let content = value;
   for (
@@ -34,11 +36,34 @@ export function AgentTaskView({
   )
     content = content.task;
   const frozen = value.task?.rendered_input ? value.task : value;
+  const source = content.source || frozen.source || value.source;
+  const sourceDetails = executionSource
+    ? {
+        ...executionSource,
+        ...frozen.source,
+        ...source,
+        ...(content.role?.role_ref && { role_ref: content.role.role_ref }),
+        ...(frozen.agent_revision_id && {
+          agent_revision_id: frozen.agent_revision_id,
+        }),
+        ...(frozen.digest && { 冻结任务摘要值: frozen.digest }),
+        runtime_context: content.runtime_context,
+      }
+    : { source, runtime_context: content.runtime_context };
   const instructions =
     content.task_instructions ||
     (typeof value.task === "string" ? value.task : "");
   if (!instructions)
-    return <p className="muted">此轮没有 Workflow 步骤冻结任务。</p>;
+    return (
+      <>
+        <p className="muted">此轮没有 Workflow 步骤冻结任务。</p>
+        {executionSource && (
+          <LazyDetails summary="来源与引用">
+            <ReadableValue value={sourceDetails} />
+          </LazyDetails>
+        )}
+      </>
+    );
   const inputSources = content.input_sources || {};
   const requestTitle =
     value.current_feature?.id &&
@@ -52,7 +77,7 @@ export function AgentTaskView({
         text={compact ? truncateText(instructions, 600) : instructions}
       />
       {compact && instructions.length > 600 && (
-        <p className="muted">此处为任务摘要；完整指令在上下文页阅读。</p>
+        <p className="muted">完整指令可在执行记录的「冻结输入」中查看。</p>
       )}
       {compact && projectId && ownerId && value.turn_id && (
         <ReadingLink
@@ -205,13 +230,10 @@ export function AgentTaskView({
               <pre>{displayText(frozen.rendered_input)}</pre>
             </LazyDetails>
           )}
-          <LazyDetails summary="冻结来源与运行环境">
-            <ReadableValue
-              value={{
-                source: content.source || value.source,
-                runtime_context: content.runtime_context,
-              }}
-            />
+          <LazyDetails
+            summary={executionSource ? "来源与引用" : "冻结来源与运行环境"}
+          >
+            <ReadableValue value={sourceDetails} />
           </LazyDetails>
         </>
       )}

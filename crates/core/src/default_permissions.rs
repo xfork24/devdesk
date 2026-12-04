@@ -75,10 +75,17 @@ impl Engine {
         &self,
         contract: &dyn Fn(&EngineeringState, &PermissionTargetRef) -> Result<String>,
     ) -> Result<()> {
+        self.initialize_permission_bindings(|state| template_permission_defaults(state, contract))
+    }
+
+    pub fn initialize_permission_bindings(
+        &self,
+        prepare: impl FnOnce(&mut EngineeringState) -> Result<()>,
+    ) -> Result<()> {
         let before = self.store.configuration_snapshot()?;
         let transfer = configuration_transfer_witness(self.store.as_ref())?;
         let mut next = before.state.as_ref().clone();
-        template_permission_defaults(&mut next, contract)?;
+        prepare(&mut next)?;
         let candidate =
             ConfigurationCatalogSnapshot::new(next, before.revision, before.repository_ready)?;
         let publication =

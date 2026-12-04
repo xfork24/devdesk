@@ -534,6 +534,128 @@ mod tests {
     use super::*;
 
     #[test]
+    fn reopening_refreshes_active_permission_bindings_and_keeps_pinned_history() {
+        let dir = tempfile::tempdir().unwrap();
+        let open =
+            || Workspace::open_with_adapters(dir.path(), crate::test_runtime::adapters()).unwrap();
+        let harness_ref = "builtin-harness-codex-managed:2";
+        let sandbox_ref = "builtin-sandbox-docker:2";
+        let previous_digest = "ae24c8b1ddaf6f93d7da56a63a128ccd99bc772336cfda4e6e96ae0ba3be400e";
+        let harness_profile = "builtin-permission-harness-read-only:2";
+        let sandbox_profile = "builtin-permission-sandbox-full-access:2";
+        let mut selection = json!({
+            "sandbox_ref":sandbox_ref,
+            "harness":{"mode":"follow_target"},
+            "sandbox":{"mode":"follow_target"},
+        });
+        let w = open();
+        w.install_software_domain();
+        let mut previous_binding = Value::Null;
+        w.configuration.initialize_permission_bindings(|s| {
+            let harness = permission_target(s, PermissionTargetKind::Harness, harness_ref)?;
+            let sandbox = permission_target(s, PermissionTargetKind::Sandbox, sandbox_ref)?;
+            let result = apply_permission_bindings(s, &[
+                json!({"target":harness,"permission_revision_id":harness_profile,
+                    "expected_revision":1,"enforcement_contract":format!("codex-native-v2:{previous_digest}")}),
+                json!({"target":sandbox,"permission_revision_id":sandbox_profile,
+                    "expected_revision":1,"enforcement_contract":format!("docker-worker/v2:{previous_digest}")}),
+            ])?;
+            previous_binding = result["bindings"][0]["binding_revision_id"].clone();
+            Ok(())
+        }).unwrap();
+        let preview = |w: &Workspace, selection: &Value| {
+            w.dispatch(
+                "permission.binding.preflight",
+                json!({
+                    "harness_ref":harness_ref,"selection":selection
+                }),
+            )
+        };
+        assert_eq!(
+            preview(&w, &selection).unwrap_err().code,
+            "permission_asset_mismatch"
+        );
+        drop(w);
+
+        let w = open();
+        let result = preview(&w, &selection).unwrap();
+        assert_eq!(
+            result["resolved"]["harness"]["reference"]["revision_id"],
+            harness_profile
+        );
+        assert_eq!(
+            result["resolved"]["sandbox"]["reference"]["revision_id"],
+            sandbox_profile
+        );
+        let discussion = w.initialize_global_discussion().unwrap();
+        let (catalog, _, _) = w
+            .configuration_bundle(w.domain_packages().unwrap().active_epoch().unwrap())
+            .unwrap();
+        let agent = "software-development.agent-gpt-6-2-sol-analyst:7";
+        discussion
+            .import_discussion_agent_revision(&catalog, agent)
+            .unwrap();
+        let open_discussion = || {
+            discussion
+                .open_prepared_session(
+                    &crate::test_runtime::ResourceFixture {
+                        store: discussion.store.as_ref(),
+                    },
+                    Command {
+                        command_id: id(),
+                        target: Some("global".into()),
+                        expected_revision: Some(0),
+                        payload: json!({"agent":agent}),
+                    },
+                )
+                .unwrap()
+        };
+        let session = open_discussion();
+        assert_eq!(open_discussion()["id"], session["id"]);
+        let details = discussion
+            .query("query.session", &json!({"id":session["id"]}), 1)
+            .unwrap();
+        let permissions = &details["session"]["runtime_binding"]["permissions"];
+        assert_eq!(
+            permissions["harness"]["reference"]["revision_id"],
+            harness_profile
+        );
+        assert_eq!(
+            permissions["sandbox"]["reference"]["revision_id"],
+            sandbox_profile
+        );
+        drop(discussion);
+        selection["harness"] = json!({"mode":"pinned","binding_revision_id":previous_binding});
+        assert_eq!(
+            preview(&w, &selection).unwrap_err().code,
+            "permission_asset_mismatch"
+        );
+        drop(w);
+
+        let w = open();
+        let catalog = w
+            .dispatch(
+                "query.permission_resources",
+                json!({"target_ref":harness_ref}),
+            )
+            .unwrap();
+        let target = catalog["targets"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["target"]["revision_id"] == harness_ref)
+            .unwrap();
+        assert_eq!(target["active"]["revision"], 3);
+        assert!(
+            catalog["bindings"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|r| r["id"] == previous_binding)
+        );
+    }
+
+    #[test]
     fn exact_permission_readers_keep_archived_targets_profiles_and_binding_history() {
         let dir = tempfile::tempdir().unwrap();
         let w = Workspace::open_with_adapters(dir.path(), crate::test_runtime::adapters()).unwrap();

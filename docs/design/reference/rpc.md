@@ -99,7 +99,7 @@
 
 `session.delete` 和 `conversation.delete_turn` 的 `target` 都是 Session ID，`expected_revision` 使用原 Session 版本。轮次删除在 payload 中同时传入 `turn_id` 和 `turn_revision`。删除会影响角色讨论中的可见记录，确切事件和诊断查询仍可核对原证据。
 
-`query.agent_experience` 接受 `offset` 和 `limit`。明细查询使用 `agent_instance_id`、`source_project_id` 和 `snapshot_id`。这三个字段也用于 `experience.delete` 的 payload，删除命令把 `snapshot_id` 作为 `target`，提交 `expected_revision: 0` 声明删除记录尚不存在。经验操作使用当前 `project_id` 或 `scope: "global"`，按选定 Agent 的可见范围核对来源。
+`query.agent_experience` 接受 `offset` 和 `limit`。明细查询使用 `agent_instance_id`、`source_project_id` 和 `snapshot_id`。这三个字段也用于 `experience.delete` 的 payload，删除命令把 `snapshot_id` 作为 `target`，提交 `expected_revision: 0` 声明删除记录尚不存在。经验操作使用当前 `project_id` 或 `scope: "global"`，按选定 Agent 的可见范围核对来源。 角色和 Agent 的经验列表将同一轮讨论的输入和完成快照显示为一条经验，优先展示完成快照。按快照 ID 仍可读取两份快照。删除该经验会从目录隐藏这一轮讨论，来源中的原始快照保留。
 
 ## 生命周期与设置
 

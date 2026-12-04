@@ -1306,52 +1306,8 @@ pre {
 .template-reset-dialog::backdrop {
   background: rgb(15 23 42 / 45%);
 }
-.directory-picker {
-  width: min(640px, calc(100% - 32px));
-  max-height: 85vh;
-  overflow-y: auto;
-  border: 1px solid var(--border);
-  border-radius: var(--devdesk-radius-2xl);
-  padding: 24px;
-  color: inherit;
-  background: var(--surface, var(--devdesk-surface));
-}
-.directory-picker::backdrop {
-  background: rgb(15 23 42 / 45%);
-}
-.directory-picker fieldset {
-  min-width: 0;
-}
-.directory-picker-locations {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--devdesk-space-5);
-}
-.directory-picker-path,
 .permission-source-path {
   overflow-wrap: anywhere;
-}
-.directory-picker-list {
-  list-style: none;
-  padding: 0;
-  max-height: 35vh;
-  overflow-y: auto;
-}
-.directory-picker-list button {
-  display: flex;
-  align-items: center;
-  gap: var(--devdesk-space-5);
-  width: 100%;
-  text-align: left;
-  overflow-wrap: anywhere;
-}
-.directory-picker button svg {
-  vertical-align: middle;
-  flex-shrink: 0;
-}
-.directory-picker .actions {
-  justify-content: flex-end;
-  margin-top: 20px;
 }
 .template-reset-dialog .actions {
   justify-content: flex-end;
@@ -1554,6 +1510,19 @@ pre {
 .permission-target-binding label {
   display: flex;
   margin: var(--devdesk-space-6) 0;
+}
+.permission-target-binding .permission-scope-label {
+  margin: var(--devdesk-space-6) 0 var(--devdesk-space-4);
+}
+.permission-scope-controls {
+  align-items: center;
+  margin-bottom: var(--devdesk-space-6);
+}
+:root .permission-scope-controls > select {
+  align-self: center;
+}
+.permission-scope-controls :is(select, button) {
+  min-height: 41px;
 }
 .permission-target-binding details,
 .permission-detail details {
@@ -2066,6 +2035,9 @@ pre {
   resize: vertical;
 }
 .conversation-log {
+  display: flex;
+  flex-direction: column;
+  gap: var(--devdesk-space-5);
   height: 52vh;
   min-height: 200px;
   resize: vertical;
@@ -2076,14 +2048,78 @@ pre {
   border-radius: var(--devdesk-radius-xl);
   margin: var(--devdesk-space-8) 0;
 }
-.conversation-message {
-  padding: var(--devdesk-space-7);
-  margin: var(--devdesk-space-5) 0;
-  border-left: 3px solid #d1d5db;
+.conversation-turn-activity {
+  align-self: flex-end;
+  flex: 0 0 auto;
+  min-width: 0;
+  max-width: 88%;
+  color: var(--devdesk-text-muted);
+  font-size: var(--devdesk-font-s);
 }
-.conversation-message.sd-user {
-  border-color: #6366f1;
-  background: #f1f3ff;
+.conversation-turn-activity > summary {
+  cursor: pointer;
+  padding: var(--devdesk-space-3) var(--devdesk-space-5);
+  border-radius: var(--devdesk-radius-m);
+  background: var(--devdesk-surface-sunken);
+}
+.conversation-turn-activity[open] {
+  width: 40rem;
+}
+.conversation-turn-events {
+  display: grid;
+  gap: var(--devdesk-space-3);
+  margin-top: var(--devdesk-space-4);
+}
+.conversation-turn-events > .raw-json-link {
+  justify-self: start;
+  margin: var(--devdesk-space-3) var(--devdesk-space-5);
+}
+.conversation-activity-status {
+  font-weight: normal;
+}
+.conversation-tool-summary {
+  display: grid;
+  gap: var(--devdesk-space-3);
+  margin: var(--devdesk-space-4) 0 0;
+}
+.conversation-tool-summary > div {
+  display: grid;
+  grid-template-columns: minmax(3.8rem, 20%) minmax(0, 1fr);
+  gap: var(--devdesk-space-4);
+}
+.conversation-tool-summary :is(dt, dd) {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.conversation-tool-summary code {
+  white-space: pre-wrap;
+}
+.conversation-message {
+  flex: 0 0 auto;
+  margin: 0;
+  min-width: 0;
+}
+.conversation-message:not(.conversation-bubble) {
+  width: min(100%, 40rem);
+  color: var(--devdesk-text-muted);
+}
+.conversation-log > .conversation-message:not(.conversation-bubble) {
+  align-self: flex-end;
+}
+.conversation-message-heading {
+  display: flex;
+  align-items: baseline;
+  gap: var(--devdesk-space-5);
+  line-height: 1.35;
+  white-space: nowrap;
+}
+.conversation-message > .conversation-message-heading {
+  padding: 2px 14px;
+}
+.conversation-message-heading time {
+  color: var(--devdesk-text-muted);
+  font-size: var(--devdesk-font-s);
 }
 .conversation-message-content {
   display: flow-root;
@@ -2146,7 +2182,7 @@ pre {
   cursor: pointer;
 }
 
-.experience-panel article {
+.experience-panel .experience-entry {
   border-top: 1px solid var(--border, #dfe3e7);
   padding: 14px 0;
 }
@@ -2174,6 +2210,63 @@ pre {
 .experience-detail {
   min-width: 0;
   margin-top: 12px;
+  padding: 16px;
+  border: 1px solid var(--devdesk-border-soft);
+  border-radius: var(--devdesk-radius-l);
+  color: var(--devdesk-text);
+  background: var(--devdesk-surface);
+}
+.experience-detail > p {
+  color: var(--devdesk-text-muted);
+}
+.experience-transcript {
+  display: flex;
+  flex-direction: column;
+  gap: var(--devdesk-space-7);
+  margin-top: var(--devdesk-space-7);
+}
+.conversation-bubble {
+  align-self: flex-start;
+  width: fit-content;
+  max-width: 88%;
+  min-width: 0;
+  border-radius: var(--devdesk-radius-l);
+  background: var(--devdesk-surface-sunken);
+  overflow-wrap: anywhere;
+}
+.conversation-bubble.assistant {
+  align-self: flex-end;
+  background: var(--devdesk-accent-soft);
+}
+.experience-message {
+  padding: 12px 14px;
+  border: 1px solid var(--devdesk-border-soft);
+}
+.experience-message > .conversation-message-heading {
+  margin-bottom: var(--devdesk-space-4);
+}
+.experience-message > .markdown-preview {
+  padding: 0;
+  border: 0;
+}
+.experience-material-links {
+  margin-top: var(--devdesk-space-5);
+  padding-inline-start: var(--devdesk-space-5);
+  border-inline-start: 2px solid var(--devdesk-border);
+}
+.experience-material-links ul {
+  list-style: none;
+  margin: var(--devdesk-space-3) 0 0;
+  padding: 0;
+}
+.experience-material-links li + li {
+  margin-top: var(--devdesk-space-3);
+}
+@media (max-width: 600px) {
+  .conversation-bubble,
+  .conversation-turn-activity {
+    max-width: 96%;
+  }
 }
 .experience-references ul {
   display: grid;

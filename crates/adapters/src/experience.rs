@@ -65,6 +65,9 @@ fn experience_result(
     unavailable: Vec<Value>,
     by_role: bool,
 ) -> Result<Value> {
+    if params["snapshot_id"].as_str().is_none() {
+        rows = group_discussion_turns(rows);
+    }
     rows.retain(|r| {
         ["feature_id", "task_id", "workflow_instance_id"]
             .iter()
@@ -155,11 +158,13 @@ fn experience_result(
         })
     });
     for row in &mut rows {
-        row["snapshot_count"] = json!(
-            1 + row["history_count"]
-                .as_u64()
-                .unwrap_or_else(|| row["history"].as_array().map_or(0, Vec::len) as u64)
-        );
+        if row["snapshot_count"].is_null() {
+            row["snapshot_count"] = json!(
+                1 + row["history_count"]
+                    .as_u64()
+                    .unwrap_or_else(|| row["history"].as_array().map_or(0, Vec::len) as u64)
+            );
+        }
         row.as_object_mut().unwrap().remove("history");
     }
     let offset = params["offset"].as_u64().unwrap_or(0) as usize;
@@ -167,6 +172,46 @@ fn experience_result(
     Ok(
         json!({"records":rows.iter().skip(offset).take(limit).collect::<Vec<_>>(),"total":rows.len(),"next_offset":if offset.saturating_add(limit)<rows.len(){Some(offset.saturating_add(limit))}else{None},"unavailable":unavailable}),
     )
+}
+
+fn group_discussion_turns(rows: Vec<Value>) -> Vec<Value> {
+    let mut slots = std::collections::BTreeMap::new();
+    let mut grouped: Vec<Value> = Vec::new();
+    for mut row in rows {
+        let Some((session, turn)) = devdesk_core::experience_directory::discussion_turn(&row)
+        else {
+            grouped.push(row);
+            continue;
+        };
+        let key = (
+            row["project_id"].to_string(),
+            row["agent_instance_id"].to_string(),
+            session.to_owned(),
+            turn.to_owned(),
+        );
+        row["discussion_turn_id"] = json!(turn);
+        let index = *slots.entry(key).or_insert(grouped.len());
+        if index == grouped.len() {
+            row["snapshot_count"] = json!(1);
+            grouped.push(row);
+        } else {
+            let current = &mut grouped[index];
+            let count = current["snapshot_count"].as_u64().unwrap_or(1) + 1;
+            // A completed capture includes the discussion through its reply.
+            // Prefer it even if the input projection was published later.
+            let priority = |entry: &Value| {
+                (
+                    entry["kind"] == "conversation_completed",
+                    entry["captured_at"].as_u64(),
+                )
+            };
+            if priority(&row) > priority(current) {
+                *current = row;
+            }
+            current["snapshot_count"] = json!(count);
+        }
+    }
+    grouped
 }
 
 type VisibleEntries = (AgentInstance, Vec<Value>, Vec<Value>);
@@ -189,7 +234,7 @@ fn visible_entries(root: &Path, current_project: &str, params: &Value) -> Result
                 || instance.scope.project_id().is_none_or(|pid| pid == project))
     };
     let cached = experience_index::entries(root, None, Some(&id), None, false, snapshot)?;
-    let deleted = experience_index::deleted(root, &id)?;
+    let deleted = experience_index::deleted(root, Some(&id))?;
     let mut rows = cached
         .into_iter()
         .filter(|row| row["project_id"].as_str().is_some_and(visible))
@@ -232,7 +277,7 @@ fn visible_entries(root: &Path, current_project: &str, params: &Value) -> Result
             |entity| owner["kind"] == "entity" && owner["id"] == entity && owner["project"] == pid,
         );
         matches_owner
-            && !deleted.contains(&(pid.to_owned(), sid.to_owned()))
+            && !deleted.contains(row)
             && seen.insert((
                 pid.to_owned(),
                 sid.to_owned(),
@@ -252,14 +297,14 @@ pub fn query_role(
     experience_result(root, params, rows, unavailable, true)
 }
 
-pub fn role_entry_visible(
+pub fn visible_role_entry(
     root: &Path,
     project: Option<&str>,
     visibility: Option<&domain_packages::ProjectVisibility>,
     params: &Value,
-) -> Result<bool> {
+) -> Result<Option<Value>> {
     let (rows, _) = role_entries(root, project, visibility, params)?;
-    Ok(!rows.is_empty())
+    Ok(rows.into_iter().next())
 }
 
 fn role_entries(
@@ -304,7 +349,7 @@ fn role_entries(
     if project.is_none() {
         add_source(GLOBAL_DISCUSSION_NAMESPACE, "全局 / 跨项目");
     }
-    let tombstones = experience_index::role_tombstones(root)?;
+    let tombstones = experience_index::deleted(root, agent)?;
     let mut seen = BTreeSet::new();
     let mut visible = Vec::new();
     for row in rows.into_iter().rev() {
@@ -322,16 +367,16 @@ fn role_entries(
             continue;
         }
         let key = (instance.to_owned(), pid.to_owned(), snapshot.to_owned());
-        if !tombstones.contains(&key) && seen.insert(key) {
+        if !tombstones.contains(&row) && seen.insert(key) {
             visible.push(row);
         }
     }
     Ok((visible, unavailable))
 }
 
-pub fn entry_visible(root: &Path, current_project: &str, params: &Value) -> Result<bool> {
+pub fn visible_entry(root: &Path, current_project: &str, params: &Value) -> Result<Option<Value>> {
     let (_, rows, _) = visible_entries(root, current_project, params)?;
-    Ok(!rows.is_empty())
+    Ok(rows.into_iter().next())
 }
 
 fn read_snapshot(root: &Path, entry: &Value, snapshot_id: &str) -> Result<Value> {
@@ -425,10 +470,45 @@ fn read_snapshot(root: &Path, entry: &Value, snapshot_id: &str) -> Result<Value>
     if let Some((_, Some(turn))) = manifest {
         entry["turn_id"] = json!(turn);
     }
-    Ok(
-        json!({"entry":entry,"snapshot":snapshot,"documents":documents,
-        "evidence":artifacts.iter().map(|a|json!({"id":a.id,"path":a.relative_path,"hash":a.sha256})).collect::<Vec<_>>(),"integrity":"verified"}),
-    )
+    let saved_user_message = captured["messages"].as_array().is_some_and(|messages| {
+        messages.iter().any(|message| {
+            message["kind"] == "user"
+                && message["turn_id"] == entry["turn_id"]
+                && message["content"]
+                    .as_str()
+                    .is_some_and(|content| !content.is_empty())
+        })
+    });
+    // Input snapshots precede the new turn, and busy completed snapshots can
+    // reach their capture limit before the original user message.
+    let turn_input = if !saved_user_message
+        && matches!(snapshot.kind.as_str(), "conversation_input" | "conversation_completed")
+        && let (Some(session), Some(turn)) = (entry["session_id"].as_str(), entry["turn_id"].as_str())
+        && let Some((input, digest)) = conn.query_row(
+            "SELECT input,input_digest FROM turns WHERE id=?1 AND session_id=?2 AND (?3 IS NULL OR input_snapshot=?3)",
+            rusqlite::params![turn, session, (snapshot.kind == "conversation_input").then_some(snapshot_id)],
+            |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)),
+        ).optional().map_err(storage)?
+    {
+        let input = payload_store::unpack_text(&conn, input)?;
+        if source_views::task_descriptor(&json!(input))?.is_some() {
+            // The execution task reader resolves compact tasks against their
+            // exact frozen plan and verifies the reconstructed input.
+            None
+        } else {
+            let input = source_views::restore(&state, &json!(input))?;
+            input.as_str().filter(|text| format!("{:x}", Sha256::digest(text.as_bytes())) == digest)
+                .map(str::to_owned)
+        }
+    } else {
+        None
+    };
+    let mut result = json!({"entry":entry,"snapshot":snapshot,"documents":documents,
+        "evidence":artifacts.iter().map(|a|json!({"id":a.id,"path":a.relative_path,"hash":a.sha256})).collect::<Vec<_>>(),"integrity":"verified"});
+    if let Some(input) = turn_input {
+        result["turn_input"] = json!(input);
+    }
+    Ok(result)
 }
 
 #[cfg(test)]

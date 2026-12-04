@@ -11,29 +11,65 @@ pub(super) fn source_path(root: &Path, project: &str) -> Result<PathBuf> {
     }
 }
 
-pub(super) fn deleted(root: &Path, agent: &str) -> Result<BTreeSet<(String, String)>> {
-    let conn = connection_pool::ManagedConnection::read_only(&root.join("global.sqlite3"))?;
-    let mut query = conn.prepare(
-        "SELECT json_extract(data,'$.source_project_id'),json_extract(data,'$.snapshot_id') FROM governance_records WHERE type='experience_deleted' AND definition_id=?1",
-    ).map_err(storage)?;
-    query
-        .query_map([agent], |r| Ok((r.get(0)?, r.get(1)?)))
-        .map_err(storage)?
-        .collect::<rusqlite::Result<_>>()
-        .map_err(storage)
+#[derive(Default)]
+pub(super) struct DeletedExperiences {
+    snapshots: BTreeSet<(Id, Id, Id)>,
+    turns: BTreeSet<(Id, Id, Id, Id)>,
 }
 
-pub(super) fn role_tombstones(root: &Path) -> Result<BTreeSet<(String, String, String)>> {
+impl DeletedExperiences {
+    pub(super) fn contains(&self, row: &Value) -> bool {
+        let (Some(agent), Some(project), Some(snapshot)) = (
+            row["agent_instance_id"].as_str(),
+            row["project_id"].as_str(),
+            row["snapshot_id"].as_str(),
+        ) else {
+            return false;
+        };
+        self.snapshots
+            .contains(&(agent.into(), project.into(), snapshot.into()))
+            || devdesk_core::experience_directory::discussion_turn(row).is_some_and(
+                |(session, turn)| {
+                    self.turns.contains(&(
+                        agent.into(),
+                        project.into(),
+                        session.into(),
+                        turn.into(),
+                    ))
+                },
+            )
+    }
+}
+
+pub(super) fn deleted(root: &Path, agent: Option<&str>) -> Result<DeletedExperiences> {
     let conn = connection_pool::ManagedConnection::read_only(&root.join("global.sqlite3"))?;
     let mut query = conn.prepare(
-        "SELECT definition_id,json_extract(data,'$.source_project_id'),json_extract(data,'$.snapshot_id')
-         FROM governance_records WHERE type='experience_deleted'",
+        "SELECT definition_id,json_extract(data,'$.source_project_id'),json_extract(data,'$.snapshot_id'),
+                json_extract(data,'$.session_id'),json_extract(data,'$.turn_id')
+         FROM governance_records WHERE type='experience_deleted' AND (?1 IS NULL OR definition_id=?1)",
     ).map_err(storage)?;
-    query
-        .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
-        .map_err(storage)?
-        .collect::<rusqlite::Result<_>>()
-        .map_err(storage)
+    let rows = query
+        .query_map([agent], |r| {
+            Ok((
+                r.get::<_, Id>(0)?,
+                r.get::<_, Id>(1)?,
+                r.get::<_, Id>(2)?,
+                r.get::<_, Option<Id>>(3)?,
+                r.get::<_, Option<Id>>(4)?,
+            ))
+        })
+        .map_err(storage)?;
+    let mut deleted = DeletedExperiences::default();
+    for row in rows {
+        let (agent, project, snapshot, session, turn) = row.map_err(storage)?;
+        if let (Some(session), Some(turn)) = (session, turn) {
+            deleted
+                .turns
+                .insert((agent.clone(), project.clone(), session, turn));
+        }
+        deleted.snapshots.insert((agent, project, snapshot));
+    }
+    Ok(deleted)
 }
 
 pub(super) fn entries(
@@ -120,6 +156,30 @@ pub(super) fn entries(
     }
     for row in &mut rows {
         row["availability"] = json!("available");
+        if row["turn_id"].is_null() && !row["feature_id"].is_string() {
+            // Some older entries predate turn metadata. The source store
+            // still has the exact input link or completed capture receipt.
+            let sql = match row["kind"].as_str() {
+                Some("conversation_input") => Some(
+                    "SELECT id FROM turns WHERE session_id=?1 AND input_snapshot=?2",
+                ),
+                Some("conversation_completed") => Some(
+                    "SELECT json_extract(data,'$.turn_id') FROM governance_records
+                     WHERE type='conversation_capture_intent' AND definition_id=?1
+                     AND json_extract(data,'$.snapshot.id')=?2 AND json_type(data,'$.turn_id')='text'",
+                ),
+                _ => None,
+            };
+            if let (Some(sql), Some(session), Some(snapshot)) =
+                (sql, row["session_id"].as_str(), row["snapshot_id"].as_str())
+                && let Some(turn) = conn
+                    .query_row(sql, [session, snapshot], |r| r.get::<_, Id>(0))
+                    .optional()
+                    .map_err(storage)?
+            {
+                row["turn_id"] = json!(turn);
+            }
+        }
         if !enrich {
             continue;
         }

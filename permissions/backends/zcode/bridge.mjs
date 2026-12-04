@@ -91,6 +91,71 @@ function answerRequest({ id, method, params }) {
   }
   send({ id, error: { code: -32601, message: 'Request denied by the frozen DevDesk route' } });
 }
+
+function limitedText(value, limit) {
+  if (typeof value !== 'string' || !value.trim()) return undefined;
+  return value.length > limit ? value.slice(0, limit) + '…' : value;
+}
+
+function toolInput(name, input) {
+  if (typeof name !== 'string') return undefined;
+  const tool = name.toLowerCase();
+  if (tool === 'bash' || tool === 'shell') {
+    const command = limitedText(input?.command, 8192);
+    return command === undefined ? undefined : { command };
+  }
+  if (tool === 'read') {
+    const path = limitedText(input?.file_path ?? input?.path ?? input?.filePath, 4096);
+    if (path === undefined) return undefined;
+    return {
+      file_path: path,
+      offset: Number.isSafeInteger(input?.offset) ? input.offset : undefined,
+      limit: Number.isSafeInteger(input?.limit) ? input.limit : undefined,
+    };
+  }
+}
+
+function toolResult(payload) {
+  const result = payload.result;
+  const content = result?.display?.output ?? result?.content;
+  const text = typeof content === 'string' ? content : Array.isArray(content)
+    ? content.find(part => part?.type === 'text' && typeof part.text === 'string')?.text
+    : undefined;
+  const error = payload.error ?? result?.error;
+  const exitCode = result?.exitCode ?? result?.metadata?.exitCode;
+  return {
+    rawOutput: limitedText(text, 640),
+    error: limitedText(error?.message ?? error, 640),
+    exitCode: Number.isSafeInteger(exitCode) ? exitCode : undefined,
+  };
+}
+
+function onToolEvent(type, payload) {
+  const { toolCallId, toolName, kind } = payload;
+  if (typeof toolCallId !== 'string') return;
+  if (type === 'model.streaming') {
+    if (kind !== 'tool_call') return;
+    // ZCode may send the completed input only here and omit it from scheduled.
+    const input = toolInput(toolName, payload.input);
+    if (input) active.toolInputs.set(toolCallId, input);
+    return;
+  }
+  const existing = active.tools.get(toolCallId);
+  const name = typeof toolName === 'string' ? toolName : existing?.name;
+  if (!name) return;
+  const input = toolInput(name, payload.input) ?? active.toolInputs.get(toolCallId) ?? existing?.input;
+  active.toolInputs.delete(toolCallId);
+  active.tools.set(toolCallId, { name, input });
+  const status = kind === 'result' ? (payload.result?.success === false ? 'failed' : 'completed')
+    : kind === 'error' ? 'failed' : kind === 'scheduled' ? 'pending' : 'in_progress';
+  const summarize = ['bash', 'shell', 'read'].includes(name.toLowerCase());
+  notify({
+    sessionUpdate: existing ? 'tool_call_update' : 'tool_call',
+    toolCallId, title: name, status,
+    ...(summarize ? { rawInput: input, ...toolResult(payload) } : {}),
+  });
+}
+
 function onEvent(event) {
   if (event.sessionId !== session || !Number.isSafeInteger(event.seq) || event.seq <= sequence) return;
   sequence = event.seq;
@@ -101,12 +166,8 @@ function onEvent(event) {
     return;
   }
   if (!active.turn || event.turnId !== active.turn) return;
-  if (event.type === 'tool.updated' && typeof payload.toolCallId === 'string'
-      && typeof payload.toolName === 'string') {
-    const existing = active.tools.has(payload.toolCallId);
-    active.tools.add(payload.toolCallId);
-    notify({ sessionUpdate: existing ? 'tool_call_update' : 'tool_call', toolCallId: payload.toolCallId,
-      title: payload.toolName, status: 'in_progress' });
+  if (event.type === 'tool.updated' || event.type === 'model.streaming') {
+    onToolEvent(event.type, payload);
     return;
   }
   if (!['turn.completed', 'turn.failed'].includes(event.type) || payload.inputId !== active.input) return;
@@ -162,7 +223,7 @@ async function dispatch({ id, method, params = {} }) {
       && params.prompt.every((content) => content.type === 'text' && typeof content.text === 'string')) {
     const content = instructions + '\n\n' + params.prompt.map((part) => part.text).join('\n');
     const input = randomUUID();
-    active = { id, input, tools: new Set() };
+    active = { id, input, tools: new Map(), toolInputs: new Map() };
     const response = await request('session/send', {
       sessionId: session, content, inputId: input,
       modelSelection: config.providers.config.defaultModelSelection,

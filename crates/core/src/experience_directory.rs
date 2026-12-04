@@ -21,13 +21,29 @@ fn project(namespace: &StoreNamespace) -> Result<&str> {
     }
 }
 
-/// Suppress one exact snapshot in the Agent's experience directory. Captures
-/// and sealed evidence remain at the source, including in read-only projects.
+/// The two captures of a discussion turn share this identity. Feature
+/// experiences already have their own version history.
+pub fn discussion_turn(entry: &Value) -> Option<(&str, &str)> {
+    if entry["feature_id"].is_string()
+        || !matches!(
+            entry["kind"].as_str(),
+            Some("conversation_input" | "conversation_completed")
+        )
+    {
+        return None;
+    }
+    Some((
+        entry["session_id"].as_str().filter(|id| !id.is_empty())?,
+        entry["turn_id"].as_str().filter(|id| !id.is_empty())?,
+    ))
+}
+
+/// Suppress a directory entry and keep its sealed evidence at the source.
 pub fn delete(
     store: &dyn EngineeringStore,
     current_project: &str,
     command: &Command,
-    visible: impl Fn() -> Result<bool>,
+    visible: impl Fn() -> Result<Option<Value>>,
 ) -> Result<CommitReceipt> {
     require(
         store.namespace() == StoreNamespace::Configuration,
@@ -48,12 +64,26 @@ pub fn delete(
     if let Some(saved) = store.replay_commit(&command.command_id, &fingerprint)? {
         return Ok(saved);
     }
-    if !visible()? {
+    let Some(entry) = visible()? else {
         if let Some(saved) = store.replay_commit(&command.command_id, &fingerprint)? {
             return Ok(saved);
         }
         return Err(err("not_found", "该经验已删除或不可见"));
-    }
+    };
+    require(
+        entry["agent_instance_id"] == agent
+            && entry["project_id"] == project
+            && entry["snapshot_id"] == snapshot,
+        "删除的经验与来源不符",
+    )?;
+    let mut data = json!({"source_project_id":project,"snapshot_id":snapshot});
+    let digest = if let Some((session, turn)) = discussion_turn(&entry) {
+        data["session_id"] = json!(session);
+        data["turn_id"] = json!(turn);
+        configuration_hash(&(&agent, &project, session, turn))
+    } else {
+        configuration_hash(&(&agent, &project, &snapshot))
+    };
     let mut row = record(
         "experience_deleted",
         agent.clone(),
@@ -61,13 +91,10 @@ pub fn delete(
         "删除经验".into(),
         1,
         None,
-        json!({"source_project_id":project,"snapshot_id":snapshot}),
+        data,
         true,
     );
-    row.id = format!(
-        "experience-deleted:{}",
-        configuration_hash(&(&agent, &project, &snapshot))
-    );
+    row.id = format!("experience-deleted:{digest}");
     let key = ResourceKey::new("governance", &row.id);
     let context = InvocationContext::human(
         (current_project != GLOBAL_DISCUSSION_NAMESPACE).then(|| current_project.to_owned()),

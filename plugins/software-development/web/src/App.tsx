@@ -41,7 +41,6 @@ import {
 } from "@devdesk/web-kit";
 
 import { WorkflowExecutionRecords } from "./WorkflowExecutionRecords";
-import { WorkflowContexts } from "./WorkflowContexts";
 
 import {
   FeatureBranchQueue,
@@ -347,9 +346,14 @@ const executionTabs = [
   ["manager", "项目经理"],
   ["overview", "工作流程"],
   ["documents", "材料"],
-  ["context", "上下文"],
   ["records", "执行记录"],
 ];
+function executionTabFromRoute(
+  detail: string | undefined,
+  fallback = defaultExecutionTab,
+) {
+  return detail === "context" ? "records" : detail || fallback;
+}
 
 function App({
   domain,
@@ -488,12 +492,15 @@ function App({
   const [taskFilter, setTaskFilter] = useState(route.task_id || "");
   const [readingTarget, setReadingTarget] = useState<Row>(() => ({
     ...Object.fromEntries(readingKeys.map((key) => [key, route[key] || ""])),
+    _section: route.detail === "context" ? "frozen-input" : undefined,
     _project: domain.project.id,
     _feature: route.feature_id || "",
   }));
   const [executionTab, setExecutionTab] = useState(
-    route.detail ||
-      (route.tab === "documents" ? "documents" : defaultExecutionTab),
+    executionTabFromRoute(
+      route.detail,
+      route.tab === "documents" ? "documents" : defaultExecutionTab,
+    ),
   );
   const [workflowStartNonce, setWorkflowStartNonce] = useState(0);
   activePage.current = { tab, featureId, taskFilter, executionTab };
@@ -551,9 +558,10 @@ function App({
     setHistoryScope(p.history_scope === "global" ? "global" : "project");
     setFeatureId(p.feature_id || "");
     setTaskFilter(p.task_id || "");
-    setExecutionTab(p.detail || defaultExecutionTab);
+    setExecutionTab(executionTabFromRoute(p.detail));
     setReadingTarget({
       ...Object.fromEntries(readingKeys.map((key) => [key, p[key] || ""])),
+      _section: p.detail === "context" ? "frozen-input" : undefined,
       _project: projectId,
       _feature: p.feature_id || "",
     });
@@ -586,7 +594,14 @@ function App({
       tab,
       feature_id: featureId || null,
       task_id: taskFilter || null,
-      detail: tab === "execution" ? executionTab : null,
+      detail:
+        tab === "execution"
+          ? executionTab === "records" &&
+            validReading &&
+            readingTarget._section === "frozen-input"
+            ? "context"
+            : executionTab
+          : null,
       history_scope: tab === "history" ? historyScope : null,
       filter: workFilter || null,
       page: featurePage ? String(featurePage) : null,
@@ -1968,9 +1983,9 @@ function App({
                   )}
                 </>
               )}
-              {featureId && executionTab === "context" && (
-                <WorkflowContexts
-                  key={`${projectId}:${featureId}`}
+              {featureId && executionTab === "records" && (
+                <WorkflowExecutionRecords
+                  key={`${projectId}:${featureId}:${workflowStartNonce}`}
                   projectId={projectId}
                   ownerId={featureId}
                   request={rpc}
@@ -1992,15 +2007,6 @@ function App({
                       ],
                     })
                   }
-                />
-              )}
-              {featureId && executionTab === "records" && (
-                <WorkflowExecutionRecords
-                  key={`${projectId}:${featureId}:${workflowStartNonce}`}
-                  projectId={projectId}
-                  ownerId={featureId}
-                  request={rpc}
-                  target={activeReadingTarget}
                 />
               )}
             </section>

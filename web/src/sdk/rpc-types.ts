@@ -21,7 +21,7 @@ export class RpcResponseTimeout extends Error {}
 export class RpcError extends Error {
   constructor(
     readonly code: string,
-    detail: string,
+    readonly detail: string,
     readonly data?: Row,
   ) {
     super([code, detail].filter(Boolean).join(" · "));

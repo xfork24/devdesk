@@ -665,12 +665,16 @@ pub(super) fn task(
         .as_object()
         .into_iter()
         .flatten()
-        .filter_map(|(_, source)| source["source_output_id"].as_str())
+        .filter_map(|(_, source)| {
+            source["source_output_id"]
+                .as_str()
+                .or_else(|| source["binding"]["material_ref"].as_str())
+        })
         .collect::<Vec<_>>();
     let mut input_material_names = BTreeMap::new();
     if !input_ids.is_empty() {
         let conn = pool.read()?;
-        let mut query = conn.prepare_cached("SELECT o.id,d.name FROM json_each(?1) ids JOIN governance_records o ON o.id=ids.value AND o.owner_project=?2 AND o.type='workflow_output' JOIN source_definitions d ON d.reference=json_extract(o.data,'$.delivery_ref') AND d.type='delivery_type'").map_err(storage)?;
+        let mut query = conn.prepare_cached("SELECT o.id,d.name FROM json_each(?1) ids JOIN governance_records o ON o.id=ids.value AND o.owner_project=?2 AND o.type IN ('workflow_output','typed_material') JOIN source_definitions d ON d.reference=json_extract(o.data,'$.delivery_ref') AND d.type='delivery_type'").map_err(storage)?;
         input_material_names = query
             .query_map(params![json!(input_ids).to_string(), project], |row| {
                 Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))

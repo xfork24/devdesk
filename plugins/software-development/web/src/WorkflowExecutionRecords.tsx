@@ -2,9 +2,26 @@ import { type Request, Row, displayText } from "@devdesk/web-sdk";
 
 import { useEffect, useState } from "react";
 
-import { RawJsonLink, ReadableValue, ReadState } from "@devdesk/web-kit";
+import {
+  LazyDetails,
+  RawJsonLink,
+  ReadableValue,
+  ReadState,
+} from "@devdesk/web-kit";
 import { useReading, navigateReading, executionUrl } from "@devdesk/web-kit";
 import { WorkflowReferences } from "@devdesk/web-kit";
+import { WorkflowBackground, WorkflowFrozenInputs } from "./WorkflowContexts";
+import {
+  WorkflowControllerDirectory,
+  WorkflowControllerRecord,
+} from "./WorkflowControllerRecords";
+import { WorkflowExecutionDirectory } from "./WorkflowExecutionDirectory";
+import {
+  byStartTime,
+  contextEntries,
+  executionAttempt,
+  readingTime,
+} from "./workflow-record-data";
 const labels: Record<string, string> = {
   completed: "已完成",
   running: "执行中",
@@ -22,12 +39,16 @@ function ExecutionReader({
   request,
   executionId,
   instanceId,
+  target,
+  resolvedTurn,
 }: {
   projectId: string;
   ownerId: string;
   request: Request;
   executionId: string;
   instanceId?: string;
+  target: Row;
+  resolvedTurn?: Row;
 }) {
   const [factOffset, setFactOffset] = useState(0);
   const state = useReading(request, "query.workflow_executions", {
@@ -44,115 +65,106 @@ function ExecutionReader({
       <ReadState {...state} />
       {value && record && (
         <>
-          <h3>
-            {displayText(record.step_name)} · 第 {displayText(record.round)} 轮
-          </h3>
+          <h3>{displayText(record.step_name)}</h3>
           <h4>执行身份与结果</h4>
           <p>
             {displayText(record.owner_title)} ·{" "}
             {displayText(record.instance_name)}
           </p>
+          <p>
+            {displayText(
+              [`步骤第 ${record.round} 轮`, executionAttempt(record)]
+                .filter(Boolean)
+                .join(" · "),
+            )}
+          </p>
           <p>执行者/方式：{displayText(record.actor.name)}</p>
           <p>状态：{displayText(labels[record.status] || record.status)}</p>
           <ReadableValue value={record.reason || "未记录额外说明"} />
           <p className="muted">
-            开始：
-            {displayText(
-              record.started
-                ? new Date(record.started).toLocaleString("zh-CN", {
-                    hour12: false,
-                  })
-                : "未记录",
-            )}{" "}
-            · 结束：
-            {displayText(
-              record.finished
-                ? new Date(record.finished).toLocaleString("zh-CN", {
-                    hour12: false,
-                  })
-                : "未记录",
-            )}
+            开始 {readingTime(record.started)} · 结束{" "}
+            {readingTime(record.finished)}
           </p>
           <WorkflowReferences
-            source={{ ...record, execution_id: record.id }}
+            source={{
+              ...record,
+              execution_id: record.id,
+              turn_id: resolvedTurn?.turn_id ?? record.turn_id,
+              session_id: resolvedTurn?.session_id ?? record.session_id,
+              context_available: false,
+            }}
             {...{ projectId, ownerId }}
             current="records"
           />
-          <h4>关键操作、决定与回执</h4>
-          {!value.facts.length && (
-            <p className="muted">没有额外记录；不能据此补充推断执行经过。</p>
-          )}
-          {value.facts.map((fact: Row) => (
-            <section key={fact.id} className="sd-execution-fact">
-              <h4>{displayText(fact.name)}</h4>
-              <p className="muted">
-                {displayText(fact.type)} ·{" "}
-                {displayText(
-                  new Date(fact.created_at).toLocaleString("zh-CN", {
-                    hour12: false,
-                  }),
+          <WorkflowFrozenInputs
+            key={`${target._section || ""}:${target.session_id || ""}:${target.turn_id || ""}`}
+            {...{ request, projectId, ownerId, record, target, resolvedTurn }}
+            execution={value.execution}
+          />
+          <LazyDetails summary="决定与回执">
+            {!value.facts.length && (
+              <p className="muted">暂无决定或回执记录。</p>
+            )}
+            {value.facts.map((fact: Row) => (
+              <section key={fact.id} className="sd-execution-fact">
+                <h4>{displayText(fact.name)}</h4>
+                <p className="muted">
+                  {displayText(fact.type)} ·{" "}
+                  {displayText(
+                    new Date(fact.created_at).toLocaleString("zh-CN", {
+                      hour12: false,
+                    }),
+                  )}
+                </p>
+                {fact.type === "workflow_decision" ||
+                fact.type === "workflow_confirmation" ? (
+                  <ReadableValue
+                    value={{
+                      operation: fact.data.operation,
+                      actor: fact.data.actor,
+                      reason: fact.data.reason,
+                      override_completion: fact.data.override_completion,
+                    }}
+                  />
+                ) : (
+                  <>
+                    <p>记录状态：{displayText(fact.data.status || "已记录")}</p>
+                    {fact.data.error && (
+                      <ReadableValue value={fact.data.error} />
+                    )}
+                    <details>
+                      <summary>核对回执字段</summary>
+                      <ReadableValue value={fact.data.receipt || fact.data} />
+                    </details>
+                  </>
                 )}
-              </p>
-              {fact.type === "workflow_decision" ||
-              fact.type === "workflow_confirmation" ? (
-                <ReadableValue
-                  value={{
-                    operation: fact.data.operation,
-                    actor: fact.data.actor,
-                    reason: fact.data.reason,
-                    override_completion: fact.data.override_completion,
+                <RawJsonLink
+                  source="record"
+                  params={{
+                    project_id: projectId,
+                    owner_id: ownerId,
+                    record_id: fact.id,
                   }}
                 />
-              ) : (
-                <>
-                  <p>记录状态：{displayText(fact.data.status || "已记录")}</p>
-                  {fact.data.error && <ReadableValue value={fact.data.error} />}
-                  <details>
-                    <summary>核对回执字段</summary>
-                    <ReadableValue value={fact.data.receipt || fact.data} />
-                  </details>
-                </>
-              )}
-              <RawJsonLink
-                source="record"
-                params={{
-                  project_id: projectId,
-                  owner_id: ownerId,
-                  record_id: fact.id,
-                }}
-              />
-            </section>
-          ))}
-          {factOffset > 0 || value.facts_more ? (
-            <div className="actions">
-              {factOffset > 0 ? (
-                <button
-                  onClick={() => setFactOffset(Math.max(0, factOffset - 100))}
-                >
-                  上一页决定与回执
-                </button>
-              ) : null}
-              {value.facts_more ? (
-                <button onClick={() => setFactOffset(value.next_fact_offset)}>
-                  下一页决定与回执
-                </button>
-              ) : null}
-            </div>
-          ) : null}
-          <details>
-            <summary>执行来源与冻结引用</summary>
-            <ReadableValue
-              value={{
-                execution_id: value.execution.id,
-                plan_revision_id: value.execution.plan_revision_id,
-                input_digest: value.execution.input_digest,
-                agent: record.actor,
-                inputs:
-                  value.execution.inputs && Object.keys(value.execution.inputs),
-                outputs: value.execution.outputs,
-              }}
-            />
-          </details>
+              </section>
+            ))}
+            {factOffset > 0 || value.facts_more ? (
+              <div className="actions">
+                {factOffset > 0 ? (
+                  <button
+                    onClick={() => setFactOffset(Math.max(0, factOffset - 100))}
+                  >
+                    上一页决定与回执
+                  </button>
+                ) : null}
+                {value.facts_more ? (
+                  <button onClick={() => setFactOffset(value.next_fact_offset)}>
+                    下一页决定与回执
+                  </button>
+                ) : null}
+              </div>
+            ) : null}
+          </LazyDetails>
           <RawJsonLink
             source="execution"
             params={{
@@ -172,14 +184,22 @@ export function WorkflowExecutionRecords({
   ownerId,
   request,
   target = {},
+  contexts = [],
+  onEditContext,
 }: {
   projectId: string;
   ownerId: string;
   request: Request;
   target?: Row;
+  contexts?: Row[];
+  onEditContext?: (context: Row) => void;
 }) {
   const [offset, setOffset] = useState(0);
-  useEffect(() => setOffset(0), [projectId, ownerId]);
+  const [controllerOffset, setControllerOffset] = useState(0);
+  useEffect(() => {
+    setOffset(0);
+    setControllerOffset(0);
+  }, [projectId, ownerId]);
   const state = useReading(request, "query.workflow_executions", {
     project_id: projectId,
     owner_id: ownerId,
@@ -189,9 +209,63 @@ export function WorkflowExecutionRecords({
   const records: Row[] = (state.value?.records || []).filter(
     (record: Row) => record.execution_available ?? record.status !== "queued",
   );
-  const hasTarget = Boolean(target.execution_id);
+  const controllerState = useReading(request, "query.workflow_contexts", {
+    project_id: projectId,
+    owner_id: ownerId,
+    kind: "controller",
+    offset: controllerOffset,
+    limit: 100,
+  });
+  const explicitController = !target.execution_id && !!target.session_id;
+  const resolveContext = Boolean(
+    explicitController ||
+    (target._section === "frozen-input" &&
+      (target.execution_id || target.turn_id)),
+  );
+  const controllerEntries = contextEntries(controllerState.value)
+    .filter((entry) => entry.kind === "controller")
+    .sort(byStartTime);
+  const matchesTarget = (item: Row) =>
+    (!target.instance_id || target.instance_id === item.instance_id) &&
+    (!target.execution_id || target.execution_id === item.execution_id) &&
+    (!target.session_id || target.session_id === item.session_id) &&
+    (!target.turn_id || target.turn_id === item.turn_id);
+  const listedTurn =
+    resolveContext && target.turn_id
+      ? controllerEntries.find(matchesTarget)
+      : undefined;
+  const exactState = useReading(
+    request,
+    "query.workflow_contexts",
+    {
+      project_id: projectId,
+      owner_id: ownerId,
+      instance_id: target.instance_id || undefined,
+      execution_id: target.execution_id || undefined,
+      session_id: target.session_id || undefined,
+      turn_id: target.turn_id || undefined,
+      kind:
+        explicitController && target._section !== "frozen-input"
+          ? "controller"
+          : undefined,
+      limit: 100,
+    },
+    resolveContext && !listedTurn,
+  );
+  const exact =
+    listedTurn || contextEntries(exactState.value).find(matchesTarget);
+  const steps = new Map(records.map((record) => [record.id, record.step_name]));
+  const selectedController = exact?.kind === "controller" ? exact : undefined;
+  const controllerRows =
+    selectedController &&
+    !controllerEntries.some((row) => row.turn_id === selectedController.turn_id)
+      ? [...controllerEntries, selectedController].sort(byStartTime)
+      : controllerEntries;
+  const executionId =
+    target.execution_id || (exact?.kind === "step" ? exact.execution_id : "");
+  const hasTarget = Boolean(executionId || resolveContext);
   const selected =
-    records.find((r) => r.id === target.execution_id) ||
+    records.find((r) => r.id === executionId) ||
     (!hasTarget
       ? records.find(
           (r) =>
@@ -206,58 +280,83 @@ export function WorkflowExecutionRecords({
         records.find((r) => !r.historical) ||
         records[0]
       : undefined);
-  const instances = [...new Set(records.map((r) => r.instance_id))];
+  const fallbackController =
+    !hasTarget && !state.loading && !selected
+      ? controllerEntries[0]
+      : undefined;
+  const activeController = selectedController || fallbackController;
   return (
     <section aria-label="工作流执行记录">
       <h3>执行记录</h3>
-      <p className="muted">
-        审计视角：核对步骤的派发、人工决定、确认与工具回执。冻结输入在上下文页，会话消息在角色讨论页。
-      </p>
       <ReadState {...state} />
+      <ReadState {...controllerState} />
       <div className="sd-reading-layout">
         <nav className="sd-reading-directory" aria-label="执行轮次目录">
-          {instances.map((id) => (
-            <section key={id}>
-              <h4>
-                {displayText(
-                  records.find((r) => r.instance_id === id)?.owner_title,
-                )}{" "}
-                ·{" "}
-                {displayText(
-                  records.find((r) => r.instance_id === id)?.instance_name,
-                )}
-              </h4>
-              {records
-                .filter((r) => r.instance_id === id)
-                .map((r) => (
-                  <button
-                    key={r.id}
-                    aria-current={selected?.id === r.id}
-                    onClick={() =>
-                      navigateReading(
-                        executionUrl("records", projectId, ownerId, {
-                          instance_id: r.instance_id,
-                          execution_id: r.id,
-                        }),
-                      )
-                    }
-                  >
-                    {displayText(r.step_name)}
-                    <small>
-                      第 {displayText(r.round)} 轮 ·{" "}
-                      {displayText(labels[r.status] || r.status)}
-                    </small>
-                  </button>
-                ))}
-            </section>
-          ))}
+          {(controllerRows.length > 0 ||
+            controllerState.loading ||
+            controllerOffset > 0) && (
+            <WorkflowControllerDirectory
+              rows={controllerRows}
+              selectedTurn={activeController?.turn_id}
+              linkedTurn={selectedController?.turn_id}
+              offset={controllerOffset}
+              nextOffset={
+                controllerState.value?.more
+                  ? controllerState.value.next_offset
+                  : undefined
+              }
+              onPage={setControllerOffset}
+              onSelect={(row) =>
+                navigateReading(
+                  executionUrl("records", projectId, ownerId, {
+                    instance_id: row.instance_id,
+                    session_id: row.session_id,
+                    turn_id: row.turn_id,
+                  }),
+                )
+              }
+            />
+          )}
+          <WorkflowExecutionDirectory
+            records={records}
+            ownerId={ownerId}
+            selectedId={selected?.id}
+            linkedId={executionId}
+            labels={labels}
+            onSelect={(record) =>
+              navigateReading(
+                executionUrl("records", projectId, ownerId, {
+                  instance_id: record.instance_id,
+                  execution_id: record.id,
+                }),
+              )
+            }
+          />
         </nav>
-        {selected || target.execution_id ? (
+        {activeController ? (
+          <WorkflowControllerRecord
+            row={activeController}
+            {...{ projectId, ownerId }}
+            stepNames={steps}
+          />
+        ) : resolveContext && (exactState.loading || exactState.error) ? (
+          <ReadState {...exactState} />
+        ) : selected || executionId ? (
           <ExecutionReader
-            key={`${projectId}:${ownerId}:${target.execution_id || selected?.id}`}
+            key={`${projectId}:${ownerId}:${executionId || selected?.id}`}
             {...{ projectId, ownerId, request }}
-            executionId={target.execution_id || selected!.id}
-            instanceId={target.instance_id || selected?.instance_id}
+            executionId={executionId || selected!.id}
+            instanceId={
+              target.instance_id || exact?.instance_id || selected?.instance_id
+            }
+            target={target}
+            resolvedTurn={
+              target.turn_id &&
+              exact?.kind === "step" &&
+              exact.execution_id === executionId
+                ? exact
+                : undefined
+            }
           />
         ) : (
           <p className="muted">
@@ -271,6 +370,10 @@ export function WorkflowExecutionRecords({
           </p>
         )}
       </div>
+      <WorkflowBackground
+        {...{ contexts, projectId, ownerId, request }}
+        onEdit={onEditContext}
+      />
       {offset > 0 || state.value?.more ? (
         <div className="actions">
           {offset > 0 ? (

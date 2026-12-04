@@ -1,20 +1,13 @@
 import { expect } from "@playwright/test";
 import { test } from "./fixtures";
 import { workbenchCall } from "../support/domain";
-import {
-  mkdtempSync,
-  readFileSync,
-  writeFileSync,
-  realpathSync,
-} from "node:fs";
+import { mkdtempSync, readFileSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, join } from "node:path";
+import { join } from "node:path";
 
 const ref = (p: any) => `${p.identity}:${p.revision}`;
 
-test("权限定义迁入基础组件，目标绑定与来源历史按组件管理", async ({
-  page,
-}, testInfo) => {
+test("权限定义迁入基础组件，目标绑定与来源历史按组件管理", async ({ page }) => {
   const consoleErrors: string[] = [];
   page.on("pageerror", (e) => consoleErrors.push(e.message));
   await page.goto("/");
@@ -208,91 +201,83 @@ test("权限定义迁入基础组件，目标绑定与来源历史按组件管�
   await expect
     .poll(async () => (await active()).revision)
     .toBe(bound.revision + 2);
-  await openPermissions(first);
+  const bindingHistory = page.locator("details").filter({
+    has: page.getByText("目标绑定历史", { exact: true }),
+  });
+  await bindingHistory.getByText("目标绑定历史").click();
+  await expect(bindingHistory.getByText("当前", { exact: true })).toHaveCount(
+    1,
+  );
+  await expect(bindingHistory.getByText("历史", { exact: true })).toHaveCount(
+    3,
+  );
+  const oldBinding = bindingHistory
+    .locator(".permission-history-entry")
+    .filter({
+      hasText: "Web 新修订 · v2",
+    });
+  await oldBinding.getByRole("link", { name: "查看权限来源" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Web 新修订 · v2" }),
+  ).toBeVisible();
+  const profileHistory = page.locator("details").filter({
+    has: page.getByText("权限修订与来源历史", { exact: true }),
+  });
+  await profileHistory.getByText("权限修订与来源历史").click();
+  await expect(
+    profileHistory.getByText("Web 受限评审 · v1", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    profileHistory.getByText("Web 新修订 · v2", { exact: true }),
+  ).toBeVisible();
+  await expect(profileHistory.getByRole("button")).toHaveCount(0);
+
   const dataDirectory = (await rpc("permission.source.browse")).path;
-  const source = mkdtempSync(join(dataDirectory, "团队 预设-"));
-  const file = {
+  const source = realpathSync(mkdtempSync(join(dataDirectory, "团队 预设-")));
+  const presetHistory = page.locator("details").filter({
+    has: page.getByText("预定义来源与历史", { exact: true }),
+  });
+  await presetHistory.getByText("预定义来源与历史").click();
+  await expect(presetHistory.getByLabel("当前预设来源")).toHaveText(
+    "Host 内置预设",
+  );
+  await expect(presetHistory.getByRole("button")).toHaveCount(0);
+  await expect(presetHistory.locator("input")).toHaveCount(0);
+
+  // A source already saved by an older client remains visible.
+  await rpc("permission.source.select", {
+    command_id: crypto.randomUUID(),
+    expected_revision: 0,
+    payload: { path: source },
+  });
+  await page.reload();
+  await presetHistory.getByText("预定义来源与历史").click();
+  await expect(presetHistory.getByLabel("当前预设来源")).toHaveText(source);
+  await expect(presetHistory.getByLabel("历史预设来源")).toHaveText(
+    "Host 内置预设",
+  );
+
+  const imported = {
     ...first,
     identity: `file-${crypto.randomUUID()}`,
     name: "运行时新增文件",
   };
-  writeFileSync(join(source, "new.json"), JSON.stringify(file));
-  await page.getByText("预定义来源与历史", { exact: true }).click();
-  await expect(page.getByLabel("新增预设来源目录")).toHaveCount(0);
-  await expect(page.getByLabel("当前预设来源")).toHaveText("Host 内置预设");
-  await page.getByRole("button", { name: "打开文件夹", exact: true }).click();
-  const picker = page.getByRole("dialog", { name: "选择预设文件夹" });
-  await expect(picker).toBeVisible();
-  await picker.getByRole("button", { name: "数据目录", exact: true }).click();
-  await picker
-    .getByRole("button", { name: basename(source), exact: true })
-    .click();
-  await expect(picker.getByLabel("正在浏览的文件夹")).toHaveText(
-    realpathSync(source),
-  );
-  await picker.screenshot({
-    path: testInfo.outputPath("preset-directory-picker.png"),
-  });
-  await page.setViewportSize({ width: 390, height: 844 });
-  await picker.screenshot({
-    path: testInfo.outputPath("preset-directory-picker-mobile.png"),
-  });
-  expect((await picker.boundingBox())!.width).toBeLessThanOrEqual(390);
-  await page.setViewportSize({ width: 1440, height: 1000 });
-  await picker.getByRole("button", { name: "选择此文件夹" }).click();
-  await expect(picker).not.toBeVisible();
-  await expect(page.getByLabel("当前预设来源")).toHaveText(
-    realpathSync(source),
-  );
-  expect(
-    (await rpc("query.permission_resources")).profiles.some(
-      (p: any) => ref(p) === ref(file),
-    ),
-  ).toBe(false);
-  await page.getByRole("button", { name: "重新加载预设", exact: true }).click();
-  await expect(page.getByText(/预设重新加载完成/)).toBeVisible();
-  expect(
-    (await rpc("query.permission_resources")).profiles.some(
-      (p: any) => ref(p) === ref(file),
-    ),
-  ).toBe(true);
-  expect((await active()).revision).toBe(bound.revision + 2);
-  // Selection survives a fresh settings view; cancelling leaves it untouched.
-  await page.reload();
-  await openPermissions(first);
-  await page.getByText("预定义来源与历史", { exact: true }).click();
-  await expect(page.getByLabel("当前预设来源")).toHaveText(
-    realpathSync(source),
-  );
-  await page.getByRole("button", { name: "打开文件夹", exact: true }).click();
-  await picker.getByRole("button", { name: "上一级文件夹" }).click();
-  await picker.press("Escape");
-  await expect(picker).not.toBeVisible();
-  await expect(page.getByLabel("当前预设来源")).toHaveText(
-    realpathSync(source),
-  );
-  await page
-    .getByRole("button", { name: "重新加载内置预设", exact: true })
-    .click();
-  await expect(page.getByText(/内置预设重新加载完成/)).toBeVisible();
-  await expect(page.getByLabel("当前预设来源")).toHaveText("Host 内置预设");
-  expect((await rpc("query.permission_resources")).source.is_builtin).toBe(
-    true,
-  );
-  expect(
-    (await rpc("query.permission_resources")).profiles.some(
-      (p: any) => ref(p) === ref(file),
-    ),
-  ).toBe(true);
-  expect((await active()).revision).toBe(bound.revision + 2);
   await page.getByLabel("导入权限文件").setInputFiles({
     name: "permission-profiles.json",
     mimeType: "application/json",
-    buffer: Buffer.from(JSON.stringify(exported)),
+    buffer: Buffer.from(
+      JSON.stringify({ profiles: [...exported.profiles, imported] }),
+    ),
   });
   await expect(
     page.getByText("权限已导入，尚未改变活动绑定。", { exact: true }),
   ).toBeVisible();
+  expect(
+    (await rpc("query.permission_resources")).profiles.some(
+      (p: any) => ref(p) === ref(imported),
+    ),
+  ).toBe(true);
+  expect((await active()).revision).toBe(bound.revision + 2);
   expect(consoleErrors).toEqual([]);
   await expect(
     page.getByRole("heading", { name: "目标版本绑定", exact: true }),
@@ -406,7 +391,22 @@ test("Sandbox 版本独立绑定权限，范围预览固定当前目标并可查
       request.postDataJSON()?.method === "permission.binding.preflight" &&
       !!request.postDataJSON().params.selection,
   );
-  await panel.getByRole("button", { name: "预览两层实际权限" }).click();
+  const select = panel.getByLabel("Harness 组合目标");
+  const previewButton = panel.getByRole("button", { name: "预览两层实际权限" });
+  const [selectBox, buttonBox] = await Promise.all([
+    select.boundingBox(),
+    previewButton.boundingBox(),
+  ]);
+  expect(buttonBox!.x).toBeGreaterThan(selectBox!.x + selectBox!.width);
+  expect(
+    Math.abs(
+      buttonBox!.y +
+        buttonBox!.height / 2 -
+        selectBox!.y -
+        selectBox!.height / 2,
+    ),
+  ).toBeLessThanOrEqual(1);
+  await previewButton.click();
   expect((await preview).postDataJSON().params).toMatchObject({
     harness_ref: harness.target.revision_id,
     selection: { sandbox_ref: original },
@@ -417,10 +417,10 @@ test("Sandbox 版本独立绑定权限，范围预览固定当前目标并可查
     }),
   ).toBeVisible();
   await panel.getByText("目标绑定历史", { exact: true }).click();
+  await expect(panel.getByText("当前", { exact: true })).toBeVisible();
   await expect(
-    panel.getByText("绑定 v1 · 当前", { exact: true }),
-  ).toBeVisible();
-  await panel.getByText("权限修订与来源历史", { exact: true }).click();
+    panel.getByText("权限修订与来源历史", { exact: true }),
+  ).toHaveCount(0);
   await panel.getByText("权限解析结果", { exact: true }).click();
   await page.screenshot({
     path: info.outputPath("sandbox-permission-binding.png"),
@@ -447,7 +447,9 @@ test("Sandbox 版本独立绑定权限，范围预览固定当前目标并可查
   await expect(panel.getByLabel("目标资源权限")).toHaveValue("");
   await editor.getByLabel("Sandbox", { exact: true }).focus();
   await editor.getByLabel("Sandbox", { exact: true }).selectOption(original);
-  await expect(panel.getByText(/当前绑定：.*revision 1/)).toBeVisible();
+  await expect(
+    panel.getByText(/当前绑定：Sandbox Full Access · v2/),
+  ).toBeVisible();
   expect(
     (
       await rpc("query.permission_resources", { target_ref: original })
@@ -460,8 +462,13 @@ test("Sandbox 版本独立绑定权限，范围预览固定当前目标并可查
   await expect(editor.getByLabel("Sandbox", { exact: true })).toHaveValue(
     original,
   );
-  await expect(panel.getByText(/当前绑定：.*revision 1/)).toBeVisible();
-  await panel.getByRole("link", { name: "查看 Permission 定义与来源" }).click();
+  await expect(
+    panel.getByText(/当前绑定：Sandbox Full Access · v2/),
+  ).toBeVisible();
+  await panel
+    .locator("fieldset")
+    .getByRole("link", { name: "查看权限来源" })
+    .click();
   const sandbox = page.getByRole("group", { name: "Sandbox", exact: true });
   await expect(sandbox).toHaveJSProperty("open", true);
   await expect(

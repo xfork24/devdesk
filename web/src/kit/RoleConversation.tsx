@@ -5,16 +5,21 @@ import { noteAgentRevision } from "../sdk/discussion-role-options";
 import type { Request, Row } from "../sdk/rpc-types";
 import { useReadRequest } from "../sdk/use-read-request";
 import { ReadableValue } from "./reading";
-import { ConversationContent } from "./ConversationContent";
+import {
+  ConversationContent,
+  ConversationTurnActivity,
+} from "./ConversationContent";
 
 import { ExecutionTaskDetails } from "./WorkflowTaskPreview";
 import { loadCatalog } from "./configuration-state";
 import { MarkdownField } from "./configuration-ui";
 
 import { RoleExperience } from "./RoleExperience";
-import { experienceKey } from "./experience-reference";
+import { conversationTimeline } from "./conversation-events";
+import { experienceKey, experienceSelectionKey } from "./experience-reference";
 import { configurationHref } from "./configuration-links";
 import { ConfigurationLink } from "./ConfigurationLink";
+import { permissionActionError } from "./permission-resources-state";
 import { WorkflowReferences } from "./WorkflowReferences";
 import { useReading } from "./reading-state";
 import {
@@ -441,12 +446,14 @@ export function RoleConversation({
           if (stopped || current !== generation.current) return;
           detailGeneration.current = current;
           setDetail(value);
-          setEvents((old) => [
-            ...old,
-            ...value.events.filter(
-              (e: Row) => !old.some((row) => row.id === e.id),
-            ),
-          ]);
+          if (value.events.length) {
+            setEvents((old) => [
+              ...old,
+              ...value.events.filter(
+                (e: Row) => !old.some((row) => row.id === e.id),
+              ),
+            ]);
+          }
           cursor.current = value.next_cursor;
           more = value.events.length === 100;
         }
@@ -479,7 +486,7 @@ export function RoleConversation({
     try {
       await work();
     } catch (e) {
-      setError(String(e));
+      setError(permissionActionError(e));
     } finally {
       endFeedback();
       setBusy(false);
@@ -668,7 +675,9 @@ export function RoleConversation({
   }
   function removeReference(entry: Row) {
     setExperienceRefs((old) =>
-      old.filter((row) => experienceKey(row) !== experienceKey(entry)),
+      old.filter(
+        (row) => experienceSelectionKey(row) !== experienceSelectionKey(entry),
+      ),
     );
   }
   const references = acceptsExperience && experienceRefs.length > 0 && (
@@ -696,23 +705,12 @@ export function RoleConversation({
       </ul>
     </section>
   );
-  const projected: Row[] = [];
-  for (const event of events) {
-    const previous = event.provider_item
-      ? projected.find(
-          (e) =>
-            e.turn_id === event.turn_id &&
-            e.provider_item === event.provider_item,
-        )
-      : undefined;
-    if (previous) {
-      previous.source_events.push(event);
-      previous.content =
-        event.mode === "delta"
-          ? previous.content + event.content
-          : event.content;
-    } else projected.push({ ...event, source_events: [event] });
-  }
+  const conversation = useMemo(() => conversationTimeline(events), [events]);
+  const timeline = conversation.filter(
+    (item) =>
+      !turnId ||
+      (item.kind === "activity" ? item.turnId : item.event.turn_id) === turnId,
+  );
   return (
     <div className="panel conversation-panel">
       <div className="panel-heading">
@@ -872,27 +870,22 @@ export function RoleConversation({
             roleId={roleId}
             workItemLabel={workItemLabel}
             currentInstance={continuationAgent}
-            owner={selectedOwner || project}
             references={experienceRefs}
             onReference={
               !acceptsExperience || busy
                 ? undefined
                 : (entry) => {
-                    const key = experienceKey(entry);
+                    const key = experienceSelectionKey(entry);
                     setExperienceRefs((old) =>
-                      old.some((row) => experienceKey(row) === key)
-                        ? old.filter((row) => experienceKey(row) !== key)
+                      old.some((row) => experienceSelectionKey(row) === key)
+                        ? old.filter(
+                            (row) => experienceSelectionKey(row) !== key,
+                          )
                         : [...old, entry],
                     );
                   }
             }
             onDeleted={removeReference}
-            onRestored={(id) => {
-              manualSession.current = true;
-              setExperienceRefs([]);
-              setSessionAnchor(id);
-              setSessionId(id);
-            }}
             onLocate={onLocateExperience}
           />
         </div>
@@ -1052,7 +1045,7 @@ export function RoleConversation({
               <>
                 <p className="muted">
                   此会话绑定流程步骤；这里查看 Agent
-                  对话，上下文页查看同一轮次的冻结输入，执行记录页核对决定与回执。
+                  对话，执行记录中可查看同一轮次的冻结输入、决定和回执。
                 </p>
                 <WorkflowReferences
                   source={{
@@ -1228,17 +1221,38 @@ export function RoleConversation({
           )}
           {references}
           <div role="log" aria-label="讨论记录" className="conversation-log">
-            {projected
-              .filter((event) => !turnId || event.turn_id === turnId)
-              .map((e) => (
+            {timeline.map((item) => {
+              if (item.kind === "activity") {
+                return (
+                  <ConversationTurnActivity
+                    key={`activity:${item.events[0].id}`}
+                    kind={item.activityKind}
+                    turnId={item.turnId}
+                    events={item.events}
+                    projectId={global ? undefined : project.id}
+                    sessionId={sessionId}
+                  />
+                );
+              }
+              const e = item.event;
+              return (
                 <ConversationContent
                   key={e.id}
                   event={e}
                   projectId={global ? undefined : project.id}
                   sessionId={sessionId}
-                  ownerId={owner}
+                  ownerId={detail.session.owner_id || owner}
+                  featureId={detail.session.feature_id}
+                  outputs={
+                    e.kind === "assistant" && e.turn_id
+                      ? (executionSource.value?.record?.outputs || []).filter(
+                          (output: Row) => output.turn_id === e.turn_id,
+                        )
+                      : undefined
+                  }
                 />
-              ))}
+              );
+            })}
           </div>
           {active && (
             <p role="status">

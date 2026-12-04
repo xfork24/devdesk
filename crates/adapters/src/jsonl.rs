@@ -992,7 +992,7 @@ mod tests {
         let journal = Journal {
             file: Mutex::new(path.reopen().unwrap()),
             timing: None,
-            secrets: vec![],
+            secrets: vec!["fixture-credential".into()],
             private_requests: Default::default(),
             stream_tails: Default::default(),
             command_outputs: None,
@@ -1004,15 +1004,21 @@ mod tests {
                    "rawOutput":"output-canary","content":[{"text":"output-canary"}]}),
             json!({"sessionUpdate":"agent_message_chunk","content":{"text":"delta-canary"}}),
         ] {
-            journal
-                .append(
-                    "in",
-                    &json!({
-                        "method":"session/update","params":{"sessionId":"session","update":update}
-                    }),
-                )
-                .unwrap();
+            let frame = json!({
+                "method":"session/update","params":{"sessionId":"session","update":update}
+            });
+            assert_eq!(journal.inbound(frame.clone()).unwrap(), Some(frame.clone()));
+            journal.append("in", &frame).unwrap();
         }
+        let tool = json!({"method":"session/update","params":{"sessionId":"session","update":{
+            "sessionUpdate":"tool_call_update","toolCallId":"bash-id","status":"completed",
+            "rawInput":{"command":"printf fixture-credential"},"rawOutput":"output fixture-credential"
+        }}});
+        let event = journal.inbound(tool.clone()).unwrap().unwrap();
+        let update = &event["params"]["update"];
+        assert_eq!(update["rawInput"]["command"], "printf [redacted]");
+        assert_eq!(update["rawOutput"], "output [redacted]");
+        journal.append("in", &tool).unwrap();
         journal
             .append(
                 "in",
@@ -1023,6 +1029,7 @@ mod tests {
             .unwrap();
         let log = std::fs::read_to_string(path.path()).unwrap();
         assert!(!log.contains("canary"), "{log}");
+        assert!(!log.contains("fixture-credential"), "{log}");
         assert!(log.contains("call-id"));
         assert!(log.contains("completed"));
     }

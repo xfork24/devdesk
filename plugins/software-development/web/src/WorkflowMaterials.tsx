@@ -9,6 +9,7 @@ import { RawJsonLink, ReadState } from "@devdesk/web-kit";
 import { useReading, navigateReading, executionUrl } from "@devdesk/web-kit";
 import { WorkflowReferences } from "@devdesk/web-kit";
 import { materialTitle } from "@devdesk/web-kit";
+import { readingTime } from "./workflow-record-data";
 
 function MaterialReader({
   projectId,
@@ -205,24 +206,35 @@ export function WorkflowMaterials({
                   materialTitle(items[0].delivery_name, items[0].step_name),
                 )}
               </h4>
-              {items.map((item) => (
-                <div key={item.id}>
-                  <button
-                    aria-current={selected === item.id}
-                    onClick={() => select(item.id)}
-                  >
-                    {displayText(
-                      materialTitle(item.delivery_name, item.step_name),
-                    )}
-                    <small>
-                      {displayText(item.owner_title)} ·{" "}
-                      {displayText(item.step_name)} · 第{" "}
-                      {displayText(item.round)} 轮
-                      {displayText(item.historical ? " · 历史产物" : "")}
-                    </small>
-                  </button>
-                </div>
-              ))}
+              {items
+                .sort(
+                  (a, b) =>
+                    (a.created_at ?? Number.MAX_SAFE_INTEGER) -
+                    (b.created_at ?? Number.MAX_SAFE_INTEGER),
+                )
+                .map((item) => (
+                  <div key={item.id}>
+                    <button
+                      className="sd-reading-entry"
+                      aria-current={selected === item.id}
+                      onClick={() => select(item.id)}
+                    >
+                      {displayText(
+                        materialTitle(item.delivery_name, item.step_name),
+                      )}
+                      <small>
+                        {displayText(
+                          [
+                            item.created_at && readingTime(item.created_at),
+                            item.historical && "历史产物",
+                          ]
+                            .filter(Boolean)
+                            .join(" · "),
+                        )}
+                      </small>
+                    </button>
+                  </div>
+                ))}
             </section>
           ))}
           {manualDocuments.length > 0 && (
@@ -231,6 +243,7 @@ export function WorkflowMaterials({
               {manualDocuments.map((doc) => (
                 <button
                   key={doc.id}
+                  className="sd-reading-entry"
                   aria-current={selected === doc.id}
                   onClick={() => select(doc.id)}
                 >

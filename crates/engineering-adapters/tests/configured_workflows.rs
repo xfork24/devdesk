@@ -2502,6 +2502,31 @@ fn dynamic_spec_rejection_cannot_be_confirmed_and_rework_keeps_the_original_repo
         .iter()
         .flat_map(|agent| agent["entries"].as_array().unwrap())
         .collect();
+    let mut chronological = entries.clone();
+    chronological.sort_by_key(|entry| {
+        (
+            entry["started"].as_u64().unwrap_or(u64::MAX),
+            entry["turn_id"].as_str().unwrap(),
+        )
+    });
+    for (offset, expected) in chronological.iter().enumerate() {
+        let page = engine
+            .query(
+                "query.workflow_contexts",
+                &json!({
+                    "project_id":scope["project_id"],
+                    "owner_id":scope["owner_id"],
+                    "limit":1,
+                    "offset":offset,
+                }),
+                100,
+            )
+            .unwrap();
+        assert_eq!(
+            page["agents"][0]["entries"][0]["turn_id"],
+            expected["turn_id"]
+        );
+    }
     let frozen = entries
         .iter()
         .find(|entry| entry["turn_id"] == original["turn_id"])
@@ -11941,6 +11966,22 @@ fn human_driven_technical_retry_bypasses_automatic_retry_budget() {
     let retried = instance(&e, &run["id"]);
     assert_ne!(retried["steps"][0]["id"], prev_exec);
     assert_eq!(retried["steps"][0]["status"], "queued");
+
+    // Both an exact read and a page limited to the latest row use the full retry chain.
+    let mut scope =
+        json!({"project_id":project["id"],"owner_id":project["id"],"instance_id":root,"limit":1});
+    for offset in 0..3 {
+        scope["offset"] = json!(offset);
+        let page = e.query("query.workflow_executions", &scope, 100).unwrap();
+        let row = &page["records"][0];
+        assert_eq!(row["round"], 1);
+        assert_eq!(row["attempt"], [3, 1, 2][offset]);
+    }
+    scope["offset"] = json!(0);
+    scope["execution_id"] = retried["steps"][0]["id"].clone();
+    let exact = e.query("query.workflow_executions", &scope, 100).unwrap();
+    assert_eq!(exact["record"]["attempt"], 3);
+    assert_eq!(exact["record"]["retry_of"], prev_exec);
 }
 
 #[test]

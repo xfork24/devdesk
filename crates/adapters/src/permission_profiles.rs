@@ -100,8 +100,8 @@ pub fn compile_permission_profiles(
 }
 
 /// The platform test executor uses a read-only, offline container without a
-/// nested Harness or credentials. Validate its frozen grant across the DSH
-/// runner update without making that old grant executable by a Harness.
+/// nested Harness or credentials. Validate historical grants without making
+/// them executable by a Harness.
 pub fn validate_platform_test_permissions(
     s: &EngineeringState,
     lock: &VersionedPermissionLock,
@@ -116,8 +116,16 @@ pub fn validate_platform_test_permissions(
             s,
             lock,
             Some(scope.clone()),
-            PermissionRelease::BeforeZcodeWriteFix,
+            PermissionRelease::BeforeZcodeToolEvents,
         )
+        .or_else(|_| {
+            compile_permission_profiles_at(
+                s,
+                lock,
+                Some(scope.clone()),
+                PermissionRelease::BeforeZcodeWriteFix,
+            )
+        })
         .or_else(|_| {
             compile_permission_profiles_at(
                 s,
@@ -137,18 +145,105 @@ enum PermissionRelease {
     BatchA,
     BeforeDshNetworkFix,
     BeforeZcodeWriteFix,
+    BeforeZcodeToolEvents,
     Current,
+}
+
+/// Reissue active bindings from known releases under the current enforcement
+/// rules. Existing binding IDs remain available to frozen work and history.
+pub fn refresh_active_bindings(s: &mut EngineeringState, scope: &Scope) -> Result<()> {
+    let mut assignments = BTreeMap::new();
+    for row in s
+        .governance
+        .iter()
+        .filter(|r| r.r#type == "permission_assignment" && &r.scope == scope)
+    {
+        let latest = assignments.entry(&row.definition_id).or_insert(row);
+        if latest.version < row.version {
+            *latest = row;
+        }
+    }
+    let mut changes = Vec::new();
+    for assignment in assignments.into_values() {
+        let target: PermissionTargetRef =
+            serde_json::from_value(assignment.data["target"].clone()).map_err(storage)?;
+        if !permission_target(s, target.kind, &target.revision_id)
+            .is_ok_and(|candidate| candidate == target)
+        {
+            continue;
+        }
+        let Ok(bound) =
+            resolve_bound_permission(s, target.clone(), &PermissionSelection::FollowTarget)
+        else {
+            continue;
+        };
+        let Ok(current) = permission_contract(s, &target) else {
+            continue;
+        };
+        let saved = &bound.binding.enforcement_contract;
+        if saved == &current
+            || bound.binding_hash != content_digest(&References::new(), &json!(bound.binding))
+        {
+            continue;
+        }
+        let provider = if target.kind == PermissionTargetKind::Sandbox {
+            HarnessProvider::Codex
+        } else {
+            let harness: HarnessDefinition = s.configuration(&target.revision_id)?.decode()?;
+            serde_json::from_value(json!(harness.provider)).map_err(storage)?
+        };
+        let recognized = saved == &pre_zcode_tool_events_permission_contract(&current, provider)
+            || saved == &pre_zcode_write_fix_permission_contract(&current, provider)
+            || saved == &pre_dsh_fix_permission_contract(&current, provider)
+            || [PermissionRelease::V24, PermissionRelease::BatchA]
+                .into_iter()
+                .any(|release| {
+                    historical_permission_contract(release, provider, target.kind)
+                        .is_ok_and(|contract| contract == saved)
+                });
+        if recognized && preflight_profile(s, &target, &bound.profile).is_ok() {
+            changes.push(json!({
+                "target": target,
+                "permission_revision_id": bound.profile.id,
+                "expected_revision": assignment.version,
+                "enforcement_contract": current,
+            }));
+        }
+    }
+    if !changes.is_empty() {
+        devdesk_core::apply_permission_bindings(s, &changes)?;
+    }
+    Ok(())
 }
 
 const DSH_RUNNER: &str = "dsh/bwrap-runner.sh";
 const ORIGINAL_DSH_RUNNER_DIGEST: &str =
     "e91f503cd7dd11241ce676b8b0ce7d4c2e6e8b31d6a6182e62701dbf7be49766";
 const ZCODE_BRIDGE_ASSET: &str = "zcode/bridge.mjs";
+const ZCODE_BRIDGE_BEFORE_TOOL_EVENTS: &str =
+    "f87d26fdd973810f605ab2c014867e30717193f1294b2a609dd56624b4596502";
 const ORIGINAL_ZCODE_BRIDGE_DIGEST: &str =
     "f5abc7b2d0334dbecbf0af1397b1ac1cec8e99ed554a883645c68fe356cdd11e";
 const ZCODE_POLICY_ASSET: &str = "zcode/tool-policy.mjs";
 const ORIGINAL_ZCODE_POLICY_DIGEST: &str =
     "d89920ca0886ff6ee885079580a31c4d82ded026c1de954043ce15e436ed9a82";
+
+fn pre_zcode_tool_events_permission_contract(current: &str, provider: HarnessProvider) -> String {
+    let mut assets = permissions::asset_digests();
+    let current_bridge = assets
+        .insert(
+            ZCODE_BRIDGE_ASSET.into(),
+            ZCODE_BRIDGE_BEFORE_TOOL_EVENTS.into(),
+        )
+        .unwrap();
+    let manifest = include_str!("../../../permissions/backends/manifest.json")
+        .replace(&current_bridge, ZCODE_BRIDGE_BEFORE_TOOL_EVENTS);
+    let backend = current.split_once(':').unwrap().0;
+    format!(
+        "{backend}:{}",
+        digest_permission_semantics(provider, &assets, &manifest)
+    )
+}
 
 fn pre_zcode_write_fix_permission_contract(current: &str, provider: HarnessProvider) -> String {
     let mut assets = permissions::asset_digests();
@@ -211,7 +306,12 @@ pub(crate) fn restore_permission_profiles(
     assets: Option<&Value>,
 ) -> Result<ExecutionPermissions> {
     let current = permissions::asset_digests();
-    let mut before_zcode_write = current.clone();
+    let mut before_zcode_tool_events = current.clone();
+    before_zcode_tool_events.insert(
+        ZCODE_BRIDGE_ASSET.into(),
+        ZCODE_BRIDGE_BEFORE_TOOL_EVENTS.into(),
+    );
+    let mut before_zcode_write = before_zcode_tool_events.clone();
     before_zcode_write.insert(
         ZCODE_BRIDGE_ASSET.into(),
         ORIGINAL_ZCODE_BRIDGE_DIGEST.into(),
@@ -229,6 +329,11 @@ pub(crate) fn restore_permission_profiles(
         .collect();
     let (release, assets) = if assets.is_some_and(|assets| *assets == json!(current)) {
         (PermissionRelease::Current, current)
+    } else if assets.is_some_and(|assets| *assets == json!(before_zcode_tool_events)) {
+        (
+            PermissionRelease::BeforeZcodeToolEvents,
+            before_zcode_tool_events,
+        )
     } else if assets.is_some_and(|assets| *assets == json!(before_zcode_write)) {
         (PermissionRelease::BeforeZcodeWriteFix, before_zcode_write)
     } else if assets.is_some_and(|assets| *assets == json!(previous)) {
@@ -336,6 +441,13 @@ fn compile_permission_profiles_at(
             format!("direct-profile:{}", bound.binding.target.content_hash)
         } else if release == PermissionRelease::Current {
             current
+        } else if release == PermissionRelease::BeforeZcodeToolEvents {
+            let contract_provider = if bound.binding.target.kind == PermissionTargetKind::Sandbox {
+                HarnessProvider::Codex
+            } else {
+                provider
+            };
+            pre_zcode_tool_events_permission_contract(&current, contract_provider)
         } else if release == PermissionRelease::BeforeZcodeWriteFix {
             let contract_provider = if bound.binding.target.kind == PermissionTargetKind::Sandbox {
                 HarnessProvider::Codex
@@ -359,11 +471,20 @@ fn compile_permission_profiles_at(
             || bound.binding_hash != content_digest(&References::new(), &json!(bound.binding))
             || bound.binding.permission_revision_id != profile.id
             || bound.binding.target.kind != profile.target_kind
-            || bound.binding.enforcement_contract != contract
         {
             return Err(err(
                 "permission_asset_mismatch",
-                "权限 profile、目标或执行合同漂移",
+                "保存的权限记录校验失败。请到对应组件的权限绑定中重新应用权限。",
+            ));
+        }
+        if bound.binding.enforcement_contract != contract {
+            let target = s.configuration(&bound.binding.target.revision_id)?;
+            return Err(err(
+                "permission_asset_mismatch",
+                format!(
+                    "「{}」保存的权限绑定与当前版本的运行规则不一致。请在该组件重新应用权限。如果是旧讨论，请从原讨论继续到新会话。",
+                    target.name
+                ),
             ));
         }
     }
@@ -571,6 +692,13 @@ pub struct PermissionPresetSource {
     pub builtin_path: PathBuf,
     pub is_builtin: bool,
     pub revision: u64,
+    pub history: Vec<PermissionPresetSourceRevision>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct PermissionPresetSourceRevision {
+    pub path: PathBuf,
+    pub revision: u64,
 }
 
 pub const BUILTIN_PRESET_SOURCE: &str = "builtin://permission-presets";
@@ -596,15 +724,29 @@ fn preset_source_selection(s: &EngineeringState) -> Option<&ConfigurationRecord>
 
 fn preset_source(s: &EngineeringState) -> PermissionPresetSource {
     let builtin = PathBuf::from(BUILTIN_PRESET_SOURCE);
-    let path = preset_source_selection(s)
-        .and_then(|r| r.data["path"].as_str())
-        .map(PathBuf::from)
-        .unwrap_or_else(|| builtin.clone());
+    let mut history = vec![PermissionPresetSourceRevision {
+        path: builtin.clone(),
+        revision: 0,
+    }];
+    history.extend(
+        s.governance
+            .iter()
+            .filter(|r| r.r#type == "permission_source_selection")
+            .map(|r| PermissionPresetSourceRevision {
+                path: r.data["path"]
+                    .as_str()
+                    .map_or_else(|| builtin.clone(), PathBuf::from),
+                revision: r.version,
+            }),
+    );
+    history.sort_by_key(|r| std::cmp::Reverse(r.revision));
+    let current = &history[0];
     PermissionPresetSource {
-        is_builtin: path == builtin,
-        revision: preset_source_selection(s).map_or(0, |r| r.version),
-        path,
+        is_builtin: current.path == builtin,
+        revision: current.revision,
+        path: current.path.clone(),
         builtin_path: builtin,
+        history,
     }
 }
 
@@ -927,6 +1069,77 @@ mod contract_tests {
         assert!(compile_permission_profiles(&state, &lock, Some(scope.clone())).is_err());
         assets.insert("pi/tool-policy.js".into(), "unknown".into());
         assert!(restore_permission_profiles(&state, &lock, scope, Some(&json!(assets))).is_err());
+    }
+
+    #[test]
+    fn zcode_tool_events_upgrade_refreshes_active_bindings_and_reads_old_snapshots() {
+        factory_bundle::initialize().unwrap();
+        let mut state = EngineeringState::default();
+        devdesk_core::seed_configuration(&mut state);
+        let changes = [
+            (
+                PermissionTargetKind::Harness,
+                "builtin-harness-zcode-managed:3",
+                HarnessProvider::Zcode,
+                "builtin-permission-harness-full-access:2",
+            ),
+            (
+                PermissionTargetKind::Sandbox,
+                "builtin-sandbox-docker:2",
+                HarnessProvider::Codex,
+                "builtin-permission-sandbox-full-access:2",
+            ),
+        ]
+        .map(|(kind, id, provider, profile)| {
+            let target = permission_target(&state, kind, id).unwrap();
+            let contract = permission_contract(&state, &target).unwrap();
+            json!({
+                "target":target,
+                "expected_revision":0,
+                "permission_revision_id":profile,
+                "enforcement_contract":pre_zcode_tool_events_permission_contract(&contract, provider),
+            })
+        });
+        devdesk_core::apply_permission_bindings(&mut state, &changes).unwrap();
+        let selection = ExecutionPermissionSelection {
+            sandbox_ref: "builtin-sandbox-docker:2".into(),
+            harness: PermissionSelection::FollowTarget,
+            sandbox: PermissionSelection::FollowTarget,
+        };
+        let lock =
+            resolve_permission_lock(&state, "builtin-harness-zcode-managed:3", &selection).unwrap();
+        let scope = ExecutionScope {
+            work_type: WorkType::Discussion,
+            writable_paths: vec![],
+            read_only_paths: vec![],
+        };
+        let mut old_assets = permissions::asset_digests();
+        old_assets.insert(
+            ZCODE_BRIDGE_ASSET.into(),
+            ZCODE_BRIDGE_BEFORE_TOOL_EVENTS.into(),
+        );
+        let restored =
+            restore_permission_profiles(&state, &lock, scope, Some(&json!(old_assets))).unwrap();
+        assert_eq!(restored.enforcement.asset_digests, old_assets);
+        assert_eq!(restored.binding_lock.as_ref(), Some(&lock));
+        validate_platform_test_permissions(&state, &lock).unwrap();
+        assert!(compile_permission_profiles(&state, &lock, None).is_err());
+
+        refresh_active_bindings(&mut state, &Scope::global()).unwrap();
+        let current =
+            resolve_permission_lock(&state, "builtin-harness-zcode-managed:3", &selection).unwrap();
+        assert_ne!(
+            current.harness.binding_revision_id,
+            lock.harness.binding_revision_id
+        );
+        assert_ne!(
+            current.sandbox.binding_revision_id,
+            lock.sandbox.binding_revision_id
+        );
+        assert_eq!(current.harness.profile, lock.harness.profile);
+        assert_eq!(current.sandbox.profile, lock.sandbox.profile);
+        assert!(compile_permission_profiles(&state, &current, None).is_ok());
+        assert!(compile_permission_profiles(&state, &lock, None).is_err());
     }
 
     #[test]

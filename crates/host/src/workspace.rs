@@ -94,10 +94,6 @@ pub(super) fn engine(
             .with_configuration_backend(Arc::new(devdesk_adapters::ConfigurationBackend)),
     )
 }
-fn workspace_defaults(e: &Engine) -> Result<()> {
-    e.ensure_default_permissions(&permission_profiles::permission_contract)
-}
-
 impl Workspace {
     pub(super) fn domain_packages(&self) -> Result<&Arc<domain_packages::DomainPackages>> {
         self.domains
@@ -335,7 +331,10 @@ impl Workspace {
                 })?;
             }
         }
-        workspace_defaults(&configuration)?;
+        configuration.initialize_permission_bindings(|state| {
+            template_permission_defaults(state, &permission_profiles::permission_contract)?;
+            permission_profiles::refresh_active_bindings(state, &Scope::global())
+        })?;
         devdesk_engineering_adapters::register();
         let workspace = Arc::new(Self {
             data_parent: data_parent.to_owned(),
@@ -745,6 +744,9 @@ impl Workspace {
         self.configuration.recover_configuration_transfers(&e)?;
         self.sync_configuration(&e)?;
         e.bootstrap()?;
+        e.initialize_permission_bindings(|state| {
+            permission_profiles::refresh_active_bindings(state, &Scope::project(id))
+        })?;
         e.recover_tool_receipts()?;
         if mode == ProjectOpen::Reopen && e.store.project_metadata()?.execution_mode == "live" {
             let allowed = self.domains.get().map_or(Ok(true), |packages| {
@@ -1089,14 +1091,14 @@ impl Workspace {
                 &command,
                 || {
                     if by_role {
-                        experience::role_entry_visible(
+                        experience::visible_role_entry(
                             &root,
                             (pid != GLOBAL_DISCUSSION_NAMESPACE).then_some(pid.as_str()),
                             self.project_visibility(domain_epoch)?.as_ref(),
                             &command.payload,
                         )
                     } else {
-                        experience::entry_visible(&root, &pid, &command.payload)
+                        experience::visible_entry(&root, &pid, &command.payload)
                     }
                 },
             )?;
@@ -2333,6 +2335,118 @@ mod tests {
         assert_eq!(
             w.dispatch("query.role_experience", global).unwrap()["total"],
             2
+        );
+    }
+
+    #[test]
+    fn experience_uses_one_entry_per_turn_and_hides_late_captures_after_deletion() {
+        let root = tempfile::tempdir().unwrap();
+        let w =
+            Workspace::open_with_adapters(root.path(), crate::test_runtime::adapters()).unwrap();
+        w.install_software_domain();
+        let pid = create(&w, "Discussion captures");
+        let agent = "software-development.agent-gpt-6-2-sol-analyst:7";
+        let role = "software-development.role-analyst";
+        let instance = w
+            .dispatch(
+                "agent.instance.create",
+                json!({"command_id":id(),"payload":{
+                    "name":"Discussion experience Agent","agent_revision_id":agent,"scope":"global"
+                }}),
+            )
+            .unwrap()["id"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        let engine = w.project_engine(Some(&pid)).unwrap();
+        let session = id();
+        let first = id();
+        let second = id();
+        let pending = id();
+        let capture = |turn: &str, kind: &str, time: u64| {
+            let snapshot = id();
+            engine.store.seed_fixture_state(None, &mut |state| {
+                let data = json!({"project_id":pid,"agent_instance_id":instance,"agent_revision_id":agent,
+                    "snapshot_id":snapshot,"session_id":session,"turn_id":turn,"kind":kind,"captured_at":time});
+                state.governance.push(ConfigurationRecord {
+                    id: id(),
+                    r#type: "experience".into(),
+                    definition_id: snapshot.clone(),
+                    scope: Scope::project(&pid),
+                    name: "Discussion capture".into(),
+                    version: 1,
+                    supersedes: None,
+                    content_hash: content_digest(&References::new(), &data),
+                    refs: References::new(),
+                    data,
+                    immutable: true,
+                    revision: 1,
+                    created_at: time,
+                });
+                Ok(Value::Null)
+            }).unwrap();
+            snapshot
+        };
+        capture(&first, "conversation_input", 1);
+        let first_completed = capture(&first, "conversation_completed", 2);
+        let pending_input = capture(&pending, "conversation_input", 3);
+        let second_completed = capture(&second, "conversation_completed", 5);
+        // Projection order must not let a later input hide the reply.
+        let second_input = capture(&second, "conversation_input", 6);
+        let list = |limit| {
+            w.dispatch(
+                "query.role_experience",
+                json!({
+                    "project_id":pid,"role_id":role,"limit":limit
+                }),
+            )
+            .unwrap()
+        };
+        let result = list(1);
+        assert_eq!(result["total"], 3);
+        assert_eq!(result["next_offset"], 1);
+        assert_eq!(result["records"][0]["snapshot_id"], second_completed);
+        assert_eq!(result["records"][0]["snapshot_count"], 2);
+        assert_eq!(list(10)["records"][2]["snapshot_id"], first_completed);
+        assert_eq!(list(10)["records"][1]["snapshot_id"], pending_input);
+        let agent_list = w
+            .dispatch(
+                "query.agent_experience",
+                json!({
+                    "project_id":pid,"agent_instance_id":instance,
+                }),
+            )
+            .unwrap();
+        assert_eq!(agent_list["total"], 3);
+
+        let delete = |snapshot: &str| {
+            json!({"project_id":pid,"command_id":id(),
+            "target":snapshot,"expected_revision":0,"payload":{"role_id":role,
+            "agent_instance_id":instance,"source_project_id":pid,"snapshot_id":snapshot}})
+        };
+        let command = delete(&second_completed);
+        let receipt = w.dispatch("experience.delete", command.clone()).unwrap();
+        assert_eq!(w.dispatch("experience.delete", command).unwrap(), receipt);
+        assert_eq!(list(10)["total"], 2);
+        assert_eq!(
+            w.dispatch("experience.delete", delete(&second_input))
+                .unwrap_err()
+                .code,
+            "not_found"
+        );
+        w.dispatch("experience.delete", delete(&pending_input))
+            .unwrap();
+        let late = capture(&pending, "conversation_completed", 7);
+        assert_eq!(list(10)["total"], 1);
+        assert_eq!(list(10)["records"][0]["snapshot_id"], first_completed);
+        assert!(
+            engine
+                .store
+                .snapshot()
+                .unwrap()
+                .governance
+                .iter()
+                .any(|row| row.r#type == "experience" && row.data["snapshot_id"] == late)
         );
     }
 

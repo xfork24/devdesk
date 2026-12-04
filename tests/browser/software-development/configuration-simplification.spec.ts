@@ -328,7 +328,7 @@ test("授权地址返回后立即打开新页，工作区刷新不阻塞", async
     await authorization.close();
   }
 });
-test("流式回复只有一条消息，工具正文与技术回执在新标签页查看", async ({
+test("流式与历史回复易读，工具摘要保留参数、结果和原始事件", async ({
   page,
   context,
 }, info) => {
@@ -354,10 +354,18 @@ test("流式回复只有一条消息，工具正文与技术回执在新标签�
       work_type: "discussion",
     },
   };
+  const userEvent = {
+    id: "user-input",
+    sequence: 1,
+    kind: "user",
+    content: "请检查这段回复。",
+    mode: "full",
+    turn_id: "turn",
+  };
   const events = [
     {
       id: "delta-1",
-      sequence: 1,
+      sequence: 6,
       kind: "assistant",
       content: "临时",
       mode: "delta",
@@ -366,7 +374,7 @@ test("流式回复只有一条消息，工具正文与技术回执在新标签�
     },
     {
       id: "delta-2",
-      sequence: 2,
+      sequence: 9,
       kind: "assistant",
       content: "内容",
       mode: "delta",
@@ -375,7 +383,7 @@ test("流式回复只有一条消息，工具正文与技术回执在新标签�
     },
     {
       id: "full",
-      sequence: 3,
+      sequence: 10,
       kind: "assistant",
       content:
         "最终完整回答\n\n" +
@@ -389,7 +397,7 @@ test("流式回复只有一条消息，工具正文与技术回执在新标签�
     },
     {
       id: "stop",
-      sequence: 4,
+      sequence: 23,
       kind: "status",
       content: JSON.stringify({
         operation_id: "operation",
@@ -402,7 +410,7 @@ test("流式回复只有一条消息，工具正文与技术回执在新标签�
     },
     {
       id: "end",
-      sequence: 5,
+      sequence: 24,
       kind: "status",
       content: "completed",
       mode: "full",
@@ -412,11 +420,13 @@ test("流式回复只有一条消息，工具正文与技术回执在新标签�
   const toolEvents = [
     {
       id: "search-start",
+      sequence: 2,
       provider_item: "search",
       content: { type: "webSearch", action: { query: "search-request-body" } },
     },
     {
       id: "search-complete",
+      sequence: 3,
       provider_item: "search",
       content: {
         type: "webSearch",
@@ -427,6 +437,7 @@ test("流式回复只有一条消息，工具正文与技术回执在新标签�
     },
     {
       id: "command",
+      sequence: 5,
       provider_item: "command",
       content: {
         type: "commandExecution",
@@ -439,6 +450,7 @@ test("流式回复只有一条消息，工具正文与技术回执在新标签�
     },
     {
       id: "tool-call",
+      sequence: 7,
       provider_item: "tool/call:read",
       content: {
         message: { name: "readFile", arguments: { path: "read-request-body" } },
@@ -446,21 +458,71 @@ test("流式回复只有一条消息，工具正文与技术回执在新标签�
     },
     {
       id: "tool-result",
+      sequence: 8,
       provider_item: "tool/result:read",
-      content: { message: { name: "readFile", output: "read-response-body" } },
+      content: { message: { output: "read-response-body" } },
     },
     {
       id: "plain-tool",
+      sequence: 11,
       provider_item: "plain-tool",
       content: "plain-tool-body",
     },
-  ].map((event, index) => ({
+    {
+      id: "search-late",
+      sequence: 12,
+      provider_item: "search",
+      content: { type: "webSearch", result: "late-response-body" },
+    },
+    {
+      id: "bash-start",
+      sequence: 13,
+      provider_item: "bash",
+      content: {
+        sessionUpdate: "tool_call",
+        toolCallId: "bash",
+        title: "Bash",
+        rawInput: {
+          command: "node --test test/example.test.cjs",
+          cwd: "/work",
+        },
+      },
+    },
+    {
+      id: "bash-end",
+      sequence: 14,
+      provider_item: "bash",
+      content: {
+        sessionUpdate: "tool_call_update",
+        toolCallId: "bash",
+        status: "completed",
+        rawOutput: {
+          exitCode: 0,
+          content: [
+            {
+              text:
+                "测试完成\n" + "测试日志\n".repeat(80) + "未展开的长日志末尾",
+            },
+          ],
+        },
+      },
+    },
+    {
+      id: "read-without-args",
+      sequence: 15,
+      provider_item: "no-args",
+      content: {
+        sessionUpdate: "tool_call",
+        title: "Read",
+        status: "in_progress",
+      },
+    },
+  ].map((event) => ({
     ...event,
     content:
       typeof event.content === "string"
         ? event.content
         : JSON.stringify(event.content),
-    sequence: 6 + index,
     kind: "tool",
     mode: "full",
     turn_id: "turn",
@@ -482,15 +544,52 @@ test("流式回复只有一条消息，工具正文与技术回执在新标签�
       id: "wrapping-reply",
       content: "自然换行验证：" + "连续正文内容".repeat(80),
     },
+    {
+      id: "unfinished-object",
+      content:
+        '{"status":"completed","summary":"**已整理**缺少结尾括号的回复。","outputs":{"result":{"tests":[1,2]}}',
+    },
+    {
+      id: "unescaped-quotes",
+      content:
+        '{"status":"completed","summary":"通过 "示例引号" 看清结论。","outputs":{"result":"不应直接展开的交付内容"}}',
+    },
+    {
+      id: "fenced-reply",
+      content:
+        '先核对记录。\n\n```json\n{"status":"completed","summary":"围栏中的 **结论**。","outputs":{"result":"不应直接展开的交付内容"}}\n```\n\n以上是本轮结果。',
+    },
   ].map((event, index) => ({
     ...event,
-    sequence: events.length + toolEvents.length + index + 1,
+    sequence: 16 + index,
     kind: "assistant",
     mode: "full",
     turn_id: "turn",
     provider_item: event.id,
   }));
-  const allEvents = [...events, ...toolEvents, ...layoutEvents];
+  const otherTurnStatus = {
+    id: "other-turn-status",
+    sequence: 25,
+    kind: "status",
+    mode: "full",
+    turn_id: "other-turn",
+    content: "后一轮状态",
+  };
+  const allEvents = [
+    userEvent,
+    ...events,
+    ...toolEvents,
+    ...layoutEvents,
+    {
+      id: "working",
+      sequence: 4,
+      kind: "status",
+      mode: "full",
+      turn_id: "turn",
+      content: "running",
+    },
+    otherTurnStatus,
+  ];
   await context.route("**/rpc", async (route) => {
     const call = route.request().postDataJSON();
     let result;
@@ -500,9 +599,7 @@ test("流式回复只有一条消息，工具正文与技术回执在新标签�
     else if (call.method === "query.session")
       result = call.params.event_id
         ? {
-            event: toolEvents.find(
-              (event) => event.id === call.params.event_id,
-            ),
+            event: allEvents.find((event) => event.id === call.params.event_id),
           }
         : call.params.diagnostic_turn_id
           ? {
@@ -515,7 +612,10 @@ test("流式回复只有一条消息，工具正文与技术回执在新标签�
               current_runtime_binding: session.runtime_binding,
               events: call.params.cursor ? [] : allEvents,
               next_cursor: allEvents.length,
-              turns: [],
+              turns: [
+                { id: "turn", status: "completed", revision: 1 },
+                { id: "other-turn", status: "completed", revision: 1 },
+              ],
               executions: [],
               interactions: [],
               proposals: [],
@@ -536,18 +636,97 @@ test("流式回复只有一条消息，工具正文与技术回执在新标签�
     0,
   );
   const log = page.getByRole("log", { name: "讨论记录", exact: true });
+  await expect(log.getByText("已整理", { exact: true })).toHaveJSProperty(
+    "tagName",
+    "STRONG",
+  );
+  await expect(log).toContainText('通过 "示例引号" 看清结论。');
+  const fenced = log
+    .getByRole("article", { name: "Agent", exact: true })
+    .filter({ has: page.getByText("结论", { exact: true }) });
+  await expect(fenced).toContainText("先核对记录。");
+  await expect(fenced).toContainText("以上是本轮结果。");
+  await expect(log).not.toContainText(/"status":|不应直接展开的交付内容/);
+  await expect(
+    log.locator(
+      ":scope > details > summary, :scope > article > .conversation-message-heading > strong",
+    ),
+  ).toHaveText([
+    "用户",
+    "工具调用 / 响应 · 1 条",
+    "状态提示 · 1 条",
+    "工具调用 / 响应 · 1 条",
+    "Agent",
+    "工具调用 / 响应 · 2 条",
+    "工具调用 / 响应 · 4 条",
+    "Agent",
+    "Agent",
+    "Agent",
+    "Agent",
+    "Agent",
+    "Agent",
+    "Agent",
+    "状态提示 · 2 条",
+    "状态提示 · 1 条",
+  ]);
+  const activity = log.locator(":scope > .conversation-turn-activity");
+  const userMessage = log.getByRole("article", { name: "用户", exact: true });
+  const agentMessages = log.locator(":scope > article.assistant");
+  const userBounds = (await userMessage.boundingBox())!;
+  const agentBounds = (await agentMessages.first().boundingBox())!;
+  for (const item of await activity.or(agentMessages).all()) {
+    const bounds = (await item.boundingBox())!;
+    expect(bounds.x).toBeGreaterThan(userBounds.x);
+    expect(
+      Math.abs(bounds.x + bounds.width - agentBounds.x - agentBounds.width),
+    ).toBeLessThan(1);
+  }
   const tools = log.locator(".conversation-message.tool");
-  await expect(tools).toHaveCount(5);
+  const statuses = log.locator(".conversation-message.status");
+  await expect(tools).toHaveCount(0);
+  await expect(statuses).toHaveCount(0);
+  for (const group of (await activity.all()).slice(0, -1)) {
+    await group.locator("summary").click();
+  }
+  await expect(tools).toHaveCount(8);
+  await expect(statuses).toHaveCount(3);
+  const stopGroup = activity.filter({ hasText: "状态提示 · 2 条" });
+  await expect(stopGroup.locator(".status").first()).toContainText(
+    "执行环境已停止写入",
+  );
+  await expect(
+    stopGroup.getByRole("link", { name: "查看本轮原始记录 ↗", exact: true }),
+  ).toHaveAttribute("href", /diagnostic_turn_id=turn$/);
+  await expect(log.getByText("后一轮状态", { exact: true })).toHaveCount(0);
+  await expect(
+    tools.first().getByRole("link", { name: "前序记录 1 ↗", exact: true }),
+  ).toHaveAttribute("href", /event_id=search-start/);
   await expect(tools.getByLabel("工具名称", { exact: true })).toHaveText([
     "webSearch",
     "commandExecution",
     "readFile",
     "readFile",
     "工具事件",
+    "webSearch",
+    "Bash",
+    "Read",
   ]);
-  await expect(log).not.toContainText(
-    /request-body|response-body|error-body|plain-tool-body|退出码|状态：/,
-  );
+  await expect(tools.nth(0)).toContainText("search-request-body");
+  await expect(tools.nth(0)).toContainText("search-response-body");
+  await expect(tools.nth(1)).toContainText("command-request-body");
+  await expect(tools.nth(1)).toContainText("command-response-body");
+  await expect(tools.nth(1)).toContainText("command-error-body");
+  await expect(tools.nth(1)).toContainText("退出码1");
+  await expect(tools.nth(3)).toContainText("read-request-body");
+  await expect(tools.nth(3)).toContainText("read-response-body");
+  await expect(tools.nth(4)).toContainText("plain-tool-body");
+  await expect(tools.nth(5)).toContainText("search-request-body");
+  await expect(tools.nth(6)).toContainText("node --test test/example.test.cjs");
+  await expect(tools.nth(6)).toContainText("/work");
+  await expect(tools.nth(6)).toContainText("退出码0");
+  await expect(tools.nth(6)).toContainText("测试完成");
+  await expect(tools.nth(6)).not.toContainText("未展开的长日志末尾");
+  await expect(tools.nth(7)).toContainText("未记录调用参数或响应内容");
   await expect(tools.locator("details, pre")).toHaveCount(0);
   async function checkMessageRows() {
     for (const message of await log.locator("article").all()) {
@@ -578,7 +757,11 @@ test("流式回复只有一条消息，工具正文与技术回执在新标签�
       expect(rightInset).toBeGreaterThanOrEqual(14);
       expect(rightInset).toBeLessThanOrEqual(16);
       const ending = await body.evaluate((node) => {
-        const texts = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
+        const anchor =
+          node.getAttribute("aria-label") === "工具类型"
+            ? node.querySelector("h4")!
+            : node;
+        const texts = document.createTreeWalker(anchor, NodeFilter.SHOW_TEXT);
         let last: Node | undefined;
         while (texts.nextNode()) {
           const current = texts.currentNode;
@@ -664,7 +847,33 @@ test("流式回复只有一条消息，工具正文与技术回执在新标签�
   await page.setViewportSize({ width: 720, height: 1000 });
   await checkMessageRows();
   await page.setViewportSize({ width: 1440, height: 1000 });
-  for (const [index, event] of toolEvents.slice(1).entries()) {
+  const userRawLink = userMessage.getByRole("link", {
+    name: "原始事件 ↗",
+    exact: true,
+  });
+  await expect(userRawLink).toHaveAttribute("href", /event_id=user-input/);
+  const userOpened = page.waitForEvent("popup");
+  await userRawLink.click();
+  const rawUser = await userOpened;
+  await expect(rawUser.getByLabel("完整原始 JSON")).toHaveText(
+    JSON.stringify({ event: userEvent }, null, 2),
+  );
+  await rawUser.close();
+  const statusOpened = page.waitForEvent("popup");
+  await stopGroup
+    .locator(".status")
+    .first()
+    .getByRole("link", { name: "原始事件 ↗", exact: true })
+    .click();
+  const rawStatus = await statusOpened;
+  await expect(rawStatus.getByLabel("完整原始 JSON")).toHaveText(
+    JSON.stringify({ event: events[3] }, null, 2),
+  );
+  await rawStatus.close();
+  const displayedTools = toolEvents.filter(
+    (event) => !["search-start", "bash-start"].includes(event.id),
+  );
+  for (const [index, event] of displayedTools.entries()) {
     const link = tools
       .nth(index)
       .getByRole("link", { name: "原始事件 ↗", exact: true });
@@ -718,6 +927,11 @@ test("流式回复只有一条消息，工具正文与技术回执在新标签�
     fullPage: true,
   });
   await raw.close();
+  await page.getByLabel("讨论轮次", { exact: true }).selectOption("other-turn");
+  await expect(activity).toHaveCount(1);
+  await activity.locator("summary").click();
+  await expect(statuses).toContainText("后一轮状态");
+  await expect(tools).toHaveCount(0);
 });
 
 test("刷新设置恢复同一待授权请求，取消仍指向原登录", async ({ page }) => {

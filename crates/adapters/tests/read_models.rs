@@ -847,6 +847,40 @@ fn operational_tool_filter_recognizes_compacted_bound_tool_references() {
 }
 
 #[test]
+fn exact_material_link_reads_an_imported_delivery_in_its_workflow_scope() {
+    use devdesk_core::read_models::WorkflowReadingView;
+
+    let directory = tempfile::tempdir().unwrap();
+    let (store, conn, _) = fixture(directory.path(), PROJECT, "Material");
+    for (id, instance) in [("imported", "root"), ("unrelated", "another-root")] {
+        record(
+            &conn,
+            PROJECT,
+            id,
+            "typed_material",
+            instance,
+            json!({"root_instance_id":instance,"project_id":PROJECT,
+                "delivery_ref":"fixture-delivery:1","value":{"body":"Recorded input"}}),
+        );
+    }
+    conn.execute(
+        "UPDATE governance_records SET immutable=1 WHERE type='typed_material'",
+        [],
+    )
+    .unwrap();
+    let read = |id| {
+        store.workflow_reading(
+            WorkflowReadingView::Materials,
+            &json!({"owner_id":PROJECT,"output_id":id}),
+        )
+    };
+    let value = read("imported").unwrap();
+    assert_eq!(value["record"]["id"], "imported");
+    assert_eq!(value["output"]["value"]["body"], "Recorded input");
+    assert_eq!(read("unrelated").unwrap_err().code, "not_found");
+}
+
+#[test]
 fn exact_control_reads_do_not_restore_an_unrelated_plan_and_expose_original_pr_creation() {
     let directory = tempfile::tempdir().unwrap();
     let (store, conn, _) = fixture(directory.path(), PROJECT, "Control");

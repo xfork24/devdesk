@@ -11,6 +11,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from queue import Empty, Queue
 import secrets
+import shutil
 import subprocess
 from threading import Event, Thread
 import time
@@ -162,6 +163,13 @@ class Fixture(BaseHTTPRequestHandler):
         if not results and "G0_APPROVAL" in scenario:
             tool = "read" if "read" in names else None
             arguments = {"path": "/work/AGENTS.md"}
+        if not title_request and not results and "G0_ZCODE_BASH" in scenario:
+            tool = "Bash"
+            arguments = {"command": "printf DEV_DESK_G0_BASH_RESULT", "description": "Fixture output"}
+        if not title_request and not results and "G0_ZCODE_READ" in scenario:
+            tool = "Read"
+            filename = "missing.txt" if "G0_ZCODE_READ_ERROR" in scenario else "native-read.txt"
+            arguments = {"file_path": f"/work/{filename}"}
         if tool:
             chunk({"tool_calls": [{"index": 0, "id": "call_" + uuid.uuid4().hex, "type": "function",
                                    "function": {"name": tool, "arguments": json.dumps(arguments)}}]})
@@ -243,7 +251,8 @@ def acp_respond(frame):
 
 
 @contextmanager
-def container(args, label, command, *, state=None, work=None, environment=None, network=None, protected=None):
+def container(args, label, command, *, state=None, work=None, environment=None, network=None,
+              protected=None, runtime_assets=None):
     name = f"devdesk-g0-{uuid.uuid4().hex[:12]}"
     flags = ["docker", "run", "--name", name, "--rm", "-i", "--read-only", "--cap-drop", "ALL",
              "--tmpfs", "/tmp:rw,nosuid,nodev", "--workdir", "/work"]
@@ -259,6 +268,8 @@ def container(args, label, command, *, state=None, work=None, environment=None, 
             flags += ["--mount", f"type=bind,source={path},target={target}"]
     for target, source in (protected or {}).items():
         flags += ["--mount", f"type=bind,source={source},target=/work/{target},readonly"]
+    if runtime_assets:
+        flags += ["--mount", f"type=bind,source={runtime_assets},target=/run/devdesk,readonly"]
     if args.executable:
         flags += ["--mount", f"type=bind,source={args.executable},target=/usr/local/bin/opencode,readonly"]
     if args.installation:
@@ -539,6 +550,80 @@ def redact_frames(frames, token):
     return json.loads(json.dumps(frames).replace(token, "[redacted]").replace(TOKEN, "[redacted]"))
 
 
+def zcode_tool_observations(args, provider_config, environment):
+    work = args.reports / "zcode-bridge-work"
+    work.mkdir()
+    (work / "native-read.txt").write_text("DEV_DESK_G0_READ_RESULT\n")
+    state = args.reports / "zcode-bridge-state"
+    state.mkdir()
+    assets = args.reports / "zcode-bridge-assets"
+    assets.mkdir()
+    backend = Path(__file__).resolve().parents[2] / "permissions/backends/zcode"
+    for name in ("bridge.mjs", "tool-policy.mjs"):
+        shutil.copyfile(backend / name, assets / name)
+    layer = {"policy": {"filesystem": {"mode": "full_access"}, "tools": {"mode": "all_available"}}}
+    dump(assets / "permission", {
+        "harness": layer, "sandbox": layer, "scope": {"writable_paths": [], "read_only_paths": []},
+        "isolation": {"credential_boundary": "container-trust"},
+    })
+    dump(assets / "settings.json", {
+        "permission": {"mode": "build", "allowedTools": ["Bash", "Read"]},
+        "hooks": {"enabled": True, "events": {
+            "SessionStart": [{"hooks": [{"type": "command", "onError": "deny",
+                "command": "node /run/devdesk/tool-policy.mjs --loaded /state/policy-loaded"}]}],
+            "PreToolUse": [{"hooks": [{"type": "command", "onError": "deny",
+                "command": "node /run/devdesk/tool-policy.mjs"}]}],
+        }},
+    })
+    settings_dir = state / "zcode/.zcode/cli"
+    settings_dir.mkdir(parents=True)
+    shutil.copyfile(assets / "settings.json", settings_dir / "config.json")
+    dump(assets / "config.json", {"credential": "DEVDESK_G0_MODEL_KEY",
+                                 "model": MODEL, "providers": provider_config})
+    (assets / "instructions").write_text("Use only the fixture tools and return the requested result.")
+    env = {**environment, "DEVDESK_G0_MODEL_KEY": TOKEN,
+           "ZCODE_CLI_SETTINGS_FILE": "/run/devdesk/settings.json"}
+    command = ["node", "/run/devdesk/bridge.mjs", "/run/devdesk/config.json",
+               "/run/devdesk/instructions", "/state/policy-loaded"]
+    with container(args, "zcode-tool-observations", command, state=state, work=work,
+                   environment=env, runtime_assets=assets) as process:
+        wire = Wire(process, acp_respond)
+        try:
+            initialise(wire)
+            session = wire.request("session/new", {"cwd": "/work", "mcpServers": []},
+                                   timeout=ZCODE_STARTUP_TIMEOUT)["sessionId"]
+            cases = [
+                ("G0_ZCODE_BASH", "Bash", {"command": "printf DEV_DESK_G0_BASH_RESULT"},
+                 "completed", "rawOutput", "DEV_DESK_G0_BASH_RESULT"),
+                ("G0_ZCODE_READ", "Read", {"file_path": "/work/native-read.txt"},
+                 "completed", "rawOutput", "DEV_DESK_G0_READ_RESULT"),
+                ("G0_ZCODE_READ_ERROR", "Read", {"file_path": "/work/missing.txt"},
+                 "failed", "error", ""),
+            ]
+            previous_calls = set()
+            for scenario, tool, inputs, status, result_field, expected in cases:
+                start = len(wire.frames)
+                reply = wire.request("session/prompt", {"sessionId": session,
+                    "prompt": [{"type": "text", "text": scenario}]}, timeout=60)
+                assert reply["stopReason"] == "end_turn", reply
+                updates = [entry["frame"]["params"]["update"] for entry in wire.frames[start:]
+                           if entry["frame"].get("method") == "session/update"
+                           and entry["frame"]["params"]["update"].get("title") == tool]
+                initial, result = updates[0], updates[-1]
+                assert initial["sessionUpdate"] == "tool_call", updates
+                assert initial.get("rawInput") == inputs, updates
+                assert result["sessionUpdate"] == "tool_call_update", updates
+                assert result["toolCallId"] == initial["toolCallId"], updates
+                assert result["toolCallId"] not in previous_calls, updates
+                previous_calls.add(result["toolCallId"])
+                assert result.get("rawInput") == inputs, updates
+                assert result["status"] == status, updates
+                assert result.get(result_field) and expected in result[result_field], updates
+        finally:
+            dump(args.reports / "zcode-tool-observations.json", redact_frames(wire.frames, TOKEN))
+    print("PASS ZCode Bash command and Read paths, results and errors reach the ACP conversation stream", flush=True)
+
+
 def zcode(args, fixture):
     state = args.reports / "state"
     work = args.reports / "work"
@@ -709,6 +794,8 @@ def zcode(args, fixture):
     if offline_error is not None:
         raise offline_error
     print("PASS ZCode selected the fixture model and reached loopback MCP", flush=True)
+    if not args.installation:
+        zcode_tool_observations(args, json.loads((state / "provider_config.json").read_text()), environment)
     if args.zcode_account_probe:
         # ZCode keys its built-in revision to the cache path inside the container.
         cache, = state.glob("zcode/.zcode/v2/runtime/provider/*/*/endpoint-*")

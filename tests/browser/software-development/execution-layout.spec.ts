@@ -112,7 +112,7 @@ test("通用工作流按阶段排列，真实子流程内联展开且折叠可�
   await page.goto(`/?tab=execution&detail=overview&project_id=${project.id}`);
   await expect(
     page.getByRole("tablist", { name: "执行详情" }).getByRole("tab"),
-  ).toHaveText(["项目经理", "工作流程", "材料", "上下文", "执行记录"]);
+  ).toHaveText(["项目经理", "工作流程", "材料", "执行记录"]);
   const runtime = page.getByRole("region", { name: "当前工作流", exact: true });
   const progress = runtime.getByRole("list", { name: "执行阶段进度" });
   await expect(progress.getByRole("listitem")).toHaveCount(2);

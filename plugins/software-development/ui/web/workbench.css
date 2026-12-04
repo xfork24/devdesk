@@ -1404,6 +1404,43 @@
   margin-top: 4px;
   opacity: 0.7;
 }
+.sd-reading-directory button.sd-reading-entry {
+  display: grid;
+  justify-content: stretch;
+  gap: var(--devdesk-space-2);
+  overflow-wrap: anywhere;
+}
+.sd-reading-entry small {
+  margin-top: 0;
+}
+:is(.sd-execution-stage, .sd-execution-task, .sd-execution-role) {
+  min-width: 0;
+  border: 1px solid var(--border, #dbe2e8);
+  border-radius: var(--devdesk-radius-l);
+}
+:is(.sd-execution-stage, .sd-execution-task, .sd-execution-role) > summary {
+  cursor: pointer;
+  padding: var(--devdesk-space-5) var(--devdesk-space-7);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+:is(.sd-execution-stage, .sd-execution-task, .sd-execution-role)
+  > summary
+  span {
+  margin-inline-start: var(--devdesk-space-4);
+  color: var(--muted, #687083);
+  font-size: 0.85em;
+  font-weight: 400;
+  white-space: nowrap;
+}
+.sd-execution-group-entries {
+  display: grid;
+  gap: var(--devdesk-space-2);
+  padding: 0 var(--devdesk-space-3) var(--devdesk-space-3);
+}
+.sd-execution-group-entries > .muted {
+  margin: var(--devdesk-space-3);
+}
 .sd-reading-links {
   display: flex;
   flex-wrap: wrap;

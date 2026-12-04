@@ -3,9 +3,10 @@ import { ActionButton } from "../sdk/ActionFeedback";
 import { useActionFeedback } from "../sdk/action-feedback";
 import { displayText, shortId } from "../sdk/display-text";
 import type { Request, Row } from "../sdk/rpc-types";
-import { MarkdownPreview } from "./configuration-ui";
+import { ExperienceSnapshot } from "./ExperienceSnapshot";
+import { experienceExcerpt } from "./conversation-events";
 
-import { experienceKey } from "./experience-reference";
+import { experienceKey, experienceSelectionKey } from "./experience-reference";
 
 const pageSize = 10;
 const experienceReferenceLimit = 20;
@@ -17,8 +18,6 @@ type Props = {
   roleId: string;
   workItemLabel?: string;
   currentInstance?: string;
-  owner: Row;
-  onRestored: (id: string) => void;
   onLocate?: (entry: Row) => void;
   references: Row[];
   onReference?: (entry: Row) => void;
@@ -31,8 +30,6 @@ export function RoleExperience({
   roleId,
   workItemLabel,
   currentInstance,
-  owner,
-  onRestored,
   onLocate,
   references,
   onReference,
@@ -63,7 +60,7 @@ export function RoleExperience({
   const [busy, setBusy] = useState(false);
   const scoped =
     projectId === "global" ? { scope: "global" } : { project_id: projectId };
-  const selected = new Set(references.map(experienceKey));
+  const selected = new Set(references.map(experienceSelectionKey));
 
   useEffect(() => {
     if (!open || !roleId) return;
@@ -222,12 +219,22 @@ export function RoleExperience({
             </p>
             {data?.records.map((entry: Row) => {
               const key = experienceKey(entry);
-              const referenced = selected.has(key);
+              const referenced = selected.has(experienceSelectionKey(entry));
               const open = expanded && experienceKey(expanded) === key;
               const resolved =
                 open && detailResult?.key === key ? detailResult : undefined;
               const detail = resolved?.value;
               const detailError = resolved?.error;
+              const snapshotMetadata = detail
+                ? [
+                    detail.entry.workflow_name,
+                    detail.entry.binding?.model,
+                    detail.entry.binding?.installation?.key?.provider,
+                    detail.integrity === "verified" && "快照已核验",
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")
+                : "";
               const unavailable = entry.availability === "unavailable";
               const title = `${entry.project_name} / ${entry.feature_name || "讨论"}`;
               return (
@@ -244,14 +251,19 @@ export function RoleExperience({
                     {displayText(new Date(entry.captured_at).toLocaleString())}{" "}
                     {entry.agent_name && ` · ${displayText(entry.agent_name)}`}
                     {" · "}
-                    {displayText(entry.kind)} ·{" "}
-                    {displayText(
-                      entry.task_id
-                        ? `Task ${shortId(entry.task_id)}`
-                        : entry.feature_id
-                          ? "Feature"
-                          : "讨论",
-                    )}
+                    {entry.discussion_turn_id
+                      ? entry.kind === "conversation_completed"
+                        ? "讨论 · 已完成"
+                        : "讨论 · 已记录输入"
+                      : displayText(
+                          `${entry.kind} · ${
+                            entry.task_id
+                              ? `Task ${shortId(entry.task_id)}`
+                              : entry.feature_id
+                                ? "Feature"
+                                : "讨论"
+                          }`,
+                        )}
                   </p>
                   {unavailable && entry.metadata_excerpt && (
                     <p className="notice">
@@ -286,7 +298,7 @@ export function RoleExperience({
                                 snapshot_id: entry.snapshot_id,
                               }));
                             const excerpt = Array.from(
-                              snapshotSummary(source.snapshot.content),
+                              experienceExcerpt(source),
                             )
                               .slice(0, 1600)
                               .join("");
@@ -345,7 +357,7 @@ export function RoleExperience({
                   </div>
                   {open && (
                     <section
-                      className="notice experience-detail"
+                      className="experience-detail"
                       aria-label="快照摘要"
                     >
                       {detailError ? (
@@ -357,58 +369,13 @@ export function RoleExperience({
                       ) : (
                         <>
                           <h3>{displayText(title)} · 快照摘要</h3>
-                          <p>
-                            {detail.entry.workflow_name &&
-                              `工作流 ${detail.entry.workflow_name} · `}
-                            Model {displayText(detail.entry.binding?.model)} ·
-                            Harness{" "}
-                            {displayText(
-                              detail.entry.binding?.installation?.key?.provider,
-                            )}{" "}
-                            · 完整性 {displayText(detail.integrity)}
-                          </p>
-                          <MarkdownPreview
-                            text={snapshotSummary(detail.snapshot.content)}
+                          {snapshotMetadata && (
+                            <p>{displayText(snapshotMetadata)}</p>
+                          )}
+                          <ExperienceSnapshot
+                            detail={detail}
+                            request={request}
                           />
-                          <details>
-                            <summary>完整快照与证据引用</summary>
-                            <pre>
-                              {displayText(JSON.stringify(detail, null, 2))}
-                            </pre>
-                          </details>
-                          <ActionButton
-                            disabled={
-                              busy ||
-                              entry.restorable === false ||
-                              owner.revision === undefined ||
-                              (detail.entry.work_owner?.kind === "entity" &&
-                                (detail.entry.work_owner.id !== owner.id ||
-                                  detail.entry.work_owner.project !==
-                                    projectId))
-                            }
-                            onClick={() =>
-                              change(async () => {
-                                const result = await request(
-                                  "experience.restore",
-                                  {
-                                    ...scoped,
-                                    command_id: crypto.randomUUID(),
-                                    target: owner.id,
-                                    expected_revision: owner.revision,
-                                    payload: {
-                                      agent_instance_id:
-                                        entry.agent_instance_id,
-                                      snapshot_id: entry.snapshot_id,
-                                      source_project_id: entry.project_id,
-                                    },
-                                  },
-                                );
-                                onRestored(result.id);
-                              })
-                            }
-                          >
-                            基于此快照开启新讨论
-                          </ActionButton>
                         </>
                       )}
                     </section>
@@ -451,32 +418,4 @@ export function RoleExperience({
       </div>
     </details>
   );
-}
-
-function snapshotSummary(content: string): string {
-  if (!content) return "该快照没有附加文字上下文。";
-  try {
-    const parsed = JSON.parse(content);
-    if (Array.isArray(parsed?.messages)) {
-      const messages = (parsed.messages as Row[])
-        .filter(
-          (event) =>
-            ["user", "assistant"].includes(event.kind) &&
-            event.mode !== "delta" &&
-            event.content,
-        )
-        .slice(-4);
-      if (messages.length)
-        return messages
-          .map(
-            (event) => `**${event.kind === "sd-user" ? "用户" : "Agent"}**
-
-${event.content}`,
-          )
-          .join("\n\n");
-    }
-  } catch {
-    // Older snapshots may contain plain Markdown.
-  }
-  return content;
 }

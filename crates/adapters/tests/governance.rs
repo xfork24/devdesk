@@ -554,7 +554,7 @@ fn experience_is_agent_id_scoped_across_read_only_project_stores_and_checks_inte
     };
     let remove = || {
         devdesk_core::experience_directory::delete(&*global, &pid, &delete, || {
-            experience::entry_visible(root.path(), &pid, &delete.payload)
+            experience::visible_entry(root.path(), &pid, &delete.payload)
         })
     };
     assert_eq!(remove().unwrap().result, remove().unwrap().result);

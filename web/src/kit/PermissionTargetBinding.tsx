@@ -1,10 +1,10 @@
 import { displayText } from "../sdk/display-text";
 import { useReadRequest } from "../sdk/use-read-request";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { ActionButton, ActionSelect } from "../sdk/ActionFeedback";
 import { useActionFeedback } from "../sdk/action-feedback";
-import { PermissionProfileHistory } from "./PermissionProfileHistory";
 import {
+  permissionActionError,
   usePermissionResources,
   type PermissionKind,
 } from "./permission-resources-state";
@@ -36,13 +36,21 @@ function TargetBinding({
     projectId,
     targetRef,
   );
-  const { message, setMessage, capture, beginFeedback, endFeedback } =
-    useActionFeedback();
+  const {
+    message,
+    error: actionError,
+    setMessage,
+    setError,
+    capture,
+    beginFeedback,
+    endFeedback,
+  } = useActionFeedback();
   const [busy, setBusy] = useState(false);
   const [selected, setSelected] = useState<string>();
   const [bindingPreview, setBindingPreview] = useState<unknown>();
   const [scopePreview, setScopePreview] = useState<unknown>();
   const [counterpart, setCounterpart] = useState("");
+  const counterpartId = useId();
   const target = catalog?.targets.find(
     (t) => t.target.revision_id === targetRef && t.target.kind === kind,
   );
@@ -64,7 +72,14 @@ function TargetBinding({
         target.allowed_permission_ids.includes(p.id)),
   );
   const profile = profiles.find((p) => p.id === value);
+  const permissionName = (id: string) => {
+    const match = catalog?.profiles.find((p) => p.id === id);
+    return match ? `${match.name} · v${match.version}` : id;
+  };
   const otherKind = kind === "harness" ? "sandbox" : "harness";
+  const counterpartLabel = displayText(
+    otherKind === "harness" ? "Harness 组合目标" : "Sandbox 组合目标",
+  );
   const candidates = (catalog?.targets || []).filter(
     (t) => t.target.kind === otherKind,
   );
@@ -81,7 +96,7 @@ function TargetBinding({
     try {
       await work();
     } catch (e) {
-      setMessage(String(e));
+      setError(permissionActionError(e));
     } finally {
       setBusy(false);
       endFeedback();
@@ -108,8 +123,11 @@ function TargetBinding({
       </p>
       <p>
         当前绑定：
-        {displayText(target.active?.binding_revision_id || "尚未分配")} ·
-        revision {target.active?.revision || 0}
+        {displayText(
+          active
+            ? permissionName(active.data.permission_revision_id)
+            : "尚未分配",
+        )}
       </p>
       {error && (
         <p role="alert" className="error">
@@ -197,7 +215,7 @@ function TargetBinding({
           <a
             href={`?tab=components&config_tab=permission&project_id=${encodeURIComponent(projectId || "")}&permission_ref=${encodeURIComponent(value)}`}
           >
-            查看 Permission 定义与来源
+            查看权限来源
           </a>
         </div>
       </fieldset>
@@ -231,21 +249,16 @@ function TargetBinding({
       </details>
       <details>
         <summary>实际执行范围预览</summary>
-        <p className="muted">
-          以当前已应用的双层绑定预览；选择尚未应用的权限不会改变此结果。
-        </p>
+        <p className="muted">预览使用 Harness 和 Sandbox 当前已应用的权限。</p>
         <fieldset disabled={busy}>
           <legend>双层执行范围</legend>
-          <label>
-            {displayText(
-              otherKind === "harness" ? "Harness 组合目标" : "Sandbox 组合目标",
-            )}
+          <label className="permission-scope-label" htmlFor={counterpartId}>
+            {counterpartLabel}
+          </label>
+          <div className="actions permission-scope-controls">
             <ActionSelect
-              aria-label={displayText(
-                otherKind === "harness"
-                  ? "Harness 组合目标"
-                  : "Sandbox 组合目标",
-              )}
+              id={counterpartId}
+              aria-label={counterpartLabel}
               value={otherRef}
               onChange={(e) => {
                 setCounterpart(e.target.value);
@@ -253,9 +266,11 @@ function TargetBinding({
               }}
             >
               <option value="">
-                选择
-                {displayText(otherKind === "harness" ? " Harness" : " Sandbox")}
-                修订
+                {displayText(
+                  otherKind === "harness"
+                    ? "选择 Harness 修订"
+                    : "选择 Sandbox 修订",
+                )}
               </option>
               {candidates.map((t) => (
                 <option key={t.target.revision_id} value={t.target.revision_id}>
@@ -263,29 +278,32 @@ function TargetBinding({
                 </option>
               ))}
             </ActionSelect>
-          </label>
-          <ActionButton
-            type="button"
-            disabled={busy || !otherRef || !active || !target.supported}
-            onClick={() =>
-              action(async () => {
-                setScopePreview(
-                  await request("permission.binding.preflight", {
-                    project_id: projectId,
-                    harness_ref: kind === "harness" ? targetRef : otherRef,
-                    selection: {
-                      sandbox_ref: kind === "sandbox" ? targetRef : otherRef,
-                      harness: { mode: "follow_target" },
-                      sandbox: { mode: "follow_target" },
-                    },
-                  }),
-                );
-                setMessage("完整范围预览通过；正式执行仍由协调器核验并冻结。");
-              })
-            }
-          >
-            预览两层实际权限
-          </ActionButton>
+            <ActionButton
+              type="button"
+              disabled={busy || !otherRef || !active || !target.supported}
+              onClick={() =>
+                action(async () => {
+                  setScopePreview(undefined);
+                  setScopePreview(
+                    await request("permission.binding.preflight", {
+                      project_id: projectId,
+                      harness_ref: kind === "harness" ? targetRef : otherRef,
+                      selection: {
+                        sandbox_ref: kind === "sandbox" ? targetRef : otherRef,
+                        harness: { mode: "follow_target" },
+                        sandbox: { mode: "follow_target" },
+                      },
+                    }),
+                  );
+                  setMessage(
+                    "完整范围预览通过；正式执行仍由协调器核验并冻结。",
+                  );
+                })
+              }
+            >
+              预览两层实际权限
+            </ActionButton>
+          </div>
         </fieldset>
         {scopePreview !== undefined && (
           <details open>
@@ -297,44 +315,46 @@ function TargetBinding({
       <details>
         <summary>目标绑定历史</summary>
         {history.length ? (
-          history.map((binding) => (
-            <div className="permission-history-entry" key={binding.id}>
-              <strong>
-                绑定 v{binding.version}
-                {displayText(binding.id === active?.id ? " · 当前" : "")}
-              </strong>
-              <span>{displayText(binding.data.permission_revision_id)}</span>
-              <ActionButton
-                type="button"
-                disabled={
-                  busy ||
-                  !profiles.some(
-                    (p) => p.id === binding.data.permission_revision_id,
-                  )
-                }
-                onClick={() => {
-                  setSelected(binding.data.permission_revision_id);
-                  setBindingPreview(undefined);
-                }}
-              >
-                选择此历史权限
-              </ActionButton>
-              <a
-                href={`?tab=components&config_tab=permission&permission_ref=${encodeURIComponent(binding.data.permission_revision_id)}&project_id=${encodeURIComponent(projectId || "")}`}
-              >
-                查看权限来源
-              </a>
-            </div>
-          ))
+          history.map((binding) => {
+            const isCurrent = binding.id === active?.id;
+            const permissionId = binding.data.permission_revision_id;
+            return (
+              <div className="permission-history-entry" key={binding.id}>
+                <strong>{isCurrent ? "当前" : "历史"}</strong>
+                <span>{displayText(permissionName(permissionId))}</span>
+                {!!binding.created_at && (
+                  <time dateTime={new Date(binding.created_at).toISOString()}>
+                    {new Date(binding.created_at).toLocaleString("zh-CN")}
+                  </time>
+                )}
+                {!isCurrent && (
+                  <ActionButton
+                    type="button"
+                    disabled={
+                      busy || !profiles.some((p) => p.id === permissionId)
+                    }
+                    onClick={() => {
+                      setSelected(permissionId);
+                      setBindingPreview(undefined);
+                    }}
+                  >
+                    选择此历史权限
+                  </ActionButton>
+                )}
+                <a
+                  href={`?tab=components&config_tab=permission&permission_ref=${encodeURIComponent(permissionId)}&project_id=${encodeURIComponent(projectId || "")}`}
+                >
+                  查看权限来源
+                </a>
+              </div>
+            );
+          })
         ) : (
           <p className="muted">此目标修订尚无绑定历史。</p>
         )}
       </details>
-      <PermissionProfileHistory
-        catalog={catalog}
-        profileId={active?.data.permission_revision_id}
-      />
       {message && <p role="status">{displayText(message)}</p>}
+      {actionError && <p role="alert">{displayText(actionError)}</p>}
     </section>
   );
 }

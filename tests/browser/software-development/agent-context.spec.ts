@@ -204,6 +204,12 @@ test("经验分页、引用、展开、删除及来源会话", async ({ page }, 
     snapshot_id: `snapshot-${i + 1}`,
     captured_at: 123 + i,
     kind: "conversation_completed",
+    ...(i === 0
+      ? {
+          step_execution_id: "source-execution-1",
+          work_owner: { kind: "entity", id: "feature-material" },
+        }
+      : {}),
   }));
   const session = (id: string, owner: string) => ({
     id,
@@ -234,7 +240,61 @@ test("经验分页、引用、展开、删除及来源会话", async ({ page }, 
         result = entry
           ? {
               entry,
-              snapshot: { id: entry.snapshot_id, content: "已核对的快照正文" },
+              snapshot: {
+                id: entry.snapshot_id,
+                content: entry.step_execution_id
+                  ? JSON.stringify({
+                      messages: [
+                        {
+                          id: "user",
+                          turn_id: entry.turn_id,
+                          kind: "user",
+                          time: Date.UTC(2026, 11, 4, 10, 56, 45),
+                          content: JSON.stringify({
+                            task_instructions: "技术任务封装",
+                            user_request: {
+                              initial_requirement: "这是用户实际输入",
+                            },
+                            input_sources: {
+                              design: {
+                                source_output_id: "input-delivery",
+                                binding: { source: { step: "design" } },
+                              },
+                            },
+                            inputs: { design: "隐藏的输入材料正文" },
+                          }),
+                        },
+                        {
+                          id: "foreign",
+                          turn_id: "other-turn",
+                          kind: "user",
+                          content: "其他轮次的内容",
+                        },
+                        {
+                          id: "delta",
+                          turn_id: entry.turn_id,
+                          kind: "assistant",
+                          time: Date.UTC(2026, 11, 4, 10, 58, 23),
+                          provider_item: "assistant",
+                          mode: "delta",
+                          content: "重复的流式片段",
+                        },
+                        {
+                          id: "full",
+                          turn_id: entry.turn_id,
+                          kind: "assistant",
+                          provider_item: "assistant",
+                          mode: "full",
+                          content: JSON.stringify({
+                            status: "completed",
+                            summary: "这是 Agent 的答复",
+                            outputs: { result: "隐藏的输出材料正文" },
+                          }).slice(0, -1),
+                        },
+                      ],
+                    })
+                  : "已核对的快照正文",
+              },
               integrity: "verified",
             }
           : {
@@ -247,6 +307,30 @@ test("经验分页、引用、展开、删除及来源会话", async ({ page }, 
             };
         break;
       }
+      case "query.execution_task":
+        if (params.turn_id !== "source-turn-1") return route.fallback();
+        result = { input_material_names: { "input-delivery": "设计材料" } };
+        break;
+      case "query.workflow_materials":
+        if (params.execution_id !== "source-execution-1")
+          return route.fallback();
+        result = {
+          records: [
+            {
+              id: "output-delivery",
+              delivery_name: "评审材料",
+              turn_id: "source-turn-1",
+              session_id: "source-session-1",
+            },
+            {
+              id: "other-delivery",
+              delivery_name: "其他轮次的交付",
+              turn_id: "other-turn",
+              session_id: "source-session-1",
+            },
+          ],
+        };
+        break;
       case "experience.delete": {
         expect(params.target).toBe("snapshot-11");
         expect(params.expected_revision).toBe(0);
@@ -287,11 +371,6 @@ test("经验分页、引用、展开、删除及来源会话", async ({ page }, 
               : [],
         };
         break;
-      case "experience.restore":
-        expect(params.target).toBe(current.id);
-        expect(params.payload.snapshot_id).toBe("snapshot-1");
-        result = { id: "restored-session" };
-        break;
       case "conversation.send":
         sent = params.payload.experience_refs;
         result = { id: "completed-turn" };
@@ -314,11 +393,47 @@ test("经验分页、引用、展开、删除及来源会话", async ({ page }, 
     has: page.getByText("历史项目 / 工作 1", { exact: true }),
   });
   await first.getByRole("button", { name: "展开摘要与快照" }).click();
+  const prompt = first.getByRole("article", { name: "用户", exact: true });
+  const answer = first.getByRole("article", { name: "Agent", exact: true });
+  await expect(prompt).toContainText("这是用户实际输入");
+  await expect(answer).toContainText("这是 Agent 的答复");
+  for (const [bubble, role, timestamp] of [
+    [prompt, "用户", "2026-12-04T10:56:45.000Z"],
+    [answer, "Agent", "2026-12-04T10:58:23.000Z"],
+  ] as const) {
+    const heading = bubble.locator(".conversation-message-heading");
+    const label = heading.getByText(role, { exact: true });
+    const time = heading.locator("time");
+    await expect(time).toHaveAttribute("datetime", timestamp);
+    const [row, name, stamp] = await Promise.all([
+      heading.boundingBox(),
+      label.boundingBox(),
+      time.boundingBox(),
+    ]);
+    expect(row!.height).toBeLessThan(26);
+    expect(stamp!.x).toBeGreaterThan(name!.x + name!.width);
+    expect(stamp!.y + stamp!.height).toBeLessThanOrEqual(
+      row!.y + row!.height + 1,
+    );
+  }
+  await expect(prompt.getByRole("link", { name: "设计材料" })).toHaveAttribute(
+    "href",
+    /output_id=input-delivery/,
+  );
+  await expect(answer.getByRole("link", { name: "评审材料" })).toHaveAttribute(
+    "href",
+    /output_id=output-delivery/,
+  );
+  const [left, right] = await Promise.all([
+    prompt.boundingBox(),
+    answer.boundingBox(),
+  ]);
+  expect(left!.x).toBeLessThan(right!.x);
   await expect(
-    first.getByText("已核对的快照正文", { exact: true }),
-  ).toBeVisible();
-  await first.getByText("完整快照与证据引用").click();
-  await expect(first.locator("pre")).toContainText("snapshot-1");
+    first.getByText(
+      /技术任务封装|隐藏的输入材料正文|隐藏的输出材料正文|其他轮次|重复的流式片段|完整快照与证据引用|基于此快照开启新讨论/,
+    ),
+  ).toHaveCount(0);
   await first.getByRole("button", { name: "引用到当前讨论" }).click();
   await expect(first.getByRole("button", { name: "已引用" })).toHaveAttribute(
     "aria-pressed",
@@ -371,11 +486,6 @@ test("经验分页、引用、展开、删除及来源会话", async ({ page }, 
     path: info.outputPath("discussion-experience.png"),
     fullPage: true,
   });
-  await first.getByRole("button", { name: "基于此快照开启新讨论" }).click();
-  await expect(page.getByLabel("讨论会话", { exact: true })).toHaveValue(
-    "restored-session",
-  );
-  await expect(references).toHaveCount(0);
   await first.getByRole("button", { name: "定位来源工作" }).click();
   await expect(page.getByLabel("当前项目", { exact: true })).toHaveValue(
     source.id,

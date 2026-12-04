@@ -16,6 +16,7 @@ import {
   observeCatalogGeneration,
 } from "./template-catalog";
 import {
+  RpcError,
   RpcResponseTimeout,
   type Request,
   type RequestOptions,
@@ -123,8 +124,10 @@ export function createRequest(transport?: Request): Request {
                 throw error;
               }
               if (data.error)
-                throw new Error(
-                  `${data.error.data?.code || ""} · ${data.error.message}`,
+                throw new RpcError(
+                  data.error.data?.code ?? "",
+                  data.error.message,
+                  data.error.data,
                 );
               if (
                 method.startsWith("query.") &&
