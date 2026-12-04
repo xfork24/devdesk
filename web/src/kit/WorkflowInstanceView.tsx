@@ -6,7 +6,7 @@ import { useActionFeedback } from "../sdk/action-feedback";
 import { type Request, type Row } from "../sdk/rpc-types";
 import { ReadingLink, ReadState } from "./reading";
 import { useReading } from "./reading-state";
-import { materialTitle } from "./workflow-material";
+import { materialTitle, workflowReceiptSummary } from "./workflow-material";
 import { useRuntimeRefresh } from "./useRuntimeRefresh";
 import { WorkflowStepInput } from "./WorkflowStepInput";
 import { failureCodeLabel } from "./failure-labels";
@@ -650,35 +650,49 @@ export function WorkflowInstanceView({
                             recovery?.status === "exhausted"
                               ? "自动重试额度已用完"
                               : recovery?.status === "needs_manager"
-                                ? "待项目经理恢复"
+                                ? "待团队经理恢复"
                                 : stateLabels[execution.status] ||
                                   execution.status,
                           )}
                         </span>
                       </ActionButton>
                       <p className="workflow-step-summary">
+                        {execution.responsible_role?.name && (
+                          <>{displayText(execution.responsible_role.name)} · </>
+                        )}
                         {displayText(
                           activeData?.actors?.[execution.id]?.name ||
                             definition.executor?.type ||
                             "执行方式未记录",
                         )}{" "}
                         · 第 {displayText(execution.round)} 轮
-                        {(execution.reason || execution.reason_truncated) && (
+                        {execution.status === "completed" &&
+                        workflowReceiptSummary(execution.outcome) ? (
                           <>
-                            {" · "}
-                            <WorkflowReasonText
-                              request={request}
-                              projectId={projectId}
-                              instanceId={record.id}
-                              executionId={execution.id}
-                              revision={
-                                activeData?.step_revisions?.[execution.id]
-                              }
-                              preview={execution.reason}
-                              truncated={execution.reason_truncated}
-                              active={stepOpen}
-                            />
+                            {" "}
+                            ·{" "}
+                            {displayText(
+                              workflowReceiptSummary(execution.outcome),
+                            )}
                           </>
+                        ) : (
+                          (execution.reason || execution.reason_truncated) && (
+                            <>
+                              {" · "}
+                              <WorkflowReasonText
+                                request={request}
+                                projectId={projectId}
+                                instanceId={record.id}
+                                executionId={execution.id}
+                                revision={
+                                  activeData?.step_revisions?.[execution.id]
+                                }
+                                preview={execution.reason}
+                                truncated={execution.reason_truncated}
+                                active={stepOpen}
+                              />
+                            </>
+                          )
                         )}
                         {execution.failure_code && (
                           <>
@@ -1025,14 +1039,14 @@ export function WorkflowInstanceView({
                               {unmet ? (
                                 <p role="status">
                                   {recovery?.status === "exhausted"
-                                    ? "自动返工额度已用完。可点击「从此步骤返工」人工触发或要求项目经理返工，也可填写理由签署当前版本的人工例外（原评审报告会保留）。"
+                                    ? "自动返工额度已用完。可点击「从此步骤返工」人工触发或要求团队经理返工，也可填写理由签署当前版本的人工例外（原评审报告会保留）。"
                                     : "校验未通过，完成条件尚未满足。可以返工，或填写理由后手动批准，原校验报告会保留。"}
                                 </p>
                               ) : null}
                               {!unmet &&
                                 definition.confirmation !== "human" && (
                                   <p className="muted">
-                                    此步骤由项目经理自动接纳，无需人工确认；也可在此手动接纳当前结果。
+                                    此步骤由团队经理自动接纳，无需人工确认；也可在此手动接纳当前结果。
                                   </p>
                                 )}
                               <div className="workflow-step-inline-input">

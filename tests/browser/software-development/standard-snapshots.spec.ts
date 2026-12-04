@@ -772,7 +772,7 @@ test("同一 Feature 的 Task 实际采用不同 Standard 且切换保留执行�
     `/?tab=execution&detail=manager&project_id=${project.id}&feature_id=${feature.id}`,
   );
   await expect(
-    page.getByRole("region", { name: "项目经理协作", exact: true }),
+    page.getByRole("region", { name: "团队经理协作", exact: true }),
   ).toBeVisible();
   const card = page
     .locator(".sd-task-grid article")

@@ -74,10 +74,7 @@ impl InvocationContext {
                 if crate::manager_workspace::manager_operation(method) == "project.read" {
                     crate::configuration::admitted_controller_role(&catalog.state, &controller)?;
                 } else {
-                    crate::configuration::project_manager_role(
-                        &catalog.state,
-                        &controller.role_ref,
-                    )?;
+                    crate::configuration::team_manager_role(&catalog.state, &controller.role_ref)?;
                 }
                 let raw_session = rows[4]
                     .value

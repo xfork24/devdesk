@@ -1,0 +1,10 @@
+{
+  "type": "agent",
+  "identity": "software-development.agent-team-manager-opencode-glm-5-3",
+  "revision": 4,
+  "name": "Team Manager · OpenCode · GLM 5.3",
+  "scope": "global",
+  "capability_ref": "software-development.capability-team-manager-opencode-glm-5-3:4",
+  "role_ref": "software-development.role-team-manager:2",
+  "data": {}
+}

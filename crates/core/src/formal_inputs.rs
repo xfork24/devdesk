@@ -361,7 +361,7 @@ impl Engine {
                 .ok_or_else(|| err("permission_denied", "正式输入缺少会话来源"))?;
             let binding = ConfigurationRecord::from_storage(raw.clone())?;
             let (intent, guard) = intent
-                .ok_or_else(|| err("permission_denied", "请通过当前项目经理入口发送编排输入"))?;
+                .ok_or_else(|| err("permission_denied", "请通过当前团队经理入口发送编排输入"))?;
             let controller_key =
                 ResourceKey::new("governance", text(&binding.data, "controller_id")?);
             let controller = self

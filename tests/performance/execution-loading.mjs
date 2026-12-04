@@ -121,11 +121,11 @@ try {
     started = Date.now();
     await execution.click();
     await page
-      .getByRole("region", { name: "项目经理协作", exact: true })
+      .getByRole("region", { name: "团队经理协作", exact: true })
       .waitFor({ timeout: 60000 });
     const managerVisible = Date.now() - started;
     await page
-      .getByRole("region", { name: "项目经理协作", exact: true })
+      .getByRole("region", { name: "团队经理协作", exact: true })
       .getByText(/^当前调度：/)
       .waitFor({ timeout: 60000 });
     await page.evaluate(

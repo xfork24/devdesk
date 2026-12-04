@@ -1245,7 +1245,7 @@ fn unsealed_workspace_at_clock(case: PendingWorkspace, clock: &std::sync::atomic
                 "control_version":view["runtime"]["control_version"],
                 "input":"只将 tests/pending.mjs 声明为可执行接口，保留已写文件及原门禁"}),
         )];
-        command(&e,"orchestration.open",outer["id"].as_str(),json!({"role_ref":"software-development.role-project-manager:2","agent_ref":"software-development.agent-gpt-6-2-sol-project-manager:8"})).unwrap();
+        command(&e,"orchestration.open",outer["id"].as_str(),json!({"role_ref":"software-development.role-team-manager:2","agent_ref":"software-development.agent-gpt-6-2-sol-team-manager:10"})).unwrap();
         command(
             &e,
             "workflow.driver.select",
@@ -1404,7 +1404,7 @@ fn unsealed_workspace_at_clock(case: PendingWorkspace, clock: &std::sync::atomic
             "workflow.execution.reconcile".into(),
             json!({"instance_id":run["id"],"step":"writer","execution_id":timed_step["id"],"expected_revision":view["record"]["revision"],"expected_step_revision":waiting["step_revision"],"plan_revision_id":view["runtime"]["active_plan_revision_id"],"control_version":view["runtime"]["control_version"],"reason":"核对原始拒绝时间并恢复原执行，不申请 Human 判定"}),
         )];
-        command(&e,"orchestration.open",outer["id"].as_str(),json!({"role_ref":"software-development.role-project-manager:2","agent_ref":"software-development.agent-gpt-6-2-sol-project-manager:8"})).unwrap();
+        command(&e,"orchestration.open",outer["id"].as_str(),json!({"role_ref":"software-development.role-team-manager:2","agent_ref":"software-development.agent-gpt-6-2-sol-team-manager:10"})).unwrap();
         command(
             &e,
             "workflow.driver.select",
@@ -3923,7 +3923,7 @@ fn platform_material_forwarding_case(mode: &str) {
         ..Default::default()
     });
     e.harness = relay.clone();
-    command(&e,"orchestration.open",Some(root),json!({"role_ref":"software-development.role-project-manager:2","agent_ref":"software-development.agent-gpt-6-2-sol-project-manager:8"})).unwrap();
+    command(&e,"orchestration.open",Some(root),json!({"role_ref":"software-development.role-team-manager:2","agent_ref":"software-development.agent-gpt-6-2-sol-team-manager:10"})).unwrap();
     command(
         &e,
         "workflow.driver.select",
@@ -4191,7 +4191,7 @@ fn manager_input_decisions_are_current_and_only_exact_approved_content_can_be_re
             format!("人类决定：先修复环境再重跑，不放行失败结果。引用原报告：{value}");
         let mut arguments = json!({"instance_id":root,"plan_revision_id":view["runtime"]["active_plan_revision_id"],"expected_revision":view["record"]["revision"],"control_version":view["runtime"]["control_version"],"expected_step_revision":waiting["step_revision"],"execution_id":waiting["execution_id"],"step":"repair","input":approved_input});
         let pending = command(&e,"workflow.decision.request",Some(&root),json!({"operation":"workflow.step.input","reason":"请确认原样转交此报告","arguments":arguments,"interaction":{"title":"转交原失败报告","background":"步骤等待原报告","requested_action":"确认确切补充输入","completed_work":"已核对需转交的报告正文","review_summary":"本次只请求转交，未宣称验收通过","materials":[],"evidence":[{"instance_id":root,"execution_id":waiting["execution_id"],"label":"等待输入的执行","purpose":"核对确切问题和补充输入范围"}]}})).unwrap();
-        command(&e,"orchestration.open",Some(&root),json!({"role_ref":"software-development.role-project-manager:2","agent_ref":"software-development.agent-gpt-6-2-sol-project-manager:8"})).unwrap();
+        command(&e,"orchestration.open",Some(&root),json!({"role_ref":"software-development.role-team-manager:2","agent_ref":"software-development.agent-gpt-6-2-sol-team-manager:10"})).unwrap();
         let manager = e
             .query("query.orchestration", &json!({"root_instance_id":root}), 4)
             .unwrap();
@@ -7514,7 +7514,7 @@ fn manager_notice_requires_exhaustion_and_is_deduplicated() {
             ..Default::default()
         });
         e.harness = manager.clone();
-        command(&e,"orchestration.open",Some(id),json!({"role_ref":"software-development.role-project-manager:2","agent_ref":"software-development.agent-gpt-6-2-sol-project-manager:8"})).unwrap();
+        command(&e,"orchestration.open",Some(id),json!({"role_ref":"software-development.role-team-manager:2","agent_ref":"software-development.agent-gpt-6-2-sol-team-manager:10"})).unwrap();
         command(
             &e,
             "workflow.driver.select",
@@ -7577,7 +7577,7 @@ fn manager_review_can_recover_an_agents_unverified_human_input() {
     );
     drive(&e, 8);
     let root = run["id"].as_str().unwrap();
-    command(&e,"orchestration.open",Some(root),json!({"role_ref":"software-development.role-project-manager:2","agent_ref":"software-development.agent-gpt-6-2-sol-project-manager:8"})).unwrap();
+    command(&e,"orchestration.open",Some(root),json!({"role_ref":"software-development.role-team-manager:2","agent_ref":"software-development.agent-gpt-6-2-sol-team-manager:10"})).unwrap();
     command(
         &e,
         "workflow.driver.select",
@@ -7647,7 +7647,7 @@ fn manager_omission_reawakens_once_and_review_needs_rework_before_exception() {
     let (role, agent) = research_agent(&e);
     let run = rejection_plan(&e, &role, &agent, 1, false);
     let root = run["id"].as_str().unwrap();
-    command(&e,"orchestration.open",Some(root),json!({"role_ref":"software-development.role-project-manager:2","agent_ref":"software-development.agent-gpt-6-2-sol-project-manager:8"})).unwrap();
+    command(&e,"orchestration.open",Some(root),json!({"role_ref":"software-development.role-team-manager:2","agent_ref":"software-development.agent-gpt-6-2-sol-team-manager:10"})).unwrap();
     command(
         &e,
         "workflow.driver.select",
@@ -8347,8 +8347,8 @@ fn reconciliation_of_a_failed_agent_requires_proof_of_no_business_effect() {
 
 #[test]
 fn rust_hands_an_unknown_worker_failure_to_the_manager_before_human_escalation() {
-    const MANAGER_ROLE: &str = "software-development.role-project-manager:2";
-    const MANAGER_AGENT: &str = "software-development.agent-gpt-6-2-sol-project-manager:8";
+    const MANAGER_ROLE: &str = "software-development.role-team-manager:2";
+    const MANAGER_AGENT: &str = "software-development.agent-gpt-6-2-sol-team-manager:10";
     let dir = tempfile::tempdir().unwrap();
     let mut e = engine(dir.path());
     e.harness = Arc::new(RecordingAgent {
@@ -8712,8 +8712,8 @@ fn open_autonomous_manager(engine: &mut Engine, root_id: &str) -> (String, Arc<R
         "orchestration.open",
         Some(root_id),
         json!({
-            "role_ref": "software-development.role-project-manager:2",
-            "agent_ref": default_configured_agent_id("project-manager")
+            "role_ref": "software-development.role-team-manager:2",
+            "agent_ref": default_configured_agent_id("team-manager")
         }),
     )
     .unwrap();
@@ -9234,20 +9234,20 @@ fn actual_defaults_compile_the_streamlined_suite_and_freeze_project_tests() {
     let defaults = e.configuration_defaults(None).unwrap();
     assert_eq!(
         defaults["workflow_ref"],
-        "software-development.workflow-feature-development:10"
+        "software-development.workflow-feature-development:13"
     );
     assert_eq!(
         defaults["task_workflow_ref"],
-        "software-development.workflow-task-development:8"
+        "software-development.workflow-task-development:10"
     );
     assert_eq!(
         defaults["standard_ref"],
-        "software-development.standard-engineering-delivery:10"
+        "software-development.standard-engineering-delivery:13"
     );
     let state = e.store.snapshot().unwrap();
     let bindings = serde_json::from_value(defaults["role_agent_bindings"].clone()).unwrap();
     for (reference, count) in [
-        (&defaults["workflow_ref"], 19),
+        (&defaults["workflow_ref"], 20),
         (&defaults["task_workflow_ref"], 14),
     ] {
         let plan = e
@@ -9260,12 +9260,22 @@ fn actual_defaults_compile_the_streamlined_suite_and_freeze_project_tests() {
             .unwrap();
         assert_eq!(
             plan.document.orchestrator_role_ref.as_deref(),
-            Some("software-development.role-project-manager:2")
+            Some("software-development.role-team-manager:2")
         );
         assert_eq!(plan.document.stages.len(), 5);
         assert_eq!(plan.document.steps.len(), count);
         assert!(!plan.document.operation_evidence.is_empty());
         if reference == &defaults["workflow_ref"] {
+            let product_acceptance = plan
+                .document
+                .steps
+                .iter()
+                .find(|step| step.key == "product_acceptance")
+                .unwrap();
+            assert_eq!(
+                plan.document.role(product_acceptance),
+                Some("software-development.role-product-project-manager:1")
+            );
             let design_review = plan
                 .document
                 .steps
@@ -9295,7 +9305,7 @@ fn actual_defaults_compile_the_streamlined_suite_and_freeze_project_tests() {
                     .steps
                     .iter()
                     .any(|step| plan.document.role(step)
-                        == Some("software-development.role-project-manager:2"))
+                        == Some("software-development.role-team-manager:2"))
             );
             let review = plan
                 .document
@@ -9325,6 +9335,11 @@ fn actual_defaults_compile_the_streamlined_suite_and_freeze_project_tests() {
             assert!(!plan.document.steps.iter().any(|s| s.key == removed));
         }
         for step in &plan.document.steps {
+            assert!(
+                plan.document.responsible_role(step).is_some(),
+                "{}",
+                step.key
+            );
             for skill in &step.required_skill_refs {
                 assert_eq!(state.configuration(skill).unwrap().r#type, "skill");
             }
@@ -9409,7 +9424,7 @@ fn actual_defaults_compile_the_streamlined_suite_and_freeze_project_tests() {
         .unwrap();
     assert!(
         matches!(&tasks.executor,StepExecutor::Workflow{workflow_ref,foreach:Some(collection),..}
-        if workflow_ref=="software-development.workflow-task-development:8" && collection.max_concurrency==4)
+        if workflow_ref=="software-development.workflow-task-development:10" && collection.max_concurrency==4)
     );
     assert_eq!(
         tasks.inputs.get("requirements"),
@@ -9658,6 +9673,7 @@ fn stale_target_refresh_preserves_source_evidence_and_has_a_durable_source_budge
             "target",
             "publication",
             "merge_regression",
+            "product_acceptance",
             "approval",
             "merge",
         ] {
@@ -10361,7 +10377,7 @@ fn human_source_publication_rework_preserves_prior_results_and_the_frozen_commit
                 "plan_revision_id":view["runtime"]["active_plan_revision_id"],"control_version":view["runtime"]["control_version"]}),
         )];
         if attempt == 0 {
-            command(&e, "orchestration.open", Some(&root), json!({"role_ref":"software-development.role-project-manager:2","agent_ref":"software-development.agent-gpt-6-2-sol-project-manager:8"})).unwrap();
+            command(&e, "orchestration.open", Some(&root), json!({"role_ref":"software-development.role-team-manager:2","agent_ref":"software-development.agent-gpt-6-2-sol-team-manager:10"})).unwrap();
             command(
                 &e,
                 "workflow.driver.select",
@@ -11692,7 +11708,7 @@ fn human_instructed_manager_can_rework_after_automatic_budget_exhausted() {
         "reason": "经理按要求执行返工"
     });
 
-    // 1. Open Project Manager controller in autonomous mode (no user message in turn 1).
+    // 1. Open Team Manager controller in autonomous mode (no user message in turn 1).
     let manager_harness = Arc::new(RecordingAgent {
         native_steps: Mutex::new(vec![("workflow.step.rework".into(), rework_args.clone())]),
         ..Default::default()
@@ -11703,8 +11719,8 @@ fn human_instructed_manager_can_rework_after_automatic_budget_exhausted() {
         "orchestration.open",
         Some(&root),
         json!({
-            "role_ref": "software-development.role-project-manager:2",
-            "agent_ref": default_configured_agent_id("project-manager")
+            "role_ref": "software-development.role-team-manager:2",
+            "agent_ref": default_configured_agent_id("team-manager")
         }),
     )
     .unwrap();
@@ -11739,7 +11755,7 @@ fn human_instructed_manager_can_rework_after_automatic_budget_exhausted() {
         );
     }
 
-    // 2. Human sends explicit instruction to Project Manager via orchestration.input.
+    // 2. Human sends explicit instruction to Team Manager via orchestration.input.
     manager_harness
         .native_steps
         .lock()
@@ -11878,8 +11894,8 @@ fn human_driven_technical_retry_bypasses_automatic_retry_budget() {
         "orchestration.open",
         Some(&root),
         json!({
-            "role_ref": "software-development.role-project-manager:2",
-            "agent_ref": default_configured_agent_id("project-manager")
+            "role_ref": "software-development.role-team-manager:2",
+            "agent_ref": default_configured_agent_id("team-manager")
         }),
     )
     .unwrap();

@@ -8,7 +8,12 @@ import { MarkdownPreview } from "@devdesk/web-kit";
 import { RawJsonLink, ReadState } from "@devdesk/web-kit";
 import { useReading, navigateReading, executionUrl } from "@devdesk/web-kit";
 import { WorkflowReferences } from "@devdesk/web-kit";
-import { materialTitle } from "@devdesk/web-kit";
+import {
+  materialTitle,
+  ReadingLink,
+  workflowMaterialTitle,
+  workflowReceiptSummary,
+} from "@devdesk/web-kit";
 import { readingTime } from "./workflow-record-data";
 
 function MaterialReader({
@@ -52,12 +57,7 @@ function MaterialReader({
         state.value && (
           <>
             <h3>
-              {displayText(
-                materialTitle(
-                  state.value.record.delivery_name,
-                  state.value.record.step_name,
-                ),
-              )}
+              {displayText(workflowMaterialTitle(state.value.record, ownerId))}
             </h3>
             <p className="muted">
               {displayText(state.value.record.owner_title)} ·{" "}
@@ -65,6 +65,42 @@ function MaterialReader({
               {displayText(state.value.record.round)} 轮 ·{" "}
               {displayText(state.value.record.status)}
             </p>
+            {workflowReceiptSummary(state.value.record.outcome) && (
+              <p>
+                {displayText(
+                  workflowReceiptSummary(state.value.record.outcome),
+                )}
+              </p>
+            )}
+            {state.value.record.outcome?.base_revision &&
+              state.value.record.outcome?.revision && (
+                <p className="muted">
+                  比较版本{" "}
+                  {displayText(
+                    state.value.record.outcome.base_revision.slice(0, 8),
+                  )}{" "}
+                  →{" "}
+                  {displayText(state.value.record.outcome.revision.slice(0, 8))}
+                </p>
+              )}
+            {state.value.record.input_materials?.length > 0 && (
+              <details>
+                <summary>本次使用的材料</summary>
+                <ul>
+                  {state.value.record.input_materials.map((source: Row) => (
+                    <li key={source.port}>
+                      <ReadingLink
+                        detail="documents"
+                        {...{ projectId, ownerId }}
+                        target={{ output_id: source.id }}
+                      >
+                        {displayText(source.name || source.port)}
+                      </ReadingLink>
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            )}
             {state.value.record.historical && (
               <p className="muted">历史执行产物 · 保留产生时的来源与规范</p>
             )}
@@ -219,9 +255,7 @@ export function WorkflowMaterials({
                       aria-current={selected === item.id}
                       onClick={() => select(item.id)}
                     >
-                      {displayText(
-                        materialTitle(item.delivery_name, item.step_name),
-                      )}
+                      {displayText(workflowMaterialTitle(item, ownerId))}
                       <small>
                         {displayText(
                           [

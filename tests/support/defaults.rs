@@ -6,7 +6,7 @@ pub const DEFAULT_HARNESS_ID: &str = "builtin-harness-codex-managed:2";
 
 pub const DEFAULT_SANDBOX_ID: &str = "builtin-sandbox-docker:2";
 
-pub const DEFAULT_STANDARD_ID: &str = "software-development.standard-engineering-delivery:10";
+pub const DEFAULT_STANDARD_ID: &str = "software-development.standard-engineering-delivery:13";
 
 pub const DEFAULT_DSH_NATIVE_TOOL_ID: &str = "builtin-tool-dsh-native:2";
 

@@ -7,6 +7,7 @@ import {
   RawJsonLink,
   ReadableValue,
   ReadState,
+  workflowReceiptSummary,
 } from "@devdesk/web-kit";
 import { useReading, navigateReading, executionUrl } from "@devdesk/web-kit";
 import { WorkflowReferences } from "@devdesk/web-kit";
@@ -78,8 +79,19 @@ function ExecutionReader({
                 .join(" · "),
             )}
           </p>
-          <p>执行者/方式：{displayText(record.actor.name)}</p>
+          {(record.responsible_role?.name || record.actor.role_name) && (
+            <p>
+              责任角色 ·{" "}
+              {displayText(
+                record.responsible_role?.name || record.actor.role_name,
+              )}
+            </p>
+          )}
+          <p>实际执行 · {displayText(record.actor.name)}</p>
           <p>状态：{displayText(labels[record.status] || record.status)}</p>
+          {workflowReceiptSummary(record.outcome) && (
+            <p>结果 · {displayText(workflowReceiptSummary(record.outcome))}</p>
+          )}
           <ReadableValue value={record.reason || "未记录额外说明"} />
           <p className="muted">
             开始 {readingTime(record.started)} · 结束{" "}

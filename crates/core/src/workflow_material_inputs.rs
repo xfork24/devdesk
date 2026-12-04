@@ -84,7 +84,7 @@ impl Engine {
             ..
         } = &actor
         else {
-            return Err(err("blocked", "原请求不来自项目经理"));
+            return Err(err("blocked", "原请求不来自团队经理"));
         };
         let authority = one(self.store.as_ref(), "controller_authority", controller_id)?;
         require(

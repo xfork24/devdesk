@@ -377,11 +377,11 @@ def run(origin, action, args):
         path, revision = args
         defaults = active["defaults"]
         assert {defaults["workflow_ref"], defaults["task_workflow_ref"]} <= set(active["agent_workflows"])
-        assert defaults["standard_ref"] == "software-development.standard-engineering-delivery:10"
+        assert defaults["standard_ref"] == "software-development.standard-engineering-delivery:12"
         feature = defaults["workflow_ref"]
         task = defaults["task_workflow_ref"]
-        assert feature == "software-development.workflow-feature-development:10"
-        assert task == "software-development.workflow-task-development:8"
+        assert feature == "software-development.workflow-feature-development:12"
+        assert task == "software-development.workflow-task-development:10"
         assert [row["id"] for row in active["sources"] if row["type"] == "standard"] == [defaults["standard_ref"]]
         for row in active["sources"]:
             if row["id"] in (defaults["workflow_ref"], defaults["task_workflow_ref"]):

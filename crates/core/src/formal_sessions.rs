@@ -639,7 +639,7 @@ impl Engine {
                 "controller_session",
                 id.clone(),
                 scope.clone(),
-                "项目经理会话".into(),
+                "团队经理会话".into(),
                 1,
                 None,
                 json!({"controller_id":prepared.source["controller_id"],"epoch":prepared.source["epoch"],"work_owner":work_owner}),

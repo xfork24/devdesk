@@ -462,8 +462,8 @@ test("各原生工具组显示真实 Capability 和项目 Workflow 引用", asyn
       orchestration: { mode: "agent" },
       role_agent_bindings: {
         ...defaults.role_agent_bindings,
-        "software-development.role-project-manager:2":
-          "software-development.agent-project-manager-mcode-minimax-m3:3",
+        "software-development.role-team-manager:2":
+          "software-development.agent-team-manager-mcode-minimax-m3:4",
         "software-development.role-reviewer:2":
           "software-development.agent-reviewer-pi-glm-5-3-flash:3",
       },
@@ -654,11 +654,11 @@ test("Workflow 通用步骤保存发布并恢复草稿，执行确认绑定确�
   await editor.getByLabel("流程名称", { exact: true }).fill(name);
   const orchestrator = editor.getByLabel("编排角色", { exact: true });
   await orchestrator.selectOption(
-    "software-development.role-project-manager:2",
+    "software-development.role-team-manager:2",
   );
   await expect(
     orchestrator.locator("option[value]:not([value=''])"),
-  ).toHaveText([/Project Manager/]);
+  ).toHaveText([/Team Manager/]);
   await editor.getByRole("button", { name: "添加步骤", exact: true }).click();
   await editor.getByLabel("步骤名称", { exact: true }).fill("确认调查范围");
   await editor.getByLabel("执行方式", { exact: true }).selectOption("control");
@@ -690,7 +690,7 @@ test("Workflow 通用步骤保存发布并恢复草稿，执行确认绑定确�
   );
   expect(workflow.data.schema_version).toBe(6);
   expect(workflow.data.orchestrator_role_ref).toBe(
-    "software-development.role-project-manager:2",
+    "software-development.role-team-manager:2",
   );
   expect(workflow.data.steps[0].executor.type).toBe("control");
   const project = await rpc(page, "project.create", {

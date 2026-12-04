@@ -860,7 +860,7 @@ export function WorkflowManager({
                     <details>
                       <summary>评审拒绝与返工策略</summary>
                       <p>
-                        项目经理在允许的方式内自主决策。最大返工次数不包含首次执行；0
+                        团队经理在允许的方式内自主决策。最大返工次数不包含首次执行；0
                         表示禁止自动返工。共享策略的评审和三种方式共用额度。
                       </p>
                       {Object.entries(document.rework_policies || {}).map(

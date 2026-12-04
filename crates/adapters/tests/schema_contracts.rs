@@ -635,7 +635,7 @@ fn configuration_schemas_cover_stage_intent_capability_and_standard_snapshot() {
     for role in [
         "analyst",
         "architect",
-        "project-manager",
+        "team-manager",
         "developer",
         "tester",
         "reviewer",

@@ -160,7 +160,7 @@ export function ManagerInteraction({
           <ManagerMarkdown
             text={
               interaction.requested_action ||
-              "请等待项目经理补齐本次说明和材料。"
+              "请等待团队经理补齐本次说明和材料。"
             }
           />
           <h5>相关材料</h5>
@@ -227,7 +227,7 @@ export function ManagerInteraction({
               本次事项暂无已封存材料，具体原因见经理说明。
             </p>
           )}
-          <h5>项目经理已做的工作</h5>
+          <h5>团队经理已做的工作</h5>
           <ManagerMarkdown text={interaction.completed_work || "尚未记录"} />
           <h5>初审与验证结果</h5>
           <ManagerMarkdown text={interaction.review_summary || "尚未记录"} />
@@ -239,7 +239,7 @@ export function ManagerInteraction({
           )}
           {!!interaction.recommendation && (
             <>
-              <h5>项目经理建议</h5>
+              <h5>团队经理建议</h5>
               <ManagerMarkdown text={interaction.recommendation} />
             </>
           )}
@@ -345,14 +345,14 @@ export function ManagerInteraction({
           )}
           {status === "stale" && (
             <p role="status">
-              本次材料或计划已变化，请等待项目经理准备新的确认事项。
+              本次材料或计划已变化，请等待团队经理准备新的确认事项。
             </p>
           )}
           {status === "approved" && (
-            <p role="status">你已确认本轮事项，项目经理将依据决定继续处理。</p>
+            <p role="status">你已确认本轮事项，团队经理将依据决定继续处理。</p>
           )}
           {status === "rejected" && (
-            <p role="status">你已退回本轮事项，项目经理将依据意见继续处理。</p>
+            <p role="status">你已退回本轮事项，团队经理将依据意见继续处理。</p>
           )}
         </div>
       </ManagerDisclosure>

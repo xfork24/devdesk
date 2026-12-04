@@ -475,7 +475,7 @@ fn non_manager_agents_cannot_open_project_management_controllers() {
             )
             .unwrap_err();
         assert!(
-            error.message.contains("只有项目经理角色"),
+            error.message.contains("只有团队经理角色"),
             "{method}: {error}"
         );
     }
@@ -490,7 +490,7 @@ fn non_manager_agents_cannot_open_project_management_controllers() {
             },
         )
         .unwrap_err();
-    assert!(error.message.contains("只有项目经理角色"), "{error}");
+    assert!(error.message.contains("只有团队经理角色"), "{error}");
     assert!(
         !e.store
             .snapshot()
@@ -502,7 +502,7 @@ fn non_manager_agents_cannot_open_project_management_controllers() {
     let manager = cmd(&e, "manager.open", Some(&project), json!({}));
     assert_eq!(
         manager["controller"]["role_ref"],
-        "software-development.role-project-manager:2"
+        "software-development.role-team-manager:2"
     );
 }
 
@@ -513,7 +513,7 @@ fn native_manager_read_tools_finish_with_durable_receipts() {
     h.actions.lock().unwrap().extend([
         (
             "configuration.read".into(),
-            json!({"id":"software-development.role-project-manager:2","pointer":"/data"}),
+            json!({"id":"software-development.role-team-manager:2","pointer":"/data"}),
         ),
         ("project.overview".into(), json!({})),
     ]);
@@ -1119,5 +1119,5 @@ fn a_workflow_declared_role_owns_its_controller_but_not_the_manager_workspace() 
             },
         )
         .unwrap_err();
-    assert!(error.message.contains("只有项目经理角色"), "{error}");
+    assert!(error.message.contains("只有团队经理角色"), "{error}");
 }

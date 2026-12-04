@@ -438,6 +438,7 @@ fn status(
     let mut step_revisions = BTreeMap::new();
     for (body, version) in raw {
         let mut step: Value = serde_json::from_str(&body).map_err(storage)?;
+        step["outcome"] = workflow_readers::execution_outcome(conn, project, &step)?;
         if step["reason"]
             .as_str()
             .is_some_and(source_views::is_encoded_text)
@@ -504,6 +505,16 @@ fn status(
                 || (e["node_id"].as_str().is_none_or(str::is_empty) && e["step"] == s.key)
         })
     });
+    for execution in &mut steps {
+        if let Some(step) = document
+            .steps
+            .iter()
+            .find(|step| execution["node_id"] == step.node_id || execution["step"] == step.key)
+        {
+            execution["responsible_role"] =
+                workflow_readers::responsible_role(catalog, document.responsible_role(step));
+        }
+    }
     let plan_document = json!(document);
     row.data["plan"] = json!({"document":plan_document});
     row.data["steps"] = json!(steps);

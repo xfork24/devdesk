@@ -69,7 +69,7 @@ pub(crate) fn controller_definition(
     let role = if declared_role.is_some() {
         crate::configuration::declared_workflow_role(catalog, role, &Scope::project(project))?
     } else {
-        crate::configuration::project_manager_role(catalog, role)?
+        crate::configuration::team_manager_role(catalog, role)?
     };
     let agent = p["agent_ref"]
         .as_str()

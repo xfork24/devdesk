@@ -416,7 +416,7 @@ impl Engine {
                     let resources = root.step(self, &text(arguments, "execution_id")?)?;
                     require(
                         self.test_recovery(&mut commit, &resources)?.is_none(),
-                        "此独立测试失败应由项目经理恢复",
+                        "此独立测试失败应由团队经理恢复",
                     )?;
                     request["approval_basis"] =
                         self.native_approval_basis(&mut commit, &resources)?;
@@ -840,7 +840,7 @@ impl Engine {
         let valid = step.completion.evaluate(facts);
         require(
             valid || self.test_recovery(commit, resources)?.is_none(),
-            "此独立测试失败需要项目经理恢复，不能作为审批通过",
+            "此独立测试失败需要团队经理恢复，不能作为审批通过",
         )?;
         if manual || !valid {
             text(payload, "reason")?;
@@ -879,7 +879,7 @@ impl Engine {
                     .value
                     .as_ref()
                     .is_none_or(|row| row["data"]["mode"] != "agent"),
-                "Agent 流程的人工决定只能确认；结果必须由项目经理接纳",
+                "Agent 流程的人工决定只能确认；结果必须由团队经理接纳",
             )?;
             require(
                 !commit.execution_active(resources)?,

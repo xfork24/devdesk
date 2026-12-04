@@ -7,6 +7,7 @@ import { useRuntimeRefresh } from "./useRuntimeRefresh";
 type Counts = {
   total: number;
   completed: number;
+  skipped?: number;
   running: number;
   waiting: number;
   failed: number;
@@ -23,7 +24,7 @@ function stageStatus(counts: Counts) {
   if (counts.failed) return { key: "failed", label: "需要处理" };
   if (counts.running) return { key: "running", label: "执行中" };
   if (counts.waiting) return { key: "waiting_input", label: "等待处理" };
-  if (counts.total && counts.completed === counts.total)
+  if (counts.total && counts.completed + (counts.skipped || 0) === counts.total)
     return { key: "completed", label: "已完成" };
   return { key: "queued", label: "等待前置" };
 }
@@ -70,7 +71,7 @@ export function WorkflowStageProgress({
     <section className="workflow-progress-summary" aria-label="阶段进度">
       <p role="status">
         {current
-          ? `${current.counts.completed} / ${current.counts.total} 步骤已完成`
+          ? `${current.counts.completed} / ${current.counts.total} 步骤已完成${current.counts.skipped ? ` · 跳过 ${current.counts.skipped}` : ""}`
           : "正在读取阶段进度…"}
       </p>
       <ol className="workflow-progress-stages" aria-label="执行阶段进度">
@@ -88,6 +89,9 @@ export function WorkflowStageProgress({
                 <strong>{stage.name}</strong>
                 <span>
                   {stage.counts.completed} / {stage.counts.total} {status.label}
+                  {stage.counts.skipped
+                    ? ` · 跳过 ${stage.counts.skipped}`
+                    : ""}
                 </span>
               </button>
               {index < current.stages.length - 1 && (

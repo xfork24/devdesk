@@ -556,7 +556,7 @@ pub fn task_input(
     }
     if execution.runtime_context["review_human_input"] == true {
         input["input_review_instructions"] = json!(
-            "Before requesting human input, inspect the available evidence and distinguish a missing platform artifact from a fact only a human can supply. Include the exact missing fact and why existing sources cannot provide it. A project manager will verify it before asking the human. If you receive technical guidance, follow it within the existing frozen scope."
+            "Before requesting human input, inspect the available evidence and distinguish a missing platform artifact from a fact only a human can supply. Include the exact missing fact and why existing sources cannot provide it. A Team Manager will verify it before asking the human. If you receive technical guidance, follow it within the existing frozen scope."
         );
     }
     if execution.runtime_context["technical_recovery"] == true {

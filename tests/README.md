@@ -160,7 +160,7 @@ python3 tests/entrypoints/harness_g0.py --provider opencode \
 
 Linux 宿主需用 `--listen` 指向本地 Docker 网桥地址。mcode 可以在两次运行中分别验证项目配置发现和 `--mask-project-config` 下的只读覆盖。ZCode 的 `--zcode-account-probe` 在断网容器中验证账号请求关联、宿主拒绝供给的终态，以及夹具认证能进入模型请求阶段。
 
-`tests/live/probe_harness_orchestration.py` 使用实际 Codex 项目经理和业务 Agent，验证运行时绕过、实际平台调用及暂停重启后的后继 Session。`probe_streamlined_workflow.py` 使用独立数据集、专用 GitHub 仓库与真实 Codex、Docker、Git 执行默认 Feature/Task；人工确认精确绑定当前材料，不覆盖拒绝。二者必须显式提供二进制与认证源；临时复制凭据在退出时清理。
+`tests/live/probe_harness_orchestration.py` 使用实际 Codex 团队经理和业务 Agent，验证运行时绕过、实际平台调用及暂停重启后的后继 Session。`probe_streamlined_workflow.py` 使用独立数据集、专用 GitHub 仓库与真实 Codex、Docker、Git 执行默认 Feature/Task；人工确认精确绑定当前材料，不覆盖拒绝。二者必须显式提供二进制与认证源；临时复制凭据在退出时清理。
 
 `tests/live/probe_mixed_harness_workflow.py` 为六个通用岗位中的五个配置测试专用 Agent，在独立验收 ZIP 中验证五种 Harness 的调度、冻结模型、产物及 Codex 调度回执。提供 MiniMax Key、签名 Host、真实 Codex 认证源、软件开发 ZIP 和新证据目录。`--feature-entry` 使用标准出厂 Agent 验证 Feature 启动至第一个人工门禁。
 
@@ -176,9 +176,9 @@ Workflow 执行性能的显式组件入口为 `crates/adapters/tests/workflow_pe
 
 `python3 tests/entrypoints/host_launcher.py` 在 macOS 以一次性 worker 验证独立进程组、SIGTERM/SIGHUP 转发、退出日志、子进程清理，以及同一数据目录的固定运行路径和并行启动互斥。其他系统显式跳过。测试替换签名验证，子进程和信号使用生产启动器。
 
-## 项目经理自主 Feature 验收
+## 团队经理自主 Feature 验收
 
-默认工程探针以 start_workflow=false 保存草稿，再通过一次 workflow.start 启动 agent 根驱动。新场景不注入 business_facts、不发送编排指导。人类审批必须由经理先发起并准备材料，操作者在项目经理页面作出决定；探针只观察。严格 unattended 仍单独表示不能出现任何人类决定，不能通过删除默认确认点获得该成绩。
+默认工程探针以 start_workflow=false 保存草稿，再通过一次 workflow.start 启动 agent 根驱动。新场景不注入 business_facts、不发送编排指导。人类审批必须由经理先发起并准备材料，操作者在团队经理页面作出决定；探针只观察。严格 unattended 仍单独表示不能出现任何人类决定，不能通过删除默认确认点获得该成绩。
 
 完成后 engineering_evidence 调用 autonomous_orchestration，审计原生 Turn 输入、Controller/Segment 来源、零补充指导、原始人类决定、计划和全部工程证据。其负向回归为 python3 -m unittest discover -s tests/live -p 'test_autonomous_orchestration.py'。真实页面的只读验证入口为 node tests/live/verify_manager_page.mjs /证据目录/human-request-ID.json，检查本轮材料、上下文、执行记录的真实导航及桌面/窄屏截图；不提交人类决定。
 

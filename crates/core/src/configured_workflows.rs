@@ -24,6 +24,39 @@ pub struct ConfiguredWorkflowPlan {
     pub specification_view: Vec<Value>,
 }
 
+impl ConfiguredWorkflowPlan {
+    pub(crate) fn can_refresh_delivery_step(&self, step: &StepDefinition) -> bool {
+        match &step.executor {
+            StepExecutor::Agent { .. } => {
+                let candidate = self.document.delivery_evidence_step("candidate_regression");
+                let key = format!("{}:{}", self.workflow_revision_id, step.key);
+                self.document.delivery_evidence_step("candidate_advisory")
+                    == Some(step.key.as_str())
+                    && step.confirmation == ConfirmationPolicy::Automatic
+                    && step.access.workspace_input.is_none()
+                    && step.access.writable_paths.is_empty()
+                    && self.permission_locks.get(&key).is_some_and(|lock| {
+                        lock.sandbox.profile.policy.filesystem == FilesystemPermission::ReadOnly
+                    })
+                    && step.access.tool_refs.iter().all(|id| {
+                        self.definitions.get(id).is_some_and(|tool| {
+                            tool.r#type == "tool"
+                                && (tool.data["implementation"] == "harness.native"
+                                    || (tool.data["implementation"] == "platform"
+                                        && tool.data["qualified_name"] == "workflow.outputs.read"))
+                        })
+                    })
+                    && step.inputs.values().any(|binding| {
+                        matches!(binding, InputBinding::Source { source }
+                            if candidate == Some(source.step.as_str()))
+                    })
+            }
+            StepExecutor::Workflow { .. } => false,
+            _ => true,
+        }
+    }
+}
+
 impl Engine {
     pub fn discover_project_tests(&self) -> Result<VerificationDiscovery> {
         let project = self.store.project_metadata()?;
@@ -252,7 +285,7 @@ impl Engine {
                     Value::as_str,
                 );
                 if let Some(role) = legacy_role {
-                    crate::configuration::project_manager_role(state, role)?;
+                    crate::configuration::team_manager_role(state, role)?;
                 }
                 let orchestration = p
                     .get("orchestration")
@@ -804,6 +837,10 @@ pub fn compile_workflow_sources(
                 }
             }
             let location = format!("{path}/{}", step.key);
+            if let Some(role) = &step.responsible_role_ref {
+                let record = crate::configuration::declared_workflow_role(state, role, scope)?;
+                plan.definitions.insert(record.id.clone(), record.clone());
+            }
             if let Some(role) = doc.role(step) {
                 let record = crate::configuration::role_record(state, role)?;
                 require(

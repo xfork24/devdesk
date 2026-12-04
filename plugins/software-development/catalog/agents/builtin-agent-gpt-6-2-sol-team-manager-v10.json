@@ -1,0 +1,10 @@
+{
+  "type": "agent",
+  "identity": "software-development.agent-gpt-6-2-sol-team-manager",
+  "revision": 10,
+  "name": "Team Manager · Codex · GPT-6.2 Sol High",
+  "scope": "global",
+  "role_ref": "software-development.role-team-manager:2",
+  "capability_ref": "software-development.capability-team-manager-gpt-6-2-sol-codex:7",
+  "data": {}
+}

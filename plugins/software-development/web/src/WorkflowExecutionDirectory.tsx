@@ -55,8 +55,11 @@ function rolesForExecutions(records: Row[]) {
   >();
   for (const record of records) {
     const actor = record.actor;
-    const role = actor?.role_id || actor?.role_ref;
-    const agent = actor?.kind ? actor.kind === "agent" : Boolean(role);
+    const responsible = record.responsible_role;
+    const role = responsible?.id || actor?.role_id || actor?.role_ref;
+    const agent =
+      Boolean(responsible?.id) ||
+      (actor?.kind ? actor.kind === "agent" : Boolean(role));
     const agentGroup =
       role ||
       actor?.agent_revision_id ||
@@ -67,7 +70,7 @@ function rolesForExecutions(records: Row[]) {
     if (group) group.records.push(record);
     else {
       groups.set(key, {
-        name: actor?.role_name || actor?.name || "Agent",
+        name: responsible?.name || actor?.role_name || actor?.name || "Agent",
         agent,
         records: [record],
       });

@@ -22,7 +22,7 @@ try {
   if (!call.method.startsWith('query.') && call.method !== 'runtime.preparation_status') controls.push(call);
  });
  await page.goto(url);
- const card=page.getByRole('region',{name:'项目经理协作',exact:true}).getByRole('article',{name:packet.title,exact:true}).first();
+ const card=page.getByRole('region',{name:'团队经理协作',exact:true}).getByRole('article',{name:packet.title,exact:true}).first();
  await expect(card).toBeVisible();
  await card.getByLabel('意见或修改要求').fill(opinion);
  await card.screenshot({path:join(dirname(file),request.id+'-before-signature.png')});

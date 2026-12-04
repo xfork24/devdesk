@@ -1,4 +1,4 @@
-import { WorkflowProjectManager } from "./WorkflowProjectManager";
+import { WorkflowTeamManager } from "./WorkflowTeamManager";
 import { ReadState, WorkflowInstanceView, useReading } from "@devdesk/web-kit";
 import { type Request, Row } from "@devdesk/web-sdk";
 
@@ -98,7 +98,7 @@ export function WorkflowScope({
       <ReadState {...state} />
       {[...roots.values()].map((record) =>
         view === "manager" ? (
-          <WorkflowProjectManager
+          <WorkflowTeamManager
             key={record.id}
             {...{ request, record, projectId, ownerId, refresh }}
             unstartedTasks={tasks.filter(

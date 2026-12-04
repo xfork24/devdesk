@@ -152,7 +152,7 @@ for (const nested of [false, true]) {
       await expect(card).toBeVisible();
       const featureFrame = page.locator(".manager-workflow-summary");
       await expect(
-        featureFrame.getByRole("region", { name: "项目经理协作", exact: true }),
+        featureFrame.getByRole("region", { name: "团队经理协作", exact: true }),
       ).toBeVisible();
       await expect(
         featureFrame.locator(".sd-manager-collaboration.panel"),
@@ -172,7 +172,7 @@ for (const nested of [false, true]) {
       if (nested) {
         await expect(
           featureFrame
-            .getByRole("region", { name: "项目经理协作", exact: true })
+            .getByRole("region", { name: "团队经理协作", exact: true })
             .getByRole("article", { name: "确认需求", exact: true }),
         ).toHaveCount(0);
         await expect(
@@ -197,18 +197,18 @@ for (const nested of [false, true]) {
       }
       await expect(
         featureFrame
-          .getByRole("region", { name: "项目经理协作", exact: true })
-          .getByLabel("回复项目经理", { exact: true }),
+          .getByRole("region", { name: "团队经理协作", exact: true })
+          .getByLabel("回复团队经理", { exact: true }),
       ).toBeVisible();
       if (nested)
         await expect(
           page
             .locator(".sd-manager-child-flow")
-            .getByRole("region", { name: "项目经理协作", exact: true })
-            .getByLabel("回复项目经理", { exact: true }),
+            .getByRole("region", { name: "团队经理协作", exact: true })
+            .getByLabel("回复团队经理", { exact: true }),
         ).toBeVisible();
       await expect(
-        page.getByLabel("回复项目经理", { exact: true }),
+        page.getByLabel("回复团队经理", { exact: true }),
       ).toHaveCount(nested ? 2 : 1);
       await card
         .getByRole("button", { name: "确认：确认需求", exact: true })

@@ -424,6 +424,7 @@ pub struct WorkflowChildSlots {
 pub struct WorkflowStepCounts {
     pub total: u64,
     pub completed: u64,
+    pub skipped: u64,
     pub running: u64,
     pub waiting: u64,
     pub failed: u64,

@@ -112,7 +112,7 @@ test("通用工作流按阶段排列，真实子流程内联展开且折叠可�
   await page.goto(`/?tab=execution&detail=overview&project_id=${project.id}`);
   await expect(
     page.getByRole("tablist", { name: "执行详情" }).getByRole("tab"),
-  ).toHaveText(["项目经理", "工作流程", "材料", "执行记录"]);
+  ).toHaveText(["团队经理", "工作流程", "材料", "执行记录"]);
   const runtime = page.getByRole("region", { name: "当前工作流", exact: true });
   const progress = runtime.getByRole("list", { name: "执行阶段进度" });
   await expect(progress.getByRole("listitem")).toHaveCount(2);
@@ -127,7 +127,7 @@ test("通用工作流按阶段排列，真实子流程内联展开且折叠可�
     page.getByRole("button", { name: /(?:展开|收起)步骤与操作/ }),
   ).toHaveCount(0);
   await expect(runtime.locator(".sd-work-standard")).toHaveCount(0);
-  await expect(page.getByRole("region", { name: "项目经理协作" })).toHaveCount(
+  await expect(page.getByRole("region", { name: "团队经理协作" })).toHaveCount(
     0,
   );
   // 执行阶段默认展开，步骤详情与子流程按需展开。
@@ -166,13 +166,13 @@ test("通用工作流按阶段排列，真实子流程内联展开且折叠可�
     page.getByRole("button", { name: /检查原始材料/ }),
   ).toBeVisible();
   await expect(childRegion.locator(".sd-work-standard")).toHaveCount(0);
-  await page.getByRole("tab", { name: "项目经理", exact: true }).click();
-  const manager = page.getByRole("region", { name: "项目经理", exact: true });
+  await page.getByRole("tab", { name: "团队经理", exact: true }).click();
+  const manager = page.getByRole("region", { name: "团队经理", exact: true });
   await expect(
     manager.locator(".sd-manager-standard > .sd-work-standard"),
   ).toBeVisible();
   await expect(
-    manager.getByRole("region", { name: "项目经理协作" }),
+    manager.getByRole("region", { name: "团队经理协作" }),
   ).toBeVisible();
   await expect(page.locator(".workflow-stage-row")).toHaveCount(0);
   const childManager = page.locator(".sd-manager-child-flow");
@@ -181,7 +181,7 @@ test("通用工作流按阶段排列，真实子流程内联展开且折叠可�
   ).toBeVisible();
   await expect(childManager.locator(":scope > summary")).toHaveCount(0);
   await expect(
-    childManager.getByRole("region", { name: "项目经理协作", exact: true }),
+    childManager.getByRole("region", { name: "团队经理协作", exact: true }),
   ).toBeVisible();
   await page.getByRole("tab", { name: "工作流程", exact: true }).click();
   await expect(
@@ -278,11 +278,11 @@ test("直接调整运行计划、复用成果、绕过与移动端刷新", async
   await page.goto(`/?tab=execution&project_id=${project.id}`);
   const runtime = page.getByRole("region", { name: "当前工作流", exact: true });
   await expect(
-    page.getByRole("tab", { name: "项目经理", exact: true }),
+    page.getByRole("tab", { name: "团队经理", exact: true }),
   ).toHaveAttribute("aria-selected", "true");
-  const manager = page.getByRole("region", { name: "项目经理", exact: true });
+  const manager = page.getByRole("region", { name: "团队经理", exact: true });
   await expect(
-    manager.getByRole("region", { name: "项目经理协作" }),
+    manager.getByRole("region", { name: "团队经理协作" }),
   ).toBeVisible();
   await page.getByRole("tab", { name: "工作流程", exact: true }).click();
   const collect = runtime.getByRole("article", {
@@ -307,7 +307,7 @@ test("直接调整运行计划、复用成果、绕过与移动端刷新", async
     project_id: project.id,
     id: started.id,
   });
-  await page.getByRole("tab", { name: "项目经理", exact: true }).click();
+  await page.getByRole("tab", { name: "团队经理", exact: true }).click();
   const editor = manager
     .locator("details")
     .filter({ has: page.getByText("调整当前运行计划", { exact: true }) });
@@ -327,7 +327,7 @@ test("直接调整运行计划、复用成果、绕过与移动端刷新", async
   ).toHaveCount(0);
   await page.getByRole("tab", { name: "工作流程", exact: true }).click();
   await expect(runtime.getByRole("button", { name: /可选检查/ })).toBeVisible();
-  await page.getByRole("tab", { name: "项目经理", exact: true }).click();
+  await page.getByRole("tab", { name: "团队经理", exact: true }).click();
   await editor.locator(":scope > summary").click();
   await editor.getByLabel("计划调整方式").selectOption("add");
   await editor.getByLabel("计划调整对象").selectOption("collect");
@@ -389,11 +389,11 @@ test("直接调整运行计划、复用成果、绕过与移动端刷新", async
     before.runtime.active_plan_revision_id,
   );
   expect(after.history.length).toBeGreaterThan(before.history.length);
-  await page.getByRole("tab", { name: "项目经理", exact: true }).click();
+  await page.getByRole("tab", { name: "团队经理", exact: true }).click();
   await page.setViewportSize({ width: 390, height: 844 });
   await page.reload();
   await expect(
-    page.getByRole("tab", { name: "项目经理", exact: true }),
+    page.getByRole("tab", { name: "团队经理", exact: true }),
   ).toHaveAttribute("aria-selected", "true");
   const reloaded = await rpc(page, "query.workflow_instance", {
     project_id: project.id,

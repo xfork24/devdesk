@@ -1,0 +1,10 @@
+{
+  "type": "agent",
+  "identity": "software-development.agent-team-manager-opencode-glm-5-3-flash",
+  "revision": 4,
+  "name": "Team Manager · OpenCode · GLM 5.3 Flash",
+  "scope": "global",
+  "capability_ref": "software-development.capability-team-manager-opencode-glm-5-3-flash:4",
+  "role_ref": "software-development.role-team-manager:2",
+  "data": {}
+}

@@ -1,0 +1,13 @@
+{
+  "type": "role",
+  "identity": "software-development.role-team-manager",
+  "revision": 2,
+  "name": "Team Manager",
+  "scope": "global",
+  "data": {
+    "visibility": {
+      "kind": "global"
+    },
+    "instructions_file": "team-manager.md"
+  }
+}

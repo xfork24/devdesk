@@ -219,6 +219,15 @@ fn actor(
         json!({"kind":kind,"name":name,"assigned_agent_ref":e["agent_revision_id"],"role_ref":step["executor"]["role_ref"]}),
     )
 }
+
+pub(super) fn responsible_role(
+    catalog: &ConfigurationCatalogSnapshot,
+    role: Option<&str>,
+) -> Value {
+    role.and_then(|reference| catalog.state.configuration(reference).ok())
+        .map(|record| json!({"id":record.definition_id,"reference":record.id,"name":record.name}))
+        .unwrap_or(Value::Null)
+}
 fn page(p: &Value) -> Result<(u64, usize)> {
     let offset = p
         .get("offset")
@@ -380,6 +389,44 @@ fn execution_attempt(
     None
 }
 
+pub(super) fn execution_outcome(conn: &Connection, project: &str, e: &Value) -> Result<Value> {
+    let Some(output) = e["outputs"]["result"].as_str() else {
+        return Ok(Value::Null);
+    };
+    let raw: Option<(String, bool)> = conn
+        .query_row(
+            "SELECT json_object('status',json_extract(data,'$.value.status'),
+             'skipped',json_extract(data,'$.value.skipped'),
+             'expected_failure',json_extract(data,'$.value.expected_failure'),
+             'reason',substr(json_extract(data,'$.value.reason'),1,128),
+             'counts',json_extract(data,'$.value.counts'),
+             'revision',json_extract(data,'$.value.revision'),
+             'approve',json_extract(data,'$.value.approve')),
+             coalesce(json_extract(data,'$.value.$devdesk_project_payload_v1.bytes') <= 524288
+               AND (json_extract(data,'$.delivery_ref') LIKE '%.delivery-independent-test-report:%'
+                 OR json_extract(data,'$.delivery_ref') LIKE '%.delivery-regression-test-receipt:%'
+                 OR json_extract(data,'$.delivery_ref') LIKE '%.delivery-review:%'),0)
+         FROM governance_records WHERE id=?1 AND owner_project=?2 AND type='workflow_output'
+             AND json_extract(data,'$.execution_id')=?3",
+            params![output, project, e["id"].as_str()],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .optional()
+        .map_err(storage)?;
+    let Some((raw, packed_receipt)) = raw else {
+        return Ok(Value::Null);
+    };
+    if packed_receipt {
+        let output = record(conn, output)?;
+        let value = &output.data["value"];
+        return Ok(
+            json!({"status":value["status"],"skipped":value["skipped"],"expected_failure":value["expected_failure"],
+            "reason":value["reason"].as_str().map(|reason| reason.chars().take(128).collect::<String>()),"counts":value["counts"],"revision":value["revision"],"approve":value["approve"]}),
+        );
+    }
+    serde_json::from_str(&raw).map_err(storage)
+}
+
 fn executions(
     conn: &Connection,
     catalog: &ConfigurationCatalogSnapshot,
@@ -461,6 +508,7 @@ fn executions(
         let header = &instance_metadata[&instance];
         let step_name = step["name"].clone();
         let stage = step["stage"].clone();
+        let responsible = responsible_role(catalog, step["responsible_role_ref"].as_str());
         let mut actor = actor(conn, catalog, project, &e, step)?;
         if let Some(role) = optional(&actor, "role_ref")
             .and_then(|reference| catalog.state.configuration(reference).ok())
@@ -492,9 +540,10 @@ fn executions(
         } else {
             Some(1)
         };
+        let outcome = execution_outcome(conn, project, &e)?;
         let metadata = json!({"parent_execution_id":header["parent_execution_id"],"root_instance_id":header["root_instance_id"],"context_available":e["status"]!="queued","execution_available":e["status"]!="queued","id":e["id"],"instance_id":instance,"instance_name":name,"owner_id":owner,"owner_title":title,
             "step_name":step_name,"stage":stage,"root_stage":root_stage,"round":e["round"],"attempt":attempt,"retry_of":retry_of,"status":e["status"],"reason":e["reason"],"started":e["started"],"finished":e["finished"],"historical":historical,
-            "session_id":e["session_id"],"turn_id":e["turn_id"],"actor":actor,"outputs":outputs});
+            "session_id":e["session_id"],"turn_id":e["turn_id"],"actor":actor,"outputs":outputs,"outcome":outcome,"responsible_role":responsible});
         if execution.is_some() {
             exact = Some((metadata.clone(), e));
         }
@@ -621,6 +670,16 @@ fn materials(
                 e.execution,e.historical,o.id,o.created_at,ports.key AS port,s.value AS step,st.value AS stage,
                 json_extract(o.data,'$.delivery_ref') AS delivery_ref,
                 d.name AS current_name,json_extract(d.data,'$.format') AS current_format,
+                json_object('status',json_extract(o.data,'$.value.status'),
+                    'skipped',json_extract(o.data,'$.value.skipped'),
+                    'expected_failure',json_extract(o.data,'$.value.expected_failure'),
+                    'reason',substr(json_extract(o.data,'$.value.reason'),1,128),
+                    'counts',json_extract(o.data,'$.value.counts'),
+                    'base_revision',json_extract(o.data,'$.provenance.base_revision'),
+                    'revision',coalesce(json_extract(o.data,'$.provenance.revision'),json_extract(o.data,'$.value.revision')),
+                    'comparison',json_extract(o.data,'$.provenance.comparison'),
+                    'approve',json_extract(o.data,'$.value.approve')) AS outcome,
+                json_extract(o.data,'$.input_manifest_ref') AS input_manifest_ref,
                 json_extract(p.data,'$.plan.definitions.' || json_quote(json_extract(o.data,'$.delivery_ref'))) AS frozen_delivery
             FROM material_entries e JOIN json_each(e.execution,'$.outputs') ports
             JOIN governance_records o ON o.id=ports.value AND o.type='workflow_output' AND o.owner_project=?2
@@ -644,7 +703,7 @@ fn materials(
         )"
     );
     let sql_span = performance::Span::new("workflow.list_sql");
-    let mut statement=conn.prepare_cached(&format!("{cte} SELECT instance_id,instance_name,owner_id,owner_kind,owner_title,workflow_ref,json_object('id',json_extract(execution,'$.id'),'step',json_extract(execution,'$.step'),'path',json_extract(execution,'$.path'),'status',json_extract(execution,'$.status'),'round',json_extract(execution,'$.round'),'plan_revision_id',json_extract(execution,'$.plan_revision_id'),'turn_id',json_extract(execution,'$.turn_id'),'session_id',json_extract(execution,'$.session_id'),'historical',json(CASE historical WHEN 0 THEN 'false' ELSE 'true' END),'display_verified',json_extract(execution,'$.display_verified')),id,created_at,port,delivery_name,format,step,stage,delivery_ref,count(*) OVER () FROM material_rows ORDER BY created_at,id LIMIT ?6 OFFSET ?7")).map_err(storage)?;
+    let mut statement=conn.prepare_cached(&format!("{cte} SELECT instance_id,instance_name,owner_id,owner_kind,owner_title,workflow_ref,json_object('id',json_extract(execution,'$.id'),'step',json_extract(execution,'$.step'),'path',json_extract(execution,'$.path'),'status',json_extract(execution,'$.status'),'round',json_extract(execution,'$.round'),'plan_revision_id',json_extract(execution,'$.plan_revision_id'),'turn_id',json_extract(execution,'$.turn_id'),'session_id',json_extract(execution,'$.session_id'),'historical',json(CASE historical WHEN 0 THEN 'false' ELSE 'true' END),'display_verified',json_extract(execution,'$.display_verified')),id,created_at,port,delivery_name,format,step,stage,delivery_ref,count(*) OVER (),outcome,input_manifest_ref FROM material_rows ORDER BY created_at,id LIMIT ?6 OFFSET ?7")).map_err(storage)?;
     let rows=statement.query_map(params![owner,project,output,execution,search,if output.is_some(){1}else{limit},offset],|r|{
         let _decode = performance::Span::new("workflow.row_decode");
         let e:Value=serde_json::from_str(&r.get::<_,String>(6)?).map_err(|e|rusqlite::Error::FromSqlConversionFailure(6,rusqlite::types::Type::Text,Box::new(e)))?;
@@ -654,7 +713,7 @@ fn materials(
         };
         let step = parse(12)?;
         let stage = parse(13)?;
-        Ok((r.get::<_,u64>(15)?,json!({"instance_id":r.get::<_,String>(0)?,"workflow_name":r.get::<_,String>(1)?,"owner_id":r.get::<_,String>(2)?,"owner_kind":r.get::<_,String>(3)?,"owner_title":r.get::<_,String>(4)?,"workflow_ref":r.get::<_,String>(5)?,"execution_id":e["id"],"turn_id":e["turn_id"],"session_id":e["session_id"],"historical":e["historical"],"status":e["status"],"round":e["round"],"path":e["path"],"step":e["step"],"step_name":step["name"].as_str().or_else(||e["step"].as_str()),"stage_name":stage["name"],"plan_revision_id":e["plan_revision_id"],"id":r.get::<_,String>(7)?,"created_at":r.get::<_,u64>(8)?,"port":r.get::<_,String>(9)?,"delivery_ref":r.get::<_,String>(14)?,"delivery_name":r.get::<_,String>(10)?,"format":r.get::<_,Option<String>>(11)?})))
+        Ok((r.get::<_,u64>(15)?,json!({"instance_id":r.get::<_,String>(0)?,"workflow_name":r.get::<_,String>(1)?,"owner_id":r.get::<_,String>(2)?,"owner_kind":r.get::<_,String>(3)?,"owner_title":r.get::<_,String>(4)?,"workflow_ref":r.get::<_,String>(5)?,"execution_id":e["id"],"turn_id":e["turn_id"],"session_id":e["session_id"],"historical":e["historical"],"status":e["status"],"round":e["round"],"path":e["path"],"step":e["step"],"step_name":step["name"].as_str().or_else(||e["step"].as_str()),"stage_name":stage["name"],"plan_revision_id":e["plan_revision_id"],"id":r.get::<_,String>(7)?,"created_at":r.get::<_,u64>(8)?,"port":r.get::<_,String>(9)?,"delivery_ref":r.get::<_,String>(14)?,"delivery_name":r.get::<_,String>(10)?,"format":r.get::<_,Option<String>>(11)?,"outcome":parse(16)?,"input_manifest_ref":r.get::<_,Option<String>>(17)?})))
     }).map_err(storage)?.collect::<rusqlite::Result<Vec<_>>>().map_err(storage)?;
     let total = match rows.first() {
         Some((total, _)) => *total,
@@ -672,6 +731,39 @@ fn materials(
         .into_iter()
         .map(|(_, v)| source_views::restore(&catalog.state, &v))
         .collect::<Result<Vec<_>>>()?;
+    for row in &mut rows {
+        if matches!(
+            row["delivery_name"].as_str(),
+            Some("Test Report" | "Regression Test Receipt" | "Review Report")
+        ) {
+            row["outcome"] = execution_outcome(
+                conn,
+                project,
+                &json!({"id":row["execution_id"],"outputs":{"result":row["id"]}}),
+            )?;
+        }
+        let Some(manifest) = row
+            .as_object_mut()
+            .and_then(|fields| fields.remove("input_manifest_ref"))
+            .and_then(|value| value.as_str().map(str::to_owned))
+        else {
+            continue;
+        };
+        if output.is_some() || row["delivery_name"] == "Review Report" {
+            let mut sources = conn.prepare_cached(
+                "SELECT json_extract(t.value,'$.input'),o.id,coalesce(d.name,json_extract(o.data,'$.delivery_ref'))
+                 FROM governance_records m JOIN json_each(m.data,'$.targets') t
+                 JOIN governance_records o ON o.id=json_extract(t.value,'$.origin_ref') AND o.owner_project=m.owner_project
+                 LEFT JOIN source_definitions d ON d.reference=json_extract(o.data,'$.delivery_ref') AND d.type='delivery_type'
+                 WHERE m.id=?1 AND m.definition_id=?2 AND m.type='workflow_input_manifest' AND m.owner_project=?3
+                     AND o.type IN ('workflow_output','typed_material') ORDER BY t.key LIMIT 40",
+            ).map_err(storage)?;
+            let upstream = sources.query_map(params![manifest,row["execution_id"].as_str(),project],|source| {
+                Ok(json!({"port":source.get::<_,String>(0)?,"id":source.get::<_,String>(1)?,"name":source.get::<_,Option<String>>(2)?}))
+            }).map_err(storage)?.collect::<rusqlite::Result<Vec<_>>>().map_err(storage)?;
+            row["input_materials"] = json!(upstream);
+        }
+    }
     if let Some(id) = output {
         let mut metadata = rows
             .pop()
@@ -755,19 +847,50 @@ fn controller_trigger(raw: &str) -> Value {
                 .take(6)
                 .collect::<Vec<_>>();
             let event = json!({
-                "kind":kind,"status":change["status"],"changes":changes,
+                "id":event["id"],"kind":kind,"status":change["status"],"changes":changes,
+                "instance_id":event["source"]["instance_id"],"execution_id":change["execution_id"],
+                "output_id":change["output_id"],"confirmation_ref":change["confirmation_ref"],
+                "decision_ref":change["decision_ref"],
             });
             seen.insert(event.to_string()).then_some(event)
         })
-        .take(16)
+        .take(32)
         .collect::<Vec<_>>();
+    let bootstrap = input["bootstrap"] == true;
+    let resumed = bootstrap
+        && (input["epoch"].as_u64().is_some_and(|epoch| epoch > 1)
+            || !input["checkpoint"].is_null());
+    let direct = input["user_messages"]
+        .as_array()
+        .is_some_and(|rows| !rows.is_empty());
+    let review = input["signed_review_feedback"]
+        .as_array()
+        .is_some_and(|rows| !rows.is_empty());
+    let deadline = input["deadline_reached"] == true;
+    let recovery = !input["recovery_reminder"].is_null();
+    let source = if direct {
+        "human_input"
+    } else if review
+        || events.iter().any(|event| {
+            matches!(
+                event["kind"].as_str(),
+                Some("human.confirmed" | "human.rejected")
+            ) || (event["kind"] == "decision.changed"
+                && event["decision_ref"].is_string()
+                && matches!(event["status"].as_str(), Some("approved" | "rejected")))
+        })
+    {
+        "human_event"
+    } else if !events.is_empty() || deadline || recovery {
+        "automatic"
+    } else if bootstrap {
+        "bootstrap"
+    } else {
+        "unknown"
+    };
     json!({
-        "bootstrap":input["bootstrap"] == true,
-        "resumed":input["epoch"].as_u64().is_some_and(|epoch| epoch > 1)
-            || !input["checkpoint"].is_null(),
-        "deadline_reached":input["deadline_reached"] == true,
-        "has_user_input":input["user_messages"].as_array().is_some_and(|rows| !rows.is_empty()),
-        "has_recovery_reminder":!input["recovery_reminder"].is_null(),
+        "source":source,"bootstrap":bootstrap,"resumed":resumed,"deadline_reached":deadline,
+        "has_user_input":direct,"has_review_feedback":review,"has_recovery_reminder":recovery,
         "events":events,
     })
 }

@@ -160,7 +160,7 @@ async function newContext() {
 
 function rootManager(page) {
   return page.locator(".manager-workflow-summary").getByRole("region", {
-    name: "项目经理协作",
+    name: "团队经理协作",
     exact: true,
   });
 }

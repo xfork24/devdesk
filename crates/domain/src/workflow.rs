@@ -168,6 +168,8 @@ pub struct StageDefinition {
 #[serde(deny_unknown_fields)]
 pub struct StepDefinition {
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub responsible_role_ref: Option<Id>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub harness_permission_ref: Option<Id>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sandbox_permission_ref: Option<Id>,
@@ -643,6 +645,12 @@ impl CompletionRule {
 }
 
 impl WorkflowDefinition {
+    pub fn responsible_role<'a>(&'a self, step: &'a StepDefinition) -> Option<&'a str> {
+        step.responsible_role_ref
+            .as_deref()
+            .or_else(|| self.role(step))
+    }
+
     pub fn role<'a>(&'a self, step: &'a StepDefinition) -> Option<&'a str> {
         match &step.executor {
             StepExecutor::Agent { role_ref } => role_ref.as_deref().or_else(|| {

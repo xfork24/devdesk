@@ -80,8 +80,8 @@ import { WorkflowMaterials } from "./WorkflowMaterials";
 import { WorkflowScope } from "./WorkflowScope";
 import { GitHubConnection } from "./GitHubConnection";
 
-const { Page: ProjectManager, preload: loadProjectManager } = deferPage(() =>
-  import("./ProjectManager").then((module) => module.ProjectManager),
+const { Page: ProjectSettings, preload: loadProjectSettings } = deferPage(() =>
+  import("./ProjectSettings").then((module) => module.ProjectSettings),
 );
 const { Page: ConfigurationPage, preload: loadConfigurationPage } = deferPage(
   () => import("@devdesk/web-kit").then((module) => module.ConfigurationPage),
@@ -106,7 +106,7 @@ const discussionRoleAliases = Object.fromEntries(
     "analyst",
     "architect",
     "developer",
-    "project-manager",
+    "team-manager",
     "reviewer",
     "tester",
   ].map((role) => [
@@ -119,7 +119,7 @@ const { Page: RuntimeSettings, preload: loadRuntimeSettings } = deferPage(() =>
 );
 
 const navigationChunks: Record<string, () => Promise<unknown>> = {
-  projects: loadProjectManager,
+  projects: loadProjectSettings,
   workflows: loadConfigurationPage,
   components: loadConfigurationPage,
   actors: loadAgentCatalog,
@@ -343,7 +343,7 @@ function routeSignature(params: Readonly<Record<string, string>>) {
 const defaultExecutionTab = "manager";
 type ActivityFilter = "running" | "waiting_confirmation" | "blocked";
 const executionTabs = [
-  ["manager", "项目经理"],
+  ["manager", "团队经理"],
   ["overview", "工作流程"],
   ["documents", "材料"],
   ["records", "执行记录"],
@@ -1804,7 +1804,7 @@ function App({
               ]}
               workItemLabel="Feature"
               roleAliases={discussionRoleAliases}
-              preferredAgentId="software-development.agent-gpt-6-2-sol-project-manager"
+              preferredAgentId="software-development.agent-gpt-6-2-sol-team-manager"
               showWorkflowReferences
               workflowHref={(session) =>
                 session.feature_id
@@ -2055,8 +2055,8 @@ function App({
             />
           )}
           {data && tab === "projects" && (
-            <ProjectManager
-              key={`project-manager:${projectId || "global"}:${catalogGeneration}:${configurationSession}:${directoryRevision}`}
+            <ProjectSettings
+              key={`projects:${projectId || "global"}:${catalogGeneration}:${configurationSession}:${directoryRevision}`}
               bootstrap={data}
               domainDefaults
               request={configurationRequest}

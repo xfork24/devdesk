@@ -1,5 +1,5 @@
 import { type Row, displayText } from "@devdesk/web-sdk";
-import { DiscussionLink } from "@devdesk/web-kit";
+import { DiscussionLink, RawJsonLink, ReadingLink } from "@devdesk/web-kit";
 import { useEffect, useRef } from "react";
 import { readingTime } from "./workflow-record-data";
 import { ExecutionGroup } from "./WorkflowExecutionDirectory";
@@ -19,6 +19,7 @@ const statuses: Record<string, string> = {
 const triggerNames: Record<string, string> = {
   "human.confirmed": "收到人工确认",
   "human.rejected": "收到人工退回",
+  "decision.changed": "人工决定状态变更",
   "material.available": "有新材料可用",
   "execution.output_repair_available": "步骤可修复输出",
   "execution.reconciled": "收到执行核对结果",
@@ -54,6 +55,29 @@ function statusLabel(status: string) {
   return statuses[status] || status;
 }
 
+const triggerSources: Record<string, string> = {
+  human_input: "人工指令",
+  human_event: "人工决定后自动调度",
+  automatic: "自动调度",
+  bootstrap: "发起来源未记录",
+};
+
+function humanDecision(event: Row): string | undefined {
+  if (event.kind === "human.confirmed" || event.kind === "human.rejected")
+    return triggerNames[event.kind];
+  if (event.kind === "decision.changed" && event.decision_ref) {
+    if (event.status === "approved") return "收到人工确认";
+    if (event.status === "rejected") return "收到人工退回";
+  }
+}
+
+function triggerTitle(trigger?: Row) {
+  const reasons = triggerLabels(trigger);
+  const source = trigger && triggerSources[trigger.source];
+  const decision = (trigger?.events ?? []).map(humanDecision).find(Boolean);
+  return [source, decision || reasons[0]].filter(Boolean).join(" · ");
+}
+
 function triggerLabels(
   trigger: Row | null | undefined,
   stepNames?: Map<string, string>,
@@ -62,10 +86,12 @@ function triggerLabels(
   const labels: string[] = [];
   if (trigger.bootstrap) labels.push(trigger.resumed ? "恢复编排" : "启动编排");
   if (trigger.has_user_input) labels.push("收到用户输入");
+  if (trigger.has_review_feedback) labels.push("收到签署的评审反馈");
   if (trigger.deadline_reached) labels.push("到达等待期限");
   if (trigger.has_recovery_reminder) labels.push("收到待修复步骤提醒");
   for (const event of trigger.events ?? []) {
-    const title = triggerNames[event.kind] || event.kind;
+    const title =
+      humanDecision(event) || triggerNames[event.kind] || event.kind;
     if (!stepNames) {
       labels.push(title);
       continue;
@@ -130,26 +156,30 @@ export function WorkflowControllerDirectory({
       reveal={selectedTurn}
     >
       <ExecutionGroup
-        label="项目经理"
+        label="团队经理"
         count={rows.length}
         countLabel={offset || nextOffset ? "轮 · 当前页" : "轮"}
         className="sd-execution-role"
         reveal={linkedTurn}
       >
-        {rows.map((row) => (
-          <button
-            key={row.turn_id}
-            className="sd-reading-entry"
-            aria-current={row.turn_id === selectedTurn}
-            onClick={() => onSelect(row)}
-          >
-            {displayText(triggerLabels(row.trigger)[0])}
-            <small>
-              {readingTime(row.started)} ·{" "}
-              {displayText(statusLabel(row.status))}
-            </small>
-          </button>
-        ))}
+        {rows.map((row) => {
+          const [outcome] = outcomeLabels(row);
+          return (
+            <button
+              key={row.turn_id}
+              className="sd-reading-entry"
+              aria-current={row.turn_id === selectedTurn}
+              onClick={() => onSelect(row)}
+            >
+              {displayText(triggerTitle(row.trigger))}
+              <small>
+                {readingTime(row.started)} ·{" "}
+                {displayText(statusLabel(row.status))}
+              </small>
+              {outcome && <small>{displayText(outcome)}</small>}
+            </button>
+          );
+        })}
         {(offset > 0 || nextOffset !== undefined) && (
           <div className="actions">
             {offset > 0 && (
@@ -186,7 +216,7 @@ export function WorkflowControllerRecord({
   const outcomes = outcomeLabels(row);
   return (
     <article className="reading-body" aria-label="编排控制记录" ref={anchor}>
-      <h3>项目经理 · 编排控制</h3>
+      <h3>团队经理 · 编排控制</h3>
       <section
         aria-label={displayText(`编排轮次 ${turnId}`)}
         className="sd-execution-fact"
@@ -196,7 +226,11 @@ export function WorkflowControllerRecord({
           {displayText(
             [
               row.instance_name,
-              row.actor?.name,
+              row.actor?.role_ref?.startsWith(
+                "software-development.role-project-manager:",
+              )
+                ? `Team Manager（旧称 ${row.actor.name}）`
+                : row.actor?.name,
               row.finished && `结束 ${readingTime(row.finished)}`,
             ]
               .filter(Boolean)
@@ -207,7 +241,48 @@ export function WorkflowControllerRecord({
           <div>
             <dt>触发原因</dt>
             <dd>
+              <p>{displayText(triggerTitle(row.trigger))}</p>
               {displayText(triggerLabels(row.trigger, stepNames).join("；"))}
+              {row.trigger?.events?.map((event: Row, index: number) => (
+                <div className="sd-reading-links" key={index}>
+                  {event.execution_id && (
+                    <ReadingLink
+                      detail="records"
+                      projectId={projectId}
+                      ownerId={ownerId}
+                      target={{
+                        instance_id: event.instance_id,
+                        execution_id: event.execution_id,
+                      }}
+                    >
+                      {displayText(
+                        stepNames.get(event.execution_id) || "查看相关执行",
+                      )}
+                    </ReadingLink>
+                  )}
+                  {event.output_id && (
+                    <ReadingLink
+                      detail="documents"
+                      projectId={projectId}
+                      ownerId={ownerId}
+                      target={{ output_id: event.output_id }}
+                    >
+                      查看触发材料
+                    </ReadingLink>
+                  )}
+                  {(event.confirmation_ref || event.decision_ref) && (
+                    <RawJsonLink
+                      source="record"
+                      title="查看人工决定原始记录"
+                      params={{
+                        project_id: projectId,
+                        owner_id: ownerId,
+                        record_id: event.confirmation_ref || event.decision_ref,
+                      }}
+                    />
+                  )}
+                </div>
+              ))}
             </dd>
           </div>
           <div>

@@ -1,0 +1,10 @@
+{
+  "type": "role",
+  "identity": "software-development.role-product-project-manager",
+  "revision": 1,
+  "name": "Project Manager",
+  "scope": "global",
+  "data": {
+    "instructions_file": "product-project-manager.md"
+  }
+}

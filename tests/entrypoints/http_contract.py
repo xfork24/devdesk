@@ -401,7 +401,7 @@ sys.exit(1)
                 'payload': {'title': '升级后首次保存项目配置'}})['id']
             previous_ref = defaults_a['workflow_ref']
             original_run = rpc('query.workflow_instance', {'project_id':pid,'owner_id':feature_a_id})
-            reference = 'software-development.workflow-feature-development:10'
+            reference = 'software-development.workflow-feature-development:12'
             assert previous_ref == 'software-development.workflow-feature-development:6'
             upgrade = ROOT / 'target/web/software-development.zip'
             upgraded = rpc('domain.install', {'archive':base64.b64encode(upgrade.read_bytes()).decode()})
@@ -448,7 +448,7 @@ sys.exit(1)
             with sqlite3.connect(db_a) as project_db:
                 assert project_db.execute('SELECT count(*) FROM source_definitions WHERE reference IN (?,?)',
                     (reference,previous_ref)).fetchone()[0] == 2
-            standard = 'software-development.standard-engineering-delivery:10'
+            standard = 'software-development.standard-engineering-delivery:12'
             assert [source['id'] for source in active['sources'] if source['type'] == 'standard'] == [standard]
             empty_project = rpc('project.create', {'command_id':'http-unconfigured-project','payload':{'title':'尚未设置执行规范'}})['id']
             empty_draft = rpc('domain.entity.put', {'epoch':epoch,'project_id':empty_project,'entity_id':str(uuid.uuid4()),

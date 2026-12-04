@@ -1,0 +1,18 @@
+{
+  "type": "spec",
+  "identity": "software-development.spec-product-acceptance-opinion",
+  "revision": 1,
+  "name": "Product Acceptance Opinion Specification",
+  "scope": "global",
+  "data": {
+    "schema_version": 3,
+    "body": "根据当前 Feature 冻结的验收标准、独立评审和源分支及候选回归回执提出产品意见。准确标出跳过、失败和缺失证据，给出可追溯的材料和人工决策事项。",
+    "checks": [
+      {
+        "key": "acceptance-evidence",
+        "name": "验收依据",
+        "instructions": "将产品结论与实际需求和回执逐项关联，披露跳过、失败与剩余风险。"
+      }
+    ]
+  }
+}

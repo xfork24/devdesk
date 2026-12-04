@@ -62,7 +62,8 @@ fn stage_pages_use_exact_frozen_source_and_never_restore_or_compile_engineering_
         let page = store.workflow_progress("root", offset).unwrap();
         assert_eq!(page.record.revision, 7);
         assert_eq!(page.counts.total, 1000);
-        assert_eq!(page.counts.completed, 250);
+        assert_eq!(page.counts.completed, 125);
+        assert_eq!(page.counts.skipped, 125);
         assert_eq!(page.counts.running, 125);
         assert_eq!(page.counts.waiting, 375);
         assert_eq!(page.counts.failed, 250);
@@ -96,7 +97,8 @@ fn stage_pages_use_exact_frozen_source_and_never_restore_or_compile_engineering_
     conn.execute_batch("COMMIT;").unwrap();
     let next = store.workflow_progress("root", 0).unwrap();
     assert_eq!(next.record.revision, 8);
-    assert_eq!(next.counts.completed, 249);
+    assert_eq!(next.counts.completed, 124);
+    assert_eq!(next.counts.skipped, 125);
     assert_eq!(next.counts.running, 126);
 }
 #[test]

@@ -141,7 +141,7 @@ try:
             if entry.get("direction")=="out" and isinstance(result,dict) and isinstance(result.get("contentItems"),list):reply_sizes.append(len(result["contentItems"]))
     assert reply_sizes and all(size==1 for size in reply_sizes),reply_sizes
     (OUT/"native-reply-shape.json").write_text(json.dumps({"passed":True,"content_item_counts":reply_sizes},indent=2))
-    (OUT/"report.md").write_text("# Harness 原生验收\n\n真实 Codex 项目经理通过原生工具修改运行计划、绕过阶段、派发并接纳实际计算、暂停后重启并继续完成。原始执行和产物保持不变。\n\nRoot: "+run+"\n")
+    (OUT/"report.md").write_text("# Harness 原生验收\n\n真实 Codex 团队经理通过原生工具修改运行计划、绕过阶段、派发并接纳实际计算、暂停后重启并继续完成。原始执行和产物保持不变。\n\nRoot: "+run+"\n")
     print("PASS real Harness orchestration",run,flush=True)
 except BaseException as error:
     (OUT/"failure.txt").write_text(str(error));raise

@@ -408,7 +408,7 @@ impl Engine {
                     .as_ref()
                     .is_some_and(|failure| failure.code == "authentication_required")
             {
-                "按失败详情完成外部授权，随后通知项目经理核对并继续"
+                "按失败详情完成外部授权，随后通知团队经理核对并继续"
             } else {
                 "核对原执行和已尝试的修复后决定后续处置"
             };

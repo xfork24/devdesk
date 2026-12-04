@@ -627,7 +627,7 @@ fn dsh_stacks_publish_recommended_models_and_manager_tool_parity() {
     let defaults = e.configuration_defaults(None).unwrap();
     let codex_manager = state
         .resolve_agent(
-            defaults["role_agent_bindings"]["software-development.role-project-manager:2"]
+            defaults["role_agent_bindings"]["software-development.role-team-manager:2"]
                 .as_str()
                 .unwrap(),
         )
@@ -648,7 +648,7 @@ fn dsh_stacks_publish_recommended_models_and_manager_tool_parity() {
             "developer",
             "tester",
             "reviewer",
-            "project-manager",
+            "team-manager",
         ] {
             let identity = format!("software-development.agent-{vendor}-{role}");
             let agent = state
@@ -661,7 +661,7 @@ fn dsh_stacks_publish_recommended_models_and_manager_tool_parity() {
                 composition.harness_ref,
                 "builtin-harness-dsh-multi-provider:2"
             );
-            let expected_tools = if role == "project-manager" {
+            let expected_tools = if role == "team-manager" {
                 &manager_tools
             } else {
                 &native_tools
@@ -694,7 +694,7 @@ fn dsh_stacks_publish_recommended_models_and_manager_tool_parity() {
                     );
                 }
             }
-            if role == "project-manager" {
+            if role == "team-manager" {
                 for skill in [
                     "software-development.skill-project-operations:1",
                     "software-development.skill-workflow-coordination:1",
@@ -832,18 +832,26 @@ fn factory_matrix_binds_every_worker_and_root_manager_to_the_exact_model() {
         assert!(driver_supports(driver, "orchestration"));
         for model in models {
             let mut bindings = serde_json::Map::new();
+            let project_manager = "software-development.role-product-project-manager:1";
+            let product_agent = &defaults["role_agent_bindings"][project_manager];
+            let product = state
+                .resolve_agent(product_agent.as_str().unwrap())
+                .unwrap();
+            assert_eq!(product.harness_ref, "builtin-harness-pi-managed:2");
+            assert_eq!(product.model_ref, "builtin-model-glm-5-3-flash:1");
+            bindings.insert(project_manager.to_owned(), product_agent.clone());
             for role_slug in [
                 "analyst",
                 "architect",
                 "developer",
-                "project-manager",
+                "team-manager",
                 "reviewer",
                 "tester",
             ] {
                 let role = format!("software-development.role-{role_slug}:2");
                 let base = if driver == "dsh" { 3 } else { 2 };
                 let revision = match role_slug {
-                    "architect" => base + 2,
+                    "architect" | "team-manager" => base + 2,
                     _ => base + 1,
                 };
                 let agent =
@@ -880,7 +888,7 @@ fn factory_matrix_binds_every_worker_and_root_manager_to_the_exact_model() {
 }
 
 #[test]
-fn only_project_manager_roles_can_be_selected_for_project_orchestration() {
+fn only_team_manager_roles_can_be_selected_for_project_orchestration() {
     let dir = tempfile::tempdir().unwrap();
     let e = project_engine(dir.path());
     let project = command(
@@ -903,7 +911,7 @@ fn only_project_manager_roles_can_be_selected_for_project_orchestration() {
         }),
     )
     .unwrap_err();
-    assert!(error.message.contains("只有项目经理角色"), "{error}");
+    assert!(error.message.contains("只有团队经理角色"), "{error}");
     let saved = command(
         &e,
         "project.configuration.update",
@@ -1080,8 +1088,8 @@ fn dsh_agents_can_be_bound_to_the_factory_manager_and_worker_roles() {
     let project_id = project["id"].as_str().unwrap();
     let defaults = e.configuration_defaults(Some(project_id)).unwrap();
     let mut bindings = defaults["role_agent_bindings"].clone();
-    bindings["software-development.role-project-manager:2"] =
-        json!("software-development.agent-glm-project-manager:15");
+    bindings["software-development.role-team-manager:2"] =
+        json!("software-development.agent-glm-team-manager:17");
     bindings["software-development.role-analyst:2"] =
         json!("software-development.agent-glm-analyst:10");
     let saved = command(
@@ -1091,7 +1099,7 @@ fn dsh_agents_can_be_bound_to_the_factory_manager_and_worker_roles() {
         json!({
             "workflow_ref": defaults["workflow_ref"],
             "role_agent_bindings": bindings,
-            "orchestrator_role_ref": "software-development.role-project-manager:2",
+            "orchestrator_role_ref": "software-development.role-team-manager:2",
             "orchestration": {"mode": "agent"},
             "harness_permission_ref": defaults["harness_permission_ref"],
             "sandbox_permission_ref": defaults["sandbox_permission_ref"],
@@ -1101,7 +1109,7 @@ fn dsh_agents_can_be_bound_to_the_factory_manager_and_worker_roles() {
     assert_eq!(saved["data"]["role_agent_bindings"], bindings);
     assert_eq!(
         saved["data"]["orchestrator_role_ref"],
-        "software-development.role-project-manager:2"
+        "software-development.role-team-manager:2"
     );
 }
 

@@ -1080,7 +1080,8 @@ test("项目默认调度与 Profile 保存恢复，已配置项目不提示默�
   const profile = panel.getByLabel("Harness Profile", { exact: true });
   const fullAccess = "builtin-permission-harness-full-access:2";
   const expectedAgentNames = {
-    "Project Manager": "Project Manager · Codex · GPT-6.2 Sol High",
+    "Project Manager": "Pi · GLM 5.3 Flash",
+    "Team Manager": "Team Manager · Codex · GPT-6.2 Sol High",
     "Requirements Analyst": "Requirements Analyst · ZCode · GLM 5.3 Flash",
     "Software Architect": "Software Architect · DSH · GLM 5.3",
     "Software Developer": "Software Developer · Pi · GLM 5.3 Flash",
@@ -1098,7 +1099,7 @@ test("项目默认调度与 Profile 保存恢复，已配置项目不提示默�
   await expect(defaultNotice).toBeVisible();
   const standard = panel.getByLabel("基础 Standard", { exact: true });
   await expect(standard).toHaveValue(
-    "software-development.standard-engineering-delivery:10",
+    "software-development.standard-engineering-delivery:12",
   );
   const standardHistory = await rpc(page, "query.configuration_index", {
     project_id: project.id,
@@ -1107,7 +1108,7 @@ test("项目默认调度与 Profile 保存恢复，已配置项目不提示默�
     include_history: true,
   });
   expect(standardHistory.records.map((row: any) => row.id)).toEqual([
-    "software-development.standard-engineering-delivery:10",
+    "software-development.standard-engineering-delivery:12",
   ]);
   await standard.focus();
   await expect(
@@ -1117,10 +1118,15 @@ test("项目默认调度与 Profile 保存恢复，已配置项目不提示默�
     project_id: project.id,
     view: "selection",
   });
-  expect(Object.keys(defaults.role_agent_bindings)).toHaveLength(6);
+  expect(
+    defaults.role_agent_bindings[
+      "software-development.role-product-project-manager:1"
+    ],
+  ).toBe("software-development.agent-product-project-manager:2");
+  expect(Object.keys(defaults.role_agent_bindings)).toHaveLength(7);
   for (const [role, name] of Object.entries(expectedAgentNames)) {
     const select = panel.getByLabel(
-      role === "Project Manager" ? "编排 Agent" : `${role} 的 Agent`,
+      role === "Team Manager" ? "编排 Agent" : `${role} 的 Agent`,
       { exact: true },
     );
     await expect(select.locator("option:checked")).toContainText(name);

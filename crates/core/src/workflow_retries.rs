@@ -181,15 +181,12 @@ impl Engine {
                 && !affected.contains(review)
                 && !affected.contains(source_regression)
                 && affected.iter().all(|key| {
-                    document.steps.iter().any(|s| {
-                        &s.key == key
-                            && !matches!(
-                                s.executor,
-                                StepExecutor::Agent { .. } | StepExecutor::Workflow { .. }
-                            )
-                    })
+                    document
+                        .steps
+                        .iter()
+                        .any(|s| &s.key == key && root.instance.plan.can_refresh_delivery_step(s))
                 }),
-            "目标刷新只能重做后续平台验证及人工审核",
+            "目标刷新只能重做后续平台验证、发布意见及人工审核",
         )?;
         let state = one(
             self.store.as_ref(),
@@ -933,7 +930,7 @@ impl Engine {
             if commit.method == "workflow.step.retry" && !human_retry {
                 require(
                     matches!(commit.context.actor(), WorkflowActor::Controller { .. }),
-                    "源分支技术重试由项目经理执行",
+                    "源分支技术重试由团队经理执行",
                 )?;
                 self.require_source_publication_retry(commit, root, resources)?;
                 crate::delivery_recovery::SOURCE_PUBLICATION_RETRY

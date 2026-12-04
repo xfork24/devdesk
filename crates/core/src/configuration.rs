@@ -12,17 +12,17 @@ pub(crate) fn role_record<'a>(
         .max_by_key(|r| r.version)
         .ok_or_else(|| err("not_found", format!("Role 不存在: {key}")))
 }
-pub(crate) fn project_manager_role<'a>(
+pub(crate) fn team_manager_role<'a>(
     s: &'a EngineeringState,
     key: &str,
 ) -> Result<&'a ConfigurationRecord> {
     let role = role_record(s, key)?;
     let defaults = current_template_defaults(s)
-        .ok_or_else(|| err("configuration_required", "项目经理角色未配置"))?;
+        .ok_or_else(|| err("configuration_required", "团队经理角色未配置"))?;
     let manager = role_record(s, &text(&defaults, "orchestrator_role_ref")?)?;
     require(
         role.definition_id == manager.definition_id,
-        "只有项目经理角色可以管理项目和编排流程",
+        "只有团队经理角色可以管理项目和编排流程",
     )?;
     Ok(role)
 }
@@ -39,7 +39,7 @@ pub(crate) fn workflow_orchestration_role<'a>(
     let role = legacy_role
         .or_else(|| defaults["orchestrator_role_ref"].as_str())
         .ok_or_else(|| err("configuration_required", "工作流尚未声明编排 Role"))?;
-    project_manager_role(state, role)
+    team_manager_role(state, role)
 }
 
 pub(crate) fn declared_workflow_role<'a>(
@@ -60,21 +60,17 @@ pub(crate) fn declared_workflow_role<'a>(
     Ok(role)
 }
 
-/// A workflow controller freezes its admitted Role at creation. Workspace-only
-/// management continues to require the separately configured manager.
+/// Every controller keeps the role admitted at creation. Workspace controllers
+/// are checked against the configured team role when they are opened.
 pub(crate) fn admitted_controller_role<'a>(
     state: &'a EngineeringState,
     controller: &WorkflowController,
 ) -> Result<&'a ConfigurationRecord> {
-    if controller.workspace_only {
-        project_manager_role(state, &controller.role_ref)
-    } else {
-        declared_workflow_role(
-            state,
-            &controller.role_ref,
-            &Scope::project(&controller.project_id),
-        )
-    }
+    declared_workflow_role(
+        state,
+        &controller.role_ref,
+        &Scope::project(&controller.project_id),
+    )
 }
 pub fn visible(s: &EngineeringState, r: &ConfigurationRecord, project: Option<&str>) -> bool {
     if project.is_none() {

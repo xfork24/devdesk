@@ -21,7 +21,7 @@ const FAILURE_CODE_LABELS: Record<string, string> = {
   execution_timeout: "步骤执行超时",
   workspace_recovery_required: "工作区有未封存修改",
   output_invalid: "输出格式不符合要求",
-  needs_manager: "需要项目经理介入",
+  needs_manager: "需要团队经理介入",
   agent_blocked: "Agent 报告阻塞",
   agent_failed_not_applied: "Agent 执行失败（未生效）",
   agent_output_repair_interrupted: "输出补正被中断",

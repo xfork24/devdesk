@@ -122,22 +122,15 @@ impl Engine {
                 .is_some_and(|head| head["revision"] == publication.source_revision),
             "源工作版本已变化，不能迁移旧审批",
         )?;
-        let affected = root
-            .instance
-            .plan
-            .document
-            .impacted_nodes(&BTreeSet::from([publication_step.execution.step.clone()]));
+        let affected =
+            document.impacted_nodes(&BTreeSet::from([publication_step.execution.step.clone()]));
         require(
             !affected.contains(source_publication)
                 && !affected.contains(source_regression)
                 && !affected.contains(review)
                 && affected.iter().all(|key| {
-                    root.instance.plan.document.steps.iter().any(|step| {
-                        &step.key == key
-                            && !matches!(
-                                step.executor,
-                                StepExecutor::Agent { .. } | StepExecutor::Workflow { .. }
-                            )
+                    document.steps.iter().any(|step| {
+                        &step.key == key && root.instance.plan.can_refresh_delivery_step(step)
                     })
                 }),
             "交付迁移不能重跑开发、评审或子工作流程",
