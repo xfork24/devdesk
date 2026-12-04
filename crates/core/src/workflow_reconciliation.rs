@@ -57,21 +57,122 @@ fn stopped_agent_turn(session: &Session, observation: &Value) -> bool {
             })
     });
     turn["session_id"] == session.id
-        && turn["consumed"] == true
         && turn["finished"].is_u64()
         && stopped
         && session.origin == Origin::External
 }
 
+fn is_failed_or_cancelled_agent_turn(turn: &Value) -> bool {
+    match turn["status"].as_str() {
+        Some("failed") => turn["consumed"] == true,
+        // Stopping an active turn can revoke the writer without consuming a provider result.
+        Some("cancelled") => turn["cancel_requested"] == true,
+        _ => false,
+    }
+}
+
 fn stopped_agent_failure_without_effect(session: &Session, observation: &Value) -> bool {
     let turn = &observation["turn"];
-    turn["status"] == "failed"
+    is_failed_or_cancelled_agent_turn(turn)
         && stopped_agent_turn(session, observation)
         && session.runtime_binding.as_ref().is_some_and(|binding| {
             (binding.tool_policy == ToolPolicy::ReadOnly
                 || (session.snapshot_id.is_none() && turn["session_has_workspace"] == false))
                 && agent_has_only_read_only_platform_tools(binding)
         })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cancelled_agent_needs_exact_stop_proof_and_no_business_write_access() {
+        let mut session: Session = serde_json::from_value(json!({
+            "id": "session", "owner_id": "owner", "agent": "reviewer",
+            "harness": "opencode", "sandbox": "docker", "origin": "external",
+            "runtime_binding": {
+                "agent_configuration": {
+                    "agent_instance_id": "reviewer-instance", "agent_revision_id": "reviewer:1",
+                    "composition_hash": "composition", "model_revision_id": "model:1",
+                    "harness_revision_id": "harness:1", "model_provider": "provider",
+                    "model_parameters": {}, "tool_revisions": [], "integration_lock": {}
+                },
+                "permissions": isolated_test_permissions(),
+                "installation": {
+                    "id": "installation", "key": {"provider": "opencode", "version": "1", "os": "linux", "arch": "aarch64"},
+                    "artifact": {"kind": "docker_image", "image_id": "image"}, "source": "test", "license": "test"
+                },
+                "adapter_version": "1", "model": "model", "configuration_digest": "configuration",
+                "work_type": "workflow", "tool_policy": "workspace_write"
+            }
+        })).unwrap();
+        let observation = json!({
+            "turn": {"id": "turn", "session_id": "session", "status": "cancelled", "cancel_requested": true,
+                "finished": 10, "consumed": false, "session_has_workspace": false},
+            "runtime": [{"turn_id": "turn", "session_id": "session", "writer_revoked": true}]
+        });
+        assert!(stopped_agent_failure_without_effect(&session, &observation));
+        for (field, value) in [
+            ("status", json!("needs_reconciliation")),
+            ("cancel_requested", json!(false)),
+            ("session_has_workspace", json!(true)),
+            ("id", json!("other-turn")),
+        ] {
+            let mut changed = observation.clone();
+            changed["turn"][field] = value;
+            assert!(!stopped_agent_failure_without_effect(&session, &changed));
+        }
+        let lock = session
+            .runtime_binding
+            .as_mut()
+            .unwrap()
+            .agent_configuration
+            .as_mut()
+            .unwrap()
+            .integration_lock
+            .as_mut()
+            .unwrap();
+        lock.platform_tools.push(record(
+            "tool",
+            "publish".into(),
+            Scope::global(),
+            "Publish".into(),
+            1,
+            None,
+            json!({"qualified_name": "git.source.publish"}),
+            true,
+        ));
+        assert!(!stopped_agent_failure_without_effect(
+            &session,
+            &observation
+        ));
+    }
+
+    #[test]
+    fn requested_retry_after_reconciliation_requires_a_proved_unapplied_failure() {
+        let mut execution: StepExecution = serde_json::from_value(json!({
+            "id": "execution", "workflow_instance_id": "workflow", "workflow_revision_id": "workflow:1",
+            "path": "/review", "step": "review", "round": 1, "sequence": 1,
+            "status": "needs_reconciliation", "input_digest": "digest", "inputs": {}, "outputs": {}, "reason": ""
+        })).unwrap();
+        record_stopped_agent_failure(
+            &mut execution,
+            &json!({"id":"turn","status":"cancelled","finished":10}),
+            true,
+        )
+        .unwrap();
+        assert_eq!(execution.status, StepExecutionStatus::Cancelled);
+        assert!(can_retry_after_reconciliation(&execution));
+
+        let failure = execution.failure.as_mut().unwrap();
+        failure.effect = ExecutionFailureEffect::Unknown;
+        assert!(!can_retry_after_reconciliation(&execution));
+        let failure = execution.failure.as_mut().unwrap();
+        failure.effect = ExecutionFailureEffect::NotApplied;
+        failure.code = "unrelated_cancelled_execution".into();
+        assert!(!can_retry_after_reconciliation(&execution));
+    }
 }
 
 fn is_original_agent_turn(resources: &WorkflowResources, observation: &Value) -> bool {
@@ -102,6 +203,9 @@ fn record_stopped_agent_failure(
         .map(str::trim)
         .filter(|s| !s.is_empty());
     next.reason = match detail {
+        _ if turn["status"] == "cancelled" => {
+            "已核对原 Agent 轮次取消及 worker 停止证明，未提交业务结果，可直接重试".into()
+        }
         Some(detail) => {
             format!("原 Agent 轮次已失败并停止（{detail}）；未提交业务结果，可直接重试")
         }
@@ -115,6 +219,15 @@ fn record_stopped_agent_failure(
         effect: ExecutionFailureEffect::NotApplied,
     });
     Ok(())
+}
+
+fn can_retry_after_reconciliation(execution: &StepExecution) -> bool {
+    execution.failure.as_ref().is_some_and(|failure| {
+        failure.automatic_retry_safe()
+            && (execution.status == StepExecutionStatus::Failed
+                || (execution.status == StepExecutionStatus::Cancelled
+                    && failure.code == "agent_failed_not_applied"))
+    })
 }
 
 #[derive(Serialize, Deserialize)]
@@ -510,6 +623,7 @@ impl Engine {
             if old["session_id"] != session_id
                 || old["status"] != "completed"
                 || cancelled["status"] != "cancelled"
+                || cancelled["consumed"] != true
                 || cancelled["client_message_id"] != data["client_message_id"]
                 || cancelled["started"]
                     .as_u64()
@@ -602,6 +716,7 @@ impl Engine {
         commit: &mut WorkflowCommit<'_>,
         resources: &WorkflowResources,
         next: &mut StepExecution,
+        stopped: bool,
     ) -> Result<bool> {
         let (Some(inspection), Some(session), Some(turn)) = (
             next.runtime_context["reconciliation_request_id"].as_str(),
@@ -620,7 +735,7 @@ impl Engine {
             || data["status"] != "unresolved"
             || data["resolution"] != "inspect"
             || data["error"]["code"] != "needs_reconciliation"
-            || data["stopped_agent_failure_checked"] == true
+            || data["stopped_agent_terminal_checked"] == true
             || data["original_step_revision"].as_u64() != resources.step.revision.checked_sub(1)
             || data["execution_id"] != next.id
             || data["plan_revision_id"] != next.plan_revision_id
@@ -644,11 +759,14 @@ impl Engine {
             && stopped_agent_failure_without_effect(&session, value)
             && !commit.execution_active(resources)?
         {
-            record_stopped_agent_failure(next, &value["turn"], false)?;
+            record_stopped_agent_failure(next, &value["turn"], stopped)?;
+            if let Some(context) = next.runtime_context.as_object_mut() {
+                context.remove("reconciliation_request_id");
+            }
             return Ok(true);
         }
         let mut checked = data.clone();
-        checked["stopped_agent_failure_checked"] = json!(true);
+        checked["stopped_agent_terminal_checked"] = json!(true);
         commit.replace_record(
             &record,
             ConfigurationRecord::from_storage(inspection)?,
@@ -725,16 +843,11 @@ impl Engine {
         if root.instance.steps.iter().any(|step| step.id == execution) {
             let resources = root.step(self, &execution)?;
             commit.witness(resources.reads.versions().iter().cloned())?;
-            if resources.execution.status == StepExecutionStatus::Failed
+            if can_retry_after_reconciliation(&resources.execution)
                 && resources.execution.plan_revision_id == request.data["plan_revision_id"]
                 && resources.execution.input_digest == request.data["input_digest"]
                 && resources.execution.contract_digest == request.data["contract_digest"]
                 && request.data["retry_step_revision"].as_u64() == Some(resources.step.revision)
-                && resources
-                    .execution
-                    .failure
-                    .as_ref()
-                    .is_some_and(WorkflowFailure::automatic_retry_safe)
             {
                 let result = (|| {
                     root.active()?;
@@ -1031,7 +1144,9 @@ impl Engine {
                     evidence: text(&attempt.data, "evidence")?,
                 });
             }
-            if stopped_agent_failure_without_effect(&session, &value) {
+            if is_original_agent_turn(resources, &value)
+                && stopped_agent_failure_without_effect(&session, &value)
+            {
                 return Ok(ReconciliationFact::ReadOnlyAgentFailed { observation: value });
             }
             return Err(err(
@@ -1694,11 +1809,7 @@ impl Engine {
         let mut data = request.data.clone();
         if request.data["retry_requested"] == true
             && request.data["actor"]["kind"] == "human"
-            && next.status == StepExecutionStatus::Failed
-            && next
-                .failure
-                .as_ref()
-                .is_some_and(WorkflowFailure::automatic_retry_safe)
+            && can_retry_after_reconciliation(&next)
         {
             data["status"] = json!("retry_ready");
             data["retry_step_revision"] = json!(resources.step.revision + 1);
@@ -1737,7 +1848,7 @@ impl Engine {
         });
         data["error"] = json!(error);
         data["observation_id"] = json!(observation.map(|o| &o.resource.id));
-        data["stopped_agent_failure_checked"] = json!(true);
+        data["stopped_agent_terminal_checked"] = json!(true);
         update_record(&mut row, data);
         let mut reads = ReadSet::new(vec![version(snapshot)])?;
         if let Some(observed) = observation {

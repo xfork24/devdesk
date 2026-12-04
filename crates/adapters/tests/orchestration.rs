@@ -6306,6 +6306,44 @@ fn native_manager_can_wait_for_a_platform_execution_with_a_same_id_call() {
 }
 
 #[test]
+fn native_wait_explains_how_to_retry_an_id_with_a_type_prefix() {
+    let directory = tempfile::tempdir().unwrap();
+    let mut e = engine(directory.path());
+    let mut doc = document();
+    doc["steps"][0]["confirmation"] = json!("human");
+    let root = start(&e, doc);
+    e.harness = Arc::new(NativeManager {
+        human: true,
+        wait_target: Some(format!("instance:{root}")),
+        ..Default::default()
+    });
+    cmd(&e,"orchestration.open",Some(&root),json!({"role_ref":"software-development.role-project-manager:2","agent_ref":"software-development.agent-gpt-6-2-sol-project-manager:8"})).unwrap();
+    cmd(
+        &e,
+        "workflow.driver.select",
+        Some(&root),
+        json!({"mode":"agent"}),
+    )
+    .unwrap();
+    for _ in 0..30 {
+        drive_manager(&e);
+        let state = e.store.snapshot().unwrap();
+        if let Some(call) = state.governance.iter().find(|record| {
+            record.r#type == "controller_tool_call"
+                && record.data["method"] == "workflow.controller.wait"
+                && record.data["status"] == "failed"
+        }) {
+            assert_eq!(call.data["error"]["code"], "invalid_params");
+            let message = call.data["error"]["message"].as_str().unwrap();
+            assert!(message.contains("不加类型前缀"));
+            assert!(message.contains("省略 waiting_for"));
+            return;
+        }
+    }
+    panic!("prefixed wait target did not receive retry guidance");
+}
+
+#[test]
 fn native_manager_cannot_wait_for_another_roots_platform_execution() {
     let directory = tempfile::tempdir().unwrap();
     let mut e = engine(directory.path());

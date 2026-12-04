@@ -197,7 +197,18 @@ impl Engine {
                     | StepExecutionStatus::Skipped
                     | StepExecutionStatus::Cancelled
             ) {
-                next = commit.stop_execution(resources, "原流程或祖先已请求停止")?;
+                if execution.status == StepExecutionStatus::NeedsReconciliation
+                    && self.observe_unresolved_agent_failure(
+                        &mut commit,
+                        resources,
+                        &mut next,
+                        true,
+                    )?
+                {
+                    commit.step(resources, &mut next)?;
+                } else {
+                    next = commit.stop_execution(resources, "原流程或祖先已请求停止")?;
+                }
             }
             if !commit.has_changes() {
                 return Ok(());
@@ -301,7 +312,7 @@ impl Engine {
             return Ok(());
         }
         if execution.status == StepExecutionStatus::NeedsReconciliation && !child_failure {
-            if self.observe_unresolved_agent_failure(&mut commit, resources, &mut next)? {
+            if self.observe_unresolved_agent_failure(&mut commit, resources, &mut next, false)? {
                 commit.step(resources, &mut next)?;
             }
             if commit.has_changes() {

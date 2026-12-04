@@ -26,7 +26,7 @@ manager_workspace 的内容读取会处理分块、摘要校验和已知凭据�
 
 [controller_events.rs](../../../crates/core/src/controller_events.rs) 汇集需要处理的事件，[controller_runtime.rs](../../../crates/core/src/controller_runtime.rs) 的 `drive_controllers` 准备后续会话输入和 conversation.send。事件及待处理输入持久化，浏览器离线不影响后台经理继续。
 
-controller 的 epoch、会话绑定和原操作关系用于拒绝旧控制者的迟到请求。`workflow.controller.wait` 表示等待后续变化；它不要求 Host 一直阻塞当前 HTTP 请求。
+controller 的 epoch、会话绑定和原操作关系用于拒绝旧控制者的迟到请求。`workflow.controller.wait` 登记对后续事件的等待。`waiting_for` 可使用当前根内的流程、步骤执行、待决定记录或当前经理授权的委托 ID。使用工具回执中的原始 ID，或省略 `waiting_for` 来等待当前根事件。
 
 Tool `workflow.segment.dispatch:4` 的显式选项 `prepare_human_requests` 允许平台在原完成条件及证据校验通过后准备普通 `workflow.step.confirm` 请求，`complete_instance` 允许完整节点委托复核整体合同后登记完成。两项默认关闭，分别检查经理的请求/完成权限，并计入原 64 操作预算。准备请求还要求 `include_human`；自动完成必须包含当前实例所有节点。它们不能签署、豁免、批准失败评审或接管新子实例。
 

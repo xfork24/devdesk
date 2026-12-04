@@ -9,6 +9,9 @@ use crate::{
     workflow_resources::version,
     *,
 };
+
+const WAIT_TARGET_HINT: &str = "waiting_for 仅接受当前根内的流程、步骤执行、待决定记录或当前经理授权的委托。请原样传入工具返回的 ID，不加类型前缀；也可省略 waiting_for 等待当前根事件";
+
 impl Engine {
     fn execute_controller_notice(
         &self,
@@ -164,10 +167,7 @@ impl Engine {
             } else {
                 let selected = one(self.store.as_ref(), "governance", id)?;
                 if selected.value.is_none() {
-                    return Err(err(
-                        "invalid_params",
-                        "等待对象必须是本根的流程、步骤执行或待决定记录",
-                    ));
+                    return Err(err("invalid_params", WAIT_TARGET_HINT));
                 }
                 let object = restored(self, &selected)?;
                 require(
@@ -175,7 +175,7 @@ impl Engine {
                         object.r#type.as_str(),
                         "workflow_instance" | "workflow_pending_decision" | "workflow_segment"
                     ),
-                    "等待对象必须是本根的流程、步骤执行或待决定记录",
+                    WAIT_TARGET_HINT,
                 )?;
                 if object.r#type == "workflow_segment" {
                     require(
