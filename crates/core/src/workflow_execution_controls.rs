@@ -547,7 +547,7 @@ impl Engine {
             method.rsplit('.').next().unwrap_or(method),
             reason,
         )?;
-        let mut result = json!({"id":root.record.id,"accepted":true,"execution":next,"plan_revision_id":root.instance.active_plan_revision_id,"control_version":root.instance.control_version});
+        let mut result = json!({"id":root.record.id,"revision":root.record.revision,"accepted":true,"execution":next,"plan_revision_id":root.instance.active_plan_revision_id,"control_version":root.instance.control_version});
         if next.id != resources.execution.id && next.status == StepExecutionStatus::Queued {
             // Replacement inserts a new step resource at its initial version.
             result["step_revision"] = json!(1);

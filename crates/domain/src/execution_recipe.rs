@@ -176,6 +176,12 @@ fn npm_package_name(package: &str) -> bool {
         }
 }
 
+const NPM_CLEANUP: &str = "npm cache clean --force \
+&& rm -rf /root/.npm /root/.cache /root/.local/share/pnpm /tmp/npm-* /tmp/v8-compile-cache* \
+&& find /usr/local/lib/node_modules -maxdepth 6 -type d \\( -name 'darwin-x64' -o -name 'darwin-arm64' -o -name 'win32-x64' -o -name 'win32-arm64' \\) -exec rm -rf {} + \
+&& find /usr/local/lib/node_modules -type d \\( -path '*/better-sqlite3/deps' -o -path '*/build/Release/obj.target' \\) -exec rm -rf {} + \
+&& find /usr/local/lib/node_modules -type f -name '*.map' -delete";
+
 impl HarnessInstallation {
     fn install_instructions(&self, version: &str) -> Result<String> {
         if let Some(source) = &self.zcode_cli_source {
@@ -238,11 +244,18 @@ impl HarnessInstallation {
                 ));
             }
             args.push(format!("{package}@{version}"));
-            return Ok(format!(
-                "RUN npm install --global --ignore-scripts npm@{}\nRUN {}\nRUN npm cache clean --force\n",
-                options.version,
-                json!(args)
-            ));
+            let mut exec = vec![
+                "/bin/sh".to_string(),
+                "-eu".into(),
+                "-c".into(),
+                format!(
+                    "npm install --global --ignore-scripts npm@{} && \"$@\" && {NPM_CLEANUP}",
+                    options.version
+                ),
+                "_".into(),
+            ];
+            exec.extend(args);
+            return Ok(format!("RUN {}\n", json!(exec)));
         }
 
         require(

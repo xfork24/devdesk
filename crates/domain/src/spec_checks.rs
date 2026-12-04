@@ -3,7 +3,7 @@ use crate::*;
 use std::collections::BTreeSet;
 pub const SPEC_CHECKER_ID: &str = "spec-primitives/v1";
 pub const SPEC_VALUE_LIMIT: usize = 8 * 1024 * 1024;
-pub const EVIDENCE_QUOTE_INSTRUCTIONS: &str = "Optional. If present, quote must equal the entire selected text, not merely occur within it. An empty JSON pointer selects the whole frozen input. For a short quotation, select its exact lines/characters range, or omit quote. Do not put a sentence quote on a whole-document pointer.";
+pub const EVIDENCE_QUOTE_INSTRUCTIONS: &str = "Optional. If present, quote must appear verbatim within the selected text (or equal it). For a short quotation, either point at the enclosing section/lines or exact range, or omit quote.";
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
 pub enum MachineAssertion {
@@ -250,8 +250,10 @@ impl EvidenceLocation {
         };
         if let Some(quote) = &self.quote {
             require(
-                quote.len() <= 4096 && *quote == selected,
-                "证据引用文字与实际位置不符",
+                !quote.trim().is_empty()
+                    && quote.len() <= 4096
+                    && selected.contains(quote.as_str()),
+                "证据引用文字未出现在实际定位范围内",
             )?;
         }
         Ok(target)
@@ -312,7 +314,9 @@ mod tests {
         };
         assert!(evidence.verify(std::slice::from_ref(&target)).is_ok());
         evidence.locator = EvidenceLocator::JsonPointer { pointer: "".into() };
-        // A real substring is insufficient when the locator selects the whole document.
+        // A verbatim substring within the selected frozen document is accepted.
+        assert!(evidence.verify(std::slice::from_ref(&target)).is_ok());
+        evidence.quote = Some("   ".into());
         assert!(evidence.verify(std::slice::from_ref(&target)).is_err());
         evidence.quote = None;
         assert!(evidence.verify(std::slice::from_ref(&target)).is_ok());

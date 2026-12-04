@@ -211,11 +211,30 @@ impl ports::SessionResources for SessionResourceAdapter<'_> {
                     &facts,
                     self.global.model_credential_reference(&facts)?.as_deref(),
                 )?;
-                require(
-                    status.available,
-                    "系统凭据库不可用，请检查共享凭据助手或 Secret Service",
-                )?;
-                require(status.configured, format!("请先配置 {} 凭据", facts.label))?;
+                if !status.available {
+                    return Err(err(
+                        "credential_store_unavailable",
+                        format!(
+                            "无法访问系统凭据库（无法校验 {} 的「{}」凭据），请检查桌面会话或系统钥匙串授权后重试",
+                            provider.as_str(),
+                            facts.label
+                        ),
+                    )
+                    .technical_not_applied());
+                }
+                if !status.configured {
+                    return Err(err(
+                        "credential_required",
+                        format!(
+                            "{} 尚未配置「{}」API 凭据（{}）；请前往「设置 → 模型服务商凭据」为 {} 配置后重试",
+                            provider.as_str(),
+                            facts.label,
+                            facts.id,
+                            provider.as_str()
+                        ),
+                    )
+                    .technical_not_applied());
+                }
                 // No worker or provider call exists during binding validation.
                 vault
                     .verify_model_reference(&facts, &status.reference)

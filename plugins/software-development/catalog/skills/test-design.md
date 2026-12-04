@@ -2,7 +2,7 @@
 
 ## 选择可观察的行为
 
-从 Task 范围、接口和 AC 设计独立断言，覆盖主要行为和有关的边界或异常。测试文件放在 `tests/` 下 Task 专属目录，运行器取冻结的 `independent_runner`，支持项目提供的 `node_test` 或 `python_unittest`。README、PR 等交付条件在计划中另指定评审或回归责任。
+从 Task 范围、核心接口和 AC 设计独立断言，聚焦主流程与关键异常行为，保持用例简洁、稳定、无多余外部依赖，避免过度追求穷尽边角或断言易碎的内部实现细节。测试文件放在 `tests/` 下 Task 专属目录，运行器取冻结的 `independent_runner`，支持项目提供的 `node_test` 或 `python_unittest`。README、PR 等交付条件在计划中另指定评审或回归责任。
 
 ## 准备真实 Red
 

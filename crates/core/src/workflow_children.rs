@@ -207,7 +207,7 @@ impl WorkflowCommit<'_> {
                 .steps
                 .iter()
                 .map(|s| {
-                    let mut e = queued_execution(
+                    let e = queued_execution(
                         &child_id,
                         &effective.id,
                         s,
@@ -218,7 +218,6 @@ impl WorkflowCommit<'_> {
                         )?,
                         format!("{}/{item}/{}", execution.path, s.key),
                     );
-                    e.round = execution.round;
                     Ok(e)
                 })
                 .collect::<Result<Vec<_>>>()?;

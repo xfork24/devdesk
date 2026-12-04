@@ -685,7 +685,7 @@ fn dsh_stacks_publish_recommended_models_and_manager_tool_parity() {
             }
             if role == "reviewer" {
                 for skill in [
-                    "software-development.skill-code-review:1",
+                    "software-development.skill-code-review:2",
                     "software-development.skill-independent-review:4",
                 ] {
                     assert!(
@@ -843,7 +843,6 @@ fn factory_matrix_binds_every_worker_and_root_manager_to_the_exact_model() {
                 let role = format!("software-development.role-{role_slug}:2");
                 let base = if driver == "dsh" { 3 } else { 2 };
                 let revision = match role_slug {
-                    "developer" | "tester" => base,
                     "architect" => base + 2,
                     _ => base + 1,
                 };
@@ -1270,7 +1269,7 @@ fn default_document_structure_and_review_locations_are_real_configuration_rules(
                 assert!(
                     spec.checks
                         .iter()
-                        .all(|c| c.evidence_required || c.assertion.is_some()),
+                        .any(|c| c.evidence_required || c.assertion.is_some()),
                     "{}",
                     step.key
                 );

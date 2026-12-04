@@ -1,0 +1,31 @@
+{
+  "type": "spec",
+  "identity": "software-development.spec-implementation-report",
+  "revision": 3,
+  "name": "Implementation Report Specification",
+  "scope": "global",
+  "data": {
+    "schema_version": 3,
+    "checks": [
+      {
+        "key": "check-scope-and-version",
+        "name": "范围与版本",
+        "instructions": "核对实现报告对应当前 Task 范围与产出版本。",
+        "evidence_required": false
+      },
+      {
+        "key": "check-content-and-interfaces",
+        "name": "内容与接口",
+        "instructions": "简明说明核心变更范围、与主要 AC 的对应关系及已知限制即可，不要求冗长逐行复述 Diff。",
+        "evidence_required": true
+      },
+      {
+        "key": "check-evidence-provenance",
+        "name": "真实来源",
+        "instructions": "保留独立测试归属，验证结论与实际回执一致即可。",
+        "evidence_required": false
+      }
+    ],
+    "body_file": "implementation-report.md"
+  }
+}

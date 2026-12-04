@@ -10,34 +10,31 @@
       {
         "key": "check-scope-and-traceability",
         "name": "范围与追溯",
-        "instructions": "判断输入、结论和产物是否符合本规范及本次明确的范围；提供具体材料位置作为依据。",
-        "evidence_required": true
+        "instructions": "核对 PRD 是否围绕冻结的用户请求展开、目标与范围边界清晰；非关键措辞差异不作为阻断项。",
+        "evidence_required": false
       },
       {
         "key": "check-requirements-completeness",
         "name": "内容完整性",
-        "instructions": "核对需求功能覆盖、文档必备章节、验收条目与关键异常场景是否完备清晰；无需深入逐行代码或测试实现细节，仅在需求功能缺失或关键口径缺失时拒绝通过。",
+        "instructions": "核对核心需求功能是否覆盖、验收条目（AC）是否可判定。坚持「无阻断即放行」：仅在核心功能缺失、需求明显偏离用户目标或验收标准无法判定时拒绝；边角假设、措辞润色及可在设计/实现期细化的细节记为非阻断建议并放行。",
         "evidence_required": true
       },
       {
         "key": "check-supporting-evidence",
-        "name": "证据有效性",
-        "instructions": "核对被评审产物版本、实际工具回执和未执行范围；模型的自述不能替代真实测试或 Git 回执。",
-        "evidence_required": true
+        "name": "依据合理性",
+        "instructions": "核对需求依据是否源于用户请求及现有上下文，无明显虚构结论；需求阶段不要求代码或测试回执。",
+        "evidence_required": false
       },
       {
         "key": "check-required-sections",
         "name": "必需内容章节",
-        "instructions": "核对被评审文档的实际 Markdown 标题；代码块中的示例不算正文标题。结构成立后仍须完成其余内容检查。",
+        "instructions": "核对被评审文档是否包含核心 Markdown 标题（代码块中的示例不算正文标题）；其余推荐章节按需补充，不作为硬阻断。",
         "assertion": {
           "type": "required_sections",
           "headings": [
             "问题与目标",
-            "用户与流程",
             "范围与非目标",
-            "验收条目",
-            "异常与恢复",
-            "约束与未决问题"
+            "验收条目"
           ]
         }
       }

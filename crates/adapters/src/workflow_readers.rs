@@ -161,16 +161,20 @@ fn actor(
         }
     }
     let kind = step["executor"]["type"].as_str().unwrap_or("unknown");
-    let name = match kind {
-        "agent" => "尚无实际 Agent 会话",
-        "workflow" => "子流程",
-        "control" => "流程控制",
+    let assigned_agent_name = e["agent_revision_id"]
+        .as_str()
+        .and_then(|id| catalog.state.configuration(id).ok())
+        .map(|r| format!("{}（尚未启动）", r.name));
+    let name: String = match kind {
+        "agent" => assigned_agent_name.unwrap_or_else(|| "Agent 尚未启动".into()),
+        "workflow" => "子流程".into(),
+        "control" => "流程控制".into(),
         "tool" => step["executor"]["tool_ref"]
             .as_str()
             .and_then(|id| catalog.state.configuration(id).ok())
-            .map(|r| r.name.as_str())
-            .unwrap_or("工具"),
-        _ => "未记录执行方式",
+            .map(|r| r.name.clone())
+            .unwrap_or_else(|| "工具".into()),
+        _ => "未记录执行方式".into(),
     };
     Ok(
         json!({"kind":kind,"name":name,"assigned_agent_ref":e["agent_revision_id"],"role_ref":step["executor"]["role_ref"]}),

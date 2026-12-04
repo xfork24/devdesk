@@ -281,7 +281,7 @@
         },
         "task_instructions": "独立核对设计文档与冻结 PRD 及设计 Spec，重点关注：① 需求功能是否完整覆盖；② 文档格式与必需章节是否完备；③ 模块边界、核心接口、关键状态与异常处理等关键实施细节是否清晰可行。设计阶段不需要逐行核对现有代码实现或既有测试脚本的逐行断言细节（/work 中的只读源码仅用于确认大模块与既有接口约定）；明确区分阻断缺陷与非阻断建议，仅在存在核心功能遗漏、架构/接口不可行或关键设计细节缺失时判 approve=false。读取冻结输入及 runtime_context，不自行执行 Git、替代平台测试回执或代签 Human。最终回复必须且只能是单个合法 JSON 对象，禁止封套外说明或 Markdown 围栏。",
         "required_skill_refs": [
-          "software-development.skill-code-review:1"
+          "software-development.skill-code-review:2"
         ],
         "budget": {
           "max_turns": 30,
@@ -446,7 +446,7 @@
         },
         "task_instructions": "独立核对任务规划与冻结 PRD、设计及 Task Plan Spec，重点关注：① 需求功能与设计范围是否完整覆盖；② 任务字段格式与依赖 DAG 是否完备无环；③ 关键任务边界、依赖与验收责任是否清晰可行。规划阶段不需要逐行核对现有代码或测试脚本实现细节；明确区分阻断缺陷与非阻断建议，仅在存在功能遗漏、依赖冲突或关键规划缺失时判 approve=false。读取冻结输入及 runtime_context，不自行执行 Git、替代平台测试回执或代签 Human。最终回复必须且只能是单个合法 JSON 对象，禁止封套外说明或 Markdown 围栏。",
         "required_skill_refs": [
-          "software-development.skill-code-review:1"
+          "software-development.skill-code-review:2"
         ],
         "budget": {
           "max_turns": 30,
@@ -744,7 +744,7 @@
         },
         "task_instructions": "读取冻结输入及 runtime_context，不自行执行 Git、替代平台测试回执或代签 Human。原始输出、内容版本与原生 commandExecution 由平台保存，按引用定位；说明只记录有助于下游的结论，不复制源码和日志全文。",
         "required_skill_refs": [
-          "software-development.skill-code-review:1"
+          "software-development.skill-code-review:2"
         ],
         "budget": {
           "max_turns": 30,
@@ -752,7 +752,7 @@
           "retry_limit": 5
         },
         "spec_refs": [
-          "software-development.spec-feature-code-review:2"
+          "software-development.spec-feature-code-review:3"
         ],
         "completion": {
           "op": "all",

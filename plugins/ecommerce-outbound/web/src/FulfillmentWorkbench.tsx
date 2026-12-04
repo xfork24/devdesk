@@ -7,7 +7,7 @@ import {
   useDomain,
   type Row,
 } from "@devdesk/web-sdk";
-import { MarkdownPreview } from "@devdesk/web-kit";
+import { failureCodeLabel, MarkdownPreview } from "@devdesk/web-kit";
 import { ShipmentScanForm } from "./ShipmentScanForm";
 import {
   CONTRIBUTIONS,
@@ -844,8 +844,12 @@ export function FulfillmentDetail({
                   </div>
                   {step.failure?.message &&
                     !(transfersAllocation && allocationId) && (
-                      <p className="error" role="alert">
-                        {displayText(step.failure.code)}：
+                      <p
+                        className="error"
+                        role="alert"
+                        title={displayText(step.failure.code)}
+                      >
+                        {displayText(failureCodeLabel(step.failure.code))}：
                         {displayText(step.failure.message)}
                       </p>
                     )}

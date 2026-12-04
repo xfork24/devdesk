@@ -495,6 +495,7 @@ function App({
     route.detail ||
       (route.tab === "documents" ? "documents" : defaultExecutionTab),
   );
+  const [workflowStartNonce, setWorkflowStartNonce] = useState(0);
   activePage.current = { tab, featureId, taskFilter, executionTab };
   const workspaceFeatureId = tab === "overview" ? "" : featureId;
   const summaryPage =
@@ -846,15 +847,19 @@ function App({
           const source = JSON.parse(value.detail);
           executionContentChanged =
             !runtimeView.current ||
+            runtimeView.current.roots.size === 0 ||
             runtimeView.current.roots.has(
               source.root_instance_id || source.instance_id,
-            );
+            ) ||
+            (!!activePage.current.featureId &&
+              source.owner_id === activePage.current.featureId);
         }
         let executionShellChanged =
           [
             "stream.ready",
             "stream.reset",
             "workflow.start",
+            "domain.workflow.start",
             "domain.work.purged",
           ].includes(value.kind) ||
           /^(project|repository|workspace|settings)\./.test(value.kind || "");
@@ -1220,7 +1225,15 @@ function App({
       if (method === "domain.project.create") {
         setTab("projects");
         resetProjectView(result.id, "projects");
-      } else await load(true);
+      } else {
+        await load(true);
+        if (method === "domain.workflow.start" || method === "workflow.start") {
+          setWorkflowStartNonce((n) => n + 1);
+          window.setTimeout(() => {
+            refreshWorkspace.current();
+          }, 600);
+        }
+      }
       return result;
     } catch (e) {
       if (feedback && !publishActionFeedback(feedbackTarget, String(e), true))
@@ -1983,7 +1996,7 @@ function App({
               )}
               {featureId && executionTab === "records" && (
                 <WorkflowExecutionRecords
-                  key={`${projectId}:${featureId}`}
+                  key={`${projectId}:${featureId}:${workflowStartNonce}`}
                   projectId={projectId}
                   ownerId={featureId}
                   request={rpc}
@@ -1996,7 +2009,7 @@ function App({
             ["manager", "overview"].includes(executionTab) &&
             workflowOwner && (
               <WorkflowScope
-                key={`${projectId}:${workflowOwner}`}
+                key={`${projectId}:${workflowOwner}:${f?.workflow?.last?.id || ""}:${workflowStartNonce}`}
                 projectId={projectId}
                 ownerId={workflowOwner}
                 request={rpc}

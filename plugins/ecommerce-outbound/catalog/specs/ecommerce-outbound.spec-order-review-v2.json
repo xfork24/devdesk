@@ -1,0 +1,19 @@
+{
+  "type": "spec",
+  "identity": "ecommerce-outbound.spec-order-review",
+  "revision": 2,
+  "name": "订单审核结论规范",
+  "scope": "global",
+  "data": {
+    "schema_version": 3,
+    "body": "# 订单审核结论规范\n\n审核结论必须引用校验问题，明确给出“结论：通过”“结论：拒绝”或“结论：需要补充”及理由，覆盖地址、金额、库存三类风险，不得编造平台未提供的事实。",
+    "checks": [
+      {
+        "key": "fact-completeness",
+        "name": "事实完整性",
+        "instructions": "审核结论依据校验事实给出“结论：通过”“结论：拒绝”或“结论：需要补充”及理由，覆盖地址、金额、库存三类核心风险，不得编造事实；无实质性阻断风险时予以通过，非关键备注差异不作为拒绝理由。",
+        "evidence_required": true
+      }
+    ]
+  }
+}

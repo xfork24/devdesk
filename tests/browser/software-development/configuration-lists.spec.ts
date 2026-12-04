@@ -6,10 +6,10 @@ import { useMockCodexCatalog } from "../support/model-catalog";
 useMockCodexCatalog();
 
 const tester = {
-  agent: "software-development.agent-glm-tester:9",
+  agent: "software-development.agent-glm-tester:10",
   agentName: "Test Engineer · DSH · GLM 5.3",
   role: "software-development.role-tester:2",
-  capability: "software-development.capability-tester-glm-dsh:7",
+  capability: "software-development.capability-tester-glm-dsh:8",
   capabilityName: "Test Engineering Capability · DSH · GLM 5.3",
 };
 

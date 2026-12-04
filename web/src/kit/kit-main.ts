@@ -44,6 +44,7 @@ export {
 export * from "./configuration-scope";
 export * from "./configuration-state";
 export * from "./configuration-ui";
+export * from "./failure-labels";
 export * from "./kernel-address";
 export * from "./KernelConnection";
 export * from "./markdown-links";

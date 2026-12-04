@@ -7,22 +7,91 @@ pub const DAEMON_UNAVAILABLE: &str = "docker_daemon_unavailable";
 pub const DAEMON_UNAVAILABLE_MESSAGE: &str =
     "无法连接 Docker。请确认 Docker Desktop 或 Docker 服务已启动。";
 
+fn has_standalone_secret_prefix(lower: &str, prefix: &str) -> bool {
+    lower.match_indices(prefix).any(|(idx, _)| {
+        let boundary_before = idx == 0
+            || !lower[..idx]
+                .chars()
+                .next_back()
+                .is_some_and(|ch| ch.is_ascii_alphanumeric() || ch == '_');
+        let rest = &lower[idx + prefix.len()..];
+        let token_len = rest
+            .chars()
+            .take_while(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '_' | '-'))
+            .count();
+        boundary_before && token_len >= 12
+    })
+}
+
+pub(crate) fn safe_docker_stderr(stderr: &[u8]) -> Option<String> {
+    let raw = String::from_utf8_lossy(stderr);
+    let line = raw.lines().map(str::trim).find(|s| !s.is_empty())?;
+    let lower = line.to_ascii_lowercase();
+    if lower.contains("_key=")
+        || lower.contains("token=")
+        || lower.contains("secret")
+        || lower.contains("password=")
+        || lower.contains("bearer ")
+        || has_standalone_secret_prefix(&lower, "sk-")
+        || lower.contains("/private/")
+    {
+        return None;
+    }
+    Some(line.chars().take(300).collect())
+}
+
+fn runtime_preflight_failure(code: i32, stderr: &[u8], required_bytes: u64) -> Error {
+    let (error_code, base_message) = match code {
+        73 => (
+            "runtime_permission_denied",
+            "容器运行用户无法写入运行时挂载目录",
+        ),
+        74 => ("runtime_not_executable", "运行时挂载目录不允许执行依赖程序"),
+        75 => ("runtime_space_insufficient", "容器运行时挂载的可用空间不足"),
+        _ => (
+            "runtime_volume_unavailable",
+            "运行时 volume 验证失败，请检查 Docker 共享目录、用户权限及磁盘空间",
+        ),
+    };
+    let detail = safe_docker_stderr(stderr);
+    let message = match &detail {
+        Some(detail) => format!("{base_message}（exit {code}: {detail}）"),
+        None => format!("{base_message}（exit {code}）"),
+    };
+    err(error_code, message)
+        .technical_not_applied()
+        .with_context(
+            "DockerSandbox::runtime_preflight",
+            json!({
+                "exit_code": code,
+                "required_bytes": required_bytes,
+                "diagnostic": detail.unwrap_or_default(),
+            }),
+        )
+}
+
 pub(crate) fn daemon_info(format: &str, timeout: Duration) -> Result<Output> {
-    let unavailable = || err(DAEMON_UNAVAILABLE, DAEMON_UNAVAILABLE_MESSAGE);
-    let output = capture(
+    let unavailable = |detail: Option<String>| match detail {
+        Some(d) => err(
+            DAEMON_UNAVAILABLE,
+            format!("{DAEMON_UNAVAILABLE_MESSAGE}（{d}）"),
+        ),
+        None => err(DAEMON_UNAVAILABLE, DAEMON_UNAVAILABLE_MESSAGE),
+    };
+    let output = capture_split(
         "docker",
         &["info".into(), "--format".into(), format.into()],
         timeout,
     )
     .map_err(|error| {
         if error.code == "needs_reconciliation" {
-            unavailable()
+            unavailable(Some(error.message))
         } else {
             error
         }
     })?;
     if output.code != 0 {
-        return Err(unavailable());
+        return Err(unavailable(safe_docker_stderr(&output.stderr)));
     }
     Ok(output)
 }
@@ -115,10 +184,13 @@ fn create_failure(code: i32, stderr: &[u8]) -> Error {
     } else {
         "Docker 拒绝创建，未识别到可公开的错误原因"
     };
+    let detail = safe_docker_stderr(stderr)
+        .map(|d| format!("（{d}）"))
+        .unwrap_or_default();
     err(
         "provider_failure",
         format!(
-            "Docker create 失败 (exit {code}): {cause}；已核对容器不存在，worker 未启动，输入未发送"
+            "Docker create 失败 (exit {code}): {cause}{detail}；已核对容器不存在，worker 未启动，输入未发送"
         ),
     )
     .technical_not_applied()
@@ -1169,23 +1241,30 @@ done"#;
             spec.image_id.clone(),
         ]);
         args.extend(spec.command[1..].iter().cloned());
-        let probe = self
-            .call(probe_args)
+        let mut probe = capture_split("docker", &probe_args, Duration::from_secs(60))
             .map_err(|e| e.technical_not_applied())?;
+        // macOS Docker Desktop VirtioFS can transiently return exit 125 with
+        // "bind source path does not exist" right after a host directory tree
+        // is recreated; retry briefly when every mount source exists on host.
+        for delay_ms in [250u64, 750u64] {
+            let transient_bind_miss = probe.code == 125
+                && String::from_utf8_lossy(&probe.stderr)
+                    .to_ascii_lowercase()
+                    .contains("bind source path does not exist")
+                && runtime_mounts.iter().all(|(source, _)| source.is_dir());
+            if !transient_bind_miss {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(delay_ms));
+            probe = capture_split("docker", &probe_args, Duration::from_secs(60))
+                .map_err(|e| e.technical_not_applied())?;
+        }
         if probe.code != 0 {
-            let (code, message) = match probe.code {
-                73 => (
-                    "runtime_permission_denied",
-                    "容器运行用户无法写入运行时挂载目录",
-                ),
-                74 => ("runtime_not_executable", "运行时挂载目录不允许执行依赖程序"),
-                75 => ("runtime_space_insufficient", "容器运行时挂载的可用空间不足"),
-                _ => (
-                    "runtime_volume_unavailable",
-                    "运行时 volume 验证失败，请检查 Docker 共享目录、用户权限及磁盘空间",
-                ),
-            };
-            return Err(err(code, message).technical_not_applied().with_context("DockerSandbox::runtime_preflight", json!({"exit_code":probe.code,"required_bytes":self.minimum_runtime_free_bytes,"diagnostic":String::from_utf8_lossy(&probe.stderr).chars().take(512).collect::<String>()})));
+            return Err(runtime_preflight_failure(
+                probe.code,
+                &probe.stderr,
+                self.minimum_runtime_free_bytes,
+            ));
         }
         let output = capture_split("docker", &args, Duration::from_secs(30))?;
         // Even a create error may be an ambiguous receipt; inspect the deterministic identity.
@@ -1441,6 +1520,55 @@ mod tests {
                 ExecutionFailureEffect::NotApplied
             );
         }
+    }
+
+    #[test]
+    fn runtime_preflight_failure_preserves_safe_downstream_stderr_and_redacts_secrets() {
+        let bind_error = runtime_preflight_failure(
+            125,
+            b"docker: Error response from daemon: invalid mount config for type \"bind\": bind source path does not exist: /host_mnt/Users/dev/data/state/runtime\n",
+            4 * 1024 * 1024 * 1024,
+        );
+        assert_eq!(bind_error.code, "runtime_volume_unavailable");
+        assert!(
+            bind_error.message.contains("exit 125"),
+            "{}",
+            bind_error.message
+        );
+        assert!(
+            bind_error
+                .message
+                .contains("bind source path does not exist"),
+            "{}",
+            bind_error.message
+        );
+        assert_eq!(
+            bind_error.execution_failure.unwrap().effect,
+            ExecutionFailureEffect::NotApplied
+        );
+
+        let perm_error = runtime_preflight_failure(
+            73,
+            b"not_writable:/tmp/devdesk-runtime\n",
+            4 * 1024 * 1024 * 1024,
+        );
+        assert_eq!(perm_error.code, "runtime_permission_denied");
+        assert!(
+            perm_error
+                .message
+                .contains("not_writable:/tmp/devdesk-runtime"),
+            "{}",
+            perm_error.message
+        );
+
+        let secret_error = runtime_preflight_failure(
+            125,
+            b"API_KEY=super-secret-value failed\n",
+            4 * 1024 * 1024 * 1024,
+        );
+        assert_eq!(secret_error.code, "runtime_volume_unavailable");
+        assert!(!secret_error.message.contains("super-secret-value"));
+        assert!(secret_error.message.contains("exit 125"));
     }
 
     #[test]

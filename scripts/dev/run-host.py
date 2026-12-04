@@ -98,6 +98,10 @@ def run_child(executable, arguments):
 def main():
     if len(sys.argv) < 2:
         raise SystemExit("Usage: run-host.py HOST_BINARY [HOST_ARGUMENTS...]")
+    if not os.environ.get("DEVDESK_ENV_FILE"):
+        default_env = Path.cwd() / ".env"
+        if default_env.is_file() and not default_env.is_symlink():
+            os.environ["DEVDESK_ENV_FILE"] = str(default_env)
     binary = Path(sys.argv[1]).resolve(strict=True)
     arguments = sys.argv[2:]
     if sys.platform != "darwin":

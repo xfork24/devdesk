@@ -27,6 +27,36 @@ pub(crate) enum WorkflowOutputProof {
     },
 }
 
+fn validate_pre_red_test_design(next: &Value) -> std::result::Result<(), String> {
+    let Some(cases) = next["cases"].as_array() else {
+        return Err("缺少非空 cases 数组".into());
+    };
+    let Some(recipe_files) = next["recipe"]["files"].as_array() else {
+        return Err("缺少非空 recipe.files 数组".into());
+    };
+    if cases.is_empty() || recipe_files.is_empty() {
+        return Err("cases 与 recipe.files 均不能为空".into());
+    }
+    let mut ids = std::collections::BTreeSet::new();
+    for (idx, case) in cases.iter().enumerate() {
+        let Some(id) = case["id"].as_str().filter(|id| !id.trim().is_empty()) else {
+            return Err(format!("cases[{idx}] 缺少非空 id"));
+        };
+        if !ids.insert(id) {
+            return Err(format!("cases[{idx}] 的 id「{id}」重复"));
+        }
+        let Some(files) = case["files"].as_array().filter(|f| !f.is_empty()) else {
+            return Err(format!("用例「{id}」缺少非空 files 列表"));
+        };
+        for file in files {
+            if !recipe_files.contains(file) {
+                return Err(format!("用例「{id}」的文件 {} 不在 recipe.files 中", file));
+            }
+        }
+    }
+    Ok(())
+}
+
 fn preserves_test_contract(
     previous: &Value,
     next: &Value,
@@ -277,14 +307,20 @@ impl Engine {
         let outputs = result["outputs"]
             .as_object()
             .ok_or_else(|| err("output_invalid", "outputs 必须是对象"))?;
-        require(
-            outputs.len() <= 64 && outputs.keys().all(|n| step.outputs.contains_key(n)),
-            "输出端口超过预算或未在原步骤声明",
-        )?;
-        require(
-            result.to_string().len() <= SPEC_VALUE_LIMIT,
-            "一次执行的原始输出超过内容预算",
-        )?;
+        let agent_output_err = |message: String| {
+            let code = if matches!(proof, WorkflowOutputProof::Agent { .. }) {
+                "output_invalid"
+            } else {
+                "blocked"
+            };
+            err(code, message)
+        };
+        if !(outputs.len() <= 64 && outputs.keys().all(|n| step.outputs.contains_key(n))) {
+            return Err(agent_output_err("输出端口超过预算或未在原步骤声明".into()));
+        }
+        if result.to_string().len() > SPEC_VALUE_LIMIT {
+            return Err(agent_output_err("一次执行的原始输出超过内容预算".into()));
+        }
         if let Some(rework) = &next.rework
             && matches!(
                 rework.assessment["kind"].as_str(),
@@ -303,14 +339,30 @@ impl Engine {
                     "测试恢复需要原执行冻结的验收声明",
                 )?;
                 commit.witness([version(&original)])?;
-                let coverage = (rework.assessment["kind"] == "red_coverage")
-                    .then_some(&next.inputs.get("task").unwrap_or(&Value::Null)["acceptance"]);
-                require(
-                    outputs
+                let pre_red_test_support = rework.assessment["kind"] == "test_support"
+                    && rework.assessment["preserved_red_step"].is_null();
+                if pre_red_test_support {
+                    let validation = outputs
                         .get(port)
-                        .is_some_and(|value| preserves_test_contract(previous, value, coverage)),
-                    "测试恢复必须保留原用例、接口和配方，新增用例须引用原任务验收且使用原配方文件",
-                )?;
+                        .ok_or_else(|| format!("缺少输出端口 {port}"))
+                        .and_then(validate_pre_red_test_design);
+                    if let Err(detail) = validation {
+                        return Err(agent_output_err(format!(
+                            "Red 基线建立前的测试恢复必须提供非空且唯一标识的用例，且用例文件须位于更新后的配方文件列表中（{detail}）"
+                        )));
+                    }
+                } else {
+                    let coverage = (rework.assessment["kind"] == "red_coverage")
+                        .then_some(&next.inputs.get("task").unwrap_or(&Value::Null)["acceptance"]);
+                    if !outputs
+                        .get(port)
+                        .is_some_and(|value| preserves_test_contract(previous, value, coverage))
+                    {
+                        return Err(agent_output_err(
+                            "测试恢复必须保留原用例、接口和配方，新增用例须引用原任务验收且使用原配方文件".into(),
+                        ));
+                    }
+                }
             }
         }
         validate_checkpoint_inputs(&resources.instance.plan, step, outputs)?;
@@ -328,8 +380,8 @@ impl Engine {
             .transpose()?;
         let mut validated = vec![];
         for (name, port) in &step.outputs {
-            if port.required {
-                require(outputs.contains_key(name), format!("缺少实际输出 {name}"))?;
+            if port.required && !outputs.contains_key(name) {
+                return Err(agent_output_err(format!("缺少实际输出 {name}")));
             }
             if let Some(value) = outputs.get(name) {
                 let delivery = resources
@@ -617,5 +669,32 @@ mod tests {
                 Some(&acceptance)
             ));
         }
+    }
+
+    #[test]
+    fn pre_red_test_support_allows_repairing_broken_recipe_and_cases_with_consistent_files() {
+        let repaired = json!({
+            "interfaces": [],
+            "recipe": {"runner": "node_test", "timeout_seconds": 300, "files": ["backend.test.cjs"]},
+            "cases": [{"id": "backend-1", "acceptance": ["AC-1"], "files": ["backend.test.cjs"], "expected": "fails on 404"}]
+        });
+        assert!(validate_pre_red_test_design(&repaired).is_ok());
+        let missing_file = json!({
+            "interfaces": [],
+            "recipe": {"runner": "node_test", "timeout_seconds": 300, "files": ["backend.test.cjs"]},
+            "cases": [{"id": "backend-1", "acceptance": ["AC-1"], "files": ["removed.ui.test.cjs"], "expected": "fails"}]
+        });
+        let missing_err = validate_pre_red_test_design(&missing_file).unwrap_err();
+        assert!(missing_err.contains("backend-1") && missing_err.contains("removed.ui.test.cjs"));
+        let duplicate_id = json!({
+            "interfaces": [],
+            "recipe": {"runner": "node_test", "timeout_seconds": 300, "files": ["backend.test.cjs"]},
+            "cases": [
+                {"id": "dup", "acceptance": ["AC-1"], "files": ["backend.test.cjs"], "expected": "a"},
+                {"id": "dup", "acceptance": ["AC-2"], "files": ["backend.test.cjs"], "expected": "b"}
+            ]
+        });
+        let dup_err = validate_pre_red_test_design(&duplicate_id).unwrap_err();
+        assert!(dup_err.contains("dup"));
     }
 }

@@ -228,11 +228,6 @@ impl Engine {
         if !matches!(producer.executor, StepExecutor::Agent { .. })
             || producer.confirmation == ConfirmationPolicy::Human
             || producer.access.writable_paths.is_empty()
-            || producer
-                .access
-                .writable_paths
-                .iter()
-                .any(|path| !std::path::Path::new(path).starts_with("tests"))
             || !document.ancestors(green).contains(execution.step.as_str())
         {
             return Ok(None);
@@ -258,7 +253,10 @@ impl Engine {
                 .as_str()
                 .and_then(crate::handler_registry::handler_semantics)
                 .is_some_and(|s| s.supports_test_recovery)
-            || output.data["value"]["failure_type"] != "assertion"
+            || !matches!(
+                output.data["value"]["failure_type"].as_str(),
+                Some("assertion" | "environment")
+            )
         {
             return Ok(None);
         }
@@ -437,7 +435,7 @@ impl Engine {
             "instructions":if recovery.preserve_red.is_some() {
                 "A previous implementation attempt diagnosed the independent Green fixture. Verify the exact report and original test contract. Correct only fixture dependencies, setup, or transport in the original test directory. Preserve all assertions, expected results, case selection, interfaces and the recipe. The original accepted Red stays available as history and the platform will run a fresh Green on the corrected fixture."
             } else if recovery.kind=="test_support" {
-                "Read the exact independent test report. Repair test dependencies, setup or support within your original writable paths. Preserve all test cases, expected outcomes, declared interfaces, test selection, and isolation. Do not change product behavior. The platform will rerun the independent test."
+                "Read the exact independent test report and your previous test design via workflow.outputs.read. No verified Red baseline exists yet because the independent test run failed due to a test environment, dependency, or setup fault. Repair the test dependencies, setup, recipe files, or out-of-scope/crashing test cases within your original writable paths so all in-scope task acceptance criteria fail cleanly as genuine business assertions on the frozen baseline. Do not change product behavior. The platform will rerun the independent Red test from scratch."
             } else if recovery.kind=="red_coverage" {
                 "The independent tests actually passed on the frozen pre-implementation baseline, so they do not supply a Red. Read the exact passing report and audit coverage of the frozen work behavior. Keep all existing case IDs, expected outcomes, acceptance references, interfaces and the recipe. Add a reproducible assertion inside a recipe file only if it exercises a real, unmet behavior within the frozen work. Run it against the baseline and explain the gap and evidence. Do not modify product code, manufacture failures, assert implementation details, or turn documentation, test discovery or manual evidence requirements into a behavior failure. If the scoped behaviors are already satisfied or you cannot establish a genuine gap, return needs_manager with what you verified; preserve the passing report and the Red gate."
             } else {

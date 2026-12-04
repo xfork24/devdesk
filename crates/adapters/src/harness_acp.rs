@@ -155,9 +155,9 @@ pub(super) fn project(
                     && activity.external.is_none()
                 {
                     acp.bridge.revoke();
-                    return Err(prompt_rejection(error));
+                    return Err(prompt_rejection(error, &worker.log));
                 }
-                let (outcome, reason) = stop_reason(reason, frame.get("error").is_some())?;
+                let (outcome, reason) = stop_reason(reason, frame.get("error"), &worker.log)?;
                 terminal = Some((outcome, reason));
                 break;
             }
@@ -265,7 +265,7 @@ pub(super) fn project(
         output.push(Obs::Terminal {
             turn: activity.turn.clone(),
             outcome,
-            reason: reason.into(),
+            reason,
             quiescent: true,
         });
         return Ok(output);
@@ -282,43 +282,260 @@ pub(super) fn project(
     Ok(output)
 }
 
-fn prompt_rejection(error: &Value) -> Error {
-    if error["data"]["errorName"] == "provider.rate-limit" {
-        return err(
-            "rate_limited",
-            "模型服务商限流，原轮次未接纳，请待服务恢复后重试",
-        )
-        .technical_not_applied();
+fn acp_error_detail(error: &Value) -> String {
+    let mut parts = Vec::new();
+    if let Some(name) = error["data"]["errorName"]
+        .as_str()
+        .filter(|s| !s.trim().is_empty())
+    {
+        parts.push(name.to_owned());
     }
-    err("provider_rejected", "ACP 拒绝原轮输入").technical_not_applied()
+    if let Some(kind) = error["data"]["kind"]
+        .as_str()
+        .filter(|s| !s.trim().is_empty())
+    {
+        parts.push(format!("kind={kind}"));
+    }
+    if let Some(code) = error["data"]["code"]
+        .as_str()
+        .filter(|s| !s.trim().is_empty())
+    {
+        parts.push(code.to_owned());
+    }
+    if let Some(codes) = error["data"]["codes"].as_array() {
+        for item in codes.iter().filter_map(Value::as_str).take(4) {
+            if !item.trim().is_empty() && !parts.iter().any(|p| p == item) {
+                parts.push(item.to_owned());
+            }
+        }
+    }
+    if let Some(status) = error["data"]["status"]
+        .as_u64()
+        .or_else(|| error["data"]["response_status"].as_u64())
+        .or_else(|| error["data"]["statusCode"].as_u64())
+    {
+        parts.push(format!("HTTP {status}"));
+    }
+    if let Some(code) = error["code"].as_i64()
+        && parts.is_empty()
+    {
+        parts.push(format!("code={code}"));
+    }
+    if let Some(msg) = error["message"]
+        .as_str()
+        .or_else(|| error["data"]["message"].as_str())
+        .map(str::trim)
+        .filter(|s| {
+            !s.is_empty()
+                && *s != "[redacted]"
+                && !s.contains("sk-")
+                && !s.to_ascii_lowercase().contains("bearer ")
+        })
+    {
+        let short: String = msg.chars().take(180).collect();
+        parts.push(short);
+    }
+    parts.join(" · ")
+}
+
+fn is_acp_rate_or_usage_limit(error: &Value, detail: &str) -> bool {
+    let lower = detail.to_ascii_lowercase();
+    let status = error["data"]["status"]
+        .as_u64()
+        .or_else(|| error["data"]["response_status"].as_u64())
+        .or_else(|| error["data"]["statusCode"].as_u64());
+    status == Some(429)
+        || error["data"]["errorName"] == "provider.rate-limit"
+        || lower.contains("rate-limit")
+        || lower.contains("rate_limit")
+        || lower.contains("usage_limit")
+        || lower.contains("too many requests")
+        || lower.contains("quota")
+}
+
+fn mcode_observability_failure_detail(worker_log: &Path) -> Option<String> {
+    let session_dir = worker_log.parent()?.parent()?;
+    let log_dir = session_dir.join("state/mcode/v2/observability/logs");
+    let mut files: Vec<_> = fs::read_dir(&log_dir)
+        .ok()?
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|path| {
+            path.file_name()
+                .and_then(|n| n.to_str())
+                .is_some_and(|name| name.starts_with("runtime-") && name.ends_with(".log"))
+        })
+        .collect();
+    files.sort();
+    let latest = files.last()?;
+    let content = fs::read_to_string(latest).ok()?;
+    for line in content.lines().rev() {
+        let Some((_, rest)) = line.split_once("llm_request_failed ") else {
+            continue;
+        };
+        let Ok(value) = serde_json::from_str::<Value>(rest.trim()) else {
+            continue;
+        };
+        let mut parts = Vec::new();
+        if let Some(model) = value["model"].as_str().filter(|s| !s.trim().is_empty()) {
+            parts.push(model.to_owned());
+        }
+        if let Some(status) = value["response_status"]
+            .as_u64()
+            .or_else(|| value["status"].as_u64())
+        {
+            parts.push(format!("HTTP {status}"));
+        }
+        if let Some(kind) = value["error"]["kind"]
+            .as_str()
+            .filter(|s| !s.trim().is_empty())
+        {
+            parts.push(format!("kind={kind}"));
+        }
+        if let Some(codes) = value["error"]["codes"].as_array() {
+            for item in codes.iter().filter_map(Value::as_str).take(4) {
+                if !item.trim().is_empty() && !parts.iter().any(|p| p == item) {
+                    parts.push(item.to_owned());
+                }
+            }
+        }
+        if !parts.is_empty() {
+            return Some(parts.join(" · "));
+        }
+    }
+    None
+}
+
+fn worker_stderr_tail(worker_log: &Path) -> Option<String> {
+    if worker_log.as_os_str().is_empty() {
+        return None;
+    }
+    let content = fs::read_to_string(worker_log).ok()?;
+    let line = content.lines().rev().map(str::trim).find(|s| {
+        !s.is_empty()
+            && !s.contains("sk-")
+            && !s.to_ascii_lowercase().contains("bearer ")
+            && !s.contains("API_KEY=")
+            && !s.contains("TOKEN=")
+    })?;
+    Some(line.chars().take(180).collect())
+}
+
+fn combined_acp_detail(error: &Value, worker_log: &Path) -> String {
+    let mut parts = Vec::new();
+    let wire = acp_error_detail(error);
+    if !wire.is_empty() {
+        parts.push(wire);
+    }
+    if let Some(obs) = mcode_observability_failure_detail(worker_log)
+        && !parts.iter().any(|p| p.contains(&obs))
+    {
+        parts.push(obs);
+    }
+    if parts.is_empty()
+        && let Some(stderr) = worker_stderr_tail(worker_log)
+    {
+        parts.push(stderr);
+    }
+    parts.join(" | ")
+}
+
+fn prompt_rejection(error: &Value, worker_log: &Path) -> Error {
+    let detail = combined_acp_detail(error, worker_log);
+    if is_acp_rate_or_usage_limit(error, &detail) {
+        let message = if detail.is_empty() {
+            "模型服务商限流或额度耗尽，原轮次未接纳，请待服务恢复后重试".into()
+        } else {
+            format!("模型服务商限流或额度耗尽，原轮次未接纳，请待服务恢复后重试（{detail}）")
+        };
+        return err("rate_limited", message).technical_not_applied();
+    }
+    let message = if detail.is_empty() {
+        "ACP 拒绝原轮输入".into()
+    } else {
+        format!("ACP 拒绝原轮输入（{detail}）")
+    };
+    err("provider_rejected", message).technical_not_applied()
 }
 
 #[test]
 fn prompt_rejection_preserves_the_provider_rate_limit() {
-    let error = prompt_rejection(&json!({
-        "code": -32603,
-        "message": "[redacted]",
-        "data": {"errorName":"provider.rate-limit","service":"session"}
-    }));
+    let empty_log = Path::new("");
+    let error = prompt_rejection(
+        &json!({
+            "code": -32603,
+            "message": "[redacted]",
+            "data": {"errorName":"provider.rate-limit","service":"session"}
+        }),
+        empty_log,
+    );
     assert_eq!(error.code, "rate_limited");
     assert_eq!(
         error.execution_failure.unwrap().effect,
         ExecutionFailureEffect::NotApplied
     );
-    assert_eq!(
-        prompt_rejection(&json!({"code":-32603})).code,
-        "provider_rejected"
+    let usage_limit = prompt_rejection(
+        &json!({
+            "code": -32603,
+            "message": "USAGE_LIMIT_EXCEEDED: plan quota reached",
+            "data": {"kind":"usage_limit","status":429,"codes":["USAGE_LIMIT_EXCEEDED"]}
+        }),
+        empty_log,
+    );
+    assert_eq!(usage_limit.code, "rate_limited");
+    assert!(usage_limit.message.contains("USAGE_LIMIT_EXCEEDED"));
+    let rejected = prompt_rejection(
+        &json!({"code":-32603,"message":"invalid tool schema"}),
+        empty_log,
+    );
+    assert_eq!(rejected.code, "provider_rejected");
+    assert!(rejected.message.contains("invalid tool schema"));
+
+    // Even when ACP wire only carries a generic error, mcode observability log supplies the real upstream cause.
+    let dir = tempfile::tempdir().unwrap();
+    let coord = dir.path().join("coordinator");
+    let logs = dir.path().join("state/mcode/v2/observability/logs");
+    fs::create_dir_all(&coord).unwrap();
+    fs::create_dir_all(&logs).unwrap();
+    fs::write(
+        logs.join("runtime-2026120404.log"),
+        r#"[04:27:51.219] WARN: [] llm_request_failed {"model":"MiniMax-M3","response_status":429,"error":{"kind":"usage_limit","codes":["USAGE_LIMIT_EXCEEDED","byok_upstream"]}}"#,
+    )
+    .unwrap();
+    let from_obs = prompt_rejection(
+        &json!({"code":-32603,"message":"Internal error"}),
+        &coord.join("op.stderr.log"),
+    );
+    assert_eq!(from_obs.code, "rate_limited");
+    assert!(
+        from_obs.message.contains("MiniMax-M3")
+            && from_obs.message.contains("HTTP 429")
+            && from_obs.message.contains("USAGE_LIMIT_EXCEEDED"),
+        "{}",
+        from_obs.message
     );
 }
 
-fn stop_reason(reason: Option<&str>, error: bool) -> Result<(ProviderTerminal, &'static str)> {
+fn stop_reason(
+    reason: Option<&str>,
+    error: Option<&Value>,
+    worker_log: &Path,
+) -> Result<(ProviderTerminal, String)> {
     match reason {
-        Some("end_turn") => Ok((ProviderTerminal::Completed, "acp_end_turn")),
-        Some("cancelled") => Ok((ProviderTerminal::Cancelled, "acp_cancelled")),
-        Some("max_tokens") => Ok((ProviderTerminal::Failed, "acp_max_tokens")),
-        Some("max_turn_requests") => Ok((ProviderTerminal::Failed, "acp_max_turn_requests")),
-        Some("refusal") => Ok((ProviderTerminal::Failed, "acp_refusal")),
-        None if error => Ok((ProviderTerminal::Failed, "acp_provider_failure")),
+        Some("end_turn") => Ok((ProviderTerminal::Completed, "acp_end_turn".into())),
+        Some("cancelled") => Ok((ProviderTerminal::Cancelled, "acp_cancelled".into())),
+        Some("max_tokens") => Ok((ProviderTerminal::Failed, "acp_max_tokens".into())),
+        Some("max_turn_requests") => Ok((ProviderTerminal::Failed, "acp_max_turn_requests".into())),
+        Some("refusal") => Ok((ProviderTerminal::Failed, "acp_refusal".into())),
+        None if error.is_some() => {
+            let detail = combined_acp_detail(error.unwrap(), worker_log);
+            let reason = if detail.is_empty() {
+                "acp_provider_failure".into()
+            } else {
+                format!("acp_provider_failure: {detail}")
+            };
+            Ok((ProviderTerminal::Failed, reason))
+        }
         _ => Err(err(
             "needs_reconciliation",
             "ACP 终态不属于已核验的 stopReason",

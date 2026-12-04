@@ -684,7 +684,13 @@ impl Engine {
                 .steps
                 .iter()
                 .find(|e| e.node_id == step.node_id)
-                .map_or(1, |e| e.round + 1);
+                .map_or(1, |old| {
+                    if old.started.is_some() || old.status != StepExecutionStatus::Queued {
+                        old.round + 1
+                    } else {
+                        old.round
+                    }
+                });
             e.time_budget = root
                 .instance
                 .steps

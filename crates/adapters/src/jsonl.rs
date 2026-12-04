@@ -421,7 +421,7 @@ impl JsonlProcess {
             .env_remove("ANTHROPIC_API_KEY")
             .env_remove("ANTHROPIC_AUTH_TOKEN")
             .spawn()
-            .map_err(|_| err("provider_unavailable", "无法启动协议 worker"))?;
+            .map_err(|e| err("provider_unavailable", format!("无法启动协议 worker: {e}")))?;
         let mut stdin = child.stdin.take().unwrap();
         let stdout = child.stdout.take().unwrap();
         let failed = Arc::new(AtomicBool::new(false));

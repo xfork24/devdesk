@@ -10,6 +10,8 @@ const probe = process.argv.includes('--probe');
 const config = probe ? null : JSON.parse(readFileSync(process.argv[2], 'utf8'));
 const instructions = probe ? '' : readFileSync(process.argv[3], 'utf8');
 const marker = process.argv[4];
+const frozenPolicy = probe ? null : JSON.parse(readFileSync('/run/devdesk/permission', 'utf8'));
+const { permitted } = probe ? { permitted: () => false } : await import('/run/devdesk/tool-policy.mjs');
 const scratch = mkdtempSync(join(tmpdir(), 'devdesk-zcode-'));
 const environment = {
   ...process.env,
@@ -75,7 +77,8 @@ function answerRequest({ id, method, params }) {
   }
   if (method === 'interaction/requestPermission') {
     const allowed = policyLoaded() && params.sessionId === session && active?.turn && params.turnId === active.turn
-      && params.toolName?.startsWith('mcp__devdesk__');
+      && (params.toolName?.startsWith('mcp__devdesk__')
+        || permitted(frozenPolicy, params.toolName, params.toolInput ?? params.input));
     const option = allowed && params.options?.find((candidate) => candidate.kind === 'allow_once');
     if (option) {
       send({ id, result: option.response });

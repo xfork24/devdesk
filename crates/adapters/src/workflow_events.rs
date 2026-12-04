@@ -371,7 +371,10 @@ pub(super) fn append(
         }
         for batch in facts.chunks(16) {
             let mut fact = json!({"kind":"workflow.changed","changes":batch});
-            if actor["kind"] == "segment" && current["data"]["status"] == "completed" {
+            if actor["kind"] == "segment"
+                && current["data"]["status"] == "completed"
+                && current["id"] == current["data"]["root_instance_id"]
+            {
                 let grant = row(conn, actor["authorization_id"].as_str().unwrap_or(""))?;
                 if let Some(grant) = grant.filter(|g| {
                     g["type"] == "workflow_segment"
@@ -491,6 +494,7 @@ pub(super) fn append(
                 && next["data"]["status"] == "completed"
                 && next["data"]["complete_instance"] == true
                 && instance["data"]["status"] == "completed"
+                && instance["id"] == instance["data"]["root_instance_id"]
                 && next["data"]["actor"]["kind"] == "controller"
             {
                 fact["delegated_completion"] = json!({"controller_id":next["data"]["actor"]["controller_id"],"epoch":next["data"]["actor"]["epoch"]});

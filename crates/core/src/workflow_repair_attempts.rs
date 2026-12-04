@@ -29,7 +29,7 @@ pub(crate) fn reviewed_input_repair(execution: &StepExecution, input: &str) -> b
 }
 
 pub(crate) fn rejected_agent_output(execution: &StepExecution) -> bool {
-    failed_agent_output(execution, "output_invalid")
+    failed_agent_output(execution, "output_invalid") || failed_agent_output(execution, "blocked")
 }
 
 pub(crate) fn interrupted_agent_output_repair(execution: &StepExecution) -> bool {

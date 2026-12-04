@@ -115,9 +115,17 @@ pub fn validate_platform_test_permissions(
         Err(error) if error.code == "permission_asset_mismatch" => compile_permission_profiles_at(
             s,
             lock,
-            Some(scope),
-            PermissionRelease::BeforeDshNetworkFix,
+            Some(scope.clone()),
+            PermissionRelease::BeforeZcodeWriteFix,
         )
+        .or_else(|_| {
+            compile_permission_profiles_at(
+                s,
+                lock,
+                Some(scope),
+                PermissionRelease::BeforeDshNetworkFix,
+            )
+        })
         .map(|_| ()),
         result => result.map(|_| ()),
     }
@@ -128,20 +136,65 @@ enum PermissionRelease {
     V24,
     BatchA,
     BeforeDshNetworkFix,
+    BeforeZcodeWriteFix,
     Current,
 }
 
 const DSH_RUNNER: &str = "dsh/bwrap-runner.sh";
 const ORIGINAL_DSH_RUNNER_DIGEST: &str =
     "e91f503cd7dd11241ce676b8b0ce7d4c2e6e8b31d6a6182e62701dbf7be49766";
+const ZCODE_BRIDGE_ASSET: &str = "zcode/bridge.mjs";
+const ORIGINAL_ZCODE_BRIDGE_DIGEST: &str =
+    "f5abc7b2d0334dbecbf0af1397b1ac1cec8e99ed554a883645c68fe356cdd11e";
+const ZCODE_POLICY_ASSET: &str = "zcode/tool-policy.mjs";
+const ORIGINAL_ZCODE_POLICY_DIGEST: &str =
+    "d89920ca0886ff6ee885079580a31c4d82ded026c1de954043ce15e436ed9a82";
+
+fn pre_zcode_write_fix_permission_contract(current: &str, provider: HarnessProvider) -> String {
+    let mut assets = permissions::asset_digests();
+    let current_bridge = assets
+        .insert(
+            ZCODE_BRIDGE_ASSET.into(),
+            ORIGINAL_ZCODE_BRIDGE_DIGEST.into(),
+        )
+        .unwrap();
+    let current_policy = assets
+        .insert(
+            ZCODE_POLICY_ASSET.into(),
+            ORIGINAL_ZCODE_POLICY_DIGEST.into(),
+        )
+        .unwrap();
+    let manifest = include_str!("../../../permissions/backends/manifest.json")
+        .replace(&current_bridge, ORIGINAL_ZCODE_BRIDGE_DIGEST)
+        .replace(&current_policy, ORIGINAL_ZCODE_POLICY_DIGEST);
+    let backend = current.split_once(':').unwrap().0;
+    format!(
+        "{backend}:{}",
+        digest_permission_semantics(provider, &assets, &manifest)
+    )
+}
 
 fn pre_dsh_fix_permission_contract(current: &str, provider: HarnessProvider) -> String {
     let mut assets = permissions::asset_digests();
     let current_runner = assets
         .insert(DSH_RUNNER.into(), ORIGINAL_DSH_RUNNER_DIGEST.into())
         .unwrap();
+    let current_bridge = assets
+        .insert(
+            ZCODE_BRIDGE_ASSET.into(),
+            ORIGINAL_ZCODE_BRIDGE_DIGEST.into(),
+        )
+        .unwrap();
+    let current_policy = assets
+        .insert(
+            ZCODE_POLICY_ASSET.into(),
+            ORIGINAL_ZCODE_POLICY_DIGEST.into(),
+        )
+        .unwrap();
     let manifest = include_str!("../../../permissions/backends/manifest.json")
-        .replace(&current_runner, ORIGINAL_DSH_RUNNER_DIGEST);
+        .replace(&current_runner, ORIGINAL_DSH_RUNNER_DIGEST)
+        .replace(&current_bridge, ORIGINAL_ZCODE_BRIDGE_DIGEST)
+        .replace(&current_policy, ORIGINAL_ZCODE_POLICY_DIGEST);
     let backend = current.split_once(':').unwrap().0;
     format!(
         "{backend}:{}",
@@ -158,7 +211,16 @@ pub(crate) fn restore_permission_profiles(
     assets: Option<&Value>,
 ) -> Result<ExecutionPermissions> {
     let current = permissions::asset_digests();
-    let mut previous = current.clone();
+    let mut before_zcode_write = current.clone();
+    before_zcode_write.insert(
+        ZCODE_BRIDGE_ASSET.into(),
+        ORIGINAL_ZCODE_BRIDGE_DIGEST.into(),
+    );
+    before_zcode_write.insert(
+        ZCODE_POLICY_ASSET.into(),
+        ORIGINAL_ZCODE_POLICY_DIGEST.into(),
+    );
+    let mut previous = before_zcode_write.clone();
     previous.insert(DSH_RUNNER.into(), ORIGINAL_DSH_RUNNER_DIGEST.into());
     let batch_b: BTreeMap<_, _> = previous
         .iter()
@@ -167,6 +229,8 @@ pub(crate) fn restore_permission_profiles(
         .collect();
     let (release, assets) = if assets.is_some_and(|assets| *assets == json!(current)) {
         (PermissionRelease::Current, current)
+    } else if assets.is_some_and(|assets| *assets == json!(before_zcode_write)) {
+        (PermissionRelease::BeforeZcodeWriteFix, before_zcode_write)
     } else if assets.is_some_and(|assets| *assets == json!(previous)) {
         (PermissionRelease::BeforeDshNetworkFix, previous)
     } else if assets.is_some_and(|assets| *assets == json!(batch_b)) {
@@ -272,6 +336,13 @@ fn compile_permission_profiles_at(
             format!("direct-profile:{}", bound.binding.target.content_hash)
         } else if release == PermissionRelease::Current {
             current
+        } else if release == PermissionRelease::BeforeZcodeWriteFix {
+            let contract_provider = if bound.binding.target.kind == PermissionTargetKind::Sandbox {
+                HarnessProvider::Codex
+            } else {
+                provider
+            };
+            pre_zcode_write_fix_permission_contract(&current, contract_provider)
         } else if release == PermissionRelease::BeforeDshNetworkFix {
             let contract_provider = if bound.binding.target.kind == PermissionTargetKind::Sandbox {
                 HarnessProvider::Codex

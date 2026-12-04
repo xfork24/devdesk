@@ -220,12 +220,12 @@ test("Spec 正文之前展示确切 Delivery 与 Capability，Delivery 展示生
 test("Spec 引用可定位到默认评审步骤和 GPT 需求分析能力", async ({ page }) => {
   const scenarios = [
     [
-      "software-development.spec-feature-code-review:2",
+      "software-development.spec-feature-code-review:3",
       "Feature Development",
       "Review Feature Changes",
     ],
     [
-      "software-development.spec-task-code-review:2",
+      "software-development.spec-task-code-review:3",
       "Task Development",
       "Review Task Changes Independently",
     ],
@@ -597,7 +597,7 @@ test("Skill、HTTP 工具和原生工具显示 Capability 引用，提交后同�
     testUsage.getByRole("link", { name: "Task Development", exact: true }),
   ).toBeVisible();
   for (const skill of [
-    "software-development.skill-code-review:1",
+    "software-development.skill-code-review:2",
     "software-development.skill-independent-review:4",
   ]) {
     await page.goto(

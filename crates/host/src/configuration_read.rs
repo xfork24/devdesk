@@ -755,7 +755,7 @@ mod tests {
         let recipe = w
             .dispatch(
                 "query.configuration_usage",
-                json!({"id":"software-development.delivery-test-design:2"}),
+                json!({"id":"software-development.delivery-test-design:3"}),
             )
             .unwrap();
         assert!(

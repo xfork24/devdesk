@@ -10,7 +10,15 @@ pub(crate) fn unstarted_execution_actor(
 ) -> Value {
     let kind = step["executor"]["type"].as_str().unwrap_or("unknown");
     let tool_ref = step["executor"]["tool_ref"].as_str().unwrap_or("");
-    let name = definitions[tool_ref]["name"]
+    let assigned_agent_name = execution["agent_revision_id"]
+        .as_str()
+        .and_then(|id| {
+            definitions[id]["name"]
+                .as_str()
+                .or_else(|| catalog.configuration(id).ok().map(|r| r.name.as_str()))
+        })
+        .map(|name| format!("{name}（尚未启动）"));
+    let name: String = definitions[tool_ref]["name"]
         .as_str()
         .or_else(|| {
             catalog
@@ -18,12 +26,13 @@ pub(crate) fn unstarted_execution_actor(
                 .ok()
                 .map(|r| r.name.as_str())
         })
-        .unwrap_or(match kind {
-            "agent" => "尚无实际 Agent 会话",
-            "workflow" => "子流程",
-            "control" => "流程控制",
-            "tool" => tool_ref,
-            _ => "未记录执行方式",
+        .map(str::to_owned)
+        .unwrap_or_else(|| match kind {
+            "agent" => assigned_agent_name.unwrap_or_else(|| "Agent 尚未启动".into()),
+            "workflow" => "子流程".into(),
+            "control" => "流程控制".into(),
+            "tool" => tool_ref.into(),
+            _ => "未记录执行方式".into(),
         });
     json!({"kind":kind,"name":name,"assigned_agent_ref":execution["agent_revision_id"],"role_ref":step["executor"]["role_ref"]})
 }

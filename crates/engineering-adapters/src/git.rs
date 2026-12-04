@@ -71,7 +71,19 @@ pub fn local_git(input: &Value, diff: bool) -> Result<Value> {
 fn inspect_local_git(path: &Path, args: &[&str]) -> Result<String> {
     let result = read_local_git(path, args)?;
     if result.code != 0 {
-        return Err(err("git_read_failed", "Git 无法读取指定仓库或修订"));
+        let stderr = String::from_utf8_lossy(&result.stderr);
+        let detail = stderr
+            .lines()
+            .map(str::trim)
+            .find(|s| !s.is_empty())
+            .map(|s| s.chars().take(200).collect::<String>());
+        return Err(err(
+            "git_read_failed",
+            match detail {
+                Some(d) => format!("Git 无法读取指定仓库或修订（{d}）"),
+                None => "Git 无法读取指定仓库或修订".into(),
+            },
+        ));
     }
     String::from_utf8(result.stdout).map_err(|_| err("git_read_failed", "Git 内容不是 UTF-8"))
 }
@@ -99,9 +111,12 @@ fn read_local_git(path: &Path, args: &[&str]) -> Result<Output> {
         ])
         .arg(path)
         .args(args);
-    let result = crate::process::capture_command(command, Duration::from_secs(10), None)?;
+    let result = crate::process::capture_command_split(command, Duration::from_secs(10), None)?;
     if result.truncated {
-        return Err(err("git_read_failed", "Git 无法读取指定仓库或修订"));
+        return Err(err(
+            "git_read_failed",
+            "Git 无法读取指定仓库或修订（输出超限）",
+        ));
     }
     Ok(result)
 }
@@ -940,15 +955,41 @@ impl CliGit {
             worktree,
             &["rev-parse", "--path-format=absolute", "--git-common-dir"],
         )?;
+        let common_dir = fs::canonicalize(common).map_err(storage)?;
         require(
-            fs::canonicalize(common).map_err(storage)?
+            common_dir
                 == fs::canonicalize(self.output(
                     repo,
                     &["rev-parse", "--path-format=absolute", "--git-common-dir"],
                 )?)
                 .map_err(storage)?,
             "worktree 指向其他仓库",
-        )
+        )?;
+        Self::ensure_os_metadata_excluded(&common_dir);
+        Ok(())
+    }
+    fn ensure_os_metadata_excluded(common_dir: &Path) {
+        let info = common_dir.join("info");
+        if fs::create_dir_all(&info).is_err() {
+            return;
+        }
+        let exclude = info.join("exclude");
+        let existing = fs::read_to_string(&exclude).unwrap_or_default();
+        let mut additions = String::new();
+        for pattern in [".DS_Store", "._*"] {
+            if !existing.lines().any(|line| line.trim() == pattern) {
+                additions.push_str(pattern);
+                additions.push('\n');
+            }
+        }
+        if !additions.is_empty() {
+            let mut next = existing;
+            if !next.is_empty() && !next.ends_with('\n') {
+                next.push('\n');
+            }
+            next.push_str(&additions);
+            let _ = fs::write(&exclude, next);
+        }
     }
     fn context(&self, c: &RepositoryContext) -> Result<PathBuf> {
         require(

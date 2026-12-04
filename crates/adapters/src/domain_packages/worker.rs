@@ -99,7 +99,7 @@ fn request(package: &Package, runtime: &Runtime, method: &str, params: Value) ->
         serde_json::to_vec(&json!({"jsonrpc":"2.0","id":id,"method":method,"params":params}))
             .map_err(storage)?;
     input.push(b'\n');
-    let result = crate::process::capture_command(command, timeout, Some(input));
+    let result = crate::process::capture_command_split(command, timeout, Some(input));
     if result.is_err() {
         let _ = crate::process::capture(
             "docker",
@@ -117,10 +117,12 @@ fn request(package: &Package, runtime: &Runtime, method: &str, params: Value) ->
     }
     let result = result?;
     if result.code != 0 || result.truncated {
-        return Err(err(
-            "domain_worker_failed",
-            format!("领域 worker 执行失败 (exit {})", result.code),
-        ));
+        let detail = crate::docker::safe_docker_stderr(&result.stderr);
+        let message = match detail {
+            Some(detail) => format!("领域 worker 执行失败 (exit {}): {detail}", result.code),
+            None => format!("领域 worker 执行失败 (exit {})", result.code),
+        };
+        return Err(err("domain_worker_failed", message));
     }
     let response: Value = serde_json::from_slice(&result.stdout)
         .map_err(|_| err("domain_worker_failed", "领域 worker 响应不是 JSON-RPC"))?;

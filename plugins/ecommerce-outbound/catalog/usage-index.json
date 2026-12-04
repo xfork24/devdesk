@@ -949,7 +949,7 @@
         "port": "order"
       }
     ],
-    "ecommerce-outbound.delivery-order-review:1": [
+    "ecommerce-outbound.delivery-order-review:2": [
       {
         "reference": "ecommerce-outbound.workflow-order-placement:2",
         "name": "下单流程",
@@ -1137,7 +1137,7 @@
         "port": "pick_record"
       }
     ],
-    "ecommerce-outbound.delivery-qc-report:1": [
+    "ecommerce-outbound.delivery-qc-report:2": [
       {
         "reference": "ecommerce-outbound.workflow-warehouse-operations:3",
         "name": "库房操作流程",
@@ -2117,12 +2117,12 @@
         "kind": "reference"
       }
     ],
-    "ecommerce-outbound.spec-order-review:1": [
+    "ecommerce-outbound.spec-order-review:2": [
       {
-        "reference": "ecommerce-outbound.delivery-order-review:1",
+        "reference": "ecommerce-outbound.delivery-order-review:2",
         "name": "订单审核结论",
         "type": "delivery_type",
-        "version": 1,
+        "version": 2,
         "scope": "global",
         "path": "/spec_refs/0",
         "kind": "reference"
@@ -2195,12 +2195,12 @@
         "kind": "reference"
       }
     ],
-    "ecommerce-outbound.spec-qc-report:1": [
+    "ecommerce-outbound.spec-qc-report:2": [
       {
-        "reference": "ecommerce-outbound.delivery-qc-report:1",
+        "reference": "ecommerce-outbound.delivery-qc-report:2",
         "name": "出库质检报告",
         "type": "delivery_type",
-        "version": 1,
+        "version": 2,
         "scope": "global",
         "path": "/spec_refs/0",
         "kind": "reference"

@@ -130,9 +130,37 @@ pub(super) fn project(
                 && activity.external.is_none()
             {
                 if frame["success"] != true || frame["data"]["disposition"] != "started" {
-                    return Err(
-                        err("provider_rejected", "pi 拒绝开始此轮输入").technical_not_applied()
-                    );
+                    let detail = frame["error"]
+                        .as_str()
+                        .or_else(|| frame["message"].as_str())
+                        .or_else(|| frame["data"]["error"].as_str())
+                        .or_else(|| frame["data"]["message"].as_str())
+                        .or_else(|| frame["data"]["disposition"].as_str())
+                        .map(str::trim)
+                        .filter(|s| {
+                            !s.is_empty()
+                                && !s.contains("sk-")
+                                && !s.to_ascii_lowercase().contains("bearer ")
+                        })
+                        .map(|s| s.chars().take(180).collect::<String>())
+                        .unwrap_or_default();
+                    let lower = detail.to_ascii_lowercase();
+                    let code = if lower.contains("429")
+                        || lower.contains("rate_limit")
+                        || lower.contains("rate-limit")
+                        || lower.contains("usage_limit")
+                        || lower.contains("quota")
+                    {
+                        "rate_limited"
+                    } else {
+                        "provider_rejected"
+                    };
+                    let msg = if detail.is_empty() {
+                        "pi 拒绝开始此轮输入".into()
+                    } else {
+                        format!("pi 拒绝开始此轮输入（{detail}）")
+                    };
+                    return Err(err(code, msg).technical_not_applied());
                 }
                 let external = activity.turn.clone();
                 activity.external = Some(external.clone());

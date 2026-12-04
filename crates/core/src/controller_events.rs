@@ -424,7 +424,8 @@ fn native_event_items_at(
         let automatic_notice = controller.is_some_and(|(id, epoch)| {
             let change = &data["change"];
             (change["delegated_completion"]["controller_id"] == id
-                && change["delegated_completion"]["epoch"] == epoch)
+                && change["delegated_completion"]["epoch"] == epoch
+                && data["instance_id"] == data["root_instance_id"])
                 || (change["delegated_progress"]["controller_id"] == id
                     && change["delegated_progress"]["epoch"] == epoch
                     && change["delegated_progress"]["prepare_human_requests"] == true

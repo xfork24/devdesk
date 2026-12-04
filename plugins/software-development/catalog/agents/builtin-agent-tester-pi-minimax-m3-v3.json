@@ -1,0 +1,10 @@
+{
+  "type": "agent",
+  "identity": "software-development.agent-tester-pi-minimax-m3",
+  "revision": 3,
+  "name": "Test Engineer · Pi · MiniMax M3",
+  "scope": "global",
+  "capability_ref": "software-development.capability-tester-pi-minimax-m3:3",
+  "role_ref": "software-development.role-tester:2",
+  "data": {}
+}

@@ -778,7 +778,11 @@ impl Engine {
                     commit.object_id(&format!("rework-child-step:{}", s.node_id))?,
                     old.path.clone(),
                 );
-                e.round = old.round + 1;
+                e.round = if old.started.is_some() || old.status != StepExecutionStatus::Queued {
+                    old.round + 1
+                } else {
+                    old.round
+                };
                 e.time_budget = old
                     .time_budget
                     .as_ref()

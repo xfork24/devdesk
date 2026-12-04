@@ -1275,12 +1275,45 @@ impl Worker {
                 continue;
             }
             if f.get("method").is_none() && f["id"] == a.request {
-                if f.get("error").is_some() {
-                    return Err(err(
-                        "provider_rejected",
-                        "供应商明确拒绝输入，请检查冻结模型和认证配置；详见脱敏协议 Artifact",
-                    )
-                    .technical_not_applied());
+                if let Some(error) = f.get("error") {
+                    let mut parts = Vec::new();
+                    if let Some(c) = error["code"].as_i64() {
+                        parts.push(format!("code={c}"));
+                    } else if let Some(c) = error["code"].as_str().filter(|s| !s.trim().is_empty())
+                    {
+                        parts.push(c.to_owned());
+                    }
+                    if let Some(msg) = error["message"]
+                        .as_str()
+                        .or_else(|| error["data"]["message"].as_str())
+                        .map(str::trim)
+                        .filter(|s| {
+                            !s.is_empty()
+                                && *s != "[redacted]"
+                                && !s.contains("sk-")
+                                && !s.to_ascii_lowercase().contains("bearer ")
+                        })
+                    {
+                        parts.push(msg.chars().take(180).collect());
+                    }
+                    let detail = parts.join(" · ");
+                    let lower = detail.to_ascii_lowercase();
+                    let code = if lower.contains("429")
+                        || lower.contains("rate_limit")
+                        || lower.contains("rate-limit")
+                        || lower.contains("usage_limit")
+                        || lower.contains("quota")
+                    {
+                        "rate_limited"
+                    } else {
+                        "provider_rejected"
+                    };
+                    let message = if detail.is_empty() {
+                        "供应商明确拒绝输入，请检查冻结模型和认证配置；详见脱敏协议 Artifact".into()
+                    } else {
+                        format!("供应商明确拒绝输入（{detail}），请检查冻结模型和认证配置")
+                    };
+                    return Err(err(code, message).technical_not_applied());
                 }
                 let external = match self.provider {
                     HarnessProvider::Codex => string(&f["result"]["turn"], "id")?,

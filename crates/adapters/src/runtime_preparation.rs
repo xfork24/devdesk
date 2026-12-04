@@ -20,6 +20,40 @@ pub fn default_pi_recipe_digest() -> String {
     packaged_recipe(HarnessProvider::Pi).recipe_digest()
 }
 
+fn docker_command_error_detail(stderr: &[u8], stdout: &[u8]) -> Option<String> {
+    let pick = |bytes: &[u8]| {
+        let text = String::from_utf8_lossy(bytes);
+        let lines: Vec<&str> = text
+            .lines()
+            .map(str::trim)
+            .filter(|line| !line.is_empty())
+            .collect();
+        if lines.is_empty() {
+            return None;
+        }
+        let tail = lines
+            .iter()
+            .rev()
+            .take(4)
+            .copied()
+            .collect::<Vec<_>>()
+            .into_iter()
+            .rev()
+            .collect::<Vec<_>>()
+            .join(" | ");
+        let lower = tail.to_ascii_lowercase();
+        if lower.contains("_key=")
+            || lower.contains("token=")
+            || lower.contains("password=")
+            || lower.contains("bearer ")
+        {
+            return None;
+        }
+        Some(tail.chars().take(400).collect())
+    };
+    pick(stderr).or_else(|| pick(stdout))
+}
+
 impl GlobalStore {
     pub fn default_execution_harness(
         &self,
@@ -133,12 +167,19 @@ impl GlobalStore {
             if registered.is_none() && local.is_none() {
                 if resource.image.is_some() {
                     progress("正在获取不可变镜像");
-                    let output = process::capture(
+                    let output = process::capture_split(
                         "docker",
                         &["pull".into(), tag.clone()],
                         Duration::from_secs(1200),
                     )?;
-                    require(output.code == 0, "获取运行镜像失败")?;
+                    if output.code != 0 {
+                        let detail = docker_command_error_detail(&output.stderr, &output.stdout);
+                        let msg = match detail {
+                            Some(d) => format!("获取运行镜像失败 (exit {}): {d}", output.code),
+                            None => format!("获取运行镜像失败 (exit {})", output.code),
+                        };
+                        return Err(err("blocked", msg));
+                    }
                 } else {
                     progress("正在构建所选不可变配方");
                     let context = self.runtime_directory()?.join(format!("build-{}", id()));
@@ -149,7 +190,7 @@ impl GlobalStore {
                             fs::create_dir_all(path.parent().unwrap()).map_err(storage)?;
                             fs::write(path, &file.content).map_err(storage)?;
                         }
-                        let output = process::capture(
+                        let output = process::capture_split(
                             "docker",
                             &[
                                 "build".into(),
@@ -161,7 +202,20 @@ impl GlobalStore {
                             // A cold source build must also finish exporting the image.
                             Duration::from_secs(40 * 60),
                         )?;
-                        require(output.code == 0 && !output.truncated, "执行镜像构建失败")?;
+                        if output.code != 0 || output.truncated {
+                            let detail =
+                                docker_command_error_detail(&output.stderr, &output.stdout);
+                            let reason = if output.truncated {
+                                "输出被截断".to_string()
+                            } else {
+                                format!("exit {}", output.code)
+                            };
+                            let msg = match detail {
+                                Some(d) => format!("执行镜像构建失败 ({reason}): {d}"),
+                                None => format!("执行镜像构建失败 ({reason})"),
+                            };
+                            return Err(err("blocked", msg));
+                        }
                         tag = String::from_utf8(output.stdout)
                             .map_err(storage)?
                             .trim()

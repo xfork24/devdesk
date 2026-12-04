@@ -262,7 +262,7 @@ impl Engine {
                 "human_required":exhausted || external.is_some(),
                 "reason":external.map(|failure| failure.message.as_str()),
                 "continue_operation":if may_continue {Some("workflow.step.input")} else {None},
-                "fixture_repair":fixture_available.then_some("workflow.step.rework"),
+                "fixture_repair":fixture.is_some().then_some("workflow.step.rework"),
             });
         }
         if common.is_none()

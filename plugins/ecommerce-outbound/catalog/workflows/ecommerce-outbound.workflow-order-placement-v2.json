@@ -81,7 +81,7 @@
           "ecommerce-outbound.skill-workflow-coordination:2"
         ],
         "spec_refs": [
-          "ecommerce-outbound.spec-order-review:1",
+          "ecommerce-outbound.spec-order-review:2",
           "ecommerce-outbound.spec-corrected-order:1"
         ],
         "inputs": {
@@ -104,7 +104,7 @@
         },
         "outputs": {
           "order_review": {
-            "delivery_ref": "ecommerce-outbound.delivery-order-review:1"
+            "delivery_ref": "ecommerce-outbound.delivery-order-review:2"
           },
           "corrected_order": {
             "delivery_ref": "ecommerce-outbound.delivery-corrected-order:1"

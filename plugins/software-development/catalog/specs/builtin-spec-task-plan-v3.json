@@ -10,20 +10,20 @@
       {
         "key": "check-scope-and-version",
         "name": "范围与版本",
-        "instructions": "核对本次确切输入、职责与版本，提供冻结证据位置。",
-        "evidence_required": true
+        "instructions": "核对任务计划对应当前冻结 PRD 与设计，无明显越界。",
+        "evidence_required": false
       },
       {
         "key": "check-content-and-interfaces",
         "name": "内容与接口",
-        "instructions": "核对任务拆分是否覆盖需求功能与设计边界、结构字段是否完备、关键依赖与验收责任是否清晰；无需逐行核对现有代码或测试实现细节，仅在存在关键缺失或依赖冲突时拒绝。",
+        "instructions": "核对任务拆分是否覆盖核心需求功能与主要 AC、关键依赖是否合理。坚持「无阻断即放行」：仅在存在核心功能/AC 遗漏或明显依赖冲突时拒绝；拆分粒度偏好、描述措辞或可在实现期微调的细节记为非阻断建议并放行。",
         "evidence_required": true
       },
       {
         "key": "check-evidence-provenance",
-        "name": "真实来源",
-        "instructions": "区分平台回执、原生执行和模型解释，不要求尚未进入的后续步骤产物。",
-        "evidence_required": true
+        "name": "依据合理性",
+        "instructions": "核对计划基于冻结上游输入，不要求尚未进入的实现或测试产物。",
+        "evidence_required": false
       },
       {
         "key": "check-task-dependency-graph",

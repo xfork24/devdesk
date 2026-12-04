@@ -112,10 +112,10 @@
       "sha256": "9c37c879d92a3d148256afbaf4f16a1a06e08739ee21fdb21eeb652ff8484fc4"
     },
     "zcode/bridge.mjs": {
-      "sha256": "f5abc7b2d0334dbecbf0af1397b1ac1cec8e99ed554a883645c68fe356cdd11e"
+      "sha256": "f87d26fdd973810f605ab2c014867e30717193f1294b2a609dd56624b4596502"
     },
     "zcode/tool-policy.mjs": {
-      "sha256": "d89920ca0886ff6ee885079580a31c4d82ded026c1de954043ce15e436ed9a82"
+      "sha256": "cc1014d0a7bb7c229e1dc18f32ac7574604a44f8e363d4c198741bb064e81e91"
     }
   }
 }

@@ -149,11 +149,16 @@ impl GitHubPullRequests {
         }
         let output =
             capture_command_split(command, Duration::from_secs(12), None).map_err(|error| {
+                let detail = error.message.chars().take(200).collect::<String>();
                 match error.code.as_str() {
-                    "provider_unavailable" => {
-                        err("github_cli_unavailable", "宿主机无法启动 GitHub CLI（gh）")
-                    }
-                    _ => err("github_unavailable", "无法连接 GitHub，请检查网络后重试"),
+                    "provider_unavailable" => err(
+                        "github_cli_unavailable",
+                        format!("宿主机无法启动 GitHub CLI（gh）：{detail}"),
+                    ),
+                    _ => err(
+                        "github_unavailable",
+                        format!("无法连接 GitHub，请检查网络后重试（{detail}）"),
+                    ),
                 }
             })?;
         if output.code != 0 || output.truncated {

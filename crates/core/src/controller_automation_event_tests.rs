@@ -65,3 +65,24 @@ fn only_the_owned_proven_normal_stop_is_coalesced_before_output_admission() {
         }
     }
 }
+
+#[test]
+fn child_delegated_completion_wakes_root_controller() {
+    let hint = json!({"controller_id":"manager","epoch":2});
+    let root_done = json!({"id":1,"detail":json!({
+        "root_instance_id":"root","instance_id":"root",
+        "change":{"kind":"segment.changed","delegated_completion":hint}
+    }).to_string()});
+    let child_done = json!({"id":2,"detail":json!({
+        "root_instance_id":"root","instance_id":"child-task-1",
+        "change":{"kind":"segment.changed","delegated_completion":hint}
+    }).to_string()});
+    let (root_items, root_cursor) =
+        native_event_items(&[root_done], "root", 0, Some(("manager", 2))).unwrap();
+    assert!(root_items.is_empty());
+    assert_eq!(root_cursor, 1);
+    let (child_items, child_cursor) =
+        native_event_items(&[child_done], "root", 1, Some(("manager", 2))).unwrap();
+    assert_eq!(child_items.len(), 1);
+    assert_eq!(child_cursor, 1);
+}

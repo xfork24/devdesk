@@ -243,9 +243,28 @@ pub(super) fn prepare(
             write_private(&private.join("bridge.mjs"), permissions::ZCODE_BRIDGE)?;
             let loaded =
                 format!("node /run/devdesk/tool-policy.mjs --loaded {in_container}/policy-loaded");
+            let can_write = permissions.harness.policy.filesystem != FilesystemPermission::ReadOnly
+                && permissions.sandbox.policy.filesystem != FilesystemPermission::ReadOnly;
+            let can_shell = permissions.harness.policy.filesystem
+                == FilesystemPermission::FullAccess
+                && permissions.sandbox.policy.filesystem == FilesystemPermission::FullAccess
+                && permissions.isolation.credential_boundary == "container-trust";
+            let mut allowed_tools = vec!["Read", "Glob", "Grep", "LS"];
+            let mut disallowed_tools =
+                vec!["NotebookEdit", "Agent", "Task", "WebFetch", "WebSearch"];
+            if can_write {
+                allowed_tools.extend(["Write", "Edit", "MultiEdit"]);
+            } else {
+                disallowed_tools.extend(["Write", "Edit", "MultiEdit"]);
+            }
+            if can_shell {
+                allowed_tools.extend(["Bash", "Shell"]);
+            } else {
+                disallowed_tools.extend(["Bash", "Shell"]);
+            }
             let settings = json!({
-                "permission":{"mode":"build","allowedTools":["Read","Glob","Grep","LS"],
-                    "disallowedTools":["Bash","Shell","Write","Edit","MultiEdit","NotebookEdit","Agent","Task","WebFetch","WebSearch"]},
+                "permission":{"mode":"build","allowedTools":allowed_tools,
+                    "disallowedTools":disallowed_tools},
                 "mcp":{"servers":{"devdesk":{"type":"http","url":url,"protocolVersion":"legacy",
                     "headers":{"Authorization":authorization}}}},
                 "hooks":{"enabled":true,"events":{

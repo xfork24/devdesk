@@ -9,6 +9,20 @@ use crate::{
     *,
 };
 use std::collections::BTreeSet;
+fn workspace_source_binding(step: &StepDefinition) -> Option<&PortSource> {
+    if let Some(name) = &step.access.workspace_input
+        && let Some(InputBinding::Source { source }) = step.inputs.get(name)
+    {
+        return Some(source);
+    }
+    if let StepExecutor::Tool { arguments, .. } = &step.executor
+        && let Some(InputBinding::Source { source }) = arguments.get("workspace")
+    {
+        return Some(source);
+    }
+    None
+}
+
 impl Engine {
     pub(crate) fn rust_retry_count(
         &self,
@@ -467,6 +481,7 @@ impl Engine {
                 &commit.command.command_id,
                 &format!("replacement:{}", current.id),
             )?;
+            let target_definition = definition;
             let definition = root
                 .instance
                 .plan
@@ -479,7 +494,14 @@ impl Engine {
             next.workflow_revision_id = root.instance.workflow_ref.clone();
             next.node_id = definition.node_id.clone();
             next.contract_digest = configuration_hash(definition);
-            next.rework_workspace = checkpoint.clone();
+            let inherits_checkpoint = current.id == execution.id
+                || workspace_source_binding(target_definition)
+                    .is_some_and(|src| workspace_source_binding(definition) == Some(src));
+            next.rework_workspace = if inherits_checkpoint {
+                checkpoint.clone()
+            } else {
+                None
+            };
             if rework {
                 let outputs = if current.outputs.is_empty() {
                     let history = one(
@@ -523,7 +545,9 @@ impl Engine {
                         .into(),
                     outputs,
                 });
-                next.round += 1;
+                if current.started.is_some() || current.status != StepExecutionStatus::Queued {
+                    next.round += 1;
+                }
                 next.retry_of = None;
             } else {
                 next.inputs = execution.inputs.clone();
@@ -688,19 +712,56 @@ impl Engine {
         if definition.access.writable_paths.is_empty() {
             return Ok(None);
         }
-        let Some(previous) = resources
+        let upstream_workspace = if let Some(source) = workspace_source_binding(definition)
+            && source.step != "$input"
+            && let Some(upstream) = resources
+                .instance
+                .steps
+                .iter()
+                .find(|s| s.step == source.step)
+            && let Some(output_id) = upstream.outputs.get(&source.port)
+        {
+            let record = one(self.store.as_ref(), "governance", output_id)?;
+            commit.witness([version(&record)])?;
+            if record.value.is_some() {
+                let row = crate::platform_facts::restored(self, &record)?;
+                let value = if source.pointer.is_empty() {
+                    Some(row.data["value"].clone())
+                } else {
+                    row.data["value"].pointer(&source.pointer).cloned()
+                };
+                value.filter(|v| v.is_object())
+            } else {
+                None
+            }
+        } else {
+            None
+        };
+        let input_workspace = definition
+            .access
+            .workspace_input
+            .as_ref()
+            .and_then(|n| resources.execution.inputs.get(n));
+        let previous_owned;
+        let previous = if let Some(upstream) = upstream_workspace {
+            previous_owned = upstream;
+            &previous_owned
+        } else if let Some(found) = resources
             .execution
             .rework_workspace
             .as_ref()
-            .map(|c| &c.previous_workspace)
-            .or_else(|| {
-                definition
-                    .access
-                    .workspace_input
-                    .as_ref()
-                    .and_then(|n| resources.execution.inputs.get(n))
+            .filter(|checkpoint| {
+                input_workspace.is_none_or(|input| {
+                    ["workspace_id", "owner_id", "revision"].iter().all(|key| {
+                        input.get(key).is_some() && input.get(key) == checkpoint.workspace.get(key)
+                    })
+                })
             })
-        else {
+            .map(|c| &c.previous_workspace)
+            .or(input_workspace)
+        {
+            found
+        } else {
             return Ok(None);
         };
         require(

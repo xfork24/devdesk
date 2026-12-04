@@ -1,0 +1,10 @@
+{
+  "type": "agent",
+  "identity": "software-development.agent-tester-opencode-deepseek-pro",
+  "revision": 3,
+  "name": "Test Engineer · OpenCode · DeepSeek Pro",
+  "scope": "global",
+  "capability_ref": "software-development.capability-tester-opencode-deepseek-pro:3",
+  "role_ref": "software-development.role-tester:2",
+  "data": {}
+}

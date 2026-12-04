@@ -1,0 +1,10 @@
+{
+  "type": "agent",
+  "identity": "software-development.agent-tester-opencode-deepseek-flash",
+  "revision": 3,
+  "name": "Test Engineer · OpenCode · DeepSeek Flash",
+  "scope": "global",
+  "capability_ref": "software-development.capability-tester-opencode-deepseek-flash:3",
+  "role_ref": "software-development.role-tester:2",
+  "data": {}
+}

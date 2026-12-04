@@ -9,6 +9,7 @@ import { useReading } from "./reading-state";
 import { materialTitle } from "./workflow-material";
 import { useRuntimeRefresh } from "./useRuntimeRefresh";
 import { WorkflowStepInput } from "./WorkflowStepInput";
+import { failureCodeLabel } from "./failure-labels";
 import { WorkflowReasonText } from "./WorkflowReasonText";
 import { WorkflowReferences } from "./WorkflowReferences";
 import { WorkflowStageProgress } from "./WorkflowStageProgress";
@@ -378,12 +379,38 @@ export function WorkflowInstanceView({
       const fingerprint = JSON.stringify(params);
       if (attempts.current.get(key)?.fingerprint !== fingerprint)
         attempts.current.set(key, { fingerprint, id: crypto.randomUUID() });
-      await request(method, {
+      const result = await request(method, {
         ...params,
         command_id: attempts.current.get(key)!.id,
       });
       attempts.current.delete(key);
       drafts.current.delete(draftKey(executionId));
+      if (
+        method === "workflow.step.retry" &&
+        result?.dispatch_required &&
+        result?.execution?.id
+      ) {
+        try {
+          await request("workflow.step.dispatch", {
+            project_id: projectId,
+            target: result.id || original.target,
+            expected_revision: result.revision ?? original.revision,
+            command_id: crypto.randomUUID(),
+            payload: {
+              step: result.execution.step,
+              execution_id: result.execution.id,
+              expected_step_revision: result.step_revision ?? 1,
+              plan_revision_id:
+                result.plan_revision_id ?? original.planRevision,
+              control_version:
+                result.control_version ?? original.controlVersion,
+              reason: "人工手动重试并立即派发",
+            },
+          });
+        } catch {
+          // Retry already created a queued successor; keep UI responsive even if dispatch needs manual follow-up.
+        }
+      }
       setReasons((previous) => {
         const next = { ...previous };
         delete next[executionId];
@@ -621,7 +648,7 @@ export function WorkflowInstanceView({
                         >
                           {displayText(
                             recovery?.status === "exhausted"
-                              ? "重试额度已用完"
+                              ? "自动重试额度已用完"
                               : recovery?.status === "needs_manager"
                                 ? "待项目经理恢复"
                                 : stateLabels[execution.status] ||
@@ -656,7 +683,14 @@ export function WorkflowInstanceView({
                         {execution.failure_code && (
                           <>
                             {" "}
-                            <code>{displayText(execution.failure_code)}</code>
+                            <span
+                              className="workflow-badge"
+                              title={displayText(execution.failure_code)}
+                            >
+                              {displayText(
+                                failureCodeLabel(execution.failure_code),
+                              )}
+                            </span>
                           </>
                         )}
                       </p>
@@ -698,8 +732,15 @@ export function WorkflowInstanceView({
                                 )}
                                 active={stepOpen}
                               />
-                              {execution.reconciliation.error?.code &&
-                                `（${displayText(execution.reconciliation.error.code)}）`}
+                              {execution.reconciliation.error?.code && (
+                                <span
+                                  title={displayText(
+                                    execution.reconciliation.error.code,
+                                  )}
+                                >
+                                  {`（${displayText(failureCodeLabel(execution.reconciliation.error.code))}）`}
+                                </span>
+                              )}
                             </>
                           ) : execution.reconciliation.status ===
                             "completed" ? (
@@ -831,7 +872,10 @@ export function WorkflowInstanceView({
                               execution.status,
                             ) &&
                             !childFailed &&
-                            (!managerRecovering || safeTechnicalFailure) ? (
+                            (!managerRecovering ||
+                              safeTechnicalFailure ||
+                              recovery?.status === "exhausted" ||
+                              recovery?.status === "external_blocked") ? (
                               <ActionButton
                                 type="button"
                                 disabled={busy || retryPending}
@@ -853,7 +897,9 @@ export function WorkflowInstanceView({
                               "waiting_confirmation",
                               "awaiting_acceptance",
                             ].includes(execution.status) &&
-                            (!recovery || recovery.status === "exhausted") ? (
+                            (!recovery ||
+                              recovery.status === "exhausted" ||
+                              recovery.status === "external_blocked") ? (
                               <ActionButton
                                 type="button"
                                 disabled={busy}

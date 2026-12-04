@@ -283,9 +283,18 @@ impl Engine {
                     .map_or(0, |wait| clock.saturating_sub(wait)),
             );
         if elapsed > definition.budget.timeout_seconds.saturating_mul(1000) {
-            commit.request_execution_stop(resources, "超过原步骤执行时限，请求停止原执行者")?;
+            commit.request_execution_stop(
+                resources,
+                &format!(
+                    "超过步骤最大执行时限（{} 秒），已请求停止当前执行",
+                    definition.budget.timeout_seconds
+                ),
+            )?;
             next.status = StepExecutionStatus::NeedsReconciliation;
-            next.reason = "超过配置执行时限，停止请求与原执行结果等待核对".into();
+            next.reason = format!(
+                "超过步骤最大执行时限（{} 秒），已请求停止并等待核对结果",
+                definition.budget.timeout_seconds
+            );
             next.failure = Some(WorkflowFailure {
                 code: "execution_timeout".into(),
                 message: next.reason.clone(),

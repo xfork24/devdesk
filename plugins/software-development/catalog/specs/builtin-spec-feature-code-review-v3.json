@@ -1,0 +1,31 @@
+{
+  "type": "spec",
+  "identity": "software-development.spec-feature-code-review",
+  "revision": 3,
+  "name": "Feature Code Review Specification",
+  "scope": "global",
+  "data": {
+    "schema_version": 3,
+    "checks": [
+      {
+        "key": "check-scope-and-version",
+        "name": "范围与版本",
+        "instructions": "核对合并后的代码差异对应当前 Feature 范围与有效 Task 汇合结果。",
+        "evidence_required": false
+      },
+      {
+        "key": "check-content-and-interfaces",
+        "name": "内容与接口",
+        "instructions": "坚持「无阻断即放行」：仅在跨 Task 集成断裂、核心功能缺失、存在确定触发的运行期/安全缺陷或验证未通过时拒绝；风格、命名、文档微调及非核心优化建议记为非阻断建议并放行。",
+        "evidence_required": true
+      },
+      {
+        "key": "check-evidence-provenance",
+        "name": "真实来源",
+        "instructions": "依据实际合并后的差异与各 Task 回执核对，不要求尚未进入的候选回归、PR 或主干批准产物。",
+        "evidence_required": false
+      }
+    ],
+    "body_file": "feature-code-review.md"
+  }
+}

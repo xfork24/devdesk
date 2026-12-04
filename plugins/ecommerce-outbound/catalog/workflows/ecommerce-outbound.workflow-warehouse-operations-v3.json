@@ -251,7 +251,7 @@
           "ecommerce-outbound.skill-workflow-coordination:2"
         ],
         "spec_refs": [
-          "ecommerce-outbound.spec-qc-report:1"
+          "ecommerce-outbound.spec-qc-report:2"
         ],
         "inputs": {
           "allocation_plan": {
@@ -289,7 +289,7 @@
         },
         "outputs": {
           "qc_report": {
-            "delivery_ref": "ecommerce-outbound.delivery-qc-report:1"
+            "delivery_ref": "ecommerce-outbound.delivery-qc-report:2"
           }
         },
         "executor": {

@@ -96,7 +96,17 @@ fn record_stopped_agent_failure(
         StepExecutionStatus::Failed
     };
     next.finished = turn["finished"].as_u64();
-    next.reason = "原 Agent 轮次已失败并停止，未提交业务结果，可按原额度重新派发".into();
+    let detail = turn["error"]
+        .as_str()
+        .or_else(|| turn["error_message"].as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
+    next.reason = match detail {
+        Some(detail) => {
+            format!("原 Agent 轮次已失败并停止（{detail}）；未提交业务结果，可直接重试")
+        }
+        None => "原 Agent 轮次已失败并停止（未提交业务结果，可直接重试）".into(),
+    };
     next.failure = Some(WorkflowFailure {
         code: "agent_failed_not_applied".into(),
         message: next.reason.clone(),
@@ -424,7 +434,9 @@ impl Engine {
             || !stop_data["actor"].is_null()
             || stop_data["origin"]["kind"] != "runtime_coordinator"
             || stop_data["origin"]["execution_id"] != next.id
-            || stop_data["reason"] != "超过原步骤执行时限，请求停止原执行者"
+            || !stop_data["reason"]
+                .as_str()
+                .is_some_and(|r| r.contains("执行时限"))
             || !inspected_attempt.value.as_ref().is_some_and(|row| {
                 row["type"] == "workflow_reconciliation_attempt"
                     && row["immutable"] == true
@@ -573,7 +585,7 @@ impl Engine {
         commit.insert_record(&evidence)?;
         next.status = StepExecutionStatus::Failed;
         next.finished = Some(stopped_at);
-        next.reason = "补正因错误计入停工等待被提前停止，已核对授权目录中的现有修改，可由经理通过后继会话继续补正".into();
+        next.reason = "输出补正阶段被中断，已保留授权目录中的现有修改，可继续补正或重试".into();
         next.failure = Some(WorkflowFailure {
             code: "agent_output_repair_interrupted".into(),
             message: next.reason.clone(),
@@ -1341,7 +1353,8 @@ impl Engine {
                     next.status = StepExecutionStatus::Cancelled;
                     next.failure = Some(WorkflowFailure {
                         code: "observed_after_stop".into(),
-                        message: "原平台结果已真实核对，原停止决定保持".into(),
+                        message: "停止前发起的外部操作已确认完成；保持当前停止状态，不会重复执行"
+                            .into(),
                         source_ref: observed.resource.id.clone(),
                         kind: ExecutionFailureKind::Technical,
                         effect: ExecutionFailureEffect::Applied,
@@ -1406,9 +1419,24 @@ impl Engine {
                     files=self.prepare_native_outputs(&mut commit,resources,&mut next,&json!({"status":"completed","summary":"原工具回执已真实核对","outputs":outputs}),&WorkflowOutputProof::Tool{call:Box::new(call),receipt:value},now())?;
                 } else {
                     next.status = StepExecutionStatus::Failed;
+                    let tool_detail = receipt
+                        .content
+                        .iter()
+                        .filter_map(|item| {
+                            item.get("text")
+                                .and_then(Value::as_str)
+                                .or_else(|| item.as_str())
+                        })
+                        .flat_map(str::lines)
+                        .map(str::trim)
+                        .find(|line| !line.is_empty())
+                        .map(|line| line.chars().take(240).collect::<String>());
                     next.failure = Some(WorkflowFailure {
                         code: "tool_failed".into(),
-                        message: "原外部工具返回实际失败回执".into(),
+                        message: match tool_detail {
+                            Some(detail) => format!("外部工具执行失败：{detail}"),
+                            None => "外部工具执行失败，请查看执行记录中的工具输出".into(),
+                        },
                         source_ref: observed.resource.id.clone(),
                         kind: ExecutionFailureKind::Technical,
                         effect: if receipt.remote_effect == "not_applied" {
@@ -1536,9 +1564,38 @@ impl Engine {
                 {
                     failure.effect = ExecutionFailureEffect::NotApplied;
                 } else {
+                    let prior_message = next
+                        .failure
+                        .as_ref()
+                        .map(|f| f.message.trim())
+                        .filter(|m| !m.is_empty())
+                        .or_else(|| {
+                            let r = next.reason.trim();
+                            (!r.is_empty()).then_some(r)
+                        })
+                        .map(str::to_owned);
+                    let prior_code = next
+                        .failure
+                        .as_ref()
+                        .map(|f| f.code.as_str())
+                        .filter(|c| {
+                            !c.is_empty()
+                                && !matches!(*c, "result_unknown" | "observed_not_applied")
+                        })
+                        .map(str::to_owned);
+                    let message = match prior_message {
+                        Some(msg) if msg.contains("未产生副作用") => msg,
+                        Some(msg) => {
+                            format!("{msg}（已核实本次执行未生效、未产生副作用，可直接重试）")
+                        }
+                        None => {
+                            "本次执行在生效前已中断，已核实未产生副作用，不会自动重复派发，可直接重试"
+                                .into()
+                        }
+                    };
                     next.failure = Some(WorkflowFailure {
-                        code: "observed_not_applied".into(),
-                        message: "原意图具有未应用的实际依据，原执行不重新派发".into(),
+                        code: prior_code.unwrap_or_else(|| "observed_not_applied".into()),
+                        message,
                         source_ref: source,
                         kind: ExecutionFailureKind::Technical,
                         effect: ExecutionFailureEffect::NotApplied,
@@ -1581,7 +1638,11 @@ impl Engine {
                 };
                 next.failure = Some(WorkflowFailure {
                     code: "human_effect_decision".into(),
-                    message: "实际人类已签署副作用分类；这不是供应商回执".into(),
+                    message: if resolution == "not_applied" {
+                        "已按人工核对结果确认为「未产生副作用」，可直接重试".into()
+                    } else {
+                        "已按人工核对结果确认为「已产生实际变更」，请按返工处理".into()
+                    },
                     source_ref: decision,
                     kind: if resolution == "not_applied" {
                         ExecutionFailureKind::Technical

@@ -1,0 +1,10 @@
+{
+  "type": "agent",
+  "identity": "software-development.agent-developer-mcode-minimax-m3",
+  "revision": 3,
+  "name": "Software Developer · MCode · MiniMax M3",
+  "scope": "global",
+  "capability_ref": "software-development.capability-developer-mcode-minimax-m3:3",
+  "role_ref": "software-development.role-developer:2",
+  "data": {}
+}

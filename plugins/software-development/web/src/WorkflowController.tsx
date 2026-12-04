@@ -418,6 +418,73 @@ export function WorkflowController({
       setBusy(false);
     }
   }
+  async function manualRetryStep(item: Row) {
+    setBusy(true);
+    setError("");
+    try {
+      const result = await submitDraft("workflow.step.retry", {
+        project_id: projectId,
+        target: item.instance_id,
+        expected_revision: item.revision,
+        payload: {
+          execution_id: item.execution_id,
+          expected_step_revision: item.step_revision,
+          plan_revision_id: item.plan_revision_id,
+          control_version: item.control_version,
+          reason: "用户在项目经理待办手动触发重试（不受自动重试额度限制）",
+        },
+      });
+      if (result?.dispatch_required && result?.execution?.id) {
+        try {
+          await submitDraft("workflow.step.dispatch", {
+            project_id: projectId,
+            target: result.id || item.instance_id,
+            expected_revision: result.revision ?? item.revision,
+            payload: {
+              step: result.execution.step,
+              execution_id: result.execution.id,
+              expected_step_revision: result.step_revision ?? 1,
+              plan_revision_id:
+                result.plan_revision_id ?? item.plan_revision_id,
+              control_version:
+                result.control_version ?? item.control_version,
+              reason: "人工手动重试后立即派发执行",
+            },
+          });
+        } catch {
+          // Retry successor is already queued; fall through to refresh UI.
+        }
+      }
+      await Promise.all([(shared?.reload || load)(true), refresh()]);
+    } catch (error) {
+      setError(String(error));
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function manualReworkStep(item: Row) {
+    setBusy(true);
+    setError("");
+    try {
+      await submitDraft("workflow.step.rework", {
+        project_id: projectId,
+        target: item.instance_id,
+        expected_revision: item.revision,
+        payload: {
+          step: item.step,
+          expected_step_revision: item.step_revision,
+          plan_revision_id: item.plan_revision_id,
+          control_version: item.control_version,
+          reason: "用户在项目经理待办手动触发返工（不受自动额度限制）",
+        },
+      });
+      await Promise.all([(shared?.reload || load)(true), refresh()]);
+    } catch (error) {
+      setError(String(error));
+    } finally {
+      setBusy(false);
+    }
+  }
   const controller = data?.record?.data;
   const inScope = (id: string | undefined) =>
     id ? id === instance.id : instance.id === rootId;
@@ -750,14 +817,52 @@ export function WorkflowController({
                         </p>
                       )}
                       {item.recovery && !platformMaterial && (
-                        <p role="status">
-                          {item.recovery.reason ||
-                            (item.recovery.human_required
-                              ? "自动恢复已用完相关步骤的重试额度，请核对失败报告与已尝试的修复。"
-                              : "项目经理将核对失败原因并安排原步骤重试。")}{" "}
-                          本步骤已重试 {item.retry_count}/{item.retry_limit}{" "}
-                          次。
-                        </p>
+                        <>
+                          <p role="status">
+                            {item.recovery.reason ||
+                              (item.recovery.human_required
+                                ? "自动恢复已用完相关步骤的重试额度，请核对失败报告与已尝试的修复；手动重试不受自动额度限制。"
+                                : "项目经理将核对失败原因并安排原步骤重试。")}{" "}
+                            本步骤已重试 {item.retry_count}/{item.retry_limit}{" "}
+                            次。
+                          </p>
+                          {(item.recovery.status === "exhausted" ||
+                            item.recovery.human_required) && (
+                            <div className="actions">
+                              {["failed", "cancelled"].includes(
+                                item.status,
+                              ) && (
+                                <ActionButton
+                                  type="button"
+                                  disabled={busy}
+                                  onClick={() => void manualRetryStep(item)}
+                                >
+                                  {item.failure_code ===
+                                  "child_execution_failed"
+                                    ? "手动重试失败子步骤"
+                                    : "手动重试"}
+                                </ActionButton>
+                              )}
+                              {[
+                                "completed",
+                                "failed",
+                                "cancelled",
+                                "waiting_confirmation",
+                                "awaiting_acceptance",
+                              ].includes(item.status) &&
+                                item.failure_code !==
+                                  "child_execution_failed" && (
+                                  <ActionButton
+                                    type="button"
+                                    disabled={busy}
+                                    onClick={() => void manualReworkStep(item)}
+                                  >
+                                    从此步骤返工
+                                  </ActionButton>
+                                )}
+                            </div>
+                          )}
+                        </>
                       )}
                       {recovery && (
                         <>

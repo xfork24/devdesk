@@ -116,7 +116,7 @@ fn capture_command_streams_cancellable(
         .env_remove("ANTHROPIC_API_KEY")
         .env_remove("ANTHROPIC_AUTH_TOKEN")
         .spawn()
-        .map_err(|_| err("provider_unavailable", "无法启动外部进程"))?;
+        .map_err(|e| err("provider_unavailable", format!("无法启动外部进程: {e}")))?;
     let writer = if let Some(mut input) = input {
         let mut stream = child.stdin.take().unwrap();
         Some(thread::spawn(move || {

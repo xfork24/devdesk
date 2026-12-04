@@ -11942,3 +11942,179 @@ fn human_driven_technical_retry_bypasses_automatic_retry_budget() {
     assert_ne!(retried["steps"][0]["id"], prev_exec);
     assert_eq!(retried["steps"][0]["status"], "queued");
 }
+
+#[test]
+fn step_round_reflects_only_its_own_executions_and_never_inherits_parent_or_unstarted_rework() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut e = engine(dir.path());
+    let recorder = Arc::new(RecordingAgent::default());
+    e.harness = recorder.clone();
+    let (role, agent) = research_agent(&e);
+    let child_workflow = publish(
+        &e,
+        json!({
+            "schema_version": 6,
+            "stages": [{"key": "child", "name": "子流程"}],
+            "steps": [{
+                "key": "leaf",
+                "name": "子步骤",
+                "stage": "child",
+                "executor": {"type": "agent", "role_ref": role["id"]},
+                "task_instructions": "执行子步骤",
+                "outputs": {"result": {"delivery_ref": "fixture-delivery-object:1"}}
+            }]
+        }),
+    );
+    let parent_workflow = publish(
+        &e,
+        json!({
+            "schema_version": 6,
+            "stages": [{"key": "work", "name": "主流程"}],
+            "steps": [
+                {
+                    "key": "first",
+                    "name": "前置步骤",
+                    "stage": "work",
+                    "executor": {"type": "agent", "role_ref": role["id"]},
+                    "confirmation": "human",
+                    "task_instructions": "产出列表",
+                    "outputs": {"items": {"delivery_ref": "fixture-delivery-object:1"}}
+                },
+                {
+                    "key": "second",
+                    "name": "未执行下游",
+                    "stage": "work",
+                    "dependencies": ["first"],
+                    "executor": {"type": "workflow", "workflow_ref": child_workflow["id"]}
+                },
+                {
+                    "key": "final_gate",
+                    "name": "最终确认",
+                    "stage": "work",
+                    "dependencies": ["second"],
+                    "executor": {"type": "control"},
+                    "confirmation": "human"
+                }
+            ]
+        }),
+    );
+    let project = command(
+        &e,
+        "project.create",
+        None,
+        json!({"title": "轮次不继承测试"}),
+    )
+    .unwrap();
+    recorder.responses.lock().unwrap().push(json!({
+        "status": "completed",
+        "summary": "第 1 轮完成",
+        "outputs": {"items": {"items": [{"key": "t1"}]}}
+    }));
+    let run = command(
+        &e,
+        "workflow.start",
+        project["id"].as_str(),
+        json!({"workflow_ref": parent_workflow["id"], "role_agent_bindings": {role["id"].as_str().unwrap(): agent["id"]}}),
+    )
+    .unwrap();
+    let root = run["id"].as_str().unwrap().to_owned();
+    // Drive only until `first` finishes, before `second` starts.
+    drive(&e, 4);
+    let after_first = instance(&e, &run["id"]);
+    assert_eq!(after_first["steps"][0]["step"], "first");
+    assert_eq!(after_first["steps"][0]["round"], 1);
+    assert_eq!(after_first["steps"][1]["step"], "second");
+    assert_eq!(after_first["steps"][1]["status"], "queued");
+    assert_eq!(after_first["steps"][1]["round"], 1);
+
+    // Rework `first` before `second` has ever started -> `first` becomes round 2, `second` stays round 1.
+    command(
+        &e,
+        "workflow.step.rework",
+        Some(&root),
+        json!({"step": "first", "reason": "返工前置步骤"}),
+    )
+    .unwrap();
+    let after_rework = instance(&e, &run["id"]);
+    assert_eq!(after_rework["steps"][0]["round"], 2);
+    assert_eq!(
+        after_rework["steps"][1]["round"], 1,
+        "unstarted downstream step must remain round 1"
+    );
+
+    // Complete `first` (round 2), confirm it, and spawn child workflow on `second` (round 1).
+    recorder.responses.lock().unwrap().extend([
+        json!({
+            "status": "completed",
+            "summary": "第 2 轮完成",
+            "outputs": {"items": {"items": [{"key": "t1"}]}}
+        }),
+        json!({
+            "status": "completed",
+            "summary": "子步骤第 1 轮完成",
+            "outputs": {"result": {"ok": true}}
+        }),
+    ]);
+    drive(&e, 6);
+    let waiting_confirm = instance(&e, &run["id"]);
+    assert_eq!(
+        waiting_confirm["steps"][0]["status"],
+        "waiting_confirmation"
+    );
+    command(
+        &e,
+        "workflow.step.confirm",
+        Some(&root),
+        json!({
+            "step": "first",
+            "execution_id": waiting_confirm["steps"][0]["id"],
+            "input_digest": waiting_confirm["steps"][0]["input_digest"],
+            "outputs": waiting_confirm["steps"][0]["outputs"],
+            "decision": "confirm",
+            "reason": "确认第 2 轮"
+        }),
+    )
+    .unwrap();
+    drive(&e, 16);
+    let inspected = e
+        .query("workflow.inspect", &json!({"id": root}), 4)
+        .unwrap();
+    let child_id = inspected["children"][0]["id"].as_str().unwrap().to_owned();
+    let child = instance(&e, &json!(child_id));
+    assert_eq!(
+        child["steps"][0]["round"], 1,
+        "child workflow step must start at round 1"
+    );
+
+    // Now rework `second` (which has executed once) -> `second` becomes round 2, and its new child STILL starts at round 1.
+    command(
+        &e,
+        "workflow.step.rework",
+        Some(&root),
+        json!({"step": "second", "reason": "返工父子调用步骤"}),
+    )
+    .unwrap();
+    let after_second_rework = instance(&e, &run["id"]);
+    assert_eq!(after_second_rework["steps"][1]["round"], 2);
+    recorder.responses.lock().unwrap().push(json!({
+        "status": "completed",
+        "summary": "子步骤新实例第 1 轮完成",
+        "outputs": {"result": {"ok": true}}
+    }));
+    drive(&e, 12);
+    let inspected_after = e
+        .query("workflow.inspect", &json!({"id": root}), 4)
+        .unwrap();
+    let new_child_id = inspected_after["children"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| c["id"].as_str().unwrap())
+        .find(|id| *id != child_id)
+        .unwrap();
+    let new_child = instance(&e, &json!(new_child_id));
+    assert_eq!(
+        new_child["steps"][0]["round"], 1,
+        "child workflow spawned from parent round 2 must still start at round 1"
+    );
+}

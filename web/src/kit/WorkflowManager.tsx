@@ -416,7 +416,7 @@ export function WorkflowManager({
         authoring?.execution_budget || {
           max_turns: 8,
           timeout_seconds: 300,
-          retry_limit: 3,
+          retry_limit: 5,
         },
       ),
       condition: { op: "always" },
@@ -1652,7 +1652,7 @@ export function WorkflowManager({
                           step.budget || {
                             max_turns: 8,
                             timeout_seconds: 300,
-                            retry_limit: 3,
+                            retry_limit: 5,
                           }
                         }
                         onChange={(budget) => updateStep({ budget })}

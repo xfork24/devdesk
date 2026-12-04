@@ -1,0 +1,19 @@
+{
+  "type": "spec",
+  "identity": "ecommerce-outbound.spec-qc-report",
+  "revision": 2,
+  "name": "出库质检报告规范",
+  "scope": "global",
+  "data": {
+    "schema_version": 3,
+    "body": "# 出库质检报告规范\n\n逐项核对销售订单、实拣记录与装箱单，给出明确“结论：通过”或“结论：不通过”，不采信上游自述。",
+    "checks": [
+      {
+        "key": "fact-completeness",
+        "name": "事实完整性",
+        "instructions": "依据销售订单、实拣记录与装箱单核对 SKU、数量、易碎品封装等实质合规项，给出“结论：通过”或“结论：不通过”，不采信上游自述；无短拣、错发或封装违规时予以通过，非关键表述差异不作为拒收理由。",
+        "evidence_required": true
+      }
+    ]
+  }
+}

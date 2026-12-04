@@ -21,10 +21,10 @@
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-developer-gpt-6-2-sol-codex:4",
+        "reference": "software-development.capability-developer-gpt-6-2-sol-codex:5",
         "name": "Software Development Capability · Codex · GPT-6.2 Sol High",
         "type": "capability",
-        "version": 4,
+        "version": 5,
         "scope": "global",
         "path": "/tools/0",
         "kind": "reference"
@@ -57,10 +57,10 @@
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-tester-gpt-6-2-sol-codex:5",
+        "reference": "software-development.capability-tester-gpt-6-2-sol-codex:6",
         "name": "Test Engineering Capability · Codex · GPT-6.2 Sol High",
         "type": "capability",
-        "version": 5,
+        "version": 6,
         "scope": "global",
         "path": "/tools/0",
         "kind": "reference"
@@ -2057,55 +2057,55 @@
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-developer-dsh-deepseek-flash:2",
+        "reference": "software-development.capability-developer-dsh-deepseek-flash:3",
         "name": "Software Development Capability · DSH · DeepSeek Flash",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/tools/0",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-developer-dsh-deepseek-pro:2",
+        "reference": "software-development.capability-developer-dsh-deepseek-pro:3",
         "name": "Software Development Capability · DSH · DeepSeek Pro",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/tools/0",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-developer-dsh-glm-5-3-flash:2",
+        "reference": "software-development.capability-developer-dsh-glm-5-3-flash:3",
         "name": "Software Development Capability · DSH · GLM 5.3 Flash",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/tools/0",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-developer-dsh-minimax-m3:2",
+        "reference": "software-development.capability-developer-dsh-minimax-m3:3",
         "name": "Software Development Capability · DSH · MiniMax M3",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/tools/0",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-developer-glm-dsh:7",
+        "reference": "software-development.capability-developer-glm-dsh:8",
         "name": "Software Development Capability · DSH · GLM 5.3",
         "type": "capability",
-        "version": 7,
+        "version": 8,
         "scope": "global",
         "path": "/tools/0",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-developer-minimax-dsh:7",
+        "reference": "software-development.capability-developer-minimax-dsh:8",
         "name": "Software Development Capability · DSH · MiniMax M3.1 Flash",
         "type": "capability",
-        "version": 7,
+        "version": 8,
         "scope": "global",
         "path": "/tools/0",
         "kind": "reference"
@@ -2273,55 +2273,55 @@
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-tester-dsh-deepseek-flash:2",
+        "reference": "software-development.capability-tester-dsh-deepseek-flash:3",
         "name": "Test Engineering Capability · DSH · DeepSeek Flash",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/tools/0",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-tester-dsh-deepseek-pro:2",
+        "reference": "software-development.capability-tester-dsh-deepseek-pro:3",
         "name": "Test Engineering Capability · DSH · DeepSeek Pro",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/tools/0",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-tester-dsh-glm-5-3-flash:2",
+        "reference": "software-development.capability-tester-dsh-glm-5-3-flash:3",
         "name": "Test Engineering Capability · DSH · GLM 5.3 Flash",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/tools/0",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-tester-dsh-minimax-m3:2",
+        "reference": "software-development.capability-tester-dsh-minimax-m3:3",
         "name": "Test Engineering Capability · DSH · MiniMax M3",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/tools/0",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-tester-glm-dsh:7",
+        "reference": "software-development.capability-tester-glm-dsh:8",
         "name": "Test Engineering Capability · DSH · GLM 5.3",
         "type": "capability",
-        "version": 7,
+        "version": 8,
         "scope": "global",
         "path": "/tools/0",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-tester-minimax-dsh:7",
+        "reference": "software-development.capability-tester-minimax-dsh:8",
         "name": "Test Engineering Capability · DSH · MiniMax M3.1 Flash",
         "type": "capability",
-        "version": 7,
+        "version": 8,
         "scope": "global",
         "path": "/tools/0",
         "kind": "reference"
@@ -2403,19 +2403,19 @@
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-developer-mcode-minimax-m3-1-flash:2",
+        "reference": "software-development.capability-developer-mcode-minimax-m3-1-flash:3",
         "name": "Software Development Capability · MCode · MiniMax M3.1 Flash",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/tools/0",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-developer-mcode-minimax-m3:2",
+        "reference": "software-development.capability-developer-mcode-minimax-m3:3",
         "name": "Software Development Capability · MCode · MiniMax M3",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/tools/0",
         "kind": "reference"
@@ -2475,19 +2475,19 @@
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-tester-mcode-minimax-m3-1-flash:2",
+        "reference": "software-development.capability-tester-mcode-minimax-m3-1-flash:3",
         "name": "Test Engineering Capability · MCode · MiniMax M3.1 Flash",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/tools/0",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-tester-mcode-minimax-m3:2",
+        "reference": "software-development.capability-tester-mcode-minimax-m3:3",
         "name": "Test Engineering Capability · MCode · MiniMax M3",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/tools/0",
         "kind": "reference"
@@ -2603,55 +2603,55 @@
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-developer-opencode-deepseek-flash:2",
+        "reference": "software-development.capability-developer-opencode-deepseek-flash:3",
         "name": "Software Development Capability · OpenCode · DeepSeek Flash",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/tools/0",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-developer-opencode-deepseek-pro:2",
+        "reference": "software-development.capability-developer-opencode-deepseek-pro:3",
         "name": "Software Development Capability · OpenCode · DeepSeek Pro",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/tools/0",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-developer-opencode-glm-5-3-flash:2",
+        "reference": "software-development.capability-developer-opencode-glm-5-3-flash:3",
         "name": "Software Development Capability · OpenCode · GLM 5.3 Flash",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/tools/0",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-developer-opencode-glm-5-3:2",
+        "reference": "software-development.capability-developer-opencode-glm-5-3:3",
         "name": "Software Development Capability · OpenCode · GLM 5.3",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/tools/0",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-developer-opencode-minimax-m3-1-flash:2",
+        "reference": "software-development.capability-developer-opencode-minimax-m3-1-flash:3",
         "name": "Software Development Capability · OpenCode · MiniMax M3.1 Flash",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/tools/0",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-developer-opencode-minimax-m3:2",
+        "reference": "software-development.capability-developer-opencode-minimax-m3:3",
         "name": "Software Development Capability · OpenCode · MiniMax M3",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/tools/0",
         "kind": "reference"
@@ -2819,55 +2819,55 @@
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-tester-opencode-deepseek-flash:2",
+        "reference": "software-development.capability-tester-opencode-deepseek-flash:3",
         "name": "Test Engineering Capability · OpenCode · DeepSeek Flash",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/tools/0",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-tester-opencode-deepseek-pro:2",
+        "reference": "software-development.capability-tester-opencode-deepseek-pro:3",
         "name": "Test Engineering Capability · OpenCode · DeepSeek Pro",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/tools/0",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-tester-opencode-glm-5-3-flash:2",
+        "reference": "software-development.capability-tester-opencode-glm-5-3-flash:3",
         "name": "Test Engineering Capability · OpenCode · GLM 5.3 Flash",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/tools/0",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-tester-opencode-glm-5-3:2",
+        "reference": "software-development.capability-tester-opencode-glm-5-3:3",
         "name": "Test Engineering Capability · OpenCode · GLM 5.3",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/tools/0",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-tester-opencode-minimax-m3-1-flash:2",
+        "reference": "software-development.capability-tester-opencode-minimax-m3-1-flash:3",
         "name": "Test Engineering Capability · OpenCode · MiniMax M3.1 Flash",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/tools/0",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-tester-opencode-minimax-m3:2",
+        "reference": "software-development.capability-tester-opencode-minimax-m3:3",
         "name": "Test Engineering Capability · OpenCode · MiniMax M3",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/tools/0",
         "kind": "reference"
@@ -2983,55 +2983,55 @@
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-developer-pi-deepseek-flash:2",
+        "reference": "software-development.capability-developer-pi-deepseek-flash:3",
         "name": "Software Development Capability · Pi · DeepSeek Flash",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/tools/0",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-developer-pi-deepseek-pro:2",
+        "reference": "software-development.capability-developer-pi-deepseek-pro:3",
         "name": "Software Development Capability · Pi · DeepSeek Pro",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/tools/0",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-developer-pi-glm-5-3-flash:2",
+        "reference": "software-development.capability-developer-pi-glm-5-3-flash:3",
         "name": "Software Development Capability · Pi · GLM 5.3 Flash",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/tools/0",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-developer-pi-glm-5-3:2",
+        "reference": "software-development.capability-developer-pi-glm-5-3:3",
         "name": "Software Development Capability · Pi · GLM 5.3",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/tools/0",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-developer-pi-minimax-m3-1-flash:2",
+        "reference": "software-development.capability-developer-pi-minimax-m3-1-flash:3",
         "name": "Software Development Capability · Pi · MiniMax M3.1 Flash",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/tools/0",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-developer-pi-minimax-m3:2",
+        "reference": "software-development.capability-developer-pi-minimax-m3:3",
         "name": "Software Development Capability · Pi · MiniMax M3",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/tools/0",
         "kind": "reference"
@@ -3199,55 +3199,55 @@
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-tester-pi-deepseek-flash:2",
+        "reference": "software-development.capability-tester-pi-deepseek-flash:3",
         "name": "Test Engineering Capability · Pi · DeepSeek Flash",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/tools/0",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-tester-pi-deepseek-pro:2",
+        "reference": "software-development.capability-tester-pi-deepseek-pro:3",
         "name": "Test Engineering Capability · Pi · DeepSeek Pro",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/tools/0",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-tester-pi-glm-5-3-flash:2",
+        "reference": "software-development.capability-tester-pi-glm-5-3-flash:3",
         "name": "Test Engineering Capability · Pi · GLM 5.3 Flash",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/tools/0",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-tester-pi-glm-5-3:2",
+        "reference": "software-development.capability-tester-pi-glm-5-3:3",
         "name": "Test Engineering Capability · Pi · GLM 5.3",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/tools/0",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-tester-pi-minimax-m3-1-flash:2",
+        "reference": "software-development.capability-tester-pi-minimax-m3-1-flash:3",
         "name": "Test Engineering Capability · Pi · MiniMax M3.1 Flash",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/tools/0",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-tester-pi-minimax-m3:2",
+        "reference": "software-development.capability-tester-pi-minimax-m3:3",
         "name": "Test Engineering Capability · Pi · MiniMax M3",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/tools/0",
         "kind": "reference"
@@ -4318,10 +4318,10 @@
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-developer-gpt-6-2-sol-codex:4",
+        "reference": "software-development.capability-developer-gpt-6-2-sol-codex:5",
         "name": "Software Development Capability · Codex · GPT-6.2 Sol High",
         "type": "capability",
-        "version": 4,
+        "version": 5,
         "scope": "global",
         "path": "/tools/2",
         "kind": "reference"
@@ -4543,10 +4543,10 @@
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-tester-gpt-6-2-sol-codex:5",
+        "reference": "software-development.capability-tester-gpt-6-2-sol-codex:6",
         "name": "Test Engineering Capability · Codex · GPT-6.2 Sol High",
         "type": "capability",
-        "version": 5,
+        "version": 6,
         "scope": "global",
         "path": "/tools/2",
         "kind": "reference"
@@ -7289,10 +7289,10 @@
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-developer-gpt-6-2-sol-codex:4",
+        "reference": "software-development.capability-developer-gpt-6-2-sol-codex:5",
         "name": "Software Development Capability · Codex · GPT-6.2 Sol High",
         "type": "capability",
-        "version": 4,
+        "version": 5,
         "scope": "global",
         "path": "/tools/1",
         "kind": "reference"
@@ -7523,10 +7523,10 @@
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-tester-gpt-6-2-sol-codex:5",
+        "reference": "software-development.capability-tester-gpt-6-2-sol-codex:6",
         "name": "Test Engineering Capability · Codex · GPT-6.2 Sol High",
         "type": "capability",
-        "version": 5,
+        "version": 6,
         "scope": "global",
         "path": "/tools/1",
         "kind": "reference"
@@ -9660,19 +9660,19 @@
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-developer-zcode-glm-5-3-flash:2",
+        "reference": "software-development.capability-developer-zcode-glm-5-3-flash:3",
         "name": "Software Development Capability · ZCode · GLM 5.3 Flash",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/tools/0",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-developer-zcode-glm-5-3:2",
+        "reference": "software-development.capability-developer-zcode-glm-5-3:3",
         "name": "Software Development Capability · ZCode · GLM 5.3",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/tools/0",
         "kind": "reference"
@@ -9732,19 +9732,19 @@
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-tester-zcode-glm-5-3-flash:2",
+        "reference": "software-development.capability-tester-zcode-glm-5-3-flash:3",
         "name": "Test Engineering Capability · ZCode · GLM 5.3 Flash",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/tools/0",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-tester-zcode-glm-5-3:2",
+        "reference": "software-development.capability-tester-zcode-glm-5-3:3",
         "name": "Test Engineering Capability · ZCode · GLM 5.3",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/tools/0",
         "kind": "reference"
@@ -10782,7 +10782,7 @@
         "port": "diff"
       }
     ],
-    "software-development.delivery-implementation-report:2": [
+    "software-development.delivery-implementation-report:3": [
       {
         "reference": "software-development.workflow-task-development:8",
         "name": "Task Development",
@@ -12077,7 +12077,7 @@
         "port": "task"
       }
     ],
-    "software-development.delivery-test-design:2": [
+    "software-development.delivery-test-design:3": [
       {
         "reference": "software-development.workflow-task-development:8",
         "name": "Task Development",
@@ -12530,7 +12530,7 @@
         "kind": "reference"
       }
     ],
-    "software-development.skill-code-review:1": [
+    "software-development.skill-code-review:2": [
       {
         "reference": "software-development.capability-reviewer-dsh-deepseek-flash:3",
         "name": "Independent Review Capability · DSH · DeepSeek Flash",
@@ -13155,208 +13155,208 @@
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-developer-dsh-deepseek-flash:2",
+        "reference": "software-development.capability-developer-dsh-deepseek-flash:3",
         "name": "Software Development Capability · DSH · DeepSeek Flash",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/2",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-developer-dsh-deepseek-pro:2",
+        "reference": "software-development.capability-developer-dsh-deepseek-pro:3",
         "name": "Software Development Capability · DSH · DeepSeek Pro",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/2",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-developer-dsh-glm-5-3-flash:2",
+        "reference": "software-development.capability-developer-dsh-glm-5-3-flash:3",
         "name": "Software Development Capability · DSH · GLM 5.3 Flash",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/2",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-developer-dsh-minimax-m3:2",
+        "reference": "software-development.capability-developer-dsh-minimax-m3:3",
         "name": "Software Development Capability · DSH · MiniMax M3",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/2",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-developer-glm-dsh:7",
+        "reference": "software-development.capability-developer-glm-dsh:8",
         "name": "Software Development Capability · DSH · GLM 5.3",
         "type": "capability",
-        "version": 7,
+        "version": 8,
         "scope": "global",
         "path": "/skills/2",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-developer-gpt-6-2-sol-codex:4",
+        "reference": "software-development.capability-developer-gpt-6-2-sol-codex:5",
         "name": "Software Development Capability · Codex · GPT-6.2 Sol High",
         "type": "capability",
-        "version": 4,
+        "version": 5,
         "scope": "global",
         "path": "/skills/2",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-developer-mcode-minimax-m3-1-flash:2",
+        "reference": "software-development.capability-developer-mcode-minimax-m3-1-flash:3",
         "name": "Software Development Capability · MCode · MiniMax M3.1 Flash",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/2",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-developer-mcode-minimax-m3:2",
+        "reference": "software-development.capability-developer-mcode-minimax-m3:3",
         "name": "Software Development Capability · MCode · MiniMax M3",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/2",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-developer-minimax-dsh:7",
+        "reference": "software-development.capability-developer-minimax-dsh:8",
         "name": "Software Development Capability · DSH · MiniMax M3.1 Flash",
         "type": "capability",
-        "version": 7,
+        "version": 8,
         "scope": "global",
         "path": "/skills/2",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-developer-opencode-deepseek-flash:2",
+        "reference": "software-development.capability-developer-opencode-deepseek-flash:3",
         "name": "Software Development Capability · OpenCode · DeepSeek Flash",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/2",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-developer-opencode-deepseek-pro:2",
+        "reference": "software-development.capability-developer-opencode-deepseek-pro:3",
         "name": "Software Development Capability · OpenCode · DeepSeek Pro",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/2",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-developer-opencode-glm-5-3-flash:2",
+        "reference": "software-development.capability-developer-opencode-glm-5-3-flash:3",
         "name": "Software Development Capability · OpenCode · GLM 5.3 Flash",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/2",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-developer-opencode-glm-5-3:2",
+        "reference": "software-development.capability-developer-opencode-glm-5-3:3",
         "name": "Software Development Capability · OpenCode · GLM 5.3",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/2",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-developer-opencode-minimax-m3-1-flash:2",
+        "reference": "software-development.capability-developer-opencode-minimax-m3-1-flash:3",
         "name": "Software Development Capability · OpenCode · MiniMax M3.1 Flash",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/2",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-developer-opencode-minimax-m3:2",
+        "reference": "software-development.capability-developer-opencode-minimax-m3:3",
         "name": "Software Development Capability · OpenCode · MiniMax M3",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/2",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-developer-pi-deepseek-flash:2",
+        "reference": "software-development.capability-developer-pi-deepseek-flash:3",
         "name": "Software Development Capability · Pi · DeepSeek Flash",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/2",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-developer-pi-deepseek-pro:2",
+        "reference": "software-development.capability-developer-pi-deepseek-pro:3",
         "name": "Software Development Capability · Pi · DeepSeek Pro",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/2",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-developer-pi-glm-5-3-flash:2",
+        "reference": "software-development.capability-developer-pi-glm-5-3-flash:3",
         "name": "Software Development Capability · Pi · GLM 5.3 Flash",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/2",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-developer-pi-glm-5-3:2",
+        "reference": "software-development.capability-developer-pi-glm-5-3:3",
         "name": "Software Development Capability · Pi · GLM 5.3",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/2",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-developer-pi-minimax-m3-1-flash:2",
+        "reference": "software-development.capability-developer-pi-minimax-m3-1-flash:3",
         "name": "Software Development Capability · Pi · MiniMax M3.1 Flash",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/2",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-developer-pi-minimax-m3:2",
+        "reference": "software-development.capability-developer-pi-minimax-m3:3",
         "name": "Software Development Capability · Pi · MiniMax M3",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/2",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-developer-zcode-glm-5-3-flash:2",
+        "reference": "software-development.capability-developer-zcode-glm-5-3-flash:3",
         "name": "Software Development Capability · ZCode · GLM 5.3 Flash",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/2",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-developer-zcode-glm-5-3:2",
+        "reference": "software-development.capability-developer-zcode-glm-5-3:3",
         "name": "Software Development Capability · ZCode · GLM 5.3",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/2",
         "kind": "reference"
@@ -13776,208 +13776,208 @@
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-tester-dsh-deepseek-flash:2",
+        "reference": "software-development.capability-tester-dsh-deepseek-flash:3",
         "name": "Test Engineering Capability · DSH · DeepSeek Flash",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/3",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-tester-dsh-deepseek-pro:2",
+        "reference": "software-development.capability-tester-dsh-deepseek-pro:3",
         "name": "Test Engineering Capability · DSH · DeepSeek Pro",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/3",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-tester-dsh-glm-5-3-flash:2",
+        "reference": "software-development.capability-tester-dsh-glm-5-3-flash:3",
         "name": "Test Engineering Capability · DSH · GLM 5.3 Flash",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/3",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-tester-dsh-minimax-m3:2",
+        "reference": "software-development.capability-tester-dsh-minimax-m3:3",
         "name": "Test Engineering Capability · DSH · MiniMax M3",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/3",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-tester-glm-dsh:7",
+        "reference": "software-development.capability-tester-glm-dsh:8",
         "name": "Test Engineering Capability · DSH · GLM 5.3",
         "type": "capability",
-        "version": 7,
+        "version": 8,
         "scope": "global",
         "path": "/skills/3",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-tester-gpt-6-2-sol-codex:5",
+        "reference": "software-development.capability-tester-gpt-6-2-sol-codex:6",
         "name": "Test Engineering Capability · Codex · GPT-6.2 Sol High",
         "type": "capability",
-        "version": 5,
+        "version": 6,
         "scope": "global",
         "path": "/skills/2",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-tester-mcode-minimax-m3-1-flash:2",
+        "reference": "software-development.capability-tester-mcode-minimax-m3-1-flash:3",
         "name": "Test Engineering Capability · MCode · MiniMax M3.1 Flash",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/3",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-tester-mcode-minimax-m3:2",
+        "reference": "software-development.capability-tester-mcode-minimax-m3:3",
         "name": "Test Engineering Capability · MCode · MiniMax M3",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/3",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-tester-minimax-dsh:7",
+        "reference": "software-development.capability-tester-minimax-dsh:8",
         "name": "Test Engineering Capability · DSH · MiniMax M3.1 Flash",
         "type": "capability",
-        "version": 7,
+        "version": 8,
         "scope": "global",
         "path": "/skills/3",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-tester-opencode-deepseek-flash:2",
+        "reference": "software-development.capability-tester-opencode-deepseek-flash:3",
         "name": "Test Engineering Capability · OpenCode · DeepSeek Flash",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/3",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-tester-opencode-deepseek-pro:2",
+        "reference": "software-development.capability-tester-opencode-deepseek-pro:3",
         "name": "Test Engineering Capability · OpenCode · DeepSeek Pro",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/3",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-tester-opencode-glm-5-3-flash:2",
+        "reference": "software-development.capability-tester-opencode-glm-5-3-flash:3",
         "name": "Test Engineering Capability · OpenCode · GLM 5.3 Flash",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/3",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-tester-opencode-glm-5-3:2",
+        "reference": "software-development.capability-tester-opencode-glm-5-3:3",
         "name": "Test Engineering Capability · OpenCode · GLM 5.3",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/3",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-tester-opencode-minimax-m3-1-flash:2",
+        "reference": "software-development.capability-tester-opencode-minimax-m3-1-flash:3",
         "name": "Test Engineering Capability · OpenCode · MiniMax M3.1 Flash",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/3",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-tester-opencode-minimax-m3:2",
+        "reference": "software-development.capability-tester-opencode-minimax-m3:3",
         "name": "Test Engineering Capability · OpenCode · MiniMax M3",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/3",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-tester-pi-deepseek-flash:2",
+        "reference": "software-development.capability-tester-pi-deepseek-flash:3",
         "name": "Test Engineering Capability · Pi · DeepSeek Flash",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/3",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-tester-pi-deepseek-pro:2",
+        "reference": "software-development.capability-tester-pi-deepseek-pro:3",
         "name": "Test Engineering Capability · Pi · DeepSeek Pro",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/3",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-tester-pi-glm-5-3-flash:2",
+        "reference": "software-development.capability-tester-pi-glm-5-3-flash:3",
         "name": "Test Engineering Capability · Pi · GLM 5.3 Flash",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/3",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-tester-pi-glm-5-3:2",
+        "reference": "software-development.capability-tester-pi-glm-5-3:3",
         "name": "Test Engineering Capability · Pi · GLM 5.3",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/3",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-tester-pi-minimax-m3-1-flash:2",
+        "reference": "software-development.capability-tester-pi-minimax-m3-1-flash:3",
         "name": "Test Engineering Capability · Pi · MiniMax M3.1 Flash",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/3",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-tester-pi-minimax-m3:2",
+        "reference": "software-development.capability-tester-pi-minimax-m3:3",
         "name": "Test Engineering Capability · Pi · MiniMax M3",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/3",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-tester-zcode-glm-5-3-flash:2",
+        "reference": "software-development.capability-tester-zcode-glm-5-3-flash:3",
         "name": "Test Engineering Capability · ZCode · GLM 5.3 Flash",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/3",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-tester-zcode-glm-5-3:2",
+        "reference": "software-development.capability-tester-zcode-glm-5-3:3",
         "name": "Test Engineering Capability · ZCode · GLM 5.3",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/3",
         "kind": "reference"
@@ -14399,208 +14399,208 @@
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-developer-dsh-deepseek-flash:2",
+        "reference": "software-development.capability-developer-dsh-deepseek-flash:3",
         "name": "Software Development Capability · DSH · DeepSeek Flash",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/0",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-developer-dsh-deepseek-pro:2",
+        "reference": "software-development.capability-developer-dsh-deepseek-pro:3",
         "name": "Software Development Capability · DSH · DeepSeek Pro",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/0",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-developer-dsh-glm-5-3-flash:2",
+        "reference": "software-development.capability-developer-dsh-glm-5-3-flash:3",
         "name": "Software Development Capability · DSH · GLM 5.3 Flash",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/0",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-developer-dsh-minimax-m3:2",
+        "reference": "software-development.capability-developer-dsh-minimax-m3:3",
         "name": "Software Development Capability · DSH · MiniMax M3",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/0",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-developer-glm-dsh:7",
+        "reference": "software-development.capability-developer-glm-dsh:8",
         "name": "Software Development Capability · DSH · GLM 5.3",
         "type": "capability",
-        "version": 7,
+        "version": 8,
         "scope": "global",
         "path": "/skills/0",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-developer-gpt-6-2-sol-codex:4",
+        "reference": "software-development.capability-developer-gpt-6-2-sol-codex:5",
         "name": "Software Development Capability · Codex · GPT-6.2 Sol High",
         "type": "capability",
-        "version": 4,
+        "version": 5,
         "scope": "global",
         "path": "/skills/0",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-developer-mcode-minimax-m3-1-flash:2",
+        "reference": "software-development.capability-developer-mcode-minimax-m3-1-flash:3",
         "name": "Software Development Capability · MCode · MiniMax M3.1 Flash",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/0",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-developer-mcode-minimax-m3:2",
+        "reference": "software-development.capability-developer-mcode-minimax-m3:3",
         "name": "Software Development Capability · MCode · MiniMax M3",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/0",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-developer-minimax-dsh:7",
+        "reference": "software-development.capability-developer-minimax-dsh:8",
         "name": "Software Development Capability · DSH · MiniMax M3.1 Flash",
         "type": "capability",
-        "version": 7,
+        "version": 8,
         "scope": "global",
         "path": "/skills/0",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-developer-opencode-deepseek-flash:2",
+        "reference": "software-development.capability-developer-opencode-deepseek-flash:3",
         "name": "Software Development Capability · OpenCode · DeepSeek Flash",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/0",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-developer-opencode-deepseek-pro:2",
+        "reference": "software-development.capability-developer-opencode-deepseek-pro:3",
         "name": "Software Development Capability · OpenCode · DeepSeek Pro",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/0",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-developer-opencode-glm-5-3-flash:2",
+        "reference": "software-development.capability-developer-opencode-glm-5-3-flash:3",
         "name": "Software Development Capability · OpenCode · GLM 5.3 Flash",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/0",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-developer-opencode-glm-5-3:2",
+        "reference": "software-development.capability-developer-opencode-glm-5-3:3",
         "name": "Software Development Capability · OpenCode · GLM 5.3",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/0",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-developer-opencode-minimax-m3-1-flash:2",
+        "reference": "software-development.capability-developer-opencode-minimax-m3-1-flash:3",
         "name": "Software Development Capability · OpenCode · MiniMax M3.1 Flash",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/0",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-developer-opencode-minimax-m3:2",
+        "reference": "software-development.capability-developer-opencode-minimax-m3:3",
         "name": "Software Development Capability · OpenCode · MiniMax M3",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/0",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-developer-pi-deepseek-flash:2",
+        "reference": "software-development.capability-developer-pi-deepseek-flash:3",
         "name": "Software Development Capability · Pi · DeepSeek Flash",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/0",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-developer-pi-deepseek-pro:2",
+        "reference": "software-development.capability-developer-pi-deepseek-pro:3",
         "name": "Software Development Capability · Pi · DeepSeek Pro",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/0",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-developer-pi-glm-5-3-flash:2",
+        "reference": "software-development.capability-developer-pi-glm-5-3-flash:3",
         "name": "Software Development Capability · Pi · GLM 5.3 Flash",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/0",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-developer-pi-glm-5-3:2",
+        "reference": "software-development.capability-developer-pi-glm-5-3:3",
         "name": "Software Development Capability · Pi · GLM 5.3",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/0",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-developer-pi-minimax-m3-1-flash:2",
+        "reference": "software-development.capability-developer-pi-minimax-m3-1-flash:3",
         "name": "Software Development Capability · Pi · MiniMax M3.1 Flash",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/0",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-developer-pi-minimax-m3:2",
+        "reference": "software-development.capability-developer-pi-minimax-m3:3",
         "name": "Software Development Capability · Pi · MiniMax M3",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/0",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-developer-zcode-glm-5-3-flash:2",
+        "reference": "software-development.capability-developer-zcode-glm-5-3-flash:3",
         "name": "Software Development Capability · ZCode · GLM 5.3 Flash",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/0",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-developer-zcode-glm-5-3:2",
+        "reference": "software-development.capability-developer-zcode-glm-5-3:3",
         "name": "Software Development Capability · ZCode · GLM 5.3",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/0",
         "kind": "reference"
@@ -15227,208 +15227,208 @@
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-tester-dsh-deepseek-flash:2",
+        "reference": "software-development.capability-tester-dsh-deepseek-flash:3",
         "name": "Test Engineering Capability · DSH · DeepSeek Flash",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/0",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-tester-dsh-deepseek-pro:2",
+        "reference": "software-development.capability-tester-dsh-deepseek-pro:3",
         "name": "Test Engineering Capability · DSH · DeepSeek Pro",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/0",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-tester-dsh-glm-5-3-flash:2",
+        "reference": "software-development.capability-tester-dsh-glm-5-3-flash:3",
         "name": "Test Engineering Capability · DSH · GLM 5.3 Flash",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/0",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-tester-dsh-minimax-m3:2",
+        "reference": "software-development.capability-tester-dsh-minimax-m3:3",
         "name": "Test Engineering Capability · DSH · MiniMax M3",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/0",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-tester-glm-dsh:7",
+        "reference": "software-development.capability-tester-glm-dsh:8",
         "name": "Test Engineering Capability · DSH · GLM 5.3",
         "type": "capability",
-        "version": 7,
+        "version": 8,
         "scope": "global",
         "path": "/skills/0",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-tester-gpt-6-2-sol-codex:5",
+        "reference": "software-development.capability-tester-gpt-6-2-sol-codex:6",
         "name": "Test Engineering Capability · Codex · GPT-6.2 Sol High",
         "type": "capability",
-        "version": 5,
+        "version": 6,
         "scope": "global",
         "path": "/skills/0",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-tester-mcode-minimax-m3-1-flash:2",
+        "reference": "software-development.capability-tester-mcode-minimax-m3-1-flash:3",
         "name": "Test Engineering Capability · MCode · MiniMax M3.1 Flash",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/0",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-tester-mcode-minimax-m3:2",
+        "reference": "software-development.capability-tester-mcode-minimax-m3:3",
         "name": "Test Engineering Capability · MCode · MiniMax M3",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/0",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-tester-minimax-dsh:7",
+        "reference": "software-development.capability-tester-minimax-dsh:8",
         "name": "Test Engineering Capability · DSH · MiniMax M3.1 Flash",
         "type": "capability",
-        "version": 7,
+        "version": 8,
         "scope": "global",
         "path": "/skills/0",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-tester-opencode-deepseek-flash:2",
+        "reference": "software-development.capability-tester-opencode-deepseek-flash:3",
         "name": "Test Engineering Capability · OpenCode · DeepSeek Flash",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/0",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-tester-opencode-deepseek-pro:2",
+        "reference": "software-development.capability-tester-opencode-deepseek-pro:3",
         "name": "Test Engineering Capability · OpenCode · DeepSeek Pro",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/0",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-tester-opencode-glm-5-3-flash:2",
+        "reference": "software-development.capability-tester-opencode-glm-5-3-flash:3",
         "name": "Test Engineering Capability · OpenCode · GLM 5.3 Flash",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/0",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-tester-opencode-glm-5-3:2",
+        "reference": "software-development.capability-tester-opencode-glm-5-3:3",
         "name": "Test Engineering Capability · OpenCode · GLM 5.3",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/0",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-tester-opencode-minimax-m3-1-flash:2",
+        "reference": "software-development.capability-tester-opencode-minimax-m3-1-flash:3",
         "name": "Test Engineering Capability · OpenCode · MiniMax M3.1 Flash",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/0",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-tester-opencode-minimax-m3:2",
+        "reference": "software-development.capability-tester-opencode-minimax-m3:3",
         "name": "Test Engineering Capability · OpenCode · MiniMax M3",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/0",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-tester-pi-deepseek-flash:2",
+        "reference": "software-development.capability-tester-pi-deepseek-flash:3",
         "name": "Test Engineering Capability · Pi · DeepSeek Flash",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/0",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-tester-pi-deepseek-pro:2",
+        "reference": "software-development.capability-tester-pi-deepseek-pro:3",
         "name": "Test Engineering Capability · Pi · DeepSeek Pro",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/0",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-tester-pi-glm-5-3-flash:2",
+        "reference": "software-development.capability-tester-pi-glm-5-3-flash:3",
         "name": "Test Engineering Capability · Pi · GLM 5.3 Flash",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/0",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-tester-pi-glm-5-3:2",
+        "reference": "software-development.capability-tester-pi-glm-5-3:3",
         "name": "Test Engineering Capability · Pi · GLM 5.3",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/0",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-tester-pi-minimax-m3-1-flash:2",
+        "reference": "software-development.capability-tester-pi-minimax-m3-1-flash:3",
         "name": "Test Engineering Capability · Pi · MiniMax M3.1 Flash",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/0",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-tester-pi-minimax-m3:2",
+        "reference": "software-development.capability-tester-pi-minimax-m3:3",
         "name": "Test Engineering Capability · Pi · MiniMax M3",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/0",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-tester-zcode-glm-5-3-flash:2",
+        "reference": "software-development.capability-tester-zcode-glm-5-3-flash:3",
         "name": "Test Engineering Capability · ZCode · GLM 5.3 Flash",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/0",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-tester-zcode-glm-5-3:2",
+        "reference": "software-development.capability-tester-zcode-glm-5-3:3",
         "name": "Test Engineering Capability · ZCode · GLM 5.3",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/0",
         "kind": "reference"
@@ -15854,208 +15854,208 @@
     ],
     "software-development.skill-release-verification:3": [
       {
-        "reference": "software-development.capability-tester-dsh-deepseek-flash:2",
+        "reference": "software-development.capability-tester-dsh-deepseek-flash:3",
         "name": "Test Engineering Capability · DSH · DeepSeek Flash",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/2",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-tester-dsh-deepseek-pro:2",
+        "reference": "software-development.capability-tester-dsh-deepseek-pro:3",
         "name": "Test Engineering Capability · DSH · DeepSeek Pro",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/2",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-tester-dsh-glm-5-3-flash:2",
+        "reference": "software-development.capability-tester-dsh-glm-5-3-flash:3",
         "name": "Test Engineering Capability · DSH · GLM 5.3 Flash",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/2",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-tester-dsh-minimax-m3:2",
+        "reference": "software-development.capability-tester-dsh-minimax-m3:3",
         "name": "Test Engineering Capability · DSH · MiniMax M3",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/2",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-tester-glm-dsh:7",
+        "reference": "software-development.capability-tester-glm-dsh:8",
         "name": "Test Engineering Capability · DSH · GLM 5.3",
         "type": "capability",
-        "version": 7,
+        "version": 8,
         "scope": "global",
         "path": "/skills/2",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-tester-gpt-6-2-sol-codex:5",
+        "reference": "software-development.capability-tester-gpt-6-2-sol-codex:6",
         "name": "Test Engineering Capability · Codex · GPT-6.2 Sol High",
         "type": "capability",
-        "version": 5,
+        "version": 6,
         "scope": "global",
         "path": "/skills/3",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-tester-mcode-minimax-m3-1-flash:2",
+        "reference": "software-development.capability-tester-mcode-minimax-m3-1-flash:3",
         "name": "Test Engineering Capability · MCode · MiniMax M3.1 Flash",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/2",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-tester-mcode-minimax-m3:2",
+        "reference": "software-development.capability-tester-mcode-minimax-m3:3",
         "name": "Test Engineering Capability · MCode · MiniMax M3",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/2",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-tester-minimax-dsh:7",
+        "reference": "software-development.capability-tester-minimax-dsh:8",
         "name": "Test Engineering Capability · DSH · MiniMax M3.1 Flash",
         "type": "capability",
-        "version": 7,
+        "version": 8,
         "scope": "global",
         "path": "/skills/2",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-tester-opencode-deepseek-flash:2",
+        "reference": "software-development.capability-tester-opencode-deepseek-flash:3",
         "name": "Test Engineering Capability · OpenCode · DeepSeek Flash",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/2",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-tester-opencode-deepseek-pro:2",
+        "reference": "software-development.capability-tester-opencode-deepseek-pro:3",
         "name": "Test Engineering Capability · OpenCode · DeepSeek Pro",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/2",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-tester-opencode-glm-5-3-flash:2",
+        "reference": "software-development.capability-tester-opencode-glm-5-3-flash:3",
         "name": "Test Engineering Capability · OpenCode · GLM 5.3 Flash",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/2",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-tester-opencode-glm-5-3:2",
+        "reference": "software-development.capability-tester-opencode-glm-5-3:3",
         "name": "Test Engineering Capability · OpenCode · GLM 5.3",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/2",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-tester-opencode-minimax-m3-1-flash:2",
+        "reference": "software-development.capability-tester-opencode-minimax-m3-1-flash:3",
         "name": "Test Engineering Capability · OpenCode · MiniMax M3.1 Flash",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/2",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-tester-opencode-minimax-m3:2",
+        "reference": "software-development.capability-tester-opencode-minimax-m3:3",
         "name": "Test Engineering Capability · OpenCode · MiniMax M3",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/2",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-tester-pi-deepseek-flash:2",
+        "reference": "software-development.capability-tester-pi-deepseek-flash:3",
         "name": "Test Engineering Capability · Pi · DeepSeek Flash",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/2",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-tester-pi-deepseek-pro:2",
+        "reference": "software-development.capability-tester-pi-deepseek-pro:3",
         "name": "Test Engineering Capability · Pi · DeepSeek Pro",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/2",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-tester-pi-glm-5-3-flash:2",
+        "reference": "software-development.capability-tester-pi-glm-5-3-flash:3",
         "name": "Test Engineering Capability · Pi · GLM 5.3 Flash",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/2",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-tester-pi-glm-5-3:2",
+        "reference": "software-development.capability-tester-pi-glm-5-3:3",
         "name": "Test Engineering Capability · Pi · GLM 5.3",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/2",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-tester-pi-minimax-m3-1-flash:2",
+        "reference": "software-development.capability-tester-pi-minimax-m3-1-flash:3",
         "name": "Test Engineering Capability · Pi · MiniMax M3.1 Flash",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/2",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-tester-pi-minimax-m3:2",
+        "reference": "software-development.capability-tester-pi-minimax-m3:3",
         "name": "Test Engineering Capability · Pi · MiniMax M3",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/2",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-tester-zcode-glm-5-3-flash:2",
+        "reference": "software-development.capability-tester-zcode-glm-5-3-flash:3",
         "name": "Test Engineering Capability · ZCode · GLM 5.3 Flash",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/2",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-tester-zcode-glm-5-3:2",
+        "reference": "software-development.capability-tester-zcode-glm-5-3:3",
         "name": "Test Engineering Capability · ZCode · GLM 5.3",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/2",
         "kind": "reference"
@@ -17104,210 +17104,210 @@
         "kind": "reference"
       }
     ],
-    "software-development.skill-test-design:3": [
+    "software-development.skill-test-design:4": [
       {
-        "reference": "software-development.capability-tester-dsh-deepseek-flash:2",
+        "reference": "software-development.capability-tester-dsh-deepseek-flash:3",
         "name": "Test Engineering Capability · DSH · DeepSeek Flash",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/1",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-tester-dsh-deepseek-pro:2",
+        "reference": "software-development.capability-tester-dsh-deepseek-pro:3",
         "name": "Test Engineering Capability · DSH · DeepSeek Pro",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/1",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-tester-dsh-glm-5-3-flash:2",
+        "reference": "software-development.capability-tester-dsh-glm-5-3-flash:3",
         "name": "Test Engineering Capability · DSH · GLM 5.3 Flash",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/1",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-tester-dsh-minimax-m3:2",
+        "reference": "software-development.capability-tester-dsh-minimax-m3:3",
         "name": "Test Engineering Capability · DSH · MiniMax M3",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/1",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-tester-glm-dsh:7",
+        "reference": "software-development.capability-tester-glm-dsh:8",
         "name": "Test Engineering Capability · DSH · GLM 5.3",
         "type": "capability",
-        "version": 7,
+        "version": 8,
         "scope": "global",
         "path": "/skills/1",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-tester-gpt-6-2-sol-codex:5",
+        "reference": "software-development.capability-tester-gpt-6-2-sol-codex:6",
         "name": "Test Engineering Capability · Codex · GPT-6.2 Sol High",
         "type": "capability",
-        "version": 5,
+        "version": 6,
         "scope": "global",
         "path": "/skills/1",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-tester-mcode-minimax-m3-1-flash:2",
+        "reference": "software-development.capability-tester-mcode-minimax-m3-1-flash:3",
         "name": "Test Engineering Capability · MCode · MiniMax M3.1 Flash",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/1",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-tester-mcode-minimax-m3:2",
+        "reference": "software-development.capability-tester-mcode-minimax-m3:3",
         "name": "Test Engineering Capability · MCode · MiniMax M3",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/1",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-tester-minimax-dsh:7",
+        "reference": "software-development.capability-tester-minimax-dsh:8",
         "name": "Test Engineering Capability · DSH · MiniMax M3.1 Flash",
         "type": "capability",
-        "version": 7,
+        "version": 8,
         "scope": "global",
         "path": "/skills/1",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-tester-opencode-deepseek-flash:2",
+        "reference": "software-development.capability-tester-opencode-deepseek-flash:3",
         "name": "Test Engineering Capability · OpenCode · DeepSeek Flash",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/1",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-tester-opencode-deepseek-pro:2",
+        "reference": "software-development.capability-tester-opencode-deepseek-pro:3",
         "name": "Test Engineering Capability · OpenCode · DeepSeek Pro",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/1",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-tester-opencode-glm-5-3-flash:2",
+        "reference": "software-development.capability-tester-opencode-glm-5-3-flash:3",
         "name": "Test Engineering Capability · OpenCode · GLM 5.3 Flash",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/1",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-tester-opencode-glm-5-3:2",
+        "reference": "software-development.capability-tester-opencode-glm-5-3:3",
         "name": "Test Engineering Capability · OpenCode · GLM 5.3",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/1",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-tester-opencode-minimax-m3-1-flash:2",
+        "reference": "software-development.capability-tester-opencode-minimax-m3-1-flash:3",
         "name": "Test Engineering Capability · OpenCode · MiniMax M3.1 Flash",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/1",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-tester-opencode-minimax-m3:2",
+        "reference": "software-development.capability-tester-opencode-minimax-m3:3",
         "name": "Test Engineering Capability · OpenCode · MiniMax M3",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/1",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-tester-pi-deepseek-flash:2",
+        "reference": "software-development.capability-tester-pi-deepseek-flash:3",
         "name": "Test Engineering Capability · Pi · DeepSeek Flash",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/1",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-tester-pi-deepseek-pro:2",
+        "reference": "software-development.capability-tester-pi-deepseek-pro:3",
         "name": "Test Engineering Capability · Pi · DeepSeek Pro",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/1",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-tester-pi-glm-5-3-flash:2",
+        "reference": "software-development.capability-tester-pi-glm-5-3-flash:3",
         "name": "Test Engineering Capability · Pi · GLM 5.3 Flash",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/1",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-tester-pi-glm-5-3:2",
+        "reference": "software-development.capability-tester-pi-glm-5-3:3",
         "name": "Test Engineering Capability · Pi · GLM 5.3",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/1",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-tester-pi-minimax-m3-1-flash:2",
+        "reference": "software-development.capability-tester-pi-minimax-m3-1-flash:3",
         "name": "Test Engineering Capability · Pi · MiniMax M3.1 Flash",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/1",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-tester-pi-minimax-m3:2",
+        "reference": "software-development.capability-tester-pi-minimax-m3:3",
         "name": "Test Engineering Capability · Pi · MiniMax M3",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/1",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-tester-zcode-glm-5-3-flash:2",
+        "reference": "software-development.capability-tester-zcode-glm-5-3-flash:3",
         "name": "Test Engineering Capability · ZCode · GLM 5.3 Flash",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/1",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-tester-zcode-glm-5-3:2",
+        "reference": "software-development.capability-tester-zcode-glm-5-3:3",
         "name": "Test Engineering Capability · ZCode · GLM 5.3",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/1",
         "kind": "reference"
@@ -17315,208 +17315,208 @@
     ],
     "software-development.skill-test-driven-development:1": [
       {
-        "reference": "software-development.capability-developer-dsh-deepseek-flash:2",
+        "reference": "software-development.capability-developer-dsh-deepseek-flash:3",
         "name": "Software Development Capability · DSH · DeepSeek Flash",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/1",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-developer-dsh-deepseek-pro:2",
+        "reference": "software-development.capability-developer-dsh-deepseek-pro:3",
         "name": "Software Development Capability · DSH · DeepSeek Pro",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/1",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-developer-dsh-glm-5-3-flash:2",
+        "reference": "software-development.capability-developer-dsh-glm-5-3-flash:3",
         "name": "Software Development Capability · DSH · GLM 5.3 Flash",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/1",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-developer-dsh-minimax-m3:2",
+        "reference": "software-development.capability-developer-dsh-minimax-m3:3",
         "name": "Software Development Capability · DSH · MiniMax M3",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/1",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-developer-glm-dsh:7",
+        "reference": "software-development.capability-developer-glm-dsh:8",
         "name": "Software Development Capability · DSH · GLM 5.3",
         "type": "capability",
-        "version": 7,
+        "version": 8,
         "scope": "global",
         "path": "/skills/1",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-developer-gpt-6-2-sol-codex:4",
+        "reference": "software-development.capability-developer-gpt-6-2-sol-codex:5",
         "name": "Software Development Capability · Codex · GPT-6.2 Sol High",
         "type": "capability",
-        "version": 4,
+        "version": 5,
         "scope": "global",
         "path": "/skills/1",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-developer-mcode-minimax-m3-1-flash:2",
+        "reference": "software-development.capability-developer-mcode-minimax-m3-1-flash:3",
         "name": "Software Development Capability · MCode · MiniMax M3.1 Flash",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/1",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-developer-mcode-minimax-m3:2",
+        "reference": "software-development.capability-developer-mcode-minimax-m3:3",
         "name": "Software Development Capability · MCode · MiniMax M3",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/1",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-developer-minimax-dsh:7",
+        "reference": "software-development.capability-developer-minimax-dsh:8",
         "name": "Software Development Capability · DSH · MiniMax M3.1 Flash",
         "type": "capability",
-        "version": 7,
+        "version": 8,
         "scope": "global",
         "path": "/skills/1",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-developer-opencode-deepseek-flash:2",
+        "reference": "software-development.capability-developer-opencode-deepseek-flash:3",
         "name": "Software Development Capability · OpenCode · DeepSeek Flash",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/1",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-developer-opencode-deepseek-pro:2",
+        "reference": "software-development.capability-developer-opencode-deepseek-pro:3",
         "name": "Software Development Capability · OpenCode · DeepSeek Pro",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/1",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-developer-opencode-glm-5-3-flash:2",
+        "reference": "software-development.capability-developer-opencode-glm-5-3-flash:3",
         "name": "Software Development Capability · OpenCode · GLM 5.3 Flash",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/1",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-developer-opencode-glm-5-3:2",
+        "reference": "software-development.capability-developer-opencode-glm-5-3:3",
         "name": "Software Development Capability · OpenCode · GLM 5.3",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/1",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-developer-opencode-minimax-m3-1-flash:2",
+        "reference": "software-development.capability-developer-opencode-minimax-m3-1-flash:3",
         "name": "Software Development Capability · OpenCode · MiniMax M3.1 Flash",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/1",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-developer-opencode-minimax-m3:2",
+        "reference": "software-development.capability-developer-opencode-minimax-m3:3",
         "name": "Software Development Capability · OpenCode · MiniMax M3",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/1",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-developer-pi-deepseek-flash:2",
+        "reference": "software-development.capability-developer-pi-deepseek-flash:3",
         "name": "Software Development Capability · Pi · DeepSeek Flash",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/1",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-developer-pi-deepseek-pro:2",
+        "reference": "software-development.capability-developer-pi-deepseek-pro:3",
         "name": "Software Development Capability · Pi · DeepSeek Pro",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/1",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-developer-pi-glm-5-3-flash:2",
+        "reference": "software-development.capability-developer-pi-glm-5-3-flash:3",
         "name": "Software Development Capability · Pi · GLM 5.3 Flash",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/1",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-developer-pi-glm-5-3:2",
+        "reference": "software-development.capability-developer-pi-glm-5-3:3",
         "name": "Software Development Capability · Pi · GLM 5.3",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/1",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-developer-pi-minimax-m3-1-flash:2",
+        "reference": "software-development.capability-developer-pi-minimax-m3-1-flash:3",
         "name": "Software Development Capability · Pi · MiniMax M3.1 Flash",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/1",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-developer-pi-minimax-m3:2",
+        "reference": "software-development.capability-developer-pi-minimax-m3:3",
         "name": "Software Development Capability · Pi · MiniMax M3",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/1",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-developer-zcode-glm-5-3-flash:2",
+        "reference": "software-development.capability-developer-zcode-glm-5-3-flash:3",
         "name": "Software Development Capability · ZCode · GLM 5.3 Flash",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/1",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-developer-zcode-glm-5-3:2",
+        "reference": "software-development.capability-developer-zcode-glm-5-3:3",
         "name": "Software Development Capability · ZCode · GLM 5.3",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/1",
         "kind": "reference"
@@ -18476,7 +18476,7 @@
         }
       }
     ],
-    "software-development.spec-feature-code-review:2": [
+    "software-development.spec-feature-code-review:3": [
       {
         "reference": "software-development.workflow-feature-development:10",
         "name": "Feature Development",
@@ -18495,219 +18495,219 @@
         }
       }
     ],
-    "software-development.spec-implementation-report:2": [
+    "software-development.spec-implementation-report:3": [
       {
-        "reference": "software-development.capability-developer-dsh-deepseek-flash:2",
+        "reference": "software-development.capability-developer-dsh-deepseek-flash:3",
         "name": "Software Development Capability · DSH · DeepSeek Flash",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/spec_refs/0",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-developer-dsh-deepseek-pro:2",
+        "reference": "software-development.capability-developer-dsh-deepseek-pro:3",
         "name": "Software Development Capability · DSH · DeepSeek Pro",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/spec_refs/0",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-developer-dsh-glm-5-3-flash:2",
+        "reference": "software-development.capability-developer-dsh-glm-5-3-flash:3",
         "name": "Software Development Capability · DSH · GLM 5.3 Flash",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/spec_refs/0",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-developer-dsh-minimax-m3:2",
+        "reference": "software-development.capability-developer-dsh-minimax-m3:3",
         "name": "Software Development Capability · DSH · MiniMax M3",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/spec_refs/0",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-developer-glm-dsh:7",
+        "reference": "software-development.capability-developer-glm-dsh:8",
         "name": "Software Development Capability · DSH · GLM 5.3",
         "type": "capability",
-        "version": 7,
+        "version": 8,
         "scope": "global",
         "path": "/spec_refs/0",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-developer-gpt-6-2-sol-codex:4",
+        "reference": "software-development.capability-developer-gpt-6-2-sol-codex:5",
         "name": "Software Development Capability · Codex · GPT-6.2 Sol High",
         "type": "capability",
-        "version": 4,
+        "version": 5,
         "scope": "global",
         "path": "/spec_refs/0",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-developer-mcode-minimax-m3-1-flash:2",
+        "reference": "software-development.capability-developer-mcode-minimax-m3-1-flash:3",
         "name": "Software Development Capability · MCode · MiniMax M3.1 Flash",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/spec_refs/0",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-developer-mcode-minimax-m3:2",
+        "reference": "software-development.capability-developer-mcode-minimax-m3:3",
         "name": "Software Development Capability · MCode · MiniMax M3",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/spec_refs/0",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-developer-minimax-dsh:7",
+        "reference": "software-development.capability-developer-minimax-dsh:8",
         "name": "Software Development Capability · DSH · MiniMax M3.1 Flash",
         "type": "capability",
-        "version": 7,
+        "version": 8,
         "scope": "global",
         "path": "/spec_refs/0",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-developer-opencode-deepseek-flash:2",
+        "reference": "software-development.capability-developer-opencode-deepseek-flash:3",
         "name": "Software Development Capability · OpenCode · DeepSeek Flash",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/spec_refs/0",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-developer-opencode-deepseek-pro:2",
+        "reference": "software-development.capability-developer-opencode-deepseek-pro:3",
         "name": "Software Development Capability · OpenCode · DeepSeek Pro",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/spec_refs/0",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-developer-opencode-glm-5-3-flash:2",
+        "reference": "software-development.capability-developer-opencode-glm-5-3-flash:3",
         "name": "Software Development Capability · OpenCode · GLM 5.3 Flash",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/spec_refs/0",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-developer-opencode-glm-5-3:2",
+        "reference": "software-development.capability-developer-opencode-glm-5-3:3",
         "name": "Software Development Capability · OpenCode · GLM 5.3",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/spec_refs/0",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-developer-opencode-minimax-m3-1-flash:2",
+        "reference": "software-development.capability-developer-opencode-minimax-m3-1-flash:3",
         "name": "Software Development Capability · OpenCode · MiniMax M3.1 Flash",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/spec_refs/0",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-developer-opencode-minimax-m3:2",
+        "reference": "software-development.capability-developer-opencode-minimax-m3:3",
         "name": "Software Development Capability · OpenCode · MiniMax M3",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/spec_refs/0",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-developer-pi-deepseek-flash:2",
+        "reference": "software-development.capability-developer-pi-deepseek-flash:3",
         "name": "Software Development Capability · Pi · DeepSeek Flash",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/spec_refs/0",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-developer-pi-deepseek-pro:2",
+        "reference": "software-development.capability-developer-pi-deepseek-pro:3",
         "name": "Software Development Capability · Pi · DeepSeek Pro",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/spec_refs/0",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-developer-pi-glm-5-3-flash:2",
+        "reference": "software-development.capability-developer-pi-glm-5-3-flash:3",
         "name": "Software Development Capability · Pi · GLM 5.3 Flash",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/spec_refs/0",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-developer-pi-glm-5-3:2",
+        "reference": "software-development.capability-developer-pi-glm-5-3:3",
         "name": "Software Development Capability · Pi · GLM 5.3",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/spec_refs/0",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-developer-pi-minimax-m3-1-flash:2",
+        "reference": "software-development.capability-developer-pi-minimax-m3-1-flash:3",
         "name": "Software Development Capability · Pi · MiniMax M3.1 Flash",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/spec_refs/0",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-developer-pi-minimax-m3:2",
+        "reference": "software-development.capability-developer-pi-minimax-m3:3",
         "name": "Software Development Capability · Pi · MiniMax M3",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/spec_refs/0",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-developer-zcode-glm-5-3-flash:2",
+        "reference": "software-development.capability-developer-zcode-glm-5-3-flash:3",
         "name": "Software Development Capability · ZCode · GLM 5.3 Flash",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/spec_refs/0",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-developer-zcode-glm-5-3:2",
+        "reference": "software-development.capability-developer-zcode-glm-5-3:3",
         "name": "Software Development Capability · ZCode · GLM 5.3",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/spec_refs/0",
         "kind": "reference"
       },
       {
-        "reference": "software-development.delivery-implementation-report:2",
+        "reference": "software-development.delivery-implementation-report:3",
         "name": "Implementation Report",
         "type": "delivery_type",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/spec_refs/0",
         "kind": "reference"
@@ -19065,7 +19065,7 @@
         }
       }
     ],
-    "software-development.spec-task-code-review:2": [
+    "software-development.spec-task-code-review:3": [
       {
         "reference": "software-development.workflow-task-development:8",
         "name": "Task Development",
@@ -19336,219 +19336,219 @@
         }
       }
     ],
-    "software-development.spec-test-design:2": [
+    "software-development.spec-test-design:3": [
       {
-        "reference": "software-development.capability-tester-dsh-deepseek-flash:2",
+        "reference": "software-development.capability-tester-dsh-deepseek-flash:3",
         "name": "Test Engineering Capability · DSH · DeepSeek Flash",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/spec_refs/0",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-tester-dsh-deepseek-pro:2",
+        "reference": "software-development.capability-tester-dsh-deepseek-pro:3",
         "name": "Test Engineering Capability · DSH · DeepSeek Pro",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/spec_refs/0",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-tester-dsh-glm-5-3-flash:2",
+        "reference": "software-development.capability-tester-dsh-glm-5-3-flash:3",
         "name": "Test Engineering Capability · DSH · GLM 5.3 Flash",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/spec_refs/0",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-tester-dsh-minimax-m3:2",
+        "reference": "software-development.capability-tester-dsh-minimax-m3:3",
         "name": "Test Engineering Capability · DSH · MiniMax M3",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/spec_refs/0",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-tester-glm-dsh:7",
+        "reference": "software-development.capability-tester-glm-dsh:8",
         "name": "Test Engineering Capability · DSH · GLM 5.3",
         "type": "capability",
-        "version": 7,
+        "version": 8,
         "scope": "global",
         "path": "/spec_refs/0",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-tester-gpt-6-2-sol-codex:5",
+        "reference": "software-development.capability-tester-gpt-6-2-sol-codex:6",
         "name": "Test Engineering Capability · Codex · GPT-6.2 Sol High",
         "type": "capability",
-        "version": 5,
+        "version": 6,
         "scope": "global",
         "path": "/spec_refs/0",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-tester-mcode-minimax-m3-1-flash:2",
+        "reference": "software-development.capability-tester-mcode-minimax-m3-1-flash:3",
         "name": "Test Engineering Capability · MCode · MiniMax M3.1 Flash",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/spec_refs/0",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-tester-mcode-minimax-m3:2",
+        "reference": "software-development.capability-tester-mcode-minimax-m3:3",
         "name": "Test Engineering Capability · MCode · MiniMax M3",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/spec_refs/0",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-tester-minimax-dsh:7",
+        "reference": "software-development.capability-tester-minimax-dsh:8",
         "name": "Test Engineering Capability · DSH · MiniMax M3.1 Flash",
         "type": "capability",
-        "version": 7,
+        "version": 8,
         "scope": "global",
         "path": "/spec_refs/0",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-tester-opencode-deepseek-flash:2",
+        "reference": "software-development.capability-tester-opencode-deepseek-flash:3",
         "name": "Test Engineering Capability · OpenCode · DeepSeek Flash",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/spec_refs/0",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-tester-opencode-deepseek-pro:2",
+        "reference": "software-development.capability-tester-opencode-deepseek-pro:3",
         "name": "Test Engineering Capability · OpenCode · DeepSeek Pro",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/spec_refs/0",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-tester-opencode-glm-5-3-flash:2",
+        "reference": "software-development.capability-tester-opencode-glm-5-3-flash:3",
         "name": "Test Engineering Capability · OpenCode · GLM 5.3 Flash",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/spec_refs/0",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-tester-opencode-glm-5-3:2",
+        "reference": "software-development.capability-tester-opencode-glm-5-3:3",
         "name": "Test Engineering Capability · OpenCode · GLM 5.3",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/spec_refs/0",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-tester-opencode-minimax-m3-1-flash:2",
+        "reference": "software-development.capability-tester-opencode-minimax-m3-1-flash:3",
         "name": "Test Engineering Capability · OpenCode · MiniMax M3.1 Flash",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/spec_refs/0",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-tester-opencode-minimax-m3:2",
+        "reference": "software-development.capability-tester-opencode-minimax-m3:3",
         "name": "Test Engineering Capability · OpenCode · MiniMax M3",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/spec_refs/0",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-tester-pi-deepseek-flash:2",
+        "reference": "software-development.capability-tester-pi-deepseek-flash:3",
         "name": "Test Engineering Capability · Pi · DeepSeek Flash",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/spec_refs/0",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-tester-pi-deepseek-pro:2",
+        "reference": "software-development.capability-tester-pi-deepseek-pro:3",
         "name": "Test Engineering Capability · Pi · DeepSeek Pro",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/spec_refs/0",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-tester-pi-glm-5-3-flash:2",
+        "reference": "software-development.capability-tester-pi-glm-5-3-flash:3",
         "name": "Test Engineering Capability · Pi · GLM 5.3 Flash",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/spec_refs/0",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-tester-pi-glm-5-3:2",
+        "reference": "software-development.capability-tester-pi-glm-5-3:3",
         "name": "Test Engineering Capability · Pi · GLM 5.3",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/spec_refs/0",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-tester-pi-minimax-m3-1-flash:2",
+        "reference": "software-development.capability-tester-pi-minimax-m3-1-flash:3",
         "name": "Test Engineering Capability · Pi · MiniMax M3.1 Flash",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/spec_refs/0",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-tester-pi-minimax-m3:2",
+        "reference": "software-development.capability-tester-pi-minimax-m3:3",
         "name": "Test Engineering Capability · Pi · MiniMax M3",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/spec_refs/0",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-tester-zcode-glm-5-3-flash:2",
+        "reference": "software-development.capability-tester-zcode-glm-5-3-flash:3",
         "name": "Test Engineering Capability · ZCode · GLM 5.3 Flash",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/spec_refs/0",
         "kind": "reference"
       },
       {
-        "reference": "software-development.capability-tester-zcode-glm-5-3:2",
+        "reference": "software-development.capability-tester-zcode-glm-5-3:3",
         "name": "Test Engineering Capability · ZCode · GLM 5.3",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/spec_refs/0",
         "kind": "reference"
       },
       {
-        "reference": "software-development.delivery-test-design:2",
+        "reference": "software-development.delivery-test-design:3",
         "name": "Test Design",
         "type": "delivery_type",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/spec_refs/0",
         "kind": "reference"
