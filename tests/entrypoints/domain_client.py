@@ -381,7 +381,7 @@ def run(origin, action, args):
         feature = defaults["workflow_ref"]
         task = defaults["task_workflow_ref"]
         assert feature == "software-development.workflow-feature-development:12"
-        assert task == "software-development.workflow-task-development:10"
+        assert task == "software-development.workflow-task-development:12"
         assert [row["id"] for row in active["sources"] if row["type"] == "standard"] == [defaults["standard_ref"]]
         for row in active["sources"]:
             if row["id"] in (defaults["workflow_ref"], defaults["task_workflow_ref"]):

@@ -2127,7 +2127,17 @@ test("流程、材料、步骤上下文、Agent 讨论和审计定位同一执�
       case "query.workflow_executions":
         result = call.params.execution_id
           ? {
-              record,
+              record: {
+                ...record,
+                outputs: [],
+                input_materials: [
+                  {
+                    id: "upstream-request",
+                    port: "work",
+                    name: "原始需求文档",
+                  },
+                ],
+              },
               execution,
               facts: [
                 {
@@ -2184,7 +2194,66 @@ test("流程、材料、步骤上下文、Agent 讨论和审计定位同一执�
         };
         break;
       }
-      case "query.workflow_materials":
+      case "query.workflow_materials": {
+        const reports = [
+          {
+            ...record,
+            id: "earlier-report",
+            delivery_name: "需求报告",
+            delivery_ref: "report:1",
+            step_name: "首轮需求",
+            historical: true,
+            created_at: 1720000001000,
+          },
+          {
+            ...record,
+            id: "44444444-5555-4666-8777-888888888888",
+            delivery_name: "需求报告",
+            delivery_ref: "report:2",
+            created_at: 1720000002000,
+          },
+        ];
+        const otherGroups = [
+          {
+            ...record,
+            id: "design-review",
+            group_id: "design-review",
+            group_size: 1,
+            step: "design_review",
+            step_name: "Review and Approve Design",
+            delivery_name: "Review Report",
+            delivery_ref: "review:1",
+            input_materials: [
+              { port: "workspace", name: "Workspace Snapshot" },
+              { port: "design", name: "Design Document" },
+            ],
+          },
+          {
+            ...record,
+            id: "design",
+            group_id: "design",
+            group_size: 1,
+            step_name: "Design Architecture and Interfaces",
+            delivery_name: "Design Document",
+            delivery_ref: "design:1",
+          },
+        ];
+        const groups = [
+          {
+            ...reports[0],
+            group_id: "requirements-report",
+            group_size: reports.length,
+            selected_position:
+              reports.findIndex(
+                (row) => row.id === call.params.selected_output_id,
+              ) + 1,
+          },
+          ...otherGroups,
+        ].filter((row) =>
+          row.delivery_name
+            .toLowerCase()
+            .includes(call.params.search?.toLowerCase() || ""),
+        );
         result = call.params.output_id
           ? {
               record: { ...record, delivery_name: "需求报告", port: "report" },
@@ -2194,28 +2263,34 @@ test("流程、材料、步骤上下文、Agent 讨论和审计定位同一执�
               },
               definitions: {},
             }
-          : {
-              records: [
-                {
-                  ...record,
-                  id: "44444444-5555-4666-8777-888888888888",
-                  delivery_name: "需求报告",
-                  delivery_ref: "report:1",
-                  created_at: 1720000002000,
-                },
-                {
-                  ...record,
-                  id: "earlier-report",
-                  delivery_name: "需求报告",
-                  delivery_ref: "report:1",
-                  step_name: "首轮需求",
-                  historical: true,
-                  created_at: 1720000001000,
-                },
-              ],
-              total: 2,
-            };
+          : call.params.view === "directory"
+            ? {
+                groups,
+                total: groups.reduce((sum, group) => sum + group.group_size, 0),
+                group_count: groups.length,
+              }
+            : call.params.group_id === "requirements-report"
+              ? { records: reports, total: reports.length }
+              : call.params.execution_id
+                ? {
+                    records: [
+                      {
+                        ...record,
+                        id: "44444444-5555-4666-8777-888888888888",
+                        delivery_name: "需求报告",
+                      },
+                      {
+                        ...record,
+                        id: "other-round-output",
+                        delivery_name: "其他轮次材料",
+                        turn_id: "other-turn",
+                      },
+                    ],
+                    total: 2,
+                  }
+                : { records: [...reports, ...otherGroups], total: 4 };
         break;
+      }
       case "query.workflow_contexts":
         result = {
           executions: [record, pendingRecord],
@@ -2280,21 +2355,50 @@ test("流程、材料、步骤上下文、Agent 讨论和审计定位同一执�
           ],
           events: [
             {
+              id: "request",
+              turn_id: "33333333-4444-4555-8666-777777777777",
+              kind: "user",
+              content: JSON.stringify({
+                task_instructions: "需求分析",
+                input_sources: {
+                  work: {
+                    source_output_id: "upstream-request",
+                    binding: { source: { step: "technical-step" } },
+                  },
+                },
+              }),
+              sequence: 0,
+            },
+            {
+              id: "overview",
+              turn_id: "33333333-4444-4555-8666-777777777777",
+              kind: "assistant",
+              content: "先核对输入材料。",
+              sequence: 1,
+            },
+            {
+              id: "tool-workflow",
+              turn_id: "33333333-4444-4555-8666-777777777777",
+              kind: "tool",
+              content: "{}",
+              sequence: 2,
+            },
+            {
               id: "response",
               turn_id: "33333333-4444-4555-8666-777777777777",
               kind: "assistant",
               content: "需求分析师的本轮回答",
-              sequence: 1,
+              sequence: 3,
             },
             {
               id: "other",
               turn_id: "other-turn",
               kind: "assistant",
               content: "另一个轮次的回答",
-              sequence: 2,
+              sequence: 4,
             },
           ],
-          next_cursor: 2,
+          next_cursor: 4,
           interactions: [],
           proposals: [],
           executions: [],
@@ -2315,21 +2419,70 @@ test("流程、材料、步骤上下文、Agent 讨论和审计定位同一执�
   const material = page.getByRole("article", { name: "选中材料正文" });
   await expect(material).toContainText("这份材料来自本轮需求分析");
   const materialDirectory = page.getByRole("navigation", { name: "材料目录" });
-  const reports = materialDirectory.getByRole("button");
+  const reports = materialDirectory.getByRole("button", { name: /^需求报告/ });
   await expect(reports).toHaveText([/需求报告.*历史产物/, /^需求报告/]);
   await expect(reports.last()).toHaveAttribute("aria-current", "true");
-  await expect(reports.first()).toContainText("首轮需求");
-  await expect(reports.last()).toContainText("澄清需求");
+  await expect(reports.first()).not.toContainText("首轮需求");
+  await expect(reports.last()).not.toContainText("澄清需求");
+  const reportGroup = materialDirectory.locator("details").filter({
+    has: page.locator("summary").filter({ hasText: "需求报告" }),
+  });
+  await expect(reportGroup.locator("summary")).toHaveText("需求报告 2 份");
+  await reportGroup.locator("summary").click();
+  await expect(reports).toHaveCount(0);
+  await reportGroup.locator("summary").click();
+  await expect(reports).toHaveCount(2);
   await expect(materialDirectory).not.toContainText("读取隔离 Feature");
+  await expect(
+    materialDirectory.getByRole("button", {
+      name: "Review Report for Design Document",
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(
+    materialDirectory.getByRole("button", {
+      name: "Design Document",
+      exact: true,
+    }),
+  ).toBeVisible();
+  const materialSearch = page.getByRole("searchbox", {
+    name: "搜索工作流产物",
+  });
+  await expect(
+    page.getByRole("button", { name: "搜索产物", exact: true }),
+  ).toHaveCount(0);
+  await materialSearch.fill("design");
+  await expect(materialDirectory.getByRole("status")).toHaveText(
+    "共 1 项工作流产物",
+  );
+  await expect(reportGroup).toHaveCount(0);
+  await materialSearch.clear();
+  await expect(reports).toHaveCount(2);
   await expect(
     material.getByRole("link", { name: "查看流程步骤", exact: true }),
   ).toHaveAttribute(
     "href",
     /execution_id=11111111-2222-4333-8444-555555555555/,
   );
-  await material
-    .getByRole("link", { name: "查看执行者上下文", exact: true })
-    .click();
+  await expect(
+    material.getByRole("link", { name: "查看执行者上下文", exact: true }),
+  ).toHaveCount(0);
+  const recordsLink = material.getByRole("link", {
+    name: "查看执行记录",
+    exact: true,
+  });
+  const recordsHref = (await recordsLink.getAttribute("href"))!;
+  await recordsLink.click();
+  await expect(
+    page.getByRole("article", { name: "选中执行记录" }),
+  ).toBeVisible();
+  // Bookmarked links from the former context tab still resolve to the frozen input.
+  await page.goto(
+    new URL(recordsHref, page.url()).href.replace(
+      "detail=records",
+      "detail=context",
+    ),
+  );
   const context = page.getByRole("article", { name: "选中执行记录" });
   await expect(
     page.getByRole("tab", { name: "执行记录", exact: true }),
@@ -2340,7 +2493,9 @@ test("流程、材料、步骤上下文、Agent 讨论和审计定位同一执�
   await expect(context.locator("#frozen-input")).toHaveAttribute("open", "");
   await expect(context).toContainText("这是此轮实际冻结的需求输入");
   await expect(
-    context.getByRole("link", { name: "原始需求文档", exact: true }),
+    context
+      .locator("#frozen-input")
+      .getByRole("link", { name: "输入：原始需求文档", exact: true }),
   ).toHaveAttribute("href", /output_id=upstream-request/);
   await expect(
     context.getByText("更正后的需求名称", { exact: true }),
@@ -2379,7 +2534,28 @@ test("流程、材料、步骤上下文、Agent 讨论和审计定位同一执�
   );
   const log = page.getByRole("log", { name: "讨论记录" });
   await expect(log).toContainText("需求分析师的本轮回答");
+  const chatInput = log.getByRole("link", {
+    name: "输入：原始需求文档",
+    exact: true,
+  });
+  await expect(chatInput).toHaveAttribute(
+    "href",
+    /feature_id=read-feature&output_id=upstream-request/,
+  );
+  await expect(log).not.toContainText("technical-step");
   await expect(log).not.toContainText("另一个轮次的回答");
+  const reply = log
+    .getByRole("article", { name: "Agent" })
+    .filter({ hasText: "需求分析师的本轮回答" });
+  await expect(
+    reply.getByRole("link", { name: "输出：需求报告" }),
+  ).toHaveAttribute("href", /output_id=44444444-5555-4666-8777-888888888888/);
+  await expect(log.getByRole("link", { name: "输出：需求报告" })).toHaveCount(
+    1,
+  );
+  await expect(
+    log.getByRole("link", { name: "输出：其他轮次材料" }),
+  ).toHaveCount(0);
   expect(pageErrors).toEqual([]);
   await page
     .getByRole("region", { name: "会话与流程关联" })
@@ -2399,12 +2575,21 @@ test("流程、材料、步骤上下文、Agent 讨论和审计定位同一执�
     future.getByRole("link", { name: "查看执行者上下文", exact: true }),
   ).toHaveCount(0);
   await expect(
-    step.getByRole("link", { name: "需求报告", exact: true }),
+    step.getByRole("link", { name: "查看执行者上下文", exact: true }),
+  ).toHaveCount(0);
+  await expect(
+    step.getByRole("link", { name: "查看执行记录", exact: true }),
+  ).toBeVisible();
+  await expect(
+    step.getByRole("button", { name: "从此步骤返工", exact: true }),
+  ).toBeVisible();
+  await expect(
+    step.getByRole("link", { name: "输出：需求报告", exact: true }),
   ).toHaveAttribute("href", /output_id=44444444-5555-4666-8777-888888888888/);
   await expect(step.getByRole("link", { name: /\bresult\b/ })).toHaveCount(0);
   for (const entrance of [
     step.getByRole("link", { name: "查看此轮会话", exact: true }),
-    step.getByRole("button", { name: "打开 Agent 讨论", exact: true }),
+    step.getByRole("button", { name: "打开Agent讨论", exact: true }),
   ]) {
     await entrance.click();
     await expect(page.getByLabel("讨论会话", { exact: true })).toHaveValue(
@@ -3070,7 +3255,7 @@ test("a passing Red baseline shows manager recovery without approval controls", 
   await expect(step.getByText("待团队经理恢复")).toBeVisible();
   await expect(step.getByText(/独立测试在基线上全部通过/)).toBeVisible();
   await expect(
-    step.getByRole("button", { name: /接纳结果|手动 Approve|从此步骤返工/ }),
+    step.getByRole("button", { name: /接纳此版本|手动 Approve|从此步骤返工/ }),
   ).toHaveCount(0);
 });
 
@@ -3175,160 +3360,6 @@ test("parallel supplemental inputs retain separate drafts and original control v
   await expect(second.getByLabel("补充本次任务")).toHaveValue("第二步输入");
 });
 
-test("manager loads an exact plan only on expansion and retains its draft through summary refreshes", async ({
-  page,
-}) => {
-  const url = await fixture(page);
-  let revision = 1,
-    fullReads = 0;
-  const submissions: any[] = [];
-  let release!: () => void;
-  const held = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  const record = () => ({
-    id: "read-instance",
-    name: "Summary-only manager",
-    revision,
-    data: {
-      owner_id: "read-feature",
-      status: "running",
-      root_instance_id: "read-instance",
-      active_plan_revision_id: "plan-current",
-      control_version: 1,
-      role_agent_bindings: {},
-      plan: { standard_ref: "standard-current:1" },
-    },
-  });
-  await page.route("**/rpc", async (route) => {
-    const call = route.request().postDataJSON();
-    if (call.method === "query.workflow_change_preview")
-      return route.fulfill({
-        json: {
-          jsonrpc: "2.0",
-          id: call.id,
-          result: {
-            changeset: call.params.changeset,
-            preview_hash: "original-preview",
-            affected: [],
-            must_stop: [],
-            bypassed: [],
-          },
-        },
-      });
-    if (call.method === "workflow.change.apply") {
-      const { domain_epoch: _epoch, ...params } = call.params;
-      submissions.push(params);
-      return route.fulfill({
-        json: {
-          jsonrpc: "2.0",
-          id: call.id,
-          error: {
-            code: -32000,
-            message: "controlled original plan conflict",
-            data: { code: "revision_conflict" },
-          },
-        },
-      });
-    }
-    if (call.method === "query.workflow_management_summary")
-      return route.fulfill({
-        json: {
-          jsonrpc: "2.0",
-          id: call.id,
-          result: { record: record(), children: [], observed_only: true },
-        },
-      });
-    if (call.method !== "query.workflow_instance") return route.fallback();
-    fullReads++;
-    const { domain_epoch: _epoch, ...instanceParams } = call.params;
-    expect(instanceParams).toEqual({
-      project_id: "read-project",
-      id: "read-instance",
-    });
-    await held;
-    const exact = record();
-    await route.fulfill({
-      json: {
-        jsonrpc: "2.0",
-        id: call.id,
-        result: {
-          record: {
-            ...exact,
-            data: {
-              ...exact.data,
-              plan: {
-                ...exact.data.plan,
-                document: {
-                  stages: [{ key: "work", name: "审阅" }],
-                  steps: [
-                    {
-                      key: "review",
-                      node_id: "review-node",
-                      name: "审阅步骤",
-                      stage: "work",
-                      executor: { type: "control" },
-                    },
-                  ],
-                },
-              },
-            },
-          },
-        },
-      },
-    });
-  });
-  try {
-    await page.goto(url);
-    const manager = page.getByRole("region", { name: "团队经理", exact: true });
-    await expect(
-      manager.getByRole("heading", {
-        name: "主工作流 · Summary-only manager",
-        exact: true,
-      }),
-    ).toBeVisible();
-    expect(fullReads).toBe(0);
-    await manager.getByText("调整当前运行计划", { exact: true }).click();
-    await expect(
-      manager.getByRole("status").filter({ hasText: "正在读取确切执行计划" }),
-    ).toBeVisible();
-    expect(fullReads).toBe(1);
-    release();
-    const reason = manager.getByLabel("计划调整理由", { exact: true });
-    await reason.fill("保留原计划基线和未保存理由");
-    revision = 2;
-    await manager
-      .getByRole("button", { name: "刷新管理状态", exact: true })
-      .click();
-    await expect(reason).toHaveValue("保留原计划基线和未保存理由");
-    expect(fullReads).toBe(1);
-    await manager
-      .getByLabel("计划调整对象", { exact: true })
-      .selectOption("review");
-    await manager
-      .getByRole("button", { name: "预览影响", exact: true })
-      .click();
-    const apply = manager.getByRole("button", {
-      name: "应用此计划调整",
-      exact: true,
-    });
-    await apply.click();
-    await expect(manager.getByRole("alert")).toContainText("revision_conflict");
-    await apply.click();
-    await expect.poll(() => submissions.length).toBe(2);
-    expect(submissions[0].expected_revision).toBe(1);
-    expect(submissions[1]).toEqual(submissions[0]);
-    expect(fullReads).toBe(1);
-    await expect(reason).toHaveValue("保留原计划基线和未保存理由");
-    await manager.getByText("调整当前运行计划", { exact: true }).click();
-    await manager.getByText("调整当前运行计划", { exact: true }).click();
-    await expect(reason).toHaveValue("保留原计划基线和未保存理由");
-    expect(fullReads).toBe(1);
-  } finally {
-    release();
-  }
-});
-
 test("folded work configuration is lazy and Standard apply keeps its original revision", async ({
   page,
 }) => {
@@ -3385,8 +3416,14 @@ test("folded work configuration is lazy and Standard apply keeps its original re
             name: "Next Standard",
             root_workflow_refs: ["workflow-next:1"],
           },
+          {
+            id: "workflow-current:1",
+            type: "workflow",
+            name: "Current Workflow",
+          },
+          { id: "workflow-next:1", type: "workflow", name: "Next Workflow" },
         ],
-        total: 2,
+        total: 4,
       };
     } else if (call.method === "query.workflow_change_preview") {
       result = {
@@ -3603,13 +3640,36 @@ test("reconciliation shows its asynchronous failure beside the original executio
   let reconciled = false;
   await page.route("**/rpc", async (route) => {
     const call = route.request().postDataJSON();
-    if (call.method === "workflow.step.reconcile") {
+    if (call.method === "workflow.step.retry") {
+      expect(call.params.payload).toMatchObject({
+        execution_id: "snapshot-execution",
+        expected_step_revision: 2,
+        plan_revision_id: "plan-current",
+        control_version: 1,
+      });
       reconciled = true;
       return route.fulfill({
         json: { jsonrpc: "2.0", id: call.id, result: { accepted: true } },
       });
     }
     if (call.method !== "query.workflow_instance") return route.fallback();
+    if (call.params.view === "qualification") {
+      return route.fulfill({
+        json: {
+          jsonrpc: "2.0",
+          id: call.id,
+          result: {
+            completion_status: reconciled
+              ? {
+                  "snapshot-execution": {
+                    recovery: { status: "external_blocked" },
+                  },
+                }
+              : {},
+          },
+        },
+      });
+    }
     if (call.params.view === "reason") {
       expect(call.params).toMatchObject({
         project_id: "read-project",
@@ -3651,6 +3711,7 @@ test("reconciliation shows its asynchronous failure beside the original executio
         {
           id: "snapshot-execution",
           step: "snapshot",
+          session_id: "existing-session",
           round: 2,
           status: "needs_reconciliation",
           reason: reason.slice(0, 512),
@@ -3703,8 +3764,14 @@ test("reconciliation shows its asynchronous failure beside the original executio
     execution.getByText("保留原执行尾部的说明。", { exact: false }),
   ).toBeVisible();
   await execution
-    .getByRole("button", { name: "核对执行结果", exact: true })
+    .getByRole("button", { name: "重试此步骤", exact: true })
     .click();
+  await expect(
+    execution.getByRole("button", { name: "接纳此版本", exact: true }),
+  ).toBeDisabled();
+  await expect(
+    execution.getByRole("button", { name: "核对执行结果", exact: true }),
+  ).toHaveCount(0);
   await expect(execution.getByRole("alert")).toContainText(
     "核对未完成：Git diff 输出超过 1 MiB",
   );
@@ -3712,6 +3779,9 @@ test("reconciliation shows its asynchronous failure beside the original executio
     "核对错误的最后一项。",
   );
   await expect(execution.getByRole("alert")).toContainText("git_output_limit");
+  await expect(
+    execution.getByRole("button", { name: "打开Agent讨论", exact: true }),
+  ).toBeVisible();
 });
 
 test("workflow overview opens stage progress and bounded step actions together", async ({

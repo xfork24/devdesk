@@ -476,6 +476,63 @@ test("在工作总览展开分支并选择 Feature，在执行工作台显式启
   ).toHaveCount(0);
 });
 
+test("工作总览在分页前按 Feature 创建顺序从新到旧排列", async ({ page }) => {
+  await setup(page);
+  const project = {
+    id: "feature-order-project",
+    title: "Feature 排序项目",
+    revision: 1,
+    workspace_definition: { repository: "fixture/order", mainline: "main" },
+  };
+  const records = Array.from({ length: 103 }, (_, index) => ({
+    id: `feature-${index}`,
+    project_id: project.id,
+    type_ref: "software-development.feature:1",
+    data: { title: `Feature ${index}` },
+    revision: index === 0 ? 8 : 1,
+    creation_order: index + 1,
+  }));
+  await page.route("**/capabilities", (route) =>
+    route.fulfill({ json: { setup_required: false } }),
+  );
+  await page.route("**/rpc", async (route) => {
+    const call = route.request().postDataJSON();
+    let result;
+    if (call.method === "query.domain.entities") {
+      result = call.params.after
+        ? { records: records.slice(100), next_after: null }
+        : { records: records.slice(0, 100), next_after: records[99].id };
+    } else if (
+      ["query.workspace", "query.execution_workspace"].includes(call.method)
+    ) {
+      result = {
+        active_project: project,
+        projects: [project],
+        total_projects: 1,
+        repository_ready: true,
+        configuration_ready: true,
+        configurations: [],
+        features: [],
+        total_features: 0,
+      };
+    } else return route.fallback();
+    await route.fulfill({ json: { jsonrpc: "2.0", id: call.id, result } });
+  });
+
+  await page.goto(`/?tab=overview&project_id=${project.id}`);
+  const queue = page.getByRole("region", { name: /Feature 工作队列/ });
+  const titles = queue.locator(".sd-queue-feature-select");
+  await expect(titles).toHaveText(
+    Array.from({ length: 50 }, (_, index) => `Feature ${102 - index}`),
+  );
+  await queue.getByRole("button", { name: "下一页", exact: true }).click();
+  await expect(titles).toHaveText(
+    Array.from({ length: 50 }, (_, index) => `Feature ${52 - index}`),
+  );
+  await queue.getByRole("button", { name: "下一页", exact: true }).click();
+  await expect(titles).toHaveText(["Feature 2", "Feature 1", "Feature 0"]);
+});
+
 test("总览统计重置筛选并直接打开匹配的 Feature", async ({ page }, info) => {
   await setup(page);
   const project = {
@@ -717,7 +774,7 @@ test("Spec 验收后展示待确认产物，人工确认绑定当前执行和输
           step: "requirements",
           status: "completed",
           round: 1,
-          outputs: { result: "original-prd" },
+          outputs: { result: "current-prd" },
         },
         execution,
       ],
@@ -772,7 +829,10 @@ test("Spec 验收后展示待确认产物，人工确认绑定当前执行和输
           plan,
           history: [],
           outputs: {},
-          output_names: { "original-prd": "PRD" },
+          output_names: {
+            "current-prd": "PRD",
+            "spec-review-report": "Review Report",
+          },
           children: [],
           completion_status: {
             [execution.id]: {
@@ -780,6 +840,16 @@ test("Spec 验收后展示待确认产物，人工确认绑定当前执行和输
               confirmation,
               human_satisfied: !!confirmation,
             },
+          },
+        };
+        break;
+      case "query.workflow_executions":
+        if (call.params.view !== "material_references") return route.fallback();
+        result = {
+          record: {
+            input_materials: [
+              { id: "original-prd", name: "PRD", port: "work" },
+            ],
           },
         };
         break;
@@ -821,11 +891,14 @@ test("Spec 验收后展示待确认产物，人工确认绑定当前执行和输
   await review.getByRole("button", { name: /PRD 验收与人工确认/ }).click();
   await expect(review.getByText(/后续步骤将等待你的确认/)).toBeVisible();
   await expect(
-    review.getByRole("button", { name: "接纳结果", exact: true }),
+    review.getByRole("button", { name: "接纳此版本", exact: true }),
   ).toBeDisabled();
   await expect(
-    review.getByRole("link", { name: "核对产物 · PRD", exact: true }),
+    review.getByRole("link", { name: "输入：PRD", exact: true }),
   ).toHaveAttribute("href", /output_id=original-prd/);
+  await expect(
+    review.getByRole("link", { name: "输出：Review Report", exact: true }),
+  ).toHaveAttribute("href", /output_id=spec-review-report/);
   await page.screenshot({
     path: info.outputPath("prd-human-confirmation.png"),
     fullPage: true,
@@ -835,7 +908,7 @@ test("Spec 验收后展示待确认产物，人工确认绑定当前执行和输
     .click();
   await expect(review.getByText("已人工确认", { exact: true })).toBeVisible();
   await expect(
-    review.getByRole("button", { name: "接纳结果", exact: true }),
+    review.getByRole("button", { name: "接纳此版本", exact: true }),
   ).toBeEnabled();
   expect(submitted.expected_revision).toBe(7);
   expect(submitted.payload).toMatchObject({

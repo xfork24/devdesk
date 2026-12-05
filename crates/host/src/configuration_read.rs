@@ -740,7 +740,7 @@ mod tests {
         let delivery = w
             .dispatch(
                 "query.configuration_usage",
-                json!({"id":"software-development.delivery-prd:6"}),
+                json!({"id":"software-development.delivery-prd:7"}),
             )
             .unwrap();
         let locations = delivery["users"].as_array().unwrap();
@@ -770,7 +770,7 @@ mod tests {
         let trace = performance::Trace::start();
         w.dispatch(
             "query.configuration_usage",
-            json!({"id":"software-development.delivery-prd:6"}),
+            json!({"id":"software-development.delivery-prd:7"}),
         )
         .unwrap();
         let measured = trace.finish();

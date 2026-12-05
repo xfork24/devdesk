@@ -262,6 +262,7 @@ function featureFromEntity(record: Row): Row {
     initial_requirement: String(record.data?.initial_requirement || ""),
     status: entityWorkflowStatus(record),
     revision: record.revision,
+    creation_order: record.creation_order,
     input_version: record.revision,
     data: record.data || {},
     relations: record.relations || {},
@@ -724,9 +725,11 @@ function App({
             const mappedTasks = records
               .filter((r) => r.type_ref === TASK_ENTITY_TYPE)
               .map(taskFromEntity);
-            const visible = mappedFeatures.filter((item) =>
-              matchesActivity(item, workFilter),
-            );
+            const visible = mappedFeatures
+              .filter((item) => matchesActivity(item, workFilter))
+              .sort(
+                (a, b) => (b.creation_order ?? 0) - (a.creation_order ?? 0),
+              );
             d.features = visible.slice(
               featurePage * 50,
               (featurePage + 1) * 50,
@@ -1822,6 +1825,9 @@ function App({
                 const global =
                   entry.project_id === "00000000-0000-4000-8000-000000000000";
                 const sourceProject = global ? projectId : entry.project_id;
+                const sourceFeature =
+                  entry.source_feature_id || entry.feature_id;
+                const sourceTask = entry.source_task_id || entry.task_id;
                 if (sourceProject !== projectId) {
                   domain.navigate({
                     view: contribution,
@@ -1833,26 +1839,24 @@ function App({
                       ...(global
                         ? { session_scope: "global" }
                         : {
-                            ...(entry.feature_id
-                              ? { feature_id: entry.feature_id }
+                            ...(sourceFeature
+                              ? { feature_id: sourceFeature }
                               : {}),
-                            ...(entry.task_id
-                              ? { task_id: entry.task_id }
-                              : {}),
+                            ...(sourceTask ? { task_id: sourceTask } : {}),
                           }),
                     },
                   });
                   return;
                 }
                 if (!global) {
-                  setFeatureId(entry.feature_id || "");
-                  setTaskFilter(entry.task_id || "");
+                  setFeatureId(sourceFeature || "");
+                  setTaskFilter(sourceTask || "");
                 }
                 setFocusedSession({
                   id: entry.session_id,
                   owner_id: global
                     ? "global"
-                    : entry.task_id || entry.feature_id || sourceProject,
+                    : sourceTask || sourceFeature || sourceProject,
                   project_id: sourceProject,
                   turn_id: entry.turn_id,
                 });
@@ -2058,7 +2062,6 @@ function App({
             <ProjectSettings
               key={`projects:${projectId || "global"}:${catalogGeneration}:${configurationSession}:${directoryRevision}`}
               bootstrap={data}
-              domainDefaults
               request={configurationRequest}
               project={project}
               refresh={load}

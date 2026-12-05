@@ -613,6 +613,8 @@ pub struct DomainEntityQuery {
 pub struct DomainEntityRow {
     pub revision: u64,
     pub payload: String,
+    /// Original insertion order in the project. Entity edits do not change it.
+    pub creation_order: u64,
     /// Whether a root workflow of the owner is in flight.
     pub active: bool,
     /// The latest root workflow started for the owner, as a JSON object.

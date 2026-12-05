@@ -1,0 +1,10 @@
+{
+  "type": "agent",
+  "identity": "software-development.agent-gpt-6-2-sol-architect",
+  "revision": 10,
+  "name": "Software Architect · Codex · GPT-6.2 Sol High",
+  "scope": "global",
+  "role_ref": "software-development.role-architect:2",
+  "capability_ref": "software-development.capability-architect-gpt-6-2-sol-codex:8",
+  "data": {}
+}

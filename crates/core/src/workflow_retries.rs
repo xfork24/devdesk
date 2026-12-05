@@ -290,7 +290,8 @@ impl Engine {
                 .failure
                 .as_ref()
                 .is_some_and(WorkflowFailure::automatic_retry_safe)
-                || crate::configured_runtime::can_manually_retry_unpaged_input(execution));
+                || crate::configured_runtime::can_manually_retry_unpaged_input(execution)
+                || crate::workflow_reconciliation::interrupted_agent_retry_safe(execution));
         require(
             !rework
                 || scope.is_some()
@@ -550,6 +551,29 @@ impl Engine {
                 next.inputs = execution.inputs.clone();
                 next.input_digest = execution.input_digest.clone();
                 next.retry_of = Some(current.id.clone());
+                if !definition.access.writable_paths.is_empty()
+                    && crate::workflow_reconciliation::interrupted_agent_retry_safe(current)
+                {
+                    require(
+                        next.plan_revision_id == current.plan_revision_id
+                            && next.node_id == current.node_id
+                            && next.contract_digest == current.contract_digest,
+                        "含工作区改动的重试必须沿用原冻结步骤",
+                    )?;
+                    let mut handoff = record(
+                        "workflow_retry_workspace",
+                        next.id.clone(),
+                        root.record.scope.clone(),
+                        "重试保留原工作区".into(),
+                        1,
+                        None,
+                        json!({"previous_execution_id":current.id,
+                            "checkpoint_id":current.failure.as_ref().unwrap().source_ref}),
+                        true,
+                    );
+                    handoff.id = format!("workflow-retry-workspace:{}", next.id);
+                    commit.insert_record(&handoff)?;
+                }
                 if let Some(failure) = &current.failure
                     && failure.code == "needs_manager"
                 {
@@ -957,7 +981,11 @@ impl Engine {
                 matches!(commit.context.actor(), WorkflowActor::Human),
                 "副作用人工裁定需要实际 Human 签署",
             )?;
-            text(&commit.command.payload, "evidence")?;
+            let evidence = text(&commit.command.payload, "evidence")?;
+            require(
+                !evidence.trim().is_empty() && evidence.chars().count() <= 4096,
+                "请提供此次核对的具体依据，最多 4096 字",
+            )?;
             if !root.instance.cancel_requested
                 && self.workflow_has_recovery_manager(commit, root, &execution.id)?
                 && self.workflow_reconciliation_recovery(commit, resources)?["human_required"]

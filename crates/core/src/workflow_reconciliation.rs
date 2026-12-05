@@ -29,13 +29,17 @@ fn proved_unapplied_delivery(action: &PlatformAction, error: &Error) -> bool {
 }
 
 fn agent_has_only_read_only_platform_tools(binding: &RuntimeBinding) -> bool {
+    agent_calls_can_be_retried(binding, false)
+}
+
+fn agent_calls_can_be_retried(binding: &RuntimeBinding, allow_external: bool) -> bool {
     binding.permissions.is_some()
         && binding
             .agent_configuration
             .as_ref()
             .and_then(|agent| agent.integration_lock.as_ref())
             .is_some_and(|lock| {
-                lock.tools.is_empty()
+                (allow_external || lock.tools.is_empty())
                     && lock.domain_tools.is_empty()
                     && lock.platform_tools.iter().all(|tool| {
                         tool.data["qualified_name"]
@@ -82,6 +86,25 @@ fn stopped_agent_failure_without_effect(session: &Session, observation: &Value) 
         })
 }
 
+const INTERRUPTED_AGENT: &str = "agent_interrupted_retryable";
+
+fn stopped_agent_can_preserve_workspace(session: &Session, observation: &Value) -> bool {
+    let turn = &observation["turn"];
+    (is_failed_or_cancelled_agent_turn(turn) || turn["status"] == "needs_reconciliation")
+        && stopped_agent_turn(session, observation)
+        && session
+            .runtime_binding
+            .as_ref()
+            .is_some_and(|binding| agent_calls_can_be_retried(binding, true))
+}
+
+pub(crate) fn interrupted_agent_retry_safe(execution: &StepExecution) -> bool {
+    execution.status == StepExecutionStatus::Failed
+        && execution.failure.as_ref().is_some_and(|failure| {
+            failure.code == INTERRUPTED_AGENT && failure.kind == ExecutionFailureKind::Technical
+        })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -113,6 +136,14 @@ mod tests {
             "runtime": [{"turn_id": "turn", "session_id": "session", "writer_revoked": true}]
         });
         assert!(stopped_agent_failure_without_effect(&session, &observation));
+        let mut interrupted = observation.clone();
+        interrupted["turn"]["status"] = json!("needs_reconciliation");
+        interrupted["turn"]["cancel_requested"] = json!(false);
+        interrupted["turn"]["session_has_workspace"] = json!(true);
+        assert!(stopped_agent_can_preserve_workspace(&session, &interrupted));
+        let mut live = interrupted.clone();
+        live["runtime"][0]["writer_revoked"] = json!(false);
+        assert!(!stopped_agent_can_preserve_workspace(&session, &live));
         for (field, value) in [
             ("status", json!("needs_reconciliation")),
             ("cancel_requested", json!(false)),
@@ -147,6 +178,10 @@ mod tests {
             &session,
             &observation
         ));
+        assert!(!stopped_agent_can_preserve_workspace(
+            &session,
+            &interrupted
+        ));
     }
 
     #[test]
@@ -165,6 +200,9 @@ mod tests {
         assert_eq!(execution.status, StepExecutionStatus::Cancelled);
         assert!(can_retry_after_reconciliation(&execution));
 
+        let failure = execution.failure.as_mut().unwrap();
+        failure.code = "human_effect_decision".into();
+        assert!(can_retry_after_reconciliation(&execution));
         let failure = execution.failure.as_mut().unwrap();
         failure.effect = ExecutionFailureEffect::Unknown;
         assert!(!can_retry_after_reconciliation(&execution));
@@ -222,12 +260,16 @@ fn record_stopped_agent_failure(
 }
 
 fn can_retry_after_reconciliation(execution: &StepExecution) -> bool {
-    execution.failure.as_ref().is_some_and(|failure| {
-        failure.automatic_retry_safe()
-            && (execution.status == StepExecutionStatus::Failed
-                || (execution.status == StepExecutionStatus::Cancelled
-                    && failure.code == "agent_failed_not_applied"))
-    })
+    interrupted_agent_retry_safe(execution)
+        || execution.failure.as_ref().is_some_and(|failure| {
+            failure.automatic_retry_safe()
+                && (execution.status == StepExecutionStatus::Failed
+                    || (execution.status == StepExecutionStatus::Cancelled
+                        && matches!(
+                            failure.code.as_str(),
+                            "agent_failed_not_applied" | "human_effect_decision"
+                        )))
+        })
 }
 
 #[derive(Serialize, Deserialize)]
@@ -247,6 +289,9 @@ enum ReconciliationFact {
         observation: Value,
     },
     ReadOnlyAgentFailed {
+        observation: Value,
+    },
+    InterruptedAgent {
         observation: Value,
     },
     AgentStartNotApplied {
@@ -1139,6 +1184,12 @@ impl Engine {
                         .is_some_and(Vec::is_empty),
                     "还有平台工具副作用需要先逐项核对",
                 )?;
+                require(
+                    is_original_agent_turn(resources, &value)
+                        && stopped_agent_turn(&session, &value)
+                        && is_failed_or_cancelled_agent_turn(&value["turn"]),
+                    "原执行还没有确切的停止凭证，暂时无法按此决定恢复",
+                )?;
                 return Ok(ReconciliationFact::HumanEffect {
                     resolution: resolution.into(),
                     evidence: text(&attempt.data, "evidence")?,
@@ -1149,12 +1200,17 @@ impl Engine {
             {
                 return Ok(ReconciliationFact::ReadOnlyAgentFailed { observation: value });
             }
+            if is_original_agent_turn(resources, &value)
+                && stopped_agent_can_preserve_workspace(&session, &value)
+            {
+                return Ok(ReconciliationFact::InterruptedAgent { observation: value });
+            }
             return Err(err(
                 "needs_reconciliation",
                 if value["turn"]["status"] == "failed" {
-                    "供应商已返回失败且原 worker 已停止，仍需核对可能的工作副作用"
+                    "原执行已失败并停止，但内部调用或工作区尚未结算。"
                 } else {
-                    "已核对并停止原 worker，供应商终态仍未知；保留原执行，等待有证据的人工处置"
+                    "DevDesk 还没有可接纳的完整结果，也未能确认所有内部操作已停止。"
                 },
             ));
         }
@@ -1328,14 +1384,14 @@ impl Engine {
             },
             observed.clone(),
         ])?;
-        let stopped = root.instance.cancel_requested
-            || one(
-                self.store.as_ref(),
-                "workflow_stop_source",
-                &resources.execution.id,
-            )?
-            .value
-            .is_some();
+        let stop = one(
+            self.store.as_ref(),
+            "workflow_stop_source",
+            &resources.execution.id,
+        )?;
+        commit.witness([version(&stop)])?;
+        let cancelled = self.native_workflow_cancelled(&mut commit, root, resources)?;
+        let stopped = cancelled || stop.value.is_some();
         let mut next = resources.execution.clone();
         let recheck_output = next.status == StepExecutionStatus::Failed;
         let mut files = vec![];
@@ -1568,7 +1624,18 @@ impl Engine {
                         && observation["turn"]["status"] == "completed",
                     "实际原生终态不属于原核对",
                 )?;
-                if stopped {
+                let timed_out_with_result = !cancelled
+                    && resources
+                        .execution
+                        .failure
+                        .as_ref()
+                        .is_some_and(|failure| failure.code == "execution_timeout")
+                    && is_original_agent_turn(resources, &observation)
+                    && stop.value.as_ref().is_some_and(|row| {
+                        row["data"]["actor"].is_null()
+                            && row["data"]["origin"]["kind"] == "runtime_coordinator"
+                    });
+                if stopped && !timed_out_with_result {
                     next.status = StepExecutionStatus::Cancelled;
                 } else {
                     let value = crate::configured_runtime::agent_output_envelope(
@@ -1598,6 +1665,24 @@ impl Engine {
                             .as_u64()
                             .ok_or_else(|| err("storage", "原实际终态缺少时间"))?,
                     )?;
+                    if timed_out_with_result {
+                        let original_stop = stop.value.as_ref().unwrap();
+                        commit.new_record(
+                            record(
+                                "workflow_stop_reconciliation",
+                                text(original_stop, "id")?,
+                                resources.record.scope.clone(),
+                                "保留超时前已完成的原交付".into(),
+                                1,
+                                None,
+                                json!({"issuer":"kernel_workspace_reconciliation",
+                                    "execution_id":next.id,"turn_id":next.turn_id,
+                                    "observation_id":observed.resource.id}),
+                                true,
+                            ),
+                            "workflow-timeout-result",
+                        )?;
+                    }
                 }
             }
             ReconciliationFact::ReadOnlyAgentFailed { observation } => {
@@ -1610,6 +1695,90 @@ impl Engine {
                     "原轮次、终态或活动执行已变化，不能核对失败",
                 )?;
                 record_stopped_agent_failure(&mut next, turn, stopped)?;
+            }
+            ReconciliationFact::InterruptedAgent { observation } => {
+                let sid = text(&observation["turn"], "session_id")?;
+                let tid = text(&observation["turn"], "id")?;
+                let selected = one(self.store.as_ref(), "session", &sid)?;
+                let session: Session = serde_json::from_value(
+                    self.store.restore_runtime_value(
+                        selected
+                            .value
+                            .as_ref()
+                            .ok_or_else(|| err("not_found", "原会话缺失"))?,
+                    )?,
+                )
+                .map_err(|error| err("storage", error.to_string()))?;
+                let current = one(self.store.as_ref(), "workflow_turn_observation", &tid)?;
+                let calls = one(self.store.as_ref(), "step_platform_calls", &next.id)?;
+                commit.witness([version(&selected), version(&current), version(&calls)])?;
+                require(
+                    !cancelled
+                        && current.value.as_ref() == Some(&observation)
+                        && is_original_agent_turn(resources, &observation)
+                        && stopped_agent_can_preserve_workspace(&session, &observation)
+                        && calls
+                            .value
+                            .as_ref()
+                            .and_then(Value::as_array)
+                            .is_some_and(Vec::is_empty),
+                    "原执行、停止凭证或者内部调用状态已变化，暂不能重试",
+                )?;
+                let definition = resources
+                    .instance
+                    .plan
+                    .document
+                    .steps
+                    .iter()
+                    .find(|step| step.node_id == next.node_id)
+                    .ok_or_else(|| err("storage", "原步骤定义缺失"))?;
+                let checkpoint = if definition.access.writable_paths.is_empty() {
+                    None
+                } else {
+                    Some(commit.preserve_interrupted_workspace(resources, &session, &tid)?)
+                };
+                let turn = one(self.store.as_ref(), "turn", &tid)?;
+                commit.witness([version(&turn)])?;
+                if observation["turn"]["status"] == "needs_reconciliation" {
+                    let mut terminal = turn.value.ok_or_else(|| err("not_found", "原轮次缺失"))?;
+                    terminal["status"] = json!("cancelled");
+                    terminal["cancel_requested"] = json!(true);
+                    terminal["revision"] = json!(turn.revision + 1);
+                    commit.change(ResourceChange {
+                        resource: turn.resource,
+                        value: terminal,
+                    })?;
+                }
+                next.status = StepExecutionStatus::Failed;
+                next.finished = observation["turn"]["finished"].as_u64();
+                next.failure = Some(WorkflowFailure {
+                    code: INTERRUPTED_AGENT.into(),
+                    message: if checkpoint.is_some() {
+                        "原执行已停止，工作区改动已保留，可以重试此步骤".into()
+                    } else {
+                        "原执行已停止，可以重试此步骤".into()
+                    },
+                    source_ref: checkpoint.unwrap_or(tid),
+                    kind: ExecutionFailureKind::Technical,
+                    effect: ExecutionFailureEffect::Applied,
+                });
+                if let Some(original_stop) = &stop.value {
+                    commit.new_record(
+                        record(
+                            "workflow_stop_reconciliation",
+                            text(original_stop, "id")?,
+                            resources.record.scope.clone(),
+                            "结算已停止的原执行".into(),
+                            1,
+                            None,
+                            json!({"issuer":"kernel_workspace_reconciliation",
+                                "execution_id":next.id,"turn_id":next.turn_id,
+                                "observation_id":observed.resource.id}),
+                            true,
+                        ),
+                        "workflow-interrupted-stop",
+                    )?;
+                }
             }
             ReconciliationFact::AgentStartNotApplied { source, error } => {
                 let tid = text(&attempt.data, "turn_id")?;
@@ -1725,6 +1894,17 @@ impl Engine {
                     request.data["actor"]["kind"] == "human",
                     "副作用裁定不是实际人类签署",
                 )?;
+                if resolution == "not_applied" {
+                    let definition = resources
+                        .instance
+                        .plan
+                        .document
+                        .steps
+                        .iter()
+                        .find(|step| step.node_id == resources.execution.node_id)
+                        .ok_or_else(|| err("storage", "原步骤定义缺失"))?;
+                    commit.require_writer_workspace(resources, definition, &next)?;
+                }
                 let decision=commit.new_record(record("workflow_manual_effect_decision",request.id.clone(),request.scope.clone(),"人类核对原副作用".into(),1,None,json!({"actor":request.data["actor"],"execution_id":next.id,"classification":resolution,"evidence":evidence,"observation_id":observed.resource.id,"issuer":"human_decision"}),true),"human-effect-decision")?;
                 if let Some(tid) = &next.turn_id {
                     let turn = one(self.store.as_ref(), "turn", tid)?;
@@ -1793,7 +1973,7 @@ impl Engine {
                 .unwrap_or_else(|| "原执行结果已通过显式核对".into());
         }
         commit.step(resources, &mut next)?;
-        if recheck_output
+        if (recheck_output || stopped && !cancelled)
             && matches!(
                 next.status,
                 StepExecutionStatus::AwaitingAcceptance | StepExecutionStatus::WaitingConfirmation

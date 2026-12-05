@@ -24,9 +24,11 @@ configuration 的目录版本、runtime 的显示 generation 和业务修改 exp
 
 ## 从页面到业务
 
-[ProjectManager.tsx](../../plugins/software-development/web/src/ProjectManager.tsx) 与 [WorkflowProjectManager.tsx](../../plugins/software-development/web/src/WorkflowProjectManager.tsx) 提供经理视图；[WorkflowInstanceView.tsx](../../web/src/kit/WorkflowInstanceView.tsx) 展示流程；[WorkflowStepInput.tsx](../../web/src/kit/WorkflowStepInput.tsx) 处理步骤输入；[ManagerInteraction.tsx](../../plugins/software-development/web/src/ManagerInteraction.tsx) 组织交互决定。
+[ProjectSettings.tsx](../../plugins/software-development/web/src/ProjectSettings.tsx) 管理项目设置，[WorkflowTeamManager.tsx](../../plugins/software-development/web/src/WorkflowTeamManager.tsx) 提供团队经理视图；[WorkflowInstanceView.tsx](../../web/src/kit/WorkflowInstanceView.tsx) 展示流程；[WorkflowStepInput.tsx](../../web/src/kit/WorkflowStepInput.tsx) 处理步骤输入；[ManagerInteraction.tsx](../../plugins/software-development/web/src/ManagerInteraction.tsx) 组织交互决定。
 
 这些组件提交对象和原版本，Host 记录可信来源并执行 core 规则。不要在组件中以本地状态推导永久终态，也不要在冲突后自动更新原版本再重发。
+
+步骤材料链接标注「输入」或「输出」。展开步骤时，`query.workflow_executions` 的 `material_references` 视图按确切执行读取输入清单和输出索引。执行记录详情复用同一份输入清单，历史步骤仍指向当时接收的材料。
 
 ## 修改和测试
 

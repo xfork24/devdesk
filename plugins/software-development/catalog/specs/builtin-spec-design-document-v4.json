@@ -1,0 +1,50 @@
+{
+  "type": "spec",
+  "identity": "software-development.spec-design-document",
+  "revision": 4,
+  "name": "Design Document Specification",
+  "scope": "global",
+  "data": {
+    "schema_version": 3,
+    "checks": [
+      {
+        "key": "check-scope-and-version",
+        "name": "范围与版本",
+        "instructions": "核对设计范围与冻结 PRD 基本对齐，无明显越界或版本错配。",
+        "evidence_required": false
+      },
+      {
+        "key": "check-content-and-interfaces",
+        "name": "内容与接口",
+        "instructions": "核对核心需求功能是否覆盖、架构边界与主要接口方案是否可行。坚持「无阻断即放行」：仅在存在核心功能遗漏、方案明显不可行或严重架构冲突时拒绝；局部命名、逐行源码/测试脚本细节及可优化建议一律记为非阻断建议并放行。",
+        "evidence_required": true
+      },
+      {
+        "key": "check-regression-environment-readiness",
+        "name": "回归入口与运行环境",
+        "instructions": "依据冻结工作区和测试配置，逐一核对必需回归入口、实际测试文件、加载的依赖、运行镜像及网络约束。从版本库的清单、导入语句、环境变量或脚本定位依赖，不以文件名、测试运行器或宿主机通过推断容器可用。若测试依赖宿主机绝对路径、预装包、临时缓存或外网，应说明固定版本的可获得来源、准备方法和容器内路径，或给出冻结环境可加载的证据。必需测试无法在拟用环境运行、或无法确认且未写明可执行的前置核验时，本项失败并令 approve=false。定位设计对应段落；本阶段不要求已经产生实现或回归回执。",
+        "evidence_required": true
+      },
+      {
+        "key": "check-evidence-provenance",
+        "name": "依据合理性",
+        "instructions": "核对设计依据未虚构不存在的平台回执，不要求尚未进入的实现或测试产物。",
+        "evidence_required": false
+      },
+      {
+        "key": "check-required-sections",
+        "name": "必需内容章节",
+        "instructions": "核对被评审文档是否包含核心 Markdown 标题（代码块中的示例不算正文标题）；其余推荐章节按需补充，不作为硬阻断。",
+        "assertion": {
+          "type": "required_sections",
+          "headings": [
+            "架构边界",
+            "接口与数据",
+            "验证与演进"
+          ]
+        }
+      }
+    ],
+    "body_file": "design-document.md"
+  }
+}

@@ -198,7 +198,7 @@ test("经验分页、引用、展开、删除及来源会话", async ({ page }, 
     project_id: source.id,
     agent_instance_id: i === 1 ? "other-agent-instance" : instance.id,
     project_name: "历史项目",
-    feature_name: `工作 ${i + 1}`,
+    feature_name: i === 2 ? "" : `工作 ${i + 1}`,
     session_id: `source-session-${i + 1}`,
     turn_id: `source-turn-${i + 1}`,
     snapshot_id: `snapshot-${i + 1}`,
@@ -208,6 +208,7 @@ test("经验分页、引用、展开、删除及来源会话", async ({ page }, 
       ? {
           step_execution_id: "source-execution-1",
           work_owner: { kind: "entity", id: "feature-material" },
+          work_name: "Feature 当前名称",
         }
       : {}),
   }));
@@ -390,8 +391,12 @@ test("经验分页、引用、展开、删除及来源会话", async ({ page }, 
   const entries = page.locator(".experience-entry");
   await expect(entries).toHaveCount(10);
   const first = entries.filter({
-    has: page.getByText("历史项目 / 工作 1", { exact: true }),
+    has: page.getByText("历史项目 / Feature 当前名称", { exact: true }),
   });
+  await expect(entries.getByText("历史项目", { exact: true })).toHaveCount(1);
+  await expect(
+    entries.getByText("历史项目 / 讨论", { exact: true }),
+  ).toHaveCount(0);
   await first.getByRole("button", { name: "展开摘要与快照" }).click();
   const prompt = first.getByRole("article", { name: "用户", exact: true });
   const answer = first.getByRole("article", { name: "Agent", exact: true });
@@ -480,7 +485,7 @@ test("经验分页、引用、展开、删除及来源会话", async ({ page }, 
   await expect(references.getByRole("listitem")).toHaveCount(2);
   await page.getByText("Agent 在本次讨论中读取的经验").click();
   await expect(
-    page.getByText("历史项目 / 工作 1 · 已读取", { exact: true }),
+    page.getByText("历史项目 / Feature 当前名称 · 已读取", { exact: true }),
   ).toBeVisible();
   await page.screenshot({
     path: info.outputPath("discussion-experience.png"),

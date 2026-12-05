@@ -1048,9 +1048,12 @@
   color: var(--devdesk-text-faint);
   font-size: var(--devdesk-font-m);
 }
+.panel > .sd-project-status {
+  margin: 0 var(--devdesk-space-9);
+}
 .sd-project-list {
   grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-  padding: var(--devdesk-space-9);
+  padding: var(--devdesk-space-3) var(--devdesk-space-9) var(--devdesk-space-9);
   max-height: 300px;
 }
 .sd-markdown-topic-source {
@@ -1353,15 +1356,7 @@
   margin-bottom: 24px;
 }
 .sd-material-search {
-  display: flex;
-  align-items: end;
-  gap: var(--devdesk-space-7);
-  flex-wrap: wrap;
   margin-bottom: 16px;
-}
-.sd-material-search label {
-  flex: 1;
-  min-width: 180px;
 }
 .sd-workflow-material {
   margin: var(--devdesk-space-7) 0;
@@ -1413,18 +1408,34 @@
 .sd-reading-entry small {
   margin-top: 0;
 }
-:is(.sd-execution-stage, .sd-execution-task, .sd-execution-role) {
+:is(
+  .sd-execution-stage,
+  .sd-execution-task,
+  .sd-execution-role,
+  .sd-material-group
+) {
   min-width: 0;
   border: 1px solid var(--border, #dbe2e8);
   border-radius: var(--devdesk-radius-l);
 }
-:is(.sd-execution-stage, .sd-execution-task, .sd-execution-role) > summary {
+:is(
+    .sd-execution-stage,
+    .sd-execution-task,
+    .sd-execution-role,
+    .sd-material-group
+  )
+  > summary {
   cursor: pointer;
   padding: var(--devdesk-space-5) var(--devdesk-space-7);
   font-weight: 600;
   overflow-wrap: anywhere;
 }
-:is(.sd-execution-stage, .sd-execution-task, .sd-execution-role)
+:is(
+    .sd-execution-stage,
+    .sd-execution-task,
+    .sd-execution-role,
+    .sd-material-group
+  )
   > summary
   span {
   margin-inline-start: var(--devdesk-space-4);
@@ -1433,7 +1444,7 @@
   font-weight: 400;
   white-space: nowrap;
 }
-.sd-execution-group-entries {
+:is(.sd-execution-group-entries, .sd-material-group-entries) {
   display: grid;
   gap: var(--devdesk-space-2);
   padding: 0 var(--devdesk-space-3) var(--devdesk-space-3);

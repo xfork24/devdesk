@@ -602,7 +602,7 @@ test("Agent 与 Capability 列表全部遵循三段命名，且未修改的旧�
         data: await workbenchCall(
           page,
           "query.configuration_records",
-          { refs: ["software-development.agent-reviewer-dsh-minimax-m3:4"] },
+          { refs: ["software-development.agent-reviewer-dsh-minimax-m3:5"] },
           1,
         ),
       })
@@ -737,7 +737,7 @@ test("Agent 与 Capability 列表全部遵循三段命名，且未修改的旧�
   );
 });
 
-test("15 个配置列表均在顶部新建栏下方提供实时搜索过滤框", async ({
+test("15 个配置列表均在新建按钮上方提供实时搜索过滤框", async ({
   page,
 }, info) => {
   const cases: {
@@ -749,7 +749,7 @@ test("15 个配置列表均在顶部新建栏下方提供实时搜索过滤框",
   }[] = [
     {
       url: "/?tab=workflows&config_tab=workflow",
-      hasNewButton: false,
+      hasNewButton: true,
       query: "Task",
       expected: "Task Development",
     },
@@ -862,14 +862,16 @@ test("15 个配置列表均在顶部新建栏下方提供实时搜索过滤框",
         newButton.boundingBox(),
         search.boundingBox(),
       ]);
-      expect(newBox!.y + newBox!.height).toBeLessThanOrEqual(searchBox!.y + 1);
+      expect(searchBox!.y + searchBox!.height).toBeLessThanOrEqual(
+        newBox!.y + 1,
+      );
     }
     if (item.expected) {
       await search.fill(item.query);
       const filtered = list.locator("button:has(strong)");
       await expect(filtered.first()).toContainText(item.expected);
       if (item.url.includes("config_tab=agent")) {
-        await expect(filtered).toHaveCount(6);
+        await expect(filtered).toHaveCount(7);
         await page.screenshot({
           path: info.outputPath("agent-search-filter.png"),
           fullPage: false,

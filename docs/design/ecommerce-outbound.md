@@ -11,9 +11,9 @@
 
 | 流程 | 输入与主要步骤 | 完成后登记 |
 |---|---|---|
-| [下单](../../plugins/ecommerce-outbound/catalog/workflows/ecommerce-outbound.workflow-order-placement-v1.json) | 原始订单 `order`。校验订单和库存信息，审核风险并取得人工确认 | 销售订单 `sales-order` |
-| [库房操作](../../plugins/ecommerce-outbound/catalog/workflows/ecommerce-outbound.workflow-warehouse-operations-v2.json) | 销售订单。分配库存，生成拣货单，登记实拣，装箱并独立质检 | 发货单 `shipment` |
-| [物流配送](../../plugins/ecommerce-outbound/catalog/workflows/ecommerce-outbound.workflow-logistics-delivery-v2.json) | 发货单。选择承运商、制定发运计划、提交在途扫描，按条件处理异常并确认签收 | 签收凭证 `delivery-receipt` |
+| [下单](../../plugins/ecommerce-outbound/catalog/workflows/ecommerce-outbound.workflow-order-placement-v2.json) | 原始订单 `order`。校验订单和库存信息，审核风险并取得人工确认 | 销售订单 `sales-order` |
+| [库房操作](../../plugins/ecommerce-outbound/catalog/workflows/ecommerce-outbound.workflow-warehouse-operations-v3.json) | 销售订单。分配库存，生成拣货单，登记实拣，装箱并独立质检 | 发货单 `shipment` |
+| [物流配送](../../plugins/ecommerce-outbound/catalog/workflows/ecommerce-outbound.workflow-logistics-delivery-v3.json) | 发货单。选择承运商、制定发运计划、提交在途扫描，按条件处理异常并确认签收 | 签收凭证 `delivery-receipt` |
 
 出库质检直接读取封存的库存分配计划。发运计划使用封存发货单和已核验的承运方案。实际中转节点由后续扫描记录确认。
 

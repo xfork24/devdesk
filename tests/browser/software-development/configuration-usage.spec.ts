@@ -83,7 +83,7 @@ test("Spec 正文之前展示确切 Delivery 与 Capability，Delivery 展示生
     currentTool.users.some(
       (user: Row) =>
         user.reference ===
-        "software-development.capability-analyst-gpt-6-2-sol-codex:5",
+        "software-development.capability-analyst-gpt-6-2-sol-codex:6",
     ),
   ).toBe(true);
   const packaged = await rpc(page, "query.configuration_usage", {
@@ -598,7 +598,7 @@ test("Skill、HTTP 工具和原生工具显示 Capability 引用，提交后同�
   ).toBeVisible();
   for (const skill of [
     "software-development.skill-code-review:2",
-    "software-development.skill-independent-review:4",
+    "software-development.skill-independent-review:5",
   ]) {
     await page.goto(
       `/?tab=components&config_tab=skills&config_object=${encodeURIComponent(skill)}`,

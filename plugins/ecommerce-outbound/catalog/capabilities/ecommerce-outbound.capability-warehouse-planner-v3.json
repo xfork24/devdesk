@@ -1,0 +1,24 @@
+{
+  "type": "capability",
+  "identity": "ecommerce-outbound.capability-warehouse-planner",
+  "revision": 3,
+  "name": "库房计划能力",
+  "scope": "global",
+  "harness_ref": "builtin-harness-codex-managed:2",
+  "model_ref": "builtin-model-gpt-6-2-sol-high:1",
+  "skills": [
+    "ecommerce-outbound.skill-inventory-allocation:1",
+    "ecommerce-outbound.skill-pick-and-pack:1",
+    "ecommerce-outbound.skill-workflow-coordination:2"
+  ],
+  "tools": [
+    "builtin-tool-codex-native:2",
+    "builtin-tool-workflow-outputs-read:3",
+    "builtin-tool-spec-lint:2"
+  ],
+  "spec_refs": [
+    "ecommerce-outbound.spec-pick-list:1",
+    "ecommerce-outbound.spec-short-picks:1"
+  ],
+  "data": {}
+}

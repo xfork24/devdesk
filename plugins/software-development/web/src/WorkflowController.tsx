@@ -16,14 +16,7 @@ import {
   useRuntimeRefresh,
 } from "@devdesk/web-kit";
 import { DiscussionLink, ReadingLink } from "@devdesk/web-kit";
-import { StandardDiff } from "@devdesk/web-kit";
-import {
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { MarkdownPreview, RevisionSelect } from "@devdesk/web-kit";
 import { loadCatalog } from "@devdesk/web-kit";
@@ -446,8 +439,7 @@ export function WorkflowController({
               expected_step_revision: result.step_revision ?? 1,
               plan_revision_id:
                 result.plan_revision_id ?? item.plan_revision_id,
-              control_version:
-                result.control_version ?? item.control_version,
+              control_version: result.control_version ?? item.control_version,
               reason: "人工手动重试后立即派发执行",
             },
           });
@@ -553,6 +545,7 @@ export function WorkflowController({
         <ManagerInteraction
           key={decision.id}
           basis={`${decision.id}:${decision.revision}`}
+          stepOutputs={decision.data.request.arguments.outputs}
           interaction={{
             ...(data?.approvals?.find(
               (approval: Row) =>
@@ -645,6 +638,7 @@ export function WorkflowController({
               approval.arguments,
             ])}
             interaction={approval.interaction}
+            stepOutputs={approval.arguments.outputs}
             projectId={projectId}
             ownerId={approval.owner_id}
             status="pending"
@@ -917,6 +911,7 @@ export function WorkflowController({
                         ) && (
                           <ManagerInteraction
                             projectId={projectId}
+                            stepOutputs={item.outputs}
                             ownerId={
                               item.owner_id ||
                               instance.data.owner_id ||
@@ -1167,402 +1162,5 @@ export function WorkflowController({
         </ManagerDisclosure>
       )}
     </section>
-  );
-}
-
-export function WorkflowPlanChanges(
-  props: Props & { children?: ReactNode; readOnly?: boolean },
-) {
-  const [activated, setActivated] = useState(false);
-  const [exact, setExact] = useState<Row>();
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
-  const epoch = useRef(0);
-  useEffect(
-    () => () => {
-      epoch.current += 1;
-    },
-    [],
-  );
-  const loadExact = async () => {
-    const ticket = ++epoch.current;
-    setLoading(true);
-    setError("");
-    try {
-      const detail = await props.request("query.workflow_instance", {
-        project_id: props.projectId,
-        id: props.instance.id,
-      });
-      if (ticket === epoch.current) setExact(detail.record);
-    } catch (error) {
-      if (ticket === epoch.current) setError(String(error));
-    } finally {
-      if (ticket === epoch.current) setLoading(false);
-    }
-  };
-  return (
-    <details
-      className={props.embedded ? "sd-manager-plan-changes" : "panel"}
-      onToggle={(event) => {
-        if (event.currentTarget.open && !activated && !props.readOnly) {
-          setActivated(true);
-          if (props.instance.data.plan?.document) setExact(props.instance);
-          else void loadExact();
-        }
-      }}
-    >
-      <summary>调整当前运行计划</summary>
-      {!props.readOnly && activated && loading && (
-        <p role="status">正在读取确切执行计划…</p>
-      )}
-      {!props.readOnly && error && <p role="alert">{error}</p>}
-      {!props.readOnly && activated && !exact && !loading && (
-        <ActionButton onClick={() => void loadExact()}>
-          重新读取执行计划
-        </ActionButton>
-      )}
-      {!props.readOnly && exact && (
-        <WorkflowPlanChangeEditor
-          {...props}
-          key={exact.revision}
-          instance={exact}
-          refresh={async () => {
-            await props.refresh();
-            await loadExact();
-          }}
-        />
-      )}
-      {props.children}
-    </details>
-  );
-}
-
-function WorkflowPlanChangeEditor({
-  request,
-  instance,
-  projectId,
-  refresh,
-}: Props) {
-  const runtime = instance.data;
-  const plan = runtime.plan.document;
-  const [kind, setKind] = useState("edit");
-  const [selected, setSelected] = useState("");
-  const [task, setTask] = useState("");
-  const [dependencies, setDependencies] = useState<string[]>([]);
-  const [reason, setReason] = useState("");
-  const [material, setMaterial] = useState("");
-  const [sourcePort, setSourcePort] = useState("");
-  const [newName, setNewName] = useState("");
-  const [requirement, setRequirement] = useState("completion");
-  const [preview, setPreview] = useState<Row>();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const commands = useRef(
-    new Map<string, { fingerprint: string; id: string }>(),
-  );
-  function submit(method: string, payload: Row) {
-    const params = {
-      project_id: projectId,
-      target: instance.id,
-      expected_revision: instance.revision,
-      payload,
-    };
-    const fingerprint = JSON.stringify(params);
-    if (commands.current.get(method)?.fingerprint !== fingerprint)
-      commands.current.set(method, { fingerprint, id: crypto.randomUUID() });
-    return request(method, {
-      ...params,
-      command_id: commands.current.get(method)!.id,
-    });
-  }
-  useEffect(() => {
-    setPreview(undefined);
-  }, [runtime.active_plan_revision_id]);
-  function choose(value: string) {
-    setSelected(value);
-    setPreview(undefined);
-    const step = plan.steps.find((s: Row) => s.key === value);
-    setTask(step?.task_instructions || "");
-    setDependencies(step?.dependencies || []);
-  }
-  async function inspectChange() {
-    setBusy(true);
-    setError("");
-    setPreview(undefined);
-    try {
-      const step = plan.steps.find((s: Row) => s.key === selected);
-      let operation: Row;
-      if (kind === "bypass") {
-        const substitutions: Row = {};
-        if (material.trim()) {
-          const [key, port] = sourcePort.split(".");
-          const definition = plan.steps.find((s: Row) => s.key === key)
-            ?.outputs?.[port];
-          if (!definition) throw new Error("请选择替代材料对应的交付项");
-          const imported = await submit("workflow.materials.import", {
-            plan_revision_id: runtime.active_plan_revision_id,
-            delivery_ref: definition.delivery_ref,
-            value: material,
-            source: "用户提供的替代材料",
-            reason,
-          });
-          substitutions[sourcePort] = {
-            type: "material",
-            material_ref: imported.id,
-          };
-        }
-        operation = { type: "bypass_stage", stage: selected, substitutions };
-      } else if (kind === "remove")
-        operation = { type: "remove_step", node_id: step.node_id };
-      else if (kind === "waive")
-        operation = {
-          type: "waive",
-          node_id: step.node_id,
-          requirement,
-        };
-      else
-        operation = {
-          type: "upsert_step",
-          step: {
-            ...step,
-            ...(kind === "add"
-              ? {
-                  key: `step_${crypto.randomUUID().slice(0, 8)}`,
-                  node_id: "",
-                  name: newName.trim(),
-                }
-              : {}),
-            task_instructions:
-              step.executor.type === "agent" ? task : undefined,
-            dependencies,
-          },
-        };
-      const changeset = {
-        plan_revision_id: runtime.active_plan_revision_id,
-        reason,
-        operations: [operation],
-      };
-      const next = await request("query.workflow_change_preview", {
-        project_id: projectId,
-        id: instance.id,
-        changeset,
-      });
-      setPreview(next);
-    } catch (e) {
-      setError(String(e));
-    } finally {
-      setBusy(false);
-    }
-  }
-  async function apply() {
-    if (!preview) return;
-    setBusy(true);
-    setError("");
-    try {
-      await submit("workflow.change.apply", {
-        plan_revision_id: runtime.active_plan_revision_id,
-        changeset: preview.changeset,
-        preview_hash: preview.preview_hash,
-      });
-      setPreview(undefined);
-      await refresh();
-    } catch (e) {
-      setError(String(e));
-    } finally {
-      setBusy(false);
-    }
-  }
-  const choices = kind === "bypass" ? plan.stages : plan.steps;
-  return (
-    <>
-      <label>
-        调整方式
-        <select
-          aria-label="计划调整方式"
-          value={kind}
-          onChange={(e) => {
-            setKind(e.target.value);
-            choose("");
-          }}
-        >
-          <option value="edit">修改任务及依赖</option>
-          <option value="add">基于现有步骤新增</option>
-          <option value="bypass">绕过阶段</option>
-          <option value="remove">移除步骤</option>
-          <option value="waive">例外接纳完成条件</option>
-        </select>
-      </label>
-      <label>
-        {kind === "bypass" ? "阶段" : "步骤"}
-        <select
-          aria-label="计划调整对象"
-          value={selected}
-          onChange={(e) => choose(e.target.value)}
-        >
-          <option value="">请选择</option>
-          {choices.map((s: Row) => (
-            <option key={s.node_id || s.key} value={s.key}>
-              {s.name}
-            </option>
-          ))}
-        </select>
-      </label>
-      {kind === "add" && (
-        <label>
-          新增步骤名称
-          <input
-            aria-label="新增步骤名称"
-            value={newName}
-            onChange={(e) => {
-              setNewName(e.target.value);
-              setPreview(undefined);
-            }}
-          />
-        </label>
-      )}
-      {kind === "waive" && (
-        <label>
-          豁免要求
-          <select
-            aria-label="豁免要求"
-            value={requirement}
-            onChange={(e) => {
-              setRequirement(e.target.value);
-              setPreview(undefined);
-            }}
-          >
-            <option value="completion">当前完成条件</option>
-            <option value="tests">候选测试要求</option>
-            <option value="confirmation">人工确认要求</option>
-          </select>
-        </label>
-      )}
-      {["edit", "add"].includes(kind) && selected && (
-        <>
-          <label>
-            任务说明
-            <textarea
-              value={task}
-              onChange={(e) => {
-                setTask(e.target.value);
-                setPreview(undefined);
-              }}
-            />
-          </label>
-          <fieldset>
-            <legend>前置依赖</legend>
-            {plan.steps
-              .filter((s: Row) => s.key !== selected)
-              .map((s: Row) => (
-                <label key={s.key}>
-                  <input
-                    type="checkbox"
-                    checked={dependencies.includes(s.key)}
-                    onChange={(e) => {
-                      setDependencies((old) =>
-                        e.target.checked
-                          ? [...old, s.key]
-                          : old.filter((key) => key !== s.key),
-                      );
-                      setPreview(undefined);
-                    }}
-                  />
-                  {s.name}
-                </label>
-              ))}
-          </fieldset>
-        </>
-      )}
-      {kind === "bypass" && (
-        <>
-          <label>
-            替代交付项
-            <select
-              value={sourcePort}
-              onChange={(e) => {
-                setSourcePort(e.target.value);
-                setPreview(undefined);
-              }}
-            >
-              <option value="">无需替代材料</option>
-              {plan.steps
-                .filter((s: Row) => s.stage === selected)
-                .flatMap((s: Row) =>
-                  Object.keys(s.outputs || {}).map((port) => (
-                    <option key={`${s.key}.${port}`} value={`${s.key}.${port}`}>
-                      {s.name} · {port}
-                    </option>
-                  )),
-                )}
-            </select>
-          </label>
-          <label>
-            替代材料正文
-            <textarea
-              value={material}
-              onChange={(e) => {
-                setMaterial(e.target.value);
-                setPreview(undefined);
-              }}
-            />
-          </label>
-        </>
-      )}
-      <label>
-        调整理由
-        <textarea
-          aria-label="计划调整理由"
-          value={reason}
-          onChange={(e) => {
-            setReason(e.target.value);
-            setPreview(undefined);
-          }}
-        />
-      </label>
-      <ActionButton
-        type="button"
-        disabled={
-          busy ||
-          !selected ||
-          !reason.trim() ||
-          (kind === "add" && !newName.trim())
-        }
-        onClick={() => void inspectChange()}
-      >
-        预览影响
-      </ActionButton>
-      {preview?.standard_diff ? (
-        <StandardDiff diff={preview.standard_diff} />
-      ) : null}
-      {preview && (
-        <div role="status">
-          <p>
-            受影响步骤：{preview.affected.join("、") || "无"}；需要停止：
-            {preview.must_stop.length} 项。
-          </p>
-          <p>
-            绕过：{preview.bypassed.join("、") || "无"}。原执行记录和报告保留。
-          </p>
-          {!!preview.budget_updates?.length && (
-            <p>
-              延长子流程预算：{preview.budget_updates.join("、")}
-              。保留当前调用和原合同。
-            </p>
-          )}
-          <ActionButton
-            type="button"
-            disabled={busy}
-            onClick={() => void apply()}
-          >
-            应用此计划调整
-          </ActionButton>
-        </div>
-      )}
-      {error && (
-        <p className="error" role="alert">
-          {error}
-        </p>
-      )}
-    </>
   );
 }

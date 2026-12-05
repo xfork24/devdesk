@@ -10,6 +10,7 @@ import {
   RawJsonLink,
   ReadableValue,
   ReadingLink,
+  WorkflowMaterialLink,
 } from "./reading";
 
 export function AgentTaskView({
@@ -128,14 +129,13 @@ export function AgentTaskView({
                 <section key={key}>
                   {origin.source_output_id && projectId && ownerId ? (
                     <p>
-                      <ReadingLink
-                        detail="documents"
+                      <WorkflowMaterialLink
+                        direction="input"
+                        name={name}
                         projectId={projectId}
                         ownerId={ownerId}
                         target={{ output_id: origin.source_output_id }}
-                      >
-                        {displayText(name)}
-                      </ReadingLink>
+                      />
                     </p>
                   ) : (
                     <p>

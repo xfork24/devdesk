@@ -3,6 +3,7 @@ import { useActionFeedback } from "../sdk/action-feedback";
 import { displayText, shortId } from "../sdk/display-text";
 import { noteAgentRevision } from "../sdk/discussion-role-options";
 import type { Request, Row } from "../sdk/rpc-types";
+import { subscribeRuntime } from "../sdk/runtime-state";
 import { useReadRequest } from "../sdk/use-read-request";
 import { ReadableValue } from "./reading";
 import {
@@ -16,7 +17,11 @@ import { MarkdownField } from "./configuration-ui";
 
 import { RoleExperience } from "./RoleExperience";
 import { conversationTimeline } from "./conversation-events";
-import { experienceKey, experienceSelectionKey } from "./experience-reference";
+import {
+  experienceKey,
+  experienceSelectionKey,
+  experienceTitle,
+} from "./experience-reference";
 import { configurationHref } from "./configuration-links";
 import { ConfigurationLink } from "./ConfigurationLink";
 import { permissionActionError } from "./permission-resources-state";
@@ -108,6 +113,36 @@ export function RoleConversation({
       project.id !== "global",
     ),
   );
+  const inputMaterialNames: Record<string, string> = Object.fromEntries(
+    (executionSource.value?.record?.input_materials || [])
+      .filter((material: Row) => material.name)
+      .map((material: Row) => [material.id, material.name]),
+  );
+  const materialOwner = detail?.session.feature_id || detail?.session.owner_id;
+  const materialExecution = workflowContext?.step_instance_id;
+  const materialInstance = workflowContext?.instance_id;
+  const { value: materialIndex, retry: refreshMaterialIndex } = useReading(
+    request,
+    "query.workflow_materials",
+    {
+      project_id: project.id,
+      owner_id: materialOwner,
+      execution_id: materialExecution,
+      limit: 100,
+    },
+    Boolean(project.id !== "global" && materialOwner && materialExecution),
+    detail?.session.revision,
+  );
+  useEffect(() => {
+    if (project.id === "global" || !materialInstance || !materialExecution)
+      return;
+    return subscribeRuntime(
+      project.id,
+      materialInstance,
+      false,
+      refreshMaterialIndex,
+    );
+  }, [project.id, materialInstance, materialExecution, refreshMaterialIndex]);
   const currentBinding =
     detail?.current_runtime_binding || detail?.session.runtime_binding;
   const [events, setEvents] = useState<Row[]>([]);
@@ -688,7 +723,7 @@ export function RoleConversation({
       <strong>当前讨论引用的经验</strong>
       <ul>
         {experienceRefs.map((entry) => {
-          const title = `${entry.project_name} / ${entry.feature_name || "讨论"}`;
+          const title = experienceTitle(entry);
           return (
             <li key={experienceKey(entry)}>
               <span>{displayText(title)}</span>
@@ -711,6 +746,20 @@ export function RoleConversation({
       !turnId ||
       (item.kind === "activity" ? item.turnId : item.event.turn_id) === turnId,
   );
+  const indexedOutputs: Row[] = materialIndex?.records || [];
+  const outputMaterials: Row[] = indexedOutputs.length
+    ? indexedOutputs
+    : executionSource.value?.record?.outputs || [];
+  const lastReplyByTurn = new Map<string, string>();
+  for (const item of timeline) {
+    if (
+      item.kind !== "activity" &&
+      item.event.kind === "assistant" &&
+      item.event.turn_id
+    ) {
+      lastReplyByTurn.set(item.event.turn_id, item.event.id);
+    }
+  }
   return (
     <div className="panel conversation-panel">
       <div className="panel-heading">
@@ -923,7 +972,7 @@ export function RoleConversation({
             <p key={entry.id}>
               {displayText(
                 entry.source
-                  ? `${entry.source.project_name} / ${entry.source.feature_name || "讨论"}`
+                  ? experienceTitle(entry.source)
                   : entry.method === "agent.experience.read"
                     ? "读取经验快照"
                     : "检索历史经验",
@@ -1243,10 +1292,14 @@ export function RoleConversation({
                   sessionId={sessionId}
                   ownerId={detail.session.owner_id || owner}
                   featureId={detail.session.feature_id}
+                  inputMaterialNames={inputMaterialNames}
                   outputs={
-                    e.kind === "assistant" && e.turn_id
-                      ? (executionSource.value?.record?.outputs || []).filter(
-                          (output: Row) => output.turn_id === e.turn_id,
+                    lastReplyByTurn.get(e.turn_id) === e.id
+                      ? outputMaterials.filter(
+                          (output) =>
+                            output.turn_id === e.turn_id &&
+                            (!output.session_id ||
+                              output.session_id === sessionId),
                         )
                       : undefined
                   }

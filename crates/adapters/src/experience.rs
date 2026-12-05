@@ -76,15 +76,21 @@ fn experience_result(
                 .as_str()
                 .is_none_or(|pid| r["project_id"] == pid)
             && params["keyword"].as_str().is_none_or(|keyword| {
-                ["project_name", "feature_name", "summary", "workflow_name"]
-                    .iter()
-                    .any(|key| {
-                        r[*key]
-                            .as_str()
-                            .unwrap_or("")
-                            .to_lowercase()
-                            .contains(&keyword.to_lowercase())
-                    })
+                [
+                    "project_name",
+                    "work_name",
+                    "feature_name",
+                    "summary",
+                    "workflow_name",
+                ]
+                .iter()
+                .any(|key| {
+                    r[*key]
+                        .as_str()
+                        .unwrap_or("")
+                        .to_lowercase()
+                        .contains(&keyword.to_lowercase())
+                })
             })
             && params["project_name"].as_str().is_none_or(|name| {
                 r["project_name"]
@@ -94,8 +100,9 @@ fn experience_result(
                     .contains(&name.to_lowercase())
             })
             && params["feature_name"].as_str().is_none_or(|name| {
-                r["feature_name"]
+                r["work_name"]
                     .as_str()
+                    .or_else(|| r["feature_name"].as_str())
                     .unwrap_or("")
                     .to_lowercase()
                     .contains(&name.to_lowercase())

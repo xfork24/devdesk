@@ -20,7 +20,6 @@ import { useRuntimeRefresh } from "@devdesk/web-kit";
 
 import {
   WorkflowController,
-  WorkflowPlanChanges,
   type WorkflowCollaboration,
 } from "./WorkflowController";
 import { ReadingLink, RawJsonLink } from "@devdesk/web-kit";
@@ -475,65 +474,53 @@ export function WorkflowTeamManager({
           )}
         </details>
       )}
-      <WorkflowPlanChanges
-        embedded
-        readOnly={
-          runtime.cancel_requested ||
-          ["completed", "cancelled"].includes(runtime.status)
-        }
-        request={request}
-        instance={current}
-        projectId={projectId}
-        refresh={refreshManagement}
+      <details
+        className="sd-manager-history"
+        onToggle={(event) => {
+          if (event.currentTarget.open && !history && !historyLoading) {
+            void loadHistory();
+          }
+        }}
       >
-        <details
-          className="sd-manager-history"
-          onToggle={(event) => {
-            if (event.currentTarget.open && !history && !historyLoading) {
-              void loadHistory();
-            }
-          }}
-        >
-          <summary>
-            计划与执行历史{history ? ` · ${history.length} 条` : ""}
-          </summary>
-          {historyError && <p role="alert">{historyError}</p>}
-          {historyLoading && <p role="status">正在读取计划与执行历史…</p>}
-          {(history || []).map((r: Row) => (
-            <p key={r.id}>
-              {r.name} ·{" "}
-              {r.type === "workflow_execution_history" ? (
-                <ReadingLink
-                  detail="records"
-                  projectId={projectId}
-                  ownerId={runtime.owner_id}
-                  target={{ instance_id: current.id, execution_id: r.data.id }}
-                >
-                  查看历史执行
-                </ReadingLink>
-              ) : (
-                <RawJsonLink
-                  source="record"
-                  params={{
-                    project_id: projectId,
-                    owner_id: runtime.owner_id,
-                    record_id: r.id,
-                  }}
-                  title="查看计划/变更原始记录"
-                />
-              )}
-            </p>
-          ))}
-          {historyBefore !== undefined ? (
-            <ActionButton
-              disabled={historyLoading}
-              onClick={() => void loadHistory(historyBefore)}
-            >
-              继续读取历史
-            </ActionButton>
-          ) : null}
-        </details>
-      </WorkflowPlanChanges>
+        <summary>
+          计划与执行历史{history ? ` · ${history.length} 条` : ""}
+        </summary>
+        {historyError && <p role="alert">{historyError}</p>}
+        {historyLoading && <p role="status">正在读取计划与执行历史…</p>}
+        {(history || []).map((r: Row) => (
+          <p key={r.id}>
+            {r.name} ·{" "}
+            {r.type === "workflow_execution_history" ? (
+              <ReadingLink
+                detail="records"
+                projectId={projectId}
+                ownerId={runtime.owner_id}
+                target={{ instance_id: current.id, execution_id: r.data.id }}
+              >
+                查看历史执行
+              </ReadingLink>
+            ) : (
+              <RawJsonLink
+                source="record"
+                params={{
+                  project_id: projectId,
+                  owner_id: runtime.owner_id,
+                  record_id: r.id,
+                }}
+                title="查看计划/变更原始记录"
+              />
+            )}
+          </p>
+        ))}
+        {historyBefore !== undefined ? (
+          <ActionButton
+            disabled={historyLoading}
+            onClick={() => void loadHistory(historyBefore)}
+          >
+            继续读取历史
+          </ActionButton>
+        ) : null}
+      </details>
 
       <WorkflowController
         embedded

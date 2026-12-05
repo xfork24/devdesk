@@ -294,6 +294,66 @@ impl WorkflowCommit<'_> {
                 .formal_workspace(&resources.instance, execution, step)?;
         self.witness(reads.versions().iter().cloned())?;
         if let Some(view) = view {
+            let checkpoint_id =
+                if crate::workflow_reconciliation::interrupted_agent_retry_safe(execution) {
+                    execution
+                        .failure
+                        .as_ref()
+                        .map(|failure| failure.source_ref.clone())
+                } else if execution.retry_of.is_some() {
+                    let handoff = one(
+                        self.engine.store.as_ref(),
+                        "governance",
+                        &format!("workflow-retry-workspace:{}", execution.id),
+                    )?;
+                    self.witness([version(&handoff)])?;
+                    handoff
+                        .value
+                        .as_ref()
+                        .filter(|row| {
+                            row["type"] == "workflow_retry_workspace"
+                                && row["immutable"] == true
+                                && row["data"]["previous_execution_id"] == json!(execution.retry_of)
+                                && row["definition_id"] == execution.id
+                        })
+                        .and_then(|row| row["data"]["checkpoint_id"].as_str().map(str::to_owned))
+                } else {
+                    None
+                };
+            if let Some(id) = checkpoint_id {
+                let checkpoint = one(self.engine.store.as_ref(), "governance", &id)?;
+                self.witness([version(&checkpoint)])?;
+                let checkpoint = checkpoint
+                    .value
+                    .ok_or_else(|| err("workspace_recovery_required", "原工作区记录缺失"))?;
+                let authority = &checkpoint["data"]["authority"];
+                require(
+                    checkpoint["type"] == "workspace_continuation_checkpoint"
+                        && checkpoint["immutable"] == true
+                        && checkpoint["data"]["issuer"] == "kernel_workspace_checkpoint"
+                        && authority["execution_id"]
+                            == execution
+                                .retry_of
+                                .as_deref()
+                                .filter(|_| {
+                                    !crate::workflow_reconciliation::interrupted_agent_retry_safe(
+                                        execution,
+                                    )
+                                })
+                                .unwrap_or(&execution.id)
+                        && authority["plan_revision_id"] == execution.plan_revision_id
+                        && authority["node_id"] == execution.node_id
+                        && authority["input_digest"] == execution.input_digest
+                        && authority["contract_digest"] == execution.contract_digest
+                        && checkpoint["data"]["view"] == json!(view)
+                        && crate::workspace_continuation::checkpoint_within_scope(
+                            &checkpoint["data"],
+                        ),
+                    "原工作区记录与本次重试不匹配",
+                )?;
+                return self
+                    .require_interrupted_workspace_state(&view, &checkpoint["data"]["state"]);
+            }
             self.engine
                 .git
                 .validate_workspace(&view.context, &view.revision)?;

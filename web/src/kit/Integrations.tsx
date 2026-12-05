@@ -1292,24 +1292,23 @@ function BindingManager({
     <section className="panel" aria-label="接入绑定管理">
       <div className="panel-heading">
         <h2>账户、权限与允许工具</h2>
-        <ActionButton
-          onClick={() => {
-            captureFeedback();
-
-            allowInitialSelection.current = false;
-            setDraft(fresh());
-            setSecret("");
-            setMessage("");
-          }}
-        >
-          新建接入绑定
-        </ActionButton>
       </div>
       <div className="configuration-layout">
         <ConfigurationList
           records={bindings}
           selectedId={selected?.id}
           ready={bindingReady}
+          newAction={{
+            label: "新建接入绑定",
+            selected: !selected,
+            onClick: () => {
+              captureFeedback();
+              allowInitialSelection.current = false;
+              setDraft(fresh());
+              setSecret("");
+              setMessage("");
+            },
+          }}
           autoSelectFirst={
             allowInitialSelection.current &&
             isPristineConfigurationDraft(draft, fresh())

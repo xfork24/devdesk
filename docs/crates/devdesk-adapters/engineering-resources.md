@@ -24,6 +24,8 @@
 
 [git_test_configuration.rs](../../../crates/engineering-adapters/src/git_test_configuration.rs) 读取项目测试配置。测试安装、命令、代码输入和产物都要关联原请求；不能让模型返回一段“测试通过”替代运行结果。
 
+项目设置从已接入的本地主线提交读取受 Git 跟踪的测试入口。Node.js 项目可通过 `.devdesk/tests.json` 固定回归文件和超时，也可在 `package.json` 中声明 `scripts.test`。入口提交到主线后，在 DevDesk 同步仓库，重新识别并保存项目配置。测试容器离线运行。准备第三方依赖时，依据实际运行环境或回执中的镜像标识，将锁定版本安装到该镜像对应的共享依赖目录。
+
 [verify_project_regression.py](../../../tests/live/verify_project_regression.py) 只读核对完整交付：冻结原合同、确切 Human 签核、独立 Red/Green、每个 Task/Feature 的源与合并候选回归、测试文件与 Git 内容一致、PR 合入和目标同步、原生 worker 回收。配置为空、测试跳过或零用例不能算回归通过。`--unassisted` 还拒绝额外维护输入、运行时计划修补和普通签核以外的人工控制；[workflow_benchmark.py](../../../tests/live/workflow_benchmark.py) 仅为满足该条件的已完成流程导出时序、执行、Token 和本地查询样本，不代签或推进流程。
 
 跨步骤补充证据须使用 `workflow.outputs.read` 返回的确切 `input_ref`，在接收步骤等待输入时作为 `workflow.step.input.input` 原样转交。把 ID 或引用字符串放进说明、常量 JSON 或引用列表不会授予读取原件的权限。授权按单个来源、字段、摘要及原执行绑定，不能用转交材料代替 Human 决定。

@@ -18,30 +18,20 @@ export function materialTitle(name: unknown, step?: unknown, port?: unknown) {
   return field || "未命名交付物";
 }
 
-export function workflowMaterialTitle(row: Row, ownerId?: string) {
+export function workflowMaterialTitle(row: Row) {
   const name = materialTitle(row.delivery_name, row.step_name, row.port);
-  const task =
-    row.owner_id && ownerId && row.owner_id !== ownerId
-      ? row.owner_title
-      : undefined;
-  const upstream: Row[] = row.input_materials || [];
+  if (name !== "Review Report") return name;
   const reviewPort: Record<string, string> = {
     requirements_review: "work",
     design_review: "design",
     plan_review: "plan",
     review: "diff",
   };
+  const port = reviewPort[row.step];
+  const inputs: Row[] = row.input_materials || [];
   const target =
-    name === "Review Report"
-      ? upstream.find((item) => item.port === reviewPort[row.step])
-      : undefined;
-  const step =
-    row.step_name && row.step_name !== name ? row.step_name : undefined;
-  const comparison =
-    name === "Diff" && row.port === "scope_diff" ? "工作范围差异" : undefined;
-  return [name, task, step, target?.name, comparison]
-    .filter(Boolean)
-    .join(" · ");
+    port && materialLabel(inputs.find((item) => item.port === port)?.name);
+  return target ? `${name} for ${target}` : name;
 }
 
 export function workflowReceiptSummary(facts?: Row): string | undefined {

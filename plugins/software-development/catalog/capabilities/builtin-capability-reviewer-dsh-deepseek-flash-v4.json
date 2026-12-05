@@ -1,0 +1,22 @@
+{
+  "type": "capability",
+  "identity": "software-development.capability-reviewer-dsh-deepseek-flash",
+  "revision": 4,
+  "name": "Independent Review Capability · DSH · DeepSeek Flash",
+  "scope": "global",
+  "harness_ref": "builtin-harness-dsh-multi-provider:2",
+  "model_ref": "builtin-model-deepseek-flash:1",
+  "skills": [
+    "software-development.skill-engineering-context:4",
+    "software-development.skill-code-review:2",
+    "software-development.skill-independent-review:5",
+    "software-development.skill-deliverable-validation:1"
+  ],
+  "tools": [
+    "builtin-tool-dsh-native:2"
+  ],
+  "data": {},
+  "spec_refs": [
+    "software-development.spec-delivery-review:4"
+  ]
+}

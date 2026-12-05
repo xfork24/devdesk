@@ -1,0 +1,10 @@
+{
+  "type": "agent",
+  "identity": "ecommerce-outbound.agent-exception-handler",
+  "revision": 3,
+  "name": "异常处理专员",
+  "scope": "global",
+  "role_ref": "ecommerce-outbound.role-exception-handler:1",
+  "capability_ref": "ecommerce-outbound.capability-exception-handler:3",
+  "data": {}
+}

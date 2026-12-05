@@ -1,0 +1,10 @@
+{
+  "type": "agent",
+  "identity": "software-development.agent-product-project-manager-mcode-minimax-m3",
+  "revision": 1,
+  "name": "Project Manager · MCode · MiniMax M3",
+  "scope": "global",
+  "capability_ref": "software-development.capability-product-project-manager-mcode-minimax-m3:1",
+  "role_ref": "software-development.role-product-project-manager:1",
+  "data": {}
+}

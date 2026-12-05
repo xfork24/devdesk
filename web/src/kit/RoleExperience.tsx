@@ -6,7 +6,11 @@ import type { Request, Row } from "../sdk/rpc-types";
 import { ExperienceSnapshot } from "./ExperienceSnapshot";
 import { experienceExcerpt } from "./conversation-events";
 
-import { experienceKey, experienceSelectionKey } from "./experience-reference";
+import {
+  experienceKey,
+  experienceSelectionKey,
+  experienceTitle,
+} from "./experience-reference";
 
 const pageSize = 10;
 const experienceReferenceLimit = 20;
@@ -236,7 +240,7 @@ export function RoleExperience({
                     .join(" · ")
                 : "";
               const unavailable = entry.availability === "unavailable";
-              const title = `${entry.project_name} / ${entry.feature_name || "讨论"}`;
+              const title = experienceTitle(entry);
               return (
                 <article
                   key={key}
@@ -253,16 +257,15 @@ export function RoleExperience({
                     {" · "}
                     {entry.discussion_turn_id
                       ? entry.kind === "conversation_completed"
-                        ? "讨论 · 已完成"
-                        : "讨论 · 已记录输入"
+                        ? "已完成"
+                        : "已记录输入"
                       : displayText(
-                          `${entry.kind} · ${
-                            entry.task_id
-                              ? `Task ${shortId(entry.task_id)}`
-                              : entry.feature_id
-                                ? "Feature"
-                                : "讨论"
-                          }`,
+                          [
+                            entry.kind,
+                            entry.task_id && `Task ${shortId(entry.task_id)}`,
+                          ]
+                            .filter(Boolean)
+                            .join(" · "),
                         )}
                   </p>
                   {unavailable && entry.metadata_excerpt && (

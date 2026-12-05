@@ -1,0 +1,23 @@
+{
+  "type": "capability",
+  "identity": "software-development.capability-architect-zcode-glm-5-3-flash",
+  "revision": 6,
+  "name": "Software Design Capability · ZCode · GLM 5.3 Flash",
+  "scope": "global",
+  "harness_ref": "builtin-harness-zcode-managed:3",
+  "model_ref": "builtin-model-glm-5-3-flash:1",
+  "skills": [
+    "software-development.skill-engineering-context:4",
+    "software-development.skill-software-design:1",
+    "software-development.skill-deliverable-validation:1",
+    "software-development.skill-task-planning:1"
+  ],
+  "tools": [
+    "builtin-tool-zcode-native:2"
+  ],
+  "data": {},
+  "spec_refs": [
+    "software-development.spec-design-document:4",
+    "software-development.spec-task-plan:4"
+  ]
+}

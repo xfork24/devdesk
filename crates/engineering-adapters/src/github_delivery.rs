@@ -182,7 +182,7 @@ impl DeliveryClient<'_> {
         )?;
         Ok(())
     }
-    fn delivery_request(&self, r: &ChangeRequestParams) -> Result<()> {
+    fn delivery_request(&self, r: &ChangeRequestParams) -> Result<Value> {
         require(
             uuid::Uuid::parse_str(&r.project).is_ok()
                 && uuid::Uuid::parse_str(&r.merge).is_ok()
@@ -221,7 +221,7 @@ impl DeliveryClient<'_> {
                 "历史候选父提交与冻结目标不符",
             )?;
         }
-        Ok(())
+        Ok(commit)
     }
     fn delivery_candidate(
         &self,
@@ -277,31 +277,40 @@ impl DeliveryClient<'_> {
         }))
     }
     fn validate_merge_candidate(&self, request: &ChangeRequestMergeRequest) -> Result<()> {
-        if let Some(revision) = &request.merge_revision {
-            require(
-                revision.len() == 40 && revision.bytes().all(|c| c.is_ascii_hexdigit()),
-                "缺少冻结试合并版本",
-            )?;
-            let commit = self.delivery_api(
-                "GET",
-                &format!(
-                    "repos/{}/git/commits/{revision}",
-                    request.request.repository
-                ),
-                None,
-            )?;
-            require(
-                commit["tree"]["sha"] == request.tree
-                    && commit["parents"].as_array().is_some_and(|parents| {
-                        parents.len() == 2
-                            && parents[0]["sha"] == request.request.expected_target
-                            && parents[1]["sha"] == request.request.candidate
-                    }),
-                "冻结试合并与已测试源、目标或 tree 不符",
-            )
-            .map_err(|error| error.technical_not_applied())?;
-        }
-        Ok(())
+        let source = self.delivery_request(&request.request)?;
+        let commit = match &request.merge_revision {
+            Some(revision) => {
+                require(
+                    revision.len() == 40 && revision.bytes().all(|c| c.is_ascii_hexdigit()),
+                    "缺少冻结试合并版本",
+                )?;
+                self.delivery_api(
+                    "GET",
+                    &format!(
+                        "repos/{}/git/commits/{revision}",
+                        request.request.repository
+                    ),
+                    None,
+                )?
+            }
+            None => source,
+        };
+        require(
+            commit["tree"]["sha"] == request.tree
+                && commit["parents"].as_array().is_some_and(|parents| {
+                    parents
+                        .first()
+                        .is_some_and(|p| p["sha"] == request.request.expected_target)
+                        && match request.merge_revision {
+                            Some(_) => {
+                                parents.len() == 2 && parents[1]["sha"] == request.request.candidate
+                            }
+                            None => parents.len() == 1,
+                        }
+                }),
+            "冻结合并候选与已测试源、目标或 tree 不符",
+        )
+        .map_err(|error| error.technical_not_applied())
     }
     fn delivery_pr(&self, r: &ChangeRequestParams) -> Result<Value> {
         let number = r
@@ -317,15 +326,10 @@ impl DeliveryClient<'_> {
         // PR.base.sha can remain the creation snapshot while the branch moves.
         // Read the actual branch. Unprotected targets additionally compare
         // beforeOid on the server; protected targets retain their merge rules.
-        let branch = self.delivery_api(
-            "GET",
-            &format!(
-                "repos/{}/branches/{}",
-                r.repository,
-                segment(&r.base_branch)
-            ),
-            None,
-        )?;
+        let branch = self.delivery_target(&r.repository, &r.base_branch)?;
+        Ok(Self::delivery_branch_head(&branch)?.into())
+    }
+    fn delivery_branch_head(branch: &Value) -> Result<&str> {
         let head = branch["commit"]["sha"]
             .as_str()
             .ok_or_else(|| err("adapter_contract", "目标分支缺少实际提交"))?;
@@ -333,7 +337,7 @@ impl DeliveryClient<'_> {
             head.len() == 40 && head.bytes().all(|v| v.is_ascii_hexdigit()),
             "目标分支实际提交无效",
         )?;
-        Ok(head.into())
+        Ok(head)
     }
     pub(crate) fn delivery_ensure(
         &self,
@@ -433,7 +437,6 @@ impl DeliveryClient<'_> {
         r: &ChangeRequestMergeRequest,
         inspect: bool,
     ) -> Result<Option<Value>> {
-        self.delivery_request(&r.request)?;
         self.validate_merge_candidate(r)?;
         let pr = self.delivery_pr(&r.request)?;
         self.receipt(&r.request, &pr)?;
@@ -474,7 +477,6 @@ impl DeliveryClient<'_> {
         .map(Some)
     }
     pub(crate) fn delivery_ready(&self, r: &ChangeRequestMergeRequest) -> Result<bool> {
-        self.delivery_request(&r.request)?;
         self.validate_merge_candidate(r)?;
         let row = self.delivery_pr(&r.request)?;
         let receipt = self.receipt(&r.request, &row)?;
@@ -494,12 +496,14 @@ impl DeliveryClient<'_> {
         r: &ChangeRequestMergeRequest,
         inspect: bool,
     ) -> Result<Option<ChangeRequestReceipt>> {
-        self.delivery_request(&r.request)?;
         self.validate_merge_candidate(r)?;
         let mut row = self.delivery_pr(&r.request)?;
         let mut receipt = self.receipt(&r.request, &row)?;
+        let previously_merged = receipt.merged;
+        let linear = r.merge_revision.is_none();
         if !receipt.merged {
-            let target = self.delivery_target_head(&r.request)?;
+            let branch = self.delivery_target(&r.request.repository, &r.request.base_branch)?;
+            let target = Self::delivery_branch_head(&branch)?;
             if target == *r.merge_revision.as_ref().unwrap_or(&r.request.candidate) {
                 // The exact CAS may already be committed while GitHub is still
                 // updating the PR's indirect-merge observation. Never write again.
@@ -520,7 +524,6 @@ impl DeliveryClient<'_> {
             }
             require(row["mergeable"] == true && ["clean","unstable"].contains(&row["mergeable_state"].as_str().unwrap_or("")),"GitHub 现有合并规则尚未满足；等待 required checks、评审或其他仓库门禁")
                 .map_err(|error|error.technical_not_applied().with_context("GitHub PR merge gates",json!({"repository":r.request.repository,"number":receipt.number,"mergeable":row["mergeable"],"mergeable_state":row["mergeable_state"]})))?;
-            let branch = self.delivery_target(&r.request.repository, &r.request.base_branch)?;
             if branch["protected"] == false {
                 self.advance_unprotected_target(&r.request,r.merge_revision.as_deref().unwrap_or(&r.request.candidate)).map_err(|error| {
                     if error.code == "remote_gate_blocked"
@@ -547,7 +550,7 @@ impl DeliveryClient<'_> {
                             "repos/{}/pulls/{}/merge",
                             r.request.repository, receipt.number
                         ),
-                        Some(json!({"sha":r.request.candidate,"merge_method":"merge"})),
+                        Some(json!({"sha":r.request.candidate,"merge_method":if linear { "rebase" } else { "merge" }})),
                     )
                     .map_err(|error| {
                         if error.code == "remote_gate_blocked"
@@ -580,16 +583,22 @@ impl DeliveryClient<'_> {
         let parents = commit["parents"]
             .as_array()
             .ok_or_else(|| err("adapter_contract", "合入父提交缺失"))?;
+        // GitHub rebase recreates the commit. The observed PR receipt binds
+        // the new SHA to this candidate; parent and tree prove the tested diff.
+        let rebased = linear && parents.len() == 1;
+        // Read old completed merge-commit receipts across upgrades.
+        let merge_commit = (!linear || previously_merged)
+            && parents.len() == 2
+            && parents[1]["sha"] == r.request.candidate;
         require(
             commit["tree"]["sha"] == r.tree
-                && ((parents.len() == 2
-                    && parents[0]["sha"] == r.request.expected_target
-                    && parents[1]["sha"] == r.request.candidate)
-                    || (revision == &r.request.candidate
-                        && parents.len() == 1
-                        && parents[0]["sha"] == r.request.expected_target)),
+                && parents
+                    .first()
+                    .is_some_and(|p| p["sha"] == r.request.expected_target)
+                && (rebased || merge_commit),
             "远端合入的父提交/tree 与已验候选不一致，保留原始事实",
-        )?;
+        )
+        .map_err(|error| error.technical_unknown())?;
         Ok(Some(receipt))
     }
 }
@@ -789,7 +798,7 @@ mod tests {
                 let input = input.unwrap();
                 assert_eq!(
                     input,
-                    json!({"sha":request.candidate,"merge_method":"merge"})
+                    json!({"sha":request.candidate,"merge_method":"rebase"})
                 );
                 writes.set(writes.get() + 1);
                 Err(err(
@@ -869,7 +878,7 @@ mod tests {
         }
     }
     #[test]
-    fn protected_merge_can_succeed_under_existing_rules_without_the_custom_protection_template() {
+    fn protected_rebase_records_and_reconciles_the_new_sha_with_the_tested_target_and_tree() {
         let request = request();
         let merged = Cell::new(false);
         let writes = Cell::new(0);
@@ -883,7 +892,7 @@ mod tests {
                 if endpoint.ends_with(&format!("/git/commits/{}", "c".repeat(40))) =>
             {
                 Ok(
-                    json!({"tree":{"sha":"tested-tree"},"parents":[{"sha":request.expected_target},{"sha":request.candidate}]}),
+                    json!({"tree":{"sha":"tested-tree"},"parents":[{"sha":request.expected_target}]}),
                 )
             }
             ("GET", "repos/owner/repo/pulls/7") => {
@@ -899,7 +908,7 @@ mod tests {
             ("PUT", "repos/owner/repo/pulls/7/merge") => {
                 assert_eq!(
                     input.unwrap(),
-                    json!({"sha":request.candidate,"merge_method":"merge"})
+                    json!({"sha":request.candidate,"merge_method":"rebase"})
                 );
                 writes.set(writes.get() + 1);
                 merged.set(true);
@@ -913,13 +922,51 @@ mod tests {
             tree: "tested-tree".into(),
             merge_revision: None,
         };
-        assert!(
-            client
-                .delivery_merge(&merge, false)
-                .unwrap()
-                .unwrap()
-                .merged
-        );
+        for inspect in [false, true] {
+            let receipt = client.delivery_merge(&merge, inspect).unwrap().unwrap();
+            assert!(receipt.merged);
+            assert_eq!(receipt.merge_commit, Some("c".repeat(40)));
+        }
+        assert_eq!(writes.get(), 1);
+    }
+    #[test]
+    fn protected_rebase_on_an_unverified_target_requires_reconciliation_without_replaying() {
+        let request = request();
+        let revision = "c".repeat(40);
+        let concurrent_target = "d".repeat(40);
+        let writes = Cell::new(0);
+        let api = |method: &str, endpoint: &str, _: Option<Value>| match (method, endpoint) {
+            ("GET", endpoint) if endpoint.ends_with(&format!("/git/commits/{revision}")) => {
+                Ok(json!({"tree":{"sha":"tested-tree"},"parents":[{"sha":concurrent_target}]}))
+            }
+            ("GET", endpoint) if endpoint.contains("/git/commits/") => Ok(candidate(&request)),
+            ("GET", "repos/owner/repo/pulls/7") => {
+                let mut row = pr(&request, writes.get() == 1, "clean");
+                row["merge_commit_sha"] = json!(revision);
+                Ok(row)
+            }
+            ("GET", "repos/owner/repo/branches/main") => {
+                Ok(json!({"protected":true,"commit":{"sha":request.expected_target}}))
+            }
+            ("PUT", "repos/owner/repo/pulls/7/merge") => {
+                writes.set(writes.get() + 1);
+                Ok(json!({"merged":true}))
+            }
+            _ => panic!("unexpected request {method} {endpoint}"),
+        };
+        let client = DeliveryClient { api: &api };
+        let merge = ChangeRequestMergeRequest {
+            request: request.clone(),
+            tree: "tested-tree".into(),
+            merge_revision: None,
+        };
+        for inspect in [false, true] {
+            let error = client.delivery_merge(&merge, inspect).unwrap_err();
+            assert_eq!(
+                error.execution_failure.unwrap().effect,
+                ExecutionFailureEffect::Unknown
+            );
+        }
         assert_eq!(writes.get(), 1);
     }
     #[test]

@@ -6,13 +6,13 @@
 
 Feature 先完成需求、设计和计划，再建立 Task 子流程。Task 的主要过程是准备工作区、编写测试、记录测试代码、运行红灯测试、实现、记录实现版本、运行绿灯测试、独立评审、回归和交付。
 
-Feature 汇总子流程后，对整体代码继续评审和回归。Feature 评审接收已批准的冻结 Task Plan 及各 Task 的交付回执，用于核对计划范围与实际交付。当前软件开发包的流程在需求、设计、计划评审及最终主线交付处包含人工确认。具体依赖和输入见 [Feature v8](../../plugins/software-development/catalog/workflows/builtin-workflow-feature-development-v8.json) 和 [Task v7](../../plugins/software-development/catalog/workflows/builtin-workflow-task-development-v7.json)。
+Feature 汇总子流程后，对整体代码继续评审和回归。Feature 评审接收已批准的冻结 Task Plan 及各 Task 的交付回执，用于核对计划范围与实际交付。当前软件开发包的流程在需求、设计、计划评审及最终主线交付处包含人工确认。具体依赖和输入见 [Feature v15](../../plugins/software-development/catalog/workflows/builtin-workflow-feature-development-v15.json) 和 [Task v12](../../plugins/software-development/catalog/workflows/builtin-workflow-task-development-v12.json)。
 
 在 Feature 工作队列选中条目后，可以通过「删除Feature」永久清理其本地数据。两次确认后，Host 清理归属它的 Task、流程历史、执行会话、材料、产物和本地工作副本。正在执行的工作须先取消，等待执行停止及仓库操作核对完成。项目和其他工作仍使用它的共享材料时，材料会保留。删除范围限于 DevDesk 本地数据，GitHub 上的 PR、分支及主线提交保持原状。
 
 ## 岗位与 Agent
 
-Engineering Standard v8 采用六个通用岗位。项目设置为各岗位绑定 Agent，Agent 的 Capability 指定 Harness 和模型。使用 Agent 调度时，根经理的 Harness 必须支持编排。新 Feature 采用 Host 解析并冻结的项目或工作配置。 [Engineering Standard v8](../../plugins/software-development/catalog/standards/builtin-standard-engineering-delivery-v8.json) · [默认绑定](../../plugins/software-development/catalog/defaults.json)
+Engineering Standard v15 区分负责调度的 Team Manager 与承担产品验收的 Project Manager。项目设置为各岗位绑定 Agent，Agent 的 Capability 指定 Harness 和模型。使用 Agent 调度时，根经理的 Harness 必须支持编排。新 Feature 采用 Host 解析并冻结的项目或工作配置。 [Engineering Standard v15](../../plugins/software-development/catalog/standards/builtin-standard-engineering-delivery-v15.json) · [默认绑定](../../plugins/software-development/catalog/defaults.json)
 
 Feature 的分析、设计、规划和评审步骤在两层权限均使用 Read-Only。Task 的编写测试和实现步骤在两层均使用 Full Access，独立评审在两层均使用 Read-Only。
 
@@ -37,7 +37,9 @@ core 根据工作流准备 `tests.run`、`workspace.checkpoint`、`git.source.pu
 
 ## 合入时的并发控制
 
-准备交付后，目标分支可能已被其他人修改。因此合入要核对确切源、目标和试合并版本。无保护目标使用 `beforeOid` 与 `force=false` 限定原子快进；受保护目标遵守 PR 门禁。Feature/main 交付还需要对应 Human 决定。
+Feature 主线交付先基于确切目标生成单父候选并完成回归和人工确认。无保护主线使用 `beforeOid` 与 `force=false` 原子快进到该候选。受保护主线使用 GitHub 的 PR rebase merge，核对实际新提交的唯一父提交和文件树，并遵守仓库的 PR 门禁。
+
+合入前发现主线前移，且确认旧合入尚未发生时，团队经理重做目标读取、候选、回归和确切版本确认，保留源分支的评审与回归。如果受保护分支在 GitHub 接受请求期间前移，合入回执的父提交或文件树与冻结版本不符时保留现场待核对。
 
 如果结果不明，系统先读取远端状态和提交关系再继续，不能直接重复推送或把现有 PR 当作本次操作成功的充分证据。最后还需核对父提交、tree 与本地同步。Task 在开发分支 PR 上冻结双父试合并。Feature 从冻结的源构建代码候选，排除流程专用验证材料并保留项目正式测试。
 

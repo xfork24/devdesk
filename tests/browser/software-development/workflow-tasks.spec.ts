@@ -54,7 +54,7 @@ test("Agent Step 的任务原文在 UI 编辑保存发布，并与 Role Skill Sp
             required_skill_refs: [
               "software-development.skill-requirements-analysis:1",
             ],
-            spec_refs: ["software-development.spec-stage-prd:5"],
+            spec_refs: ["software-development.spec-stage-prd:6"],
             task_instructions: original,
           },
         ],
@@ -108,7 +108,7 @@ test("Agent Step 的任务原文在 UI 编辑保存发布，并与 Role Skill Sp
   await editor.getByText("预览任务与执行上下文", { exact: true }).click();
   await editor
     .getByLabel("预览 Agent（可选）", { exact: true })
-    .selectOption("software-development.agent-analyst-zcode-glm-5-3-flash:3");
+    .selectOption("software-development.agent-analyst-zcode-glm-5-3-flash:4");
   await editor
     .getByRole("button", { name: "预览当前任务", exact: true })
     .click();

@@ -216,7 +216,7 @@ test("通用工作流按阶段排列，真实子流程内联展开且折叠可�
   });
 });
 
-test("直接调整运行计划、复用成果、绕过与移动端刷新", async ({ page }, info) => {
+test("移动端团队经理保留可展开的执行历史", async ({ page }, info) => {
   await setup(page);
   const command = async (method: string, payload: any, target?: string) => {
     const revision = target
@@ -234,7 +234,7 @@ test("直接调整运行计划、复用成果、绕过与移动端刷新", async
     });
   };
   const draft = await command("workflow.create", {
-    name: "可调整计划",
+    name: "可查阅历史的流程",
     document: {
       schema_version: 6,
       stages: [
@@ -291,7 +291,9 @@ test("直接调整运行计划、复用成果、绕过与移动端刷新", async
   });
   await collect.locator(".workflow-step-toggle").click();
   await collect.getByRole("button", { name: "执行步骤", exact: true }).click();
-  await collect.getByRole("button", { name: "接纳结果", exact: true }).click();
+  await collect
+    .getByRole("button", { name: "接纳此版本", exact: true })
+    .click();
   await expect
     .poll(
       async () =>
@@ -307,59 +309,33 @@ test("直接调整运行计划、复用成果、绕过与移动端刷新", async
     project_id: project.id,
     id: started.id,
   });
-  await page.getByRole("tab", { name: "团队经理", exact: true }).click();
-  const editor = manager
-    .locator("details")
-    .filter({ has: page.getByText("调整当前运行计划", { exact: true }) });
-  await editor.locator(":scope > summary").click();
-  await editor.getByLabel("计划调整方式").selectOption("bypass");
-  await editor.getByLabel("计划调整对象").selectOption("optional");
-  await editor
-    .getByLabel("计划调整理由")
-    .fill("此验收允许跳过无材料输出的可选复核");
-  await editor.getByRole("button", { name: "预览影响", exact: true }).click();
-  await expect(editor.getByText(/受影响步骤：review/)).toBeVisible();
-  await editor
-    .getByRole("button", { name: "应用此计划调整", exact: true })
+  await collect
+    .getByRole("button", { name: "从此步骤返工", exact: true })
     .click();
-  await expect(
-    editor.getByRole("button", { name: "应用此计划调整", exact: true }),
-  ).toHaveCount(0);
-  await page.getByRole("tab", { name: "工作流程", exact: true }).click();
-  await expect(runtime.getByRole("button", { name: /可选检查/ })).toBeVisible();
-  await page.getByRole("tab", { name: "团队经理", exact: true }).click();
-  await editor.locator(":scope > summary").click();
-  await editor.getByLabel("计划调整方式").selectOption("add");
-  await editor.getByLabel("计划调整对象").selectOption("collect");
-  await editor.getByLabel("新增步骤名称").fill("补充交接");
-  await editor.getByLabel("计划调整理由").fill("在已完成成果之后增加交接");
-  await editor.getByRole("button", { name: "预览影响", exact: true }).click();
-  await editor
-    .getByRole("button", { name: "应用此计划调整", exact: true })
-    .click();
-  await expect(
-    editor.getByRole("button", { name: "应用此计划调整", exact: true }),
-  ).toHaveCount(0);
-  await page.getByRole("tab", { name: "工作流程", exact: true }).click();
-  // Applying a plan acknowledges an asynchronous change. This backend-only
-  // fixture has no selected GitHub project SSE stream, so refresh after activation.
   await expect
     .poll(async () => {
       const state = await rpc(page, "query.workflow_instance", {
         project_id: project.id,
         id: started.id,
       });
-      return state.plan.steps.some((step: any) => step.name === "补充交接");
+      return state.history.some(
+        (entry: any) => entry.data.id === before.runtime.steps[0].id,
+      );
     })
     .toBe(true);
   await runtime.getByRole("button", { name: "刷新进度", exact: true }).click();
-  const added = runtime.getByRole("article", {
-    name: "步骤 · 补充交接",
+  await collect.locator(".workflow-step-toggle").click();
+  await collect.getByRole("button", { name: "执行步骤", exact: true }).click();
+  await collect
+    .getByRole("button", { name: "接纳此版本", exact: true })
+    .click();
+  const review = runtime.getByRole("article", {
+    name: "步骤 · 可选检查",
     exact: true,
   });
-  await added.locator(".workflow-step-toggle").click();
-  await added.getByRole("button", { name: "执行步骤", exact: true }).click();
-  await added.getByRole("button", { name: "接纳结果", exact: true }).click();
+  await review.locator(".workflow-step-toggle").click();
+  await review.getByRole("button", { name: "执行步骤", exact: true }).click();
+  await review.getByRole("button", { name: "接纳此版本", exact: true }).click();
   await runtime.getByRole("button", { name: "完成流程", exact: true }).click();
   await expect
     .poll(
@@ -377,15 +353,7 @@ test("直接调整运行计划、复用成果、绕过与移动端刷新", async
     id: started.id,
   });
   expect(after.runtime.status).toBe("completed");
-  const {
-    budget_wait_started: _started,
-    budget_waited_ms: _waited,
-    ...frozen
-  } = before.runtime.steps[0];
-  expect(
-    after.runtime.steps.find((s: any) => s.step === "collect"),
-  ).toMatchObject(frozen);
-  expect(after.runtime.active_plan_revision_id).not.toBe(
+  expect(after.runtime.active_plan_revision_id).toBe(
     before.runtime.active_plan_revision_id,
   );
   expect(after.history.length).toBeGreaterThan(before.history.length);
@@ -400,9 +368,10 @@ test("直接调整运行计划、复用成果、绕过与移动端刷新", async
     id: started.id,
   });
   expect(reloaded.history).toEqual(after.history);
-  await editor.locator(":scope > summary").click();
-  await expect(editor.getByLabel("计划调整方式")).toHaveCount(0);
-  const history = editor.locator(":scope > .sd-manager-history");
+  await expect(
+    manager.getByText("调整当前运行计划", { exact: true }),
+  ).toHaveCount(0);
+  const history = manager.locator(".sd-manager-history");
   await expect(history).not.toHaveClass(/panel/);
   await history.locator("summary").click();
   for (const entry of reloaded.history) {

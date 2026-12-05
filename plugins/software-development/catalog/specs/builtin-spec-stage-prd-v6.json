@@ -1,0 +1,50 @@
+{
+  "type": "spec",
+  "identity": "software-development.spec-stage-prd",
+  "revision": 6,
+  "name": "PRD Specification",
+  "scope": "global",
+  "data": {
+    "schema_version": 3,
+    "checks": [
+      {
+        "key": "check-scope-and-traceability",
+        "name": "范围与追溯",
+        "instructions": "按冻结用户请求核对目标、范围、非目标和明确约束，并标出对应 PRD 条目。任务数量、依赖、允许修改的文件等明确约束也要保留。遗漏或削弱明确约束时，本项失败；措辞不同但含义一致可以通过。",
+        "evidence_required": true
+      },
+      {
+        "key": "check-requirements-completeness",
+        "name": "内容完整性",
+        "instructions": "核对核心需求功能是否覆盖、验收条目（AC）是否可判定。坚持「无阻断即放行」：仅在核心功能缺失、需求明显偏离用户目标或验收标准无法判定时拒绝；边角假设、措辞润色及可在设计/实现期细化的细节记为非阻断建议并放行。",
+        "evidence_required": true
+      },
+      {
+        "key": "check-verification-coverage",
+        "name": "用户验证要求覆盖",
+        "instructions": "先只读冻结 user_request，逐条拆出用户明确要求的验证对象、触发条件、适用范围、测试或命令、交付证据和次数。将「各自」「分别」「每个」「全部」展开为明确的组合，逐项与 PRD 的验收条目核对，标注原要求和对应 AC 及定位。遗漏或缩小任一必需组合即本项失败，最终 approve=false；不把测试文件数量误作执行次数或回执数量。若原文没有明确验证要求，在证据中说明已核对及不适用原因。此阶段核对文档是否完整承诺验证，不要求已经执行测试或生成回执。",
+        "evidence_required": true
+      },
+      {
+        "key": "check-supporting-evidence",
+        "name": "依据合理性",
+        "instructions": "核对需求依据是否源于用户请求及现有上下文，无明显虚构结论；需求阶段不要求代码或测试回执。",
+        "evidence_required": false
+      },
+      {
+        "key": "check-required-sections",
+        "name": "必需内容章节",
+        "instructions": "核对被评审文档是否包含核心 Markdown 标题（代码块中的示例不算正文标题）；其余推荐章节按需补充，不作为硬阻断。",
+        "assertion": {
+          "type": "required_sections",
+          "headings": [
+            "问题与目标",
+            "范围与非目标",
+            "验收条目"
+          ]
+        }
+      }
+    ],
+    "body_file": "stage-prd.md"
+  }
+}

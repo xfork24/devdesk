@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import type { Row, Request } from "../sdk/rpc-types";
 export const readingKeys = [
   "instance_id",
@@ -51,6 +51,7 @@ export function useReading(
 ) {
   const key = JSON.stringify([method, params, revision]);
   const [attempt, setAttempt] = useState(0);
+  const retry = useCallback(() => setAttempt((n) => n + 1), []);
   const [state, setState] = useState<{
     key: string;
     value?: Row;
@@ -78,7 +79,7 @@ export function useReading(
     state.key === key && enabled
       ? state
       : { key, value: undefined, error: undefined, loading: enabled };
-  return { ...current, retry: () => setAttempt((n) => n + 1) };
+  return { ...current, retry };
 }
 const names: Record<string, string> = {
   actor: "执行身份",

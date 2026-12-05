@@ -2273,7 +2273,7 @@ mod tests {
         let one = create(&w, "First experience project");
         let two = create(&w, "Second experience project");
         let analyst = default_configured_agent_id("analyst");
-        let alternate = "software-development.agent-glm-analyst:10";
+        let alternate = "software-development.agent-glm-analyst:11";
         let reviewer = default_configured_agent_id("reviewer");
         assert_ne!(analyst, alternate);
         let snapshot = id();
@@ -2345,7 +2345,7 @@ mod tests {
             Workspace::open_with_adapters(root.path(), crate::test_runtime::adapters()).unwrap();
         w.install_software_domain();
         let pid = create(&w, "Discussion captures");
-        let agent = "software-development.agent-gpt-6-2-sol-analyst:7";
+        let agent = "software-development.agent-gpt-6-2-sol-analyst:8";
         let role = "software-development.role-analyst";
         let instance = w
             .dispatch(
@@ -2458,7 +2458,7 @@ mod tests {
         w.install_software_domain();
         let pid = create(&w, "Experience source");
         let instance = w.dispatch("agent.instance.create", json!({"command_id":id(),"payload":{
-            "name":"Experience Agent","agent_revision_id":"software-development.agent-gpt-6-2-sol-analyst:7","scope":"global"
+            "name":"Experience Agent","agent_revision_id":"software-development.agent-gpt-6-2-sol-analyst:8","scope":"global"
         }})).unwrap();
         let engine = w.project_engine(Some(&pid)).unwrap();
         let snapshot = id();

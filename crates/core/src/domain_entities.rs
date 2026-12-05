@@ -706,6 +706,7 @@ fn filtered_entity_page(
                 .map(|last| serde_json::from_str::<Value>(&last))
                 .transpose()
                 .map_err(|error| err("storage", error.to_string()))?;
+            entity["creation_order"] = json!(row.creation_order);
             entity["workflow"] = json!({"active": row.active, "last": last});
             Ok(entity)
         })

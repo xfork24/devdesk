@@ -2,7 +2,7 @@ import type { Request, Row } from "../sdk/rpc-types";
 import { MarkdownPreview } from "./configuration-ui";
 import { ConversationMessageHeading } from "./ConversationContent";
 import { experienceMessages } from "./conversation-events";
-import { ReadState, ReadableValue, ReadingLink } from "./reading";
+import { ReadState, ReadableValue, WorkflowMaterialLink } from "./reading";
 import { useReading } from "./reading-state";
 import { materialTitle } from "./workflow-material";
 
@@ -84,11 +84,12 @@ export function ExperienceSnapshot({
     -1,
   );
   const materials = (
-    title: string,
+    direction: "input" | "output",
     links: Iterable<readonly [string, string]>,
     materialOwner: string,
   ) => {
     const rows = Array.from(links);
+    const title = direction === "input" ? "输入材料" : "输出材料";
     return (
       rows.length > 0 && (
         <nav className="experience-material-links" aria-label={title}>
@@ -96,14 +97,13 @@ export function ExperienceSnapshot({
           <ul>
             {rows.map(([id, name]) => (
               <li key={id}>
-                <ReadingLink
-                  detail="documents"
+                <WorkflowMaterialLink
+                  direction={direction}
+                  name={name}
                   projectId={projectId}
                   ownerId={materialOwner}
                   target={{ feature_id: materialOwner, output_id: id }}
-                >
-                  {name}
-                </ReadingLink>
+                />
               </li>
             ))}
           </ul>
@@ -111,9 +111,9 @@ export function ExperienceSnapshot({
       )
     );
   };
-  const inputMaterials = materials("输入材料", inputLinks, projectId);
+  const inputMaterials = materials("input", inputLinks, projectId);
   const outputMaterials = materials(
-    "输出材料",
+    "output",
     outputLinks.map((output: Row) => [
       output.id,
       materialTitle(output.delivery_name, output.step_name, output.port),

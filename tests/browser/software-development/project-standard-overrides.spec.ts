@@ -45,7 +45,7 @@ test("Standard 决定入口，项目覆盖保存来源与差异并在重载后�
     project_id: project.id,
   });
   const spec = catalog.records.find(
-    (r: any) => r.id === "software-development.spec-stage-prd:5",
+    (r: any) => r.id === "software-development.spec-stage-prd:6",
   );
   const generation = await rpc(page, "query.template_catalog");
   const replacement = await rpc(page, "spec.revise", {
@@ -85,6 +85,13 @@ test("Standard 决定入口，项目覆盖保存来源与差异并在重载后�
   await expect(save.locator("..").getByRole("status")).toContainText(
     "项目配置已保存",
   );
+  await expect(
+    page.getByText("可恢复领域默认配置", { exact: true }),
+  ).toHaveCount(0);
+  const statusLine = page.locator(".sd-project-status");
+  await expect(statusLine).toContainText("项目配置：已保存且有效");
+  await expect(statusLine).toHaveCSS("margin-top", "0px");
+  await expect(statusLine).toHaveCSS("margin-bottom", "0px");
   await expect(panel.getByText(/^当前 Standard：/)).toHaveCount(0);
   const initial = await rpc(page, "query.project_configuration", {
     project_id: project.id,

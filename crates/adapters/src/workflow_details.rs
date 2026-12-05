@@ -446,10 +446,22 @@ fn status(
             step["reason"] = json!("");
             step["reason_truncated"] = json!(true);
         }
-        if step["status"] == "needs_reconciliation" {
+        let needs_reconciliation = step["status"] == "needs_reconciliation";
+        if needs_reconciliation || matches!(step["status"].as_str(), Some("failed" | "cancelled")) {
             let latest: Option<String> = conn.query_row(
-                "SELECT json_object('id',id,'status',json_extract(data,'$.status'),'revision',revision,'resolution',json_extract(data,'$.resolution'),'error',CASE WHEN json_type(data,'$.error')='object' THEN json_object('code',json_extract(data,'$.error.code'),'message',substr(json_extract(data,'$.error.message'),1,2048),'message_truncated',length(json_extract(data,'$.error.message'))>2048) ELSE NULL END) FROM governance_records WHERE type='workflow_reconciliation' AND owner_project=?1 AND definition_id=?2 AND json_extract(data,'$.instance_id')=?3 ORDER BY rowid DESC LIMIT 1",
-                params![project, step["id"].as_str(), id],
+                "WITH latest AS (
+                    SELECT id,revision,data,coalesce(json_extract(data,'$.retry_error'),json_extract(data,'$.error')) AS error
+                    FROM governance_records WHERE type='workflow_reconciliation' AND owner_project=?1
+                        AND definition_id=?2 AND json_extract(data,'$.instance_id')=?3
+                    ORDER BY rowid DESC LIMIT 1
+                 ) SELECT json_object('id',id,'status',CASE WHEN json_type(data,'$.retry_error')='object'
+                       THEN 'retry_failed' ELSE json_extract(data,'$.status') END,
+                       'revision',revision,'resolution',json_extract(data,'$.resolution'),
+                       'error',CASE WHEN json_type(error)='object' THEN json_object('code',json_extract(error,'$.code'),
+                           'message',substr(json_extract(error,'$.message'),1,2048),
+                           'message_truncated',length(json_extract(error,'$.message'))>2048) ELSE NULL END)
+                 FROM latest WHERE ?4 OR json_type(data,'$.retry_error')='object'",
+                params![project, step["id"].as_str(), id, needs_reconciliation],
                 |r| r.get(0),
             ).optional().map_err(storage)?;
             if let Some(latest) = latest {

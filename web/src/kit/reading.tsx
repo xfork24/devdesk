@@ -37,6 +37,25 @@ export function ReadingLink({
     </a>
   );
 }
+
+export function WorkflowMaterialLink({
+  direction,
+  name,
+  ...location
+}: {
+  direction: "input" | "output";
+  name: string;
+  projectId: string;
+  ownerId: string;
+  target: Row;
+}) {
+  return (
+    <ReadingLink detail="documents" {...location}>
+      {`${direction === "input" ? "输入" : "输出"}：${name}`}
+    </ReadingLink>
+  );
+}
+
 export function ReadState({
   loading,
   error,

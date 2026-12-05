@@ -408,6 +408,52 @@ fn native_continuation_preserves_exact_pending_work_and_rejects_other_writers_or
         adapter.validate_view(&context, &revision).is_err(),
         "protected files remain protected"
     );
+    // A Host restart permits a new execution only through a handoff from the
+    // stopped turn and its immutable history.
+    conn.execute_batch(
+        "ALTER TABLE governance_records ADD COLUMN owner_project TEXT;
+         ALTER TABLE turns ADD COLUMN session_id TEXT;",
+    )
+    .unwrap();
+    conn.execute("UPDATE governance_records SET owner_project=?1", [&project])
+        .unwrap();
+    conn.execute(
+        "UPDATE turns SET status='cancelled',session_id=?1 WHERE id=?2",
+        rusqlite::params![session, previous],
+    )
+    .unwrap();
+    checkpoint["authorization"] = scope.clone();
+    checkpoint["authority"]["executions"] = json!(["execution"]);
+    save_checkpoint(&checkpoint);
+    let retry_session = id();
+    pending["session_id"] = json!(retry_session);
+    pending["request"]["session"]["id"] = json!(retry_session);
+    pending["request"]["session"]["runtime_binding"]["permissions"]["scope"] = scope;
+    pending["authority"]["workflow"]["session_id"] = json!(retry_session);
+    pending["authority"]["workflow"]["execution_id"] = json!("retry");
+    pending["authority"]["workflow"]["executions"] = json!(["retry"]);
+    pending["request"]["configured_task"]["source"]["execution_id"] = json!("retry");
+    conn.execute(
+        "UPDATE governance_records SET data=?1 WHERE id='open'",
+        [pending.to_string()],
+    )
+    .unwrap();
+    let history =
+        json!({"failure":{"code":"agent_interrupted_retryable","source_ref":"checkpoint"}});
+    conn.execute(
+        "INSERT INTO governance_records VALUES('history','workflow_execution_history','execution',1,?1,?2)",
+        rusqlite::params![history.to_string(), project],
+    ).unwrap();
+    assert!(adapter.validate_view(&context, &revision).is_err());
+    let handoff = json!({"previous_execution_id":"execution","checkpoint_id":"checkpoint"});
+    conn.execute(
+        "INSERT INTO governance_records VALUES('workflow-retry-workspace:retry','workflow_retry_workspace','retry',1,?1,?2)",
+        rusqlite::params![handoff.to_string(), project],
+    ).unwrap();
+    adapter.validate_view(&context, &revision).unwrap();
+    fs::write(path.join("tests/new.mjs"), "changed since handoff").unwrap();
+    assert!(adapter.validate_view(&context, &revision).is_err());
+    fs::write(path.join("tests/new.mjs"), "untracked\n").unwrap();
     assert_eq!(git(path, &["status", "--porcelain"]), before_status);
     assert_eq!(
         fs::read_to_string(path.join("tests/check.mjs")).unwrap(),

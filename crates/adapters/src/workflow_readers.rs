@@ -550,7 +550,16 @@ fn executions(
         records.push(metadata);
     }
     if let Some(id) = execution {
-        let (metadata, e) = exact.ok_or_else(|| err("not_found", "执行不属于当前工作范围"))?;
+        let (mut metadata, e) = exact.ok_or_else(|| err("not_found", "执行不属于当前工作范围"))?;
+        metadata["input_materials"] = json!(input_materials(
+            conn,
+            project,
+            id,
+            &format!("workflow-inputs:{id}")
+        )?);
+        if p["view"] == "material_references" {
+            return Ok(json!({"record":metadata}));
+        }
         let sql = format!(
             "{SCOPE} SELECT DISTINCT r.id FROM entries e JOIN governance_records r ON r.owner_project=?2 WHERE json_extract(e.execution,'$.id')=?3 AND {RELATED} ORDER BY r.rowid LIMIT 101 OFFSET ?4"
         );
@@ -587,6 +596,25 @@ fn executions(
     Ok(
         json!({"records":records,"offset":offset,"limit":limit,"more":more,"next_offset":more.then_some(offset+limit as u64)}),
     )
+}
+
+fn input_materials(
+    conn: &Connection,
+    project: &str,
+    execution: &str,
+    manifest: &str,
+) -> Result<Vec<Value>> {
+    let mut sources = conn.prepare_cached(
+        "SELECT json_extract(t.value,'$.input'),o.id,coalesce(d.name,json_extract(o.data,'$.delivery_ref'))
+         FROM governance_records m JOIN json_each(m.data,'$.targets') t
+         JOIN governance_records o ON o.id=json_extract(t.value,'$.origin_ref') AND o.owner_project=m.owner_project
+         LEFT JOIN source_definitions d ON d.reference=json_extract(o.data,'$.delivery_ref') AND d.type='delivery_type'
+         WHERE m.id=?1 AND m.definition_id=?2 AND m.type='workflow_input_manifest' AND m.owner_project=?3
+             AND o.type IN ('workflow_output','typed_material') ORDER BY t.key LIMIT 40",
+    ).map_err(storage)?;
+    sources.query_map(params![manifest,execution,project],|source| {
+        Ok(json!({"port":source.get::<_,String>(0)?,"id":source.get::<_,String>(1)?,"name":source.get::<_,Option<String>>(2)?}))
+    }).map_err(storage)?.collect::<rusqlite::Result<Vec<_>>>().map_err(storage)
 }
 
 fn materials(
@@ -653,6 +681,9 @@ fn materials(
     let (offset, limit) = page(p)?;
     let output = optional(p, "output_id");
     let execution = optional(p, "execution_id");
+    let directory = p["view"] == "directory" && output.is_none();
+    let group = optional(p, "group_id");
+    let target = optional(p, "selected_output_id");
     let search = p["search"]
         .as_str()
         .unwrap_or("")
@@ -696,15 +727,43 @@ fn materials(
             WHERE (?3 IS NULL OR o.id=?3)
         ), material_rows AS MATERIALIZED (
             SELECT *,coalesce(current_name,json_extract(frozen_delivery,'$.name'),delivery_ref) AS delivery_name,
-                coalesce(current_format,json_extract(frozen_delivery,'$.data.format')) AS format
+                coalesce(current_format,json_extract(frozen_delivery,'$.data.format')) AS format,
+                json_array(instance_id,coalesce(nullif(json_extract(execution,'$.node_id'),''),json_extract(execution,'$.step')),
+                    CASE WHEN instr(delivery_ref,':')>0 THEN substr(delivery_ref,1,instr(delivery_ref,':')-1)
+                    ELSE delivery_ref END) AS group_id
             FROM output_contracts
             WHERE (?5='' OR instr(lower(coalesce(current_name,json_extract(frozen_delivery,'$.name'),delivery_ref)
                 ||' '||coalesce(json_extract(step,'$.name'),'')||' '||coalesce(json_extract(stage,'$.name'),'')||' '||owner_title||' '||port),?5)>0)
         )"
     );
     let sql_span = performance::Span::new("workflow.list_sql");
-    let mut statement=conn.prepare_cached(&format!("{cte} SELECT instance_id,instance_name,owner_id,owner_kind,owner_title,workflow_ref,json_object('id',json_extract(execution,'$.id'),'step',json_extract(execution,'$.step'),'path',json_extract(execution,'$.path'),'status',json_extract(execution,'$.status'),'round',json_extract(execution,'$.round'),'plan_revision_id',json_extract(execution,'$.plan_revision_id'),'turn_id',json_extract(execution,'$.turn_id'),'session_id',json_extract(execution,'$.session_id'),'historical',json(CASE historical WHEN 0 THEN 'false' ELSE 'true' END),'display_verified',json_extract(execution,'$.display_verified')),id,created_at,port,delivery_name,format,step,stage,delivery_ref,count(*) OVER (),outcome,input_manifest_ref FROM material_rows ORDER BY created_at,id LIMIT ?6 OFFSET ?7")).map_err(storage)?;
-    let rows=statement.query_map(params![owner,project,output,execution,search,if output.is_some(){1}else{limit},offset],|r|{
+    let page_rows = if directory {
+        // The directory returns one representative per producing step and delivery
+        // type. An exact link can also open its group outside the current page.
+        ", ranked AS (
+            SELECT *,row_number() OVER member_order AS member_number,
+                count(*) OVER (PARTITION BY group_id) AS group_size
+            FROM material_rows
+            WINDOW member_order AS (PARTITION BY group_id ORDER BY created_at,id)
+        ), with_target AS (
+            SELECT *,max(CASE WHEN id=?6 THEN member_number END) OVER (PARTITION BY group_id) AS selected_position
+            FROM ranked
+        ), group_heads AS (
+            SELECT *,count(*) OVER () AS group_count,sum(group_size) OVER () AS total,
+                row_number() OVER (ORDER BY created_at,id) AS group_number
+            FROM with_target WHERE member_number=1
+        ), page_rows AS (
+            SELECT * FROM group_heads WHERE group_number BETWEEN ?8+1 AND ?8+?7 OR selected_position IS NOT NULL
+        )"
+    } else {
+        ", page_rows AS (
+            SELECT *,count(*) OVER () AS total,1 AS group_size,NULL AS selected_position,0 AS group_count
+            FROM material_rows WHERE (?6 IS NULL OR group_id=?6)
+            ORDER BY created_at,id LIMIT ?7 OFFSET ?8
+        )"
+    };
+    let mut statement=conn.prepare_cached(&format!("{cte}{page_rows} SELECT instance_id,instance_name,owner_id,owner_kind,owner_title,workflow_ref,json_object('id',json_extract(execution,'$.id'),'step',json_extract(execution,'$.step'),'path',json_extract(execution,'$.path'),'status',json_extract(execution,'$.status'),'round',json_extract(execution,'$.round'),'plan_revision_id',json_extract(execution,'$.plan_revision_id'),'turn_id',json_extract(execution,'$.turn_id'),'session_id',json_extract(execution,'$.session_id'),'historical',json(CASE historical WHEN 0 THEN 'false' ELSE 'true' END),'display_verified',json_extract(execution,'$.display_verified')),id,created_at,port,delivery_name,format,step,stage,delivery_ref,total,outcome,input_manifest_ref,group_id,group_size,selected_position,group_count FROM page_rows ORDER BY created_at,id")).map_err(storage)?;
+    let rows=statement.query_map(params![owner,project,output,execution,search,if directory {target}else{group},if output.is_some(){1}else{limit},offset],|r|{
         let _decode = performance::Span::new("workflow.row_decode");
         let e:Value=serde_json::from_str(&r.get::<_,String>(6)?).map_err(|e|rusqlite::Error::FromSqlConversionFailure(6,rusqlite::types::Type::Text,Box::new(e)))?;
         observe_display_source(&e);
@@ -713,29 +772,31 @@ fn materials(
         };
         let step = parse(12)?;
         let stage = parse(13)?;
-        Ok((r.get::<_,u64>(15)?,json!({"instance_id":r.get::<_,String>(0)?,"workflow_name":r.get::<_,String>(1)?,"owner_id":r.get::<_,String>(2)?,"owner_kind":r.get::<_,String>(3)?,"owner_title":r.get::<_,String>(4)?,"workflow_ref":r.get::<_,String>(5)?,"execution_id":e["id"],"turn_id":e["turn_id"],"session_id":e["session_id"],"historical":e["historical"],"status":e["status"],"round":e["round"],"path":e["path"],"step":e["step"],"step_name":step["name"].as_str().or_else(||e["step"].as_str()),"stage_name":stage["name"],"plan_revision_id":e["plan_revision_id"],"id":r.get::<_,String>(7)?,"created_at":r.get::<_,u64>(8)?,"port":r.get::<_,String>(9)?,"delivery_ref":r.get::<_,String>(14)?,"delivery_name":r.get::<_,String>(10)?,"format":r.get::<_,Option<String>>(11)?,"outcome":parse(16)?,"input_manifest_ref":r.get::<_,Option<String>>(17)?})))
+        Ok((r.get::<_,u64>(15)?,r.get::<_,u64>(21)?,json!({"instance_id":r.get::<_,String>(0)?,"workflow_name":r.get::<_,String>(1)?,"owner_id":r.get::<_,String>(2)?,"owner_kind":r.get::<_,String>(3)?,"owner_title":r.get::<_,String>(4)?,"workflow_ref":r.get::<_,String>(5)?,"execution_id":e["id"],"turn_id":e["turn_id"],"session_id":e["session_id"],"historical":e["historical"],"status":e["status"],"round":e["round"],"path":e["path"],"step":e["step"],"step_name":step["name"].as_str().or_else(||e["step"].as_str()),"stage_name":stage["name"],"plan_revision_id":e["plan_revision_id"],"id":r.get::<_,String>(7)?,"created_at":r.get::<_,u64>(8)?,"port":r.get::<_,String>(9)?,"delivery_ref":r.get::<_,String>(14)?,"delivery_name":r.get::<_,String>(10)?,"format":r.get::<_,Option<String>>(11)?,"outcome":parse(16)?,"input_manifest_ref":r.get::<_,Option<String>>(17)?,"group_id":r.get::<_,String>(18)?,"group_size":r.get::<_,u64>(19)?,"selected_position":r.get::<_,Option<u64>>(20)?})))
     }).map_err(storage)?.collect::<rusqlite::Result<Vec<_>>>().map_err(storage)?;
-    let total = match rows.first() {
-        Some((total, _)) => *total,
-        None if offset == 0 => 0,
+    let (total, group_count) = match rows.first() {
+        Some((total, group_count, _)) => (*total, *group_count),
+        None if offset == 0 => (0, 0),
         None => conn
             .query_row(
-                &format!("{cte} SELECT count(*) FROM material_rows"),
-                params![owner, project, output, execution, search],
-                |r| r.get(0),
+                &format!("{cte} SELECT count(*),count(DISTINCT group_id) FROM material_rows WHERE (?6 IS NULL OR group_id=?6)"),
+                params![owner, project, output, execution, search, group],
+                |r| Ok((r.get(0)?, r.get(1)?)),
             )
             .map_err(storage)?,
     };
     drop(sql_span);
     let mut rows = rows
         .into_iter()
-        .map(|(_, v)| source_views::restore(&catalog.state, &v))
+        .map(|(_, _, v)| source_views::restore(&catalog.state, &v))
         .collect::<Result<Vec<_>>>()?;
     for row in &mut rows {
-        if matches!(
-            row["delivery_name"].as_str(),
-            Some("Test Report" | "Regression Test Receipt" | "Review Report")
-        ) {
+        if (!directory || row["group_size"] == 1)
+            && matches!(
+                row["delivery_name"].as_str(),
+                Some("Test Report" | "Regression Test Receipt" | "Review Report")
+            )
+        {
             row["outcome"] = execution_outcome(
                 conn,
                 project,
@@ -749,19 +810,10 @@ fn materials(
         else {
             continue;
         };
-        if output.is_some() || row["delivery_name"] == "Review Report" {
-            let mut sources = conn.prepare_cached(
-                "SELECT json_extract(t.value,'$.input'),o.id,coalesce(d.name,json_extract(o.data,'$.delivery_ref'))
-                 FROM governance_records m JOIN json_each(m.data,'$.targets') t
-                 JOIN governance_records o ON o.id=json_extract(t.value,'$.origin_ref') AND o.owner_project=m.owner_project
-                 LEFT JOIN source_definitions d ON d.reference=json_extract(o.data,'$.delivery_ref') AND d.type='delivery_type'
-                 WHERE m.id=?1 AND m.definition_id=?2 AND m.type='workflow_input_manifest' AND m.owner_project=?3
-                     AND o.type IN ('workflow_output','typed_material') ORDER BY t.key LIMIT 40",
-            ).map_err(storage)?;
-            let upstream = sources.query_map(params![manifest,row["execution_id"].as_str(),project],|source| {
-                Ok(json!({"port":source.get::<_,String>(0)?,"id":source.get::<_,String>(1)?,"name":source.get::<_,Option<String>>(2)?}))
-            }).map_err(storage)?.collect::<rusqlite::Result<Vec<_>>>().map_err(storage)?;
-            row["input_materials"] = json!(upstream);
+        if (output.is_some() || row["delivery_name"] == "Review Report")
+            && let Some(execution) = row["execution_id"].as_str()
+        {
+            row["input_materials"] = json!(input_materials(conn, project, execution, &manifest)?);
         }
     }
     if let Some(id) = output {
@@ -816,6 +868,9 @@ fn materials(
         }
         metadata["delivery_ref"] = json!(reference);
         return Ok(json!({"record":metadata,"output":output.data,"definitions":definitions}));
+    }
+    if directory {
+        return Ok(json!({"groups":rows,"total":total,"group_count":group_count}));
     }
     Ok(json!({"records":rows,"total":total,"offset":offset,"limit":limit}))
 }
@@ -966,19 +1021,32 @@ fn contexts(
             SELECT e.instance_id,e.instance_name,e.owner_title,e.execution,e.historical,b.definition_id
             FROM context_entries e CROSS JOIN governance_records b INDEXED BY idx_configured_session_execution ON json_extract(b.data,'$.execution_id')=e.execution_id
             WHERE b.type='configured_session' AND b.owner_project=?2
-        ), scoped_sessions AS MATERIALIZED (
-            SELECT e.instance_id,e.instance_name,e.owner_title,e.execution,e.historical,'step' AS kind,
-                s.id AS session_id,s.owner_id,s.snapshot_id,s.agent,s.runtime_binding
-            FROM step_sessions e JOIN sessions s ON s.id=e.session_id AND s.project_id=?2 AND s.scope IS NOT NULL
-            UNION ALL
-            SELECT root.id,root.name,o.title,json_object('id',c.id),0,
-                'controller',s.id,s.owner_id,s.snapshot_id,s.agent,s.runtime_binding
-            FROM governance_records c JOIN sessions s ON s.id=json_extract(c.data,'$.session_id') AND s.project_id=?2
+        ), scoped_controllers AS MATERIALIZED (
+            SELECT c.id,root.id AS instance_id,root.name AS instance_name,o.title AS owner_title,
+                json_extract(c.data,'$.session_id') AS current_session
+            FROM governance_records c
             JOIN governance_records root ON root.id=json_extract(c.data,'$.root_instance_id')
             JOIN owners o ON o.id=json_extract(root.data,'$.owner_id')
             WHERE c.type='workflow_controller' AND c.owner_project=?2
                 AND root.id IN (SELECT id FROM selected)
                 AND (?3 IS NULL OR root.id=?3) AND (?10 IS NULL OR ?10='controller')
+        ), controller_sessions AS (
+            SELECT c.id,c.instance_id,c.instance_name,c.owner_title,c.current_session AS session_id,0 AS historical
+            FROM scoped_controllers c WHERE c.current_session IS NOT NULL
+            UNION
+            SELECT c.id,c.instance_id,c.instance_name,c.owner_title,link.definition_id,
+                link.definition_id IS NOT c.current_session
+            FROM scoped_controllers c
+            JOIN governance_records link ON json_extract(link.data,'$.controller_id')=c.id
+            WHERE link.type='controller_session' AND link.owner_project=?2
+        ), scoped_sessions AS MATERIALIZED (
+            SELECT e.instance_id,e.instance_name,e.owner_title,e.execution,e.historical,'step' AS kind,
+                s.id AS session_id,s.owner_id,s.snapshot_id,s.agent,s.runtime_binding
+            FROM step_sessions e JOIN sessions s ON s.id=e.session_id AND s.project_id=?2 AND s.scope IS NOT NULL
+            UNION ALL
+            SELECT c.instance_id,c.instance_name,c.owner_title,json_object('id',c.id),c.historical,
+                'controller',s.id,s.owner_id,s.snapshot_id,s.agent,s.runtime_binding
+            FROM controller_sessions c JOIN sessions s ON s.id=c.session_id AND s.project_id=?2 AND s.scope IS NOT NULL
         )"
     );
     if let Some(snapshot) = optional(p, "snapshot_id") {
@@ -1007,7 +1075,7 @@ fn contexts(
         let _decode = performance::Span::new("workflow.row_decode");
         let e:Value=serde_json::from_str(&r.get::<_,String>(3)?).map_err(|e|rusqlite::Error::FromSqlConversionFailure(3,rusqlite::types::Type::Text,Box::new(e)))?;
         let kind:String=r.get(4)?;let turn:String=r.get(10)?;let latest:bool=r.get(15)?;
-        Ok((r.get::<_,String>(8)?,r.get::<_,Option<String>>(9)?,json!({"kind":kind,"instance_id":r.get::<_,String>(0)?,"instance_name":r.get::<_,String>(1)?,"owner_title":r.get::<_,String>(2)?,"execution_id":e["id"],"step":e["step"],"node_id":e["node_id"],"plan_revision_id":e["plan_revision_id"],"round":e["round"].as_u64().unwrap_or(0),"session_id":r.get::<_,String>(5)?,"owner_id":r.get::<_,String>(6)?,"snapshot_id":r.get::<_,Option<String>>(7)?,"turn_id":turn,"status":r.get::<_,String>(11)?,"started":r.get::<_,Option<u64>>(12)?,"task_available":r.get::<_,bool>(13)?,"archived":r.get::<_,bool>(14)?,"historical":if kind=="controller"{!latest}else{r.get::<_,bool>(16)? || e["turn_id"]!=turn},"finished":r.get::<_,Option<u64>>(17)?}),r.get::<_,Option<String>>(18)?))
+        Ok((r.get::<_,String>(8)?,r.get::<_,Option<String>>(9)?,json!({"kind":kind,"instance_id":r.get::<_,String>(0)?,"instance_name":r.get::<_,String>(1)?,"owner_title":r.get::<_,String>(2)?,"execution_id":e["id"],"step":e["step"],"node_id":e["node_id"],"plan_revision_id":e["plan_revision_id"],"round":e["round"].as_u64().unwrap_or(0),"session_id":r.get::<_,String>(5)?,"owner_id":r.get::<_,String>(6)?,"snapshot_id":r.get::<_,Option<String>>(7)?,"turn_id":turn,"status":r.get::<_,String>(11)?,"started":r.get::<_,Option<u64>>(12)?,"task_available":r.get::<_,bool>(13)?,"archived":r.get::<_,bool>(14)?,"historical":if kind=="controller"{r.get::<_,bool>(16)? || !latest}else{r.get::<_,bool>(16)? || e["turn_id"]!=turn},"finished":r.get::<_,Option<u64>>(17)?}),r.get::<_,Option<String>>(18)?))
     }).map_err(storage)?.collect::<rusqlite::Result<Vec<_>>>().map_err(storage)?;
     drop(sql_span);
     let more = rows.len() > limit;

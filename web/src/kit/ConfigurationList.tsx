@@ -72,6 +72,18 @@ export function ConfigurationList({
       }}
     >
       <div className="configuration-list-header">
+        <div className="configuration-list-search">
+          <Search aria-hidden="true" />
+          <input
+            type="search"
+            value={query}
+            placeholder={filterPlaceholder}
+            aria-label={displayText(filterLabel)}
+            autoComplete="off"
+            spellCheck={false}
+            onChange={(event) => setQuery(event.target.value)}
+          />
+        </div>
         {newAction && (
           <ActionButton
             type="button"
@@ -86,18 +98,6 @@ export function ConfigurationList({
           </ActionButton>
         )}
         {actions}
-        <div className="configuration-list-search">
-          <Search aria-hidden="true" />
-          <input
-            type="search"
-            value={query}
-            placeholder={filterPlaceholder}
-            aria-label={displayText(filterLabel)}
-            autoComplete="off"
-            spellCheck={false}
-            onChange={(event) => setQuery(event.target.value)}
-          />
-        </div>
       </div>
       {visible.map((row) => (
         <ActionButton

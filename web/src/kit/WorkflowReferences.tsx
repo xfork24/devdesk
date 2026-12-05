@@ -1,6 +1,5 @@
-import { displayText } from "../sdk/display-text";
 import { type Row } from "../sdk/rpc-types";
-import { DiscussionLink, ReadingLink } from "./reading";
+import { DiscussionLink, ReadingLink, WorkflowMaterialLink } from "./reading";
 import { materialTitle } from "./workflow-material";
 
 export function WorkflowReferences({
@@ -38,33 +37,29 @@ export function WorkflowReferences({
             查看流程步骤
           </ReadingLink>
         )}
-        {stepExecution &&
-          current !== "context" &&
-          (source.context_available ?? source.status !== "queued") && (
-            <ReadingLink
-              detail="context"
+        {current !== "documents" &&
+          (source.input_materials || []).map((input: Row) => (
+            <WorkflowMaterialLink
+              key={input.port}
+              direction="input"
+              name={materialTitle(input.name, undefined, input.port)}
               {...{ projectId, ownerId }}
-              target={target}
-            >
-              查看执行者上下文
-            </ReadingLink>
-          )}
+              target={{ output_id: input.id }}
+            />
+          ))}
         {current !== "documents" &&
           outputs.map((output) => (
-            <ReadingLink
+            <WorkflowMaterialLink
               key={output.id}
-              detail="documents"
+              direction="output"
+              name={materialTitle(
+                output.name || source.output_names?.[output.id],
+                source.step_name || source.step,
+                output.port,
+              )}
               {...{ projectId, ownerId }}
               target={{ ...target, output_id: output.id }}
-            >
-              {displayText(
-                materialTitle(
-                  output.name || source.output_names?.[output.id],
-                  source.step_name || source.step,
-                  output.port,
-                ),
-              )}
-            </ReadingLink>
+            />
           ))}
         {!compact &&
           stepExecution &&

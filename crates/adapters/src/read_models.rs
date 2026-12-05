@@ -32,7 +32,7 @@ pub(super) fn workflow_reason(
     let result = if let Some(execution) = execution {
         conn.query_row(
             "SELECT s.step_revision,json_extract(step.value,'$.reason'),
-                json_extract(r.data,'$.error.message'),r.revision
+                coalesce(json_extract(r.data,'$.retry_error.message'),json_extract(r.data,'$.error.message')),r.revision
              FROM governance_records i
              JOIN workflow_display_steps s ON s.instance_id=i.id AND s.execution_id=?3
              JOIN json_each(i.data,'$.steps') step ON json_extract(step.value,'$.id')=?3

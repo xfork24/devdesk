@@ -72,6 +72,44 @@ pub(super) fn deleted(root: &Path, agent: Option<&str>) -> Result<DeletedExperie
     Ok(deleted)
 }
 
+fn entity_display(conn: &rusqlite::Connection, project: &str, owner: &str) -> Result<Value> {
+    let mut query = conn
+        .prepare_cached(
+            "SELECT json_extract(data,'$.payload') FROM governance_records
+             WHERE id=?1 AND type='domain_entity' AND owner_project=?2",
+        )
+        .map_err(storage)?;
+    let mut payload = |id: &str| -> Result<Option<Value>> {
+        query
+            .query_row([domain_entity_key(project, id).as_str(), project], |row| {
+                row.get::<_, String>(0)
+            })
+            .optional()
+            .map_err(storage)?
+            .map(|raw| serde_json::from_str(&raw).map_err(storage))
+            .transpose()
+    };
+    let Some(entity) = payload(owner)? else {
+        return Ok(Value::Null);
+    };
+    let title = entity["data"]["title"].as_str();
+    let identity = entity["type_ref"]
+        .as_str()
+        .and_then(|reference| reference.rsplit_once(':'))
+        .map(|(identity, _)| identity);
+    if identity == Some("software-development.feature") {
+        return Ok(json!({"name":title,"feature_id":owner}));
+    }
+    if identity == Some("software-development.task")
+        && let Some(feature) = entity["relations"]["feature"][0].as_str()
+        && let Some(parent) = payload(feature)?
+        && let Some(name) = parent["data"]["title"].as_str()
+    {
+        return Ok(json!({"name":name,"feature_id":feature,"task_id":owner}));
+    }
+    Ok(json!({"name":title}))
+}
+
 pub(super) fn entries(
     root: &Path,
     project: Option<&str>,
@@ -117,6 +155,7 @@ pub(super) fn entries(
     };
     state.refresh_configuration_views()?;
     let mut memo = Default::default();
+    let mut work_names = std::collections::BTreeMap::new();
     for row in &mut rows {
         *row = source_views::restore_with(&state, row, &mut memo)?;
     }
@@ -182,6 +221,23 @@ pub(super) fn entries(
         }
         if !enrich {
             continue;
+        }
+        // The current display name is separate from the sealed experience and
+        // its grouping key (a conversation can have several turns per Feature).
+        let owner = &row["work_owner"];
+        if owner["kind"] == "entity"
+            && owner["project"].as_str() == project
+            && let (Some(project), Some(id)) = (project, owner["id"].as_str())
+        {
+            let display = match work_names.entry(id.to_owned()) {
+                std::collections::btree_map::Entry::Occupied(value) => value.into_mut(),
+                std::collections::btree_map::Entry::Vacant(entry) => {
+                    entry.insert(entity_display(&conn, project, id)?)
+                }
+            };
+            row["work_name"] = display["name"].clone();
+            row["source_feature_id"] = display["feature_id"].clone();
+            row["source_task_id"] = display["task_id"].clone();
         }
         let session = row["session_id"].as_str().unwrap_or("");
         let source:Option<String>=conn.query_row("SELECT data FROM governance_records WHERE type='configured_session' AND definition_id=?1 ORDER BY rowid LIMIT 1",[session],|r|r.get(0)).optional().map_err(storage)?;

@@ -194,7 +194,7 @@ export const handlers = {
 
 领域工具在 Agent 调用路径上是单独的一类，不能落进既有两类的任何一类。它进入冻结锁的工具集合，按 `qualified_name` 匹配；调用走平台只读准入，需要工作流执行归属或 controller 授权；由领域处理器执行，并受第 7 节的沙箱限制。原生工具通道和宿主工具桥使用冻结的工具定义与调用名称。
 
-工作流以 `operation_evidence` 声明门禁。以下示例来自[订单接纳工作流](../../plugins/ecommerce-outbound/catalog/workflows/ecommerce-outbound.workflow-order-placement-v1.json)。
+工作流以 `operation_evidence` 声明门禁。以下示例来自[订单接纳工作流](../../plugins/ecommerce-outbound/catalog/workflows/ecommerce-outbound.workflow-order-placement-v2.json)。
 
 ```json
 "operation_evidence": {

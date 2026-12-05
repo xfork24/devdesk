@@ -75,6 +75,77 @@ fn legacy_chunked_workspace_refusal(original: &Value, error: &Error) -> bool {
 }
 
 impl WorkflowCommit<'_> {
+    pub(crate) fn preserve_interrupted_workspace(
+        &mut self,
+        resources: &crate::workflow_resources::WorkflowResources,
+        session: &Session,
+        turn: &str,
+    ) -> Result<Id> {
+        let (checkpoint, reads) = self
+            .engine
+            .workspace_turn_checkpoint(session, turn)?
+            .ok_or_else(|| {
+                err(
+                    "workspace_recovery_required",
+                    "找不到原执行的工作区，已保留现场",
+                )
+            })?;
+        let authority = &checkpoint.data["authority"];
+        let execution = &resources.execution;
+        require(
+            authority["execution_id"] == execution.id
+                && authority["session_id"] == session.id
+                && authority["plan_revision_id"] == execution.plan_revision_id
+                && authority["node_id"] == execution.node_id
+                && authority["input_digest"] == execution.input_digest
+                && authority["contract_digest"] == execution.contract_digest
+                && checkpoint_within_scope(&checkpoint.data),
+            "原工作区已离开冻结版本或授权范围，已保留现场",
+        )?;
+        let view: FrozenCode = serde_json::from_value(checkpoint.data["view"].clone())
+            .map_err(|error| err("storage", error.to_string()))?;
+        self.witness(reads.versions().iter().cloned())?;
+        self.require_interrupted_workspace_state(&view, &checkpoint.data["state"])?;
+        if reads.require(&ResourceKey::new("governance", &checkpoint.id))? == 0 {
+            self.insert_record(&checkpoint)?;
+        }
+        Ok(checkpoint.id)
+    }
+
+    pub(crate) fn require_interrupted_workspace_state(
+        &mut self,
+        view: &FrozenCode,
+        expected: &Value,
+    ) -> Result<()> {
+        let writers = one(
+            self.engine.store.as_ref(),
+            "conversation_writers",
+            &view.context.project,
+        )?;
+        self.witness([version(&writers)])?;
+        require(
+            writers
+                .value
+                .as_ref()
+                .and_then(Value::as_array)
+                .is_some_and(|writers| {
+                    writers
+                        .iter()
+                        .all(|writer| writer["worktree"] != view.context.source.worktree)
+                }),
+            "原工作区仍有执行者，已保留现场",
+        )?;
+        require(
+            self.engine
+                .git
+                .working_state(&view.context, &view.revision)?
+                .as_ref()
+                == Some(expected),
+            "原工作区在停止后发生变化，已保留现场",
+        )?;
+        Ok(())
+    }
+
     pub(crate) fn prepare_output_repair_successor(
         &mut self,
         resources: &crate::workflow_resources::WorkflowResources,

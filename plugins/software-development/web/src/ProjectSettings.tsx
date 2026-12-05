@@ -37,7 +37,6 @@ export function ProjectSettings({
   register,
   refresh,
   bootstrap,
-  domainDefaults = false,
 }: {
   request: Request;
   project?: Row;
@@ -50,7 +49,6 @@ export function ProjectSettings({
   }) => Promise<Row>;
   refresh: () => Promise<unknown>;
   bootstrap?: Row;
-  domainDefaults?: boolean;
 }) {
   const request = useReadRequest(parentRequest);
   const {
@@ -366,11 +364,9 @@ export function ProjectSettings({
             </p>
           </div>
         </div>
-        {defaults && (!configuration || (domainDefaults && project)) && (
+        {defaults && !configuration && (
           <div className="notice">
-            <strong>
-              {configuration ? "可恢复领域默认配置" : "默认配置已准备好"}
-            </strong>
+            <strong>默认配置已准备好</strong>
             <p>
               可按默认 Standard、角色和 Agent 初始化草稿，保存后应用到当前项目。
             </p>
@@ -399,13 +395,13 @@ export function ProjectSettings({
                   });
                 }}
               >
-                {configuration ? "恢复领域默认配置" : "采用默认配置"}
+                采用默认配置
               </ActionButton>
             )}
           </div>
         )}
         {project && (
-          <p>
+          <p className="sd-project-status">
             仓库：{displayText(health?.repository_ready ? "已接入" : "待接入")}{" "}
             · 项目配置：
             {displayText(
@@ -671,8 +667,10 @@ export function ProjectSettings({
                     : "未配置，回归步骤直接通过")}
               </p>
               <p className="muted">
-                优先读取仓库测试入口；未配置回归测试时直接通过，独立 Red/Green
-                测试照常执行。 测试镜像由运行环境自动绑定。
+                优先读取仓库中的 <code>.devdesk/tests.json</code>{" "}
+                或标准测试入口。 Node.js 项目也可声明 <code>package.json</code>{" "}
+                的 <code>scripts.test</code>。独立 Red/Green
+                测试单独配置，测试镜像由运行环境自动绑定。
               </p>
               {usingDetectedTests && testDiscovery?.files?.length > 0 && (
                 <p className="muted">

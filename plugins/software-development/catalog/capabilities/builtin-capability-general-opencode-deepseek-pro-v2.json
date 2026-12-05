@@ -1,0 +1,20 @@
+{
+  "type": "capability",
+  "identity": "software-development.capability-general-opencode-deepseek-pro",
+  "revision": 2,
+  "name": "General Engineering Capability · OpenCode · DeepSeek Pro",
+  "scope": "global",
+  "harness_ref": "builtin-harness-opencode-managed:2",
+  "model_ref": "builtin-model-deepseek-pro:1",
+  "skills": [
+    "software-development.skill-engineering-context:4",
+    "software-development.skill-software-delivery:1"
+  ],
+  "tools": [
+    "builtin-tool-opencode-native:2"
+  ],
+  "data": {},
+  "spec_refs": [
+    "software-development.spec-platform-evidence:2"
+  ]
+}

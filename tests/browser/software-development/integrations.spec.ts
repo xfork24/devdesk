@@ -172,6 +172,20 @@ test("HTTP 接入发布动作、绑定确切授权与历史修订，原入口只
   );
   expect(published.data).not.toHaveProperty("output_schema");
   const binding = page.getByRole("region", { name: "接入绑定管理" });
+  const bindingSearch = binding.getByRole("searchbox", { name: "搜索列表" });
+  const newBinding = binding.getByRole("button", {
+    name: "新建接入绑定",
+    exact: true,
+  });
+  await expect(bindingSearch).toBeVisible();
+  await expect(newBinding).toBeVisible();
+  const [searchBox, createBox] = await Promise.all([
+    bindingSearch.boundingBox(),
+    newBinding.boundingBox(),
+  ]);
+  expect(searchBox!.y + searchBox!.height).toBeLessThanOrEqual(
+    createBox!.y + 1,
+  );
   await binding.getByLabel("绑定名称", { exact: true }).fill("Account " + name);
   await binding
     .getByLabel("绑定允许的确切工具修订", { exact: true })

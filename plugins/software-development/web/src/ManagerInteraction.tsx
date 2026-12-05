@@ -5,10 +5,11 @@ import { useState } from "react";
 
 import { ManagerDisclosure } from "./ManagerDisclosure";
 import { MarkdownPreview } from "@devdesk/web-kit";
-import { ReadingLink } from "@devdesk/web-kit";
+import { ReadingLink, WorkflowMaterialLink } from "@devdesk/web-kit";
 
 type Props = {
   interaction: Row;
+  stepOutputs?: Record<string, string>;
   basis?: string;
   projectId: string;
   ownerId: string;
@@ -27,6 +28,7 @@ function ManagerMarkdown({ text }: { text: string }) {
 
 export function ManagerInteraction({
   interaction: latestInteraction,
+  stepOutputs,
   basis,
   projectId,
   ownerId,
@@ -41,6 +43,7 @@ export function ManagerInteraction({
   const [reason, setReason] = useState("");
   const [original, setOriginal] = useState<{
     interaction: Row;
+    stepOutputs?: Props["stepOutputs"];
     decide: Props["onDecide"];
     basis?: string;
   }>();
@@ -50,6 +53,10 @@ export function ManagerInteraction({
   const interaction = settled
     ? latestInteraction
     : original?.interaction || latestInteraction;
+  const outputIds = Object.values(
+    (settled ? stepOutputs : original ? original.stepOutputs : stepOutputs) ??
+      {},
+  );
   const onDecide = original?.decide || latestDecide;
   const status =
     !settled && original && original.basis !== basis ? "stale" : latestStatus;
@@ -57,6 +64,7 @@ export function ManagerInteraction({
     if (!original)
       setOriginal({
         interaction: structuredClone(latestInteraction),
+        stepOutputs,
         decide: latestDecide,
         basis,
       });
@@ -168,20 +176,25 @@ export function ManagerInteraction({
             <ul>
               {(interaction.materials as Row[]).map((reference, index) => (
                 <li key={reference.output_id || index}>
-                  <ReadingLink
-                    detail="documents"
-                    projectId={projectId}
-                    ownerId={reference.owner_id || ownerId}
-                    target={{
-                      instance_id: reference.instance_id,
-                      execution_id: reference.execution_id,
-                      output_id: reference.output_id,
-                    }}
-                  >
-                    {displayText(
-                      materialTitle(reference.label, reference.step_name),
-                    )}
-                  </ReadingLink>
+                  {reference.output_id ? (
+                    <WorkflowMaterialLink
+                      direction={
+                        outputIds.includes(reference.output_id)
+                          ? "output"
+                          : "input"
+                      }
+                      name={materialTitle(reference.label, reference.step_name)}
+                      projectId={projectId}
+                      ownerId={reference.owner_id || ownerId}
+                      target={{
+                        instance_id: reference.instance_id,
+                        execution_id: reference.execution_id,
+                        output_id: reference.output_id,
+                      }}
+                    />
+                  ) : (
+                    <strong>{displayText(reference.label)}</strong>
+                  )}
                   <p>{displayText(reference.purpose)}</p>
                   <p>
                     {reference.session_id && (
@@ -249,17 +262,21 @@ export function ManagerInteraction({
               <ul>
                 {(interaction.evidence as Row[]).map((reference, index) => (
                   <li key={reference.execution_id + ":" + index}>
-                    <strong>
-                      {displayText(
-                        reference.output_id
-                          ? materialTitle(reference.label, reference.step_name)
-                          : reference.label,
-                      )}
-                    </strong>
+                    {!reference.output_id && (
+                      <strong>{displayText(reference.label)}</strong>
+                    )}
                     <p>{displayText(reference.purpose)}</p>
                     {reference.output_id && (
-                      <ReadingLink
-                        detail="documents"
+                      <WorkflowMaterialLink
+                        direction={
+                          outputIds.includes(reference.output_id)
+                            ? "output"
+                            : "input"
+                        }
+                        name={materialTitle(
+                          reference.label,
+                          reference.step_name,
+                        )}
                         projectId={projectId}
                         ownerId={reference.owner_id || ownerId}
                         target={{
@@ -267,13 +284,7 @@ export function ManagerInteraction({
                           execution_id: reference.execution_id,
                           output_id: reference.output_id,
                         }}
-                      >
-                        查看
-                        {displayText(
-                          materialTitle(reference.label, reference.step_name),
-                        )}
-                        原件
-                      </ReadingLink>
+                      />
                     )}{" "}
                     {reference.session_id && (
                       <ReadingLink

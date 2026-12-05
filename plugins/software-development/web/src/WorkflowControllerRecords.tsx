@@ -1,5 +1,10 @@
 import { type Row, displayText } from "@devdesk/web-sdk";
-import { DiscussionLink, RawJsonLink, ReadingLink } from "@devdesk/web-kit";
+import {
+  DiscussionLink,
+  RawJsonLink,
+  ReadingLink,
+  WorkflowMaterialLink,
+} from "@devdesk/web-kit";
 import { useEffect, useRef } from "react";
 import { readingTime } from "./workflow-record-data";
 import { ExecutionGroup } from "./WorkflowExecutionDirectory";
@@ -202,11 +207,13 @@ export function WorkflowControllerRecord({
   projectId,
   ownerId,
   stepNames,
+  materialNames,
 }: {
   row: Row;
   projectId: string;
   ownerId: string;
   stepNames: Map<string, string>;
+  materialNames: Map<string, string>;
 }) {
   const anchor = useRef<HTMLElement>(null);
   const turnId = row.turn_id;
@@ -261,14 +268,13 @@ export function WorkflowControllerRecord({
                     </ReadingLink>
                   )}
                   {event.output_id && (
-                    <ReadingLink
-                      detail="documents"
+                    <WorkflowMaterialLink
+                      direction="input"
+                      name={materialNames.get(event.output_id) || "触发材料"}
                       projectId={projectId}
                       ownerId={ownerId}
                       target={{ output_id: event.output_id }}
-                    >
-                      查看触发材料
-                    </ReadingLink>
+                    />
                   )}
                   {(event.confirmation_ref || event.decision_ref) && (
                     <RawJsonLink

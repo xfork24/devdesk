@@ -463,9 +463,9 @@ test("各原生工具组显示真实 Capability 和项目 Workflow 引用", asyn
       role_agent_bindings: {
         ...defaults.role_agent_bindings,
         "software-development.role-team-manager:2":
-          "software-development.agent-team-manager-mcode-minimax-m3:4",
+          "software-development.agent-team-manager-mcode-minimax-m3:5",
         "software-development.role-reviewer:2":
-          "software-development.agent-reviewer-pi-glm-5-3-flash:3",
+          "software-development.agent-reviewer-pi-glm-5-3-flash:4",
       },
     },
   });
@@ -566,7 +566,7 @@ test("基础组件、Capability 与 Agent 通过精确引用组合，跨 tab 保
   const capName = "Browser capability " + crypto.randomUUID().slice(0, 5);
   await page
     .getByLabel("Spec 精确版本", { exact: true })
-    .selectOption("software-development.spec-stage-prd:5");
+    .selectOption("software-development.spec-stage-prd:6");
   await page.getByLabel("名称", { exact: true }).fill(capName);
   await page
     .getByRole("button", { name: "创建 Capability", exact: true })
@@ -580,7 +580,7 @@ test("基础组件、Capability 与 Agent 通过精确引用组合，跨 tab 保
   });
   const cap = catalog.records.find((r: any) => r.name === capName);
   expect(cap).toBeTruthy();
-  expect(cap.spec_refs).toEqual(["software-development.spec-stage-prd:5"]);
+  expect(cap.spec_refs).toEqual(["software-development.spec-stage-prd:6"]);
   expect(cap.role_refs).toEqual(["software-development.role-analyst:2"]);
   expect(cap.data).toEqual({});
   const mismatched = await page.request.post("/rpc", {
@@ -653,9 +653,7 @@ test("Workflow 通用步骤保存发布并恢复草稿，执行确认绑定确�
   const name = "业务确认 " + crypto.randomUUID().slice(0, 6);
   await editor.getByLabel("流程名称", { exact: true }).fill(name);
   const orchestrator = editor.getByLabel("编排角色", { exact: true });
-  await orchestrator.selectOption(
-    "software-development.role-team-manager:2",
-  );
+  await orchestrator.selectOption("software-development.role-team-manager:2");
   await expect(
     orchestrator.locator("option[value]:not([value=''])"),
   ).toHaveText([/Team Manager/]);
@@ -753,7 +751,7 @@ test("Workflow 通用步骤保存发布并恢复草稿，执行确认绑定确�
     exact: true,
   });
   await execution
-    .getByRole("button", { name: "接纳结果", exact: true })
+    .getByRole("button", { name: "接纳此版本", exact: true })
     .click();
   await execution
     .getByRole("button", { name: "完成流程", exact: true })

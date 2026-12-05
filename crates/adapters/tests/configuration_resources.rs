@@ -448,6 +448,109 @@ fn delivery_reuses_the_same_pinned_spec_for_producers_and_consumers() {
 }
 
 #[test]
+fn prd_review_requires_a_located_verification_coverage_result() {
+    let dir = tempfile::tempdir().unwrap();
+    let e = engine(dir.path());
+    let defaults = e.configuration_defaults(None).unwrap();
+    let preview = e.query(
+        "query.workflow_task_preview",
+        &json!({
+            "id": defaults["workflow_ref"],
+            "step": "requirements_review",
+            "preview_agent_ref": defaults["role_agent_bindings"]["software-development.role-reviewer:2"]
+        }),
+        4,
+    ).unwrap();
+    let task = &preview["task"];
+    let expected: Vec<ContentCheckDefinition> =
+        serde_json::from_value(task["outputs"]["result"]["required_checks"].clone()).unwrap();
+    let coverage = "check-verification-coverage";
+    assert!(
+        expected
+            .iter()
+            .any(|check| check.key == coverage && check.evidence_required)
+    );
+    assert!(
+        task["task_instructions"]
+            .as_str()
+            .unwrap()
+            .contains("冻结 user_request")
+    );
+
+    let location = json!({
+        "source_ref": "frozen-prd", "value_digest": configuration_hash(&json!("AC-7")),
+        "locator": {"type":"lines","start":1,"end":1}
+    });
+    let mut checks = expected.iter().filter(|check| check.key != coverage).map(|check|
+        json!({"key":check.key,"passed":true,"evidence":"PRD check passed","locations":[location]})
+    ).collect::<Vec<_>>();
+    let report = |approved, checks| -> ContentCheckReport {
+        serde_json::from_value(
+            json!({"approve":approved,"summary":"Independent PRD review","checks":checks}),
+        )
+        .unwrap()
+    };
+    assert!(report(true, checks.clone()).validate(&expected).is_err());
+    checks.push(json!({"key":coverage,"passed":false,
+        "evidence":"AC-7 omits the Task candidate and the Feature source"}));
+    assert!(report(false, checks.clone()).validate(&expected).is_err());
+    let check = checks.last_mut().unwrap();
+    check["locations"] = json!([location]);
+    assert!(report(true, checks.clone()).validate(&expected).is_err());
+    assert!(report(false, checks).validate(&expected).is_ok());
+}
+
+#[test]
+fn review_requires_a_located_regression_environment_check_for_design_and_task_plan() {
+    let dir = tempfile::tempdir().unwrap();
+    let e = engine(dir.path());
+    let defaults = e.configuration_defaults(None).unwrap();
+    let location = json!({
+        "source_ref":"frozen-workspace",
+        "value_digest":configuration_hash(&json!("require(process.env.JSDOM_MODULE)")),
+        "locator":{"type":"lines","start":1,"end":1}
+    });
+    let readiness = "check-regression-environment-readiness";
+    for step in ["design_review", "plan_review"] {
+        let preview = e.query(
+            "query.workflow_task_preview",
+            &json!({
+                "id":defaults["workflow_ref"],
+                "step":step,
+                "preview_agent_ref":defaults["role_agent_bindings"]["software-development.role-reviewer:2"]
+            }),
+            4,
+        ).unwrap();
+        let expected: Vec<ContentCheckDefinition> =
+            serde_json::from_value(preview["task"]["outputs"]["result"]["required_checks"].clone())
+                .unwrap();
+        assert!(
+            expected
+                .iter()
+                .any(|check| check.key == readiness && check.evidence_required),
+            "{step}"
+        );
+        let mut checks = expected.iter().filter(|check| check.key != readiness).map(|check|
+            json!({"key":check.key,"passed":true,"evidence":"Frozen document checked","locations":[location]})
+        ).collect::<Vec<_>>();
+        let report = |approved, checks| -> ContentCheckReport {
+            serde_json::from_value(json!({
+                "approve":approved,"summary":"Independent review","checks":checks
+            }))
+            .unwrap()
+        };
+        assert!(report(true, checks.clone()).validate(&expected).is_err());
+        checks.push(json!({
+            "key":readiness,"passed":false,
+            "evidence":"A required regression file imports jsdom from an unprovisioned host cache",
+            "locations":[location]
+        }));
+        assert!(report(true, checks.clone()).validate(&expected).is_err());
+        assert!(report(false, checks).validate(&expected).is_ok());
+    }
+}
+
+#[test]
 fn detailed_delivery_catalog_has_content_standards_and_real_diff_ports() {
     let dir = tempfile::tempdir().unwrap();
     let e = engine(dir.path());
@@ -686,7 +789,7 @@ fn dsh_stacks_publish_recommended_models_and_manager_tool_parity() {
             if role == "reviewer" {
                 for skill in [
                     "software-development.skill-code-review:2",
-                    "software-development.skill-independent-review:4",
+                    "software-development.skill-independent-review:5",
                 ] {
                     assert!(
                         composition.skills.iter().any(|id| id == skill),
@@ -714,7 +817,7 @@ fn dsh_stacks_publish_recommended_models_and_manager_tool_parity() {
             "builtin-model-glm-5-3:1"
         };
         let default = state
-            .configuration(&format!("software-development.capability-{vendor}-dsh:5"))
+            .configuration(&format!("software-development.capability-{vendor}-dsh:6"))
             .unwrap();
         assert_eq!(default.refs["model_ref"], json!(model_id));
     }
@@ -849,14 +952,14 @@ fn factory_matrix_binds_every_worker_and_root_manager_to_the_exact_model() {
                 "tester",
             ] {
                 let role = format!("software-development.role-{role_slug}:2");
-                let base = if driver == "dsh" { 3 } else { 2 };
-                let revision = match role_slug {
-                    "architect" | "team-manager" => base + 2,
-                    _ => base + 1,
-                };
-                let agent =
-                    format!("software-development.agent-{role_slug}-{driver}-{model}:{revision}");
-                let composition = state.resolve_agent(&agent).unwrap();
+                let identity = format!("software-development.agent-{role_slug}-{driver}-{model}");
+                let agent = state
+                    .governance
+                    .iter()
+                    .filter(|agent| agent.r#type == "agent" && agent.definition_id == identity)
+                    .max_by_key(|agent| agent.version)
+                    .unwrap_or_else(|| panic!("missing factory agent {identity}"));
+                let composition = state.resolve_agent(&agent.id).unwrap();
                 assert_eq!(composition.model_ref, format!("builtin-model-{model}:1"));
                 assert_eq!(
                     state.configuration(&composition.harness_ref).unwrap().data["provider"],
@@ -867,7 +970,7 @@ fn factory_matrix_binds_every_worker_and_root_manager_to_the_exact_model() {
                         .tools
                         .contains(&format!("builtin-tool-{driver}-native:2"))
                 );
-                bindings.insert(role, json!(agent));
+                bindings.insert(role, json!(agent.id));
             }
             let selected = command(
                 &engine,
@@ -884,6 +987,94 @@ fn factory_matrix_binds_every_worker_and_root_manager_to_the_exact_model() {
             .unwrap_or_else(|error| panic!("{driver}/{model}: {error}"));
             assert_eq!(selected["data"]["role_agent_bindings"], json!(bindings));
         }
+    }
+}
+
+#[test]
+fn product_manager_matches_the_team_manager_harness_and_model_matrix() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = project_engine(dir.path());
+    let project = command(
+        &engine,
+        "project.create",
+        None,
+        json!({"title":"Product Manager matrix"}),
+    )
+    .unwrap();
+    let project_id = project["id"].as_str().unwrap();
+    let defaults = engine.configuration_defaults(Some(project_id)).unwrap();
+    let state = engine.store.snapshot().unwrap();
+    let product_role = "software-development.role-product-project-manager:1";
+    let team_role = defaults["orchestrator_role_ref"].as_str().unwrap();
+    let pairs_for = |role: &str| {
+        state
+            .governance
+            .iter()
+            .filter(|entry| entry.r#type == "agent" && entry.refs["role_ref"] == role)
+            .map(|entry| {
+                let agent = state.resolve_agent(&entry.id).unwrap();
+                (
+                    (agent.harness_ref, agent.model_ref),
+                    (entry.id.clone(), agent.tools),
+                )
+            })
+            .collect::<std::collections::BTreeMap<_, _>>()
+    };
+    let team = pairs_for(team_role);
+    let product = pairs_for(product_role);
+    assert_eq!(product.len(), 23);
+    assert!(product.keys().eq(team.keys()));
+    let default_pair = (
+        "builtin-harness-pi-managed:2".to_owned(),
+        "builtin-model-glm-5-3-flash:1".to_owned(),
+    );
+    assert_eq!(
+        defaults["role_agent_bindings"][product_role],
+        product[&default_pair].0
+    );
+    let pi = state.resolve_agent(&product[&default_pair].0).unwrap();
+    assert_eq!(
+        pi.skills,
+        [
+            "software-development.skill-engineering-context:4",
+            "software-development.skill-deliverable-validation:1"
+        ]
+    );
+    assert_eq!(
+        pi.spec_refs,
+        ["software-development.spec-product-acceptance-opinion:1"]
+    );
+    for ((harness, model), (agent, tools)) in product {
+        let provider = state.configuration(&harness).unwrap().data["provider"]
+            .as_str()
+            .unwrap();
+        assert_eq!(tools, [format!("builtin-tool-{provider}-native:2")]);
+        let composition = state.resolve_agent(&agent).unwrap();
+        assert_eq!(composition.skills, pi.skills);
+        assert_eq!(composition.spec_refs, pi.spec_refs);
+        let capability = state
+            .configuration(composition.capability_ref.as_deref().unwrap())
+            .unwrap();
+        assert_eq!(capability.refs["role_refs"], json!([product_role]));
+        let mut bindings = defaults["role_agent_bindings"].clone();
+        bindings[product_role] = json!(agent);
+        let configured = command(
+            &engine,
+            "project.configuration.update",
+            Some(project_id),
+            json!({
+                "standard_ref":defaults["standard_ref"], "role_agent_bindings":bindings,
+                "harness_permission_ref":defaults["harness_permission_ref"],
+                "sandbox_permission_ref":defaults["sandbox_permission_ref"],
+                "orchestration":{"mode":"agent"},
+            }),
+        )
+        .unwrap_or_else(|error| panic!("{harness}/{model}: {error}"));
+        assert_eq!(configured["data"]["role_agent_bindings"], bindings);
+        assert_eq!(
+            configured["data"]["role_agent_bindings"][team_role],
+            defaults["role_agent_bindings"][team_role]
+        );
     }
 }
 
@@ -907,7 +1098,7 @@ fn only_team_manager_roles_can_be_selected_for_project_orchestration() {
         json!({
             "workflow_ref": defaults["workflow_ref"],
             "role_agent_bindings": defaults["role_agent_bindings"],
-            "orchestrator_role_ref": "software-development.role-analyst:2",
+            "orchestrator_role_ref": "software-development.role-product-project-manager:1",
         }),
     )
     .unwrap_err();
@@ -1089,9 +1280,9 @@ fn dsh_agents_can_be_bound_to_the_factory_manager_and_worker_roles() {
     let defaults = e.configuration_defaults(Some(project_id)).unwrap();
     let mut bindings = defaults["role_agent_bindings"].clone();
     bindings["software-development.role-team-manager:2"] =
-        json!("software-development.agent-glm-team-manager:17");
+        json!("software-development.agent-glm-team-manager:18");
     bindings["software-development.role-analyst:2"] =
-        json!("software-development.agent-glm-analyst:10");
+        json!("software-development.agent-glm-analyst:11");
     let saved = command(
         &e,
         "project.configuration.update",
@@ -1145,7 +1336,7 @@ fn dsh_workers_compile_custom_workflows_without_platform_tool_grants() {
     let mut bindings =
         e.configuration_defaults(Some(project_id)).unwrap()["role_agent_bindings"].clone();
     bindings["software-development.role-analyst:2"] =
-        json!("software-development.agent-glm-analyst:10");
+        json!("software-development.agent-glm-analyst:11");
     let saved = command(
         &e,
         "project.configuration.update",
@@ -1159,7 +1350,7 @@ fn dsh_workers_compile_custom_workflows_without_platform_tool_grants() {
     .unwrap();
     assert_eq!(
         saved["data"]["role_agent_bindings"]["software-development.role-analyst:2"],
-        json!("software-development.agent-glm-analyst:10")
+        json!("software-development.agent-glm-analyst:11")
     );
 }
 

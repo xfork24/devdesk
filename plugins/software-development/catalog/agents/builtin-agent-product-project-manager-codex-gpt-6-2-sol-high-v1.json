@@ -1,0 +1,10 @@
+{
+  "type": "agent",
+  "identity": "software-development.agent-product-project-manager-codex-gpt-6-2-sol-high",
+  "revision": 1,
+  "name": "Project Manager · Codex · GPT-6.2 Sol High",
+  "scope": "global",
+  "capability_ref": "software-development.capability-product-project-manager-codex-gpt-6-2-sol-high:1",
+  "role_ref": "software-development.role-product-project-manager:1",
+  "data": {}
+}

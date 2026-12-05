@@ -20,7 +20,6 @@ type HistoryItem = {
   created_at: number;
   signed_decision_id?: string;
   material_count?: number;
-  material_labels: string[];
 };
 
 type HistoryPage = {
@@ -64,6 +63,7 @@ function DecisionDetail({
   if (!decision) return <p role="status">正在读取原决定…</p>;
   return (
     <ManagerInteraction
+      stepOutputs={decision.data.request.arguments.outputs}
       interaction={{
         ...(decision.data.request.interaction || {}),
         signed_reason: decision.signed_reason,
@@ -146,11 +146,6 @@ function History({ request, projectId, rootId, ownerId, revision }: Scope) {
                 ? ` · ${item.material_count} 项材料`
                 : ""}
             </span>
-            {item.material_labels?.filter(Boolean).length > 0 && (
-              <p>
-                {displayText(item.material_labels.filter(Boolean).join("、"))}
-              </p>
-            )}
             {item.id === selected && (
               <DecisionDetail
                 id={item.id}

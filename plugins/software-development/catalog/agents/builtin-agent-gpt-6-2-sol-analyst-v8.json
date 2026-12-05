@@ -1,0 +1,10 @@
+{
+  "type": "agent",
+  "identity": "software-development.agent-gpt-6-2-sol-analyst",
+  "revision": 8,
+  "name": "Requirements Analyst · Codex · GPT-6.2 Sol High",
+  "scope": "global",
+  "role_ref": "software-development.role-analyst:2",
+  "capability_ref": "software-development.capability-analyst-gpt-6-2-sol-codex:6",
+  "data": {}
+}

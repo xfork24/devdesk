@@ -21,7 +21,7 @@
 
 Host 通过这些服务展示进度和错误。读安装列表与主动安装是不同操作；读取不应自动下载、登录或替换运行资源。Pi 准备会登记所选 Harness 修订的物化回执。断网启动探针用 `get_state` 核对 RPC 会话身份，无需模型凭据。
 
-OpenCode 的配方按目标架构下载并校验固定版本的 Linux 归档。mcode 配方固定 npm 工具链和包版本，仅允许清单中的安装脚本。两个驱动在登记安装前用无模型凭据的 ACP v1 探针核对协议。ZCode 配方固定官方源码提交与归档 SHA-256，由受管 Docker 构建调用 CLI 构建脚本，镜像完成后通过内置协议桥的断网探针。构建超时需核对原准备记录，再使用相同配方重试。 [ZCode 配方](../../../kernel/core/harnesses/builtin-harness-zcode-managed-v2.json) · [配方编译](../../../crates/domain/src/execution_recipe.rs) · [CLI 构建](../../../scripts/release/build-zcode-cli.sh)
+OpenCode 的配方按目标架构下载并校验固定版本的 Linux 归档。mcode 配方固定 npm 工具链和包版本，仅允许清单中的安装脚本。两个驱动在登记安装前用无模型凭据的 ACP v1 探针核对协议。ZCode 配方固定官方源码提交与归档 SHA-256，由受管 Docker 构建调用 CLI 构建脚本，镜像完成后通过内置协议桥的断网探针。构建超时需核对原准备记录，再使用相同配方重试。 [ZCode 配方](../../../kernel/core/harnesses/builtin-harness-zcode-managed-v3.json) · [配方编译](../../../crates/domain/src/execution_recipe.rs) · [CLI 构建](../../../scripts/release/build-zcode-cli.sh)
 
 DSH 在受限 Profile 下通过宿主准备的包装器执行，即使配置允许网络，也继续落实文件及运行状态目录的边界。固定测试执行器可核验它认识的历史权限合同，继续以原冻结权限运行测试。使用旧权限资产的 Harness 会话则要按兼容性检查恢复或建立后继绑定。 [权限实现](../../../crates/adapters/src/permission_profiles.rs) · [DSH 包装器](../../../permissions/backends/dsh/bwrap-runner.sh)
 

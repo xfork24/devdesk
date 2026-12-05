@@ -8,7 +8,7 @@ import {
   LazyDetails,
   RawJsonLink,
   ReadableValue,
-  ReadingLink,
+  WorkflowMaterialLink,
 } from "./reading";
 import { materialTitle } from "./workflow-material";
 
@@ -165,6 +165,7 @@ export function ConversationContent({
   sessionId,
   ownerId = "",
   featureId,
+  inputMaterialNames = {},
   outputs = [],
 }: {
   event: Row;
@@ -172,6 +173,7 @@ export function ConversationContent({
   sessionId: string;
   ownerId?: string;
   featureId?: string;
+  inputMaterialNames?: Record<string, string>;
   outputs?: Row[];
 }) {
   const tool = event.kind === "tool";
@@ -215,14 +217,16 @@ export function ConversationContent({
       }}
     />
   );
-  const inputLinks = new Map<string, string>();
-  for (const [port, source] of Object.entries(message?.inputSources || {})) {
+  const inputLinks = new Map<string, { name: string; owner: string }>();
+  for (const source of Object.values(message?.inputSources || {})) {
     const id = source?.source_output_id || source?.binding?.material_ref;
     if (id)
-      inputLinks.set(
-        id,
-        materialTitle(undefined, source.binding?.source?.step, port),
-      );
+      inputLinks.set(id, {
+        name: inputMaterialNames[id] || "材料",
+        owner: source.source_output_id
+          ? featureId || ownerId || projectId || ""
+          : projectId || "",
+      });
   }
   return (
     <article
@@ -249,18 +253,16 @@ export function ConversationContent({
             )}
             {projectId && inputLinks.size > 0 && (
               <nav className="experience-material-links" aria-label="输入材料">
-                <strong>输入材料</strong>
                 <ul>
-                  {[...inputLinks].map(([id, name]) => (
+                  {[...inputLinks].map(([id, { name, owner }]) => (
                     <li key={id}>
-                      <ReadingLink
-                        detail="documents"
+                      <WorkflowMaterialLink
+                        direction="input"
+                        name={name}
                         projectId={projectId}
-                        ownerId={projectId}
-                        target={{ feature_id: projectId, output_id: id }}
-                      >
-                        {name}
-                      </ReadingLink>
+                        ownerId={owner}
+                        target={{ feature_id: owner, output_id: id }}
+                      />
                     </li>
                   ))}
                 </ul>
@@ -272,21 +274,20 @@ export function ConversationContent({
                 <ul>
                   {outputs.map((output) => (
                     <li key={output.id}>
-                      <ReadingLink
-                        detail="documents"
+                      <WorkflowMaterialLink
+                        direction="output"
+                        name={materialTitle(
+                          output.name || output.delivery_name,
+                          output.step_name,
+                          output.port,
+                        )}
                         projectId={projectId}
                         ownerId={ownerId}
                         target={{
                           feature_id: featureId || ownerId,
                           output_id: output.id,
                         }}
-                      >
-                        {materialTitle(
-                          output.name || output.delivery_name,
-                          output.step_name,
-                          output.port,
-                        )}
-                      </ReadingLink>
+                      />
                     </li>
                   ))}
                 </ul>

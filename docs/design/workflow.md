@@ -17,7 +17,7 @@
 
 经理页的审批材料使用原交付定义的名称，并标明实际产出步骤、轮次和本次审批用途。材料、上下文和执行记录链接指向对应产物的原始执行。
 
-工作流步骤、材料目录、输入上下文和执行记录也以冻结交付名称标识产物。步骤的内部端口名可在配置和原始 JSON 中核对。
+工作流步骤、材料目录、输入上下文和执行记录也以冻结交付名称标识产物。材料目录只折叠同一流程实例、同一生成步骤下的同类产物，展开后按创建时间查看各份材料和历史记录。回归回执的标题标明 Task 或 Feature 的源分支或合入候选。输入搜索词会自动筛选目录，精确材料链接仍可打开对应产物。步骤的内部端口名可在配置和原始 JSON 中核对。
 
 ## 谁在推进流程
 
@@ -120,4 +120,4 @@ Agent 驱动中，Agent 声称需要人工输入时，经理先读取原执行�
 
 收到 `needs_manager` 后，经理还可以将经过核对的技术处理方案补充到原执行会话。原工作区检查点、权限和轮次预算继续生效。普通业务澄清仍使用真实人工回复或确切的平台材料转交。
 
-实现入口：[工作流代码](../crates/devdesk-core/workflow-execution.md)、[当前 Feature 定义](../../plugins/software-development/catalog/workflows/builtin-workflow-feature-development-v8.json)。
+实现入口：[工作流代码](../crates/devdesk-core/workflow-execution.md)、[当前 Feature 定义](../../plugins/software-development/catalog/workflows/builtin-workflow-feature-development-v15.json)。

@@ -191,10 +191,50 @@ impl CliGit {
         } else {
             (None, None)
         };
+        let (saved, retried_execution) = if let Some(saved) = saved {
+            (Some(saved), None)
+        } else {
+            let execution = authority["execution_id"].as_str().unwrap_or("");
+            let retry = conn.query_row(
+                "SELECT w.data,h.definition_id FROM governance_records handoff
+                 JOIN governance_records w ON w.id=json_extract(handoff.data,'$.checkpoint_id')
+                 JOIN governance_records h ON h.definition_id=json_extract(handoff.data,'$.previous_execution_id')
+                   AND h.type='workflow_execution_history' AND h.immutable=1
+                   AND json_extract(h.data,'$.failure.code')='agent_interrupted_retryable'
+                   AND json_extract(h.data,'$.failure.source_ref')=w.id
+                 JOIN turns t ON t.id=json_extract(w.data,'$.turn_id') AND t.session_id=w.definition_id
+                   AND t.status IN ('cancelled','failed')
+                 WHERE handoff.id='workflow-retry-workspace:'||?1 AND handoff.definition_id=?1
+                   AND handoff.type='workflow_retry_workspace' AND handoff.immutable=1
+                   AND w.type='workspace_continuation_checkpoint' AND w.immutable=1
+                   AND w.owner_project=?2 AND h.owner_project=?2 AND handoff.owner_project=?2",
+                rusqlite::params![execution, c.project], |r| Ok((r.get::<_,String>(0)?, r.get::<_,String>(1)?)),
+            ).optional().map_err(storage)?;
+            retry.map_or((None, None), |(saved, old)| (Some(saved), Some(old)))
+        };
         let Some(saved) = saved else {
             return Ok(false);
         };
         let mut checkpoint: Value = serde_json::from_str(&saved).map_err(storage)?;
+        if let Some(previous) = retried_execution {
+            if checkpoint["authority"]["execution_id"] != previous
+                || checkpoint["authority"]["session_id"] != checkpoint["session_id"]
+            {
+                return Ok(false);
+            }
+            checkpoint["authority"]["execution_id"] = authority["execution_id"].clone();
+            checkpoint["authority"]["session_id"] = json!(session);
+            let Some(executions) = checkpoint["authority"]["executions"].as_array_mut() else {
+                return Ok(false);
+            };
+            let Some(execution) = executions
+                .first_mut()
+                .filter(|execution| **execution == previous)
+            else {
+                return Ok(false);
+            };
+            *execution = authority["execution_id"].clone();
+        }
         if let Some(previous) = copied_from {
             if checkpoint["session_id"] != previous
                 || checkpoint["authority"]["session_id"] != previous

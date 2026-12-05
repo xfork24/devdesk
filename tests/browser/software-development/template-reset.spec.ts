@@ -197,7 +197,7 @@ test("操作后关闭弹窗，失败可重新打开并读取最新预览", async
   await rpc(page, appUrl, "delivery_type.create", {
     command_id: crypto.randomUUID(),
     payload: {
-      spec_refs: ["software-development.spec-stage-prd:5"],
+      spec_refs: ["software-development.spec-stage-prd:6"],
       name: "Concurrent delivery",
       data: { format: "markdown", body: "concurrent" },
     },
@@ -299,7 +299,7 @@ test("重置超时后按原命令核对已经提交的回执", async ({ page, ap
   await rpc(page, appUrl, "delivery_type.create", {
     command_id: crypto.randomUUID(),
     payload: {
-      spec_refs: ["software-development.spec-stage-prd:5"],
+      spec_refs: ["software-development.spec-stage-prd:6"],
       name: "Reset timeout fixture",
       data: { format: "markdown", body: "will be reset" },
     },

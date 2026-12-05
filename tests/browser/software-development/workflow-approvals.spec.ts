@@ -245,6 +245,7 @@ for (const nested of [false, true]) {
         await rootManager.getByText("审批历史", { exact: true }).click();
         const records = rootManager.getByRole("list", { name: "已处理的决定" });
         await expect(records).toContainText("已确认");
+        await expect(records.locator(":scope > li > p")).toHaveCount(0);
         expect(
           managerRequests.some((params) => params.view === "history"),
         ).toBe(true);

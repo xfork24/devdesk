@@ -456,7 +456,24 @@ export function WorkflowManager({
     );
     return true;
   }
-  const visibleRows = rows;
+  function createWorkflow() {
+    capture();
+    routeSelected.current = true;
+    choice.current?.abort();
+    clearWorkflowLocation();
+    setDraft({
+      selected: "",
+      revision: 1,
+      name: "",
+      scope: project ? "project" : "global",
+      editing: true,
+      node: "workflow",
+      document: emptyDocument(),
+      expandedStages: [],
+    });
+    setShowEditor(true);
+    setValidation(undefined);
+  }
   return (
     <section
       ref={editorRef}
@@ -468,36 +485,23 @@ export function WorkflowManager({
           <h2>工作流程</h2>
           <p>通过步骤任务、技能、材料与完成要求定义工作。</p>
         </div>
-        <ActionButton
-          type="button"
-          onClick={() => {
-            capture();
-            routeSelected.current = true;
-            choice.current?.abort();
-            clearWorkflowLocation();
-            setDraft({
-              selected: "",
-              revision: 1,
-              name: "",
-              scope: project ? "project" : "global",
-              editing: true,
-              node: "workflow",
-              document: emptyDocument(),
-              expandedStages: [],
-            });
-            setShowEditor(true);
-            setValidation(undefined);
-          }}
-        >
-          新建流程
-        </ActionButton>
+        {showEditor && (
+          <ActionButton type="button" onClick={createWorkflow}>
+            新建流程
+          </ActionButton>
+        )}
       </div>
       {!showEditor ? (
         <ConfigurationList
-          records={latest(visibleRows)}
+          records={latest(rows)}
           selectedId={draft.selected}
           ready={records.length > 0}
           autoSelectFirst={false}
+          newAction={{
+            label: "新建流程",
+            onClick: createWorkflow,
+            selected: false,
+          }}
           onSelect={(row) => {
             capture();
             routeSelected.current = true;

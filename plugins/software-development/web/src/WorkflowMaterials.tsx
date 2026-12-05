@@ -10,11 +10,17 @@ import { useReading, navigateReading, executionUrl } from "@devdesk/web-kit";
 import { WorkflowReferences } from "@devdesk/web-kit";
 import {
   materialTitle,
-  ReadingLink,
-  workflowMaterialTitle,
+  WorkflowMaterialLink,
   workflowReceiptSummary,
 } from "@devdesk/web-kit";
 import { readingTime } from "./workflow-record-data";
+import {
+  materialDirectoryTitle,
+  materialWorkflow,
+} from "./workflow-material-data";
+
+const DIRECTORY_PAGE_SIZE = 40;
+const MATERIAL_PAGE_SIZE = 20;
 
 function MaterialReader({
   projectId,
@@ -56,9 +62,7 @@ function MaterialReader({
       ) : (
         state.value && (
           <>
-            <h3>
-              {displayText(workflowMaterialTitle(state.value.record, ownerId))}
-            </h3>
+            <h3>{displayText(materialDirectoryTitle(state.value.record))}</h3>
             <p className="muted">
               {displayText(state.value.record.owner_title)} ·{" "}
               {displayText(state.value.record.step_name)} · 第{" "}
@@ -85,17 +89,20 @@ function MaterialReader({
               )}
             {state.value.record.input_materials?.length > 0 && (
               <details>
-                <summary>本次使用的材料</summary>
+                <summary>输入材料</summary>
                 <ul>
                   {state.value.record.input_materials.map((source: Row) => (
                     <li key={source.port}>
-                      <ReadingLink
-                        detail="documents"
+                      <WorkflowMaterialLink
+                        direction="input"
+                        name={materialTitle(
+                          source.name,
+                          undefined,
+                          source.port,
+                        )}
                         {...{ projectId, ownerId }}
                         target={{ output_id: source.id }}
-                      >
-                        {displayText(source.name || source.port)}
-                      </ReadingLink>
+                      />
                     </li>
                   ))}
                 </ul>
@@ -127,6 +134,125 @@ function MaterialReader({
     </article>
   );
 }
+
+function MaterialEntry({
+  item,
+  selected,
+  select,
+}: {
+  item: Row;
+  selected: string;
+  select: (id: string) => void;
+}) {
+  const subtitle = [
+    item.created_at && readingTime(item.created_at),
+    workflowReceiptSummary(item.outcome),
+    item.historical && "历史产物",
+    materialWorkflow(item) === "Task" && item.owner_title,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  return (
+    <button
+      className="sd-reading-entry"
+      aria-current={selected === item.id}
+      onClick={() => select(item.id)}
+    >
+      {displayText(materialDirectoryTitle(item))}
+      {subtitle && <small>{displayText(subtitle)}</small>}
+    </button>
+  );
+}
+
+function Pager({
+  page,
+  pages,
+  change,
+}: {
+  page: number;
+  pages: number;
+  change: (page: number) => void;
+}) {
+  if (pages < 2 && !page) return null;
+  return (
+    <div className="pager">
+      <ActionButton disabled={!page} onClick={() => change(page - 1)}>
+        上一页
+      </ActionButton>
+      <span>第 {page + 1} 页</span>
+      <ActionButton
+        disabled={page + 1 >= pages}
+        onClick={() => change(page + 1)}
+      >
+        下一页
+      </ActionButton>
+    </div>
+  );
+}
+
+function MaterialGroup({
+  group,
+  scope,
+  request,
+  open,
+  changeOpen,
+  selected,
+  select,
+}: {
+  group: Row;
+  scope: Row;
+  request: Request;
+  open: boolean;
+  changeOpen: (open: boolean) => void;
+  selected: string;
+  select: (id: string) => void;
+}) {
+  const [memberPage, setMemberPage] = useState<number>();
+  const page =
+    memberPage ??
+    Math.floor(((group.selected_position || 1) - 1) / MATERIAL_PAGE_SIZE);
+  const state = useReading(
+    request,
+    "query.workflow_materials",
+    {
+      ...scope,
+      group_id: group.group_id,
+      offset: page * MATERIAL_PAGE_SIZE,
+      limit: MATERIAL_PAGE_SIZE,
+    },
+    open,
+  );
+  return (
+    <details
+      className="sd-material-group"
+      open={open}
+      onToggle={(event) => {
+        const next = event.currentTarget.open;
+        if (next !== open) changeOpen(next);
+      }}
+    >
+      <summary>
+        {displayText(materialDirectoryTitle(group, true))}{" "}
+        <span>{group.group_size} 份</span>
+        {materialWorkflow(group) === "Task" && (
+          <small>{displayText(group.owner_title)}</small>
+        )}
+      </summary>
+      <div className="sd-material-group-entries">
+        <ReadState {...state} />
+        {(state.value?.records || []).map((item: Row) => (
+          <MaterialEntry key={item.id} {...{ item, selected, select }} />
+        ))}
+        <Pager
+          page={page}
+          pages={Math.ceil(group.group_size / MATERIAL_PAGE_SIZE)}
+          change={setMemberPage}
+        />
+      </div>
+    </details>
+  );
+}
+
 export function WorkflowMaterials({
   projectId,
   ownerId,
@@ -140,38 +266,42 @@ export function WorkflowMaterials({
   target?: Row;
   documents?: Row[];
 }) {
-  const [draft, setDraft] = useState(""),
-    [search, setSearch] = useState(""),
-    [page, setPage] = useState(0);
-  const state = useReading(request, "query.workflow_materials", {
+  const [search, setSearch] = useState(""),
+    [page, setPage] = useState(0),
+    [groupOpen, setGroupOpen] = useState<Record<string, boolean>>({});
+  const scope = {
     project_id: projectId,
     owner_id: ownerId,
-    search,
+    search: search.trim(),
     execution_id: target.execution_id || undefined,
-    offset: page * 20,
-    limit: 20,
+  };
+  const state = useReading(request, "query.workflow_materials", {
+    ...scope,
+    view: "directory",
+    selected_output_id: target.output_id || undefined,
+    offset: page * DIRECTORY_PAGE_SIZE,
+    limit: DIRECTORY_PAGE_SIZE,
   });
   useEffect(() => {
     setPage(0);
     setSearch("");
-    setDraft("");
-  }, [target.execution_id]);
-  const records: Row[] = state.value?.records || [];
-  const manualDocuments: Row[] = state.value?.documents || documents;
+    setGroupOpen({});
+  }, [projectId, ownerId, target.execution_id]);
+  const groups: Row[] = state.value?.groups || [];
+  const manualDocuments = documents.filter((doc) =>
+    String(doc.title || "")
+      .toLowerCase()
+      .includes(scope.search.toLowerCase()),
+  );
   const selected =
-    target.output_id || records[0]?.id || manualDocuments[0]?.id || "";
-  const manual = manualDocuments.find((d) => d.id === selected);
-  const groups = new Map<string, Row[]>();
-  for (const item of records) {
-    const key = item.delivery_ref;
-    groups.set(key, [...(groups.get(key) || []), item]);
-  }
+    target.output_id || groups[0]?.id || manualDocuments[0]?.id || "";
+  const manual = documents.find((d) => d.id === selected);
   useEffect(() => {
-    if (selected)
+    if (target.output_id)
       document
-        .getElementById(`material-${selected}`)
+        .getElementById(`material-${target.output_id}`)
         ?.scrollIntoView({ block: "nearest" });
-  }, [selected]);
+  }, [target.output_id]);
   function select(id: string) {
     navigateReading(
       executionUrl("documents", projectId, ownerId, {
@@ -207,26 +337,21 @@ export function WorkflowMaterials({
           </a>
         </p>
       )}
-      <form
-        className="sd-material-search"
-        onSubmit={(e) => {
-          e.preventDefault();
-          setSearch(draft.trim());
-          setPage(0);
-        }}
-      >
+      <div className="sd-material-search">
         <label>
           搜索工作流产物
           <input
-            value={draft}
+            type="search"
+            value={search}
             maxLength={200}
-            onChange={(e) => setDraft(e.target.value)}
+            onChange={(e) => {
+              setSearch(e.currentTarget.value);
+              setPage(0);
+              setGroupOpen({});
+            }}
           />
         </label>
-        <ActionButton type="submit" disabled={state.loading}>
-          搜索产物
-        </ActionButton>
-      </form>
+      </div>
       <div className="sd-reading-layout">
         <nav className="sd-reading-directory" aria-label="材料目录">
           <ReadState {...state} />
@@ -235,82 +360,64 @@ export function WorkflowMaterials({
               共 {displayText(state.value.total)} 项工作流产物
             </p>
           )}
-          {[...groups].map(([key, items]) => (
-            <section key={key}>
-              <h4>
-                {displayText(
-                  materialTitle(items[0].delivery_name, items[0].step_name),
-                )}
-              </h4>
-              {items
-                .sort(
-                  (a, b) =>
-                    (a.created_at ?? Number.MAX_SAFE_INTEGER) -
-                    (b.created_at ?? Number.MAX_SAFE_INTEGER),
-                )
-                .map((item) => (
-                  <div key={item.id}>
-                    <button
-                      className="sd-reading-entry"
-                      aria-current={selected === item.id}
-                      onClick={() => select(item.id)}
-                    >
-                      {displayText(workflowMaterialTitle(item, ownerId))}
-                      <small>
-                        {displayText(
-                          [
-                            item.created_at && readingTime(item.created_at),
-                            item.historical && "历史产物",
-                          ]
-                            .filter(Boolean)
-                            .join(" · "),
-                        )}
-                      </small>
-                    </button>
-                  </div>
-                ))}
-            </section>
-          ))}
-          {manualDocuments.length > 0 && (
-            <section>
-              <h4>手工材料修订</h4>
-              {manualDocuments.map((doc) => (
-                <button
-                  key={doc.id}
-                  className="sd-reading-entry"
-                  aria-current={selected === doc.id}
-                  onClick={() => select(doc.id)}
-                >
-                  {displayText(doc.title)}
-                  <small>修订 {displayText(doc.version)}</small>
-                </button>
-              ))}
-            </section>
+          {groups.map((group) =>
+            group.group_size === 1 ? (
+              <MaterialEntry
+                key={group.group_id}
+                item={group}
+                {...{ selected, select }}
+              />
+            ) : (
+              <MaterialGroup
+                key={group.group_id}
+                {...{ group, scope, request, selected, select }}
+                open={
+                  groupOpen[group.group_id] ??
+                  Boolean(group.selected_position || group.id === selected)
+                }
+                changeOpen={(open) =>
+                  setGroupOpen((old) => ({ ...old, [group.group_id]: open }))
+                }
+              />
+            ),
           )}
-          {state.value && !records.length && (
+          {manualDocuments.length > 0 && (
+            <details
+              className="sd-material-group"
+              open={manualDocuments.some((doc) => doc.id === selected)}
+            >
+              <summary>
+                手工材料修订 <span>{manualDocuments.length} 份</span>
+              </summary>
+              <div className="sd-material-group-entries">
+                {manualDocuments.map((doc) => (
+                  <button
+                    key={doc.id}
+                    className="sd-reading-entry"
+                    aria-current={selected === doc.id}
+                    onClick={() => select(doc.id)}
+                  >
+                    {displayText(doc.title)}
+                    <small>修订 {displayText(doc.version)}</small>
+                  </button>
+                ))}
+              </div>
+            </details>
+          )}
+          {state.value && !groups.length && !manualDocuments.length && (
             <p>
               {displayText(
                 search ? "没有匹配的工作流产物。" : "当前范围尚无产物。",
               )}
             </p>
           )}
-          {(state.value?.total || 0) > 20 && (
-            <div className="pager">
-              <ActionButton
-                disabled={!page}
-                onClick={() => setPage((p) => p - 1)}
-              >
-                上一页
-              </ActionButton>
-              <span>第 {page + 1} 页</span>
-              <ActionButton
-                disabled={(page + 1) * 20 >= state.value!.total}
-                onClick={() => setPage((p) => p + 1)}
-              >
-                下一页
-              </ActionButton>
-            </div>
-          )}
+          <Pager
+            page={page}
+            pages={Math.ceil(
+              (state.value?.group_count || 0) / DIRECTORY_PAGE_SIZE,
+            )}
+            change={setPage}
+          />
         </nav>
         {manual ? (
           <article className="reading-body" id={`material-${selected}`}>

@@ -3,35 +3,8 @@
   "references": {
     "builtin-tool-codex-native:2": [
       {
-        "reference": "ecommerce-outbound.capability-exception-handler:2",
+        "reference": "ecommerce-outbound.capability-exception-handler:3",
         "name": "异常处理能力",
-        "type": "capability",
-        "version": 2,
-        "scope": "global",
-        "path": "/tools/0",
-        "kind": "reference"
-      },
-      {
-        "reference": "ecommerce-outbound.capability-logistics-planner:2",
-        "name": "物流计划能力",
-        "type": "capability",
-        "version": 2,
-        "scope": "global",
-        "path": "/tools/0",
-        "kind": "reference"
-      },
-      {
-        "reference": "ecommerce-outbound.capability-order-reviewer:2",
-        "name": "订单审核能力",
-        "type": "capability",
-        "version": 2,
-        "scope": "global",
-        "path": "/tools/0",
-        "kind": "reference"
-      },
-      {
-        "reference": "ecommerce-outbound.capability-outbound-manager:3",
-        "name": "出库流程编排能力",
         "type": "capability",
         "version": 3,
         "scope": "global",
@@ -39,19 +12,46 @@
         "kind": "reference"
       },
       {
-        "reference": "ecommerce-outbound.capability-qc-inspector:2",
-        "name": "出库质检能力",
+        "reference": "ecommerce-outbound.capability-logistics-planner:3",
+        "name": "物流计划能力",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/tools/0",
         "kind": "reference"
       },
       {
-        "reference": "ecommerce-outbound.capability-warehouse-planner:2",
+        "reference": "ecommerce-outbound.capability-order-reviewer:3",
+        "name": "订单审核能力",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "ecommerce-outbound.capability-outbound-manager:4",
+        "name": "出库流程编排能力",
+        "type": "capability",
+        "version": 4,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "ecommerce-outbound.capability-qc-inspector:3",
+        "name": "出库质检能力",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "ecommerce-outbound.capability-warehouse-planner:3",
         "name": "库房计划能力",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/tools/0",
         "kind": "reference"
@@ -59,55 +59,55 @@
     ],
     "builtin-tool-spec-lint:2": [
       {
-        "reference": "ecommerce-outbound.capability-exception-handler:2",
+        "reference": "ecommerce-outbound.capability-exception-handler:3",
         "name": "异常处理能力",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/tools/2",
         "kind": "reference"
       },
       {
-        "reference": "ecommerce-outbound.capability-logistics-planner:2",
+        "reference": "ecommerce-outbound.capability-logistics-planner:3",
         "name": "物流计划能力",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/tools/2",
         "kind": "reference"
       },
       {
-        "reference": "ecommerce-outbound.capability-order-reviewer:2",
+        "reference": "ecommerce-outbound.capability-order-reviewer:3",
         "name": "订单审核能力",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/tools/2",
         "kind": "reference"
       },
       {
-        "reference": "ecommerce-outbound.capability-outbound-manager:3",
+        "reference": "ecommerce-outbound.capability-outbound-manager:4",
         "name": "出库流程编排能力",
         "type": "capability",
-        "version": 3,
+        "version": 4,
         "scope": "global",
         "path": "/tools/22",
         "kind": "reference"
       },
       {
-        "reference": "ecommerce-outbound.capability-qc-inspector:2",
+        "reference": "ecommerce-outbound.capability-qc-inspector:3",
         "name": "出库质检能力",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/tools/2",
         "kind": "reference"
       },
       {
-        "reference": "ecommerce-outbound.capability-warehouse-planner:2",
+        "reference": "ecommerce-outbound.capability-warehouse-planner:3",
         "name": "库房计划能力",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/tools/2",
         "kind": "reference"
@@ -115,10 +115,10 @@
     ],
     "builtin-tool-workflow-cancel:3": [
       {
-        "reference": "ecommerce-outbound.capability-outbound-manager:3",
+        "reference": "ecommerce-outbound.capability-outbound-manager:4",
         "name": "出库流程编排能力",
         "type": "capability",
-        "version": 3,
+        "version": 4,
         "scope": "global",
         "path": "/tools/15",
         "kind": "reference"
@@ -126,10 +126,10 @@
     ],
     "builtin-tool-workflow-complete:3": [
       {
-        "reference": "ecommerce-outbound.capability-outbound-manager:3",
+        "reference": "ecommerce-outbound.capability-outbound-manager:4",
         "name": "出库流程编排能力",
         "type": "capability",
-        "version": 3,
+        "version": 4,
         "scope": "global",
         "path": "/tools/17",
         "kind": "reference"
@@ -137,10 +137,10 @@
     ],
     "builtin-tool-workflow-controller-notify:2": [
       {
-        "reference": "ecommerce-outbound.capability-outbound-manager:3",
+        "reference": "ecommerce-outbound.capability-outbound-manager:4",
         "name": "出库流程编排能力",
         "type": "capability",
-        "version": 3,
+        "version": 4,
         "scope": "global",
         "path": "/tools/20",
         "kind": "reference"
@@ -148,10 +148,10 @@
     ],
     "builtin-tool-workflow-controller-wait:2": [
       {
-        "reference": "ecommerce-outbound.capability-outbound-manager:3",
+        "reference": "ecommerce-outbound.capability-outbound-manager:4",
         "name": "出库流程编排能力",
         "type": "capability",
-        "version": 3,
+        "version": 4,
         "scope": "global",
         "path": "/tools/19",
         "kind": "reference"
@@ -159,10 +159,10 @@
     ],
     "builtin-tool-workflow-decision-request:5": [
       {
-        "reference": "ecommerce-outbound.capability-outbound-manager:3",
+        "reference": "ecommerce-outbound.capability-outbound-manager:4",
         "name": "出库流程编排能力",
         "type": "capability",
-        "version": 3,
+        "version": 4,
         "scope": "global",
         "path": "/tools/16",
         "kind": "reference"
@@ -170,10 +170,10 @@
     ],
     "builtin-tool-workflow-events-read:2": [
       {
-        "reference": "ecommerce-outbound.capability-outbound-manager:3",
+        "reference": "ecommerce-outbound.capability-outbound-manager:4",
         "name": "出库流程编排能力",
         "type": "capability",
-        "version": 3,
+        "version": 4,
         "scope": "global",
         "path": "/tools/3",
         "kind": "reference"
@@ -181,10 +181,10 @@
     ],
     "builtin-tool-workflow-execution-inspect:2": [
       {
-        "reference": "ecommerce-outbound.capability-outbound-manager:3",
+        "reference": "ecommerce-outbound.capability-outbound-manager:4",
         "name": "出库流程编排能力",
         "type": "capability",
-        "version": 3,
+        "version": 4,
         "scope": "global",
         "path": "/tools/5",
         "kind": "reference"
@@ -192,10 +192,10 @@
     ],
     "builtin-tool-workflow-execution-reconcile:3": [
       {
-        "reference": "ecommerce-outbound.capability-outbound-manager:3",
+        "reference": "ecommerce-outbound.capability-outbound-manager:4",
         "name": "出库流程编排能力",
         "type": "capability",
-        "version": 3,
+        "version": 4,
         "scope": "global",
         "path": "/tools/6",
         "kind": "reference"
@@ -203,10 +203,10 @@
     ],
     "builtin-tool-workflow-execution-stop:3": [
       {
-        "reference": "ecommerce-outbound.capability-outbound-manager:3",
+        "reference": "ecommerce-outbound.capability-outbound-manager:4",
         "name": "出库流程编排能力",
         "type": "capability",
-        "version": 3,
+        "version": 4,
         "scope": "global",
         "path": "/tools/12",
         "kind": "reference"
@@ -214,10 +214,10 @@
     ],
     "builtin-tool-workflow-inspect:3": [
       {
-        "reference": "ecommerce-outbound.capability-outbound-manager:3",
+        "reference": "ecommerce-outbound.capability-outbound-manager:4",
         "name": "出库流程编排能力",
         "type": "capability",
-        "version": 3,
+        "version": 4,
         "scope": "global",
         "path": "/tools/2",
         "kind": "reference"
@@ -225,55 +225,55 @@
     ],
     "builtin-tool-workflow-outputs-read:3": [
       {
-        "reference": "ecommerce-outbound.capability-exception-handler:2",
+        "reference": "ecommerce-outbound.capability-exception-handler:3",
         "name": "异常处理能力",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/tools/1",
         "kind": "reference"
       },
       {
-        "reference": "ecommerce-outbound.capability-logistics-planner:2",
+        "reference": "ecommerce-outbound.capability-logistics-planner:3",
         "name": "物流计划能力",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/tools/1",
         "kind": "reference"
       },
       {
-        "reference": "ecommerce-outbound.capability-order-reviewer:2",
+        "reference": "ecommerce-outbound.capability-order-reviewer:3",
         "name": "订单审核能力",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/tools/1",
         "kind": "reference"
       },
       {
-        "reference": "ecommerce-outbound.capability-outbound-manager:3",
+        "reference": "ecommerce-outbound.capability-outbound-manager:4",
         "name": "出库流程编排能力",
         "type": "capability",
-        "version": 3,
+        "version": 4,
         "scope": "global",
         "path": "/tools/4",
         "kind": "reference"
       },
       {
-        "reference": "ecommerce-outbound.capability-qc-inspector:2",
+        "reference": "ecommerce-outbound.capability-qc-inspector:3",
         "name": "出库质检能力",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/tools/1",
         "kind": "reference"
       },
       {
-        "reference": "ecommerce-outbound.capability-warehouse-planner:2",
+        "reference": "ecommerce-outbound.capability-warehouse-planner:3",
         "name": "库房计划能力",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/tools/1",
         "kind": "reference"
@@ -281,10 +281,10 @@
     ],
     "builtin-tool-workflow-pause:3": [
       {
-        "reference": "ecommerce-outbound.capability-outbound-manager:3",
+        "reference": "ecommerce-outbound.capability-outbound-manager:4",
         "name": "出库流程编排能力",
         "type": "capability",
-        "version": 3,
+        "version": 4,
         "scope": "global",
         "path": "/tools/13",
         "kind": "reference"
@@ -292,10 +292,10 @@
     ],
     "builtin-tool-workflow-resume:3": [
       {
-        "reference": "ecommerce-outbound.capability-outbound-manager:3",
+        "reference": "ecommerce-outbound.capability-outbound-manager:4",
         "name": "出库流程编排能力",
         "type": "capability",
-        "version": 3,
+        "version": 4,
         "scope": "global",
         "path": "/tools/14",
         "kind": "reference"
@@ -303,10 +303,10 @@
     ],
     "builtin-tool-workflow-rework-preview:2": [
       {
-        "reference": "ecommerce-outbound.capability-outbound-manager:3",
+        "reference": "ecommerce-outbound.capability-outbound-manager:4",
         "name": "出库流程编排能力",
         "type": "capability",
-        "version": 3,
+        "version": 4,
         "scope": "global",
         "path": "/tools/21",
         "kind": "reference"
@@ -314,10 +314,10 @@
     ],
     "builtin-tool-workflow-segment-dispatch:5": [
       {
-        "reference": "ecommerce-outbound.capability-outbound-manager:3",
+        "reference": "ecommerce-outbound.capability-outbound-manager:4",
         "name": "出库流程编排能力",
         "type": "capability",
-        "version": 3,
+        "version": 4,
         "scope": "global",
         "path": "/tools/18",
         "kind": "reference"
@@ -325,10 +325,10 @@
     ],
     "builtin-tool-workflow-start:4": [
       {
-        "reference": "ecommerce-outbound.capability-outbound-manager:3",
+        "reference": "ecommerce-outbound.capability-outbound-manager:4",
         "name": "出库流程编排能力",
         "type": "capability",
-        "version": 3,
+        "version": 4,
         "scope": "global",
         "path": "/tools/1",
         "kind": "reference"
@@ -336,10 +336,10 @@
     ],
     "builtin-tool-workflow-step-accept:3": [
       {
-        "reference": "ecommerce-outbound.capability-outbound-manager:3",
+        "reference": "ecommerce-outbound.capability-outbound-manager:4",
         "name": "出库流程编排能力",
         "type": "capability",
-        "version": 3,
+        "version": 4,
         "scope": "global",
         "path": "/tools/8",
         "kind": "reference"
@@ -347,10 +347,10 @@
     ],
     "builtin-tool-workflow-step-dispatch:3": [
       {
-        "reference": "ecommerce-outbound.capability-outbound-manager:3",
+        "reference": "ecommerce-outbound.capability-outbound-manager:4",
         "name": "出库流程编排能力",
         "type": "capability",
-        "version": 3,
+        "version": 4,
         "scope": "global",
         "path": "/tools/7",
         "kind": "reference"
@@ -358,10 +358,10 @@
     ],
     "builtin-tool-workflow-step-input:3": [
       {
-        "reference": "ecommerce-outbound.capability-outbound-manager:3",
+        "reference": "ecommerce-outbound.capability-outbound-manager:4",
         "name": "出库流程编排能力",
         "type": "capability",
-        "version": 3,
+        "version": 4,
         "scope": "global",
         "path": "/tools/9",
         "kind": "reference"
@@ -369,10 +369,10 @@
     ],
     "builtin-tool-workflow-step-retry:3": [
       {
-        "reference": "ecommerce-outbound.capability-outbound-manager:3",
+        "reference": "ecommerce-outbound.capability-outbound-manager:4",
         "name": "出库流程编排能力",
         "type": "capability",
-        "version": 3,
+        "version": 4,
         "scope": "global",
         "path": "/tools/10",
         "kind": "reference"
@@ -380,10 +380,10 @@
     ],
     "builtin-tool-workflow-step-rework:4": [
       {
-        "reference": "ecommerce-outbound.capability-outbound-manager:3",
+        "reference": "ecommerce-outbound.capability-outbound-manager:4",
         "name": "出库流程编排能力",
         "type": "capability",
-        "version": 3,
+        "version": 4,
         "scope": "global",
         "path": "/tools/11",
         "kind": "reference"
@@ -1790,10 +1790,10 @@
     ],
     "ecommerce-outbound.order-validate:1": [
       {
-        "reference": "ecommerce-outbound.capability-order-reviewer:2",
+        "reference": "ecommerce-outbound.capability-order-reviewer:3",
         "name": "订单审核能力",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/tools/3",
         "kind": "reference"
@@ -1847,10 +1847,10 @@
     ],
     "ecommerce-outbound.skill-carrier-selection:1": [
       {
-        "reference": "ecommerce-outbound.capability-logistics-planner:2",
+        "reference": "ecommerce-outbound.capability-logistics-planner:3",
         "name": "物流计划能力",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/0",
         "kind": "reference"
@@ -1858,10 +1858,10 @@
     ],
     "ecommerce-outbound.skill-exception-handling:1": [
       {
-        "reference": "ecommerce-outbound.capability-exception-handler:2",
+        "reference": "ecommerce-outbound.capability-exception-handler:3",
         "name": "异常处理能力",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/0",
         "kind": "reference"
@@ -1869,10 +1869,10 @@
     ],
     "ecommerce-outbound.skill-inventory-allocation:1": [
       {
-        "reference": "ecommerce-outbound.capability-warehouse-planner:2",
+        "reference": "ecommerce-outbound.capability-warehouse-planner:3",
         "name": "库房计划能力",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/0",
         "kind": "reference"
@@ -1880,10 +1880,10 @@
     ],
     "ecommerce-outbound.skill-order-review:1": [
       {
-        "reference": "ecommerce-outbound.capability-order-reviewer:2",
+        "reference": "ecommerce-outbound.capability-order-reviewer:3",
         "name": "订单审核能力",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/0",
         "kind": "reference"
@@ -1891,10 +1891,10 @@
     ],
     "ecommerce-outbound.skill-pick-and-pack:1": [
       {
-        "reference": "ecommerce-outbound.capability-warehouse-planner:2",
+        "reference": "ecommerce-outbound.capability-warehouse-planner:3",
         "name": "库房计划能力",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/1",
         "kind": "reference"
@@ -1902,10 +1902,10 @@
     ],
     "ecommerce-outbound.skill-quality-check:1": [
       {
-        "reference": "ecommerce-outbound.capability-qc-inspector:2",
+        "reference": "ecommerce-outbound.capability-qc-inspector:3",
         "name": "出库质检能力",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/0",
         "kind": "reference"
@@ -1913,55 +1913,55 @@
     ],
     "ecommerce-outbound.skill-workflow-coordination:2": [
       {
-        "reference": "ecommerce-outbound.capability-exception-handler:2",
+        "reference": "ecommerce-outbound.capability-exception-handler:3",
         "name": "异常处理能力",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/1",
         "kind": "reference"
       },
       {
-        "reference": "ecommerce-outbound.capability-logistics-planner:2",
+        "reference": "ecommerce-outbound.capability-logistics-planner:3",
         "name": "物流计划能力",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/1",
         "kind": "reference"
       },
       {
-        "reference": "ecommerce-outbound.capability-order-reviewer:2",
+        "reference": "ecommerce-outbound.capability-order-reviewer:3",
         "name": "订单审核能力",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/1",
         "kind": "reference"
       },
       {
-        "reference": "ecommerce-outbound.capability-outbound-manager:3",
+        "reference": "ecommerce-outbound.capability-outbound-manager:4",
         "name": "出库流程编排能力",
         "type": "capability",
-        "version": 3,
+        "version": 4,
         "scope": "global",
         "path": "/skills/0",
         "kind": "reference"
       },
       {
-        "reference": "ecommerce-outbound.capability-qc-inspector:2",
+        "reference": "ecommerce-outbound.capability-qc-inspector:3",
         "name": "出库质检能力",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/1",
         "kind": "reference"
       },
       {
-        "reference": "ecommerce-outbound.capability-warehouse-planner:2",
+        "reference": "ecommerce-outbound.capability-warehouse-planner:3",
         "name": "库房计划能力",
         "type": "capability",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/skills/2",
         "kind": "reference"
@@ -1991,6 +1991,15 @@
     ],
     "ecommerce-outbound.spec-corrected-order:1": [
       {
+        "reference": "ecommerce-outbound.capability-order-reviewer:3",
+        "name": "订单审核能力",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/spec_refs/1",
+        "kind": "reference"
+      },
+      {
         "reference": "ecommerce-outbound.delivery-corrected-order:1",
         "name": "更正后的订单",
         "type": "delivery_type",
@@ -2019,6 +2028,15 @@
     ],
     "ecommerce-outbound.spec-delivery-receipt:1": [
       {
+        "reference": "ecommerce-outbound.capability-outbound-manager:4",
+        "name": "出库流程编排能力",
+        "type": "capability",
+        "version": 4,
+        "scope": "global",
+        "path": "/spec_refs/3",
+        "kind": "reference"
+      },
+      {
         "reference": "ecommerce-outbound.delivery-delivery-receipt:1",
         "name": "签收凭证",
         "type": "delivery_type",
@@ -2029,6 +2047,24 @@
       }
     ],
     "ecommerce-outbound.spec-dispatch-plan:2": [
+      {
+        "reference": "ecommerce-outbound.capability-logistics-planner:3",
+        "name": "物流计划能力",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/spec_refs/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "ecommerce-outbound.capability-outbound-manager:4",
+        "name": "出库流程编排能力",
+        "type": "capability",
+        "version": 4,
+        "scope": "global",
+        "path": "/spec_refs/2",
+        "kind": "reference"
+      },
       {
         "reference": "ecommerce-outbound.delivery-dispatch-plan:2",
         "name": "发运计划",
@@ -2068,6 +2104,15 @@
       }
     ],
     "ecommerce-outbound.spec-exception-report:1": [
+      {
+        "reference": "ecommerce-outbound.capability-exception-handler:3",
+        "name": "异常处理能力",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/spec_refs/0",
+        "kind": "reference"
+      },
       {
         "reference": "ecommerce-outbound.delivery-exception-report:1",
         "name": "物流异常处理报告",
@@ -2119,6 +2164,24 @@
     ],
     "ecommerce-outbound.spec-order-review:2": [
       {
+        "reference": "ecommerce-outbound.capability-order-reviewer:3",
+        "name": "订单审核能力",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/spec_refs/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "ecommerce-outbound.capability-outbound-manager:4",
+        "name": "出库流程编排能力",
+        "type": "capability",
+        "version": 4,
+        "scope": "global",
+        "path": "/spec_refs/0",
+        "kind": "reference"
+      },
+      {
         "reference": "ecommerce-outbound.delivery-order-review:2",
         "name": "订单审核结论",
         "type": "delivery_type",
@@ -2157,6 +2220,15 @@
       }
     ],
     "ecommerce-outbound.spec-pick-list:1": [
+      {
+        "reference": "ecommerce-outbound.capability-warehouse-planner:3",
+        "name": "库房计划能力",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/spec_refs/0",
+        "kind": "reference"
+      },
       {
         "reference": "ecommerce-outbound.delivery-pick-list:1",
         "name": "拣货单",
@@ -2197,6 +2269,24 @@
     ],
     "ecommerce-outbound.spec-qc-report:2": [
       {
+        "reference": "ecommerce-outbound.capability-outbound-manager:4",
+        "name": "出库流程编排能力",
+        "type": "capability",
+        "version": 4,
+        "scope": "global",
+        "path": "/spec_refs/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "ecommerce-outbound.capability-qc-inspector:3",
+        "name": "出库质检能力",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/spec_refs/0",
+        "kind": "reference"
+      },
+      {
         "reference": "ecommerce-outbound.delivery-qc-report:2",
         "name": "出库质检报告",
         "type": "delivery_type",
@@ -2236,6 +2326,15 @@
     ],
     "ecommerce-outbound.spec-scan-events:1": [
       {
+        "reference": "ecommerce-outbound.capability-logistics-planner:3",
+        "name": "物流计划能力",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/spec_refs/1",
+        "kind": "reference"
+      },
+      {
         "reference": "ecommerce-outbound.delivery-scan-events:1",
         "name": "在途扫描事件",
         "type": "delivery_type",
@@ -2274,6 +2373,15 @@
       }
     ],
     "ecommerce-outbound.spec-short-picks:1": [
+      {
+        "reference": "ecommerce-outbound.capability-warehouse-planner:3",
+        "name": "库房计划能力",
+        "type": "capability",
+        "version": 3,
+        "scope": "global",
+        "path": "/spec_refs/1",
+        "kind": "reference"
+      },
       {
         "reference": "ecommerce-outbound.delivery-short-picks:1",
         "name": "短拣补充记录",

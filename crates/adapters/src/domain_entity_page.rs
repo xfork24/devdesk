@@ -50,7 +50,7 @@ pub(super) fn page(
     );
     let mut statement = conn
         .prepare_cached(&format!(
-            "SELECT e.revision,{payload},{} AS active,({latest}) AS last
+            "SELECT e.revision,{payload},{} AS active,({latest}) AS last,e.rowid
              FROM governance_records e WHERE e.type='domain_entity' AND e.owner_project=?1
              AND json_extract({payload},'$.type_ref') IN (SELECT value FROM json_each(?2)) AND e.id>?3
              AND (?5 IS NULL OR EXISTS (
@@ -84,6 +84,7 @@ pub(super) fn page(
                     payload: row.get(1)?,
                     active: row.get(2)?,
                     last: row.get(3)?,
+                    creation_order: row.get(4)?,
                 })
             },
         )

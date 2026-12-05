@@ -1336,7 +1336,7 @@ test("电商讨论、流程、角色和基础组件都保留店铺与领域目�
   page,
   kernel,
 }) => {
-  const manager = "ecommerce-outbound.agent-outbound-manager:3";
+  const manager = "ecommerce-outbound.agent-outbound-manager:4";
   const active = await kernel.rpc("query.domain.active");
   const created = await kernel.rpc("domain.project.create", {
     epoch: active.result?.epoch,

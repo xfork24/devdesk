@@ -350,6 +350,15 @@ export function WorkflowExecutionRecords({
             row={activeController}
             {...{ projectId, ownerId }}
             stepNames={steps}
+            materialNames={
+              new Map(
+                records.flatMap((record) =>
+                  (record.outputs ?? [])
+                    .filter((output: Row) => output.name)
+                    .map((output: Row) => [output.id, output.name]),
+                ),
+              )
+            }
           />
         ) : resolveContext && (exactState.loading || exactState.error) ? (
           <ReadState {...exactState} />

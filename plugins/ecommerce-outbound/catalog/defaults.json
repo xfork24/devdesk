@@ -4,14 +4,14 @@
   "model_ref": "builtin-model-gpt-6-2-sol-high:1",
   "harness_ref": "builtin-harness-codex-managed:2",
   "sandbox_ref": "builtin-sandbox-docker:2",
-  "capability_ref": "ecommerce-outbound.capability-order-reviewer:2",
+  "capability_ref": "ecommerce-outbound.capability-order-reviewer:3",
   "role_agent_bindings": {
-    "ecommerce-outbound.role-order-reviewer:1": "ecommerce-outbound.agent-order-reviewer:2",
-    "ecommerce-outbound.role-warehouse-planner:1": "ecommerce-outbound.agent-warehouse-planner:2",
-    "ecommerce-outbound.role-qc-inspector:1": "ecommerce-outbound.agent-qc-inspector:2",
-    "ecommerce-outbound.role-logistics-planner:1": "ecommerce-outbound.agent-logistics-planner:2",
-    "ecommerce-outbound.role-exception-handler:1": "ecommerce-outbound.agent-exception-handler:2",
-    "ecommerce-outbound.role-outbound-manager:2": "ecommerce-outbound.agent-outbound-manager:3"
+    "ecommerce-outbound.role-order-reviewer:1": "ecommerce-outbound.agent-order-reviewer:3",
+    "ecommerce-outbound.role-warehouse-planner:1": "ecommerce-outbound.agent-warehouse-planner:3",
+    "ecommerce-outbound.role-qc-inspector:1": "ecommerce-outbound.agent-qc-inspector:3",
+    "ecommerce-outbound.role-logistics-planner:1": "ecommerce-outbound.agent-logistics-planner:3",
+    "ecommerce-outbound.role-exception-handler:1": "ecommerce-outbound.agent-exception-handler:3",
+    "ecommerce-outbound.role-outbound-manager:2": "ecommerce-outbound.agent-outbound-manager:4"
   },
   "harness_permission_ref": "ecommerce-outbound.permission-read:1",
   "sandbox_permission_ref": "builtin-permission-sandbox-full-access:2",

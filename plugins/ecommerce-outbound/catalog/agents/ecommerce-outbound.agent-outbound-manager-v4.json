@@ -1,0 +1,10 @@
+{
+  "type": "agent",
+  "identity": "ecommerce-outbound.agent-outbound-manager",
+  "revision": 4,
+  "name": "出库流程经理",
+  "scope": "global",
+  "role_ref": "ecommerce-outbound.role-outbound-manager:2",
+  "capability_ref": "ecommerce-outbound.capability-outbound-manager:4",
+  "data": {}
+}
