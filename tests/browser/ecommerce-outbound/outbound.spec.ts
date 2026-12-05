@@ -412,9 +412,11 @@ test("履约工作台取消后可重新发起、卸载领域与移除项目", as
     .getByLabel("履约流程步骤")
     .locator(".eo-card-header");
   async function cancelOrderWorkflow() {
-    await expect(page.getByLabel("履约流程步骤")).toContainText(
-      "authentication_required",
-    );
+    await expect(
+      page
+        .getByLabel("履约流程步骤")
+        .getByRole("alert", { name: "authentication_required" }),
+    ).toBeVisible();
     await page.getByRole("button", { name: "取消流程", exact: true }).click();
     await expect(page.getByText("已请求取消流程")).toBeVisible();
     await expect(workflowHeader).toContainText("cancelled");
@@ -840,7 +842,9 @@ test("审核启动失败后自动移交，确认需要外部登录后可以人�
     .getByRole("button", { name: "查看产物 order_check" })
     .click();
   await expect(step("validate")).toContainText("ORD-20261129-001");
-  await expect(review).toContainText("authentication_required", {
+  await expect(
+    review.getByRole("alert", { name: "authentication_required" }),
+  ).toBeVisible({
     timeout: 30_000,
   });
   await expect(review).toContainText("failed");
@@ -949,7 +953,7 @@ test("审核启动失败后自动移交，确认需要外部登录后可以人�
   await expect(markdown).toBeHidden();
   await expect(json).toBeVisible();
   await expect(step("accept")).toContainText("queued");
-  await review.getByRole("button", { name: "人工确认通过" }).click();
+  await review.getByRole("button", { name: "确认此步骤" }).click();
   await expect(step("accept")).toContainText("completed");
   await expect(workflow.locator(".eo-card-header")).toContainText("completed");
 });
@@ -1037,7 +1041,7 @@ test("旧出库质检自动接收原分配计划并保留人工确认", async ({
   );
   const inspect = page.locator(".eo-step-card").filter({ hasText: "inspect" });
   await expect(
-    inspect.getByRole("button", { name: "人工确认通过" }),
+    inspect.getByRole("button", { name: "确认此步骤" }),
   ).toBeVisible();
   await expect(inspect.getByLabel("人工补充输入")).toHaveCount(0);
   await page.getByRole("button", { name: "刷新状态" }).click();
@@ -1058,6 +1062,156 @@ test("旧出库质检自动接收原分配计划并保留人工确认", async ({
     }),
   ]);
   expect(confirmed).toBe(false);
+});
+
+test("调度恢复阻塞时，物流扫描可核对后重试并接纳有效产物", async ({
+  page,
+  kernel,
+}) => {
+  const epoch = (await kernel.rpc("query.domain.active")).result?.epoch;
+  const shop = await kernel.rpc("domain.project.create", {
+    epoch,
+    title: "物流扫描恢复回归",
+    command_id: crypto.randomUUID(),
+  });
+  expect(shop.error).toBeUndefined();
+  const projectId = String(shop.result?.id);
+  const workflowId = crypto.randomUUID();
+  const scanId = crypto.randomUUID();
+  const outputId = crypto.randomUUID();
+  const update = { status: "needs_reconciliation", reconciliation: "" };
+  const commands: { method: string; params: object }[] = [];
+  await page.route("**/rpc", (route) => {
+    const call = route.request().postDataJSON();
+    const respond = (result: object) =>
+      route.fulfill({ json: { jsonrpc: "2.0", id: call.id, result } });
+    switch (call.method) {
+      case "query.domain.workflow":
+        return respond({
+          record: { id: workflowId, revision: 10 },
+          step_revisions: { [scanId]: 8 },
+          step_reconciliations: update.reconciliation
+            ? { [scanId]: { status: update.reconciliation } }
+            : {},
+          runtime: {
+            status:
+              update.status === "needs_reconciliation"
+                ? update.status
+                : "running",
+            workflow_ref: "ecommerce-outbound.workflow-logistics-delivery:3",
+            active_plan_revision_id: "scan-plan",
+            control_version: 2,
+            steps: [
+              { id: "prior-dispatch", step: "dispatch", status: "completed" },
+              {
+                id: scanId,
+                step: "scan",
+                status: update.status,
+                turn_id: "f4c359a8",
+                input_digest: "frozen-scan-input",
+                outputs:
+                  update.status === "awaiting_acceptance"
+                    ? { scan_events: outputId }
+                    : {},
+                failure:
+                  update.status === "needs_reconciliation"
+                    ? {
+                        code: "agent_failed",
+                        message: "实际 Agent 轮次失败",
+                        effect: "unknown",
+                      }
+                    : undefined,
+              },
+            ],
+          },
+        });
+      case "query.workflow_driver_summary":
+        return respond({ driver: { data: { mode: "agent" } } });
+      case "query.workflow_driver":
+        return respond({
+          waiting: [
+            {
+              execution_id: scanId,
+              manager_assigned: true,
+              recovery: {
+                status: "blocked",
+                reason: "调度 Agent 需先查询原执行的结果和副作用",
+              },
+              actions: {
+                accept: { allowed: update.status === "awaiting_acceptance" },
+              },
+            },
+          ],
+        });
+      case "workflow.step.retry":
+        commands.push({ method: call.method, params: call.params });
+        update.reconciliation = "inspecting";
+        return respond({ id: workflowId });
+      case "workflow.step.accept":
+        commands.push({ method: call.method, params: call.params });
+        update.status = "completed";
+        return respond({ id: workflowId });
+      default:
+        return route.fallback();
+    }
+  });
+
+  await page.goto(
+    `/?view=ecommerce-outbound.fulfillment&project_id=${projectId}&execution_id=${workflowId}`,
+  );
+  const scan = page.locator(".eo-step-card").filter({ hasText: "scan" });
+  const retry = scan.getByRole("button", { name: "重试此步骤" });
+  const accept = scan.getByRole("button", { name: "确认此步骤" });
+  const dispatch = page
+    .locator(".eo-step-card")
+    .filter({ hasText: "dispatch" });
+  await expect(
+    dispatch.getByRole("button", { name: "重试此步骤" }),
+  ).toBeDisabled();
+  await expect(
+    dispatch.getByRole("button", { name: "确认此步骤" }),
+  ).toBeDisabled();
+  await expect(scan).toContainText("调度 Agent 需先查询原执行的结果和副作用");
+  await expect(retry).toBeEnabled();
+  await expect(accept).toBeDisabled();
+  await retry.click();
+  await expect(scan).toContainText("正在核对原执行结果");
+  await expect(retry).toBeDisabled();
+  await expect(accept).toBeDisabled();
+  const target = {
+    project_id: projectId,
+    target: workflowId,
+    expected_revision: 10,
+    payload: {
+      step: "scan",
+      execution_id: scanId,
+      plan_revision_id: "scan-plan",
+      expected_step_revision: 8,
+      control_version: 2,
+    },
+  };
+  expect(commands).toMatchObject([
+    { method: "workflow.step.retry", params: target },
+  ]);
+
+  update.reconciliation = "";
+  update.status = "awaiting_acceptance";
+  await page.getByRole("button", { name: "刷新状态" }).click();
+  await expect(retry).toBeDisabled();
+  await expect(accept).toBeEnabled();
+  await accept.click();
+  await expect(scan).toContainText("completed");
+  expect(commands[1]).toMatchObject({
+    method: "workflow.step.accept",
+    params: {
+      ...target,
+      payload: {
+        ...target.payload,
+        input_digest: "frozen-scan-input",
+        outputs: { scan_events: outputId },
+      },
+    },
+  });
 });
 
 test("物流扫描按字段提交有最终结果的真实轨迹", async ({ page, kernel }) => {
@@ -1213,7 +1367,9 @@ test("库存阻塞可修正并在原流程重新校验和审核", async ({ page,
     .filter({ has: page.getByText("accept", { exact: true }) });
   const orderCheck = page.getByRole("region", { name: "订单校验结果" });
   await expect(orderCheck).toContainText("商品 SKU-MUG-01 不在库存目录中");
-  await expect(review).toContainText("authentication_required");
+  await expect(
+    review.getByRole("alert", { name: "authentication_required" }),
+  ).toBeVisible();
   await expect(
     review.getByRole("button", { name: "人工审核继续" }),
   ).toHaveCount(0);
@@ -1275,10 +1431,12 @@ test("库存阻塞可修正并在原流程重新校验和审核", async ({ page,
     accept_result: true,
     reason: "验收旧版已确认的审核",
   });
-  await expect(acceptance).toContainText("domain_evidence_rejected");
+  await expect(
+    acceptance.getByRole("alert", { name: "domain_evidence_rejected" }),
+  ).toBeVisible();
   await expect(
     acceptance.getByRole("button", { name: "重试此步骤" }),
-  ).toHaveCount(0);
+  ).toBeDisabled();
   const original = await readWorkflow();
   const readSales = () =>
     kernel.rpc("query.domain.entities", {
@@ -1327,7 +1485,7 @@ test("库存阻塞可修正并在原流程重新校验和审核", async ({ page,
     .fill(JSON.stringify(approvedOutputs));
   await review.getByRole("button", { name: "提交人工审核" }).click();
   await expect(acceptance).toContainText("queued");
-  await review.getByRole("button", { name: "人工确认通过" }).click();
+  await review.getByRole("button", { name: "确认此步骤" }).click();
   await expect(workflow.locator(".eo-card-header")).toContainText("completed");
   expect((await readSales()).result?.records).toHaveLength(1);
 });

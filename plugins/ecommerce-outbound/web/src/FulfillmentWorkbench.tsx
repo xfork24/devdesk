@@ -235,9 +235,12 @@ export function FulfillmentDetail({
         if (readVersion.current !== version) return;
         const blocked = (loadedWorkflow.runtime?.steps || [])
           .filter((step: Row) =>
-            ["failed", "needs_reconciliation", "waiting_input"].includes(
-              step.status,
-            ),
+            [
+              "failed",
+              "needs_reconciliation",
+              "waiting_input",
+              "awaiting_acceptance",
+            ].includes(step.status),
           )
           .map((step: Row) => ({
             instance_id: executionId,
@@ -475,7 +478,7 @@ export function FulfillmentDetail({
     setError("");
     setMessage("");
     try {
-      await request(method, {
+      const result = await request(method, {
         project_id: project.id,
         command_id: crypto.randomUUID(),
         target: current.record.id,
@@ -491,12 +494,42 @@ export function FulfillmentDetail({
           }),
         },
       });
+      if (
+        method === "workflow.step.retry" &&
+        result?.dispatch_required &&
+        result.execution?.id
+      ) {
+        try {
+          await request("workflow.step.dispatch", {
+            project_id: project.id,
+            command_id: crypto.randomUUID(),
+            target: result.id || current.record.id,
+            expected_revision: result.revision ?? current.record.revision,
+            payload: {
+              step: result.execution.step,
+              execution_id: result.execution.id,
+              expected_step_revision: result.step_revision ?? 1,
+              plan_revision_id:
+                result.plan_revision_id ??
+                current.runtime?.active_plan_revision_id,
+              control_version:
+                result.control_version ?? current.runtime?.control_version,
+              reason: "人工重试并派发履约步骤",
+            },
+          });
+        } catch (failure) {
+          setMessage("重试已排队，暂未派发");
+          setError(errorMessage(failure));
+          await loadDetail(false);
+          return true;
+        }
+      }
       setMessage(success);
       await loadDetail();
       return true;
     } catch (failure) {
       setError(errorMessage(failure));
-      await loadDetail();
+      await loadDetail(false);
       return false;
     } finally {
       setBusy(false);
@@ -786,9 +819,13 @@ export function FulfillmentDetail({
                 (item: Row) => item.key === step.step,
               );
               const reconciliation = workflow.step_reconciliations?.[step.id];
-              const reconciling = ["prepared", "inspecting"].includes(
-                reconciliation?.status,
-              );
+              const reconciling = [
+                "prepared",
+                "inspecting",
+                "retry_ready",
+              ].includes(reconciliation?.status);
+              const needsReconciliation =
+                step.status === "needs_reconciliation";
               const stockBlocksReview = stockBlocked && step.step === "review";
               const transfersAllocation = legacyInspection === step;
               const materialRequested =
@@ -822,16 +859,44 @@ export function FulfillmentDetail({
                   (step.status === "failed" &&
                     step.failure?.effect === "not_applied"));
               const canConfirmNotApplied =
-                step.status === "needs_reconciliation" &&
+                needsReconciliation &&
                 reconciliation?.status === "unresolved" &&
-                !managerRecovering &&
                 step.session_id &&
                 step.turn_id;
+              const canRetry =
+                canControl &&
+                !stockBlocksReview &&
+                !(step.step === "accept" && evidenceRejected) &&
+                (needsReconciliation ||
+                  (["failed", "cancelled"].includes(step.status) &&
+                    (readiness?.actions?.retry?.allowed === true ||
+                      step.failure?.effect === "not_applied")));
+              const completion = workflow.completion_status?.[step.id];
+              const needsHumanConfirmation =
+                canControl &&
+                step.status === "waiting_confirmation" &&
+                completion?.human_satisfied !== true;
+              const canAccept =
+                canControl &&
+                !stockBlocksReview &&
+                ((step.status === "awaiting_acceptance" &&
+                  readiness?.actions?.accept?.allowed === true) ||
+                  (step.status === "waiting_confirmation" &&
+                    completion?.satisfied === true &&
+                    completion?.human_satisfied === true));
+              const canConfirm =
+                canAccept || (needsHumanConfirmation && !stockBlocksReview);
+              const canInspectCancellation = cancelling && needsReconciliation;
               const draft =
                 humanReview?.workflow.record.id === workflow.record.id &&
                 humanReview?.step.id === step.id
                   ? humanReview
                   : undefined;
+              const showHumanReview =
+                canReconcile &&
+                !reconciling &&
+                !draft &&
+                (canReview || canConfirmNotApplied);
               return (
                 <article className="eo-step-card" key={step.id || step.step}>
                   <div className="eo-row-top">
@@ -879,73 +944,122 @@ export function FulfillmentDetail({
                       {displayText(reconciliation.error.message)}
                     </p>
                   )}
-                  {canReconcile &&
-                    !reconciling &&
-                    !managerRecovering &&
-                    (step.status === "needs_reconciliation" ||
-                      (canControl && step.status === "failed")) && (
-                      <div className="eo-actions">
-                        {step.status === "needs_reconciliation" && (
-                          <ActionButton
-                            type="button"
-                            disabled={busy}
-                            onClick={() =>
-                              void runRecovery(
-                                "workflow.step.reconcile",
-                                workflow,
-                                { resolution: "inspect" },
-                                "已请求核对原执行结果",
-                                step,
-                              )
-                            }
-                          >
-                            核对执行结果
-                          </ActionButton>
-                        )}
-                        {step.status === "failed" &&
-                          !stockBlocksReview &&
-                          !(step.step === "accept" && evidenceRejected) &&
-                          step.failure?.effect === "not_applied" && (
-                            <ActionButton
-                              type="button"
-                              disabled={busy}
-                              onClick={() =>
-                                void runRecovery(
-                                  "workflow.step.retry",
-                                  workflow,
-                                  { reason: "处理阻塞后重试原步骤" },
-                                  "已请求重试原步骤",
-                                  step,
-                                )
-                              }
-                            >
-                              重试此步骤
-                            </ActionButton>
-                          )}
-                        {(canReview || canConfirmNotApplied) && !draft && (
-                          <ActionButton
-                            type="button"
-                            disabled={busy}
-                            onClick={() =>
-                              setHumanReview({
-                                workflow,
-                                step,
-                                evidence: "",
-                                outputs: "",
-                                confirmNotApplied:
-                                  Boolean(canConfirmNotApplied),
-                              })
-                            }
-                          >
-                            {canConfirmNotApplied
-                              ? cancelling
-                                ? "人工核对取消结果"
-                                : "人工核对未生效"
-                              : "人工审核继续"}
-                          </ActionButton>
-                        )}
-                      </div>
+                  <ActionForm
+                    className="eo-form"
+                    onSubmit={(event) => {
+                      event.preventDefault();
+                      if (!canConfirm || busy || reconciling) return;
+                      if (needsHumanConfirmation) {
+                        void confirmStep(step, true);
+                      } else {
+                        void runRecovery(
+                          "workflow.step.accept",
+                          workflow,
+                          {
+                            input_digest: step.input_digest,
+                            outputs: step.outputs,
+                            reason: "用户核对并确认此步骤成功",
+                          },
+                          "已确认此步骤成功",
+                          step,
+                        );
+                      }
+                    }}
+                  >
+                    {needsHumanConfirmation && (
+                      <label className="eo-field eo-field-wide">
+                        确认说明
+                        <ActionInput
+                          value={confirmReason}
+                          onChange={(event) =>
+                            setConfirmReason(event.target.value)
+                          }
+                        />
+                      </label>
                     )}
+                    <div className="eo-actions">
+                      <ActionButton
+                        type="button"
+                        disabled={busy || reconciling || !canRetry}
+                        onClick={() =>
+                          void runRecovery(
+                            "workflow.step.retry",
+                            workflow,
+                            { reason: "从履约工作台重试此步骤" },
+                            needsReconciliation
+                              ? "已请求核对原执行并重试此步骤"
+                              : "已请求重试此步骤",
+                            step,
+                          )
+                        }
+                      >
+                        重试此步骤
+                      </ActionButton>
+                      <ActionButton
+                        type="submit"
+                        disabled={busy || reconciling || !canConfirm}
+                        title={
+                          needsReconciliation
+                            ? "原执行还没有可确认的结果"
+                            : undefined
+                        }
+                      >
+                        确认此步骤
+                      </ActionButton>
+                      {needsHumanConfirmation && (
+                        <ActionButton
+                          type="button"
+                          disabled={busy}
+                          onClick={() => void confirmStep(step, false)}
+                        >
+                          人工拒绝
+                        </ActionButton>
+                      )}
+                      {canInspectCancellation && (
+                        <ActionButton
+                          type="button"
+                          disabled={busy || reconciling}
+                          onClick={() =>
+                            void runRecovery(
+                              "workflow.step.reconcile",
+                              workflow,
+                              { resolution: "inspect" },
+                              "已请求核对原执行结果",
+                              step,
+                            )
+                          }
+                        >
+                          核对执行结果
+                        </ActionButton>
+                      )}
+                      {showHumanReview && (
+                        <ActionButton
+                          type="button"
+                          disabled={busy}
+                          onClick={() =>
+                            setHumanReview({
+                              workflow,
+                              step,
+                              evidence: "",
+                              outputs: "",
+                              confirmNotApplied: Boolean(canConfirmNotApplied),
+                            })
+                          }
+                        >
+                          {canConfirmNotApplied
+                            ? cancelling
+                              ? "人工核对取消结果"
+                              : "人工核对未生效"
+                            : "人工审核继续"}
+                        </ActionButton>
+                      )}
+                    </div>
+                  </ActionForm>
+                  {canControl && needsReconciliation && (
+                    <p className="eo-meta">
+                      重试会先核对原执行。原结果可用时，可在这里确认此步骤成功。
+                    </p>
+                  )}
                   {draft &&
                     canReconcile &&
                     (draft.confirmNotApplied
@@ -1043,41 +1157,6 @@ export function FulfillmentDetail({
                     </div>
                   )}
 
-                  {canControl && step.status === "waiting_confirmation" && (
-                    <ActionForm
-                      className="eo-form"
-                      onSubmit={(event) => {
-                        event.preventDefault();
-                        if (!stockBlocksReview) void confirmStep(step, true);
-                      }}
-                    >
-                      <label className="eo-field eo-field-wide">
-                        确认说明
-                        <ActionInput
-                          value={confirmReason}
-                          onChange={(event) =>
-                            setConfirmReason(event.target.value)
-                          }
-                        />
-                      </label>
-                      <div className="eo-actions">
-                        <ActionButton
-                          type="submit"
-                          disabled={busy || stockBlocksReview}
-                        >
-                          人工确认通过
-                        </ActionButton>
-                        <ActionButton
-                          type="button"
-                          disabled={busy}
-                          onClick={() => void confirmStep(step, false)}
-                        >
-                          人工拒绝
-                        </ActionButton>
-                      </div>
-                    </ActionForm>
-                  )}
-
                   {canControl && transfersAllocation && !managerRecovering && (
                     <>
                       {allocationSent ? (
@@ -1121,7 +1200,7 @@ export function FulfillmentDetail({
                       readOutput={fetchOutput}
                       active={Boolean(scanWaiting)}
                       busy={busy}
-                      reason={step.sequence > 1 ? step.reason : undefined}
+                      reason={scanWaiting ? step.reason : undefined}
                       onSubmit={(input) => void submitSupplement(step, input)}
                     />
                   )}
