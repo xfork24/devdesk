@@ -44,6 +44,7 @@ struct App {
     web_root: Option<PathBuf>,
     require_startup_credentials: bool,
     domain_epoch: tokio::sync::watch::Sender<u64>,
+    browser_events: event_hub::BrowserEventBudget,
     stopping: AtomicBool,
     shutdown: tokio::sync::Notify,
 }
@@ -68,6 +69,16 @@ impl App {
             .ok_or_else(|| err("setup_required", "请先初始化或打开数据集"))
     }
 }
+fn purge_blocker(error: &Error) -> Option<&Value> {
+    if error.code != "domain_entity_busy" {
+        return None;
+    }
+    error
+        .context
+        .iter()
+        .find(|context| context.operation == "domain.entity.purge")
+        .map(|context| &context.details)
+}
 fn failure(e: Error) -> Value {
     let code = match e.code.as_str() {
         "method_not_found" => -32601,
@@ -82,6 +93,9 @@ fn failure(e: Error) -> Value {
                 .expect("error data object")
                 .extend(details.clone());
         }
+    }
+    if let Some(blocker) = purge_blocker(&e) {
+        data["blocker"] = blocker.clone();
     }
     json!({"code": code, "message": e.message, "data": data})
 }
@@ -119,7 +133,7 @@ async fn guard(State(app): State<Arc<App>>, request: Request, next: Next) -> Res
         return (StatusCode::UNAUTHORIZED, "Local session required").into_response();
     }
     let is_page = !protected && path != "/connection" && path != "/session" && !path.contains('.');
-    let mut response = next.run(request).await;
+    let mut response = app.browser_events.dispatch(request, next).await;
     response.headers_mut().insert(
         "x-content-type-options",
         HeaderValue::from_static("nosniff"),
@@ -361,6 +375,12 @@ async fn rpc(
         let dispatch_ms = dispatch_started.elapsed().as_secs_f64()*1000.0;
         let success = result.is_ok();
         let error_code = result.as_ref().err().map(|error| error.code.clone());
+        let purge_diagnostic = result.as_ref().err().and_then(|error| {
+            purge_blocker(error).map(|blocker| (error.message.clone(), blocker.clone()))
+        });
+        let workflow_diagnostic = result.as_ref().err()
+            .filter(|error| error.code == "workflow_revision_unavailable")
+            .map(|error| (error.message.clone(), error.context.clone()));
         let body = {
             let _span = devdesk_adapters::performance::Span::new("rpc.serialize");
             let response = match result {
@@ -376,8 +396,20 @@ async fn rpc(
         let milliseconds = submitted.elapsed().as_secs_f64()*1000.0;
         if let Some(trace) = trace {
             eprintln!("{}",json!({"type":"performance","request_id":request_id,"trace_id":trace_id,"method":method.chars().take(120).collect::<String>(),"success":success,"error_code":error_code,"response_bytes":body.len(),"request_ms":milliseconds,"measurement":trace.finish()}));
-        } else if should_log_rpc_diagnostic(error_code.as_deref(), milliseconds) {
-            eprintln!("{}", json!({"type":"rpc_diagnostic","request_id":request_id,"trace_id":trace_id,"method":method.chars().take(120).collect::<String>(),"error_code":error_code,"request_ms":milliseconds,"queue_ms":queue_ms,"dispatch_ms":dispatch_ms,"response_bytes":body.len(),"client_disconnected":cancelled.load(Ordering::Relaxed)}));
+        }
+        if (!measure || purge_diagnostic.is_some() || workflow_diagnostic.is_some())
+            && should_log_rpc_diagnostic(error_code.as_deref(), milliseconds)
+        {
+            let mut diagnostic = json!({"type":"rpc_diagnostic","request_id":request_id,"trace_id":trace_id,"method":method.chars().take(120).collect::<String>(),"error_code":error_code,"request_ms":milliseconds,"queue_ms":queue_ms,"dispatch_ms":dispatch_ms,"response_bytes":body.len(),"client_disconnected":cancelled.load(Ordering::Relaxed)});
+            if let Some((message, blocker)) = purge_diagnostic {
+                diagnostic["error_message"] = json!(message);
+                diagnostic["blocker"] = blocker;
+            }
+            if let Some((message, context)) = workflow_diagnostic {
+                diagnostic["error_message"] = json!(message);
+                diagnostic["context"] = json!(context);
+            }
+            eprintln!("{diagnostic}");
         }
         (body, milliseconds)
     }).await;
@@ -393,7 +425,9 @@ async fn rpc(
 }
 fn should_log_rpc_diagnostic(error_code: Option<&str>, milliseconds: f64) -> bool {
     match error_code {
-        Some("storage" | "storage_busy") => true,
+        Some(
+            "storage" | "storage_busy" | "domain_entity_busy" | "workflow_revision_unavailable",
+        ) => true,
         Some(_) => milliseconds >= 1500.0,
         None => false,
     }
@@ -958,6 +992,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         web_root,
         require_startup_credentials,
         domain_epoch: tokio::sync::watch::channel(0).0,
+        browser_events: Default::default(),
         stopping: AtomicBool::new(false),
         shutdown: tokio::sync::Notify::new(),
     });
@@ -1099,12 +1134,17 @@ fn performance_logging() -> bool {
 }
 
 #[test]
-fn rpc_diagnostics_keep_storage_errors_and_slow_failures_only() {
+fn rpc_diagnostics_keep_storage_errors_purge_blockers_and_slow_failures() {
     assert!(!should_log_rpc_diagnostic(None, 4039.0));
     assert!(!should_log_rpc_diagnostic(Some("invalid_params"), 20.0));
     assert!(should_log_rpc_diagnostic(Some("provider_io"), 4039.0));
     assert!(should_log_rpc_diagnostic(Some("storage"), 5.0));
     assert!(should_log_rpc_diagnostic(Some("storage_busy"), 5.0));
+    assert!(should_log_rpc_diagnostic(Some("domain_entity_busy"), 5.0));
+    assert!(should_log_rpc_diagnostic(
+        Some("workflow_revision_unavailable"),
+        5.0
+    ));
 }
 
 #[cfg(test)]

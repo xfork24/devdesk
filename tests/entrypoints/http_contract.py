@@ -518,6 +518,119 @@ sys.exit(1)
             child.stdout.close()
             child.stderr.close()
 
+def purge_diagnostics_contract():
+    # Exercise the current package independently of the historical upgrade fixture.
+    from domain_client import Client
+
+    with tempfile.TemporaryDirectory(prefix='devdesk-purge-http-') as directory, tempfile.TemporaryFile(mode='w+t') as host_log:
+        dataset = Path(directory) / 'data'
+        env = dict(os.environ)
+        env.pop('DEVDESK_ACCESS_TOKEN', None)
+        child = subprocess.Popen([str(BINARY),'--data',str(dataset),'--port','0'],
+            stdout=subprocess.PIPE,stderr=host_log,text=True,cwd=directory,env=env)
+        try:
+            child.stdout.readline()
+            url = child.stdout.readline().strip()
+            assert url.startswith('http://127.0.0.1:'), url
+            client = Client(url)
+            package = ROOT / 'target/web/software-development.zip'
+            installed = client.call('domain.install', archive=base64.b64encode(package.read_bytes()).decode())
+            epoch = client.call('domain.activate', digest=installed['digest'], epoch=client.call('query.domain.active')['epoch'])['epoch']
+            pid = client.call('domain.project.create', epoch=epoch, title='永久删除诊断', command_id='purge-project')['id']
+            db_a = dataset / 'software-development/projects' / pid / 'engineering.sqlite3'
+            defaults = client.call('query.domain.active')['defaults']
+            project = client.call('query.workspace', project_id=pid, domain_epoch=epoch)['active_project']
+            client.call('project.configuration.update', project_id=pid, domain_epoch=epoch, target=pid,
+                command_id='purge-config', expected_revision=project['revision'], payload={
+                    'workflow_ref':defaults['workflow_ref'],'role_agent_bindings':defaults['role_agent_bindings'],
+                    'test_configuration':{'language':'JavaScript protocol fixture','independent_runner':'node_test',
+                        'regression':{'runner':'node_test','files':['tests/fixture.test.mjs'],'image':'sha256:'+'a'*64,'timeout_seconds':30}},
+                })
+            doomed_id = str(uuid.uuid4())
+            target = {'epoch':epoch,'project_id':pid,'entity_id':doomed_id}
+            doomed = client.call('domain.entity.put', **target, type_ref='software-development.feature:1',
+                command_id='purge-feature', expected_revision=0, data={'title':'待删除的 Feature','initial_requirement':'验证删除诊断'})
+            doomed_workflow = client.call('domain.workflow.start', **target, expected_revision=doomed['revision'],
+                workflow_ref=defaults['workflow_ref'], command_id='purge-workflow', mode='manual', inputs={})['execution_id']
+            purge = {**target,'expected_revision':doomed['revision'],'command_id':'purge-feature-delete',
+                     'type_ref':'software-development.feature:1','child_type_ref':'software-development.task:1','child_relation':'feature'}
+            purge_diagnostics = {}
+            def assert_purge_blocked(kind, status, identity, *message_parts):
+                with client.request('/rpc', {'jsonrpc':'2.0','id':1,'method':'domain.entity.purge','params':purge}) as response:
+                    request_id = int(response.headers['x-devdesk-request-id'])
+                    error = json.load(response)['error']
+                assert error['data']['code'] == 'domain_entity_busy', error
+                blocker = error['data']['blocker']
+                for key, value in {'kind':kind,'status':status,'project_id':pid,'entity_id':doomed_id,**identity}.items():
+                    assert blocker[key] == value, blocker
+                assert all(part in error['message'] for part in message_parts), error
+                purge_diagnostics[request_id] = (error['message'], blocker)
+
+            # The HTTP error and Host diagnostic must identify each concrete blocker.
+            session_id, execution_id, operation_id = (str(uuid.uuid4()) for _ in range(3))
+            with sqlite3.connect(db_a) as project_db:
+                agent_ref, = project_db.execute("SELECT reference FROM source_definitions WHERE type='agent' LIMIT 1").fetchone()
+                project_db.execute('INSERT INTO sessions(id,owner_id,agent,harness,sandbox,origin) VALUES(?,?,?,?,?,?)',
+                    (session_id,doomed_id,agent_ref,'fixture','fixture','human'))
+                project_db.execute('INSERT INTO executions(id,session_id,operation_id,image_digest,status,writer_revoked) VALUES(?,?,?,?,?,0)',
+                    (execution_id,session_id,operation_id,'fixture','running'))
+            assert_purge_blocked('execution','running',{'execution_id':execution_id,'session_id':session_id,
+                'operation_id':operation_id,'writer_revoked':False},execution_id,'写入权限尚未撤销')
+
+            with sqlite3.connect(db_a) as project_db:
+                project_db.execute("UPDATE executions SET writer_revoked=1,status='released' WHERE id=?", (execution_id,))
+                step_id, step_data = project_db.execute("""SELECT execution_id,data FROM workflow_display_steps
+                    WHERE instance_id=? AND json_extract(data,'$.step')='requirements'""", (doomed_workflow,)).fetchone()
+                project_db.execute("""UPDATE workflow_display_steps SET data=json_set(data,'$.status','running')
+                    WHERE instance_id=? AND execution_id=?""", (doomed_workflow,step_id))
+            frozen_plan = client.call('query.workflow_instance', project_id=pid, domain_epoch=epoch, id=doomed_workflow)['record']['data']['plan']
+            step_name = next(step['name'] for step in frozen_plan['document']['steps'] if step['key']=='requirements')
+            assert_purge_blocked('workflow_step','running',{'workflow_instance_id':doomed_workflow,'execution_id':step_id,
+                'step':'requirements','step_name':step_name},step_name,step_id)
+
+            platform_id = str(uuid.uuid4())
+            with sqlite3.connect(db_a) as project_db:
+                project_db.execute('UPDATE workflow_display_steps SET data=? WHERE instance_id=? AND execution_id=?',
+                    (step_data,doomed_workflow,step_id))
+                project_db.execute("""INSERT INTO governance_records
+                    (id,type,definition_id,scope,name,version,content_hash,refs,data,immutable,revision,created_at)
+                    VALUES(?,'platform_publish_stage',?,?,?,1,?,'{}',?,0,1,1)""",
+                    (platform_id,doomed_workflow,json.dumps('project:'+pid),'发布候选提交','a'*64,
+                     json.dumps({'root_instance_id':doomed_workflow,'status':'prepared'})))
+            assert_purge_blocked('platform_operation','prepared',{'operation_id':platform_id,
+                'record_type':'platform_publish_stage','root_instance_id':doomed_workflow},'发布候选提交',platform_id)
+
+            repository_id = str(uuid.uuid4())
+            with sqlite3.connect(db_a) as project_db:
+                project_db.execute("UPDATE governance_records SET data=json_set(data,'$.status','completed') WHERE id=?", (platform_id,))
+                project_db.execute("INSERT INTO repository_operations VALUES(?,?,?,'needs_reconciliation',NULL,'fixture',1)",
+                    (repository_id,pid,json.dumps({'kind':'create_worktree','owner':doomed_id,'worktree_kind':'primary','base':'a'*40})))
+            assert_purge_blocked('repository_operation','needs_reconciliation',{'operation_id':repository_id,
+                'operation_name':'create_worktree'},'create_worktree',repository_id)
+            with sqlite3.connect(db_a) as project_db:
+                project_db.execute("UPDATE repository_operations SET status='completed',receipt='{}' WHERE id=?", (repository_id,))
+
+            assert client.call('domain.entity.purge', **purge) == {'id':doomed_id,'deleted':True}
+            with client.request('/shutdown', lifecycle_command(client.request)) as response:
+                assert json.load(response)['ok']
+            assert child.wait(timeout=5) == 0
+            actual_diagnostics = {}
+            host_log.seek(0)
+            for line in host_log:
+                if line.startswith('{'):
+                    record = json.loads(line)
+                    if record.get('type') == 'rpc_diagnostic' and record.get('error_code') == 'domain_entity_busy':
+                        assert record['method'] == 'domain.entity.purge', record
+                        actual_diagnostics[record['request_id']] = (record['error_message'],record['blocker'])
+            assert actual_diagnostics == purge_diagnostics, actual_diagnostics
+            print('PASS permanent deletion: execution writer, running step, platform and repository blockers match Host diagnostics')
+        finally:
+            if child.poll() is None:
+                child.terminate()
+                child.wait(timeout=4)
+            child.stdout.close()
+
+
 def connection_contract():
     with tempfile.TemporaryDirectory(prefix='devdesk-connection-http-') as directory:
         token = 'synthetic-http-connection-key-not-a-real-secret'
@@ -589,5 +702,7 @@ def connection_contract():
             child.stdout.close();child.stderr.close()
 
 if __name__=='__main__':
-    run()
-    connection_contract()
+    purge_diagnostics_contract()
+    if '--purge-diagnostics-only' not in sys.argv:
+        run()
+        connection_contract()

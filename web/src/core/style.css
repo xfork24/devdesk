@@ -1944,6 +1944,9 @@ pre {
   color: var(--muted, #687083);
   overflow-wrap: anywhere;
 }
+.workflow-step-actions {
+  padding: 0 var(--devdesk-space-7) var(--devdesk-space-5);
+}
 .workflow-step-body {
   padding: var(--devdesk-space-7);
   border-top: 1px solid var(--devdesk-border-soft);
@@ -2064,6 +2067,15 @@ pre {
 }
 .conversation-turn-activity[open] {
   width: 40rem;
+}
+.conversation-turn-result {
+  padding: var(--devdesk-space-4) var(--devdesk-space-5);
+  background: var(--devdesk-surface-sunken);
+  border-radius: var(--devdesk-radius-m);
+  overflow-wrap: anywhere;
+}
+.conversation-turn-result p {
+  margin: 0 0 var(--devdesk-space-2);
 }
 .conversation-turn-events {
   display: grid;

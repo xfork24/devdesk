@@ -918,6 +918,100 @@ fn complete_fixture(e: &Engine, sid: &str, tid: &str) {
 }
 
 #[test]
+fn discussion_pages_use_start_time_and_keep_the_linked_turn_available() {
+    let dir = tempfile::tempdir().unwrap();
+    let e = engine(dir.path());
+    let (project, session, first_turn) = initialize(&e);
+    let (newer_session, newer_turn) = runtime::queue_conversation(&e, &project);
+    let (unfinished_session, _) = runtime::queue_conversation(&e, &project);
+    let second_turn = id();
+    let active_turn = id();
+    e.store
+        .seed_fixture_state(None, &mut |state| {
+            state
+                .sessions
+                .iter_mut()
+                .find(|row| row.id == session)
+                .unwrap()
+                .external_session = Some(format!("native-{session}"));
+            let newer = state
+                .turns
+                .iter_mut()
+                .find(|turn| turn.id == newer_turn)
+                .unwrap();
+            newer.status = TurnStatus::Failed;
+            newer.started = Some(1001);
+            newer.finished = Some(1234);
+            let first = state
+                .turns
+                .iter_mut()
+                .find(|turn| turn.id == first_turn)
+                .unwrap();
+            first.status = TurnStatus::Completed;
+            first.consumed = true;
+            first.started = Some(1000);
+            first.finished = Some(1237);
+            let mut second = first.clone();
+            second.id = second_turn.clone();
+            second.client_message_id = id();
+            second.started = Some(1002);
+            second.finished = Some(1236);
+            let mut active = second.clone();
+            active.id = active_turn.clone();
+            active.client_message_id = id();
+            active.status = TurnStatus::Running;
+            active.started = Some(1238);
+            active.finished = None;
+            state.turns.extend([second, active]);
+            Ok(Value::Null)
+        })
+        .unwrap();
+
+    for (offset, (id, started, finished)) in [
+        (&newer_session, json!(1001), json!(1234)),
+        (&session, json!(1000), json!(1237)),
+        (&unfinished_session, Value::Null, Value::Null),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let page = e
+            .query(
+                "query.sessions",
+                &json!({"owner_id":project,"limit":1,"offset":offset}),
+                1,
+            )
+            .unwrap();
+        assert_eq!(page["sessions"][0]["id"], *id);
+        assert_eq!(page["sessions"][0]["finished"], finished);
+        assert_eq!(page["sessions"][0]["started"], started);
+    }
+
+    let first = e
+        .query("query.session", &json!({"id":session,"limit":1}), 1)
+        .unwrap();
+    assert_eq!(first["turns"][0]["id"], active_turn);
+    assert_eq!(first["active_turn"]["id"], active_turn);
+    let anchored = e
+        .query(
+            "query.session",
+            &json!({"id":session,"anchor_turn_id":first_turn,"limit":2}),
+            1,
+        )
+        .unwrap();
+    assert_eq!(anchored["turns"][0]["id"], active_turn);
+    assert_eq!(anchored["turns"][1]["id"], first_turn);
+    let second = e
+        .query(
+            "query.session",
+            &json!({"id":session,"limit":1,"offset":1}),
+            1,
+        )
+        .unwrap();
+    assert_eq!(second["turns"][0]["id"], second_turn);
+}
+
+#[test]
 fn generic_proposal_adopts_typed_material_with_sources_without_creating_business_objects() {
     let dir = tempfile::tempdir().unwrap();
     let e = engine(dir.path());

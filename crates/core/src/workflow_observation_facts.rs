@@ -152,6 +152,9 @@ impl Engine {
             }
         }
         let mut context = json!({"human_exceptions":exceptions});
+        if let Some(drafts) = resources.execution.runtime_context.get("retry_drafts") {
+            context["retry_drafts"] = drafts.clone();
+        }
         context["technical_recovery"] = json!(true);
         context["repair_protocol"] = json!(1);
         context["review_human_input"] = json!(true);
@@ -171,7 +174,31 @@ impl Engine {
         if !recovery.is_null() {
             context["independent_test_failure"] = recovery;
         }
-        if resources.execution.retry_of.is_some() {
+        if let Some(previous) = &resources.execution.retry_of {
+            let attempt = one(
+                self.store.as_ref(),
+                "governance",
+                &crate::workflow_repair_attempts::repair_attempt_id(&resources.execution),
+            )?;
+            commit.witness([version(&attempt)])?;
+            if let Some(row) = attempt.value {
+                let directive = &row["data"];
+                require(
+                    row["type"] == "workflow_repair_attempt"
+                        && row["immutable"] == true
+                        && directive["execution_id"] == resources.execution.id
+                        && directive["original_execution_id"] == *previous,
+                    "重试要求与原执行不符",
+                )?;
+                context["retry_instruction"] = json!({
+                    "original_execution_id": previous,
+                    "source_turn_id": directive["source_turn_id"],
+                    "source_failure": directive["source_failure"],
+                    "phase": directive["phase"],
+                    "action": directive["action"],
+                    "instructions": "Read the previous failure and apply this retry action before continuing the original task. Keep the frozen requirements, evidence and permissions. If the action cannot resolve the failure, report what remains blocked and what you actually attempted."
+                });
+            }
             let directive = one(
                 self.store.as_ref(),
                 "governance",

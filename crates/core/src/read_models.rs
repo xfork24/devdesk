@@ -330,6 +330,7 @@ pub struct WorkflowDriverSummary {
     pub waiting: Vec<WaitingStep>,
     pub waiting_more: bool,
     pub runtime_approval_pending: bool,
+    pub runtime_question_pending: bool,
     pub workflow_approval_pending: bool,
     pub observed_only: bool,
 }

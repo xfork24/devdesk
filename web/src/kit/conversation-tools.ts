@@ -30,6 +30,48 @@ const argumentLabels: Record<string, string> = {
 
 const directArguments = Object.keys(argumentLabels);
 
+const toolActionTitles: Record<string, string> = {
+  websearch: "搜索网页",
+  webfetch: "读取网页",
+  read: "读取文件",
+  readfile: "读取文件",
+  listdirectory: "列出目录内容",
+  glob: "查找文件",
+  grep: "搜索文件内容",
+  edit: "编辑文件",
+  editfile: "编辑文件",
+  applypatch: "修改文件",
+  write: "写入文件",
+  writefile: "写入文件",
+};
+
+export function conversationToolTitle(tool: ConversationTool): string {
+  const name = tool.name?.replaceAll(/[_-]/g, "").toLowerCase() || "";
+  if (
+    ["bash", "shell", "execcommand", "commandexecution", "terminal"].includes(
+      name,
+    )
+  ) {
+    const command = tool.parameters.find(
+      ({ label }) => label === "命令",
+    )?.value;
+    if (/^ls(?:\s|$)/.test(command || "")) {
+      return /(?:^|\s)\/work\/?\s*$/.test(command || "")
+        ? "查看工作目录"
+        : "列出目录内容";
+    }
+    if (
+      /^(?:head|tail|cat|sed|grep|rg)\s/.test(command || "") &&
+      /\bdevdesk-context\.json\b/.test(command || "")
+    ) {
+      return "读取任务上下文";
+    }
+    return "运行命令";
+  }
+  if (Object.hasOwn(toolActionTitles, name)) return toolActionTitles[name];
+  return tool.name ? `调用 ${tool.name}` : "工具活动";
+}
+
 function firstText(...values: unknown[]) {
   return values.find(
     (value): value is string => typeof value === "string" && !!value.trim(),
@@ -78,9 +120,7 @@ function previewValue(value: unknown, limit: number, depth = 0): string {
   );
 }
 
-type Parameter = { label: string; value: string };
-
-function toolParameters(fields: Row): Parameter[] {
+function toolInput(fields: Row) {
   const rawInput =
     fields.rawInput ??
     fields.arguments ??
@@ -88,10 +128,15 @@ function toolParameters(fields: Row): Parameter[] {
     fields.input ??
     fields.parameters ??
     fields.action;
-  const input =
-    typeof rawInput === "string"
-      ? (parseConversationJson(rawInput) ?? rawInput)
-      : rawInput;
+  return typeof rawInput === "string"
+    ? (parseConversationJson(rawInput) ?? rawInput)
+    : rawInput;
+}
+
+type Parameter = { label: string; value: string };
+
+function toolParameters(fields: Row): Parameter[] {
+  const input = toolInput(fields);
   const direct = directArguments.flatMap((key) =>
     fields[key] == null ? [] : [[key, fields[key]] as const],
   );
@@ -115,14 +160,57 @@ function toolParameters(fields: Row): Parameter[] {
   return [...parameters.values()];
 }
 
-type ToolCall = { name?: string; parameters: Parameter[] };
+type ToolCall = {
+  name?: string;
+  parameters: Parameter[];
+  deliveryReadIds?: string[];
+};
 
 export type ConversationTool = ToolCall & {
+  counterparty?: string;
+  response?: boolean;
   status?: string;
   exitCode?: number;
   result?: string;
   error?: string;
 };
+
+export function specValidationReceipt(
+  value: unknown,
+  depth = 0,
+): Row | undefined {
+  if (depth > 6) return;
+  if (typeof value === "string")
+    return specValidationReceipt(parseConversationJson(value), depth + 1);
+  if (Array.isArray(value)) {
+    for (const item of value) {
+      const receipt = specValidationReceipt(item, depth + 1);
+      if (receipt) return receipt;
+    }
+    return;
+  }
+  const row = conversationRecord(value);
+  if (!row) return;
+  if (
+    row.checker === "spec-primitives/v1" &&
+    typeof row.structure_valid === "boolean" &&
+    Array.isArray(row.checks)
+  )
+    return row;
+  for (const key of [
+    "structuredContent",
+    "contentItems",
+    "content",
+    "result",
+    "output",
+    "rawOutput",
+    "message",
+    "text",
+  ]) {
+    const receipt = specValidationReceipt(row[key], depth + 1);
+    if (receipt) return receipt;
+  }
+}
 
 // ACP updates and the other harnesses' result frames may omit the original
 // name and arguments. Carry those fields forward for the same recorded call.
@@ -134,6 +222,7 @@ export function conversationTool(
   let name: string | undefined;
   let title: string | undefined;
   let parameters: Parameter[] = [];
+  let deliveryReadIds: string[] | undefined = event.delivery_read_ids;
   for (const source of event.source_events ?? [event]) {
     const payload = conversationRecord(parseConversationJson(source.content));
     if (!payload) continue;
@@ -147,6 +236,10 @@ export function conversationTool(
       name,
     );
     title = firstText(current.title, title);
+    const ids =
+      source.delivery_read_ids ?? conversationRecord(toolInput(current))?.ids;
+    if (Array.isArray(ids) && ids.every((id) => typeof id === "string"))
+      deliveryReadIds = ids;
     const input = toolParameters(current);
     if (input.length) {
       const byLabel = new Map(parameters.map((param) => [param.label, param]));
@@ -175,7 +268,8 @@ export function conversationTool(
     for (const param of parameters) byLabel.set(param.label, param);
     parameters = [...byLabel.values()].slice(0, 8);
   }
-  if (key) calls.set(key, { name, parameters });
+  deliveryReadIds ??= earlier?.deliveryReadIds;
+  if (key) calls.set(key, { name, parameters, deliveryReadIds });
   const exitCode =
     fields.exitCode ??
     fields.exit_code ??
@@ -191,6 +285,7 @@ export function conversationTool(
   return {
     name,
     parameters,
+    deliveryReadIds,
     status,
     exitCode: typeof exitCode === "number" ? exitCode : undefined,
     result: previewValue(

@@ -326,7 +326,18 @@ pub(super) fn driver(
         hide_encoded_reason(&mut row.reason, &mut row.reason_truncated);
     }
     let workflow_approval_pending: bool = conn.query_row("SELECT EXISTS(SELECT 1 FROM workflow_display_steps s JOIN workflow_display_headers h ON h.instance_id=s.instance_id WHERE json_extract(h.record,'$.data.root_instance_id')=?1 AND (json_extract(s.data,'$.status')='waiting_confirmation' OR (json_extract(s.data,'$.status')='awaiting_acceptance' AND EXISTS(SELECT 1 FROM governance_records r WHERE r.type='workflow_rule_hint' AND r.definition_id=s.execution_id AND json_extract(r.data,'$.satisfied')=0))))",[&root],|r|r.get(0)).map_err(storage)?;
-    let runtime_approval_pending: bool = conn.query_row("SELECT EXISTS(SELECT 1 FROM interactions a WHERE a.kind='tool_approval' AND a.status='pending' AND a.turn_id IN (SELECT json_extract(s.data,'$.turn_id') FROM workflow_display_steps s JOIN workflow_display_headers h ON h.instance_id=s.instance_id WHERE json_extract(h.record,'$.data.root_instance_id')=?1))",[&root],|r|r.get(0)).map_err(storage)?;
+    let (runtime_approval_pending, runtime_question_pending) = conn
+        .query_row(
+            "SELECT COALESCE(MAX(a.kind='tool_approval'),0), COALESCE(MAX(a.kind='agent_question'),0)
+             FROM interactions a WHERE a.status='pending' AND a.turn_id IN (
+               SELECT json_extract(s.data,'$.turn_id') FROM workflow_display_steps s
+               JOIN workflow_display_headers h ON h.instance_id=s.instance_id
+               WHERE json_extract(h.record,'$.data.root_instance_id')=?1
+             )",
+            [&root],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .map_err(storage)?;
     let waiting_more = trim_page(&mut waiting, 20);
     let cursor = cursor(&conn)?;
     conn.execute_batch("COMMIT;").map_err(storage)?;
@@ -339,6 +350,7 @@ pub(super) fn driver(
         waiting,
         waiting_more,
         runtime_approval_pending,
+        runtime_question_pending,
         workflow_approval_pending,
         observed_only: true,
     })

@@ -184,27 +184,44 @@ fn start_configured_domain_work(
     let kind = entity_record["type_ref"]
         .as_str()
         .ok_or_else(|| err("storage", "对象缺少类型"))?;
-    packages.with_workflow(epoch, (reference, mode, Some(project)), |package| {
-        let binding = package.entity_bindings.get(kind).ok_or_else(|| {
-            err(
-                "work_configuration_required",
-                "当前配置的 Workflow 未获此工作类型授权",
-            )
-        })?;
-        engine.adopt_domain_sources(package.sources)?;
-        let started = engine.start_domain_workflow_with_fingerprint(
-            &Command {
-                command_id,
-                target: Some(entity.into()),
-                expected_revision: Some(revision),
-                payload: json!({"workflow_ref":reference,"orchestration":{"mode":mode},
+    let package_reference = configuration["data"]["base_workflow_ref"]
+        .as_str()
+        .unwrap_or(reference);
+    packages
+        .with_workflow(epoch, (package_reference, mode, Some(project)), |package| {
+            let binding = package.entity_bindings.get(kind).ok_or_else(|| {
+                err(
+                    "work_configuration_required",
+                    "当前配置的 Workflow 未获此工作类型授权",
+                )
+            })?;
+            engine.adopt_domain_sources(package.sources)?;
+            let started = engine.start_domain_workflow_with_fingerprint(
+                &Command {
+                    command_id,
+                    target: Some(entity.into()),
+                    expected_revision: Some(revision),
+                    payload: json!({"workflow_ref":reference,"orchestration":{"mode":mode},
                 "work_configuration_ref":id,"inputs":inputs}),
-            },
-            binding,
-            &fingerprint,
-        )?;
-        Ok(result(&started))
-    })
+                },
+                binding,
+                &fingerprint,
+            )?;
+            Ok(result(&started))
+        })
+        .map_err(|mut error| {
+            if error.code == "workflow_revision_unavailable" {
+                error.message = format!("{}。启动配置为 {id}。", error.message);
+                error.with_context(
+                    "configured_domain_start",
+                    json!({"project_id":project,"entity_id":entity,"configuration_ref":id,
+                    "configuration_type":configuration["type"],
+                    "standard_ref":configuration["data"]["standard_ref"],"workflow_ref":reference}),
+                )
+            } else {
+                error
+            }
+        })
 }
 
 pub(super) fn dispatch(app: &App, name: &str, params: Value) -> devdesk_domain::Result<Value> {
@@ -610,6 +627,15 @@ pub(super) fn dispatch(app: &App, name: &str, params: Value) -> devdesk_domain::
                 .ok_or_else(|| err("invalid_params", "缺少领域对象原修订"))?;
             let data = &params["data"];
             packages.validate_entity(project, epoch()?, (reference, data), |digest, relations| {
+                let mut payload = json!({
+                    "type_ref":reference, "data":data,
+                    "relations":params.get("relations").cloned().unwrap_or_else(|| json!({}))
+                });
+                for field in ["require_unstarted", "workflow_inputs"] {
+                    if let Some(value) = params.get(field) {
+                        payload[field] = value.clone();
+                    }
+                }
                 workspace
                     .project_engine(Some(project))?
                     .write_domain_entity(
@@ -619,10 +645,7 @@ pub(super) fn dispatch(app: &App, name: &str, params: Value) -> devdesk_domain::
                             command_id: command_id.into(),
                             target: Some(id.into()),
                             expected_revision: Some(expected),
-                            payload: json!({
-                                "type_ref":reference, "data":data,
-                                "relations":params.get("relations").cloned().unwrap_or_else(|| json!({}))
-                            }),
+                            payload,
                         },
                         &InvocationContext::human(Some(project.into())),
                     )

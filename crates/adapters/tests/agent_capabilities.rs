@@ -438,6 +438,7 @@ fn historical_outputs_are_read_from_the_source_without_starting_its_workflow() {
         plan,
         role_agent_bindings: bindings,
         inputs: Default::default(),
+        input_origins: Default::default(),
         user_request: Value::Null,
         human_governance: false,
         steps: vec![],

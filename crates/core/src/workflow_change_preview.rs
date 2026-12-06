@@ -2,7 +2,6 @@
 //! actual runtime facts. No whole-project snapshot or synthetic runtime state.
 use crate::{
     concurrency::*,
-    governance::record,
     platform_facts::{one, restored},
     workflow_commits::WorkflowHeaderFacts,
     workflow_resources::version,
@@ -877,33 +876,25 @@ impl Engine {
                 }
             }
         }
-        let base_source = facts.record(&old.plan.workflow_revision_id)?;
+        let entry = adopted
+            .as_ref()
+            .map_or(old.plan.workflow_revision_id.as_str(), |(_, workflow)| {
+                workflow
+            });
+        let base_source = facts
+            .record(entry)
+            .or_else(|error| old.plan.definitions.get(entry).ok_or(error))?;
         document.assign_node_ids(&base_source.definition_id);
-        let mut candidate = record(
-            "runtime_workflow",
-            format!("runtime:{}", row.id),
-            row.scope.clone(),
-            row.name.clone(),
-            old.control_version + 1,
-            None,
-            json!(document),
-            true,
-        );
-        candidate.definition_id = format!("runtime-workflow.{}", configuration_hash(changes));
-        candidate.version = 1;
-        candidate.id = format!("{}:1", candidate.definition_id);
-        candidate.created_at = 0;
-        if adopted.is_none() && document == old.plan.document {
-            candidate = base_source.clone();
+        let mut source_document = document.clone();
+        for step in &mut source_document.steps {
+            step.access.writable_paths.clear();
+            step.access.read_only_paths.clear();
+            step.access.tool_refs.clear();
         }
-        if let Some((_, workflow)) = &adopted {
-            let target = facts.record(workflow)?;
-            let mut comparison = facts.catalog.state.resolve_workflow(workflow)?;
-            comparison.assign_node_ids(workflow);
-            if comparison == document {
-                candidate = target.clone();
-            }
-        }
+        // Compile the draft in memory under its existing source identity.
+        let mut candidate = base_source.clone();
+        candidate.data = json!(source_document);
+        candidate.content_hash = content_digest(&candidate.refs, &candidate.data);
         let mut context = crate::frozen_views::selection_configuration(&execution_selection);
         context["workflow_ref"] = json!(candidate.id);
         context["base_workflow_ref"] = json!(if adopted.is_some()
@@ -914,6 +905,15 @@ impl Engine {
             old.plan.base_workflow_ref.clone()
         });
         let mut selected = crate::standards::selection_state(&facts.catalog.state, &context);
+        for source in old.plan.definitions.values() {
+            if selected.configuration(&source.id).is_err() {
+                selected.governance.push(source.clone());
+            }
+        }
+        let mut original = selected.resolve_workflow_source(base_source)?;
+        original.assign_node_ids(&base_source.id);
+        let document_override =
+            source_document != original || facts.catalog.record(entry).is_none();
         crate::frozen_views::pin_permission_defaults(&mut selected, &old.plan.permission_locks)?;
         let mut business_document = document.clone();
         business_document.stages = old.plan.document.stages.clone();
@@ -964,6 +964,9 @@ impl Engine {
         } else {
             self.compile_configured_workflow(&selected, &candidate, &row.scope, Some(&bindings))?
         };
+        plan.document_override = document_override;
+        plan.definitions
+            .insert(base_source.id.clone(), base_source.clone());
         plan.standard_ref = adopted
             .as_ref()
             .map(|(s, _)| s.clone())
@@ -1090,28 +1093,11 @@ impl Engine {
             } else {
                 old.plan.base_workflow_ref.clone()
             };
-        // Resolve the candidate source and Standard in a disposable state. Preview publishes nothing.
-        let mut candidate_state = facts.catalog.state.as_ref().clone();
-        if facts.record(&candidate.id).is_err() {
-            candidate_state.governance.push(candidate.clone());
-        }
-        let mut candidate_instance = old.clone();
-        candidate_instance.plan = plan;
-        candidate_instance.workflow_ref = candidate.id.clone();
-        candidate_instance.inputs = inputs.clone();
-        candidate_instance.role_agent_bindings = bindings.clone();
-        crate::orchestration::freeze_plan_record(
-            &mut candidate_state,
-            &mut candidate_instance,
-            &row.scope,
-            &changes.reason,
-        )?;
-        let plan = candidate_instance.plan;
         let standard_diff =
             if let (Some(before), Some(after)) = (&old.plan.standard_ref, &plan.standard_ref) {
                 diff_standard_snapshots(
                     &standard_snapshot(&facts.catalog.state, before, &row.scope)?,
-                    &standard_snapshot(&candidate_state, after, &row.scope)?,
+                    &standard_snapshot(&facts.catalog.state, after, &row.scope)?,
                 )
             } else {
                 Value::Null

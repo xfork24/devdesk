@@ -224,7 +224,41 @@ impl ConfigurationCatalogSnapshot {
     }
 
     pub fn is_listed(&self, record: &ConfigurationRecord) -> bool {
+        let execution_workflow = |reference: &str| {
+            [
+                "execution-workflow.",
+                "project-source.",
+                "runtime-workflow.",
+            ]
+            .iter()
+            .any(|prefix| reference.starts_with(prefix))
+        };
+        let unused_execution_source = (record.r#type == "workflow"
+            && execution_workflow(&record.definition_id))
+            || record.definition_id.starts_with("project-standard.")
+            || (record.r#type == "standard"
+                && reference_value(&record.refs, "root_workflow_refs")
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(Value::as_str)
+                    .any(execution_workflow));
+        let superseded_domain_entry = matches!(record.r#type.as_str(), "standard" | "workflow")
+            && self.is_historical_domain_source(record)
+            && self
+                .domain_namespace
+                .as_ref()
+                .is_some_and(|namespace| record.definition_id.starts_with(namespace))
+            && self.records(&record.r#type).any(|source| {
+                source.definition_id == record.definition_id
+                    && source.version > record.version
+                    && source.scope.is_global()
+                    && self.is_current(source)
+                    && !self.is_historical_domain_source(source)
+            });
         !self.automation_sources.contains(&record.id)
+            && !unused_execution_source
+            && !superseded_domain_entry
             && !(self.domain_catalog
                 && record
                     .definition_id
@@ -503,6 +537,7 @@ pub fn compose_configuration_catalog(
             .with_automation_sources(global.automation_sources.clone())
             .with_historical_sources(historical_sources);
     catalog.domain_catalog = global.domain_catalog;
+    catalog.domain_namespace = global.domain_namespace.clone();
     Ok(catalog)
 }
 
@@ -645,6 +680,75 @@ pub fn compose_configuration_directory(
 mod tests {
     use super::*;
     use crate::governance::record;
+
+    #[test]
+    fn software_development_lists_only_current_engineering_entries_even_with_archived_items() {
+        let scope = Scope::project("project");
+        let entry = |kind: &str, identity: &str, version, scope| {
+            record(
+                kind,
+                identity.into(),
+                scope,
+                identity.into(),
+                version,
+                None,
+                json!({}),
+                true,
+            )
+        };
+        let standard = "software-development.standard-engineering-delivery";
+        let feature = "software-development.workflow-feature-development";
+        let old = entry("standard", standard, 15, Scope::global());
+        let generated = entry("workflow", "execution-workflow.generated", 1, scope);
+        let current = [
+            entry("standard", standard, 17, Scope::global()),
+            entry("workflow", feature, 17, Scope::global()),
+            entry(
+                "workflow",
+                "software-development.workflow-task-development",
+                14,
+                Scope::global(),
+            ),
+        ];
+        let global = ConfigurationCatalogSnapshot::new(
+            EngineeringState {
+                governance: current.to_vec(),
+                ..Default::default()
+            },
+            1,
+            true,
+        )
+        .unwrap()
+        .with_domain_namespace("software-development.".into());
+        let local = ConfigurationCatalogSnapshot::new(
+            EngineeringState {
+                governance: vec![old.clone(), generated.clone()],
+                ..Default::default()
+            },
+            1,
+            true,
+        )
+        .unwrap();
+        let view = compose_configuration_catalog(&global, &local, "project").unwrap();
+        let rows = crate::configuration_index(
+            &view,
+            &json!({"include_archived":true,"include_history":true}),
+            Some("project"),
+        )
+        .unwrap();
+        let ids = rows["records"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|record| record["id"].as_str().unwrap())
+            .collect::<BTreeSet<_>>();
+        assert_eq!(
+            ids,
+            current.iter().map(|record| record.id.as_str()).collect()
+        );
+        assert_eq!(view.record(&old.id), Some(&old));
+        assert_eq!(view.record(&generated.id), Some(&generated));
+    }
 
     #[test]
     fn imported_global_sources_remain_readable_as_history_in_a_domain_project() {

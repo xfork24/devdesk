@@ -195,11 +195,46 @@ async function fixture(
   return "/?tab=execution&detail=manager&project_id=read-project&feature_id=read-feature";
 }
 
+test("a project data error keeps the Host connected and clears after the read recovers", async ({
+  page,
+}) => {
+  const url = await fixture(page);
+  let fail = true;
+  await page.route("**/rpc", async (route) => {
+    const call = route.request().postDataJSON();
+    if (!fail || call.method !== "query.execution_workspace")
+      return route.fallback();
+    await route.fulfill({
+      json: {
+        jsonrpc: "2.0",
+        id: call.id,
+        error: {
+          code: -32000,
+          message: "项目存储正在整理索引",
+          data: { code: "storage_busy" },
+        },
+      },
+    });
+  });
+  await page.goto(url);
+  const error = page
+    .getByRole("alert")
+    .filter({ hasText: "项目存储正在整理索引" });
+  await expect(error).toContainText("读取项目数据失败");
+  await expect(page.getByText(/当前内核无法连接/)).toHaveCount(0);
+  fail = false;
+  await expect(error).toHaveCount(0);
+  await expect(page).toHaveURL(
+    /project_id=read-project&feature_id=read-feature/,
+  );
+});
+
 test("a manager material link keeps its Feature scope before workspace loading finishes", async ({
   page,
 }) => {
   const url = await fixture(page);
   const owners: string[] = [];
+  let documentReads = 0;
   let release!: () => void;
   const workspace = new Promise<void>((resolve) => {
     release = resolve;
@@ -214,6 +249,10 @@ test("a manager material link keeps its Feature scope before workspace loading f
     }
     if (call.method !== "query.workflow_materials") return route.fallback();
     owners.push(call.params.owner_id);
+    if (call.params.output_id && ++documentReads === 1) {
+      await route.fulfill({ status: 401 });
+      return;
+    }
     const result = call.params.output_id
       ? {
           record: { delivery_name: "冻结 PRD", round: 1 },
@@ -236,10 +275,54 @@ test("a manager material link keeps its Feature scope before workspace loading f
         exact: true,
       }),
     ).toBeVisible();
+    expect(documentReads).toBe(2);
     expect(owners.length).toBeGreaterThan(0);
     expect(owners.every((owner) => owner === "read-feature")).toBe(true);
   } finally {
     release();
+  }
+});
+
+test("a stalled domain module lets a material deep link recover at the same address", async ({
+  page,
+}) => {
+  const url =
+    (await fixture(page)).replace("detail=manager", "detail=documents") +
+    "&output_id=design-output";
+  let releaseAsset!: () => void;
+  const stalledAsset = new Promise<void>((resolve) => {
+    releaseAsset = resolve;
+  });
+  let stall = true;
+  await page.route("**/domain-assets/**/workbench.mjs", async (route) => {
+    if (stall) await stalledAsset;
+    await route.continue();
+  });
+  await page.route("**/rpc", async (route) => {
+    const call = route.request().postDataJSON();
+    if (call.method !== "query.workflow_materials") return route.fallback();
+    const result = call.params.output_id
+      ? {
+          record: { delivery_name: "Design Document", round: 1 },
+          output: { delivery_ref: "design:1", value: "本轮设计正文" },
+          definitions: {},
+        }
+      : { records: [], total: 0 };
+    await route.fulfill({ json: { jsonrpc: "2.0", id: call.id, result } });
+  });
+  try {
+    await page.goto(url, { waitUntil: "domcontentloaded" });
+    await expect(page.getByText("正在载入领域页面…")).toBeVisible();
+    await expect(page.getByRole("alert")).toContainText("加载领域页面模块超时");
+    stall = false;
+    releaseAsset();
+    await page.getByRole("button", { name: "重新载入当前页面" }).click();
+    await expect(page).toHaveURL(/detail=documents.*output_id=design-output/);
+    await expect(page.locator("#material-design-output")).toContainText(
+      "本轮设计正文",
+    );
+  } finally {
+    releaseAsset();
   }
 });
 
@@ -737,6 +820,7 @@ test("manager scopes child confirmations and tool approvals, with errors beside 
   let attempts = 0;
   let approved = false;
   let toolApproved = false;
+  let questionAnswered = false;
   let managerStatus = "paused";
   const commands: any[] = [];
   const args = {
@@ -906,6 +990,25 @@ test("manager scopes child confirmations and tool approvals, with errors beside 
                 tool: "test.run",
               },
             ],
+        runtime_questions: questionAnswered
+          ? []
+          : [
+              {
+                id: "child-question",
+                instance_id: "child-instance",
+                owner_id: "read-feature",
+                revision: 5,
+                session_id: "child-session",
+                turn_id: "child-turn",
+                questions: [
+                  {
+                    id: "scope",
+                    question: "选择交付范围",
+                    options: ["本地", "共享"],
+                  },
+                ],
+              },
+            ],
       };
     } else if (call.method === "workflow.step.confirm") {
       commands.push(call);
@@ -920,8 +1023,26 @@ test("manager scopes child confirmations and tool approvals, with errors beside 
       approved = true;
       result = { confirmed: true };
     } else if (call.method === "interaction.answer") {
-      commands.push(call);
-      toolApproved = true;
+      if (call.params.target === "child-question") {
+        expect(call.params).toMatchObject({
+          expected_revision: 5,
+          payload: {
+            session_id: "child-session",
+            turn_id: "child-turn",
+            answer: {
+              kind: "user_questions",
+              cancelled: false,
+              answers: [
+                { id: "scope", selected: ["本地"], custom: "仅当前项目" },
+              ],
+            },
+          },
+        });
+        questionAnswered = true;
+      } else {
+        commands.push(call);
+        toolApproved = true;
+      }
       result = { answered: true };
     } else return route.fallback();
     return route.fulfill({ json: { jsonrpc: "2.0", id: call.id, result } });
@@ -953,6 +1074,18 @@ test("manager scopes child confirmations and tool approvals, with errors beside 
     name: "运行时工具审批",
     exact: true,
   });
+  await expect(mainCollaboration.getByText("选择交付范围")).toHaveCount(0);
+  const question = childCollaboration.getByRole("article", {
+    name: "Agent 澄清问题",
+    exact: true,
+  });
+  const choices = question.getByRole("group", { name: "选择交付范围" });
+  await choices.getByRole("radio", { name: "本地" }).check();
+  await choices
+    .getByRole("textbox", { name: "补充说明（可选）" })
+    .fill("仅当前项目");
+  await question.getByRole("button", { name: "提交回答" }).click();
+  await expect(question).toHaveCount(0);
   const draft = "保留子流程未提交意见";
   await pending.getByLabel("意见或修改要求", { exact: true }).fill(draft);
   for (const panel of [page.locator(".manager-workflow-summary"), childPanel]) {
@@ -988,12 +1121,11 @@ test("manager scopes child confirmations and tool approvals, with errors beside 
   await expect(
     mainCollaboration.getByRole("region", { name: "当前阻塞点", exact: true }),
   ).toContainText("子流程待确认点");
-  await expect(
-    childCollaboration.getByRole("link", {
-      name: "与团队经理继续讨论",
-      exact: true,
-    }),
-  ).toHaveAttribute("href", /session_id=shared-manager-session/);
+  const continueDiscussion = childCollaboration.getByRole("button", {
+    name: "与团队经理继续讨论",
+    exact: true,
+  });
+  await expect(continueDiscussion).toBeEnabled();
   await expect(
     childCollaboration.locator(".sd-manager-log"),
   ).not.toHaveAttribute("open");
@@ -1072,6 +1204,13 @@ test("manager scopes child confirmations and tool approvals, with errors beside 
       answer: { kind: "tool_approval", outcome: "allowed_once" },
     },
   });
+  await continueDiscussion.click();
+  await expect(page).toHaveURL(
+    (url) =>
+      url.searchParams.get("tab") === "discussion" &&
+      url.searchParams.get("session_id") === "shared-manager-session" &&
+      !url.searchParams.has("task_id"),
+  );
 });
 
 test("slow controller polling renders its result without overlapping requests and stops on unmount", async ({
@@ -1164,9 +1303,63 @@ test("manager context pins its session through delayed role discovery and accept
     revision: 3,
     data: { epoch: 1, status: "active" },
   };
+  const interaction = {
+    id: "manager-question",
+    revision: 4,
+    session_id: session.id,
+    turn_id: "manager-turn",
+    kind: "agent_question",
+    status: "pending",
+    questions: [
+      {
+        id: "storage",
+        question: "历史记录保留在哪里？",
+        options: ["浏览器", "服务器"],
+        option_descriptions: { 浏览器: "同一浏览器可见" },
+      },
+    ],
+  };
+  let answerRequest: any;
   let submitted: any;
   let chatApproved = false;
   const lookups: any[] = [];
+  const codexToolEvents = [
+    {
+      id: "codex-list-records",
+      tool: "devdesk_project_records_list",
+      success: true,
+      text: "已读取记录",
+    },
+    {
+      id: "codex-read-artifact",
+      tool: "devdesk_project_artifact_read",
+      success: false,
+      text: "没有权限读取该文件",
+    },
+  ].flatMap(({ id, tool, success, text }, index) => {
+    const request = { id, tool, type: "dynamicToolCall", arguments: {} };
+    return [
+      { id: `${id}-start`, content: { ...request, status: "inProgress" } },
+      {
+        id: `${id}-end`,
+        content: {
+          ...request,
+          status: "completed",
+          success,
+          contentItems: [{ type: "text", text }],
+        },
+      },
+    ].map((event, phase) => ({
+      ...event,
+      kind: "tool",
+      turn_id: "manager-turn",
+      sequence: 6 + index * 2 + phase,
+      time: 3001 + index * 10 + phase,
+      provider_item: id,
+      mode: "full",
+      content: JSON.stringify(event.content),
+    }));
+  });
   await page.route("**/rpc", async (route) => {
     const call = route.request().postDataJSON();
     let result: any;
@@ -1243,15 +1436,179 @@ test("manager context pins its session through delayed role discovery and accept
           turns: [{ id: "manager-turn", status: "completed" }],
           events: [
             {
+              id: "manager-wakeup",
+              turn_id: "manager-turn",
+              kind: "user",
+              content: JSON.stringify({
+                renderer_version: "orchestration-task/v2",
+                user_messages: ["请继续核对实现"],
+                root: { revision: 123, user_request: "内部任务快照" },
+              }),
+              controller_messages: [
+                {
+                  id: "controller-input:submitted",
+                  text: "请继续核对实现",
+                  sender: { kind: "user" },
+                  time: 1000,
+                },
+                {
+                  text: "设计报告已完成。",
+                  sender: { kind: "agent", name: "设计师 Agent" },
+                  session_id: "designer-session",
+                  turn_id: "designer-turn",
+                },
+                {
+                  text: "提醒团队主管核对待恢复步骤。",
+                  sender: { kind: "host" },
+                },
+                { text: "早期保存的输入。", sender: null },
+              ],
+              sequence: 1,
+              time: 1500,
+            },
+            {
               id: "manager-response",
               turn_id: "manager-turn",
               kind: "assistant",
               content: "经理会话已正确加载",
-              sequence: 1,
+              sequence: 2,
+              time: 2000,
+            },
+            {
+              id: "dispatch-native-event",
+              turn_id: "manager-turn",
+              kind: "tool",
+              content: JSON.stringify({
+                name: "devdesk_workflow_step_dispatch",
+                arguments: {
+                  execution_id: "review-execution",
+                  debug: "内部执行参数",
+                },
+              }),
+              sequence: 3,
+              time: 3000,
+            },
+            {
+              id: "read-workflow-call",
+              turn_id: "manager-turn",
+              kind: "tool",
+              content: JSON.stringify({
+                name: "devdesk_workflow_inspect",
+                callId: "read-workflow",
+              }),
+              sequence: 4,
+              time: 2800,
+            },
+            {
+              id: "read-workflow-result",
+              turn_id: "manager-turn",
+              kind: "tool",
+              provider_item: "tool/result:read-workflow",
+              content: JSON.stringify({
+                message: {
+                  role: "tool",
+                  toolCallId: "read-workflow",
+                  isError: false,
+                },
+              }),
+              sequence: 5,
+              time: 2900,
+            },
+            ...codexToolEvents,
+            {
+              id: "manager-internal-status",
+              turn_id: "manager-turn",
+              kind: "status",
+              content: "内部运行状态",
+              sequence: 4,
+              time: 4000,
+            },
+            {
+              id: "later-manager-wakeup",
+              turn_id: "manager-turn",
+              kind: "user",
+              content: JSON.stringify({
+                renderer_version: "orchestration-task/v2",
+              }),
+              controller_messages: [
+                {
+                  id: "controller-input:submitted",
+                  text: "请继续核对实现",
+                  sender: { kind: "user" },
+                  time: 1000,
+                },
+                {
+                  id: "workflow-step-input:reply",
+                  text: "选择2，继续",
+                  sender: { kind: "user" },
+                  time: 1750,
+                },
+              ],
+              sequence: 5,
+              time: 5000,
             },
           ],
-          next_cursor: 1,
-          interactions: [],
+          next_cursor: 9,
+          controller_actions:
+            call.params.action_cursor === 0
+              ? {
+                  events: [
+                    {
+                      id: "workflow-conversation:dispatch-receipt",
+                      kind: "assistant",
+                      turn_id: "manager-turn",
+                      time: 2500,
+                      sequence: 0,
+                      content: "请执行「任务计划评审」。",
+                      controller_message: {
+                        action: "dispatch",
+                        recipient: "Reviewer Agent",
+                        execution_id: "review-execution",
+                        record_id: "dispatch-receipt",
+                        owner_id: "read-feature",
+                      },
+                    },
+                  ],
+                  next_cursor: 25,
+                  more: false,
+                }
+              : { events: [], next_cursor: 25, more: false },
+          controller_replies:
+            call.params.reply_cursor === 0
+              ? {
+                  events: [
+                    {
+                      id: "workflow-worker-reply:reviewer-turn",
+                      kind: "assistant",
+                      time: 2700,
+                      turn_id: "manager-turn",
+                      sequence: 0,
+                      content: JSON.stringify({
+                        summary: "任务计划评审通过。",
+                      }),
+                      controller_message: {
+                        reply: true,
+                        sender: { kind: "agent", name: "Reviewer Agent" },
+                        session_id: "reviewer-session",
+                        turn_id: "reviewer-turn",
+                        event_id: "reviewer-final-event",
+                      },
+                    },
+                  ],
+                  next_cursor: 27,
+                  more: false,
+                }
+              : { events: [], next_cursor: 27, more: false },
+          interactions: answerRequest
+            ? [
+                {
+                  ...interaction,
+                  status: "answered",
+                  answered_at: 5500,
+                  answer: answerRequest.payload.answer,
+                },
+              ]
+            : [interaction],
           proposals: [],
           executions: [],
           formal_execution: true,
@@ -1259,6 +1616,10 @@ test("manager context pins its session through delayed role discovery and accept
         break;
       case "query.role_experience":
         result = { records: [], total: 0, unavailable: [] };
+        break;
+      case "interaction.answer":
+        answerRequest = call.params;
+        result = { answered: true };
         break;
       case "orchestration.input":
         submitted = call.params;
@@ -1276,9 +1637,130 @@ test("manager context pins its session through delayed role discovery and accept
   });
   await page.goto(url.replace("detail=manager", "detail=context"));
   await page.getByRole("link", { name: "查看此轮会话", exact: true }).click();
-  await expect(page.getByRole("log", { name: "讨论记录" })).toContainText(
-    "经理会话已正确加载",
+  const log = page.getByRole("log", { name: "讨论记录" });
+  await expect(log).toContainText("经理会话已正确加载");
+  await expect(
+    log
+      .getByRole("article", { name: `${manager.name} → 用户`, exact: true })
+      .filter({ hasText: "经理会话已正确加载" }),
+  ).toContainText("经理会话已正确加载");
+  const dialogue = log.locator(".conversation-bubble");
+  await expect(
+    dialogue.filter({
+      hasText:
+        /请继续核对实现|选择2，继续|经理会话已正确加载|请执行「任务计划评审」|任务计划评审通过/,
+    }),
+  ).toHaveText([
+    /请继续核对实现/,
+    /选择2，继续/,
+    /经理会话已正确加载/,
+    /请执行「任务计划评审」/,
+    /任务计划评审通过/,
+  ]);
+  const reviewerDispatch = log.getByRole("article", {
+    name: `${manager.name} → Reviewer Agent`,
+    exact: true,
+  });
+  await expect(
+    reviewerDispatch.getByRole("link", { name: "原始派发回执 ↗" }),
+  ).toHaveAttribute("href", /record_id=dispatch-receipt/);
+  await expect(
+    log.getByRole("article", { name: `用户 → ${manager.name}`, exact: true }),
+  ).toHaveCount(2);
+  await expect(
+    log
+      .getByRole("article", {
+        name: `devdesk-host → ${manager.name}`,
+        exact: true,
+      })
+      .filter({ hasText: "提醒团队主管核对待恢复步骤。" }),
+  ).toContainText("提醒团队主管核对待恢复步骤。");
+  await expect(
+    log.getByRole("article", { name: "来源未记录", exact: true }),
+  ).toContainText("早期保存的输入。");
+  const designAgent = log.getByRole("article", {
+    name: `设计师 Agent → ${manager.name}`,
+    exact: true,
+  });
+  await expect(designAgent).toContainText("设计报告已完成。");
+  await expect(
+    designAgent.getByRole("link", { name: "原始事件 ↗" }),
+  ).toHaveAttribute(
+    "href",
+    /id=designer-session&diagnostic_turn_id=designer-turn/,
   );
+  await expect(log).not.toContainText(/内部任务快照|内部运行状态|内部执行参数/);
+  const reviewReply = log.getByRole("article", {
+    name: `Reviewer Agent → ${manager.name}`,
+    exact: true,
+  });
+  await expect(reviewReply).toContainText("任务计划评审通过。");
+  await expect(
+    reviewReply.getByRole("link", { name: "原始事件 ↗" }),
+  ).toHaveAttribute(
+    "href",
+    /id=reviewer-session&event_id=reviewer-final-event/,
+  );
+  await expect(log.getByText("请求派发 Agent 执行。")).toHaveCount(0);
+  const platformRequest = log
+    .getByRole("article", {
+      name: `${manager.name} → devdesk-host`,
+      exact: true,
+    })
+    .filter({ hasText: "请求查看工作流程。" });
+  await expect(
+    platformRequest.getByRole("link", { name: "原始事件 ↗" }),
+  ).toHaveAttribute("href", /event_id=read-workflow-call/);
+  const platformReply = log
+    .getByRole("article", {
+      name: `devdesk-host → ${manager.name}`,
+      exact: true,
+    })
+    .filter({ hasText: "「查看工作流程」已返回。" });
+  await expect(
+    platformReply.getByRole("link", { name: "原始事件 ↗" }),
+  ).toHaveAttribute("href", /event_id=read-workflow-result/);
+  const nativeExchange = dialogue.filter({
+    hasText: /查找项目记录|读取项目产物/,
+  });
+  await expect(nativeExchange).toHaveText([
+    /团队经理 → devdesk-host.*请求查找项目记录。/s,
+    /devdesk-host → 团队经理.*「查找项目记录」已返回。/s,
+    /团队经理 → devdesk-host.*请求读取项目产物。/s,
+    /devdesk-host → 团队经理.*「读取项目产物」失败。.*没有权限读取该文件/s,
+  ]);
+  for (const [index, event] of codexToolEvents.entries()) {
+    await expect(
+      nativeExchange.nth(index).getByRole("link", { name: "原始事件 ↗" }),
+    ).toHaveAttribute("href", new RegExp(`event_id=${event.id}$`));
+  }
+  const choices = page.getByRole("group", { name: "历史记录保留在哪里？" });
+  const local = choices.getByRole("radio", { name: "浏览器" });
+  await expect(local).toHaveAccessibleDescription("同一浏览器可见");
+  await choices.getByRole("radio", { name: "服务器" }).check();
+  await local.check();
+  await expect(
+    choices.getByRole("radio", { name: "服务器" }),
+  ).not.toBeChecked();
+  await choices
+    .getByRole("textbox", { name: "补充说明（可选）" })
+    .fill("限同源");
+  await page.getByRole("button", { name: "提交回答", exact: true }).click();
+  await expect
+    .poll(() => answerRequest)
+    .toMatchObject({
+      target: interaction.id,
+      expected_revision: 4,
+      payload: {
+        session_id: session.id,
+        turn_id: "manager-turn",
+        answer: {
+          kind: "user_questions",
+          cancelled: false,
+          answers: [{ id: "storage", selected: ["浏览器"], custom: "限同源" }],
+        },
+      },
+    });
   await expect(
     page.getByRole("combobox", { name: "Agent", exact: true }),
   ).toHaveValue(manager.id);
@@ -1303,6 +1785,7 @@ test("manager context pins its session through delayed role discovery and accept
       payload: {
         epoch: 1,
         input: "只导出 ID 和名称。",
+        message_source: { kind: "user" },
         approval_context: [{ id: "observed-decision", revision: 7 }],
       },
     });
@@ -2314,7 +2797,26 @@ test("流程、材料、步骤上下文、Agent 讨论和审计定位同一执�
           input_material_names: { "upstream-request": "原始需求文档" },
           task: {
             task_instructions: "这是此轮实际冻结的需求输入",
-            input_sources: { result: { source_output_id: "upstream-request" } },
+            inputs: {
+              requirements: "已批准的 PRD 正文",
+              design: "实际发给 Agent 的设计正文",
+              test_configuration: { independent_runner: "node_test" },
+            },
+            input_sources: {
+              result: { source_output_id: "upstream-request" },
+              requirements: {
+                source_output_id: "approved-prd",
+                source_owner_id: "parent-feature",
+              },
+              design: {
+                binding: { source: { step: "$input", port: "design" } },
+              },
+              test_configuration: {
+                binding: {
+                  source: { step: "$input", port: "test_configuration" },
+                },
+              },
+            },
             user_request: {
               feature_id: "read-feature",
               title: "最初的需求名称",
@@ -2360,11 +2862,51 @@ test("流程、材料、步骤上下文、Agent 讨论和审计定位同一执�
               kind: "user",
               content: JSON.stringify({
                 task_instructions: "需求分析",
+                source: { execution_id: execution.id },
+                inputs: {
+                  design: "实际发给 Agent 的设计正文",
+                  test_configuration: { independent_runner: "node_test" },
+                },
                 input_sources: {
                   work: {
                     source_output_id: "upstream-request",
                     binding: { source: { step: "technical-step" } },
                   },
+                  requirements: {
+                    source_output_id: "approved-prd",
+                    source_owner_id: "parent-feature",
+                    evidence_source_ref: `execution-input:${execution.id}:requirements`,
+                    binding: {
+                      source: { step: "$input", port: "requirements" },
+                    },
+                  },
+                  design: {
+                    binding: { source: { step: "$input", port: "design" } },
+                  },
+                  test_configuration: {
+                    binding: {
+                      source: { step: "$input", port: "test_configuration" },
+                    },
+                  },
+                },
+                runtime_context: {
+                  repair_history: [
+                    {
+                      record: {
+                        execution_id: "different-attempt",
+                        original_execution_id: "unrelated-execution",
+                        action: "其他执行的修复动作",
+                      },
+                    },
+                    {
+                      record: {
+                        execution_id: execution.id,
+                        original_execution_id: "previous-execution",
+                        source_failure: { code: "agent_interrupted_retryable" },
+                        action: "从保留文件继续，去掉多余夹具",
+                      },
+                    },
+                  ],
                 },
               }),
               sequence: 0,
@@ -2380,25 +2922,46 @@ test("流程、材料、步骤上下文、Agent 讨论和审计定位同一执�
               id: "tool-workflow",
               turn_id: "33333333-4444-4555-8666-777777777777",
               kind: "tool",
-              content: "{}",
+              provider_item: "read-approved-prd",
+              content: JSON.stringify({
+                tool: "devdesk_workflow_outputs_read",
+                type: "dynamicToolCall",
+                status: "inProgress",
+                arguments: {
+                  ids: [`execution-input:${execution.id}:requirements`],
+                },
+              }),
               sequence: 2,
+            },
+            {
+              id: "tool-workflow-result",
+              turn_id: "33333333-4444-4555-8666-777777777777",
+              kind: "tool",
+              provider_item: "read-approved-prd",
+              content: JSON.stringify({
+                tool: "devdesk_workflow_outputs_read",
+                type: "dynamicToolCall",
+                status: "completed",
+                success: true,
+              }),
+              sequence: 3,
             },
             {
               id: "response",
               turn_id: "33333333-4444-4555-8666-777777777777",
               kind: "assistant",
               content: "需求分析师的本轮回答",
-              sequence: 3,
+              sequence: 4,
             },
             {
               id: "other",
               turn_id: "other-turn",
               kind: "assistant",
               content: "另一个轮次的回答",
-              sequence: 4,
+              sequence: 5,
             },
           ],
-          next_cursor: 4,
+          next_cursor: 5,
           interactions: [],
           proposals: [],
           executions: [],
@@ -2498,6 +3061,11 @@ test("流程、材料、步骤上下文、Agent 讨论和审计定位同一执�
       .getByRole("link", { name: "输入：原始需求文档", exact: true }),
   ).toHaveAttribute("href", /output_id=upstream-request/);
   await expect(
+    context
+      .locator("#frozen-input")
+      .getByRole("link", { name: "输入：PRD", exact: true }),
+  ).toHaveAttribute("href", /feature_id=parent-feature&output_id=approved-prd/);
+  await expect(
     context.getByText("更正后的需求名称", { exact: true }),
   ).toBeVisible();
   const originalInput = context.getByText("实际发送的完整输入", {
@@ -2542,11 +3110,38 @@ test("流程、材料、步骤上下文、Agent 讨论和审计定位同一执�
     "href",
     /feature_id=read-feature&output_id=upstream-request/,
   );
+  await expect(
+    log.getByRole("link", { name: "输入：PRD", exact: true }),
+  ).toHaveAttribute("href", /feature_id=parent-feature&output_id=approved-prd/);
+  await log.getByText("输入：Design Document", { exact: true }).click();
+  await expect(log).toContainText("实际发给 Agent 的设计正文");
+  await expect(log).not.toContainText("输入：测试配置");
+  const retry = log.getByRole("complementary", { name: "重试要求" });
+  await expect(retry).toContainText("从保留文件继续，去掉多余夹具");
+  await expect(retry).toContainText("agent_interrupted_retryable");
+  await expect(retry).toContainText("previous-execution");
+  await expect(log).not.toContainText("其他执行的修复动作");
   await expect(log).not.toContainText("technical-step");
   await expect(log).not.toContainText("另一个轮次的回答");
   const reply = log
-    .getByRole("article", { name: "Agent" })
+    .getByRole("article", { name: worker.name, exact: true })
     .filter({ hasText: "需求分析师的本轮回答" });
+  const returnedPrd = log
+    .getByRole("article")
+    .filter({ hasText: "已返回「PRD」。" });
+  const originalPrdLink = log.getByRole("link", {
+    name: "输入：PRD",
+    exact: true,
+  });
+  await expect(
+    returnedPrd.getByRole("link", { name: "PRD", exact: true }),
+  ).toHaveAttribute("href", (await originalPrdLink.getAttribute("href"))!);
+  await expect(
+    returnedPrd.getByRole("link", { name: "原始事件 ↗" }),
+  ).toHaveAttribute("href", /event_id=tool-workflow-result$/);
+  await expect(
+    log.getByRole("link", { name: "查看上次执行记录" }),
+  ).toHaveAttribute("href", /detail=records.*execution_id=previous-execution/);
   await expect(
     reply.getByRole("link", { name: "输出：需求报告" }),
   ).toHaveAttribute("href", /output_id=44444444-5555-4666-8777-888888888888/);
@@ -2571,6 +3166,24 @@ test("流程、材料、步骤上下文、Agent 讨论和审计定位同一执�
     exact: true,
   });
   await expect(future).toBeVisible();
+  await expect(future.locator(".workflow-step-toggle")).toHaveAttribute(
+    "aria-expanded",
+    "false",
+  );
+  const futureDiscussion = future.getByRole("button", {
+    name: "打开Agent讨论",
+    exact: true,
+  });
+  await expect(futureDiscussion).toBeVisible();
+  await expect(futureDiscussion).toBeDisabled();
+  await expect(futureDiscussion).toHaveAccessibleDescription(/没有关联/);
+  const futureRework = future.getByRole("button", {
+    name: "从此步骤返工",
+    exact: true,
+  });
+  await expect(futureRework).toBeVisible();
+  await expect(futureRework).toBeDisabled();
+  await expect(futureRework).toHaveAccessibleDescription(/等待前置/);
   await expect(
     future.getByRole("link", { name: "查看执行者上下文", exact: true }),
   ).toHaveCount(0);
@@ -2582,10 +3195,20 @@ test("流程、材料、步骤上下文、Agent 讨论和审计定位同一执�
   ).toBeVisible();
   await expect(
     step.getByRole("button", { name: "从此步骤返工", exact: true }),
-  ).toBeVisible();
+  ).toBeEnabled();
   await expect(
     step.getByRole("link", { name: "输出：需求报告", exact: true }),
   ).toHaveAttribute("href", /output_id=44444444-5555-4666-8777-888888888888/);
+  await expect(
+    step.getByRole("link", { name: "输入：PRD", exact: true }),
+  ).toHaveAttribute("href", /feature_id=parent-feature&output_id=approved-prd/);
+  await expect(
+    step.getByRole("link", { name: "输入：Design Document", exact: true }),
+  ).toHaveAttribute(
+    "href",
+    /read=input.*execution_id=11111111-2222-4333-8444-555555555555.*input_port=design/,
+  );
+  await expect(step).not.toContainText("输入：测试配置");
   await expect(step.getByRole("link", { name: /\bresult\b/ })).toHaveCount(0);
   for (const entrance of [
     step.getByRole("link", { name: "查看此轮会话", exact: true }),
@@ -2669,6 +3292,7 @@ test("历史编排轮次链接与冻结输入共用执行目录，分别读取�
     session_id: "manager-session",
     turn_id: "manager-turn",
     started: 300,
+    finished: 750,
     task_available: false,
     trigger: {
       source: "human_event",
@@ -2694,6 +3318,7 @@ test("历史编排轮次链接与冻结输入共用执行目录，分别读取�
     session_id: "requirements-session",
     turn_id: "requirements-turn",
     started: 400,
+    finished: 825,
     task_available: true,
   };
   const entries = [
@@ -2702,6 +3327,7 @@ test("历史编排轮次链接与冻结输入共用执行目录，分别读取�
       ...controller,
       turn_id: "manager-previous-turn",
       started: 100,
+      finished: 275,
       historical: true,
       trigger: { bootstrap: true, resumed: true, events: [] },
       actions: [
@@ -2712,7 +3338,8 @@ test("历史编排轮次链接与冻结输入共用执行目录，分别读取�
     {
       ...requirements,
       turn_id: "requirements-previous-turn",
-      started: 350,
+      started: 450,
+      finished: 625,
       historical: true,
     },
     {
@@ -2859,10 +3486,10 @@ test("历史编排轮次链接与冻结输入共用执行目录，分别读取�
   await expect(managerToggle).toHaveText(/团队经理.*2 轮/);
   const turns = manager.getByRole("button");
   await expect(turns).toHaveText([
-    /^恢复编排.*派发流程步骤 · 成功 2 次/,
-    /^人工决定后自动调度 · 收到人工确认.*处理等待请求 · 成功/,
+    /^人工决定后自动调度 · 收到人工确认.*处理等待请求 · 成功.*开始 .*\.300$/,
+    /^恢复编排.*派发流程步骤 · 成功 2 次.*开始 .*\.100$/,
   ]);
-  await expect(turns.first()).toHaveAttribute("aria-current", "true");
+  await expect(turns.last()).toHaveAttribute("aria-current", "true");
   await expect(controls).toContainText("恢复编排");
   await expect(controls).toContainText("派发流程步骤 · 成功 2 次");
   await expect(controls.getByRole("region", { name: /编排轮次/ })).toHaveCount(
@@ -2874,8 +3501,8 @@ test("历史编排轮次链接与冻结输入共用执行目录，分别读取�
   await phases.first().click();
   await expect(controllerStage).not.toHaveAttribute("open", "");
   await phases.first().click();
-  await turns.last().click();
-  await expect(turns.last()).toHaveAttribute("aria-current", "true");
+  await turns.first().click();
+  await expect(turns.first()).toHaveAttribute("aria-current", "true");
   await expect(controls).toContainText("收到人工确认");
   await expect(controls).toContainText("处理等待请求 · 成功");
   await expect(controls).not.toContainText("派发流程步骤");
@@ -2889,8 +3516,8 @@ test("历史编排轮次链接与冻结输入共用执行目录，分别读取�
   await detail.getByText("冻结输入", { exact: true }).click();
   const inputRound = page.getByLabel("冻结输入会话轮次");
   await expect(inputRound.locator("option")).toHaveText([
-    /requirements-previous-turn$/,
-    /requirements-turn$/,
+    /requirements-turn · 开始 .*\.400$/,
+    /requirements-previous-turn · 开始 .*\.450$/,
   ]);
   await inputRound.selectOption("requirements-previous-turn");
   await expect(detail).toContainText("冻结输入 · requirements-previous-turn");
@@ -3251,11 +3878,20 @@ test("a passing Red baseline shows manager recovery without approval controls", 
   });
   await page.goto(url);
   const step = page.getByRole("article", { name: "步骤 · T02 执行真实 Red" });
+  const rework = step.getByRole("button", {
+    name: "从此步骤返工",
+    exact: true,
+  });
+  await expect(rework).toBeVisible();
+  await expect(rework).toBeDisabled();
+  await expect(rework).toHaveAccessibleDescription("展开步骤后核对返工条件。");
   await step.getByRole("button", { name: /T02 执行真实 Red/ }).click();
   await expect(step.getByText("待团队经理恢复")).toBeVisible();
   await expect(step.getByText(/独立测试在基线上全部通过/)).toBeVisible();
+  await expect(rework).toBeDisabled();
+  await expect(rework).toHaveAccessibleDescription("该步骤仍在恢复流程中。");
   await expect(
-    step.getByRole("button", { name: /接纳此版本|手动 Approve|从此步骤返工/ }),
+    step.getByRole("button", { name: /接纳此版本|手动 Approve/ }),
   ).toHaveCount(0);
 });
 
@@ -4006,6 +4642,7 @@ test("经理待接纳产物与真正的人工确认分别展示", async ({ page 
             control_version: 2,
             input_digest: "original-input",
             outputs: { result: "original-output" },
+            reason: "独立评审完成，三项检查全部通过。",
             materials: [
               {
                 label: "实施交付报告",
@@ -4039,7 +4676,15 @@ test("经理待接纳产物与真正的人工确认分别展示", async ({ page 
   });
   await expect(acceptance).toBeVisible();
   await expect(
-    acceptance.getByRole("link", { name: "实施交付报告", exact: true }),
+    acceptance
+      .getByRole("heading", { name: "初审与验证结果" })
+      .locator("xpath=following-sibling::*[1]"),
+  ).toHaveText("独立评审完成，三项检查全部通过。");
+  await expect(
+    acceptance.getByRole("heading", { name: "团队经理已做的工作" }),
+  ).toHaveCount(0);
+  await expect(
+    acceptance.getByRole("link", { name: "输出：实施交付报告", exact: true }),
   ).toHaveAttribute("href", /output_id=original-output/);
   await expect(acceptance).toContainText("由「实施」第 2 轮产出");
   await expect(

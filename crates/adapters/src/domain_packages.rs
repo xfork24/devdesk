@@ -1568,13 +1568,24 @@ impl DomainPackages {
         if let Some(project) = project {
             self.require_project(&active, project)?;
         }
-        require(
-            package
-                .sources
-                .iter()
-                .any(|row| row.r#type == "workflow" && row.id == reference),
-            "当前领域没有该 Workflow 修订",
-        )?;
+        if !package
+            .sources
+            .iter()
+            .any(|row| row.r#type == "workflow" && row.id == reference)
+        {
+            return Err(err(
+                "workflow_revision_unavailable",
+                format!(
+                    "当前领域包 {} v{} 缺少 Workflow {reference}",
+                    package.manifest.id, package.manifest.version
+                ),
+            )
+            .with_context(
+                "domain_workflow_lookup",
+                json!({"domain_id":package.manifest.id,"domain_version":package.manifest.version,
+                "requested_workflow_ref":reference}),
+            ));
+        }
         if mode == "agent" && !package.agent_workflows.contains(reference) {
             return Err(err(
                 "configuration_required",

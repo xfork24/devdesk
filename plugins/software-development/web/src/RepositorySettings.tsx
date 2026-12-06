@@ -4,11 +4,12 @@ import {
   displayText,
   ActionButton,
   useActionFeedback,
+  shortId,
 } from "@devdesk/web-sdk";
 
 import { useEffect, useState } from "react";
 const operationLabels: Record<string, string> = {
-  prepared: "等待接入",
+  prepared: "等待执行",
   dispatched: "处理中",
   observed: "正在确认结果",
   completed: "已完成",
@@ -18,8 +19,9 @@ type Props = {
   project: Row;
   ready: boolean;
   request: Request;
-  refresh: () => Promise<void>;
+  refresh: () => Promise<unknown>;
   onOpenConnection?: () => void;
+  showMainlineSync?: boolean;
 };
 export function RepositorySettings({
   project,
@@ -27,6 +29,7 @@ export function RepositorySettings({
   request,
   refresh,
   onOpenConnection,
+  showMainlineSync = false,
 }: Props) {
   const {
     error,
@@ -38,6 +41,9 @@ export function RepositorySettings({
 
   const [state, setState] = useState<Row>();
   const [busy, setBusy] = useState(false);
+  const [readError, setReadError] = useState("");
+  const [submittedSync, setSubmittedSync] = useState<string>();
+  const [pollRevision, setPollRevision] = useState(0);
 
   const repository = project.workspace_definition?.repository;
   const connection = state?.operations.find(
@@ -46,19 +52,46 @@ export function RepositorySettings({
   const connectionBlocked =
     connection?.status === "needs_reconciliation" &&
     connection.reason !== "reconcile_requested";
+  const latestSync = state?.operations.find(
+    (op: Row) => op.action.kind === "refresh_mainline",
+  );
+  const waitingForSync = Boolean(
+    submittedSync &&
+    !state?.operations.some((op: Row) => op.id === submittedSync),
+  );
+  const hasPendingOperation = state?.operations.some(
+    (op: Row) => op.status !== "completed",
+  );
+
   useEffect(() => {
     let active = true;
     let timer: ReturnType<typeof setTimeout>;
     async function poll() {
-      captureFeedback();
-
+      let keepPolling = !showMainlineSync || Boolean(submittedSync);
       try {
-        const value = await request("query.repository", {
-          project_id: project.id,
-        });
+        const value = await request(
+          "query.repository",
+          {
+            project_id: project.id,
+          },
+          { fresh: showMainlineSync },
+        );
         if (!active) return;
         setState(value);
-        setError("");
+        setReadError("");
+        if (showMainlineSync) {
+          const operations: Row[] = value.operations;
+          keepPolling =
+            Boolean(
+              submittedSync &&
+              !operations.some((op) => op.id === submittedSync),
+            ) ||
+            operations.some(
+              (op) =>
+                ["prepared", "dispatched", "observed"].includes(op.status) ||
+                op.reason === "reconcile_requested",
+            );
+        }
         if (
           !ready &&
           value.operations.some(
@@ -68,9 +101,9 @@ export function RepositorySettings({
         )
           await refresh();
       } catch (e) {
-        if (active) setError(String(e));
+        if (active) setReadError(String(e));
       } finally {
-        if (active) timer = setTimeout(poll, 1500);
+        if (active && keepPolling) timer = setTimeout(poll, 1500);
       }
     }
     void poll();
@@ -78,7 +111,40 @@ export function RepositorySettings({
       active = false;
       clearTimeout(timer);
     };
-  }, [project.id, ready, request, refresh, captureFeedback, setError]);
+  }, [
+    project.id,
+    ready,
+    request,
+    refresh,
+    showMainlineSync,
+    submittedSync,
+    pollRevision,
+  ]);
+
+  async function submit(method: string, target: string, revision: number) {
+    captureFeedback();
+    beginFeedback();
+    setBusy(true);
+    setError("");
+    try {
+      const result = await request(method, {
+        project_id: project.id,
+        command_id: crypto.randomUUID(),
+        target,
+        expected_revision: revision,
+        payload: {},
+      });
+      if (method === "repository.refresh")
+        setSubmittedSync(result.operation_id);
+      if (!showMainlineSync) await refresh();
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      setPollRevision((generation) => generation + 1);
+      endFeedback();
+      setBusy(false);
+    }
+  }
   return (
     <section
       className="panel sd-repository-settings"
@@ -114,6 +180,52 @@ export function RepositorySettings({
             打开 GitHub 连接设置
           </ActionButton>
         )}
+        {showMainlineSync && (
+          <>
+            <ActionButton
+              disabled={
+                !ready ||
+                !state ||
+                busy ||
+                Boolean(readError) ||
+                hasPendingOperation ||
+                waitingForSync
+              }
+              onClick={() =>
+                submit(
+                  "repository.refresh",
+                  project.id,
+                  state?.project?.revision ?? project.revision,
+                )
+              }
+            >
+              {waitingForSync ? "正在同步仓库…" : "同步仓库"}
+            </ActionButton>
+            {latestSync?.status === "completed" && !waitingForSync && (
+              <p className="muted" role="status">
+                上次同步
+                {latestSync.receipt?.revision === latestSync.receipt?.previous
+                  ? "时主线已是最新版本"
+                  : "已完成"}
+                {latestSync.receipt?.revision &&
+                  ` · ${shortId(latestSync.receipt.revision)}`}
+                。 如需读取新的回归入口，请在「项目测试」中重新从仓库识别。
+              </p>
+            )}
+          </>
+        )}
+        {readError && (
+          <div className="error" role="alert">
+            读取仓库状态失败 · {displayText(readError)}{" "}
+            {showMainlineSync && (
+              <ActionButton
+                onClick={() => setPollRevision((generation) => generation + 1)}
+              >
+                重新读取状态
+              </ActionButton>
+            )}
+          </div>
+        )}
         {error && (
           <div className="error" role="alert">
             {displayText(error)}
@@ -126,7 +238,11 @@ export function RepositorySettings({
               <div>
                 <strong>
                   {displayText(
-                    op.action.kind === "connect" ? "仓库接入" : op.action.kind,
+                    op.action.kind === "connect"
+                      ? "仓库接入"
+                      : op.action.kind === "refresh_mainline"
+                        ? "仓库同步"
+                        : op.action.kind,
                   )}{" "}
                   ·{" "}
                   {displayText(
@@ -146,44 +262,26 @@ export function RepositorySettings({
               {op.status === "needs_reconciliation" && (
                 <ActionButton
                   disabled={busy || op.reason === "reconcile_requested"}
-                  onClick={async () => {
-                    captureFeedback();
-
-                    beginFeedback();
-                    setBusy(true);
-                    setError("");
-                    try {
-                      await request("repository.reconcile", {
-                        project_id: project.id,
-                        command_id: crypto.randomUUID(),
-                        target: op.id,
-                        expected_revision: op.revision,
-                        payload: {},
-                      });
-                      await refresh();
-                    } catch (e) {
-                      setError(String(e));
-                    } finally {
-                      endFeedback();
-                      setBusy(false);
-                    }
-                  }}
+                  onClick={() =>
+                    submit("repository.reconcile", op.id, op.revision)
+                  }
                 >
                   核对并重试原操作
                 </ActionButton>
               )}
             </div>
           ))}
-        {state?.worktrees.map((w: Row) => (
-          <div key={w.id}>
-            <strong>
-              {displayText(w.kind)} · {displayText(w.branch)}
-            </strong>
-            <p className="muted">
-              {displayText(w.path)} · base {displayText(w.base)}
-            </p>
-          </div>
-        ))}
+        {!showMainlineSync &&
+          state?.worktrees.map((w: Row) => (
+            <div key={w.id}>
+              <strong>
+                {displayText(w.kind)} · {displayText(w.branch)}
+              </strong>
+              <p className="muted">
+                {displayText(w.path)} · base {displayText(w.base)}
+              </p>
+            </div>
+          ))}
       </div>
     </section>
   );

@@ -345,7 +345,17 @@ impl Engine {
                 .map(Some)
             }
             "workflow.decision.request" => {
-                root.guard_request(c, None)?;
+                let read_current = || {
+                    json!({
+                        "instance_id":root.record.id,"view":"summary",
+                        "expected_revision":root.record.revision,
+                        "plan_revision_id":root.instance.active_plan_revision_id,
+                        "control_version":root.instance.control_version
+                    })
+                };
+                root.guard_request(c, None).map_err(|error| {
+                    error.with_context("workflow.decision.request", read_current())
+                })?;
                 let operation = text(&c.payload, "operation")?;
                 text(&c.payload, "reason")?;
                 require(
@@ -357,15 +367,21 @@ impl Engine {
                     "不是可请求的人类决定",
                 )?;
                 let arguments = &c.payload["arguments"];
-                require(
-                    arguments.is_object()
-                        && arguments["plan_revision_id"] == root.instance.active_plan_revision_id,
-                    "请求必须绑定原计划和确切参数",
-                )?;
-                if operation.starts_with("workflow.step.")
-                    || operation == "workflow.execution.reconcile"
+                if !arguments.is_object()
+                    || arguments["plan_revision_id"] != root.instance.active_plan_revision_id
                 {
-                    text(arguments, "execution_id")?;
+                    return Err(err("blocked", format!(
+                        "arguments.plan_revision_id 必填，须与 instance_id={} 的原计划 {} 一致。顶层 plan_revision_id 不能替代它。计划已变化时先重新核对原请求。",
+                        root.record.id, root.instance.active_plan_revision_id
+                    )).with_context("workflow.decision.request", read_current()));
+                }
+                if (operation.starts_with("workflow.step.")
+                    || operation == "workflow.execution.reconcile")
+                    && arguments["execution_id"].as_str().is_none_or(str::is_empty)
+                {
+                    return Err(err("invalid_params",
+                        "arguments.execution_id 必填。请使用 workflow.inspect 返回的当前步骤 execution.id，步骤名和产物 ID 不能作为执行 ID。")
+                        .with_context("workflow.decision.request", read_current()));
                 }
                 if let Some(target) = arguments["instance_id"]
                     .as_str()
@@ -959,10 +975,27 @@ impl Engine {
                 || resources.execution.status == StepExecutionStatus::WaitingInput)
                 && arguments["expected_step_revision"] == resources.step.revision
                 && arguments["control_version"] == root.instance.control_version,
-            "待决定的原执行或控制版本已变化",
+            format!(
+                "请核对 arguments.execution_id={}、arguments.expected_step_revision={}、arguments.control_version={}。补充输入时还要求原执行处于等待输入。当前状态：{:?}。",
+                resources.execution.id,
+                resources.step.revision,
+                root.instance.control_version,
+                resources.execution.status
+            ),
         )?;
         if operation == "workflow.step.input" {
-            text(arguments, "input")?;
+            text(arguments, "input").map_err(|_| {
+                err("invalid_params", format!(
+                    "arguments.input 必填。请填写获人工确认后要转交给「{}」执行 {} 的确切内容。interaction 只用于说明请人决定的事项。",
+                    resources.execution.step, resources.execution.id
+                )).with_context("workflow.decision.request", json!({
+                    "operation":operation,"instance_id":root.record.id,
+                    "execution_id":resources.execution.id,
+                    "expected_step_revision":resources.step.revision,
+                    "plan_revision_id":root.instance.active_plan_revision_id,
+                    "control_version":root.instance.control_version
+                }))
+            })?;
             require(
                 !resources
                     .execution

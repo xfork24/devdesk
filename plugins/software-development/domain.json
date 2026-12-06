@@ -1,6 +1,6 @@
 {
   "id": "software-development",
-  "version": "0.6.26",
+  "version": "0.6.28",
   "requires": {
     "rpc": [
       "domain.entity.purge"

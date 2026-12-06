@@ -62,14 +62,19 @@ def run():
                         continue
                     if line.startswith("id:"):
                         value["id"] = line[3:].strip()
+                    elif line.startswith("event:"):
+                        value["event"] = line[6:].strip()
                     elif line.startswith("data:"):
-                        value["data"] = json.loads(line[5:].strip())
+                        data = line[5:].strip()
+                        value["data"] = json.loads(data) if data else None
 
-            def connect(project=None, cursor=None):
-                path = "/events?tail=true&configuration=true"
+            def connect(project=None, cursor=None, browser=False, domain=False):
+                path = "/domain-events" if domain else "/events?tail=true&configuration=true"
                 if project:
                     path += "&project_id=" + project
                 headers = {"Cookie": cookie}
+                if browser:
+                    headers.update({"Accept": "text/event-stream", "Sec-Fetch-Mode": "cors"})
                 if cursor:
                     headers["Last-Event-ID"] = cursor
                 connection = http.client.HTTPConnection(origin.removeprefix("http://"), timeout=5)
@@ -140,6 +145,32 @@ def run():
                     assert value["data"]["project_id"] == project_a["id"], value
             except TimeoutError:
                 pass
+            # Both browser endpoints share the connection budget. Excess
+            # subscribers must complete quickly and can reconnect later.
+            browser_streams = [connect(browser=True, domain=i % 2 == 0) for i in range(4)]
+            for i, response in enumerate(browser_streams):
+                first = frame(response)
+                if i % 2 == 0:
+                    assert first["event"] == "domain", first
+                else:
+                    assert first["data"]["kind"] == "stream.ready", first
+            for domain in (True, False):
+                deferred = connect(browser=True, domain=domain)
+                assert frame(deferred)["event"] == "stream-deferred"
+                assert deferred.read() == b""
+            assert request("/capabilities")["protocol_version"] == 1
+            first = browser_streams[0]
+            connection = next(conn for conn, response in streams if response is first)
+            first.close()
+            connection.close()
+            # Socket teardown and release are asynchronous.
+            deadline = time.monotonic() + 3
+            while True:
+                resumed_browser = frame(connect(browser=True, domain=True))
+                if resumed_browser["event"] == "domain":
+                    break
+                assert resumed_browser["event"] == "stream-deferred" and time.monotonic() < deadline
+                time.sleep(.05)
             lifecycle = request("/capabilities")["lifecycle"]
             started = time.monotonic()
             request("/shutdown", {"command_id": "tail-shutdown", "instance_id": lifecycle["instance_id"], "expected_revision": lifecycle["revision"]})
@@ -150,6 +181,7 @@ def run():
             streams.clear()
             assert child.wait(timeout=4) == 0
             print(json.dumps({"passed": True, "http_subscribers": 100, "burst_commits": 520,
+                "browser_stream_budget": 4,
                 "shutdown_ms": (time.monotonic() - started) * 1000,
                 "workflow_capacity_acceptance": False, "formal_capacity_acceptance": False}))
         finally:

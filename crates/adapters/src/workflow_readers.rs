@@ -114,7 +114,7 @@ pub(super) fn source_document(
     document.assign_node_ids(reference);
     Ok(json!(document))
 }
-fn step_source<'a>(
+pub(super) fn step_source<'a>(
     conn: &Connection,
     catalog: &ConfigurationCatalogSnapshot,
     project: &str,
@@ -313,7 +313,16 @@ fn read_record(
 ) -> Result<Value> {
     let id = identifier(p, "record_id")?;
     let sql = format!(
-        "{SCOPE} SELECT EXISTS(SELECT 1 FROM governance_records r WHERE r.id=?3 AND r.owner_project=?2 AND ((r.type='workflow_plan_revision' AND json_extract(r.data,'$.instance_id') IN (SELECT id FROM selected)) OR (r.type='workflow_change' AND r.definition_id IN (SELECT id FROM selected)) OR EXISTS(SELECT 1 FROM entries e WHERE {RELATED})))"
+        "{SCOPE} SELECT EXISTS(SELECT 1 FROM governance_records r WHERE r.id=?3 AND r.owner_project=?2 AND (
+            (r.type='workflow_plan_revision' AND json_extract(r.data,'$.instance_id') IN (SELECT id FROM selected))
+            OR (r.type='workflow_change' AND r.definition_id IN (SELECT id FROM selected))
+            OR EXISTS(SELECT 1 FROM entries e WHERE {RELATED} OR (
+                r.type='workflow_retry_draft' AND r.immutable=1
+                AND r.definition_id=json_extract(e.execution,'$.id')
+                AND json_extract(r.data,'$.instance_id')=e.instance_id
+                AND json_extract(r.data,'$.node_id')=json_extract(e.execution,'$.node_id')
+                AND json_extract(r.data,'$.previous_execution_id')=json_extract(e.execution,'$.retry_of')
+            ))))"
     );
     let allowed: bool = conn
         .query_row(&sql, params![owner, project, id], |r| r.get(0))
@@ -551,6 +560,9 @@ fn executions(
     }
     if let Some(id) = execution {
         let (mut metadata, e) = exact.ok_or_else(|| err("not_found", "执行不属于当前工作范围"))?;
+        if let Some(drafts) = e["runtime_context"].get("retry_drafts") {
+            metadata["retry_drafts"] = drafts.clone();
+        }
         metadata["input_materials"] = json!(input_materials(
             conn,
             project,
@@ -605,12 +617,19 @@ fn input_materials(
     manifest: &str,
 ) -> Result<Vec<Value>> {
     let mut sources = conn.prepare_cached(
-        "SELECT json_extract(t.value,'$.input'),o.id,coalesce(d.name,json_extract(o.data,'$.delivery_ref'))
-         FROM governance_records m JOIN json_each(m.data,'$.targets') t
-         JOIN governance_records o ON o.id=json_extract(t.value,'$.origin_ref') AND o.owner_project=m.owner_project
+        "WITH manifest AS (
+            SELECT data FROM governance_records
+            WHERE id=?1 AND definition_id=?2 AND type='workflow_input_manifest' AND owner_project=?3
+         ), inputs AS (
+            SELECT 0 AS group_order,t.key,t.value FROM manifest,json_each(manifest.data,'$.targets') t
+            UNION ALL
+            SELECT 1,t.key,t.value FROM manifest,json_each(manifest.data,'$.executor_inputs') t
+         )
+         SELECT json_extract(t.value,'$.input'),o.id,coalesce(d.name,json_extract(o.data,'$.delivery_ref'))
+         FROM inputs t
+         JOIN governance_records o ON o.id=json_extract(t.value,'$.origin_ref') AND o.owner_project=?3
          LEFT JOIN source_definitions d ON d.reference=json_extract(o.data,'$.delivery_ref') AND d.type='delivery_type'
-         WHERE m.id=?1 AND m.definition_id=?2 AND m.type='workflow_input_manifest' AND m.owner_project=?3
-             AND o.type IN ('workflow_output','typed_material') ORDER BY t.key LIMIT 40",
+         WHERE o.type IN ('workflow_output','typed_material') ORDER BY t.group_order,t.key LIMIT 40",
     ).map_err(storage)?;
     sources.query_map(params![manifest,execution,project],|source| {
         Ok(json!({"port":source.get::<_,String>(0)?,"id":source.get::<_,String>(1)?,"name":source.get::<_,Option<String>>(2)?}))
@@ -691,14 +710,17 @@ fn materials(
         .take(200)
         .collect::<String>()
         .to_lowercase();
+    // A carried-forward execution can also exist in history. Its immutable
+    // outputs still have one identity, including in totals and group pages.
     let cte = format!(
         "{SCOPE}, material_entries AS MATERIALIZED (
             SELECT instance_id,instance_name,owner_id,owner_kind,owner_title,workflow_ref,
-                display_execution AS execution,historical
+                display_execution AS execution,historical,ordering
             FROM entries WHERE (?4 IS NULL OR json_extract(entries.execution,'$.id')=?4)
         ), output_contracts AS (
             SELECT e.instance_id,e.instance_name,e.owner_id,e.owner_kind,e.owner_title,e.workflow_ref,
                 e.execution,e.historical,o.id,o.created_at,ports.key AS port,s.value AS step,st.value AS stage,
+                row_number() OVER (PARTITION BY o.id ORDER BY e.historical,e.ordering DESC) AS material_position,
                 json_extract(o.data,'$.delivery_ref') AS delivery_ref,
                 d.name AS current_name,json_extract(d.data,'$.format') AS current_format,
                 json_object('status',json_extract(o.data,'$.value.status'),
@@ -732,7 +754,7 @@ fn materials(
                     CASE WHEN instr(delivery_ref,':')>0 THEN substr(delivery_ref,1,instr(delivery_ref,':')-1)
                     ELSE delivery_ref END) AS group_id
             FROM output_contracts
-            WHERE (?5='' OR instr(lower(coalesce(current_name,json_extract(frozen_delivery,'$.name'),delivery_ref)
+            WHERE material_position=1 AND (?5='' OR instr(lower(coalesce(current_name,json_extract(frozen_delivery,'$.name'),delivery_ref)
                 ||' '||coalesce(json_extract(step,'$.name'),'')||' '||coalesce(json_extract(stage,'$.name'),'')||' '||owner_title||' '||port),?5)>0)
         )"
     );
@@ -1067,7 +1089,7 @@ fn contexts(
     )?;
     let include_activity = kind == Some("controller") || optional(p, "turn_id").is_some();
     let sql = format!(
-        "{cte} SELECT x.instance_id,x.instance_name,x.owner_title,json_object('id',json_extract(x.execution,'$.id'),'node_id',json_extract(x.execution,'$.node_id'),'plan_revision_id',json_extract(x.execution,'$.plan_revision_id'),'step',json_extract(x.execution,'$.step'),'turn_id',json_extract(x.execution,'$.turn_id'),'round',json_extract(x.execution,'$.round')),x.kind,x.session_id,x.owner_id,x.snapshot_id,x.agent,coalesce(json_extract(x.runtime_binding,'$.agent_configuration.instance_ref'),json_extract(x.runtime_binding,'$.agent_configuration.agent_instance_id')),t.id,t.status,t.started,EXISTS(SELECT 1 FROM governance_records q WHERE q.type IN ('configured_execution_task','archived_configured_execution_task') AND q.definition_id=t.id AND q.owner_project=?2),EXISTS(SELECT 1 FROM governance_records q WHERE q.type='archived_configured_execution_task' AND q.definition_id=t.id AND q.owner_project=?2),t.id=(SELECT n.id FROM turns n WHERE n.session_id=x.session_id ORDER BY n.rowid DESC LIMIT 1),x.historical,t.finished,CASE WHEN x.kind='controller' AND ?11 THEN t.input END FROM scoped_sessions x CROSS JOIN turns t INDEXED BY idx_turn_read_started ON t.session_id=x.session_id WHERE (?8 IS NULL OR t.id=?8) AND (?9 IS NULL OR json_extract(x.execution,'$.id')=?9) AND (?4 IS NULL OR coalesce(json_extract(x.runtime_binding,'$.agent_configuration.instance_ref'),json_extract(x.runtime_binding,'$.agent_configuration.agent_instance_id'),'session:'||x.session_id)=?4) AND (?5 IS NULL OR x.session_id=?5) ORDER BY t.started ASC NULLS LAST,t.id LIMIT ?6 OFFSET ?7"
+        "{cte} SELECT x.instance_id,x.instance_name,x.owner_title,json_object('id',json_extract(x.execution,'$.id'),'node_id',json_extract(x.execution,'$.node_id'),'plan_revision_id',json_extract(x.execution,'$.plan_revision_id'),'step',json_extract(x.execution,'$.step'),'turn_id',json_extract(x.execution,'$.turn_id'),'round',json_extract(x.execution,'$.round')),x.kind,x.session_id,x.owner_id,x.snapshot_id,x.agent,coalesce(json_extract(x.runtime_binding,'$.agent_configuration.instance_ref'),json_extract(x.runtime_binding,'$.agent_configuration.agent_instance_id')),t.id,t.status,t.started,EXISTS(SELECT 1 FROM governance_records q WHERE q.type IN ('configured_execution_task','archived_configured_execution_task') AND q.definition_id=t.id AND q.owner_project=?2),EXISTS(SELECT 1 FROM governance_records q WHERE q.type='archived_configured_execution_task' AND q.definition_id=t.id AND q.owner_project=?2),t.id=(SELECT n.id FROM turns n WHERE n.session_id=x.session_id ORDER BY n.rowid DESC LIMIT 1),x.historical,t.finished,CASE WHEN x.kind='controller' AND ?11 THEN t.input END FROM scoped_sessions x CROSS JOIN turns t INDEXED BY idx_turn_read_started ON t.session_id=x.session_id WHERE (?8 IS NULL OR t.id=?8) AND (?9 IS NULL OR json_extract(x.execution,'$.id')=?9) AND (?4 IS NULL OR coalesce(json_extract(x.runtime_binding,'$.agent_configuration.instance_ref'),json_extract(x.runtime_binding,'$.agent_configuration.agent_instance_id'),'session:'||x.session_id)=?4) AND (?5 IS NULL OR x.session_id=?5) ORDER BY t.started DESC,t.id LIMIT ?6 OFFSET ?7"
     );
     let sql_span = performance::Span::new("workflow.list_sql");
     let mut statement = conn.prepare_cached(&sql).map_err(storage)?;

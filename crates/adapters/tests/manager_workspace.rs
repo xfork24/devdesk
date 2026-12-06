@@ -226,6 +226,132 @@ fn drive(e: &Engine, rounds: usize) {
         e.tick_conversations(2).unwrap();
     }
 }
+
+#[test]
+fn legacy_controller_messages_use_exact_inputs_and_preserve_the_original_event() {
+    let dir = tempfile::tempdir().unwrap();
+    let (e, _, project) = setup(dir.path());
+    let manager = cmd(&e, "manager.open", Some(&project), json!({}));
+    let controller = manager["id"].as_str().unwrap().to_owned();
+    let original_command_id = id();
+    let input = "Compare the candidate against the frozen test.";
+    for command_id in [&original_command_id, &id()] {
+        let version = e
+            .store
+            .snapshot()
+            .unwrap()
+            .configuration(&controller)
+            .unwrap()
+            .revision;
+        e.execute(
+            "orchestration.input",
+            Command {
+                command_id: command_id.clone(),
+                target: Some(controller.clone()),
+                expected_revision: Some(version),
+                payload: json!({"epoch":1,"input":input}),
+            },
+        )
+        .unwrap();
+    }
+    // Reproduce the legacy record shape before the actual controller dispatch.
+    let state = e.store.snapshot().unwrap();
+    let mut inputs = state
+        .governance
+        .into_iter()
+        .filter(|row| row.r#type == "controller_input" && row.definition_id == controller)
+        .collect::<Vec<_>>();
+    assert_eq!(inputs.len(), 2);
+    assert!(
+        inputs
+            .iter()
+            .all(|row| row.data["message_source"]["kind"] == "user")
+    );
+    let db = rusqlite::Connection::open(
+        std::path::Path::new(&e.store.root()).join("engineering.sqlite3"),
+    )
+    .unwrap();
+    for row in &mut inputs {
+        row.data.as_object_mut().unwrap().remove("message_source");
+        db.execute(
+            "UPDATE governance_records SET data=?1,content_hash=?2 WHERE id=?3",
+            rusqlite::params![
+                row.data.to_string(),
+                content_digest(&row.refs, &row.data),
+                row.id
+            ],
+        )
+        .unwrap();
+    }
+    drop(db);
+    drive(&e, 12);
+    let state = e.store.snapshot().unwrap();
+    let session = state.configuration(&controller).unwrap().data["session_id"].clone();
+    let read = || {
+        e.query("query.session", &json!({"id":session}), 20)
+            .unwrap()
+    };
+    let event = read()["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|event| event["kind"] == "user")
+        .unwrap()
+        .clone();
+    let messages = event["controller_messages"].as_array().unwrap();
+    assert_eq!(messages.len(), inputs.len());
+    for (message, row) in messages.iter().zip(&inputs) {
+        assert_eq!(message["text"], input);
+        assert_eq!(message["sender"]["kind"], "user");
+        assert_eq!(message["id"], format!("controller-input:{}", row.id));
+        assert_eq!(message["time"], row.created_at);
+        assert!(row.created_at <= event["time"].as_u64().unwrap());
+    }
+    let attribute = |row: &ConfigurationRecord, original: &str| {
+        e.execute(
+        "orchestration.input.attribute",
+        Command {
+            command_id: id(),
+            target: Some(row.id.clone()),
+            expected_revision: Some(row.revision),
+            payload: json!({"original_command_id":original,"message_source":{"kind":"agent","name":"Codex"},"evidence":"Original tool call receipt"}),
+        },
+    )
+    };
+    let mut input_rows = inputs
+        .iter()
+        .map(|row| state.configuration(&row.id).unwrap());
+    let first = input_rows.next().unwrap();
+    let second = input_rows.next().unwrap();
+    assert!(attribute(first, "unrelated-command").is_err());
+    let attribution = attribute(first, &original_command_id)
+        .or_else(|_| attribute(second, &original_command_id))
+        .unwrap();
+    let original_input = state
+        .configuration(attribution["input_id"].as_str().unwrap())
+        .unwrap();
+    e.execute(
+        "orchestration.input.attribute",
+        Command {
+            command_id: id(),
+            target: Some(original_input.id.clone()),
+            expected_revision: Some(original_input.revision),
+            payload: json!({"original_command_id":original_command_id,"supersedes":attribution["id"],"message_source":{"kind":"agent","name":"外部验收 Agent"},"evidence":"External review role verified against the original tool call"}),
+        },
+    ).unwrap();
+    let history = read();
+    let updated = history["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|next| next["id"] == event["id"])
+        .unwrap();
+    assert_eq!(updated["content"], event["content"]);
+    let mut messages = messages.clone();
+    messages[0]["sender"] = json!({"kind":"agent","name":"外部验收 Agent"});
+    assert_eq!(updated["controller_messages"], json!(messages));
+}
+
 fn source(kind: &str, identity: &str, project: &str, data: Value) -> SourceDefinition {
     SourceDefinition {
         r#type: kind.into(),

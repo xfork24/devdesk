@@ -62,7 +62,7 @@ flowchart TB
 | `extension_unavailable` | 本 Host 没有列出的扩展组；或包使用了某个扩展组提供的工具、内核输入、钩子与资源，却没有声明依赖该组 |
 | `rpc_unsupported` | 本 Host 没有列出的 RPC |
 
-浏览器另按呈现目标协商。两个领域目前都声明 `web.react`、`sdk: 1` 和 `kit: "0.6"`。Web Core 从活动贡献目录解析绑定，再从 Host 的 `/domain-assets/{epoch}/{digest}/…` 动态导入页面及样式。前端版本不匹配时工作台仍可管理领域。 [Web SDK 契约](web-sdk.md#3-清单声明) · [页面加载](../../web/src/core/DomainWorkbench.tsx)
+浏览器另按呈现目标协商。两个领域目前都声明 `web.react`、`sdk: 1` 和 `kit: "0.6"`。Web Core 从活动贡献目录解析绑定，再从 Host 的 `/domain-assets/{epoch}/{digest}/…` 动态导入页面及样式。领域页面模块加载失败或超过 12 秒时，页面提示原因并提供重新载入当前地址的入口。前端版本不匹配时工作台仍可管理领域。 [Web SDK 契约](web-sdk.md#3-清单声明) · [页面加载](../../web/src/core/DomainWorkbench.tsx)
 
 Git、GitHub 与测试属于扩展组 `engineering.git/1` 和 `engineering.tests/1`。只有声明依赖的包才能发布这些处理器上的工具定义、把处理器列为交付的生产者、声明该组的内核输入（Git 组为 `engineering.git.head` 与 `engineering.git.snapshot`），或在清单的 `extensions` 下把处理器绑定到该组的钩子。内核输入以能力目录中的名称书写，名称带着提供它的扩展组。钩子与资源集合由内核登记：`worktree_branch` 与 `pull_request_creation` 属于 Git 组，`test_discovery` 与 `reporters` 资源属于测试组。
 

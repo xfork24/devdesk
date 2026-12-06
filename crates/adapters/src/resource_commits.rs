@@ -124,6 +124,21 @@ fn value(conn: &Connection, key: &ResourceKey) -> Result<Option<Value>> {
                  ORDER BY rowid DESC LIMIT 1
             )"#,&[&controller,&epoch,&instance,&execution])?.into_iter().next())
         }
+        "controller_inspection_receipt" => {
+            let (controller, turn, request, projection): (String, String, String, String) =
+                serde_json::from_str(&key.id).map_err(storage)?;
+            conn.query_row(r#"
+                SELECT json_object('id',id) FROM governance_records
+                WHERE type='controller_tool_call' AND definition_id=?1
+                  AND json_extract(data,'$.turn_id')=?2
+                  AND json_extract(data,'$.method')='workflow.inspect'
+                  AND json_extract(data,'$.status')='succeeded'
+                  AND json_extract(data,'$.inspection_basis.request')=?3
+                  AND json_extract(data,'$.inspection_basis.projection')=?4
+                ORDER BY rowid DESC LIMIT 1"#, rusqlite::params![controller,turn,request,projection],
+                |r| r.get::<_,String>(0)
+            ).optional().map_err(storage)?.map(|raw| serde_json::from_str(&raw).map_err(storage)).transpose()
+        }
         "workflow_material_inputs" => Ok(Some(json!(load_table_filtered_params::<Value>(conn,"governance_records","id IN (SELECT id FROM governance_records WHERE type='workflow_material_input' AND definition_id=?1 ORDER BY rowid DESC LIMIT 64)",&[&key.id])?))),
         "workflow_step_decisions"=>{
             let rows=load_table_filtered_params::<Value>(conn,"governance_records","id IN (SELECT id FROM governance_records WHERE type='workflow_pending_decision' AND json_extract(data,'$.status')='pending' AND json_extract(data,'$.request.arguments.execution_id')=?1 ORDER BY rowid LIMIT 33)",&[&key.id])?;
@@ -194,6 +209,10 @@ fn value(conn: &Connection, key: &ResourceKey) -> Result<Option<Value>> {
             Ok(Some(json!(notices)))
         }
         "controller_rejected_reviews"=>runtime_queries::controller_rejected_reviews(conn,&key.id).map(Some),
+        "controller_dialogue_event" => {
+            let (root, event): (String, u64) = serde_json::from_str(&key.id).map_err(storage)?;
+            workflow_events::dialogue_source(conn, &root, event)
+        }
         "controller_runtime_events"=>{
             let (root,cursor):(String,u64)=serde_json::from_str(&key.id).map_err(storage)?;
             let mut q=conn.prepare_cached("SELECT id,target,kind,detail,time FROM events INDEXED BY events_workflow_root WHERE kind='workflow.runtime' AND json_extract(CASE WHEN kind='workflow.runtime' THEN detail ELSE '{}' END,'$.root_instance_id')=?1 AND id>?2 ORDER BY id LIMIT 32").map_err(storage)?;
@@ -356,7 +375,27 @@ fn value(conn: &Connection, key: &ResourceKey) -> Result<Option<Value>> {
         "workflow_capacity"=>{
             let (instance,root):(String,String)=serde_json::from_str(&key.id).map_err(storage)?;
             let default_limit=WorkflowScheduling::default().max_concurrency as u64;
-            conn.query_row("SELECT json_object('instance',coalesce(sum(CASE WHEN i.id=?1 AND json_extract(s.value,'$.status') IN ('running','needs_reconciliation') AND EXISTS(SELECT 1 FROM source_definitions d,json_each(d.data,'$.steps') n WHERE d.reference=json_extract(i.data,'$.plan.workflow_ref') AND d.type='workflow' AND json_extract(n.value,'$.key')=json_extract(s.value,'$.step') AND json_extract(n.value,'$.executor.type') IN ('agent','tool')) THEN 1 ELSE 0 END),0),'root',coalesce(sum(CASE WHEN json_extract(s.value,'$.status') IN ('running','needs_reconciliation') AND EXISTS(SELECT 1 FROM source_definitions d,json_each(d.data,'$.steps') n WHERE d.reference=json_extract(i.data,'$.plan.workflow_ref') AND d.type='workflow' AND json_extract(n.value,'$.key')=json_extract(s.value,'$.step') AND json_extract(n.value,'$.executor.type') IN ('agent','tool')) THEN 1 ELSE 0 END),0),'steps',count(s.value),'root_limit',coalesce((SELECT json_extract(d.data,'$.scheduling.max_concurrency') FROM governance_records r JOIN source_definitions d ON d.reference=json_extract(r.data,'$.plan.workflow_ref') AND d.type='workflow' WHERE r.id=?2 AND r.type='workflow_instance'),?3)) FROM governance_records i,json_each(i.data,'$.steps') s WHERE i.type='workflow_instance' AND json_extract(i.data,'$.root_instance_id')=?2",rusqlite::params![instance,root,default_limit],|r|r.get::<_,String>(0)).map_err(storage).and_then(|s|serde_json::from_str(&s).map(Some).map_err(storage))
+            conn.query_row(
+                "WITH members AS (
+                    SELECT i.id,i.data,coalesce(json_extract(i.data,'$.plan.document'),w.data) AS document
+                    FROM governance_records i
+                    LEFT JOIN source_definitions w ON w.type='workflow' AND w.reference=coalesce(
+                        json_extract(i.data,'$.plan.workflow_ref'),json_extract(i.data,'$.workflow_ref'))
+                    WHERE i.type='workflow_instance' AND json_extract(i.data,'$.root_instance_id')=?2
+                ), steps AS (
+                    SELECT m.id,CASE WHEN json_extract(s.value,'$.status') IN ('running','needs_reconciliation')
+                        AND EXISTS(SELECT 1 FROM json_each(m.document,'$.steps') n
+                            WHERE json_extract(n.value,'$.key')=json_extract(s.value,'$.step')
+                            AND json_extract(n.value,'$.executor.type') IN ('agent','tool'))
+                    THEN 1 ELSE 0 END AS reserved
+                    FROM members m,json_each(m.data,'$.steps') s
+                )
+                SELECT json_object('instance',coalesce(sum(CASE WHEN id=?1 THEN reserved ELSE 0 END),0),
+                    'root',coalesce(sum(reserved),0),'steps',count(*),'root_limit',coalesce(
+                        (SELECT json_extract(document,'$.scheduling.max_concurrency') FROM members WHERE id=?2),?3))
+                FROM steps",
+                rusqlite::params![instance,root,default_limit],|r|r.get::<_,String>(0)
+            ).map_err(storage).and_then(|s|serde_json::from_str(&s).map(Some).map_err(storage))
         }
         "workflow_any_active_owner"=>conn.query_row("SELECT EXISTS(SELECT 1 FROM governance_records WHERE type='workflow_instance' AND json_extract(data,'$.owner_id')=?1 AND json_extract(data,'$.status') NOT IN ('completed','cancelled'))",[&key.id],|r|r.get::<_,bool>(0)).map(|active|Some(json!({"active":active}))).map_err(storage),
         "controller_owner_source"=>{
@@ -364,6 +403,14 @@ fn value(conn: &Connection, key: &ResourceKey) -> Result<Option<Value>> {
             Ok(load_table_filtered_params::<Value>(conn,"governance_records","id=(SELECT id FROM governance_records WHERE type='workflow_controller' AND json_extract(data,'$.owner_id')=?1 AND coalesce(json_extract(data,'$.workspace_only'),0)=?2 AND json_extract(data,'$.status')!='closed' ORDER BY rowid DESC LIMIT 1)",&[&owner,&workspace])?.into_iter().next())
         }
         "workflow_governed_owner"=>conn.query_row("SELECT EXISTS(SELECT 1 FROM governance_records i WHERE i.type='workflow_instance' AND (json_extract(i.data,'$.owner_id')=?1 OR json_extract(i.data,'$.owner_id')=(SELECT json_extract(json_extract(e.data,'$.payload'),'$.origin.owner_id') FROM governance_records e WHERE e.type='domain_entity' AND json_extract(json_extract(e.data,'$.payload'),'$.id')=?1 LIMIT 1)) AND EXISTS(SELECT 1 FROM governance_records g WHERE g.type='workflow_instance' AND json_extract(g.data,'$.root_instance_id')=json_extract(i.data,'$.root_instance_id') AND json_extract(g.data,'$.human_governance')=1))",[&key.id],|r|r.get::<_,bool>(0)).map(|governed|Some(json!({"governed":governed}))).map_err(storage),
+        "retry_draft_lint_calls"=>{
+            let rows=load_table_filtered_params::<Value>(conn,"governance_records",
+                "id IN (SELECT id FROM governance_records WHERE type='platform_call'
+                AND coalesce(json_extract(data,'$.request.caller.execution_id'),definition_id)=?1
+                AND json_extract(data,'$.status')='succeeded' AND name='spec.lint'
+                ORDER BY rowid DESC LIMIT 32)",&[&key.id])?;
+            Ok(Some(json!(rows.into_iter().rev().collect::<Vec<_>>())))
+        }
         "step_platform_calls"=>{
             let rows=load_table_filtered_params::<Value>(conn,"governance_records","id IN (SELECT id FROM governance_records WHERE type='platform_call' AND coalesce(json_extract(data,'$.request.caller.execution_id'),definition_id)=?1 AND json_extract(data,'$.status') NOT IN ('succeeded','failed','cancelled') ORDER BY id LIMIT 65)",&[&key.id])?;
             require(rows.len()<=64,"单个执行活动平台调用超出预算")?;Ok(Some(json!(rows)))
@@ -669,6 +716,7 @@ fn current_revision(conn: &Connection, key: &ResourceKey) -> Result<u64> {
         key.kind.as_str(),
         "repository_pending_page"
             | "entities_need_worktree_page"
+            | "controller_dialogue_event"
             | "controller_interaction_page"
             | "controller_rejected_reviews"
     ) {
@@ -801,7 +849,10 @@ fn current_revision(conn: &Connection, key: &ResourceKey) -> Result<u64> {
         );
     }
 
-    if key.kind == "step_platform_calls" {
+    if matches!(
+        key.kind.as_str(),
+        "step_platform_calls" | "retry_draft_lint_calls"
+    ) {
         return current_revision(
             conn,
             &ResourceKey::new("collection", format!("platforms:{}", key.id)),
@@ -954,6 +1005,9 @@ fn current_revision(conn: &Connection, key: &ResourceKey) -> Result<u64> {
         return Ok(u64::from(
             value(conn, key)?.is_some_and(|v| v["exists"] == true),
         ));
+    }
+    if key.kind == "controller_inspection_receipt" {
+        return Ok(u64::from(value(conn, key)?.is_some()));
     }
     if key.kind == "controller_lease_active" {
         return Ok(u64::from(

@@ -286,6 +286,10 @@ pub enum InputBinding {
 pub struct StepAccess {
     #[serde(default)]
     pub workspace_input: Option<String>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub workspace_input_internal: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub delivery_input_references: bool,
     #[serde(default)]
     pub working_directory: Option<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -1237,36 +1241,41 @@ impl EngineeringState {
                     && plan.data["role_agent_bindings"] == record.data["role_agent_bindings"],
                 "实例内容与不可变运行计划不匹配",
             )?;
-            let standard = plan.data["standard_ref"]
-                .as_str()
-                .ok_or_else(|| err("invalid_standard", "运行计划缺少 Standard"))?;
             require(
                 plan.data["standard_ref"] == record.data["plan"]["standard_ref"]
                     && plan.data["owner_id"] == record.data["owner_id"],
                 "运行计划的规范采用与工作不一致",
             )?;
             let scope = Scope::project(record.data["project_id"].as_str().unwrap_or(""));
+            let workflow = plan.data["workflow_ref"]
+                .as_str()
+                .ok_or_else(|| err("invalid_workflow", "运行计划缺少 Workflow"))?;
             require(
-                self.configuration(standard)?.scope.visible_from(&scope),
-                "Standard 源不可见",
+                plan.data["plan"]["workflow_revision_id"] == workflow
+                    && record.data["workflow_ref"] == workflow,
+                "运行计划的 Workflow 与实例不一致",
             )?;
-            if !normative_workflows.contains_key(standard) {
-                normative_workflows.insert(
-                    standard.into(),
-                    standard_snapshot(self, standard, &scope)?
-                        .nodes
-                        .into_iter()
-                        .filter(|n| n.kind == "workflow")
-                        .map(|n| n.reference)
-                        .collect(),
-                );
+            if let Some(standard) = plan.data["standard_ref"].as_str() {
+                if !normative_workflows.contains_key(standard) {
+                    normative_workflows.insert(
+                        standard.into(),
+                        standard_snapshot(self, standard, &scope)?
+                            .nodes
+                            .into_iter()
+                            .filter(|n| n.kind == "workflow")
+                            .map(|n| n.reference)
+                            .collect(),
+                    );
+                }
+                let members = &normative_workflows[standard];
+                require(
+                    members.contains(workflow)
+                        || plan.data["plan"]["base_workflow_ref"]
+                            .as_str()
+                            .is_some_and(|base| members.contains(base)),
+                    "运行 Workflow 不在所采用的 Standard 闭包中",
+                )?;
             }
-            require(
-                plan.data["workflow_ref"]
-                    .as_str()
-                    .is_some_and(|r| normative_workflows[standard].contains(r)),
-                "运行 Workflow 不在所采用的 Standard 闭包中",
-            )?;
             let steps: Vec<StepExecution> = serde_json::from_value(record.data["steps"].clone())
                 .map_err(|e| err("invalid_workflow", e.to_string()))?;
             let mut ids = BTreeSet::new();

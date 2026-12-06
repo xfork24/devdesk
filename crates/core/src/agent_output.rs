@@ -1,0 +1,631 @@
+//! Decode one result from the completed Turn. Delivery admission is separate.
+use crate::*;
+use serde::de::{self, MapAccess, SeqAccess, Visitor};
+use std::{borrow::Cow, fmt};
+
+const MAX_FORMAT_EDITS: usize = 16;
+
+#[derive(Debug)]
+pub(crate) struct AgentOutput {
+    pub value: Value,
+    pub repairs: Vec<FormatEdit>,
+}
+
+#[derive(Debug, PartialEq, Eq, Serialize)]
+pub(crate) struct FormatEdit {
+    rule: &'static str,
+    byte_offset: usize,
+}
+
+pub(crate) fn agent_output_envelope(raw: &str) -> Result<AgentOutput> {
+    let trimmed = raw.trim();
+    let start = raw.len() - raw.trim_start().len();
+    let assistant = without_delivery_assets(trimmed).trim_end();
+    let allow_missing_outer_close = assistant.len() == trimmed.len();
+    let mut offset = 0;
+    for line in assistant.split_inclusive('\n') {
+        let content = line.trim();
+        let prefix = &assistant[..offset];
+        if content.starts_with('{') {
+            require_single_result(prefix)?;
+            let body = &assistant[offset..];
+            let candidate_start = start + offset;
+            return decode_candidate(body, candidate_start, allow_missing_outer_close)
+                .or_else(|error| recover_bare_envelope(body, candidate_start).ok_or(error));
+        }
+        offset += line.len();
+        if content == "```" || content.eq_ignore_ascii_case("```json") {
+            require_single_result(prefix)?;
+            let remainder = &assistant[offset..];
+            let mut body_len = 0;
+            for line in remainder.split_inclusive('\n') {
+                if line.trim() == "```" {
+                    require_single_result(&remainder[body_len + line.len()..])?;
+                    return decode_candidate(
+                        &remainder[..body_len],
+                        start + offset,
+                        allow_missing_outer_close,
+                    );
+                }
+                body_len += line.len();
+            }
+            // A missing Markdown fence is safe only if the entire body parses.
+            return decode_candidate(remainder, start + offset, false);
+        }
+        if content.starts_with('[') || content.starts_with("```") {
+            break;
+        }
+    }
+    Err(invalid("没有找到唯一的 JSON 对象"))
+}
+
+fn invalid(error: impl fmt::Display) -> Error {
+    err(
+        "output_invalid",
+        format!("实际 Agent 输出不是声明的 JSON 封套: {error}"),
+    )
+}
+
+fn require_single_result(prose: &str) -> Result<()> {
+    let looks_like_result = prose.lines().any(|line| {
+        let line = line.trim_start();
+        line.starts_with(['{', '['])
+            || line.starts_with("```")
+            || line.starts_with("<deliver-assets")
+    }) || prose
+        .match_indices('{')
+        .any(|(index, _)| prose[index + 1..].trim_ascii_start().starts_with('"'));
+    if looks_like_result {
+        return Err(invalid("封套之外还有其他结构化结果或围栏"));
+    }
+    Ok(())
+}
+
+// Arbitrary prose after a bare envelope can contain another verdict. Accept
+// only a recognized standalone annotation after a complete, strict object.
+fn recover_bare_envelope(body: &str, start: usize) -> Option<AgentOutput> {
+    let (envelope, extra, rule) =
+        if let Some(envelope) = body.strip_suffix("```").or_else(|| body.strip_suffix('`')) {
+            (
+                envelope,
+                &body[envelope.len()..],
+                "remove_orphan_closing_backticks",
+            )
+        } else {
+            let (envelope, last_line) = body.rsplit_once('\n')?;
+            let note = last_line.trim_start();
+            let rule = if is_parallelism_warning(note) {
+                "remove_trailing_parallelism_warning"
+            } else if is_closing_work_note(note) {
+                "remove_trailing_work_note"
+            } else {
+                return None;
+            };
+            (envelope, note, rule)
+        };
+    let value = parse_object(envelope).ok().filter(completed_fields)?;
+    Some(AgentOutput {
+        value,
+        repairs: vec![FormatEdit {
+            rule,
+            byte_offset: start + body.len() - extra.len(),
+        }],
+    })
+}
+
+fn is_parallelism_warning(note: &str) -> bool {
+    let Some((calls, maximum)) = note
+        .strip_prefix("<system_warning>⚠️ MAX PARALLELISM - WARNING: ")
+        .and_then(|note| note.strip_suffix(
+            " recommended) - Batch smaller or sequence heavier calls to avoid timeouts</system_warning>",
+        ))
+        .and_then(|note| note.split_once(" parallel calls (maximum "))
+    else {
+        return false;
+    };
+    matches!((calls.parse::<u64>(), maximum.parse::<u64>()), (Ok(calls), Ok(maximum)) if calls > maximum && maximum > 0)
+}
+
+fn is_closing_work_note(note: &str) -> bool {
+    let Some(note_body) = note
+        .strip_prefix('（')
+        .and_then(|note| note.strip_suffix('）'))
+        .or_else(|| note.strip_prefix('(')?.strip_suffix(')'))
+    else {
+        return false;
+    };
+    let note_body = note_body.trim_end_matches(['。', '.']);
+    note_body.split(['；', ';']).all(|clause| {
+        let clause = clause.trim();
+        matches!(
+            clause,
+            "已完成格式自检"
+                | "格式与覆盖性自检已完成"
+                | "等待独立 Spec 验收与用户确认"
+                | "等待独立验收"
+                | "等待用户确认"
+                | "等待人工确认"
+                | "Format self-check complete"
+                | "Awaiting human confirmation"
+        ) || clause
+            .strip_prefix("已完成 ")
+            .and_then(|clause| clause.strip_suffix(" 撰写并通过格式与覆盖性自检"))
+            .is_some_and(|document| {
+                (1..=40).contains(&document.len())
+                    && document.split(' ').all(|word| {
+                        !word.is_empty() && word.bytes().all(|byte| byte.is_ascii_alphabetic())
+                    })
+            })
+    })
+}
+
+fn decode_candidate(
+    body: &str,
+    start: usize,
+    allow_missing_outer_close: bool,
+) -> Result<AgentOutput> {
+    let body = body.trim_end();
+    let error = match parse_object(body) {
+        Ok(value) => {
+            return Ok(AgentOutput {
+                value,
+                repairs: vec![],
+            });
+        }
+        Err(error) => error,
+    };
+    let mut repairs = trailing_commas(body, start)?;
+    let candidate = if repairs.is_empty() {
+        Cow::Borrowed(body)
+    } else {
+        let mut cleaned = String::with_capacity(body.len() - repairs.len());
+        let mut copied = 0;
+        for edit in &repairs {
+            let offset = edit.byte_offset - start;
+            cleaned.push_str(&body[copied..offset]);
+            copied = offset + 1;
+        }
+        cleaned.push_str(&body[copied..]);
+        Cow::Owned(cleaned)
+    };
+    let candidate = candidate.trim_end();
+    let error = if repairs.is_empty() {
+        error
+    } else {
+        match parse_object(candidate) {
+            Ok(value) => return Ok(AgentOutput { value, repairs }),
+            Err(error) => error,
+        }
+    };
+    if let Some(without_last) = candidate.strip_suffix('}') {
+        if error.is_eof() && allow_missing_outer_close {
+            if let Ok(value) = parse_object(&format!("{candidate}}}"))
+                && completed_fields(&value)
+            {
+                add_edit(
+                    &mut repairs,
+                    "insert_missing_outer_closing_brace",
+                    start + body.len(),
+                )?;
+                return Ok(AgentOutput { value, repairs });
+            }
+        } else if !error.is_eof()
+            && let Ok(value) = parse_object(without_last)
+        {
+            add_edit(
+                &mut repairs,
+                "remove_extra_closing_brace",
+                start + body.len() - 1,
+            )?;
+            return Ok(AgentOutput { value, repairs });
+        }
+    }
+    Err(invalid(error))
+}
+
+fn completed_fields(value: &Value) -> bool {
+    value.as_object().is_some_and(|fields| fields.len() == 3)
+        && value["status"] == "completed"
+        && value["summary"].is_string()
+        && value["outputs"]
+            .as_object()
+            .is_some_and(|outputs| !outputs.is_empty())
+}
+
+fn add_edit(edits: &mut Vec<FormatEdit>, rule: &'static str, byte_offset: usize) -> Result<()> {
+    if edits.len() >= MAX_FORMAT_EDITS {
+        return Err(invalid("可修复的 JSON 标点超过数量上限"));
+    }
+    edits.push(FormatEdit { rule, byte_offset });
+    Ok(())
+}
+
+fn trailing_commas(body: &str, start: usize) -> Result<Vec<FormatEdit>> {
+    let mut quoted = false;
+    let mut escaped = false;
+    let mut edits = Vec::new();
+    let bytes = body.as_bytes();
+    for (index, &byte) in bytes.iter().enumerate() {
+        if quoted {
+            if escaped {
+                escaped = false;
+            } else if byte == b'\\' {
+                escaped = true;
+            } else if byte == b'"' {
+                quoted = false;
+            }
+        } else if byte == b'"' {
+            quoted = true;
+        } else if byte == b','
+            && matches!(
+                bytes[index + 1..]
+                    .iter()
+                    .copied()
+                    .find(|b| !b.is_ascii_whitespace()),
+                Some(b'}' | b']')
+            )
+            && bytes[..index]
+                .iter()
+                .rev()
+                .copied()
+                .find(|b| !b.is_ascii_whitespace())
+                .is_some_and(|b| !matches!(b, b'{' | b'[' | b','))
+        {
+            add_edit(&mut edits, "remove_trailing_comma", start + index)?;
+        }
+    }
+    Ok(edits)
+}
+
+fn parse_object(text: &str) -> std::result::Result<Value, serde_json::Error> {
+    let StrictJson(value) = serde_json::from_str(text)?;
+    if !value.is_object() {
+        return Err(de::Error::custom("结果必须是 JSON 对象"));
+    }
+    Ok(value)
+}
+
+/// serde_json::Value alone keeps the last value of a repeated key.
+struct StrictJson(Value);
+
+impl<'de> Deserialize<'de> for StrictJson {
+    fn deserialize<D: de::Deserializer<'de>>(
+        deserializer: D,
+    ) -> std::result::Result<Self, D::Error> {
+        deserializer.deserialize_any(StrictJsonVisitor).map(Self)
+    }
+}
+
+struct StrictJsonVisitor;
+
+impl<'de> Visitor<'de> for StrictJsonVisitor {
+    type Value = Value;
+
+    fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("JSON with unique object keys")
+    }
+
+    fn visit_map<M: MapAccess<'de>>(self, mut map: M) -> std::result::Result<Value, M::Error> {
+        let mut fields = serde_json::Map::new();
+        while let Some(key) = map.next_key::<String>()? {
+            if fields.contains_key(&key) {
+                let key: String = key.chars().take(80).collect();
+                return Err(de::Error::custom(format!("重复 JSON 字段 {key:?}")));
+            }
+            fields.insert(key, map.next_value::<StrictJson>()?.0);
+        }
+        Ok(Value::Object(fields))
+    }
+
+    fn visit_seq<S: SeqAccess<'de>>(self, mut seq: S) -> std::result::Result<Value, S::Error> {
+        let mut values = Vec::new();
+        while let Some(StrictJson(value)) = seq.next_element()? {
+            values.push(value);
+        }
+        Ok(Value::Array(values))
+    }
+
+    fn visit_unit<E: de::Error>(self) -> std::result::Result<Value, E> {
+        Ok(Value::Null)
+    }
+
+    fn visit_str<E: de::Error>(self, value: &str) -> std::result::Result<Value, E> {
+        Ok(Value::from(value))
+    }
+
+    fn visit_bool<E: de::Error>(self, value: bool) -> std::result::Result<Value, E> {
+        Ok(Value::from(value))
+    }
+
+    fn visit_i64<E: de::Error>(self, value: i64) -> std::result::Result<Value, E> {
+        Ok(Value::from(value))
+    }
+
+    fn visit_u64<E: de::Error>(self, value: u64) -> std::result::Result<Value, E> {
+        Ok(Value::from(value))
+    }
+
+    fn visit_f64<E: de::Error>(self, value: f64) -> std::result::Result<Value, E> {
+        Ok(Value::from(value))
+    }
+}
+
+/// MCode appends file cards outside the final response. They stay in the
+/// conversation and do not supply any part of a workflow output.
+fn without_delivery_assets(assistant: &str) -> &str {
+    let Some((body, assets)) = assistant.rsplit_once("\n<deliver-assets>\n") else {
+        return assistant;
+    };
+    let Some(media) = assets.strip_suffix("\n</deliver-assets>") else {
+        return assistant;
+    };
+    if !media.is_empty()
+        && media.lines().all(|line| {
+            line.trim()
+                .strip_prefix("<media type=\"file\" src=\"")
+                .and_then(|line| line.strip_suffix("\" />"))
+                .and_then(|line| line.split_once("\" name=\""))
+                .is_some_and(|(path, name)| {
+                    [path, name]
+                        .into_iter()
+                        .all(|value| !value.is_empty() && !value.contains(['\"', '<', '>']))
+                })
+        })
+    {
+        return body;
+    }
+    assistant
+}
+
+#[test]
+fn formal_agent_output_accepts_one_final_json_fence() {
+    let value = json!({"status":"completed","summary":"done","outputs":{}});
+    let output = value.to_string();
+    assert_eq!(agent_output_envelope(&output).unwrap().value, value);
+    assert_eq!(
+        agent_output_envelope(&format!("Lint passed.\n\n{output}"))
+            .unwrap()
+            .value,
+        value
+    );
+    assert_eq!(
+        agent_output_envelope(&format!("Lint passed.\n\n```json\n{output}\n```"))
+            .unwrap()
+            .value,
+        value
+    );
+    assert_eq!(
+        agent_output_envelope(&format!(
+            "Independent review\n\n```json\n{output}\n```\n\n说明：评审依据已记录。"
+        ))
+        .unwrap()
+        .value,
+        value
+    );
+    assert_eq!(
+        agent_output_envelope(&format!("Review complete.\n\n```\n{output}"))
+            .unwrap()
+            .value,
+        value
+    );
+    let assets = "<deliver-assets>\n<media type=\"file\" src=\"/work/public/screenshots.js\" name=\"public/screenshots.js\" />\n</deliver-assets>";
+    let incomplete = format!("Lint passed.\n\n{}", &output[..output.len() - 1]);
+    assert!(
+        agent_output_envelope(&incomplete)
+            .unwrap_err()
+            .message
+            .contains("EOF")
+    );
+    assert_eq!(
+        agent_output_envelope(&format!(
+            "Implementation is complete.\n\n```json\n{output}\n```\n\n**Delivered**\n\n- Source file\n\n{assets}"
+        ))
+        .unwrap().value,
+        value
+    );
+    for rejected in [
+        format!("{output}\n```json\n{output}\n```"),
+        format!("Two possible outputs\n{output}\n```json\n{output}\n```"),
+        format!("```json\n{output}\n```\n```json\n{output}\n```"),
+        format!("```json\n{output}\n```\nAnother result:\n{output}"),
+        format!("```json\n{}", &output[..output.len() - 1]),
+        format!("```json\n{output}\n```\n{output}\n{assets}"),
+        format!("```json\n{output}\n```\n\n```json\n{output}\n```\n{assets}"),
+        format!("```json\n{output}\n```\n<deliver-assets>\n{output}\n</deliver-assets>"),
+        format!("```json\n{output}\n```\n{assets}\nAnother result"),
+    ] {
+        assert_eq!(
+            agent_output_envelope(&rejected).unwrap_err().code,
+            "output_invalid"
+        );
+    }
+}
+
+#[test]
+fn completed_agent_output_recovers_only_the_missing_outer_delimiter() {
+    let value = json!({"status":"completed","summary":"done","outputs":{"result":"完整需求\n正文内已有 } 及引号"}});
+    let complete = format!(
+        "{{\n\"status\":\"completed\",\n\"summary\":\"done\",\n\"outputs\":{}\n}}",
+        value["outputs"]
+    );
+    let body = complete.strip_suffix('}').unwrap();
+    let repaired = agent_output_envelope(body).unwrap();
+    assert_eq!(repaired.value, value);
+    assert_eq!(
+        repaired.repairs,
+        [FormatEdit {
+            rule: "insert_missing_outer_closing_brace",
+            byte_offset: body.trim_end().len(),
+        }]
+    );
+    assert_eq!(
+        agent_output_envelope(&format!("Status note.\n{body}"))
+            .unwrap()
+            .value,
+        value
+    );
+    for invalid in [
+        body.trim_end().strip_suffix('}').unwrap().to_owned(),
+        r#"{"status":"completed","summary":"done","outputs":{"result":"partial"#.into(),
+        r#"{"status":"completed","summary":"done","outputs":{"result":"a"},"other":{}"#.into(),
+        r#"{"status":"completed","status":"completed","summary":"done","outputs":{"result":"a"}"#
+            .into(),
+        r#"{"status":"needs_input","summary":"question","outputs":{"result":"a"}"#.into(),
+    ] {
+        assert_eq!(
+            agent_output_envelope(&invalid).unwrap_err().code,
+            "output_invalid"
+        );
+    }
+}
+
+#[test]
+fn output_format_repairs_preserve_values_and_report_original_byte_offsets() {
+    let raw = "  评审说明 {reply}\n\n{\"status\":\"completed\",\"summary\":\"含 ,}、转义\\\" 和括号\",\"outputs\":{\"result\":[true,],},}}  ";
+    let parsed = agent_output_envelope(raw).unwrap();
+    assert_eq!(
+        parsed.value,
+        json!({"status":"completed","summary":"含 ,}、转义\" 和括号","outputs":{"result":[true]}})
+    );
+    let expected = [
+        ("remove_trailing_comma", raw.find("true,]").unwrap() + 4),
+        ("remove_trailing_comma", raw.find("],}").unwrap() + 1),
+        ("remove_trailing_comma", raw.rfind(",}}").unwrap()),
+        ("remove_extra_closing_brace", raw.rfind('}').unwrap()),
+    ];
+    assert_eq!(
+        parsed
+            .repairs
+            .iter()
+            .map(|edit| (edit.rule, edit.byte_offset))
+            .collect::<Vec<_>>(),
+        expected
+    );
+    let fenced = format!("说明\n```json\n{}}}\n```\n已核对。", parsed.value);
+    let recovered = agent_output_envelope(&fenced).unwrap();
+    assert_eq!(recovered.value, parsed.value);
+    assert_eq!(recovered.repairs[0].byte_offset, fenced.rfind('}').unwrap());
+}
+
+#[test]
+fn bare_envelope_recovers_a_standalone_formatting_note() {
+    let value = json!({"status":"completed","summary":"已提交","outputs":{"result":"# PRD"}});
+    let envelope = value.to_string();
+    let body = format!("提交 PRD：\n\n{value}\n\n  ");
+    let note = "（已完成 PRD 撰写并通过格式与覆盖性自检；等待独立 Spec 验收与用户确认。）";
+    let raw = format!("{body}{note}\n");
+    let result = agent_output_envelope(&raw).unwrap();
+    assert_eq!(result.value, value);
+    assert_eq!(
+        result.repairs,
+        [FormatEdit {
+            rule: "remove_trailing_work_note",
+            byte_offset: body.len(),
+        }]
+    );
+    for invalid in [
+        format!("{value}\n（另一个结论：不批准。）"),
+        format!("{value}\n{value}\n{note}"),
+        format!("{value}\n{note}\n{note}"),
+        format!("{value}\n（等待人工确认；结论为不通过。）"),
+        format!("{value}\n（等待人工确认。）\n额外结果"),
+        format!("{value} {note}"),
+        format!("{}\n{note}", envelope.strip_suffix('}').unwrap()),
+        format!(
+            "{{\"status\":\"completed\",\"status\":\"failed\",\"summary\":\"done\",\"outputs\":{{\"result\":\"draft\"}}}}\n{note}"
+        ),
+    ] {
+        assert_eq!(
+            agent_output_envelope(&invalid).unwrap_err().code,
+            "output_invalid"
+        );
+    }
+}
+
+#[test]
+fn bare_envelope_recovers_the_parallelism_warning() {
+    let value = json!({"status":"completed","summary":"Delivered","outputs":{"result":"# Report"}});
+    let warning = "<system_warning>⚠️ MAX PARALLELISM - WARNING: 3 parallel calls (maximum 2 recommended) - Batch smaller or sequence heavier calls to avoid timeouts</system_warning>";
+    let raw = format!("{value}\n{warning}");
+    let repaired = agent_output_envelope(&raw).unwrap();
+    assert_eq!(repaired.value, value);
+    assert_eq!(
+        repaired.repairs,
+        [FormatEdit {
+            rule: "remove_trailing_parallelism_warning",
+            byte_offset: value.to_string().len() + 1,
+        }]
+    );
+    for invalid in [
+        format!("{value}\n<system_warning>Reject this delivery</system_warning>"),
+        format!("{value}\n{warning}\n{value}"),
+        format!("{value}\n{}", warning.replace("3 parallel", "2 parallel")),
+    ] {
+        assert_eq!(
+            agent_output_envelope(&invalid).unwrap_err().code,
+            "output_invalid"
+        );
+    }
+}
+
+#[test]
+fn bare_envelope_recovers_only_a_markdown_closing_marker() {
+    let value =
+        json!({"status":"completed","summary":"Reviewed","outputs":{"result":{"approve":true}}});
+    for tail in ["`", "\n```"] {
+        let raw = format!("{value}{tail}");
+        let repaired = agent_output_envelope(&raw).unwrap();
+        assert_eq!(repaired.value, value);
+        assert_eq!(
+            repaired.repairs,
+            [FormatEdit {
+                rule: "remove_orphan_closing_backticks",
+                byte_offset: raw.find('`').unwrap(),
+            }]
+        );
+    }
+    let conflicting_review = value
+        .to_string()
+        .replace("\"approve\":true", "\"approve\":false");
+    for invalid in [
+        format!("{value}``"),
+        format!("{value}\n{conflicting_review}`"),
+    ] {
+        assert_eq!(
+            agent_output_envelope(&invalid).unwrap_err().code,
+            "output_invalid"
+        );
+    }
+}
+
+#[test]
+fn output_format_repairs_reject_duplicate_keys_multiple_results_and_missing_values() {
+    let review = r#"{"status":"completed","summary":"done","outputs":{"result":{"approve":true}}}"#;
+    let conflicting_review = review.replace("\"approve\":true", "\"approve\":false");
+    let duplicate = r#"{"status":"completed","summary":"done","outputs":{"result":{"approve":false,"appro\u0076e":true,}}}}"#;
+    let invalid = [
+        duplicate.to_owned(),
+        r#"{"status":"completed","status":"needs_input","summary":"done","outputs":{}}"#.to_owned(),
+        format!("{review} {review}"),
+        format!("{review}\n{conflicting_review}"),
+        format!("另一个结果：{review}\n```json\n{review}\n```"),
+        format!("```json\n{review}\n```\n另一个结果：{review}"),
+        format!("{review}}}}}"),
+        r#"{"status":"completed","summary":"done","outputs":{,}}"#.to_owned(),
+        r#"{"status":"completed","summary":"done","outputs":{"result":[1,,]}}"#.to_owned(),
+        r#"{"status":"completed","summary":"done","outputs":{"result":"truncated"#.to_owned(),
+    ];
+    for input in invalid {
+        assert_eq!(
+            agent_output_envelope(&input).unwrap_err().code,
+            "output_invalid",
+            "{input}"
+        );
+    }
+    assert!(
+        agent_output_envelope(duplicate)
+            .unwrap_err()
+            .message
+            .contains("重复 JSON 字段")
+    );
+}

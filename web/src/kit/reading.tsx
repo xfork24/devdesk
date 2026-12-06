@@ -7,6 +7,9 @@ import {
 } from "./reading-state";
 import { useState } from "react";
 import { MarkdownPreview } from "./configuration-ui";
+import { configurationHref } from "./configuration-links";
+import { specValidationReceipt } from "./conversation-tools";
+import { SpecLintResult } from "./SpecLint";
 import { type Request, type Row } from "../sdk/rpc-types";
 
 export function ReadingLink({
@@ -80,8 +83,41 @@ const rawMethods: Record<string, string> = {
   task: "query.execution_task",
   event: "query.session",
   execution: "query.workflow_executions",
+  input: "query.workflow_executions",
   record: "query.workflow_record",
+  "spec-validation": "query.session",
+  "workflow-event": "query.history",
+  "retry-draft": "query.workflow_record",
 };
+function readUrl(source: keyof typeof rawMethods, params: Row) {
+  const p = new URLSearchParams({ read: source });
+  const view = new URLSearchParams(location.search).get("view");
+  if (view) p.set("view", view);
+  for (const [key, value] of Object.entries(params))
+    if (value != null && value !== "") p.set(key, String(value));
+  return `?${p}`;
+}
+
+export function FrozenInputLink({
+  name,
+  port,
+  target,
+  inline = false,
+}: {
+  name: string;
+  port: string;
+  target: Row;
+  inline?: boolean;
+}) {
+  return (
+    <a
+      href={readUrl("input", { ...target, input_port: port, input_name: name })}
+    >
+      {displayText(inline ? name : `输入：${name}`)}
+    </a>
+  );
+}
+
 export function RawJsonLink({
   source,
   params,
@@ -91,16 +127,10 @@ export function RawJsonLink({
   params: Row;
   title?: string;
 }) {
-  const p = new URLSearchParams({ read: source });
-  const view = new URLSearchParams(location.search).get("view");
-  if (view) p.set("view", view);
-  for (const [key, value] of Object.entries(params))
-    if (value != null && value !== "") p.set(key, String(value));
-  const url = `?${p}`;
   return (
     <a
       className="raw-json-link"
-      href={url}
+      href={readUrl(source, params)}
       target="_blank"
       rel="noopener noreferrer"
     >
@@ -108,19 +138,158 @@ export function RawJsonLink({
     </a>
   );
 }
+
+export function SpecValidationLink({ params }: { params: Row }) {
+  return <a href={readUrl("spec-validation", params)}>校验规范</a>;
+}
+
+export function RetryDraftLink({
+  draft,
+  projectId,
+  ownerId,
+  inline = false,
+}: {
+  draft: Row;
+  projectId: string;
+  ownerId: string;
+  inline?: boolean;
+}) {
+  return (
+    <a
+      href={readUrl("retry-draft", {
+        project_id: projectId,
+        owner_id: ownerId,
+        record_id: draft.id,
+      })}
+    >
+      {displayText(inline ? draft.name : `输入：${draft.name}`)}
+    </a>
+  );
+}
+
 export function RawJsonReader({ request }: { request: Request }) {
   const p = new URLSearchParams(location.search),
     source = p.get("read") || "";
   p.delete("read");
   p.delete("view");
-  const params = Object.fromEntries(p);
+  const { input_port, input_name, ...params } = Object.fromEntries(p);
   const state = useReading(
     request,
     rawMethods[source] || "",
-    params,
+    source === "workflow-event"
+      ? { ...params, event_id: Number(params.event_id) }
+      : params,
     Boolean(rawMethods[source]),
   );
   const [copied, setCopied] = useState("");
+  if (source === "retry-draft") {
+    const draft = state.value?.record;
+    const data =
+      draft?.type === "workflow_retry_draft" ? draft.data : undefined;
+    return (
+      <main className="raw-reader reading-body">
+        <header>
+          <h1>{displayText(data ? draft.name : "上一轮草稿")}</h1>
+          {data && (
+            <>
+              <p>{displayText(data.filename)} · 只读 · 未审批草稿</p>
+              <p>
+                材料 ID <code title={draft.id}>{draft.id}</code>
+              </p>
+              <ReadingLink
+                detail="records"
+                projectId={params.project_id}
+                ownerId={params.owner_id}
+                target={{
+                  instance_id: data.instance_id,
+                  execution_id: data.previous_execution_id,
+                }}
+              >
+                查看上一轮执行记录
+              </ReadingLink>
+              {data.source_lint_call_id && (
+                <RawJsonLink
+                  title="原始校验回执"
+                  source="record"
+                  params={{
+                    project_id: params.project_id,
+                    owner_id: params.owner_id,
+                    record_id: data.source_lint_call_id,
+                  }}
+                />
+              )}
+            </>
+          )}
+        </header>
+        <ReadState {...state} />
+        {data ? (
+          <ReadableValue value={data.value} />
+        ) : (
+          state.value && <p>此记录没有可读取的重试草稿。</p>
+        )}
+      </main>
+    );
+  }
+  if (source === "spec-validation") {
+    const receipt = specValidationReceipt(state.value?.event?.content);
+    const specRefs = new Set<string>(
+      (
+        receipt?.spec_refs ??
+        receipt?.checks.map((check: Row) => check.spec_ref) ??
+        []
+      ).filter((ref: unknown) => typeof ref === "string" && ref),
+    );
+    return (
+      <main className="raw-reader reading-body">
+        <header>
+          <h1>校验规范回执</h1>
+          <RawJsonLink title="原始事件" source="event" params={params} />
+        </header>
+        <ReadState {...state} />
+        {receipt ? (
+          <>
+            {specRefs.size > 0 && (
+              <ul aria-label="本次使用的规范">
+                {[...specRefs].map((id) => (
+                  <li key={id}>
+                    <a
+                      href={configurationHref(
+                        { type: "spec", id },
+                        params.project_id,
+                      )}
+                    >
+                      {displayText(id)}
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <SpecLintResult result={receipt} />
+          </>
+        ) : (
+          state.value && <p>这条事件没有记录可显示的校验结果。</p>
+        )}
+      </main>
+    );
+  }
+  if (source === "input") {
+    const inputs = state.value?.execution?.inputs;
+    const found = input_port && inputs && Object.hasOwn(inputs, input_port);
+    return (
+      <main className="raw-reader reading-body">
+        <header>
+          <h1>{displayText(input_name || input_port || "冻结输入")}</h1>
+          <p>冻结输入 · 执行 {displayText(params.execution_id)}</p>
+        </header>
+        <ReadState {...state} />
+        {found ? (
+          <ReadableValue value={inputs[input_port]} />
+        ) : (
+          state.value && <p>此执行没有记录该项输入。</p>
+        )}
+      </main>
+    );
+  }
   const raw =
     state.value === undefined ? "" : JSON.stringify(state.value, null, 2);
   return (
@@ -128,7 +297,11 @@ export function RawJsonReader({ request }: { request: Request }) {
       <header>
         <h1>
           {displayText(
-            source === "event" ? "原始事件" : `原始 JSON · ${source}`,
+            source === "event"
+              ? "原始事件"
+              : source === "workflow-event"
+                ? "Host 原始交付回执"
+                : `原始 JSON · ${source}`,
           )}
         </h1>
         <p>

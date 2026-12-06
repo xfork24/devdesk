@@ -6,13 +6,15 @@
 
 Feature 先完成需求、设计和计划，再建立 Task 子流程。Task 的主要过程是准备工作区、编写测试、记录测试代码、运行红灯测试、实现、记录实现版本、运行绿灯测试、独立评审、回归和交付。
 
-Feature 汇总子流程后，对整体代码继续评审和回归。Feature 评审接收已批准的冻结 Task Plan 及各 Task 的交付回执，用于核对计划范围与实际交付。当前软件开发包的流程在需求、设计、计划评审及最终主线交付处包含人工确认。具体依赖和输入见 [Feature v15](../../plugins/software-development/catalog/workflows/builtin-workflow-feature-development-v15.json) 和 [Task v12](../../plugins/software-development/catalog/workflows/builtin-workflow-task-development-v12.json)。
+Feature 汇总子流程后，对整体代码继续评审和回归。Feature 评审接收已批准的冻结 Task Plan 及各 Task 的交付回执，用于核对计划范围与实际交付。当前软件开发包的流程在需求、设计、计划评审及最终主线交付处包含人工确认。具体依赖和输入见 [Feature v17](../../plugins/software-development/catalog/workflows/builtin-workflow-feature-development-v17.json) 和 [Task v14](../../plugins/software-development/catalog/workflows/builtin-workflow-task-development-v14.json)。
+
+Task 的 Tests 步骤将已批准的 PRD、Design Doc、本 Task 的验收条件和测试配置传给 Test Engineer。PRD 与 Design Doc 以明确的文件名和只读调用出现在提示词中。平台使用 Workspace Snapshot 绑定仓库、工作树、分支和基线提交，Test Engineer 按已批准材料中指出的仓库路径读取代码。Test Engineer 只为本 Task 新增或变更的可观察行为编写独立用例和必要夹具。平台在旧基线上核对由功能断言触发的 Red，并在实现后用同一份用例核对 Green。项目正式回归由实现步骤维护。
 
 在 Feature 工作队列选中条目后，可以通过「删除Feature」永久清理其本地数据。两次确认后，Host 清理归属它的 Task、流程历史、执行会话、材料、产物和本地工作副本。正在执行的工作须先取消，等待执行停止及仓库操作核对完成。项目和其他工作仍使用它的共享材料时，材料会保留。删除范围限于 DevDesk 本地数据，GitHub 上的 PR、分支及主线提交保持原状。
 
 ## 岗位与 Agent
 
-Engineering Standard v15 区分负责调度的 Team Manager 与承担产品验收的 Project Manager。项目设置为各岗位绑定 Agent，Agent 的 Capability 指定 Harness 和模型。使用 Agent 调度时，根经理的 Harness 必须支持编排。新 Feature 采用 Host 解析并冻结的项目或工作配置。 [Engineering Standard v15](../../plugins/software-development/catalog/standards/builtin-standard-engineering-delivery-v15.json) · [默认绑定](../../plugins/software-development/catalog/defaults.json)
+Engineering Standard v17 区分负责调度的 Team Manager 与承担产品验收的 Project Manager。项目设置为各岗位绑定 Agent，Agent 的 Capability 指定 Harness 和模型。使用 Agent 调度时，根经理的 Harness 必须支持编排。新 Feature 采用 Host 解析并冻结的项目或工作配置。 [Engineering Standard v17](../../plugins/software-development/catalog/standards/builtin-standard-engineering-delivery-v17.json) · [默认绑定](../../plugins/software-development/catalog/defaults.json)
 
 Feature 的分析、设计、规划和评审步骤在两层权限均使用 Read-Only。Task 的编写测试和实现步骤在两层均使用 Full Access，独立评审在两层均使用 Read-Only。
 

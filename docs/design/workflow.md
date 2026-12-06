@@ -77,7 +77,11 @@ flowchart TD
 
 重试沿用同一任务条件；返工表达业务上的重新处理；计划修改会改变后续结构。三者不能互相替代，细节见[数据与恢复](data-and-recovery.md)。
 
-经理通过 `workflow.inspect` 读取失败证据及 `recovery`。独立测试恢复使用失败步骤的原执行 ID 和当前版本调用 `workflow.step.rework`。内核核对平台原始回执与冻结依赖图，选择允许写入的原步骤。重跑前保留旧报告与检查点，重跑后独立测试生成新报告。更改需求、验收标准、计划或权限仍走各自的决策和确认流程。
+Agent 步骤创建新重试执行时，可以把同一流程实例、同一步骤的直接上一执行留下的草稿冻结为只读材料。仅使用前后都声明的相同输出 Delivery。优先使用上一轮结构校验通过且内容摘要匹配的原值，也可保留该轮最终回复中的对应输出草稿。提示明确列出文件名、材料 ID 和读取参数。草稿不进入正常交付、评审证据或审批记录，后继输出仍须通过既有校验和审批。
+
+工作流程页的每张步骤卡片都显示「打开Agent讨论」和「从此步骤返工」，折叠步骤时也可见。讨论入口定位到该步骤关联的会话和轮次。缺少会话或暂不可返工时，对应按钮禁用并标明原因。
+
+经理通过 `workflow.inspect` 读取失败证据及 `recovery`。独立测试恢复使用失败步骤的原执行 ID 和当前版本调用 `workflow.step.rework`。内核核对平台原始回执与冻结依赖图，选择允许写入的原步骤。重跑前保留旧报告与检查点，重跑后独立测试生成新报告。当前代码头已有该流程的真实平台快照时，后续返工以该快照核对工作树和提交。恢复中断写入仍使用原执行的检查点核对未封存改动。更改需求、验收标准、计划或权限仍走各自的决策和确认流程。
 
 每个步骤的 `budget.retry_limit` 默认为 3。首次实际执行之外，实际开始的修复轮次和替代执行计入重试。排队、业务澄清轮次、换 Agent 和 Host 重启沿用同一逻辑步骤的计数。内核记录修复动作和实际启动证据，并拒绝相同冻结输入下已启动过的相同动作。后续修复会收到可追溯的尝试历史。
 
@@ -120,4 +124,4 @@ Agent 驱动中，Agent 声称需要人工输入时，经理先读取原执行�
 
 收到 `needs_manager` 后，经理还可以将经过核对的技术处理方案补充到原执行会话。原工作区检查点、权限和轮次预算继续生效。普通业务澄清仍使用真实人工回复或确切的平台材料转交。
 
-实现入口：[工作流代码](../crates/devdesk-core/workflow-execution.md)、[当前 Feature 定义](../../plugins/software-development/catalog/workflows/builtin-workflow-feature-development-v15.json)。
+实现入口见[工作流代码](../crates/devdesk-core/workflow-execution.md)和[当前 Feature 定义](../../plugins/software-development/catalog/workflows/builtin-workflow-feature-development-v17.json)。

@@ -246,8 +246,109 @@ fn set(conn: &Connection, query: &str) -> Result<BTreeSet<String>> {
     Ok(rows(conn, query, [])?.into_iter().collect())
 }
 
-fn query_exists(conn: &Connection, sql: &str) -> Result<bool> {
-    conn.query_row(sql, [], |r| r.get(0)).map_err(storage)
+fn purge_busy(project: &str, entity: &str, message: String, mut blocker: Value) -> Error {
+    blocker["project_id"] = json!(project);
+    blocker["entity_id"] = json!(entity);
+    err("domain_entity_busy", message).with_context("domain.entity.purge", blocker)
+}
+
+fn require_quiescent_work(conn: &Connection, project: &str, entity: &str) -> Result<()> {
+    // Keep the guard on physical writers, steps and dispatched effects. A workflow
+    // header can remain running throughout a human approval.
+    let writer = conn
+        .query_row(
+            "SELECT id,session_id,operation_id,status FROM executions WHERE writer_revoked=0
+             AND session_id IN (SELECT id FROM purge_work_ids WHERE kind='session')
+             ORDER BY id LIMIT 1",
+            [],
+            |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    r.get::<_, String>(1)?,
+                    r.get::<_, String>(2)?,
+                    r.get::<_, String>(3)?,
+                ))
+            },
+        )
+        .optional()
+        .map_err(storage)?;
+    if let Some((id, session, operation, status)) = writer {
+        return Err(purge_busy(
+            project,
+            entity,
+            format!(
+                "执行 {id} 的写入权限尚未撤销（会话 {session}，状态 {status}）。请等待该执行释放写入权限后重试。"
+            ),
+            json!({"kind":"execution","execution_id":id,"session_id":session,"operation_id":operation,"status":status,"writer_revoked":false}),
+        ));
+    }
+
+    let step = conn
+        .query_row(
+            "SELECT s.instance_id,s.execution_id,json_extract(s.data,'$.step'),
+                (SELECT substr(json_extract(d.value,'$.name'),1,128)
+                 FROM workflow_display_headers h
+                 LEFT JOIN source_definitions w ON w.type='workflow'
+                    AND w.reference=coalesce(json_extract(h.record,'$.data.plan.workflow_ref'),
+                                             json_extract(h.record,'$.data.workflow_ref'))
+                 JOIN json_each(coalesce(json_extract(h.record,'$.data.plan.document'),w.data),'$.steps') d
+                 WHERE h.instance_id=s.instance_id AND json_extract(d.value,'$.key')=json_extract(s.data,'$.step'))
+             FROM workflow_display_steps s
+             WHERE s.instance_id IN (SELECT id FROM purge_work_ids WHERE kind='workflow')
+               AND json_extract(s.data,'$.status')='running'
+               AND NOT EXISTS(SELECT 1 FROM governance_records g WHERE g.type='workflow_instance'
+                   AND json_extract(g.data,'$.parent_execution_id')=s.execution_id)
+             ORDER BY s.instance_id,s.execution_id LIMIT 1",
+            [],
+            |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, Option<String>>(2)?, r.get::<_, Option<String>>(3)?)),
+        )
+        .optional()
+        .map_err(storage)?;
+    if let Some((instance, execution, step, name)) = step {
+        let label = name.as_deref().or(step.as_deref()).unwrap_or(&execution);
+        return Err(purge_busy(
+            project,
+            entity,
+            format!(
+                "工作流 {instance} 的步骤「{label}」（执行 {execution}）仍标记为运行中。请等待该步骤停止后重试。"
+            ),
+            json!({"kind":"workflow_step","workflow_instance_id":instance,"execution_id":execution,"step":step,"step_name":label,"status":"running"}),
+        ));
+    }
+
+    let platform = conn
+        .query_row(
+            "SELECT id,type,substr(coalesce(json_extract(data,'$.handler'),name),1,128),
+                    json_extract(data,'$.status'),json_extract(data,'$.request.instance_id'),
+                    json_extract(data,'$.root_instance_id')
+             FROM governance_records WHERE id IN (SELECT id FROM purge_work_ids WHERE kind='governance')
+               AND type IN ('platform_call','platform_publish_stage','platform_effect_intent','sealed_command_intent')
+               AND json_extract(data,'$.status') IN ('prepared','dispatched','running')
+             ORDER BY id LIMIT 1",
+            [],
+            |r| Ok((
+                r.get::<_, String>(0)?,
+                r.get::<_, String>(1)?,
+                r.get::<_, String>(2)?,
+                r.get::<_, String>(3)?,
+                r.get::<_, Option<String>>(4)?,
+                r.get::<_, Option<String>>(5)?,
+            )),
+        )
+        .optional()
+        .map_err(storage)?;
+    if let Some((id, record_type, name, status, instance, root)) = platform {
+        return Err(purge_busy(
+            project,
+            entity,
+            format!(
+                "平台操作「{name}」（{id}）尚未收尾，当前状态为 {status}。请等待该操作结束后重试。"
+            ),
+            json!({"kind":"platform_operation","operation_id":id,"record_type":record_type,"operation_name":name,
+                "status":status,"workflow_instance_id":instance,"root_instance_id":root}),
+        ));
+    }
+    Ok(())
 }
 
 fn detach_incoming(
@@ -508,20 +609,7 @@ fn prepare(conn: &Connection, project: &str, request: &Value) -> Result<Value> {
         .collect();
     temp_insert(conn, "governance", &governance_ids)?;
     temp_insert(conn, "identity", &ids)?;
-    // Check physical writers and dispatched effects, rather than the workflow
-    // header which can remain running throughout a human approval.
-    if query_exists(conn, "SELECT EXISTS(SELECT 1 FROM executions WHERE writer_revoked=0
-        AND session_id IN (SELECT id FROM purge_work_ids WHERE kind='session'))
-        OR EXISTS(SELECT 1 FROM workflow_display_steps WHERE instance_id IN
-            (SELECT id FROM purge_work_ids WHERE kind='workflow') AND json_extract(data,'$.status')='running'
-            AND NOT EXISTS(SELECT 1 FROM governance_records g WHERE g.type='workflow_instance'
-                AND json_extract(g.data,'$.parent_execution_id')=execution_id))
-        OR EXISTS(SELECT 1 FROM governance_records WHERE id IN
-            (SELECT id FROM purge_work_ids WHERE kind='governance') AND type IN ('platform_call','platform_publish_stage','platform_effect_intent','sealed_command_intent')
-            AND json_extract(data,'$.status') IN ('prepared','dispatched','running'))")?
-    {
-        return Err(err("domain_entity_busy", "请先取消工作流并等待执行停止，再永久删除该对象"));
-    }
+    require_quiescent_work(conn, project, id)?;
     for (index, row) in records.iter().enumerate() {
         if row.kind == "domain_entity"
             && !selected.contains(&index)
@@ -623,17 +711,25 @@ fn prepare(conn: &Connection, project: &str, request: &Value) -> Result<Value> {
     let mut git_operations = BTreeSet::new();
     for raw in rows(
         conn,
-        "SELECT json_array(id,action,status) FROM repository_operations",
+        "SELECT json_array(id,action,status,json_extract(action,'$.kind')) FROM repository_operations ORDER BY id",
         [],
     )? {
         let row: Value = serde_json::from_str(&raw).map_err(storage)?;
         let operation = row[0].as_str().unwrap_or_default();
         if operations.contains(operation) || direct_link(&row[1], &owners) {
-            if matches!(
-                row[2].as_str(),
-                Some("prepared" | "dispatched" | "observed" | "needs_reconciliation")
-            ) {
-                return Err(err("domain_entity_busy", "请先核对该对象的在途仓库操作"));
+            if let Some(
+                status @ ("prepared" | "dispatched" | "observed" | "needs_reconciliation"),
+            ) = row[2].as_str()
+            {
+                let action = row[3].as_str().unwrap_or("未知操作");
+                return Err(purge_busy(
+                    project,
+                    id,
+                    format!(
+                        "仓库操作「{action}」（{operation}）尚未收尾，当前状态为 {status}。请核对该操作后重试。"
+                    ),
+                    json!({"kind":"repository_operation","operation_id":operation,"operation_name":action,"status":status}),
+                ));
             }
             git_operations.insert(operation.to_owned());
         }

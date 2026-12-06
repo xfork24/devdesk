@@ -625,14 +625,13 @@ impl Engine {
             .value
             .as_ref()
             .ok_or_else(|| err("not_found", "原完成轮次缺失"))?;
-        let result = crate::configured_runtime::agent_output_envelope(
-            value["assistant"].as_str().unwrap_or(""),
-        )?;
+        let result =
+            crate::agent_output::agent_output_envelope(value["assistant"].as_str().unwrap_or(""))?;
         require(
             value["turn"]["status"] == "completed"
                 && value["turn"]["session_id"] == sid
                 && value["task_source"]["data"]["source"]["execution_id"] == resources.execution.id
-                && result["status"] == "needs_input"
+                && result.value["status"] == "needs_input"
                 && value["runtime"].as_array().is_some_and(|r| !r.is_empty()),
             "现场没有同一执行的已停止等待输入来源",
         )?;

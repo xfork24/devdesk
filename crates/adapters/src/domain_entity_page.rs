@@ -42,7 +42,7 @@ pub(super) fn page(
     // rowid is the start order of the instances, which their updates do not change.
     let latest = format!(
         "SELECT json_patch(
-           json_patch(json_object('id',i.id,'status',json_extract(i.data,'$.status'),'workflow_ref',json_extract(i.data,'$.plan.workflow_ref')),CASE WHEN {waiting} THEN '{{\"waiting_confirmation\":true}}' ELSE '{{}}' END),
+           json_patch(json_object('id',i.id,'status',json_extract(i.data,'$.status'),'workflow_ref',coalesce(json_extract(i.data,'$.workflow_ref'),json_extract(i.data,'$.plan.workflow_ref'))),CASE WHEN {waiting} THEN '{{\"waiting_confirmation\":true}}' ELSE '{{}}' END),
            CASE WHEN {blocked} THEN '{{\"blocked\":true}}' ELSE '{{}}' END)
          FROM governance_records i WHERE i.type='workflow_instance' AND i.owner_project=?1
          AND json_extract(i.data,'$.owner_id')={owner}

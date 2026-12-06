@@ -186,9 +186,15 @@ pub fn validate_source_data(kind: &str, refs: &References, data: &Value) -> Resu
             for step in data["steps"].as_array().into_iter().flatten() {
                 require(
                     step["access"].as_object().is_none_or(|access| {
-                        access
-                            .keys()
-                            .all(|k| ["workspace_input", "working_directory"].contains(&k.as_str()))
+                        access.keys().all(|k| {
+                            [
+                                "workspace_input",
+                                "working_directory",
+                                "workspace_input_internal",
+                                "delivery_input_references",
+                            ]
+                            .contains(&k.as_str())
+                        })
                     }),
                     "Workflow 只描述任务上下文；读写及工具授权必须放在 Permission",
                 )?;

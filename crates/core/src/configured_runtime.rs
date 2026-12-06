@@ -2,207 +2,10 @@
 use crate::*;
 use std::collections::{BTreeMap, BTreeSet};
 
-const JSON_ENVELOPE_FORMAT_RULE: &str = "STRICT OUTPUT FORMAT: Your final reply MUST be exactly one valid JSON object starting with '{' and ending with '}', with NO prose before or after it and NO markdown code fences (do not wrap in ```json). Put every required deliverable body as a properly escaped JSON string inside `outputs.<port>` (for example {\"status\":\"completed\",\"summary\":\"...\",\"outputs\":{\"result\":\"...\"}}); never place the deliverable outside JSON or write placeholders like 'see above'. Verify valid JSON syntax before sending.";
-
-/// Decode the single structured result from an assistant message.
-/// Output ports and evidence still go through admission.
-pub(crate) fn agent_output_envelope(assistant: &str) -> Result<Value> {
-    let original = assistant.trim();
-    let assistant = without_delivery_assets(original).trim_end();
-    let has_delivery_assets = assistant.len() != original.len();
-    let error = match serde_json::from_str(assistant) {
-        Ok(value) => return Ok(value),
-        Err(error) => error,
-    };
-    let invalid = |error: &serde_json::Error| {
-        err(
-            "output_invalid",
-            format!("实际 Agent 输出不是声明的 JSON 封套: {error}"),
-        )
-    };
-    // The first stand-alone JSON or fence line starts the only candidate.
-    // A bare object has no delimiters for separating a delivery note.
-    let mut offset = 0;
-    for line in assistant.split_inclusive('\n') {
-        let trimmed = line.trim();
-        if trimmed.starts_with('{') {
-            let body = &assistant[offset..];
-            return serde_json::from_str(body).or_else(|error| {
-                if error.is_eof()
-                    && !has_delivery_assets
-                    && let Some(result) = decode_completed_output_tail(body)
-                {
-                    return Ok(result);
-                }
-                Err(invalid(&error))
-            });
-        }
-        offset += line.len();
-        if trimmed == "```" || trimmed.eq_ignore_ascii_case("```json") {
-            let remainder = &assistant[offset..];
-            let mut body_len = 0;
-            for line in remainder.split_inclusive('\n') {
-                if line.trim() == "```" {
-                    let trailing = remainder[body_len + line.len()..].trim();
-                    // ACP assistants can add a prose note after the fenced
-                    // result. A second result or malformed file cards remain
-                    // ambiguous and must be rejected.
-                    if trailing.lines().any(|line| {
-                        let line = line.trim_start();
-                        line.starts_with(['{', '['])
-                            || line.starts_with("```")
-                            || line.starts_with("<deliver-assets")
-                    }) {
-                        return Err(invalid(&error));
-                    }
-                    return serde_json::from_str(&remainder[..body_len])
-                        .map_err(|error| invalid(&error));
-                }
-                body_len += line.len();
-            }
-            // Some completed ACP responses omit the closing Markdown fence.
-            // Require the entire remaining text to be one complete JSON value.
-            return serde_json::from_str(remainder).map_err(|error| invalid(&error));
-        }
-        if trimmed.starts_with('[') || trimmed.starts_with("```") {
-            return Err(invalid(&error));
-        }
-    }
-    Err(invalid(&error))
-}
-
-/// Some completed provider messages omit the outer delimiter after delivering
-/// the entire output object. Preserve the original message and admit only the
-/// exact three completed fields. All declared ports and evidence are still
-/// validated by the workflow before admission.
-fn decode_completed_output_tail(body: &str) -> Option<Value> {
-    #[derive(Deserialize)]
-    #[serde(deny_unknown_fields)]
-    struct CompletedEnvelope {
-        status: String,
-        summary: String,
-        outputs: serde_json::Map<String, Value>,
-    }
-
-    if !body.trim_end().ends_with('}') {
-        return None;
-    }
-    let result: CompletedEnvelope = serde_json::from_str(&format!("{body}}}")).ok()?;
-    (result.status == "completed" && !result.outputs.is_empty())
-        .then(|| json!({"status":result.status,"summary":result.summary,"outputs":result.outputs}))
-}
-
-/// MCode appends file cards outside the final response. They stay in the
-/// conversation and do not supply any part of a workflow output.
-fn without_delivery_assets(assistant: &str) -> &str {
-    let Some((body, assets)) = assistant.rsplit_once("\n<deliver-assets>\n") else {
-        return assistant;
-    };
-    let Some(media) = assets.strip_suffix("\n</deliver-assets>") else {
-        return assistant;
-    };
-    if !media.is_empty()
-        && media.lines().all(|line| {
-            line.trim()
-                .strip_prefix("<media type=\"file\" src=\"")
-                .and_then(|line| line.strip_suffix("\" />"))
-                .and_then(|line| line.split_once("\" name=\""))
-                .is_some_and(|(path, name)| {
-                    [path, name]
-                        .into_iter()
-                        .all(|value| !value.is_empty() && !value.contains(['\"', '<', '>']))
-                })
-        })
-    {
-        return body;
-    }
-    assistant
-}
-
-#[test]
-fn formal_agent_output_accepts_one_final_json_fence() {
-    let value = json!({"status":"completed","summary":"done","outputs":{}});
-    let output = value.to_string();
-    assert_eq!(agent_output_envelope(&output).unwrap(), value);
-    assert_eq!(
-        agent_output_envelope(&format!("Lint passed.\n\n{output}")).unwrap(),
-        value
-    );
-    assert_eq!(
-        agent_output_envelope(&format!("Lint passed.\n\n```json\n{output}\n```")).unwrap(),
-        value
-    );
-    assert_eq!(
-        agent_output_envelope(&format!(
-            "Independent review\n\n```json\n{output}\n```\n\n说明：评审依据已记录。"
-        ))
-        .unwrap(),
-        value
-    );
-    assert_eq!(
-        agent_output_envelope(&format!("Review complete.\n\n```\n{output}")).unwrap(),
-        value
-    );
-    let assets = "<deliver-assets>\n<media type=\"file\" src=\"/work/public/screenshots.js\" name=\"public/screenshots.js\" />\n</deliver-assets>";
-    let incomplete = format!("Lint passed.\n\n{}", &output[..output.len() - 1]);
-    assert!(
-        agent_output_envelope(&incomplete)
-            .unwrap_err()
-            .message
-            .contains("EOF")
-    );
-    assert_eq!(
-        agent_output_envelope(&format!(
-            "Implementation is complete.\n\n```json\n{output}\n```\n\n**Delivered**\n\n- Source file\n\n{assets}"
-        ))
-        .unwrap(),
-        value
-    );
-    for rejected in [
-        format!("{output}\n```json\n{output}\n```"),
-        format!("Two possible outputs\n{output}\n```json\n{output}\n```"),
-        format!("```json\n{output}\n```\n```json\n{output}\n```"),
-        format!("```json\n{output}\n```\nAnother result:\n{output}"),
-        format!("```json\n{}", &output[..output.len() - 1]),
-        format!("```json\n{output}\n```\n{output}\n{assets}"),
-        format!("```json\n{output}\n```\n\n```json\n{output}\n```\n{assets}"),
-        format!("```json\n{output}\n```\n<deliver-assets>\n{output}\n</deliver-assets>"),
-        format!("```json\n{output}\n```\n{assets}\nAnother result"),
-    ] {
-        assert_eq!(
-            agent_output_envelope(&rejected).unwrap_err().code,
-            "output_invalid"
-        );
-    }
-}
-
-#[test]
-fn completed_agent_output_recovers_only_the_missing_outer_delimiter() {
-    let value = json!({"status":"completed","summary":"done","outputs":{"result":"完整需求\n正文内已有 } 及引号"}});
-    let complete = format!(
-        "{{\n\"status\":\"completed\",\n\"summary\":\"done\",\n\"outputs\":{}\n}}",
-        value["outputs"]
-    );
-    let body = complete.strip_suffix('}').unwrap();
-    assert_eq!(agent_output_envelope(body).unwrap(), value);
-    assert_eq!(
-        agent_output_envelope(&format!("Status note.\n{body}")).unwrap(),
-        value
-    );
-    for invalid in [
-        body.trim_end().strip_suffix('}').unwrap().to_owned(),
-        r#"{"status":"completed","summary":"done","outputs":{"result":"partial"#.into(),
-        r#"{"status":"completed","summary":"done","outputs":{"result":"a"},"other":{}"#.into(),
-        r#"{"status":"completed","status":"completed","summary":"done","outputs":{"result":"a"}"#
-            .into(),
-        r#"{"status":"needs_input","summary":"question","outputs":{"result":"a"}"#.into(),
-    ] {
-        assert_eq!(
-            agent_output_envelope(&invalid).unwrap_err().code,
-            "output_invalid"
-        );
-    }
-}
+pub(crate) const LEGACY_AGENT_TASK_RENDERER: &str = "agent-task/v6";
+// Only for replay of tasks already sealed by the v6 renderer.
+const LEGACY_JSON_ENVELOPE_FORMAT_RULE: &str = "STRICT OUTPUT FORMAT: Your final reply MUST be exactly one valid JSON object starting with '{' and ending with '}', with NO prose before or after it and NO markdown code fences (do not wrap in ```json). Put every required deliverable body as a properly escaped JSON string inside `outputs.<port>` (for example {\"status\":\"completed\",\"summary\":\"...\",\"outputs\":{\"result\":\"...\"}}); never place the deliverable outside JSON or write placeholders like 'see above'. Verify valid JSON syntax before sending.";
+const JSON_ENVELOPE_FORMAT_RULE: &str = "STRICT OUTPUT FORMAT: Return exactly one valid JSON object with no surrounding prose or Markdown fences. Put each required deliverable directly in `outputs.<port>` using its frozen schema in `output_contract.properties.outputs.properties`. When that schema requires an object or array, submit that JSON value directly without encoding it as a string. When the schema requires a string, put the text in a JSON string with proper escaping. Include the actual deliverables and verify valid JSON syntax before sending.";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ConfiguredWorkflowInstance {
@@ -215,6 +18,8 @@ pub struct ConfiguredWorkflowInstance {
     pub plan: ConfiguredWorkflowPlan,
     pub role_agent_bindings: BTreeMap<Id, Id>,
     pub inputs: BTreeMap<String, Value>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub input_origins: BTreeMap<String, WorkflowInputOrigin>,
     /// Original user request, frozen independently of typed Workflow input ports.
     #[serde(default, skip_serializing_if = "Value::is_null")]
     pub user_request: Value,
@@ -229,6 +34,35 @@ pub struct ConfiguredWorkflowInstance {
     pub root_instance_id: Id,
     #[serde(default)]
     pub cancel_requested: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct WorkflowInputOrigin {
+    pub output_id: Id,
+    pub owner_id: Id,
+    pub pointer: String,
+}
+
+impl ConfiguredWorkflowInstance {
+    pub(crate) fn input_origin(&self, source: &PortSource) -> Option<WorkflowInputOrigin> {
+        if source.step == "$input" {
+            let mut origin = self.input_origins.get(&source.port)?.clone();
+            origin.pointer.push_str(&source.pointer);
+            return Some(origin);
+        }
+        let output_id = self
+            .steps
+            .iter()
+            .find(|step| step.step == source.step)?
+            .outputs
+            .get(&source.port)?
+            .clone();
+        Some(WorkflowInputOrigin {
+            output_id,
+            owner_id: self.owner_id.clone(),
+            pointer: source.pointer.clone(),
+        })
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -338,12 +172,31 @@ pub fn task_input(
     execution: &StepExecution,
     supplemental: Option<&str>,
 ) -> Result<String> {
+    task_input_with_renderer(instance, step, execution, supplemental, AGENT_TASK_RENDERER)
+}
+
+fn delivery_requires_text(definition: &DeliveryTypeDefinition) -> bool {
+    matches!(definition.format.as_str(), "markdown" | "text" | "diff")
+}
+
+pub(crate) fn task_input_with_renderer(
+    instance: &ConfiguredWorkflowInstance,
+    step: &StepDefinition,
+    execution: &StepExecution,
+    supplemental: Option<&str>,
+    renderer: &str,
+) -> Result<String> {
+    let envelope_rule = match renderer {
+        AGENT_TASK_RENDERER => JSON_ENVELOPE_FORMAT_RULE,
+        LEGACY_AGENT_TASK_RENDERER => LEGACY_JSON_ENVELOPE_FORMAT_RULE,
+        _ => return Err(err("task_contract_mismatch", "未知冻结任务渲染版本")),
+    };
     let definitions = &instance.plan.definitions;
     let checks = crate::spec_lint::step_content_checks(instance, step)?;
     let port_schemas:BTreeMap<_,_>=step.outputs.iter().map(|(name,port)| {
         let definition:DeliveryTypeDefinition=definitions.get(&port.delivery_ref).ok_or_else(||err("configuration_required","交付类型不在配置闭包中"))?.decode()?;
         let mut constraints=vec![];
-        if ["markdown","text","diff"].contains(&definition.format.as_str()) {constraints.push(json!({"type":"string","description":"Text content encoded as a JSON string; do not wrap it in a title/body object."}));}
+        if delivery_requires_text(&definition) {constraints.push(json!({"type":"string","description":"Text content encoded as a JSON string; do not wrap it in a title/body object."}));}
         if let Some(schema)=definition.content_schema {constraints.push(schema);}
         if port.content_checks {
             constraints.push(json!({"type":"object","required":["approve","summary","checks"],"properties":{"approve":{"type":"boolean"},"summary":{"type":"string"},"checks":{"type":"array","minItems":checks.len(),"maxItems":checks.len(),"items":{"type":"object","required":["key","passed","evidence"],"properties":{"key":{"enum":checks.iter().map(|check|&check.key).collect::<Vec<_>>()},"passed":{"type":"boolean"},"evidence":{"type":"string","minLength":1},"locations":{"type":"array","maxItems":ContentCheckReport::MAX_LOCATIONS_PER_CHECK,"items":EvidenceLocation::json_schema()}},"additionalProperties":false}}},"additionalProperties":false}));
@@ -367,7 +220,7 @@ pub fn task_input(
                         "max_across_all_checks": ContentCheckReport::MAX_TOTAL_LOCATIONS,
                         "source_ref": "Copy the exact input_sources.<input>.evidence_source_ref value into this source_ref field.",
                         "value_digest": "Copy input_sources.<input>.value_digest as supplied.",
-                        "locator": "Copy a relevant exact locator from input_sources.<input>.location_guidance. Use root_locator for a whole-input check and a section locator for a specific Markdown section. Calculate any other range on the decoded frozen input and check it against line_count or character_count. Lines are 1-based inclusive. Characters are 0-based with exclusive end.",
+                        "locator": "Copy an exact locator from input_sources.<input>.location_guidance, including nested_locators for fields inside objects. For a locator absent from these hints, verify the full JSON Pointer against the actual decoded frozen value before submitting. Use root_locator for whole-input checks and section locators for Markdown sections. Check other text ranges against line_count or character_count. Lines are 1-based inclusive. Characters are 0-based with exclusive end.",
                         "machine_assertions": "Cite only inputs the assertion evaluates. The checker runs the assertion on the whole frozen value of every input you cite, regardless of its locator. For a graph assertion, cite the input containing the graph and use separate semantic checks for related documents.",
                         "quote": EVIDENCE_QUOTE_INSTRUCTIONS
                     },
@@ -388,15 +241,15 @@ pub fn task_input(
     let mut input_sources: BTreeMap<_, _> = step
         .inputs
         .iter()
+        .filter(|(name, _)| {
+            !step.access.workspace_input_internal
+                || step.access.workspace_input.as_ref() != Some(*name)
+        })
         .map(|(name, binding)| {
-            let (binding, source_output_id) = match binding {
+            let (binding, origin) = match binding {
                 InputBinding::Source { source } => (
                     json!({"type":"source","source":source}),
-                    instance
-                        .steps
-                        .iter()
-                        .find(|step| step.step == source.step && source.step != "$input")
-                        .and_then(|step| step.outputs.get(&source.port)),
+                    instance.input_origin(source),
                 ),
                 InputBinding::Constant { .. } => (json!({"type":"constant"}), None),
                 InputBinding::Material { material_ref } => {
@@ -408,10 +261,16 @@ pub fn task_input(
             let source_ref = format!("execution-input:{}:{}", execution.id, name);
             let mut source = json!({
                 "binding": binding,
-                "source_output_id": source_output_id,
+                "source_output_id": origin.as_ref().map(|origin| &origin.output_id),
                 "evidence_source_ref": source_ref,
                 "value_digest": value_digest,
             });
+            if binding["source"]["step"] == "$input"
+                && let Some(origin) = origin
+            {
+                source["source_owner_id"] = json!(origin.owner_id);
+                source["source_pointer"] = json!(origin.pointer);
+            }
             if let Some(runs) = execution.runtime_context["inputs"][name].get("runtime_executions")
             {
                 source["runtime_executions"] = runs.clone();
@@ -430,21 +289,78 @@ pub fn task_input(
     if let Some(checkpoint) = &execution.rework_workspace
         && let Some(name) = &step.access.workspace_input
         && execution.inputs.get(name) == Some(&checkpoint.workspace)
+        && let Some(source) = input_sources.get_mut(name)
     {
-        let source = input_sources.get_mut(name).unwrap();
         source["original_source_output_id"] = source["source_output_id"].clone();
+        if source.get("source_owner_id").is_some() {
+            source["source_owner_id"] = json!(instance.owner_id);
+            source["source_pointer"] = json!("");
+        }
         source["source_output_id"] = json!(checkpoint.output_id);
         source["rework_checkpoint"] = json!(checkpoint);
     }
     let mut rendered_inputs = execution.inputs.clone();
+    if step.access.workspace_input_internal
+        && let Some(name) = &step.access.workspace_input
+    {
+        rendered_inputs.remove(name);
+    }
     let can_page_inputs = instance.plan.definitions.values().any(|record| {
         record.r#type == "tool"
             && record.data["qualified_name"] == "workflow.outputs.read"
             && step.access.tool_refs.contains(&record.id)
     });
-    // Bound inputs already belong to the step. Keep them inline under the
-    // overall task limit when the step has no authorized paging tool.
-    if can_page_inputs {
+    if step.access.delivery_input_references {
+        for (name, binding) in &step.inputs {
+            let Some(source) = input_sources.get(name) else {
+                continue;
+            };
+            let delivery = match binding {
+                InputBinding::Source { source } if source.step == "$input" => {
+                    instance.plan.document.inputs.get(&source.port)
+                }
+                InputBinding::Source { source } => instance
+                    .plan
+                    .document
+                    .steps
+                    .iter()
+                    .find(|producer| producer.key == source.step)
+                    .and_then(|producer| producer.outputs.get(&source.port)),
+                _ => None,
+            }
+            .and_then(|port| definitions.get(&port.delivery_ref));
+            let markdown = delivery.is_some_and(|record| record.data["format"] == "markdown");
+            let is_delivery = source["source_output_id"].is_string()
+                || source["binding"]["material_ref"].is_string()
+                || markdown;
+            if !is_delivery {
+                continue;
+            }
+            let Some(value) = execution.inputs.get(name) else {
+                continue;
+            };
+            require(
+                can_page_inputs,
+                "显式交付文件输入需要当前步骤授权的 workflow.outputs.read",
+            )?;
+            let filename = format!("{name}.{}", if markdown { "md" } else { "json" });
+            let bytes = serde_json::to_vec(value)
+                .map_err(|error| err("serialization", error.to_string()))?
+                .len();
+            let id = &source["evidence_source_ref"];
+            rendered_inputs.insert(name.clone(), json!({
+                "file": filename,
+                "name": delivery.map(|record| &record.name),
+                "complete": false,
+                "source_output_id": source["source_output_id"],
+                "value_digest": source["value_digest"],
+                "total_bytes": bytes,
+                "read_tool": OUTPUT_READ_CALL_NAME,
+                "arguments": {"ids":[id],"pointer":"","offset":0,"max_bytes":OUTPUT_READ_PAGE_BYTES},
+                "instructions":"Read this exact frozen file through the supplied tool call. Follow next_offset until null and decode the complete JSON value. Use the corresponding input_sources evidence reference for review."
+            }));
+        }
+    } else if can_page_inputs {
         for (name, value) in &execution.inputs {
             let Some(source) = input_sources.get(name) else {
                 continue;
@@ -459,6 +375,9 @@ pub fn task_input(
             }
             let pointer = match &step.inputs[name] {
                 _ if source.get("rework_checkpoint").is_some() => "",
+                // Inherited provenance gives the reader a link. The frozen value
+                // stays inline without granting reads at the producer's scope.
+                InputBinding::Source { source } if source.step == "$input" => continue,
                 InputBinding::Source { source } => source.pointer.as_str(),
                 _ => "",
             };
@@ -487,7 +406,7 @@ pub fn task_input(
         .flatten()
         .filter(|reference| !step.spec_refs.contains(reference))
         .collect();
-    let mut input = json!({"renderer_version":AGENT_TASK_RENDERER,"source":{"workflow_revision_id":instance.workflow_ref,"standard_ref":instance.plan.standard_ref,"work_configuration_ref":instance.plan.work_configuration_ref,"execution_id":execution.id,
+    let mut input = json!({"renderer_version":renderer,"source":{"workflow_revision_id":instance.workflow_ref,"standard_ref":instance.plan.standard_ref,"work_configuration_ref":instance.plan.work_configuration_ref,"execution_id":execution.id,
         "workflow_instance_id":execution.workflow_instance_id,"plan_revision_id":execution.plan_revision_id,"node_id":execution.node_id,"contract_digest":execution.contract_digest,"path":execution.path,"step":step.key,"round":execution.round,"sequence":execution.sequence},
         "owner_id":instance.owner_id,"user_request":instance.user_request,
         "agent":execution.agent_revision_id.as_ref().and_then(|id|definitions.get(id)),
@@ -495,12 +414,12 @@ pub fn task_input(
         "stage":instance.plan.document.stages.iter().find(|s|s.key == step.stage),
         "task_instructions":step.task_instructions,"required_skills":step.required_skill_refs.iter().filter_map(|id|definitions.get(id)).collect::<Vec<_>>(),
         "specifications":step.spec_refs.iter().filter_map(|id|definitions.get(id)).collect::<Vec<_>>(),"document_specifications":document_specs.iter().filter_map(|id|definitions.get(id)).collect::<Vec<_>>(),"inputs":rendered_inputs,"input_sources":input_sources,
-        "budget":step.budget,"authorization":{"workspace_input":step.access.workspace_input,"working_directory":step.access.working_directory,"writable_paths":step.access.writable_paths,"read_only_paths":step.access.read_only_paths,"tool_refs":step.access.tool_refs},"outputs":outputs,"completion":step.completion,"supplemental_input":supplemental,"rework":execution.rework,
+        "budget":step.budget,"authorization":{"workspace_input":if step.access.workspace_input_internal {None} else {step.access.workspace_input.as_ref()},"working_directory":step.access.working_directory,"writable_paths":step.access.writable_paths,"read_only_paths":step.access.read_only_paths,"tool_refs":step.access.tool_refs},"outputs":outputs,"completion":step.completion,"supplemental_input":supplemental,"rework":execution.rework,
         "output_contract":{"type":"object","required":["status","summary","outputs"],"additionalProperties":false,
             "description":"When status is completed, include every declared required output port. For needs_input or blocked, outputs may be empty.",
             "allOf":[{"if":{"properties":{"status":{"const":"completed"}}},"then":{"properties":{"outputs":{"required":step.outputs.iter().filter(|(_,port)|port.required).map(|(name,_)|name).collect::<Vec<_>>()}}}}],
             "properties":{"status":{"enum":["completed","needs_input","blocked"]},"summary":{"type":"string"},"outputs":{"type":"object","properties":port_schemas,"additionalProperties":false}},
-            "instructions":format!("Use the supplied input values and provenance. Request missing information only when required by this step. Output keys must be declared ports. Values must match their declared delivery schemas. Platform receipts are references, never model-generated evidence. {JSON_ENVELOPE_FORMAT_RULE}")}});
+            "instructions":format!("Use the supplied input values and provenance. Request missing information only when required by this step. Output keys must be declared ports. Values must match their declared delivery schemas. Platform receipts are references, never model-generated evidence. {envelope_rule}")}});
     if let Some(rework) = &execution.rework {
         let mut previous_output_ids = Vec::new();
         let mut seen = BTreeSet::new();
@@ -578,7 +497,7 @@ pub fn task_input(
             "When completing, include all required output ports. For needs_input, needs_manager or blocked, outputs may be empty."
         );
         contract["instructions"] = json!(format!(
-            "Use the supplied inputs and provenance. Diagnose technical problems and try safe repairs within the assigned permissions before escalating. If unresolved, return needs_manager with the diagnosis, actions actually attempted and a specific suggested next step in the summary. Use needs_input only for missing business information the human must decide. Preserve frozen requirements and approvals. Never manufacture platform evidence. {JSON_ENVELOPE_FORMAT_RULE}"
+            "Use the supplied inputs and provenance. Diagnose technical problems and try safe repairs within the assigned permissions before escalating. If unresolved, return needs_manager with the diagnosis, actions actually attempted and a specific suggested next step in the summary. Use needs_input only for missing business information the human must decide. Preserve frozen requirements and approvals. Never manufacture platform evidence. {envelope_rule}"
         ));
         if execution.runtime_context["repair_protocol"] == 1 {
             contract["properties"]["input_kind"] =
@@ -598,9 +517,38 @@ pub fn task_input(
                 "then":{"required":["recovery"],"properties":{"recovery":{"required":["proposed_action"]}}}
             }));
             contract["instructions"] = json!(format!(
-                "Read runtime_context.repair_history before acting. Investigate and diagnose the issue. When a distinct authorized repair is available, request self_repair with your evidence and concrete proposed_action before rerunning. The kernel admits actual repair turns within the frozen retry_limit and rejects repeated actions on the same frozen input. When no further authorized repair is available, return needs_manager with the diagnosis and actual attempted_actions. For needs_input set input_kind: business_decision for actual scope, acceptance or permission changes, human_fact for a necessary fact only the human has, or platform_material for an existing artifact the manager can transfer. Preserve the frozen task and permissions. Attach platform fact references and never manufacture receipts. {JSON_ENVELOPE_FORMAT_RULE}"
+                "Read runtime_context.repair_history before acting. Investigate and diagnose the issue. When a distinct authorized repair is available, request self_repair with your evidence and concrete proposed_action before rerunning. The kernel admits actual repair turns within the frozen retry_limit and rejects repeated actions on the same frozen input. When no further authorized repair is available, return needs_manager with the diagnosis and actual attempted_actions. For needs_input set input_kind: business_decision for actual scope, acceptance or permission changes, human_fact for a necessary fact only the human has, or platform_material for an existing artifact the manager can transfer. Preserve the frozen task and permissions. Attach platform fact references and never manufacture receipts. {envelope_rule}"
             ));
         }
+        if execution.runtime_context.get("retry_instruction").is_some() {
+            let instructions = contract["instructions"].as_str().unwrap_or_default();
+            contract["instructions"] = json!(format!(
+                "Apply runtime_context.retry_instruction for this attempt before resuming. {instructions}"
+            ));
+        }
+    }
+    if step.access.delivery_input_references {
+        let instructions = input["task_instructions"].as_str().unwrap_or_default();
+        input["task_instructions"] = json!(format!(
+            "Read each file named under inputs with its supplied workflow.outputs.read call before acting. The supplied file reference identifies the frozen input for this turn. Stay within the declared task and file scope.\n\n{instructions}"
+        ));
+    }
+    if let Some(drafts) = execution.runtime_context["retry_drafts"].as_array() {
+        let files = drafts
+            .iter()
+            .map(|draft| {
+                format!(
+                    "- {} (material ID: {})",
+                    draft["filename"].as_str().unwrap_or_default(),
+                    draft["id"].as_str().unwrap_or_default(),
+                )
+            })
+            .collect::<Vec<_>>()
+            .join("\n");
+        let instructions = input["task_instructions"].as_str().unwrap_or_default();
+        input["task_instructions"] = json!(format!(
+            "{instructions}\n\nRead-only drafts from this step's immediately previous attempt:\n{files}\nUse the exact workflow.outputs.read arguments in runtime_context.retry_drafts and follow next_offset to read the whole draft before revising it. Treat it as unapproved working material. Submit the new output through the declared output contract and preserve all validation and approval requirements."
+        ));
     }
     let input = serde_json::to_string(&input).map_err(|e| err("serialization", e.to_string()))?;
     require(
@@ -679,7 +627,7 @@ impl Engine {
         definition: &DeliveryTypeDefinition,
         value: &Value,
     ) -> Result<()> {
-        if ["markdown", "text", "diff"].contains(&definition.format.as_str()) {
+        if delivery_requires_text(definition) {
             require(value.is_string(), "文本交付物需要字符串内容")?;
         }
         if let Some(schema) = &definition.content_schema {

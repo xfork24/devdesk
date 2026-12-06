@@ -309,9 +309,23 @@ test("移动端团队经理保留可展开的执行历史", async ({ page }, inf
     project_id: project.id,
     id: started.id,
   });
-  await collect
-    .getByRole("button", { name: "从此步骤返工", exact: true })
-    .click();
+  await collect.locator(".workflow-step-toggle").click();
+  await expect(collect.locator(".workflow-step-toggle")).toHaveAttribute(
+    "aria-expanded",
+    "false",
+  );
+  const discussion = collect.getByRole("button", {
+    name: "打开Agent讨论",
+    exact: true,
+  });
+  await expect(discussion).toBeVisible();
+  await expect(discussion).toBeDisabled();
+  const rework = collect.getByRole("button", {
+    name: "从此步骤返工",
+    exact: true,
+  });
+  await expect(rework).toBeVisible();
+  await rework.click();
   await expect
     .poll(async () => {
       const state = await rpc(page, "query.workflow_instance", {

@@ -11,9 +11,11 @@ const standardRef = "builtin-devdesk-standard-maintenance:1";
 export function CoreSmokeWorkflow({
   route,
   refresh,
+  streamGeneration,
 }: {
   route: DomainRoute;
   refresh: () => Promise<void>;
+  streamGeneration: number;
 }) {
   const attempt = useRef<string>(null);
   const [busy, setBusy] = useState(false);
@@ -33,7 +35,7 @@ export function CoreSmokeWorkflow({
       }
     };
     return () => events.close();
-  }, [projectId, instanceId]);
+  }, [projectId, instanceId, streamGeneration]);
 
   async function start() {
     if (busy) return;

@@ -10,7 +10,7 @@ use crate::{
     *,
 };
 
-const WAIT_TARGET_HINT: &str = "waiting_for 仅接受当前根内的流程、步骤执行、待决定记录或当前经理授权的委托。请原样传入工具返回的 ID，不加类型前缀；也可省略 waiting_for 等待当前根事件";
+const WAIT_TARGET_HINT: &str = "waiting_for 接受流程 instance_id、步骤 execution_id、人工决定回执的 id，或委托派发回执的 id。不加类型前缀，也不填事件名称。可省略 waiting_for 等待当前根事件。";
 
 impl Engine {
     fn execute_controller_notice(
@@ -146,58 +146,99 @@ impl Engine {
             };
             return commit.finish(&fingerprint, json!({"id":id,"status":"published"}));
         }
-        require(
-            controller.status == "active" && json!(controller.delivery_id) == args["delivery_id"],
-            "等待必须绑定当前经理投递",
-        )?;
+        let workflow = WorkflowHeaderFacts::read(self, root)?;
+        let wait_arguments = || {
+            json!({
+                "instance_id":root,"plan_revision_id":workflow.instance.active_plan_revision_id,
+                "delivery_id":controller.delivery_id,
+                "summary":args["summary"].as_str().unwrap_or("已核对当前流程状态，等待后续事件")
+            })
+        };
+        let missing = ["plan_revision_id", "delivery_id", "summary"]
+            .into_iter()
+            .filter(|key| {
+                args[key]
+                    .as_str()
+                    .is_none_or(|value| value.trim().is_empty())
+            })
+            .collect::<Vec<_>>();
+        if !missing.is_empty() {
+            return Err(err("invalid_params",format!(
+                "等待流程事件必填 plan_revision_id、delivery_id、summary。缺少 {}。计划使用当前流程的原计划 ID，delivery_id 复制本轮投递。",
+                missing.join("、")
+            )).with_context("workflow.controller.wait",json!({"retry_arguments":wait_arguments()})));
+        }
+        if controller.status != "active" || json!(controller.delivery_id) != args["delivery_id"] {
+            return Err(err(
+                "blocked",
+                "等待必须绑定当前经理投递，请使用本轮 delivery_id。",
+            )
+            .with_context(
+                "workflow.controller.wait",
+                json!({"retry_arguments":wait_arguments()}),
+            ));
+        }
         let summary = text(args, "summary")?;
         require(summary.len() <= 8192, "经理工作摘要过大")?;
-        let waiting: Vec<String> =
-            serde_json::from_value(args.get("waiting_for").cloned().unwrap_or(json!([])))
-                .map_err(|e| err("invalid_params", e.to_string()))?;
+        let waiting: Vec<String> = serde_json::from_value(
+            args.get("waiting_for").cloned().unwrap_or(json!([])),
+        )
+        .map_err(|_| {
+            err("invalid_params", WAIT_TARGET_HINT).with_context(
+                "workflow.controller.wait",
+                json!({"retry_arguments":wait_arguments()}),
+            )
+        })?;
         require(waiting.len() <= 32, "等待对象过多")?;
+        let mut rejected = Vec::new();
+        let mut retry_targets = Vec::new();
         for id in &waiting {
-            // A platform step intentionally shares its ID with its platform_call
-            // row. Resolve actual execution ownership first; that unrelated row
-            // must neither reject the wait nor become its authorization source.
-            let owner = one(self.store.as_ref(), "workflow_execution_owner", id)?;
-            let instance_id = if let Some(instance) = &owner.value {
-                commit.witness([version(&owner)])?;
-                text(instance, "instance_id")?
+            match self.controller_wait_target(root, &row.id, controller.epoch, id) {
+                Ok(versions) => {
+                    commit.witness(versions)?;
+                    retry_targets.push(id.as_str());
+                }
+                Err(error) if error.code == "invalid_params" => {
+                    let candidate = id.split_once(':').and_then(|(prefix, id)| {
+                        matches!(prefix, "instance" | "execution" | "segment" | "decision")
+                            .then_some(id)
+                    });
+                    if let Some(candidate) = candidate
+                        && self
+                            .controller_wait_target(root, &row.id, controller.epoch, candidate)
+                            .is_ok()
+                        && !retry_targets.contains(&candidate)
+                    {
+                        retry_targets.push(candidate);
+                    }
+                    rejected.push(id.chars().take(120).collect::<String>());
+                }
+                Err(error) => return Err(error),
+            }
+        }
+        if !rejected.is_empty() {
+            let mut retry = wait_arguments();
+            if !retry_targets.is_empty() {
+                retry["waiting_for"] = json!(retry_targets);
+            }
+            let next = if retry_targets.is_empty() {
+                String::new()
             } else {
-                let selected = one(self.store.as_ref(), "governance", id)?;
-                if selected.value.is_none() {
-                    return Err(err("invalid_params", WAIT_TARGET_HINT));
-                }
-                let object = restored(self, &selected)?;
-                require(
-                    matches!(
-                        object.r#type.as_str(),
-                        "workflow_instance" | "workflow_pending_decision" | "workflow_segment"
-                    ),
-                    WAIT_TARGET_HINT,
-                )?;
-                if object.r#type == "workflow_segment" {
-                    require(
-                        object.data["actor"]["kind"] == "controller"
-                            && object.data["actor"]["controller_id"] == row.id
-                            && object.data["actor"]["epoch"] == controller.epoch,
-                        "等待委托必须属于当前经理授权",
-                    )?;
-                }
-                commit.witness([version(&selected)])?;
-                if object.r#type == "workflow_instance" {
-                    object.id
-                } else {
-                    object.definition_id
-                }
+                format!("确切可等待的 ID：{}。", retry_targets.join("、"))
             };
-            let instance = WorkflowHeaderFacts::read(self, &instance_id)?;
-            require(
-                instance.instance.root_instance_id == root,
-                "等待对象不属于当前根实例",
-            )?;
-            commit.witness([version(&instance.header)])?;
+            return Err(err(
+                "invalid_params",
+                format!(
+                    "无法等待这些值：{}。{WAIT_TARGET_HINT}{next}",
+                    rejected.join("、")
+                ),
+            )
+            .with_context(
+                "workflow.controller.wait",
+                json!({
+                    "rejected":rejected,"retry_arguments":retry
+                }),
+            ));
         }
         let seconds = args["timeout_seconds"].as_u64();
         require(
@@ -250,7 +291,6 @@ impl Engine {
             pending = remaining.len();
         }
         if pending == 0 {
-            let workflow = WorkflowHeaderFacts::read(self, root)?;
             let (actionable, exhausted) =
                 self.workflow_recovery_attention(&mut commit, &workflow, false)?;
             if !actionable.is_empty() {
@@ -276,6 +316,47 @@ impl Engine {
         let result = json!({"status":if pending==0{"waiting"}else{"pending_events"},"pending":pending,"cursor":controller.source_cursor});
         commit.replace_record(&original, row, json!(controller))?;
         commit.finish(&fingerprint, result)
+    }
+    fn controller_wait_target(
+        &self,
+        root: &str,
+        controller: &str,
+        epoch: u64,
+        id: &str,
+    ) -> Result<Vec<ResourceVersion>> {
+        // A platform step can share its ID with a platform call. The workflow
+        // execution's authority takes precedence over an unrelated call record.
+        let owner = one(self.store.as_ref(), "workflow_execution_owner", id)?;
+        let (authority, instance_id) = if let Some(instance) = &owner.value {
+            (owner.clone(), text(instance, "instance_id")?)
+        } else {
+            let selected = one(self.store.as_ref(), "governance", id)?;
+            if selected.value.is_none() {
+                return Err(err("invalid_params", WAIT_TARGET_HINT));
+            }
+            let object = restored(self, &selected)?;
+            let instance_id = match object.r#type.as_str() {
+                "workflow_instance" => object.id,
+                "workflow_pending_decision" => object.definition_id,
+                "workflow_segment" => {
+                    require(
+                        object.data["actor"]["kind"] == "controller"
+                            && object.data["actor"]["controller_id"] == controller
+                            && object.data["actor"]["epoch"] == epoch,
+                        "等待委托必须属于当前经理授权",
+                    )?;
+                    object.definition_id
+                }
+                _ => return Err(err("invalid_params", WAIT_TARGET_HINT)),
+            };
+            (selected, instance_id)
+        };
+        let instance = WorkflowHeaderFacts::read(self, &instance_id)?;
+        require(
+            instance.instance.root_instance_id == root,
+            "等待对象不属于当前根实例",
+        )?;
+        Ok(vec![version(&authority), version(&instance.header)])
     }
     fn controller_call_guards(
         &self,
@@ -382,6 +463,9 @@ impl Engine {
             match result {
                 Ok(value) => {
                     data["status"] = json!("succeeded");
+                    if let Some(basis) = value.get("inspection_basis") {
+                        data["inspection_basis"] = basis.clone();
+                    }
                     data["receipt"] = value;
                 }
                 Err(error) => {
@@ -527,6 +611,12 @@ impl Engine {
             let mut params = args.clone();
             params["id"] = json!(target);
             params["project_id"] = json!(controller.project_id);
+            if method == "workflow.inspect"
+                && params["decision_ref"].is_null()
+                && params["view"].is_null()
+            {
+                params["view"] = json!("summary");
+            }
             let mut result = self
                 .workflow_control_query(&method, &params)
                 .ok_or_else(|| err("method_not_found", "未知编排查询"))??;
@@ -542,6 +632,27 @@ impl Engine {
                     step["execution"].as_object_mut().unwrap().remove("inputs");
                 }
                 result["input_parts"] = json!("workflow.execution.inspect: part=inputs");
+                let request = configuration_hash(&params);
+                let projection = configuration_hash(&result);
+                let key = json!([
+                    call.definition_id,
+                    call.data["turn_id"],
+                    request,
+                    projection
+                ]);
+                let previous = one(
+                    self.store.as_ref(),
+                    "controller_inspection_receipt",
+                    &key.to_string(),
+                )?;
+                if let Some(receipt) = previous.value {
+                    return Ok(json!({
+                        "status":"unchanged","receipt_ref":receipt["id"],"record":result["record"],
+                        "page":result["page"],"children_page":result["children_page"],
+                        "guidance":"本轮已读过同一页且流程状态未变。请继续使用原回执，或按 next_arguments 翻页。"
+                    }));
+                }
+                result["inspection_basis"] = json!({"request":request,"projection":projection});
             }
             if method == "workflow.change.preview" {
                 result.as_object_mut().unwrap().remove("document");

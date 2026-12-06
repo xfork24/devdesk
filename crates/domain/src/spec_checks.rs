@@ -122,6 +122,71 @@ fn valid_pointer(pointer: &str) -> bool {
             .all(|w| w[0] != b'~' || b"01".contains(&w[1]))
         && !pointer.ends_with('~')
 }
+
+fn pointer_segment(key: &str) -> String {
+    key.replace('~', "~0").replace('/', "~1")
+}
+
+fn json_locator(pointer: &str) -> Value {
+    serde_json::json!({"type": "json_pointer", "pointer": pointer})
+}
+
+fn nested_locator_hints(object: &serde_json::Map<String, Value>) -> Vec<Value> {
+    object
+        .iter()
+        .take(32)
+        .filter(|(key, _)| key.len() <= 255)
+        .filter_map(|(key, value)| {
+            value
+                .as_object()
+                .map(|fields| (pointer_segment(key), fields))
+        })
+        .take(16)
+        .flat_map(|(parent, fields)| {
+            fields
+                .keys()
+                .take(8)
+                .filter(|key| key.len() <= 255)
+                .map(move |key| format!("/{parent}/{}", pointer_segment(key)))
+        })
+        .filter(|pointer| pointer.len() <= 256 && valid_pointer(pointer))
+        .take(24)
+        .map(|pointer| json_locator(&pointer))
+        .collect()
+}
+
+fn missing_evidence_pointer(target: &EvidenceTarget, pointer: &str) -> Error {
+    let mut message = format!(
+        "证据 JSON 路径不存在：材料 {} 中没有 {pointer:?}。",
+        target.source_ref
+    );
+    // When a top-level reference is missing, show matching fields one level
+    // down in this frozen value. A hint never changes the submitted locator.
+    if let Some(key) = pointer.strip_prefix('/').filter(|key| !key.contains('/'))
+        && let Some(object) = target.value.as_object()
+    {
+        let key = key.replace("~1", "/").replace("~0", "~");
+        let paths = object
+            .iter()
+            .take(32)
+            .filter(|(parent, _)| parent.len() <= 255)
+            .filter(|(_, value)| {
+                value
+                    .as_object()
+                    .is_some_and(|fields| fields.contains_key(&key))
+            })
+            .map(|(parent, _)| format!("/{}/{}", pointer_segment(parent), pointer_segment(&key)))
+            .filter(|path| path.len() <= 256 && valid_pointer(path))
+            .take(3)
+            .map(|path| format!("{path:?}"))
+            .collect::<Vec<_>>();
+        if !paths.is_empty() {
+            message.push_str(&format!("同名字段的实际路径为 {}。", paths.join("、")));
+        }
+    }
+    message.push_str("请按此冻结材料的实际结构核对并重新提交。");
+    err("evidence_location", message)
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
 pub enum EvidenceLocator {
@@ -151,7 +216,7 @@ impl EvidenceTarget {
         let mut result = serde_json::json!({
             "source_ref": self.source_ref,
             "value_digest": self.value_digest,
-            "root_locator": {"type":"json_pointer","pointer":""}
+            "root_locator": json_locator("")
         });
         if let Some(text) = self.value.as_str() {
             let line_count = text.lines().count();
@@ -176,9 +241,17 @@ impl EvidenceTarget {
             }).collect::<Vec<_>>());
             result["sections_truncated"] = serde_json::json!(headings.len() > 8);
         } else if let Some(object) = self.value.as_object() {
-            result["top_level_locators"] = serde_json::json!(object.keys().take(16).map(|key| {
-                serde_json::json!({"type":"json_pointer","pointer":format!("/{}", key.replace('~', "~0").replace('/', "~1"))})
-            }).collect::<Vec<_>>());
+            result["top_level_locators"] = serde_json::json!(
+                object
+                    .keys()
+                    .take(16)
+                    .map(|key| { json_locator(&format!("/{}", pointer_segment(key))) })
+                    .collect::<Vec<_>>()
+            );
+            let nested = nested_locator_hints(object);
+            if !nested.is_empty() {
+                result["nested_locators"] = serde_json::json!(nested);
+            }
         }
         result
     }
@@ -209,7 +282,7 @@ impl EvidenceLocation {
                 let value = target
                     .value
                     .pointer(pointer)
-                    .ok_or_else(|| err("evidence_location", "证据 JSON 路径不存在"))?;
+                    .ok_or_else(|| missing_evidence_pointer(target, pointer))?;
                 value
                     .as_str()
                     .map(str::to_owned)
@@ -404,6 +477,49 @@ mod tests {
             };
             location.verify(std::slice::from_ref(&target)).unwrap();
         }
+    }
+    #[test]
+    fn nested_evidence_locators_guide_correction_without_accepting_the_wrong_path() {
+        let value = serde_json::json!({
+            "counts": {"passed": 4},
+            "execution": {"recipe_digest": "frozen-recipe-value", "a/b~": null}
+        });
+        let target = EvidenceTarget {
+            source_ref: "input:green".into(),
+            value_digest: configuration_hash(&value),
+            value,
+        };
+        let guidance = target.location_guidance();
+        let hints = guidance["nested_locators"].as_array().unwrap();
+        assert!(hints.contains(&json_locator("/execution/recipe_digest")));
+        assert!(hints.contains(&json_locator("/execution/a~1b~0")));
+        assert!(!guidance.to_string().contains("frozen-recipe-value"));
+
+        let mut location = EvidenceLocation {
+            source_ref: target.source_ref.clone(),
+            value_digest: target.value_digest.clone(),
+            locator: EvidenceLocator::JsonPointer {
+                pointer: "/recipe_digest".into(),
+            },
+            quote: None,
+        };
+        let authorized = std::slice::from_ref(&target);
+        let error = location.verify(authorized).unwrap_err();
+        assert_eq!(error.code, "evidence_location");
+        assert!(error.message.contains("input:green"));
+        assert!(error.message.contains("\"/recipe_digest\""));
+        assert!(error.message.contains("\"/execution/recipe_digest\""));
+        assert!(!error.message.contains("frozen-recipe-value"));
+
+        for hint in hints {
+            location.locator = serde_json::from_value(hint.clone()).unwrap();
+            location.verify(authorized).unwrap();
+        }
+        location.value_digest = "0".repeat(64);
+        assert_eq!(
+            location.verify(authorized).unwrap_err().code,
+            "evidence_scope"
+        );
     }
     #[test]
     fn model_claims_cannot_override_machine_checks_or_replace_required_locations() {

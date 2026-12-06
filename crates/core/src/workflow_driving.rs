@@ -285,6 +285,7 @@ impl Engine {
         let ids = self.native_workflow_members(&root.instance.root_instance_id, after)?;
         let mut waiting = vec![];
         let mut runtime_approvals = vec![];
+        let mut runtime_questions = vec![];
         let approvals = self.controller_step_approvals(&root.instance.root_instance_id)?;
         for id in &ids {
             let member = WorkflowHeaderFacts::read(self, id)?;
@@ -298,13 +299,17 @@ impl Engine {
                         .and_then(Value::as_array)
                         .into_iter()
                         .flatten()
-                        .filter(|r| r["kind"] == "tool_approval")
                     {
+                        let destination = match raw["kind"].as_str() {
+                            Some("tool_approval") => &mut runtime_approvals,
+                            Some("agent_question") => &mut runtime_questions,
+                            _ => continue,
+                        };
                         let mut item = raw.clone();
                         item["instance_id"] = json!(id);
                         item["ancestor_instance_ids"] = json!(ancestors);
                         item["owner_id"] = json!(member.instance.owner_id);
-                        runtime_approvals.push(item);
+                        destination.push(item);
                     }
                 }
             }
@@ -326,7 +331,7 @@ impl Engine {
             }
         }
         Ok(
-            json!({"waiting":waiting,"approvals":approvals,"runtime_approvals":runtime_approvals,"driver":driver.value.map(|raw|self.store.restore_runtime_record(&raw)).transpose()?,"root_instance_id":root.instance.root_instance_id,"children_inherit":true,"next_after":if ids.len()==16{ids.last()}else{None},"step_limit":16}),
+            json!({"waiting":waiting,"approvals":approvals,"runtime_approvals":runtime_approvals,"runtime_questions":runtime_questions,"driver":driver.value.map(|raw|self.store.restore_runtime_record(&raw)).transpose()?,"root_instance_id":root.instance.root_instance_id,"children_inherit":true,"next_after":if ids.len()==16{ids.last()}else{None},"step_limit":16}),
         )
     }
     fn workflow_driver_actions(&self, p: &Value) -> Result<Value> {

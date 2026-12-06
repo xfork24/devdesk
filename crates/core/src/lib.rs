@@ -73,6 +73,7 @@ pub use configuration_changes::{
     check_configuration_retirements, configuration_fingerprint, configuration_identity_usage,
     configuration_usage,
 };
+mod agent_output;
 mod configured_runtime;
 mod configured_workflows;
 #[cfg(test)]
@@ -210,6 +211,7 @@ mod workflow_recovery;
 mod workflow_repair_attempts;
 mod workflow_resources;
 mod workflow_retries;
+mod workflow_retry_drafts;
 mod workflow_rule_hints;
 mod workflow_rules;
 mod workflow_runtime;

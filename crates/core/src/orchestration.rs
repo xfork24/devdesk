@@ -1,13 +1,15 @@
-//! Frozen plan publication and bounded control reads.
+//! Frozen instance plans and bounded control reads.
 use crate::{governance::record, *};
-/// Only configuration is read or published here; the actual instance is an
-/// explicit argument and the immutable runtime plan is returned to its caller.
+/// Capture the instance's exact contract as an execution record.
 pub(crate) fn freeze_plan_record(
-    state: &mut EngineeringState,
     instance: &mut ConfiguredWorkflowInstance,
     scope: &Scope,
     reason: &str,
 ) -> Result<ConfigurationRecord> {
+    require(
+        instance.plan.workflow_revision_id == instance.workflow_ref,
+        "运行计划的 Workflow 与实例引用不一致",
+    )?;
     instance.human_governance |= instance
         .plan
         .document
@@ -18,97 +20,7 @@ pub(crate) fn freeze_plan_record(
         .plan
         .document
         .assign_node_ids(&instance.workflow_ref);
-    // A changed plan is a new source revision, never a persisted compiled view.
-    let mut source_document = instance.plan.document.clone();
-    for step in &mut source_document.steps {
-        step.access.writable_paths.clear();
-        step.access.read_only_paths.clear();
-        step.access.tool_refs.clear();
-    }
-    let current_source = state
-        .configuration(&instance.plan.workflow_revision_id)?
-        .clone();
-    let mut original: WorkflowDefinition = current_source.decode()?;
-    original.assign_node_ids(&current_source.id);
-    for step in &mut original.steps {
-        step.access.writable_paths.clear();
-        step.access.read_only_paths.clear();
-        step.access.tool_refs.clear();
-    }
-    if current_source.r#type != "workflow"
-        || serde_json::to_value(&source_document).unwrap()
-            != serde_json::to_value(&original).unwrap()
-    {
-        let data = json!(source_document);
-        let source = record(
-            "workflow",
-            format!(
-                "execution-workflow.{}",
-                configuration_hash(
-                    &json!({"scope":crate::standards::source_scope(scope),"content":canonical_standard_content(&data)})
-                )
-            ),
-            crate::standards::source_scope(scope),
-            reason.into(),
-            1,
-            None,
-            data,
-            true,
-        );
-        let source = if let Ok(existing) = state.configuration(&source.id) {
-            require(
-                existing.r#type == source.r#type
-                    && existing.scope == source.scope
-                    && existing.refs == source.refs
-                    && existing.data == source.data
-                    && existing.content_hash == source.content_hash
-                    && existing.immutable,
-                "执行快照源身份内容冲突",
-            )?;
-            // The identity covers the execution document, not this change's
-            // explanation. Keep the first immutable name and record each new
-            // explanation on its own plan revision.
-            existing.clone()
-        } else {
-            state.governance.push(source.clone());
-            source
-        };
-        instance.plan.workflow_revision_id = source.id.clone();
-        instance.workflow_ref = source.id.clone();
-        instance
-            .plan
-            .definitions
-            .insert(source.id.clone(), source.clone());
-    }
-    let existing = instance.plan.standard_ref.clone();
-    let included = existing
-        .as_deref()
-        .and_then(|r| standard_snapshot(state, r, scope).ok())
-        .is_some_and(|s| {
-            s.nodes
-                .iter()
-                .any(|n| n.kind == "workflow" && n.reference == instance.plan.workflow_revision_id)
-        });
-    if !included {
-        let mut roots = existing
-            .as_deref()
-            .and_then(|r| state.configuration(r).ok())
-            .and_then(|r| reference_list(&r.refs, "root_workflow_refs").ok())
-            .unwrap_or_default();
-        if let Some(old) = instance
-            .plan
-            .base_workflow_ref
-            .as_deref()
-            .and_then(|old| roots.iter().position(|r| r == old))
-        {
-            roots[old] = instance.plan.workflow_revision_id.clone();
-        } else {
-            roots = vec![instance.plan.workflow_revision_id.clone()];
-        }
-        let source = crate::standards::capture_standard(state, roots, scope, reason)?;
-        instance.plan.standard_ref = Some(source.id.clone());
-        instance.plan.definitions.insert(source.id.clone(), source);
-    }
+    // Execution amendments live in the immutable instance plan, not the source catalog.
     let plan = record(
         "workflow_plan_revision",
         instance.root_instance_id.clone(),
@@ -177,7 +89,81 @@ impl Engine {
         {
             return None;
         }
+        if method == "workflow.inspect" && p["decision_ref"].is_null() && p["view"].is_string() {
+            return Some(self.bounded_workflow_inspect(p));
+        }
         Some(self.native_workflow_control_query(method, p))
+    }
+
+    fn bounded_workflow_inspect(&self, p: &Value) -> Result<Value> {
+        let mut query = p.clone();
+        let requested_limit = p["limit"].as_u64().unwrap_or(4).clamp(1, 64);
+        let mut limit = requested_limit;
+        let view = p["view"].as_str().unwrap_or("summary");
+        loop {
+            query["limit"] = json!(limit);
+            let mut page = self.native_workflow_control_query("workflow.inspect", &query)?;
+            // A rework checkpoint can carry a complete runtime binding. The
+            // overview needs the execution and its recovery status, not that
+            // repeated checkpoint payload in both step projections.
+            for step in page["steps"].as_array_mut().into_iter().flatten() {
+                if let Some(execution) = step["execution"].as_object_mut()
+                    && execution
+                        .remove("rework_workspace")
+                        .is_some_and(|v| !v.is_null())
+                {
+                    execution.insert("rework_workspace_omitted".into(), json!(true));
+                }
+            }
+            for step in page["runtime"]["steps"]
+                .as_array_mut()
+                .into_iter()
+                .flatten()
+            {
+                if let Some(execution) = step.as_object_mut()
+                    && execution
+                        .remove("rework_workspace")
+                        .is_some_and(|v| !v.is_null())
+                {
+                    execution.insert("rework_workspace_omitted".into(), json!(true));
+                }
+            }
+            let instance = &page["record"]["id"];
+            let next_arguments = |next_offset: &Value| {
+                next_offset.as_u64().map(|offset| {
+                    json!({"instance_id":instance,"view":view,"offset":offset,"limit":limit})
+                })
+            };
+            let next_steps = next_arguments(&page["page"]["next_offset"]);
+            let next_children = next_arguments(&page["children_page"]["next_offset"]);
+            page["page"]["next_arguments"] = json!(next_steps);
+            page["children_page"]["next_arguments"] = json!(next_children);
+            page["page"]["guidance"] = json!(
+                "翻页请直接使用 next_arguments。当前页已经返回，同一状态下无需重复查询相同参数。若需要某个步骤的完整合同或输入，使用 workflow.execution.inspect 的 part=contract 或 part=inputs。"
+            );
+            if limit < requested_limit {
+                page["page"]["requested_limit"] = json!(requested_limit);
+                page["page"]["limit_reason"] = json!("按响应大小缩小了本页");
+            }
+            // Leave room for manager receipt metadata within its 256 KiB budget.
+            if page.to_string().len() <= 255 * 1024 {
+                return Ok(page);
+            }
+            if limit == 1 {
+                let instance_id = page["record"]["id"].as_str().unwrap_or_default();
+                let execution_id = &page["steps"][0]["execution"]["id"];
+                let summary = (view == "full").then(|| {
+                    json!({"instance_id":instance_id,"view":"summary","offset":p["offset"].as_u64().unwrap_or(0),"limit":1})
+                });
+                let step = execution_id.as_str().map(
+                    |id| json!({"instance_id":instance_id,"execution_id":id,"part":"contract"}),
+                );
+                return Err(err("inspection_page_too_large",
+                    "单页仍超过响应上限。请改用回执中给出的摘要页或单步骤读取参数。相同参数重试不会缩小响应。")
+                    .with_context("workflow.inspect",json!({"summary_arguments":summary,"execution_inspect_arguments":step})));
+            }
+            limit /= 2;
+        }
     }
 }
 /// Read exact immutable outputs within a Workflow root without activating it.
@@ -249,15 +235,15 @@ mod freeze_tests {
     use std::collections::BTreeMap;
 
     #[test]
-    fn identical_plan_changes_reuse_the_first_immutable_source_and_keep_each_reason() {
+    fn plan_changes_keep_the_workflow_source_and_record_their_reasons() {
         let scope = Scope::project("project");
         let document: WorkflowDefinition = serde_json::from_value(json!({"schema_version":6,
             "stages":[{"key":"work","name":"Work"}],
             "steps":[{"key":"ready","name":"Ready","stage":"work","executor":{"type":"control"}}]}))
         .unwrap();
         let base = record(
-            "runtime_workflow",
-            "draft".into(),
+            "workflow",
+            "workflow".into(),
             scope.clone(),
             "Draft".into(),
             1,
@@ -271,6 +257,7 @@ mod freeze_tests {
             work_configuration_ref: None,
             harness_permission_ref: None,
             base_workflow_ref: None,
+            document_override: true,
             document,
             roles: BTreeMap::new(),
             definitions: BTreeMap::from([(base.id.clone(), base.clone())]),
@@ -294,6 +281,7 @@ mod freeze_tests {
             plan,
             role_agent_bindings: BTreeMap::new(),
             inputs: BTreeMap::new(),
+            input_origins: BTreeMap::new(),
             user_request: Value::Null,
             human_governance: false,
             steps: vec![],
@@ -303,36 +291,15 @@ mod freeze_tests {
             root_instance_id: "root".into(),
             cancel_requested: false,
         };
-        let mut state = EngineeringState::default();
-        state.governance.push(base);
         let mut first = initial.clone();
-        let first_plan =
-            freeze_plan_record(&mut state, &mut first, &scope, "First task repair").unwrap();
-        let mut second = initial.clone();
-        let second_plan =
-            freeze_plan_record(&mut state, &mut second, &scope, "Second task repair").unwrap();
-        let id = &first.plan.workflow_revision_id;
-        assert_eq!(id, &second.plan.workflow_revision_id);
-        assert_eq!(first.plan.definitions[id], second.plan.definitions[id]);
-        assert_eq!(
-            state.configuration(id).unwrap(),
-            &second.plan.definitions[id]
-        );
-        assert_eq!(state.configuration(id).unwrap().name, "First task repair");
+        let first_plan = freeze_plan_record(&mut first, &scope, "First task repair").unwrap();
+        let mut second = initial;
+        let second_plan = freeze_plan_record(&mut second, &scope, "Second task repair").unwrap();
+        assert_eq!(first.plan.workflow_revision_id, base.id);
+        assert_eq!(second.plan.workflow_revision_id, base.id);
+        assert_eq!(first.plan.definitions[&base.id], base);
+        assert_eq!(second.plan.definitions[&base.id], base);
         assert_eq!(first_plan.data["reason"], "First task repair");
         assert_eq!(second_plan.data["reason"], "Second task repair");
-        assert_eq!(state.governance.iter().filter(|r| &r.id == id).count(), 1);
-        let mut conflicting = state.clone();
-        conflicting
-            .governance
-            .iter_mut()
-            .find(|r| &r.id == id)
-            .unwrap()
-            .data["schema_version"] = json!(999);
-        let mut third = initial;
-        assert!(
-            freeze_plan_record(&mut conflicting, &mut third, &scope, "Must reject conflict")
-                .is_err()
-        );
     }
 }

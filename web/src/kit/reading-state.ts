@@ -1,5 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
-import type { Row, Request } from "../sdk/rpc-types";
+import {
+  RpcError,
+  RpcResponseTimeout,
+  type Row,
+  type Request,
+} from "../sdk/rpc-types";
 export const readingKeys = [
   "instance_id",
   "execution_id",
@@ -42,6 +47,8 @@ export function navigateReading(url: string) {
   history.pushState(null, "", url);
   window.dispatchEvent(new PopStateEvent("popstate"));
 }
+const materialRetryDelays = [250, 750, 2000];
+
 export function useReading(
   request: Request,
   method: string,
@@ -61,17 +68,38 @@ export function useReading(
   useEffect(() => {
     if (!enabled) return;
     let active = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let failures = 0;
     const controller = new AbortController();
+    const params: Row = JSON.parse(key)[1];
+    const material = method === "query.workflow_materials" && params.output_id;
     setState({ key, loading: true });
-    void request(method, JSON.parse(key)[1], { signal: controller.signal })
-      .then((value) => {
+    const load = async () => {
+      try {
+        const value = await request(method, params, {
+          signal: controller.signal,
+          ...(failures > 0 ? { fresh: true } : {}),
+        });
         if (active) setState({ key, value, loading: false });
-      })
-      .catch((error) => {
-        if (active) setState({ key, error: String(error), loading: false });
-      });
+      } catch (error) {
+        if (!active) return;
+        const delay = materialRetryDelays[failures];
+        const transient =
+          error instanceof RpcResponseTimeout ||
+          error instanceof TypeError ||
+          (error instanceof RpcError && error.code === "session_expired");
+        if (material && transient && delay !== undefined) {
+          failures += 1;
+          timer = setTimeout(() => void load(), delay);
+        } else {
+          setState({ key, error: String(error), loading: false });
+        }
+      }
+    };
+    void load();
     return () => {
       active = false;
+      clearTimeout(timer);
       controller.abort();
     };
   }, [request, method, key, enabled, attempt]);

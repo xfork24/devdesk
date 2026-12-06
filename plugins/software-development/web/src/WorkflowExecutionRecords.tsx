@@ -1,4 +1,9 @@
-import { type Request, Row, displayText } from "@devdesk/web-sdk";
+import {
+  type Request,
+  Row,
+  byConversationStart,
+  displayText,
+} from "@devdesk/web-sdk";
 
 import { useEffect, useState } from "react";
 
@@ -18,7 +23,6 @@ import {
 } from "./WorkflowControllerRecords";
 import { WorkflowExecutionDirectory } from "./WorkflowExecutionDirectory";
 import {
-  byStartTime,
   contextEntries,
   executionAttempt,
   readingTime,
@@ -236,7 +240,7 @@ export function WorkflowExecutionRecords({
   );
   const controllerEntries = contextEntries(controllerState.value)
     .filter((entry) => entry.kind === "controller")
-    .sort(byStartTime);
+    .sort(byConversationStart);
   const matchesTarget = (item: Row) =>
     (!target.instance_id || target.instance_id === item.instance_id) &&
     (!target.execution_id || target.execution_id === item.execution_id) &&
@@ -271,7 +275,7 @@ export function WorkflowExecutionRecords({
   const controllerRows =
     selectedController &&
     !controllerEntries.some((row) => row.turn_id === selectedController.turn_id)
-      ? [...controllerEntries, selectedController].sort(byStartTime)
+      ? [...controllerEntries, selectedController].sort(byConversationStart)
       : controllerEntries;
   const executionId =
     target.execution_id || (exact?.kind === "step" ? exact.execution_id : "");

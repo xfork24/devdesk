@@ -468,11 +468,7 @@ impl Engine {
                     .filter(|s| !s.access.writable_paths.is_empty())
                 {
                     let selected = root.step(self, &step.key)?;
-                    let mut effective = selected.execution.clone();
-                    if let Some(name) = &step.access.workspace_input {
-                        effective.inputs.insert(name.clone(), workspace.clone());
-                    }
-                    commit.require_writer_workspace(&selected, step, &effective)?;
+                    commit.require_sealed_rework_workspace(&selected, step, workspace)?;
                 }
                 root.instance
                     .plan

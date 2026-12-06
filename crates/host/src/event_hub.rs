@@ -1,8 +1,87 @@
 //! Shared, bounded invalidation tails. Exact historical replay remains on the legacy stream.
 use super::*;
+use axum::body::Body;
 use devdesk_core::Engine;
-use std::sync::{Weak, atomic::AtomicUsize};
-use tokio::sync::{Notify, watch};
+use std::{
+    sync::{Weak, atomic::AtomicUsize},
+    time::Duration,
+};
+use tokio::sync::{Notify, Semaphore, watch};
+
+// Chromium allows six HTTP/1 connections to one origin. Leave two slots free
+// for ordinary requests even when already-open tabs still run an older client.
+const BROWSER_STREAMS: usize = 4;
+const STREAM_RETRY: Duration = Duration::from_millis(1500);
+const CONTENTION_INTERVAL: Duration = Duration::from_secs(8);
+
+pub(super) struct BrowserEventBudget {
+    slots: Arc<Semaphore>,
+    waiting: Arc<AtomicBool>,
+}
+
+impl Default for BrowserEventBudget {
+    fn default() -> Self {
+        Self {
+            slots: Arc::new(Semaphore::new(BROWSER_STREAMS)),
+            waiting: Arc::new(AtomicBool::new(false)),
+        }
+    }
+}
+
+impl BrowserEventBudget {
+    pub(super) async fn dispatch(&self, request: Request, next: Next) -> Response {
+        let browser_sse = matches!(request.uri().path(), "/events" | "/domain-events")
+            && matches!(
+                request.version(),
+                axum::http::Version::HTTP_10 | axum::http::Version::HTTP_11
+            )
+            && request.headers().contains_key("sec-fetch-mode")
+            && request
+                .headers()
+                .get(header::ACCEPT)
+                .is_some_and(|value| value == "text/event-stream");
+        if !browser_sse {
+            return next.run(request).await;
+        }
+        let Ok(permit) = self.slots.clone().try_acquire_owned() else {
+            self.waiting.store(true, Ordering::Relaxed);
+            // An HTTP error would stop native EventSource reconnection. End a
+            // valid event stream instead so this tab can try again later.
+            return Sse::new(stream::iter([Ok::<_, std::convert::Infallible>(
+                Event::default()
+                    .event("stream-deferred")
+                    .data("")
+                    .retry(STREAM_RETRY),
+            )]))
+            .into_response();
+        };
+        let response = next.run(request).await;
+        if !response.status().is_success() {
+            return response;
+        }
+        let waiting = self.waiting.clone();
+        // Keep uninterrupted tails when demand fits the budget. Otherwise
+        // yield one slot per contention interval for another window or tab.
+        let yield_slot = async move {
+            loop {
+                tokio::time::sleep(CONTENTION_INTERVAL).await;
+                if waiting.swap(false, Ordering::Relaxed) {
+                    return;
+                }
+            }
+        };
+        response.map(|body| {
+            Body::from_stream(
+                body.into_data_stream()
+                    .take_until(yield_slot)
+                    .map(move |chunk| {
+                        let _held = &permit;
+                        chunk
+                    }),
+            )
+        })
+    }
+}
 
 const PROCESS_BYTES: usize = 16 * 1024 * 1024;
 const SCOPE_BYTES: usize = 1024 * 1024;

@@ -23,10 +23,12 @@ export function CorePages({
   page,
   route,
   onShutdown,
+  streamGeneration,
 }: {
   page: ConfigurationTab | "history";
   route: DomainRoute;
   onShutdown?: () => Promise<void>;
+  streamGeneration: number;
 }) {
   if (page === "history")
     return (
@@ -39,7 +41,12 @@ export function CorePages({
     );
   return (
     <ConfigurationScope.Provider value={coreConfigurationScope}>
-      <CoreConfiguration page={page} route={route} onShutdown={onShutdown} />
+      <CoreConfiguration
+        page={page}
+        route={route}
+        onShutdown={onShutdown}
+        streamGeneration={streamGeneration}
+      />
     </ConfigurationScope.Provider>
   );
 }
@@ -48,10 +55,12 @@ function CoreConfiguration({
   page,
   route,
   onShutdown,
+  streamGeneration,
 }: {
   page: ConfigurationTab;
   route: DomainRoute;
   onShutdown?: () => Promise<void>;
+  streamGeneration: number;
 }) {
   const [data, setData] = useState<Row>();
   const [error, setError] = useState("");
@@ -67,13 +76,16 @@ function CoreConfiguration({
         { fresh, signal: controller.signal },
       ).then(
         (next) => {
-          if (!controller.signal.aborted) setData(next);
+          if (!controller.signal.aborted) {
+            setData(next);
+            setError("");
+          }
         },
         (failure: unknown) => {
           if (!controller.signal.aborted) setError(String(failure));
         },
       );
-    load(false);
+    load(streamGeneration > 0);
     const events = new EventSource("/events?tail=true&configuration=true");
     events.onmessage = (message) => {
       try {
@@ -91,7 +103,7 @@ function CoreConfiguration({
       events.close();
       controller.abort();
     };
-  }, []);
+  }, [streamGeneration]);
 
   if (error) return <p role="alert">{error}</p>;
   if (!data) return <p role="status">正在读取工作台…</p>;
@@ -99,7 +111,11 @@ function CoreConfiguration({
     <>
       <RuntimePreparationStatus request={request} />
       {page === "workflows" && (
-        <CoreSmokeWorkflow route={route} refresh={refresh} />
+        <CoreSmokeWorkflow
+          route={route}
+          refresh={refresh}
+          streamGeneration={streamGeneration}
+        />
       )}
       {(page === "core" || page === "workflows") && (
         <ConfigurationPage
@@ -111,6 +127,7 @@ function CoreConfiguration({
       )}
       {page === "discussion" && (
         <RoleConversation
+          streamGeneration={streamGeneration}
           request={request}
           refresh={refresh}
           preferredAgentId="builtin-devdesk-agent-administrator"

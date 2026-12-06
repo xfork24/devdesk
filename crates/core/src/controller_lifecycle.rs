@@ -4,7 +4,7 @@ use crate::{
     concurrency::*,
     controller_definitions::controller_definition,
     governance::record,
-    material_commands::material_project,
+    material_commands::{material_project, stable_object_id},
     platform_facts::{one, restored},
     work_owners::WorkOwnerFacts,
     workflow_commits::{WorkflowCommit, WorkflowHeaderFacts},
@@ -12,6 +12,76 @@ use crate::{
     *,
 };
 impl Engine {
+    fn attribute_controller_input(
+        &self,
+        commit: &mut WorkflowCommit<'_>,
+        input_id: &str,
+    ) -> Result<Value> {
+        let payload = &commit.command.payload;
+        let original_command_id = text(payload, "original_command_id")?;
+        require(
+            stable_object_id(
+                self.store.as_ref(),
+                &original_command_id,
+                "controller-input",
+            )? == input_id,
+            "来源证据与原提交不匹配",
+        )?;
+        let selected = one(self.store.as_ref(), "governance", input_id)?;
+        let input = restored(self, &selected)?;
+        require(
+            input.r#type == "controller_input"
+                && input.data["actor"]["kind"] == "human"
+                && input.data["consumed"] == true
+                && input.data["message_source"].is_null(),
+            "只能补录已派发且缺少来源的原聊天输入",
+        )?;
+        if commit.command.expected_revision != Some(selected.revision) {
+            return Err(err("revision_conflict", "聊天原输入的版本已变化"));
+        }
+        let name = controller_message_agent_name(&payload["message_source"])?;
+        let evidence = text(payload, "evidence")?;
+        require(
+            !evidence.trim().is_empty() && evidence.chars().count() <= 256,
+            "补录来源需要有效的原提交证据",
+        )?;
+        let base_id = crate::conversations::controller_input_attribution_id(input_id);
+        let supersedes = payload["supersedes"].as_str().map(str::to_owned);
+        let attribution_id = if let Some(prior_id) = &supersedes {
+            require(prior_id == &base_id, "身份更正必须引用本消息的原来源记录")?;
+            let prior = one(self.store.as_ref(), "governance", prior_id)?;
+            require(
+                prior.value.as_ref().is_some_and(|row| {
+                    row["type"] == "controller_input_attribution"
+                        && row["definition_id"] == input_id
+                        && row["immutable"] == true
+                        && row["data"]["original_command_id"] == original_command_id
+                }),
+                "原来源记录与提交不匹配",
+            )?;
+            commit.witness([version(&prior)])?;
+            crate::conversations::controller_input_identity_id(input_id)
+        } else {
+            base_id
+        };
+        let mut attribution = record(
+            "controller_input_attribution",
+            input.id.clone(),
+            input.scope,
+            "历史聊天消息来源".into(),
+            if supersedes.is_some() { 2 } else { 1 },
+            supersedes,
+            json!({"message_source":{"kind":"agent","name":name},"original_command_id":original_command_id,"evidence":evidence}),
+            true,
+        );
+        attribution.id = attribution_id;
+        commit.witness([version(&selected)])?;
+        commit.insert_record(&attribution)?;
+        Ok(
+            json!({"id":attribution.id,"input_id":input_id,"message_source":attribution.data["message_source"]}),
+        )
+    }
+
     pub(crate) fn prepare_controller_restart(
         &self,
         commit: &mut WorkflowCommit<'_>,
@@ -276,6 +346,7 @@ impl Engine {
             "manager.open"
                 | "orchestration.open"
                 | "orchestration.input"
+                | "orchestration.input.attribute"
                 | "orchestration.takeover"
                 | "orchestration.resume"
         ) {
@@ -296,6 +367,10 @@ impl Engine {
             .as_deref()
             .ok_or_else(|| err("invalid_params", "缺少经理归属"))?;
         let mut commit = WorkflowCommit::new(self, method, c, context)?;
+        if method == "orchestration.input.attribute" {
+            let attribution = self.attribute_controller_input(&mut commit, target)?;
+            return commit.finish(fingerprint, attribution).map(Some);
+        }
         let catalog = self.store.configuration_snapshot()?;
         commit.witness([ResourceVersion {
             resource: ResourceKey::new("catalog_clock", "configuration"),
@@ -446,7 +521,15 @@ impl Engine {
                 )?;
                 let input = text(&c.payload, "input")?;
                 require(input.len() <= 65536, "用户输入超过预算")?;
+                let message_source = match c.payload.get("message_source") {
+                    None => json!({"kind":"user"}),
+                    Some(source) if source["kind"] == "user" => json!({"kind":"user"}),
+                    Some(source) => {
+                        json!({"kind":"agent","name":controller_message_agent_name(source)?})
+                    }
+                };
                 if matches!(context.actor(), WorkflowActor::Human)
+                    && message_source["kind"] != "agent"
                     && let Some(root) = controller.root_instance_id.as_deref()
                 {
                     let pending = self.controller_approval_context(root)?;
@@ -541,7 +624,8 @@ impl Engine {
                         "实际用户指令".into(),
                         1,
                         None,
-                        json!({"input":input,"consumed":false,"actor":context.actor()}),
+                        json!({"input":input,"consumed":false,"actor":context.actor(),
+                            "message_source":message_source}),
                         false,
                     ),
                     "controller-input",
@@ -663,4 +747,17 @@ impl Engine {
             self.store.commit_changes(&prepared).map(|r| Some(r.result))
         }
     }
+}
+
+fn controller_message_agent_name(source: &Value) -> Result<String> {
+    if source["kind"] != "agent" {
+        return Err(err("invalid_params", "无效的消息来源"));
+    }
+    let name = text(source, "name")?;
+    let name = name.trim();
+    require(
+        !name.is_empty() && name.chars().count() <= 100,
+        "转交消息需要 Agent 名称",
+    )?;
+    Ok(name.into())
 }

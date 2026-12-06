@@ -295,6 +295,7 @@ fn active_frontend_server() {
             require_startup_credentials: false,
             web_root: None,
             domain_epoch: tokio::sync::watch::channel(0).0,
+            browser_events: Default::default(),
             stopping: AtomicBool::new(false),
             shutdown: tokio::sync::Notify::new(),
         });

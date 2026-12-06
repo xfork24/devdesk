@@ -402,7 +402,9 @@ impl Engine {
         };
         // Refuse a new attempt before archiving executions or consuming retries.
         // A genuine sealed checkpoint is the next writer's effective base.
-        if let Some(name) = &definition.access.workspace_input
+        if rework && let Some(checkpoint) = &checkpoint {
+            commit.require_sealed_rework_workspace(resources, definition, &checkpoint.workspace)?;
+        } else if let Some(name) = &definition.access.workspace_input
             && let Some(workspace) = checkpoint
                 .as_ref()
                 .map(|c| &c.workspace)
@@ -608,6 +610,17 @@ impl Engine {
             next.budget_waited_ms = 0;
             next.reason.clear();
             next.runtime_context = Value::Null;
+            if !rework && current.id == execution.id {
+                crate::workflow_retry_drafts::freeze(
+                    self,
+                    commit,
+                    resources,
+                    current,
+                    target_definition,
+                    &mut next,
+                    definition,
+                )?;
+            }
             if current.id == execution.id
                 && (assessment.is_some()
                     || (!rework

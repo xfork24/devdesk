@@ -18,6 +18,7 @@ import {
 } from "@devdesk/web-kit";
 
 import { ProjectIntegrationBindings } from "./ProjectIntegrationBindings";
+import { RepositorySettings } from "./RepositorySettings";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 const isHarnessProfile = (row: Row) =>
@@ -185,6 +186,8 @@ export function ProjectSettings({
       selection.standard_overrides = [];
     }
     setDraft((current) => {
+      if (current.source_configuration_id !== selection.source_configuration_id)
+        return selection;
       if (current.standard_ref && !standards.has(current.standard_ref))
         return {
           ...current,
@@ -289,8 +292,18 @@ export function ProjectSettings({
     });
   }
   const standards = records.filter(
-    (r) => r.type === "standard" && Array.isArray(r.root_workflow_refs),
+    (r) =>
+      r.type === "standard" &&
+      !r.archived &&
+      Array.isArray(r.root_workflow_refs),
   );
+  const savedStandardRef = configuration?.data.standard_ref;
+  const savedStandard = records.find(
+    (record) => record.id === savedStandardRef,
+  );
+  const savedStandardLabel = savedStandard
+    ? `${savedStandard.name} v${savedStandard.version}`
+    : savedStandardRef;
   async function save() {
     captureFeedback();
 
@@ -322,13 +335,18 @@ export function ProjectSettings({
         },
       });
       setConfiguration(row);
-      setDraft((current) => ({ ...current, source_configuration_id: row.id }));
+      setDraft((current) => ({
+        ...current,
+        source_configuration_id: row.id,
+        standard_ref: row.data.standard_ref,
+        workflow_ref: row.data.workflow_ref,
+      }));
       await refresh();
       await load().catch(ignoreCancelledRefresh);
       setMessage(
         draft.standard_overrides.length
-          ? "项目专属规范快照已保存；已有 Feature 的冻结版本保持不变。"
-          : "项目配置已保存，直接使用所选 Standard；已有 Feature 的冻结版本保持不变。",
+          ? "项目配置和覆盖项已保存。"
+          : "项目配置已保存。",
       );
     } catch (e) {
       setError(String(e));
@@ -521,7 +539,7 @@ export function ProjectSettings({
               <p>
                 {displayText(
                   configuration?.data.workflow_ref
-                    ? `已保存 v${configuration.version}`
+                    ? `已保存 v${configuration.version} · ${savedStandardLabel || configuration.data.workflow_ref}`
                     : "待配置：选择 Standard 并完成角色的 Agent 绑定",
                 )}
               </p>
@@ -892,6 +910,15 @@ export function ProjectSettings({
           project={project}
           catalog={records}
           agents={Object.values(draft.role_agent_bindings)}
+        />
+      )}
+      {project && health?.repository_ready && (
+        <RepositorySettings
+          project={project}
+          ready
+          showMainlineSync
+          request={request}
+          refresh={refresh}
         />
       )}
     </>

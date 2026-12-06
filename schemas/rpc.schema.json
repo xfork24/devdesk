@@ -4603,6 +4603,14 @@
             }
           ]
         },
+        "workspace_input_internal": {
+          "type": "boolean",
+          "description": "Uses the named frozen workspace input to bind the runtime without including it as an Agent task input."
+        },
+        "delivery_input_references": {
+          "type": "boolean",
+          "description": "Presents bound delivery inputs as named files that the Agent reads through the authorized workflow outputs reader."
+        },
         "working_directory": {
           "anyOf": [
             {

@@ -1,5 +1,5 @@
 //! Materialize project choices into immutable source revisions; execution never applies overlays.
-use crate::governance::{record, record_with_refs, reference};
+use crate::governance::{record_with_refs, reference};
 use crate::*;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -13,6 +13,8 @@ pub(crate) struct StandardOverride {
 pub(crate) struct ProjectStandard {
     pub standard: ConfigurationRecord,
     pub entry: Id,
+    pub base_entry: Id,
+    pub sources: Vec<ConfigurationRecord>,
     pub snapshot: StandardSnapshot,
     pub provenance: Value,
     pub rewrites: BTreeMap<Id, Id>,
@@ -218,7 +220,7 @@ pub(crate) fn replace_standard_sources(
 }
 
 pub(crate) fn materialize_project_standard(
-    state: &mut EngineeringState,
+    state: &EngineeringState,
     project: &str,
     base: &str,
     raw_overrides: &Value,
@@ -250,84 +252,24 @@ pub(crate) fn materialize_project_standard(
             .filter(|id| before.root_workflow_refs.contains(id))
             .ok_or(error)
     })?;
-    let result = replace_standard_sources(state, base, &scope, raw_overrides)?;
-    let entry = result.rewrites.get(&default).cloned().unwrap_or(default);
-    let overrides = &result.provenance["overrides"];
-    if overrides.as_array().is_some_and(Vec::is_empty) {
-        return Ok(ProjectStandard {
-            standard: source,
-            entry,
-            snapshot: result.snapshot,
-            provenance: result.provenance,
-            rewrites: result.rewrites,
-        });
-    }
-    let roots = &result.roots;
-    let refs = References::from([
-        ("root_workflow_refs".into(), json!(roots)),
-        ("default_workflow_ref".into(), json!(entry)),
-        ("base_standard_ref".into(), json!(base)),
-    ]);
-    let identity = format!("project-standard.{project}.{}", source.definition_id);
-    let existing = state
-        .governance
-        .iter()
-        .find(|r| {
-            r.r#type == "standard"
-                && r.definition_id == identity
-                && r.refs == refs
-                && state.governance.iter().any(|meta| {
-                    meta.r#type == "standard_derivation"
-                        && meta.definition_id == r.id
-                        && meta.data["overrides"] == json!(overrides)
-                })
-        })
-        .cloned();
-    let standard = if let Some(existing) = existing {
-        existing
-    } else {
-        let previous = state
-            .governance
-            .iter()
-            .filter(|r| r.r#type == "standard" && r.definition_id == identity)
-            .max_by_key(|r| r.version)
-            .cloned();
-        let standard = record_with_refs(
-            "standard",
-            identity,
-            scope.clone(),
-            format!("{} · 项目快照", source.name),
-            previous.as_ref().map_or(1, |r| r.version + 1),
-            previous.map(|r| r.id),
-            refs,
-            json!({"schema_version":4}),
-            true,
-        );
-        state.governance.push(standard.clone());
-        standard
-    };
-    let provenance = result.provenance;
-    if !state
-        .governance
-        .iter()
-        .any(|r| r.r#type == "standard_derivation" && r.definition_id == standard.id)
-    {
-        state.governance.push(record(
-            "standard_derivation",
-            standard.id.clone(),
-            scope,
-            "项目规范来源与差异".into(),
-            1,
-            None,
-            provenance.clone(),
-            true,
-        ));
-    }
+    let mut effective = state.clone();
+    let result = replace_standard_sources(&mut effective, base, &scope, raw_overrides)?;
+    let entry = result
+        .rewrites
+        .get(&default)
+        .cloned()
+        .unwrap_or_else(|| default.clone());
     Ok(ProjectStandard {
-        standard,
+        standard: source,
         entry,
+        base_entry: default,
+        sources: effective
+            .governance
+            .into_iter()
+            .skip(state.governance.len())
+            .collect(),
         snapshot: result.snapshot,
-        provenance,
+        provenance: result.provenance,
         rewrites: result.rewrites,
     })
 }
@@ -365,7 +307,7 @@ impl Engine {
         let base_snapshot = standard_snapshot(&state, &base, &Scope::project(&project))?;
         let baseline = json!({"nodes":base_snapshot.nodes.iter().map(|n|json!({"reference":n.reference,"kind":n.kind,"name":n.name})).collect::<Vec<_>>(),"default_workflow_ref":standard_default_workflow(&state,&base,&Scope::project(&project)).ok()});
         let result = materialize_project_standard(
-            &mut state,
+            &state,
             &project,
             &base,
             p.get("standard_overrides").unwrap_or(&json!([])),
@@ -377,7 +319,8 @@ impl Engine {
             .ok_or_else(|| err("permission_unconfigured", "请选择权限 Profile"))?;
         let context =
             project_standard_permissions(&mut state, &project, &source_context, &result.rewrites)?;
-        let mut selection = json!({"harness_permission_ref":context});
+        let mut selection =
+            json!({"harness_permission_ref":context,"workflow_sources":result.sources});
         selection["standard_ref"] = json!(result.standard.id);
         let selected = crate::standards::selection_state(&state, &selection);
         let plan = self.compile_configured_workflow(
@@ -401,7 +344,7 @@ impl Engine {
             .root_workflow_refs
             .iter()
             .filter_map(|workflow_ref| {
-                let workflow = match state.configuration(workflow_ref) {
+                let workflow = match selected.configuration(workflow_ref) {
                     Ok(workflow) => workflow,
                     Err(error) => return Some(Err(error)),
                 };
@@ -413,7 +356,7 @@ impl Engine {
                 }
                 Some(
                     crate::configuration::workflow_orchestration_role(
-                        &state,
+                        &selected,
                         workflow,
                         legacy_role,
                     )

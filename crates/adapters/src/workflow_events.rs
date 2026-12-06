@@ -24,7 +24,7 @@ fn session_instances(conn: &Connection, session: &str) -> Result<Vec<String>> {
 fn record_instance(conn: &Connection, record: &Value) -> Result<Option<String>> {
     match record["type"].as_str() {
         Some("workflow_instance") => Ok(record["id"].as_str().map(str::to_owned)),
-        Some("workflow_pending_decision" | "workflow_segment" | "workflow_change" | "workflow_agent_output_repair") => Ok(record["definition_id"].as_str().map(str::to_owned)),
+        Some("workflow_pending_decision" | "workflow_segment" | "workflow_change" | "workflow_agent_output_repair" | "workflow_agent_output_format_repair") => Ok(record["definition_id"].as_str().map(str::to_owned)),
         Some("workflow_reconciliation") => Ok(record["data"]["instance_id"].as_str().map(str::to_owned)),
         Some("typed_material")
             if record["data"]["root_instance_id"] == record["definition_id"] => {
@@ -57,6 +57,7 @@ pub(super) fn capture(conn: &Connection, prepared: &PreparedChangeSet) -> Result
                             | "workflow_segment"
                             | "workflow_reconciliation"
                             | "workflow_agent_output_repair"
+                            | "workflow_agent_output_format_repair"
                             | "workflow_change"
                             | "typed_material"
                     )
@@ -308,6 +309,59 @@ fn only_running_session_links_are_metadata_not_business_progress() {
     queued["status"] = json!("queued");
     assert!(!metadata_only(&queued, &linked));
 }
+pub(super) fn dialogue_source(conn: &Connection, root: &str, event: u64) -> Result<Option<Value>> {
+    // The operation cursor points to its transaction's closing resource event.
+    // Select the user submission from that same commit, not a nearby timestamp.
+    conn.query_row(
+        "SELECT source.time, input.time, json_extract(input.detail,'$.command_id')
+           FROM events source
+           LEFT JOIN events input ON input.id=(
+             SELECT command.id FROM events command
+             JOIN operations receipt ON receipt.id=json_extract(command.detail,'$.command_id')
+             WHERE command.kind='workflow.step.input' AND command.target=source.target
+               AND json_extract(command.detail,'$.actor.kind')='human'
+               AND command.id<source.id
+               AND command.id>coalesce((SELECT max(id) FROM events WHERE kind='resource.changed' AND id<source.id),0)
+               AND receipt.cursor=(SELECT min(id) FROM events WHERE kind='resource.changed' AND id>source.id)
+             ORDER BY command.id DESC LIMIT 1)
+           WHERE source.id=?1 AND source.kind='workflow.runtime'
+             AND json_extract(source.detail,'$.root_instance_id')=?2",
+        params![event, root],
+        |row| Ok(json!({"time":row.get::<_,u64>(0)?,"submitted_at":row.get::<_,Option<u64>>(1)?,"human_input_command_id":row.get::<_,Option<String>>(2)?})),
+    )
+    .optional()
+    .map_err(storage)
+}
+
+#[test]
+fn dialogue_reply_must_share_the_workflow_event_commit() {
+    let conn = Connection::open_in_memory().unwrap();
+    conn.execute_batch(
+        r#"CREATE TABLE events(id INTEGER PRIMARY KEY, target TEXT, kind TEXT, detail TEXT, time INTEGER);
+           CREATE TABLE operations(id TEXT PRIMARY KEY, cursor INTEGER);
+           INSERT INTO events VALUES
+             (1,'instance','workflow.step.input','{"actor":{"kind":"human"},"command_id":"user"}',10),
+             (2,'instance','workflow.runtime','{"root_instance_id":"root"}',11),
+             (3,'instance','resource.changed','[]',11),
+             (4,'instance','workflow.runtime','{"root_instance_id":"root"}',11),
+             (5,'instance','resource.changed','[]',11),
+             (6,'instance','workflow.step.input','{"actor":{"kind":"controller"},"command_id":"agent"}',12),
+             (7,'instance','workflow.runtime','{"root_instance_id":"root"}',12),
+             (8,'instance','resource.changed','[]',12);
+           INSERT INTO operations VALUES ('user',3),('agent',8);"#,
+    )
+    .unwrap();
+    assert_eq!(
+        dialogue_source(&conn, "root", 2).unwrap().unwrap(),
+        json!({"time":11,"submitted_at":10,"human_input_command_id":"user"})
+    );
+    for event in [4, 7] {
+        let source = dialogue_source(&conn, "root", event).unwrap().unwrap();
+        assert!(source["human_input_command_id"].is_null());
+    }
+    assert!(dialogue_source(&conn, "other-root", 2).unwrap().is_none());
+}
+
 pub(super) fn append(
     conn: &Connection,
     prepared: &PreparedChangeSet,
@@ -435,6 +489,13 @@ pub(super) fn append(
         {
             Some(json!({"kind":"execution.output_repair_available",
                 "execution_id":next["data"]["execution_id"],"turn_id":next["data"]["turn_id"]}))
+        } else if kind == "workflow_agent_output_format_repair" && old.is_none() {
+            Some(
+                json!({"kind":"execution.output_format_repaired","repair_id":next["id"],
+                "execution_id":next["data"]["execution_id"],"turn_id":next["data"]["turn_id"],
+                "session_id":next["data"]["session_id"],"original_reply_digest":next["data"]["original_reply_digest"],
+                "edits":next["data"]["edits"]}),
+            )
         } else if kind == "workflow_segment"
             && old.is_none_or(|r| r["data"]["status"] != next["data"]["status"])
         {

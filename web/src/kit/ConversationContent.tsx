@@ -1,16 +1,36 @@
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 import { displayText } from "../sdk/display-text";
 import type { Row } from "../sdk/rpc-types";
 import { MarkdownPreview } from "./configuration-ui";
-import { conversationMessage, conversationObject } from "./conversation-events";
-import type { ConversationTool } from "./conversation-tools";
 import {
+  conversationMessage,
+  conversationObject,
+  deliveryRejectionReason,
+  participantName,
+  type ConversationDeliveryFile,
+} from "./conversation-events";
+import {
+  conversationToolTitle,
+  type ConversationTool,
+} from "./conversation-tools";
+import {
+  FrozenInputLink,
   LazyDetails,
   RawJsonLink,
   ReadableValue,
+  ReadingLink,
+  RetryDraftLink,
+  SpecValidationLink,
   WorkflowMaterialLink,
 } from "./reading";
-import { materialTitle } from "./workflow-material";
+import {
+  isWorkflowInputFile,
+  materialTitle,
+  workflowFrozenInputTarget,
+  workflowInputMaterialTarget,
+  workflowInputTitle,
+  type WorkflowMaterialTarget,
+} from "./workflow-material";
 
 const kindNames: Record<string, string> = {
   tool: "工具调用 / 响应",
@@ -54,9 +74,11 @@ const activityStates: Record<string, string> = {
 function ToolContent({
   summary,
   rawEvent,
+  compact,
 }: {
   summary: ConversationTool;
   rawEvent: ReactNode;
+  compact: boolean;
 }) {
   const { name, parameters, status, result, error, exitCode } = summary;
   const hasDetails =
@@ -78,7 +100,9 @@ function ToolContent({
         )}
         <span className="markdown-trailing">{rawEvent}</span>
       </h4>
-      {hasDetails ? (
+      {compact ? (
+        error && <p>{displayText(error)}</p>
+      ) : hasDetails ? (
         <dl className="conversation-tool-summary" aria-label="工具摘要">
           {parameters.map(({ label, value }) => (
             <div key={label}>
@@ -124,14 +148,29 @@ export function ConversationTurnActivity({
   events,
   projectId,
   sessionId,
+  controller = false,
+  controllerReplyName,
 }: {
   kind: "tool" | "status";
   turnId?: string;
   events: Row[];
   projectId?: string;
   sessionId: string;
+  controller?: boolean;
+  controllerReplyName?: string;
 }) {
-  const summary = `${kindNames[kind]} · ${events.length} 条`;
+  const actions =
+    kind === "tool"
+      ? [
+          ...new Set(
+            events.map((event) => conversationToolTitle(event.toolSummary)),
+          ),
+        ]
+      : [];
+  const summary =
+    kind === "tool"
+      ? actions.slice(0, 3).join("、") + (actions.length > 3 ? "等" : "")
+      : `${kindNames[kind]} · ${events.length} 条`;
   return (
     <LazyDetails summary={summary} className="conversation-turn-activity">
       <div className="conversation-turn-events">
@@ -141,6 +180,8 @@ export function ConversationTurnActivity({
             event={event}
             projectId={projectId}
             sessionId={sessionId}
+            controller={controller}
+            controllerReplyName={controllerReplyName}
           />
         ))}
         {turnId && (
@@ -159,6 +200,76 @@ export function ConversationTurnActivity({
   );
 }
 
+const agentTurnResults: Readonly<Record<string, string>> = {
+  completed: "Agent 轮次已结束",
+  failed: "Agent 轮次失败",
+  cancelled: "Agent 轮次已取消",
+  needs_reconciliation: "Agent 轮次待核对",
+};
+
+const stepDeliveryResults: Readonly<Record<string, string>> = {
+  completed: "步骤交付已接纳",
+  awaiting_acceptance: "步骤交付待接纳",
+  waiting_confirmation: "步骤交付待人工确认",
+  waiting_input: "步骤等待补充输入",
+  cancelled: "步骤执行已取消",
+  needs_reconciliation: "步骤结果待核对",
+};
+
+export function ConversationTurnResult({
+  turn,
+  receipt,
+  messages,
+  projectId,
+}: {
+  turn: Row;
+  receipt?: Row;
+  messages: Row[];
+  projectId: string;
+}) {
+  const native = agentTurnResults[turn.status];
+  if (!native) return null;
+  const rejected =
+    receipt?.status === "failed" &&
+    turn.status === "completed" &&
+    ([
+      "output_invalid",
+      "domain_evidence_rejected",
+      "schema_validation",
+    ].includes(receipt.failure_code) ||
+      (receipt.failure_code === "blocked" &&
+        receipt.failure_effect === "applied"));
+  const stepResult = rejected
+    ? "步骤交付被拒绝"
+    : receipt?.status === "failed"
+      ? "步骤执行失败"
+      : (stepDeliveryResults[receipt?.status] ?? "步骤交付结果待 Host 确认");
+  const failureReason =
+    receipt?.status === "failed" && receipt.reason
+      ? deliveryRejectionReason(receipt.reason, messages)
+      : undefined;
+  return (
+    <section className="conversation-turn-result" aria-label="本轮执行结果">
+      <p>{native}</p>
+      <p>
+        <strong>{stepResult}</strong>
+      </p>
+      {failureReason && <p>Host 原因 · {displayText(failureReason)}</p>}
+      {receipt?.event_id && (
+        <RawJsonLink
+          source="workflow-event"
+          title="Host 原始交付回执"
+          params={{
+            project_id: projectId,
+            target: receipt.instance_id,
+            event_id: receipt.event_id,
+          }}
+        />
+      )}
+    </section>
+  );
+}
+
 export function ConversationContent({
   event,
   projectId,
@@ -167,6 +278,8 @@ export function ConversationContent({
   featureId,
   inputMaterialNames = {},
   outputs = [],
+  controller = false,
+  controllerReplyName,
 }: {
   event: Row;
   projectId?: string;
@@ -175,12 +288,14 @@ export function ConversationContent({
   featureId?: string;
   inputMaterialNames?: Record<string, string>;
   outputs?: Row[];
+  controller?: boolean;
+  controllerReplyName?: string;
 }) {
   const tool = event.kind === "tool";
   const status = event.kind === "status";
   const activity = tool || status;
   const value = status ? conversationObject(event.content) : undefined;
-  const message = tool ? undefined : conversationMessage(event);
+  const message = tool ? undefined : conversationMessage(event, controller);
   const statusDetail =
     typeof value?.writer_revoked === "boolean"
       ? value.writer_revoked
@@ -196,41 +311,87 @@ export function ConversationContent({
           (text): text is string => typeof text === "string" && !!text.trim(),
         );
   const text = status
-    ? (statusDetail && Object.hasOwn(activityStates, statusDetail)
-        ? activityStates[statusDetail]
-        : statusDetail) || "详情见原始记录"
+    ? statusDetail === "completed" || statusDetail === "acp_end_turn"
+      ? "Agent 轮次已结束"
+      : (statusDetail && Object.hasOwn(activityStates, statusDetail)
+          ? activityStates[statusDetail]
+          : statusDetail) || "详情见原始记录"
     : message?.text;
   const isDialogue = event.kind === "user" || event.kind === "assistant";
-  const title = isDialogue
-    ? message?.label || event.kind
-    : kindNames[event.kind] || event.kind;
-  const rawEvent = (isDialogue || activity) && (
+  const source = event.controller_message;
+  const agent = controllerReplyName || (controller ? "团队主管" : "Agent");
+  const sender = participantName(source?.sender ?? event.dialogue_sender);
+  const counterparty = tool ? event.toolSummary?.counterparty : undefined;
+  const incoming = event.kind === "user" || Boolean(source?.reply);
+  const title = source?.recipient
+    ? `${agent} → ${source.recipient}`
+    : sender
+      ? `${sender} → ${agent}`
+      : counterparty
+        ? event.toolSummary?.response
+          ? `${counterparty} → ${agent}`
+          : `${agent} → ${counterparty}`
+        : event.kind === "assistant"
+          ? agent
+          : event.kind === "user" && !controller && message?.label === "用户"
+            ? `用户 → ${agent}`
+            : message?.label || kindNames[event.kind] || event.kind;
+  const rawEvent = source?.record_id ? (
     <RawJsonLink
-      source="event"
-      title="原始事件"
+      source="record"
+      title={
+        source.action === "input"
+          ? "原始输入回执"
+          : source.reply
+            ? "原始执行回执"
+            : "原始派发回执"
+      }
       params={{
         project_id: projectId,
-        id: sessionId,
-        ...(event.kind === "assistant"
-          ? { diagnostic_turn_id: event.turn_id }
-          : { event_id: event.source_events?.at(-1)?.id || event.id }),
+        owner_id: source.owner_id || ownerId,
+        record_id: source.record_id,
       }}
     />
+  ) : (
+    (isDialogue || activity) && (
+      <RawJsonLink
+        source="event"
+        title="原始事件"
+        params={{
+          project_id: projectId,
+          id: source?.session_id || sessionId,
+          ...(source?.event_id
+            ? { event_id: source.event_id }
+            : source?.turn_id
+              ? { diagnostic_turn_id: source.turn_id }
+              : { event_id: event.source_events?.at(-1)?.id || event.id }),
+        }}
+      />
+    )
   );
-  const inputLinks = new Map<string, { name: string; owner: string }>();
-  for (const source of Object.values(message?.inputSources || {})) {
-    const id = source?.source_output_id || source?.binding?.material_ref;
-    if (id)
-      inputLinks.set(id, {
-        name: inputMaterialNames[id] || "材料",
-        owner: source.source_output_id
-          ? featureId || ownerId || projectId || ""
-          : projectId || "",
-      });
-  }
+  const frozenInputs = Object.entries(message?.inputSources || {}).filter(
+    ([port, origin]) =>
+      isWorkflowInputFile(port, origin, message?.inputValues?.[port]),
+  );
+  const retryInstruction = message?.retryInstruction;
+  const retryDrafts = message?.retryDrafts || [];
+  const returnedFiles: ConversationDeliveryFile[] =
+    source?.returned_files || [];
+  const materialLocation = (target: WorkflowMaterialTarget) => {
+    const owner = target.projectMaterial
+      ? projectId
+      : target.ownerId || featureId || ownerId || projectId;
+    return projectId && owner
+      ? {
+          projectId,
+          ownerId: owner,
+          target: { feature_id: owner, output_id: target.outputId },
+        }
+      : undefined;
+  };
   return (
     <article
-      className={`conversation-message ${event.kind}${isDialogue ? " conversation-bubble" : ""}`}
+      className={`conversation-message ${incoming ? "user" : event.kind}${isDialogue ? " conversation-bubble" : ""}`}
       aria-label={displayText(title)}
     >
       <ConversationMessageHeading label={title} timestamp={event.time} />
@@ -240,10 +401,73 @@ export function ConversationContent({
         aria-label="消息内容"
       >
         {tool ? (
-          <ToolContent summary={event.toolSummary} rawEvent={rawEvent} />
+          <ToolContent
+            summary={event.toolSummary}
+            rawEvent={rawEvent}
+            compact={controller || !!counterparty}
+          />
         ) : (
           <>
-            {text ? (
+            {source?.spec_validation ? (
+              <div className="markdown-preview" aria-label="内容预览">
+                <p>
+                  「
+                  <SpecValidationLink
+                    params={{
+                      project_id: projectId,
+                      id: source.session_id || sessionId,
+                      event_id: source.event_id,
+                    }}
+                  />
+                  」已返回。
+                  <span className="markdown-trailing">{rawEvent}</span>
+                </p>
+              </div>
+            ) : returnedFiles.length > 0 && projectId ? (
+              <div className="markdown-preview" aria-label="内容预览">
+                <p>
+                  已返回
+                  {returnedFiles.map(
+                    ({ name, target, frozenInput, retryDraft }, index) => {
+                      const location = target && materialLocation(target);
+                      return (
+                        <Fragment key={index}>
+                          {index > 0 && "、"}「
+                          {retryDraft && ownerId ? (
+                            <RetryDraftLink
+                              draft={retryDraft}
+                              projectId={projectId}
+                              ownerId={ownerId}
+                              inline
+                            />
+                          ) : location ? (
+                            <ReadingLink detail="documents" {...location}>
+                              {name}
+                            </ReadingLink>
+                          ) : frozenInput && ownerId ? (
+                            <FrozenInputLink
+                              inline
+                              name={name}
+                              port={frozenInput.port}
+                              target={{
+                                project_id: projectId,
+                                owner_id: ownerId,
+                                execution_id: frozenInput.executionId,
+                              }}
+                            />
+                          ) : (
+                            displayText(name)
+                          )}
+                          」
+                        </Fragment>
+                      );
+                    },
+                  )}
+                  {source.other_files && "和其他交付文件"}。
+                  <span className="markdown-trailing">{rawEvent}</span>
+                </p>
+              </div>
+            ) : text ? (
               <MarkdownPreview text={text} trailing={rawEvent} />
             ) : (
               rawEvent
@@ -251,20 +475,108 @@ export function ConversationContent({
             {!status && message?.details !== undefined && (
               <ReadableValue value={message.details} />
             )}
-            {projectId && inputLinks.size > 0 && (
+            {retryInstruction && (
+              <aside
+                className="experience-material-links"
+                aria-label="重试要求"
+              >
+                <strong>重试要求</strong>
+                <MarkdownPreview text={retryInstruction.action} />
+                {retryInstruction.failureCode && (
+                  <p>
+                    上次失败 · <code>{retryInstruction.failureCode}</code>
+                    {retryInstruction.failureMessage &&
+                      ` · ${retryInstruction.failureMessage}`}
+                  </p>
+                )}
+                {retryInstruction.originalExecutionId && (
+                  <p>
+                    原执行 · <code>{retryInstruction.originalExecutionId}</code>
+                    {projectId && (featureId || ownerId) && (
+                      <>
+                        {" · "}
+                        <ReadingLink
+                          detail="records"
+                          projectId={projectId}
+                          ownerId={featureId || ownerId}
+                          target={{
+                            feature_id: featureId || ownerId,
+                            execution_id: retryInstruction.originalExecutionId,
+                          }}
+                        >
+                          查看上次执行记录
+                        </ReadingLink>
+                      </>
+                    )}
+                  </p>
+                )}
+              </aside>
+            )}
+            {message?.taskInstructions && (
+              <LazyDetails summary="发给 Agent 的任务指令">
+                <MarkdownPreview text={message.taskInstructions} />
+              </LazyDetails>
+            )}
+            {(frozenInputs.length > 0 ||
+              (retryDrafts.length > 0 && projectId && ownerId)) && (
               <nav className="experience-material-links" aria-label="输入材料">
                 <ul>
-                  {[...inputLinks].map(([id, { name, owner }]) => (
-                    <li key={id}>
-                      <WorkflowMaterialLink
-                        direction="input"
-                        name={name}
-                        projectId={projectId}
-                        ownerId={owner}
-                        target={{ feature_id: owner, output_id: id }}
-                      />
-                    </li>
-                  ))}
+                  {projectId &&
+                    ownerId &&
+                    retryDrafts.map((draft) => (
+                      <li key={draft.id}>
+                        <RetryDraftLink
+                          draft={draft}
+                          projectId={projectId}
+                          ownerId={ownerId}
+                        />
+                      </li>
+                    ))}
+                  {frozenInputs.map(([port, source]) => {
+                    const target = workflowInputMaterialTarget(source);
+                    const value = message?.inputValues?.[port];
+                    const name = workflowInputTitle(
+                      port,
+                      (target && inputMaterialNames[target.outputId]) ||
+                        value?.name,
+                    );
+                    const location = target && materialLocation(target);
+                    if (location)
+                      return (
+                        <li key={port}>
+                          <WorkflowMaterialLink
+                            direction="input"
+                            name={name}
+                            {...location}
+                          />
+                        </li>
+                      );
+                    const frozenInput = workflowFrozenInputTarget(
+                      source?.evidence_source_ref,
+                    );
+                    if (frozenInput && projectId && ownerId)
+                      return (
+                        <li key={port}>
+                          <FrozenInputLink
+                            name={name}
+                            port={frozenInput.port}
+                            target={{
+                              project_id: projectId,
+                              owner_id: ownerId,
+                              execution_id: frozenInput.executionId,
+                            }}
+                          />
+                        </li>
+                      );
+                    if (value === undefined) return null;
+                    return (
+                      <li key={port}>
+                        <LazyDetails summary={`输入：${name}`}>
+                          <ReadableValue value={value} />
+                        </LazyDetails>
+                      </li>
+                    );
+                  })}
                 </ul>
               </nav>
             )}

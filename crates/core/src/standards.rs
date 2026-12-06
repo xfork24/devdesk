@@ -130,12 +130,28 @@ pub(crate) fn select_work_configuration_for(
             .flatten()
         })
         .map(str::to_owned);
-    let standard = if let Some(standard) = standard {
-        standard_entry(state, &standard, &workflow, scope)?;
-        standard
-    } else {
-        capture_standard(state, vec![workflow.clone()], scope, "规范快照")?.id
-    };
+    let configured = work_selection_state(state, data, scope)?;
+    reference(&configured, &workflow, "workflow", scope)?;
+    let provenance = data["standard_provenance"].as_object().filter(|value| {
+        value.get("base_standard_ref").and_then(Value::as_str) == standard.as_deref()
+    });
+    let base_workflow = data["standard_provenance"]["source_rewrites"]
+        .as_object()
+        .and_then(|rewrites| {
+            rewrites
+                .iter()
+                .find(|(_, effective)| *effective == &workflow)
+        })
+        .map(|(base, _)| base.as_str())
+        .unwrap_or(&workflow);
+    if let Some(standard) = &standard {
+        let entry = if provenance.is_some() {
+            base_workflow
+        } else {
+            &workflow
+        };
+        standard_entry(&configured, standard, entry, scope)?;
+    }
     let bindings = payload
         .get("role_agent_bindings")
         .unwrap_or(&data["role_agent_bindings"])
@@ -191,7 +207,7 @@ pub(crate) fn select_work_configuration_for(
             .map_err(|e| err("invalid_params", e.to_string()))?
             .validate()?;
     }
-    let selection = json!({"test_configuration":tests,"orchestration":orchestration,"schema_version":1,"work":work,"standard_ref":standard,"workflow_ref":workflow,"role_agent_bindings":bindings,"harness_permission_ref":context,"sandbox_ref":sandbox,"sandbox_permission_ref":sandbox_profile,"source_configuration_ref":inherited.map(|r|json!(r.id)).or_else(||payload.get("source_configuration_ref").cloned())});
+    let selection = json!({"test_configuration":tests,"orchestration":orchestration,"schema_version":1,"work":work,"standard_ref":standard,"workflow_ref":workflow,"base_workflow_ref":base_workflow,"standard_provenance":provenance,"role_agent_bindings":bindings,"harness_permission_ref":context,"sandbox_ref":sandbox,"sandbox_permission_ref":sandbox_profile,"source_configuration_ref":inherited.map(|r|json!(r.id)).or_else(||payload.get("source_configuration_ref").cloned())});
     if let Some(old) = &old
         && old.data == selection
     {
@@ -215,6 +231,15 @@ pub(crate) fn select_work_configuration_for(
 /// Compile against the work's frozen execution selection, not the latest project default.
 pub(crate) fn selection_state(state: &EngineeringState, selection: &Value) -> EngineeringState {
     let mut selected = state.clone();
+    if let Ok(sources) =
+        serde_json::from_value::<Vec<ConfigurationRecord>>(selection["workflow_sources"].clone())
+    {
+        for source in sources {
+            if selected.configuration(&source.id).is_err() {
+                selected.governance.push(source);
+            }
+        }
+    }
     selected.governance.push(record(
         "project_configuration",
         "execution-selection".into(),
@@ -226,6 +251,37 @@ pub(crate) fn selection_state(state: &EngineeringState, selection: &Value) -> En
         true,
     ));
     selected
+}
+
+/// Resolve saved replacements in memory before compiling the work.
+pub(crate) fn work_selection_state(
+    state: &EngineeringState,
+    selection: &Value,
+    scope: &Scope,
+) -> Result<EngineeringState> {
+    let mut selected = selection_state(state, selection);
+    let provenance = &selection["standard_provenance"];
+    if let Some(base) = provenance["base_standard_ref"].as_str()
+        && provenance["overrides"]
+            .as_array()
+            .is_some_and(|rows| !rows.is_empty())
+    {
+        let project = scope
+            .project_id()
+            .ok_or_else(|| err("invalid_scope", "项目覆盖需要明确项目"))?;
+        let resolved = crate::project_standards::materialize_project_standard(
+            state,
+            project,
+            base,
+            &provenance["overrides"],
+        )?;
+        for source in resolved.sources {
+            if selected.configuration(&source.id).is_err() {
+                selected.governance.push(source);
+            }
+        }
+    }
+    Ok(selected)
 }
 
 impl Engine {
@@ -297,8 +353,8 @@ impl Engine {
             let inherited = work_configuration(state, owner).cloned();
             let row = select_work_configuration(state, owner, &c.payload, inherited.as_ref())?;
             // Validate runtime compatibility without dispatching anything.
-            let selected = selection_state(state, &row.data);
-            let workflow = state.configuration(row.data["workflow_ref"].as_str().unwrap())?;
+            let selected = work_selection_state(state, &row.data, &row.scope)?;
+            let workflow = selected.configuration(row.data["workflow_ref"].as_str().unwrap())?;
             let bindings: BTreeMap<Id, Id> =
                 serde_json::from_value(row.data["role_agent_bindings"].clone())
                     .map_err(|e| err("invalid_params", e.to_string()))?;
@@ -517,6 +573,7 @@ impl Engine {
                     .iter()
                     .filter(|r| r.r#type == "standard" && r.scope.visible_from(&scope))
                     .filter(|r| catalog.is_listed(r))
+                    .filter(|r| !catalog.is_retired(r))
                     .filter(|r| p["include_archived"] == true || !archived(r))
                     .map(|r| {
                         let mut value = json!(r);
@@ -646,13 +703,18 @@ pub(crate) fn current_work_configuration<'a>(
     owner: &str,
     project: &str,
 ) -> Option<&'a ConfigurationRecord> {
-    work_configuration(state, owner).or_else(|| {
-        state
-            .governance
-            .iter()
-            .filter(|r| r.r#type == "project_configuration" && r.definition_id == project)
-            .max_by_key(|r| r.version)
-    })
+    work_configuration(state, owner).or_else(|| project_configuration(state, project))
+}
+
+pub(crate) fn project_configuration<'a>(
+    state: &'a EngineeringState,
+    project: &str,
+) -> Option<&'a ConfigurationRecord> {
+    state
+        .governance
+        .iter()
+        .filter(|r| r.r#type == "project_configuration" && r.definition_id == project)
+        .max_by_key(|r| r.version)
 }
 
 pub(crate) fn work_configuration_view(
@@ -742,13 +804,7 @@ fn selected_work_record<'a>(
                 .ok()
         })
         .or_else(|| work_configuration(state, owner))
-        .or_else(|| {
-            state
-                .governance
-                .iter()
-                .filter(|r| r.r#type == "project_configuration" && r.definition_id == owner)
-                .max_by_key(|r| r.version)
-        })
+        .or_else(|| project_configuration(state, owner))
 }
 
 /// A read-only view of an actual consumer, independently of its project's current defaults.
@@ -770,9 +826,16 @@ pub fn work_standard_selection(
         selected_work_record(state, owner)
             .ok_or_else(|| err("work_configuration_required", "工作尚未采用规范"))?
     };
-    let standard = text(&source.data, "standard_ref")?;
+    let standard = source.data["standard_ref"].as_str();
     let workflow = text(&source.data, "workflow_ref")?;
-    standard_entry(state, &standard, &workflow, &scope)?;
+    if let Some(standard) = standard {
+        let base = source.data["base_workflow_ref"]
+            .as_str()
+            .or_else(|| source.data["plan"]["base_workflow_ref"].as_str());
+        if standard_entry(state, standard, &workflow, &scope).is_err() {
+            standard_entry(state, standard, base.unwrap_or(&workflow), &scope)?;
+        }
+    }
     let is_plan = source.r#type == "workflow_plan_revision";
     let children = if historical.is_some() {
         state
@@ -826,16 +889,41 @@ pub fn compare_work_standards(
         &text(params, "after_owner_id")?,
         params["after_plan_revision_id"].as_str(),
     )?;
-    let resolve = |state: &EngineeringState, selection: &Value| -> Result<StandardSnapshot> {
+    let resolve = |state: &EngineeringState, selection: &Value| -> Result<_> {
         let scope = Scope::project(text(selection, "project_id")?);
-        standard_snapshot(state, &text(selection, "standard_ref")?, &scope)
+        let workflow = text(selection, "workflow_ref")?;
+        let record = state.configuration(&text(selection, "selection_ref")?)?;
+        let mut selected = work_selection_state(state, &record.data, &scope)?;
+        if let Some(plan) = record.data["plan"].as_object() {
+            let definitions = serde_json::from_value::<BTreeMap<Id, ConfigurationRecord>>(
+                plan.get("definitions").cloned().unwrap_or_default(),
+            )
+            .map_err(|e| err("storage", e.to_string()))?;
+            for source in definitions.into_values() {
+                if selected.configuration(&source.id).is_err() {
+                    selected.governance.push(source);
+                }
+            }
+            if plan.get("document_override") == Some(&Value::Bool(true)) {
+                let source = selected
+                    .governance
+                    .iter_mut()
+                    .find(|r| r.id == workflow)
+                    .ok_or_else(|| err("storage", "冻结计划缺少入口 Workflow"))?;
+                source.data = plan["document"].clone();
+                source.content_hash = content_digest(&source.refs, &source.data);
+            }
+        }
+        let entry = resolve_standard_sources(&selected, &[workflow], &scope)?;
+        let snapshot = match selection["standard_ref"].as_str() {
+            Some(id) => standard_snapshot(state, id, &scope)?,
+            None => entry.clone(),
+        };
+        Ok((snapshot, entry))
     };
-    let a = resolve(before, &left)?;
-    let b = resolve(after, &right)?;
-    let entry_diff = diff_standard_snapshots(
-        &standard_entry_snapshot(&a, &text(&left, "workflow_ref")?)?,
-        &standard_entry_snapshot(&b, &text(&right, "workflow_ref")?)?,
-    );
+    let (a, entry_a) = resolve(before, &left)?;
+    let (b, entry_b) = resolve(after, &right)?;
+    let entry_diff = diff_standard_snapshots(&entry_a, &entry_b);
     Ok(
         json!({"before":left,"after":right,"diff":diff_standard_snapshots(&a,&b),"entry_diff":entry_diff,"same_entry":left["workflow_ref"]==right["workflow_ref"]}),
     )

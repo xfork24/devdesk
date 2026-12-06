@@ -1,5 +1,9 @@
 import { ActionButton, ActionForm, ActionSelect } from "../sdk/ActionFeedback";
 import { useActionFeedback } from "../sdk/action-feedback";
+import {
+  byConversationStart,
+  conversationTime,
+} from "../sdk/conversation-time";
 import { displayText, shortId } from "../sdk/display-text";
 import { noteAgentRevision } from "../sdk/discussion-role-options";
 import type { Request, Row } from "../sdk/rpc-types";
@@ -9,14 +13,20 @@ import { ReadableValue } from "./reading";
 import {
   ConversationContent,
   ConversationTurnActivity,
+  ConversationTurnResult,
 } from "./ConversationContent";
+import { InteractionQuestions } from "./InteractionQuestions";
 
 import { ExecutionTaskDetails } from "./WorkflowTaskPreview";
 import { loadCatalog } from "./configuration-state";
 import { MarkdownField } from "./configuration-ui";
 
 import { RoleExperience } from "./RoleExperience";
-import { conversationTimeline } from "./conversation-events";
+import {
+  interactionMessages,
+  conversationTimeline,
+  isControllerPrompt,
+} from "./conversation-events";
 import {
   experienceKey,
   experienceSelectionKey,
@@ -28,6 +38,7 @@ import { permissionActionError } from "./permission-resources-state";
 import { WorkflowReferences } from "./WorkflowReferences";
 import { useReading } from "./reading-state";
 import {
+  Fragment,
   FormEvent,
   useCallback,
   useEffect,
@@ -52,8 +63,18 @@ type Props = {
   initialTurn?: string;
   request: Request;
   refresh: () => Promise<void>;
+  streamGeneration?: number;
 };
 const globalOwner = { id: "global", title: "全局 / 跨项目", revision: 0 };
+const discussionExecutionStatus: Readonly<Record<string, string>> = {
+  blocked: "步骤受阻",
+  cancelled: "步骤已取消",
+  completed: "步骤已完成",
+  failed: "步骤失败",
+  rejected: "步骤被退回",
+  running: "步骤执行中",
+  waiting_confirmation: "步骤待确认",
+};
 
 function roleIdentity(ref: string | undefined) {
   return ref?.replace(/:[1-9]\d*$/, "") || "";
@@ -75,6 +96,7 @@ export function RoleConversation({
   initialTurn,
   request: parentRequest,
   refresh,
+  streamGeneration,
 }: Props) {
   const request = useReadRequest(parentRequest);
   const {
@@ -91,6 +113,10 @@ export function RoleConversation({
   const [agent, setAgent] = useState("");
   const [editing, setEditing] = useState<Row>();
   const [sessions, setSessions] = useState<Row[]>([]);
+  const [sessionListError, setSessionListError] = useState("");
+  const [conversationReadError, setConversationReadError] = useState("");
+  const hostGeneration = useRef(streamGeneration);
+  hostGeneration.current = streamGeneration;
   const [sessionId, setSessionId] = useState(initialSession || "");
   const [turnId, setTurnId] = useState(initialTurn || "");
   useEffect(() => {
@@ -168,8 +194,6 @@ export function RoleConversation({
   const [busy, setBusy] = useState(false);
 
   const [proposalJson, setProposalJson] = useState("");
-  const [answers, setAnswers] = useState<Record<string, string>>({});
-  const [selections, setSelections] = useState<Record<string, string[]>>({});
   const manualSession = useRef(false);
   const [sessionAnchor, setSessionAnchor] = useState(initialSession || "");
   function clearSelectedSession() {
@@ -338,12 +362,16 @@ export function RoleConversation({
     if (sessionId || sessionAnchor || selectedAgentAvailable) return;
     if (preferredAgent) setAgent(preferredAgent.id);
   }, [preferredAgent, selectedAgentAvailable, sessionAnchor, sessionId]);
-  const active = detail?.turns.find(
-    (t: Row) => !["completed", "failed", "cancelled"].includes(t.status),
+  const orderedTurns = useMemo<Row[]>(
+    () => [...(detail?.turns || [])].sort(byConversationStart),
+    [detail?.turns],
   );
-  const lastCompleted = detail?.turns.find(
-    (t: Row) => t.status === "completed",
-  );
+  const active =
+    detail?.active_turn ||
+    orderedTurns.find(
+      (t) => !["completed", "failed", "cancelled"].includes(t.status),
+    );
+  const lastCompleted = orderedTurns.find((t) => t.status === "completed");
   const formalOutput = Boolean(
     detail?.formal_execution ||
     (detail?.output_contract?.id &&
@@ -418,13 +446,15 @@ export function RoleConversation({
       const result = await scopedRequest("query.sessions", {
         owner_id: owner,
         workflow_session_id: anchor || undefined,
+        include_step_history: anchor ? true : undefined,
         step_execution_id: anchor ? undefined : recommendedStepId,
         agent: anchor ? undefined : agent || undefined,
       });
       if (current === listGeneration.current) {
-        const visible = (result.sessions as Row[]).filter(
-          (row) => row.id !== removed,
-        );
+        setSessionListError("");
+        const visible = (result.sessions as Row[])
+          .filter((row) => row.id !== removed)
+          .sort(byConversationStart);
         setSessions(visible);
         // A deep link pins the requested session before role/instance discovery.
         // Neither a recommended worker nor a newer session may replace it.
@@ -454,46 +484,102 @@ export function RoleConversation({
     cursor.current = 0;
   }, [global, project.id, owner, initialOwner, initialSession]);
   useEffect(() => {
-    void loadSessions().catch((e) => setError(String(e)));
-  }, [loadSessions, setError]);
+    let stopped = false;
+    async function read() {
+      try {
+        await loadSessions();
+      } catch (error) {
+        if (!stopped) setSessionListError(String(error));
+      }
+    }
+    void read();
+    return () => {
+      stopped = true;
+    };
+  }, [loadSessions, streamGeneration]);
   useEffect(() => {
     const current = ++generation.current;
     cursor.current = 0;
     setEvents([]);
     setDetail(undefined);
+    setConversationReadError("");
     if (!sessionId) return;
     let stopped = false;
     let inFlight = false;
+    let actionCursor = 0;
+    let replyCursor = 0;
+    let observedHost = hostGeneration.current;
+    let observedFinish: number | null | undefined;
     async function poll() {
       captureFeedback();
 
       if (inFlight) return;
       inFlight = true;
       try {
+        if (hostGeneration.current !== observedHost) {
+          observedHost = hostGeneration.current;
+          actionCursor = 0;
+          replyCursor = 0;
+        }
         let more = true;
         while (more && !stopped) {
           const value = await scopedRequest("query.session", {
             id: sessionId,
             cursor: cursor.current,
+            action_cursor: actionCursor,
+            reply_cursor: replyCursor,
             limit: 100,
             anchor_turn_id: anchoredTurn,
           });
           if (stopped || current !== generation.current) return;
           detailGeneration.current = current;
+          setConversationReadError("");
           setDetail(value);
-          if (value.events.length) {
-            setEvents((old) => [
-              ...old,
-              ...value.events.filter(
-                (e: Row) => !old.some((row) => row.id === e.id),
-              ),
-            ]);
+          const latestFinish =
+            (value.turns as Row[]).find((turn) => turn.finished != null)
+              ?.finished ?? null;
+          if (observedFinish !== undefined && latestFinish !== observedFinish) {
+            void loadSessions().catch((error) => {
+              if (!stopped) setSessionListError(String(error));
+            });
           }
+          observedFinish = latestFinish;
+          const actions = value.controller_actions;
+          const replies = value.controller_replies;
+          const incoming: Row[] = [
+            ...value.events,
+            ...(actions?.events || []),
+            ...(replies?.events || []),
+            ...interactionMessages(value.interactions || []),
+          ];
+          if (incoming.length) {
+            setEvents((old) => {
+              const known = new Set(old.map((event) => event.id));
+              const additions = incoming.filter(
+                (event) => !known.has(event.id),
+              );
+              const changed = new Map<string, Row>(
+                [...(actions?.events || []), ...(replies?.events || [])].map(
+                  (event: Row) => [event.id, event],
+                ),
+              );
+              const existing = changed.size
+                ? old.map((event) => changed.get(event.id) || event)
+                : old;
+              return additions.length ? [...existing, ...additions] : existing;
+            });
+          }
+          actionCursor = actions?.next_cursor ?? actionCursor;
+          replyCursor = replies?.next_cursor ?? replyCursor;
           cursor.current = value.next_cursor;
-          more = value.events.length === 100;
+          more =
+            value.events.length === 100 ||
+            actions?.more === true ||
+            replies?.more === true;
         }
       } catch (e) {
-        if (!stopped && current === generation.current) setError(String(e));
+        if (!stopped && current === generation.current)
+          setConversationReadError(String(e));
       } finally {
         inFlight = false;
       }
@@ -508,9 +594,9 @@ export function RoleConversation({
     sessionId,
     scopedRequest,
     captureFeedback,
-    setError,
     historyRefresh,
     anchoredTurn,
+    loadSessions,
   ]);
   async function action(work: () => Promise<void>) {
     captureFeedback();
@@ -664,6 +750,7 @@ export function RoleConversation({
           {
             epoch: basis.epoch,
             input,
+            message_source: { kind: "user" },
             approval_context: basis.approvalContext || [],
           },
           basis.commandId,
@@ -740,7 +827,25 @@ export function RoleConversation({
       </ul>
     </section>
   );
-  const conversation = useMemo(() => conversationTimeline(events), [events]);
+  const hasController = Boolean(controller);
+  const controllerReplyName =
+    detail?.agent_name ||
+    catalog.find(
+      (row) => row.type === "agent" && row.id === detail?.session.agent,
+    )?.name;
+  const controllerConversation = useMemo(
+    () => hasController || events.some(isControllerPrompt),
+    [events, hasController],
+  );
+  const conversation = useMemo(
+    () =>
+      conversationTimeline(
+        events,
+        controllerConversation,
+        materialIndex?.records,
+      ),
+    [events, controllerConversation, materialIndex?.records],
+  );
   const timeline = conversation.filter(
     (item) =>
       !turnId ||
@@ -751,15 +856,42 @@ export function RoleConversation({
     ? indexedOutputs
     : executionSource.value?.record?.outputs || [];
   const lastReplyByTurn = new Map<string, string>();
-  for (const item of timeline) {
+  const lastItemByTurn = new Map<string, number>();
+  const messagesByTurn = new Map<string, Row[]>();
+  for (const [index, item] of timeline.entries()) {
+    const itemTurn =
+      item.kind === "activity" ? item.turnId : item.event.turn_id;
+    if (itemTurn) {
+      lastItemByTurn.set(itemTurn, index);
+      if (item.kind === "message") {
+        const messages = messagesByTurn.get(itemTurn);
+        if (messages) messages.push(item.event);
+        else messagesByTurn.set(itemTurn, [item.event]);
+      }
+    }
     if (
       item.kind !== "activity" &&
       item.event.kind === "assistant" &&
+      !item.event.controller_message?.record_id &&
+      !item.event.controller_message?.reply &&
+      !item.event.controller_message?.action &&
+      !item.event.id.startsWith("interaction:") &&
       item.event.turn_id
     ) {
       lastReplyByTurn.set(item.event.turn_id, item.event.id);
     }
   }
+  const workflowTurns = new Map<string, Row>(
+    workflowContext && detail
+      ? detail.turns.map((turn: Row) => [turn.id, turn])
+      : [],
+  );
+  const deliveryReceipts = new Map<string, Row>(
+    (detail?.delivery_receipts || []).map((receipt: Row) => [
+      receipt.turn_id,
+      receipt,
+    ]),
+  );
   return (
     <div className="panel conversation-panel">
       <div className="panel-heading">
@@ -1007,12 +1139,18 @@ export function RoleConversation({
         >
           <option value="">选择会话</option>
           {sessions
-            .filter((s) => s.id === sessionId || s.agent === agent)
+            .filter(
+              (s) =>
+                s.same_step_history || s.id === sessionId || s.agent === agent,
+            )
             .map((s) => (
               <option key={s.id} value={s.id}>
                 {displayText(s.runtime_binding.installation.key.provider)} ·{" "}
-                {displayText(s.agent)} · {displayText(s.lifecycle)} ·{" "}
-                {displayText(shortId(s.id))}
+                {displayText(s.agent)} ·{" "}
+                {displayText(
+                  discussionExecutionStatus[s.execution_status] || s.lifecycle,
+                )}{" "}
+                · {displayText(shortId(s.id))} · {conversationTime(s)}
               </option>
             ))}
         </ActionSelect>
@@ -1021,6 +1159,16 @@ export function RoleConversation({
         <div className="error" role="alert">
           {displayText(error)}
         </div>
+      )}
+      {sessionListError && (
+        <p className="error" role="alert">
+          读取会话列表失败 · {displayText(sessionListError)}
+        </p>
+      )}
+      {conversationReadError && (
+        <p className="error" role="alert">
+          读取会话失败 · {displayText(conversationReadError)}
+        </p>
       )}
       {detail && (
         <>
@@ -1044,9 +1192,10 @@ export function RoleConversation({
                       定位轮次 · {displayText(turnId)}
                     </option>
                   )}
-                {(detail.turns || []).map((turn: Row) => (
+                {orderedTurns.map((turn) => (
                   <option key={turn.id} value={turn.id}>
-                    {displayText(turn.id)} · {displayText(turn.status)}
+                    {displayText(turn.id)} · {displayText(turn.status)} ·{" "}
+                    {conversationTime(turn)}
                   </option>
                 ))}
               </ActionSelect>
@@ -1110,7 +1259,11 @@ export function RoleConversation({
                     ),
                   }}
                   projectId={project.id}
-                  ownerId={detail.session.feature_id || project.id}
+                  ownerId={
+                    detail.session.feature_id ||
+                    detail.session.owner_id ||
+                    project.id
+                  }
                   current="discussion"
                 />
               </>
@@ -1236,7 +1389,7 @@ export function RoleConversation({
               </p>
             )}
           </details>
-          {!global && (
+          {!global && !controllerConversation && (
             <ExecutionTaskDetails
               key={detail.session.id}
               request={request}
@@ -1270,40 +1423,62 @@ export function RoleConversation({
           )}
           {references}
           <div role="log" aria-label="讨论记录" className="conversation-log">
-            {timeline.map((item) => {
+            {timeline.map((item, index) => {
+              const itemTurn =
+                item.kind === "activity" ? item.turnId : item.event.turn_id;
+              const turn =
+                itemTurn && lastItemByTurn.get(itemTurn) === index
+                  ? workflowTurns.get(itemTurn)
+                  : undefined;
+              const result = turn && (
+                <ConversationTurnResult
+                  turn={turn}
+                  receipt={deliveryReceipts.get(turn.id)}
+                  messages={messagesByTurn.get(turn.id) || []}
+                  projectId={project.id}
+                />
+              );
               if (item.kind === "activity") {
                 return (
-                  <ConversationTurnActivity
-                    key={`activity:${item.events[0].id}`}
-                    kind={item.activityKind}
-                    turnId={item.turnId}
-                    events={item.events}
-                    projectId={global ? undefined : project.id}
-                    sessionId={sessionId}
-                  />
+                  <Fragment key={`activity:${item.events[0].id}`}>
+                    <ConversationTurnActivity
+                      kind={item.activityKind}
+                      turnId={item.turnId}
+                      events={item.events}
+                      projectId={global ? undefined : project.id}
+                      sessionId={sessionId}
+                      controller={controllerConversation}
+                      controllerReplyName={controllerReplyName}
+                    />
+                    {result}
+                  </Fragment>
                 );
               }
               const e = item.event;
               return (
-                <ConversationContent
-                  key={e.id}
-                  event={e}
-                  projectId={global ? undefined : project.id}
-                  sessionId={sessionId}
-                  ownerId={detail.session.owner_id || owner}
-                  featureId={detail.session.feature_id}
-                  inputMaterialNames={inputMaterialNames}
-                  outputs={
-                    lastReplyByTurn.get(e.turn_id) === e.id
-                      ? outputMaterials.filter(
-                          (output) =>
-                            output.turn_id === e.turn_id &&
-                            (!output.session_id ||
-                              output.session_id === sessionId),
-                        )
-                      : undefined
-                  }
-                />
+                <Fragment key={e.id}>
+                  <ConversationContent
+                    event={e}
+                    projectId={global ? undefined : project.id}
+                    sessionId={sessionId}
+                    controller={controllerConversation}
+                    controllerReplyName={controllerReplyName}
+                    ownerId={detail.session.owner_id || owner}
+                    featureId={detail.session.feature_id}
+                    inputMaterialNames={inputMaterialNames}
+                    outputs={
+                      lastReplyByTurn.get(e.turn_id) === e.id
+                        ? outputMaterials.filter(
+                            (output) =>
+                              output.turn_id === e.turn_id &&
+                              (!output.session_id ||
+                                output.session_id === sessionId),
+                          )
+                        : undefined
+                    }
+                  />
+                  {result}
+                </Fragment>
               );
             })}
           </div>
@@ -1331,7 +1506,7 @@ export function RoleConversation({
           {detail.interactions
             .filter((i: Row) => i.status === "pending")
             .map((i: Row) => (
-              <div className="notice" key={i.id}>
+              <div className="notice" key={`${i.id}:${i.revision}`}>
                 <h3>
                   {displayText(
                     i.kind === "tool_approval"
@@ -1341,104 +1516,58 @@ export function RoleConversation({
                 </h3>
                 <p>{displayText(i.reason)}</p>
                 {i.tool && <pre>{displayText(i.tool)}</pre>}
-                {i.questions.map((q: Row) => (
-                  <label key={q.id}>
-                    {displayText(q.question)}
-                    {q.detail && <pre>{displayText(q.detail)}</pre>}
-                    {q.options.length > 0 && (
-                      <ActionSelect
-                        aria-label={displayText(q.question + "选项")}
-                        multiple={q.multi_select}
-                        value={
-                          q.multi_select
-                            ? selections[q.id] || []
-                            : selections[q.id]?.[0] || ""
-                        }
-                        onChange={(e) => {
-                          captureFeedback();
-                          return setSelections((old) => ({
-                            ...old,
-                            [q.id]: Array.from(e.target.selectedOptions)
-                              .map((o) => o.value)
-                              .filter(Boolean),
-                          }));
-                        }}
-                      >
-                        {!q.multi_select && (
-                          <option value="">请选择或填写回答</option>
-                        )}
-                        {q.options.map((option: string) => (
-                          <option key={option} value={option}>
-                            {displayText(option)}
-                          </option>
-                        ))}
-                      </ActionSelect>
+                {i.kind === "agent_question" && (
+                  <InteractionQuestions
+                    interaction={i}
+                    onAnswer={async (answer) => {
+                      await command("interaction.answer", i.id, i.revision, {
+                        session_id: sessionId,
+                        turn_id: i.turn_id,
+                        answer,
+                      });
+                    }}
+                  />
+                )}
+                {i.kind === "tool_approval" && (
+                  <div className="actions">
+                    {["allowed_once", "rejected", "cancelled"].map(
+                      (decision) => (
+                        <ActionButton
+                          key={decision}
+                          disabled={busy}
+                          onClick={() => {
+                            captureFeedback();
+                            return action(async () => {
+                              await command(
+                                "interaction.answer",
+                                i.id,
+                                i.revision,
+                                {
+                                  session_id: sessionId,
+                                  turn_id: i.turn_id,
+                                  answer: {
+                                    kind: "tool_approval",
+                                    outcome: decision,
+                                  },
+                                },
+                              );
+                            });
+                          }}
+                        >
+                          {displayText(
+                            (
+                              {
+                                allowed_once: "仅允许本次",
+                                rejected: "拒绝",
+                                cancelled: "取消",
+                              } as Row
+                            )[decision],
+                          )}
+                        </ActionButton>
+                      ),
                     )}
-                    <input
-                      aria-label={displayText(q.question)}
-                      value={answers[q.id] || ""}
-                      onChange={(e) => {
-                        captureFeedback();
-                        return setAnswers((old) => ({
-                          ...old,
-                          [q.id]: e.target.value,
-                        }));
-                      }}
-                    />
-                  </label>
-                ))}
-                <div className="actions">
-                  {(i.kind === "tool_approval"
-                    ? ["allowed_once", "rejected", "cancelled"]
-                    : ["answer", "cancelled"]
-                  ).map((decision) => (
-                    <ActionButton
-                      key={decision}
-                      disabled={busy}
-                      onClick={() => {
-                        captureFeedback();
-                        return action(async () => {
-                          const answer =
-                            i.kind === "tool_approval"
-                              ? { kind: "tool_approval", outcome: decision }
-                              : {
-                                  kind: "user_questions",
-                                  cancelled: decision === "cancelled",
-                                  answers:
-                                    decision === "cancelled"
-                                      ? []
-                                      : i.questions.map((q: Row) => ({
-                                          id: q.id,
-                                          selected: selections[q.id] || [],
-                                          custom: answers[q.id]?.trim() || null,
-                                        })),
-                                };
-                          await command(
-                            "interaction.answer",
-                            i.id,
-                            i.revision,
-                            {
-                              session_id: sessionId,
-                              turn_id: i.turn_id,
-                              answer,
-                            },
-                          );
-                        });
-                      }}
-                    >
-                      {displayText(
-                        (
-                          {
-                            allowed_once: "仅允许本次",
-                            rejected: "拒绝",
-                            cancelled: "取消",
-                            answer: "提交回答",
-                          } as Row
-                        )[decision],
-                      )}
-                    </ActionButton>
-                  ))}
-                </div>
+                  </div>
+                )}
               </div>
             ))}
           <ActionForm ref={composer} onSubmit={send}>
@@ -1517,6 +1646,7 @@ export function RoleConversation({
               <ActionButton
                 disabled={busy || !lastCompleted}
                 onClick={() => {
+                  if (!lastCompleted) return;
                   captureFeedback();
                   return action(async () => {
                     await command("proposal.extract", undefined, undefined, {
@@ -1531,6 +1661,7 @@ export function RoleConversation({
               <ActionButton
                 disabled={busy || !lastCompleted || !proposalJson.trim()}
                 onClick={() => {
+                  if (!lastCompleted) return;
                   captureFeedback();
                   return action(async () => {
                     await command(

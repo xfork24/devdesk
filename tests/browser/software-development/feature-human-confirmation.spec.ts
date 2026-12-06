@@ -148,6 +148,85 @@ test("声明的流程输入放在折叠高级选项中，并与自然语言需�
   expect(submitted().data.initial_requirement).toBe(
     "基于提供的业务背景梳理导出需求。",
   );
+  expect(submitted().workflow_inputs).toEqual({
+    reference: "用户提供的业务背景",
+  });
+});
+
+test("Host 保存未执行 Feature 的新字段并拒绝旧修订", async ({ kernel }) => {
+  const active = await kernel.rpc("query.domain.active");
+  const epoch = active.result?.epoch;
+  const project = await kernel.rpc("domain.project.create", {
+    epoch,
+    title: "Feature 草稿编辑验收",
+    command_id: crypto.randomUUID(),
+  });
+  expect(project.error).toBeUndefined();
+  const project_id = project.result?.id;
+  const root = {
+    epoch,
+    project_id,
+    type_ref: "software-development.feature:1",
+  };
+  const predecessor = await kernel.rpc("domain.entity.put", {
+    ...root,
+    entity_id: crypto.randomUUID(),
+    expected_revision: 0,
+    command_id: crypto.randomUUID(),
+    data: { title: "前序 Feature" },
+  });
+  expect(predecessor.error).toBeUndefined();
+  const entity_id = crypto.randomUUID();
+  const draft = await kernel.rpc("domain.entity.put", {
+    ...root,
+    entity_id,
+    expected_revision: 0,
+    command_id: crypto.randomUUID(),
+    data: {
+      title: "原草稿",
+      initial_requirement: "原需求",
+      summary: "已有摘要",
+    },
+  });
+  expect(draft.error).toBeUndefined();
+  const update = {
+    ...root,
+    entity_id,
+    expected_revision: draft.result?.revision,
+    command_id: crypto.randomUUID(),
+    require_unstarted: true,
+    data: {
+      title: "已编辑草稿",
+      initial_requirement: "新需求",
+      summary: "已有摘要",
+    },
+    relations: { predecessor: [predecessor.result?.id] },
+    workflow_inputs: { reference: "业务背景" },
+  };
+  const saved = await kernel.rpc("domain.entity.put", update);
+  expect(saved.error).toBeUndefined();
+  const read = await kernel.rpc("query.domain.entity", {
+    epoch,
+    project_id,
+    entity_id,
+  });
+  expect(read.result).toMatchObject({
+    id: entity_id,
+    data: update.data,
+    relations: update.relations,
+    workflow_inputs: update.workflow_inputs,
+  });
+  expect((await kernel.rpc("domain.entity.put", update)).result).toEqual(
+    saved.result,
+  );
+  expect(
+    (
+      await kernel.rpc("domain.entity.put", {
+        ...update,
+        command_id: crypto.randomUUID(),
+      })
+    ).error,
+  ).toMatchObject({ data: { code: "revision_conflict" } });
 });
 
 test("在工作总览展开分支并选择 Feature，在执行工作台显式启动", async ({
@@ -358,10 +437,12 @@ test("在工作总览展开分支并选择 Feature，在执行工作台显式启
     .getByRole("button", { name: delivered.title, exact: true })
     .click();
   const remove = queue.getByRole("button", {
-    name: "删除Feature",
+    name: "删除",
     exact: true,
   });
   await expect(remove).toBeEnabled();
+  const edit = queue.getByRole("button", { name: "编辑", exact: true });
+  await expect(edit).toHaveCount(0);
   expect((await remove.boundingBox())!.x).toBeLessThan(
     (await enter.boundingBox())!.x,
   );
@@ -399,6 +480,71 @@ test("在工作总览展开分支并选择 Feature，在执行工作台显式启
   ).toBeVisible();
   await expect(page.getByText("SELECTED FEATURE")).toHaveCount(0);
   expect(submitted).toBeUndefined();
+  await expect(edit).toBeEnabled();
+  expect((await edit.boundingBox())!.x).toBeGreaterThan(
+    (await remove.boundingBox())!.x,
+  );
+  let edited: any;
+  const editRouting: Parameters<Page["route"]>[1] = async (route) => {
+    const call = route.request().postDataJSON();
+    if (call.method === "query.domain.entities") {
+      await route.fulfill({
+        json: {
+          jsonrpc: "2.0",
+          id: call.id,
+          result: {
+            records: [
+              {
+                id: feature.id,
+                project_id: project.id,
+                type_ref: "software-development.feature:1",
+                revision: feature.revision,
+                data: {
+                  title: feature.title,
+                  initial_requirement: "原来的需求",
+                  summary: "保留已有摘要",
+                },
+                relations: {},
+                workflow: { active: false, last: null },
+              },
+            ],
+          },
+        },
+      });
+    } else if (call.method === "query.workflow") {
+      await route.fulfill({
+        json: { jsonrpc: "2.0", id: call.id, result: { data: { inputs: {} } } },
+      });
+    } else if (call.method === "domain.entity.put") {
+      edited = call.params;
+      await route.fulfill({
+        json: { jsonrpc: "2.0", id: call.id, result: { id: feature.id } },
+      });
+    } else return route.fallback();
+  };
+  await page.route("**/rpc", editRouting);
+  await edit.click();
+  const editor = page.getByRole("dialog", { name: "编辑 Feature" });
+  await expect(editor.getByLabel("Feature 名称")).toHaveValue(feature.title);
+  await expect(editor.getByLabel("初始需求")).toHaveValue("原来的需求");
+  await expect(
+    editor.getByLabel("关联前序 Feature（可选）").locator("option"),
+  ).toHaveCount(1);
+  await editor.getByLabel("初始需求").fill("更新后的需求");
+  await editor.getByRole("button", { name: "确认", exact: true }).click();
+  await expect(editor).toHaveCount(0);
+  expect(edited).toMatchObject({
+    entity_id: feature.id,
+    expected_revision: feature.revision,
+    require_unstarted: true,
+    data: {
+      title: feature.title,
+      initial_requirement: "更新后的需求",
+      summary: "保留已有摘要",
+    },
+    relations: {},
+  });
+  await page.unroute("**/rpc", editRouting);
   await enter.click();
   await expect
     .poll(() => Object.fromEntries(new URL(page.url()).searchParams))

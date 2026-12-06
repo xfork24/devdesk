@@ -632,13 +632,46 @@ impl ports::Harness for RecordingAgent {
             );
             return Ok(());
         }
-        self.pending.lock().unwrap().insert(request.session.id.clone(),vec![
-            Event::Admitted{turn:request.turn.id.clone(),message:Some("fixture-message".into()),external_turn:Some(format!("fixture-{}",request.turn.id))},
-            Event::Consumed{turn:request.turn.id.clone(),message:Some("fixture-message".into())},
-            Event::Message{turn:request.turn.id.clone(),key:format!("fixture-final-{}",request.turn.id),content:{let mut responses=self.responses.lock().unwrap();if responses.is_empty(){json!({"status":"completed","summary":"已分析输入材料","outputs":{"risks":{"risks":["权限隔离"]}}})}else{responses.remove(0)}}.to_string(),
-                kind:ConversationEventKind::Assistant,mode:MessageMode::Full,item:format!("fixture-item-{}",request.turn.id)},
-            Event::Terminal{turn:request.turn.id.clone(),outcome:ports::ProviderTerminal::Completed,reason:"explicit port fixture".into(),quiescent:true},
-        ]);
+        let response = {
+            let mut responses = self.responses.lock().unwrap();
+            if responses.is_empty() {
+                json!({"status":"completed","summary":"已分析输入材料","outputs":{"risks":{"risks":["权限隔离"]}}})
+            } else {
+                responses.remove(0)
+            }
+        };
+        let content = match response {
+            Value::String(raw) => raw,
+            value => value.to_string(),
+        };
+        self.pending.lock().unwrap().insert(
+            request.session.id.clone(),
+            vec![
+                Event::Admitted {
+                    turn: request.turn.id.clone(),
+                    message: Some("fixture-message".into()),
+                    external_turn: Some(format!("fixture-{}", request.turn.id)),
+                },
+                Event::Consumed {
+                    turn: request.turn.id.clone(),
+                    message: Some("fixture-message".into()),
+                },
+                Event::Message {
+                    turn: request.turn.id.clone(),
+                    key: format!("fixture-final-{}", request.turn.id),
+                    content,
+                    kind: ConversationEventKind::Assistant,
+                    mode: MessageMode::Full,
+                    item: format!("fixture-item-{}", request.turn.id),
+                },
+                Event::Terminal {
+                    turn: request.turn.id.clone(),
+                    outcome: ports::ProviderTerminal::Completed,
+                    reason: "explicit port fixture".into(),
+                    quiescent: true,
+                },
+            ],
+        );
         Ok(())
     }
     fn poll_session(&self, session: &Session) -> Result<Vec<ports::ConversationObservation>> {
@@ -7198,42 +7231,72 @@ fn review_locations_are_bound_to_actual_frozen_inputs_and_rejection_history_surv
     let spec=command(&e,"spec.create",None,json!({"name":"Located review","data":{"schema_version":3,"body":"Cite actual frozen input","checks":[{"key":"source","name":"Source","instructions":"Review exact input","evidence_required":true}]}})).unwrap();
     let report_delivery=command(&e,"delivery_type.create",None,json!({"name":"Review report","spec_refs":["fixture-spec:1"],"data":{"format":"json","content_schema":{"type":"object"}}})).unwrap();
     let document = json!("First line\n第二行证据");
+    let receipt = json!({"execution":{"recipe_digest":"recorded recipe"}});
     let run = launch(
         &e,
         &role,
         &agent,
-        json!({"inputs":{"document":{"type":"constant","value":document}},"spec_refs":[spec["id"]],"outputs":{"review":{"delivery_ref":report_delivery["id"],"content_checks":true}}}),
+        json!({"inputs":{"document":{"type":"constant","value":document},"receipt":{"type":"constant","value":receipt}},"spec_refs":[spec["id"]],"confirmation":"human","budget":{"max_turns":8,"timeout_seconds":300,"retry_limit":3},"outputs":{"review":{"delivery_ref":report_delivery["id"],"content_checks":true}}}),
     );
+    let with_note = |value: Value| format!("{value}\n\n（等待独立 Spec 验收与用户确认。）");
     let bad = json!({"approve":true,"summary":"Claim","checks":[{"key":"source","passed":true,"evidence":"Claim with invented input","locations":[{"source_ref":"forged-source","value_digest":configuration_hash(&document),"locator":{"type":"lines","start":2,"end":2}}]}]});
-    harness
-        .responses
-        .lock()
-        .unwrap()
-        .push(json!({"status":"completed","summary":"Claim","outputs":{"review":bad}}));
-    drive(&e, 8);
-    let rejected = instance(&e, &run["id"]);
-    assert_eq!(rejected["steps"][0]["status"], "failed");
-    assert_eq!(rejected["steps"][0]["failure"]["code"], "output_invalid");
-    command(
-        &e,
-        "workflow.step.retry",
-        run["id"].as_str(),
-        json!({"step":"study"}),
-    )
-    .unwrap();
+    let missing =
+        json!({"approve":true,"summary":"Claim","checks":[{"key":"source","passed":true}]});
+    let mut invalid_replies = vec![];
+    let mut rejected_steps = vec![];
+    for index in 0..3 {
+        let review = match index {
+            0 => bad.clone(),
+            1 => missing.clone(),
+            _ => {
+                let attempt = instance(&e, &run["id"]);
+                let execution = attempt["steps"][0]["id"].as_str().unwrap();
+                json!({"approve":true,"summary":"Claim","checks":[{"key":"source","passed":true,"evidence":"Wrong path","locations":[{"source_ref":format!("execution-input:{execution}:receipt"),"value_digest":configuration_hash(&receipt),"locator":{"type":"json_pointer","pointer":"/recipe_digest"}}]}]})
+            }
+        };
+        let reply =
+            with_note(json!({"status":"completed","summary":"Claim","outputs":{"review":review}}));
+        harness.responses.lock().unwrap().push(json!(reply));
+        invalid_replies.push(reply);
+        drive(&e, 8);
+        let step = instance(&e, &run["id"])["steps"][0].clone();
+        assert_eq!(step["status"], "failed");
+        assert_eq!(step["failure"]["code"], "output_invalid");
+        assert_eq!(step["outputs"], json!({}));
+        assert!(
+            !step["failure"]["message"]
+                .as_str()
+                .unwrap()
+                .contains("trailing characters")
+        );
+        if index == 2 {
+            let message = step["failure"]["message"].as_str().unwrap();
+            assert!(message.contains("\"/recipe_digest\""), "{message}");
+            assert!(
+                message.contains("\"/execution/recipe_digest\""),
+                "{message}"
+            );
+        }
+        rejected_steps.push(step);
+        command(
+            &e,
+            "workflow.step.retry",
+            run["id"].as_str(),
+            json!({"step":"study"}),
+        )
+        .unwrap();
+    }
     let execution = instance(&e, &run["id"])["steps"][0]["id"]
         .as_str()
         .unwrap()
         .to_owned();
-    let valid = json!({"approve":true,"summary":"Grounded judgment","checks":[{"key":"source","passed":true,"evidence":"Reviewed the second actual line","locations":[{"source_ref":format!("execution-input:{execution}:document"),"value_digest":configuration_hash(&document),"locator":{"type":"lines","start":2,"end":2},"quote":"第二行证据"}]}]});
-    harness
-        .responses
-        .lock()
-        .unwrap()
-        .push(json!({"status":"completed","summary":"Grounded","outputs":{"review":valid}}));
+    let valid = json!({"approve":true,"summary":"Grounded judgment","checks":[{"key":"source","passed":true,"evidence":"Reviewed the actual text and test receipt","locations":[{"source_ref":format!("execution-input:{execution}:document"),"value_digest":configuration_hash(&document),"locator":{"type":"lines","start":2,"end":2},"quote":"第二行证据"},{"source_ref":format!("execution-input:{execution}:receipt"),"value_digest":configuration_hash(&receipt),"locator":{"type":"json_pointer","pointer":"/execution/recipe_digest"}}]}]});
+    let valid_reply =
+        with_note(json!({"status":"completed","summary":"Grounded","outputs":{"review":valid}}));
+    harness.responses.lock().unwrap().push(json!(valid_reply));
     drive(&e, 8);
-    let completed = instance(&e, &run["id"]);
-    assert_eq!(completed["status"], "completed");
+    let waiting = instance(&e, &run["id"]);
+    assert_eq!(waiting["steps"][0]["status"], "waiting_confirmation");
     let calls = harness.calls.lock().unwrap();
     let task = &calls.last().unwrap().configured_task.as_ref().unwrap().task;
     let guidance = &task["input_sources"]["document"]["location_guidance"];
@@ -7241,6 +7304,10 @@ fn review_locations_are_bound_to_actual_frozen_inputs_and_rejection_history_surv
     assert_eq!(
         guidance["root_locator"],
         json!({"type":"json_pointer","pointer":""})
+    );
+    assert_eq!(
+        task["input_sources"]["receipt"]["location_guidance"]["nested_locators"],
+        json!([{"type":"json_pointer","pointer":"/execution/recipe_digest"}])
     );
     let schema = &task["output_contract"];
     let mut response =
@@ -7260,10 +7327,29 @@ fn review_locations_are_bound_to_actual_frozen_inputs_and_rejection_history_surv
         manifest.data["targets"][0]["value_digest"],
         configuration_hash(&document)
     );
-    assert!(
-        s.conversation_events
+    for reply in invalid_replies.iter().chain([&valid_reply]) {
+        assert!(
+            s.conversation_events
+                .iter()
+                .any(|event| &event.content == reply)
+        );
+    }
+    for step in rejected_steps.iter().chain([&waiting["steps"][0]]) {
+        let repair = s
+            .governance
             .iter()
-            .any(|event| event.content.contains("forged-source"))
+            .find(|row| {
+                row.r#type == "workflow_agent_output_format_repair"
+                    && row.data["execution_id"] == step["id"]
+                    && row.data["turn_id"] == step["turn_id"]
+            })
+            .unwrap();
+        assert_eq!(repair.data["edits"][0]["rule"], "remove_trailing_work_note");
+    }
+    assert!(
+        !s.governance
+            .iter()
+            .any(|row| row.r#type == "workflow_confirmation")
     );
 }
 

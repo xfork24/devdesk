@@ -1,6 +1,12 @@
 import { type Row } from "../sdk/rpc-types";
-import { DiscussionLink, ReadingLink, WorkflowMaterialLink } from "./reading";
-import { materialTitle } from "./workflow-material";
+import {
+  DiscussionLink,
+  FrozenInputLink,
+  ReadingLink,
+  RetryDraftLink,
+  WorkflowMaterialLink,
+} from "./reading";
+import { materialTitle, workflowInputTitle } from "./workflow-material";
 
 export function WorkflowReferences({
   source,
@@ -38,15 +44,39 @@ export function WorkflowReferences({
           </ReadingLink>
         )}
         {current !== "documents" &&
-          (source.input_materials || []).map((input: Row) => (
-            <WorkflowMaterialLink
-              key={input.port}
-              direction="input"
-              name={materialTitle(input.name, undefined, input.port)}
+          (source.retry_drafts || []).map((draft: Row) => (
+            <RetryDraftLink
+              key={draft.id}
+              draft={draft}
               {...{ projectId, ownerId }}
-              target={{ output_id: input.id }}
             />
           ))}
+        {current !== "documents" &&
+          (source.input_materials || []).map((input: Row) => {
+            const name = workflowInputTitle(input.port, input.name);
+            return input.id ? (
+              <WorkflowMaterialLink
+                key={input.port}
+                direction="input"
+                name={name}
+                projectId={projectId}
+                ownerId={input.owner_id || ownerId}
+                target={{ feature_id: input.owner_id, output_id: input.id }}
+              />
+            ) : (
+              <FrozenInputLink
+                key={input.port}
+                name={name}
+                port={input.port}
+                target={{
+                  project_id: projectId,
+                  owner_id: ownerId,
+                  instance_id: source.instance_id,
+                  execution_id: stepExecution,
+                }}
+              />
+            );
+          })}
         {current !== "documents" &&
           outputs.map((output) => (
             <WorkflowMaterialLink

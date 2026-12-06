@@ -386,16 +386,14 @@ pub fn project_configuration_context(
     project: Option<&str>,
 ) -> Result<Value> {
     let s = &catalog.state;
-    let configuration = s
-        .governance
-        .iter()
-        .filter(|r| {
-            r.r#type == "project_configuration" && project.is_none_or(|id| r.definition_id == id)
-        })
-        .max_by_key(|r| r.version);
+    let project = project.or_else(|| match s.projects.as_slice() {
+        [project] => Some(project.id.as_str()),
+        _ => None,
+    });
+    let configuration = project.and_then(|id| crate::standards::project_configuration(s, id));
     let pinned = crate::templates::pinned_template_records(s, configuration.map(|r| &r.data));
     let standard=configuration.and_then(|c|c.data["standard_ref"].as_str()).and_then(|id|catalog.record(id)).map(|r| {
-        let provenance=s.governance.iter().find(|d|d.r#type=="standard_derivation" && d.definition_id==r.id && d.data["kind"]!="standard_revision").map(|d|json!({"base_standard_ref":d.data["base_standard_ref"],"overrides":d.data["overrides"]}));
+        let provenance=configuration.and_then(|c|c.data["standard_provenance"].as_object()).map(|data|json!(data)).or_else(||s.governance.iter().find(|d|d.r#type=="standard_derivation" && d.definition_id==r.id && d.data["kind"]!="standard_revision").map(|d|json!({"base_standard_ref":d.data["base_standard_ref"],"overrides":d.data["overrides"]})));
         json!({"record":{"id":r.id,"name":r.name,"version":r.version},"provenance":provenance,"default_workflow_ref":configuration.map(|c|&c.data["workflow_ref"])})
     });
     Ok(

@@ -337,6 +337,26 @@ impl Engine {
         )?;
         let links = relations(command.payload.get("relations"))?;
         let mut versions = vec![version(&row), version(&live), version(&active)];
+        let require_unstarted = command
+            .payload
+            .get("require_unstarted")
+            .map(|value| {
+                value
+                    .as_bool()
+                    .ok_or_else(|| err("invalid_params", "require_unstarted 必须为布尔值"))
+            })
+            .transpose()?
+            .unwrap_or(false);
+        if require_unstarted || command.payload.get("workflow_inputs").is_some() {
+            let workflows = one(self.store.as_ref(), "workflows_for_owner", id)?;
+            if workflows.revision != 0 {
+                return Err(err(
+                    "domain_entity_in_use",
+                    "此工作已启动过流程，无法保存草稿字段。",
+                ));
+            }
+            versions.push(version(&workflows));
+        }
         versions.extend(relation_versions(
             self.store.as_ref(),
             &project,
@@ -345,10 +365,21 @@ impl Engine {
             &links,
         )?);
         let revision = row.revision + 1;
-        let entity = json!({
+        let mut entity = json!({
             "id":id,"project_id":project,"type_ref":type_ref,
             "revision":revision,"data":command.payload["data"],"relations":links,
         });
+        if let Some(inputs) = command.payload.get("workflow_inputs").or_else(|| {
+            previous
+                .as_ref()
+                .and_then(|entity| entity.get("workflow_inputs"))
+        }) {
+            require(
+                inputs.is_object() && inputs.to_string().len() <= 16 * 1024,
+                "流程输入必须是 16 KiB 以内的 JSON 对象",
+            )?;
+            entity["workflow_inputs"] = inputs.clone();
+        }
         let stored = storage_record(&project, &key, digest, &entity, revision)?;
         self.store
             .commit_changes(&PreparedChangeSet {

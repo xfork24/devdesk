@@ -1683,6 +1683,17 @@ impl Worker {
                         detail: q["detail"].as_str().map(str::to_string),
                         multi_select: q["multiSelect"].as_bool().unwrap_or(false),
                         intent: q.get("intent").cloned(),
+                        option_descriptions: q["options"]
+                            .as_array()
+                            .into_iter()
+                            .flatten()
+                            .filter_map(|option| {
+                                Some((
+                                    option["label"].as_str()?.to_owned(),
+                                    option["description"].as_str()?.to_owned(),
+                                ))
+                            })
+                            .collect(),
                         options: q["options"]
                             .as_array()
                             .map(|o| {

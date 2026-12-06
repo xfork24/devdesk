@@ -173,6 +173,7 @@ impl Engine {
         );
         let mut next = execution.clone();
         let mut files = vec![];
+        let mut format_repair = None;
         let cancelled = self.native_workflow_cancelled(&mut commit, root, resources)?;
         let stop = one(self.store.as_ref(), "workflow_stop_source", &execution.id)?;
         commit.witness([version(&stop)])?;
@@ -486,10 +487,17 @@ impl Engine {
                                     } else {
                                         failure_source = tid.clone();
                                         observed_effect = Some(ExecutionFailureEffect::Applied);
+                                        let assistant =
+                                            observed["assistant"].as_str().unwrap_or("");
                                         let result =
-                                            crate::configured_runtime::agent_output_envelope(
-                                                observed["assistant"].as_str().unwrap_or(""),
-                                            )?;
+                                            crate::agent_output::agent_output_envelope(assistant)?;
+                                        if !result.repairs.is_empty() {
+                                            format_repair = Some((
+                                                tid,
+                                                configuration_hash(&assistant),
+                                                result.repairs,
+                                            ));
+                                        }
                                         let runtime =
                                             serde_json::from_value(observed["runtime"].clone())
                                                 .map_err(|e| err("storage", e.to_string()))?;
@@ -497,7 +505,7 @@ impl Engine {
                                             &mut commit,
                                             resources,
                                             &mut next,
-                                            &result,
+                                            &result.value,
                                             &WorkflowOutputProof::Agent { runtime },
                                             turn["finished"].as_u64().ok_or_else(|| {
                                                 err("storage", "实际完成轮次缺少终止时间")
@@ -699,6 +707,9 @@ impl Engine {
                 "实际执行结果未通过原输出合同",
                 ExecutionFailureKind::Business,
             );
+        }
+        if let Some((turn, digest, repairs)) = format_repair {
+            commit.record_agent_output_format_repair(resources, &turn, &digest, &repairs)?;
         }
         if next.status == StepExecutionStatus::Running {
             self.update_native_workflow_budget(&mut commit, root, resources, &mut next)?;

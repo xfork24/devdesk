@@ -200,6 +200,7 @@
     "model_provider.revise",
     "models.list",
     "orchestration.input",
+    "orchestration.input.attribute",
     "orchestration.open",
     "orchestration.resume",
     "orchestration.takeover",

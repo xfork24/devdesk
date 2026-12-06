@@ -165,7 +165,7 @@ pub(super) fn encode_workflow_input_intent(
             && task["input_sources"].is_object(),
         "原输入缺少实际执行、计划或 Agent 来源",
     )?;
-    let descriptor = json!({"$source":"task","task_digest":configuration_hash(&task),"source":task["source"],"inputs":task["inputs"],"input_sources":task["input_sources"],"agent_ref":task["agent"]["id"],"supplemental_input":task["supplemental_input"]});
+    let descriptor = json!({"$source":"task","task_digest":configuration_hash(&task),"renderer_version":task["renderer_version"],"source":task["source"],"inputs":task["inputs"],"input_sources":task["input_sources"],"agent_ref":task["agent"]["id"],"supplemental_input":task["supplemental_input"]});
     let mut row = record.clone();
     row.data["command"]["payload"]
         .as_object_mut()
@@ -187,7 +187,7 @@ pub(super) fn encode_task(
             && task.task["agent"]["id"] == task.agent_revision_id,
         "显式任务源与实际 Agent 或执行不符",
     )?;
-    let descriptor = json!({"$source":"task","task_digest":task.digest,"source":task.task["source"],"inputs":task.task["inputs"],"input_sources":task.task["input_sources"],"agent_ref":task.agent_revision_id,"supplemental_input":task.task["supplemental_input"]});
+    let descriptor = json!({"$source":"task","task_digest":task.digest,"renderer_version":task.renderer_version,"source":task.task["source"],"inputs":task.task["inputs"],"input_sources":task.task["input_sources"],"agent_ref":task.agent_revision_id,"supplemental_input":task.task["supplemental_input"]});
     let encoded = format!("{SOURCE_TEXT}{descriptor}");
     let mut metadata = json!(task);
     metadata.as_object_mut().unwrap().remove("task");
@@ -287,7 +287,7 @@ fn pack_reference(state: &EngineeringState, value: &Value) -> Result<Option<Valu
                     .is_ok_and(|r| r.r#type == "workflow_instance")
             })
     {
-        let selection = json!({"$source":"task","task_digest":configuration_hash(value),"source":value["source"],"inputs":value["inputs"],"input_sources":value["input_sources"],
+        let selection = json!({"$source":"task","task_digest":configuration_hash(value),"renderer_version":value["renderer_version"],"source":value["source"],"inputs":value["inputs"],"input_sources":value["input_sources"],
                 "agent_ref":value["agent"]["id"],"supplemental_input":value["supplemental_input"]});
         if restore(state, &selection).is_ok_and(|restored| restored == *value) {
             return Ok(Some(selection));
@@ -338,6 +338,9 @@ fn pack_reference(state: &EngineeringState, value: &Value) -> Result<Option<Valu
     if value.get("workflow_revision_id").is_some() && value.get("specification_view").is_some() {
         let plan: ConfiguredWorkflowPlan =
             serde_json::from_value(value.clone()).map_err(storage)?;
+        if plan.document_override {
+            return Ok(None);
+        }
         let mut bindings = BTreeMap::new();
         let mut permissions = BTreeMap::new();
         let mut connections = BTreeMap::new();

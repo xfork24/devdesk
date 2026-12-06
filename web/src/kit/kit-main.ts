@@ -11,6 +11,7 @@ export * from "./ConfigurationUsage";
 export * from "./DeliveryContent";
 export * from "./DshProviderSettings";
 export * from "./Integrations";
+export * from "./InteractionQuestions";
 export * from "./MarkdownPreview";
 export * from "./PermissionProfileHistory";
 export * from "./PermissionResources";

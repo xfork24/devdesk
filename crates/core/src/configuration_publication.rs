@@ -571,8 +571,9 @@ impl Engine {
             &c.payload,
             inherited.as_ref(),
         )?;
-        let selected = crate::standards::selection_state(&next, &selection.data);
-        let workflow = next.configuration(selection.data["workflow_ref"].as_str().unwrap())?;
+        let selected =
+            crate::standards::work_selection_state(&next, &selection.data, &selection.scope)?;
+        let workflow = selected.configuration(selection.data["workflow_ref"].as_str().unwrap())?;
         let bindings = serde_json::from_value(selection.data["role_agent_bindings"].clone())
             .map_err(|e| err("invalid_params", e.to_string()))?;
         self.compile_configured_workflow(&selected, workflow, &selection.scope, Some(&bindings))?;

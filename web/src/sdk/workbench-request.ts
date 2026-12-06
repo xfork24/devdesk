@@ -105,8 +105,10 @@ export function createRequest(transport?: Request): Request {
                     }),
                     signal: AbortSignal.any([signal, timeout]),
                   });
+                  if (res.status === 401)
+                    throw new RpcError("session_expired", "内核会话已失效");
                   if (!res.ok)
-                    throw new Error(`HTTP ${res.status} · 内核连接失败`);
+                    throw new Error(`HTTP ${res.status} · 内核请求失败`);
                   data = await res.json();
                 }
               } catch (error) {

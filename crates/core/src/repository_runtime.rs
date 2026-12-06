@@ -172,27 +172,51 @@ impl Engine {
                 "revision",
             )?;
             commit.witness([version(&worktree), version(&head)])?;
-            let revision = text(&c.payload, "revision")?;
-            require(
-                matches!(revision.len(), 40 | 64)
-                    && revision.bytes().all(|b| b.is_ascii_hexdigit()),
-                "需要原观察到的确切远端 SHA",
-            )?;
             let location = CodeLocation {
                 owner: target.into(),
                 branch: workspace.branch,
                 worktree: workspace.path,
             };
+            let context = RepositoryContext {
+                project: target.into(),
+                workspace: project
+                    .workspace_definition
+                    .ok_or_else(|| err("blocked", "仓库定义缺失"))?,
+                source: location.clone(),
+                target: location,
+                origin: Origin::External,
+            };
+            let revision = if c.payload.get("revision").is_some() {
+                text(&c.payload, "revision")?
+            } else {
+                if !c
+                    .payload
+                    .as_object()
+                    .is_some_and(|fields| fields.is_empty())
+                {
+                    return Err(err(
+                        "invalid_params",
+                        "同步仓库需要空 payload 或确切远端 SHA",
+                    ));
+                }
+                require(
+                    context.target.branch == context.workspace.mainline,
+                    "工作区与已登记主线不符",
+                )?;
+                self.git.observe_delivery_target(&context)?.ok_or_else(|| {
+                    err(
+                        "not_found",
+                        format!("远端主线分支不存在：{}", context.target.branch),
+                    )
+                })?
+            };
+            require(
+                matches!(revision.len(), 40 | 64)
+                    && revision.bytes().all(|b| b.is_ascii_hexdigit()),
+                "需要原观察到的确切远端 SHA",
+            )?;
             RepositoryAction::RefreshMainline {
-                context: RepositoryContext {
-                    project: target.into(),
-                    workspace: project
-                        .workspace_definition
-                        .ok_or_else(|| err("blocked", "仓库定义缺失"))?,
-                    source: location.clone(),
-                    target: location,
-                    origin: Origin::External,
-                },
+                context,
                 expected,
                 revision,
             }

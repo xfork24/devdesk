@@ -881,6 +881,82 @@ fn exact_material_link_reads_an_imported_delivery_in_its_workflow_scope() {
 }
 
 #[test]
+fn carried_forward_reports_appear_once_without_hiding_older_reports() {
+    let directory = tempfile::tempdir().unwrap();
+    let (store, conn, _) = fixture(directory.path(), PROJECT, "Material");
+    let execution = |id, output, round| {
+        json!({
+            "id":id,"workflow_instance_id":"retained-root","node_id":"report-node",
+            "plan_revision_id":"report-plan","step":"report","status":"completed",
+            "round":round,"outputs":{"result":output}
+        })
+    };
+    let current = execution("retained-execution", "retained-report", 2);
+    record(
+        &conn,
+        PROJECT,
+        "retained-root",
+        "workflow_instance",
+        "retained-root",
+        json!({"owner_id":PROJECT,"root_instance_id":"retained-root","status":"running",
+            "workflow_ref":"fixture-workflow:1","steps":[current]}),
+    );
+    record(
+        &conn,
+        PROJECT,
+        "report-plan",
+        "workflow_plan_revision",
+        "retained-root",
+        json!({"instance_id":"retained-root","plan":{"document":{"steps":[
+            {"key":"report","node_id":"report-node","name":"Produce Report"}
+        ]}}}),
+    );
+    for (id, output, round, archived) in [
+        (
+            "retained-execution",
+            "retained-report",
+            2,
+            "archive-retained",
+        ),
+        ("earlier-execution", "earlier-report", 1, "archive-earlier"),
+    ] {
+        record(
+            &conn,
+            PROJECT,
+            archived,
+            "workflow_execution_history",
+            id,
+            execution(id, output, round),
+        );
+        record(
+            &conn,
+            PROJECT,
+            output,
+            "workflow_output",
+            id,
+            json!({"execution_id":id,"port":"result","delivery_ref":"fixture-report:1","value":{"summary":output}}),
+        );
+    }
+    let read = |params| {
+        store
+            .workflow_reading(WorkflowReadingView::Materials, &params)
+            .unwrap()
+    };
+    let exact = read(json!({"owner_id":PROJECT,"execution_id":"retained-execution"}));
+    assert_eq!(exact["total"], 1);
+    assert_eq!(exact["records"][0]["id"], "retained-report");
+    assert_eq!(exact["records"][0]["historical"], false);
+    let directory = read(json!({"owner_id":PROJECT,"view":"directory"}));
+    assert_eq!(directory["total"], 2);
+    assert_eq!(directory["groups"][0]["group_size"], 2);
+    let first = read(json!({"owner_id":PROJECT,"limit":1}));
+    let second = read(json!({"owner_id":PROJECT,"offset":1,"limit":1}));
+    assert_eq!(first["records"][0]["id"], "earlier-report");
+    assert_eq!(second["records"][0]["id"], "retained-report");
+    assert_eq!(second["total"], 2);
+}
+
+#[test]
 fn exact_control_reads_do_not_restore_an_unrelated_plan_and_expose_original_pr_creation() {
     let directory = tempfile::tempdir().unwrap();
     let (store, conn, _) = fixture(directory.path(), PROJECT, "Control");

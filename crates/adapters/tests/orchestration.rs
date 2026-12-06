@@ -1027,7 +1027,7 @@ fn bounded_segment_requires_explicit_authorization_and_stops_at_plan_change() {
 }
 
 #[test]
-fn plan_sources_publish_members_atomically_but_external_catalog_changes_still_conflict() {
+fn plan_changes_do_not_publish_sources_but_external_catalog_changes_still_conflict() {
     for external_change in [false, true] {
         let directory = tempfile::tempdir().unwrap();
         let e = engine(directory.path());
@@ -1050,6 +1050,7 @@ fn plan_sources_publish_members_atomically_but_external_catalog_changes_still_co
             payload:json!({"plan_revision_id":before["runtime"]["active_plan_revision_id"],"changeset":changes,"preview_hash":preview["preview_hash"]}),
         }).unwrap();
         let published = e.store.configuration_snapshot().unwrap();
+        assert_eq!(published.revision, shared.revision);
         let mut synchronized = published.state.as_ref().clone();
         copy_template_catalog(&shared.state, &mut synchronized).unwrap();
         let synchronized = ConfigurationCatalogSnapshot::new(
@@ -1093,6 +1094,16 @@ fn plan_sources_publish_members_atomically_but_external_catalog_changes_still_co
                 == before["runtime"]["active_plan_revision_id"],
             external_change
         );
+        if !external_change {
+            assert_eq!(
+                e.store.configuration_snapshot().unwrap().revision,
+                shared.revision
+            );
+            assert_eq!(
+                runtime(&e, &root)["runtime"]["workflow_ref"],
+                before["runtime"]["workflow_ref"]
+            );
+        }
     }
 }
 
@@ -5621,6 +5632,175 @@ fn rust_driver_drives_child_instances_and_does_not_dispatch_while_paused() {
         1
     );
 }
+
+#[test]
+fn child_agent_retry_preserves_document_inputs_and_delivers_the_exact_repair_action() {
+    let directory = tempfile::tempdir().unwrap();
+    let e = engine(directory.path());
+    let paired_documents =
+        json!({"requirements":{"body":"approved scope"},"design":{"body":"approved design"}});
+    let delivery = json!({"delivery_ref":"fixture-delivery-object:1"});
+    let child = cmd(
+        &e,
+        "workflow.create",
+        None,
+        json!({"name":"child with typed documents","document":{
+            "schema_version":6, "stages":[{"key":"work","name":"work"}],
+            "inputs":{"requirements":delivery,"design":delivery},
+            "steps":[{"key":"tests","name":"Tests","stage":"work",
+                "executor":{"type":"agent","role_ref":"software-development.role-analyst:2"},
+                "task_instructions":"Write independent tests for the frozen requirements.",
+                "inputs":{
+                    "requirements":{"type":"source","source":{"step":"$input","port":"requirements"}},
+                    "design":{"type":"source","source":{"step":"$input","port":"design"}}
+                },
+                "outputs":{"result":delivery}
+            }]
+        }}),
+    ).unwrap();
+    let child = cmd(&e, "workflow.publish", child["id"].as_str(), json!({})).unwrap();
+    let root = start(
+        &e,
+        json!({"schema_version":6,"stages":[{"key":"work","name":"work"}],"steps":[
+            {"key":"documents","name":"Freeze documents","stage":"work",
+                "executor":{"type":"tool","tool_ref":"builtin-tool-materials-capture:2",
+                    "arguments":{"material":{"type":"constant","value":paired_documents}},
+                    "output_mapping":{"result":"/inputs/material"}},
+                "outputs":{"result":delivery}},
+            {"key":"call","name":"Call child","stage":"work","dependencies":["documents"],
+                "executor":{"type":"workflow","workflow_ref":child["id"]},
+                "inputs":{
+                    "requirements":{"type":"source","source":{"step":"documents","port":"result","pointer":"/requirements"}},
+                    "design":{"type":"source","source":{"step":"documents","port":"result","pointer":"/design"}}
+                }}
+        ]}),
+    );
+    let dispatch = |instance: &str, step: &str| {
+        cmd(
+            &e,
+            "workflow.step.dispatch",
+            Some(instance),
+            json!({"step":step}),
+        )
+        .unwrap();
+    };
+    dispatch(&root, "documents");
+    for _ in 0..3 {
+        drive_manager(&e);
+    }
+    accept(&e, &root, "documents");
+    let parent = runtime(&e, &root);
+    let output = &parent["runtime"]["steps"][0]["outputs"]["result"];
+    assert!(output.is_string());
+    dispatch(&root, "call");
+    let state = e.store.snapshot().unwrap();
+    let child = &state
+        .governance
+        .iter()
+        .find(|row| {
+            row.r#type == "workflow_instance"
+                && row.id != root
+                && row.data["root_instance_id"] == root
+        })
+        .unwrap()
+        .id;
+    let prepare_send = || {
+        dispatch(child, "tests");
+        for _ in 0..6 {
+            drive_manager_with_send(&e, false);
+            if let Some(intent) = e
+                .pending_workflow_intents()
+                .unwrap()
+                .into_iter()
+                .find(|row| row.data["method"] == "conversation.send")
+            {
+                let task: Value = serde_json::from_str(
+                    intent.data["command"]["payload"]["input"].as_str().unwrap(),
+                )
+                .unwrap();
+                return (intent, task);
+            }
+        }
+        panic!("child agent did not receive a task");
+    };
+    let (first_intent, first) = prepare_send();
+    assert_eq!(first["inputs"], paired_documents);
+    let output_contract = &first["output_contract"];
+    assert_eq!(
+        output_contract["properties"]["outputs"]["properties"]["result"],
+        json!({"type":"object"})
+    );
+    assert!(
+        output_contract["instructions"]
+            .as_str()
+            .unwrap()
+            .contains("using its frozen schema in `output_contract.properties.outputs.properties`")
+    );
+    for port in ["requirements", "design"] {
+        let source = &first["input_sources"][port];
+        assert_eq!(&source["source_output_id"], output);
+        assert_eq!(source["source_owner_id"], parent["runtime"]["owner_id"]);
+        assert_eq!(source["source_pointer"], format!("/{port}"));
+        assert_eq!(
+            source["value_digest"],
+            configuration_hash(&first["inputs"][port])
+        );
+    }
+    assert!(first["runtime_context"]["retry_instruction"].is_null());
+    let failure = err(
+        "fixture_send_failed",
+        "The first response could not be started",
+    )
+    .technical_not_applied();
+    e.observe_workflow_intent(&first_intent, &Err(failure))
+        .unwrap();
+    let mut failed = Value::Null;
+    for _ in 0..8 {
+        e.evaluate_workflows().unwrap();
+        failed = runtime(&e, child)["runtime"]["steps"][0].clone();
+        if failed["status"] == "failed" {
+            break;
+        }
+    }
+    assert_eq!(failed["failure"]["source_ref"], first_intent.id);
+    let reason = "Retry using the preserved files and the minimal fixture";
+    cmd(
+        &e,
+        "workflow.step.retry",
+        Some(child),
+        json!({"step":"tests","reason":reason}),
+    )
+    .unwrap();
+    let (intent, second) = prepare_send();
+    assert_eq!(first["inputs"], second["inputs"]);
+    assert!(
+        second["output_contract"]["instructions"]
+            .as_str()
+            .unwrap()
+            .contains("submit that JSON value directly without encoding it as a string")
+    );
+    let retry = &second["runtime_context"]["retry_instruction"];
+    assert_eq!(retry["original_execution_id"], failed["id"]);
+    assert_eq!(retry["source_failure"]["source_ref"], first_intent.id);
+    assert_eq!(retry["source_failure"]["code"], "fixture_send_failed");
+    assert_eq!(
+        retry["source_failure"]["message"],
+        failed["failure"]["message"]
+    );
+    assert_eq!(retry["action"], reason);
+    assert!(second["supplemental_input"].is_null());
+    let command: Command = serde_json::from_value(intent.data["command"].clone()).unwrap();
+    let fingerprint = devdesk_core::command_fingerprint("conversation.send", &command);
+    let result = workflow_intents::execute(&e, "conversation.send", command, &fingerprint);
+    e.observe_workflow_intent(&intent, &result).unwrap();
+    result.unwrap();
+    let admitted = e.store.snapshot().unwrap();
+    let second_id = &second["source"]["execution_id"];
+    assert!(admitted.turns.iter().any(|turn| {
+        serde_json::from_str::<Value>(&turn.input)
+            .is_ok_and(|task| &task["source"]["execution_id"] == second_id && task == second)
+    }));
+}
 #[test]
 fn switching_agent_to_rust_rejects_already_prepared_native_calls() {
     let d = tempfile::tempdir().unwrap();
@@ -6096,6 +6276,10 @@ fn an_unknown_worker_reserves_its_root_capacity_until_reconciliation() {
     let view = runtime(&e, &root);
     let granted = first[0].definition_id.as_str();
     let steps = view["runtime"]["steps"].as_array().unwrap();
+    let status_by_step = steps
+        .iter()
+        .map(|step| (&step["step"], &step["status"]))
+        .collect::<Vec<_>>();
     assert_eq!(
         steps.iter().find(|s| s["id"] == granted).unwrap()["status"],
         "needs_reconciliation"
@@ -6104,7 +6288,8 @@ fn an_unknown_worker_reserves_its_root_capacity_until_reconciliation() {
         steps
             .iter()
             .filter(|s| s["id"] != granted)
-            .all(|s| s["status"] == "queued")
+            .all(|s| s["status"] == "queued"),
+        "{status_by_step:?}"
     );
     assert!(e.pending_workflow_intents().unwrap().is_empty());
 }
@@ -6337,6 +6522,11 @@ fn native_wait_explains_how_to_retry_an_id_with_a_type_prefix() {
             let message = call.data["error"]["message"].as_str().unwrap();
             assert!(message.contains("不加类型前缀"));
             assert!(message.contains("省略 waiting_for"));
+            let retry = &call.data["error"]["context"][0]["details"]["retry_arguments"];
+            assert_eq!(retry["waiting_for"], json!([root]));
+            assert_eq!(retry["instance_id"], root);
+            assert!(retry["delivery_id"].is_string());
+            assert!(retry["plan_revision_id"].is_string());
             return;
         }
     }

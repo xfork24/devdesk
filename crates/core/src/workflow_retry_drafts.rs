@@ -1,0 +1,236 @@
+//! A retry can read the exact draft left by its predecessor. Drafts carry
+//! neither workflow output provenance nor authority to satisfy a check.
+use crate::{
+    concurrency::ReadSet,
+    governance::record,
+    platform_facts::{one, restored},
+    workflow_commits::WorkflowCommit,
+    workflow_resources::{WorkflowResources, version},
+    *,
+};
+use std::collections::BTreeMap;
+
+pub(crate) const KIND: &str = "workflow_retry_draft";
+pub(crate) const ID_PREFIX: &str = "workflow-retry-draft:";
+
+pub(crate) fn freeze(
+    engine: &Engine,
+    commit: &mut WorkflowCommit<'_>,
+    resources: &WorkflowResources,
+    previous: &StepExecution,
+    previous_step: &StepDefinition,
+    next: &mut StepExecution,
+    step: &StepDefinition,
+) -> Result<()> {
+    let instance = &resources.instance;
+    let (Some(session), Some(turn)) = (&previous.session_id, &previous.turn_id) else {
+        return Ok(());
+    };
+    if previous.node_id != next.node_id
+        || previous.workflow_instance_id != next.workflow_instance_id
+        || !matches!(step.executor, StepExecutor::Agent { .. })
+        || !instance.plan.definitions.values().any(|row| {
+            row.r#type == "tool"
+                && row.data["qualified_name"] == "workflow.outputs.read"
+                && step.access.tool_refs.contains(&row.id)
+        })
+    {
+        return Ok(());
+    }
+
+    let ports = step
+        .outputs
+        .iter()
+        .filter(|(name, port)| {
+            !previous.outputs.contains_key(*name)
+                && previous_step
+                    .outputs
+                    .get(*name)
+                    .is_some_and(|old| old.delivery_ref == port.delivery_ref)
+        })
+        .collect::<Vec<_>>();
+    if ports.is_empty() {
+        return Ok(());
+    }
+    let calls = one(
+        engine.store.as_ref(),
+        "retry_draft_lint_calls",
+        &previous.id,
+    )?;
+    commit.witness([version(&calls)])?;
+    let mut checked = BTreeMap::new();
+    for raw in calls
+        .value
+        .as_ref()
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+    {
+        let request = &raw["data"]["request"];
+        let caller = &request["caller"];
+        if request["project_id"] != instance.project_id
+            || request["owner_id"] != instance.owner_id
+            || request["instance_id"] != previous.workflow_instance_id
+            || caller["execution_id"] != previous.id
+            || caller["session_id"] != *session
+            || caller["turn_id"] != *turn
+        {
+            continue;
+        }
+        let call = one(engine.store.as_ref(), "governance", &text(raw, "id")?)?;
+        let row = restored(engine, &call)?;
+        commit.witness([version(&call)])?;
+        let args = &row.data["request"]["arguments"];
+        let receipt = &row.data["receipt"];
+        let (Some(delivery), Some(value)) = (
+            args["delivery_ref"].as_str(),
+            args.get("value").filter(|v| !v.is_null()),
+        ) else {
+            continue;
+        };
+        // A lint call names a Delivery, so do not guess a port if it was reused.
+        if previous_step
+            .outputs
+            .values()
+            .filter(|p| p.delivery_ref == delivery)
+            .count()
+            != 1
+            || receipt["structure_valid"] != true
+            || receipt["delivery_ref"] != delivery
+            || receipt["value_digest"] != configuration_hash(value)
+        {
+            continue;
+        }
+        checked
+            .entry(delivery.to_owned())
+            .or_insert((value.clone(), row.id));
+    }
+
+    let mut submitted = None;
+    if ports
+        .iter()
+        .any(|(_, port)| !checked.contains_key(&port.delivery_ref))
+    {
+        let observation = one(engine.store.as_ref(), "workflow_turn_observation", turn)?;
+        commit.witness([version(&observation)])?;
+        if let Some(raw) = &observation.value
+            && raw["turn"]["status"] == "completed"
+            && raw["turn"]["session_id"] == *session
+            && raw["turn"]["project_id"] == instance.project_id
+            && raw["task_source"]["data"]["source"]["execution_id"] == previous.id
+            && raw["task_source"]["data"]["source"]["instance_id"] == previous.workflow_instance_id
+            && let Some(reply) = raw["assistant"].as_str()
+            && let Ok(output) = crate::agent_output::agent_output_envelope(reply)
+        {
+            submitted = Some(output.value);
+        }
+    }
+
+    let mut drafts = Vec::new();
+    let mut bytes_left = SPEC_VALUE_LIMIT;
+    for (port, delivery) in ports {
+        let (value, lint) = if let Some((value, call)) = checked.get(&delivery.delivery_ref) {
+            (value, Some(call))
+        } else if let Some(value) = submitted
+            .as_ref()
+            .and_then(|output| output["outputs"].get(port))
+        {
+            (value, None)
+        } else {
+            continue;
+        };
+        if value.is_null() {
+            continue;
+        }
+        let size = value.to_string().len();
+        if size > bytes_left {
+            continue;
+        }
+        bytes_left -= size;
+        let Some(definition) = instance.plan.definitions.get(&delivery.delivery_ref) else {
+            continue;
+        };
+        let extension = if definition.data["format"] == "markdown" {
+            "md"
+        } else {
+            "json"
+        };
+        let basename = definition
+            .definition_id
+            .rsplit_once(".delivery-")
+            .map_or(port.as_str(), |(_, name)| name);
+        let name = format!("{}（上一轮草稿）", definition.name);
+        let id = format!("{ID_PREFIX}{}:{port}", next.id);
+        let mut row = record(
+            KIND,
+            next.id.clone(),
+            resources.record.scope.clone(),
+            name.clone(),
+            1,
+            None,
+            json!({"execution_id":next.id,"instance_id":next.workflow_instance_id,
+                "root_instance_id":instance.root_instance_id,"node_id":next.node_id,"port":port,
+                "previous_execution_id":previous.id,"source_turn_id":turn,
+                "source_session_id":session,"source_lint_call_id":lint,
+                "filename":format!("{basename}.{extension}"),"delivery_ref":delivery.delivery_ref,
+                "value_digest":configuration_hash(value),"value":value}),
+            true,
+        );
+        row.id = id.clone();
+        commit.insert_record(&row)?;
+        drafts.push(json!({"id":id,"name":name,"filename":row.data["filename"],
+            "delivery_ref":row.data["delivery_ref"],"value_digest":row.data["value_digest"],
+            "previous_execution_id":previous.id,
+            "read_tool":"workflow.outputs.read","arguments":{"instance_id":next.workflow_instance_id,
+                "ids":[id],"pointer":"","offset":0,"max_bytes":65536}}));
+    }
+    if !drafts.is_empty() {
+        next.runtime_context["retry_drafts"] = json!(drafts);
+    }
+    Ok(())
+}
+
+pub(crate) fn read(
+    engine: &Engine,
+    request: &PlatformToolRequest,
+    resources: &WorkflowResources,
+    id: &str,
+    budget: usize,
+    reads: &mut ReadSet,
+) -> Result<Value> {
+    let execution = &resources.execution;
+    require(
+        execution.retry_of.is_some()
+            && request.arguments["pointer"]
+                .as_str()
+                .unwrap_or("")
+                .is_empty()
+            && execution.runtime_context["retry_drafts"]
+                .as_array()
+                .is_some_and(|drafts| drafts.iter().any(|draft| draft["id"] == id)),
+        "只能读取本次重试显式绑定的上一轮草稿",
+    )?;
+    let selected = one(engine.store.as_ref(), "governance", id)?;
+    let row = restored(engine, &selected)?;
+    require(
+        row.r#type == KIND
+            && row.immutable
+            && row.scope.project_id() == Some(request.project_id.as_str())
+            && row.definition_id == execution.id
+            && row.data["execution_id"] == execution.id
+            && row.data["previous_execution_id"] == json!(execution.retry_of)
+            && row.data["instance_id"] == execution.workflow_instance_id
+            && row.data["root_instance_id"] == resources.instance.root_instance_id
+            && row.data["node_id"] == execution.node_id
+            && row.data["value_digest"] == configuration_hash(&row.data["value"]),
+        "草稿与原流程实例、步骤或重试执行不符",
+    )?;
+    *reads = reads.merge([version(&selected)])?;
+    let mut args = request.arguments.clone();
+    args["max_bytes"] = json!(budget);
+    let mut chunk = crate::orchestration::read_chunk(&row.data["value"], &args)?;
+    chunk["id"] = json!(id);
+    chunk["filename"] = row.data["filename"].clone();
+    chunk["read_only"] = json!(true);
+    Ok(chunk)
+}

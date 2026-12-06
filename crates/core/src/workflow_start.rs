@@ -323,8 +323,10 @@ impl Engine {
             selection_payload,
             inherited.as_ref(),
         )?;
+        let selected =
+            crate::standards::work_selection_state(&catalog, &configuration.data, &owner.scope)?;
         let workflow = crate::governance::reference(
-            &catalog,
+            &selected,
             &text(&configuration.data, "workflow_ref")?,
             "workflow",
             &owner.scope,
@@ -332,15 +334,25 @@ impl Engine {
         .clone();
         let bindings = serde_json::from_value(configuration.data["role_agent_bindings"].clone())
             .map_err(|e| err("invalid_params", e.to_string()))?;
-        let selected = crate::standards::selection_state(&catalog, &configuration.data);
         let mut plan =
             self.compile_configured_workflow(&selected, &workflow, &owner.scope, Some(&bindings))?;
-        plan.standard_ref = Some(text(&configuration.data, "standard_ref")?);
+        plan.standard_ref = configuration.data["standard_ref"]
+            .as_str()
+            .map(str::to_owned);
+        plan.base_workflow_ref = configuration.data["base_workflow_ref"]
+            .as_str()
+            .map(str::to_owned);
+        plan.document_override = catalog.configuration(&workflow.id).is_err();
         plan.work_configuration_ref = Some(configuration.id.clone());
         let mut inputs: BTreeMap<String, Value> =
             serde_json::from_value(c.payload.get("inputs").cloned().unwrap_or(json!({})))
                 .map_err(|e| err("invalid_params", e.to_string()))?;
         if let Some((binding, entity)) = &frozen_entity {
+            if let Some(saved) = entity["workflow_inputs"].as_object() {
+                for (name, value) in saved {
+                    inputs.entry(name.clone()).or_insert_with(|| value.clone());
+                }
+            }
             require(
                 !inputs.contains_key(&binding.input),
                 "工作流输入不可覆盖冻结的领域对象",
@@ -397,6 +409,7 @@ impl Engine {
             plan,
             role_agent_bindings: bindings,
             inputs,
+            input_origins: BTreeMap::new(),
             user_request,
             human_governance: false,
             steps,
@@ -406,12 +419,8 @@ impl Engine {
             root_instance_id: instance_id.clone(),
             cancel_requested: false,
         };
-        let frozen = crate::orchestration::freeze_plan_record(
-            &mut catalog,
-            &mut instance,
-            &owner.scope,
-            "initial",
-        )?;
+        let frozen =
+            crate::orchestration::freeze_plan_record(&mut instance, &owner.scope, "initial")?;
         register_template_members(&mut catalog, template_catalog_generation(&before.state));
         let candidate =
             ConfigurationCatalogSnapshot::new(catalog, before.revision, before.repository_ready)?;

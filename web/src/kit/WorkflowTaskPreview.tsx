@@ -2,8 +2,16 @@ import { displayText, truncateText } from "../sdk/display-text";
 import { useState } from "react";
 import { ActionButton, ActionSelect } from "../sdk/ActionFeedback";
 import { useActionFeedback } from "../sdk/action-feedback";
+import {
+  byConversationStart,
+  conversationTime,
+} from "../sdk/conversation-time";
 import { MarkdownPreview } from "./configuration-ui";
-import { materialTitle } from "./workflow-material";
+import {
+  isWorkflowInputFile,
+  materialTitle,
+  workflowInputTitle,
+} from "./workflow-material";
 import { type Request, type Row } from "../sdk/rpc-types";
 import {
   LazyDetails,
@@ -65,7 +73,10 @@ export function AgentTaskView({
         )}
       </>
     );
-  const inputSources = content.input_sources || {};
+  const inputSources = Object.entries(content.input_sources || {}).filter(
+    ([port, origin]) =>
+      isWorkflowInputFile(port, origin as Row, content.inputs?.[port]),
+  );
   const requestTitle =
     value.current_feature?.id &&
     value.current_feature.id === content.user_request?.feature_id
@@ -117,24 +128,31 @@ export function AgentTaskView({
             </>
           )}
           <h4>输入材料</h4>
-          {Object.keys(inputSources).length ? (
-            Object.entries(inputSources).map(([key, source]) => {
+          {inputSources.length ? (
+            inputSources.map(([key, source]) => {
               const origin = source as Row;
-              const name = materialTitle(
-                value.input_material_names?.[origin.source_output_id],
-                origin.binding?.source?.step,
+              const input = content.inputs?.[key];
+              const name = workflowInputTitle(
                 key,
+                value.input_material_names?.[origin.source_output_id] ||
+                  input?.name,
               );
+              const outputId =
+                origin.source_output_id || origin.binding?.material_ref;
+              const sourceOwner = origin.source_owner_id || ownerId;
               return (
                 <section key={key}>
-                  {origin.source_output_id && projectId && ownerId ? (
+                  {outputId && projectId && sourceOwner ? (
                     <p>
                       <WorkflowMaterialLink
                         direction="input"
                         name={name}
                         projectId={projectId}
-                        ownerId={ownerId}
-                        target={{ output_id: origin.source_output_id }}
+                        ownerId={sourceOwner}
+                        target={{
+                          feature_id: origin.source_owner_id,
+                          output_id: outputId,
+                        }}
                       />
                     </p>
                   ) : (
@@ -148,9 +166,7 @@ export function AgentTaskView({
                       )}
                     </p>
                   )}
-                  {!origin.source_output_id && (
-                    <ReadableValue value={content.inputs?.[key]} />
-                  )}
+                  {!outputId && <ReadableValue value={content.inputs?.[key]} />}
                   <LazyDetails summary="该输入的来源依据">
                     <ReadableValue value={origin} />
                   </LazyDetails>
@@ -388,9 +404,10 @@ export function ExecutionTaskDetails({
           }}
         >
           <option value="">选择轮次</option>
-          {turns.map((t) => (
+          {[...turns].sort(byConversationStart).map((t) => (
             <option key={t.id} value={t.id}>
-              {displayText(t.id)} · {displayText(t.status)}
+              {displayText(t.id)} · {displayText(t.status)} ·{" "}
+              {conversationTime(t)}
             </option>
           ))}
         </ActionSelect>

@@ -1,4 +1,10 @@
-import { type Request, Row, displayText } from "@devdesk/web-sdk";
+import {
+  type Request,
+  Row,
+  byConversationStart,
+  conversationTime,
+  displayText,
+} from "@devdesk/web-sdk";
 
 import { AgentTaskView } from "@devdesk/web-kit";
 import {
@@ -9,11 +15,7 @@ import {
 } from "@devdesk/web-kit";
 import { useReading, navigateReading, executionUrl } from "@devdesk/web-kit";
 import { useEffect, useRef, useState } from "react";
-import {
-  byStartTime,
-  contextEntries,
-  readingTime,
-} from "./workflow-record-data";
+import { contextEntries } from "./workflow-record-data";
 
 function ManualContext({
   context,
@@ -168,12 +170,12 @@ export function WorkflowFrozenInputs({
         )
         .map((entry) => [entry.turn_id, entry] as const),
     ).values(),
-  ].sort(byStartTime);
+  ].sort(byConversationStart);
   const entry = anchored
     ? rounds.find(matches)
     : rounds.find((item) => item.turn_id === record.turn_id) ||
       rounds.find((item) => !item.historical) ||
-      rounds.at(-1);
+      rounds[0];
   const task = useReading(
     request,
     "query.execution_task",
@@ -235,8 +237,8 @@ export function WorkflowFrozenInputs({
                 {!entry && <option value="">选择会话轮次</option>}
                 {rounds.map((round) => (
                   <option key={round.turn_id} value={round.turn_id}>
-                    {round.started ? readingTime(round.started) + " · " : ""}
-                    轮次 {displayText(round.turn_id)}
+                    轮次 {displayText(round.turn_id)} ·{" "}
+                    {conversationTime(round)}
                   </option>
                 ))}
               </select>

@@ -11,7 +11,7 @@ use crate::{
     workflow_start::queued_execution,
     *,
 };
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 impl WorkflowCommit<'_> {
     pub fn dispatch_native_children(
         &mut self,
@@ -72,6 +72,27 @@ impl WorkflowCommit<'_> {
         )?;
         require(group.value.is_none(), "原执行已展开子流程")?;
         self.witness([version(&group)])?;
+        let input_origins: BTreeMap<_, _> = step
+            .inputs
+            .iter()
+            .filter_map(|(name, binding)| {
+                let InputBinding::Source { source } = binding else {
+                    return None;
+                };
+                // The foreach member replaces this port, so it cannot inherit
+                // provenance from the invocation binding.
+                if foreach
+                    .as_ref()
+                    .is_some_and(|collection| collection.item_input == *name)
+                    || execution.inputs.get(name) != facts.value(source)
+                {
+                    return None;
+                }
+                instance
+                    .input_origin(source)
+                    .map(|origin| (name.clone(), origin))
+            })
+            .collect();
         let mut records = vec![];
         let mut children = vec![];
         let mut count = existing;
@@ -129,36 +150,48 @@ impl WorkflowCommit<'_> {
                 let selection = if let Some(selection) = inherited {
                     selection
                 } else {
+                    let parent_selection = instance
+                        .plan
+                        .work_configuration_ref
+                        .as_deref()
+                        .and_then(|id| catalog.configuration(id).ok())
+                        .cloned();
                     crate::standards::select_work_configuration_for(
                         &mut catalog,
                         &work,
                         &scope,
                         &json!({"standard_ref":instance.plan.standard_ref,"workflow_ref":child.id,"role_agent_bindings":instance.role_agent_bindings,"harness_permission_ref":instance.plan.harness_permission_ref}),
-                        None,
+                        parent_selection.as_ref(),
                     )?
                 };
+                let selected =
+                    crate::standards::work_selection_state(&catalog, &selection.data, &scope)?;
                 effective = crate::governance::reference(
-                    &catalog,
+                    &selected,
                     &text(&selection.data, "workflow_ref")?,
                     "workflow",
                     &scope,
                 )?
                 .clone();
-                standard_entry(
-                    &catalog,
-                    &text(&selection.data, "standard_ref")?,
-                    &effective.id,
-                    &scope,
-                )?;
+                if let Some(standard) = selection.data["standard_ref"].as_str() {
+                    let base = selection.data["base_workflow_ref"]
+                        .as_str()
+                        .unwrap_or(&effective.id);
+                    standard_entry(&catalog, standard, base, &scope)?;
+                }
                 bindings = serde_json::from_value(selection.data["role_agent_bindings"].clone())
                     .map_err(|e| err("invalid_configuration", e.to_string()))?;
                 plan = self.engine.compile_configured_workflow(
-                    &crate::standards::selection_state(&catalog, &selection.data),
+                    &selected,
                     &effective,
                     &scope,
                     Some(&bindings),
                 )?;
-                plan.standard_ref = Some(text(&selection.data, "standard_ref")?);
+                plan.standard_ref = selection.data["standard_ref"].as_str().map(str::to_owned);
+                plan.base_workflow_ref = selection.data["base_workflow_ref"]
+                    .as_str()
+                    .map(str::to_owned);
+                plan.document_override = catalog.configuration(&effective.id).is_err();
                 plan.work_configuration_ref = Some(selection.id);
                 document = plan.document.clone();
                 crate::standards::check_invocation_contract(&source, &document)?;
@@ -222,7 +255,6 @@ impl WorkflowCommit<'_> {
                 })
                 .collect::<Result<Vec<_>>>()?;
             plan.workflow_revision_id = effective.id.clone();
-            plan.base_workflow_ref = Some(effective.id.clone());
             plan.document = document;
             let mut runtime = ConfiguredWorkflowInstance {
                 active_plan_revision_id: String::new(),
@@ -234,6 +266,7 @@ impl WorkflowCommit<'_> {
                 plan,
                 role_agent_bindings: bindings,
                 inputs,
+                input_origins: input_origins.clone(),
                 user_request: instance.user_request.clone(),
                 human_governance: instance.human_governance,
                 steps,
@@ -243,12 +276,7 @@ impl WorkflowCommit<'_> {
                 root_instance_id: instance.root_instance_id.clone(),
                 cancel_requested: false,
             };
-            let frozen = crate::orchestration::freeze_plan_record(
-                &mut catalog,
-                &mut runtime,
-                &scope,
-                "child",
-            )?;
+            let frozen = crate::orchestration::freeze_plan_record(&mut runtime, &scope, "child")?;
             records.push(frozen);
             let mut invocation = record(
                 "workflow_invocation",

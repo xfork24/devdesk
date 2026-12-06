@@ -546,7 +546,10 @@ impl Engine {
             None,
             json!({"phase":phase,"original_execution_id":resources.execution.id,
                 "source_turn_id":resources.execution.turn_id,"execution_id":next.id,
-                "source_failure":resources.execution.failure.as_ref().map(|failure| json!({"code":failure.code,"source_ref":failure.source_ref})),
+                "source_failure":resources.execution.failure.as_ref().map(|failure| json!({
+                    "code":failure.code,"source_ref":failure.source_ref,
+                    "message":failure.message.chars().take(2048).collect::<String>(),
+                })),
                 "session_id":if same_execution {next.session_id.clone()} else {None},
                 "client_message_id":format!("{}:{}",next.id,next.sequence),
                 "action":action,"action_digest":digest,"charge_turn":same_execution}),

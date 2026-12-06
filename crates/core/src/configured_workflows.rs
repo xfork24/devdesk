@@ -14,6 +14,8 @@ pub struct ConfiguredWorkflowPlan {
     pub harness_permission_ref: Option<Id>,
     #[serde(default)]
     pub base_workflow_ref: Option<Id>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub document_override: bool,
     pub document: WorkflowDefinition,
     pub roles: BTreeMap<Id, Value>,
     pub definitions: BTreeMap<Id, ConfigurationRecord>,
@@ -78,16 +80,20 @@ impl Engine {
     }
     pub fn project_configuration_status(&self) -> Result<Value> {
         let state = self.store.configuration_snapshot()?.state.as_ref().clone();
-        let configuration = state
-            .governance
-            .iter()
-            .filter(|r| r.r#type == "project_configuration")
-            .max_by_key(|r| r.version);
+        let project = self
+            .store
+            .project_id()
+            .ok_or_else(|| err("project_required", "配置检查需要明确项目"))?;
         let result = (|| {
-            let configuration = configuration
+            let configuration = crate::standards::project_configuration(&state, &project)
                 .ok_or_else(|| err("configuration_required", "请选择 Workflow 并配置角色 Agent"))?;
-            let workflow = reference(
+            let selected = crate::standards::work_selection_state(
                 &state,
+                &configuration.data,
+                &configuration.scope,
+            )?;
+            let workflow = reference(
+                &selected,
                 configuration.data["workflow_ref"].as_str().unwrap_or(""),
                 "workflow",
                 &configuration.scope,
@@ -96,13 +102,16 @@ impl Engine {
                 serde_json::from_value(configuration.data["role_agent_bindings"].clone())
                     .map_err(|e| err("invalid_configuration", e.to_string()))?;
             let plan = self.compile_configured_workflow(
-                &state,
+                &selected,
                 workflow,
                 &configuration.scope,
                 Some(&bindings),
             )?;
             if let Some(id) = configuration.data["standard_ref"].as_str() {
-                standard_entry(&state, id, &plan.workflow_revision_id, &configuration.scope)?;
+                let entry = configuration.data["base_workflow_ref"]
+                    .as_str()
+                    .unwrap_or(&plan.workflow_revision_id);
+                standard_entry(&state, id, entry, &configuration.scope)?;
             }
             Ok::<_, Error>(())
         })();
@@ -257,7 +266,12 @@ impl Engine {
                             "项目入口由 Standard 指定，不能独立选择其他 Workflow",
                         )?;
                     }
-                    state.configuration(&standard.entry)?.clone()
+                    standard
+                        .sources
+                        .iter()
+                        .find(|source| source.id == standard.entry)
+                        .cloned()
+                        .map_or_else(|| state.configuration(&standard.entry).cloned(), Ok)?
                 } else {
                     require(
                         p.get("standard_overrides")
@@ -269,14 +283,12 @@ impl Engine {
                 let bindings: BTreeMap<Id, Id> =
                     serde_json::from_value(p["role_agent_bindings"].clone())
                         .map_err(|e| err("invalid_params", e.to_string()))?;
-                let old = state
-                    .governance
-                    .iter()
-                    .filter(|r| {
-                        r.r#type == "project_configuration" && r.definition_id == project.id
-                    })
-                    .max_by_key(|r| r.version)
-                    .cloned();
+                let old = crate::standards::project_configuration(state, &project.id).cloned();
+                if let Some(expected) = p["source_configuration_id"].as_str()
+                    && old.as_ref().map(|row| row.id.as_str()) != Some(expected)
+                {
+                    return Err(err("revision_conflict", "项目配置已更新，请刷新后保存"));
+                }
                 let legacy_role = p.get("orchestrator_role_ref").map_or_else(
                     || {
                         old.as_ref()
@@ -317,17 +329,13 @@ impl Engine {
                     reference(state, id, "sandbox", &scope)?;
                 }
                 // Validate this selection before committing it; the compiler uses the same context at execution.
-                let mut selected_state = state.clone();
-                selected_state.governance.push(record(
-                    "project_configuration",
-                    project.id.clone(),
-                    scope.clone(),
-                    project.title.clone(),
-                    u64::MAX,
-                    None,
-                    json!({"harness_permission_ref":p["harness_permission_ref"],"sandbox_ref":p["sandbox_ref"],"sandbox_permission_ref":p["sandbox_permission_ref"]}),
-                    true,
-                ));
+                let selected_state = crate::standards::selection_state(
+                    state,
+                    &json!({
+                        "harness_permission_ref":p["harness_permission_ref"],"sandbox_ref":p["sandbox_ref"],"sandbox_permission_ref":p["sandbox_permission_ref"],
+                        "workflow_sources":project_standard.as_ref().map(|resolved| &resolved.sources)
+                    }),
+                );
                 let workflows = project_standard
                     .as_ref()
                     .map_or(std::slice::from_ref(&workflow.id), |standard| {
@@ -338,7 +346,7 @@ impl Engine {
                     for workflow_ref in workflows {
                         let role = crate::configuration::workflow_orchestration_role(
                             state,
-                            state.configuration(workflow_ref)?,
+                            selected_state.configuration(workflow_ref)?,
                             legacy_role,
                         )?;
                         if !validated.insert(&role.id) {
@@ -379,17 +387,9 @@ impl Engine {
                     &scope,
                     Some(&bindings),
                 )?;
-                let standard_ref = if let Some(standard) = &project_standard {
-                    standard.standard.id.clone()
-                } else {
-                    crate::standards::capture_standard(
-                        state,
-                        vec![workflow.id.clone()],
-                        &scope,
-                        "规范快照",
-                    )?
-                    .id
-                };
+                let standard_ref = project_standard
+                    .as_ref()
+                    .map(|standard| &standard.standard.id);
                 let test_configuration = match p.get("test_configuration").filter(|v| !v.is_null())
                 {
                     Some(value) => value.clone(),
@@ -407,6 +407,11 @@ impl Engine {
                     old.as_ref().map_or(1, |r| r.version + 1),
                     old.as_ref().map(|r| r.id.clone()),
                     json!({"test_configuration":test_configuration,"orchestration":orchestration,"schema_version":4,"workflow_ref":workflow.id,"role_agent_bindings":bindings,"standard_ref":standard_ref,
+                    "base_workflow_ref":project_standard.as_ref().map(|standard| &standard.base_entry),
+                    "standard_provenance":project_standard.as_ref().map(|standard|json!({
+                        "base_standard_ref":standard.standard.id,"overrides":standard.provenance["overrides"],
+                        "source_rewrites":standard.rewrites,"snapshot_digest":standard.provenance["snapshot_digest"]
+                    })),
                     "orchestrator_role_ref":legacy_role,"harness_permission_ref":p["harness_permission_ref"],"sandbox_ref":permission_selection(&selected_state)?.sandbox_ref,"sandbox_permission_ref":p["sandbox_permission_ref"]}),
                     true,
                 );
@@ -758,6 +763,7 @@ impl Engine {
                     plan,
                     role_agent_bindings: BTreeMap::new(),
                     inputs: BTreeMap::new(),
+                    input_origins: BTreeMap::new(),
                     steps: vec![execution.clone()],
                     status: StepExecutionStatus::Queued,
                     paused: false,
@@ -1237,6 +1243,7 @@ pub fn compile_workflow_sources(
     document.assign_node_ids(&workflow.id);
     let mut plan = ConfiguredWorkflowPlan {
         workflow_revision_id: workflow.id.clone(),
+        document_override: false,
         standard_ref: None,
         work_configuration_ref: None,
         harness_permission_ref: selected_harness_profile(state).map(|r| r.id.clone()),

@@ -6,7 +6,10 @@ import { useActionFeedback } from "../sdk/action-feedback";
 import { type Request, type Row } from "../sdk/rpc-types";
 import { ReadState } from "./reading";
 import { useReading } from "./reading-state";
-import { workflowReceiptSummary } from "./workflow-material";
+import {
+  isWorkflowInputFile,
+  workflowReceiptSummary,
+} from "./workflow-material";
 import { useRuntimeRefresh } from "./useRuntimeRefresh";
 import { WorkflowStepInput } from "./WorkflowStepInput";
 import { failureCodeLabel } from "./failure-labels";
@@ -55,6 +58,11 @@ const waitingStatuses = [
   "waiting_confirmation",
   "awaiting_acceptance",
 ];
+const qualificationStatuses = [
+  ...waitingStatuses,
+  "failed",
+  "needs_reconciliation",
+];
 // Collapsed stage rows still report where the work currently stands.
 function stageStatus(executions: Row[]): { key: string; label: string } {
   const statuses = executions.map((row: Row) => row.execution.status);
@@ -94,20 +102,99 @@ function StepReferences({
       execution_id: source.execution_id,
       view: "material_references",
     },
-    source.status !== "queued",
+    source.status !== "queued" || Boolean(source.retry_of),
   );
+  const frozen = useReading(
+    request,
+    "query.execution_task",
+    { project_id: projectId, turn_id: source.turn_id },
+    Boolean(source.turn_id),
+  );
+  const task = frozen.value?.task?.task || frozen.value?.task;
+  const inputs = new Map<string, Row>(
+    (materials.value?.record?.input_materials || [])
+      .filter(
+        (material: Row) =>
+          !task?.inputs || Object.hasOwn(task.inputs, material.port),
+      )
+      .map((material: Row) => [material.port, material]),
+  );
+  for (const [port, value] of Object.entries(task?.inputs || {})) {
+    const origin = task.input_sources?.[port];
+    const material = inputs.get(port);
+    const id =
+      origin?.source_output_id || origin?.binding?.material_ref || material?.id;
+    if (!id && !isWorkflowInputFile(port, origin, value)) continue;
+    inputs.set(port, {
+      port,
+      id,
+      name:
+        material?.name ||
+        frozen.value?.input_material_names?.[id] ||
+        (value as Row | undefined)?.name,
+      owner_id: origin?.source_owner_id,
+    });
+  }
   return (
     <>
       <WorkflowReferences
         source={{
           ...source,
-          input_materials: materials.value?.record?.input_materials,
+          input_materials: [...inputs.values()],
+          retry_drafts:
+            task?.runtime_context?.retry_drafts ??
+            materials.value?.record?.retry_drafts,
         }}
         {...{ projectId, ownerId }}
         current="overview"
       />
       {materials.error && <ReadState {...materials} />}
+      {frozen.error && <ReadState {...frozen} />}
     </>
+  );
+}
+
+function StepActions({
+  execution,
+  ownerId,
+  onDiscussion,
+  onRework,
+  reworkUnavailable,
+}: {
+  execution: Row;
+  ownerId: string;
+  onDiscussion: Props["onDiscussion"];
+  onRework?: () => void;
+  reworkUnavailable?: string;
+}) {
+  const discussionUnavailable = !execution.session_id
+    ? "此执行没有关联的 Agent 会话。"
+    : !onDiscussion
+      ? "当前页面无法打开 Agent 讨论。"
+      : undefined;
+  return (
+    <div className="actions workflow-step-actions">
+      <ActionButton
+        type="button"
+        disabled={Boolean(discussionUnavailable)}
+        title={discussionUnavailable}
+        aria-description={discussionUnavailable}
+        onClick={() =>
+          onDiscussion?.(execution.session_id, ownerId, execution.turn_id)
+        }
+      >
+        打开Agent讨论
+      </ActionButton>
+      <ActionButton
+        type="button"
+        disabled={Boolean(reworkUnavailable) || !onRework}
+        title={reworkUnavailable}
+        aria-description={reworkUnavailable}
+        onClick={onRework}
+      >
+        从此步骤返工
+      </ActionButton>
+    </div>
   );
 }
 
@@ -176,18 +263,13 @@ export function WorkflowInstanceView({
         { fresh },
       );
       const completionStatus = { ...result.completion_status };
+      const qualifiedSteps = new Set<string>();
       await Promise.all(
         (result.runtime?.steps || [])
           .filter(
             (step: Row) =>
               opened.current["step:" + step.id] &&
-              [
-                "waiting_confirmation",
-                "awaiting_acceptance",
-                "waiting_input",
-                "failed",
-                "needs_reconciliation",
-              ].includes(step.status),
+              qualificationStatuses.includes(step.status),
           )
           .map(async (step: Row) => {
             const qualified = await request("query.workflow_instance", {
@@ -196,8 +278,10 @@ export function WorkflowInstanceView({
               execution_id: step.id,
               view: "qualification",
             });
-            if (qualified.completion_status?.[step.id])
+            if (qualified.completion_status?.[step.id]) {
               completionStatus[step.id] = qualified.completion_status[step.id];
+              qualifiedSteps.add(step.id);
+            }
           }),
       );
       if (epoch.current === current) {
@@ -209,6 +293,7 @@ export function WorkflowInstanceView({
         setData({
           ...result,
           completion_status: completionStatus,
+          qualifiedSteps,
           _projectId: projectId,
         });
       }
@@ -573,6 +658,12 @@ export function WorkflowInstanceView({
             ownerId={ownerId || runtime.owner_id}
             current="overview"
           />
+          <StepActions
+            execution={historical.value.record}
+            ownerId={runtime.owner_id}
+            onDiscussion={onDiscussion}
+            reworkUnavailable="请从当前计划中的步骤发起返工。"
+          />
         </article>
       )}
       {(plan?.stages || []).map((stage: Row) => {
@@ -663,6 +754,27 @@ export function WorkflowInstanceView({
                     (definition.confirmation !== "human" || !!confirmation);
                   const stepKey = `step:${execution.id}`;
                   const stepOpen = !!open[stepKey];
+                  const reworkUnavailable = busy
+                    ? "正在提交工作流操作。"
+                    : ![
+                          "completed",
+                          "failed",
+                          "cancelled",
+                          "waiting_confirmation",
+                          "awaiting_acceptance",
+                        ].includes(execution.status)
+                      ? `步骤当前为「${stateLabels[execution.status] || execution.status}」，暂时无法返工。`
+                      : recovery &&
+                          !["exhausted", "external_blocked"].includes(
+                            recovery.status,
+                          )
+                        ? "该步骤仍在恢复流程中。"
+                        : qualificationStatuses.includes(execution.status) &&
+                            !activeData.qualifiedSteps.has(execution.id)
+                          ? stepOpen
+                            ? "正在核对该步骤的返工条件。"
+                            : "展开步骤后核对返工条件。"
+                          : undefined;
                   const children = (activeData?.children || []).filter(
                     (child: Row) =>
                       child.data.parent_execution_id === execution.id,
@@ -817,6 +929,22 @@ export function WorkflowInstanceView({
                           )}
                         </p>
                       )}
+                      <StepActions
+                        execution={execution}
+                        ownerId={runtime.owner_id}
+                        onDiscussion={onDiscussion}
+                        reworkUnavailable={reworkUnavailable}
+                        onRework={() =>
+                          void act(
+                            "workflow.step.rework",
+                            {
+                              execution_id: execution.id,
+                              reason: "用户从此步骤发起返工",
+                            },
+                            execution,
+                          )
+                        }
+                      />
                       {stepOpen ? (
                         <div className="workflow-step-body">
                           {definition.confirmation === "human" &&
@@ -862,20 +990,6 @@ export function WorkflowInstanceView({
                                 执行步骤
                               </ActionButton>
                             )}
-                            {execution.session_id && onDiscussion ? (
-                              <ActionButton
-                                type="button"
-                                onClick={() =>
-                                  onDiscussion(
-                                    execution.session_id,
-                                    runtime.owner_id,
-                                    execution.turn_id,
-                                  )
-                                }
-                              >
-                                打开Agent讨论
-                              </ActionButton>
-                            ) : null}
                             {["failed", "cancelled"].includes(
                               execution.status,
                             ) &&
@@ -896,33 +1010,6 @@ export function WorkflowInstanceView({
                                 }
                               >
                                 重试此步骤
-                              </ActionButton>
-                            ) : null}
-                            {[
-                              "completed",
-                              "failed",
-                              "cancelled",
-                              "waiting_confirmation",
-                              "awaiting_acceptance",
-                            ].includes(execution.status) &&
-                            (!recovery ||
-                              recovery.status === "exhausted" ||
-                              recovery.status === "external_blocked") ? (
-                              <ActionButton
-                                type="button"
-                                disabled={busy}
-                                onClick={() =>
-                                  void act(
-                                    "workflow.step.rework",
-                                    {
-                                      execution_id: execution.id,
-                                      reason: "用户从此步骤发起返工",
-                                    },
-                                    execution,
-                                  )
-                                }
-                              >
-                                从此步骤返工
                               </ActionButton>
                             ) : null}
                             {(reconciling ||

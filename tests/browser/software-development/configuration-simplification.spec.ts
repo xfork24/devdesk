@@ -576,20 +576,41 @@ test("流式与历史回复易读，工具摘要保留参数、结果和原始�
     content: "后一轮状态",
   };
   const allEvents = [
-    userEvent,
-    ...events,
-    ...toolEvents,
-    ...layoutEvents,
+    ...[
+      userEvent,
+      ...events,
+      ...toolEvents,
+      ...layoutEvents,
+      {
+        id: "working",
+        sequence: 4,
+        kind: "status",
+        mode: "full",
+        turn_id: "turn",
+        content: "running",
+      },
+      otherTurnStatus,
+    ].map((event) => ({ ...event, sequence: event.sequence * 2 })),
     {
-      id: "working",
-      sequence: 4,
-      kind: "status",
+      id: "tool-only-assistant",
+      sequence: 3,
+      kind: "assistant",
       mode: "full",
       turn_id: "turn",
-      content: "running",
+      content: "",
     },
-    otherTurnStatus,
+    {
+      id: "whitespace-assistant",
+      sequence: 9,
+      kind: "assistant",
+      mode: "full",
+      turn_id: "turn",
+      content: " \n ",
+    },
   ];
+  const recordedEvent = (id: string) =>
+    allEvents.find((event) => event.id === id);
+  let questionAnswer: any;
   await context.route("**/rpc", async (route) => {
     const call = route.request().postDataJSON();
     let result;
@@ -599,7 +620,7 @@ test("流式与历史回复易读，工具摘要保留参数、结果和原始�
     else if (call.method === "query.session")
       result = call.params.event_id
         ? {
-            event: allEvents.find((event) => event.id === call.params.event_id),
+            event: recordedEvent(call.params.event_id),
           }
         : call.params.diagnostic_turn_id
           ? {
@@ -609,6 +630,7 @@ test("流式与历史回复易读，工具摘要保留参数、结果和原始�
             }
           : {
               session,
+              agent_name: "需求分析 Agent",
               current_runtime_binding: session.runtime_binding,
               events: call.params.cursor ? [] : allEvents,
               next_cursor: allEvents.length,
@@ -617,10 +639,30 @@ test("流式与历史回复易读，工具摘要保留参数、结果和原始�
                 { id: "other-turn", status: "completed", revision: 1 },
               ],
               executions: [],
-              interactions: [],
+              interactions: questionAnswer
+                ? []
+                : [
+                    {
+                      id: "agent-question",
+                      revision: 5,
+                      turn_id: "turn",
+                      kind: "agent_question",
+                      status: "pending",
+                      questions: [
+                        {
+                          id: "output-format",
+                          question: "使用哪种输出格式？",
+                          options: ["摘要", "完整内容"],
+                        },
+                      ],
+                    },
+                  ],
               proposals: [],
             };
-    else return route.fallback();
+    else if (call.method === "interaction.answer") {
+      questionAnswer = call.params;
+      result = { answered: true };
+    } else return route.fallback();
     await route.fulfill({ json: { jsonrpc: "2.0", id: call.id, result } });
   });
   await page.getByRole("button", { name: "角色讨论", exact: true }).click();
@@ -632,6 +674,29 @@ test("流式与历史回复易读，工具摘要保留参数、结果和原始�
     .getByRole("button", { name: "开始 / 续用讨论", exact: true })
     .click();
   await expect(page.getByText("最终完整回答", { exact: true })).toHaveCount(1);
+  const question = page.getByRole("group", { name: "使用哪种输出格式？" });
+  await question.getByRole("radio", { name: "摘要" }).check();
+  await question
+    .getByRole("textbox", { name: "补充说明（可选）" })
+    .fill("只列关键点");
+  await page.getByRole("button", { name: "提交回答", exact: true }).click();
+  await expect
+    .poll(() => questionAnswer)
+    .toMatchObject({
+      target: "agent-question",
+      expected_revision: 5,
+      payload: {
+        session_id: session.id,
+        turn_id: "turn",
+        answer: {
+          kind: "user_questions",
+          cancelled: false,
+          answers: [
+            { id: "output-format", selected: ["摘要"], custom: "只列关键点" },
+          ],
+        },
+      },
+    });
   await expect(page.getByText(/合并展示|writer_revoked|运行状态/)).toHaveCount(
     0,
   );
@@ -642,7 +707,7 @@ test("流式与历史回复易读，工具摘要保留参数、结果和原始�
   );
   await expect(log).toContainText('通过 "示例引号" 看清结论。');
   const fenced = log
-    .getByRole("article", { name: "Agent", exact: true })
+    .getByRole("article", { name: "需求分析 Agent → 用户", exact: true })
     .filter({ has: page.getByText("结论", { exact: true }) });
   await expect(fenced).toContainText("先核对记录。");
   await expect(fenced).toContainText("以上是本轮结果。");
@@ -652,25 +717,28 @@ test("流式与历史回复易读，工具摘要保留参数、结果和原始�
       ":scope > details > summary, :scope > article > .conversation-message-heading > strong",
     ),
   ).toHaveText([
-    "用户",
-    "工具调用 / 响应 · 1 条",
+    "用户 → 需求分析 Agent",
+    "搜索网页",
     "状态提示 · 1 条",
-    "工具调用 / 响应 · 1 条",
-    "Agent",
-    "工具调用 / 响应 · 2 条",
-    "工具调用 / 响应 · 4 条",
-    "Agent",
-    "Agent",
-    "Agent",
-    "Agent",
-    "Agent",
-    "Agent",
-    "Agent",
+    "运行命令",
+    "需求分析 Agent → 用户",
+    "读取文件",
+    "工具活动、搜索网页、运行命令等",
+    "需求分析 Agent → 用户",
+    "需求分析 Agent → 用户",
+    "需求分析 Agent → 用户",
+    "需求分析 Agent → 用户",
+    "需求分析 Agent → 用户",
+    "需求分析 Agent → 用户",
+    "需求分析 Agent → 用户",
     "状态提示 · 2 条",
     "状态提示 · 1 条",
   ]);
   const activity = log.locator(":scope > .conversation-turn-activity");
-  const userMessage = log.getByRole("article", { name: "用户", exact: true });
+  const userMessage = log.getByRole("article", {
+    name: "用户 → 需求分析 Agent",
+    exact: true,
+  });
   const agentMessages = log.locator(":scope > article.assistant");
   const userBounds = (await userMessage.boundingBox())!;
   const agentBounds = (await agentMessages.first().boundingBox())!;
@@ -856,7 +924,7 @@ test("流式与历史回复易读，工具摘要保留参数、结果和原始�
   await userRawLink.click();
   const rawUser = await userOpened;
   await expect(rawUser.getByLabel("完整原始 JSON")).toHaveText(
-    JSON.stringify({ event: userEvent }, null, 2),
+    JSON.stringify({ event: recordedEvent(userEvent.id) }, null, 2),
   );
   await rawUser.close();
   const statusOpened = page.waitForEvent("popup");
@@ -867,7 +935,7 @@ test("流式与历史回复易读，工具摘要保留参数、结果和原始�
     .click();
   const rawStatus = await statusOpened;
   await expect(rawStatus.getByLabel("完整原始 JSON")).toHaveText(
-    JSON.stringify({ event: events[3] }, null, 2),
+    JSON.stringify({ event: recordedEvent(events[3].id) }, null, 2),
   );
   await rawStatus.close();
   const displayedTools = toolEvents.filter(
@@ -888,7 +956,11 @@ test("流式与历史回复易读，工具摘要保留参数、结果和原始�
     await expect(
       raw.getByRole("heading", { name: "原始事件", exact: true }),
     ).toBeVisible();
-    const expected = JSON.stringify({ event }, null, 2);
+    const expected = JSON.stringify(
+      { event: recordedEvent(event.id) },
+      null,
+      2,
+    );
     await expect(raw.getByLabel("完整原始 JSON")).toHaveText(expected);
     await raw.reload();
     await expect(raw.getByLabel("完整原始 JSON")).toHaveText(expected);
@@ -918,7 +990,9 @@ test("流式与历史回复易读，工具摘要保留参数、结果和原始�
   await expect(
     raw.getByRole("heading", { name: "原始事件", exact: true }),
   ).toBeVisible();
-  await expect(raw.locator("pre")).toContainText("writer_revoked");
+  await expect(raw).toHaveURL(/event_id=full$/);
+  await expect(raw.locator("pre")).toContainText("最终完整回答");
+  await expect(raw.locator("pre")).not.toContainText("writer_revoked");
   await expect(raw.locator("pre")).not.toContainText("delta-1");
   await raw.reload();
   await expect(raw.locator("pre")).toContainText("最终完整回答");

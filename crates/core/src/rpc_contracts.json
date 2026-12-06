@@ -974,6 +974,15 @@
       ]
     },
     {
+      "method": "orchestration.input.attribute",
+      "access": "mutation",
+      "scope": "explicit",
+      "precondition": "resource_read_set",
+      "sites": [
+        "crates/core/src/controller_lifecycle.rs"
+      ]
+    },
+    {
       "method": "orchestration.open",
       "access": "mutation",
       "scope": "explicit",

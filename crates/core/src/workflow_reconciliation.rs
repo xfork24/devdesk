@@ -15,17 +15,22 @@ use crate::{
     *,
 };
 
-fn proved_unapplied_delivery(action: &PlatformAction, error: &Error) -> bool {
-    matches!(action, PlatformAction::Delivery(action) if matches!(
+fn proved_unapplied_platform_action(action: &PlatformAction, error: &Error) -> bool {
+    let delivery = matches!(action, PlatformAction::Delivery(action) if matches!(
         (action.as_ref(), error.code.as_str()),
         (DeliveryAction::Merge { .. }, "stale_target")
             | (DeliveryAction::Open { .. }, "obsolete_protection_preflight" | DELIVERY_PARENT_REF_NOT_APPLIED)
             | (DeliveryAction::OpenSource { projection: None, .. }, DELIVERY_PARENT_REF_NOT_APPLIED)
             | (DeliveryAction::OpenSource { projection: Some(_), .. }, PROJECTION_PREFLIGHT_NOT_APPLIED | PROJECTION_REF_NOT_APPLIED)
-    )) && error.execution_failure.as_ref().is_some_and(|failure| {
-        failure.kind == ExecutionFailureKind::Technical
-            && failure.effect == ExecutionFailureEffect::NotApplied
-    })
+    ));
+    let checkpoint = matches!(action, PlatformAction::Snapshot { operation, .. }
+        if matches!(&operation.action, RepositoryAction::Checkpoint { .. })
+            && error.code == "checkpoint_not_applied");
+    (delivery || checkpoint)
+        && error.execution_failure.as_ref().is_some_and(|failure| {
+            failure.kind == ExecutionFailureKind::Technical
+                && failure.effect == ExecutionFailureEffect::NotApplied
+        })
 }
 
 fn agent_has_only_read_only_platform_tools(binding: &RuntimeBinding) -> bool {
@@ -1286,7 +1291,7 @@ impl Engine {
                 self.inspect_platform_reconciliation(&effect, &plan.action)
             })();
             return match inspected {
-                Err(error) if proved_unapplied_delivery(&plan.action, &error) => {
+                Err(error) if proved_unapplied_platform_action(&plan.action, &error) => {
                     Ok(ReconciliationFact::PlatformNotApplied {
                         source: effect.id,
                         error,
@@ -1414,9 +1419,21 @@ impl Engine {
                         && call.r#type == "platform_call"
                         && call.data["request"]["instance_id"] == resources.record.id
                         && call.data["request"]["execution_id"] == resources.execution.id
-                        && proved_unapplied_delivery(&plan.action, &error),
+                        && proved_unapplied_platform_action(&plan.action, &error),
                     "未应用观察不属于原平台请求",
                 )?;
+                if error.code == "checkpoint_not_applied"
+                    && let PlatformAction::Snapshot { operation, .. } = &plan.action
+                {
+                    require(
+                        self.git
+                            .inspect_repository_operation(operation)
+                            .is_err_and(|observed| {
+                                proved_unapplied_platform_action(&plan.action, &observed)
+                            }),
+                        "原封存的未应用证明已变化，请重新核对",
+                    )?;
+                }
                 if error.code == "obsolete_protection_preflight"
                     && let PlatformAction::Delivery(action) = &plan.action
                     && let crate::platform_delivery::DeliveryAction::Open { context, .. } =
@@ -1638,9 +1655,8 @@ impl Engine {
                 if stopped && !timed_out_with_result {
                     next.status = StepExecutionStatus::Cancelled;
                 } else {
-                    let value = crate::configured_runtime::agent_output_envelope(
-                        observation["assistant"].as_str().unwrap_or(""),
-                    )?;
+                    let assistant = observation["assistant"].as_str().unwrap_or("");
+                    let output = crate::agent_output::agent_output_envelope(assistant)?;
                     if recheck_output {
                         require(
                             observation["turn"]["session_id"] == attempt.data["session_id"]
@@ -1649,7 +1665,7 @@ impl Engine {
                                     == next.id
                                 && observation["task_source"]["data"]["source"]["instance_id"]
                                     == root.record.id
-                                && value["status"] == "completed",
+                                && output.value["status"] == "completed",
                             "重新核对需保留原会话、步骤与实际完成结论",
                         )?;
                     }
@@ -1659,12 +1675,20 @@ impl Engine {
                         &mut commit,
                         resources,
                         &mut next,
-                        &value,
+                        &output.value,
                         &WorkflowOutputProof::Agent { runtime },
                         observation["turn"]["finished"]
                             .as_u64()
                             .ok_or_else(|| err("storage", "原实际终态缺少时间"))?,
                     )?;
+                    if !output.repairs.is_empty() {
+                        commit.record_agent_output_format_repair(
+                            resources,
+                            &text(&observation["turn"], "id")?,
+                            &configuration_hash(&assistant),
+                            &output.repairs,
+                        )?;
+                    }
                     if timed_out_with_result {
                         let original_stop = stop.value.as_ref().unwrap();
                         commit.new_record(

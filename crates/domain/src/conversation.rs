@@ -173,6 +173,8 @@ pub struct InteractionQuestion {
     pub id: String,
     pub question: String,
     pub options: Vec<String>,
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub option_descriptions: std::collections::BTreeMap<String, String>,
     #[serde(default)]
     pub detail: Option<String>,
     #[serde(default)]

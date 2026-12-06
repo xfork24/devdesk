@@ -628,6 +628,12 @@ fn mainline_refresh_is_an_explicit_frozen_intent_and_accepts_only_matching_recei
     let root = tempfile::tempdir().unwrap();
     struct RefreshPort(std::sync::atomic::AtomicBool);
     impl ports::Git for RefreshPort {
+        fn observe_delivery_target(&self, context: &RepositoryContext) -> Result<Option<String>> {
+            assert_eq!(context.target.owner, context.project);
+            assert_eq!(context.target.branch, "main");
+            assert_eq!(context.workspace.repository, "fixture/test");
+            Ok(Some("2".repeat(40)))
+        }
         fn repository_operation(&self, op: &RepositoryOperation) -> Result<RepositoryReceipt> {
             let RepositoryAction::RefreshMainline { expected, .. } = &op.action else {
                 panic!("unexpected operation")
@@ -736,16 +742,13 @@ fn mainline_refresh_is_an_explicit_frozen_intent_and_accepts_only_matching_recei
         )
         .is_err()
     );
-    let op = command(
-        &e,
-        "repository.refresh",
-        Some(&pid),
-        json!({"revision":new}),
-    )
-    .unwrap()["id"]
+    let op = command(&e, "repository.refresh", Some(&pid), json!({})).unwrap()["id"]
         .as_str()
         .unwrap()
         .to_owned();
+    assert!(e.store.snapshot().unwrap().repository_operations.iter().any(|row| {
+        row.id == op && matches!(&row.action, RepositoryAction::RefreshMainline { revision, .. } if revision == &new)
+    }));
     assert_eq!(
         e.store.snapshot().unwrap().heads[0].revision,
         old,

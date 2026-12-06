@@ -36,6 +36,10 @@ sequenceDiagram
 
 经理可以用 `workflow.controller.wait` 等待有意义的变化。Host 保存的工作流事件会成为后续经理回合的输入；经理也可读取事件与状态，不需要持续轮询容器日志。
 
+经理的 `workflow.inspect` 默认读取 4 个步骤。超出回应大小时 Host 缩小该页，回执提供 `page.next_arguments` 和 `children_page.next_arguments`。同一轮次重复查询同一页且内容一致时，Host 返回原回执引用和翻页参数。大型返工工作区留在原执行事实中。等待流程事件需提供原计划 ID、本轮 `delivery_id` 和工作摘要。可省略 `waiting_for` 等待整个根流程，也可填写流程实例、步骤执行、委托回执或人工决定回执的原始 ID。无效目标回执会标出被拒绝的值并给出可重试参数。
+
+发起人工决定时，经理复用查询回执里的计划、流程和执行版本。材料引用产物的生产执行，审批证据引用本次要审批的执行。Host 返回缺失字段及确切证据引用，已有的项目归属、版本、证据和人工签署校验照常执行。
+
 ## Host 与容器怎样交换消息
 
 Docker 适配器通过 `docker start --attach --interactive` 连接容器进程。JSONL 层通过标准输入/输出交换带请求 ID 的消息，并分离协议帧与日志。它不是给每个 Agent 暴露一个任意可调用的 Host HTTP 管理接口。
@@ -54,7 +58,7 @@ Codex、DSH、Pi、OpenCode、MiniMax Code 和 ZCode 都声明根工作流编排
 
 ## PRD 怎样成为正式结果
 
-工作流 Agent 的最终回答需要符合任务指定的结果格式，简化示例如下：
+工作流 Agent 的最终回答使用单个 JSON 对象封套。`outputs` 中每个端口的值按该轮冻结的 Delivery Schema 提交，Host 在正式接纳时使用同一份 Delivery 定义。Task Plan 等结构化交付直接提交 JSON 对象或数组，PRD 等文本交付使用 JSON 字符串。已发送的历史提示词按原文读取。
 
 ```json
 {
@@ -64,11 +68,15 @@ Codex、DSH、Pi、OpenCode、MiniMax Code 和 ZCode 都声明根工作流编排
 }
 ```
 
-core 从对应 Turn 的真实结果读取唯一且完整的 JSON 封套，接受裸 JSON 或可识别的 JSON 围栏。mcode 附带的文件卡片保留在会话里。core 从封套读取工作流输出，核对输出端口及 Delivery/Spec，再准备 Artifact 和 `workflow_output` 记录。输出关联原执行、输入摘要、产物及来源。 [输出解析](../../crates/core/src/configured_runtime.rs)
+core 从对应 Turn 的真实结果读取唯一的 JSON 封套，接受裸 JSON 或可识别的 JSON 围栏。mcode 附带的文件卡片保留在会话里。core 可修正字符串之外的尾逗号，去掉完整对象之后多余的单个右花括号，或在完整的 `completed` 封套缺少唯一最外层右花括号时补齐它。每次最多修正 16 处标点。重复键、多个候选结果、截断的字段和其他语法错误返回 `output_invalid`。 [输出解析](../../crates/core/src/agent_output.rs)
+
+修复保留原 Turn 回复，按原步骤执行和轮次提交不可变的格式修复记录。工作流事件 `execution.output_format_repaired` 包含原文摘要和每处编辑在原文中以 0 为起点的 UTF-8 字节偏移。core 对解析后的值核对输出端口、Delivery/Spec 和冻结输入证据，再准备 Artifact 和 `workflow_output` 记录。输出随原执行进入其配置要求的人工确认。
 
 经理用 `workflow.outputs.read` 读取这些已保存的结果；下游步骤按配置的输入引用使用产物。大内容通过受限分块读取，通知本身不承担全文传输。
 
 如果分析师在停止前生成了文本，但 Host 尚未确认和保存完整结果，系统不能假定 PRD 已交付。此时需要按照执行状态进行核对或恢复。
+
+有明确修复动作的技术重试沿用原业务输入。Host 将原执行、失败回执及此次修复动作写入新任务的 `runtime_context.retry_instruction`，并在讨论中显示重试要求。子流程继承的冻结输入可同时指向上游产物及其原输出端口，保留实际传给 Agent 的值和证据摘要。
 
 ## 讨论、经验与结束
 

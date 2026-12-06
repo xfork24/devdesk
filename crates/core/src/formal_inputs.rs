@@ -297,13 +297,16 @@ impl Engine {
                 input = text(&c.payload, "input")?;
                 let supplied: Value = serde_json::from_str(&input)
                     .map_err(|e| err("task_contract_mismatch", e.to_string()))?;
-                let canonical: Value = serde_json::from_str(&render_source_task(
-                    &resources.instance,
-                    definition,
-                    &execution,
-                    supplied["supplemental_input"].as_str(),
-                )?)
-                .map_err(|e| err("serialization", e.to_string()))?;
+                let renderer = text(&supplied, "renderer_version")?;
+                let canonical: Value =
+                    serde_json::from_str(&crate::configured_runtime::task_input_with_renderer(
+                        &resources.instance,
+                        definition,
+                        &execution,
+                        supplied["supplemental_input"].as_str(),
+                        &renderer,
+                    )?)
+                    .map_err(|e| err("serialization", e.to_string()))?;
                 require(
                     supplied == canonical,
                     "原输入改变了冻结任务、来源或输出合同",

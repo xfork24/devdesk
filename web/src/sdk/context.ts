@@ -39,6 +39,8 @@ export type DomainContext = {
   /** Call a handler of this package. A refusal throws an RpcError with its code and data. */
   invoke: (handler: string, input: Data) => Promise<unknown>;
   events: (projectId?: string) => EventSource;
+  /** Recreate project event streams after the shell renews the Host session. */
+  streamGeneration?: number;
   navigate: (target: DomainDestination) => void;
   /** Stop the connected Host; the shell unmounts the page and offers reconnection. */
   shutdown: () => Promise<void>;

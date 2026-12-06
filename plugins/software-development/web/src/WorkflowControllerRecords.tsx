@@ -1,4 +1,4 @@
-import { type Row, displayText } from "@devdesk/web-sdk";
+import { type Row, conversationTime, displayText } from "@devdesk/web-sdk";
 import {
   DiscussionLink,
   RawJsonLink,
@@ -27,6 +27,7 @@ const triggerNames: Record<string, string> = {
   "decision.changed": "人工决定状态变更",
   "material.available": "有新材料可用",
   "execution.output_repair_available": "步骤可修复输出",
+  "execution.output_format_repaired": "Agent 输出格式已修复",
   "execution.reconciled": "收到执行核对结果",
   "segment.changed": "流程调度状态变更",
   "workflow.changed": "流程状态变更",
@@ -177,11 +178,9 @@ export function WorkflowControllerDirectory({
               onClick={() => onSelect(row)}
             >
               {displayText(triggerTitle(row.trigger))}
-              <small>
-                {readingTime(row.started)} ·{" "}
-                {displayText(statusLabel(row.status))}
-              </small>
+              <small>{displayText(statusLabel(row.status))}</small>
               {outcome && <small>{displayText(outcome)}</small>}
+              <small>{conversationTime(row)}</small>
             </button>
           );
         })}

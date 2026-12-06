@@ -284,42 +284,74 @@ impl WorkflowCommit<'_> {
         step: &StepDefinition,
         execution: &StepExecution,
     ) -> Result<()> {
+        self.check_writer_workspace(resources, step, execution, None)
+    }
+
+    /// The caller has verified the platform's immutable snapshot and protected head.
+    pub(crate) fn require_sealed_rework_workspace(
+        &mut self,
+        resources: &WorkflowResources,
+        step: &StepDefinition,
+        workspace: &Value,
+    ) -> Result<()> {
+        self.check_writer_workspace(resources, step, &resources.execution, Some(workspace))
+    }
+
+    fn check_writer_workspace(
+        &mut self,
+        resources: &WorkflowResources,
+        step: &StepDefinition,
+        execution: &StepExecution,
+        sealed_rework_workspace: Option<&Value>,
+    ) -> Result<()> {
         if step.access.writable_paths.is_empty()
             || !matches!(step.executor, StepExecutor::Agent { .. })
         {
             return Ok(());
         }
-        let (view, _, reads) =
-            self.engine
-                .formal_workspace(&resources.instance, execution, step)?;
+        let rework = sealed_rework_workspace
+            .zip(step.access.workspace_input.as_ref())
+            .map(|(workspace, name)| {
+                let mut execution = execution.clone();
+                execution.inputs.insert(name.clone(), workspace.clone());
+                execution
+            });
+        let (view, _, reads) = self.engine.formal_workspace(
+            &resources.instance,
+            rework.as_ref().unwrap_or(execution),
+            step,
+        )?;
         self.witness(reads.versions().iter().cloned())?;
         if let Some(view) = view {
-            let checkpoint_id =
-                if crate::workflow_reconciliation::interrupted_agent_retry_safe(execution) {
-                    execution
-                        .failure
-                        .as_ref()
-                        .map(|failure| failure.source_ref.clone())
-                } else if execution.retry_of.is_some() {
-                    let handoff = one(
-                        self.engine.store.as_ref(),
-                        "governance",
-                        &format!("workflow-retry-workspace:{}", execution.id),
-                    )?;
-                    self.witness([version(&handoff)])?;
-                    handoff
-                        .value
-                        .as_ref()
-                        .filter(|row| {
-                            row["type"] == "workflow_retry_workspace"
-                                && row["immutable"] == true
-                                && row["data"]["previous_execution_id"] == json!(execution.retry_of)
-                                && row["definition_id"] == execution.id
-                        })
-                        .and_then(|row| row["data"]["checkpoint_id"].as_str().map(str::to_owned))
-                } else {
-                    None
-                };
+            // A freshly sealed rework base has its own platform proof. A
+            // handoff belongs to the prior attempt on its original code view.
+            let checkpoint_id = if rework.is_some() {
+                None
+            } else if crate::workflow_reconciliation::interrupted_agent_retry_safe(execution) {
+                execution
+                    .failure
+                    .as_ref()
+                    .map(|failure| failure.source_ref.clone())
+            } else if execution.retry_of.is_some() {
+                let handoff = one(
+                    self.engine.store.as_ref(),
+                    "governance",
+                    &format!("workflow-retry-workspace:{}", execution.id),
+                )?;
+                self.witness([version(&handoff)])?;
+                handoff
+                    .value
+                    .as_ref()
+                    .filter(|row| {
+                        row["type"] == "workflow_retry_workspace"
+                            && row["immutable"] == true
+                            && row["data"]["previous_execution_id"] == json!(execution.retry_of)
+                            && row["definition_id"] == execution.id
+                    })
+                    .and_then(|row| row["data"]["checkpoint_id"].as_str().map(str::to_owned))
+            } else {
+                None
+            };
             if let Some(id) = checkpoint_id {
                 let checkpoint = one(self.engine.store.as_ref(), "governance", &id)?;
                 self.witness([version(&checkpoint)])?;
@@ -479,11 +511,8 @@ impl WorkflowCommit<'_> {
             let origin = match step.inputs.get(name) {
                 Some(InputBinding::Source { source }) => resources
                     .instance
-                    .steps
-                    .iter()
-                    .find(|e| e.step == source.step)
-                    .and_then(|e| e.outputs.get(&source.port))
-                    .cloned(),
+                    .input_origin(source)
+                    .map(|origin| origin.output_id),
                 Some(InputBinding::Material { material_ref }) => Some(material_ref.clone()),
                 _ => None,
             };
@@ -501,6 +530,33 @@ impl WorkflowCommit<'_> {
             };
             targets.push(json!({"input":name,"source_ref":format!("execution-input:{}:{name}",execution.id),"origin_ref":origin,"artifact_ref":artifact,"value_digest":configuration_hash(value),"binding":step.inputs.get(name)}));
         }
+        let arguments: Vec<(&str, &PortSource)> = match &step.executor {
+            StepExecutor::Tool { arguments, .. } => arguments
+                .iter()
+                .filter_map(|(name, binding)| {
+                    if let InputBinding::Source { source } = binding {
+                        Some((name.as_str(), source))
+                    } else {
+                        None
+                    }
+                })
+                .collect(),
+            StepExecutor::Workflow {
+                foreach: Some(collection),
+                ..
+            } => {
+                vec![(collection.item_input.as_str(), &collection.source)]
+            }
+            _ => vec![],
+        };
+        let executor_inputs = arguments
+            .into_iter()
+            .filter(|(name, _)| !execution.inputs.contains_key(*name))
+            .filter_map(|(name, source)| {
+                let origin = resources.instance.input_origin(source)?;
+                Some(json!({"input":name,"origin_ref":origin.output_id,"binding":source}))
+            })
+            .collect::<Vec<_>>();
         let mut row = record(
             "workflow_input_manifest",
             execution.id.clone(),
@@ -508,7 +564,7 @@ impl WorkflowCommit<'_> {
             "冻结输入证据".into(),
             1,
             None,
-            json!({"execution_id":execution.id,"input_digest":execution.input_digest,"targets":targets}),
+            json!({"execution_id":execution.id,"input_digest":execution.input_digest,"targets":targets,"executor_inputs":executor_inputs}),
             true,
         );
         row.id = key.id;

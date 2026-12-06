@@ -244,43 +244,17 @@ impl Engine {
             }
             commit.witness([version(&actual)])?;
         }
-        // Publish only the exact immutable candidate closure with the durable
-        // request. Activation remains a separate original-version admission.
-        let mut source_state = facts.catalog.state.as_ref().clone();
+        // The prepared plan freezes any instance-local sources with the request.
         for source in preview
             .plan
             .definitions
             .values()
             .filter(|r| r.is_definition())
         {
-            if let Ok(old) = source_state.configuration(&source.id) {
+            if let Some(old) = facts.catalog.record(&source.id) {
                 require(old == source, "候选源身份内容冲突")?;
-            } else {
-                source_state.governance.push(source.clone());
             }
         }
-        // Source membership belongs to this publication. Deferring it to Host
-        // catalog synchronization races the durable activation's clock guard.
-        register_template_members(
-            &mut source_state,
-            template_catalog_generation(&facts.catalog.state),
-        );
-        let candidate = ConfigurationCatalogSnapshot::new(
-            source_state,
-            facts.catalog.revision,
-            facts.catalog.repository_ready,
-        )?;
-        let publication =
-            prepare_configuration_publication(self.store.as_ref(), &facts.catalog, &candidate)?;
-        let own_catalog_inserts = publication
-            .changes
-            .iter()
-            .filter(|c| {
-                c.resource.kind == "source"
-                    || (c.resource.kind == "governance"
-                        && c.value["type"] == "template_catalog_member")
-            })
-            .count() as u64;
         let activation_reads = self.workflow_change_activation_basis(context, &commit.reads)?;
         // Verify the stable token in the prepare transaction as well, before
         // handing its original version to the asynchronous activation.
@@ -296,18 +270,8 @@ impl Engine {
                     )
                 })
                 .cloned()
-                .map(|mut v| {
-                    if v.resource.kind == "catalog_clock" {
-                        v.revision += own_catalog_inserts;
-                    }
-                    v
-                })
                 .collect(),
         )?;
-        commit.witness(publication.read_set.versions().iter().cloned())?;
-        for change in publication.changes {
-            commit.change(change)?;
-        }
         let mut row = record(
             "workflow_change",
             root.record.id.clone(),
@@ -327,7 +291,9 @@ impl Engine {
         }])?;
         commit.change(ResourceChange {
             resource: key,
-            value: self.store.encode_configuration_record(&candidate, &row)?,
+            value: self
+                .store
+                .encode_configuration_record(&facts.catalog, &row)?,
         })?;
         commit.decision(&root, None, "change.prepare", &changes.reason)?;
         commit.finish(fingerprint, json!({"id":id,"status":"prepared"}))
@@ -559,16 +525,6 @@ impl Engine {
         }
         let before = self.store.configuration_snapshot()?;
         let mut catalog = before.state.as_ref().clone();
-        for source in preview
-            .plan
-            .definitions
-            .values()
-            .filter(|r| ["workflow", "standard"].contains(&r.r#type.as_str()))
-        {
-            if catalog.configuration(&source.id).is_err() {
-                catalog.governance.push(source.clone());
-            }
-        }
         self.consume_native_rework_budgets(&mut commit, &root, &preview.affected)?;
         for op in &changes.operations {
             if let WorkflowChangeOperation::AdoptReworkBaseline {
@@ -710,7 +666,6 @@ impl Engine {
         }
         next.steps = steps;
         let mut frozen = crate::orchestration::freeze_plan_record(
-            &mut catalog,
             &mut next,
             &root.record.scope,
             &changes.reason,

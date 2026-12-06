@@ -1,7 +1,7 @@
 {
   "type": "workflow",
   "identity": "software-development.workflow-feature-development",
-  "revision": 15,
+  "revision": 17,
   "name": "Feature Development",
   "scope": "global",
   "data": {
@@ -76,7 +76,10 @@
           "requirements"
         ],
         "harness_permission_ref": "builtin-permission-harness-read-only:2",
-        "sandbox_permission_ref": "builtin-permission-sandbox-read-only:1"
+        "sandbox_permission_ref": "builtin-permission-sandbox-read-only:1",
+        "access": {
+          "delivery_input_references": true
+        }
       },
       {
         "key": "requirements_review",
@@ -141,7 +144,10 @@
         },
         "confirmation": "human",
         "harness_permission_ref": "builtin-permission-harness-read-only:2",
-        "sandbox_permission_ref": "builtin-permission-sandbox-read-only:1"
+        "sandbox_permission_ref": "builtin-permission-sandbox-read-only:1",
+        "access": {
+          "delivery_input_references": true
+        }
       },
       {
         "key": "source_workspace",
@@ -224,7 +230,9 @@
         ],
         "harness_permission_ref": "builtin-permission-harness-read-only:2",
         "access": {
-          "workspace_input": "workspace"
+          "workspace_input": "workspace",
+          "delivery_input_references": true,
+          "workspace_input_internal": true
         },
         "sandbox_permission_ref": "builtin-permission-sandbox-read-only:1"
       },
@@ -314,7 +322,8 @@
         },
         "harness_permission_ref": "builtin-permission-harness-read-only:2",
         "access": {
-          "workspace_input": "workspace"
+          "workspace_input": "workspace",
+          "delivery_input_references": true
         },
         "sandbox_permission_ref": "builtin-permission-sandbox-read-only:1"
       },
@@ -381,7 +390,9 @@
           "software-development.spec-task-plan:4"
         ],
         "access": {
-          "workspace_input": "workspace"
+          "workspace_input": "workspace",
+          "delivery_input_references": true,
+          "workspace_input_internal": true
         },
         "harness_permission_ref": "builtin-permission-harness-read-only:2",
         "sandbox_permission_ref": "builtin-permission-sandbox-read-only:1"
@@ -476,6 +487,9 @@
               "reviewer": "plan_review"
             }
           ]
+        },
+        "access": {
+          "delivery_input_references": true
         }
       },
       {
@@ -532,7 +546,7 @@
         ],
         "executor": {
           "type": "workflow",
-          "workflow_ref": "software-development.workflow-task-development:12",
+          "workflow_ref": "software-development.workflow-task-development:14",
           "foreach": {
             "source": {
               "step": "tasks",
@@ -780,7 +794,8 @@
         },
         "harness_permission_ref": "builtin-permission-harness-read-only:2",
         "access": {
-          "workspace_input": "workspace"
+          "workspace_input": "workspace",
+          "delivery_input_references": true
         },
         "sandbox_permission_ref": "builtin-permission-sandbox-read-only:1"
       },
@@ -1065,6 +1080,9 @@
           "result": {
             "delivery_ref": "software-development.delivery-product-acceptance-opinion:1"
           }
+        },
+        "access": {
+          "delivery_input_references": true
         }
       },
       {

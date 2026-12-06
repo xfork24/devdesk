@@ -41,6 +41,11 @@ pub(crate) fn control_query(method: &str) -> bool {
 }
 
 pub(crate) fn native_reply_value(method: &str, call_id: &str, mut value: Value) -> Value {
+    if method == "workflow.inspect"
+        && let Some(result) = value.as_object_mut()
+    {
+        result.remove("inspection_basis");
+    }
     if method.starts_with("workflow.step.")
         && let Some(execution) = value.get_mut("execution").and_then(Value::as_object_mut)
     {

@@ -182,6 +182,50 @@ impl<'a> WorkflowCommit<'a> {
             value: self.engine.store.encode_runtime_record(row)?,
         })
     }
+    pub(crate) fn record_agent_output_format_repair(
+        &mut self,
+        resources: &WorkflowResources,
+        turn: &str,
+        original_digest: &str,
+        repairs: &[crate::agent_output::FormatEdit],
+    ) -> Result<()> {
+        let execution = &resources.execution;
+        let id = format!(
+            "workflow-agent-output-format-repair:{}:{turn}",
+            execution.id
+        );
+        let data = json!({
+            "workflow_instance_id": resources.record.id,
+            "execution_id": execution.id,
+            "session_id": execution.session_id,
+            "turn_id": turn,
+            "original_reply_digest": original_digest,
+            "edits": repairs,
+        });
+        let prior = one(self.engine.store.as_ref(), "governance", &id)?;
+        if let Some(row) = &prior.value {
+            require(
+                row["type"] == "workflow_agent_output_format_repair"
+                    && row["definition_id"] == resources.record.id
+                    && row["immutable"] == true
+                    && row["data"] == data,
+                "原轮次的输出格式修复记录不一致",
+            )?;
+            return self.witness([version(&prior)]);
+        }
+        let mut row = record(
+            "workflow_agent_output_format_repair",
+            resources.record.id.clone(),
+            resources.record.scope.clone(),
+            "Agent 输出格式已修复".into(),
+            1,
+            None,
+            data,
+            true,
+        );
+        row.id = id;
+        self.insert_record(&row)
+    }
     pub fn replace_step(
         &mut self,
         resources: &WorkflowResources,
@@ -240,7 +284,11 @@ impl<'a> WorkflowCommit<'a> {
         original: &WorkflowHeaderFacts,
         next: &ConfiguredWorkflowInstance,
     ) -> Result<()> {
-        let value=self.engine.store.encode_runtime_value(&json!({"active_plan_revision_id":next.active_plan_revision_id,"control_version":next.control_version,"schema_version":next.schema_version,"owner_id":next.owner_id,"workflow_ref":next.workflow_ref,"project_id":next.project_id,"plan":next.plan,"role_agent_bindings":next.role_agent_bindings,"inputs":next.inputs,"user_request":next.user_request,"human_governance":next.human_governance,"status":next.status,"paused":next.paused,"parent_execution_id":next.parent_execution_id,"root_instance_id":next.root_instance_id,"cancel_requested":next.cancel_requested}))?;
+        let mut header = json!({"active_plan_revision_id":next.active_plan_revision_id,"control_version":next.control_version,"schema_version":next.schema_version,"owner_id":next.owner_id,"workflow_ref":next.workflow_ref,"project_id":next.project_id,"plan":next.plan,"role_agent_bindings":next.role_agent_bindings,"inputs":next.inputs,"user_request":next.user_request,"human_governance":next.human_governance,"status":next.status,"paused":next.paused,"parent_execution_id":next.parent_execution_id,"root_instance_id":next.root_instance_id,"cancel_requested":next.cancel_requested});
+        if !next.input_origins.is_empty() {
+            header["input_origins"] = json!(next.input_origins);
+        }
+        let value = self.engine.store.encode_runtime_value(&header)?;
         self.witness([version(&original.header)])?;
         self.change(ResourceChange {
             resource: original.header.resource.clone(),

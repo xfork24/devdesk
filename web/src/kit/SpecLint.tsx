@@ -4,6 +4,30 @@ import { ActionButton, ActionSelect } from "../sdk/ActionFeedback";
 import { sourcePayload } from "./configuration-state";
 import { type Request, type Row } from "../sdk/rpc-types";
 
+export function SpecLintResult({ result }: { result: Row }) {
+  return (
+    <div role="status">
+      <p>{result.structure_valid ? "结构检查通过" : "结构检查未通过"}</p>
+      <ul>
+        {(result.checks || []).map((check: Row) => (
+          <li key={`${check.spec_ref}:${check.key}`}>
+            {displayText(check.name)}
+            {" · "}
+            {check.status === "requires_judgment"
+              ? "等待语义判断"
+              : check.passed
+                ? "通过"
+                : "未通过"}
+          </li>
+        ))}
+      </ul>
+      {result.format_schema_error?.message && (
+        <p>{displayText(result.format_schema_error.message)}</p>
+      )}
+    </div>
+  );
+}
+
 export function SpecLint({
   request,
   project,
@@ -84,31 +108,10 @@ export function SpecLint({
       </ActionButton>
       {error && <p role="alert">{displayText(error)}</p>}
       {result && (
-        <div role="status">
-          <p>
-            {displayText(
-              result.structure_valid ? "结构检查通过" : "结构检查未通过",
-            )}
-            ；语义质量仍需明确判断。
-          </p>
-          <ul>
-            {(result.checks || []).map((check: Row) => (
-              <li key={`${check.spec_ref}:${check.key}`}>
-                {displayText(check.name)}：
-                {displayText(
-                  check.status === "requires_judgment"
-                    ? "等待语义判断"
-                    : check.passed
-                      ? "通过"
-                      : "未通过",
-                )}
-              </li>
-            ))}
-          </ul>
-          {result.format_schema_error && (
-            <p>{displayText(result.format_schema_error.message)}</p>
-          )}
-        </div>
+        <>
+          <SpecLintResult result={result} />
+          <p>语义质量仍需明确判断。</p>
+        </>
       )}
     </details>
   );

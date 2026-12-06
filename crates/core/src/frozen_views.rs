@@ -189,7 +189,6 @@ pub fn restore_task_source(
                 .cloned()
         })
         .ok_or_else(|| err("storage", "任务执行来源缺失"))?;
-    execution.inputs = serde_json::from_value(value["inputs"].clone()).map_err(storage)?;
     execution.agent_revision_id = value["agent_ref"].as_str().map(str::to_owned);
     let step = instance
         .plan
@@ -198,15 +197,25 @@ pub fn restore_task_source(
         .iter()
         .find(|s| s.key == source["step"])
         .ok_or_else(|| err("storage", "任务源步骤缺失"))?;
-    let input = render_source_task(
+    if !step.access.delivery_input_references {
+        execution.inputs = serde_json::from_value(value["inputs"].clone()).map_err(storage)?;
+    }
+    let renderer = value["renderer_version"]
+        .as_str()
+        .unwrap_or(crate::configured_runtime::LEGACY_AGENT_TASK_RENDERER);
+    let input = crate::configured_runtime::task_input_with_renderer(
         &instance,
         step,
         &execution,
         value["supplemental_input"].as_str(),
+        renderer,
     )?;
     let mut input: Value = serde_json::from_str(&input).map_err(storage)?;
     input["source"] = source.clone();
     input["input_sources"] = value["input_sources"].clone();
+    if step.access.delivery_input_references {
+        input["inputs"] = value["inputs"].clone();
+    }
     Ok(input)
 }
 pub fn restore_plan(

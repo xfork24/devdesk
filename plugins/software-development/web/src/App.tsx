@@ -254,6 +254,14 @@ function entityWorkflowStatus(record: Row): string {
   return record?.workflow?.last?.status || "draft";
 }
 
+function isUnstartedFeature(feature?: Row): boolean {
+  return (
+    feature?.status === "draft" &&
+    !feature.workflow?.active &&
+    !feature.workflow?.last
+  );
+}
+
 function featureFromEntity(record: Row): Row {
   return {
     id: record.id,
@@ -266,6 +274,7 @@ function featureFromEntity(record: Row): Row {
     input_version: record.revision,
     data: record.data || {},
     relations: record.relations || {},
+    workflow_inputs: record.workflow_inputs,
     workflow: record.workflow,
   };
 }
@@ -369,6 +378,7 @@ function App({
   const rpc = domain.request;
   const contribution = domain.contribution;
   const domainEvents = domain.events;
+  const streamGeneration = domain.streamGeneration;
   const catalogGeneration = useCatalogGeneration();
   const requestGeneration = useRef(0);
   const routeVersion = useRef(0);
@@ -458,6 +468,7 @@ function App({
     [configurationRequest, projectId],
   );
   const [error, setError] = useState("");
+  const [workspaceError, setWorkspaceError] = useState("");
   const [connection, setConnection] = useState("连接中");
   const [dialog, setDialog] = useState<DialogSpec>();
   const [busy, setBusy] = useState(false);
@@ -709,6 +720,7 @@ function App({
         );
         if (generation !== requestGeneration.current) return;
         const activeProjectId = d.active_project?.id || projectId;
+        let entityReadError = "";
         if (activeProjectId && !configurationPage) {
           try {
             const records = await readProjectEntities(
@@ -761,10 +773,11 @@ function App({
                 tasks: featureTasks,
               };
             }
-          } catch {
-            // Project may not be bound to this domain package yet.
+          } catch (failure) {
+            entityReadError = String(failure);
           }
         }
+        if (generation !== requestGeneration.current) return;
         setConnection("已连接");
         if (d.catalog_version) {
           configurationVersion.current = JSON.stringify(d.catalog_version);
@@ -778,12 +791,15 @@ function App({
           }
         }
         setData(d);
+        setWorkspaceError(entityReadError);
       } catch (e) {
         if (
           generation === requestGeneration.current &&
           projectId &&
           e instanceof Error &&
-          e.message.startsWith("not_found ·")
+          /^not_found · (?:项目不存在或尚未创建完成|GitHub 项目已移除)/.test(
+            e.message,
+          )
         ) {
           ++requestGeneration.current;
           ++projectGeneration.current;
@@ -791,6 +807,7 @@ function App({
           setFeatureId("");
           setTaskFilter("");
           setData(undefined);
+          setWorkspaceError("");
           setView(undefined);
           domainRef.current.route.replace({
             feature_id: null,
@@ -803,8 +820,7 @@ function App({
           return;
         }
         if (generation === requestGeneration.current) {
-          setError(String(e));
-          setConnection("连接失败");
+          setWorkspaceError(String(e));
         }
       } finally {
         workspaceLoads.current--;
@@ -839,6 +855,11 @@ function App({
   useEffect(() => {
     load();
   }, [load]);
+  useEffect(() => {
+    if (!workspaceError) return;
+    const timer = window.setInterval(() => refreshWorkspace.current(), 2000);
+    return () => window.clearInterval(timer);
+  }, [workspaceError]);
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;
     let branchFactsChanged = false;
@@ -1025,7 +1046,7 @@ function App({
       document.removeEventListener("visibilitychange", visible);
       if (timer) clearTimeout(timer);
     };
-  }, [projectId, domainEvents]);
+  }, [projectId, domainEvents, streamGeneration]);
   const selectedProjectMatches =
     !loadedData?.active_project?.id ||
     loadedData.active_project.id === projectId;
@@ -1038,9 +1059,7 @@ function App({
       : data?.detail;
   const f = detail?.feature;
   const featureMayStart =
-    f?.status === "draft" &&
-    !f.workflow?.active &&
-    !f.workflow?.last &&
+    isUnstartedFeature(f) &&
     !workflowRoots.some(
       (record: Row) =>
         record.type === "workflow_instance" &&
@@ -1197,12 +1216,17 @@ function App({
           : method === "domain.entity.put"
             ? await rpc("domain.entity.put", {
                 epoch: domain.epoch,
-                project_id: projectId,
+                project_id: payload.project_id || projectId,
                 entity_id: target || crypto.randomUUID(),
                 type_ref: FEATURE_ENTITY_TYPE,
                 command_id: crypto.randomUUID(),
                 expected_revision: revision ?? 0,
+                ...(target ? { require_unstarted: true } : {}),
+                ...(payload.workflow_inputs !== undefined
+                  ? { workflow_inputs: payload.workflow_inputs }
+                  : {}),
                 data: {
+                  ...payload.featureData,
                   title: payload.title,
                   ...(payload.initial_requirement
                     ? { initial_requirement: payload.initial_requirement }
@@ -1292,58 +1316,93 @@ function App({
         { key: "title", label: "项目名称", optional: true },
       ],
     });
-  const createFeature = async () => {
+  const openFeatureForm = async (feature?: Row) => {
     const target = currentActionTarget();
     const generation = projectGeneration.current;
+    const selection = routeVersion.current;
     try {
-      const configuration = project
-        ? (
-            await rpc("query.project_configuration", {
+      if (!project) return;
+      const [configurationResult, records] = await Promise.all([
+        feature
+          ? rpc("query.work_configuration", {
+              project_id: project.id,
+              owner_id: feature.id,
+              view: "start",
+            })
+          : rpc("query.project_configuration", {
               project_id: project.id,
               view: "selection",
-            })
-          ).configuration
-        : undefined;
+            }),
+        readProjectEntities(
+          rpc,
+          domain.epoch,
+          project.id,
+          [FEATURE_ENTITY_TYPE],
+          { fresh: true },
+        ),
+      ]);
+      const configuration = configurationResult.configuration;
       const workflow = configuration?.data?.workflow_ref
         ? await rpc("query.workflow", {
             id: configuration.data.workflow_ref,
-            project_id: project?.id,
+            project_id: project.id,
           })
         : undefined;
-      const declaredInputs = Object.entries(workflow?.data?.inputs || {});
-      const records = project
-        ? await readProjectEntities(rpc, domain.epoch, project.id, [
-            FEATURE_ENTITY_TYPE,
-          ])
-        : [];
+      // The entity and project configuration supply these ports at startup.
+      const declaredInputs = Object.entries(
+        workflow?.data?.inputs || {},
+      ).filter(
+        ([name, port]) => name !== "feature" && !(port as Row).provided_by,
+      );
       const choices = records.map(featureFromEntity);
-      if (generation !== projectGeneration.current) return;
+      if (
+        generation !== projectGeneration.current ||
+        selection !== routeVersion.current
+      )
+        return;
+      const draft = feature
+        ? choices.find((choice) => choice.id === feature.id)
+        : undefined;
+      if (feature && (!draft || !isUnstartedFeature(draft))) {
+        throw new Error("此 Feature 已启动流程或已被移除。");
+      }
+      const { title, initial_requirement, ...featureData } = draft?.data || {};
       show({
-        title: "创建 Feature",
+        title: draft ? "编辑 Feature" : "创建 Feature",
         method: "domain.entity.put",
+        target: draft?.id,
+        revision: draft?.revision,
         feedbackTarget: target,
         payload: {
-          project_id: project?.id,
+          project_id: project.id,
+          featureData,
+          ...(declaredInputs.length || draft?.workflow_inputs
+            ? { workflow_inputs: {} }
+            : {}),
         },
         fields: [
-          { key: "title", label: "Feature 名称" },
+          { key: "title", label: "Feature 名称", value: title },
           {
             key: "initial_requirement",
             label: "初始需求",
             type: "textarea",
+            value: initial_requirement,
+            optional: Boolean(draft && !initial_requirement),
             description:
               "用自然语言描述你想解决的问题和期望结果。Agent 会按 Spec 判断是否需要进一步澄清。",
           },
-          ...(declaredInputs.length
+          ...(declaredInputs.length || draft?.workflow_inputs
             ? [
                 {
                   key: "workflow_inputs",
                   label: "流程输入（JSON）",
                   type: "json" as const,
-                  value: "{}",
+                  value: pretty(draft?.workflow_inputs || {}),
                   optional: true,
                   advanced: true,
-                  description: `此流程声明的输入：${declaredInputs.map(([name, port]) => `${name}（${(port as Row).required === false ? "可选" : "必填"}，${(port as Row).delivery_ref}）`).join("；")}。各字段值须符合对应交付类型。`,
+                  description: declaredInputs.length
+                    ? `此流程声明的输入：${declaredInputs.map(([name, port]) => `${name}（${(port as Row).required === false ? "可选" : "必填"}，${(port as Row).delivery_ref}）`).join("；")}。各字段值须符合对应交付类型。`
+                    : undefined,
                 },
               ]
             : []),
@@ -1352,15 +1411,17 @@ function App({
             label: "关联前序 Feature（可选）",
             optional: true,
             type: "select",
-            value: "",
+            value: draft?.relations.predecessor?.[0] || "",
             description:
               "用于记录同项目 Feature 的前后关联；新 Feature 的代码基线仍为项目主干。",
             options: [
               { value: "", label: "不关联前序 Feature" },
-              ...choices.map((f) => ({
-                value: f.id,
-                label: `${f.title} · ${labels[f.status] || f.status} · ${short(f.id)}`,
-              })),
+              ...choices
+                .filter((f) => f.id !== draft?.id)
+                .map((f) => ({
+                  value: f.id,
+                  label: `${f.title} · ${labels[f.status] || f.status} · ${short(f.id)}`,
+                })),
             ],
           },
         ],
@@ -1581,6 +1642,18 @@ function App({
               </ActionButton>
             </div>
           )}
+          {workspaceError && (
+            <div className="error" role="alert">
+              <AlertTriangle size={16} />
+              <span>{displayText(`读取项目数据失败 · ${workspaceError}`)}</span>
+              <ActionButton
+                type="button"
+                onClick={() => refreshWorkspace.current()}
+              >
+                重试读取
+              </ActionButton>
+            </div>
+          )}
           {data && <RuntimePreparationStatus request={rpc} />}
           {!project && data && (
             <div className="notice">
@@ -1645,7 +1718,7 @@ function App({
                     disabled={
                       !repositoryReady || !data?.configuration_ready || busy
                     }
-                    onClick={createFeature}
+                    onClick={() => openFeatureForm()}
                   >
                     <Plus size={16} /> 新 Feature
                   </ActionButton>
@@ -1653,14 +1726,14 @@ function App({
               )}
             </div>
           </div>
-          {!data && (
+          {!data && !workspaceError && (
             <section className="panel">
               <Empty>
                 {displayText(
                   connection === "已断开"
                     ? "内核已退出，请连接其他内核或重新启动后连接。"
-                    : error
-                      ? "当前内核无法连接，可重试或连接其他内核。"
+                    : connection === "已连接"
+                      ? "正在读取项目数据…"
                       : "正在连接内核…",
                 )}
               </Empty>
@@ -1685,8 +1758,18 @@ function App({
                         disabled={busy || queuedFeature.revision === undefined}
                         onClick={() => void deleteFeature(queuedFeature)}
                       >
-                        删除Feature
+                        删除
                       </ActionButton>
+                      {isUnstartedFeature(queuedFeature) && (
+                        <ActionButton
+                          disabled={
+                            busy || queuedFeature.revision === undefined
+                          }
+                          onClick={() => openFeatureForm(queuedFeature)}
+                        >
+                          编辑
+                        </ActionButton>
+                      )}
                       <button
                         type="button"
                         className="primary"
@@ -1793,6 +1876,7 @@ function App({
           )}
           {data && tab === "discussion" && (
             <RoleConversation
+              streamGeneration={domain.streamGeneration}
               key={`${project?.id || "global"}:${discussionFocus?.id || ""}:${discussionFocus?.turn_id || ""}`}
               initialOwner={discussionFocus?.owner_id || featureId || undefined}
               initialSession={discussionFocus?.id}

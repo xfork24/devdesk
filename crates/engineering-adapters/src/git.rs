@@ -1976,15 +1976,59 @@ impl CliGit {
                 )?;
                 return Ok(Some(RepositoryReceipt::Candidate { revision }));
             }
-            RepositoryAction::Checkpoint { context, .. } => {
+            RepositoryAction::Checkpoint {
+                context,
+                expected,
+                allowed_paths,
+                protected_paths,
+                interfaces,
+            } => {
                 let repo = self.context(context)?;
-                let Some(revision) =
+                if let Some(revision) =
                     self.existing_ref(&repo, &format!("refs/devdesk/snapshots/{}", op.id))?
-                else {
+                {
+                    self.validate_working_view(context, &revision, false)?;
+                    return Ok(Some(RepositoryReceipt::Snapshot { revision }));
+                }
+                if saved.is_some() || !interfaces.is_empty() || protected_paths.is_empty() {
                     return Ok(None);
-                };
-                self.validate_working_view(context, &revision, false)?;
-                return Ok(Some(RepositoryReceipt::Snapshot { revision }));
+                }
+                require(op.project_id == context.project, "原封存核对项目不一致")?;
+                let journal = self
+                    .project(&op.project_id)?
+                    .join("execution/git-operations");
+                let checkpoint = journal.join(format!("checkpoint-{}.json", op.id));
+                let snapshot = journal.join(format!("snapshot-{}.json", op.id));
+                reject_symlink(&checkpoint)?;
+                reject_symlink(&snapshot)?;
+                if !checkpoint.is_file() || !snapshot.is_file() {
+                    return Ok(None);
+                }
+                let checkpoint: Value =
+                    serde_json::from_slice(&fs::read(checkpoint).map_err(storage)?)
+                        .map_err(storage)?;
+                let snapshot: Value = serde_json::from_slice(&fs::read(snapshot).map_err(storage)?)
+                    .map_err(storage)?;
+                require(
+                    checkpoint == json!({"kind":"checkpoint","action":op.action})
+                        && snapshot
+                            == json!({"kind":"snapshot","context":context,"expected":expected,"allowed_paths":allowed_paths,"protected_paths":protected_paths}),
+                    "原封存记录与核对请求不一致",
+                )?;
+                let path = Path::new(&context.source.worktree);
+                self.verify_worktree(&repo, path, &context.source.branch)?;
+                if self.oid(path, "HEAD")? == *expected
+                    && self
+                        .output(path, &["status", "--porcelain", "--untracked-files=normal"])?
+                        .is_empty()
+                {
+                    return Err(err(
+                        "checkpoint_not_applied",
+                        "原封存没有回执或快照引用，工作区已恢复到原封存前的干净版本",
+                    )
+                    .technical_not_applied());
+                }
+                return Ok(None);
             }
             RepositoryAction::Connect {
                 repository,

@@ -158,18 +158,43 @@ function clearProjectRoute(url: URL, tab = url.searchParams.get("tab")) {
 
 class PageBoundary extends Component<
   { children: ReactNode },
-  { failed: boolean }
+  { error: string }
 > {
-  state = { failed: false };
-  static getDerivedStateFromError() {
-    return { failed: true };
+  state = { error: "" };
+  static getDerivedStateFromError(error: unknown) {
+    return { error: message(error) || "领域页面无法载入。" };
   }
   render() {
-    return this.state.failed ? (
-      <p role="alert">领域页面无法载入。</p>
+    return this.state.error ? (
+      <section className="panel">
+        <p role="alert">领域页面无法载入 · {this.state.error}</p>
+        <ActionButton onClick={() => location.reload()}>
+          重新载入当前页面
+        </ActionButton>
+      </section>
     ) : (
       this.props.children
     );
+  }
+}
+
+async function loadDomainPage(entry: string, exportName: string) {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const module = await Promise.race([
+      import(/* @vite-ignore */ entry),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(
+          () => reject(new Error("加载领域页面模块超时")),
+          12_000,
+        );
+      }),
+    ]);
+    const page: unknown = module[exportName];
+    if (typeof page !== "function") throw new Error("领域页面入口无效");
+    return { default: page as ComponentType };
+  } finally {
+    clearTimeout(timer);
   }
 }
 
@@ -186,10 +211,12 @@ function DomainPage({
   directory,
   contribution,
   shell,
+  streamGeneration,
 }: {
   directory: Directory;
   contribution: Contribution;
   shell: Shell;
+  streamGeneration: number;
 }) {
   const target = supportedTarget(directory);
   const binding = target?.bindings.find(
@@ -213,12 +240,7 @@ function DomainPage({
   const Page = useMemo(
     () =>
       entry && exportName
-        ? lazy(async () => {
-            const module = await import(/* @vite-ignore */ entry);
-            const page: unknown = module[exportName];
-            if (typeof page !== "function") throw new Error("领域页面入口无效");
-            return { default: page as ComponentType };
-          })
+        ? lazy(() => loadDomainPage(entry, exportName))
         : null,
     [entry, exportName],
   );
@@ -276,10 +298,11 @@ function DomainPage({
       request,
       invoke,
       events,
+      streamGeneration,
       navigate: shell.navigate,
       shutdown: shell.shutdown,
     }),
-    [epoch, contribution.id, shell, request, invoke, events],
+    [epoch, contribution.id, shell, request, invoke, events, streamGeneration],
   );
   if (reactTargets(directory).length > 0 && !target)
     return (
@@ -708,73 +731,99 @@ export function AppRoot() {
     [go],
   );
   const [error, setError] = useState("");
+  const [directoryError, setDirectoryError] = useState("");
+  const [connectionError, setConnectionError] = useState("");
+  const [streamGeneration, setStreamGeneration] = useState(0);
   const [auth, setAuth] = useState(false);
   const [needsDataset, setNeedsDataset] = useState(false);
   const [lifecycle, setLifecycle] = useState<Lifecycle>();
   const lifecycleRef = useRef<Lifecycle | undefined>(undefined);
   lifecycleRef.current = lifecycle;
-  const [connectFailed, setConnectFailed] = useState(false);
+  const loadedHost = useRef<string | undefined>(undefined);
+  const directoryEpoch = useRef<number | undefined>(undefined);
   const [stopped, setStopped] = useState(false);
   const stoppedRef = useRef(false);
   const eventsRef = useRef<EventSource | null>(null);
   const [busy, setBusy] = useState(false);
-  const refresh = useCallback(async () => {
+  const refresh = useCallback(async (signal?: AbortSignal, replace = false) => {
+    const timeout = AbortSignal.timeout(10000);
+    const deadline = signal ? AbortSignal.any([signal, timeout]) : timeout;
     const [next, installed] = await Promise.all([
-      rpc<Directory>("query.domain.active"),
-      rpc<Package[]>("query.domain.installed"),
+      rpc<Directory>("query.domain.active", {}, deadline),
+      rpc<Package[]>("query.domain.installed", {}, deadline),
     ]);
-    if (stoppedRef.current) return next;
+    if (stoppedRef.current || signal?.aborted) return next;
+    if (
+      replace ||
+      directoryEpoch.current === undefined ||
+      directoryEpoch.current <= next.epoch
+    )
+      directoryEpoch.current = next.epoch;
     setDirectory((previous) =>
-      previous && previous.epoch > next.epoch ? previous : next,
+      !replace && previous && previous.epoch > next.epoch ? previous : next,
     );
     setPackages(installed);
     setNeedsDataset(false);
-    setConnectFailed(false);
+    setDirectoryError("");
     return next;
   }, []);
   const reload = useCallback(
-    async (checkProject: boolean) => {
-      if (stoppedRef.current) return;
+    async (checkProject: boolean, signal?: AbortSignal) => {
+      const cancelled = () => stoppedRef.current || signal?.aborted;
+      if (cancelled()) return;
+      const deadline = () => {
+        const timeout = AbortSignal.timeout(10000);
+        return signal ? AbortSignal.any([signal, timeout]) : timeout;
+      };
+      let connected = false;
       try {
         let response = await fetch("/capabilities", {
-          signal: AbortSignal.timeout(10000),
+          signal: deadline(),
         });
         if (response.status === 401) {
           const session = await fetch("/session", {
             method: "POST",
             headers: { "content-type": "application/json" },
             body: "{}",
-            signal: AbortSignal.timeout(10000),
+            signal: deadline(),
           });
+          if (!session.ok && session.status !== 401)
+            throw new Error(`无法恢复内核会话 · HTTP ${session.status}`);
           if (session.ok)
-            response = await fetch("/capabilities", {
-              signal: AbortSignal.timeout(10000),
-            });
+            response = await fetch("/capabilities", { signal: deadline() });
         }
-        if (stoppedRef.current) return;
+        if (cancelled()) return;
         if (response.status === 401) {
           setAuth(true);
-          setConnectFailed(false);
+          setConnectionError("");
           return;
         }
         if (!response.ok)
           throw new Error(`无法连接内核 · HTTP ${response.status}`);
+        connected = true;
+        setConnectionError("");
         const capabilities = await response.json();
         if (
           capabilities.protocol_version !== 1 &&
           capabilities.protocol_version !== undefined
         )
           throw new Error("内核协议版本不兼容，请更新后重试。");
-        if (stoppedRef.current) return;
+        if (cancelled()) return;
         setLifecycle(capabilities.lifecycle);
-        setConnectFailed(false);
         if (capabilities.setup_required) {
+          directoryEpoch.current = undefined;
+          setDirectory(undefined);
+          setPackages([]);
           setNeedsDataset(true);
-          setError("");
-          return;
+          setDirectoryError("");
+          return "ready";
         }
-        const next = await refresh();
-        if (stoppedRef.current) return;
+        const hostId = capabilities.lifecycle?.instance_id;
+        const replace =
+          !!hostId && !!loadedHost.current && loadedHost.current !== hostId;
+        const next = await refresh(signal, replace);
+        if (cancelled()) return;
+        loadedHost.current = hostId;
         const url = new URL(location.href);
         const project = url.searchParams.get("project_id");
         const view = url.searchParams.get("view") || workbenchEntry(next);
@@ -783,54 +832,134 @@ export function AppRoot() {
           !project ||
           !next.contributions?.some(({ id }) => id === view)
         )
-          return;
+          return "ready";
         try {
           // Project-scoped streams may disconnect once the selected project is removed.
-          await rpc("query.project_directory", {
-            project_id: project,
-            domain_epoch: next.epoch,
-            limit: 1,
-          });
+          await rpc(
+            "query.project_directory",
+            {
+              project_id: project,
+              domain_epoch: next.epoch,
+              limit: 1,
+            },
+            deadline(),
+          );
         } catch (failure) {
           if (
             failure instanceof RpcError &&
             failure.code === "not_found" &&
+            !cancelled() &&
             location.href === url.href
           )
             clearProjectRoute(url);
         }
+        return "ready";
       } catch (failure) {
-        if (stoppedRef.current) return;
+        if (cancelled()) return;
         const detail = message(failure);
-        if (detail === "HTTP 401") setAuth(true);
-        else if (detail.startsWith("setup_required ·")) setNeedsDataset(true);
-        else {
-          setError(detail);
-          setConnectFailed(true);
-        }
+        if (connected) setDirectoryError(detail);
+        else setConnectionError(detail);
+        return "retry";
       }
     },
     [refresh],
   );
   useEffect(() => {
-    const events = new EventSource("/domain-events");
-    eventsRef.current = events;
-    let connected = false;
-    events.addEventListener?.("domain", () => {
-      if (!connected) {
-        connected = true;
+    if (auth) return;
+    const lifetime = new AbortController();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let delay = 250;
+    let inFlight = false;
+    let checkAgain = false;
+    let reconnecting = false;
+    const active = () => !lifetime.signal.aborted && !stoppedRef.current;
+    const visible = () => document.visibilityState !== "hidden";
+    function schedule() {
+      if (timer !== undefined || !active() || !visible()) return;
+      timer = setTimeout(() => {
+        timer = undefined;
+        void synchronize(true);
+      }, delay);
+      delay = Math.min(delay * 2, 5000);
+    }
+    function openEvents() {
+      const events = new EventSource("/domain-events");
+      eventsRef.current = events;
+      let deferred = false;
+      events.onopen = () => {
+        deferred = false;
+      };
+      events.addEventListener("stream-deferred", () => {
+        // The Host ended this stream to leave room for ordinary requests.
+        // EventSource itself will retry using the server's interval.
+        deferred = true;
+      });
+      events.addEventListener("domain", (event) => {
+        delay = 250;
+        if (reconnecting && active()) {
+          reconnecting = false;
+          setStreamGeneration((generation) => generation + 1);
+        }
+        const epoch = event instanceof MessageEvent ? Number(event.data) : NaN;
+        if (epoch !== directoryEpoch.current) void synchronize(true);
+      });
+      events.onerror = () => {
+        if (deferred) return;
+        events.close();
+        if (eventsRef.current !== events) return;
+        eventsRef.current = null;
+        reconnecting = true;
+        schedule();
+      };
+    }
+    async function synchronize(checkProject: boolean) {
+      if (!active()) return;
+      if (inFlight) {
+        checkAgain = true;
         return;
       }
-      void reload(true);
-    });
-    void reload(false);
+      inFlight = true;
+      const result = await reload(checkProject, lifetime.signal);
+      inFlight = false;
+      if (!active()) return;
+      if (result === "retry") {
+        schedule();
+        return;
+      }
+      if (result !== "ready") return;
+      if (!eventsRef.current && visible()) openEvents();
+      if (checkAgain) {
+        checkAgain = false;
+        void synchronize(true);
+      }
+    }
+    const onVisibilityChange = () => {
+      if (visible()) {
+        void synchronize(true);
+        return;
+      }
+      if (timer !== undefined) {
+        clearTimeout(timer);
+        timer = undefined;
+      }
+      if (eventsRef.current) {
+        reconnecting = true;
+        eventsRef.current.close();
+        eventsRef.current = null;
+      }
+    };
+    void synchronize(false);
+    document.addEventListener("visibilitychange", onVisibilityChange);
     window.addEventListener("popstate", readLocation);
     return () => {
-      events.close();
+      lifetime.abort();
+      if (timer !== undefined) clearTimeout(timer);
+      eventsRef.current?.close();
       eventsRef.current = null;
+      document.removeEventListener("visibilitychange", onVisibilityChange);
       window.removeEventListener("popstate", readLocation);
     };
-  }, [reload, readLocation]);
+  }, [auth, reload, readLocation]);
   const datasetInitializing =
     needsDataset && lifecycle?.status === "initializing";
   useEffect(() => {
@@ -866,6 +995,8 @@ export function AppRoot() {
     eventsRef.current?.close();
     setStopped(true);
     setDirectory(undefined);
+    setConnectionError("");
+    setDirectoryError("");
     setError("");
   }, []);
   const contributionIds = useRef<ReadonlySet<string>>(new Set());
@@ -1056,6 +1187,8 @@ export function AppRoot() {
       }
     >
       {error && <p role="alert">{error}</p>}
+      {connectionError && <p role="alert">{connectionError}</p>}
+      {directoryError && <p role="alert">读取工作台失败 · {directoryError}</p>}
       {stopped ? (
         <main>
           <section className="panel">
@@ -1069,6 +1202,7 @@ export function AppRoot() {
           directory={directory}
           contribution={contribution}
           shell={shell}
+          streamGeneration={streamGeneration}
         />
       ) : (
         <main>
@@ -1081,12 +1215,12 @@ export function AppRoot() {
               }}
             />
           ) : !directory ? (
-            connectFailed ? (
+            connectionError ? (
               <section className="panel">
                 <p role="status">当前内核无法连接，可重试或连接其他内核。</p>
                 <KernelConnection />
               </section>
-            ) : (
+            ) : directoryError ? null : (
               <p role="status">正在连接工作台…</p>
             )
           ) : corePage ? (
@@ -1096,6 +1230,7 @@ export function AppRoot() {
                 page={corePage}
                 route={route}
                 onShutdown={shutdown}
+                streamGeneration={streamGeneration}
               />
             </Suspense>
           ) : selected === "workflow" && directory?.active ? (

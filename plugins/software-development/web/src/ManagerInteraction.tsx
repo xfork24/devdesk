@@ -240,8 +240,12 @@ export function ManagerInteraction({
               本次事项暂无已封存材料，具体原因见经理说明。
             </p>
           )}
-          <h5>团队经理已做的工作</h5>
-          <ManagerMarkdown text={interaction.completed_work || "尚未记录"} />
+          {interaction.completed_work && (
+            <>
+              <h5>团队经理已做的工作</h5>
+              <ManagerMarkdown text={interaction.completed_work} />
+            </>
+          )}
           <h5>初审与验证结果</h5>
           <ManagerMarkdown text={interaction.review_summary || "尚未记录"} />
           {!!interaction.issues && (

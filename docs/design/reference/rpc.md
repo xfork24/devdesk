@@ -32,7 +32,7 @@
 | `domain.storage.configure` | 按 `epoch` 和 `expected_revision` 保存绝对父目录 `data_root`。Host 在该父目录下使用以领域 ID 命名的子目录。传 `null` 使用 Host 数据父目录。自动接回兼容项目并跳过其他 Host 正在使用的项目 |
 | `domain.workflow.start` | 采用工作配置启动时提交 `epoch`、`command_id`、`project_id`、`entity_id` 和 `expected_revision`。Host 解析并冻结该工作的有效配置。可附上 `query.work_configuration` 的 `view: "start"` 返回的配置 ID 作为 `work_configuration_ref`，供 Host 校验显示版本。配置缺失或不适用于该对象时返回错误。显式入口调用使用活动包声明的确切 `workflow_ref`，默认 `rust`，受支持模式见活动目录的 `agent_workflows`。已存在的流程使用自己的冻结版本 |
 | `query.domain.workflow` | 按原项目、执行 ID 及当前 `epoch` 读取流程详情。结束后从 `domain_submission.entities` 回读已提交的领域对象 ID |
-| `domain.entity.put` | 携带 `epoch`、`project_id`、`entity_id`、`type_ref`、`expected_revision`、`command_id` 和 `data`，可带 `relations`。新建使用修订 0。更新保留对象类型，Host 按该类型的 Schema 校验载荷。软件开发包通过该接口保存 Feature、Task |
+| `domain.entity.put` | 携带 `epoch`、`project_id`、`entity_id`、`type_ref`、`expected_revision`、`command_id` 和 `data`，可带 `relations`。新建使用修订 0。更新保留对象类型，Host 按该类型的 Schema 校验载荷。Feature 编辑传 `require_unstarted: true`，Host 在提交时核对启动状态。草稿可保存 `workflow_inputs`，启动时与实际采用的流程声明一并校验 |
 | `domain.entity.delete` | 携带 `epoch`、`project_id`、`entity_id`、`expected_revision` 和 `command_id`。核对修订、传入关系和工作流归属，成功返回 `id`、`revision` 和 `deleted:true`。 |
 | `domain.entity.purge` | 携带原对象修订、`epoch`、`project_id`、`entity_id`、`command_id`、`type_ref`、`child_type_ref` 和 `child_relation`。子类型在活动领域须声明该关系且只允许一个父对象。用于人工发起的永久删除，清理对象和子对象的本地数据后返回 `id` 和 `deleted:true`。 |
 | `query.domain.entity` | 按 `epoch`、`project_id` 和 `entity_id` 读取对象。修订随对象数据或工作配置推进，以项目库的当前记录为准 |
@@ -40,6 +40,8 @@
 | `GET /domain-events` | 连接时收到当前代次，后续收到 `domain` 事件。客户端据此重读活动目录 |
 | `GET /domain-assets/{epoch}/{digest}/{path}` | Web 读取活动包的渲染资源。当前代次和摘要都需匹配 |
 | `query.core.git.head`、`query.core.git.diff` | 读取指定宿主本地仓库的 HEAD 或通过两个完整 OID 比较修订 |
+
+永久删除受阻时返回 `domain_entity_busy`，消息指出当前拦截删除的执行、工作流步骤、平台操作或仓库操作。`error.data.blocker` 提供阻塞类型、状态、项目和对象 ID，以及对应的执行或操作身份。存在多项阻塞时返回首项。Host 的 `rpc_diagnostic` 日志记录同一阻塞内容和请求 ID。
 
 包及客户端目录的结构分别见 [领域包合同](../../../schemas/domain-package.schema.json) 和 [呈现贡献合同](../../../schemas/domain-contributions.schema.json)。[`domains.rs` 调用入口](../../../crates/host/src/domains.rs)
 
@@ -58,6 +60,8 @@
 ```
 
 工程请求显式携带 `project_id`。缺少必需项目返回 `project_required`，未知项目返回 `not_found`，不会回退到另一个项目。
+
+历史经理消息可用 `orchestration.input.attribute` 补录有证据的 Agent 来源。`target` 和 `expected_revision` 指向已派发且缺少来源的原输入。`payload` 携带原 `original_command_id`、`message_source`（`kind: "agent"` 和名称 `name`）及 `evidence`。更正已补录的 Agent 名称时，`supersedes` 指向原来源记录。Host 只接受用户授权调用，并提交不可变的来源证据。
 
 通常的修改命令包括 `command_id`、`target`、`expected_revision` 和 `payload`。具体命令可能使用更细的 `preconditions`；应从对应读取结果保留原版本，而不是临时获取新版本后重发旧修改。客户端不自行指定 actor 或已经解析好的执行绑定。
 
@@ -124,6 +128,18 @@
 共享尾流按项目读取已提交事件。请求配置通知的连接共用 Host 的配置版本采样，采样完成后间隔 200 ms 再读，只有版本变化才发送通知。消息中的 `project` 是当前流作用域的版本，`source_epochs` 包含已打开的各项目配置版本。
 
 `query.history` 使用 offset/limit 分页；`include_tool_calls:true` 可同时显示事件和工具调用。summary 适合列表，确切记录 ID 用于按需读取全文。列表中的省略标记不能解释为原记录正文为空。
+
+`repository.refresh` 接受空 `payload`，由 Host 读取已登记远端主线的确切提交再登记同步操作。调用者也可以传入已观察到的 `payload.revision`。两种入口都通过同一快进同步、版本校验和回执核对流程，使用 `query.repository` 查看操作结果。
+
+`query.session` 通过 `cursor` 读取本会话的消息。有团队主管绑定时，客户端可用 `action_cursor` 读取派发及平台回执，用 `reply_cursor` 读取步骤 Agent 的回复。两类结果各有独立的 `next_cursor` 和 `more`。聊天按消息原始时间合并，原始 Agent 回复仍可在其源会话中按事件 ID 读取。
+
+步骤会话的 `delivery_receipts` 返回本页轮次对应的 Host 交付状态、原因和原始回执 ID。相同执行在后续轮次更新结果时，旧轮次继续显示各自的实际回执。原始事件可按 `target` 和 `event_id` 从 `query.history` 读取。
+
+`query.sessions` 可以同时指定 `workflow_session_id` 和 `include_step_history:true`，列出同一工作流实例下该步骤的会话，并返回各自的 `execution_status`。显式指定执行或 Agent 筛选条件时使用原范围。各会话的轮次通过各自的 `query.session` 读取。
+
+会话行的 `finished` 是最近一个可见讨论轮次的结束时间，`started` 是最早的可见轮次开始时间。会话、`query.session` 的 `turns` 和 `query.workflow_contexts` 的轮次均按结束时间倒序取页，没有结束时间的记录排在后面。列表显示已记录的开始时间。深链接指定的会话或轮次可纳入首屏，并在页内按时间显示。`query.session.active_turn` 单独标明当前轮次，即使其还未结束而排在本页之外。时间字段均为毫秒时间戳。
+
+新重试的冻结任务在 `runtime_context.retry_drafts` 中提供只读草稿和精确的 `workflow.outputs.read` 参数。Agent 仅能读取本次重试绑定的草稿，依 `next_offset` 读取完整内容。工作台通过同一工作归属的 `query.workflow_record` 查看草稿及上一轮来源。
 
 ## 错误和诊断
 

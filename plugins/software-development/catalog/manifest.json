@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "bundle_version": "software-development-9",
+  "bundle_version": "software-development-11",
   "types": {
     "role": [
       "roles/builtin-role-analyst-v2.json",
@@ -47,11 +47,11 @@
       "specs/builtin-spec-product-acceptance-opinion-v1.json"
     ],
     "standard": [
-      "standards/builtin-standard-engineering-delivery-v15.json"
+      "standards/builtin-standard-engineering-delivery-v17.json"
     ],
     "workflow": [
-      "workflows/builtin-workflow-feature-development-v15.json",
-      "workflows/builtin-workflow-task-development-v12.json",
+      "workflows/builtin-workflow-feature-development-v17.json",
+      "workflows/builtin-workflow-task-development-v14.json",
       "workflows/software-development.repository-preflight-v1.json"
     ],
     "delivery_type": [

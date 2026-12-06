@@ -10,6 +10,7 @@
 |---|---|
 | [Cargo.toml](../../../crates/core/Cargo.toml) | Cargo.toml |
 | [src/agent_context.rs](../../../crates/core/src/agent_context.rs) | [会话、运行资源与结果处理](session-resources-and-permissions.md) |
+| [src/agent_output.rs](../../../crates/core/src/agent_output.rs) | Decode one result from the completed Turn. Delivery admission is separate. |
 | [src/bootstrap_recovery.rs](../../../crates/core/src/bootstrap_recovery.rs) | [返工、计划变更与恢复](workflow-changes.md) |
 | [src/builtin_defaults.rs](../../../crates/core/src/builtin_defaults.rs) | [配置加载、发布与编译](configuration-and-catalog.md) |
 | [src/catalog_sync.rs](../../../crates/core/src/catalog_sync.rs) | Explicit background publication; ordinary reads only compose disposable catalogs. |
@@ -142,6 +143,7 @@
 | [src/workflow_repair_attempts.rs](../../../crates/core/src/workflow_repair_attempts.rs) | `repair_attempt_id`、`action_digest`、`workflow_notice_escalation` |
 | [src/workflow_resources.rs](../../../crates/core/src/workflow_resources.rs) | [工作流启动、派发与结果接纳](workflow-execution.md) |
 | [src/workflow_retries.rs](../../../crates/core/src/workflow_retries.rs) | [返工、计划变更与恢复](workflow-changes.md) |
+| [src/workflow_retry_drafts.rs](../../../crates/core/src/workflow_retry_drafts.rs) | A retry can read the exact draft left by its predecessor. Drafts carry neither workflow output provenance nor authority to satisfy a check. |
 | [src/workflow_review.rs](../../../crates/core/src/workflow_review.rs) | Exact-result exceptions. A manager can propose, only Human can sign. |
 | [src/workflow_rework.rs](../../../crates/core/src/workflow_rework.rs) | [返工、计划变更与恢复](workflow-changes.md) |
 | [src/workflow_rule_hints.rs](../../../crates/core/src/workflow_rule_hints.rs) | Eventually consistent display hints retain their exact native witnesses. They never authorize a command; control admissions repeat the actual rules. |

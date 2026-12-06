@@ -375,6 +375,7 @@ fn governance_fields(
             return visit_paths(data, STEP_BODIES, source_fields_only, visit);
         }
         "workflow_change" => &["/preview"],
+        "workflow_retry_draft" => &["/value"],
         "platform_call" => {
             if let Some(receipt) = data.get_mut("receipt") {
                 visit(receipt, &["workspace_id", "revision", "status"])?;

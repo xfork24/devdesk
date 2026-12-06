@@ -194,7 +194,35 @@ impl Engine {
         let mut outputs = vec![];
         let budget =
             p["max_bytes"].as_u64().unwrap_or(16384).clamp(1024, 65536) as usize / ids.len();
+        let input_prefix = format!("execution-input:{}:", execution.id);
         for id in ids {
+            if id.starts_with(crate::workflow_retry_drafts::ID_PREFIX) {
+                outputs.push(crate::workflow_retry_drafts::read(
+                    self, request, resources, &id, budget, &mut reads,
+                )?);
+                continue;
+            }
+            if let Some(port) = id.strip_prefix(&input_prefix) {
+                require(
+                    step.access.delivery_input_references
+                        && pointer.is_empty()
+                        && step.inputs.contains_key(port)
+                        && (!step.access.workspace_input_internal
+                            || step.access.workspace_input.as_deref() != Some(port)),
+                    "只能读取原步骤传给 Agent 的冻结文件",
+                )?;
+                let value = execution
+                    .inputs
+                    .get(port)
+                    .ok_or_else(|| err("not_found", "原执行没有该冻结输入"))?;
+                let mut request = p.clone();
+                request["max_bytes"] = json!(budget.max(1));
+                let mut chunk = crate::orchestration::read_chunk(value, &request)?;
+                chunk["id"] = json!(id);
+                chunk["input"] = json!(port);
+                outputs.push(chunk);
+                continue;
+            }
             let recovery_report = execution.rework.as_ref().filter(|rework| {
                 pointer.is_empty()
                     && matches!(
@@ -222,21 +250,28 @@ impl Engine {
                                 .as_ref()
                                 .is_some_and(|n| execution.inputs.get(n) == Some(&c.workspace))
                     }))
-                || step.inputs.values().any(|b| match b {
-                    InputBinding::Source { source } if source.step != "$input" => {
-                        source.pointer == pointer
-                            && instance
-                                .steps
-                                .iter()
-                                .find(|e| e.step == source.step)
-                                .and_then(|e| e.outputs.get(&source.port))
-                                == Some(&id)
-                    }
-                    InputBinding::Material { material_ref } => {
-                        pointer.is_empty() && material_ref == &id
-                    }
-                    _ => false,
-                });
+                || step
+                    .inputs
+                    .iter()
+                    .filter(|(port, _)| {
+                        !step.access.workspace_input_internal
+                            || step.access.workspace_input.as_ref() != Some(*port)
+                    })
+                    .any(|(_, b)| match b {
+                        InputBinding::Source { source } if source.step != "$input" => {
+                            source.pointer == pointer
+                                && instance
+                                    .steps
+                                    .iter()
+                                    .find(|e| e.step == source.step)
+                                    .and_then(|e| e.outputs.get(&source.port))
+                                    == Some(&id)
+                        }
+                        InputBinding::Material { material_ref } => {
+                            pointer.is_empty() && material_ref == &id
+                        }
+                        _ => false,
+                    });
             let supplemental = if authorized {
                 None
             } else {

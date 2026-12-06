@@ -141,6 +141,63 @@ const { captureRegion } = require('./backend/capture.cjs');
 }
 
 #[test]
+fn a_blocked_checkpoint_can_be_proved_unapplied_after_the_frozen_file_is_restored() {
+    let (_directory, adapter, context, base) = snapshot_worktree_fixture();
+    let path = Path::new(&context.source.worktree);
+    let operation = RepositoryOperation {
+        id: id(),
+        project_id: context.project.clone(),
+        action: RepositoryAction::Checkpoint {
+            context: context.clone(),
+            expected: base.clone(),
+            allowed_paths: vec![".".into()],
+            protected_paths: vec!["source.txt".into()],
+            interfaces: vec![],
+        },
+        status: RepositoryOperationStatus::Dispatched,
+        receipt: None,
+        reason: String::new(),
+        revision: 1,
+    };
+    assert!(
+        adapter
+            .inspect_repository_operation(&operation)
+            .unwrap()
+            .is_none()
+    );
+    fs::write(path.join("source.txt"), "unauthorized test edit\n").unwrap();
+    let error = adapter.repository_operation(&operation).unwrap_err();
+    assert!(error.message.contains("冻结测试"));
+    assert!(
+        adapter
+            .inspect_repository_operation(&operation)
+            .unwrap()
+            .is_none()
+    );
+    assert_eq!(git(path, &["rev-parse", "HEAD"]), base);
+    git(
+        path,
+        &[
+            "restore",
+            "--source=HEAD",
+            "--staged",
+            "--worktree",
+            "--",
+            "source.txt",
+        ],
+    );
+    let error = adapter
+        .inspect_repository_operation(&operation)
+        .unwrap_err();
+    assert_eq!(error.code, "checkpoint_not_applied");
+    assert_eq!(
+        error.execution_failure.unwrap().effect,
+        ExecutionFailureEffect::NotApplied
+    );
+    assert_eq!(git(path, &["rev-parse", "HEAD"]), base);
+}
+
+#[test]
 fn snapshots_keep_source_and_evidence_ignore_runtime_dependencies_and_bound_large_diffs() {
     let (directory, adapter, context, base) = snapshot_worktree_fixture();
     let path = Path::new(&context.source.worktree);

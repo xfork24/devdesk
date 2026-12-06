@@ -11,11 +11,17 @@ import { ManagerDisclosure } from "./ManagerDisclosure";
 import { ManagerDecisionHistory } from "./ManagerDecisionHistory";
 import { RuntimeApproval } from "./RuntimeApproval";
 import {
+  InteractionQuestions,
   WorkflowStepInput,
   WorkflowReasonText,
   useRuntimeRefresh,
 } from "@devdesk/web-kit";
-import { DiscussionLink, ReadingLink } from "@devdesk/web-kit";
+import {
+  DiscussionLink,
+  executionUrl,
+  navigateReading,
+  ReadingLink,
+} from "@devdesk/web-kit";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { MarkdownPreview, RevisionSelect } from "@devdesk/web-kit";
@@ -134,6 +140,10 @@ export function WorkflowController({
             driverWaiting: driver.waiting || [],
             approvals: driver.approvals || [],
             runtimeApprovals: driver.runtime_approvals || [],
+            runtimeQuestions: [
+              ...(next.runtime_questions || []),
+              ...(driver.runtime_questions || []),
+            ],
           };
           const key = runtimeDisplayKey(value);
           if (displayKey.current !== key) {
@@ -144,7 +154,9 @@ export function WorkflowController({
           setReadError("");
         };
         const approvalPending =
-          summary.runtime_approval_pending || summary.workflow_approval_pending;
+          summary.runtime_approval_pending ||
+          summary.runtime_question_pending ||
+          summary.workflow_approval_pending;
         const actionSteps = ((summary.waiting || []) as Row[])
           .filter((step) =>
             [
@@ -281,7 +293,9 @@ export function WorkflowController({
         expected_revision: record.revision,
         payload: {
           epoch: record.data.epoch,
-          ...(method === "orchestration.input" ? { input } : {}),
+          ...(method === "orchestration.input"
+            ? { input, message_source: { kind: "user" } }
+            : {}),
           ...(method === "orchestration.resume"
             ? {
                 ...(managerAgent ? { agent_ref: managerAgent } : {}),
@@ -491,6 +505,9 @@ export function WorkflowController({
   const runtimeApprovals: Row[] = (data?.runtimeApprovals || []).filter(
     (item: Row) => inScope(item.instance_id),
   );
+  const runtimeQuestions: Row[] = (data?.runtimeQuestions || []).filter(
+    (item: Row) => inScope(item.instance_id),
+  );
   const notices: Row[] = (data?.interactions || []).filter((notice: Row) =>
     inScope(notice.data.instance_id),
   );
@@ -541,6 +558,41 @@ export function WorkflowController({
   };
   const interactionCards = (
     <>
+      {runtimeQuestions.map((question) => (
+        <article
+          key={`${question.id}:${question.revision}`}
+          className="sd-manager-interaction"
+          aria-label="Agent 澄清问题"
+        >
+          <h4>Agent 澄清问题</h4>
+          {question.reason && <p>{displayText(question.reason)}</p>}
+          <DiscussionLink
+            projectId={projectId}
+            ownerId={question.owner_id || controller?.owner_id || projectId}
+            sessionId={question.session_id}
+            turnId={question.turn_id}
+          >
+            查看执行会话
+          </DiscussionLink>
+          <InteractionQuestions
+            interaction={question}
+            onAnswer={async (answer) => {
+              await request("interaction.answer", {
+                project_id: projectId,
+                command_id: crypto.randomUUID(),
+                target: question.id,
+                expected_revision: question.revision,
+                payload: {
+                  session_id: question.session_id,
+                  turn_id: question.turn_id,
+                  answer,
+                },
+              });
+              await Promise.all([(shared?.reload || load)(true), refresh()]);
+            }}
+          />
+        </article>
+      ))}
       {decisions.map((decision: Row) => (
         <ManagerInteraction
           key={decision.id}
@@ -926,9 +978,10 @@ export function WorkflowController({
                                 "团队经理可自动接纳该结果，也可由你核对后人工接纳。",
                               requested_action:
                                 "核对本轮材料后确认；需要修改时填写意见并退回。",
-                              completed_work:
-                                (!item.reason_truncated && item.reason) ||
-                                "当前步骤已产出结果，等待接纳。",
+                              review_summary: item.reason
+                                ? item.reason +
+                                  (item.reason_truncated ? "…" : "")
+                                : undefined,
                               materials: item.materials || [],
                               evidence: [],
                             }}
@@ -1043,13 +1096,22 @@ export function WorkflowController({
       )}
       {controller?.session_id && (
         <p>
-          <DiscussionLink
-            projectId={projectId}
-            ownerId={controller.owner_id}
-            sessionId={controller.session_id}
+          <ActionButton
+            type="button"
+            onClick={() => {
+              const params = new URLSearchParams(
+                executionUrl("context", projectId, controller.owner_id, {
+                  session_id: controller.session_id,
+                }),
+              );
+              params.set("tab", "discussion");
+              params.delete("detail");
+              params.delete("task_id");
+              navigateReading(`?${params}`);
+            }}
           >
             与团队经理继续讨论
-          </DiscussionLink>
+          </ActionButton>
         </p>
       )}
       {(workspaceOnly || waiting.length > 0) && interactive && (

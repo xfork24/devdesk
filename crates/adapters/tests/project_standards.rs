@@ -212,10 +212,14 @@ fn project_override_rewrites_the_graph_and_permissions_without_changing_frozen_f
     let saved = cmd(&e, "project.configuration.update", Some(pid), selection).unwrap();
     let effective = saved["data"]["standard_ref"].as_str().unwrap();
     let state = e.store.snapshot().unwrap();
+    assert_eq!(effective, base);
+    assert_eq!(saved["data"]["base_workflow_ref"], defaults["workflow_ref"]);
+    assert!(saved["data"].get("workflow_sources").is_none());
     assert_eq!(
-        state.configuration(effective).unwrap().scope,
-        Scope::project(pid)
+        saved["data"]["workflow_ref"],
+        preview["default_workflow_ref"]
     );
+    assert_eq!(source_hashes(state.clone()), source_hashes(before_preview));
     assert_eq!(
         state.configuration(base).unwrap(),
         original.configuration(base).unwrap()
@@ -244,15 +248,23 @@ fn project_override_rewrites_the_graph_and_permissions_without_changing_frozen_f
         &InvocationContext::human(Some(pid.into())),
     )
     .unwrap();
+    let start = e
+        .query(
+            "query.work_configuration",
+            &json!({"owner_id":fresh_id,"project_id":pid,"view":"start"}),
+            4,
+        )
+        .unwrap();
+    assert_eq!(start["configuration"]["id"], saved["id"]);
     e.start_domain_workflow(
         &Command {
             command_id: id(),
             target: Some(fresh_id.clone()),
             expected_revision: Some(1),
             payload: json!({
-                "standard_ref": effective,
+                "work_configuration_ref": saved["id"],
                 "workflow_ref": saved["data"]["workflow_ref"],
-                "role_agent_bindings": defaults["role_agent_bindings"],
+                "orchestration": saved["data"]["orchestration"],
             }),
         },
         &binding,
@@ -267,19 +279,12 @@ fn project_override_rewrites_the_graph_and_permissions_without_changing_frozen_f
         .find(|r| r.r#type == "workflow_instance" && r.data["owner_id"] == fresh_id)
         .unwrap();
     assert_eq!(fresh_root.data["plan"]["standard_ref"], effective);
+    assert_eq!(
+        fresh_root.data["workflow_ref"],
+        saved["data"]["workflow_ref"]
+    );
     let other_path = dir.path().join("other-project");
     let other_engine = engine(&other_path);
-    other_engine
-        .store
-        .seed_fixture_state(None, &mut |candidate| {
-            for source in state.governance.iter().filter(|r| r.is_definition()) {
-                if candidate.configuration(&source.id).is_err() {
-                    candidate.governance.push(source.clone());
-                }
-            }
-            Ok(Value::Null)
-        })
-        .unwrap();
     let other = cmd(
         &other_engine,
         "project.create",
@@ -287,30 +292,31 @@ fn project_override_rewrites_the_graph_and_permissions_without_changing_frozen_f
         json!({"title":"Another project"}),
     )
     .unwrap();
-    let mut forbidden = select(&defaults, json!([]));
-    forbidden["standard_ref"] = json!(effective);
-    assert!(
-        cmd(
-            &other_engine,
-            "project.configuration.update",
-            other["id"].as_str(),
-            forbidden
-        )
-        .is_err()
+    let other_saved = cmd(
+        &other_engine,
+        "project.configuration.update",
+        other["id"].as_str(),
+        select(&defaults, json!([])),
+    )
+    .unwrap();
+    assert_eq!(other_saved["data"]["standard_ref"], base);
+    assert_eq!(
+        other_saved["data"]["workflow_ref"],
+        defaults["workflow_ref"]
     );
     drop(e);
     let e = engine(dir.path());
-    let restored = e
-        .query(
-            "query.standard",
-            &json!({"id":effective,"project_id":pid,"limit":1000}),
-            4,
-        )
+    let reloaded = e.store.snapshot().unwrap();
+    let restored = reloaded
+        .configuration(saved["id"].as_str().unwrap())
         .unwrap();
-    assert_eq!(restored["provenance"]["base_standard_ref"], base);
-    assert_eq!(restored["provenance"]["overrides"], overrides);
     assert_eq!(
-        restored["snapshot_digest"],
+        restored.data["standard_provenance"]["base_standard_ref"],
+        base
+    );
+    assert_eq!(restored.data["standard_provenance"]["overrides"], overrides);
+    assert_eq!(
+        restored.data["standard_provenance"]["snapshot_digest"],
         preview["snapshot"]["snapshot_digest"]
     );
     let mut restored_runtime = e
