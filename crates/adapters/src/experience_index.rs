@@ -72,7 +72,12 @@ pub(super) fn deleted(root: &Path, agent: Option<&str>) -> Result<DeletedExperie
     Ok(deleted)
 }
 
-fn entity_display(conn: &rusqlite::Connection, project: &str, owner: &str) -> Result<Value> {
+fn entity_display(
+    conn: &rusqlite::Connection,
+    project: &str,
+    owner: &str,
+    name_relation: Option<&str>,
+) -> Result<Value> {
     let mut query = conn
         .prepare_cached(
             "SELECT json_extract(data,'$.payload') FROM governance_records
@@ -92,22 +97,23 @@ fn entity_display(conn: &rusqlite::Connection, project: &str, owner: &str) -> Re
     let Some(entity) = payload(owner)? else {
         return Ok(Value::Null);
     };
-    let title = entity["data"]["title"].as_str();
-    let identity = entity["type_ref"]
-        .as_str()
-        .and_then(|reference| reference.rsplit_once(':'))
-        .map(|(identity, _)| identity);
-    if identity == Some("software-development.feature") {
-        return Ok(json!({"name":title,"feature_id":owner}));
-    }
-    if identity == Some("software-development.task")
-        && let Some(feature) = entity["relations"]["feature"][0].as_str()
-        && let Some(parent) = payload(feature)?
-        && let Some(name) = parent["data"]["title"].as_str()
+    let mut display = json!({
+        "name": entity["data"]["title"].as_str(),
+        "owner_type": entity["type_ref"]
+    });
+    // A domain may ask to show the title of one related object. Use only
+    // the stored relationship and resolve it in the same project.
+    if let Some(relation) = name_relation
+        && let Some([related]) = entity["relations"][relation].as_array().map(Vec::as_slice)
+        && let Some(id) = related.as_str()
+        && let Some(target) = payload(id)?
     {
-        return Ok(json!({"name":name,"feature_id":feature,"task_id":owner}));
+        display["name_owner"] = json!({"id": id, "type_ref": target["type_ref"]});
+        if let Some(name) = target["data"]["title"].as_str() {
+            display["name"] = json!(name);
+        }
     }
-    Ok(json!({"name":title}))
+    Ok(display)
 }
 
 pub(super) fn entries(
@@ -117,6 +123,7 @@ pub(super) fn entries(
     role: Option<&str>,
     enrich: bool,
     snapshot: Option<&str>,
+    name_relation: Option<&str>,
 ) -> Result<Vec<Value>> {
     let path = match project {
         None => root.join("global.sqlite3"),
@@ -223,7 +230,7 @@ pub(super) fn entries(
             continue;
         }
         // The current display name is separate from the sealed experience and
-        // its grouping key (a conversation can have several turns per Feature).
+        // its grouping key (one work item can have several discussion turns).
         let owner = &row["work_owner"];
         if owner["kind"] == "entity"
             && owner["project"].as_str() == project
@@ -232,12 +239,12 @@ pub(super) fn entries(
             let display = match work_names.entry(id.to_owned()) {
                 std::collections::btree_map::Entry::Occupied(value) => value.into_mut(),
                 std::collections::btree_map::Entry::Vacant(entry) => {
-                    entry.insert(entity_display(&conn, project, id)?)
+                    entry.insert(entity_display(&conn, project, id, name_relation)?)
                 }
             };
             row["work_name"] = display["name"].clone();
-            row["source_feature_id"] = display["feature_id"].clone();
-            row["source_task_id"] = display["task_id"].clone();
+            row["work_owner_type"] = display["owner_type"].clone();
+            row["work_name_owner"] = display["name_owner"].clone();
         }
         let session = row["session_id"].as_str().unwrap_or("");
         let source:Option<String>=conn.query_row("SELECT data FROM governance_records WHERE type='configured_session' AND definition_id=?1 ORDER BY rowid LIMIT 1",[session],|r|r.get(0)).optional().map_err(storage)?;
@@ -310,4 +317,75 @@ pub(super) fn entries(
         // content_digest is already sealed in the immutable experience fact. Detail reads still verify the manifest.
     }
     Ok(rows)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn work_display_resolves_the_requested_relationship_in_the_source_project() {
+        let conn = rusqlite::Connection::open_in_memory().unwrap();
+        conn.execute_batch(
+            "CREATE TABLE governance_records (
+                id TEXT PRIMARY KEY, type TEXT, owner_project TEXT, data TEXT
+            );",
+        )
+        .unwrap();
+        let insert = |project: &str, id: &str, payload: Value| {
+            conn.execute(
+                "INSERT INTO governance_records VALUES (?1, 'domain_entity', ?2, ?3)",
+                [
+                    domain_entity_key(project, id),
+                    project.into(),
+                    json!({"payload": payload}).to_string(),
+                ],
+            )
+            .unwrap();
+        };
+        let child_type = "sample.check:1";
+        let parent_type = "sample.order:1";
+        insert(
+            "project",
+            "owner",
+            json!({
+                "type_ref": child_type,
+                "data": {"title": "Inspect package"},
+                "relations": {
+                    "order": ["parent"],
+                    "ambiguous": ["parent", "other"],
+                    "foreign": ["outside"]
+                }
+            }),
+        );
+        insert(
+            "project",
+            "parent",
+            json!({"type_ref": parent_type, "data": {"title": "Renamed order"}}),
+        );
+        insert(
+            "other-project",
+            "outside",
+            json!({"type_ref": parent_type, "data": {"title": "Foreign order"}}),
+        );
+
+        assert_eq!(
+            entity_display(&conn, "project", "owner", Some("order")).unwrap(),
+            json!({
+                "name": "Renamed order",
+                "owner_type": child_type,
+                "name_owner": {"id": "parent", "type_ref": parent_type}
+            })
+        );
+        for relation in [None, Some("ambiguous"), Some("foreign"), Some("unknown")] {
+            let display = entity_display(&conn, "project", "owner", relation).unwrap();
+            assert_eq!(display["name"], "Inspect package");
+            assert!(display["name_owner"].is_null());
+        }
+        assert!(
+            entity_display(&conn, "other-project", "owner", Some("order"))
+                .unwrap()
+                .is_null()
+        );
+    }
 }

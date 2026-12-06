@@ -21,8 +21,8 @@ fn project(namespace: &StoreNamespace) -> Result<&str> {
     }
 }
 
-/// The two captures of a discussion turn share this identity. Feature
-/// experiences already have their own version history.
+/// The two captures of a discussion turn share this identity. Older work
+/// histories already group their snapshots by work item.
 pub fn discussion_turn(entry: &Value) -> Option<(&str, &str)> {
     if entry["feature_id"].is_string()
         || !matches!(

@@ -105,6 +105,8 @@
 
 `query.agent_experience` 接受 `offset` 和 `limit`。明细查询使用 `agent_instance_id`、`source_project_id` 和 `snapshot_id`。这三个字段也用于 `experience.delete` 的 payload，删除命令把 `snapshot_id` 作为 `target`，提交 `expected_revision: 0` 声明删除记录尚不存在。经验操作使用当前 `project_id` 或 `scope: "global"`，按选定 Agent 的可见范围核对来源。 角色和 Agent 的经验列表将同一轮讨论的输入和完成快照显示为一条经验，优先展示完成快照。按快照 ID 仍可读取两份快照。删除该经验会从目录隐藏这一轮讨论，来源中的原始快照保留。
 
+领域界面可在 `query.role_experience` 和 `query.agent_experience` 中传入 `work_name_relation`。当经验归属对象的该关系在同一项目内有唯一目标时，返回目标的 `work_name_owner`，并优先使用目标的现行标题作为 `work_name`。界面可凭 `work_owner_type` 和 `work_name_owner` 定位回领域页面。
+
 ## 生命周期与设置
 
 `/capabilities.lifecycle` 提供 `instance_id`、`revision` 和 `status`。setup 请求携带 `command_id`、`instance_id`、`expected_revision`、`path`；shutdown 不需要 path。旧页面不能用旧实例身份停止新启动的 Host。

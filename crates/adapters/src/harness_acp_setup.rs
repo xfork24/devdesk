@@ -249,22 +249,8 @@ pub(super) fn prepare(
                 == FilesystemPermission::FullAccess
                 && permissions.sandbox.policy.filesystem == FilesystemPermission::FullAccess
                 && permissions.isolation.credential_boundary == "container-trust";
-            let mut allowed_tools = vec!["Read", "Glob", "Grep", "LS"];
-            let mut disallowed_tools =
-                vec!["NotebookEdit", "Agent", "Task", "WebFetch", "WebSearch"];
-            if can_write {
-                allowed_tools.extend(["Write", "Edit", "MultiEdit"]);
-            } else {
-                disallowed_tools.extend(["Write", "Edit", "MultiEdit"]);
-            }
-            if can_shell {
-                allowed_tools.extend(["Bash", "Shell"]);
-            } else {
-                disallowed_tools.extend(["Bash", "Shell"]);
-            }
             let settings = json!({
-                "permission":{"mode":"build","allowedTools":allowed_tools,
-                    "disallowedTools":disallowed_tools},
+                "permission":zcode_permissions(can_write, can_shell),
                 "mcp":{"servers":{"devdesk":{"type":"http","url":url,"protocolVersion":"legacy",
                     "headers":{"Authorization":authorization}}}},
                 "hooks":{"enabled":true,"events":{
@@ -302,9 +288,92 @@ pub(super) fn prepare(
     })
 }
 
+fn zcode_permissions(can_write: bool, can_shell: bool) -> Value {
+    let mut permission = json!({
+        "mode": "build",
+        "allowedTools": ["Read", "Glob", "Grep", "LS"],
+        "disallowedTools": ["NotebookEdit", "Agent", "Task", "WebFetch", "WebSearch"],
+    });
+    for (allowed, tools) in [
+        (can_write, &["Write", "Edit", "MultiEdit"][..]),
+        (can_shell, &["Bash", "Shell"][..]),
+    ] {
+        let list = if allowed {
+            "allowedTools"
+        } else {
+            "disallowedTools"
+        };
+        permission[list]
+            .as_array_mut()
+            .unwrap()
+            .extend(tools.iter().copied().map(Value::from));
+    }
+    permission
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn zcode_provider_policy_preserves_tool_denials() {
+        let read_only = zcode_permissions(false, false);
+        assert_eq!(
+            read_only["allowedTools"],
+            json!(["Read", "Glob", "Grep", "LS"])
+        );
+        assert_eq!(
+            read_only["disallowedTools"],
+            json!([
+                "NotebookEdit",
+                "Agent",
+                "Task",
+                "WebFetch",
+                "WebSearch",
+                "Write",
+                "Edit",
+                "MultiEdit",
+                "Bash",
+                "Shell"
+            ])
+        );
+        let writable = zcode_permissions(true, false);
+        assert_eq!(
+            writable["allowedTools"],
+            json!(["Read", "Glob", "Grep", "LS", "Write", "Edit", "MultiEdit"])
+        );
+        assert_eq!(
+            writable["disallowedTools"],
+            json!([
+                "NotebookEdit",
+                "Agent",
+                "Task",
+                "WebFetch",
+                "WebSearch",
+                "Bash",
+                "Shell"
+            ])
+        );
+        let full_access = zcode_permissions(true, true);
+        assert_eq!(
+            full_access["allowedTools"],
+            json!([
+                "Read",
+                "Glob",
+                "Grep",
+                "LS",
+                "Write",
+                "Edit",
+                "MultiEdit",
+                "Bash",
+                "Shell"
+            ])
+        );
+        assert_eq!(
+            full_access["disallowedTools"],
+            json!(["NotebookEdit", "Agent", "Task", "WebFetch", "WebSearch"])
+        );
+    }
 
     #[test]
     fn opencode_anthropic_base_includes_v1_once() {

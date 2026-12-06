@@ -376,6 +376,17 @@ function App({
   const routeTab = routeTabValue(route, initialTab);
   // A domain page is given the core's request boundary, bound to its epoch.
   const rpc = domain.request;
+  const discussionRequest = useCallback<Request>(
+    (method, params, options) =>
+      rpc(
+        method,
+        method === "query.role_experience"
+          ? { ...params, work_name_relation: "feature" }
+          : params,
+        options,
+      ),
+    [rpc],
+  );
   const contribution = domain.contribution;
   const domainEvents = domain.events;
   const streamGeneration = domain.streamGeneration;
@@ -1909,9 +1920,21 @@ function App({
                 const global =
                   entry.project_id === "00000000-0000-4000-8000-000000000000";
                 const sourceProject = global ? projectId : entry.project_id;
+                const ownerId = entry.work_owner?.id;
                 const sourceFeature =
-                  entry.source_feature_id || entry.feature_id;
-                const sourceTask = entry.source_task_id || entry.task_id;
+                  (entry.work_owner_type === FEATURE_ENTITY_TYPE
+                    ? ownerId
+                    : entry.work_name_owner?.type_ref === FEATURE_ENTITY_TYPE
+                      ? entry.work_name_owner.id
+                      : undefined) ||
+                  entry.source_feature_id ||
+                  entry.feature_id;
+                const sourceTask =
+                  (entry.work_owner_type === TASK_ENTITY_TYPE
+                    ? ownerId
+                    : undefined) ||
+                  entry.source_task_id ||
+                  entry.task_id;
                 if (sourceProject !== projectId) {
                   domain.navigate({
                     view: contribution,
@@ -1957,7 +1980,7 @@ function App({
                   setReadingTarget({});
                 }
               }}
-              request={rpc}
+              request={discussionRequest}
               refresh={load}
             />
           )}

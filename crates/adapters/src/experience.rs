@@ -240,7 +240,8 @@ fn visible_entries(root: &Path, current_project: &str, params: &Value) -> Result
             && (project == GLOBAL_DISCUSSION_NAMESPACE
                 || instance.scope.project_id().is_none_or(|pid| pid == project))
     };
-    let cached = experience_index::entries(root, None, Some(&id), None, false, snapshot)?;
+    let name_relation = params["work_name_relation"].as_str();
+    let cached = experience_index::entries(root, None, Some(&id), None, false, snapshot, None)?;
     let deleted = experience_index::deleted(root, Some(&id))?;
     let mut rows = cached
         .into_iter()
@@ -255,7 +256,15 @@ fn visible_entries(root: &Path, current_project: &str, params: &Value) -> Result
         if !visible(pid) {
             return;
         }
-        match experience_index::entries(root, Some(pid), Some(&id), None, enrich, snapshot) {
+        match experience_index::entries(
+            root,
+            Some(pid),
+            Some(&id),
+            None,
+            enrich,
+            snapshot,
+            name_relation,
+        ) {
             Ok(entries) => {
                 // A reachable source supersedes its cached head, even if the
                 // projection has not caught up with the latest capture.
@@ -326,6 +335,7 @@ fn role_entries(
     let source = params["source_project_id"].as_str();
     let snapshot = params["snapshot_id"].as_str();
     let agent = params["agent_instance_id"].as_str();
+    let name_relation = params["work_name_relation"].as_str();
     let mut rows = Vec::new();
     let mut unavailable = Vec::new();
     let mut add_source = |pid: &str, title: &str| {
@@ -339,6 +349,7 @@ fn role_entries(
             Some(&role),
             pid != GLOBAL_DISCUSSION_NAMESPACE,
             snapshot,
+            name_relation,
         ) {
             Ok(entries) => rows.extend(entries),
             Err(_) if pid != GLOBAL_DISCUSSION_NAMESPACE => unavailable
