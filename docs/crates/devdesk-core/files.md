@@ -13,6 +13,7 @@
 | [src/agent_output.rs](../../../crates/core/src/agent_output.rs) | Decode one result from the completed Turn. Delivery admission is separate. |
 | [src/bootstrap_recovery.rs](../../../crates/core/src/bootstrap_recovery.rs) | [返工、计划变更与恢复](workflow-changes.md) |
 | [src/builtin_defaults.rs](../../../crates/core/src/builtin_defaults.rs) | [配置加载、发布与编译](configuration-and-catalog.md) |
+| [src/candidate_test_evidence.rs](../../../crates/core/src/candidate_test_evidence.rs) | Read-only evidence for the advisory step already declared by a delivery plan. |
 | [src/catalog_sync.rs](../../../crates/core/src/catalog_sync.rs) | Explicit background publication; ordinary reads only compose disposable catalogs. |
 | [src/command_catalog.rs](../../../crates/core/src/command_catalog.rs) | `template_definition_write`、`template_catalog_query` |
 | [src/concurrency.rs](../../../crates/core/src/concurrency.rs) | [Engine、端口与资源提交](engine-and-ports.md) |

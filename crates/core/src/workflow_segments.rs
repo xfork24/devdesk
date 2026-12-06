@@ -18,6 +18,104 @@ pub(crate) fn segment_driver_matches(driver: Option<&Value>, grant: &Value) -> b
     }
 }
 impl Engine {
+    fn segment_test_rework_witnesses(
+        &self,
+        root: &WorkflowHeaderFacts,
+        segment: &ConfigurationRecord,
+        nodes: &[Value],
+    ) -> Result<Option<Vec<ResourceVersion>>> {
+        let blocked = segment.data["blocked_execution_id"].as_str();
+        for producer in &root.instance.steps {
+            let Some(rework) = &producer.rework else {
+                continue;
+            };
+            if producer.status != StepExecutionStatus::Completed
+                || !nodes.iter().any(|node| node == &producer.node_id)
+                || !matches!(
+                    rework.assessment["kind"].as_str(),
+                    Some("test_support" | "red_coverage")
+                )
+                || !rework.assessment["preserved_red_step"].is_null()
+            {
+                continue;
+            }
+            let (Some(failed), Some(report)) = (
+                rework.assessment["failed_execution_id"].as_str(),
+                rework.assessment["failed_test_report_id"].as_str(),
+            ) else {
+                continue;
+            };
+            if blocked.is_some_and(|id| id != failed) {
+                continue;
+            }
+            let Some(successor) = root.instance.steps.iter().find(|step| {
+                nodes.iter().any(|node| node == &step.node_id)
+                    && step
+                        .rework
+                        .as_ref()
+                        .is_some_and(|context| context.previous_execution_id == failed)
+            }) else {
+                continue;
+            };
+            let original = one(self.store.as_ref(), "workflow_history_source", failed)?;
+            let Some(record) = original.value.as_ref() else {
+                continue;
+            };
+            let history = &record["data"];
+            if record["immutable"] == true
+                && record["definition_id"] == failed
+                && history["workflow_instance_id"] == root.record.id
+                && history["node_id"] == successor.node_id
+                && history["plan_revision_id"] == root.instance.active_plan_revision_id
+                && history["status"] == "awaiting_acceptance"
+                && history["outputs"]
+                    .as_object()
+                    .is_some_and(|outputs| outputs.values().any(|id| id == report))
+            {
+                let producer = root.step(self, &producer.id)?;
+                let successor = root.step(self, &successor.id)?;
+                let mut witnesses = vec![
+                    version(&original),
+                    version(&producer.step),
+                    version(&successor.step),
+                ];
+                // Before the stop recorded an execution ID, the dispatch
+                // decision is the link from the failed run to this grant.
+                if blocked.is_none() {
+                    let dispatch = one(
+                        self.store.as_ref(),
+                        "workflow_dispatch_source",
+                        &json!([failed, root.instance.active_plan_revision_id]).to_string(),
+                    )?;
+                    let Some(decision_id) = dispatch
+                        .value
+                        .as_ref()
+                        .and_then(|value| value["data"]["decision_id"].as_str())
+                    else {
+                        continue;
+                    };
+                    let decision = one(self.store.as_ref(), "governance", decision_id)?;
+                    if !decision.value.as_ref().is_some_and(|record| {
+                        record["type"] == "workflow_decision"
+                            && record["immutable"] == true
+                            && record["data"]["operation"] == "dispatch"
+                            && record["data"]["instance_id"] == root.record.id
+                            && record["data"]["execution_id"] == failed
+                            && record["data"]["actor"]
+                                == json!({
+                                    "kind": "segment", "authorization_id": segment.id,
+                                })
+                    }) {
+                        continue;
+                    }
+                    witnesses.extend([version(&dispatch), version(&decision)]);
+                }
+                return Ok(Some(witnesses));
+            }
+        }
+        Ok(None)
+    }
+
     fn segment_recovery_witnesses(
         &self,
         root: &WorkflowHeaderFacts,
@@ -27,6 +125,11 @@ impl Engine {
         let nodes = segment.data["node_ids"]
             .as_array()
             .ok_or_else(|| err("storage", "原委托节点缺失"))?;
+        if segment.data["reason"] == "步骤完成条件尚未满足"
+            && let Some(witnesses) = self.segment_test_rework_witnesses(root, segment, nodes)?
+        {
+            return Ok(Some(witnesses));
+        }
         for current in &root.instance.steps {
             if !nodes.iter().any(|node| node == &current.node_id) {
                 continue;
@@ -380,6 +483,7 @@ impl Engine {
                                 .unwrap_or("步骤完成条件尚未满足")
                                 .to_owned(),
                         ));
+                        blocked_execution_id = Some(e.id.clone());
                         break;
                     }
                     if e.status == StepExecutionStatus::WaitingConfirmation

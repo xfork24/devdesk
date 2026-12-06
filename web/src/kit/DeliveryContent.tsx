@@ -7,6 +7,7 @@ import { loadConfigurationRecord } from "./configuration-state";
 import { MarkdownPreview } from "./configuration-ui";
 import { type Row } from "../sdk/rpc-types";
 import { LazyDetails, ReadableValue } from "./reading";
+import { TestReport } from "./TestReport";
 
 export function DeliverySpecPreview({
   references,
@@ -254,11 +255,17 @@ export function DeliveryOutput({
       ) : format === "test_report" && value && typeof value === "object" ? (
         <>
           <h4>
-            测试执行结果 · {displayText(value.status || "未记录")}
+            测试执行结果 ·{" "}
+            {displayText(
+              { succeeded: "通过", failed: "失败" }[value.status as string] ||
+                value.status ||
+                "未记录",
+            )}
             {displayText(
               value.expected_failure === true ? " · 符合预期的失败" : "",
             )}
           </h4>
+          <TestReport value={value} />
           <ReadableValue
             value={{
               candidate: value.candidate,
@@ -288,6 +295,8 @@ export function DeliveryOutput({
               "candidate",
               "environment",
               "failure_type",
+              "counts",
+              "report",
             ]}
           />
         </>

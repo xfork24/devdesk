@@ -230,19 +230,19 @@ impl DeliveryClient<'_> {
         self.delivery_request(request)?;
         let row = self.delivery_pr(request)?;
         self.receipt(request, &row)?;
-        if row["mergeable"].is_null() {
-            return Ok(None);
-        }
-        require(
-            row["mergeable"] == true,
-            "PR 存在合并冲突，需修复源分支后重新验证",
-        )
-        .map_err(|error| error.technical_not_applied())?;
         let actual = self.delivery_target_head(request)?;
         if actual != request.expected_target {
             return Err(err("stale_target","PR 目标基线已变化，需要重新生成合并候选")
                 .technical_not_applied().with_context("PR candidate target",json!({"expected":request.expected_target,"actual":actual,"number":request.number})));
         }
+        if row["mergeable"].is_null() {
+            return Ok(None);
+        }
+        require(
+            row["mergeable"] == true,
+            "GitHub 拒绝为当前 PR 生成试合并候选，需核对 PR 状态",
+        )
+        .map_err(|error| error.technical_not_applied())?;
         let Some(revision) = row["merge_commit_sha"].as_str() else {
             return Ok(None);
         };
@@ -856,6 +856,61 @@ mod tests {
         );
         assert!(!error.context.is_empty());
     }
+    #[test]
+    fn main_advancing_after_validation_blocks_old_candidate_and_reuses_owned_pr() {
+        let approved = request();
+        let mut refreshed = approved.clone();
+        refreshed.expected_target = "c".repeat(40);
+        refreshed.candidate = "d".repeat(40);
+        let opened = Cell::new(false);
+        let writes = Cell::new(0);
+        let api = |method: &str, endpoint: &str, _: Option<Value>| match (method, endpoint) {
+            ("GET", "repos/owner/repo/branches/main") => {
+                Ok(json!({"protected":false,"commit":{"sha":refreshed.expected_target}}))
+            }
+            ("GET", "repos/owner/repo/pulls/7") => Ok(pr(
+                if opened.get() { &refreshed } else { &approved },
+                false,
+                "clean",
+            )),
+            ("GET", endpoint)
+                if endpoint.ends_with(&format!("/git/commits/{}", approved.candidate)) =>
+            {
+                Ok(candidate(&approved))
+            }
+            ("GET", endpoint)
+                if endpoint.ends_with(&format!("/git/commits/{}", refreshed.candidate)) =>
+            {
+                Ok(candidate(&refreshed))
+            }
+            ("POST" | "PUT" | "PATCH", _) => {
+                writes.set(writes.get() + 1);
+                panic!("stale approval or duplicate PR attempted {method} {endpoint}");
+            }
+            _ => panic!("unexpected {method} {endpoint}"),
+        };
+        let client = DeliveryClient { api: &api };
+        let merge = ChangeRequestMergeRequest {
+            request: approved.clone(),
+            tree: "tested-tree".into(),
+            merge_revision: None,
+        };
+        assert_eq!(
+            client.delivery_merge(&merge, false).unwrap_err().code,
+            "stale_target"
+        );
+        opened.set(true);
+        let updated = client
+            .delivery_ensure(&refreshed, false, None)
+            .unwrap()
+            .unwrap();
+        assert_eq!(updated.number, approved.number.unwrap());
+        assert_eq!(updated.marker, approved.marker());
+        assert_eq!(updated.head, refreshed.candidate);
+        assert_eq!(updated.base, refreshed.expected_target);
+        assert_eq!(writes.get(), 0);
+    }
+
     #[test]
     fn an_already_applied_fast_forward_waits_for_the_pr_receipt_without_writing_again() {
         let request = request();

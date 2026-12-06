@@ -86,11 +86,13 @@ function StepReferences({
   source,
   projectId,
   ownerId,
+  platform,
 }: {
   request: Request;
   source: Row;
   projectId: string;
   ownerId: string;
+  platform: boolean;
 }) {
   const materials = useReading(
     request,
@@ -100,7 +102,7 @@ function StepReferences({
       owner_id: ownerId,
       instance_id: source.instance_id,
       execution_id: source.execution_id,
-      view: "material_references",
+      ...(platform ? {} : { view: "material_references" }),
     },
     source.status !== "queued" || Boolean(source.retry_of),
   );
@@ -147,6 +149,7 @@ function StepReferences({
         }}
         {...{ projectId, ownerId }}
         current="overview"
+        platformExecution={platform ? materials.value : undefined}
       />
       {materials.error && <ReadState {...materials} />}
       {frozen.error && <ReadState {...frozen} />}
@@ -156,12 +159,14 @@ function StepReferences({
 
 function StepActions({
   execution,
+  platform,
   ownerId,
   onDiscussion,
   onRework,
   reworkUnavailable,
 }: {
   execution: Row;
+  platform: boolean;
   ownerId: string;
   onDiscussion: Props["onDiscussion"];
   onRework?: () => void;
@@ -174,17 +179,19 @@ function StepActions({
       : undefined;
   return (
     <div className="actions workflow-step-actions">
-      <ActionButton
-        type="button"
-        disabled={Boolean(discussionUnavailable)}
-        title={discussionUnavailable}
-        aria-description={discussionUnavailable}
-        onClick={() =>
-          onDiscussion?.(execution.session_id, ownerId, execution.turn_id)
-        }
-      >
-        打开Agent讨论
-      </ActionButton>
+      {!platform && (
+        <ActionButton
+          type="button"
+          disabled={Boolean(discussionUnavailable)}
+          title={discussionUnavailable}
+          aria-description={discussionUnavailable}
+          onClick={() =>
+            onDiscussion?.(execution.session_id, ownerId, execution.turn_id)
+          }
+        >
+          打开Agent讨论
+        </ActionButton>
+      )}
       <ActionButton
         type="button"
         disabled={Boolean(reworkUnavailable) || !onRework}
@@ -195,6 +202,13 @@ function StepActions({
         从此步骤返工
       </ActionButton>
     </div>
+  );
+}
+
+function platformStep(execution: Row, executor?: string) {
+  return (
+    !execution.session_id &&
+    ["tool", "workflow", "control"].includes(executor || "")
   );
 }
 
@@ -657,10 +671,22 @@ export function WorkflowInstanceView({
             projectId={projectId}
             ownerId={ownerId || runtime.owner_id}
             current="overview"
+            platformExecution={
+              platformStep(
+                historical.value.record,
+                historical.value.record.actor?.kind,
+              )
+                ? historical.value
+                : undefined
+            }
           />
           <StepActions
             execution={historical.value.record}
-            ownerId={runtime.owner_id}
+            platform={platformStep(
+              historical.value.record,
+              historical.value.record.actor?.kind,
+            )}
+            ownerId={historical.value.record.owner_id || runtime.owner_id}
             onDiscussion={onDiscussion}
             reworkUnavailable="请从当前计划中的步骤发起返工。"
           />
@@ -931,6 +957,11 @@ export function WorkflowInstanceView({
                       )}
                       <StepActions
                         execution={execution}
+                        platform={platformStep(
+                          execution,
+                          activeData?.actors?.[execution.id]?.kind ||
+                            definition.executor?.type,
+                        )}
                         ownerId={runtime.owner_id}
                         onDiscussion={onDiscussion}
                         reworkUnavailable={reworkUnavailable}
@@ -975,6 +1006,11 @@ export function WorkflowInstanceView({
                             }}
                             projectId={projectId}
                             ownerId={ownerId || runtime.owner_id}
+                            platform={platformStep(
+                              execution,
+                              activeData?.actors?.[execution.id]?.kind ||
+                                definition.executor?.type,
+                            )}
                           />
                           <div className="actions">
                             {execution.status === "queued" && (
@@ -982,9 +1018,14 @@ export function WorkflowInstanceView({
                                 type="button"
                                 disabled={busy || runtime.paused}
                                 onClick={() =>
-                                  void act("workflow.step.dispatch", {
-                                    step: execution.step,
-                                  })
+                                  void act(
+                                    "workflow.step.dispatch",
+                                    {
+                                      step: execution.step,
+                                      execution_id: execution.id,
+                                    },
+                                    execution,
+                                  )
                                 }
                               >
                                 执行步骤

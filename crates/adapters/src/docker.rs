@@ -7,6 +7,33 @@ pub const DAEMON_UNAVAILABLE: &str = "docker_daemon_unavailable";
 pub const DAEMON_UNAVAILABLE_MESSAGE: &str =
     "无法连接 Docker。请确认 Docker Desktop 或 Docker 服务已启动。";
 
+const PRIVATE_REBASE_GIT: &str = r#"
+if command -v git >/dev/null 2>&1; then
+    install -m 755 "$(command -v git)" /out/git.bin
+else
+    cd "$(mktemp -d)"
+    apt-get -qq -o Acquire::Retries=0 -o Acquire::http::Timeout=20 \
+        -o APT::Sandbox::User=root -o Acquire::AllowInsecureRepositories=false update
+    apt-get -qq -o Acquire::Retries=0 -o Acquire::http::Timeout=20 \
+        -o APT::Sandbox::User=root -o Acquire::AllowInsecureRepositories=false download git
+    dpkg-deb --extract ./git_*.deb unpacked
+    install -m 755 unpacked/usr/bin/git /out/git.bin
+fi
+/out/git.bin --version
+cat >/out/git <<'GIT'
+#!/bin/sh
+set -eu
+directory="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
+export PATH="$directory:$PATH"
+export GIT_EXEC_PATH="$directory"
+export GIT_ALLOW_PROTOCOL=file
+export GIT_CONFIG_GLOBAL=/dev/null
+export GIT_CONFIG_NOSYSTEM=1
+exec "$directory/git.bin" "$@"
+GIT
+chmod 755 /out/git
+"#;
+
 fn has_standalone_secret_prefix(lower: &str, prefix: &str) -> bool {
     lower.match_indices(prefix).any(|(idx, _)| {
         let boundary_before = idx == 0
@@ -312,6 +339,62 @@ pub(crate) fn require_local_daemon() -> Result<()> {
 }
 
 impl DockerSandbox {
+    /// Prepare Git for an authorized private rebase without replacing its frozen
+    /// Harness image. The package process receives only a fresh output mount.
+    pub(crate) fn prepare_private_rebase_git(image_id: &str, directory: &Path) -> Result<()> {
+        require(
+            image_id.len() == 71
+                && image_id.strip_prefix("sha256:").is_some_and(|digest| {
+                    digest
+                        .bytes()
+                        .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+                }),
+            "隔离 rebase 需要固定 Docker image ID",
+        )?;
+        let temporary = tempfile::tempdir_in(directory).map_err(storage)?;
+        let mount = format!(
+            "type=bind,source={},target=/out",
+            temporary.path().display()
+        );
+        let output = capture_split(
+            "docker",
+            &[
+                "run".into(),
+                "--rm".into(),
+                "--pull=never".into(),
+                "--user=0:0".into(),
+                "--cap-drop=ALL".into(),
+                "--security-opt=no-new-privileges".into(),
+                "--mount".into(),
+                mount,
+                "--entrypoint=/bin/sh".into(),
+                image_id.into(),
+                "-euc".into(),
+                PRIVATE_REBASE_GIT.into(),
+            ],
+            Duration::from_secs(90),
+        )?;
+        if output.code != 0 || output.truncated {
+            return Err(err(
+                "rebase_runtime_unavailable",
+                format!(
+                    "隔离 rebase 的 Git 准备失败（退出码 {}）。{}",
+                    output.code,
+                    safe_docker_stderr(&output.stderr).unwrap_or_default()
+                ),
+            ));
+        }
+        for name in ["git.bin", "git"] {
+            let source = temporary.path().join(name);
+            let target = directory.join(name);
+            reject_symlink(&source)?;
+            reject_symlink(&target)?;
+            require(source.is_file(), "隔离 rebase 的 Git 工具缺失")?;
+            fs::rename(source, target).map_err(storage)?;
+        }
+        Ok(())
+    }
+
     fn nested_apparmor(&self) -> Result<Option<String>> {
         let output = self.call(vec![
             "info".into(),

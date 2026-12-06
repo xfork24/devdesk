@@ -305,8 +305,9 @@ impl Engine {
             expected_target: target.clone(),
             number: previous
                 .filter(|p| {
-                    p["projection"] == json!(projection)
-                        && p["pull_request"]["head_branch"] == branch
+                    p["pull_request"]["head_branch"] == branch
+                        && p["pull_request"]["base_branch"] == context.target.branch
+                        && p["pull_request"]["merged"] == false
                 })
                 .and_then(|p| p["pull_request"]["number"].as_u64()),
             projection: Some(projection.clone()),

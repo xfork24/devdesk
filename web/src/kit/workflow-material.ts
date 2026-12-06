@@ -100,6 +100,7 @@ export function workflowReceiptSummary(facts?: Row): string | undefined {
       : "已跳过";
   }
   const counts = facts.counts;
+  const failures = facts.test_failures;
   if (facts.expected_failure && facts.status === "succeeded") {
     const detail =
       typeof counts?.failed === "number"
@@ -107,7 +108,28 @@ export function workflowReceiptSummary(facts?: Row): string | undefined {
         : "";
     return `Red 验证达到预期${detail}`;
   }
-  if (facts.status === "failed") return "测试执行失败";
+  if (facts.status === "failed") {
+    const parts = ["测试执行失败"];
+    if (typeof counts?.tests === "number")
+      parts.push(
+        `${counts.tests} 项用例，${counts.passed ?? 0} 项通过，${counts.failed ?? 0} 项失败`,
+      );
+    if (failures?.assertions || failures?.environment) {
+      parts.push(
+        [
+          failures.assertions && `${failures.assertions} 项业务断言失败`,
+          failures.environment && `${failures.environment} 项脚本或环境错误`,
+        ]
+          .filter(Boolean)
+          .join("、"),
+      );
+    } else if (failures?.failure_type === "environment") {
+      parts.push("回执归类为脚本或环境错误");
+    }
+    if (failures?.examples?.length)
+      parts.push(`出错用例 ${failures.examples.join("、")}`);
+    return parts.join(" · ");
+  }
   if (facts.status === "succeeded" && typeof counts?.tests === "number")
     return `测试通过 · ${counts.passed ?? 0}/${counts.tests} 项`;
   if (facts.approve === 1 || facts.approve === true) return "评审意见通过";
@@ -115,4 +137,30 @@ export function workflowReceiptSummary(facts?: Row): string | undefined {
   if (typeof facts.revision === "string" && facts.revision)
     return `已记录版本 ${facts.revision.slice(0, 8)}`;
   return undefined;
+}
+
+export function executionReceiptFacts(value: Row) {
+  const { record, execution } = value;
+  const facts: Row[] = value.facts || [];
+  const dispatch =
+    facts.find((fact) => fact.type === "workflow_dispatch") ||
+    facts.find(
+      (fact) =>
+        fact.type === "workflow_decision" &&
+        fact.data?.operation === "dispatch",
+    );
+  const toolReceipt = facts.find(
+    (fact) =>
+      fact.id === execution?.tool_call_id &&
+      (fact.type === "platform_call" || fact.type === "tool_call"),
+  );
+  const receipt =
+    toolReceipt ||
+    facts.find(
+      (fact) =>
+        fact.type === "workflow_decision" &&
+        fact.data?.execution_id === record.id &&
+        fact.data?.operation === "accept",
+    );
+  return { dispatch, toolReceipt, receipt };
 }

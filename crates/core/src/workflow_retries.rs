@@ -99,6 +99,14 @@ impl Engine {
         resources: &WorkflowResources,
         rework: bool,
     ) -> Result<StepExecution> {
+        require(
+            !resources
+                .execution
+                .failure
+                .as_ref()
+                .is_some_and(|f| f.code == crate::delivery_recovery::DELIVERY_CONFLICT),
+            "真实冲突需要架构师判断影响后安排返工",
+        )?;
         if !rework
             && resources
                 .execution

@@ -152,6 +152,27 @@ impl Engine {
             }
         }
         let mut context = json!({"human_exceptions":exceptions});
+        if resources
+            .instance
+            .plan
+            .document
+            .delivery_evidence_step("candidate_advisory")
+            == Some(resources.execution.step.as_str())
+            && step.access.delivery_input_references
+        {
+            let root = WorkflowHeaderFacts {
+                record: resources.record.clone(),
+                instance: resources.instance.clone(),
+                header: resources.header.clone(),
+            };
+            let mut reads = resources.reads.clone();
+            if let Some(evidence) =
+                self.candidate_test_evidence(&root, &resources.execution, &mut reads)?
+            {
+                commit.witness(reads.versions().iter().cloned())?;
+                context["candidate_test_evidence"] = evidence;
+            }
+        }
         if let Some(drafts) = resources.execution.runtime_context.get("retry_drafts") {
             context["retry_drafts"] = drafts.clone();
         }

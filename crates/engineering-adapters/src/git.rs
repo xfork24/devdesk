@@ -37,6 +37,49 @@ pub struct CliGit {
     root: PathBuf,
     github: crate::github::GitHubPullRequests,
 }
+
+#[derive(Debug, PartialEq, Eq)]
+enum SourceRefState {
+    Published,
+    AtExpectedStart,
+    Unexpected,
+}
+
+fn source_ref_state(
+    observed: Option<&str>,
+    expected: Option<&str>,
+    desired: &str,
+) -> SourceRefState {
+    if observed == Some(desired) {
+        SourceRefState::Published
+    } else if observed == expected {
+        SourceRefState::AtExpectedStart
+    } else {
+        SourceRefState::Unexpected
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn rebase_republication_keeps_the_original_lease_after_a_lost_receipt() {
+    use SourceRefState::*;
+
+    assert_eq!(
+        source_ref_state(Some("old"), Some("old"), "rebased"),
+        AtExpectedStart
+    );
+    assert_eq!(
+        source_ref_state(Some("rebased"), Some("old"), "rebased"),
+        Published
+    );
+    assert_eq!(
+        source_ref_state(Some("racing"), Some("old"), "rebased"),
+        Unexpected
+    );
+    assert_eq!(source_ref_state(None, Some("old"), "rebased"), Unexpected);
+    assert_eq!(source_ref_state(None, None, "first"), AtExpectedStart);
+}
+
 /// Read-only local Git with fixed commands. The caller supplies an explicit
 /// location and the package receives only the resulting facts.
 pub fn local_git(input: &Value, diff: bool) -> Result<Value> {
@@ -1019,17 +1062,28 @@ impl CliGit {
         allowed_paths: &[String],
         protected_paths: &[String],
     ) -> Result<String> {
+        self.seal_worktree(c, expected, operation, allowed_paths, protected_paths, None)
+    }
+    fn seal_worktree(
+        &self,
+        c: &RepositoryContext,
+        expected: &str,
+        operation: &str,
+        allowed_paths: &[String],
+        protected_paths: &[String],
+        resolution: Option<&DeliveryConflictResolution>,
+    ) -> Result<String> {
         let repo = self.context(c)?;
         let path = PathBuf::from(&c.source.worktree);
         self.verify_worktree(&repo, &path, &c.source.branch)?;
         require(valid_oid(expected), "必须冻结预期源版本")?;
         let reference = format!("refs/devdesk/snapshots/{operation}");
         self.ensure_runtime_excludes(&repo)?;
-        self.operation(
-            &c.project,
-            operation,
-            &json!({"kind":"snapshot","context":c,"expected":expected,"allowed_paths":allowed_paths,"protected_paths":protected_paths}),
-        )?;
+        let mut intent = json!({"kind":"snapshot","context":c,"expected":expected,"allowed_paths":allowed_paths,"protected_paths":protected_paths});
+        if let Some(resolution) = resolution {
+            intent["conflict_resolution"] = json!(resolution);
+        }
+        self.operation(&c.project, operation, &intent)?;
         if let Some(commit) = self.existing_ref(&repo, &reference)? {
             return Ok(commit);
         }
@@ -1067,19 +1121,43 @@ impl CliGit {
                 "变更超出冻结写范围，保留现场供核对",
             )?;
         }
-        let tree = self.output(&path, &["write-tree"])?;
-        let commit = self.output(
-            &repo,
-            &[
-                "commit-tree",
-                &tree,
-                "-p",
-                expected,
-                "-m",
-                &format!("DevDesk task snapshot {operation}"),
-            ],
-        )?;
+        let staged = self.output(&path, &["write-tree"])?;
+        let tree = if let Some(resolution) = resolution {
+            require(
+                c.source.owner != c.target.owner
+                    && c.source.branch.starts_with("devdesk/tasks/")
+                    && c.target.branch.starts_with("devdesk/features/")
+                    && resolution.source_revision == expected
+                    && resolution.paths.iter().all(|name| {
+                        allowed_paths
+                            .iter()
+                            .any(|p| p == "." || name == p || name.starts_with(&format!("{p}/")))
+                            && !protected_paths
+                                .iter()
+                                .any(|p| name == p || name.starts_with(&format!("{p}/")))
+                    }),
+                "冲突封存超出冻结返工范围",
+            )?;
+            self.resolved_checkpoint_tree(&repo, &staged, resolution)?
+        } else {
+            staged.clone()
+        };
+        let message = format!("DevDesk task snapshot {operation}");
+        let first_parent = resolution
+            .filter(|r| r.rebase)
+            .map_or(expected, |r| r.target_revision.as_str());
+        let mut args = vec!["commit-tree", tree.as_str(), "-p", first_parent];
+        if let Some(resolution) = resolution.filter(|r| !r.rebase) {
+            args.extend(["-p", resolution.target_revision.as_str()]);
+        }
+        args.extend(["-m", message.as_str()]);
+        let commit = self.output(&repo, &args)?;
         require(valid_oid(&commit), "代码快照提交无效")?;
+        if tree != staged {
+            // The index still contains the reviewed Agent repair. Carry across
+            // the target-only changes without overwriting unstaged content.
+            self.output(&path, &["read-tree", "-m", "-u", &staged, &tree])?;
+        }
         let transaction = format!(
             "start\nupdate refs/heads/{} {commit} {expected}\ncreate {reference} {commit}\nprepare\ncommit\n",
             c.source.branch
@@ -1104,6 +1182,61 @@ impl CliGit {
             "Git 父节点对象无效",
         )?;
         Ok(parents)
+    }
+    pub(crate) fn prepare_rebase_bundle(
+        &self,
+        context: &RepositoryContext,
+        input: &DeliveryRebaseInput,
+        destination: &Path,
+    ) -> Result<()> {
+        let repo = self.context(context)?;
+        require(
+            self.merge_base(context, &input.source_revision, &input.target_revision)?
+                == input.common_ancestor,
+            "隔离 rebase 的共同祖先与冻结记录不符",
+        )?;
+        let parent = destination
+            .parent()
+            .ok_or_else(|| err("invalid_path", "rebase 材料目录缺失"))?;
+        reject_symlink(destination)?;
+        let temp = tempfile::tempdir_in(parent).map_err(storage)?;
+        self.output(temp.path(), &["init", "--bare"])?;
+        let source = format!("{}:refs/heads/source", input.source_revision);
+        let target = format!("{}:refs/heads/target", input.target_revision);
+        let path = repo
+            .to_str()
+            .ok_or_else(|| err("invalid_path", "仓库路径无法用于隔离读取"))?;
+        self.output(
+            temp.path(),
+            &[
+                "-c",
+                "protocol.file.allow=always",
+                "fetch",
+                "--no-tags",
+                "--no-recurse-submodules",
+                "--no-write-fetch-head",
+                path,
+                &source,
+                &target,
+            ],
+        )?;
+        self.output(
+            temp.path(),
+            &[
+                "bundle",
+                "create",
+                "frozen.bundle",
+                "refs/heads/source",
+                "refs/heads/target",
+            ],
+        )?;
+        let bundle = temp.path().join("frozen.bundle");
+        require(
+            fs::metadata(&bundle).map_err(storage)?.len() <= 128 * 1024 * 1024,
+            "冻结 rebase Git 对象超过交给单个 worker 的预算",
+        )?;
+        fs::rename(bundle, destination).map_err(storage)?;
+        Ok(())
     }
     pub fn validate_view(&self, c: &RepositoryContext, revision: &str) -> Result<()> {
         self.validate_working_view(c, revision, true)
@@ -1522,7 +1655,7 @@ impl CliGit {
             self.remote_head(&repo, c, branch)?
         };
         if actual.as_deref() != Some(revision) {
-            if stage == PublishStage::Source {
+            if stage == PublishStage::Source && expected.is_none() {
                 if let Some(actual) = &actual {
                     self.output(&repo, &["fetch", "--no-tags", "origin", actual])
                         .map_err(before_source_push)?;
@@ -1734,6 +1867,7 @@ impl CliGit {
                 allowed_paths,
                 protected_paths,
                 interfaces,
+                conflict_resolution,
             } => {
                 let repo = self.context(context)?;
                 let path = PathBuf::from(&context.source.worktree);
@@ -1784,12 +1918,13 @@ impl CliGit {
                         file.sync_all().map_err(storage)?;
                     }
                 }
-                if self
-                    .output(
-                        &path,
-                        &["status", "--porcelain", "--untracked-files=normal"],
-                    )?
-                    .is_empty()
+                if conflict_resolution.is_none()
+                    && self
+                        .output(
+                            &path,
+                            &["status", "--porcelain", "--untracked-files=normal"],
+                        )?
+                        .is_empty()
                 {
                     self.output(
                         &repo,
@@ -1804,12 +1939,13 @@ impl CliGit {
                         revision: expected.clone(),
                     })
                 } else {
-                    self.snapshot_worktree_scoped(
+                    self.seal_worktree(
                         context,
                         expected,
                         &op.id,
                         allowed_paths,
                         protected_paths,
+                        conflict_resolution.as_ref(),
                     )
                     .map(|revision| RepositoryReceipt::Snapshot { revision })
                 }
@@ -1982,15 +2118,31 @@ impl CliGit {
                 allowed_paths,
                 protected_paths,
                 interfaces,
+                conflict_resolution,
             } => {
                 let repo = self.context(context)?;
                 if let Some(revision) =
                     self.existing_ref(&repo, &format!("refs/devdesk/snapshots/{}", op.id))?
                 {
+                    if let Some(resolution) = conflict_resolution {
+                        let parents = if resolution.rebase {
+                            vec![resolution.target_revision.clone()]
+                        } else {
+                            vec![expected.clone(), resolution.target_revision.clone()]
+                        };
+                        require(
+                            self.commit_parents(context, &revision)? == parents,
+                            "原冲突封存的源与目标版本不符",
+                        )?;
+                    }
                     self.validate_working_view(context, &revision, false)?;
                     return Ok(Some(RepositoryReceipt::Snapshot { revision }));
                 }
-                if saved.is_some() || !interfaces.is_empty() || protected_paths.is_empty() {
+                if saved.is_some()
+                    || conflict_resolution.is_some()
+                    || !interfaces.is_empty()
+                    || protected_paths.is_empty()
+                {
                     return Ok(None);
                 }
                 require(op.project_id == context.project, "原封存核对项目不一致")?;
@@ -2377,6 +2529,96 @@ impl ports::Git for CliGit {
         )?;
         Ok(())
     }
+    fn is_ancestor(&self, context: &RepositoryContext, base: &str, head: &str) -> Result<bool> {
+        require(valid_oid(base) && valid_oid(head), "祖先查询需要确切 SHA")?;
+        let result = self.git(
+            &self.context(context)?,
+            &["merge-base", "--is-ancestor", base, head],
+            None,
+        )?;
+        require(matches!(result.code, 0 | 1), "无法核对冻结提交的祖先关系")?;
+        Ok(result.code == 0)
+    }
+    fn merge_base(
+        &self,
+        context: &RepositoryContext,
+        source: &str,
+        target: &str,
+    ) -> Result<String> {
+        require(
+            valid_oid(source) && valid_oid(target),
+            "共同祖先查询需要确切 SHA",
+        )?;
+        let result = self.output(
+            &self.context(context)?,
+            &["merge-base", "--all", source, target],
+        )?;
+        require(valid_oid(&result), "没有唯一可核验的共同祖先")?;
+        Ok(result)
+    }
+    fn same_changed_paths(
+        &self,
+        context: &RepositoryContext,
+        base: &str,
+        revision: &str,
+        candidate: &str,
+        excluded_paths: &[String],
+    ) -> Result<Option<bool>> {
+        require(
+            [base, revision, candidate].into_iter().all(valid_oid),
+            "候选文件核对需要确切 SHA",
+        )?;
+        let repo = self.context(context)?;
+        let changed = self.git(
+            &repo,
+            &[
+                "diff",
+                "--name-only",
+                "--no-renames",
+                "-z",
+                base,
+                revision,
+                "--",
+            ],
+            None,
+        )?;
+        require(
+            changed.code == 0 && !changed.truncated,
+            "变更路径无法完整读取",
+        )?;
+        let mut args = vec![
+            "--literal-pathspecs",
+            "diff",
+            "--quiet",
+            "--no-ext-diff",
+            "--no-textconv",
+            "--no-renames",
+            revision,
+            candidate,
+            "--",
+        ];
+        for path in changed
+            .stdout
+            .split(|b| *b == 0)
+            .filter(|path| !path.is_empty())
+        {
+            let path = std::str::from_utf8(path).map_err(storage)?;
+            if !excluded_paths.iter().any(|excluded| {
+                path == excluded
+                    || path
+                        .strip_prefix(excluded)
+                        .is_some_and(|tail| tail.starts_with('/'))
+            }) {
+                args.push(path);
+            }
+        }
+        if args.last() == Some(&"--") {
+            return Ok(None);
+        }
+        let result = self.git(&repo, &args, None)?;
+        require(matches!(result.code, 0 | 1), "无法核对候选中的原变更路径")?;
+        Ok(Some(result.code == 0))
+    }
     fn fetch_delivery_target(&self, c: &RepositoryContext, expected: &str) -> Result<()> {
         let repo = self.context(c)?;
         if self.remote_head(&repo, c, &c.target.branch)?.as_deref() != Some(expected) {
@@ -2390,6 +2632,28 @@ impl ports::Git for CliGit {
             self.oid(&repo, "FETCH_HEAD")? == expected,
             "交付目标抓取不符",
         )
+    }
+    fn check_delivery_conflict(
+        &self,
+        c: &RepositoryContext,
+        source: &str,
+        target: &str,
+    ) -> Result<()> {
+        let repo = self.context(c)?;
+        // The first Task may target a Feature branch that has yet to be published.
+        // A different existing remote tip, however, invalidates the frozen candidate.
+        if let Some(actual) = self.remote_head(&repo, c, &c.target.branch)?
+            && actual != target
+        {
+            return Err(err("stale_target", "PR 目标已变化，需重新生成并测试候选")
+                .technical_not_applied()
+                .with_context(
+                    "delivery_target",
+                    json!({"expected":target,"actual":actual}),
+                ));
+        }
+        self.delivery_merge_tree(&repo, source, source, target)
+            .map(|_| ())
     }
     fn commit_tree(&self, c: &RepositoryContext, revision: &str) -> Result<String> {
         let repo = self.context(c)?;
@@ -2499,13 +2763,13 @@ impl ports::Git for CliGit {
     fn recover_source_publication(
         &self,
         op: &RepositoryOperation,
-        allow_create: bool,
+        allow_write: bool,
     ) -> Result<RepositoryReceipt> {
         let RepositoryAction::PublishRef {
             context,
             branch,
             revision,
-            expected: None,
+            expected,
             stage: PublishStage::Source,
             ..
         } = &op.action
@@ -2522,7 +2786,11 @@ impl ports::Git for CliGit {
                     .strip_prefix("devdesk/tasks/")
                     .or_else(|| branch.strip_prefix("devdesk/features/"))
                     .is_some_and(|id| uuid::Uuid::parse_str(id).is_ok())
-                && valid_oid(revision),
+                && valid_oid(revision)
+                && expected.as_deref().is_none_or(valid_oid)
+                && (expected.is_none()
+                    || (branch.starts_with("devdesk/tasks/")
+                        && context.target.owner != context.project)),
             "补发分支或提交与冻结的开发工作区不符",
         )?;
         let repo = self.context(context)?;
@@ -2535,17 +2803,18 @@ impl ports::Git for CliGit {
             revision: revision.clone(),
             branch: branch.clone(),
         };
-        match self.remote_head(&repo, context, branch)? {
-            Some(actual) if actual == *revision => return Ok(receipt),
-            Some(actual) => {
-                return Err(err(
-                    "source_publication_conflict",
-                    format!(
-                        "远端开发分支 {branch} 已指向 {actual}，原步骤期望 {revision}，没有覆盖"
-                    ),
-                ));
-            }
-            None if !allow_create => {
+        let conflict = |actual: Option<&str>| {
+            let actual = actual.unwrap_or("不存在");
+            err(
+                "source_publication_conflict",
+                format!("远端开发分支 {branch} 现为 {actual}，与原发布的精确起点不符"),
+            )
+        };
+        let observed = self.remote_head(&repo, context, branch)?;
+        match source_ref_state(observed.as_deref(), expected.as_deref(), revision) {
+            SourceRefState::Published => return Ok(receipt),
+            SourceRefState::Unexpected => return Err(conflict(observed.as_deref())),
+            SourceRefState::AtExpectedStart if !allow_write => {
                 return Err(err(
                     "needs_reconciliation",
                     format!(
@@ -2553,7 +2822,7 @@ impl ports::Git for CliGit {
                     ),
                 ));
             }
-            None => {}
+            SourceRefState::AtExpectedStart => {}
         }
         let reference = format!("refs/heads/{branch}");
         require(
@@ -2565,21 +2834,27 @@ impl ports::Git for CliGit {
             &op.id,
             &json!({
                 "kind":"publish_ref","context":context,"branch":branch,"revision":revision,
-                "expected":Value::Null,"stage":PublishStage::Source
+                "expected":expected,"stage":PublishStage::Source
             }),
         )?;
-        let lease = format!("--force-with-lease={reference}:");
+        let lease = format!(
+            "--force-with-lease={reference}:{}",
+            expected.as_deref().unwrap_or("")
+        );
         let refspec = format!("{revision}:{reference}");
         let result = self.output(&repo, &["push", "--porcelain", &lease, "origin", &refspec]);
-        match self.remote_head(&repo, context, branch) {
-            Ok(Some(actual)) if actual == *revision => Ok(receipt),
-            Ok(Some(actual)) => Err(err(
-                "source_publication_conflict",
-                format!("远端开发分支 {branch} 已指向 {actual}，原步骤期望 {revision}，没有覆盖"),
-            )),
-            observed => {
+        let observed = match self.remote_head(&repo, context, branch) {
+            Ok(observed) => observed,
+            Err(error) => {
                 result?;
-                observed?;
+                return Err(error);
+            }
+        };
+        match source_ref_state(observed.as_deref(), expected.as_deref(), revision) {
+            SourceRefState::Published => Ok(receipt),
+            SourceRefState::Unexpected => Err(conflict(observed.as_deref())),
+            SourceRefState::AtExpectedStart => {
+                result?;
                 Err(err(
                     "needs_reconciliation",
                     format!("尚未确认远端开发分支 {branch} 指向 {revision}，请核对执行结果"),

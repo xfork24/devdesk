@@ -378,6 +378,15 @@ pub trait Git: Send + Sync {
     fn fetch_delivery_target(&self, _context: &RepositoryContext, _expected: &str) -> Result<()> {
         Err(err("unsupported", "Git 未实现隔离交付目标读取"))
     }
+    /// Detect conflicts against fixed objects, without changing a worktree or any ref.
+    fn check_delivery_conflict(
+        &self,
+        _context: &RepositoryContext,
+        _source: &str,
+        _target: &str,
+    ) -> Result<()> {
+        Ok(())
+    }
     /// Fetch a fixed PR test-merge object without publishing a branch.
     fn fetch_delivery_commit(&self, _context: &RepositoryContext, _revision: &str) -> Result<()> {
         Err(err("unsupported", "Git 未实现确切 PR 候选对象读取"))
@@ -485,6 +494,27 @@ pub trait Git: Send + Sync {
             "unsupported",
             "Git 适配器未提供提交父节点查询",
         ))
+    }
+    fn is_ancestor(&self, _context: &RepositoryContext, _base: &str, _head: &str) -> Result<bool> {
+        Err(err("unsupported", "Git 适配器未提供提交祖先查询"))
+    }
+    fn merge_base(
+        &self,
+        _context: &RepositoryContext,
+        _source: &str,
+        _target: &str,
+    ) -> Result<String> {
+        Err(err("unsupported", "Git 适配器未提供共同祖先查询"))
+    }
+    fn same_changed_paths(
+        &self,
+        _context: &RepositoryContext,
+        _base: &str,
+        _revision: &str,
+        _candidate: &str,
+        _excluded_paths: &[String],
+    ) -> Result<Option<bool>> {
+        Err(err("unsupported", "Git 适配器未提供候选文件核对"))
     }
     fn diff(&self, _context: &RepositoryContext, _base: &str, _head: &str) -> Result<String> {
         Err(devdesk_domain::err(

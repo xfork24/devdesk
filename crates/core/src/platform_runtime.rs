@@ -716,18 +716,35 @@ impl Engine {
                 let RepositoryReceipt::Snapshot { revision } = receipt else {
                     return Err(err("adapter_contract", "快照回执类型不符"));
                 };
-                let (context, expected) = match &operation.action {
+                let (context, diff_base) = match &operation.action {
                     RepositoryAction::Snapshot {
                         context, expected, ..
-                    }
-                    | RepositoryAction::Checkpoint {
-                        context, expected, ..
                     } => (context, expected),
+                    RepositoryAction::Checkpoint {
+                        context,
+                        expected,
+                        conflict_resolution,
+                        ..
+                    } => (
+                        context,
+                        conflict_resolution
+                            .as_ref()
+                            .map_or(expected, |r| &r.target_revision),
+                    ),
                     _ => return Err(err("storage", "原快照意图类型不符")),
                 };
                 let mut out = json!({"workspace_id":workspace.id,"revision":revision,"owner_id":workspace.owner_id});
+                if let RepositoryAction::Checkpoint {
+                    conflict_resolution: Some(resolution),
+                    ..
+                } = &operation.action
+                    && resolution.rebase
+                {
+                    out["source_rebase"] = json!({"previous_revision":resolution.source_revision,
+                        "target_revision":resolution.target_revision,"branch":context.source.branch});
+                }
                 if *include_diff {
-                    out["changes"] = json!({"base_revision":expected,"revision":revision,"diff":self.git.diff(context,expected,&revision)?});
+                    out["changes"] = json!({"base_revision":diff_base,"revision":revision,"diff":self.git.diff(context,diff_base,&revision)?});
                 }
                 if let Some(base) = scope_base {
                     out["scope_changes"] = json!({"base_revision":base,"revision":revision,"diff":self.git.diff(context,base,&revision)?});

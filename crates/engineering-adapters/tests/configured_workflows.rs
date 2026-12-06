@@ -475,6 +475,10 @@ impl ports::Harness for RecordingAgent {
             .runtime_binding
             .as_ref()
             .is_some_and(|b| b.work_type == WorkType::Orchestration)
+            || request
+                .snapshot
+                .as_ref()
+                .is_some_and(|s| s.content.contains("delivery_conflict_assessment"))
         {
             return Ok(ports::SessionReceipt {
                 external_session: format!("fixture-{}", request.session.id),
@@ -2535,14 +2539,14 @@ fn dynamic_spec_rejection_cannot_be_confirmed_and_rework_keeps_the_original_repo
         .iter()
         .flat_map(|agent| agent["entries"].as_array().unwrap())
         .collect();
-    let mut chronological = entries.clone();
-    chronological.sort_by_key(|entry| {
+    let mut latest_first = entries.clone();
+    latest_first.sort_by_key(|entry| {
         (
-            entry["started"].as_u64().unwrap_or(u64::MAX),
+            std::cmp::Reverse(entry["started"].as_u64()),
             entry["turn_id"].as_str().unwrap(),
         )
     });
-    for (offset, expected) in chronological.iter().enumerate() {
+    for (offset, expected) in latest_first.iter().enumerate() {
         let page = engine
             .query(
                 "query.workflow_contexts",
@@ -9591,6 +9595,295 @@ fn actual_defaults_compile_the_streamlined_suite_and_freeze_project_tests() {
 }
 
 #[test]
+fn delivery_conflict_requires_an_actual_frozen_architect_round_before_rework() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut e = engine(dir.path());
+    let defaults = e.configuration_defaults(None).unwrap();
+    let project = command(
+        &e,
+        "project.create",
+        None,
+        json!({"title":"Architect conflict fixture"}),
+    )
+    .unwrap();
+    let pid = project["id"].as_str().unwrap();
+    command(&e,"project.configuration.update",Some(pid),json!({"standard_ref":defaults["standard_ref"],"role_agent_bindings":defaults["role_agent_bindings"],"test_configuration":fixture_test_configuration(),"orchestration":{"mode":"manual"}})).unwrap();
+    let (feature, _) = start_feature_entity_workflow(
+        &e,
+        pid,
+        "Keep two behavior changes",
+        None,
+        json!({"standard_ref":defaults["standard_ref"],"role_agent_bindings":defaults["role_agent_bindings"],"orchestration":{"mode":"manual"}}),
+    );
+    let state = e.store.snapshot().unwrap();
+    let row = state
+        .governance
+        .iter()
+        .find(|r| r.r#type == "workflow_instance" && r.data["owner_id"] == feature)
+        .unwrap();
+    let root = row.id.clone();
+    let mut instance: ConfiguredWorkflowInstance = row.decode().unwrap();
+    let architect_id =
+        instance.role_agent_bindings["software-development.role-architect:2"].clone();
+    let agent = state.configuration(&architect_id).unwrap();
+    let composition = state.resolve_agent(&architect_id).unwrap();
+    let sid = id();
+    let mut binding = fixture_binding();
+    binding.model_parameters = Default::default();
+    binding.agent_configuration = Some(AgentExecutionConfiguration {
+        context_protocol: None,
+        integration_lock: Some(IntegrationLock::default()),
+        agent_instance_id: id(),
+        agent_revision_id: architect_id.clone(),
+        composition_hash: agent.content_hash.clone(),
+        model_revision_id: composition.model_ref,
+        harness_revision_id: composition.harness_ref,
+        model_provider: "openai".into(),
+        model_parameters: Default::default(),
+        tool_revisions: vec![],
+    });
+    let previous_session = Session {
+        id: sid.clone(),
+        owner_id: pid.into(),
+        agent: architect_id.clone(),
+        harness: binding.installation.id.clone(),
+        sandbox: "fixture".into(),
+        snapshot_id: None,
+        instance: None,
+        origin: Origin::External,
+        project_id: Some(pid.into()),
+        scope: Some(SessionScope::Project),
+        lifecycle: Some(SessionLifecycle::Idle),
+        runtime_binding: Some(binding.clone()),
+        external_session: None,
+        predecessor: None,
+        revision: 1,
+    };
+    let design = instance
+        .steps
+        .iter_mut()
+        .find(|s| s.step == "design")
+        .unwrap();
+    design.status = StepExecutionStatus::Completed;
+    design.session_id = Some(sid.clone());
+    design.agent_revision_id = Some(architect_id.clone());
+    let design_id = design.id.clone();
+    let publication = instance
+        .steps
+        .iter_mut()
+        .find(|s| s.step == "publication")
+        .unwrap();
+    let execution = publication.id.clone();
+    let repo = dir.path().join("projects").join(pid).join("repository");
+    std::fs::create_dir_all(repo.join("public")).unwrap();
+    let git = |args: &[&str]| {
+        let output = std::process::Command::new("git")
+            .current_dir(&repo)
+            .args([
+                "-c",
+                "user.name=Fixture",
+                "-c",
+                "user.email=fixture@example.com",
+                "-c",
+                "commit.gpgSign=false",
+            ])
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        String::from_utf8(output.stdout).unwrap().trim().to_owned()
+    };
+    git(&["init", "-b", "main"]);
+    std::fs::write(repo.join("public/app.js"), "original\n").unwrap();
+    git(&["add", "."]);
+    git(&["commit", "-m", "baseline"]);
+    let baseline = git(&["rev-parse", "HEAD"]);
+    git(&["switch", "-c", "feature"]);
+    std::fs::write(repo.join("public/app.js"), "feature\n").unwrap();
+    git(&["commit", "-am", "feature"]);
+    let source = git(&["rev-parse", "HEAD"]);
+    git(&["switch", "main"]);
+    std::fs::write(repo.join("public/app.js"), "main\n").unwrap();
+    git(&["commit", "-am", "main"]);
+    let target = git(&["rev-parse", "HEAD"]);
+    e.git = Arc::new(devdesk_engineering_adapters::CliGit::new(dir.path()).unwrap());
+    let failure = err("delivery_conflict", "Git conflict").technical_not_applied().with_context("delivery_conflict",
+        json!({"source_revision":source,"target_revision":target,"files":[{"path":"public/app.js","target_to_source_diff":"-main\n+feature"}],"truncated":false}));
+    publication.status = StepExecutionStatus::Failed;
+    publication.tool_call_id = Some(execution.clone());
+    publication.failure = Some(WorkflowFailure::from_error(
+        &failure,
+        execution.clone(),
+        ExecutionFailureKind::Technical,
+    ));
+    let request = PlatformToolRequest {
+        definition_ref: Some("engineering-tool-delivery-open:3".into()),
+        execution_id: execution.clone(),
+        instance_id: root.clone(),
+        owner_id: feature.clone(),
+        project_id: pid.into(),
+        definition: state
+            .configuration("engineering-tool-delivery-open:3")
+            .unwrap()
+            .decode()
+            .unwrap(),
+        arguments: json!({}),
+        runtime: None,
+        permissions: None,
+        caller: None,
+    };
+    let make_record = |kind: &str, key: String, owner: &str, data: Value, immutable: bool| {
+        let mut record = row.clone();
+        record.id = key;
+        record.r#type = kind.into();
+        record.definition_id = owner.into();
+        record.data = data;
+        record.refs.clear();
+        record.content_hash = content_digest(&record.refs, &record.data);
+        record.immutable = immutable;
+        record
+    };
+    let context = json!({"project":pid,"workspace":{"repository":"fixture/local","path":repo.canonicalize().unwrap(),"mainline":"main"},
+        "source":{"owner":feature,"branch":"feature","worktree":"/fixture/feature"},"target":{"owner":pid,"branch":"main","worktree":"/fixture/main"},"origin":"external"});
+    let effect_id = format!("platform-effect:{execution}");
+    let effect = make_record(
+        "platform_effect_intent",
+        effect_id.clone(),
+        &execution,
+        json!({"request_digest":configuration_hash(&request),
+        "plan":{"action":{"Delivery":{"OpenSource":{"context":context,"source":source,"target":target,"workspace":id(),"operation":id(),"delivery":root,
+            "projection":{"source_revision":source,"target_revision":target,"validation_paths":[]},"state":{"resource":{"kind":"governance","id":format!("workflow-delivery:{root}")},"revision":0,"value":null}}}},
+            "basis":[],"changes":[],"head":null,"fence":null,"permit":null}}),
+        true,
+    );
+    let call = make_record(
+        "platform_call",
+        execution.clone(),
+        &execution,
+        json!({"request":request,"effect_id":effect_id,"status":"failed","remote_effect":"not_applied","error":failure}),
+        false,
+    );
+    let link = make_record(
+        "agent_session",
+        format!("agent-session:{sid}"),
+        &sid,
+        json!({"agent_revision_id":architect_id,"binding":binding,"work_owner":WorkReference::Entity {id:feature.clone(), project:pid.into()}}),
+        true,
+    );
+    e.store
+        .seed_fixture_state(None, &mut |state| {
+            state.sessions.push(previous_session.clone());
+            state
+                .governance
+                .extend([effect.clone(), call.clone(), link.clone()]);
+            let current = state.governance.iter_mut().find(|r| r.id == root).unwrap();
+            current.data = json!(instance);
+            current.content_hash = content_digest(&current.refs, &current.data);
+            current.revision += 1;
+            Ok(Value::Null)
+        })
+        .unwrap();
+    let reviewer = Arc::new(RecordingAgent::default());
+    reviewer.responses.lock().unwrap().push(json!({"impact":"design","rationale":"The conflicting behavior requires reconciling the frozen design before implementation.",
+        "plan":{"strategy":"redesign","instance_id":root,"step":"design","role_ref":"software-development.role-architect:2",
+            "retest":["merge_regression"],"instructions":"Reconcile the changed external behavior and preserve independent review."}}));
+    e.harness = reviewer.clone();
+    assert!(
+        command(
+            &e,
+            "workflow.step.retry",
+            Some(&root),
+            json!({"step":"publication"})
+        )
+        .is_err()
+    );
+    let admitted = command(
+        &e,
+        "workflow.step.rework",
+        Some(&root),
+        json!({"step":"publication","reason":"Ask Software Architect"}),
+    )
+    .unwrap();
+    assert_ne!(admitted["effective_session_id"], sid);
+    assert!(
+        command(
+            &e,
+            "workflow.step.rework",
+            Some(&root),
+            json!({"step":"publication","reason":"Approve as manager without waiting"})
+        )
+        .is_err()
+    );
+    for _ in 0..12 {
+        e.tick_conversations(4).unwrap();
+    }
+    let inspected = e
+        .query("workflow.inspect", &json!({"id":root,"limit":32}), 4)
+        .unwrap();
+    let shown = inspected["steps"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|s| s["step"] == "publication")
+        .unwrap();
+    assert_eq!(
+        shown["recovery"]["architect_assessment"]["verdict"]["impact"], "design",
+        "{shown}"
+    );
+    let actual = reviewer.calls.lock().unwrap();
+    assert_eq!(actual.len(), 1);
+    assert_eq!(actual[0].session.agent, architect_id);
+    let prompt: Value = serde_json::from_str(&actual[0].turn.input).unwrap();
+    assert_eq!(prompt["evidence"]["files"][0]["path"], "public/app.js");
+    assert_eq!(prompt["evidence"]["target_revision"], target);
+    assert_eq!(prompt["common_ancestor"], baseline);
+    assert_eq!(prompt["source_branch"], "feature");
+    assert_eq!(prompt["target_branch"], "main");
+    assert!(prompt["materials"].as_array().unwrap().len() >= 2);
+    assert_eq!(
+        inspected["steps"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|s| s["step"] == "design")
+            .unwrap()["execution"]["id"],
+        design_id
+    );
+    drop(actual);
+    let next = command(
+        &e,
+        "workflow.step.rework",
+        Some(&root),
+        json!({"step":"publication","reason":"Apply the Architect's design assessment"}),
+    )
+    .unwrap();
+    assert_eq!(next["execution"]["step"], "design");
+    assert_ne!(next["execution"]["id"], design_id);
+    assert_eq!(
+        next["execution"]["rework"]["assessment"]["architect_assessment"]["verdict"]["impact"],
+        "design"
+    );
+    let after = e.store.snapshot().unwrap();
+    assert!(
+        after
+            .governance
+            .iter()
+            .any(|r| r.r#type == "workflow_execution_history" && r.definition_id == execution)
+    );
+    assert!(
+        after
+            .events
+            .iter()
+            .any(|event| event.kind == "workflow.runtime"
+                && event.detail.contains("delivery_assessment.finished"))
+    );
+}
+
+#[test]
 fn stale_target_refresh_preserves_source_evidence_and_has_a_durable_source_budget() {
     let dir = tempfile::tempdir().unwrap();
     let mut e = engine(dir.path());
@@ -9646,6 +9939,14 @@ fn stale_target_refresh_preserves_source_evidence_and_has_a_durable_source_budge
         .id
         .clone();
     let source = "a".repeat(40);
+    let first_approval = original
+        .steps
+        .iter()
+        .find(|s| s.step == "approval")
+        .unwrap()
+        .id
+        .clone();
+    let approval_receipt = id();
     for round in 0..6 {
         e.store
             .seed_fixture_state(None, &mut |state| {
@@ -9663,6 +9964,9 @@ fn stale_target_refresh_preserves_source_evidence_and_has_a_durable_source_budge
                         step.inputs
                             .insert("workspace".into(), json!({"revision":source}));
                     }
+                    if round == 0 && step.step == "approval" {
+                        step.input_digest = "approved-old-candidate".into();
+                    }
                     if step.step == "merge" {
                         step.status = if round % 2 == 0 {
                             StepExecutionStatus::Failed
@@ -9679,6 +9983,18 @@ fn stale_target_refresh_preserves_source_evidence_and_has_a_durable_source_budge
                 row.data = serde_json::to_value(instance).unwrap();
                 row.content_hash = content_digest(&row.refs, &row.data);
                 row.revision += 1;
+                if round == 0 {
+                    let mut approval = row.clone();
+                    approval.id = approval_receipt.clone();
+                    approval.definition_id = first_approval.clone();
+                    approval.r#type = "workflow_confirmation".into();
+                    approval.refs.clear();
+                    approval.data = json!({"execution_id":first_approval,"actor":{"kind":"human"},"input_digest":"approved-old-candidate","outputs":{},"override_completion":false});
+                    approval.content_hash = content_digest(&approval.refs, &approval.data);
+                    approval.immutable = true;
+                    approval.revision = 1;
+                    state.governance.push(approval);
+                }
                 Ok(Value::Null)
             })
             .unwrap();
@@ -9753,6 +10069,15 @@ fn stale_target_refresh_preserves_source_evidence_and_has_a_durable_source_budge
             review_id
         );
         let target = after.steps.iter().find(|s| s.step == "target").unwrap();
+        assert_ne!(
+            after
+                .steps
+                .iter()
+                .find(|s| s.step == "approval")
+                .unwrap()
+                .id,
+            first_approval
+        );
         assert_ne!(target.id, previous_target);
         previous_target = target.id.clone();
         for key in [
@@ -9769,6 +10094,10 @@ fn stale_target_refresh_preserves_source_evidence_and_has_a_durable_source_budge
         }
     }
     let state = e.store.snapshot().unwrap();
+    assert_eq!(
+        state.configuration(&approval_receipt).unwrap().data["input_digest"],
+        "approved-old-candidate"
+    );
     assert_eq!(
         state
             .governance

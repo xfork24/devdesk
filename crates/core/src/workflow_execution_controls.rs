@@ -510,6 +510,27 @@ impl Engine {
                 self.prepare_selected_rework(&mut commit, root)?
             }
             "workflow.step.rework"
+                if resources.execution.failure.as_ref().is_some_and(|failure| {
+                    failure.code == crate::delivery_recovery::DELIVERY_CONFLICT
+                }) =>
+            {
+                let conflict =
+                    self.delivery_conflict(&mut commit, resources)?
+                        .ok_or_else(|| {
+                            err("delivery_conflict_scope", "缺少与本轮匹配的 Host 冲突回执")
+                        })?;
+                if self.conflict_assessment_source(resources)?.value.is_none() {
+                    return self.start_delivery_conflict_assessment(
+                        commit,
+                        root,
+                        resources,
+                        &conflict,
+                        fingerprint,
+                    );
+                }
+                self.prepare_delivery_conflict_rework(&mut commit, root, resources, &conflict)?
+            }
+            "workflow.step.rework"
                 if let Some(recovery) = self.test_recovery(&mut commit, resources)? =>
             {
                 self.prepare_test_recovery(&mut commit, root, resources, &recovery)?

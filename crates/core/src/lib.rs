@@ -74,6 +74,7 @@ pub use configuration_changes::{
     configuration_usage,
 };
 mod agent_output;
+mod candidate_test_evidence;
 mod configured_runtime;
 mod configured_workflows;
 #[cfg(test)]

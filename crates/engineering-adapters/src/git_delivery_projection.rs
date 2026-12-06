@@ -5,6 +5,171 @@ use std::collections::BTreeMap;
 
 type TreeEntries = BTreeMap<String, (String, String, String)>;
 impl CliGit {
+    pub(super) fn resolved_checkpoint_tree(
+        &self,
+        repo: &Path,
+        staged_tree: &str,
+        resolution: &DeliveryConflictResolution,
+    ) -> Result<String> {
+        let source = &resolution.source_revision;
+        let target = &resolution.target_revision;
+        require(
+            valid_oid(source)
+                && valid_oid(target)
+                && source != target
+                && !resolution.paths.is_empty()
+                && resolution.paths.len() <= 32
+                && resolution
+                    .paths
+                    .iter()
+                    .all(|path| devdesk_domain::test_relative_path(path)),
+            "冲突封存需要确切的源、目标及冲突路径",
+        )?;
+        let staged = self.output(
+            repo,
+            &[
+                "commit-tree",
+                staged_tree,
+                "-p",
+                source,
+                "-m",
+                "DevDesk staged conflict repair",
+            ],
+        )?;
+        let merge = self.git(
+            repo,
+            &[
+                "merge-tree",
+                "--write-tree",
+                "--name-only",
+                "-z",
+                target,
+                &staged,
+            ],
+            None,
+        )?;
+        require(
+            !merge.truncated && matches!(merge.code, 0 | 1),
+            "无法在冻结目标上封存冲突返工",
+        )?;
+        let mut entries = merge.stdout.split(|byte| *byte == 0);
+        let mut tree = entries
+            .next()
+            .and_then(|entry| std::str::from_utf8(entry).ok())
+            .filter(|oid| valid_oid(oid))
+            .ok_or_else(|| err("adapter_contract", "冲突封存缺少合并 tree"))?
+            .to_owned();
+        if merge.code == 1 {
+            let mut found = false;
+            for entry in entries.take_while(|entry| !entry.is_empty()) {
+                found = true;
+                let path = std::str::from_utf8(entry).map_err(storage)?;
+                require(
+                    resolution.paths.iter().any(|frozen| frozen == path),
+                    "候选有未评估的冲突路径",
+                )?;
+                // Only overlay the Agent's resolution of an assessed path.
+                // Git's merge tree carries the unaffected changes from both sides.
+                tree = self.restore_validation_path(
+                    repo,
+                    &tree,
+                    Some(staged_tree),
+                    &path.split('/').collect::<Vec<_>>(),
+                )?;
+            }
+            require(found, "冲突封存缺少可核对的冲突路径")?;
+        }
+        Ok(tree)
+    }
+
+    pub(super) fn delivery_merge_tree(
+        &self,
+        repo: &Path,
+        merge_source: &str,
+        original_source: &str,
+        target: &str,
+    ) -> Result<String> {
+        require(
+            valid_oid(merge_source) && valid_oid(target),
+            "试合并需要固定的源和目标 SHA",
+        )?;
+        let result = self.git(
+            repo,
+            &[
+                "merge-tree",
+                "--write-tree",
+                "--name-only",
+                "-z",
+                target,
+                merge_source,
+            ],
+            None,
+        )?;
+        let mut records = result.stdout.split(|b| *b == 0);
+        let tree = records
+            .next()
+            .and_then(|raw| std::str::from_utf8(raw).ok())
+            .filter(|tree| valid_oid(tree));
+        if result.code == 1 && !result.truncated && tree.is_some() {
+            let paths = records
+                .take_while(|raw| !raw.is_empty())
+                .collect::<Vec<_>>();
+            const MAX_PATHS: usize = 32;
+            let files = paths
+                .iter()
+                .take(MAX_PATHS)
+                .enumerate()
+                .map(|(index, raw)| {
+                    let Some(path) = std::str::from_utf8(raw)
+                        .ok()
+                        .filter(|path| devdesk_domain::test_relative_path(path))
+                    else {
+                        return json!({"unreadable_path":true});
+                    };
+                    let difference = (index < 8)
+                        .then(|| {
+                            self.git(
+                                repo,
+                                &[
+                                    "diff",
+                                    "--no-ext-diff",
+                                    "--no-textconv",
+                                    "--no-renames",
+                                    target,
+                                    merge_source,
+                                    "--",
+                                    &format!(":(literal){path}"),
+                                ],
+                                None,
+                            )
+                            .ok()
+                        })
+                        .flatten()
+                        .and_then(|diff| {
+                            (diff.code == 0 && !diff.truncated && diff.stdout.len() <= 2048)
+                                .then(|| String::from_utf8(diff.stdout).ok())
+                                .flatten()
+                        });
+                    json!({"path":path,"target_to_source_diff":difference})
+                })
+                .collect::<Vec<_>>();
+            return Err(err(
+                "delivery_conflict",
+                "源和目标存在 Git 冲突，需由 Software Architect 判断返工范围",
+            )
+            .technical_not_applied()
+            .with_context(
+                "delivery_conflict",
+                json!({
+                    "source_revision":original_source,"target_revision":target,
+                    "files":files,"truncated":paths.len()>MAX_PATHS,
+                }),
+            ));
+        }
+        require(result.code == 0 && !result.truncated, "Git 未能完成试合并")?;
+        tree.map(str::to_owned)
+            .ok_or_else(|| err("adapter_contract", "试合并缺少 tree"))
+    }
     fn delivery_tree_entries(&self, repo: &Path, tree: Option<&str>) -> Result<TreeEntries> {
         let Some(tree) = tree else {
             return Ok(BTreeMap::new());
@@ -132,27 +297,12 @@ impl CliGit {
                 "DevDesk filtered delivery source",
             ],
         )?;
-        let merge = self.git(
+        let mut merged_tree = self.delivery_merge_tree(
             &repo,
-            &[
-                "merge-tree",
-                "--write-tree",
-                &projection.target_revision,
-                &source,
-            ],
-            None,
+            &source,
+            &projection.source_revision,
+            &projection.target_revision,
         )?;
-        require(
-            merge.code == 0 && !merge.truncated,
-            "正式代码合并存在冲突，保留源分支供修复",
-        )?;
-        let mut merged_tree = std::str::from_utf8(&merge.stdout)
-            .map_err(storage)?
-            .lines()
-            .next()
-            .unwrap_or("")
-            .to_owned();
-        require(valid_oid(&merged_tree), "交付合并 tree 无效")?;
         for path in &projection.validation_paths {
             merged_tree = self.restore_validation_path(
                 &repo,

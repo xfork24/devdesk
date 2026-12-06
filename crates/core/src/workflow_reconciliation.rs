@@ -1,6 +1,6 @@
 //! An explicit reconciliation is a new, versioned authorization. Its immutable
 //! observations never rewrite the old callback's versions. An explicit
-//! source-publication rework can only create the original ref if absent.
+//! source-publication rework can only write the original ref at its frozen expected state.
 use crate::{
     concurrency::*,
     governance::{record, update_record},
@@ -20,8 +20,8 @@ fn proved_unapplied_platform_action(action: &PlatformAction, error: &Error) -> b
         (action.as_ref(), error.code.as_str()),
         (DeliveryAction::Merge { .. }, "stale_target")
             | (DeliveryAction::Open { .. }, "obsolete_protection_preflight" | DELIVERY_PARENT_REF_NOT_APPLIED)
-            | (DeliveryAction::OpenSource { projection: None, .. }, DELIVERY_PARENT_REF_NOT_APPLIED)
-            | (DeliveryAction::OpenSource { projection: Some(_), .. }, PROJECTION_PREFLIGHT_NOT_APPLIED | PROJECTION_REF_NOT_APPLIED)
+            | (DeliveryAction::OpenSource { projection: None, .. }, DELIVERY_PARENT_REF_NOT_APPLIED | "stale_target" | "delivery_conflict")
+            | (DeliveryAction::OpenSource { projection: Some(_), .. }, PROJECTION_PREFLIGHT_NOT_APPLIED | PROJECTION_REF_NOT_APPLIED | "stale_target" | "delivery_conflict")
     ));
     let checkpoint = matches!(action, PlatformAction::Snapshot { operation, .. }
         if matches!(&operation.action, RepositoryAction::Checkpoint { .. })

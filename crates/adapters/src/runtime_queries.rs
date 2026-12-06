@@ -64,6 +64,37 @@ pub(super) const SEGMENT_RECOVERABLE: &str = "(
          AND json_extract(child.value,'$.node_id') IN (SELECT value FROM json_each(c.data,'$.node_ids'))
          AND json_extract(child.value,'$.status') IN ('awaiting_acceptance','waiting_confirmation','completed')
          AND json_extract(child.value,'$.failure') IS NULL))
+     OR (json_extract(c.data,'$.reason')='步骤完成条件尚未满足' AND EXISTS(
+       SELECT 1 FROM json_each(w.data,'$.steps') producer
+       JOIN governance_records old ON old.type='workflow_execution_history'
+         AND old.definition_id=json_extract(producer.value,'$.rework.assessment.failed_execution_id')
+       JOIN json_each(w.data,'$.steps') successor
+         ON json_extract(successor.value,'$.rework.previous_execution_id')=old.definition_id
+       WHERE json_extract(producer.value,'$.status')='completed'
+         AND json_extract(producer.value,'$.rework.assessment.kind') IN ('test_support','red_coverage')
+         AND json_extract(producer.value,'$.rework.assessment.preserved_red_step') IS NULL
+         AND json_extract(producer.value,'$.node_id') IN (SELECT value FROM json_each(c.data,'$.node_ids'))
+         AND json_extract(successor.value,'$.node_id') IN (SELECT value FROM json_each(c.data,'$.node_ids'))
+         AND json_extract(old.data,'$.node_id')=json_extract(successor.value,'$.node_id')
+         AND json_extract(old.data,'$.workflow_instance_id')=w.id
+         AND json_extract(old.data,'$.plan_revision_id')=json_extract(c.data,'$.plan_revision_id')
+         AND old.immutable=1 AND json_extract(old.data,'$.status')='awaiting_acceptance'
+         AND json_extract(producer.value,'$.rework.assessment.failed_test_report_id')
+           IN (SELECT value FROM json_each(old.data,'$.outputs'))
+         AND (old.definition_id=json_extract(c.data,'$.blocked_execution_id')
+           OR (json_extract(c.data,'$.blocked_execution_id') IS NULL AND EXISTS(
+             SELECT 1 FROM governance_records dispatch
+             JOIN governance_records decision ON decision.id=json_extract(dispatch.data,'$.decision_id')
+             WHERE dispatch.id=(SELECT latest.id FROM governance_records latest
+               WHERE latest.type='workflow_dispatch' AND latest.definition_id=old.definition_id
+                 AND json_extract(latest.data,'$.plan_revision_id')=json_extract(c.data,'$.plan_revision_id')
+               ORDER BY latest.rowid DESC LIMIT 1)
+               AND decision.type='workflow_decision' AND decision.immutable=1
+               AND json_extract(decision.data,'$.instance_id')=w.id
+               AND json_extract(decision.data,'$.execution_id')=old.definition_id
+               AND json_extract(decision.data,'$.operation')='dispatch'
+               AND json_extract(decision.data,'$.actor.kind')='segment'
+               AND json_extract(decision.data,'$.actor.authorization_id')=c.id)))))
      OR EXISTS(
      SELECT 1 FROM json_each(w.data,'$.steps') AS step
      JOIN governance_records old ON old.type='workflow_execution_history'

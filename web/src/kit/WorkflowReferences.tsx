@@ -1,12 +1,18 @@
 import { type Row } from "../sdk/rpc-types";
 import {
   DiscussionLink,
+  ExecutionConversationLink,
   FrozenInputLink,
+  RawJsonLink,
   ReadingLink,
   RetryDraftLink,
   WorkflowMaterialLink,
 } from "./reading";
-import { materialTitle, workflowInputTitle } from "./workflow-material";
+import {
+  executionReceiptFacts,
+  materialTitle,
+  workflowInputTitle,
+} from "./workflow-material";
 
 export function WorkflowReferences({
   source,
@@ -14,14 +20,20 @@ export function WorkflowReferences({
   ownerId,
   current,
   compact = false,
+  platformExecution,
 }: {
   source: Row;
   projectId: string;
   ownerId: string;
   current?: string;
   compact?: boolean;
+  platformExecution?: Row;
 }) {
   const stepExecution = source.kind !== "controller" && source.execution_id;
+  const discussionOwner = source.owner_id || ownerId;
+  const route = new URLSearchParams(location.search);
+  const featureId =
+    route.get("project_id") === projectId ? route.get("feature_id") : null;
   const target = {
     instance_id: source.instance_id,
     execution_id: stepExecution || undefined,
@@ -31,6 +43,10 @@ export function WorkflowReferences({
   const outputs: Row[] = Array.isArray(source.outputs)
     ? source.outputs
     : Object.entries(source.outputs || {}).map(([port, id]) => ({ id, port }));
+  const { dispatch, receipt } = platformExecution
+    ? executionReceiptFacts(platformExecution)
+    : {};
+  const rawScope = { project_id: projectId, owner_id: discussionOwner };
   return (
     <div className="workflow-references">
       <nav className="reading-links" aria-label="关联视图">
@@ -103,16 +119,62 @@ export function WorkflowReferences({
               查看执行记录
             </ReadingLink>
           )}
+        {dispatch && (
+          <RawJsonLink
+            inline
+            source="record"
+            params={{ ...rawScope, record_id: dispatch.id }}
+            title="原始派发回执"
+          />
+        )}
+        {receipt ? (
+          <RawJsonLink
+            inline
+            source="record"
+            params={{ ...rawScope, record_id: receipt.id }}
+            title="原始执行回执"
+          />
+        ) : platformExecution?.record?.finished != null ? (
+          <RawJsonLink
+            inline
+            source="execution"
+            params={{
+              ...rawScope,
+              instance_id: source.instance_id,
+              execution_id: stepExecution,
+            }}
+            title="原始执行结果"
+          />
+        ) : null}
         {!compact && source.session_id && current !== "discussion" && (
           <DiscussionLink
             projectId={projectId}
-            ownerId={source.owner_id || ownerId}
+            ownerId={discussionOwner}
+            taskId={
+              source.parent_execution_id &&
+              featureId &&
+              featureId !== discussionOwner
+                ? discussionOwner
+                : undefined
+            }
             sessionId={source.session_id}
             turnId={source.turn_id}
           >
             查看此轮会话
           </DiscussionLink>
         )}
+        {!compact &&
+          current === "records" &&
+          stepExecution &&
+          !source.session_id &&
+          (source.execution_available ?? source.status !== "queued") && (
+            <ExecutionConversationLink
+              projectId={projectId}
+              ownerId={discussionOwner}
+              instanceId={source.instance_id}
+              executionId={stepExecution}
+            />
+          )}
       </nav>
     </div>
   );

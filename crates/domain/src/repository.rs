@@ -17,6 +17,8 @@ pub enum RepositoryAction {
         allowed_paths: Vec<String>,
         protected_paths: Vec<String>,
         interfaces: Vec<TestInterface>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        conflict_resolution: Option<DeliveryConflictResolution>,
     },
     RefreshMainline {
         context: RepositoryContext,
@@ -66,6 +68,22 @@ pub enum RepositoryAction {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         branch: Option<String>,
     },
+}
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct DeliveryConflictResolution {
+    pub source_revision: String,
+    pub target_revision: String,
+    pub paths: Vec<String>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub rebase: bool,
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DeliveryRebaseInput {
+    pub source_revision: String,
+    pub target_revision: String,
+    pub common_ancestor: String,
 }
 /// Workflow-owned validation files, distinct from maintained project tests.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]

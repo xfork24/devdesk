@@ -196,6 +196,31 @@ impl Engine {
             p["max_bytes"].as_u64().unwrap_or(16384).clamp(1024, 65536) as usize / ids.len();
         let input_prefix = format!("execution-input:{}:", execution.id);
         for id in ids {
+            if id.starts_with(crate::candidate_test_evidence::RECEIPT_PREFIX) {
+                require(
+                    pointer.is_empty()
+                        && step.access.delivery_input_references
+                        && instance
+                            .plan
+                            .document
+                            .delivery_evidence_step("candidate_advisory")
+                            == Some(step.key.as_str()),
+                    "只能读取本轮产品意见的完整测试证据",
+                )?;
+                let value = self.read_candidate_test_receipt(
+                    execution,
+                    instance,
+                    &execution.runtime_context["candidate_test_evidence"],
+                    &id,
+                    &mut reads,
+                )?;
+                let mut request = p.clone();
+                request["max_bytes"] = json!(budget.max(1));
+                let mut chunk = crate::orchestration::read_chunk(&value, &request)?;
+                chunk["id"] = json!(id);
+                outputs.push(chunk);
+                continue;
+            }
             if id.starts_with(crate::workflow_retry_drafts::ID_PREFIX) {
                 outputs.push(crate::workflow_retry_drafts::read(
                     self, request, resources, &id, budget, &mut reads,

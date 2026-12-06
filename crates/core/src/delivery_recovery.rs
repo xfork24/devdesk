@@ -1,7 +1,9 @@
 //! Recovery of frozen delivery actions under a new reconciliation authorization.
 use crate::{
     concurrency::*,
+    conversation_admission::NativeConversationInput,
     governance::record,
+    material_commands::stable_object_id,
     platform_delivery::{DeliveryAction, delivery_source_operation},
     platform_facts::{PlatformAction, PlatformPlan, one, restored},
     platform_publish::PublishAction,
@@ -9,9 +11,119 @@ use crate::{
     workflow_resources::{WorkflowResources, live_workflow_chain, version},
     *,
 };
+use std::collections::BTreeSet;
 
 pub(crate) const SOURCE_PUBLICATION_REWORK: &str = "rework_source_publication";
 pub(crate) const SOURCE_PUBLICATION_RETRY: &str = "retry_source_publication";
+pub(crate) const DELIVERY_CONFLICT: &str = "delivery_conflict";
+
+pub(crate) struct DeliveryConflict {
+    call_id: Id,
+    details: Value,
+    producer: Option<String>,
+    context: RepositoryContext,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum ConflictImpact {
+    Implementation,
+    Design,
+    NeedsDecision,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct ArchitectAssessment {
+    impact: ConflictImpact,
+    rationale: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    plan: Option<ArchitectRecoveryPlan>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum RecoveryStrategy {
+    Rebase,
+    Merge,
+    Redesign,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct ArchitectRecoveryPlan {
+    strategy: RecoveryStrategy,
+    instance_id: Id,
+    step: String,
+    role_ref: Id,
+    retest: Vec<String>,
+    instructions: String,
+}
+
+fn includes_path(paths: &[String], path: &str) -> bool {
+    paths.iter().any(|root| {
+        root == "." || path == root || path.strip_prefix(root).is_some_and(|s| s.starts_with('/'))
+    })
+}
+
+fn material_body(value: &Value) -> Result<String> {
+    if let Some(text) = value.as_str() {
+        return Ok(text.to_owned());
+    }
+    serde_json::to_string_pretty(value).map_err(|e| err("serialization", e.to_string()))
+}
+
+fn recovery_option(resources: &WorkflowResources, strategies: &[&str]) -> Result<Value> {
+    let instance = &resources.instance;
+    let document = &instance.plan.document;
+    let step = document
+        .steps
+        .iter()
+        .find(|s| s.key == resources.execution.step)
+        .ok_or_else(|| err("storage", "冲突返工步骤定义缺失"))?;
+    let role = document
+        .role(step)
+        .ok_or_else(|| err("storage", "冲突返工角色未冻结"))?;
+    let affected = document.impacted_nodes(&BTreeSet::from([step.key.clone()]));
+    let tests = document.steps.iter().filter(|step| {
+        matches!(&step.executor, StepExecutor::Tool { tool_ref, .. } if instance.plan.definitions.get(tool_ref)
+            .is_some_and(|tool| matches!(tool.data["qualified_name"].as_str(), Some("tests.run" | "tests.project"))))
+    }).map(|step| json!({"step":step.key,"name":step.name,"required_by_frozen_workflow":affected.contains(&step.key)})).collect::<Vec<_>>();
+    Ok(
+        json!({"instance_id":resources.record.id,"step":step.key,"name":step.name,
+        "role_ref":role,"agent_ref":instance.role_agent_bindings.get(role),
+        "strategies":strategies,"tests":tests}),
+    )
+}
+
+fn assessment_matches_options(assessment: &ArchitectAssessment, options: &Value) -> bool {
+    match (&assessment.impact, &assessment.plan) {
+        (ConflictImpact::NeedsDecision, None) => true,
+        (ConflictImpact::Implementation | ConflictImpact::Design, Some(plan)) => {
+            let strategy = json!(plan.strategy);
+            (matches!(assessment.impact, ConflictImpact::Design)
+                == (plan.strategy == RecoveryStrategy::Redesign))
+                && !plan.instructions.trim().is_empty()
+                && plan.instructions.len() <= 8192
+                && plan.retest.len() <= WORKFLOW_STEP_LIMIT
+                && plan.retest.iter().collect::<BTreeSet<_>>().len() == plan.retest.len()
+                && options.as_array().into_iter().flatten().any(|option| {
+                    option["instance_id"] == plan.instance_id
+                        && option["step"] == plan.step
+                        && option["role_ref"] == plan.role_ref
+                        && option["strategies"]
+                            .as_array()
+                            .is_some_and(|list| list.contains(&strategy))
+                        && option["tests"].as_array().is_some_and(|tests| {
+                            plan.retest
+                                .iter()
+                                .all(|key| tests.iter().any(|test| test["step"] == *key))
+                        })
+                })
+        }
+        _ => false,
+    }
+}
 
 pub(crate) fn source_publication_recovery(resolution: &Value) -> bool {
     matches!(
@@ -21,6 +133,828 @@ pub(crate) fn source_publication_recovery(resolution: &Value) -> bool {
 }
 
 impl Engine {
+    fn collect_conflict_materials(
+        &self,
+        commit: &mut WorkflowCommit<'_>,
+        design: &WorkflowResources,
+        failed: &WorkflowResources,
+        attachments: &mut Vec<(String, Option<Id>, String)>,
+    ) -> Result<()> {
+        let mut seen = BTreeSet::new();
+        for (name, binding) in &failed.instance.plan.document.inputs {
+            if let Some(value) = failed.instance.inputs.get(name) {
+                let source = failed
+                    .instance
+                    .input_origin(&PortSource {
+                        step: "$input".into(),
+                        port: name.clone(),
+                        pointer: String::new(),
+                    })
+                    .map(|origin| origin.output_id);
+                let title = failed
+                    .instance
+                    .plan
+                    .definitions
+                    .get(&binding.delivery_ref)
+                    .map(|delivery| delivery.name.clone())
+                    .unwrap_or_else(|| name.clone());
+                seen.insert(configuration_hash(value));
+                attachments.push((title, source, material_body(value)?));
+            }
+        }
+        for (name, value) in &design.execution.inputs {
+            if seen.insert(configuration_hash(value)) {
+                attachments.push((name.clone(), None, material_body(value)?));
+            }
+        }
+        let document = &failed.instance.plan.document;
+        let mut test_steps = BTreeSet::new();
+        for step in &document.steps {
+            if let StepExecutor::Tool {
+                tool_ref,
+                arguments,
+                ..
+            } = &step.executor
+                && failed
+                    .instance
+                    .plan
+                    .definitions
+                    .get(tool_ref)
+                    .is_some_and(|tool| {
+                        matches!(
+                            tool.data["qualified_name"].as_str(),
+                            Some("tests.run" | "tests.project")
+                        )
+                    })
+            {
+                test_steps.insert(step.key.as_str());
+                if let Some(InputBinding::Source { source }) = arguments.get("recipe") {
+                    test_steps.insert(source.step.as_str());
+                }
+            }
+        }
+        let outputs = design
+            .execution
+            .outputs
+            .values()
+            .map(|output| (design, &design.execution, output))
+            .chain(
+                failed
+                    .instance
+                    .steps
+                    .iter()
+                    .filter(|step| {
+                        test_steps.contains(step.step.as_str())
+                            && step.status == StepExecutionStatus::Completed
+                    })
+                    .flat_map(|step| {
+                        step.outputs
+                            .values()
+                            .map(move |output| (failed, step, output))
+                    }),
+            );
+        for (scope, step, id) in outputs {
+            let selected = one(self.store.as_ref(), "governance", id)?;
+            let material = restored(self, &selected)?;
+            require(
+                material.r#type == "workflow_output"
+                    && material.immutable
+                    && material.scope == scope.record.scope
+                    && material.data["execution_id"] == step.id
+                    && material.data["input_digest"] == step.input_digest,
+                "冲突材料与原冻结执行不符",
+            )?;
+            commit.witness([version(&selected)])?;
+            let value = &material.data["value"];
+            if seen.insert(configuration_hash(value)) {
+                attachments.push((material.name, Some(id.clone()), material_body(value)?));
+            }
+        }
+        Ok(())
+    }
+
+    pub(crate) fn checkpoint_conflict_resolution(
+        &self,
+        resources: &WorkflowResources,
+        plan: &mut PlatformPlan,
+        expected: &str,
+    ) -> Result<Option<DeliveryConflictResolution>> {
+        let document = &resources.instance.plan.document;
+        let Some(green) = document
+            .steps
+            .iter()
+            .find(|step| document.delivery_evidence_step("green") == Some(&step.key))
+        else {
+            return Ok(None);
+        };
+        let StepExecutor::Tool { arguments, .. } = &green.executor else {
+            return Ok(None);
+        };
+        let Some(InputBinding::Source { source }) = arguments.get("workspace") else {
+            return Ok(None);
+        };
+        if source.step != resources.execution.step {
+            return Ok(None);
+        }
+        let Some(producer) = document
+            .steps
+            .iter()
+            .find(|step| step.key == source.step)
+            .and_then(|step| match step.dependencies.as_slice() {
+                [key] => resources
+                    .instance
+                    .steps
+                    .iter()
+                    .find(|step| &step.step == key),
+                _ => None,
+            })
+        else {
+            return Ok(None);
+        };
+        let Some(rework) = producer.rework.as_ref().filter(|rework| {
+            rework.assessment["kind"] == DELIVERY_CONFLICT
+                && rework.assessment["architect_assessment"]["verdict"]["impact"]
+                    == "implementation"
+        }) else {
+            return Ok(None);
+        };
+        let selected = one(
+            self.store.as_ref(),
+            "workflow_step",
+            &json!([resources.record.id, producer.id]).to_string(),
+        )?;
+        require(
+            selected
+                .value
+                .as_ref()
+                .is_some_and(|row| row["status"] == "completed" && row["rework"] == json!(rework)),
+            "冲突返工步骤已改变或尚未接纳",
+        )?;
+        plan.basis = plan.basis.merge([version(&selected)])?;
+        let evidence = &rework.assessment["evidence"];
+        let source_revision = text(evidence, "source_revision")?;
+        require(source_revision == expected, "冲突返工源版本与冻结回执不符")?;
+        let paths = evidence["files"]
+            .as_array()
+            .ok_or_else(|| err("storage", "冲突回执缺少路径清单"))?
+            .iter()
+            .map(|file| text(file, "path"))
+            .collect::<Result<Vec<_>>>()?;
+        Ok(Some(DeliveryConflictResolution {
+            source_revision,
+            target_revision: text(evidence, "target_revision")?,
+            paths,
+            rebase: rework.assessment["private_rebase"].is_object(),
+        }))
+    }
+
+    pub(crate) fn delivery_conflict(
+        &self,
+        commit: &mut WorkflowCommit<'_>,
+        resources: &WorkflowResources,
+    ) -> Result<Option<DeliveryConflict>> {
+        let execution = &resources.execution;
+        let Some(id) = execution.tool_call_id.as_deref().filter(|_| {
+            execution.status == StepExecutionStatus::Failed
+                && execution.failure.as_ref().is_some_and(|f| {
+                    f.code == DELIVERY_CONFLICT && f.effect == ExecutionFailureEffect::NotApplied
+                })
+        }) else {
+            return Ok(None);
+        };
+        let selected = one(self.store.as_ref(), "governance", id)?;
+        let call = restored(self, &selected)?;
+        let request: PlatformToolRequest = serde_json::from_value(call.data["request"].clone())
+            .map_err(|e| err("storage", e.to_string()))?;
+        let selected_effect = one(
+            self.store.as_ref(),
+            "governance",
+            &text(&call.data, "effect_id")?,
+        )?;
+        let effect = restored(self, &selected_effect)?;
+        let plan: PlatformPlan = serde_json::from_value(effect.data["plan"].clone())
+            .map_err(|e| err("storage", e.to_string()))?;
+        let PlatformAction::Delivery(action) = &plan.action else {
+            return Ok(None);
+        };
+        let DeliveryAction::OpenSource {
+            context,
+            source,
+            target,
+            projection,
+            ..
+        } = action.as_ref()
+        else {
+            return Ok(None);
+        };
+        let failure: Error = serde_json::from_value(call.data["error"].clone())
+            .map_err(|e| err("storage", e.to_string()))?;
+        let Some(details) = failure
+            .context
+            .into_iter()
+            .find_map(|entry| (entry.operation == DELIVERY_CONFLICT).then_some(entry.details))
+        else {
+            return Ok(None);
+        };
+        if call.r#type != "platform_call"
+            || call.scope != resources.record.scope
+            || call.data["status"] != "failed"
+            || call.data["remote_effect"] != "not_applied"
+            || failure.code != DELIVERY_CONFLICT
+            || request.definition.qualified_name != "git.delivery.open"
+            || request.caller.is_some()
+            || request.execution_id != execution.id
+            || request.instance_id != resources.record.id
+            || request.project_id != resources.instance.project_id
+            || effect.r#type != "platform_effect_intent"
+            || !effect.immutable
+            || effect.definition_id != call.id
+            || effect.scope != call.scope
+            || effect.data["request_digest"] != configuration_hash(&request)
+            || details["source_revision"] != *source
+            || details["target_revision"] != *target
+        {
+            return Ok(None);
+        }
+        let document = &resources.instance.plan.document;
+        let producer = (projection.is_none())
+            .then(|| {
+                let green = document
+                    .steps
+                    .iter()
+                    .find(|step| document.delivery_evidence_step("green") == Some(&step.key))?;
+                let StepExecutor::Tool { arguments, .. } = &green.executor else {
+                    return None;
+                };
+                let Some(InputBinding::Source { source: workspace }) = arguments.get("workspace")
+                else {
+                    return None;
+                };
+                let snapshot = document.steps.iter().find(|s| s.key == workspace.step)?;
+                let publication = document.steps.iter().find(|s| s.key == execution.step)?;
+                let [key] = snapshot.dependencies.as_slice() else {
+                    return None;
+                };
+                let producer = document.steps.iter().find(|s| &s.key == key)?;
+                let files = details["files"].as_array()?;
+                (matches!(producer.executor, StepExecutor::Agent { .. })
+                    && producer.confirmation != ConfirmationPolicy::Human
+                    && document.ancestors(publication).contains(key.as_str())
+                    && !files.is_empty()
+                    && details["truncated"] == false
+                    && files.iter().all(|file| {
+                        file["path"].as_str().is_some_and(|path| {
+                            test_relative_path(path)
+                                && includes_path(&producer.access.writable_paths, path)
+                                && !includes_path(&producer.access.read_only_paths, path)
+                        })
+                    }))
+                .then(|| key.clone())
+            })
+            .flatten();
+        commit.witness([version(&selected), version(&selected_effect)])?;
+        Ok(Some(DeliveryConflict {
+            call_id: id.into(),
+            details,
+            producer,
+            context: context.clone(),
+        }))
+    }
+
+    pub(crate) fn conflict_assessment_source(
+        &self,
+        failed: &WorkflowResources,
+    ) -> Result<ResourceSnapshot> {
+        one(
+            self.store.as_ref(),
+            "governance",
+            &format!("delivery-architect-assessment:{}", failed.execution.id),
+        )
+    }
+
+    fn conflict_assessment(
+        &self,
+        commit: &mut WorkflowCommit<'_>,
+        selected: &ResourceSnapshot,
+        failed: &WorkflowResources,
+        conflict: &DeliveryConflict,
+    ) -> Result<Value> {
+        commit.witness([version(selected)])?;
+        if selected.value.is_none() {
+            return Ok(Value::Null);
+        }
+        let request = restored(self, selected)?;
+        let session = text(&request.data, "session_id")?;
+        let turn = text(&request.data, "turn_id")?;
+        require(
+            request.r#type == "workflow_delivery_architect_assessment"
+                && request.immutable
+                && request.definition_id == failed.execution.id
+                && request.scope == failed.record.scope
+                && request.data["instance_id"] == failed.record.id
+                && request.data["call_id"] == conflict.call_id
+                && request.data["evidence_digest"] == configuration_hash(&conflict.details),
+            "架构师评估与原冲突回执不匹配",
+        )?;
+        let turn_row = one(self.store.as_ref(), "turn", &turn)?;
+        let source = one(self.store.as_ref(), "session", &session)?;
+        commit.witness([version(&turn_row), version(&source)])?;
+        let actual = turn_row
+            .value
+            .as_ref()
+            .ok_or_else(|| err("storage", "架构师评估轮次缺失"))?;
+        let session_record: Session = serde_json::from_value(
+            self.store.restore_runtime_value(
+                source
+                    .value
+                    .as_ref()
+                    .ok_or_else(|| err("storage", "架构师评估会话缺失"))?,
+            )?,
+        )
+        .map_err(|e| err("storage", e.to_string()))?;
+        require(
+            actual["session_id"] == session
+                && actual["input_digest"] == request.data["input_digest"]
+                && session_record.agent == text(&request.data, "agent_revision_id")?
+                && session_record.project_id.as_deref() == Some(&failed.instance.project_id),
+            "架构师评估的会话、轮次或输入已变化",
+        )?;
+        let mut result =
+            json!({"id":request.id,"session_id":session,"turn_id":turn,"status":"in_flight"});
+        match actual["status"].as_str() {
+            Some("completed") if actual["cancel_requested"] != true => {
+                let facts = self
+                    .store
+                    .conversation_input_facts(&session_record, Some(&turn))?;
+                commit.witness(facts.read_set.versions().iter().cloned())?;
+                let reply = facts.content["messages"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .rev()
+                    .find(|event| {
+                        event["turn_id"] == turn
+                            && event["kind"] == "assistant"
+                            && event["mode"] != "delta"
+                            && event["content"]
+                                .as_str()
+                                .is_some_and(|s| !s.trim().is_empty())
+                    });
+                let assessment = reply
+                    .and_then(|event| {
+                        let parsed =
+                            crate::agent_output::agent_output_envelope(event["content"].as_str()?)
+                                .ok()?;
+                        serde_json::from_value::<ArchitectAssessment>(parsed.value).ok()
+                    })
+                    .filter(|a| !a.rationale.trim().is_empty() && a.rationale.len() <= 4096)
+                    .filter(|a| {
+                        request.data["recovery_options"].is_null()
+                            || assessment_matches_options(a, &request.data["recovery_options"])
+                    });
+                if let Some(assessment) = assessment {
+                    result["status"] = json!("available");
+                    result["verdict"] = json!(assessment);
+                    result["event_id"] = reply.unwrap()["id"].clone();
+                } else {
+                    result["status"] = json!("blocked");
+                    result["reason"] = json!(
+                        "架构师未返回符合本轮可用角色、步骤和测试范围的冲突方案，请查看原回复"
+                    );
+                }
+            }
+            Some("failed" | "cancelled" | "needs_reconciliation" | "waiting_interaction") => {
+                result["status"] = json!("blocked");
+                result["reason"] = json!("架构师评估未交付，请查看原轮次");
+            }
+            _ => {}
+        }
+        Ok(result)
+    }
+
+    pub(crate) fn delivery_conflict_view(
+        &self,
+        commit: &mut WorkflowCommit<'_>,
+        failed: &WorkflowResources,
+        conflict: &DeliveryConflict,
+    ) -> Result<Value> {
+        let mut evidence = conflict.details.clone();
+        if let Some(files) = evidence["files"].as_array_mut() {
+            for file in files {
+                if let Some(object) = file.as_object_mut() {
+                    object.remove("target_to_source_diff");
+                }
+            }
+        }
+        let assessment = self.conflict_assessment(
+            commit,
+            &self.conflict_assessment_source(failed)?,
+            failed,
+            conflict,
+        )?;
+        let can_rework = assessment.is_null()
+            || assessment["verdict"]["impact"] == "design"
+            || (assessment["verdict"]["impact"] == "implementation" && conflict.producer.is_some());
+        let status = if assessment["status"] == "in_flight" {
+            "in_flight"
+        } else if assessment["status"] == "blocked" || !can_rework {
+            "external_blocked"
+        } else {
+            "needs_manager"
+        };
+        Ok(json!({"kind":DELIVERY_CONFLICT,"status":status,
+            "operation":can_rework.then_some("workflow.step.rework"),
+            "producer_step":conflict.producer,"call_id":conflict.call_id,"evidence":evidence,
+            "architect_assessment":assessment,"human_required":status=="external_blocked"}))
+    }
+
+    pub(crate) fn start_delivery_conflict_assessment(
+        &self,
+        mut commit: WorkflowCommit<'_>,
+        root: &WorkflowHeaderFacts,
+        failed: &WorkflowResources,
+        conflict: &DeliveryConflict,
+        fingerprint: &str,
+    ) -> Result<Value> {
+        let selected = self.conflict_assessment_source(failed)?;
+        commit.witness([version(&selected)])?;
+        require(selected.value.is_none(), "本轮冲突已有架构师评估")?;
+        require(
+            !commit.execution_active(failed)?,
+            "原 PR 操作仍在执行或待核对",
+        )?;
+        let feature = WorkflowHeaderFacts::read(self, &failed.instance.root_instance_id)?;
+        commit.require_no_change(&feature.record.id)?;
+        let entries = feature
+            .instance
+            .plan
+            .document
+            .steps
+            .iter()
+            .filter_map(|step| {
+                if !matches!(&step.executor, StepExecutor::Workflow { .. }) {
+                    return None;
+                }
+                match step.inputs.get("design") {
+                    Some(InputBinding::Source { source }) => Some(source.step.as_str()),
+                    _ => None,
+                }
+            })
+            .collect::<std::collections::BTreeSet<_>>();
+        require(entries.len() == 1, "当前冻结流程没有唯一的架构设计步骤")?;
+        let design = feature.step(self, entries.first().unwrap())?;
+        let original = one(
+            self.store.as_ref(),
+            "session",
+            &design.execution.session_id.clone().ok_or_else(|| {
+                err(
+                    "delivery_conflict_scope",
+                    "当前架构设计没有可验证的 Agent 会话",
+                )
+            })?,
+        )?;
+        let architect: Session = serde_json::from_value(
+            self.store.restore_runtime_value(
+                original
+                    .value
+                    .as_ref()
+                    .ok_or_else(|| err("storage", "冻结架构师会话缺失"))?,
+            )?,
+        )
+        .map_err(|e| err("storage", e.to_string()))?;
+        let binding = architect
+            .runtime_binding
+            .as_ref()
+            .ok_or_else(|| err("storage", "架构师缺少冻结运行绑定"))?;
+        let config = binding
+            .agent_configuration
+            .as_ref()
+            .ok_or_else(|| err("storage", "架构师缺少冻结 Agent"))?;
+        require(
+            design.execution.status == StepExecutionStatus::Completed
+                && design.execution.agent_revision_id.as_deref() == Some(&architect.agent)
+                && config.agent_revision_id == architect.agent
+                && architect.project_id.as_deref() == Some(&failed.instance.project_id)
+                && binding.tool_policy == ToolPolicy::ReadOnly
+                && binding.writable_paths.is_empty()
+                && config
+                    .integration_lock
+                    .as_ref()
+                    .is_some_and(|lock| lock.tools.is_empty() && lock.domain_tools.is_empty()),
+            "架构冲突评估必须使用原已接纳的只读架构师绑定",
+        )?;
+        commit.witness(design.reads.versions().iter().cloned())?;
+        commit.witness([version(&feature.header), version(&original)])?;
+        let old_link = one(
+            self.store.as_ref(),
+            "governance",
+            &format!("agent-session:{}", architect.id),
+        )?;
+        let origin = restored(self, &old_link)?;
+        require(
+            origin.r#type == "agent_session"
+                && origin.immutable
+                && origin.definition_id == architect.id
+                && origin.data["agent_revision_id"] == architect.agent,
+            "原架构师会话归属无效",
+        )?;
+        commit.witness([version(&old_link)])?;
+        let source = text(&conflict.details, "source_revision")?;
+        let target = text(&conflict.details, "target_revision")?;
+        let common_ancestor = self.git.merge_base(&conflict.context, &source, &target)?;
+        let mut attachments = vec![
+            (
+                "Diff from common ancestor to source".to_owned(),
+                None,
+                self.git
+                    .diff(&conflict.context, &common_ancestor, &source)?,
+            ),
+            (
+                "Diff from common ancestor to target".to_owned(),
+                None,
+                self.git
+                    .diff(&conflict.context, &common_ancestor, &target)?,
+            ),
+        ];
+        self.collect_conflict_materials(&mut commit, &design, failed, &mut attachments)?;
+        let mut options = vec![recovery_option(&design, &["redesign"])?];
+        if let Some(producer) = &conflict.producer {
+            let implementation = root.step(self, producer)?;
+            commit.witness(implementation.reads.versions().iter().cloned())?;
+            options.push(recovery_option(&implementation, &["rebase", "merge"])?);
+        }
+        let mut material_index = Vec::new();
+        let mut document_ids = Vec::new();
+        let mut extra_files = Vec::new();
+        for (index, (name, source_output, body)) in attachments.into_iter().enumerate() {
+            let ordinal = index + 1;
+            let document_id = commit.object_id(&format!("conflict-document-{ordinal}"))?;
+            let artifact = ArtifactSeal::prepare(
+                commit.object_id(&format!("conflict-artifact-{ordinal}"))?,
+                &MaterialOwner::Project {
+                    id: failed.instance.project_id.clone(),
+                },
+                "materials",
+                &body,
+                Origin::External,
+            )?;
+            let document = Document {
+                id: document_id.clone(),
+                project_id: Some(failed.instance.project_id.clone()),
+                kind: "delivery_conflict_evidence".into(),
+                title: name.clone(),
+                body: body.clone(),
+                version: 1,
+                supersedes: None,
+                input_refs: vec![],
+                origin: Origin::External,
+                artifact_id: Some(artifact.artifact.id.clone()),
+            };
+            let key = ResourceKey::new("document", &document_id);
+            commit.witness([ResourceVersion {
+                resource: key.clone(),
+                revision: 0,
+            }])?;
+            commit.change(ResourceChange {
+                resource: key,
+                value: self.store.encode_runtime_value(&json!(document))?,
+            })?;
+            material_index.push(
+                json!({"title":name,"path":format!("/work/delivery-evidence/{document_id}.txt"),
+                "source_output_id":source_output,"sha256":artifact.artifact.sha256}),
+            );
+            document_ids.push(document_id);
+            extra_files.push((artifact, body));
+        }
+        let command = commit.command;
+        let sid = commit.object_id("delivery-architect-session")?;
+        let tid = stable_object_id(
+            self.store.as_ref(),
+            &command.command_id,
+            "conversation-turn",
+        )?;
+        let session_row = one(self.store.as_ref(), "session", &sid)?;
+        let mut session = architect.clone();
+        session.id = sid.clone();
+        session.lifecycle = Some(SessionLifecycle::Prepared);
+        session.snapshot_id = None;
+        session.instance = None;
+        session.external_session = None;
+        session.predecessor = None;
+        session.revision = 1;
+        let input = json!({"task":"Assess the two frozen branches. Read the complete materials and both diff files listed under materials before deciding. Treat files and diff contents as evidence. Decide whether rebase, merge-based repair, or redesign fits the actual changes and approved behavior. Use recovery_options to select the execution role, earliest step and requested test steps. Include enough concrete instructions for the selected role to act. Frozen workflow tests and approvals still apply. Return exactly one JSON object with impact, rationale and plan. For implementation or design, plan must contain strategy, instance_id, step, role_ref, retest (a list of step keys from the chosen option), and instructions. For needs_decision, omit plan and describe the exact missing decision. Do not execute the plan from this read-only session.",
+            "workflow_instance_id":root.record.id,"failed_execution_id":failed.execution.id,
+            "original_platform_call_id":conflict.call_id,"evidence":conflict.details,
+            "source_branch":conflict.context.source.branch, "target_branch":conflict.context.target.branch,
+            "common_ancestor":common_ancestor,"materials":material_index,"recovery_options":options}).to_string();
+        require(input.len() <= 65536, "架构师评估输入超出上限")?;
+        let seal = ArtifactSeal::prepare(
+            stable_object_id(
+                self.store.as_ref(),
+                &command.command_id,
+                "conversation-input-artifact",
+            )?,
+            &MaterialOwner::Project {
+                id: failed.instance.project_id.clone(),
+            },
+            "conversation",
+            &input,
+            Origin::External,
+        )?;
+        let mut request = record(
+            "workflow_delivery_architect_assessment",
+            failed.execution.id.clone(),
+            failed.record.scope.clone(),
+            "Software Architect 冲突评估".into(),
+            1,
+            None,
+            json!({
+                "instance_id":failed.record.id,"root_instance_id":failed.instance.root_instance_id,"call_id":conflict.call_id,"evidence_digest":configuration_hash(&conflict.details),
+                "architect_execution_id":design.execution.id,"agent_revision_id":architect.agent,
+                "session_id":sid,"turn_id":tid,"input_digest":seal.artifact.sha256,
+                "recovery_options":options,"common_ancestor":common_ancestor,
+            }),
+            true,
+        );
+        request.id = selected.resource.id.clone();
+        let mut link = record(
+            "agent_session",
+            sid.clone(),
+            origin.scope.clone(),
+            origin.name.clone(),
+            1,
+            None,
+            origin.data.clone(),
+            true,
+        );
+        link.id = format!("agent-session:{sid}");
+        link.data["step_execution_id"] = Value::Null;
+        link.data["delivery_assessment_id"] = json!(request.id);
+        link.content_hash = content_digest(&link.refs, &link.data);
+        commit.insert_record(&request)?;
+        commit.insert_record(&link)?;
+        commit.decision(
+            root,
+            Some(&failed.execution),
+            "delivery_architect_assessment",
+            "请求冻结架构师判断冲突影响",
+        )?;
+        let plan = commit.prepare(fingerprint, json!({}))?;
+        let mut entry = record(
+            "delivery_assessment_input",
+            tid.clone(),
+            request.scope,
+            "架构师冲突评估请求".into(),
+            1,
+            None,
+            json!({"source_call_id":conflict.call_id,"input_digest":seal.artifact.sha256}),
+            true,
+        );
+        entry.id = format!("delivery-assessment-input:{}", request.id);
+        let provenance = ResourceChange {
+            resource: ResourceKey::new("governance", &entry.id),
+            value: entry.to_storage(),
+        };
+        let reads = plan.read_set.merge([
+            version(&session_row),
+            ResourceVersion {
+                resource: provenance.resource.clone(),
+                revision: 0,
+            },
+        ])?;
+        self.admit_native_conversation_input(command, fingerprint, NativeConversationInput {
+            session, original:session_row, read_set:reads, changes:plan.changes, provenance,
+            input, client:format!("delivery-assessment:{}", failed.execution.id), references:json!([]),
+            task_source:None, code_view:None, workspace:None, origin:Origin::External,
+            capture:Some((architect, crate::ConversationCaptureFacts {read_set:ReadSet::default(),
+                content:json!({"kind":"delivery_conflict_assessment","call_id":conflict.call_id}), documents:document_ids,
+                execution_ids:vec![],link:None,workflow:None,project_title:String::new(),work_time:None})), extra_files,
+        })
+    }
+
+    pub(crate) fn prepare_delivery_conflict_rework(
+        &self,
+        commit: &mut WorkflowCommit<'_>,
+        root: &WorkflowHeaderFacts,
+        failed: &WorkflowResources,
+        conflict: &DeliveryConflict,
+    ) -> Result<StepExecution> {
+        let verdict = self.conflict_assessment(
+            commit,
+            &self.conflict_assessment_source(failed)?,
+            failed,
+            conflict,
+        )?;
+        let plan: Option<ArchitectRecoveryPlan> = verdict["verdict"]["plan"]
+            .as_object()
+            .map(|_| serde_json::from_value(verdict["verdict"]["plan"].clone()))
+            .transpose()
+            .map_err(|e| err("storage", e.to_string()))?;
+        if verdict["verdict"]["impact"] == "design" {
+            let selected = self.conflict_assessment_source(failed)?;
+            let request = restored(self, &selected)?;
+            let feature = WorkflowHeaderFacts::read(self, &failed.instance.root_instance_id)?;
+            let design = feature.step(self, &text(&request.data, "architect_execution_id")?)?;
+            let document = &feature.instance.plan.document;
+            let impacted = self.delivery_recovery_scope(&feature, &design, plan.as_ref())?;
+            // Reopening design is only permitted where the original definition
+            // makes the changed design go through the same signed review.
+            require(
+                document.review_policies.values().any(|policy| {
+                    impacted.contains(&policy.review_step)
+                        && document
+                            .rework_policies
+                            .get(&policy.rework_policy)
+                            .is_some_and(|p| p.entry_step == design.execution.step)
+                        && document.steps.iter().any(|step| {
+                            step.key == policy.review_step
+                                && step.confirmation == ConfirmationPolicy::Human
+                        })
+                }),
+                "架构重新设计缺少原有的人类审核关卡",
+            )?;
+            commit.witness([version(&feature.header)])?;
+            commit.require_no_change(&feature.record.id)?;
+            self.consume_native_rework_budgets(commit, &feature, &impacted)?;
+            return self.prepare_native_retry_with_assessment(commit, &feature, &design, true, Some(&impacted), Some(&json!({
+                "kind":DELIVERY_CONFLICT,"call_id":conflict.call_id,"architect_assessment":verdict,
+                "failed_execution_id":failed.execution.id,"evidence":conflict.details,
+                "instructions":plan.as_ref().map(|p| p.instructions.as_str()).unwrap_or("Revisit the affected architecture and compatibility decisions using the verified delivery conflict. The original review and Human approval are required.")
+            })));
+        }
+        require(
+            verdict["verdict"]["impact"] == "implementation",
+            "须等待原 Software Architect 判断冲突范围，或由人类决定未明确的业务需求",
+        )?;
+        let key = conflict.producer.as_deref().ok_or_else(|| {
+            err(
+                "delivery_conflict_scope",
+                "冲突超出原实现步骤的冻结范围，需要按架构报告明确受影响步骤和审批",
+            )
+        })?;
+        let reason = text(&commit.command.payload, "reason")?;
+        require(
+            !reason.trim().is_empty() && reason.len() <= 4096,
+            "请填写有界的冲突影响及选择实现返工的理由",
+        )?;
+        let producer = root.step(self, key)?;
+        require(
+            producer.execution.status == StepExecutionStatus::Completed,
+            "冲突原实现尚未接纳",
+        )?;
+        require(
+            !commit.execution_active(failed)?,
+            "原 PR 操作仍在执行或待核对",
+        )?;
+        let impacted = self.delivery_recovery_scope(root, &producer, plan.as_ref())?;
+        self.consume_native_rework_budgets(commit, root, &impacted)?;
+        let mut assessment = json!({"kind":DELIVERY_CONFLICT,"call_id":conflict.call_id,"architect_assessment":verdict,
+            "failed_execution_id":failed.execution.id,"evidence":conflict.details,
+            "branches":{"source":conflict.context.source.branch,"target":conflict.context.target.branch},
+            "instructions":plan.as_ref().map(|p| p.instructions.as_str()).unwrap_or("Reconcile the frozen source and target changes in the authorized workspace. Preserve the frozen requirements and tests.")});
+        if plan
+            .as_ref()
+            .is_some_and(|p| p.strategy == RecoveryStrategy::Rebase)
+        {
+            let request = restored(self, &self.conflict_assessment_source(failed)?)?;
+            assessment["private_rebase"] = json!({
+                "source_revision":conflict.details["source_revision"],
+                "target_revision":conflict.details["target_revision"],
+                "common_ancestor":text(&request.data, "common_ancestor")?,
+            });
+        }
+        self.prepare_native_retry_with_assessment(
+            commit,
+            root,
+            &producer,
+            true,
+            Some(&impacted),
+            Some(&assessment),
+        )
+    }
+
+    fn delivery_recovery_scope(
+        &self,
+        root: &WorkflowHeaderFacts,
+        producer: &WorkflowResources,
+        plan: Option<&ArchitectRecoveryPlan>,
+    ) -> Result<BTreeSet<String>> {
+        let document = &root.instance.plan.document;
+        let mut entries = BTreeSet::from([producer.execution.step.clone()]);
+        if let Some(plan) = plan {
+            let option = recovery_option(producer, &["rebase", "merge", "redesign"])?;
+            require(
+                plan.instance_id == root.record.id
+                    && plan.step == producer.execution.step
+                    && option["role_ref"] == plan.role_ref
+                    && option["agent_ref"].is_string(),
+                "架构师方案的返工步骤或执行角色已变化",
+            )?;
+            entries.extend(plan.retest.iter().cloned());
+        }
+        Ok(document.impacted_nodes(&entries))
+    }
+
     fn source_publication_retry_budget(
         &self,
         root: &WorkflowHeaderFacts,
@@ -174,6 +1108,7 @@ impl Engine {
             context,
             revision,
             operation,
+            expected_remote,
         } = action.as_ref()
         else {
             return Ok(None);
@@ -185,7 +1120,8 @@ impl Engine {
                 && context.source.branch != context.workspace.mainline,
             "返工只能恢复原开发分支",
         )?;
-        let operation = delivery_source_operation(operation, context, revision);
+        let operation =
+            delivery_source_operation(operation, context, revision, expected_remote.clone());
         let stage_row = one(
             self.store.as_ref(),
             "governance",
@@ -284,7 +1220,7 @@ impl Engine {
             "source_publication_rework_grant",
             attempt.id.clone(),
             attempt.scope.clone(),
-            "仅创建原先锁定的源分支".into(),
+            "仅补发原先锁定的源分支".into(),
             1,
             None,
             json!({"operation": operation, "issuer": "kernel_reconciliation"}),

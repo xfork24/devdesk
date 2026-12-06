@@ -28,6 +28,41 @@ fn git(path: &Path, args: &[&str]) -> String {
     String::from_utf8(output.stdout).unwrap().trim().into()
 }
 
+struct Daemon(std::process::Child);
+impl Drop for Daemon {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+fn serve_fixture_remote(root: &Path) -> (Daemon, u16) {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    drop(listener);
+    let daemon = Daemon(
+        Command::new("git")
+            .args([
+                "daemon",
+                "--reuseaddr",
+                "--export-all",
+                "--listen=127.0.0.1",
+                &format!("--port={port}"),
+                &format!("--base-path={}", root.display()),
+            ])
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .spawn()
+            .unwrap(),
+    );
+    for _ in 0..100 {
+        if std::net::TcpStream::connect(("127.0.0.1", port)).is_ok() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    (daemon, port)
+}
+
 fn snapshot_worktree_fixture() -> (tempfile::TempDir, CliGit, RepositoryContext, String) {
     let directory = tempfile::tempdir().unwrap();
     let project = id();
@@ -71,6 +106,174 @@ fn snapshot_worktree_fixture() -> (tempfile::TempDir, CliGit, RepositoryContext,
 }
 
 #[test]
+fn conflict_checkpoint_preserves_both_parents_and_target_only_files() {
+    check_conflict_checkpoint(false);
+}
+
+#[test]
+fn rebased_conflict_checkpoint_uses_frozen_target_as_its_only_parent() {
+    check_conflict_checkpoint(true);
+}
+
+fn check_conflict_checkpoint(rebase: bool) {
+    let (directory, adapter, mut context, base) = snapshot_worktree_fixture();
+    let feature = id();
+    let target = adapter
+        .prepare_worktree(&context.project, &feature, "features", &base, &id())
+        .unwrap();
+    context.target = CodeLocation {
+        owner: feature,
+        branch: target.branch,
+        worktree: target.path,
+    };
+    let source_path = Path::new(&context.source.worktree);
+    let target_path = Path::new(&context.target.worktree);
+    fs::write(
+        source_path.join("source.txt"),
+        "region=global, label=enhanced\n",
+    )
+    .unwrap();
+    let source = adapter.snapshot_worktree(&context, &base, &id()).unwrap();
+    fs::write(
+        target_path.join("source.txt"),
+        "region=pacific, label=classic\n",
+    )
+    .unwrap();
+    fs::write(target_path.join("maintenance.txt"), "target change\n").unwrap();
+    git(target_path, &["add", "."]);
+    git(target_path, &["commit", "-m", "parallel feature change"]);
+    let target = git(target_path, &["rev-parse", "HEAD"]);
+    let conflict = Command::new("git")
+        .current_dir(source_path)
+        .args(["merge-tree", "--write-tree", &target, &source])
+        .output()
+        .unwrap();
+    assert_eq!(conflict.status.code(), Some(1));
+    if rebase {
+        devdesk_engineering_adapters::register();
+        let bundle = directory.path().join("frozen.bundle");
+        devdesk_core::handler_registry::workspace_view_provider()
+            .unwrap()
+            .prepare_rebase_bundle(
+                directory.path(),
+                &context,
+                &DeliveryRebaseInput {
+                    source_revision: source.clone(),
+                    target_revision: target.clone(),
+                    common_ancestor: base.clone(),
+                },
+                &bundle,
+            )
+            .unwrap();
+        assert_eq!(
+            git(
+                source_path,
+                &["bundle", "list-heads", bundle.to_str().unwrap()]
+            ),
+            format!("{source} refs/heads/source\n{target} refs/heads/target")
+        );
+        let local = directory.path().join("private");
+        git(
+            directory.path(),
+            &[
+                "clone",
+                "--branch",
+                "source",
+                bundle.to_str().unwrap(),
+                local.to_str().unwrap(),
+            ],
+        );
+        assert_eq!(
+            git(&local, &["merge-base", "source", "origin/target"]),
+            base
+        );
+        assert!(!local.join("maintenance.txt").exists());
+    }
+    fs::write(
+        source_path.join("source.txt"),
+        "region=pacific, label=enhanced\n",
+    )
+    .unwrap();
+    let operation = RepositoryOperation {
+        id: id(),
+        project_id: context.project.clone(),
+        action: RepositoryAction::Checkpoint {
+            context: context.clone(),
+            expected: source.clone(),
+            allowed_paths: vec!["source.txt".into()],
+            protected_paths: vec![],
+            interfaces: vec![],
+            conflict_resolution: Some(DeliveryConflictResolution {
+                source_revision: source.clone(),
+                target_revision: target.clone(),
+                paths: vec!["source.txt".into()],
+                rebase,
+            }),
+        },
+        status: RepositoryOperationStatus::Dispatched,
+        receipt: None,
+        reason: String::new(),
+        revision: 1,
+    };
+    let RepositoryReceipt::Snapshot { revision } =
+        adapter.repository_operation(&operation).unwrap()
+    else {
+        panic!("expected checkpoint");
+    };
+    let parents = if rebase {
+        vec![target.clone()]
+    } else {
+        vec![source, target.clone()]
+    };
+    assert_eq!(
+        adapter.commit_parents(&context, &revision).unwrap(),
+        parents
+    );
+    assert_eq!(git(source_path, &["status", "--porcelain"]), "");
+    assert_eq!(
+        git(source_path, &["show", "HEAD:source.txt"]),
+        "region=pacific, label=enhanced"
+    );
+    assert_eq!(
+        git(source_path, &["show", "HEAD:maintenance.txt"]),
+        "target change"
+    );
+    assert_eq!(git(target_path, &["rev-parse", "HEAD"]), target);
+    git(
+        source_path,
+        &["merge-tree", "--write-tree", &target, &revision],
+    );
+    assert!(adapter.is_ancestor(&context, &target, &revision).unwrap());
+    assert_eq!(
+        adapter
+            .same_changed_paths(&context, &target, &revision, &revision, &[])
+            .unwrap(),
+        Some(true)
+    );
+    assert_eq!(
+        adapter
+            .same_changed_paths(&context, &target, &revision, &target, &[])
+            .unwrap(),
+        Some(false)
+    );
+    assert_eq!(
+        adapter
+            .same_changed_paths(
+                &context,
+                &target,
+                &revision,
+                &target,
+                &["source.txt".into()]
+            )
+            .unwrap(),
+        None
+    );
+    assert!(
+        matches!(adapter.inspect_repository_operation(&operation).unwrap(), Some(RepositoryReceipt::Snapshot { revision: observed }) if observed == revision)
+    );
+}
+
+#[test]
 fn checkpoint_creates_missing_commonjs_exports_without_replacing_existing_interfaces() {
     let (_directory, adapter, context, base) = snapshot_worktree_fixture();
     let path = Path::new(&context.source.worktree);
@@ -97,6 +300,7 @@ fn checkpoint_creates_missing_commonjs_exports_without_replacing_existing_interf
             allowed_paths: vec![".".into()],
             protected_paths: vec![],
             interfaces,
+            conflict_resolution: None,
         },
         status: RepositoryOperationStatus::Dispatched,
         receipt: None,
@@ -153,6 +357,7 @@ fn a_blocked_checkpoint_can_be_proved_unapplied_after_the_frozen_file_is_restore
             allowed_paths: vec![".".into()],
             protected_paths: vec!["source.txt".into()],
             interfaces: vec![],
+            conflict_resolution: None,
         },
         status: RepositoryOperationStatus::Dispatched,
         receipt: None,
@@ -523,6 +728,84 @@ fn native_continuation_preserves_exact_pending_work_and_rejects_other_writers_or
     assert_eq!(git(path, &["rev-parse", "HEAD"]), revision);
     assert_eq!(git(path, &["diff", "--cached", "--binary"]), before_index);
 }
+#[test]
+fn task_feature_conflict_records_frozen_changes_without_touching_refs() {
+    let (dir, adapter, mut context, base) = snapshot_worktree_fixture();
+    let feature = adapter
+        .prepare_worktree(&context.project, &id(), "features", &base, &id())
+        .unwrap();
+    context.target = CodeLocation {
+        owner: feature.owner,
+        branch: feature.branch,
+        worktree: feature.path,
+    };
+    let repo = Path::new(&context.workspace.path);
+    let source_path = Path::new(&context.source.worktree);
+    let target_path = Path::new(&context.target.worktree);
+    let remote = dir.path().join("isolated-remote.git");
+    git(dir.path(), &["init", "--bare", remote.to_str().unwrap()]);
+    git(repo, &["remote", "add", "origin", remote.to_str().unwrap()]);
+    fs::write(source_path.join("source.txt"), "task behavior\n").unwrap();
+    let source = adapter.snapshot_worktree(&context, &base, &id()).unwrap();
+    fs::write(
+        target_path.join("source.txt"),
+        "parallel Feature behavior\n",
+    )
+    .unwrap();
+    git(target_path, &["add", "source.txt"]);
+    git(target_path, &["commit", "-m", "parallel target"]);
+    let target = git(target_path, &["rev-parse", "HEAD"]);
+    git(repo, &["push", "origin", &context.target.branch]);
+    let refs_before = git(&remote, &["show-ref"]);
+    let (_daemon, port) = serve_fixture_remote(dir.path());
+    git(
+        repo,
+        &[
+            "remote",
+            "set-url",
+            "origin",
+            &format!("git://127.0.0.1:{port}/isolated-remote.git"),
+        ],
+    );
+    let error = adapter
+        .check_delivery_conflict(&context, &source, &target)
+        .unwrap_err();
+    assert_eq!(error.code, "delivery_conflict", "{error:?}");
+    assert_eq!(
+        error.execution_failure.unwrap().effect,
+        ExecutionFailureEffect::NotApplied
+    );
+    let evidence = &error.context[0].details;
+    assert_eq!(evidence["source_revision"], source);
+    assert_eq!(evidence["target_revision"], target);
+    assert_eq!(evidence["files"][0]["path"], "source.txt");
+    let diff = evidence["files"][0]["target_to_source_diff"]
+        .as_str()
+        .unwrap();
+    assert!(diff.contains("-parallel Feature behavior") && diff.contains("+task behavior"));
+    assert_eq!(git(&remote, &["show-ref"]), refs_before);
+    assert_eq!(git(source_path, &["rev-parse", "HEAD"]), source);
+    assert_eq!(
+        adapter
+            .check_delivery_conflict(&context, &source, &base)
+            .unwrap_err()
+            .code,
+        "stale_target"
+    );
+    // This simulates the bounded edit handed back by the existing developer.
+    fs::write(
+        source_path.join("source.txt"),
+        "parallel Feature behavior\n",
+    )
+    .unwrap();
+    fs::write(source_path.join("task.txt"), "task behavior\n").unwrap();
+    let repaired = adapter.snapshot_worktree(&context, &source, &id()).unwrap();
+    adapter
+        .check_delivery_conflict(&context, &repaired, &target)
+        .unwrap();
+    assert_eq!(git(&remote, &["show-ref"]), refs_before);
+}
+
 #[test]
 fn mainline_projection_keeps_real_tests_and_source_materials_without_advancing_any_branch() {
     let root = tempfile::tempdir().unwrap();
@@ -1095,37 +1378,7 @@ fn pr_test_merge_is_fetched_and_pinned_locally_without_remote_candidate_branches
         ],
     );
     git(&remote, &["update-ref", "refs/pull/7/merge", &merge]);
-    struct Daemon(std::process::Child);
-    impl Drop for Daemon {
-        fn drop(&mut self) {
-            let _ = self.0.kill();
-            let _ = self.0.wait();
-        }
-    }
-    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    let port = listener.local_addr().unwrap().port();
-    drop(listener);
-    let _daemon = Daemon(
-        Command::new("git")
-            .args([
-                "daemon",
-                "--reuseaddr",
-                "--export-all",
-                "--listen=127.0.0.1",
-                &format!("--port={port}"),
-                &format!("--base-path={}", root.path().display()),
-            ])
-            .stdout(std::process::Stdio::null())
-            .stderr(std::process::Stdio::null())
-            .spawn()
-            .unwrap(),
-    );
-    for _ in 0..100 {
-        if std::net::TcpStream::connect(("127.0.0.1", port)).is_ok() {
-            break;
-        }
-        std::thread::sleep(std::time::Duration::from_millis(20));
-    }
+    let (_daemon, port) = serve_fixture_remote(root.path());
     git(
         &repo,
         &[

@@ -31,6 +31,8 @@ pub(crate) enum DeliveryAction {
         context: RepositoryContext,
         revision: String,
         operation: Id,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        expected_remote: Option<String>,
     },
     Open {
         context: RepositoryContext,
@@ -112,6 +114,7 @@ pub(crate) fn delivery_source_operation(
     id: &str,
     context: &RepositoryContext,
     revision: &str,
+    expected_remote: Option<String>,
 ) -> RepositoryOperation {
     operation(
         id,
@@ -121,7 +124,7 @@ pub(crate) fn delivery_source_operation(
             context: context.clone(),
             branch: context.source.branch.clone(),
             revision: revision.into(),
-            expected: None,
+            expected: expected_remote,
             stage: PublishStage::Source,
         },
     )
@@ -780,10 +783,32 @@ impl Engine {
                     self.delivery_step_result(resources, &policy.code_review_step, plan)?;
                 }
                 self.platform_plan_fence(plan, request, &context.source.worktree)?;
+                let checkpoint = &request.arguments["workspace"];
+                let expected_remote = if let Some(rebase) = checkpoint.get("source_rebase") {
+                    let previous = text(rebase, "previous_revision")?;
+                    require(
+                        context.source.owner != context.target.owner
+                            && context.source.branch != context.workspace.mainline
+                            && context.target.owner != context.project
+                            && rebase["branch"] == context.source.branch
+                            && self.git.commit_parents(&context, &source)?
+                                == vec![text(rebase, "target_revision")?],
+                        "源分支重发需要已核对的单父冲突检查点",
+                    )?;
+                    plan.basis = plan.basis.merge([self.platform_receipt_proof(
+                        &resources.instance.root_instance_id,
+                        "workspace.checkpoint",
+                        checkpoint,
+                    )?])?;
+                    Some(previous)
+                } else {
+                    None
+                };
                 DeliveryAction::Source {
                     context,
                     revision: source,
                     operation: op,
+                    expected_remote,
                 }
             }
             "git.delivery.open" => {
@@ -1331,8 +1356,10 @@ impl Engine {
                 context,
                 revision,
                 operation: op,
+                expected_remote,
             } => {
-                let operation = delivery_source_operation(op, context, revision);
+                let operation =
+                    delivery_source_operation(op, context, revision, expected_remote.clone());
                 stage("source", PublishAction::Repository(Box::new(operation)))
             }
             DeliveryAction::Open {
@@ -1480,6 +1507,11 @@ impl Engine {
             } => {
                 if projection.is_some() {
                     return self.drive_delivery_projection(effect, action, inspect);
+                }
+                if !inspect {
+                    self.git
+                        .check_delivery_conflict(context, source, target)
+                        .map_err(Error::technical_not_applied)?;
                 }
                 if !publish_parent(context, op, target)? {
                     return Ok(None);

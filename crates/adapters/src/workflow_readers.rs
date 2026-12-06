@@ -436,6 +436,41 @@ pub(super) fn execution_outcome(conn: &Connection, project: &str, e: &Value) -> 
     serde_json::from_str(&raw).map_err(storage)
 }
 
+fn test_failure_summary(value: &Value) -> Option<Value> {
+    let report = value["report"].as_str()?;
+    let mut assertions = 0;
+    let mut environment = 0;
+    let mut examples = Vec::new();
+    for event in report
+        .lines()
+        .filter_map(|line| serde_json::from_str::<Value>(line).ok())
+    {
+        if event["devdesk_test_report"] != 1 || event["event"] != "fail" {
+            continue;
+        }
+        match event["classification"].as_str() {
+            Some("assertion") => assertions += 1,
+            Some("environment") => {
+                environment += 1;
+                if examples.len() < 2
+                    && let Some(name) = event["diagnostic"]["name"]
+                        .as_str()
+                        .filter(|s| !s.is_empty())
+                {
+                    examples.push(name.chars().take(160).collect::<String>());
+                }
+            }
+            _ => {}
+        }
+    }
+    Some(json!({
+        "assertions": assertions,
+        "environment": environment,
+        "examples": examples,
+        "failure_type": value["failure_type"],
+    }))
+}
+
 fn executions(
     conn: &Connection,
     catalog: &ConfigurationCatalogSnapshot,
@@ -571,6 +606,16 @@ fn executions(
         )?);
         if p["view"] == "material_references" {
             return Ok(json!({"record":metadata}));
+        }
+        if metadata["outcome"]["counts"]["failed"]
+            .as_u64()
+            .is_some_and(|n| n > 0)
+            && let Some(output_id) = e["outputs"]["result"].as_str()
+        {
+            let output = record(conn, output_id)?;
+            if let Some(summary) = test_failure_summary(&output.data["value"]) {
+                metadata["outcome"]["test_failures"] = summary;
+            }
         }
         let sql = format!(
             "{SCOPE} SELECT DISTINCT r.id FROM entries e JOIN governance_records r ON r.owner_project=?2 WHERE json_extract(e.execution,'$.id')=?3 AND {RELATED} ORDER BY r.rowid LIMIT 101 OFFSET ?4"

@@ -8,6 +8,8 @@ Feature 先完成需求、设计和计划，再建立 Task 子流程。Task 的�
 
 Feature 汇总子流程后，对整体代码继续评审和回归。Feature 评审接收已批准的冻结 Task Plan 及各 Task 的交付回执，用于核对计划范围与实际交付。当前软件开发包的流程在需求、设计、计划评审及最终主线交付处包含人工确认。具体依赖和输入见 [Feature v17](../../plugins/software-development/catalog/workflows/builtin-workflow-feature-development-v17.json) 和 [Task v14](../../plugins/software-development/catalog/workflows/builtin-workflow-task-development-v14.json)。
 
+产品验收轮次按当前候选发布时的子流程集合冻结证据。Project Manager 可以用 `workflow.outputs.read` 读取每个 Task 实际接纳的 Red 和 Green 原始回执，核对测试入口、Green 测试的源提交和进入 Feature 源分支的合入提交。合入候选仍以自身 SHA 对应的回归回执和正式人工审批为准。
+
 Task 的 Tests 步骤将已批准的 PRD、Design Doc、本 Task 的验收条件和测试配置传给 Test Engineer。PRD 与 Design Doc 以明确的文件名和只读调用出现在提示词中。平台使用 Workspace Snapshot 绑定仓库、工作树、分支和基线提交，Test Engineer 按已批准材料中指出的仓库路径读取代码。Test Engineer 只为本 Task 新增或变更的可观察行为编写独立用例和必要夹具。平台在旧基线上核对由功能断言触发的 Red，并在实现后用同一份用例核对 Green。项目正式回归由实现步骤维护。
 
 在 Feature 工作队列选中条目后，可以通过「删除Feature」永久清理其本地数据。两次确认后，Host 清理归属它的 Task、流程历史、执行会话、材料、产物和本地工作副本。正在执行的工作须先取消，等待执行停止及仓库操作核对完成。项目和其他工作仍使用它的共享材料时，材料会保留。删除范围限于 DevDesk 本地数据，GitHub 上的 PR、分支及主线提交保持原状。
@@ -41,7 +43,7 @@ core 根据工作流准备 `tests.run`、`workspace.checkpoint`、`git.source.pu
 
 Feature 主线交付先基于确切目标生成单父候选并完成回归和人工确认。无保护主线使用 `beforeOid` 与 `force=false` 原子快进到该候选。受保护主线使用 GitHub 的 PR rebase merge，核对实际新提交的唯一父提交和文件树，并遵守仓库的 PR 门禁。
 
-合入前发现主线前移，且确认旧合入尚未发生时，团队经理重做目标读取、候选、回归和确切版本确认，保留源分支的评审与回归。如果受保护分支在 GitHub 接受请求期间前移，合入回执的父提交或文件树与冻结版本不符时保留现场待核对。
+合入前发现目标分支前移，且确认旧合入尚未发生时，从目标读取开始重做。Host 优先复用同一个归属已验证的 PR，并将候选、回归及人工批准绑定到新版本。旧的源评审、源回归和人工确认仍可在历史记录查看。如果受保护分支在 GitHub 接受请求期间前移，合入回执的父提交或文件树与冻结版本不符时保留现场待核对。
 
 如果结果不明，系统先读取远端状态和提交关系再继续，不能直接重复推送或把现有 PR 当作本次操作成功的充分证据。最后还需核对父提交、tree 与本地同步。Task 在开发分支 PR 上冻结双父试合并。Feature 从冻结的源构建代码候选，排除流程专用验证材料并保留项目正式测试。
 
@@ -56,5 +58,13 @@ Feature 候选分支的首次推送超时后，「核对并重试」会查询确
 ## 返工与验证范围
 
 评审拒绝会保留原结论，返工建立新的执行关联，并受额度和范围约束。经理不能删除拒绝记录来恢复“通过”的外观。
+
+Git 确认源和目标有代码冲突时，Host 保存 `delivery_conflict` 回执。团队主管通过 `workflow.step.rework` 转交原冻结的 Software Architect。评估包含源分支、目标分支、两个冻结 SHA、共同祖先、冲突路径和双方差异，以及 PRD、设计、测试设计及可用测试回执的完整只读文件入口。评估有独立的会话和轮次。`workflow.inspect` 返回评估会话、轮次、原回复和方案。
+
+架构师提交包含 `impact`、`rationale` 和 `plan` 的 JSON 对象。方案选择 rebase、合并修复或重新设计，指明冻结流程中的返工起点、执行 Role、处理指令和需要重跑的测试。可选范围来自当前流程的已授权步骤与角色。无法确定范围时可报告 `needs_decision` 并说明问题。Host 校验方案绑定的是同一冲突回执和真实架构师轮次，由团队主管调度。步骤所依赖的原有测试、评审与人工审批始终生效，既有记录保留。
+
+Task 选用 rebase 时，实施 Agent 在隔离目录使用两端冻结提交执行 Git rebase。Host 从受管工作区封存修复，检查冻结测试和目标分支的独立变更，把结果记录为以准确目标 SHA 为唯一父提交的检查点。已推送的 Task 分支仅在远端仍指向原冻结源 SHA 时更新。若已经开过 PR，目标前进触发候选更新，复用现有 PR 并重新核对目标、回归和审批。
+
+实施镜像缺 Git 时，Host 在独立容器准备本地 Git 工具，和冻结 bundle 一并交给实施轮次。工具只允许本地文件传输。重发超时后，Host 先读取远端确切分支。已经写入新 SHA 时接纳原回执。仅在远端仍是原冻结源 SHA 时授予一次带精确 lease 的补发。其他 SHA 或分支缺失都由经理核对。
 
 本地协议夹具可以验证 GitHub 请求参数或错误处理，无法证明当前账号、远端保护规则或真实模型可用。真实工程验收需要专用仓库和明确认证，入口见[测试说明](../../tests/README.md)。

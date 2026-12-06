@@ -65,6 +65,34 @@ impl Engine {
                 execution.id == id && execution.workflow_instance_id == instance,
                 "原执行不属于当前流程",
             )?;
+            if p["part"] == "candidate_test_evidence" {
+                let header = crate::workflow_commits::WorkflowHeaderFacts::read(self, instance)?;
+                let mut reads = crate::concurrency::ReadSet::default();
+                let evidence = if let Some(frozen) =
+                    execution.runtime_context.get("candidate_test_evidence")
+                {
+                    frozen.clone()
+                } else {
+                    require(
+                        execution.plan_revision_id == header.instance.active_plan_revision_id,
+                        "历史执行不属于当前冻结计划",
+                    )?;
+                    self.candidate_test_evidence(&header, &execution, &mut reads)?
+                        .ok_or_else(|| err("evidence_scope", "该步骤没有候选测试证据"))?
+                };
+                let value = if let Some(receipt) = p["receipt_id"].as_str() {
+                    self.read_candidate_test_receipt(
+                        &execution,
+                        &header.instance,
+                        &evidence,
+                        receipt,
+                        &mut reads,
+                    )?
+                } else {
+                    evidence
+                };
+                return crate::orchestration::read_chunk(&value, p);
+            }
             if let Some(part) = p["part"].as_str() {
                 require(part == "inputs", "未知执行读取部分")?;
                 let mut out = crate::orchestration::read_chunk(&json!(execution.inputs), p)?;

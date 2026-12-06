@@ -143,6 +143,34 @@ impl Engine {
             },
         ];
         if terminal {
+            if let Some(execution) = turn["client_message_id"]
+                .as_str()
+                .and_then(|id| id.strip_prefix("delivery-assessment:"))
+            {
+                let selected = crate::platform_facts::one(
+                    self.store.as_ref(),
+                    "governance",
+                    &format!("delivery-architect-assessment:{execution}"),
+                )?;
+                if let Some(request) = &selected.value
+                    && request["type"] == "workflow_delivery_architect_assessment"
+                    && request["immutable"] == true
+                    && request["definition_id"] == execution
+                    && request["data"]["session_id"] == session.id
+                    && request["data"]["turn_id"] == tid
+                {
+                    guards.insert(selected.resource, selected.revision);
+                    let key = ResourceKey::new(
+                        "event_entry",
+                        format!("delivery-assessment-result:{digest}"),
+                    );
+                    guards.insert(key.clone(), 0);
+                    let data = &request["data"];
+                    changes.push(ResourceChange {resource:key,value:json!({"target":data["instance_id"],"kind":"workflow.runtime","time":now(),
+                        "detail":json!({"root_instance_id":data["root_instance_id"],"instance_id":data["instance_id"],
+                            "change":{"kind":"delivery_assessment.finished","execution_id":execution,"session_id":session.id,"turn_id":tid,"status":status}}).to_string()})});
+                }
+            }
             let pending = rows[2]
                 .value
                 .as_ref()

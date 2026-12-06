@@ -512,6 +512,19 @@ impl Engine {
                                     "For review_rework, read the exact rejection and its budget and history. Choose the smallest authorized producer repair, preview the precise scope with workflow.rework.preview, submit the same rework with its preview_hash, then dispatch the returned work and an independent review. The rework agent reads the original producer output and full review report directly via workflow.outputs.read, so keep assessment and acceptance_requirements concise. If it is an ordinary repair, use the remaining automatic rework budget before proposing an exception. Automatic rework budgets only constrain autonomous reworks; if the human explicitly instructs you in user_messages to rework after exhaustion, you may preview and commit workflow.step.rework directly in that turn. For input_review, a step's claim that it needs a human answer is unverified. Check the execution and its existing sources. Transfer a platform input_ref when available. For a technical correction continue the original execution with workflow.step.input and input beginning with devdesk-repair: followed by the distinct technical action. Genuine human facts and business decisions require workflow.decision.request for the exact waiting execution, with the reason only a human can decide and a reference to the inspected execution. Do not use a generic notification in place of recovery or a formal human decision."
                                 );
                             }
+                            if instances.iter().any(|i| {
+                                i["delivery_reworked"] == true
+                                    || i["steps"].as_array().into_iter().flatten().any(|s| {
+                                        matches!(
+                                            s["recovery"]["kind"].as_str(),
+                                            Some("delivery_conflict" | "delivery_target_refresh")
+                                        )
+                                    })
+                            }) {
+                                snapshot["delivery_recovery"] = json!(
+                                    "Use the exact failed execution and current versions from workflow.inspect. For delivery_target_refresh, call workflow.step.retry to reread the target, preserve the owned PR, test the new candidate and obtain new approval. If Git then proves a conflict, the Software Architect owns impact assessment. For delivery_conflict with architect_assessment absent, call workflow.step.rework on the failed PR step without a rework object to request the original Software Architect's read-only assessment. Wait for the assessment to finish using a deadline and then inspect the same failed execution. If an authorized rework operation appears, use it and dispatch the returned execution in its workflow instance. Follow architect_assessment.verdict.plan for the approved strategy, assigned role, entry step and requested tests. A conflict or unknown external effect can stop the earlier delegation. After rework or reconciliation, inspect the current ready steps in that same instance. If there is no current active delegation covering them, grant a new segment or dispatch them before waiting. A recovered source publication does not itself dispatch the next target check. Once all steps are accepted, complete the recovered instance with workflow.complete unless an active full delegation owns completion. The parent cannot advance from finished steps alone. Follow the original test and approval gates. If ownership or business intent is still unclear, report the Architect's rationale and obtain the exact missing decision. Never retry an unchanged conflict, reuse candidate approvals, or bypass reconciliation of an unknown write."
+                                );
+                            }
                             snapshot["policy"] = json!(controller.policy);
                             // Refresh this metadata on every delivery, including old
                             // sessions whose bootstrap advertised the removed limits.
@@ -533,7 +546,7 @@ impl Engine {
                                                     "action":attempt["record"]["action"].to_string().chars().take(240).collect::<String>()
                                                 })).collect::<Vec<_>>();
                                             json!({"instance_id":instance["id"],"execution_id":step["id"],"step":step["step"],
-                                                "recovery":recovery["status"],"kind":recovery["kind"],"publication":step["source_publication_recovery"],
+                                                "recovery":recovery["status"],"kind":recovery["kind"],"operation":recovery["operation"],"producer_step":recovery["producer_step"],"publication":step["source_publication_recovery"],
                                                 "attempts":recovery["budget"]["used"].as_u64().or_else(|| step["retry_count"].as_u64()),
                                                 "limit":recovery["budget"]["limit"].as_u64().or_else(|| step["retry_limit"].as_u64()),"history":history})
                                         }))
@@ -898,7 +911,12 @@ impl Engine {
                     json!({"id":e.id,"step":e.step,"confirmation_policy":policy})
                 })
                 .collect::<Vec<_>>();
-            instances.push(json!({"id":instance.record.id,"revision":instance.record.revision,"owner_id":instance.instance.owner_id,"standard_ref":instance.instance.plan.standard_ref,"workflow_ref":instance.instance.workflow_ref,"plan":instance.instance.active_plan_revision_id,"status":instance.instance.status,"control_version":instance.instance.control_version,"paused":instance.instance.paused,"steps":shown,"automatic_steps":automatic_steps,"delegable_steps":delegable_steps,"step_total":instance.instance.steps.len(),"step_selection":"attention_then_pending"}));
+            let delivery_reworked = instance.instance.steps.iter().any(|step| {
+                step.rework.as_ref().is_some_and(|rework| {
+                    rework.assessment["kind"] == crate::delivery_recovery::DELIVERY_CONFLICT
+                })
+            });
+            instances.push(json!({"id":instance.record.id,"revision":instance.record.revision,"owner_id":instance.instance.owner_id,"standard_ref":instance.instance.plan.standard_ref,"workflow_ref":instance.instance.workflow_ref,"plan":instance.instance.active_plan_revision_id,"status":instance.instance.status,"control_version":instance.instance.control_version,"paused":instance.instance.paused,"steps":shown,"automatic_steps":automatic_steps,"delegable_steps":delegable_steps,"delivery_reworked":delivery_reworked,"step_total":instance.instance.steps.len(),"step_selection":"attention_then_pending"}));
         }
         Ok((
             Some(root),

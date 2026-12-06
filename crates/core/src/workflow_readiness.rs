@@ -197,6 +197,13 @@ impl Engine {
                 delivery_refresh = json!({"operation":"workflow.step.retry","source_revision":source,"remaining":remaining,"retains_source_review":true,"renews_merge_regression_and_confirmation":true});
             }
         }
+        let delivery_conflict = self.delivery_conflict(&mut selected, resources)?;
+        if delivery_conflict.is_some() {
+            retry = Eligibility::blocked(
+                crate::delivery_recovery::DELIVERY_CONFLICT,
+                "代码冲突需要架构师确定返工范围",
+            );
+        }
         let actions = WorkflowStepActions {
             dispatch,
             accept,
@@ -279,6 +286,15 @@ impl Engine {
                 "human_required":exhausted,
                 "turn_id":e.turn_id,
             });
+        }
+        if let Some(conflict) = &delivery_conflict {
+            result["recovery"] = self.delivery_conflict_view(&mut selected, resources, conflict)?;
+        } else if !delivery_refresh.is_null() && e.status == StepExecutionStatus::Failed {
+            let available = actions.retry.allowed;
+            result["recovery"] = json!({"kind":"delivery_target_refresh",
+                "status":if available {"needs_manager"} else {"exhausted"},
+                "operation":available.then_some("workflow.step.retry"),
+                "remaining":delivery_refresh["remaining"],"human_required":!available});
         }
         if e.status == StepExecutionStatus::WaitingInput
             && e.failure

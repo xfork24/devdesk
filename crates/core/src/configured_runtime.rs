@@ -465,6 +465,17 @@ pub(crate) fn task_input_with_renderer(
     if instance.user_request.is_null() {
         input.as_object_mut().unwrap().remove("user_request");
     }
+    if execution
+        .rework
+        .as_ref()
+        .is_some_and(|rework| rework.assessment["private_rebase"].is_object())
+    {
+        input["private_rebase_instructions"] = json!({
+            "bundle":format!("{WORKSPACE_RUNTIME_DIRECTORY}/delivery-rebase/frozen.bundle"),
+            "git":format!("{WORKSPACE_RUNTIME_DIRECTORY}/delivery-rebase/git"),
+            "instructions":"The approved recovery plan authorizes Git rebase in a private scratch repository only. Use the supplied git executable via its absolute path, or prepend its directory to PATH for this command group. Clone the local bundle into a fresh directory outside /work. The bundle contains refs/heads/source and refs/heads/target; verify both SHAs and the common ancestor from rework.assessment.private_rebase. Rebase source onto the exact target, resolving any conflicts according to the architect's instructions. Verify the scratch HEAD descends from the frozen target. Transfer the resolved files within the approved conflict scope back into /work. Preserve frozen tests and other files. Record the actual rebase and resulting Git identities in the implementation report. The Host verifies, snapshots, tests and publishes. Never run Git ref changes or push from /work."
+        });
+    }
     if instance.human_governance {
         input["human_governance"] = json!({
             "instructions":"Use the user's original request and confirmed upstream documents as the business authority. Decide whether clarification is necessary using the required Specs. If necessary facts are missing, or scope, acceptance criteria or a key design must change, return needs_input with concrete questions and wait for the human's answer. Never invent a human answer, approval or waiver. Keep confirmed business decisions unchanged until the human decides. Spec review and human confirmation are separate requirements."
@@ -472,6 +483,18 @@ pub(crate) fn task_input_with_renderer(
     }
     if !execution.runtime_context.is_null() {
         input["runtime_context"] = execution.runtime_context.clone();
+    }
+    if let Some(evidence) = execution.runtime_context["candidate_test_evidence"].as_object() {
+        let mut index = evidence.clone();
+        index.remove("children");
+        let id = crate::candidate_test_evidence::evidence_index_id(&execution.id);
+        index.insert("id".into(), json!(id));
+        input["runtime_context"]["candidate_test_evidence"] = json!(index);
+        input["candidate_test_instructions"] = json!({
+            "tool_call_name":OUTPUT_READ_CALL_NAME,
+            "arguments":{"instance_id":execution.workflow_instance_id,"ids":[id],"max_bytes":65536},
+            "instructions":"Read the evidence index using this call, then the red.id and green.id for each child workflow listed. Read one ID at a time and continue with offset set to the returned next_offset until it is null. Verify each receipt's value_digest against the index. Cite the original receipt IDs and tested SHAs. Verify Red shows the expected assertion failure and Green passes with the same frozen recipe. Check whether the tested source matches the child publication, the child merge is included in the parent source, and the candidate preserves the merged changes outside validation paths. Use the frozen candidate regression to assess the final SHA. Report missing evidence, failures, skipped tests or unverified links precisely. Do not ask a human to retrieve a receipt listed here."
+        });
     }
     if execution.runtime_context["review_human_input"] == true {
         input["input_review_instructions"] = json!(

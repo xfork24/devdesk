@@ -593,6 +593,19 @@ impl Engine {
                             } else {
                                 None
                             };
+                            let expected = text(&p["workspace"], "revision")?;
+                            let conflict_resolution =
+                                if request.definition.qualified_name == "workspace.checkpoint" {
+                                    self.checkpoint_conflict_resolution(
+                                        &resources, &mut plan, &expected,
+                                    )?
+                                } else {
+                                    None
+                                };
+                            let scope_base = conflict_resolution
+                                .as_ref()
+                                .map(|resolution| resolution.target_revision.clone())
+                                .or(scope_base);
                             PlatformAction::Snapshot {
                                 operation: RepositoryOperation {
                                     id: operation.clone(),
@@ -607,16 +620,17 @@ impl Engine {
                                             .unwrap_or_default();
                                         RepositoryAction::Checkpoint {
                                             context,
-                                            expected: text(&p["workspace"], "revision")?,
+                                            expected,
                                             allowed_paths,
                                             protected_paths,
                                             interfaces,
+                                            conflict_resolution,
                                         }
                                     } else {
                                         RepositoryAction::Snapshot {
                                             run: operation,
                                             context,
-                                            expected: text(&p["workspace"], "revision")?,
+                                            expected,
                                             allowed_paths,
                                             protected_paths,
                                         }

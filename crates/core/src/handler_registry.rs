@@ -32,6 +32,16 @@ pub trait WorkspaceViewProvider: Send + Sync {
     fn validate_view(&self, root: &Path, context: &RepositoryContext, revision: &str)
     -> Result<()>;
 
+    fn prepare_rebase_bundle(
+        &self,
+        _root: &Path,
+        _context: &RepositoryContext,
+        _input: &devdesk_domain::DeliveryRebaseInput,
+        _destination: &Path,
+    ) -> Result<()> {
+        Err(err("unsupported", "工作区适配器未提供隔离 rebase 材料"))
+    }
+
     fn repair_relocated_worktrees(
         &self,
         host: &Path,

@@ -10,6 +10,10 @@ import { MarkdownPreview } from "./configuration-ui";
 import { configurationHref } from "./configuration-links";
 import { specValidationReceipt } from "./conversation-tools";
 import { SpecLintResult } from "./SpecLint";
+import {
+  executionReceiptFacts,
+  workflowReceiptSummary,
+} from "./workflow-material";
 import { type Request, type Row } from "../sdk/rpc-types";
 
 export function ReadingLink({
@@ -83,6 +87,7 @@ const rawMethods: Record<string, string> = {
   task: "query.execution_task",
   event: "query.session",
   execution: "query.workflow_executions",
+  "execution-conversation": "query.workflow_executions",
   input: "query.workflow_executions",
   record: "query.workflow_record",
   "spec-validation": "query.session",
@@ -122,19 +127,54 @@ export function RawJsonLink({
   source,
   params,
   title = "查看原始 JSON",
+  inline = false,
 }: {
   source: keyof typeof rawMethods;
   params: Row;
   title?: string;
+  inline?: boolean;
 }) {
   return (
     <a
-      className="raw-json-link"
+      className={inline ? undefined : "raw-json-link"}
       href={readUrl(source, params)}
       target="_blank"
       rel="noopener noreferrer"
     >
-      {displayText(title)} ↗
+      {displayText(title)}
+      {inline ? null : " ↗"}
+    </a>
+  );
+}
+
+export function ExecutionConversationLink({
+  projectId,
+  ownerId,
+  instanceId,
+  executionId,
+  className,
+  children = "查看此轮会话",
+}: {
+  projectId: string;
+  ownerId: string;
+  instanceId: string;
+  executionId: string;
+  className?: string;
+  children?: React.ReactNode;
+}) {
+  return (
+    <a
+      className={className}
+      href={readUrl("execution-conversation", {
+        project_id: projectId,
+        owner_id: ownerId,
+        instance_id: instanceId,
+        execution_id: executionId,
+      })}
+      target="_blank"
+      rel="noopener noreferrer"
+    >
+      {children}
     </a>
   );
 }
@@ -182,6 +222,16 @@ export function RawJsonReader({ request }: { request: Request }) {
     Boolean(rawMethods[source]),
   );
   const [copied, setCopied] = useState("");
+  if (source === "execution-conversation") {
+    return (
+      <main className="raw-reader reading-body">
+        <ReadState {...state} />
+        {state.value?.record && (
+          <ExecutionConversation value={state.value} params={params} />
+        )}
+      </main>
+    );
+  }
   if (source === "retry-draft") {
     const draft = state.value?.record;
     const data =
@@ -340,6 +390,102 @@ export function RawJsonReader({ request }: { request: Request }) {
         </pre>
       )}
     </main>
+  );
+}
+function ExecutionConversation({ value, params }: { value: Row; params: Row }) {
+  const { record, execution } = value;
+  const { dispatch, toolReceipt, receipt } = executionReceiptFacts(value);
+  const scope = { project_id: params.project_id, owner_id: params.owner_id };
+  const outcome = workflowReceiptSummary(record.outcome);
+  const started = Boolean(dispatch) || record.started != null;
+  const answered =
+    record.finished != null ||
+    Boolean(receipt?.data?.receipt || receipt?.data?.error) ||
+    receipt?.type === "workflow_decision";
+  const error =
+    toolReceipt?.data?.error?.message || execution?.failure?.message;
+  return (
+    <>
+      <header>
+        <h1>{displayText(record.step_name)}</h1>
+        <p>
+          {displayText(record.owner_title)} · 第 {displayText(record.round)} 轮
+          · 本轮执行请求与回执
+        </p>
+        <RawJsonLink source="execution" params={params} title="原始执行记录" />
+      </header>
+      {record.session_id ? (
+        <DiscussionLink
+          projectId={params.project_id}
+          ownerId={record.owner_id || params.owner_id}
+          sessionId={record.session_id}
+          turnId={record.turn_id}
+        >
+          打开本轮 Agent 会话
+        </DiscussionLink>
+      ) : (
+        <div
+          className="experience-transcript"
+          role="log"
+          aria-label="本轮执行对话"
+        >
+          {started && (
+            <article className="conversation-message conversation-bubble assistant">
+              <strong className="conversation-message-heading">执行请求</strong>
+              <div className="conversation-message-content">
+                <p>
+                  {displayText(
+                    `${dispatch ? "派发" : "开始执行"}「${record.step_name}」。`,
+                  )}
+                </p>
+                {dispatch && (
+                  <RawJsonLink
+                    source="record"
+                    params={{ ...scope, record_id: dispatch.id }}
+                    title="原始派发回执"
+                  />
+                )}
+              </div>
+            </article>
+          )}
+          {answered && (
+            <article className="conversation-message conversation-bubble">
+              <strong className="conversation-message-heading">
+                {["tool", "workflow", "control"].includes(record.actor?.kind)
+                  ? "devdesk-host"
+                  : "执行结果"}
+              </strong>
+              <div className="conversation-message-content">
+                <p>
+                  {displayText(
+                    outcome || error || record.reason || "已记录执行结果。",
+                  )}
+                </p>
+                {outcome && error && <p>{displayText(error)}</p>}
+                {toolReceipt?.data?.receipt?.failure_type === "environment" && (
+                  <p>回执归类为测试环境或脚本错误。</p>
+                )}
+                {receipt ? (
+                  <RawJsonLink
+                    source="record"
+                    params={{ ...scope, record_id: receipt.id }}
+                    title="原始执行回执"
+                  />
+                ) : (
+                  <RawJsonLink
+                    source="execution"
+                    params={params}
+                    title="原始执行结果"
+                  />
+                )}
+              </div>
+            </article>
+          )}
+          {started && !answered && <p>本轮尚无完成回执。</p>}
+          {!started && !answered && <p>本轮尚无派发或回执。</p>}
+        </div>
+      )}
+    </>
   );
 }
 export function ReadableValue({

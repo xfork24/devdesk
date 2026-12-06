@@ -78,6 +78,16 @@ impl WorkspaceViewProvider for CliGitWorkspaceViewProvider {
         CliGit::new(root)?.validate_view(context, revision)
     }
 
+    fn prepare_rebase_bundle(
+        &self,
+        root: &Path,
+        context: &RepositoryContext,
+        input: &DeliveryRebaseInput,
+        destination: &Path,
+    ) -> Result<()> {
+        CliGit::new(root)?.prepare_rebase_bundle(context, input, destination)
+    }
+
     fn repair_relocated_worktrees(
         &self,
         host: &Path,
