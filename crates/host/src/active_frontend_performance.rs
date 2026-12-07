@@ -191,7 +191,15 @@ fn active_frontend_server() {
                 &engine,
                 "workflow.create",
                 None,
-                json!({"name":"Local control progression","document":{"schema_version":6,"stages":[{"key":"work","name":"Control"}],"steps":steps}}),
+                json!({
+                    "name":"Local control progression",
+                    "document":{
+                        "schema_version":6,
+                        "inputs":{"feature":{"delivery_ref":"fixture-delivery-object:1","required":false}},
+                        "stages":[{"key":"work","name":"Control"}],
+                        "steps":steps
+                    }
+                }),
             );
             let workflow = command(&engine, "workflow.publish", draft["id"].as_str(), json!({}));
             let defaults = engine.configuration_defaults(Some(&project)).unwrap();

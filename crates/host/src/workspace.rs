@@ -989,7 +989,11 @@ impl Workspace {
     ) -> Result<RpcOutcome> {
         if method == "github.auth_status" {
             return Ok(RpcOutcome {
-                value: json!(self.github.auth_status()?),
+                value: json!(if params["verify"] == false {
+                    self.github.local_auth_status()?
+                } else {
+                    self.github.auth_status()?
+                }),
                 commit: None,
             });
         }
@@ -1763,6 +1767,9 @@ impl Workspace {
         }
         let global_limit = self.global.concurrency()?;
         if method.starts_with("query.") {
+            let cursor = (method == "query.workspace" && e.store.project_id().is_some())
+                .then(|| e.store.event_cursor())
+                .transpose()?;
             let mut result = e.query(method, &params, global_limit)?;
             if method == "query.session"
                 && let Some(sid) = params["id"].as_str()
@@ -1770,6 +1777,7 @@ impl Workspace {
                 result["permission_status"] = self.permission_session_status(&e, sid)?;
             }
             if method == "query.workspace" {
+                result["event_cursor"] = json!(cursor);
                 let mut directory = self.project_directory(&params, domain_epoch)?;
                 result["projects"] = directory["projects"].take();
                 result["total_projects"] = directory["total_projects"].take();
@@ -1888,6 +1896,9 @@ impl Workspace {
     pub fn scheduler_notify(&self) -> Arc<tokio::sync::Notify> {
         self.background.wake.notify.clone()
     }
+    pub fn scheduler_wake_ms(&self) -> Option<f64> {
+        self.background.wake.observed_delay_ms()
+    }
     pub fn scheduler_delay(&self) -> std::time::Duration {
         std::time::Duration::from_millis(if self.background.runnable.load(Ordering::Acquire) {
             75
@@ -1900,7 +1911,9 @@ impl Workspace {
             self.background.stopped.store(true, Ordering::Release);
             return Ok(());
         }
+        let poll = performance::Span::new("scheduler.poll");
         let completed = self.background.poll();
+        drop(poll);
         let maintain = self.background.maintenance_due()?;
         let opened: Vec<_> = self.opened.lock().unwrap().values().cloned().collect();
         let mut failures = vec![];
@@ -1927,6 +1940,7 @@ impl Workspace {
         if let Err(error) = completed {
             report(None, "collect_background", error);
         }
+        let maintenance = performance::Span::new("scheduler.maintenance");
         // Repair directory summaries independently of pending workflow work.
         // The rotation includes idle projects; frontend queries never publish.
         if maintain && !opened.is_empty() {
@@ -2011,6 +2025,8 @@ impl Workspace {
                 },
             )?;
         }
+        drop(maintenance);
+        let scan = performance::Span::new("scheduler.project_scan");
         let mut engines = vec![];
         let mut running = BTreeMap::new();
         let mut total: usize = 0;
@@ -2104,6 +2120,8 @@ impl Workspace {
                 false
             }
         };
+        drop(scan);
+        let _admission = performance::Span::new("scheduler.stage_admission");
         self.background
             .runnable
             .store(!engines.is_empty() || global_tools, Ordering::Release);

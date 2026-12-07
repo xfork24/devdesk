@@ -1,7 +1,15 @@
 //! Read experience metadata and immutable snapshot text without rebuilding execution history.
 use super::*;
 use rusqlite::OptionalExtension;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
+
+pub(super) fn ensure_role_index(conn: &rusqlite::Connection) -> Result<()> {
+    conn.execute_batch(
+        "CREATE INDEX IF NOT EXISTS idx_experience_agent_revision
+         ON governance_records(json_extract(data,'$.agent_revision_id')) WHERE type='experience';",
+    )
+    .map_err(storage)
+}
 
 pub(super) fn source_path(root: &Path, project: &str) -> Result<PathBuf> {
     if project == GLOBAL_DISCUSSION_NAMESPACE {
@@ -123,14 +131,63 @@ pub(super) fn entries(
     role: Option<&str>,
     snapshot: Option<&str>,
     name_relation: Option<&str>,
+    summary_only: bool,
 ) -> Result<Vec<Value>> {
     let path = match project {
         None => root.join("global.sqlite3"),
         Some(id) => source_path(root, id)?.join("engineering.sqlite3"),
     };
     configuration_cache::read_only_snapshot(&path, |conn, catalog| {
-        source_entries(conn, catalog, project, agent, role, snapshot, name_relation)
+        source_entries(
+            conn,
+            catalog,
+            project,
+            agent,
+            role,
+            snapshot,
+            (name_relation, summary_only),
+        )
     })
+}
+
+fn role_agent_names(conn: &rusqlite::Connection, role: &str) -> Result<BTreeMap<Id, String>> {
+    let mut statement = conn
+        .prepare_cached(
+            "SELECT agent.reference,agent.name FROM source_definitions agent
+             JOIN source_definitions role ON role.reference=json_extract(agent.refs,'$.role_ref')
+             WHERE agent.type='agent' AND role.type='role' AND role.identity=?1",
+        )
+        .map_err(storage)?;
+    statement
+        .query_map([role], |row| Ok((row.get(0)?, row.get(1)?)))
+        .map_err(storage)?
+        .collect::<rusqlite::Result<_>>()
+        .map_err(storage)
+}
+
+fn instance_metadata(conn: &rusqlite::Connection, id: &str) -> Result<Option<(Scope, bool)>> {
+    let result = conn
+        .prepare_cached(
+            "SELECT instance.scope,NOT (
+                EXISTS(SELECT 1 FROM governance_records t
+                       WHERE t.type IN ('agent_instance_retirement','role_retirement')
+                         AND t.definition_id=instance.definition_id)
+                OR EXISTS(SELECT 1 FROM governance_records t
+                          JOIN governance_records source ON source.id=t.definition_id
+                          WHERE t.type='configuration_retirement' AND source.type='agent_instance'
+                            AND source.definition_id=instance.definition_id)
+             ) FROM governance_records instance WHERE instance.id=?1 AND instance.type='agent_instance'",
+        )
+        .map_err(storage)?
+        .query_row([id], |row| Ok((row.get::<_, String>(0)?, row.get(1)?)))
+        .optional()
+        .map_err(storage)?;
+    result
+        .map(|(scope, restorable)| {
+            let scope = serde_json::from_str(&scope).map_err(storage)?;
+            Ok((scope, restorable))
+        })
+        .transpose()
 }
 
 fn source_entries(
@@ -140,10 +197,24 @@ fn source_entries(
     agent: Option<&str>,
     role: Option<&str>,
     snapshot: Option<&str>,
-    name_relation: Option<&str>,
+    (name_relation, summary_only): (Option<&str>, bool),
 ) -> Result<Vec<Value>> {
+    let summary_agents = role
+        .filter(|_| project.is_some() && summary_only)
+        .map(|role| role_agent_names(conn, role))
+        .transpose()?;
+    if summary_agents.as_ref().is_some_and(BTreeMap::is_empty) {
+        return Ok(Vec::new());
+    }
+    let agent_refs = summary_agents
+        .as_ref()
+        .map(|agents| json!(agents).to_string());
     let sql = if project.is_none() {
         "SELECT data FROM governance_records WHERE type='experience' AND json_extract(data,'$.agent_instance_id')=?1 UNION ALL SELECT json_extract(data,'$.value') FROM governance_records WHERE type='experience_directory' AND definition_id=?1 AND json_extract(data,'$.value.agent_instance_id')=?1"
+    } else if summary_agents.is_some() {
+        "SELECT data FROM governance_records WHERE type='experience'
+         AND json_extract(data,'$.agent_revision_id') IN (SELECT key FROM json_each(?3))
+         AND (?1 IS NULL OR json_extract(data,'$.agent_instance_id')=?1) ORDER BY rowid"
     } else if agent.is_some() {
         "SELECT data FROM governance_records WHERE type='experience' AND json_extract(data,'$.agent_instance_id')=?1 ORDER BY rowid"
     } else {
@@ -157,9 +228,13 @@ fn source_entries(
          SELECT h.value FROM entries,json_each(entries.data,'$.history') h
          WHERE ?2 IS NOT NULL AND json_extract(h.value,'$.snapshot_id')=?2"
     );
-    let mut query = conn.prepare(&sql).map_err(storage)?;
+    let mut query = conn.prepare_cached(&sql).map_err(storage)?;
+    let mut params: Vec<&dyn rusqlite::ToSql> = vec![&agent, &snapshot];
+    if let Some(refs) = &agent_refs {
+        params.push(refs);
+    }
     let rows = query
-        .query_map([agent, snapshot], |r| r.get::<_, String>(0))
+        .query_map(params.as_slice(), |r| r.get::<_, String>(0))
         .map_err(storage)?
         .map(|v| serde_json::from_str::<Value>(&v.map_err(storage)?).map_err(storage))
         .collect::<Result<Vec<_>>>()?;
@@ -171,14 +246,18 @@ fn source_entries(
     }
     // Match the historical role before rebuilding any execution binding.
     // Both role membership and reconstruction use this source read transaction.
-    let catalog = catalog.read_in_snapshot(conn, true)?;
-    let state = &catalog.state;
+    let complete_catalog = role.is_none() || summary_agents.is_none();
+    let mut source_catalog = complete_catalog
+        .then(|| catalog.read_in_snapshot(conn, true))
+        .transpose()?;
+    let mut instances = BTreeMap::new();
     let mut memo = Default::default();
     let mut bindings = std::collections::BTreeMap::<String, Value>::new();
     let mut work_names = std::collections::BTreeMap::new();
     let mut selected = Vec::new();
     for mut row in rows {
-        let role_agent = if let Some(role) = role {
+        let role_agent = if let (Some(role), true) = (role, complete_catalog) {
+            let catalog = source_catalog.as_ref().expect("full experience catalog");
             let Some(agent) = row["agent_revision_id"]
                 .as_str()
                 .and_then(|id| catalog.record(id))
@@ -195,12 +274,22 @@ fn source_entries(
             if !matches {
                 continue;
             }
-            Some(agent)
+            Some(agent.name.clone())
         } else {
             None
         };
+        if summary_only && let Some(object) = row.as_object_mut() {
+            object.remove("binding");
+        }
         let binding =
             (row["binding"]["$source"] == "runtime_binding").then(|| row["binding"].take());
+        if source_catalog.is_none() && source_views::uses_source_codec(&row) {
+            source_catalog = Some(catalog.read_in_snapshot(conn, true)?);
+        }
+        let fallback = EngineeringState::default();
+        let state = source_catalog
+            .as_ref()
+            .map_or(&fallback, |source| &source.state);
         row = source_views::restore_with(state, &row, &mut memo)?;
         if let Some(binding) = binding {
             // Captures from the same runtime share identical frozen bindings.
@@ -216,7 +305,8 @@ fn source_entries(
                 restored
             };
         }
-        if let Some(agent) = role_agent {
+        if let Some(agent_name) = role_agent {
+            let catalog = source_catalog.as_ref().expect("full experience catalog");
             let instance = row["agent_instance_id"]
                 .as_str()
                 .and_then(|id| catalog.record(id))
@@ -225,10 +315,27 @@ fn source_entries(
                 instance
                     .is_some_and(|instance| !devdesk_core::configuration_retired(state, instance))
             );
-            row["agent_name"] = json!(agent.name);
+            row["agent_name"] = json!(agent_name);
             if project == GLOBAL_DISCUSSION_NAMESPACE {
                 row["origin_project_id"] =
                     json!(instance.and_then(|instance| instance.scope.project_id()));
+            }
+        } else if let Some(agents) = &summary_agents {
+            let name = row["agent_revision_id"]
+                .as_str()
+                .and_then(|id| agents.get(id));
+            let id = row["agent_instance_id"].as_str().unwrap_or("");
+            let instance = match instances.entry(id.to_owned()) {
+                std::collections::btree_map::Entry::Occupied(entry) => entry.into_mut(),
+                std::collections::btree_map::Entry::Vacant(entry) => {
+                    entry.insert(instance_metadata(conn, id)?)
+                }
+            };
+            row["restorable"] = json!(instance.as_ref().is_some_and(|(_, restorable)| *restorable));
+            row["agent_name"] = json!(name);
+            if project == GLOBAL_DISCUSSION_NAMESPACE {
+                row["origin_project_id"] =
+                    json!(instance.as_ref().and_then(|(scope, _)| scope.project_id()));
             }
         }
         selected.push(row);

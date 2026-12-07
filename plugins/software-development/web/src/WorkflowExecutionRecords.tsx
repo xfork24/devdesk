@@ -38,6 +38,93 @@ const labels: Record<string, string> = {
   needs_reconciliation: "待核对",
   skipped: "已跳过",
 };
+function ExecutionFacts({
+  projectId,
+  ownerId,
+  request,
+  executionId,
+  instanceId,
+}: {
+  projectId: string;
+  ownerId: string;
+  request: Request;
+  executionId: string;
+  instanceId: string;
+}) {
+  const [factOffset, setFactOffset] = useState(0);
+  const state = useReading(request, "query.workflow_executions", {
+    project_id: projectId,
+    owner_id: ownerId,
+    execution_id: executionId,
+    instance_id: instanceId,
+    fact_offset: factOffset,
+  });
+  const value = state.value;
+  if (!value) return <ReadState {...state} />;
+  return (
+    <>
+      {!value.facts.length && <p className="muted">暂无决定或回执记录。</p>}
+      {value.facts.map((fact: Row) => (
+        <section key={fact.id} className="sd-execution-fact">
+          <h4>{displayText(fact.name)}</h4>
+          <p className="muted">
+            {displayText(fact.type)} ·{" "}
+            {displayText(
+              new Date(fact.created_at).toLocaleString("zh-CN", {
+                hour12: false,
+              }),
+            )}
+          </p>
+          {fact.type === "workflow_decision" ||
+          fact.type === "workflow_confirmation" ? (
+            <ReadableValue
+              value={{
+                operation: fact.data.operation,
+                actor: fact.data.actor,
+                reason: fact.data.reason,
+                override_completion: fact.data.override_completion,
+              }}
+            />
+          ) : (
+            <>
+              <p>记录状态：{displayText(fact.data.status || "已记录")}</p>
+              {fact.data.error && <ReadableValue value={fact.data.error} />}
+              <details>
+                <summary>核对回执字段</summary>
+                <ReadableValue value={fact.data.receipt || fact.data} />
+              </details>
+            </>
+          )}
+          <RawJsonLink
+            source="record"
+            params={{
+              project_id: projectId,
+              owner_id: ownerId,
+              record_id: fact.id,
+            }}
+          />
+        </section>
+      ))}
+      {factOffset > 0 || value.facts_more ? (
+        <div className="actions">
+          {factOffset > 0 ? (
+            <button
+              onClick={() => setFactOffset(Math.max(0, factOffset - 100))}
+            >
+              上一页决定与回执
+            </button>
+          ) : null}
+          {value.facts_more ? (
+            <button onClick={() => setFactOffset(value.next_fact_offset)}>
+              下一页决定与回执
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+    </>
+  );
+}
+
 function ExecutionReader({
   projectId,
   ownerId,
@@ -46,6 +133,7 @@ function ExecutionReader({
   instanceId,
   target,
   resolvedTurn,
+  initial,
 }: {
   projectId: string;
   ownerId: string;
@@ -54,16 +142,21 @@ function ExecutionReader({
   instanceId?: string;
   target: Row;
   resolvedTurn?: Row;
+  initial?: Row;
 }) {
-  const [factOffset, setFactOffset] = useState(0);
-  const state = useReading(request, "query.workflow_executions", {
-    project_id: projectId,
-    owner_id: ownerId,
-    execution_id: executionId,
-    instance_id: instanceId || undefined,
-    fact_offset: factOffset,
-  });
-  const value = state.value,
+  const state = useReading(
+    request,
+    "query.workflow_executions",
+    {
+      project_id: projectId,
+      owner_id: ownerId,
+      execution_id: executionId,
+      instance_id: instanceId || undefined,
+      view: "without_facts",
+    },
+    !initial,
+  );
+  const value = initial ?? state.value,
     record = value?.record;
   return (
     <article className="reading-body" aria-label="选中执行记录">
@@ -118,68 +211,10 @@ function ExecutionReader({
             execution={value.execution}
           />
           <LazyDetails summary="决定与回执">
-            {!value.facts.length && (
-              <p className="muted">暂无决定或回执记录。</p>
-            )}
-            {value.facts.map((fact: Row) => (
-              <section key={fact.id} className="sd-execution-fact">
-                <h4>{displayText(fact.name)}</h4>
-                <p className="muted">
-                  {displayText(fact.type)} ·{" "}
-                  {displayText(
-                    new Date(fact.created_at).toLocaleString("zh-CN", {
-                      hour12: false,
-                    }),
-                  )}
-                </p>
-                {fact.type === "workflow_decision" ||
-                fact.type === "workflow_confirmation" ? (
-                  <ReadableValue
-                    value={{
-                      operation: fact.data.operation,
-                      actor: fact.data.actor,
-                      reason: fact.data.reason,
-                      override_completion: fact.data.override_completion,
-                    }}
-                  />
-                ) : (
-                  <>
-                    <p>记录状态：{displayText(fact.data.status || "已记录")}</p>
-                    {fact.data.error && (
-                      <ReadableValue value={fact.data.error} />
-                    )}
-                    <details>
-                      <summary>核对回执字段</summary>
-                      <ReadableValue value={fact.data.receipt || fact.data} />
-                    </details>
-                  </>
-                )}
-                <RawJsonLink
-                  source="record"
-                  params={{
-                    project_id: projectId,
-                    owner_id: ownerId,
-                    record_id: fact.id,
-                  }}
-                />
-              </section>
-            ))}
-            {factOffset > 0 || value.facts_more ? (
-              <div className="actions">
-                {factOffset > 0 ? (
-                  <button
-                    onClick={() => setFactOffset(Math.max(0, factOffset - 100))}
-                  >
-                    上一页决定与回执
-                  </button>
-                ) : null}
-                {value.facts_more ? (
-                  <button onClick={() => setFactOffset(value.next_fact_offset)}>
-                    下一页决定与回执
-                  </button>
-                ) : null}
-              </div>
-            ) : null}
+            <ExecutionFacts
+              {...{ projectId, ownerId, request, executionId }}
+              instanceId={record.instance_id}
+            />
           </LazyDetails>
           <RawJsonLink
             source="execution"
@@ -221,6 +256,13 @@ export function WorkflowExecutionRecords({
     owner_id: ownerId,
     offset,
     limit: 100,
+    view: "directory",
+    include_default:
+      !target.execution_id &&
+      !target.session_id &&
+      target._section !== "frozen-input"
+        ? true
+        : undefined,
   });
   const records: Row[] = (state.value?.records || []).filter(
     (record: Row) => record.execution_available ?? record.status !== "queued",
@@ -301,6 +343,7 @@ export function WorkflowExecutionRecords({
       ? controllerEntries[0]
       : undefined;
   const activeController = selectedController || fallbackController;
+  const selectedDetail = state.value?.selected;
   return (
     <section aria-label="工作流执行记录">
       <h3>执行记录</h3>
@@ -375,6 +418,14 @@ export function WorkflowExecutionRecords({
               target.instance_id || exact?.instance_id || selected?.instance_id
             }
             target={target}
+            initial={
+              !hasTarget &&
+              selected &&
+              selectedDetail?.record?.id === selected.id &&
+              selectedDetail?.record?.instance_id === selected.instance_id
+                ? selectedDetail
+                : undefined
+            }
             resolvedTurn={
               target.turn_id &&
               exact?.kind === "step" &&

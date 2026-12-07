@@ -1,5 +1,6 @@
 use super::*;
 use crate::process::Output;
+use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 #[derive(Serialize, serde::Deserialize)]
 struct SavedCredential {
@@ -7,13 +8,29 @@ struct SavedCredential {
     revision: Id,
 }
 
-#[derive(Serialize)]
+#[derive(Clone, Serialize)]
 pub struct GitHubAuthStatus {
     revision: Id,
     source: &'static str,
     status: &'static str,
     login: Option<String>,
     message: Option<String>,
+    checked_at_ms: Option<u64>,
+}
+
+pub(super) struct CheckedAuth {
+    key: Id,
+    started: Instant,
+    status: GitHubAuthStatus,
+}
+
+fn checked_at_ms() -> Option<u64> {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .ok()?
+        .as_millis()
+        .try_into()
+        .ok()
 }
 
 fn prepare_command(command: &mut Command) {
@@ -51,6 +68,7 @@ impl GitHubPullRequests {
         Ok(Self {
             vault: Some(credentials::CredentialVault::github(root)?),
             credential_update: Mutex::new(()),
+            checked_auth: Mutex::new(None),
         })
     }
 
@@ -182,15 +200,18 @@ impl GitHubPullRequests {
 
     pub fn auth_status(&self) -> Result<GitHubAuthStatus> {
         let (token, revision, source) = self.effective_credential()?;
-        match Self::verify_login(token.as_deref()) {
-            Ok(login) => Ok(GitHubAuthStatus {
+        let key = devdesk_domain::configuration_hash(&(token.as_deref(), &revision, source));
+        let started = Instant::now();
+        let status = match Self::verify_login(token.as_deref()) {
+            Ok(login) => GitHubAuthStatus {
                 revision,
                 source,
                 status: "connected",
                 login: Some(login),
                 message: None,
-            }),
-            Err(error) => Ok(GitHubAuthStatus {
+                checked_at_ms: checked_at_ms(),
+            },
+            Err(error) => GitHubAuthStatus {
                 revision,
                 source,
                 status: match error.code.as_str() {
@@ -200,8 +221,46 @@ impl GitHubPullRequests {
                 },
                 login: None,
                 message: Some(error.message),
-            }),
+                checked_at_ms: checked_at_ms(),
+            },
+        };
+        self.remember_check(key, started, &status)?;
+        Ok(status)
+    }
+
+    pub fn local_auth_status(&self) -> Result<GitHubAuthStatus> {
+        let (token, revision, source) = self.effective_credential()?;
+        let key = devdesk_domain::configuration_hash(&(token.as_deref(), &revision, source));
+        let checked = self.checked_auth.lock().map_err(storage)?;
+        if let Some(check) = checked
+            .as_ref()
+            .filter(|check| check.key == key && check.started.elapsed() < Duration::from_secs(60))
+        {
+            return Ok(check.status.clone());
         }
+        Ok(GitHubAuthStatus {
+            revision,
+            source,
+            status: "unverified",
+            login: None,
+            message: None,
+            checked_at_ms: None,
+        })
+    }
+
+    fn remember_check(&self, key: Id, started: Instant, status: &GitHubAuthStatus) -> Result<()> {
+        let mut checked = self.checked_auth.lock().map_err(storage)?;
+        if checked
+            .as_ref()
+            .is_none_or(|check| check.started <= started)
+        {
+            *checked = Some(CheckedAuth {
+                key,
+                started,
+                status: status.clone(),
+            });
+        }
+        Ok(())
     }
 
     pub fn configure_auth(&self, expected: &str, token: &str) -> Result<GitHubAuthStatus> {
@@ -219,6 +278,7 @@ impl GitHubPullRequests {
             .vault
             .as_ref()
             .ok_or_else(|| err("credential_store_unavailable", "GitHub 凭据库未配置"))?;
+        let started = Instant::now();
         let login = Self::verify_login(Some(token))?;
         let _update = self.credential_update.lock().map_err(storage)?;
         let current = self.saved_credential()?;
@@ -234,12 +294,16 @@ impl GitHubPullRequests {
             revision: revision.clone(),
         };
         vault.write_github(&serde_json::to_string(&record).map_err(storage)?)?;
-        Ok(GitHubAuthStatus {
+        let key = devdesk_domain::configuration_hash(&(Some(token), &revision, "devdesk"));
+        let status = GitHubAuthStatus {
             revision,
             source: "devdesk",
             status: "connected",
             login: Some(login),
             message: None,
-        })
+            checked_at_ms: checked_at_ms(),
+        };
+        self.remember_check(key, started, &status)?;
+        Ok(status)
     }
 }

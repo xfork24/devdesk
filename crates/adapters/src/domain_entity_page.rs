@@ -6,9 +6,12 @@ use rusqlite::params;
 
 /// Root workflow instances of `owner` that have not reached a terminal status.
 /// `owner` is a SQL expression for the owner id.
-pub(crate) fn active_root_workflows(owner: &str) -> String {
+pub(crate) fn active_root_workflows(owner: &str, project: Option<&str>) -> String {
+    let project = project.map_or_else(String::new, |project| {
+        format!(" AND owner_project={project}")
+    });
     format!(
-        "EXISTS(SELECT 1 FROM governance_records WHERE type='workflow_instance' AND json_extract(data,'$.owner_id')={owner} AND json_extract(data,'$.parent_execution_id') IS NULL AND json_extract(data,'$.status') NOT IN ('completed','cancelled'))"
+        "EXISTS(SELECT 1 FROM governance_records WHERE type='workflow_instance'{project} AND json_extract(data,'$.owner_id')={owner} AND json_extract(data,'$.parent_execution_id') IS NULL AND json_extract(data,'$.status') NOT IN ('completed','cancelled'))"
     )
 }
 
@@ -20,6 +23,12 @@ pub(super) fn page(
     let project = project.ok_or_else(|| err("invalid_scope", "领域对象分页需要项目库"))?;
     let _span = performance::Span::new("read_model.domain_entity_page");
     let conn = pool.read()?;
+    let tx = conn.unchecked_transaction().map_err(storage)?;
+    let cursor = tx
+        .query_row("SELECT coalesce(max(id),0) FROM events", [], |row| {
+            row.get(0)
+        })
+        .map_err(storage)?;
     let types = json!(query.types).to_string();
     let search = query.filter.search.as_ref();
     let fields = search.map(|search| json!(search.fields).to_string());
@@ -48,9 +57,8 @@ pub(super) fn page(
          AND json_extract(i.data,'$.owner_id')={owner}
          AND json_extract(i.data,'$.parent_execution_id') IS NULL ORDER BY i.rowid DESC LIMIT 1"
     );
-    let mut statement = conn
-        .prepare_cached(&format!(
-            "SELECT e.revision,{payload},{} AS active,({latest}) AS last,e.rowid
+    let select = format!(
+            "SELECT e.revision,{payload} AS payload,{} AS active,({latest}) AS last,e.rowid AS creation_order
              FROM governance_records e WHERE e.type='domain_entity' AND e.owner_project=?1
              AND json_extract({payload},'$.type_ref') IN (SELECT value FROM json_each(?2)) AND e.id>?3
              AND (?5 IS NULL OR EXISTS (
@@ -60,41 +68,127 @@ pub(super) fn page(
              AND (?7 IS NULL OR EXISTS (
                SELECT 1 FROM json_each({payload},'$.relations') relation
                JOIN json_each(relation.value) target
-               WHERE target.value IN (SELECT value FROM json_each(?7))))
-             ORDER BY e.id LIMIT ?4",
-            active_root_workflows(&owner)
-        ))
-        .map_err(storage)?;
+               WHERE target.value IN (SELECT value FROM json_each(?7))))",
+            active_root_workflows(&owner, Some("?1"))
+        );
     let limit = i64::try_from(query.limit + 1)
         .map_err(|_| err("invalid_params", "领域对象分页超出限制"))?;
-    let mut rows = statement
-        .query_map(
-            params![
-                project,
-                types,
-                query.after.as_deref().unwrap_or(""),
-                limit,
-                search.map(|search| search.text.trim()),
-                fields,
-                related,
-            ],
-            |row| {
-                Ok(DomainEntityRow {
-                    revision: row.get(0)?,
-                    payload: row.get(1)?,
-                    active: row.get(2)?,
-                    last: row.get(3)?,
-                    creation_order: row.get(4)?,
-                })
-            },
-        )
+    let search = search.map(|search| search.text.trim());
+    if let Some(window) = &query.filter.window {
+        // The list and its counters refer to the same committed snapshot.
+        let facts = format!(
+            "WITH owners AS ({select}),
+                  states AS (
+                      SELECT *, coalesce(json_extract(last,'$.waiting_confirmation'),0) AS waiting,
+                             coalesce(json_extract(last,'$.blocked'),0)
+                                OR (NOT coalesce(json_extract(last,'$.waiting_confirmation'),0)
+                                    AND coalesce(json_extract(last,'$.status') IN ('failed','interrupted','blocked','needs_reconciliation'),0)) AS blocked
+                      FROM owners
+                  )"
+        );
+        let matching = "CASE ?8 WHEN 'running' THEN active WHEN 'waiting_confirmation' THEN waiting WHEN 'blocked' THEN blocked ELSE 1 END";
+        let counters = format!(
+            "{facts}
+             SELECT json_object('total',count(*),'running',coalesce(sum(active),0),
+                                'waiting_confirmation',coalesce(sum(waiting),0),
+                                'blocked',coalesce(sum(blocked),0),
+                                'matching',coalesce(sum({matching}),0))
+             FROM states WHERE ?4>0"
+        );
+        let args = params![
+            project,
+            types,
+            "",
+            limit,
+            search,
+            fields,
+            related,
+            window.activity
+        ];
+        let summary: String = tx
+            .query_row(&counters, args, |row| row.get(0))
+            .map_err(storage)?;
+        let page_sql = format!(
+            "{facts}
+             SELECT revision,payload,active,last,creation_order FROM states
+             WHERE {matching} ORDER BY creation_order DESC LIMIT ?4 OFFSET ?9"
+        );
+        let rows = {
+            let mut statement = tx.prepare_cached(&page_sql).map_err(storage)?;
+            read_rows(
+                &mut statement,
+                params![
+                    project,
+                    types,
+                    "",
+                    limit,
+                    search,
+                    fields,
+                    related,
+                    window.activity,
+                    window.offset
+                ],
+            )?
+        };
+        tx.commit().map_err(storage)?;
+        return Ok(finish_page(
+            rows,
+            query.limit,
+            Some(serde_json::from_str(&summary).map_err(storage)?),
+            cursor,
+        ));
+    }
+    let mut statement = tx
+        .prepare_cached(&format!("{select} ORDER BY e.id LIMIT ?4"))
+        .map_err(storage)?;
+    let rows = read_rows(
+        &mut statement,
+        params![
+            project,
+            types,
+            query.after.as_deref().unwrap_or(""),
+            limit,
+            search,
+            fields,
+            related,
+        ],
+    )?;
+    drop(statement);
+    tx.commit().map_err(storage)?;
+    Ok(finish_page(rows, query.limit, None, cursor))
+}
+
+fn read_rows(
+    statement: &mut rusqlite::Statement<'_>,
+    args: impl rusqlite::Params,
+) -> Result<Vec<DomainEntityRow>> {
+    statement
+        .query_map(args, |row| {
+            Ok(DomainEntityRow {
+                revision: row.get(0)?,
+                payload: row.get(1)?,
+                active: row.get(2)?,
+                last: row.get(3)?,
+                creation_order: row.get(4)?,
+            })
+        })
         .map_err(storage)?
         .collect::<rusqlite::Result<Vec<_>>>()
-        .map_err(storage)?;
-    let more = rows.len() > query.limit;
-    rows.truncate(query.limit);
-    Ok(DomainEntityPage {
-        records: rows,
+        .map_err(storage)
+}
+
+fn finish_page(
+    mut records: Vec<DomainEntityRow>,
+    limit: usize,
+    summary: Option<Value>,
+    cursor: u64,
+) -> DomainEntityPage {
+    let more = records.len() > limit;
+    records.truncate(limit);
+    DomainEntityPage {
+        records,
         more,
-    })
+        summary,
+        cursor,
+    }
 }

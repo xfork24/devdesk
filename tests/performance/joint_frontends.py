@@ -304,7 +304,10 @@ def run(args):
             raise RuntimeError('Fixture did not initialize; retained server.log')
         (output / 'fixture.json').write_text(json.dumps(fixture, indent=2))
         origin = fixture['origin']
-        with urllib.request.urlopen(origin, timeout=30) as response:
+        session = urllib.request.Request(
+            origin + "/session", data=b"{}", headers={"Content-Type": "application/json"}
+        )
+        with urllib.request.urlopen(session, timeout=30) as response:
             cookie = response.headers['Set-Cookie'].split(';', 1)[0]
         def rpc(method, params, label='observe', client=-1, scheduled=None, expected_errors=()):
             params={key:value for key,value in params.items() if key!='write_owner_id'}

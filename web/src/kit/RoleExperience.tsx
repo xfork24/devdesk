@@ -14,7 +14,7 @@ import {
 
 const pageSize = 10;
 const experienceReferenceLimit = 20;
-const filterDelayMs = 120;
+const filterDelayMs = 16;
 
 type Props = {
   revision?: string;
@@ -50,6 +50,7 @@ export function RoleExperience({
 
   const [open, setOpen] = useState(false);
   const [names, setNames] = useState({ project: "", feature: "" });
+  const [composing, setComposing] = useState(false);
   const [appliedNames, setAppliedNames] = useState(names);
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
@@ -69,13 +70,13 @@ export function RoleExperience({
   const editingNames = names !== appliedNames;
 
   useEffect(() => {
-    if (!editingNames) return;
+    if (!editingNames || composing) return;
     const timer = window.setTimeout(() => {
       setAppliedNames(names);
       setPage(0);
     }, filterDelayMs);
     return () => window.clearTimeout(timer);
-  }, [editingNames, names]);
+  }, [composing, editingNames, names]);
 
   useEffect(() => {
     if (!open || !roleId || editingNames) return;
@@ -88,6 +89,7 @@ export function RoleExperience({
           ? { scope: "global" }
           : { project_id: projectId }),
         role_id: roleId,
+        summary_only: true,
         project_name: appliedNames.project,
         feature_name: appliedNames.feature,
         from: from ? new Date(from).getTime() : undefined,
@@ -162,15 +164,26 @@ export function RoleExperience({
     }
   }
 
+  function setName(field: keyof typeof names, value: string) {
+    setNames((current) =>
+      value === current[field] ? current : { ...current, [field]: value },
+    );
+  }
+
   const filters = (
     <div className="role-experience-filters">
       <label>
         项目名称
         <input
           value={names.project}
+          onCompositionStart={() => setComposing(true)}
+          onCompositionEnd={(event) => {
+            setName("project", event.currentTarget.value);
+            setComposing(false);
+          }}
           onChange={(e) => {
             captureFeedback();
-            setNames({ ...names, project: e.target.value });
+            setName("project", e.target.value);
           }}
         />
       </label>
@@ -179,9 +192,14 @@ export function RoleExperience({
           {workItemLabel} 名称
           <input
             value={names.feature}
+            onCompositionStart={() => setComposing(true)}
+            onCompositionEnd={(event) => {
+              setName("feature", event.currentTarget.value);
+              setComposing(false);
+            }}
             onChange={(e) => {
               captureFeedback();
-              setNames({ ...names, feature: e.target.value });
+              setName("feature", e.target.value);
             }}
           />
         </label>
@@ -219,7 +237,7 @@ export function RoleExperience({
       className="experience-panel"
       onToggle={(event) => setOpen(event.currentTarget.open)}
     >
-      <summary>角色经验</summary>
+      <summary onClick={() => setOpen(!open)}>角色经验</summary>
       <div className="agent-information-content">
         {!roleId ? (
           <p>选择角色后查看经验。</p>

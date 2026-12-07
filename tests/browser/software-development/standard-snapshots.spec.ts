@@ -359,6 +359,10 @@ test("项目可以读取领域包 Standard v8 的使用位置和比较结果", a
   await page.goto(
     `/?tab=workflows&config_tab=standard&standard_id=${encodeURIComponent(standard)}&project_id=${project.id}`,
   );
+  await page
+    .locator("summary")
+    .filter({ hasText: "使用位置 · 当前 Standard：" })
+    .click();
   expect(await (await response).json()).toMatchObject({
     result: { total: 0, records: [] },
   });

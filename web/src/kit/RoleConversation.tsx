@@ -417,11 +417,15 @@ export function RoleConversation({
   };
 
   const scopedRequest = useCallback(
-    (method: string, params: Row = {}) =>
-      request(method, {
-        ...params,
-        ...(global ? { scope: "global" } : { project_id: project.id }),
-      }),
+    (method: string, params: Row = {}, signal?: AbortSignal) =>
+      request(
+        method,
+        {
+          ...params,
+          ...(global ? { scope: "global" } : { project_id: project.id }),
+        },
+        { signal },
+      ),
     [request, project.id, global],
   );
   const command = (
@@ -470,6 +474,8 @@ export function RoleConversation({
     },
     [scopedRequest, owner, sessionAnchor, agent, recommendedStepId],
   );
+  const latestLoadSessions = useRef(loadSessions);
+  latestLoadSessions.current = loadSessions;
   useEffect(() => {
     ++generation.current;
     ++listGeneration.current;
@@ -504,6 +510,7 @@ export function RoleConversation({
     setDetail(undefined);
     setConversationReadError("");
     if (!sessionId) return;
+    const controller = new AbortController();
     let stopped = false;
     let inFlight = false;
     let actionCursor = 0;
@@ -523,14 +530,20 @@ export function RoleConversation({
         }
         let more = true;
         while (more && !stopped) {
-          const value = await scopedRequest("query.session", {
-            id: sessionId,
-            cursor: cursor.current,
-            action_cursor: actionCursor,
-            reply_cursor: replyCursor,
-            limit: 100,
-            anchor_turn_id: anchoredTurn,
-          });
+          const value = await scopedRequest(
+            "query.session",
+            {
+              id: sessionId,
+              cursor: cursor.current,
+              action_cursor: actionCursor,
+              reply_cursor: replyCursor,
+              limit: 100,
+              anchor_turn_id: turnId || anchoredTurn,
+              events_turn_id: turnId || undefined,
+              compact_completed_events: turnId ? true : undefined,
+            },
+            controller.signal,
+          );
           if (stopped || current !== generation.current) return;
           detailGeneration.current = current;
           setConversationReadError("");
@@ -539,7 +552,7 @@ export function RoleConversation({
             (value.turns as Row[]).find((turn) => turn.finished != null)
               ?.finished ?? null;
           if (observedFinish !== undefined && latestFinish !== observedFinish) {
-            void loadSessions().catch((error) => {
+            void latestLoadSessions.current().catch((error) => {
               if (!stopped) setSessionListError(String(error));
             });
           }
@@ -588,6 +601,7 @@ export function RoleConversation({
     const timer = window.setInterval(poll, 1000);
     return () => {
       stopped = true;
+      controller.abort();
       window.clearInterval(timer);
     };
   }, [
@@ -596,7 +610,7 @@ export function RoleConversation({
     captureFeedback,
     historyRefresh,
     anchoredTurn,
-    loadSessions,
+    turnId,
   ]);
   async function action(work: () => Promise<void>) {
     captureFeedback();

@@ -730,6 +730,40 @@ fn execution_workspace_pages_native_facts_and_excludes_unrelated_history() {
         .unwrap();
     assert_eq!(page3.records.len(), 1);
     assert!(!page3.more);
+    let window = |filter| {
+        store
+            .domain_entity_page(&devdesk_core::read_models::DomainEntityQuery {
+                types: vec!["software-development.feature:1".into()],
+                after: None,
+                limit: 2,
+                filter: serde_json::from_value(filter).unwrap(),
+            })
+            .unwrap()
+    };
+    let newest = window(json!({"window":{"offset":2}}));
+    assert_eq!(
+        serde_json::from_str::<Value>(&newest.records[0].payload).unwrap()["id"],
+        "f-098"
+    );
+    assert!(newest.more);
+    assert_eq!(newest.summary.as_ref().unwrap()["total"], 101);
+    let running = window(json!({"window":{"offset":0,"activity":"running"}}));
+    assert_eq!(running.records.len(), 1);
+    assert_eq!(
+        serde_json::from_str::<Value>(&running.records[0].payload).unwrap()["id"],
+        "f-000"
+    );
+    assert_eq!(
+        running.summary.unwrap(),
+        json!({"total":101,"running":1,"blocked":0,"waiting_confirmation":0,"matching":1})
+    );
+    let selected = ExecutionWorkspaceQuery::parse(
+        &json!({"project_id":PROJECT,"feature_id":"f-000","limit":50}),
+    )
+    .unwrap();
+    let selected = store.execution_workspace(&selected).unwrap();
+    assert_eq!(selected.workflow_roots.len(), 1);
+    assert_eq!(selected.workflow_roots[0].id, "feature-root");
 }
 
 #[test]
@@ -907,9 +941,11 @@ fn carried_forward_reports_appear_once_without_hiding_older_reports() {
         "report-plan",
         "workflow_plan_revision",
         "retained-root",
-        json!({"instance_id":"retained-root","plan":{"document":{"steps":[
-            {"key":"report","node_id":"report-node","name":"Produce Report"}
-        ]}}}),
+        json!({"instance_id":"retained-root","plan":{"workflow_ref":"fixture-workflow:1","document":{
+            "schema_version":4,
+            "steps":[{"key":"report","node_id":"report-node","name":"Produce Report",
+                      "stage":"report","executor":{"type":"control"}}]
+        }}}),
     );
     for (id, output, round, archived) in [
         (
@@ -949,11 +985,61 @@ fn carried_forward_reports_appear_once_without_hiding_older_reports() {
     let directory = read(json!({"owner_id":PROJECT,"view":"directory"}));
     assert_eq!(directory["total"], 2);
     assert_eq!(directory["groups"][0]["group_size"], 2);
+    assert!(directory.get("selected").is_none());
+    let search = read(json!({"owner_id":PROJECT,"view":"directory","search":"produce report"}));
+    assert_eq!(search, directory);
+    let default = || read(json!({"owner_id":PROJECT,"view":"directory","include_default":true}));
+    let preview = default();
+    let earlier = read(json!({"owner_id":PROJECT,"output_id":"earlier-report"}));
+    assert_eq!(preview["groups"], directory["groups"]);
+    assert_eq!(preview["selected"], earlier);
+    assert_eq!(
+        read(
+            json!({"owner_id":PROJECT,"output_id":"earlier-report","execution_id":"earlier-execution"})
+        ),
+        earlier
+    );
+    let mismatched_execution = store
+        .workflow_reading(
+            WorkflowReadingView::Materials,
+            &json!({"owner_id":PROJECT,"output_id":"earlier-report","execution_id":"retained-execution"}),
+        )
+        .unwrap_err();
+    assert_eq!(mismatched_execution.code, "not_found");
+    let group = &directory["groups"][0]["group_id"];
+    let group_page = read(json!({"owner_id":PROJECT,"group_id":group,"offset":1,"limit":1}));
+    assert_eq!(group_page["total"], 2);
+    assert_eq!(group_page["records"][0]["id"], "retained-report");
+    let beyond_group = read(json!({"owner_id":PROJECT,"group_id":group,"offset":2,"limit":1}));
+    assert_eq!(beyond_group["total"], 2);
+    assert_eq!(beyond_group["records"], json!([]));
+    conn.execute(
+        "UPDATE governance_records SET data=json_set(data,'$.value',?1) WHERE id='earlier-report'",
+        ["x".repeat(65_537)],
+    )
+    .unwrap();
+    let large = default();
+    assert_eq!(large["total"], 2);
+    assert!(large.get("selected").is_none());
     let first = read(json!({"owner_id":PROJECT,"limit":1}));
     let second = read(json!({"owner_id":PROJECT,"offset":1,"limit":1}));
     assert_eq!(first["records"][0]["id"], "earlier-report");
     assert_eq!(second["records"][0]["id"], "retained-report");
     assert_eq!(second["total"], 2);
+
+    let execute = |params| {
+        store
+            .workflow_reading(WorkflowReadingView::Executions, &params)
+            .unwrap()
+    };
+    let page = execute(
+        json!({"owner_id":PROJECT,"instance_id":"retained-root","include_default":true,"view":"directory"}),
+    );
+    let exact = execute(json!({"owner_id":PROJECT,"instance_id":"retained-root",
+                              "execution_id":"retained-execution","view":"without_facts"}));
+    assert_eq!(page["selected"], exact);
+    assert_eq!(page["selected"]["record"]["id"], "retained-execution");
+    assert!(page["selected"].get("facts").is_none());
 }
 
 #[test]

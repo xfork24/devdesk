@@ -33,8 +33,13 @@ export function WorkflowScope({
   const state = useReading(
     request,
     "query.workflow_executions",
-    { project_id: projectId, owner_id: ownerId },
-    ownerId !== projectId && !knownRoots.length,
+    {
+      project_id: projectId,
+      owner_id: ownerId,
+      view: knownRoots.length ? "owners" : undefined,
+    },
+    ownerId !== projectId &&
+      (!knownRoots.length || (view === "manager" && tasks.length > 0)),
   );
   const destination = useReading(
     request,
@@ -52,6 +57,7 @@ export function WorkflowScope({
     ...records
       .filter((record) => record.type === "workflow_instance")
       .map((record) => record.data.owner_id),
+    ...(state.value?.owners || []),
     ...(state.value?.records || []).map((entry: Row) => entry.owner_id),
   ]);
   for (const record of knownRoots) {

@@ -166,16 +166,22 @@ class PageBoundary extends Component<
   }
   render() {
     return this.state.error ? (
-      <section className="panel">
-        <p role="alert">领域页面无法载入 · {this.state.error}</p>
-        <ActionButton onClick={() => location.reload()}>
-          重新载入当前页面
-        </ActionButton>
-      </section>
+      <DomainPageError error={this.state.error} />
     ) : (
       this.props.children
     );
   }
+}
+
+function DomainPageError({ error }: { error: string }) {
+  return (
+    <section className="panel">
+      <p role="alert">领域页面无法载入 · {error}</p>
+      <ActionButton onClick={() => location.reload()}>
+        重新载入当前页面
+      </ActionButton>
+    </section>
+  );
 }
 
 async function loadDomainPage(entry: string, exportName: string) {
@@ -192,7 +198,7 @@ async function loadDomainPage(entry: string, exportName: string) {
     ]);
     const page: unknown = module[exportName];
     if (typeof page !== "function") throw new Error("领域页面入口无效");
-    return { default: page as ComponentType };
+    return page as ComponentType;
   } finally {
     clearTimeout(timer);
   }
@@ -237,19 +243,42 @@ function DomainPage({
     return () => links.forEach((link) => link.remove());
   }, [base, styles]);
   const exportName = binding?.export;
-  const Page = useMemo(
-    () =>
-      entry && exportName
-        ? lazy(() => loadDomainPage(entry, exportName))
-        : null,
-    [entry, exportName],
+  const [loaded, setLoaded] = useState<{
+    entry: string;
+    exportName: string;
+    page?: ComponentType;
+    error?: string;
+  }>();
+  useEffect(() => {
+    if (!entry || !exportName) return;
+    let active = true;
+    void loadDomainPage(entry, exportName).then(
+      (page) => {
+        if (active) setLoaded({ entry, exportName, page });
+      },
+      (failure: unknown) => {
+        if (active) setLoaded({ entry, exportName, error: message(failure) });
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, [entry, exportName]);
+  const current =
+    loaded?.entry === entry && loaded?.exportName === exportName
+      ? loaded
+      : undefined;
+  const Page = current?.page;
+  // A delayed callback keeps the controller of the project that created it.
+  const lifetime = useMemo<{ project: string; signal?: AbortSignal }>(
+    () => ({ project: shell.project }),
+    [shell.project],
   );
-  const lifetime = useRef<AbortController | null>(null);
   useLayoutEffect(() => {
     const controller = new AbortController();
-    lifetime.current = controller;
+    lifetime.signal = controller.signal;
     return () => controller.abort();
-  }, []);
+  }, [lifetime]);
   // Share the core's own request boundary and cache, scoped to this epoch and lifetime.
   const request = useCallback<Request>(
     (method, params = {}, options = {}) =>
@@ -259,23 +288,19 @@ function DomainPage({
         {
           ...options,
           signal: AbortSignal.any(
-            [lifetime.current?.signal, options.signal].filter(
+            [lifetime.signal, options.signal].filter(
               (signal): signal is AbortSignal => !!signal,
             ),
           ),
         },
       ),
-    [epoch],
+    [epoch, lifetime],
   );
   // A handler call ends with the page.
   const invoke = useCallback(
     (handler: string, input: Data) =>
-      rpc(
-        "query.domain.invoke",
-        { epoch, handler, input },
-        lifetime.current?.signal,
-      ),
-    [epoch],
+      rpc("query.domain.invoke", { epoch, handler, input }, lifetime.signal),
+    [epoch, lifetime],
   );
   const events = useCallback(
     (projectId?: string) => {
@@ -293,7 +318,7 @@ function DomainPage({
     () => ({
       epoch,
       contribution: contribution.id,
-      project: { id: shell.project, select: shell.selectProject },
+      project: { id: lifetime.project, select: shell.selectProject },
       route: shell.route,
       request,
       invoke,
@@ -302,7 +327,16 @@ function DomainPage({
       navigate: shell.navigate,
       shutdown: shell.shutdown,
     }),
-    [epoch, contribution.id, shell, request, invoke, events, streamGeneration],
+    [
+      epoch,
+      contribution.id,
+      lifetime,
+      shell,
+      request,
+      invoke,
+      events,
+      streamGeneration,
+    ],
   );
   if (reactTargets(directory).length > 0 && !target)
     return (
@@ -310,13 +344,19 @@ function DomainPage({
         <p role="alert">领域包与 Web Core 版本不兼容。</p>
       </main>
     );
-  if (target && Page)
+  if (target && entry && exportName)
     return (
       <DomainProvider.Provider value={context}>
-        <PageBoundary>
-          <Suspense fallback={<p role="status">正在载入领域页面…</p>}>
-            <Page />
-          </Suspense>
+        <PageBoundary key={lifetime.project}>
+          {current?.error ? (
+            <DomainPageError error={current.error} />
+          ) : Page ? (
+            <Suspense fallback={<p role="status">正在载入领域页面…</p>}>
+              <Page />
+            </Suspense>
+          ) : (
+            <p role="status">正在载入领域页面…</p>
+          )}
         </PageBoundary>
       </DomainProvider.Provider>
     );
@@ -325,27 +365,21 @@ function DomainPage({
       <section className="panel">
         <h2>{contribution.title}</h2>
         <DomainProvider.Provider value={context}>
-          <PageBoundary>
-            <Suspense fallback={<p role="status">正在载入领域页面…</p>}>
-              {Page ? (
-                <Page />
-              ) : (
-                <CoreQuery
-                  handler={contribution.query}
-                  run={(_, input) =>
-                    contribution.projection
-                      ? rpc("query.domain.contribution", {
-                          epoch,
-                          contribution: contribution.id,
-                          input,
-                        })
-                      : context.invoke(contribution.query, input)
-                  }
-                  fields={contribution.inputs}
-                  resultFields={contribution.fields}
-                />
-              )}
-            </Suspense>
+          <PageBoundary key={lifetime.project}>
+            <CoreQuery
+              handler={contribution.query}
+              run={(_, input) =>
+                contribution.projection
+                  ? rpc("query.domain.contribution", {
+                      epoch,
+                      contribution: contribution.id,
+                      input,
+                    })
+                  : context.invoke(contribution.query, input)
+              }
+              fields={contribution.inputs}
+              resultFields={contribution.fields}
+            />
           </PageBoundary>
         </DomainProvider.Provider>
       </section>
@@ -1198,7 +1232,7 @@ export function AppRoot() {
         </main>
       ) : directory && contribution ? (
         <DomainPage
-          key={`${directory.epoch}:${contribution.id}:${project}`}
+          key={`${lifecycle?.instance_id}:${directory.epoch}:${directory.active?.digest}:${contribution.id}`}
           directory={directory}
           contribution={contribution}
           shell={shell}

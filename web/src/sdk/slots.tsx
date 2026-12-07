@@ -79,7 +79,13 @@ const directoryRead = {
 } as const;
 
 /** The current project's selection, with room for the page's own create action. */
-export function ProjectSelector({ create }: { create?: ReactNode }) {
+export function ProjectSelector({
+  create,
+  onSelect,
+}: {
+  create?: ReactNode;
+  onSelect?: (id: string) => void;
+}) {
   const { project, request } = useDomain();
   const selectId = useId();
   // The directory is what the selects list; the boundary invalidates it when
@@ -109,7 +115,7 @@ export function ProjectSelector({ create }: { create?: ReactNode }) {
         <ActionSelect
           id={selectId}
           value={project.id}
-          onChange={(event) => project.select(event.target.value)}
+          onChange={(event) => (onSelect ?? project.select)(event.target.value)}
         >
           <option value="">
             {!projects?.length ? "尚无项目" : "选择项目"}

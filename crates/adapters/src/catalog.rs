@@ -64,6 +64,7 @@ impl GlobalStore {
                 .execute_batch(include_str!("../../../sql/global/schema.sql"))
                 .map_err(storage)?;
         }
+        operational_reads::ensure_history_index(&connection)?;
         source_store::update_builtin_codex_name(&connection)?;
 
         let store = Self {

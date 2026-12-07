@@ -1560,6 +1560,27 @@ fn turn_diagnostics_include_final_messages_and_stop_proof_without_stream_fragmen
             s.conversation_events.push(ConversationEvent {id:id(),session_id:sid.clone(),turn_id:tid.clone(),sequence,deduplication_key:format!("message-{sequence}"),kind,content:content.into(),artifact_id:None,time:sequence,mode,provider_item:Some("message".into())});
         } Ok(json!(null))
     }).unwrap();
+    let read = |cursor, limit, compact| {
+        e.query(
+            "query.session",
+            &json!({"id":sid,"project_id":pid,"events_turn_id":tid,"cursor":cursor,
+                   "limit":limit,"compact_completed_events":compact}),
+            1,
+        )
+        .unwrap()
+    };
+    assert_eq!(read(1, 1, true)["events"][0]["content"], "part");
+    complete_fixture(&e, &sid, &tid);
+    let raw = read(1, 4, false);
+    let compact = read(1, 1, true);
+    let final_event = &compact["events"][0];
+    assert_eq!(final_event["id"], raw["events"][2]["id"]);
+    assert_eq!(final_event["content"], "final answer");
+    assert_eq!(final_event["sequence"], 2);
+    assert_eq!(final_event["time"], 2);
+    assert_eq!(compact["next_cursor"], 4);
+    assert_eq!(read(2, 1, true)["events"][0]["content"], "more");
+    assert_eq!(read(4, 1, true)["events"][0]["kind"], "status");
     let detail = e
         .query(
             "query.session",

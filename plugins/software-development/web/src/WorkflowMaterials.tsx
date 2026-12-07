@@ -26,18 +26,26 @@ function MaterialReader({
   projectId,
   ownerId,
   outputId,
+  preview,
   request,
 }: {
   projectId: string;
   ownerId: string;
   outputId: string;
+  preview?: Row;
   request: Request;
 }) {
-  const state = useReading(request, "query.workflow_materials", {
-    project_id: projectId,
-    owner_id: ownerId,
-    output_id: outputId,
-  });
+  const state = useReading(
+    request,
+    "query.workflow_materials",
+    {
+      project_id: projectId,
+      owner_id: ownerId,
+      output_id: outputId,
+    },
+    !preview,
+  );
+  const value = preview ?? state.value;
   return (
     <article
       className="reading-body"
@@ -45,11 +53,11 @@ function MaterialReader({
       id={`material-${outputId}`}
     >
       <ReadState {...state} />
-      {state.value?.document ? (
+      {value?.document ? (
         <>
-          <h3>{displayText(state.value.document.title)}</h3>
-          <p>手工材料 · 修订 {displayText(state.value.document.version)}</p>
-          <MarkdownPreview text={state.value.document.body} />
+          <h3>{displayText(value.document.title)}</h3>
+          <p>手工材料 · 修订 {displayText(value.document.version)}</p>
+          <MarkdownPreview text={value.document.body} />
           <RawJsonLink
             source="material"
             params={{
@@ -60,38 +68,31 @@ function MaterialReader({
           />
         </>
       ) : (
-        state.value && (
+        value && (
           <>
-            <h3>{displayText(materialDirectoryTitle(state.value.record))}</h3>
+            <h3>{displayText(materialDirectoryTitle(value.record))}</h3>
             <p className="muted">
-              {displayText(state.value.record.owner_title)} ·{" "}
-              {displayText(state.value.record.step_name)} · 第{" "}
-              {displayText(state.value.record.round)} 轮 ·{" "}
-              {displayText(state.value.record.status)}
+              {displayText(value.record.owner_title)} ·{" "}
+              {displayText(value.record.step_name)} · 第{" "}
+              {displayText(value.record.round)} 轮 ·{" "}
+              {displayText(value.record.status)}
             </p>
-            {workflowReceiptSummary(state.value.record.outcome) && (
-              <p>
-                {displayText(
-                  workflowReceiptSummary(state.value.record.outcome),
-                )}
-              </p>
+            {workflowReceiptSummary(value.record.outcome) && (
+              <p>{displayText(workflowReceiptSummary(value.record.outcome))}</p>
             )}
-            {state.value.record.outcome?.base_revision &&
-              state.value.record.outcome?.revision && (
+            {value.record.outcome?.base_revision &&
+              value.record.outcome?.revision && (
                 <p className="muted">
                   比较版本{" "}
-                  {displayText(
-                    state.value.record.outcome.base_revision.slice(0, 8),
-                  )}{" "}
-                  →{" "}
-                  {displayText(state.value.record.outcome.revision.slice(0, 8))}
+                  {displayText(value.record.outcome.base_revision.slice(0, 8))}{" "}
+                  → {displayText(value.record.outcome.revision.slice(0, 8))}
                 </p>
               )}
-            {state.value.record.input_materials?.length > 0 && (
+            {value.record.input_materials?.length > 0 && (
               <details>
                 <summary>输入材料</summary>
                 <ul>
-                  {state.value.record.input_materials.map((source: Row) => (
+                  {value.record.input_materials.map((source: Row) => (
                     <li key={source.port}>
                       <WorkflowMaterialLink
                         direction="input"
@@ -108,11 +109,11 @@ function MaterialReader({
                 </ul>
               </details>
             )}
-            {state.value.record.historical && (
+            {value.record.historical && (
               <p className="muted">历史执行产物 · 保留产生时的来源与规范</p>
             )}
             <WorkflowReferences
-              source={{ ...state.value.record, output_id: outputId }}
+              source={{ ...value.record, output_id: outputId }}
               {...{ projectId, ownerId }}
               current="documents"
             />
@@ -125,8 +126,8 @@ function MaterialReader({
               }}
             />
             <DeliveryOutput
-              output={state.value.output}
-              definitions={state.value.definitions}
+              output={value.output}
+              definitions={value.definitions}
             />
           </>
         )
@@ -278,6 +279,7 @@ export function WorkflowMaterials({
   const state = useReading(request, "query.workflow_materials", {
     ...scope,
     view: "directory",
+    include_default: !target.output_id || undefined,
     selected_output_id: target.output_id || undefined,
     offset: page * DIRECTORY_PAGE_SIZE,
     limit: DIRECTORY_PAGE_SIZE,
@@ -296,6 +298,8 @@ export function WorkflowMaterials({
   const selected =
     target.output_id || groups[0]?.id || manualDocuments[0]?.id || "";
   const manual = documents.find((d) => d.id === selected);
+  const bundled = state.value?.selected;
+  const preview = bundled?.record?.id === selected ? bundled : undefined;
   useEffect(() => {
     if (target.output_id)
       document
@@ -438,7 +442,7 @@ export function WorkflowMaterials({
         ) : selected ? (
           <MaterialReader
             key={`${projectId}:${ownerId}:${selected}`}
-            {...{ projectId, ownerId, request }}
+            {...{ projectId, ownerId, request, preview }}
             outputId={selected}
           />
         ) : (

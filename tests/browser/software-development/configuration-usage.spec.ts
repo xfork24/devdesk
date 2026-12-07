@@ -28,6 +28,7 @@ test("Spec 正文之前展示确切 Delivery 与 Capability，Delivery 展示生
   await page.goto(
     "/?tab=workflows&config_tab=spec&config_object=software-development.spec-delivery-review%3A3",
   );
+  await expect(page).toHaveURL(/spec-delivery-review%3A3/);
   const usage = page.getByLabel("被引用情况", { exact: true });
   await expect(
     usage.getByRole("link", { name: "Review Report", exact: true }),
@@ -106,7 +107,7 @@ test("Spec 正文之前展示确切 Delivery 与 Capability，Delivery 展示生
     "Independent Review Capability · DSH · GLM 5.3",
   );
   const specLink = page.getByRole("link", {
-    name: "查看 Review Report Specification · v3",
+    name: "查看 Review Report Specification · v4",
     exact: true,
   });
   await expect(specLink).toHaveText("↗");
@@ -125,12 +126,8 @@ test("Spec 正文之前展示确切 Delivery 与 Capability，Delivery 展示生
     });
     expect(Math.abs(gap - referenceGap)).toBeLessThan(1);
   }
-  await page
-    .getByRole("link", {
-      name: "查看 Review Report Specification · v3",
-      exact: true,
-    })
-    .click();
+  await specLink.click();
+  await expect(page).toHaveURL(/spec-delivery-review%3A4/);
   await expect(page.getByLabel("名称", { exact: true })).toHaveValue(
     "Review Report Specification",
   );
@@ -140,10 +137,11 @@ test("Spec 正文之前展示确切 Delivery 与 Capability，Delivery 展示生
   );
   await page
     .getByRole("link", {
-      name: "查看 Review Report Specification · v3",
+      name: "查看 Review Report Specification · v4",
       exact: true,
     })
     .click();
+  await expect(page).toHaveURL(/spec-delivery-review%3A4/);
   await expect(page.getByLabel("名称", { exact: true })).toHaveValue(
     "Review Report Specification",
   );
@@ -194,8 +192,22 @@ test("Spec 正文之前展示确切 Delivery 与 Capability，Delivery 展示生
   ).toHaveAttribute("open", "");
   await expect(
     page.locator('[id="workflow-port:output:result"] > summary > span'),
-  ).toHaveText(["输出：PRD", "类型：PRD v5"]);
-  await page.getByRole("link", { name: "查看 PRD · v5", exact: true }).click();
+  ).toHaveText(["输出：PRD", "类型：PRD v7"]);
+  await page.evaluate(() => {
+    document.body.dataset.configReferenceTest = "same-document";
+  });
+  await page.getByRole("link", { name: "查看 PRD · v7", exact: true }).click();
+  await expect(page).toHaveURL(/delivery-prd%3A7/);
+  await expect(page.getByLabel("名称", { exact: true })).toHaveValue("PRD");
+  await expect(page.locator("body")).toHaveAttribute(
+    "data-config-reference-test",
+    "same-document",
+  );
+  await page.goBack();
+  await expect(
+    page.locator('[id="workflow-port:output:result"]'),
+  ).toHaveAttribute("open", "");
+  await page.goForward();
   await expect(page.getByLabel("名称", { exact: true })).toHaveValue("PRD");
   await featureUsage
     .getByRole("link", {
@@ -212,7 +224,7 @@ test("Spec 正文之前展示确切 Delivery 与 Capability，Delivery 展示生
   );
   await expect(
     page.locator('[id="workflow-port:input:work"] > summary > span'),
-  ).toHaveText(["输入：PRD", "类型：PRD v5"]);
+  ).toHaveText(["输入：PRD", "类型：PRD v7"]);
   await page.getByRole("link", { name: "查看 PRD", exact: true }).click();
   await expect(page.getByLabel("名称", { exact: true })).toHaveValue("PRD");
 });

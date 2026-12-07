@@ -79,6 +79,8 @@ cargo test -p devdesk-adapters --features test-fixtures --test configuration_cat
 
 [工作台基准与验收记录](../docs/plans/workbench-storage-performance/VALIDATION.md)给出了 Release Host、生产 Web 和检查点备份的复现入口。工作台基准保留 RPC、浏览器、事件重连和重置的原始样本，并按嵌套路径汇总 Host 计时。历史倍率夹具通过正常命令创建流程及其冻结计划，等待取消终态后封存数据库。浏览器使用 Chromium 和真实嵌入资源。 重置基准的 `--track-reset-progress` 记录全局受理后的首次可见状态。`workbench_reset_recovery.py` 用独立副本在全局提交和首个目标应用后中止进程，再校验重启后的重放回执。
 
+工作台交互的 200 / 500 ms 门槛使用 `tests/performance/workbench_release.py` 重放固定的历史夹具。`workbench_slo.py` 逐场景核对预算和样本覆盖，诊断模式按请求 ID 关联浏览器与 Host。P2 可以使用 `--phase interactions` 检查热态操作和来源会话；`DEVDESK_BENCHMARK_CASE_FILTER` 按场景 ID 补采热态操作。同一制品的补采保留首轮样本。 [复跑与验收](../docs/plans/workbench-latency-slo/VALIDATION.md)
+
 ## 单 Host 并发验收设计
 
 [底层并发重构方案](../docs/plans/single-host-concurrency/PLAN.md) 和 [100 前端验收合同](../docs/plans/single-host-concurrency/ACCEPTANCE.md) 定义待实施的并发测试入口、数据规模、负载与门禁。目标是单 Host/SQLite 在工作流持续推进时支持 100 个活跃 Web 前端，覆盖同项目热点、多项目独立选择、持续混合读写、突发竞争与重连。现有 `configuration_loading.py` 关闭调度器，只能作为离线查询基准，不能代替该验收。
@@ -168,10 +170,11 @@ Standard 捕获、采用、历史冻结与项目隔离由 `crates/adapters/tests
 
 Workflow 执行性能的显式组件入口为 `crates/adapters/tests/workflow_performance.rs`，通过 `DEVDESK_WORKFLOW_PERF_OUTPUT` 指定全新输出文件，测量确定性隔离流程；`frozen_history_performance.rs` 只读取明确选择的备份，使用 `DEVDESK_HISTORY_DATASET`、`DEVDESK_HISTORY_PROJECT` 和 `DEVDESK_HISTORY_OUTPUT`。两者默认 ignored，不启动模型或恢复原 worker。它们不是 100 前端或完整原生往返验收。
 
-实际执行链另有三种显式入口，不使用暂停的业务 Feature：
+隔离数据集上的显式执行入口覆盖本地交接、真实工具和真实模型。
 
+- `python3 tests/performance/workflow_handoffs.py --host /冻结的/devdesk-host --web /Web-Core --output /新的证据目录` 使用正式 Host 调度器连续运行独立的 Rust 控制流程，关联前序接纳和后继派发的持久事件。保存每次交接以及对应的决定 ID 和事件游标，P95 超过 500 ms 时返回失败。
 - `DEVDESK_WORKFLOW_LIVE_OUTPUT=/新的证据目录 cargo test --release -p devdesk-host actual_git_docker_workflow_handoffs -- --ignored --nocapture`：真实 Host 调度、SQLite、Git、Artifact、6 次 Docker Node 测试。初始化场景用实际本地 Git 回执登记工作空间，生产推进使用正常 Rust driver；不模拟 Docker/工具/接纳，不调用模型或 GitHub。
-- `python3 tests/performance/workflow_runtime.py --binary /冻结的/devdesk-host --codex-auth-source /专用认证源/auth.json --output /新的证据目录`：实际 Codex 经理与 Agent 完成独立流程，输出原生收包到写入、经理/Agent 耐久登记、逐调用 native_phase 及启动时间线。需开启对应源码测点；认证只用于显式真实模型验收，退出删除临时副本。样本不足不视为 SLA/100 前端通过。
+- `python3 tests/performance/workflow_runtime.py --binary /冻结的/devdesk-host --codex-auth-source /专用认证源/auth.json --output /新的证据目录`：实际 Codex 经理与 Agent 完成独立流程，输出原生收包到写入、经理/Agent 耐久登记、逐调用 native_phase 及启动时间线。需开启对应源码测点；认证只用于显式真实模型验收，退出删除临时副本。`--frontends 16` 或 `--frontends 100` 增加同机 HTTP/SSE 请求和独立 Draft Feature 写入，同时记录计划发送时间和实际响应。真实浏览器及独立负载机使用容量合同中的长跑验收。
 - `python3 tests/live/probe_native_shutdown.py --binary /冻结的/devdesk-host --codex-auth-source /专用认证源/auth.json --output /新的证据目录`：实际经理原生请求时发送 SIGTERM，验证 Host 清理、旧 writer 撤权、重启不重发原输入，随后由后继经理自主完成独立技术流程。加 `--during-startup` 在实际容器运行、首条输入尚未消费时停机，另核对 consumed=0。它不是业务 Feature 的恢复入口。
 
 `python3 tests/entrypoints/host_launcher.py` 在 macOS 以一次性 worker 验证独立进程组、SIGTERM/SIGHUP 转发、退出日志、子进程清理，以及同一数据目录的固定运行路径和并行启动互斥。其他系统显式跳过。测试替换签名验证，子进程和信号使用生产启动器。

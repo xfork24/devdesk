@@ -89,7 +89,7 @@ import { WorkflowInstanceView } from "@devdesk/web-kit";
 |---|---|---|
 | `DomainStorageSection` | 领域数据目录设置 | 探测 `data-domain-storage-outlet` |
 | `DomainProjectActions` | 移除项目等核心操作 | 探测类名、属性和按钮文案 |
-| `ProjectSelector` | 当前项目选择与新建 | 领域自己实现，核心从它的下拉框读项目 |
+| `ProjectSelector` | 当前项目选择与新建 | 默认使用当前领域的项目选择，领域可通过 `onSelect` 同时更新项目和领域路由 |
 | `CoreLinks` | 通往基础组件、历史记录、设置、领域管理的导航项 | 领域重复一份 |
 
 领域导航可用 `ActionButton` 的 `nav` 类复用工作台的图标、文字和悬停样式。桌面工作台可拖动侧栏右边缘，或聚焦分隔条后用左右方向键调整宽度。窄屏时导航和项目选择器显示在内容上方。

@@ -19,6 +19,7 @@ class FeatureFrontendLoad(NativeFrontendLoad):
             params = {
                 "project_id": self.target["project_id"],
                 "root_instance_id": self.target["id"],
+                "domain_epoch": self.epoch,
             }
         return super().request(method, params, kind, scheduled, client)
 

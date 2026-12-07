@@ -5504,6 +5504,16 @@ fn rust_driver_completes_control_graph_and_idle_ticks_have_no_business_writes() 
             .iter()
             .any(|r| r.r#type == "workflow_decision" && r.data["actor"]["kind"] == "driver")
     );
+    let retired = format!("workflow-driver:{root}");
+    assert!(s.governance.iter().any(|r| r.id == retired));
+    assert!(
+        e.store
+            .runtime_record_page("workflow_driver", "rust", None)
+            .unwrap()
+            .ids
+            .is_empty(),
+        "retained history must not occupy the runnable driver page"
+    );
     let before = serde_json::to_value(&s).unwrap();
     e.drive_rust_workflows().unwrap();
     let after = serde_json::to_value(e.store.snapshot().unwrap()).unwrap();

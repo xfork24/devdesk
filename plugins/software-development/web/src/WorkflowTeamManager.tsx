@@ -204,18 +204,27 @@ export function WorkflowTeamManager({
     data?.progress?.record?.revision || 0,
   );
   const reloadShared = shared?.reload;
+  const collaborationRevision = useRef<number | undefined>(undefined);
   useEffect(() => {
-    if (!nested || !reloadShared) return;
+    if (
+      !nested ||
+      !reloadShared ||
+      collaborationRevision.current === observedRevision
+    )
+      return;
+    const fresh =
+      collaborationRevision.current !== undefined ||
+      observedRevision > (record.revision || 0);
+    collaborationRevision.current = observedRevision;
     let active = true;
-    // A child can reach its next gate after the root's collaboration read.
-    // Refresh once per observed child revision without giving it another poller.
-    void reloadShared(true).catch((value) => {
+    // Share the parent's initial read unless the child has already advanced.
+    void reloadShared(fresh).catch((value) => {
       if (active) setError(String(value));
     });
     return () => {
       active = false;
     };
-  }, [nested, record.id, observedRevision, reloadShared]);
+  }, [nested, record.revision, observedRevision, reloadShared]);
   const title = nested
     ? `子流程 · ${/^执行各 Task(?: · \d+)?$/.test(current.name) ? "Task开发" : current.name}`
     : `主工作流 · ${current.name === "默认 Feature 开发流程" ? "Feature开发" : current.name}`;

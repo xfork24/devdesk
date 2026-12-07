@@ -64,6 +64,14 @@ pub struct EntityFilter {
     pub search: Option<EntitySearch>,
     #[serde(default)]
     pub related_to: Vec<Id>,
+    pub window: Option<EntityWindow>,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct EntityWindow {
+    pub offset: u32,
+    pub activity: Option<String>,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -75,6 +83,14 @@ pub struct EntitySearch {
 
 impl EntityFilter {
     fn validate(&self) -> Result<()> {
+        if let Some(activity) = self
+            .window
+            .as_ref()
+            .and_then(|window| window.activity.as_deref())
+            && !matches!(activity, "running" | "waiting_confirmation" | "blocked")
+        {
+            return Err(err("invalid_params", "未知对象活动筛选条件"));
+        }
         if self.related_to.len() > MAX_ENTITY_PAGE
             || self.related_to.iter().any(|id| {
                 uuid::Uuid::parse_str(id).map_or(true, |parsed| parsed.to_string() != *id)
@@ -718,6 +734,11 @@ fn filtered_entity_page(
 ) -> Result<Value> {
     query.validate()?;
     filter.validate()?;
+    require(
+        filter.window.is_none() || query.after.is_none(),
+        "对象窗口不能同时指定 after",
+    )?;
+    let offset = filter.window.as_ref().map(|window| window.offset);
     let page = store.domain_entity_page(&crate::read_models::DomainEntityQuery {
         types: query.types.clone(),
         after: query
@@ -742,12 +763,21 @@ fn filtered_entity_page(
             Ok(entity)
         })
         .collect::<Result<Vec<_>>>()?;
-    let next_after = page
-        .more
+    let next_after = (page.more && offset.is_none())
         .then(|| records.last().and_then(|record| record["id"].as_str()))
         .flatten()
         .map(str::to_owned);
-    Ok(json!({"records": records, "next_after": next_after}))
+    let mut result =
+        json!({"records": records, "next_after": next_after, "event_cursor": page.cursor});
+    if let Some(summary) = page.summary {
+        result["summary"] = summary;
+        result["next_offset"] = json!(
+            offset
+                .filter(|_| page.more)
+                .map(|value| u64::from(value) + query.limit as u64)
+        );
+    }
+    Ok(result)
 }
 
 /// The kernel input `domain.entities`: the entities of the selection's types in the

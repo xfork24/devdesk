@@ -77,7 +77,7 @@ try:
         time.sleep(.1)
     client = Client(urls[0])
     if child is not None:
-        auth = out / 'data/credentials/codex/auth.json'
+        auth = out / 'data/core/credentials/codex/auth.json'
         auth.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(args.codex_auth_source.resolve(), auth)
         auth.chmod(0o600)
@@ -235,15 +235,16 @@ try:
         time.sleep(3)
 finally:
     if child is not None:
-        child.send_signal(signal.SIGINT)
         try:
-            child.wait(timeout=60)
-        except subprocess.TimeoutExpired:
-            child.terminate()
-            child.wait(timeout=15)
-        private_auth_files = list((out / 'data/credentials').rglob('auth.json'))
-        private_auth_files.extend((out / 'data/projects').glob('*/execution/sessions/*/state/codex/auth.json'))
-        for private_auth in private_auth_files:
-            private_auth.unlink(missing_ok=True)
+            if child.poll() is None:
+                child.send_signal(signal.SIGINT)
+                try:
+                    child.wait(timeout=60)
+                except subprocess.TimeoutExpired:
+                    child.terminate()
+                    child.wait(timeout=15)
+        finally:
+            for private_auth in (out / 'data').rglob('auth.json'):
+                private_auth.unlink(missing_ok=True)
     (attempt / 'observation-ended.json').write_text(json.dumps({'time_ms': round(time.time() * 1000)}))
     (out / 'observation-ended.json').write_text((attempt / 'observation-ended.json').read_text())

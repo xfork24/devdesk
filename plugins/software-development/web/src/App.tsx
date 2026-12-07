@@ -2,6 +2,7 @@ import {
   type DomainContext,
   ActionTarget,
   ResourceVersion,
+  RpcError,
   Row,
   Request,
   RequestOptions,
@@ -30,6 +31,7 @@ import {
 import {
   RawJsonReader,
   readingKeys,
+  navigateReading,
   TemplateSettings,
   preloadConfigurationTab,
   selectedConfigurationTab,
@@ -206,15 +208,16 @@ const labels: Record<string, string> = {
 const pretty = (v: unknown) => JSON.stringify(v, null, 2);
 const FEATURE_ENTITY_TYPE = "software-development.feature:1";
 const TASK_ENTITY_TYPE = "software-development.task:1";
-async function readProjectEntities(
+async function readProjectEntityPages(
   request: Request,
   epoch: number,
   projectId: string,
   types: string[],
   options?: RequestOptions,
-): Promise<Row[]> {
+) {
   const records: Row[] = [];
   let after: string | undefined;
+  let cursor = Infinity;
   do {
     const page = await request(
       "query.domain.entities",
@@ -222,9 +225,56 @@ async function readProjectEntities(
       options,
     );
     records.push(...page.records);
+    cursor = Math.min(
+      cursor,
+      Number.isSafeInteger(page.event_cursor) ? page.event_cursor : NaN,
+    );
     after = page.next_after ?? undefined;
   } while (after);
-  return records;
+  return { records, cursor };
+}
+
+async function readProjectEntities(
+  ...args: Parameters<typeof readProjectEntityPages>
+) {
+  return (await readProjectEntityPages(...args)).records;
+}
+
+async function readFeatureWindow(
+  request: Request,
+  epoch: number,
+  projectId: string,
+  offset: number,
+  activity: string,
+  signal?: AbortSignal,
+) {
+  const filter = ["running", "waiting_confirmation", "blocked"].includes(
+    activity,
+  )
+    ? activity
+    : undefined;
+  try {
+    const result = await request(
+      "query.domain.entities",
+      {
+        epoch,
+        project_id: projectId,
+        types: [FEATURE_ENTITY_TYPE],
+        limit: 50,
+        filter: { window: { offset, activity: filter } },
+      },
+      { fresh: true, signal },
+    );
+    return result.summary ? result : undefined;
+  } catch (failure) {
+    if (
+      failure instanceof RpcError &&
+      failure.code === "invalid_params" &&
+      failure.message.includes("unknown field `window`")
+    )
+      return undefined;
+    throw failure;
+  }
 }
 
 function matchesActivity(item: Row, filter: string): boolean {
@@ -374,6 +424,16 @@ function App({
 }) {
   const route = domain.route.params;
   const routeTab = routeTabValue(route, initialTab);
+  const linkedConfiguration = JSON.stringify([
+    route.config_tab,
+    route.config_object,
+    route.permission_ref,
+    route.tool_ref,
+    route.workflow_id,
+    route.workflow_node,
+    route.workflow_port,
+    route.standard_id,
+  ]);
   // A domain page is given the core's request boundary, bound to its epoch.
   const rpc = domain.request;
   const discussionRequest = useCallback<Request>(
@@ -409,7 +469,10 @@ function App({
     | undefined
   >(undefined);
   const workspaceLoads = useRef(0);
+  const workspaceRead = useRef<AbortController | null>(null);
+  useEffect(() => () => workspaceRead.current?.abort(), []);
   const workspaceRefreshQueued = useRef(false);
+  const workspaceEventCursor = useRef<number | undefined>(undefined);
   const refreshWorkspace = useRef<() => void>(() => {});
   const projectGeneration = useRef(0);
   const activityRequest = useRef<AbortController | null>(null);
@@ -475,6 +538,7 @@ function App({
     () => ({
       request: configurationRequest,
       projectId: projectId || undefined,
+      navigateConfiguration: navigateReading,
     }),
     [configurationRequest, projectId],
   );
@@ -527,7 +591,8 @@ function App({
   );
   const [workflowStartNonce, setWorkflowStartNonce] = useState(0);
   activePage.current = { tab, featureId, taskFilter, executionTab };
-  const workspaceFeatureId = tab === "overview" ? "" : featureId;
+  const workspaceFeatureId =
+    tab === "execution" || tab === "discussion" ? featureId : "";
   const summaryPage =
     tab === "execution" &&
     ["manager", "overview"].includes(executionTab) &&
@@ -696,11 +761,45 @@ function App({
         return;
       workspaceLoads.current++;
       const generation = ++requestGeneration.current;
+      workspaceRead.current?.abort();
+      const controller = new AbortController();
+      workspaceRead.current = controller;
+      const { signal } = controller;
       try {
         const configurationPage =
           ["projects", "workflows", "actors", "components"].includes(tab) ||
           (tab === "discussion" && !workspaceFeatureId && !taskFilter);
-        const d = await rpc(
+        const needsEntities =
+          tab === "overview" || tab === "execution" || !!workspaceFeatureId;
+        const entityTypes = workspaceFeatureId
+          ? [FEATURE_ENTITY_TYPE, TASK_ENTITY_TYPE]
+          : [FEATURE_ENTITY_TYPE];
+        const epoch = domainRef.current.epoch;
+        const readEntities = async (
+          id: string,
+        ): Promise<{
+          window?: Row;
+          records?: Row[];
+          cursor?: number;
+        }> => {
+          const window =
+            tab === "overview"
+              ? await readFeatureWindow(
+                  rpc,
+                  epoch,
+                  id,
+                  featurePage * 50,
+                  workFilter,
+                  signal,
+                )
+              : undefined;
+          if (window) return { window, cursor: window.event_cursor };
+          return readProjectEntityPages(rpc, epoch, id, entityTypes, {
+            fresh: true,
+            signal,
+          });
+        };
+        const workspace = rpc(
           summaryPage
             ? "query.execution_workspace"
             : configurationPage
@@ -728,61 +827,88 @@ function App({
                 work_filter: workFilter,
                 task_id: taskFilter || undefined,
               },
+          { signal },
         );
+        const early =
+          projectId && needsEntities && !configurationPage
+            ? readEntities(projectId).then(
+                (value) => ({ value, error: "" }),
+                (failure) => ({ value: undefined, error: String(failure) }),
+              )
+            : undefined;
+        const d = await workspace;
         if (generation !== requestGeneration.current) return;
         const activeProjectId = d.active_project?.id || projectId;
         let entityReadError = "";
-        if (activeProjectId && !configurationPage) {
+        let eventCursor = d.event_cursor;
+        if (activeProjectId && !configurationPage && needsEntities) {
           try {
-            const records = await readProjectEntities(
-              rpc,
-              domainRef.current.epoch,
-              activeProjectId,
-              [FEATURE_ENTITY_TYPE, TASK_ENTITY_TYPE],
-              { fresh: true },
-            );
+            const result =
+              early && activeProjectId === projectId
+                ? await early
+                : { value: await readEntities(activeProjectId), error: "" };
             if (generation !== requestGeneration.current) return;
-            const mappedFeatures = records
-              .filter((r) => r.type_ref === FEATURE_ENTITY_TYPE)
-              .map(featureFromEntity);
-            const mappedTasks = records
-              .filter((r) => r.type_ref === TASK_ENTITY_TYPE)
-              .map(taskFromEntity);
-            const visible = mappedFeatures
-              .filter((item) => matchesActivity(item, workFilter))
-              .sort(
-                (a, b) => (b.creation_order ?? 0) - (a.creation_order ?? 0),
-              );
-            d.features = visible.slice(
-              featurePage * 50,
-              (featurePage + 1) * 50,
+            if (!result.value) throw result.error;
+            const { window, records, cursor } = result.value;
+            eventCursor = Math.min(
+              eventCursor,
+              typeof cursor === "number" && Number.isSafeInteger(cursor)
+                ? cursor
+                : NaN,
             );
-            d.total_features = visible.length;
-            d.summary = {
-              ...(d.summary || {}),
-              features: mappedFeatures.length,
-              running: mappedFeatures.filter((item) =>
-                matchesActivity(item, "running"),
-              ).length,
-              waiting_confirmation: mappedFeatures.filter((item) =>
-                matchesActivity(item, "waiting_confirmation"),
-              ).length,
-              blocked: mappedFeatures.filter((item) =>
-                matchesActivity(item, "blocked"),
-              ).length,
-            };
-            if (workspaceFeatureId) {
-              const selectedFeature = mappedFeatures.find(
-                (item) => item.id === workspaceFeatureId,
-              );
-              const featureTasks = mappedTasks.filter(
-                (task) => task.feature_id === workspaceFeatureId,
-              );
-              d.detail = {
-                ...(d.detail || {}),
-                feature: selectedFeature,
-                tasks: featureTasks,
+            if (window) {
+              d.features = window.records.map(featureFromEntity);
+              d.total_features = window.summary.matching;
+              d.summary = {
+                ...d.summary,
+                features: window.summary.total,
+                running: window.summary.running,
+                waiting_confirmation: window.summary.waiting_confirmation,
+                blocked: window.summary.blocked,
               };
+            } else if (records) {
+              const mappedFeatures = records
+                .filter((r) => r.type_ref === FEATURE_ENTITY_TYPE)
+                .map(featureFromEntity);
+              const mappedTasks = records
+                .filter((r) => r.type_ref === TASK_ENTITY_TYPE)
+                .map(taskFromEntity);
+              const visible = mappedFeatures
+                .filter((item) => matchesActivity(item, workFilter))
+                .sort(
+                  (a, b) => (b.creation_order ?? 0) - (a.creation_order ?? 0),
+                );
+              d.features = visible.slice(
+                featurePage * 50,
+                (featurePage + 1) * 50,
+              );
+              d.total_features = visible.length;
+              d.summary = {
+                ...(d.summary || {}),
+                features: mappedFeatures.length,
+                running: mappedFeatures.filter((item) =>
+                  matchesActivity(item, "running"),
+                ).length,
+                waiting_confirmation: mappedFeatures.filter((item) =>
+                  matchesActivity(item, "waiting_confirmation"),
+                ).length,
+                blocked: mappedFeatures.filter((item) =>
+                  matchesActivity(item, "blocked"),
+                ).length,
+              };
+              if (workspaceFeatureId) {
+                const selectedFeature = mappedFeatures.find(
+                  (item) => item.id === workspaceFeatureId,
+                );
+                const featureTasks = mappedTasks.filter(
+                  (task) => task.feature_id === workspaceFeatureId,
+                );
+                d.detail = {
+                  ...(d.detail || {}),
+                  feature: selectedFeature,
+                  tasks: featureTasks,
+                };
+              }
             }
           } catch (failure) {
             entityReadError = String(failure);
@@ -790,6 +916,12 @@ function App({
         }
         if (generation !== requestGeneration.current) return;
         setConnection("已连接");
+        workspaceEventCursor.current =
+          !entityReadError &&
+          projectId === activeProjectId &&
+          Number.isSafeInteger(eventCursor)
+            ? eventCursor
+            : undefined;
         if (d.catalog_version) {
           configurationVersion.current = JSON.stringify(d.catalog_version);
           const params = initialCatalogQuery(tab, projectId || undefined);
@@ -830,10 +962,11 @@ function App({
           domainRef.current.project.select("");
           return;
         }
-        if (generation === requestGeneration.current) {
+        if (!signal.aborted && generation === requestGeneration.current) {
           setWorkspaceError(String(e));
         }
       } finally {
+        if (workspaceRead.current === controller) workspaceRead.current = null;
         workspaceLoads.current--;
         if (!workspaceLoads.current && workspaceRefreshQueued.current) {
           workspaceRefreshQueued.current = false;
@@ -875,6 +1008,9 @@ function App({
     let timer: ReturnType<typeof setTimeout> | undefined;
     let branchFactsChanged = false;
     let directoryChanged = false;
+    let refreshForChange = false;
+    let readyCursor: number | undefined;
+    let readyConfiguration = "";
     const stream = domainEvents(projectId);
     stream.onopen = () => {
       if (!kernelStopped.current) setConnection("已连接");
@@ -1025,12 +1161,36 @@ function App({
           )
             return;
         }
+        if (
+          projectId &&
+          value.kind === "stream.ready" &&
+          Number.isSafeInteger(value.cursor)
+        ) {
+          readyCursor = value.cursor;
+          readyConfiguration = value.configuration_version
+            ? JSON.stringify(value.configuration_version)
+            : "";
+        } else {
+          refreshForChange = true;
+        }
       } catch {
         /* Older or interrupted event payloads still trigger a refresh. */
+        refreshForChange = true;
       }
       if (!timer)
         timer = setTimeout(() => {
           timer = undefined;
+          const cursor = workspaceEventCursor.current;
+          const coversReady =
+            readyCursor !== undefined &&
+            cursor !== undefined &&
+            cursor >= readyCursor &&
+            (!configurationVersion.current ||
+              readyConfiguration === configurationVersion.current);
+          const refresh = refreshForChange || !coversReady;
+          readyCursor = undefined;
+          readyConfiguration = "";
+          refreshForChange = false;
           if (branchFactsChanged) {
             branchFactsChanged = false;
             setBranchQueueRevision((revision) => revision + 1);
@@ -1039,7 +1199,7 @@ function App({
             directoryChanged = false;
             setDirectoryRevision((revision) => revision + 1);
           }
-          refreshWorkspace.current();
+          if (refresh) refreshWorkspace.current();
         }, 180);
     };
     stream.onerror = () => {
@@ -1091,9 +1251,9 @@ function App({
   const projects: Row[] = (loadedData?.projects || []).filter(
     (p: Row) => p.workspace_definition?.repository,
   );
-  const features: FeatureQueueItem[] = selectedProjectMatches
-    ? loadedData?.features || []
-    : [];
+  const features: (FeatureQueueItem & {
+    workflow?: { last?: { id?: string } };
+  })[] = selectedProjectMatches ? loadedData?.features || [] : [];
   const queuedFeature = features.find((feature) => feature.id === featureId);
   const project = loadedData?.active_project?.workspace_definition?.repository
     ? loadedData.active_project
@@ -1455,6 +1615,7 @@ function App({
   // The package's selection is the core's project state; its create entry stays here.
   const projectSelector = (
     <ProjectSelector
+      onSelect={openProject}
       create={
         <ActionButton aria-label="打开 GitHub 项目" onClick={createProject}>
           <Plus size={16} />
@@ -1483,7 +1644,21 @@ function App({
             aria-current={tab === id ? "page" : undefined}
             onClick={() => {
               preloadPage(id);
-              if (id === "execution") setExecutionTab(defaultExecutionTab);
+              if (id === "execution") {
+                const root = queuedFeature?.workflow?.last?.id;
+                if (root && projectId) {
+                  const args = { id: root, project_id: projectId };
+                  void Promise.allSettled([
+                    rpc(
+                      "query.workflow_management_summary",
+                      { ...args, child_offset: 0 },
+                      { prefetch: true },
+                    ),
+                    rpc("query.workflow_progress", args, { prefetch: true }),
+                  ]);
+                }
+                setExecutionTab(defaultExecutionTab);
+              }
               setTab(id);
             }}
             onMouseEnter={() => {
@@ -2148,7 +2323,7 @@ function App({
             )}
           {data && ["workflows", "components"].includes(tab) && (
             <ConfigurationPage
-              key={`${tab}:${projectId}:${catalogGeneration}:${configurationSession}`}
+              key={`${tab}:${projectId}:${catalogGeneration}:${configurationSession}:${linkedConfiguration}`}
               group={tab === "workflows" ? "processes" : "foundations"}
               request={configurationRequest}
               project={project}
@@ -2158,7 +2333,7 @@ function App({
           )}
           {data && ["actors", "definitions"].includes(tab) && (
             <AgentCatalog
-              key={`actors:${projectId}:${catalogGeneration}:${configurationSession}`}
+              key={`actors:${projectId}:${catalogGeneration}:${configurationSession}:${linkedConfiguration}`}
               request={configurationRequest}
               project={project}
               installations={data.runtime_installations || []}

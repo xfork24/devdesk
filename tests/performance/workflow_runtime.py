@@ -27,6 +27,51 @@ def summarize(values):
             "max_ms": max(values) if values else None}
 
 
+def controller_wakeups(db):
+    rows = db.execute("""
+        SELECT w.id,t.id,w.created_at,t.started,
+               (SELECT observation.created_at FROM governance_records intent
+                JOIN governance_records observation
+                  ON observation.id=json_extract(intent.data,'$.observation_id')
+                WHERE intent.type='workflow_intent'
+                  AND json_extract(intent.data,'$.command.payload.client_message_id')=w.id)
+        FROM orchestration_wakeups w LEFT JOIN turns t ON t.id=w.turn_id
+        ORDER BY w.created_at,w.id
+    """)
+    samples = []
+    for wake, turn, prepared, start, observed in rows:
+        marks = {}
+        if start is not None:
+            for time, detail in db.execute("""
+                SELECT time,detail FROM events WHERE kind='resource.changed' AND time BETWEEN ? AND ?
+                ORDER BY id
+            """, (prepared, start + 2000)):
+                for item in json.loads(detail):
+                    if isinstance(item, list):
+                        kind, identity, revision = item
+                    else:
+                        resource = item["resource"]
+                        kind, identity, revision = resource["kind"], resource["id"], item["revision"]
+                    if (kind, identity, revision) == ("orchestration_wakeup", wake, 1):
+                        marks.setdefault("wake_commit_event_ms", time)
+                    if (kind, identity, revision) == ("turn", turn, 1):
+                        marks.setdefault("turn_enqueued_commit_event_ms", time)
+                    if (kind, identity, revision) == ("turn", turn, 2):
+                        marks.setdefault("turn_next_revision_commit_event_ms", time)
+        sample = {"wakeup_id": wake, "turn_id": turn, "prepared_at_ms": prepared,
+                  "turn_started_at_ms": start, "intent_observed_at_ms": observed, **marks}
+        if start is not None:
+            sample["prepared_to_started_ms"] = start - prepared
+        enqueued = marks.get("turn_enqueued_commit_event_ms")
+        committed = marks.get("wake_commit_event_ms")
+        if enqueued is not None and committed is not None and enqueued >= committed:
+            sample["commit_to_enqueue_ms"] = enqueued - committed
+        if enqueued is not None and start is not None and start >= enqueued:
+            sample["enqueue_to_started_ms"] = start - enqueued
+        samples.append(sample)
+    return samples
+
+
 def read_timings(directory, allow_incomplete=False):
     events = []
     phases = []
@@ -93,8 +138,10 @@ def read_timings(directory, allow_incomplete=False):
     agent_durable = []
     actions = []
     open_execution_state = []
+    wakeups = []
     for database in (directory / "data").rglob("projects/*/engineering.sqlite3"):
         with sqlite3.connect(database.as_uri() + "?mode=ro", uri=True) as db:
+            wakeups.extend(controller_wakeups(db))
             for call_id, body, created in db.execute("SELECT id,data,created_at FROM governance_records WHERE type='controller_tool_call'"):
                 data = json.loads(body)
                 row = db.execute("SELECT created_at FROM governance_records WHERE type='controller_tool_reply' AND definition_id=?", (call_id,)).fetchone()
@@ -148,9 +195,9 @@ def read_timings(directory, allow_incomplete=False):
                     owner=json.loads(controller[1])
                     assert owner['root_instance_id']==decision['root_instance_id'] and owner['epoch']==actor['epoch'], 'Foreign manager advancement'
                     actions.append({'operation':decision['operation'],'actor':decision['actor']['kind'],'authorized_actor':actor['kind']})
-    assert actions, 'No actual manager business advancement'
-    assert requests, "No actual native protocol requests"
     if not allow_incomplete:
+        assert actions, 'No actual manager business advancement'
+        assert requests, "No actual native protocol requests"
         assert requests.keys() == replies.keys(), "Missing actual protocol reply-write boundaries"
         assert all(item["status"] in ("succeeded", "failed") and item["registered_to_reply_record_ms"] is not None for item in durable+agent_durable), "Native calls did not receive a durable terminal reply"
     for sample in transport:
@@ -160,6 +207,8 @@ def read_timings(directory, allow_incomplete=False):
                    and item['registered_at_ms'] <= sample['observed_at_ms'] + sample['roundtrip_ms'] + 1]
         if len(matches) == 1:
             item = matches[0]
+            if sample['method'] == 'unknown':
+                sample['method'] = item['method']
             sample['observed_to_registered_ms'] = item['registered_at_ms'] - sample['observed_at_ms']
             sample['registered_to_result_record_ms'] = item['registered_to_result_ms']
             sample['result_record_to_written_ms'] = sample['roundtrip_ms'] - (item['result_record_at_ms'] - sample['observed_at_ms']) if item['result_record_at_ms'] is not None else None
@@ -172,6 +221,9 @@ def read_timings(directory, allow_incomplete=False):
     by_method={method:summarize([x['roundtrip_ms'] for x in transport if x['method']==method]) for method in sorted({x['method'] for x in transport})}
     return {"transport": transport, "durable": durable, "agent_durable":agent_durable, "business_actions":actions, "startups":startups,
             "partial_failed_scene":allow_incomplete,"open_execution_state":open_execution_state,
+            "controller_wakeups":wakeups,
+            "controller_handoffs":{key:summarize([sample[key] for sample in wakeups if key in sample])
+                                   for key in ("prepared_to_started_ms","commit_to_enqueue_ms","enqueue_to_started_ms")},
             "incomplete_log_tails":incomplete_log_tails,
             "observed_native_requests":len(requests),"actual_written_replies":len(replies),
             "requests_without_written_reply":[request for key,request in requests.items() if key not in replies],
@@ -188,7 +240,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--binary", type=Path, required=True)
     parser.add_argument("--codex-auth-source", type=Path, required=True)
-    parser.add_argument("--frontends", type=int, choices=[0,100], default=0)
+    parser.add_argument("--frontends", type=int, choices=[0,16,100], default=0)
     parser.add_argument("--output", type=Path, required=True, help="Must not exist")
     args = parser.parse_args()
     output = args.output.resolve()
@@ -199,7 +251,9 @@ def main():
                 "probe_sha256": hashlib.sha256(probe.read_bytes()).hexdigest(),
                 "runner_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
                 "source_commit": subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=root, text=True).strip()}
-    helpers=[Path(__file__).resolve(),probe,root / "tests/performance/native_frontend_load.py",root / "tests/live/workflow_observer.py"]
+    helpers=[Path(__file__).resolve(),probe,root / "tests/performance/native_frontend_load.py", root / "tests/performance/native_sse_load.mjs", root / "tests/live/workflow_observer.py"]
+    domain = root / "tests/fixtures/domain-packages/software-development-current.zip"
+    identity["domain_sha256"] = hashlib.sha256(domain.read_bytes()).hexdigest()
     identity["tooling_sha256"]={str(path.relative_to(root)):hashlib.sha256(path.read_bytes()).hexdigest() for path in helpers}
     for path in helpers:
         destination=output / "tooling" / path.relative_to(root)
@@ -210,16 +264,19 @@ def main():
     with (output / "probe.log").open("w") as log:
         result = subprocess.run([sys.executable, str(probe), "--binary", str(args.binary.resolve()),
                                  "--codex-auth-source", str(args.codex_auth_source.resolve()),
-                                 "--report-directory", str(output / "run"), "--frontends", str(args.frontends), "--prepare-frontend-fixture"],
+                                 "--report-directory", str(output / "run"), "--frontends", str(args.frontends)],
                                 env={**os.environ, "DEVDESK_PERF_LOG": "1"}, stdout=log, stderr=subprocess.STDOUT)
+    timings = read_timings(output / "run", allow_incomplete=result.returncode != 0)
     if result.returncode:
+        (output / "partial-timings.json").write_text(json.dumps(timings, ensure_ascii=False, indent=2) + "\n")
         raise RuntimeError(f"Actual workflow failed; original evidence retained: {output / 'probe.log'}")
-    timings = read_timings(output / "run")
     timings["frontend_clients"] = args.frontends
-    timings["prepared_independent_frontend_targets"] = 100
+    timings["prepared_independent_frontend_targets"] = args.frontends
     if args.frontends:
         timings["frontend_load"] = json.loads((output / "run/frontend-load/summary.json").read_text())
-        timings["scope"] = "Actual native two-step workflow under 100 HTTP/SSE clients, open 100 reads/s and 10 independent durable writes/s, same local Host; small history, no browser or 1000-sample SLA claim"
+        timings["scope"] = (f"Actual native two-step workflow under {args.frontends} HTTP/SSE clients at "
+                            f"{args.frontends} reads/s and {args.frontends / 10:g} independent durable writes/s "
+                            "on the same local Host with small history")
     (output / "timings.json").write_text(json.dumps(timings, ensure_ascii=False, indent=2) + "\n")
     print(json.dumps({"transport": timings["transport_summary"], "durable": timings["durable_summary"], "scope": timings["scope"]}))
 

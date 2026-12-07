@@ -10,6 +10,7 @@
 
 ## 优化前后
 
+- [工作台与工作流修复前后性能对比（2026-12-07）](workbench-workflow-2026-12-07-optimization.md)
 - [优化实现、完整回归与效果分析](workflow-optimization-2026-11-20.md)
 - [完整交互对比图](workflow-comparison-2026-11-20.html)：离线可用，可切换原始/净口径及前后两轮；点击阶段或步骤查看时间戳与三类组件分配。
 - 优化后完整 SVG：[净流程](workflow-timeline-2026-11-20-optimized-net.svg) · [原始墙钟](workflow-timeline-2026-11-20-optimized-raw.svg)
