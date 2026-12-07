@@ -212,6 +212,101 @@ export function specValidationReceipt(
   }
 }
 
+function extractOutputResultIds(
+  value: unknown,
+  depth = 0,
+): string[] | undefined {
+  if (depth > 5 || value == null) return undefined;
+  if (typeof value === "string")
+    return extractOutputResultIds(parseConversationJson(value), depth + 1);
+  if (Array.isArray(value)) {
+    for (const item of value) {
+      const ids = extractOutputResultIds(item, depth + 1);
+      if (ids?.length) return ids;
+    }
+    return undefined;
+  }
+  const row = conversationRecord(value);
+  if (!row) return undefined;
+  for (const listKey of ["outputs", "items"]) {
+    const list = row[listKey];
+    if (Array.isArray(list) && list.length) {
+      const ids = list
+        .map((entry) => conversationRecord(entry)?.id)
+        .filter((id): id is string => typeof id === "string" && !!id.trim());
+      if (ids.length) return ids;
+    }
+  }
+  for (const key of [
+    "structuredContent",
+    "contentItems",
+    "content",
+    "result",
+    "output",
+    "rawOutput",
+    "message",
+    "text",
+  ]) {
+    const ids = extractOutputResultIds(row[key], depth + 1);
+    if (ids?.length) return ids;
+  }
+  return undefined;
+}
+
+export function extractToolCallKey(
+  event: Row,
+  fields?: Row,
+): string | undefined {
+  const providerItem =
+    typeof event.provider_item === "string"
+      ? event.provider_item.replace(/^tool\/(?:call|result):/, "")
+      : undefined;
+  const payload = fields
+    ? undefined
+    : conversationRecord(parseConversationJson(event.content));
+  const merged: Row =
+    fields ??
+    (payload ? { ...payload.function, ...payload.message, ...payload } : {});
+  const callId = firstText(
+    merged.source?.callId,
+    merged.toolCallId,
+    merged.callId,
+    merged.id,
+    providerItem,
+  );
+  return callId ? `${event.turn_id ?? ""}:${callId}` : undefined;
+}
+
+export function extractDeliveryReadIds(event: Row): string[] | undefined {
+  if (
+    Array.isArray(event.delivery_read_ids) &&
+    event.delivery_read_ids.length &&
+    event.delivery_read_ids.every((id: unknown) => typeof id === "string")
+  )
+    return event.delivery_read_ids;
+  for (const source of event.source_events ?? [event]) {
+    if (
+      Array.isArray(source.delivery_read_ids) &&
+      source.delivery_read_ids.length &&
+      source.delivery_read_ids.every((id: unknown) => typeof id === "string")
+    )
+      return source.delivery_read_ids;
+    const payload = conversationRecord(parseConversationJson(source.content));
+    if (!payload) continue;
+    const current = { ...payload.function, ...payload.message, ...payload };
+    const ids = conversationRecord(toolInput(current))?.ids;
+    if (
+      Array.isArray(ids) &&
+      ids.length &&
+      ids.every((id) => typeof id === "string")
+    )
+      return ids;
+    const fromOutput = extractOutputResultIds(current);
+    if (fromOutput?.length) return fromOutput;
+  }
+  return undefined;
+}
+
 // ACP updates and the other harnesses' result frames may omit the original
 // name and arguments. Carry those fields forward for the same recorded call.
 export function conversationTool(
@@ -238,7 +333,11 @@ export function conversationTool(
     title = firstText(current.title, title);
     const ids =
       source.delivery_read_ids ?? conversationRecord(toolInput(current))?.ids;
-    if (Array.isArray(ids) && ids.every((id) => typeof id === "string"))
+    if (
+      Array.isArray(ids) &&
+      ids.length &&
+      ids.every((id) => typeof id === "string")
+    )
       deliveryReadIds = ids;
     const input = toolParameters(current);
     if (input.length) {
@@ -247,18 +346,7 @@ export function conversationTool(
       parameters = [...byLabel.values()];
     }
   }
-  const providerItem =
-    typeof event.provider_item === "string"
-      ? event.provider_item.replace(/^tool\/(?:call|result):/, "")
-      : undefined;
-  const callId = firstText(
-    fields.source?.callId,
-    fields.toolCallId,
-    fields.callId,
-    fields.id,
-    providerItem,
-  );
-  const key = callId && `${event.turn_id ?? ""}:${callId}`;
+  const key = extractToolCallKey(event, fields);
   const earlier = key ? calls.get(key) : undefined;
   name = firstText(name, earlier?.name, title, fields.kind, fields.type);
   if (earlier?.parameters.length) {

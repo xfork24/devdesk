@@ -3,9 +3,20 @@ import type { Row } from "../sdk/rpc-types";
 const inputPortTitles = new Map([
   ["requirements", "PRD"],
   ["design", "Design Document"],
+  ["plan", "Task Plan"],
   ["task", "Task 验收条件"],
+  ["tasks", "Task Merge Receipts"],
+  ["implementation", "Implementation Report"],
+  ["review", "Review Report"],
+  ["diff", "Diff"],
+  ["changes", "Code Changes"],
+  ["red", "Red Test Report"],
+  ["green", "Green Test Report"],
+  ["source_regression", "Source Regression Receipt"],
+  ["merge_regression", "Merge Candidate Regression Receipt"],
   ["test_configuration", "测试配置"],
   ["workspace", "Workspace Snapshot"],
+  ["baseline", "Workspace Baseline"],
 ]);
 
 const legacyDocumentPorts = new Set(["requirements", "design", "plan"]);

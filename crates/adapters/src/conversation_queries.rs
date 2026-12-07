@@ -518,7 +518,9 @@ fn attach_delivery_read_ids(
         if payload["title"] != "mcp__devdesk__devdesk_workflow_outputs_read"
             || payload
                 .get("rawInput")
-                .is_some_and(|input| !input.is_null())
+                .and_then(|input| input.get("ids"))
+                .and_then(Value::as_array)
+                .is_some_and(|ids| !ids.is_empty())
         {
             continue;
         }

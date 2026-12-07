@@ -370,6 +370,10 @@ export function ConversationContent({
   const retryDrafts = message?.retryDrafts || [];
   const returnedFiles: ConversationDeliveryFile[] =
     source?.returned_files || [];
+  const requestedFiles: ConversationDeliveryFile[] =
+    source?.requested_files || [];
+  const linkedFiles = returnedFiles.length ? returnedFiles : requestedFiles;
+  const linkedFilesPrefix = returnedFiles.length ? "已返回" : "请求查看";
   const materialLocation = (target: WorkflowMaterialTarget) => {
     const owner = target.projectMaterial
       ? projectId
@@ -416,11 +420,11 @@ export function ConversationContent({
                   <span className="markdown-trailing">{rawEvent}</span>
                 </p>
               </div>
-            ) : returnedFiles.length > 0 && projectId ? (
+            ) : linkedFiles.length > 0 && projectId ? (
               <div className="markdown-preview" aria-label="内容预览">
                 <p>
-                  已返回
-                  {returnedFiles.map(
+                  {linkedFilesPrefix}
+                  {linkedFiles.map(
                     ({ name, target, frozenInput, retryDraft }, index) => {
                       const location = target && materialLocation(target);
                       return (

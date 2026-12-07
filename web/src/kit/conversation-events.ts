@@ -6,6 +6,8 @@ import {
 } from "./conversation-reply";
 import {
   conversationTool,
+  extractDeliveryReadIds,
+  extractToolCallKey,
   specValidationReceipt,
   type ConversationTool,
 } from "./conversation-tools";
@@ -384,11 +386,18 @@ export function conversationTimeline(
   );
   const deliveryReads = new Map<string, string[]>();
   for (const event of ordered) {
-    if (event.kind === "tool" && event.delivery_read_ids && event.provider_item)
-      deliveryReads.set(
-        `${event.turn_id}:${event.provider_item}`,
-        event.delivery_read_ids,
-      );
+    if (event.kind === "tool") {
+      const ids = extractDeliveryReadIds(event);
+      if (ids?.length) {
+        const callKey = extractToolCallKey(event);
+        if (callKey) deliveryReads.set(callKey, ids);
+        if (event.provider_item)
+          deliveryReads.set(
+            `${event.turn_id ?? ""}:${event.provider_item}`,
+            ids,
+          );
+      }
+    }
     if (event.kind !== "user") continue;
     const message = conversationMessage(event);
     for (const draft of message.retryDrafts || [])
@@ -433,9 +442,12 @@ export function conversationTimeline(
     const result: ConversationItem[] = [];
     let localTools: Row[] = [];
     for (const event of projected) {
-      const readIds = deliveryReads.get(
-        `${event.turn_id}:${event.provider_item}`,
-      );
+      const callKey = extractToolCallKey(event);
+      const readIds =
+        (callKey ? deliveryReads.get(callKey) : undefined) ??
+        (event.provider_item
+          ? deliveryReads.get(`${event.turn_id ?? ""}:${event.provider_item}`)
+          : undefined);
       const tool = conversationTool(
         readIds ? { ...event, delivery_read_ids: readIds } : event,
         calls,
@@ -496,11 +508,15 @@ export function conversationTimeline(
           ? [...new Set(tool.deliveryReadIds || [])].map(
               (id): ConversationDeliveryFile | undefined => {
                 const file = materialFiles.get(id);
-                if (file || outcome !== "已返回" || !response) return file;
+                if (file) return file;
                 const frozenInput = workflowFrozenInputTarget(id);
-                return frozenInput
-                  ? { name: workflowInputTitle(frozenInput.port), frozenInput }
-                  : { name: "交付文件", target: { outputId: id } };
+                if (frozenInput)
+                  return {
+                    name: workflowInputTitle(frozenInput.port),
+                    frozenInput,
+                  };
+                if (outcome !== "已返回" || !response) return undefined;
+                return { name: "交付文件", target: { outputId: id } };
               },
             )
           : [];
@@ -539,7 +555,12 @@ export function conversationTimeline(
                     kind: action.counterparty === "用户" ? "user" : "host",
                   },
                 }
-              : { recipient: action.counterparty }),
+              : {
+                  recipient: action.counterparty,
+                  ...(knownFiles.length
+                    ? { requested_files: knownFiles, other_files: otherFiles }
+                    : {}),
+                }),
           },
         },
       });
