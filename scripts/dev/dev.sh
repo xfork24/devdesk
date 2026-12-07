@@ -1,13 +1,21 @@
 #!/usr/bin/env bash
 # Web development entry: every macOS rebuild receives the configured stable identity.
 set -euo pipefail
+repo=$(cd "$(dirname "$0")/../.." && pwd -P)
+source "$repo/scripts/dev/start-devdesk.sh"
+devdesk_read_options "$repo/web/dist/core" "$repo/data" "$@"
 if ! command -v cargo >/dev/null && [ -f "$HOME/.cargo/env" ]; then source "$HOME/.cargo/env"; fi
-cd "$(dirname "$0")/../.."
+cd "$repo"
 if [ -z "${DEVDESK_ENV_FILE:-}" ] && [ -f "$PWD/.env" ]; then
   export DEVDESK_ENV_FILE="$PWD/.env"
 fi
-if [ ! -d web/node_modules ]; then npm --prefix web ci; fi
-npm --prefix web run build:core
+if [[ $devdesk_serving == true ]]; then
+  if [[ $devdesk_web_overridden == false ]]; then
+    if [ ! -d web/node_modules ]; then npm --prefix web ci; fi
+    npm --prefix web run build:core
+  fi
+  devdesk_host_args+=(--prepare-credentials)
+fi
 cargo build --locked -p devdesk-host
 if [ "$(uname -s)" = Darwin ] && [ -z "${DEVDESK_CODESIGN_IDENTITY:-}" ] &&
    [ ! -s "$HOME/Library/Application Support/DevDesk/signing/identity.txt" ]; then
@@ -15,4 +23,4 @@ if [ "$(uname -s)" = Darwin ] && [ -z "${DEVDESK_CODESIGN_IDENTITY:-}" ] &&
   ./scripts/platform/macos/setup-macos-signing.sh --import
 fi
 ./scripts/platform/macos/sign-macos.sh target/debug/devdesk-host
-exec python3 scripts/dev/run-host.py target/debug/devdesk-host "$@" --web-dir web/dist/core --prepare-credentials
+devdesk_start python3 scripts/dev/run-host.py target/debug/devdesk-host

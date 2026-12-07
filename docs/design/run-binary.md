@@ -20,6 +20,10 @@ Host、Web Core 和领域 ZIP 独立发行。运行已打包的制品无需 Pyth
 ./devdesk-host --data /path/to/new-dataset --web-dir /path/to/devdesk-core-web-0.6.0
 ```
 
+也可把仓库中的 `scripts/dev/start-devdesk.sh` 放在已解包的 Host 旁，运行 `./start-devdesk.sh --web-dir ./devdesk-core-web-0.6.0.tar.gz`。脚本在启动时临时解压 Web Core，Host 退出后清理。源码开发入口 `scripts/dev/dev.sh` 也接受相同的 `--web-dir` 参数，指定预构建 Web Core 时跳过前端构建。
+
+在 macOS 上，把 `scripts/dev/start-devdesk.command` 也放在同一目录，便可在 Finder 双击它启动 Host。启动器使用同目录的 `data` 和 `devdesk-core-web-0.6.0.tar.gz`，等工作台就绪后在默认浏览器打开 `http://127.0.0.1:4317`。同一数据目录的 Host 已在该端口运行时，双击会直接打开工作台。
+
 空领域工作台提供管理员讨论、流程与规范、角色与代理、基础组件、历史记录和设置。可从「流程与规范」运行内置基础测试。领域管理支持批量导入 ZIP，激活、卸载和删除分别操作。卸载保留安装包，删除保留项目数据。切换更新所有客户端的活动代次，并检查在途工作流和待核对的仓库操作。同一领域的不同版本共享项目目录和历史，打开同一 GitHub 仓库及主分支会复用已有项目。激活带处理器的包之前，在 Host 的 Docker Engine 准备 `GET /capabilities` 中的 `worker.image`。 [领域开发者上手指南](../onboard/README.md#用本地-host-安装和验证)
 
 打开数据集时，如果原活动领域设置的数据目录找不到，Host 会进入空领域。可以在「领域管理」导入并激活该包，再到领域工作台的「设置 → 数据与运行」指定并验证可用目录。若原项目数据库已移到所选目录，Host 会核对项目 ID 和仓库归属，修复当前 Git 工作树路径，并按原项目 ID 打开。保留原项目数据库的目录继续承担该项目的存储。

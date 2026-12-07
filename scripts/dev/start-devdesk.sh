@@ -1,0 +1,122 @@
+#!/usr/bin/env bash
+# Run a packaged Host with a Web Core directory or release archive.
+set -eo pipefail
+
+devdesk_error() {
+  printf 'DevDesk: %s\n' "$*" >&2
+  exit 1
+}
+
+devdesk_usage() {
+  cat <<'EOF'
+用法：启动脚本 [--web-dir 目录或文件.tar.gz] [--port 端口] [--data 数据目录 | --setup] [Host 参数]
+默认端口为 4317，可通过 --port 指定其他端口。
+其他 Host 参数会原样传递，例如 --authorize-credential github。
+独立运行本脚本时，默认使用脚本旁的 devdesk-host、data 和 devdesk-core-web-0.6.0.tar.gz。
+EOF
+}
+
+devdesk_read_options() {
+  devdesk_web_input=$1
+  local default_data=$2
+  local use_default_data=true
+  local port=4317
+  shift 2
+  devdesk_host_args=()
+  devdesk_web_overridden=false
+  devdesk_serving=true
+  case ${1:-} in
+    capabilities|sandbox-policy)
+      devdesk_serving=false
+      use_default_data=false ;;
+    storage) devdesk_serving=false ;;
+  esac
+
+  while (( $# )); do
+    case $1 in
+      --help|-h) devdesk_usage; exit 0 ;;
+      --web-dir|--data)
+        [[ $# -ge 2 && -n "$2" && "$2" != --* ]] || devdesk_error "$1 需要路径。"
+        if [[ $1 == --web-dir ]]; then
+          devdesk_web_input=$2
+          [[ $devdesk_web_input == /* ]] || devdesk_web_input="$PWD/$devdesk_web_input"
+          devdesk_web_overridden=true
+        else
+          devdesk_host_args+=("$1" "$2")
+          use_default_data=false
+        fi
+        shift 2 ;;
+      --port)
+        [[ $# -ge 2 && -n "$2" && "$2" != --* ]] || devdesk_error "--port 需要端口号。"
+        port=$2
+        shift 2 ;;
+      --setup)
+        use_default_data=false
+        devdesk_host_args+=("$1")
+        shift ;;
+      --authorize-credential|--version|-V)
+        devdesk_serving=false
+        devdesk_host_args+=("$1")
+        shift ;;
+      *)
+        devdesk_host_args+=("$1")
+        shift ;;
+    esac
+  done
+  if [[ $use_default_data == true ]]; then
+    devdesk_host_args+=(--data "$default_data")
+  fi
+  if [[ $devdesk_serving == true ]]; then
+    devdesk_host_args+=(--port "$port")
+  fi
+}
+
+devdesk_web_directory() {
+  [[ -f "$1/index.html" && -d "$1/assets" ]]
+}
+
+devdesk_start() {
+  if [[ $devdesk_serving == false ]]; then
+    exec "$@" "${devdesk_host_args[@]}"
+  fi
+  if [[ -d "$devdesk_web_input" ]]; then
+    devdesk_web_directory "$devdesk_web_input" || devdesk_error "Web Core 目录缺少 index.html 或 assets：$devdesk_web_input"
+    exec "$@" "${devdesk_host_args[@]}" --web-dir "$devdesk_web_input"
+  fi
+  [[ -f "$devdesk_web_input" && $devdesk_web_input == *.tar.gz ]] ||
+    devdesk_error "找不到 Web Core 目录或 .tar.gz 文件：$devdesk_web_input"
+
+  devdesk_web_tmp=$(mktemp -d "${TMPDIR:-/tmp}/devdesk-web.XXXXXXXX")
+  trap 'rm -rf -- "$devdesk_web_tmp"' EXIT
+  tar -xzf "$devdesk_web_input" -C "$devdesk_web_tmp"
+  local candidate web_dir=""
+  for candidate in "$devdesk_web_tmp" "$devdesk_web_tmp"/*; do
+    if devdesk_web_directory "$candidate"; then
+      [[ -z "$web_dir" ]] || devdesk_error "压缩包中包含多个 Web Core 目录。"
+      web_dir=$candidate
+    fi
+  done
+  [[ -n "$web_dir" ]] || devdesk_error "压缩包中找不到包含 index.html 和 assets 的 Web Core。"
+
+  # Keep the extracted files until the Host has finished shutting down.
+  local child status
+  "$@" "${devdesk_host_args[@]}" --web-dir "$web_dir" <&0 &
+  child=$!
+  trap 'kill -s INT "$child" 2>/dev/null || true' INT
+  trap 'kill -s TERM "$child" 2>/dev/null || true' TERM HUP
+  while true; do
+    if wait "$child"; then
+      exit 0
+    else
+      status=$?
+    fi
+    kill -0 "$child" 2>/dev/null || exit "$status"
+  done
+}
+
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+  directory=$(cd "$(dirname "$0")" && pwd -P)
+  devdesk_read_options "$directory/devdesk-core-web-0.6.0.tar.gz" "$directory/data" "$@"
+  [[ -x "$directory/devdesk-host" ]] || devdesk_error "找不到可执行的 $directory/devdesk-host"
+  devdesk_start "$directory/devdesk-host"
+fi
