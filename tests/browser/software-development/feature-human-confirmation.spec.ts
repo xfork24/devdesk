@@ -1034,7 +1034,17 @@ test("Spec 验收后展示待确认产物，人工确认绑定当前执行和输
   const review = page.getByRole("article", {
     name: "步骤 · PRD 验收与人工确认",
   });
-  await review.getByRole("button", { name: /PRD 验收与人工确认/ }).click();
+  const toggle = review.locator(".workflow-step-toggle");
+  const confirm = review.getByRole("button", {
+    name: "确认此版本结果",
+    exact: true,
+  });
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await expect(review.locator(".workflow-step-body")).toHaveCount(0);
+  const reason = review.getByLabel("确认说明");
+  await reason.fill("已核对需求与评审报告");
+  await expect(confirm).toBeEnabled();
+  await toggle.click();
   await expect(review.getByText(/后续步骤将等待你的确认/)).toBeVisible();
   await expect(
     review.getByRole("button", { name: "接纳此版本", exact: true }),
@@ -1049,9 +1059,10 @@ test("Spec 验收后展示待确认产物，人工确认绑定当前执行和输
     path: info.outputPath("prd-human-confirmation.png"),
     fullPage: true,
   });
-  await review
-    .getByRole("button", { name: "确认此版本结果", exact: true })
-    .click();
+  await toggle.click();
+  await expect(reason).toHaveValue("已核对需求与评审报告");
+  await confirm.click();
+  await toggle.click();
   await expect(review.getByText("已人工确认", { exact: true })).toBeVisible();
   await expect(
     review.getByRole("button", { name: "接纳此版本", exact: true }),
@@ -1063,5 +1074,6 @@ test("Spec 验收后展示待确认产物，人工确认绑定当前执行和输
     execution_id: execution.id,
     input_digest: execution.input_digest,
     outputs: execution.outputs,
+    reason: "已核对需求与评审报告",
   });
 });

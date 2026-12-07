@@ -5,6 +5,7 @@
   "name": "Merge Approval Packet",
   "scope": "global",
   "data": {
+    "body": "由平台 `materials.capture` 工具聚合生成的主干合并审批包，汇集 PR 记录、独立代码评审、源分支与合入候选回归回执及产品验收意见，供人工签核主干合并。",
     "format": "json",
     "producer": {
       "kind": "platform",

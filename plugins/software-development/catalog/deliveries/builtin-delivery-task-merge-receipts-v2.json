@@ -8,6 +8,7 @@
     "software-development.spec-platform-evidence:2"
   ],
   "data": {
+    "body": "由 Feature 实施阶段汇总的 Task 子流程合入回执列表（JSON 数组），记录全部子任务完成远端合并与本地同步的客观证据。",
     "format": "json",
     "producer": {
       "kind": "workflow"

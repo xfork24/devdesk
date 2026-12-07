@@ -10,6 +10,30 @@ use crate::{
     *,
 };
 
+fn frozen_manager_turn_timeout_seconds(
+    catalog: &EngineeringState,
+    instance: &ConfiguredWorkflowInstance,
+) -> Option<u64> {
+    instance
+        .plan
+        .work_configuration_ref
+        .as_deref()
+        .and_then(|id| catalog.configuration(id).ok())
+        .and_then(|row| row.data["manager_turn_timeout_minutes"].as_u64())
+        .map(|minutes| minutes * 60)
+}
+
+pub(crate) fn manager_scheduling_budget(
+    catalog: &EngineeringState,
+    instance: &ConfiguredWorkflowInstance,
+) -> AgentSchedulingBudget {
+    let mut budget = instance.plan.document.scheduling.agent.clone();
+    if let Some(seconds) = frozen_manager_turn_timeout_seconds(catalog, instance) {
+        budget.timeout_seconds = seconds;
+    }
+    budget
+}
+
 pub(crate) fn controller_definition(
     catalog: &EngineeringState,
     project: &str,
@@ -139,10 +163,8 @@ pub(crate) fn controller_definition(
     } else {
         None
     };
-    let budget = root
-        .map(|(_, r)| &r.plan.document.scheduling.agent)
-        .or(supplied.as_ref());
-    let policy = profile_control_policy(catalog, &profile, budget)?;
+    let budget = root.map(|(_, instance)| manager_scheduling_budget(catalog, instance));
+    let policy = profile_control_policy(catalog, &profile, budget.as_ref().or(supplied.as_ref()))?;
     policy.validate()?;
     Ok(WorkflowController {
         workspace_only,
@@ -244,6 +266,12 @@ impl Engine {
             )?;
             if controller.root_instance_id.is_none() {
                 controller.root_instance_id = Some(root.id.clone());
+                if let Some(seconds) = frozen_manager_turn_timeout_seconds(&catalog.state, instance)
+                {
+                    controller.policy.timeout_seconds = seconds;
+                    controller.policy.validate()?;
+                    controller.policy_digest = configuration_hash(&controller.policy);
+                }
                 let actual = ResourceSnapshot {
                     resource: ResourceKey::new("governance", &row.id),
                     revision: selected.revision,

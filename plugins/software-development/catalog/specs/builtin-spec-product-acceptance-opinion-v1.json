@@ -6,12 +6,12 @@
   "scope": "global",
   "data": {
     "schema_version": 3,
-    "body": "根据当前 Feature 冻结的验收标准、独立评审和源分支及候选回归回执提出产品意见。准确标出跳过、失败和缺失证据，给出可追溯的材料和人工决策事项。",
+    "body": "# 产品验收与发布意见规范（Product Acceptance Opinion Specification）\n\n基于当前 Feature 冻结的 PRD 验收标准、独立代码评审结论以及源分支与合入候选的回归测试回执，从产品交付视角给出客观、可追溯的发布建议（`ready`、`needs_attention` 或 `hold`）。\n\n- 逐项将验收结论锚定到具体 AC 与真实平台回执；\n- 如实披露跳过、失败、缺失证据及剩余业务风险；\n- 清晰列出需人类拍板的事项，严禁代替授权人员签核发布。",
     "checks": [
       {
         "key": "acceptance-evidence",
-        "name": "验收依据",
-        "instructions": "将产品结论与实际需求和回执逐项关联，披露跳过、失败与剩余风险。"
+        "name": "验收结论与证据追溯",
+        "instructions": "核对产品发布建议与冻结 PRD 验收条目、独立评审及回归回执逐项关联，如实披露跳过、失败、缺失证据及剩余风险。"
       }
     ]
   }

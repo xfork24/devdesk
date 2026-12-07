@@ -9,8 +9,8 @@
     "checks": [
       {
         "key": "check-version-and-operation-provenance",
-        "name": "版本与来源",
-        "instructions": "核对确切版本、原始操作回执、生产者与真实终止事实。",
+        "name": "版本、回执与终态真实性",
+        "instructions": "核对确切代码版本、平台操作回执、产出工具来源与真实终止状态一致，未遗漏或伪造门禁证据。",
         "evidence_required": true
       }
     ],

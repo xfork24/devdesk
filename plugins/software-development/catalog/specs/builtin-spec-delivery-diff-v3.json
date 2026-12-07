@@ -9,18 +9,18 @@
     "checks": [
       {
         "key": "check-diff-content-and-scope",
-        "name": "content",
-        "instructions": "内容与指定 base/head 的 Git 比较完全一致，无静默截断；修改范围符合当前任务。"
+        "name": "差异内容与修改范围",
+        "instructions": "核对 Diff 与指定 base/head 提交的 Git 比较结果完全一致、无静默截断，且修改文件未超出当前任务范围。"
       },
       {
         "key": "check-diff-artifact-provenance",
-        "name": "source",
-        "instructions": "Diff 仅从真实快照或候选工具回执映射产生；评审与交接引用确切 Diff Artifact。"
+        "name": "产物来源与可追溯性",
+        "instructions": "确认 Diff 由平台快照或合并候选工具真实生成，评审与下游交接均直接引用确切 Diff 产物。"
       },
       {
         "key": "check-diff-version-consistency",
-        "name": "consistency",
-        "instructions": "核对本规范要求的对象、版本、依赖和结果一致；指出具体差异和影响。"
+        "name": "版本与范围一致性",
+        "instructions": "核对比较端点版本、工作区归属与变更结果前后一致；发现差异时明确指出影响范围。"
       }
     ],
     "body_file": "delivery-diff.md"

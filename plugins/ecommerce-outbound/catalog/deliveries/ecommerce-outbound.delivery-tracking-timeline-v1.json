@@ -8,6 +8,7 @@
     "ecommerce-outbound.spec-tracking-timeline:1"
   ],
   "data": {
+    "body": "由平台 `ecommerce-outbound.logistics-track` 工具计算的在途跟踪时间线（JSON），汇总完整扫描轨迹、最新状态、超时标识与异常代码列表。",
     "format": "json",
     "content_schema": {
       "type": "object",

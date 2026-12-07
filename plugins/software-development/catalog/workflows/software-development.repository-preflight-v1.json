@@ -10,7 +10,7 @@
       {
         "key": "prepare",
         "name": "Prepare",
-        "description": "准备仓库上下文并识别项目测试入口。"
+        "description": "读取指定提交下的仓库上下文，自动探测项目语言、独立测试运行器与项目回归测试入口。"
       }
     ],
     "inputs": {

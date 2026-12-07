@@ -18,6 +18,90 @@ pub(crate) fn segment_driver_matches(driver: Option<&Value>, grant: &Value) -> b
     }
 }
 impl Engine {
+    /// Advisory work list for the current manager, across the whole live workflow tree.
+    /// Every dispatch still goes through the original authority and readiness checks.
+    pub(crate) fn manager_pending_dispatch(
+        &self,
+        root_id: &str,
+        controller_id: &str,
+        controller: &WorkflowController,
+    ) -> Result<Vec<Value>> {
+        if !controller.policy.allowed_operations.contains("dispatch")
+            || controller.policy.human_operations.contains("dispatch")
+        {
+            return Ok(vec![]);
+        }
+        let driver = one(self.store.as_ref(), "workflow_driver_root", root_id)?;
+        let Some(driver) = driver.value.filter(|row| {
+            row["data"]["mode"] == "agent" && row["data"]["controller_id"] == controller_id
+        }) else {
+            return Ok(vec![]);
+        };
+        let mut pending = vec![];
+        let mut after = String::new();
+        loop {
+            let page = self.native_workflow_members(root_id, &after)?;
+            let Some(last) = page.last() else { break };
+            after.clone_from(last);
+            for id in page {
+                let member = WorkflowHeaderFacts::read(self, &id)?;
+                let workflow = &member.instance;
+                if workflow.paused
+                    || workflow.cancel_requested
+                    || matches!(
+                        workflow.status,
+                        StepExecutionStatus::Completed | StepExecutionStatus::Cancelled
+                    )
+                    || !workflow
+                        .steps
+                        .iter()
+                        .any(|step| step.status == StepExecutionStatus::Queued)
+                {
+                    continue;
+                }
+                let covered = one(
+                    self.store.as_ref(),
+                    "workflow_delegated_nodes",
+                    &json!([
+                        id,
+                        driver["id"],
+                        workflow.active_plan_revision_id,
+                        controller_id,
+                        controller.epoch,
+                        driver["data"]["epoch"]
+                    ])
+                    .to_string(),
+                )?;
+                let covered: std::collections::BTreeSet<Id> = serde_json::from_value(
+                    covered
+                        .value
+                        .ok_or_else(|| err("storage", "流程委托范围缺失"))?,
+                )
+                .map_err(|error| err("storage", error.to_string()))?;
+                let mut steps = vec![];
+                for step in workflow.steps.iter().filter(|step| {
+                    step.status == StepExecutionStatus::Queued && !covered.contains(&step.node_id)
+                }) {
+                    let resources = member.step(self, &step.id)?;
+                    if self.native_step_readiness(&member, &resources)?["dispatchable"] == true {
+                        steps.push(json!({"execution_id":step.id,"step":step.step,"step_revision":resources.step.revision}));
+                        if steps.len() == 32 {
+                            break;
+                        }
+                    }
+                }
+                if !steps.is_empty() {
+                    pending.push(json!({"instance_id":id,"expected_revision":member.record.revision,
+                        "plan_revision_id":workflow.active_plan_revision_id,"control_version":workflow.control_version,"steps":steps}));
+                    if pending.len() == 16 {
+                        return Ok(pending);
+                    }
+                }
+            }
+        }
+        Ok(pending)
+    }
+
     fn segment_test_rework_witnesses(
         &self,
         root: &WorkflowHeaderFacts,
@@ -421,6 +505,22 @@ impl Engine {
                 "workflow_driver_root",
                 &root.instance.root_instance_id,
             )?;
+            let actor = &segment.data["actor"];
+            let authority = if actor["kind"] == "controller" {
+                Some(one(
+                    self.store.as_ref(),
+                    "controller_authority",
+                    &text(actor, "controller_id")?,
+                )?)
+            } else {
+                None
+            };
+            let manager_revoked = authority.as_ref().is_some_and(|authority| {
+                !authority.value.as_ref().is_some_and(|current| {
+                    current["data"]["status"] == "active"
+                        && current["data"]["epoch"] == actor["epoch"]
+                })
+            });
             let revoked = root.instance.cancel_requested
                 || root.instance.active_plan_revision_id != segment.data["plan_revision_id"]
                 || !segment_driver_matches(driver.value.as_ref(), &segment.data);
@@ -430,6 +530,8 @@ impl Engine {
             require(ids.len() <= 32, "原委托超过预算")?;
             let mut status = if revoked {
                 Some(("stopped", "计划或驱动授权变化".to_owned()))
+            } else if manager_revoked {
+                Some(("stopped", "blocked: 原委托决定者已撤权".into()))
             } else if segment.data["operations"].as_u64().unwrap_or(u64::MAX) >= 64 {
                 Some(("stopped", "委托预算已耗尽".into()))
             } else {
@@ -539,6 +641,7 @@ impl Engine {
                                 ) => {}
                             Err(error) => {
                                 status = Some(("stopped", error.to_string()));
+                                blocked_execution_id = Some(e.id.clone());
                             }
                         }
                         break;
@@ -586,11 +689,12 @@ impl Engine {
                 let result = self.store.commit_changes(&PreparedChangeSet {
                     command_id: format!("segment-status:{}:{}", segment.id, selected.revision),
                     fingerprint: configuration_hash(&next.data),
-                    read_set: ReadSet::new(vec![
-                        version(&selected),
-                        version(&root.header),
-                        version(&driver),
-                    ])?,
+                    read_set: ReadSet::new(
+                        [version(&selected), version(&root.header), version(&driver)]
+                            .into_iter()
+                            .chain(authority.as_ref().map(version))
+                            .collect(),
+                    )?,
                     changes: vec![ResourceChange {
                         resource: selected.resource,
                         value: self.store.encode_runtime_record(&next)?,

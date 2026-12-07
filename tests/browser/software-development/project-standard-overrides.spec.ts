@@ -14,6 +14,43 @@ async function rpc(page: Page, method: string, params: any = {}) {
   return result.result;
 }
 
+test("主管单轮协调超时位于编排 Agent 右侧并随项目配置保存", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const project = await rpc(page, "project.create", {
+    command_id: crypto.randomUUID(),
+    payload: { title: "主管协调超时", repository: "fixture/manager-timeout" },
+  });
+  await page.goto(
+    `/?tab=projects&project_id=${encodeURIComponent(project.id)}`,
+  );
+  const panel = page.getByRole("region", { name: "项目配置" });
+  const timeout = panel.getByRole("spinbutton", {
+    name: "主管单轮协调超时（分钟）",
+  });
+  const agent = panel.getByLabel("编排 Agent", { exact: true });
+  await expect(timeout).toHaveValue("30");
+  const agentBox = (await agent.boundingBox())!;
+  const timeoutBox = (await timeout.boundingBox())!;
+  expect(timeoutBox.y).toBeCloseTo(agentBox.y, 0);
+  expect(timeoutBox.x).toBeGreaterThan(agentBox.x + agentBox.width);
+
+  await timeout.fill("45");
+  const save = panel.getByRole("button", { name: "保存项目配置", exact: true });
+  await save.click();
+  await expect(save.locator("..").getByRole("status")).toHaveText(
+    "项目配置已保存。",
+  );
+  const saved = await rpc(page, "query.project_configuration", {
+    project_id: project.id,
+  });
+  expect(saved.configuration.data.manager_turn_timeout_minutes).toBe(45);
+  await page.evaluate(() => localStorage.clear());
+  await page.reload();
+  await expect(timeout).toHaveValue("45");
+});
+
 test("Standard 决定入口，项目覆盖保存来源与差异并在重载后恢复", async ({
   page,
 }, info) => {

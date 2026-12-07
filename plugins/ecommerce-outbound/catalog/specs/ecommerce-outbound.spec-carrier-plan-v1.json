@@ -6,12 +6,12 @@
   "scope": "global",
   "data": {
     "schema_version": 3,
-    "body": "# 承运方案规范\n\n所选承运商覆盖目的地省份，服务等级满足包裹总重。",
+    "body": "# 承运方案规范\n\n## 适用范围\n规范平台 `logistics-select-carrier` 工具基于发货单与承运商主数据匹配选定的承运商及服务等级方案。\n\n## 内容要求\n- **网络与载重合规**：所选承运商处于启用状态、覆盖目的地省份，且承运商及所选服务等级的重量上限均不低于发货单总重。\n- **时效预测明确**：输出明确的预估运输时效（`estimated_transit_hours`）与预计送达截止时间（`estimated_delivery_by`）。",
     "checks": [
       {
         "key": "fact-completeness",
-        "name": "事实完整性",
-        "instructions": "所选承运商覆盖目的地省份，服务等级满足包裹总重。",
+        "name": "承运覆盖与载重合规性",
+        "instructions": "核对所选承运商已启用、覆盖目的地省份，所选服务等级满足包裹总重上限，并给出有效预估送达时限。",
         "evidence_required": true
       }
     ]

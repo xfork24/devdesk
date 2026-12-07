@@ -8,6 +8,7 @@
     "ecommerce-outbound.spec-qc-report:2"
   ],
   "data": {
+    "body": "由出库质检员产出的 Markdown 独立质检报告，交叉核对销售订单、分配计划、实拣记录与装箱单并给出「结论：通过」或「结论：不通过」。",
     "format": "markdown",
     "producer": {
       "kind": "agent"

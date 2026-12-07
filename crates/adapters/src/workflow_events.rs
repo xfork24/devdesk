@@ -500,7 +500,7 @@ pub(super) fn append(
             && old.is_none_or(|r| r["data"]["status"] != next["data"]["status"])
         {
             Some(
-                json!({"kind":"segment.changed","segment_id":next["id"],"status":next["data"]["status"],"reason":next["data"]["reason"],"plan_revision_id":next["data"]["plan_revision_id"],"operations":next["data"]["operations"],"max_operations":next["data"]["max_operations"]}),
+                json!({"kind":"segment.changed","segment_id":next["id"],"status":next["data"]["status"],"reason":next["data"]["reason"],"blocked_execution_id":next["data"]["blocked_execution_id"],"plan_revision_id":next["data"]["plan_revision_id"],"operations":next["data"]["operations"],"max_operations":next["data"]["max_operations"]}),
             )
         } else if kind == "workflow_change"
             && old.is_none_or(|r| r["data"]["status"] != next["data"]["status"])

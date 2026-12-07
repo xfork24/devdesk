@@ -8,6 +8,7 @@
     "ecommerce-outbound.spec-allocation-plan:1"
   ],
   "data": {
+    "body": "由平台 `ecommerce-outbound.warehouse-allocate` 工具生成的库存分配计划（JSON），记录各商品行的分配仓库、库位与数量，并显式披露缺货清单。",
     "format": "json",
     "content_schema": {
       "type": "object",

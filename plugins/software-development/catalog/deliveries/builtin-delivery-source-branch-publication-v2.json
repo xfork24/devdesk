@@ -5,6 +5,7 @@
   "name": "Source Branch Publication Receipt",
   "scope": "global",
   "data": {
+    "body": "由平台 `git.source.publish` 工具生成的源分支提交与推送回执，记录已发布到远端的确切分支名与提交 SHA。",
     "format": "json",
     "producer": {
       "kind": "platform",

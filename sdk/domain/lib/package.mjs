@@ -68,7 +68,8 @@ export function collectFiles(directory, assets = [], exclude = []) {
 }
 
 // The configuration sources as the kernel reads them: one file per source revision with
-// the bodies inlined, a bundle manifest, the defaults and the usage index.
+// the bodies inlined, preserving catalog/ subdirectories under configurations/, plus a
+// bundle manifest, the defaults and the usage index.
 export function readCatalog(directory, types) {
   const root = path.join(directory, "catalog");
   const manifest = readJson(path.join(root, "manifest.json"));
@@ -81,6 +82,13 @@ export function readCatalog(directory, types) {
     if (!types.includes(type))
       throw new Failure(`catalog/manifest.json 列出了未知的源类型 ${type}`);
     for (const relative of listed) {
+      const normalized = posix(relative);
+      const subdir = path.posix.dirname(normalized);
+      if (
+        path.posix.isAbsolute(normalized) ||
+        normalized.split("/").includes("..")
+      )
+        throw new Failure(`catalog/${relative} 路径不能越界`);
       const file = path.join(root, relative);
       owned.add(relative);
       const source = readJson(file);
@@ -102,8 +110,12 @@ export function readCatalog(directory, types) {
       if (!identities.add(revision))
         throw new Failure(`catalog 里有两份 ${revision}`);
       sources.push(source);
-      byType[type].push(`${source.identity}-v${source.revision}.json`);
-      files.set(`configurations/${source.identity}-v${source.revision}.json`, json(source));
+      const packaged =
+        subdir === "."
+          ? `${source.identity}-v${source.revision}.json`
+          : `${subdir}/${source.identity}-v${source.revision}.json`;
+      byType[type].push(packaged);
+      files.set(`configurations/${packaged}`, json(source));
     }
   }
   if (manifest.usage_index) owned.add(manifest.usage_index);

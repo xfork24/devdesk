@@ -8,6 +8,7 @@
     "ecommerce-outbound.spec-dispatch-record:1"
   ],
   "data": {
+    "body": "由平台 `ecommerce-outbound.logistics-dispatch` 工具生成的发运运单回执（JSON），包含唯一运单号、发运时间、包裹件数及脱敏后的收件人信息。",
     "format": "json",
     "content_schema": {
       "type": "object",

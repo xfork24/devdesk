@@ -8,6 +8,7 @@
     "software-development.spec-delivery-diff:3"
   ],
   "data": {
+    "body": "由平台 `workspace.checkpoint` 工具生成的完整 Git 补丁差异，精确记录基准版本与目标版本之间的全部文件变动，供 Task 及 Feature 代码评审引用。",
     "format": "diff",
     "content_schema": {
       "type": "string"

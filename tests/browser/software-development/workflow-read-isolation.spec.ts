@@ -3779,7 +3779,11 @@ test("workflow approval keeps its original draft versions and command identity a
   await expect(
     runtime.getByRole("heading", { name: "流程状态 5" }),
   ).toBeVisible();
-  await runtime.locator(".workflow-step-toggle").click();
+  await expect(runtime.locator(".workflow-step-toggle")).toHaveAttribute(
+    "aria-expanded",
+    "false",
+  );
+  await expect(runtime.locator(".workflow-step-body")).toHaveCount(0);
   const reason = runtime.getByLabel("手动批准理由（必填）");
   await reason.fill("基于最初产物的决定");
   revision = 9;
@@ -3884,7 +3888,8 @@ test("a passing Red baseline shows manager recovery without approval controls", 
   });
   await expect(rework).toBeVisible();
   await expect(rework).toBeDisabled();
-  await expect(rework).toHaveAccessibleDescription("展开步骤后核对返工条件。");
+  await expect(rework).toHaveAccessibleDescription("该步骤仍在恢复流程中。");
+  await expect(step.getByRole("group", { name: "步骤审批" })).toHaveCount(0);
   await step.getByRole("button", { name: /T02 执行真实 Red/ }).click();
   await expect(step.getByText("待团队主管恢复")).toBeVisible();
   await expect(step.getByText(/独立测试在基线上全部通过/)).toBeVisible();

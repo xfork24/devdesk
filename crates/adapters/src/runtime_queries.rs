@@ -44,6 +44,27 @@ pub(super) const CONTROLLER_RECOVERABLE_BUDGET: &str = "(
  AND json_extract(c.data,'$.reason')='编排唤醒预算已耗尽，请恢复或补充指令'
 )";
 
+pub(super) const CONTROLLER_TIMEOUT_RECOVERY_READY: &str = "(
+ json_extract(c.data,'$.status')='failed'
+ AND json_extract(c.data,'$.run_state')='timeout_recovery'
+ AND coalesce(json_extract(c.data,'$.timeout_restarts'),0)=0
+ AND coalesce(json_extract(c.data,'$.workspace_only'),0)=0
+ AND EXISTS(SELECT 1 FROM governance_records root
+   JOIN governance_records driver ON driver.type='workflow_driver' AND driver.definition_id=root.id
+   WHERE root.id=json_extract(c.data,'$.root_instance_id') AND root.type='workflow_instance'
+     AND json_extract(root.data,'$.status') NOT IN ('completed','cancelled')
+     AND coalesce(json_extract(root.data,'$.paused'),0)=0
+     AND coalesce(json_extract(root.data,'$.cancel_requested'),0)=0
+     AND json_extract(driver.data,'$.mode')='agent'
+     AND json_extract(driver.data,'$.controller_id')=c.id)
+ AND (SELECT t.status FROM turns t WHERE t.session_id=json_extract(c.data,'$.session_id')
+   ORDER BY t.rowid DESC LIMIT 1)='cancelled'
+ AND NOT EXISTS(SELECT 1 FROM turns t WHERE t.session_id=json_extract(c.data,'$.session_id')
+   AND t.status NOT IN ('completed','failed','cancelled'))
+ AND NOT EXISTS(SELECT 1 FROM executions e WHERE e.session_id=json_extract(c.data,'$.session_id')
+   AND e.writer_revoked=0)
+)";
+
 // A technical suspension keeps the original manager epoch. Human takeover or
 // replacement changes it, so their revoked delegations cannot match this read.
 pub(super) const SEGMENT_RECOVERABLE: &str = "(
@@ -216,7 +237,7 @@ pub(super) const WORKFLOW_READY: &str = "(
 ))";
 
 pub(super) fn controllers(conn: &Connection) -> Result<bool> {
-    conn.query_row(&format!("SELECT EXISTS(SELECT 1 FROM governance_records c WHERE c.type='workflow_controller' AND ((json_extract(c.data,'$.status')='active' AND {}) OR {CONTROLLER_RECOVERABLE_BUDGET}))", controller_ready()), [], |r|r.get(0)).map_err(storage)
+    conn.query_row(&format!("SELECT EXISTS(SELECT 1 FROM governance_records c WHERE c.type='workflow_controller' AND ((json_extract(c.data,'$.status')='active' AND {}) OR {CONTROLLER_RECOVERABLE_BUDGET} OR {CONTROLLER_TIMEOUT_RECOVERY_READY}))", controller_ready()), [], |r|r.get(0)).map_err(storage)
 }
 
 pub(super) fn controller_ready() -> String {

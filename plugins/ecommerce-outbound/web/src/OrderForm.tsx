@@ -6,6 +6,7 @@ import {
   ActionSelect,
   useDomain,
 } from "@devdesk/web-sdk";
+import { beijingTime } from "./beijing-time";
 import { ENTITY_TYPES, errorMessage } from "./types";
 
 export function OrderForm({
@@ -79,7 +80,7 @@ export function OrderForm({
           shipping_fee: shipping,
           total_amount: total,
           payment_status: "paid",
-          created_at: new Date().toISOString(),
+          created_at: beijingTime(),
         },
       });
       onCreated(entityId, orderNumber.trim());

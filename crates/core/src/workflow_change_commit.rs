@@ -885,10 +885,14 @@ impl Engine {
                 let row = restored(self, &selected)?;
                 let mut controller: WorkflowController = row.decode()?;
                 if controller.root_instance_id.as_deref() == Some(root.record.id.as_str()) {
+                    let budget = crate::controller_definitions::manager_scheduling_budget(
+                        &candidate.state,
+                        &next,
+                    );
                     controller.policy = profile_control_policy(
                         &candidate.state,
                         &controller.harness_permission_ref,
-                        Some(&next.plan.document.scheduling.agent),
+                        Some(&budget),
                     )?;
                     controller.policy_digest = configuration_hash(&controller.policy);
                     let actual = ResourceSnapshot {

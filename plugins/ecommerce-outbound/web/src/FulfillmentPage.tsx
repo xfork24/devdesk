@@ -7,6 +7,7 @@ import {
   displayText,
   useDomain,
 } from "@devdesk/web-sdk";
+import { displayBeijingTime } from "./beijing-time";
 import { FulfillmentDetail } from "./FulfillmentWorkbench";
 import { OrderForm } from "./OrderForm";
 import { OutboundShell } from "./OutboundShell";
@@ -253,7 +254,9 @@ function OrderWorkflows({
                 <p>
                   运单 {displayText(receipt.data.waybill_no)} · 签收人{" "}
                   {displayText(receipt.data.signed_by)} ·{" "}
-                  {displayText(receipt.data.signed_at)}
+                  {displayBeijingTime(receipt.data.signed_at) ||
+                    displayText(receipt.data.signed_at)}{" "}
+                  （北京时间）
                 </p>
               </details>
             </li>

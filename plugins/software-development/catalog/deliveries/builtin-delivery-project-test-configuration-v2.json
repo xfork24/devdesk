@@ -5,6 +5,7 @@
   "name": "Project Test Configuration",
   "scope": "global",
   "data": {
+    "body": "随项目工作流冻结的测试配置（JSON），声明项目语言、隔离独立测试运行器（`node_test` 或 `python_unittest`）及项目回归测试入口配置。",
     "format": "json",
     "producer": {
       "kind": "agent"

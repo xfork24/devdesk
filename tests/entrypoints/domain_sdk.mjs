@@ -216,3 +216,107 @@ test("check requires every selector of a package's styles to carry its declared 
     rmSync(directory, { recursive: true, force: true });
   }
 });
+
+test("build preserves catalog subdirectory layout under configurations/", async () => {
+  const directory = mkdtempSync(path.join(os.tmpdir(), "devdesk-sdk-test-"));
+  try {
+    const pack = path.join(directory, "nested-shop");
+    await cli(["init", "nested-shop", pack]);
+    mkdirSync(path.join(pack, "catalog", "roles"), { recursive: true });
+    mkdirSync(path.join(pack, "catalog", "permissions", "profiles"), {
+      recursive: true,
+    });
+    writeFileSync(
+      path.join(pack, "catalog", "roles", "reviewer.md"),
+      "# 审核员\n\n负责订单复核。\n",
+    );
+    writeFileSync(
+      path.join(pack, "catalog", "roles", "builtin-role-reviewer-v1.json"),
+      `${JSON.stringify(
+        {
+          type: "role",
+          identity: "nested-shop.role-reviewer",
+          revision: 1,
+          name: "Reviewer",
+          scope: "global",
+          data: { instructions_file: "reviewer.md" },
+        },
+        null,
+        2,
+      )}\n`,
+    );
+    writeFileSync(
+      path.join(
+        pack,
+        "catalog",
+        "permissions",
+        "profiles",
+        "nested-shop.permission-read-v1.json",
+      ),
+      `${JSON.stringify(
+        {
+          type: "permission_profile",
+          identity: "nested-shop.permission-read",
+          revision: 1,
+          name: "Read Only",
+          scope: "global",
+          data: {
+            schema_version: 1,
+            layer: "harness",
+            rules: [],
+          },
+        },
+        null,
+        2,
+      )}\n`,
+    );
+    writeFileSync(
+      path.join(pack, "catalog", "defaults.json"),
+      "{}\n",
+    );
+    writeFileSync(
+      path.join(pack, "catalog", "manifest.json"),
+      `${JSON.stringify(
+        {
+          schema_version: 1,
+          bundle_version: "nested-shop-1",
+          types: {
+            role: ["roles/builtin-role-reviewer-v1.json"],
+            permission_profile: [
+              "permissions/profiles/nested-shop.permission-read-v1.json",
+            ],
+          },
+          defaults: "defaults.json",
+        },
+        null,
+        2,
+      )}\n`,
+    );
+    const out = path.join(directory, "nested-shop.zip");
+    await cli(["build", pack, "--sdk", sdk, "--out", out]);
+    const { unzip } = await import("../../sdk/domain/lib/zip.mjs");
+    const files = unzip(readFileSync(out));
+    const bundle = JSON.parse(files["configurations/manifest.json"].toString("utf8"));
+    assert.deepEqual(bundle.types.role, [
+      "roles/nested-shop.role-reviewer-v1.json",
+    ]);
+    assert.deepEqual(bundle.types.permission_profile, [
+      "permissions/profiles/nested-shop.permission-read-v1.json",
+    ]);
+    assert.ok(
+      "configurations/roles/nested-shop.role-reviewer-v1.json" in files,
+    );
+    assert.ok(
+      "configurations/permissions/profiles/nested-shop.permission-read-v1.json" in
+        files,
+    );
+    const role = JSON.parse(
+      files["configurations/roles/nested-shop.role-reviewer-v1.json"].toString(
+        "utf8",
+      ),
+    );
+    assert.match(role.data.instructions, /负责订单复核/);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});

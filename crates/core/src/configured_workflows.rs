@@ -289,6 +289,18 @@ impl Engine {
                 {
                     return Err(err("revision_conflict", "项目配置已更新，请刷新后保存"));
                 }
+                let manager_turn_timeout_minutes = match p.get("manager_turn_timeout_minutes") {
+                    Some(value) => value
+                        .as_u64()
+                        .filter(|minutes| (1..=60).contains(minutes))
+                        .ok_or_else(|| {
+                            err("invalid_params", "主管单轮协调超时须为 1 到 60 分钟的整数")
+                        })?,
+                    None => old
+                        .as_ref()
+                        .and_then(|row| row.data["manager_turn_timeout_minutes"].as_u64())
+                        .unwrap_or(crate::workflow_driver::DEFAULT_MANAGER_TURN_TIMEOUT_MINUTES),
+                };
                 let legacy_role = p.get("orchestrator_role_ref").map_or_else(
                     || {
                         old.as_ref()
@@ -406,7 +418,7 @@ impl Engine {
                     project.title,
                     old.as_ref().map_or(1, |r| r.version + 1),
                     old.as_ref().map(|r| r.id.clone()),
-                    json!({"test_configuration":test_configuration,"orchestration":orchestration,"schema_version":4,"workflow_ref":workflow.id,"role_agent_bindings":bindings,"standard_ref":standard_ref,
+                    json!({"test_configuration":test_configuration,"orchestration":orchestration,"manager_turn_timeout_minutes":manager_turn_timeout_minutes,"schema_version":4,"workflow_ref":workflow.id,"role_agent_bindings":bindings,"standard_ref":standard_ref,
                     "base_workflow_ref":project_standard.as_ref().map(|standard| &standard.base_entry),
                     "standard_provenance":project_standard.as_ref().map(|standard|json!({
                         "base_standard_ref":standard.standard.id,"overrides":standard.provenance["overrides"],
@@ -665,13 +677,14 @@ impl Engine {
                     matches!(step.executor, StepExecutor::Agent { .. }),
                     "此步骤不调用 Agent",
                 )?;
+                let mut step = step.clone();
                 let mut selected_agent = None;
                 if let Some(agent) = params["preview_agent_ref"].as_str() {
                     let agent = reference(&state, agent, "agent", &scope)?;
                     let composition = state.resolve_agent(&agent.id)?;
                     let role = crate::configuration::role_record(
                         &state,
-                        plan.document.role(step).unwrap(),
+                        plan.document.role(&step).unwrap(),
                     )?;
                     require(
                         crate::configuration::role_record(
@@ -696,9 +709,36 @@ impl Engine {
                             plan.definitions.insert(id.clone(), definition.clone());
                         }
                     }
+                    if bindings.is_none() {
+                        let selection = step_permission_selection(&state, &step)?;
+                        let permission_lock =
+                            resolve_permission_lock(&state, &composition.harness_ref, &selection)?;
+                        let mut integration_lock = crate::integrations::freeze_integrations(
+                            &state,
+                            &composition,
+                            scope.project_id(),
+                        )?;
+                        if let Some(reader) = workflow_outputs_read_tool(&state, &scope)
+                            && permission_lock_allows_tool(&permission_lock, reader)
+                            && !integration_lock
+                                .platform_tools
+                                .iter()
+                                .any(|t| t.data["qualified_name"] == "workflow.outputs.read")
+                        {
+                            integration_lock.platform_tools.push(reader.clone());
+                            plan.definitions.insert(reader.id.clone(), reader.clone());
+                        }
+                        let (write, read) = profile_pair_workspace_access(
+                            &permission_lock.harness.profile,
+                            &permission_lock.sandbox.profile,
+                        );
+                        step.access.writable_paths = write;
+                        step.access.read_only_paths = read;
+                        step.access.tool_refs =
+                            effective_step_tool_refs(&permission_lock, Some(&integration_lock));
+                    }
                     selected_agent = Some(agent.id.clone());
                 }
-                let step = step.clone();
                 let execution = StepExecution {
                     time_budget: None,
                     plan_revision_id: String::new(),

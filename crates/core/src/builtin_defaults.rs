@@ -31,6 +31,8 @@ impl Engine {
         if let Some(workflow) = defaults["workflow_ref"].as_str() {
             crate::governance::reference(&s, workflow, "workflow", &scope)?;
         }
+        defaults["manager_turn_timeout_minutes"] =
+            json!(crate::workflow_driver::DEFAULT_MANAGER_TURN_TIMEOUT_MINUTES);
         if full {
             defaults["records"] = json!(
                 crate::templates::pinned_template_records(&s, Some(&defaults))

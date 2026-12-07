@@ -182,6 +182,7 @@ test("order.validate and order.accept cover valid, correctable, and rejected pat
   assert.equal(stillBad.error.code, "corrected_order_invalid");
 
   // Accept succeeds when corrected order resolves all issues
+  const acceptanceStarted = Date.now();
   const accepted = invoke(
     "ecommerce-outbound.order.accept",
     {
@@ -194,6 +195,13 @@ test("order.validate and order.accept cover valid, correctable, and rejected pat
   assert.equal(accepted.result.sales_order_no, "SO-ORD-1001");
   assert.equal(accepted.result.items[0].reserved_qty, 2);
   assert.equal(accepted.result.items[0].fragile, true);
+  assert.match(accepted.result.accepted_at, /\+08:00$/);
+  const acceptedAt = Date.parse(accepted.result.accepted_at);
+  assert.ok(acceptedAt >= acceptanceStarted && acceptedAt <= Date.now());
+  assert.equal(
+    Date.parse(accepted.result.promised_ship_by),
+    Date.parse(broken.created_at) + 24 * 60 * 60 * 1000,
+  );
 });
 
 test("order.authorize enforces check, approval, confirmation, and completion facts", () => {
@@ -296,6 +304,7 @@ test("warehouse.allocate, pick, pack, handover, and authorize cover happy & erro
   assert.equal(shipment.ok, true);
   assert.equal(shipment.result.shipment_no, "SH-ORD-1001");
   const handoverAt = Date.parse(shipment.result.handover_at);
+  assert.match(shipment.result.handover_at, /\+08:00$/);
   assert.ok(handoverAt >= handoverStarted && handoverAt <= Date.now());
   assert.ok(Date.parse(shipment.result.handover_deadline) <= Date.parse(so.promised_ship_by));
 
@@ -366,19 +375,25 @@ test("logistics.select-carrier, dispatch, track, deliver, and authorize cover ha
   });
   assert.equal(dispatched.ok, true);
   const dispatchedAt = Date.parse(dispatched.result.dispatched_at);
+  assert.match(dispatched.result.dispatched_at, /\+08:00$/);
   assert.ok(dispatchedAt >= dispatchStarted && dispatchedAt <= Date.now());
   assert.equal(dispatched.result.waybill_no, "WB-SF-SH-ORD-1001");
   assert.equal(dispatched.result.masked_recipient.phone, "138****8000");
 
-  const pickedUpAt = new Date(dispatchedAt + 60 * 60 * 1000).toISOString();
-  const latestScanAt = new Date(dispatchedAt + 20 * 60 * 60 * 1000).toISOString();
+  const pickedUpAt = "2026-12-07T10:46:00Z";
+  const latestScanAt = "2026-12-07T18:48:10+08:00";
+  const historicalDispatch = {
+    ...dispatched.result,
+    dispatched_at: "2026-12-07T18:45:58.187+08:00",
+    promised_delivery_by: "2026-12-08T18:45:58.187+08:00",
+  };
 
   const badDispatch = invoke("ecommerce-outbound.logistics.dispatch", { shipment, carrier_plan: {} });
   assert.equal(badDispatch.ok, false);
   assert.equal(badDispatch.error.code, "carrier_plan_missing");
 
   const tracked = invoke("ecommerce-outbound.logistics.track", {
-    dispatch_record: dispatched.result,
+    dispatch_record: historicalDispatch,
     scan_events: {
       events: [
         { timestamp: pickedUpAt, location: "杭州集散中心", status: "picked_up" },
@@ -409,6 +424,7 @@ test("logistics.select-carrier, dispatch, track, deliver, and authorize cover ha
   assert.equal(receipt.ok, true);
   assert.equal(receipt.result.receipt_no, "DR-SH-ORD-1001");
   assert.equal(receipt.result.status, "signed");
+  assert.equal(receipt.result.signed_at, latestScanAt);
 
   const badDeliver = invoke("ecommerce-outbound.logistics.deliver", {
     shipment,

@@ -274,15 +274,22 @@ fn check_conflict_checkpoint(rebase: bool) {
 }
 
 #[test]
-fn checkpoint_creates_missing_commonjs_exports_without_replacing_existing_interfaces() {
-    let (_directory, adapter, context, base) = snapshot_worktree_fixture();
+fn checkpoint_creates_node_exports_in_the_frozen_package_scope_without_replacing_existing_files() {
+    let (_directory, adapter, context, _) = snapshot_worktree_fixture();
     let path = Path::new(&context.source.worktree);
+    fs::create_dir(path.join("esm")).unwrap();
+    fs::write(path.join("esm/package.json"), r#"{"type":"module"}"#).unwrap();
+    git(path, &["add", "--", "esm/package.json"]);
+    git(path, &["commit", "-m", "declare nested Node package"]);
+    let base = git(path, &["rev-parse", "HEAD"]);
     let existing = "exports.configured = () => 'existing';\n";
     fs::write(path.join("existing.cjs"), existing).unwrap();
     let interfaces = [
         ("server.cjs", "createScreenshotServer"),
         ("backend/capture.cjs", "captureRegion"),
         ("existing.cjs", "configured"),
+        ("public/snake.js", "createGame"),
+        ("esm/widget.js", "render"),
     ]
     .into_iter()
     .map(|(path, name)| TestInterface {
@@ -324,9 +331,13 @@ fn checkpoint_creates_missing_commonjs_exports_without_replacing_existing_interf
             r#"const assert = require('node:assert/strict');
 const { createScreenshotServer } = require('./server.cjs');
 const { captureRegion } = require('./backend/capture.cjs');
+const { createGame } = require('./public/snake.js');
 (async () => {
     assert.equal(await createScreenshotServer(), undefined);
     await assert.rejects(assert.rejects(captureRegion()), { code: 'ERR_ASSERTION' });
+    assert.equal(await createGame(), undefined);
+    const { render } = await import('./esm/widget.js');
+    assert.equal(render(), undefined);
 })().catch(error => { console.error(error); process.exitCode = 1; });"#,
         ])
         .output()
@@ -342,6 +353,40 @@ const { captureRegion } = require('./backend/capture.cjs');
         panic!("expected the same checkpoint snapshot");
     };
     assert_eq!(replay, revision);
+}
+
+#[test]
+fn a_checkpoint_with_an_invalid_interface_leaves_no_partial_fixture() {
+    let (_directory, adapter, context, base) = snapshot_worktree_fixture();
+    let path = Path::new(&context.source.worktree);
+    let interfaces = ["public/snake.js", "public/index.html"]
+        .into_iter()
+        .map(|path| TestInterface {
+            path: path.into(),
+            runner: TestRunner::NodeTest,
+            exports: vec!["createGame".into()],
+        })
+        .collect();
+    let operation = RepositoryOperation {
+        id: id(),
+        project_id: context.project.clone(),
+        action: RepositoryAction::Checkpoint {
+            context: context.clone(),
+            expected: base.clone(),
+            allowed_paths: vec![".".into()],
+            protected_paths: vec![],
+            interfaces,
+            conflict_resolution: None,
+        },
+        status: RepositoryOperationStatus::Dispatched,
+        receipt: None,
+        reason: String::new(),
+        revision: 1,
+    };
+    let error = adapter.repository_operation(&operation).unwrap_err();
+    assert!(error.message.contains("public/index.html"), "{error}");
+    assert_eq!(git(path, &["rev-parse", "HEAD"]), base);
+    assert!(git(path, &["status", "--porcelain", "--untracked-files=all"]).is_empty());
 }
 
 #[test]

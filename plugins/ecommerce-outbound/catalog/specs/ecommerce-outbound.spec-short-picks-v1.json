@@ -6,12 +6,12 @@
   "scope": "global",
   "data": {
     "schema_version": 3,
-    "body": "# 短拣补充记录规范\n\n记录人工补充的短拣数量，无短拣时 items 为空数组。",
+    "body": "# 短拣补充记录规范\n\n## 适用范围\n规范库房现场发生实际库存不足以完成计划拣货时，经人工反馈录入的结构化短拣明细。\n\n## 内容要求\n- **短拣事实准确**：每条短拣记录须明确对应 SKU、库位/仓库与实际短缺数量，与现场反馈完全一致。\n- **无短拣标识**：现场足额拣齐时，`items` 必须为空数组 `[]`。",
     "checks": [
       {
         "key": "fact-completeness",
-        "name": "事实完整性",
-        "instructions": "记录人工补充的短拣数量，无短拣时 items 为空数组。",
+        "name": "短拣事实记录准确性",
+        "instructions": "核对人工反馈的短拣 SKU 与短缺数量记录准确无误；无短拣情形时 items 为空数组。",
         "evidence_required": true
       }
     ]

@@ -8,6 +8,7 @@
     "software-development.spec-delivery-feature-request:1"
   ],
   "data": {
+    "body": "用户提交的功能需求初始请求（JSON），承载需求标题以及可选的初始描述、摘要、目标分支和关联仓库信息，作为 Feature 流程的入口输入。",
     "format": "json",
     "content_schema": {
       "type": "object",

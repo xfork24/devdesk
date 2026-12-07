@@ -8,6 +8,7 @@
     "ecommerce-outbound.spec-pick-list:1"
   ],
   "data": {
+    "body": "由库房计划员产出的 Markdown 拣货作业指导单，按仓库与库位顺序编排拣货路径，并注明跨仓拆单明细与易碎品防护要求。",
     "format": "markdown",
     "producer": {
       "kind": "agent"

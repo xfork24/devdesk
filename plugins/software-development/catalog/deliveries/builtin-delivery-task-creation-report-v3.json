@@ -8,6 +8,7 @@
     "software-development.spec-delivery-task-creation-report:3"
   ],
   "data": {
+    "body": "由平台 `entities.create` 工具依据已批准任务计划生成的任务创建报告，记录全部已落库 Task 实体的系统 ID、计划键与依赖映射关系。",
     "format": "json",
     "content_schema": {
       "type": "object",

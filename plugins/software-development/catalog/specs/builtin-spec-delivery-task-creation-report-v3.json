@@ -9,18 +9,18 @@
     "checks": [
       {
         "key": "check-task-creation-report-completeness",
-        "name": "content",
-        "instructions": "逐项核对必需字段和业务内容，范围与上述用途一致。"
+        "name": "任务清单完整性",
+        "instructions": "逐项核对已创建任务的 id、feature_id、key、标题、说明与依赖字段完整，覆盖冻结任务计划的全部条目。"
       },
       {
         "key": "check-task-creation-receipt-provenance",
-        "name": "source",
-        "instructions": "通过真实平台操作、输入和回执核对项目、Task、版本与来源，不接受自述替代。"
+        "name": "平台回执来源",
+        "instructions": "确认报告由平台任务创建工具真实生成，与实际操作输入及回执一致，不接受自述替代。"
       },
       {
         "key": "check-task-creation-report-consistency",
-        "name": "consistency",
-        "instructions": "核对本规范要求的对象、版本、依赖和结果一致；指出具体差异和影响。"
+        "name": "计划与依赖一致性",
+        "instructions": "核对计划 key 与系统任务 ID 一一对应、Feature 归属正确，且依赖可解析、无重复、无环。"
       }
     ],
     "body_file": "delivery-task-creation-report.md"

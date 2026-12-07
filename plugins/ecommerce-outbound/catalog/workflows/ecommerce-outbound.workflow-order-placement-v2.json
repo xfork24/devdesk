@@ -11,17 +11,17 @@
       {
         "key": "validate",
         "name": "校验",
-        "description": "对原始订单执行金额、地址与库存校验。"
+        "description": "由平台自动核验原始订单的支付状态、金额核算、四级收货地址完整性及商品库存可用性。"
       },
       {
         "key": "review",
         "name": "审核",
-        "description": "审核订单风险，必要时请求人工补充并确认结论。"
+        "description": "由订单审核员基于自动校验事实研判订单风险，对可更正问题向人工请求补充并复验，审核结论经人工确认后放行。"
       },
       {
         "key": "accept",
         "name": "确认",
-        "description": "经门禁放行后生成销售订单并预留库存。"
+        "description": "通过订单准入门禁后，由平台正式生成销售订单、预留商品库存并计算承诺发货时限。"
       }
     ],
     "inputs": {
@@ -114,7 +114,7 @@
           "type": "agent",
           "role_ref": "ecommerce-outbound.role-order-reviewer:1"
         },
-        "task_instructions": "依据 order_check 核对订单风险。若存在可更正问题（如缺少地址区县或金额误差），先以 needs_input 请求人工补充，并用 order-validate 复验，将更正字段写入 corrected_order（否则输出 {\"changed\":false}）。审核报告须包含明确的“结论：通过”或“结论：拒绝”。",
+        "task_instructions": "依据平台封存的 order_check 校验事实与原始订单，系统审核支付、金额核算、四级地址与库存三类风险，输出 order_review（Markdown）与 corrected_order（JSON）。\n- 无实质阻断问题：直接出具包含「结论：通过」的审核报告，并将 corrected_order 设为 {\"changed\": false}。\n- 仅存在可更正问题（如缺少区县或金额误差）：先返回 needs_input 明确请求人工补充修正字段；收到答复后调用 order-validate 复验确认通过，再将确切改动及说明写入 corrected_order，并给出相应结论。\n- 存在不可更正问题（如未知 SKU、库存不足、未支付）：直接出具包含「结论：拒绝」的审核报告，不强行放行。\n- 严禁编造校验事实或代签人工确认；最终回复必须且只能是单个合法 JSON 对象，禁止在 JSON 外附加说明或 Markdown 代码围栏。",
         "confirmation": "human",
         "budget": {
           "max_turns": 8,

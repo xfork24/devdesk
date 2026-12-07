@@ -9,20 +9,20 @@
     "checks": [
       {
         "key": "check-scope-and-version",
-        "name": "范围与版本",
-        "instructions": "核对实现报告对应当前 Task 范围与产出版本。",
+        "name": "任务范围与版本",
+        "instructions": "核对实现报告准确对应当前 Task 的任务范围与产出代码版本。",
         "evidence_required": false
       },
       {
         "key": "check-content-and-interfaces",
-        "name": "内容与接口",
-        "instructions": "简明说明核心变更范围、与主要 AC 的对应关系及已知限制即可，不要求冗长逐行复述 Diff。",
+        "name": "变更说明与 AC 对应",
+        "instructions": "核对报告简明写清核心改动范围、与各核心 AC 的对应关系及已知限制，无需逐行复述完整 Diff。",
         "evidence_required": true
       },
       {
         "key": "check-evidence-provenance",
-        "name": "真实来源",
-        "instructions": "保留独立测试归属，验证结论与实际回执一致即可。",
+        "name": "测试归属与验证真实性",
+        "instructions": "确认独立测试归属未被篡改，报告中的验证结论与真实执行记录一致。",
         "evidence_required": false
       }
     ],

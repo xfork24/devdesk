@@ -6,12 +6,12 @@
   "scope": "global",
   "data": {
     "schema_version": 3,
-    "body": "# 发运记录规范\n\n运单号唯一，收件人敏感信息已脱敏，包裹数量与发货单一致。",
+    "body": "# 发运记录规范\n\n## 适用范围\n规范平台 `logistics-dispatch` 工具完成承运商下单发运后生成的运单回执。\n\n## 内容要求\n- **运单唯一与件数一致**：生成唯一运单号（`waybill_no`），记录实际发运时间与承诺送达时限，包裹件数与发货单完全一致。\n- **隐私安全脱敏**：对外流转的收件人姓名与手机号（`masked_recipient`）必须完成脱敏处理。",
     "checks": [
       {
         "key": "fact-completeness",
-        "name": "事实完整性",
-        "instructions": "运单号唯一，收件人敏感信息已脱敏，包裹数量与发货单一致。",
+        "name": "运单回执完整性与隐私脱敏",
+        "instructions": "核对运单号唯一、发运时间与包裹数量和发货单一致，且收件人姓名与电话已完成脱敏。",
         "evidence_required": true
       }
     ]

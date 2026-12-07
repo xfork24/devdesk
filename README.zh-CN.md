@@ -269,7 +269,7 @@ fi &&
 | `devdesk-core-host-0.6.0-<target>.tar.gz` | Rust Host、核心配置及运行资产。支持空领域和纯 API 运行 |
 | `devdesk-core-web-0.6.0.tar.gz` | Web Core、共享 React 布局与 UI SDK、领域包 Schema |
 | `devdesk-domain-sdk-0.6.0.tar.gz` | Schema、CLI、Host 能力快照、处理器引导、Web 类型与构建配置 |
-| `ecommerce-outbound-0.1.14.zip` | 下单、库房操作和物流配送工作流与页面 |
+| `ecommerce-outbound-0.1.15.zip` | 下单、库房操作和物流配送工作流与页面 |
 | `software-development-0.6.40.zip` | 软件开发配置、Node.js 运行时扩展和领域页面 |
 
 表中的领域包文件名对应当前源码的构建产物。使用发行版时，导入与 Host 和 Web Core 一起发布的 ZIP。

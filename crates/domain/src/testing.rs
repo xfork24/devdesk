@@ -115,7 +115,7 @@ impl TestInterface {
             .map_err(|error| err("invalid_params", error.to_string()))?;
         let mut paths = std::collections::BTreeSet::new();
         for interface in &interfaces {
-            interface.source()?;
+            interface.validate()?;
             require(
                 paths.insert(&interface.path),
                 format!("接口路径 {:?} 重复，请将导出合并到同一项", interface.path),
@@ -124,7 +124,7 @@ impl TestInterface {
         Ok(interfaces)
     }
 
-    pub fn source(&self) -> Result<String> {
+    pub fn validate(&self) -> Result<()> {
         let path_label = self.path.chars().take(200).collect::<String>();
         require(
             test_relative_path(&self.path)
@@ -144,26 +144,44 @@ impl TestInterface {
                 }),
             format!("接口 {path_label:?} 需要相对路径及唯一的合法导出标识"),
         )?;
+        let extension = self.path.rsplit_once('.').map(|(_, extension)| extension);
+        if matches!(
+            (&self.runner, extension),
+            (TestRunner::NodeTest, Some("js" | "mjs" | "cjs"))
+                | (TestRunner::PythonUnittest, Some("py"))
+        ) {
+            Ok(())
+        } else {
+            Err(err(
+                "unsupported",
+                format!(
+                    "接口 {path_label:?} 与运行器 {:?} 不匹配。Node.js 可声明 .js、.mjs 或 .cjs，Python 可声明 .py",
+                    self.runner
+                ),
+            ))
+        }
+    }
+
+    pub fn source(&self, js_is_module: bool) -> Result<String> {
+        self.validate()?;
         match self.runner {
-            TestRunner::NodeTest if self.path.ends_with(".mjs") => Ok(self
+            TestRunner::NodeTest if self.path.ends_with(".mjs")
+                || (self.path.ends_with(".js") && js_is_module) => Ok(self
                 .exports
                 .iter()
                 .map(|name| format!("export function {name}() {{ return undefined; }}\n"))
                 .collect()),
-            TestRunner::NodeTest if self.path.ends_with(".cjs") => Ok(self
+            TestRunner::NodeTest => Ok(self
                 .exports
                 .iter()
                 .map(|name| format!("Object.defineProperty(exports, '{name}', {{ value: async function () {{ return undefined; }}, enumerable: true }});\n"))
                 .collect()),
-            TestRunner::PythonUnittest if self.path.ends_with(".py") => Ok(self
+            TestRunner::PythonUnittest => Ok(self
                 .exports
                 .iter()
                 .map(|name| format!("def {name}(*args, **kwargs):\n    return None\n\n"))
                 .collect()),
-            _ => Err(err(
-                "unsupported",
-                format!("接口 {path_label:?} 与运行器 {:?} 不匹配。Node.js 可声明 .mjs 或 .cjs，Python 可声明 .py", self.runner),
-            )),
+            TestRunner::Command => unreachable!("interface validation rejects command runners"),
         }
     }
 }

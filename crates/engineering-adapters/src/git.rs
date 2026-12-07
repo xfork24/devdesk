@@ -1843,6 +1843,48 @@ impl CliGit {
     }
 }
 impl CliGit {
+    fn checkpoint_js_uses_modules(&self, repo: &Path, revision: &str, file: &str) -> Result<bool> {
+        // Resolve Node's package scope from the frozen revision. An unsealed
+        // manifest in the worktree must not change the fixture's module format.
+        for directory in Path::new(file)
+            .parent()
+            .into_iter()
+            .flat_map(Path::ancestors)
+        {
+            let manifest = directory.join("package.json");
+            let selection = format!(":(literal){}", manifest.display());
+            let listing = self.output(
+                repo,
+                &["ls-tree", "-z", "--full-tree", revision, "--", &selection],
+            )?;
+            if listing.is_empty() {
+                continue;
+            }
+            let (entry, _) = listing
+                .split_once('\t')
+                .ok_or_else(|| err("storage", "Node 包描述文件的 Git 记录无效"))?;
+            let oid = entry
+                .strip_prefix("100644 blob ")
+                .or_else(|| entry.strip_prefix("100755 blob "))
+                .ok_or_else(|| {
+                    err(
+                        "blocked",
+                        format!("{} 不是冻结的普通文件", manifest.display()),
+                    )
+                })?;
+            let body = self.output(repo, &["cat-file", "blob", oid])?;
+            let package: Value = serde_json::from_str(body.trim_start_matches('\u{feff}'))
+                .map_err(|error| {
+                    err(
+                        "invalid_node_package",
+                        format!("{}: {error}", manifest.display()),
+                    )
+                })?;
+            return Ok(package["type"] == "module");
+        }
+        Ok(false)
+    }
+
     fn perform_repository_operation(&self, op: &RepositoryOperation) -> Result<RepositoryReceipt> {
         let make = |r: WorktreeReceipt, kind: WorkspaceSlotKind| RepositoryWorktree {
             id: r.owner.clone(),
@@ -1886,8 +1928,9 @@ impl CliGit {
                     self.oid(&path, "HEAD")? == *expected,
                     "接口准备前源版本已改变",
                 )?;
+                let mut missing = Vec::new();
                 for interface in interfaces {
-                    let content = interface.source()?;
+                    interface.validate()?;
                     require(
                         allowed_paths.iter().any(|p| {
                             p == "."
@@ -1901,22 +1944,27 @@ impl CliGit {
                     let file = path.join(&interface.path);
                     reject_symlink(&file)?;
                     if !file.exists() {
-                        let parent = file.parent().unwrap();
-                        reject_symlink(parent)?;
-                        fs::create_dir_all(parent).map_err(storage)?;
-                        require(
-                            parent.canonicalize().map_err(storage)?.starts_with(&path),
-                            "接口路径越界",
-                        )?;
-                        use std::io::Write;
-                        let mut file = OpenOptions::new()
-                            .write(true)
-                            .create_new(true)
-                            .open(&file)
-                            .map_err(storage)?;
-                        file.write_all(content.as_bytes()).map_err(storage)?;
-                        file.sync_all().map_err(storage)?;
+                        let js_is_module = interface.path.ends_with(".js")
+                            && self.checkpoint_js_uses_modules(&repo, expected, &interface.path)?;
+                        missing.push((file, interface.source(js_is_module)?));
                     }
+                }
+                for (file, content) in missing {
+                    let parent = file.parent().unwrap();
+                    reject_symlink(parent)?;
+                    fs::create_dir_all(parent).map_err(storage)?;
+                    require(
+                        parent.canonicalize().map_err(storage)?.starts_with(&path),
+                        "接口路径越界",
+                    )?;
+                    use std::io::Write;
+                    let mut file = OpenOptions::new()
+                        .write(true)
+                        .create_new(true)
+                        .open(&file)
+                        .map_err(storage)?;
+                    file.write_all(content.as_bytes()).map_err(storage)?;
+                    file.sync_all().map_err(storage)?;
                 }
                 if conflict_resolution.is_none()
                     && self

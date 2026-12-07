@@ -255,10 +255,15 @@ impl Engine {
         controller.source_cursor = consumed;
         let mut acknowledged = 0;
         for item in &events {
-            if item["source"]["origin_turn_id"] != call.data["turn_id"] {
+            let source = &item["source"];
+            // The parent dispatch reply reports its own execution. The manager
+            // still needs the new child instances to dispatch their entry steps.
+            if source["origin_turn_id"] != call.data["turn_id"]
+                || crate::controller_events::child_creation_event(source)
+            {
                 break;
             }
-            let Some(id) = item["source"]["cause_call_id"].as_str() else {
+            let Some(id) = source["cause_call_id"].as_str() else {
                 break;
             };
             let reply = one(
@@ -290,7 +295,7 @@ impl Engine {
             controller.source_cursor = consumed;
             pending = remaining.len();
         }
-        if pending == 0 {
+        let pending_dispatch = if pending == 0 {
             let (actionable, exhausted) =
                 self.workflow_recovery_attention(&mut commit, &workflow, false)?;
             if !actionable.is_empty() {
@@ -307,13 +312,43 @@ impl Engine {
                 ));
             }
             self.notify_exhausted_recovery(&mut commit, &row.id, &exhausted)?;
+            self.manager_pending_dispatch(root, &row.id, &controller)?
+        } else {
+            vec![]
+        };
+        let status = if pending > 0 {
+            "pending_events"
+        } else if !pending_dispatch.is_empty() {
+            "pending_dispatch"
+        } else {
+            "waiting"
+        };
+        controller.run_state = if status == "waiting" {
+            "waiting"
+        } else {
+            "runnable"
         }
-        controller.run_state = if pending == 0 { "waiting" } else { "runnable" }.into();
+        .into();
         controller.checkpoint =
             json!({"summary":summary,"waiting_for":waiting,"turn_id":call.data["turn_id"]});
-        controller.wait_deadline = seconds.map(|s| now() + s * 1000);
-        controller.wait_turn_id = call.data["turn_id"].as_str().map(str::to_owned);
-        let result = json!({"status":if pending==0{"waiting"}else{"pending_events"},"pending":pending,"cursor":controller.source_cursor});
+        controller.wait_deadline = if pending_dispatch.is_empty() {
+            seconds.map(|s| now() + s * 1000)
+        } else {
+            None
+        };
+        controller.wait_turn_id = if pending_dispatch.is_empty() {
+            call.data["turn_id"].as_str().map(str::to_owned)
+        } else {
+            None
+        };
+        let mut result =
+            json!({"status":status,"pending":pending,"cursor":controller.source_cursor});
+        if !pending_dispatch.is_empty() {
+            result["pending_dispatch"] = json!(pending_dispatch);
+            result["guidance"] = json!(
+                "所有列出的实例都已有待派发步骤。先按各自计划派发或授予新委托，在现有并行额度内推进每个分支；之后再登记等待。"
+            );
+        }
         commit.replace_record(&original, row, json!(controller))?;
         commit.finish(&fingerprint, result)
     }

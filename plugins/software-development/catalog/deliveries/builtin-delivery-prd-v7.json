@@ -8,6 +8,7 @@
     "software-development.spec-stage-prd:6"
   ],
   "data": {
+    "body": "由需求分析师产出的 Markdown 产品需求文档（PRD），清晰定义业务问题与目标、交付范围与非目标及可判定的验收条目（AC），经独立评审与人工确认后作为研发基线。",
     "format": "markdown",
     "producer": {
       "kind": "agent"

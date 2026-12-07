@@ -9,20 +9,20 @@
     "checks": [
       {
         "key": "check-scope-and-version",
-        "name": "范围与版本",
-        "instructions": "核对合并后的代码差异对应当前 Feature 范围与有效 Task 汇合结果。",
+        "name": "汇合范围与版本",
+        "instructions": "核对 Feature 完整代码差异对应当前需求范围及全部有效 Task 的汇合结果。",
         "evidence_required": false
       },
       {
         "key": "check-content-and-interfaces",
-        "name": "内容与接口",
-        "instructions": "坚持「无阻断即放行」：仅在跨 Task 集成断裂、核心功能缺失、存在确定触发的运行期/安全缺陷或验证未通过时拒绝；风格、命名、文档微调及非核心优化建议记为非阻断建议并放行。",
+        "name": "跨任务集成与核心质量",
+        "instructions": "坚持「无阻断即放行」：仅在跨 Task 接口衔接断裂、核心需求缺失、存在确定触发的运行期/安全缺陷或关键验证未通过时拒绝；代码风格、命名偏好、文档微调及非核心优化建议记为非阻断建议并放行。",
         "evidence_required": true
       },
       {
         "key": "check-evidence-provenance",
-        "name": "真实来源",
-        "instructions": "依据实际合并后的差异与各 Task 回执核对，不要求尚未进入的候选回归、PR 或主干批准产物。",
+        "name": "证据来源与阶段边界",
+        "instructions": "基于真实汇合差异与各 Task 合入回执开展核对，不要求下游尚未执行的候选回归、PR 或主干审批提前存在。",
         "evidence_required": false
       }
     ],

@@ -8,6 +8,7 @@
     "ecommerce-outbound.spec-dispatch-plan:2"
   ],
   "data": {
+    "body": "由物流调度专员产出的 Markdown 发运计划，明确库房交接安排、省份覆盖与重量核对、承诺时效及在途风险应对说明。",
     "format": "markdown",
     "producer": {
       "kind": "agent"

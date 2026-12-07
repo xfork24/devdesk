@@ -8,6 +8,7 @@
     "software-development.spec-delivery-test-report:3"
   ],
   "data": {
+    "body": "由平台 `tests.run` 工具在隔离环境中真实执行的独立测试报告，完整记录测试配方、被测提交 SHA、命令日志、退出码与失败分类，用作 TDD 的 Red 与 Green 客观证据。",
     "format": "test_report",
     "content_schema": {
       "type": "object",

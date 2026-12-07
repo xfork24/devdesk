@@ -8,6 +8,7 @@
     "ecommerce-outbound.spec-delivery-receipt:1"
   ],
   "data": {
+    "body": "由平台 `ecommerce-outbound.logistics-deliver` 工具生成的签收凭证（`DR-*`，JSON），记录合法终态扫描结果、签收时间与凭证引用，经人工确认后完成整单履约闭环。",
     "format": "json",
     "content_schema": {
       "type": "object",

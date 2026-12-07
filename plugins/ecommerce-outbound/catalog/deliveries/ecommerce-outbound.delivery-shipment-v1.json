@@ -8,6 +8,7 @@
     "ecommerce-outbound.spec-shipment:1"
   ],
   "data": {
+    "body": "由平台 `ecommerce-outbound.warehouse-handover` 工具生成的库房发货交接单（`SH-*`，JSON），绑定已质检放行的包裹清单、总重、目的地与交接截止时限，作为物流配送流程入口。",
     "format": "json",
     "content_schema": {
       "type": "object",

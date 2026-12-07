@@ -8,6 +8,7 @@
     "software-development.spec-task-plan:4"
   ],
   "data": {
+    "body": "由软件架构师产出的结构化任务计划（JSON），将需求与设计拆解为无环任务依赖图（DAG），明确各任务的职责范围、依赖理由与验收分工。",
     "format": "json",
     "producer": {
       "kind": "agent"

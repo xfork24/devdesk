@@ -5,6 +5,7 @@
   "scope": "global",
   "name": "Test Configuration",
   "data": {
+    "body": "由仓库预检工具 `software-development.detect-test-entry` 探测产出的项目测试配置（JSON），识别项目语言、独立测试运行器与回归测试入口。",
     "format": "json",
     "content_schema_file": "../schemas/project-test-configuration.schema.json",
     "producer": {

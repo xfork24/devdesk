@@ -8,6 +8,7 @@
     "software-development.spec-delivery-task-record:3"
   ],
   "data": {
+    "body": "由平台任务创建回执拆出的单项 Task 记录（JSON），携带该任务的唯一 ID、所属 Feature、执行说明与前置依赖 ID，作为单个 Task 子流程的冻结输入。",
     "format": "json",
     "content_schema": {
       "anyOf": [

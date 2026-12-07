@@ -97,10 +97,37 @@ def check_frozen_test(receipt, revision, *, red=False, configured_files=None):
         assert actual == file["content"].encode(), file["path"]
         assert hashlib.sha256(actual).hexdigest() == file["sha256"], file["path"]
 
-def packaged_workflow(ref):
+def read_packaged_configuration(installed, ref, expected_kind=None):
     source, revision = ref.rsplit(":", 1)
+    expected_revision = int(revision)
+    manifest = json.loads(installed.read("configurations/manifest.json"))
+    types = manifest.get("types", {})
+    candidates = (
+        list(types.get(expected_kind, []))
+        if expected_kind is not None
+        else [path for paths in types.values() for path in paths]
+    )
+    suffix = f"{source}-v{revision}.json"
+    ordered = sorted(candidates, key=lambda item: (not (item == suffix or item.endswith(f"/{suffix}")), item))
+    for relative in ordered:
+        row = json.loads(installed.read(f"configurations/{relative}"))
+        if (
+            row.get("identity") == source
+            and row.get("revision") == expected_revision
+            and (expected_kind is None or row.get("type") == expected_kind)
+        ):
+            return row
+    fallback = f"configurations/{suffix}"
+    if fallback in installed.namelist():
+        row = json.loads(installed.read(fallback))
+        assert (expected_kind is None or row["type"] == expected_kind) and row["identity"] == source and row["revision"] == expected_revision
+        return row
+    raise KeyError(f"Packaged configuration not found: {ref} ({expected_kind or 'any'})")
+
+
+def packaged_workflow(ref):
     with ZipFile(io.BytesIO(archive)) as installed:
-        return json.loads(installed.read(f"configurations/{source}-v{revision}.json"))["data"]
+        return read_packaged_configuration(installed, ref, "workflow")["data"]
 
 
 def operation_evidence(workflow):
@@ -154,10 +181,7 @@ def bound_model(binding, agent_ref):
     assert binding["agent_configuration"]["agent_ref"] == agent_ref
     with ZipFile(io.BytesIO(archive)) as installed:
         def configuration(ref, kind):
-            source, revision = ref.rsplit(":", 1)
-            row = json.loads(installed.read(f"configurations/{source}-v{revision}.json"))
-            assert row["type"] == kind and row["identity"] == source and row["revision"] == int(revision)
-            return row
+            return read_packaged_configuration(installed, ref, kind)
 
         agent = configuration(agent_ref, "agent")
         capability = configuration(agent["capability_ref"], "capability")

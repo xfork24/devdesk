@@ -8,6 +8,7 @@
     "ecommerce-outbound.spec-order-check:1"
   ],
   "data": {
+    "body": "由平台 `ecommerce-outbound.order-validate` 工具生成的订单自动校验回执（JSON），记录校验是否通过、逐项问题清单（含是否可更正标记）、复算金额与库存汇总。",
     "format": "json",
     "content_schema": {
       "type": "object",

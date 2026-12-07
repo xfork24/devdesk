@@ -8,6 +8,7 @@
     "software-development.spec-platform-evidence:2"
   ],
   "data": {
+    "body": "由平台 `workspace.target` 工具解析的目标分支基线记录，锁定合并前目标分支的远端最新提交 SHA，用于构建试合并候选并检测基线漂移。",
     "format": "json",
     "producer": {
       "kind": "platform",

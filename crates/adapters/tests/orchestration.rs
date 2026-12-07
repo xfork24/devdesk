@@ -13,7 +13,7 @@ use devdesk_adapters::{FileArtifacts, SqliteStore};
 use devdesk_core::*;
 use devdesk_domain::*;
 use serde_json::{Value, json};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 #[path = "support/segment_actions.rs"]
 mod segment_actions;
@@ -1114,6 +1114,8 @@ struct NativeManager {
     segment: bool,
     segment_wait: bool,
     human: bool,
+    wait_after_invocation: bool,
+    delegate_children_before_waiting: bool,
     wait_for_execution: bool,
     wait_target: Option<String>,
     deliveries: std::sync::Mutex<std::collections::HashMap<String, Value>>,
@@ -1337,6 +1339,11 @@ impl ports::Harness for NativeManager {
             .find(|s| s["status"] != "completed");
         let (method, mut args) = if let Some(change) = &self.plan_change {
             ("workflow_change_apply", change.clone())
+        } else if self.delegate_children_before_waiting {
+            (
+                "workflow_segment_dispatch",
+                child_delegation_arguments(&input["pending_dispatch"][0]),
+            )
         } else if self.segment && (!self.segment_wait || execution.is_some()) {
             (
                 "workflow_segment_dispatch",
@@ -1365,13 +1372,15 @@ impl ports::Harness for NativeManager {
                 json!({"instance_id":root,"plan_revision_id":plan}),
             )
         };
-        args["expected_revision"] = instance["revision"].clone();
+        if !self.delegate_children_before_waiting {
+            args["expected_revision"] = instance["revision"].clone();
+            args["control_version"] = instance["control_version"].clone();
+        }
         if self.automated_segment && method == "workflow_segment_dispatch" {
             args["include_human"] = json!(true);
             args["prepare_human_requests"] = json!(true);
             args["complete_instance"] = json!(true);
         }
-        args["control_version"] = instance["control_version"].clone();
         if method.starts_with("workflow_step_")
             && let Some(execution) = execution
         {
@@ -1382,6 +1391,25 @@ impl ports::Harness for NativeManager {
             .lock()
             .unwrap()
             .insert(r.session.id.clone(), r.turn.id.clone());
+        let action = if self.wait_after_invocation && input["bootstrap"] != true {
+            O::Terminal {
+                turn: r.turn.id.clone(),
+                outcome: ports::ProviderTerminal::Completed,
+                reason: "fixture received the child invocation events".into(),
+                quiescent: true,
+            }
+        } else {
+            O::ToolCall {
+                turn: r.turn.id.clone(),
+                request: json!(17),
+                thread: r.session.external_session.clone().unwrap(),
+                external_turn: format!("native-turn-{}", r.turn.id),
+                call: format!("call-{}", r.turn.id),
+                tool: format!("devdesk_{method}"),
+                arguments: args,
+                worktree: String::new(),
+            }
+        };
         self.pending.lock().unwrap().insert(
             r.session.id.clone(),
             vec![
@@ -1394,16 +1422,7 @@ impl ports::Harness for NativeManager {
                     turn: r.turn.id.clone(),
                     message: Some("manager-message".into()),
                 },
-                O::ToolCall {
-                    turn: r.turn.id.clone(),
-                    request: json!(17),
-                    thread: r.session.external_session.clone().unwrap(),
-                    external_turn: format!("native-turn-{}", r.turn.id),
-                    call: format!("call-{}", r.turn.id),
-                    tool: format!("devdesk_{method}"),
-                    arguments: args,
-                    worktree: String::new(),
-                },
+                action,
             ],
         );
         Ok(())
@@ -1432,11 +1451,35 @@ impl ports::Harness for NativeManager {
         );
         self.replies.lock().unwrap().push(r.clone());
         let turn = self.turns.lock().unwrap()[&s.id].clone();
+        if self.delegate_children_before_waiting
+            && let Some(receipt) = r.structured_content.as_ref()
+            && receipt["status"] == "pending_dispatch"
+        {
+            self.pending.lock().unwrap().insert(
+                s.id.clone(),
+                vec![ports::ConversationObservation::ToolCall {
+                    turn: turn.clone(),
+                    request: json!(19),
+                    thread: s.external_session.clone().unwrap(),
+                    external_turn: format!("native-turn-{turn}"),
+                    call: format!("sibling-{turn}"),
+                    tool: "devdesk_workflow_segment_dispatch".into(),
+                    worktree: String::new(),
+                    arguments: child_delegation_arguments(&receipt["pending_dispatch"][0]),
+                }],
+            );
+            return Ok(());
+        }
         let segment_wait = self.segment_wait
             && r.structured_content
                 .as_ref()
                 .is_some_and(|v| v["status"] == "active");
-        if segment_wait
+        let invocation_wait = self.wait_after_invocation
+            && r.structured_content
+                .as_ref()
+                .is_some_and(|v| v["execution"]["status"] == "running");
+        if invocation_wait
+            || segment_wait
             || (self.human
                 && r.structured_content
                     .as_ref()
@@ -1444,7 +1487,9 @@ impl ports::Harness for NativeManager {
         {
             let delivery = self.deliveries.lock().unwrap()[&s.id].clone();
             let instance = self.observed.lock().unwrap()[&s.id].clone();
-            let waiting_for = if segment_wait {
+            let waiting_for = if invocation_wait {
+                r.structured_content.as_ref().unwrap()["execution"]["id"].clone()
+            } else if segment_wait {
                 r.structured_content.as_ref().unwrap()["id"].clone()
             } else {
                 self.wait_target.as_ref().map_or_else(
@@ -1458,11 +1503,24 @@ impl ports::Harness for NativeManager {
                     |target| json!(target),
                 )
             };
+            let summary = if invocation_wait {
+                "已派发父步骤，等待子流程创建通知"
+            } else {
+                "已准备材料并请求人类决定，等待实际签署"
+            };
+            let (request, call) = if self.delegate_children_before_waiting {
+                (
+                    json!(format!("wait-{waiting_for}")),
+                    format!("wait-{turn}-{waiting_for}"),
+                )
+            } else {
+                (json!(18), format!("wait-{turn}"))
+            };
             self.pending.lock().unwrap().insert(s.id.clone(),vec![ports::ConversationObservation::ToolCall {
-                turn:turn.clone(),request:json!(18),thread:s.external_session.clone().unwrap(),
-                external_turn:format!("native-turn-{turn}"),call:format!("wait-{turn}"),
+                turn:turn.clone(),request,thread:s.external_session.clone().unwrap(),
+                external_turn:format!("native-turn-{turn}"),call,
                 tool:"devdesk_workflow_controller_wait".into(),worktree:String::new(),
-                arguments:json!({"instance_id":instance["id"],"plan_revision_id":instance["plan"],"delivery_id":delivery["delivery_id"],"summary":"已准备材料并请求人类决定，等待实际签署","waiting_for":[waiting_for]})
+                arguments:json!({"instance_id":instance["id"],"plan_revision_id":instance["plan"],"delivery_id":delivery["delivery_id"],"summary":summary,"waiting_for":[waiting_for]})
             }]);
             return Ok(());
         }
@@ -1488,6 +1546,251 @@ impl ports::Harness for NativeManager {
     fn cleanup_worker(&self, _: &Session, _: &RuntimeExecution) -> Result<()> {
         Ok(())
     }
+}
+
+fn child_delegation_arguments(candidate: &Value) -> Value {
+    let steps = candidate["steps"].as_array().unwrap();
+    json!({"instance_id":candidate["instance_id"],"expected_revision":candidate["expected_revision"],
+        "plan_revision_id":candidate["plan_revision_id"],"control_version":candidate["control_version"],
+        "steps":steps.iter().map(|step| &step["execution_id"]).collect::<Vec<_>>(),"reason":"delegate ready child nodes"})
+}
+
+#[test]
+fn a_manager_cannot_sleep_with_a_ready_undelegated_sibling() {
+    let directory = tempfile::tempdir().unwrap();
+    let mut e = engine(directory.path());
+    let harness = Arc::new(NativeManager {
+        delegate_children_before_waiting: true,
+        segment_wait: true,
+        ..Default::default()
+    });
+    e.harness = Arc::new(NativeManager {
+        delegate_children_before_waiting: true,
+        segment_wait: true,
+        ..Default::default()
+    });
+    let child = cmd(
+        &e,
+        "workflow.create",
+        None,
+        json!({"name":"Child branch","document":document()}),
+    )
+    .unwrap();
+    let child = cmd(&e, "workflow.publish", child["id"].as_str(), json!({})).unwrap();
+    let doc = json!({"schema_version":6,"stages":[{"key":"work","name":"Work"}],"steps":[
+        {"key":"first","name":"First child","stage":"work","executor":{"type":"workflow","workflow_ref":child["id"]}},
+        {"key":"second","name":"Second child","stage":"work","executor":{"type":"workflow","workflow_ref":child["id"]}}
+    ]});
+    let root = start(&e, doc);
+    for step in ["first", "second"] {
+        cmd(
+            &e,
+            "workflow.step.dispatch",
+            Some(&root),
+            json!({"step":step}),
+        )
+        .unwrap();
+    }
+    let opened = cmd(&e, "orchestration.open", Some(&root), json!({"role_ref":"software-development.role-team-manager:2","agent_ref":"software-development.agent-gpt-6-2-sol-team-manager:11"})).unwrap();
+    cmd(
+        &e,
+        "workflow.driver.select",
+        Some(&root),
+        json!({"mode":"agent"}),
+    )
+    .unwrap();
+    let controller_id = opened["id"].as_str().unwrap();
+    let original = (0..32)
+        .find_map(|_| {
+            drive_manager_cycle(&e, true, false);
+            e.store
+                .snapshot()
+                .unwrap()
+                .governance
+                .into_iter()
+                .find(|row| row.r#type == "workflow_segment" && row.data["status"] == "active")
+        })
+        .expect("original manager signs the first delegation");
+    let old_epoch = original.data["actor"]["epoch"].clone();
+    cmd(&e, "orchestration.takeover", Some(controller_id), json!({})).unwrap();
+    for _ in 0..6 {
+        e.tick_conversations(1).unwrap();
+    }
+    e.harness = harness.clone();
+    cmd(&e, "orchestration.resume", Some(controller_id), json!({})).unwrap();
+    for _ in 0..32 {
+        drive_manager_cycle(&e, true, false);
+        if e.store
+            .snapshot()
+            .unwrap()
+            .configuration(controller_id)
+            .unwrap()
+            .data["run_state"]
+            == "waiting"
+        {
+            break;
+        }
+    }
+    let state = e.store.snapshot().unwrap();
+    let deliveries = harness.deliveries.lock().unwrap();
+    let bootstrap = deliveries
+        .values()
+        .find(|input| input["bootstrap"] == true)
+        .unwrap();
+    let candidates = bootstrap["pending_dispatch"].as_array().unwrap();
+    assert_eq!(candidates.len(), 2);
+    assert_eq!(bootstrap["workflow_tree"].as_array().unwrap().len(), 3);
+    assert_eq!(bootstrap["pending_recovery"], json!([]));
+    let replies = harness.replies.lock().unwrap();
+    let after_first = replies
+        .iter()
+        .filter_map(|reply| reply.structured_content.as_ref())
+        .find(|result| result["status"] == "pending_dispatch")
+        .unwrap();
+    assert_eq!(after_first["pending_dispatch"], json!([candidates[1]]));
+    let grants = state
+        .governance
+        .iter()
+        .filter(|row| {
+            row.r#type == "workflow_segment"
+                && row.data["status"] == "active"
+                && row.data["actor"]["epoch"] != old_epoch
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(grants.len(), 2);
+    assert_ne!(grants[0].definition_id, grants[1].definition_id);
+    assert_eq!(
+        grants[0].data["actor"]["turn_id"],
+        grants[1].data["actor"]["turn_id"]
+    );
+    assert_eq!(
+        state.configuration(controller_id).unwrap().data["run_state"],
+        "waiting"
+    );
+    for _ in 0..8 {
+        e.drive_workflow_segments().unwrap();
+        let stopped = e.store.snapshot().unwrap();
+        if stopped.configuration(&original.id).unwrap().data["status"] == "stopped" {
+            return;
+        }
+    }
+    panic!("the previous epoch's delegation must remain revoked");
+}
+
+#[test]
+fn native_manager_wait_delivers_children_created_by_its_own_dispatch() {
+    let directory = tempfile::tempdir().unwrap();
+    let mut e = engine(directory.path());
+    let harness = Arc::new(NativeManager {
+        wait_after_invocation: true,
+        ..Default::default()
+    });
+    e.harness = harness.clone();
+    let project = cmd(
+        &e,
+        "project.create",
+        None,
+        json!({"title":"invocation wakeup","workspace":"/tmp/fixture"}),
+    )
+    .unwrap();
+    let item = cmd(
+        &e,
+        "delivery_type.create",
+        None,
+        json!({"name":"item","spec_refs":["fixture-spec:1"],"data":{"format":"text"}}),
+    )
+    .unwrap();
+    let items = cmd(&e, "delivery_type.create", None, json!({"name":"items","spec_refs":["fixture-spec:1"],"data":{"format":"json","content_schema":{"type":"array","items":{"type":"string"}}}})).unwrap();
+    let mut child = document();
+    child["inputs"] = json!({"item":{"delivery_ref":item["id"]}});
+    // Each child creation spans two workflow.changed event batches.
+    child["steps"].as_array_mut().unwrap().extend((3..=14).map(|n| {
+        json!({"key":format!("step_{n}"),"name":format!("Step {n}"),"stage":"work","executor":{"type":"control"}})
+    }));
+    let draft = cmd(
+        &e,
+        "workflow.create",
+        None,
+        json!({"name":"child","document":child}),
+    )
+    .unwrap();
+    let child = cmd(&e, "workflow.publish", draft["id"].as_str(), json!({})).unwrap();
+    let parent = json!({"schema_version":6,"stages":[{"key":"work","name":"Parent"}],"inputs":{"items":{"delivery_ref":items["id"]}},"steps":[{"key":"members","name":"Invoke children","stage":"work","executor":{"type":"workflow","workflow_ref":child["id"],"foreach":{"source":{"step":"$input","port":"items"},"item_input":"item","max_concurrency":2,"min_items":2}}}]});
+    let draft = cmd(
+        &e,
+        "workflow.create",
+        None,
+        json!({"name":"parent","document":parent}),
+    )
+    .unwrap();
+    let workflow = cmd(&e, "workflow.publish", draft["id"].as_str(), json!({})).unwrap();
+    let root = cmd(&e, "workflow.start", project["id"].as_str(), json!({"workflow_ref":workflow["id"],"role_agent_bindings":{},"inputs":{"items":["A","B"]}})).unwrap();
+    let root = root["id"].as_str().unwrap();
+    cmd(&e, "orchestration.open", Some(root), json!({"role_ref":"software-development.role-team-manager:2","agent_ref":"software-development.agent-gpt-6-2-sol-team-manager:11"})).unwrap();
+    cmd(
+        &e,
+        "workflow.driver.select",
+        Some(root),
+        json!({"mode":"agent"}),
+    )
+    .unwrap();
+    for _ in 0..40 {
+        drive_manager(&e);
+        if harness
+            .deliveries
+            .lock()
+            .unwrap()
+            .values()
+            .any(|v| v["bootstrap"] == false)
+        {
+            break;
+        }
+    }
+    let state = e.store.snapshot().unwrap();
+    let children: BTreeSet<_> = state
+        .governance
+        .iter()
+        .filter(|r| {
+            r.r#type == "workflow_instance" && r.data["root_instance_id"] == root && r.id != root
+        })
+        .map(|r| r.id.as_str())
+        .collect();
+    assert_eq!(children.len(), 2);
+    let wait = state
+        .governance
+        .iter()
+        .find(|r| {
+            r.r#type == "controller_tool_call" && r.data["method"] == "workflow.controller.wait"
+        })
+        .unwrap();
+    assert_eq!(wait.data["status"], "succeeded", "{}", wait.data);
+    assert_eq!(
+        wait.data["receipt"]["status"], "pending_events",
+        "{}",
+        wait.data["receipt"]
+    );
+    let deliveries = harness.deliveries.lock().unwrap();
+    let delivery = deliveries
+        .values()
+        .find(|v| v["bootstrap"] == false)
+        .expect("child creation must wake another manager turn without input or a deadline");
+    let received: Vec<_> = delivery["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|item| {
+            item["source"]["origin_turn_id"] == wait.data["turn_id"]
+                && item["source"]["source_revision"] == 1
+        })
+        .filter_map(|item| item["source"]["instance_id"].as_str())
+        .filter(|id| children.contains(id))
+        .collect();
+    assert_eq!(
+        received.len(),
+        4,
+        "both creation batches for each child must be delivered"
+    );
+    assert_eq!(received.into_iter().collect::<BTreeSet<_>>(), children);
 }
 
 #[test]
@@ -2313,18 +2616,24 @@ fn a_manager_timeout_stops_the_original_turn_before_one_automatic_successor() {
     );
     for _ in 0..6 {
         e.tick_conversations(1).unwrap();
-        e.drive_controllers().unwrap();
-        if e.store
-            .snapshot()
-            .unwrap()
-            .configuration(controller)
-            .unwrap()
-            .data["epoch"]
-            == 2
+        let state = e.store.snapshot().unwrap();
+        if state
+            .turns
+            .iter()
+            .any(|item| item.id == turn && item.status == TurnStatus::Cancelled)
         {
             break;
         }
     }
+    assert!(
+        e.scheduling_hints()
+            .unwrap()
+            .stages
+            .contains(&SchedulingStage::Controllers),
+        "Once the timed-out worker has stopped, the Host must schedule controller recovery"
+    );
+    e.run_scheduling_stage(SchedulingStage::Controllers, 1, &|| false)
+        .unwrap();
     let state = e.store.snapshot().unwrap();
     let next = &state.configuration(controller).unwrap().data;
     assert_eq!(next["epoch"], 2);

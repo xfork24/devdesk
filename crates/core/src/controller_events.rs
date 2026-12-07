@@ -278,11 +278,11 @@ pub(crate) fn wait(
         seconds.is_none_or(|s| s > 0 && s <= controller.policy.timeout_seconds),
         "等待期限超出预算",
     )?;
-    // Acknowledge own actions only when their actual native reply has been delivered.
-    // Never advance over an unrelated concurrent result.
+    // Acknowledge covered same-turn actions in order, after native reply delivery.
     let mut cursor = controller.source_cursor;
     for item in pending_events(state, &controller) {
         if item["source"]["origin_turn_id"] != turn
+            || child_creation_event(&item["source"])
             || !state.governance.iter().any(|r| {
                 r.r#type == "controller_tool_reply"
                     && r.definition_id == item["source"]["cause_call_id"]
@@ -307,6 +307,16 @@ pub(crate) fn wait(
     Ok(
         json!({"status":if pending == 0 {"waiting"}else{"pending_events"},"pending":pending,"cursor":cursor}),
     )
+}
+
+pub(crate) fn child_creation_event(source: &Value) -> bool {
+    // A new instance starts at revision 1. Each batch of its initial changes
+    // carries that revision, including batches without the initial status.
+    source["change"]["kind"] == "workflow.changed"
+        && source["source_revision"] == 1
+        && source["instance_id"]
+            .as_str()
+            .is_some_and(|id| source["root_instance_id"] != id)
 }
 
 /// Exact runtime event page and head are sampled together by the adapter.

@@ -9,18 +9,18 @@
     "checks": [
       {
         "key": "check-task-record-completeness",
-        "name": "content",
-        "instructions": "逐项核对必需字段和业务内容，范围与上述用途一致。"
+        "name": "任务字段完整性",
+        "instructions": "核对单项任务记录的 id、feature_id、key、title、instructions 与 dependencies 字段齐全且清晰。"
       },
       {
         "key": "check-task-record-provenance",
-        "name": "source",
-        "instructions": "通过真实平台操作、输入和回执核对项目、Task、版本与来源，不接受自述替代。"
+        "name": "任务来源与归属",
+        "instructions": "确认任务记录源于上游任务创建回执及当前 Feature，能够准确追溯原始规划条目。"
       },
       {
         "key": "check-task-record-consistency",
-        "name": "consistency",
-        "instructions": "核对本规范要求的对象、版本、依赖和结果一致；指出具体差异和影响。"
+        "name": "范围与依赖一致性",
+        "instructions": "核对单项任务的执行边界及依赖 Task ID 与已批准任务计划一致，未混入无关任务。"
       }
     ],
     "body_file": "delivery-task-record.md"

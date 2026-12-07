@@ -9,32 +9,32 @@
     "checks": [
       {
         "key": "check-scope-and-version",
-        "name": "范围与版本",
-        "instructions": "核对任务计划对应当前冻结 PRD 与设计，无明显越界。",
+        "name": "范围与上游对齐",
+        "instructions": "核对任务计划准确承接当前冻结 PRD 与设计文档，无明显越界或遗漏。",
         "evidence_required": false
       },
       {
         "key": "check-content-and-interfaces",
-        "name": "内容与接口",
-        "instructions": "核对任务拆分是否覆盖核心需求功能与主要 AC、关键依赖是否合理。坚持「无阻断即放行」：仅在存在核心功能/AC 遗漏或明显依赖冲突时拒绝；拆分粒度偏好、描述措辞或可在实现期微调的细节记为非阻断建议并放行。",
+        "name": "任务拆分与依赖合理性",
+        "instructions": "核对任务拆分是否完整覆盖核心功能与主要 AC、关键依赖理由是否成立。坚持「无阻断即放行」：仅在核心功能/AC 遗漏或依赖明显冲突时拒绝；拆分粒度偏好、描述措辞或实现期可微调细节记为非阻断建议并放行。",
         "evidence_required": true
       },
       {
         "key": "check-regression-environment-readiness",
-        "name": "回归入口与运行环境",
-        "instructions": "对照冻结测试配置和代码基线，核对各必需测试入口的真实运行前置，包括清单、导入的第三方模块、环境变量、外部路径和测试容器的网络限制。必须落实到计划中的准备责任、锁定版本或来源、容器内可见位置及准备成功的验收方式；可引用已有的确切运行环境证据。对宿主机运行成功但容器不可用、通过猜测假定缓存存在、无网络的容器临时安装依赖等情形，缺少可执行替代路径时本项失败并令 approve=false。定位受影响的计划字段及发现的依据，不要求提前生成正式回归回执。",
+        "name": "回归入口与运行环境就绪",
+        "instructions": "对照冻结测试配置与代码基线，核对各必需测试入口的真实运行前置（依赖清单、第三方模块、环境变量、外部路径及容器网络限制）。环境准备责任、固定版本来源、容器内可见路径及验收方式须落实到计划中（或引用已有环境证据）。对宿主机可用但容器不可用、假定缓存存在、无网容器临时装包等情形，若无可执行替代路径则判失败（approve=false）。本阶段不要求提前产出回归回执。",
         "evidence_required": true
       },
       {
         "key": "check-evidence-provenance",
-        "name": "依据合理性",
-        "instructions": "核对计划基于冻结上游输入，不要求尚未进入的实现或测试产物。",
+        "name": "规划依据合理性",
+        "instructions": "核对任务规划基于冻结上游输入，不要求提前提供实现或测试产物。",
         "evidence_required": false
       },
       {
         "key": "check-task-dependency-graph",
-        "name": "依赖图结构",
-        "instructions": "key 唯一、依赖存在、无自依赖、重复边与环。",
+        "name": "任务依赖图结构（DAG）",
+        "instructions": "校验任务 key 全局唯一、所有依赖均已声明、无自依赖、无重复依赖边且整体无环。",
         "evidence_required": true,
         "assertion": {
           "type": "task_dag",

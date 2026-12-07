@@ -6,12 +6,12 @@
   "scope": "global",
   "data": {
     "schema_version": 3,
-    "body": "# 实拣记录规范\n\n实拣数量不超过分配数量，短拣状态与行明细一致。",
+    "body": "# 实拣记录规范\n\n## 适用范围\n规范平台 `warehouse-pick` 工具结合分配计划与短拣补充记录生成的真实出库拣货回执。\n\n## 内容要求\n- **数量边界合规**：每行实拣数量不得超过对应分配数量，且短拣差额计算准确。\n- **短拣标记一致**：整体 `has_short_pick` 标志必须与各行实拣/应拣比对结果严格一致。",
     "checks": [
       {
         "key": "fact-completeness",
-        "name": "事实完整性",
-        "instructions": "实拣数量不超过分配数量，短拣状态与行明细一致。",
+        "name": "实拣数量与短拣标记一致性",
+        "instructions": "核对各商品行实拣数量不超过分配数量，且 has_short_pick 标志与行明细差额完全一致。",
         "evidence_required": true
       }
     ]

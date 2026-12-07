@@ -8,6 +8,7 @@
     "ecommerce-outbound.spec-short-picks:1"
   ],
   "data": {
+    "body": "由库房计划员采集的短拣补充记录（JSON），登记现场实际短拣的 SKU 与数量；现场无短拣时为 `{\"items\": []}`。",
     "format": "json",
     "content_schema": {
       "type": "object",

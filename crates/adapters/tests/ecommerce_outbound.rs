@@ -1441,3 +1441,43 @@ fn ecommerce_outbound_three_workflows_end_to_end_with_gates_rework_and_condition
         );
     }
 }
+
+#[test]
+fn ecommerce_outbound_package_preserves_catalog_directory_layout() {
+    let mut reader = zip::ZipArchive::new(Cursor::new(ECOMMERCE_ARCHIVE)).unwrap();
+    let mut manifest_bytes = Vec::new();
+    reader
+        .by_name("configurations/manifest.json")
+        .unwrap()
+        .read_to_end(&mut manifest_bytes)
+        .unwrap();
+    let bundle: Value = serde_json::from_slice(&manifest_bytes).unwrap();
+    for (kind, prefix) in [
+        ("role", "roles/"),
+        ("skill", "skills/"),
+        ("spec", "specs/"),
+        ("delivery_type", "deliveries/"),
+        ("workflow", "workflows/"),
+        ("standard", "standards/"),
+        ("capability", "capabilities/"),
+        ("agent", "agents/"),
+        ("tool", "tools/"),
+        ("permission_profile", "permissions/profiles/"),
+    ] {
+        let entries = bundle["types"][kind].as_array().unwrap();
+        assert!(!entries.is_empty(), "expected entries for {kind}");
+        for entry in entries {
+            let relative = entry.as_str().unwrap();
+            assert!(
+                relative.starts_with(prefix),
+                "{kind} entry {relative} should start with {prefix}"
+            );
+            assert!(
+                reader
+                    .by_name(&format!("configurations/{relative}"))
+                    .is_ok(),
+                "missing packaged file configurations/{relative}"
+            );
+        }
+    }
+}

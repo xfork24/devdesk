@@ -115,13 +115,10 @@ fn project_override_rewrites_the_graph_and_permissions_without_changing_frozen_f
         standard_default_workflow(&original, base, &Scope::project(pid)).unwrap(),
         defaults["workflow_ref"]
     );
-    let first = cmd(
-        &e,
-        "project.configuration.update",
-        Some(pid),
-        select(&defaults, json!([])),
-    )
-    .unwrap();
+    let mut first = select(&defaults, json!([]));
+    first["orchestration"] = json!({"mode":"agent"});
+    let first = cmd(&e, "project.configuration.update", Some(pid), first).unwrap();
+    assert_eq!(first["data"]["manager_turn_timeout_minutes"], 30);
     let old_standard = first["data"]["standard_ref"].as_str().unwrap();
     assert_eq!(old_standard, base);
     let fid = id();
@@ -209,7 +206,19 @@ fn project_override_rewrites_the_graph_and_permissions_without_changing_frozen_f
     );
     let mut selection = select(&defaults, overrides.clone());
     selection["standard_preview_hash"] = preview["preview_hash"].clone();
+    selection["orchestration"] = json!({"mode":"agent"});
+    selection["manager_turn_timeout_minutes"] = json!(61);
+    let error = cmd(
+        &e,
+        "project.configuration.update",
+        Some(pid),
+        selection.clone(),
+    )
+    .unwrap_err();
+    assert_eq!(error.code, "invalid_params");
+    selection["manager_turn_timeout_minutes"] = json!(45);
     let saved = cmd(&e, "project.configuration.update", Some(pid), selection).unwrap();
+    assert_eq!(saved["data"]["manager_turn_timeout_minutes"], 45);
     let effective = saved["data"]["standard_ref"].as_str().unwrap();
     let state = e.store.snapshot().unwrap();
     assert_eq!(effective, base);
@@ -270,12 +279,10 @@ fn project_override_rewrites_the_graph_and_permissions_without_changing_frozen_f
         &binding,
     )
     .unwrap();
-    let fresh_root = e
-        .store
-        .snapshot()
-        .unwrap()
+    let started = e.store.snapshot().unwrap();
+    let fresh_root = started
         .governance
-        .into_iter()
+        .iter()
         .find(|r| r.r#type == "workflow_instance" && r.data["owner_id"] == fresh_id)
         .unwrap();
     assert_eq!(fresh_root.data["plan"]["standard_ref"], effective);
@@ -283,6 +290,17 @@ fn project_override_rewrites_the_graph_and_permissions_without_changing_frozen_f
         fresh_root.data["workflow_ref"],
         saved["data"]["workflow_ref"]
     );
+    for (root, expected_seconds) in [(&old_root.id, 1800), (&fresh_root.id, 2700)] {
+        let controller = started
+            .governance
+            .iter()
+            .find(|r| r.r#type == "workflow_controller" && r.data["root_instance_id"] == *root)
+            .unwrap();
+        assert_eq!(
+            controller.data["policy"]["timeout_seconds"],
+            expected_seconds
+        );
+    }
     let other_path = dir.path().join("other-project");
     let other_engine = engine(&other_path);
     let other = cmd(

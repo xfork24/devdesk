@@ -1,9 +1,10 @@
-# Workspace Snapshot Specification
+# 工作区快照规范（Workspace Snapshot Specification）
 
-## 工作区身份
+## 工作区标识与变更视图
 
-平台读取或封存的工作区通过 `workspace_id`、`owner_id` 和 `revision` 标识。存在 `changes` 或 `scope_changes` 时，分别核对相邻比较与整个范围比较。使用 Git 版本绑定结果。
+平台读取或封存代码工作区时，必须通过 `workspace_id`、`owner_id` 和精确的 Git 提交 SHA（`revision`）绑定版本身份。当快照包含 `changes`（单步变更）或 `scope_changes`（全范围变更）时，分别核对相邻步骤差异与相对初始基线的累计差异。
 
-## 核验
+## 核验要求
 
-产物对应本次项目、步骤及实际操作回执。核对工作区归属、当前范围和 Git 对象，版本丢失、来源不符或结果未知时如实报告。
+- 快照产物必须对应当前项目、步骤及平台真实操作回执，核对工作区归属、文件边界与 Git 对象完整性。
+- 若出现版本丢失、来源不匹配或操作结果未知，必须如实报告并先恢复可靠状态，不得继续推进下游步骤。

@@ -39,12 +39,17 @@ function stockBySku(core) {
   return map;
 }
 
-function addHoursIso(iso, hours) {
+function beijingTime(instant = Date.now()) {
+  const beijingOffsetMs = 8 * 60 * 60 * 1000;
+  return new Date(instant + beijingOffsetMs).toISOString().replace("Z", "+08:00");
+}
+
+function deadlineAfterHours(iso, hours) {
   const base = Date.parse(iso);
   if (!Number.isFinite(base)) {
     throw reject("invalid_timestamp", `无效时间格式：${iso}`);
   }
-  return new Date(base + hours * 3600 * 1000).toISOString();
+  return beijingTime(base + hours * 3600 * 1000);
 }
 
 function mergeOrder(order, corrected) {
@@ -274,8 +279,7 @@ export const handlers = {
     }
     const catalog = stockBySku(core);
     const shipHours = merged.service_level === "express" ? 24 : 48;
-    const acceptedAt = addHoursIso(merged.created_at, 1);
-    const promisedShipBy = addHoursIso(merged.created_at, shipHours);
+    const promisedShipBy = deadlineAfterHours(merged.created_at, shipHours);
     return {
       sales_order_no: `SO-${merged.order_number}`,
       order_number: merged.order_number,
@@ -303,7 +307,7 @@ export const handlers = {
       }),
       total_amount: check.computed_total,
       promised_ship_by: promisedShipBy,
-      accepted_at: acceptedAt,
+      accepted_at: beijingTime(),
     };
   },
 
@@ -635,8 +639,7 @@ export const handlers = {
     if (!salesOrder?.sales_order_no || !salesOrder?.promised_ship_by) {
       throw reject("invalid_sales_order", "交接输入缺少有效的销售订单");
     }
-    const handoverDeadline = addHoursIso(salesOrder.promised_ship_by, -2);
-    const handoverAt = new Date().toISOString();
+    const handoverDeadline = deadlineAfterHours(salesOrder.promised_ship_by, -2);
     return {
       shipment_no: `SH-${salesOrder.order_number}`,
       sales_order_no: salesOrder.sales_order_no,
@@ -650,7 +653,7 @@ export const handlers = {
       total_weight_kg: packingList.total_weight_kg,
       promised_ship_by: salesOrder.promised_ship_by,
       handover_deadline: handoverDeadline,
-      handover_at: handoverAt,
+      handover_at: beijingTime(),
     };
   },
 
@@ -731,7 +734,7 @@ export const handlers = {
       service_level: chosen.service_level,
       estimated_transit_hours: chosen.transit_hours,
       max_weight_kg: chosen.max_weight_kg,
-      estimated_delivery_by: addHoursIso(shipment.handover_at, chosen.transit_hours),
+      estimated_delivery_by: deadlineAfterHours(shipment.handover_at, chosen.transit_hours),
     };
   },
 
@@ -744,14 +747,13 @@ export const handlers = {
     if (!shipment?.shipment_no || !Array.isArray(shipment.packages)) {
       throw reject("invalid_shipment", "发货单数据不完整");
     }
-    const dispatchedAt = new Date().toISOString();
     return {
       shipment_no: shipment.shipment_no,
       waybill_no: `WB-${carrierPlan.carrier_code}-${shipment.shipment_no}`,
       carrier_code: carrierPlan.carrier_code,
       carrier_name: carrierPlan.carrier_name,
       service_level: carrierPlan.service_level,
-      dispatched_at: dispatchedAt,
+      dispatched_at: beijingTime(),
       promised_delivery_by: carrierPlan.estimated_delivery_by,
       masked_recipient: {
         name: maskName(shipment.recipient_name),

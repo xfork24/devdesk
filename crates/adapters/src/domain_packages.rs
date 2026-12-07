@@ -2585,8 +2585,29 @@ mod tests {
         }
         let mut bundle: Value =
             serde_json::from_slice(&files["configurations/manifest.json"]).unwrap();
-        // The package lists every source type, as the factory bundle does.
+        // The package lists every source type, as the factory bundle does, and
+        // organizes configuration sources into catalog subdirectories.
         assert_eq!(bundle["types"].as_object().unwrap().len(), 15);
+        for (kind, prefix) in [
+            ("role", "roles/"),
+            ("skill", "skills/"),
+            ("spec", "specs/"),
+            ("delivery_type", "deliveries/"),
+            ("workflow", "workflows/"),
+            ("standard", "standards/"),
+            ("capability", "capabilities/"),
+            ("agent", "agents/"),
+            ("tool", "tools/"),
+        ] {
+            let entries = bundle["types"][kind].as_array().unwrap();
+            assert!(!entries.is_empty(), "expected entries for {kind}");
+            assert!(
+                entries
+                    .iter()
+                    .all(|entry| entry.as_str().unwrap().starts_with(prefix)),
+                "{kind} entries should stay under {prefix}: {entries:?}"
+            );
+        }
         bundle["types"].as_object_mut().unwrap().remove("sandbox");
         files.insert(
             "configurations/manifest.json".into(),
@@ -2598,7 +2619,7 @@ mod tests {
 
     #[test]
     fn an_active_contract_allows_presentation_and_new_sources_but_fences_workers() {
-        let source = "configurations/sample.role-v1.json";
+        let source = "configurations/roles/sample.role-v1.json";
         let manifest = json!({
             "format":2, "id":"sample", "version":"1", "domain_protocol":2,
             "runtime":{"entry":ENTRY,"handlers":{"sample.read":handler(None)}},
@@ -2613,10 +2634,10 @@ mod tests {
             .manifest
             .files
             .insert(source.into(), "original".into());
-        update
-            .manifest
-            .files
-            .insert("configurations/sample.role-v2.json".into(), "new".into());
+        update.manifest.files.insert(
+            "configurations/roles/sample.role-v2.json".into(),
+            "new".into(),
+        );
         update
             .manifest
             .files

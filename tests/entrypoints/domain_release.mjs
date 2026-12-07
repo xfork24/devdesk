@@ -204,14 +204,23 @@ with ZipFile(sys.argv[1]) as original, ZipFile(sys.argv[3]) as fixture:
     assert entity_contract(original, entity_path) == entity_contract(fixture, fixture_entity_path), (
         "Entity schemas or workflow binding contracts changed"
     )
-    release_metadata = {
-        "configurations/manifest.json", "configurations/defaults.json", "configurations/usage.json",
-        entity_path, fixture_entity_path,
-    }
-    old_names = set(fixture.namelist())
-    changed = sorted(name for name in original.namelist()
-                     if name in old_names and name.startswith("configurations/")
-                     and name not in release_metadata and original.read(name) != fixture.read(name))
+    def packaged_sources(archive):
+        bundle = json.loads(archive.read("configurations/manifest.json"))
+        indexed = {}
+        for paths in bundle.get("types", {}).values():
+            for relative in paths:
+                body = archive.read(f"configurations/{relative}")
+                record = json.loads(body)
+                indexed[f"{record['identity']}:{record['revision']}"] = body
+        return indexed
+
+    original_sources = packaged_sources(original)
+    fixture_sources = packaged_sources(fixture)
+    changed = sorted(
+        reference
+        for reference, body in original_sources.items()
+        if reference in fixture_sources and body != fixture_sources[reference]
+    )
     assert not changed, "Existing source revisions changed: " + ", ".join(changed)
     assert "software-development.delivery.authorize" in manifest["runtime"]["handlers"]
     with ZipFile(sys.argv[4], "w", ZIP_DEFLATED) as baseline:

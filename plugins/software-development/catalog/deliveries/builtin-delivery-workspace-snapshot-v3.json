@@ -8,6 +8,7 @@
     "software-development.spec-delivery-workspace-snapshot:3"
   ],
   "data": {
+    "body": "由平台 `workspace.current` / `workspace.snapshot` 工具采集的工作区快照记录，通过 `workspace_id`、`owner_id` 与 Git 提交 SHA 锁定当前代码基线。",
     "format": "json",
     "content_schema": {
       "type": "object",

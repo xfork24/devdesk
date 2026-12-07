@@ -395,6 +395,8 @@ impl Engine {
                         && review_feedback.is_empty()
                         && !deadline;
                     let mut recovery_reminder = None;
+                    let mut dispatch_reminder = vec![];
+                    let mut dispatch_stalled = false;
                     if no_wakeup
                         && controller.run_state != "needs_attention"
                         && let Some(root_id) = controller.root_instance_id.as_deref()
@@ -407,10 +409,29 @@ impl Engine {
                             self.workflow_recovery_attention(&mut commit, &root, false)?;
                         self.notify_exhausted_recovery(&mut commit, &row.id, &exhausted)?;
                         pending.sort_unstable();
-                        if !pending.is_empty() {
+                        let dispatch =
+                            self.manager_pending_dispatch(root_id, &row.id, &controller)?;
+                        if !pending.is_empty() || !dispatch.is_empty() {
                             let id = format!(
                                 "controller-recovery-wakeup:{}",
-                                configuration_hash(&(&row.id, &pending))
+                                if dispatch.is_empty() {
+                                    configuration_hash(&(&row.id, &pending))
+                                } else {
+                                    configuration_hash(&(
+                                        &row.id,
+                                        controller.epoch,
+                                        &pending,
+                                        dispatch
+                                            .iter()
+                                            .flat_map(|instance| {
+                                                instance["steps"].as_array().into_iter().flatten()
+                                            })
+                                            .map(|step| {
+                                                (&step["execution_id"], &step["step_revision"])
+                                            })
+                                            .collect::<Vec<_>>(),
+                                    ))
+                                }
                             );
                             let prior = one(self.store.as_ref(), "governance", &id)?;
                             commit.witness([version(&prior)])?;
@@ -422,16 +443,21 @@ impl Engine {
                                     "重新派发经理恢复任务".into(),
                                     1,
                                     None,
-                                    json!({"source_turn_id":turn["id"],"pending":pending}),
+                                    json!({"source_turn_id":turn["id"],"pending":pending,"pending_dispatch":dispatch}),
                                     true,
                                 );
                                 reminder.id = id;
                                 commit.insert_record(&reminder)?;
-                                recovery_reminder = Some(pending);
+                                if !pending.is_empty() {
+                                    recovery_reminder = Some(pending);
+                                }
+                                dispatch_reminder = dispatch;
+                            } else {
+                                dispatch_stalled = !dispatch.is_empty();
                             }
                         }
                     }
-                    if no_wakeup && recovery_reminder.is_none() {
+                    if no_wakeup && recovery_reminder.is_none() && dispatch_reminder.is_empty() {
                         let run = if let Some(root) = controller.root_instance_id.as_deref() {
                             let run = one(self.store.as_ref(), "workflow_run_authority", root)?;
                             commit.witness([version(&run)])?;
@@ -448,8 +474,12 @@ impl Engine {
                             && controller.wait_turn_id.as_deref() != turn["id"].as_str()
                         {
                             controller.run_state = "needs_attention".into();
-                            controller.reason =
-                                "团队主管结束本轮但未登记等待；请核对经理工作记录".into();
+                            controller.reason = if dispatch_stalled {
+                                "团队主管已收到派发提醒，仍有就绪分支未派发；请核对本轮待派发清单"
+                            } else {
+                                "团队主管结束本轮但未登记等待；请核对经理工作记录"
+                            }
+                            .into();
                         }
                     } else {
                         let (root, instances, decisions, hint) =
@@ -487,10 +517,34 @@ impl Engine {
                             if let Some(pending) = recovery_reminder {
                                 snapshot["recovery_reminder"] = json!({"executions":pending,"instruction":"The previous manager turn ended without disposing of these recoverable steps. Read their actual failure records and history, then act within the frozen authority."});
                             }
-                            if let Some(root) = controller.root_instance_id.as_deref() {
+                            if let Some(workflow) = root.as_ref() {
+                                let root = &workflow.record.id;
                                 snapshot["human_gates"] = self.controller_human_gates(root)?;
+                                if bootstrap {
+                                    let (recoverable, blocked) = self.workflow_recovery_attention(
+                                        &mut commit,
+                                        workflow,
+                                        false,
+                                    )?;
+                                    snapshot["workflow_tree"] =
+                                        one(self.store.as_ref(), "workflow_tree_status", root)?
+                                            .value
+                                            .ok_or_else(|| err("storage", "流程树状态缺失"))?;
+                                    snapshot["pending_recovery"] =
+                                        json!(recoverable.iter().map(|(id, revision)| {
+                                        json!({"execution_id":id,"step_revision":revision})
+                                    }).collect::<Vec<_>>());
+                                    snapshot["recovery_requires_attention"] = json!(blocked);
+                                    dispatch_reminder =
+                                        self.manager_pending_dispatch(root, &row.id, &controller)?;
+                                }
+                                if !dispatch_reminder.is_empty() {
+                                    snapshot["pending_dispatch"] = json!(dispatch_reminder);
+                                }
                                 snapshot["workflow_tool_guidance"] = json!({
                                     "inspect": "workflow.inspect returns a bounded first page by default. Copy page.next_arguments to read the next page, or children_page.next_arguments to page children. Do not repeat the same page without a relevant workflow change. For exact step evidence or its input/contract, use workflow.execution.inspect.",
+                                    "handoff": "When bootstrap is true, review workflow_tree and the latest pending_dispatch, pending_recovery and human_gates across all branches. Recovery references are exact execution IDs. Diagnose every recoverable branch in the same round using its current receipt and authorized recovery action. Completed, paused, cancelled or already covered work does not need a new dispatch. For a blocker requiring human input or external proof, report the exact receipt and advance the other branches.",
+                                    "dispatch": "Process every instance in pending_dispatch before waiting. Grant new segments for ready siblings in the same round and let the platform enforce dependency and concurrency limits. Segments from a previous controller epoch do not authorize new dispatches. Preserve existing work and Human gates. For a partial delegation, omit complete_instance.",
                                     "wait": {
                                         "required": ["plan_revision_id", "delivery_id", "summary"],
                                         "instance_id": root,

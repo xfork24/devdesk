@@ -11,22 +11,22 @@
       {
         "key": "assign",
         "name": "分派",
-        "description": "选择承运商并制定发运计划。"
+        "description": "依据发货单目的地、总重与服务等级匹配最优承运商，并编制可落地的发运执行计划。"
       },
       {
         "key": "transit",
         "name": "在途",
-        "description": "发运出单、采集扫描事件并计算在途时间线。"
+        "description": "完成承运商发运出单（运单脱敏）、采集真实在途扫描事件并计算在途跟踪时间线与超时状态。"
       },
       {
         "key": "exception",
         "name": "异常",
-        "description": "仅在在途标记异常或超时时执行异常处理。"
+        "description": "仅当在途跟踪时间线标记异常或超时时介入，完成异常定性、处置方案制定与客户通知起草。"
       },
       {
         "key": "deliver",
         "name": "签收",
-        "description": "经门禁放行后生成签收凭证并经人工确认。"
+        "description": "通过物流签收门禁校验后生成正式签收凭证，并经人工确认完成整单履约闭环。"
       }
     ],
     "inputs": {
@@ -115,7 +115,7 @@
           "type": "agent",
           "role_ref": "ecommerce-outbound.role-logistics-planner:1"
         },
-        "task_instructions": "依据已绑定的 shipment 与 carrier_plan 完成发运计划。select-carrier 成功证明承运商已启用、覆盖目的地省份且通过总重及服务重量上限检查。shipment.packages 是仓库已交接的封存包裹明细，无需再请求原装箱单。写明交接、时效、重量与风险。实际中转未知时标注“由承运商调度，待扫描确认”，以此完成发运计划，实际在途信息由后续 scan 步骤收集。证据取自已绑定的两个输入。",
+        "task_instructions": "依据已绑定的发货单（shipment）与承运方案（carrier_plan）编制发运计划 dispatch_plan（Markdown）。\n- select-carrier 成功已证明所选承运商处于启用状态、覆盖目的地省份且通过总重及服务重量上限校验；shipment.packages 即仓库已交接的封存包裹明细，无需再额外索要原装箱单。\n- 写清库房交接安排、件数与重量核对、承诺时效预估及在途风险应对要点。\n- 实际中转路线在绑定输入中未知时，直接注明「由承运商调度，待扫描确认」并正常完成计划，严禁编造中转节点（实际在途轨迹将由后续 scan 步骤收集）。\n- 最终回复必须且只能是单个合法 JSON 对象，禁止在 JSON 外附加说明或 Markdown 代码围栏。",
         "budget": {
           "max_turns": 8,
           "timeout_seconds": 300,
@@ -211,7 +211,7 @@
           "type": "agent",
           "role_ref": "ecommerce-outbound.role-logistics-planner:1"
         },
-        "task_instructions": "向人工请求实际物流扫描事件（needs_input），整理为按时间升序排列的结构化 scan_events。",
+        "task_instructions": "依据发运记录（dispatch_record），通过 needs_input 向操作人员请求该运单的实际在途物流扫描事件；收到真实扫描信息后，按时间戳升序清洗并输出结构化的 scan_events（JSON）。\n- 严禁杜撰物流扫描记录或更改真实状态与时间；最终回复必须且只能是单个合法 JSON 对象，禁止在 JSON 外附加说明或 Markdown 代码围栏。",
         "budget": {
           "max_turns": 8,
           "timeout_seconds": 300,
@@ -325,7 +325,7 @@
           "type": "agent",
           "role_ref": "ecommerce-outbound.role-exception-handler:1"
         },
-        "task_instructions": "仅在 tracking_timeline.has_exception 为 true 时执行：分析具体异常事件，给出处理方案与客户通知草稿，明确给出“结论：已处置可签收”或“结论：阻塞”。",
+        "task_instructions": "仅在 tracking_timeline.has_exception 为 true 时介入：基于封存的 dispatch_record 与 tracking_timeline 出具物流异常处理报告 exception_report（Markdown）。\n- 精确定位触发异常的具体扫描事件（按地址问题、时效超时、破损、丢失归类），给出可落地的处置方案（补发、改址、理赔或补充后续扫描）以及客观克制、与扫描事实完全一致的客户通知草稿。\n- 正文必须明确给出「结论：已处置可签收」或「结论：阻塞」：若异常尚未闭环或缺少合法终态扫描结果，必须判定「结论：阻塞」。\n- 最终回复必须且只能是单个合法 JSON 对象，禁止在 JSON 外附加说明或 Markdown 代码围栏。",
         "budget": {
           "max_turns": 8,
           "timeout_seconds": 300,

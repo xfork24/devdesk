@@ -8,6 +8,7 @@
     "software-development.spec-delivery-review:4"
   ],
   "data": {
+    "body": "由独立评审员产出的结构化评审报告（JSON），包含放行结论（`approve`）、评审摘要（`summary`）及逐项可定位证据的检查清单（`checks`）。",
     "format": "json",
     "content_schema": {
       "type": "object",

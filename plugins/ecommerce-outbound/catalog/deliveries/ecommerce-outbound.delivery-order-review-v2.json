@@ -8,6 +8,7 @@
     "ecommerce-outbound.spec-order-review:2"
   ],
   "data": {
+    "body": "由订单审核员产出的 Markdown 订单审核报告，覆盖支付与金额、四级地址及库存风险分析，并给出「结论：通过」「结论：拒绝」或「结论：需要补充」。",
     "format": "markdown",
     "producer": {
       "kind": "agent"

@@ -8,6 +8,7 @@
     "ecommerce-outbound.spec-corrected-order:1"
   ],
   "data": {
+    "body": "由订单审核员产出的结构化订单更正补丁（JSON），仅记录经人工确认的字段更正及改动说明；无需更正时为 `{\"changed\": false}`。",
     "format": "json",
     "content_schema": {
       "type": "object",

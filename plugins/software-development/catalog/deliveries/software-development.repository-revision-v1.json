@@ -5,6 +5,7 @@
   "scope": "global",
   "name": "Repository Revision",
   "data": {
+    "body": "仓库预检流程的入口输入（JSON），指定待探测的代码仓库路径与确切 Git 提交 SHA。",
     "format": "json",
     "content_schema": {
       "type": "object",

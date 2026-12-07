@@ -6,12 +6,12 @@
   "scope": "global",
   "data": {
     "schema_version": 3,
-    "body": "# 在途跟踪时间线规范\n\n超时与异常标记与扫描事件序列完全一致。",
+    "body": "# 在途跟踪时间线规范\n\n## 适用范围\n规范平台 `logistics-track` 工具基于发运记录与扫描事件计算生成的权威在途轨迹与异常判定快照。\n\n## 内容要求\n- **轨迹忠实还原**：`timeline` 与原始 `scan_events` 逐条一致，`latest_status` 准确反映末条扫描状态。\n- **异常与超时判定准确**：`overdue`（末次扫描时间超过承诺送达时限）、`exception_codes` 与 `has_exception` 必须与扫描序列及承诺时限计算结果严格一致。",
     "checks": [
       {
         "key": "fact-completeness",
-        "name": "事实完整性",
-        "instructions": "超时与异常标记与扫描事件序列完全一致。",
+        "name": "轨迹还原与异常判定一致性",
+        "instructions": "核对在途时间线与扫描事件序列一致，且超时（overdue）、异常代码及 has_exception 标志计算准确无误。",
         "evidence_required": true
       }
     ]

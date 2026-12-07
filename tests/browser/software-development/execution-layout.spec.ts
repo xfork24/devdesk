@@ -109,6 +109,28 @@ test("通用工作流按阶段排列，真实子流程内联展开且折叠可�
       control_version: current.runtime.control_version,
     },
   });
+  const parentRuntime = await rpc(page, "query.workflow_instance", {
+    project_id: project.id,
+    id: started.id,
+    view: "status",
+  });
+  const childRuntime = await rpc(page, "query.workflow_instance", {
+    project_id: project.id,
+    id: parentRuntime.children[0].id,
+    view: "status",
+  });
+  const inspect = childRuntime.runtime.steps[0];
+  await command(
+    "workflow.step.dispatch",
+    {
+      execution_id: inspect.id,
+      plan_revision_id: childRuntime.runtime.active_plan_revision_id,
+      control_version: childRuntime.runtime.control_version,
+      expected_step_revision: childRuntime.step_revisions[inspect.id],
+    },
+    childRuntime.record.id,
+    childRuntime.record.revision,
+  );
   await page.goto(`/?tab=execution&detail=overview&project_id=${project.id}`);
   await expect(
     page.getByRole("tablist", { name: "执行详情" }).getByRole("tab"),
@@ -162,9 +184,18 @@ test("通用工作流按阶段排列，真实子流程内联展开且折叠可�
   await expect(
     childRegion.locator(".workflow-stage-toggle").first(),
   ).toHaveAttribute("aria-expanded", "true");
+  const childStep = childRegion.getByRole("article", {
+    name: "步骤 · 检查原始材料",
+  });
+  await expect(childStep.locator(".workflow-step-toggle")).toHaveAttribute(
+    "aria-expanded",
+    "false",
+  );
+  await expect(childStep.getByLabel("确认说明")).toBeVisible();
   await expect(
-    page.getByRole("button", { name: /检查原始材料/ }),
-  ).toBeVisible();
+    childStep.getByRole("button", { name: "确认此版本结果", exact: true }),
+  ).toBeEnabled();
+  await expect(childStep.locator(".workflow-step-body")).toHaveCount(0);
   await expect(childRegion.locator(".sd-work-standard")).toHaveCount(0);
   await page.getByRole("tab", { name: "团队主管", exact: true }).click();
   const manager = page.getByRole("region", { name: "团队主管", exact: true });
@@ -314,12 +345,9 @@ test("移动端团队主管保留可展开的执行历史", async ({ page }, inf
     "aria-expanded",
     "false",
   );
-  const discussion = collect.getByRole("button", {
-    name: "打开Agent讨论",
-    exact: true,
-  });
-  await expect(discussion).toBeVisible();
-  await expect(discussion).toBeDisabled();
+  await expect(
+    collect.getByRole("button", { name: "打开Agent讨论", exact: true }),
+  ).toHaveCount(0);
   const rework = collect.getByRole("button", {
     name: "从此步骤返工",
     exact: true,
@@ -349,7 +377,12 @@ test("移动端团队主管保留可展开的执行历史", async ({ page }, inf
   });
   await review.locator(".workflow-step-toggle").click();
   await review.getByRole("button", { name: "执行步骤", exact: true }).click();
-  await review.getByRole("button", { name: "接纳此版本", exact: true }).click();
+  await review.locator(".workflow-step-toggle").click();
+  await expect(review.locator(".workflow-step-body")).toHaveCount(0);
+  await review.getByLabel("接纳说明").fill("已核对检查结果");
+  await review
+    .getByRole("button", { name: "接纳此版本结果", exact: true })
+    .click();
   await runtime.getByRole("button", { name: "完成流程", exact: true }).click();
   await expect
     .poll(

@@ -1,17 +1,24 @@
-# Deliverable Validation
+# 交付物校验（Deliverable Validation）
 
-## 先读输出合同
+## 适用场景
 
-核对冻结 `outputs`、`output_contract` 和 Spec。简单 Markdown 的标题和正文规则可直接核对，结构不明或遇到校验诊断时使用当前端口的确切 Delivery 及完整草稿。
+在提交任何结构化交付物或内容评审报告（`content_checks`）前，对照冻结的输出合同与规范进行格式、定位与完整性自检，避免因格式或引用错误触发无效退回。
 
-## 检查内容评审报告
+## 工作方法
 
-每份 `content_checks` 报告提交前调用一次已授权的 `spec.lint`，传入 `delivery_ref` 和完整 `value`。从 `outputs.<port>.definition.id` 或 `check_report_contract.lint.delivery_ref` 复制引用。按 `outputs.<port>.required_checks` 填写，每个 key 恰好一次；`content_report_required_checks` 可复核此集合，通用格式检查不追加到报告。
+### 1. 先核对输出合同
+- 提交前先确认当前步骤冻结的 `outputs`、`output_contract` 与关联 `Spec`。
+- 简单 Markdown 交付物可直接对照必需标题与内容规则自检；涉及结构化 JSON Schema 或出现校验报错时，必须核对当前端口的确切 Delivery 定义与完整草稿。
 
-使用 `content_report_sources` 给出的实际 `source_ref`、`value_digest` 和定位。Markdown 优先用对应段落的 `sections[].locator`，行或字符区间在真实 `line_count` 和 Unicode `character_count` 内；结构化输入使用 `json_pointer`。选填的 `quote` 必须与整个定位范围相等。
+### 2. 校验内容评审报告（`content_checks`）
+- 提交 `content_checks` 评审报告前，必须调用已授权的 `spec.lint`，传入确切的 `delivery_ref`（复制自 `outputs.<port>.definition.id` 或 `check_report_contract.lint.delivery_ref`）以及完整的报告草稿 `value`。
+- `checks` 数组必须与 `outputs.<port>.required_checks` 一一对应，每个 `key` 出现且仅出现一次（可用 `content_report_required_checks` 复核）；不要将通用格式检查混入目标检查集合。
+- 定位证据严格使用 `content_report_sources` 提供的真实 `source_ref`、`value_digest` 与定位器：
+  - Markdown 输入优先使用对应段落的 `sections[].locator`，行号或字符区间不得超出真实 `line_count` 与 Unicode `character_count`；
+  - JSON 等结构化输入使用 `json_pointer`；
+  - 若填写可选的 `quote`，内容必须与所定位区间逐字相等。
+- 根据 `spec.lint` 返回的诊断修正草稿，保留真实来源、摘要与必要证据并再次校验；只有当 `structure_valid` 与 `content_report_valid` 同时为 `true` 时，才提交报告。若工具不可用或无法修正，如实报告实际诊断。
 
-根据诊断修正草稿，保留来源、摘要和必需证据，重新校验。只有 `structure_valid` 与 `content_report_valid` 同时为真才提交通过格式检查的报告。无法调用或无法修正时如实说明实际诊断。
-
-## 区分内容缺陷与材料缺失
-
-能够判定的错误、矛盾或遗漏应提交 `approve: false` 及准确证据，交由经理处理。必要事实或人类决定缺失时才请求输入。允许的机械计算可以核对原例，计算和格式检查的结果只证明该次核对。
+### 3. 区分质量缺陷与材料缺失
+- 依据现有材料已能明确判定的错误、矛盾或遗漏，应直接提交 `approve: false` 与准确定位证据，交由团队经理安排返工；仅在缺少必要业务事实或人类决策时才请求补充输入。
+- 允许使用机械计算核对数据示例，但计算与格式校验结果仅证明本次核对本身，不替代业务语义判断。

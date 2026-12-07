@@ -5,6 +5,7 @@
   "name": "Merge and Sync Receipt",
   "scope": "global",
   "data": {
+    "body": "由平台 `git.delivery.merge` 工具生成的合入与同步回执，记录远端 Pull Request 的真实合入提交及本地工作区同步完成状态，作为流程完成门禁的最终证据。",
     "format": "json",
     "producer": {
       "kind": "platform",

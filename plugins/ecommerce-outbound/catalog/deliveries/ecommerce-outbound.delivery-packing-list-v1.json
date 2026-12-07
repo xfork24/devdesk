@@ -8,6 +8,7 @@
     "ecommerce-outbound.spec-packing-list:1"
   ],
   "data": {
+    "body": "由平台 `ecommerce-outbound.warehouse-pack` 工具生成的装箱单（JSON），记录符合体积/重量上限与易碎品独立封装规则的包裹分箱明细及箱型。",
     "format": "json",
     "content_schema": {
       "type": "object",

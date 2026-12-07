@@ -5,6 +5,7 @@
   "name": "Pull Request Record",
   "scope": "global",
   "data": {
+    "body": "由平台 `git.delivery.open` 工具生成的 Pull Request 及合并候选记录，绑定源分支、目标基线、试合并提交 SHA 与远端 PR 编号，供候选回归与合并审批使用。",
     "format": "json",
     "producer": {
       "kind": "platform",

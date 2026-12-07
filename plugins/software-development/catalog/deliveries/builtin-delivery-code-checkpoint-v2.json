@@ -5,6 +5,7 @@
   "name": "Code Checkpoint",
   "scope": "global",
   "data": {
+    "body": "由平台 `workspace.checkpoint` 工具生成的代码检查点记录，绑定当前工作区的精确 Git 提交版本、变更文件清单及允许修改范围，作为下游测试、评审与发布的冻结代码基线。",
     "format": "json",
     "producer": {
       "kind": "platform",

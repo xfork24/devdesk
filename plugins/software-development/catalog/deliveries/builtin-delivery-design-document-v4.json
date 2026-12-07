@@ -8,6 +8,7 @@
     "software-development.spec-design-document:4"
   ],
   "data": {
+    "body": "由软件架构师产出的 Markdown 架构与接口设计文档，阐明模块职责边界、核心接口与数据结构、状态与故障恢复策略及验证环境方案，作为任务拆分与工程实现的基准。",
     "format": "markdown",
     "producer": {
       "kind": "agent"

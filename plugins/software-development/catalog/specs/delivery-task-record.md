@@ -1,9 +1,10 @@
-# Task Record Specification
+# 单项任务记录规范（Task Record Specification）
 
-## 单项任务身份
+## 任务身份与字段
 
-子流程输入必须携带确切的 `id`、`feature_id`、计划 `key`、`title`、`instructions` 与 `dependencies`。依赖使用真实 Task ID。
+作为 Task 子工作流的冻结输入，单项任务记录必须携带确切的 `id`、`feature_id`、计划 `key`、`title`、`instructions` 以及依赖列表 `dependencies`（引用真实的系统 Task ID）。
 
-## 核验
+## 核验要求
 
-对应原任务创建回执和当前 Feature，能够追溯规划条目和执行范围。交给 Task 子流程的是该项记录，整份任务创建报告由上游持有。
+- 任务记录必须准确对应上游任务创建回执及所属 Feature，能够完整追溯原始规划条目与本任务的执行边界。
+- 每个 Task 子流程仅接收自身对应的单项任务记录，完整的任务创建总报告由父流程（Feature）统一持有。

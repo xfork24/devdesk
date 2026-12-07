@@ -8,6 +8,7 @@
     "ecommerce-outbound.spec-scan-events:1"
   ],
   "data": {
+    "body": "由物流调度专员整理的结构化在途扫描事件列表（JSON），按发生时间升序记录承运商各节点扫描状态与位置。",
     "format": "json",
     "content_schema": {
       "type": "object",

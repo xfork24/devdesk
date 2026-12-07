@@ -29,6 +29,8 @@ Feature 的分析、设计、规划和评审步骤在两层权限均使用 Read-
 | Capture Test Checkpoint | Host | 封存用例与夹具的确切 Git 版本和 diff，按接口声明准备缺失模块 |
 | Run Red Tests | Host | 按冻结配方运行旧版本，记录逐条失败、退出码和镜像。有效 Red 来自目标业务断言 |
 
+NodeTest 的接口声明支持 `.js`、`.cjs` 和 `.mjs`。现有模块保持原样。生成缺失的 `.js` 模块时，Host 使用冻结版本中最近一层 `package.json` 的模块类型，未声明类型时使用 CommonJS。被拒绝的接口清单记录具体路径和校验原因，团队主管可在授权额度内修正原测试交付。工作树中的未封存文件须经过核对后才能交给新执行。
+
 编写测试的提示词附带 [Test Design 自检指导](../../plugins/software-development/runtime/test-design-self-check.md)。Agent 用最终配方和冻结基线逐条核对完整日志，并在交付前修好测试代码自身的错误。模拟外部供应商时，本地客户端仍要向实际监听的应用发出真实 HTTP 请求，避免替身接走两段请求。可用正式 Red 隔离环境时使用它，否则记录镜像差异和未核实的条件。这个自检由 Agent 执行。正式 Red 和 Green 仍由 Host 独立出具回执，Green 在实现候选上使用同一组已封存用例。
 
 项目正式回归独立于 Task 的独立测试。已跟踪的 `.devdesk/tests.json` 可声明回归入口。入口更新到远端主线后，在「项目管理」点击「同步仓库」，再到「项目测试」重新从仓库识别并保存。未配置回归入口时，步骤可记录为跳过。完整跑过的回归可从具体候选 SHA 和测试回执核查。 [回归入口与实际执行](../crates/devdesk-adapters/engineering-resources.md#真实测试)

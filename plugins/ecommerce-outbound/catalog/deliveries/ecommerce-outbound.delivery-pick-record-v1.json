@@ -8,6 +8,7 @@
     "ecommerce-outbound.spec-pick-record:1"
   ],
   "data": {
+    "body": "由平台 `ecommerce-outbound.warehouse-pick` 工具生成的实拣回执（JSON），记录各行实际拣货数量与 `has_short_pick` 标志。",
     "format": "json",
     "content_schema": {
       "type": "object",

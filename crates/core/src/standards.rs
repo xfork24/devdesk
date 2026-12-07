@@ -207,7 +207,17 @@ pub(crate) fn select_work_configuration_for(
             .map_err(|e| err("invalid_params", e.to_string()))?
             .validate()?;
     }
-    let selection = json!({"test_configuration":tests,"orchestration":orchestration,"schema_version":1,"work":work,"standard_ref":standard,"workflow_ref":workflow,"base_workflow_ref":base_workflow,"standard_provenance":provenance,"role_agent_bindings":bindings,"harness_permission_ref":context,"sandbox_ref":sandbox,"sandbox_permission_ref":sandbox_profile,"source_configuration_ref":inherited.map(|r|json!(r.id)).or_else(||payload.get("source_configuration_ref").cloned())});
+    let mut selection = json!({"test_configuration":tests,"orchestration":orchestration,"schema_version":1,"work":work,"standard_ref":standard,"workflow_ref":workflow,"base_workflow_ref":base_workflow,"standard_provenance":provenance,"role_agent_bindings":bindings,"harness_permission_ref":context,"sandbox_ref":sandbox,"sandbox_permission_ref":sandbox_profile,"source_configuration_ref":inherited.map(|r|json!(r.id)).or_else(||payload.get("source_configuration_ref").cloned())});
+    if let Some(project) = scope
+        .project_id()
+        .and_then(|id| project_configuration(state, id))
+    {
+        selection["manager_turn_timeout_minutes"] = json!(
+            project.data["manager_turn_timeout_minutes"]
+                .as_u64()
+                .unwrap_or(crate::workflow_driver::DEFAULT_MANAGER_TURN_TIMEOUT_MINUTES)
+        );
+    }
     if let Some(old) = &old
         && old.data == selection
     {

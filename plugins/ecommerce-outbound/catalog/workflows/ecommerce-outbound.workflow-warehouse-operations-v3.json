@@ -11,22 +11,22 @@
       {
         "key": "plan",
         "name": "计划",
-        "description": "分配仓库库存并编制拣货单。"
+        "description": "按单仓就近原则自动分配仓库库存，并编制按库位排序的拣货作业指导单与短拣登记。"
       },
       {
         "key": "execute",
         "name": "执行",
-        "description": "执行实拣记录与按体积/重量/易碎规则装箱。"
+        "description": "登记库内实际拣货记录，按体积/重量上限与易碎品独立封装规则完成分箱装箱。"
       },
       {
         "key": "inspect",
         "name": "复核",
-        "description": "独立质检复核并经人工确认。"
+        "description": "由独立质检员交叉核对销售订单、分配计划、实拣记录与装箱单，出具质检报告并经人工确认。"
       },
       {
         "key": "handover",
         "name": "交接",
-        "description": "经库房门禁放行后生成发货交接单。"
+        "description": "通过库房出库门禁校验后，生成正式发货交接单并锁定发运交接截止时限。"
       }
     ],
     "inputs": {
@@ -119,7 +119,7 @@
           "type": "agent",
           "role_ref": "ecommerce-outbound.role-warehouse-planner:1"
         },
-        "task_instructions": "依据 allocation_plan 生成按库位排序的拣货单 pick_list；若人工补充了短拣信息则写入 short_picks.items，否则输出 {\"items\":[]}。",
+        "task_instructions": "依据平台封存的 sales_order 与 allocation_plan，编制按仓库及库位升序排列的拣货单 pick_list（Markdown），并输出短拣记录 short_picks（JSON）。\n- 完整覆盖全部分配明细，清晰标注跨仓拆单归属、易碎品防护提示与现场作业注意事项。\n- 若人工补充了现场短拣信息，如实将短拣明细写入 short_picks.items；无短拣时输出 {\"items\": []}，严禁隐瞒短拣或改动分配数量。\n- 最终回复必须且只能是单个合法 JSON 对象，禁止在 JSON 外附加说明或 Markdown 代码围栏。",
         "budget": {
           "max_turns": 8,
           "timeout_seconds": 300,
@@ -296,7 +296,7 @@
           "type": "agent",
           "role_ref": "ecommerce-outbound.role-qc-inspector:1"
         },
-        "task_instructions": "逐项核对平台封存的销售订单、分配计划、实拣记录与装箱单，出具独立质检报告 qc_report，包含明确的“结论：通过”或“结论：不通过”。",
+        "task_instructions": "保持独立第三方视角，逐项交叉核对平台封存的 sales_order、allocation_plan、pick_record 与 packing_list，出具出库质检报告 qc_report（Markdown）。\n- 严禁采信上游步骤自述，仅依据四份封存单据核查 SKU 与数量一致性、是否存在缺货或短拣、单箱体积/重量是否合规以及易碎品是否全部独立封装。\n- 报告正文必须给出明确的「结论：通过」或「结论：不通过」：发现短拣、错漏或封装违规时必须判「结论：不通过」并列明差异；全部实质合规项无误时判「结论：通过」。\n- 最终回复必须且只能是单个合法 JSON 对象，禁止在 JSON 外附加说明或 Markdown 代码围栏。",
         "confirmation": "human",
         "budget": {
           "max_turns": 8,

@@ -9324,15 +9324,15 @@ fn actual_defaults_compile_the_streamlined_suite_and_freeze_project_tests() {
     let defaults = e.configuration_defaults(None).unwrap();
     assert_eq!(
         defaults["workflow_ref"],
-        "software-development.workflow-feature-development:15"
+        "software-development.workflow-feature-development:17"
     );
     assert_eq!(
         defaults["task_workflow_ref"],
-        "software-development.workflow-task-development:12"
+        "software-development.workflow-task-development:14"
     );
     assert_eq!(
         defaults["standard_ref"],
-        "software-development.standard-engineering-delivery:15"
+        "software-development.standard-engineering-delivery:17"
     );
     let state = e.store.snapshot().unwrap();
     let bindings = serde_json::from_value(defaults["role_agent_bindings"].clone()).unwrap();
@@ -9514,7 +9514,7 @@ fn actual_defaults_compile_the_streamlined_suite_and_freeze_project_tests() {
         .unwrap();
     assert!(
         matches!(&tasks.executor,StepExecutor::Workflow{workflow_ref,foreach:Some(collection),..}
-        if workflow_ref=="software-development.workflow-task-development:12" && collection.max_concurrency==4)
+        if workflow_ref=="software-development.workflow-task-development:14" && collection.max_concurrency==4)
     );
     assert_eq!(
         tasks.inputs.get("requirements"),

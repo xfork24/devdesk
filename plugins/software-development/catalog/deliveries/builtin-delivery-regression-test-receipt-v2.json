@@ -5,6 +5,7 @@
   "name": "Regression Test Receipt",
   "scope": "global",
   "data": {
+    "body": "由平台 `tests.project` 工具在隔离环境中执行项目全量/约定回归测试后生成的客观回执，用于验证源分支及合并候选未引入回归问题。",
     "format": "json",
     "producer": {
       "kind": "platform",

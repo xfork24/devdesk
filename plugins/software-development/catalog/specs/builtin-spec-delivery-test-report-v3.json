@@ -9,18 +9,18 @@
     "checks": [
       {
         "key": "check-test-execution-and-results",
-        "name": "content",
-        "instructions": "检查实际配方、被测版本、日志、终止结果与报告分类一致；未运行不得通过。"
+        "name": "测试执行与结果分类",
+        "instructions": "核对测试配方、被测提交、命令日志、退出码与失败分类真实一致；未实际运行的测试不得判为通过。"
       },
       {
         "key": "check-test-run-receipt-provenance",
-        "name": "source",
-        "instructions": "报告必须与当前步骤真实 tests.run 请求及回执一致，不能接受 Agent 自述或其他操作的结果。"
+        "name": "平台测试回执来源",
+        "instructions": "确认报告来自当前步骤真实发起的平台 tests.run 执行回执，不接受 Agent 自述或其他步骤结果替代。"
       },
       {
         "key": "check-test-report-consistency",
-        "name": "consistency",
-        "instructions": "核对本规范要求的对象、版本、依赖和结果一致；指出具体差异和影响。"
+        "name": "版本与阶段条件一致性",
+        "instructions": "核对被测提交 SHA、独立用例快照与当前阶段目标一致（Red 为真实业务断言失败，Green 为同用例全部通过）。"
       }
     ],
     "body_file": "delivery-test-report.md"

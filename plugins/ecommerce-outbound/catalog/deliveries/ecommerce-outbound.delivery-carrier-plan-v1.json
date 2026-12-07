@@ -8,6 +8,7 @@
     "ecommerce-outbound.spec-carrier-plan:1"
   ],
   "data": {
+    "body": "由平台 `ecommerce-outbound.logistics-select-carrier` 工具生成的承运方案（JSON），记录选定的承运商、服务等级、载重上限及预计送达时限。",
     "format": "json",
     "content_schema": {
       "type": "object",

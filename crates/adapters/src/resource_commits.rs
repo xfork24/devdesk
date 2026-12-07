@@ -231,6 +231,39 @@ fn value(conn: &Connection, key: &ResourceKey) -> Result<Option<Value>> {
             let (root,after,limit):(String,String,u64)=serde_json::from_str(&key.id).map_err(storage)?;require((1..=32).contains(&limit),"流程成员页超过预算")?;
             let mut q=conn.prepare_cached("SELECT id FROM governance_records WHERE type='workflow_instance' AND json_extract(data,'$.root_instance_id')=?1 AND id>?2 ORDER BY id LIMIT ?3").map_err(storage)?;let ids=q.query_map(rusqlite::params![root,after,limit],|r|r.get::<_,String>(0)).map_err(storage)?.collect::<rusqlite::Result<Vec<_>>>().map_err(storage)?;Ok(Some(json!(ids)))
         }
+        "workflow_tree_status" => {
+            let raw: String = conn.query_row(
+                "SELECT json_group_array(json_object('id',id,'status',json_extract(data,'$.status'),
+                   'parent_execution_id',json_extract(data,'$.parent_execution_id'),
+                   'paused',json(coalesce(data -> '$.paused','false')),
+                   'cancel_requested',json(coalesce(data -> '$.cancel_requested','false'))))
+                 FROM (SELECT id,data FROM governance_records WHERE type='workflow_instance'
+                   AND json_extract(data,'$.root_instance_id')=?1 ORDER BY id)",
+                [&key.id], |row| row.get(0),
+            ).map_err(storage)?;
+            serde_json::from_str(&raw).map(Some).map_err(storage)
+        }
+        "workflow_delegated_nodes" => {
+            let (instance, driver, plan, controller, epoch, driver_epoch): (String, String, String, String, u64, u64) =
+                serde_json::from_str(&key.id).map_err(storage)?;
+            let mut query = conn.prepare_cached(
+                "SELECT DISTINCT n.value FROM governance_records g, json_each(g.data,'$.node_ids') n
+                 WHERE g.type='workflow_segment' AND g.definition_id=?1
+                   AND json_extract(g.data,'$.status')='active'
+                   AND json_extract(g.data,'$.driver_id')=?2
+                   AND json_extract(g.data,'$.plan_revision_id')=?3
+                   AND json_extract(g.data,'$.driver_epoch')=?6
+                   AND json_extract(g.data,'$.driver_mode')='agent'
+                   AND json_extract(g.data,'$.operations')<json_extract(g.data,'$.max_operations')
+                   AND (json_extract(g.data,'$.actor.kind')='human'
+                        OR (json_extract(g.data,'$.actor.kind')='controller'
+                          AND json_extract(g.data,'$.actor.controller_id')=?4
+                          AND json_extract(g.data,'$.actor.epoch')=?5))",
+            ).map_err(storage)?;
+            let nodes = query.query_map(rusqlite::params![instance, driver, plan, controller, epoch, driver_epoch], |r| r.get::<_, String>(0))
+                .map_err(storage)?.collect::<rusqlite::Result<Vec<_>>>().map_err(storage)?;
+            Ok(Some(json!(nodes)))
+        }
         "workflow_change_for_plan"=>{
             let (instance,plan):(String,String)=serde_json::from_str(&key.id).map_err(storage)?;
             Ok(load_table_filtered_params::<Value>(conn,"governance_records","id=(SELECT id FROM governance_records WHERE type='workflow_change' AND definition_id=?1 AND json_extract(data,'$.status')='applied' AND json_extract(data,'$.new_plan_revision_id')=?2 ORDER BY id LIMIT 1)",&[&instance,&plan])?.into_iter().next())
@@ -719,6 +752,8 @@ fn current_revision(conn: &Connection, key: &ResourceKey) -> Result<u64> {
             | "controller_dialogue_event"
             | "controller_interaction_page"
             | "controller_rejected_reviews"
+            | "workflow_delegated_nodes"
+            | "workflow_tree_status"
     ) {
         return Ok(0);
     }

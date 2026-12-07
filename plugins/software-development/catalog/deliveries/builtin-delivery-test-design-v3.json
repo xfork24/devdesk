@@ -8,6 +8,7 @@
     "software-development.spec-test-design:3"
   ],
   "data": {
+    "body": "由测试工程师产出的结构化独立测试设计（JSON），包含用例与 AC 的映射清单（`cases`）、隔离测试运行配方（`recipe`）以及缺失新接口的预置声明（`interfaces`）。",
     "format": "json",
     "producer": {
       "kind": "agent"

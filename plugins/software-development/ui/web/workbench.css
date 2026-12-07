@@ -1626,3 +1626,12 @@
   flex-basis: 100%;
   margin: 0;
 }
+
+:root .sd-manager-turn-timeout label:has(> input),
+:root .sd-manager-turn-timeout input[type="number"] {
+  min-width: 0;
+}
+
+:root .sd-manager-turn-timeout input[type="number"] {
+  width: 12ch;
+}

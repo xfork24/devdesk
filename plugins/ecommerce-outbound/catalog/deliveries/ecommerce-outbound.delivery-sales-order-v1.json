@@ -8,6 +8,7 @@
     "ecommerce-outbound.spec-sales-order:1"
   ],
   "data": {
+    "body": "由平台 `ecommerce-outbound.order-accept` 工具生成的正式生效销售订单（`SO-*`，JSON），锁定预留库存数量、商品物理属性及承诺发货截止时间，作为库房操作流程入口。",
     "format": "json",
     "content_schema": {
       "type": "object",

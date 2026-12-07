@@ -6,12 +6,12 @@
   "scope": "global",
   "data": {
     "schema_version": 3,
-    "body": "# 订单校验结果规范\n\n校验结果字段齐全，状态取值合法，问题列表与状态完全一致。",
+    "body": "# 订单校验结果规范\n\n## 适用范围\n规范平台 `order-validate` 工具对原始订单（或合并更正字段后的订单）执行自动核验后出具的结构化校验回执。\n\n## 内容要求\n- **状态与问题一致**：`valid` 布尔结论必须与 `issues` 列表严格对应（存在任一问题时 `valid` 为 `false`）。\n- **问题分级准确**：每条问题须标明错误类型、可读说明及是否允许人工更正（`correctable`）。\n- **核算与库存事实**：如实输出系统复算金额（`computed_total`）及各 SKU 库存汇总（`stock_summary`）。",
     "checks": [
       {
         "key": "fact-completeness",
-        "name": "事实完整性",
-        "instructions": "校验结果字段齐全，状态取值合法，问题列表与状态完全一致。",
+        "name": "校验事实与状态一致性",
+        "instructions": "核对订单校验结果字段齐全、状态取值合法，且 valid 结论与 issues 问题列表、金额复算及库存汇总完全一致。",
         "evidence_required": true
       }
     ]

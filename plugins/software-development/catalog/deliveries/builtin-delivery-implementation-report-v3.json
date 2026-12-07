@@ -8,6 +8,7 @@
     "software-development.spec-implementation-report:3"
   ],
   "data": {
+    "body": "由软件开发工程师产出的 Markdown 实现报告，简明说明当前 Task 的核心代码改动、与各验收条目（AC）的对应关系、本地验证结果及已知限制。",
     "format": "markdown",
     "producer": {
       "kind": "agent"

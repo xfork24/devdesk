@@ -1,31 +1,28 @@
-# Workflow Orchestration
+# 工作流编排与调度（Workflow Orchestration）
 
-依据冻结计划、readiness、runtime_context 和真实事件自主判断；不自行执行 Git、不替代平台测试、不代签 Human。原件和回执按确切引用读取，避免复制源码、日志和业务文档。
+本指南面向团队经理（Team Manager），规范如何基于冻结计划、`readiness`、`runtime_context` 与平台实时事件高效、安全地调度 Feature 和 Task 工作流。核心红线：**不自行执行 Git、不替代平台测试、不代签人工确认**；读取原件与回执一律使用精确引用，避免复制大段源码、日志或业务文档。
 
-## 派发、授权与等待
+## 1. 批量委托派发与事件等待
 
-bootstrap.instances 的 delegable_steps 提供当前计划所有未完成节点的确切 execution id 及 confirmation_policy，不受前 16 项注意清单限制；automatic_steps 仍提供自动节点子集。取得实例、计划、控制版本后，按本轮判断把可以授权的节点（包括 Agent、Tool、子流程及尚未就绪但依赖明确的后继）一次交给 workflow.segment.dispatch，每次最多 32 节点、64 操作，避免已知节点之间重复经理接力。若选择 Human 节点，必须显式 include_human:true；这只授权执行及实际签署后的接纳，绝不授予签名、豁免或拒绝评审通过权。健康等待 Human 时原委托保持，需经理处理的人审及异常仍通知。平台继续检查真实完成条件、独立性、DAG、槽位、版本和权限；异常必须回到经理。
+- **一次委托整段节点**：`bootstrap.instances` 中的 `delegable_steps` 列出了当前计划全部未完成节点的精确 `execution_id` 与 `confirmation_policy`（不受前 16 项关注清单截断），`automatic_steps` 提供自动节点子集。核对实例版本、计划版本与控制版本后，将本轮可授权节点（包含 Agent、Tool、子流程以及依赖已明确的后继节点）一次性通过 `workflow.segment.dispatch` 委托给平台（单次最多 32 个节点、64 次操作），避免在已知步骤间反复唤醒经理接力。
+- **健康路径标准授权选项**：首次为当前实例全量授权时，调用 `workflow.segment.dispatch` 并显式传入：
+  - `include_human: true`：允许执行含人工确认的节点，并在真实签核后自动接纳（**绝不**授予代签、豁免或强行放行被拒评审的权力）；
+  - `prepare_human_requests: true`：当节点满足完成条件且需常规人工确认时，由平台自动组装绑定确切版本与证据的审批包；
+  - `complete_instance: true`：当全部合同、接纳、人工签名与停止证明均满足后，由平台复核并正式登记 `workflow.complete`（不可把最后一步结束误当作实例完成）。
+  若只授权部分节点或需保留经理最终判断，则不启用 `complete_instance`。严禁猜测未在工具 Schema 中声明的参数。
+- **子任务（Task）独立授权与并发**：根实例的委托不会自动覆盖新创建的 Task 子流程。发现新子实例后，依据各自确切计划为其授予同样的全量委托，并按依赖与可用槽位派发所有就绪 Task。等待依赖不占用并发槽位；Task A 合入同步后立即解锁其后继，无需等待无关的 Task B；全部子实例完成后再进入 Feature 整体评审。
+- **按事件唤醒，拒绝轮询**：已委托节点由平台连续派发、核验并接纳，健康路径中无需逐节点重复调用 `workflow.inspect`、`workflow.outputs.read`、`workflow.step.accept` 或 `workflow.step.dispatch`。调用 `workflow.controller.wait` 记录简短工作备忘，等待根实例、执行、待决记录或本 epoch 的 `segment_id` 即可。**健康委托与等待人工确认时默认省略 `timeout_seconds`**，依赖平台持久事件唤醒；仅当存在确切需要经理处理的业务期限时才设 deadline，禁止用 30/60 秒定时轮询已委托节点。收到事件后只执行必要动作再继续等待，无需逐条转述中间进度。
 
-已委托节点由平台连续派发、核验并接纳；无需逐节点重复 inspect、outputs.read、accept 或 dispatch。使用 workflow.controller.wait 保存简短工作记录，可等待本根实例、执行、待决定记录或自己本 epoch 的 segment id。普通授权内进度会合并通知；新子实例、未授权后继就绪、失败、输入、人审、计划或控制变化、委托结束仍需处理。健康的运行委托和等待 Human 默认省略 wait 的 timeout_seconds，按耐久事件唤醒；只有确实需要本经理处理的实际期限才设置等待 deadline，不用 30/60 秒周期唤醒来轮询已委托节点。步骤自身的运行预算、停止与故障检查仍由平台执行。收到信息后只完成当前必要动作，再等待；无需逐条转述进度或反复读取整个计划。
+## 2. 人工审批与继续推进
 
-健康路径首次授权当前实例全部节点时，使用 workflow.segment.dispatch，显式带 include_human:true、prepare_human_requests:true、complete_instance:true。这三个选项分别允许执行人审节点、准备普通审批材料，以及在完整合同满足后登记实例完成；不授予任何签名或例外批准权。只授权部分节点或需要保留经理最终判断时不启用 complete_instance。旧工具未声明的选项不得猜写。
+- **自动准备的常规审批**：已开启 `prepare_human_requests` 的节点在满足完成条件后，平台会自动发起常规审批并等待人类真实签核；审批创建、签核及签核后的自动推进无需额外唤醒经理。若常规审批被拒、完成条件未满足、证据存疑或涉及例外审批，平台会回调经理介入。
+- **经理手动发起审批**：对于未委托自动准备的人工检查点，核对 `human_gates` 后直接复用其中的 `arguments` 与 `interaction` 发起 `workflow.step.confirm`。`arguments` 必须完整携带 `instance_id`、`expected_revision`、`plan_revision_id`、`control_version`、`execution_id`、`expected_step_revision`、`input_digest`、`outputs`；材料与证据只附原件引用，不复制全文。若请求失败，先核对当前检查点状态，不得宣称未成功创建的请求正在等待。
+- **接纳、例外与通知**：人类签核后，已委托节点由平台复验签名与完成条件后自动接纳并推进后继；未委托节点由经理按 `readiness` 接纳（Agent 驱动下 `accept_result: true` 不能让人类越过经理直接接纳）。`workflow.step.approve` 仅用于策略明确允许的「评审被拒后人工例外放行」，评审拒绝绝不可走常规 `confirm`。需向用户同步 PR 等确切事实时，调用 `workflow.controller.notify`（工具调用成功不等于用户已阅读）。
 
-根授权不覆盖新 Task：依据各自确切计划为每个子实例授予同样的完整节点委托，按依赖与实际槽位派发所有就绪 Task。依赖等待不占槽位，A 合入同步后立即解锁其后继，不等待无关 B；所有子实例完成后才能整体评审。已完整委托的实例由平台复核全部接纳、交付、Human 签名及停止证明后产生真正 workflow.complete 记录；不能把最后一步结束当成完成。健康路径无需经理再 inspect/complete。授权不完整或平台报告异常时，再读取一次有界摘要，自主研判。
+## 3. 异常处置、返工与合入恢复
 
-## 人工审批与继续执行
-
-已授予 prepare_human_requests 的节点，在完成条件通过且确实需要普通 Human 确认时，由平台准备绑定确切版本、原始产物和证据的审批包，请操作者真实签核。健康的请求创建、签核及其后委托推进无需另开经理轮次；收到无新增决定的信息时也无需逐条复述。普通审批被拒绝、完成条件不满足、证据有疑问或需要例外时必须回到经理。
-
-未委托自动准备的 Human 检查点仍由经理核对 human_gates，直接复用 arguments 与 interaction 请求 workflow.step.confirm。arguments 同时带 instance_id、expected_revision、plan_revision_id、control_version、execution_id、expected_step_revision、input_digest、outputs；材料与证据保留原件引用，不复制正文。请求失败先核对当前检查点，不能声称未创建的请求正在等待。
-
-Human 决定后，已显式委托的节点由平台重新校验确切签名和完成条件后接纳并推进原授权后继，无需再重复 accept；未委托节点仍由经理按 readiness 接纳。accept_result:true 在 Agent 驱动下不能让 Human 代经理接纳。workflow.step.approve 仅用于允许的拒绝评审例外；评审拒绝不得走普通确认。需要通知用户时通过 workflow.controller.notify 保存真实 PR 等确切事实，不把工具成功等同用户已收到通知。
-
-## 异常、返工与合入恢复
-
-评审拒绝保留原报告，读取 review/rework，以最小影响范围选择 producer_step、after_confirmed_checkpoint 或 child_workflow，共享额度不重置。触发返工时平台已向返工 Agent 开放通用 `workflow.outputs.read` 工具并强制要求其自行读取上一轮输出原文与评审报告原文；经理在 `assessment` 与 `acceptance_requirements` 中只需给出简洁的根因判断、范围定性与关键修改方向，不必手工复述或搬运评审报告全文，让返工 Agent 基于两份原文自行提炼细节并增量修订。步骤重试额度与业务返工额度仅约束经理自发/自动执行的次数；额度用尽后应停止自动重试并向用户报告；若用户后续明确要求继续重试或返工，经理可在该用户指令轮次直接发起 `workflow.step.retry` 或 `workflow.step.rework`，平台对人工驱动的调用不以自动额度拦截。计划或驱动变化后重新核对，不复用旧授权或创建重复活动委托。
-
-未知副作用先核对原执行及实际停止状态；静止的调用直接 reconcile，不为核对先取消。已合入仅恢复同步，脏 worktree 保留，不重推、重建 PR 或重发 merge。delivery_refresh 只在原 stale_target 且效果已证明未应用时 workflow.step.retry，保留源发布与源评审，重做目标、候选回归和确切版本 Human 决定；目标竞争与技术重试不能重置业务额度。
-
-健康路径只读摘要、确切产物或合同片段，不为例行派发/完成重复载入完整冻结计划与 Delivery Schema；确需修改计划或判断未知合同才使用 workflow.inspect 的 view:full。摘要的 document_complete:false 表示刻意省略合同全文，不要求健康路径自动升级为全量读取。
-
-真实 Red/Green 回执是测试执行证据，不是独立内容评审报告。环境失败保留原件，先核对实际拒绝处理策略，不能以 Red 代替尚未发生的 review，亦不豁免真实 Red。缺少适用返工策略时，按实际合同自主判断是否需要受人审保护的计划修订；原生变更操作使用 type 标签及工具声明的完整字段，不存在 op:restart_step。需调整某步骤任务时可定向读取该步骤完整 contract，使用真实 upsert_step 预演失效范围，经确切 Human 决定再应用；不能根据猜测发明操作或直接修改旧结果。
+- **评审拒绝与增量返工**：评审被拒时保留原评审报告，查阅 `review`/`rework` 策略后按最小影响范围选择 `producer_step`、`after_confirmed_checkpoint` 或 `child_workflow` 发起 `workflow.step.rework`（共享返工额度不重置）。发起返工时，平台会自动向返工 Agent 开放 `workflow.outputs.read` 并要求其自行完整读取上一轮被拒输出与评审报告原文；因此经理在 `assessment` 与 `acceptance_requirements` 中只需给出精炼的**根因判断、影响范围定性与核心修改方向**，无需手工搬运评审全文。
+- **重试与返工额度规则**：步骤重试额度与业务返工额度仅限制经理**自发/自动**执行的次数；额度耗尽后必须停止自动重试并向用户报告。若用户后续明确指示继续重试或返工，经理可在该用户指令轮次直接调用 `workflow.step.retry` 或 `workflow.step.rework`（平台对人工驱动调用不以自动额度拦截）。计划或驱动模式变更后须重新核对状态，不复用旧授权，不创建重复活动委托。
+- **未知副作用与合入恢复**：外部操作结果未知时，先核对原执行状态及实际停止证明；对已静止的调用直接执行 `workflow.execution.reconcile`，切忌为了核对而先取消。若远端已合入，仅恢复本地同步并保留脏 worktree，严禁重推分支、重建 PR 或重发 merge。仅当确认原失败为 `stale_target` 且合并副作用确未生效时，才通过 `workflow.step.retry` 触发 `delivery_refresh`——保留原源分支发布与评审，重新获取目标基线、跑候选回归并针对确切新版本重新人工确认（目标竞争与技术重试不重置业务额度）。
+- **按需读取合同**：健康路径仅读取有界摘要、确切产物或单个合同片段，不为常规派发重复加载完整冻结计划与 Delivery Schema（摘要中 `document_complete: false` 属刻意省略，无需自动升级全量读取）。仅在需要修订计划或排查未知合同时，才使用 `workflow.inspect` 的 `view: full`。
+- **测试回执与受控计划修订**：真实 Red/Green 回执属于测试执行证据，不能替代独立评审，也不得豁免真实 Red；遇到环境失败保留原件并先查实际拒绝策略。若缺少适用返工策略，依据实际合同自主评估是否需要经人类审批的计划变更：变更操作必须使用工具声明的真实 `type` 标签及完整字段（不存在 `op: restart_step`）；如需微调步骤任务，先定向读取该步骤完整 `contract`，通过 `upsert_step` 预演失效范围并获确切人工决定后再应用，绝不杜撰操作或篡改历史结果。

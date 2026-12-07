@@ -9,8 +9,8 @@
     "checks": [
       {
         "key": "check-feature-request-completeness",
-        "name": "content",
-        "instructions": "核对功能需求标题与输入字段完整清晰，与实际提交内容一致。"
+        "name": "需求输入完整性",
+        "instructions": "核对功能需求标题及已填写字段清晰完整，与用户实际提交的原始需求一致。"
       }
     ],
     "body_file": "delivery-feature-request.md"

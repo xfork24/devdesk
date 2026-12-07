@@ -9,18 +9,18 @@
     "checks": [
       {
         "key": "check-workspace-snapshot-completeness",
-        "name": "content",
-        "instructions": "逐项核对必需字段和业务内容，范围与上述用途一致。"
+        "name": "工作区标识完整性",
+        "instructions": "核对 workspace_id、owner_id、Git revision 及附带的变更视图字段完整无缺漏。"
       },
       {
         "key": "check-workspace-snapshot-provenance",
-        "name": "source",
-        "instructions": "通过真实平台操作、输入和回执核对项目、Task、版本与来源，不接受自述替代。"
+        "name": "平台快照来源",
+        "instructions": "确认快照由平台工作区工具真实生成，与当前项目、步骤及操作回执一致，不接受自述替代。"
       },
       {
         "key": "check-workspace-snapshot-consistency",
-        "name": "consistency",
-        "instructions": "核对本规范要求的对象、版本、依赖和结果一致；指出具体差异和影响。"
+        "name": "版本与边界一致性",
+        "instructions": "核对工作区归属、Git 对象与允许修改范围前后一致；发现版本丢失或状态未知时如实报告。"
       }
     ],
     "body_file": "delivery-workspace-snapshot.md"

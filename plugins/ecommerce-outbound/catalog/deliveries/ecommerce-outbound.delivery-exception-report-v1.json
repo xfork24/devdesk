@@ -8,6 +8,7 @@
     "ecommerce-outbound.spec-exception-report:1"
   ],
   "data": {
+    "body": "由物流异常处理专员产出的 Markdown 异常处理报告，定位具体异常扫描事件、提供处置方案与客户通知草稿，并给出「结论：已处置可签收」或「结论：阻塞」。",
     "format": "markdown",
     "producer": {
       "kind": "agent"

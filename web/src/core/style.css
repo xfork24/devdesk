@@ -1947,6 +1947,9 @@ pre {
 .workflow-step-actions {
   padding: 0 var(--devdesk-space-7) var(--devdesk-space-5);
 }
+.workflow-step-approval {
+  padding: 0 var(--devdesk-space-7) var(--devdesk-space-7);
+}
 .workflow-step-body {
   padding: var(--devdesk-space-7);
   border-top: 1px solid var(--devdesk-border-soft);

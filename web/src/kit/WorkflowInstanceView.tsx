@@ -54,11 +54,8 @@ const stateLabels: Record<string, string> = {
   skipped: "已跳过",
   needs_reconciliation: "需要核对",
 };
-const waitingStatuses = [
-  "waiting_input",
-  "waiting_confirmation",
-  "awaiting_acceptance",
-];
+const approvalStatuses = ["waiting_confirmation", "awaiting_acceptance"];
+const waitingStatuses = ["waiting_input", ...approvalStatuses];
 const qualificationStatuses = [
   ...waitingStatuses,
   "failed",
@@ -284,8 +281,12 @@ export function WorkflowInstanceView({
         (result.runtime?.steps || [])
           .filter(
             (step: Row) =>
-              opened.current["step:" + step.id] &&
-              qualificationStatuses.includes(step.status),
+              qualificationStatuses.includes(step.status) &&
+              (opened.current["step:" + step.id] ||
+                (approvalStatuses.includes(step.status) &&
+                  !parentCancellationRequested &&
+                  !result.runtime.cancel_requested &&
+                  result.runtime.status !== "cancelled")),
           )
           .map(async (step: Row) => {
             const qualified = await request("query.workflow_instance", {
@@ -318,6 +319,7 @@ export function WorkflowInstanceView({
       request,
       record.id,
       projectId,
+      parentCancellationRequested,
       childOffset,
       stepOffset,
       target.instance_id,
@@ -775,10 +777,16 @@ export function WorkflowInstanceView({
                   ].includes(execution.reconciliation?.status);
                   const reconciling =
                     execution.status === "needs_reconciliation";
-                  const readyVersion = [
-                    "awaiting_acceptance",
-                    "waiting_confirmation",
-                  ].includes(execution.status);
+                  const readyVersion = approvalStatuses.includes(
+                    execution.status,
+                  );
+                  const showApproval =
+                    readyVersion &&
+                    !cancellationRequested &&
+                    (!recovery ||
+                      (recovery.kind === "review_rework" &&
+                        recovery.status === "exhausted" &&
+                        recovery.allow_human_approval === true));
                   const safeTechnicalFailure =
                     completion?.manual_technical_retry === true;
                   const platformMaterial =
@@ -989,6 +997,68 @@ export function WorkflowInstanceView({
                           )
                         }
                       />
+                      {showApproval && (
+                        <div
+                          className="workflow-step-approval workflow-step-inline-input"
+                          role="group"
+                          aria-label="步骤审批"
+                        >
+                          <label>
+                            {displayText(
+                              unmet
+                                ? "手动批准理由（必填）"
+                                : definition.confirmation === "human"
+                                  ? "确认说明"
+                                  : "接纳说明",
+                            )}
+                            <textarea
+                              value={reasons[execution.id] || ""}
+                              onChange={(event) => {
+                                beginDraft(execution);
+                                setReasons((previous) => ({
+                                  ...previous,
+                                  [execution.id]: event.target.value,
+                                }));
+                              }}
+                            />
+                          </label>
+                          <ActionButton
+                            type="button"
+                            disabled={
+                              busy ||
+                              !activeData.qualifiedSteps.has(execution.id) ||
+                              (unmet && !reasons[execution.id]?.trim())
+                            }
+                            onClick={() =>
+                              void act(
+                                unmet
+                                  ? "workflow.step.approve"
+                                  : definition.confirmation === "human"
+                                    ? "workflow.step.confirm"
+                                    : "workflow.step.accept",
+                                {
+                                  step: execution.step,
+                                  execution_id: execution.id,
+                                  input_digest: execution.input_digest,
+                                  outputs: execution.outputs,
+                                  accept_result:
+                                    completion?.human_can_accept === true,
+                                  reason: reasons[execution.id] || "",
+                                },
+                                execution,
+                              )
+                            }
+                          >
+                            {displayText(
+                              unmet
+                                ? "手动 Approve 此版本"
+                                : definition.confirmation === "human"
+                                  ? "确认此版本结果"
+                                  : "接纳此版本结果",
+                            )}
+                          </ActionButton>
+                        </div>
+                      )}
                       {stepOpen ? (
                         <div className="workflow-step-body">
                           {definition.confirmation === "human" &&
@@ -1212,16 +1282,8 @@ export function WorkflowInstanceView({
                                   : "调度 Agent 将核对执行记录并安排修复和重试。"}
                             </p>
                           )}
-                          {!cancellationRequested &&
-                          (!recovery ||
-                            (recovery.kind === "review_rework" &&
-                              recovery.status === "exhausted" &&
-                              recovery.allow_human_approval === true)) &&
-                          [
-                            "waiting_confirmation",
-                            "awaiting_acceptance",
-                          ].includes(execution.status) ? (
-                            <div role="group" aria-label="步骤审批">
+                          {showApproval && (
+                            <>
                               {unmet ? (
                                 <p role="status">
                                   {recovery?.status === "exhausted"
@@ -1235,62 +1297,8 @@ export function WorkflowInstanceView({
                                     此步骤由团队主管自动接纳，无需人工确认；也可在此手动接纳当前结果。
                                   </p>
                                 )}
-                              <div className="workflow-step-inline-input">
-                                <label>
-                                  {displayText(
-                                    unmet
-                                      ? "手动批准理由（必填）"
-                                      : definition.confirmation === "human"
-                                        ? "确认说明"
-                                        : "接纳说明",
-                                  )}
-                                  <textarea
-                                    value={reasons[execution.id] || ""}
-                                    onChange={(event) => {
-                                      beginDraft(execution);
-                                      setReasons((previous) => ({
-                                        ...previous,
-                                        [execution.id]: event.target.value,
-                                      }));
-                                    }}
-                                  />
-                                </label>
-                                <ActionButton
-                                  type="button"
-                                  disabled={
-                                    busy ||
-                                    (unmet && !reasons[execution.id]?.trim())
-                                  }
-                                  onClick={() =>
-                                    void act(
-                                      unmet
-                                        ? "workflow.step.approve"
-                                        : definition.confirmation === "human"
-                                          ? "workflow.step.confirm"
-                                          : "workflow.step.accept",
-                                      {
-                                        step: execution.step,
-                                        execution_id: execution.id,
-                                        input_digest: execution.input_digest,
-                                        outputs: execution.outputs,
-                                        accept_result:
-                                          completion?.human_can_accept === true,
-                                        reason: reasons[execution.id] || "",
-                                      },
-                                    )
-                                  }
-                                >
-                                  {displayText(
-                                    unmet
-                                      ? "手动 Approve 此版本"
-                                      : definition.confirmation === "human"
-                                        ? "确认此版本结果"
-                                        : "接纳此版本结果",
-                                  )}
-                                </ActionButton>
-                              </div>
-                            </div>
-                          ) : null}
+                            </>
+                          )}
                           {confirmation ? (
                             <p role="status">
                               {displayText(

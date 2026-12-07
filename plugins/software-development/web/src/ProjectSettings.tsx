@@ -26,6 +26,7 @@ const isHarnessProfile = (row: Row) =>
 const isSandboxProfile = (row: Row) =>
   row.type === "permission_profile" && row.data?.target_kind === "sandbox";
 const isSandbox = (row: Row) => row.type === "sandbox";
+const DEFAULT_MANAGER_TURN_TIMEOUT_MINUTES = 30;
 const roleIdentity = (reference: string) => reference.replace(/:[1-9]\d*$/, "");
 const agentForRole = (role: string) => (row: Row) =>
   row.type === "agent" &&
@@ -96,6 +97,9 @@ export function ProjectSettings({
       }[],
       role_agent_bindings: {} as Record<string, string>,
       source_configuration_id: "",
+      manager_turn_timeout_minutes: String(
+        DEFAULT_MANAGER_TURN_TIMEOUT_MINUTES,
+      ),
       test_configuration: "",
     }),
   );
@@ -165,6 +169,11 @@ export function ProjectSettings({
       standard_overrides: saved?.provenance?.overrides || [],
       role_agent_bindings: data?.role_agent_bindings || {},
       source_configuration_id: configuration.configuration?.id || "",
+      manager_turn_timeout_minutes: String(
+        configuration.configuration?.data.manager_turn_timeout_minutes ??
+          preset?.manager_turn_timeout_minutes ??
+          DEFAULT_MANAGER_TURN_TIMEOUT_MINUTES,
+      ),
       test_configuration: configuration.configuration?.data.test_configuration
         ? JSON.stringify(
             configuration.configuration.data.test_configuration,
@@ -201,6 +210,9 @@ export function ProjectSettings({
           test_configuration: current.test_configuration?.trim()
             ? current.test_configuration
             : selection.test_configuration,
+          manager_turn_timeout_minutes:
+            current.manager_turn_timeout_minutes ??
+            selection.manager_turn_timeout_minutes,
         };
       return current.workflow_ref
         ? {
@@ -210,6 +222,9 @@ export function ProjectSettings({
               : selection.test_configuration,
             harness_permission_ref:
               current.harness_permission_ref || harnessProfile,
+            manager_turn_timeout_minutes:
+              current.manager_turn_timeout_minutes ??
+              selection.manager_turn_timeout_minutes,
           }
         : selection;
     });
@@ -320,6 +335,9 @@ export function ProjectSettings({
         expected_revision: project.revision,
         payload: {
           orchestration,
+          manager_turn_timeout_minutes: Number(
+            draft.manager_turn_timeout_minutes,
+          ),
           test_configuration: draft.test_configuration?.trim()
             ? JSON.parse(draft.test_configuration)
             : null,
@@ -409,6 +427,10 @@ export function ProjectSettings({
                     standard_overrides: [],
                     role_agent_bindings: defaults.role_agent_bindings,
                     source_configuration_id: "",
+                    manager_turn_timeout_minutes: String(
+                      defaults.manager_turn_timeout_minutes ??
+                        DEFAULT_MANAGER_TURN_TIMEOUT_MINUTES,
+                    ),
                     test_configuration: draft.test_configuration || "",
                   });
                 }}
@@ -848,6 +870,26 @@ export function ProjectSettings({
                       </div>
                     );
                   })}
+                  <div className="sd-manager-turn-timeout">
+                    <label>
+                      主管单轮协调超时（分钟）
+                      <input
+                        type="number"
+                        min={1}
+                        max={60}
+                        step={1}
+                        required
+                        value={draft.manager_turn_timeout_minutes}
+                        onChange={(event) => {
+                          captureFeedback();
+                          setDraft({
+                            ...draft,
+                            manager_turn_timeout_minutes: event.target.value,
+                          });
+                        }}
+                      />
+                    </label>
+                  </div>
                 </div>
               )}
             </div>

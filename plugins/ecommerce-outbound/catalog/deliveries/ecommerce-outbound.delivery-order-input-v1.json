@@ -8,6 +8,7 @@
     "ecommerce-outbound.spec-order-input:1"
   ],
   "data": {
+    "body": "下单履约流程的原始输入订单（JSON），包含订单号、客户信息、四级收货地址、商品明细、服务等级与金额信息。",
     "format": "json",
     "content_schema": {
       "type": "object",

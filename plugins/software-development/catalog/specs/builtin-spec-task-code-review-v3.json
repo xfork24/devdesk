@@ -9,20 +9,20 @@
     "checks": [
       {
         "key": "check-scope-and-version",
-        "name": "范围与版本",
-        "instructions": "核对本次代码差异属于当前 Task 范围与对应版本，无明显越界。",
+        "name": "任务范围与版本",
+        "instructions": "核对代码差异准确归属当前 Task 范围与对应代码版本，无明显越界修改。",
         "evidence_required": false
       },
       {
         "key": "check-content-and-interfaces",
-        "name": "内容与接口",
-        "instructions": "坚持「无阻断即放行」：仅在核心 AC 未实现、存在确定触发的运行期/安全缺陷、破坏既有兼容接口或独立测试未通过/被篡改时拒绝；代码风格、命名、注释文档、局部重构或边角优化建议记为非阻断建议并放行。",
+        "name": "功能正确性与接口兼容",
+        "instructions": "坚持「无阻断即放行」：仅在核心 AC 未实现、存在确定触发的运行期/安全缺陷、破坏既有兼容接口或独立测试未真实通过/被篡改时拒绝；风格、命名、注释文档、局部重构或边角优化建议记为非阻断建议并放行。",
         "evidence_required": true
       },
       {
         "key": "check-evidence-provenance",
-        "name": "真实来源",
-        "instructions": "核对独立 Red/Green 与代码变更来自实际回执，不要求尚未进入的下游回归或 PR 产物。",
+        "name": "独立测试与回执来源",
+        "instructions": "核对独立 Red/Green 回执与代码变更均来自真实平台记录，不要求下游尚未执行的回归或 PR 产物提前存在。",
         "evidence_required": false
       }
     ],

@@ -6,12 +6,12 @@
   "scope": "global",
   "data": {
     "schema_version": 3,
-    "body": "# 更正后的订单规范\n\n仅改动需要更正的订单字段并列出改动说明；无需更正时标记 changed 为 false。",
+    "body": "# 更正后的订单规范\n\n## 适用范围\n记录订单审核阶段经人工补充确认后的最小字段更正补丁，供平台与原始订单合并后复验并生成销售订单。\n\n## 内容要求\n- **最小增量更正**：仅包含确需修正的订单字段（如补齐区县地址或修正核算金额），并附清晰改动说明，不得无故改动未涉及字段。\n- **无更正标识**：当原始订单无需任何更正时，必须明确输出 `{\"changed\": false}`。",
     "checks": [
       {
         "key": "fact-completeness",
-        "name": "事实完整性",
-        "instructions": "仅改动需要更正的订单字段并列出改动说明；无需更正时标记 changed 为 false。",
+        "name": "订单更正增量准确性",
+        "instructions": "核对仅修改确需更正的订单字段并写明改动依据；原始订单无需更正时明确标记 changed 为 false。",
         "evidence_required": true
       }
     ]

@@ -6,12 +6,12 @@
   "scope": "global",
   "data": {
     "schema_version": 3,
-    "body": "# 发货单规范\n\n包裹清单与装箱单一致，交接时限不晚于承诺发货时限。",
+    "body": "# 发货单规范\n\n## 适用范围\n规范经出库质检放行后，由平台 `warehouse-handover` 工具生成的库房发货交接单（`SH-*`），作为物流配送流程的正式交接凭证。\n\n## 内容要求\n- **包裹明细一致**：发货单中的包裹清单、件数及总重量必须与封存装箱单完全一致。\n- **交接时限合规**：交接截止时间（`handover_deadline`）须早于或等于销售订单承诺发货时限（`promised_ship_by`），保障物流发运窗口。",
     "checks": [
       {
         "key": "fact-completeness",
-        "name": "事实完整性",
-        "instructions": "包裹清单与装箱单一致，交接时限不晚于承诺发货时限。",
+        "name": "发货交接单与装箱单一致性",
+        "instructions": "核对发货单包裹清单、总重及目的地与封存装箱单、销售订单完全一致，且交接截止时限不晚于承诺发货时限。",
         "evidence_required": true
       }
     ]

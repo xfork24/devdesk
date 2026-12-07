@@ -9,18 +9,18 @@
     "checks": [
       {
         "key": "check-review-findings-and-evidence",
-        "name": "content",
-        "instructions": "逐项核对报告必填字段、检查集合或逐增量事实，内容充分且有可定位依据。"
+        "name": "评审结论与定位证据",
+        "instructions": "核对报告必填字段与全部检查项齐全，结论清晰区分阻断缺陷与非阻断建议，且每项均有可定位的客观证据。"
       },
       {
         "key": "check-review-author-and-provenance",
-        "name": "source",
-        "instructions": "保留 Agent 作者与执行来源；交叉核对平台报告和确切代码快照。"
+        "name": "独立评审与来源归属",
+        "instructions": "确认报告保留真实评审者与执行来源，评审意见与平台快照及受评材料交叉核对一致。"
       },
       {
         "key": "check-review-target-consistency",
-        "name": "consistency",
-        "instructions": "核对本规范要求的对象、版本、依赖和结果一致；指出具体差异和影响。"
+        "name": "评审对象与版本一致性",
+        "instructions": "核对评审报告锚定的受评对象、冻结版本与检查项集合和当前步骤要求完全一致。"
       }
     ],
     "body_file": "delivery-review.md"

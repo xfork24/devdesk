@@ -9,20 +9,20 @@
     "checks": [
       {
         "key": "check-scope-and-version",
-        "name": "范围与版本",
-        "instructions": "核对测试设计对应当前 Task 范围与隔离运行器配置。",
+        "name": "范围与运行器配置",
+        "instructions": "核对独立测试设计对应当前 Task 范围与冻结的隔离测试运行器配置。",
         "evidence_required": false
       },
       {
         "key": "check-content-and-interfaces",
-        "name": "内容与接口",
-        "instructions": "聚焦核心 AC 与主流程可观察行为覆盖，保持用例简洁可靠、可在隔离环境稳定运行；不强求穷尽所有边角或内部实现细节。",
+        "name": "核心行为覆盖与用例稳定性",
+        "instructions": "核对用例聚焦核心 AC 与主流程/关键异常可观察行为，结构简洁可靠、可在隔离环境稳定运行，不强求穷尽边角或耦合内部实现细节。",
         "evidence_required": true
       },
       {
         "key": "check-evidence-provenance",
-        "name": "真实来源",
-        "instructions": "测试设计基于冻结 Task 与代码基线，不要求尚未进入的实现产物。",
+        "name": "基线来源与阶段边界",
+        "instructions": "核对测试设计基于冻结 Task、设计与代码基线，不要求尚未进入的实现产物。",
         "evidence_required": false
       }
     ],

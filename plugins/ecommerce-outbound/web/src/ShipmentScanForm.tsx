@@ -6,6 +6,7 @@ import {
   ActionSelect,
   type Row,
 } from "@devdesk/web-sdk";
+import { displayBeijingTime } from "./beijing-time";
 
 const scanStatuses = {
   picked_up: "已揽收",
@@ -48,15 +49,19 @@ export function ShipmentScanForm({
   onSubmit: (input: string) => void;
 }) {
   const [scans, setScans] = useState(() => [newScan()]);
-  const [dispatch, setDispatch] = useState<Row>();
+  const [dispatchOutput, setDispatchOutput] = useState<Row>();
   const [error, setError] = useState("");
+  const dispatch = dispatchOutput?.data?.value;
+  const dispatchTime = displayBeijingTime(dispatch?.dispatched_at);
+  const issuedAt = Number(dispatchOutput?.created_at);
+  const inconsistentDispatch = Date.parse(dispatch?.dispatched_at) > issuedAt;
 
   useEffect(() => {
     if (!dispatchId || !active) return;
     let current = true;
     void readOutput(dispatchId)
       .then((output) => {
-        if (current) setDispatch(output?.data?.value);
+        if (current) setDispatchOutput(output);
       })
       .catch(() => {
         // The scan form remains usable using the carrier's original tracking record.
@@ -82,11 +87,12 @@ export function ShipmentScanForm({
   function submit() {
     const events = [];
     for (const [index, scan] of scans.entries()) {
-      const instant = new Date(`${scan.time}+08:00`);
+      const timestamp = `${scan.time.length === 16 ? `${scan.time}:00` : scan.time}+08:00`;
       const location = scan.location.trim();
       const note = scan.note.trim();
       if (
-        !Number.isFinite(instant.getTime()) ||
+        !scan.time ||
+        !Number.isFinite(Date.parse(timestamp)) ||
         !location ||
         !Object.hasOwn(scanStatuses, scan.status)
       ) {
@@ -94,13 +100,13 @@ export function ShipmentScanForm({
         return;
       }
       events.push({
-        timestamp: instant.toISOString(),
+        timestamp,
         location,
         status: scan.status,
         ...(note && { note }),
       });
     }
-    events.sort((a, b) => a.timestamp.localeCompare(b.timestamp));
+    events.sort((a, b) => Date.parse(a.timestamp) - Date.parse(b.timestamp));
     if (!receiptStatuses.has(events.at(-1)?.status ?? "")) {
       setError(
         "最后一条记录还没有签收、拒收或破损结果。请等承运商更新后，再补齐并提交实际记录。",
@@ -109,7 +115,7 @@ export function ShipmentScanForm({
     }
     setError("");
     onSubmit(
-      `这是当前发货单的真实承运商扫描轨迹。请原样整理为 scan_events：${JSON.stringify({ events })}`,
+      `这是当前发货单录入的承运商扫描轨迹。timestamp 为北京时间（+08:00），请保留录入的日期和时间，原样整理为 scan_events：${JSON.stringify({ events })}`,
     );
   }
 
@@ -130,6 +136,16 @@ export function ShipmentScanForm({
         <p className="eo-meta">
           承运商 {String(dispatch.carrier_name || dispatch.carrier_code)} ·
           系统发运编号 {String(dispatch.waybill_no)}
+        </p>
+      )}
+      {dispatchTime && (
+        <p className="eo-meta">封存发运时间（北京时间）{dispatchTime}</p>
+      )}
+      {inconsistentDispatch && (
+        <p className="error" role="status">
+          封存发运时间晚于平台在北京时间{" "}
+          {displayBeijingTime(new Date(issuedAt).toISOString())}{" "}
+          生成回执的时间。请先核对发运记录。
         </p>
       )}
       <p>

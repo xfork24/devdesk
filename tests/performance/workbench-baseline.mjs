@@ -1,7 +1,8 @@
-import { appendFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { performance } from "node:perf_hooks";
 import { chromium } from "../../web/node_modules/playwright-core/index.mjs";
+import { observeWorkbench } from "./workbench-observation.mjs";
 
 const [origin, output, project, feature, otherProject, otherFeature] =
   process.argv.slice(2);
@@ -15,19 +16,60 @@ if (
 const rounds = Number(process.env.DEVDESK_BROWSER_SAMPLES || 10);
 const linkRounds = Number(process.env.DEVDESK_LINK_SAMPLES || 3);
 const coldRounds = Number(process.env.DEVDESK_COLD_SAMPLES || 3);
+const coldLinkRounds = Number(
+  process.env.DEVDESK_BENCHMARK_COLD_LINK_SAMPLES || 0,
+);
+const navigationOnly = process.env.DEVDESK_BENCHMARK_NAVIGATION_ONLY === "1";
+const warmRounds = navigationOnly ? 0 : rounds;
+const linkFilter = process.env.DEVDESK_BENCHMARK_LINK_FILTER;
+const selectedLinks = linkFilter ? new RegExp(linkFilter) : undefined;
 const startedAt = new Date().toISOString();
 const browser = await chromium.launch({ channel: "chromium", headless: true });
-const context = await browser.newContext({
-  viewport: { width: 1440, height: 1000 },
-});
-const page = await context.newPage();
+const viewport = { width: 1440, height: 1000 };
+const observe = process.env.DEVDESK_BENCHMARK_TRACE === "1";
+async function benchmarkContext() {
+  const browserContext = await browser.newContext({ viewport });
+  if (observe) await browserContext.addInitScript(observeWorkbench);
+  browserContext.on("page", track);
+  return browserContext;
+}
 const timeout = 8500;
 const targets = new Map();
 let phase;
 let nextCase = 0;
+const inspectedTargets = new Set([
+  "view",
+  "tab",
+  "detail",
+  "scope",
+  "project_id",
+  "feature_id",
+  "task_id",
+  "owner_id",
+  "session_id",
+  "turn_id",
+  "instance_id",
+  "execution_id",
+  "output_id",
+  "config_tab",
+  "config_object",
+  "workflow_id",
+  "workflow_node",
+  "workflow_port",
+  "standard_id",
+  "permission_ref",
+  "read",
+  "id",
+  "event_id",
+  "record_id",
+  "context_id",
+  "input_port",
+]);
 const workload = process.env.DEVDESK_BENCHMARK_WORKLOAD || "idle";
 let cohort = "warm-browser";
 const now = () => performance.now();
+const context = await benchmarkContext();
+const page = await context.newPage();
 const nav = () => page.locator("[data-workbench-tab]");
 const primary = {
   overview: (surface = page) =>
@@ -78,13 +120,58 @@ function rpcCall(request) {
   }
 }
 
+function requestScope(params = {}) {
+  const keys = [
+    "domain_epoch",
+    "epoch",
+    "scope",
+    "project_id",
+    "source_project_id",
+    "feature_id",
+    "task_id",
+    "owner_id",
+    "instance_id",
+    "id",
+    "session_id",
+    "turn_id",
+    "execution_id",
+    "output_id",
+    "snapshot_id",
+    "role_id",
+    "refs",
+    "project_name",
+    "feature_name",
+    "search",
+    "keyword",
+    "limit",
+    "offset",
+    "kind",
+  ];
+  return createHash("sha256")
+    .update(JSON.stringify(keys.map((key) => params[key] ?? null)))
+    .digest("hex")
+    .slice(0, 16);
+}
+
+function sameReference(href) {
+  const target = new URL(href);
+  target.searchParams.sort();
+  return target.pathname + target.search;
+}
+
 function track(tab) {
   const requests = new WeakMap();
   tab.setDefaultTimeout(timeout);
   tab.on("request", (request) => {
     const call = rpcCall(request);
     if (!phase || !call || call.method === "runtime.preparation_status") return;
-    const entry = { call, begin: now(), trace: phase };
+    const entry = {
+      method: call.method,
+      scope: requestScope(call.params),
+      traceId: request.headers()["x-devdesk-trace-id"] ?? null,
+      begin: now(),
+      trace: phase,
+    };
     requests.set(request, entry);
     phase.pending.add(entry);
     phase.lastActivity = entry.begin;
@@ -92,20 +179,37 @@ function track(tab) {
   async function finish(request, failed = false) {
     const entry = requests.get(request);
     if (!entry) return;
-    const { trace, call, begin } = entry;
+    const { trace, method, scope, traceId, begin } = entry;
     const ended = now();
     let error = failed ? request.failure()?.errorText : null;
+    let requestId = null;
+    let responseBytes = null;
+    let serverTiming = null;
+    let httpStatus = null;
     if (!failed) {
       try {
         const response = await request.response();
-        const result = await response.json();
+        const headers = response.headers();
+        requestId = headers["x-devdesk-request-id"] ?? null;
+        serverTiming = headers["server-timing"] ?? null;
+        httpStatus = response.status();
+        const body = await response.body();
+        responseBytes = body.length;
+        const result = JSON.parse(body);
         error = result.error?.data?.code ?? result.error?.code ?? null;
       } catch {
         error = "unreadable-response";
       }
     }
     trace.rpc.push({
-      method: call.method,
+      method,
+      scope,
+      trace_id: traceId,
+      request_id: requestId,
+      response_bytes: responseBytes,
+      server_timing: serverTiming,
+      http_status: httpStatus,
+      started_ms: begin - trace.started,
       ms: ended - begin,
       completed_ms: ended - trace.started,
       error,
@@ -123,9 +227,6 @@ function track(tab) {
     if (phase) phase.errors.push(error.name);
   });
 }
-context.on("page", track);
-track(page);
-
 async function painted(tab) {
   await tab.evaluate(
     () =>
@@ -165,8 +266,9 @@ async function timed(group, name, sample, action) {
     first = null,
     loaded = null,
     settled = false;
+  let target = page;
   try {
-    const target = (await action()) || page;
+    target = (await action()) || page;
     await painted(target);
     first = now() - started;
     settled = await settle(trace, target);
@@ -175,6 +277,15 @@ async function timed(group, name, sample, action) {
     error = (failure.message || String(failure)).split("\n")[0].slice(0, 250);
   }
   phase = undefined;
+  const browserTrace = observe
+    ? await target
+        .evaluate(
+          ([start, end]) => window.__devdeskWorkbenchObservation?.(start, end),
+          [performance.timeOrigin + started, performance.timeOrigin + now()],
+        )
+        .catch(() => undefined)
+    : undefined;
+  const targetParams = new URL(target.url()).searchParams;
   appendFileSync(
     output + "/samples.jsonl",
     JSON.stringify({
@@ -193,6 +304,17 @@ async function timed(group, name, sample, action) {
         .reduce((latest, row) => Math.max(latest, row.completed_ms), 0),
       settled,
       error,
+      failure_kind: error?.startsWith("Reference source unavailable")
+        ? "source_setup"
+        : error
+          ? "target"
+          : !settled
+            ? "unsettled"
+            : null,
+      target: Object.fromEntries(
+        [...targetParams].filter(([key]) => inspectedTargets.has(key)),
+      ),
+      browser_trace: browserTrace,
       browser_errors: trace.errors,
       rpc: trace.rpc,
     }) + "\n",
@@ -230,6 +352,23 @@ async function open(params, ready) {
 }
 
 async function collect(source, container = page.locator("main")) {
+  const route = new URL(page.url()).searchParams;
+  const configTab = route.get("config_tab");
+  if (["spec", "skills", "agent", "capability"].includes(configTab)) {
+    await page
+      .waitForFunction(
+        (kind) => {
+          const params = new URLSearchParams(location.search);
+          return (
+            params.get("config_tab") === kind && params.has("config_object")
+          );
+        },
+        configTab,
+        { timeout: 750 },
+      )
+      .catch(() => undefined);
+  }
+  const sourceUrl = page.url();
   const links = await container.locator("a[href]").evaluateAll((anchors) =>
     anchors
       .filter((a) => a.getBoundingClientRect().height > 0)
@@ -251,20 +390,20 @@ async function collect(source, container = page.locator("main")) {
   );
   for (const link of links) {
     if (!link.href.startsWith(origin + "/")) continue;
-    const endpoint = new URL(link.href);
-    endpoint.searchParams.sort();
-    const id = endpoint.pathname + endpoint.search + "|" + link.popup;
+    const id = sameReference(link.href) + "|" + link.popup;
     if (!targets.has(id))
       targets.set(id, {
         ...link,
         sample_key:
           "link-" + createHash("sha256").update(id).digest("hex").slice(0, 16),
         sources: [],
+        source_routes: {},
         primary_source: source,
-        source_url: page.url(),
+        source_url: sourceUrl,
       });
     const row = targets.get(id);
     if (!row.sources.includes(source)) row.sources.push(source);
+    row.source_routes[source] = sourceUrl;
   }
 }
 
@@ -278,6 +417,13 @@ function referenceKind(href) {
 
 async function referenceReady(tab, href) {
   const p = new URL(href).searchParams;
+  const selectedValue = (label, value) =>
+    value
+      ? tab
+          .getByLabel(label, { exact: true })
+          .locator(`option:checked[value=${JSON.stringify(value)}]`)
+          .waitFor({ state: "attached" })
+      : Promise.resolve();
   await tab.waitForURL((location) => {
     const hasExactTarget = p.has("output_id") || p.has("execution_id");
     for (const [key, value] of p)
@@ -288,11 +434,25 @@ async function referenceReady(tab, href) {
   if (p.has("read")) {
     await tab.getByLabel("完整原始 JSON").first().waitFor();
   } else if (p.get("tab") === "discussion") {
+    await selectedValue("讨论会话", p.get("session_id"));
+    await selectedValue("讨论轮次", p.get("turn_id"));
     await tab.getByRole("log", { name: "讨论记录" }).waitFor();
+  } else if (p.get("detail") === "documents" && p.has("output_id")) {
+    await tab
+      .getByRole("article", { name: "选中材料正文" })
+      .and(
+        tab.locator(`[id=${JSON.stringify("material-" + p.get("output_id"))}]`),
+      )
+      .getByRole("heading")
+      .first()
+      .waitFor();
+  } else if (p.get("detail") === "records" && p.has("execution_id")) {
+    await detailReady(tab, "records").getByText("执行身份与结果").waitFor();
   } else if (detailMarkers[p.get("detail")]) {
     await detailReady(tab, p.get("detail")).waitFor();
   } else {
     await tab.locator('[role="tab"][aria-selected="true"]').first().waitFor();
+    await selectedValue("查看 Standard", p.get("standard_id"));
     await tab.waitForFunction(() =>
       [...document.querySelectorAll("main .panel")].some(
         (panel) =>
@@ -307,6 +467,35 @@ async function referenceReady(tab, href) {
 }
 
 const agent = "software-development.agent-developer-pi-glm-5-3-flash:3";
+// Some saved links were discovered before the configuration editor wrote its
+// selected revision to the URL. Pin those replay sources to the same revisions.
+const configurationSources = {
+  "流程与规范 · Spec": {
+    tab: "workflows",
+    config_tab: "spec",
+    config_object: "software-development.spec-design-document:4",
+  },
+  "角色与代理 · Agent": {
+    tab: "actors",
+    config_tab: "agent",
+    config_object: "software-development.agent-gpt-6-2-sol-reviewer:9",
+  },
+  "角色与代理 · Capability": {
+    tab: "actors",
+    config_tab: "capability",
+    config_object: "builtin-capability-general-dsh-glm-5-3-flash:3",
+  },
+  "基础组件 · Skills": {
+    tab: "components",
+    config_tab: "skills",
+    config_object: "software-development.skill-independent-review:5",
+  },
+  "基础组件 · Harness Tools": {
+    tab: "components",
+    config_tab: "native",
+    config_object: "builtin-tool-codex-native:2",
+  },
+};
 async function chooseAgent(scope = "global") {
   await page.getByLabel("讨论范围", { exact: true }).selectOption(scope);
   await page
@@ -353,6 +542,74 @@ async function expandExecutionDirectory() {
   }
 }
 
+async function findReference(target, routes) {
+  const endpoint = sameReference(target.href);
+  async function visibleLink() {
+    const link = await page
+      .waitForFunction(
+        ({ path, popup }) => {
+          for (const anchor of document.querySelectorAll("main a[href]")) {
+            const resolved = new URL(anchor.href);
+            resolved.searchParams.sort();
+            if (
+              resolved.origin === location.origin &&
+              resolved.pathname + resolved.search === path &&
+              (anchor.target === "_blank") === popup &&
+              anchor.getClientRects().length
+            )
+              return anchor.getAttribute("href");
+          }
+          return null;
+        },
+        { path: endpoint, popup: target.popup },
+        { timeout: 1000 },
+      )
+      .catch(() => undefined);
+    if (!link) return;
+    const href = await link.jsonValue();
+    await link.dispose();
+    const mode = target.popup ? '[target="_blank"]' : ':not([target="_blank"])';
+    return page
+      .locator(`main a[href=${JSON.stringify(href)}]${mode}:visible`)
+      .first();
+  }
+  for (const source of target.sources) {
+    const pinned = configurationSources[source];
+    const exact = pinned
+      ? url(pinned)
+      : (target.source_routes?.[source] ?? target.source_url);
+    const restore = routes.get(source);
+    if (!restore && !exact) continue;
+    if (pinned) {
+      await page.goto(exact, { waitUntil: "domcontentloaded" });
+      const found = await visibleLink();
+      if (found) return found;
+    }
+    if (restore) {
+      const ready = await restore().then(
+        () => true,
+        () => false,
+      );
+      if (ready) {
+        const found = await visibleLink();
+        if (found) return found;
+      }
+    }
+    if (exact && sameReference(page.url()) !== sameReference(exact)) {
+      const ready = await page
+        .goto(origin + sameReference(exact), { waitUntil: "domcontentloaded" })
+        .then(
+          () => true,
+          () => false,
+        );
+      if (ready) {
+        const found = await visibleLink();
+        if (found) return found;
+      }
+    }
+  }
+}
+
 const routes = new Map();
 const register = (name, setup) => {
   routes.set(name, setup);
@@ -369,7 +626,7 @@ try {
   const top = [];
   for (const [tab, name] of sidebar) {
     const base = tab === "overview" ? "projects" : "overview";
-    for (let sample = 1; sample <= rounds; sample++) {
+    for (let sample = 1; sample <= warmRounds; sample++) {
       await left(base);
       await timed("左侧入口", name, sample, async () => left(tab));
     }
@@ -391,7 +648,7 @@ try {
         tab === "execution"
           ? detailReady(page, details[label]).waitFor()
           : configReady(label);
-      for (let sample = 1; sample <= rounds; sample++) {
+      for (let sample = 1; sample <= warmRounds; sample++) {
         await page.getByRole("tab", { name: fallback, exact: true }).click();
         if (tab === "execution")
           await detailReady(page, details[fallback]).waitFor();
@@ -410,7 +667,7 @@ try {
       await collect(nameTop);
     }
   }
-  for (let sample = 1; sample <= rounds; sample++) {
+  for (let sample = 1; sample <= warmRounds; sample++) {
     await routes.get("工作总览")();
     await timed("左侧入口", "领域管理", sample, async () => {
       await page.getByRole("button", { name: "领域管理", exact: true }).click();
@@ -445,6 +702,9 @@ try {
       },
       async () => {
         await selectedProject.selectOption(project);
+        await page.waitForURL(
+          (u) => u.searchParams.get("project_id") === project,
+        );
         await page
           .locator(".sd-breadcrumb")
           .getByText("devdesk-project-1", { exact: true })
@@ -644,7 +904,10 @@ try {
     ],
   ];
   for (const [name, setup, action] of ops) {
-    for (let sample = 1; sample <= rounds; sample++) {
+    const operationRounds = name.startsWith("项目切换 · ")
+      ? rounds
+      : warmRounds;
+    for (let sample = 1; sample <= operationRounds; sample++) {
       await setup();
       await timed("常见操作", name, sample, action);
     }
@@ -691,6 +954,16 @@ try {
   }
   for (const record of targets.values())
     record.kind = referenceKind(record.href);
+  const frozenPath = process.env.DEVDESK_BENCHMARK_INVENTORY;
+  if (frozenPath) {
+    const frozen = JSON.parse(readFileSync(frozenPath, "utf8")).references;
+    for (const prior of frozen) {
+      const id = sameReference(prior.href) + "|" + prior.popup;
+      if (!targets.has(id)) {
+        targets.set(id, { ...prior, href: origin + sameReference(prior.href) });
+      }
+    }
+  }
   writeFileSync(
     output + "/inventory.json",
     JSON.stringify(
@@ -705,42 +978,13 @@ try {
     ) + "\n",
   );
   for (const target of targets.values()) {
+    if (selectedLinks && !selectedLinks.test(target.sample_key)) continue;
     for (let sample = 1; sample <= linkRounds; sample++) {
-      const source = routes.get(target.primary_source);
-      await source();
-      const visibleLink = async () => {
-        const handle = await page.waitForFunction(
-          (href) => {
-            const normalized = (value) => {
-              const url = new URL(value);
-              url.searchParams.sort();
-              return url.href;
-            };
-            const expected = normalized(href);
-            return [...document.querySelectorAll("main a[href]")].find(
-              (a) =>
-                a.getBoundingClientRect().height > 0 &&
-                normalized(a.href) === expected,
-            );
-          },
-          target.href,
-          { timeout: 2500 },
-        );
-        return handle.asElement();
-      };
-      let found;
-      try {
-        found = await visibleLink();
-      } catch {
-        if (target.source_url !== page.url()) {
-          await page.goto(target.source_url, { waitUntil: "domcontentloaded" });
-          found = await visibleLink().catch(() => undefined);
-        }
-      }
+      const found = await findReference(target, routes);
       await timed("引用链接", target.sample_key, sample, async () => {
         if (!found)
           throw new Error(
-            "Reference no longer visible in " + target.primary_source,
+            "Reference source unavailable in " + target.primary_source,
           );
         const [destination] = await Promise.all([
           target.popup ? context.waitForEvent("page", { timeout }) : page,
@@ -756,10 +1000,7 @@ try {
   cohort = "cold-browser-context";
   for (const [tab, name] of [...sidebar, ["packages", "领域管理"]]) {
     for (let sample = 1; sample <= coldRounds; sample++) {
-      const cold = await browser.newContext({
-        viewport: { width: 1440, height: 1000 },
-      });
-      cold.on("page", track);
+      const cold = await benchmarkContext();
       const tabPage = await cold.newPage();
       await timed("左侧入口", name, sample, async () => {
         if (tab === "packages") {
@@ -780,6 +1021,38 @@ try {
       await cold.close();
     }
   }
+  for (let sample = 1; sample <= coldRounds; sample++) {
+    const cold = await benchmarkContext();
+    const tabPage = await cold.newPage();
+    await timed("左侧入口", "领域管理 · 直接打开", sample, async () => {
+      await tabPage.goto(url({ view: "packages" }), {
+        waitUntil: "domcontentloaded",
+      });
+      await tabPage.getByLabel("已安装的领域包").waitFor();
+      return tabPage;
+    });
+    await cold.close();
+  }
+  if (coldLinkRounds) {
+    const representatives = new Map();
+    for (const target of targets.values()) {
+      if (!representatives.has(target.kind))
+        representatives.set(target.kind, target);
+    }
+    for (const target of representatives.values()) {
+      for (let sample = 1; sample <= coldLinkRounds; sample++) {
+        const cold = await benchmarkContext();
+        const targetPage = await cold.newPage();
+        await timed("引用直达", target.sample_key, sample, async () => {
+          const href = origin + sameReference(target.href);
+          await targetPage.goto(href, { waitUntil: "domcontentloaded" });
+          await referenceReady(targetPage, href);
+          return targetPage;
+        });
+        await cold.close();
+      }
+    }
+  }
   const version = browser.version();
   writeFileSync(
     output + "/environment.json",
@@ -790,12 +1063,16 @@ try {
         rounds,
         linkRounds,
         coldRounds,
+        coldLinkRounds,
+        navigationOnly,
+        linkFilter,
         workload,
         project,
         feature,
         otherProject,
         otherFeature,
-        viewport: { width: 1440, height: 1000 },
+        viewport,
+        browser_trace: observe,
         started_at: startedAt,
         finished_at: new Date().toISOString(),
         origin,

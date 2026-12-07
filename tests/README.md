@@ -79,6 +79,8 @@ cargo test -p devdesk-adapters --features test-fixtures --test configuration_cat
 
 [工作台基准与验收记录](../docs/plans/workbench-storage-performance/VALIDATION.md)给出了 Release Host、生产 Web 和检查点备份的复现入口。工作台基准保留 RPC、浏览器、事件重连和重置的原始样本，并按嵌套路径汇总 Host 计时。历史倍率夹具通过正常命令创建流程及其冻结计划，等待取消终态后封存数据库。浏览器使用 Chromium 和真实嵌入资源。 重置基准的 `--track-reset-progress` 记录全局受理后的首次可见状态。`workbench_reset_recovery.py` 用独立副本在全局提交和首个目标应用后中止进程，再校验重启后的重放回执。
 
+工作台交互的 200 / 500 ms 门槛使用 `tests/performance/workbench_release.py` 重放固定的历史夹具。`workbench_slo.py` 逐场景核对预算和样本覆盖，诊断模式按请求 ID 关联浏览器与 Host。 [复跑与验收](../docs/plans/workbench-latency-slo/VALIDATION.md)
+
 ## 单 Host 并发验收设计
 
 [底层并发重构方案](../docs/plans/single-host-concurrency/PLAN.md) 和 [100 前端验收合同](../docs/plans/single-host-concurrency/ACCEPTANCE.md) 定义待实施的并发测试入口、数据规模、负载与门禁。目标是单 Host/SQLite 在工作流持续推进时支持 100 个活跃 Web 前端，覆盖同项目热点、多项目独立选择、持续混合读写、突发竞争与重连。现有 `configuration_loading.py` 关闭调度器，只能作为离线查询基准，不能代替该验收。

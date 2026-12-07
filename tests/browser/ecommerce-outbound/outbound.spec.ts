@@ -1313,10 +1313,12 @@ test("物流扫描按字段提交有最终结果的真实轨迹", async ({ page,
           outputs: [
             {
               id: dispatchId,
+              created_at: Date.parse("2026-12-07T10:45:58.199Z"),
               data: {
                 value: {
                   waybill_no: "WB-LOCAL-DEMO",
                   carrier_name: "示例承运商",
+                  dispatched_at: "2026-12-07T16:32:20.937Z",
                 },
               },
             },
@@ -1336,9 +1338,15 @@ test("物流扫描按字段提交有最终结果的真实轨迹", async ({ page,
   const form = page.getByRole("form", { name: "录入物流扫描记录" });
   await expect(form).toContainText("用包裹面单或承运商后台的真实运单号");
   await expect(form).toContainText("系统发运编号 WB-LOCAL-DEMO");
+  await expect(form).toContainText(
+    "封存发运时间（北京时间）2026-12-08 00:32:20.937",
+  );
+  await expect(form.getByRole("status")).toContainText(
+    "2026-12-07 18:45:58.199",
+  );
   await expect(form).toContainText("上次处理说明：请提供真实轨迹。");
   await expect(page.getByLabel("人工补充输入")).toHaveCount(0);
-  await form.getByLabel("扫描时间（北京时间）").fill("2026-12-01T16:00");
+  await form.getByLabel("扫描时间（北京时间）").fill("2026-12-07T18:47");
   await form.getByLabel("扫描地点").fill("杭州转运中心");
   await form.getByLabel("物流状态").selectOption("in_transit");
   await form.getByRole("button", { name: "提交扫描记录" }).click();
@@ -1347,7 +1355,7 @@ test("物流扫描按字段提交有最终结果的真实轨迹", async ({ page,
 
   await form.getByRole("button", { name: "添加扫描记录" }).click();
   const last = form.getByRole("group", { name: "扫描记录 2" });
-  await last.getByLabel("扫描时间（北京时间）").fill("2026-12-01T18:15:23");
+  await last.getByLabel("扫描时间（北京时间）").fill("2026-12-07T18:48:10");
   await last.getByLabel("扫描地点").fill("杭州签收点");
   await last.getByLabel("物流状态").selectOption("signed");
   await last.getByLabel("备注（选填）").fill("承运商已回传签收");
@@ -1367,12 +1375,12 @@ test("物流扫描按字段提交有最终结果的真实轨迹", async ({ page,
   expect(JSON.parse(params.payload.input.split("scan_events：")[1])).toEqual({
     events: [
       {
-        timestamp: "2026-12-01T08:00:00.000Z",
+        timestamp: "2026-12-07T18:47:00+08:00",
         location: "杭州转运中心",
         status: "in_transit",
       },
       {
-        timestamp: "2026-12-01T10:15:23.000Z",
+        timestamp: "2026-12-07T18:48:10+08:00",
         location: "杭州签收点",
         status: "signed",
         note: "承运商已回传签收",

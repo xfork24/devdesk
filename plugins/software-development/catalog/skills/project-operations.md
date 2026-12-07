@@ -1,15 +1,24 @@
-# Project Operations
+# 项目运维与配置管理（Project Operations）
 
-## 读取项目状态
+## 适用场景
 
-用 `project.overview` 查看项目范围和记录类别。通过 `project.records.list`、`project.record.read`、`project.artifact.read` 按对象和版本读取所需材料。核对 `total`、`complete`、`next_offset` 和摘要；来源变化时重新读取相应页。使用 `project.resources` 取得与安装件、驱动和权限资产绑定的探测记录。
+用于查询项目全貌、追踪历史记录与产物、安全变更不可变配置修订以及处理跨项目配置迁移与状态冲突。
 
-## 管理配置与流程变更
+## 工作方法
 
-用 `configuration.catalog`、`configuration.read` 和 `configuration.usage` 核对不可变源、历史和消费者。通过 `configuration.change.preview` 预演，再用同一变更集和 `preview_hash` 调用 `configuration.change.apply`。发布源修订、更新未来选择及改变运行中计划分别走各自入口。待修改的源需明确类型、身份、修订、名称、作用域和精确依赖。
+### 1. 读取项目状态与材料
+- 使用 `project.overview` 掌握项目概览与记录分布。
+- 使用 `project.records.list`、`project.record.read` 和 `project.artifact.read` 按对象与版本按需读取材料；分页读取时务必核对 `total`、`complete`、`next_offset` 与摘要，发现源版本变化时重新读取对应页。
+- 使用 `project.resources` 获取与已安装包、运行时驱动及权限资产绑定的实时探测记录。
 
-项目级授权可创建项目后继并指定消费者。共享写入需要对应授权，跨项目转移用 `configuration.transfer.stage` 检查候选，再执行应用或取消；中断后查询原操作。停用、换绑和移除需检查实际使用方。会话换绑或移除后依据后继组合的授权继续，运行中的变更需要现有根控制权。
+### 2. 规范管理配置变更与迁移
+- 通过 `configuration.catalog`、`configuration.read` 和 `configuration.usage` 查询不可变配置修订、版本历史及全部下游使用方。
+- 所有配置变更遵循「先预演、再应用」：先调用 `configuration.change.preview` 获取影响范围与 `preview_hash`，再携同一变更集与 `preview_hash` 调用 `configuration.change.apply`。待变更资源必须写清类型、身份、修订、名称、作用域和精确依赖引用。
+- 区分三类变更入口：发布新配置修订、更新未来默认选择、修改运行中工作流计划，不得混用。
+- 项目级授权仅允许在项目作用域创建后继修订并指定消费方；共享写入需具备对应授权。跨项目转移使用 `configuration.transfer.stage` 校验候选后，再执行应用或取消；若中途中断，先查询原操作状态再决定后续动作。
+- 停用、换绑或移除配置前必须核查实际使用方；会话换绑或移除后按后继组合的新授权继续，修改运行中计划须持有当前根控制权。
 
-## 处理冲突与未知结果
-
-版本冲突时保留原输入，重新查清影响范围。遇到结果未知，先核对原请求、执行回执和实际副作用。状态说明包含已完成事项、等待项和待决定范围。当前任务结束后交还会话，等新的工作请求。
+### 3. 处理冲突与未知结果
+- 遇到版本冲突时保留原始输入，重新核查最新状态与影响范围后再提交，切忌盲目覆盖。
+- 遇到外部操作结果未知时，先核对原请求、平台回执及实际副作用，不直接重发写操作。
+- 汇报状态时清晰列出：已完成事项、等待项与待决策事项；当前任务完成后交还会话等待新指令。

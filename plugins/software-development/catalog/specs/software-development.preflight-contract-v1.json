@@ -6,12 +6,12 @@
   "name": "Preflight Contract",
   "data": {
     "schema_version": 3,
-    "body": "Identify a test command from tracked files at the exact commit. Runtime selection owns the image.",
+    "body": "# 仓库预检契约（Preflight Contract）\n\n基于指定 Git 提交下的已跟踪文件识别项目语言、独立测试运行器与项目回归测试入口；实际运行镜像由平台运行时选择决定，预检只输出客观探测结果。",
     "checks": [
       {
         "key": "revision",
-        "name": "Revision",
-        "instructions": "Preserve the exact selected Git commit."
+        "name": "提交版本一致性",
+        "instructions": "保留并校验所选定的确切 Git 提交版本（SHA），确保探测结果与该基线一致。"
       }
     ]
   }
