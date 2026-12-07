@@ -146,6 +146,24 @@ pub(crate) fn test_reporter(
         .map(|(digest, content)| ports::TestReporter { digest, content }))
 }
 
+/// Supplemental instructions for the author of the frozen independent test recipe.
+pub(crate) fn test_authoring_guidance(
+    domain: &Arc<dyn DomainReader>,
+    project: &str,
+) -> Result<Option<(String, String)>> {
+    let Some(group) = registered_group_for_resource("authoring_guidance") else {
+        return Ok(None);
+    };
+    let guidance = domain.resource(project, &group, "authoring_guidance", "independent_red")?;
+    if let Some((_, content)) = &guidance {
+        require(
+            !content.trim().is_empty() && content.len() <= 8192,
+            "独立测试自检说明为空或超过内容预算",
+        )?;
+    }
+    Ok(guidance)
+}
+
 /// The test entries a package recognizes in a tracked snapshot; `None` when it binds no policy.
 pub(crate) fn project_test_discovery(
     domain: &Arc<dyn DomainReader>,

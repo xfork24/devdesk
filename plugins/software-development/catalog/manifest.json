@@ -21,6 +21,7 @@
       "skills/builtin-skill-task-planning-v1.json",
       "skills/builtin-skill-workflow-orchestration-v7.json",
       "skills/builtin-skill-test-design-v4.json",
+      "skills/builtin-skill-test-design-v5.json",
       "skills/builtin-skill-test-driven-development-v1.json",
       "skills/builtin-skill-code-review-v2.json",
       "skills/builtin-skill-deliverable-validation-v1.json",

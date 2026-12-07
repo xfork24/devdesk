@@ -1,6 +1,6 @@
 {
   "id": "software-development",
-  "version": "0.6.28",
+  "version": "0.6.39",
   "requires": {
     "rpc": [
       "domain.entity.purge"
@@ -23,6 +23,9 @@
         "test_discovery": "software-development.tests.discover"
       },
       "resources": {
+        "authoring_guidance": {
+          "independent_red": "runtime/test-design-self-check.md"
+        },
         "reporters": {
           "node_test": "runtime/node-reporter.mjs",
           "python_unittest": "runtime/project-tests.py",

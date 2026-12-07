@@ -18,7 +18,7 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[2]
 PACKAGE = Path(__file__).resolve().parent
 DOMAIN = "software-development"
-VERSION = "0.6.28"
+VERSION = "0.6.39"
 
 
 def source(kind, name, data, **refs):

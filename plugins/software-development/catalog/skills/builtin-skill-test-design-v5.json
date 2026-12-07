@@ -1,0 +1,11 @@
+{
+  "type": "skill",
+  "identity": "software-development.skill-test-design",
+  "revision": 5,
+  "name": "Test Design",
+  "scope": "global",
+  "data": {
+    "rules": [],
+    "body_file": "../../runtime/test-design-self-check.md"
+  }
+}

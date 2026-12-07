@@ -18080,6 +18080,7 @@
         "kind": "reference"
       }
     ],
+    "software-development.skill-test-design:5": [],
     "software-development.skill-test-driven-development:1": [
       {
         "reference": "software-development.capability-developer-dsh-deepseek-flash:3",

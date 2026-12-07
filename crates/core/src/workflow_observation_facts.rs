@@ -249,6 +249,14 @@ impl Engine {
         context["test_execution_policy"] = json!({
             "instructions":"Read the repository's existing test instructions and reuse its maintained acceptance entry points before writing a new browser script. Keep formal project regression tests in the repository's normal test locations; they are different from the frozen independent workflow assertions, which the implementation must not modify. Unless the frozen plan assigns another authorized writer, the implementation role maintains formal project regression tests and reusable acceptance entry points; the independent test author stays within its declared validation directory. Independent tests run in a fresh isolated container with read-only source. A dependency installed in the authoring session's runtime directory is unavailable in the independent run. Use dependencies declared by the frozen recipe or files and built-ins available to that run, and write temporary files under the system temp directory. Diagnose dependency, import and startup faults before treating any Red as a business assertion. Browser and server checks must have bounded timeouts and close pages, browsers and child processes in finally blocks. Finish and close one browser run before starting another. Use actual project files or a correctly awaited local server. Verify libraries and fonts before launching. Preserve the actual command observation and source identity for review."
         });
+        if has_independent_red_consumer(&resources.instance.plan, step)
+            && let Some(domain) = &self.domain_reader
+            && let Some((digest, instructions)) =
+                crate::extensions::test_authoring_guidance(domain, &resources.instance.project_id)?
+        {
+            context["test_execution_policy"]["independent_test_self_check"] =
+                json!({"sha256":digest,"instructions":instructions});
+        }
         let runtime = json!({"binding":binding,"inputs":inputs,"instructions":"binding is the kernel-frozen runtime selection for this Session, not a claim about arbitrary nested or remote commands. inputs contains kernel-observed outer harness execution facts bound to exact producer Turns and stop proofs. Use these image identities alongside the actual command logs and code snapshots; model-reported Node versions alone do not identify an image. Do not invent missing facts."});
         context
             .as_object_mut()
@@ -499,5 +507,75 @@ impl Engine {
             WorkflowOutputProof::Children { ids, outputs },
             finished,
         )))
+    }
+}
+
+// Use the actual frozen recipe binding so this also covers renamed steps and
+// applies only to the agent authoring tests for a Red run.
+fn has_independent_red_consumer(plan: &ConfiguredWorkflowPlan, producer: &StepDefinition) -> bool {
+    matches!(producer.executor, StepExecutor::Agent { .. })
+        && plan.document.steps.iter().any(|step| {
+            let StepExecutor::Tool { tool_ref, arguments, .. } = &step.executor else {
+                return false;
+            };
+            plan.definitions
+                .get(tool_ref)
+                .is_some_and(|tool| tool.data["qualified_name"] == "tests.run")
+                && matches!(arguments.get("expect_assertion_failure"), Some(InputBinding::Constant { value }) if value == &json!(true))
+                && matches!(arguments.get("recipe"), Some(InputBinding::Source { source }) if source.step == producer.key && source.pointer == "/recipe")
+        })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn independent_test_guidance_uses_the_red_recipe_binding() {
+        let mut plan: ConfiguredWorkflowPlan = serde_json::from_value(json!({
+            "workflow_revision_id": "fixture:1",
+            "document": {"schema_version": 6, "steps": [
+                {"key": "author", "name": "Author", "stage": "tests", "executor": {"type": "agent"}},
+                {"key": "other", "name": "Other", "stage": "tests", "executor": {"type": "agent"}},
+                {"key": "verify", "name": "Verify", "stage": "tests", "executor": {
+                    "type": "tool", "tool_ref": "test-tool:1", "arguments": {
+                        "recipe": {"type": "source", "source": {"step": "author", "port": "result", "pointer": "/recipe"}},
+                        "expect_assertion_failure": {"type": "constant", "value": true}
+                    }
+                }}
+            ]},
+            "roles": {}, "definitions": {}, "permission_locks": {}, "tool_bindings": {},
+            "execution_selection": {"sandbox_ref": "sandbox:1", "harness": {"mode":"follow_target"}, "sandbox": {"mode":"follow_target"}},
+            "integration_locks": {}, "specification_view": []
+        })).unwrap();
+        let tool = crate::governance::record(
+            "tool",
+            "test-tool".into(),
+            Scope::global(),
+            "Tests".into(),
+            1,
+            None,
+            json!({"qualified_name": "tests.run"}),
+            true,
+        );
+        plan.definitions.insert("test-tool:1".into(), tool);
+        assert!(has_independent_red_consumer(&plan, &plan.document.steps[0]));
+        assert!(!has_independent_red_consumer(
+            &plan,
+            &plan.document.steps[1]
+        ));
+        let StepExecutor::Tool { arguments, .. } = &mut plan.document.steps[2].executor else {
+            unreachable!();
+        };
+        arguments.insert(
+            "expect_assertion_failure".into(),
+            InputBinding::Constant {
+                value: json!(false),
+            },
+        );
+        assert!(!has_independent_red_consumer(
+            &plan,
+            &plan.document.steps[0]
+        ));
     }
 }

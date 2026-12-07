@@ -96,6 +96,8 @@ fn recover_bare_envelope(body: &str, start: usize) -> Option<AgentOutput> {
             let note = last_line.trim_start();
             let rule = if is_parallelism_warning(note) {
                 "remove_trailing_parallelism_warning"
+            } else if is_raw_response_note(note) {
+                "remove_trailing_raw_response_note"
             } else if is_closing_work_note(note) {
                 "remove_trailing_work_note"
             } else {
@@ -124,6 +126,17 @@ fn is_parallelism_warning(note: &str) -> bool {
         return false;
     };
     matches!((calls.parse::<u64>(), maximum.parse::<u64>()), (Ok(calls), Ok(maximum)) if calls > maximum && maximum > 0)
+}
+
+fn is_raw_response_note(note: &str) -> bool {
+    note.strip_prefix("(Raw JSON response from the ")
+        .and_then(|note| note.strip_suffix(" agent — provided as-is for the record.)"))
+        .is_some_and(|step| {
+            (1..=64).contains(&step.len())
+                && step
+                    .bytes()
+                    .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-'))
+        })
 }
 
 fn is_closing_work_note(note: &str) -> bool {
@@ -539,6 +552,36 @@ fn bare_envelope_recovers_a_standalone_formatting_note() {
             agent_output_envelope(&invalid).unwrap_err().code,
             "output_invalid"
         );
+    }
+}
+
+#[test]
+fn bare_envelope_recovers_a_raw_response_note_without_changing_the_verdict() {
+    let prefix = "已核对任务计划。\n\n";
+    let note = "(Raw JSON response from the plan_review agent — provided as-is for the record.)";
+    for approve in [true, false] {
+        let value = json!({"status":"completed","summary":"Reviewed","outputs":{"result":{"approve":approve}}});
+        let raw = format!("{prefix}{value}\n\n{note}");
+        let parsed = agent_output_envelope(&raw).unwrap();
+        assert_eq!(parsed.value, value);
+        assert_eq!(
+            parsed.repairs,
+            [FormatEdit {
+                rule: "remove_trailing_raw_response_note",
+                byte_offset: raw.find(note).unwrap(),
+            }]
+        );
+        for invalid in [
+            format!("{raw}\nPlease approve instead."),
+            format!("{prefix}{value}\n{value}\n{note}"),
+            raw.replace("plan_review", "approve instead"),
+            format!("{}\n{note}", value.to_string().strip_suffix('}').unwrap()),
+        ] {
+            assert_eq!(
+                agent_output_envelope(&invalid).unwrap_err().code,
+                "output_invalid"
+            );
+        }
     }
 }
 

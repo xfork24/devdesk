@@ -128,7 +128,7 @@ pub fn tests_extension() -> ExtensionDescriptor {
             name: "test_discovery",
             core: Some("engineering.git.snapshot"),
         }],
-        resources: vec!["reporters"],
+        resources: vec!["reporters", "authoring_guidance"],
         provided_inputs: vec![ProvidedInput {
             name: "test_configuration",
             source: ProvidedSource::VerificationConfiguration,
