@@ -121,7 +121,6 @@ pub(super) fn entries(
     project: Option<&str>,
     agent: Option<&str>,
     role: Option<&str>,
-    enrich: bool,
     snapshot: Option<&str>,
     name_relation: Option<&str>,
 ) -> Result<Vec<Value>> {
@@ -129,8 +128,20 @@ pub(super) fn entries(
         None => root.join("global.sqlite3"),
         Some(id) => source_path(root, id)?.join("engineering.sqlite3"),
     };
-    let conn = connection_pool::ManagedConnection::read_only(&path)?;
-    conn.execute_batch("BEGIN;").map_err(storage)?;
+    configuration_cache::read_only_snapshot(&path, |conn, catalog| {
+        source_entries(conn, catalog, project, agent, role, snapshot, name_relation)
+    })
+}
+
+fn source_entries(
+    conn: &rusqlite::Transaction<'_>,
+    catalog: &configuration_cache::CatalogCache,
+    project: Option<&str>,
+    agent: Option<&str>,
+    role: Option<&str>,
+    snapshot: Option<&str>,
+    name_relation: Option<&str>,
+) -> Result<Vec<Value>> {
     let sql = if project.is_none() {
         "SELECT data FROM governance_records WHERE type='experience' AND json_extract(data,'$.agent_instance_id')=?1 UNION ALL SELECT json_extract(data,'$.value') FROM governance_records WHERE type='experience_directory' AND definition_id=?1 AND json_extract(data,'$.value.agent_instance_id')=?1"
     } else if agent.is_some() {
@@ -147,60 +158,82 @@ pub(super) fn entries(
          WHERE ?2 IS NOT NULL AND json_extract(h.value,'$.snapshot_id')=?2"
     );
     let mut query = conn.prepare(&sql).map_err(storage)?;
-    let mut rows = query
+    let rows = query
         .query_map([agent, snapshot], |r| r.get::<_, String>(0))
         .map_err(storage)?
         .map(|v| serde_json::from_str::<Value>(&v.map_err(storage)?).map_err(storage))
         .collect::<Result<Vec<_>>>()?;
-    if rows.is_empty() || project.is_none() {
+    let Some(project) = project else {
+        return Ok(rows);
+    };
+    if rows.is_empty() {
         return Ok(rows);
     }
-    // Restore only the selected experience records against source revisions from this same read transaction.
-    let mut state = EngineeringState {
-        governance: source_store::load_catalog_records(&conn)?,
-        ..Default::default()
-    };
-    state.refresh_configuration_views()?;
+    // Match the historical role before rebuilding any execution binding.
+    // Both role membership and reconstruction use this source read transaction.
+    let catalog = catalog.read_in_snapshot(conn, true)?;
+    let state = &catalog.state;
     let mut memo = Default::default();
+    let mut bindings = std::collections::BTreeMap::<String, Value>::new();
     let mut work_names = std::collections::BTreeMap::new();
-    for row in &mut rows {
-        *row = source_views::restore_with(&state, row, &mut memo)?;
-    }
-    if let Some(role) = role {
-        rows.retain_mut(|row| {
+    let mut selected = Vec::new();
+    for mut row in rows {
+        let role_agent = if let Some(role) = role {
             let Some(agent) = row["agent_revision_id"]
                 .as_str()
-                .and_then(|id| state.configuration(id).ok())
+                .and_then(|id| catalog.record(id))
                 .filter(|agent| agent.r#type == "agent")
             else {
-                return false;
+                continue;
             };
             let matches = agent
                 .refs
                 .get("role_ref")
                 .and_then(Value::as_str)
-                .and_then(|id| state.configuration(id).ok())
+                .and_then(|id| catalog.record(id))
                 .is_some_and(|source| source.r#type == "role" && source.definition_id == role);
             if !matches {
-                return false;
+                continue;
             }
+            Some(agent)
+        } else {
+            None
+        };
+        let binding =
+            (row["binding"]["$source"] == "runtime_binding").then(|| row["binding"].take());
+        row = source_views::restore_with(state, &row, &mut memo)?;
+        if let Some(binding) = binding {
+            // Captures from the same runtime share identical frozen bindings.
+            // Keep this cache local to a source snapshot and bound its size.
+            let key = binding.to_string();
+            row["binding"] = if let Some(restored) = bindings.get(&key) {
+                restored.clone()
+            } else {
+                let restored = source_views::restore_with(state, &binding, &mut memo)?;
+                if bindings.len() < 64 {
+                    bindings.insert(key, restored.clone());
+                }
+                restored
+            };
+        }
+        if let Some(agent) = role_agent {
             let instance = row["agent_instance_id"]
                 .as_str()
-                .and_then(|id| state.configuration(id).ok())
+                .and_then(|id| catalog.record(id))
                 .filter(|instance| instance.r#type == "agent_instance");
             row["restorable"] = json!(
                 instance
-                    .is_some_and(|instance| !devdesk_core::configuration_retired(&state, instance))
+                    .is_some_and(|instance| !devdesk_core::configuration_retired(state, instance))
             );
             row["agent_name"] = json!(agent.name);
-            if project == Some(GLOBAL_DISCUSSION_NAMESPACE) {
+            if project == GLOBAL_DISCUSSION_NAMESPACE {
                 row["origin_project_id"] =
                     json!(instance.and_then(|instance| instance.scope.project_id()));
             }
-            true
-        });
+        }
+        selected.push(row);
     }
-    for row in &mut rows {
+    for row in &mut selected {
         row["availability"] = json!("available");
         if row["turn_id"].is_null() && !row["feature_id"].is_string() {
             // Some older entries predate turn metadata. The source store
@@ -226,20 +259,20 @@ pub(super) fn entries(
                 row["turn_id"] = json!(turn);
             }
         }
-        if !enrich {
+        if project == GLOBAL_DISCUSSION_NAMESPACE {
             continue;
         }
         // The current display name is separate from the sealed experience and
         // its grouping key (one work item can have several discussion turns).
         let owner = &row["work_owner"];
         if owner["kind"] == "entity"
-            && owner["project"].as_str() == project
-            && let (Some(project), Some(id)) = (project, owner["id"].as_str())
+            && owner["project"] == project
+            && let Some(id) = owner["id"].as_str()
         {
             let display = match work_names.entry(id.to_owned()) {
                 std::collections::btree_map::Entry::Occupied(value) => value.into_mut(),
                 std::collections::btree_map::Entry::Vacant(entry) => {
-                    entry.insert(entity_display(&conn, project, id, name_relation)?)
+                    entry.insert(entity_display(conn, project, id, name_relation)?)
                 }
             };
             row["work_name"] = display["name"].clone();
@@ -263,10 +296,11 @@ pub(super) fn entries(
                 .as_str()
                 .unwrap_or("")
                 .to_owned();
-            let workflow: Option<(String, String)> = conn
+            let needs_plan = row["plan_revision_id"].is_null();
+            let workflow: Option<(String, Option<String>)> = conn
                 .query_row(
-                    "SELECT name,data FROM governance_records WHERE id=?1",
-                    [&instance],
+                    "SELECT name,CASE WHEN ?2 THEN data END FROM governance_records WHERE id=?1",
+                    rusqlite::params![instance, needs_plan],
                     |r| Ok((r.get(0)?, r.get(1)?)),
                 )
                 .optional()
@@ -274,19 +308,21 @@ pub(super) fn entries(
             let mut plans = std::collections::BTreeSet::new();
             if let Some((name, data)) = workflow {
                 row["workflow_name"] = json!(name);
-                let data: Value = serde_json::from_str(&data).map_err(storage)?;
-                for step in data["steps"]
-                    .as_array()
-                    .into_iter()
-                    .flatten()
-                    .filter(|step| step["id"] == row["step_execution_id"])
-                {
-                    if let Some(plan) = step["plan_revision_id"].as_str() {
-                        plans.insert(plan.to_owned());
+                if let Some(data) = data {
+                    let data: Value = serde_json::from_str(&data).map_err(storage)?;
+                    for step in data["steps"]
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .filter(|step| step["id"] == row["step_execution_id"])
+                    {
+                        if let Some(plan) = step["plan_revision_id"].as_str() {
+                            plans.insert(plan.to_owned());
+                        }
                     }
                 }
             }
-            if row["plan_revision_id"].is_null() {
+            if needs_plan {
                 let mut query=conn.prepare("SELECT json_extract(data,'$.plan_revision_id') FROM governance_records WHERE type='workflow_execution_history' AND json_extract(data,'$.workflow_instance_id')=?1 AND json_extract(data,'$.id')=?2").map_err(storage)?;
                 for plan in query
                     .query_map(
@@ -307,16 +343,14 @@ pub(super) fn entries(
                 }
             }
         }
-        if let Some((_, prefix)) = project_storage::snapshot_excerpt(
-            &conn,
-            row["snapshot_id"].as_str().unwrap_or(""),
-            320,
-        )? {
+        if let Some((_, prefix)) =
+            project_storage::snapshot_excerpt(conn, row["snapshot_id"].as_str().unwrap_or(""), 320)?
+        {
             row["summary"] = json!(prefix);
         }
         // content_digest is already sealed in the immutable experience fact. Detail reads still verify the manifest.
     }
-    Ok(rows)
+    Ok(selected)
 }
 
 #[cfg(test)]

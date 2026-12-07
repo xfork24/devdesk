@@ -149,7 +149,9 @@ test("反馈位于当前行左侧且无背景框，新建入口位于左侧顶�
     page.getByRole("heading", { name: "DSH Native Tools", exact: true }),
   ).toBeVisible();
 });
-test("同一角色切换 Agent 时角色经验保持展开", async ({ page }) => {
+test("角色经验在同一角色切换 Agent 时保持展开，连续输入合并查询", async ({
+  page,
+}) => {
   await setup(page);
   const template = await domainDefaults(page);
   const first =
@@ -185,6 +187,30 @@ test("同一角色切换 Agent 时角色经验保持展开", async ({ page }) =>
     role_id: "software-development.role-analyst",
   });
   expect(queries[0].agent_instance_id).toBeUndefined();
+
+  await page.clock.install();
+  await page.clock.pauseAt(new Date(Date.now() + 1_000));
+  const project = page.getByRole("textbox", { name: "项目名称", exact: true });
+  const feature = page.getByRole("textbox", {
+    name: "Feature 名称",
+    exact: true,
+  });
+  await project.pressSequentially("demo");
+  await feature.pressSequentially("筛选");
+  expect(queries).toHaveLength(1);
+  await page.clock.runFor(150);
+  await expect.poll(() => queries.length).toBe(2);
+  expect(queries[1]).toMatchObject({
+    project_name: "demo",
+    feature_name: "筛选",
+    offset: 0,
+  });
+
+  await project.clear();
+  await feature.clear();
+  await page.clock.runFor(150);
+  await expect.poll(() => queries.length).toBe(3);
+  expect(queries[2]).toMatchObject({ project_name: "", feature_name: "" });
 });
 test("创建 Feature 提供全部同项目的前序选项，并说明关联语义", async ({
   page,

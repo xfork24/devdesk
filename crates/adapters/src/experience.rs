@@ -241,7 +241,7 @@ fn visible_entries(root: &Path, current_project: &str, params: &Value) -> Result
                 || instance.scope.project_id().is_none_or(|pid| pid == project))
     };
     let name_relation = params["work_name_relation"].as_str();
-    let cached = experience_index::entries(root, None, Some(&id), None, false, snapshot, None)?;
+    let cached = experience_index::entries(root, None, Some(&id), None, snapshot, None)?;
     let deleted = experience_index::deleted(root, Some(&id))?;
     let mut rows = cached
         .into_iter()
@@ -252,19 +252,11 @@ fn visible_entries(root: &Path, current_project: &str, params: &Value) -> Result
         })
         .collect::<Vec<_>>();
     let mut unavailable = Vec::new();
-    let mut add_source = |pid: &str, name: &str, enrich| {
+    let mut add_source = |pid: &str, name: &str| {
         if !visible(pid) {
             return;
         }
-        match experience_index::entries(
-            root,
-            Some(pid),
-            Some(&id),
-            None,
-            enrich,
-            snapshot,
-            name_relation,
-        ) {
+        match experience_index::entries(root, Some(pid), Some(&id), None, snapshot, name_relation) {
             Ok(entries) => {
                 // A reachable source supersedes its cached head, even if the
                 // projection has not caught up with the latest capture.
@@ -276,10 +268,10 @@ fn visible_entries(root: &Path, current_project: &str, params: &Value) -> Result
             Err(_) => {}
         }
     };
-    add_source(GLOBAL_DISCUSSION_NAMESPACE, "全局 / 跨项目", false);
+    add_source(GLOBAL_DISCUSSION_NAMESPACE, "全局 / 跨项目");
     if source != Some(GLOBAL_DISCUSSION_NAMESPACE) {
         for project in projects(root)? {
-            add_source(&project.id, &project.title, true);
+            add_source(&project.id, &project.title);
         }
     }
     let mut seen = std::collections::BTreeSet::new();
@@ -347,7 +339,6 @@ fn role_entries(
             Some(pid),
             agent,
             Some(&role),
-            pid != GLOBAL_DISCUSSION_NAMESPACE,
             snapshot,
             name_relation,
         ) {

@@ -39,11 +39,20 @@ impl CatalogCache {
         conn: &Connection,
         project: bool,
     ) -> Result<Arc<ConfigurationCatalogSnapshot>> {
-        let _span = performance::Span::new("catalog.read");
         // Clock and rows must come from the same committed snapshot. PRAGMA
         // data_version is connection-local and cannot identify pooled snapshots.
         let transaction = conn.unchecked_transaction().map_err(storage)?;
-        let revision = revision(&transaction)?;
+        let snapshot = self.read_in_snapshot(&transaction, project)?;
+        transaction.commit().map_err(storage)?;
+        Ok(snapshot)
+    }
+    pub fn read_in_snapshot(
+        &self,
+        transaction: &rusqlite::Transaction<'_>,
+        project: bool,
+    ) -> Result<Arc<ConfigurationCatalogSnapshot>> {
+        let _span = performance::Span::new("catalog.read");
+        let revision = revision(transaction)?;
         let cached = self
             .entry
             .lock()
@@ -53,14 +62,13 @@ impl CatalogCache {
             .map(|entry| entry.snapshot.clone());
         if let Some(snapshot) = cached {
             performance::record("catalog.cache_hit", 0.0);
-            transaction.commit().map_err(storage)?;
             return Ok(snapshot);
         }
         let _build = performance::Span::new("catalog.build");
         let mut state = EngineeringState {
-            governance: source_store::load_catalog_records(&transaction)?,
+            governance: source_store::load_catalog_records(transaction)?,
             projects: if project {
-                load_table(&transaction, "projects")?
+                load_table(transaction, "projects")?
             } else {
                 vec![]
             },
@@ -76,7 +84,6 @@ impl CatalogCache {
                     |r| r.get::<_, bool>(0),
                 )
                 .map_err(storage)?;
-        transaction.commit().map_err(storage)?;
         let bytes = serde_json::to_vec(&state).map_err(storage)?.len();
         self.retain(
             ConfigurationCatalogSnapshot::new(state, revision, ready)?,
@@ -129,6 +136,23 @@ struct ReadOnlyCatalog {
 }
 /// Reuse bounded read-only pools; the committed catalog clock detects outside changes.
 pub(super) fn read_only(path: &Path, project: bool) -> Result<Arc<ConfigurationCatalogSnapshot>> {
+    let reader = read_only_catalog(path)?;
+    reader.cache.read(&*reader.connection.read()?, project)
+}
+
+pub(super) fn read_only_snapshot<T>(
+    path: &Path,
+    read: impl FnOnce(&rusqlite::Transaction<'_>, &CatalogCache) -> Result<T>,
+) -> Result<T> {
+    let reader = read_only_catalog(path)?;
+    let conn = reader.connection.read()?;
+    let transaction = conn.unchecked_transaction().map_err(storage)?;
+    let result = read(&transaction, &reader.cache)?;
+    transaction.commit().map_err(storage)?;
+    Ok(result)
+}
+
+fn read_only_catalog(path: &Path) -> Result<Arc<ReadOnlyCatalog>> {
     type Readers = std::collections::BTreeMap<PathBuf, (u64, Arc<ReadOnlyCatalog>)>;
     static READERS: std::sync::OnceLock<Mutex<Readers>> = std::sync::OnceLock::new();
     static CLOCK: AtomicU64 = AtomicU64::new(0);
@@ -168,7 +192,7 @@ pub(super) fn read_only(path: &Path, project: bool) -> Result<Arc<ConfigurationC
         readers.entry(key).or_insert((ticket, candidate)).1.clone()
     };
 
-    reader.cache.read(&*reader.connection.read()?, project)
+    Ok(reader)
 }
 
 #[cfg(test)]
@@ -191,14 +215,18 @@ mod tests {
             .unwrap();
         let cache = CatalogCache::default();
         let old_reader = Connection::open(&path).unwrap();
-        let old = cache.read(&old_reader, false).unwrap();
+        let old_read = old_reader.unchecked_transaction().unwrap();
+        let old = cache.read_in_snapshot(&old_read, false).unwrap();
         insert_source(&writer);
         let new_reader = Connection::open(&path).unwrap();
         let new = cache.read(&new_reader, false).unwrap();
         assert!(new.revision > old.revision);
         assert!(old.record("sample-spec:1").is_none());
         assert!(new.record("sample-spec:1").is_some());
-        cache.publish(old.clone()).unwrap();
+        let still_old = cache.read_in_snapshot(&old_read, false).unwrap();
+        assert_eq!(still_old.revision, old.revision);
+        assert!(still_old.record("sample-spec:1").is_none());
+        old_read.commit().unwrap();
         assert!(Arc::ptr_eq(&cache.read(&old_reader, false).unwrap(), &new));
         // An invalidation can race with an old build before any newer cache entry exists.
         cache.invalidate().unwrap();

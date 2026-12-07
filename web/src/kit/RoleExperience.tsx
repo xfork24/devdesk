@@ -14,6 +14,7 @@ import {
 
 const pageSize = 10;
 const experienceReferenceLimit = 20;
+const filterDelayMs = 120;
 
 type Props = {
   revision?: string;
@@ -48,8 +49,8 @@ export function RoleExperience({
   } = useActionFeedback();
 
   const [open, setOpen] = useState(false);
-  const [project, setProject] = useState("");
-  const [feature, setFeature] = useState("");
+  const [names, setNames] = useState({ project: "", feature: "" });
+  const [appliedNames, setAppliedNames] = useState(names);
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [page, setPage] = useState(0);
@@ -65,9 +66,19 @@ export function RoleExperience({
   const scoped =
     projectId === "global" ? { scope: "global" } : { project_id: projectId };
   const selected = new Set(references.map(experienceSelectionKey));
+  const editingNames = names !== appliedNames;
 
   useEffect(() => {
-    if (!open || !roleId) return;
+    if (!editingNames) return;
+    const timer = window.setTimeout(() => {
+      setAppliedNames(names);
+      setPage(0);
+    }, filterDelayMs);
+    return () => window.clearTimeout(timer);
+  }, [editingNames, names]);
+
+  useEffect(() => {
+    if (!open || !roleId || editingNames) return;
     const controller = new AbortController();
     const options = { signal: controller.signal };
     request(
@@ -77,8 +88,8 @@ export function RoleExperience({
           ? { scope: "global" }
           : { project_id: projectId }),
         role_id: roleId,
-        project_name: project,
-        feature_name: feature,
+        project_name: appliedNames.project,
+        feature_name: appliedNames.feature,
         from: from ? new Date(from).getTime() : undefined,
         to: to ? new Date(to).getTime() : undefined,
         offset: page * pageSize,
@@ -101,8 +112,8 @@ export function RoleExperience({
     projectId,
     open,
     roleId,
-    project,
-    feature,
+    editingNames,
+    appliedNames,
     from,
     to,
     page,
@@ -156,12 +167,10 @@ export function RoleExperience({
       <label>
         项目名称
         <input
-          value={project}
+          value={names.project}
           onChange={(e) => {
             captureFeedback();
-
-            setProject(e.target.value);
-            setPage(0);
+            setNames({ ...names, project: e.target.value });
           }}
         />
       </label>
@@ -169,11 +178,10 @@ export function RoleExperience({
         <label>
           {workItemLabel} 名称
           <input
-            value={feature}
+            value={names.feature}
             onChange={(e) => {
               captureFeedback();
-              setFeature(e.target.value);
-              setPage(0);
+              setNames({ ...names, feature: e.target.value });
             }}
           />
         </label>
