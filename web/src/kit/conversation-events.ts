@@ -98,6 +98,42 @@ export function participantName(sender?: Row): string | undefined {
   if (sender?.kind === "host") return "devdesk-host";
 }
 
+export function conversationParticipantLabel(
+  event: Row,
+  agent: string,
+  messageLabel?: string,
+  controller = false,
+): string | undefined {
+  const source = event.controller_message;
+  if (source?.recipient) return `${agent} → ${source.recipient}`;
+  const sender = participantName(source?.sender ?? event.dialogue_sender);
+  if (sender) return `${sender} → ${agent}`;
+  if (event.kind === "assistant") return agent;
+  if (event.kind === "user" && !controller && messageLabel === "用户")
+    return `用户 → ${agent}`;
+}
+
+function linkDialogueReply(
+  message: Row,
+  senders: Map<string, string>,
+  controller = false,
+): Row {
+  const source = message.controller_message;
+  if (message.kind === "user") {
+    const sender =
+      participantName(source?.sender ?? message.dialogue_sender) ??
+      (controller ? undefined : conversationMessage(message).label);
+    if (sender && sender !== "任务请求") senders.set(message.turn_id, sender);
+  }
+  const recipient =
+    message.kind === "assistant" && !source
+      ? senders.get(message.turn_id)
+      : undefined;
+  return recipient
+    ? { ...message, controller_message: { recipient } }
+    : message;
+}
+
 export function interactionMessages(interactions: Row[]): Row[] {
   return interactions.flatMap((interaction) => {
     const answer = interaction.answer;
@@ -312,23 +348,9 @@ export function conversationTimeline(
         (message.kind !== "assistant" || message.content.trim()) &&
         (!controller || conversationMessage(message, true).text.trim())
       ) {
-        const source = message.controller_message;
-        if (message.kind === "user") {
-          const sender =
-            participantName(source?.sender ?? message.dialogue_sender) ??
-            (controller ? undefined : conversationMessage(message).label);
-          if (sender && sender !== "任务请求")
-            senders.set(message.turn_id, sender);
-        }
-        const recipient =
-          message.kind === "assistant" && !source
-            ? senders.get(message.turn_id)
-            : undefined;
         timeline.push({
           kind: "message",
-          event: recipient
-            ? { ...message, controller_message: { recipient } }
-            : message,
+          event: linkDialogueReply(message, senders, controller),
         });
       }
       continue;
@@ -789,12 +811,28 @@ export function experienceMessages(detail: Row) {
     ),
   );
   if (detail.turn_input && !messages.some((event) => event.kind === "user")) {
-    messages.unshift({ id: "input", kind: "user", content: detail.turn_input });
+    messages.unshift({
+      id: "input",
+      kind: "user",
+      turn_id: turn,
+      content: detail.turn_input,
+    });
   }
   if (!messages.length && !snapshot && content) {
     messages.push({ id: "text", kind: "snapshot", content });
   }
-  return messages.map((event) => conversationMessage(event));
+  const senders = new Map<string, string>();
+  const agent = detail.entry?.agent_name || "Agent";
+  return messages.map((event) => {
+    const attributed =
+      event.kind === "user" && event.turn_id === turn && !event.dialogue_sender
+        ? { ...event, dialogue_sender: detail.dialogue_sender }
+        : event;
+    const dialogue = linkDialogueReply(attributed, senders);
+    const message = conversationMessage(dialogue);
+    const label = conversationParticipantLabel(dialogue, agent, message.label);
+    return label ? { ...message, label } : message;
+  });
 }
 
 export function experienceExcerpt(detail: Row): string {

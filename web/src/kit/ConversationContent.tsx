@@ -5,8 +5,8 @@ import { MarkdownPreview } from "./configuration-ui";
 import {
   conversationMessage,
   conversationObject,
+  conversationParticipantLabel,
   deliveryRejectionReason,
-  participantName,
   type ConversationDeliveryFile,
 } from "./conversation-events";
 import {
@@ -320,22 +320,15 @@ export function ConversationContent({
   const isDialogue = event.kind === "user" || event.kind === "assistant";
   const source = event.controller_message;
   const agent = controllerReplyName || (controller ? "团队主管" : "Agent");
-  const sender = participantName(source?.sender ?? event.dialogue_sender);
   const counterparty = tool ? event.toolSummary?.counterparty : undefined;
   const incoming = event.kind === "user" || Boolean(source?.reply);
-  const title = source?.recipient
-    ? `${agent} → ${source.recipient}`
-    : sender
-      ? `${sender} → ${agent}`
-      : counterparty
-        ? event.toolSummary?.response
-          ? `${counterparty} → ${agent}`
-          : `${agent} → ${counterparty}`
-        : event.kind === "assistant"
-          ? agent
-          : event.kind === "user" && !controller && message?.label === "用户"
-            ? `用户 → ${agent}`
-            : message?.label || kindNames[event.kind] || event.kind;
+  const title =
+    conversationParticipantLabel(event, agent, message?.label, controller) ??
+    (counterparty
+      ? event.toolSummary?.response
+        ? `${counterparty} → ${agent}`
+        : `${agent} → ${counterparty}`
+      : message?.label || kindNames[event.kind] || event.kind);
   const rawEvent = source?.record_id ? (
     <RawJsonLink
       source="record"

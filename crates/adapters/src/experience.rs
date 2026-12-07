@@ -526,6 +526,12 @@ fn read_snapshot(root: &Path, entry: &Value, snapshot_id: &str) -> Result<Value>
     if let Some(input) = turn_input {
         result["turn_input"] = json!(input);
     }
+    if let (Some(session), Some(turn)) = (entry["session_id"].as_str(), entry["turn_id"].as_str())
+        && let Some(sender) =
+            conversation_queries::worker_input_sender(&conn, &state, session, turn)?
+    {
+        result["dialogue_sender"] = sender;
+    }
     Ok(result)
 }
 

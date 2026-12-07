@@ -229,6 +229,10 @@ test("经验分页、引用、展开、删除及来源会话", async ({ page }, 
   page.on("pageerror", (e) => errors.push(String(e)));
   let sent: unknown;
   let anchored: unknown;
+  const sender = { kind: "agent", name: "Team Manager · DSH · GLM 5.3 Flash" };
+  const sourceAgent = "Requirements Analyst · DSH · GLM 5.3 Flash";
+  const requestLabel = `${sender.name} → ${sourceAgent}`;
+  const replyLabel = `${sourceAgent} → ${sender.name}`;
   await page.route("**/rpc", async (route) => {
     const { method, params, id } = route.request().postDataJSON();
     let result;
@@ -240,7 +244,8 @@ test("经验分页、引用、展开、删除及来源会话", async ({ page }, 
         );
         result = entry
           ? {
-              entry,
+              entry: { ...entry, agent_name: sourceAgent },
+              ...(entry.step_execution_id && { dialogue_sender: sender }),
               snapshot: {
                 id: entry.snapshot_id,
                 content: entry.step_execution_id
@@ -357,7 +362,29 @@ test("经验分页、引用、展开、删除及来源会话", async ({ page }, 
       case "query.session":
         result = {
           session: session(params.id, params.project_id),
-          events: [],
+          agent_name: sourceAgent,
+          events:
+            params.id === "source-session-1"
+              ? [
+                  {
+                    id: "source-request",
+                    turn_id: "source-turn-1",
+                    kind: "user",
+                    sequence: 1,
+                    time: Date.UTC(2026, 11, 4, 10, 56, 45),
+                    dialogue_sender: sender,
+                    content: "这是用户实际输入",
+                  },
+                  {
+                    id: "source-reply",
+                    turn_id: "source-turn-1",
+                    kind: "assistant",
+                    sequence: 2,
+                    time: Date.UTC(2026, 11, 4, 10, 58, 23),
+                    content: "这是 Agent 的答复",
+                  },
+                ]
+              : [],
           next_cursor: 0,
           executions: [],
           interactions: [],
@@ -398,13 +425,16 @@ test("经验分页、引用、展开、删除及来源会话", async ({ page }, 
     entries.getByText("历史项目 / 讨论", { exact: true }),
   ).toHaveCount(0);
   await first.getByRole("button", { name: "展开摘要与快照" }).click();
-  const prompt = first.getByRole("article", { name: "用户", exact: true });
-  const answer = first.getByRole("article", { name: "Agent", exact: true });
+  const prompt = first.getByRole("article", {
+    name: requestLabel,
+    exact: true,
+  });
+  const answer = first.getByRole("article", { name: replyLabel, exact: true });
   await expect(prompt).toContainText("这是用户实际输入");
   await expect(answer).toContainText("这是 Agent 的答复");
   for (const [bubble, role, timestamp] of [
-    [prompt, "用户", "2026-12-04T10:56:45.000Z"],
-    [answer, "Agent", "2026-12-04T10:58:23.000Z"],
+    [prompt, requestLabel, "2026-12-04T10:56:45.000Z"],
+    [answer, replyLabel, "2026-12-04T10:58:23.000Z"],
   ] as const) {
     const heading = bubble.locator(".conversation-message-heading");
     const label = heading.getByText(role, { exact: true });
@@ -503,6 +533,13 @@ test("经验分页、引用、展开、删除及来源会话", async ({ page }, 
   );
   await expect(page).toHaveURL(/session_id=source-session-1/);
   await expect.poll(() => anchored).toBe("source-session-1");
+  const sourceLog = page.getByRole("log", { name: "讨论记录" });
+  await expect(
+    sourceLog.getByRole("article", { name: requestLabel, exact: true }),
+  ).toBeVisible();
+  await expect(
+    sourceLog.getByRole("article", { name: replyLabel, exact: true }),
+  ).toBeVisible();
   await page.reload();
   await expect(page.getByLabel("讨论会话", { exact: true })).toHaveValue(
     "source-session-1",

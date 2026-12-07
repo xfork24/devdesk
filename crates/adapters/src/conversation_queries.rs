@@ -321,9 +321,9 @@ fn controller_replies(
 // The rendered task's literal input contains the user's initial requirement.
 // Its sender is the actor that actually dispatched this turn, recovered from
 // the immutable decision (including the original grant for a delegated step).
-fn worker_input_sender(
+pub(super) fn worker_input_sender(
     conn: &Connection,
-    catalog: &ConfigurationCatalogSnapshot,
+    state: &EngineeringState,
     sid: &str,
     turn: &str,
 ) -> Result<Option<Value>> {
@@ -364,8 +364,7 @@ fn worker_input_sender(
     }).optional().map_err(storage)?;
     Ok(match row {
         Some((Some(kind), Some(agent))) if kind == "controller" => {
-            let name = catalog
-                .state
+            let name = state
                 .configuration(&agent)
                 .ok()
                 .map(|record| &record.name)
@@ -952,7 +951,7 @@ pub(super) fn query(
             if workflow.is_some() {
                 for event in events.iter_mut().filter(|event| event["kind"] == "user") {
                     if let Some(turn) = event["turn_id"].as_str()
-                        && let Some(sender) = worker_input_sender(&conn, catalog, sid, turn)?
+                        && let Some(sender) = worker_input_sender(&conn, &catalog.state, sid, turn)?
                     {
                         event["dialogue_sender"] = sender;
                     }
