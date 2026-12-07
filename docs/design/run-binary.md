@@ -14,7 +14,7 @@ Host、Web Core 和领域 ZIP 独立发行。运行已打包的制品无需 Pyth
 
 ## 领域工作台独立发行
 
-解压与操作系统及 CPU 匹配的 `devdesk-core-host-0.6.0-<target>.tar.gz` 和 `devdesk-core-web-0.6.0.tar.gz`。启动后，在工作台「领域管理」页导入并激活所选领域的 ZIP，例如 `software-development-0.6.3.zip` 或 `ecommerce-outbound-0.1.9.zip`。发行渠道提供的 SHA-256 校验文件可用于核对下载内容。
+解压与操作系统及 CPU 匹配的 `devdesk-core-host-0.6.0-<target>.tar.gz` 和 `devdesk-core-web-0.6.0.tar.gz`。启动后，在工作台「领域管理」页导入并激活与 Host 一起发布的领域包 ZIP。软件开发与电商出库的包版本各自维护。发行渠道提供的 SHA-256 校验文件可用于核对下载内容。 [当前源码的制品](../../README.md#run-the-workbench)
 
 ```bash
 ./devdesk-host --data /path/to/new-dataset --web-dir /path/to/devdesk-core-web-0.6.0
@@ -33,8 +33,8 @@ docker pull node@sha256:4660b1ca8b28d6d1906fd644abe34b2ed81d15434d26d845ef0aced3
 | Core Host 0.6.0 | JSON-RPC 2.0、领域协议 2、领域包清单格式 2。`GET /capabilities` 发布能力目录，安装时协商 Host 版本、平台处理器、扩展组与 RPC；只接受格式 2 的包。接入 Codex、DSH、Pi、OpenCode、mcode 与 ZCode（本机源码配方）。数据库基线为 global 25 / project 64 |
 | Web Core 0.6.0 | 呈现目标为 `web.react`、Web SDK 主版本 1，使用组件套件时声明 `kit`（`0.6`）。只加载 `sdk` 与自身一致、`kit` 与自身版本一致的目标。提供共享 React 实例、组件、布局、项目 RPC 和事件作用域。模块从 `/assets/devdesk-ui.mjs` 与 `/assets/devdesk-kit.mjs` 获取运行时，类型声明和 JSON Schema 随 `@devdesk/domain-sdk` 发布 |
 | 领域 SDK 0.6.0 | `devdesk-domain`、Schema、Host 能力快照、处理器引导、Web 类型和构建配置。见[内核 SDK 契约](kernel-sdk.md) |
-| 软件开发 ZIP 0.6.0 | 清单格式 2，依赖 `engineering.git/1` 与 `engineering.tests/1`。声明 Feature、Task、仓库对象和交付工作流 |
-| 电商出库 ZIP 0.1.0 | 清单格式 2，仅依赖通用内核能力。提供下单、库房操作和物流配送三个工作流 |
+| 软件开发 ZIP | 清单格式 2，依赖 `engineering.git/1` 与 `engineering.tests/1`。声明 Feature、Task、仓库对象和交付工作流。版本见[软件开发清单](../../plugins/software-development/domain.json) |
+| 电商出库 ZIP | 清单格式 2，仅依赖通用内核能力。提供下单、库房操作和物流配送三个工作流。版本见[电商出库清单](../../plugins/ecommerce-outbound/domain.json) |
 
 Host 可以独立服务 API 客户端。搭建领域 Web 工作台时再部署 Web Core 和所选 ZIP。开发者使用领域 SDK 制品构建 ZIP。 [制品依赖图](domain-packages.md#构建与运行依赖) · [电商出库流程](ecommerce-outbound.md)
 

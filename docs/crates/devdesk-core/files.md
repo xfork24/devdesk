@@ -26,15 +26,15 @@
 | [src/configured_runtime.rs](../../../crates/core/src/configured_runtime.rs) | [配置加载、发布与编译](configuration-and-catalog.md) |
 | [src/configured_workflows.rs](../../../crates/core/src/configured_workflows.rs) | [配置加载、发布与编译](configuration-and-catalog.md) |
 | [src/controller_automation_event_tests.rs](../../../crates/core/src/controller_automation_event_tests.rs) | `automatic_notices_coalesce_only_owned_normal_human_progress` |
-| [src/controller_calls.rs](../../../crates/core/src/controller_calls.rs) | [项目经理与平台工具](manager-and-platform-tools.md) |
+| [src/controller_calls.rs](../../../crates/core/src/controller_calls.rs) | [团队经理与平台工具](manager-and-platform-tools.md) |
 | [src/controller_definitions.rs](../../../crates/core/src/controller_definitions.rs) | Controller configuration is derived from the complete source catalog and explicit actual work/root facts. It does not inspect runtime history. |
-| [src/controller_event_tests.rs](../../../crates/core/src/controller_event_tests.rs) | [项目经理与平台工具](manager-and-platform-tools.md) |
-| [src/controller_events.rs](../../../crates/core/src/controller_events.rs) | [项目经理与平台工具](manager-and-platform-tools.md) |
+| [src/controller_event_tests.rs](../../../crates/core/src/controller_event_tests.rs) | [团队经理与平台工具](manager-and-platform-tools.md) |
+| [src/controller_events.rs](../../../crates/core/src/controller_events.rs) | [团队经理与平台工具](manager-and-platform-tools.md) |
 | [src/controller_interaction_reads.rs](../../../crates/core/src/controller_interaction_reads.rs) | Human-facing projections from exact workflow resources, never an incomplete EngineeringState. Display witnesses do not replace command authorization. |
 | [src/controller_interactions.rs](../../../crates/core/src/controller_interactions.rs) | Human statements and immutable interaction evidence. |
 | [src/controller_lifecycle.rs](../../../crates/core/src/controller_lifecycle.rs) | Human manager lifecycle commands carry explicit owner/controller versions. Successor snapshots are sealed through the same durable artifact protocol. |
-| [src/controller_runtime.rs](../../../crates/core/src/controller_runtime.rs) | [项目经理与平台工具](manager-and-platform-tools.md) |
-| [src/controllers.rs](../../../crates/core/src/controllers.rs) | [项目经理与平台工具](manager-and-platform-tools.md) |
+| [src/controller_runtime.rs](../../../crates/core/src/controller_runtime.rs) | [团队经理与平台工具](manager-and-platform-tools.md) |
+| [src/controllers.rs](../../../crates/core/src/controllers.rs) | [团队经理与平台工具](manager-and-platform-tools.md) |
 | [src/conversation_admission.rs](../../../crates/core/src/conversation_admission.rs) | [会话、运行资源与结果处理](session-resources-and-permissions.md) |
 | [src/conversation_captures.rs](../../../crates/core/src/conversation_captures.rs) | [会话、运行资源与结果处理](session-resources-and-permissions.md) |
 | [src/conversation_controls.rs](../../../crates/core/src/conversation_controls.rs) | [会话、运行资源与结果处理](session-resources-and-permissions.md) |
@@ -67,7 +67,7 @@
 | [src/lib.rs](../../../crates/core/src/lib.rs) | [Engine、端口与资源提交](engine-and-ports.md) |
 | [src/live_runs.rs](../../../crates/core/src/live_runs.rs) | `stop_owned_runtime`、`stop_owned_external_tools` |
 | [src/manager_publication.rs](../../../crates/core/src/manager_publication.rs) | [工程资源与外部工具的应用流程](integrations-and-repositories.md) |
-| [src/manager_workspace.rs](../../../crates/core/src/manager_workspace.rs) | [项目经理与平台工具](manager-and-platform-tools.md) |
+| [src/manager_workspace.rs](../../../crates/core/src/manager_workspace.rs) | [团队经理与平台工具](manager-and-platform-tools.md) |
 | [src/material_commands.rs](../../../crates/core/src/material_commands.rs) | Human material and manual context edits use explicit ownership facts. File sealing is outside SQL and retains the original finite admission plan. |
 | [src/native_context_calls.rs](../../../crates/core/src/native_context_calls.rs) | [会话、运行资源与结果处理](session-resources-and-permissions.md) |
 | [src/orchestration.rs](../../../crates/core/src/orchestration.rs) | Frozen plan publication and bounded control reads. |
@@ -77,21 +77,21 @@
 | [src/platform_delivery.rs](../../../crates/core/src/platform_delivery.rs) | [工程资源与外部工具的应用流程](integrations-and-repositories.md) |
 | [src/platform_delivery_projection.rs](../../../crates/core/src/platform_delivery_projection.rs) | The source Feature retains validation materials. Only its reviewed code projection is published as a mainline PR, after all source gates have passed. |
 | [src/platform_facts.rs](../../../crates/core/src/platform_facts.rs) | [工程资源与外部工具的应用流程](integrations-and-repositories.md) |
-| [src/platform_observations.rs](../../../crates/core/src/platform_observations.rs) | [项目经理与平台工具](manager-and-platform-tools.md) |
+| [src/platform_observations.rs](../../../crates/core/src/platform_observations.rs) | [团队经理与平台工具](manager-and-platform-tools.md) |
 | [src/platform_preparation.rs](../../../crates/core/src/platform_preparation.rs) | [工程资源与外部工具的应用流程](integrations-and-repositories.md) |
 | [src/platform_publish.rs](../../../crates/core/src/platform_publish.rs) | [工程资源与外部工具的应用流程](integrations-and-repositories.md) |
 | [src/platform_reads.rs](../../../crates/core/src/platform_reads.rs) | Read-only platform tools use exact source contracts and selected records. |
-| [src/platform_reconciliation.rs](../../../crates/core/src/platform_reconciliation.rs) | [项目经理与平台工具](manager-and-platform-tools.md) |
-| [src/platform_replies.rs](../../../crates/core/src/platform_replies.rs) | [项目经理与平台工具](manager-and-platform-tools.md) |
-| [src/platform_runtime.rs](../../../crates/core/src/platform_runtime.rs) | [项目经理与平台工具](manager-and-platform-tools.md) |
-| [src/platform_tools.rs](../../../crates/core/src/platform_tools.rs) | [项目经理与平台工具](manager-and-platform-tools.md) |
+| [src/platform_reconciliation.rs](../../../crates/core/src/platform_reconciliation.rs) | [团队经理与平台工具](manager-and-platform-tools.md) |
+| [src/platform_replies.rs](../../../crates/core/src/platform_replies.rs) | [团队经理与平台工具](manager-and-platform-tools.md) |
+| [src/platform_runtime.rs](../../../crates/core/src/platform_runtime.rs) | [团队经理与平台工具](manager-and-platform-tools.md) |
+| [src/platform_tools.rs](../../../crates/core/src/platform_tools.rs) | [团队经理与平台工具](manager-and-platform-tools.md) |
 | [src/ports.rs](../../../crates/core/src/ports.rs) | [Engine、端口与资源提交](engine-and-ports.md) |
 | [src/project_creation.rs](../../../crates/core/src/project_creation.rs) | Creation after the Host has durably reserved this project's identity. The registration/provisioning lifecycle is separate from this atomic metadata. |
 | [src/project_reservation.rs](../../../crates/core/src/project_reservation.rs) | Durable project identity reservation. Provisioning happens after this finite insert; retries and competing submissions return the same reserved database. |
 | [src/project_standards.rs](../../../crates/core/src/project_standards.rs) | [配置加载、发布与编译](configuration-and-catalog.md) |
 | [src/project_updates.rs](../../../crates/core/src/project_updates.rs) | Finite Project metadata preparation. This use case is kept off the legacy dispatcher until every writer sharing Project invariants has cut over. |
 | [src/proposal_commands.rs](../../../crates/core/src/proposal_commands.rs) | Proposals freeze a real completed discussion and an exact target revision. Extraction and adoption never grant workflow or platform evidence. |
-| [src/provider_tools.rs](../../../crates/core/src/provider_tools.rs) | [项目经理与平台工具](manager-and-platform-tools.md) |
+| [src/provider_tools.rs](../../../crates/core/src/provider_tools.rs) | [团队经理与平台工具](manager-and-platform-tools.md) |
 | [src/publication_retry.rs](../../../crates/core/src/publication_retry.rs) | Explicit retries may adopt an already completed publication from their own exact lineage. Old cancellation and physical operation identities stay intact. |
 | [src/read_models.rs](../../../crates/core/src/read_models.rs) | Bounded display projections. These values never authorize workflow actions. |
 | [src/repository_dispatch.rs](../../../crates/core/src/repository_dispatch.rs) | [工程资源与外部工具的应用流程](integrations-and-repositories.md) |

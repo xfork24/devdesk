@@ -68,7 +68,7 @@ Codex、DSH、Pi、OpenCode、MiniMax Code 和 ZCode 都声明根工作流编排
 }
 ```
 
-core 从对应 Turn 的真实结果读取唯一的 JSON 封套，接受裸 JSON 或可识别的 JSON 围栏。mcode 附带的文件卡片保留在会话里。core 可修正字符串之外的尾逗号，去掉完整对象之后多余的单个右花括号，或在完整的 `completed` 封套缺少唯一最外层右花括号时补齐它。每次最多修正 16 处标点。重复键、多个候选结果、截断的字段和其他语法错误返回 `output_invalid`。 [输出解析](../../crates/core/src/agent_output.rs)
+core 从对应 Turn 的真实结果读取唯一的 JSON 封套，接受裸 JSON 或可识别的 JSON 围栏。mcode 附带的文件卡片保留在会话里。标点修复最多 16 处，包括字符串之外的尾逗号、多余的单个右花括号，以及完整的 `completed` 封套缺少唯一最外层右花括号。严格可解析的裸 `completed` 封套后可容忍已识别的单独尾注，例如并发数警告或固定格式的英文存档说明。任意裸 JSON 后缀、重复键、多个候选结果和截断字段返回 `output_invalid`。 [输出解析](../../crates/core/src/agent_output.rs)
 
 修复保留原 Turn 回复，按原步骤执行和轮次提交不可变的格式修复记录。工作流事件 `execution.output_format_repaired` 包含原文摘要和每处编辑在原文中以 0 为起点的 UTF-8 字节偏移。core 对解析后的值核对输出端口、Delivery/Spec 和冻结输入证据，再准备 Artifact 和 `workflow_output` 记录。输出随原执行进入其配置要求的人工确认。
 

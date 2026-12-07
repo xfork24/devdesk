@@ -4,7 +4,7 @@
 
 **一个本地优先的工作台，用 Agent 自主调度构建黑灯工厂。**
 
-软件开发领域插件实现了**软件开发「黑灯工厂」**。项目经理 Agent 可以自主协调需求分析、设计、
+软件开发领域插件实现了**软件开发「黑灯工厂」**。团队经理 Agent 可以自主协调需求分析、设计、
 实现、测试、评审和交付，把需求推进到 PR 合入。DevDesk 核验 checkpoint、测试运行、独立评审和
 合入回执，并在工作流要求人工决定时暂停等待。
 
@@ -105,6 +105,8 @@ Host 直接修改业务状态。
 活动代次、当前视图及作用域内的查询、请求和订阅接口。前端资源请求必须同时匹配活动包摘要和
 当前代次。使用 `@devdesk/web-kit` 的领域在 `kit` 声明依赖的 Web Core 次版本。
 
+Host 重启后，已打开的工作台会重新连接。本地免密模式会续建会话并恢复事件订阅，保留当前页面。步骤详情可打开对应的 Agent 轮次，或查看 Host 的原始派发和执行回执。 [工作台行为](docs/design/web-workbench.md)
+
 软件开发包贡献三个页面：
 
 | 贡献 | 页面 | 数据来源 |
@@ -140,10 +142,9 @@ Host 直接修改业务状态。
 | :--- | :--- | :--- |
 | `manual` | 用户从工作台操作 | 依赖、权限、输出与完成规则 |
 | `rust` | 程序按配置推进可执行步骤 | 相同规则——并且不能伪造人工决定 |
-| `agent` | 项目经理 Agent 通过平台工具读取流程状态、派发已就绪的步骤并处理可恢复故障 | 相同规则，另需配置编排 Role、受支持的 Harness 和工具调用授权 |
+| `agent` | 团队经理 Agent 通过平台工具读取流程状态、派发已就绪的步骤并处理可恢复故障 | 相同规则，另需配置编排 Role、受支持的 Harness 和工具调用授权 |
 
-发布包中的 Feature 和 Task 工作流都声明了用于自主调度的项目经理 Role。经理可以发起决策请求，
-并在配置额度内安排返工。Core 核验步骤输出、接纳和完成条件，将人工确认绑定到确切的输出版本。
+发布包中的 Feature 和 Task 由 Team Manager 编排。团队经理可以发起决策请求，并在配置额度内安排返工。Project Manager 根据绑定到当前候选的证据准备产品验收和发布意见，证据包括各 Task 已接纳的 Red 和 Green 回执。Core 将人工确认绑定到确切的输出版本。 [岗位与 Agent](docs/design/engineering-delivery.md#岗位与-agent)
 
 每一阶段都留下下一阶段依赖的证据：
 
@@ -155,6 +156,10 @@ Host 直接修改业务状态。
 | 独立评审 | 评审对象、结论和内容检查依据 | 确认评审针对本次产物，满足独立性要求 |
 | 源发布与目标检查 | 远端源版本、目标版本、试合并结果 | 确认交付的源与目标没有被悄悄更换 |
 | 合入与同步 | 远端结果、父提交/tree、本地工作区同步 | 证明交付真实发生并与本地记录一致 |
+
+Test Design 指导要求 Test Engineer 在提交独立测试前逐条核对失败原因，并修正测试设施错误。Host 将封存的同一组测试分别在旧基线和实现候选上跑 Red 和 Green，执行记录链接到测试报告和原始回执。 [独立测试与项目回归](docs/design/engineering-delivery.md#独立测试与项目回归)
+
+Git 确认交付存在冲突时，Software Architect 阅读冻结的分支版本、差异和项目材料，提出返工范围与重验计划，由团队经理调度。合入前目标分支前进时，Host 优先复用原来已核对归属的 PR，将新回归和审批绑定到更新后的候选。 [冲突恢复](docs/design/engineering-delivery.md#返工与验证范围)
 
 ### 权限、凭据与沙箱
 
@@ -230,7 +235,7 @@ SQLite、文件和远端服务的统一 exactly-once 事务。
 | Docker 原生协议验收 | 固定安装与容器的实际协议和隔离行为 | 付费模型推理和真实 GitHub 交付 |
 | 真实工程验收 | 指定模型、仓库、认证和机器上的交付过程 | 其他配置、其他平台或全部容量要求 |
 
-根经理编排目前要求 Codex。DSH、Pi、OpenCode、mcode 和 ZCode 支持普通会话和有授权的流程步骤。100 个活跃前端的
+Codex、DSH、Pi、OpenCode、MiniMax Code 和 ZCode 均支持根经理编排、普通会话和有授权的流程步骤。100 个活跃前端的
 容量目标及判据见[并发验收合同](docs/plans/single-host-concurrency/ACCEPTANCE.md)，完整容量仍待正式
 验证。从 v63 及更旧的项目库切换到 0.6 时，先归档旧数据，再用空目录启动。见[数据与退出](docs/design/run-binary.md#数据与退出)。
 
@@ -264,15 +269,17 @@ fi &&
 | `devdesk-core-host-0.6.0-<target>.tar.gz` | Rust Host、核心配置及运行资产。支持空领域和纯 API 运行 |
 | `devdesk-core-web-0.6.0.tar.gz` | Web Core、共享 React 布局与 UI SDK、领域包 Schema |
 | `devdesk-domain-sdk-0.6.0.tar.gz` | Schema、CLI、Host 能力快照、处理器引导、Web 类型与构建配置 |
-| `ecommerce-outbound-0.1.9.zip` | 下单、库房操作和物流配送工作流与页面 |
-| `software-development-0.6.2.zip` | 软件开发配置、Node.js 运行时扩展和领域页面 |
+| `ecommerce-outbound-0.1.12.zip` | 下单、库房操作和物流配送工作流与页面 |
+| `software-development-0.6.39.zip` | 软件开发配置、Node.js 运行时扩展和领域页面 |
+
+表中的领域包文件名对应当前源码的构建产物。使用发行版时，导入与 Host 和 Web Core 一起发布的 ZIP。
 
 > `devdesk-core-host` / `devdesk-core-web` 中的 `core` 指的是**领域无关的核心发行版**，不是
 > `devdesk-core` 这个 Rust crate。
 
 ### 安装软件开发领域插件
 
-在已经启动的工作台打开「领域管理」，导入 `software-development-0.6.2.zip`，再点击「激活」。
+在已经启动的工作台打开「领域管理」，导入软件开发领域包 ZIP，再点击「激活」。
 领域工作台在同一浏览器会话中渲染，与核心工作台共用导航、布局和会话。领域包可在 Host 运行时
 加载、切换和卸载。
 
@@ -287,21 +294,18 @@ docker pull node@sha256:4660b1ca8b28d6d1906fd644abe34b2ed81d15434d26d845ef0aced3
 1. 在「设置 → GitHub 连接」验证 GitHub 认证，再用「打开 GitHub 项目」接入仓库并选择主分支。
 2. 配置模型认证并验证 Harness 和 Sandbox。在项目设置中核对 Workflow、Standard、Role 到 Agent
    的绑定和测试配置。自主编排请选择「Agent 调度」，也可在项目配置中选择「Rust 自动调度」或「人工控制」。
-3. 创建 Feature 并填写初始需求，在「执行与交付」点击「启动 Feature」。运行采用项目选定的调度模式。
+3. 创建 Feature 并填写初始需求，在「执行与交付」点击「启动 Feature」。启动时冻结本次采用的 Workflow、Standard、岗位绑定和测试配置。
 4. 检查 PRD、设计、Task 方案、独立 Red/Green 测试和评审结果。在配置要求人工审批的步骤确认确切的输出版本。
 5. 在交付页跟踪源发布、候选、回归测试、PR 合入及本地同步回执。
 
 完整 GitHub 交付流程需要 Docker、Git、GitHub CLI、GitHub 授权，以及可用的模型服务连接。
 
-要使用「跨 Harness 软件工程」Standard，在项目设置选择它和对应的 Feature 工作流，启用
-「Agent 调度」并应用岗位绑定。Codex 做项目经理，Pi 分析需求，OpenCode 负责设计，mcode 实现，
-DSH 测试和评审，ZCode 负责 Feature 最终交付评审。五种业务 Harness 分别保存 MiniMax key，
-ZCode 首次准备时从固定的上游 CLI 源码在本机 Docker 中构建。
+随包提供的 Engineering Standard 选定 Feature 和 Task 工作流及默认岗位绑定。按各岗位实际采用的 Harness 和服务商配置凭据。仓库回归入口更新后，在「项目管理」点击「同步仓库」，再到项目设置重新识别并保存测试配置。
 [运行准备](docs/design/run-binary.md#模型与运行准备) · [岗位与 Agent](docs/design/engineering-delivery.md#岗位与-agent)
 
 ### 运行电商出库工作台
 
-导入并激活 `ecommerce-outbound-0.1.9.zip`，按标题创建店铺项目，设置仓库、承运商和库存商品。
+导入并激活电商出库领域包 ZIP，按标题创建店铺项目，设置仓库、承运商和库存商品。
 在「履约工作台」录入订单。左侧可查询和翻页，展开订单后发起下单、库房处理或配送。
 点选流程后，在右侧核对产物、补充输入并确认步骤。 [电商出库操作指南](docs/design/ecommerce-outbound.md)
 

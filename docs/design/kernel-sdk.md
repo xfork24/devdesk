@@ -73,7 +73,7 @@
 | `runtime.project_connection` | 保留。解析项目接入参数的处理器，任何领域都可能需要 |
 | `extensions` | 按 L2 扩展组声明的钩子，见第 6 节 |
 
-ZIP 最多 2 MiB，解压后最多 8 MiB，最多包含 256 个文件。清单记录每个文件的 SHA-256，处理器名称、对象类型和贡献 ID 使用 `{id}.` 前缀。示例省略了部分资源、摘要和处理器 Schema，完整声明见[电商出库领域清单](../../plugins/ecommerce-outbound/domain.json)。
+ZIP 最多 2 MiB，解压后最多 8 MiB，最多包含 512 个 ZIP 条目。清单记录每个文件的 SHA-256，处理器名称、对象类型和贡献 ID 使用 `{id}.` 前缀。示例省略了部分资源、摘要和处理器 Schema，完整声明见[电商出库领域清单](../../plugins/ecommerce-outbound/domain.json)。
 
 领域包的配置包清单在安装时套用与出厂资源相同的 Schema，消除两种校验深度。
 

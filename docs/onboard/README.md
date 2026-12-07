@@ -299,4 +299,4 @@ domain_cli build "$DEMO_DOMAIN" --out "$PWD/onboard-demo-0.1.1.zip"
 
 日常调试循环为 **改源 → 检查 → 重建 Web 资产和 ZIP → 导入 → 激活 → 用独立项目回归**。工作台的「卸载」会停用活动领域并保留 ZIP，「删除」会移除未激活的安装包并保留项目。发布使用新版本号。要替换本地同版本测试 ZIP，先结束在途工作，再卸载和删除旧测试包。需要并行调试时让各 Host 使用自己的数据集。 [安装与版本](../design/domain-packages.md#安装激活和版本) · [运行排查](../design/run-binary.md#按症状排查)
 
-Host 接受的 ZIP 最多 2 MiB，解压后最多 8 MiB、256 个文件。发布前先用发行 SDK 从独立目录构建，再在目标 Host/Web Core 上实际安装、激活并走通主要业务路径。核对 ZIP 摘要、权限和门禁、项目作用域、历史读取，以及切换版本后的恢复。把本地规则校验、真实 Worker 测试和真实模型或外部服务验收分别记录。 [包格式与限制](../design/kernel-sdk.md#3-包格式) · [领域制品验收](../../tests/README.md#领域制品验收) · [安全与凭据](../design/security.md) · [代码手册](../crates/README.md)
+Host 接受的 ZIP 最多 2 MiB，解压后最多 8 MiB，条目数最多 512。发布前先用发行 SDK 从独立目录构建，再在目标 Host/Web Core 上实际安装、激活并走通主要业务路径。核对 ZIP 摘要、权限和门禁、项目作用域、历史读取，以及切换版本后的恢复。把本地规则校验、真实 Worker 测试和真实模型或外部服务验收分别记录。 [包格式与限制](../design/kernel-sdk.md#3-包格式) · [领域制品验收](../../tests/README.md#领域制品验收) · [安全与凭据](../design/security.md) · [代码手册](../crates/README.md)

@@ -12,13 +12,26 @@ Feature 汇总子流程后，对整体代码继续评审和回归。Feature 评�
 
 Task 的 Tests 步骤将已批准的 PRD、Design Doc、本 Task 的验收条件和测试配置传给 Test Engineer。PRD 与 Design Doc 以明确的文件名和只读调用出现在提示词中。平台使用 Workspace Snapshot 绑定仓库、工作树、分支和基线提交，Test Engineer 按已批准材料中指出的仓库路径读取代码。Test Engineer 只为本 Task 新增或变更的可观察行为编写独立用例和必要夹具。平台在旧基线上核对由功能断言触发的 Red，并在实现后用同一份用例核对 Green。项目正式回归由实现步骤维护。
 
-在 Feature 工作队列选中条目后，可以通过「删除Feature」永久清理其本地数据。两次确认后，Host 清理归属它的 Task、流程历史、执行会话、材料、产物和本地工作副本。正在执行的工作须先取消，等待执行停止及仓库操作核对完成。项目和其他工作仍使用它的共享材料时，材料会保留。删除范围限于 DevDesk 本地数据，GitHub 上的 PR、分支及主线提交保持原状。
+在 Feature 工作队列选中条目后，可以通过「删除」永久清理其本地数据。两次确认后，Host 清理归属它的 Task、流程历史、执行会话、材料、产物和本地工作副本。正在执行的工作须先取消，等待执行停止及仓库操作核对完成。项目和其他工作仍使用它的共享材料时，材料会保留。删除范围限于 DevDesk 本地数据，GitHub 上的 PR、分支及主线提交保持原状。
 
 ## 岗位与 Agent
 
 Engineering Standard v17 区分负责调度的 Team Manager 与承担产品验收的 Project Manager。项目设置为各岗位绑定 Agent，Agent 的 Capability 指定 Harness 和模型。使用 Agent 调度时，根经理的 Harness 必须支持编排。新 Feature 采用 Host 解析并冻结的项目或工作配置。 [Engineering Standard v17](../../plugins/software-development/catalog/standards/builtin-standard-engineering-delivery-v17.json) · [默认绑定](../../plugins/software-development/catalog/defaults.json)
 
 Feature 的分析、设计、规划和评审步骤在两层权限均使用 Read-Only。Task 的编写测试和实现步骤在两层均使用 Full Access，独立评审在两层均使用 Read-Only。
+
+## 独立测试与项目回归
+
+| 步骤 | 执行者 | 结果 |
+|---|---|---|
+| Prepare Task Baseline | Host | 记录从哪里开始测试，包括工作树、分支和基线提交 |
+| Design Independent Behavioral Tests | Test Engineer | 编写用例及必要夹具，交付 AC 映射、运行配方和需准备的接口声明 |
+| Capture Test Checkpoint | Host | 封存用例与夹具的确切 Git 版本和 diff，按接口声明准备缺失模块 |
+| Run Red Tests | Host | 按冻结配方运行旧版本，记录逐条失败、退出码和镜像。有效 Red 来自目标业务断言 |
+
+编写测试的提示词附带 [Test Design 自检指导](../../plugins/software-development/runtime/test-design-self-check.md)。Agent 用最终配方和冻结基线逐条核对完整日志，并在交付前修好测试代码自身的错误。模拟外部供应商时，本地客户端仍要向实际监听的应用发出真实 HTTP 请求，避免替身接走两段请求。可用正式 Red 隔离环境时使用它，否则记录镜像差异和未核实的条件。这个自检由 Agent 执行。正式 Red 和 Green 仍由 Host 独立出具回执，Green 在实现候选上使用同一组已封存用例。
+
+项目正式回归独立于 Task 的独立测试。已跟踪的 `.devdesk/tests.json` 可声明回归入口。入口更新到远端主线后，在「项目管理」点击「同步仓库」，再到「项目测试」重新从仓库识别并保存。未配置回归入口时，步骤可记录为跳过。完整跑过的回归可从具体候选 SHA 和测试回执核查。 [回归入口与实际执行](../crates/devdesk-adapters/engineering-resources.md#真实测试)
 
 ## 每一阶段产出什么证据
 
@@ -59,7 +72,7 @@ Feature 候选分支的首次推送超时后，「核对并重试」会查询确
 
 评审拒绝会保留原结论，返工建立新的执行关联，并受额度和范围约束。经理不能删除拒绝记录来恢复“通过”的外观。
 
-Git 确认源和目标有代码冲突时，Host 保存 `delivery_conflict` 回执。团队主管通过 `workflow.step.rework` 转交原冻结的 Software Architect。评估包含源分支、目标分支、两个冻结 SHA、共同祖先、冲突路径和双方差异，以及 PRD、设计、测试设计及可用测试回执的完整只读文件入口。评估有独立的会话和轮次。`workflow.inspect` 返回评估会话、轮次、原回复和方案。
+开 PR 的候选生成或最终合入遇到 Git 确认的源与目标代码冲突时，Host 保存 `delivery_conflict` 回执。团队经理通过 `workflow.step.rework` 转交原冻结的 Software Architect。评估包含源分支、目标分支、两个冻结 SHA、共同祖先、冲突路径和双方差异，以及 PRD、设计、测试设计及可用测试回执的完整只读文件入口。评估有独立的会话和轮次。`workflow.inspect` 返回评估会话、轮次、原回复和方案。
 
 架构师提交包含 `impact`、`rationale` 和 `plan` 的 JSON 对象。方案选择 rebase、合并修复或重新设计，指明冻结流程中的返工起点、执行 Role、处理指令和需要重跑的测试。可选范围来自当前流程的已授权步骤与角色。无法确定范围时可报告 `needs_decision` 并说明问题。Host 校验方案绑定的是同一冲突回执和真实架构师轮次，由团队主管调度。步骤所依赖的原有测试、评审与人工审批始终生效，既有记录保留。
 

@@ -123,7 +123,9 @@
 
 ## SSE 和历史
 
-当前工作台使用 `GET /events?tail=true&configuration=true&project_id=ID`。事件 ID 为作用域与 cursor 的组合，同作用域 Last-Event-ID 可恢复窗口内事件。`stream.ready` 表示连接就绪；`stream.reset` 表示需要重新读取当前状态。
+当前工作台使用 `GET /domain-events` 跟踪活动领域代次，用 `GET /events?tail=true&configuration=true&project_id=ID&domain_epoch=EPOCH` 订阅活动领域的项目。事件 ID 为作用域与 cursor 的组合，同作用域 Last-Event-ID 可恢复窗口内事件。`stream.ready` 表示连接就绪，`stream.reset` 表示需要重新读取当前状态。
+
+HTTP/1 浏览器的领域与项目 SSE 共用四条长期连接的预算。达到预算时 Host 发送 `stream-deferred` 并结束该流，浏览器随后重试。等待持续时，活动流会经过有界轮换。 [SSE 连接配额](../../../crates/host/src/event_hub.rs)
 
 配置通知 `configuration.changed` 不带持久化事件 ID，不推进工程事件游标。普通尾流事件只是失效提示，客户端不能把收到它当作命令已被接纳。未启用 tail 的历史流与共享尾流使用不同实现，不能把尾流的资源特性套到旧接口上。
 
@@ -139,7 +141,7 @@
 
 `query.sessions` 可以同时指定 `workflow_session_id` 和 `include_step_history:true`，列出同一工作流实例下该步骤的会话，并返回各自的 `execution_status`。显式指定执行或 Agent 筛选条件时使用原范围。各会话的轮次通过各自的 `query.session` 读取。
 
-会话行的 `finished` 是最近一个可见讨论轮次的结束时间，`started` 是最早的可见轮次开始时间。会话、`query.session` 的 `turns` 和 `query.workflow_contexts` 的轮次均按结束时间倒序取页，没有结束时间的记录排在后面。列表显示已记录的开始时间。深链接指定的会话或轮次可纳入首屏，并在页内按时间显示。`query.session.active_turn` 单独标明当前轮次，即使其还未结束而排在本页之外。时间字段均为毫秒时间戳。
+会话行的 `finished` 是最近一个可见讨论轮次的结束时间，`started` 是最早的可见轮次开始时间。会话、`query.session` 的 `turns` 和 `query.workflow_contexts` 的轮次均按开始时间倒序取页，包含尚未结束的记录。深链接指定的会话或轮次可纳入首屏。`query.session.active_turn` 单独标明当前轮次，即使它排在本页之外。时间字段均为毫秒时间戳，工作台列表显示到毫秒的开始时间。
 
 新重试的冻结任务在 `runtime_context.retry_drafts` 中提供只读草稿和精确的 `workflow.outputs.read` 参数。Agent 仅能读取本次重试绑定的草稿，依 `next_offset` 读取完整内容。工作台通过同一工作归属的 `query.workflow_record` 查看草稿及上一轮来源。
 

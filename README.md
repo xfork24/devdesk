@@ -4,7 +4,7 @@
 
 **A local-first workbench for building lights-out factories with autonomous agent orchestration.**
 
-The software-development plugin implements a **lights-out software factory**. A project-manager
+The software-development plugin implements a **lights-out software factory**. A Team Manager
 Agent can autonomously coordinate requirements, design, implementation, testing, review and delivery
 through to a merged pull request. DevDesk verifies checkpoints, test runs, independent reviews and
 merge receipts, and pauses for the human decisions required by the workflow.
@@ -121,6 +121,10 @@ Roles and Agents, Foundations, History and Settings. These pages keep the active
 scope, so the domain's published roles, skills and tools are visible alongside the available platform
 components. Workflow opens on the list, and a workflow link opens the specified revision.
 
+The workbench reconnects after a Host restart. In local passwordless mode it renews its session
+and event subscriptions while keeping the current page. Step details link to the matching Agent
+round or show the Host's dispatch and execution receipts. [Workbench behavior](docs/design/web-workbench.md)
+
 The software-development package contributes three pages:
 
 | Contribution | Page | Filled by |
@@ -159,10 +163,11 @@ Who advances the flow:
 | `rust` | The program advances executable steps per configuration | the same rules — and it cannot fabricate a human decision |
 | `agent` | A manager Agent reads workflow state, dispatches eligible steps and handles recoverable failures using platform tools | the same rules, plus a configured orchestration role, a supported harness and tool-call authorization |
 
-The bundled Feature and Task workflows declare a project-manager role for agent orchestration. The
-manager can request decisions and initiate rework within the configured budget. Core verifies
-step outputs, acceptance and completion, and records human confirmations against the exact output
-version.
+The bundled Feature and Task workflows use the Team Manager for orchestration. The Team Manager
+can request decisions and schedule rework within the configured budget. The Project Manager prepares
+the Feature's product acceptance and release opinion using candidate-bound evidence, including the
+accepted Task Red and Green receipts. Core records human confirmations against the exact output
+version. [Engineering roles and agents](docs/design/engineering-delivery.md#岗位与-agent)
 
 Every delivery stage leaves evidence the next stage depends on:
 
@@ -174,6 +179,17 @@ Every delivery stage leaves evidence the next stage depends on:
 | Independent review | Review target, conclusion, basis for the content check | Confirms the review targeted this artifact and met the independence requirement. |
 | Source publish and target check | Remote source revision, target revision, trial-merge result | Confirms the delivered source and target were not silently swapped. |
 | Merge and sync | Remote result, parent commit and tree, local workspace sync | Proves the delivery actually happened and matches the local record. |
+
+The Test Design guidance asks the Test Engineer to check every failure and fix test setup errors
+before submitting independent tests. The Host runs the sealed tests against the old baseline for Red and
+the implementation candidate for Green. Execution records link to the test report and original receipts.
+[Independent tests and regression](docs/design/engineering-delivery.md#独立测试与项目回归)
+
+When Git reports a delivery conflict, the Software Architect reads the frozen branch versions, diffs
+and project materials and proposes the affected steps and tests. The Team Manager schedules the
+rework. If the target branch advances before merge, the Host prefers to reuse the same verified PR
+and binds fresh regression results and approval to the new candidate.
+[Conflict recovery](docs/design/engineering-delivery.md#返工与验证范围)
 
 ### Permissions, credentials and sandboxes
 
@@ -265,8 +281,8 @@ complete engineering acceptance.
 | Docker-native protocol acceptance | Real installation and container protocol and isolation behavior | Paid model inference and real GitHub delivery |
 | Real engineering acceptance | The delivery process on a named model, repository, credential and machine | Other configurations, other platforms, or every capacity requirement |
 
-Codex and DSH support root manager orchestration. Pi, OpenCode, mcode and ZCode support regular
-sessions and authorized workflow steps. [Harness support matrix](docs/design/reference/integrations.md#harness-与模型服务)
+Codex, DSH, Pi, OpenCode, MiniMax Code and ZCode support root orchestration, regular sessions and
+authorized workflow steps. [Harness support matrix](docs/design/reference/integrations.md#harness-与模型服务)
 
 The target of 100 active frontends is tracked in the
 [concurrency acceptance contract](docs/plans/single-host-concurrency/ACCEPTANCE.md) and awaits
@@ -304,8 +320,11 @@ it in an isolated project. This workflow runs with the Rust driver and needs no 
 | `devdesk-core-host-0.6.0-<target>.tar.gz` | The Rust Host, the core configuration and runtime assets. Supports an empty domain and API-only operation. |
 | `devdesk-core-web-0.6.0.tar.gz` | The Web Core, the shared React layout and UI SDK, and the domain package schemas. |
 | `devdesk-domain-sdk-0.6.0.tar.gz` | Schemas, CLI, Host capability catalog, handler bootstrap, Web types and build configuration. |
-| `ecommerce-outbound-0.1.9.zip` | Order, warehouse and delivery workflows and workbench pages. |
-| `software-development-0.6.2.zip` | The software-development configuration, the Node.js runtime extension and the domain pages. |
+| `ecommerce-outbound-0.1.12.zip` | Order, warehouse and delivery workflows and workbench pages. |
+| `software-development-0.6.39.zip` | The software-development configuration, the Node.js runtime extension and the domain pages. |
+
+The plugin filenames shown here are produced by this checkout. When using a release, import the ZIP
+provided with the Host and Web Core artifacts.
 
 > The `core` in `devdesk-core-host` / `devdesk-core-web` means the **domain-agnostic core
 > distribution** — it is not the `devdesk-core` Rust crate.
@@ -318,7 +337,7 @@ Before activating the plugin, pull the pinned Worker image on the Host's Docker 
 docker pull node@sha256:4660b1ca8b28d6d1906fd644abe34b2ed81d15434d26d845ef0aced307cf4b6f
 ```
 
-In the running workbench, open **Domain Management**, import `software-development-0.6.2.zip`,
+In the running workbench, open **Domain Management**, import the software-development ZIP,
 then click **Activate**. The file picker accepts multiple ZIPs. When a file is rejected, the
 remaining files are still processed and the import result identifies the failed file. The selected
 domain renders in the same browser session as Web Core.
@@ -331,7 +350,8 @@ domain renders in the same browser session as Web Core.
    Workflow, Standard, Role → Agent bindings and test configuration. Select **Agent dispatch** for
    autonomous orchestration, or choose **Rust** or **manual** dispatch when configuring the project.
 3. Create a Feature with an initial requirement and click **Start Feature** in **Execution and
-   Delivery**. The run adopts the selected project dispatch mode.
+   Delivery**. The run freezes its resolved Workflow, Standard, role bindings and test configuration
+   at launch.
 4. Review the PRD, design, Task plan, independent Red/Green runs and review results. Confirm the
    exact output version at each configured human approval step.
 5. Track source publication, the candidate, regression, the PR merge and the local sync receipts on
@@ -340,16 +360,15 @@ domain renders in the same browser session as Web Core.
 The full GitHub delivery workflow requires Docker, Git, GitHub CLI, GitHub authorization and a
 working connection to the selected model provider.
 
-To use the **Mixed Harness Software Engineering** Standard, select it and its Feature workflow in
-project settings, choose **Agent dispatch** and apply the role bindings. Codex manages the workflow.
-Pi handles requirements, OpenCode designs, mcode implements, DSH tests and reviews, and ZCode
-reviews the final Feature delivery. Save the MiniMax key separately under each of the five
-worker Harnesses. ZCode builds locally from pinned upstream CLI source on first preparation.
+The bundled **Engineering Standard** supplies the Feature and Task workflows and default role
+bindings. Configure credentials for the Harness and provider selected for each role. If the repository's
+regression entry point has changed, use **Sync Repository** in project management, then rediscover
+and save the test configuration in project settings.
 [Harness setup](docs/design/run-binary.md#模型与运行准备) · [Engineering roles and agents](docs/design/engineering-delivery.md#岗位与-agent)
 
 ### Run the ecommerce outbound workbench
 
-Import and activate `ecommerce-outbound-0.1.9.zip`, create a shop project by title, then configure
+Import and activate the ecommerce-outbound ZIP, create a shop project by title, then configure
 warehouses, carriers and stock items. Create orders in the fulfillment workbench. Search or page through orders on the left and expand an
 order to start order placement, warehouse operations or delivery. Select a workflow to review its
 outputs, supply input and confirm required steps in the detail pane.

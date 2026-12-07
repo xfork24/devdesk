@@ -16,6 +16,8 @@
 | 输入材料及来源 | [workflow_material_inputs.rs](../../../crates/core/src/workflow_material_inputs.rs)、[workflow_materials.rs](../../../crates/core/src/workflow_materials.rs) |
 | 子流程与分段派发 | [workflow_children.rs](../../../crates/core/src/workflow_children.rs)、[workflow_segments.rs](../../../crates/core/src/workflow_segments.rs) |
 
+[workflow_observation_facts.rs](../../../crates/core/src/workflow_observation_facts.rs) 组装本轮可见的运行证据与指导。如果冻结计划将当前 Agent 输出的配方绑定到独立 Red，Host 将活动领域的自检文本加入 `runtime_context.test_execution_policy`，并附上文本摘要。原计划的 Skill 引用与权限仍按被冻结的修订解析。正式 Red 使用工程测试执行器和已封存的配方。
+
 ## 后台动作如何回来
 
 [workflow_runtime.rs](../../../crates/core/src/workflow_runtime.rs) 的 `pending_workflow_intents` 分页取得待处理操作，`workflow_intent_drivable` 核对它仍属于当前数据集和执行条件，`observe_workflow_intent` 保存观察结果。Host 调度这些阶段，core 不创建自己的 Docker 管理入口。
@@ -27,6 +29,8 @@
 ## 输出如何被接受
 
 [workflow_outputs.rs](../../../crates/core/src/workflow_outputs.rs) 的 `prepare_native_outputs` 接收实际执行结果和 WorkflowOutputProof。Proof 区分 Agent、工具和子流程，防止把任意 JSON 当作另一种来源的证据。
+
+[agent_output.rs](../../../crates/core/src/agent_output.rs) 从原始 Turn 回复解析 JSON。可识别的格式修复带原文偏移和事件记录，解析后的对象继续通过该轮冻结的交付及审批检查。
 
 函数检查 summary、status、输出端口、大小、Delivery、内容检查及生产来源，然后准备 ArtifactSeal 和 workflow_output。`needs_input` 与 `blocked` 分别进入等待和失败处理；合格 completed 输出进入等待接纳或人工确认，而不是直接宣布整个流程完成。
 

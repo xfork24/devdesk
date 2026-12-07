@@ -19,6 +19,8 @@
 
 工作项、Standard、会话及执行需要保留当时选择的源修订。[standards.rs](../../../crates/core/src/standards.rs) 与 [project_standards.rs](../../../crates/core/src/project_standards.rs) 处理规范选择及比较；[frozen_views.rs](../../../crates/core/src/frozen_views.rs) 支持原运行视图。
 
+比较工作 Standard 时，仅保存引用的计划从不可变目录查找确切源修订，带内联计划变更的记录从对应的冻结计划读取正文和定义。历史查询按原执行返回。 [读取计划和规范](../../../crates/adapters/src/standard_reads.rs)
+
 修改默认值只改变后续选择，不重写既有 Agent 的 Capability，也不替换已经启动的会话。恢复使用原引用关系；删除定义前需要检查它是否仍被当前或历史执行引用。
 
 ## 出厂资源与模板

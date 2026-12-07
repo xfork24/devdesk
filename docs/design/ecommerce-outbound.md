@@ -1,6 +1,6 @@
 # 电商出库工作台
 
-`ecommerce-outbound-0.1.8.zip` 按店铺项目管理订单到签收的过程。每阶段使用内核提供的对象、工作流、权限和证据记录。领域包自带对象定义、三份工作流、处理器和页面。店铺项目按标题创建，所需主数据也在项目内维护。 [领域清单](../../plugins/ecommerce-outbound/domain.json) · [对象与关系](../../plugins/ecommerce-outbound/entity-types/outbound.json)
+电商出库领域包按店铺项目管理订单到签收的过程。每阶段使用内核提供的对象、工作流、权限和证据记录。领域包自带对象定义、三份工作流、处理器和页面。店铺项目按标题创建，所需主数据也在项目内维护。 [领域清单](../../plugins/ecommerce-outbound/domain.json) · [对象与关系](../../plugins/ecommerce-outbound/entity-types/outbound.json)
 
 ## 从订单到签收
 
@@ -35,4 +35,4 @@
 
 ## 代码与验证
 
-工作台按项目内对象关系关联订单、销售订单、发货单和签收凭证。0.1.8 需要使用支持对象查询筛选的 Host。浏览器页面通过公开 Web SDK 与 Kit 访问 Host。客户端可通过 `query.domain.contribution` 读取业务页和领域配置目录的声明式投影。自动化验收包含仅安装电商出库包的浏览器流程，以及三阶段对象、条件分支、门禁和返工的内核测试。 [贡献声明](../../plugins/ecommerce-outbound/ui/contributions.json) · [浏览器用例](../../tests/browser/ecommerce-outbound/outbound.spec.ts) · [内核验收](../../crates/adapters/tests/ecommerce_outbound.rs)
+工作台按项目内对象关系关联订单、销售订单、发货单和签收凭证。浏览器页面通过公开 Web SDK 与 Kit 访问 Host，订单列表使用 Host 的对象查询筛选。客户端可通过 `query.domain.contribution` 读取业务页和领域配置目录的声明式投影。自动化验收包含仅安装电商出库包的浏览器流程，以及三阶段对象、条件分支、门禁和返工的内核测试。 [贡献声明](../../plugins/ecommerce-outbound/ui/contributions.json) · [浏览器用例](../../tests/browser/ecommerce-outbound/outbound.spec.ts) · [内核验收](../../crates/adapters/tests/ecommerce_outbound.rs)

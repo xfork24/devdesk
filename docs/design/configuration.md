@@ -57,7 +57,7 @@
 
 多个 Harness 的 Capability 可以引用同一个 Model 修订。Host 按 Model 的服务商系列和 Harness 的服务商目录选定连接，保存该连接的端点、容量和凭据引用。旧组合仍能读取其归档 Model 修订。已有数据集可通过模板设置中的“恢复默认配置”采用共享的出厂模型，并保留自定义定义。
 
-启动软件开发工作流时，Host 解析并冻结当前工作或项目配置。岗位采用配置绑定的 Agent，Harness 和模型由该 Agent 的 Capability 确定。 [岗位与 Agent](engineering-delivery.md#岗位与-agent)
+启动软件开发工作流时，Host 解析并冻结当前工作或项目配置。仅创建 Feature 还没有冻结本次执行，之后成功保存的项目配置可在启动时生效。岗位采用配置绑定的 Agent，Harness 和模型由该 Agent 的 Capability 确定。 [岗位与 Agent](engineering-delivery.md#岗位与-agent)
 
 权限切换需要按照运行边界建立后继绑定或会话；仍在运行的进程不能只修改数据库显示就被认为已经采用新权限。运行计划变化则走预览、停止相关执行、应用变化的专门流程，见[恢复与变更](data-and-recovery.md)。
 

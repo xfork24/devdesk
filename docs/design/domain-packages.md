@@ -64,7 +64,7 @@ flowchart TB
 
 浏览器另按呈现目标协商。两个领域目前都声明 `web.react`、`sdk: 1` 和 `kit: "0.6"`。Web Core 从活动贡献目录解析绑定，再从 Host 的 `/domain-assets/{epoch}/{digest}/…` 动态导入页面及样式。领域页面模块加载失败或超过 12 秒时，页面提示原因并提供重新载入当前地址的入口。前端版本不匹配时工作台仍可管理领域。 [Web SDK 契约](web-sdk.md#3-清单声明) · [页面加载](../../web/src/core/DomainWorkbench.tsx)
 
-Git、GitHub 与测试属于扩展组 `engineering.git/1` 和 `engineering.tests/1`。只有声明依赖的包才能发布这些处理器上的工具定义、把处理器列为交付的生产者、声明该组的内核输入（Git 组为 `engineering.git.head` 与 `engineering.git.snapshot`），或在清单的 `extensions` 下把处理器绑定到该组的钩子。内核输入以能力目录中的名称书写，名称带着提供它的扩展组。钩子与资源集合由内核登记：`worktree_branch` 与 `pull_request_creation` 属于 Git 组，`test_discovery` 与 `reporters` 资源属于测试组。
+Git、GitHub 与测试属于扩展组 `engineering.git/1` 和 `engineering.tests/1`。只有声明依赖的包才能发布这些处理器上的工具定义、把处理器列为交付的生产者、声明该组的内核输入（Git 组为 `engineering.git.head` 与 `engineering.git.snapshot`），或在清单的 `extensions` 下把处理器绑定到该组的钩子。内核输入以能力目录中的名称书写，名称带着提供它的扩展组。Git 组提供 `worktree_branch` 和 `pull_request_creation` 钩子。测试组提供 `test_discovery` 钩子、`reporters` 和 `authoring_guidance` 资源集合。软件开发包的 `authoring_guidance.independent_red` 在指定 Agent 为独立 Red 提供测试配方时作为自检指导随任务发送。 [工程扩展描述符](../../crates/engineering/src/lib.rs)
 
 处理器在 `core` 中声明一个内核输入，内核在调用前准备好数据，放进请求的 `core` 字段。每个包都能用的内核输入列在 `/capabilities` 的 `core_inputs`，目前是 `domain.entities`：处理器用 `entities` 选择要读取的对象类型和数量上限（`types`、`max_items`，默认 100，最多 200），类型必须由本包声明。内核返回该项目中这些类型的对象，每条带有与 `query.domain.entities` 相同的 `workflow` 摘要；超过数量上限或总大小超过 512 KiB 时停止，并用 `truncated` 说明有对象没有给出。扩展组的内核输入随组发布，例如 `engineering.git.head`、`engineering.git.snapshot`，包需要先声明依赖该组。
 
