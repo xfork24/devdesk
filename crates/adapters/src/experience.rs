@@ -479,6 +479,13 @@ fn read_snapshot(root: &Path, entry: &Value, snapshot_id: &str) -> Result<Value>
     if let Some((_, Some(turn))) = manifest {
         entry["turn_id"] = json!(turn);
     }
+    if let Some(role) = entry["agent_revision_id"]
+        .as_str()
+        .and_then(|agent| state.configuration(agent).ok())
+        .and_then(|agent| conversation_queries::agent_role_name(&state, agent))
+    {
+        entry["role_name"] = json!(role);
+    }
     let saved_user_message = captured["messages"].as_array().is_some_and(|messages| {
         messages.iter().any(|message| {
             message["kind"] == "user"

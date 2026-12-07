@@ -229,8 +229,13 @@ test("经验分页、引用、展开、删除及来源会话", async ({ page }, 
   page.on("pageerror", (e) => errors.push(String(e)));
   let sent: unknown;
   let anchored: unknown;
-  const sender = { kind: "agent", name: "Team Manager · DSH · GLM 5.3 Flash" };
+  const sender = {
+    kind: "agent",
+    name: "Team Manager · DSH · GLM 5.3 Flash",
+    role_name: "Team Manager",
+  };
   const sourceAgent = "Requirements Analyst · DSH · GLM 5.3 Flash";
+  const sourceRole = "Requirements Analyst";
   const requestLabel = `${sender.name} → ${sourceAgent}`;
   const replyLabel = `${sourceAgent} → ${sender.name}`;
   await page.route("**/rpc", async (route) => {
@@ -244,7 +249,11 @@ test("经验分页、引用、展开、删除及来源会话", async ({ page }, 
         );
         result = entry
           ? {
-              entry: { ...entry, agent_name: sourceAgent },
+              entry: {
+                ...entry,
+                agent_name: sourceAgent,
+                role_name: sourceRole,
+              },
               ...(entry.step_execution_id && { dialogue_sender: sender }),
               snapshot: {
                 id: entry.snapshot_id,
@@ -291,11 +300,12 @@ test("经验分页、引用、展开、删除及来源会话", async ({ page }, 
                           kind: "assistant",
                           provider_item: "assistant",
                           mode: "full",
-                          content: JSON.stringify({
-                            status: "completed",
-                            summary: "这是 Agent 的答复",
-                            outputs: { result: "隐藏的输出材料正文" },
-                          }).slice(0, -1),
+                          content:
+                            JSON.stringify({
+                              status: "completed",
+                              summary: "这是 Agent 的答复",
+                              outputs: { result: "隐藏的输出材料正文" },
+                            }) + "}",
                         },
                       ],
                     })
@@ -426,15 +436,17 @@ test("经验分页、引用、展开、删除及来源会话", async ({ page }, 
   ).toHaveCount(0);
   await first.getByRole("button", { name: "展开摘要与快照" }).click();
   const prompt = first.getByRole("article", {
-    name: requestLabel,
+    name: sender.role_name,
     exact: true,
   });
-  const answer = first.getByRole("article", { name: replyLabel, exact: true });
+  const answer = first.getByRole("article", { name: sourceRole, exact: true });
   await expect(prompt).toContainText("这是用户实际输入");
-  await expect(answer).toContainText("这是 Agent 的答复");
+  await expect(answer.locator(".markdown-preview")).toHaveText(
+    "这是 Agent 的答复",
+  );
   for (const [bubble, role, timestamp] of [
-    [prompt, requestLabel, "2026-12-04T10:56:45.000Z"],
-    [answer, replyLabel, "2026-12-04T10:58:23.000Z"],
+    [prompt, sender.role_name, "2026-12-04T10:56:45.000Z"],
+    [answer, sourceRole, "2026-12-04T10:58:23.000Z"],
   ] as const) {
     const heading = bubble.locator(".conversation-message-heading");
     const label = heading.getByText(role, { exact: true });

@@ -101,7 +101,7 @@ export function readConversationReply(
     if (parsed && typeof parsed.value.status === "string") {
       const after = closingFence
         ? text.slice(closingFence.index + closingFence[0].length).trim()
-        : parsed.after;
+        : parsed.after?.replace(/^(?:\}\s*)+$/, "");
       return { ...parsed, before, after };
     }
     const recovered = readReplySummary(candidate, streaming);

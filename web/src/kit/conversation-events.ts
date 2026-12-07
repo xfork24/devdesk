@@ -821,17 +821,20 @@ export function experienceMessages(detail: Row) {
   if (!messages.length && !snapshot && content) {
     messages.push({ id: "text", kind: "snapshot", content });
   }
-  const senders = new Map<string, string>();
-  const agent = detail.entry?.agent_name || "Agent";
+  const agent = detail.entry?.role_name || detail.entry?.agent_name || "Agent";
   return messages.map((event) => {
-    const attributed =
-      event.kind === "user" && event.turn_id === turn && !event.dialogue_sender
-        ? { ...event, dialogue_sender: detail.dialogue_sender }
-        : event;
-    const dialogue = linkDialogueReply(attributed, senders);
-    const message = conversationMessage(dialogue);
-    const label = conversationParticipantLabel(dialogue, agent, message.label);
-    return label ? { ...message, label } : message;
+    const sender =
+      event.controller_message?.sender ??
+      event.dialogue_sender ??
+      (event.kind === "user" && event.turn_id === turn
+        ? detail.dialogue_sender
+        : undefined);
+    const message = conversationMessage(event);
+    const label =
+      (sender?.kind === "agent" ? sender.role_name : undefined) ||
+      participantName(sender) ||
+      (event.kind === "assistant" ? agent : message.label);
+    return { ...message, label };
   });
 }
 

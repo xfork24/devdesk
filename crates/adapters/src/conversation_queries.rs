@@ -318,6 +318,19 @@ fn controller_replies(
     Ok(json!({"events":events,"next_cursor":cursor,"more":more}))
 }
 
+pub(super) fn agent_role_name<'a>(
+    state: &'a EngineeringState,
+    agent: &ConfigurationRecord,
+) -> Option<&'a str> {
+    agent
+        .refs
+        .get("role_ref")
+        .and_then(Value::as_str)
+        .and_then(|role| state.configuration(role).ok())
+        .filter(|role| role.r#type == "role")
+        .map(|role| role.name.as_str())
+}
+
 // The rendered task's literal input contains the user's initial requirement.
 // Its sender is the actor that actually dispatched this turn, recovered from
 // the immutable decision (including the original grant for a delegated step).
@@ -364,12 +377,13 @@ pub(super) fn worker_input_sender(
     }).optional().map_err(storage)?;
     Ok(match row {
         Some((Some(kind), Some(agent))) if kind == "controller" => {
-            let name = state
-                .configuration(&agent)
-                .ok()
-                .map(|record| &record.name)
-                .unwrap_or(&agent);
-            Some(json!({"kind":"agent","name":name}))
+            let definition = state.configuration(&agent).ok();
+            let name = definition.map(|record| &record.name).unwrap_or(&agent);
+            let mut sender = json!({"kind":"agent","name":name});
+            if let Some(role) = definition.and_then(|agent| agent_role_name(state, agent)) {
+                sender["role_name"] = json!(role);
+            }
+            Some(sender)
         }
         Some((Some(kind), _)) if kind == "human" => Some(json!({"kind":"user"})),
         Some((Some(kind), _)) if matches!(kind.as_str(), "driver" | "coordinator") => {
