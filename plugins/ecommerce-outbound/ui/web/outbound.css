@@ -199,6 +199,11 @@
   gap: var(--devdesk-space-3);
 }
 
+.eo-order-actions {
+  align-items: center;
+  justify-content: flex-end;
+}
+
 .eo-form {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));

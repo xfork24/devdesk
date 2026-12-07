@@ -271,6 +271,7 @@ function OrderList({
   refreshVersion,
   onSearch,
   onToggle,
+  onDelete,
   actions,
 }: {
   read: ReadEntities;
@@ -279,8 +280,10 @@ function OrderList({
   refreshVersion: number;
   onSearch: (keyword: string) => void;
   onToggle: (orderId: string | null) => void;
+  onDelete: (order: EntityItem) => void;
   actions: WorkflowActions;
 }) {
+  const [deleting, setDeleting] = useState<EntityItem>();
   const [position, setPosition] = useState({
     index: 0,
     cursors: [null] as (string | null)[],
@@ -306,14 +309,19 @@ function OrderList({
       controller.signal,
     )
       .then((page) => {
-        if (!controller.signal.aborted) setResult({ after, page });
+        if (controller.signal.aborted) return;
+        if (page.records.length === 0 && position.index > 0) {
+          setPosition((old) => ({ ...old, index: old.index - 1 }));
+        } else {
+          setResult({ after, page });
+        }
       })
       .catch((failure) => {
         if (!controller.signal.aborted)
           setResult({ after, error: errorMessage(failure) });
       });
     return () => controller.abort();
-  }, [after, keyword, read, refreshVersion]);
+  }, [after, keyword, position.index, read, refreshVersion]);
 
   return (
     <section className="eo-card eo-orders-panel" aria-label="订单列表">
@@ -326,6 +334,7 @@ function OrderList({
           const text = String(
             new FormData(event.currentTarget).get("order_search") ?? "",
           ).trim();
+          setDeleting(undefined);
           setPosition({ index: 0, cursors: [null] });
           onSearch(text);
         }}
@@ -359,6 +368,8 @@ function OrderList({
       <ul className="eo-list">
         {current?.page?.records.map((order) => {
           const expanded = orderId === order.id;
+          const number = displayText(order.data.order_number);
+          const hasWorkflow = order.workflow?.active || !!order.workflow?.last;
           return (
             <li key={order.id} className="eo-order">
               <div className="eo-order-heading">
@@ -370,12 +381,55 @@ function OrderList({
                   onClick={() => onToggle(expanded ? null : order.id)}
                 >
                   <ChevronRight size={17} aria-hidden="true" />
-                  <strong>{displayText(order.data.order_number)}</strong>
+                  <strong>{number}</strong>
                 </ActionButton>
                 <span className="eo-meta">
                   {displayText(order.data.customer_name)} · ¥
                   {displayText(order.data.total_amount)}
                 </span>
+                {hasWorkflow ? (
+                  expanded && (
+                    <span className="eo-meta">
+                      已有履约记录，无法删除订单。
+                    </span>
+                  )
+                ) : deleting?.id === order.id ? (
+                  <div
+                    className="eo-actions eo-order-actions"
+                    role="group"
+                    aria-label={`删除订单 ${number}`}
+                  >
+                    <span>确认删除订单 {number}？</span>
+                    <ActionButton
+                      type="button"
+                      className="danger"
+                      disabled={actions.busy}
+                      onClick={() => {
+                        onDelete(deleting);
+                        setDeleting(undefined);
+                      }}
+                    >
+                      确认删除
+                    </ActionButton>
+                    <ActionButton
+                      type="button"
+                      onClick={() => setDeleting(undefined)}
+                    >
+                      取消
+                    </ActionButton>
+                  </div>
+                ) : (
+                  <div className="eo-actions eo-order-actions">
+                    <ActionButton
+                      type="button"
+                      aria-label={`删除订单 ${number}`}
+                      disabled={actions.busy}
+                      onClick={() => setDeleting(order)}
+                    >
+                      删除订单
+                    </ActionButton>
+                  </div>
+                )}
               </div>
               {expanded ? (
                 <OrderWorkflows
@@ -424,6 +478,7 @@ function OrderList({
 export function FulfillmentWorkbenchPage() {
   const { epoch, events, project, request, route } = useDomain();
   const detailPanel = useRef<HTMLElement>(null);
+  const currentRoute = useRef(route);
   const [refreshVersion, setRefreshVersion] = useState(0);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
@@ -434,6 +489,10 @@ export function FulfillmentWorkbenchPage() {
     entity_id: entityId = "",
     execution_id: executionId = "",
   } = route.params;
+
+  useEffect(() => {
+    currentRoute.current = route;
+  }, [route]);
 
   const read = useCallback<ReadEntities>(
     async (type, limit, after, filter, signal) => {
@@ -513,6 +572,30 @@ export function FulfillmentWorkbenchPage() {
     }
   }
 
+  async function deleteOrder(order: EntityItem) {
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      await request("domain.entity.delete", {
+        epoch,
+        project_id: project.id,
+        entity_id: order.id,
+        expected_revision: order.revision,
+        command_id: crypto.randomUUID(),
+      });
+      if (currentRoute.current.params.order_id === order.id) {
+        currentRoute.current.replace({ order_id: null });
+      }
+      setNotice(`已删除订单 ${displayText(order.data.order_number)}`);
+    } catch (failure) {
+      setError(errorMessage(failure));
+    } finally {
+      setRefreshVersion((version) => version + 1);
+      setBusy(false);
+    }
+  }
+
   return (
     <OutboundShell active={CONTRIBUTIONS.fulfillment} title="履约工作台">
       {notice && <p role="status">{notice}</p>}
@@ -543,6 +626,7 @@ export function FulfillmentWorkbenchPage() {
             refreshVersion={refreshVersion}
             onSearch={(value) => route.replace({ order_search: value || null })}
             onToggle={(id) => route.replace({ order_id: id })}
+            onDelete={(order) => void deleteOrder(order)}
             actions={{
               busy,
               selectedExecution: executionId,

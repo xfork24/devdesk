@@ -609,7 +609,7 @@ test("履约工作台按订单查询、翻页并在右侧切换三段流程", as
   ).toBeVisible();
   await search.fill("查询%目标");
   await search.press("Enter");
-  const order = list.getByRole("button", { name: "PAGED-021" });
+  const order = list.getByRole("button", { name: "PAGED-021", exact: true });
   await expect(order).toHaveAttribute("aria-expanded", "false");
   await order.press("Enter");
   await expect(order).toHaveAttribute("aria-expanded", "true");
@@ -620,8 +620,26 @@ test("履约工作台按订单查询、翻页并在右侧切换三段流程", as
     (await list.boundingBox())!.x,
   );
 
+  const deleteReferenced = list.getByRole("button", {
+    name: "删除订单 PAGED-021",
+    exact: true,
+  });
+  await deleteReferenced.click();
+  const referencedConfirmation = list.getByRole("group", {
+    name: "删除订单 PAGED-021",
+  });
+  await referencedConfirmation
+    .getByRole("button", { name: "确认删除" })
+    .click();
+  await expect(
+    page.getByRole("alert").filter({ hasText: "仍被其他领域对象引用" }),
+  ).toBeVisible();
+  await expect(order).toBeVisible();
+
   await list.getByRole("button", { name: "发起下单流程" }).click();
   await expect(detail.getByLabel("履约流程步骤")).toContainText("validate");
+  await expect(deleteReferenced).toHaveCount(0);
+  await expect(list).toContainText("已有履约记录，无法删除订单。");
   const owner = detail.locator("details").filter({ hasText: "工作流对象" });
   await expect(owner).toBeVisible();
   await expect(owner.locator("pre")).toBeHidden();
@@ -652,6 +670,34 @@ test("履约工作台按订单查询、翻页并在右侧切换三段流程", as
     list.getByRole("button", { name: "下单流程", exact: true }),
   ).toHaveCount(0);
   await expect(detail.getByLabel("履约流程步骤")).toContainText("validate");
+
+  await search.fill("PAGED-001");
+  await search.press("Enter");
+  const unusedOrder = list.getByRole("button", {
+    name: "PAGED-001",
+    exact: true,
+  });
+  const deleteUnused = list.getByRole("button", {
+    name: "删除订单 PAGED-001",
+    exact: true,
+  });
+  const unusedConfirmation = list.getByRole("group", {
+    name: "删除订单 PAGED-001",
+  });
+  await unusedOrder.click();
+  await deleteUnused.click();
+  await unusedConfirmation.getByRole("button", { name: "取消" }).click();
+  await expect(unusedOrder).toBeVisible();
+  await deleteUnused.click();
+  await unusedConfirmation.getByRole("button", { name: "确认删除" }).click();
+  await expect(
+    page.getByText("已删除订单 PAGED-001", { exact: true }),
+  ).toBeVisible();
+  await expect(unusedOrder).toHaveCount(0);
+  await expect(page).not.toHaveURL(/order_id=/);
+  await expect(detail.getByLabel("履约流程步骤")).toContainText("validate");
+  await page.reload();
+  await expect(list).toContainText("没有符合查询条件的订单。");
 });
 
 test("履约设置可在分类列表中新增、编辑和删除，并保护仓库关联", async ({
