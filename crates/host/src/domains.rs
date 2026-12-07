@@ -321,7 +321,7 @@ pub(super) fn dispatch(app: &App, name: &str, params: Value) -> devdesk_domain::
                     let blocked = if uninstall {
                         workspace.domain_project_has_running_workflow(&project)?
                     } else {
-                        workspace.domain_project_busy(&project)?
+                        workspace.domain_project_package_change_blocked(&project)?
                     };
                     if blocked {
                         let title = workspace
@@ -895,7 +895,9 @@ mod tests {
         };
         set_removed(true);
         assert!(
-            workspace.domain_project_busy(project).unwrap(),
+            workspace
+                .domain_project_package_change_blocked(project)
+                .unwrap(),
             "prepared connection"
         );
         assert!(
@@ -914,13 +916,17 @@ mod tests {
         );
         assert!(!engine.store.has_pending_work().unwrap());
         assert!(
-            !workspace.domain_project_busy(project).unwrap(),
+            !workspace
+                .domain_project_package_change_blocked(project)
+                .unwrap(),
             "removed project with an idle connection"
         );
 
         set_removed(false);
         assert!(
-            workspace.domain_project_busy(project).unwrap(),
+            workspace
+                .domain_project_package_change_blocked(project)
+                .unwrap(),
             "visible project awaiting review"
         );
         workspace
@@ -932,12 +938,16 @@ mod tests {
             .unwrap();
         set_removed(true);
         assert!(
-            workspace.domain_project_busy(project).unwrap(),
+            workspace
+                .domain_project_package_change_blocked(project)
+                .unwrap(),
             "requested reconciliation"
         );
         workspace.tick_fixture(|| false).unwrap();
         assert!(
-            !workspace.domain_project_busy(project).unwrap(),
+            !workspace
+                .domain_project_package_change_blocked(project)
+                .unwrap(),
             "connection is idle again"
         );
 
@@ -962,7 +972,9 @@ mod tests {
             })
             .unwrap();
         assert!(
-            workspace.domain_project_busy(project).unwrap(),
+            workspace
+                .domain_project_package_change_blocked(project)
+                .unwrap(),
             "unresolved worktree effect"
         );
     }

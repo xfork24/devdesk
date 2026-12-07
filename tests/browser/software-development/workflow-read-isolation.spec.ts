@@ -4262,9 +4262,7 @@ test("阶段卡片跨页加载并展开对应步骤后滚动定位", async ({ pa
   await expect(delivery).toHaveCount(0);
 });
 
-test("reconciliation shows its asynchronous failure beside the original execution", async ({
-  page,
-}) => {
+async function verifyWorkflowReconciliation(page: Page, cancelled: boolean) {
   const url = (await fixture(page)).replace(
     "detail=manager",
     "detail=overview",
@@ -4274,9 +4272,13 @@ test("reconciliation shows its asynchronous failure beside the original executio
   const reconciliationMessage = `Git diff 输出超过 1 MiB；${"需使用有界差异读取。".repeat(210)}\n核对错误的最后一项。`;
   let reasonReads = 0;
   let reconciled = false;
+  const action = cancelled
+    ? "workflow.execution.reconcile"
+    : "workflow.step.retry";
   await page.route("**/rpc", async (route) => {
     const call = route.request().postDataJSON();
-    if (call.method === "workflow.step.retry") {
+    if (call.method === action) {
+      if (cancelled) expect(call.params.payload.resolution).toBe("inspect");
       expect(call.params.payload).toMatchObject({
         execution_id: "snapshot-execution",
         expected_step_revision: 2,
@@ -4341,6 +4343,7 @@ test("reconciliation shows its asynchronous failure beside the original executio
       owner_id: "read-feature",
       status: "needs_reconciliation",
       paused: false,
+      cancel_requested: cancelled,
       control_version: 1,
       active_plan_revision_id: "plan-current",
       steps: [
@@ -4399,25 +4402,53 @@ test("reconciliation shows its asynchronous failure beside the original executio
   await expect(
     execution.getByText("保留原执行尾部的说明。", { exact: false }),
   ).toBeVisible();
-  await execution
-    .getByRole("button", { name: "重试此步骤", exact: true })
-    .click();
+  const retry = execution.getByRole("button", {
+    name: "重试此步骤",
+    exact: true,
+  });
+  const inspect = execution.getByRole("button", {
+    name: "核对执行结果",
+    exact: true,
+  });
+  if (cancelled) {
+    await expect(retry).toBeDisabled();
+    await expect(
+      execution.getByRole("button", { name: "从此步骤返工" }),
+    ).toBeDisabled();
+    await expect(
+      page.getByRole("button", { name: "暂停流程", exact: true }),
+    ).toHaveCount(0);
+    await inspect.click();
+  } else {
+    await expect(inspect).toHaveCount(0);
+    await retry.click();
+  }
   await expect(
     execution.getByRole("button", { name: "接纳此版本", exact: true }),
   ).toBeDisabled();
-  await expect(
-    execution.getByRole("button", { name: "核对执行结果", exact: true }),
-  ).toHaveCount(0);
-  await expect(execution.getByRole("alert")).toContainText(
+  const reconciliationAlert = execution
+    .getByRole("alert")
+    .filter({ hasText: "核对未完成：" });
+  await expect(reconciliationAlert).toContainText(
     "核对未完成：Git diff 输出超过 1 MiB",
   );
-  await expect(execution.getByRole("alert")).toContainText(
-    "核对错误的最后一项。",
-  );
-  await expect(execution.getByRole("alert")).toContainText("git_output_limit");
+  await expect(reconciliationAlert).toContainText("核对错误的最后一项。");
+  await expect(reconciliationAlert).toContainText("git_output_limit");
   await expect(
     execution.getByRole("button", { name: "打开Agent讨论", exact: true }),
   ).toBeVisible();
+}
+
+test("reconciliation shows its asynchronous failure beside the original execution", async ({
+  page,
+}) => {
+  await verifyWorkflowReconciliation(page, false);
+});
+
+test("a cancelled workflow can inspect its original execution without offering retry", async ({
+  page,
+}) => {
+  await verifyWorkflowReconciliation(page, true);
 });
 
 test("workflow overview opens stage progress and bounded step actions together", async ({

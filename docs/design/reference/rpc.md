@@ -22,7 +22,7 @@
 | 方法或入口 | 作用和前置条件 |
 |---|---|
 | `domain.install` | 提交 Base64 ZIP `archive`，返回 ZIP SHA-256。重复安装相同 ZIP 可重放 |
-| `domain.activate`、`domain.deactivate`、`domain.uninstall` | 提交 `digest` 和原 `epoch`，可选布尔值 `force` 默认为 `false`。激活核对已安装 ZIP，打开可用的项目。切换和卸载检查在途工作流及待核对的仓库操作，删除活动包检查正在执行的工作流。项目活动导致的 `domain_busy` 包含项目名称。传 `force: true` 跳过这些项目活动检查 |
+| `domain.activate`、`domain.deactivate`、`domain.uninstall` | 提交 `digest` 和原 `epoch`，可选布尔值 `force` 默认为 `false`。激活核对已安装 ZIP，打开可用的项目。切换和卸载检查在途工作流及待核对的仓库操作。已请求取消、只剩待核对记录且无在途工作的流程允许切换和卸载。删除活动包检查正在执行的工作流。项目活动导致的 `domain_busy` 包含项目名称。传 `force: true` 跳过这些项目活动检查 |
 | `query.domain.installed` | 列出安装的版本和摘要 |
 | `query.domain.contribution` | 提交当前 `epoch`、贡献 ID 和 `input`，返回公开投影 |
 | `query.domain.invoke` | 提交当前 `epoch`、声明的 `handler` 和 `input`。返回领域只读运行端的结果。处理器使用内核输入 `domain.entities` 时还需 `project_id`，内核从该项目的库读取对象。处理器抛出的错误以 `domain_handler_rejected` 返回，带处理器的代码与信息；worker 本身失败时为 `domain_worker_failed` |

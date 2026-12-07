@@ -19,6 +19,7 @@ import { WorkflowStageProgress } from "./WorkflowStageProgress";
 
 type Props = {
   nested?: boolean;
+  parentCancellationRequested?: boolean;
   request: Request;
   record: Row;
   projectId: string;
@@ -216,6 +217,7 @@ export function WorkflowInstanceView({
   request,
   record,
   nested = false,
+  parentCancellationRequested = false,
   projectId,
   refresh,
   onDiscussion,
@@ -346,6 +348,10 @@ export function WorkflowInstanceView({
   const runtime = activeData?.runtime || record.data,
     current = activeData?.record || record,
     plan = activeData?.plan || runtime.plan?.document;
+  const cancellationRequested =
+    parentCancellationRequested ||
+    runtime.cancel_requested === true ||
+    runtime.status === "cancelled";
   useEffect(() => {
     if (
       !stageNavigation ||
@@ -490,8 +496,10 @@ export function WorkflowInstanceView({
     setError("");
     try {
       const executionId = execution?.id || payload.execution_id || "";
+      const inspecting = method === "workflow.execution.reconcile";
       const original =
-        drafts.current.get(draftKey(executionId)) || baseline(execution);
+        (!inspecting && drafts.current.get(draftKey(executionId))) ||
+        baseline(execution);
       const originalPayload = { ...payload };
       if (original.execution) {
         for (const key of ["step", "execution_id", "input_digest", "outputs"])
@@ -553,7 +561,7 @@ export function WorkflowInstanceView({
         delete next[executionId];
         return next;
       });
-      await load();
+      await load(inspecting);
       await refresh();
     } catch (error) {
       setError(String(error));
@@ -585,6 +593,9 @@ export function WorkflowInstanceView({
           <p>
             {displayText(stateLabels[runtime.status] || runtime.status)}
             {displayText(runtime.paused ? " · 已暂停" : "")}
+            {cancellationRequested &&
+              runtime.status !== "cancelled" &&
+              " · 已请求取消"}
           </p>
         </div>
         <div className="actions">
@@ -597,7 +608,7 @@ export function WorkflowInstanceView({
           >
             刷新进度
           </ActionButton>
-          {!["completed", "cancelled"].includes(runtime.status) ? (
+          {!cancellationRequested && runtime.status !== "completed" ? (
             <>
               <ActionButton
                 type="button"
@@ -628,7 +639,7 @@ export function WorkflowInstanceView({
               </ActionButton>
               <ActionButton
                 type="button"
-                disabled={busy || runtime.cancel_requested}
+                disabled={busy}
                 onClick={() => void act("workflow.cancel")}
               >
                 停止流程
@@ -780,27 +791,29 @@ export function WorkflowInstanceView({
                     (definition.confirmation !== "human" || !!confirmation);
                   const stepKey = `step:${execution.id}`;
                   const stepOpen = !!open[stepKey];
-                  const reworkUnavailable = busy
-                    ? "正在提交工作流操作。"
-                    : ![
-                          "completed",
-                          "failed",
-                          "cancelled",
-                          "waiting_confirmation",
-                          "awaiting_acceptance",
-                        ].includes(execution.status)
-                      ? `步骤当前为「${stateLabels[execution.status] || execution.status}」，暂时无法返工。`
-                      : recovery &&
-                          !["exhausted", "external_blocked"].includes(
-                            recovery.status,
-                          )
-                        ? "该步骤仍在恢复流程中。"
-                        : qualificationStatuses.includes(execution.status) &&
-                            !activeData.qualifiedSteps.has(execution.id)
-                          ? stepOpen
-                            ? "正在核对该步骤的返工条件。"
-                            : "展开步骤后核对返工条件。"
-                          : undefined;
+                  const reworkUnavailable = cancellationRequested
+                    ? "流程已请求取消，无法返工。"
+                    : busy
+                      ? "正在提交工作流操作。"
+                      : ![
+                            "completed",
+                            "failed",
+                            "cancelled",
+                            "waiting_confirmation",
+                            "awaiting_acceptance",
+                          ].includes(execution.status)
+                        ? `步骤当前为「${stateLabels[execution.status] || execution.status}」，暂时无法返工。`
+                        : recovery &&
+                            !["exhausted", "external_blocked"].includes(
+                              recovery.status,
+                            )
+                          ? "该步骤仍在恢复流程中。"
+                          : qualificationStatuses.includes(execution.status) &&
+                              !activeData.qualifiedSteps.has(execution.id)
+                            ? stepOpen
+                              ? "正在核对该步骤的返工条件。"
+                              : "展开步骤后核对返工条件。"
+                            : undefined;
                   const children = (activeData?.children || []).filter(
                     (child: Row) =>
                       child.data.parent_execution_id === execution.id,
@@ -1016,7 +1029,11 @@ export function WorkflowInstanceView({
                             {execution.status === "queued" && (
                               <ActionButton
                                 type="button"
-                                disabled={busy || runtime.paused}
+                                disabled={
+                                  busy ||
+                                  runtime.paused ||
+                                  cancellationRequested
+                                }
                                 onClick={() =>
                                   void act(
                                     "workflow.step.dispatch",
@@ -1041,7 +1058,9 @@ export function WorkflowInstanceView({
                               recovery?.status === "external_blocked") ? (
                               <ActionButton
                                 type="button"
-                                disabled={busy || retryPending}
+                                disabled={
+                                  busy || retryPending || cancellationRequested
+                                }
                                 onClick={() =>
                                   void act(
                                     "workflow.step.retry",
@@ -1059,7 +1078,10 @@ export function WorkflowInstanceView({
                               <ActionButton
                                 type="button"
                                 disabled={
-                                  busy || retryPending || sourceRework?.pending
+                                  busy ||
+                                  retryPending ||
+                                  sourceRework?.pending ||
+                                  cancellationRequested
                                 }
                                 onClick={() => {
                                   if (
@@ -1082,12 +1104,36 @@ export function WorkflowInstanceView({
                                 重试此步骤
                               </ActionButton>
                             )}
+                            {reconciling &&
+                              runtime.cancel_requested === true &&
+                              !["completed", "cancelled"].includes(
+                                runtime.status,
+                              ) && (
+                                <ActionButton
+                                  type="button"
+                                  disabled={busy || retryPending}
+                                  onClick={() =>
+                                    void act(
+                                      "workflow.execution.reconcile",
+                                      {
+                                        execution_id: execution.id,
+                                        resolution: "inspect",
+                                        reason: "流程取消后核对原执行结果",
+                                      },
+                                      execution,
+                                    )
+                                  }
+                                >
+                                  核对执行结果
+                                </ActionButton>
+                              )}
                             {((readyVersion && !recovery) || reconciling) && (
                               <ActionButton
                                 type="button"
                                 disabled={
                                   busy ||
                                   retryPending ||
+                                  cancellationRequested ||
                                   !readyVersion ||
                                   !humanSatisfied
                                 }
@@ -1114,12 +1160,17 @@ export function WorkflowInstanceView({
                               </ActionButton>
                             )}
                           </div>
-                          {reconciling && !childFailed && (
+                          {reconciling && cancellationRequested ? (
+                            <p className="muted">
+                              流程已请求取消。核对执行结果只检查停止前发起的操作，不会重试步骤或恢复调度。
+                            </p>
+                          ) : reconciling && !childFailed ? (
                             <p className="muted">
                               重试会先检查原执行是否已停止，并保留已提交的结果和可继续使用的工作区改动。接纳此版本需要完整交付通过校验。
                             </p>
-                          )}
+                          ) : null}
                           {execution.status === "waiting_input" &&
+                          !cancellationRequested &&
                           !platformMaterial &&
                           !recovery ? (
                             <WorkflowStepInput
@@ -1161,7 +1212,8 @@ export function WorkflowInstanceView({
                                   : "调度 Agent 将核对执行记录并安排修复和重试。"}
                             </p>
                           )}
-                          {(!recovery ||
+                          {!cancellationRequested &&
+                          (!recovery ||
                             (recovery.kind === "review_rework" &&
                               recovery.status === "exhausted" &&
                               recovery.allow_human_approval === true)) &&
@@ -1207,7 +1259,6 @@ export function WorkflowInstanceView({
                                   type="button"
                                   disabled={
                                     busy ||
-                                    runtime.cancel_requested ||
                                     (unmet && !reasons[execution.id]?.trim())
                                   }
                                   onClick={() =>
@@ -1284,6 +1335,9 @@ export function WorkflowInstanceView({
                                 <div className="workflow-inline-subflow">
                                   <WorkflowInstanceView
                                     nested
+                                    parentCancellationRequested={
+                                      cancellationRequested
+                                    }
                                     target={target}
                                     request={request}
                                     record={{

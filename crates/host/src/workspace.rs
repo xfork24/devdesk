@@ -548,13 +548,12 @@ impl Workspace {
         Ok(result)
     }
 
-    pub(super) fn domain_project_busy(&self, project: &str) -> Result<bool> {
+    pub(super) fn domain_project_package_change_blocked(&self, project: &str) -> Result<bool> {
         let activity = self.domain_project_activity(project, "domain_project_busy")?;
         // Removing a project hides its reconciliation controls. Its idle
         // connection review can wait until reopening.
-        Ok(activity["active"] == true
-            && (activity["active_when_removed"] != false
-                || !self.global.project_removed(project)?))
+        Ok(activity["package_change_blocked"] == true
+            || (activity["connection_review"] == true && !self.global.project_removed(project)?))
     }
 
     /// Whether removing the project would hide work in flight: a running root workflow, or
