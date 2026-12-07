@@ -561,11 +561,11 @@ test("在工作总览展开分支并选择 Feature，在执行工作台显式启
     start.getByText("Feature 尚未启动", { exact: true }),
   ).toBeVisible();
   await expect(
-    page.getByRole("tab", { name: "团队经理", exact: true }),
+    page.getByRole("tab", { name: "团队主管", exact: true }),
   ).toHaveAttribute("aria-selected", "true");
   await expect(
     page.getByRole("tablist", { name: "执行详情" }).getByRole("tab"),
-  ).toHaveText(["团队经理", "工作流程", "材料", "执行记录"]);
+  ).toHaveText(["团队主管", "工作流程", "材料", "执行记录"]);
   await expect(page.locator(".sd-work-standard")).toBeVisible();
   expect(submitted).toBeUndefined();
   await page.getByRole("tab", { name: "工作流程", exact: true }).click();
@@ -574,13 +574,13 @@ test("在工作总览展开分支并选择 Feature，在执行工作台显式启
   await page.getByRole("button", { name: "工作总览", exact: true }).click();
   await page.getByRole("button", { name: "执行与交付", exact: true }).click();
   await expect(
-    page.getByRole("tab", { name: "团队经理", exact: true }),
+    page.getByRole("tab", { name: "团队主管", exact: true }),
   ).toHaveAttribute("aria-selected", "true");
   await expect(start).toBeVisible();
   const executionUrl = `/?tab=execution&project_id=${project.id}&feature_id=${feature.id}`;
   await page.goto(executionUrl);
   await expect(
-    page.getByRole("tab", { name: "团队经理", exact: true }),
+    page.getByRole("tab", { name: "团队主管", exact: true }),
   ).toHaveAttribute("aria-selected", "true");
   await expect(start).toBeVisible();
   await page.reload();
@@ -590,7 +590,7 @@ test("在工作总览展开分支并选择 Feature，在执行工作台显式启
     page.getByRole("tab", { name: "工作流程", exact: true }),
   ).toHaveAttribute("aria-selected", "true");
   await expect(start).toHaveCount(0);
-  await page.getByRole("tab", { name: "团队经理", exact: true }).click();
+  await page.getByRole("tab", { name: "团队主管", exact: true }).click();
   await expect(start).toBeVisible();
   await page.goBack();
   await expect(

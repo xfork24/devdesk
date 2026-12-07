@@ -975,7 +975,7 @@ impl Engine {
             if commit.method == "workflow.step.retry" && !human_retry {
                 require(
                     matches!(commit.context.actor(), WorkflowActor::Controller { .. }),
-                    "源分支技术重试由团队经理执行",
+                    "源分支技术重试由团队主管执行",
                 )?;
                 self.require_source_publication_retry(commit, root, resources)?;
                 crate::delivery_recovery::SOURCE_PUBLICATION_RETRY

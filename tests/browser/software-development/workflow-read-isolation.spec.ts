@@ -416,7 +416,7 @@ test("clearing the Feature hides every execution view and ignores a late materia
   await page.getByRole("combobox", { name: "当前 Feature" }).selectOption("");
   const priorQueries = queries.length;
   releaseMaterials();
-  for (const name of ["团队经理", "工作流程", "执行记录", "材料"]) {
+  for (const name of ["团队主管", "工作流程", "执行记录", "材料"]) {
     await page.getByRole("tab", { name, exact: true }).click();
     await expect(
       page.getByRole("status").filter({ hasText: /^请选择 Feature$/ }),
@@ -577,7 +577,7 @@ test("manager prepares exact materials and review evidence for a human decision"
   });
   await page.goto(url);
   const manager = page.getByRole("region", {
-    name: "团队经理协作",
+    name: "团队主管协作",
     exact: true,
   });
   const card = manager.getByRole("article", { name: "本轮 PRD", exact: true });
@@ -693,7 +693,7 @@ test("经理页刷新只展开当前待处理交互，历史折叠后仍可查�
                 instance_id: "read-instance",
                 interaction: {
                   title: "请明确测试范围",
-                  background: "团队经理建议只建立测试骨架。",
+                  background: "团队主管建议只建立测试骨架。",
                   materials: [],
                   evidence: [{ execution_id: "clarification-execution" }],
                 },
@@ -1053,9 +1053,9 @@ test("manager scopes child confirmations and tool approvals, with errors beside 
   await expect(childPanel.locator(":scope > summary")).toHaveCount(0);
   const mainCollaboration = page
     .locator(".manager-workflow-summary")
-    .getByRole("region", { name: "团队经理协作", exact: true });
+    .getByRole("region", { name: "团队主管协作", exact: true });
   const childCollaboration = childPanel.getByRole("region", {
-    name: "团队经理协作",
+    name: "团队主管协作",
     exact: true,
   });
   const rootHistory = mainCollaboration.getByRole("article", {
@@ -1111,7 +1111,7 @@ test("manager scopes child confirmations and tool approvals, with errors beside 
   await pending.getByLabel("意见或修改要求", { exact: true }).fill("");
   await expect(
     childCollaboration.getByRole("heading", {
-      name: "团队经理协作",
+      name: "团队主管协作",
       exact: true,
     }),
   ).toBeVisible();
@@ -1122,7 +1122,7 @@ test("manager scopes child confirmations and tool approvals, with errors beside 
     mainCollaboration.getByRole("region", { name: "当前阻塞点", exact: true }),
   ).toContainText("子流程待确认点");
   const continueDiscussion = childCollaboration.getByRole("button", {
-    name: "与团队经理继续讨论",
+    name: "与团队主管继续讨论",
     exact: true,
   });
   await expect(continueDiscussion).toBeEnabled();
@@ -1144,7 +1144,7 @@ test("manager scopes child confirmations and tool approvals, with errors beside 
   );
   await expect(fullLog).toHaveAttribute("href", /turn_id=manager-turn-long/);
   await childCollaboration
-    .getByRole("button", { name: "恢复团队经理", exact: true })
+    .getByRole("button", { name: "恢复团队主管", exact: true })
     .click();
   expect(commands.at(-1).params).toMatchObject({
     target: "shared-controller",
@@ -1251,7 +1251,7 @@ test("slow controller polling renders its result without overlapping requests an
   await page.goto(url);
   await expect(
     page
-      .getByRole("region", { name: "团队经理协作" })
+      .getByRole("region", { name: "团队主管协作" })
       .getByText("slow controller observed"),
   ).toBeVisible({ timeout: 6500 });
   expect(maximum).toBe(1);
@@ -1272,7 +1272,7 @@ test("manager context pins its session through delayed role discovery and accept
     id: "manager-agent:1",
     type: "agent",
     definition_id: "manager-agent",
-    name: "团队经理",
+    name: "团队主管",
     version: 1,
     role_ref: "manager-role:1",
     capability_ref: "manager-capability:1",
@@ -1282,7 +1282,7 @@ test("manager context pins its session through delayed role discovery and accept
     id: "manager-instance:1",
     type: "agent_instance",
     definition_id: "manager-instance",
-    name: "团队经理实例",
+    name: "团队主管实例",
     scope: "global",
     data: { agent_revision_id: manager.id },
   };
@@ -1374,7 +1374,7 @@ test("manager context pins its session through delayed role discovery and accept
                 {
                   kind: "controller",
                   instance_id: "read-instance",
-                  instance_name: "团队经理编排",
+                  instance_name: "团队主管编排",
                   owner_id: "read-feature",
                   session_id: session.id,
                   turn_id: "manager-turn",
@@ -1724,10 +1724,10 @@ test("manager context pins its session through delayed role discovery and accept
     hasText: /查找项目记录|读取项目产物/,
   });
   await expect(nativeExchange).toHaveText([
-    /团队经理 → devdesk-host.*请求查找项目记录。/s,
-    /devdesk-host → 团队经理.*「查找项目记录」已返回。/s,
-    /团队经理 → devdesk-host.*请求读取项目产物。/s,
-    /devdesk-host → 团队经理.*「读取项目产物」失败。.*没有权限读取该文件/s,
+    /团队主管 → devdesk-host.*请求查找项目记录。/s,
+    /devdesk-host → 团队主管.*「查找项目记录」已返回。/s,
+    /团队主管 → devdesk-host.*请求读取项目产物。/s,
+    /devdesk-host → 团队主管.*「读取项目产物」失败。.*没有权限读取该文件/s,
   ]);
   for (const [index, event] of codexToolEvents.entries()) {
     await expect(
@@ -1862,7 +1862,7 @@ test("manager shows the current blocker without scheduling configuration at desk
   });
   await page.goto(url);
   const manager = page.getByRole("region", {
-    name: "团队经理协作",
+    name: "团队主管协作",
     exact: true,
   });
   await expect(
@@ -1884,7 +1884,7 @@ test("manager shows the current blocker without scheduling configuration at desk
   );
   await expect(manager.locator(".sd-manager-configuration-row")).toHaveCount(0);
   await page.setViewportSize({ width: 390, height: 844 });
-  await expect(manager.getByLabel("回复团队经理", { exact: true })).toHaveCount(
+  await expect(manager.getByLabel("回复团队主管", { exact: true })).toHaveCount(
     1,
   );
   await expect(
@@ -2107,7 +2107,7 @@ test("Agent 模式在经理页展示步骤人工确认并保留失败结果给�
   await expect(
     page.getByRole("article", { name: "自动校验失败", exact: true }),
   ).toHaveCount(0);
-  await expect(page.getByText("T04 独立 Green · 待团队经理恢复")).toBeVisible();
+  await expect(page.getByText("T04 独立 Green · 待团队主管恢复")).toBeVisible();
   await expect(page.getByText(/本步骤已重试 1\/3 次/)).toBeVisible();
   await card
     .getByRole("button", { name: /确认|批准/ })
@@ -2180,7 +2180,7 @@ test("流程经理只保留审批入口和接管操作，状态刷新恢复后�
   });
   await page.goto(url);
   const manager = page.getByRole("region", {
-    name: "团队经理协作",
+    name: "团队主管协作",
     exact: true,
   });
   await expect(manager).toContainText("协作中");
@@ -2191,7 +2191,7 @@ test("流程经理只保留审批入口和接管操作，状态刷新恢复后�
   failRead = false;
   await page.getByRole("button", { name: "刷新管理状态", exact: true }).click();
   await expect(manager).not.toContainText("暂时无法刷新经理状态");
-  await expect(manager.getByLabel("回复团队经理", { exact: true })).toHaveCount(
+  await expect(manager.getByLabel("回复团队主管", { exact: true })).toHaveCount(
     0,
   );
   await expect(
@@ -2199,14 +2199,14 @@ test("流程经理只保留审批入口和接管操作，状态刷新恢复后�
   ).toHaveCount(0);
   await manager.getByRole("button", { name: "人工接管", exact: true }).click();
   await expect(
-    manager.getByRole("button", { name: "恢复团队经理", exact: true }),
+    manager.getByRole("button", { name: "恢复团队主管", exact: true }),
   ).toBeVisible();
   expect(
     commands.find((command) => command.method === "orchestration.takeover")
       ?.params.target,
   ).toBe("flow-controller");
   await manager
-    .getByRole("button", { name: "恢复团队经理", exact: true })
+    .getByRole("button", { name: "恢复团队主管", exact: true })
     .click();
   await expect(manager).toContainText("协作中");
 });
@@ -2278,7 +2278,7 @@ test("paused root manager resumes its frozen sources without configuration contr
     await route.fulfill({ json: { jsonrpc: "2.0", id: call.id, result } });
   });
   await page.goto(url);
-  const panel = page.getByRole("region", { name: "团队经理协作" });
+  const panel = page.getByRole("region", { name: "团队主管协作" });
   await expect(panel.getByText("调度与经理管理", { exact: true })).toHaveCount(
     0,
   );
@@ -2286,7 +2286,7 @@ test("paused root manager resumes its frozen sources without configuration contr
     panel.getByLabel("经理 Agent 精确修订", { exact: true }),
   ).toHaveCount(0);
   await panel
-    .getByRole("button", { name: "恢复团队经理", exact: true })
+    .getByRole("button", { name: "恢复团队主管", exact: true })
     .click();
   await expect.poll(() => adopted).toEqual({ epoch: 3 });
   await expect(
@@ -2470,7 +2470,7 @@ for (const catalogState of ["pending", "failed"] as const) {
     });
     try {
       await page.goto(url);
-      const panel = page.getByRole("region", { name: "团队经理协作" });
+      const panel = page.getByRole("region", { name: "团队主管协作" });
       await expect(panel.getByText("协作中", { exact: true })).toBeVisible({
         timeout: 6500,
       });
@@ -2481,7 +2481,7 @@ for (const catalogState of ["pending", "failed"] as const) {
         panel.getByRole("button", { name: "人工接管", exact: true }),
       ).toBeEnabled();
       await expect(panel).not.toContainText("当前调度：manual");
-      await expect(panel).not.toContainText("发送指令后启动团队经理");
+      await expect(panel).not.toContainText("发送指令后启动团队主管");
       await expect(
         panel.getByText("调度与经理管理", { exact: true }),
       ).toHaveCount(0);
@@ -3253,7 +3253,7 @@ test("流程、材料、步骤上下文、Agent 讨论和审计定位同一执�
   await expect(
     page.getByText("这是此轮实际冻结的需求输入", { exact: true }),
   ).toHaveCount(0);
-  await page.getByRole("tab", { name: "团队经理", exact: true }).click();
+  await page.getByRole("tab", { name: "团队主管", exact: true }).click();
   await expect(
     page.getByRole("region", { name: "当前工作进度" }),
   ).toContainText("已完成 1 / 2 个步骤");
@@ -3483,7 +3483,7 @@ test("历史编排轮次链接与冻结输入共用执行目录，分别读取�
   const controls = page.getByRole("article", { name: "编排控制记录" });
   const manager = controllerStage.locator(".sd-execution-role");
   const managerToggle = manager.locator("summary");
-  await expect(managerToggle).toHaveText(/团队经理.*2 轮/);
+  await expect(managerToggle).toHaveText(/团队主管.*2 轮/);
   const turns = manager.getByRole("button");
   await expect(turns).toHaveText([
     /^人工决定后自动调度 · 收到人工确认.*处理等待请求 · 成功.*开始 .*\.300$/,
@@ -3886,7 +3886,7 @@ test("a passing Red baseline shows manager recovery without approval controls", 
   await expect(rework).toBeDisabled();
   await expect(rework).toHaveAccessibleDescription("展开步骤后核对返工条件。");
   await step.getByRole("button", { name: /T02 执行真实 Red/ }).click();
-  await expect(step.getByText("待团队经理恢复")).toBeVisible();
+  await expect(step.getByText("待团队主管恢复")).toBeVisible();
   await expect(step.getByText(/独立测试在基线上全部通过/)).toBeVisible();
   await expect(rework).toBeDisabled();
   await expect(rework).toHaveAccessibleDescription("该步骤仍在恢复流程中。");
@@ -4085,7 +4085,7 @@ test("folded work configuration is lazy and Standard apply keeps its original re
     await route.fulfill({ json: { jsonrpc: "2.0", id: call.id, result } });
   });
   await page.goto(url);
-  const manager = page.getByRole("region", { name: "团队经理", exact: true });
+  const manager = page.getByRole("region", { name: "团队主管", exact: true });
   await expect(
     manager.getByRole("button", { name: "刷新管理状态" }),
   ).toBeVisible();
@@ -4662,7 +4662,7 @@ test("经理待接纳产物与真正的人工确认分别展示", async ({ page 
   await page.goto(url);
   await expect(
     page.getByText(
-      "产物已完成，团队经理可自动接纳；你也可以在此核对并人工接纳。",
+      "产物已完成，团队主管可自动接纳；你也可以在此核对并人工接纳。",
       { exact: true },
     ),
   ).toBeVisible();
@@ -4681,7 +4681,7 @@ test("经理待接纳产物与真正的人工确认分别展示", async ({ page 
       .locator("xpath=following-sibling::*[1]"),
   ).toHaveText("独立评审完成，三项检查全部通过。");
   await expect(
-    acceptance.getByRole("heading", { name: "团队经理已做的工作" }),
+    acceptance.getByRole("heading", { name: "团队主管已做的工作" }),
   ).toHaveCount(0);
   await expect(
     acceptance.getByRole("link", { name: "输出：实施交付报告", exact: true }),
@@ -4713,7 +4713,7 @@ test("经理待接纳产物与真正的人工确认分别展示", async ({ page 
   ).toBeVisible();
   await expect(
     page.getByText(
-      "产物已完成，团队经理可自动接纳；你也可以在此核对并人工接纳。",
+      "产物已完成，团队主管可自动接纳；你也可以在此核对并人工接纳。",
       { exact: true },
     ),
   ).toHaveCount(0);

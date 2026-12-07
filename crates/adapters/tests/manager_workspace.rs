@@ -601,7 +601,7 @@ fn non_manager_agents_cannot_open_project_management_controllers() {
             )
             .unwrap_err();
         assert!(
-            error.message.contains("只有团队经理角色"),
+            error.message.contains("只有团队主管角色"),
             "{method}: {error}"
         );
     }
@@ -616,7 +616,7 @@ fn non_manager_agents_cannot_open_project_management_controllers() {
             },
         )
         .unwrap_err();
-    assert!(error.message.contains("只有团队经理角色"), "{error}");
+    assert!(error.message.contains("只有团队主管角色"), "{error}");
     assert!(
         !e.store
             .snapshot()
@@ -1245,5 +1245,5 @@ fn a_workflow_declared_role_owns_its_controller_but_not_the_manager_workspace() 
             },
         )
         .unwrap_err();
-    assert!(error.message.contains("只有团队经理角色"), "{error}");
+    assert!(error.message.contains("只有团队主管角色"), "{error}");
 }

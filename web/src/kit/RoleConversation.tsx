@@ -1271,7 +1271,7 @@ export function RoleConversation({
               <p className="muted">
                 {displayText(
                   controller
-                    ? "团队经理编排会话：用于统筹和人类交互，不是工作步骤的执行会话。"
+                    ? "团队主管编排会话：用于统筹和人类交互，不是工作步骤的执行会话。"
                     : "独立角色讨论：未绑定流程步骤，因此没有对应的流程执行或步骤上下文。",
                 )}
               </p>

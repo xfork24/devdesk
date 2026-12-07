@@ -573,12 +573,12 @@ try {
           }
           const detail =
             Math.floor(task.n / groups.navigate.length) % 2
-              ? "团队经理"
+              ? "团队主管"
               : "工作流程";
           await page
             .getByRole("tab", { name: detail, exact: true })
             .click({ timeout: 10000, noWaitAfter: true });
-          if (detail === "团队经理")
+          if (detail === "团队主管")
             await page
               .getByRole("button", { name: "刷新管理状态", exact: true })
               .first()

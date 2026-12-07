@@ -364,7 +364,7 @@ impl Engine {
                         if let Some(visibility) = role.visibility {
                             require(
                                 matches!(visibility,DefinitionVisibility::Projects{project_ids} if project_ids.iter().all(|id|id==&controller.project_id)),
-                                "团队经理不能通过 Role 可见性扩展到其他项目",
+                                "团队主管不能通过 Role 可见性扩展到其他项目",
                             )?;
                         }
                     }

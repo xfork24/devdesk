@@ -4,7 +4,7 @@
 
 **一个本地优先的工作台，用 Agent 自主调度构建黑灯工厂。**
 
-软件开发领域插件实现了**软件开发「黑灯工厂」**。团队经理 Agent 可以自主协调需求分析、设计、
+软件开发领域插件实现了**软件开发「黑灯工厂」**。团队主管 Agent 可以自主协调需求分析、设计、
 实现、测试、评审和交付，把需求推进到 PR 合入。DevDesk 核验 checkpoint、测试运行、独立评审和
 合入回执，并在工作流要求人工决定时暂停等待。
 
@@ -142,9 +142,9 @@ Host 重启后，已打开的工作台会重新连接。本地免密模式会续
 | :--- | :--- | :--- |
 | `manual` | 用户从工作台操作 | 依赖、权限、输出与完成规则 |
 | `rust` | 程序按配置推进可执行步骤 | 相同规则——并且不能伪造人工决定 |
-| `agent` | 团队经理 Agent 通过平台工具读取流程状态、派发已就绪的步骤并处理可恢复故障 | 相同规则，另需配置编排 Role、受支持的 Harness 和工具调用授权 |
+| `agent` | 团队主管 Agent 通过平台工具读取流程状态、派发已就绪的步骤并处理可恢复故障 | 相同规则，另需配置编排 Role、受支持的 Harness 和工具调用授权 |
 
-发布包中的 Feature 和 Task 由 Team Manager 编排。团队经理可以发起决策请求，并在配置额度内安排返工。Project Manager 根据绑定到当前候选的证据准备产品验收和发布意见，证据包括各 Task 已接纳的 Red 和 Green 回执。Core 将人工确认绑定到确切的输出版本。 [岗位与 Agent](docs/design/engineering-delivery.md#岗位与-agent)
+发布包中的 Feature 和 Task 由 Team Manager 编排。团队主管可以发起决策请求，并在配置额度内安排返工。Project Manager 根据绑定到当前候选的证据准备产品验收和发布意见，证据包括各 Task 已接纳的 Red 和 Green 回执。Core 将人工确认绑定到确切的输出版本。 [岗位与 Agent](docs/design/engineering-delivery.md#岗位与-agent)
 
 每一阶段都留下下一阶段依赖的证据：
 
@@ -159,7 +159,7 @@ Host 重启后，已打开的工作台会重新连接。本地免密模式会续
 
 Test Design 指导要求 Test Engineer 在提交独立测试前逐条核对失败原因，并修正测试设施错误。Host 将封存的同一组测试分别在旧基线和实现候选上跑 Red 和 Green，执行记录链接到测试报告和原始回执。 [独立测试与项目回归](docs/design/engineering-delivery.md#独立测试与项目回归)
 
-Git 确认交付存在冲突时，Software Architect 阅读冻结的分支版本、差异和项目材料，提出返工范围与重验计划，由团队经理调度。合入前目标分支前进时，Host 优先复用原来已核对归属的 PR，将新回归和审批绑定到更新后的候选。 [冲突恢复](docs/design/engineering-delivery.md#返工与验证范围)
+Git 确认交付存在冲突时，Software Architect 阅读冻结的分支版本、差异和项目材料，提出返工范围与重验计划，由团队主管调度。合入前目标分支前进时，Host 优先复用原来已核对归属的 PR，将新回归和审批绑定到更新后的候选。 [冲突恢复](docs/design/engineering-delivery.md#返工与验证范围)
 
 ### 权限、凭据与沙箱
 
@@ -270,7 +270,7 @@ fi &&
 | `devdesk-core-web-0.6.0.tar.gz` | Web Core、共享 React 布局与 UI SDK、领域包 Schema |
 | `devdesk-domain-sdk-0.6.0.tar.gz` | Schema、CLI、Host 能力快照、处理器引导、Web 类型与构建配置 |
 | `ecommerce-outbound-0.1.12.zip` | 下单、库房操作和物流配送工作流与页面 |
-| `software-development-0.6.39.zip` | 软件开发配置、Node.js 运行时扩展和领域页面 |
+| `software-development-0.6.40.zip` | 软件开发配置、Node.js 运行时扩展和领域页面 |
 
 表中的领域包文件名对应当前源码的构建产物。使用发行版时，导入与 Host 和 Web Core 一起发布的 ZIP。
 

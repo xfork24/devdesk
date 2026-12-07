@@ -415,7 +415,7 @@ export function WorkflowController({
           expected_step_revision: item.step_revision,
           plan_revision_id: item.plan_revision_id,
           control_version: item.control_version,
-          reason: "用户在团队经理待办确认恢复原源分支发布",
+          reason: "用户在团队主管待办确认恢复原源分支发布",
         },
       });
       await Promise.all([(shared?.reload || load)(true), refresh()]);
@@ -438,7 +438,7 @@ export function WorkflowController({
           expected_step_revision: item.step_revision,
           plan_revision_id: item.plan_revision_id,
           control_version: item.control_version,
-          reason: "用户在团队经理待办手动触发重试（不受自动重试额度限制）",
+          reason: "用户在团队主管待办手动触发重试（不受自动重试额度限制）",
         },
       });
       if (result?.dispatch_required && result?.execution?.id) {
@@ -481,7 +481,7 @@ export function WorkflowController({
           expected_step_revision: item.step_revision,
           plan_revision_id: item.plan_revision_id,
           control_version: item.control_version,
-          reason: "用户在团队经理待办手动触发返工（不受自动额度限制）",
+          reason: "用户在团队主管待办手动触发返工（不受自动额度限制）",
         },
       });
       await Promise.all([(shared?.reload || load)(true), refresh()]);
@@ -717,14 +717,14 @@ export function WorkflowController({
   return (
     <section
       aria-label={displayText(
-        workspaceOnly ? "团队经理工作台" : "团队经理协作",
+        workspaceOnly ? "团队主管工作台" : "团队主管协作",
       )}
       className={embedded ? "sd-manager-collaboration" : "panel"}
     >
-      <h3>{displayText(workspaceOnly ? "团队经理工作台" : "团队经理协作")}</h3>
+      <h3>{displayText(workspaceOnly ? "团队主管工作台" : "团队主管协作")}</h3>
       {!workspaceOnly && (
         <p className="muted">
-          在此处理当前流程的待确认事项。主工作流与子流程由同一位团队经理协调，接管或恢复团队经理会影响整个
+          在此处理当前流程的待确认事项。主工作流与子流程由同一位团队主管协调，接管或恢复团队主管会影响整个
           Feature。
         </p>
       )}
@@ -769,12 +769,12 @@ export function WorkflowController({
                 decision.current !== false &&
                 decision.data.status === "pending",
             )
-              ? "产物已完成，团队经理可自动接纳；你也可以在此核对并人工接纳。"
+              ? "产物已完成，团队主管可自动接纳；你也可以在此核对并人工接纳。"
               : waiting.some(
                     (item) => item.recovery?.status === "needs_manager",
                   )
-                ? "团队经理正在根据执行证据安排修复与重试。"
-                : "在此补充步骤信息、确认产物，或回复团队经理讨论处理方案。"}
+                ? "团队主管正在根据执行证据安排修复与重试。"
+                : "在此补充步骤信息、确认产物，或回复团队主管讨论处理方案。"}
           </p>
           <ul aria-label="调度等待条件">
             {waiting.map((item) => {
@@ -811,7 +811,7 @@ export function WorkflowController({
                                 : item.recovery?.status === "in_flight"
                                   ? "正在核对原执行"
                                   : item.recovery?.status === "needs_manager"
-                                    ? "待团队经理恢复"
+                                    ? "待团队主管恢复"
                                     : item.status === "awaiting_acceptance" &&
                                         data?.driver?.data.mode === "agent" &&
                                         !decisions.some(
@@ -858,8 +858,8 @@ export function WorkflowController({
                       {platformMaterial && (
                         <p role="status">
                           {item.recovery?.status === "exhausted"
-                            ? "原会话的补充轮次已用完，请核对团队经理的恢复记录。"
-                            : "团队经理需要定位并转交已封存的原始材料，转交后继续执行。"}
+                            ? "原会话的补充轮次已用完，请核对团队主管的恢复记录。"
+                            : "团队主管需要定位并转交已封存的原始材料，转交后继续执行。"}
                         </p>
                       )}
                       {item.recovery && !platformMaterial && (
@@ -868,7 +868,7 @@ export function WorkflowController({
                             {item.recovery.reason ||
                               (item.recovery.human_required
                                 ? "自动恢复已用完相关步骤的重试额度，请核对失败报告与已尝试的修复；手动重试不受自动额度限制。"
-                                : "团队经理将核对失败原因并安排原步骤重试。")}{" "}
+                                : "团队主管将核对失败原因并安排原步骤重试。")}{" "}
                             本步骤已重试 {item.retry_count}/{item.retry_limit}{" "}
                             次。
                           </p>
@@ -914,8 +914,8 @@ export function WorkflowController({
                         <>
                           <p>
                             {recovery.human_required
-                              ? `团队经理已用完 ${recovery.limit} 次重试额度，等待人工返工。`
-                              : `团队经理重试 ${recovery.attempts}/${recovery.limit}${recovery.pending ? " · 正在处理" : ""}`}
+                              ? `团队主管已用完 ${recovery.limit} 次重试额度，等待人工返工。`
+                              : `团队主管重试 ${recovery.attempts}/${recovery.limit}${recovery.pending ? " · 正在处理" : ""}`}
                           </p>
                           {recovery.error?.message && (
                             <p>
@@ -975,7 +975,7 @@ export function WorkflowController({
                             interaction={{
                               title: `人工接纳：${item.step_name || item.step || "当前产物"}`,
                               background:
-                                "团队经理可自动接纳该结果，也可由你核对后人工接纳。",
+                                "团队主管可自动接纳该结果，也可由你核对后人工接纳。",
                               requested_action:
                                 "核对本轮材料后确认；需要修改时填写意见并退回。",
                               review_summary: item.reason
@@ -1087,7 +1087,7 @@ export function WorkflowController({
             : data
               ? workspaceOnly
                 ? "发送消息后开始讨论"
-                : "团队经理会话尚未建立"
+                : "团队主管会话尚未建立"
               : "",
         )}
       </p>
@@ -1110,7 +1110,7 @@ export function WorkflowController({
               navigateReading(`?${params}`);
             }}
           >
-            与团队经理继续讨论
+            与团队主管继续讨论
           </ActionButton>
         </p>
       )}
@@ -1122,10 +1122,10 @@ export function WorkflowController({
           }}
         >
           <label>
-            {displayText(workspaceOnly ? "给团队经理的指令" : "回复团队经理")}
+            {displayText(workspaceOnly ? "给团队主管的指令" : "回复团队主管")}
             <textarea
               aria-label={displayText(
-                workspaceOnly ? "给团队经理的指令" : "回复团队经理",
+                workspaceOnly ? "给团队主管的指令" : "回复团队主管",
               )}
               value={input}
               onChange={(e) => {
@@ -1163,7 +1163,7 @@ export function WorkflowController({
           }
         >
           {displayText(
-            controller.status === "active" ? "人工接管" : "恢复团队经理",
+            controller.status === "active" ? "人工接管" : "恢复团队主管",
           )}
         </ActionButton>
       )}
@@ -1196,7 +1196,7 @@ export function WorkflowController({
       {!!data?.messages?.length && (
         <ManagerDisclosure className="sd-manager-disclosure sd-manager-log">
           <summary>
-            <strong>团队经理日志</strong>
+            <strong>团队主管日志</strong>
             <span>{displayText(data.messages.length)} 条</span>
           </summary>
           <div className="sd-manager-disclosure-body">

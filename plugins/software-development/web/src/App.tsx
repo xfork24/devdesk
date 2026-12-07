@@ -353,7 +353,7 @@ function routeSignature(params: Readonly<Record<string, string>>) {
 const defaultExecutionTab = "manager";
 type ActivityFilter = "running" | "waiting_confirmation" | "blocked";
 const executionTabs = [
-  ["manager", "团队经理"],
+  ["manager", "团队主管"],
   ["overview", "工作流程"],
   ["documents", "材料"],
   ["records", "执行记录"],

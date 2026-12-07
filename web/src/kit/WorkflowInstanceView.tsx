@@ -832,7 +832,7 @@ export function WorkflowInstanceView({
                             recovery?.status === "exhausted"
                               ? "自动重试额度已用完"
                               : recovery?.status === "needs_manager"
-                                ? "待团队经理恢复"
+                                ? "待团队主管恢复"
                                 : stateLabels[execution.status] ||
                                   execution.status,
                           )}
@@ -1173,14 +1173,14 @@ export function WorkflowInstanceView({
                               {unmet ? (
                                 <p role="status">
                                   {recovery?.status === "exhausted"
-                                    ? "自动返工额度已用完。可点击「从此步骤返工」人工触发或要求团队经理返工，也可填写理由签署当前版本的人工例外（原评审报告会保留）。"
+                                    ? "自动返工额度已用完。可点击「从此步骤返工」人工触发或要求团队主管返工，也可填写理由签署当前版本的人工例外（原评审报告会保留）。"
                                     : "校验未通过，完成条件尚未满足。可以返工，或填写理由后手动批准，原校验报告会保留。"}
                                 </p>
                               ) : null}
                               {!unmet &&
                                 definition.confirmation !== "human" && (
                                   <p className="muted">
-                                    此步骤由团队经理自动接纳，无需人工确认；也可在此手动接纳当前结果。
+                                    此步骤由团队主管自动接纳，无需人工确认；也可在此手动接纳当前结果。
                                   </p>
                                 )}
                               <div className="workflow-step-inline-input">

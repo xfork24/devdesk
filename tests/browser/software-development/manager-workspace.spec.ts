@@ -5,7 +5,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-test("项目管理只保存配置并统一设置团队经理", async ({ page }) => {
+test("项目管理只保存配置并统一设置团队主管", async ({ page }) => {
   await page.goto("/");
   const capabilities = await page.request
     .get("/capabilities")
@@ -34,11 +34,11 @@ test("项目管理只保存配置并统一设置团队经理", async ({ page }) 
   );
   await page.getByRole("button", { name: "项目管理", exact: true }).click();
   await expect(
-    page.getByRole("region", { name: "团队经理工作台" }),
+    page.getByRole("region", { name: "团队主管工作台" }),
   ).toHaveCount(0);
   await expect(page.getByLabel("工作台 Agent 精确修订")).toHaveCount(0);
-  await expect(page.getByLabel("给团队经理的指令")).toHaveCount(0);
-  await expect(page.getByText("发送指令后启动团队经理")).toHaveCount(0);
+  await expect(page.getByLabel("给团队主管的指令")).toHaveCount(0);
+  await expect(page.getByText("发送指令后启动团队主管")).toHaveCount(0);
   await expect(
     page.getByRole("button", { name: "新 Feature", exact: true }),
   ).toHaveCount(0);

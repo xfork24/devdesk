@@ -321,7 +321,7 @@ it in an isolated project. This workflow runs with the Rust driver and needs no 
 | `devdesk-core-web-0.6.0.tar.gz` | The Web Core, the shared React layout and UI SDK, and the domain package schemas. |
 | `devdesk-domain-sdk-0.6.0.tar.gz` | Schemas, CLI, Host capability catalog, handler bootstrap, Web types and build configuration. |
 | `ecommerce-outbound-0.1.12.zip` | Order, warehouse and delivery workflows and workbench pages. |
-| `software-development-0.6.39.zip` | The software-development configuration, the Node.js runtime extension and the domain pages. |
+| `software-development-0.6.40.zip` | The software-development configuration, the Node.js runtime extension and the domain pages. |
 
 The plugin filenames shown here are produced by this checkout. When using a release, import the ZIP
 provided with the Host and Web Core artifacts.

@@ -162,7 +162,7 @@ export function WorkflowControllerDirectory({
       reveal={selectedTurn}
     >
       <ExecutionGroup
-        label="团队经理"
+        label="团队主管"
         count={rows.length}
         countLabel={offset || nextOffset ? "轮 · 当前页" : "轮"}
         className="sd-execution-role"
@@ -222,7 +222,7 @@ export function WorkflowControllerRecord({
   const outcomes = outcomeLabels(row);
   return (
     <article className="reading-body" aria-label="编排控制记录" ref={anchor}>
-      <h3>团队经理 · 编排控制</h3>
+      <h3>团队主管 · 编排控制</h3>
       <section
         aria-label={displayText(`编排轮次 ${turnId}`)}
         className="sd-execution-fact"

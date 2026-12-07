@@ -1,6 +1,6 @@
 # Agent 运行与通信
 
-Agent 通过 Harness 与模型交互，Harness 在 Docker Sandbox 中运行。Host 保持与每个 Harness 的协议连接，并管理任务、工具调用和结果。团队经理与需求分析师之间的协作由 Host 中转。
+Agent 通过 Harness 与模型交互，Harness 在 Docker Sandbox 中运行。Host 保持与每个 Harness 的协议连接，并管理任务、工具调用和结果。团队主管与需求分析师之间的协作由 Host 中转。
 
 ## Harness 与 Sandbox
 
@@ -54,7 +54,7 @@ Docker 适配器通过 `docker start --attach --interactive` 连接容器进程�
 
 适配器把供应商事件转换成统一的 ConversationObservation。core 处理这些观察结果，检查调用身份，再执行授权范围内的工具或保存会话结果。
 
-Codex、DSH、Pi、OpenCode、MiniMax Code 和 ZCode 都声明根工作流编排能力。项目使用 Agent 编排时，Host 按实际绑定的编排 Agent 冻结工具目录。团队经理的 Capability 引用 DevDesk 平台的调度工具，Harness 的工具桥负责传递调用和回执。工作流步骤按会话授权取得平台和领域工具，普通讨论取得获准的上下文工具及已绑定接入。宿主 MCP 桥在派发前绑定当前轮次，提前到达的工具调用可以唤醒宿主调度，回执由 core 审计并持久化。取消或结算会撤销本轮授权。 [接入参考](reference/integrations.md) · [适配器实现](../crates/devdesk-adapters/harness-and-protocols.md)
+Codex、DSH、Pi、OpenCode、MiniMax Code 和 ZCode 都声明根工作流编排能力。项目使用 Agent 编排时，Host 按实际绑定的编排 Agent 冻结工具目录。团队主管的 Capability 引用 DevDesk 平台的调度工具，Harness 的工具桥负责传递调用和回执。工作流步骤按会话授权取得平台和领域工具，普通讨论取得获准的上下文工具及已绑定接入。宿主 MCP 桥在派发前绑定当前轮次，提前到达的工具调用可以唤醒宿主调度，回执由 core 审计并持久化。取消或结算会撤销本轮授权。 [接入参考](reference/integrations.md) · [适配器实现](../crates/devdesk-adapters/harness-and-protocols.md)
 
 ## PRD 怎样成为正式结果
 

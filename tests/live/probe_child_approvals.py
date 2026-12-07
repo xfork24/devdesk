@@ -46,7 +46,7 @@ try:
  draft=c.command('workflow.create',payload={'name':'自定义数字研究','document':document});workflow=c.command('workflow.publish',draft['id'],draft['revision'])
  leaf=workflow
  root_document={'schema_version':6,'scheduling':{'max_concurrency':2,'max_actions_per_tick':8,'lease_seconds':60},'stages':[{'key':'children','name':'两个独立分析子流程'}],'steps':[{'key':key,'name':name,'stage':'children','executor':{'type':'workflow','workflow_ref':leaf['id']}} for key,name in [('left','左侧独立分析与人类验收'),('right','右侧独立分析与人类验收')]]}
- root_draft=c.command('workflow.create',payload={'name':'团队经理自主驱动的两个子流程审批','document':root_document});workflow=c.command('workflow.publish',root_draft['id'],root_draft['revision'])
+ root_draft=c.command('workflow.create',payload={'name':'团队主管自主驱动的两个子流程审批','document':root_document});workflow=c.command('workflow.publish',root_draft['id'],root_draft['revision'])
  p=c.rpc('query.execution_workspace')['active_project'];c.command('project.configuration.update',project,p['revision'],{'workflow_ref':workflow['id'],'role_agent_bindings':{**defaults['role_agent_bindings'],role['id']:agent['id']},'orchestrator_role_ref':defaults['orchestrator_role_ref'],'harness_permission_ref':defaults['harness_permission_ref'],'orchestration':{'mode':'agent'}})
  p=c.rpc('query.execution_workspace')['active_project'];run=c.command('workflow.start',project,p['revision'],{'workflow_ref':workflow['id'],'role_agent_bindings':{**defaults['role_agent_bindings'],role['id']:agent['id']},'orchestrator_role_ref':defaults['orchestrator_role_ref'],'harness_permission_ref':defaults['harness_permission_ref'],'orchestration':{'mode':'agent'}})
  manager=c.rpc('query.orchestration',{'root_instance_id':run['id']})['record']['id']

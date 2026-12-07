@@ -1102,7 +1102,7 @@ fn only_team_manager_roles_can_be_selected_for_project_orchestration() {
         }),
     )
     .unwrap_err();
-    assert!(error.message.contains("只有团队经理角色"), "{error}");
+    assert!(error.message.contains("只有团队主管角色"), "{error}");
     let saved = command(
         &e,
         "project.configuration.update",

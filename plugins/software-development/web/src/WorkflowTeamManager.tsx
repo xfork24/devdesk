@@ -225,14 +225,14 @@ export function WorkflowTeamManager({
       <section
         className={cardClass}
         data-instance-id={current.id}
-        aria-label={displayText(nested ? title : "团队经理")}
+        aria-label={displayText(nested ? title : "团队主管")}
       >
         <div className="panel-heading">
           <h3>{displayText(title)}</h3>
         </div>
         <p role={error ? "alert" : "status"}>
           {displayText(
-            error || (nested ? "正在读取子流程…" : "正在读取团队经理信息…"),
+            error || (nested ? "正在读取子流程…" : "正在读取团队主管信息…"),
           )}
         </p>
         {error && (
@@ -540,7 +540,7 @@ export function WorkflowTeamManager({
         className={cardClass}
         data-instance-id={current.id}
         data-manual-refresh={disclosures.revision}
-        aria-label={displayText(nested ? title : "团队经理")}
+        aria-label={displayText(nested ? title : "团队主管")}
       >
         {content}
       </section>

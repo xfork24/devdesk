@@ -27,7 +27,7 @@ try {
   });
   page.on("pageerror", (error) => errors.push(error.message));
   await page.goto(managerUrl);
-  const manager = page.getByRole("region", { name: "团队经理协作", exact: true });
+  const manager = page.getByRole("region", { name: "团队主管协作", exact: true });
   const card = manager.getByRole("article", { name: interaction.title, exact: true }).first();
   try {
     await expect(card).toBeVisible();
@@ -39,7 +39,7 @@ try {
     await page.screenshot({ path: prefix + "-page-failure.png", fullPage: true });
     throw error;
   }
-  for (const text of ["需要你做什么", "相关材料", "团队经理已做的工作", "初审与验证结果"])
+  for (const text of ["需要你做什么", "相关材料", "团队主管已做的工作", "初审与验证结果"])
     await expect(card).toContainText(text);
   await expect(manager.getByText("调度与经理管理", { exact: true })).toHaveCount(0);
   await expect(manager.getByText("查看确切请求", { exact: true })).toHaveCount(0);

@@ -4,7 +4,7 @@
 
 角色讨论按 Role 选择 Agent，并通过 `query.role_experience` 读取角色经验。
 
-新项目默认采用 Engineering Standard v14。Codex 团队经理负责调度，Pi + GLM 5.3 Flash 项目经理负责产品验收与发布意见。其余默认角色为 ZCode 需求分析师、DSH 架构师、Pi 开发者、OpenCode 评审者和 MCode 测试工程师。保存配置时固定所选 Agent 的精确修订。 [出厂默认绑定](catalog/defaults.json)
+新项目默认采用 Engineering Standard v14。Codex 团队主管负责调度，Pi + GLM 5.3 Flash 项目经理负责产品验收与发布意见。其余默认角色为 ZCode 需求分析师、DSH 架构师、Pi 开发者、OpenCode 评审者和 MCode 测试工程师。保存配置时固定所选 Agent 的精确修订。 [出厂默认绑定](catalog/defaults.json)
 
 Project Manager 和 Team Manager 提供相同的 23 种 Harness 与模型组合。Project Manager 使用对应 Harness 的原生工具，沿用 Engineering Context、Deliverable Validation 和 Product Acceptance Opinion Specification。
 

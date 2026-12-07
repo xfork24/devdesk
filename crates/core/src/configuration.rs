@@ -18,11 +18,11 @@ pub(crate) fn team_manager_role<'a>(
 ) -> Result<&'a ConfigurationRecord> {
     let role = role_record(s, key)?;
     let defaults = current_template_defaults(s)
-        .ok_or_else(|| err("configuration_required", "团队经理角色未配置"))?;
+        .ok_or_else(|| err("configuration_required", "团队主管角色未配置"))?;
     let manager = role_record(s, &text(&defaults, "orchestrator_role_ref")?)?;
     require(
         role.definition_id == manager.definition_id,
-        "只有团队经理角色可以管理项目和编排流程",
+        "只有团队主管角色可以管理项目和编排流程",
     )?;
     Ok(role)
 }

@@ -137,7 +137,7 @@ pub(crate) fn authorize(
         }
         return Err(err(
             "human_input_required",
-            "澄清问题必须由人类回答；团队经理可原样转交本轮收到的用户指令，不能代答或改写",
+            "澄清问题必须由人类回答；团队主管可原样转交本轮收到的用户指令，不能代答或改写",
         ));
     }
     if method == "workflow.change.apply" {

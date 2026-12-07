@@ -112,7 +112,7 @@ test("通用工作流按阶段排列，真实子流程内联展开且折叠可�
   await page.goto(`/?tab=execution&detail=overview&project_id=${project.id}`);
   await expect(
     page.getByRole("tablist", { name: "执行详情" }).getByRole("tab"),
-  ).toHaveText(["团队经理", "工作流程", "材料", "执行记录"]);
+  ).toHaveText(["团队主管", "工作流程", "材料", "执行记录"]);
   const runtime = page.getByRole("region", { name: "当前工作流", exact: true });
   const progress = runtime.getByRole("list", { name: "执行阶段进度" });
   await expect(progress.getByRole("listitem")).toHaveCount(2);
@@ -127,7 +127,7 @@ test("通用工作流按阶段排列，真实子流程内联展开且折叠可�
     page.getByRole("button", { name: /(?:展开|收起)步骤与操作/ }),
   ).toHaveCount(0);
   await expect(runtime.locator(".sd-work-standard")).toHaveCount(0);
-  await expect(page.getByRole("region", { name: "团队经理协作" })).toHaveCount(
+  await expect(page.getByRole("region", { name: "团队主管协作" })).toHaveCount(
     0,
   );
   // 执行阶段默认展开，步骤详情与子流程按需展开。
@@ -166,13 +166,13 @@ test("通用工作流按阶段排列，真实子流程内联展开且折叠可�
     page.getByRole("button", { name: /检查原始材料/ }),
   ).toBeVisible();
   await expect(childRegion.locator(".sd-work-standard")).toHaveCount(0);
-  await page.getByRole("tab", { name: "团队经理", exact: true }).click();
-  const manager = page.getByRole("region", { name: "团队经理", exact: true });
+  await page.getByRole("tab", { name: "团队主管", exact: true }).click();
+  const manager = page.getByRole("region", { name: "团队主管", exact: true });
   await expect(
     manager.locator(".sd-manager-standard > .sd-work-standard"),
   ).toBeVisible();
   await expect(
-    manager.getByRole("region", { name: "团队经理协作" }),
+    manager.getByRole("region", { name: "团队主管协作" }),
   ).toBeVisible();
   await expect(page.locator(".workflow-stage-row")).toHaveCount(0);
   const childManager = page.locator(".sd-manager-child-flow");
@@ -181,7 +181,7 @@ test("通用工作流按阶段排列，真实子流程内联展开且折叠可�
   ).toBeVisible();
   await expect(childManager.locator(":scope > summary")).toHaveCount(0);
   await expect(
-    childManager.getByRole("region", { name: "团队经理协作", exact: true }),
+    childManager.getByRole("region", { name: "团队主管协作", exact: true }),
   ).toBeVisible();
   await page.getByRole("tab", { name: "工作流程", exact: true }).click();
   await expect(
@@ -216,7 +216,7 @@ test("通用工作流按阶段排列，真实子流程内联展开且折叠可�
   });
 });
 
-test("移动端团队经理保留可展开的执行历史", async ({ page }, info) => {
+test("移动端团队主管保留可展开的执行历史", async ({ page }, info) => {
   await setup(page);
   const command = async (method: string, payload: any, target?: string) => {
     const revision = target
@@ -278,11 +278,11 @@ test("移动端团队经理保留可展开的执行历史", async ({ page }, inf
   await page.goto(`/?tab=execution&project_id=${project.id}`);
   const runtime = page.getByRole("region", { name: "当前工作流", exact: true });
   await expect(
-    page.getByRole("tab", { name: "团队经理", exact: true }),
+    page.getByRole("tab", { name: "团队主管", exact: true }),
   ).toHaveAttribute("aria-selected", "true");
-  const manager = page.getByRole("region", { name: "团队经理", exact: true });
+  const manager = page.getByRole("region", { name: "团队主管", exact: true });
   await expect(
-    manager.getByRole("region", { name: "团队经理协作" }),
+    manager.getByRole("region", { name: "团队主管协作" }),
   ).toBeVisible();
   await page.getByRole("tab", { name: "工作流程", exact: true }).click();
   const collect = runtime.getByRole("article", {
@@ -371,11 +371,11 @@ test("移动端团队经理保留可展开的执行历史", async ({ page }, inf
     before.runtime.active_plan_revision_id,
   );
   expect(after.history.length).toBeGreaterThan(before.history.length);
-  await page.getByRole("tab", { name: "团队经理", exact: true }).click();
+  await page.getByRole("tab", { name: "团队主管", exact: true }).click();
   await page.setViewportSize({ width: 390, height: 844 });
   await page.reload();
   await expect(
-    page.getByRole("tab", { name: "团队经理", exact: true }),
+    page.getByRole("tab", { name: "团队主管", exact: true }),
   ).toHaveAttribute("aria-selected", "true");
   const reloaded = await rpc(page, "query.workflow_instance", {
     project_id: project.id,
