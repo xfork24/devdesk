@@ -510,9 +510,10 @@ fn input_and_agent_binding_changes_preserve_the_normative_snapshot() {
         json!({"title":"同一规范下的执行选择"}),
     )
     .unwrap();
-    let root=command(&e,"workflow.start",project["id"].as_str(),json!({"workflow_ref":workflow,"role_agent_bindings":{"software-development.role-analyst:2":"software-development.agent-gpt-6-2-sol-analyst:8"},"inputs":{"data":{"value":"before"}}})).unwrap()["id"].as_str().unwrap().to_owned();
+    let standard = capture(&e, vec![workflow.clone()]);
+    let root=command(&e,"workflow.start",project["id"].as_str(),json!({"standard_ref":standard,"workflow_ref":workflow,"role_agent_bindings":{"software-development.role-analyst:2":"software-development.agent-gpt-6-2-sol-analyst:8"},"inputs":{"data":{"value":"before"}}})).unwrap()["id"].as_str().unwrap().to_owned();
     let initial = row(&e, &root);
-    let standard = initial.data["plan"]["standard_ref"].clone();
+    assert_eq!(initial.data["plan"]["standard_ref"], standard);
     let source_record = row(&e, "software-development.agent-gpt-6-2-sol-analyst:8");
     let mut payload = json!({"name":"同职责的另一执行者","scope":format!("project:{}", project["id"].as_str().unwrap()),"data":source_record.data});
     for (key, value) in &source_record.refs {
@@ -589,11 +590,12 @@ fn project_execution_selections_rebuild_in_their_own_access_context() {
             .unwrap();
         paths.push(path);
         let project = command(&e, "project.create", None, json!({"title":title})).unwrap();
+        let standard = capture(&e, vec![workflow.clone()]);
         let root = command(
             &e,
             "workflow.start",
             project["id"].as_str(),
-            json!({"workflow_ref":workflow}),
+            json!({"standard_ref":standard,"workflow_ref":workflow}),
         )
         .unwrap();
         dispatch(&e, root["id"].as_str().unwrap(), "one");

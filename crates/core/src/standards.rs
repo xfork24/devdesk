@@ -895,13 +895,15 @@ pub fn compare_work_standards(
         let record = state.configuration(&text(selection, "selection_ref")?)?;
         let mut selected = work_selection_state(state, &record.data, &scope)?;
         if let Some(plan) = record.data["plan"].as_object() {
-            let definitions = serde_json::from_value::<BTreeMap<Id, ConfigurationRecord>>(
-                plan.get("definitions").cloned().unwrap_or_default(),
-            )
-            .map_err(|e| err("storage", e.to_string()))?;
-            for source in definitions.into_values() {
-                if selected.configuration(&source.id).is_err() {
-                    selected.governance.push(source);
+            // Reference-only plans resolve their immutable sources from the catalog.
+            if let Some(definitions) = plan.get("definitions") {
+                let definitions: BTreeMap<Id, ConfigurationRecord> =
+                    serde_json::from_value(definitions.clone())
+                        .map_err(|e| err("storage", e.to_string()))?;
+                for source in definitions.into_values() {
+                    if selected.configuration(&source.id).is_err() {
+                        selected.governance.push(source);
+                    }
                 }
             }
             if plan.get("document_override") == Some(&Value::Bool(true)) {

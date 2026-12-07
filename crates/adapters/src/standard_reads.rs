@@ -109,12 +109,14 @@ pub(super) fn snapshot(store: &SqliteStore, usage_ref: Option<&str>) -> Result<E
         require_current_catalog(&transaction, catalog)?;
         transaction.commit().map_err(storage)?;
         drop(conn);
-        // Comparisons use the persisted workflow and plan metadata directly.
-        // History and evidence returned to clients retain their original shapes.
+        // Comparisons resolve reference-only plans from the catalog. Inline
+        // overrides and returned history still need their frozen sources.
         restore_selected(
             &state,
             selected.iter_mut().filter(|record| {
                 usage_ref.is_some()
+                    || (record.r#type == "workflow_plan_revision"
+                        && record.data["plan"]["document_override"] == true)
                     || matches!(
                         record.r#type.as_str(),
                         "workflow_invocation" | "workflow_waiver"
