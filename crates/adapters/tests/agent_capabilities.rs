@@ -413,14 +413,9 @@ fn historical_outputs_are_read_from_the_source_without_starting_its_workflow() {
             Some(&bindings),
         )
         .unwrap();
-    let standard = state
-        .governance
-        .iter()
-        .find(|r| r.r#type == "project_configuration")
-        .unwrap()
-        .data["standard_ref"]
+    let standard = defaults["standard_ref"]
         .as_str()
-        .unwrap();
+        .expect("the packaged workflow fixture has a default Standard");
     plan.standard_ref = Some(standard.into());
     plan.definitions.insert(
         standard.into(),

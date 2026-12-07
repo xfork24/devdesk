@@ -185,13 +185,34 @@ try {
   await execFile("python3", ["-c", `
 from zipfile import ZipFile, ZIP_DEFLATED
 import json, sys
+
+def entity_contract(archive, name):
+    entities = json.loads(archive.read(name))
+    for entity in entities.values():
+        # A release may bind a newer revision of the same workflow.
+        entity["workflows"] = sorted(
+            (reference.rsplit(":", 1)[0], json.dumps(binding, sort_keys=True))
+            for reference, binding in entity.get("workflows", {}).items()
+        )
+    return entities
+
 with ZipFile(sys.argv[1]) as original, ZipFile(sys.argv[3]) as fixture:
-    old_names = set(fixture.namelist())
-    shared = (name for name in original.namelist()
-              if name in old_names and name.startswith("configurations/")
-              and name not in {"configurations/manifest.json", "configurations/defaults.json", "configurations/usage.json"})
-    assert all(original.read(name) == fixture.read(name) for name in shared)
     manifest = json.loads(original.read("manifest.json"))
+    fixture_manifest = json.loads(fixture.read("manifest.json"))
+    entity_path = manifest["entity_types"]
+    fixture_entity_path = fixture_manifest["entity_types"]
+    assert entity_contract(original, entity_path) == entity_contract(fixture, fixture_entity_path), (
+        "Entity schemas or workflow binding contracts changed"
+    )
+    release_metadata = {
+        "configurations/manifest.json", "configurations/defaults.json", "configurations/usage.json",
+        entity_path, fixture_entity_path,
+    }
+    old_names = set(fixture.namelist())
+    changed = sorted(name for name in original.namelist()
+                     if name in old_names and name.startswith("configurations/")
+                     and name not in release_metadata and original.read(name) != fixture.read(name))
+    assert not changed, "Existing source revisions changed: " + ", ".join(changed)
     assert "software-development.delivery.authorize" in manifest["runtime"]["handlers"]
     with ZipFile(sys.argv[4], "w", ZIP_DEFLATED) as baseline:
         for name in fixture.namelist():
@@ -255,7 +276,7 @@ with ZipFile(sys.argv[1]) as original, ZipFile(sys.argv[2], "w", ZIP_DEFLATED) a
     assert.equal(state.active.version, legacyVersion);
     await client.rejected(legacyHost ? candidate : incompatible);
     if (legacyHost) pass.push("Web Core upgrade with previous Host and domain");
-    return client.native("software", repository, head);
+    return client.native("software", repository, head, legacy);
   };
   if (!previousNamespaced) {
     const legacyData = path.join(temp, "legacy-host-data");
@@ -291,7 +312,7 @@ with ZipFile(sys.argv[1]) as original, ZipFile(sys.argv[2], "w", ZIP_DEFLATED) a
     await client.canRender("software-development.engineering-settings", (page) => page.getByRole("heading", { name: "数据与运行" }));
     const samples = await Promise.all(Array.from({ length: 100 }, () => client.active()));
     assert(samples.every((state) => state.active.digest === upgraded.digest));
-    const result = await client.native("software", repository, head);
+    const result = await client.native("software", repository, head, candidate);
     const old = (await client.result("query.domain.installed")).find((row) => row.version === legacyVersion);
     const frozen = await client.activate(old.digest);
     assert.equal(frozen.active.version, legacyVersion);

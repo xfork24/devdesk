@@ -584,7 +584,7 @@ try {
   await page.getByRole("tab", { name: "Standard", exact: true }).click();
   await page
     .getByLabel("查看 Standard", { exact: true })
-    .selectOption("software-development.standard-engineering-delivery:12");
+    .selectOption(active.defaults.standard_ref);
   await page
     .getByText("Engineering Standard", { exact: false })
     .filter({ visible: true })
@@ -592,7 +592,7 @@ try {
     .waitFor();
   await page.getByText(/不可变规范快照/).waitFor();
   await page.getByText(/使用位置 · 当前 Standard.*（0）/).waitFor();
-  const software = await native("software", repository, head);
+  const software = await native("software", repository, head, softwareZip);
   const project = software.run.project_id;
   const scopedProject = { ...scope, project_id: project };
   const database = path.join(

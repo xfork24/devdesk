@@ -7,6 +7,7 @@ import sys
 import time
 import urllib.request
 import uuid
+import zipfile
 
 
 class Client:
@@ -374,14 +375,15 @@ def run(origin, action, args):
         raise AssertionError("project contribution accepted an obsolete generation")
     if action == "software":
         assert active["active"]["id"] == "software-development"
-        path, revision = args
+        path, revision, archive = args
         defaults = active["defaults"]
+        with zipfile.ZipFile(archive) as package:
+            packaged_defaults = json.loads(package.read("configurations/defaults.json"))
+        for key in ("standard_ref", "workflow_ref", "task_workflow_ref"):
+            assert defaults[key] == packaged_defaults[key], (key, defaults[key], packaged_defaults[key])
         assert {defaults["workflow_ref"], defaults["task_workflow_ref"]} <= set(active["agent_workflows"])
-        assert defaults["standard_ref"] == "software-development.standard-engineering-delivery:12"
         feature = defaults["workflow_ref"]
         task = defaults["task_workflow_ref"]
-        assert feature == "software-development.workflow-feature-development:12"
-        assert task == "software-development.workflow-task-development:12"
         assert [row["id"] for row in active["sources"] if row["type"] == "standard"] == [defaults["standard_ref"]]
         for row in active["sources"]:
             if row["id"] in (defaults["workflow_ref"], defaults["task_workflow_ref"]):
