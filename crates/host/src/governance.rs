@@ -914,10 +914,20 @@ mod standard_comparison_tests {
         let mut standards = Vec::new();
         for title in ["Compare A", "Compare B"] {
             let project = create(&w, title);
+            let standard = w
+                .dispatch(
+                    "standard.capture",
+                    json!({"project_id":project,"command_id":id(),"payload":{
+                        "name":"Project contract","scope":format!("project:{project}"),
+                        "root_workflow_refs":[workflow["id"]]
+                    }}),
+                )
+                .unwrap();
             let current = w.global.project(&project).unwrap().unwrap();
-            let configuration=w.dispatch("project.configuration.update",json!({"command_id":id(),"project_id":project,"target":project,"expected_revision":current.revision,"payload":{"workflow_ref":workflow["id"],"role_agent_bindings":{}}})).unwrap();
+            let configuration=w.dispatch("project.configuration.update",json!({"command_id":id(),"project_id":project,"target":project,"expected_revision":current.revision,"payload":{"standard_ref":standard["id"],"workflow_ref":workflow["id"],"role_agent_bindings":{}}})).unwrap();
+            assert_eq!(configuration["data"]["standard_ref"], standard["id"]);
             projects.push(project);
-            standards.push(configuration["data"]["standard_ref"].clone());
+            standards.push(standard["id"].clone());
         }
         read_project(&w, &projects[1]);
         assert_ne!(standards[0], standards[1]);
