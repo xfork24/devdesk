@@ -439,17 +439,23 @@ impl DeliveryClient<'_> {
     ) -> Result<Option<Value>> {
         self.validate_merge_candidate(r)?;
         let pr = self.delivery_pr(&r.request)?;
-        self.receipt(&r.request, &pr)?;
-        if !pr["merged"].as_bool().unwrap_or(false)
-            && self.delivery_target_head(&r.request)? != r.request.expected_target
-        {
-            return Err(err("stale_target", "目标已变化，旧回归和批准失效").technical_not_applied());
-        }
+        let receipt = self.receipt(&r.request, &pr)?;
+        let awaiting_merge_receipt = if receipt.merged {
+            false
+        } else {
+            let target = self.delivery_target_head(&r.request)?;
+            if target != r.request.expected_target && target != tested_merge_revision(r) {
+                return Err(
+                    err("stale_target", "目标已变化，旧回归和批准失效").technical_not_applied()
+                );
+            }
+            target == tested_merge_revision(r)
+        };
         let description = r.merge_revision.as_ref().map_or_else(
             || format!("DevDesk tested tree {}", r.tree),
             |revision| format!("DevDesk tested merge {revision} tree {}", r.tree),
         );
-        if inspect {
+        if inspect || awaiting_merge_receipt {
             let rows = self.delivery_api(
                 "GET",
                 &format!(
@@ -483,7 +489,12 @@ impl DeliveryClient<'_> {
         if receipt.merged {
             return Ok(true);
         }
-        if self.delivery_target_head(&r.request)? != r.request.expected_target {
+        let target = self.delivery_target_head(&r.request)?;
+        if target == tested_merge_revision(r) {
+            // Fast-forward has applied. Wait for GitHub to report the PR as merged.
+            return Ok(false);
+        }
+        if target != r.request.expected_target {
             return Err(
                 err("stale_target", "目标已推进，必须重新合并回归及审核").technical_not_applied()
             );
@@ -504,7 +515,7 @@ impl DeliveryClient<'_> {
         if !receipt.merged {
             let branch = self.delivery_target(&r.request.repository, &r.request.base_branch)?;
             let target = Self::delivery_branch_head(&branch)?;
-            if target == *r.merge_revision.as_ref().unwrap_or(&r.request.candidate) {
+            if target == tested_merge_revision(r) {
                 // The exact CAS may already be committed while GitHub is still
                 // updating the PR's indirect-merge observation. Never write again.
                 return Ok(None);
@@ -525,10 +536,10 @@ impl DeliveryClient<'_> {
             require(row["mergeable"] == true && ["clean","unstable"].contains(&row["mergeable_state"].as_str().unwrap_or("")),"GitHub 现有合并规则尚未满足；等待 required checks、评审或其他仓库门禁")
                 .map_err(|error|error.technical_not_applied().with_context("GitHub PR merge gates",json!({"repository":r.request.repository,"number":receipt.number,"mergeable":row["mergeable"],"mergeable_state":row["mergeable_state"]})))?;
             if branch["protected"] == false {
-                self.advance_unprotected_target(&r.request,r.merge_revision.as_deref().unwrap_or(&r.request.candidate)).map_err(|error| {
+                self.advance_unprotected_target(&r.request,tested_merge_revision(r)).map_err(|error| {
                     if error.code == "remote_gate_blocked"
                         && let Ok(target) = self.delivery_target_head(&r.request)
-                        && target != r.request.expected_target && target != *r.merge_revision.as_ref().unwrap_or(&r.request.candidate)
+                        && target != r.request.expected_target && target != tested_merge_revision(r)
                     {
                         return err("stale_target", "目标分支在原子推进前已变化，需要刷新合并回归及审核")
                             .technical_not_applied().with_context("GitHub target CAS rejection",json!({"original_error":error,"expected_target":r.request.expected_target,"actual_target":target,"candidate":r.request.candidate}));
@@ -601,6 +612,13 @@ impl DeliveryClient<'_> {
         .map_err(|error| error.technical_unknown())?;
         Ok(Some(receipt))
     }
+}
+
+fn tested_merge_revision(request: &ChangeRequestMergeRequest) -> &str {
+    request
+        .merge_revision
+        .as_deref()
+        .unwrap_or(&request.request.candidate)
 }
 
 #[cfg(test)]
@@ -914,22 +932,62 @@ mod tests {
     #[test]
     fn an_already_applied_fast_forward_waits_for_the_pr_receipt_without_writing_again() {
         let request = request();
-        let api = |method: &str, endpoint: &str, _: Option<Value>| match (method, endpoint) {
-            ("GET", endpoint) if endpoint.contains("/git/commits/") => Ok(candidate(&request)),
-            ("GET", "repos/owner/repo/pulls/7") => Ok(pr(&request, false, "clean")),
-            ("GET", "repos/owner/repo/branches/main") => {
-                Ok(json!({"protected":false,"commit":{"sha":request.candidate}}))
+        for merge_revision in [None, Some("c".repeat(40))] {
+            let merge = ChangeRequestMergeRequest {
+                request: request.clone(),
+                tree: "tested-tree".into(),
+                merge_revision,
+            };
+            let tested = tested_merge_revision(&merge);
+            let merged = Cell::new(false);
+            let description = merge.merge_revision.as_ref().map_or_else(
+                || "DevDesk tested tree tested-tree".to_string(),
+                |revision| format!("DevDesk tested merge {revision} tree tested-tree"),
+            );
+            let api = |method: &str, endpoint: &str, _: Option<Value>| match (method, endpoint) {
+                ("GET", endpoint) if endpoint.contains("/git/commits/") => {
+                    if merge.merge_revision.is_some() && endpoint.ends_with(tested) {
+                        Ok(json!({"tree":{"sha":"tested-tree"},"parents":[
+                            {"sha":request.expected_target},{"sha":request.candidate}
+                        ]}))
+                    } else {
+                        Ok(candidate(&request))
+                    }
+                }
+                ("GET", "repos/owner/repo/pulls/7") => {
+                    let mut row = pr(&request, merged.get(), "clean");
+                    if merged.get() {
+                        row["merge_commit_sha"] = json!(tested);
+                    }
+                    Ok(row)
+                }
+                ("GET", "repos/owner/repo/branches/main") => {
+                    Ok(json!({"protected":false,"commit":{"sha":tested}}))
+                }
+                ("GET", endpoint) if endpoint.ends_with("/statuses?per_page=100") => {
+                    Ok(json!([{"state":"success","context":CHECK,"description":description}]))
+                }
+                _ => {
+                    panic!("waiting for the confirmed receipt must not write: {method} {endpoint}")
+                }
+            };
+            let client = DeliveryClient { api: &api };
+            for inspect in [true, false] {
+                assert!(
+                    client
+                        .delivery_report_status(&merge, inspect)
+                        .unwrap()
+                        .is_some()
+                );
+                assert!(!client.delivery_ready(&merge).unwrap());
+                assert!(client.delivery_merge(&merge, inspect).unwrap().is_none());
             }
-            _ => panic!("lost receipt must not write: {method} {endpoint}"),
-        };
-        let client = DeliveryClient { api: &api };
-        let merge = ChangeRequestMergeRequest {
-            request: request.clone(),
-            tree: "tested-tree".into(),
-            merge_revision: None,
-        };
-        for inspect in [true, false] {
-            assert!(client.delivery_merge(&merge, inspect).unwrap().is_none());
+
+            merged.set(true);
+            assert!(client.delivery_ready(&merge).unwrap());
+            let receipt = client.delivery_merge(&merge, false).unwrap().unwrap();
+            assert!(receipt.merged);
+            assert_eq!(receipt.merge_commit.as_deref(), Some(tested));
         }
     }
     #[test]
