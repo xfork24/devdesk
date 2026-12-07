@@ -1,4 +1,4 @@
-// Pure-function domain handlers for ecommerce-outbound.
+// Domain handlers for ecommerce-outbound.
 // Zero dependencies, no filesystem/network I/O; loaded by the kernel worker bootstrap.
 
 const MAX_PACKAGE_WEIGHT_KG = 30;
@@ -636,7 +636,7 @@ export const handlers = {
       throw reject("invalid_sales_order", "交接输入缺少有效的销售订单");
     }
     const handoverDeadline = addHoursIso(salesOrder.promised_ship_by, -2);
-    const handoverAt = addHoursIso(salesOrder.accepted_at, 4);
+    const handoverAt = new Date().toISOString();
     return {
       shipment_no: `SH-${salesOrder.order_number}`,
       sales_order_no: salesOrder.sales_order_no,
@@ -744,7 +744,7 @@ export const handlers = {
     if (!shipment?.shipment_no || !Array.isArray(shipment.packages)) {
       throw reject("invalid_shipment", "发货单数据不完整");
     }
-    const dispatchedAt = addHoursIso(shipment.handover_at, 1);
+    const dispatchedAt = new Date().toISOString();
     return {
       shipment_no: shipment.shipment_no,
       waybill_no: `WB-${carrierPlan.carrier_code}-${shipment.shipment_no}`,

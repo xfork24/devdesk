@@ -15,7 +15,7 @@
 | [库房操作](../../plugins/ecommerce-outbound/catalog/workflows/ecommerce-outbound.workflow-warehouse-operations-v3.json) | 销售订单。分配库存，生成拣货单，登记实拣，装箱并独立质检 | 发货单 `shipment` |
 | [物流配送](../../plugins/ecommerce-outbound/catalog/workflows/ecommerce-outbound.workflow-logistics-delivery-v3.json) | 发货单。选择承运商、制定发运计划、提交在途扫描，按条件处理异常并确认签收 | 签收凭证 `delivery-receipt` |
 
-出库质检直接读取封存的库存分配计划。发运计划使用封存发货单和已核验的承运方案。实际中转节点由后续扫描记录确认。
+出库质检直接读取封存的库存分配计划。生成发货交接单和发运记录时，分别记录各自步骤执行时的系统时间。发运计划使用封存发货单和已核验的承运方案。实际中转节点由后续扫描记录确认。
 
 物流配送的 `scan` 等待承运商的真实扫描轨迹。用包裹面单或承运商后台的真实运单号查询，逐条录入北京时间、地点和状态，备注可选。工作台同时显示承运商和系统生成的发运编号。尚无记录或最新记录仍在揽收、运输或派送时，等承运商更新。生成签收凭证需要最新记录为已签收、已拒收或已破损。
 

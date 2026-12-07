@@ -285,12 +285,18 @@ test("warehouse.allocate, pick, pack, handover, and authorize cover happy & erro
   assert.equal(overweight.ok, false);
   assert.equal(overweight.error.code, "overweight_item");
 
+  const handoverStarted = Date.now();
   const shipment = invoke("ecommerce-outbound.warehouse.handover", {
-    sales_order: so,
+    sales_order: {
+      ...so,
+      accepted_at: new Date(handoverStarted + 60 * 60 * 1000).toISOString(),
+    },
     packing_list: packed.result,
   });
   assert.equal(shipment.ok, true);
   assert.equal(shipment.result.shipment_no, "SH-ORD-1001");
+  const handoverAt = Date.parse(shipment.result.handover_at);
+  assert.ok(handoverAt >= handoverStarted && handoverAt <= Date.now());
   assert.ok(Date.parse(shipment.result.handover_deadline) <= Date.parse(so.promised_ship_by));
 
   const badHandover = invoke("ecommerce-outbound.warehouse.handover", {
@@ -350,13 +356,22 @@ test("logistics.select-carrier, dispatch, track, deliver, and authorize cover ha
   assert.equal(noCarrier.ok, false);
   assert.equal(noCarrier.error.code, "no_eligible_carrier");
 
+  const dispatchStarted = Date.now();
   const dispatched = invoke("ecommerce-outbound.logistics.dispatch", {
-    shipment,
+    shipment: {
+      ...shipment,
+      handover_at: new Date(dispatchStarted + 60 * 60 * 1000).toISOString(),
+    },
     carrier_plan: carrierPlan.result,
   });
   assert.equal(dispatched.ok, true);
+  const dispatchedAt = Date.parse(dispatched.result.dispatched_at);
+  assert.ok(dispatchedAt >= dispatchStarted && dispatchedAt <= Date.now());
   assert.equal(dispatched.result.waybill_no, "WB-SF-SH-ORD-1001");
   assert.equal(dispatched.result.masked_recipient.phone, "138****8000");
+
+  const pickedUpAt = new Date(dispatchedAt + 60 * 60 * 1000).toISOString();
+  const latestScanAt = new Date(dispatchedAt + 20 * 60 * 60 * 1000).toISOString();
 
   const badDispatch = invoke("ecommerce-outbound.logistics.dispatch", { shipment, carrier_plan: {} });
   assert.equal(badDispatch.ok, false);
@@ -366,8 +381,8 @@ test("logistics.select-carrier, dispatch, track, deliver, and authorize cover ha
     dispatch_record: dispatched.result,
     scan_events: {
       events: [
-        { timestamp: "2026-11-29T14:00:00.000Z", location: "杭州集散中心", status: "picked_up" },
-        { timestamp: "2026-11-30T09:00:00.000Z", location: "杭州余杭网点", status: "signed" },
+        { timestamp: pickedUpAt, location: "杭州集散中心", status: "picked_up" },
+        { timestamp: latestScanAt, location: "杭州余杭网点", status: "signed" },
       ],
     },
   });
@@ -378,8 +393,8 @@ test("logistics.select-carrier, dispatch, track, deliver, and authorize cover ha
     dispatch_record: dispatched.result,
     scan_events: {
       events: [
-        { timestamp: "2026-11-30T09:00:00.000Z", location: "网点", status: "signed" },
-        { timestamp: "2026-11-29T14:00:00.000Z", location: "中心", status: "picked_up" },
+        { timestamp: latestScanAt, location: "网点", status: "signed" },
+        { timestamp: pickedUpAt, location: "中心", status: "picked_up" },
       ],
     },
   });
@@ -419,8 +434,8 @@ test("logistics.select-carrier, dispatch, track, deliver, and authorize cover ha
     dispatch_record: dispatched.result,
     scan_events: {
       events: [
-        { timestamp: "2026-11-29T14:00:00.000Z", location: "中心", status: "picked_up" },
-        { timestamp: "2026-11-30T08:00:00.000Z", location: "网点", status: "address_issue", note: "电话无人接听" },
+        { timestamp: pickedUpAt, location: "中心", status: "picked_up" },
+        { timestamp: latestScanAt, location: "网点", status: "address_issue", note: "电话无人接听" },
       ],
     },
   }).result;
