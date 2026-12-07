@@ -12,6 +12,7 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { once } from "node:events";
+import { get } from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { createRequire } from "node:module";
@@ -731,30 +732,40 @@ try {
       project,
     ),
   );
-  const readConfigurationClock = (tab, epoch) =>
-    tab.evaluate(
-      (epoch) =>
-        new Promise((resolve, reject) => {
-          const params = new URLSearchParams({
-            tail: "true",
-            configuration: "true",
-          });
-          if (epoch !== null) params.set("domain_epoch", String(epoch));
-          const stream = new EventSource("/events?" + params);
-          const timer = setTimeout(() => {
-            stream.close();
-            reject(new Error("configuration clock timed out"));
-          }, 8000);
-          stream.onmessage = ({ data }) => {
-            const version = JSON.parse(data).configuration_version;
-            if (!version) return;
-            clearTimeout(timer);
-            stream.close();
-            resolve(version);
-          };
-        }),
-      epoch,
+  const readConfigurationClock = async (tab, epoch) => {
+    const url = new URL("/events?tail=true&configuration=true", base);
+    if (epoch !== null) url.searchParams.set("domain_epoch", String(epoch));
+    // Use the tab's session on a separate connection so this probe can run
+    // while the workbench holds open its own browser event streams.
+    const cookies = await tab.context().cookies(url.href);
+    const request = get(url, {
+      headers: {
+        accept: "text/event-stream",
+        cookie: cookies.map(({ name, value }) => `${name}=${value}`).join("; "),
+      },
+      signal: AbortSignal.timeout(15000),
+    });
+    const [response] = await once(request, "response");
+    assert.equal(
+      response.statusCode,
+      200,
+      `Configuration stream ${epoch ?? "Core"}`,
     );
+    assert.match(response.headers["content-type"], /^text\/event-stream/);
+    let pending = "";
+    for await (const chunk of response.setEncoding("utf8")) {
+      const lines = (pending + chunk).split("\n");
+      pending = lines.pop();
+      for (const line of lines) {
+        if (!line.startsWith("data:")) continue;
+        const version = JSON.parse(line.slice(5)).configuration_version;
+        if (version) return version;
+      }
+    }
+    throw new Error(
+      `Configuration stream ${epoch ?? "Core"} closed before its clock`,
+    );
+  };
   const [coreClock, domainClock] = await Promise.all([
     readConfigurationClock(page, null),
     readConfigurationClock(second, active.epoch),

@@ -1895,6 +1895,14 @@
           "type": "string",
           "pattern": "^\\S+:[1-9][0-9]*$"
         },
+        "role_refs": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^\\S+:[1-9][0-9]*$"
+          },
+          "uniqueItems": true
+        },
         "root_workflow_refs": {
           "type": "array",
           "items": {
@@ -1954,6 +1962,15 @@
         "created_at"
       ],
       "additionalProperties": false,
+      "dependentSchemas": {
+        "role_refs": {
+          "properties": {
+            "type": {
+              "const": "capability"
+            }
+          }
+        }
+      },
       "allOf": [
         {
           "if": {
