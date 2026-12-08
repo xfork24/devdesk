@@ -4,6 +4,7 @@ import {
   ActionButton,
   ActionForm,
   ActionInput,
+  ActionSelect,
   displayText,
   useDomain,
 } from "@devdesk/web-sdk";
@@ -21,6 +22,7 @@ import {
 
 const ordersPerPage = 20;
 const relatedPerPage = 100;
+type DispatchMode = "rust" | "agent";
 
 type EntityPage = {
   records: EntityItem[];
@@ -275,6 +277,8 @@ function OrderList({
   onSearch,
   onToggle,
   onDelete,
+  dispatchMode,
+  onDispatchModeChange,
   actions,
 }: {
   read: ReadEntities;
@@ -284,6 +288,8 @@ function OrderList({
   onSearch: (keyword: string) => void;
   onToggle: (orderId: string | null) => void;
   onDelete: (order: EntityItem) => void;
+  dispatchMode: DispatchMode;
+  onDispatchModeChange: (mode: DispatchMode) => void;
   actions: WorkflowActions;
 }) {
   const [deleting, setDeleting] = useState<EntityItem>();
@@ -328,7 +334,24 @@ function OrderList({
 
   return (
     <section className="eo-card eo-orders-panel" aria-label="订单列表">
-      <h2>订单列表</h2>
+      <div className="eo-card-header">
+        <h2>订单列表</h2>
+        <label className="eo-actions">
+          新流程调度
+          <ActionSelect
+            value={dispatchMode}
+            disabled={actions.busy}
+            onChange={(event) =>
+              onDispatchModeChange(
+                event.target.value === "agent" ? "agent" : "rust",
+              )
+            }
+          >
+            <option value="rust">自动调度</option>
+            <option value="agent">出库流程经理</option>
+          </ActionSelect>
+        </label>
+      </div>
       <ActionForm
         className="eo-order-search"
         aria-label="查询订单"
@@ -486,6 +509,7 @@ export function FulfillmentWorkbenchPage() {
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [dispatchMode, setDispatchMode] = useState<DispatchMode>("rust");
   const {
     order_id: orderId,
     order_search: keyword = "",
@@ -564,7 +588,7 @@ export function FulfillmentWorkbenchPage() {
         expected_revision: entity.revision,
         workflow_ref: workflowRef,
         command_id: crypto.randomUUID(),
-        mode: "rust",
+        mode: dispatchMode,
       });
       open(orderId, entity.id, String(started.execution_id));
       setRefreshVersion((version) => version + 1);
@@ -630,6 +654,8 @@ export function FulfillmentWorkbenchPage() {
             onSearch={(value) => route.replace({ order_search: value || null })}
             onToggle={(id) => route.replace({ order_id: id })}
             onDelete={(order) => void deleteOrder(order)}
+            dispatchMode={dispatchMode}
+            onDispatchModeChange={setDispatchMode}
             actions={{
               busy,
               selectedExecution: executionId,

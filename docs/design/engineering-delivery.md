@@ -14,6 +14,8 @@ Task 的 Tests 步骤将已批准的 PRD、Design Doc、本 Task 的验收条件
 
 在 Feature 工作队列选中条目后，可以通过「删除」永久清理其本地数据。两次确认后，Host 清理归属它的 Task、流程历史、执行会话、材料、产物和本地工作副本。正在执行的工作须先取消，等待执行停止及仓库操作核对完成。项目和其他工作仍使用它的共享材料时，材料会保留。删除范围限于 DevDesk 本地数据，GitHub 上的 PR、分支及主线提交保持原状。
 
+通过「关联前序 Feature」记录演进关系时，新 Feature 的工作树基线和最终交付目标都来自项目主干。由 Feature 工作流创建的 Task 使用创建者的工作树作为上级交付目标。
+
 ## 岗位与 Agent
 
 Engineering Standard v17 区分负责调度的 Team Manager 与承担产品验收的 Project Manager。项目设置为各岗位绑定 Agent，Agent 的 Capability 指定 Harness 和模型。使用 Agent 调度时，根经理的 Harness 必须支持编排。新 Feature 采用 Host 解析并冻结的项目或工作配置。 [Engineering Standard v17](../../plugins/software-development/catalog/standards/builtin-standard-engineering-delivery-v17.json) · [默认绑定](../../plugins/software-development/catalog/defaults.json)

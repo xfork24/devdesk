@@ -180,15 +180,13 @@ fn feature(
     selection: &Selection,
 ) -> Result<Option<(String, String)>> {
     let cuts = feature_projection::cuts(conn)?;
-    if let Selection::Pack(id) = selection {
-        return Ok(cuts.into_iter().find(|(feature, _)| feature == id));
-    }
-    if cuts.len() <= 1 {
-        return Ok(cuts.into_iter().next());
+    if cuts.is_empty() {
+        return Ok(None);
     }
     match selection {
+        Selection::Project if cuts.len() == 1 => Ok(cuts.into_iter().next()),
         Selection::Project => Ok(None),
-        Selection::Pack(_) => unreachable!(),
+        Selection::Pack(id) => Ok(cuts.into_iter().find(|(feature, _)| feature == id)),
         Selection::Owner(id) => {
             let owner: Option<String> = conn.query_row(
                 "SELECT feature_id FROM main.feature_pack_members WHERE kind='owner' AND identity=?1",
@@ -200,6 +198,17 @@ fn feature(
                 .find(|(feature, _)| feature == id || owner.as_ref() == Some(feature)))
         }
         Selection::Record(table, id) => {
+            // The canonical row wins over projected history. Active workflow
+            // calls arrive on every commit and must not rebuild an unrelated
+            // archived Feature's cache against the new project cursor.
+            if conn
+                .prepare_cached(&format!("SELECT 1 FROM main.{table} WHERE id=?1"))
+                .map_err(storage)?
+                .exists([id])
+                .map_err(storage)?
+            {
+                return Ok(None);
+            }
             let mut selected = None;
             for (feature, digest) in cuts {
                 if feature_pack::with_database(root, &feature, &digest, |db| {
@@ -698,6 +707,34 @@ mod tests {
 
         let read_live = ManagedConnection::read_only(&file).unwrap();
         let gate = Mutex::new(());
+        let live_instance = id();
+        let live_owner = id();
+        project
+            .execute(
+                "INSERT INTO governance_records
+                   (id,type,name,scope,definition_id,version,data,content_hash,refs,immutable,revision,created_at)
+                 VALUES(?1,'workflow_instance','active','\"project:project\"',?2,1,?3,'hash','{}',0,1,1)",
+                rusqlite::params![
+                    live_instance,
+                    live_owner,
+                    json!({"owner_id": live_owner, "root_instance_id": live_instance,
+                        "project_id": "project", "status": "running", "steps": []}).to_string(),
+                ],
+            )
+            .unwrap();
+        for (method, args) in [
+            ("query.workflow_instance", json!({"id": live_instance})),
+            ("query.workflow_materials", json!({"owner_id": live_owner})),
+        ] {
+            let _scope = feature_read_scope(root, method, &args);
+            assert!(
+                read(&read_live, root, &gate, |_| Ok(None))
+                    .unwrap()
+                    .is_none(),
+                "an unrelated archive must not delay {method}"
+            );
+        }
+        assert!(!cache_directory(root, &feature).unwrap().exists());
         {
             let _scope = feature_read_scope(root, "query.execution_workspace", &json!({}));
             assert!(

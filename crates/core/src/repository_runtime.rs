@@ -2,6 +2,7 @@
 //! observations survive conflicts with the original admission versions.
 use crate::{
     concurrency::*,
+    domain_entities::workspace_parent,
     governance::{record, update_record},
     platform_facts::{one, restored},
     work_owners::WorkOwnerFacts,
@@ -310,10 +311,7 @@ impl Engine {
             else {
                 continue;
             };
-            let parent_owner = entity["origin"]["owner_id"]
-                .as_str()
-                .filter(|parent| !parent.is_empty() && *parent != owner.project);
-            let (base_head_id, kind) = match parent_owner {
+            let (base_head_id, kind) = match workspace_parent(&entity, &owner.project) {
                 Some(parent) => (parent.to_owned(), WorkspaceSlotKind::Child),
                 None => (
                     format!("main:{}", owner.project),

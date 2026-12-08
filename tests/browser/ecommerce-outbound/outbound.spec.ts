@@ -1391,6 +1391,40 @@ test("物流扫描按字段提交有最终结果的真实轨迹", async ({ page,
   expect(received).toBe(1);
 });
 
+test("履约工作台可发起由出库流程经理调度的订单", async ({ page, kernel }) => {
+  await page.goto("/");
+  await page
+    .locator("main")
+    .getByRole("button", { name: "新建店铺项目", exact: true })
+    .click();
+  await page.getByLabel("店铺项目名称").fill("经理调度验收店铺");
+  await page.getByRole("button", { name: "创建", exact: true }).click();
+  await page.getByRole("heading", { name: "新建订单", exact: true }).click();
+  await page.getByRole("button", { name: "录入订单", exact: true }).click();
+  const mode = page.getByLabel("新流程调度", { exact: true });
+  await expect(mode).toHaveValue("rust");
+  await mode.selectOption("agent");
+  const starting = page.waitForResponse(
+    (response) =>
+      response.url().endsWith("/rpc") &&
+      response.request().postDataJSON()?.method === "domain.workflow.start",
+  );
+  await page.getByRole("button", { name: "发起下单流程", exact: true }).click();
+  const response = await starting;
+  expect(response.request().postDataJSON().params.mode).toBe("agent");
+  const started = await response.json();
+  expect(started.error).toBeUndefined();
+  const { execution_id: workflowId, project_id: projectId } = started.result;
+  const active = await kernel.rpc("query.domain.active");
+  const driver = await kernel.rpc("query.workflow_driver", {
+    domain_epoch: active.result?.epoch,
+    project_id: projectId,
+    id: workflowId,
+  });
+  expect(driver.error).toBeUndefined();
+  expect(driver.result?.driver).toMatchObject({ data: { mode: "agent" } });
+});
+
 test("库存阻塞可修正并在原流程重新校验和审核", async ({ page, kernel }) => {
   await page.goto("/");
   await page

@@ -1,6 +1,7 @@
 //! A platform action's actual, finite authorization facts and original updates.
 use crate::{
     concurrency::*,
+    domain_entities::workspace_parent,
     governance::record,
     material_commands::stable_object_id,
     work_owners::WorkOwnerFacts,
@@ -150,27 +151,7 @@ impl Engine {
                     })
             })
         };
-        let parent_of = |facts: &WorkOwnerFacts| -> Option<String> {
-            entity_of(facts).and_then(|entity| {
-                entity["origin"]["owner_id"]
-                    .as_str()
-                    .filter(|p| !p.is_empty() && *p != request.project_id)
-                    .map(str::to_owned)
-                    .or_else(|| {
-                        entity["relations"].as_object().and_then(|relations| {
-                            relations.values().find_map(|targets| {
-                                let ids = targets.as_array()?;
-                                (ids.len() == 1)
-                                    .then(|| ids[0].as_str())
-                                    .flatten()
-                                    .filter(|p| !p.is_empty() && *p != request.project_id)
-                                    .map(str::to_owned)
-                            })
-                        })
-                    })
-            })
-        };
-        let selected_parent = parent_of(&selected);
+        let selected_entity = entity_of(&selected);
         let within = owner == request.owner_id
             || owner == request.project_id
             || relates_to(&selected, &request.owner_id)
@@ -185,7 +166,10 @@ impl Engine {
                 .ok_or_else(|| err("not_found", "项目缺失"))?,
         )
         .map_err(|e| err("storage", e.to_string()))?;
-        let target_owner = selected_parent.as_deref().unwrap_or(&request.project_id);
+        let target_owner = selected_entity
+            .as_ref()
+            .and_then(|entity| workspace_parent(entity, &request.project_id))
+            .unwrap_or(&request.project_id);
         let source = one(
             self.store.as_ref(),
             "repository_worktree_owner",

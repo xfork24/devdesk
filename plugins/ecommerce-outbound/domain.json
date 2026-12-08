@@ -1,6 +1,6 @@
 {
   "id": "ecommerce-outbound",
-  "version": "0.1.15",
+  "version": "0.1.16",
   "entity_types": "configurations/entity-types/outbound.json",
   "runtime": {
     "entry": "runtime/worker.mjs",

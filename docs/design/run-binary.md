@@ -88,7 +88,7 @@ devdesk-host storage rebuild-workflow-display --data /path/to/data --project <pr
 
 每个已归档 Feature 使用一个 `features/<feature-id>.pack`。包内包含 `feature.sqlite3`、带成员摘要的 `feature.json`、正文和具有明确归属的执行资料。多个包能独立存在。工作台按原 ID 和顺序读取材料、会话和原文件，读缓存可从已核验的包重建。永久删除 Feature 会先退役该包的项目索引，再删除包文件。仍被在线记录使用的旧共享正文会在删除前保留。
 
-进入已归档 Feature 时，Host 在后台预取项目 `cache/<feature-id>/` 的 SQLite 读缓存。执行目录、交付定位、计划步骤和聊天分页使用对应索引，已读取的原文件与正文按 SHA-256 缓存在同一目录。Host 按最后访问时间回收超过七天的缓存。删除缓存后，首次读取可以从项目数据库与 Feature 包重建。
+进入已归档 Feature 时，Host 在后台预取项目 `cache/<feature-id>/` 的 SQLite 读缓存。执行目录、交付定位、计划步骤和聊天分页使用对应索引，已读取的原文件与正文按 SHA-256 缓存在同一目录。当前 Feature 的详情按工作归属和记录身份定位，仅在读取对应的历史记录时使用归档缓存。Host 按最后访问时间回收超过七天的缓存。删除缓存后，首次读取可以从项目数据库与 Feature 包重建。
 
 归档时按 Git 操作身份和工作归属收录 `execution/git-operations` 中的日志，摘要核对后清退原件。Git 工作树仅在执行期间使用。已归档 Feature 的检出目录在工作树干净且同一提交仍能从项目仓库分支恢复时清退。仍在运行、含未提交改动或无法核对分支的检出目录保留。
 
