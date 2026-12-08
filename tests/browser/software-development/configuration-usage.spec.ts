@@ -145,9 +145,15 @@ test("Spec 正文之前展示确切 Delivery 与 Capability，Delivery 展示生
   await expect(page.getByLabel("名称", { exact: true })).toHaveValue(
     "Review Report Specification",
   );
+  const { workflow_ref } = await rpc(page, "query.configuration_defaults");
+  const workflow = await rpc(page, "query.workflow", { id: workflow_ref });
+  const prd = workflow.data.steps.find(
+    (step: Row) => step.key === "requirements",
+  ).outputs.result.delivery_ref;
   await page.goto(
-    "/?tab=workflows&config_tab=delivery_type&config_object=software-development.delivery-prd%3A5",
+    `/?tab=workflows&config_tab=delivery_type&config_object=${encodeURIComponent(prd)}`,
   );
+  await expect(page.getByLabel("名称", { exact: true })).toHaveValue("PRD");
   const featureUsage = usage.locator(":scope > ul > li").filter({
     has: page.getByRole("link", {
       name: "Feature Development",

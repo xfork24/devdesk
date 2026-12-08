@@ -79,12 +79,15 @@ test("模型目录刷新在配置版本更新后仍发出真实重试并保留�
       "/?tab=components&config_tab=model&config_object=builtin-model-gpt-6-2-sol-high%3A1",
     );
     const panel = page.getByRole("region", { name: "Model 管理" });
+    const name = panel.getByLabel("名称", { exact: true });
+    await expect(name).toHaveValue("GPT-6.2 Sol High");
     await expect(
       panel
         .getByRole("alert")
         .filter({ hasText: "controlled catalog failure" }),
     ).toBeVisible();
-    await panel.getByLabel("名称", { exact: true }).fill("刷新期间保留草稿");
+    await name.fill("刷新期间保留草稿");
+    await expect(name).toHaveValue("刷新期间保留草稿");
     const identitiesBeforeRefresh = identities;
     holdRefresh = true;
     await panel
@@ -117,9 +120,7 @@ test("模型目录刷新在配置版本更新后仍发出真实重试并保留�
         .locator('option[value="private-refreshed"]'),
     ).toHaveCount(1);
     expect(catalogs).toBe(2);
-    await expect(panel.getByLabel("名称", { exact: true })).toHaveValue(
-      "刷新期间保留草稿",
-    );
+    await expect(name).toHaveValue("刷新期间保留草稿");
     release();
     await expect(
       panel
