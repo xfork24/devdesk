@@ -131,24 +131,6 @@ impl EntityFilter {
 pub const MAX_ENTITY_ITEMS: usize = 200;
 /// The most entities one page returns.
 pub const MAX_ENTITY_PAGE: usize = 100;
-
-#[cfg(test)]
-mod workspace_parent_tests {
-    use super::*;
-
-    #[test]
-    fn predecessor_does_not_become_a_workspace_parent() {
-        let feature = json!({"relations":{"predecessor":["previous-feature"]}});
-        assert_eq!(workspace_parent(&feature, "project"), None);
-
-        let task = json!({"origin":{"owner_id":"feature"},"relations":{"feature":["feature"]}});
-        assert_eq!(workspace_parent(&task, "project"), Some("feature"));
-
-        let project_output =
-            json!({"origin":{"owner_id":"project"},"relations":{"reference":["other"]}});
-        assert_eq!(workspace_parent(&project_output, "project"), None);
-    }
-}
 /// A handler's entity input stops growing past this size.
 const MAX_ENTITY_INPUT: usize = 512 * 1024;
 /// Entities read from the store at a time while a handler's input is assembled.
@@ -1057,4 +1039,22 @@ fn read_payload(payload: &str, project: &str, revision: u64) -> Result<Value> {
     // Work configuration publication advances the row without rewriting its opaque data.
     entity["revision"] = json!(revision);
     Ok(entity)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn predecessor_does_not_become_a_workspace_parent() {
+        let feature = json!({"relations":{"predecessor":["previous-feature"]}});
+        assert_eq!(workspace_parent(&feature, "project"), None);
+
+        let task = json!({"origin":{"owner_id":"feature"},"relations":{"feature":["feature"]}});
+        assert_eq!(workspace_parent(&task, "project"), Some("feature"));
+
+        let project_output =
+            json!({"origin":{"owner_id":"project"},"relations":{"reference":["other"]}});
+        assert_eq!(workspace_parent(&project_output, "project"), None);
+    }
 }
