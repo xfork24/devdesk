@@ -2,10 +2,13 @@ import { type Request, Row, displayText, ActionButton } from "@devdesk/web-sdk";
 
 import { useEffect, useId, useRef, useState } from "react";
 
-import { loadCatalog } from "@devdesk/web-kit";
-import { RevisionSelect } from "@devdesk/web-kit";
-
-import { StandardDiff } from "@devdesk/web-kit";
+import {
+  loadCatalog,
+  ReadState,
+  RevisionSelect,
+  StandardDiff,
+  useReading,
+} from "@devdesk/web-kit";
 
 type WorkStandardProps = {
   request: Request;
@@ -260,7 +263,26 @@ function WorkStandardEditor({
   ]);
   const snapshot = records.find((r) => r.id === selected);
   const roots: string[] =
-    snapshot?.workflow_refs || snapshot?.root_workflow_refs || [];
+    snapshot?.root_workflow_refs || snapshot?.workflow_refs || [];
+  const indexedEntries = records.filter((row) => roots.includes(row.id));
+  const snapshotEntries = useReading(
+    request,
+    "query.standard",
+    { id: selected, project_id: projectId, view: "summary", limit: 1000 },
+    panels.standard && !!snapshot && indexedEntries.length < roots.length,
+  );
+  const knownEntries = new Set(indexedEntries.map((row) => row.id));
+  const missingEntries = (snapshotEntries.value?.nodes ?? [])
+    .filter(
+      (node: Row) =>
+        roots.includes(node.reference) && !knownEntries.has(node.reference),
+    )
+    .map((node: Row) => ({
+      id: node.reference,
+      type: "workflow",
+      name: node.name,
+      version: Number(node.reference.split(":").at(-1)),
+    }));
   async function run(action: () => Promise<void>) {
     setBusy(true);
     setError("");
@@ -331,21 +353,22 @@ function WorkStandardEditor({
                 setSelected(value);
                 const standard = records.find((r) => r.id === value);
                 setWorkflow(
-                  (standard?.workflow_refs ||
-                    standard?.root_workflow_refs)?.[0] || "",
+                  (standard?.root_workflow_refs ||
+                    standard?.workflow_refs)?.[0] || "",
                 );
                 setPreview(undefined);
               }}
             />
             <RevisionSelect
               label="采用的入口 Workflow"
-              records={records.filter((r) => roots.includes(r.id))}
+              records={[...indexedEntries, ...missingEntries]}
               value={workflow}
               onChange={(value) => {
                 setWorkflow(value);
                 setPreview(undefined);
               }}
             />
+            <ReadState {...snapshotEntries} />
           </fieldset>
         ) : null}
       </section>

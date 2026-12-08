@@ -65,9 +65,17 @@ test("项目中替换共享 Standard 的 Spec 后生成命名项目快照，采�
   await panel.getByRole("button", { name: "预览替换", exact: true }).click();
   const save = panel.getByRole("button", { name: "生成新版本", exact: true });
   await expect(save).toBeEnabled();
+  const capture = page.waitForResponse(
+    (response) =>
+      response.url().endsWith("/rpc") &&
+      response.request().postDataJSON()?.method === "standard.capture",
+  );
   await save.click();
+  const result = await (await capture).json();
+  expect(result.error, JSON.stringify(result.error)).toBeUndefined();
   const selected = panel.getByLabel("查看 Standard", { exact: true });
-  await expect(selected).not.toHaveValue(original.record.id);
+  await expect(selected).toHaveValue(result.result.id);
+  await expect(selected.locator("option:checked")).toHaveText(/项目验收规范/);
   const id = await selected.inputValue();
   const next = await rpc(page, "query.standard", {
     project_id: project.id,
@@ -110,7 +118,11 @@ test("项目中替换共享 Standard 的 Spec 后生成命名项目快照，采�
     view: "selection",
   });
   expect(selection.configuration.data.standard_ref).toBe(id);
-  expect(selection.standard.provenance).toBeNull();
+  expect(selection.standard.provenance).toMatchObject({
+    base_standard_ref: id,
+    overrides: [],
+    snapshot_digest: next.snapshot_digest,
+  });
   await page.goto(`/?tab=projects&project_id=${project.id}`);
   await expect(
     page

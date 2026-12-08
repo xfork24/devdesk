@@ -46,9 +46,11 @@ test("内置 Delivery 全部关联内容标准并可查看确切规范", async (
     (r: any) => r.type === "delivery_type",
   );
   for (const spec of specs.records) {
-    for (const check of spec.data.checks) {
-      expect(check.key).toMatch(/^check-[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/);
-    }
+    const keys = spec.data.checks.map((check: any) => check.key);
+    expect(
+      keys.every((key: string) => /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/.test(key)),
+    ).toBe(true);
+    expect(new Set(keys).size).toBe(keys.length);
   }
   const manifest = JSON.parse(
     readFileSync(
@@ -117,9 +119,13 @@ test("五组导航与默认配置完整，Role 独立编辑且不派生 Agent", 
     page.getByText("默认配置已准备好", { exact: true }),
   ).toBeVisible();
   const defaults = await domainDefaults(page);
-  expect(Object.keys(defaults.role_agent_bindings)).toHaveLength(6);
+  const expectedRoleBindings = Object.keys(defaults.role_agent_bindings);
+  expect(expectedRoleBindings).toHaveLength(7);
+  expect(expectedRoleBindings).toContain(
+    "software-development.role-product-project-manager:1",
+  );
   expect(defaults.capability_ref).toBe(
-    "software-development.capability-developer-gpt-6-2-sol-codex:4",
+    "software-development.capability-developer-gpt-6-2-sol-codex:5",
   );
   const completeTools = await rpc(page, "query.configuration_records", {
     refs: ["codex", "dsh", "mcode", "opencode", "pi", "zcode"].map(
@@ -154,7 +160,7 @@ test("五组导航与默认配置完整，Role 独立编辑且不派生 Agent", 
     expect(expectedNative, row.harness_ref).toBeTruthy();
     expect(row.tools).toContain(expectedNative);
     const [role, harness, model, extra] = row.name.split(" · ");
-    expect(role, row.id).toMatch(/Capability$/);
+    expect(role, row.id).toMatch(/(?:Capability|Product Project Management)$/);
     expect(harness, row.id).toBe(harnessNames[row.harness_ref]);
     expect(model, row.id).toBe(
       defaults.records.find((r: any) => r.id === row.model_ref).name,
@@ -347,21 +353,21 @@ test("各原生工具组显示真实 Capability 和项目 Workflow 引用", asyn
       "dsh",
       "DSH",
       six,
-      "Project Management Capability · DSH · DeepSeek Pro",
+      "Product Project Management · DSH · DeepSeek Pro",
       "Design Architecture and Interfaces",
     ],
     [
       "mcode",
       "MCode",
       minimax,
-      "Project Management Capability · MCode · MiniMax M3",
+      "Product Project Management · MCode · MiniMax M3",
       "Design Independent Behavioral Tests",
     ],
     [
       "opencode",
       "OpenCode",
       six,
-      "Project Management Capability · OpenCode · DeepSeek Flash",
+      "Product Project Management · OpenCode · DeepSeek Flash",
       "Review Feature Changes",
     ],
     [
@@ -375,7 +381,7 @@ test("各原生工具组显示真实 Capability 和项目 Workflow 引用", asyn
       "zcode",
       "ZCode",
       glm,
-      "Project Management Capability · ZCode · GLM 5.3",
+      "Product Project Management · ZCode · GLM 5.3",
       "Draft Product Requirements",
     ],
   ] as const) {
@@ -399,7 +405,7 @@ test("各原生工具组显示真实 Capability 和项目 Workflow 引用", asyn
     const capabilities = users.filter(
       (entry: any) => entry.type === "capability",
     );
-    expect(capabilities).toHaveLength(models.length * 7);
+    expect(capabilities).toHaveLength(models.length * 8);
     const general = capabilities.filter((entry: any) =>
       entry.name.startsWith("General Engineering Capability · "),
     );
@@ -915,7 +921,9 @@ test("阶段 Role 可继承，任务指令与子流程调用是独立配置", as
   );
 });
 
-test("项目默认绑定保存时生成不可变 Standard", async ({ page }) => {
+test("项目默认绑定保存后按所选 Standard 冻结 Feature 执行配置", async ({
+  page,
+}) => {
   await setup(page);
   const p = await rpc(page, "project.create", {
     command_id: crypto.randomUUID(),
@@ -930,7 +938,7 @@ test("项目默认绑定保存时生成不可变 Standard", async ({ page }) => 
     target: p.id,
     expected_revision: workspace.active_project.revision,
     payload: {
-      workflow_ref: defaults.workflow_ref,
+      standard_ref: defaults.standard_ref,
       role_agent_bindings: defaults.role_agent_bindings,
       test_configuration: {
         language: "JavaScript protocol fixture",
@@ -945,7 +953,7 @@ test("项目默认绑定保存时生成不可变 Standard", async ({ page }) => 
     },
   });
   expect(config.data.schema_version).toBe(4);
-  expect(config.data.standard_ref).toMatch(/:1$/);
+  expect(config.data.standard_ref).toBe(defaults.standard_ref);
   workspace = await rpc(page, "query.workspace", { project_id: p.id });
   expect(workspace.configuration_ready).toBe(true);
   const active = await rpc(page, "query.domain.active", {});
@@ -983,6 +991,7 @@ test("项目默认绑定保存时生成不可变 Standard", async ({ page }) => 
     id: run.execution_id,
   });
   expect(full.record.data.schema_version).toBe(6);
+  expect(full.runtime.plan.standard_ref).toBe(defaults.standard_ref);
   expect(full.plan.steps.every((s: any) => s.executor && !s.action)).toBe(true);
   await page.route("**/rpc", async (route) => {
     if (

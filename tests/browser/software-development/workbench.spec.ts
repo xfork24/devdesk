@@ -354,9 +354,9 @@ test("完整 Agent 无需手工登记安装，显示准备及失败原因", asyn
   await page
     .getByRole("button", { name: "开始 / 续用讨论", exact: true })
     .click();
-  await expect(page.getByRole("alert")).toContainText(
-    "authentication_required",
-  );
+  await expect(
+    page.getByRole("alert").filter({ hasText: "authentication_required" }),
+  ).toBeVisible();
   const command = fixture.commands.find((c) => c.method === "session.open");
   expect(command.params.payload.agent).toBe("configured-analyst");
   expect(command.params.payload).not.toHaveProperty("model");

@@ -88,7 +88,7 @@ test("项目管理只保存配置并统一设置团队主管", async ({ page }) 
     "Requirements Analyst",
     "Software Architect",
     "Software Developer",
-    "Team Manager",
+    "Project Manager",
     "Independent Reviewer",
     "Test Engineer",
   ]) {
@@ -120,10 +120,7 @@ test("项目管理只保存配置并统一设置团队主管", async ({ page }) 
   });
   await configuration.getByRole("button", { name: "保存项目配置" }).click();
   await expect(
-    page.getByText(
-      "项目配置已保存，直接使用所选 Standard；已有 Feature 的冻结版本保持不变。",
-      { exact: true },
-    ),
+    page.getByText("项目配置已保存。", { exact: true }),
   ).toBeVisible();
   expect(starts).toEqual([]);
   const result = await page.request

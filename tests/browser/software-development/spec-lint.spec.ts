@@ -58,5 +58,7 @@ test("Spec 草稿自检显示机器结构结论并保留语义判断边界", asy
     .fill("# 结论\n这是具体的结论内容。\n# 依据\n这是实际依据的位置。");
   await panel.getByRole("button", { name: "运行结构自检" }).click();
   await expect(panel.getByRole("status")).toContainText("结构检查通过");
-  await expect(panel.getByRole("status")).toContainText("语义质量仍需明确判断");
+  await expect(
+    panel.getByText("语义质量仍需明确判断。", { exact: true }),
+  ).toBeVisible();
 });

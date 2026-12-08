@@ -266,7 +266,7 @@ test("Spec 引用可定位到默认评审步骤和 GPT 需求分析能力", asyn
   }
 
   await page.goto(
-    "/?tab=workflows&config_tab=spec&config_object=software-development.spec-stage-prd%3A4",
+    "/?tab=workflows&config_tab=spec&config_object=software-development.spec-stage-prd%3A6",
   );
   await expect(
     usage.getByRole("link", {
@@ -521,14 +521,8 @@ test("Skill、HTTP 工具和原生工具显示 Capability 引用，提交后同�
   ).toHaveCount(0);
   await expect(usage).toContainText("当前没有配置引用此修订。");
   await page.goto(
-    "/?tab=actors&config_tab=capability&config_object=software-development.capability-reviewer-gpt-6-2-sol-codex%3A5",
+    "/?tab=components&config_tab=internal&config_object=builtin-tool-spec-lint%3A2",
   );
-  await page
-    .getByRole("link", {
-      name: "查看 Validate Specification · v2",
-      exact: true,
-    })
-    .click();
   const internal = page.getByRole("region", {
     name: "Internal Tools",
     exact: true,
@@ -558,7 +552,7 @@ test("Skill、HTTP 工具和原生工具显示 Capability 引用，提交后同�
   ]) {
     await expect(
       detail.getByLabel("被引用情况").getByRole("link", {
-        name: `Project Management Capability · ${model}`,
+        name: `Team Orchestration Capability · ${model}`,
         exact: true,
       }),
     ).toBeVisible();

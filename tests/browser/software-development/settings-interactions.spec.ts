@@ -83,13 +83,15 @@ test("MiniMax 默认选择、行左侧反馈、自动模型目录与原生工具
     return route.fulfill({ json: { jsonrpc: "2.0", id: call.id, result } });
   });
   await page.getByRole("button", { name: "设置", exact: true }).click();
-  await expect(page.getByLabel("Harness", { exact: true })).toHaveValue("dsh");
+  await expect(page.getByLabel("运行时后端", { exact: true })).toHaveValue(
+    "dsh",
+  );
   await expect(page.getByLabel("模型服务商", { exact: true })).toHaveValue(
     "minimax-cn",
   );
   const defaultHarness = page.getByLabel("默认 Agent Harness", { exact: true });
   await defaultHarness.selectOption("dsh");
-  const feedback = page.getByText("默认 Harness 保存失败： · Fixture failure", {
+  const feedback = page.getByText("默认 Harness 保存失败：Fixture failure", {
     exact: true,
   });
   await expect(feedback).toBeVisible();

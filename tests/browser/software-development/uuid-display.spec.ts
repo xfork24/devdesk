@@ -77,20 +77,21 @@ test("UUID 统一显示八位，同前缀轮次仍使用完整 ID 选择、请�
         json: {
           jsonrpc: "2.0",
           id: call.id,
-          result: call.params.diagnostic_turn_id
-            ? rawValue
-            : {
-                session,
-                turns: [
-                  { id: firstTurn, status: "completed" },
-                  { id: secondTurn, status: "completed" },
-                ],
-                events: call.params.cursor ? [] : events,
-                next_cursor: 2,
-                interactions: [],
-                proposals: [],
-                executions: [],
-              },
+          result:
+            call.params.event_id === "first"
+              ? rawValue
+              : {
+                  session,
+                  turns: [
+                    { id: firstTurn, status: "completed" },
+                    { id: secondTurn, status: "completed" },
+                  ],
+                  events: call.params.cursor ? [] : events,
+                  next_cursor: 2,
+                  interactions: [],
+                  proposals: [],
+                  executions: [],
+                },
         },
       });
     }
@@ -105,8 +106,8 @@ test("UUID 统一显示八位，同前缀轮次仍使用完整 ID 选择、请�
   await expect(role).toBeVisible();
   await expect(role.locator("option")).toHaveText([
     "全部轮次",
-    "abcdef01 · completed",
-    "abcdef01 · completed",
+    "abcdef01 · completed · 时间未记录",
+    "abcdef01 · completed · 时间未记录",
   ]);
   await expect(
     page.getByRole("region", { name: "会话与流程关联" }),
@@ -129,10 +130,9 @@ test("UUID 统一显示八位，同前缀轮次仍使用完整 ID 选择、请�
     /[0-9a-f]{8}-[0-9a-f]{4}-/i,
   );
   const event = log.getByRole("link", { name: "原始事件 ↗", exact: true });
-  await expect(event).toHaveAttribute(
-    "href",
-    new RegExp(`diagnostic_turn_id=${firstTurn}`),
-  );
+  const href = new URL((await event.getAttribute("href"))!, page.url());
+  expect(href.searchParams.get("id")).toBe(sessionId);
+  expect(href.searchParams.get("event_id")).toBe("first");
   const popup = page.waitForEvent("popup");
   await event.click();
   const raw = await popup;

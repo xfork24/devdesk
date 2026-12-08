@@ -75,6 +75,28 @@ async function fixture(
     const call = route.request().postDataJSON();
     let result: any;
     switch (call.method) {
+      case "query.domain.entities":
+        if (call.params.project_id !== project.id) return route.fallback();
+        result = {
+          records: [
+            {
+              id: feature.id,
+              project_id: project.id,
+              type_ref: "software-development.feature:1",
+              revision: feature.revision,
+              data: { title: feature.title },
+              workflow: { active: { id: instance.id, status: "running" } },
+            },
+          ],
+          event_cursor: original.result.event_cursor,
+        };
+        break;
+      case "query.archived_work_cache":
+        result = { state: "ready" };
+        break;
+      case "query.workflow_executions":
+        result = { records: [] };
+        break;
       case "query.execution_workspace":
       case "query.workspace":
         result = {
@@ -506,16 +528,8 @@ test("another root's events do not reread the current Feature context workspace"
       onopen: (() => void) | null = null;
       onmessage: ((event: { data: string }) => void) | null = null;
       onerror = null;
-      timer: ReturnType<typeof setInterval>;
       constructor() {
-        Reflect.set(window, "runtimeEventCount", 0);
-        setTimeout(() => this.onopen?.(), 0);
-        this.timer = setInterval(() => {
-          Reflect.set(
-            window,
-            "runtimeEventCount",
-            Reflect.get(window, "runtimeEventCount") + 1,
-          );
+        Reflect.set(window, "sendForeignWorkflowEvent", () => {
           this.onmessage?.({
             data: JSON.stringify({
               kind: "workflow.runtime",
@@ -525,11 +539,10 @@ test("another root's events do not reread the current Feature context workspace"
               }),
             }),
           });
-        }, 30);
+        });
+        setTimeout(() => this.onopen?.(), 0);
       }
-      close() {
-        clearInterval(this.timer);
-      }
+      close() {}
     }
     Object.defineProperty(window, "EventSource", { value: ForeignEvents });
   });
@@ -547,13 +560,19 @@ test("another root's events do not reread the current Feature context workspace"
   await expect(page.getByLabel("当前 Feature", { exact: true })).toHaveValue(
     "read-feature",
   );
+  await expect(
+    page.getByRole("heading", { name: "读取隔离 Feature" }),
+  ).toBeVisible();
   await page.waitForFunction(
-    () => Reflect.get(window, "runtimeEventCount") >= 10,
+    () => typeof Reflect.get(window, "sendForeignWorkflowEvent") === "function",
   );
   const initial = reads;
-  await page.waitForFunction(
-    () => Reflect.get(window, "runtimeEventCount") >= 30,
-  );
+  await page.evaluate(async () => {
+    for (let index = 0; index < 20; index++) {
+      Reflect.get(window, "sendForeignWorkflowEvent")();
+      await new Promise((resolve) => setTimeout(resolve, 30));
+    }
+  });
   expect(reads).toBe(initial);
 });
 
@@ -653,7 +672,7 @@ test("manager prepares exact materials and review evidence for a human decision"
   await expect(card).toContainText("独立审核 Agent 完成初审");
   await expect(card).toContainText("初审通过");
   await expect(
-    card.getByRole("link", { name: "本轮 PRD", exact: true }),
+    card.getByRole("link", { name: "输入：本轮 PRD", exact: true }),
   ).toHaveAttribute("href", /output_id=frozen-prd/);
   await expect(
     card.getByRole("link", { name: "本轮 PRD · 上下文", exact: true }),
@@ -665,7 +684,7 @@ test("manager prepares exact materials and review evidence for a human decision"
     card.getByRole("link", { name: "查看上下文", exact: true }),
   ).toHaveAttribute("href", /session_id=review-session/);
   await expect(
-    card.getByRole("link", { name: "查看独立初审原件", exact: true }),
+    card.getByRole("link", { name: "输入：独立初审", exact: true }),
   ).toHaveAttribute("href", /output_id=frozen-review/);
   await expect(
     card.getByRole("link", { name: "查看执行记录", exact: true }),
@@ -679,7 +698,7 @@ test("manager prepares exact materials and review evidence for a human decision"
   await expect(manager.getByText(/workflow\.inspect/)).toHaveCount(0);
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(
-    card.getByRole("link", { name: "本轮 PRD", exact: true }),
+    card.getByRole("link", { name: "输入：本轮 PRD", exact: true }),
   ).toBeVisible();
   await card
     .getByLabel("意见或修改要求", { exact: true })
@@ -4052,7 +4071,7 @@ test("parallel supplemental inputs retain separate drafts and original control v
     runtime.getByRole("heading", { name: "输入状态 9" }),
   ).toBeVisible();
   await first.getByRole("button", { name: "提交补充输入" }).click();
-  await expect(runtime.getByRole("alert")).toContainText("revision_conflict");
+  await expect(first.getByRole("alert")).toContainText("revision_conflict");
   await first.getByRole("button", { name: "提交补充输入" }).click();
   await second.getByRole("button", { name: "提交补充输入" }).click();
   await expect.poll(() => submitted.length).toBe(3);

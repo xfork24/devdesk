@@ -1,12 +1,13 @@
 import { displayText } from "../sdk/display-text";
-import {
-  useReadRequest,
-  ignoreCancelledRefresh,
-} from "../sdk/use-read-request";
+import { useReadRequest } from "../sdk/use-read-request";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ActionButton } from "../sdk/ActionFeedback";
 import { useActionFeedback } from "../sdk/action-feedback";
-import { latest, loadCatalogWithStandardHistory } from "./configuration-state";
+import {
+  latest,
+  loadCatalogWithStandardHistory,
+  mergeConfigurationRecords,
+} from "./configuration-state";
 import { MarkdownPreview, RevisionSelect } from "./configuration-ui";
 import { type Request, type Row } from "../sdk/rpc-types";
 
@@ -405,11 +406,6 @@ export function StandardManager({
   const [busy, setBusy] = useState(false);
   const { error, setError, message, setMessage } = useActionFeedback();
 
-  async function load() {
-    setRecords(
-      await loadCatalogWithStandardHistory(request, project?.id, true),
-    );
-  }
   useEffect(() => {
     let active = true;
     void loadCatalogWithStandardHistory(request, project?.id, true)
@@ -581,7 +577,9 @@ export function StandardManager({
             request={request}
             projectId={project?.id}
             onCreated={async (row) => {
-              await load().catch(ignoreCancelledRefresh);
+              setRecords((current) =>
+                mergeConfigurationRecords(current, [row]),
+              );
               setSelected(row.id);
               setMessage("Standard 新版本已生成");
             }}

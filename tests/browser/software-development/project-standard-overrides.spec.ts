@@ -226,29 +226,31 @@ test("Standard 决定入口，项目覆盖保存来源与差异并在重载后�
   await expect(panel.locator(".standard-diff")).toHaveCount(0);
   await save.click();
   await expect(
-    page.getByText(
-      "项目专属规范快照已保存；已有 Feature 的冻结版本保持不变。",
-      { exact: true },
-    ),
+    page.getByText("项目配置和覆盖项已保存。", { exact: true }),
   ).toBeVisible();
   const selected = await rpc(page, "query.project_configuration", {
     project_id: project.id,
+    view: "selection",
   });
-  const effective = await rpc(page, "query.standard", {
-    id: selected.configuration.data.standard_ref,
+  const saved = selected.configuration.data;
+  expect(saved.standard_ref).toBe(defaults.standard_ref);
+  const overrides = [{ source_ref: spec.id, replacement_ref: replacement.id }];
+  expect(saved.standard_provenance.overrides).toEqual(overrides);
+  const effective = await rpc(page, "query.project_standard_preview", {
     project_id: project.id,
-    limit: 1000,
+    standard_ref: saved.standard_ref,
+    harness_permission_ref: saved.harness_permission_ref,
+    standard_overrides: overrides,
   });
-  expect(effective.record.scope).toBe(`project:${project.id}`);
   expect(effective.provenance.base_standard_ref).toBe(defaults.standard_ref);
-  expect(effective.provenance.overrides).toEqual([
-    { source_ref: spec.id, replacement_ref: replacement.id },
-  ]);
-  expect(effective.provenance.diff.equal).toBe(false);
-  expect(effective.nodes.some((n: any) => n.reference === replacement.id)).toBe(
-    true,
+  expect(effective.provenance.snapshot_digest).toBe(
+    saved.standard_provenance.snapshot_digest,
   );
-  expect(effective.nodes.some((n: any) => n.reference === spec.id)).toBe(false);
+  expect(effective.default_workflow_ref).toBe(saved.workflow_ref);
+  expect(effective.provenance.diff.equal).toBe(false);
+  const refs = effective.snapshot.nodes.map((node: any) => node.reference);
+  expect(refs).toContain(replacement.id);
+  expect(refs).not.toContain(spec.id);
   await page.reload();
   await expect(panel.getByLabel("基础 Standard", { exact: true })).toHaveValue(
     defaults.standard_ref,
@@ -273,10 +275,7 @@ test("Standard 决定入口，项目覆盖保存来源与差异并在重载后�
   await expect(save).toBeEnabled();
   await save.click();
   await expect(
-    page.getByText(
-      "项目配置已保存，直接使用所选 Standard；已有 Feature 的冻结版本保持不变。",
-      { exact: true },
-    ),
+    page.getByText("项目配置已保存。", { exact: true }),
   ).toBeVisible();
   const reverted = await rpc(page, "query.project_configuration", {
     project_id: project.id,
