@@ -228,6 +228,11 @@ sys.exit(3)
             if epoch is not None and not method.startswith(('domain.', 'query.domain.', 'runtime.', 'github.')):
                 params.setdefault('domain_epoch', epoch)
             return raw_rpc(method, params)
+        def assert_github_auth_unchanged(previous):
+            current = rpc('github.auth_status')['result']
+            assert current['checked_at_ms'] >= previous['checked_at_ms'], current
+            assert {**previous, 'checked_at_ms': current['checked_at_ms']} == current, current
+
         def open_github(command_id, repository):
             return raw_rpc('domain.project.create', {
                 'epoch': epoch, 'command_id': command_id, 'title': repository,
@@ -450,13 +455,13 @@ sys.exit(3)
             assert (root/'clones').read_text().splitlines() == ['clone','clone']
             rejected = rpc('github.configure_auth', {'expected_revision':status['revision'],'token':'fixture-invalid-token'})
             assert rejected['error']['data']['code'] == 'github_auth_invalid', rejected
-            assert rpc('github.auth_status')['result'] == status
+            assert_github_auth_unchanged(status)
             saved = rpc('github.configure_auth', {'expected_revision':status['revision'],'token':'fixture-valid-token'})
             assert 'fixture-valid-token' not in json.dumps(saved)
             assert saved['result']['source'] == 'devdesk' and saved['result']['login'] == 'fixture-account', saved
             stale = rpc('github.configure_auth', {'expected_revision':status['revision'],'token':'fixture-valid-token'})
             assert stale['error']['data']['code'] == 'revision_conflict', stale
-            assert rpc('github.auth_status')['result'] == saved['result']
+            assert_github_auth_unchanged(saved['result'])
             reply = rpc('repository.reconcile', {'project_id':github_id,'command_id':'resume-after-auth','target':op['id'],'expected_revision':op['revision'],'payload':{}})
             assert 'result' in reply, reply
             deadline = time.monotonic() + 12
