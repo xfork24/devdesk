@@ -1,10 +1,10 @@
 # macOS Host 签名与钥匙串
 
-签名标识为 `dev.devdesk.host` 的 Host 直接用 macOS Security Framework 操作钥匙串。发布包只包含这个可执行文件。服务名和账户名沿用此前的格式，数据库中的凭据引用继续指向原有条目。
+签名标识为 `dev.devdesk.host` 的 `devdesk-host` 可执行文件直接通过 macOS Security Framework 操作钥匙串，发布包不再依赖单独的凭据助手二进制。服务名与账户名保持既有命名规范，数据库中的不透明凭据引用继续指向对应钥匙串条目。
 
-## 源码构建
+## 1. 源码构建与稳定签名身份
 
-首次开发构建可准备并导入本机 DevDesk 签名身份。
+首次在 macOS 本机开发构建前，可准备并导入本地 DevDesk 签名身份：
 
 ```bash
 ./scripts/platform/macos/setup-macos-signing.sh --prepare
@@ -12,26 +12,29 @@
 ./scripts/dev/build.sh
 ```
 
-已有证书可用 `DEVDESK_CODESIGN_IDENTITY` 指定。保持同一个签名身份，macOS 才能按代码签名要求识别后续构建。发布包会核对签名及 Host 标识。开发期间可以用 `scripts/dev/run-host.py` 运行稳定的签名副本。直接运行 `target/release/devdesk-host` 时，重新构建前应结束旧进程。
+- 已有证书时可通过 `DEVDESK_CODESIGN_IDENTITY` 指定；保持同一个签名身份与 `dev.devdesk.host` 标识，macOS 才能按代码签名要求（Designated Requirement）识别后续构建。
+- 开发期建议使用 `scripts/dev/run-host.py` 启动：它会按数据目录在 `~/Library/Application Support/DevDesk/runtime/` 下复用固定的私有运行路径，锁定路径并先验证新副本签名再原子替换，兼容记录了旧应用路径的钥匙串访问控制。
+- 直接使用 `cargo build` 编译后，运行前需执行 `scripts/platform/macos/sign-macos.sh target/debug/devdesk-host` 签回原身份，并可通过 `codesign -d -r- target/debug/devdesk-host` 检查指定签名要求。
+- **自签证书与正式发行的差异**：本机自签开发证书不含 Apple Team ID，macOS 可能按二进制的 CodeDirectory 哈希限制钥匙串访问，因此重编译后可能需要重新授权；源码开发可使用 `scripts/dev/dev.sh` 配合权限为 `600` 的本地 `.env` 提供开发期 GitHub 与模型凭据。正式发行版使用同一 Team 的 Developer ID Application 签名且不含 `.env`，凭据统一经设置页存入钥匙串。
 
-正常重编译时，保留签名证书、`dev.devdesk.host` 标识和同一数据目录。二进制 SHA 可以变化，macOS 可按相同的签名要求识别新构建。开发启动器也会按数据目录在 `~/Library/Application Support/DevDesk/runtime/` 下复用固定的私有运行路径，以便兼容记录了应用路径的旧访问控制。启动器锁定该运行路径，先验证新副本的签名再原子替换。用 `codesign -d -r- target/debug/devdesk-host` 查看指定签名要求。直接使用 `cargo build` 时，运行前用 `scripts/platform/macos/sign-macos.sh target/debug/devdesk-host` 签回原身份。
+## 2. 静默读写与显式授权互斥
 
-本机自签开发证书没有 Apple Team ID。macOS 可按二进制的 CodeDirectory 哈希限制钥匙串条目，即使证书、标识和运行路径保持一致，换成不同构建也可能要求重新授权。源码开发时用 `scripts/dev/dev.sh` 从权限为 `600` 的本地 `.env` 获取 GitHub 和模型凭据。正式发行使用同一 Team 的 Developer ID Application 签名并保留 Host 标识，凭据仍通过发行版设置保存到钥匙串。发行归档不包含 `.env`。
+[credentials_macos.rs](../../../crates/adapters/src/credentials_macos.rs) 通过进程内互斥锁严格隔离两类钥匙串访问：
 
-## 为旧凭据授权
+1. **后台静默读写**：关闭系统交互弹窗，确保调度器和普通 RPC 不会卡死在阻塞弹窗上；若条目尚未授权当前签名 Host，立即返回认证错误。
+2. **显式交互授权**：独占钥匙串锁并触发 macOS 授权弹窗（建议选择「始终允许」以持久化授权，避免「仅允许一次」导致重复弹窗）。
 
-升级后如果钥匙串仍信任旧助手，首次访问该条目时需要用户确认新的签名 Host。模型的 API Key 可在服务商设置中点击钥匙串授权。后台读取遇到未授权条目时返回认证错误。
+### 触发显式授权的两种方式
 
-GitHub 连接提示需要钥匙串授权时，可在设置中点击「授权钥匙串」。授权由正在运行的 Host 发起，返回结果包含授权后的连接检查。要持久授权，请在 macOS 弹窗选择「始终允许」。「仅允许一次」等临时授权需要再次确认。首次切换到固定运行路径、使用新证书或签名标识、钥匙串撤销原条目授权，或从旧凭据助手迁移时，可能需要重新授权。钥匙串锁定时先解锁。更换数据目录会使用不同的凭据条目，需要为该数据集配置凭据。
-
-从发布包直接运行的 Host 也可以在终端授权。源码开发使用 Web 设置，或在同样的命令前加上 `python3 scripts/dev/run-host.py`，使授权对应当前数据目录的固定运行副本。
+- **Web 设置页**：在服务商设置或 GitHub 连接设置中点击「授权钥匙串」，由运行中的 Host 发起授权并返回授权后的连接检查结果。
+- **CLI 命令**（发布包直接运行；源码开发在命令前加 `python3 scripts/dev/run-host.py` 以对齐固定运行路径）：
 
 ```bash
 ./devdesk-host --data "/完整路径/DevDesk 数据" --authorize-credential github
 ```
 
-如需授权其他集成，在同一命令中传入该集成配置保存的 `integration-secret:<UUID>` 引用。命令只读取现有条目以触发系统授权，也适用于设置中显示的模型凭据引用。授权完成后可以重试原来的操作。
+命令同样适用于 `integration-secret:<UUID>` 外部集成凭据引用与设置页显示的模型凭据引用：它只读取现有条目以触发系统授权，完成后即可重试原操作。更换数据目录会使用独立的凭据命名空间，需要为该数据集单独配置。
 
-## 验证
+## 3. 验证入口
 
-适配器的 [credentials_macos.rs](../../../crates/adapters/src/credentials_macos.rs) 检查签名和账户命名空间，并测试后台访问与显式授权互斥。实际钥匙串授权需使用签名后的 Host，在测试数据集上进行。
+[credentials_macos.rs](../../../crates/adapters/src/credentials_macos.rs) 内联测试覆盖代码签名标识核验、账户命名空间边界以及静默访问与显式授权互斥逻辑；真实钥匙串弹窗授权需使用已签名的 `devdesk-host` 在隔离测试数据集上验证。

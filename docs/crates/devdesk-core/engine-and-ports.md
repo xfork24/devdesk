@@ -1,37 +1,61 @@
 # Engine、端口与资源提交
 
-Engine 是应用用例的载体。它持有存储、产物、Harness、Git、Tests 等端口，还可装配工具执行、上下文读取和配置后端。入口见 [lib.rs](../../../crates/core/src/lib.rs) 的 `Engine` 与 `Engine::new`。
+本专题说明 `Engine` 的装配结构、9 个后台调度阶段、全部端口 trait 清单、OCC 并发控制协议、RPC 入口合同以及全局设置与在线停机控制。
 
-## 对象如何装配
+## `Engine` 与 9 个 `SchedulingStage`（[lib.rs](../../../crates/core/src/lib.rs)）
 
-core 在 [ports.rs](../../../crates/core/src/ports.rs) 声明 trait。adapters 创建具体实现，Host 的 [workspace.rs](../../../crates/host/src/workspace.rs) 中 `engine` 函数完成注入：先创建 FileArtifacts 和 NativeTools，再调用 Engine::new，并接入经验读取和配置后端。
+`Engine` 持有所有端口句柄以及按阶段隔离的进程内分页游标（`workflow_intent_cursor`、`provider_tool_cursor`、`provider_poll_cursor`、`conversation_*_cursor`、`context_call_cursor`、`tool_cursor`、`experience_cursor`、`runtime_callback_cursors`）和进程内防重入表 `effect_in_flight`（[in_flight.rs](../../../crates/core/src/in_flight.rs)）。
 
-因此测试可以替换端口，生产则使用真实适配器。测试替身不构成产品运行失败时的回退路径。
+`SchedulingStage` 将后台推进拆为 9 个独立阶段，由 `devdesk-host` 的调度器按项目公平调度：
 
-## 主要端口
+| 阶段 | 职责 |
+|---|---|
+| `Controllers` | 投递经理控制事件与唤醒受托控制会话 |
+| `Tools` | 推进外部集成工具（HTTP/MCP）的派发、轮询与核对 |
+| `Platform` | 推进平台工具步骤的准备、执行、观察、核对与回执回复 |
+| `Repositories` | 推进仓库异步操作与工作副本/远端状态投影 |
+| `Conversations` | 推进会话启动、轮次派发、协议轮询与 worker 回收 |
+| `Workflows` | 读取待处理工作流意图、求值完成规则与接纳输出 |
+| `PlanChanges` | 推进等待停止条件的计划变更提交与恢复 |
+| `Segments` | 推进已授权工作流分段委托（`workflow.segment.dispatch`）动作 |
+| `Drivers` | 驱动确定性 Rust 工作流驱动器 |
 
-| 端口 | 请求与结果 | 用于什么阶段 |
-|---|---|---|
-| EngineeringStore | 有限资源读取、版本化提交、专用查询 | 准备命令和保存结果 |
-| ArtifactStore | 产物准备信息/正文 → 保存、核对、读取 | 交付物保存与查询 |
-| Harness | SessionStart / TurnDispatch → 会话结果和观察消息 | Agent 执行 |
-| Git / Tests / PullRequests | 固定版本的工程请求 → 实际工程结果 | 检查、测试、发布和合入 |
-| ToolExecutor | 工具调用 → 开始、轮询、核对或取消 | HTTP/MCP 等外部工具 |
-| SessionResources | 所选配置 → 安装、权限和凭据引用 | 会话运行准备 |
-| ApplicationEnvironment | 分配 ID 和读取时钟 | 把环境输入与纯领域规则分离 |
+## 完整端口清单（15 个 `ports.rs` trait + 2 个扩展提供者 trait）
 
-端口的方法往往同时包含开始、轮询、核对和清理。外部调用超时后，业务层仍需要知道原操作是否发生，不能只依赖一个同步成功/失败值。
+核心端口声明于 [ports.rs](../../../crates/core/src/ports.rs)，扩展回调提供者声明于 [handler_registry.rs](../../../crates/core/src/handler_registry.rs)：
 
-## 一次状态提交
+| 端口 trait | 定义位置 | 核心职责 | 生产实现位置 |
+|---|---|---|---|
+| `EngineeringStore` | `ports.rs` | 有界资源读取、OCC 原子提交、幂等回执重放与专用查询 | `devdesk-adapters` (`SqliteStore`) |
+| `ArtifactStore` | `ports.rs` | 事务外产物封存写入、SHA-256 校验与按身份读取 | `devdesk-adapters` (`FileArtifacts`) |
+| `Harness` | `ports.rs` | 会话启动/轮询、轮次派发、观察拉取、工具回执、停止证明与清理 | `devdesk-adapters` (`RoutingHarness`) |
+| `Git` | `ports.rs` | 固定修订的仓库检查、工作树快照、候选提交与推进 | `devdesk-engineering-adapters` (`CliGit`) |
+| `Tests` | `ports.rs` | 无凭据隔离测试容器执行、轮询、停止、清理与核对 | `devdesk-engineering-adapters` (`CommandTests`) |
+| `PullRequests` | `ports.rs` | 远端分支/PR 规则观察、带 marker 的 PR 发布与合入核对 | `devdesk-engineering-adapters` (`GitHubPullRequests`) |
+| `ToolExecutor` | `ports.rs` | HTTP/OpenAPI/MCP 外部工具的受管启动、轮询、核对与取消 | `devdesk-adapters` (`NativeTools`) |
+| `AgentContextReader` | `ports.rs` | 无副作用读取项目知识、经验条目与跨步工作流输出 | `devdesk-adapters` (`experience::Reader`) / `host` |
+| `DomainReader` | `ports.rs` | 调用活动领域包只读 handler、扩展 hook、资源集合与实体类型规范 | `devdesk-host` (`domains::ProjectReader`) |
+| `SessionResources` | `ports.rs` | 解析并核验本次会话的 Harness/Sandbox 安装、权限资产与凭据引用 | `devdesk-adapters` (`SessionResourceAdapter`) |
+| `CredentialCandidates` | `ports.rs` | 不可变凭据候选身份的核验与写入（不直接发布权威绑定） | `devdesk-adapters` (`credentials`) |
+| `ConfigurationBackend` | `ports.rs` | 配置目录后端能力检查与底层源校验 | `devdesk-adapters` (`configuration_backend`) |
+| `ProjectInventory` | `ports.rs` | 跨项目列表与目录元信息只读查询（供经理工作台使用） | `devdesk-host` (`workspace`) |
+| `ApplicationEnvironment` | `ports.rs` | 注入 UUID 分配与单调/墙钟时间（[environment.rs](../../../crates/core/src/environment.rs)） | 默认生产环境 / 测试确定性环境 |
+| `QueryObservation` | `ports.rs` | 查询边界的性能/读取观测钩子 | `devdesk-adapters` (`performance`) |
+| `CoreInputProvider` | `handler_registry.rs` | 为领域 handler 声明的 `core_inputs`（如 `engineering.git.head`/`snapshot`）采集只读内核事实 | `devdesk-engineering-adapters` |
+| `WorkspaceViewProvider` | `handler_registry.rs` | 为受管 Harness 会话导出固定修订工作区、准备隔离 rebase 材料及修复搬迁工作树 | `devdesk-engineering-adapters` (`CliGitWorkspaceViewProvider`) |
 
-[concurrency.rs](../../../crates/core/src/concurrency.rs) 定义 StoreNamespace、ResourceKey、ResourceVersion、ReadSet 以及提交相关结构。命令准备时记录用于判断的对象版本，包括“某对象必须不存在”的条件；提交时由存储原子检查。
+## OCC 资源提交（[concurrency.rs](../../../crates/core/src/concurrency.rs)）
 
-例如派发步骤时，不能只校验步骤自身，还要校验用于授权的计划、控制状态和依赖。`ReadSet::merge` 遇到同一资源的不同版本会返回冲突，而不是自动选择更新的一版。
+`concurrency.rs` 定义 `StoreNamespace`、`ResourceKey`、`ResourceVersion`、`ReadSet`、`ResourceChange` 与 `PreparedChangeSet`：
 
-应用代码生成变更与事件，存储适配器执行 SQL。外部 I/O 在事务外发生，结果回来后再使用原操作身份和新的明确提交步骤接纳。
+1. 命令准备阶段通过专用读取方法取得最小必要资源，并将所有参与决策的资源版本（含“目标必须不存在”的缺席版本）记录进 `ReadSet`。
+2. `ReadSet::merge` 若发现同一 `ResourceKey` 在同一次准备中出现不同版本，立即返回冲突，绝不静默覆盖。
+3. 外部 I/O（如写产物文件）在提交前完成；`EngineeringStore::commit_resources` 在 SQLite 短事务内原子校验整个 `ReadSet` 及集合版本令牌，写入变更、事件与 `command_id` 回执。
 
-## 阅读和扩展
+## RPC 合同、全局设置与在线停机
 
-新增能力先判断是否已有端口足够表达。如果需要新端口，定义业务需要的输入输出，不直接暴露 Docker CLI 字符串或数据库连接给 core 调用者。实现端口后在 Host 装配，并为失败和核对路径设置测试。
+- **[rpc_contracts.rs](../../../crates/core/src/rpc_contracts.rs) / [rpc_contracts.json](../../../crates/core/src/rpc_contracts.json)**：单一事实来源的 RPC 入口清单，声明每个方法的访问级别（含 `Retired` 过滤）、作用域与准入前提，同时被 `Capabilities::current()` 发布用于领域包协议协商。
+- **[settings.rs](../../../crates/core/src/settings.rs)**：数据集级全局偏好设置，拥有独立资源版本，不与任何项目版本耦合。
+- **[live_runs.rs](../../../crates/core/src/live_runs.rs)**：`stop_owned_runtime` 与 `stop_owned_external_tools` 在 Host 关机或项目静止切换前，逐一停止并核对当前进程归属的活跃 Harness worker 与外部工具容器。
 
-相关验证：[resource_commits.rs](../../../crates/adapters/tests/resource_commits.rs)、[collection_versions.rs](../../../crates/adapters/tests/collection_versions.rs)、[workflow_resource_concurrency.rs](../../../crates/adapters/tests/workflow_resource_concurrency.rs)。
+相关验证：[resource_commits.rs](../../../crates/adapters/tests/resource_commits.rs)、[collection_versions.rs](../../../crates/adapters/tests/collection_versions.rs)、[settings_concurrency.rs](../../../crates/adapters/tests/settings_concurrency.rs)。

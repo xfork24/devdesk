@@ -1,50 +1,60 @@
 # 权限与凭据
 
-DevDesk 同时管理用户、Agent 和外部进程。权限设计要回答两个问题：谁有资格请求某个动作，以及执行这个动作的进程实际上能访问什么。
+DevDesk 的安全模型围绕两个核心问题构建：**谁有权请求某项操作（应用层授权）**，以及**执行该操作的真实进程实际能接触哪些文件、命令、网络与凭据（运行时强制落地）**。任何模型输出、原生工具日志或外部服务返回值一律视为不可信输入，绝不直接赋予权限或签核业务终态。
 
-## 信任边界
+## 六条信任边界
 
-浏览器经 Host 的认证和来源检查进入应用。Agent 经绑定到会话和 Turn 的工具连接进入应用。模型输出和外部服务返回值都作为输入处理，不能直接授予权限或改变业务终态。
-
-| 边界 | 限制方式 |
+| 信任边界 | 强制校验与隔离措施 |
 |---|---|
-| 浏览器 → Host | 连接认证、Host/Origin 校验、明确项目作用域 |
-| Agent → 平台工具 | 已发布工具、当前能力、会话/轮次身份、操作权限 |
-| Harness 进程 → 文件和命令 | Harness 权限后端和原生工具规则 |
-| 容器 → 宿主及网络 | Sandbox 挂载、网络、资源及平台安全策略 |
-| Host → 系统凭据库 | 平台凭据接口；macOS 使用验证过的固定签名助手 |
-| 自动流程 → 人工决定 | Human 来源校验，Agent 不可代签 |
+| **1. 客户端 → Host** | 会话 Cookie（`HttpOnly`、`SameSite=Strict`）、远程 `DEVDESK_ACCESS_TOKEN`、Host/Origin 校验、显式 `project_id` 与活动 `domain_epoch` |
+| **2. Agent → 平台/领域工具** | 已发布工具清单、Capability 授权、会话与轮次绑定、冻结工具锁（轮次结算/取消即撤销）及操作前置条件 |
+| **3. Harness 进程 → 工作区与命令** | Harness 权限后端与原生工具策略、受保护路径拦截、租约化工作树挂载 |
+| **4. 容器 → 宿主机与网络** | Docker Sandbox 挂载、网络策略、资源配额、无 Docker daemon socket、Linux AppArmor 专用嵌套策略 |
+| **5. Host → 系统凭据库** | 操作系统受控凭据接口（macOS 签名 Host 直连 Keychain；Linux `secret-tool` + Secret Service），严禁在配置中明文存储密钥 |
+| **6. 自动流程 → 人工决定** | 强制 `Human` 决策来源校验，编排 Agent 与规则驱动无法伪造或代签人工确认门禁 |
 
-## 权限配置怎样落地
+## 双层权限模型与 8 个执行后端
 
-Profile 是权限规则的来源，Binding 选择把哪份 Profile 应用到哪个 Harness 或 Sandbox。步骤显式选择可以替换同层默认绑定，实际操作仍需同时满足两层限制。
+权限通过 **Profile（规则集）**与 **Binding（将 Profile 绑定到特定 Harness 或 Sandbox）**声明。步骤级显式绑定可覆盖同层默认绑定，但实际执行必须同时满足 **Harness 层**与 **Sandbox 层**的双重约束。
 
-core 保存本次采用的权限选择，adapters 将其转换成实际执行参数和后端策略。不能实现的规则会阻止启动，不采用“尽量限制”的方式假装成功。
+- **严格落地（Fail-Closed）**：`core` 在执行启动时冻结所选权限，`adapters` 将其编译为具体后端策略与启动参数。任何无法由当前后端实际落实的规则都会直接阻止启动，绝不采用“降级告警但继续运行”的假隔离。
+- **权限变更隔离**：修改数据库中的 Profile 或 Binding 不会“就地改变”仍在运行的容器；新权限必须通过后继会话或受控切换流程落实到新进程。
 
-受管 Harness 使用私有配置和冻结策略。受保护的工作区路径按实际 Harness 与项目的扩展组登记，例如 Git 扩展的 `.git`。使用宿主 MCP 的驱动还要通过轮次认证及冻结工具锁，Host 在结算或取消时撤销该轮权限。 [Harness 协议](../crates/devdesk-adapters/harness-and-protocols.md) · [扩展契约](kernel-sdk.md#6-扩展组)
+内置权限资产位于 [`permissions/backends/`](../../permissions/backends/manifest.json)，当前注册 **8 个执行后端**：
 
-Docker 隔离不等于默认只读或默认禁网；实际权限由所选 Profile 决定。模型请求通常需要网络，测试容器也有自己独立的授权范围。Agent 不持有 Docker daemon socket。
+| 层级 | 后端标识 | 目标运行时 |
+|---|---|---|
+| **Sandbox 层（2 个）** | `docker-default-v1`、`docker-nested-v1` | 标准 Docker 容器隔离与受限嵌套权限（Linux 下配合内置 AppArmor 策略） |
+| **Harness 层（6 个）** | `codex-native-v1`、`dsh-native-v1`、`pi-extension-v1`、`opencode-plugin-v1`、`mcode-hooks-v1`、`zcode-hooks-v1` | 对应 6 种受管 Harness 的原生权限机制、私有扩展或钩子拦截 |
 
-当前默认全权限配置把整个 Harness 容器作为信任范围，同容器的工具可能访问该运行的模型凭据和状态。宿主凭据库、其他项目及未挂载目录仍在容器外。应用层权限选择不会授予 Keychain 或 Secret Service 的系统访问权。
+### 受保护路径与全权限容器信任范围
 
-权限变更要落实到后继运行或经过明确切换流程。数据库中显示新 Profile，不足以证明旧进程已经受到新限制。
+- **受保护工作区路径**：Host 按实际 Harness 与项目启用的扩展组登记受保护路径（例如启用 `engineering.git/1` 时的 `.git` 目录），防止步骤 Agent 越权篡改版本库元数据。
+- **全权限配置信任范围说明**：Docker 隔离并不等同于默认只读或默认禁网（模型推理通常需要外网访问）。在使用默认全权限（full-access）配置时，**整个 Harness 容器构成同一信任边界**——容器内的工具进程可能读取到该次运行的模型凭据与会话状态目录。宿主系统凭据库、未挂载目录以及其他项目数据始终位于容器之外，应用层权限选择绝不会授予容器访问宿主 Keychain 或 Secret Service 的能力。
 
-## 凭据如何保存和使用
+详细权限资产与后端编译规则见[权限与后端手册](../kernel/permissions-and-backends.md)与 [`permissions/README.md`](../../permissions/README.md)。
 
-API key 和工具 token 存入系统凭据库，配置中只保存不透明引用。模型凭据按数据集、Harness 和服务商隔离，绑定名为 `credentials.{harness}.{provider}`。Host 为授权的运行读取相应凭据，并按驱动要求注入受控的运行环境。
+## 凭据管理与跨平台存储
 
-macOS 由证书签名的 `devdesk-host` 直接访问钥匙串。Host 验证自身签名并检查凭据的服务名和账户范围。后台读写关闭弹窗，显式授权期间暂停其他钥匙串调用。
+API Key 与访问令牌保存在系统凭据库中，数据库配置只记录不透明凭据引用（模型凭据按数据集、Harness 与服务商隔离为 `credentials.{harness}.{provider}`）。更新密钥会产生全新引用；既有运行与技术重试严格绑定原引用，若原凭据不可读则显式失败，绝不静默切换为最新密钥。
 
-源码开发签名、运行副本和旧版授权见[Host 签名与钥匙串](../crates/devdesk-adapters/signing-and-keychain.md)。
+| 平台 / 认证类型 | 存储与访问机制 |
+|---|---|
+| **macOS** | 由证书签名的 **`devdesk-host` 直接访问 macOS Keychain**（无独立助手二进制）。Host 校验自身代码签名并限定服务名与账户范围；后台读写禁用交互弹窗，显式授权期间互斥暂停其他钥匙串调用。详见[Host 签名与钥匙串](../crates/devdesk-adapters/signing-and-keychain.md) |
+| **Linux** | 通过 `secret-tool` 访问已解锁的 **Secret Service / D-Bus** 会话（如 `libsecret-tools` 与 GNOME Keyring），绝不降级为明文 API key 文件 |
+| **Codex OAuth** | 使用数据集私有的受控认证文件，与系统凭据库中的 API key 隔离 |
+| **开发态 `.env`（仅调试构建）** | 发行构建不含 `.env` 加载能力。仅开发态（如 `scripts/dev/dev.sh` 或调试构建通过 `DEVDESK_ENV_FILE`）读取权限为 `600` 的 `.env`：GitHub 识别 `GH_TOKEN`、`GITHUB_TOKEN`、`GITHUB_ACCESS_TOKEN`；模型密钥支持各 Harness 声明的键名及共用键 `MINIMAX_API_KEY`、`DEEPSEEK_API_KEY`、`GLM_API_KEY`（连字符可替代下划线） |
 
-Linux 使用 Secret Service，要求可用且解锁的 D-Bus 会话。Codex OAuth 使用单独的数据集私有认证文件。不同认证方式的存储边界不能混为一谈。
+## 外部工具出站安全与 OAuth
 
-更新密钥产生新引用，既有运行仍绑定原引用。如果原凭据不可读，运行应报告失败；不能用新密钥替换原执行而不留下身份变化。
+- **OAuth 2.0 授权流**：外部接入支持公共客户端 **Authorization Code + PKCE S256** 授权（回调路径 `GET /oauth/integrations/callback`）、令牌刷新与撤销。账户或 scope 变化必须重新授权，绝不盲目重放可能已消费的授权码。
+- **HTTP / MCP 出站控制**：外部工具在独立受管 Docker Worker 中执行，受项目绑定策略约束。Host 校验目标 URL、DNS 解析后的私网地址拦截与 HTTP 重定向限制（访问本机/内网服务必须显式放行）。认证头由绑定在受控边界注入，禁止模型通过调用参数覆盖认证头或扩大访问范围。发现某个外部工具目录不等于自动授权给所有项目使用。
 
-## 远程连接与外部工具
+## 远程监听与接入认证
 
-非 loopback 监听要求配置连接密钥；反向代理的公开地址需与 Host/Origin 校验匹配。连接密钥不进入 URL。详细启动参数见[运行指南](run-binary.md)。
+Host 默认仅监听 loopback（`127.0.0.1`）。向非 loopback 地址暴露服务时实施强制安全门槛：
 
-HTTP/MCP 工具还要检查目标地址、认证注入、重定向和项目绑定。发现一个工具并不等于任何项目都获准调用它。外部写入失败时也不能假定远端回滚，未知效果需要核对。
+- **连接密钥（`DEVDESK_ACCESS_TOKEN`）**：远程监听前必须设置环境变量 `DEVDESK_ACCESS_TOKEN`，要求 **32–512 个非空白 ASCII 字符**（graphic ASCII）。客户端通过 `POST /session` 提交密钥换取 `HttpOnly`、`SameSite=Strict` 会话 Cookie，密钥绝不出现在 URL 或查询参数中。
+- **公开地址（`--public-url`）**：经反向代理提供 HTTPS 时必须配置 `--public-url`（如 `https://desk.example`）并转发匹配的 `Host` / `Origin`；监听通配地址 `0.0.0.0` 或 `::` 时强制要求指定 `--public-url`。明文 HTTP 仅限可信内网或加密隧道。
 
-实现与测试见[凭据和权限后端](../crates/devdesk-adapters/credentials-and-permissions.md)和[权限资产](../../permissions/README.md)。
+实现细节：[凭据与权限适配器](../crates/devdesk-adapters/credentials-and-permissions.md) · [Host HTTP 与安全](../crates/devdesk-host/http-and-security.md)。

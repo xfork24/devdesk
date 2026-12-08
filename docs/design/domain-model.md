@@ -1,55 +1,80 @@
-# 核心概念
+# 领域中立数据模型
 
-理解 DevDesk 时，先区分三件事：准备做的工作、一次实际执行，以及执行产生的结果。同一个任务可以有多次执行，旧结果不会因为返工而消失。
+DevDesk 内核不内置软件开发或任何特定行业的业务实体。理解系统模型时，核心是区分四组对象：**归属与业务实体**、**工作流定义与执行实例**、**Agent 与会话运行实体**，以及**交付、产物与材料**。同一业务工作项可以经历多次执行与返工，历史执行与旧产物永远保留，不会被新尝试覆写。
 
-## 工作与执行
-
-| 概念 | 含义 | 示例 |
-|---|---|---|
-| Project | 仓库和工程活动的归属范围 | 一个接入的 GitHub 项目 |
-| Feature | 面向完整需求的工作项 | 增加导出报表能力 |
-| Task | Feature 下可分工的实现工作项 | 实现导出接口 |
-| WorkflowDefinition | 可复用的步骤和依赖定义 | 需求 → 设计 → 实现 → 交付 |
-| WorkflowInstance | 为一个工作项启动的具体流程 | 这次报表需求的执行流程 |
-| StepDefinition | 流程中的任务、输入输出和执行方式 | 需求分析步骤 |
-| StepExecution | 某一步的一次执行记录 | 分析师第一次生成 PRD |
+## 核心实体关系
 
 ```mermaid
 flowchart TD
-    P[Project] --> F[Feature]
-    F --> T[Task]
-    F --> W[WorkflowInstance]
-    T --> W
-    D[WorkflowDefinition] -->|启动时采用| W
-    W --> E[StepExecution]
-    E --> O[输出与来源记录]
-    E --> S[Session 与 Turn]
+    P["Project (项目)"] --> DE["DomainEntity (领域实体)"]
+    DE <-->|"Typed Relation"| DE
+    P --> WI["WorkflowInstance (工作流实例)"]
+    DE -->|"归属 WorkOwner"| WI
+    WD["WorkflowDefinition (不可变配置修订)"] -.->|"启动时冻结采用"| WI
+    WI --> SE["StepExecution (步骤执行)"]
+    SD["StepDefinition"] -.->|"定义端口与执行器"| SE
+    SE --> WO["WorkflowOutput & Artifact"]
+    SE --> S["Session (会话)"]
+    AI["AgentInstance"] --> S
+    S --> T["Turn (交互轮次)"]
+    P --> M["Material (输入材料)"]
+    G["Global Scope"] -.->|"MaterialOwner::Global"| M
 ```
 
-内核用项目或领域对象表示工作归属。Feature 和 Task 是软件开发包声明的 `software-development.feature:1` 与 `software-development.task:1`，通过包声明的 `feature` 关系关联。其他领域可定义自己的对象、关系和工作流。见[对象与项目契约](kernel-sdk.md#9-对象与项目)。
+## 1. 项目、领域实体与关系
 
-图中的两条工作项连线表示 WorkflowInstance 可以归属 Feature 或 Task，不表示一个实例同时归属两者。步骤也可能由平台工具或子工作流执行，并不都需要 Agent 会话。
+| 概念 | 内核职责 | 说明 |
+|---|---|---|
+| **Project** | 工作空间、隔离存储与并发额度的归属边界 | 每个项目拥有独立的 SQLite 工程库、产物存储与可选的不透明 `connection` 载荷 |
+| **DomainEntity** | 领域包声明的业务工作对象（UUID 标识） | 内核按包声明的 JSON Schema 校验其 `data`（单条上限 16 KiB），并维护修订号与工作流关联 |
+| **Relation** | 领域实体间的有向强类型关系 | 关系类型与基数由领域包 `entity_types` 声明，删除实体前内核核对传入关系与工作流归属 |
+| **MaterialOwner** | 材料的归属作用域 | 内核枚举严格限定为两类：`MaterialOwner::Global`（全局讨论与跨项目材料）与 `MaterialOwner::Project { id }`（项目内材料） |
 
-## Agent、Session 和 Turn
+> **关键边界**：`Feature` 与 `Task` **不是**内核内置类型，而是 `software-development` 领域包通过 `entity_types` 声明的 `software-development.feature:1` 与 `software-development.task:1`，并通过 `feature` 关系关联。电商出库包则在同一内核上声明订单、销售单、发货单与签收凭证等对象。详见[内核 SDK 契约](../sdk/kernel-sdk.md)。
 
-Agent 定义一个角色与能力的组合。Role 说明职责，Capability 指定模型、Harness、工具和技能。Agent 的名字不会触发隐藏的执行逻辑。
+## 2. 工作流定义与执行实例
 
-Session 保存一次持续会话所需的身份和运行绑定。Turn 是会话内的一轮输入与响应。工作流派发 Agent 步骤时，会为该次执行建立关联；讨论也使用会话机制，但普通讨论没有工作流步骤的完成权限。
+| 概念 | 性质 | 含义 |
+|---|---|---|
+| **WorkflowDefinition** | 不可变配置源 | 声明步骤 DAG、输入输出端口、`orchestrator_role_ref`、预算、`operation_evidence` 门禁、`rework_policies`、`review_policies` 与 `CompletionRule` |
+| **WorkflowInstance** | 运行时实例 | 为某个 Project 或 DomainEntity 启动的一次具体流程。启动时冻结选定的配置闭包与计划修订（`plan_revision_id`），支持嵌套子工作流（最大深度 8，单实例最多 1000 步） |
+| **StepDefinition** | 计划中的步骤规格 | 声明执行器类型（`agent` / `tool` / `workflow` / `control`）、输入绑定、输出端口、访问权限、预算与人工确认策略 |
+| **StepExecution** | 某一步的单次尝试 | 记录本次执行的序号、输入摘要、关联会话或外部操作、状态变迁、产出与核对回执。重试或返工会创建新的 `StepExecution`，保留旧记录 |
 
-AgentInstance 表示实际使用的 Agent 实例。它与可复用的 Agent 配置不同，运行记录需要能够追溯到具体实例和所用修订。
+一个 `WorkflowInstance` 归属于单个 `WorkOwner`（项目或某条领域实体）。子工作流（例如通过 `foreach` 扇出）拥有独立的子 `WorkflowInstance`，但由根流程统一协调其生命周期与异常恢复。
 
-## 输入、输出与产物
+## 3. Agent、Role、Capability、Session 与 Turn
 
-步骤通过命名端口表达数据关系。需求分析可以声明一个 `result` 输出，设计步骤再引用 `requirements.result`。这样数据依赖来自配置，不依赖 Agent 从聊天历史中猜测哪份文档是当前版本。
+配置层面将“职责”“技术能力”与“运行时实例”彻底拆分：
 
-Delivery 规定输出的结构和来源要求，Spec 说明内容应满足的要求。Artifact 保存可读取的产物内容；工作流输出记录还保存执行、端口、输入摘要和检查结果。它们共同回答“这份 PRD 是谁、根据什么输入、在哪次执行里生成的”。
+- **Role**：定义岗位职责、工作边界与指令背景。角色名称本身不授予任何隐藏的工具或特权。
+- **Capability**：组合具体的 Model、Harness、工具列表（内核工具、领域工具、外部接入工具或原生工具组）与 Skill 包，并可通过 `role_refs` 声明适用岗位。
+- **Agent**：将确定的 `Role` 修订与 `Capability` 修订绑定为可复用配置。
+- **AgentInstance**：运行时解析并实例化的具体 Agent 实体，与历史执行、经验目录直接绑定，确保可追溯到确切配置修订。
+- **Session**：一次持续对话的逻辑边界，保存运行绑定（Sandbox、Harness、模型连接、权限 Profile、工具锁与经验作用域）。支持工作流步骤会话与独立角色讨论会话两类；普通讨论不具备改变工作流终态的权限。
+- **Turn**：Session 内的一轮“输入 → 工具调用与观察 → 响应”交互单元，按序递增并保存原始事件流与交付回执。
 
-Material 是提供给工作项或流程使用的材料，可能来自用户或先前执行。引用材料时仍须保留来源，不能把外来文本包装成已经完成的工程验证。
+## 4. 交付、规范、标准、产物与材料
 
-## 定义版本与运行版本
+步骤之间的数据流动基于**显式命名端口**而非对话历史猜测：
 
-配置引用采用 `identity:revision`，例如某个固定 Role 修订。修改配置产生新的修订；已经启动的执行保留原来的选择。
+| 概念 | 职责 |
+|---|---|
+| **Delivery（DeliveryType）** | 规定端口输出的数据结构（JSON Schema 或文本格式）与允许的生产者来源 |
+| **Spec** | 规定交付物内容须满足的领域校验规则或结构化检查条款 |
+| **Standard** | 将一组工作流、交付、规范、角色绑定与依赖规则打包为固定基线（项目冻结为 `StandardSnapshot`） |
+| **Artifact** | 封存在产物存储中的不可变内容对象，带唯一 ID、归属、字节大小与 SHA-256 摘要，读取时强制校验 |
+| **WorkflowOutput** | 将一次 `StepExecution` 的命名端口输出、输入摘要、检查结果与 `Artifact` 绑定，回答“谁基于什么输入在哪次执行中产出” |
+| **Material** | 供工作项、工作流或讨论引用的外部/前置输入材料，记录真实来源（用户导入、提案采用或历史执行），不可将外部文本伪造为工程验证证据 |
 
-运行对象也有 revision，用来判断命令准备后对象是否变化。两者目的不同：前者说明采用哪一版定义，后者防止并发操作覆盖别人的修改。
+## 5. 配置源修订 vs 运行时修订
 
-具体字段见[数据格式参考](reference/contracts.md)，规则实现见 [domain 手册](../crates/devdesk-domain/overview.md)。
+DevDesk 中有两类经常同时出现但语义完全不同的“版本”：
+
+| 维度 | 配置源修订（Source Revision） | 运行时修订（Runtime Revision） |
+|---|---|---|
+| **标识形式** | `identity:revision`（如 `builtin-sandbox-docker:2`） | 整数单调计数器（如实体 `revision`、`control_version`、`step_revision`、`plan_revision_id`） |
+| **作用对象** | 15 类不可变配置源定义 | Project、DomainEntity、WorkflowInstance、StepExecution、Session、Setting 等可变状态 |
+| **核心目的** | **可追溯性与冻结隔离**：编辑产生新修订，既有执行继续使用启动时冻结的旧修订 | **乐观并发控制（OCC/CAS）**：写入时比对 `expected_revision` / `preconditions`，防止并发覆盖 |
+
+详细 Schema 与字段定义见[数据格式与契约](reference/contracts.md)，纯类型实现见 [domain 手册](../crates/devdesk-domain/overview.md)。

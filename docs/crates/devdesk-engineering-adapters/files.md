@@ -1,27 +1,27 @@
 # `devdesk-engineering-adapters` 文件索引
 
-本文件列出 `crates/engineering-adapters` 的源码文件与职责，由 `python3 scripts/check/check-docs.py --write` 维护。
+返回 [engineering-adapters 概览](overview.md)。本表列出 `crates/engineering-adapters` 的全部源码与测试文件，由 `python3 scripts/check/check-docs.py --write` 维护。
 
 <!-- crate-files:start -->
 
 | 文件 | 阅读入口或源码职责 |
 |---|---|
-| [Cargo.toml](../../../crates/engineering-adapters/Cargo.toml) | Cargo.toml |
-| [src/git.rs](../../../crates/engineering-adapters/src/git.rs) | Coordinator-only Git operations. Candidate and advance identities survive lost DB receipts. |
-| [src/git_delivery_projection.rs](../../../crates/engineering-adapters/src/git_delivery_projection.rs) | Construct a code-only commit without checking out, editing, or advancing the source Feature, its Tasks, or main. No remote effect happens here. |
-| [src/git_diff.rs](../../../crates/engineering-adapters/src/git_diff.rs) | Compare committed Git objects, bounding patch expansion before reading blobs. Large objects remain addressable by their exact names and object identities. |
-| [src/git_test_configuration.rs](../../../crates/engineering-adapters/src/git_test_configuration.rs) | Read bounded, tracked manifests from the selected mainline. Never execute project scripts here. |
-| [src/git_workspace_continuation.rs](../../../crates/engineering-adapters/src/git_workspace_continuation.rs) | A native writer may continue only the exact quiescent work recorded by the kernel for that same Session, execution, frozen input and permission scope. |
-| [src/github.rs](../../../crates/engineering-adapters/src/github.rs) | GitHub PR publication and observed merges; existing rules are never changed or bypassed. |
-| [src/github_auth.rs](../../../crates/engineering-adapters/src/github_auth.rs) | `SavedCredential`、`GitHubAuthStatus`、`prepare_command` |
-| [src/github_delivery.rs](../../../crates/engineering-adapters/src/github_delivery.rs) | PR publication observes existing repository rules without installing policy. Unprotected targets use an exact remote CAS; protected targets use PR gates. |
-| [src/lib.rs](../../../crates/engineering-adapters/src/lib.rs) | External execution adapters for the built-in engineering extension modules (`engineering.git/1` and `engineering.tests/1`): CLI Git, GitHub Pull Requests, and Dockerized command test runners (P4 / M-3). |
-| [src/tests.rs](../../../crates/engineering-adapters/src/tests.rs) | Credential-free, fixed-revision tests in owned Docker containers. Never infer test success from LLM output. |
-| [tests/command_tests.rs](../../../crates/engineering-adapters/tests/command_tests.rs) | `git`、`git_fixture`、`fixture` |
-| [tests/configured_workflows.rs](../../../crates/engineering-adapters/tests/configured_workflows.rs) | `engine`、`command`、`publish` |
-| [tests/delivery_acceptance.rs](../../../crates/engineering-adapters/tests/delivery_acceptance.rs) | Explicit local acceptance using the production Git and Docker test adapters. No model, credentials, remote repository, or user dataset is used. |
-| [tests/git_resources.rs](../../../crates/engineering-adapters/tests/git_resources.rs) | `git`、`snapshot_worktree_fixture`、`checkpoint_creates_missing_commonjs_exports_without_replacing_existing_interfaces` |
-| [tests/github_resources.rs](../../../crates/engineering-adapters/tests/github_resources.rs) | `lost_pr_receipt_is_recovered_by_the_original_marker_without_creating_a_second_pr` |
-| [tests/project_test_configuration.rs](../../../crates/engineering-adapters/tests/project_test_configuration.rs) | `SOFTWARE_DOMAIN_FIXTURE`、`git`、`repository_fixture` |
+| [Cargo.toml](../../../crates/engineering-adapters/Cargo.toml) | Crate 清单（依赖 `domain`/`core`/`engineering`/`adapters`，含 `test-fixtures` feature） |
+| [src/git.rs](../../../crates/engineering-adapters/src/git.rs) | [Git、工作树与 GitHub 交付](git-and-github.md)（`CliGit`、工作树快照、候选与推进） |
+| [src/git_delivery_projection.rs](../../../crates/engineering-adapters/src/git_delivery_projection.rs) | [Git、工作树与 GitHub 交付](git-and-github.md)（不改动源分支与主线的纯代码投影提交） |
+| [src/git_diff.rs](../../../crates/engineering-adapters/src/git_diff.rs) | [Git、工作树与 GitHub 交付](git-and-github.md)（有界已提交对象 diff 对比） |
+| [src/git_test_configuration.rs](../../../crates/engineering-adapters/src/git_test_configuration.rs) | [Git、工作树与 GitHub 交付](git-and-github.md)（从固定主线快照读取有界 manifest，不执行脚本） |
+| [src/git_workspace_continuation.rs](../../../crates/engineering-adapters/src/git_workspace_continuation.rs) | [Git、工作树与 GitHub 交付](git-and-github.md)（同执行工作区静止现场续跑与 checkpoint 交接） |
+| [src/github.rs](../../../crates/engineering-adapters/src/github.rs) | [Git、工作树与 GitHub 交付](git-and-github.md)（`GitHubPullRequests` 实现 `ports::PullRequests`） |
+| [src/github_auth.rs](../../../crates/engineering-adapters/src/github_auth.rs) | [Git、工作树与 GitHub 交付](git-and-github.md)（GitHub 凭据检查与脱敏命令准备） |
+| [src/github_delivery.rs](../../../crates/engineering-adapters/src/github_delivery.rs) | [Git、工作树与 GitHub 交付](git-and-github.md)（远端分支保护观察、CAS 推送与 marker PR 门禁） |
+| [src/lib.rs](../../../crates/engineering-adapters/src/lib.rs) | [engineering-adapters 概览](overview.md)（`register()`、`execution_adapters(root)` 与扩展提供者注册） |
+| [src/tests.rs](../../../crates/engineering-adapters/src/tests.rs) | [受管 Docker 测试执行器（`src/tests.rs`）](test-runner.md)（**生产代码** `CommandTests` 实现 `ports::Tests`） |
+| [tests/command_tests.rs](../../../crates/engineering-adapters/tests/command_tests.rs) | [受管 Docker 测试执行器（`src/tests.rs`）](test-runner.md)（`CommandTests` 集成测试） |
+| [tests/configured_workflows.rs](../../../crates/engineering-adapters/tests/configured_workflows.rs) | [受管 Docker 测试执行器（`src/tests.rs`）](test-runner.md)（扩展组准入与配置工作流集成测试） |
+| [tests/delivery_acceptance.rs](../../../crates/engineering-adapters/tests/delivery_acceptance.rs) | [Git、工作树与 GitHub 交付](git-and-github.md)（本地 `CliGit` + `CommandTests` 端到端交付验收） |
+| [tests/git_resources.rs](../../../crates/engineering-adapters/tests/git_resources.rs) | [Git、工作树与 GitHub 交付](git-and-github.md)（Git 工作树、快照与 checkpoint 回归测试） |
+| [tests/github_resources.rs](../../../crates/engineering-adapters/tests/github_resources.rs) | [Git、工作树与 GitHub 交付](git-and-github.md)（PR marker 断线恢复集成测试） |
+| [tests/project_test_configuration.rs](../../../crates/engineering-adapters/tests/project_test_configuration.rs) | [Git、工作树与 GitHub 交付](git-and-github.md)（主线快照测试发现集成测试） |
 
 <!-- crate-files:end -->

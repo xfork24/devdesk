@@ -1,0 +1,137 @@
+# CLI 与打包参考
+
+`@devdesk/domain-sdk` 提供两个命令行入口：`devdesk-domain`（领域包脚手架、校验、打包与远端能力核对）和 `usage-index.mjs`（配置目录反向引用索引计算与校验）。
+
+## 1. `devdesk-domain` 命令总览
+
+入口脚本为 `sdk/domain/cli/devdesk-domain.mjs`（npm bin 名为 `devdesk-domain`）：
+
+```bash
+node "$DEVDESK_SDK/cli/devdesk-domain.mjs" <command> [options]
+```
+
+| 子命令 | 语法 | 作用 |
+|---|---|---|
+| `init` | `devdesk-domain init <id> [DIR]` | 生成最小可运行的领域包目录骨架 |
+| `check` | `devdesk-domain check [DIR] [--write] [--sdk DIR] [--asset DIR:PREFIX ...] [--no-ui]` | 执行 7 个阶段的本地装配与契约静态校验；带 `--write` 刷新引用索引 |
+| `build` | `devdesk-domain build [DIR] [--out FILE] [--sdk DIR] [--asset DIR:PREFIX ...] [--no-ui]` | 执行完整 `check` 后写出确定性 ZIP 归档 |
+| `verify` | `devdesk-domain verify [DIR] --url <host> [--sdk DIR]` | 向运行中的 Host 请求 `/session` 与 `/capabilities`，核对格式、协议与 `requires` |
+
+## 2. 子命令详解
+
+### 2.1 `init <id> [DIR]`
+
+- **包 ID 校验**：`<id>` 必须匹配 `^[A-Za-z0-9][A-Za-z0-9._-]{0,139}$`。未传 `[DIR]` 时默认在当前工作目录下创建 `./<id>`；若目标目录已存在 `domain.json` 则报错中止。
+- **生成文件**：
+  - `domain.json`：版本 `"0.1.0"`，声明入口 `"runtime/worker.mjs"` 与处理器 `"<id>.ping"`（接收空对象，返回 `{ "pong": "<id>.ping" }`）。
+  - `runtime/worker.mjs`：纯 ESM 模块，仅导出 `handlers` 表。
+
+### 2.2 `check [DIR] [--write] [--sdk DIR] [--asset DIR:PREFIX ...] [--no-ui]`
+
+`[DIR]` 默认为当前目录 `.`。可选参数：
+
+- `--write`：当校验全部通过且 `catalog/manifest.json` 声明了 `usage_index` 时，将最新计算出的反向引用索引写回对应文件（此时跳过“引用索引已过期”检查）。
+- `--sdk DIR`：显式指定 SDK 目录。
+- `--asset DIR:PREFIX`（可重复）：将外部构建目录 `DIR` 中的普通文件挂载到 ZIP 内的 `PREFIX` 路径下（与 `domain.json` 中 `assets` 数组叠加）；源目录本身会被排除出顶层遍历，避免重复收录。
+- `--no-ui`：剥离顶层 `ui` 声明及包内 `ui/` 下的所有文件，用于生成或检查纯运行时（runtime-only）领域包。
+
+#### 全部 7 个校验阶段
+
+`check`（以及 `build` 写入 ZIP 前）依次执行以下检查并汇总所有问题：
+
+1. **目录装配与 `catalog/` 转换（`lib/package.mjs`）**：
+   - 扫描包目录（跳过隐藏文件、`node_modules`、`__pycache__`、`catalog`、`schemas`、`domain.json`、`README.md` 以及 `domain.json` 的 `exclude` 列表）。
+   - 解析 `catalog/manifest.json`：校验源类型合法、路径无越界、源 `type` 与分类一致、无重复 `identity:revision`、无未收录的孤立文件；内联 `*_file` 正文并生成 `configurations/` 文件集合与实时引用索引。
+   - 解析处理器 Schema 中的 `{"$file": "..."}` 相对引用，并自动推导 `requires.handlers` 与全量文件 SHA-256。
+2. **格式与协议版本核对**：先于 Schema 校验核对 `manifest.format === sdk.catalog.package_format` 与 `manifest.domain_protocol === sdk.catalog.domain_protocol`，避免跨代格式产生晦涩的 Schema 报错。
+3. **引用索引新鲜度核对**：若 `catalog/manifest.json` 声明了 `usage_index` 且未传 `--write`，逐字段比对磁盘上保存的索引与实时计算结果，不一致时提示运行 `devdesk-domain check --write`。
+4. **JSON Schema 批量校验（`lib/validate.py`）**：启动单个 Python 进程离线调用 `jsonschema`，校验生成的 `manifest.json`（对照 `domain-package.schema.json`），以及当声明了 `entity_types` 时校验对象类型定义文件（对照 `domain-entity-types.schema.json`）。
+5. **能力目录协商（`lib/sdk.mjs` `negotiate()`）**：对照 SDK 中的 `catalog.json` 逐项检查 `requires.host`（数值 `major.minor.patch`）、`requires.handlers`、`requires.extensions` 与 `requires.rpc`。
+6. **工具命名空间与扩展依赖核对（`toolProblems()`）**：遍历包发布的及工作流/能力引用的全部工具：
+   - `implementation: "domain"`：要求 `qualified_name` 具备 `{id}.` 前缀且 `handler` 已在本包 `runtime.handlers` 注册。
+   - `implementation: "platform"`：要求 `qualified_name` 存在于 `catalog.platform_handlers`；若归属某个扩展组且包声明了扩展组集合，要求已声明依赖该扩展组。
+7. **CSS 样式前缀守卫（`styleProblems()`）**：当任一 `ui.targets[].styles` 非空时，要求必须声明 `ui.style_prefix`；剥离注释后解析顶层及 `@media`/`@supports`/`@container` 内一层的所有选择器，确认每个逗号分隔的选择器均包含 `.${style_prefix}[a-z0-9][a-z0-9-]*`。
+
+### 2.3 `build [DIR] [--out FILE] [--sdk DIR] [--asset DIR:PREFIX ...] [--no-ui]`
+
+先完整运行上述 `check` 流程（任一问题即失败并拒绝产出），通过后调用 `lib/zip.mjs` 写入 ZIP（`--out` 默认为 `./<id>-<version>.zip`）。
+
+#### 打包变换与确定性 ZIP 规则
+
+- **`catalog/` → `configurations/` 转换**：
+  - 源定义按原有子目录结构写入 `configurations/<subdir>/<identity>-v<revision>.json`。
+  - 源定义 `data` 中以 `_file` 结尾的字段会被移除并内联为去掉 `_file` 后缀的同名字段；若引用的文件内容以 `{` 开头则解析为 JSON 对象内联，否则按 UTF-8 字符串内联。
+  - 生成标准化的 `configurations/manifest.json`（固定指向 `defaults.json` 与 `usage.json`）、`configurations/defaults.json` 与实时计算出的 `configurations/usage.json`。
+- **`{"$file": "..."}` 引用展开**：`runtime.handlers.<name>.{input_schema,output_schema}` 中任意层级的 `{"$file": "相对包根目录路径"}` 都会在生成 `manifest.json` 时展开为目标 JSON 内容。
+- **`requires.handlers` 自动推导**：`adoptedHandlers()` 递归扫描包内所有源定义中的 `tool_ref`、`tools` 与 `tool_refs`，结合 SDK 携带的 `kernel/core`、`kernel/engineering` 工具表及本包工具定义，提取所有 `implementation === "platform"` 的 `qualified_name`，与 `domain.json` 手工声明的 `requires.handlers` 合并排序去重。
+- **确定性 ZIP（`lib/zip.mjs`）**：
+  - 无第三方依赖，仅用 Node 内置 `node:zlib`（`crc32`、`deflateRawSync`）。
+  - 所有条目按 UTF-8 路径名升序写入，设置 UTF-8 标志位（`0x0800`）、Deflate 压缩等级 **9**，DOS 时间固定为 `00:00:00`（`0`）、日期固定为 **`1980-01-01`**（`0x21`）。同一输入在不同机器与时间打包均产出逐字节一致的 ZIP。
+
+### 2.4 `verify [DIR] --url <host> [--sdk DIR]`
+
+用于核对目标运行中的 Host 是否满足本领域包的全部运行前提：
+
+1. 使用本地 SDK 装配领域包以计算完整的 `manifest`（含自动推导的 `requires.handlers`）。
+2. 向 `<host>/session` 发送 `POST` 请求建立会话（超时 15 秒，禁止重定向）；若设置了 `DEVDESK_VERIFY_ACCESS_TOKEN` 则以 `{"access_token": "..."}` 提交。返回 HTTP `401` 时提示设置该环境变量。
+3. 携返回的会话 Cookie 请求 `GET <host>/capabilities`。
+4. 核对 `package_format`、`domain_protocol` 与 `negotiate(catalog, manifest.requires)`；全部满足输出确认信息，否则逐条列出缺失能力。
+
+## 3. `usage-index.mjs` 反向引用索引工具
+
+`sdk/domain/cli/usage-index.mjs` 封装了配置目录反向引用索引的唯一权威实现（覆盖 `spec`、`skill`、`tool`、`delivery_type` 的引用关系及 `workflow` 端口映射），既被 `scripts/check/configuration_usage.py` 用于检查内核目录，也被 `lib/package.mjs` 用于领域打包。
+
+```bash
+# 打印计算出的引用索引 JSON
+node sdk/domain/cli/usage-index.mjs kernel/core
+
+# 校验目录中 manifest.json 声明的 usage_index 文件是否为最新
+node sdk/domain/cli/usage-index.mjs --check kernel/core
+
+# 重新计算并写回 usage_index 文件
+node sdk/domain/cli/usage-index.mjs --write kernel/core
+
+# 从标准输入读取源定义 JSON 数组并输出索引 JSON
+cat sources.json | node sdk/domain/cli/usage-index.mjs --stdin
+```
+
+模式说明：
+- `--check`：一致时退出 `0`，过期时打印提示并退出 `1`。
+- `--write`：将格式化 JSON 写回 `manifest.json` 指定的 `usage_index` 路径（未声明则抛错）。
+- `--stdin`：不访问磁盘目录，直接对 stdin 传入的源定义数组运行 `usageIndex()` 并输出 `{ schema_version: 1, references: ... }`。
+
+## 4. 环境变量、SDK 发现顺序与退出码
+
+### 环境变量
+
+| 变量名 | 作用 | 默认值 |
+|---|---|---|
+| `DEVDESK_SDK` | 指定包含 `catalog.json` 的 SDK 根目录 | 未设置时按发现优先级回退 |
+| `DEVDESK_PYTHON` | `check`/`build` 调用 `lib/validate.py` 时使用的 Python 解释器路径 | `python3` |
+| `DEVDESK_VERIFY_ACCESS_TOKEN` | `verify` 连接启用了远程访问密钥的 Host 时提交的连接令牌 | 未设置（本机免密会话） |
+| `TEMPDIR` / `TMPDIR` | Schema 校验临时目录父路径（优先 `TEMPDIR`，次之 `TMPDIR`） | `/tmp` |
+
+### SDK 目录发现优先级（`lib/sdk.mjs` `loadSdk()`）
+
+按以下顺序查找首个包含 `catalog.json` 的目录，并从该目录向上最多 2 层定位 `schemas/`、`kernel/` 与处理器引导模块（`worker/bootstrap.mjs` 或仓库内的 `crates/adapters/runtime/domain-worker.mjs`）：
+
+1. CLI 参数 `--sdk <DIR>`
+2. 环境变量 `DEVDESK_SDK`
+3. 当前 SDK 包自身根目录（`lib/sdk.mjs` 向上两级）
+4. 当前工作目录 `process.cwd()`
+
+### 退出码
+
+| 工具 | 退出码 | 含义 |
+|---|---|---|
+| `devdesk-domain` | `0` | 命令成功完成 |
+| `devdesk-domain` | `1` | 任意校验失败、参数错误、网络错误或未捕获异常 |
+| `usage-index.mjs` | `0` | 输出/写入成功，或 `--check` 结果为最新 |
+| `usage-index.mjs` | `1` | `--check` 检测到存储索引已过期（或运行时抛错） |
+| `usage-index.mjs` | `2` | 缺少必填的 `<catalog-directory>` 位置参数 |
+
+## 相关文档
+
+- [SDK 总览](README.md)
+- [内核 SDK 契约](kernel-sdk.md)
+- [领域开发者上手指南](../onboard/README.md)

@@ -1,66 +1,69 @@
-# 配置如何成为一次执行
+# 配置生命周期
 
-配置将“这个人负责什么”“使用什么程序”“本次要做什么”分开。Host 启动执行时把这些选择组合起来，并保存当时采用的版本，供后续读取和恢复。
+DevDesk 将“岗位职责”“模型与运行时”“流程规则”和“权限策略”拆分为不可变配置源。执行启动时，内核将选中的全部配置解析并冻结为确定闭包，确保历史复盘、技术重试与故障核对始终基于同一配置基线，而非漂移到“当前最新”。
 
-## 各类配置的作用
+## 15 类配置源
 
-| 配置 | 回答的问题 |
-|---|---|
-| Role | Agent 承担什么职责？ |
-| Capability | 使用什么 Model、Harness、工具和技能？ |
-| Agent | 哪个 Role 与哪个 Capability 组合？ |
-| Model | 使用哪个服务商系列的模型及哪些参数？ |
-| ModelProvider | 所选 Harness 使用哪个协议、端点和凭据账户？ |
-| Harness | 容器内运行什么模型程序，怎样安装和启动？ |
-| Sandbox | 使用什么容器基础环境和系统依赖？ |
-| Skill | 做这类工作时采用什么方法和材料？ |
-| Workflow / Step | 任务顺序、依赖、输入输出及执行方式是什么？ |
-| Delivery / Spec | 输出结构、来源及内容需要满足什么条件？ |
-| Standard | 本次工程采用哪一组固定规范及其依赖？ |
-| Profile / Binding | 权限规则是什么，应用到哪个 Harness 或 Sandbox？ |
+所有配置源共享统一包络结构（类型、`identity`、`revision`、名称、作用域、根引用与 `data` 载荷），按职责分为三组：
 
-例如，“需求分析师”是 Role；“通过 Codex 使用某模型并能读取工作流输出”属于 Capability；“生成本项目的 PRD”由 Step 给出。更换角色名称不改变步骤执行器。
+| 类别 | 配置源类型（共 15 类） | 核心职责 |
+|---|---|---|
+| **组织与流程** | `role`、`capability`、`agent`、`skill`、`workflow`、`delivery_type`、`spec`、`standard` | 定义岗位职责、工具与技能组合、Agent 装配、工作流 DAG、交付 Schema、内容校验规则与标准快照 |
+| **模型与运行环境** | `model`、`model_provider`、`model_catalog`、`harness`、`sandbox` | 定义模型参数与服务商系列、Harness 专属协议与端点路由、模型目录快照、受管模型程序配方及 Docker 容器环境 |
+| **工具与安全** | `tool`、`permission_profile` | 定义平台/工程/领域/原生/外部工具规格，以及 Harness 与 Sandbox 双层权限策略规则 |
 
-## 从编辑到运行
+配置源均以全局库或项目库的 `source_definitions` 表为主存储。UI 目录列表、只读投影与运行摘要均为派生视图，不得替代配置源事实。
 
-1. 用户编辑配置草稿。目录和模型候选查询只帮助填写草稿，不直接改变执行。
-2. 保存时验证结构、类型允许的引用及依赖，形成新的不可变源修订。
-3. 发布和采用决定项目或组合引用哪一版。新版本存在，不等于所有引用自动更新。
-4. 启动工作项或会话时，core 解析引用，检查依赖，编译工作流和任务输入。
-5. 执行记录保存所选配置、规范、权限和运行资源。后续恢复继续使用这些选择。
+## 三层目录归属
 
-文档中把第 5 步称为“冻结”：保存这次执行的确定版本。它不意味着全局配置从此禁止编辑。
+配置源按归属分层发布，安装与加载时校验依赖闭合：
 
-## 配置存放在哪里
+| 目录来源 | 资产位置 | 职责与可见范围 |
+|---|---|---|
+| **内核核心目录** | [`kernel/core/manifest.json`](../../kernel/core/manifest.json) | 发布内置 Model、ModelProvider、ModelCatalog、Harness、Sandbox、PermissionProfile、41 个内核平台工具、6 个 Harness 原生工具组及空领域基础自检流程。对所有项目与空领域工作台可用 |
+| **工程扩展目录** | [`kernel/engineering/manifest.json`](../../kernel/engineering/manifest.json) | 发布 `engineering-` 前缀的 8 个工程扩展工具定义。仅当活动领域包在 `requires.extensions` 声明 `engineering.git/1` 或 `engineering.tests/1` 时，才对对应领域项目开放 |
+| **领域包目录** | 各领域 ZIP `configurations/`（如 [`plugins/software-development/catalog/manifest.json`](../../plugins/software-development/catalog/manifest.json)） | 发布领域专属的 Role、Capability、Agent、Workflow、Delivery、Spec、Standard、领域工具与默认绑定。领域激活后，项目创建前即可从配置目录读取；包内及领域内新建的 Role/配置按领域作用域展示 |
 
-[核心 manifest](../../kernel/core/manifest.json) 管理 Host 自带的配置和内核处理器的工具定义，[工程扩展 manifest](../../kernel/engineering/manifest.json) 管理工程处理器的工具定义，[软件开发 manifest](../../plugins/software-development/catalog/manifest.json) 管理领域 ZIP 的配置。各目录分别发布。电商出库包用自己的源目录声明角色、流程和领域处理器工具。工程扩展的工具只进入声明对应扩展组的领域项目。编译与安装时按[内核 SDK 契约](kernel-sdk.md)检查依赖。领域激活后，项目建立前即可在配置目录读取包内定义。项目绑定决定哪些项目配置可见。
+编辑 Agent 时，可选 Capability 按所选 Role 过滤（优先读取 Capability 声明的 `role_refs`，未声明时参考已有 Agent 搭配）。仅供领域对象入口触发的专用工作流（例如仓库预检）不出现在日常可选配置列表中。详细内置目录说明见[核心目录](../kernel/core-catalog.md)与[工程扩展目录](../kernel/engineering-catalog.md)。
 
-基础组件页可查看模型、运行时和工具。领域项目提供与自身范围匹配的编辑器及查询。运行时从 SQLite 的 `source_definitions` 和已保存的绑定解析所需视图。需要恢复的工作项继续使用当时冻结的配置与包摘要。
+## 不可变修订生命周期
 
-编辑 Agent 时，Capability 版本按所选 Role 筛选。新 Capability 可用 `role_refs` 声明适用岗位。未声明时，已有 Agent 保存的搭配为该 Capability 提供岗位关联。Agent 仍保存实际选用的 Role 和 Capability 精确修订。
+```mermaid
+flowchart LR
+    D["Draft (草稿编辑)"] -->|"Schema + 引用闭包校验"| P["Publish (不可变 identity:revision)"]
+    P -->|"默认配置 / 项目绑定 / Standard"| A["Adopt (显式采用)"]
+    A -->|"启动流程或打开会话"| F["Freeze (运行冻结闭包)"]
+    P -->|"无活跃引用时"| R["Retire (停用归档，冻结执行仍可读)"]
+```
 
-软件开发包的 Capability 名称包含岗位或通用职责、Harness 和 Model。出厂名称更新发布为新修订，已有精确引用仍可按原修订读取。Standard 页从当前领域和项目的有效配置读取快照定义，从对应项目读取该快照的使用记录。
+1. **草稿（Draft）**：用户在编辑器中修改配置；目录与模型候选查询仅辅助填写，不触碰运行态。
+2. **发布（Publish）**：保存时校验 JSON Schema、允许的根引用类型与依赖闭包，写入不可变的新 `identity:revision`。旧修订永不被原地覆写。
+3. **采用（Adopt）**：通过全局默认、领域默认、项目绑定或工作配置（`work_configuration`）显式指向新修订。仅创建领域对象（如 Feature）尚未冻结执行；在工作流启动前保存的项目配置可立即在启动时生效。升级领域包后保存项目配置时，Host 会将当前活动领域的新修订纳入项目目录，再校验 Standard 预览与 Agent 绑定。
+4. **冻结（Freeze）**：启动工作流实例或打开会话时，core 将所有涉及的源修订、Standard 快照、权限绑定与运行时凭据引用解析并持久化到执行记录中。后续重试、核对或重启恢复均严格沿用这份冻结闭包；若需在运行中途改变权限或流程结构，必须走后继会话或专门的计划变更流程。
 
-保存项目配置前，Host 将该请求对应的活动领域定义纳入项目目录，再核对 Standard 预览及 Agent 绑定。旧项目升级领域包后，可以直接保存使用新修订的配置。
+## 模型服务商路由与 `model_profile_digest`
 
-停用 Model 等源定义、删除接入或预览模板重置时，Host 从各项目的只读配置目录核对引用或计算预览。项目仍通过 Capability、Agent 或其他配置间接使用该定义时，停用会被拒绝。停用保留原修订，供已冻结的执行读取。完整重置只重写依赖配置源的历史正文和受影响的活动工作流。已有会话引用的 Agent 修订及其依赖保留在历史目录中。
+同一份 `model` 源修订可以被多种 Harness 的 Capability 共同引用：
 
-完整重置先提交全局目录，再更新项目与全局讨论目录。项目同步期间，查询仍可读取其上一次完整提交的目录；项目提交后，查询切换到新代次。重启时继续未结束的原重置，包括接回随后可用的独立项目目录。已安装领域包仍可解析其引用的历史出厂修订；全局配置变更按需采用活动领域源。
+- `model` 通过 `provider` 声明所属服务商系列（如 DeepSeek、智谱、MiniMax、OpenAI、Ollama）。
+- 每个 Harness 各自维护对应服务商系列的 `model_provider` 连接定义（自定义连接可通过 `model_family` 归入共享系列），约定协议分支、服务端点与凭据账户。
+- 会话装配阶段，Host 按 `model` 与当前 Harness 解析唯一的 `model_provider` 连接、端点、上下文/输出容量及凭据引用，并计算 **`model_profile_digest`** 持久化到会话运行绑定中。
+- 修改 Model 参数、切换服务商地址或更新密钥都会产生新的修订、凭据引用或 `model_profile_digest`；既有会话与技术重试保持原有连接与凭据引用，不会在后台静默切换模型或密钥。
 
-重置准备读取配置、重建历史正文所需的事实以及可能包含源引用的记录。同一 SQLite 快照内重复引用的正文可复用已核验的解码结果。页面在操作进行时显示状态，响应超时后可使用原命令核对结果。
+## 停用规则（Retirement）
 
-原始配置格式、根引用与依赖检查见[格式参考](reference/contracts.md)。加载和编译见 [core 配置手册](../crates/devdesk-core/configuration-and-catalog.md)。
+停用 Model、Capability 等配置源或删除外部接入时，Host 会扫描全局目录及各项目的只读配置目录，检查直接与间接引用：
 
-## 哪些变化需要新的执行
+- 若任一项目仍通过 Capability、Agent、Workflow 或 Standard 间接引用该定义，停用请求将被拒绝并指出引用关系。
+- 停用成功后，该定义不再出现在新草稿的可选目录中，但原始不可变修订仍保留在历史存储中，确保已冻结的历史执行与审计记录始终可读。
 
-修改 Model、Capability、Agent 或默认选择，不会替换既有会话的模型连接。凭据更新也产生新的不透明引用；技术重试保留原引用，不能悄悄换用最新密钥。
+## 多库模板重置与崩溃续传
 
-多个 Harness 的 Capability 可以引用同一个 Model 修订。Host 按 Model 的服务商系列和 Harness 的服务商目录选定连接，保存该连接的端点、容量和凭据引用。旧组合仍能读取其归档 Model 修订。已有数据集可通过模板设置中的“恢复默认配置”采用共享的出厂模型，并保留自定义定义。
+在多数据库拓扑（全局配置库 + 全局讨论库 + 多个项目工程库）下，执行“恢复默认配置 / 模板重置”不能依赖单一数据库事务，因此采用**分阶段可续传作业**：
 
-启动软件开发工作流时，Host 解析并冻结当前工作或项目配置。仅创建 Feature 还没有冻结本次执行，之后成功保存的项目配置可在启动时生效。岗位采用配置绑定的 Agent，Harness 和模型由该 Agent 的 Capability 确定。 [岗位与 Agent](engineering-delivery.md#岗位与-agent)
+1. **只读预览与准备**：扫描全局库与各项目配置目录，收集受影响的活动工作流及需重建历史正文的源引用事实；同一 SQLite 快照内重复引用的正文复用已核验解码结果。
+2. **全局先提交**：先原子提交全局配置目录，推进目录世代（`catalog_generation`），已安装领域包仍可解析其引用的历史出厂修订。
+3. **逐库同步与世代切换**：依次更新全局讨论库与各个项目工程库。每个项目同步期间，并发读查询仍可读取其上一次完整提交的目录快照；该项目提交完成后再切换到新世代。已有会话引用的 Agent 修订及其依赖保留在历史目录中，仅重写依赖配置源的历史正文和受影响的活动工作流。
+4. **进度查询与崩溃续传**：调用方通过 `query.template_reset_progress` 观察各库状态（全局受理、部分完成、全部完成或可重试故障）。若 Host 中途重启或响应超时，重启后自动续传未完成的重置作业（包括随后恢复可用的独立项目目录），也可使用原 `command_id` 幂等重放继续推进。
 
-权限切换需要按照运行边界建立后继绑定或会话；仍在运行的进程不能只修改数据库显示就被认为已经采用新权限。运行计划变化则走预览、停止相关执行、应用变化的专门流程，见[恢复与变更](data-and-recovery.md)。
-
-## 为什么这样设计
-
-如果执行总是追随“最新配置”，重试可能用另一套模型、权限或交付规则，难以解释前后差异。固定版本让一次执行可追溯，代价是更新后必须明确采用新组合。界面应展示引用关系，帮助用户找出仍使用旧版的对象。
+详细校验规则见[数据格式与契约](reference/contracts.md)，源码实现见 [core 配置与目录](../crates/devdesk-core/configuration-and-catalog.md)。

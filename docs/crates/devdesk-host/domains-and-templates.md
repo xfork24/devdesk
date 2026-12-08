@@ -1,0 +1,37 @@
+# 领域包目录、模板编排与性能回归
+
+本专题深入介绍 `devdesk-host` 中体量最大的两个编排模块——[domains.rs](../../../crates/host/src/domains.rs)（1151 行）与 [templates.rs](../../../crates/host/src/templates.rs)（1035 行），以及内置的多库历史、实跑调度与性能基准夹具模块。
+
+## 1. 领域包目录、静态资源与 `ProjectReader`（[domains.rs](../../../crates/host/src/domains.rs)）
+
+`domains.rs` 是领域平台在 Host 层的总入口，面向客户端无关的领域协议提供 4 项核心能力：
+
+1. **RPC 路由拦截（`method` 与 `dispatch`）**：接管所有以 **`domain.*`**、**`query.domain.*`** 与 **`query.core.git.*`** 为前缀的方法：
+   - 处理领域包的安装、激活、停用、卸载、项目绑定与外部存储迁移/删除（对除 `domain.project.remove` 外的项目级方法强制调用 `workspace.require_listed_project`）；
+   - 通过 `adopt_extension_tools` 按领域包声明的 `requires.extensions` 将 `factory_bundle::engineering_bundle()` 中的扩展工具定义装配到项目目录；
+   - 执行领域自定义只读查询与受控 `query.core.git.*` 只读查询。
+2. **`ProjectReader`（实现 `devdesk_core::ports::DomainReader`）**：供 `Engine` 与 `core::extensions` 回调，按项目冻结的领域包摘要定位归档、采集 `CoreInputProvider` 事实并在 `adapters::domain_packages::worker` 沙箱中执行绑定 hook（`worktree_branch`、`pull_request_creation`、`test_discovery`）或读取扩展资源（`reporters`、`authoring_guidance`）及实体 Schema。
+3. **代次事件流（`events` 与 `until_epoch_changes`）**：支持 `GET /domain-events` 长连接 SSE，当活动领域包切换并发布新 epoch 时实时推送失效通知。
+4. **内容寻址静态资源（`asset`）**：响应 `GET /domain-assets/{epoch}/{digest}/{*path}`，核验 epoch、摘要与 `safe_path` 边界后从已安装归档流式提供前端包脚本与样式，自动推导 MIME 类型。
+
+## 2. 模板目录与重置作业编排（[templates.rs](../../../crates/host/src/templates.rs)）
+
+`templates.rs` 编排内核出厂模板与领域包模板的目录读取、对比及全量重置：
+
+- 协调 `core::templates`、`core::template_reset_jobs` 与 `adapters::configuration_reset`，在重置目录时严格保留历史项目与已运行工作流所绑定的不可变源修订；
+- 将长耗时重置拆为可追踪的耐久作业，避免前端超时或中断导致目录处于半重置状态。
+
+## 3. 内置测试与性能回归夹具模块
+
+`crates/host/src/` 下还包含 6 个仅在测试或显式性能基准下使用的模块（均为 `#[cfg(test)]` 或 opt-in 入口，绝不污染生产运行路径）：
+
+| 模块 | 用途与边界 |
+|---|---|
+| [history_tests.rs](../../../crates/host/src/history_tests.rs) | 验证全局库与多项目库物理隔离、合并历史查询与运营分页不重建聚合状态 |
+| [workflow_live.rs](../../../crates/host/src/workflow_live.rs) | 工作流实时调度与端到端状态流转验证 |
+| [active_frontend_performance.rs](../../../crates/host/src/active_frontend_performance.rs) | 本地 opt-in HTTP 回归夹具（真实资源提交与调度器，无模型 I/O），用于观测高并发读与事件尾流开销 |
+| [loading_performance.rs](../../../crates/host/src/loading_performance.rs) | 显式离线冷加载性能基准，仅接受已复制的兼容隔离数据集 |
+| [performance_history.rs](../../../crates/host/src/performance_history.rs) | 为性能基准生成带明确标签的类型化历史夹具（不伪造任何外部副作用或模型完成记录） |
+| [performance_repository.rs](../../../crates/host/src/performance_repository.rs) | 仅测试用的私有本地仓库种子构造器，基于真实 Git 回执初始化 |
+
+相关验证：`tests/entrypoints/domain_packages.mjs`、`tests/entrypoints/domain_release.mjs` 与 `cargo test -p devdesk-host --locked`。

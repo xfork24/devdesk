@@ -1,37 +1,83 @@
-# 仓库地图
+# 仓库地图与 Workspace 总览
 
-应用从 `crates/host/src/main.rs` 启动。Host 创建具体适配器，将它们注入 core 的 Engine，再提供 HTTP 服务和后台调度。domain 提供各层共享的业务对象和纯规则。
+DevDesk 后端由单个 Cargo Workspace 组成（见根目录 [Cargo.toml](../../Cargo.toml)）：当前工作区版本 `0.6.0`，使用 Rust `edition = "2024"`、`resolver = "3"`，包含 5 个库 Crate 与 1 个二进制 Crate（`devdesk-host`）。
 
-## Rust 包
+## 6 个 Workspace 成员
 
-| 包 | 入口 | 读代码时关注什么 |
-|---|---|---|
-| devdesk-domain | [lib.rs](../../crates/domain/src/lib.rs) | 类型关系、校验和规则求值；不执行 I/O |
-| devdesk-core | [lib.rs](../../crates/core/src/lib.rs)、[ports.rs](../../crates/core/src/ports.rs) | Engine、命令/查询、状态变化和外部能力接口 |
-| devdesk-adapters | [lib.rs](../../crates/adapters/src/lib.rs) | SqliteStore、FileArtifacts、execution_adapters 及外部协议 |
-| devdesk-engineering | [lib.rs](../../crates/engineering/src/lib.rs) | 工程扩展组、工具语义与受保护路径 |
-| devdesk-engineering-adapters | [lib.rs](../../crates/engineering-adapters/src/lib.rs) | Git、GitHub、工作树与项目测试端口 |
-| devdesk-host | [main.rs](../../crates/host/src/main.rs)、[workspace.rs](../../crates/host/src/workspace.rs) | HTTP、生命周期、项目路由、装配和调度 |
+| Crate | 路径 | 分层秩 | 入口 | 核心职责 |
+|---|---|---|---|---|
+| `devdesk-domain` | `crates/domain` | 0 | [lib.rs](../../crates/domain/src/lib.rs) | 纯领域类型、配置引用图、完成规则与失败语义；`#![forbid(unsafe_code)]`，零 I/O/时钟/环境访问 |
+| `devdesk-core` | `crates/core` | 1 | [lib.rs](../../crates/core/src/lib.rs)、[ports.rs](../../crates/core/src/ports.rs) | `Engine`、15+ 端口 trait、OCC 资源提交、工作流与经理用例、动态 `PlatformRegistry` 与领域协议协商 |
+| `devdesk-engineering` | `crates/engineering` | 2 | [lib.rs](../../crates/engineering/src/lib.rs) | 零 I/O 工程扩展组元数据（`engineering.git/1`、`engineering.tests/1`）、工具语义与 `.git` 受保护路径 |
+| `devdesk-adapters` | `crates/adapters` | 2 | [lib.rs](../../crates/adapters/src/lib.rs)、[build.rs](../../crates/adapters/build.rs) | `SqliteStore`、`GlobalStore`、`FileArtifacts`、`RoutingHarness`、`DomainPackages`、`NativeTools`、凭据/权限与存储维护 |
+| `devdesk-engineering-adapters` | `crates/engineering-adapters` | 3 | [lib.rs](../../crates/engineering-adapters/src/lib.rs) | `register()` 与 `execution_adapters(root)` 装配工厂、`CliGit`、`CommandTests`、`GitHubPullRequests` |
+| `devdesk-host` | `crates/host` | 4 | [main.rs](../../crates/host/src/main.rs)、[workspace.rs](../../crates/host/src/workspace.rs) | 唯一可执行入口 `devdesk-host`：CLI、HTTP/SSE/认证、数据集生命周期、领域包目录与 9 阶段后台调度 |
 
-Host 装配内核和工程扩展。通用适配器依赖 core 和 domain，工程适配器使用内核端口及工程扩展描述符。运行时 Engine 通过 trait 调用具体适配器。见[分层设计](../design/layers.md)。
+> **关键边界澄清**：构造 `ports::ExecutionAdapters`（`RoutingHarness`、`CliGit`、`CommandTests`、`GitHubPullRequests`）的工厂函数 `execution_adapters(root)` 位于 [`devdesk_engineering_adapters::execution_adapters`](../../crates/engineering-adapters/src/lib.rs)，而非 `devdesk-adapters`；通用适配器与内核 Crate 保持零工程词汇污染（由 [check-architecture.py](../../scripts/check/check-architecture.py) 强制守卫）。
 
-## Rust 以外的目录
+## Crate 依赖关系（DAG）
 
-| 目录 | 与运行的关系 |
+```mermaid
+flowchart TD
+    host["devdesk-host (rank 4, binary)"]
+    eng_adapters["devdesk-engineering-adapters (rank 3)"]
+    adapters["devdesk-adapters (rank 2)"]
+    engineering["devdesk-engineering (rank 2)"]
+    core["devdesk-core (rank 1)"]
+    domain["devdesk-domain (rank 0)"]
+
+    host --> eng_adapters
+    host --> adapters
+    host --> engineering
+    host --> core
+    host --> domain
+
+    eng_adapters --> adapters
+    eng_adapters --> engineering
+    eng_adapters --> core
+    eng_adapters --> domain
+
+    adapters --> core
+    adapters --> domain
+
+    engineering --> core
+    engineering --> domain
+
+    core --> domain
+```
+
+分层秩约束由 `scripts/check/check-architecture.sh` 在 CI 中检查：任何低层 Crate 不能依赖高层 Crate，同层 Crate 之间（如 `devdesk-adapters` 与 `devdesk-engineering`）无生产依赖；运行时 `Engine` 通过 `devdesk-core::ports` trait 与 `PlatformRegistry` 动态回调具体适配器。详细架构分层见[分层设计](../design/layers.md)。
+
+## 编译期嵌入与运行时脚本资产
+
+1. **出厂内核配置（构建期校验并内嵌）**：[crates/adapters/build.rs](../../crates/adapters/build.rs) 在编译期按 `schemas/` 中的 JSON Schema 校验并同时嵌入两套目录：
+   - `kernel/core/` → 生成 `OUT_DIR/template_files.rs`（`TEMPLATE_FILES`），由 [factory_bundle.rs](../../crates/adapters/src/factory_bundle.rs) 的 `initialize()` 装载为默认内核出厂配置。
+   - `kernel/engineering/` → 生成 `OUT_DIR/engineering_files.rs`（`ENGINEERING_FILES`），由 `engineering_bundle()` 独立提供，仅当领域包声明需要对应工程扩展组时才装配到项目目录。
+2. **适配器运行时脚本（[crates/adapters/runtime](../../crates/adapters/runtime)）**：共 4 份受管 Node/ESM 运行资产，与业务配置目录隔离：
+   - [domain-worker.mjs](../../crates/adapters/runtime/domain-worker.mjs)：领域包只读沙箱引导进程，加载包入口并按名称执行 handler，将业务拒绝映射为 `domain_handler_rejected`。
+   - [tool-worker.mjs](../../crates/adapters/runtime/tool-worker.mjs)：HTTP/OpenAPI/MCP 外部集成工具受管执行器，运行在调用方 Docker 沙箱内。
+   - [dsh-model-catalog.mjs](../../crates/adapters/runtime/dsh-model-catalog.mjs)：DSH 运行时模型目录查询插件（有界上限 256 条）。
+   - [mcode-tool-transport.mjs](../../crates/adapters/runtime/mcode-tool-transport.mjs)：MiniMax Code 工具权限检查与受控只读 Skill 目录路径映射桥。
+
+## Workspace 构建 Profile 与 Lint 基线
+
+- **Lint 基线**：根目录 `Cargo.toml` 统一配置 `clippy::all = "warn"` 与 `rust::unused = "warn"`；CI 及 `scripts/check/check-style.sh` 以 `-D warnings` 阻断警告。
+- **Debug 哈希优化**：`[profile.dev.package.sha2]` 启用 `opt-level = 3`，保证数百 MB 运行时镜像与归档在本地开发模式下的校验速度。
+- **Release Profile**：
+  - `release`：`opt-level = "s"`、`lto = "thin"`、`strip = "symbols"`（体积优先的默认发布配置）。
+  - `release-speed`：继承 `release`，覆盖 `opt-level = 3`（吞吐与基准测试优先）。
+  - `release-symbols`：继承 `release`，覆盖 `strip = "none"`（保留符号表用于性能剖析与崩溃排查）。
+
+## 按问题定位模块
+
+| 问题类型 | 先看哪里 |
 |---|---|
-| [web](../../web) | 独立发布的 Web Core 外壳、Web SDK 和 Kit 运行时，以及生成类型声明的入口 |
-| [kernel](../../kernel/README.md) | 内核的出厂配置目录：模型、Harness、Sandbox、权限预设和内核处理器的工具定义，构建时内嵌进 Host |
-| [plugins](../../plugins/README.md) | 两个独立领域 ZIP 的源定义、处理器、页面、安装资源和默认选择 |
-| [sdk/domain](../../sdk/domain/package.json) | 领域构建 CLI、处理器引导和 Web 构建配置；发版时纳入 Schema、Host 能力快照和生成的 Web 类型 |
-| [crates/adapters/runtime](../../crates/adapters/runtime) | 适配器使用的 worker 资产：HTTP/MCP 等接入的 tool-worker.mjs，领域处理器引导模块 domain-worker.mjs |
-| [schemas](../../schemas/README.md) | 数据形状及协议合同 |
-| [sql](../../sql/README.md) | 当前数据库基线和结构 |
-| [permissions](../../permissions/README.md) | 实际权限后端资产 |
-| [tests](../../tests/README.md) | 跨进程合同、原生协议探针、测试镜像配方和共享支持 |
-| [scripts](../../scripts/README.md) | 开发、检查、平台安装与发布入口 |
+| 配置结构、引用图、完成规则或失败分类是否合法？ | [devdesk-domain](devdesk-domain/overview.md) 与 `schemas/` |
+| 谁有权发起/批准/派发？状态迁移与 OCC 冲突如何处理？ | [devdesk-core](devdesk-core/overview.md) |
+| 工程扩展组有哪些 handler、hook 和受保护路径？ | [devdesk-engineering](devdesk-engineering/overview.md) |
+| SQLite 落盘、Payload/归档、Docker/Harness 协议、凭据或领域包沙箱怎么跑？ | [devdesk-adapters](devdesk-adapters/overview.md) |
+| Git 工作树、代码投影、GitHub PR 门禁或 Docker 测试执行器怎么实现？ | [devdesk-engineering-adapters](devdesk-engineering-adapters/overview.md) |
+| HTTP 路由、认证、SSE 预算、CLI 运维命令或跨项目调度在哪？ | [devdesk-host](devdesk-host/overview.md) |
+| Web 外壳、Kernel 配置目录、Domain SDK 或具体领域包在哪？ | [Web](../web/README.md)、[Kernel](../kernel/README.md)、[SDK](../sdk/README.md)、[Plugins](../plugins/README.md) |
 
-## 按问题定位
-
-“谁有权执行”先看 core；“Docker 实际执行了什么”看 adapters；“请求进入了哪个项目”看 host；“这个配置结构是否合法”看 domain 和 Schema。不要从文件名的相似性推断责任。
-
-先跟踪[完整调用链](execution-flows.md)，再展开相关专题。全量文件表在每个包的 files.md，概览不承担逐文件复述。
+下一步建议阅读[跨 Crate 端到端调用链](execution-flows.md)。

@@ -1,37 +1,47 @@
-# DevDesk 架构设计
+# DevDesk 系统架构设计
 
-DevDesk 将需求、Agent 执行、工程验证和人工决定组织成可追踪的工作流。Host 管理状态和执行资源，Agent 完成具体任务，用户通过 Web 工作台查看结果并作出决定。
+DevDesk 0.6.0 是一个领域中立的工作流与 Agent 协同平台。内核 Host 管理项目、配置源、工作流、Agent 会话、权限、产物与历史；具体业务对象、流程与界面通过可插拔的领域包（Domain Package）按需加载；Web Core 与其他客户端通过同一套协议接入。
 
-## 从哪里开始
+## 阅读路径
 
-- **首次了解项目**：[系统总览](overview.md) → [分层与依赖](layers.md) → [核心概念](domain-model.md) → [工作流](workflow.md)。
-- **理解 Agent 如何协作**：[运行与通信](agent-runtime.md) → [工具和接口](interfaces.md) → [数据与恢复](data-and-recovery.md)。
-- **准备修改代码**：先读对应架构主题，再进入[代码手册](../crates/README.md)和[跨模块调用链](../crates/execution-flows.md)。
-- **安装和运行**：直接阅读[运行指南](run-binary.md)。
+- **初次理解系统**：[系统总览](overview.md) → [分层与依赖](layers.md) → [领域中立数据模型](domain-model.md) → [配置生命周期](configuration.md) → [工作流执行模型](workflow.md)。
+- **理解 Agent 与工具协作**：[Agent 运行与通信](agent-runtime.md) → [工具与调用面](interfaces.md) → [权限与凭据](security.md)。
+- **理解扩展与持久化**：[领域平台架构](domain-platform.md) → [存储、并发与恢复](data-and-recovery.md) → [质量与边界](quality-and-limits.md)。
+- **部署与运维**：直接查看[运行指南](run-binary.md)。
 
-## 架构正文
+## 架构文档索引
 
-| 主题 | 读完能回答什么 |
+| 主题 | 核心内容 |
 |---|---|
-| [系统总览](overview.md) | 系统解决什么问题，各进程在哪里运行？ |
-| [分层与依赖](layers.md) | core、domain、adapters、host 如何分工和配合？ |
-| [领域包与客户端](domain-packages.md) | Host、Web Core、SDK 和两种领域 ZIP 如何独立发布和协作？ |
-| [内核 SDK 契约](kernel-sdk.md) | 如何声明对象、扩展、处理器和证据，并构建领域 ZIP？ |
-| [Web SDK 契约](web-sdk.md) | 如何使用 Web SDK 与组件套件构建领域页面？ |
-| [核心概念](domain-model.md) | 工作项、步骤、会话、产物之间有什么关系？ |
-| [配置如何生效](configuration.md) | 一个 Agent 的角色、模型、工具、权限怎样确定？ |
-| [工作流](workflow.md) | 从需求到交付，谁派发、谁检查、谁批准？ |
-| [Agent 运行与通信](agent-runtime.md) | 经理怎样启动分析师，PRD 怎样返回？ |
-| [工具和接口](interfaces.md) | 浏览器接口、Agent 工具和内部原语有什么区别？ |
-| [数据、并发与恢复](data-and-recovery.md) | 状态存在哪里，中断或冲突后怎样继续？ |
-| [权限与凭据](security.md) | 谁可以做什么，限制如何落到实际进程？ |
-| [工程交付](engineering-delivery.md) | Git、测试、评审和合入怎样形成可核对的结果？ |
-| [电商出库工作台](ecommerce-outbound.md) | 怎样从订单录入走到库房出库、配送与签收？ |
-| [Web 工作台](web-workbench.md) | 页面如何提交命令并显示后台进展？ |
-| [质量与限制](quality-and-limits.md) | 测试证明了什么，当前架构有哪些取舍？ |
+| [系统总览](overview.md) | 解决的问题、单 Host + SQLite + Docker 拓扑、本地/远程/纯 API 模式与核心取舍 |
+| [分层与依赖](layers.md) | 6 个 Rust Workspace Crate 依赖图、Ports & Adapters 倒置、Web Core/领域包边界与护栏 |
+| [领域中立数据模型](domain-model.md) | Project、领域对象与关系、Workflow/Step、Agent/Session/Turn、Delivery/Artifact/Material 及版本轴 |
+| [配置生命周期](configuration.md) | 15 类配置源、目录归属、不可变修订生命周期、模型服务商路由、停用与多库模板重置 |
+| [工作流执行模型](workflow.md) | 4 种步骤执行器、3 种驱动、状态机、预算与显式时间上限、重试草稿、返工、计划变更与恢复升级 |
+| [Agent 运行与通信](agent-runtime.md) | 6 种受管 Harness 与 Docker Sandbox、经理调度时序、协议桥接、结构化输出修复、角色讨论与经验子系统 |
+| [领域平台架构](domain-platform.md) | L0/L1/L2 分层、五类发行制品依赖、能力协商、扩展组、证据门禁、沙箱 Worker 与版本生命周期 |
+| [工具与调用面](interfaces.md) | HTTP/JSON-RPC/SSE、Agent 工具面与 Rust 内部端口的职责边界及同步/异步执行模型 |
+| [存储、并发与恢复](data-and-recovery.md) | SQLite 基线与 4 种项目布局、冷历史与 Work Pack 分层存储、OCC/幂等、Intent-First 核对与重启恢复 |
+| [权限与凭据](security.md) | 6 条信任边界、双层权限模型与 8 个执行后端、系统凭据库、OAuth/外呼限制与远程认证 |
+| [运行指南](run-binary.md) | 独立发行与启动、模型与运行时准备、数据维护与退出、Linux AppArmor 策略、远程连接与故障排查 |
+| [质量与边界](quality-and-limits.md) | 五层测试金字塔、架构取舍、支持矩阵与百并发前端容量目标、诊断与性能观测顺序 |
+| [术语表](glossary.md) | 内核、领域平台、存储与运行时的核心术语索引 |
 
-## 按需查阅
+## 协议与契约参考
 
-[术语表](glossary.md) · [RPC 参考](reference/rpc.md) · [工具和调度原语](reference/tools-and-primitives.md) · [外部接入](reference/integrations.md) · [数据格式](reference/contracts.md)
+| 参考文档 | 内容范围 |
+|---|---|
+| [HTTP、RPC 与事件参考](reference/rpc.md) | 11 个 HTTP 路由、SSE 流与连接配额、领域包接口、JSON-RPC 2.0 方法族、并发设置与错误码 |
+| [Agent 工具与 Host 调度原语](reference/tools-and-primitives.md) | 41 个内核平台工具、8 个工程扩展工具、领域/原生/外部/经验工具与 Host 内部 Rust 端口原语 |
+| [Harness、模型与外部接入](reference/integrations.md) | 6 种受管 Harness 协议与模型目录矩阵、Ollama 容器路由、HTTP/OpenAPI/MCP/OAuth 与 Skill 边界 |
+| [数据格式与契约](reference/contracts.md) | 33 份 JSON Schema 地图、根引用规范、输出与内容检查规则、五类版本轴区分 |
 
-配置示例以[核心目录](../../kernel/core/manifest.json)和[软件开发目录](../../plugins/software-development/catalog/manifest.json)为准。扩展协议见[领域包与客户端](domain-packages.md)，历史报告见[计划索引](../plans/README.md)和[性能基准](../benchmarks/README.md)。
+## 跨目录文档入口
+
+- **Rust 代码手册**：[crates 文档索引](../crates/README.md) · [模块总览](../crates/overview.md) · [跨模块调用链](../crates/execution-flows.md) · [测试与扩展](../crates/testing-and-extension.md)
+- **内置目录与权限资产**：[kernel 文档索引](../kernel/README.md) · [核心目录](../kernel/core-catalog.md) · [工程扩展目录](../kernel/engineering-catalog.md) · [权限与后端](../kernel/permissions-and-backends.md)
+- **领域 SDK**：[SDK 文档索引](../sdk/README.md) · [内核 SDK 契约](../sdk/kernel-sdk.md) · [CLI 与打包](../sdk/cli-and-packaging.md) · [Worker 运行时](../sdk/worker-runtime.md) · [Web 构建工具](../sdk/web-tooling.md)
+- **官方领域包**：[领域插件索引](../plugins/README.md) · [软件开发工作台](../plugins/software-development.md) · [电商出库工作台](../plugins/ecommerce-outbound.md)
+- **Web 前端架构**：[Web 文档索引](../web/README.md) · [Web Core 工作台](../web/core-workbench.md) · [Web SDK](../web/sdk.md) · [组件套件 Kit](../web/kit.md)
+- **快速上手**：[开发者上手索引](../onboard/README.md) · [快速开始](../onboard/quickstart.md)
+- **历史方案与基准**：[方案索引](../plans/README.md) · [性能基准](../benchmarks/README.md)

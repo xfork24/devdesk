@@ -1,55 +1,53 @@
-# 跨模块调用链
+# 跨 Crate 端到端调用链
 
-本页按实际动作追踪代码。表中的先后关系表示主要流程，异步阶段之间通过已保存记录衔接，不意味着所有函数在同一调用栈同步完成。
+本页通过 4 条贯穿 Workspace 6 个 Crate 的核心主链路展示代码如何协作。异步阶段之间通过已持久化的资源记录、意图（intent）与事件游标衔接，而非在单一同步调用栈里穿透外部 I/O。
 
-## 1. Host 启动与装配
+---
 
-| 阶段 | 入口与工作 | 交给下一阶段什么 |
-|---|---|---|
-| 启动 | [main.rs](../../crates/host/src/main.rs) 解析参数、建立生命周期及 HTTP 服务 | 数据集路径、监听与认证配置 |
-| 打开工作区 | [Workspace::open](../../crates/host/src/workspace.rs) 打开 GlobalStore，准备项目及讨论上下文 | 各作用域的存储和运行服务 |
-| 创建执行适配器 | [execution_adapters](../../crates/adapters/src/lib.rs) 创建 Harness/Git/Tests/PullRequests | core 端口的具体实现 |
-| 创建 Engine | workspace.rs 的 `engine` 注入存储、FileArtifacts、NativeTools、经验读取和配置后端 | 可以执行应用用例的 Engine |
-| 运行后台阶段 | Workspace::tick 与 [background.rs](../../crates/host/src/background.rs) | 工作流、会话、工具和维护阶段的执行结果 |
+## 链路 1：HTTP `/rpc` 命令提交、OCC 写入与 SSE 广播
 
-项目 Engine 按明确项目身份打开和缓存。HTTP 认证、数据集生命周期与工程状态属于不同层次，不共用一个“当前状态”字段。
+从客户端发出 JSON-RPC 写命令，到 SQLite 短事务原子提交并通知所有监听者：
 
-## 2. 团队主管派发分析师
+1. **HTTP 接入与来源认证（`devdesk-host`）**：[main.rs](../../crates/host/src/main.rs) 的 `rpc` 处理器验证 Host/Origin、Cookie/Bearer 会话与连接策略，解码 JSON-RPC 请求并校验 `id` 和对象参数，拒绝非授权来源。
+2. **作用域路由与可信上下文（`devdesk-host`）**：请求进入 [workspace.rs](../../crates/host/src/workspace.rs)（或按方法前缀分流至 [domains.rs](../../crates/host/src/domains.rs)、[governance.rs](../../crates/host/src/governance.rs) 等功能路由），根据明确的项目 ID 取得缓存的 `project_engine`（或全局配置/讨论 Engine），并在应用边界构造 `InvocationContext`（见 [invocation.rs](../../crates/core/src/invocation.rs)），绝不信任客户端伪造的 actor 字段。
+3. **规则校验与 ReadSet 收集（`devdesk-core` + `devdesk-domain`）**：`Engine` 按 [rpc_contracts.rs](../../crates/core/src/rpc_contracts.rs) 核对方法合同后进入具体用例（如 [workspace_commands.rs](../../crates/core/src/workspace_commands.rs)、[workflow_dispatch.rs](../../crates/core/src/workflow_dispatch.rs) 或 [workflow_review.rs](../../crates/core/src/workflow_review.rs)）。用例先通过 `store.replay_commit` 检查幂等回执，再收集读到的所有资源版本形成 `ReadSet`（[concurrency.rs](../../crates/core/src/concurrency.rs)），调用 `devdesk-domain` 纯规则检查状态与输入合法性，生成 `PreparedChangeSet`（含待写资源变更、事件与回执）。外部 I/O（如产物文件封存 `ArtifactSeal`）必须在事务外完成。
+4. **OCC 原子提交与变更推送（`devdesk-adapters`）**：`Engine` 调用 `EngineeringStore::commit_resources`，进入 [resource_commits.rs](../../crates/adapters/src/resource_commits.rs)。SQLite 在短事务内逐条比对 `ReadSet` 中的 `ResourceVersion`（含“对象必须不存在”的缺席守卫）及集合版本令牌；若版本漂移返回 `revision_conflict`，若通过则原子写入资源表、事件表与命令回执表，并通过 [store_changes.rs](../../crates/adapters/src/store_changes.rs) 发出变更通知。
+5. **有界 SSE 推送（`devdesk-host`）**：[event_hub.rs](../../crates/host/src/event_hub.rs) 的 `EventHub` 接收存储变更后，按项目/全局作用域写入有界失效尾流，经 `/events` 推送给受 `BrowserEventBudget`（每浏览器源最多 4 条 SSE）约束的前端订阅者；客户端再按明确查询方法拉取更新。
 
-| 阶段 | 关键代码 | 检查或状态变化 |
-|---|---|---|
-| 模型发出工具请求 | [harness.rs](../../crates/adapters/src/harness.rs)：item/tool/call 或 devdesk/tool/call | 转换请求和调用身份，保留供应商请求 ID |
-| 工具进入应用 | [provider_tools.rs](../../crates/core/src/provider_tools.rs)、[controller_calls.rs](../../crates/core/src/controller_calls.rs) | 确认当前 Session/Turn、工具和控制权 |
-| 派发步骤 | [workflow_dispatch.rs](../../crates/core/src/workflow_dispatch.rs)：dispatch_step | 检查依赖、预算、权限、输入、计划及对象版本 |
-| 保存后台操作 | 同文件的 runtime_intent | Agent 步骤生成 session.open，关联 configured_execution_id，要求新会话 |
-| 调度操作 | [workflow_runtime.rs](../../crates/core/src/workflow_runtime.rs) 与 Workspace::tick | 读取原操作并核对其执行资格，执行后保存观察结果 |
-| 准备会话 | [session_commands.rs](../../crates/core/src/session_commands.rs)、[formal_sessions.rs](../../crates/core/src/formal_sessions.rs) | 解析本次运行资源，建立会话与执行关联 |
-| 启动与发送 | [conversation_runtime.rs](../../crates/core/src/conversation_runtime.rs) 经 Harness 端口进入适配器 | 创建/连接容器，发送本轮固定输入 |
+---
 
-派发工具返回后，分析师可能仍在安装、启动或运行。读取流程状态与执行详情才能知道当前阶段。
+## 链路 2：Agent 步骤派发、后台调度、协议桥与结构化输出接纳
 
-## 3. PRD 返回和经理继续
+从工作流派发一个 Agent 步骤，到容器内模型完成执行并产出可审计的冻结产物：
 
-Harness 把供应商消息转换成 ConversationObservation。core 保存对应 Turn 的响应和终态；工作流求值读取这次真实结果，再进入 [workflow_outputs.rs](../../crates/core/src/workflow_outputs.rs) 的 `prepare_native_outputs`。
+1. **派发与意图持久化（`devdesk-core`）**：经理 Agent（经 [provider_tools.rs](../../crates/core/src/provider_tools.rs) / [controller_calls.rs](../../crates/core/src/controller_calls.rs)）或确定性驱动调用 [workflow_dispatch.rs](../../crates/core/src/workflow_dispatch.rs) 的 `dispatch_step`。函数检查控制权、前置依赖、预算、冻结计划与权限后，在同一次原子提交中创建 `StepExecution`，并通过 `runtime_intent` 持久化 `session.open` 意图（绑定 `configured_execution_id`）。此时尚未启动容器。
+2. **跨项目后台调度（`devdesk-host`）**：[background.rs](../../crates/host/src/background.rs) 的 `Background` 与 [workspace.rs](../../crates/host/src/workspace.rs) 的 `Workspace::tick` 按 9 个 `SchedulingStage`（`Controllers`、`Tools`、`Platform`、`Repositories`、`Conversations`、`Workflows`、`PlanChanges`、`Segments`、`Drivers`）驱动各项目 Engine，公平分配运行并发配额并防止单项目异常阻塞其他项目。
+3. **会话装配与启动（`devdesk-core` → `devdesk-adapters`）**：
+   - `Workflows` 阶段经 [workflow_runtime.rs](../../crates/core/src/workflow_runtime.rs) 读取待处理意图并核对资格，转入 [session_commands.rs](../../crates/core/src/session_commands.rs)、[session_assembly.rs](../../crates/core/src/session_assembly.rs) 与 [formal_sessions.rs](../../crates/core/src/formal_sessions.rs) 解析冻结运行资源（通过 `SessionResources` 端口）。
+   - `Conversations` 阶段在 [conversation_runtime.rs](../../crates/core/src/conversation_runtime.rs) 中通过 `ports::Harness` 调用 [harness.rs](../../crates/adapters/src/harness.rs) 的 `RoutingHarness`。
+4. **Docker 沙箱与协议桥（`devdesk-adapters`）**：[harness_workspace.rs](../../crates/adapters/src/harness_workspace.rs) 物化只读或独占工作区租约（由已注册的 `WorkspaceViewProvider` 导出修订），[harness_startup.rs](../../crates/adapters/src/harness_startup.rs) 与 [docker.rs](../../crates/adapters/src/docker.rs) 启动无 Docker socket 的容器，[jsonl.rs](../../crates/adapters/src/jsonl.rs) / [harness_pi.rs](../../crates/adapters/src/harness_pi.rs) / [harness_acp.rs](../../crates/adapters/src/harness_acp.rs) 维护 JSON-RPC/ACP 帧通信；OpenCode/mcode/ZCode 的宿主工具调用经 [harness_bridge.rs](../../crates/adapters/src/harness_bridge.rs) 的单轮认证 MCP 桥回流到 `Engine`。
+5. **观察入库与输出接纳（`devdesk-core` + `devdesk-domain`）**：`poll_session` 将供应商消息、交互和终态转为 `ConversationObservation`，由 [conversation_observations.rs](../../crates/core/src/conversation_observations.rs) 持久化。轮次终结后，[agent_output.rs](../../crates/core/src/agent_output.rs) 解析回复正文，[workflow_outputs.rs](../../crates/core/src/workflow_outputs.rs) 的 `prepare_native_outputs` 携带 `WorkflowOutputProof` 校验端口、交付结构、`spec_checks` 与来源，在 SQL 事务外通过 `FileArtifacts` 落盘 `ArtifactSeal`，随后短事务提交 `workflow_output`。最终 [workflow_evaluation.rs](../../crates/core/src/workflow_evaluation.rs) 采集 `WorkflowFacts` 调用 `CompletionRule::evaluate`（[workflow.rs](../../crates/domain/src/workflow.rs)），将步骤推进至 `awaiting_acceptance` 或 `waiting_confirmation`。
 
-这个函数检查 status、summary、端口、Delivery、内容报告及生产来源，准备 ArtifactSeal 和 workflow_output。产物写入与 SQL 提交分阶段处理，不能在数据库长事务内执行外部 I/O。有效输出进入 awaiting_acceptance 或 waiting_confirmation。
+---
 
-[controller_events.rs](../../crates/core/src/controller_events.rs) 与 [controller_runtime.rs](../../crates/core/src/controller_runtime.rs) 处理经理所需的事件和后续 conversation.send。经理调用 workflow.outputs.read 后，由 [orchestration.rs](../../crates/core/src/orchestration.rs) 的 `read_workflow_outputs` 读取指定产物。下游输入从配置中的端口引用解析，不能改成读取某个任意同名文件。
+## 链路 3：领域包安装、激活、沙箱 Worker 执行与 `DomainReader`
 
-## 4. 配置从保存到执行
+从上传领域 ZIP 包，到 Host 切换活动代次并在隔离沙箱内执行领域只读 handler：
 
-Host 的[配置入口](../../crates/host/src/governance.rs)接收定义变更；core 的 [configuration_changes.rs](../../crates/core/src/configuration_changes.rs) 和 [configuration_publication.rs](../../crates/core/src/configuration_publication.rs) 准备、验证并提交发布。
+1. **安装与协议协商（`devdesk-host` → `devdesk-adapters` → `devdesk-core`）**：前端经 `/rpc` 调用 `domain.*` 命令，由 [domains.rs](../../crates/host/src/domains.rs) 分发至 [domain_packages.rs](../../crates/adapters/src/domain_packages.rs) 的 `DomainPackages`。适配器校验归档体积（`MAX_ARCHIVE = 2 MiB`）、路径安全与 manifest，调用 [domain_protocol.rs](../../crates/core/src/domain_protocol.rs) 的 `Capabilities::admit`（要求 `PACKAGE_FORMAT = 2`、`DOMAIN_PROTOCOL = 2`）与 `Capabilities::negotiate`（逐项核对 `host` 版本、`handlers`、`extensions`、`rpc`）。
+2. **握手校验与激活切换（`devdesk-adapters` + `devdesk-host`）**：激活前，[domain_packages/worker.rs](../../crates/adapters/src/domain_packages/worker.rs) 启动有界无网只读 Docker 容器（镜像固定 digest、`TIMEOUT = 15s`），挂载内核引导脚本 [domain-worker.mjs](../../crates/adapters/runtime/domain-worker.mjs) 与包入口执行 `describe` 握手，确认导出 handler 集合与契约匹配。激活切换在当前代次校验和项目静止条件下提交新 epoch，并通过 `/domain-events` SSE 广播代次变更，前端按 `/domain-assets/{epoch}/{digest}/{*path}` 拉取新包静态资源。
+3. **运行期 `DomainReader` 回调（`devdesk-core` → `devdesk-host` → `devdesk-adapters`）**：当工作流或扩展逻辑需要执行领域 hook（如 `worktree_branch`、`pull_request_creation`、`test_discovery`）或读取扩展资源（如 `reporters`、`authoring_guidance`）时，[extensions.rs](../../crates/core/src/extensions.rs) 通过 `ports::DomainReader` 调用 [domains.rs](../../crates/host/src/domains.rs) 的 `ProjectReader`。`ProjectReader` 按项目冻结的包摘要解析已安装归档，若handler声明了 `core_inputs`（如 `engineering.git.head`、`engineering.git.snapshot`），则先经 `PlatformRegistry` 中的 `CoreInputProvider` 采集只读内核事实，再经 `domain-worker.mjs` 在隔离容器内执行对应 handler，将业务拒绝映射为 `domain_handler_rejected`、运行时故障映射为 `domain_worker_failed`。
 
-adapters 的 [source_store.rs](../../crates/adapters/src/source_store.rs) 保存/解码源，目录缓存提供版本化读取。启动时 [configured_workflows.rs](../../crates/core/src/configured_workflows.rs) 的 `compile_workflow_sources` 解析计划，[configured_runtime.rs](../../crates/core/src/configured_runtime.rs) 形成实际任务输入。更新默认不会反向替换原执行的配置。
+---
 
-## 5. 人工决定、返工和计划变更
+## 链路 4：工程交付（Git / 测试 / GitHub PR）与 `operation_evidence` 门禁
 
-Web 提交具体对象的决定，Host 赋予可信来源，core 的[工作流评审](../../crates/core/src/workflow_review.rs)及[执行控制](../../crates/core/src/workflow_execution_controls.rs)检查原状态。经理请求决定只会建立待办，不等于批准。
+从工作流执行工程平台工具，到通过受管 Git/Docker 测试/GitHub 适配器形成可验证的交付门禁：
 
-评审拒绝后从 [workflow_rework.rs](../../crates/core/src/workflow_rework.rs) 阅读返工范围和额度。修改计划则从 [workflow_change_preview.rs](../../crates/core/src/workflow_change_preview.rs) 到 [workflow_change_commit.rs](../../crates/core/src/workflow_change_commit.rs)，在应用前核对停止条件、预览和原版本。
-
-## 6. 停止与恢复
-
-Host 的[生命周期](../../crates/host/src/lifecycle.rs)阻止新的工作进入，Workspace::stop_owned_runtime 等待和核对所属运行。core 的 [worker_reconciliation.rs](../../crates/core/src/worker_reconciliation.rs) 与 [workflow_reconciliation.rs](../../crates/core/src/workflow_reconciliation.rs) 检查原执行；adapters 读取实际容器、日志或远端状态。
-
-排查时保留 execution_id、session_id、turn_id、operation_id 等关联身份。新建一个相似任务无法证明原任务已经安全停止。
+1. **装配与语义登记（`devdesk-host` + `devdesk-engineering-adapters` + `devdesk-engineering`）**：[workspace.rs](../../crates/host/src/workspace.rs) 调用 [`devdesk_engineering_adapters::execution_adapters`](../../crates/engineering-adapters/src/lib.rs)，后者幂等调用 `register()` 向 `devdesk-core` 的 `PlatformRegistry` 登记 `devdesk_engineering` 的两组扩展描述符（`engineering.git/1`、`engineering.tests/1`）及 `GitHeadInputProvider`、`GitSnapshotInputProvider`、`CliGitWorkspaceViewProvider`，并返回具体实现：`CliGit`、`CommandTests`、`GitHubPullRequests`。
+2. **证据门禁与请求准备（`devdesk-core`）**：当步骤触发 `git.source.publish`、`git.delivery.open`、`git.delivery.merge`、`git.publish` 或 `tests.run` 时，[platform_preparation.rs](../../crates/core/src/platform_preparation.rs) 与 [platform_facts.rs](../../crates/core/src/platform_facts.rs) 按冻结计划中的 `operation_evidence` 声明调用 [platform_delivery.rs](../../crates/core/src/platform_delivery.rs) 的 `prepare_operation_evidence`，核验前置源门禁（独立测试回执、评审批准、代码投影基线等），生成携带唯一 `operation_id` 的固定请求并持久化。
+3. **无凭据测试与隔离 Git 交付（`devdesk-engineering-adapters`）**：
+   - **测试**：[tests.rs](../../crates/engineering-adapters/src/tests.rs) 的 `CommandTests`（生产代码）导出固定修订源码，在无凭据、受管 Docker 容器内运行冻结测试配方，提供 `poll`/`stop`/`cleanup`/`reconcile` 语义，绝不采信模型文本声称的“测试通过”。
+   - **Git 与代码投影**：[git.rs](../../crates/engineering-adapters/src/git.rs) 的 `CliGit` 与 [git_delivery_projection.rs](../../crates/engineering-adapters/src/git_delivery_projection.rs) 在协调器侧执行工作树快照、候选提交与纯代码投影提交（不改动源工作流分支或主线），保留跨丢失回执可恢复的确定性标识。
+   - **GitHub PR 与远端门禁**：[github.rs](../../crates/engineering-adapters/src/github.rs) 与 [github_delivery.rs](../../crates/engineering-adapters/src/github_delivery.rs) 的 `GitHubPullRequests` 观察目标仓库既有分支保护规则而不篡改策略：未受保护分支使用精确远端 CAS，受保护分支走带唯一 marker 的 PR 门禁，支持断线后通过原 marker 核对恢复而不重复创建 PR。
+4. **结果核对与幂等重试（`devdesk-core`）**：[platform_observations.rs](../../crates/core/src/platform_observations.rs)、[platform_reconciliation.rs](../../crates/core/src/platform_reconciliation.rs) 与 [publication_retry.rs](../../crates/core/src/publication_retry.rs) 区分“确认未发生”“已发生”与“结果未知”；对 `ReconciliationKind` 标记的写操作在超时或重启后先只读核对远端/本地事实，绝不盲目重复发射外部副作用。

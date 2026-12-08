@@ -1,30 +1,29 @@
 # 分层与依赖
 
-一次“启动分析师”的请求同时包含业务判断和外部操作：先判断步骤能否执行，再准备输入，最后创建容器并启动 Harness。DevDesk 将这几类工作放在不同层中。
+DevDesk 将纯业务规则、应用编排、外部基础设施实现、可选工程扩展与进程服务分离到 6 个 Rust Workspace Crate 中，并在前端侧将 Web Core 与领域包页面彻底隔离。
 
-## 各层负责什么
+## Workspace Crate 职责划分
 
-| 层 | 主要责任 | 以启动分析师为例 |
-|---|---|---|
-| domain | 对象、配置结构及不依赖外部环境的规则 | 定义步骤、输出端口和完成条件，检查规则能否成立 |
-| core | 应用流程、授权、版本检查与状态变化 | 检查依赖和额度，确定本次输入，记录待执行操作并接纳结果 |
-| adapters | 外部系统的具体实现和数据转换 | 调用 Docker、与 Harness 通信、读写 SQLite 和产物 |
-| engineering | 工程扩展描述符和处理器语义 | 注册工程扩展组、工作区相关能力和测试输入 |
-| engineering-adapters | Git、GitHub、工作树和测试命令 | 实现仓库、工作区与验证端口 |
-| host | 程序入口、接口服务、对象装配与后台调度 | 接收工具请求，为项目选择 Engine，驱动待执行操作 |
-| Web | 用户交互和状态展示 | 显示分析进度，让用户阅读 PRD 和批准评审 |
+| Crate | 层级 | 核心职责 | 典型示例 |
+|---|---|---|---|
+| `devdesk-domain` | 领域规则层 | 纯数据结构、配置源定义、工作流 DAG 与完成规则求值；零外部 I/O | `WorkflowDefinition`、`CompletionRule::evaluate`、`ExecutionBudget`、`MaterialOwner` |
+| `devdesk-core` | 应用编排层 | 应用用例（`Engine`）、授权检查、版本并发校验、状态机迁移与外部端口 trait 声明 | 派发步骤、接纳输出、计算重试/返工、声明 `Harness`/`EngineeringStore` 端口 |
+| `devdesk-adapters` | 通用适配器层 | 实现内核基础设施端口：SQLite 分层存储、Docker 容器管理、6 种 Harness 协议、权限后端、凭据库与外部 HTTP/MCP 执行器 | `RoutingHarness`、`DockerSandbox`、`SqliteStore`、`PayloadStore` |
+| `devdesk-engineering` | 工程扩展规则层 | 注册 `engineering.git/1` 与 `engineering.tests/1` 扩展组描述符、工程工具语义及钩子契约 | 工程扩展声明、测试配置提供者、仓库交付证据契约 |
+| `devdesk-engineering-adapters` | 工程适配器层 | 实现 Git 工作树、仓库同步、GitHub PR 交付与独立/回归测试容器端口 | `Git`、`Tests`、`PullRequests` 端口的具体实现 |
+| `devdesk-host` | 宿主服务层 | 进程入口、HTTP/JSON-RPC/SSE 路由、会话认证、领域包装载、对象装配与后台调度循环 | `main.rs`、`workspace.rs`、`event_hub.rs`、`domains.rs` |
 
-core 执行平台工作流、授权和持久化规则。领域 ZIP 提供业务配置、运行处理器和客户端贡献。adapters 负责工作流与外部系统的具体交互。
+> 仓库中另有 `crates/tools/` 作为开发辅助工具箱，不参与 Host 生产依赖图。
 
-## 编译时依赖
+## 编译期依赖 DAG
 
 ```mermaid
 flowchart TD
-    H[host] --> A[adapters]
-    H --> C[core]
-    H --> D[domain]
-    H --> E[engineering]
-    H --> EA[engineering-adapters]
+    H["devdesk-host"] --> EA["devdesk-engineering-adapters"]
+    H --> A["devdesk-adapters"]
+    H --> E["devdesk-engineering"]
+    H --> C["devdesk-core"]
+    H --> D["devdesk-domain"]
     EA --> E
     EA --> A
     EA --> C
@@ -36,32 +35,49 @@ flowchart TD
     C --> D
 ```
 
-箭头表示生产 Cargo 依赖。domain 提供共享纯类型，core 定义应用端口，adapters 实现这些端口。Web 和其他客户端通过协议访问 Host。领域 ZIP 通过配置和处理器协议接入。Host 注册工程扩展，领域包通过 `requires.extensions` 选择工程能力。领域 SDK、Web Core 和 ZIP 的构建和运行关系见[制品依赖图](domain-packages.md#构建与运行依赖)。
+依赖方向严格无环且单向收敛：
 
-## core 如何调用 adapters
+1. **`domain` 零下游依赖**：不引入数据库、网络或进程库，规则函数纯内存求值。
+2. **`core` 仅依赖 `domain`**：应用层不感知 SQLite、Docker、特定 Harness 协议或 GitHub API。
+3. **工程扩展与核心隔离**：`engineering` 与 `engineering-adapters` 处于外围，只有领域包在 `requires.extensions` 中显式声明依赖时，Host 才向对应项目开放工程工具与钩子。
 
-core 在 `ports.rs` 声明所需能力，例如 `Harness`、`EngineeringStore`、`ArtifactStore`、`Git`、`Tests`。这些 trait 描述操作的输入、输出和失败方式。
+## Ports & Adapters 依赖倒置
 
-通用适配器实现基础设施 trait，例如 `RoutingHarness` 处理不同模型程序，`DockerSandbox` 管理容器，`FileArtifacts` 保存产物。工程适配器实现仓库和测试端口。Host 创建这些具体对象，再传给 `Engine::new` 和相应的 `with_*` 装配方法。运行时，Engine 调用 trait 对象，实际执行进入 adapters。
+编译期是适配器依赖 `core`，运行时则是 `core` 通过 trait 对象反向调用适配器：
 
-以 `Harness::dispatch_turn` 为例：core 已经确定这轮输入属于哪个会话，适配器才把它转换成 Codex 的 `turn/start` 或 DSH 的 `session/prompt`。适配器返回观察结果后，core 再判断是否可以修改会话和步骤状态。
+- `devdesk-core` 在 [`ports.rs`](../../crates/core/src/ports.rs) 定义所需能力边界，如 `EngineeringStore`、`ArtifactStore`、`Harness`、`SessionResources`、`ToolExecutor`、`Git`、`Tests` 与 `PullRequests`。
+- `devdesk-adapters` 与 `devdesk-engineering-adapters` 实现这些 trait。
+- `devdesk-host` 在启动与项目装配阶段构造具体适配器实例，并通过 `Engine::new` 及 `with_*` 方法注入 `Engine`。
 
-因此，编译依赖方向与运行时调用方向不同。接口归 core 所有，使应用流程不必知道 Docker 命令或供应商协议。
+以派发一轮 Agent 执行为例：`core` 在事务中校验步骤依赖、额度与版本后，生成持久化的外部操作记录；`host` 后台调度读取待执行操作，经 `Harness::dispatch_turn` 进入 `RoutingHarness`；适配器将通用请求翻译为 Codex 的 `turn/start`、DSH 的 `session/prompt` 或 ACP 的协议帧；收到响应后，适配器将其规整为统一的 `ConversationObservation` 回传 `core`，再由 `core` 执行输出校验与状态提交。
 
-## core 与 domain 如何配合
+同理，`domain` 提供纯计算（如 `CompletionRule::evaluate`），而数据库事实采集、权限身份核对与版本提交由 `core` 负责，避免规则对象隐式访问外部状态。
 
-domain 可以计算规则，但不能自行查数据库。比如 `CompletionRule::evaluate` 接收 `WorkflowFacts`，判断完成条件是否成立。core 负责读出相应记录、构造这些输入、调用规则，再连同版本检查一起提交状态变化。
+## Web Core 与领域 ZIP 边界
 
-这也解释了为什么一些校验在 core：它们依赖当前用户、执行身份、已有记录或外部操作状态，不是单个对象能够独立决定的事情。
+客户端侧同样遵循严格分层：
 
-## 修改功能时怎样划分
+- **Web Core（`web/`）**：提供应用外壳、认证会话、项目管理、核心配置与领域管理页面，并向浏览器暴露 `@devdesk/web-sdk` 与 `@devdesk/web-kit` 共享运行时模块（`/assets/devdesk-ui.mjs`、`/assets/devdesk-kit.mjs`）。
+- **领域页面（领域 ZIP `ui/`）**：构建时将 React 及 Web SDK/Kit 标记为外部依赖，仅产出领域专属视图与样式，由 Web Core 在运行时按活动 `epoch` 与包摘要从 `/domain-assets/{epoch}/{digest}/{*path}` 动态加载进同一 React 树。
+- **跨层隔离**：Web Core 源码禁止硬编码任何特定领域的实体类型、流程 ID 或页面路径；领域包页面只能通过 Web SDK 提供的上下文、RPC 与事件订阅与 Host 交互。详见 [Web Core 工作台](../web/core-workbench.md) 与 [Web SDK](../web/sdk.md)。
 
-| 需求 | 主要修改位置 |
+## 架构护栏与静态检查
+
+分层边界由自动化检查脚本持续守护，防止跨层引用回流：
+
+| 护栏脚本 | 检查范围 |
 |---|---|
-| 增加完成条件的表达形式 | domain 的类型和求值，core 的事实采集与调用 |
-| 增加领域工作流或业务约束 | 领域包的配置或证据处理器 |
-| 接入另一种 Harness 协议 | adapters 的实现，必要时扩展 core 端口和驱动能力声明 |
-| 增加外部请求入口 | host 路由及合同，调用已有或新增 core 用例 |
-| 增加领域页面 | 领域包的贡献声明和 Web SDK 绑定 |
+| [`scripts/check/check-architecture.sh`](../../scripts/check/check-architecture.sh) | 校验 Crate 依赖方向、`core`/`domain` 禁止引入基础设施依赖、内核与领域边界隔离及内置目录引用一致性 |
+| [`scripts/check/check-web-boundaries.mjs`](../../scripts/check/check-web-boundaries.mjs) | 校验 Web Core、Web SDK、Web Kit 与领域插件前端之间的模块导入边界，阻止反向依赖与越界引用 |
 
-相关代码：[Engine 与端口](../crates/devdesk-core/engine-and-ports.md)、[Host 装配](../crates/devdesk-host/workspace-and-lifecycle.md)。
+## 变更定位指南
+
+| 变更目标 | 主要修改层 |
+|---|---|
+| 新增工作流完成条件或预算语义 | `domain` 类型与求值逻辑 + `core` 事实采集与调用 |
+| 新增行业实体、业务流程、验证器或页面 | 对应领域包（配置、`runtime/` 处理器、`ui/` 视图），无需改动内核 |
+| 接入新的 Harness 协议或模型路由 | `adapters` 驱动实现 + `kernel/core` 内置定义（必要时扩展 `core` 端口能力） |
+| 新增 HTTP/RPC 入口或事件类型 | `host` 路由与 [`rpc_contracts.json`](../../crates/core/src/rpc_contracts.json) + `schemas/rpc.schema.json` |
+| 扩展工程 Git/测试能力 | `engineering` 扩展组契约 + `engineering-adapters` 实现 + `kernel/engineering` 工具定义 |
+
+延伸阅读：[Rust 代码总览](../crates/overview.md) · [Engine 与端口](../crates/devdesk-core/engine-and-ports.md) · [Host 装配](../crates/devdesk-host/workspace-and-lifecycle.md) · [领域平台制品依赖](domain-platform.md#构建与运行依赖)。

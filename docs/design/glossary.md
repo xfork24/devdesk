@@ -1,27 +1,51 @@
 # 术语表
 
-| 术语 | 本项目中的含义 | 主说明 |
-|---|---|---|
-| Host | 管理数据集、对外接口和后台运行的服务进程 | [总览](overview.md) |
-| Engine | core 中承载应用用例、持有外部端口的对象 | [分层](layers.md) |
-| Port | core 声明的外部能力 trait | [分层](layers.md) |
-| Adapter | Port 的具体实现，处理数据库、进程和外部服务 | [分层](layers.md) |
-| Harness | 与模型交互并执行工具的程序及协议 | [运行](agent-runtime.md) |
-| Sandbox | 运行程序的隔离环境与资源限制 | [运行](agent-runtime.md) |
-| Recipe | 将 Harness 与 Sandbox 组合后的安装和执行配方 | [配置](configuration.md) |
-| Source revision | 一份配置定义的不可变修订 | [配置](configuration.md) |
-| 冻结 | 保存本次执行确定采用的配置、输入或资源版本 | [配置](configuration.md) |
-| Session / Turn | 一次持续会话 / 其中的一轮输入和响应 | [概念](domain-model.md) |
-| Delivery / Spec | 输出结构与来源要求 / 内容要求 | [概念](domain-model.md) |
-| Artifact | 带身份、归属和摘要的产物内容 | [数据](data-and-recovery.md) |
-| 接纳 | 核对执行结果及条件后，让它成为可推进流程的结果 | [工作流](workflow.md) |
-| Intent | 在外部动作前保存的操作记录 | [恢复](data-and-recovery.md) |
-| Receipt | 对一次操作结果的记录；不一概代表成功 | [恢复](data-and-recovery.md) |
-| Reconcile | 核对外部实际状态，解决结果不明的问题 | [恢复](data-and-recovery.md) |
-| CAS / 原版本检查 | 仅在相关对象仍为预期版本时提交修改 | [并发](data-and-recovery.md) |
-| 幂等身份 | 用于识别同一请求重放的稳定标识 | [并发](data-and-recovery.md) |
-| Projection / 视图 | 为读取或展示整理的数据，不能替代原业务事实 | [数据](data-and-recovery.md) |
-| Controller | 管理工作流推进的经理运行及其关联状态 | [工作流](workflow.md) |
-| Human | 经可信入口记录的用户决定来源 | [权限](security.md) |
+本页汇总 DevDesk 架构、领域平台、存储与运行时中的高频术语。代码中保留英文命名，文档按具体语义统一使用下表口径。
 
-代码中的名称保留英文，解释尽量使用具体动作。遇到一个新术语时，优先回到它对应的流程理解，而不必先背完整表格。
+## 核心架构与工作流
+
+| 术语 | 含义 | 详见 |
+|---|---|---|
+| **Host** | 管理数据集、暴露协议接口并驱动后台调度的单机控制进程（`devdesk-host`） | [系统总览](overview.md) |
+| **Engine** | `devdesk-core` 中承载应用用例与状态机、持有外部端口 trait 的核心对象 | [分层与依赖](layers.md) |
+| **Port / Adapter** | `core` 声明的外部能力 trait（Port）及其在 `adapters` / `engineering-adapters` 中的具体实现（Adapter） | [分层与依赖](layers.md) |
+| **Source Revision** | 15 类配置源的不可变修订，以 `identity:revision` 精确引用 | [配置生命周期](configuration.md) |
+| **Freeze（冻结）** | 执行或会话启动时，将解析后的配置、权限、输入与凭据引用固化到运行记录的过程 | [配置生命周期](configuration.md) |
+| **Delivery / Spec** | 输出端口的结构与来源要求（Delivery）以及内容质量检查规则（Spec） | [领域中立数据模型](domain-model.md) |
+| **Standard** | 将一组工作流、交付、规范与角色配置打包为固定基线的配置源 | [配置生命周期](configuration.md) |
+| **Acceptance（接纳）** | 内核核对输出、证据与人工确认条件后，使步骤结果正式生效并解锁下游的动作 | [工作流执行模型](workflow.md) |
+| **Controller** | 驱动工作流推进的编排 Agent（经理/团队主管）运行实例及其控制状态 | [工作流执行模型](workflow.md) |
+| **Human** | 经可信宿主用户会话记录的人工决定来源，任何自动化驱动均不可伪造 | [权限与凭据](security.md) |
+
+## 领域平台与扩展
+
+| 术语 | 含义 | 详见 |
+|---|---|---|
+| **Domain Package（领域包）** | 按格式 2 / 协议 2 打包的独立业务扩展 ZIP，含配置、实体 Schema、沙箱处理器与前端贡献 | [领域平台架构](domain-platform.md) |
+| **Domain Entity（领域实体）** | 领域包通过 `entity_types` 声明的业务对象（如 Feature、Task、订单），由内核按 Schema 持久化 | [领域中立数据模型](domain-model.md) |
+| **Extension Group（扩展组）** | Host 提供的可选平台能力集合（如 `engineering.git/1`、`engineering.tests/1`），由领域包按需声明启用 | [领域平台架构](domain-platform.md) |
+| **Epoch（活动代次）** | 全局活动领域每次激活/停用时单调递增的整数版本，用于隔离并发客户端的领域上下文与静态资源 | [领域平台架构](domain-platform.md) |
+| **Operation Evidence** | 绑定在受守护工具或 `$completion` 上的领域验证器门禁，基于封存事实返回允许或拒绝 | [领域平台架构](domain-platform.md) |
+| **Web Core** | 独立发行的浏览器核心外壳，负责认证、核心页面及按 `epoch` 动态加载活动领域前端模块 | [分层与依赖](layers.md) |
+
+## Agent 运行时与安全
+
+| 术语 | 含义 | 详见 |
+|---|---|---|
+| **Harness** | 与模型服务通信并驱动原生/动态工具的模型程序及协议适配（Codex、DSH、Pi、OpenCode、mcode、ZCode） | [Agent 运行与通信](agent-runtime.md) |
+| **Sandbox** | 运行 Harness 或工具 Worker 的容器隔离环境（`builtin-sandbox-docker:2`） | [Agent 运行与通信](agent-runtime.md) |
+| **Recipe（执行配方）** | 将选定 Harness 与 Sandbox 组合后用于镜像构建、校验与协议探针的完整定义 | [Agent 运行与通信](agent-runtime.md) |
+| **Session / Turn** | 一次持续交互会话及其内部的一轮输入、工具调用与响应 | [领域中立数据模型](domain-model.md) |
+| **Permission Profile / Binding** | 权限规则集（Profile）与目标 Harness/Sandbox 的绑定关系（Binding），双层强制落地 | [权限与凭据](security.md) |
+| **Experience（经验）** | Agent/角色在历史讨论与执行中沉淀的只读跨项目知识快照，经 `agent.experience.list/read` 按需检索 | [Agent 运行与通信](agent-runtime.md) |
+
+## 存储、并发与恢复
+
+| 术语 | 含义 | 详见 |
+|---|---|---|
+| **Artifact** | 封存在产物存储中的不可变内容对象，带唯一 ID、归属与 SHA-256 摘要 | [存储、并发与恢复](data-and-recovery.md) |
+| **Intent / Receipt** | 外部动作前持久化的操作意图（Intent）与执行后采集的物理/协议回执（Receipt） | [存储、并发与恢复](data-and-recovery.md) |
+| **Reconcile（核对）** | 外部操作结果不明或崩溃重启后，查证真实容器、文件或远端状态再决定后续推进的过程 | [存储、并发与恢复](data-and-recovery.md) |
+| **OCC / CAS** | 基于 `resource_versions` 与 `expected_revision`/`preconditions` 的乐观并发控制，冲突返回 `revision_conflict` | [存储、并发与恢复](data-and-recovery.md) |
+| **Work Pack（`.pack`）** | 终态工作项及其完整工作流树打包生成的不可变归档文件（`devdesk-feature-pack/v1`） | [存储、并发与恢复](data-and-recovery.md) |
+| **Projection（投影）** | 面向展示与高频查询的可丢弃派生视图，不可替代主存储业务事实 | [存储、并发与恢复](data-and-recovery.md) |

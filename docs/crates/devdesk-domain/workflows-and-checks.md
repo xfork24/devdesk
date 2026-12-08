@@ -1,23 +1,28 @@
-# 工作流结构与完成规则
+# 工作流结构、规则与编排
 
-[workflow.rs](../../../crates/domain/src/workflow.rs) 定义 WorkflowDefinition、StepDefinition、StepExecutor、StepExecution 和 CompletionRule。它说明什么是一个合法的流程，以及给定事实后怎样判断条件成立。
+本专题定义合法工作流的静态结构、完成条件求值、计划变更、驱动策略、失败分类、时间预算与编排控制权模型。状态迁移的并发校验与外部调度均在 [devdesk-core 工作流执行](../devdesk-core/workflow-execution.md) 实现。
 
-## 从定义到判断
+## 核心模块与关键类型
 
-StepDefinition 声明输入输出、执行器、依赖、确认方式及访问范围。结构检查需要确认依赖和端口引用有效，图中没有不允许的循环。步骤 key 用于引用，不负责选择隐藏的业务实现。
+| 模块 | 关键类型与职责 |
+|---|---|
+| [workflow.rs](../../../crates/domain/src/workflow.rs) | `WorkflowDefinition`、`StepDefinition`、`StepExecutor`、`StepExecution`、`StepExecutionStatus`、`CompletionRule`、`WorkflowFacts`、`WORKFLOW_STEP_LIMIT` |
+| [workflow_change.rs](../../../crates/domain/src/workflow_change.rs) | 计划变更草案、预览差异与变更应用契约，保留原冻结计划与历史执行谱系 |
+| [workflow_driver.rs](../../../crates/domain/src/workflow_driver.rs) | 工作流驱动器的数据策略定义（面向确定性 Rust 驱动与受托 Harness 经理驱动） |
+| [workflow_failure.rs](../../../crates/domain/src/workflow_failure.rs) | `ExecutionFailureDisposition`、`ExecutionFailureKind`、`ExecutionFailureEffect`（`NotApplied` / `Applied` / `Unknown`）与失败分类语义 |
+| [workflow_time.rs](../../../crates/domain/src/workflow_time.rs) | 纯函数时间窗口与预算计算（由调用方注入时间戳，绝不读取系统时钟） |
+| [orchestration.rs](../../../crates/domain/src/orchestration.rs) | `PlatformPermission`、`WorkflowController`、控制者 epoch、`OrchestrationWakeup`、`OrchestrationLease` 与不可变执行决策 |
 
-StepExecutor 区分 Agent、平台工具或子工作流等执行方式。具体派发交给 core；domain 不知道容器是否正在运行。
+## 定义、执行器与完成求值
 
-`CompletionRule::evaluate(&WorkflowFacts)` 接收已经整理好的事实，求值 All/Any、相等、覆盖、先后、独立性、结果和批准等条件。它不会自行查找数据库中的“最新测试”。core 必须提供正确范围和来源的 WorkflowFacts。
+- **`StepExecutor`**：明确区分步骤由 Agent 会话、平台工具（kernel/extension/domain handler）还是子工作流执行；步骤 `key` 仅用于依赖图与端口引用，不隐式映射到任何隐藏实现。
+- **DAG 校验**：`workflow.rs` 与 `lib.rs` 的拓扑排序对工作流步骤图做无环与依赖存在性校验，且保持确定性的“首个就绪（first-ready）”输入顺序。
+- **`CompletionRule::evaluate(&WorkflowFacts)`**：接收 `core` 预先采集并验证过来源的 `WorkflowFacts`，纯函数求值 `All`/`Any`、相等、覆盖、先后顺序、独立评审者约束、测试回执结果与人工批准条件。它不查询数据库，因此无法被不完整的局部状态欺骗。
+- **`StepExecutionStatus`**：涵盖 `queued`、`running`、`waiting_input`、`waiting_confirmation`、`awaiting_acceptance`、`completed`、`failed`、`cancelled`、`skipped` 与 `needs_reconciliation`。
 
-## 输出检查如何避免空泛结论
+## 编排权限与失败三态
 
-[spec_checks.rs](../../../crates/domain/src/spec_checks.rs) 的检查报告将结论与输入、要求和证据关联。core 在输出接纳时调用相应校验。评审者声称“全部通过”不能替代缺失的输入依据，也不能绕过独立性约束。
+- **`WorkflowController` 与 `PlatformPermission`**：声明控制者（经理或确定性驱动）持有的细粒度平台权限与代次（`epoch`）。旧代次控制者的迟到命令会被 `core` 拒绝；普通业务决策与人工门禁始终由真实 `Human` 签署，模型或驱动不可冒签。
+- **`ExecutionFailureEffect`**：强制把失败分成“确认未生效（`NotApplied`）”、“已生效（`Applied`）”与“结果未知（`Unknown`）”。`Unknown` 必须进入只读核对（reconciliation）流程，防止重复执行带外部副作用的步骤。
 
-## 运行状态的含义
-
-StepExecutionStatus 区分 queued、running、waiting_input、waiting_confirmation、awaiting_acceptance、completed、failed、cancelled、skipped 和 needs_reconciliation。声明 enum 不会自动完成状态迁移；允许的转换在 core 的用例中检查。
-
-[workflow_change.rs](../../../crates/domain/src/workflow_change.rs) 表达计划变更，[workflow_failure.rs](../../../crates/domain/src/workflow_failure.rs) 区分失败类别和副作用状态，[workflow_time.rs](../../../crates/domain/src/workflow_time.rs) 支持时间与预算计算。调用方提供时间，domain 不直接读取时钟。
-
-相关验证：本文件内纯规则测试，以及 [configured_workflows.rs](../../../crates/engineering-adapters/tests/configured_workflows.rs)、[workflows.rs](../../../crates/adapters/tests/workflows.rs)。执行逻辑见 [core 工作流](../devdesk-core/workflow-execution.md)。
+相关验证：`crates/domain/src/workflow.rs` 内联纯规则测试、[configured_workflows.rs](../../../crates/engineering-adapters/tests/configured_workflows.rs)、[workflows.rs](../../../crates/adapters/tests/workflows.rs)。架构设计见[工作流设计](../../design/workflow.md)。

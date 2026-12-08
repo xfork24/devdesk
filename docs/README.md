@@ -1,15 +1,40 @@
-# DevDesk 0.6 文档
+# DevDesk 0.6 文档中心
+
+DevDesk 文档按职责划分为七个一级主题目录，各目录边界清晰、互不重复：系统设计与跨层协议集中在 `design/`，Rust 内核代码实现集中在 `crates/`，内核出厂目录与权限资产在 `kernel/`，领域开发工具链与契约在 `sdk/`，内置业务插件在 `plugins/`，前端工作台与组件运行端在 `web/`，领域开发者的分步实战在 `onboard/`。
+
+## 文档目录总览
+
+| 目录 | 定位 | 适用读者 |
+|---|---|---|
+| [系统架构设计](design/README.md) | 领域无关的整体架构、分层依赖、配置、工作流、Agent 运行时、数据存储与恢复、安全、运维与协议参考 | 架构师、核心开发者、系统集成方 |
+| [Rust Crates 代码手册](crates/README.md) | Workspace 六个 Rust crate 的模块职责、端口实现、跨 crate 调用链、测试与 Rust 规范 | Rust 内核与适配器开发者 |
+| [领域插件上手指南](onboard/README.md) | 从零初始化、建模、编写 Worker 处理器、构建 Web 页面到调试发布的完整实战教程 | 领域插件开发者 |
+| [内核目录与权限资产](kernel/README.md) | 随 Host 编译嵌入的 `kernel/core`（93 条核心源）、`kernel/engineering`（8 条工程工具）与 `permissions/backends/` | 平台维护者、安全与运行环境维护者 |
+| [领域开发 SDK](sdk/README.md) | `@devdesk/domain-sdk`、内核 SDK 契约、`devdesk-domain` CLI、Worker 运行时协议与前端构建工具链 | 领域插件与构建工具开发者 |
+| [内置领域插件](plugins/README.md) | `software-development`（0.6.42）与 `ecommerce-outbound`（0.1.16）两个官方领域包的业务模型、流程、处理器与界面 | 领域用户、参考实现阅读者 |
+| [Web 工作台与前端套件](web/README.md) | `web/src/core/` 工作台外壳、`@devdesk/web-sdk`、`@devdesk/web-kit` API 及前端构建与规范 | 前端与工作台开发者 |
+
+## 按目标查找文档
 
 | 要完成的事 | 阅读入口 |
 |---|---|
-| 安装 Host、Web Core 或领域 ZIP | [运行指南](design/run-binary.md) |
-| 理解平台分层与执行数据 | [系统总览](design/overview.md) · [数据和恢复](design/data-and-recovery.md) |
-| 开发、构建和调试领域包 | [领域开发者上手指南](onboard/README.md) · [制品依赖图](design/domain-packages.md#构建与运行依赖) · [内核 SDK](design/kernel-sdk.md) · [Web SDK](design/web-sdk.md) |
-| 接入其他客户端 | [客户端协议](design/reference/rpc.md) · [工具和接口](design/interfaces.md) |
-| 配置或运行工作流 | [源配置](design/configuration.md) · [工作流](design/workflow.md) · [Agent 运行](design/agent-runtime.md) |
-| 准备模型和 Harness | [运行准备](design/run-binary.md#模型与运行准备) · [Harness 和连接矩阵](design/reference/integrations.md#harness-与模型服务) |
-| 运行软件交付或电商出库 | [工程交付](design/engineering-delivery.md) · [岗位与 Agent](design/engineering-delivery.md#岗位与-agent) · [电商出库工作台](design/ecommerce-outbound.md) |
-| 核对独立测试和回归，处理交付冲突 | [独立测试与项目回归](design/engineering-delivery.md#独立测试与项目回归) · [返工与验证范围](design/engineering-delivery.md#返工与验证范围) |
-| 修改实现、构建和验证 | [代码手册](crates/README.md) · [测试索引](../tests/README.md) · [脚本索引](../scripts/README.md) |
+| 安装、启动、远程部署与故障排查 | [运行与部署指南](design/run-binary.md) · [安全与凭据](design/security.md) |
+| 理解整体架构、分层与领域模型 | [系统总览](design/overview.md) · [分层与依赖](design/layers.md) · [核心概念](design/domain-model.md) |
+| 理解领域包平台与制品依赖 | [领域包平台架构](design/domain-platform.md) · [构建与运行依赖](design/domain-platform.md#构建与运行依赖) |
+| 从零开发、调试并发布一个领域插件 | [上手导览](onboard/README.md) · [15 分钟快速上手](onboard/quickstart.md) · [SDK 总览](sdk/README.md) |
+| 查阅领域包格式、CLI、Worker 与 Web 构建契约 | [内核 SDK 契约](sdk/kernel-sdk.md) · [CLI 与打包](sdk/cli-and-packaging.md) · [Worker 运行时](sdk/worker-runtime.md) · [Web 工具链](sdk/web-tooling.md) |
+| 配置工作流、Agent、Model、Harness 与权限 | [配置如何生效](design/configuration.md) · [工作流](design/workflow.md) · [Agent 运行与通信](design/agent-runtime.md) · [内核核心目录](kernel/core-catalog.md) |
+| 准备 Harness、模型服务与外部 HTTP/MCP 接入 | [模型与运行准备](design/run-binary.md#模型与运行准备) · [外部接入与 Harness 矩阵](design/reference/integrations.md#harness-与模型服务) |
+| 了解权限预设与 8 个执行后端 | [权限与执行后端](kernel/permissions-and-backends.md) · [安全边界与凭据](design/security.md) · [macOS 签名与钥匙串](crates/devdesk-adapters/signing-and-keychain.md) |
+| 运行软件开发交付流程 | [软件开发插件](plugins/software-development.md) · [岗位与 Agent](plugins/software-development.md#岗位与-agent) · [独立测试与项目回归](plugins/software-development.md#独立测试与项目回归) · [返工与验证范围](plugins/software-development.md#返工与验证范围) |
+| 运行电商出库履约工作台 | [电商出库插件](plugins/ecommerce-outbound.md) · [内置插件对比](plugins/README.md) |
+| 接入非浏览器客户端或调用平台工具 | [工具与接口](design/interfaces.md) · [HTTP/JSON-RPC/SSE 参考](design/reference/rpc.md) · [平台工具与内部原语](design/reference/tools-and-primitives.md) |
+| 理解 SQLite 分层存储、归档、并发与恢复 | [数据、并发与恢复](design/data-and-recovery.md) · [SQLite 基线](../sql/README.md) · [JSON Schema 契约](design/reference/contracts.md) |
+| 开发或修改 Web Core / SDK / Kit | [Web 总览](web/README.md) · [Core 工作台](web/core-workbench.md) · [`@devdesk/web-sdk`](web/sdk.md) · [`@devdesk/web-kit`](web/kit.md) · [构建与规范](web/build-and-standards.md) |
+| 阅读或修改 Rust 内核与工程扩展实现 | [Crates 手册](crates/README.md) · [跨模块调用链](crates/execution-flows.md) · [测试与扩展](crates/testing-and-extension.md) · [Rust 规范](crates/standards/rust.md) |
 
-[设计主题全集](design/README.md)涵盖安全、权限、外部系统、UI 和详细合同。[计划与验收](plans/README.md)及[性能基准](benchmarks/README.md)保存各轮实验和实施记录。
+## 仓库级索引与历史归档
+
+- **项目介绍与仓库指南**：[README.md](../README.md)（English）· [README.zh-CN.md](../README.zh-CN.md)（简体中文）· [AGENT.md](../AGENT.md)
+- **基础契约与工程资产**：[SQLite 结构](../sql/README.md) · [JSON Schema](../schemas/README.md) · [权限目录](../permissions/README.md) · [测试索引](../tests/README.md) · [脚本索引](../scripts/README.md)
+- **历史方案与性能记录**：[计划与验收归档](plans/README.md) · [性能基准归档](benchmarks/README.md) · [术语表](design/glossary.md)

@@ -1,37 +1,61 @@
-# HTTP、RPC、认证与事件
+# HTTP、认证、SSE 与 CLI 入口
 
-[main.rs](../../../crates/host/src/main.rs) 定义 HTTP 路由和来源/认证检查。请求通过检查后进入 Workspace，后者根据方法和项目选择对应的应用流程。
+[main.rs](../../../crates/host/src/main.rs) 是 `devdesk-host` 进程入口，负责解析命令行参数（离线运维子命令或常驻 HTTP 服务）、构建 Axum 路由、实施来源与令牌校验，并与 [event_hub.rs](../../../crates/host/src/event_hub.rs) 协作提供有界 SSE 事件推送。完整 RPC 参数见[RPC 参考](../../design/reference/rpc.md)。
 
-## 一次请求怎样进入应用
+## 1. 全部 11 条 HTTP 路由（[main.rs](../../../crates/host/src/main.rs)）
 
-1. 检查 Host、Origin 和连接会话，拒绝不符合监听/公开地址配置的来源。
-2. 解析 JSON-RPC 请求，要求明确 id 和对象参数。
-3. 按方法的作用域选择配置、全局讨论或项目 Engine。
-4. 调用 core 用例或专用查询；把业务错误转换成 RPC 错误，成功时附带必要提交元数据。
+| 方法与路径 | 处理器 | 职责 |
+|---|---|---|
+| `GET /connection` | `connection` | 返回连接策略、认证需求与公开地址信息 |
+| `POST /session` | `session` | 建立认证会话（签发/核验浏览器连接 Cookie） |
+| `POST /rpc` | `rpc` | 统一 JSON-RPC 入口（校验 `id` 与对象参数，附带提交回执与受控错误诊断） |
+| `GET /oauth/integrations/callback` | `integration_oauth_callback` | 接收外部集成 OAuth 2.0（PKCE S256）回调 |
+| `POST /setup` | `setup` | 在 `--setup` 模式下选择数据目录并初始化打开 `Workspace` |
+| `POST /shutdown` | `shutdown` | 经 `Lifecycle` 校验后发起受控停机与 worker 排空 |
+| `GET /capabilities` | `capabilities` | 汇总 `domain_protocol::Capabilities::current()`、worker 限制、6 种 Harness、Docker 沙箱与生命周期状态 |
+| `GET /events` | `events` | 按项目或全局作用域订阅有界业务事件失效 SSE 尾流 |
+| `GET /domain-events` | `domains::events` | 订阅领域包活动代次（epoch）变更通知 |
+| `GET /domain-assets/{epoch}/{digest}/{*path}` | `domains::asset` | 按精确代次、包摘要与安全相对路径读取领域包前端静态资源 |
+| `GET /artifacts/{id}` | `artifact` | 按明确项目作用域与产物 ID 核验 SHA-256 后流式返回封存产物（拒绝任意宿主路径） |
 
-`dispatch_with_receipt` 保留业务结果和提交信息；显示读取有独立路径，避免读请求顺便修改配置或执行恢复。
+若启动时提供 `--web-dir DIR`，Host 还会托管打包好的 Web Core 外壳静态资源；未指定时仅提供客户端协议接口。
 
-## 请求如何按功能分组
+## 2. 安全边界：Host / Origin / Cookie / Bearer 认证
 
-| 模块 | 主要服务 |
-|---|---|
-| [governance.rs](../../../crates/host/src/governance.rs) | 定义与配置写入口 |
-| [configuration_read.rs](../../../crates/host/src/configuration_read.rs) | 配置列表、正文和查询 |
-| [runtime_reads.rs](../../../crates/host/src/runtime_reads.rs) | 运行、历史及工具读取 |
-| [runtime_setup.rs](../../../crates/host/src/runtime_setup.rs) | 明确的运行准备操作 |
-| [permission_resources.rs](../../../crates/host/src/permission_resources.rs) | 权限资源与目标绑定 |
-| [model_providers.rs](../../../crates/host/src/model_providers.rs) | 模型目录和连接设置 |
-| [integrations.rs](../../../crates/host/src/integrations.rs) | 工具发现、导入与认证入口 |
-| [github_projects.rs](../../../crates/host/src/github_projects.rs) | GitHub 项目接入 |
+- **本地与远程监听规则**：默认仅监听 `127.0.0.1:4317`。当监听非回环地址或全网卡时，必须通过 `--public-url http(s)://主机:端口` 指定客户端连接地址（不允许包含路径、账号或查询参数），并配置环境变量 **`DEVDESK_ACCESS_TOKEN`**（32–512 位非空白 ASCII 字符）。
+- **请求鉴权**：所有敏感路由核对 `Host` / `Origin` 与监听/公开地址的一致性，校验会话 Cookie 或 `Authorization: Bearer` 令牌；跨站来源或非法令牌直接拒绝。
+- **受控诊断日志**：`rpc` 对存储错误（`storage` / `storage_busy`）、领域对象清除阻断（`domain.entity.purge`）与慢失败保留结构化诊断，同时不泄露凭据或请求正文。
 
-新增方法时同步核对 core/rpc_contracts.json、Schema、访问分类和前置条件。不能因为请求使用 POST 就假定它一定是修改，也不能用 query 前缀掩盖实际写入。
+## 3. `EventHub` 与 4 流浏览器预算（[event_hub.rs](../../../crates/host/src/event_hub.rs)）
 
-## SSE 与产物
+- **`EventHub`**：订阅 `adapters::store_changes` 的提交提示，按作用域维护共享、有界的内存失效尾流；客户端游标过期或跨项目混用 `Last-Event-ID` 时返回 `reset` 提示前端重新查询。
+- **`ConfigurationClock`**：通过 `watch` 通道广播配置目录时钟变化。
+- **`BrowserEventBudget`**：由于 Chromium 对单源 HTTP/1.1 最多允许 6 条并发连接，中间件把浏览器发起的 `/events` 与 `/domain-events` SSE 连接限制在 **`BROWSER_STREAMS = 4`**，为普通 `/rpc` 请求预留至少 2 条连接槽位，避免多标签页占满连接池导致页面假死。
 
-[event_hub.rs](../../../crates/host/src/event_hub.rs) 的 EventHub 提供按作用域共享的有界事件尾流。它订阅存储变化并管理缓存窗口；游标不连续或预算不足时发送 reset，客户端重新查询。
+## 4. 全部 CLI 子命令与启动选项
 
-产物请求按项目和产物 ID 查找内容并核验摘要，不接收任意宿主路径。SSE 的作用域也不能沿用另一个项目的 Last-Event-ID。
+```bash
+# 启动常驻服务（--setup 允许在 Web 初始化页选择数据目录；--prepare-credentials 要求启动前凭据校验通过）
+devdesk-host [--data PATH | --setup] [--host IP] [--port 4317] \
+             [--public-url http(s)://HOST:PORT] [--web-dir DIR] [--prepare-credentials]
 
-## 验证入口
+# 以 JSON 打印本 Host 能力快照（供 Domain SDK 构建期核对与发布归档使用）
+devdesk-host capabilities --print
 
-[http_contract.py](../../../tests/entrypoints/http_contract.py) 验证协议与来源，[event_tail_contract.py](../../../tests/entrypoints/event_tail_contract.py) 验证事件流，[project-isolation.spec.ts](../../../tests/browser/software-development/project-isolation.spec.ts) 验证浏览器项目隔离。完整参数见[RPC 参考](../../design/reference/rpc.md)。
+# Linux 沙箱策略（AppArmor 等）打印、检查与安装
+devdesk-host sandbox-policy --print|--check|--install
+
+# macOS 钥匙串条目显式交互授权（支持 github、integration-secret:<UUID> 或模型凭据引用）
+devdesk-host --data PATH --authorize-credential REFERENCE
+
+# 离线存储维护与迁移子命令
+devdesk-host storage upgrade-global --data PATH
+devdesk-host storage migrate --data PATH --project ID
+devdesk-host storage compact --data PATH --project ID
+devdesk-host storage archive --data PATH --project ID
+devdesk-host storage archive-feature --data PATH --project ID
+devdesk-host storage split-feature --data PATH --project ID
+devdesk-host storage rebuild-workflow-display --data PATH --project ID
+```
+
+相关验证：`tests/entrypoints/http_contract.py`、`tests/entrypoints/event_tail_contract.py`、`tests/entrypoints/lifecycle_contract.py`。安全架构见[安全设计](../../design/security.md)。

@@ -1,45 +1,44 @@
 # 团队主管与平台工具
 
-经理 Agent 通过受控工具读取项目并推进工作流。工具请求必须来自当前授权的会话和轮次，不能把模型传入的项目 ID 或 actor 字段直接当作可信身份。
+本专题涵盖受托经理 Agent（Workflow Controller）的编排权限、事件唤醒机制、经理工作台只读/治理工具，以及所有平台工具（Kernel / Extension / Domain Handler）的受控执行管道。
 
-## 工具请求的处理路径
+## 1. 工具调用的统一接入链路
 
-1. adapters 把供应商动态工具请求转换成统一观察消息。
-2. [provider_tools.rs](../../../crates/core/src/provider_tools.rs) 与 [controller_calls.rs](../../../crates/core/src/controller_calls.rs) 关联会话、Turn、调用 ID 和运行权限。
-3. [platform_tools.rs](../../../crates/core/src/platform_tools.rs) 对照处理器注册及 ToolDefinition，进入对应业务路径。
-4. 业务处理保存结果或后台操作；[platform_replies.rs](../../../crates/core/src/platform_replies.rs) 等模块将结果关联到原请求，再通过 Harness 端口回复。
+1. 适配器将各 Harness 的动态工具请求（Codex/DSH 原生工具调用、Pi RPC 扩展或 OpenCode/mcode/ZCode 的 MCP 桥）转为 `ConversationObservation::ToolCall`。
+2. **[provider_tools.rs](../../../crates/core/src/provider_tools.rs)** 与 **[controller_calls.rs](../../../crates/core/src/controller_calls.rs)** 将调用严格绑定到当前授权的 `Session`、`ConversationTurn`、调用 ID 与冻结权限，绝不把模型参数里的 `project_id` 或 `actor` 当作可信身份。
+3. **[platform_tools.rs](../../../crates/core/src/platform_tools.rs)** 结合 `PlatformRegistry`（[handler_registry.rs](../../../crates/core/src/handler_registry.rs)）和已采用的 `ToolDefinition` 路由到具体处理器；存在 Rust handler 但未在当前 Capability 中采用的工具无法被模型调用。完整工具清单见[工具与原语参考](../../design/reference/tools-and-primitives.md)。
+4. **[platform_replies.rs](../../../crates/core/src/platform_replies.rs)** 将工具回执绑定回原 `call_id` 与供应商请求身份，再经 `ports::Harness::answer_tool_call` 回复给模型。
 
-工具定义来自已采用的配置。存在 handler 但没有发布定义、或定义未被当前 Capability 采用，都不等于模型可以调用它。完整清单只在[工具参考](../../design/reference/tools-and-primitives.md)维护。
+## 2. 两组经理工具能力
 
-## 两组经理能力
-
-| 能力组 | 定义与入口 | 作用 |
+| 能力组 | 定义模块 | 核心作用 |
 |---|---|---|
-| CONTROL_TOOLS | [controllers.rs](../../../crates/core/src/controllers.rs) | 工作流检查、派发、接纳、暂停、返工和决定请求 |
-| MANAGER_TOOLS | [manager_workspace.rs](../../../crates/core/src/manager_workspace.rs) | 项目读取、配置查询/变更及内容检查 |
+| `CONTROL_TOOLS` | [controllers.rs](../../../crates/core/src/controllers.rs) | 根/子工作流检查、派发、接纳、返工、重试、分段委托（`workflow.segment.dispatch`）、等待事件（`workflow.controller.wait`）与人工决定请求 |
+| `MANAGER_TOOLS` | [manager_workspace.rs](../../../crates/core/src/manager_workspace.rs) | 项目概览、记录/产物分块读取（含摘要校验与凭据字段脱敏）、配置查询/变更预览与应用、`spec.lint` 检查 |
 
-ManagerServices 向经理工作台提供共享配置 Engine 和 ProjectInventory。工作台能力与根调度能力分别授权；普通分析师可使用部分读取工具，并不因此成为经理。
+- `ManagerServices` 向经理工作台注入共享配置 Engine 与 `ProjectInventory`。工作台只读/配置能力与根工作流调度权分别授权；普通步骤 Agent 获得部分读取工具，不代表其成为工作流控制者。
+- **[orchestration.rs](../../../crates/core/src/orchestration.rs)**：管理冻结计划发布、有界控制读取与 `read_workflow_outputs`（下游只从显式配置端口读取产物，而非按任意文件名搜索）。
 
-manager_workspace 的内容读取会处理分块、摘要校验和已知凭据字段脱敏。增加新敏感字段时，需要检查这里以及调用历史的显示路径。
+## 3. 经理生命周期、事件投递与实体创建
 
-## 经理如何被唤醒
+- **[controller_definitions.rs](../../../crates/core/src/controller_definitions.rs)**：仅从完整源目录与显式工作/根事实推导控制者配置，不扫描运行历史。
+- **[controller_events.rs](../../../crates/core/src/controller_events.rs)** 与 **[controller_runtime.rs](../../../crates/core/src/controller_runtime.rs)**：持久化待投递控制事件并由 `drive_controllers` 推进 `conversation.send`，浏览器离线不影响后台经理继续。控制者 `epoch` 与会话绑定拒绝旧控制者的迟到命令。
+- **[controller_lifecycle.rs](../../../crates/core/src/controller_lifecycle.rs)**、`[controller_interactions.rs](../../../crates/core/src/controller_interactions.rs)` 与 `[controller_interaction_reads.rs](../../../crates/core/src/controller_interaction_reads.rs)`：处理人工接管/换任经理（后继快照走不可变产物封存）以及基于权威工作流资源的人类交互材料投影。
+- **领域实体与工作流启动**：经理或工作流步骤通过内核平台工具 **`entities.create`**（在 `handler_registry.rs` 登记、于 [platform_facts.rs](../../../crates/core/src/platform_facts.rs) 处理）创建受领域包 Schema 校验的 `domain_entity`，并通过 [workflow_start.rs](../../../crates/core/src/workflow_start.rs) 的 **`start_domain_workflow`**（以及 `workflow.start` / 子工作流创建）在同一原子事务中绑定 `DomainWorkflowBinding` 并初始化零次返工额度。历史上硬编码的 `feature.create` 已完全退役。
+- **分段委托与正常回收合并**：`workflow.segment.dispatch` 的 `prepare_human_requests` 与 `complete_instance` 选项默认关闭，分别受权限、64 操作预算与人类门禁约束；[workflow_segment_actions.rs](../../../crates/core/src/workflow_segment_actions.rs) 复用精确审批材料投影，并允许对已授权的正常 worker 静止与停止证明事件做无损合并（不跳过任何输出校验与失败通知）。
 
-[controller_events.rs](../../../crates/core/src/controller_events.rs) 汇集需要处理的事件，[controller_runtime.rs](../../../crates/core/src/controller_runtime.rs) 的 `drive_controllers` 准备后续会话输入和 conversation.send。事件及待处理输入持久化，浏览器离线不影响后台经理继续。
+## 4. 平台工具多阶段执行管道
 
-controller 的 epoch、会话绑定和原操作关系用于拒绝旧控制者的迟到请求。`workflow.controller.wait` 登记对后续事件的等待。`waiting_for` 可使用当前根内的流程、步骤执行、待决定记录或当前经理授权的委托 ID。使用工具回执中的原始 ID，或省略 `waiting_for` 来等待当前根事件。
+平台工具不是简单的同步壳调用，而是拆分为可恢复的状态机：
 
-同一回合的父步骤派发回执送达后，新建子流程的事件仍保留为待投递事件。下一轮经理会收到这些事件，再按各子流程的计划派发首步或建立委托。
+| 模块 | 阶段职责 |
+|---|---|
+| [platform_preparation.rs](../../../crates/core/src/platform_preparation.rs) | 构造带唯一 `operation_id` 的固定请求，校验 `ToolSemantics`（如网络/只读/运行租约）与 `operation_evidence` |
+| [platform_facts.rs](../../../crates/core/src/platform_facts.rs) | 读取本次平台调用所需的有界资源事实，处理 `entities.create` 等内核写入准备 |
+| [platform_reads.rs](../../../crates/core/src/platform_reads.rs) | 基于精确源合同与选中记录执行只读平台查询 |
+| [platform_runtime.rs](../../../crates/core/src/platform_runtime.rs) | 在 SQL 事务外经端口（`Git`/`Tests`/`PullRequests` 等）执行物理调用 |
+| [platform_publish.rs](../../../crates/core/src/platform_publish.rs)、[platform_delivery.rs](../../../crates/core/src/platform_delivery.rs)、[platform_delivery_projection.rs](../../../crates/core/src/platform_delivery_projection.rs) | 准备并验证源发布、代码投影交付与远端 PR 门禁证据 |
+| [platform_observations.rs](../../../crates/core/src/platform_observations.rs)、[platform_reconciliation.rs](../../../crates/core/src/platform_reconciliation.rs) | 接纳实际物理观察结果，按 `ReconciliationKind` 对未知副作用执行只读核对 |
+| [platform_cleanup.rs](../../../crates/core/src/platform_cleanup.rs) | 为测试容器处置颁发一次性清理授权，缺失回执时仅做只读核对而不重复清理 |
 
-Tool `workflow.segment.dispatch:4` 的显式选项 `prepare_human_requests` 允许平台在原完成条件及证据校验通过后准备普通 `workflow.step.confirm` 请求，`complete_instance` 允许完整节点委托复核整体合同后登记完成。两项默认关闭，分别检查经理的请求/完成权限，并计入原 64 操作预算。准备请求还要求 `include_human`；自动完成必须包含当前实例所有节点。它们不能签署、豁免、批准失败评审或接管新子实例。
-
-[workflow_segment_actions.rs](../../../crates/core/src/workflow_segment_actions.rs) 复用确切审批材料投影、原控制入口及事务读集。同一个确切结果只生成一个耐久请求，重复委托也共享请求；拒绝后停止并回到经理。相同授权内的普通请求、实际签署与完成通知保留在 SSE/审计，但不单独唤醒模型；拒绝、失败、输入、变更及外部代次仍保留。根已真正完成且经理 worker 静止后，协调器直接关闭经理。
-
-正常 worker 回收可能早于输出接纳，不能只依赖停止事件后 400ms 内出现结果来识别正常进展。已选择自动审批准备的委托可合并确切 native terminal 已成功且静止、原 worker 停止证明已接纳的通知；同时绑定 session、turn、operation、输入和计划，并排除显式停止。该提示只减少经理通知，后续输出校验、失败及未知副作用通知仍按原链路执行。
-
-普通 `feature.create` 与 `workflow.start`、子流程创建共用返工额度初始化，在新建实例的同一事务登记已知的零次历史。它不能补写或重置旧实例的未知历史；旧记录仍须显式核对基准，已有共享额度及上限继续沿用。
-
-## 工程工具的执行阶段
-
-[platform_preparation.rs](../../../crates/core/src/platform_preparation.rs) 准备固定请求，[platform_runtime.rs](../../../crates/core/src/platform_runtime.rs) 执行端口调用，[platform_observations.rs](../../../crates/core/src/platform_observations.rs) 和 [platform_reconciliation.rs](../../../crates/core/src/platform_reconciliation.rs) 处理实际结果及核对。平台处理器不是一张直接映射到 shell 的表。
-
-验证入口：[manager_workspace.rs](../../../crates/adapters/tests/manager_workspace.rs)、[orchestration.rs](../../../crates/adapters/tests/orchestration.rs)、[controller_event_tests.rs](../../../crates/core/src/controller_event_tests.rs)。
+相关验证：[manager_workspace.rs](../../../crates/adapters/tests/manager_workspace.rs)、[orchestration.rs](../../../crates/adapters/tests/orchestration.rs)、[entities_create.rs](../../../crates/adapters/tests/entities_create.rs)、[controller_event_tests.rs](../../../crates/core/src/controller_event_tests.rs)、[controller_automation_event_tests.rs](../../../crates/core/src/controller_automation_event_tests.rs)。

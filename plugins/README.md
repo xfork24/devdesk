@@ -12,4 +12,4 @@
 ./scripts/check/check-permissions.sh
 ```
 
-前者核对文件归属和引用，后者检查权限 Schema。[内核目录](../kernel/README.md)的改动随 Host 构建，领域改动随新版本 ZIP 发布。工作台运行时以已安装的目录及执行冻结快照为准。开发领域包见[内核 SDK](../docs/design/kernel-sdk.md)和[Web SDK](../docs/design/web-sdk.md)。
+前者核对文件归属和引用，后者检查权限 Schema。[内核目录](../kernel/README.md)的改动随 Host 构建，领域改动随新版本 ZIP 发布。工作台运行时以已安装的目录及执行冻结快照为准。内置插件详解见[内置领域插件文档](../docs/plugins/README.md)，开发领域包见[领域开发 SDK](../docs/sdk/README.md)和[领域插件上手指南](../docs/onboard/README.md)。

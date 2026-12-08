@@ -1,137 +1,99 @@
-# DevDesk 0.6 运行指南
+# DevDesk 0.6.0 运行指南
 
-Host、Web Core 和领域 ZIP 独立发行。运行已打包的制品无需 Python、Rust、宿主 Node 或数据库服务。
+DevDesk 的 Host、Web Core、领域 SDK 与各领域包均独立发行。运行已打包的二进制与前端制品无需在宿主机安装 Rust、Python、Node.js 或独立数据库服务，仅在运行 Agent、测试或领域处理器时需要 Docker Engine。
 
-## 启动
-
-解压与操作系统和 CPU 匹配的 Host。API 客户端可以直接连接仅启动 Host 的工作台。
+## 快速启动
 
 ```bash
-./devdesk-host --data "/完整路径/DevDesk 数据" --port 4317
+# 纯 API 模式（仅启动协议服务，默认监听 127.0.0.1:4317，数据父目录默认为 ./data）
+./devdesk-host --data "/完整路径/devdesk-data" --port 4317
+
+# 本地 Web 工作台模式（配合解包后的 Web Core 目录）
+./devdesk-host --data "/完整路径/devdesk-data" --web-dir /path/to/devdesk-core-web-0.6.0
 ```
 
-运行 Web 工作台时解压 Web Core，并加上 `--web-dir`。终端会显示连接地址，默认是 `http://127.0.0.1:4317`。默认使用启动目录下的 `./data` 作为数据父目录。用 `--data PATH` 指定其他父目录，或用 `--setup` 在 Web 页面选择。macOS 使用可访问 Keychain 的签名 Host。见[签名与凭据](../crates/devdesk-adapters/signing-and-keychain.md)。
+使用 `--setup` 可在浏览器向导页选择数据父目录。也可使用仓库附带的启动辅助脚本：
+
+- `scripts/dev/start-devdesk.sh --web-dir ./devdesk-core-web-0.6.0.tar.gz`：启动时自动临时解压 Web Core，Host 退出后自动清理。
+- macOS Finder 启动器：将 `scripts/dev/start-devdesk.command` 放在 Host 同级目录，双击即可用同目录的 `data` 与 Web Core 压缩包启动并自动打开浏览器（若同数据集 Host 已在监听则直接复用打开）。
+- 源码开发脚本 `scripts/dev/dev.sh` 同样接受 `--web-dir`，传入预构建 Web Core 时跳过前端构建。
+
+macOS 上请使用已签名的 `devdesk-host` 以直接访问 Keychain，签名与显式凭据授权命令见[Host 签名与钥匙串](../crates/devdesk-adapters/signing-and-keychain.md)。
 
 ## 领域工作台独立发行
 
-解压与操作系统及 CPU 匹配的 `devdesk-core-host-0.6.0-<target>.tar.gz` 和 `devdesk-core-web-0.6.0.tar.gz`。启动后，在工作台「领域管理」页导入并激活与 Host 一起发布的领域包 ZIP。软件开发与电商出库的包版本各自维护。发行渠道提供的 SHA-256 校验文件可用于核对下载内容。 [当前源码的制品](../../README.md#run-the-workbench)
+当前 0.6.0 发行套件包含五类独立制品（下载后可使用发行渠道提供的 SHA-256 校验文件核对完整性）：
 
-```bash
-./devdesk-host --data /path/to/new-dataset --web-dir /path/to/devdesk-core-web-0.6.0
-```
+| 发行制品 | 当前版本 / 文件示例 | 合同与用途 |
+|---|---|---|
+| **Core Host** | `devdesk-core-host-0.6.0-<target>.tar.gz` | JSON-RPC 2.0、清单格式 2、领域协议 2；SQLite 基线 global `v25` / project `v64`；支持 6 种受管 Harness |
+| **Web Core** | `devdesk-core-web-0.6.0.tar.gz` | `web.react` 渲染目标、Web SDK 主版本 `1`、Web Kit `0.6`；提供共享前端运行时 `/assets/devdesk-ui.mjs` 与 `/assets/devdesk-kit.mjs` |
+| **Domain SDK** | `@devdesk/domain-sdk` `0.6.0` | 领域开发 CLI、JSON Schema、Host 能力快照、Worker 引导与 Web `.d.ts`（供开发端构建领域 ZIP） |
+| **软件开发领域包** | `software-development-0.6.42.zip` | 清单格式 2，依赖 `engineering.git/1` 与 `engineering.tests/1`，提供 Feature、Task、独立测试与 PR 交付工作台 |
+| **电商出库领域包** | `ecommerce-outbound-0.1.16.zip` | 清单格式 2，纯 L0 内核能力，提供订单录入、库房出库与物流配送工作台 |
 
-也可把仓库中的 `scripts/dev/start-devdesk.sh` 放在已解包的 Host 旁，运行 `./start-devdesk.sh --web-dir ./devdesk-core-web-0.6.0.tar.gz`。脚本在启动时临时解压 Web Core，Host 退出后清理。源码开发入口 `scripts/dev/dev.sh` 也接受相同的 `--web-dir` 参数，指定预构建 Web Core 时跳过前端构建。
+### 导入与激活领域包
 
-在 macOS 上，把 `scripts/dev/start-devdesk.command` 也放在同一目录，便可在 Finder 双击它启动 Host。启动器使用同目录的 `data` 和 `devdesk-core-web-0.6.0.tar.gz`，等工作台就绪后在默认浏览器打开 `http://127.0.0.1:4317`。同一数据目录的 Host 已在该端口运行时，双击会直接打开工作台。
-
-空领域工作台提供管理员讨论、流程与规范、角色与代理、基础组件、历史记录和设置。可从「流程与规范」运行内置基础测试。领域管理支持批量导入 ZIP，激活、卸载和删除分别操作。卸载保留安装包，删除保留项目数据。切换更新所有客户端的活动代次，并检查在途工作流和待核对的仓库操作。同一领域的不同版本共享项目目录和历史，打开同一 GitHub 仓库及主分支会复用已有项目。激活带处理器的包之前，在 Host 的 Docker Engine 准备 `GET /capabilities` 中的 `worker.image`。 [领域开发者上手指南](../onboard/README.md#用本地-host-安装和验证)
-
-打开数据集时，如果原活动领域设置的数据目录找不到，Host 会进入空领域。可以在「领域管理」导入并激活该包，再到领域工作台的「设置 → 数据与运行」指定并验证可用目录。若原项目数据库已移到所选目录，Host 会核对项目 ID 和仓库归属，修复当前 Git 工作树路径，并按原项目 ID 打开。保留原项目数据库的目录继续承担该项目的存储。
+1. **准备领域 Worker 基础镜像**：激活包含 `runtime/` 处理器的领域包前，须在宿主机 Docker Engine 拉取 `GET /capabilities` 中 `worker.image` 声明的固定摘要镜像：
 
 ```bash
 docker pull node@sha256:4660b1ca8b28d6d1906fd644abe34b2ed81d15434d26d845ef0aced307cf4b6f
 ```
 
-| 工件 | 合同和兼容性 |
-| --- | --- |
-| Core Host 0.6.0 | JSON-RPC 2.0、领域协议 2、领域包清单格式 2。`GET /capabilities` 发布能力目录，安装时协商 Host 版本、平台处理器、扩展组与 RPC；只接受格式 2 的包。接入 Codex、DSH、Pi、OpenCode、mcode 与 ZCode（本机源码配方）。数据库基线为 global 25 / project 64 |
-| Web Core 0.6.0 | 呈现目标为 `web.react`、Web SDK 主版本 1，使用组件套件时声明 `kit`（`0.6`）。只加载 `sdk` 与自身一致、`kit` 与自身版本一致的目标。提供共享 React 实例、组件、布局、项目 RPC 和事件作用域。模块从 `/assets/devdesk-ui.mjs` 与 `/assets/devdesk-kit.mjs` 获取运行时，类型声明和 JSON Schema 随 `@devdesk/domain-sdk` 发布 |
-| 领域 SDK 0.6.0 | `devdesk-domain`、Schema、Host 能力快照、处理器引导、Web 类型和构建配置。见[内核 SDK 契约](kernel-sdk.md) |
-| 软件开发 ZIP | 清单格式 2，依赖 `engineering.git/1` 与 `engineering.tests/1`。声明 Feature、Task、仓库对象和交付工作流。版本见[软件开发清单](../../plugins/software-development/domain.json) |
-| 电商出库 ZIP | 清单格式 2，仅依赖通用内核能力。提供下单、库房操作和物流配送三个工作流。版本见[电商出库清单](../../plugins/ecommerce-outbound/domain.json) |
+2. **导入与激活**：打开工作台「领域管理」页，支持多选批量导入领域 ZIP 并显式激活。未激活任何包时，空领域工作台提供管理员讨论、配置管理、历史记录与内置基础自检流程（无需模型凭据即可验证工作流引擎）。
+3. **非浏览器 API 客户端接入**：先调用 `POST /session` 建立会话，再通过 `query.domain.active` 读取活动 `epoch` 与贡献目录，监听 `GET /domain-events` 跟踪代次切换；项目接口与事件流携带 `project_id` 与 `domain_epoch`，投影类贡献调用 `query.domain.contribution`，其他处理器调用 `query.domain.invoke`。
+4. **外部领域目录缺失恢复**：若启动时原活动领域配置的外部存储目录不可用，Host 会安全回退至空领域；在「领域管理」激活该包后，前往「设置 → 数据与运行」重新指定有效目录即可按原项目 ID 接回并修复 Git 工作树路径。
 
-Host 可以独立服务 API 客户端。搭建领域 Web 工作台时再部署 Web Core 和所选 ZIP。开发者使用领域 SDK 制品构建 ZIP。 [制品依赖图](domain-packages.md#构建与运行依赖) · [电商出库流程](ecommerce-outbound.md)
-
-非浏览器客户端先调用 `POST /session` 建立 Host 会话，随后从 `query.domain.active` 读取活动代次和贡献目录，并监听 `GET /domain-events`。项目事件流和已有项目 RPC 携带 `project_id` 及 `domain_epoch`。声明 `projection: true` 的贡献用 `query.domain.contribution` 读取，其他贡献的包处理器沿用 `query.domain.invoke`。
-
-```json
-{
-  "jsonrpc": "2.0",
-  "id": 1,
-  "method": "query.domain.contribution",
-  "params": {
-    "epoch": 4,
-    "contribution": "software-development.branches",
-    "input": {
-      "project_id": "b510137f-93ce-48d4-927e-d069e39a6701",
-      "types": ["software-development.feature:1"],
-      "limit": 50
-    }
-  }
-}
-```
-
-请求示例中的代次和项目来自当前活动目录和项目数据。前端可选择适合自身平台的呈现绑定并使用同一贡献目录及 RPC。激活包的 Web 插件与 Web Core 共享当前浏览器会话和 DOM。
-
-## 数据与退出
-
-Core 使用父目录下的 `core/`，领域默认使用同一父目录下以领域 ID 命名的子目录。Core 数据目录只能由一个 Host 管理。旧版平铺目录应单独归档，启动时使用新的数据父目录。生产数据标记为 `devdesk-profile-runtime-v2`，全局布局为 `single-host-domain-packages-v1`，数据库基线为 global 25 / project 64。切换到 0.6 前，归档 v63 及更旧的项目库和全局讨论库，使用空路径初始化新数据集。兼容的 v64 数据集若仍使用 global 24，可单独离线升级全局库。
-
-停止该数据集的 Host 后，可以执行显式维护命令。`--data` 仍指向父目录。
-
-```sh
-devdesk-host storage upgrade-global --data /path/to/data
-devdesk-host storage compact --data /path/to/data --project <project-id>
-devdesk-host storage archive --data /path/to/data --project <project-id>
-devdesk-host storage archive-feature --data /path/to/data --project <project-id>
-devdesk-host storage split-feature --data /path/to/data --project <project-id> --feature <feature-id>
-devdesk-host storage rebuild-workflow-display --data /path/to/data --project <project-id>
-```
-
-全局升级命令持有数据集独占锁，先在数据集外备份 global 24，再升级安装表并保留已有安装。输出包含源版本、目标版本、安装行数与备份路径。
-
-全局讨论库使用项目参数 `00000000-0000-4000-8000-000000000000`。`storage compact` 将仍被引用的对象合并，核验每条索引对应的正文后清理散文件。备份项目时一起保存项目库、`artifacts/`、`payloads/` 和 `history/`。
-
-项目 Host 按 Feature 工作流树自动封包。封包等待对应流程、主管、会话写权和待处理操作结束。仍能原地重试的失败流程继续保有运行状态。同项目的其他 Feature 可继续运行。项目库持有项目配置、Feature 目录和归档定位索引，以及仍在运行的记录。已封包的工作流、会话、交付、资源版本和可明确归属的命令回执由包内数据库提供。Host 核验包成员与项目库记录后清退原记录，并回收可用页。
-
-`storage archive` 适用于已经停止、无在途工作和容器的项目。它将封存产物和仍被引用的正文写入按对象独立读取的压缩包，校验正文后回收散文件。产物 ID、SHA-256 和下载链接保持原样。已消费的原生观察正文可外置到同一存储。已封存协议、写权已撤销且无额外工作文件的终态正式会话可清退原生目录，后续工作从旧记录开启后继会话。请用支持压缩包的 Host 打开归档后的项目。回到旧版时恢复归档前配套的项目数据库及文件。
-
-每个已归档 Feature 使用一个 `features/<feature-id>.pack`。包内包含 `feature.sqlite3`、带成员摘要的 `feature.json`、正文和具有明确归属的执行资料。多个包能独立存在。工作台按原 ID 和顺序读取材料、会话和原文件，读缓存可从已核验的包重建。永久删除 Feature 会先退役该包的项目索引，再删除包文件。仍被在线记录使用的旧共享正文会在删除前保留。
-
-进入已归档 Feature 时，Host 在后台预取项目 `cache/<feature-id>/` 的 SQLite 读缓存。执行目录、交付定位、计划步骤和聊天分页使用对应索引，已读取的原文件与正文按 SHA-256 缓存在同一目录。当前 Feature 的详情按工作归属和记录身份定位，仅在读取对应的历史记录时使用归档缓存。Host 按最后访问时间回收超过七天的缓存。删除缓存后，首次读取可以从项目数据库与 Feature 包重建。
-
-归档时按 Git 操作身份和工作归属收录 `execution/git-operations` 中的日志，摘要核对后清退原件。Git 工作树仅在执行期间使用。已归档 Feature 的检出目录在工作树干净且同一提交仍能从项目仓库分支恢复时清退。仍在运行、含未提交改动或无法核对分支的检出目录保留。
-
-已有旧格式 Feature 包的项目可停机运行 `storage split-feature`，为原包补齐旧回执和版本索引并清退项目库中的副本。旧存储中只有一个已终止 Feature 且现有会话均可归属时，可以先用 `storage archive-feature` 发布，读回确认后带 `--retire-sources` 运行以清退旧包外文件及干净的 Git 检出目录。使用旧版 Host 时需要恢复归档前的项目数据。
-
-在仓库根目录可以用 `python3 tests/live/export_evidence.py --data /path/to/data --project <project-id> --output /tmp/devdesk-evidence` 导出并核验项目及各 Feature 包已登记的产物。输出目录应尚未存在。新写入和导出的对应目录统一使用 `protocols/`、`conversations/` 和 `deliveries/`。`MANIFEST.json` 的 `artifact_path_aliases` 提供旧路径到导出路径的映射。导出器按产物的 SHA-256 校验字节内容。
-
-导出目录的 `project.sqlite3` 是工程库的同一时点快照。`project-records.json` 将快照表展开供阅览。完整恢复需要同时保存项目目录内的 `features/`、Git 仓库和当时仍在使用的项目运行文件。
-
-流程展示回填使用固定的项目事件位置，从已提交的流程实例和步骤版本批量恢复展示表。回填事务提交前核对数量及精确引用，支持 v64。
-
-遇到不兼容错误时保留原数据。验证新版本请使用独立空目录，不以清空旧目录作为恢复步骤。切换数据目录需退出后重新启动。
-
-退出可用工作台设置或 Ctrl+C。Host 停止新的调度工作，并核对它管理的 worker 是否停止。关闭浏览器、切换项目或退出 Host 都不会回滚已经发生的 Git/远端操作；重开后系统会核对未确认的执行。
+制品构建与运行依赖图见[领域平台架构](domain-platform.md#构建与运行依赖)，本地打包与验证流程见[开发者上手指南](../onboard/README.md)。
 
 ## 模型与运行准备
 
-1. 在工作台设置中选择「默认 Agent Harness」，用「准备所选 Harness 执行镜像」检查默认配方。自定义 Harness 修订可在基础组件中单独准备。首次分配任务或开始讨论可自动准备相应镜像。
-2. 在模型服务商设置中按 Harness 配置凭据及服务地址。Codex 使用官方 OAuth，Ollama 默认免密。ZCode 使用智谱编程订阅，MiniMax Code 使用 MiniMax M Plan。编辑 Model 时，选定智谱、MiniMax 或 DeepSeek 后会读取本机 DSH 的模型目录。保存的 Model 按供应商和模型 ID 共享，各 Harness 使用自己的连接和凭据。
-3. 为项目的 Role 选择引用相应 Model 和 Harness 的 Agent，核对 Sandbox 和两层权限绑定。准备成功后，先运行一个角色讨论，再用实际步骤核对已授权工具及回执。
-4. 使用 Agent 调度时，为根经理选择支持编排的 Agent。Software Development 的项目设置使用 Engineering Standard，并按岗位配置 Agent。 [岗位与 Agent](engineering-delivery.md#岗位与-agent)
+DevDesk 受管运行 **Codex (`0.167.0`)、DSH (`0.2.2-rc.1`)、Pi (`1.6.0`)、OpenCode (`2.4.1`)、mcode (`0.7.9`)、ZCode (`3.18.2`)** 六种 Harness，全部支持根经理编排与角色讨论：
 
-OpenCode、mcode 和 ZCode 使用本地 Docker daemon 访问宿主 MCP 桥。首次准备 ZCode 时，Host 下载固定的官方源码归档，校验摘要并在本机 Docker 内构建 CLI。镜像构建和导出共用 40 分钟上限。发布 Host 提供可验证的配方，后续可复用已核验的本地镜像。 [Harness 与出厂模型连接](reference/integrations.md#harness-与模型服务) · [配方与协议检查](../crates/devdesk-adapters/runtime-preparation.md)
+1. **准备执行镜像（`runtime.prepare`）**：在「设置」中选择默认 Agent Harness，点击「准备所选 Harness 执行镜像」（或在基础组件页针对特定 Harness 修订单独准备）；首次派发步骤或发起讨论时也会自动触发准备。
+2. **配置模型服务商与凭据**：按 Harness 配置凭据与服务地址。Codex 使用官方 OAuth（数据集私有认证文件），Ollama 默认免密，ZCode 使用智谱编程订阅，MiniMax Code 使用 MiniMax M Plan。在编辑器选择智谱、MiniMax 或 DeepSeek 时可实时拉取 DSH 模型目录，保存的 Model 按服务商系列在多 Harness 间共享。
+3. **本机 Ollama 容器连通性注意**：宿主 loopback 地址会在容器连接中转换为 `host.docker.internal`。**Linux 的 `host-gateway` 仅解决地址解析，不会让只监听 `127.0.0.1` 的 Ollama 自动对 Docker bridge 开放**；须配置监听地址或可达代理，且远程 Docker daemon 不能假定网关指向 Host 本机。DevDesk 不自动拉取模型，Sandbox 禁网时推理请求仍会被阻止。
+4. **ZCode 本机源码构建配方**：OpenCode、mcode 与 ZCode 通过本地 Docker daemon 访问宿主 MCP 桥。首次准备 ZCode 时，Host 下载固定摘要的官方源码归档并在本机 Docker 内编译构建 CLI，**镜像构建与导出共享 40 分钟超时上限**；完成后本地缓存复用。
+5. **绑定岗位与权限核验**：为项目的编排角色和执行角色绑定对应 Agent，核对 Sandbox 与双层权限绑定，建议先通过一次角色讨论验证模型连通与工具授权后再启动正式工作流。
 
-Ollama 可填写本机服务根地址。容器必须实际访问到该服务；Linux 的 host-gateway 不会自动开放只监听 loopback 的进程。更改地址后保存并采用新的 Model/Agent 组合，原会话继续使用原连接。
+发行构建在启动调度前会预检已保存的 GitHub Token 与模型凭据；若带 `--prepare-credentials` 启动，任何凭据预检失败都会在监听端口前立即退出。各 Harness 协议与模型连接矩阵见[接入参考](reference/integrations.md#harness-与模型服务)。
 
-## 系统凭据
+## 数据与退出
 
-macOS 由签名后的 `devdesk-host` 直接访问钥匙串。旧版创建的条目可以继续使用。若 macOS 要求确认新的访问者，可在模型服务商设置中执行钥匙串授权。GitHub 和其他集成的显式授权命令见 [Host 签名与钥匙串](../crates/devdesk-adapters/signing-and-keychain.md)。
+### 目录布局与版本升级
 
-Linux 需要 `secret-tool` 和已解锁的 Secret Service/D-Bus 会话，例如 libsecret-tools 与 GNOME Keyring。不降级为明文 API key 文件。Codex OAuth 使用数据集私有认证文件，Ollama 默认免密。
+- **目录划分**：Core 数据位于 `<data>/core/`（含 `global.sqlite3`、`domain-packages.sqlite3` 与全局讨论库），各领域项目默认位于 `<data>/<domain-id>/projects/<project-id>/`（亦可在设置中配置外部领域存储父目录）。同一 Core 数据目录同一时刻仅允许一个 Host 独占打开。
+- **数据库基线要求**：生产数据集标记为 `devdesk-profile-runtime-v2`，基线为 **global `v25` / project `v64`**：
+  - 仍为 `v24` 的兼容全局库须先停止 Host，执行离线升级（会在数据集外自动创建备份）：
+    ```bash
+    ./devdesk-host storage upgrade-global --data /path/to/data
+    ```
+  - `v63` 及更早的项目库与全局讨论库不再原地兼容，须先完整归档旧目录，再使用空目录初始化新数据集。遇到版本不兼容报错时请保留原数据，切勿通过清空旧目录“修复”。
 
-本地测试用 `scripts/dev/dev.sh` 启动时会读取仓库根目录权限为 `600` 的 `.env`。调试构建也可用 `DEVDESK_ENV_FILE` 明确指定路径。GitHub 识别 `GITHUB_TOKEN` 和 `GITHUB_ACCESS_TOKEN`。内置的固定端点模型可使用各 Harness 声明的密钥名，也支持共用的 `MINIMAX_API_KEY`、`DEEPSEEK_API_KEY` 与 `GLM_API_KEY`。键名中的连字符可替代下划线。Host 按已配置的服务端点使用对应密钥。
+### 离线存储维护与证据导出
 
-发行构建不含 `.env` 加载功能，发行归档也不含本地 `.env`。请在发行版的设置页面配置 GitHub 连接和模型服务商凭据，由系统凭据库保存。
+停机后可使用 `devdesk-host storage` 子命令执行维护（全局讨论库的项目 ID 为 `00000000-0000-4000-8000-000000000000`）：
 
-发行版在开始调度前验证已配置的 GitHub Token，并检查已保存的模型凭据。需要钥匙串确认时会在前台请求授权。首次可在设置页录入凭据。重新启动时如果校验失败，发行版会在终端报告原因，并保留设置页供用户更新凭据。开发脚本完成签名后传入 `--prepare-credentials`。启用此选项时，Host 也会验证 GitHub CLI 登录作为无 Token 时的凭据来源，任何预检失败都会在监听端口前结束启动。如果认证在克隆开始前失败，更新凭据后可在原项目中点击“核对并重试原操作”。
+```bash
+./devdesk-host storage upgrade-global --data /path/to/data
+./devdesk-host storage migrate --data /path/to/data --project <project-id>
+./devdesk-host storage compact --data /path/to/data --project <project-id>
+./devdesk-host storage archive --data /path/to/data --project <project-id>
+./devdesk-host storage archive-feature --data /path/to/data --project <project-id>
+./devdesk-host storage split-feature --data /path/to/data --project <project-id> --feature <feature-id>
+./devdesk-host storage rebuild-workflow-display --data /path/to/data --project <project-id>
+```
 
-仓库接入期间可以继续保存项目配置。Host 核对仓库、主干和工作区绑定，并将已经保存的 Git 回执应用到最新项目修订。Git clone 已结束且未创建目标仓库时，可以通过「核对并重试原操作」继续同一次接入。旧记录中因项目修订冲突而挂起的接入会重新核对这些条件，复用原回执。
+分层存储机制（内容寻址 `payloads/`、冷历史 `history/`、不可变 `.pack`、7 天读缓存、投影重建与永久清理）详见[存储、并发与恢复](data-and-recovery.md)。如需按 SHA-256 导出并校验项目证据包，可在仓库根目录运行 `python3 tests/live/export_evidence.py --data /path/to/data --project <project-id> --output /tmp/devdesk-evidence`。
+
+### 优雅退出与开发态环境变量
+
+- **退出流程**：通过工作台设置或终端 `Ctrl+C` 触发优雅退出。Host 停止接收新调度并核对受管 worker 的停止状态；关闭浏览器或退出 Host 不会回滚已执行的 Git/远端操作，重开后会自动核对未决操作。切换 `--data` 目录须退出后重启。
+- **凭据存储与开发态 `.env`**：发行构建**不含** `.env` 加载能力，所有凭据均通过设置页存入系统凭据库（macOS 签名 Host 直连 Keychain；Linux 依赖 `secret-tool` 与已解锁 Secret Service/D-Bus）。仅源码开发脚本 `scripts/dev/dev.sh` 或调试构建（可用 `DEVDESK_ENV_FILE` 指定）读取权限为 `600` 的 `.env`：GitHub 支持 `GH_TOKEN`、`GITHUB_TOKEN`、`GITHUB_ACCESS_TOKEN`；模型支持各 Harness 键名及 `MINIMAX_API_KEY`、`DEEPSEEK_API_KEY`、`GLM_API_KEY`。
 
 ## Linux 权限策略
 
-Host 内置权限运行资产。使用受限嵌套权限且启用 AppArmor 时，在 Docker 宿主上审阅、检查并安装内置专用策略。
+Host 内置权限运行资产。在启用 AppArmor 的 Linux 宿主机上使用受限嵌套权限（`docker-nested-v1`）前，请先审阅、检查并安装专用策略：
 
 ```bash
 ./devdesk-host sandbox-policy --print
@@ -139,35 +101,35 @@ Host 内置权限运行资产。使用受限嵌套权限且启用 AppArmor 时�
 sudo ./devdesk-host sandbox-policy --install
 ```
 
-安装器只加载 DevDesk 专用策略，Host 会校验资产和权限。默认全权限绑定不要求该嵌套策略。缺少必需后端时应修复环境或明确选择适合的权限配置，不能把启动失败视为已隔离运行。
+安装器仅加载 DevDesk 专用策略并校验资产权限。默认全权限配置（`docker-default-v1`）不要求安装该策略；缺少必需权限后端时须修复环境或显式调整权限配置，系统不会降级放行。
 
 ## 远程连接
 
-默认只监听 loopback。远程监听前设置 `DEVDESK_ACCESS_TOKEN`，要求 32–512 个非空白 ASCII 字符，再运行：
+Host 默认仅绑定 loopback。开启远程监听前，必须设置环境变量 `DEVDESK_ACCESS_TOKEN`（32–512 个非空白 ASCII 字符），再指定监听地址：
 
 ```bash
-./devdesk-host --host 192.168.1.10 --port 4317 --data "/完整路径/DevDesk 数据" \
+export DEVDESK_ACCESS_TOKEN="<32-512位随机非空白ASCII密钥>"
+./devdesk-host --host 192.168.1.10 --port 4317 \
+  --data "/完整路径/devdesk-data" \
   --web-dir ./devdesk-core-web-0.6.0
 ```
 
-客户端通过“连接内核”探测并打开目标工作台，输入同一连接密钥。数据、Docker、Git 和凭据均位于目标 Host 机器。
-
-反向代理提供 HTTPS 时配置 `--public-url https://desk.example`，并传递匹配的 Host/Origin。监听 `0.0.0.0` 或 `::` 必须指定公开地址。明文 HTTP 只用于可信网络或隧道。
+- 经反向代理提供 HTTPS 时，必须传入 `--public-url https://desk.example` 并透传匹配的 `Host` 与 `Origin` 请求头。
+- 监听通配地址 `0.0.0.0` 或 `::` 时强制要求同时提供 `--public-url`。
+- 远端浏览器通过「连接内核」探测并输入同一连接密钥建立会话；密钥不进入 URL。所有数据、Docker 容器、Git 仓库与系统凭据均留在目标 Host 机器上。明文 HTTP 仅限可信内网或加密隧道。
 
 ## 按症状排查
 
-| 症状 | 优先检查 |
+| 症状 | 优先检查与处理 |
 |---|---|
-| 数据集被占用 | 是否已有 Host 使用相同目录，避免并行启动 |
-| Host 提示等待 Docker | 启动 Docker Desktop 或 Docker 服务。Host 会自动复查原容器，Docker 恢复后继续调度 |
-| 安装或容器启动失败 | Docker 是否运行、挂载是否允许、镜像及权限策略是否可用 |
-| ZCode 首次准备超时 | 检查 Docker 磁盘、源码和依赖访问、原准备状态。核对原操作后用同一配方重试，可复用已有构建缓存 |
-| 模型连接失败 | 所选配置版本、系统凭据授权、容器网络及服务地址 |
-| 旧讨论在权限更新后无法继续 | 保留原会话，核对当前 Profile 和 Binding，并按提示建立继承上下文的后继会话 |
-| GitHub 仓库接入失败 | 设置中的 GitHub 连接状态、目标仓库权限和网络 |
-| 步骤等待而无进展 | 是等待输入、等待人工确认、预算阻止，还是外部结果待核对 |
-| 远程工作台拒绝连接 | 连接密钥、公开地址与 Host/Origin 是否匹配 |
+| **数据集被占用（`dataset_locked`）** | 检查宿主机是否已有另一 Host 进程打开同一目录，避免并行启动 |
+| **Host 提示等待 Docker** | 启动 Docker Desktop 或 Docker Engine；Host 会在 Docker 恢复后自动复查原容器并继续调度 |
+| **容器启动或权限准备失败** | 检查 Docker 服务、挂载路径许可、镜像可用性以及 Linux AppArmor 策略（`sandbox-policy --check`） |
+| **ZCode 首次准备超时** | 检查 Docker 磁盘空间、源码与依赖网络连通性及原准备状态；核对原操作后以同一配方重试可复用构建缓存 |
+| **模型连接或鉴权失败** | 核对冻结配置版本、系统凭据授权（macOS Keychain / Linux Secret Service）、容器网络及 Ollama 监听地址 |
+| **旧讨论在权限更新后无法继续** | 保留原会话，检查当前 Profile 与 Binding，按工作台提示创建继承上下文的后继会话 |
+| **GitHub 仓库接入失败** | 检查设置中的 GitHub 凭据状态、仓库权限与网络；若克隆尚未开始，更新凭据后点击「核对并重试原操作」 |
+| **步骤长期停滞无进展** | 查看步骤状态属于 `needs_input`、`waiting_confirmation`、预算耗尽还是 `needs_reconciliation` |
+| **远程工作台拒绝连接** | 核对 `DEVDESK_ACCESS_TOKEN`、`--public-url` 以及反向代理透传的 `Host` / `Origin` 是否一致 |
 
-记录对应项目、执行、会话和错误信息后再处理。不要用反复创建新执行或删除数据掩盖原故障。
-
-设计与开发入口收录在[仓库文档索引](../README.md)。
+排查故障时请先记录项目 ID、工作流实例、步骤执行 ID 与原始报错信息，切勿通过清空数据库或盲目重开任务掩盖现场。更多诊断指标见[质量与边界](quality-and-limits.md)。

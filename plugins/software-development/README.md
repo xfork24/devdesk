@@ -1,10 +1,10 @@
 # 软件开发领域 ZIP
 
-软件开发包 0.6.24 提供 Engineering Standard v14，包含 Feature v14、Task v11、角色、Agent、Skill、Spec、Delivery 和工程工具。项目为通用角色绑定 Agent，通过它的 Capability 选择 Harness 和模型。ZCode 提供 GLM 组合，MCode 提供 MiniMax 组合，DSH、OpenCode 和 Pi 提供 GLM、MiniMax 和 DeepSeek 组合。Team Manager 可选作根工作流调度者。 [出厂目录](catalog/manifest.json) · [默认绑定](catalog/defaults.json)
+软件开发包 `0.6.42` 提供 Engineering Standard v17，包含 Feature v17、Task v14、Repository Preflight v1、7 个通用角色、Agent、Skill、Spec、Delivery 和工程工具。项目为通用角色绑定 Agent，通过它的 Capability 选择 Harness 和模型。ZCode 提供 GLM 组合，MCode 提供 MiniMax 组合，DSH、OpenCode 和 Pi 提供 GLM、MiniMax 和 DeepSeek 组合。Team Manager 可选作根工作流调度者。 [出厂目录](catalog/manifest.json) · [默认绑定](catalog/defaults.json) · [插件详细文档](../../docs/plugins/software-development.md)
 
 角色讨论按 Role 选择 Agent，并通过 `query.role_experience` 读取角色经验。
 
-新项目默认采用 Engineering Standard v14。Codex 团队主管负责调度，Pi + GLM 5.3 Flash 项目经理负责产品验收与发布意见。其余默认角色为 ZCode 需求分析师、DSH 架构师、Pi 开发者、OpenCode 评审者和 MCode 测试工程师。保存配置时固定所选 Agent 的精确修订。 [出厂默认绑定](catalog/defaults.json)
+新项目默认采用 Engineering Standard v17。Codex 团队主管负责调度，项目经理负责产品验收与发布意见。其余默认角色为 ZCode 需求分析师、DSH 架构师、Pi 开发者、OpenCode 评审者和 MCode 测试工程师。保存配置时固定所选 Agent 的精确修订。 [出厂默认绑定](catalog/defaults.json)
 
 Project Manager 和 Team Manager 提供相同的 23 种 Harness 与模型组合。Project Manager 使用对应 Harness 的原生工具，沿用 Engineering Context、Deliverable Validation 和 Product Acceptance Opinion Specification。
 
@@ -18,4 +18,4 @@ Capability 的 Spec 按实际交付选择。Software Architect 同时引用设�
 ./scripts/release/package.sh software-development
 ```
 
-在已运行的工作台中导入并激活生成的 ZIP。配置、处理器和页面随包的具体摘要冻结。安装、激活和部署命令见[运行指南](../../docs/design/run-binary.md)。协议和跨端扩展见[领域包架构](../../docs/design/domain-packages.md)。
+在已运行的工作台中导入并激活生成的 ZIP。配置、处理器和页面随包的具体摘要冻结。安装、激活和部署命令见[运行指南](../../docs/design/run-binary.md)。协议和跨端扩展见[领域包平台架构](../../docs/design/domain-platform.md)。

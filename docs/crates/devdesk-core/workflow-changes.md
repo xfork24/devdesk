@@ -1,31 +1,31 @@
-# 返工、计划变更与恢复
+# 返工、计划变更与故障恢复
 
-这组模块处理已经存在的执行。重点是保留原输入、拒绝和外部操作身份，避免把新尝试与旧执行混在一起。
+本专题覆盖工作流启动后的全部演进、人工例外处理、返工重试、计划变更与异常核对路径。贯穿始终的铁律是：**保留原冻结输入、原拒绝与原物理操作身份**，绝不把新尝试与历史执行混为一谈，也绝不在外部结果未知时盲目重发副作用。
 
-## 先选择正确的操作
+## 1. 评审例外、返工与重试
 
-| 情况 | 主要模块 | 处理原则 |
+| 场景 | 模块 | 核心机制与不变量 |
 |---|---|---|
-| 技术失败后再次尝试 | [workflow_retries.rs](../../../crates/core/src/workflow_retries.rs) | 保留原条件，检查允许重试与预算 |
-| 评审拒绝后修改结果 | [workflow_rework.rs](../../../crates/core/src/workflow_rework.rs) | 明确返工对象、范围、原因和前后关系 |
-| 变更后续计划 | [workflow_change_preview.rs](../../../crates/core/src/workflow_change_preview.rs)、[workflow_change_commit.rs](../../../crates/core/src/workflow_change_commit.rs) | 先预览影响和核对执行停止，再应用 |
-| 外部结果未知 | [workflow_reconciliation.rs](../../../crates/core/src/workflow_reconciliation.rs) | 先核对原操作，不创建盲目重复动作 |
-| 用户停止或继续 | [workflow_execution_controls.rs](../../../crates/core/src/workflow_execution_controls.rs) | 检查执行身份、当前状态与实际 worker 条件 |
+| 人工评审与例外签署 | [workflow_review.rs](../../../crates/core/src/workflow_review.rs) | 针对精确产物的确认、拒绝与例外签署；经理仅可发起提议/请求，只有真实 `Human` 可签署批准 |
+| 拒绝后的受控返工 | [workflow_rework.rs](../../../crates/core/src/workflow_rework.rs) | 计算返工影响范围、消费原拒绝记录并检查共享返工额度，保持新旧执行谱系清晰可追溯 |
+| 技术失败重试 | [workflow_retries.rs](../../../crates/core/src/workflow_retries.rs) | 仅在允许重试且预算充足时按原冻结条件发起新尝试；等待核对的步骤须先核验原执行停止证明与已落盘工作区 |
+| 前驱草稿继承 | [workflow_retry_drafts.rs](../../../crates/core/src/workflow_retry_drafts.rs) | 允许重试读取前驱尝试留下的精确草稿；草稿不具备正式 `workflow_output` 溯源，也不能单独满足任何完成规则 |
+| 修复尝试去重与升级 | [workflow_repair_attempts.rs](../../../crates/core/src/workflow_repair_attempts.rs) | 通过 `repair_attempt_id`、`action_digest` 防止重复修复环路，必要时触发 `workflow_notice_escalation` 升级提醒 |
+| 独立测试失败自动回溯 | [workflow_recovery.rs](../../../crates/core/src/workflow_recovery.rs) | 允许经理在原冻结计划内重新打开“经独立测试执行器观测失败”的生产步骤；模型自然语言陈述绝不充当测试回执 |
+| 候选测试证据读取 | [candidate_test_evidence.rs](../../../crates/core/src/candidate_test_evidence.rs) | 为交付计划声明的建议步骤提供只读候选测试证据投影 |
 
-## 计划变更为何要分阶段
+## 2. 两阶段计划变更
 
-预览计算受影响的步骤和输入，提供调用者能够审阅的结果。应用前需要使相关执行停止或失去写权限，再检查原计划和控制版本。否则旧容器可能在新计划启用后继续写入，迟到结果也可能错误覆盖新执行。
+- **[workflow_change_preview.rs](../../../crates/core/src/workflow_change_preview.rs)**：在不修改运行态的前提下计算目标变更影响的步骤集合、依赖端口变化、`operation_evidence` 差异与需要停止的活跃执行，生成供审阅的确定性预览。
+- **[workflow_change_commit.rs](../../../crates/core/src/workflow_change_commit.rs)**：应用前核对所有受影响执行已安全停止或失去写权限，并验证原计划与控制版本未漂移；提交后完整保留旧计划与历史结果，不改写既有拒绝记录。
+- **[workflow_controls.rs](../../../crates/core/src/workflow_controls.rs)** 与 **[workflow_execution_controls.rs](../../../crates/core/src/workflow_execution_controls.rs)**：处理工作流暂停、恢复、取消、步骤停止与继续控制，保留原始草案与原生资源版本守卫。
 
-应用成功后仍保留旧计划和历史结果。旧拒绝不能被改写成成功；后续执行通过关联解释它如何修正问题。
+## 3. 核对、重启恢复与交付迁移
 
-## 恢复从哪里读
+- **[workflow_reconciliation.rs](../../../crates/core/src/workflow_reconciliation.rs)**：当步骤进入 `needs_reconciliation` 时，依据原 `operation_id` 与适配器只读检查核对外部副作用的真实终态（`Applied` / `NotApplied` / `Unknown`）。
+- **[bootstrap_recovery.rs](../../../crates/core/src/bootstrap_recovery.rs)** 与 **[runtime_callbacks.rs](../../../crates/core/src/runtime_callbacks.rs)**：Host 重启后的有界恢复——允许重新接纳已经持久化的观察记录，但“缺少观察记录”绝不自动重新授权外部 I/O。
+- **[delivery_recovery.rs](../../../crates/core/src/delivery_recovery.rs)** 与 **[publication_retry.rs](../../../crates/core/src/publication_retry.rs)**：处理工程交付与发布的断线恢复；显式重试可沿同一精确谱系采纳已完成的物理发布结果，同时完整保留历史取消与物理操作身份。
+- **[workflow_delivery_migration.rs](../../../crates/core/src/workflow_delivery_migration.rs)**：人工发起的交付传输迁移——保留逻辑工作项与全部上游源证据，仅替换发布载体及其下游确认决策。
+- **[workflow_failure.rs](../../../crates/core/src/workflow_failure.rs)**：从原始观察值提取有界失败消息。
 
-[bootstrap_recovery.rs](../../../crates/core/src/bootstrap_recovery.rs) 处理启动后的恢复条件，[worker_reconciliation.rs](../../../crates/core/src/worker_reconciliation.rs) 检查 worker，[platform_reconciliation.rs](../../../crates/core/src/platform_reconciliation.rs) 检查平台操作，[delivery_recovery.rs](../../../crates/core/src/delivery_recovery.rs) 处理工程交付恢复。
-
-外部观察结果可能先于业务提交保存。再次处理时应该利用原结果和操作身份核对，不能因为业务状态尚未更新就重新发出副作用。
-
-## 修改与测试
-
-修改返工规则时检查：同一拒绝是否可重复消费、额度是否共享、执行范围是否扩大、人工决定是否匹配、旧回执是否被保留。修改恢复时覆盖“动作已发生但提交未完成”，不能只测动作尚未开始的情况。
-
-测试入口：[workflow_resource_concurrency.rs](../../../crates/adapters/tests/workflow_resource_concurrency.rs)、[publication_retry.rs](../../../crates/adapters/tests/publication_retry.rs)、[delivery_migration.rs](../../../crates/adapters/tests/delivery_migration.rs)，界面用例见 [review-rework.spec.ts](../../../tests/browser/software-development/review-rework.spec.ts)。
+相关验证：[workflow_resource_concurrency.rs](../../../crates/adapters/tests/workflow_resource_concurrency.rs)、[publication_retry.rs](../../../crates/adapters/tests/publication_retry.rs)、[delivery_migration.rs](../../../crates/adapters/tests/delivery_migration.rs)、[v64_entity_recovery.rs](../../../crates/adapters/tests/v64_entity_recovery.rs)。架构背景见[数据与恢复设计](../../design/data-and-recovery.md)。

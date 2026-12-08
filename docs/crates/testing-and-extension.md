@@ -1,66 +1,68 @@
-# 修改功能与选择测试
+# 测试分层与扩展指南
 
-测试应覆盖改动经过的边界。许多 core 行为测试位于 adapters/tests，因为它们需要真实 SQLite 或明确的端口夹具；测试所在包不等于被测责任全部属于 adapters。
+DevDesk 的测试按所覆盖的边界分层放置。许多验证 `devdesk-core` 应用行为的集成测试位于 `crates/adapters/tests/`，因为它们需要真实 SQLite 与文件系统或受控的端口夹具；测试所在 Crate 不等于被测责任只属于该 Crate。
 
-## 按改动选择验证
+## 测试分层地图
 
-| 改动 | 先读什么 | 主要测试入口 |
-|---|---|---|
-| 领域规则或格式 | domain、对应 Schema | domain 内联测试、[schema_contracts](../../crates/adapters/tests/schema_contracts.rs) |
-| 配置发布/编译 | configuration_*、configured_workflows | [configuration_changes](../../crates/adapters/tests/configuration_changes.rs)、[configured_workflows](../../crates/engineering-adapters/tests/configured_workflows.rs) |
-| 派发/接纳/返工 | workflow_* | [workflows](../../crates/adapters/tests/workflows.rs)、[workflow_resource_concurrency](../../crates/adapters/tests/workflow_resource_concurrency.rs) |
-| 经理/工具权限 | controller_*、platform_* | [manager_workspace](../../crates/adapters/tests/manager_workspace.rs)、[orchestration](../../crates/adapters/tests/orchestration.rs) |
-| SQL 和查询 | resource_commits、专用读模型 | [resource_commits](../../crates/adapters/tests/resource_commits.rs)、[advisory_read_bounds](../../crates/adapters/tests/advisory_read_bounds.rs) |
-| Harness/Docker | harness、jsonl、docker | 内联协议测试、[docker_resources](../../crates/adapters/tests/docker_resources.rs)、[native_acceptance](../../tests/entrypoints/native_acceptance.py) |
-| 外部工具/认证 | integrations、tool-worker、integration_oauth | [tool_integrations](../../crates/adapters/tests/tool_integrations.rs)、[integration_operations](../../crates/adapters/tests/integration_operations.rs) |
-| HTTP/生命周期 | main、workspace、lifecycle | [http_contract](../../tests/entrypoints/http_contract.py)、[lifecycle_contract](../../tests/entrypoints/lifecycle_contract.py) |
-| 领域 ZIP 或 SDK | 包装配、协议协商、运行时、贡献绑定 | [domain_sdk](../../tests/entrypoints/domain_sdk.mjs)、[domain_packages](../../tests/entrypoints/domain_packages.mjs)、[domain_release](../../tests/entrypoints/domain_release.mjs) |
-| Web 交互 | App、查询客户端和组件 | tests/browser 下对应行为用例 |
-| 文档/索引 | 当前说明与 check-docs | 文档检查及检查器定向测试 |
+| 层级 | 位置 | 覆盖重点 | 是否需要外部依赖 |
+|---|---|---|---|
+| 纯领域单元测试 | `crates/domain/src/*.rs` 内联 `#[cfg(test)]` | DAG 拓扑、配置引用图、`CompletionRule`、失败处置与序列化合同 | 否（零 I/O） |
+| 核心应用单元测试 | `crates/core/src/*.rs`（含 `controller_event_tests.rs`、`human_governance.rs`） | 控制事件、人类治理不变量、协议版本协商、动态注册表 | 否 |
+| 工程元数据单元测试 | `crates/engineering/src/lib.rs` | `engineering.git/1` / `engineering.tests/1` 注册幂等与 `.git` 受保护路径门控 | 否 |
+| 核心 + 存储/适配集成测试 | `crates/adapters/tests/*.rs`（启用 `test-fixtures` feature） | 真实 SQLite OCC 提交、读模型边界、工作流并发、v64 实体恢复、权限编译、OAuth/集成、电商出站领域端到端 | 多数离线；Docker 夹具按需 |
+| 工程适配器集成测试 | `crates/engineering-adapters/tests/*.rs` | `CliGit` 工作树与交付投影、`CommandTests`、GitHub PR marker 恢复、项目测试发现与配置工作流 | 本地 Git；`delivery_acceptance` 需 Docker |
+| Host 服务与性能回归 | `crates/host/src/*.rs`（含 `history_tests.rs`、`workflow_live.rs`、`*performance*.rs`） | 多库历史隔离、工作流实跑调度、活动前端与冷加载基准（opt-in） | 离线或显式隔离备份集 |
+| 跨进程合同与验收 | `tests/entrypoints/*`、`tests/browser/*`、`tests/live/*` | HTTP/SSE/Lifecycle 合同、领域包 SDK 与独立发布验收、原生 Harness 协议探针与浏览器端到端 | 按脚本声明 |
 
-## 新增平台工具
+> **`test-fixtures` Feature**：`devdesk-core`、`devdesk-adapters` 与 `devdesk-engineering-adapters` 均定义了 `test-fixtures` feature，仅在 `dev-dependencies` 或测试构建中启用，用于暴露可复现时钟/ID 环境与确定性测试夹具。生产路径绝不回退到测试替身。
 
-1. 明确工具是查询还是修改、谁可调用、输入输出及副作用。
-2. 在 core 增加处理路径和必要的端口调用，保留调用身份、权限与原版本检查。
-3. 按归属在 `kernel/core` 或对应扩展目录发布 ToolDefinition，更新 manifest 和引用索引，并由需要它的 Capability 明确采用。扩展工具还要在描述符中登记语义，领域包声明扩展依赖。领域自有工具从领域目录以 `implementation: "domain"` 发布。
-4. 核对 Harness 工具 Schema 和实际驱动能力，不能只增加 handler 就认为模型可调用。
-5. 覆盖未授权、错误参数、重复调用、版本冲突及外部结果未知的情况；更新工具参考。
+## 按改动范围选择验证
 
-## 新增适配器或规则
+| 改动内容 | 首选测试入口 |
+|---|---|
+| 领域规则、错误码或 JSON 合同 | `cargo test -p devdesk-domain`、[schema_contracts.rs](../../crates/adapters/tests/schema_contracts.rs) |
+| 配置发布、模板重置或工作流编译 | [configuration_catalog.rs](../../crates/adapters/tests/configuration_catalog.rs)、[configuration_changes.rs](../../crates/adapters/tests/configuration_changes.rs)、[configured_workflows.rs](../../crates/engineering-adapters/tests/configured_workflows.rs) |
+| 工作流派发、接纳、返工、并发或 v64 实体恢复 | [workflows.rs](../../crates/adapters/tests/workflows.rs)、[workflow_resource_concurrency.rs](../../crates/adapters/tests/workflow_resource_concurrency.rs)、[v64_entity_recovery.rs](../../crates/adapters/tests/v64_entity_recovery.rs)、[entities_create.rs](../../crates/adapters/tests/entities_create.rs) |
+| 经理编排与平台工具权限 | [manager_workspace.rs](../../crates/adapters/tests/manager_workspace.rs)、[orchestration.rs](../../crates/adapters/tests/orchestration.rs)、[controller_event_tests.rs](../../crates/core/src/controller_event_tests.rs) |
+| SQLite 提交、读模型或存储迁移/扩展 | [resource_commits.rs](../../crates/adapters/tests/resource_commits.rs)、[collection_versions.rs](../../crates/adapters/tests/collection_versions.rs)、[advisory_read_bounds.rs](../../crates/adapters/tests/advisory_read_bounds.rs)、[workflow_storage_scaling.rs](../../crates/adapters/tests/workflow_storage_scaling.rs) |
+| Git / GitHub / 测试执行器 | [git_resources.rs](../../crates/engineering-adapters/tests/git_resources.rs)、[github_resources.rs](../../crates/engineering-adapters/tests/github_resources.rs)、[command_tests.rs](../../crates/engineering-adapters/tests/command_tests.rs)、[delivery_acceptance.rs](../../crates/engineering-adapters/tests/delivery_acceptance.rs) |
+| Harness 协议、Docker、权限或凭据 | [docker_resources.rs](../../crates/adapters/tests/docker_resources.rs)、[permissions.rs](../../crates/adapters/tests/permissions.rs)、[permission_profiles.rs](../../crates/adapters/tests/permission_profiles.rs)、[credential_updates.rs](../../crates/adapters/tests/credential_updates.rs) |
+| 外部 HTTP/MCP/OAuth 接入 | [tool_integrations.rs](../../crates/adapters/tests/tool_integrations.rs)、[integration_operations.rs](../../crates/adapters/tests/integration_operations.rs) |
+| 领域包与独立构建 | [ecommerce_outbound.rs](../../crates/adapters/tests/ecommerce_outbound.rs)、`tests/entrypoints/domain_sdk.mjs`、`tests/entrypoints/domain_packages.mjs` |
+| HTTP / SSE / 生命周期 | `tests/entrypoints/http_contract.py`、`tests/entrypoints/event_tail_contract.py`、`tests/entrypoints/lifecycle_contract.py` |
 
-新增适配器先确定 core 端口能否表达所需能力；实现开始、结果读取、停止和核对语义，再在工厂与 Host 装配。生产失败不能回退到测试替身。
+## 扩展检查清单
 
-新增纯规则从 domain 开始，用明确输入验证规则，再检查 core 如何采集事实和提交状态。不能让 domain 为方便测试而读取数据库、环境、随机数或时钟。
+### 1. 新增 RPC 命令或查询
+1. 在 [rpc_contracts.json](../../crates/core/src/rpc_contracts.json) 与 [rpc_contracts.rs](../../crates/core/src/rpc_contracts.rs) 登记方法、访问分类、作用域与前置条件；更新对应 JSON Schema 与[RPC 参考](../design/reference/rpc.md)。
+2. 明确区分写命令与只读查询：写命令必须校验 `InvocationContext` 来源、`command_id` 幂等重放与 `ReadSet` 原版本；查询路径走有界读模型，不顺便修改状态或恢复完整 `EngineeringState`。
+3. 在 `devdesk-host` 对应模块接入分发，确认不会破坏项目隔离（绝不依赖全局“当前活动项目”）。
+4. 补齐未授权、过期版本冲突（`revision_conflict`）、跨项目越界与重复提交幂等测试。
 
-新增 RPC 同时维护方法登记、Schema、访问分类、作用域和前置条件，再接入页面。测试至少确认项目隔离和旧版本冲突不会产生额外副作用。
+### 2. 新增 `devdesk-core` 端口（Port）
+1. 先核对 [ports.rs](../../crates/core/src/ports.rs) 现有 15 个 trait 是否足够表达；确实需要新端口时，用业务领域类型建模输入输出，不暴露 SQLite 连接或 Docker CLI 参数。
+2. 对有外部副作用的能力同时设计 `start/begin`、`poll/inspect`、`stop/cleanup` 与只读 `reconcile` 语义，区分 `NotApplied` / `Applied` / `Unknown`。
+3. 在 `devdesk-adapters` 或 `devdesk-engineering-adapters` 提供生产实现，在 [workspace.rs](../../crates/host/src/workspace.rs)（或 `execution_adapters`）注入 `Engine`，并补充超时与未知副作用恢复测试。
 
-## 常用命令
+### 3. 新增 Harness Provider
+1. 在 `devdesk-domain` 的 [runtime.rs](../../crates/domain/src/runtime.rs) 增加 `HarnessProvider` 变体与 `HarnessTraits` 静态特征，更新 [execution_recipe.rs](../../crates/domain/src/execution_recipe.rs) 配方编译规则与 `schemas/`。
+2. 在 `devdesk-adapters` 的 [harness.rs](../../crates/adapters/src/harness.rs) 登记适配器驱动能力（`install_driver_capabilities`）与路由逻辑，实现启动、协议帧、工具桥（如 ACP/MCP）、停止证明与清理核对；在 [runtime_preparation.rs](../../crates/adapters/src/runtime_preparation.rs) / [runtime_verification.rs](../../crates/adapters/src/runtime_verification.rs) 实现离线无凭据协议探针。
+3. 在 `kernel/core/harnesses/` 发布对应出厂定义并更新 `manifest.json`，补齐协议转换单元测试、权限边界测试及 `tests/entrypoints/` 探针验证。
 
-在仓库根目录执行，按改动选择必要项目：
+### 4. 新增扩展组（Extension Group）
+1. 新建零 I/O 元数据模块（参考 `devdesk-engineering`），定义 `ExtensionDescriptor`（`id`、`version`、每个 handler 的 `ToolSemantics` 与 `ReconciliationKind`、`core_inputs`、`hooks`、`resources`、`provided_inputs`、`protected_workspace_paths`）。**严禁**将扩展专属词汇引入 `devdesk-domain`、`devdesk-core` 或 `devdesk-adapters` 生产源码（`check-architecture.py` 会直接拦截）。
+2. 在对应的执行适配器 Crate 实现 `CoreInputProvider` / `WorkspaceViewProvider` 或端口适配器，并在进程启动注册入口幂等调用 `devdesk_core::register_extension`。
+3. 在 `kernel/` 维护该扩展组的出厂工具定义并在 `build.rs` 嵌入；若领域包使用该扩展，需在其 manifest 的 `requires.extensions` 显式声明。
+4. 补充“未声明该扩展时拒绝调用 handler / 不保护扩展路径”以及“已注册时正常协商和执行”的测试。
+
+## 常用本地校验命令
 
 ```bash
 python3 scripts/check/check-docs.py
 python3 tests/entrypoints/test_docs_checker.py
 ./scripts/check/check-architecture.sh
-node scripts/check/check-web-boundaries.mjs
-cargo test --workspace --locked
-npm --prefix web run typecheck
 ./scripts/check/check-style.sh
+cargo test --workspace --locked
 ```
 
-完整检查入口为 `./scripts/check/check.sh`，包含更多 HTTP、数据集和浏览器验证；部分准备依赖 Docker 和包源网络。详细前置条件见[测试索引](../../tests/README.md)。
-
-真实 Docker 协议验收使用 `tests/entrypoints/native_acceptance.py --docker-only --prepare`，准备当前配置要求的安装。真实模型或 GitHub 交付需要明确的专用认证和仓库，不由普通回归自动代替。
-
-| 范围 | 验证入口 |
-|---|---|
-| 领域构建独立性与安装 | [独立构建 CI](../../.github/workflows/domain-release.yml) 仅向每个领域提供 SDK 制品和其源码。把五份制品及摘要放进同一目录后用 `node tests/entrypoints/domain_release.mjs <release-dir>` 验证安装、回滚、重启和项目归属 |
-| 两个领域与工程准入 | 使用正式 Host、Web Core 和各自 ZIP 跑浏览器用例。电商三流程由 [ecommerce_outbound](../../crates/adapters/tests/ecommerce_outbound.rs) 验证，缺少扩展组时的处理器拒绝由 [configured_workflows](../../crates/engineering-adapters/tests/configured_workflows.rs) 验证 |
-| Harness 会话与工具 | [pi_harness.py](../../tests/entrypoints/pi_harness.py) 覆盖 Pi、OpenCode、mcode 的 Host 链路。[harness_g0.py](../../tests/entrypoints/harness_g0.py) 可对本地准备的 ZCode 镜像核对协议、项目配置掩蔽、权限、宿主 MCP 和恢复 |
-| 跨 Harness 调度及交付 | [probe_mixed_harness_workflow.py](../../tests/live/probe_mixed_harness_workflow.py) 核对真实模型下的根调度、岗位冻结和跨步产物，[audit_domain_delivery.py](../../tests/live/audit_domain_delivery.py) 核对真实交付的证据 |
-
-## 怎样报告结果
-
-记录运行的命令和平台、通过范围及未验证的边界。协议夹具不代表真实账户可用，编译通过不代表签名助手已授权，局部性能测试不代表容量目标达成。
-
-日志、截图、JSON 和临时证据放临时目录；计划目录只保留可阅读的说明和结论。测试失败应保留原因，不能删掉断言或放宽安全规则以取得绿灯。
+完整门禁脚本为 `./scripts/check/check.sh`；结果汇报时请如实记录执行命令、通过范围与未覆盖的外部依赖边界（如真实 Docker、真实模型或签名的 macOS Keychain 授权）。

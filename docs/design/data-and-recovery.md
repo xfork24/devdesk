@@ -1,66 +1,107 @@
-# 数据、并发与恢复
+# 存储、并发与恢复
 
-DevDesk 将可查询的状态放在 SQLite，将较大的交付内容保存为产物文件。Docker 和 GitHub 在数据库之外，因此一个 SQL 事务不能保证这些系统同时成功。恢复机制必须分别记录“准备做什么”“实际观察到什么”和“最终如何处理”。
+DevDesk 采用嵌入式 SQLite 承载结构化状态与索引，采用内容寻址与分层归档存储承载大体积正文、产物与终态工作包。由于 Docker 容器、Git 仓库与远端服务位于数据库事务之外，系统通过**乐观并发控制（OCC/CAS）**、**命令幂等**与 **Intent-First 异步核对**保证单机高并发写入与崩溃后的可追踪恢复。
 
-## 数据怎样划分
+## SQLite 基线与数据目录布局
 
-| 存储范围 | 主要内容 | 边界 |
+### 数据集契约与版本基线
+
+| 契约项 | 当前值 | 兼容性规则 |
 |---|---|---|
-| 全局配置库 | 活动领域代次、已安装包、配置源、默认选择、项目目录及全局设置 | 为项目提供可采用的定义 |
-| 项目工程库 | 领域对象及关系、会话、工作流、执行、事件和领域记录 | 请求必须明确选择项目 |
-| 全局讨论库 | 不属于项目的会话与讨论材料 | 不回退到某个项目数据库 |
-| 产物目录 | 文档、结构化输出及其他内容 | 数据库保存身份、归属和摘要，读取时核验 |
-| 运行资源 | 容器、状态目录、Git 工作树及私有认证材料 | 生命周期与业务记录关联，但不是同一事务 |
+| 数据集标记文件 | `devdesk-profile-runtime-v2` | 不兼容旧数据集原地拒载，避免静默破坏数据 |
+| 全局库布局与版本 | `single-host-domain-packages-v1` / **`user_version = 25`** | 全局库 `v24` 须停机运行离线升级命令 `devdesk-host storage upgrade-global --data PATH` 升至 `v25` |
+| 项目工程库版本 | **`user_version = 64`** | 严格拒绝 `v63` 及更早版本（须归档旧数据并使用空目录重建） |
 
-配置源以 `source_definitions` 为主存储。UI 列表、运行摘要和缓存是读取视图，不能独立替代配置或执行事实。SQL 布局见[迁移与基线索引](../../sql/README.md)。
+项目工程库通过 `dataset_layout` 表记录其演进形态，当前包含 4 种布局契约：
 
-默认数据父目录为 `./data`。Core 的全局配置库是 `core/global.sqlite3`，领域登记库是 `core/domain-packages.sqlite3`，全局讨论库是 `core/conversations/global/engineering.sqlite3`。Core 项目库位于 `core/projects/<project-id>/engineering.sqlite3`，领域项目库默认位于 `<领域 ID>/projects/<project-id>/engineering.sqlite3`。这些是诊断时的定位信息，外部调用者仍应通过带作用域的接口访问，不能直接写表改变执行状态。
+1. `single-host-resource-v2`：基础单 Host 资源与版本化提交布局。
+2. `single-host-resource-v2-cold-history`：启用冷历史分块压缩归档（`$devdesk_history_v1`）。
+3. `single-host-resource-v2-feature-packs`：启用终态工作项不可变打包（`devdesk-feature-pack/v1`）。
+4. `single-host-resource-v2-feature-projection`：启用可随时丢弃重建的 SQLite 只读工作流展示投影。
 
-## 一次可靠的外部操作
+### `./data` 目录拓扑
 
-以启动分析师为例：
+默认数据父目录为 `./data`（可通过 `--data` 指定）：
 
-1. core 在数据库中保存执行身份、输入版本和准备启动的操作。这个持久记录称为 intent。
-2. Host 取得该操作的执行资格，在事务外调用适配器启动容器。
-3. 适配器返回容器及协议观察结果。core 核对它是否属于原操作，保存结果，再推进业务状态。
-4. 如果进程中断，重启后先查原操作和实际资源。已有结果可以接纳；未知结果需要进一步核对。
+```text
+data/
+├── core/
+│   ├── global.sqlite3                           # 全局配置源、默认选择、项目目录与全局设置 (v25)
+│   ├── domain-packages.sqlite3                  # 领域包安装登记、活动代次与 ZIP 索引
+│   ├── conversations/global/engineering.sqlite3 # 全局讨论库 (v64，虚拟项目 ID 00000000-0000-4000-8000-000000000000)
+│   └── projects/<project-id>/                   # 空领域 / Core 项目目录
+└── <domain-id>/
+    ├── .devdesk-domain-storage                  # 领域目录归属校验标记
+    └── projects/<project-id>/                   # 领域项目目录（或位于用户配置的外部 domain_storage）
+        ├── engineering.sqlite3                  # 项目工程库 (v64)
+        ├── artifacts/                           # 封存产物元数据与引用
+        ├── payloads/                            # 内容寻址大正文存储
+        ├── history/                             # 32 MiB Gzip 冷历史归档块
+        ├── features/<work-id>.pack              # 终态工作项不可变归档包
+        └── cache/<work-id>/                     # 已归档工作项的按需 SQLite 读缓存 (7 天 TTL)
+```
 
-启动、产物写入、Git 发布等操作采用各自的身份和核对方法。这提供可追踪的恢复路径，并不意味着跨 SQLite、文件和远端服务存在一个统一的 exactly-once 事务。
+外部调用者必须通过带显式作用域的 RPC 接口访问数据，严禁直接修改 SQLite 表或目录文件绕过校验。SQL 迁移基线索引见 [`sql/README.md`](../../sql/README.md)。
 
-## 并发修改怎样避免覆盖
+## 存储分层与数据生命周期
 
-命令携带自己的 `command_id`，以及它读取的对象版本。core 准备一个有限的读取集合和修改集合，存储适配器在短事务内检查这些版本并提交修改。
+为避免长期运行导致单 SQLite 数据库膨胀并拖慢高频事务，项目存储划分为六层协同子系统：
 
-例如两个人都从 Feature 的第 5 版开始编辑，第一个提交产生第 6 版，第二个不能把旧草稿直接覆盖上去。系统返回 `revision_conflict`，页面保留草稿和原版本，让用户查看差异后重新决定。
-
-同一命令 ID 和相同参数重放时，返回原结果；同一 ID 换参数会被拒绝。SQLite 锁竞争可以有限重试同一个提交，但不能借此重新准备业务命令或再次启动外部操作。
-
-普通查询从已提交快照或有版本的视图读取，不持有长时间的业务写锁。显示缓存允许稍后刷新；授权、版本比较和最终业务提交必须以存储检查为准。
-
-## 几种继续执行的方式
-
-| 操作 | 适用情况 | 保留什么 |
+| 子系统 | 源码入口 | 机制与职责 |
 |---|---|---|
-| reconcile，核对 | 不知道外部操作是否完成 | 原操作身份、输入和已有观察结果 |
-| retry，重试 | 已明确可以再尝试同一任务 | 原配置与输入条件，原失败记录 |
-| rework，返工 | 结果被评审拒绝，需要业务修改 | 原拒绝、返工原因、前后执行关系及额度 |
-| 计划变更 | 后续步骤或依赖需要调整 | 预览依据、停止相关执行的结果、旧计划和历史 |
-| resume，恢复推进 | 流程已暂停且具备继续条件 | 当前已保存状态，不重新创建全部历史 |
+| **内容寻址正文存储** | [`payload_store.rs`](../../crates/adapters/src/payload_store.rs) | 将大体积交付、协议与观察正文按内容摘要外置至 `payloads/`（单产物上限 64 MiB，读取时核验 SHA-256），库内仅保留轻量索引 |
+| **冷历史分块归档** | [`history_archive.rs`](../../crates/adapters/src/history_archive.rs) | 将已消费的旧 `workflow_output`、操作回执与历史正文打包写入 32 MiB 上限的 Gzip 压缩块（`history/`），库内替换为 `$devdesk_history_v1` 指针并回收散文件 |
+| **不可变终态工作包** | [`feature_pack.rs`](../../crates/adapters/src/feature_pack.rs) | 当工作项及其整个工作流树终结（无活动写者、主管与待核对操作，且无需原地重试）后，Host 自动将其封包为 `features/<id>.pack`（格式 `devdesk-feature-pack/v1`，含 `feature.sqlite3`、带成员摘要的 `feature.json`、正文与可归属的 Git 操作日志），核验成员后从主项目库清退原记录并回收空闲页；干净且可由分支恢复的 Git 工作树一并清理 |
+| **归档工作读缓存** | [`feature_cache.rs`](../../crates/adapters/src/feature_cache.rs) | 查看已归档工作项时，Host 在后台将其预取解压至 `cache/<id>/` 提供索引化分页与 SHA-256 原文件读取；按最后访问时间自动淘汰超过 **7 天**的缓存，缓存删除后可从 `.pack` 无损重建 |
+| **可丢弃展示投影** | [`feature_projection.rs`](../../crates/adapters/src/feature_projection.rs) | 维护面向工作台列表与流程详情的加速 SQLite 投影表；投影严格派生自已提交事实与事件游标，可随时通过重建命令按固定事件位置重新生成 |
+| **永久清理（Purge）** | [`domain_work_purge.rs`](../../crates/adapters/src/domain_work_purge.rs) | 对应 `domain.entity.purge`，仅允许人工对无阻塞活动（无活跃执行、工作流步骤、平台操作或仓库操作）的领域父子对象执行物理清除：先退役项目索引再删 `.pack` 文件，并保护仍被其他在线记录共享的旧正文；受阻时返回带 `error.data.blocker` 的 `domain_entity_busy` |
 
-计划变更分为 preview、quiesce、apply：先计算影响，再使受影响执行停止或失去写权限，最后校验原版本并应用。迟到结果仍应留有记录，不能覆盖已被替换的执行。
+### 离线存储维护 CLI
 
-父步骤把已确认取消的子流程记录为结果已知的失败。返工可在现有授权和额度内创建新的执行，原执行及其取消结果留在历史中。子流程仍有未核对的外部副作用时，必须先核对原执行。
+停机状态下（不再有 Host 持有数据集锁），运维人员可通过 `devdesk-host storage` 执行显式维护命令：
 
-## 停止与重启
+| 子命令 | 作用 |
+|---|---|
+| `storage upgrade-global --data PATH` | 持独占锁在数据集外备份 `v24` 全局库后，将其离线升级至 `v25` 并保留全部领域包安装记录 |
+| `storage migrate --data PATH --project ID` | 执行项目存储结构迁移与布局对齐 |
+| `storage compact --data PATH --project ID` | 合并仍被引用的正文对象，逐条校验摘要后回收散落文件 |
+| `storage archive --data PATH --project ID` | 对已停止且无在途容器的项目执行冷历史归档与终态原生会话目录清退 |
+| `storage archive-feature --data PATH --project ID` | 将符合条件的旧终态工作项发布为 `.pack`（核验读回后可带 `--retire-sources` 清退旧文件与干净工作树） |
+| `storage split-feature --data PATH --project ID --feature FID` | 为既有旧格式工作包补齐命令回执与版本索引，并清退主项目库中的冗余副本 |
+| `storage rebuild-workflow-display --data PATH --project ID` | 按固定项目事件位置批量重建 `v64` 工作流展示投影并校验数量与引用 |
 
-暂停调度不等于正在运行的进程已停止。取消或清理需要适配器提供停止、写权限撤销或资源移除的检查结果。只修改状态字符串无法阻止原容器继续写入。
+## 并发控制与命令幂等
 
-核对已取消的 Agent 轮次时，Host 可根据原轮次身份、取消请求、结束时间和 worker 停止证明，结合冻结的工作区与工具权限判定是否可以重试。对于未提交结果且只有只读业务能力的执行，停止证明足以确认未产生受控业务副作用。能够写入工作区或调用有副作用工具的执行仍需核对实际结果。
+- **乐观并发控制（OCC / CAS）**：所有可变资源在 `resource_versions` 表维护单调版本号。命令提交时必须携带读取到的 `expected_revision` 或精细 `preconditions`（如 `plan_revision_id`、`control_version`、`expected_step_revision`）。`core` 构造有限读写集合，存储适配器在极短 SQLite 事务内原子校验版本并递增提交；一旦冲突立即返回 `revision_conflict`，绝不静默覆盖他人修改。
+- **幂等性（`command_id`）**：每条写命令携带唯一 `command_id`。相同 `command_id` 与相同请求指纹重放时直接返回原提交回执；相同 `command_id` 篡改参数则被拒绝。SQLite 锁忙仅对同一已准备事务做有限退避重试，绝不重新触发外部进程或重复派发。
+- **读写解耦**：普通查询从已提交快照或有版本视图读取，不持长业务写锁；权限判定、版本比对与终态提交始终以主存储强校验为准。
 
-Host 关闭时停止接收新的调度工作，等待当前阶段并核对自己管理的 worker。重开保留历史，结果未知的外部操作先核对。共享镜像不因某个会话结束而删除。
+## Intent-First 外部操作与核对
 
-Host 启动时先确认执行目录没有关联容器，再维护会话缓存和已封存日志。Docker 离线时，维护留待后续启动重新核对，执行文件原地保留。
+跨 SQLite、Docker、文件系统与 GitHub 的动作无法放入同一个 ACID 事务，因此严格采用四步 **Intent-First** 模式：
 
-Host 打开兼容的领域数据集或初始化空目录。单体版本的数据集保留原样，可在新路径初始化当前布局。同一领域的各版本共享项目及其历史。项目登记、领域对象和相关流程保留原包摘要，可用于追溯原始配置与交付约束。操作要求见[运行指南](run-binary.md)。
+```mermaid
+flowchart LR
+    I["1. 写入 Intent<br/>(短事务持久化身份与输入)"] --> E["2. 事务外执行<br/>(调用容器/Harness/Git/远端)"]
+    E --> O["3. 采集回执 Receipt<br/>(核对原操作归属)"]
+    O --> C["4. 状态提交<br/>(推进业务版本与事件)"]
+    E -.->|"超时 / 进程中断"| R["Reconcile 核对真实外部状态"]
+    R --> O
+```
 
-实现入口：[资源提交](../crates/devdesk-adapters/storage-and-source-codecs.md)、[工作流变更与恢复](../crates/devdesk-core/workflow-changes.md)。
+1. **Intent 持久化**：先在数据库记录外部操作的唯一身份、绑定版本与预期动作。
+2. **事务外执行**：Host 后台领取执行权，在事务外调用适配器执行物理操作。
+3. **结果核对与接纳**：适配器返回观察结果或物理回执，`core` 确认其匹配原操作身份后再提交业务状态迁移。
+4. **未知结果核对（`reconcile`）**：若操作超时或 Host 崩溃，重启后绝不假定“未发生”而重放，必须先核对真实容器、文件系统或远端状态。例如，对于已取消的 Agent 轮次，若停止证明、冻结工作区与只读工具集足以证明未产生业务副作用，才允许标记为未应用并按额度重试；具备写权限的执行必须核对实际工作区与外部状态。
+
+## 继续执行、优雅停机与重启恢复
+
+- **四种继续执行路径的边界**：
+  - `reconcile`（核对）：外部结果不明时查明真实状态，保留原操作身份与观察。
+  - `retry`（重试）：明确可重做同一任务条件，保留失败记录与配置输入，消耗步骤重试额度。
+  - `rework`（返工）：业务评审拒绝或测试失败后回退至责任步骤，保留拒绝证据与返工额度。
+  - **计划变更**（`preview` → `quiesce` → `apply`）：先计算影响并静默停止受影响执行，再切换流程结构，迟到回执仅记账不覆写新执行。
+  - `resume`（恢复推进）：从暂停状态继续调度，保留全部既有历史。
+- **优雅停机与重启恢复**：Host 收到停机信号（`POST /shutdown` 或 `Ctrl+C`）后，停止接收新调度，等待当前阶段收敛并核对受管 worker 的停止状态（不会回滚已发生的远端 Git 操作，也不删除共享镜像）。重新启动时，Host 先核对残留容器与未决 Intent；仅在确认执行目录无关联容器后才清理会话缓存与归档日志（Docker 离线时原地保留，待 Docker 恢复后自动复查继续）。
+
+实现细节：[存储与编解码手册](../crates/devdesk-adapters/storage-and-source-codecs.md) · [工作流变更与恢复](../crates/devdesk-core/workflow-changes.md)。

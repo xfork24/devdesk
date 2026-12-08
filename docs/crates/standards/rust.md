@@ -1,43 +1,52 @@
 # Rust 开发规范
 
-格式和常规静态检查由 rustfmt 与 clippy 统一处理。代码审查重点放在职责、错误语义、版本检查和外部副作用，不手工发明第二套格式。
+本仓库将格式与静态规则交给 `rustfmt`、`clippy` 与架构脚本自动守卫，代码审查重点放在分层边界、领域纯度、错误/副作用语义与并发一致性。工具链版本以 [rust-toolchain.toml](../../../rust-toolchain.toml) 为准。
 
-## 层次与接口
+## 1. 安全与格式基线
 
-domain 保持纯计算；core 通过 ports 使用外部能力；adapters 实现数据库、文件、进程与远端协议；host 完成装配和服务入口。ID 和时间通过应用环境提供，不能让纯领域规则直接取系统值。
+- **禁止 `unsafe`**：`devdesk-domain` 与 `devdesk-core` 在 crate 根声明 `#![forbid(unsafe_code)]`；其余 crate 非必要平台 FFI 外同样不得引入 `unsafe`。
+- **格式与 Lint**：遵循 `rustfmt` 默认风格与根目录 `Cargo.toml` 的 `[workspace.lints]`（`clippy::all = "warn"`、`rust::unused = "warn"`）。CI 与 `scripts/check/check-style.sh` 以 `cargo clippy --workspace --all-targets --locked -- -D warnings` 阻断全部警告。
+- **局部例外原则**：禁止用 crate 级 `#![allow(...)]` 掩盖单点问题；确需在函数/类型上加 `#[allow(...)]`（如大 DTO 或多参数内部构造）时，须在就近位置注明原因。
+- **命名与导出**：文件与函数使用 `snake_case`，类型使用 `PascalCase`，常量使用 `SCREAMING_SNAKE_CASE`。模块默认私有，仅通过明确的 `pub` / `pub use` 暴露稳定入口。
 
-新增模块沿用当前目录和命名：文件/函数 snake_case，类型 PascalCase，常量 SCREAMING_SNAKE_CASE。模块可用 `mod` 加明确 `pub use` 暴露入口；不要为了调用方便扩大本应私有的实现。
+## 2. 自动化架构守卫（`check-architecture.sh`）
 
-crate 内既有 `use crate::*` 或 adapters 的 `use super::*` 属于当前组织方式。整理代码时避免无关的全仓导入重写。
+[scripts/check/check-architecture.py](../../../scripts/check/check-architecture.py) 在每次检查中强制执行以下 5 类硬性规则：
 
-## 数据与失败
+1. **单向分层秩（Layer Ranks）**：
+   `devdesk-domain (0)` → `devdesk-core (1)` → `devdesk-engineering (2)` / `devdesk-adapters (2)` → `devdesk-engineering-adapters (3)` → `devdesk-host (4)`。禁止任何低秩 Crate 反向依赖高秩 Crate。
+2. **`devdesk-domain` 纯度**：
+   非 `#[cfg(test)]` 代码严禁出现 `std::fs`、`std::process`、`std::env`、`std::time`、`uuid::` 或 `devdesk_{core,adapters,host}::`。所有 ID 与时间戳均由 `core` 通过 `ApplicationEnvironment` 注入。
+3. **构建与资源边界**：
+   - `devdesk-core` 禁止存在 `build.rs`。
+   - `devdesk-adapters` 生产代码禁止从 `CARGO_MANIFEST_DIR` 查找运行时资产，也禁止直接调用 `compile_workflow_sources` 或 `render_source_task`。
+   - `devdesk-host` 生产代码禁止直接对业务状态容器执行 `.governance.push(`、`.snapshots.push(`、`.events.push(`、`.documents.push(`。
+4. **内核 / 领域包隔离**：
+   内核生产源码不得硬编码任何 `plugins/<domain>` 路径、领域包命名空间、已退役的 monolith 工厂 ID，也不得直接引用 `kernel/(core|engineering)` 目录（仅 `crates/adapters/build.rs` 例外）。
+5. **工程词汇棘轮守卫（0 命中）**：
+   `crates/domain/src`、`crates/core/src` 与 `crates/adapters/src` 的生产代码必须保持零工程专属词汇（如 `FeatureBrief`、`TaskBrief`、`GitContext`、`PullRequest*`、`Worktree*`、`TestRecipe`、`ProjectTestConfiguration`、`feature_branches`、`engineering.git`、`engineering.tests`、`".git"`）。领域/工程扩展通过 `PlatformRegistry` 与 `ExtensionDescriptor` 动态接入。
 
-JSON 字段采用现有 serde 合同；输入对象需要拒绝未知字段时使用 deny_unknown_fields，缺省值必须有明确业务语义，不能机械给所有字段加 default。
+## 3. 事务、并发与错误卫生
 
-错误应保留可判断的领域代码和操作身份。外部失败需要区分“确认未发生”“已发生”和“结果未知”，不能都转换成可安全重试的普通失败。
+- **短事务与外部 I/O 分离**：绝不在 SQLite 事务持有期间执行文件大写入、Docker、Git 或网络 I/O。产物正文和 payload 先在事务外落盘并计算 SHA-256，再在短事务内提交引用和状态。
+- **显式读集与版本守卫**：所有写命令在准备阶段将决策依赖的每个资源版本（含缺席条件）写入 `ReadSet`，提交时由 `resource_commits.rs` 原子校验。遇到 `revision_conflict` 或 `storage_busy` 时，只有满足 `Error::retryable_conflict()`（即 `execution_failure` 缺失或为 `NotApplied`）才允许技术重试，且绝不重复派发外部副作用。
+- **副作用三态语义**：外部调用失败必须明确区分 `NotApplied`（确认未发生）、`Applied`（已发生）与 `Unknown`（结果未知，须进入只读核对 `reconcile`），严禁把超时或断连直接包装成可安全重试的普通错误。
+- **错误与日志脱敏**：使用 `devdesk_domain::err(code, message)` 并通过 `.with_context(op, details)` 附加结构化操作上下文与身份（`project_id`、`execution_id`、`operation_id` 等）；严禁将凭据、OAuth token 或完整用户敏感输入写入错误消息或日志。
+- **Panics 控制**：`unwrap()` 仅用于测试或已由前文证明的不可变前提；生产代码使用 `expect("明确前提说明")` 或返回 `Result`。
+- **Serde 契约**：外部输入与协议结构体在需要防漂移时使用 `#[serde(deny_unknown_fields)]`；仅在具备清晰业务缺省语义时加 `#[serde(default)]`。
 
-unwrap 用于测试或已经验证的不变量；生产 expect 应解释前提。避免把凭据或完整用户输入放进错误和日志。
+## 4. 文档清单同步
 
-资源提交必须包含用于决定动作的原版本。SQLite 竞争的技术重试不能重新准备业务命令，也不能再次发送外部副作用。
+凡在 `crates/` 下新增、重命名或删除源码/测试文件，均需同步更新对应 `docs/crates/devdesk-*/files.md`（保留 `<!-- crate-files:start -->` 与 `<!-- crate-files:end -->` 标记及人工维护的专题链接），并运行校验脚本确认无死链和过期清单。
 
-## Lint 例外
-
-workspace 使用统一 lint 配置，不以全局 allow 解决单点问题。参数数量、DTO 大小等确需例外时，在具体位置加 allow 和解释原因；提交说明交代新增例外的必要性。
-
-格式交给 rustfmt，包括它不会主动展开的 JSON 构造式。不为了格式偏好改动与任务无关的大段代码。
-
-## 测试与平台
-
-单元测试放文件末尾的 cfg(test) 模块；集成测试按仓库现有结构组织，跨包夹具使用 tests/support。临时数据用独立目录，生产代码不引入接口替身回退。
-
-平台代码通过 cfg 门控，测试保留对公共校验的覆盖。真实 Docker、模型、GitHub 验证使用明确入口和前置条件，与离线回归区分。
-
-## 检查入口
+## 5. 检查命令
 
 ```bash
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo test --workspace --locked
+./scripts/check/check-architecture.sh
+python3 scripts/check/check-docs.py
 ```
 
-工具链以 [rust-toolchain.toml](../../../rust-toolchain.toml) 为准。`scripts/check/check-style.sh` 还检查并构建 Web；首次执行需准备前端依赖。范围和选择方法见[测试指南](../testing-and-extension.md)。
+前端构建与规范另见[Web 构建与规范](../../web/build-and-standards.md)。

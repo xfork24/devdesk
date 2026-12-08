@@ -1,27 +1,28 @@
-# 工程资源与外部工具的应用流程
+# 外部集成、凭据与仓库调度
 
-core 为 Git、测试、交付和接入工具确定执行条件，并检查结果能否用于业务推进。Git 命令、网络请求和容器实现位于 adapters。
+本专题说明 `devdesk-core` 如何编排外部 HTTP/MCP 工具接入、凭据候选更新、运行环境安装登记以及仓库异步操作。
 
-## 工程交付路径
+> **适配器归属提示**：本层仅依赖 `ports::ToolExecutor`、`ports::CredentialCandidates`、`ports::Git`、`ports::Tests` 与 `ports::PullRequests` 抽象接口。HTTP/MCP/OAuth 与凭据的外部实现在 [devdesk-adapters 外部接入](../devdesk-adapters/external-integrations.md) 与 [凭据与权限](../devdesk-adapters/credentials-and-permissions.md)；**Git、GitHub PR 与项目测试的具体执行适配器已独立位于 [devdesk-engineering-adapters](../devdesk-engineering-adapters/overview.md)**。
 
-[repository_dispatch.rs](../../../crates/core/src/repository_dispatch.rs) 与 [repository_runtime.rs](../../../crates/core/src/repository_runtime.rs) 处理仓库操作的准备与运行；[repository_projection.rs](../../../crates/core/src/repository_projection.rs) 处理结果的应用视图。项目接入和更新有自己的应用上下文，不通过 UI 查询顺便执行。
+## 1. 外部集成与工具调用
 
-[platform_preparation.rs](../../../crates/core/src/platform_preparation.rs) 形成固定的工程工具请求，[platform_publish.rs](../../../crates/core/src/platform_publish.rs)、[platform_delivery.rs](../../../crates/core/src/platform_delivery.rs) 处理发布和交付，[platform_facts.rs](../../../crates/core/src/platform_facts.rs) 读取相关依据。
+| 模块 | 职责与边界 |
+|---|---|
+| [integrations.rs](../../../crates/core/src/integrations.rs) | 固定讨论或执行采用的外部来源、项目账户绑定与授权作用域；定义存在不代表当前项目已授权 |
+| [integration_operations.rs](../../../crates/core/src/integration_operations.rs) | 编排外部服务目录发现（OpenAPI/MCP）、Skill 包导入与状态核对操作 |
+| [tool_creation.rs](../../../crates/core/src/tool_creation.rs) | 构造已校验的 `PreparedConfiguredTool`，冻结输入映射、Schema 约束与认证绑定 |
+| [tool_calls.rs](../../../crates/core/src/tool_calls.rs) | 管理外部工具调用生命周期（派发、轮询、核对、取消）与回执记录；写请求超时后强制保留 `Unknown` 进入只读核对，不假定远端自动回滚 |
 
-输入包括原仓库/工作区、候选提交、测试或评审结果和操作身份。输出是可追踪的工具结果以及允许的业务修改，不能直接采信模型声称的 commit 或测试结论。
+## 2. 凭据更新与运行安装登记
 
-## 外部工具路径
+- **[credential_updates.rs](../../../crates/core/src/credential_updates.rs)**：管理凭据候选更新的应用身份与原子切换。新凭据先通过 `CredentialCandidates` 落入不可变候选引用，再提交权威绑定；既有运行会话继续沿用旧引用，不被热替换。
+- **[runtime_registry.rs](../../../crates/core/src/runtime_registry.rs)**：管理不可变运行环境安装（Harness/Sandbox 镜像与协议验证报告）的登记，带唯一身份与缺席守卫，供 `SessionResources` 在启动会话时核验复用。
 
-[tool_creation.rs](../../../crates/core/src/tool_creation.rs) 准备已配置工具，[tool_calls.rs](../../../crates/core/src/tool_calls.rs) 管理调用记录和事实，[integration_operations.rs](../../../crates/core/src/integration_operations.rs) 处理发现与导入等操作。
+## 3. 仓库操作准备、执行与投影
 
-[integrations.rs](../../../crates/core/src/integrations.rs) 固定讨论或执行采用的接入选择。外部服务、账户绑定、工具目录和当前权限共同决定调用内容；定义存在不意味着当前项目已经授权。
+- **[repository_dispatch.rs](../../../crates/core/src/repository_dispatch.rs)**：校验原仓库上下文、工作区槽位与版本守卫，持久化带唯一 `operation_id` 的仓库操作意图。
+- **[repository_runtime.rs](../../../crates/core/src/repository_runtime.rs)**：在后台 `Repositories` 阶段读取待执行仓库意图，经 `ports::Git` / `ports::PullRequests` 调用具体工程适配器，并记录受信任端口返回的物理回执。
+- **[repository_projection.rs](../../../crates/core/src/repository_projection.rs)**：将受信任的仓库与交付回执原子投影为项目应用视图，绝不采信模型文本声称的 commit 或合并状态。
+- **[repository_updates.rs](../../../crates/core/src/repository_updates.rs)**：维护显式仓库元数据准备上下文与版本见证。
 
-工具执行经 ToolExecutor。输出 Schema 校验后仍需保留实际调用来源，尤其是有远端副作用的调用。失败或取消不等于远端回滚，未知结果进入核对。
-
-## 凭据与跨库发布
-
-[credential_updates.rs](../../../crates/core/src/credential_updates.rs) 处理凭据更新的应用身份；实际秘密保存由适配器完成。更新生成新引用，既有运行仍使用原引用。
-
-[manager_publication.rs](../../../crates/core/src/manager_publication.rs) 和 [experience_directory.rs](../../../crates/core/src/experience_directory.rs) 等维护共享目录和查询入口。跨库摘要可以稍后同步，但不能代替来源库的授权与最终提交。
-
-验证入口：[repository_dispatch.rs](../../../crates/adapters/tests/repository_dispatch.rs)、[delivery_acceptance.rs](../../../crates/engineering-adapters/tests/delivery_acceptance.rs)、[integration_operations.rs](../../../crates/adapters/tests/integration_operations.rs)、[credential_updates.rs](../../../crates/adapters/tests/credential_updates.rs)。外部实现见[工程适配器](../devdesk-adapters/engineering-resources.md)和[接入适配器](../devdesk-adapters/external-integrations.md)。
+相关验证：[integration_operations.rs](../../../crates/adapters/tests/integration_operations.rs)、[tool_integrations.rs](../../../crates/adapters/tests/tool_integrations.rs)、[credential_updates.rs](../../../crates/adapters/tests/credential_updates.rs)、[runtime_registry.rs](../../../crates/adapters/tests/runtime_registry.rs)、[repository_dispatch.rs](../../../crates/adapters/tests/repository_dispatch.rs)、[repository_projection.rs](../../../crates/adapters/tests/repository_projection.rs)、[delivery_acceptance.rs](../../../crates/engineering-adapters/tests/delivery_acceptance.rs)。

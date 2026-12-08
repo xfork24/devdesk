@@ -11,7 +11,7 @@
 | `check/` | `check-live.sh` | 调用 `tests/live/check_live.py`，执行专用资源上的真实验收或已有证据复核 |
 | `check/` | `check-architecture.sh` | 检查层依赖、domain 环境访问、出厂资产与业务接纳边界；内核生产代码不得引用领域包、出厂资源目录或已退役的出厂标识，已知例外须恰好覆盖剩余引用 |
 | `check/` | `check-web-boundaries.mjs` | 检查 Web import 边界：Web Core 源码不得引用领域包，领域的 Web 源码不得引用 Web Core 源码；现有越界记录在 `web-boundaries.json`，新增即失败，消除后须同步删除记录 |
-| `check/` | `check-style.sh` | 风格与构建门禁：rustfmt、clippy `-D warnings`、ESLint、TypeScript、Prettier 与 Web 构建；规范见 `docs/crates/standards/` |
+| `check/` | `check-style.sh` | 风格与构建门禁：rustfmt、clippy `-D warnings`、ESLint、TypeScript、Prettier 与 Web 构建；规范见 [Rust 规范](../docs/crates/standards/rust.md) 与 [Web 构建与规范](../docs/web/build-and-standards.md) |
 | `check/` | `check-permissions.sh` | 校验权限预设、后端 manifest 与不可变文件摘要 |
 | `check/` | `doctor.sh` | 检查宿主环境、Docker、GitHub CLI 和所选权限后端 |
 | `check/` | `check-*.py`、`configuration_usage.py`、`doctor.py` | 检查实现、配置引用索引与宿主诊断 |
@@ -38,7 +38,7 @@
 ./scripts/release/package-source.sh
 ```
 
-macOS 首次配置见 [Host 签名与钥匙串](../docs/crates/devdesk-adapters/signing-and-keychain.md)，真实验收见 [工程交付](../docs/design/engineering-delivery.md)，测试分层见 [测试索引](../tests/README.md)。旧版 `scripts/<文件名>.sh` 已移动到上表目录，历史执行报告保留当时的命令。
+macOS 首次配置见 [Host 签名与钥匙串](../docs/crates/devdesk-adapters/signing-and-keychain.md)，软件交付验收见 [软件开发插件](../docs/plugins/software-development.md)，测试分层见 [测试索引](../tests/README.md)。旧版 `scripts/<文件名>.sh` 已移动到上表目录，历史执行报告保留当时的命令。
 
 文档检查：`python3 scripts/check/check-docs.py` 验证当前说明的本地链接和各 crate 的 `files.md` 索引；新增、删除或移动 crate 文件后运行 `python3 scripts/check/check-docs.py --write`。检查器回归为 `python3 tests/entrypoints/test_docs_checker.py`，已纳入 check.sh。原生配方导出由 `cargo run --quiet --locked -p devdesk-adapters --example export_runtime_recipes` 调用领域组合器，不复制另一份 Python 配方编译逻辑。
 

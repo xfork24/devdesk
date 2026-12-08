@@ -1,29 +1,26 @@
-# 配置结构、引用和组合
+# 配置源、引用图与规范
 
-配置类型回答“可以怎样组合”，core 再根据实际目录决定“本次采用哪一组”。domain 不从文件系统加载配置。
+本专题描述可版本化配置如何定义、引用、组合与冻结。`devdesk-domain` 只校验结构合法性与依赖闭合，不读取磁盘或数据库；目录装载与编译由 [devdesk-core 配置与目录](../devdesk-core/configuration-and-catalog.md) 负责。
 
-## 主要入口
+## 核心模块与关键类型
 
-| 文件 | 在组合过程中的作用 |
+| 模块 | 关键类型与职责 |
 |---|---|
-| [source.rs](../../../crates/domain/src/source.rs) | 源定义与确定修订引用 |
-| [configuration_graph.rs](../../../crates/domain/src/configuration_graph.rs) | 引用图和依赖关系 |
-| [configuration.rs](../../../crates/domain/src/configuration.rs) | 配置记录与工作配置类型 |
-| [agents.rs](../../../crates/domain/src/agents.rs) | Agent、Role、Capability 的组合 |
-| [standards.rs](../../../crates/domain/src/standards.rs) | 工程规范及固定快照 |
-| [execution_recipe.rs](../../../crates/domain/src/execution_recipe.rs) | Harness/Sandbox 组合后的执行配方 |
-| [model_provider.rs](../../../crates/domain/src/model_provider.rs) | 模型服务连接、路由及容量规则 |
+| [source.rs](../../../crates/domain/src/source.rs) | `SourceDefinition`、精确修订引用与源类型枚举；根引用与 `data` 内容共同参与不可变配置身份与摘要计算 |
+| [configuration.rs](../../../crates/domain/src/configuration.rs) | `ConfigurationRecord` 与工作配置记录结构，承载配置版本、可见性范围与激活/退役状态 |
+| [configuration_graph.rs](../../../crates/domain/src/configuration_graph.rs) | 配置引用图与依赖闭合检查：验证源类型间允许的引用关系、缺失依赖检测与防循环校验 |
+| [configuration_usages.rs](../../../crates/domain/src/configuration_usages.rs) | 基于精确源修订派生的只读反向引用计算，支持删除/退役前的使用影响分析 |
+| [governance.rs](../../../crates/domain/src/governance.rs) | 版本化配置治理合同与可执行工作流冻结记录类型（无 I/O） |
+| [standards.rs](../../../crates/domain/src/standards.rs) | 规范（Standard）定义、覆盖规则、固定快照，以及领域工作引用 `WorkReference` 与规范化的 `domain_entity_key` 标识工具 |
+| [template_catalog.rs](../../../crates/domain/src/template_catalog.rs) | 模板目录成员关系与出厂目录视图模型；目录成员变更独立于已冻结的历史配置与执行记录 |
+| [agents.rs](../../../crates/domain/src/agents.rs) | `AgentProfile` 与 Agent / Role / Capability 的组合规则 |
 
-## 一次组合的输入和结果
+## 组合与冻结不变量
 
-输入是一组源定义及其明确引用。检查包括类型允许的引用、依赖是否存在、是否形成循环、组合是否满足结构要求。结果是可供编译和运行准备使用的类型与关系，尚未创建会话或执行镜像。
+1. **职责正交**：Agent 只组合 Role 与 Capability；具体步骤在 Workflow 中定义；Skill 提供领域方法与参考资料；Permission Profile 提供执行权限边界。禁止把角色或权限语义塞进名称字符串，以免绕过显式依赖追踪。
+2. **精确引用与不可变历史**：`WorkReference` 与 `domain_entity_key` 将规范采用（Standard adoption）绑定到具体的领域实体和精确修订。后续修改目录默认值只影响新启动的工作流，绝不反向改写已冻结的执行计划或历史规范快照。
+3. **删除与退役守卫**：变更或退役源定义前，借助 `configuration_usages` 与 `configuration_graph` 确认反向引用闭合，防止悬空引用破坏历史工作流回放或恢复。
 
-Agent 只组合 Role 和 Capability；步骤负责具体任务；Skill 提供方法；Profile 提供权限。将这些信息塞进 Agent 名称或某个业务 key 会绕过显式结构，后续无法可靠追踪版本。
+修改任何配置源字段时，需同步核对 `schemas/`、`devdesk-core` 的发布/编译模块以及 `kernel/` / `plugins/` 中的配置定义。
 
-## 修改时需要保持的关系
-
-根引用与 data 的内容都参与配置身份和摘要。新增引用字段时同时更新源类型、允许关系、Schema、解析和发布资源。不要只更新 UI 表单。
-
-Standard 的覆盖需要明确原引用与替代引用，并检查依赖闭合。恢复执行要使用原来的源集合，而不是重新读取当前默认。
-
-相关验证：[configuration_resources.rs](../../../crates/adapters/tests/configuration_resources.rs)、[standard_snapshots.rs](../../../crates/adapters/tests/standard_snapshots.rs)、[project_standards.rs](../../../crates/adapters/tests/project_standards.rs)。应用过程见 [core 配置](../devdesk-core/configuration-and-catalog.md)。
+相关验证：[configuration_resources.rs](../../../crates/adapters/tests/configuration_resources.rs)、[standard_snapshots.rs](../../../crates/adapters/tests/standard_snapshots.rs)、[project_standards.rs](../../../crates/adapters/tests/project_standards.rs)。

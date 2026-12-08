@@ -1,35 +1,47 @@
-# 数据格式与检查入口
+# 数据格式与契约
 
-Schema 约束数据形状，domain 检查结构间的关系，core 结合当前身份和状态判断能否执行。JSON 能通过 Schema，不代表已经获得执行资格。
+DevDesk 的数据正确性由三层递进防线保障：**JSON Schema** 约束静态数据形状，**`devdesk-domain`** 校验结构关系与规则闭包，**`devdesk-core`** 结合调用者身份、版本与运行时状态判定执行资格。一份 JSON 通过 Schema 校验，不代表具备执行授权。
 
-## 格式地图
+## 33 份 JSON Schema 地图
 
-| 数据 | 格式入口 | 还要检查什么 |
+仓库 [`schemas/`](../../../schemas/README.md) 目录维护 **33 份** `.schema.json` 契约文件，按职责归类如下：
+
+| 类别 | Schema 文件（共 33 份） | 运行时补充校验 |
 |---|---|---|
-| 配置源 | [source-definition](../../../schemas/source-definition.schema.json)、[source-reference](../../../schemas/source-reference.schema.json) | 类型允许的引用、依赖闭合、修订和摘要 |
-| Agent 与能力 | [agent-composition](../../../schemas/agent-composition.schema.json)、[capability](../../../schemas/capability.schema.json) | Role/Capability 组合、驱动实际能力 |
-| Workflow | [workflow](../../../schemas/workflow.schema.json) | DAG、端口兼容、执行器、输入和完成规则 |
-| 任务输入 | [agent-task](../../../schemas/agent-task.schema.json)、[agent-input](../../../schemas/agent-input.schema.json) | 会话/Turn/步骤身份、固定源与材料来源 |
-| 输出与内容检查 | [delivery-type](../../../schemas/delivery-type.schema.json)、[spec](../../../schemas/spec.schema.json) | 实际生产者、输入依据、检查报告与批准 |
-| Standard | [standard](../../../schemas/standard.schema.json)、[standard-snapshot](../../../schemas/standard-snapshot.schema.json) | 固定依赖、覆盖引用和生效范围 |
-| 权限与 Sandbox | [permission-profile](../../../schemas/permission-profile.schema.json)、[permission-binding](../../../schemas/permission-binding.schema.json)、[sandbox](../../../schemas/sandbox.schema.json) | 当前后端能否落实、目标是否匹配 |
-| 外部工具与 Skill | [tool](../../../schemas/tool.schema.json)、[integration](../../../schemas/integration.schema.json)、[skill-package](../../../schemas/skill-package.schema.json) | 发现目录、凭据绑定、工具来源和执行权限 |
-| Host 请求 | [rpc](../../../schemas/rpc.schema.json)、[host-lifecycle](../../../schemas/host-lifecycle.schema.json) | 来源、项目作用域、原版本和幂等身份 |
+| **配置源与清单（4）** | [`source-definition`](../../../schemas/source-definition.schema.json)、[`source-reference`](../../../schemas/source-reference.schema.json)、[`manifest`](../../../schemas/manifest.schema.json)、[`template-manifest`](../../../schemas/template-manifest.schema.json) | 15 类源允许的根引用类型、依赖闭包闭合、不可变修订与摘要 |
+| **Agent、角色与模型（5）** | [`role`](../../../schemas/role.schema.json)、[`capability`](../../../schemas/capability.schema.json)、[`agent-composition`](../../../schemas/agent-composition.schema.json)、[`model`](../../../schemas/model.schema.json)、[`sandbox`](../../../schemas/sandbox.schema.json) | Role/Capability 搭配、驱动真实编排能力、模型服务商唯一路由与容量 |
+| **工作流、编排与任务输入（4）** | [`workflow`](../../../schemas/workflow.schema.json)、[`orchestration`](../../../schemas/orchestration.schema.json)、[`agent-task`](../../../schemas/agent-task.schema.json)、[`agent-input`](../../../schemas/agent-input.schema.json) | DAG 无环、端口类型兼容、执行器与预算合法、会话/Turn/步骤身份与材料来源 |
+| **交付、规范与项目配置（6）** | [`delivery-type`](../../../schemas/delivery-type.schema.json)、[`spec`](../../../schemas/spec.schema.json)、[`standard`](../../../schemas/standard.schema.json)、[`standard-snapshot`](../../../schemas/standard-snapshot.schema.json)、[`project-configuration`](../../../schemas/project-configuration.schema.json)、[`work-configuration`](../../../schemas/work-configuration.schema.json) | 实际生产者来源、冻结输入证据、标准快照绑定范围与工作配置适用性 |
+| **权限体系（4）** | [`permission`](../../../schemas/permission.schema.json)、[`permission-profile`](../../../schemas/permission-profile.schema.json)、[`permission-binding`](../../../schemas/permission-binding.schema.json)、[`permission-backend`](../../../schemas/permission-backend.schema.json) | 8 个后端实际可落地性（Fail-Closed）、目标层匹配与受保护路径 |
+| **工具、外部接入与技能（5）** | [`tool`](../../../schemas/tool.schema.json)、[`tool-call`](../../../schemas/tool-call.schema.json)、[`integration`](../../../schemas/integration.schema.json)、[`integration-binding`](../../../schemas/integration-binding.schema.json)、[`skill-package`](../../../schemas/skill-package.schema.json) | 目录发现一致性、凭据绑定归属、出站白名单与冻结工具锁 |
+| **领域包扩展（3）** | [`domain-package`](../../../schemas/domain-package.schema.json)、[`domain-entity-types`](../../../schemas/domain-entity-types.schema.json)、[`domain-contributions`](../../../schemas/domain-contributions.schema.json) | 清单格式 2 / 协议 2 协商、全文件 SHA-256、实体关系基数与前端 SDK/Kit 兼容 |
+| **Host 协议与生命周期（2）** | [`rpc`](../../../schemas/rpc.schema.json)、[`host-lifecycle`](../../../schemas/host-lifecycle.schema.json) | 会话认证、显式 `project_id`/`domain_epoch`、CAS 版本与 `command_id` 幂等 |
 
-## 读配置时先看什么
+## 配置源根引用规则
 
-源文件根部包含类型、identity、revision、名称、作用域及该类型允许的引用；data 保存该类型的内容。Agent 的 Role/Capability 等引用按当前源协议放在根部，不能为了显示方便重新包成另一套结构。
+所有配置源定义文件遵循统一的包络规范：
 
-`identity:revision` 指向确定修订。不要把名称、文件名或目录里的最新文件当作有效引用。实际发布集合由 manifest 决定。
+- **根级元数据与根引用**：文件根部声明源类型、`identity`、`revision`、名称、作用域以及该类型允许的精确根引用（例如 Agent 的 Role 与 Capability 引用直接位于根部）；业务内容存放在 `data` 中。严禁为了界面展示便利私自改写包络结构。
+- **精确修订引用**：引用一律写作 `identity:revision`（如 `builtin-sandbox-docker:2`）。不得将显示名称、磁盘文件名或“目录里最新的文件”当作有效引用；实际发布集合以对应目录的 `manifest.json` 为唯一真源。
 
-## 一个结果如何检查
+## 输出封套与内容检查规则
 
-需求分析步骤声明 `result` 端口，其 Delivery 要求 PRD 格式。分析师返回 `status/summary/outputs` 后，core 检查必需端口、声明之外的端口、大小预算、Delivery 以及来源。示例见 [PRD 交接](../agent-runtime.md)。
+工作流步骤的产出必须经过多层验证才能成为正式 `WorkflowOutput` 与 `Artifact`：
 
-评审还需要说明针对哪些输入、哪些要求作出判断。仅返回 `passed:true` 无法代替有效的检查依据。工程测试结果、模型结论和 Human 决定分别保存。
+1. **封套解析**：Agent 最终回复须提供唯一 JSON 对象封套（`status` / `summary` / `outputs`），受限标点修复上限为 16 处（详见[Agent 运行与通信](../agent-runtime.md#结构化输出封套与格式修复)）。
+2. **端口与 Delivery 校验**：核对所有必填端口齐全、无未声明多余端口、满足体积预算，且每个端口值符合冻结的 `Delivery` Schema 与允许的生产者类型。
+3. **Spec 与评审依据校验**：开启内容检查或评审步骤时，仅返回 `passed: true` 无法通过校验；输出必须附带指向真实输入产物与要求条款的结构化检查依据。工程测试回执、模型评审意见与 Human 签署决定始终分表独立保存，互不替代。
 
-## 版本号不能混用
+## 五类独立版本轴
 
-配置修订、配置中的 schema_version、SQLite user_version、Host 生命周期 revision 和领域协议版本分别解决不同问题。调整展示版本不能绕过数据库兼容检查；更新工具定义也不能证明已安装 Harness 支持新协议。
+DevDesk 内部存在五类目的完全不同的版本号，严禁混用或以一种版本替代另一种版本的兼容性检查：
 
-完整格式索引见 [schemas/README.md](../../../schemas/README.md)，应用层解析入口见 [配置与编译](../../crates/devdesk-core/configuration-and-catalog.md)。
+| 版本轴 | 作用对象 | 用途与演进规则 |
+|---|---|---|
+| **配置源 `revision`** | 15 类配置源（`identity:revision`） | 不可变配置修订；编辑递增，执行冻结历史版本 |
+| **内容 `schema_version`** | 工作流定义、配置载荷等结构体 | 标识单个 JSON 文档的内部结构演进版本 |
+| **SQLite `user_version` 与 `dataset_layout`** | 全局库（`v25`）、项目库（`v64`）与 4 种项目布局 | 控制数据库物理表结构与离线升级边界，不靠展示版本号绕过 |
+| **Host 生命周期 `revision` / 运行态对象 `revision`** | Host 实例生命周期、实体、`control_version`、`step_revision` | 控制单次进程生命周期与短事务乐观并发（OCC/CAS） |
+| **领域 `format` / `domain_protocol` / `epoch`** | 领域包清单（格式 `2` / 协议 `2`）与全局活动代次 | 协商 Host 与领域包的运行契约，以及隔离客户端活动领域切换 |
+
+配置加载与编译实现见[配置与目录手册](../../crates/devdesk-core/configuration-and-catalog.md)。

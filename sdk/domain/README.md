@@ -20,4 +20,4 @@ node sdk/domain/cli/devdesk-domain.mjs build plugins/software-development \
   --asset target/web/software:ui/web --out dist/software-development.zip
 ```
 
-`check` 校验格式与协议、Schema、扩展组协商、领域工具的命名空间与处理器、引用索引新鲜度（`--write` 刷新）。上述构建命令复用 `target/web/software` 中的 Web 产物。首次开发可按[领域开发者上手指南](../../docs/onboard/README.md)搭建项目。回归测试见 `node --test tests/entrypoints/domain_sdk.mjs`，发行与独立构建见[测试索引](../../tests/README.md)。
+`check` 校验格式与协议、Schema、扩展组协商、领域工具的命名空间与处理器、引用索引新鲜度（`--write` 刷新）。上述构建命令复用 `target/web/software` 中的 Web 产物。完整契约与工具链参考见[领域开发 SDK 文档](../../docs/sdk/README.md)，首次开发可按[领域开发者上手指南](../../docs/onboard/README.md)搭建项目。回归测试见 `node --test tests/entrypoints/domain_sdk.mjs`，发行与独立构建见[测试索引](../../tests/README.md)。

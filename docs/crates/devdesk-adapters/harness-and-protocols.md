@@ -1,48 +1,36 @@
 # Harness 协议与 Docker 容器
 
-这里把 core 的 SessionStart、TurnDispatch 等请求转换成真实进程操作。理解顺序是 Harness 端口实现 → 协议连接 → Docker 资源，不要从一条 Docker 命令推断业务状态。
+本专题将 `devdesk-core` 的 `SessionStart`、`TurnDispatch`、`poll_session` 与 `stop_session` 等端口调用转化为真实的 Docker 容器与协议帧交互。理解顺序为：`RoutingHarness` 路由 → 各驱动协议适配（Codex / DSH / Pi / ACP + MCP 桥）→ `DockerSandbox` 容器原语。
 
-## 会话启动
+## 1. 6 种 Harness 路由与启动链路
 
-[harness.rs](../../../crates/adapters/src/harness.rs) 提供受管 Harness 和路由实现，[harness_startup.rs](../../../crates/adapters/src/harness_startup.rs) 处理启动阶段。请求携带确定的会话、运行安装、权限和连接信息。
+- **[harness.rs](../../../crates/adapters/src/harness.rs)**：提供 `RoutingHarness`（实现 `ports::Harness`），覆盖全部 6 种 `HarnessProvider`（`Codex`、`Dsh`、`Pi`、`Opencode`、`Mcode`、`Zcode`），并在启动时通过 `install_driver_capabilities` 向 `devdesk-core` 登记各驱动的真实运行能力。
+- **[harness_startup.rs](../../../crates/adapters/src/harness_startup.rs)**：管理容器创建、启动与健康握手阶段；会话恢复按提供方与协议主版本检查兼容性，确保同协议 Host 重构后可继续恢复，同时要求冻结权限资产完全匹配。
+- **[harness_workspace.rs](../../../crates/adapters/src/harness_workspace.rs)**：在构造容器前物化工作区租约（只读视图或独占写工作副本）；当项目使用工程仓库时，通过已注册的 `WorkspaceViewProvider` 导出固定修订或准备隔离 rebase 材料。
 
-适配器为会话准备私有目录及运行输入，使用 DockerSandbox 创建容器，再由 JsonlProcess 建立协议连接。安装镜像可共享，状态和连接按会话区分。
+## 2. 协议适配与 MCP 宿主工具桥
 
-会话恢复按 Harness 提供方和适配器协议主版本判断兼容性。同协议的 Host 重新构建后，会话可继续使用原有上下文。构建摘要用于审计和运行时协议探测缓存，冻结权限资产仍需匹配。
-
-## 协议转换
-
-[jsonl.rs](../../../crates/adapters/src/jsonl.rs) 管理请求 ID、读写、等待和消息帧。Docker 的 attach_command 生成 `docker start --attach --interactive`，使 Host 经标准输入输出连接容器内程序。
-
-| core 操作 | 供应商转换 |
+| 模块 | 覆盖提供方与核心协议职责 |
 |---|---|
-| 打开或恢复会话 | Codex `thread/start` 或 `thread/resume`，DSH 会话准备，Pi 固定会话 ID 后读取 `get_state`，OpenCode、mcode 和经桥转换的 ZCode 使用 ACP `session/new` 或 `session/load` |
-| dispatch_turn | Codex `turn/start`，DSH 与 ACP `session/prompt`，Pi `prompt`。ZCode 桥把 ACP 请求转成原生 `session/send` |
-| poll_session | 将通知、响应、交互和终态转换成 ConversationObservation |
-| answer_tool_call | 回复 Codex / DSH 原工具请求、Pi 扩展对话，或 OpenCode、mcode、ZCode 的 MCP 请求 |
+| [jsonl.rs](../../../crates/adapters/src/jsonl.rs) | `JsonlProcess`：管理通过 `docker start --attach --interactive` 建立的标准输入输出 JSONL 帧通道、请求 ID 关联与超时等待 |
+| [harness_pi.rs](../../../crates/adapters/src/harness_pi.rs) | Pi 驱动的 RPC 帧协议：启动时核对冻结权限扩展装载确认，把输入接纳、消息增量、工具调用与 `agent_settled` 映射为 `ConversationObservation` |
+| [harness_acp.rs](../../../crates/adapters/src/harness_acp.rs)、[harness_acp_setup.rs](../../../crates/adapters/src/harness_acp_setup.rs) | 共享 ACP v1 客户端与提供方配置装配（服务 OpenCode、mcode 与经容器内 `permissions/backends/zcode/bridge.mjs` 桥接的 ZCode）：握手、模型核对、`session/new`/`session/load`、`session/prompt`、流式更新与审批 |
+| [harness_bridge.rs](../../../crates/adapters/src/harness_bridge.rs) | 独立于主 HTTP API 的单轮认证 MCP 桥：在轮次派发前将临时令牌绑定到唯一进程与唯一 Turn，调用入队即唤醒调度器，由 `core` 按冻结工具锁执行并回传回执；换参、迟到或在取消/终态后的调用立即拒绝 |
+| [runtime/mcode-tool-transport.mjs](../../../crates/adapters/runtime/mcode-tool-transport.mjs) | MiniMax Code（mcode）容器内工具权限守卫：读取冻结策略 `/run/devdesk/tool-policy.mjs`，并对只读 Skill 挂载目录执行 `realpath` 规范化校验 |
+| [native_command_output.rs](../../../crates/adapters/src/native_command_output.rs) | 从原 worker 协议日志提取有界、脱敏的命令输出投影（仅用于展示，绝不充当平台测试回执） |
 
-[harness_pi.rs](../../../crates/adapters/src/harness_pi.rs) 将 Pi 的输入接纳、消息增量、工具与 `agent_settled` 映射为消费及终态观察。启动时先核对冻结权限扩展的装载确认。宿主工具的参数、授权和回执仍走 core 的工具执行路径。
+### 协议操作映射一览
 
-[harness_acp.rs](../../../crates/adapters/src/harness_acp.rs) 负责 ACP v1 握手、模型核对、恢复、流式输出、审批和终态。ACP 的 `session/prompt` 在轮次结算时应答，运行中的更新按当前轮次送入 core。[harness_acp_setup.rs](../../../crates/adapters/src/harness_acp_setup.rs) 为三个驱动装配各自的会话配置与冻结策略。ZCode 还通过[容器内协议桥](../../../permissions/backends/zcode/bridge.mjs) 订阅原生事件，将输入接纳、消息与停止转换到公共 ACP 路径。
+| `ports::Harness` 操作 | 供应商协议映射 |
+|---|---|
+| 打开/恢复会话 | Codex `thread/start` / `thread/resume`；DSH 会话准备；Pi 固定 ID + `get_state`；OpenCode / mcode / ZCode（经桥）ACP `session/new` / `session/load` |
+| `dispatch_turn` | Codex `turn/start`；DSH 与 ACP `session/prompt`（ZCode 桥转为 `session/send`）；Pi `prompt` |
+| `poll_session` | 将流式通知、工具调用、交互提问与终态统一映射为 `ConversationObservation` |
+| `answer_tool_call` | 回复 Codex / DSH 原生工具请求、Pi 扩展回调或 OpenCode / mcode / ZCode 的 MCP 请求 |
 
-[harness_bridge.rs](../../../crates/adapters/src/harness_bridge.rs) 在主 API 之外监听 MCP。worker 在提示派发前把令牌绑定到唯一轮次。调用入队会唤醒调度，核心按冻结工具锁执行并保存回执。相同请求 ID 和参数可取得原回执，换参或迟到调用会被拒绝。取消和终态撤销该轮令牌。ACP 日志按协议结构脱敏，正式回执留在 core 的审计链。
+## 3. Docker 与宿主机子进程原语
 
-已选 Skill 以只读方式挂载。MiniMax Code 通过它原生支持的 `/state/mcode/skills` 读取文件，Host 按同一份冻结权限检查工具及文件路径。
+- **[docker.rs](../../../crates/adapters/src/docker.rs)**：`ContainerSpec`、`ContainerReceipt`、`DockerSandbox`。使用 `operation_id` 标记容器，提供 `create`/`inspect`/`start`/`attach`/`logs_split`/`stop`/`remove`。`stop` 与 `remove` 必须核验实际状态，绝不仅凭“已发送停止信号”返回成功；Agent 容器绝不获得 Docker socket。
+- **[process.rs](../../../crates/adapters/src/process.rs)**：协调器侧有界子进程封装，禁止 shell 字符串插值并截断/脱敏外部错误输出。
 
-驱动能力以 [HarnessTraits](../../../crates/domain/src/runtime.rs) 和 [适配器能力注册](../../../crates/adapters/src/harness.rs) 为准。六种驱动分别登记身份、会话历史归属和工具传输，并可在获得根编排权限后派发业务步骤。更改驱动时核对断网握手、输入接纳、工具、取消和恢复，再更新模板、Schema 和验证入口。
-
-`provider_turn_text` 选择已经准备好的任务输入；供应商线程恢复时避免把同一历史正文再重复注入。协议日志和正式响应应分别处理。
-
-## Docker 原语
-
-[docker.rs](../../../crates/adapters/src/docker.rs) 定义 ContainerSpec、ContainerReceipt 和 DockerSandbox。ContainerSpec 包含项目、会话、操作身份、镜像、挂载、网络和命令。operation_id 同时帮助识别同一操作的容器。
-
-create/inspect/start/attach 完成启动，logs/logs_split 读取输出，stop 核对不再运行，remove 在停止后删除并核对结果。移除容器不删除共享镜像。Agent 不获得 Docker socket。
-
-权限在实际挂载和进程环境中落实。路径检查、敏感错误脱敏和资源身份核验是适配器责任，但“是否允许派发这个步骤”已经由 core 判断。
-
-## 中断时看什么
-
-连接断开、进程退出和工作流完成是不同事件。适配器返回观察结果，core 决定是否需要核对、失败或接纳。stop/cleanup 接口应提供实际停止与移除信息，不能仅返回“已发送停止命令”。
-
-验证入口：harness.rs 中的协议转换测试、[docker_resources.rs](../../../crates/adapters/tests/docker_resources.rs)、[原生验收脚本](../../../tests/entrypoints/native_acceptance.py)。原生协议检查不等于真实模型推理成功。
+相关验证：[harness.rs](../../../crates/adapters/src/harness.rs) 内联协议测试、[docker_resources.rs](../../../crates/adapters/tests/docker_resources.rs)、[agent_capabilities.rs](../../../crates/adapters/tests/agent_capabilities.rs) 与 `tests/entrypoints/native_acceptance.py`。架构背景见[Agent 运行时设计](../../design/agent-runtime.md)。

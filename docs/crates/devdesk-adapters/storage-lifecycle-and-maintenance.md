@@ -1,0 +1,29 @@
+# 存储生命周期、归档与维护
+
+当项目长期运行并积累大量已终结工作流、历史正文与会话缓存时，本专题中的模块负责离线升级、冷历史归档、终结工作包封装、按对象清理、共享缓存去重与无业务内容泄露的性能观测。
+
+## 1. 终结工作包、冷归档与按需只读投影
+
+| 模块 | 核心机制与边界 |
+|---|---|
+| [feature_pack.rs](../../../crates/adapters/src/feature_pack.rs) | 封装不可变的终结工作包（work package，`devdesk-feature-pack/v1`，布局 `single-host-resource-v2-feature-packs`），在归档包写入并校验完成后才允许退役旧散文件 |
+| [feature_cache.rs](../../../crates/adapters/src/feature_cache.rs) | 实现 `ArchivedWorkCache`：为已归档工作项维护带索引、可丢弃的只读快照缓存（版本号 `VERSION = 5`，基于 `.last-used` 实行 7 天保留窗口），随时可从不可变工作包重建 |
+| [feature_projection.rs](../../../crates/adapters/src/feature_projection.rs) | 为终结工作包提供一次性只读 SQL 投影（覆盖 `artifacts`、`snapshots`、`sessions`、`turns`、`executions` 等表）；主连接仍独占项目写事务及事件/目录时钟 |
+| [history_archive.rs](../../../crates/adapters/src/history_archive.rs) | 不可变、带校验和的 gzip 历史块归档（布局 `single-host-resource-v2-cold-history`，引用标记 `$devdesk_history_v1`）。SQLite 保留主键与索引字段，大正文仅在精确读取时按需解压核验 |
+
+## 2. 离线迁移、搬迁与人工对象清除
+
+- **[project_migration.rs](../../../crates/adapters/src/project_migration.rs)**：在项目独占锁下执行显式离线操作——`migrate`（升级旧库并校验每一条新 payload 引用后再原子切换，失败时原库完好）、`compact`、`archive`（把散落 payload 合并进不可变归档块）、`archive_feature` / `split_feature`、`rebuild_workflow_display`，以及 `relocate`（外部存储项目搬迁挂载，保留项目身份与封存事实并通过 `WorkspaceViewProvider` 修复工作树路径）。由 `devdesk-host storage ...` CLI 入口触发。
+- **[global_migration.rs](../../../crates/adapters/src/global_migration.rs)**：管理全局数据库离线升级（当前 `GLOBAL_SCHEMA_VERSION = 25`，内嵌 `sql/global/migrate-24-to-25.sql`），全程持有数据集锁覆盖备份与替换事务。
+- **[domain_work_purge.rs](../../../crates/adapters/src/domain_work_purge.rs)**：面向项目本地、由真实 `Human` 发起的领域对象工作清除（带 `domain-work-purge:` 幂等回执）。由于审计/运行表默认受 `*_no_delete` 触发器保护，本模块在核验该对象无活跃执行与阻断依赖后，于单事务内安全移除受影响工作记录并恢复全部触发器；存在活跃阻断时返回结构化 `domain.entity.purge` 诊断信息。
+
+## 3. 缓存维护与 WAL 整理
+
+- **[storage_maintenance.rs](../../../crates/adapters/src/storage_maintenance.rs)**：执行开库 `PRAGMA wal_checkpoint(TRUNCATE)`、宿主机共享缓存目录管理，以及在 Docker 写入前把闲置会话软链/索引物化为私有可写文件。
+- **[session_cache.rs](../../../crates/adapters/src/session_cache.rs)**：`CodexCache` 对 `codex/plugins/cache`、`codex/cache/codex_apps_*`、`codex/skills/.system`、`runtime/node/node_modules` 等目录实行“闲置存内容索引、运行期物化私有副本、释放后回写索引并清理副本”的去重策略。
+
+## 4. 可选性能观测（无业务内容）
+
+- **[performance.rs](../../../crates/adapters/src/performance.rs)** 与 **[performance/transactions.rs](../../../crates/adapters/src/performance/transactions.rs)**：opt-in 有界请求与单事务耗时统计（路径上限 `MAX_PATHS = 128`、15 档读连接池延迟直方图与丢弃计数），严格不记录任何请求参数、凭据或业务正文。
+
+相关验证：[frozen_history_performance.rs](../../../crates/adapters/tests/frozen_history_performance.rs)、[workflow_performance.rs](../../../crates/adapters/tests/workflow_performance.rs)、[workflow_storage_scaling.rs](../../../crates/adapters/tests/workflow_storage_scaling.rs)。架构背景见[数据与恢复设计](../../design/data-and-recovery.md)。

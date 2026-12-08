@@ -1,55 +1,52 @@
 # Harness、模型与外部接入
 
-本页列出当前代码和出厂配置支持的范围。服务商端点来自所采用的源修订；账号额度、网络可达性和模型效果仍需实际验证。
+本页记录 DevDesk 0.6.0 内置支持的 6 种受管 Harness、模型服务商目录与路由、外部 HTTP/OpenAPI/MCP/OAuth 接入以及 Skill 包的精确边界。实际服务商端点以所采用的不可变源修订为准。
 
 ## Harness 与模型服务
 
-| Harness | 会话协议与工具传输 | 出厂模型连接 |
+6 种受管 Harness 全部支持根工作流编排（经理）、工作流步骤执行与独立角色讨论：
+
+| Harness | 固定运行时版本 | 会话协议与工具传输 | 出厂模型服务商与凭据路由 |
+|---|---|---|---|
+| **Codex** | `0.167.0` | app-server；工具经会话内 `item/tool/call` 往返 | OpenAI 官方 OAuth（数据集私有认证文件） |
+| **DeepSeek Harness (DSH)** | `0.2.2-rc.1` | 受管 SDK 会话；工具经 `devdesk/tool/call` 往返 | DeepSeek 原生、智谱、MiniMax、Ollama |
+| **Pi** | `1.6.0` | 受管 RPC；工具经私有扩展 `extension_ui_request/response`（禁用仓库扩展、原生 MCP 与项目上下文自动发现） | DeepSeek（OpenAI 兼容）、智谱（OpenAI Chat Completions 兼容）、MiniMax（Anthropic Messages 兼容）、Ollama |
+| **OpenCode** | `2.4.1` | 受管 ACP v1；工具经本地 Docker 宿主 MCP 桥 | DeepSeek（OpenAI 兼容）、智谱（OpenAI Chat Completions 兼容）、MiniMax（Anthropic Messages 兼容）、Ollama |
+| **MiniMax Code (mcode)** | `0.7.9` | 受管 ACP v1；工具经本地 Docker 宿主 MCP 桥 | MiniMax M Plan API Key |
+| **ZCode** | `3.18.2` | 内置适配转换 ZCode app-server 至公共 ACP；工具经宿主 MCP 桥 | 智谱官方编程订阅；Host 提供固定官方源码归档的本机 Docker 构建配方（40 分钟构建上限） |
+
+### 模型目录与跨 Harness 共享路由
+
+- **出厂模型目录**：内置 `model_catalog` 源涵盖 DSH（`v1`）、Pi（`v2`）、OpenCode（`v2`）、mcode（`v2`）与 ZCode（`v2`）。编辑 Model 时选择智谱、MiniMax 或 DeepSeek，设置页会实时读取本机 DSH 的模型目录作为权威参考。
+- **跨 Harness 共享 Model**：`Model` 通过 `provider` 声明服务商系列（自定义连接通过 `model_family` 归入共享系列）。同一 `Model` 修订可被多个 Harness 的 Capability 引用；启动会话时 Host 按 Harness 与服务商系列解析唯一的 `model_provider` 连接、端点、上下文/输出容量及凭据账户，并冻结 `model_profile_digest`。未知模型须显式填写上下文与输出容量。凭据与 Ollama 根地址按 Harness 隔离。
+
+实现与出厂源见 [`kernel/core/model-providers/`](../../../kernel/core/model-providers) 与 [`model_providers.rs`](../../../crates/adapters/src/model_providers.rs)。
+
+### 本机 Ollama 与容器路由注意
+
+- Ollama 默认根地址按 Harness 保存，单个 `Model` 可声明覆盖地址；既有会话沿用冻结端点。
+- 宿主机 loopback 地址会在容器连接中自动转换为 `host.docker.internal`。在 **Linux** 上，`host-gateway` 仅解决容器内 DNS 解析，**不会**让仅监听 `127.0.0.1` 的 Ollama 进程对 Docker bridge 自动开放；必须调整服务监听地址或经可达代理转发。使用远程 Docker daemon 时也不能假定网关指向 Host 所在宿主机。
+- DevDesk 不复制 Ollama 账号文件、不自动拉取模型；目录读取成功不代表容器已具备网络推理权限（Sandbox 禁网时推理会被阻止）。
+
+## HTTP、OpenAPI、MCP 与 OAuth 接入
+
+外部接入严格拆分为**全局来源定义（Source）**、**项目绑定（IntegrationBinding）**与**工具定义（ToolDefinition）**三层：先发现或导入目录，再在项目级绑定账户与出站策略，最后由 Capability 采用。全局来源不会自动授予所有项目调用权限。
+
+| 接入类型 | 支持范围 | 明确限制与安全边界 |
 |---|---|---|
-| Codex | app-server，请求和回执通过会话协议 | OpenAI 官方 OAuth。支持根经理编排 |
-| DeepSeek Harness（DSH） | 受管 SDK 会话，请求和回执通过会话协议 | DeepSeek 原生、智谱、MiniMax、Ollama。支持根经理编排 |
-| Pi | 受管 RPC 会话，通过私有扩展的对话消息调用宿主工具 | DeepSeek、智谱、MiniMax、Ollama |
-| OpenCode | 受管 ACP v1，会话工具通过宿主 MCP 桥调用 | DeepSeek、智谱、MiniMax、Ollama |
-| MiniMax Code | 受管 ACP v1，会话工具通过宿主 MCP 桥调用 | MiniMax M Plan API key |
-| ZCode | ZCode app-server，经内置桥转换至公共 ACP 适配，工具走宿主 MCP 桥 | 智谱官方编程订阅。Host 提供固定官方源码的本地 Docker 构建配方 |
+| **HTTP** | 对象输入 Schema、path / query / header / JSON body 映射，结构化/文本/文件响应 | 不执行任意转换脚本；认证 Header 由绑定在受控边界注入，不可由模型参数覆盖 |
+| **OpenAPI** | **OpenAPI 3.1.x** 子集、已展开的 `servers`、受支持认证方式选择 | 不支持复杂参数序列化、远程 `$ref` Schema 引用与任意认证组合 |
+| **MCP** | 固定协议版本 **`2025-11-25`** 与 **`2026-07-28`** 的 stdio / Streamable HTTP 工具发现与调用（由来源配置指定版本） | 工具目录变更须重新发现与发布；未开放服务端 sampling、elicitation、roots / resources / prompts 扩展 |
+| **OAuth 2.0** | 公共客户端 **Authorization Code + PKCE S256**（回调 `GET /oauth/integrations/callback`）、令牌刷新与撤销 | 账户或 scope 变更须重新授权；严禁盲目重放可能已消费的授权凭据 |
 
-六种受管 Harness 均支持根经理编排、角色讨论及有授权的工作流步骤。OpenCode、MiniMax Code、ZCode 的宿主 MCP 桥要求本地 Docker daemon。Pi 使用受管扩展，关闭对仓库扩展、原生 MCP 与项目上下文的自动发现。具体驱动能力和工具边界见[运行协议](../agent-runtime.md#host-与容器怎样交换消息)。
+所有外部 HTTP/MCP 调用都在独立受管 Docker 工具 Worker（[`tool-worker.mjs`](../../../crates/adapters/runtime/tool-worker.mjs)）中执行，受目标地址、解析后私网 IP 拦截与重定向策略约束（本机/内网目标必须显式允许）。详见[`integrations.rs`](../../../crates/domain/src/integrations.rs)与[外部接入手册](../../crates/devdesk-adapters/external-integrations.md)。
 
-Model 的 `provider` 选择智谱、MiniMax 等服务商系列。每个 Harness 引用该系列的连接定义，自定义连接可通过 `model_family` 声明共享系列。新执行需要唯一匹配的连接。
+## Skill 包机制
 
-设置页实时查询 DSH 的智谱、MiniMax 和 DeepSeek 模型目录。目录返回的模型可以在采用该服务商系列的 Harness 中使用。连接按所采用的服务商源修订确定。Pi 和 OpenCode 的 DeepSeek 使用 OpenAI 兼容路由，智谱国内编程订阅使用 OpenAI Chat Completions 兼容端点，MiniMax 国内订阅使用 Anthropic Messages 兼容端点。保存的凭据和 Ollama 地址按 Harness 隔离。未知模型需要明确上下文和输出容量。 [出厂服务商源](../../../kernel/core/model-providers) · [驱动转换](../../../crates/adapters/src/model_providers.rs)
+- **来源形式**：支持单文件 Markdown、静态 UTF-8 ZIP 包，或公开 HTTPS Git 仓库的**精确 commit**。
+- **挂载与隔离**：导入时记录材料、来源与声明的工具依赖；包内脚本**不会**自动安装或执行。运行时所选 Skill 材料以只读方式挂载在容器 `/skills` 目录，未显式选中的仓库原生 Skill 不会自动激活。
+- **权限边界**：Skill 仅提供方法论与参考资料，不授予任何工具或文件权限；所需工具仍须通过 Capability、项目绑定与双层权限后端放行。
 
-### 本机 Ollama 与容器
+## 失败核对与验证边界
 
-Ollama 的默认服务根地址按 Harness 保存。Model 可以保存显式覆盖地址。会话沿用其运行绑定冻结的端点。
-
-宿主 loopback 可在 worker 连接中转换为 `host.docker.internal`。Linux 的 host-gateway 映射只解决寻址，不会使仅监听 loopback 的服务对 bridge 开放；需要服务监听或代理本身可达。远程 Docker daemon 的网关也不能假定是 Host 所在机器。
-
-DevDesk 不复制 Ollama 账号文件，不自动下载模型或代替用户登录。模型目录读取成功，不代表容器已经能够推理。Sandbox 禁网时模型连接仍会受阻。
-
-## HTTP、OpenAPI 与 MCP
-
-外部接入分成来源定义、项目绑定和工具定义。先发现或导入目录，再选择项目账户和权限，最后由 Capability 采用具体工具。全局来源不会自动给所有项目授予账户权限。
-
-| 接入 | 支持内容 | 明确边界 |
-|---|---|---|
-| HTTP | 对象输入 Schema、path/query/header/JSON body 映射、结构化/文本/文件结果 | 不运行任意转换脚本；认证 Header 由绑定注入 |
-| OpenAPI | 3.1.x 子集、已展开 server、支持的认证选择 | 不支持复杂序列化、远程 Schema 引用和任意认证组合 |
-| MCP | 固定版本的 stdio / Streamable HTTP 工具发现与调用 | 目录变化须重新发现/发布；未开放服务端采样、询问、roots/resources/prompts 等扩展 |
-| OAuth | 公共客户端授权码 + PKCE S256、刷新和撤销 | 账户或 scope 变化需重新授权；不盲重放可能已消费的授权凭据 |
-
-当前 worker 处理 MCP `2025-11-25` 和 `2026-07-28` 对应的协议分支，采用哪一版由来源配置确定。完整限制以[接入领域类型](../../../crates/domain/src/integrations.rs)及[实际 worker](../../../crates/adapters/runtime/tool-worker.mjs)为准。
-
-HTTP/MCP 在受管 Docker 工具进程中执行。目标地址、解析后的私网地址和重定向需满足绑定规则。本机/内网来源要明确允许；不能通过参数覆盖认证或扩大可访问范围。
-
-## Skill
-
-Skill 支持 Markdown、静态 UTF-8 ZIP 包，或公开 HTTPS Git 的确切 commit。导入保留材料、来源和工具依赖；包内脚本不会自动安装或运行。所选材料在 `/skills` 只读挂载，未选择的原生 Skill 不会因为存在于仓库就自动启用。
-
-Skill 提供方法和资料，不授予工具权限。所需工具仍须经 Capability、项目绑定和运行权限允许。
-
-## 失败与验证
-
-发现、导入、OAuth 和工具写入都可能发生外部副作用。远端结果未知时应保留原操作并核对，不把超时解释成从未执行。人工核对结果单独记录，不伪装成远端成功响应。
-
-Schema 校验、Docker 协议夹具、系统凭据授权和真实服务调用分别验证不同边界。代码与测试见[外部接入手册](../../crates/devdesk-adapters/external-integrations.md)。
+外部发现、导入、OAuth 交换与工具写入均可能产生不可逆的远端副作用。发生超时或失联时必须保留原操作记录并执行核对，绝不将超时假定为“未发生”；人工核对结果单独记录，不伪装为远端成功回执。Schema 校验、Docker 协议夹具、系统凭据授权与真实外部服务调用分别覆盖不同边界，不能相互替代。

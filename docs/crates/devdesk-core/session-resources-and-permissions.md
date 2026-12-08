@@ -1,33 +1,30 @@
-# 会话、运行资源与结果处理
+# 会话、项目材料与上下文读取
 
-会话代码负责把应用输入发送给一个确定的运行环境，并把供应商消息变成可追踪的应用记录。它同时服务普通讨论和工作流 Agent，但两者拥有不同的执行权限。
+本专题涵盖普通讨论与工作流 Agent 会话的统一执行管道、工作区续跑、项目元数据与材料写入，以及跨项目只读上下文与经验目录访问。
 
-## 准备一轮输入
+## 1. 会话与轮次（Conversation & Session）主管道
 
-| 阶段 | 关键文件 | 结果 |
+| 阶段 | 核心模块 | 职责 |
 |---|---|---|
-| 接收会话操作 | [session_commands.rs](../../../crates/core/src/session_commands.rs)、[conversation_submission.rs](../../../crates/core/src/conversation_submission.rs) | 带身份和原版本的命令 |
-| 选择运行资源 | [session_assembly.rs](../../../crates/core/src/session_assembly.rs)、[formal_sessions.rs](../../../crates/core/src/formal_sessions.rs) | 本次采用的 Agent、安装、权限、连接和凭据引用 |
-| 形成任务输入 | [formal_inputs.rs](../../../crates/core/src/formal_inputs.rs)、[conversation_admission.rs](../../../crates/core/src/conversation_admission.rs) | Session/Turn 对应的固定输入 |
-| 开始运行 | [conversation_start.rs](../../../crates/core/src/conversation_start.rs) | 原操作身份及启动条件 |
-| 推进运行 | [conversation_runtime.rs](../../../crates/core/src/conversation_runtime.rs)：tick_conversations | 调用 Harness、处理消息并推进阶段 |
+| 命令与查询入口 | [conversations.rs](../../../crates/core/src/conversations.rs)、[session_commands.rs](../../../crates/core/src/session_commands.rs)、[conversation_submission.rs](../../../crates/core/src/conversation_submission.rs) | 有界对话查询分发；接收带身份与原版本守卫的会话建立与发言命令 |
+| 运行资源装配 | [session_assembly.rs](../../../crates/core/src/session_assembly.rs)、[formal_sessions.rs](../../../crates/core/src/formal_sessions.rs)、[resource_receipts.rs](../../../crates/core/src/resource_receipts.rs) | 经 `SessionResources` 解析并冻结本次会话采用的 Agent、Harness/Sandbox 安装、权限 Profile、连接与物化回执 |
+| 固定输入与准入 | [formal_inputs.rs](../../../crates/core/src/formal_inputs.rs)、[conversation_admission.rs](../../../crates/core/src/conversation_admission.rs) | 构造单轮不可变输入并校验并发与准入条件 |
+| 启动与轮询推进 | [conversation_start.rs](../../../crates/core/src/conversation_start.rs)、[conversation_runtime.rs](../../../crates/core/src/conversation_runtime.rs) | 通过 `ports::Harness` 推进会话启动、轮次派发、协议观察与终态判定 |
+| 观察、捕获与交互 | [conversation_observations.rs](../../../crates/core/src/conversation_observations.rs)、[conversation_captures.rs](../../../crates/core/src/conversation_captures.rs)、[interaction_delivery.rs](../../../crates/core/src/interaction_delivery.rs) | 落盘供应商消息/终态、生成对话捕获快照，以及把合法人工回答回传给挂起的 `PendingInteraction` |
+| 控制、回收与核对 | [conversation_controls.rs](../../../crates/core/src/conversation_controls.rs)、[conversation_workers.rs](../../../crates/core/src/conversation_workers.rs)、[worker_reconciliation.rs](../../../crates/core/src/worker_reconciliation.rs) | 取消轮次、核对 worker 停止证明与容器清理；结果不明时保留核对状态 |
+| 工作区续跑 | [workspace_continuation.rs](../../../crates/core/src/workspace_continuation.rs) | 在同一执行的不同轮次之间保留静止且未提交的工作区现场，确保续跑仅复用经内核核验的同一冻结输入与权限边界 |
+| 讨论提案 | [proposal_commands.rs](../../../crates/core/src/proposal_commands.rs) | `native_proposal_command`：基于真实完成讨论与精确目标版本创建、修订、拒绝或采用提案，绝不赋予工作流或平台执行证明 |
 
-SessionResources 端口检查安装和权限是否可以落实。准备失败时不能把运行状态标为已启动；新配置也不能替换原会话所用资源。
+## 2. 项目生命周期、归属与材料封存
 
-## 消息、工具与人工交互
+- **[project_reservation.rs](../../../crates/core/src/project_reservation.rs)**、**[project_creation.rs](../../../crates/core/src/project_creation.rs)** 与 **[project_updates.rs](../../../crates/core/src/project_updates.rs)**：两阶段项目创建——先在全局库耐久预留唯一项目身份（支持并发/重试返回同一预留库），再由 Host 完成目录与数据库初始化并提交原子项目元数据。
+- **[workspace_commands.rs](../../../crates/core/src/workspace_commands.rs)**：处理原生 **`project.update`** 命令，仅允许真实 `Human` 来源修改项目白名单元数据字段（`title`、`workspace`、`concurrency`（1–32）、`workspace_definition`），带幂等回执与 `ReadSet` 版本校验。不再承担任何领域工作项创建。
+- **[work_owners.rs](../../../crates/core/src/work_owners.rs)**：为材料、对话与项目编辑提供统一的显式归属事实读取（`WorkOwnerFacts`）。
+- **[material_commands.rs](../../../crates/core/src/material_commands.rs)** 与 **[sealed_commands.rs](../../../crates/core/src/sealed_commands.rs)**：处理人工材料上传与手动上下文编辑。文件封存在 SQL 事务外通过 `ArtifactStore` 执行并保留原始有限准入计划，崩溃恢复前先核验文件身份与 SHA-256。
 
-[conversation_observations.rs](../../../crates/core/src/conversation_observations.rs) 处理供应商观察结果，[conversation_captures.rs](../../../crates/core/src/conversation_captures.rs) 保存捕获内容。供应商事件、模型输出、工具请求和终态各有含义，不能仅凭 stdout 结束推断工作流已完成。
+## 3. 上下文工具与经验目录
 
-[provider_tools.rs](../../../crates/core/src/provider_tools.rs) 处理平台和外部工具桥；[native_context_calls.rs](../../../crates/core/src/native_context_calls.rs) 与 [agent_context.rs](../../../crates/core/src/agent_context.rs) 处理经验上下文读取；[interaction_delivery.rs](../../../crates/core/src/interaction_delivery.rs) 把允许的用户回答返回原交互。
+- **[agent_context.rs](../../../crates/core/src/agent_context.rs)** 与 **[native_context_calls.rs](../../../crates/core/src/native_context_calls.rs)**：暴露受控的上下文读取工具定义（`context_tool_definition`）与调用事实追踪（`ContextCallFacts`），经 `AgentContextReader` 端口按显式引用读取项目资料、经验或上游输出。
+- **[experience_directory.rs](../../../crates/core/src/experience_directory.rs)** 与 **[manager_publication.rs](../../../crates/core/src/manager_publication.rs)**：维护跨库经验目录与共享目录投影；衍生索引支持后台修复，但不替代来源项目库的权威授权。
 
-用户输入、模型输出和平台回复保持不同来源。模型不能把自己生成的“用户已批准”当作真实 Human 决定。
-
-## 停止与历史
-
-[conversation_controls.rs](../../../crates/core/src/conversation_controls.rs)、[conversation_workers.rs](../../../crates/core/src/conversation_workers.rs) 和 [worker_reconciliation.rs](../../../crates/core/src/worker_reconciliation.rs) 处理取消、worker 停止和清理。结果不明时保留核对状态，直到获得足够的实际证据。
-
-历史查询通过专用存储读取，不在每次打开对话列表时恢复整个项目。普通讨论可以产生经验和材料，但不会自动变成工作流输出或工程批准。
-
-[proposal_commands.rs](../../../crates/core/src/proposal_commands.rs) 的 `native_proposal_command` 处理提案创建、提取、修订、拒绝和采用。它要求真实完成的讨论轮次、原目标版本和 Human 来源，拒绝把正式工作流会话绕道变成提案。采用提案不产生平台执行证明。
-
-验证入口：[conversations.rs](../../../crates/adapters/tests/conversations.rs)、[agent_capabilities.rs](../../../crates/adapters/tests/agent_capabilities.rs)、[experience_directory.rs](../../../crates/adapters/tests/experience_directory.rs)。协议实现见 [Harness 手册](../devdesk-adapters/harness-and-protocols.md)。
+相关验证：[conversations.rs](../../../crates/adapters/tests/conversations.rs)、[project_reservations.rs](../../../crates/adapters/tests/project_reservations.rs)、[project_creation.rs](../../../crates/adapters/tests/project_creation.rs)、[experience_directory.rs](../../../crates/adapters/tests/experience_directory.rs)、[experience_imports.rs](../../../crates/adapters/tests/experience_imports.rs)。
