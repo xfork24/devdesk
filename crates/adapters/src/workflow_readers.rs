@@ -1143,7 +1143,7 @@ fn material_detail(
         definitions.insert(reference.to_owned(), delivery);
     }
     metadata["delivery_ref"] = json!(reference);
-    return Ok(json!({"record":metadata,"output":output.data,"definitions":definitions}));
+    Ok(json!({"record":metadata,"output":output.data,"definitions":definitions}))
 }
 
 fn controller_trigger(raw: &str) -> Value {

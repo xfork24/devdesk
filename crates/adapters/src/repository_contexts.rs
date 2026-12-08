@@ -84,88 +84,6 @@ fn cancelled_workflow_has_pending_work(conn: &Connection, project: &str) -> Resu
     .map_err(storage)
 }
 
-#[cfg(test)]
-mod activity_tests {
-    use super::*;
-
-    #[test]
-    fn package_change_preserves_stopped_reconciliation_but_blocks_live_work() {
-        let conn = Connection::open_in_memory().unwrap();
-        conn.execute_batch(
-            "CREATE TABLE governance_records (id TEXT, type TEXT, owner_project TEXT, definition_id TEXT, data JSON);
-             CREATE TABLE repository_operations (project_id TEXT, status TEXT, action JSON, reason TEXT);
-             CREATE TABLE turns (project_id TEXT, session_id TEXT, status TEXT);
-             CREATE TABLE executions (session_id TEXT, writer_revoked BOOLEAN);",
-        )
-        .unwrap();
-        let put = |id: &str, kind: &str, data: Value| {
-            conn.execute("DELETE FROM governance_records WHERE id=?1", [id])
-                .unwrap();
-            conn.execute(
-                "INSERT INTO governance_records VALUES (?1,?2,'project',?1,?3)",
-                rusqlite::params![id, kind, data.to_string()],
-            )
-            .unwrap();
-        };
-        let workflow = |status, cancelled, step_status| {
-            put(
-                "root",
-                "workflow_instance",
-                json!({
-                    "project_id":"project","status":status,"cancel_requested":cancelled,
-                    "steps":[{"id":"step","status":step_status}]
-                }),
-            );
-        };
-        let activity = || domain_project_activity(&conn, "project").unwrap();
-        for (status, cancelled, step_status) in [
-            ("running", true, "needs_reconciliation"),
-            ("needs_reconciliation", false, "needs_reconciliation"),
-            ("needs_reconciliation", true, "running"),
-            ("needs_reconciliation", true, "queued"),
-        ] {
-            workflow(status, cancelled, step_status);
-            assert_eq!(activity()["package_change_blocked"], true);
-        }
-
-        workflow("needs_reconciliation", true, "needs_reconciliation");
-        put("step-session", "configured_session", json!({}));
-        conn.execute("INSERT INTO executions VALUES ('step-session',0)", [])
-            .unwrap();
-        assert_eq!(activity()["package_change_blocked"], true);
-        conn.execute("UPDATE executions SET writer_revoked=1", [])
-            .unwrap();
-
-        put("call", "platform_call", json!({"status":"running"}));
-        assert_eq!(activity()["package_change_blocked"], true);
-        put(
-            "call",
-            "platform_call",
-            json!({"status":"needs_reconciliation","remote_effect":"unknown"}),
-        );
-        put(
-            "review",
-            "workflow_reconciliation",
-            json!({"status":"inspecting"}),
-        );
-        assert_eq!(activity()["package_change_blocked"], true);
-        put(
-            "review",
-            "workflow_reconciliation",
-            json!({"status":"unresolved"}),
-        );
-        assert_eq!(activity()["package_change_blocked"], false);
-        assert_eq!(activity()["active_when_removed"], true);
-
-        conn.execute(
-            "INSERT INTO repository_operations VALUES ('project','needs_reconciliation',?1,'unknown')",
-            [json!({"kind":"create_worktree"}).to_string()],
-        )
-        .unwrap();
-        assert_eq!(activity()["package_change_blocked"], true);
-    }
-}
-
 pub(super) fn registration(
     pool: &ConnectionPool,
     project: &str,
@@ -268,4 +186,86 @@ pub(super) fn refresh(pool: &ConnectionPool, project: &str) -> Result<Repository
         has_pending_operation,
         has_git_call,
     })
+}
+
+#[cfg(test)]
+mod activity_tests {
+    use super::*;
+
+    #[test]
+    fn package_change_preserves_stopped_reconciliation_but_blocks_live_work() {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(
+            "CREATE TABLE governance_records (id TEXT, type TEXT, owner_project TEXT, definition_id TEXT, data JSON);
+             CREATE TABLE repository_operations (project_id TEXT, status TEXT, action JSON, reason TEXT);
+             CREATE TABLE turns (project_id TEXT, session_id TEXT, status TEXT);
+             CREATE TABLE executions (session_id TEXT, writer_revoked BOOLEAN);",
+        )
+        .unwrap();
+        let put = |id: &str, kind: &str, data: Value| {
+            conn.execute("DELETE FROM governance_records WHERE id=?1", [id])
+                .unwrap();
+            conn.execute(
+                "INSERT INTO governance_records VALUES (?1,?2,'project',?1,?3)",
+                rusqlite::params![id, kind, data.to_string()],
+            )
+            .unwrap();
+        };
+        let workflow = |status, cancelled, step_status| {
+            put(
+                "root",
+                "workflow_instance",
+                json!({
+                    "project_id":"project","status":status,"cancel_requested":cancelled,
+                    "steps":[{"id":"step","status":step_status}]
+                }),
+            );
+        };
+        let activity = || domain_project_activity(&conn, "project").unwrap();
+        for (status, cancelled, step_status) in [
+            ("running", true, "needs_reconciliation"),
+            ("needs_reconciliation", false, "needs_reconciliation"),
+            ("needs_reconciliation", true, "running"),
+            ("needs_reconciliation", true, "queued"),
+        ] {
+            workflow(status, cancelled, step_status);
+            assert_eq!(activity()["package_change_blocked"], true);
+        }
+
+        workflow("needs_reconciliation", true, "needs_reconciliation");
+        put("step-session", "configured_session", json!({}));
+        conn.execute("INSERT INTO executions VALUES ('step-session',0)", [])
+            .unwrap();
+        assert_eq!(activity()["package_change_blocked"], true);
+        conn.execute("UPDATE executions SET writer_revoked=1", [])
+            .unwrap();
+
+        put("call", "platform_call", json!({"status":"running"}));
+        assert_eq!(activity()["package_change_blocked"], true);
+        put(
+            "call",
+            "platform_call",
+            json!({"status":"needs_reconciliation","remote_effect":"unknown"}),
+        );
+        put(
+            "review",
+            "workflow_reconciliation",
+            json!({"status":"inspecting"}),
+        );
+        assert_eq!(activity()["package_change_blocked"], true);
+        put(
+            "review",
+            "workflow_reconciliation",
+            json!({"status":"unresolved"}),
+        );
+        assert_eq!(activity()["package_change_blocked"], false);
+        assert_eq!(activity()["active_when_removed"], true);
+
+        conn.execute(
+            "INSERT INTO repository_operations VALUES ('project','needs_reconciliation',?1,'unknown')",
+            [json!({"kind":"create_worktree"}).to_string()],
+        )
+        .unwrap();
+        assert_eq!(activity()["package_change_blocked"], true);
+    }
 }
