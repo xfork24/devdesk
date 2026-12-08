@@ -435,7 +435,10 @@ async function referenceReady(tab, href) {
       else if (location.searchParams.get(key) !== value) return false;
     return true;
   });
-  if (p.has("read")) {
+  if (p.get("read") === "retry-draft") {
+    await tab.getByText("只读 · 未审批草稿").waitFor();
+    await tab.getByText(p.get("record_id"), { exact: true }).waitFor();
+  } else if (p.has("read")) {
     await tab.getByLabel("完整原始 JSON").first().waitFor();
   } else if (p.get("tab") === "discussion") {
     await selectedValue("讨论会话", p.get("session_id"));
