@@ -58,7 +58,7 @@ node tests/entrypoints/domain_release.mjs "$DEVDESK_RELEASE_OUT"
 
 用 `domain_packages.mjs` 配合解压后的 Host、Web Core 目录和软件 ZIP，验证浏览器与 Python 协议客户端操作同一领域目录、对象、流程和代次，以及真正的 Docker 处理器调用。制品验收校验五个 SHA-256 文件，用发行 SDK 核对两包能力，验证电商 ZIP 单独激活、软件开发版本回切和重启恢复。运行前准备[领域 worker 镜像](../docs/design/run-binary.md#领域工作台独立发行)。
 
-`entrypoints/http_contract.py` 用 `fixtures/domain-packages/software-development-pre-v7.zip`（`04b3eb30` 的 0.6.0 测试包）创建旧项目，再激活 `target/web/software-development.zip` 复验新旧草稿的启动以及既有流程的冻结修订。
+`entrypoints/http_contract.py` 从当前目录构建一个使用旧 Workflow 和 Standard 修订的测试包来创建旧项目，再激活 `target/web/software-development.zip` 复验新旧草稿的启动以及既有流程的冻结修订。两个包使用同一组内核依赖。
 
 ## 配置加载性能
 

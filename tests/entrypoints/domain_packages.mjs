@@ -592,6 +592,7 @@ try {
     .first()
     .waitFor();
   await page.getByText(/不可变规范快照/).waitFor();
+  await page.getByText(/使用位置 · 当前 Standard/).click();
   await page.getByText(/使用位置 · 当前 Standard.*（0）/).waitFor();
   const software = await native("software", repository, head, softwareZip);
   const project = software.run.project_id;

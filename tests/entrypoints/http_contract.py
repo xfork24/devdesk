@@ -32,6 +32,52 @@ def lifecycle_command(req):
     state = json.load(req('/capabilities'))['lifecycle']
     return {'command_id':str(uuid.uuid4()), 'instance_id':state['instance_id'], 'expected_revision':state['revision']}
 
+def build_upgrade_source(directory):
+    """Use the current kernel dependencies with an older workflow and Standard."""
+    package = Path(directory) / 'upgrade-source'
+    shutil.copytree(ROOT / 'plugins/software-development', package,
+                    ignore=shutil.ignore_patterns('node_modules', 'dist', '__pycache__'))
+    catalog = package / 'catalog'
+    defaults = catalog / 'defaults.json'
+    refs = json.loads(defaults.read_text())
+    manifest = catalog / 'manifest.json'
+    index = json.loads(manifest.read_text())
+    revisions = {}
+    files = []
+    for kind in ('workflow', 'standard'):
+        ref = refs[f'{kind}_ref']
+        identity, revision = ref.rsplit(':', 1)
+        for name in index['types'][kind]:
+            path = catalog / name
+            source = json.loads(path.read_text())
+            if f"{source['identity']}:{source['revision']}" == ref:
+                source['revision'] = int(revision) - 1
+                assert source['revision'] > 0
+                revisions[ref] = f"{identity}:{source['revision']}"
+                files.append((path, source))
+                break
+        else:
+            raise AssertionError(f'Default source missing from catalog: {ref}')
+    files.append((defaults, refs))
+    for path in (package / 'entity-types').glob('*.json'):
+        files.append((path, json.loads(path.read_text())))
+    for path, source in files:
+        raw = json.dumps(source, ensure_ascii=False, indent=2)
+        for current, previous in revisions.items():
+            raw = raw.replace(json.dumps(current), json.dumps(previous))
+        path.write_text(raw + '\n')
+    descriptor = package / 'domain.json'
+    metadata = json.loads(descriptor.read_text())
+    metadata['version'] = '0.0.0'
+    descriptor.write_text(json.dumps(metadata, ensure_ascii=False, indent=2) + '\n')
+    sdk = ROOT / 'sdk/domain'
+    cli = ['node', str(sdk / 'cli/devdesk-domain.mjs')]
+    env = {**os.environ, 'DEVDESK_PYTHON': sys.executable}
+    subprocess.run([*cli, 'check', package, '--sdk', sdk, '--write'], env=env, check=True)
+    archive = Path(directory) / 'software-development-upgrade-source.zip'
+    subprocess.run([*cli, 'build', package, '--sdk', sdk, '--out', archive, '--no-ui'], env=env, check=True)
+    return archive, revisions[refs['workflow_ref']]
+
 def run():
     with tempfile.TemporaryDirectory(prefix='devdesk-http-') as directory:
         binary = BINARY
@@ -138,7 +184,7 @@ sys.exit(1)
             # the workbench runs on is installed as a user installs it; from here on a
             # call carries the active epoch, and a project is opened through the package,
             # as the workbench's own request does.
-            package = ROOT / 'tests/fixtures/domain-packages/software-development-pre-v7.zip'
+            package, previous_workflow = build_upgrade_source(directory)
             installed = rpc('domain.install', {'archive': base64.b64encode(package.read_bytes()).decode()})
             rpc('domain.activate', {'digest': installed['digest'], 'epoch': rpc('query.domain.active', {})['epoch']})
             epoch = rpc('query.domain.active', {})['epoch']
@@ -401,12 +447,13 @@ sys.exit(1)
                 'payload': {'title': '升级后首次保存项目配置'}})['id']
             previous_ref = defaults_a['workflow_ref']
             original_run = rpc('query.workflow_instance', {'project_id':pid,'owner_id':feature_a_id})
-            reference = 'software-development.workflow-feature-development:12'
-            assert previous_ref == 'software-development.workflow-feature-development:6'
+            assert previous_ref == previous_workflow
             upgrade = ROOT / 'target/web/software-development.zip'
             upgraded = rpc('domain.install', {'archive':base64.b64encode(upgrade.read_bytes()).decode()})
             active = rpc('domain.activate', {'epoch':epoch,'digest':upgraded['digest'],'force':True})
             epoch = active['epoch']
+            reference = active['defaults']['workflow_ref']
+            assert reference != previous_ref
             assert any(source['id'] == reference for source in active['sources'])
             standard = active['defaults']['standard_ref']
             legacy_workspace = rpc('query.workspace', {'project_id': unconfigured_legacy})
@@ -448,7 +495,6 @@ sys.exit(1)
             with sqlite3.connect(db_a) as project_db:
                 assert project_db.execute('SELECT count(*) FROM source_definitions WHERE reference IN (?,?)',
                     (reference,previous_ref)).fetchone()[0] == 2
-            standard = 'software-development.standard-engineering-delivery:12'
             assert [source['id'] for source in active['sources'] if source['type'] == 'standard'] == [standard]
             empty_project = rpc('project.create', {'command_id':'http-unconfigured-project','payload':{'title':'尚未设置执行规范'}})['id']
             empty_draft = rpc('domain.entity.put', {'epoch':epoch,'project_id':empty_project,'entity_id':str(uuid.uuid4()),
@@ -459,24 +505,24 @@ sys.exit(1)
             assert missing['error']['data']['code'] == 'work_configuration_required', missing
             project_config = rpc('query.project_configuration', {'project_id':pid, 'view':'selection'})['configuration']
             current = rpc('query.workspace', {'project_id':pid})['active_project']
-            rpc('project.configuration.update', {'project_id':pid,'command_id':'http-v8-configuration','target':pid,
+            rpc('project.configuration.update', {'project_id':pid,'command_id':'http-upgraded-configuration','target':pid,
                 'expected_revision':current['revision'],'payload':{
                     'standard_ref':standard,'orchestration':{'mode':'manual'},
                     'role_agent_bindings':active['defaults']['role_agent_bindings'],
                     'harness_permission_ref':active['defaults']['harness_permission_ref'],
                     'sandbox_permission_ref':active['defaults']['sandbox_permission_ref'],
                     'test_configuration':project_config['data']['test_configuration']}})
-            configured_draft = draft('工程规范 v8 启动回归')
+            configured_draft = draft('升级后的工程规范启动回归')
             chosen = rpc('query.work_configuration', {'project_id':pid,'owner_id':configured_draft['id'],'view':'start'})['configuration']
             assert chosen['data']['workflow_ref'] == reference, chosen
             start = {'epoch':epoch,'project_id':pid,'entity_id':configured_draft['id'],'expected_revision':configured_draft['revision'],
-                     'command_id':'http-v8-start','inputs':{}}
+                     'command_id':'http-upgraded-start','inputs':{}}
             mismatched = json.load(req('/rpc', {'jsonrpc':'2.0','id':1,'method':'domain.workflow.start',
                 'params':{**start, 'work_configuration_ref':project_config['id']}}))
             assert mismatched['error']['data']['code'] == 'revision_conflict', mismatched
-            started_v8 = rpc('domain.workflow.start', start)
-            assert rpc('domain.workflow.start', start) == started_v8
-            frozen = rpc('query.workflow_instance', {'project_id':pid,'id':started_v8['execution_id']})['record']['data']
+            started = rpc('domain.workflow.start', start)
+            assert rpc('domain.workflow.start', start) == started
+            frozen = rpc('query.workflow_instance', {'project_id':pid,'id':started['execution_id']})['record']['data']
             assert frozen['workflow_ref'] == reference, frozen['workflow_ref']
             assert frozen['plan']['standard_ref'] == standard
             assert frozen['role_agent_bindings'] == active['defaults']['role_agent_bindings']
