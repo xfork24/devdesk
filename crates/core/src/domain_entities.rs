@@ -19,6 +19,33 @@ pub(crate) fn workspace_parent<'a>(entity: &'a Value, project: &str) -> Option<&
         .filter(|owner| !owner.is_empty() && *owner != project)
 }
 
+pub(crate) fn workspace_target_owner<'a>(
+    entity: Option<&'a Value>,
+    project: &'a str,
+    kind: WorkspaceSlotKind,
+) -> Result<&'a str> {
+    if kind != WorkspaceSlotKind::Child {
+        return Ok(project);
+    }
+    entity
+        .and_then(|entity| {
+            workspace_parent(entity, project).or_else(|| {
+                // Existing child slots may predate entity creation provenance.
+                let mut owners = entity["relations"]
+                    .as_object()?
+                    .values()
+                    .filter_map(|targets| match targets.as_array()?.as_slice() {
+                        [owner] => owner.as_str(),
+                        _ => None,
+                    })
+                    .filter(|owner| !owner.is_empty() && *owner != project);
+                let parent = owners.next()?;
+                owners.all(|owner| owner == parent).then_some(parent)
+            })
+        })
+        .ok_or_else(|| err("storage", "子工作空间缺少唯一的上级工作"))
+}
+
 /// A trusted package freezes this binding when admitting an entity-owned root.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct DomainWorkflowBinding {
@@ -1049,12 +1076,34 @@ mod tests {
     fn predecessor_does_not_become_a_workspace_parent() {
         let feature = json!({"relations":{"predecessor":["previous-feature"]}});
         assert_eq!(workspace_parent(&feature, "project"), None);
+        assert_eq!(
+            workspace_target_owner(Some(&feature), "project", WorkspaceSlotKind::Primary).unwrap(),
+            "project"
+        );
 
-        let task = json!({"origin":{"owner_id":"feature"},"relations":{"feature":["feature"]}});
+        let task = json!({"origin":{"owner_id":"feature"},"relations":{"related":["other"]}});
         assert_eq!(workspace_parent(&task, "project"), Some("feature"));
+        assert_eq!(
+            workspace_target_owner(Some(&task), "project", WorkspaceSlotKind::Child).unwrap(),
+            "feature"
+        );
 
         let project_output =
             json!({"origin":{"owner_id":"project"},"relations":{"reference":["other"]}});
         assert_eq!(workspace_parent(&project_output, "project"), None);
+    }
+
+    #[test]
+    fn existing_child_worktree_uses_its_unique_parent_relation() {
+        let task = json!({"relations":{"feature":["feature"]}});
+        assert_eq!(
+            workspace_target_owner(Some(&task), "project", WorkspaceSlotKind::Child).unwrap(),
+            "feature"
+        );
+
+        let ambiguous = json!({"relations":{"feature":["feature"],"other":["different"]}});
+        assert!(
+            workspace_target_owner(Some(&ambiguous), "project", WorkspaceSlotKind::Child).is_err()
+        );
     }
 }

@@ -1,7 +1,7 @@
 //! A platform action's actual, finite authorization facts and original updates.
 use crate::{
     concurrency::*,
-    domain_entities::workspace_parent,
+    domain_entities::workspace_target_owner,
     governance::record,
     material_commands::stable_object_id,
     work_owners::WorkOwnerFacts,
@@ -166,19 +166,10 @@ impl Engine {
                 .ok_or_else(|| err("not_found", "项目缺失"))?,
         )
         .map_err(|e| err("storage", e.to_string()))?;
-        let target_owner = selected_entity
-            .as_ref()
-            .and_then(|entity| workspace_parent(entity, &request.project_id))
-            .unwrap_or(&request.project_id);
         let source = one(
             self.store.as_ref(),
             "repository_worktree_owner",
             &json!([request.project_id, owner]).to_string(),
-        )?;
-        let target = one(
-            self.store.as_ref(),
-            "repository_worktree_owner",
-            &json!([request.project_id, target_owner]).to_string(),
         )?;
         let source_value: RepositoryWorktree = serde_json::from_value(
             source
@@ -187,6 +178,16 @@ impl Engine {
                 .ok_or_else(|| err("resource_pending", "工作空间尚未就绪"))?,
         )
         .map_err(|e| err("storage", e.to_string()))?;
+        let target_owner = workspace_target_owner(
+            selected_entity.as_ref(),
+            &request.project_id,
+            source_value.kind,
+        )?;
+        let target = one(
+            self.store.as_ref(),
+            "repository_worktree_owner",
+            &json!([request.project_id, target_owner]).to_string(),
+        )?;
         let target_value: RepositoryWorktree = serde_json::from_value(
             target
                 .value
