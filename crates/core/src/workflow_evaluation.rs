@@ -908,7 +908,7 @@ impl Engine {
                             | "material_seal_unresolved"
                     )
                 {
-                    // A Feature purge can remove this root and its steps after
+                    // Purging a work item can remove this root and its steps after
                     // the scheduler selects it. Keep failures for live roots.
                     if one(self.store.as_ref(), "governance", &selected.resource.id)?
                         .value

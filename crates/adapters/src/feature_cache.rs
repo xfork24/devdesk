@@ -200,7 +200,7 @@ fn feature(
         Selection::Record(table, id) => {
             // The canonical row wins over projected history. Active workflow
             // calls arrive on every commit and must not rebuild an unrelated
-            // archived Feature's cache against the new project cursor.
+            // archived work item's cache against the new project cursor.
             if conn
                 .prepare_cached(&format!("SELECT 1 FROM main.{table} WHERE id=?1"))
                 .map_err(storage)?
