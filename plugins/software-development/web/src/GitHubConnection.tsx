@@ -10,9 +10,11 @@ import {
 type Connection = {
   revision: string;
   source: "devdesk" | "file" | "environment" | "cli";
-  status: "connected" | "unconfigured" | "invalid" | "unavailable";
+  status:
+    "connected" | "unconfigured" | "invalid" | "unavailable" | "unverified";
   login: string | null;
   message: string | null;
+  checked_at_ms?: number | null;
 };
 
 const sourceLabels = {
@@ -27,6 +29,7 @@ const statusLabels = {
   unconfigured: "未配置",
   invalid: "认证失效",
   unavailable: "暂时无法验证",
+  unverified: "待校验",
 };
 
 export function GitHubConnection({ request }: { request: Request }) {
@@ -40,7 +43,11 @@ export function GitHubConnection({ request }: { request: Request }) {
 
   useEffect(() => {
     const controller = new AbortController();
-    void request("github.auth_status", {}, { signal: controller.signal })
+    void request(
+      "github.auth_status",
+      { verify: false },
+      { signal: controller.signal },
+    )
       .then((value: Connection) => {
         if (!controller.signal.aborted) setConnection(value);
       })
@@ -100,7 +107,14 @@ export function GitHubConnection({ request }: { request: Request }) {
         onSubmit={(event) => void act(event)}
       >
         <div className="sd-github-connection-row">
-          <p role="status">
+          <p
+            role="status"
+            title={
+              connection?.checked_at_ms
+                ? new Date(connection.checked_at_ms).toLocaleString()
+                : undefined
+            }
+          >
             {connection
               ? [
                   statusLabels[connection.status],

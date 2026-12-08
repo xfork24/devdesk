@@ -2574,7 +2574,7 @@ test("流程、材料、步骤上下文、Agent 讨论和审计定位同一执�
         node_id: "future-node",
         name: "尚未产生的步骤",
         stage: "requirements",
-        executor: { type: "control" },
+        executor: { type: "agent" },
       },
     ],
   };
@@ -3516,8 +3516,8 @@ test("历史编排轮次链接与冻结输入共用执行目录，分别读取�
   await detail.getByText("冻结输入", { exact: true }).click();
   const inputRound = page.getByLabel("冻结输入会话轮次");
   await expect(inputRound.locator("option")).toHaveText([
-    /requirements-turn · 开始 .*\.400$/,
     /requirements-previous-turn · 开始 .*\.450$/,
+    /requirements-turn · 开始 .*\.400$/,
   ]);
   await inputRound.selectOption("requirements-previous-turn");
   await expect(detail).toContainText("冻结输入 · requirements-previous-turn");

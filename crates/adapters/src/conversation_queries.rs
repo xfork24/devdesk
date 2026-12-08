@@ -11,6 +11,7 @@ fn controller_actions(
     session: &Value,
     after: u64,
     limit: u64,
+    turn_id: Option<&str>,
 ) -> Result<Value> {
     let mut stmt = conn.prepare_cached(r#"
         WITH activity AS (
@@ -53,7 +54,7 @@ fn controller_actions(
               AND json_extract(w.data,'$.actor.kind')='controller'
               AND json_extract(w.data,'$.actor.controller_id')=?2 AND json_extract(w.data,'$.actor.session_id')=?3
         ), candidates AS (
-            SELECT * FROM activity ORDER BY cursor LIMIT ?5
+            SELECT * FROM activity WHERE (?6 IS NULL OR turn_id=?6) ORDER BY cursor LIMIT ?5
         )
         SELECT json_object('cursor',c.cursor,'id',c.id,'time',c.time,'turn_id',c.turn_id,'action',c.action,
              'instance_id',json_extract(c.decision,'$.instance_id'),
@@ -77,7 +78,8 @@ fn controller_actions(
                 controller["id"].as_str(),
                 session["id"].as_str(),
                 after,
-                limit
+                limit,
+                turn_id
             ],
             |r| r.get::<_, String>(0),
         )
@@ -172,6 +174,7 @@ fn controller_replies(
     session: &Value,
     after: u64,
     limit: u64,
+    turn_id: Option<&str>,
 ) -> Result<Value> {
     let mut stmt = conn.prepare_cached(r#"
         SELECT e.rowid,e.id,e.time,t.status,e.content,e.session_id,e.turn_id,s.agent,
@@ -196,6 +199,7 @@ fn controller_replies(
           AND coalesce(json_extract(g.data,'$.actor.kind'),json_extract(w.data,'$.actor.kind'))='controller'
           AND coalesce(json_extract(g.data,'$.actor.controller_id'),json_extract(w.data,'$.actor.controller_id'))=?2
           AND coalesce(json_extract(g.data,'$.actor.session_id'),json_extract(w.data,'$.actor.session_id'))=?3
+          AND (?7 IS NULL OR coalesce(json_extract(g.data,'$.actor.turn_id'),json_extract(w.data,'$.actor.turn_id'))=?7)
           AND NOT EXISTS(SELECT 1 FROM governance_records hidden
               WHERE hidden.id IN ('discussion-turn-deleted:' || t.id,'discussion-session-deleted:' || s.id))
         ORDER BY e.rowid LIMIT ?6"#).map_err(storage)?;
@@ -207,7 +211,8 @@ fn controller_replies(
                 session["id"].as_str(),
                 session["project_id"].as_str(),
                 after,
-                limit
+                limit,
+                turn_id
             ],
             |r| {
                 Ok((
@@ -612,6 +617,92 @@ fn selected(
 ) -> Result<Vec<Value>> {
     load_table_filtered_params(conn, table, predicate, args)
 }
+/// Completed text streams can be read using the exact final assistant event.
+/// Keep its original identity for the raw-event link and its start position
+/// for the timeline; activity and unfinished streams retain all events.
+fn completed_turn_events(
+    conn: &Connection,
+    session: &str,
+    turn: &str,
+    cursor: u64,
+    limit: u64,
+) -> Result<Option<(Vec<Value>, u64)>> {
+    let terminal = conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM turns WHERE id=?1 AND session_id=?2
+            AND status IN ('completed','failed','cancelled')
+            AND NOT EXISTS(SELECT 1 FROM governance_records WHERE id='discussion-turn-deleted:' || turns.id))",
+        params![turn, session],
+        |row| row.get::<_, bool>(0),
+    ).map_err(storage)?;
+    if !terminal {
+        return Ok(None);
+    }
+    let mut statement = conn
+        .prepare_cached(
+            "WITH ordered AS MATERIALIZED (
+           SELECT id,sequence,time,kind,provider_item,mode,
+                  row_number() OVER (ORDER BY sequence) -
+                  row_number() OVER (PARTITION BY kind,provider_item ORDER BY sequence) AS run
+           FROM conversation_events WHERE turn_id=?1 AND session_id=?2
+         ), sealed AS (
+           SELECT provider_item,run,min(sequence) AS first,max(sequence) AS last
+           FROM ordered WHERE kind='assistant' AND provider_item IS NOT NULL AND provider_item!=''
+           GROUP BY provider_item,run
+           HAVING count(*)>1 AND sum(mode='delta')=count(*)-1
+              AND max(CASE WHEN mode='full' THEN sequence END)=max(sequence)
+         )
+         SELECT event.id,event.sequence,first.sequence,first.time
+         FROM ordered event LEFT JOIN sealed
+           ON event.kind='assistant' AND sealed.provider_item=event.provider_item
+           AND sealed.run=event.run AND sealed.first>?3
+         LEFT JOIN ordered first ON first.sequence=sealed.first
+         WHERE event.sequence>?3 AND (sealed.last IS NULL OR event.sequence=sealed.last)
+         ORDER BY event.sequence LIMIT ?4",
+        )
+        .map_err(storage)?;
+    let positions = statement
+        .query_map(params![turn, session, cursor, limit], |row| {
+            Ok((
+                row.get::<_, Id>(0)?,
+                row.get::<_, u64>(1)?,
+                row.get::<_, Option<u64>>(2)?,
+                row.get::<_, Option<u64>>(3)?,
+            ))
+        })
+        .map_err(storage)?
+        .collect::<rusqlite::Result<Vec<_>>>()
+        .map_err(storage)?;
+    let next = positions.last().map_or(cursor, |position| position.1);
+    let ids = json!(
+        positions
+            .iter()
+            .map(|position| &position.0)
+            .collect::<Vec<_>>()
+    )
+    .to_string();
+    let mut by_id = selected(
+        conn,
+        "conversation_events",
+        "id IN (SELECT value FROM json_each(?1))",
+        &[&ids],
+    )?
+    .into_iter()
+    .map(|event| (event["id"].as_str().unwrap_or_default().to_owned(), event))
+    .collect::<std::collections::BTreeMap<_, _>>();
+    let events = positions
+        .into_iter()
+        .filter_map(|(id, _, sequence, time)| {
+            let mut event = by_id.remove(&id)?;
+            if let (Some(sequence), Some(time)) = (sequence, time) {
+                event["sequence"] = json!(sequence);
+                event["time"] = json!(time);
+            }
+            Some(event)
+        })
+        .collect();
+    Ok(Some((events, next)))
+}
+
 fn entity_owner(conn: &rusqlite::Connection, id: &str) -> Result<Value> {
     let value: Option<String> = conn
         .query_row(
@@ -873,16 +964,36 @@ pub(super) fn query(
                 return Err(err("not_found", "会话已删除"));
             }
             let cursor = p["cursor"].as_u64().unwrap_or(0);
-            let mut events = selected(
-                &conn,
-                "conversation_events",
-                "id IN (SELECT id FROM conversation_events WHERE session_id=?1 AND sequence>?2 AND NOT EXISTS(SELECT 1 FROM governance_records WHERE id='discussion-turn-deleted:' || conversation_events.turn_id) ORDER BY sequence LIMIT ?3)",
-                &[&sid, &cursor, &limit],
-            )?;
-            let next = events
-                .last()
-                .and_then(|r| r["sequence"].as_u64())
-                .unwrap_or(cursor);
+            let event_turn = p["events_turn_id"].as_str();
+            let completed = event_turn
+                .filter(|_| p["compact_completed_events"] == true)
+                .map(|turn| completed_turn_events(&conn, sid, turn, cursor, limit))
+                .transpose()?
+                .flatten();
+            let (mut events, next) = if let Some(page) = completed {
+                page
+            } else {
+                let events = if let Some(turn) = event_turn {
+                    selected(
+                        &conn,
+                        "conversation_events",
+                        "id IN (SELECT id FROM conversation_events WHERE session_id=?1 AND sequence>?2 AND turn_id=?4 AND NOT EXISTS(SELECT 1 FROM governance_records WHERE id='discussion-turn-deleted:' || conversation_events.turn_id) ORDER BY sequence LIMIT ?3)",
+                        &[&sid, &cursor, &limit, &turn],
+                    )?
+                } else {
+                    selected(
+                        &conn,
+                        "conversation_events",
+                        "id IN (SELECT id FROM conversation_events WHERE session_id=?1 AND sequence>?2 AND NOT EXISTS(SELECT 1 FROM governance_records WHERE id='discussion-turn-deleted:' || conversation_events.turn_id) ORDER BY sequence LIMIT ?3)",
+                        &[&sid, &cursor, &limit],
+                    )?
+                };
+                let next = events
+                    .last()
+                    .and_then(|r| r["sequence"].as_u64())
+                    .unwrap_or(cursor);
+                (events, next)
+            };
             let turn_filter = "session_id=?1 AND NOT EXISTS(SELECT 1 FROM governance_records WHERE id='discussion-turn-deleted:' || turns.id)";
             let through = p["anchor_turn_id"].as_str();
             let mut turns = selected(
@@ -952,7 +1063,9 @@ pub(super) fn query(
                 (Some(controller), Some(cursor))
                     if controller["data"]["root_instance_id"].is_string() =>
                 {
-                    controller_actions(&conn, catalog, controller, &session, cursor, limit)?
+                    controller_actions(
+                        &conn, catalog, controller, &session, cursor, limit, event_turn,
+                    )?
                 }
                 _ => Value::Null,
             };
@@ -960,7 +1073,9 @@ pub(super) fn query(
                 (Some(controller), Some(cursor))
                     if controller["data"]["root_instance_id"].is_string() =>
                 {
-                    controller_replies(&conn, catalog, controller, &session, cursor, limit)?
+                    controller_replies(
+                        &conn, catalog, controller, &session, cursor, limit, event_turn,
+                    )?
                 }
                 _ => Value::Null,
             };

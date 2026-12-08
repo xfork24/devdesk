@@ -93,6 +93,8 @@ def summarize(directory, phase, minimum):
         category, target = budget(actions[0], references)
         if phase == "navigation" and category != phase:
             continue
+        if phase == "interactions" and (cohort != "warm-browser" or category != "interaction"):
+            continue
         valid = [row for row in actions if row["settled"] and not row["error"] and not row["browser_errors"]]
         errors = Counter(abort_kind(rpc, row["rpc"]) for row in actions for rpc in row["rpc"] if rpc["error"])
         failures = Counter(row.get("failure_kind") or "browser_error" for row in actions if row not in valid)
@@ -117,15 +119,23 @@ def summarize(directory, phase, minimum):
 
 def missing_cases(directory, phase, reports):
     inventory = json.loads((directory / "inventory.json").read_text())
-    expected = {("cold-browser-context", "左侧入口:" + name) for _, name in inventory["sidebar"]}
-    expected.add(("cold-browser-context", "左侧入口:领域管理 · 直接打开"))
+    expected = set()
+    if phase in {"all", "navigation"}:
+        expected.update(("cold-browser-context", "左侧入口:" + name)
+                        for _, name in inventory["sidebar"])
+        expected.add(("cold-browser-context", "左侧入口:领域管理 · 直接打开"))
     for reference in inventory["references"]:
-        if phase == "all" or reference["kind"].startswith(("配置引用", "原始阅读页")):
+        kind = reference["kind"]
+        if (phase == "all" or
+            (phase == "navigation" and kind.startswith(("配置引用", "原始阅读页"))) or
+            (phase == "interactions" and kind == "定位来源会话")):
             expected.add(("warm-browser", "引用链接:" + reference["sample_key"]))
     for name in inventory["operations"]:
-        if phase == "all" or name.startswith("项目切换 · "):
+        switch = name.startswith("项目切换 · ")
+        if phase == "all" or (phase == "navigation" and switch) or (phase == "interactions" and not switch):
             expected.add(("warm-browser", "常见操作:" + name))
-    if phase == "all":
+    if phase in {"all", "interactions"}:
+        expected.add(("warm-browser", "左侧入口:领域管理"))
         expected.update(("warm-browser", "左侧入口:" + name) for _, name in inventory["sidebar"])
         expected.update(("warm-browser", f"右侧顶部标签:{page} · {label}")
                         for _, page, tabs in inventory["top"] for label in tabs)
@@ -136,7 +146,7 @@ def missing_cases(directory, phase, reports):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path)
-    parser.add_argument("--phase", choices=["navigation", "all"], default="all")
+    parser.add_argument("--phase", choices=["navigation", "interactions", "all"], default="all")
     parser.add_argument("--minimum", type=int, default=10)
     parser.add_argument("--enforce", action="store_true")
     args = parser.parse_args()

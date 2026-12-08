@@ -125,11 +125,17 @@
 
 当前工作台使用 `GET /domain-events` 跟踪活动领域代次，用 `GET /events?tail=true&configuration=true&project_id=ID&domain_epoch=EPOCH` 订阅活动领域的项目。事件 ID 为作用域与 cursor 的组合，同作用域 Last-Event-ID 可恢复窗口内事件。`stream.ready` 表示连接就绪，`stream.reset` 表示需要重新读取当前状态。
 
+`query.workspace` 和 `query.ui_bootstrap` 的项目响应带有读取前取得的 `event_cursor`，`query.execution_workspace` 的游标与执行摘要来自同一已提交快照。软件开发工作台用它与目录版本判断初次 `stream.ready` 是否已被当前读取覆盖。游标超前、配置版本变化、真实更新事件或 `stream.reset` 仍会触发读取。
+
+`query.domain.entities` 可用 `filter.window` 按创建顺序从新到旧读取有界窗口。传入 `offset`，可选 `activity` 为 `running`、`waiting_confirmation` 或 `blocked`。窗口用 `next_offset` 继续，不能与 `after` 同时使用。`summary` 返回相同已提交快照中的类型合计、活动状态计数和筛选后总数。实体页的 `event_cursor` 与页面数据来自同一快照。并行首屏读取可用两份快照的较小游标核对 `stream.ready`。
+
 HTTP/1 浏览器的领域与项目 SSE 共用四条长期连接的预算。达到预算时 Host 发送 `stream-deferred` 并结束该流，浏览器随后重试。等待持续时，活动流会经过有界轮换。 [SSE 连接配额](../../../crates/host/src/event_hub.rs)
 
 配置通知 `configuration.changed` 不带持久化事件 ID，不推进工程事件游标。普通尾流事件只是失效提示，客户端不能把收到它当作命令已被接纳。未启用 tail 的历史流与共享尾流使用不同实现，不能把尾流的资源特性套到旧接口上。
 
 共享尾流按项目读取已提交事件。请求配置通知的连接共用 Host 的配置版本采样，采样完成后间隔 200 ms 再读，只有版本变化才发送通知。消息中的 `project` 是当前流作用域的版本，`source_epochs` 包含已打开的各项目配置版本。
+
+`query.workflow_executions` 的 `view: "owners"` 返回当前工作范围内已登记流程的归属 ID。确切执行读可用 `view: "without_facts"` 先取得执行详情，决定和回执仍通过原 `fact_offset` 分页读取。执行目录使用 `view: "directory"`，略去目录不用的结果正文。指定 `include_default: true` 时可从同一事务返回默认选中执行的详情。 `query.workflow_materials` 的目录同样接受 `include_default: true`。请求未指定材料时，`selected` 可随目录返回第一个工作流产物的完整详情。较大正文按确切 `output_id` 另取。
 
 `query.history` 使用 offset/limit 分页；`include_tool_calls:true` 可同时显示事件和工具调用。summary 适合列表，确切记录 ID 用于按需读取全文。列表中的省略标记不能解释为原记录正文为空。
 
@@ -138,6 +144,10 @@ HTTP/1 浏览器的领域与项目 SSE 共用四条长期连接的预算。达�
 `query.session` 通过 `cursor` 读取本会话的消息。有团队主管绑定时，客户端可用 `action_cursor` 读取派发及平台回执，用 `reply_cursor` 读取步骤 Agent 的回复。两类结果各有独立的 `next_cursor` 和 `more`。聊天按消息原始时间合并，原始 Agent 回复仍可在其源会话中按事件 ID 读取。
 
 步骤会话的 `delivery_receipts` 返回本页轮次对应的 Host 交付状态、原因和原始回执 ID。相同执行在后续轮次更新结果时，旧轮次继续显示各自的实际回执。原始事件可按 `target` 和 `event_id` 从 `query.history` 读取。
+
+`query.session` 的可选 `events_turn_id` 将消息、主管派发及回复流限制在选中轮次，保留会话与轮次元数据。客户端切换轮次时重新建立各流游标。设置 `compact_completed_events: true` 时，结束轮次中同一消息的连续增量与最终完整事件合并显示，使用消息开始位置和最终原始事件 ID。工具、状态、尚无完整事件以及正在进行的轮次保留原分页。原始事件读取保留全部持久记录。`query.role_experience` 的 `summary_only` 省略列表条目的完整运行绑定，按快照 ID 读取时仍返回来源和绑定详情。
+
+设置页打开时可向 `github.auth_status` 传入 `verify: false`，读取当前凭据来源和短时有效的最近校验结果。缺少可复用的结果时返回 `unverified`。显式检查仍调用远端并返回 `checked_at_ms`。
 
 `query.sessions` 可以同时指定 `workflow_session_id` 和 `include_step_history:true`，列出同一工作流实例下该步骤的会话，并返回各自的 `execution_status`。显式指定执行或 Agent 筛选条件时使用原范围。各会话的轮次通过各自的 `query.session` 读取。
 

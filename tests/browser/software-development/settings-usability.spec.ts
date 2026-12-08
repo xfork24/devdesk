@@ -211,6 +211,20 @@ test("角色经验在同一角色切换 Agent 时保持展开，连续输入合�
   await page.clock.runFor(150);
   await expect.poll(() => queries.length).toBe(3);
   expect(queries[2]).toMatchObject({ project_name: "", feature_name: "" });
+
+  await feature.dispatchEvent("compositionstart");
+  await feature.fill("moxing");
+  await page.clock.runFor(150);
+  expect(queries).toHaveLength(3);
+  await feature.fill("模型");
+  await feature.dispatchEvent("compositionend", { data: "模型" });
+  await page.clock.runFor(30);
+  await expect.poll(() => queries.length).toBe(4);
+  expect(queries[3]).toMatchObject({
+    feature_name: "模型",
+    summary_only: true,
+    offset: 0,
+  });
 });
 test("创建 Feature 提供全部同项目的前序选项，并说明关联语义", async ({
   page,

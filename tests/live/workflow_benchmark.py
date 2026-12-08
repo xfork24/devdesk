@@ -18,7 +18,8 @@ parser.add_argument('--host-power-log', type=Path, help='Explicit local OS sleep
 parser.add_argument('--host-metadata', type=Path, help='Launcher receipt for binary identity, profile and cache mode')
 args = parser.parse_args()
 DATA, PROJECT, ROOT = args.data.resolve(), args.project, args.root
-client = Client(args.url, PROJECT)
+domain = Client(args.url).rpc("query.domain.active")
+client = Client(args.url, PROJECT, domain_epoch=domain["epoch"] if domain.get("active") else None)
 acceptance = verify(client, ROOT, DATA, unassisted=True)
 environment = {'platform': platform.platform(), 'processor': platform.processor(),
     'notes': ['Post-completion local HTTP samples; one authenticated client; sequential reads.'], 'api': {}}

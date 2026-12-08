@@ -240,7 +240,10 @@ impl Workspace {
         let project = devdesk_core::read_models::identifier(params, "project_id")?;
         let query = devdesk_core::read_models::ExecutionWorkspaceQuery::parse(params)?;
         let engine = self.project_engine(Some(&project))?;
-        let mut result = json!(engine.store.execution_workspace(&query)?);
+        let view = engine.store.execution_workspace(&query)?;
+        let cursor = view.cursor;
+        let mut result = json!(view);
+        result["event_cursor"] = json!(cursor);
         // Older installed Web packages still read this display-only field.
         result["configurations"] = result["workflow_roots"].clone();
         let directory = self.project_directory(params, domain_epoch)?;
@@ -266,13 +269,17 @@ impl Workspace {
     }
     pub(super) fn ui_bootstrap(&self, params: &Value, domain_epoch: Option<u64>) -> Result<Value> {
         let _span = performance::Span::new("ui.bootstrap");
-        let (global, clock, source_epochs) = self.configuration_bundle(domain_epoch)?;
         let engine = match self.project_engine(params["project_id"].as_str()) {
             Ok(engine) => engine,
             Err(e) if e.code == "project_required" => self.configuration.clone(),
             Err(e) => return Err(e),
         };
         let project_id = engine.store.project_id();
+        let cursor = project_id
+            .is_some()
+            .then(|| engine.store.event_cursor())
+            .transpose()?;
+        let (global, clock, source_epochs) = self.configuration_bundle(domain_epoch)?;
         let view = if let Some(project) = project_id.as_deref() {
             let local = engine.store.configuration_snapshot()?;
             self.configuration_view(&global, &local, project, &clock)?
@@ -295,6 +302,7 @@ impl Workspace {
         result["kind"] = json!("ui_bootstrap");
         result["active_project"] = json!(current);
         result["active_project_id"] = json!(project_id);
+        result["event_cursor"] = json!(cursor);
         result["repository_ready"] = json!(view.repository_ready);
         result["configuration_ready"] = health["ready"].clone();
         result["configuration_status"] = health;

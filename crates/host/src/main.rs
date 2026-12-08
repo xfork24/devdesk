@@ -763,15 +763,19 @@ async fn scheduler_loop(scheduler: Arc<App>) {
             .as_ref()
             .map(|w| w.scheduler_delay())
             .unwrap_or(std::time::Duration::from_millis(75));
-        let wakeup = workspace.map(|w| w.scheduler_notify());
-        tokio::select! {
-            _ = tokio::time::sleep(delay) => {},
-            _ = scheduler.shutdown.notified() => {},
+        let wakeup = workspace.as_ref().map(|w| w.scheduler_notify());
+        let trigger = tokio::select! {
+            _ = tokio::time::sleep(delay) => "fallback",
+            _ = scheduler.shutdown.notified() => "shutdown",
             _ = async {
                 if let Some(wakeup) = wakeup { wakeup.notified().await; }
                 else { std::future::pending::<()>().await; }
-            } => {},
-        }
+            } => "notification",
+        };
+        let observed_at = performance_logging().then(std::time::Instant::now);
+        let wake_delay = (observed_at.is_some() && trigger == "notification")
+            .then(|| workspace.as_ref().and_then(|w| w.scheduler_wake_ms()))
+            .flatten();
         // Coalesce bursts without accumulating missed periodic ticks. This
         // bounds scheduling work while keeping native handoffs responsive.
         tokio::time::sleep(std::time::Duration::from_millis(2)).await;
@@ -784,11 +788,18 @@ async fn scheduler_loop(scheduler: Arc<App>) {
                     return Ok(());
                 }
                 let trace = performance_logging().then(devdesk_adapters::performance::Trace::start);
+                let started_at_ms = trace.as_ref().map(|_| wall_time_ms());
+                if let Some(observed_at) = observed_at {
+                    devdesk_adapters::performance::record(
+                        "scheduler.trigger_to_tick",
+                        observed_at.elapsed().as_secs_f64() * 1000.0,
+                    );
+                }
                 let result = if let Ok(w) = a.workspace() {
                     w.tick(|| a.stopping.load(Ordering::Relaxed))
                 } else { Ok(()) };
                 if let Some(trace) = trace {
-                    eprintln!("{}", json!({"type":"performance","context":"workflow_tick","success":result.is_ok(),"measurement":trace.finish()}));
+                    eprintln!("{}", json!({"type":"performance","context":"workflow_tick","trigger":trigger,"wake_delay_ms":wake_delay,"started_at_ms":started_at_ms,"success":result.is_ok(),"measurement":trace.finish()}));
                 }
                 result
             })
@@ -817,12 +828,19 @@ async fn scheduler_loop(scheduler: Arc<App>) {
         }
     }
 }
+fn wall_time_ms() -> u128 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis()
+}
+
 fn scheduler_error_event(error: &Error) -> Option<Value> {
     if error.retryable_conflict() {
         return None;
     }
     Some(
-        json!({"type":"scheduler_error","level":"error","timestamp_unix_ms":std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_millis(),"error":error,"scheduler_backtrace":std::backtrace::Backtrace::force_capture().to_string()}),
+        json!({"type":"scheduler_error","level":"error","timestamp_unix_ms":wall_time_ms(),"error":error,"scheduler_backtrace":std::backtrace::Backtrace::force_capture().to_string()}),
     )
 }
 

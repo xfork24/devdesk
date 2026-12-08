@@ -23,6 +23,10 @@ const navigationOnly = process.env.DEVDESK_BENCHMARK_NAVIGATION_ONLY === "1";
 const warmRounds = navigationOnly ? 0 : rounds;
 const linkFilter = process.env.DEVDESK_BENCHMARK_LINK_FILTER;
 const selectedLinks = linkFilter ? new RegExp(linkFilter) : undefined;
+const caseFilter = process.env.DEVDESK_BENCHMARK_CASE_FILTER;
+const selectedCases = caseFilter ? new RegExp(caseFilter) : undefined;
+const caseRounds = (group, name, count) =>
+  !selectedCases || selectedCases.test(`${group}:${name}`) ? count : 0;
 const startedAt = new Date().toISOString();
 const browser = await chromium.launch({ channel: "chromium", headless: true });
 const viewport = { width: 1440, height: 1000 };
@@ -626,7 +630,8 @@ try {
   const top = [];
   for (const [tab, name] of sidebar) {
     const base = tab === "overview" ? "projects" : "overview";
-    for (let sample = 1; sample <= warmRounds; sample++) {
+    const entryRounds = caseRounds("左侧入口", name, warmRounds);
+    for (let sample = 1; sample <= entryRounds; sample++) {
       await left(base);
       await timed("左侧入口", name, sample, async () => left(tab));
     }
@@ -648,17 +653,18 @@ try {
         tab === "execution"
           ? detailReady(page, details[label]).waitFor()
           : configReady(label);
-      for (let sample = 1; sample <= warmRounds; sample++) {
+      const nameTop = name + " · " + label;
+      const tabRounds = caseRounds("右侧顶部标签", nameTop, warmRounds);
+      for (let sample = 1; sample <= tabRounds; sample++) {
         await page.getByRole("tab", { name: fallback, exact: true }).click();
         if (tab === "execution")
           await detailReady(page, details[fallback]).waitFor();
         else await configReady(fallback);
-        await timed("右侧顶部标签", name + " · " + label, sample, async () => {
+        await timed("右侧顶部标签", nameTop, sample, async () => {
           await openTop();
           await visible();
         });
       }
-      const nameTop = name + " · " + label;
       register(nameTop, async () => {
         await source();
         await openTop();
@@ -667,7 +673,8 @@ try {
       await collect(nameTop);
     }
   }
-  for (let sample = 1; sample <= warmRounds; sample++) {
+  const managementRounds = caseRounds("左侧入口", "领域管理", warmRounds);
+  for (let sample = 1; sample <= managementRounds; sample++) {
     await routes.get("工作总览")();
     await timed("左侧入口", "领域管理", sample, async () => {
       await page.getByRole("button", { name: "领域管理", exact: true }).click();
@@ -904,9 +911,11 @@ try {
     ],
   ];
   for (const [name, setup, action] of ops) {
-    const operationRounds = name.startsWith("项目切换 · ")
-      ? rounds
-      : warmRounds;
+    const operationRounds = caseRounds(
+      "常见操作",
+      name,
+      name.startsWith("项目切换 · ") ? rounds : warmRounds,
+    );
     for (let sample = 1; sample <= operationRounds; sample++) {
       await setup();
       await timed("常见操作", name, sample, action);
@@ -1066,6 +1075,7 @@ try {
         coldLinkRounds,
         navigationOnly,
         linkFilter,
+        caseFilter,
         workload,
         project,
         feature,

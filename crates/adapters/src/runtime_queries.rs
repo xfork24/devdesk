@@ -63,6 +63,16 @@ pub(super) const CONTROLLER_TIMEOUT_RECOVERY_READY: &str = "(
    AND t.status NOT IN ('completed','failed','cancelled'))
  AND NOT EXISTS(SELECT 1 FROM executions e WHERE e.session_id=json_extract(c.data,'$.session_id')
    AND e.writer_revoked=0)
+ )";
+
+// Completed roots keep their driver for history, but must not consume cursor
+// turns for runnable roots. Retirement is recoverable even on a terminal root.
+pub(super) const DRIVER_WORK_PENDING: &str = "(
+ json_extract(c.data,'$.retiring_controller_id') IS NOT NULL
+ OR EXISTS(SELECT 1 FROM governance_records w WHERE w.id=c.definition_id
+   AND w.type='workflow_instance'
+   AND json_extract(w.data,'$.status') NOT IN ('completed','cancelled')
+   AND coalesce(json_extract(w.data,'$.paused'),0)=0)
 )";
 
 // A technical suspension keeps the original manager epoch. Human takeover or
@@ -347,7 +357,11 @@ pub(super) fn pending(conn: &Connection, kind: ports::WorkflowRuntimeWork) -> Re
                 AND NOT EXISTS(SELECT 1 FROM governance_records r WHERE r.type='controller_tool_reply' AND r.definition_id=c.id))))",
         ports::WorkflowRuntimeWork::Changes => "SELECT EXISTS(SELECT 1 FROM governance_records WHERE type='workflow_change' AND json_extract(data,'$.status') IN ('prepared','waiting_quiescence'))",
         ports::WorkflowRuntimeWork::Segments => return conn.query_row(&format!("SELECT {}", segments_pending_sql()), [], |r|r.get(0)).map_err(storage),
-        ports::WorkflowRuntimeWork::RustDrivers => "SELECT EXISTS(SELECT 1 FROM governance_records WHERE type='workflow_driver' AND json_extract(data,'$.mode')='rust')",
+        ports::WorkflowRuntimeWork::RustDrivers => return conn.query_row(
+            &format!("SELECT EXISTS(SELECT 1 FROM governance_records c WHERE c.type='workflow_driver' AND json_extract(c.data,'$.mode')='rust' AND {DRIVER_WORK_PENDING})"),
+            [],
+            |r| r.get(0),
+        ).map_err(storage),
         ports::WorkflowRuntimeWork::PlatformTools => {
             let active: bool = conn.query_row("SELECT
             EXISTS(SELECT 1 FROM governance_records WHERE type='platform_call' AND json_extract(data,'$.status') IN ('prepared','running')) OR

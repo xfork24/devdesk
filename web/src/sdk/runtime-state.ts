@@ -4,6 +4,7 @@ import type { RequestOptions, Row } from "./rpc-types";
 type Change = { project: string; instance?: string; root?: string };
 const listeners = new Set<(change: Change) => void>();
 const generations = new Map<string, number>();
+const readingGenerations = new Map<string, number>();
 let nextGeneration = 0;
 const cache = new QueryCache(128, 8 * 1024 * 1024);
 const reads = new Set([
@@ -13,15 +14,29 @@ const reads = new Set([
   "query.orchestration",
   "query.workflow_driver",
 ]);
+const readingMethods = new Set([
+  "query.workflow_contexts",
+  "query.workflow_executions",
+  "query.workflow_materials",
+]);
+
+function invalidateReading(project: string) {
+  readingGenerations.set(project, ++nextGeneration);
+  if (readingGenerations.size > 64)
+    readingGenerations.delete(readingGenerations.keys().next().value!);
+}
 
 export function observeRuntimeCommand(method: string, params: Row) {
+  const project = params.project_id || "";
+  if (/^(document\.|domain\.|session\.|conversation\.)/.test(method))
+    invalidateReading(project);
   if (
     !/^(workflow\.|orchestration\.|manager\.|tool\.call\.|interaction\.|context\.update|feature\.|task\.)/.test(
       method,
     )
   )
     return;
-  const project = params.project_id || "";
+  invalidateReading(project);
   generations.set(project, ++nextGeneration);
   while (generations.size > 64)
     generations.delete(generations.keys().next().value!);
@@ -44,6 +59,7 @@ export function runtimeDisplayKey(value: unknown): string {
 
 export function observeRuntimeEvent(project: string, event: Row) {
   let change: Change | undefined;
+  let readingChanged = false;
   if (event.kind === "workflow.runtime") {
     const source = JSON.parse(event.detail);
     change = {
@@ -60,6 +76,14 @@ export function observeRuntimeEvent(project: string, event: Row) {
     change = { project };
   } else if (event.kind === "resource.changed") {
     const versions: Row[] = JSON.parse(event.detail);
+    readingChanged = versions.some(
+      ({ resource }) =>
+        ["context", "document", "turn", "session"].includes(resource?.kind) ||
+        (resource?.kind === "governance" &&
+          /^(domain-entity|workflow-delivery|workflow-context|controller-turn):/.test(
+            resource.id,
+          )),
+    );
     // Token and tool-journal appends do not invalidate an entire execution UI.
     if (
       versions.some(({ resource }) =>
@@ -68,6 +92,7 @@ export function observeRuntimeEvent(project: string, event: Row) {
     )
       change = { project };
   }
+  if (change || readingChanged) invalidateReading(project);
   if (!change) return;
   generations.set(project, ++nextGeneration);
   while (generations.size > 64)
@@ -103,7 +128,9 @@ export function readRuntime<T>(
   options: RequestOptions,
   host: string,
 ): Promise<T> {
+  const reading = readingMethods.has(method) && !!params.project_id;
   const eligible =
+    reading ||
     reads.has(method) ||
     (method === "query.workflow_instance" && params.view === "status");
   if (!eligible || options.fresh)
@@ -112,11 +139,11 @@ export function readRuntime<T>(
   const key = JSON.stringify([
     host,
     project,
-    generations.get(project) || 0,
+    (reading ? readingGenerations : generations).get(project) || 0,
     method,
     params,
   ]);
   // Generation changes never cancel another consumer's admitted read. The
   // owning component coalesces a follow-up and fences obsolete responses.
-  return cache.read(key, load, options.signal, 150);
+  return cache.read(key, load, options.signal, reading ? 1500 : 150);
 }

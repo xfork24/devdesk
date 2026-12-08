@@ -7,9 +7,10 @@ use std::{
     collections::BTreeMap,
     sync::{
         Arc, Mutex,
-        atomic::{AtomicBool, AtomicUsize, Ordering},
+        atomic::{AtomicBool, AtomicU8, AtomicUsize, Ordering},
     },
     thread::JoinHandle,
+    time::Instant,
 };
 const WORKERS: usize = 8;
 struct StageRetry {
@@ -46,14 +47,25 @@ fn stage_name(key: &str) -> &str {
 pub(super) struct Wake {
     pub notify: Arc<tokio::sync::Notify>,
     listener: Arc<dyn Fn() + Send + Sync>,
+    request_at: Arc<Mutex<Option<Instant>>>,
 }
 impl Default for Wake {
     fn default() -> Self {
         let notify = Arc::new(tokio::sync::Notify::new());
         let signal = notify.clone();
+        let request_at = Arc::new(Mutex::new(None));
+        let observation = request_at.clone();
         Self {
             notify,
-            listener: Arc::new(move || signal.notify_one()),
+            listener: Arc::new(move || {
+                if crate::performance_logging()
+                    && let Ok(mut pending) = observation.try_lock()
+                {
+                    pending.get_or_insert_with(Instant::now);
+                }
+                signal.notify_one();
+            }),
+            request_at,
         }
     }
 }
@@ -61,10 +73,33 @@ impl Wake {
     pub fn listener(&self) -> std::sync::Weak<dyn Fn() + Send + Sync> {
         Arc::downgrade(&self.listener)
     }
+    pub fn observed_delay_ms(&self) -> Option<f64> {
+        self.request_at
+            .lock()
+            .ok()?
+            .take()
+            .map(|earliest| earliest.elapsed().as_secs_f64() * 1000.0)
+    }
 }
+const STAGE_RECHECK: u8 = 1;
+const STAGE_FINISHED: u8 = 2;
+
+struct StageCompletion {
+    state: Arc<AtomicU8>,
+    notify: Arc<dyn Fn() + Send + Sync>,
+}
+impl Drop for StageCompletion {
+    fn drop(&mut self) {
+        if self.state.fetch_or(STAGE_FINISHED, Ordering::AcqRel) & STAGE_RECHECK != 0 {
+            (self.notify)();
+        }
+    }
+}
+
 struct Job {
     project: String,
     reserved_conversations: Option<usize>,
+    state: Arc<AtomicU8>,
     handle: JoinHandle<Result<()>>,
 }
 #[derive(Default)]
@@ -236,7 +271,10 @@ impl Background {
                 .map_err(|e| err("scheduler", e.to_string()))?;
             let keys = jobs
                 .iter()
-                .filter(|(_, job)| job.handle.is_finished())
+                .filter(|(_, job)| {
+                    job.state.load(Ordering::Acquire) & STAGE_FINISHED != 0
+                        || job.handle.is_finished()
+                })
                 .map(|(key, _)| key.clone())
                 .collect::<Vec<_>>();
             keys.into_iter()
@@ -301,20 +339,42 @@ impl Background {
         {
             return Ok(false);
         }
-        if self.stopped.load(Ordering::Acquire) || jobs.len() >= WORKERS || jobs.contains_key(&key)
-        {
+        if self.stopped.load(Ordering::Acquire) {
             return Ok(false);
         }
+        if let Some(job) = jobs.get(&key) {
+            // A wake can reach the scheduler while the only worker for this
+            // stage is still handling the previous committed facts. Schedule
+            // another scan on completion without starting duplicate work.
+            if job.state.fetch_or(STAGE_RECHECK, Ordering::AcqRel) & STAGE_FINISHED != 0 {
+                (self.wake.listener)();
+            }
+            return Ok(false);
+        }
+        if jobs.len() >= WORKERS {
+            return Ok(false);
+        }
+        let state = Arc::new(AtomicU8::new(0));
+        let completion = StageCompletion {
+            state: state.clone(),
+            notify: self.wake.listener.clone(),
+        };
         let stage = key.clone();
         let work_project = project.clone();
+        let admitted_at = crate::performance_logging().then(Instant::now);
         let handle = std::thread::Builder::new()
             .name(format!("devdesk-stage-{}", jobs.len()))
             .spawn(move || {
+                let _completion = completion;
                 let trace = crate::performance_logging()
                     .then(devdesk_adapters::performance::Trace::start);
+                let started_at_ms = trace.as_ref().map(|_| crate::wall_time_ms());
+                if let Some(admitted) = admitted_at {
+                    devdesk_adapters::performance::record("scheduler.stage_worker_delay", admitted.elapsed().as_secs_f64() * 1000.0);
+                }
                 let result = work();
                 if let Some(trace) = trace {
-                    eprintln!("{}", serde_json::json!({"type":"performance","context":"scheduler_stage","stage":stage,"success":result.is_ok(),"measurement":trace.finish()}));
+                    eprintln!("{}", serde_json::json!({"type":"performance","context":"scheduler_stage","stage":stage,"started_at_ms":started_at_ms,"success":result.is_ok(),"measurement":trace.finish()}));
                 }
                 result.map_err(|error| {
                     if error.retryable_conflict() || error.code == DAEMON_UNAVAILABLE { error } else {
@@ -328,6 +388,7 @@ impl Background {
             Job {
                 project,
                 reserved_conversations: reservation,
+                state,
                 handle,
             },
         );
@@ -396,6 +457,63 @@ mod recovery_tests {
             std::thread::sleep(std::time::Duration::from_millis(1));
         }
     }
+    #[test]
+    fn busy_stage_rechecks_on_completion_without_waiting_for_periodic_poll() {
+        let background = Background::default();
+        let key = "project:stage:0";
+        let (release, wait) = std::sync::mpsc::channel();
+        assert!(
+            background
+                .spawn(key.into(), "project".into(), Some(1), move || {
+                    wait.recv_timeout(std::time::Duration::from_secs(3))
+                        .unwrap();
+                    Ok(())
+                })
+                .unwrap()
+        );
+        assert!(
+            !background
+                .spawn(key.into(), "project".into(), Some(1), || panic!(
+                    "a running stage owns its original work"
+                ))
+                .unwrap()
+        );
+        assert_eq!(background.reserve_count(&BTreeMap::new()).unwrap(), 1);
+        release.send(()).unwrap();
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_time()
+            .build()
+            .unwrap();
+        runtime.block_on(async {
+            tokio::time::timeout(
+                std::time::Duration::from_secs(1),
+                background.wake.notify.notified(),
+            )
+            .await
+            .expect("the completed worker should wake the scheduler");
+        });
+        background.poll().unwrap();
+        assert_eq!(background.reserve_count(&BTreeMap::new()).unwrap(), 0);
+        assert!(
+            background
+                .spawn(key.into(), "project".into(), Some(1), || Ok(()))
+                .unwrap()
+        );
+        wait_finished(&background);
+        background.poll().unwrap();
+        runtime.block_on(async {
+            assert!(
+                tokio::time::timeout(
+                    std::time::Duration::from_millis(1),
+                    background.wake.notify.notified(),
+                )
+                .await
+                .is_err(),
+                "a stage with no deferred work must not create a wake loop"
+            );
+        });
+    }
+
     #[test]
     fn conflict_releases_the_stage_and_idle_hint_then_recovers_without_failure() {
         let background = Background::default();

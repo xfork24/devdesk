@@ -627,4 +627,8 @@ pub struct DomainEntityPage {
     pub records: Vec<DomainEntityRow>,
     /// Whether more entities of these types follow.
     pub more: bool,
+    /// Counts across a requested window's matching types, before pagination.
+    pub summary: Option<Value>,
+    /// Project event cursor observed in the same read snapshot.
+    pub cursor: u64,
 }

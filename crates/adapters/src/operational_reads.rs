@@ -2,6 +2,13 @@
 use crate::{connection_pool::ConnectionPool, *};
 use rusqlite::{OptionalExtension, params_from_iter};
 
+pub(super) fn ensure_history_index(conn: &Connection) -> Result<()> {
+    conn.execute_batch(
+        "CREATE INDEX IF NOT EXISTS idx_history_calls_time ON governance_records(created_at DESC,id DESC)
+         WHERE type IN ('tool_call','platform_call','agent_context_call');",
+    ).map_err(storage)
+}
+
 fn page(p: &Value) -> Result<(u64, u64)> {
     let offset = p["offset"].as_u64().unwrap_or(0);
     require(offset <= 1_000_000, "分页偏移过大")?;
@@ -248,7 +255,11 @@ pub(super) fn read(
         };
         let mut pieces = vec![];
         if calls {
-            pieces.push(format!("SELECT 'tool_call' AS kind,r.id AS identity,r.created_at AS time,1 AS rank,0 AS event_order,r.id AS call_order,r.rowid AS position FROM governance_records r WHERE {filter}"));
+            pieces.push((
+                "'tool_call' AS kind,r.id AS identity,r.created_at AS time,1 AS rank,0 AS event_order,r.id AS call_order,r.rowid AS position",
+                format!("FROM governance_records r WHERE {filter}"),
+                if events { "r.created_at DESC,r.id DESC" } else { "r.rowid DESC" },
+            ));
         }
         if events {
             let predicate = if let Some(target) = p["target"].as_str() {
@@ -271,16 +282,33 @@ pub(super) fn read(
             } else {
                 predicate
             };
-            pieces.push(format!("SELECT 'event' AS kind,CAST(id AS TEXT) AS identity,time,0 AS rank,id AS event_order,'' AS call_order,id AS position FROM events {predicate}"));
+            pieces.push((
+                "'event' AS kind,CAST(id AS TEXT) AS identity,time,0 AS rank,id AS event_order,'' AS call_order,id AS position",
+                format!("FROM events {predicate}"),
+                "time DESC,id DESC",
+            ));
         }
-        let selection = pieces.join(" UNION ALL ");
+        let count = pieces
+            .iter()
+            .map(|(_, from, _)| format!("(SELECT count(*) {from})"))
+            .collect::<Vec<_>>()
+            .join(" + ");
         let total: u64 = tx
             .query_row(
-                &format!("SELECT count(*) FROM ({selection})"),
+                &format!("SELECT {count}"),
                 params_from_iter(values.iter()),
                 |r| r.get(0),
             )
             .map_err(storage)?;
+        values.push(SqlValue::Integer((offset + limit) as i64));
+        let window = values.len();
+        let selection = pieces
+            .iter()
+            .map(|(select, from, order)| {
+                format!("SELECT * FROM (SELECT {select} {from} ORDER BY {order} LIMIT ?{window})")
+            })
+            .collect::<Vec<_>>()
+            .join(" UNION ALL ");
         values.push(SqlValue::Integer(limit as i64));
         values.push(SqlValue::Integer(offset as i64));
         let order = if events {

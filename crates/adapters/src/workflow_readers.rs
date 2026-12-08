@@ -481,15 +481,37 @@ fn executions(
     let (offset, limit) = page(p)?;
     let instance = optional(p, "instance_id");
     let execution = optional(p, "execution_id");
+    if p["view"] == "owners" && instance.is_none() && execution.is_none() {
+        let sql = format!(
+            "{SCOPE} SELECT DISTINCT json_extract(record.data,'$.owner_id') AS owner
+             FROM selected CROSS JOIN governance_records record ON record.id=selected.id
+             ORDER BY owner"
+        );
+        let mut statement = conn.prepare_cached(&sql).map_err(storage)?;
+        let owners = statement
+            .query_map(params![owner, project], |row| row.get::<_, Id>(0))
+            .map_err(storage)?
+            .collect::<rusqlite::Result<Vec<_>>>()
+            .map_err(storage)?;
+        return Ok(json!({"owners": owners}));
+    }
     let source = if execution.is_some() {
         "execution"
     } else {
         "display_execution"
     };
+    let directory = p["view"] == "directory" && execution.is_none();
     let projection = if execution.is_some() {
-        "execution"
+        "execution".to_owned()
     } else {
-        "json_object('id',json_extract(execution,'$.id'),'node_id',json_extract(execution,'$.node_id'),'plan_revision_id',json_extract(execution,'$.plan_revision_id'),'step',json_extract(execution,'$.step'),'round',json_extract(execution,'$.round'),'status',json_extract(execution,'$.status'),'reason',json_extract(execution,'$.reason'),'display_verified',json_extract(execution,'$.display_verified'),'started',json_extract(execution,'$.started'),'finished',json_extract(execution,'$.finished'),'session_id',json_extract(execution,'$.session_id'),'turn_id',json_extract(execution,'$.turn_id'),'agent_revision_id',json_extract(execution,'$.agent_revision_id'),'outputs',json_extract(execution,'$.outputs'))"
+        let reason = if directory {
+            "NULL"
+        } else {
+            "json_extract(execution,'$.reason')"
+        };
+        format!(
+            "json_object('id',json_extract(execution,'$.id'),'node_id',json_extract(execution,'$.node_id'),'plan_revision_id',json_extract(execution,'$.plan_revision_id'),'step',json_extract(execution,'$.step'),'round',json_extract(execution,'$.round'),'status',json_extract(execution,'$.status'),'reason',{reason},'display_verified',json_extract(execution,'$.display_verified'),'started',json_extract(execution,'$.started'),'finished',json_extract(execution,'$.finished'),'session_id',json_extract(execution,'$.session_id'),'turn_id',json_extract(execution,'$.turn_id'),'agent_revision_id',json_extract(execution,'$.agent_revision_id'),'outputs',json_extract(execution,'$.outputs'))"
+        )
     };
     let sql = format!(
         "{SCOPE}, page AS MATERIALIZED (
@@ -584,7 +606,11 @@ fn executions(
         } else {
             Some(1)
         };
-        let outcome = execution_outcome(conn, project, &e)?;
+        let outcome = if directory {
+            Value::Null
+        } else {
+            execution_outcome(conn, project, &e)?
+        };
         let metadata = json!({"parent_execution_id":header["parent_execution_id"],"root_instance_id":header["root_instance_id"],"context_available":e["status"]!="queued","execution_available":e["status"]!="queued","id":e["id"],"instance_id":instance,"instance_name":name,"owner_id":owner,"owner_title":title,
             "step_name":step_name,"stage":stage,"root_stage":root_stage,"round":e["round"],"attempt":attempt,"retry_of":retry_of,"status":e["status"],"reason":e["reason"],"started":e["started"],"finished":e["finished"],"historical":historical,
             "session_id":e["session_id"],"turn_id":e["turn_id"],"actor":actor,"outputs":outputs,"outcome":outcome,"responsible_role":responsible});
@@ -617,9 +643,35 @@ fn executions(
                 metadata["outcome"]["test_failures"] = summary;
             }
         }
-        let sql = format!(
-            "{SCOPE} SELECT DISTINCT r.id FROM entries e JOIN governance_records r ON r.owner_project=?2 WHERE json_extract(e.execution,'$.id')=?3 AND {RELATED} ORDER BY r.rowid LIMIT 101 OFFSET ?4"
-        );
+        if p["view"] == "without_facts" {
+            return Ok(json!({"record":metadata,"execution":e}));
+        }
+        // The execution was already resolved in this transaction and checked
+        // against the owner. Seek each kind of fact from that exact record.
+        let sql = "SELECT id FROM (
+            SELECT rowid, id FROM governance_records
+              WHERE type='workflow_decision' AND owner_project=?1
+                AND json_extract(data,'$.instance_id')=?2 AND json_extract(data,'$.execution_id')=?3
+            UNION
+            SELECT rowid, id FROM governance_records
+              WHERE type IN ('workflow_confirmation','workflow_dispatch','workflow_intent')
+                AND owner_project=?1 AND definition_id=?3
+            UNION
+            SELECT rowid, id FROM governance_records
+              WHERE id=?4 AND owner_project=?1 AND type IN ('platform_call','tool_call')
+            UNION
+            SELECT rowid, id FROM governance_records
+              WHERE type='platform_call' AND owner_project=?1
+                AND coalesce(json_extract(data,'$.request.caller.execution_id'),definition_id)=?3
+                AND json_extract(data,'$.request.caller.execution_id')=?3
+                AND json_extract(data,'$.request.instance_id')=?2
+            UNION
+            SELECT rowid, id FROM governance_records
+              WHERE type='tool_call' AND owner_project=?1
+                AND json_extract(data,'$.request.caller.execution_id')=?3
+                AND json_extract(data,'$.request.instance_id')=?2
+        ) ORDER BY rowid LIMIT 101 OFFSET ?5";
+        let _facts = performance::Span::new("workflow.execution_facts");
         let fact_offset = p
             .get("fact_offset")
             .map(|v| {
@@ -629,11 +681,18 @@ fn executions(
             })
             .transpose()?
             .unwrap_or(0);
-        let mut statement = conn.prepare_cached(&sql).map_err(storage)?;
+        let mut statement = conn.prepare_cached(sql).map_err(storage)?;
         let mut ids = statement
-            .query_map(params![owner, project, id, fact_offset], |r| {
-                r.get::<_, String>(0)
-            })
+            .query_map(
+                params![
+                    project,
+                    metadata["instance_id"].as_str(),
+                    id,
+                    e["tool_call_id"].as_str(),
+                    fact_offset
+                ],
+                |r| r.get::<_, String>(0),
+            )
             .map_err(storage)?
             .collect::<rusqlite::Result<Vec<_>>>()
             .map_err(storage)?;
@@ -650,9 +709,41 @@ fn executions(
             json!({"record":metadata,"execution":e,"facts":facts,"facts_more":more,"next_fact_offset":more.then_some(fact_offset+100)}),
         );
     }
-    Ok(
-        json!({"records":records,"offset":offset,"limit":limit,"more":more,"next_offset":more.then_some(offset+limit as u64)}),
-    )
+    let mut result = json!({"records":records,"offset":offset,"limit":limit,"more":more,"next_offset":more.then_some(offset+limit as u64)});
+    if p["include_default"] == true {
+        let available = records
+            .iter()
+            .filter(|row| row["execution_available"] == true);
+        let current = available.clone().filter(|row| row["historical"] == false);
+        let default = current
+            .clone()
+            .find(|row| {
+                matches!(
+                    row["status"].as_str(),
+                    Some("running" | "failed" | "needs_reconciliation" | "waiting_confirmation")
+                )
+            })
+            .or_else(|| current.into_iter().next())
+            .or_else(|| available.into_iter().next());
+        if let Some(default) = default
+            && let Ok(detail) = executions(
+                conn,
+                catalog,
+                project,
+                owner,
+                &json!({
+                    "execution_id": default["id"],
+                    "instance_id": default["instance_id"],
+                    "view": "without_facts",
+                }),
+            )
+        {
+            result["selected"] = detail;
+        }
+        // An unreadable default leaves the directory usable. The exact reader
+        // can still report the error for that record independently.
+    }
+    Ok(result)
 }
 
 fn input_materials(
@@ -748,6 +839,35 @@ fn materials(
     let directory = p["view"] == "directory" && output.is_none();
     let group = optional(p, "group_id");
     let target = optional(p, "selected_output_id");
+    let output_execution = if let Some(id) = output {
+        // Narrow the material join using the output's producing execution.
+        // The scoped entries and port join still establish access to it.
+        let producing_execution: Option<String> = conn
+            .prepare_cached(
+                "SELECT json_extract(data,'$.execution_id') FROM governance_records
+                 WHERE id=?1 AND owner_project=?2 AND type='workflow_output'",
+            )
+            .map_err(storage)?
+            .query_row(params![id, project], |row| row.get(0))
+            .optional()
+            .map_err(storage)?
+            .flatten();
+        let producing_execution = producing_execution
+            .filter(|producing| execution.is_none_or(|requested| requested == producing))
+            .ok_or_else(|| err("not_found", "产物不属于当前工作流程"))?;
+        Some(producing_execution)
+    } else {
+        None
+    };
+    let execution = output_execution.as_deref().or(execution);
+    let producing_instance = if directory || output.is_some() {
+        None
+    } else {
+        group.and_then(|group| {
+            let key: [Value; 3] = serde_json::from_str(group).ok()?;
+            key[0].as_str().map(str::to_owned)
+        })
+    };
     let search = p["search"]
         .as_str()
         .unwrap_or("")
@@ -757,16 +877,35 @@ fn materials(
         .to_lowercase();
     // A carried-forward execution can also exist in history. Its immutable
     // outputs still have one identity, including in totals and group pages.
-    let cte = format!(
+    let mut cte = format!(
         "{SCOPE}, material_entries AS MATERIALIZED (
             SELECT instance_id,instance_name,owner_id,owner_kind,owner_title,workflow_ref,
                 display_execution AS execution,historical,ordering
             FROM entries WHERE (?4 IS NULL OR json_extract(entries.execution,'$.id')=?4)
-        ), output_contracts AS (
+                AND (?9 IS NULL OR instance_id=?9)
+        ), output_keys AS (
             SELECT e.instance_id,e.instance_name,e.owner_id,e.owner_kind,e.owner_title,e.workflow_ref,
-                e.execution,e.historical,o.id,o.created_at,ports.key AS port,s.value AS step,st.value AS stage,
+                e.execution,e.historical,o.id,o.created_at,ports.key AS port,p.id AS plan_id,
                 row_number() OVER (PARTITION BY o.id ORDER BY e.historical,e.ordering DESC) AS material_position,
-                json_extract(o.data,'$.delivery_ref') AS delivery_ref,
+                json_extract(o.data,'$.delivery_ref') AS delivery_ref
+            FROM material_entries e JOIN json_each(e.execution,'$.outputs') ports
+            JOIN governance_records o ON o.id=ports.value AND o.type='workflow_output' AND o.owner_project=?2
+                AND json_extract(o.data,'$.execution_id')=json_extract(e.execution,'$.id')
+            JOIN governance_records p ON p.id=json_extract(e.execution,'$.plan_revision_id')
+                AND p.type='workflow_plan_revision' AND p.owner_project=?2 AND json_extract(p.data,'$.instance_id')=e.instance_id
+            WHERE (?3 IS NULL OR o.id=?3)
+        ), material_keys AS MATERIALIZED (
+            SELECT *,json_array(instance_id,coalesce(nullif(json_extract(execution,'$.node_id'),''),json_extract(execution,'$.step')),
+                CASE WHEN instr(delivery_ref,':')>0 THEN substr(delivery_ref,1,instr(delivery_ref,':')-1)
+                ELSE delivery_ref END) AS group_id
+            FROM output_keys WHERE material_position=1
+        )"
+    );
+    // Names are needed before ranking only for search. For ordinary pages,
+    // resolve frozen definitions and outcome metadata for the selected rows.
+    let material_details = |source| {
+        format!(
+            "SELECT k.*,s.value AS step,st.value AS stage,
                 d.name AS current_name,json_extract(d.data,'$.format') AS current_format,
                 json_object('status',json_extract(o.data,'$.value.status'),
                     'skipped',json_extract(o.data,'$.value.skipped'),
@@ -778,31 +917,35 @@ fn materials(
                     'comparison',json_extract(o.data,'$.provenance.comparison'),
                     'approve',json_extract(o.data,'$.value.approve')) AS outcome,
                 json_extract(o.data,'$.input_manifest_ref') AS input_manifest_ref,
-                json_extract(p.data,'$.plan.definitions.' || json_quote(json_extract(o.data,'$.delivery_ref'))) AS frozen_delivery
-            FROM material_entries e JOIN json_each(e.execution,'$.outputs') ports
-            JOIN governance_records o ON o.id=ports.value AND o.type='workflow_output' AND o.owner_project=?2
-                AND json_extract(o.data,'$.execution_id')=json_extract(e.execution,'$.id')
-            JOIN governance_records p ON p.id=json_extract(e.execution,'$.plan_revision_id')
-                AND p.type='workflow_plan_revision' AND p.owner_project=?2 AND json_extract(p.data,'$.instance_id')=e.instance_id
+                json_extract(p.data,'$.plan.definitions.' || json_quote(k.delivery_ref)) AS frozen_delivery,
+                row_number() OVER (PARTITION BY k.id ORDER BY s.key,st.key) AS detail_position
+            FROM {source} k
+            CROSS JOIN governance_records o ON o.id=k.id
+            CROSS JOIN governance_records p ON p.id=k.plan_id
             LEFT JOIN source_definitions w ON w.reference=coalesce(json_extract(p.data,'$.plan.workflow_ref'),json_extract(p.data,'$.plan.workflow_revision_id')) AND w.type='workflow'
             LEFT JOIN json_each(coalesce(json_extract(p.data,'$.plan.document'),w.data),'$.steps') s
-                ON json_extract(s.value,'$.node_id')=json_extract(e.execution,'$.node_id')
-                    OR (coalesce(json_extract(s.value,'$.node_id'),'')='' AND json_extract(s.value,'$.key')=json_extract(e.execution,'$.step'))
+                ON json_extract(s.value,'$.node_id')=json_extract(k.execution,'$.node_id')
+                    OR (coalesce(json_extract(s.value,'$.node_id'),'')='' AND json_extract(s.value,'$.key')=json_extract(k.execution,'$.step'))
             LEFT JOIN json_each(coalesce(json_extract(p.data,'$.plan.document'),w.data),'$.stages') st
                 ON json_extract(st.value,'$.key')=json_extract(s.value,'$.stage')
-            LEFT JOIN source_definitions d ON d.reference=json_extract(o.data,'$.delivery_ref') AND d.type='delivery_type'
-            WHERE (?3 IS NULL OR o.id=?3)
-        ), material_rows AS MATERIALIZED (
-            SELECT *,coalesce(current_name,json_extract(frozen_delivery,'$.name'),delivery_ref) AS delivery_name,
-                coalesce(current_format,json_extract(frozen_delivery,'$.data.format')) AS format,
-                json_array(instance_id,coalesce(nullif(json_extract(execution,'$.node_id'),''),json_extract(execution,'$.step')),
-                    CASE WHEN instr(delivery_ref,':')>0 THEN substr(delivery_ref,1,instr(delivery_ref,':')-1)
-                    ELSE delivery_ref END) AS group_id
-            FROM output_contracts
-            WHERE material_position=1 AND (?5='' OR instr(lower(coalesce(current_name,json_extract(frozen_delivery,'$.name'),delivery_ref)
-                ||' '||coalesce(json_extract(step,'$.name'),'')||' '||coalesce(json_extract(stage,'$.name'),'')||' '||owner_title||' '||port),?5)>0)
-        )"
-    );
+            LEFT JOIN source_definitions d ON d.reference=k.delivery_ref AND d.type='delivery_type'"
+        )
+    };
+    const MATERIAL_LABELS: &str =
+        "coalesce(current_name,json_extract(frozen_delivery,'$.name'),delivery_ref) AS delivery_name,
+         coalesce(current_format,json_extract(frozen_delivery,'$.data.format')) AS format";
+    if search.is_empty() {
+        cte.push_str(", material_rows AS (SELECT * FROM material_keys WHERE ?5='')");
+    } else {
+        cte.push_str(&format!(
+            ", material_details AS ({}), material_rows AS MATERIALIZED (
+                SELECT *,{MATERIAL_LABELS} FROM material_details WHERE detail_position=1
+                AND instr(lower(coalesce(current_name,json_extract(frozen_delivery,'$.name'),delivery_ref)
+                    ||' '||coalesce(json_extract(step,'$.name'),'')||' '||coalesce(json_extract(stage,'$.name'),'')||' '||owner_title||' '||port),?5)>0
+            )",
+            material_details("material_keys")
+        ));
+    }
     let sql_span = performance::Span::new("workflow.list_sql");
     let page_rows = if directory {
         // The directory returns one representative per producing step and delivery
@@ -829,8 +972,18 @@ fn materials(
             ORDER BY created_at,id LIMIT ?7 OFFSET ?8
         )"
     };
-    let mut statement=conn.prepare_cached(&format!("{cte}{page_rows} SELECT instance_id,instance_name,owner_id,owner_kind,owner_title,workflow_ref,json_object('id',json_extract(execution,'$.id'),'step',json_extract(execution,'$.step'),'path',json_extract(execution,'$.path'),'status',json_extract(execution,'$.status'),'round',json_extract(execution,'$.round'),'plan_revision_id',json_extract(execution,'$.plan_revision_id'),'turn_id',json_extract(execution,'$.turn_id'),'session_id',json_extract(execution,'$.session_id'),'historical',json(CASE historical WHEN 0 THEN 'false' ELSE 'true' END),'display_verified',json_extract(execution,'$.display_verified')),id,created_at,port,delivery_name,format,step,stage,delivery_ref,total,outcome,input_manifest_ref,group_id,group_size,selected_position,group_count FROM page_rows ORDER BY created_at,id")).map_err(storage)?;
-    let rows=statement.query_map(params![owner,project,output,execution,search,if directory {target}else{group},if output.is_some(){1}else{limit},offset],|r|{
+    let page_details = if search.is_empty() {
+        format!(
+            ", page_details AS ({}), details AS (
+                SELECT *,{MATERIAL_LABELS} FROM page_details WHERE detail_position=1
+            )",
+            material_details("page_rows")
+        )
+    } else {
+        ", details AS (SELECT * FROM page_rows)".into()
+    };
+    let mut statement=conn.prepare_cached(&format!("{cte}{page_rows}{page_details} SELECT instance_id,instance_name,owner_id,owner_kind,owner_title,workflow_ref,json_object('id',json_extract(execution,'$.id'),'step',json_extract(execution,'$.step'),'path',json_extract(execution,'$.path'),'status',json_extract(execution,'$.status'),'round',json_extract(execution,'$.round'),'plan_revision_id',json_extract(execution,'$.plan_revision_id'),'turn_id',json_extract(execution,'$.turn_id'),'session_id',json_extract(execution,'$.session_id'),'historical',json(CASE historical WHEN 0 THEN 'false' ELSE 'true' END),'display_verified',json_extract(execution,'$.display_verified')),id,created_at,port,delivery_name,format,step,stage,delivery_ref,total,outcome,input_manifest_ref,group_id,group_size,selected_position,group_count FROM details ORDER BY created_at,id")).map_err(storage)?;
+    let rows=statement.query_map(params![owner,project,output,execution,search,if directory {target}else{group},if output.is_some(){1}else{limit},offset,producing_instance],|r|{
         let _decode = performance::Span::new("workflow.row_decode");
         let e:Value=serde_json::from_str(&r.get::<_,String>(6)?).map_err(|e|rusqlite::Error::FromSqlConversionFailure(6,rusqlite::types::Type::Text,Box::new(e)))?;
         observe_display_source(&e);
@@ -847,7 +1000,7 @@ fn materials(
         None => conn
             .query_row(
                 &format!("{cte} SELECT count(*),count(DISTINCT group_id) FROM material_rows WHERE (?6 IS NULL OR group_id=?6)"),
-                params![owner, project, output, execution, search, group],
+                params![owner, project, output, execution, search, group, limit, offset, producing_instance],
                 |r| Ok((r.get(0)?, r.get(1)?)),
             )
             .map_err(storage)?,
@@ -857,89 +1010,140 @@ fn materials(
         .into_iter()
         .map(|(_, _, v)| source_views::restore(&catalog.state, &v))
         .collect::<Result<Vec<_>>>()?;
+    let default = if directory && target.is_none() && p["include_default"] == true {
+        rows.first().and_then(|row| {
+            default_material_detail(conn, catalog, project, row)
+                .ok()
+                .flatten()
+        })
+    } else {
+        None
+    };
     for row in &mut rows {
-        if (!directory || row["group_size"] == 1)
-            && matches!(
-                row["delivery_name"].as_str(),
-                Some("Test Report" | "Regression Test Receipt" | "Review Report")
-            )
-        {
-            row["outcome"] = execution_outcome(
-                conn,
-                project,
-                &json!({"id":row["execution_id"],"outputs":{"result":row["id"]}}),
-            )?;
-        }
-        let Some(manifest) = row
-            .as_object_mut()
-            .and_then(|fields| fields.remove("input_manifest_ref"))
-            .and_then(|value| value.as_str().map(str::to_owned))
-        else {
-            continue;
-        };
-        if (output.is_some() || row["delivery_name"] == "Review Report")
-            && let Some(execution) = row["execution_id"].as_str()
-        {
-            row["input_materials"] = json!(input_materials(conn, project, execution, &manifest)?);
-        }
+        material_metadata(conn, project, row, output.is_some())?;
     }
-    if let Some(id) = output {
-        let mut metadata = rows
+    if output.is_some() {
+        let metadata = rows
             .pop()
             .ok_or_else(|| err("not_found", "产物不属于当前工作流程"))?;
-        let output = restored(catalog, record(conn, id)?)?;
-        let reference = output.data["delivery_ref"]
-            .as_str()
-            .ok_or_else(|| err("storage", "交付引用缺失"))?;
-        let mut archived = None;
-        let mut definition = |reference: &str, kind: &str| -> Result<Option<ConfigurationRecord>> {
-            let record = match catalog.state.configuration(reference) {
-                Ok(record) => Some(record.clone()),
-                Err(error) if error.code == "not_found" => {
-                    if archived.is_none() {
-                        // The list query already verified the plan belongs to this execution and project.
-                        let plan = record(conn, &identifier(&metadata, "plan_revision_id")?)?;
-                        archived = Some(plan.data);
-                    }
-                    archived
-                        .as_ref()
-                        .and_then(|plan| plan["plan"]["definitions"].get(reference))
-                        .map(|source| ConfigurationRecord::from_storage(source.clone()))
-                        .transpose()?
-                }
-                Err(error) => return Err(error),
-            };
-            if let Some(record) = &record {
-                require(
-                    record.r#type == kind && record.id == reference,
-                    "冻结交付定义身份无效",
-                )?;
-            }
-            Ok(record)
-        };
-        let mut definitions = BTreeMap::new();
-        if let Some(delivery) = definition(reference, "delivery_type")? {
-            for spec in delivery
-                .refs
-                .get("spec_refs")
-                .and_then(Value::as_array)
-                .into_iter()
-                .flatten()
-                .filter_map(Value::as_str)
-            {
-                if let Some(spec) = definition(spec, "spec")? {
-                    definitions.insert(spec.id.clone(), spec);
-                }
-            }
-            definitions.insert(reference.to_owned(), delivery);
-        }
-        metadata["delivery_ref"] = json!(reference);
-        return Ok(json!({"record":metadata,"output":output.data,"definitions":definitions}));
+        return material_detail(conn, catalog, metadata);
     }
     if directory {
-        return Ok(json!({"groups":rows,"total":total,"group_count":group_count}));
+        let mut result = json!({"groups":rows,"total":total,"group_count":group_count});
+        if let Some(detail) = default {
+            result["selected"] = detail;
+        }
+        return Ok(result);
     }
     Ok(json!({"records":rows,"total":total,"offset":offset,"limit":limit}))
+}
+
+fn material_metadata(conn: &Connection, project: &str, row: &mut Value, exact: bool) -> Result<()> {
+    if (exact || row["group_size"] == 1)
+        && matches!(
+            row["delivery_name"].as_str(),
+            Some("Test Report" | "Regression Test Receipt" | "Review Report")
+        )
+    {
+        row["outcome"] = execution_outcome(
+            conn,
+            project,
+            &json!({"id":row["execution_id"],"outputs":{"result":row["id"]}}),
+        )?;
+    }
+    let manifest = row
+        .as_object_mut()
+        .and_then(|fields| fields.remove("input_manifest_ref"))
+        .and_then(|value| value.as_str().map(str::to_owned));
+    if (exact || row["delivery_name"] == "Review Report")
+        && let (Some(manifest), Some(execution)) = (manifest, row["execution_id"].as_str())
+    {
+        row["input_materials"] = json!(input_materials(conn, project, execution, &manifest)?);
+    }
+    Ok(())
+}
+
+fn default_material_detail(
+    conn: &Connection,
+    catalog: &ConfigurationCatalogSnapshot,
+    project: &str,
+    row: &Value,
+) -> Result<Option<Value>> {
+    // The directory already established ownership of this exact output. Keep
+    // large bodies on the separate detail path so they do not delay the list.
+    let bytes: u64 = conn
+        .query_row(
+            "SELECT coalesce(json_extract(data,'$.value.$devdesk_project_payload_v1.bytes'),
+               length(CAST(json_extract(data,'$.value') AS BLOB)),0)
+             FROM governance_records WHERE id=?1 AND owner_project=?2 AND type='workflow_output'",
+            params![row["id"].as_str(), project],
+            |value| value.get(0),
+        )
+        .map_err(storage)?;
+    if bytes > 64 * 1024 {
+        return Ok(None);
+    }
+    let mut metadata = row.clone();
+    metadata["group_size"] = json!(1);
+    metadata["selected_position"] = Value::Null;
+    material_metadata(conn, project, &mut metadata, true)?;
+    material_detail(conn, catalog, metadata).map(Some)
+}
+
+fn material_detail(
+    conn: &Connection,
+    catalog: &ConfigurationCatalogSnapshot,
+    mut metadata: Value,
+) -> Result<Value> {
+    let id = identifier(&metadata, "id")?;
+    let output = restored(catalog, record(conn, &id)?)?;
+    let reference = output.data["delivery_ref"]
+        .as_str()
+        .ok_or_else(|| err("storage", "交付引用缺失"))?;
+    let mut archived = None;
+    let mut definition = |reference: &str, kind: &str| -> Result<Option<ConfigurationRecord>> {
+        let record = match catalog.state.configuration(reference) {
+            Ok(record) => Some(record.clone()),
+            Err(error) if error.code == "not_found" => {
+                if archived.is_none() {
+                    // The list query already verified the plan belongs to this execution and project.
+                    let plan = record(conn, &identifier(&metadata, "plan_revision_id")?)?;
+                    archived = Some(plan.data);
+                }
+                archived
+                    .as_ref()
+                    .and_then(|plan| plan["plan"]["definitions"].get(reference))
+                    .map(|source| ConfigurationRecord::from_storage(source.clone()))
+                    .transpose()?
+            }
+            Err(error) => return Err(error),
+        };
+        if let Some(record) = &record {
+            require(
+                record.r#type == kind && record.id == reference,
+                "冻结交付定义身份无效",
+            )?;
+        }
+        Ok(record)
+    };
+    let mut definitions = BTreeMap::new();
+    if let Some(delivery) = definition(reference, "delivery_type")? {
+        for spec in delivery
+            .refs
+            .get("spec_refs")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+        {
+            if let Some(spec) = definition(spec, "spec")? {
+                definitions.insert(spec.id.clone(), spec);
+            }
+        }
+        definitions.insert(reference.to_owned(), delivery);
+    }
+    metadata["delivery_ref"] = json!(reference);
+    return Ok(json!({"record":metadata,"output":output.data,"definitions":definitions}));
 }
 
 fn controller_trigger(raw: &str) -> Value {

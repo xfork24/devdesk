@@ -8,6 +8,9 @@ use std::os::unix::fs::FileExt;
 const KEY: &str = "$devdesk_project_payload_v1";
 const TEXT_PREFIX: &str = "\u{1d}devdesk-payload/v1:";
 const MIN_BYTES: usize = 512;
+// Short native frames and the authorization fence can commit with their poll
+// observation. Larger bodies and repeatedly referenced session input stay external.
+const INLINE_NATIVE_OBSERVATION_BYTES: usize = 4096;
 
 thread_local! {
     static STAGED_DIRECTORIES: std::cell::RefCell<Option<BTreeSet<PathBuf>>> = const { std::cell::RefCell::new(None) };
@@ -299,9 +302,19 @@ fn packed(conn: &Connection, root: &Path, hash: &str, size: usize) -> Result<Opt
 }
 
 fn field(root: &Path, value: &mut Value, keep: &[&str], artifact: Option<&Artifact>) -> Result<()> {
+    field_with_limit(root, value, keep, artifact, MIN_BYTES)
+}
+
+fn field_with_limit(
+    root: &Path,
+    value: &mut Value,
+    keep: &[&str],
+    artifact: Option<&Artifact>,
+    min_bytes: usize,
+) -> Result<()> {
     let bytes = serde_json::to_vec(value).map_err(storage)?;
     let text = std::str::from_utf8(&bytes).map_err(storage)?;
-    if bytes.len() < MIN_BYTES && !text.contains(KEY) && !text.contains("devdesk-payload/v1:") {
+    if bytes.len() < min_bytes && !text.contains(KEY) && !text.contains("devdesk-payload/v1:") {
         return Ok(());
     }
     let mut projection = serde_json::Map::new();
@@ -351,12 +364,12 @@ fn governance_fields(
     kind: &str,
     data: &mut Value,
     source_fields_only: bool,
-    mut visit: impl FnMut(&mut Value, &[&str]) -> Result<()>,
+    mut visit: impl FnMut(&mut Value, &[&str], &str) -> Result<()>,
 ) -> Result<()> {
     let paths: &[&str] = match kind {
         "workflow_output" => {
             if !source_fields_only && let Some(value) = data.get_mut("value") {
-                visit(value, &["owner_id", "workspace_id", "revision"])?;
+                visit(value, &["owner_id", "workspace_id", "revision"], "/value")?;
             }
             return Ok(());
         }
@@ -378,7 +391,7 @@ fn governance_fields(
         "workflow_retry_draft" => &["/value"],
         "platform_call" => {
             if let Some(receipt) = data.get_mut("receipt") {
-                visit(receipt, &["workspace_id", "revision", "status"])?;
+                visit(receipt, &["workspace_id", "revision", "status"], "/receipt")?;
             }
             &["/request/arguments"]
         }
@@ -395,6 +408,7 @@ fn governance_fields(
                         "merge_commit",
                         "merged",
                     ],
+                    "/result/Ok",
                 )?;
             }
             &["/result/Err"]
@@ -411,7 +425,7 @@ fn governance_fields(
         "sealed_command_intent" => &["/fingerprint", "/changes"],
         "configured_execution_task" | "archived_configured_execution_task" => {
             if let Some(task) = data.get_mut("task") {
-                visit(task, &["$source"])?;
+                visit(task, &["$source"], "/task")?;
             }
             &["/rendered_input"]
         }
@@ -431,14 +445,14 @@ fn visit_paths(
     value: &mut Value,
     paths: &[&str],
     source_fields_only: bool,
-    mut visit: impl FnMut(&mut Value, &[&str]) -> Result<()>,
+    mut visit: impl FnMut(&mut Value, &[&str], &str) -> Result<()>,
 ) -> Result<()> {
     for path in paths {
         if source_fields_only && path.split('/').any(source_views::factual_field) {
             continue;
         }
         if let Some(body) = value.pointer_mut(path) {
-            visit(body, &[])?;
+            visit(body, &[], path)?;
         }
     }
     Ok(())
@@ -446,9 +460,9 @@ fn visit_paths(
 
 fn visit_step(
     value: &mut Value,
-    visit: impl FnMut(&mut Value, &[&str]) -> Result<()>,
+    mut visit: impl FnMut(&mut Value, &[&str]) -> Result<()>,
 ) -> Result<()> {
-    visit_paths(value, STEP_BODIES, false, visit)
+    visit_paths(value, STEP_BODIES, false, |body, keep, _| visit(body, keep))
 }
 
 pub(super) fn governance(
@@ -457,7 +471,7 @@ pub(super) fn governance(
     data: &mut Value,
     artifact: Option<&Artifact>,
 ) -> Result<()> {
-    governance_fields(kind, data, false, |value, keep| {
+    governance_fields(kind, data, false, |value, keep, path| {
         if kind == "command_context" {
             // Retain the exact audit text while sharing its large literal parameters.
             let canonical = value.as_str().and_then(|s| {
@@ -474,7 +488,13 @@ pub(super) fn governance(
                 }
             }
         }
-        field(
+        let min_bytes =
+            if kind == "provider_poll_observation" && matches!(path, "/value" | "/authority") {
+                INLINE_NATIVE_OBSERVATION_BYTES
+            } else {
+                MIN_BYTES
+            };
+        field_with_limit(
             root,
             value,
             keep,
@@ -483,12 +503,13 @@ pub(super) fn governance(
             } else {
                 None
             },
+            min_bytes,
         )
     })
 }
 
 pub(super) fn restore_governance(conn: &Connection, kind: &str, data: &mut Value) -> Result<()> {
-    governance_fields(kind, data, false, |value, _| {
+    governance_fields(kind, data, false, |value, _, _| {
         if kind == "command_context"
             && let Some(text) = value.as_str().filter(|s| s.starts_with(TEXT_PREFIX))
         {
@@ -507,7 +528,7 @@ pub(super) fn governance_uses_sources(conn: &Connection, kind: &str, data: &Valu
     }
     let mut candidate = data.clone();
     let mut uses_sources = false;
-    governance_fields(kind, &mut candidate, true, |value, _| {
+    governance_fields(kind, &mut candidate, true, |value, _, _| {
         if uses_sources {
             return Ok(());
         }
@@ -550,7 +571,7 @@ pub(super) fn unpack_text(conn: &Connection, mut text: String) -> Result<String>
     }
     if let Some(encoded) = marker.strip_prefix("json:") {
         let mut value: Value = serde_json::from_str(encoded).map_err(storage)?;
-        visit_paths(&mut value, COMMAND_BODIES, false, |v, _| {
+        visit_paths(&mut value, COMMAND_BODIES, false, |v, _, _| {
             restore_field(conn, v)
         })?;
         return Ok(value.to_string());
@@ -793,7 +814,7 @@ fn referenced_bodies(conn: &Connection) -> Result<BTreeMap<String, Body>> {
             } else {
                 let mut value: Value = serde_json::from_str(&raw).map_err(storage)?;
                 if !kind.is_empty() {
-                    governance_fields(&kind, &mut value, false, |v, _| mark(v, &mut live))?;
+                    governance_fields(&kind, &mut value, false, |v, _, _| mark(v, &mut live))?;
                 } else if value.get(KEY).is_some() {
                     mark(&value, &mut live)?;
                 } else if let Some(step) = value.get_mut("execution") {
@@ -1026,6 +1047,33 @@ mod tests {
                 .is_none()
         );
         verify(shared, &read(&conn, shared).unwrap()).unwrap();
+    }
+
+    #[test]
+    fn native_observation_inlines_small_frames_and_restores_both_formats() {
+        let directory = tempfile::tempdir().unwrap();
+        let root = directory.path().canonicalize().unwrap();
+        drop(SqliteStore::open(&root).unwrap());
+        let conn = Connection::open(root.join("engineering.sqlite3")).unwrap();
+        let small = json!({"session":{"binding":"s".repeat(800)},"authority":"a".repeat(550),
+            "value":{"tool":"t".repeat(1000)}});
+        let mut inline = small.clone();
+        governance(&root, "provider_poll_observation", &mut inline, None).unwrap();
+        assert_eq!(inline["value"], small["value"]);
+        assert_eq!(inline["authority"], small["authority"]);
+        assert!(inline["session"].get(KEY).is_some());
+        restore_governance(&conn, "provider_poll_observation", &mut inline).unwrap();
+        assert_eq!(inline, small);
+        let mut old = small.clone();
+        field(&root, &mut old["value"], &[], None).unwrap();
+        restore_governance(&conn, "provider_poll_observation", &mut old).unwrap();
+        assert_eq!(old, small);
+        let mut large = json!({"value":{"tool":"t".repeat(4500)}});
+        let expected = large.clone();
+        governance(&root, "provider_poll_observation", &mut large, None).unwrap();
+        assert!(large["value"].get(KEY).is_some());
+        restore_governance(&conn, "provider_poll_observation", &mut large).unwrap();
+        assert_eq!(large, expected);
     }
 
     #[test]

@@ -561,6 +561,8 @@ fn open_engineering_connection(path: &Path) -> Result<connection_pool::ManagedCo
             .execute_batch(include_str!("../../../sql/project/schema.sql"))
             .map_err(storage)?;
     }
+    operational_reads::ensure_history_index(&connection)?;
+    experience_index::ensure_role_index(&connection)?;
 
     Ok(connection)
 }
@@ -1462,7 +1464,10 @@ impl EngineeringStore for SqliteStore {
                 runtime_queries::SEGMENT_RECOVERABLE
             )
         } else if kind == "workflow_driver" {
-            "SELECT id FROM governance_records WHERE type=?1 AND json_extract(data,'$.mode')=?2 AND id>?3 ORDER BY id LIMIT 17".into()
+            format!(
+                "SELECT c.id FROM governance_records c WHERE c.type=?1 AND json_extract(c.data,'$.mode')=?2 AND c.id>?3 AND {} ORDER BY c.id LIMIT 17",
+                runtime_queries::DRIVER_WORK_PENDING,
+            )
         } else {
             "SELECT id FROM governance_records INDEXED BY idx_runtime_work_seek WHERE type=?1 AND json_extract(data,'$.status')=?2 AND id>?3 ORDER BY id LIMIT 17".into()
         };

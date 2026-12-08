@@ -11,6 +11,7 @@ import { MarkdownPreview, RevisionSelect } from "./configuration-ui";
 import { type Request, type Row } from "../sdk/rpc-types";
 
 import { StandardDiff } from "./StandardDiff";
+import { LazyDetails } from "./reading";
 
 type StandardDetailProps = {
   snapshot: Row;
@@ -60,17 +61,19 @@ export function StandardDetail({
           key={node.reference}
           aria-label={`${node.name} · ${node.reference}`}
         >
-          <details>
-            <summary>
-              {displayText(
-                node.kind === "delivery_type"
+          <LazyDetails
+            summary={
+              <>
+                {node.kind === "delivery_type"
                   ? "Delivery"
                   : node.kind === "workflow"
                     ? "Workflow"
-                    : "Spec",
-              )}{" "}
-              · {displayText(sourceName(node.reference))}
-            </summary>
+                    : "Spec"}
+                {" · "}
+                {sourceName(node.reference)}
+              </>
+            }
+          >
             <p className="muted">
               <code>{displayText(node.reference)}</code>
             </p>
@@ -201,7 +204,7 @@ export function StandardDetail({
                 ))}
             </ul>
             {renderOverride?.(node)}
-          </details>
+          </LazyDetails>
         </section>
       ))}
     </div>
@@ -392,6 +395,7 @@ export function StandardManager({
   );
   const [snapshot, setSnapshot] = useState<Row>();
   const [usage, setUsage] = useState<Row>();
+  const [expandedUsage, setExpandedUsage] = useState("");
   const [showHistory, setShowHistory] = useState(
     () =>
       new URLSearchParams(location.search).get("standard_history") === "true",
@@ -475,22 +479,35 @@ export function StandardManager({
       .catch((error) => {
         if (active) setError(String(error));
       });
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [selected, selectedAvailable, project?.id, request, setError]);
+  useEffect(() => {
+    if (!selectedAvailable || !expandedUsage || expandedUsage !== selected)
+      return;
+    const controller = new AbortController();
     void request(
       "query.standard_usage",
       { id: selected, project_id: project?.id },
       { signal: controller.signal },
     )
       .then((value) => {
-        if (active) setUsage(value);
+        if (!controller.signal.aborted) setUsage(value);
       })
       .catch((error) => {
-        if (active) setError(String(error));
+        if (!controller.signal.aborted) setError(String(error));
       });
-    return () => {
-      active = false;
-      controller.abort();
-    };
-  }, [selected, selectedAvailable, project?.id, request, setError]);
+    return () => controller.abort();
+  }, [
+    expandedUsage,
+    selected,
+    selectedAvailable,
+    project?.id,
+    request,
+    setError,
+  ]);
   async function act(action: () => Promise<void>) {
     setBusy(true);
     setError("");
@@ -599,12 +616,20 @@ export function StandardManager({
             </div>
             {diff ? <StandardDiff diff={diff} /> : null}
           </section>
-          <details>
+          <details
+            key={`usage:${snapshot.record.id}`}
+            onToggle={(event) =>
+              setExpandedUsage(
+                event.currentTarget.open ? snapshot.record.id : "",
+              )
+            }
+          >
             <summary>
               使用位置 · 当前 Standard：{displayText(snapshot.record.name)} · v
-              {displayText(snapshot.record.version)}（
-              {displayText(usage?.total || 0)}）
+              {displayText(snapshot.record.version)}
+              {usage && `（${displayText(usage.total)}）`}
             </summary>
+            {!usage && !error && <p role="status">正在读取使用位置…</p>}
             <ul>
               {usage?.records.map((row: Row) => (
                 <li key={row.id}>

@@ -12,6 +12,7 @@ pub type RepositoryPolicy = GitHubRepositoryPolicy;
 pub struct GitHubPullRequests {
     vault: Option<credentials::CredentialVault>,
     credential_update: Mutex<()>,
+    checked_auth: Mutex<Option<auth::CheckedAuth>>,
 }
 impl GitHubPullRequests {
     pub(crate) fn validate_repository_branch(repository: &str, branch: &str) -> Result<()> {
