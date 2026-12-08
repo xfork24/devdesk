@@ -36,12 +36,9 @@ pub(super) fn prepare(
                     "封存资源租约的原版本或只读权限不符",
                 )?;
                 let files = FileArtifacts::new(PathBuf::from(&request.project_root));
-                let source = files.checked_path(&artifact.relative_path)?;
-                require(
-                    fs::metadata(source).map_err(storage)?.len() <= 1024 * 1024,
-                    "封存资源超出挂载预算",
-                )?;
-                write_private(&private_work.join("artifact"), &files.read(artifact)?)?;
+                let body = files.read(artifact)?;
+                require(body.len() <= 1024 * 1024, "封存资源超出挂载预算")?;
+                write_private(&private_work.join("artifact"), &body)?;
                 return Ok(private_work);
             }
             FrozenResourceSource::GitWorktree { view } => {
@@ -204,7 +201,7 @@ mod tests {
                 &MaterialOwner::Project {
                     id: "project".into(),
                 },
-                "workflow-outputs",
+                "deliveries",
                 "{\"text\":\"proof\"}",
             )
             .unwrap();

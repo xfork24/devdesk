@@ -66,7 +66,7 @@ fn provider_page(
 ) -> Result<ToolCallPage> {
     let conn = pool.read()?;
     let sql = format!(
-        "SELECT id FROM governance_records INDEXED BY {index} WHERE type='{kind}' AND json_extract(data,'$.status')='prepared' AND id>?1 ORDER BY id LIMIT 17"
+        "SELECT id FROM main.governance_records INDEXED BY {index} WHERE type='{kind}' AND json_extract(data,'$.status')='prepared' AND id>?1 ORDER BY id LIMIT 17"
     );
     let mut query = conn.prepare_cached(&sql).map_err(storage)?;
     let mut ids = query
@@ -85,7 +85,7 @@ fn provider_page(
 pub(super) fn page(pool: &ConnectionPool, after: Option<&str>) -> Result<ToolCallPage> {
     let _span = performance::Span::new("tool_calls.page");
     let conn = pool.read()?;
-    let mut query=conn.prepare_cached("SELECT id FROM governance_records INDEXED BY idx_tool_call_drivable WHERE type='tool_call' AND id>?1 AND (json_extract(data,'$.status') IN ('prepared','dispatched','needs_reconciliation') OR (json_extract(data,'$.status') IN ('succeeded','failed','cancelled') AND coalesce(json_extract(data,'$.reply_sent'),0)=0 AND json_extract(data,'$.invocation.session_id') IS NOT NULL)) ORDER BY id LIMIT 17").map_err(storage)?;
+    let mut query=conn.prepare_cached("SELECT id FROM main.governance_records INDEXED BY idx_tool_call_drivable WHERE type='tool_call' AND id>?1 AND (json_extract(data,'$.status') IN ('prepared','dispatched','needs_reconciliation') OR (json_extract(data,'$.status') IN ('succeeded','failed','cancelled') AND coalesce(json_extract(data,'$.reply_sent'),0)=0 AND json_extract(data,'$.invocation.session_id') IS NOT NULL)) ORDER BY id LIMIT 17").map_err(storage)?;
     let mut ids = query
         .query_map([after.unwrap_or("")], |r| r.get::<_, String>(0))
         .map_err(storage)?

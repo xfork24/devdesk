@@ -437,18 +437,18 @@ fn turn_delivery_receipts(
     // journal decision even after the current execution moves on.
     let mut query = conn.prepare_cached(r#"
         WITH outcomes AS (
-            SELECT e.id,e.time,json_extract(c.value,'$.execution') AS fact,
+            SELECT e.id,e.time,json_extract(CASE WHEN c.type='object' THEN c.value END,'$.execution') AS fact,
                    row_number() OVER (
-                       PARTITION BY json_extract(c.value,'$.execution.turn_id') ORDER BY e.id DESC
+                       PARTITION BY json_extract(CASE WHEN c.type='object' THEN c.value END,'$.execution.turn_id') ORDER BY e.id DESC
                    ) AS latest
             FROM events e
             CROSS JOIN json_each(CASE WHEN json_valid(e.detail) THEN e.detail END,'$.change.changes') c
             WHERE e.target=?1 AND e.kind='workflow.runtime' AND e.time>=?5
-              AND json_extract(c.value,'$.kind')='execution'
-              AND json_extract(c.value,'$.execution.execution_id')=?2
-              AND json_extract(c.value,'$.execution.session_id')=?3
-              AND json_extract(c.value,'$.execution.turn_id') IN (SELECT value FROM json_each(?4))
-              AND json_extract(c.value,'$.execution.status') IN (
+              AND json_extract(CASE WHEN c.type='object' THEN c.value END,'$.kind')='execution'
+              AND json_extract(CASE WHEN c.type='object' THEN c.value END,'$.execution.execution_id')=?2
+              AND json_extract(CASE WHEN c.type='object' THEN c.value END,'$.execution.session_id')=?3
+              AND json_extract(CASE WHEN c.type='object' THEN c.value END,'$.execution.turn_id') IN (SELECT value FROM json_each(?4))
+              AND json_extract(CASE WHEN c.type='object' THEN c.value END,'$.execution.status') IN (
                 'waiting_input','awaiting_acceptance','waiting_confirmation','completed',
                 'failed','cancelled','needs_reconciliation'
               )
@@ -475,11 +475,11 @@ fn turn_delivery_receipts(
             // canonical or immutable archived execution only for this Turn.
             let full: Option<String> = conn.query_row(r#"
                 SELECT coalesce(
-                    (SELECT json_extract(s.value,'$.failure.message')
+                    (SELECT json_extract(CASE WHEN s.type='object' THEN s.value END,'$.failure.message')
                      FROM governance_records g CROSS JOIN json_each(g.data,'$.steps') s
                      WHERE g.id=?1 AND g.type='workflow_instance'
-                       AND json_extract(s.value,'$.id')=?2 AND json_extract(s.value,'$.turn_id')=?3
-                       AND json_extract(s.value,'$.status')='failed'),
+                       AND json_extract(CASE WHEN s.type='object' THEN s.value END,'$.id')=?2 AND json_extract(CASE WHEN s.type='object' THEN s.value END,'$.turn_id')=?3
+                       AND json_extract(CASE WHEN s.type='object' THEN s.value END,'$.status')='failed'),
                     (SELECT json_extract(data,'$.failure.message') FROM governance_records
                      WHERE type='workflow_execution_history' AND definition_id=?2 AND immutable=1
                        AND json_extract(data,'$.workflow_instance_id')=?1
@@ -616,6 +616,7 @@ fn selected(
     args: &[&dyn rusqlite::ToSql],
 ) -> Result<Vec<Value>> {
     load_table_filtered_params(conn, table, predicate, args)
+        .map_err(|error| error.with_context("读取会话记录", json!({"table":table})))
 }
 /// Completed text streams can be read using the exact final assistant event.
 /// Keep its original identity for the raw-event link and its start position
@@ -1058,7 +1059,10 @@ pub(super) fn query(
                 [id], |r| r.get::<_, bool>(0),
             ).map_err(storage)).transpose()?;
             let workflow = context(&conn, sid)?;
-            let delivery_receipts = turn_delivery_receipts(&conn, sid, workflow.as_ref(), &turns)?;
+            let delivery_receipts = turn_delivery_receipts(&conn, sid, workflow.as_ref(), &turns)
+                .map_err(|error| {
+                error.with_context("读取会话记录", json!({"section":"delivery history"}))
+            })?;
             let actions = match (controller.as_ref(), p["action_cursor"].as_u64()) {
                 (Some(controller), Some(cursor))
                     if controller["data"]["root_instance_id"].is_string() =>
@@ -1082,7 +1086,13 @@ pub(super) fn query(
             if workflow.is_some() {
                 for event in events.iter_mut().filter(|event| event["kind"] == "user") {
                     if let Some(turn) = event["turn_id"].as_str()
-                        && let Some(sender) = worker_input_sender(&conn, &catalog.state, sid, turn)?
+                        && let Some(sender) = worker_input_sender(&conn, &catalog.state, sid, turn)
+                            .map_err(|error| {
+                                error.with_context(
+                                    "读取会话记录",
+                                    json!({"section":"worker input sender"}),
+                                )
+                            })?
                     {
                         event["dialogue_sender"] = sender;
                     }
@@ -1092,7 +1102,9 @@ pub(super) fn query(
                 .as_ref()
                 .and_then(|context| context["step_instance_id"].as_str())
             {
-                attach_delivery_read_ids(&conn, sid, execution, &mut events)?;
+                attach_delivery_read_ids(&conn, sid, execution, &mut events).map_err(|error| {
+                    error.with_context("读取会话记录", json!({"section":"delivery links"}))
+                })?;
             }
             let agent_name = session["agent"]
                 .as_str()

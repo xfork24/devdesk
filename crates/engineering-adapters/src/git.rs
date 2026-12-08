@@ -309,44 +309,6 @@ fn mainline_operation_id(operation: uuid::Uuid) -> uuid::Uuid {
     uuid::Uuid::from_u128(operation.as_u128() ^ 0x6d61696e6c696e650000000000000000)
 }
 
-fn owned_git_journal(
-    entry: &fs::DirEntry,
-    kind: &str,
-    owners: &std::collections::BTreeSet<&str>,
-) -> Result<bool> {
-    if !matches!(
-        kind,
-        "checkpoint"
-            | "snapshot"
-            | "publish_ref"
-            | "delivery_projection"
-            | "delivery_sync"
-            | "worktree"
-            | "repository_receipt"
-    ) || !entry.file_type().map_err(storage)?.is_file()
-        || entry.metadata().map_err(storage)?.len() > 4 * 1024 * 1024
-    {
-        return Ok(false);
-    }
-    let Ok(body): std::result::Result<Value, _> =
-        serde_json::from_slice(&fs::read(entry.path()).map_err(storage)?)
-    else {
-        return Ok(false);
-    };
-    Ok([
-        "/spec/owner",
-        "/action/owner",
-        "/receipt/worktree/owner",
-        "/context/source/owner",
-        "/context/target/owner",
-        "/action/context/source/owner",
-        "/action/context/target/owner",
-    ]
-    .into_iter()
-    .filter_map(|path| body.pointer(path).and_then(Value::as_str))
-    .any(|owner| owners.contains(owner)))
-}
-
 impl CliGit {
     pub fn new(root: &Path) -> Result<Self> {
         Ok(Self {
@@ -439,7 +401,9 @@ impl CliGit {
                 else {
                     continue;
                 };
-                if !operations.contains(id) && !owned_git_journal(&entry, kind, &owners)? {
+                if !operations.contains(id)
+                    && !devdesk_adapters::owned_git_journal(&entry, kind, &owners)?
+                {
                     continue;
                 }
                 operations.insert(id.to_owned());
@@ -982,6 +946,9 @@ impl CliGit {
         Ok(receipt)
     }
     fn verify_worktree(&self, repo: &Path, worktree: &Path, branch: &str) -> Result<()> {
+        if !worktree.exists() {
+            self.restore_archived_worktree(repo, worktree, branch)?;
+        }
         let canonical = fs::canonicalize(worktree).map_err(storage)?;
         require(
             repo.parent()
@@ -1011,6 +978,160 @@ impl CliGit {
         Self::ensure_os_metadata_excluded(&common_dir);
         Ok(())
     }
+    fn restore_archived_worktree(&self, repo: &Path, worktree: &Path, branch: &str) -> Result<()> {
+        let project = repo
+            .parent()
+            .ok_or_else(|| err("storage", "项目仓库没有根目录"))?;
+        self.check_worktree_location(project, worktree)?;
+        let db = rusqlite::Connection::open_with_flags(
+            project.join("engineering.sqlite3"),
+            rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+        )
+        .map_err(storage)?;
+        let registered = db
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM repository_worktrees WHERE path=?1 AND branch=?2)
+               AND EXISTS(SELECT 1 FROM sqlite_schema WHERE name='feature_archives')",
+                rusqlite::params![worktree.to_string_lossy(), branch],
+                |r| r.get(0),
+            )
+            .map_err(storage)?;
+        require(registered, "缺失的工作树没有归档后的项目登记")?;
+        let revision = self.oid(repo, &format!("refs/heads/{branch}"))?;
+        require(valid_oid(&revision), "归档工作树分支缺少精确提交")?;
+        let parent = worktree
+            .parent()
+            .ok_or_else(|| err("storage", "工作树缺少父目录"))?;
+        fs::create_dir_all(parent).map_err(storage)?;
+        let add = self.output(
+            repo,
+            &["worktree", "add", "--", &worktree.to_string_lossy(), branch],
+        );
+        if !worktree.is_dir() {
+            add?;
+        }
+        Ok(())
+    }
+
+    fn check_worktree_location(&self, project: &Path, worktree: &Path) -> Result<()> {
+        let base = project.join("execution/worktrees");
+        let relative = worktree.strip_prefix(&base).map_err(storage)?;
+        let mut parts = relative.components();
+        let kind = parts.next().and_then(|p| match p {
+            std::path::Component::Normal(p) => p.to_str(),
+            _ => None,
+        });
+        let owner = parts.next().and_then(|p| match p {
+            std::path::Component::Normal(p) => p.to_str(),
+            _ => None,
+        });
+        require(
+            kind.is_some_and(|kind| {
+                ["features", "tasks", "candidates", "mainlines"].contains(&kind)
+            }) && owner.is_some()
+                && parts.next().is_none(),
+            "归档工作树路径越界",
+        )?;
+        checked_uuid(owner.unwrap_or_default())?;
+        for path in [
+            project.join("execution"),
+            base,
+            worktree.parent().unwrap().to_owned(),
+            worktree.to_owned(),
+        ] {
+            reject_symlink(&path)?;
+        }
+        Ok(())
+    }
+
+    pub fn retire_archived_worktrees(&self, project_id: &str) -> Result<usize> {
+        self.retire_worktrees(project_id, false)
+    }
+
+    pub fn retire_feature_worktrees(&self, project_id: &str) -> Result<usize> {
+        self.retire_worktrees(project_id, true)
+    }
+
+    fn retire_worktrees(&self, project_id: &str, only_archived: bool) -> Result<usize> {
+        let project = self.project(project_id)?;
+        let db = rusqlite::Connection::open_with_flags(
+            project.join("engineering.sqlite3"),
+            rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+        )
+        .map_err(storage)?;
+        if only_archived
+            && !db
+                .prepare("SELECT 1 FROM sqlite_schema WHERE name='feature_cuts'")
+                .map_err(storage)?
+                .exists([])
+                .map_err(storage)?
+        {
+            return Ok(0);
+        }
+        let sql = if only_archived {
+            "SELECT w.path,w.branch FROM repository_worktrees w
+               JOIN feature_pack_members m ON m.kind='owner' AND m.identity=w.owner_id
+               JOIN feature_cuts c USING(feature_id)
+             WHERE NOT EXISTS(SELECT 1 FROM governance_records g WHERE g.type='workflow_instance'
+                AND json_extract(g.data,'$.owner_id')=w.owner_id
+                AND json_extract(g.data,'$.status') NOT IN ('completed','failed','cancelled'))
+               AND NOT EXISTS(SELECT 1 FROM repository_operations o WHERE o.id=w.operation_id
+                  AND o.status NOT IN ('completed','failed','cancelled'))
+             ORDER BY w.path"
+        } else {
+            "SELECT path,branch FROM repository_worktrees ORDER BY path"
+        };
+        let mut query = db.prepare(sql).map_err(storage)?;
+        let rows = query
+            .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))
+            .map_err(storage)?
+            .collect::<rusqlite::Result<Vec<_>>>()
+            .map_err(storage)?;
+        let mut retiring = Vec::new();
+        let repo = self.repository(project_id)?;
+        for (path, branch) in rows {
+            let path = PathBuf::from(path);
+            self.check_worktree_location(&project, &path)?;
+            if !path.is_dir() {
+                continue;
+            }
+            self.verify_worktree(&repo, &path, &branch)?;
+            let clean = self
+                .output(&path, &["status", "--porcelain", "--untracked-files=all"])?
+                .is_empty();
+            let recoverable = self.existing_ref(&repo, &format!("refs/heads/{branch}"))?
+                == Some(self.oid(&path, "HEAD")?);
+            if only_archived && (!clean || !recoverable) {
+                continue;
+            }
+            require(clean, "工作树有未保存的改动")?;
+            require(recoverable, "工作树没有可恢复的本地分支")?;
+            retiring.push(path);
+        }
+        for path in &retiring {
+            self.output(
+                &repo,
+                &["worktree", "remove", "--", &path.to_string_lossy()],
+            )?;
+        }
+        let root = project.join("execution/worktrees");
+        reject_symlink(&project.join("execution"))?;
+        reject_symlink(&root)?;
+        for dir in ["features", "tasks", "candidates", "mainlines"]
+            .map(|kind| root.join(kind))
+            .into_iter()
+            .chain([root, project.join("execution")])
+        {
+            reject_symlink(&dir)?;
+            let finder = dir.join(".DS_Store");
+            if finder.is_file() && !finder.is_symlink() {
+                let _ = fs::remove_file(finder);
+            }
+            let _ = fs::remove_dir(dir);
+        }
+        Ok(retiring.len())
+    }
+
     fn ensure_os_metadata_excluded(common_dir: &Path) {
         let info = common_dir.join("info");
         if fs::create_dir_all(&info).is_err() {

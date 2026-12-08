@@ -126,7 +126,7 @@ pub(super) fn orchestration(
     };
     if let Some(record) = &result.record {
         if let Some(session) = &record.data.session_id {
-            let mut query=conn.prepare_cached("SELECT id,session_id,turn_id,sequence,substr(content,1,512),length(content)>512 FROM conversation_events WHERE session_id=?1 AND kind='assistant' AND EXISTS(SELECT 1 FROM sessions WHERE sessions.id=conversation_events.session_id AND sessions.project_id=?2 AND sessions.scope!='global') ORDER BY rowid DESC LIMIT 11").map_err(storage)?;
+            let mut query=conn.prepare_cached("SELECT id,session_id,turn_id,sequence,CASE WHEN substr(content,1,3)=char(29)||'h:' OR substr(content,1,20)=char(29)||'devdesk-payload/v1:' THEN content ELSE substr(content,1,512) END,length(content)>512 FROM conversation_events WHERE session_id=?1 AND kind='assistant' AND EXISTS(SELECT 1 FROM sessions WHERE sessions.id=conversation_events.session_id AND sessions.project_id=?2 AND sessions.scope!='global') ORDER BY rowid DESC LIMIT 11").map_err(storage)?;
             result.messages = query
                 .query_map(params![session, project], |row| {
                     Ok(MessagePreview {
@@ -141,6 +141,21 @@ pub(super) fn orchestration(
                 .map_err(storage)?
                 .collect::<rusqlite::Result<_>>()
                 .map_err(storage)?;
+            let _history = history_archive::read_scope();
+            for message in &mut result.messages {
+                if history_archive::is_archived_text(&message.content_excerpt)
+                    || message
+                        .content_excerpt
+                        .starts_with("\u{1d}devdesk-payload/v1:")
+                {
+                    let content = payload_store::unpack_text(
+                        &conn,
+                        std::mem::take(&mut message.content_excerpt),
+                    )?;
+                    message.truncated = content.chars().count() > 512;
+                    message.content_excerpt = content.chars().take(512).collect();
+                }
+            }
             result.more.messages = trim_page(&mut result.messages, 10);
         }
         let mut query=conn.prepare_cached("SELECT id,substr(json_extract(data,'$.method'),1,128),json_extract(data,'$.status'),substr(json_extract(data,'$.receipt.status'),1,128),substr(json_extract(data,'$.error.message'),1,256) FROM governance_records WHERE type='controller_tool_call' AND definition_id=?1 AND owner_project=?2 ORDER BY rowid DESC LIMIT 6").map_err(storage)?;
@@ -221,8 +236,8 @@ pub(super) fn orchestration_history(
         .prepare_cached(
             "WITH page AS MATERIALIZED (
           SELECT d.id,d.definition_id,d.name,d.created_at,d.data,d.rowid AS position
-          FROM governance_records i INDEXED BY idx_workflow_root
-          CROSS JOIN governance_records d INDEXED BY idx_governance_type
+          FROM governance_records i
+          CROSS JOIN governance_records d
             ON d.type='workflow_pending_decision' AND d.definition_id=i.id
           WHERE i.type='workflow_instance' AND i.owner_project=?1
             AND json_extract(i.data,'$.root_instance_id')=?2

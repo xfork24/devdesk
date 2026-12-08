@@ -1,0 +1,512 @@
+//! Disposable read projection of terminal work packs. The main connection
+//! still owns the project transaction and its event and catalog clocks.
+use super::*;
+use rusqlite::OptionalExtension;
+use std::{
+    collections::BTreeMap,
+    sync::{Arc, Mutex, OnceLock},
+};
+
+pub(super) const TABLES: &[(&str, &[&str])] = &[
+    ("artifacts", &["id"]),
+    ("snapshots", &["id"]),
+    ("sessions", &["id"]),
+    ("turns", &["id"]),
+    ("executions", &["id"]),
+    ("conversation_events", &["id"]),
+    ("interactions", &["id"]),
+    ("proposals", &["id"]),
+    ("resource_versions", &["kind", "resource_id"]),
+    ("governance_records", &["id"]),
+    ("workflow_display_headers", &["instance_id"]),
+    ("workflow_display_steps", &["instance_id", "execution_id"]),
+    ("events", &["id"]),
+    ("operations", &["id"]),
+];
+
+type Cuts = Vec<(String, String)>;
+struct Projection {
+    cuts: Cuts,
+    path: tempfile::TempPath,
+}
+
+static PROJECTIONS: OnceLock<Mutex<BTreeMap<PathBuf, Arc<Projection>>>> = OnceLock::new();
+
+pub(super) fn initialize(conn: &Connection) -> Result<()> {
+    conn.execute_batch(
+        "CREATE TABLE IF NOT EXISTS feature_cuts(
+           feature_id TEXT PRIMARY KEY REFERENCES feature_archives(feature_id),
+           digest TEXT NOT NULL
+         ) WITHOUT ROWID;",
+    )
+    .map_err(storage)
+}
+
+pub(super) fn cuts(conn: &Connection) -> Result<Cuts> {
+    if !conn
+        .prepare_cached("SELECT 1 FROM main.sqlite_schema WHERE name='feature_cuts'")
+        .map_err(storage)?
+        .exists([])
+        .map_err(storage)?
+    {
+        return Ok(Vec::new());
+    }
+    let mut query = conn
+        .prepare_cached(
+            "SELECT c.feature_id,a.digest FROM main.feature_cuts c
+                         JOIN main.feature_archives a USING(feature_id) ORDER BY c.feature_id",
+        )
+        .map_err(storage)?;
+    query
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+        .map_err(storage)?
+        .collect::<rusqlite::Result<_>>()
+        .map_err(storage)
+}
+
+pub(super) fn columns(conn: &Connection, table: &str) -> Result<Vec<String>> {
+    let mut query = conn
+        .prepare(&format!("PRAGMA main.table_xinfo({table})"))
+        .map_err(storage)?;
+    query
+        .query_map([], |row| row.get::<_, String>(1))
+        .map_err(storage)?
+        .collect::<rusqlite::Result<_>>()
+        .map_err(storage)
+}
+
+fn key_match(keys: &[&str], a: &str, b: &str) -> String {
+    keys.iter()
+        .map(|key| format!("{a}.{key}={b}.{key}"))
+        .collect::<Vec<_>>()
+        .join(" AND ")
+}
+
+pub(super) fn order(table: &str) -> &str {
+    match table {
+        "events" => "id",
+        "operations" | "resource_versions" => "0",
+        _ => "rowid",
+    }
+}
+
+fn projection(root: &Path, source: &Connection, cuts: Cuts) -> Result<Arc<Projection>> {
+    let caches = PROJECTIONS.get_or_init(Default::default);
+    let mut caches = caches.lock().map_err(storage)?;
+    if let Some(cache) = caches
+        .get(root)
+        .filter(|p| p.cuts == cuts && p.path.is_file())
+    {
+        return Ok(cache.clone());
+    }
+    let temp = tempfile::NamedTempFile::new().map_err(storage)?;
+    let mut conn = Connection::open(temp.path()).map_err(storage)?;
+    conn.execute_batch("PRAGMA journal_mode=MEMORY; PRAGMA synchronous=OFF;")
+        .map_err(storage)?;
+    let mut field_names = BTreeMap::new();
+    for (table, keys) in TABLES {
+        let fields = columns(source, table)?;
+        let typed = fields
+            .iter()
+            .map(|field| format!("\"{field}\""))
+            .collect::<Vec<_>>();
+        let stmt = format!(
+            "CREATE TABLE {table} (_source_order INTEGER NOT NULL, {}, PRIMARY KEY({}));",
+            typed.join(","),
+            keys.join(",")
+        );
+        conn.execute_batch(&stmt).map_err(storage)?;
+        field_names.insert(*table, typed);
+    }
+
+    let tx = conn.transaction().map_err(storage)?;
+    for (ordinal, (feature, digest)) in cuts.iter().enumerate() {
+        let shift = (ordinal as u64) * 1_000_000_000;
+        feature_pack::with_database(root, feature, digest, |archive| {
+            for (table, _) in TABLES {
+                // The initial pack format did not include these tables.
+                if matches!(*table, "interactions" | "proposals" | "resource_versions")
+                    && !archive
+                        .prepare_cached(
+                            "SELECT 1 FROM sqlite_schema WHERE type='table' AND name=?1",
+                        )
+                        .map_err(storage)?
+                        .exists([table])
+                        .map_err(storage)?
+                {
+                    continue;
+                }
+                let fields = &field_names[table];
+                require(!fields.is_empty(), "工作档案投影表结构缺失")?;
+                let placeholders = std::iter::repeat_n("?", fields.len() + 1)
+                    .collect::<Vec<_>>()
+                    .join(",");
+                let mut insert = tx
+                    .prepare_cached(&format!(
+                        "INSERT OR IGNORE INTO {table} VALUES({placeholders})"
+                    ))
+                    .map_err(storage)?;
+                let cols = fields.join(",");
+                let mut selected = archive
+                    .prepare(&format!("SELECT {},{cols} FROM {table}", order(table)))
+                    .map_err(storage)?;
+                let mut rows = selected.query([]).map_err(storage)?;
+                while let Some(row) = rows.next().map_err(storage)? {
+                    let mut values = Vec::with_capacity(fields.len() + 1);
+                    let local: u64 = row.get(0).map_err(storage)?;
+                    values.push(SqlValue::Integer((shift + local) as i64));
+                    for i in 1..=fields.len() {
+                        values.push(row.get(i).map_err(storage)?);
+                    }
+                    insert
+                        .execute(rusqlite::params_from_iter(values))
+                        .map_err(storage)?;
+                }
+            }
+            Ok(())
+        })?;
+    }
+    tx.commit().map_err(storage)?;
+    conn.execute_batch(
+        "
+        CREATE INDEX cold_turns_session ON turns(session_id,id);
+        CREATE INDEX cold_executions_session ON executions(session_id,id);
+        CREATE INDEX cold_governance_type ON governance_records(type,definition_id,version);
+        CREATE INDEX cold_chat_session ON conversation_events(session_id,sequence);
+        CREATE INDEX cold_chat_turn ON conversation_events(turn_id,sequence);
+        CREATE INDEX cold_events_target ON events(target,id);
+    ",
+    )
+    .map_err(storage)?;
+    drop(conn);
+    let image = Arc::new(Projection {
+        cuts,
+        path: temp.into_temp_path(),
+    });
+    caches.insert(root.to_owned(), image.clone());
+    Ok(image)
+}
+
+pub(super) fn mount(conn: &Connection) -> Result<()> {
+    let cuts = cuts(conn)?;
+    // The attached pathname is also a marker on this reader connection.
+    let current: Option<String> = conn
+        .query_row(
+            "SELECT file FROM pragma_database_list WHERE name='feature_read'",
+            [],
+            |r| r.get(0),
+        )
+        .optional()
+        .map_err(storage)?;
+    if cuts.is_empty() && current.is_none() {
+        return Ok(());
+    }
+    let root =
+        project_storage::connection_root(conn).ok_or_else(|| err("storage", "项目路径缺失"))?;
+    let image = if cuts.is_empty() {
+        None
+    } else {
+        Some(projection(&root, conn, cuts)?)
+    };
+    if current.as_deref() == image.as_ref().and_then(|image| image.path.to_str()) {
+        return Ok(());
+    }
+    conn.execute_batch("PRAGMA query_only=OFF")
+        .map_err(storage)?;
+    let result = (|| {
+        if current.is_some() {
+            for (table, _) in TABLES {
+                conn.execute_batch(&format!("DROP VIEW IF EXISTS temp.{table}"))
+                    .map_err(storage)?;
+            }
+            conn.execute_batch("DETACH DATABASE feature_read")
+                .map_err(storage)?;
+        }
+        if let Some(image) = &image {
+            conn.execute(
+                "ATTACH DATABASE ?1 AS feature_read",
+                [image.path.to_string_lossy().as_ref()],
+            )
+            .map_err(storage)?;
+            let active_shift = image.cuts.len() as u64 * 1_000_000_000;
+            for (table, keys) in TABLES {
+                let fields = columns(conn, table)?;
+                let names = |alias: &str| {
+                    fields
+                        .iter()
+                        .map(|col| format!("{alias}.\"{col}\""))
+                        .collect::<Vec<_>>()
+                        .join(",")
+                };
+                conn.execute_batch(&format!(
+                    "CREATE TEMP VIEW {table} AS SELECT {shift} AS rowid, {hot} FROM main.{table} AS m
+                       UNION ALL SELECT a._source_order AS rowid, {cold} FROM feature_read.{table} AS a
+                       WHERE NOT EXISTS (SELECT 1 FROM main.{table} AS h WHERE {pk})",
+                    shift=match order(table) { "rowid" => format!("{active_shift}+m.rowid"), "id" => "m.id".into(), _ => "0".into() },
+                    hot=names("m"),cold=names("a"),pk=key_match(keys,"h","a"),
+                )).map_err(storage)?;
+            }
+        }
+        Ok(())
+    })();
+    let restore = conn.execute_batch("PRAGMA query_only=ON").map_err(storage);
+    result.and(restore)
+}
+
+pub(super) const LAYOUT: &str = "single-host-resource-v2-feature-projection";
+
+fn main_tables(conn: &Connection) -> Result<Vec<String>> {
+    let mut query = conn
+        .prepare(
+            "SELECT name FROM main.sqlite_schema WHERE type='table' AND name NOT LIKE 'sqlite_%'",
+        )
+        .map_err(storage)?;
+    query
+        .query_map([], |r| r.get::<_, String>(0))
+        .map_err(storage)?
+        .collect::<rusqlite::Result<_>>()
+        .map_err(storage)
+}
+
+fn protect_shared(conn: &Connection) -> Result<()> {
+    let mut incoming = Vec::new();
+    for child in main_tables(conn)? {
+        // Both tables are rebuildable witnesses over the remaining online records.
+        if matches!(
+            child.as_str(),
+            "governance_source_scans" | "governance_source_refs"
+        ) {
+            continue;
+        }
+        require(
+            child
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'_'),
+            "项目表名无效",
+        )?;
+        let mut q = conn
+            .prepare(&format!("PRAGMA main.foreign_key_list({child})"))
+            .map_err(storage)?;
+        let fks = q
+            .query_map([], |r| {
+                Ok((
+                    r.get::<_, i64>(0)?,
+                    r.get::<_, String>(2)?,
+                    r.get::<_, String>(3)?,
+                    r.get::<_, Option<String>>(4)?,
+                ))
+            })
+            .map_err(storage)?
+            .collect::<rusqlite::Result<Vec<_>>>()
+            .map_err(storage)?;
+        let mut groups = BTreeMap::<i64, Vec<_>>::new();
+        for (fk, parent, source, target) in fks {
+            if TABLES.iter().any(|(t, _)| *t == parent) {
+                groups.entry(fk).or_default().push((parent, source, target));
+            }
+        }
+        for group in groups.values() {
+            let parent = &group[0].0;
+            let parent_keys = TABLES.iter().find(|(t, _)| *t == parent).unwrap().1;
+            let link = group
+                .iter()
+                .enumerate()
+                .map(|(i, (_, src, to))| {
+                    let target = to
+                        .as_deref()
+                        .or_else(|| parent_keys.get(i).copied())
+                        .ok_or_else(|| err("storage", "引用字段缺少主键"))?;
+                    Ok(format!("c.\"{src}\"=m.\"{target}\""))
+                })
+                .collect::<Result<Vec<_>>>()?
+                .join(" AND ");
+            let live = TABLES
+                .iter()
+                .find(|(t, _)| *t == child)
+                .map(|(_, keys)| {
+                    format!(
+                        "AND NOT EXISTS (SELECT 1 FROM cut_{child} x WHERE {})",
+                        key_match(keys, "x", "c"),
+                    )
+                })
+                .unwrap_or_default();
+            incoming.push(format!(
+                "DELETE FROM cut_{parent} AS p WHERE EXISTS (
+                SELECT 1 FROM main.{parent} m JOIN main.{child} c ON {link}
+                WHERE {} {live})",
+                key_match(parent_keys, "m", "p")
+            ));
+        }
+    }
+    loop {
+        let mut protected = 0;
+        for sql in &incoming {
+            protected += conn.execute(sql, []).map_err(storage)?;
+        }
+        if protected == 0 {
+            return Ok(());
+        }
+    }
+}
+
+fn stage_cuts(tx: &Connection, catalog: &str) -> Result<Value> {
+    let latest: u64 = tx
+        .query_row("SELECT coalesce(max(id),0) FROM main.events", [], |r| {
+            r.get(0)
+        })
+        .map_err(storage)?;
+    for (table, keys) in TABLES {
+        let cols = columns(tx, table)?;
+        let equal = cols
+            .iter()
+            .map(|col| format!("m.\"{col}\" IS a.\"{col}\""))
+            .collect::<Vec<_>>()
+            .join(" AND ");
+        let select = keys
+            .iter()
+            .map(|key| format!("m.{key}"))
+            .collect::<Vec<_>>()
+            .join(",");
+        let extra = match *table {
+            "governance_records" => format!(
+                "AND m.type!='domain_entity'
+                AND m.type NOT IN (SELECT value FROM json_each('{catalog}'))
+                AND m.type NOT IN ('configuration_transfer')"
+            ),
+            "events" => format!("AND m.id!={latest}"),
+            "resource_versions" => "AND (m.kind!='governance' OR NOT EXISTS(
+                 SELECT 1 FROM main.governance_records g WHERE g.id=m.resource_id AND g.type='domain_entity'))".into(),
+            _ => String::new(),
+        };
+        tx.execute_batch(&format!(
+            "CREATE TEMP TABLE cut_{table}({keys}, PRIMARY KEY({keys})) WITHOUT ROWID;
+             INSERT INTO cut_{table} SELECT {select} FROM main.{table} m JOIN feature_stage.{table} a
+              ON {join} WHERE {equal} {extra}",
+            keys=keys.join(","),join=key_match(keys,"m","a"),
+        )).map_err(storage)?;
+    }
+    protect_shared(tx)?;
+    let triggers = {
+        let mut statement=tx.prepare("SELECT name,sql FROM main.sqlite_schema WHERE type='trigger'
+            AND name IN ('conversation_event_no_delete','governance_no_delete','interaction_no_delete',
+              'session_no_delete','turn_no_delete','execution_no_delete','snapshot_no_delete')").map_err(storage)?;
+        statement
+            .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))
+            .map_err(storage)?
+            .collect::<rusqlite::Result<Vec<_>>>()
+            .map_err(storage)?
+    };
+    for (name, _) in &triggers {
+        tx.execute_batch(&format!("DROP TRIGGER main.{name}"))
+            .map_err(storage)?;
+    }
+    let mut moved = serde_json::Map::new();
+    for (table, keys) in TABLES.iter().rev() {
+        let count = tx
+            .execute(
+                &format!(
+                    "DELETE FROM main.{table} AS m
+             WHERE EXISTS(SELECT 1 FROM cut_{table} a WHERE {})",
+                    key_match(keys, "m", "a")
+                ),
+                [],
+            )
+            .map_err(storage)?;
+        moved.insert((*table).into(), json!(count));
+    }
+    for (_, sql) in triggers {
+        tx.execute_batch(&sql).map_err(storage)?;
+    }
+    for (table, _) in TABLES {
+        tx.execute_batch(&format!("DROP TABLE temp.cut_{table}"))
+            .map_err(storage)?;
+    }
+    let violation: Option<(String, i64, String)> = tx
+        .query_row("PRAGMA main.foreign_key_check", [], |r| {
+            Ok((r.get(0)?, r.get(1)?, r.get(2)?))
+        })
+        .optional()
+        .map_err(storage)?;
+    require(
+        violation.is_none(),
+        format!("在线业务引用还未转入档案: {violation:?}"),
+    )?;
+    Ok(Value::Object(moved))
+}
+
+pub(super) fn cut(conn: &mut Connection, root: &Path, feature: &str) -> Result<Value> {
+    initialize(conn)?;
+    let (digest, roots): (String, String) = conn
+        .query_row(
+            "SELECT digest,roots FROM feature_archives WHERE feature_id=?1",
+            [feature],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .optional()
+        .map_err(storage)?
+        .ok_or_else(|| err("not_found", "找不到已经核验的工作档案"))?;
+    if conn
+        .prepare_cached("SELECT 1 FROM feature_cuts WHERE feature_id=?1 AND digest=?2")
+        .map_err(storage)?
+        .exists(rusqlite::params![feature, digest])
+        .map_err(storage)?
+    {
+        return Ok(json!({"feature_id":feature,"changed":false}));
+    }
+    let active: bool = conn
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM governance_records WHERE type='workflow_instance'
+           AND json_extract(data,'$.root_instance_id') IN (SELECT value FROM json_each(?1))
+           AND coalesce(json_extract(data,'$.status'),'') NOT IN ('completed','cancelled','failed'))
+          OR EXISTS(SELECT 1 FROM governance_records WHERE type='workflow_controller'
+           AND json_extract(data,'$.root_instance_id') IN (SELECT value FROM json_each(?1))
+           AND coalesce(json_extract(data,'$.status'),'')!='closed')",
+            [&roots],
+            |r| r.get(0),
+        )
+        .map_err(storage)?;
+    require(!active, "工作项仍在运转，无法切换历史存储")?;
+    let stage = projection(root, conn, vec![(feature.into(), digest.clone())])?;
+    conn.execute(
+        "ATTACH DATABASE ?1 AS feature_stage",
+        [stage.path.to_string_lossy().as_ref()],
+    )
+    .map_err(storage)?;
+    let outcome = (|| {
+        let tx = conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(storage)?;
+        let roots: Vec<String> = serde_json::from_str(&roots).map_err(storage)?;
+        require(
+            feature_pack::ready(&tx, &roots)?,
+            "工作项重新启动，无法切换历史库",
+        )?;
+        let writer = tx
+            .prepare_cached(
+                "SELECT 1 FROM main.executions WHERE writer_revoked=0
+               AND session_id IN (SELECT id FROM feature_stage.sessions) LIMIT 1",
+            )
+            .map_err(storage)?
+            .exists([])
+            .map_err(storage)?;
+        require(!writer, "工作项仍有会话写权，无法切换历史库")?;
+        tx.execute_batch("PRAGMA defer_foreign_keys=ON")
+            .map_err(storage)?;
+        let moved = stage_cuts(&tx, &json!(devdesk_core::CATALOG_RECORD_KINDS).to_string())?;
+        tx.execute(
+            "INSERT INTO feature_cuts VALUES(?1,?2) ON CONFLICT(feature_id) DO UPDATE SET digest=excluded.digest",
+            rusqlite::params![feature, digest],
+        )
+        .map_err(storage)?;
+        tx.execute("UPDATE dataset_layout SET contract=?1 WHERE id=1", [LAYOUT])
+            .map_err(storage)?;
+        tx.commit().map_err(storage)?;
+        Ok(json!({"feature_id":feature,"changed":true,"rows":moved}))
+    })();
+    let detached = conn
+        .execute_batch("DETACH DATABASE feature_stage")
+        .map_err(storage);
+    let result = outcome?;
+    detached?;
+    Ok(result)
+}

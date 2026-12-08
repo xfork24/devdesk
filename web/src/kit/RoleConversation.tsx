@@ -118,11 +118,24 @@ export function RoleConversation({
   const hostGeneration = useRef(streamGeneration);
   hostGeneration.current = streamGeneration;
   const [sessionId, setSessionId] = useState(initialSession || "");
-  const [turnId, setTurnId] = useState(initialTurn || "");
+  const [requestedTurnId, setTurnId] = useState(initialTurn || "");
   useEffect(() => {
     setTurnId(sessionId === initialSession ? initialTurn || "" : "");
   }, [sessionId, initialSession, initialTurn]);
-  const [detail, setDetail] = useState<Row>();
+  const sessionKey = JSON.stringify([project.id, owner, sessionId]);
+  const [loadedConversation, setConversation] = useState<{
+    sessionKey: string;
+    turnId: string;
+    detail: Row;
+    events: Row[];
+  }>();
+  const visible =
+    loadedConversation?.sessionKey === sessionKey
+      ? loadedConversation
+      : undefined;
+  const detail = visible?.detail;
+  const turnId = visible?.turnId ?? requestedTurnId;
+  const switchingTurn = Boolean(visible && turnId !== requestedTurnId);
   const workflowContext = detail?.workflow_context;
   const executionSource = useReading(
     request,
@@ -171,7 +184,7 @@ export function RoleConversation({
   }, [project.id, materialInstance, materialExecution, refreshMaterialIndex]);
   const currentBinding =
     detail?.current_runtime_binding || detail?.session.runtime_binding;
-  const [events, setEvents] = useState<Row[]>([]);
+  const events = visible?.events;
   const [input, setInput] = useState("");
   const [approvalNotice, setApprovalNotice] = useState("");
   const messageDrafts = useRef(
@@ -203,8 +216,7 @@ export function RoleConversation({
     setSessions([]);
     setSessionAnchor("");
     setSessionId("");
-    setDetail(undefined);
-    setEvents([]);
+    setConversation(undefined);
     setInput("");
     setExperienceRefs([]);
     cursor.current = 0;
@@ -390,9 +402,10 @@ export function RoleConversation({
     currentBinding?.agent_configuration?.agent_instance_id ||
     detail?.agent_instance_id;
   const continuationReady =
+    !switchingTurn &&
     (!active || active.status === "needs_reconciliation") &&
     Boolean(continuationAgent);
-  const canDeleteHistory = acceptsExperience && !active;
+  const canDeleteHistory = acceptsExperience && !active && !switchingTurn;
   const anchoredTurn = sessionId === initialSession ? initialTurn : undefined;
   const messageKey = `${project.id}:${owner}:${sessionId}`;
   useEffect(() => {
@@ -483,9 +496,8 @@ export function RoleConversation({
     const initial = owner === initialOwner ? initialSession || "" : "";
     setSessionAnchor(initial);
     setSessionId(initial);
-    setDetail(undefined);
+    setConversation(undefined);
     setSessions([]);
-    setEvents([]);
     setExperienceRefs([]);
     cursor.current = 0;
   }, [global, project.id, owner, initialOwner, initialSession]);
@@ -506,8 +518,6 @@ export function RoleConversation({
   useEffect(() => {
     const current = ++generation.current;
     cursor.current = 0;
-    setEvents([]);
-    setDetail(undefined);
     setConversationReadError("");
     if (!sessionId) return;
     const controller = new AbortController();
@@ -515,6 +525,7 @@ export function RoleConversation({
     let inFlight = false;
     let actionCursor = 0;
     let replyCursor = 0;
+    let firstPage = true;
     let observedHost = hostGeneration.current;
     let observedFinish: number | null | undefined;
     async function poll() {
@@ -538,16 +549,15 @@ export function RoleConversation({
               action_cursor: actionCursor,
               reply_cursor: replyCursor,
               limit: 100,
-              anchor_turn_id: turnId || anchoredTurn,
-              events_turn_id: turnId || undefined,
-              compact_completed_events: turnId ? true : undefined,
+              anchor_turn_id: requestedTurnId || anchoredTurn,
+              events_turn_id: requestedTurnId || undefined,
+              compact_completed_events: requestedTurnId ? true : undefined,
             },
             controller.signal,
           );
           if (stopped || current !== generation.current) return;
           detailGeneration.current = current;
           setConversationReadError("");
-          setDetail(value);
           const latestFinish =
             (value.turns as Row[]).find((turn) => turn.finished != null)
               ?.finished ?? null;
@@ -565,23 +575,30 @@ export function RoleConversation({
             ...(replies?.events || []),
             ...interactionMessages(value.interactions || []),
           ];
-          if (incoming.length) {
-            setEvents((old) => {
-              const known = new Set(old.map((event) => event.id));
-              const additions = incoming.filter(
-                (event) => !known.has(event.id),
-              );
-              const changed = new Map<string, Row>(
-                [...(actions?.events || []), ...(replies?.events || [])].map(
-                  (event: Row) => [event.id, event],
-                ),
-              );
-              const existing = changed.size
-                ? old.map((event) => changed.get(event.id) || event)
-                : old;
-              return additions.length ? [...existing, ...additions] : existing;
-            });
-          }
+          const replace = firstPage;
+          firstPage = false;
+          setConversation((previous) => {
+            const old =
+              !replace && previous?.sessionKey === sessionKey
+                ? previous.events
+                : [];
+            const known = new Set(old.map((event) => event.id));
+            const additions = incoming.filter((event) => !known.has(event.id));
+            const changed = new Map<string, Row>(
+              [...(actions?.events || []), ...(replies?.events || [])].map(
+                (event: Row) => [event.id, event],
+              ),
+            );
+            const existing = changed.size
+              ? old.map((event) => changed.get(event.id) || event)
+              : old;
+            return {
+              sessionKey,
+              turnId: requestedTurnId,
+              detail: value,
+              events: additions.length ? [...existing, ...additions] : existing,
+            };
+          });
           actionCursor = actions?.next_cursor ?? actionCursor;
           replyCursor = replies?.next_cursor ?? replyCursor;
           cursor.current = value.next_cursor;
@@ -610,7 +627,8 @@ export function RoleConversation({
     captureFeedback,
     historyRefresh,
     anchoredTurn,
-    turnId,
+    requestedTurnId,
+    sessionKey,
   ]);
   async function action(work: () => Promise<void>) {
     captureFeedback();
@@ -848,13 +866,13 @@ export function RoleConversation({
       (row) => row.type === "agent" && row.id === detail?.session.agent,
     )?.name;
   const controllerConversation = useMemo(
-    () => hasController || events.some(isControllerPrompt),
+    () => hasController || events?.some(isControllerPrompt) || false,
     [events, hasController],
   );
   const conversation = useMemo(
     () =>
       conversationTimeline(
-        events,
+        events || [],
         controllerConversation,
         materialIndex?.records,
       ),
@@ -1184,6 +1202,9 @@ export function RoleConversation({
           读取会话失败 · {displayText(conversationReadError)}
         </p>
       )}
+      {sessionId && !detail && !conversationReadError && (
+        <p role="status">正在读取会话…</p>
+      )}
       {detail && (
         <>
           <section aria-label="会话与流程关联">
@@ -1191,19 +1212,27 @@ export function RoleConversation({
               会话 ID：<code>{displayText(detail.session.id)}</code>
             </p>
             <label>
-              讨论轮次
+              <span>
+                讨论轮次
+                {switchingTurn && !conversationReadError && (
+                  <small className="muted" role="status">
+                    {" "}
+                    · 正在读取所选轮次…
+                  </small>
+                )}
+              </span>
               <ActionSelect
                 aria-label="讨论轮次"
-                value={turnId}
+                value={requestedTurnId}
                 onChange={(event) => setTurnId(event.target.value)}
               >
                 <option value="">全部轮次</option>
-                {turnId &&
+                {requestedTurnId &&
                   !(detail.turns || []).some(
-                    (turn: Row) => turn.id === turnId,
+                    (turn: Row) => turn.id === requestedTurnId,
                   ) && (
-                    <option value={turnId}>
-                      定位轮次 · {displayText(turnId)}
+                    <option value={requestedTurnId}>
+                      定位轮次 · {displayText(requestedTurnId)}
                     </option>
                   )}
                 {orderedTurns.map((turn) => (
@@ -1436,7 +1465,12 @@ export function RoleConversation({
             </p>
           )}
           {references}
-          <div role="log" aria-label="讨论记录" className="conversation-log">
+          <div
+            role="log"
+            aria-label="讨论记录"
+            className="conversation-log"
+            inert={switchingTurn}
+          >
             {timeline.map((item, index) => {
               const itemTurn =
                 item.kind === "activity" ? item.turnId : item.event.turn_id;

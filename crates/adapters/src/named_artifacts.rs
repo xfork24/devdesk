@@ -40,7 +40,15 @@ fn destination(root: &Path, seal: &ArtifactSeal) -> Result<PathBuf> {
         seal.artifact.origin,
     )?;
     require(
-        expected.artifact.relative_path == seal.artifact.relative_path
+        expected.artifact.relative_path
+            == format!(
+                "{}/{}/{}/{}/{}",
+                parts[0],
+                parts[1],
+                parts[2],
+                ArtifactSeal::directory_name(parts[3]),
+                parts[4]
+            )
             && expected.artifact.media_type == seal.artifact.media_type,
         "Artifact 路径与原身份、归属或格式不一致",
     )?;
@@ -56,7 +64,18 @@ pub(super) fn inspect(root: &Path, seal: &ArtifactSeal) -> Result<Option<Artifac
     let path = destination(root, seal)?;
     let file = match File::open(&path) {
         Ok(file) => file,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            let Some(body) = FileArtifacts::new(root.to_path_buf()).read_body(
+                Some(&seal.artifact.id),
+                &seal.artifact.relative_path,
+                &seal.artifact.sha256,
+            )?
+            else {
+                return Ok(None);
+            };
+            require(body.len() as u64 == seal.bytes, "归档产物长度与原身份不符")?;
+            return Ok(Some(seal.artifact.clone()));
+        }
         Err(error) => return Err(storage(error)),
     };
     let metadata = file.metadata().map_err(storage)?;
@@ -122,4 +141,63 @@ pub(super) fn seal(root: &Path, seal: &ArtifactSeal, body: &str) -> Result<Artif
     })();
     let _ = fs::remove_file(&temporary);
     result
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn new_artifacts_use_current_directories_and_old_seals_remain_recoverable() {
+        let root = tempfile::tempdir().unwrap();
+        for (old, new, extension) in [
+            ("protocol", "protocols", "md"),
+            ("conversation", "conversations", "md"),
+            ("workflow-outputs", "deliveries", "json"),
+        ] {
+            let current = ArtifactSeal::prepare(
+                id(),
+                &MaterialOwner::Global,
+                new,
+                "new body",
+                Origin::External,
+            )
+            .unwrap();
+            let expected = format!(
+                "artifacts/global/root/{new}/{}.{extension}",
+                current.artifact.id
+            );
+            assert_eq!(
+                seal(root.path(), &current, "new body")
+                    .unwrap()
+                    .relative_path,
+                expected
+            );
+
+            let mut legacy = ArtifactSeal::prepare(
+                id(),
+                &MaterialOwner::Global,
+                new,
+                "old body",
+                Origin::External,
+            )
+            .unwrap();
+            legacy.artifact.relative_path = format!(
+                "artifacts/global/root/{old}/{}.{extension}",
+                legacy.artifact.id
+            );
+            let recovered = seal(root.path(), &legacy, "old body").unwrap();
+            assert_eq!(recovered.relative_path, legacy.artifact.relative_path);
+            assert_eq!(
+                inspect(root.path(), &legacy).unwrap().unwrap().sha256,
+                recovered.sha256
+            );
+            assert_eq!(
+                FileArtifacts::new(root.path().to_path_buf())
+                    .read(&recovered)
+                    .unwrap(),
+                b"old body"
+            );
+        }
+    }
 }

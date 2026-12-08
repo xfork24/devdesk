@@ -9,6 +9,15 @@ pub struct ArtifactSeal {
     pub bytes: u64,
 }
 impl ArtifactSeal {
+    pub fn directory_name(category: &str) -> &str {
+        match category {
+            "protocol" => "protocols",
+            "conversation" => "conversations",
+            "workflow-outputs" => "deliveries",
+            _ => category,
+        }
+    }
+
     /// The application supplies the operation-bound identity. Domain rules do
     /// not allocate identities, inspect paths or observe wall time.
     pub fn prepare(
@@ -18,6 +27,7 @@ impl ArtifactSeal {
         body: &str,
         origin: Origin,
     ) -> Result<Self> {
+        let category = Self::directory_name(category);
         let (project_id, folder) = match owner {
             MaterialOwner::Global => (None, "global".to_owned()),
             MaterialOwner::Project { id } => (Some(id.clone()), format!("project-{id}")),
@@ -34,7 +44,7 @@ impl ArtifactSeal {
             )?;
         }
         require(body.len() <= 64 * 1024 * 1024, "单个 Artifact 超出封存预算")?;
-        let json = ["snapshots", "workflow-outputs", "proposals"].contains(&category);
+        let json = ["snapshots", "deliveries", "proposals"].contains(&category);
         let extension = if json { "json" } else { "md" };
         Ok(Self {
             artifact: Artifact {

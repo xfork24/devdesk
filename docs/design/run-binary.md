@@ -72,12 +72,31 @@ Core 使用父目录下的 `core/`，领域默认使用同一父目录下以领�
 ```sh
 devdesk-host storage upgrade-global --data /path/to/data
 devdesk-host storage compact --data /path/to/data --project <project-id>
+devdesk-host storage archive --data /path/to/data --project <project-id>
+devdesk-host storage archive-feature --data /path/to/data --project <project-id>
+devdesk-host storage split-feature --data /path/to/data --project <project-id> --feature <feature-id>
 devdesk-host storage rebuild-workflow-display --data /path/to/data --project <project-id>
 ```
 
 全局升级命令持有数据集独占锁，先在数据集外备份 global 24，再升级安装表并保留已有安装。输出包含源版本、目标版本、安装行数与备份路径。
 
-全局讨论库使用项目参数 `00000000-0000-4000-8000-000000000000`。`storage compact` 将仍被引用的对象合并，核验每条索引对应的正文后清理散文件。备份项目时一起保存项目库、`artifacts/` 和 `payloads/`。
+全局讨论库使用项目参数 `00000000-0000-4000-8000-000000000000`。`storage compact` 将仍被引用的对象合并，核验每条索引对应的正文后清理散文件。备份项目时一起保存项目库、`artifacts/`、`payloads/` 和 `history/`。
+
+项目 Host 按 Feature 工作流树自动封包。封包等待对应流程、主管、会话写权和待处理操作结束。仍能原地重试的失败流程继续保有运行状态。同项目的其他 Feature 可继续运行。项目库持有项目配置、Feature 目录和归档定位索引，以及仍在运行的记录。已封包的工作流、会话、交付、资源版本和可明确归属的命令回执由包内数据库提供。Host 核验包成员与项目库记录后清退原记录，并回收可用页。
+
+`storage archive` 适用于已经停止、无在途工作和容器的项目。它将封存产物和仍被引用的正文写入按对象独立读取的压缩包，校验正文后回收散文件。产物 ID、SHA-256 和下载链接保持原样。已消费的原生观察正文可外置到同一存储。已封存协议、写权已撤销且无额外工作文件的终态正式会话可清退原生目录，后续工作从旧记录开启后继会话。请用支持压缩包的 Host 打开归档后的项目。回到旧版时恢复归档前配套的项目数据库及文件。
+
+每个已归档 Feature 使用一个 `features/<feature-id>.pack`。包内包含 `feature.sqlite3`、带成员摘要的 `feature.json`、正文和具有明确归属的执行资料。多个包能独立存在。工作台按原 ID 和顺序读取材料、会话和原文件，读缓存可从已核验的包重建。永久删除 Feature 会先退役该包的项目索引，再删除包文件。仍被在线记录使用的旧共享正文会在删除前保留。
+
+进入已归档 Feature 时，Host 在后台预取项目 `cache/<feature-id>/` 的 SQLite 读缓存。执行目录、交付定位、计划步骤和聊天分页使用对应索引，已读取的原文件与正文按 SHA-256 缓存在同一目录。Host 按最后访问时间回收超过七天的缓存。删除缓存后，首次读取可以从项目数据库与 Feature 包重建。
+
+归档时按 Git 操作身份和工作归属收录 `execution/git-operations` 中的日志，摘要核对后清退原件。Git 工作树仅在执行期间使用。已归档 Feature 的检出目录在工作树干净且同一提交仍能从项目仓库分支恢复时清退。仍在运行、含未提交改动或无法核对分支的检出目录保留。
+
+已有旧格式 Feature 包的项目可停机运行 `storage split-feature`，为原包补齐旧回执和版本索引并清退项目库中的副本。旧存储中只有一个已终止 Feature 且现有会话均可归属时，可以先用 `storage archive-feature` 发布，读回确认后带 `--retire-sources` 运行以清退旧包外文件及干净的 Git 检出目录。使用旧版 Host 时需要恢复归档前的项目数据。
+
+在仓库根目录可以用 `python3 tests/live/export_evidence.py --data /path/to/data --project <project-id> --output /tmp/devdesk-evidence` 导出并核验项目及各 Feature 包已登记的产物。输出目录应尚未存在。新写入和导出的对应目录统一使用 `protocols/`、`conversations/` 和 `deliveries/`。`MANIFEST.json` 的 `artifact_path_aliases` 提供旧路径到导出路径的映射。导出器按产物的 SHA-256 校验字节内容。
+
+导出目录的 `project.sqlite3` 是工程库的同一时点快照。`project-records.json` 将快照表展开供阅览。完整恢复需要同时保存项目目录内的 `features/`、Git 仓库和当时仍在使用的项目运行文件。
 
 流程展示回填使用固定的项目事件位置，从已提交的流程实例和步骤版本批量恢复展示表。回填事务提交前核对数量及精确引用，支持 v64。
 

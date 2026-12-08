@@ -43,6 +43,7 @@ import {
 } from "@devdesk/web-kit";
 
 import { WorkflowExecutionRecords } from "./WorkflowExecutionRecords";
+import { executionDirectoryParams } from "./workflow-record-data";
 
 import {
   FeatureBranchQueue,
@@ -74,11 +75,13 @@ import {
   ChevronRight,
   FolderOpen,
   CircleDot,
+  Check,
   Activity,
   Box,
   AlertTriangle,
 } from "lucide-react";
 import { WorkflowMaterials } from "./WorkflowMaterials";
+import { materialDirectoryParams } from "./workflow-material-data";
 import { WorkflowScope } from "./WorkflowScope";
 import { GitHubConnection } from "./GitHubConnection";
 
@@ -413,6 +416,96 @@ function executionTabFromRoute(
   fallback = defaultExecutionTab,
 ) {
   return detail === "context" ? "records" : detail || fallback;
+}
+
+function FeatureCacheProgress({
+  projectId,
+  featureId,
+  request,
+  visible,
+}: {
+  projectId: string;
+  featureId: string;
+  request: Request;
+  visible: boolean;
+}) {
+  const [status, setStatus] = useState<"building" | "ready" | "failed">();
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
+    const options = { prefetch: true, signal };
+    const params = { project_id: projectId, work_id: featureId };
+    let dismissal: ReturnType<typeof setTimeout> | undefined;
+    async function prepare() {
+      try {
+        const state = await request(
+          "query.archived_work_cache",
+          params,
+          options,
+        );
+        if (signal.aborted || state.state !== "missing") return;
+        setStatus("building");
+        const cache = await request(
+          "query.archived_work_cache",
+          { ...params, prepare: true },
+          options,
+        );
+        if (signal.aborted) return;
+        if (cache.state !== "ready") {
+          setStatus(undefined);
+          return;
+        }
+        setStatus("ready");
+        dismissal = setTimeout(() => setStatus(undefined), 3200);
+      } catch (error) {
+        if (
+          !signal.aborted &&
+          !(error instanceof RpcError && error.code === "method_not_found")
+        )
+          setStatus("failed");
+      } finally {
+        if (!signal.aborted) {
+          void Promise.allSettled([
+            request(
+              "query.workflow_materials",
+              materialDirectoryParams(projectId, featureId),
+              options,
+            ),
+            request(
+              "query.workflow_executions",
+              executionDirectoryParams(projectId, featureId),
+              options,
+            ),
+          ]);
+        }
+      }
+    }
+    void prepare();
+    return () => {
+      controller.abort();
+      clearTimeout(dismissal);
+    };
+  }, [featureId, projectId, request]);
+
+  if (!visible) return null;
+  return (
+    <span className="sd-feature-cache" role="status">
+      {status === "building" && (
+        <>
+          <progress aria-label="缓存构建中" />
+          <span>缓存构建中</span>
+        </>
+      )}
+      {status === "ready" && (
+        <span className="sd-feature-cache-ready">
+          <Check size={14} aria-hidden="true" />
+          缓存构建成功
+        </span>
+      )}
+      {status === "failed" && <span>缓存构建失败</span>}
+    </span>
+  );
 }
 
 function App({
@@ -1255,6 +1348,7 @@ function App({
     workflow?: { last?: { id?: string } };
   })[] = selectedProjectMatches ? loadedData?.features || [] : [];
   const queuedFeature = features.find((feature) => feature.id === featureId);
+  const headerFeature = f?.id === featureId ? f : queuedFeature;
   const project = loadedData?.active_project?.workspace_definition?.repository
     ? loadedData.active_project
     : undefined;
@@ -1789,7 +1883,18 @@ function App({
             <FolderOpen size={15} />
             <span>{displayText(project?.title || "工作空间")}</span>
             <ChevronRight size={14} />
-            <span>{displayText(f?.title || "总览")}</span>
+            <span className="sd-breadcrumb-title">
+              {displayText(headerFeature?.title || "总览")}
+            </span>
+            {projectId && featureId && (
+              <FeatureCacheProgress
+                key={`${projectId}:${featureId}`}
+                projectId={projectId}
+                featureId={featureId}
+                request={rpc}
+                visible={Boolean(headerFeature)}
+              />
+            )}
           </div>
           <div className="sd-header-right">
             <span

@@ -200,16 +200,18 @@ pub(crate) fn retire_protocol(
     if !raw.is_file() {
         return Ok(());
     }
-    let sealed = FileArtifacts::new(root.to_owned()).checked_path(relative_path)?;
+    let files = FileArtifacts::new(root.to_owned());
+    let sealed = files.checked_path(relative_path)?;
     require(
         sealed
             .parent()
             .and_then(Path::file_name)
-            .is_some_and(|part| part == "protocol"),
+            .and_then(|part| part.to_str())
+            .is_some_and(|part| ArtifactSeal::directory_name(part) == "protocols"),
         "只清理具有协议产物的日志",
     )?;
     require(
-        digest(&sealed)? == expected && digest(&raw)? == expected,
+        files.read_body(None, relative_path, expected)?.is_some() && digest(&raw)? == expected,
         "原始协议日志和已封存产物不一致",
     )?;
     fs::remove_file(raw).map_err(storage)

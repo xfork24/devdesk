@@ -24,6 +24,7 @@ impl StoreChanges {
 }
 pub(super) fn events_after(conn: &Connection, cursor: u64, limit: usize) -> Result<Vec<Event>> {
     let _span = performance::Span::new("events.indexed_read");
+    let _history = history_archive::read_scope();
     let cursor = i64::try_from(cursor).unwrap_or(i64::MAX);
     let mut query = conn
         .prepare_cached(
@@ -44,7 +45,7 @@ pub(super) fn events_after(conn: &Connection, cursor: u64, limit: usize) -> Resu
         .collect::<std::result::Result<Vec<_>, _>>()
         .map_err(storage)?
         .into_iter()
-        .map(event_detail)
+        .map(|event| event_detail(conn, event))
         .collect()
 }
 
@@ -74,7 +75,9 @@ pub(super) fn decode_versions(detail: &str) -> Result<Vec<ResourceVersion>> {
         .collect())
 }
 
-pub(super) fn event_detail(mut event: Event) -> Result<Event> {
+pub(super) fn event_detail(conn: &Connection, mut event: Event) -> Result<Event> {
+    event.detail =
+        history_archive::text(conn, "events", Some(&event.id.to_string()), event.detail)?;
     if event.kind == "resource.changed" && event.detail.starts_with("[[") {
         event.detail = encode_versions(&decode_versions(&event.detail)?, false)?;
     }
@@ -92,6 +95,7 @@ pub(super) fn tail(
     limit: usize,
 ) -> Result<Vec<devdesk_core::read_models::TailEvent>> {
     let _span = performance::Span::new("events.bounded_tail_read");
+    let _history = history_archive::read_scope();
     let mut statement = conn.prepare_cached("SELECT id,CASE WHEN length(target)<=1024 THEN target ELSE '' END,CASE WHEN length(kind)<=128 THEN kind ELSE '' END,CASE WHEN length(detail)<=8192 THEN detail ELSE '' END,time,length(target)>1024 OR length(kind)>128 OR length(detail)>8192 FROM events WHERE id>?1 ORDER BY id LIMIT ?2").map_err(storage)?;
     statement
         .query_map(
@@ -117,7 +121,7 @@ pub(super) fn tail(
         .map_err(storage)?
         .into_iter()
         .map(|mut item| {
-            item.event = event_detail(item.event)?;
+            item.event = event_detail(conn, item.event)?;
             if item.event.detail.len() > 8192 {
                 item.event.detail.clear();
                 item.omitted = true;

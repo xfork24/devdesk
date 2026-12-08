@@ -200,7 +200,7 @@ impl Engine {
                 self.worker_protocol_log(&execution).and_then(|log| {
                     log.map(|text| {
                         self.artifacts
-                            .seal_scoped(&owner(session)?, "protocol", &text)
+                            .seal_scoped(&owner(session)?, "protocols", &text)
                     })
                     .transpose()
                 })
@@ -289,7 +289,7 @@ impl Engine {
                 let log = self.worker_protocol_log(&execution).and_then(|log| {
                     log.map(|body| {
                         self.artifacts
-                            .seal_scoped(&owner(session)?, "protocol", &body)
+                            .seal_scoped(&owner(session)?, "protocols", &body)
                     })
                     .transpose()
                 });
@@ -663,7 +663,7 @@ impl Engine {
             let artifact = body
                 .map(|body| {
                     self.artifacts
-                        .seal_scoped(&owner(session)?, "protocol", &body)
+                        .seal_scoped(&owner(session)?, "protocols", &body)
                         .map(|mut artifact| {
                             artifact.origin = Origin::External;
                             artifact

@@ -22,7 +22,7 @@ pub(super) fn page(
         )
     };
     let sql = format!(
-        "SELECT id FROM turns INDEXED BY {index} WHERE {predicate} AND id>?1 ORDER BY id LIMIT 17"
+        "SELECT id FROM main.turns INDEXED BY {index} WHERE {predicate} AND id>?1 ORDER BY id LIMIT 17"
     );
     let mut q = conn.prepare_cached(&sql).map_err(storage)?;
     let mut ids = q
@@ -42,7 +42,7 @@ pub(super) fn answers(pool: &ConnectionPool, turn: &str) -> Result<Vec<PendingIn
     load_table_filtered_params(
         &conn,
         "interactions",
-        "id IN (SELECT i.id FROM interactions i INDEXED BY idx_conversation_answer_pending WHERE i.status='answered' AND i.turn_id=?1 AND NOT EXISTS(SELECT 1 FROM governance_records g WHERE g.type='interaction_reply_intent' AND g.definition_id=i.id AND json_extract(g.data,'$.interaction_revision')=i.revision) ORDER BY i.id LIMIT 16)",
+        "id IN (SELECT i.id FROM main.interactions i INDEXED BY idx_conversation_answer_pending WHERE i.status='answered' AND i.turn_id=?1 AND NOT EXISTS(SELECT 1 FROM governance_records g WHERE g.type='interaction_reply_intent' AND g.definition_id=i.id AND json_extract(g.data,'$.interaction_revision')=i.revision) ORDER BY i.id LIMIT 16)",
         &[&turn],
     )
 }

@@ -426,7 +426,7 @@ impl Engine {
                 &MaterialOwner::Project {
                     id: resources.instance.project_id.clone(),
                 },
-                "workflow-outputs",
+                "deliveries",
                 &body,
                 if matches!(proof, WorkflowOutputProof::HumanReview { .. }) {
                     Origin::Human

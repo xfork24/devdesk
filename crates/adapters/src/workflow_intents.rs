@@ -7,7 +7,7 @@ use rusqlite::{OptionalExtension, params};
 pub(super) fn page(pool: &ConnectionPool, after: Option<&str>) -> Result<WorkflowIntentPage> {
     let _span = performance::Span::new("workflow_intents.page");
     let conn = pool.read()?;
-    let mut query=conn.prepare_cached("SELECT id FROM governance_records INDEXED BY idx_workflow_intent_prepared WHERE type='workflow_intent' AND json_extract(data,'$.status')='prepared' AND id>?1 ORDER BY id LIMIT 17").map_err(storage)?;
+    let mut query=conn.prepare_cached("SELECT id FROM main.governance_records INDEXED BY idx_workflow_intent_prepared WHERE type='workflow_intent' AND json_extract(data,'$.status')='prepared' AND id>?1 ORDER BY id LIMIT 17").map_err(storage)?;
     let mut ids = query
         .query_map([after.unwrap_or("")], |r| r.get::<_, String>(0))
         .map_err(storage)?

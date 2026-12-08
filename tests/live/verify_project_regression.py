@@ -267,8 +267,12 @@ def verify(client, root, data_root, unassisted=False):
                 'pull_request': merged['pull_request']['url'], 'revision': merged['revision']})
         root_row = next(r for r in report['instances'] if r['id'] == root)
         mainline = directory / 'execution/worktrees/mainlines' / project
-        head = subprocess.run(['git', '-C', str(mainline), 'rev-parse', 'HEAD'],
-                              capture_output=True, text=True, check=True, timeout=15).stdout.strip()
+        if mainline.is_dir():
+            checkout = ['git', '-C', str(mainline), 'rev-parse', 'HEAD']
+        else:
+            branch, = db.execute("SELECT branch FROM repository_worktrees WHERE owner_id=? AND kind='mainline'", (project,)).fetchone()
+            checkout = ['git', '--git-dir', str(repository), 'rev-parse', f'refs/heads/{branch}']
+        head = subprocess.run(checkout, capture_output=True, text=True, check=True, timeout=15).stdout.strip()
         require(head == root_row['revision'], 'Mainline is not the accepted Feature revision')
         report['mainline'] = head
         regressions = [r for member in report['instances'] for r in member['regressions']]

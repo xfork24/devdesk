@@ -217,7 +217,8 @@ export function WorkflowControllerRecord({
   const anchor = useRef<HTMLElement>(null);
   const turnId = row.turn_id;
   useEffect(() => {
-    anchor.current?.scrollIntoView({ block: "nearest" });
+    if (window.matchMedia("(max-width: 850px)").matches)
+      anchor.current?.scrollIntoView({ block: "nearest" });
   }, [turnId]);
   const outcomes = outcomeLabels(row);
   return (

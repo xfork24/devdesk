@@ -1323,6 +1323,15 @@
       ]
     },
     {
+      "method": "query.archived_work_cache",
+      "access": "read",
+      "scope": "explicit",
+      "precondition": "none",
+      "sites": [
+        "crates/host/src/workspace.rs"
+      ]
+    },
+    {
       "method": "query.artifact",
       "access": "read",
       "scope": "explicit",

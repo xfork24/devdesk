@@ -11,7 +11,7 @@ fn inherited_snapshot(conn: &Connection, id: Option<&str>) -> Result<Option<Valu
 
 pub(super) fn page(pool: &ConnectionPool, after: Option<&str>) -> Result<ToolCallPage> {
     let conn = pool.read()?;
-    let mut q = conn.prepare_cached("SELECT id FROM governance_records INDEXED BY idx_conversation_capture_pending WHERE type IN ('conversation_capture_intent','captured_experience_intent') AND json_extract(data,'$.status') IN ('prepared','capturing','captured') AND id>?1 ORDER BY id LIMIT 17").map_err(storage)?;
+    let mut q = conn.prepare_cached("SELECT id FROM main.governance_records INDEXED BY idx_conversation_capture_pending WHERE type IN ('conversation_capture_intent','captured_experience_intent') AND json_extract(data,'$.status') IN ('prepared','capturing','captured') AND id>?1 ORDER BY id LIMIT 17").map_err(storage)?;
     let mut ids = q
         .query_map([after.unwrap_or("")], |r| r.get::<_, String>(0))
         .map_err(storage)?

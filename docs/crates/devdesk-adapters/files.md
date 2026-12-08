@@ -39,6 +39,9 @@
 | [src/experience_directory.rs](../../../crates/adapters/src/experience_directory.rs) | Bounded display metadata from authoritative experience rows. No source view reconstruction, execution history or snapshot body is read here. |
 | [src/experience_index.rs](../../../crates/adapters/src/experience_index.rs) | Read experience metadata and immutable snapshot text without rebuilding execution history. |
 | [src/factory_bundle.rs](../../../crates/adapters/src/factory_bundle.rs) | [适配器工厂与配置装载](factory-and-configuration.md) |
+| [src/feature_cache.rs](../../../crates/adapters/src/feature_cache.rs) | Indexed, disposable read snapshots for archived Feature queries. |
+| [src/feature_pack.rs](../../../crates/adapters/src/feature_pack.rs) | Immutable terminal Feature packages, published before legacy files can be retired. |
+| [src/feature_projection.rs](../../../crates/adapters/src/feature_projection.rs) | Disposable read projection of terminal work packs. The main connection still owns the project transaction and its event and catalog clocks. |
 | [src/global_migration.rs](../../../crates/adapters/src/global_migration.rs) | Explicit offline upgrades for the global database. Keep the dataset lock across the backup and the transaction that replaces the installation table. |
 | [src/harness.rs](../../../crates/adapters/src/harness.rs) | [Harness 协议与 Docker 容器](harness-and-protocols.md) |
 | [src/harness_acp.rs](../../../crates/adapters/src/harness_acp.rs) | ACP v1 client. A native process and its bridge serve exactly one DevDesk Turn. |
@@ -47,6 +50,7 @@
 | [src/harness_pi.rs](../../../crates/adapters/src/harness_pi.rs) | Pi's RPC frames and its transport for frozen DevDesk step tools. |
 | [src/harness_startup.rs](../../../crates/adapters/src/harness_startup.rs) | [Harness 协议与 Docker 容器](harness-and-protocols.md) |
 | [src/harness_workspace.rs](../../../crates/adapters/src/harness_workspace.rs) | Materializes worker workspace leases before constructing a container. |
+| [src/history_archive.rs](../../../crates/adapters/src/history_archive.rs) | Immutable, checksummed history blocks. SQLite keeps the existing record keys and fields used by indexed queries. Readers resolve bodies only on demand. |
 | [src/integration_oauth.rs](../../../crates/adapters/src/integration_oauth.rs) | [HTTP、MCP、OAuth 与 Skill 接入](external-integrations.md) |
 | [src/integrations.rs](../../../crates/adapters/src/integrations.rs) | [HTTP、MCP、OAuth 与 Skill 接入](external-integrations.md) |
 | [src/jsonl.rs](../../../crates/adapters/src/jsonl.rs) | [Harness 协议与 Docker 容器](harness-and-protocols.md) |

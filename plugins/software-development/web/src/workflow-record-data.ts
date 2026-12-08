@@ -1,5 +1,26 @@
 import type { Row } from "@devdesk/web-sdk";
 
+export function executionDirectoryParams(
+  projectId: string,
+  ownerId: string,
+  offset = 0,
+  target: Row = {},
+): Row {
+  return {
+    project_id: projectId,
+    owner_id: ownerId,
+    offset,
+    limit: 100,
+    view: "directory",
+    include_default:
+      !target.execution_id &&
+      !target.session_id &&
+      target._section !== "frozen-input"
+        ? true
+        : undefined,
+  };
+}
+
 export function contextEntries(value: Row | undefined): Row[] {
   return (value?.agents ?? []).flatMap((agent: Row) =>
     agent.entries.map((entry: Row) => ({

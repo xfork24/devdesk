@@ -346,7 +346,7 @@ pub(super) fn read(
                         },
                     )
                     .map_err(storage)?;
-                event = store_changes::event_detail(event)?;
+                event = store_changes::event_detail(&tx, event)?;
                 // Fetch one extra character to distinguish a complete short
                 // event from a truncated excerpt without loading its full body.
                 let truncated = p["view"] == "summary" && event.detail.chars().count() > 512;

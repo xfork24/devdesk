@@ -215,9 +215,9 @@ fn value(conn: &Connection, key: &ResourceKey) -> Result<Option<Value>> {
         }
         "controller_runtime_events"=>{
             let (root,cursor):(String,u64)=serde_json::from_str(&key.id).map_err(storage)?;
-            let mut q=conn.prepare_cached("SELECT id,target,kind,detail,time FROM events INDEXED BY events_workflow_root WHERE kind='workflow.runtime' AND json_extract(CASE WHEN kind='workflow.runtime' THEN detail ELSE '{}' END,'$.root_instance_id')=?1 AND id>?2 ORDER BY id LIMIT 32").map_err(storage)?;
+            let mut q=conn.prepare_cached("SELECT id,target,kind,detail,time FROM events WHERE kind='workflow.runtime' AND json_extract(CASE WHEN kind='workflow.runtime' AND json_valid(detail) THEN detail ELSE '{}' END,'$.root_instance_id')=?1 AND id>?2 ORDER BY id LIMIT 32").map_err(storage)?;
             let events=q.query_map(rusqlite::params![root,cursor],|r|Ok(json!({"id":r.get::<_,u64>(0)?,"target":r.get::<_,String>(1)?,"kind":r.get::<_,String>(2)?,"detail":r.get::<_,String>(3)?,"time":r.get::<_,u64>(4)?}))).map_err(storage)?.collect::<rusqlite::Result<Vec<_>>>().map_err(storage)?;
-            let head:u64=conn.query_row("SELECT coalesce(max(id),0) FROM events INDEXED BY events_workflow_root WHERE kind='workflow.runtime' AND json_extract(CASE WHEN kind='workflow.runtime' THEN detail ELSE '{}' END,'$.root_instance_id')=?1",[&root],|r|r.get(0)).map_err(storage)?;
+            let head:u64=conn.query_row("SELECT coalesce(max(id),0) FROM events WHERE kind='workflow.runtime' AND json_extract(CASE WHEN kind='workflow.runtime' AND json_valid(detail) THEN detail ELSE '{}' END,'$.root_instance_id')=?1",[&root],|r|r.get(0)).map_err(storage)?;
             Ok(Some(json!({"events":events,"head":head})))
         }
         "workflow_root_event"=>{
@@ -541,12 +541,7 @@ fn value(conn: &Connection, key: &ResourceKey) -> Result<Option<Value>> {
             let raw=conn.query_row("SELECT json_object('id',id,'session_id',session_id,'project_id',project_id,'status',status) FROM turns WHERE id=?1",[&tid],|r|r.get::<_,String>(0)).optional().map_err(storage)?;
             let Some(raw)=raw else{return Ok(None);};let mut value:Value=serde_json::from_str(&raw).map_err(storage)?;
             if extract{
-                let boundary:u64=conn.query_row("SELECT coalesce(max(sequence),0) FROM conversation_events WHERE turn_id=?1 AND kind='assistant' AND mode='full'",[&tid],|r|r.get(0)).map_err(storage)?;
-                let (count,bytes):(u64,u64)=conn.query_row("SELECT count(*),coalesce(sum(length(CAST(content AS BLOB))),0) FROM conversation_events WHERE turn_id=?1 AND kind='assistant' AND sequence>=?2",rusqlite::params![tid,boundary],|r|Ok((r.get(0)?,r.get(1)?))).map_err(storage)?;
-                require(count<=1024 && bytes<=2*1024*1024,"提案来源超出提取预算，请明确提供材料内容")?;
-                let mut q=conn.prepare_cached("SELECT content FROM conversation_events WHERE turn_id=?1 AND kind='assistant' AND sequence>=?2 ORDER BY sequence").map_err(storage)?;
-                let fragments=q.query_map(rusqlite::params![tid,boundary],|r|r.get::<_,String>(0)).map_err(storage)?.collect::<rusqlite::Result<Vec<_>>>().map_err(storage)?;
-                value["assistant"]=json!(fragments.concat());
+                value["assistant"]=json!(history_archive::assistant(conn,&tid,1024,2*1024*1024,"提案来源超出提取预算，请明确提供材料内容")?);
             }Ok(Some(value))
         }
         "configuration_transfers_active" => {
@@ -1350,7 +1345,7 @@ pub(super) fn sqlite_error(error: rusqlite::Error) -> Error {
     }
 }
 
-fn replay_on(
+pub(super) fn replay_on(
     conn: &Connection,
     command_id: &str,
     expected_fingerprint: &str,
@@ -1371,21 +1366,29 @@ fn replay_on(
         )
         .optional()
         .map_err(sqlite_error)?;
+    let previous = match previous {
+        Some(receipt) => Some(receipt),
+        None => feature_pack::archived_receipt(conn, command_id)?,
+    };
     previous
         .map(|(fingerprint, result, versions, cursor)| {
             if !project_storage::fingerprint_matches(&fingerprint, expected_fingerprint) {
                 return Err(err("invalid_params", "command_id 被不同参数或身份复用"));
             }
             let versions = if versions == project_storage::EVENT_VERSIONS {
-                conn.query_row(
+                let event = conn.query_row(
                     "SELECT CAST(detail AS TEXT) FROM events WHERE id=?1 AND kind='resource.changed'",
-                    [cursor],
-                    |row| row.get(0),
-                )
-                .map_err(sqlite_error)?
+                    [cursor], |row| row.get(0),
+                ).optional().map_err(sqlite_error)?;
+                match event {
+                    Some(detail) => detail,
+                    None => feature_pack::archived_event_detail(conn,cursor)?
+                        .ok_or_else(||err("storage", "命令版本回执缺少原事件"))?,
+                }
             } else {
                 versions
             };
+            let versions = history_archive::text(conn, "events", Some(&cursor.to_string()), versions)?;
             Ok(CommitReceipt {
                 result: payload_store::decode_result(conn, &result)?,
                 versions: store_changes::decode_versions(&versions)?,
@@ -1784,7 +1787,10 @@ fn prepare_writes(
                         payload_store::governance(root, "workflow_instance", &mut value, None)?
                     }
                     "conversation_event"
-                        if matches!(value["kind"].as_str(), Some("user" | "tool")) =>
+                        if matches!(value["kind"].as_str(), Some("user" | "tool"))
+                            || value["content"]
+                                .as_str()
+                                .is_some_and(history_archive::is_archived_text) =>
                     {
                         if let Some(text) = value["content"].as_str() {
                             value["content"] = json!(payload_store::pack_text(root, text)?);

@@ -149,7 +149,7 @@ impl Engine {
                 "conversation-input-artifact",
             )?,
             &material,
-            "conversation",
+            "conversations",
             &prepared.input,
             prepared.origin,
         )?;

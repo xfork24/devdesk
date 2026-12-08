@@ -77,11 +77,11 @@ fn visit_strings(value: &Value, visit: &mut impl FnMut(&str)) {
     }
 }
 
-fn linked(value: &str, ids: &BTreeSet<String>) -> bool {
+pub(super) fn linked(value: &str, ids: &BTreeSet<String>) -> bool {
     identifiers(value).any(|part| ids.contains(part))
 }
 
-fn direct_link(value: &Value, ids: &BTreeSet<String>) -> bool {
+pub(super) fn direct_link(value: &Value, ids: &BTreeSet<String>) -> bool {
     let mut matched = false;
     visit_strings(value, &mut |text| matched |= linked(text, ids));
     matched
@@ -89,7 +89,7 @@ fn direct_link(value: &Value, ids: &BTreeSet<String>) -> bool {
 
 /// Use structured pointers for ownership. Do not use arbitrary requirements,
 /// notes, evidence text, or references to shared catalog revisions as edges.
-fn ancestry(value: &Value, visit: &mut impl FnMut(&str)) {
+pub(super) fn ancestry(value: &Value, visit: &mut impl FnMut(&str)) {
     match value {
         Value::Object(fields) => {
             for (key, value) in fields {
@@ -151,13 +151,14 @@ struct Governance {
 }
 
 fn governance(conn: &Connection, project: &str) -> Result<Vec<Governance>> {
+    let _history = history_archive::read_scope();
     conn.prepare(
         "SELECT id,type,definition_id,revision,data FROM governance_records WHERE owner_project=?",
     )
     .map_err(storage)?
     .query_map([project], |row| {
         Ok((
-            row.get(0)?,
+            row.get::<_, String>(0)?,
             row.get(1)?,
             row.get(2)?,
             row.get(3)?,
@@ -168,6 +169,7 @@ fn governance(conn: &Connection, project: &str) -> Result<Vec<Governance>> {
     .map(|row| {
         let (id, kind, definition, revision, data) = row.map_err(storage)?;
         let mut data: Value = serde_json::from_str(&data).map_err(storage)?;
+        history_archive::json_body(conn, "governance_records", Some(&id), &mut data)?;
         if kind == "domain_entity"
             && let Some(payload) = data["payload"].as_str()
         {
@@ -184,7 +186,7 @@ fn governance(conn: &Connection, project: &str) -> Result<Vec<Governance>> {
     .collect()
 }
 
-fn operational(kind: &str) -> bool {
+pub(super) fn operational(kind: &str) -> bool {
     kind == "work_configuration"
         || !devdesk_core::catalog_kind(kind)
             && ([
@@ -770,7 +772,8 @@ fn prepare(conn: &Connection, project: &str, request: &Value) -> Result<Value> {
         (SELECT id FROM purge_work_ids WHERE kind='session')",
         [],
     )? {
-        payload_hashes(&Value::String(raw), &mut hashes);
+        let body = history_archive::text(conn, "conversation_events", None, raw)?;
+        payload_hashes(&Value::String(body), &mut hashes);
     }
     temp_insert(conn, "artifact", &artifacts)?;
     conn.execute_batch("DELETE FROM purge_work_ids WHERE kind='artifact' AND (
@@ -792,6 +795,10 @@ fn prepare(conn: &Connection, project: &str, request: &Value) -> Result<Value> {
         (SELECT id FROM purge_work_ids WHERE kind='artifact')",
         [],
     )?;
+    hashes.extend(set(
+        conn,
+        "SELECT sha256 FROM artifacts WHERE id IN (SELECT id FROM purge_work_ids WHERE kind='artifact')",
+    )?);
     ids.extend(set(
         conn,
         "SELECT id FROM purge_work_ids WHERE kind='artifact'",
@@ -818,20 +825,33 @@ fn prepare(conn: &Connection, project: &str, request: &Value) -> Result<Value> {
         "SELECT json_array(id,result,versions) FROM operations WHERE id NOT LIKE 'domain-work-purge:%'",
         [],
     )? {
-        let data: Value = serde_json::from_str(&raw).map_err(storage)?;
-        let command = data[0].as_str().unwrap_or_default();
-        if commands.contains(command)
-            || linked(command, &ids)
+        let mut data: Value = serde_json::from_str(&raw).map_err(storage)?;
+        let command = data[0].as_str().unwrap_or_default().to_owned();
+        let mut result: Value =
+            serde_json::from_str(data[1].as_str().unwrap_or("null")).map_err(storage)?;
+        let archived = result.get(history_archive::KEY).is_some();
+        history_archive::json_body(conn, "operations", Some(&command), &mut result)?;
+        if archived {
+            data[1] = json!(result.to_string());
+        }
+        if commands.contains(&command)
+            || linked(&command, &ids)
             || direct_link(&data[1], &ids)
             || direct_link(&data[2], &ids)
         {
-            commands.insert(command.into());
+            commands.insert(command);
             payload_hashes(&data[1], &mut hashes);
         }
     }
     temp_insert(conn, "command", &commands)?;
     for raw in rows(conn, "SELECT json_array(id,target,detail) FROM events", [])? {
-        let data: Value = serde_json::from_str(&raw).map_err(storage)?;
+        let mut data: Value = serde_json::from_str(&raw).map_err(storage)?;
+        data[2] = json!(history_archive::text(
+            conn,
+            "events",
+            Some(&data[0].to_string()),
+            data[2].as_str().unwrap_or_default().to_owned()
+        )?);
         if direct_link(&data[1], &ids)
             || direct_link(&data[2], &ids)
             || data[2]
@@ -915,7 +935,7 @@ DROP TABLE purge_work_ids;
     )
 }
 
-fn remove_path(root: &Path, relative: &Path, directory: bool) -> Result<()> {
+pub(super) fn remove_path(root: &Path, relative: &Path, directory: bool) -> Result<()> {
     let mut path = root.to_owned();
     for part in relative.components() {
         let std::path::Component::Normal(part) = part else {
@@ -957,6 +977,8 @@ impl SqliteStore {
             .ok_or_else(|| err("invalid_params", "对象 ID 无效"))?;
         let key = receipt_key(project, id);
         let fingerprint = devdesk_domain::configuration_hash(request);
+        // Drain the old mounted readers before unlinking a pack.
+        let publication = self.connection.archive_removal()?;
         let mut conn = self.connection.lock()?;
         conn.execute_batch("PRAGMA secure_delete=ON")
             .map_err(storage)?;
@@ -975,13 +997,20 @@ impl SqliteStore {
             require(previous == fingerprint, "永久删除请求与原确认不一致")?;
             tx.commit().map_err(storage)?;
             drop(conn);
+            drop(publication);
             if plan != "true" {
                 self.finish_purge(&key, repository_cleanup)?;
             }
             return Ok(json!({"id":id,"deleted":true}));
         }
+        feature_pack::initialize(&tx)?;
+        feature_projection::initialize(&tx)?;
         let cursor = crate::store_changes::cursor(&tx)?;
-        let plan = prepare(&tx, project, request)?;
+        let mut plan = prepare(&tx, project, request)?;
+        feature_pack::include_purge_members(&tx, &self.root, id, &mut plan)?;
+        if feature_pack::detach(&tx, &self.root, id)? {
+            plan["feature_pack"] = json!(id);
+        }
         for owner in strings(&plan["owners"]).filter(|owner| *owner != id) {
             tx.execute(
                 "INSERT OR IGNORE INTO operations(id,fingerprint,result) VALUES(?1,'','true')",
@@ -1003,6 +1032,7 @@ impl SqliteStore {
             params![cursor + 1, project, time]).map_err(storage)?;
         tx.commit().map_err(storage)?;
         drop(conn);
+        drop(publication);
         self.changes.notify();
         self.finish_purge(&key, repository_cleanup)?;
         Ok(json!({"id":id,"deleted":true}))
@@ -1029,6 +1059,9 @@ impl SqliteStore {
             return Ok(());
         }
         repository_cleanup(&plan)?;
+        if let Some(feature) = plan["feature_pack"].as_str() {
+            feature_pack::remove_pack(&self.root, feature)?;
+        }
         for session in strings(&plan["sessions"]).filter(|id| uuid(id)) {
             remove_path(
                 &self.root,
@@ -1061,6 +1094,7 @@ impl SqliteStore {
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(storage)?;
         payload_store::purge_unreferenced(&tx, &self.root, strings(&plan["hashes"]))?;
+        history_archive::prune(&tx)?;
         tx.execute("UPDATE operations SET result='true' WHERE id=?", [key])
             .map_err(storage)?;
         tx.commit().map_err(storage)?;

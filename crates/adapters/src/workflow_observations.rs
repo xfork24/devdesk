@@ -19,22 +19,17 @@ pub(super) fn turn(conn: &Connection, id: &str) -> Result<Option<Value>> {
     };
     let actual: Value = serde_json::from_str(&raw).map_err(storage)?;
     let source=load_table_filtered_params::<Value>(conn,"governance_records","id=(SELECT id FROM governance_records WHERE type IN ('configured_execution_task','archived_configured_execution_task') AND definition_id=?1 ORDER BY rowid LIMIT 1)",&[&id])?.into_iter().next();
-    let mut assistant = String::new();
-    if actual["status"] == "completed" {
-        let boundary:u64=conn.query_row("SELECT coalesce(max(sequence),0) FROM conversation_events WHERE turn_id=?1 AND kind='assistant' AND mode='full'",[id],|r|r.get(0)).map_err(storage)?;
-        let (count,bytes):(u64,u64)=conn.query_row("SELECT count(*),coalesce(sum(length(CAST(content AS BLOB))),0) FROM conversation_events WHERE turn_id=?1 AND kind='assistant' AND sequence>=?2",rusqlite::params![id,boundary],|r|Ok((r.get(0)?,r.get(1)?))).map_err(storage)?;
-        require(
-            count <= 4096 && bytes <= SPEC_VALUE_LIMIT as u64,
+    let assistant = if actual["status"] == "completed" {
+        history_archive::assistant(
+            conn,
+            id,
+            4096,
+            SPEC_VALUE_LIMIT,
             "实际 Agent 输出超过有界接纳预算",
-        )?;
-        let mut q=conn.prepare_cached("SELECT content FROM conversation_events WHERE turn_id=?1 AND kind='assistant' AND sequence>=?2 ORDER BY sequence").map_err(storage)?;
-        for part in q
-            .query_map(rusqlite::params![id, boundary], |r| r.get::<_, String>(0))
-            .map_err(storage)?
-        {
-            assistant.push_str(&part.map_err(storage)?);
-        }
-    }
+        )?
+    } else {
+        String::new()
+    };
     let mut q=conn.prepare_cached("SELECT json_object('execution_id',r.id,'session_id',r.session_id,'turn_id',e.turn_id,'operation_id',r.operation_id,'image_digest',r.image_digest,'writer_revoked',json('true'),'protocol_artifact',r.protocol_artifact,'scope','Observed outer harness execution for this exact Turn; does not attest arbitrary nested or remote programs.') FROM conversation_events e JOIN executions r ON r.session_id=e.session_id AND r.kind='harness' AND r.writer_revoked=1 AND r.container_id IS NOT NULL AND e.deduplication_key=r.id||':stop-proof' WHERE e.turn_id=?1 AND e.kind='status' AND CASE WHEN json_valid(e.content) THEN json_extract(e.content,'$.operation_id')=r.operation_id AND json_extract(e.content,'$.writer_revoked')=1 ELSE 0 END ORDER BY e.sequence LIMIT 65").map_err(storage)?;
     let runtime = q
         .query_map([id], |r| r.get::<_, String>(0))

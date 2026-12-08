@@ -1,6 +1,6 @@
 import { type Request, Row, displayText, ActionButton } from "@devdesk/web-sdk";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import { DeliveryOutput } from "@devdesk/web-kit";
 import { MarkdownPreview } from "@devdesk/web-kit";
@@ -15,23 +15,32 @@ import {
 } from "@devdesk/web-kit";
 import { readingTime } from "./workflow-record-data";
 import {
+  DIRECTORY_PAGE_SIZE,
   materialDirectoryTitle,
+  materialDirectoryParams,
   materialWorkflow,
 } from "./workflow-material-data";
+import { WorkflowReadingPane } from "./WorkflowReadingPane";
+import { useRetainedReading } from "./useRetainedReading";
 
-const DIRECTORY_PAGE_SIZE = 40;
 const MATERIAL_PAGE_SIZE = 20;
 
 function MaterialReader({
   projectId,
   ownerId,
   outputId,
+  explicitTarget,
+  directoryLoading,
+  manual,
   preview,
   request,
 }: {
   projectId: string;
   ownerId: string;
   outputId: string;
+  explicitTarget?: string;
+  directoryLoading: boolean;
+  manual?: Row;
   preview?: Row;
   request: Request;
 }) {
@@ -43,32 +52,58 @@ function MaterialReader({
       owner_id: ownerId,
       output_id: outputId,
     },
-    !preview,
+    Boolean(outputId) && !preview && !manual,
   );
-  const value = preview ?? state.value;
+  const content = useMemo(() => {
+    const value = manual ? { document: manual } : (preview ?? state.value);
+    return value ? { outputId, value } : undefined;
+  }, [manual, outputId, preview, state.value]);
+  const loading = state.loading || (!outputId && directoryLoading);
+  const visible = useRetainedReading(
+    JSON.stringify([projectId, ownerId]),
+    content,
+    loading,
+  );
+  const value = visible?.value;
+  const displayedId = visible?.outputId ?? outputId;
+  const readyId = content?.outputId;
+  useEffect(() => {
+    if (
+      readyId &&
+      readyId === explicitTarget &&
+      window.matchMedia("(max-width: 850px)").matches
+    )
+      document.getElementById(`material-${readyId}`)?.scrollIntoView({
+        block: "nearest",
+      });
+  }, [explicitTarget, readyId]);
   return (
-    <article
-      className="reading-body"
-      aria-label="选中材料正文"
-      id={`material-${outputId}`}
+    <WorkflowReadingPane
+      {...{ loading }}
+      error={state.error}
+      retry={state.retry}
+      retained={Boolean(visible && !content)}
     >
-      <ReadState {...state} />
-      {value?.document ? (
-        <>
-          <h3>{displayText(value.document.title)}</h3>
-          <p>手工材料 · 修订 {displayText(value.document.version)}</p>
-          <MarkdownPreview text={value.document.body} />
-          <RawJsonLink
-            source="material"
-            params={{
-              project_id: projectId,
-              owner_id: ownerId,
-              output_id: outputId,
-            }}
-          />
-        </>
-      ) : (
-        value && (
+      <article
+        className="reading-body"
+        aria-label="选中材料正文"
+        id={displayedId ? `material-${displayedId}` : undefined}
+      >
+        {value?.document ? (
+          <>
+            <h3>{displayText(value.document.title)}</h3>
+            <p>手工材料 · 修订 {displayText(value.document.version)}</p>
+            <MarkdownPreview text={value.document.body} />
+            <RawJsonLink
+              source="material"
+              params={{
+                project_id: projectId,
+                owner_id: ownerId,
+                output_id: displayedId,
+              }}
+            />
+          </>
+        ) : value ? (
           <>
             <h3>{displayText(materialDirectoryTitle(value.record))}</h3>
             <p className="muted">
@@ -113,7 +148,7 @@ function MaterialReader({
               <p className="muted">历史执行产物 · 保留产生时的来源与规范</p>
             )}
             <WorkflowReferences
-              source={{ ...value.record, output_id: outputId }}
+              source={{ ...value.record, output_id: displayedId }}
               {...{ projectId, ownerId }}
               current="documents"
             />
@@ -122,17 +157,22 @@ function MaterialReader({
               params={{
                 project_id: projectId,
                 owner_id: ownerId,
-                output_id: outputId,
+                output_id: displayedId,
               }}
             />
             <DeliveryOutput
+              key={displayedId}
               output={value.output}
               definitions={value.definitions}
             />
           </>
-        )
-      )}
-    </article>
+        ) : !outputId && !loading ? (
+          <p className="muted">
+            从目录选择材料，或从工作流程的“查看材料”进入。
+          </p>
+        ) : null}
+      </article>
+    </WorkflowReadingPane>
   );
 }
 
@@ -276,20 +316,34 @@ export function WorkflowMaterials({
     search: search.trim(),
     execution_id: target.execution_id || undefined,
   };
-  const state = useReading(request, "query.workflow_materials", {
-    ...scope,
-    view: "directory",
-    include_default: !target.output_id || undefined,
-    selected_output_id: target.output_id || undefined,
-    offset: page * DIRECTORY_PAGE_SIZE,
-    limit: DIRECTORY_PAGE_SIZE,
-  });
+  const state = useReading(
+    request,
+    "query.workflow_materials",
+    materialDirectoryParams(
+      projectId,
+      ownerId,
+      scope.search,
+      page * DIRECTORY_PAGE_SIZE,
+      target,
+    ),
+  );
   useEffect(() => {
     setPage(0);
     setSearch("");
     setGroupOpen({});
   }, [projectId, ownerId, target.execution_id]);
-  const groups: Row[] = state.value?.groups || [];
+  const directory = useRetainedReading(
+    JSON.stringify([
+      projectId,
+      ownerId,
+      scope.search,
+      scope.execution_id,
+      page,
+    ]),
+    state.value,
+    state.loading,
+  );
+  const groups: Row[] = directory?.groups || [];
   const manualDocuments = documents.filter((doc) =>
     String(doc.title || "")
       .toLowerCase()
@@ -298,14 +352,8 @@ export function WorkflowMaterials({
   const selected =
     target.output_id || groups[0]?.id || manualDocuments[0]?.id || "";
   const manual = documents.find((d) => d.id === selected);
-  const bundled = state.value?.selected;
+  const bundled = directory?.selected;
   const preview = bundled?.record?.id === selected ? bundled : undefined;
-  useEffect(() => {
-    if (target.output_id)
-      document
-        .getElementById(`material-${target.output_id}`)
-        ?.scrollIntoView({ block: "nearest" });
-  }, [target.output_id]);
   function select(id: string) {
     navigateReading(
       executionUrl("documents", projectId, ownerId, {
@@ -357,12 +405,14 @@ export function WorkflowMaterials({
         </label>
       </div>
       <div className="sd-reading-layout">
-        <nav className="sd-reading-directory" aria-label="材料目录">
-          <ReadState {...state} />
-          {state.value && (
-            <p role="status">
-              共 {displayText(state.value.total)} 项工作流产物
-            </p>
+        <nav
+          className="sd-reading-directory"
+          aria-label="材料目录"
+          aria-busy={state.loading}
+        >
+          <ReadState {...state} loading={state.loading && !directory} />
+          {directory && (
+            <p role="status">共 {displayText(directory.total)} 项工作流产物</p>
           )}
           {groups.map((group) =>
             group.group_size === 1 ? (
@@ -408,7 +458,7 @@ export function WorkflowMaterials({
               </div>
             </details>
           )}
-          {state.value && !groups.length && !manualDocuments.length && (
+          {directory && !groups.length && !manualDocuments.length && (
             <p>
               {displayText(
                 search ? "没有匹配的工作流产物。" : "当前范围尚无产物。",
@@ -418,38 +468,17 @@ export function WorkflowMaterials({
           <Pager
             page={page}
             pages={Math.ceil(
-              (state.value?.group_count || 0) / DIRECTORY_PAGE_SIZE,
+              (directory?.group_count || 0) / DIRECTORY_PAGE_SIZE,
             )}
             change={setPage}
           />
         </nav>
-        {manual ? (
-          <article className="reading-body" id={`material-${selected}`}>
-            <h3>{displayText(manual.title)}</h3>
-            <p className="muted">
-              手工材料 · 修订 {displayText(manual.version)}
-            </p>
-            <MarkdownPreview text={manual.body} />
-            <RawJsonLink
-              source="material"
-              params={{
-                project_id: projectId,
-                owner_id: ownerId,
-                output_id: selected,
-              }}
-            />
-          </article>
-        ) : selected ? (
-          <MaterialReader
-            key={`${projectId}:${ownerId}:${selected}`}
-            {...{ projectId, ownerId, request, preview }}
-            outputId={selected}
-          />
-        ) : (
-          <p className="muted">
-            从目录选择材料，或从工作流程的“查看材料”进入。
-          </p>
-        )}
+        <MaterialReader
+          {...{ projectId, ownerId, request, preview, manual }}
+          outputId={selected}
+          explicitTarget={target.output_id}
+          directoryLoading={state.loading}
+        />
       </div>
     </section>
   );

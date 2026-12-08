@@ -35,7 +35,13 @@ mod conversation_reads;
 mod conversation_sources;
 mod factory_bundle;
 pub use factory_bundle::packaged_runtime;
+mod feature_cache;
+mod feature_pack;
+pub use feature_cache::feature_read_scope;
+pub use feature_pack::owned_git_journal;
+mod feature_projection;
 pub mod global_migration;
+mod history_archive;
 mod payload_store;
 pub mod project_migration;
 mod project_records;
@@ -98,6 +104,7 @@ pub struct SqliteStore {
     _lock: File,
     project_id: Option<String>,
     work_purge_cleanup: Mutex<()>,
+    history_cursor: Mutex<Option<u64>>,
 }
 impl Drop for SqliteStore {
     fn drop(&mut self) {
@@ -115,7 +122,20 @@ impl SqliteStore {
             "此目录是全局配置库；请打开其项目数据库",
         )?;
         let mut connection = open_engineering_connection(&root.join("engineering.sqlite3"))?;
-        fs::create_dir_all(root.join("artifacts")).map_err(storage)?;
+        feature_pack::recover_replacements(&connection, &root)?;
+        if !connection
+            .query_row("SELECT contract FROM dataset_layout WHERE id=1", [], |r| {
+                r.get::<_, String>(0)
+            })
+            .is_ok_and(|layout| {
+                matches!(
+                    layout.as_str(),
+                    feature_pack::LAYOUT | feature_projection::LAYOUT
+                )
+            })
+        {
+            fs::create_dir_all(root.join("artifacts")).map_err(storage)?;
+        }
         if !payload_store::enabled(&connection)? {
             project_storage::maintain(&mut connection, &root)?;
         }
@@ -132,6 +152,7 @@ impl SqliteStore {
             _lock: lock,
             project_id: None,
             work_purge_cleanup: Mutex::new(()),
+            history_cursor: Mutex::new(None),
         })
     }
     /// Flat, isolated project root for offline legacy fixtures. Production must
@@ -173,6 +194,7 @@ impl SqliteStore {
         let root = Self::project_path(data_root, project_id)?;
         let conn =
             connection_pool::ManagedConnection::read_only(&root.join("engineering.sqlite3"))?;
+        feature_projection::mount(&conn)?;
         conn.execute_batch("BEGIN;").map_err(storage)?;
         let state = Self::load(&conn)?;
         require(
@@ -550,7 +572,7 @@ fn open_engineering_connection(path: &Path) -> Result<connection_pool::ManagedCo
         storage_maintenance::checkpoint(&connection)?;
     } else {
         connection
-            .pragma_update(None, "page_size", 8192)
+            .execute_batch("PRAGMA page_size=8192; PRAGMA auto_vacuum=INCREMENTAL;")
             .map_err(storage)?;
     }
     connection
@@ -563,6 +585,7 @@ fn open_engineering_connection(path: &Path) -> Result<connection_pool::ManagedCo
     }
     operational_reads::ensure_history_index(&connection)?;
     experience_index::ensure_role_index(&connection)?;
+    history_archive::initialize(&connection)?;
 
     Ok(connection)
 }
@@ -571,7 +594,15 @@ fn check_dataset_layout(conn: &Connection) -> Result<()> {
     let layout = conn.query_row("SELECT contract FROM dataset_layout WHERE id=1", [], |r| {
         r.get::<_, String>(0)
     });
-    if !layout.is_ok_and(|v| v == "single-host-resource-v2") {
+    if !layout.is_ok_and(|v| {
+        matches!(
+            v.as_str(),
+            "single-host-resource-v2"
+                | history_archive::LAYOUT
+                | feature_pack::LAYOUT
+                | feature_projection::LAYOUT
+        )
+    }) {
         return Err(err(
             "incompatible_dataset",
             "数据集资源协议不兼容；保留原数据并使用新的空数据目录",
@@ -582,7 +613,7 @@ fn check_dataset_layout(conn: &Connection) -> Result<()> {
 
 fn columns(conn: &Connection, table: &str) -> Result<Vec<(String, String)>> {
     let mut q = conn
-        .prepare(&format!("PRAGMA table_info({table})"))
+        .prepare(&format!("PRAGMA main.table_info({table})"))
         .map_err(storage)?;
     q.query_map([], |r| Ok((r.get(1)?, r.get(2)?)))
         .map_err(storage)?
@@ -618,6 +649,7 @@ fn load_rows<T: DeserializeOwned>(
 ) -> Result<Vec<T>> {
     let _span = performance::Span::new("sqlite.table_read_decode");
     let _packs = payload_store::read_scope();
+    let _history = history_archive::read_scope();
     let columns = columns(conn, table)?;
     let selection = columns
         .iter()
@@ -669,6 +701,14 @@ fn load_rows<T: DeserializeOwned>(
         if table == "snapshots" && hydrate {
             project_storage::restore_snapshot(conn, &mut value)?;
         }
+        if table == "events" {
+            value["detail"] = json!(history_archive::text(
+                conn,
+                "events",
+                Some(&value["id"].to_string()),
+                value["detail"].as_str().unwrap_or_default().to_owned()
+            )?);
+        }
         if table == "events"
             && value["kind"] == "resource.changed"
             && let Some(detail) = value["detail"]
@@ -684,7 +724,8 @@ fn load_rows<T: DeserializeOwned>(
             let kind = value["type"].as_str().unwrap_or("").to_owned();
             payload_store::restore_governance(conn, &kind, &mut value["data"])?;
         }
-        if table == "conversation_events" && matches!(value["kind"].as_str(), Some("user" | "tool"))
+        if table == "conversation_events"
+            && matches!(value["kind"].as_str(), Some("user" | "tool" | "assistant"))
         {
             let text = value["content"]
                 .take()
@@ -1327,8 +1368,41 @@ impl EngineeringStore for SqliteStore {
     ) -> Result<devdesk_core::read_models::DomainEntityPage> {
         domain_entity_page::page(&self.connection, self.project_id.as_deref(), query)
     }
+    fn maintain_terminal_history(&self) -> Result<()> {
+        if self.project_id.is_none() {
+            return Ok(());
+        }
+        self.connection.maintain_feature_cache()?;
+        let mut last = self.history_cursor.lock().map_err(storage)?;
+        let cursor = store_changes::cursor(&*self.connection.read()?)?;
+        if *last == Some(cursor) {
+            return Ok(());
+        }
+        let mut conn = self.connection.lock()?;
+        let (features, deferred) = feature_pack::archive_ready(&mut conn, self)?;
+        let moved = if deferred {
+            0
+        } else {
+            history_archive::archive(&mut conn)?
+        };
+        let free_pages: u64 = conn
+            .pragma_query_value(None, "freelist_count", |r| r.get(0))
+            .map_err(storage)?;
+        if features > 0 || moved > 0 || free_pages >= 64 {
+            history_archive::reclaim_pages(&conn, false)?;
+        }
+        *last = (!deferred).then_some(cursor);
+        Ok(())
+    }
     fn event_cursor(&self) -> Result<u64> {
         store_changes::cursor(&*self.connection.read()?)
+    }
+    fn archived_work_cache(
+        &self,
+        work_id: &str,
+        prepare: bool,
+    ) -> Result<devdesk_core::ports::ArchivedWorkCache> {
+        self.connection.archived_work_cache(work_id, prepare)
     }
     fn event_hints_after(
         &self,
@@ -1437,7 +1511,7 @@ impl EngineeringStore for SqliteStore {
     }
     fn platform_calls_pending(&self) -> Result<bool> {
         let conn = self.connection.read()?;
-        conn.query_row("SELECT EXISTS(SELECT 1 FROM governance_records INDEXED BY idx_platform_call_active WHERE type='platform_call' AND json_extract(data,'$.status') IN ('prepared','running')) OR EXISTS(SELECT 1 FROM governance_records r WHERE r.type='agent_platform_request' AND NOT EXISTS(SELECT 1 FROM governance_records p WHERE p.type='platform_tool_reply' AND p.definition_id=json_extract(r.data,'$.request.execution_id')) AND (EXISTS(SELECT 1 FROM governance_records c WHERE c.id=json_extract(r.data,'$.request.execution_id') AND c.type='platform_call' AND json_extract(c.data,'$.status') IN ('succeeded','failed','cancelled','needs_reconciliation')) OR EXISTS(SELECT 1 FROM governance_records i WHERE i.type='workflow_intent' AND json_extract(i.data,'$.status')='failed' AND json_extract(i.data,'$.command.payload.agent_platform_call_id')=json_extract(r.data,'$.request.execution_id'))))",[],|r|r.get(0)).map_err(storage)
+        conn.query_row("SELECT EXISTS(SELECT 1 FROM main.governance_records INDEXED BY idx_platform_call_active WHERE type='platform_call' AND json_extract(data,'$.status') IN ('prepared','running')) OR EXISTS(SELECT 1 FROM governance_records r WHERE r.type='agent_platform_request' AND NOT EXISTS(SELECT 1 FROM governance_records p WHERE p.type='platform_tool_reply' AND p.definition_id=json_extract(r.data,'$.request.execution_id')) AND (EXISTS(SELECT 1 FROM governance_records c WHERE c.id=json_extract(r.data,'$.request.execution_id') AND c.type='platform_call' AND json_extract(c.data,'$.status') IN ('succeeded','failed','cancelled','needs_reconciliation')) OR EXISTS(SELECT 1 FROM governance_records i WHERE i.type='workflow_intent' AND json_extract(i.data,'$.status')='failed' AND json_extract(i.data,'$.command.payload.agent_platform_call_id')=json_extract(r.data,'$.request.execution_id'))))",[],|r|r.get(0)).map_err(storage)
     }
     fn runtime_record_page(
         &self,
@@ -1451,7 +1525,7 @@ impl EngineeringStore for SqliteStore {
         let conn = self.connection.read()?;
         let sql = if kind == "workflow_controller" {
             format!(
-                "SELECT c.id FROM governance_records c INDEXED BY idx_runtime_work_seek WHERE c.type=?1 AND json_extract(c.data,'$.status')=?2 AND c.id>?3 AND {} ORDER BY c.id LIMIT 17",
+                "SELECT c.id FROM main.governance_records c INDEXED BY idx_runtime_work_seek WHERE c.type=?1 AND json_extract(c.data,'$.status')=?2 AND c.id>?3 AND {} ORDER BY c.id LIMIT 17",
                 match status {
                     "budget_exhausted" => runtime_queries::CONTROLLER_RECOVERABLE_BUDGET.to_owned(),
                     "failed" => runtime_queries::CONTROLLER_TIMEOUT_RECOVERY_READY.to_owned(),
@@ -1460,7 +1534,7 @@ impl EngineeringStore for SqliteStore {
             )
         } else if kind == "workflow_segment" && status == "stopped" {
             format!(
-                "SELECT c.id FROM governance_records c INDEXED BY idx_runtime_work_seek WHERE c.type=?1 AND json_extract(c.data,'$.status')=?2 AND c.id>?3 AND {} ORDER BY c.id LIMIT 17",
+                "SELECT c.id FROM main.governance_records c INDEXED BY idx_runtime_work_seek WHERE c.type=?1 AND json_extract(c.data,'$.status')=?2 AND c.id>?3 AND {} ORDER BY c.id LIMIT 17",
                 runtime_queries::SEGMENT_RECOVERABLE
             )
         } else if kind == "workflow_driver" {
@@ -1469,7 +1543,7 @@ impl EngineeringStore for SqliteStore {
                 runtime_queries::DRIVER_WORK_PENDING,
             )
         } else {
-            "SELECT id FROM governance_records INDEXED BY idx_runtime_work_seek WHERE type=?1 AND json_extract(data,'$.status')=?2 AND id>?3 ORDER BY id LIMIT 17".into()
+            "SELECT id FROM main.governance_records INDEXED BY idx_runtime_work_seek WHERE type=?1 AND json_extract(data,'$.status')=?2 AND id>?3 ORDER BY id LIMIT 17".into()
         };
         let mut q = conn.prepare_cached(&sql).map_err(storage)?;
         let mut ids = q
@@ -1498,7 +1572,7 @@ impl EngineeringStore for SqliteStore {
         }
         let conn = self.connection.read()?;
         let sql = format!(
-            "SELECT c.id FROM governance_records c INDEXED BY idx_runtime_work_seek WHERE c.type=?4 AND json_extract(c.data,'$.status')=?5 AND c.id>?6 AND ({} OR {}) ORDER BY c.id LIMIT 17",
+            "SELECT c.id FROM main.governance_records c INDEXED BY idx_runtime_work_seek WHERE c.type=?4 AND json_extract(c.data,'$.status')=?5 AND c.id>?6 AND ({} OR {}) ORDER BY c.id LIMIT 17",
             runtime_queries::WORKFLOW_READY,
             runtime_queries::WORKFLOW_TIME_READY
         );
@@ -1698,10 +1772,6 @@ impl FileArtifacts {
         let root = self.root.canonicalize().map_err(storage)?;
         reject_symlink(&root.join("artifacts"))?;
         let base = root.join("artifacts");
-        require(
-            base.canonicalize().map_err(storage)? == base,
-            "Artifact 根目录越界",
-        )?;
         let relative = Path::new(relative_path);
         require(
             relative
@@ -1714,9 +1784,55 @@ impl FileArtifacts {
             current.push(part);
             reject_symlink(&current)?;
         }
-        let path = current.canonicalize().map_err(storage)?;
-        require(path.starts_with(&base), "Artifact 越界")?;
-        Ok(path)
+        require(
+            current != base && current.starts_with(&base),
+            "Artifact 越界",
+        )?;
+        Ok(current)
+    }
+
+    fn read_body(&self, id: Option<&str>, path: &str, sha256: &str) -> Result<Option<Vec<u8>>> {
+        self.read_body_with(path, sha256, || {
+            let load = || payload_store::archived_artifact(&self.root, id, path, sha256);
+            if let Some(feature) = feature_cache::requested_artifact_feature(&self.root, id) {
+                return feature_cache::cached_body(
+                    &self.root,
+                    &feature,
+                    sha256,
+                    payload_store::MAX_ARTIFACT_BYTES,
+                    load,
+                );
+            }
+            load()
+        })
+    }
+
+    // The caller already selected this artifact through the same archive
+    // reader that provides the archive's object index.
+    fn read_bound(&self, conn: &Connection, artifact: &Artifact) -> Result<Option<Vec<u8>>> {
+        self.read_body_with(&artifact.relative_path, &artifact.sha256, || {
+            payload_store::read_artifact_bytes(conn, &self.root, &artifact.sha256)
+        })
+    }
+
+    fn read_body_with(
+        &self,
+        path: &str,
+        sha256: &str,
+        archive: impl FnOnce() -> Result<Option<Vec<u8>>>,
+    ) -> Result<Option<Vec<u8>>> {
+        let bytes = match fs::read(self.checked_path(path)?) {
+            Ok(bytes) => bytes,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                return archive();
+            }
+            Err(error) => return Err(storage(error)),
+        };
+        require(
+            format!("{:x}", Sha256::digest(&bytes)) == sha256,
+            "Artifact 哈希不匹配",
+        )?;
+        Ok(Some(bytes))
     }
 }
 impl ArtifactStore for FileArtifacts {
@@ -1740,6 +1856,7 @@ impl ArtifactStore for FileArtifacts {
         )
     }
     fn seal_scoped(&self, owner: &MaterialOwner, category: &str, body: &str) -> Result<Artifact> {
+        let category = ArtifactSeal::directory_name(category);
         let (project_id, folder) = match owner {
             MaterialOwner::Global => (None, "global".to_owned()),
             MaterialOwner::Project { id } => (Some(id.clone()), format!("project-{id}")),
@@ -1755,7 +1872,7 @@ impl ArtifactStore for FileArtifacts {
             )?;
         }
         let aid = id();
-        let extension = if ["snapshots", "workflow-outputs", "proposals"].contains(&category) {
+        let extension = if ["snapshots", "deliveries", "proposals"].contains(&category) {
             "json"
         } else {
             "md"
@@ -1787,13 +1904,12 @@ impl ArtifactStore for FileArtifacts {
         })
     }
     fn read(&self, artifact: &Artifact) -> Result<Vec<u8>> {
-        let path = self.checked_path(&artifact.relative_path)?;
-        let bytes = fs::read(path).map_err(storage)?;
-        require(
-            format!("{:x}", Sha256::digest(&bytes)) == artifact.sha256,
-            "Artifact 哈希不匹配",
-        )?;
-        Ok(bytes)
+        self.read_body(
+            Some(&artifact.id),
+            &artifact.relative_path,
+            &artifact.sha256,
+        )?
+        .ok_or_else(|| err("storage", "封存产物及其归档正文均缺失"))
     }
     fn retire_protocol_copy(
         &self,

@@ -313,19 +313,19 @@ pub(super) fn dialogue_source(conn: &Connection, root: &str, event: u64) -> Resu
     // The operation cursor points to its transaction's closing resource event.
     // Select the user submission from that same commit, not a nearby timestamp.
     conn.query_row(
-        "SELECT source.time, input.time, json_extract(input.detail,'$.command_id')
+        "SELECT source.time, input.time, json_extract(CASE WHEN json_valid(input.detail) THEN input.detail END,'$.command_id')
            FROM events source
            LEFT JOIN events input ON input.id=(
              SELECT command.id FROM events command
-             JOIN operations receipt ON receipt.id=json_extract(command.detail,'$.command_id')
+             JOIN operations receipt ON receipt.id=json_extract(CASE WHEN json_valid(command.detail) THEN command.detail END,'$.command_id')
              WHERE command.kind='workflow.step.input' AND command.target=source.target
-               AND json_extract(command.detail,'$.actor.kind')='human'
+               AND json_extract(CASE WHEN json_valid(command.detail) THEN command.detail END,'$.actor.kind')='human'
                AND command.id<source.id
                AND command.id>coalesce((SELECT max(id) FROM events WHERE kind='resource.changed' AND id<source.id),0)
                AND receipt.cursor=(SELECT min(id) FROM events WHERE kind='resource.changed' AND id>source.id)
              ORDER BY command.id DESC LIMIT 1)
            WHERE source.id=?1 AND source.kind='workflow.runtime'
-             AND json_extract(source.detail,'$.root_instance_id')=?2",
+             AND json_extract(CASE WHEN json_valid(source.detail) THEN source.detail END,'$.root_instance_id')=?2",
         params![event, root],
         |row| Ok(json!({"time":row.get::<_,u64>(0)?,"submitted_at":row.get::<_,Option<u64>>(1)?,"human_input_command_id":row.get::<_,Option<String>>(2)?})),
     )

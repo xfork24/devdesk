@@ -2,8 +2,8 @@
 use super::*;
 use rusqlite::{OptionalExtension, params};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
-use std::io::Write;
-use std::os::unix::fs::FileExt;
+use std::io::{Read, Write};
+use std::os::unix::fs::{FileExt, OpenOptionsExt};
 
 const KEY: &str = "$devdesk_project_payload_v1";
 const TEXT_PREFIX: &str = "\u{1d}devdesk-payload/v1:";
@@ -11,10 +11,14 @@ const MIN_BYTES: usize = 512;
 // Short native frames and the authorization fence can commit with their poll
 // observation. Larger bodies and repeatedly referenced session input stay external.
 const INLINE_NATIVE_OBSERVATION_BYTES: usize = 4096;
+const COMPRESSED_PACK_PREFIX: &str = "gzip-";
+pub(super) const MAX_ARTIFACT_BYTES: usize = 64 * 1024 * 1024;
+
+type PackFiles = BTreeMap<PathBuf, (File, u64, u64)>;
 
 thread_local! {
     static STAGED_DIRECTORIES: std::cell::RefCell<Option<BTreeSet<PathBuf>>> = const { std::cell::RefCell::new(None) };
-    static OPEN_PACKS: std::cell::RefCell<Option<BTreeMap<PathBuf, (File, u64)>>> = const { std::cell::RefCell::new(None) };
+    static OPEN_PACKS: std::cell::RefCell<Option<PackFiles>> = const { std::cell::RefCell::new(None) };
     static RESET_FIELDS: std::cell::RefCell<Option<ResetFields>> = const { std::cell::RefCell::new(None) };
 }
 
@@ -111,7 +115,8 @@ pub(super) fn enabled(conn: &Connection) -> Result<bool> {
 
 // The leading decimal length keeps the history byte budget available in SQL.
 pub(super) const CONVERSATION_BYTES: &str =
-    "CASE WHEN substr(content,1,20)=char(29)||'devdesk-payload/v1:'
+    "CASE WHEN substr(content,1,3)=char(29)||'h:' THEN CAST(substr(content,4) AS INTEGER)
+          WHEN substr(content,1,20)=char(29)||'devdesk-payload/v1:'
           THEN CAST(substr(content,21) AS INTEGER) ELSE length(CAST(content AS BLOB)) END";
 
 #[derive(Clone, PartialEq, Eq, PartialOrd, Ord, serde::Deserialize, Serialize)]
@@ -179,7 +184,7 @@ fn put(root: &Path, bytes: &[u8], artifact: Option<&Artifact>) -> Result<Body> {
         sync_directory(path.parent().unwrap())?;
         return Ok(body);
     }
-    if root.join("payloads/packs").is_dir() {
+    if root.join("payloads/packs").is_dir() || root.join("features").is_dir() {
         let conn = Connection::open_with_flags(
             root.join("engineering.sqlite3"),
             rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
@@ -222,34 +227,57 @@ fn put(root: &Path, bytes: &[u8], artifact: Option<&Artifact>) -> Result<Body> {
 fn read(conn: &Connection, body: &Body) -> Result<Vec<u8>> {
     let root =
         project_storage::connection_root(conn).ok_or_else(|| err("storage", "项目正文目录缺失"))?;
-    let bytes = if let Some(id) = &body.artifact {
-        let artifact: Artifact = load_table_filtered_params(conn, "artifacts", "id=?1", &[id])?
-            .pop()
-            .ok_or_else(|| err("storage", "正文引用的封存记录缺失"))?;
-        require(body.sha256 == artifact.sha256, "正文引用的封存摘要改变")?;
+    let artifact: Option<Artifact> = body
+        .artifact
+        .as_ref()
+        .map(|id| {
+            let artifact: Artifact = load_table_filtered_params(conn, "artifacts", "id=?1", &[id])?
+                .pop()
+                .ok_or_else(|| err("storage", "正文引用的封存记录缺失"))?;
+            require(body.sha256 == artifact.sha256, "正文引用的封存摘要改变")?;
+            Ok::<_, Error>(artifact)
+        })
+        .transpose()?;
+    let feature = feature_cache::connection_feature(conn);
+    let load = || -> Result<Option<Vec<u8>>> {
         let _span = performance::Span::new("payload.io");
-        FileArtifacts::new(root).read(&artifact)?
-    } else {
-        let loose = {
-            let _span = performance::Span::new("payload.io");
-            fs::read(object_path(&root, &body.sha256, false)?)
-        };
-        match loose {
-            Ok(bytes) => bytes,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-                packed(conn, &root, &body.sha256, body.bytes)?
-                    .ok_or_else(|| err("storage", "项目正文文件缺失"))?
+        let bytes = if let Some(artifact) = &artifact {
+            let files = FileArtifacts::new(root.clone());
+            if feature.is_some() {
+                files.read_bound(conn, artifact)?
+            } else {
+                Some(files.read(artifact)?)
             }
-            Err(e) => return Err(storage(e)),
+        } else {
+            match fs::read(object_path(&root, &body.sha256, false)?) {
+                Ok(bytes) => Some(bytes),
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                    packed(conn, &root, &body.sha256, body.bytes)?
+                }
+                Err(e) => return Err(storage(e)),
+            }
+        };
+        if let Some(bytes) = &bytes {
+            let _span = performance::Span::new("payload.verify");
+            verify(body, bytes)?;
         }
+        Ok(bytes)
     };
-    let _span = performance::Span::new("payload.verify");
-    verify(body, &bytes)?;
+    let bytes = if let Some(feature) = feature {
+        feature_cache::cached_body(&root, feature, &body.sha256, body.bytes, load)?
+    } else {
+        load()?
+    };
+    let bytes = bytes.ok_or_else(|| err("storage", "项目正文文件缺失"))?;
+    require(bytes.len() == body.bytes, "项目正文长度与引用不符")?;
     Ok(bytes)
 }
 
 fn pack_path(root: &Path, pack: &str) -> Result<PathBuf> {
-    require(uuid::Uuid::parse_str(pack).is_ok(), "无效正文归档包身份")?;
+    require(
+        uuid::Uuid::parse_str(pack.strip_prefix(COMPRESSED_PACK_PREFIX).unwrap_or(pack)).is_ok(),
+        "无效正文归档包身份",
+    )?;
     let base = root.join("payloads");
     let dir = base.join("packs");
     let path = dir.join(format!("{pack}.pack"));
@@ -259,46 +287,162 @@ fn pack_path(root: &Path, pack: &str) -> Result<PathBuf> {
     Ok(path)
 }
 
-fn packed(conn: &Connection, root: &Path, hash: &str, size: usize) -> Result<Option<Vec<u8>>> {
-    let entry: Option<(String, u64, usize)> = conn
-        .prepare_cached("SELECT pack,offset,bytes FROM payload_pack_objects WHERE sha256=?1")
+fn packed_entry(conn: &Connection, hash: &str) -> Result<Option<(String, u64, usize)>> {
+    conn.prepare_cached("SELECT pack,offset,bytes FROM payload_pack_objects WHERE sha256=?1")
         .map_err(storage)?
         .query_row([hash], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
         .optional()
-        .map_err(storage)?;
+        .map_err(storage)
+}
+
+// In a compressed pack each object is independently readable. Its logical size stays
+// in SQLite, while the envelope stores the number of physical bytes to read or erase.
+fn pack_extent(
+    file: &File,
+    length: u64,
+    pack: &str,
+    offset: u64,
+    bytes: usize,
+    member_start: u64,
+) -> Result<(u64, usize)> {
+    let mut start = offset;
+    let mut stored = bytes;
+    if pack.starts_with(COMPRESSED_PACK_PREFIX) {
+        let mut size = [0u8; 8];
+        start = start
+            .checked_add(size.len() as u64)
+            .ok_or_else(|| err("storage", "正文归档偏移越界"))?;
+        require(start <= length, "正文归档偏移越界")?;
+        file.read_exact_at(&mut size, member_start + offset)
+            .map_err(storage)?;
+        stored = usize::try_from(u64::from_le_bytes(size)).map_err(storage)?;
+        require(stored <= bytes, "正文归档压缩长度超出原大小预算")?;
+    }
+    require(
+        start
+            .checked_add(stored as u64)
+            .is_some_and(|end| end <= length),
+        "正文归档偏移越界",
+    )?;
+    Ok((member_start + start, stored))
+}
+
+fn packed(conn: &Connection, root: &Path, hash: &str, size: usize) -> Result<Option<Vec<u8>>> {
+    let entry = packed_entry(conn, hash)?;
     let Some((pack, offset, bytes)) = entry else {
-        return Ok(None);
+        return feature_pack::object(conn, root, hash, size);
     };
     require(bytes == size, "正文归档长度与引用不符")?;
-    let extent = |file: &File, length: u64| -> Result<Option<Vec<u8>>> {
+    let extent = |file: &File, member_start: u64, length: u64| -> Result<Option<Vec<u8>>> {
         let _span = performance::Span::new("payload.io");
-        require(
-            offset
-                .checked_add(bytes as u64)
-                .is_some_and(|end| end <= length),
-            "正文归档偏移越界",
-        )?;
-        let mut value = vec![0; bytes];
-        file.read_exact_at(&mut value, offset).map_err(storage)?;
-        Ok(Some(value))
+        let (start, stored) = pack_extent(file, length, &pack, offset, bytes, member_start)?;
+        let mut value = vec![0; stored];
+        file.read_exact_at(&mut value, start).map_err(storage)?;
+        // Raw bytes are cheaper for incompressible objects and unambiguous by length.
+        if stored == bytes {
+            return Ok(Some(value));
+        }
+        let mut expanded = Vec::new();
+        flate2::read::GzDecoder::new(value.as_slice())
+            .take((bytes as u64).saturating_add(1))
+            .read_to_end(&mut expanded)
+            .map_err(storage)?;
+        require(expanded.len() == bytes, "正文归档解压长度与索引不符")?;
+        Ok(Some(expanded))
     };
     OPEN_PACKS.with_borrow_mut(|scope| {
         let key = root.join(&pack);
-        if let Some((file, length)) = scope.as_ref().and_then(|packs| packs.get(&key)) {
-            return extent(file, *length);
+        if let Some((file, member_start, length)) = scope.as_ref().and_then(|packs| packs.get(&key))
+        {
+            return extent(file, *member_start, *length);
         }
-        let (file, length) = {
+        let (file, member_start, length) = {
             let _span = performance::Span::new("payload.io");
-            let file = File::open(pack_path(root, &pack)?).map_err(storage)?;
-            let length = file.metadata().map_err(storage)?.len();
-            (file, length)
+            if let Some(location) = feature_pack::payload_location(conn, root, &pack)? {
+                location
+            } else {
+                let file = File::open(pack_path(root, &pack)?).map_err(storage)?;
+                let length = file.metadata().map_err(storage)?.len();
+                (file, 0, length)
+            }
         };
-        let value = extent(&file, length)?;
+        let value = extent(&file, member_start, length)?;
         if let Some(packs) = scope.as_mut().filter(|packs| packs.len() < 8) {
-            packs.insert(key, (file, length));
+            packs.insert(key, (file, member_start, length));
         }
         Ok(value)
     })
+}
+
+pub(super) fn archived_artifact(
+    root: &Path,
+    id: Option<&str>,
+    path: &str,
+    sha256: &str,
+) -> Result<Option<Vec<u8>>> {
+    let db = root.join("engineering.sqlite3");
+    reject_symlink(&db)?;
+    if !db.is_file() || (!root.join("payloads/packs").is_dir() && !root.join("features").is_dir()) {
+        return Ok(None);
+    }
+    let db = Connection::open_with_flags(db, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
+        .map_err(storage)?;
+    if !enabled(&db)? {
+        return Ok(None);
+    }
+    let registered: bool = db.query_row(
+        "SELECT EXISTS(SELECT 1 FROM artifacts WHERE (?1 IS NULL OR id=?1) AND relative_path=?2 AND sha256=?3)",
+        params![id, path, sha256], |r| r.get(0),
+    ).map_err(storage)?;
+    let owner = if registered {
+        None
+    } else {
+        feature_pack::archived_artifact_owner(&db, root, id, path, sha256)?
+    };
+    if !registered && owner.is_none() {
+        return Ok(None);
+    }
+    let load = || -> Result<Option<Vec<u8>>> {
+        let bytes = read_artifact_bytes(&db, root, sha256)?;
+        if let Some(bytes) = &bytes {
+            require(
+                format!("{:x}", Sha256::digest(bytes)) == sha256,
+                "Artifact 哈希不匹配",
+            )?;
+        }
+        Ok(bytes)
+    };
+    if let Some(owner) = owner {
+        return feature_cache::cached_body(root, &owner, sha256, MAX_ARTIFACT_BYTES, load);
+    }
+    load()
+}
+
+pub(super) fn read_artifact_bytes(
+    db: &Connection,
+    root: &Path,
+    sha256: &str,
+) -> Result<Option<Vec<u8>>> {
+    let Some((_, _, bytes)) = packed_entry(db, sha256)? else {
+        let loose = object_path(root, sha256, false)?;
+        if loose.is_file() {
+            let mut bytes = Vec::new();
+            File::open(loose)
+                .map_err(storage)?
+                .take(MAX_ARTIFACT_BYTES as u64 + 1)
+                .read_to_end(&mut bytes)
+                .map_err(storage)?;
+            require(
+                bytes.len() <= MAX_ARTIFACT_BYTES
+                    && format!("{:x}", Sha256::digest(&bytes)) == sha256,
+                "共享正文摘要或大小不符",
+            )?;
+            return Ok(Some(bytes));
+        }
+        return feature_pack::object(db, root, sha256, MAX_ARTIFACT_BYTES);
+    };
+    require(bytes <= MAX_ARTIFACT_BYTES, "归档产物超出原始大小限制")?;
+    packed(db, root, sha256, bytes)
 }
 
 fn field(root: &Path, value: &mut Value, keep: &[&str], artifact: Option<&Artifact>) -> Result<()> {
@@ -314,7 +458,11 @@ fn field_with_limit(
 ) -> Result<()> {
     let bytes = serde_json::to_vec(value).map_err(storage)?;
     let text = std::str::from_utf8(&bytes).map_err(storage)?;
-    if bytes.len() < min_bytes && !text.contains(KEY) && !text.contains("devdesk-payload/v1:") {
+    if bytes.len() < min_bytes
+        && !text.contains(KEY)
+        && !text.contains("devdesk-payload/v1:")
+        && value.get(history_archive::KEY).is_none()
+    {
         return Ok(());
     }
     let mut projection = serde_json::Map::new();
@@ -338,7 +486,10 @@ fn fields(root: &Path, value: &mut Value, paths: &[&str]) -> Result<()> {
 }
 
 pub(super) fn result(root: &Path, value: &mut Value) -> Result<()> {
-    if value.get(KEY).is_none() && value["execution"].is_object() {
+    if value.get(KEY).is_none()
+        && value.get(history_archive::KEY).is_none()
+        && value["execution"].is_object()
+    {
         fields(
             root,
             &mut value["execution"],
@@ -509,6 +660,7 @@ pub(super) fn governance(
 }
 
 pub(super) fn restore_governance(conn: &Connection, kind: &str, data: &mut Value) -> Result<()> {
+    history_archive::json_body(conn, "governance_records", None, data)?;
     governance_fields(kind, data, false, |value, _, _| {
         if kind == "command_context"
             && let Some(text) = value.as_str().filter(|s| s.starts_with(TEXT_PREFIX))
@@ -523,10 +675,11 @@ pub(super) fn restore_governance(conn: &Connection, kind: &str, data: &mut Value
 
 /// For a reset, only fields that the source codec visits can require a rewrite.
 pub(super) fn governance_uses_sources(conn: &Connection, kind: &str, data: &Value) -> Result<bool> {
-    if source_views::uses_source_codec(data) {
+    let mut candidate = data.clone();
+    history_archive::json_body(conn, "governance_records", None, &mut candidate)?;
+    if source_views::uses_source_codec(&candidate) {
         return Ok(true);
     }
-    let mut candidate = data.clone();
     let mut uses_sources = false;
     governance_fields(kind, &mut candidate, true, |value, _, _| {
         if uses_sources {
@@ -555,14 +708,18 @@ pub(super) fn restore_step(conn: &Connection, value: &mut Value) -> Result<()> {
 }
 
 pub(super) fn pack_text(root: &Path, text: &str) -> Result<String> {
-    if text.len() < MIN_BYTES && !text.starts_with(TEXT_PREFIX) {
+    if text.len() < MIN_BYTES
+        && !text.starts_with(TEXT_PREFIX)
+        && !history_archive::is_archived_text(text)
+    {
         return Ok(text.into());
     }
     let body = put(root, text.as_bytes(), None)?;
     Ok(format!("{TEXT_PREFIX}{}:{}", body.bytes, body.sha256))
 }
 
-pub(super) fn unpack_text(conn: &Connection, mut text: String) -> Result<String> {
+pub(super) fn unpack_text(conn: &Connection, text: String) -> Result<String> {
+    let mut text = history_archive::text(conn, "conversation_events", None, text)?;
     let Some(marker) = text.strip_prefix(TEXT_PREFIX) else {
         return Ok(text);
     };
@@ -641,6 +798,7 @@ fn restore_field(conn: &Connection, value: &mut Value) -> Result<()> {
 
 pub(super) fn decode_result(conn: &Connection, raw: &str) -> Result<Value> {
     let mut value: Value = serde_json::from_str(raw).map_err(storage)?;
+    history_archive::json_body(conn, "operations", None, &mut value)?;
     if value.get(KEY).is_some() {
         restore_field(conn, &mut value)?;
     } else if let Some(execution) = value.get_mut("execution") {
@@ -744,8 +902,17 @@ fn loose_paths(root: &Path) -> Result<Vec<PathBuf>> {
     Ok(paths)
 }
 
-fn publish_pack(conn: &mut Connection, root: &Path, bodies: &[&Body]) -> Result<()> {
-    let pack = id();
+fn publish_pack(
+    conn: &mut Connection,
+    root: &Path,
+    bodies: &[&Body],
+    compress: bool,
+) -> Result<()> {
+    let pack = if compress {
+        format!("{COMPRESSED_PACK_PREFIX}{}", id())
+    } else {
+        id()
+    };
     let path = pack_path(root, &pack)?;
     let dir = path.parent().unwrap();
     fs::create_dir_all(dir).map_err(storage)?;
@@ -760,10 +927,30 @@ fn publish_pack(conn: &mut Connection, root: &Path, bodies: &[&Body]) -> Result<
         let mut file = OpenOptions::new()
             .write(true)
             .create_new(true)
+            .mode(0o600)
             .open(&pending)
             .map_err(storage)?;
+        let mut sizes = Vec::with_capacity(bodies.len());
         for body in bodies {
-            file.write_all(&read(conn, body)?).map_err(storage)?;
+            let bytes = read(conn, body)?;
+            if compress {
+                let mut encoder =
+                    flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+                encoder.write_all(&bytes).map_err(storage)?;
+                let compressed = encoder.finish().map_err(storage)?;
+                let stored = if compressed.len() < bytes.len() {
+                    &compressed
+                } else {
+                    &bytes
+                };
+                file.write_all(&(stored.len() as u64).to_le_bytes())
+                    .map_err(storage)?;
+                file.write_all(stored).map_err(storage)?;
+                sizes.push(stored.len() as u64 + 8);
+            } else {
+                file.write_all(&bytes).map_err(storage)?;
+                sizes.push(bytes.len() as u64);
+            }
         }
         file.sync_all().map_err(storage)?;
         fs::rename(&pending, &path).map_err(storage)?;
@@ -772,13 +959,13 @@ fn publish_pack(conn: &mut Connection, root: &Path, bodies: &[&Body]) -> Result<
             .map_err(storage)?;
         let tx = conn.transaction().map_err(storage)?;
         let mut offset = 0u64;
-        for body in bodies {
+        for (body, stored) in bodies.iter().zip(sizes) {
             tx.execute(
                 "INSERT INTO payload_pack_objects VALUES(?1,?2,?3,?4)
                  ON CONFLICT(sha256) DO UPDATE SET pack=excluded.pack,offset=excluded.offset,bytes=excluded.bytes",
                 params![body.sha256,pack,offset,body.bytes],
             ).map_err(storage)?;
-            offset += body.bytes as u64;
+            offset += stored;
         }
         tx.commit().map_err(storage)
     })();
@@ -789,7 +976,12 @@ fn publish_pack(conn: &mut Connection, root: &Path, bodies: &[&Body]) -> Result<
 }
 
 fn referenced_bodies(conn: &Connection) -> Result<BTreeMap<String, Body>> {
+    referenced_bodies_from(conn, conn)
+}
+
+fn referenced_bodies_from(conn: &Connection, rows: &Connection) -> Result<BTreeMap<String, Body>> {
     let mut live = BTreeMap::new();
+    let _history = history_archive::read_scope();
     for (sql, text) in [
         (
             "SELECT CAST(data AS TEXT),type FROM governance_records WHERE instr(data,'devdesk_')>0 OR instr(data,'devdesk-payload/v1:')>0",
@@ -800,30 +992,148 @@ fn referenced_bodies(conn: &Connection) -> Result<BTreeMap<String, Body>> {
             false,
         ),
         (
-            "SELECT content,'' FROM conversation_events WHERE kind IN ('user','tool') AND substr(content,1,20)=char(29)||'devdesk-payload/v1:'",
+            "SELECT content,'' FROM conversation_events WHERE (kind IN ('user','tool','assistant') AND substr(content,1,20)=char(29)||'devdesk-payload/v1:') OR substr(content,1,3)=char(29)||'h:'",
             true,
         ),
     ] {
-        let mut statement = conn.prepare(sql).map_err(storage)?;
+        let mut statement = rows.prepare(sql).map_err(storage)?;
         let mut rows = statement.query([]).map_err(storage)?;
         while let Some(row) = rows.next().map_err(storage)? {
             let raw: String = row.get(0).map_err(storage)?;
             let kind: String = row.get(1).map_err(storage)?;
             if text {
-                mark(&Value::String(raw), &mut live)?;
+                mark(
+                    &Value::String(history_archive::text(
+                        conn,
+                        "conversation_events",
+                        None,
+                        raw,
+                    )?),
+                    &mut live,
+                )?;
             } else {
                 let mut value: Value = serde_json::from_str(&raw).map_err(storage)?;
                 if !kind.is_empty() {
+                    history_archive::json_body(conn, "governance_records", None, &mut value)?;
                     governance_fields(&kind, &mut value, false, |v, _, _| mark(v, &mut live))?;
-                } else if value.get(KEY).is_some() {
-                    mark(&value, &mut live)?;
-                } else if let Some(step) = value.get_mut("execution") {
-                    visit_step(step, |v, _| mark(v, &mut live))?;
+                } else {
+                    history_archive::json_body(conn, "operations", None, &mut value)?;
+                    if value.get(KEY).is_some() {
+                        mark(&value, &mut live)?;
+                    } else if let Some(step) = value.get_mut("execution") {
+                        visit_step(step, |v, _| mark(v, &mut live))?;
+                    }
                 }
             }
         }
     }
     Ok(live)
+}
+
+pub(super) fn stage_feature_objects(
+    project: &Connection,
+    feature: &Connection,
+    root: &Path,
+    stage: &Path,
+) -> Result<Vec<(String, PathBuf)>> {
+    let mut objects = BTreeMap::new();
+    for (hash, body) in referenced_bodies_from(project, feature)? {
+        let path = stage.join(&hash);
+        fs::write(&path, read(project, &body)?).map_err(storage)?;
+        objects.insert(hash, path);
+    }
+    for artifact in load_table::<Artifact>(feature, "artifacts")? {
+        if let std::collections::btree_map::Entry::Vacant(entry) =
+            objects.entry(artifact.sha256.clone())
+        {
+            let path = stage.join(entry.key());
+            fs::write(&path, FileArtifacts::new(root.to_owned()).read(&artifact)?)
+                .map_err(storage)?;
+            entry.insert(path);
+        }
+    }
+    Ok(objects.into_iter().collect())
+}
+
+pub(super) fn retire_feature_loose(conn: &Connection, root: &Path, feature: &str) -> Result<()> {
+    let live = referenced_bodies(conn)?;
+    let mut query = conn
+        .prepare(
+            "SELECT sha256 FROM feature_pack_objects o WHERE feature_id=?1
+           AND NOT EXISTS(SELECT 1 FROM main.artifacts a WHERE a.sha256=o.sha256)",
+        )
+        .map_err(storage)?;
+    for hash in query
+        .query_map([feature], |row| row.get::<_, String>(0))
+        .map_err(storage)?
+    {
+        let hash = hash.map_err(storage)?;
+        if !live.contains_key(&hash) {
+            let path = object_path(root, &hash, false)?;
+            if path.is_file() {
+                fs::remove_file(&path).map_err(storage)?;
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Preserve bytes still reached by live records before detaching a legacy
+/// pack, or the sole scoped copy. Shared bytes keep one project-owned copy.
+pub(super) fn preserve_before_feature_removal(
+    conn: &Connection,
+    root: &Path,
+    feature: &str,
+) -> Result<()> {
+    let live = referenced_bodies(conn)?;
+    let mut query = conn
+        .prepare(
+            "SELECT p.sha256,p.bytes FROM payload_pack_objects p JOIN feature_pack_members m
+           ON m.kind='payload' AND m.identity=p.pack WHERE m.feature_id=?1
+         UNION ALL SELECT o.sha256,NULL FROM feature_pack_objects o WHERE o.feature_id=?1
+           AND NOT EXISTS(SELECT 1 FROM feature_pack_objects other
+             WHERE other.sha256=o.sha256 AND other.feature_id!=?1)",
+        )
+        .map_err(storage)?;
+    for row in query
+        .query_map([feature], |row| {
+            Ok((row.get::<_, String>(0)?, row.get::<_, Option<usize>>(1)?))
+        })
+        .map_err(storage)?
+    {
+        let (hash, size) = row.map_err(storage)?;
+        let artifact = conn
+            .prepare_cached("SELECT 1 FROM main.artifacts WHERE sha256=?1")
+            .map_err(storage)?
+            .exists([&hash])
+            .map_err(storage)?;
+        if !live.contains_key(&hash) && !artifact {
+            continue;
+        }
+        let bytes = if let Some(size) = size {
+            packed(conn, root, &hash, size)?
+        } else {
+            feature_pack::object(
+                conn,
+                root,
+                &hash,
+                if artifact {
+                    MAX_ARTIFACT_BYTES
+                } else {
+                    live[&hash].bytes
+                },
+            )?
+        }
+        .ok_or_else(|| err("storage", "仍在使用的共享正文缺失"))?;
+        put(root, &bytes, None)?;
+    }
+    conn.execute(
+        "DELETE FROM payload_pack_objects WHERE pack IN
+            (SELECT identity FROM feature_pack_members WHERE kind='payload' AND feature_id=?1)",
+        [feature],
+    )
+    .map_err(storage)?;
+    Ok(())
 }
 
 pub(super) fn purge_unreferenced<'a>(
@@ -833,34 +1143,42 @@ pub(super) fn purge_unreferenced<'a>(
 ) -> Result<()> {
     let live = referenced_bodies(conn)?;
     for hash in hashes.filter(|hash| !live.contains_key(*hash)) {
-        let entry: Option<(String, u64, u64)> = conn
+        let artifact_references: bool = conn
             .query_row(
-                "SELECT pack,offset,bytes FROM payload_pack_objects WHERE sha256=?1",
+                "SELECT EXISTS(SELECT 1 FROM artifacts WHERE sha256=?1)",
                 [hash],
-                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+                |row| row.get(0),
             )
-            .optional()
             .map_err(storage)?;
-        if let Some((pack, mut offset, mut bytes)) = entry {
+        if artifact_references {
+            continue;
+        }
+        if let Some((pack, archive_offset, logical_bytes)) = packed_entry(conn, hash)? {
+            if feature_pack::payload_location(conn, root, &pack)?.is_some() {
+                continue;
+            }
             // Zero just the retired extent. Other bodies and already-open
             // read snapshots can retain their exact offsets in this pack.
             let file = OpenOptions::new()
+                .read(true)
                 .write(true)
                 .open(pack_path(root, &pack)?)
                 .map_err(storage)?;
-            require(
-                offset
-                    .checked_add(bytes)
-                    .is_some_and(|end| file.metadata().is_ok_and(|meta| end <= meta.len())),
-                "正文归档偏移越界",
+            let (mut offset, mut bytes) = pack_extent(
+                &file,
+                file.metadata().map_err(storage)?.len(),
+                &pack,
+                archive_offset,
+                logical_bytes,
+                0,
             )?;
             let zeroes = [0; 8192];
             while bytes > 0 {
-                let count = bytes.min(zeroes.len() as u64) as usize;
+                let count = bytes.min(zeroes.len());
                 file.write_all_at(&zeroes[..count], offset)
                     .map_err(storage)?;
                 offset += count as u64;
-                bytes -= count as u64;
+                bytes -= count;
             }
             file.sync_data().map_err(storage)?;
             conn.execute("DELETE FROM payload_pack_objects WHERE sha256=?1", [hash])
@@ -878,7 +1196,76 @@ pub(super) fn purge_unreferenced<'a>(
 
 /// Caller owns both dataset and project locks for the entire mark and publish phase.
 pub(super) fn compact(conn: &mut Connection, root: &Path) -> Result<Value> {
-    let live = referenced_bodies(conn)?;
+    compact_layout(conn, root, false)
+}
+
+pub(super) fn archive(conn: &mut Connection, root: &Path) -> Result<Value> {
+    compact_layout(conn, root, true)
+}
+
+pub(super) fn stage_consumed_observations(conn: &mut Connection, root: &Path) -> Result<usize> {
+    // A reference is about 120 bytes. Keep shorter values inline and move the
+    // larger parts of admitted observations after their original turn is closed.
+    const ARCHIVE_FIELD_BYTES: usize = 160;
+    let tx = conn.transaction().map_err(storage)?;
+    let records = {
+        let mut query = tx.prepare(
+            "SELECT g.id,g.type,CAST(g.data AS TEXT) FROM governance_records g JOIN turns t ON t.id=g.definition_id
+             WHERE t.status IN ('completed','failed','cancelled') AND (
+                 (g.type='provider_poll_observation' AND EXISTS (SELECT 1 FROM governance_records p
+                     WHERE p.definition_id=g.id AND p.type='provider_poll_pending' AND json_extract(p.data,'$.status')='completed'))
+                 OR g.type='provider_observation_batch')",
+        ).map_err(storage)?;
+        query
+            .query_map([], |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    r.get::<_, String>(1)?,
+                    r.get::<_, String>(2)?,
+                ))
+            })
+            .map_err(storage)?
+            .collect::<rusqlite::Result<Vec<_>>>()
+            .map_err(storage)?
+    };
+    let trigger: String = tx.query_row(
+        "SELECT sql FROM sqlite_schema WHERE type='trigger' AND name='governance_immutable_update'",
+        [], |r| r.get(0),
+    ).map_err(storage)?;
+    tx.execute_batch("DROP TRIGGER governance_immutable_update")
+        .map_err(storage)?;
+    let mut moved = 0;
+    stage(|| {
+        for (id, kind, raw) in records {
+            let mut data: Value = serde_json::from_str(&raw).map_err(storage)?;
+            let mut changed = false;
+            governance_fields(&kind, &mut data, false, |value, keep, _| {
+                if !is_external_reference(value)
+                    && serde_json::to_vec(value).map_err(storage)?.len() >= ARCHIVE_FIELD_BYTES
+                {
+                    field_with_limit(root, value, keep, None, ARCHIVE_FIELD_BYTES)?;
+                    changed = true;
+                }
+                Ok(())
+            })?;
+            if changed {
+                tx.execute(
+                    "UPDATE governance_records SET data=?1 WHERE id=?2",
+                    params![data.to_string(), id],
+                )
+                .map_err(storage)?;
+                moved += 1;
+            }
+        }
+        Ok(())
+    })?;
+    tx.execute_batch(&trigger).map_err(storage)?;
+    tx.commit().map_err(storage)?;
+    Ok(moved)
+}
+
+fn compact_layout(conn: &mut Connection, root: &Path, compress: bool) -> Result<Value> {
+    let mut live = referenced_bodies(conn)?;
     let entries = {
         let mut q = conn
             .prepare("SELECT sha256,pack FROM payload_pack_objects")
@@ -888,9 +1275,43 @@ pub(super) fn compact(conn: &mut Connection, root: &Path) -> Result<Value> {
             .collect::<rusqlite::Result<BTreeMap<_, _>>>()
             .map_err(storage)?
     };
+    let files = FileArtifacts::new(root.to_path_buf());
+    let mut loose_artifacts = Vec::new();
+    for artifact in load_table::<Artifact>(conn, "artifacts")? {
+        if !compress && !entries.contains_key(&artifact.sha256) {
+            continue;
+        }
+        let path = files.checked_path(&artifact.relative_path)?;
+        let bytes = match path.metadata() {
+            Ok(meta) if compress => {
+                require(
+                    meta.is_file() && meta.len() <= MAX_ARTIFACT_BYTES as u64,
+                    "封存文件大小或类型无效",
+                )?;
+                // Check each path even when another artifact shares its contents.
+                files.read(&artifact)?;
+                loose_artifacts.push(path);
+                meta.len() as usize
+            }
+            Ok(_) => continue,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                packed_entry(conn, &artifact.sha256)?
+                    .ok_or_else(|| err("storage", "归档产物缺少正文索引"))?
+                    .2
+            }
+            Err(error) => return Err(storage(error)),
+        };
+        live.entry(artifact.sha256.clone()).or_insert(Body {
+            sha256: artifact.sha256,
+            bytes,
+            artifact: Some(artifact.id),
+        });
+    }
     let stale_packs: BTreeSet<_> = entries
         .iter()
-        .filter(|(hash, _)| !live.contains_key(*hash))
+        .filter(|(hash, pack)| {
+            !live.contains_key(*hash) || (compress && !pack.starts_with(COMPRESSED_PACK_PREFIX))
+        })
         .map(|(_, pack)| pack)
         .collect();
     let mut pending = Vec::new();
@@ -902,7 +1323,7 @@ pub(super) fn compact(conn: &mut Connection, root: &Path) -> Result<Value> {
             continue;
         }
         if !pending.is_empty() && bytes + body.bytes > 64 * 1024 * 1024 {
-            publish_pack(conn, root, &pending)?;
+            publish_pack(conn, root, &pending, compress)?;
             published += pending.len();
             pending.clear();
             bytes = 0;
@@ -911,7 +1332,7 @@ pub(super) fn compact(conn: &mut Connection, root: &Path) -> Result<Value> {
         bytes += body.bytes;
     }
     if !pending.is_empty() {
-        publish_pack(conn, root, &pending)?;
+        publish_pack(conn, root, &pending, compress)?;
         published += pending.len();
     }
     let tx = conn.transaction().map_err(storage)?;
@@ -931,6 +1352,11 @@ pub(super) fn compact(conn: &mut Connection, root: &Path) -> Result<Value> {
         fs::remove_file(path).map_err(storage)?;
         removed += 1;
     }
+    let archived_artifacts = loose_artifacts.len();
+    for path in loose_artifacts {
+        fs::remove_file(&path).map_err(storage)?;
+        sync_directory(path.parent().unwrap())?;
+    }
     let dir = root.join("payloads/packs");
     reject_symlink(&dir)?;
     if dir.is_dir() {
@@ -943,7 +1369,9 @@ pub(super) fn compact(conn: &mut Connection, root: &Path) -> Result<Value> {
             let Some(pack) = path.file_stem().and_then(|p| p.to_str()) else {
                 continue;
             };
-            if uuid::Uuid::parse_str(pack).is_err() {
+            if uuid::Uuid::parse_str(pack.strip_prefix(COMPRESSED_PACK_PREFIX).unwrap_or(pack))
+                .is_err()
+            {
                 continue;
             }
             let delete = match path.extension().and_then(|s| s.to_str()) {
@@ -965,7 +1393,9 @@ pub(super) fn compact(conn: &mut Connection, root: &Path) -> Result<Value> {
             .and_then(|f| f.sync_all())
             .map_err(storage)?;
     }
-    Ok(json!({"live_objects":live.len(),"packed_objects":published,"loose_files_removed":removed}))
+    Ok(
+        json!({"live_objects":live.len(),"packed_objects":published,"loose_files_removed":removed,"artifacts_archived":archived_artifacts}),
+    )
 }
 
 #[cfg(test)]
@@ -1003,6 +1433,73 @@ mod tests {
             .unwrap();
         fs::write(pack_path(&root, &pack).unwrap(), b"corrupted").unwrap();
         assert!(decode_result(&conn, &stored.to_string()).is_err());
+    }
+
+    #[test]
+    fn compressed_archive_keeps_original_artifact_identity_and_survives_ordinary_compact() {
+        let directory = tempfile::tempdir().unwrap();
+        let root = directory.path().canonicalize().unwrap();
+        drop(SqliteStore::open(&root).unwrap());
+        let mut conn = Connection::open(root.join("engineering.sqlite3")).unwrap();
+        let body = "{\"direction\":\"out\",\"frame\":{}}\n".repeat(4096);
+        let files = FileArtifacts::new(root.clone());
+        let seal = ArtifactSeal::prepare(
+            id(),
+            &MaterialOwner::Global,
+            "protocol",
+            &body,
+            Origin::External,
+        )
+        .unwrap();
+        let artifact = files.seal_prepared(&seal, &body).unwrap();
+        conn.execute(
+            "INSERT INTO artifacts(id,relative_path,sha256,media_type,origin) VALUES(?1,?2,?3,?4,'external')",
+            params![artifact.id, artifact.relative_path, artifact.sha256, artifact.media_type],
+        ).unwrap();
+        let mut result_value = json!({"detail":"compressed operation receipt".repeat(512)});
+        let original = result_value.clone();
+        result(&root, &mut result_value).unwrap();
+        conn.execute(
+            "INSERT INTO operations(id,fingerprint,result) VALUES('op','fingerprint',?1)",
+            [result_value.to_string()],
+        )
+        .unwrap();
+        compact(&mut conn, &root).unwrap();
+        let report = archive(&mut conn, &root).unwrap();
+        assert_eq!(report["artifacts_archived"], 1);
+        assert!(!root.join(&artifact.relative_path).exists());
+        assert_eq!(files.read(&artifact).unwrap(), body.as_bytes());
+        let inspected = files.inspect_prepared(&seal).unwrap().unwrap();
+        assert_eq!(inspected.id, artifact.id);
+        assert_eq!(inspected.sha256, artifact.sha256);
+        assert_eq!(
+            decode_result(&conn, &result_value.to_string()).unwrap(),
+            original
+        );
+        assert_eq!(archive(&mut conn, &root).unwrap()["packed_objects"], 0);
+        assert_eq!(compact(&mut conn, &root).unwrap()["packed_objects"], 0);
+        let (pack, offset, length) = packed_entry(&conn, &artifact.sha256).unwrap().unwrap();
+        let file = File::open(pack_path(&root, &pack).unwrap()).unwrap();
+        let (start, stored) = pack_extent(
+            &file,
+            file.metadata().unwrap().len(),
+            &pack,
+            offset,
+            length,
+            0,
+        )
+        .unwrap();
+        assert!(stored < body.len() / 2);
+        conn.execute("DELETE FROM artifacts WHERE id=?1", [&artifact.id])
+            .unwrap();
+        purge_unreferenced(&conn, &root, [artifact.sha256.as_str()].into_iter()).unwrap();
+        let mut cleared = vec![1u8; stored];
+        file.read_exact_at(&mut cleared, start).unwrap();
+        assert!(cleared.iter().all(|byte| *byte == 0));
+        assert_eq!(
+            decode_result(&conn, &result_value.to_string()).unwrap(),
+            original
+        );
     }
 
     #[test]

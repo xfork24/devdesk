@@ -326,6 +326,74 @@ test("a stalled domain module lets a material deep link recover at the same addr
   }
 });
 
+test("材料目录切换时保留原正文，直到所选材料到达", async ({ page }) => {
+  const url = (await fixture(page)).replace(
+    "detail=manager",
+    "detail=documents",
+  );
+  const first = { id: "first-output", delivery_name: "需求说明" };
+  const second = { id: "second-output", delivery_name: "设计说明" };
+  const delivery = (record: typeof first) => ({
+    record,
+    output: {
+      delivery_ref: "test-document:1",
+      value: `${record.delivery_name}正文`,
+    },
+    definitions: {},
+  });
+  const groups = [first, second].map((record) => ({
+    ...record,
+    group_id: record.id,
+    group_size: 1,
+  }));
+  let release!: () => void;
+  let requested!: () => void;
+  const hold = new Promise<void>((resolve) => (release = resolve));
+  const nextDetail = new Promise<void>((resolve) => (requested = resolve));
+  await page.route("**/rpc", async (route) => {
+    const call = route.request().postDataJSON();
+    if (call.method !== "query.workflow_materials") return route.fallback();
+    if (call.params.output_id === second.id) {
+      requested();
+      await hold;
+    } else if (call.params.selected_output_id === second.id) {
+      await hold;
+    }
+    const result = call.params.output_id
+      ? delivery(call.params.output_id === second.id ? second : first)
+      : { groups, total: 2, group_count: 2, selected: delivery(first) };
+    return route.fulfill({ json: { jsonrpc: "2.0", id: call.id, result } });
+  });
+
+  try {
+    await page.goto(url);
+    const directory = page.getByRole("navigation", { name: "材料目录" });
+    const reader = page.locator('article[aria-label="选中材料正文"]');
+    await expect(reader).toContainText("需求说明正文");
+    await directory.getByRole("button", { name: "设计说明" }).click();
+    await nextDetail;
+    await expect(
+      directory.getByRole("button", { name: "设计说明" }),
+    ).toHaveAttribute("aria-current", "true");
+    await expect(
+      directory.getByRole("button", { name: "需求说明" }),
+    ).toBeVisible();
+    await expect(reader).toContainText("需求说明正文");
+    await expect(reader).not.toContainText("设计说明正文");
+    await expect(
+      page.getByText("正在读取所选内容…", { exact: true }),
+    ).toBeVisible();
+    release();
+    await expect(reader).toContainText("设计说明正文");
+    await expect(reader).not.toContainText("需求说明正文");
+    await expect(
+      page.getByText("正在读取所选内容…", { exact: true }),
+    ).toHaveCount(0);
+  } finally {
+    release();
+  }
+});
+
 test("continuous runtime events refresh the manager without starving or busy polling", async ({
   page,
 }) => {

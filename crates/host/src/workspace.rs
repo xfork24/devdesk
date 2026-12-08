@@ -615,6 +615,23 @@ impl Workspace {
         Ok(())
     }
 
+    pub(super) fn prefetch_feature_cache(&self, engine: &Arc<Engine>, feature: &str) {
+        let Some(project) = engine.store.project_id() else {
+            return;
+        };
+        if uuid::Uuid::parse_str(feature).is_err() {
+            return;
+        }
+        let engine = engine.clone();
+        let feature = feature.to_owned();
+        let _ = self.background.spawn(
+            format!("{project}:feature-cache:{feature}"),
+            project,
+            None,
+            move || engine.store.archived_work_cache(&feature, true).map(|_| ()),
+        );
+    }
+
     pub(super) fn reopen_available_domain_projects(&self, projects: Vec<Id>) -> Result<()> {
         for project in projects {
             match self.reopen_registered_project(&project) {
@@ -895,6 +912,7 @@ impl Workspace {
                 "session.read" => "query.session",
                 _ => method,
             };
+            let _cache = feature_read_scope(Path::new(&e.store.root()), name, &params);
             let mut result = e.query(name, &params, self.global.concurrency()?)?;
             if name == "query.session"
                 && let Some(id) = params["id"].as_str()
@@ -1120,6 +1138,22 @@ impl Workspace {
                     commit: None,
                 });
         }
+        if method == "query.archived_work_cache" {
+            devdesk_core::read_models::fields(&params, &["project_id", "work_id", "prepare"])?;
+            let project = devdesk_core::read_models::identifier(&params, "project_id")?;
+            let work = devdesk_core::read_models::identifier(&params, "work_id")?;
+            let prepare = match params.get("prepare") {
+                Some(Value::Bool(prepare)) => *prepare,
+                None => false,
+                _ => return Err(err("invalid_params", "prepare 必须为布尔值")),
+            };
+            let engine = self.project_engine(Some(&project))?;
+            let state = engine.store.archived_work_cache(&work, prepare)?;
+            return Ok(RpcOutcome {
+                value: json!({"state":state}),
+                commit: None,
+            });
+        }
         if [
             "query.orchestration_summary",
             "query.workflow_driver_summary",
@@ -1138,6 +1172,7 @@ impl Workspace {
             }
             let project = devdesk_core::read_models::identifier(&params, "project_id")?;
             let engine = self.project_engine(Some(&project))?;
+            let _cache = feature_read_scope(Path::new(&engine.store.root()), method, &params);
             let value = match method {
                 "query.orchestration_summary" => json!(engine.store.orchestration_summary(
                     &devdesk_core::read_models::ControllerQuery::parse(&params)?
@@ -1284,6 +1319,7 @@ impl Workspace {
                 | "query.workflow_record"
         ) {
             let engine = self.project_engine(params["project_id"].as_str())?;
+            let _cache = feature_read_scope(Path::new(&engine.store.root()), method, &params);
             // Display reads use committed project facts. They never synchronize
             // sources, enter lifecycle gates, or inspect other projects' quota.
             if method == "query.workflow_instance" && params["view"] == "status" {
@@ -1749,6 +1785,7 @@ impl Workspace {
             return self.open_conversation(&e, command);
         }
         if ["session.list", "session.read"].contains(&method) {
+            let _cache = feature_read_scope(Path::new(&e.store.root()), method, &params);
             let mut result = e.query(
                 if method == "session.list" {
                     "query.sessions"
@@ -1767,6 +1804,7 @@ impl Workspace {
         }
         let global_limit = self.global.concurrency()?;
         if method.starts_with("query.") {
+            let _cache = feature_read_scope(Path::new(&e.store.root()), method, &params);
             let cursor = (method == "query.workspace" && e.store.project_id().is_some())
                 .then(|| e.store.event_cursor())
                 .transpose()?;
@@ -2020,7 +2058,20 @@ impl Workspace {
                     if stopping.load(Ordering::Acquire) {
                         Ok(())
                     } else {
-                        workspace.sync_configuration(&engine)
+                        let catalog = workspace.sync_configuration(&engine);
+                        let history = engine.store.maintain_terminal_history();
+                        catalog.and(history)?;
+                        if let Some(project) = engine.store.project_id()
+                            && Path::new(&engine.store.root())
+                                .join("execution/worktrees")
+                                .is_dir()
+                        {
+                            devdesk_engineering_adapters::git::CliGit::new(Path::new(
+                                &workspace.global.root(),
+                            ))?
+                            .retire_feature_worktrees(&project)?;
+                        }
+                        Ok(())
                     }
                 },
             )?;

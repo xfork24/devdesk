@@ -23,13 +23,13 @@ const SCOPE: &str = "WITH RECURSIVE owners(id,kind,title) AS MATERIALIZED (
    AND (?1=?2 OR json_extract(json_extract(data,'$.payload'),'$.id')=?1
         OR json_extract(json_extract(data,'$.payload'),'$.origin.owner_id')=?1)
 ), roots(id) AS MATERIALIZED (
- SELECT i.id FROM owners o CROSS JOIN governance_records i INDEXED BY idx_workflow_owner_current ON json_extract(i.data,'$.owner_id')=+o.id
+ SELECT i.id FROM owners o CROSS JOIN governance_records i ON json_extract(i.data,'$.owner_id')=+o.id
  WHERE i.type='workflow_instance' AND i.owner_project=?2
  AND (json_extract(i.data,'$.parent_execution_id') IS NULL OR EXISTS(SELECT 1 FROM governance_records v WHERE v.type='workflow_invocation' AND v.owner_project=?2 AND json_extract(v.data,'$.child_instance_id')=+i.id AND json_extract(v.data,'$.member_identity')=+o.id))
 
 ), selected(id) AS (
  SELECT id FROM roots
- UNION SELECT c.id FROM selected x JOIN governance_records p ON p.id=x.id CROSS JOIN json_each(p.data,'$.steps') e CROSS JOIN governance_records c INDEXED BY idx_workflow_parent_execution ON c.type='workflow_instance' AND json_extract(c.data,'$.parent_execution_id')=json_extract(e.value,'$.id') AND c.owner_project=?2 JOIN owners o ON o.id=json_extract(c.data,'$.owner_id')
+ UNION SELECT c.id FROM selected x JOIN governance_records p ON p.id=x.id CROSS JOIN json_each(p.data,'$.steps') e CROSS JOIN governance_records c ON c.type='workflow_instance' AND json_extract(c.data,'$.parent_execution_id')=json_extract(e.value,'$.id') AND c.owner_project=?2 JOIN owners o ON o.id=json_extract(c.data,'$.owner_id')
 ), entries(instance_id,instance_name,owner_id,owner_kind,owner_title,workflow_ref,execution,display_execution,historical,ordering,position) AS (
  SELECT i.id,i.name,o.id,o.kind,o.title,json_extract(i.data,'$.workflow_ref'),e.value,
  CASE WHEN projected.step_revision=(
@@ -41,7 +41,7 @@ const SCOPE: &str = "WITH RECURSIVE owners(id,kind,title) AS MATERIALIZED (
  THEN json_set(projected.data,'$.reason',json_extract(e.value,'$.reason'),'$.display_verified',1)
  ELSE e.value END,
  CASE WHEN EXISTS(
-     SELECT 1 FROM governance_records newer INDEXED BY idx_workflow_owner_current
+     SELECT 1 FROM governance_records newer
      WHERE newer.type='workflow_instance' AND newer.owner_project=?2
      AND json_extract(newer.data,'$.owner_id')=+o.id AND newer.rowid>i.rowid
      AND json_extract(newer.data,'$.parent_execution_id') IS NULL
@@ -57,7 +57,7 @@ const SCOPE: &str = "WITH RECURSIVE owners(id,kind,title) AS MATERIALIZED (
  SELECT i.id,i.name,o.id,o.kind,o.title,json_extract(i.data,'$.workflow_ref'),h.data,h.data,1,h.rowid,0
  FROM selected x CROSS JOIN governance_records i ON i.id=x.id
  JOIN owners o ON o.id=json_extract(i.data,'$.owner_id')
- CROSS JOIN governance_records h INDEXED BY idx_workflow_read_history
+ CROSS JOIN governance_records h
      ON h.type='workflow_execution_history' AND h.owner_project=?2
      AND json_extract(h.data,'$.workflow_instance_id')=+x.id
 )";
@@ -157,7 +157,7 @@ fn ancestor_stage(
         let entry = conn.query_row(
             "SELECT i.id,json_extract(i.data,'$.parent_execution_id'),coalesce(
                 (SELECT s.value FROM json_each(i.data,'$.steps') s WHERE json_extract(s.value,'$.id')=?1),
-                (SELECT h.data FROM governance_records h INDEXED BY idx_workflow_read_history
+                (SELECT h.data FROM governance_records h
                  WHERE h.type='workflow_execution_history' AND h.owner_project=?2
                  AND json_extract(h.data,'$.workflow_instance_id')=+i.id AND h.definition_id=?1
                  ORDER BY h.rowid DESC LIMIT 1))
@@ -362,7 +362,7 @@ type RetryHistory = BTreeMap<String, (String, u64, Option<String>)>;
 fn read_retry_history(conn: &Connection, project: &str, instance: &str) -> Result<RetryHistory> {
     let mut query = conn.prepare_cached(
         "SELECT definition_id,json_extract(data,'$.step'),json_extract(data,'$.round'),json_extract(data,'$.retry_of')
-         FROM governance_records INDEXED BY idx_workflow_read_history
+         FROM governance_records
          WHERE type='workflow_execution_history' AND owner_project=?1
          AND json_extract(data,'$.workflow_instance_id')=?2 AND immutable=1",
     ).map_err(storage)?;
@@ -903,9 +903,35 @@ fn materials(
     );
     // Names are needed before ranking only for search. For ordinary pages,
     // resolve frozen definitions and outcome metadata for the selected rows.
+    let indexed_steps = feature_cache::connection_feature(conn).is_some();
     let material_details = |source| {
+        let (step, stage, position, plan_steps) = if indexed_steps {
+            (
+                "CASE WHEN by_node.position<=by_key.position OR by_key.position IS NULL THEN by_node.step ELSE by_key.step END",
+                "CASE WHEN by_node.position<=by_key.position OR by_key.position IS NULL THEN by_node.stage ELSE by_key.stage END",
+                "1",
+                "LEFT JOIN feature_cache_plan_steps by_node
+                    ON by_node.plan_id=p.id AND by_node.match_kind=1
+                    AND by_node.match_key=json_extract(k.execution,'$.node_id')
+                LEFT JOIN feature_cache_plan_steps by_key
+                    ON by_key.plan_id=p.id AND by_key.match_kind=0
+                    AND by_key.match_key=json_extract(k.execution,'$.step')",
+            )
+        } else {
+            (
+                "s.value",
+                "st.value",
+                "row_number() OVER (PARTITION BY k.id ORDER BY s.key,st.key)",
+                "LEFT JOIN source_definitions w ON w.reference=coalesce(json_extract(p.data,'$.plan.workflow_ref'),json_extract(p.data,'$.plan.workflow_revision_id')) AND w.type='workflow'
+                LEFT JOIN json_each(coalesce(json_extract(p.data,'$.plan.document'),w.data),'$.steps') s
+                    ON json_extract(s.value,'$.node_id')=json_extract(k.execution,'$.node_id')
+                        OR (coalesce(json_extract(s.value,'$.node_id'),'')='' AND json_extract(s.value,'$.key')=json_extract(k.execution,'$.step'))
+                LEFT JOIN json_each(coalesce(json_extract(p.data,'$.plan.document'),w.data),'$.stages') st
+                    ON json_extract(st.value,'$.key')=json_extract(s.value,'$.stage')",
+            )
+        };
         format!(
-            "SELECT k.*,s.value AS step,st.value AS stage,
+            "SELECT k.*,{step} AS step,{stage} AS stage,
                 d.name AS current_name,json_extract(d.data,'$.format') AS current_format,
                 json_object('status',json_extract(o.data,'$.value.status'),
                     'skipped',json_extract(o.data,'$.value.skipped'),
@@ -918,16 +944,11 @@ fn materials(
                     'approve',json_extract(o.data,'$.value.approve')) AS outcome,
                 json_extract(o.data,'$.input_manifest_ref') AS input_manifest_ref,
                 json_extract(p.data,'$.plan.definitions.' || json_quote(k.delivery_ref)) AS frozen_delivery,
-                row_number() OVER (PARTITION BY k.id ORDER BY s.key,st.key) AS detail_position
+                {position} AS detail_position
             FROM {source} k
             CROSS JOIN governance_records o ON o.id=k.id
             CROSS JOIN governance_records p ON p.id=k.plan_id
-            LEFT JOIN source_definitions w ON w.reference=coalesce(json_extract(p.data,'$.plan.workflow_ref'),json_extract(p.data,'$.plan.workflow_revision_id')) AND w.type='workflow'
-            LEFT JOIN json_each(coalesce(json_extract(p.data,'$.plan.document'),w.data),'$.steps') s
-                ON json_extract(s.value,'$.node_id')=json_extract(k.execution,'$.node_id')
-                    OR (coalesce(json_extract(s.value,'$.node_id'),'')='' AND json_extract(s.value,'$.key')=json_extract(k.execution,'$.step'))
-            LEFT JOIN json_each(coalesce(json_extract(p.data,'$.plan.document'),w.data),'$.stages') st
-                ON json_extract(st.value,'$.key')=json_extract(s.value,'$.stage')
+            {plan_steps}
             LEFT JOIN source_definitions d ON d.reference=k.delivery_ref AND d.type='delivery_type'"
         )
     };
@@ -1073,7 +1094,7 @@ fn default_material_detail(
     // large bodies on the separate detail path so they do not delay the list.
     let bytes: u64 = conn
         .query_row(
-            "SELECT coalesce(json_extract(data,'$.value.$devdesk_project_payload_v1.bytes'),
+            "SELECT coalesce(json_extract(data,'$.value.$devdesk_project_payload_v1.bytes'),json_extract(data,'$.history_value_bytes'),
                length(CAST(json_extract(data,'$.value') AS BLOB)),0)
              FROM governance_records WHERE id=?1 AND owner_project=?2 AND type='workflow_output'",
             params![row["id"].as_str(), project],
@@ -1230,7 +1251,7 @@ fn controller_actions(
         .prepare_cached(
             "SELECT ids.value,json_extract(r.data,'$.method'),json_extract(r.data,'$.status'),
                 json_extract(r.data,'$.arguments.step'),count(*)
-         FROM json_each(?2) ids CROSS JOIN governance_records r INDEXED BY idx_controller_turn_calls
+         FROM json_each(?2) ids CROSS JOIN governance_records r
          ON json_extract(r.data,'$.turn_id')=ids.value
          WHERE r.type='controller_tool_call' AND r.owner_project=?1
          GROUP BY 1,2,3,4 ORDER BY min(r.rowid)",
@@ -1290,7 +1311,7 @@ fn contexts(
             FROM context_entries WHERE session_id IS NOT NULL
             UNION
             SELECT e.instance_id,e.instance_name,e.owner_title,e.execution,e.historical,b.definition_id
-            FROM context_entries e CROSS JOIN governance_records b INDEXED BY idx_configured_session_execution ON json_extract(b.data,'$.execution_id')=e.execution_id
+            FROM context_entries e CROSS JOIN governance_records b ON json_extract(b.data,'$.execution_id')=e.execution_id
             WHERE b.type='configured_session' AND b.owner_project=?2
         ), scoped_controllers AS MATERIALIZED (
             SELECT c.id,root.id AS instance_id,root.name AS instance_name,o.title AS owner_title,
@@ -1338,7 +1359,7 @@ fn contexts(
     )?;
     let include_activity = kind == Some("controller") || optional(p, "turn_id").is_some();
     let sql = format!(
-        "{cte} SELECT x.instance_id,x.instance_name,x.owner_title,json_object('id',json_extract(x.execution,'$.id'),'node_id',json_extract(x.execution,'$.node_id'),'plan_revision_id',json_extract(x.execution,'$.plan_revision_id'),'step',json_extract(x.execution,'$.step'),'turn_id',json_extract(x.execution,'$.turn_id'),'round',json_extract(x.execution,'$.round')),x.kind,x.session_id,x.owner_id,x.snapshot_id,x.agent,coalesce(json_extract(x.runtime_binding,'$.agent_configuration.instance_ref'),json_extract(x.runtime_binding,'$.agent_configuration.agent_instance_id')),t.id,t.status,t.started,EXISTS(SELECT 1 FROM governance_records q WHERE q.type IN ('configured_execution_task','archived_configured_execution_task') AND q.definition_id=t.id AND q.owner_project=?2),EXISTS(SELECT 1 FROM governance_records q WHERE q.type='archived_configured_execution_task' AND q.definition_id=t.id AND q.owner_project=?2),t.id=(SELECT n.id FROM turns n WHERE n.session_id=x.session_id ORDER BY n.rowid DESC LIMIT 1),x.historical,t.finished,CASE WHEN x.kind='controller' AND ?11 THEN t.input END FROM scoped_sessions x CROSS JOIN turns t INDEXED BY idx_turn_read_started ON t.session_id=x.session_id WHERE (?8 IS NULL OR t.id=?8) AND (?9 IS NULL OR json_extract(x.execution,'$.id')=?9) AND (?4 IS NULL OR coalesce(json_extract(x.runtime_binding,'$.agent_configuration.instance_ref'),json_extract(x.runtime_binding,'$.agent_configuration.agent_instance_id'),'session:'||x.session_id)=?4) AND (?5 IS NULL OR x.session_id=?5) ORDER BY t.started DESC,t.id LIMIT ?6 OFFSET ?7"
+        "{cte} SELECT x.instance_id,x.instance_name,x.owner_title,json_object('id',json_extract(x.execution,'$.id'),'node_id',json_extract(x.execution,'$.node_id'),'plan_revision_id',json_extract(x.execution,'$.plan_revision_id'),'step',json_extract(x.execution,'$.step'),'turn_id',json_extract(x.execution,'$.turn_id'),'round',json_extract(x.execution,'$.round')),x.kind,x.session_id,x.owner_id,x.snapshot_id,x.agent,coalesce(json_extract(x.runtime_binding,'$.agent_configuration.instance_ref'),json_extract(x.runtime_binding,'$.agent_configuration.agent_instance_id')),t.id,t.status,t.started,EXISTS(SELECT 1 FROM governance_records q WHERE q.type IN ('configured_execution_task','archived_configured_execution_task') AND q.definition_id=t.id AND q.owner_project=?2),EXISTS(SELECT 1 FROM governance_records q WHERE q.type='archived_configured_execution_task' AND q.definition_id=t.id AND q.owner_project=?2),t.id=(SELECT n.id FROM turns n WHERE n.session_id=x.session_id ORDER BY n.rowid DESC LIMIT 1),x.historical,t.finished,CASE WHEN x.kind='controller' AND ?11 THEN t.input END FROM scoped_sessions x CROSS JOIN turns t ON t.session_id=x.session_id WHERE (?8 IS NULL OR t.id=?8) AND (?9 IS NULL OR json_extract(x.execution,'$.id')=?9) AND (?4 IS NULL OR coalesce(json_extract(x.runtime_binding,'$.agent_configuration.instance_ref'),json_extract(x.runtime_binding,'$.agent_configuration.agent_instance_id'),'session:'||x.session_id)=?4) AND (?5 IS NULL OR x.session_id=?5) ORDER BY t.started DESC,t.id LIMIT ?6 OFFSET ?7"
     );
     let sql_span = performance::Span::new("workflow.list_sql");
     let mut statement = conn.prepare_cached(&sql).map_err(storage)?;

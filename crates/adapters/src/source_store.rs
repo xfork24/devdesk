@@ -132,7 +132,8 @@ pub(super) fn load_reset_records(
     );
     let legacy = "instr(data, '\"$source\"') > 0 OR instr(data, 'devdesk-source-text:') > 0
          OR instr(data, '\"$devdesk_project_payload_v1\"') > 0
-         OR instr(data, 'devdesk-payload/v1:') > 0";
+         OR instr(data, 'devdesk-payload/v1:') > 0
+         OR instr(data, '$devdesk_history_v1') > 0";
     let _span = performance::Span::new("source.load_records");
     let rows = if source_dependencies::enabled(conn)? {
         let sources = load_records_selected(

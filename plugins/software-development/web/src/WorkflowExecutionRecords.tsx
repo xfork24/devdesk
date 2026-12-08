@@ -5,7 +5,7 @@ import {
   displayText,
 } from "@devdesk/web-sdk";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import {
   LazyDetails,
@@ -25,8 +25,12 @@ import { WorkflowExecutionDirectory } from "./WorkflowExecutionDirectory";
 import {
   contextEntries,
   executionAttempt,
+  executionDirectoryParams,
   readingTime,
 } from "./workflow-record-data";
+import { WorkflowReadingPane } from "./WorkflowReadingPane";
+import { useRetainedReading } from "./useRetainedReading";
+const emptyTarget: Row = {};
 const labels: Record<string, string> = {
   completed: "已完成",
   running: "执行中",
@@ -130,39 +134,23 @@ function ExecutionReader({
   ownerId,
   request,
   executionId,
-  instanceId,
   target,
   resolvedTurn,
-  initial,
+  value,
 }: {
   projectId: string;
   ownerId: string;
   request: Request;
   executionId: string;
-  instanceId?: string;
   target: Row;
   resolvedTurn?: Row;
-  initial?: Row;
+  value: Row;
 }) {
-  const state = useReading(
-    request,
-    "query.workflow_executions",
-    {
-      project_id: projectId,
-      owner_id: ownerId,
-      execution_id: executionId,
-      instance_id: instanceId || undefined,
-      view: "without_facts",
-    },
-    !initial,
-  );
-  const value = initial ?? state.value,
-    record = value?.record;
+  const record = value.record;
   return (
     <article className="reading-body" aria-label="选中执行记录">
-      <ReadState {...state} />
-      {value && record && (
-        <>
+      {record && (
+        <div key={executionId}>
           <h3>{displayText(record.step_name)}</h3>
           <h4>执行身份与结果</h4>
           <p>
@@ -225,7 +213,7 @@ function ExecutionReader({
               instance_id: record.instance_id,
             }}
           />
-        </>
+        </div>
       )}
     </article>
   );
@@ -234,7 +222,7 @@ export function WorkflowExecutionRecords({
   projectId,
   ownerId,
   request,
-  target = {},
+  target = emptyTarget,
   contexts = [],
   onEditContext,
 }: {
@@ -251,20 +239,17 @@ export function WorkflowExecutionRecords({
     setOffset(0);
     setControllerOffset(0);
   }, [projectId, ownerId]);
-  const state = useReading(request, "query.workflow_executions", {
-    project_id: projectId,
-    owner_id: ownerId,
-    offset,
-    limit: 100,
-    view: "directory",
-    include_default:
-      !target.execution_id &&
-      !target.session_id &&
-      target._section !== "frozen-input"
-        ? true
-        : undefined,
-  });
-  const records: Row[] = (state.value?.records || []).filter(
+  const state = useReading(
+    request,
+    "query.workflow_executions",
+    executionDirectoryParams(projectId, ownerId, offset, target),
+  );
+  const directory = useRetainedReading(
+    JSON.stringify([projectId, ownerId, offset]),
+    state.value,
+    state.loading,
+  );
+  const records: Row[] = (directory?.records || []).filter(
     (record: Row) => record.execution_available ?? record.status !== "queued",
   );
   const controllerState = useReading(request, "query.workflow_contexts", {
@@ -280,9 +265,13 @@ export function WorkflowExecutionRecords({
     (target._section === "frozen-input" &&
       (target.execution_id || target.turn_id)),
   );
-  const controllerEntries = contextEntries(controllerState.value)
-    .filter((entry) => entry.kind === "controller")
-    .sort(byConversationStart);
+  const controllerEntries = useMemo(
+    () =>
+      contextEntries(controllerState.value)
+        .filter((entry) => entry.kind === "controller")
+        .sort(byConversationStart),
+    [controllerState.value],
+  );
   const matchesTarget = (item: Row) =>
     (!target.instance_id || target.instance_id === item.instance_id) &&
     (!target.execution_id || target.execution_id === item.execution_id) &&
@@ -310,8 +299,11 @@ export function WorkflowExecutionRecords({
     },
     resolveContext && !listedTurn,
   );
-  const exact =
-    listedTurn || contextEntries(exactState.value).find(matchesTarget);
+  const exactEntries = useMemo(
+    () => contextEntries(exactState.value),
+    [exactState.value],
+  );
+  const exact = listedTurn || exactEntries.find(matchesTarget);
   const steps = new Map(records.map((record) => [record.id, record.step_name]));
   const selectedController = exact?.kind === "controller" ? exact : undefined;
   const controllerRows =
@@ -343,11 +335,64 @@ export function WorkflowExecutionRecords({
       ? controllerEntries[0]
       : undefined;
   const activeController = selectedController || fallbackController;
-  const selectedDetail = state.value?.selected;
+  const selectedDetail = directory?.selected;
+  const detailId = executionId || selected?.id;
+  const waitingForContext =
+    resolveContext && (exactState.loading || Boolean(exactState.error));
+  const initial =
+    !hasTarget &&
+    selected &&
+    selectedDetail?.record?.id === selected.id &&
+    selectedDetail?.record?.instance_id === selected.instance_id
+      ? selectedDetail
+      : undefined;
+  const execution = useReading(
+    request,
+    "query.workflow_executions",
+    {
+      project_id: projectId,
+      owner_id: ownerId,
+      execution_id: detailId,
+      instance_id:
+        target.instance_id || exact?.instance_id || selected?.instance_id,
+      view: "without_facts",
+    },
+    Boolean(detailId) && !initial && !activeController && !waitingForContext,
+  );
+  const value = initial ?? execution.value;
+  const resolvedTurn =
+    target.turn_id &&
+    exact?.kind === "step" &&
+    exact.execution_id === executionId
+      ? exact
+      : undefined;
+  const view = useMemo(() => {
+    if (activeController)
+      return { kind: "controller" as const, row: activeController };
+    if (detailId && value)
+      return {
+        kind: "execution" as const,
+        executionId: detailId,
+        value,
+        target,
+        resolvedTurn,
+      };
+  }, [activeController, detailId, resolvedTurn, target, value]);
+  const loading =
+    !view &&
+    (execution.loading ||
+      (waitingForContext && exactState.loading) ||
+      (!hasTarget && state.loading));
+  const shown = useRetainedReading(
+    JSON.stringify([projectId, ownerId]),
+    view,
+    loading,
+  );
+  const detailState = waitingForContext ? exactState : execution;
   return (
     <section aria-label="工作流执行记录">
       <h3>执行记录</h3>
-      <ReadState {...state} />
+      <ReadState {...state} loading={state.loading && !directory} />
       <ReadState {...controllerState} />
       <div className="sd-reading-layout">
         <nav className="sd-reading-directory" aria-label="执行轮次目录">
@@ -392,59 +437,45 @@ export function WorkflowExecutionRecords({
             }
           />
         </nav>
-        {activeController ? (
-          <WorkflowControllerRecord
-            row={activeController}
-            {...{ projectId, ownerId }}
-            stepNames={steps}
-            materialNames={
-              new Map(
-                records.flatMap((record) =>
-                  (record.outputs ?? [])
-                    .filter((output: Row) => output.name)
-                    .map((output: Row) => [output.id, output.name]),
-                ),
-              )
-            }
-          />
-        ) : resolveContext && (exactState.loading || exactState.error) ? (
-          <ReadState {...exactState} />
-        ) : selected || executionId ? (
-          <ExecutionReader
-            key={`${projectId}:${ownerId}:${executionId || selected?.id}`}
-            {...{ projectId, ownerId, request }}
-            executionId={executionId || selected!.id}
-            instanceId={
-              target.instance_id || exact?.instance_id || selected?.instance_id
-            }
-            target={target}
-            initial={
-              !hasTarget &&
-              selected &&
-              selectedDetail?.record?.id === selected.id &&
-              selectedDetail?.record?.instance_id === selected.instance_id
-                ? selectedDetail
-                : undefined
-            }
-            resolvedTurn={
-              target.turn_id &&
-              exact?.kind === "step" &&
-              exact.execution_id === executionId
-                ? exact
-                : undefined
-            }
-          />
-        ) : (
-          <p className="muted">
-            {displayText(
-              state.loading
-                ? "正在读取执行目录…"
-                : hasTarget
+        <WorkflowReadingPane
+          loading={loading}
+          error={detailState.error}
+          retry={detailState.retry}
+          retained={Boolean(shown && !view)}
+        >
+          {shown?.kind === "controller" ? (
+            <WorkflowControllerRecord
+              row={shown.row}
+              {...{ projectId, ownerId }}
+              stepNames={steps}
+              materialNames={
+                new Map(
+                  records.flatMap((record) =>
+                    (record.outputs ?? [])
+                      .filter((output: Row) => output.name)
+                      .map((output: Row) => [output.id, output.name]),
+                  ),
+                )
+              }
+            />
+          ) : shown?.kind === "execution" ? (
+            <ExecutionReader
+              {...{ projectId, ownerId, request }}
+              executionId={shown.executionId}
+              value={shown.value}
+              target={shown.target}
+              resolvedTurn={shown.resolvedTurn}
+            />
+          ) : !loading && !detailState.error ? (
+            <p className="muted">
+              {displayText(
+                hasTarget
                   ? "目标执行不属于当前工作范围或尚不可读。"
                   : "当前工作流程没有可读取的执行记录。",
-            )}
-          </p>
-        )}
+              )}
+            </p>
+          ) : null}
+        </WorkflowReadingPane>
       </div>
       <WorkflowBackground
         {...{ contexts, projectId, ownerId, request }}

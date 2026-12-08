@@ -6,7 +6,7 @@ use devdesk_core::{
 
 pub(super) fn page(pool: &ConnectionPool, after: Option<&str>) -> Result<ToolCallPage> {
     let conn = pool.read()?;
-    let mut q=conn.prepare_cached("SELECT id FROM governance_records INDEXED BY idx_context_call_pending WHERE type='agent_context_call' AND (json_extract(data,'$.status') IN ('prepared','running') OR coalesce(json_extract(data,'$.reply_sent'),0)=0) AND id>?1 ORDER BY id LIMIT 17").map_err(storage)?;
+    let mut q=conn.prepare_cached("SELECT id FROM main.governance_records INDEXED BY idx_context_call_pending WHERE type='agent_context_call' AND (json_extract(data,'$.status') IN ('prepared','running') OR coalesce(json_extract(data,'$.reply_sent'),0)=0) AND id>?1 ORDER BY id LIMIT 17").map_err(storage)?;
     let mut ids = q
         .query_map([after.unwrap_or("")], |r| r.get::<_, String>(0))
         .map_err(storage)?

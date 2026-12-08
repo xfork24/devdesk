@@ -696,6 +696,14 @@ pub enum WorkflowRuntimeWork {
     RustDrivers,
 }
 
+#[derive(Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ArchivedWorkCache {
+    NotRequired,
+    Missing,
+    Ready,
+}
+
 pub trait EngineeringStore: Send + Sync {
     fn purge_domain_work(
         &self,
@@ -972,6 +980,12 @@ pub trait EngineeringStore: Send + Sync {
             .count())
     }
     fn snapshot(&self) -> Result<EngineeringState>;
+    fn maintain_terminal_history(&self) -> Result<()> {
+        Ok(())
+    }
+    fn archived_work_cache(&self, _work_id: &str, _prepare: bool) -> Result<ArchivedWorkCache> {
+        Ok(ArchivedWorkCache::NotRequired)
+    }
     fn event_cursor(&self) -> Result<u64> {
         Ok(self.snapshot()?.events.last().map_or(0, |event| event.id))
     }

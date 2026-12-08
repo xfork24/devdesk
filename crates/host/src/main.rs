@@ -569,7 +569,13 @@ async fn artifact(
         let epoch = p.get("domain_epoch").and_then(|value| value.parse().ok());
         workspace.with_public_project(project, epoch, |_| {
             let e = workspace.project_engine(project)?;
-            let v = e.query("query.artifact", &json!({"id":id}), 4)?;
+            let params = json!({"id":id});
+            let _cache = devdesk_adapters::feature_read_scope(
+                std::path::Path::new(&e.store.root()),
+                "query.artifact",
+                &params,
+            );
+            let v = e.query("query.artifact", &params, 4)?;
             let a: devdesk_domain::Artifact =
                 serde_json::from_value(v).map_err(|e| err("internal", e.to_string()))?;
             e.artifacts.read(&a)
@@ -926,11 +932,26 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
             match action {
                 Some("migrate") => devdesk_adapters::project_migration::migrate(&data, &project)?,
                 Some("compact") => devdesk_adapters::project_migration::compact(&data, &project)?,
+                Some("archive") => devdesk_adapters::project_migration::archive(&data, &project)?,
+                Some("archive-feature") => devdesk_adapters::project_migration::archive_feature(
+                    &data,
+                    &project,
+                    args.iter().any(|arg| arg == "--retire-sources"),
+                    |data, project| {
+                        devdesk_engineering_adapters::git::CliGit::new(data)?
+                            .retire_archived_worktrees(project)
+                    },
+                )?,
+                Some("split-feature") => devdesk_adapters::project_migration::split_feature(
+                    &data,
+                    &project,
+                    &option("--feature").ok_or("split-feature requires --feature")?,
+                )?,
                 Some("rebuild-workflow-display") => {
                     devdesk_adapters::project_migration::rebuild_workflow_display(&data, &project)?
                 }
                 _ => {
-                    return Err("Usage: devdesk-host storage upgrade-global --data PATH | storage (migrate|compact|rebuild-workflow-display) --data PATH --project ID".into());
+                    return Err("Usage: devdesk-host storage upgrade-global --data PATH | storage (migrate|compact|archive|archive-feature|split-feature|rebuild-workflow-display) --data PATH --project ID".into());
                 }
             }
         };

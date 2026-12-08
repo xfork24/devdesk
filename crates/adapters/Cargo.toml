@@ -12,9 +12,10 @@ devdesk-domain = { path = "../domain" }
 devdesk-core = { path = "../core" }
 serde_json.workspace = true
 serde.workspace = true
-rusqlite = { version = "0.37", features = ["bundled"] }
+rusqlite = { version = "0.37", features = ["backup", "bundled"] }
 sha2 = "0.10"
 fs2 = "0.4"
+flate2 = { version = "1", default-features = false, features = ["zlib-rs"] }
 uuid.workspace = true
 jsonschema = { version = "0.61", default-features = false }
 serde_yaml = "0.9"

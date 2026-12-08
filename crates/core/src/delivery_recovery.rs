@@ -757,7 +757,7 @@ impl Engine {
             &MaterialOwner::Project {
                 id: failed.instance.project_id.clone(),
             },
-            "conversation",
+            "conversations",
             &input,
             Origin::External,
         )?;
