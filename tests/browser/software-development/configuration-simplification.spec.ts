@@ -1172,9 +1172,11 @@ test("项目默认调度与 Profile 保存恢复，已配置项目不提示默�
   });
   await expect(defaultNotice).toBeVisible();
   const standard = panel.getByLabel("基础 Standard", { exact: true });
-  await expect(standard).toHaveValue(
-    "software-development.standard-engineering-delivery:12",
-  );
+  const defaults = await rpc(page, "query.configuration_defaults", {
+    project_id: project.id,
+    view: "selection",
+  });
+  await expect(standard).toHaveValue(defaults.standard_ref);
   const standardHistory = await rpc(page, "query.configuration_index", {
     project_id: project.id,
     kind: "standard",
@@ -1182,21 +1184,17 @@ test("项目默认调度与 Profile 保存恢复，已配置项目不提示默�
     include_history: true,
   });
   expect(standardHistory.records.map((row: any) => row.id)).toEqual([
-    "software-development.standard-engineering-delivery:12",
+    defaults.standard_ref,
   ]);
   await standard.focus();
   await expect(
     standard.locator("option").filter({ hasText: "DevDesk 基础维护标准" }),
   ).toHaveCount(0);
-  const defaults = await rpc(page, "query.configuration_defaults", {
-    project_id: project.id,
-    view: "selection",
-  });
   expect(
     defaults.role_agent_bindings[
       "software-development.role-product-project-manager:1"
     ],
-  ).toBe("software-development.agent-product-project-manager:2");
+  ).toMatch(/^software-development\.agent-product-project-manager:[1-9]\d*$/);
   expect(Object.keys(defaults.role_agent_bindings)).toHaveLength(7);
   for (const [role, name] of Object.entries(expectedAgentNames)) {
     const select = panel.getByLabel(

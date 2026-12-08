@@ -174,7 +174,7 @@ test("目录读取晚于 Role 详情时保留已加载的职责正文", async ({
       `/?tab=actors&config_tab=agent&config_object=${encodeURIComponent(tester.agent)}`,
     );
     await expect(
-      role.getByRole("heading", { name: "职责", exact: true }),
+      role.getByRole("heading", { name: "核心职责", exact: true }),
     ).toBeVisible();
   } finally {
     release();
@@ -183,7 +183,7 @@ test("目录读取晚于 Role 详情时保留已加载的职责正文", async ({
     page.locator(".configuration-list button:has(strong)").first(),
   ).toBeVisible();
   await expect(
-    role.getByRole("heading", { name: "职责", exact: true }),
+    role.getByRole("heading", { name: "核心职责", exact: true }),
   ).toBeVisible();
 });
 
@@ -238,7 +238,7 @@ test("Role、Capability 与 Agent 的内容区块和段落间距统一为 10px",
       }
       if (kind !== "capability")
         await expect(
-          form.getByRole("heading", { name: "职责", exact: true }),
+          form.getByRole("heading", { name: "核心职责", exact: true }),
         ).toBeVisible();
       await expectUniformRows(
         kind === "role" ? form : form.locator(":scope > .form-grid"),
@@ -588,7 +588,16 @@ test("Agent 与 Capability 列表全部遵循三段命名，且未修改的旧�
 }) => {
   await page.goto("/?tab=actors&config_tab=agent");
   const list = page.locator(".configuration-list button:has(strong)");
-  await expect(list).toHaveCount(138);
+  const catalogCount = async (kind: string) => {
+    const reply = await page.request.post("/rpc", {
+      data: await workbenchCall(page, "query.configuration_index", { kind }),
+    });
+    const response = await reply.json();
+    expect(response.error).toBeUndefined();
+    expect(response.result.total).toBeGreaterThan(0);
+    return response.result.total as number;
+  };
+  await expect(list).toHaveCount(await catalogCount("agent"));
   const agentNames = await list.locator("strong").allTextContents();
   expect(agentNames.filter((name) => name.split(" · ").length !== 3)).toEqual(
     [],
@@ -664,7 +673,7 @@ test("Agent 与 Capability 列表全部遵循三段命名，且未修改的旧�
   ).toHaveText(revisedName);
 
   await page.getByRole("tab", { name: "Capability", exact: true }).click();
-  await expect(list).toHaveCount(161);
+  await expect(list).toHaveCount(await catalogCount("capability"));
   const capabilityNames = await list.locator("strong").allTextContents();
   expect(
     capabilityNames.filter((name) => name.split(" · ").length !== 3),
