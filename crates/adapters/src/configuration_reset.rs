@@ -20,6 +20,7 @@ pub(super) fn prepare(
         ));
     }
     let _span = performance::Span::for_database("catalog.reset_prepare", pool.observation_id());
+    let _publication = pool.archive_reader()?;
     let conn = pool.maintenance_read()?;
     let transaction = conn.unchecked_transaction().map_err(storage)?;
     let _payloads = payload_store::reset_read_scope(&transaction);
@@ -103,13 +104,8 @@ pub(super) fn prepare(
         .map(|row| row.id.as_str())
         .collect::<BTreeSet<_>>();
     let indexed = source_dependencies::enabled(&transaction)?;
-    let external_root = if payload_store::enabled(&transaction)? {
-        project_storage::connection_root(&transaction)
-    } else {
-        None
-    };
     let mut dependencies = BTreeMap::new();
-    let evidence = payload_store::stage(|| -> Result<Vec<Value>> {
+    let evidence = {
         let mut evidence = Vec::new();
         for original in before
             .governance
@@ -166,13 +162,10 @@ pub(super) fn prepare(
             if indexed {
                 dependencies.insert(row.id.clone(), source_dependencies::classify(&row.data));
             }
-            if let Some(root) = &external_root {
-                payload_store::governance(root, &row.r#type, &mut row.data, None)?;
-            }
             evidence.push(row.to_storage());
         }
-        Ok(evidence)
-    })?;
+        evidence
+    };
 
     drop(archive);
     let _runtime = performance::Span::new("catalog.reset_runtime");
@@ -214,6 +207,21 @@ pub(super) fn prepare(
             resource: ResourceKey::new("configuration_reset", "factory"),
             value: changes,
         }],
+    })
+}
+
+pub(super) fn pack_evidence(root: &Path, change: &mut Value) -> Result<()> {
+    payload_store::stage(|| {
+        if let Some(rows) = change["evidence"].as_array_mut() {
+            for row in rows {
+                let kind = row["type"]
+                    .as_str()
+                    .ok_or_else(|| err("storage", "重置证据类型缺失"))?
+                    .to_owned();
+                payload_store::governance(root, &kind, &mut row["data"], None)?;
+            }
+        }
+        Ok(())
     })
 }
 

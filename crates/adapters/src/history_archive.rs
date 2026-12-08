@@ -187,6 +187,10 @@ fn locator(text: &str) -> Option<(i64, usize)> {
     Some((id.parse().ok()?, index.parse().ok()?))
 }
 
+pub(super) fn block_id(marker: &str) -> Option<i64> {
+    locator(marker).map(|(id, _)| id)
+}
+
 fn restore(
     conn: &Connection,
     table: &str,
@@ -685,22 +689,23 @@ pub(super) fn reclaim_pages(conn: &Connection, offline: bool) -> Result<()> {
     if mode == 0 {
         // A format conversion is appropriate offline or when this project's
         // workflows are all idle. During an active run, pages remain reusable.
-        let active: bool = conn.query_row(
-            "SELECT EXISTS (SELECT 1 FROM governance_records WHERE type='workflow_instance'
-               AND coalesce(json_extract(data,'$.status'),'') NOT IN ('completed','failed','cancelled'))
-               OR EXISTS (SELECT 1 FROM executions WHERE NOT writer_revoked)",
-            [], |r| r.get(0),
-        ).map_err(storage)?;
-        if offline || !active {
+        if offline || project_storage_idle(conn)? {
             conn.execute_batch("PRAGMA auto_vacuum=INCREMENTAL; VACUUM;")
                 .map_err(resource_commits::sqlite_error)?;
         }
     } else if offline {
         conn.execute_batch("VACUUM")
             .map_err(resource_commits::sqlite_error)?;
-    } else {
-        conn.execute_batch("PRAGMA incremental_vacuum")
+    } else if project_storage_idle(conn)? {
+        let mut vacuum = conn
+            .prepare("PRAGMA incremental_vacuum")
             .map_err(resource_commits::sqlite_error)?;
+        let mut pages = vacuum.query([]).map_err(resource_commits::sqlite_error)?;
+        while pages
+            .next()
+            .map_err(resource_commits::sqlite_error)?
+            .is_some()
+        {}
     }
     storage_maintenance::checkpoint(conn)
 }

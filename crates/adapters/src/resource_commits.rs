@@ -2098,6 +2098,25 @@ pub(super) fn commit(
             return result;
         }
     }
+    // External bodies must stay reachable from preparation through SQLite commit.
+    let _payload_writer = pool.payload_writer()?;
+    let mut reset = None;
+    if let Some(root) = pool.project_root()
+        && prepared
+            .changes
+            .iter()
+            .any(|change| change.resource.kind == "configuration_reset")
+        && payload_store::enabled(&*pool.read()?)?
+    {
+        let mut packed = prepared.clone();
+        for change in &mut packed.changes {
+            if change.resource.kind == "configuration_reset" {
+                configuration_reset::pack_evidence(root, &mut change.value)?;
+            }
+        }
+        reset = Some(packed);
+    }
+    let prepared = reset.as_ref().unwrap_or(prepared);
     let (writes, stored_result, compact_versions, indexed) = prepare_writes(pool, prepared)?;
     let dependencies: Vec<_> = if indexed {
         prepared

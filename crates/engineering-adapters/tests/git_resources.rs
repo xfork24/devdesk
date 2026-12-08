@@ -106,6 +106,92 @@ fn snapshot_worktree_fixture() -> (tempfile::TempDir, CliGit, RepositoryContext,
 }
 
 #[test]
+fn archive_cleanup_preserves_required_worktrees_and_restores_a_clean_mainline() {
+    let (directory, adapter, mut context, base) = snapshot_worktree_fixture();
+    let root = Path::new(&context.workspace.path).parent().unwrap();
+    fs::write(
+        root.join(".devdesk-dataset"),
+        "devdesk-profile-runtime-v2\n",
+    )
+    .unwrap();
+    let _store =
+        devdesk_adapters::SqliteStore::open_project(directory.path(), &context.project).unwrap();
+    let operation = id();
+    let main = adapter
+        .prepare_mainline(&context.project, "integration-main", &base, &operation)
+        .unwrap();
+    let db = rusqlite::Connection::open(root.join("engineering.sqlite3")).unwrap();
+    db.execute_batch(
+        "CREATE TABLE IF NOT EXISTS feature_archives(feature_id TEXT PRIMARY KEY,filename TEXT,project_id TEXT,roots TEXT,digest TEXT);
+         CREATE TABLE IF NOT EXISTS feature_cuts(feature_id TEXT PRIMARY KEY,digest TEXT);
+         CREATE TABLE IF NOT EXISTS feature_pack_members(kind TEXT,identity TEXT,feature_id TEXT);",
+    )
+    .unwrap();
+    db.execute(
+        "INSERT INTO projects(id,title,workspace,execution_mode,concurrency,revision)
+         VALUES(?1,'fixture','','live',1,1)",
+        [&context.project],
+    )
+    .unwrap();
+    db.execute(
+        "INSERT INTO repository_operations VALUES(?1,?2,'{}','needs_reconciliation',NULL,'',1)",
+        [&operation, &context.project],
+    )
+    .unwrap();
+    db.execute(
+        "INSERT INTO repository_worktrees VALUES(?1,?2,?2,'mainline',?3,?4,?5,?1)",
+        [
+            &operation,
+            &context.project,
+            &main.branch,
+            &main.path,
+            &base,
+        ],
+    )
+    .unwrap();
+    let feature = id();
+    db.execute(
+        "INSERT INTO feature_archives VALUES(?1,?1 || '.pack',?2,'[]','fixture')",
+        [&feature, &context.project],
+    )
+    .unwrap();
+    db.execute("INSERT INTO feature_cuts VALUES(?1,'fixture')", [&feature])
+        .unwrap();
+    let path = Path::new(&main.path);
+    assert_eq!(
+        adapter.retire_feature_worktrees(&context.project).unwrap(),
+        0
+    );
+    db.execute("UPDATE repository_operations SET status='completed'", [])
+        .unwrap();
+    fs::write(path.join("uncommitted.txt"), "keep this draft").unwrap();
+    assert_eq!(
+        adapter.retire_feature_worktrees(&context.project).unwrap(),
+        0
+    );
+    assert!(path.join("uncommitted.txt").is_file());
+    fs::remove_file(path.join("uncommitted.txt")).unwrap();
+    assert_eq!(
+        adapter.retire_feature_worktrees(&context.project).unwrap(),
+        1
+    );
+    assert!(!path.exists());
+    assert!(Path::new(&context.source.worktree).is_dir());
+
+    context.source = CodeLocation {
+        owner: context.project.clone(),
+        branch: main.branch,
+        worktree: main.path.clone(),
+    };
+    let snapshot = adapter.snapshot_worktree(&context, &base, &id()).unwrap();
+    assert_eq!(adapter.commit_parents(&context, &snapshot).unwrap(), [base]);
+    assert_eq!(
+        fs::read_to_string(path.join("source.txt")).unwrap(),
+        "original\n"
+    );
+}
+
+#[test]
 fn conflict_checkpoint_preserves_both_parents_and_target_only_files() {
     check_conflict_checkpoint(false);
 }

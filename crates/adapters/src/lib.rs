@@ -1378,8 +1378,14 @@ impl EngineeringStore for SqliteStore {
         if *last == Some(cursor) {
             return Ok(());
         }
+        let execution = self.root.join("execution");
+        let project_idle = execution.is_dir() && project_storage_idle(&*self.connection.read()?)?;
+        let runtime_idle = project_idle
+            && docker::DockerSandbox::new(&execution)?
+                .dataset_containers_absent()
+                .unwrap_or(false);
         let mut conn = self.connection.lock()?;
-        let (features, deferred) = feature_pack::archive_ready(&mut conn, self)?;
+        let (features, deferred) = feature_pack::archive_ready(&mut conn, self, runtime_idle)?;
         let moved = if deferred {
             0
         } else {
@@ -1747,6 +1753,22 @@ pub fn reject_symlink(path: &Path) -> Result<()> {
     }
     Ok(())
 }
+static ARTIFACT_DIRECTORIES: std::sync::RwLock<()> = std::sync::RwLock::new(());
+
+/// The write-side runtime state is checked before retiring project-wide files.
+pub fn project_storage_idle(conn: &Connection) -> Result<bool> {
+    let active: bool = conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM main.executions WHERE NOT writer_revoked)
+           OR EXISTS(SELECT 1 FROM main.turns WHERE status NOT IN ('completed','failed','cancelled'))
+           OR EXISTS(SELECT 1 FROM main.repository_operations WHERE status NOT IN ('completed','failed','cancelled'))
+           OR EXISTS(SELECT 1 FROM main.governance_records WHERE type='workflow_instance'
+              AND coalesce(json_extract(data,'$.status'),'') NOT IN ('completed','failed','cancelled'))",
+        [],
+        |row| row.get(0),
+    ).map_err(storage)?;
+    Ok(!active && !scheduling_read::pending(conn)?)
+}
+
 fn artifact_directory(root: &Path, parts: &[&str]) -> Result<PathBuf> {
     let root = root.canonicalize().map_err(storage)?;
     let mut current = root.clone();
@@ -1837,6 +1859,7 @@ impl FileArtifacts {
 }
 impl ArtifactStore for FileArtifacts {
     fn seal_prepared(&self, seal: &ArtifactSeal, body: &str) -> Result<Artifact> {
+        let _directory_guard = ARTIFACT_DIRECTORIES.read().map_err(storage)?;
         named_artifacts::seal(&self.root, seal, body)
     }
     fn inspect_prepared(&self, seal: &ArtifactSeal) -> Result<Option<Artifact>> {
@@ -1856,6 +1879,7 @@ impl ArtifactStore for FileArtifacts {
         )
     }
     fn seal_scoped(&self, owner: &MaterialOwner, category: &str, body: &str) -> Result<Artifact> {
+        let _directory_guard = ARTIFACT_DIRECTORIES.read().map_err(storage)?;
         let category = ArtifactSeal::directory_name(category);
         let (project_id, folder) = match owner {
             MaterialOwner::Global => (None, "global".to_owned()),

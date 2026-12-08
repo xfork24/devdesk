@@ -981,6 +981,7 @@ fn referenced_bodies(conn: &Connection) -> Result<BTreeMap<String, Body>> {
 
 fn referenced_bodies_from(conn: &Connection, rows: &Connection) -> Result<BTreeMap<String, Body>> {
     let mut live = BTreeMap::new();
+    let mut cold = BTreeMap::<i64, Vec<(String, String, bool)>>::new();
     let _history = history_archive::read_scope();
     for (sql, text) in [
         (
@@ -1001,33 +1002,68 @@ fn referenced_bodies_from(conn: &Connection, rows: &Connection) -> Result<BTreeM
         while let Some(row) = rows.next().map_err(storage)? {
             let raw: String = row.get(0).map_err(storage)?;
             let kind: String = row.get(1).map_err(storage)?;
-            if text {
-                mark(
-                    &Value::String(history_archive::text(
-                        conn,
-                        "conversation_events",
-                        None,
-                        raw,
-                    )?),
-                    &mut live,
-                )?;
+            let value = if text {
+                Value::String(raw)
             } else {
-                let mut value: Value = serde_json::from_str(&raw).map_err(storage)?;
-                if !kind.is_empty() {
-                    history_archive::json_body(conn, "governance_records", None, &mut value)?;
-                    governance_fields(&kind, &mut value, false, |v, _, _| mark(v, &mut live))?;
-                } else {
-                    history_archive::json_body(conn, "operations", None, &mut value)?;
-                    if value.get(KEY).is_some() {
-                        mark(&value, &mut live)?;
-                    } else if let Some(step) = value.get_mut("execution") {
-                        visit_step(step, |v, _| mark(v, &mut live))?;
-                    }
-                }
+                serde_json::from_str(&raw).map_err(storage)?
+            };
+            let marker = if text {
+                value.as_str()
+            } else {
+                value.get(history_archive::KEY).and_then(Value::as_str)
+            };
+            if let Some((marker, block)) =
+                marker.and_then(|marker| Some((marker, history_archive::block_id(marker)?)))
+            {
+                cold.entry(block)
+                    .or_default()
+                    .push((marker.to_owned(), kind, text));
+                continue;
             }
+            mark_record(value, &kind, text, &mut live)?;
         }
     }
+    // Row order can interleave blocks. Resolve one block at a time so scanning
+    // a legacy pack only decompresses each block once with the bounded cache.
+    for (marker, kind, text) in cold.into_values().flatten() {
+        let value = if text {
+            Value::String(history_archive::text(
+                conn,
+                "conversation_events",
+                None,
+                marker,
+            )?)
+        } else {
+            let table = if kind.is_empty() {
+                "operations"
+            } else {
+                "governance_records"
+            };
+            let mut value = json!({history_archive::KEY: marker});
+            history_archive::json_body(conn, table, None, &mut value)?;
+            value
+        };
+        mark_record(value, &kind, text, &mut live)?;
+    }
     Ok(live)
+}
+
+fn mark_record(
+    mut value: Value,
+    kind: &str,
+    text: bool,
+    live: &mut BTreeMap<String, Body>,
+) -> Result<()> {
+    if text || value.get(KEY).is_some() && kind.is_empty() {
+        return mark(&value, live);
+    }
+    if !kind.is_empty() {
+        return governance_fields(kind, &mut value, false, |v, _, _| mark(v, live));
+    }
+    if let Some(step) = value.get_mut("execution") {
+        visit_step(step, |v, _| mark(v, live))?;
+    }
+    Ok(())
 }
 
 pub(super) fn stage_feature_objects(
@@ -1055,16 +1091,92 @@ pub(super) fn stage_feature_objects(
     Ok(objects.into_iter().collect())
 }
 
-pub(super) fn retire_feature_loose(conn: &Connection, root: &Path, feature: &str) -> Result<()> {
+pub(super) fn keep_archive_references(
+    project: &Connection,
+    archive: &Connection,
+    hashes: &mut BTreeSet<String>,
+) -> Result<()> {
+    hashes.extend(referenced_bodies_from(project, archive)?.into_keys());
+    Ok(())
+}
+
+// Small project-level replay results can travel with their existing receipt.
+// The caller holds the payload publication fence until their old files are retired.
+pub(super) fn inline_small_receipts(conn: &Connection) -> Result<()> {
+    let mut query = conn
+        .prepare_cached(
+            r#"SELECT id,result FROM operations
+           WHERE json_type(result,'$."$devdesk_project_payload_v1"')='object'
+             AND json_extract(result,'$."$devdesk_project_payload_v1".bytes') <= ?1"#,
+        )
+        .map_err(storage)?;
+    let rows = query
+        .query_map([INLINE_NATIVE_OBSERVATION_BYTES], |row| {
+            Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+        })
+        .map_err(storage)?
+        .collect::<rusqlite::Result<Vec<_>>>()
+        .map_err(storage)?;
+    for (id, raw) in rows {
+        let value = decode_result(conn, &raw)?;
+        let value = value.to_string();
+        if value.contains(KEY)
+            || value.contains("devdesk-payload/v1:")
+            || value.contains(history_archive::KEY)
+        {
+            continue;
+        }
+        conn.execute(
+            "UPDATE operations SET result=?1 WHERE id=?2 AND result=?3",
+            params![value, id, raw],
+        )
+        .map_err(storage)?;
+    }
+    Ok(())
+}
+
+pub(super) fn retire_orphans(
+    conn: &Connection,
+    root: &Path,
+    mut retained: BTreeSet<String>,
+) -> Result<()> {
+    retained.extend(referenced_bodies(conn)?.into_keys());
+    let mut artifacts = conn
+        .prepare_cached("SELECT DISTINCT sha256 FROM artifacts")
+        .map_err(storage)?;
+    for hash in artifacts
+        .query_map([], |row| row.get::<_, String>(0))
+        .map_err(storage)?
+    {
+        retained.insert(hash.map_err(storage)?);
+    }
+    for path in loose_paths(root)? {
+        if path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .is_some_and(|name| !retained.contains(name))
+        {
+            fs::remove_file(path).map_err(storage)?;
+        }
+    }
+    Ok(())
+}
+
+pub(super) fn retire_archived_objects(
+    conn: &Connection,
+    root: &Path,
+    features: &[String],
+) -> Result<()> {
     let live = referenced_bodies(conn)?;
     let mut query = conn
-        .prepare(
-            "SELECT sha256 FROM feature_pack_objects o WHERE feature_id=?1
+        .prepare_cached(
+            "SELECT DISTINCT sha256 FROM feature_pack_objects o
+         WHERE feature_id IN (SELECT value FROM json_each(?1))
            AND NOT EXISTS(SELECT 1 FROM main.artifacts a WHERE a.sha256=o.sha256)",
         )
         .map_err(storage)?;
     for hash in query
-        .query_map([feature], |row| row.get::<_, String>(0))
+        .query_map([json!(features).to_string()], |row| row.get::<_, String>(0))
         .map_err(storage)?
     {
         let hash = hash.map_err(storage)?;
@@ -1401,6 +1513,48 @@ fn compact_layout(conn: &mut Connection, root: &Path, compress: bool) -> Result<
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn online_cleanup_keeps_live_payloads_and_inlines_small_receipts() {
+        let directory = tempfile::tempdir().unwrap();
+        let root = directory.path().canonicalize().unwrap();
+        drop(SqliteStore::open(&root).unwrap());
+        let conn = Connection::open(root.join("engineering.sqlite3")).unwrap();
+        let small = json!({"result": "a".repeat(1024)});
+        let large = json!({"result": "b".repeat(INLINE_NATIVE_OBSERVATION_BYTES)});
+        let mut live_hashes = Vec::new();
+        for (id, value) in [("small", &small), ("large", &large)] {
+            let mut stored = value.clone();
+            result(&root, &mut stored).unwrap();
+            let body: Body = serde_json::from_value(stored[KEY].clone()).unwrap();
+            live_hashes.push(body.sha256);
+            conn.execute(
+                "INSERT INTO operations(id,fingerprint,result) VALUES(?1,'original',?2)",
+                params![id, stored.to_string()],
+            )
+            .unwrap();
+        }
+        let orphan = put(&root, b"abandoned before commit", None).unwrap();
+        let shared = put(&root, b"retained by a legacy Feature", None).unwrap();
+        inline_small_receipts(&conn).unwrap();
+        retire_orphans(&conn, &root, BTreeSet::from([shared.sha256.clone()])).unwrap();
+        for (hash, retained) in [
+            (&live_hashes[0], false),
+            (&live_hashes[1], true),
+            (&orphan.sha256, false),
+            (&shared.sha256, true),
+        ] {
+            assert_eq!(object_path(&root, hash, false).unwrap().exists(), retained);
+        }
+        for (id, expected) in [("small", small), ("large", large)] {
+            let raw: String = conn
+                .query_row("SELECT result FROM operations WHERE id=?1", [id], |row| {
+                    row.get(0)
+                })
+                .unwrap();
+            assert_eq!(decode_result(&conn, &raw).unwrap(), expected);
+        }
+    }
 
     #[test]
     fn archive_preserves_live_results_and_collects_uncommitted_objects() {

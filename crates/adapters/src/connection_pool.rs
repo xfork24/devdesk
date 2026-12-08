@@ -141,6 +141,7 @@ struct PoolInner {
     observation_id: String,
     project_reads: bool,
     archive_publication: RwLock<()>,
+    payload_publication: RwLock<()>,
     archive_cache_build: Mutex<()>,
     feature_cache_sweep: Mutex<Option<Instant>>,
     feature_readers: Mutex<Vec<(ReaderIdentity, ManagedConnection)>>,
@@ -193,6 +194,7 @@ impl ConnectionPool {
             },
             project_reads,
             archive_publication: RwLock::new(()),
+            payload_publication: RwLock::new(()),
             archive_cache_build: Mutex::new(()),
             feature_cache_sweep: Mutex::new(None),
             feature_readers: Default::default(),
@@ -362,6 +364,26 @@ impl ConnectionPool {
 
     pub fn archive_removal(&self) -> Result<RwLockWriteGuard<'_, ()>> {
         self.0.archive_publication.write().map_err(storage)
+    }
+
+    pub fn archive_reader(&self) -> Result<RwLockReadGuard<'_, ()>> {
+        self.0.archive_publication.read().map_err(storage)
+    }
+
+    pub fn payload_writer(&self) -> Result<RwLockReadGuard<'_, ()>> {
+        self.0.payload_publication.read().map_err(storage)
+    }
+
+    pub fn payload_cleanup(&self) -> Result<Option<RwLockWriteGuard<'_, ()>>> {
+        match self.0.payload_publication.try_write() {
+            Ok(guard) => Ok(Some(guard)),
+            Err(TryLockError::WouldBlock) => Ok(None),
+            Err(error) => Err(storage(error)),
+        }
+    }
+
+    pub fn project_root(&self) -> Option<&Path> {
+        self.0.project_reads.then(|| self.0.path.parent()).flatten()
     }
 
     // Reset preparation can hold a read snapshot while archiving payloads.

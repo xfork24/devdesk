@@ -1054,9 +1054,13 @@ impl CliGit {
 
     fn retire_worktrees(&self, project_id: &str, only_archived: bool) -> Result<usize> {
         let project = self.project(project_id)?;
-        let db = rusqlite::Connection::open_with_flags(
+        let mut db = rusqlite::Connection::open_with_flags(
             project.join("engineering.sqlite3"),
-            rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+            if only_archived {
+                rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE
+            } else {
+                rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY
+            },
         )
         .map_err(storage)?;
         if only_archived
@@ -1068,25 +1072,57 @@ impl CliGit {
         {
             return Ok(0);
         }
-        let sql = if only_archived {
+        // A mainline checkout is shared by the project. Protect the idle check
+        // and local removal from a new durable repository or execution intent.
+        db.busy_timeout(Duration::ZERO).map_err(storage)?;
+        let behavior = if only_archived {
+            rusqlite::TransactionBehavior::Immediate
+        } else {
+            rusqlite::TransactionBehavior::Deferred
+        };
+        let tx = match db.transaction_with_behavior(behavior) {
+            Ok(tx) => tx,
+            Err(rusqlite::Error::SqliteFailure(error, _))
+                if only_archived
+                    && matches!(
+                        error.code,
+                        rusqlite::ErrorCode::DatabaseBusy | rusqlite::ErrorCode::DatabaseLocked
+                    ) =>
+            {
+                return Ok(0);
+            }
+            Err(error) => return Err(storage(error)),
+        };
+        let idle = only_archived && devdesk_adapters::project_storage_idle(&tx)?;
+        let (sql, args): (&str, &[&dyn rusqlite::ToSql]) = if only_archived {
+            (
             "SELECT w.path,w.branch FROM repository_worktrees w
-               JOIN feature_pack_members m ON m.kind='owner' AND m.identity=w.owner_id
-               JOIN feature_cuts c USING(feature_id)
-             WHERE NOT EXISTS(SELECT 1 FROM governance_records g WHERE g.type='workflow_instance'
+             WHERE ((w.kind='mainline' AND w.owner_id=w.project_id AND ?1
+                       AND EXISTS(SELECT 1 FROM feature_cuts))
+                 OR EXISTS(SELECT 1 FROM feature_pack_members m JOIN feature_cuts c USING(feature_id)
+                      WHERE m.kind='owner' AND m.identity=w.owner_id))
+               AND NOT EXISTS(SELECT 1 FROM governance_records g WHERE g.type='workflow_instance'
                 AND json_extract(g.data,'$.owner_id')=w.owner_id
                 AND json_extract(g.data,'$.status') NOT IN ('completed','failed','cancelled'))
                AND NOT EXISTS(SELECT 1 FROM repository_operations o WHERE o.id=w.operation_id
                   AND o.status NOT IN ('completed','failed','cancelled'))
-             ORDER BY w.path"
+             ORDER BY w.path", &[&idle])
         } else {
-            "SELECT path,branch FROM repository_worktrees ORDER BY path"
+            (
+                "SELECT path,branch FROM repository_worktrees ORDER BY path",
+                &[],
+            )
         };
-        let mut query = db.prepare(sql).map_err(storage)?;
-        let rows = query
-            .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))
-            .map_err(storage)?
-            .collect::<rusqlite::Result<Vec<_>>>()
-            .map_err(storage)?;
+        let rows = {
+            let mut query = tx.prepare(sql).map_err(storage)?;
+            query
+                .query_map(args, |r| {
+                    Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
+                })
+                .map_err(storage)?
+                .collect::<rusqlite::Result<Vec<_>>>()
+                .map_err(storage)?
+        };
         let mut retiring = Vec::new();
         let repo = self.repository(project_id)?;
         for (path, branch) in rows {
@@ -1114,6 +1150,7 @@ impl CliGit {
                 &["worktree", "remove", "--", &path.to_string_lossy()],
             )?;
         }
+        tx.commit().map_err(storage)?;
         let root = project.join("execution/worktrees");
         reject_symlink(&project.join("execution"))?;
         reject_symlink(&root)?;

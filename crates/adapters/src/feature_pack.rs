@@ -968,7 +968,11 @@ fn split_journal(name: &str) -> Option<(&str, &str)> {
 
 /// Only the selected owner and descendants must be quiescent. Other work
 /// can keep running and never participates in its SQLite snapshot.
-pub(super) fn archive_ready(conn: &mut Connection, store: &SqliteStore) -> Result<(usize, bool)> {
+pub(super) fn archive_ready(
+    conn: &mut Connection,
+    store: &SqliteStore,
+    runtime_idle: bool,
+) -> Result<(usize, bool)> {
     let root = &store.root;
     let project = store
         .project_id
@@ -999,14 +1003,6 @@ pub(super) fn archive_ready(conn: &mut Connection, store: &SqliteStore) -> Resul
     }
     let mut archived = 0;
     let mut deferred = false;
-    let pending = strings(
-        conn,
-        "SELECT c.feature_id FROM feature_archive_cleanup c
-        JOIN feature_cuts s USING(feature_id) ORDER BY c.feature_id",
-    )?;
-    for feature in pending {
-        retire_scoped(conn, root, &feature)?;
-    }
     for (owner, roots) in groups {
         let already_cut = conn
             .prepare_cached("SELECT 1 FROM feature_cuts WHERE feature_id=?1")
@@ -1058,13 +1054,167 @@ pub(super) fn archive_ready(conn: &mut Connection, store: &SqliteStore) -> Resul
         .map_err(storage)?;
         if let Some(_publication) = store.connection.archive_publication()? {
             feature_projection::cut(conn, root, &owner)?;
-            retire_scoped(conn, root, &owner)?;
             archived += 1;
         } else {
             deferred = true;
         }
     }
+    deferred |= !clean_archived_project(conn, store, runtime_idle)?;
     Ok((archived, deferred))
+}
+
+fn clean_archived_project(
+    conn: &mut Connection,
+    store: &SqliteStore,
+    runtime_idle: bool,
+) -> Result<bool> {
+    if !conn
+        .prepare_cached("SELECT 1 FROM feature_cuts LIMIT 1")
+        .map_err(storage)?
+        .exists([])
+        .map_err(storage)?
+    {
+        return Ok(true);
+    }
+    let root = &store.root;
+    let idle = project_storage_idle(conn)?;
+    if !idle
+        && !conn
+            .prepare_cached(
+                "SELECT 1 FROM feature_archive_cleanup JOIN feature_cuts USING(feature_id) LIMIT 1",
+            )
+            .map_err(storage)?
+            .exists([])
+            .map_err(storage)?
+    {
+        return Ok(true);
+    }
+    let Some(_payloads) = store.connection.payload_cleanup()? else {
+        return Ok(false);
+    };
+    let Some(_publication) = store.connection.archive_publication()? else {
+        return Ok(false);
+    };
+    let pending = strings(
+        conn,
+        "SELECT c.feature_id FROM feature_archive_cleanup c
+         JOIN feature_cuts s USING(feature_id) ORDER BY c.feature_id",
+    )?;
+    let idle = idle && project_storage_idle(conn)?;
+    for feature in &pending {
+        retire_scoped(conn, root, feature)?;
+    }
+    if root.join("payloads/objects").is_dir() {
+        if idle {
+            let mut retained = BTreeSet::new();
+            // Older packs can refer to the original project payload store.
+            let legacy: Vec<(String, String)> = {
+                let mut query = conn.prepare(
+                    "SELECT DISTINCT a.feature_id,a.digest FROM feature_archives a
+                     JOIN feature_pack_members m USING(feature_id) WHERE m.kind IN ('payload','history')",
+                ).map_err(storage)?;
+                query
+                    .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+                    .map_err(storage)?
+                    .collect::<rusqlite::Result<_>>()
+                    .map_err(storage)?
+            };
+            for (feature, digest) in legacy {
+                with_database(root, &feature, &digest, |archive| {
+                    payload_store::keep_archive_references(conn, archive, &mut retained)
+                })?;
+            }
+            payload_store::inline_small_receipts(conn)?;
+            payload_store::retire_orphans(conn, root, retained)?;
+        } else {
+            payload_store::retire_archived_objects(conn, root, &pending)?;
+        }
+    }
+    if idle && root.join("payloads/packs").is_dir() {
+        retire_legacy_payloads(conn, root)?;
+    }
+    clean_empty(&root.join("payloads"))?;
+    if !pending.is_empty() || idle && root.join("history").is_dir() {
+        let tx = conn.transaction().map_err(storage)?;
+        history_archive::prune(&tx)?;
+        tx.execute(
+            "DELETE FROM feature_archive_cleanup WHERE feature_id IN (SELECT value FROM json_each(?1))",
+            [json!(pending).to_string()],
+        ).map_err(storage)?;
+        tx.commit().map_err(storage)?;
+    }
+    clean_empty(&root.join("history"))?;
+    {
+        let _directories = match ARTIFACT_DIRECTORIES.try_write() {
+            Ok(guard) => guard,
+            Err(std::sync::TryLockError::WouldBlock) => return Ok(false),
+            Err(error) => return Err(storage(error)),
+        };
+        clean_empty(&root.join("artifacts"))?;
+    }
+    if runtime_idle && idle {
+        retire_runtime_cache(root, &[])?;
+    }
+    Ok(true)
+}
+
+fn retire_legacy_payloads(conn: &Connection, root: &Path) -> Result<()> {
+    use std::io::{Seek, SeekFrom};
+
+    let dir = root.join("payloads/packs");
+    reject_symlink(&root.join("payloads"))?;
+    reject_symlink(&dir)?;
+    let mut query = conn
+        .prepare_cached(
+            "SELECT m.identity, c.feature_id, c.digest FROM feature_pack_members m
+         JOIN feature_cuts c USING(feature_id) JOIN feature_archives a USING(feature_id)
+         WHERE m.kind='payload' AND c.digest=a.digest ORDER BY c.feature_id,m.identity",
+        )
+        .map_err(storage)?;
+    let mut verified = BTreeSet::new();
+    for row in query
+        .query_map([], |row| {
+            Ok((
+                row.get::<_, String>(0)?,
+                row.get::<_, String>(1)?,
+                row.get::<_, String>(2)?,
+            ))
+        })
+        .map_err(storage)?
+    {
+        let (name, feature, digest) = row.map_err(storage)?;
+        require(
+            uuid::Uuid::parse_str(name.strip_prefix("gzip-").unwrap_or(&name)).is_ok(),
+            "旧正文包身份无效",
+        )?;
+        let path = dir.join(format!("{name}.pack"));
+        reject_symlink(&path)?;
+        if !path.is_file() {
+            continue;
+        }
+        if verified.insert(feature.clone()) {
+            let mut pack = File::open(pack_path(root, &feature)?).map_err(storage)?;
+            require(
+                digest_reader(&mut pack)? == digest,
+                "工作项包校验失败，无法清理原文件",
+            )?;
+        }
+        let Some((mut packed, start, length)) = payload_location(conn, root, &name)? else {
+            continue;
+        };
+        let mut loose = File::open(&path).map_err(storage)?;
+        require(
+            loose.metadata().map_err(storage)?.len() == length,
+            "旧正文包大小与归档不符",
+        )?;
+        packed.seek(SeekFrom::Start(start)).map_err(storage)?;
+        require(
+            digest_reader(&mut loose)? == digest_reader(&mut packed.take(length))?,
+            "旧正文包与归档内容不符",
+        )?;
+        fs::remove_file(path).map_err(storage)?;
+    }
+    Ok(())
 }
 
 fn register_old_owners(conn: &Connection, root: &Path) -> Result<()> {
@@ -1184,17 +1334,7 @@ fn retire_scoped(conn: &mut Connection, root: &Path, feature: &str) -> Result<()
             fs::remove_file(path).map_err(storage)?;
         }
     }
-    clean_empty(&root.join("execution/git-operations"))?;
-    clean_empty(&root.join("execution/tests"))?;
-    payload_store::retire_feature_loose(conn, root, feature)?;
-    let tx = conn.transaction().map_err(storage)?;
-    history_archive::prune(&tx)?;
-    tx.execute(
-        "DELETE FROM feature_archive_cleanup WHERE feature_id=?1",
-        [feature],
-    )
-    .map_err(storage)?;
-    tx.commit().map_err(storage)
+    Ok(())
 }
 
 pub(super) fn ready(conn: &Connection, roots: &[String]) -> Result<bool> {
@@ -1424,9 +1564,20 @@ fn clean_empty(root: &Path) -> Result<()> {
             fs::remove_file(entry.path()).map_err(storage)?;
         }
     }
+    remove_empty_directory(root)
+}
+
+fn remove_empty_directory(root: &Path) -> Result<()> {
     match fs::remove_dir(root) {
         Ok(()) => Ok(()),
-        Err(error) if error.kind() == std::io::ErrorKind::DirectoryNotEmpty => Ok(()),
+        Err(error)
+            if matches!(
+                error.kind(),
+                std::io::ErrorKind::DirectoryNotEmpty | std::io::ErrorKind::NotFound
+            ) =>
+        {
+            Ok(())
+        }
         Err(error) => Err(storage(error)),
     }
 }
@@ -1471,13 +1622,18 @@ fn retire_runtime_cache(root: &Path, sessions: &[String]) -> Result<()> {
                 _ => None,
             };
             if entry.file_type().map_err(storage)?.is_file()
-                && digest.is_some_and(|d| d.len() == 64 && d.bytes().all(|b| b.is_ascii_hexdigit()))
+                && (entry.file_name() == ".DS_Store"
+                    || digest
+                        .is_some_and(|d| d.len() == 64 && d.bytes().all(|b| b.is_ascii_hexdigit())))
             {
                 fs::remove_file(entry.path()).map_err(storage)?;
             }
         }
     }
-    clean_empty(&execution)
+    for name in ["sessions", "git-operations", "tests"] {
+        clean_empty(&execution.join(name))?;
+    }
+    remove_empty_directory(&execution)
 }
 
 pub(super) fn retire_sources(conn: &Connection, root: &Path) -> Result<Value> {
@@ -1929,6 +2085,15 @@ mod tests {
         let mut bytes = [0; 4];
         file.read_exact_at(&mut bytes, base + 6).unwrap();
         assert_eq!(&bytes, b"body");
+        let old_dir = root.join("payloads/packs");
+        fs::create_dir_all(&old_dir).unwrap();
+        let old = old_dir.join(format!("{payload}.pack"));
+        fs::write(&old, b"prefixedit").unwrap();
+        assert!(retire_legacy_payloads(&engine, root).is_err());
+        assert!(old.is_file());
+        fs::write(&old, b"prefixbody").unwrap();
+        retire_legacy_payloads(&engine, root).unwrap();
+        assert!(!old.exists());
         let result = archived_receipt(&engine, "provider-poll-observe:key")
             .unwrap()
             .unwrap();
