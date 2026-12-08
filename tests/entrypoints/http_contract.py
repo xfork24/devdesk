@@ -659,9 +659,10 @@ def purge_diagnostics_contract():
             assert client.call('domain.entity.purge', **purge) == {'id':doomed_id,'deleted':True}
             with client.request('/shutdown', lifecycle_command(client.request)) as response:
                 assert json.load(response)['ok']
-            assert child.wait(timeout=5) == 0
-            actual_diagnostics = {}
+            exit_code = child.wait(timeout=5)
             host_log.seek(0)
+            assert exit_code == 0, f'Host exited with {exit_code}:\n{host_log.read()}'
+            actual_diagnostics = {}
             for line in host_log:
                 if line.startswith('{'):
                     record = json.loads(line)
