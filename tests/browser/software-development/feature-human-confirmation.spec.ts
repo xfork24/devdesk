@@ -710,9 +710,15 @@ test("总览统计重置筛选并直接打开匹配的 Feature", async ({ page }
   await page.route("**/rpc", async (route) => {
     const call = route.request().postDataJSON();
     if (call.method === "query.domain.entities") {
-      const { after, types } = call.params;
-      if (types.length === 1) shortcuts.push(call.params);
-      const rows = after ? features.slice(2) : features.slice(0, 2);
+      const { after, filter, limit, types } = call.params;
+      const window = filter?.window;
+      if (!window && types.length === 1) shortcuts.push(call.params);
+      const matching = matches[window?.activity] ?? features;
+      const rows = window
+        ? matching.slice(window.offset, window.offset + limit)
+        : after
+          ? features.slice(2)
+          : features.slice(0, 2);
       const records = rows.map((feature) => ({
         id: feature.id,
         project_id: project.id,
@@ -733,7 +739,19 @@ test("总览统计重置筛选并直接打开匹配的 Feature", async ({ page }
         json: {
           jsonrpc: "2.0",
           id: call.id,
-          result: { records, next_after: after ? null : features[1].id },
+          result: window
+            ? {
+                records,
+                event_cursor: 1,
+                summary: {
+                  total: features.length,
+                  matching: matching.length,
+                  running: matches.running.length,
+                  waiting_confirmation: matches.waiting_confirmation.length,
+                  blocked: matches.blocked.length,
+                },
+              }
+            : { records, next_after: after ? null : features[1].id },
         },
       });
     }
