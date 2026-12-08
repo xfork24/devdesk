@@ -3055,6 +3055,7 @@
     "runtime.workflow.change.quiesce",
     "runtime.workflow.observe",
     "runtime.workflow.reconciliation",
+    "runtime.workflow.reconciliation.retry",
     "runtime.workflow.rule_hint",
     "runtime.workflow.status",
     "workflow.changed",
