@@ -1209,6 +1209,7 @@ fn ecommerce_outbound_three_workflows_end_to_end_with_gates_rework_and_condition
     // Round 1: exception scan -> exception-review executes (blocking) -> deliver rejected
     // Rework -> Round 2: clean scan -> exception-review Skipped -> deliver + human confirm -> receipt
     // =========================================================================
+    use devdesk_core::ResourceCommitStore;
     use devdesk_core::concurrency::{CommitOutcome, PreparedChangeSet};
     use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -1218,14 +1219,15 @@ fn ecommerce_outbound_three_workflows_end_to_end_with_gates_rework_and_condition
         publication: Command,
         attempts: AtomicUsize,
     }
-    impl EngineeringStore for ConcurrentPublication {
+    delegate_aux_store_ports!(ConcurrentPublication);
+    impl ResourceCommitStore for ConcurrentPublication {
         fn root(&self) -> String {
             self.inner.root()
         }
         fn snapshot(&self) -> Result<EngineeringState> {
             self.inner.snapshot()
         }
-        delegated_native_store!();
+        delegated_resource_commit_store!();
         fn submit_changes(&self, changes: &PreparedChangeSet) -> Result<CommitOutcome> {
             if self.attempts.fetch_add(1, Ordering::SeqCst) == 0 {
                 // Change the same catalog clock while the delivery start is preparing its commit.

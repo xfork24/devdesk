@@ -646,34 +646,6 @@ fn digest_reader(reader: &mut impl Read) -> Result<String> {
     Ok(format!("{:x}", hash.finalize()))
 }
 
-pub(super) fn migrate(conn: &mut Connection, root: &Path, project: &str) -> Result<Value> {
-    initialize(conn)?;
-    let groups = {
-        let mut query = conn.prepare("SELECT id,json_extract(data,'$.owner_id') FROM governance_records
-           WHERE type='workflow_instance' AND id=json_extract(data,'$.root_instance_id') ORDER BY id").map_err(storage)?;
-        let mut groups = BTreeMap::<String, Vec<String>>::new();
-        for row in query
-            .query_map([], |r| {
-                Ok((r.get::<_, String>(0)?, r.get::<_, Option<String>>(1)?))
-            })
-            .map_err(storage)?
-        {
-            let (workflow, owner) = row.map_err(storage)?;
-            let owner = owner
-                .filter(|v| v != project)
-                .ok_or_else(|| err("invalid_scope", "没有可独立归档的 工作项 归属"))?;
-            groups.entry(owner).or_default().push(workflow);
-        }
-        groups
-    };
-    require(
-        groups.len() == 1,
-        "旧版项目共享包需要先核对多个工作项 的对象归属",
-    )?;
-    let (feature, roots) = groups.into_iter().next().unwrap();
-    package(conn, root, project, &feature, &roots, true)
-}
-
 fn package(
     conn: &mut Connection,
     root: &Path,
@@ -1388,168 +1360,6 @@ pub(super) fn recover_replacements(conn: &Connection, root: &Path) -> Result<()>
     Ok(())
 }
 
-/// Extend original v1 packs in place offline before cutting remaining
-/// project copies. Existing immutable file members are carried forward.
-pub(super) fn extend_legacy(conn: &mut Connection, root: &Path, feature: &str) -> Result<()> {
-    initialize(conn)?;
-    feature_projection::initialize(conn)?;
-    recover_replacements(conn, root)?;
-    let (project, roots, digest): (String, String, String) = conn
-        .query_row(
-            "SELECT project_id,roots,digest FROM feature_archives WHERE feature_id=?1",
-            [feature],
-            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
-        )
-        .optional()
-        .map_err(storage)?
-        .ok_or_else(|| err("not_found", "工作项包未登记"))?;
-    let complete = with_database(root, feature, &digest, |archive| {
-        archive
-            .prepare_cached(
-                "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='resource_versions'",
-            )
-            .map_err(storage)?
-            .exists([])
-            .map_err(storage)
-    })?;
-    if complete {
-        return Ok(());
-    }
-    let roots: Vec<String> = serde_json::from_str(&roots).map_err(storage)?;
-    require(ready(conn, &roots)?, "工作项仍在运转，不能替换归档")?;
-    let stage = tempfile::tempdir_in(root).map_err(storage)?;
-    let original = stage.path().join("feature.sqlite3");
-    let additional = stage.path().join("current.sqlite3");
-    let mut archive = archive(root, feature)?;
-    std::io::copy(
-        &mut archive.by_name("feature.sqlite3").map_err(storage)?,
-        &mut File::create(&original).map_err(storage)?,
-    )
-    .map_err(storage)?;
-    let feature_db = Connection::open(&original).map_err(storage)?;
-    let blocks = strings(&feature_db, "SELECT CAST(id AS TEXT) FROM history_blocks")?
-        .iter()
-        .map(|id| id.parse().map_err(storage))
-        .collect::<Result<Vec<i64>>>()?;
-    let packs = strings(
-        &feature_db,
-        "SELECT DISTINCT pack FROM payload_pack_objects",
-    )?;
-    ownership(conn, feature, &roots, Some(&original))?;
-    snapshot(
-        conn,
-        &additional,
-        feature,
-        &project,
-        &roots,
-        Some((&blocks, &packs)),
-    )?;
-    feature_db
-        .execute(
-            "ATTACH DATABASE ?1 AS extra",
-            [additional.to_string_lossy().as_ref()],
-        )
-        .map_err(storage)?;
-    for (table, keys) in feature_projection::TABLES.iter().copied().chain([
-        ("repository_operations", &["id"][..]),
-        ("repository_worktrees", &["id"][..]),
-        ("source_definitions", &["reference"][..]),
-    ]) {
-        if feature_db
-            .prepare_cached("SELECT 1 FROM main.sqlite_schema WHERE type='table' AND name=?1")
-            .map_err(storage)?
-            .exists([table])
-            .map_err(storage)?
-        {
-            let key = keys
-                .iter()
-                .map(|key| format!("a.{key}=m.{key}"))
-                .collect::<Vec<_>>()
-                .join(" AND ");
-            let cols = feature_projection::columns(&feature_db, table)?.join(",");
-            feature_db
-                .execute_batch(&format!(
-                    "INSERT INTO main.{table} ({cols}) SELECT {cols} FROM extra.{table} a
-                 WHERE NOT EXISTS(SELECT 1 FROM main.{table} m WHERE {key})"
-                ))
-                .map_err(storage)?;
-        } else {
-            feature_db
-                .execute_batch(&format!(
-                    "CREATE TABLE main.{table} AS SELECT * FROM extra.{table}"
-                ))
-                .map_err(storage)?;
-        }
-    }
-    feature_db
-        .execute_batch("DETACH DATABASE extra; VACUUM;")
-        .map_err(storage)?;
-    let check: String = feature_db
-        .query_row("PRAGMA integrity_check", [], |row| row.get(0))
-        .map_err(storage)?;
-    require(check == "ok", "工作项数据库完整性检查失败")?;
-    drop(feature_db);
-
-    let value = manifest(root, feature)?;
-    let mut hashes: BTreeMap<String, (u64, String)> =
-        serde_json::from_value(value["members"].clone()).map_err(storage)?;
-    let installed = pack_path(root, feature)?;
-    let mut pending =
-        tempfile::NamedTempFile::new_in(installed.parent().unwrap()).map_err(storage)?;
-    let mut writer = ZipWriter::new(pending.as_file_mut());
-    for name in hashes.keys().filter(|name| *name != "feature.sqlite3") {
-        writer
-            .raw_copy_file(archive.by_name(name).map_err(storage)?)
-            .map_err(storage)?;
-    }
-    let options = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
-    writer
-        .start_file("feature.sqlite3", options)
-        .map_err(storage)?;
-    std::io::copy(&mut File::open(&original).map_err(storage)?, &mut writer).map_err(storage)?;
-    hashes.insert(
-        "feature.sqlite3".into(),
-        (
-            original.metadata().map_err(storage)?.len(),
-            digest_reader(&mut File::open(original).map_err(storage)?)?,
-        ),
-    );
-    writer
-        .start_file("feature.json", options)
-        .map_err(storage)?;
-    serde_json::to_writer(
-        &mut writer,
-        &json!({"format":FORMAT,"project_id":project,"feature_id":feature,
-        "roots":roots,"members":hashes}),
-    )
-    .map_err(storage)?;
-    writer.finish().map_err(storage)?;
-    pending.as_file().sync_all().map_err(storage)?;
-    verify_members(pending.path(), &hashes)?;
-    let digest = digest_reader(&mut File::open(pending.path()).map_err(storage)?)?;
-
-    let previous = installed.with_extension("previous");
-    fs::hard_link(&installed, &previous).map_err(storage)?;
-    let sync = || {
-        File::open(installed.parent().unwrap())
-            .and_then(|dir| dir.sync_all())
-            .map_err(storage)
-    };
-    sync()?;
-    pending.persist(&installed).map_err(storage)?;
-    sync()?;
-    let tx = conn.transaction().map_err(storage)?;
-    tx.execute(
-        "UPDATE feature_archives SET digest=?1 WHERE feature_id=?2",
-        params![digest, feature],
-    )
-    .map_err(storage)?;
-    // Keep readers on the replacement across an interrupted cut. A stale
-    // digest in feature_cuts makes the next split retry duplicate removal.
-    tx.commit().map_err(storage)?;
-    recover_replacements(conn, root)
-}
-
 fn clean_empty(root: &Path) -> Result<()> {
     reject_symlink(root)?;
     if !root.is_dir() {
@@ -1636,80 +1446,6 @@ fn retire_runtime_cache(root: &Path, sessions: &[String]) -> Result<()> {
     remove_empty_directory(&execution)
 }
 
-pub(super) fn retire_sources(conn: &Connection, root: &Path) -> Result<Value> {
-    let packs = {
-        let mut q = conn
-            .prepare("SELECT feature_id,digest FROM feature_archives")
-            .map_err(storage)?;
-        q.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))
-            .map_err(storage)?
-            .collect::<rusqlite::Result<Vec<_>>>()
-            .map_err(storage)?
-    };
-    require(!packs.is_empty(), "请先发布并核验 工作项包")?;
-    let mut retiring = Vec::new();
-    let mut sessions = Vec::new();
-    for (feature, digest) in packs {
-        let packed = pack_path(root, &feature)?;
-        require(
-            digest_reader(&mut File::open(&packed).map_err(storage)?)? == digest,
-            "工作项包校验失败，无法清理原文件",
-        )?;
-        let manifest = manifest(root, &feature)?;
-        let hashes: BTreeMap<String, (u64, String)> =
-            serde_json::from_value(manifest["members"].clone()).map_err(storage)?;
-        verify_members(&packed, &hashes)?;
-        sessions.extend(with_database(root, &feature, &digest, |archive| {
-            strings(archive, "SELECT id FROM sessions")
-        })?);
-        for (member, (bytes, sha)) in hashes {
-            let relative = if let Some(old) = member.strip_prefix("payloads/") {
-                format!("payloads/packs/{old}")
-            } else if member.starts_with("history/") || member.starts_with("execution/") {
-                member
-            } else {
-                continue;
-            };
-            let mut target = root.to_owned();
-            for part in Path::new(&relative).components() {
-                let std::path::Component::Normal(part) = part else {
-                    return Err(err("storage", "工作项 清理路径无效"));
-                };
-                target.push(part);
-                reject_symlink(&target)?;
-            }
-            match File::open(&target) {
-                Ok(mut source) => {
-                    require(
-                        source.metadata().map_err(storage)?.len() == bytes
-                            && digest_reader(&mut source)? == sha,
-                        "原文件已经变化，仍需保留",
-                    )?;
-                    retiring.push((target, bytes));
-                }
-                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-                Err(e) => return Err(storage(e)),
-            }
-        }
-    }
-    for (path, _) in &retiring {
-        fs::remove_file(path).map_err(storage)?;
-    }
-    for dir in [
-        "history",
-        "payloads",
-        "execution/sessions",
-        "execution/git-operations",
-        "execution/tests",
-    ] {
-        clean_empty(&root.join(dir))?;
-    }
-    retire_runtime_cache(root, &sessions)?;
-    Ok(
-        json!({"retired_files":retiring.len(),"retired_logical_bytes":retiring.iter().map(|(_,size)|size).sum::<u64>()}),
-    )
-}
-
 type Receipt = (String, String, String, u64);
 
 fn native_receipt(id: &str) -> bool {
@@ -1783,10 +1519,6 @@ pub(super) fn with_database<T>(
             .ok_or_else(|| err("storage", "工作项 数据库缓存未建立"))?
             .2,
     )
-}
-
-pub(super) fn contains_archives(conn: &Connection) -> Result<bool> {
-    Ok(!archives(conn)?.is_empty())
 }
 
 pub(super) fn include_purge_members(
@@ -1983,39 +1715,6 @@ pub(super) fn archived_event_detail(conn: &Connection, cursor: u64) -> Result<Op
         }
     }
     Ok(None)
-}
-
-pub(super) fn retire_receipts(conn: &mut Connection, root: &Path) -> Result<usize> {
-    let packs = archives(conn)?;
-    let tx = conn.transaction().map_err(storage)?;
-    let mut retired = 0;
-    for (feature, digest) in packs {
-        let rows = with_database(root, &feature, &digest, |archive| {
-            let mut query = archive
-                .prepare("SELECT id,fingerprint,result,versions,cursor FROM operations")
-                .map_err(storage)?;
-            query
-                .query_map([], |r| {
-                    Ok((
-                        r.get::<_, String>(0)?,
-                        (r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?),
-                    ))
-                })
-                .map_err(storage)?
-                .collect::<rusqlite::Result<Vec<(String, Receipt)>>>()
-                .map_err(storage)
-        })?;
-        for (id, expected) in rows.into_iter().filter(|(id, _)| native_receipt(id)) {
-            if let Some(actual) = receipt(&tx, &id)? {
-                require(actual == expected, "要清退的幂等回执与 工作项包不一致")?;
-                retired += tx
-                    .execute("DELETE FROM operations WHERE id=?1", [id])
-                    .map_err(storage)?;
-            }
-        }
-    }
-    tx.commit().map_err(storage)?;
-    Ok(retired)
 }
 
 #[cfg(test)]

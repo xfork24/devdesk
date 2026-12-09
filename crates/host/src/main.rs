@@ -21,7 +21,7 @@ use axum::{
     },
     routing::{get, post},
 };
-use devdesk_core::EngineeringStore;
+use devdesk_core::ResourceCommitStore;
 use devdesk_domain::{Error, HARNESS_PROVIDERS, err};
 use futures_util::{StreamExt, stream};
 use serde_json::{Value, json};
@@ -866,7 +866,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
     }
     if args.iter().any(|a| a == "--help") {
         println!(
-            "DevDesk {}\nUsage: devdesk-host [--data PATH | --setup] [--host IP] [--port 4317] [--public-url http(s)://HOST:PORT] [--web-dir DIR] [--prepare-credentials]\n       devdesk-host --data PATH --authorize-credential REFERENCE\n       devdesk-host storage upgrade-global --data PATH\n       devdesk-host sandbox-policy --print|--check|--install\nDefault data parent: ./data. Use --setup to choose a data parent in the Web setup page.\nDefault host: 127.0.0.1. Remote listening requires DEVDESK_ACCESS_TOKEN (32+ characters).\nWithout --web-dir the Host serves the client protocol only.\n--prepare-credentials requires startup credential checks to succeed before opening the workspace.",
+            "DevDesk {}\nUsage: devdesk-host [--data PATH | --setup] [--host IP] [--port 4317] [--public-url http(s)://HOST:PORT] [--web-dir DIR] [--prepare-credentials]\n       devdesk-host --data PATH --authorize-credential REFERENCE\n       devdesk-host sandbox-policy --print|--check|--install\nDefault data parent: ./data. Use --setup to choose a data parent in the Web setup page.\nDefault host: 127.0.0.1. Remote listening requires DEVDESK_ACCESS_TOKEN (32+ characters).\nWithout --web-dir the Host serves the client protocol only.\n--prepare-credentials requires startup credential checks to succeed before opening the workspace.",
             env!("CARGO_PKG_VERSION")
         );
         return Ok(());
@@ -921,43 +921,6 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
             .and_then(|i| args.get(i + 1))
             .cloned()
     };
-    if args.first().is_some_and(|arg| arg == "storage") {
-        let base = PathBuf::from(option("--data").ok_or("storage requires --data")?);
-        let data = devdesk_adapters::core_data_root(&base)?;
-        let action = args.get(1).map(String::as_str);
-        let report = if action == Some("upgrade-global") {
-            devdesk_adapters::global_migration::upgrade(&data)?
-        } else {
-            let project = option("--project").ok_or("storage requires --project")?;
-            match action {
-                Some("migrate") => devdesk_adapters::project_migration::migrate(&data, &project)?,
-                Some("compact") => devdesk_adapters::project_migration::compact(&data, &project)?,
-                Some("archive") => devdesk_adapters::project_migration::archive(&data, &project)?,
-                Some("archive-feature") => devdesk_adapters::project_migration::archive_feature(
-                    &data,
-                    &project,
-                    args.iter().any(|arg| arg == "--retire-sources"),
-                    |data, project| {
-                        devdesk_engineering_adapters::git::CliGit::new(data)?
-                            .retire_archived_worktrees(project)
-                    },
-                )?,
-                Some("split-feature") => devdesk_adapters::project_migration::split_feature(
-                    &data,
-                    &project,
-                    &option("--feature").ok_or("split-feature requires --feature")?,
-                )?,
-                Some("rebuild-workflow-display") => {
-                    devdesk_adapters::project_migration::rebuild_workflow_display(&data, &project)?
-                }
-                _ => {
-                    return Err("Usage: devdesk-host storage upgrade-global --data PATH | storage (migrate|compact|archive|archive-feature|split-feature|rebuild-workflow-display) --data PATH --project ID".into());
-                }
-            }
-        };
-        println!("{}", serde_json::to_string_pretty(&report)?);
-        return Ok(());
-    }
     if args.iter().any(|a| a == "--authorize-credential") {
         let reference = option("--authorize-credential")
             .ok_or("credential authorization requires a reference")?;

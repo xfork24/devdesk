@@ -26,7 +26,7 @@
 | `project.resources` | [Inspect Project Resources](../../../kernel/core/tools/builtin-tool-project-resources-v2.json) | 无（仍需运行上下文） |
 | `spec.lint` | [Validate Specification](../../../kernel/core/tools/builtin-tool-spec-lint-v2.json) | `value` |
 
-`spec.lint` 预检评审草稿时可接受完整 JSON 字符串，行号与字符偏移兼容十进制字符串；但正式输出交付时仍须按冻结的 Delivery/Spec 契约提交规范 JSON 对象、整数坐标、字符串 JSON Pointer 及匹配的来源与摘要（见 [`platform_reads.rs`](../../../crates/core/src/platform_reads.rs)）。
+`spec.lint` 预检评审草稿时可接受完整 JSON 字符串，行号与字符偏移兼容十进制字符串；但正式输出交付时仍须按冻结的 Delivery/Spec 契约提交规范 JSON 对象、整数坐标、字符串 JSON Pointer 及匹配的来源与摘要（见 [`platform_reads.rs`](../../../crates/core/src/platform/platform_reads.rs)）。
 
 ### 配置查询与变更（9 个）
 
@@ -99,7 +99,7 @@
 
 ## 授权分组与其余工具类别
 
-- **`CONTROL_TOOLS` 与 `MANAGER_TOOLS`**：两者是不同的内核授权分组，分别定义于 [`controllers.rs`](../../../crates/core/src/controllers.rs) 与 [`manager_workspace.rs`](../../../crates/core/src/manager_workspace.rs)。平台工具统一经 [`platform_tools.rs`](../../../crates/core/src/platform_tools.rs) 进入准备、执行、核对与回复流程；经理项目读取自动核对摘要并脱敏已知凭据字段。
+- **`CONTROL_TOOLS` 与 `MANAGER_TOOLS`**：两者是不同的内核授权分组，分别定义于 [`controllers.rs`](../../../crates/core/src/workflow/controllers.rs) 与 [`manager_workspace.rs`](../../../crates/core/src/workflow/manager_workspace.rs)。平台工具统一经 [`platform_tools.rs`](../../../crates/core/src/platform/platform_tools.rs) 进入准备、执行、核对与回复流程；经理项目读取自动核对摘要并脱敏已知凭据字段。
 - **其余四类工具**：
 
 | 类别 | 入口与来源 | 执行位置与边界 |
@@ -107,7 +107,7 @@
 | **领域工具** | 领域包发布的 `implementation: "domain"` 定义 | 受限 Docker 领域 Worker（禁网、只读、128 MiB、15s），在冻结工具锁中独立成类 |
 | **Harness 原生工具** | 6 个内置 `builtin-tool-*-native-v2.json`（`harness.native`） | 容器内模型程序原生执行，受 Harness 与 Sandbox 双层权限后端拦截 |
 | **外部 HTTP / MCP 工具** | 已发现的 `ToolDefinition` + 项目 `IntegrationBinding` | 独立受管 Docker 工具 Worker，受项目绑定凭据与出站白名单限制 |
-| **经验上下文接口** | `agent.experience.list` / `agent.experience.read` | 由 [`agent_context.rs`](../../../crates/core/src/agent_context.rs) 生成与处理，提供跨项目只读检索，不计入静态工具定义 |
+| **经验上下文接口** | `agent.experience.list` / `agent.experience.read` | 由 [`agent_context.rs`](../../../crates/core/src/session/agent_context.rs) 生成与处理，提供跨项目只读检索，不计入静态工具定义 |
 
 ## 3. Host 内部 Rust 端口与 Docker 原语
 

@@ -1,6 +1,6 @@
 //! Directory snapshots are derived observations, not authoritative project edits.
 use devdesk_adapters::GlobalStore;
-use devdesk_core::{Command, EngineeringStore};
+use devdesk_core::{Command, ResourceCommitStore};
 use devdesk_domain::Project;
 use serde_json::{Value, json};
 use std::sync::{

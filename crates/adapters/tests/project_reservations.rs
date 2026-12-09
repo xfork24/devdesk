@@ -1,7 +1,8 @@
 //! Project reservation and directory publication without starting a Host or worker.
 use devdesk_adapters::{GlobalStore, SqliteStore};
 use devdesk_core::{
-    Command, EngineeringStore, InvocationContext, project_creation, project_reservation,
+    Command, EntityStore, InvocationContext, ResourceCommitStore, project_creation,
+    project_reservation,
 };
 use serde_json::{Value, json};
 use std::collections::BTreeSet;

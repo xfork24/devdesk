@@ -31,18 +31,18 @@
 
 ## 实现及保留的边界
 
-[有界委托](../../crates/core/src/workflow_segments.rs) 的 Tool revision 4 增加两个默认关闭的显式选项：
+[有界委托](../../crates/core/src/workflow/workflow_segments.rs) 的 Tool revision 4 增加两个默认关闭的显式选项：
 
 - `prepare_human_requests:true`：完成条件和证据检查通过后，使用原审批材料投影准备普通 `workflow.step.confirm` 请求。必须同时明确 `include_human:true`。
 - `complete_instance:true`：必须授权当前实例全部节点；全部接纳、交付、子流程及完成合同满足后，调用原受保护的 `workflow.complete` 登记真正完成。父实例授权不覆盖新 Task。
 
-两项分别核对当前经理的请求/完成权限，并消耗原有 64 操作预算；授权时预估所需操作，不能发放无预算完成的自动收尾委托。[自动动作](../../crates/core/src/workflow_segment_actions.rs) 复用原控制入口、确切输入/产物、事务读集及审批依据。同一个确切结果具有稳定请求标识，重复授权和重启共享请求。拒绝不重提，不能生成 Human 签名、批准失败评审或豁免完成规则。旧工具和省略选项的调用保持原来的派发/接纳语义。
+两项分别核对当前经理的请求/完成权限，并消耗原有 64 操作预算；授权时预估所需操作，不能发放无预算完成的自动收尾委托。[自动动作](../../crates/core/src/workflow/workflow_segments.rs) 复用原控制入口、确切输入/产物、事务读集及审批依据。同一个确切结果具有稳定请求标识，重复授权和重启共享请求。拒绝不重提，不能生成 Human 签名、批准失败评审或豁免完成规则。旧工具和省略选项的调用保持原来的派发/接纳语义。
 
 普通审批请求、真实签署和完成通知仍进入 SSE 与审计；只在同经理、同 epoch 的明确授权内合并模型投递。拒绝、失败、输入、计划、驱动和授权变化仍是注意边界。根真正完成且经理 worker 静止后，由协调器关闭经理。
 
 [成功停止通知](../../crates/adapters/src/workflow_stop_events.rs) 另有确切证明：匹配原 session、turn、operation、输入和计划的不可变 native terminal 必须成功且静止，原 worker 停止证明必须已经接纳，并排除显式停止。正常输出接纳可能晚于停止事件 400ms，不能只靠短时间配对判断。此提示减少通知，后续输出、内容、失败及未知副作用校验继续执行。
 
-[普通 Feature 创建](../../crates/core/src/workspace_commands.rs) 还补齐了与 `workflow.start`、子流程创建相同的返工额度初始化。只在新建事务中确立已知零次历史；旧实例未知历史仍需核对，已有共享额度和上限不重置。
+[普通 Feature 创建](../../crates/core/src/entity/workspace_commands.rs) 还补齐了与 `workflow.start`、子流程创建相同的返工额度初始化。只在新建事务中确立已知零次历史；旧实例未知历史仍需核对，已有共享额度和上限不重置。
 
 ## 计时审计
 

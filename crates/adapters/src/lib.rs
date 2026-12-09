@@ -7,11 +7,11 @@ mod domain_entity_page;
 mod domain_work_purge;
 mod execution_read;
 mod experience_directory;
+mod extension_state;
 mod named_artifacts;
 mod operational_reads;
 pub mod performance;
 mod read_models;
-mod repository_contexts;
 mod resource_commits;
 mod resource_read_scope;
 mod runtime_queries;
@@ -40,10 +40,9 @@ mod feature_pack;
 pub use feature_cache::feature_read_scope;
 pub use feature_pack::owned_git_journal;
 mod feature_projection;
-pub mod global_migration;
 mod history_archive;
 mod payload_store;
-pub mod project_migration;
+mod project_migration;
 mod project_records;
 mod project_storage;
 pub mod session_resources;
@@ -1019,34 +1018,7 @@ impl SqliteStore {
         Ok(result)
     }
 }
-impl EngineeringStore for SqliteStore {
-    fn purge_domain_work(
-        &self,
-        request: &Value,
-        repository_cleanup: &dyn Fn(&Value) -> Result<()>,
-    ) -> Result<Value> {
-        self.purge_work(request, repository_cleanup)
-    }
-    fn finish_domain_work_purges(
-        &self,
-        repository_cleanup: &dyn Fn(&Value) -> Result<()>,
-    ) -> Result<()> {
-        self.finish_work_purges(repository_cleanup)
-    }
-    fn operational_read(&self, method: &str, params: &Value) -> Result<Value> {
-        workflow_details::with_catalog(self, |catalog| {
-            operational_reads::read(
-                &self.connection,
-                catalog,
-                self.project_id.as_deref(),
-                method,
-                params,
-            )
-        })
-    }
-    fn workspace_reading(&self, p: &Value) -> Result<Value> {
-        workspace_read::read(self, p)
-    }
+impl ResourceCommitStore for SqliteStore {
     fn replay_commit(
         &self,
         command_id: &str,
@@ -1109,6 +1081,181 @@ impl EngineeringStore for SqliteStore {
             applied: changed,
         })
     }
+    fn observe_query(&self, stage: &'static str) -> Box<dyn ports::QueryObservation> {
+        performance::observe(stage)
+    }
+    fn advisory_read_scope(&self) -> Box<dyn ports::QueryObservation> {
+        resource_read_scope::enter(&self.connection)
+    }
+    fn observe_native_call(
+        &self,
+        call_id: &str,
+        stage: &'static str,
+    ) -> Box<dyn ports::QueryObservation> {
+        performance::observe_native(call_id, stage)
+    }
+    fn event_cursor(&self) -> Result<u64> {
+        store_changes::cursor(&*self.connection.read()?)
+    }
+    fn event_hints_after(
+        &self,
+        cursor: u64,
+        limit: usize,
+    ) -> Result<Vec<devdesk_core::read_models::TailEvent>> {
+        store_changes::tail(&*self.connection.read()?, cursor, limit)
+    }
+    fn events_after(&self, cursor: u64, limit: usize) -> Result<Vec<Event>> {
+        store_changes::events_after(&*self.connection.read()?, cursor, limit)
+    }
+    fn subscribe_changes(&self, listener: std::sync::Weak<dyn Fn() + Send + Sync>) {
+        self.changes.subscribe(listener);
+    }
+    fn project_id(&self) -> Option<String> {
+        self.project_id.clone()
+    }
+    fn root(&self) -> String {
+        self.root.to_string_lossy().into_owned()
+    }
+    fn snapshot(&self) -> Result<EngineeringState> {
+        let waiting = performance::Span::new("project.connection_wait");
+        let conn = self.connection.read()?;
+        drop(waiting);
+        conn.execute_batch("BEGIN;").map_err(storage)?;
+        let state = self.load_cached(&conn)?;
+        conn.execute_batch("COMMIT;").map_err(storage)?;
+        Ok(state)
+    }
+    #[cfg(feature = "test-fixtures")]
+    fn seed_fixture_state(
+        &self,
+        key: Option<(&str, &str)>,
+        action: &mut dyn FnMut(&mut EngineeringState) -> Result<Value>,
+    ) -> Result<Value> {
+        self.fixture_transaction(key, None, action)
+    }
+}
+
+impl CatalogStore for SqliteStore {
+    fn work_configuration_view(
+        &self,
+        owner: &str,
+        project: Option<&str>,
+        include_history: bool,
+    ) -> Result<Value> {
+        standard_reads::work_configuration(self, owner, project, include_history)
+    }
+    fn standard_work_snapshot(&self, usage_ref: Option<&str>) -> Result<EngineeringState> {
+        standard_reads::snapshot(self, usage_ref)
+    }
+    fn encode_runtime_record(&self, record: &ConfigurationRecord) -> Result<Value> {
+        tool_calls::encode(self.configuration_snapshot()?.as_ref(), record)
+    }
+    fn encode_configuration_record(
+        &self,
+        catalog: &ConfigurationCatalogSnapshot,
+        record: &ConfigurationRecord,
+    ) -> Result<Value> {
+        Ok(source_store::pack_record(&catalog.state, record)?.to_storage())
+    }
+    fn encode_configuration_value(
+        &self,
+        catalog: &ConfigurationCatalogSnapshot,
+        value: &Value,
+    ) -> Result<Value> {
+        source_views::pack(&catalog.state, value)
+    }
+    fn restore_runtime_value(&self, value: &Value) -> Result<Value> {
+        source_views::restore(&self.configuration_snapshot()?.state, value)
+    }
+    fn encode_runtime_value(&self, value: &Value) -> Result<Value> {
+        source_views::pack(&self.configuration_snapshot()?.state, value)
+    }
+    fn encode_execution_task(&self, task: &ConfiguredAgentTask) -> Result<(Value, String)> {
+        source_views::encode_task(self.configuration_snapshot()?.as_ref(), task)
+    }
+    fn encode_workflow_input_intent(&self, record: &ConfigurationRecord) -> Result<Value> {
+        source_views::encode_workflow_input_intent(self.configuration_snapshot()?.as_ref(), record)
+    }
+    fn restore_runtime_record(&self, value: &Value) -> Result<Value> {
+        tool_calls::restore(self.configuration_snapshot()?.as_ref(), value)
+    }
+    fn catalog_revision(&self) -> Result<u64> {
+        configuration_cache::revision(&*self.connection.read()?)
+    }
+    fn prepare_configuration_reset(
+        &self,
+        records: &[ConfigurationRecord],
+        revision: u64,
+    ) -> Result<ConfigurationPublication> {
+        configuration_reset::prepare(&self.connection, true, records, revision)
+    }
+    fn configuration_snapshot(&self) -> Result<std::sync::Arc<ConfigurationCatalogSnapshot>> {
+        self.catalog_cache.read(&*self.connection.read()?, true)
+    }
+}
+
+impl EntityStore for SqliteStore {
+    fn purge_domain_work(
+        &self,
+        request: &Value,
+        repository_cleanup: &dyn Fn(&Value) -> Result<()>,
+    ) -> Result<Value> {
+        self.purge_work(request, repository_cleanup)
+    }
+    fn finish_domain_work_purges(
+        &self,
+        repository_cleanup: &dyn Fn(&Value) -> Result<()>,
+    ) -> Result<()> {
+        self.finish_work_purges(repository_cleanup)
+    }
+    fn operational_read(&self, method: &str, params: &Value) -> Result<Value> {
+        workflow_details::with_catalog(self, |catalog| {
+            operational_reads::read(
+                &self.connection,
+                catalog,
+                self.project_id.as_deref(),
+                method,
+                params,
+            )
+        })
+    }
+    fn workspace_reading(&self, p: &Value) -> Result<Value> {
+        workspace_read::read(self, p)
+    }
+    fn project_records(&self, method: &str, params: &Value) -> Result<Value> {
+        workflow_details::with_catalog(self, |catalog| {
+            project_records::read(&self.connection, catalog, method, params)
+        })
+    }
+    fn project_metadata(&self) -> Result<Project> {
+        execution_read::project(
+            &*self.connection.read()?,
+            self.project_id
+                .as_deref()
+                .ok_or_else(|| err("project_required", "项目元数据需要明确项目"))?,
+        )
+    }
+    fn experience_headers(
+        &self,
+        after: Option<&str>,
+    ) -> Result<devdesk_core::read_models::ExperienceHeaderPage> {
+        experience_directory::headers(&self.connection, self.project_id.as_deref(), after)
+    }
+    fn experience_directory_source(
+        &self,
+        id: &str,
+    ) -> Result<Option<devdesk_core::read_models::ExperienceDirectorySource>> {
+        experience_directory::source(&self.connection, self.project_id.as_deref(), id)
+    }
+    fn domain_entity_page(
+        &self,
+        query: &devdesk_core::read_models::DomainEntityQuery,
+    ) -> Result<devdesk_core::read_models::DomainEntityPage> {
+        domain_entity_page::page(&self.connection, self.project_id.as_deref(), query)
+    }
+}
+
+impl WorkflowReadStore for SqliteStore {
     fn orchestration_summary(
         &self,
         query: &devdesk_core::read_models::ControllerQuery,
@@ -1206,17 +1353,6 @@ impl EngineeringStore for SqliteStore {
             child_offset,
         )
     }
-    fn work_configuration_view(
-        &self,
-        owner: &str,
-        project: Option<&str>,
-        include_history: bool,
-    ) -> Result<Value> {
-        standard_reads::work_configuration(self, owner, project, include_history)
-    }
-    fn standard_work_snapshot(&self, usage_ref: Option<&str>) -> Result<EngineeringState> {
-        standard_reads::snapshot(self, usage_ref)
-    }
     fn workflow_progress(
         &self,
         id: &str,
@@ -1258,11 +1394,6 @@ impl EngineeringStore for SqliteStore {
             )
         })
     }
-    fn project_records(&self, method: &str, params: &Value) -> Result<Value> {
-        workflow_details::with_catalog(self, |catalog| {
-            project_records::read(&self.connection, catalog, method, params)
-        })
-    }
     fn conversation_query(&self, method: &str, params: &Value) -> Result<Value> {
         workflow_details::with_catalog(self, |catalog| {
             conversation_queries::query(&self.connection, catalog, method, params)
@@ -1285,59 +1416,6 @@ impl EngineeringStore for SqliteStore {
             )
         })
     }
-    fn observe_query(&self, stage: &'static str) -> Box<dyn ports::QueryObservation> {
-        performance::observe(stage)
-    }
-    fn advisory_read_scope(&self) -> Box<dyn ports::QueryObservation> {
-        resource_read_scope::enter(&self.connection)
-    }
-    fn observe_native_call(
-        &self,
-        call_id: &str,
-        stage: &'static str,
-    ) -> Box<dyn ports::QueryObservation> {
-        performance::observe_native(call_id, stage)
-    }
-    fn repository_registration_facts(
-        &self,
-    ) -> Result<devdesk_core::repository_updates::RepositoryRegistrationFacts> {
-        repository_contexts::registration(
-            &self.connection,
-            self.project_id
-                .as_deref()
-                .ok_or_else(|| err("project_required", "仓库上下文需要明确项目"))?,
-        )
-    }
-    fn repository_refresh_facts(
-        &self,
-    ) -> Result<devdesk_core::repository_updates::RepositoryRefreshFacts> {
-        repository_contexts::refresh(
-            &self.connection,
-            self.project_id
-                .as_deref()
-                .ok_or_else(|| err("project_required", "仓库上下文需要明确项目"))?,
-        )
-    }
-    fn repository_connect_projection_facts(
-        &self,
-        operation: &str,
-    ) -> Result<devdesk_core::repository_projection::RepositoryConnectProjectionFacts> {
-        repository_contexts::connect_projection(
-            &self.connection,
-            self.project_id
-                .as_deref()
-                .ok_or_else(|| err("project_required", "仓库接纳需要明确项目"))?,
-            operation,
-        )
-    }
-    fn project_metadata(&self) -> Result<Project> {
-        execution_read::project(
-            &*self.connection.read()?,
-            self.project_id
-                .as_deref()
-                .ok_or_else(|| err("project_required", "项目元数据需要明确项目"))?,
-        )
-    }
     fn execution_workspace(
         &self,
         query: &devdesk_core::read_models::ExecutionWorkspaceQuery,
@@ -1349,24 +1427,6 @@ impl EngineeringStore for SqliteStore {
                 .ok_or_else(|| err("project_required", "执行工作台需要明确项目"))?,
             query,
         )
-    }
-    fn experience_headers(
-        &self,
-        after: Option<&str>,
-    ) -> Result<devdesk_core::read_models::ExperienceHeaderPage> {
-        experience_directory::headers(&self.connection, self.project_id.as_deref(), after)
-    }
-    fn experience_directory_source(
-        &self,
-        id: &str,
-    ) -> Result<Option<devdesk_core::read_models::ExperienceDirectorySource>> {
-        experience_directory::source(&self.connection, self.project_id.as_deref(), id)
-    }
-    fn domain_entity_page(
-        &self,
-        query: &devdesk_core::read_models::DomainEntityQuery,
-    ) -> Result<devdesk_core::read_models::DomainEntityPage> {
-        domain_entity_page::page(&self.connection, self.project_id.as_deref(), query)
     }
     fn maintain_terminal_history(&self) -> Result<()> {
         if self.project_id.is_none() {
@@ -1400,9 +1460,6 @@ impl EngineeringStore for SqliteStore {
         *last = (!deferred).then_some(cursor);
         Ok(())
     }
-    fn event_cursor(&self) -> Result<u64> {
-        store_changes::cursor(&*self.connection.read()?)
-    }
     fn archived_work_cache(
         &self,
         work_id: &str,
@@ -1410,19 +1467,9 @@ impl EngineeringStore for SqliteStore {
     ) -> Result<devdesk_core::ports::ArchivedWorkCache> {
         self.connection.archived_work_cache(work_id, prepare)
     }
-    fn event_hints_after(
-        &self,
-        cursor: u64,
-        limit: usize,
-    ) -> Result<Vec<devdesk_core::read_models::TailEvent>> {
-        store_changes::tail(&*self.connection.read()?, cursor, limit)
-    }
-    fn events_after(&self, cursor: u64, limit: usize) -> Result<Vec<Event>> {
-        store_changes::events_after(&*self.connection.read()?, cursor, limit)
-    }
-    fn subscribe_changes(&self, listener: std::sync::Weak<dyn Fn() + Send + Sync>) {
-        self.changes.subscribe(listener);
-    }
+}
+
+impl RuntimeQueueStore for SqliteStore {
     fn has_pending_tool_calls(&self) -> Result<bool> {
         store_changes::pending_tools(&*self.connection.read()?)
     }
@@ -1514,10 +1561,6 @@ impl EngineeringStore for SqliteStore {
             }
         }
         Err(err("revision_conflict", "上下文源目录持续变化，请重读"))
-    }
-    fn platform_calls_pending(&self) -> Result<bool> {
-        let conn = self.connection.read()?;
-        conn.query_row("SELECT EXISTS(SELECT 1 FROM main.governance_records INDEXED BY idx_platform_call_active WHERE type='platform_call' AND json_extract(data,'$.status') IN ('prepared','running')) OR EXISTS(SELECT 1 FROM governance_records r WHERE r.type='agent_platform_request' AND NOT EXISTS(SELECT 1 FROM governance_records p WHERE p.type='platform_tool_reply' AND p.definition_id=json_extract(r.data,'$.request.execution_id')) AND (EXISTS(SELECT 1 FROM governance_records c WHERE c.id=json_extract(r.data,'$.request.execution_id') AND c.type='platform_call' AND json_extract(c.data,'$.status') IN ('succeeded','failed','cancelled','needs_reconciliation')) OR EXISTS(SELECT 1 FROM governance_records i WHERE i.type='workflow_intent' AND json_extract(i.data,'$.status')='failed' AND json_extract(i.data,'$.command.payload.agent_platform_call_id')=json_extract(r.data,'$.request.execution_id'))))",[],|r|r.get(0)).map_err(storage)
     }
     fn runtime_record_page(
         &self,
@@ -1640,38 +1683,6 @@ impl EngineeringStore for SqliteStore {
     fn workflow_intent_active(&self, id: &str, revision: Option<u64>) -> Result<bool> {
         workflow_intents::active(&self.connection, id, revision, self.project_id.as_deref())
     }
-    fn encode_runtime_record(&self, record: &ConfigurationRecord) -> Result<Value> {
-        tool_calls::encode(self.configuration_snapshot()?.as_ref(), record)
-    }
-    fn encode_configuration_record(
-        &self,
-        catalog: &ConfigurationCatalogSnapshot,
-        record: &ConfigurationRecord,
-    ) -> Result<Value> {
-        Ok(source_store::pack_record(&catalog.state, record)?.to_storage())
-    }
-    fn encode_configuration_value(
-        &self,
-        catalog: &ConfigurationCatalogSnapshot,
-        value: &Value,
-    ) -> Result<Value> {
-        source_views::pack(&catalog.state, value)
-    }
-    fn restore_runtime_value(&self, value: &Value) -> Result<Value> {
-        source_views::restore(&self.configuration_snapshot()?.state, value)
-    }
-    fn encode_runtime_value(&self, value: &Value) -> Result<Value> {
-        source_views::pack(&self.configuration_snapshot()?.state, value)
-    }
-    fn encode_execution_task(&self, task: &ConfiguredAgentTask) -> Result<(Value, String)> {
-        source_views::encode_task(self.configuration_snapshot()?.as_ref(), task)
-    }
-    fn encode_workflow_input_intent(&self, record: &ConfigurationRecord) -> Result<Value> {
-        source_views::encode_workflow_input_intent(self.configuration_snapshot()?.as_ref(), record)
-    }
-    fn restore_runtime_record(&self, value: &Value) -> Result<Value> {
-        tool_calls::restore(self.configuration_snapshot()?.as_ref(), value)
-    }
     fn workflow_tool_facts(
         &self,
         authority: &devdesk_core::tool_calls::WorkflowToolAuthority,
@@ -1683,27 +1694,8 @@ impl EngineeringStore for SqliteStore {
         )?;
         tool_calls::workflow(&self.connection, authority, project)
     }
-    fn catalog_revision(&self) -> Result<u64> {
-        configuration_cache::revision(&*self.connection.read()?)
-    }
-    fn prepare_configuration_reset(
-        &self,
-        records: &[ConfigurationRecord],
-        revision: u64,
-    ) -> Result<ConfigurationPublication> {
-        configuration_reset::prepare(&self.connection, true, records, revision)
-    }
-    fn configuration_snapshot(&self) -> Result<std::sync::Arc<ConfigurationCatalogSnapshot>> {
-        self.catalog_cache.read(&*self.connection.read()?, true)
-    }
-    fn workflow_runtime_pending(&self, kind: ports::WorkflowRuntimeWork) -> Result<bool> {
-        runtime_queries::pending(&*self.connection.read()?, kind)
-    }
     fn native_platform_tool_prepared(&self, id: &str) -> Result<bool> {
         runtime_queries::native_prepared(&*self.connection.read()?, id)
-    }
-    fn conversation_running_count(&self) -> Result<usize> {
-        runtime_queries::running(&*self.connection.read()?)
     }
     fn has_pending_work(&self) -> Result<bool> {
         scheduling_read::pending(&*self.connection.read()?)
@@ -1720,28 +1712,42 @@ impl EngineeringStore for SqliteStore {
     ) -> Result<devdesk_core::read_models::SchedulingHints> {
         scheduling_read::hints_at(&*self.connection.read()?, clock)
     }
-    fn project_id(&self) -> Option<String> {
-        self.project_id.clone()
-    }
-    fn root(&self) -> String {
-        self.root.to_string_lossy().into_owned()
-    }
-    fn snapshot(&self) -> Result<EngineeringState> {
-        let waiting = performance::Span::new("project.connection_wait");
-        let conn = self.connection.read()?;
-        drop(waiting);
-        conn.execute_batch("BEGIN;").map_err(storage)?;
-        let state = self.load_cached(&conn)?;
-        conn.execute_batch("COMMIT;").map_err(storage)?;
-        Ok(state)
-    }
-    #[cfg(feature = "test-fixtures")]
-    fn seed_fixture_state(
+}
+
+impl ExtensionStateStore for SqliteStore {
+    fn extension_state_get(
         &self,
-        key: Option<(&str, &str)>,
-        action: &mut dyn FnMut(&mut EngineeringState) -> Result<Value>,
-    ) -> Result<Value> {
-        self.fixture_transaction(key, None, action)
+        extension_id: &str,
+        key: &str,
+    ) -> Result<Option<devdesk_core::ExtensionRecord>> {
+        extension_state::get(&*self.connection.read()?, extension_id, key)
+    }
+    fn extension_state_put(
+        &self,
+        extension_id: &str,
+        key: &str,
+        expected_revision: Option<u64>,
+        value: &Value,
+    ) -> Result<devdesk_core::ExtensionRecord> {
+        let mut conn = self.connection.lock()?;
+        extension_state::put(&mut conn, extension_id, key, expected_revision, value)
+    }
+    fn extension_state_delete(
+        &self,
+        extension_id: &str,
+        key: &str,
+        expected_revision: Option<u64>,
+    ) -> Result<bool> {
+        let mut conn = self.connection.lock()?;
+        extension_state::delete(&mut conn, extension_id, key, expected_revision)
+    }
+    fn extension_state_list(
+        &self,
+        extension_id: &str,
+        prefix: Option<&str>,
+        limit: usize,
+    ) -> Result<Vec<devdesk_core::ExtensionRecord>> {
+        extension_state::list(&*self.connection.read()?, extension_id, prefix, limit)
     }
 }
 pub fn reject_symlink(path: &Path) -> Result<()> {
@@ -1952,6 +1958,23 @@ impl ArtifactStore for FileArtifacts {
             &artifact.sha256,
         )
     }
+}
+
+/// Domain-neutral core execution adapters (Harness + Integration ToolExecutor).
+/// Pure L0 Host builds can use `core_adapters(root)` without linking engineering adapters.
+#[derive(Clone)]
+pub struct CoreExecutionAdapters {
+    pub harness: std::sync::Arc<dyn ports::Harness>,
+    pub tool_executor: std::sync::Arc<dyn ports::ToolExecutor>,
+}
+
+/// Constructs domain-neutral core execution adapters for `root` without external I/O.
+pub fn core_adapters(root: &Path) -> Result<CoreExecutionAdapters> {
+    fs::create_dir_all(root).map_err(storage)?;
+    Ok(CoreExecutionAdapters {
+        harness: std::sync::Arc::new(RoutingHarness::new(root)?),
+        tool_executor: std::sync::Arc::new(integrations::NativeTools::new(root)?),
+    })
 }
 
 /// Test fixture composition for callers constructing a state without a Store.

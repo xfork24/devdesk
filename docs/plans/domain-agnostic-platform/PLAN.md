@@ -1,0 +1,95 @@
+# DevDesk 彻底领域无关化、多领域扩展与代码瘦身演进方案
+
+- **状态**：实施中（Phase 0、Phase 1 已完成；下一步进入 Phase 2）
+- **决策基线**：
+  1. **彻底领域无关化**：`devdesk-host`（及 `domain`/`core`/`adapters`）零工程依赖、零工程专有词汇与业务状态机滞留；通过 Cargo feature `builtin-engineering` 装配工程扩展，CI 同时校验 `--no-default-features` 纯净核与完整版。
+  2. **核心稳定 + 多领域扩展**：保留不可变冻结配置、OCC、Intent-First 核对、证据门禁与两层权限隔离；建立真正可执行的 L1 扩展 SPI 与多领域并发运行时；绝大多数第三方外部对接走 L2 声明式 `integration_template`（HTTP/OpenAPI/MCP + 只读 Reconcile），重度本地能力走 L1 扩展。
+  3. **同步瘦身 + 零历史数据兼容**：不做存量数据兼容、不保留历史兼容层/双轨回退/废弃协议，每阶段同步删除无用与历史兼容代码。
+  4. **Domain Worker 长期演进**：优先演进为常驻只读禁网 Docker Worker 池，后续按需补充进程内 WASM 后端。
+
+---
+
+## 一、深入剖析：阻碍大规模接入第三方包的 5 个根因
+
+1. **L1 伪插拔与 L2 断网牢笼之间的“能力断层”**：
+   - `PlatformRegistry` 只注册元数据，缺少执行器/核对器/钩子分发接口；`platform_facts.rs` 与 `platform_delivery.rs` 硬编码 12 个 `git.*`/`workspace.*`/`tests.*` 工具；`ProvidedSource` 仅 1 个变体；`domain_packages.rs` 的 `Handler` 带 `deny_unknown_fields` 且将扩展选择硬写进 `git_snapshot`；`WorkspaceViewProvider` 单槽绑定 `RepositoryContext`。
+   - L2 领域处理器断网只读，而内核已有的通用 HTTP/OpenAPI/MCP `Integration` 能力因 `template-manifest.schema.json` 闭集与安装期闭合校验无法随包声明模板；且 `tool_calls` 与 `platform_runtime` 是两套割裂管线，外部集成缺少远端只读核对钩子。
+2. **全局“单活动领域”硬互斥**：
+   - `domain_projects` 已按项目记录领域归属，但运行时被 `active_domain(singleton=1)` 与 `Workspace::tick` 的 `permits_project` 锁死为全局同时仅能启用 1 个领域；`adopt_domain_sources_globally` 将领域源永久灌入 `global.sqlite3`；非活动项目因缺少 SQL 元数据索引被迫反复解压 2 MiB ZIP BLOB。
+3. **软件工程穿透全部 6 个 Crate + 内核结构塌陷**：
+   - `domain` 残留 `EngineeringState`/`GitHead`/`GitHubRepositoryPolicy`/`TestRunner` 与 `workflow.rs` 工程字面量、`execution_recipe.rs` Dockerfile 拼装；`core` 滞留 10,000+ 行 Git/PR/Test 状态机且 146 文件平铺、106 个 `impl Engine`、`EngineeringStore` 86 方法（56 个 `unsupported` 默认）；`adapters` 编译嵌入 `kernel/engineering`、内建 `github_projects` 与 `git.%` SQL 触发器；`engineering-adapters` 独占 `execution_adapters()`；`host` 编译强依赖工程 crate 并持有 `Workspace.github` 与 23 条工程 RPC。
+4. **数据与工作区原语过窄**：
+   - 实体单条上限 16 KiB、处理器读上限 200 条/512 KiB 全量拉取无索引过滤、工作流只能新增实体不能受 OCC 原子更新；可写工作区被 `FrozenResourceSource::GitWorktree` 垄断，非 Git 领域只有只读 1 MiB `Artifact`。
+5. **规模化生态机制缺失**：
+   - 每次领域处理器调用冷启 `node-24` Docker 容器；`role × harness × model` 配置笛卡尔积爆炸（`software-development` 达 161 个 agent 文件）；缺少第三方包签名与权限清单审阅。
+
+---
+
+## 二、代码瘦身与历史包袱清零清单（Clean-Slate Slimming Inventory）
+
+| 类别 | 目标文件 / 模块 | 瘦身处理 |
+|---|---|---|
+| 离线迁移与多布局历史层 | `crates/adapters/src/global_migration.rs`、`project_migration.rs`、`sql/global/migrate-24-to-25.sql`、`host/main.rs` 旧 `storage` 迁移子命令 | 整文件/整命令删除；收敛为单一干净 SQLite 基线 |
+| 冷热归档中的历史双轨 | `feature_pack.rs`、`feature_cache.rs`、`feature_projection.rs`、`history_archive.rs` 中的 `legacy` 回退与多布局切换分支 | 砍掉历史回退与多布局分支，收敛为通用 `work_pack`/`work_cache` |
+| 历史只读/模拟项目机制 | `Project.execution_mode`、`project_live` 及全仓 `"历史项目只读"`/`"不再支持模拟场景参数"` 守卫 | 全仓彻底删除 |
+| 旧协议与未接线双轨代码 | `platform_delivery.rs` 旧 `delivery_policy` 与 `legacy_unapplied_pr_preflight`、`workflow_delivery_migration.rs`、`bootstrap_recovery.rs`、未启用的 `repository_dispatch/projection/updates`、`harness_workspace.rs` 无租约 `code_view`、`docker.rs` `legacy_digest`、`runtime_images.rs` `remove_legacy_tag`、`source_views.rs` 旧 `$source: "task"`、`domain_entities.rs` 旧 child slot 回退 | 全部删除，保留单一权威协议 |
+| 废弃 RPC 与遗留分发 | `rpc_contracts.json` 11 条 `retired` RPC、遗留 `project.open_github`、`workspace.rs` `dispatch_legacy` 与 `core` 冗余旧路径 | 删除废弃合同与旧入口 |
+| 旧出厂源兼容与上帝 trait 桩 | `configuration_publication.rs` `installed_catalog`/`archived_sources` 兼容、`domain` `#[serde(skip)]` 旧字段、`EngineeringStore` 56 个 `unsupported` 默认桩与重复方法 | 全部删除并拆分小 trait |
+| `core` 碎片与双工具管道 | 39 个 `workflow_*` 重叠模块、`tool_calls` 与 `platform_runtime` 重复 Intent-First 状态机、`Engine::tick_until` 重复调度表 | 合并同类模块、统一调度与核对管道 |
+| 插件 Agent 笛卡尔积 | `plugins/software-development/catalog/agents/` 161 个文件 | Phase 5 解耦 Role 与 Runtime 绑定后删减 > 90% |
+
+---
+
+## 三、分阶段演进与瘦身计划（Phase 0 → Phase 5）
+
+### Phase 0：护栏加固、止血与第一轮历史包袱大清理 ✅ 已完成
+- **护栏与可靠性**：
+  - CI（`.github/workflows/rust.yml`）已接入 `cargo build --bin devdesk-host --locked`、`rpc_contract_inventory.py`、`lifecycle_contract.py`、`event_tail_contract.py`；修复 `check-defaults.py` 忽略 `.DS_Store`。
+  - 删除 `Engine::tick_until` 重复 10 闭包调度表，统一走 `SchedulingStage::ALL` + `run_scheduling_stage`。
+  - 修复 `handler_registry.rs` 锁中毒 `.unwrap()`；修复 `docker.rs` 无 AppArmor 宿主静默降级为 `permission_unsupported`；`domain-packages.sqlite3` 开启 WAL。
+  - 升级 `scripts/check/check-architecture.py`：修复 3 处非递归 `glob`，收紧 `crates/domain` 禁用 import，建立 `scripts/check/engineering-debt-ratchet.json` 全量工程词汇棘轮（基线锁定 **132 files / 665 hits**，只减不增）。
+- **同步瘦身（净减 4,617 行，51 文件，+293 / -4,910）**：
+  - 删除 `global_migration.rs`、`sql/global/migrate-24-to-25.sql`、`project_migration.rs` 离线迁移 CLI、`host/main.rs` 旧 `storage` 迁移子命令；
+  - 删除未接线死模块 `repository_dispatch.rs`、`repository_projection.rs`、`repository_updates.rs`、`project_updates.rs`、`repository_contexts.rs` 及 4 个废弃测试文件；
+  - 删除 `feature_pack.rs` / `payload_store.rs` / `workflow_projection.rs` 离线迁移与历史归档分支；删除 `platform_delivery.rs` 与 `domain/workflow.rs` 旧 `delivery_policy` / `legacy_unapplied_pr_preflight` / `delivery_test_gate`；删除 `docker.rs` `legacy_digest` 与 `runtime_images.rs` `remove_legacy_tag`；删除 `rpc_contracts.json` 11 条 `retired` RPC 与 `Access::Retired`；删除 `EngineeringStore` 3 个死方法。
+  - 注：`bootstrap_recovery.rs`（实为现役启动恢复）、`project_migration::relocate()`（域名存储搬迁）、`workflow_delivery_migration.rs`（`workflow.delivery.republish` 现役 RPC，将在 Phase 2a 随工程状态机迁出）与 `Project.execution_mode`（跨 SQL/domain/host，将在 Phase 2b/2c 随 `ProjectState` 与干净 SQLite 基线一并删除）按依赖顺序延后至 Phase 1/2 清理。
+- **验收门禁**：`cargo clippy --workspace --all-targets --locked -- -D warnings`、`cargo test --workspace`、`check-architecture.sh`、`check-defaults.sh`、`check-docs.py`、`rpc_contract_inventory.py`、`lifecycle_contract.py`、`event_tail_contract.py`、`domain_sdk.mjs` / `domain_worker.mjs` 全绿。
+
+### Phase 1：内核模块化瘦身与真正 L1 Extension SPI 落地 ✅ 已完成
+- **内核模块化与瘦身**：
+  - `crates/core/src/` 由 143 个平铺文件重构为 **12 个内核主干文件 + 7 个清晰子目录**（`extension_spi/`、`configuration/`、`entity/`、`integration/`、`session/`、`platform/`、`workflow/`），并将 8 个碎片化 `workflow_*` 微模块合并回对应主模块；`rpc_contract_inventory.py` 同步修复递归扫描并更新全仓文档与链接。
+  - `crates/domain` 引入类型化 `ErrorCode`（与 `Error::error_code()` / `Error::is()` / `err_code()`），与线协议 100% 兼容。
+- **上帝存储 Trait 正交拆分**：
+  - `EngineeringStore` 拆分为 6 个正交端口 trait：`ResourceCommitStore`、`CatalogStore`、`EntityStore`、`WorkflowReadStore`、`RuntimeQueueStore`、`ExtensionStateStore`（并新增领域无关组合外观 `ProjectStore`，`SqliteStore` 与 `GlobalStore` 实现基于 SQLite 的 OCC 隔离 `extension_state` 表）；删除 3 个零调用死方法（`conversation_running_count`、`workflow_runtime_pending` + `WorkflowRuntimeWork` + `runtime_queries::pending`/`running`、`platform_calls_pending`）。
+- **真正可执行的 L1 Extension SPI**：
+  - 落地 `crates/core/src/extension_spi/extension_spi.rs`：`PlatformExtension`（`prepare_tool` / `execute_tool` / `reconcile_tool` / `tick_stage` / `dispatch_rpc` / `resolve_provided_input` / `validate_connection` / `on_entity_purge`）、多槽 `WorkspaceLeaseProvider`、`HookDispatcher`、`ExtensionContext`；接入 `PlatformAction::Extension` 完整 OCC + 核对链路、`Engine::tick_extensions()` 与 Host RPC 扩展分发。
+  - 泛化 `ProvidedInput`（删除单变体 `ProvidedSource`）、泛化 `FrozenResourceSource` 为 `Artifact | ExtensionWorkspace` 并移除 `harness_workspace.rs` 无租约旧 `code_view` 分支；`Handler` manifest、Schema 与 `software-development` 包将 `git_snapshot` 替换为通用 `core_selection`；`crates/adapters` 抽离通用 `CoreExecutionAdapters` / `core_adapters(root)`。
+- **验收门禁**：独立 mock 扩展集成测试 `crates/adapters/tests/extension_spi.rs` 零修改 `core` 全链路通过；`cargo clippy --workspace --all-targets --locked -- -D warnings`、各 crate 单元与集成测试、`check-architecture.sh`（工程债务棘轮收紧至 **130 files / 657 hits**）、`check-defaults.sh`、`check-docs.py`、`rpc_contract_inventory.py` 及 `domain_sdk.mjs`/`domain_worker.mjs` 全绿。
+
+### Phase 2：彻底剥离软件工程逻辑，实现 `devdesk-host` 零工程依赖
+- **2a（Core 迁出）**：~10,000 行工程状态机与 12 个工程 handler 迁入 `crates/engineering`，删除 `ports.rs` 的 `Git`/`Tests`/`PullRequests` 与 `Engine` 对应字段，清理 `extensions.rs` 与 `lib.rs` 工程硬编码。
+- **2b（Domain 净化）**：`repository.rs`/`testing.rs` 迁入 `crates/engineering`；`EngineeringState` 精简重命名为 `ProjectState`；移除 `workflow.rs` 工程字面量；Dockerfile 生成下沉至 `crates/adapters`。
+- **2c（Adapters & SQL 重建干净单基线）**：`kernel/engineering` 嵌入移至 `crates/engineering/build.rs`；删除 `engineering_bundle()`/`engineering-tool-`/`github_projects`；项目库直切统一干净基线 `project.sqlite3`（工程表与 `git.%` 触发器迁入扩展 `ExtensionStorage`）；归档层砍掉多布局与 `legacy` 分支收敛为通用 `work_pack`/`work_cache`。
+- **2d（Host 零工程依赖）**：`devdesk-host` 通过可选 Cargo feature `builtin-engineering` 装配工程扩展，删除 `github_projects.rs`、`Workspace.github`、`query.core.git.*`、`github.*` 与 `project.open_github` 硬编码；RPC 契约拆为内核核 + 扩展自有契约。
+- **验收门禁**：`cargo test -p devdesk-host --no-default-features` 全绿；默认 feature 下 `software-development` 全量回归通过；`check-architecture.py` 工程词 allowlist 清零。
+
+### Phase 3：多领域并发运行时与存储物理隔离
+- `domain-packages.sqlite3` 直切 `enabled_domains(domain_id, digest, epoch)` + `domain_package_metadata` SQL 索引表，彻底消除反复解压 ZIP BLOB。
+- `DomainPackages` 与 `Workspace::tick` 升级为多领域并发调度（按领域独立 `epoch` 与锁）。
+- 删除 `adopt_domain_sources_globally`，`global.sqlite3` 与领域包配置源物理隔离，卸载零残留。
+- HTTP/SSE 升级为 `/domain-assets/{domain_id}/{epoch}/{digest}/{*path}` 与多领域 `/domain-events`，Web Core 支持多领域并行导航。
+- **验收门禁**：单 Host 同时启用 4 个领域并发跑工作流，独立停用/升级/卸载互不阻塞且 `global.sqlite3` 零残留。
+
+### Phase 4：解放 L2 第三方包能力——外部集成模板、实体演进与通用工作区
+- Domain Protocol v3 直切：支持 L2 声明式 `integration_template`（HTTP/OpenAPI/MCP + 认证槽位 + `reconcile_operation`）。
+- 合并 `tool_calls` 与 `platform_runtime` 公共 Intent-First 核对引擎，外部集成支持超时自动只读 Reconcile 并接入 `operation_evidence` 门禁。
+- 实体升级：支持最多 8 个索引字段（`domain_entity_indexes`）、受 OCC 保护的 `entities.patch` 原子更新、标准 `artifact_ref` 大文件关联。
+- 实现内置通用非 Git 文件工作区扩展（`core.workspace/1`）。
+- **验收门禁**：`ecommerce-outbound` 零 Rust 改动对接真实模拟 ERP/WMS HTTP API、原子扣减库存、5,000+ SKU 索引查询与超时 Reconcile 全通。
+
+### Phase 5：规模化生态的性能、配置瘦身与安全信任
+- Domain Worker 升级为常驻只读禁网 Docker Worker 池（保留资源/禁网/只读硬限，后续可扩展 WASM 后端）。
+- Role 与 Model/Harness 运行时绑定解耦，`plugins/software-development/catalog/agents/` 从 161 文件瘦身至个位数。
+- 第三方包 Ed25519/Sigstore 离线签名校验、安装期权限审阅与无破坏热更新。
+- `@devdesk/domain-sdk` 补齐 `init`/`dev`/`test`/`verify`/`sign` 独立第三方研发闭环。
+- **验收门禁**：20 并发领域包 + 100 活跃前端压测达标；独立外部仓库仅凭 SDK 完成第三方包开发、签名、安装与运行。

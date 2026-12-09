@@ -16,7 +16,7 @@ def main():
     ignored = set(inventory["non_methods"])
     found = set()
     for base in (ROOT / "crates/host/src", ROOT / "crates/core/src"):
-        for path in base.glob("*.rs"):
+        for path in base.rglob("*.rs"):
             if path.name in {"loading_performance.rs", "history_tests.rs", "workflow_live.rs"}:
                 continue
             content = re.split(r"\n#\[cfg\(test\)\]\s*\nmod tests\b", path.read_text(), maxsplit=1)[0]
@@ -25,7 +25,7 @@ def main():
                     found.add(name)
     missing = found - entries.keys() - ignored
     assert not missing, f"unreviewed ingress literals: {sorted(missing)}"
-    governance = (ROOT / "crates/core/src/governance.rs").read_text()
+    governance = (ROOT / "crates/core/src/entity/governance.rs").read_text()
     dynamic = re.search(r'let config_create = \[(.*?)\]\s*\.contains\(&family\)', governance, re.S)
     assert dynamic, "generic source dispatcher changed; review ingress inventory"
     families = set(re.findall(r'"([a-z_]+)"', dynamic.group(1))) | {"agent", "delivery_type"}

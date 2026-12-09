@@ -199,23 +199,15 @@ struct Fault {
     inner: Arc<GlobalStore>,
     fail: Arc<AtomicBool>,
 }
-impl EngineeringStore for Fault {
-    fn tool_call_page(
-        &self,
-        after: Option<&str>,
-    ) -> Result<devdesk_core::tool_calls::ToolCallPage> {
-        self.inner.tool_call_page(after)
-    }
-    fn tool_call_facts(&self, id: &str) -> Result<devdesk_core::tool_calls::ToolCallFacts> {
-        self.inner.tool_call_facts(id)
-    }
+delegate_aux_store_ports!(Fault);
+impl ResourceCommitStore for Fault {
     fn snapshot(&self) -> Result<EngineeringState> {
         self.inner.snapshot()
     }
     fn root(&self) -> String {
         self.inner.root()
     }
-    delegated_native_store!();
+    delegated_resource_commit_store!();
     fn submit_changes(
         &self,
         changes: &devdesk_core::concurrency::PreparedChangeSet,

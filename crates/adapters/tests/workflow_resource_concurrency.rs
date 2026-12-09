@@ -1,6 +1,6 @@
 //! Deterministic resource/reader acceptance. No production dataset or supplier.
 use devdesk_adapters::{SqliteStore, performance};
-use devdesk_core::{EngineeringStore, concurrency::*};
+use devdesk_core::{ResourceCommitStore, WorkflowReadStore, concurrency::*};
 use devdesk_domain::*;
 use serde_json::json;
 use std::sync::{Arc, Barrier};

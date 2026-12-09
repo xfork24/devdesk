@@ -1,6 +1,6 @@
 //! Read-model fixtures only. No workflow, model, Git or native worker is run.
 use devdesk_adapters::{SqliteStore, performance};
-use devdesk_core::EngineeringStore;
+use devdesk_core::{ResourceCommitStore, WorkflowReadStore};
 use devdesk_domain::{References, Scope, content_digest};
 use rusqlite::{Connection, params};
 use serde_json::json;

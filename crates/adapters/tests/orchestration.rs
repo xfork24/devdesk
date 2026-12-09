@@ -2450,7 +2450,8 @@ fn committed_native_action_recovers_its_receipt_after_host_interruption_and_take
         inner: Arc<dyn EngineeringStore>,
         armed: std::sync::atomic::AtomicBool,
     }
-    impl EngineeringStore for InterruptedAction {
+    delegate_aux_store_ports!(InterruptedAction);
+    impl ResourceCommitStore for InterruptedAction {
         fn root(&self) -> String {
             self.inner.root()
         }
@@ -2460,7 +2461,7 @@ fn committed_native_action_recovers_its_receipt_after_host_interruption_and_take
         fn replay(&self, id: &str, fp: &str) -> Result<Option<Value>> {
             self.inner.replay(id, fp)
         }
-        delegated_native_store!();
+        delegated_resource_commit_store!();
         fn submit_changes(
             &self,
             prepared: &devdesk_core::concurrency::PreparedChangeSet,
@@ -3478,7 +3479,7 @@ fn delegated_progress_racing_with_rule_facts_is_retryable_and_completes_once() {
         key: ResourceKey,
         reads: AtomicUsize,
     }
-    impl EngineeringStore for ProgressRace {
+    impl ResourceCommitStore for ProgressRace {
         fn root(&self) -> String {
             self.inner.root()
         }
@@ -3487,25 +3488,6 @@ fn delegated_progress_racing_with_rule_facts_is_retryable_and_completes_once() {
         }
         fn snapshot(&self) -> Result<EngineeringState> {
             panic!("a scheduling stage must use bounded resource reads")
-        }
-        fn configuration_snapshot(&self) -> Result<Arc<ConfigurationCatalogSnapshot>> {
-            self.inner.configuration_snapshot()
-        }
-        fn runtime_record_page_at(
-            &self,
-            kind: &str,
-            status: &str,
-            after: Option<&str>,
-            clock: &ExecutionClockAnchor,
-        ) -> Result<devdesk_core::tool_calls::ToolCallPage> {
-            self.inner
-                .runtime_record_page_at(kind, status, after, clock)
-        }
-        fn restore_runtime_record(&self, value: &Value) -> Result<Value> {
-            self.inner.restore_runtime_record(value)
-        }
-        fn encode_runtime_value(&self, value: &Value) -> Result<Value> {
-            self.inner.encode_runtime_value(value)
         }
         fn read_resources(&self, keys: &[ResourceKey]) -> Result<Vec<ResourceSnapshot>> {
             if keys == std::slice::from_ref(&self.key)
@@ -3517,6 +3499,32 @@ fn delegated_progress_racing_with_rule_facts_is_retryable_and_completes_once() {
             self.inner.read_resources(keys)
         }
     }
+    impl CatalogStore for ProgressRace {
+        fn configuration_snapshot(&self) -> Result<Arc<ConfigurationCatalogSnapshot>> {
+            self.inner.configuration_snapshot()
+        }
+        fn restore_runtime_record(&self, value: &Value) -> Result<Value> {
+            self.inner.restore_runtime_record(value)
+        }
+        fn encode_runtime_value(&self, value: &Value) -> Result<Value> {
+            self.inner.encode_runtime_value(value)
+        }
+    }
+    impl EntityStore for ProgressRace {}
+    impl WorkflowReadStore for ProgressRace {}
+    impl RuntimeQueueStore for ProgressRace {
+        fn runtime_record_page_at(
+            &self,
+            kind: &str,
+            status: &str,
+            after: Option<&str>,
+            clock: &ExecutionClockAnchor,
+        ) -> Result<devdesk_core::tool_calls::ToolCallPage> {
+            self.inner
+                .runtime_record_page_at(kind, status, after, clock)
+        }
+    }
+    impl ExtensionStateStore for ProgressRace {}
 
     let directory = tempfile::tempdir().unwrap();
     let mut e = engine(directory.path());
@@ -5342,14 +5350,15 @@ fn handback_to_rust_recovers_from_concurrent_manager_progress() {
         manager: String,
         attempts: AtomicUsize,
     }
-    impl EngineeringStore for ManagerProgress {
+    delegate_aux_store_ports!(ManagerProgress);
+    impl ResourceCommitStore for ManagerProgress {
         fn root(&self) -> String {
             self.inner.root()
         }
         fn snapshot(&self) -> Result<EngineeringState> {
             self.inner.snapshot()
         }
-        delegated_native_store!();
+        delegated_resource_commit_store!();
         fn submit_changes(&self, changes: &PreparedChangeSet) -> Result<CommitOutcome> {
             if self.attempts.fetch_add(1, Ordering::SeqCst) == 0 {
                 let resource = ResourceKey::new("governance", &self.manager);
@@ -7055,7 +7064,8 @@ fn wait_registration_rechecks_concurrent_events_without_replaying_business_actio
         attempts: AtomicUsize,
         revoke: bool,
     }
-    impl EngineeringStore for WaitRace {
+    delegate_aux_store_ports!(WaitRace);
+    impl ResourceCommitStore for WaitRace {
         fn root(&self) -> String {
             self.inner.root()
         }
@@ -7065,7 +7075,7 @@ fn wait_registration_rechecks_concurrent_events_without_replaying_business_actio
         fn replay(&self, id: &str, fp: &str) -> Result<Option<Value>> {
             self.inner.replay(id, fp)
         }
-        delegated_native_store!();
+        delegated_resource_commit_store!();
         fn submit_changes(&self, prepared: &PreparedChangeSet) -> Result<CommitOutcome> {
             if prepared.command_id.ends_with(":action")
                 && matches!(

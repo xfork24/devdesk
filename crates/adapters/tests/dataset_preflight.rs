@@ -1,5 +1,5 @@
 use devdesk_adapters::{GlobalStore, SqliteStore};
-use devdesk_core::{EngineeringStore, id};
+use devdesk_core::{ResourceCommitStore, id};
 use std::path::Path;
 
 fn reserve(root: &Path, project: &str, published: bool) {
@@ -206,24 +206,4 @@ fn pre_integration_global_resource_layout_is_rejected_without_writes() {
     conn.execute_batch("PRAGMA user_version=23;").unwrap();
     drop(conn);
     reject_unchanged(root.path(), "数据集协议不兼容");
-}
-
-#[test]
-fn a_project_database_of_version_63_or_older_is_rejected_and_v64_reports_unchanged() {
-    let root = tempfile::tempdir().unwrap();
-    GlobalStore::open(root.path()).unwrap();
-    let project = id();
-    let store = SqliteStore::open_project(root.path(), &project).unwrap();
-    let path = Path::new(&store.root()).join("engineering.sqlite3");
-    drop(store);
-    reserve(root.path(), &project, true);
-    let current = devdesk_adapters::project_migration::migrate(root.path(), &project).unwrap();
-    assert_eq!(current["version"], 64, "{current}");
-    assert_eq!(current["changed"], false, "{current}");
-    {
-        let conn = rusqlite::Connection::open(&path).unwrap();
-        conn.execute_batch("PRAGMA user_version=63;").unwrap();
-    }
-    let rejected = devdesk_adapters::project_migration::migrate(root.path(), &project).unwrap_err();
-    assert!(rejected.message.contains("版本 v63"), "{rejected}");
 }

@@ -410,6 +410,12 @@ impl DockerSandbox {
             .iter()
             .any(|option| option.starts_with("name=apparmor"))
         {
+            #[cfg(target_os = "linux")]
+            return Err(err(
+                "permission_unsupported",
+                "Linux 嵌套沙箱要求宿主 Docker 启用 AppArmor 策略隔离，不能无 AppArmor 降级运行",
+            ));
+            #[cfg(not(target_os = "linux"))]
             return Ok(None);
         }
         // Only the coordinator's fixed, administrator-installed policy is accepted.
@@ -799,19 +805,10 @@ impl DockerSandbox {
         if let Some(digest) = &apparmor {
             identity["apparmor_policy"] = json!({"name":"devdesk-harness-v1","sha256":digest});
         }
-        let legacy_digest = format!(
-            "{:x}",
-            Sha256::digest(serde_json::to_vec(&identity).map_err(storage)?)
-        );
         let environment = runtime_environment();
         identity["runtime_environment"] = json!(environment);
         let runtime_cache = self.runtime_cache_directory(&spec.project_id);
         identity["minimum_runtime_free_bytes"] = json!(self.minimum_runtime_free_bytes);
-        identity["runtime_cache"] = json!(self.root.join("runtime-cache").join(&spec.project_id));
-        let project_cache_digest = format!(
-            "{:x}",
-            Sha256::digest(serde_json::to_vec(&identity).map_err(storage)?)
-        );
         identity["runtime_cache"] = json!(runtime_cache);
         let digest = format!(
             "{:x}",
@@ -819,9 +816,7 @@ impl DockerSandbox {
         );
         if let Some((receipt, _)) = self.inspect_owned(&name)? {
             require(
-                receipt.specification_digest == digest
-                    || receipt.specification_digest == project_cache_digest
-                    || receipt.specification_digest == legacy_digest,
+                receipt.specification_digest == digest,
                 "操作 ID 被不同容器规格复用",
             )?;
             return Ok(receipt);

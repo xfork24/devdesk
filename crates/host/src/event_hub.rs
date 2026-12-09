@@ -435,7 +435,7 @@ pub(super) fn events(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use devdesk_core::concurrency::*;
+    use devdesk_core::{ResourceCommitStore, concurrency::*};
     use std::time::Duration;
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

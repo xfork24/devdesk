@@ -1,5 +1,5 @@
 use devdesk_adapters::GlobalStore;
-use devdesk_core::{Command, EngineeringStore, InvocationContext};
+use devdesk_core::{Command, InvocationContext, ResourceCommitStore};
 use devdesk_domain::*;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};

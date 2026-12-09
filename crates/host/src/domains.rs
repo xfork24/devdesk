@@ -3,7 +3,7 @@ use super::*;
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use devdesk_adapters::domain_packages::{DomainPackages, MAX_ARCHIVE, is_digest};
 use devdesk_core::{
-    Command, EngineeringStore, InvocationContext, concurrency::*, ports::DomainReader,
+    Command, InvocationContext, ResourceCommitStore, concurrency::*, ports::DomainReader,
 };
 
 pub(super) struct ProjectReader {
@@ -864,7 +864,7 @@ pub(super) async fn asset(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use devdesk_core::id;
+    use devdesk_core::{CatalogStore, id};
     use devdesk_domain::{
         RepositoryAction, RepositoryOperation, RepositoryOperationStatus, WorkspaceSlotKind,
         configuration_hash,

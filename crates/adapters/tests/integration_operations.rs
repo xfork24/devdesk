@@ -3,7 +3,8 @@
 mod runtime;
 use devdesk_adapters::{FileArtifacts, SqliteStore, performance};
 use devdesk_core::{
-    Command, Engine, EngineeringStore, InvocationContext, concurrency::*, integration_operations::*,
+    Command, Engine, InvocationContext, ResourceCommitStore, concurrency::*,
+    integration_operations::*,
 };
 use devdesk_domain::*;
 use serde_json::{Value, json};

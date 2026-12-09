@@ -1313,16 +1313,8 @@ fn permission_switch_survives_process_exit_at_durable_boundaries() {
         inner: Arc<SqliteStore>,
         boundary: String,
     }
-    impl EngineeringStore for CrashStore {
-        fn tool_call_page(
-            &self,
-            after: Option<&str>,
-        ) -> Result<devdesk_core::tool_calls::ToolCallPage> {
-            self.inner.tool_call_page(after)
-        }
-        fn tool_call_facts(&self, id: &str) -> Result<devdesk_core::tool_calls::ToolCallFacts> {
-            self.inner.tool_call_facts(id)
-        }
+    delegate_aux_store_ports!(CrashStore);
+    impl ResourceCommitStore for CrashStore {
         fn snapshot(&self) -> Result<EngineeringState> {
             self.inner.snapshot()
         }
@@ -1332,7 +1324,7 @@ fn permission_switch_survives_process_exit_at_durable_boundaries() {
         fn replay(&self, id: &str, fingerprint: &str) -> Result<Option<Value>> {
             self.inner.replay(id, fingerprint)
         }
-        delegated_native_store!();
+        delegated_resource_commit_store!();
         fn seed_fixture_state(
             &self,
             key: Option<(&str, &str)>,

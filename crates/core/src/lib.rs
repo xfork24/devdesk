@@ -3,130 +3,208 @@
 pub use agent_context::context_tool_definition;
 mod invocation;
 pub use invocation::InvocationContext;
+#[path = "configuration/catalog_sync.rs"]
 mod catalog_sync;
 pub mod concurrency;
+#[path = "configuration/configuration_catalog.rs"]
 mod configuration_catalog;
+#[path = "configuration/configuration_publication.rs"]
 mod configuration_publication;
 pub use configuration_publication::{
     ConfigurationPublication, configuration_transfer_witness, prepare_configuration_publication,
     validate_domain_configuration,
 };
+#[path = "configuration/credential_updates.rs"]
 pub mod credential_updates;
+#[path = "extension_spi/domain_protocol.rs"]
 pub mod domain_protocol;
+#[path = "entity/experience_directory.rs"]
 pub mod experience_directory;
+#[path = "extension_spi/extensions.rs"]
 pub mod extensions;
+#[path = "integration/integration_operations.rs"]
 pub mod integration_operations;
+#[path = "entity/project_creation.rs"]
 pub mod project_creation;
+#[path = "entity/project_reservation.rs"]
 pub mod project_reservation;
-pub mod project_updates;
+#[path = "session/provider_tools.rs"]
 mod provider_tools;
 pub use provider_tools::{ConversationRuntimeFacts, ProviderTurn};
+#[path = "session/conversation_captures.rs"]
 mod conversation_captures;
+#[path = "session/conversation_controls.rs"]
 mod conversation_controls;
+#[path = "session/conversation_observations.rs"]
 mod conversation_observations;
+#[path = "session/conversation_start.rs"]
 mod conversation_start;
+#[path = "session/conversation_submission.rs"]
 mod conversation_submission;
+#[path = "session/conversation_workers.rs"]
 mod conversation_workers;
 mod in_flight;
+#[path = "session/interaction_delivery.rs"]
 mod interaction_delivery;
+#[path = "workflow/manager_publication.rs"]
 mod manager_publication;
+#[path = "entity/material_commands.rs"]
 mod material_commands;
+#[path = "session/native_context_calls.rs"]
 mod native_context_calls;
+#[path = "entity/proposal_commands.rs"]
 mod proposal_commands;
+#[path = "platform/repository_runtime.rs"]
 mod repository_runtime;
 mod runtime_callbacks;
+#[path = "entity/sealed_commands.rs"]
 mod sealed_commands;
+#[path = "session/session_commands.rs"]
 mod session_commands;
+#[path = "entity/work_owners.rs"]
 mod work_owners;
+#[path = "entity/workspace_commands.rs"]
 mod workspace_commands;
+#[path = "platform/workspace_continuation.rs"]
 mod workspace_continuation;
 pub use conversation_captures::ConversationCaptureFacts;
 pub use conversation_start::{ConversationAuthority, ConversationStartSource};
 pub use native_context_calls::ContextCallFacts;
 pub mod read_models;
-pub mod repository_dispatch;
-pub mod repository_projection;
-pub mod repository_updates;
 pub mod rpc_contracts;
+#[path = "configuration/runtime_registry.rs"]
 pub mod runtime_registry;
+#[path = "configuration/settings.rs"]
 pub mod settings;
+#[path = "integration/tool_calls.rs"]
 pub mod tool_calls;
+#[path = "integration/tool_creation.rs"]
 mod tool_creation;
 pub use configuration_catalog::*;
 pub use tool_creation::PreparedConfiguredTool;
+#[path = "configuration/configuration_queries.rs"]
 mod configuration_queries;
 pub use configuration_queries::{
     configuration_index, configuration_records, configuration_reference_usages,
     configuration_selection_record, configuration_summary, project_configuration_context,
     summarize_configuration_result,
 };
+#[path = "configuration/default_permissions.rs"]
 mod default_permissions;
 mod resource_receipts;
+#[path = "session/session_assembly.rs"]
 mod session_assembly;
 pub use default_permissions::template_permission_defaults;
+#[path = "configuration/builtin_defaults.rs"]
 mod builtin_defaults;
+#[path = "configuration/configuration.rs"]
 mod configuration;
+#[path = "configuration/configuration_changes.rs"]
 mod configuration_changes;
+#[path = "configuration/configuration_transfers.rs"]
 mod configuration_transfers;
 pub use configuration_changes::{
     ConfigurationChangeSet, ConfigurationDiagnostic, ConfigurationOperation,
     check_configuration_retirements, configuration_fingerprint, configuration_identity_usage,
     configuration_usage,
 };
+#[path = "session/agent_output.rs"]
 mod agent_output;
+#[path = "platform/candidate_test_evidence.rs"]
 mod candidate_test_evidence;
+#[path = "workflow/configured_runtime.rs"]
 mod configured_runtime;
+#[path = "workflow/configured_workflows.rs"]
 mod configured_workflows;
 #[cfg(test)]
+#[path = "workflow/controller_event_tests.rs"]
 mod controller_event_tests;
+#[path = "workflow/controller_events.rs"]
 mod controller_events;
+#[path = "workflow/controller_interaction_reads.rs"]
 mod controller_interaction_reads;
+#[path = "workflow/controller_interactions.rs"]
 mod controller_interactions;
+#[path = "workflow/controllers.rs"]
 mod controllers;
 pub use controller_events::append_workflow_events;
+#[path = "workflow/manager_workspace.rs"]
 mod manager_workspace;
 pub use manager_workspace::{render_project_artifact, render_project_record};
+#[path = "configuration/spec_lint.rs"]
 mod spec_lint;
 pub use manager_workspace::{MANAGER_TOOLS, ManagerServices, read_project_knowledge};
+#[path = "workflow/controller_calls.rs"]
 mod controller_calls;
+#[path = "workflow/controller_lifecycle.rs"]
 mod controller_lifecycle;
+#[path = "workflow/controller_runtime.rs"]
 mod controller_runtime;
+#[path = "platform/delivery_recovery.rs"]
 mod delivery_recovery;
 #[cfg(test)]
+#[path = "entity/human_governance.rs"]
 mod human_governance;
+#[path = "workflow/orchestration.rs"]
 mod orchestration;
+#[path = "platform/platform_cleanup.rs"]
 mod platform_cleanup;
+#[path = "platform/platform_delivery.rs"]
 mod platform_delivery;
+#[path = "platform/platform_facts.rs"]
 mod platform_facts;
+#[path = "platform/platform_observations.rs"]
 mod platform_observations;
+#[path = "platform/platform_preparation.rs"]
 mod platform_preparation;
+#[path = "platform/platform_publish.rs"]
 mod platform_publish;
+#[path = "platform/platform_reads.rs"]
 mod platform_reads;
+#[path = "platform/platform_reconciliation.rs"]
 mod platform_reconciliation;
+#[path = "platform/platform_replies.rs"]
 mod platform_replies;
+#[path = "platform/platform_runtime.rs"]
 mod platform_runtime;
+#[path = "platform/platform_tools.rs"]
 mod platform_tools;
+#[path = "configuration/project_standards.rs"]
 mod project_standards;
+#[path = "platform/publication_retry.rs"]
 mod publication_retry;
+#[path = "configuration/standards.rs"]
 mod standards;
-mod workflow_driver;
+#[path = "workflow/workflow_driving.rs"]
 mod workflow_driving;
-mod workflow_eligibility;
-mod workflow_failure;
-mod workflow_segment_actions;
+#[path = "workflow/workflow_segments.rs"]
 mod workflow_segments;
 pub use controllers::CONTROL_TOOLS;
 pub use standards::{compare_work_standards, work_standard_choices, work_standard_selection};
-pub use workflow_eligibility::{WorkflowActionEligibility, WorkflowStepActions};
+pub use workflow_readiness::{WorkflowActionEligibility, WorkflowStepActions};
+#[path = "workflow/workflow_change_commit.rs"]
 mod workflow_change_commit;
+#[path = "workflow/workflow_change_preview.rs"]
 mod workflow_change_preview;
+#[path = "workflow/workflow_review.rs"]
 mod workflow_review;
+#[path = "workflow/workflow_rework.rs"]
 mod workflow_rework;
 pub use configured_runtime::task_input as render_source_task;
 pub use configured_runtime::{
     ConfiguredAgentRequest, ConfiguredToolRequest, ConfiguredWorkflowInstance,
 };
 pub use configured_workflows::{ConfiguredWorkflowPlan, compile_workflow_sources};
+#[path = "extension_spi/extension_spi.rs"]
+pub mod extension_spi;
+pub use extension_spi::{
+    ExtensionContext, ExtensionReconcileOutcome, ExtensionToolPlan, ExtensionToolResult,
+    HookDispatcher, PlatformExtension, WorkspaceLeaseProvider, dispatch_extension_rpc,
+    extension_for_group, extension_for_handler, register_platform_extension,
+    register_workspace_lease_provider, registered_platform_extensions, tick_registered_extensions,
+    workspace_lease_provider, workspace_lease_providers,
+};
+#[path = "extension_spi/handler_registry.rs"]
 pub mod handler_registry;
 pub use handler_registry::{
     CoreInputProvider, ExtensionDescriptor, PlatformRegistry, ReconciliationKind,
@@ -139,16 +217,21 @@ pub use platform_facts::EvidenceFact;
 pub use platform_preparation::PreparedConfiguredPlatform;
 pub use platform_tools::{PlatformToolRequest, platform_handlers};
 mod command_catalog;
+#[path = "configuration/frozen_views.rs"]
 pub mod frozen_views;
+#[path = "configuration/template_reset_jobs.rs"]
 pub mod template_reset_jobs;
+#[path = "configuration/templates.rs"]
 mod templates;
 pub use command_catalog::*;
 pub use templates::{ConfigurationBundle, install_configuration_bundle};
+#[path = "entity/domain_entities.rs"]
 mod domain_entities;
 pub use domain_entities::{
     DomainOutputBinding, DomainRelation, DomainWorkflowBinding, EntityFilter, EntityQuery,
     EntitySearch, EntitySelection, handler_entities,
 };
+#[path = "extension_spi/driver_capabilities.rs"]
 mod driver_capabilities;
 pub use driver_capabilities::{
     DriverCapabilities, driver_capabilities, driver_supports, install_driver_capabilities,
@@ -167,58 +250,91 @@ pub use templates::{
     template_catalog_pristine, template_factory_counts, template_hard_reset_generation,
     update_factory_catalog,
 };
+#[path = "session/conversation_runtime.rs"]
 mod conversation_runtime;
+#[path = "session/conversations.rs"]
 mod conversations;
+#[path = "integration/integrations.rs"]
 mod integrations;
 pub use integrations::{
     freeze_discussion_integrations, freeze_integrations, integration_deletion_targets,
 };
+#[path = "session/agent_context.rs"]
 mod agent_context;
 pub use orchestration::read_workflow_outputs;
+#[path = "entity/governance.rs"]
 mod governance;
+#[path = "session/live_runs.rs"]
 mod live_runs;
+#[path = "configuration/permission_resources.rs"]
 mod permission_resources;
 pub use permission_resources::{
     apply_permission_bindings, insert_permission_profiles, permission_profile_export,
 };
+#[path = "configuration/permission_switch.rs"]
 mod permission_switch;
 pub use permission_switch::permission_switch_id;
 mod bootstrap_recovery;
+#[path = "workflow/controller_definitions.rs"]
 mod controller_definitions;
+#[path = "session/conversation_admission.rs"]
 mod conversation_admission;
+#[path = "session/formal_inputs.rs"]
 mod formal_inputs;
+#[path = "session/formal_sessions.rs"]
 mod formal_sessions;
 pub mod ports;
+#[path = "session/worker_reconciliation.rs"]
 mod worker_reconciliation;
+#[path = "workflow/workflow_authorization.rs"]
 mod workflow_authorization;
+#[path = "workflow/workflow_budget.rs"]
 mod workflow_budget;
+#[path = "workflow/workflow_children.rs"]
 mod workflow_children;
+#[path = "workflow/workflow_commits.rs"]
 mod workflow_commits;
+#[path = "workflow/workflow_control_reads.rs"]
 mod workflow_control_reads;
+#[path = "workflow/workflow_controls.rs"]
 mod workflow_controls;
+#[path = "workflow/workflow_detail.rs"]
 mod workflow_detail;
+#[path = "workflow/workflow_dispatch.rs"]
 mod workflow_dispatch;
+#[path = "workflow/workflow_evaluation.rs"]
 mod workflow_evaluation;
+#[path = "workflow/workflow_execution_controls.rs"]
 mod workflow_execution_controls;
+#[path = "workflow/workflow_facts.rs"]
 mod workflow_facts;
+#[path = "workflow/workflow_material_inputs.rs"]
 mod workflow_material_inputs;
-mod workflow_materials;
+#[path = "workflow/workflow_observation_facts.rs"]
 mod workflow_observation_facts;
+#[path = "workflow/workflow_outputs.rs"]
 mod workflow_outputs;
+#[path = "workflow/workflow_readiness.rs"]
 mod workflow_readiness;
-mod workflow_reading;
+#[path = "workflow/workflow_reconciliation.rs"]
 mod workflow_reconciliation;
+#[path = "workflow/workflow_recovery.rs"]
 mod workflow_recovery;
+#[path = "workflow/workflow_repair_attempts.rs"]
 mod workflow_repair_attempts;
+#[path = "workflow/workflow_resources.rs"]
 mod workflow_resources;
+#[path = "workflow/workflow_retries.rs"]
 mod workflow_retries;
+#[path = "workflow/workflow_retry_drafts.rs"]
 mod workflow_retry_drafts;
-mod workflow_rule_hints;
+#[path = "workflow/workflow_rules.rs"]
 mod workflow_rules;
+#[path = "workflow/workflow_runtime.rs"]
 mod workflow_runtime;
+#[path = "workflow/workflow_start.rs"]
 mod workflow_start;
 pub use workflow_runtime::{PreparedWorkflowIntent, WorkflowIntentFacts, WorkflowIntentPage};
-mod workflow_runtime_facts;
 // Shared domain types and execution ports.
 use devdesk_domain::*;
 pub use ports::{Git as GitPort, Harness as HarnessPort, TestRequest, Tests as TestRunnerPort};
@@ -226,7 +342,10 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::sync::Arc;
 
-pub use ports::{ArtifactStore, EngineeringStore};
+pub use ports::{
+    ArtifactStore, CatalogStore, EngineeringStore, EntityStore, ExtensionRecord,
+    ExtensionStateStore, ProjectStore, ResourceCommitStore, RuntimeQueueStore, WorkflowReadStore,
+};
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Command {
     pub command_id: String,
@@ -530,6 +649,29 @@ impl Engine {
         }
         Err(err("method_not_found", format!("未知配置命令 {method}")))
     }
+    pub fn extension_context<'a>(&'a self, project_id: Option<&'a str>) -> ExtensionContext<'a> {
+        ExtensionContext {
+            store: self.store.as_ref(),
+            artifacts: self.artifacts.as_ref(),
+            domain_reader: self.domain_reader.as_deref(),
+            project_id,
+        }
+    }
+
+    /// Runs one scheduling tick across all registered L1 platform extensions.
+    pub fn tick_extensions(&self) -> Result<bool> {
+        let project = self.store.project_id();
+        let ctx = self.extension_context(project.as_deref());
+        tick_registered_extensions(&ctx)
+    }
+
+    /// Dispatches an RPC method to registered L1 platform extensions.
+    pub fn dispatch_extension_rpc(&self, method: &str, params: Value) -> Result<Option<Value>> {
+        let project = self.store.project_id();
+        let ctx = self.extension_context(project.as_deref());
+        dispatch_extension_rpc(&ctx, method, params)
+    }
+
     pub fn run_scheduling_stage(
         &self,
         stage: SchedulingStage,
@@ -571,23 +713,11 @@ impl Engine {
         project_allowance: usize,
         should_stop: &dyn Fn() -> bool,
     ) -> Result<()> {
-        let stages: &[&dyn Fn() -> Result<()>] = &[
-            &|| self.drive_controllers(),
-            &|| self.drive_tool_calls(),
-            &|| self.drive_platform_tools(),
-            &|| self.tick_repositories(),
-            &|| self.tick_conversations(project_allowance),
-            &|| self.evaluate_configured_workflows(),
-            &|| self.drive_workflow_changes(),
-            &|| self.drive_workflow_segments(),
-            &|| self.drive_rust_workflows(),
-            &|| self.drive_controllers(),
-        ];
-        for stage in stages {
+        for &stage in SchedulingStage::ALL {
             if should_stop() {
                 break;
             }
-            stage()?;
+            self.run_scheduling_stage(stage, project_allowance, should_stop)?;
         }
         Ok(())
     }

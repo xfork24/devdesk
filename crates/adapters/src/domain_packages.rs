@@ -66,7 +66,7 @@ struct Handler {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     core: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    git_snapshot: Option<Value>,
+    core_selection: Option<Value>,
     /// The entities a handler with the `domain.entities` input reads.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     entities: Option<devdesk_core::EntitySelection>,
@@ -465,7 +465,7 @@ impl Package {
             for handler in runtime.handlers.values() {
                 match (
                     handler.core.as_deref(),
-                    &handler.git_snapshot,
+                    &handler.core_selection,
                     &handler.entities,
                 ) {
                     (Some("domain.entities"), None, Some(selection)) => {
@@ -1002,7 +1002,9 @@ impl DomainPackages {
         reject_symlink(&path)?;
         let db = Connection::open(path).map_err(storage)?;
         db.execute_batch(
-            "PRAGMA foreign_keys=ON;
+            "PRAGMA journal_mode=WAL;
+             PRAGMA synchronous=NORMAL;
+             PRAGMA foreign_keys=ON;
              CREATE TABLE IF NOT EXISTS domain_packages(
                 digest TEXT PRIMARY KEY, id TEXT NOT NULL, version TEXT NOT NULL,
                 zip BLOB NOT NULL, UNIQUE(id, version));
@@ -1389,7 +1391,7 @@ impl DomainPackages {
                 let selection = if devdesk_core::core_input_requires_selection(input_name) {
                     Some(
                         handler
-                            .git_snapshot
+                            .core_selection
                             .as_ref()
                             .ok_or_else(|| invalid("扩展输入选择声明缺失"))?,
                     )
@@ -2192,7 +2194,7 @@ mod tests {
         });
         if let Some(core) = core {
             handler["core"] = json!(core);
-            handler["git_snapshot"] = json!({"files": [], "searches": {}});
+            handler["core_selection"] = json!({"files": [], "searches": {}});
         }
         handler
     }

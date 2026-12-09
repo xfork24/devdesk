@@ -1,5 +1,5 @@
 use devdesk_adapters::{GlobalStore, SqliteStore, performance};
-use devdesk_core::{EngineeringStore, concurrency::*};
+use devdesk_core::{CatalogStore, ResourceCommitStore, concurrency::*};
 use serde_json::{Value, json};
 use std::sync::Arc;
 fn change(id: &str, kind: &str, key: &str, value: Value) -> PreparedChangeSet {

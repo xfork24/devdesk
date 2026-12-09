@@ -681,21 +681,6 @@ pub trait PullRequests: Send + Sync {
     }
 }
 
-/// Workflow-specific scheduling hints; they never authorize dispatch or acceptance.
-#[derive(Clone, Copy)]
-pub enum WorkflowRuntimeWork {
-    Conversations,
-    QueuedConversations,
-    Controllers,
-    ControllerCalls,
-    PlatformTools,
-    AgentReplies,
-    WorkflowIntents,
-    Changes,
-    Segments,
-    RustDrivers,
-}
-
 #[derive(Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ArchivedWorkCache {
@@ -704,23 +689,18 @@ pub enum ArchivedWorkCache {
     Ready,
 }
 
-pub trait EngineeringStore: Send + Sync {
-    fn purge_domain_work(
-        &self,
-        _request: &Value,
-        _repository_cleanup: &dyn Fn(&Value) -> Result<()>,
-    ) -> Result<Value> {
-        Err(err("unsupported", "存储不支持永久删除领域工作"))
-    }
-    fn finish_domain_work_purges(
-        &self,
-        _repository_cleanup: &dyn Fn(&Value) -> Result<()>,
-    ) -> Result<()> {
-        Ok(())
-    }
-    fn workspace_reading(&self, _params: &Value) -> Result<Value> {
-        Err(err("unsupported", "存储未实现有界工作台读取"))
-    }
+/// One OCC-versioned record persisted inside an extension's isolated namespace.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ExtensionRecord {
+    pub extension_id: String,
+    pub key: String,
+    pub value: Value,
+    pub revision: u64,
+    pub updated_at: i64,
+}
+
+/// Core OCC resource commits, idempotent replay, event tail, and identity port.
+pub trait ResourceCommitStore: Send + Sync {
     fn namespace(&self) -> crate::concurrency::StoreNamespace {
         crate::concurrency::StoreNamespace::Engineering {
             project_id: self.project_id(),
@@ -741,6 +721,230 @@ pub trait EngineeringStore: Send + Sync {
     ) -> Result<Option<crate::concurrency::CommitReceipt>> {
         Err(err("unsupported", "存储未实现有限提交回执查询"))
     }
+    /// Core-prepared changes and every business read dependency commit atomically.
+    fn commit_changes(
+        &self,
+        changes: &crate::concurrency::PreparedChangeSet,
+    ) -> Result<crate::concurrency::CommitReceipt> {
+        self.submit_changes(changes).map(|outcome| outcome.receipt)
+    }
+    /// Distinguish this call's new commit from a durable replay. Only the new
+    /// claim may authorize an external attempt; replay requires observation.
+    fn submit_changes(
+        &self,
+        _changes: &crate::concurrency::PreparedChangeSet,
+    ) -> Result<crate::concurrency::CommitOutcome> {
+        Err(err("unsupported", "存储未实现资源版本提交"))
+    }
+    /// Lookup through the same idempotency contract without creating a missing operation.
+    fn replay(&self, id: &str, fingerprint: &str) -> Result<Option<Value>> {
+        self.replay_commit(id, fingerprint)
+            .map(|r| r.map(|r| r.result))
+    }
+    fn observe_query(&self, _stage: &'static str) -> Box<dyn QueryObservation> {
+        Box::new(())
+    }
+    /// Reuse bounded resource reads only during one synchronous advisory query.
+    /// A command must acquire its own authoritative facts after this scope ends.
+    fn advisory_read_scope(&self) -> Box<dyn QueryObservation> {
+        Box::new(())
+    }
+    /// Correlate native scheduling/processing stages without exposing tool arguments.
+    fn observe_native_call(
+        &self,
+        _call_id: &str,
+        stage: &'static str,
+    ) -> Box<dyn QueryObservation> {
+        self.observe_query(stage)
+    }
+    fn snapshot(&self) -> Result<EngineeringState>;
+    fn event_cursor(&self) -> Result<u64> {
+        Ok(self.snapshot()?.events.last().map_or(0, |event| event.id))
+    }
+    fn event_hints_after(
+        &self,
+        cursor: u64,
+        limit: usize,
+    ) -> Result<Vec<crate::read_models::TailEvent>> {
+        Ok(self
+            .events_after(cursor, limit)?
+            .into_iter()
+            .map(|event| crate::read_models::TailEvent {
+                event,
+                omitted: false,
+            })
+            .collect())
+    }
+    fn events_after(&self, cursor: u64, limit: usize) -> Result<Vec<devdesk_domain::Event>> {
+        Ok(self
+            .snapshot()?
+            .events
+            .into_iter()
+            .filter(|event| event.id > cursor)
+            .take(limit.clamp(1, 100))
+            .collect())
+    }
+    /// Weak listeners are invoked after commit and after releasing the store's locks.
+    fn subscribe_changes(&self, _listener: std::sync::Weak<dyn Fn() + Send + Sync>) {}
+    /// Offline test fixtures only; production commands use prepared resources.
+    #[cfg(feature = "test-fixtures")]
+    fn seed_fixture_state(
+        &self,
+        _key: Option<(&str, &str)>,
+        _action: &mut dyn FnMut(&mut EngineeringState) -> Result<Value>,
+    ) -> Result<Value> {
+        Err(err("read_only", "此存储不支持离线测试夹具写入"))
+    }
+    fn root(&self) -> String;
+    fn project_id(&self) -> Option<String> {
+        None
+    }
+}
+
+/// Configuration catalog snapshots, source encoding/decoding, and standards views.
+pub trait CatalogStore: ResourceCommitStore {
+    /// Prepare the explicit factory reset, materializing execution evidence before
+    /// removing its configuration sources. Ordinary publications remain immutable.
+    fn prepare_configuration_reset(
+        &self,
+        _records: &[devdesk_domain::ConfigurationRecord],
+        _catalog_revision: u64,
+    ) -> Result<crate::configuration_publication::ConfigurationPublication> {
+        Err(err("unsupported", "存储未实现完全重置配置"))
+    }
+    /// Selected work adoption with optional history from the same read.
+    fn work_configuration_view(
+        &self,
+        owner: &str,
+        project: Option<&str>,
+        include_history: bool,
+    ) -> Result<Value> {
+        crate::standards::work_configuration_view(
+            &self.snapshot()?,
+            owner,
+            project,
+            include_history,
+        )
+    }
+    /// Standards comparison and usage only need catalog, owners and plan metadata.
+    fn standard_work_snapshot(&self, _usage_ref: Option<&str>) -> Result<EngineeringState> {
+        self.snapshot()
+    }
+    /// One runtime record against exact immutable sources, without runtime history.
+    fn encode_runtime_record(
+        &self,
+        _record: &devdesk_domain::ConfigurationRecord,
+    ) -> Result<Value> {
+        Err(err("unsupported", "存储未实现运行记录源编码"))
+    }
+    fn encode_configuration_record(
+        &self,
+        _catalog: &crate::ConfigurationCatalogSnapshot,
+        _record: &devdesk_domain::ConfigurationRecord,
+    ) -> Result<Value> {
+        Err(err("unsupported", "存储未实现候选目录记录编码"))
+    }
+    fn encode_configuration_value(
+        &self,
+        _catalog: &crate::ConfigurationCatalogSnapshot,
+        _value: &Value,
+    ) -> Result<Value> {
+        Err(err("unsupported", "存储未实现候选源值编码"))
+    }
+    fn restore_runtime_value(&self, _value: &Value) -> Result<Value> {
+        Err(err("unsupported", "存储未实现有限运行事实源恢复"))
+    }
+    fn encode_runtime_value(&self, _value: &Value) -> Result<Value> {
+        Err(err("unsupported", "存储未实现有限运行事实源编码"))
+    }
+    fn restore_runtime_record(&self, _value: &Value) -> Result<Value> {
+        Err(err("unsupported", "存储未实现运行记录源恢复"))
+    }
+    /// Trusted task admission supplies an already validated exact renderer
+    /// result. Persist its compact source descriptor and literal ledger body.
+    fn encode_execution_task(&self, _task: &ConfiguredAgentTask) -> Result<(Value, String)> {
+        Err(err("unsupported", "存储未实现显式任务源编码"))
+    }
+    /// An original coordinator command contains a validated renderer result,
+    /// before a Turn exists. Encode its source without inventing a Turn/task.
+    fn encode_workflow_input_intent(
+        &self,
+        _record: &devdesk_domain::ConfigurationRecord,
+    ) -> Result<Value> {
+        Err(err("unsupported", "存储未实现工作流输入意图源编码"))
+    }
+    /// Scalar invalidation clock; concrete stores must not restore catalog bodies here.
+    fn catalog_revision(&self) -> Result<u64> {
+        Ok(self.configuration_snapshot()?.revision)
+    }
+    /// Adapters override this with a configuration-only, immutable cached read model.
+    fn configuration_snapshot(&self) -> Result<Arc<crate::ConfigurationCatalogSnapshot>> {
+        let state = self.snapshot()?;
+        let ready = state
+            .repository_worktrees
+            .iter()
+            .any(|w| w.kind == devdesk_domain::WorkspaceSlotKind::Mainline);
+        Ok(Arc::new(crate::ConfigurationCatalogSnapshot::new(
+            crate::catalog_projection(&state),
+            0,
+            ready,
+        )?))
+    }
+}
+
+/// Domain entities, project metadata, experience directory, and work purge port.
+pub trait EntityStore: Send + Sync {
+    fn purge_domain_work(
+        &self,
+        _request: &Value,
+        _repository_cleanup: &dyn Fn(&Value) -> Result<()>,
+    ) -> Result<Value> {
+        Err(err("unsupported", "存储不支持永久删除领域工作"))
+    }
+    fn finish_domain_work_purges(
+        &self,
+        _repository_cleanup: &dyn Fn(&Value) -> Result<()>,
+    ) -> Result<()> {
+        Ok(())
+    }
+    fn workspace_reading(&self, _params: &Value) -> Result<Value> {
+        Err(err("unsupported", "存储未实现有界工作台读取"))
+    }
+    fn project_records(&self, _method: &str, _params: &Value) -> Result<Value> {
+        Err(err("unsupported", "存储未实现有限项目资料读取"))
+    }
+    /// Operational pages are filtered before decoding exact records, without
+    /// restoring an aggregate snapshot.
+    fn operational_read(&self, _method: &str, _params: &Value) -> Result<Value> {
+        Err(err("unsupported", "存储未实现运行记录分页"))
+    }
+    fn experience_headers(
+        &self,
+        _after: Option<&str>,
+    ) -> Result<crate::read_models::ExperienceHeaderPage> {
+        Err(err("unsupported", "存储未实现经验目录版本分页"))
+    }
+    fn experience_directory_source(
+        &self,
+        _id: &str,
+    ) -> Result<Option<crate::read_models::ExperienceDirectorySource>> {
+        Err(err("unsupported", "存储未实现有界经验目录来源"))
+    }
+    /// A page of the project's domain entities of certain types, in the order of their
+    /// storage keys and after the given key, each with the workflow state of its owner.
+    fn domain_entity_page(
+        &self,
+        _query: &crate::read_models::DomainEntityQuery,
+    ) -> Result<crate::read_models::DomainEntityPage> {
+        Err(err("unsupported", "存储未实现领域对象分页"))
+    }
+    fn project_metadata(&self) -> Result<devdesk_domain::Project> {
+        Err(err("unsupported", "存储未实现项目元数据读取"))
+    }
+}
+
+/// Bounded workflow, orchestration, conversation, and archive read-model port.
+pub trait WorkflowReadStore: Send + Sync {
     fn orchestration_summary(
         &self,
         _query: &crate::read_models::ControllerQuery,
@@ -779,24 +983,6 @@ pub trait EngineeringStore: Send + Sync {
     ) -> Result<crate::read_models::WorkflowManagementSummary> {
         Err(err("unsupported", "存储未实现流程管理摘要"))
     }
-    /// Selected work adoption with optional history from the same read.
-    fn work_configuration_view(
-        &self,
-        owner: &str,
-        project: Option<&str>,
-        include_history: bool,
-    ) -> Result<Value> {
-        crate::standards::work_configuration_view(
-            &self.snapshot()?,
-            owner,
-            project,
-            include_history,
-        )
-    }
-    /// Standards comparison and usage only need catalog, owners and plan metadata.
-    fn standard_work_snapshot(&self, _usage_ref: Option<&str>) -> Result<EngineeringState> {
-        self.snapshot()
-    }
     fn workflow_progress(
         &self,
         _id: &str,
@@ -813,14 +999,6 @@ pub trait EngineeringStore: Send + Sync {
     fn execution_task_detail(&self, _turn: &str) -> Result<Option<Value>> {
         Err(err("unsupported", "存储未实现精确冻结任务读取"))
     }
-    fn project_records(&self, _method: &str, _params: &Value) -> Result<Value> {
-        Err(err("unsupported", "存储未实现有限项目资料读取"))
-    }
-    /// Operational pages are filtered before decoding exact records, without
-    /// restoring an aggregate engineering snapshot.
-    fn operational_read(&self, _method: &str, _params: &Value) -> Result<Value> {
-        Err(err("unsupported", "存储未实现运行记录分页"))
-    }
     fn conversation_query(&self, _method: &str, _params: &Value) -> Result<Value> {
         Err(err("unsupported", "存储未实现有限会话读取"))
     }
@@ -831,96 +1009,22 @@ pub trait EngineeringStore: Send + Sync {
     ) -> Result<Value> {
         Err(err("unsupported", "存储未实现流程范围内的有界读取"))
     }
-    fn experience_headers(
-        &self,
-        _after: Option<&str>,
-    ) -> Result<crate::read_models::ExperienceHeaderPage> {
-        Err(err("unsupported", "存储未实现经验目录版本分页"))
-    }
-    fn experience_directory_source(
-        &self,
-        _id: &str,
-    ) -> Result<Option<crate::read_models::ExperienceDirectorySource>> {
-        Err(err("unsupported", "存储未实现有界经验目录来源"))
-    }
-    /// A page of the project's domain entities of certain types, in the order of their
-    /// storage keys and after the given key, each with the workflow state of its owner.
-    fn domain_entity_page(
-        &self,
-        _query: &crate::read_models::DomainEntityQuery,
-    ) -> Result<crate::read_models::DomainEntityPage> {
-        Err(err("unsupported", "存储未实现领域对象分页"))
-    }
-    fn repository_registration_facts(
-        &self,
-    ) -> Result<crate::repository_updates::RepositoryRegistrationFacts> {
-        Err(err("unsupported", "存储未实现仓库登记上下文"))
-    }
-    fn repository_refresh_facts(
-        &self,
-    ) -> Result<crate::repository_updates::RepositoryRefreshFacts> {
-        Err(err("unsupported", "存储未实现主干同步上下文"))
-    }
-    fn repository_connect_projection_facts(
-        &self,
-        _operation: &str,
-    ) -> Result<crate::repository_projection::RepositoryConnectProjectionFacts> {
-        Err(err("unsupported", "存储未实现仓库接纳上下文"))
-    }
-    fn project_metadata(&self) -> Result<devdesk_domain::Project> {
-        Err(err("unsupported", "存储未实现项目元数据读取"))
-    }
     fn execution_workspace(
         &self,
         _query: &crate::read_models::ExecutionWorkspaceQuery,
     ) -> Result<crate::read_models::ExecutionWorkspace> {
         Err(err("unsupported", "存储未实现执行工作台摘要"))
     }
-    /// Core-prepared changes and every business read dependency commit atomically.
-    fn commit_changes(
-        &self,
-        changes: &crate::concurrency::PreparedChangeSet,
-    ) -> Result<crate::concurrency::CommitReceipt> {
-        self.submit_changes(changes).map(|outcome| outcome.receipt)
+    fn maintain_terminal_history(&self) -> Result<()> {
+        Ok(())
     }
-    /// Distinguish this call's new commit from a durable replay. Only the new
-    /// claim may authorize an external attempt; replay requires observation.
-    fn submit_changes(
-        &self,
-        _changes: &crate::concurrency::PreparedChangeSet,
-    ) -> Result<crate::concurrency::CommitOutcome> {
-        Err(err("unsupported", "存储未实现资源版本提交"))
+    fn archived_work_cache(&self, _work_id: &str, _prepare: bool) -> Result<ArchivedWorkCache> {
+        Ok(ArchivedWorkCache::NotRequired)
     }
-    fn observe_query(&self, _stage: &'static str) -> Box<dyn QueryObservation> {
-        Box::new(())
-    }
-    /// Prepare the explicit factory reset, materializing execution evidence before
-    /// removing its configuration sources. Ordinary publications remain immutable.
-    fn prepare_configuration_reset(
-        &self,
-        _records: &[devdesk_domain::ConfigurationRecord],
-        _catalog_revision: u64,
-    ) -> Result<crate::configuration_publication::ConfigurationPublication> {
-        Err(err("unsupported", "存储未实现完全重置配置"))
-    }
-    /// Reuse bounded resource reads only during one synchronous advisory query.
-    /// A command must acquire its own authoritative facts after this scope ends.
-    fn advisory_read_scope(&self) -> Box<dyn QueryObservation> {
-        Box::new(())
-    }
-    /// Correlate native scheduling/processing stages without exposing tool arguments.
-    fn observe_native_call(
-        &self,
-        _call_id: &str,
-        stage: &'static str,
-    ) -> Box<dyn QueryObservation> {
-        self.observe_query(stage)
-    }
-    /// Lookup through the same idempotency contract without creating a missing operation.
-    fn replay(&self, id: &str, fingerprint: &str) -> Result<Option<Value>> {
-        self.replay_commit(id, fingerprint)
-            .map(|r| r.map(|r| r.result))
-    }
+}
+
+/// Bounded runtime scheduling hints, conversation/tool/intent queue pages, and runtime facts.
+pub trait RuntimeQueueStore: ResourceCommitStore {
     /// Conservative scheduling hint; providers without an indexed query remain always eligible.
     fn active_conversation_count(&self) -> Result<usize> {
         let state = self.snapshot()?;
@@ -957,63 +1061,10 @@ pub trait EngineeringStore: Send + Sync {
     fn has_pending_work(&self) -> Result<bool> {
         Ok(true)
     }
-    fn workflow_runtime_pending(&self, _kind: WorkflowRuntimeWork) -> Result<bool> {
-        Ok(true)
-    }
     /// Advisory lookup for one durable native call; authorization is checked by its executor.
     fn native_platform_tool_prepared(&self, _id: &str) -> Result<bool> {
         Ok(true)
     }
-    fn conversation_running_count(&self) -> Result<usize> {
-        let state = self.snapshot()?;
-        Ok(state
-            .turns
-            .iter()
-            .filter(|t| {
-                t.status != devdesk_domain::TurnStatus::Queued
-                    && t.status.active()
-                    && state
-                        .executions
-                        .iter()
-                        .any(|e| e.session_id == t.session_id && !e.writer_revoked)
-            })
-            .count())
-    }
-    fn snapshot(&self) -> Result<EngineeringState>;
-    fn maintain_terminal_history(&self) -> Result<()> {
-        Ok(())
-    }
-    fn archived_work_cache(&self, _work_id: &str, _prepare: bool) -> Result<ArchivedWorkCache> {
-        Ok(ArchivedWorkCache::NotRequired)
-    }
-    fn event_cursor(&self) -> Result<u64> {
-        Ok(self.snapshot()?.events.last().map_or(0, |event| event.id))
-    }
-    fn event_hints_after(
-        &self,
-        cursor: u64,
-        limit: usize,
-    ) -> Result<Vec<crate::read_models::TailEvent>> {
-        Ok(self
-            .events_after(cursor, limit)?
-            .into_iter()
-            .map(|event| crate::read_models::TailEvent {
-                event,
-                omitted: false,
-            })
-            .collect())
-    }
-    fn events_after(&self, cursor: u64, limit: usize) -> Result<Vec<devdesk_domain::Event>> {
-        Ok(self
-            .snapshot()?
-            .events
-            .into_iter()
-            .filter(|event| event.id > cursor)
-            .take(limit.clamp(1, 100))
-            .collect())
-    }
-    /// Weak listeners are invoked after commit and after releasing the store's locks.
-    fn subscribe_changes(&self, _listener: std::sync::Weak<dyn Fn() + Send + Sync>) {}
     fn has_pending_tool_calls(&self) -> Result<bool> {
         Ok(true)
     }
@@ -1022,46 +1073,6 @@ pub trait EngineeringStore: Send + Sync {
     }
     fn tool_call_facts(&self, _id: &str) -> Result<crate::tool_calls::ToolCallFacts> {
         Err(err("unsupported", "存储未实现工具调用有限上下文"))
-    }
-    /// One runtime record against exact immutable sources, without runtime history.
-    fn encode_runtime_record(
-        &self,
-        _record: &devdesk_domain::ConfigurationRecord,
-    ) -> Result<Value> {
-        Err(err("unsupported", "存储未实现运行记录源编码"))
-    }
-    fn encode_configuration_record(
-        &self,
-        _catalog: &crate::ConfigurationCatalogSnapshot,
-        _record: &devdesk_domain::ConfigurationRecord,
-    ) -> Result<Value> {
-        Err(err("unsupported", "存储未实现候选目录记录编码"))
-    }
-    fn encode_configuration_value(
-        &self,
-        _catalog: &crate::ConfigurationCatalogSnapshot,
-        _value: &Value,
-    ) -> Result<Value> {
-        Err(err("unsupported", "存储未实现候选源值编码"))
-    }
-    fn restore_runtime_value(&self, _value: &Value) -> Result<Value> {
-        Err(err("unsupported", "存储未实现有限运行事实源恢复"))
-    }
-    fn encode_runtime_value(&self, _value: &Value) -> Result<Value> {
-        Err(err("unsupported", "存储未实现有限运行事实源编码"))
-    }
-    /// Trusted task admission supplies an already validated exact renderer
-    /// result. Persist its compact source descriptor and literal ledger body.
-    fn encode_execution_task(&self, _task: &ConfiguredAgentTask) -> Result<(Value, String)> {
-        Err(err("unsupported", "存储未实现显式任务源编码"))
-    }
-    /// An original coordinator command contains a validated renderer result,
-    /// before a Turn exists. Encode its source without inventing a Turn/task.
-    fn encode_workflow_input_intent(
-        &self,
-        _record: &devdesk_domain::ConfigurationRecord,
-    ) -> Result<Value> {
-        Err(err("unsupported", "存储未实现工作流输入意图源编码"))
     }
     fn provider_tool_intent_page(
         &self,
@@ -1122,9 +1133,6 @@ pub trait EngineeringStore: Send + Sync {
     fn context_call_facts(&self, _id: &str) -> Result<crate::ContextCallFacts> {
         Err(err("unsupported", "存储未实现上下文调用原生事实"))
     }
-    fn platform_calls_pending(&self) -> Result<bool> {
-        Err(err("unsupported", "存储未实现平台调用待办读取"))
-    }
     /// Finite runtime work index, never a configuration or project snapshot.
     fn runtime_record_page(
         &self,
@@ -1142,9 +1150,6 @@ pub trait EngineeringStore: Send + Sync {
         _clock: &devdesk_domain::ExecutionClockAnchor,
     ) -> Result<crate::tool_calls::ToolCallPage> {
         self.runtime_record_page(kind, status, after)
-    }
-    fn restore_runtime_record(&self, _value: &Value) -> Result<Value> {
-        Err(err("unsupported", "存储未实现运行记录源恢复"))
     }
     fn workflow_intent_page(&self, _after: Option<&str>) -> Result<crate::WorkflowIntentPage> {
         Err(err("unsupported", "存储未实现待执行意图分页"))
@@ -1167,37 +1172,71 @@ pub trait EngineeringStore: Send + Sync {
     ) -> Result<crate::tool_calls::WorkflowToolFacts> {
         Err(err("unsupported", "存储未实现工具步骤资格上下文"))
     }
-    /// Scalar invalidation clock; concrete stores must not restore catalog bodies here.
-    fn catalog_revision(&self) -> Result<u64> {
-        Ok(self.configuration_snapshot()?.revision)
-    }
-    /// Adapters override this with a configuration-only, immutable cached read model.
-    fn configuration_snapshot(&self) -> Result<Arc<crate::ConfigurationCatalogSnapshot>> {
-        let state = self.snapshot()?;
-        let ready = state
-            .repository_worktrees
-            .iter()
-            .any(|w| w.kind == devdesk_domain::WorkspaceSlotKind::Mainline);
-        Ok(Arc::new(crate::ConfigurationCatalogSnapshot::new(
-            crate::catalog_projection(&state),
-            0,
-            ready,
-        )?))
-    }
-    /// Offline test fixtures only; production commands use prepared resources.
-    #[cfg(feature = "test-fixtures")]
-    fn seed_fixture_state(
+}
+
+/// Isolated OCC-versioned persistent state namespace for L1 platform extensions.
+pub trait ExtensionStateStore: Send + Sync {
+    fn extension_state_get(
         &self,
-        _key: Option<(&str, &str)>,
-        _action: &mut dyn FnMut(&mut EngineeringState) -> Result<Value>,
-    ) -> Result<Value> {
-        Err(err("read_only", "此存储不支持离线测试夹具写入"))
+        _extension_id: &str,
+        _key: &str,
+    ) -> Result<Option<ExtensionRecord>> {
+        Err(err("unsupported", "存储未实现扩展状态读取"))
     }
-    fn root(&self) -> String;
-    fn project_id(&self) -> Option<String> {
-        None
+    fn extension_state_put(
+        &self,
+        _extension_id: &str,
+        _key: &str,
+        _expected_revision: Option<u64>,
+        _value: &Value,
+    ) -> Result<ExtensionRecord> {
+        Err(err("unsupported", "存储未实现扩展状态写入"))
+    }
+    fn extension_state_delete(
+        &self,
+        _extension_id: &str,
+        _key: &str,
+        _expected_revision: Option<u64>,
+    ) -> Result<bool> {
+        Err(err("unsupported", "存储未实现扩展状态删除"))
+    }
+    fn extension_state_list(
+        &self,
+        _extension_id: &str,
+        _prefix: Option<&str>,
+        _limit: usize,
+    ) -> Result<Vec<ExtensionRecord>> {
+        Err(err("unsupported", "存储未实现扩展状态列举"))
     }
 }
+
+/// Composite domain-neutral store facade combining the 6 orthogonal store port traits.
+/// New code and L1 extensions should depend only on the narrow port trait(s) they require.
+pub trait ProjectStore:
+    ResourceCommitStore
+    + CatalogStore
+    + EntityStore
+    + WorkflowReadStore
+    + RuntimeQueueStore
+    + ExtensionStateStore
+    + Send
+    + Sync
+{
+}
+
+impl<T> ProjectStore for T where
+    T: ResourceCommitStore
+        + CatalogStore
+        + EntityStore
+        + WorkflowReadStore
+        + RuntimeQueueStore
+        + ExtensionStateStore
+        + Send
+        + Sync
+{
+}
+
+pub use ProjectStore as EngineeringStore;
 /// Synchronous query scope supplied by an outer diagnostics adapter.
 pub trait QueryObservation {}
 impl QueryObservation for () {}

@@ -103,10 +103,65 @@ impl WorkspaceViewProvider for CliGitWorkspaceViewProvider {
     }
 }
 
+impl WorkspaceLeaseProvider for CliGitWorkspaceViewProvider {
+    fn extension_id(&self) -> &'static str {
+        devdesk_engineering::ENGINEERING_GIT
+    }
+
+    fn mount_read_only(
+        &self,
+        root: &Path,
+        lease: &ports::FrozenResourceLease,
+        payload: &Value,
+        metadata_dir: &Path,
+    ) -> Result<PathBuf> {
+        let view: FrozenCode = serde_json::from_value(payload.clone()).map_err(storage)?;
+        require(
+            view.revision == lease.handle.version
+                && view.context.source.owner == lease.handle.owner_id
+                && view.context.project == lease.handle.project_id,
+            "代码租约与原资源不符",
+        )?;
+        let work = metadata_dir.join("work");
+        CliGit::new(root)?.export_revision(&view.context, &view.revision, &work)?;
+        Ok(work)
+    }
+
+    fn mount_writable(
+        &self,
+        root: &Path,
+        lease: &ports::FrozenResourceLease,
+        payload: &Value,
+    ) -> Result<PathBuf> {
+        let view: FrozenCode = serde_json::from_value(payload.clone()).map_err(storage)?;
+        require(
+            view.revision == lease.handle.version
+                && view.context.source.owner == lease.handle.owner_id
+                && view.context.project == lease.handle.project_id,
+            "代码租约与原资源不符",
+        )?;
+        CliGit::new(root)?.validate_view(&view.context, &view.revision)?;
+        Ok(PathBuf::from(&view.context.source.worktree))
+    }
+
+    fn repair_relocated(
+        &self,
+        host: &Path,
+        old_root: &Path,
+        new_root: &Path,
+        payload: &Value,
+    ) -> Result<()> {
+        let repository = payload["repository"].as_str().unwrap_or_default();
+        let relocated: Vec<RepositoryWorktree> =
+            serde_json::from_value(payload["relocated"].clone()).unwrap_or_default();
+        self.repair_relocated_worktrees(host, old_root, new_root, repository, &relocated)
+    }
+}
+
 static REGISTERED: OnceLock<()> = OnceLock::new();
 
 /// Registers the engineering extension modules and their external runtime hooks
-/// (`engineering.git.head`, `engineering.git.snapshot`, and `WorkspaceViewProvider`).
+/// (`engineering.git.head`, `engineering.git.snapshot`, `WorkspaceViewProvider`, and `WorkspaceLeaseProvider`).
 pub fn register() {
     REGISTERED.get_or_init(|| {
         devdesk_engineering::register();
@@ -115,7 +170,9 @@ pub fn register() {
             "engineering.git.snapshot",
             Arc::new(GitSnapshotInputProvider),
         );
-        register_workspace_view_provider(Arc::new(CliGitWorkspaceViewProvider));
+        let provider = Arc::new(CliGitWorkspaceViewProvider);
+        register_workspace_view_provider(provider.clone());
+        register_workspace_lease_provider(provider);
     });
 }
 

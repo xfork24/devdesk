@@ -9,7 +9,6 @@ pub enum Access {
     Mutation,
     PlatformRead,
     PlatformMutation,
-    Retired,
 }
 
 #[derive(Debug, Deserialize)]

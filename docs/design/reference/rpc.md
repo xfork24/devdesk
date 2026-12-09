@@ -74,11 +74,11 @@
 | 业务域 | 主要方法族（活跃条目数） | 核心实现入口 |
 |---|---|---|
 | **查询与读模型** | `query.*` (85) — 涵盖 `ui_bootstrap`、`workspace`、`domain.*`、`workflow_*`、`orchestration`、`session`/`sessions`、`history`、`agent_experience`/`role_experience`、`template_reset_progress`、`settings` | [`workspace.rs`](../../../crates/host/src/workspace.rs)、[`read_models.rs`](../../../crates/core/src/read_models.rs)、[`runtime_reads.rs`](../../../crates/host/src/runtime_reads.rs) |
-| **工作流与编排** | `workflow.*` (40)、`orchestration.*` (5)、`manager.*` (1)、`execution.*` (1)、`interaction.*` (1)、`work.*` (1) | [`workflow_controls.rs`](../../../crates/core/src/workflow_controls.rs) |
+| **工作流与编排** | `workflow.*` (40)、`orchestration.*` (5)、`manager.*` (1)、`execution.*` (1)、`interaction.*` (1)、`work.*` (1) | [`workflow_controls.rs`](../../../crates/core/src/workflow/workflow_controls.rs) |
 | **领域平台管理** | `domain.*` (11)、`entities.*` (1)、`materials.*` (1) | [`domains.rs`](../../../crates/host/src/domains.rs) |
 | **配置源与目录** | `configuration.*` (13)、`agent.*` (7)、`tool.*` (6)、`skill.*` (6)、`standard.*` (5)、`role.*` (3)、`spec.*` (3)、`capability.*` (2)、`delivery_type.*` (2)、`harness.*` (2)、`model.*` (2)、`model_catalog.*` (2)、`model_provider.*` (2)、`sandbox.*` (2)、`models.*` (1)、`snapshot.*` (1)、`document.*` (1) | [`governance.rs`](../../../crates/host/src/governance.rs)、[`model_providers.rs`](../../../crates/host/src/model_providers.rs) |
 | **运行时、权限与凭据** | `runtime.*` (9)、`permission.*` (9)、`credentials.*` (6)、`codex.*` (6)、`settings.*` (1) | [`runtime_setup.rs`](../../../crates/host/src/runtime_setup.rs)、[`permission_resources.rs`](../../../crates/host/src/permission_resources.rs) |
-| **会话、提案与经验** | `proposal.*` (5)、`session.*` (4)、`conversation.*` (3)、`experience.*` (2)、`context.*` (1) | [`session_commands.rs`](../../../crates/core/src/session_commands.rs)、[`governance.rs`](../../../crates/host/src/governance.rs) |
+| **会话、提案与经验** | `proposal.*` (5)、`session.*` (4)、`conversation.*` (3)、`experience.*` (2)、`context.*` (1) | [`session_commands.rs`](../../../crates/core/src/session/session_commands.rs)、[`governance.rs`](../../../crates/host/src/governance.rs) |
 | **外部接入与工程扩展** | `integration.*` (19)、`project.*` (9)、`git.*` (6)、`workspace.*` (4)、`github.*` (3)、`repository.*` (3)、`tests.*` (2) | [`integrations.rs`](../../../crates/host/src/integrations.rs)、[`devdesk-engineering-adapters`](../../crates/devdesk-engineering-adapters/overview.md) |
 
 **已退役方法（11 个）**：`binding.update`、`definition.revise`、`experience.lookup`、`permission.bind`、`permission.create`、`permission.preflight`、`permission.revise`、`project.open`、`query.default_configuration`、`query.permissions`、`workflow.task_upgrade`。

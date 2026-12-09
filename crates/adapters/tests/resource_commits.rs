@@ -1,5 +1,5 @@
 use devdesk_adapters::GlobalStore;
-use devdesk_core::{EngineeringStore, concurrency::*};
+use devdesk_core::{CatalogStore, ResourceCommitStore, concurrency::*};
 use serde_json::{Value, json};
 use std::sync::{Arc, Barrier};
 

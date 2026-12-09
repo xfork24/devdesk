@@ -5,7 +5,7 @@
 //! platform registry (P4 / M-3).
 use devdesk_core::{
     ExtensionDescriptor, ReconciliationKind, RegisteredHandler, ToolSemantics,
-    extensions::{Hook, ProvidedInput, ProvidedSource},
+    extensions::{Hook, ProvidedInput},
 };
 use devdesk_domain::{Result, err};
 use serde_json::Value;
@@ -131,7 +131,7 @@ pub fn tests_extension() -> ExtensionDescriptor {
         resources: vec!["reporters", "authoring_guidance"],
         provided_inputs: vec![ProvidedInput {
             name: "test_configuration",
-            source: ProvidedSource::VerificationConfiguration,
+            source: "verification_configuration",
         }],
         protected_workspace_paths: vec![],
     }

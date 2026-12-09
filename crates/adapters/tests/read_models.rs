@@ -1,7 +1,10 @@
 //! SQL projection fixtures deliberately contain an unreadable historical plan.
 //! They do not represent a dispatched worker or a workflow acceptance run.
 use devdesk_adapters::{FileArtifacts, SqliteStore, performance};
-use devdesk_core::{Command, Engine, EngineeringStore, read_models::*};
+use devdesk_core::{
+    CatalogStore, Command, Engine, EntityStore, ResourceCommitStore, RuntimeQueueStore,
+    WorkflowReadStore, read_models::*,
+};
 use std::sync::Arc;
 #[path = "../../../tests/support/runtime.rs"]
 mod runtime;

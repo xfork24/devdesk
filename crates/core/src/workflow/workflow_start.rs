@@ -1,0 +1,500 @@
+//! Work start compiles only the complete configuration catalog. Native owner
+//! and active-root predicates protect creation, plan publication and source heads.
+use crate::{
+    concurrency::*,
+    domain_entities::{extract, workflow_binding_key},
+    governance::record,
+    material_commands::stable_object_id,
+    platform_facts::{one, restored},
+    work_owners::WorkOwnerFacts,
+    workflow_commits::WorkflowCommit,
+    workflow_resources::version,
+    *,
+};
+use std::collections::BTreeMap;
+
+pub(crate) fn queued_execution(
+    instance: &str,
+    workflow: &str,
+    step: &StepDefinition,
+    id: Id,
+    path: String,
+) -> StepExecution {
+    StepExecution {
+        time_budget: None,
+        plan_revision_id: String::new(),
+        node_id: step.node_id.clone(),
+        contract_digest: configuration_hash(step),
+        id,
+        workflow_instance_id: instance.into(),
+        workflow_revision_id: workflow.into(),
+        path,
+        step: step.key.clone(),
+        round: 1,
+        sequence: 1,
+        failure: None,
+        retry_of: None,
+        status: StepExecutionStatus::Queued,
+        input_digest: String::new(),
+        budget_wait_started: None,
+        budget_waited_ms: 0,
+        rework_workspace: None,
+        rework: None,
+        inputs: BTreeMap::new(),
+        runtime_context: Value::Null,
+        outputs: BTreeMap::new(),
+        agent_revision_id: None,
+        session_id: None,
+        turn_id: None,
+        tool_call_id: None,
+        started: None,
+        finished: None,
+        reason: String::new(),
+    }
+}
+impl Engine {
+    pub(crate) fn native_workflow_start(
+        &self,
+        c: &Command,
+        fingerprint: &str,
+        context: &InvocationContext,
+    ) -> Result<Value> {
+        self.start_workflow(c, fingerprint, context, None)
+    }
+
+    pub fn start_domain_workflow(
+        &self,
+        c: &Command,
+        binding: &DomainWorkflowBinding,
+    ) -> Result<Value> {
+        let context = InvocationContext::human(self.store.project_id());
+        let fingerprint = configuration_hash(&("domain.workflow.start", c, binding, &context));
+        self.start_domain_workflow_with_fingerprint(c, binding, &fingerprint)
+    }
+
+    /// Configured launches keep their request identity independently of configuration lookup.
+    pub fn start_domain_workflow_with_fingerprint(
+        &self,
+        c: &Command,
+        binding: &DomainWorkflowBinding,
+        fingerprint: &str,
+    ) -> Result<Value> {
+        let context = InvocationContext::human(self.store.project_id());
+        // A neighboring start can publish its plan while this request is compiling.
+        // Rebuild from the current catalog, retaining the original owner version and command ID.
+        for attempt in 0..3 {
+            match self.start_workflow(c, fingerprint, &context, Some(binding)) {
+                Err(error)
+                    if attempt < 2
+                        && error.code == "revision_conflict"
+                        && error.retryable_conflict()
+                        && error.context.iter().any(|context| {
+                            context.details["resource"]["kind"] == "catalog_clock"
+                                && context.details["resource"]["id"] == "configuration"
+                        }) => {}
+                result => return result,
+            }
+        }
+        unreachable!()
+    }
+
+    /// Fills the workflow inputs that name an extension group as their provider. The group
+    /// has to provide the input, and the package of the project has to require the group.
+    pub(crate) fn fill_provided_inputs(
+        &self,
+        project: &str,
+        plan: &ConfiguredWorkflowPlan,
+        configuration: &ConfigurationRecord,
+        inputs: &mut BTreeMap<String, Value>,
+    ) -> Result<()> {
+        for (name, port) in &plan.document.inputs {
+            let Some(group) = &port.provided_by else {
+                continue;
+            };
+            let source = extensions::input_provider(group, name).ok_or_else(|| {
+                err(
+                    "invalid_configuration",
+                    format!("扩展组 {group} 不提供工作流输入 {name}"),
+                )
+            })?;
+            // Without an active package the workflow comes from the kernel's own catalog,
+            // so a provider it names is there by construction.
+            let enabled = match self.domain_reader.as_ref() {
+                None => true,
+                Some(domain) => domain.extension_enabled(project, group)?,
+            };
+            if !enabled {
+                return Err(err(
+                    "extension_unavailable",
+                    format!("工作流输入 {name} 的提供者 {group} 没有启用"),
+                ));
+            }
+            let ctx = crate::ExtensionContext {
+                store: self.store.as_ref(),
+                artifacts: self.artifacts.as_ref(),
+                domain_reader: self.domain_reader.as_deref(),
+                project_id: Some(project),
+            };
+            let provided = if let Some(ext) = crate::extension_for_group(group) {
+                ext.resolve_provided_input(&ctx, name, &configuration.data)?
+            } else {
+                None
+            };
+            let value = match provided {
+                Some(value) => value,
+                None if source == "verification_configuration" => {
+                    let tests = configuration
+                        .data
+                        .get("test_configuration")
+                        .filter(|v| !v.is_null())
+                        .cloned()
+                        .map_or_else(
+                            || {
+                                self.discover_project_tests()
+                                    .map(|found| json!(found.configuration))
+                            },
+                            Ok,
+                        )?;
+                    serde_json::from_value::<VerificationConfiguration>(tests.clone())
+                        .map_err(|e| err("invalid_params", e.to_string()))?
+                        .validate()?;
+                    tests
+                }
+                None => {
+                    return Err(err(
+                        "extension_unavailable",
+                        format!("工作流输入 {name} 的扩展提供者 {group} 未返回可用配置"),
+                    ));
+                }
+            };
+            require(
+                inputs.get(name).is_none_or(|given| given == &value),
+                "不能覆盖内核提供的工作流输入",
+            )?;
+            inputs.insert(name.clone(), value);
+        }
+        Ok(())
+    }
+
+    fn start_workflow(
+        &self,
+        c: &Command,
+        fingerprint: &str,
+        context: &InvocationContext,
+        domain: Option<&DomainWorkflowBinding>,
+    ) -> Result<Value> {
+        if let Some(receipt) = self.store.replay_commit(&c.command_id, fingerprint)? {
+            return self.store.restore_runtime_record(&receipt.result);
+        }
+        let owner = WorkOwnerFacts::read(
+            self.store.as_ref(),
+            c.target
+                .as_deref()
+                .ok_or_else(|| err("invalid_params", "缺少工作归属"))?,
+        )?;
+        owner.require_revision(c.expected_revision)?;
+        owner.require_editable()?;
+        context.require_project(&owner.project)?;
+        let frozen_entity = match domain {
+            Some(binding) => {
+                let entity = extract(&owner.owner, &owner.project)?
+                    .ok_or_else(|| err("not_found", "原领域对象缺失"))?;
+                require(
+                    entity["type_ref"] == binding.owner_type,
+                    "原对象类型未授权此工作流",
+                )?;
+                Some((binding, entity))
+            }
+            None if matches!(owner.work_reference(), WorkReference::Entity { .. }) => {
+                return Err(err(
+                    "permission_denied",
+                    "领域对象需要通过已激活领域启动工作流",
+                ));
+            }
+            None => None,
+        };
+        let mut commit = WorkflowCommit::new(self, "workflow.start", c, context)?;
+        commit.witness(owner.read_set.versions().iter().cloned())?;
+        let active = one(self.store.as_ref(), "workflow_active_owner", &owner.id)?;
+        require(
+            active.value.as_ref().is_some_and(|v| v["active"] == false),
+            "同一工作已有未结束根流程",
+        )?;
+        commit.witness([version(&active)])?;
+        if !matches!(context.actor(), WorkflowActor::Human) {
+            let WorkflowActor::Controller {
+                controller_id,
+                session_id,
+                turn_id,
+                epoch,
+            } = context.actor()
+            else {
+                return Err(err("permission_denied", "此来源不能启动新的工作根"));
+            };
+            let source = one(self.store.as_ref(), "governance", controller_id)?;
+            let row = restored(self, &source)?;
+            let controller: WorkflowController = row.decode()?;
+            require(
+                row.r#type == "workflow_controller"
+                    && controller.project_id == owner.project
+                    && controller.owner_id == owner.id
+                    && controller.session_id.as_deref() == Some(session_id)
+                    && controller.epoch == *epoch
+                    && controller.status == "active",
+                "原经理不拥有此工作",
+            )?;
+            controller.policy.permits("start")?;
+            require(
+                !controller.policy.human_operations.contains("start"),
+                "启动需要实际人类决定",
+            )?;
+            let governed = one(self.store.as_ref(), "workflow_governed_owner", &owner.id)?;
+            require(
+                governed.revision == 0,
+                "受人工决策保护的工作需要人类启动后继流程",
+            )?;
+            let lease = one(
+                self.store.as_ref(),
+                "controller_lease_active",
+                &json!([controller_id, epoch]).to_string(),
+            )?;
+            require(lease.revision == 1, "经理租约已失效")?;
+            let workers = one(self.store.as_ref(), "session_live_workers", session_id)?;
+            let actual = workers
+                .value
+                .as_ref()
+                .and_then(Value::as_array)
+                .ok_or_else(|| err("storage", "经理原生 worker 缺失"))?;
+            let native = actual
+                .iter()
+                .filter(|w| w["kind"] == "harness")
+                .collect::<Vec<_>>();
+            require(native.len() == 1, "经理需要唯一原生 worker")?;
+            let guards =
+                self.native_worker_guards(session_id, turn_id, &text(native[0], "operation_id")?)?;
+            commit.witness(guards.versions().iter().cloned())?;
+            commit.witness([
+                version(&source),
+                version(&lease),
+                version(&workers),
+                version(&governed),
+            ])?;
+        }
+        let before = self.store.configuration_snapshot()?;
+        let mut catalog = before.state.as_ref().clone();
+        let current_configuration = || {
+            crate::standards::current_work_configuration(&before.state, &owner.id, &owner.project)
+        };
+        let requested_configuration = c.payload["work_configuration_ref"].as_str();
+        let inherited = match requested_configuration {
+            Some(id) => Some(before.state.configuration(id)?.clone()),
+            None => current_configuration().cloned(),
+        };
+        if let Some(row) = &inherited {
+            require(
+                (row.r#type == "work_configuration" && row.definition_id == owner.id)
+                    || (row.r#type == "project_configuration"
+                        && row.definition_id == owner.project),
+                "工作配置不属于此工作",
+            )?;
+        }
+        let work = owner.work_reference();
+        let pinned_domain_selection = domain.is_some() && requested_configuration.is_some();
+        if pinned_domain_selection {
+            let selected = inherited
+                .as_ref()
+                .expect("explicit configuration was resolved");
+            let mode = selected.data["orchestration"]["mode"]
+                .as_str()
+                .unwrap_or("manual");
+            if current_configuration().map(|row| row.id.as_str()) != Some(selected.id.as_str())
+                || c.payload["workflow_ref"] != selected.data["workflow_ref"]
+                || c.payload["orchestration"]["mode"] != mode
+            {
+                return Err(err(
+                    "revision_conflict",
+                    "启动时工作配置已变化，请重新读取执行规范后启动",
+                ));
+            }
+        }
+        // Domain starts use package bindings as defaults for roles the owner has not configured.
+        let mut domain_selection = domain.map(|_| c.payload.clone());
+        if let Some(selection) = &mut domain_selection {
+            if let Some(configured) = inherited
+                .as_ref()
+                .and_then(|row| row.data["role_agent_bindings"].as_object())
+                && let Some(defaults) = c.payload["role_agent_bindings"].as_object()
+            {
+                let mut bindings = defaults.clone();
+                bindings.extend(configured.clone());
+                selection["role_agent_bindings"] = Value::Object(bindings);
+            }
+            if pinned_domain_selection {
+                selection.as_object_mut().unwrap().remove("orchestration");
+            }
+        }
+        let selection_payload = domain_selection.as_ref().unwrap_or(&c.payload);
+        let configuration = crate::standards::select_work_configuration_for(
+            &mut catalog,
+            &work,
+            &owner.scope,
+            selection_payload,
+            inherited.as_ref(),
+        )?;
+        let selected =
+            crate::standards::work_selection_state(&catalog, &configuration.data, &owner.scope)?;
+        let workflow = crate::governance::reference(
+            &selected,
+            &text(&configuration.data, "workflow_ref")?,
+            "workflow",
+            &owner.scope,
+        )?
+        .clone();
+        let bindings = serde_json::from_value(configuration.data["role_agent_bindings"].clone())
+            .map_err(|e| err("invalid_params", e.to_string()))?;
+        let mut plan =
+            self.compile_configured_workflow(&selected, &workflow, &owner.scope, Some(&bindings))?;
+        plan.standard_ref = configuration.data["standard_ref"]
+            .as_str()
+            .map(str::to_owned);
+        plan.base_workflow_ref = configuration.data["base_workflow_ref"]
+            .as_str()
+            .map(str::to_owned);
+        plan.document_override = catalog.configuration(&workflow.id).is_err();
+        plan.work_configuration_ref = Some(configuration.id.clone());
+        let mut inputs: BTreeMap<String, Value> =
+            serde_json::from_value(c.payload.get("inputs").cloned().unwrap_or(json!({})))
+                .map_err(|e| err("invalid_params", e.to_string()))?;
+        if let Some((binding, entity)) = &frozen_entity {
+            if let Some(saved) = entity["workflow_inputs"].as_object() {
+                for (name, value) in saved {
+                    inputs.entry(name.clone()).or_insert_with(|| value.clone());
+                }
+            }
+            require(
+                !inputs.contains_key(&binding.input),
+                "工作流输入不可覆盖冻结的领域对象",
+            )?;
+            require(
+                binding.outputs.keys().all(|port| {
+                    plan.document.outputs.get(port).is_some_and(|source| {
+                        source.pointer.is_empty() && !source.step.starts_with('$')
+                    })
+                }),
+                "领域交付必须绑定完整的已接纳步骤产物",
+            )?;
+            inputs.insert(binding.input.clone(), entity["data"].clone());
+        }
+        self.fill_provided_inputs(&owner.project, &plan, &configuration, &mut inputs)?;
+        self.validate_workflow_inputs(&catalog, &plan, &inputs)?;
+        let instance_id =
+            stable_object_id(self.store.as_ref(), &c.command_id, "workflow-instance")?;
+        let steps = plan
+            .document
+            .steps
+            .iter()
+            .map(|step| {
+                Ok(queued_execution(
+                    &instance_id,
+                    &workflow.id,
+                    step,
+                    stable_object_id(
+                        self.store.as_ref(),
+                        &c.command_id,
+                        &format!("workflow-step:{}", step.node_id),
+                    )?,
+                    format!("/{}", step.key),
+                ))
+            })
+            .collect::<Result<Vec<_>>>()?;
+        let user_request = c
+            .payload
+            .get("user_request")
+            .cloned()
+            .or_else(|| {
+                frozen_entity
+                    .as_ref()
+                    .map(|(_, entity)| entity["data"].clone())
+            })
+            .unwrap_or(Value::Null);
+        let mut instance = ConfiguredWorkflowInstance {
+            active_plan_revision_id: String::new(),
+            control_version: 1,
+            schema_version: WORKFLOW_INSTANCE_SCHEMA,
+            owner_id: owner.id.clone(),
+            workflow_ref: workflow.id.clone(),
+            project_id: owner.project.clone(),
+            plan,
+            role_agent_bindings: bindings,
+            inputs,
+            input_origins: BTreeMap::new(),
+            user_request,
+            human_governance: false,
+            steps,
+            status: StepExecutionStatus::Queued,
+            paused: false,
+            parent_execution_id: None,
+            root_instance_id: instance_id.clone(),
+            cancel_requested: false,
+        };
+        let frozen =
+            crate::orchestration::freeze_plan_record(&mut instance, &owner.scope, "initial")?;
+        register_template_members(&mut catalog, template_catalog_generation(&before.state));
+        let candidate =
+            ConfigurationCatalogSnapshot::new(catalog, before.revision, before.repository_ready)?;
+        let publication =
+            prepare_configuration_publication(self.store.as_ref(), &before, &candidate)?;
+        commit.witness(publication.read_set.versions().iter().cloned())?;
+        for change in publication.changes {
+            commit.change(change)?;
+        }
+        let mut row = record(
+            "workflow_instance",
+            owner.id.clone(),
+            owner.scope.clone(),
+            workflow.name,
+            1,
+            None,
+            json!(instance),
+            false,
+        );
+        row.id = instance_id;
+        for fact in [&frozen, &row] {
+            let key = ResourceKey::new("governance", &fact.id);
+            commit.witness([ResourceVersion {
+                resource: key.clone(),
+                revision: 0,
+            }])?;
+            commit.change(ResourceChange {
+                resource: key,
+                value: self.store.encode_configuration_record(&candidate, fact)?,
+            })?;
+        }
+        if let Some((binding, entity)) = &frozen_entity {
+            let mut contract = record(
+                "domain_workflow_binding",
+                row.id.clone(),
+                owner.scope.clone(),
+                "Domain workflow binding".into(),
+                1,
+                None,
+                json!({"owner_revision":entity["revision"],"owner_id":owner.id,
+                    "contract":serde_json::to_string(binding).map_err(|e| err("storage",e.to_string()))?}),
+                true,
+            );
+            contract.id = workflow_binding_key(&row.id);
+            commit.insert_record(&contract)?;
+        }
+        commit.initialize_rework_budgets(&instance, &row.scope)?;
+        self.prepare_initial_native_driver(
+            &mut commit,
+            &row,
+            &instance,
+            &configuration.data["orchestration"],
+            &candidate,
+        )?;
+        let result = self.store.encode_configuration_record(&candidate, &row)?;
+        let receipt = commit.finish(fingerprint, result)?;
+        self.store.restore_runtime_record(&receipt)
+    }
+}

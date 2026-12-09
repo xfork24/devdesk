@@ -1,6 +1,6 @@
 # 内核 SDK 契约
 
-本文档定义 DevDesk 通用内核与领域 ZIP 之间的权威契约，对应当前发行基线 **Host `0.6.0`、清单格式 `2`、领域协议 `2`**。契约的机器校验源为 `schemas/domain-package.schema.json`、`schemas/domain-entity-types.schema.json`、`schemas/domain-contributions.schema.json` 与 `crates/core/src/domain_protocol.rs`。
+本文档定义 DevDesk 通用内核与领域 ZIP 之间的权威契约，对应当前发行基线 **Host `0.6.0`、清单格式 `2`、领域协议 `2`**。契约的机器校验源为 `schemas/domain-package.schema.json`、`schemas/domain-entity-types.schema.json`、`schemas/domain-contributions.schema.json` 与 `crates/core/src/extension_spi/domain_protocol.rs`。
 
 ## 1. L0 / L1 / L2 分层扩展模型
 
@@ -65,7 +65,7 @@
 
 ### 安装期协商顺序与错误码
 
-`crates/core/src/domain_protocol.rs` 与 `crates/adapters/src/domain_packages.rs` 按以下规则逐项核对并在失败时返回明确的机器错误码：
+`crates/core/src/extension_spi/domain_protocol.rs` 与 `crates/adapters/src/domain_packages.rs` 按以下规则逐项核对并在失败时返回明确的机器错误码：
 
 | 检查项 | 失败错误码 | 触发条件 |
 |---|---|---|

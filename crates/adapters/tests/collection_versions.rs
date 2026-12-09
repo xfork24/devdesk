@@ -1,7 +1,7 @@
 //! Predicate tokens are maintained by SQLite for every fact writer; no I/O or
 //! business lock is acquired by this read-set protection.
 use devdesk_adapters::SqliteStore;
-use devdesk_core::{EngineeringStore, concurrency::*};
+use devdesk_core::{ResourceCommitStore, concurrency::*};
 use rusqlite::{Connection, params};
 use serde_json::{Value, json};
 const PROJECT: &str = "c8516249-60a3-444a-988d-e5bf0e257611";
@@ -16,7 +16,7 @@ fn fixture(root: &std::path::Path) -> (SqliteStore, Connection) {
     connection.execute("INSERT INTO projects(id,title,workspace,execution_mode,concurrency,revision) VALUES(?1,'Fixture','','live',2,1)",[PROJECT]).unwrap();
     (store, connection)
 }
-fn revision(store: &dyn EngineeringStore, key: &ResourceKey) -> u64 {
+fn revision(store: &dyn ResourceCommitStore, key: &ResourceKey) -> u64 {
     store.read_resources(std::slice::from_ref(key)).unwrap()[0].revision
 }
 fn operation(connection: &Connection, id: &str) {

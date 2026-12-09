@@ -65,8 +65,8 @@ pub fn managed_adapter_identity(provider: HarnessProvider) -> String {
     hash.update(include_bytes!("harness_workspace.rs"));
     hash.update(include_bytes!("../../domain/src/agent_context.rs"));
     hash.update(include_bytes!("../../domain/src/agent_task.rs"));
-    hash.update(include_bytes!("../../core/src/formal_inputs.rs"));
-    hash.update(include_bytes!("../../core/src/formal_sessions.rs"));
+    hash.update(include_bytes!("../../core/src/session/formal_inputs.rs"));
+    hash.update(include_bytes!("../../core/src/session/formal_sessions.rs"));
     hash.update(include_bytes!("model_providers.rs"));
     hash.update(include_bytes!("../../domain/src/model_provider.rs"));
     hash.update(include_bytes!("permissions.rs"));
@@ -441,8 +441,12 @@ impl RuntimeWorkers {
                 .workspace
                 .as_ref()
                 .and_then(|lease| match &lease.handle.source {
-                    FrozenResourceSource::GitWorktree { view } if lease.exclusive_write => {
-                        Some(view.as_ref())
+                    FrozenResourceSource::ExtensionWorkspace {
+                        workspace_kind,
+                        payload,
+                        ..
+                    } if lease.exclusive_write && workspace_kind == "git_worktree" => {
+                        serde_json::from_value::<FrozenCode>(payload.clone()).ok()
                     }
                     _ => None,
                 })

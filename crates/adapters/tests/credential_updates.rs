@@ -1,7 +1,8 @@
 //! Versioned publication uses a test-only OS vault port. No system key is stored.
 use devdesk_adapters::{FileArtifacts, GlobalStore, SqliteStore, permission_profiles};
 use devdesk_core::{
-    Command, Engine, EngineeringStore, InvocationContext, concurrency::*, credential_updates::*,
+    CatalogStore, Command, Engine, InvocationContext, ResourceCommitStore, concurrency::*,
+    credential_updates::*,
 };
 use devdesk_domain::{ProviderFacts, Result, configuration_hash, err, template_catalog_generation};
 use serde_json::json;

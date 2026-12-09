@@ -92,8 +92,14 @@ pub struct FrozenResourceHandle {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum FrozenResourceSource {
-    Artifact { id: Id },
-    GitWorktree { view: Box<FrozenCode> },
+    Artifact {
+        id: Id,
+    },
+    ExtensionWorkspace {
+        extension: String,
+        workspace_kind: String,
+        payload: Value,
+    },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

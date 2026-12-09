@@ -1470,21 +1470,6 @@ impl Workspace {
                 .collect::<Vec<_>>();
             return Ok(json!({"records":page,"total":records.len()}));
         }
-        if [
-            "query.permissions",
-            "permission.create",
-            "permission.revise",
-            "permission.bind",
-            "permission.preflight",
-            "definition.revise",
-            "binding.update",
-            "query.default_configuration",
-            "workflow.task_upgrade",
-        ]
-        .contains(&method)
-        {
-            return Err(err("method_not_found", "接口不存在"));
-        }
 
         if params["scope"] == "global"
             && [
@@ -1715,12 +1700,6 @@ impl Workspace {
                 Ok(())
             });
         }
-        if method == "project.open" {
-            return Err(err(
-                "method_not_found",
-                "项目选择属于前端；请用 project_id 发起查询或命令",
-            ));
-        }
         if ["agent.create", "agent.revise"].contains(&method) {
             let c =
                 serde_json::from_value(params).map_err(|e| err("invalid_params", e.to_string()))?;
@@ -1800,6 +1779,9 @@ impl Workspace {
             {
                 result["permission_status"] = self.permission_session_status(&e, sid)?;
             }
+            return Ok(result);
+        }
+        if let Some(result) = e.dispatch_extension_rpc(method, params.clone())? {
             return Ok(result);
         }
         let global_limit = self.global.concurrency()?;
@@ -2061,6 +2043,7 @@ impl Workspace {
                         let catalog = workspace.sync_configuration(&engine);
                         let history = engine.store.maintain_terminal_history();
                         catalog.and(history)?;
+                        engine.tick_extensions()?;
                         if let Some(project) = engine.store.project_id()
                             && Path::new(&engine.store.root())
                                 .join("execution/worktrees")

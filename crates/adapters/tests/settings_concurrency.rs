@@ -1,6 +1,6 @@
 use devdesk_adapters::{GlobalStore, SqliteStore, performance};
 use devdesk_core::{
-    Command, EngineeringStore, InvocationContext,
+    Command, EngineeringStore, InvocationContext, ResourceCommitStore,
     concurrency::{ReadSet, ResourceVersion},
     settings,
 };

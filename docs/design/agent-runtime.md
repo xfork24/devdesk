@@ -69,7 +69,7 @@ Host 与容器进程之间不暴露开放式管理 HTTP 接口，而是通过 `d
 ```
 
 - `outputs` 中每个命名端口的值必须匹配该步骤冻结的 Delivery Schema（结构化交付直接提交 JSON 对象或数组，文本文档提交 JSON 字符串）。
-- **受限格式修复（`MAX_FORMAT_EDITS = 16`）**：为避免模型微小标点失误导致昂贵重跑，[`agent_output.rs`](../../crates/core/src/agent_output.rs) 允许最多 **16 处**确定性修复，仅限字符串字面量之外的尾逗号、多余单个右花括号，以及完整 `completed` 封套缺失唯一最外层右花括号；同时对严格可解析的裸 `completed` 封套容忍已知格式的独立尾注（如并发警告或固定英文存档尾注）。
+- **受限格式修复（`MAX_FORMAT_EDITS = 16`）**：为避免模型微小标点失误导致昂贵重跑，[`agent_output.rs`](../../crates/core/src/session/agent_output.rs) 允许最多 **16 处**确定性修复，仅限字符串字面量之外的尾逗号、多余单个右花括号，以及完整 `completed` 封套缺失唯一最外层右花括号；同时对严格可解析的裸 `completed` 封套容忍已知格式的独立尾注（如并发警告或固定英文存档尾注）。
 - **严格拒绝条件**：任意非受控尾随文本、重复键、多个候选封套或截断字段一律拒绝为 `output_invalid`。
 - **可审计留痕**：触发修复时，原 Turn 文本原样保留，并提交不可变的格式修复记录与 `execution.output_format_repaired` 事件（含原文摘要及每处编辑从 0 起算的 UTF-8 字节偏移）。解析通过后再校验端口、Delivery/Spec 与输入证据，最终封存 `Artifact` 与 `workflow_output`。
 

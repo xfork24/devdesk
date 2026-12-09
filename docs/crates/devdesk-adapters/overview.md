@@ -8,7 +8,7 @@
 |---|---|
 | [出厂配置嵌入与全局目录](factory-and-configuration.md) | `build.rs`（嵌入 `kernel/core/` 与 `kernel/engineering/`）、`factory_bundle.rs`、`catalog.rs`（`GlobalStore`）、`configuration_*.rs`、`examples/export_runtime_recipes.rs` |
 | [SQLite、资源提交与产物文件](storage-and-source-codecs.md) | `SqliteStore`（`PROJECT_SCHEMA_VERSION=64`、`GLOBAL_SCHEMA_VERSION=25`）、`connection_pool.rs`、`resource_commits.rs`、`source_*.rs`、`FileArtifacts`、`named_artifacts.rs`、`payload_store.rs`、`domain_entity_page.rs` 及各类有界读模型 |
-| [存储生命周期、归档与维护](storage-lifecycle-and-maintenance.md) | `feature_pack.rs`、`feature_cache.rs`、`feature_projection.rs`、`history_archive.rs`、`project_migration.rs`、`global_migration.rs`、`domain_work_purge.rs`、`storage_maintenance.rs`、`session_cache.rs`、`performance*.rs` |
+| [存储生命周期、归档与维护](storage-lifecycle-and-maintenance.md) | `feature_pack.rs`、`feature_cache.rs`、`feature_projection.rs`、`history_archive.rs`、`project_migration.rs`、`domain_work_purge.rs`、`storage_maintenance.rs`、`session_cache.rs`、`performance*.rs` |
 | [领域包管理与跨项目经验索引](domain-packages-and-experience.md) | `domain_packages.rs`、`domain_packages/storage.rs`、`domain_packages/worker.rs`、`runtime/domain-worker.mjs`、`experience*.rs` |
 | [Harness 协议与 Docker 容器](harness-and-protocols.md) | `harness.rs`（6 种提供方）、`harness_startup.rs`、`harness_workspace.rs`、`harness_pi.rs`、`harness_acp*.rs`、`harness_bridge.rs`、`jsonl.rs`、`native_command_output.rs`、`docker.rs`、`process.rs`、`runtime/mcode-tool-transport.mjs` |
 | [运行环境准备与验证](runtime-preparation.md) | `runtime_preparation.rs`、`runtime_images.rs`、`runtime_registry.rs`、`runtime_verification.rs`、`session_resources.rs`、`model_providers.rs`、`runtime/dsh-model-catalog.mjs` |

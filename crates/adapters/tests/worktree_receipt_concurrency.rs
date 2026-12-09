@@ -261,19 +261,42 @@ impl ports::Git for ConnectGit {
 }
 
 fn edit_project(store: &SqliteStore, payload: Value) {
-    let project = store.project_metadata().unwrap();
-    let context = InvocationContext::human(Some(project.id.clone()));
-    let command = Command {
-        command_id: id(),
-        target: Some(project.id),
-        expected_revision: Some(project.revision),
-        payload,
-    };
-    let patch = project_updates::ProjectUpdateContext::read(store, &command)
+    let mut project = store.project_metadata().unwrap();
+    let key = ResourceKey::new("project", &project.id);
+    let current = store
+        .read_resources(std::slice::from_ref(&key))
         .unwrap()
-        .prepare(&command, &context)
+        .remove(0);
+    if let Some(title) = payload.get("title").and_then(Value::as_str) {
+        project.title = title.to_owned();
+    }
+    if let Some(concurrency) = payload.get("concurrency").and_then(Value::as_u64) {
+        project.concurrency = concurrency as u32;
+    }
+    if let Some(definition) = payload.get("workspace_definition") {
+        let parsed: Workspace = serde_json::from_value(definition.clone()).unwrap();
+        project.workspace = parsed.path.clone();
+        project.workspace_definition = Some(parsed);
+    }
+    project.revision += 1;
+    let command_id = id();
+    store
+        .commit_changes(&PreparedChangeSet {
+            command_id: command_id.clone(),
+            fingerprint: configuration_hash(&("test-project-edit", &command_id, &payload)),
+            read_set: ReadSet::new(vec![ResourceVersion {
+                resource: key.clone(),
+                revision: current.revision,
+            }])
+            .unwrap(),
+            changes: vec![ResourceChange {
+                resource: key,
+                value: json!(project),
+            }],
+            result: json!({"id": project.id}),
+            time: 1,
+        })
         .unwrap();
-    store.commit_changes(&patch).unwrap();
 }
 
 fn connect_receipt(op: &RepositoryOperation, root: &str) -> RepositoryReceipt {

@@ -1,7 +1,7 @@
 //! Scoped metadata admission only, not directory provisioning or workflow capacity.
 use devdesk_adapters::{FileArtifacts, SqliteStore, performance};
 use devdesk_core::{
-    Command, Engine, EngineeringStore, InvocationContext, concurrency::ResourceKey,
+    Command, Engine, EntityStore, InvocationContext, ResourceCommitStore, concurrency::ResourceKey,
     project_creation::create,
 };
 use devdesk_domain::Event;

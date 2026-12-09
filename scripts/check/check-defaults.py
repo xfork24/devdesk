@@ -87,7 +87,7 @@ def check_catalog(directory, dependencies, domain=None):
                 except ValueError:
                     pass
     orphans = sorted(path.relative_to(directory).as_posix() for path in directory.rglob("*")
-                     if path.is_file() and path.relative_to(directory).as_posix() not in owned)
+                     if path.is_file() and path.name != ".DS_Store" and path.relative_to(directory).as_posix() not in owned)
     if orphans:
         raise ValueError(f"{directory}: unowned files: {orphans}")
 

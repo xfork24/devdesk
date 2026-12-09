@@ -1,6 +1,84 @@
 //! Finite scheduling hints. Dispatch still checks authoritative domain facts.
 use crate::*;
 use devdesk_core::read_models::SchedulingHints;
+
+pub(super) const RUNNABLE_OPERATION: &str = "status IN ('prepared','dispatched','observed')
+    OR (status='needs_reconciliation' AND (reason='reconcile_requested'
+        OR (json_extract(action,'$.kind')='connect' AND reason='原物理观察已保留，原业务接纳版本冲突')))";
+
+pub(super) fn domain_project_activity(conn: &Connection, project: &str) -> Result<Value> {
+    let sql = format!(
+        "WITH roots AS (
+            SELECT json_extract(data,'$.status') AS status,
+                   json_extract(data,'$.cancel_requested') AS cancel_requested
+                FROM governance_records
+                WHERE type='workflow_instance' AND json_extract(data,'$.project_id')=?1
+                  AND json_extract(data,'$.parent_execution_id') IS NULL
+                  AND json_extract(data,'$.status') NOT IN ('completed','cancelled')
+        )
+        SELECT
+            EXISTS(SELECT 1 FROM roots),
+            EXISTS(SELECT 1 FROM roots WHERE status!='needs_reconciliation' OR cancel_requested IS NOT 1),
+            EXISTS(SELECT 1 FROM repository_operations
+                WHERE project_id=?1 AND ({RUNNABLE_OPERATION}
+                    OR (status='needs_reconciliation' AND json_extract(action,'$.kind') IS NOT 'connect'))),
+            EXISTS(SELECT 1 FROM repository_operations WHERE project_id=?1
+                AND status='needs_reconciliation' AND json_extract(action,'$.kind')='connect')"
+    );
+    let (open_workflow, blocking_workflow, pending_repository, connection_review) = conn
+        .query_row(&sql, [project], |row| {
+            Ok((
+                row.get::<_, bool>(0)?,
+                row.get::<_, bool>(1)?,
+                row.get::<_, bool>(2)?,
+                row.get::<_, bool>(3)?,
+            ))
+        })
+        .map_err(storage)?;
+    let active_when_removed = open_workflow || pending_repository;
+    let package_change_blocked = pending_repository
+        || blocking_workflow
+        || (open_workflow && cancelled_workflow_has_pending_work(conn, project)?);
+    Ok(json!({
+        "active": active_when_removed || connection_review,
+        "active_when_removed": active_when_removed,
+        "package_change_blocked": package_change_blocked,
+        "connection_review": connection_review
+    }))
+}
+
+fn cancelled_workflow_has_pending_work(conn: &Connection, project: &str) -> Result<bool> {
+    if crate::runtime_queries::domain_workflow_running(conn, project)? {
+        return Ok(true);
+    }
+    conn.query_row(
+        "SELECT EXISTS(
+            SELECT 1 FROM governance_records i, json_each(i.data,'$.steps') s
+            WHERE i.type='workflow_instance' AND i.owner_project=?1
+              AND json_extract(i.data,'$.status') NOT IN ('completed','cancelled','skipped')
+              AND json_extract(s.value,'$.status') IN
+                  ('queued','waiting_input','waiting_confirmation','awaiting_acceptance','failed')
+        ) OR EXISTS(
+            SELECT 1 FROM governance_records s
+            WHERE s.owner_project=?1 AND s.type IN ('configured_session','controller_session')
+              AND (EXISTS(SELECT 1 FROM executions e WHERE e.session_id=s.definition_id AND e.writer_revoked=0)
+                OR EXISTS(SELECT 1 FROM turns t WHERE t.project_id=?1 AND t.session_id=s.definition_id
+                           AND t.status IN ('queued','dispatching','running','waiting_interaction')))
+        ) OR EXISTS(
+            SELECT 1 FROM governance_records w
+            WHERE w.owner_project=?1 AND (
+                (w.type IN ('platform_call','tool_call') AND json_extract(w.data,'$.status') IN ('prepared','running'))
+                OR (w.type IN ('workflow_intent','controller_tool_call') AND json_extract(w.data,'$.status')='prepared')
+                OR (w.type='workflow_change' AND json_extract(w.data,'$.status') IN ('prepared','waiting_quiescence'))
+                OR (w.type='workflow_reconciliation' AND json_extract(w.data,'$.status') IN ('prepared','inspecting','retry_ready'))
+                OR (w.type='platform_workspace_fence' AND json_extract(w.data,'$.status')='active')
+            )
+        )",
+        [project],
+        |row| row.get(0),
+    )
+    .map_err(storage)
+}
 const RUNNING: &str = "SELECT count(*) FROM turns t WHERE t.status NOT IN ('queued','completed','failed','cancelled') AND EXISTS(SELECT 1 FROM executions e WHERE e.session_id=t.session_id AND e.writer_revoked=0)";
 pub(super) fn running(conn: &Connection) -> Result<usize> {
     conn.query_row(RUNNING, [], |row| row.get(0))
@@ -32,7 +110,7 @@ fn stages(
               AND NOT EXISTS(SELECT 1 FROM repository_operations o
                   WHERE json_extract(o.action,'$.kind')='create_worktree'
                     AND json_extract(o.action,'$.owner')=json_extract(w.data,'$.owner_id')))",
-        repository_contexts::RUNNABLE_OPERATION,
+        RUNNABLE_OPERATION,
     );
     let work = &[
         (
@@ -86,8 +164,7 @@ fn stages(
         ready.push(S::Workflows);
     }
     if !ready.contains(&S::Controllers)
-        && (runtime_queries::controllers(conn)?
-            || runtime_queries::pending(conn, ports::WorkflowRuntimeWork::ControllerCalls)?)
+        && (runtime_queries::controllers(conn)? || runtime_queries::controller_calls_pending(conn)?)
     {
         ready.push(S::Controllers);
     }

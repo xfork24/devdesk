@@ -38,11 +38,11 @@
 | [src/experience.rs](../../../crates/adapters/src/experience.rs) | [领域包管理与跨项目经验索引](domain-packages-and-experience.md)（跨项目只读经验投影） |
 | [src/experience_directory.rs](../../../crates/adapters/src/experience_directory.rs) | [领域包管理与跨项目经验索引](domain-packages-and-experience.md)（有界经验目录展示头信息） |
 | [src/experience_index.rs](../../../crates/adapters/src/experience_index.rs) | [领域包管理与跨项目经验索引](domain-packages-and-experience.md)（按角色分区的经验索引与逻辑删除集） |
+| [src/extension_state.rs](../../../crates/adapters/src/extension_state.rs) | Isolated OCC-versioned SQLite persistence for L1 platform extensions. |
 | [src/factory_bundle.rs](../../../crates/adapters/src/factory_bundle.rs) | [出厂配置嵌入与全局目录](factory-and-configuration.md)（`initialize()`、`engineering_bundle()`） |
 | [src/feature_cache.rs](../../../crates/adapters/src/feature_cache.rs) | [存储生命周期、归档与维护](storage-lifecycle-and-maintenance.md)（已归档工作项的可丢弃只读索引快照缓存） |
 | [src/feature_pack.rs](../../../crates/adapters/src/feature_pack.rs) | [存储生命周期、归档与维护](storage-lifecycle-and-maintenance.md)（不可变终结工作包封装，先发布后退役旧文件） |
 | [src/feature_projection.rs](../../../crates/adapters/src/feature_projection.rs) | [存储生命周期、归档与维护](storage-lifecycle-and-maintenance.md)（终结工作包的可丢弃 SQL 只读投影） |
-| [src/global_migration.rs](../../../crates/adapters/src/global_migration.rs) | [存储生命周期、归档与维护](storage-lifecycle-and-maintenance.md)（`GLOBAL_SCHEMA_VERSION = 25` 离线升级） |
 | [src/harness.rs](../../../crates/adapters/src/harness.rs) | [Harness 协议与 Docker 容器](harness-and-protocols.md)（6 种提供方 `RoutingHarness`） |
 | [src/harness_acp.rs](../../../crates/adapters/src/harness_acp.rs) | [Harness 协议与 Docker 容器](harness-and-protocols.md)（共享 ACP v1 客户端） |
 | [src/harness_acp_setup.rs](../../../crates/adapters/src/harness_acp_setup.rs) | [Harness 协议与 Docker 容器](harness-and-protocols.md)（OpenCode/mcode/ZCode ACP 会话配置） |
@@ -69,7 +69,6 @@
 | [src/project_records.rs](../../../crates/adapters/src/project_records.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md)（单项目元数据分页与精确记录读取） |
 | [src/project_storage.rs](../../../crates/adapters/src/project_storage.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md)（不可变快照正文与开库载荷裁剪） |
 | [src/read_models.rs](../../../crates/adapters/src/read_models.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md)（索引化展示读模型） |
-| [src/repository_contexts.rs](../../../crates/adapters/src/repository_contexts.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md)（项目仓库上下文与工作副本元数据存储读取） |
 | [src/resource_commits.rs](../../../crates/adapters/src/resource_commits.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md) |
 | [src/resource_read_scope.rs](../../../crates/adapters/src/resource_read_scope.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md) |
 | [src/runtime_images.rs](../../../crates/adapters/src/runtime_images.rs) | [运行环境准备与验证](runtime-preparation.md) |
@@ -113,6 +112,7 @@
 | [tests/entities_create.rs](../../../crates/adapters/tests/entities_create.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md)（内核平台工具 `entities.create` 集成测试） |
 | [tests/experience_directory.rs](../../../crates/adapters/tests/experience_directory.rs) | [领域包管理与跨项目经验索引](domain-packages-and-experience.md) |
 | [tests/experience_imports.rs](../../../crates/adapters/tests/experience_imports.rs) | [领域包管理与跨项目经验索引](domain-packages-and-experience.md)（只增历史经验导入测试） |
+| [tests/extension_spi.rs](../../../crates/adapters/tests/extension_spi.rs) | End-to-end verification of the executable L1 Platform Extension SPI. Exercises `PlatformExtension`, `WorkspaceLeaseProvider`, `ExtensionStateStore`, `CoreInputProvider`, `HookDispatcher`, `ProvidedInput`, and `core_adapters` without modifying `devdesk-core`. |
 | [tests/frozen_history_performance.rs](../../../crates/adapters/tests/frozen_history_performance.rs) | [存储生命周期、归档与维护](storage-lifecycle-and-maintenance.md)（只读冷历史编解码基准） |
 | [tests/governance.rs](../../../crates/adapters/tests/governance.rs) | [出厂配置嵌入与全局目录](factory-and-configuration.md)（配置治理集成测试） |
 | [tests/integration_operations.rs](../../../crates/adapters/tests/integration_operations.rs) | [HTTP、MCP、OAuth 与 Skill 接入](external-integrations.md) |
@@ -125,12 +125,8 @@
 | [tests/project_creation.rs](../../../crates/adapters/tests/project_creation.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md)（项目元数据原子准入测试） |
 | [tests/project_reservations.rs](../../../crates/adapters/tests/project_reservations.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md)（项目身份预留幂等测试） |
 | [tests/project_standards.rs](../../../crates/adapters/tests/project_standards.rs) | [出厂配置嵌入与全局目录](factory-and-configuration.md)（项目规范不可变快照测试） |
-| [tests/project_update_context.rs](../../../crates/adapters/tests/project_update_context.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md)（有限项目更新准备测试） |
 | [tests/publication_retry.rs](../../../crates/adapters/tests/publication_retry.rs) | [存储生命周期、归档与维护](storage-lifecycle-and-maintenance.md)（离线发布重试恢复回归） |
 | [tests/read_models.rs](../../../crates/adapters/tests/read_models.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md) |
-| [tests/repository_dispatch.rs](../../../crates/adapters/tests/repository_dispatch.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md)（仓库派发与观察协议夹具测试） |
-| [tests/repository_projection.rs](../../../crates/adapters/tests/repository_projection.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md)（仓库回执原子投影测试） |
-| [tests/repository_update_context.rs](../../../crates/adapters/tests/repository_update_context.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md)（仓库元数据准备上下文测试） |
 | [tests/resource_commits.rs](../../../crates/adapters/tests/resource_commits.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md) |
 | [tests/runtime_registry.rs](../../../crates/adapters/tests/runtime_registry.rs) | [运行环境准备与验证](runtime-preparation.md) |
 | [tests/runtime_resources.rs](../../../crates/adapters/tests/runtime_resources.rs) | [运行环境准备与验证](runtime-preparation.md) |

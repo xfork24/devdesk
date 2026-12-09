@@ -1,6 +1,7 @@
 //! Explicit, offline performance entrypoints. Only a copied, compatible dataset is accepted.
 use super::*;
 use devdesk_adapters::performance;
+use devdesk_core::CatalogStore;
 use std::{io::Write, time::Instant};
 
 fn dataset() -> PathBuf {

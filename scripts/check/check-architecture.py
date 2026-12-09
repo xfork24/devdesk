@@ -42,20 +42,20 @@ def layer_errors(root: Path) -> list[str]:
         for dependency in package['dependencies']:
             if dependency['name'] in RANKS and RANKS[dependency['name']] > RANKS[package['name']]:
                 errors.append(f"{package['name']} -> {dependency['name']} ({dependency['kind'] or 'normal'})")
-    for path in (root / 'crates/domain/src').glob('*.rs'):
+    for path in (root / 'crates/domain/src').rglob('*.rs'):
         source = path.read_text().split('#[cfg(test)]')[0]
-        if re.search(r'std::(?:fs|process|env|time)::|uuid::|devdesk_(?:core|adapters|host)::', source):
+        if re.search(r'std::(?:fs|process|env|time|thread|sync)::|uuid::|rand::|tokio::|devdesk_(?:core|adapters|engineering|host)::', source):
             errors.append(f'{path.relative_to(root)} accesses the environment or an outer layer')
     core_build = root / 'crates/core/build.rs'
     if core_build.exists():
         errors.append('core has a product build script')
-    for path in (root / 'crates/adapters/src').glob('*.rs'):
+    for path in (root / 'crates/adapters/src').rglob('*.rs'):
         source = path.read_text().split('#[cfg(test)]')[0]
         if re.search(r'\bPath(?:Buf)?::(?:new|from)\(\s*env!\(\s*"CARGO_MANIFEST_DIR"', source):
             errors.append(f'{path.relative_to(root)} looks up runtime assets in the build checkout')
         if re.search(r'\b(?:compile_workflow_sources|render_source_task)\s*\(', source):
             errors.append(f'{path.relative_to(root)} compiles/renders application state')
-    for path in (root / 'crates/host/src').glob('*.rs'):
+    for path in (root / 'crates/host/src').rglob('*.rs'):
         if path.name.endswith('_tests.rs'):
             continue
         source = path.read_text().split('#[cfg(test)]\nmod tests')[0]
@@ -201,16 +201,105 @@ def engineering_vocabulary_errors(root: Path) -> list[str]:
     return errors
 
 
+DEEP_ENGINEERING_VOCABULARY = re.compile(
+    r'\bGitHub\w*\b'
+    r'|\bPullRequests?\b'
+    r'|\bEngineeringState\b'
+    r'|\bEngineeringStore\b'
+    r'|\bGitHead\b'
+    r'|\bTestRunner\b'
+    r'|\bTestInterface\b'
+    r'|\bRepositoryWorktree\b'
+    r'|\bRepositoryAction\b'
+    r'|\bRepositoryOperation\b'
+    r'|\bworktree\b'
+    r'|"git\.'
+    r'|"tests\.'
+    r'|"github\.'
+    r'|engineering\.sqlite3'
+    r'|git_snapshot'
+    r'|github_projects'
+    r'|engineering_bundle'
+    r'|engineering-tool-',
+    re.IGNORECASE,
+)
+RATCHET_CRATES = (
+    'crates/domain/src',
+    'crates/core/src',
+    'crates/adapters/src',
+    'crates/host/src',
+)
+RATCHET_PATH = Path(__file__).resolve().with_name('engineering-debt-ratchet.json')
+
+
+def deep_engineering_counts(root: Path) -> dict[str, int]:
+    """Count deep engineering leaks in production kernel sources (domain/core/adapters/host)."""
+    test_only = test_only_modules(kernel_sources(root / 'crates'))
+    counts: dict[str, int] = {}
+    for rel_dir in RATCHET_CRATES:
+        for path in sorted((root / rel_dir).rglob('*.rs')):
+            if path.resolve() in test_only or path.name.endswith('_tests.rs'):
+                continue
+            location = path.relative_to(root).as_posix()
+            production = path.read_text().split('#[cfg(test)]')[0]
+            sanitized = EXTERNAL_ACP_DISALLOWED.sub('"disallowedTools":[]', production)
+            hits = len(DEEP_ENGINEERING_VOCABULARY.findall(sanitized))
+            if hits:
+                counts[location] = hits
+    return counts
+
+
+def engineering_ratchet_errors(root: Path) -> tuple[list[str], int, int]:
+    """Ratchet guard: engineering debt in kernel crates may only decrease, never increase."""
+    actual = deep_engineering_counts(root)
+    if not RATCHET_PATH.exists():
+        return [f'missing ratchet baseline: {RATCHET_PATH.relative_to(root)}'], len(actual), sum(actual.values())
+    baseline: dict[str, int] = json.loads(RATCHET_PATH.read_text())
+    errors = []
+    for location, count in sorted(actual.items()):
+        allowed = baseline.get(location, 0)
+        if count > allowed:
+            errors.append(
+                f'{location}: deep engineering debt increased ({allowed} -> {count})'
+            )
+    for location, allowed in sorted(baseline.items()):
+        count = actual.get(location, 0)
+        if count < allowed:
+            errors.append(
+                f'{location}: deep engineering debt decreased ({allowed} -> {count}); '
+                f'run `python3 scripts/check/check-architecture.py --tighten-ratchet`'
+            )
+    return errors, len(actual), sum(actual.values())
+
+
 def main() -> None:
+    import sys
+    if '--tighten-ratchet' in sys.argv[1:]:
+        actual = deep_engineering_counts(ROOT)
+        if RATCHET_PATH.exists():
+            baseline: dict[str, int] = json.loads(RATCHET_PATH.read_text())
+            regressions = [
+                f'{loc}: {baseline.get(loc, 0)} -> {cnt}'
+                for loc, cnt in sorted(actual.items())
+                if cnt > baseline.get(loc, 0)
+            ]
+            if regressions:
+                raise SystemExit('cannot tighten ratchet while debt increased:\n' + '\n'.join(regressions))
+        RATCHET_PATH.write_text(json.dumps(actual, indent=2, sort_keys=True) + '\n')
+        print(f'ratchet tightened: {len(actual)} files, {sum(actual.values())} hits')
+        return
+    ratchet_errs, debt_files, debt_hits = engineering_ratchet_errors(ROOT)
     errors = (
         layer_errors(ROOT)
         + kernel_domain_errors(ROOT)
         + engineering_vocabulary_errors(ROOT)
+        + ratchet_errs
     )
     if errors:
         raise SystemExit('\n'.join(errors))
-    print('architecture: OK — layer dependencies, pure domain, resource boundary, '
-          'application authority, kernel/domain boundary, engineering vocabulary (0 hits)')
+    print(f'architecture: OK — layer dependencies, pure domain, resource boundary, '
+          f'application authority, kernel/domain boundary, engineering vocabulary (0 hits), '
+          f'deep engineering debt ratchet ({debt_files} files / {debt_hits} hits)')
 
 
 if __name__ == '__main__':

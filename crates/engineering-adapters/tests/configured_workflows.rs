@@ -505,10 +505,18 @@ impl ports::Harness for RecordingAgent {
                     .workspace
                     .as_ref()
                     .and_then(|lease| match &lease.handle.source {
-                        FrozenResourceSource::GitWorktree { view } => Some(view.as_ref()),
+                        FrozenResourceSource::ExtensionWorkspace {
+                            extension,
+                            workspace_kind,
+                            payload,
+                        } if extension == "engineering.git/1"
+                            && workspace_kind == "git_worktree" =>
+                        {
+                            serde_json::from_value::<FrozenCode>(payload.clone()).ok()
+                        }
                         _ => None,
                     })
-                    .or(request.code_view.as_ref()),
+                    .or_else(|| request.code_view.clone()),
             )
         {
             git.validate_view(&view.context, &view.revision)?;

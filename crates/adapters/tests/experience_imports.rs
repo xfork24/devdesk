@@ -3,7 +3,7 @@
 mod runtime;
 use devdesk_adapters::{FileArtifacts, SqliteStore, performance};
 use devdesk_core::{
-    Command, Engine, EngineeringStore, InvocationContext, concurrency::ResourceKey,
+    Command, Engine, InvocationContext, ResourceCommitStore, concurrency::ResourceKey,
     project_creation,
 };
 use devdesk_domain::*;

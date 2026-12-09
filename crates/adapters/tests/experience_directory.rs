@@ -2,7 +2,7 @@
 #[path = "../../../tests/support/runtime.rs"]
 mod runtime;
 use devdesk_adapters::{FileArtifacts, GlobalStore, SqliteStore, performance};
-use devdesk_core::{Engine, EngineeringStore, experience_directory::*};
+use devdesk_core::{Engine, ResourceCommitStore, experience_directory::*};
 use devdesk_domain::*;
 use serde_json::{Value, json};
 use std::sync::{Arc, Barrier, mpsc};

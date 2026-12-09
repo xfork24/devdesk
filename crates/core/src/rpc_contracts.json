@@ -7,7 +7,7 @@
       "scope": "explicit",
       "precondition": "catalog_and_head",
       "sites": [
-        "crates/core/src/governance.rs",
+        "crates/core/src/entity/governance.rs",
         "crates/core/src/lib.rs",
         "crates/host/src/governance.rs",
         "crates/host/src/workspace.rs"
@@ -19,7 +19,7 @@
       "scope": "explicit",
       "precondition": "none",
       "sites": [
-        "crates/core/src/agent_context.rs"
+        "crates/core/src/session/agent_context.rs"
       ]
     },
     {
@@ -28,7 +28,7 @@
       "scope": "explicit",
       "precondition": "none",
       "sites": [
-        "crates/core/src/agent_context.rs"
+        "crates/core/src/session/agent_context.rs"
       ]
     },
     {
@@ -37,8 +37,8 @@
       "scope": "explicit",
       "precondition": "absence_and_dependencies",
       "sites": [
-        "crates/core/src/governance.rs",
-        "crates/core/src/session_assembly.rs",
+        "crates/core/src/entity/governance.rs",
+        "crates/core/src/session/session_assembly.rs",
         "crates/host/src/governance.rs"
       ]
     },
@@ -48,7 +48,7 @@
       "scope": "explicit",
       "precondition": "catalog_and_head",
       "sites": [
-        "crates/core/src/governance.rs"
+        "crates/core/src/entity/governance.rs"
       ]
     },
     {
@@ -57,7 +57,7 @@
       "scope": "explicit",
       "precondition": "catalog_and_head",
       "sites": [
-        "crates/core/src/governance.rs"
+        "crates/core/src/entity/governance.rs"
       ]
     },
     {
@@ -66,18 +66,9 @@
       "scope": "explicit",
       "precondition": "catalog_and_head",
       "sites": [
-        "crates/core/src/governance.rs",
+        "crates/core/src/entity/governance.rs",
         "crates/core/src/lib.rs",
         "crates/host/src/governance.rs",
-        "crates/host/src/workspace.rs"
-      ]
-    },
-    {
-      "method": "binding.update",
-      "access": "retired",
-      "scope": "explicit",
-      "precondition": "rejected",
-      "sites": [
         "crates/host/src/workspace.rs"
       ]
     },
@@ -87,7 +78,7 @@
       "scope": "explicit",
       "precondition": "catalog_and_head",
       "sites": [
-        "crates/core/src/governance.rs"
+        "crates/core/src/entity/governance.rs"
       ]
     },
     {
@@ -96,7 +87,7 @@
       "scope": "explicit",
       "precondition": "catalog_and_head",
       "sites": [
-        "crates/core/src/governance.rs"
+        "crates/core/src/entity/governance.rs"
       ]
     },
     {
@@ -159,7 +150,7 @@
       "scope": "explicit",
       "precondition": "read_set",
       "sites": [
-        "crates/core/src/manager_workspace.rs"
+        "crates/core/src/workflow/manager_workspace.rs"
       ]
     },
     {
@@ -168,9 +159,9 @@
       "scope": "explicit",
       "precondition": "none",
       "sites": [
-        "crates/core/src/agent_context.rs",
-        "crates/core/src/manager_workspace.rs",
-        "crates/core/src/platform_tools.rs"
+        "crates/core/src/session/agent_context.rs",
+        "crates/core/src/workflow/manager_workspace.rs",
+        "crates/core/src/platform/platform_tools.rs"
       ]
     },
     {
@@ -180,9 +171,9 @@
       "precondition": "resource_read_set",
       "sites": [
         "crates/core/src/command_catalog.rs",
-        "crates/core/src/configuration_changes.rs",
-        "crates/core/src/manager_workspace.rs",
-        "crates/core/src/platform_tools.rs",
+        "crates/core/src/configuration/configuration_changes.rs",
+        "crates/core/src/workflow/manager_workspace.rs",
+        "crates/core/src/platform/platform_tools.rs",
         "crates/host/src/governance.rs"
       ]
     },
@@ -192,9 +183,9 @@
       "scope": "explicit",
       "precondition": "none",
       "sites": [
-        "crates/core/src/configuration_changes.rs",
-        "crates/core/src/manager_workspace.rs",
-        "crates/core/src/platform_tools.rs",
+        "crates/core/src/configuration/configuration_changes.rs",
+        "crates/core/src/workflow/manager_workspace.rs",
+        "crates/core/src/platform/platform_tools.rs",
         "crates/host/src/governance.rs"
       ]
     },
@@ -204,7 +195,7 @@
       "scope": "explicit",
       "precondition": "none",
       "sites": [
-        "crates/core/src/manager_workspace.rs"
+        "crates/core/src/workflow/manager_workspace.rs"
       ]
     },
     {
@@ -213,9 +204,9 @@
       "scope": "explicit",
       "precondition": "none",
       "sites": [
-        "crates/core/src/agent_context.rs",
-        "crates/core/src/manager_workspace.rs",
-        "crates/core/src/platform_tools.rs"
+        "crates/core/src/session/agent_context.rs",
+        "crates/core/src/workflow/manager_workspace.rs",
+        "crates/core/src/platform/platform_tools.rs"
       ]
     },
     {
@@ -225,7 +216,7 @@
       "precondition": "resource_read_set",
       "sites": [
         "crates/core/src/command_catalog.rs",
-        "crates/core/src/governance.rs",
+        "crates/core/src/entity/governance.rs",
         "crates/host/src/governance.rs"
       ]
     },
@@ -235,8 +226,8 @@
       "scope": "global",
       "precondition": "resource_read_set",
       "sites": [
-        "crates/core/src/configuration_transfers.rs",
-        "crates/core/src/default_permissions.rs",
+        "crates/core/src/configuration/configuration_transfers.rs",
+        "crates/core/src/configuration/default_permissions.rs",
         "crates/host/src/templates.rs",
         "crates/host/src/workspace.rs"
       ]
@@ -248,8 +239,8 @@
       "precondition": "resource_read_set",
       "sites": [
         "crates/core/src/command_catalog.rs",
-        "crates/core/src/manager_workspace.rs",
-        "crates/core/src/platform_tools.rs",
+        "crates/core/src/workflow/manager_workspace.rs",
+        "crates/core/src/platform/platform_tools.rs",
         "crates/host/src/governance.rs"
       ]
     },
@@ -260,8 +251,8 @@
       "precondition": "resource_read_set",
       "sites": [
         "crates/core/src/command_catalog.rs",
-        "crates/core/src/manager_workspace.rs",
-        "crates/core/src/platform_tools.rs",
+        "crates/core/src/workflow/manager_workspace.rs",
+        "crates/core/src/platform/platform_tools.rs",
         "crates/host/src/governance.rs"
       ]
     },
@@ -272,9 +263,9 @@
       "precondition": "resource_read_set",
       "sites": [
         "crates/core/src/command_catalog.rs",
-        "crates/core/src/configuration_transfers.rs",
-        "crates/core/src/manager_workspace.rs",
-        "crates/core/src/platform_tools.rs",
+        "crates/core/src/configuration/configuration_transfers.rs",
+        "crates/core/src/workflow/manager_workspace.rs",
+        "crates/core/src/platform/platform_tools.rs",
         "crates/host/src/governance.rs"
       ]
     },
@@ -284,8 +275,8 @@
       "scope": "explicit",
       "precondition": "none",
       "sites": [
-        "crates/core/src/manager_workspace.rs",
-        "crates/core/src/platform_tools.rs"
+        "crates/core/src/workflow/manager_workspace.rs",
+        "crates/core/src/platform/platform_tools.rs"
       ]
     },
     {
@@ -294,9 +285,9 @@
       "scope": "explicit",
       "precondition": "none",
       "sites": [
-        "crates/core/src/agent_context.rs",
-        "crates/core/src/manager_workspace.rs",
-        "crates/core/src/platform_tools.rs"
+        "crates/core/src/session/agent_context.rs",
+        "crates/core/src/workflow/manager_workspace.rs",
+        "crates/core/src/platform/platform_tools.rs"
       ]
     },
     {
@@ -314,7 +305,7 @@
       "scope": "explicit",
       "precondition": "resource_read_set",
       "sites": [
-        "crates/core/src/conversations.rs",
+        "crates/core/src/session/conversations.rs",
         "crates/host/src/workspace.rs"
       ]
     },
@@ -324,7 +315,7 @@
       "scope": "explicit",
       "precondition": "resource_read_set",
       "sites": [
-        "crates/core/src/session_commands.rs",
+        "crates/core/src/session/session_commands.rs",
         "crates/host/src/workspace.rs"
       ]
     },
@@ -334,14 +325,14 @@
       "scope": "explicit",
       "precondition": "resource_read_set",
       "sites": [
-        "crates/core/src/configured_runtime.rs",
-        "crates/core/src/controllers.rs",
-        "crates/core/src/conversations.rs",
-        "crates/core/src/governance.rs",
-        "crates/core/src/human_governance.rs",
+        "crates/core/src/workflow/configured_runtime.rs",
+        "crates/core/src/workflow/controllers.rs",
+        "crates/core/src/session/conversations.rs",
+        "crates/core/src/entity/governance.rs",
+        "crates/core/src/entity/human_governance.rs",
         "crates/core/src/lib.rs",
-        "crates/core/src/permission_switch.rs",
-        "crates/core/src/workflow_failure.rs",
+        "crates/core/src/configuration/permission_switch.rs",
+        "crates/core/src/workflow/workflow_evaluation.rs",
         "crates/host/src/permission_resources.rs",
         "crates/host/src/workspace.rs"
       ]
@@ -371,7 +362,7 @@
       "scope": "global",
       "precondition": "credential_binding_and_provider_head",
       "sites": [
-        "crates/core/src/credential_updates.rs",
+        "crates/core/src/configuration/credential_updates.rs",
         "crates/host/src/workspace.rs"
       ]
     },
@@ -403,21 +394,12 @@
       ]
     },
     {
-      "method": "definition.revise",
-      "access": "retired",
-      "scope": "explicit",
-      "precondition": "rejected",
-      "sites": [
-        "crates/host/src/workspace.rs"
-      ]
-    },
-    {
       "method": "delivery_type.create",
       "access": "mutation",
       "scope": "explicit",
       "precondition": "catalog_and_head",
       "sites": [
-        "crates/core/src/governance.rs"
+        "crates/core/src/entity/governance.rs"
       ]
     },
     {
@@ -426,7 +408,7 @@
       "scope": "explicit",
       "precondition": "catalog_and_head",
       "sites": [
-        "crates/core/src/governance.rs"
+        "crates/core/src/entity/governance.rs"
       ]
     },
     {
@@ -463,7 +445,7 @@
       "precondition": "command_id_active_epoch_and_expected_revision",
       "sites": [
         "crates/host/src/domains.rs",
-        "crates/core/src/domain_entities.rs"
+        "crates/core/src/entity/domain_entities.rs"
       ]
     },
     {
@@ -482,7 +464,7 @@
       "precondition": "command_id_active_epoch_and_expected_revision",
       "sites": [
         "crates/host/src/domains.rs",
-        "crates/core/src/domain_entities.rs"
+        "crates/core/src/entity/domain_entities.rs"
       ]
     },
     {
@@ -545,7 +527,7 @@
       "scope": "explicit",
       "precondition": "execution_binding",
       "sites": [
-        "crates/core/src/platform_tools.rs"
+        "crates/core/src/platform/platform_tools.rs"
       ]
     },
     {
@@ -554,7 +536,7 @@
       "scope": "explicit",
       "precondition": "resource_read_set",
       "sites": [
-        "crates/core/src/conversations.rs",
+        "crates/core/src/session/conversations.rs",
         "crates/host/src/workspace.rs"
       ]
     },
@@ -564,17 +546,8 @@
       "scope": "explicit",
       "precondition": "absence_and_dependencies",
       "sites": [
-        "crates/core/src/experience_directory.rs",
+        "crates/core/src/entity/experience_directory.rs",
         "crates/host/src/workspace.rs"
-      ]
-    },
-    {
-      "method": "experience.lookup",
-      "access": "retired",
-      "scope": "explicit",
-      "precondition": "rejected",
-      "sites": [
-        "crates/core/src/governance.rs"
       ]
     },
     {
@@ -592,7 +565,7 @@
       "scope": "explicit",
       "precondition": "execution_binding",
       "sites": [
-        "crates/core/src/platform_tools.rs"
+        "crates/core/src/platform/platform_tools.rs"
       ]
     },
     {
@@ -601,7 +574,7 @@
       "scope": "explicit",
       "precondition": "execution_binding",
       "sites": [
-        "crates/core/src/platform_tools.rs"
+        "crates/core/src/platform/platform_tools.rs"
       ]
     },
     {
@@ -610,7 +583,7 @@
       "scope": "explicit",
       "precondition": "execution_binding",
       "sites": [
-        "crates/core/src/platform_tools.rs"
+        "crates/core/src/platform/platform_tools.rs"
       ]
     },
     {
@@ -619,7 +592,7 @@
       "scope": "explicit",
       "precondition": "execution_binding",
       "sites": [
-        "crates/core/src/platform_tools.rs"
+        "crates/core/src/platform/platform_tools.rs"
       ]
     },
     {
@@ -628,7 +601,7 @@
       "scope": "explicit",
       "precondition": "execution_binding",
       "sites": [
-        "crates/core/src/platform_tools.rs"
+        "crates/core/src/platform/platform_tools.rs"
       ]
     },
     {
@@ -637,7 +610,7 @@
       "scope": "explicit",
       "precondition": "execution_binding",
       "sites": [
-        "crates/core/src/platform_tools.rs"
+        "crates/core/src/platform/platform_tools.rs"
       ]
     },
     {
@@ -673,7 +646,7 @@
       "scope": "explicit",
       "precondition": "catalog_and_head",
       "sites": [
-        "crates/core/src/governance.rs"
+        "crates/core/src/entity/governance.rs"
       ]
     },
     {
@@ -682,7 +655,7 @@
       "scope": "explicit",
       "precondition": "catalog_and_head",
       "sites": [
-        "crates/core/src/governance.rs"
+        "crates/core/src/entity/governance.rs"
       ]
     },
     {
@@ -692,7 +665,7 @@
       "precondition": "resource_read_set",
       "sites": [
         "crates/core/src/command_catalog.rs",
-        "crates/core/src/integrations.rs",
+        "crates/core/src/integration/integrations.rs",
         "crates/host/src/integrations.rs"
       ]
     },
@@ -703,7 +676,7 @@
       "precondition": "resource_read_set",
       "sites": [
         "crates/core/src/command_catalog.rs",
-        "crates/core/src/integrations.rs",
+        "crates/core/src/integration/integrations.rs",
         "crates/host/src/integrations.rs"
       ]
     },
@@ -713,7 +686,7 @@
       "scope": "explicit",
       "precondition": "resource_read_set",
       "sites": [
-        "crates/core/src/integrations.rs",
+        "crates/core/src/integration/integrations.rs",
         "crates/host/src/integrations.rs"
       ]
     },
@@ -723,7 +696,7 @@
       "scope": "explicit",
       "precondition": "resource_read_set",
       "sites": [
-        "crates/core/src/integrations.rs",
+        "crates/core/src/integration/integrations.rs",
         "crates/host/src/integrations.rs"
       ]
     },
@@ -733,7 +706,7 @@
       "scope": "explicit",
       "precondition": "resource_read_set",
       "sites": [
-        "crates/core/src/integrations.rs"
+        "crates/core/src/integration/integrations.rs"
       ]
     },
     {
@@ -797,7 +770,7 @@
       "scope": "explicit",
       "precondition": "resource_read_set",
       "sites": [
-        "crates/core/src/integrations.rs",
+        "crates/core/src/integration/integrations.rs",
         "crates/host/src/integrations.rs"
       ]
     },
@@ -816,7 +789,7 @@
       "scope": "explicit",
       "precondition": "resource_read_set",
       "sites": [
-        "crates/core/src/integrations.rs"
+        "crates/core/src/integration/integrations.rs"
       ]
     },
     {
@@ -825,7 +798,7 @@
       "scope": "explicit",
       "precondition": "resource_read_set",
       "sites": [
-        "crates/core/src/integrations.rs",
+        "crates/core/src/integration/integrations.rs",
         "crates/host/src/integrations.rs"
       ]
     },
@@ -835,7 +808,7 @@
       "scope": "explicit",
       "precondition": "absent_call_and_original_source_authority",
       "sites": [
-        "crates/core/src/tool_creation.rs",
+        "crates/core/src/integration/tool_creation.rs",
         "crates/host/src/integrations.rs"
       ]
     },
@@ -846,7 +819,7 @@
       "precondition": "resource_read_set",
       "sites": [
         "crates/core/src/command_catalog.rs",
-        "crates/core/src/integrations.rs",
+        "crates/core/src/integration/integrations.rs",
         "crates/host/src/integrations.rs"
       ]
     },
@@ -857,7 +830,7 @@
       "precondition": "resource_read_set",
       "sites": [
         "crates/core/src/command_catalog.rs",
-        "crates/core/src/integrations.rs",
+        "crates/core/src/integration/integrations.rs",
         "crates/host/src/integrations.rs"
       ]
     },
@@ -868,7 +841,7 @@
       "precondition": "resource_read_set",
       "sites": [
         "crates/core/src/command_catalog.rs",
-        "crates/core/src/integrations.rs",
+        "crates/core/src/integration/integrations.rs",
         "crates/core/src/lib.rs",
         "crates/host/src/integrations.rs"
       ]
@@ -879,7 +852,7 @@
       "scope": "explicit",
       "precondition": "resource_read_set",
       "sites": [
-        "crates/core/src/conversations.rs",
+        "crates/core/src/session/conversations.rs",
         "crates/host/src/workspace.rs"
       ]
     },
@@ -889,7 +862,7 @@
       "scope": "explicit",
       "precondition": "absence_and_dependencies",
       "sites": [
-        "crates/core/src/controllers.rs"
+        "crates/core/src/workflow/controllers.rs"
       ]
     },
     {
@@ -898,7 +871,7 @@
       "scope": "explicit",
       "precondition": "execution_binding",
       "sites": [
-        "crates/core/src/platform_tools.rs"
+        "crates/core/src/platform/platform_tools.rs"
       ]
     },
     {
@@ -907,7 +880,7 @@
       "scope": "explicit",
       "precondition": "catalog_and_head",
       "sites": [
-        "crates/core/src/governance.rs"
+        "crates/core/src/entity/governance.rs"
       ]
     },
     {
@@ -916,7 +889,7 @@
       "scope": "explicit",
       "precondition": "catalog_and_head",
       "sites": [
-        "crates/core/src/governance.rs"
+        "crates/core/src/entity/governance.rs"
       ]
     },
     {
@@ -925,7 +898,7 @@
       "scope": "explicit",
       "precondition": "catalog_and_head",
       "sites": [
-        "crates/core/src/governance.rs"
+        "crates/core/src/entity/governance.rs"
       ]
     },
     {
@@ -934,7 +907,7 @@
       "scope": "explicit",
       "precondition": "catalog_and_head",
       "sites": [
-        "crates/core/src/governance.rs"
+        "crates/core/src/entity/governance.rs"
       ]
     },
     {
@@ -943,7 +916,7 @@
       "scope": "explicit",
       "precondition": "catalog_and_head",
       "sites": [
-        "crates/core/src/governance.rs"
+        "crates/core/src/entity/governance.rs"
       ]
     },
     {
@@ -952,7 +925,7 @@
       "scope": "explicit",
       "precondition": "catalog_and_head",
       "sites": [
-        "crates/core/src/governance.rs"
+        "crates/core/src/entity/governance.rs"
       ]
     },
     {
@@ -970,7 +943,7 @@
       "scope": "explicit",
       "precondition": "resource_read_set",
       "sites": [
-        "crates/core/src/controller_lifecycle.rs"
+        "crates/core/src/workflow/controller_lifecycle.rs"
       ]
     },
     {
@@ -979,7 +952,7 @@
       "scope": "explicit",
       "precondition": "resource_read_set",
       "sites": [
-        "crates/core/src/controller_lifecycle.rs"
+        "crates/core/src/workflow/controller_lifecycle.rs"
       ]
     },
     {
@@ -988,7 +961,7 @@
       "scope": "explicit",
       "precondition": "absence_and_dependencies",
       "sites": [
-        "crates/core/src/controller_lifecycle.rs"
+        "crates/core/src/workflow/controller_lifecycle.rs"
       ]
     },
     {
@@ -997,7 +970,7 @@
       "scope": "explicit",
       "precondition": "resource_read_set",
       "sites": [
-        "crates/core/src/controller_lifecycle.rs"
+        "crates/core/src/workflow/controller_lifecycle.rs"
       ]
     },
     {
@@ -1006,16 +979,7 @@
       "scope": "explicit",
       "precondition": "resource_read_set",
       "sites": [
-        "crates/core/src/controller_lifecycle.rs"
-      ]
-    },
-    {
-      "method": "permission.bind",
-      "access": "retired",
-      "scope": "explicit",
-      "precondition": "rejected",
-      "sites": [
-        "crates/host/src/workspace.rs"
+        "crates/core/src/workflow/controller_lifecycle.rs"
       ]
     },
     {
@@ -1033,28 +997,10 @@
       "scope": "explicit",
       "precondition": "resource_read_set",
       "sites": [
-        "crates/core/src/configuration_transfers.rs",
+        "crates/core/src/configuration/configuration_transfers.rs",
         "crates/core/src/lib.rs",
-        "crates/core/src/permission_resources.rs",
+        "crates/core/src/configuration/permission_resources.rs",
         "crates/host/src/permission_resources.rs"
-      ]
-    },
-    {
-      "method": "permission.create",
-      "access": "retired",
-      "scope": "explicit",
-      "precondition": "rejected",
-      "sites": [
-        "crates/host/src/workspace.rs"
-      ]
-    },
-    {
-      "method": "permission.preflight",
-      "access": "retired",
-      "scope": "explicit",
-      "precondition": "rejected",
-      "sites": [
-        "crates/host/src/workspace.rs"
       ]
     },
     {
@@ -1064,7 +1010,7 @@
       "precondition": "resource_read_set",
       "sites": [
         "crates/core/src/command_catalog.rs",
-        "crates/core/src/permission_resources.rs",
+        "crates/core/src/configuration/permission_resources.rs",
         "crates/host/src/permission_resources.rs"
       ]
     },
@@ -1084,7 +1030,7 @@
       "precondition": "resource_read_set",
       "sites": [
         "crates/core/src/command_catalog.rs",
-        "crates/core/src/permission_resources.rs",
+        "crates/core/src/configuration/permission_resources.rs",
         "crates/host/src/permission_resources.rs"
       ]
     },
@@ -1105,17 +1051,8 @@
       "precondition": "resource_read_set",
       "sites": [
         "crates/core/src/command_catalog.rs",
-        "crates/core/src/permission_resources.rs",
+        "crates/core/src/configuration/permission_resources.rs",
         "crates/host/src/permission_resources.rs"
-      ]
-    },
-    {
-      "method": "permission.revise",
-      "access": "retired",
-      "scope": "explicit",
-      "precondition": "rejected",
-      "sites": [
-        "crates/host/src/workspace.rs"
       ]
     },
     {
@@ -1142,9 +1079,9 @@
       "scope": "explicit",
       "precondition": "none",
       "sites": [
-        "crates/core/src/agent_context.rs",
-        "crates/core/src/manager_workspace.rs",
-        "crates/core/src/platform_tools.rs"
+        "crates/core/src/session/agent_context.rs",
+        "crates/core/src/workflow/manager_workspace.rs",
+        "crates/core/src/platform/platform_tools.rs"
       ]
     },
     {
@@ -1153,10 +1090,10 @@
       "scope": "explicit",
       "precondition": "resource_read_set",
       "sites": [
-        "crates/core/src/configuration_changes.rs",
-        "crates/core/src/configuration_transfers.rs",
-        "crates/core/src/configured_workflows.rs",
-        "crates/core/src/governance.rs",
+        "crates/core/src/configuration/configuration_changes.rs",
+        "crates/core/src/configuration/configuration_transfers.rs",
+        "crates/core/src/workflow/configured_workflows.rs",
+        "crates/core/src/entity/governance.rs",
         "crates/host/src/governance.rs",
         "crates/host/src/workspace.rs"
       ]
@@ -1169,15 +1106,6 @@
       "sites": [
         "crates/core/src/lib.rs",
         "crates/host/src/github_projects.rs",
-        "crates/host/src/workspace.rs"
-      ]
-    },
-    {
-      "method": "project.open",
-      "access": "retired",
-      "scope": "global",
-      "precondition": "rejected",
-      "sites": [
         "crates/host/src/workspace.rs"
       ]
     },
@@ -1197,10 +1125,10 @@
       "scope": "explicit",
       "precondition": "none",
       "sites": [
-        "crates/core/src/agent_context.rs",
+        "crates/core/src/session/agent_context.rs",
         "crates/core/src/lib.rs",
-        "crates/core/src/manager_workspace.rs",
-        "crates/core/src/platform_tools.rs"
+        "crates/core/src/workflow/manager_workspace.rs",
+        "crates/core/src/platform/platform_tools.rs"
       ]
     },
     {
@@ -1209,9 +1137,9 @@
       "scope": "explicit",
       "precondition": "none",
       "sites": [
-        "crates/core/src/agent_context.rs",
-        "crates/core/src/manager_workspace.rs",
-        "crates/core/src/platform_tools.rs"
+        "crates/core/src/session/agent_context.rs",
+        "crates/core/src/workflow/manager_workspace.rs",
+        "crates/core/src/platform/platform_tools.rs"
       ]
     },
     {
@@ -1220,9 +1148,9 @@
       "scope": "explicit",
       "precondition": "none",
       "sites": [
-        "crates/core/src/agent_context.rs",
-        "crates/core/src/manager_workspace.rs",
-        "crates/core/src/platform_tools.rs"
+        "crates/core/src/session/agent_context.rs",
+        "crates/core/src/workflow/manager_workspace.rs",
+        "crates/core/src/platform/platform_tools.rs"
       ]
     },
     {
@@ -1231,9 +1159,9 @@
       "scope": "explicit",
       "precondition": "none",
       "sites": [
-        "crates/core/src/agent_context.rs",
-        "crates/core/src/manager_workspace.rs",
-        "crates/core/src/platform_tools.rs"
+        "crates/core/src/session/agent_context.rs",
+        "crates/core/src/workflow/manager_workspace.rs",
+        "crates/core/src/platform/platform_tools.rs"
       ]
     },
     {
@@ -1242,7 +1170,7 @@
       "scope": "explicit",
       "precondition": "resource_read_set",
       "sites": [
-        "crates/core/src/workspace_commands.rs"
+        "crates/core/src/entity/workspace_commands.rs"
       ]
     },
     {
@@ -1251,7 +1179,7 @@
       "scope": "explicit",
       "precondition": "resource_read_set",
       "sites": [
-        "crates/core/src/proposal_commands.rs"
+        "crates/core/src/entity/proposal_commands.rs"
       ]
     },
     {
@@ -1260,7 +1188,7 @@
       "scope": "explicit",
       "precondition": "resource_read_set",
       "sites": [
-        "crates/core/src/proposal_commands.rs"
+        "crates/core/src/entity/proposal_commands.rs"
       ]
     },
     {
@@ -1269,7 +1197,7 @@
       "scope": "explicit",
       "precondition": "resource_read_set",
       "sites": [
-        "crates/core/src/proposal_commands.rs"
+        "crates/core/src/entity/proposal_commands.rs"
       ]
     },
     {
@@ -1278,7 +1206,7 @@
       "scope": "explicit",
       "precondition": "resource_read_set",
       "sites": [
-        "crates/core/src/proposal_commands.rs"
+        "crates/core/src/entity/proposal_commands.rs"
       ]
     },
     {
@@ -1287,7 +1215,7 @@
       "scope": "explicit",
       "precondition": "resource_read_set",
       "sites": [
-        "crates/core/src/proposal_commands.rs"
+        "crates/core/src/entity/proposal_commands.rs"
       ]
     },
     {
@@ -1306,7 +1234,7 @@
       "scope": "explicit",
       "precondition": "none",
       "sites": [
-        "crates/core/src/governance.rs",
+        "crates/core/src/entity/governance.rs",
         "crates/host/src/configuration_read.rs",
         "crates/host/src/governance.rs"
       ]
@@ -1317,7 +1245,7 @@
       "scope": "explicit",
       "precondition": "none",
       "sites": [
-        "crates/core/src/governance.rs",
+        "crates/core/src/entity/governance.rs",
         "crates/host/src/configuration_read.rs",
         "crates/host/src/governance.rs"
       ]
@@ -1348,7 +1276,7 @@
       "precondition": "none",
       "sites": [
         "crates/core/src/command_catalog.rs",
-        "crates/core/src/configuration.rs",
+        "crates/core/src/configuration/configuration.rs",
         "crates/host/src/configuration_read.rs",
         "crates/host/src/governance.rs"
       ]
@@ -1371,7 +1299,7 @@
       "scope": "explicit",
       "precondition": "none",
       "sites": [
-        "crates/core/src/configuration_changes.rs",
+        "crates/core/src/configuration/configuration_changes.rs",
         "crates/host/src/governance.rs"
       ]
     },
@@ -1399,7 +1327,7 @@
       "scope": "explicit",
       "precondition": "none",
       "sites": [
-        "crates/core/src/configuration.rs",
+        "crates/core/src/configuration/configuration.rs",
         "crates/host/src/governance.rs"
       ]
     },
@@ -1419,7 +1347,7 @@
       "precondition": "none",
       "sites": [
         "crates/core/src/command_catalog.rs",
-        "crates/core/src/governance.rs",
+        "crates/core/src/entity/governance.rs",
         "crates/host/src/configuration_read.rs",
         "crates/host/src/governance.rs"
       ]
@@ -1440,15 +1368,6 @@
       "precondition": "none",
       "sites": [
         "crates/host/src/domains.rs"
-      ]
-    },
-    {
-      "method": "query.default_configuration",
-      "access": "retired",
-      "scope": "explicit",
-      "precondition": "rejected",
-      "sites": [
-        "crates/host/src/workspace.rs"
       ]
     },
     {
@@ -1548,7 +1467,7 @@
       "scope": "explicit",
       "precondition": "none",
       "sites": [
-        "crates/core/src/configured_runtime.rs"
+        "crates/core/src/workflow/configured_runtime.rs"
       ]
     },
     {
@@ -1577,7 +1496,7 @@
       "precondition": "none",
       "sites": [
         "crates/core/src/command_catalog.rs",
-        "crates/core/src/integrations.rs",
+        "crates/core/src/integration/integrations.rs",
         "crates/host/src/configuration_read.rs",
         "crates/host/src/integrations.rs"
       ]
@@ -1589,7 +1508,7 @@
       "precondition": "none",
       "sites": [
         "crates/core/src/command_catalog.rs",
-        "crates/core/src/integrations.rs",
+        "crates/core/src/integration/integrations.rs",
         "crates/host/src/configuration_read.rs",
         "crates/host/src/integrations.rs"
       ]
@@ -1651,22 +1570,13 @@
       ]
     },
     {
-      "method": "query.permissions",
-      "access": "retired",
-      "scope": "explicit",
-      "precondition": "rejected",
-      "sites": [
-        "crates/host/src/workspace.rs"
-      ]
-    },
-    {
       "method": "query.project_configuration",
       "access": "read",
       "scope": "explicit",
       "precondition": "none",
       "sites": [
         "crates/core/src/command_catalog.rs",
-        "crates/core/src/governance.rs",
+        "crates/core/src/entity/governance.rs",
         "crates/host/src/configuration_read.rs"
       ]
     },
@@ -1694,7 +1604,7 @@
       "scope": "explicit",
       "precondition": "none",
       "sites": [
-        "crates/core/src/standards.rs",
+        "crates/core/src/configuration/standards.rs",
         "crates/host/src/governance.rs"
       ]
     },
@@ -1713,7 +1623,7 @@
       "scope": "explicit",
       "precondition": "none",
       "sites": [
-        "crates/core/src/governance.rs"
+        "crates/core/src/entity/governance.rs"
       ]
     },
     {
@@ -1741,7 +1651,7 @@
       "precondition": "none",
       "sites": [
         "crates/core/src/command_catalog.rs",
-        "crates/core/src/governance.rs",
+        "crates/core/src/entity/governance.rs",
         "crates/host/src/configuration_read.rs",
         "crates/host/src/governance.rs"
       ]
@@ -1780,7 +1690,7 @@
       "scope": "explicit",
       "precondition": "none",
       "sites": [
-        "crates/core/src/conversations.rs",
+        "crates/core/src/session/conversations.rs",
         "crates/host/src/workspace.rs"
       ]
     },
@@ -1790,7 +1700,7 @@
       "scope": "explicit",
       "precondition": "none",
       "sites": [
-        "crates/core/src/conversations.rs",
+        "crates/core/src/session/conversations.rs",
         "crates/host/src/workspace.rs"
       ]
     },
@@ -1828,7 +1738,7 @@
       "scope": "explicit",
       "precondition": "none",
       "sites": [
-        "crates/core/src/standards.rs",
+        "crates/core/src/configuration/standards.rs",
         "crates/host/src/configuration_read.rs",
         "crates/host/src/governance.rs"
       ]
@@ -1839,7 +1749,7 @@
       "scope": "explicit",
       "precondition": "none",
       "sites": [
-        "crates/core/src/standards.rs",
+        "crates/core/src/configuration/standards.rs",
         "crates/host/src/configuration_read.rs",
         "crates/host/src/governance.rs"
       ]
@@ -1850,7 +1760,7 @@
       "scope": "explicit",
       "precondition": "none",
       "sites": [
-        "crates/core/src/standards.rs",
+        "crates/core/src/configuration/standards.rs",
         "crates/host/src/governance.rs"
       ]
     },
@@ -1860,7 +1770,7 @@
       "scope": "explicit",
       "precondition": "none",
       "sites": [
-        "crates/core/src/standards.rs",
+        "crates/core/src/configuration/standards.rs",
         "crates/host/src/governance.rs"
       ]
     },
@@ -1901,7 +1811,7 @@
       "precondition": "none",
       "sites": [
         "crates/core/src/history.rs",
-        "crates/core/src/integrations.rs",
+        "crates/core/src/integration/integrations.rs",
         "crates/host/src/integrations.rs",
         "crates/host/src/workspace.rs"
       ]
@@ -1921,7 +1831,7 @@
       "scope": "explicit",
       "precondition": "none",
       "sites": [
-        "crates/core/src/standards.rs",
+        "crates/core/src/configuration/standards.rs",
         "crates/host/src/governance.rs",
         "crates/host/src/workspace.rs"
       ]
@@ -1941,7 +1851,7 @@
       "scope": "explicit",
       "precondition": "none",
       "sites": [
-        "crates/core/src/standards.rs",
+        "crates/core/src/configuration/standards.rs",
         "crates/host/src/governance.rs"
       ]
     },
@@ -1951,7 +1861,7 @@
       "scope": "explicit",
       "precondition": "none",
       "sites": [
-        "crates/core/src/governance.rs",
+        "crates/core/src/entity/governance.rs",
         "crates/host/src/configuration_read.rs",
         "crates/host/src/governance.rs"
       ]
@@ -1962,7 +1872,7 @@
       "scope": "explicit",
       "precondition": "none",
       "sites": [
-        "crates/core/src/orchestration.rs"
+        "crates/core/src/workflow/orchestration.rs"
       ]
     },
     {
@@ -1980,7 +1890,7 @@
       "scope": "explicit",
       "precondition": "none",
       "sites": [
-        "crates/core/src/orchestration.rs"
+        "crates/core/src/workflow/orchestration.rs"
       ]
     },
     {
@@ -1989,7 +1899,7 @@
       "scope": "explicit",
       "precondition": "none",
       "sites": [
-        "crates/core/src/governance.rs",
+        "crates/core/src/entity/governance.rs",
         "crates/host/src/configuration_read.rs",
         "crates/host/src/governance.rs"
       ]
@@ -2028,8 +1938,8 @@
       "scope": "explicit",
       "precondition": "none",
       "sites": [
-        "crates/core/src/configured_runtime.rs",
-        "crates/core/src/governance.rs"
+        "crates/core/src/workflow/configured_runtime.rs",
+        "crates/core/src/entity/governance.rs"
       ]
     },
     {
@@ -2056,8 +1966,8 @@
       "scope": "explicit",
       "precondition": "none",
       "sites": [
-        "crates/core/src/configured_workflows.rs",
-        "crates/core/src/governance.rs",
+        "crates/core/src/workflow/configured_workflows.rs",
+        "crates/core/src/entity/governance.rs",
         "crates/host/src/governance.rs"
       ]
     },
@@ -2085,7 +1995,7 @@
       "scope": "explicit",
       "precondition": "none",
       "sites": [
-        "crates/core/src/configured_workflows.rs",
+        "crates/core/src/workflow/configured_workflows.rs",
         "crates/host/src/configuration_read.rs",
         "crates/host/src/governance.rs"
       ]
@@ -2096,7 +2006,7 @@
       "scope": "explicit",
       "precondition": "none",
       "sites": [
-        "crates/core/src/configured_workflows.rs",
+        "crates/core/src/workflow/configured_workflows.rs",
         "crates/host/src/governance.rs"
       ]
     },
@@ -2106,8 +2016,8 @@
       "scope": "explicit",
       "precondition": "none",
       "sites": [
-        "crates/core/src/configured_workflows.rs",
-        "crates/core/src/governance.rs",
+        "crates/core/src/workflow/configured_workflows.rs",
+        "crates/core/src/entity/governance.rs",
         "crates/host/src/governance.rs"
       ]
     },
@@ -2117,7 +2027,7 @@
       "scope": "explicit",
       "precondition": "none",
       "sites": [
-        "crates/core/src/governance.rs",
+        "crates/core/src/entity/governance.rs",
         "crates/host/src/governance.rs"
       ]
     },
@@ -2128,7 +2038,7 @@
       "precondition": "none",
       "sites": [
         "crates/core/src/command_catalog.rs",
-        "crates/core/src/governance.rs",
+        "crates/core/src/entity/governance.rs",
         "crates/host/src/configuration_read.rs",
         "crates/host/src/governance.rs"
       ]
@@ -2150,7 +2060,7 @@
       "scope": "explicit",
       "precondition": "resource_read_set",
       "sites": [
-        "crates/core/src/repository_runtime.rs"
+        "crates/core/src/platform/repository_runtime.rs"
       ]
     },
     {
@@ -2159,7 +2069,7 @@
       "scope": "explicit",
       "precondition": "resource_read_set",
       "sites": [
-        "crates/core/src/repository_runtime.rs"
+        "crates/core/src/platform/repository_runtime.rs"
       ]
     },
     {
@@ -2168,7 +2078,7 @@
       "scope": "explicit",
       "precondition": "resource_read_set",
       "sites": [
-        "crates/core/src/repository_runtime.rs"
+        "crates/core/src/platform/repository_runtime.rs"
       ]
     },
     {
@@ -2186,7 +2096,7 @@
       "scope": "explicit",
       "precondition": "catalog_and_head",
       "sites": [
-        "crates/core/src/governance.rs",
+        "crates/core/src/entity/governance.rs",
         "crates/host/src/governance.rs"
       ]
     },
@@ -2286,7 +2196,7 @@
       "scope": "explicit",
       "precondition": "catalog_and_head",
       "sites": [
-        "crates/core/src/governance.rs"
+        "crates/core/src/entity/governance.rs"
       ]
     },
     {
@@ -2295,7 +2205,7 @@
       "scope": "explicit",
       "precondition": "catalog_and_head",
       "sites": [
-        "crates/core/src/governance.rs"
+        "crates/core/src/entity/governance.rs"
       ]
     },
     {
@@ -2313,7 +2223,7 @@
       "scope": "explicit",
       "precondition": "resource_read_set",
       "sites": [
-        "crates/core/src/session_commands.rs",
+        "crates/core/src/session/session_commands.rs",
         "crates/host/src/workspace.rs"
       ]
     },
@@ -2323,13 +2233,13 @@
       "scope": "explicit",
       "precondition": "absence_and_dependencies",
       "sites": [
-        "crates/core/src/configured_runtime.rs",
-        "crates/core/src/controllers.rs",
-        "crates/core/src/conversations.rs",
-        "crates/core/src/governance.rs",
+        "crates/core/src/workflow/configured_runtime.rs",
+        "crates/core/src/workflow/controllers.rs",
+        "crates/core/src/session/conversations.rs",
+        "crates/core/src/entity/governance.rs",
         "crates/core/src/lib.rs",
-        "crates/core/src/permission_switch.rs",
-        "crates/core/src/session_assembly.rs",
+        "crates/core/src/configuration/permission_switch.rs",
+        "crates/core/src/session/session_assembly.rs",
         "crates/host/src/governance.rs",
         "crates/host/src/workspace.rs"
       ]
@@ -2367,7 +2277,7 @@
       "scope": "explicit",
       "precondition": "none",
       "sites": [
-        "crates/core/src/integrations.rs",
+        "crates/core/src/integration/integrations.rs",
         "crates/host/src/integrations.rs"
       ]
     },
@@ -2378,8 +2288,8 @@
       "precondition": "catalog_and_head",
       "sites": [
         "crates/core/src/command_catalog.rs",
-        "crates/core/src/configuration_changes.rs",
-        "crates/core/src/integrations.rs",
+        "crates/core/src/configuration/configuration_changes.rs",
+        "crates/core/src/integration/integrations.rs",
         "crates/core/src/lib.rs",
         "crates/host/src/integrations.rs"
       ]
@@ -2436,9 +2346,9 @@
       "scope": "explicit",
       "precondition": "none",
       "sites": [
-        "crates/core/src/agent_context.rs",
-        "crates/core/src/manager_workspace.rs",
-        "crates/core/src/platform_tools.rs"
+        "crates/core/src/session/agent_context.rs",
+        "crates/core/src/workflow/manager_workspace.rs",
+        "crates/core/src/platform/platform_tools.rs"
       ]
     },
     {
@@ -2456,7 +2366,7 @@
       "scope": "explicit",
       "precondition": "catalog_and_head",
       "sites": [
-        "crates/core/src/standards.rs",
+        "crates/core/src/configuration/standards.rs",
         "crates/host/src/governance.rs"
       ]
     },
@@ -2466,7 +2376,7 @@
       "scope": "explicit",
       "precondition": "catalog_and_head",
       "sites": [
-        "crates/core/src/standards.rs",
+        "crates/core/src/configuration/standards.rs",
         "crates/host/src/governance.rs"
       ]
     },
@@ -2476,7 +2386,7 @@
       "scope": "explicit",
       "precondition": "none",
       "sites": [
-        "crates/core/src/standards.rs",
+        "crates/core/src/configuration/standards.rs",
         "crates/host/src/governance.rs"
       ]
     },
@@ -2486,7 +2396,7 @@
       "scope": "explicit",
       "precondition": "catalog_and_head",
       "sites": [
-        "crates/core/src/governance.rs"
+        "crates/core/src/entity/governance.rs"
       ]
     },
     {
@@ -2495,7 +2405,7 @@
       "scope": "explicit",
       "precondition": "catalog_and_head",
       "sites": [
-        "crates/core/src/governance.rs"
+        "crates/core/src/entity/governance.rs"
       ]
     },
     {
@@ -2504,7 +2414,7 @@
       "scope": "explicit",
       "precondition": "execution_binding",
       "sites": [
-        "crates/core/src/platform_tools.rs"
+        "crates/core/src/platform/platform_tools.rs"
       ]
     },
     {
@@ -2513,7 +2423,7 @@
       "scope": "explicit",
       "precondition": "execution_binding",
       "sites": [
-        "crates/core/src/platform_tools.rs"
+        "crates/core/src/platform/platform_tools.rs"
       ]
     },
     {
@@ -2522,7 +2432,7 @@
       "scope": "explicit",
       "precondition": "native_revision_and_resource_read_set",
       "sites": [
-        "crates/core/src/tool_calls.rs"
+        "crates/core/src/integration/tool_calls.rs"
       ]
     },
     {
@@ -2540,8 +2450,8 @@
       "scope": "explicit",
       "precondition": "native_revision_and_resource_read_set",
       "sites": [
-        "crates/core/src/tool_calls.rs",
-        "crates/core/src/integrations.rs"
+        "crates/core/src/integration/tool_calls.rs",
+        "crates/core/src/integration/integrations.rs"
       ]
     },
     {
@@ -2550,7 +2460,7 @@
       "scope": "explicit",
       "precondition": "native_revision_and_resource_read_set",
       "sites": [
-        "crates/core/src/tool_calls.rs"
+        "crates/core/src/integration/tool_calls.rs"
       ]
     },
     {
@@ -2559,7 +2469,7 @@
       "scope": "explicit",
       "precondition": "catalog_and_head",
       "sites": [
-        "crates/core/src/governance.rs"
+        "crates/core/src/entity/governance.rs"
       ]
     },
     {
@@ -2568,7 +2478,7 @@
       "scope": "explicit",
       "precondition": "catalog_and_head",
       "sites": [
-        "crates/core/src/governance.rs"
+        "crates/core/src/entity/governance.rs"
       ]
     },
     {
@@ -2577,10 +2487,10 @@
       "scope": "explicit",
       "precondition": "resource_read_set",
       "sites": [
-        "crates/core/src/configuration_changes.rs",
-        "crates/core/src/configuration_transfers.rs",
-        "crates/core/src/human_governance.rs",
-        "crates/core/src/standards.rs",
+        "crates/core/src/configuration/configuration_changes.rs",
+        "crates/core/src/configuration/configuration_transfers.rs",
+        "crates/core/src/entity/human_governance.rs",
+        "crates/core/src/configuration/standards.rs",
         "crates/host/src/governance.rs",
         "crates/host/src/workspace.rs"
       ]
@@ -2591,7 +2501,7 @@
       "scope": "explicit",
       "precondition": "resource_read_set",
       "sites": [
-        "crates/core/src/workflow_controls.rs"
+        "crates/core/src/workflow/workflow_controls.rs"
       ]
     },
     {
@@ -2600,7 +2510,7 @@
       "scope": "explicit",
       "precondition": "resource_read_set",
       "sites": [
-        "crates/core/src/workflow_controls.rs"
+        "crates/core/src/workflow/workflow_controls.rs"
       ]
     },
     {
@@ -2609,9 +2519,9 @@
       "scope": "explicit",
       "precondition": "none",
       "sites": [
-        "crates/core/src/controllers.rs",
-        "crates/core/src/orchestration.rs",
-        "crates/core/src/platform_tools.rs",
+        "crates/core/src/workflow/controllers.rs",
+        "crates/core/src/workflow/orchestration.rs",
+        "crates/core/src/platform/platform_tools.rs",
         "crates/host/src/governance.rs"
       ]
     },
@@ -2621,8 +2531,8 @@
       "scope": "explicit",
       "precondition": "resource_read_set",
       "sites": [
-        "crates/core/src/workflow_controls.rs",
-        "crates/core/src/workflow_change_commit.rs"
+        "crates/core/src/workflow/workflow_controls.rs",
+        "crates/core/src/workflow/workflow_change_commit.rs"
       ]
     },
     {
@@ -2631,7 +2541,7 @@
       "scope": "explicit",
       "precondition": "resource_read_set",
       "sites": [
-        "crates/core/src/workflow_controls.rs"
+        "crates/core/src/workflow/workflow_controls.rs"
       ]
     },
     {
@@ -2640,9 +2550,9 @@
       "scope": "explicit",
       "precondition": "native_turn_epoch_plan",
       "sites": [
-        "crates/core/src/controllers.rs",
-        "crates/core/src/controller_interactions.rs",
-        "crates/core/src/platform_tools.rs"
+        "crates/core/src/workflow/controllers.rs",
+        "crates/core/src/workflow/controller_interactions.rs",
+        "crates/core/src/platform/platform_tools.rs"
       ]
     },
     {
@@ -2651,9 +2561,9 @@
       "scope": "explicit",
       "precondition": "native_turn_epoch_delivery",
       "sites": [
-        "crates/core/src/controllers.rs",
-        "crates/core/src/controller_events.rs",
-        "crates/core/src/platform_tools.rs"
+        "crates/core/src/workflow/controllers.rs",
+        "crates/core/src/workflow/controller_events.rs",
+        "crates/core/src/platform/platform_tools.rs"
       ]
     },
     {
@@ -2662,7 +2572,7 @@
       "scope": "explicit",
       "precondition": "resource_read_set",
       "sites": [
-        "crates/core/src/workflow_controls.rs"
+        "crates/core/src/workflow/workflow_controls.rs"
       ]
     },
     {
@@ -2671,8 +2581,8 @@
       "scope": "explicit",
       "precondition": "resource_read_set",
       "sites": [
-        "crates/core/src/workflow_controls.rs",
-        "crates/core/src/workflow_material_inputs.rs"
+        "crates/core/src/workflow/workflow_controls.rs",
+        "crates/core/src/workflow/workflow_material_inputs.rs"
       ]
     },
     {
@@ -2681,7 +2591,7 @@
       "scope": "explicit",
       "precondition": "resource_read_set",
       "sites": [
-        "crates/core/src/workflow_controls.rs"
+        "crates/core/src/workflow/workflow_controls.rs"
       ]
     },
     {
@@ -2690,7 +2600,7 @@
       "scope": "explicit",
       "precondition": "resource_read_set",
       "sites": [
-        "crates/core/src/workflow_controls.rs"
+        "crates/core/src/workflow/workflow_controls.rs"
       ]
     },
     {
@@ -2699,8 +2609,8 @@
       "scope": "explicit",
       "precondition": "resource_read_set",
       "sites": [
-        "crates/core/src/workflow_controls.rs",
-        "crates/core/src/workflow_delivery_migration.rs"
+        "crates/core/src/workflow/workflow_controls.rs",
+        "crates/core/src/platform/workflow_delivery_migration.rs"
       ]
     },
     {
@@ -2709,7 +2619,7 @@
       "scope": "explicit",
       "precondition": "absence_and_dependencies",
       "sites": [
-        "crates/core/src/workflow_controls.rs"
+        "crates/core/src/workflow/workflow_controls.rs"
       ]
     },
     {
@@ -2718,7 +2628,7 @@
       "scope": "explicit",
       "precondition": "resource_read_set",
       "sites": [
-        "crates/core/src/workflow_controls.rs"
+        "crates/core/src/workflow/workflow_controls.rs"
       ]
     },
     {
@@ -2727,7 +2637,7 @@
       "scope": "explicit",
       "precondition": "resource_read_set",
       "sites": [
-        "crates/core/src/workflow_controls.rs"
+        "crates/core/src/workflow/workflow_controls.rs"
       ]
     },
     {
@@ -2736,7 +2646,7 @@
       "scope": "explicit",
       "precondition": "root_revision_and_driver_epoch",
       "sites": [
-        "crates/core/src/workflow_controls.rs"
+        "crates/core/src/workflow/workflow_controls.rs"
       ]
     },
     {
@@ -2745,9 +2655,9 @@
       "scope": "explicit",
       "precondition": "none",
       "sites": [
-        "crates/core/src/controllers.rs",
-        "crates/core/src/orchestration.rs",
-        "crates/core/src/platform_tools.rs",
+        "crates/core/src/workflow/controllers.rs",
+        "crates/core/src/workflow/orchestration.rs",
+        "crates/core/src/platform/platform_tools.rs",
         "crates/host/src/governance.rs"
       ]
     },
@@ -2757,9 +2667,9 @@
       "scope": "explicit",
       "precondition": "none",
       "sites": [
-        "crates/core/src/controllers.rs",
-        "crates/core/src/orchestration.rs",
-        "crates/core/src/platform_tools.rs",
+        "crates/core/src/workflow/controllers.rs",
+        "crates/core/src/workflow/orchestration.rs",
+        "crates/core/src/platform/platform_tools.rs",
         "crates/host/src/governance.rs"
       ]
     },
@@ -2769,7 +2679,7 @@
       "scope": "explicit",
       "precondition": "resource_read_set",
       "sites": [
-        "crates/core/src/workflow_controls.rs"
+        "crates/core/src/workflow/workflow_controls.rs"
       ]
     },
     {
@@ -2778,7 +2688,7 @@
       "scope": "explicit",
       "precondition": "resource_read_set",
       "sites": [
-        "crates/core/src/workflow_controls.rs"
+        "crates/core/src/workflow/workflow_controls.rs"
       ]
     },
     {
@@ -2787,10 +2697,10 @@
       "scope": "explicit",
       "precondition": "none",
       "sites": [
-        "crates/core/src/controllers.rs",
-        "crates/core/src/orchestration.rs",
-        "crates/core/src/platform_tools.rs",
-        "crates/core/src/workflow_driver.rs",
+        "crates/core/src/workflow/controllers.rs",
+        "crates/core/src/workflow/orchestration.rs",
+        "crates/core/src/platform/platform_tools.rs",
+        "crates/core/src/workflow/workflow_driving.rs",
         "crates/host/src/governance.rs"
       ]
     },
@@ -2800,7 +2710,7 @@
       "scope": "explicit",
       "precondition": "resource_read_set",
       "sites": [
-        "crates/core/src/workflow_controls.rs"
+        "crates/core/src/workflow/workflow_controls.rs"
       ]
     },
     {
@@ -2809,11 +2719,11 @@
       "scope": "explicit",
       "precondition": "none",
       "sites": [
-        "crates/core/src/agent_context.rs",
-        "crates/core/src/configured_runtime.rs",
-        "crates/core/src/controllers.rs",
-        "crates/core/src/orchestration.rs",
-        "crates/core/src/platform_tools.rs",
+        "crates/core/src/session/agent_context.rs",
+        "crates/core/src/workflow/configured_runtime.rs",
+        "crates/core/src/workflow/controllers.rs",
+        "crates/core/src/workflow/orchestration.rs",
+        "crates/core/src/platform/platform_tools.rs",
         "crates/host/src/governance.rs"
       ]
     },
@@ -2823,7 +2733,7 @@
       "scope": "explicit",
       "precondition": "resource_read_set",
       "sites": [
-        "crates/core/src/workflow_controls.rs"
+        "crates/core/src/workflow/workflow_controls.rs"
       ]
     },
     {
@@ -2833,7 +2743,7 @@
       "precondition": "resource_read_set",
       "sites": [
         "crates/core/src/command_catalog.rs",
-        "crates/core/src/configured_workflows.rs",
+        "crates/core/src/workflow/configured_workflows.rs",
         "crates/host/src/governance.rs"
       ]
     },
@@ -2843,7 +2753,7 @@
       "scope": "explicit",
       "precondition": "resource_read_set",
       "sites": [
-        "crates/core/src/workflow_controls.rs"
+        "crates/core/src/workflow/workflow_controls.rs"
       ]
     },
     {
@@ -2852,9 +2762,9 @@
       "scope": "explicit",
       "precondition": "none",
       "sites": [
-        "crates/core/src/controllers.rs",
-        "crates/core/src/orchestration.rs",
-        "crates/core/src/workflow_rework.rs",
+        "crates/core/src/workflow/controllers.rs",
+        "crates/core/src/workflow/orchestration.rs",
+        "crates/core/src/workflow/workflow_rework.rs",
         "crates/host/src/governance.rs"
       ]
     },
@@ -2864,7 +2774,7 @@
       "scope": "explicit",
       "precondition": "resource_read_set",
       "sites": [
-        "crates/core/src/workflow_controls.rs"
+        "crates/core/src/workflow/workflow_controls.rs"
       ]
     },
     {
@@ -2873,7 +2783,7 @@
       "scope": "explicit",
       "precondition": "resource_read_set",
       "sites": [
-        "crates/core/src/workflow_controls.rs"
+        "crates/core/src/workflow/workflow_controls.rs"
       ]
     },
     {
@@ -2882,7 +2792,7 @@
       "scope": "explicit",
       "precondition": "resource_read_set",
       "sites": [
-        "crates/core/src/workflow_controls.rs"
+        "crates/core/src/workflow/workflow_controls.rs"
       ]
     },
     {
@@ -2891,7 +2801,7 @@
       "scope": "explicit",
       "precondition": "resource_read_set",
       "sites": [
-        "crates/core/src/workflow_controls.rs"
+        "crates/core/src/workflow/workflow_controls.rs"
       ]
     },
     {
@@ -2900,7 +2810,7 @@
       "scope": "explicit",
       "precondition": "resource_read_set",
       "sites": [
-        "crates/core/src/workflow_controls.rs"
+        "crates/core/src/workflow/workflow_controls.rs"
       ]
     },
     {
@@ -2909,7 +2819,7 @@
       "scope": "explicit",
       "precondition": "resource_read_set",
       "sites": [
-        "crates/core/src/workflow_controls.rs"
+        "crates/core/src/workflow/workflow_controls.rs"
       ]
     },
     {
@@ -2918,8 +2828,8 @@
       "scope": "explicit",
       "precondition": "resource_read_set",
       "sites": [
-        "crates/core/src/workflow_controls.rs",
-        "crates/core/src/workflow_execution_controls.rs"
+        "crates/core/src/workflow/workflow_controls.rs",
+        "crates/core/src/workflow/workflow_execution_controls.rs"
       ]
     },
     {
@@ -2928,7 +2838,7 @@
       "scope": "explicit",
       "precondition": "resource_read_set",
       "sites": [
-        "crates/core/src/workflow_controls.rs"
+        "crates/core/src/workflow/workflow_controls.rs"
       ]
     },
     {
@@ -2937,7 +2847,7 @@
       "scope": "explicit",
       "precondition": "resource_read_set",
       "sites": [
-        "crates/core/src/workflow_controls.rs"
+        "crates/core/src/workflow/workflow_controls.rs"
       ]
     },
     {
@@ -2946,7 +2856,7 @@
       "scope": "explicit",
       "precondition": "resource_read_set",
       "sites": [
-        "crates/core/src/workflow_controls.rs"
+        "crates/core/src/workflow/workflow_controls.rs"
       ]
     },
     {
@@ -2955,16 +2865,7 @@
       "scope": "explicit",
       "precondition": "resource_read_set",
       "sites": [
-        "crates/core/src/workflow_controls.rs"
-      ]
-    },
-    {
-      "method": "workflow.task_upgrade",
-      "access": "retired",
-      "scope": "explicit",
-      "precondition": "rejected",
-      "sites": [
-        "crates/host/src/workspace.rs"
+        "crates/core/src/workflow/workflow_controls.rs"
       ]
     },
     {
@@ -2973,7 +2874,7 @@
       "scope": "explicit",
       "precondition": "resource_read_set",
       "sites": [
-        "crates/core/src/workflow_controls.rs"
+        "crates/core/src/workflow/workflow_controls.rs"
       ]
     },
     {
@@ -2982,8 +2883,8 @@
       "scope": "explicit",
       "precondition": "resource_read_set",
       "sites": [
-        "crates/core/src/workflow_controls.rs",
-        "crates/core/src/workspace_continuation.rs"
+        "crates/core/src/workflow/workflow_controls.rs",
+        "crates/core/src/platform/workspace_continuation.rs"
       ]
     },
     {
@@ -2992,7 +2893,7 @@
       "scope": "explicit",
       "precondition": "execution_binding",
       "sites": [
-        "crates/core/src/platform_tools.rs"
+        "crates/core/src/platform/platform_tools.rs"
       ]
     },
     {
@@ -3001,7 +2902,7 @@
       "scope": "explicit",
       "precondition": "none",
       "sites": [
-        "crates/core/src/platform_tools.rs"
+        "crates/core/src/platform/platform_tools.rs"
       ]
     },
     {
@@ -3010,7 +2911,7 @@
       "scope": "explicit",
       "precondition": "execution_binding",
       "sites": [
-        "crates/core/src/platform_tools.rs"
+        "crates/core/src/platform/platform_tools.rs"
       ]
     },
     {
@@ -3019,7 +2920,7 @@
       "scope": "explicit",
       "precondition": "execution_binding",
       "sites": [
-        "crates/core/src/platform_tools.rs"
+        "crates/core/src/platform/platform_tools.rs"
       ]
     }
   ],
@@ -3034,8 +2935,10 @@
     "execution.reconciled",
     "execution.stopped",
     "experience.imported",
+    "experience.lookup",
     "harness.native",
     "orchestration.history_body",
+    "project.open",
     "project.read",
     "project.reserve",
     "query.work_",
@@ -3054,12 +2957,12 @@
     "runtime.conversations",
     "runtime.drive_workflow_changes",
     "runtime.drive_workflow_segments",
+    "runtime.entity.worktree",
     "runtime.evaluate_workflows",
     "runtime.platform_reply",
     "runtime.platform_tools",
     "runtime.rust_driver",
     "runtime.step_checkpoint",
-    "runtime.entity.worktree",
     "runtime.workflow.change.activate",
     "runtime.workflow.change.quiesce",
     "runtime.workflow.observe",

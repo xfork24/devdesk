@@ -4,7 +4,7 @@ use rusqlite::{OptionalExtension, params};
 use std::time::{Duration, Instant};
 
 const DOMAIN_DATASET_LAYOUT: &str = "single-host-domain-packages-v1";
-use crate::global_migration::GLOBAL_SCHEMA_VERSION;
+pub const GLOBAL_SCHEMA_VERSION: u32 = 25;
 pub(super) const REMOVED_PROJECT_PREFIX: &str = "project.removed:";
 
 pub struct GlobalStore {
@@ -39,12 +39,6 @@ impl GlobalStore {
         let version: u32 = connection
             .query_row("PRAGMA user_version", [], |r| r.get(0))
             .map_err(storage)?;
-        if version == 24 {
-            return Err(err(
-                "incompatible_dataset",
-                "全局库版本 24 需要离线升级，请停止 Host 后运行 devdesk-host storage upgrade-global --data PATH",
-            ));
-        }
         require(
             version == 0 || version == GLOBAL_SCHEMA_VERSION,
             "数据集协议不兼容；请使用新的空数据目录",
@@ -609,16 +603,7 @@ pub(super) fn check_engineering_baseline(path: &Path) -> Result<()> {
     check_dataset_layout(&connection)
 }
 
-impl EngineeringStore for GlobalStore {
-    fn operational_read(&self, method: &str, params: &Value) -> Result<Value> {
-        operational_reads::read(
-            &self.connection,
-            self.configuration_snapshot()?.as_ref(),
-            None,
-            method,
-            params,
-        )
-    }
+impl ResourceCommitStore for GlobalStore {
     fn replay_commit(
         &self,
         command_id: &str,
@@ -653,35 +638,6 @@ impl EngineeringStore for GlobalStore {
     fn observe_query(&self, stage: &'static str) -> Box<dyn ports::QueryObservation> {
         performance::observe(stage)
     }
-    fn active_conversation_count(&self) -> Result<usize> {
-        Ok(0)
-    }
-    fn platform_calls_pending(&self) -> Result<bool> {
-        Ok(false)
-    }
-    fn runtime_record_page(
-        &self,
-        kind: &str,
-        status: &str,
-        after: Option<&str>,
-    ) -> Result<devdesk_core::tool_calls::ToolCallPage> {
-        let conn = self.connection.read()?;
-        let mut q=conn.prepare_cached("SELECT id FROM governance_records INDEXED BY idx_runtime_work_seek WHERE type=?1 AND json_extract(data,'$.status')=?2 AND id>?3 ORDER BY id LIMIT 17").map_err(storage)?;
-        let mut ids = q
-            .query_map(rusqlite::params![kind, status, after.unwrap_or("")], |r| {
-                r.get::<_, String>(0)
-            })
-            .map_err(storage)?
-            .collect::<rusqlite::Result<Vec<_>>>()
-            .map_err(storage)?;
-        let more = ids.len() > 16;
-        ids.truncate(16);
-        Ok(devdesk_core::tool_calls::ToolCallPage {
-            next_after: more.then(|| ids.last().unwrap().clone()),
-            ids,
-        })
-    }
-
     fn event_cursor(&self) -> Result<u64> {
         store_changes::cursor(&*self.connection.read()?)
     }
@@ -697,68 +653,6 @@ impl EngineeringStore for GlobalStore {
     }
     fn subscribe_changes(&self, listener: std::sync::Weak<dyn Fn() + Send + Sync>) {
         self.changes.subscribe(listener);
-    }
-    fn has_pending_tool_calls(&self) -> Result<bool> {
-        store_changes::pending_tools(&*self.connection.read()?)
-    }
-    fn tool_call_page(
-        &self,
-        after: Option<&str>,
-    ) -> Result<devdesk_core::tool_calls::ToolCallPage> {
-        tool_calls::page(&self.connection, after)
-    }
-    fn tool_call_facts(&self, id: &str) -> Result<devdesk_core::tool_calls::ToolCallFacts> {
-        tool_calls::facts(
-            &self.connection,
-            self.configuration_snapshot()?.as_ref(),
-            id,
-        )
-    }
-    fn encode_runtime_record(&self, record: &ConfigurationRecord) -> Result<Value> {
-        tool_calls::encode(self.configuration_snapshot()?.as_ref(), record)
-    }
-    fn encode_configuration_record(
-        &self,
-        catalog: &ConfigurationCatalogSnapshot,
-        record: &ConfigurationRecord,
-    ) -> Result<Value> {
-        Ok(source_store::pack_record(&catalog.state, record)?.to_storage())
-    }
-    fn encode_configuration_value(
-        &self,
-        catalog: &ConfigurationCatalogSnapshot,
-        value: &Value,
-    ) -> Result<Value> {
-        source_views::pack(&catalog.state, value)
-    }
-    fn restore_runtime_value(&self, value: &Value) -> Result<Value> {
-        source_views::restore(&self.configuration_snapshot()?.state, value)
-    }
-    fn encode_runtime_value(&self, value: &Value) -> Result<Value> {
-        source_views::pack(&self.configuration_snapshot()?.state, value)
-    }
-    fn restore_runtime_record(&self, value: &Value) -> Result<Value> {
-        tool_calls::restore(self.configuration_snapshot()?.as_ref(), value)
-    }
-    fn workflow_tool_facts(
-        &self,
-        _: &devdesk_core::tool_calls::WorkflowToolAuthority,
-        _: &str,
-    ) -> Result<devdesk_core::tool_calls::WorkflowToolFacts> {
-        Err(err("invalid_scope", "工作流工具不能写入全局配置库"))
-    }
-    fn catalog_revision(&self) -> Result<u64> {
-        configuration_cache::revision(&*self.connection.read()?)
-    }
-    fn prepare_configuration_reset(
-        &self,
-        records: &[ConfigurationRecord],
-        revision: u64,
-    ) -> Result<ConfigurationPublication> {
-        configuration_reset::prepare(&self.connection, false, records, revision)
-    }
-    fn configuration_snapshot(&self) -> Result<std::sync::Arc<ConfigurationCatalogSnapshot>> {
-        self.catalog_cache.read(&*self.connection.read()?, false)
     }
     fn root(&self) -> String {
         self.root.to_string_lossy().into_owned()
@@ -852,6 +746,150 @@ impl EngineeringStore for GlobalStore {
             self.changes.notify();
         }
         Ok(result)
+    }
+}
+
+impl CatalogStore for GlobalStore {
+    fn encode_runtime_record(&self, record: &ConfigurationRecord) -> Result<Value> {
+        tool_calls::encode(self.configuration_snapshot()?.as_ref(), record)
+    }
+    fn encode_configuration_record(
+        &self,
+        catalog: &ConfigurationCatalogSnapshot,
+        record: &ConfigurationRecord,
+    ) -> Result<Value> {
+        Ok(source_store::pack_record(&catalog.state, record)?.to_storage())
+    }
+    fn encode_configuration_value(
+        &self,
+        catalog: &ConfigurationCatalogSnapshot,
+        value: &Value,
+    ) -> Result<Value> {
+        source_views::pack(&catalog.state, value)
+    }
+    fn restore_runtime_value(&self, value: &Value) -> Result<Value> {
+        source_views::restore(&self.configuration_snapshot()?.state, value)
+    }
+    fn encode_runtime_value(&self, value: &Value) -> Result<Value> {
+        source_views::pack(&self.configuration_snapshot()?.state, value)
+    }
+    fn restore_runtime_record(&self, value: &Value) -> Result<Value> {
+        tool_calls::restore(self.configuration_snapshot()?.as_ref(), value)
+    }
+    fn catalog_revision(&self) -> Result<u64> {
+        configuration_cache::revision(&*self.connection.read()?)
+    }
+    fn prepare_configuration_reset(
+        &self,
+        records: &[ConfigurationRecord],
+        revision: u64,
+    ) -> Result<ConfigurationPublication> {
+        configuration_reset::prepare(&self.connection, false, records, revision)
+    }
+    fn configuration_snapshot(&self) -> Result<std::sync::Arc<ConfigurationCatalogSnapshot>> {
+        self.catalog_cache.read(&*self.connection.read()?, false)
+    }
+}
+
+impl EntityStore for GlobalStore {
+    fn operational_read(&self, method: &str, params: &Value) -> Result<Value> {
+        operational_reads::read(
+            &self.connection,
+            self.configuration_snapshot()?.as_ref(),
+            None,
+            method,
+            params,
+        )
+    }
+}
+
+impl WorkflowReadStore for GlobalStore {}
+
+impl RuntimeQueueStore for GlobalStore {
+    fn active_conversation_count(&self) -> Result<usize> {
+        Ok(0)
+    }
+    fn runtime_record_page(
+        &self,
+        kind: &str,
+        status: &str,
+        after: Option<&str>,
+    ) -> Result<devdesk_core::tool_calls::ToolCallPage> {
+        let conn = self.connection.read()?;
+        let mut q=conn.prepare_cached("SELECT id FROM governance_records INDEXED BY idx_runtime_work_seek WHERE type=?1 AND json_extract(data,'$.status')=?2 AND id>?3 ORDER BY id LIMIT 17").map_err(storage)?;
+        let mut ids = q
+            .query_map(rusqlite::params![kind, status, after.unwrap_or("")], |r| {
+                r.get::<_, String>(0)
+            })
+            .map_err(storage)?
+            .collect::<rusqlite::Result<Vec<_>>>()
+            .map_err(storage)?;
+        let more = ids.len() > 16;
+        ids.truncate(16);
+        Ok(devdesk_core::tool_calls::ToolCallPage {
+            next_after: more.then(|| ids.last().unwrap().clone()),
+            ids,
+        })
+    }
+    fn has_pending_tool_calls(&self) -> Result<bool> {
+        store_changes::pending_tools(&*self.connection.read()?)
+    }
+    fn tool_call_page(
+        &self,
+        after: Option<&str>,
+    ) -> Result<devdesk_core::tool_calls::ToolCallPage> {
+        tool_calls::page(&self.connection, after)
+    }
+    fn tool_call_facts(&self, id: &str) -> Result<devdesk_core::tool_calls::ToolCallFacts> {
+        tool_calls::facts(
+            &self.connection,
+            self.configuration_snapshot()?.as_ref(),
+            id,
+        )
+    }
+    fn workflow_tool_facts(
+        &self,
+        _: &devdesk_core::tool_calls::WorkflowToolAuthority,
+        _: &str,
+    ) -> Result<devdesk_core::tool_calls::WorkflowToolFacts> {
+        Err(err("invalid_scope", "工作流工具不能写入全局配置库"))
+    }
+}
+
+impl ExtensionStateStore for GlobalStore {
+    fn extension_state_get(
+        &self,
+        extension_id: &str,
+        key: &str,
+    ) -> Result<Option<devdesk_core::ExtensionRecord>> {
+        extension_state::get(&*self.connection.read()?, extension_id, key)
+    }
+    fn extension_state_put(
+        &self,
+        extension_id: &str,
+        key: &str,
+        expected_revision: Option<u64>,
+        value: &Value,
+    ) -> Result<devdesk_core::ExtensionRecord> {
+        let mut conn = self.connection.lock().map_err(storage)?;
+        extension_state::put(&mut conn, extension_id, key, expected_revision, value)
+    }
+    fn extension_state_delete(
+        &self,
+        extension_id: &str,
+        key: &str,
+        expected_revision: Option<u64>,
+    ) -> Result<bool> {
+        let mut conn = self.connection.lock().map_err(storage)?;
+        extension_state::delete(&mut conn, extension_id, key, expected_revision)
+    }
+    fn extension_state_list(
+        &self,
+        extension_id: &str,
+        prefix: Option<&str>,
+        limit: usize,
+    ) -> Result<Vec<devdesk_core::ExtensionRecord>> {
+        extension_state::list(&*self.connection.read()?, extension_id, prefix, limit)
     }
 }
 

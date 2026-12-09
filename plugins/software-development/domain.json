@@ -64,7 +64,7 @@
       },
       "software-development.tests.discover": {
         "core": "engineering.git.snapshot",
-        "git_snapshot": {
+        "core_selection": {
           "files": [
             ".devdesk/tests.json",
             "package.json",

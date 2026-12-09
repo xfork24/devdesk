@@ -85,27 +85,6 @@ fn archive(provider: HarnessProvider, digest: &str, info: &Value) -> Result<Stri
     Ok(archive)
 }
 
-fn remove_legacy_tag(provider: HarnessProvider, image: &str, retained: &str) -> Result<()> {
-    // Upgrade old installations only after an equivalent managed reference is verified.
-    let legacy = format!("devdesk/prepared-{}:{}", provider.as_str(), &image[7..]);
-    if runtime_registry::docker_image_info(&legacy).is_ok_and(|info| info["id"] == image) {
-        require(
-            runtime_registry::docker_image_info(retained)?["id"] == image,
-            "无法核对旧运行镜像的 managed 标签",
-        )?;
-        let output = process::capture(
-            "docker",
-            &["image".into(), "rm".into(), legacy],
-            Duration::from_secs(30),
-        )?;
-        require(
-            output.code == 0 && runtime_registry::docker_image_info(retained)?["id"] == image,
-            "旧运行镜像标签迁移失败，请重新核对准备结果",
-        )?;
-    }
-    Ok(())
-}
-
 pub(crate) fn retain(
     provider: HarnessProvider,
     digest: &str,
@@ -127,14 +106,9 @@ pub(crate) fn retain(
                 }
             } else {
                 // Build without a tag first; preserve the displaced artifact before publishing.
-                let previous = match other_managed_tag(&current, provider, &canonical) {
-                    Some(tag) => tag,
-                    None => archive(provider, digest, &current)?,
-                };
-                let previous_image = current["id"]
-                    .as_str()
-                    .ok_or_else(|| err("provider_io", "镜像未提供内容身份"))?;
-                remove_legacy_tag(provider, previous_image, &previous)?;
+                if other_managed_tag(&current, provider, &canonical).is_none() {
+                    archive(provider, digest, &current)?;
+                }
                 tag(image, &canonical)?;
                 canonical
             }
@@ -149,6 +123,5 @@ pub(crate) fn retain(
             }
         }
     };
-    remove_legacy_tag(provider, image, &retained)?;
     Ok(retained)
 }

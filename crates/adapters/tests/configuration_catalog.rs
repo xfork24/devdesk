@@ -1,5 +1,5 @@
 use devdesk_adapters::{FileArtifacts, GlobalStore, SqliteStore, performance};
-use devdesk_core::{Engine, ports::EngineeringStore};
+use devdesk_core::{CatalogStore, Engine, EngineeringStore, ResourceCommitStore};
 use devdesk_domain::*;
 use serde_json::json;
 use std::sync::{

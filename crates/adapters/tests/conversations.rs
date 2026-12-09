@@ -1620,14 +1620,15 @@ fn local_busy_journaling_and_projection_do_not_interrupt_or_resend_a_model_turn(
         journals: AtomicUsize,
         projection: AtomicBool,
     }
-    impl EngineeringStore for BusyStore {
+    delegate_aux_store_ports!(BusyStore);
+    impl ResourceCommitStore for BusyStore {
         fn root(&self) -> String {
             self.inner.root()
         }
         fn snapshot(&self) -> Result<EngineeringState> {
             self.inner.snapshot()
         }
-        delegated_native_store!();
+        delegated_resource_commit_store!();
         fn submit_changes(
             &self,
             changes: &concurrency::PreparedChangeSet,
