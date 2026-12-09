@@ -74,7 +74,7 @@ try:
               'agent_ref': defaults['role_agent_bindings'][defaults['orchestrator_role_ref']],
               'harness_permission_ref': defaults['harness_permission_ref']})['id']
     controller_command(c, 'orchestration.input', manager, {'input': '这是平台停机恢复的技术验收。当前轮次只实际调用一次 workflow.inspect，读取计划后结束当前 Turn。不要派发、接纳或完成任何节点，不修改计划。'})
-    database = out / 'data/projects' / project / 'engineering.sqlite3'
+    database = out / 'data/projects' / project / 'project.sqlite3'
     deadline = time.monotonic() + 240
     while time.monotonic() < deadline:
         if args.during_startup:
@@ -93,7 +93,7 @@ try:
         raise TimeoutError('Actual manager native request')
     process.send_signal(signal.SIGTERM)
     assert process.wait(timeout=30) == 0
-    database = out / 'data/projects' / project / 'engineering.sqlite3'
+    database = out / 'data/projects' / project / 'project.sqlite3'
     with sqlite3.connect(database.as_uri() + '?mode=ro', uri=True) as db:
         turns_before = db.execute('SELECT id,session_id,status,consumed FROM turns').fetchall()
         assert turns_before and any(row[2] == 'needs_reconciliation' for row in turns_before), turns_before

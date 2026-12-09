@@ -276,7 +276,7 @@ pub(super) fn project(
         output.push(Obs::ToolCall {
             turn:call.turn, request:json!({"kind":"bridge","operation":worker.operation,"turn":activity.turn,"call_id":call.id}),
             thread:worker.session.clone(), external_turn:activity.turn.clone(), call:call.id,
-            tool:call.tool, arguments:call.arguments, worktree:worker.worktree.to_string_lossy().into_owned(),
+            tool:call.tool, arguments:call.arguments, workspace_dir:worker.workspace_dir.to_string_lossy().into_owned(),
         });
     }
     Ok(output)

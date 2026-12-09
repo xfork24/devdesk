@@ -11,7 +11,7 @@ use crate::{
 };
 
 fn frozen_manager_turn_timeout_seconds(
-    catalog: &EngineeringState,
+    catalog: &ProjectState,
     instance: &ConfiguredWorkflowInstance,
 ) -> Option<u64> {
     instance
@@ -24,7 +24,7 @@ fn frozen_manager_turn_timeout_seconds(
 }
 
 pub(crate) fn manager_scheduling_budget(
-    catalog: &EngineeringState,
+    catalog: &ProjectState,
     instance: &ConfiguredWorkflowInstance,
 ) -> AgentSchedulingBudget {
     let mut budget = instance.plan.document.scheduling.agent.clone();
@@ -35,7 +35,7 @@ pub(crate) fn manager_scheduling_budget(
 }
 
 pub(crate) fn controller_definition(
-    catalog: &EngineeringState,
+    catalog: &ProjectState,
     project: &str,
     owner: &str,
     root: Option<(&str, &ConfiguredWorkflowInstance)>,

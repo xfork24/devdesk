@@ -139,7 +139,7 @@ def read_timings(directory, allow_incomplete=False):
     actions = []
     open_execution_state = []
     wakeups = []
-    for database in (directory / "data").rglob("projects/*/engineering.sqlite3"):
+    for database in (directory / "data").rglob("projects/*/project.sqlite3"):
         with sqlite3.connect(database.as_uri() + "?mode=ro", uri=True) as db:
             wakeups.extend(controller_wakeups(db))
             for call_id, body, created in db.execute("SELECT id,data,created_at FROM governance_records WHERE type='controller_tool_call'"):

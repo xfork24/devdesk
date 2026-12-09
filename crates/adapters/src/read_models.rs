@@ -1,4 +1,4 @@
-//! Indexed display reads; no EngineeringState construction or source expansion.
+//! Indexed display reads; no ProjectState construction or source expansion.
 use crate::{connection_pool::ConnectionPool, *};
 use devdesk_core::read_models::*;
 use rusqlite::{OptionalExtension, params};

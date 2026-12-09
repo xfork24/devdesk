@@ -1,5 +1,4 @@
-use devdesk_core::ports::PullRequests;
-use devdesk_domain::ChangeRequestParams;
+use devdesk_engineering::{ChangeRequestParams, ports::PullRequests};
 use devdesk_engineering_adapters::github::GitHubPullRequests;
 
 #[test]

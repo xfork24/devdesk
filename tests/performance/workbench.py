@@ -244,12 +244,12 @@ def cases(args, opener, origin):
     project = {"project_id": args.project}
     root = {**project, "id": args.root}
     owner = {**project, "owner_id": args.feature, "limit": 50}
-    feature = {**project, "feature_id": args.feature, "github_only": True, "limit": 50}
+    feature = {**project, "feature_id": args.feature, "connected_only": True, "limit": 50}
     materials = required(opener, origin, "query.workflow_materials", owner)
     decisions = required(opener, origin, "query.orchestration", {**project, "root_instance_id": args.root})
     result = [
-        ("overview", "query.workspace", {**project, "github_only": True, "limit": 50}),
-        ("work-queue", "query.execution_workspace", {**project, "github_only": True, "limit": 50}),
+        ("overview", "query.workspace", {**project, "connected_only": True, "limit": 50}),
+        ("work-queue", "query.execution_workspace", {**project, "connected_only": True, "limit": 50}),
         ("selected-feature", "query.execution_workspace", feature),
         ("selected-feature-editors", "query.workspace", feature),
         ("manager-summary", "query.workflow_management_summary", root),

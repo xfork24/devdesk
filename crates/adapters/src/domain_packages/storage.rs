@@ -204,7 +204,7 @@ impl DomainPackages {
             let (id, root) = project.map_err(storage)?;
             if uuid::Uuid::parse_str(&id).is_ok()
                 && SqliteStore::project_path_in(Path::new(&root), &id)
-                    .is_ok_and(|path| path.join("engineering.sqlite3").is_file())
+                    .is_ok_and(|path| path.join("project.sqlite3").is_file())
             {
                 *roots.entry(root).or_default() += 1;
             }
@@ -409,7 +409,7 @@ fn recover_project_roots(
     for (id, old) in projects {
         require(uuid::Uuid::parse_str(&id).is_ok(), "无效的领域项目 ID")?;
         let new = SqliteStore::project_path_in(target, &id)?;
-        if !new.join("engineering.sqlite3").is_file() {
+        if !new.join("project.sqlite3").is_file() {
             continue;
         }
         let old = if let Some(old) = old {
@@ -440,7 +440,7 @@ fn recover_project_roots(
         let old_project = SqliteStore::project_path_in(&old, &id)?;
         if old != target
             && old_project
-                .join("engineering.sqlite3")
+                .join("project.sqlite3")
                 .try_exists()
                 .map_err(storage)?
         {
@@ -557,7 +557,7 @@ mod tests {
         let checkout = SqliteStore::project_path_in(&old, &removed).unwrap();
         let repo = checkout.join("repository");
         let store = SqliteStore::open(&checkout).unwrap();
-        let conn = Connection::open(checkout.join("engineering.sqlite3")).unwrap();
+        let conn = Connection::open(checkout.join("project.sqlite3")).unwrap();
         conn.execute(
             "INSERT INTO projects(id,title,workspace,execution_mode,concurrency,revision,workspace_definition)
              VALUES(?1,'Archived',?2,'live',2,3,json_object('repository','owner/repo','mainline','main','path',?2))",
@@ -656,7 +656,7 @@ mod tests {
         assert!(global.project(&removed).unwrap().is_some());
         assert!(
             global
-                .domain_github_project(
+                .domain_connected_project(
                     "owner/repo",
                     "main",
                     &packages.project_visibility(Some(1)).unwrap()
@@ -686,7 +686,7 @@ mod tests {
         );
         assert!(!global.removed_project_missing(&removed).unwrap());
         let moved = SqliteStore::project_path(&host, &removed).unwrap();
-        let conn = Connection::open(moved.join("engineering.sqlite3")).unwrap();
+        let conn = Connection::open(moved.join("project.sqlite3")).unwrap();
         let project = crate::execution_read::project(&conn, &removed).unwrap();
         assert_eq!(Path::new(&project.workspace), moved.join("repository"));
     }

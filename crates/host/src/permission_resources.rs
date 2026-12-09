@@ -231,7 +231,7 @@ impl Workspace {
         method: &str,
         params: &Value,
         catalog: Option<Arc<ConfigurationCatalogSnapshot>>,
-        shared: Option<&EngineeringState>,
+        shared: Option<&ProjectState>,
     ) -> Option<Result<Value>> {
         if ![
             "query.permission_resources",
@@ -336,7 +336,7 @@ impl Workspace {
                             };
                             let contract=resolved.and_then(|target| permission_contract(&s,&target));
                             let active=active_permission_binding(&s,&target);
-                            let recipe_digest = if r.r#type == "harness" { harness_execution_recipe(&s,r).ok().map(|recipe|recipe.recipe_digest()) } else { None };
+                            let recipe_digest = if r.r#type == "harness" { devdesk_adapters::harness_execution_recipe(&s,r).ok().map(|recipe|recipe.recipe_digest()) } else { None };
                             let registered: Vec<_> = installations.iter().filter(|installation| {
                                 r.r#type == "harness"
                                     && json!(installation.key.provider) == r.data["provider"]
@@ -466,7 +466,7 @@ impl Workspace {
                         .and_then(|v| v["target"]["revision_id"].as_str())
                         .ok_or_else(|| err("invalid_params", "需要非空 bindings"))?;
                     let original_scope = &s.configuration(first_target)?.scope;
-                    let replay_store: &dyn EngineeringStore = if original_scope.is_global() {
+                    let replay_store: &dyn ProjectStore = if original_scope.is_global() {
                         self.global.as_ref()
                     } else {
                         local
@@ -533,6 +533,7 @@ impl Workspace {
 mod tests {
     use super::*;
 
+    #[cfg(feature = "builtin-engineering")]
     #[test]
     fn reopening_refreshes_active_permission_bindings_and_keeps_pinned_history() {
         let dir = tempfile::tempdir().unwrap();
@@ -540,7 +541,7 @@ mod tests {
             || Workspace::open_with_adapters(dir.path(), crate::test_runtime::adapters()).unwrap();
         let harness_ref = "builtin-harness-codex-managed:2";
         let sandbox_ref = "builtin-sandbox-docker:2";
-        let previous_digest = "ae24c8b1ddaf6f93d7da56a63a128ccd99bc772336cfda4e6e96ae0ba3be400e";
+        let previous_digest = "3feccb12fca08ceb44e6bf5c812b534559f3eb17b7bc72a1b32dff462e77d3ac";
         let harness_profile = "builtin-permission-harness-read-only:2";
         let sandbox_profile = "builtin-permission-sandbox-full-access:2";
         let mut selection = json!({
@@ -838,6 +839,7 @@ mod tests {
         assert_eq!(restored["bindings"], bindings);
     }
 
+    #[cfg(feature = "builtin-engineering")]
     #[test]
     fn send_adopts_the_new_target_binding_in_a_successor_without_mutating_history() {
         let dir = tempfile::tempdir().unwrap();

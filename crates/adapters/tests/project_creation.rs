@@ -49,7 +49,7 @@ fn one_hundred_competing_creations_have_one_project_context_and_original_provena
     }
     assert_eq!(successes, 1);
     let connection =
-        rusqlite::Connection::open(std::path::Path::new(&store.root()).join("engineering.sqlite3"))
+        rusqlite::Connection::open(std::path::Path::new(&store.root()).join("project.sqlite3"))
             .unwrap();
     let (projects,contexts,audits):(u64,u64,u64)=connection.query_row("SELECT (SELECT count(*) FROM projects),(SELECT count(*) FROM contexts),(SELECT count(*) FROM governance_records WHERE type='command_context' AND json_extract(data,'$.context.actor.kind')='human')",[],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?))).unwrap();
     assert_eq!((projects, contexts, audits), (1, 1, 1));

@@ -266,8 +266,8 @@ fn append_source_definitions(
 #[cfg(any(test, feature = "test-fixtures"))]
 pub(super) fn save_records(
     conn: &Connection,
-    state: &EngineeringState,
-    before: &EngineeringState,
+    state: &ProjectState,
+    before: &ProjectState,
 ) -> Result<()> {
     let source_rows: Vec<_> = state.governance.iter().filter(|r| is_source(r)).collect();
     for record in source_rows {
@@ -324,7 +324,7 @@ pub(super) fn save_records(
 }
 
 pub(super) fn pack_record(
-    state: &EngineeringState,
+    state: &ProjectState,
     record: &ConfigurationRecord,
 ) -> Result<ConfigurationRecord> {
     let mut stored = record.clone();
@@ -428,7 +428,7 @@ pub(super) fn pack_record(
     Ok(stored)
 }
 pub(super) fn restore_records(
-    state: &mut EngineeringState,
+    state: &mut ProjectState,
     memo: &mut std::collections::BTreeMap<String, Value>,
 ) -> Result<()> {
     let _span = performance::Span::new("source.restore_records");
@@ -527,7 +527,7 @@ mod tests {
                 revision: 1,
                 created_at: 1,
             };
-            let mut state = EngineeringState::default();
+            let mut state = ProjectState::default();
             let packed = pack_record(&state, &record).unwrap();
             assert_eq!(packed.data["request"], request);
             // Exercise the persisted JSON representation, then normal historical restore.

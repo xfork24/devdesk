@@ -6,11 +6,11 @@ use std::collections::{BTreeMap, BTreeSet};
 fn decode<T: serde::de::DeserializeOwned>(v: &Value) -> Result<T> {
     serde_json::from_value(v.clone()).map_err(|e| err("invalid_configuration", e.to_string()))
 }
-fn live(s: &EngineeringState, r: &ConfigurationRecord) -> Result<()> {
+fn live(s: &ProjectState, r: &ConfigurationRecord) -> Result<()> {
     enabled(s, r)?;
     require(!crate::configuration::retired(s, r), "接入已停用新的选择")
 }
-pub(crate) fn enabled(s: &EngineeringState, r: &ConfigurationRecord) -> Result<()> {
+pub(crate) fn enabled(s: &ProjectState, r: &ConfigurationRecord) -> Result<()> {
     require(
         !s.governance
             .iter()
@@ -18,28 +18,28 @@ pub(crate) fn enabled(s: &EngineeringState, r: &ConfigurationRecord) -> Result<(
         "接入已停用",
     )
 }
-fn latest<'a>(s: &'a EngineeringState, kind: &str, key: &str) -> Option<&'a ConfigurationRecord> {
+fn latest<'a>(s: &'a ProjectState, kind: &str, key: &str) -> Option<&'a ConfigurationRecord> {
     s.governance
         .iter()
         .filter(|r| r.r#type == kind && r.definition_id == key)
         .max_by_key(|r| r.version)
 }
 pub fn freeze_integrations(
-    s: &EngineeringState,
+    s: &ProjectState,
     a: &AgentComposition,
     project: Option<&str>,
 ) -> Result<IntegrationLock> {
     freeze_agent_integrations(s, a, project, false)
 }
 pub fn freeze_discussion_integrations(
-    s: &EngineeringState,
+    s: &ProjectState,
     a: &AgentComposition,
     project: Option<&str>,
 ) -> Result<IntegrationLock> {
     freeze_agent_integrations(s, a, project, true)
 }
 fn freeze_agent_integrations(
-    s: &EngineeringState,
+    s: &ProjectState,
     a: &AgentComposition,
     project: Option<&str>,
     deferred: bool,
@@ -183,7 +183,7 @@ fn freeze_agent_integrations(
 /// Catalog deletion preserves immutable revisions and frozen execution history.
 /// Deleting a source also removes its own bindings/actions from future choices.
 pub fn integration_deletion_targets(
-    s: &EngineeringState,
+    s: &ProjectState,
     source: &ConfigurationRecord,
 ) -> Result<Vec<ConfigurationRecord>> {
     require(
@@ -235,7 +235,7 @@ pub fn integration_deletion_targets(
 impl Engine {
     pub(crate) fn tool_call_record(
         &self,
-        s: &EngineeringState,
+        s: &ProjectState,
         i: &ToolInvocation,
     ) -> Result<ConfigurationRecord> {
         enabled(s, s.configuration(&i.tool.revision_id)?)?;
@@ -468,7 +468,7 @@ impl Engine {
         &self,
         method: &str,
         c: &Command,
-        s: &mut EngineeringState,
+        s: &mut ProjectState,
     ) -> Result<Option<Value>> {
         let p = &c.payload;
         if method == "integration.tools.publish" {
@@ -948,7 +948,7 @@ impl Engine {
 
 // Use the same projections and redaction for tool lists and the combined history.
 pub(crate) fn integration_records(
-    s: &EngineeringState,
+    s: &ProjectState,
     method: &str,
     p: &Value,
 ) -> Vec<ConfigurationRecord> {

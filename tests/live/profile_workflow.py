@@ -52,7 +52,7 @@ def partition_ms(groups, start, end):
 def profile(scene):
     context = json.loads((scene / 'context.json').read_text())
     project = scene / 'data/projects' / context['project']
-    db = sqlite3.connect('file:' + str(project / 'engineering.sqlite3') + '?mode=ro', uri=True)
+    db = sqlite3.connect('file:' + str(project / 'project.sqlite3') + '?mode=ro', uri=True)
     db.row_factory = sqlite3.Row
     db.execute('BEGIN')
     generated_at = round(time.time() * 1000)

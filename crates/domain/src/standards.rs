@@ -29,7 +29,7 @@ impl WorkReference {
             Self::Project { id } | Self::Entity { id, .. } => id,
         }
     }
-    pub fn scope(&self, state: &EngineeringState) -> Result<Scope> {
+    pub fn scope(&self, state: &ProjectState) -> Result<Scope> {
         match self {
             Self::Project { id } => {
                 require(state.projects.iter().any(|p| &p.id == id), "Project 不存在")?;
@@ -46,7 +46,7 @@ impl WorkReference {
     }
 }
 
-pub fn work_reference(state: &EngineeringState, owner: &str) -> Result<WorkReference> {
+pub fn work_reference(state: &ProjectState, owner: &str) -> Result<WorkReference> {
     if state.projects.iter().any(|r| r.id == owner) {
         Ok(WorkReference::Project { id: owner.into() })
     } else if let Some(project) = state.projects.iter().find(|project| {
@@ -121,7 +121,7 @@ pub fn canonical_standard_content(value: &Value) -> Value {
 }
 
 pub fn resolve_standard_sources(
-    state: &EngineeringState,
+    state: &ProjectState,
     roots: &[Id],
     scope: &Scope,
 ) -> Result<StandardSnapshot> {
@@ -130,7 +130,7 @@ pub fn resolve_standard_sources(
         "Standard 需要 1—100 个 Workflow 入口",
     )?;
     struct Resolver<'a> {
-        state: &'a EngineeringState,
+        state: &'a ProjectState,
         nodes: BTreeMap<Id, StandardNode>,
         edges: BTreeSet<StandardEdge>,
         active: BTreeSet<Id>,
@@ -326,7 +326,7 @@ pub fn resolve_standard_sources(
 }
 
 pub fn standard_snapshot(
-    state: &EngineeringState,
+    state: &ProjectState,
     reference: &str,
     scope: &Scope,
 ) -> Result<StandardSnapshot> {
@@ -347,7 +347,7 @@ pub fn standard_snapshot(
 }
 
 pub fn standard_entry(
-    state: &EngineeringState,
+    state: &ProjectState,
     standard: &str,
     workflow: &str,
     scope: &Scope,
@@ -367,7 +367,7 @@ pub fn standard_entry(
 }
 
 pub fn standard_default_workflow(
-    state: &EngineeringState,
+    state: &ProjectState,
     standard: &str,
     scope: &Scope,
 ) -> Result<Id> {

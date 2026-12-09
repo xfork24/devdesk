@@ -29,7 +29,7 @@ pub(super) fn prepare(
         return Err(err("revision_conflict", "配置目录已变化，请重新预览").technical_not_applied());
     }
     let load = performance::Span::new("catalog.reset_load");
-    let mut before = EngineeringState {
+    let mut before = ProjectState {
         governance: source_store::load_reset_records(&transaction, records)?,
         ..Default::default()
     };
@@ -244,7 +244,7 @@ fn runtime_source_filter(conn: &Connection, table: &str) -> Result<String> {
 /// resolve the original Role, Capability and their dependencies.
 fn historical_sources(
     conn: &Connection,
-    before: &EngineeringState,
+    before: &ProjectState,
     incoming: &[ConfigurationRecord],
     available: &BTreeSet<&str>,
 ) -> Result<Vec<ConfigurationRecord>> {

@@ -905,7 +905,7 @@ function App({
                 offset: featurePage * 50,
                 task_offset: (detailPages.tasks || 0) * 50,
                 project_offset: projectPage * 50,
-                github_only: true,
+                connected_only: true,
                 limit: 50,
                 work_filter: workFilter,
               }
@@ -914,7 +914,7 @@ function App({
                 feature_id: workspaceFeatureId || undefined,
                 offset: featurePage * 50,
                 project_offset: projectPage * 50,
-                github_only: true,
+                connected_only: true,
                 limit: 50,
                 detail_pages: detailPages,
                 work_filter: workFilter,

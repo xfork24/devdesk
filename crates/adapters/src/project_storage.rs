@@ -279,7 +279,7 @@ fn trim_intents(conn: &Connection, sealed: &SealedSnapshots) -> Result<usize> {
                     .is_some_and(source_views::is_encoded_text)
                 {
                     if catalog.is_none() {
-                        let mut state = EngineeringState {
+                        let mut state = ProjectState {
                             governance: source_store::load_catalog_records(conn)?,
                             ..Default::default()
                         };
@@ -508,7 +508,7 @@ mod tests {
         )
         .unwrap();
         let store = SqliteStore::open(root).unwrap();
-        let mut internal = Connection::open(root.join("engineering.sqlite3")).unwrap();
+        let mut internal = Connection::open(root.join("project.sqlite3")).unwrap();
         let key = ResourceKey::new("snapshot", &snapshot.id);
         let artifact_key = ResourceKey::new("artifact", &seal.artifact.id);
         let command = PreparedChangeSet {
@@ -566,7 +566,7 @@ mod tests {
         let v63_store = SqliteStore::open(v63_dir.path()).unwrap();
         drop(v63_store);
         {
-            let v63_conn = Connection::open(v63_dir.path().join("engineering.sqlite3")).unwrap();
+            let v63_conn = Connection::open(v63_dir.path().join("project.sqlite3")).unwrap();
             v63_conn.pragma_update(None, "user_version", 63u32).unwrap();
         }
         assert!(
@@ -614,7 +614,7 @@ mod tests {
     fn trimming_requires_the_exact_original_commit_receipt() {
         let temp = tempfile::tempdir().unwrap();
         drop(SqliteStore::open(temp.path()).unwrap());
-        let mut conn = Connection::open(temp.path().join("engineering.sqlite3")).unwrap();
+        let mut conn = Connection::open(temp.path().join("project.sqlite3")).unwrap();
         let original = json!({"status":"completed","command_id":"cmd","fingerprint":"fingerprint",
             "result":{"id":"out"},"read_set":[],"changes":[{"value":"runtime payload"}],"seals":[]});
         for (id, status) in [("finished", "completed"), ("pending", "prepared")] {

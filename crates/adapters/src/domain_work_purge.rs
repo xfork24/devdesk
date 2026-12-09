@@ -708,7 +708,7 @@ fn prepare(conn: &Connection, project: &str, request: &Value) -> Result<Value> {
             }
         }
     }
-    // Repository request bodies name the exact work owner, worktree, or
+    // Extension request bodies name the exact work owner, workspace slot, or
     // workflow that initiated the operation.
     let mut git_operations = BTreeSet::new();
     for raw in rows(

@@ -1,0 +1,221 @@
+{
+  "schema_version": 1,
+  "extension": "engineering.git/1",
+  "entries": [
+    {
+      "method": "git.advance",
+      "access": "platform_mutation",
+      "scope": "explicit",
+      "precondition": "execution_binding",
+      "sites": [
+        "crates/core/src/platform/platform_tools.rs"
+      ]
+    },
+    {
+      "method": "git.candidate",
+      "access": "platform_mutation",
+      "scope": "explicit",
+      "precondition": "execution_binding",
+      "sites": [
+        "crates/core/src/platform/platform_tools.rs"
+      ]
+    },
+    {
+      "method": "git.delivery.merge",
+      "access": "platform_mutation",
+      "scope": "explicit",
+      "precondition": "execution_binding",
+      "sites": [
+        "crates/core/src/platform/platform_tools.rs"
+      ]
+    },
+    {
+      "method": "git.delivery.open",
+      "access": "platform_mutation",
+      "scope": "explicit",
+      "precondition": "execution_binding",
+      "sites": [
+        "crates/core/src/platform/platform_tools.rs"
+      ]
+    },
+    {
+      "method": "git.publish",
+      "access": "platform_mutation",
+      "scope": "explicit",
+      "precondition": "execution_binding",
+      "sites": [
+        "crates/core/src/platform/platform_tools.rs"
+      ]
+    },
+    {
+      "method": "git.source.publish",
+      "access": "platform_mutation",
+      "scope": "explicit",
+      "precondition": "execution_binding",
+      "sites": [
+        "crates/core/src/platform/platform_tools.rs"
+      ]
+    },
+    {
+      "method": "github.auth_status",
+      "access": "read",
+      "scope": "global",
+      "precondition": "none",
+      "sites": [
+        "crates/host/src/workspace.rs"
+      ]
+    },
+    {
+      "method": "github.configure_auth",
+      "access": "platform_mutation",
+      "scope": "global",
+      "precondition": "github_credential_revision",
+      "sites": [
+        "crates/host/src/workspace.rs"
+      ]
+    },
+    {
+      "method": "github.diagnose",
+      "access": "read",
+      "scope": "explicit",
+      "precondition": "none",
+      "sites": [
+        "crates/host/src/workspace.rs"
+      ]
+    },
+    {
+      "method": "query.core.git.diff",
+      "access": "read",
+      "scope": "explicit",
+      "precondition": "none",
+      "sites": [
+        "crates/host/src/domains.rs"
+      ]
+    },
+    {
+      "method": "query.core.git.head",
+      "access": "read",
+      "scope": "explicit",
+      "precondition": "none",
+      "sites": [
+        "crates/host/src/domains.rs"
+      ]
+    },
+    {
+      "method": "query.project_test_configuration",
+      "access": "read",
+      "scope": "explicit",
+      "precondition": "none",
+      "sites": [
+        "crates/core/src/lib.rs"
+      ]
+    },
+    {
+      "method": "query.repository",
+      "access": "read",
+      "scope": "explicit",
+      "precondition": "none",
+      "sites": [
+        "crates/core/src/lib.rs"
+      ]
+    },
+    {
+      "method": "repository.connect",
+      "access": "mutation",
+      "scope": "explicit",
+      "precondition": "resource_read_set",
+      "sites": [
+        "crates/engineering/src/repository_runtime.rs"
+      ]
+    },
+    {
+      "method": "repository.reconcile",
+      "access": "mutation",
+      "scope": "explicit",
+      "precondition": "resource_read_set",
+      "sites": [
+        "crates/engineering/src/repository_runtime.rs"
+      ]
+    },
+    {
+      "method": "repository.refresh",
+      "access": "mutation",
+      "scope": "explicit",
+      "precondition": "resource_read_set",
+      "sites": [
+        "crates/engineering/src/repository_runtime.rs"
+      ]
+    },
+    {
+      "method": "tests.project",
+      "access": "platform_mutation",
+      "scope": "explicit",
+      "precondition": "execution_binding",
+      "sites": [
+        "crates/core/src/platform/platform_tools.rs"
+      ]
+    },
+    {
+      "method": "tests.run",
+      "access": "platform_mutation",
+      "scope": "explicit",
+      "precondition": "execution_binding",
+      "sites": [
+        "crates/core/src/platform/platform_tools.rs"
+      ]
+    },
+    {
+      "method": "workflow.delivery.republish",
+      "access": "mutation",
+      "scope": "explicit",
+      "precondition": "resource_read_set",
+      "sites": [
+        "crates/core/src/workflow/workflow_controls.rs",
+        "crates/engineering/src/workflow_delivery_migration.rs"
+      ]
+    },
+    {
+      "method": "workspace.checkpoint",
+      "access": "platform_mutation",
+      "scope": "explicit",
+      "precondition": "execution_binding",
+      "sites": [
+        "crates/core/src/platform/platform_tools.rs"
+      ]
+    },
+    {
+      "method": "workspace.current",
+      "access": "platform_read",
+      "scope": "explicit",
+      "precondition": "none",
+      "sites": [
+        "crates/core/src/platform/platform_tools.rs"
+      ]
+    },
+    {
+      "method": "workspace.snapshot",
+      "access": "platform_mutation",
+      "scope": "explicit",
+      "precondition": "execution_binding",
+      "sites": [
+        "crates/core/src/platform/platform_tools.rs"
+      ]
+    },
+    {
+      "method": "workspace.target",
+      "access": "platform_mutation",
+      "scope": "explicit",
+      "precondition": "execution_binding",
+      "sites": [
+        "crates/core/src/platform/platform_tools.rs"
+      ]
+    }
+  ],
+  "non_methods": [
+    "git.bin",
+    "git.credential_preflight",
+    "git.delivery",
+    "git.push_exact_lease",
+    "github.com"
+  ]
+}

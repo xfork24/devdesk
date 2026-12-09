@@ -3,7 +3,7 @@
 | 文件 | 数据库 | user_version |
 |---|---|---:|
 | `global/schema.sql` | `<data>/global.sqlite3`，共享源配置、安装与项目索引 | 25 |
-| `project/schema.sql` | `<data>/projects/<id>/engineering.sqlite3`，项目源选择、材料与执行事实 | 64 |
+| `project/schema.sql` | `<data>/projects/<id>/project.sqlite3`，项目源选择、材料与执行事实 | 64 |
 
 数据集标记为 `devdesk-profile-runtime-v2`。空库在事务中创建当前结构；清空后仅剩标记、锁及 Finder 元数据的目录可重新初始化。Host 启动时按当前版本检查已初始化的全局库。
 

@@ -198,7 +198,7 @@ def main():
                 "conflict_burst_2000ms": conflict_burst_ms <= 2000,
             }
             for project in fixture["projects"]:
-                db = dataset / "projects" / project / "engineering.sqlite3"
+                db = dataset / "projects" / project / "project.sqlite3"
                 with sqlite3.connect(db.as_uri() + "?mode=ro", uri=True) as connection:
                     actual = dict(connection.execute("SELECT id,revision FROM contexts"))
                 for client, context in enumerate(fixture["contexts"]):

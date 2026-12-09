@@ -27,7 +27,7 @@ pub struct ConfiguredWorkflowPlan {
 }
 
 impl ConfiguredWorkflowPlan {
-    pub(crate) fn can_refresh_delivery_step(&self, step: &StepDefinition) -> bool {
+    pub fn can_refresh_delivery_step(&self, step: &StepDefinition) -> bool {
         match &step.executor {
             StepExecutor::Agent { .. } => {
                 let candidate = self.document.delivery_evidence_step("candidate_regression");
@@ -60,24 +60,6 @@ impl ConfiguredWorkflowPlan {
 }
 
 impl Engine {
-    pub fn discover_project_tests(&self) -> Result<VerificationDiscovery> {
-        let project = self.store.project_metadata()?;
-        let mainline = project
-            .workspace_definition
-            .as_ref()
-            .map_or("main", |w| w.mainline.as_str());
-        if let Some(domain) = &self.domain_reader
-            && let Some(result) = extensions::project_test_discovery(
-                domain,
-                self.git.as_ref(),
-                &project.id,
-                mainline,
-            )?
-        {
-            return Ok(result);
-        }
-        self.git.discover_project_tests(&project.id, mainline)
-    }
     pub fn project_configuration_status(&self) -> Result<Value> {
         let state = self.store.configuration_snapshot()?.state.as_ref().clone();
         let project = self
@@ -123,7 +105,7 @@ impl Engine {
 
     pub fn compile_configured_workflow(
         &self,
-        state: &EngineeringState,
+        state: &ProjectState,
         workflow: &ConfigurationRecord,
         scope: &Scope,
         bindings: Option<&BTreeMap<Id, Id>>,
@@ -142,7 +124,7 @@ impl Engine {
         &self,
         method: &str,
         command: &Command,
-        state: &mut EngineeringState,
+        state: &mut ProjectState,
     ) -> Result<Option<Value>> {
         let p = &command.payload;
         let document = p.get("document");
@@ -402,15 +384,27 @@ impl Engine {
                 let standard_ref = project_standard
                     .as_ref()
                     .map(|standard| &standard.standard.id);
-                let test_configuration = match p.get("test_configuration").filter(|v| !v.is_null())
-                {
-                    Some(value) => value.clone(),
-                    None => json!(self.discover_project_tests()?.configuration),
-                };
-                let test_configuration =
-                    serde_json::from_value::<VerificationConfiguration>(test_configuration)
-                        .map_err(|e| err("invalid_params", e.to_string()))?;
-                test_configuration.validate()?;
+                let mut test_configuration = p
+                    .get("test_configuration")
+                    .filter(|v| !v.is_null())
+                    .cloned()
+                    .unwrap_or(Value::Null);
+                for ext in crate::registered_engine_extensions() {
+                    if let Some(resolved) =
+                        ext.resolve_provided_input(self, "verification_configuration", p)?
+                    {
+                        test_configuration = resolved;
+                        break;
+                    }
+                }
+                if !test_configuration.is_null() {
+                    for ext in crate::registered_engine_extensions() {
+                        ext.validate_provided_input(
+                            "verification_configuration",
+                            &test_configuration,
+                        )?;
+                    }
+                }
                 let row = record(
                     "project_configuration",
                     project.id.clone(),
@@ -833,7 +827,7 @@ impl Engine {
 /// Resolve an immutable source graph; schema checks run at publication, not on restart.
 pub fn compile_workflow_sources(
     validator: Option<&dyn ports::ToolExecutor>,
-    state: &EngineeringState,
+    state: &ProjectState,
     workflow: &ConfigurationRecord,
     scope: &Scope,
     bindings: Option<&BTreeMap<Id, Id>>,
@@ -843,7 +837,7 @@ pub fn compile_workflow_sources(
     #[allow(clippy::too_many_arguments)]
     fn visit(
         validator: Option<&dyn ports::ToolExecutor>,
-        state: &EngineeringState,
+        state: &ProjectState,
         workflow: &ConfigurationRecord,
         scope: &Scope,
         bindings: Option<&BTreeMap<Id, Id>>,
@@ -1345,7 +1339,7 @@ pub fn compile_workflow_sources(
 }
 
 pub(crate) fn workflow_outputs_read_tool<'a>(
-    state: &'a EngineeringState,
+    state: &'a ProjectState,
     scope: &Scope,
 ) -> Option<&'a ConfigurationRecord> {
     state

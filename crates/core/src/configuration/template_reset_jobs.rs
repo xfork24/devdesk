@@ -1,6 +1,6 @@
 //! Durable progress for a committed full template reset.
 use crate::{
-    EngineeringStore,
+    ProjectStore,
     concurrency::{
         PreparedChangeSet, ReadSet, ResourceChange, ResourceKey, ResourceSnapshot, ResourceVersion,
     },
@@ -36,7 +36,7 @@ fn key(command_id: &str) -> ResourceKey {
     )
 }
 
-fn identity(store: &dyn EngineeringStore) -> Result<ResourceSnapshot> {
+fn identity(store: &dyn ProjectStore) -> Result<ResourceSnapshot> {
     one(store, "setting", ACTIVE_SETTING)
 }
 
@@ -49,7 +49,7 @@ fn decode(snapshot: &ResourceSnapshot) -> Result<Option<TemplateResetJob>> {
 }
 
 impl TemplateResetJob {
-    pub fn read(store: &dyn EngineeringStore, command_id: Option<&str>) -> Result<Option<Self>> {
+    pub fn read(store: &dyn ProjectStore, command_id: Option<&str>) -> Result<Option<Self>> {
         let key = match command_id {
             Some(command) => key(command),
             None => {
@@ -63,7 +63,7 @@ impl TemplateResetJob {
         decode(&one(store, "setting", &key.id)?)
     }
 
-    pub(crate) fn active_guard(store: &dyn EngineeringStore) -> Result<ResourceSnapshot> {
+    pub(crate) fn active_guard(store: &dyn ProjectStore) -> Result<ResourceSnapshot> {
         let active = identity(store)?;
         if let Some(id) = active.value.as_ref().and_then(Value::as_str) {
             let running = decode(&one(store, "setting", id)?)?;
@@ -75,7 +75,7 @@ impl TemplateResetJob {
     }
 
     pub(crate) fn start(
-        store: &dyn EngineeringStore,
+        store: &dyn ProjectStore,
         active: ResourceSnapshot,
         command: &str,
         generation: u64,
@@ -154,7 +154,7 @@ impl TemplateResetJob {
 
     pub fn record_target(
         &self,
-        store: &dyn EngineeringStore,
+        store: &dyn ProjectStore,
         target: &str,
         error_code: Option<&str>,
     ) -> Result<()> {

@@ -11,7 +11,7 @@ use std::sync::{
 };
 #[path = "../../../tests/support/runtime.rs"]
 mod runtime;
-fn engine(store: Arc<dyn EngineeringStore>) -> Engine {
+fn engine(store: Arc<dyn ProjectStore>) -> Engine {
     Engine::new(
         store.clone(),
         Arc::new(FileArtifacts::new(store.root().into())),
@@ -201,7 +201,7 @@ struct Fault {
 }
 delegate_aux_store_ports!(Fault);
 impl ResourceCommitStore for Fault {
-    fn snapshot(&self) -> Result<EngineeringState> {
+    fn snapshot(&self) -> Result<ProjectState> {
         self.inner.snapshot()
     }
     fn root(&self) -> String {

@@ -84,7 +84,7 @@ def main():
                     raise RuntimeError("baseline dataset needs a project fixture")
             metadata["project_id"] = project
             (output / "identity.json").write_text(json.dumps(metadata, indent=2))
-            with sqlite3.connect(dataset / "projects" / project / "engineering.sqlite3") as conn:
+            with sqlite3.connect(dataset / "projects" / project / "project.sqlite3") as conn:
                 feature = conn.execute("SELECT id FROM features ORDER BY rowid DESC LIMIT 1").fetchone()
             params = {"project_id": project, "limit": 50}
             if feature:

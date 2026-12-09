@@ -2,10 +2,7 @@
 use crate::governance::reference;
 use crate::*;
 
-pub(crate) fn role_record<'a>(
-    s: &'a EngineeringState,
-    key: &str,
-) -> Result<&'a ConfigurationRecord> {
+pub(crate) fn role_record<'a>(s: &'a ProjectState, key: &str) -> Result<&'a ConfigurationRecord> {
     s.governance
         .iter()
         .filter(|r| r.r#type == "role" && r.id == key)
@@ -13,7 +10,7 @@ pub(crate) fn role_record<'a>(
         .ok_or_else(|| err("not_found", format!("Role 不存在: {key}")))
 }
 pub(crate) fn team_manager_role<'a>(
-    s: &'a EngineeringState,
+    s: &'a ProjectState,
     key: &str,
 ) -> Result<&'a ConfigurationRecord> {
     let role = role_record(s, key)?;
@@ -28,7 +25,7 @@ pub(crate) fn team_manager_role<'a>(
 }
 
 pub(crate) fn workflow_orchestration_role<'a>(
-    state: &'a EngineeringState,
+    state: &'a ProjectState,
     workflow: &ConfigurationRecord,
     legacy_role: Option<&str>,
 ) -> Result<&'a ConfigurationRecord> {
@@ -43,7 +40,7 @@ pub(crate) fn workflow_orchestration_role<'a>(
 }
 
 pub(crate) fn declared_workflow_role<'a>(
-    state: &'a EngineeringState,
+    state: &'a ProjectState,
     reference: &str,
     scope: &Scope,
 ) -> Result<&'a ConfigurationRecord> {
@@ -63,7 +60,7 @@ pub(crate) fn declared_workflow_role<'a>(
 /// Every controller keeps the role admitted at creation. Workspace controllers
 /// are checked against the configured team role when they are opened.
 pub(crate) fn admitted_controller_role<'a>(
-    state: &'a EngineeringState,
+    state: &'a ProjectState,
     controller: &WorkflowController,
 ) -> Result<&'a ConfigurationRecord> {
     declared_workflow_role(
@@ -72,7 +69,7 @@ pub(crate) fn admitted_controller_role<'a>(
         &Scope::project(&controller.project_id),
     )
 }
-pub fn visible(s: &EngineeringState, r: &ConfigurationRecord, project: Option<&str>) -> bool {
+pub fn visible(s: &ProjectState, r: &ConfigurationRecord, project: Option<&str>) -> bool {
     if project.is_none() {
         return true;
     }
@@ -106,11 +103,7 @@ pub fn visible(s: &EngineeringState, r: &ConfigurationRecord, project: Option<&s
     }
     true
 }
-pub(crate) fn normalize_agent(
-    s: &EngineeringState,
-    refs: &References,
-    scope: &Scope,
-) -> Result<()> {
+pub(crate) fn normalize_agent(s: &ProjectState, refs: &References, scope: &Scope) -> Result<()> {
     reference(s, &reference_id(refs, "role_ref")?, "role", scope)?;
     reference(
         s,
@@ -121,7 +114,7 @@ pub(crate) fn normalize_agent(
     Ok(())
 }
 pub(crate) fn validate_capability(
-    s: &EngineeringState,
+    s: &ProjectState,
     refs: &References,
     scope: &Scope,
 ) -> Result<()> {
@@ -236,20 +229,16 @@ pub(crate) fn validate_capability(
     }
     Ok(())
 }
-pub(crate) fn references(s: &EngineeringState, source: &ConfigurationRecord) -> Vec<Value> {
+pub(crate) fn references(s: &ProjectState, source: &ConfigurationRecord) -> Vec<Value> {
     reference_users(s, source, false)
 }
 pub(crate) fn integration_reference_users(
-    s: &EngineeringState,
+    s: &ProjectState,
     source: &ConfigurationRecord,
 ) -> Vec<Value> {
     reference_users(s, source, true)
 }
-fn reference_users(
-    s: &EngineeringState,
-    source: &ConfigurationRecord,
-    recursive: bool,
-) -> Vec<Value> {
+fn reference_users(s: &ProjectState, source: &ConfigurationRecord, recursive: bool) -> Vec<Value> {
     let targets: std::collections::BTreeSet<_> = s
         .governance
         .iter()
@@ -257,7 +246,7 @@ fn reference_users(
         .map(|r| r.id.clone())
         .collect();
     fn uses(
-        s: &EngineeringState,
+        s: &ProjectState,
         r: &ConfigurationRecord,
         targets: &std::collections::BTreeSet<String>,
         recursive: bool,
@@ -289,10 +278,7 @@ fn reference_users(
         .map(|r| json!({"id":r.id,"name":r.name,"type":r.r#type,"scope":r.scope}))
         .collect()
 }
-pub(crate) fn ensure_unreferenced(
-    s: &EngineeringState,
-    source: &ConfigurationRecord,
-) -> Result<()> {
+pub(crate) fn ensure_unreferenced(s: &ProjectState, source: &ConfigurationRecord) -> Result<()> {
     let refs = references(s, source);
     require(
         refs.is_empty(),
@@ -340,7 +326,7 @@ impl Engine {
 }
 
 pub fn project_configuration_references(
-    s: &EngineeringState,
+    s: &ProjectState,
     source: &ConfigurationRecord,
 ) -> Vec<Value> {
     reference_users(s, source, true)
@@ -356,7 +342,7 @@ pub fn project_configuration_references(
         .collect()
 }
 
-pub fn retired(s: &EngineeringState, r: &ConfigurationRecord) -> bool {
+pub fn retired(s: &ProjectState, r: &ConfigurationRecord) -> bool {
     s.governance.iter().any(|t| {
         (t.r#type == "agent_instance_retirement" && t.definition_id == r.definition_id)
             || (t.r#type == "role_retirement" && t.definition_id == r.definition_id)
@@ -369,7 +355,7 @@ pub fn retired(s: &EngineeringState, r: &ConfigurationRecord) -> bool {
 
 /// Model provider sources are pure facts; only the public id must be unique.
 pub(crate) fn validate_model_provider(
-    s: &EngineeringState,
+    s: &ProjectState,
     data: &Value,
     exclude: Option<&str>,
 ) -> Result<()> {
@@ -388,11 +374,7 @@ pub(crate) fn validate_model_provider(
 }
 
 /// Catalog sources must only reference published model providers.
-pub(crate) fn validate_model_catalog(
-    s: &EngineeringState,
-    data: &Value,
-    scope: &Scope,
-) -> Result<()> {
+pub(crate) fn validate_model_catalog(s: &ProjectState, data: &Value, scope: &Scope) -> Result<()> {
     validate_source_data("model_catalog", &References::new(), data)?;
     let catalog: ModelCatalogDefinition = serde_json::from_value(data.clone())
         .map_err(|e| err("invalid_configuration", e.to_string()))?;
@@ -404,7 +386,7 @@ pub(crate) fn validate_model_catalog(
 
 /// Harness sources declare their model providers and the catalog verified for their build.
 pub(crate) fn validate_harness(
-    s: &EngineeringState,
+    s: &ProjectState,
     refs: &References,
     data: &Value,
     scope: &Scope,

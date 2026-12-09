@@ -35,7 +35,7 @@ pub struct WorkflowToolFacts {
     pub suspended: bool,
 }
 /// A native row plus its exact frozen invocation. The adapter restores source
-/// references only; this is not a partial EngineeringState for business rules.
+/// references only; this is not a partial ProjectState for business rules.
 pub struct ToolCallFacts {
     pub row: ResourceSnapshot,
     pub invocation: ToolInvocation,
@@ -68,7 +68,7 @@ impl ToolCancellation {
     pub fn invocation(&self) -> &ToolInvocation {
         &self.call.invocation
     }
-    pub fn observe(&self, store: &dyn EngineeringStore, result: &Result<()>) -> Result<()> {
+    pub fn observe(&self, store: &dyn ProjectStore, result: &Result<()>) -> Result<()> {
         let observed = self.call.journal(
             store,
             "cancel",
@@ -91,10 +91,10 @@ impl ToolDispatch {
     pub fn invocation(&self) -> &ToolInvocation {
         &self.call.invocation
     }
-    pub fn observe(&self, store: &dyn EngineeringStore, receipt: &ToolReceipt) -> Result<()> {
+    pub fn observe(&self, store: &dyn ProjectStore, receipt: &ToolReceipt) -> Result<()> {
         self.call.observe(store, receipt)
     }
-    pub fn reject_start(&self, store: &dyn EngineeringStore, error: &Error) -> Result<()> {
+    pub fn reject_start(&self, store: &dyn ProjectStore, error: &Error) -> Result<()> {
         if !error
             .execution_failure
             .as_ref()
@@ -124,7 +124,7 @@ impl ToolDispatch {
             )
             .map(|_| ())
     }
-    pub fn unknown(&self, store: &dyn EngineeringStore, error: &Error) -> Result<()> {
+    pub fn unknown(&self, store: &dyn ProjectStore, error: &Error) -> Result<()> {
         self.call.mark_unknown(store, "start", error)
     }
 }
@@ -137,7 +137,7 @@ fn write(row: &ConfigurationRecord) -> ResourceChange {
         value: row.to_storage(),
     }
 }
-fn snapshot(store: &dyn EngineeringStore, id: &str) -> Result<ResourceSnapshot> {
+fn snapshot(store: &dyn ProjectStore, id: &str) -> Result<ResourceSnapshot> {
     let expected = key(id);
     let mut rows = store.read_resources(std::slice::from_ref(&expected))?;
     require(
@@ -150,7 +150,7 @@ fn terminal(row: &ConfigurationRecord) -> bool {
     ["succeeded", "failed", "cancelled"].contains(&row.data["status"].as_str().unwrap_or(""))
 }
 impl ToolCall {
-    pub fn read(store: &dyn EngineeringStore, id: &str) -> Result<Self> {
+    pub fn read(store: &dyn ProjectStore, id: &str) -> Result<Self> {
         let facts = store.tool_call_facts(id)?;
         require(facts.row.resource == key(id), "工具调用资源不符")?;
         let row = ConfigurationRecord::from_storage(
@@ -212,7 +212,7 @@ impl ToolCall {
     pub fn ended(&self) -> bool {
         terminal(&self.row)
     }
-    fn bound(&self, store: &dyn EngineeringStore) -> Result<()> {
+    fn bound(&self, store: &dyn ProjectStore) -> Result<()> {
         require(
             store.namespace() == self.namespace && store.root() == self.root,
             "工具调用不能跨命名空间接纳",
@@ -225,7 +225,7 @@ impl ToolCall {
     }
     fn commit(
         &self,
-        store: &dyn EngineeringStore,
+        store: &dyn ProjectStore,
         action: &str,
         next: &ConfigurationRecord,
         extra: Vec<ResourceChange>,
@@ -283,7 +283,7 @@ impl ToolCall {
             time: now() as i64,
         })
     }
-    pub fn claim(self, store: &dyn EngineeringStore) -> Result<Option<ToolDispatch>> {
+    pub fn claim(self, store: &dyn ProjectStore) -> Result<Option<ToolDispatch>> {
         self.bound(store)?;
         require(
             self.row.data["status"] == "prepared" && self.row.data["cancel_requested"] != true,
@@ -364,7 +364,7 @@ impl ToolCall {
             Err(error) => Err(error),
         }
     }
-    fn dispatch_guard(&self, store: &dyn EngineeringStore) -> Result<ResourceVersion> {
+    fn dispatch_guard(&self, store: &dyn ProjectStore) -> Result<ResourceVersion> {
         let dispatch = text(&self.row.data, "dispatch_id")?;
         let saved = snapshot(store, &dispatch)?;
         let row = ConfigurationRecord::from_storage(
@@ -387,7 +387,7 @@ impl ToolCall {
     }
     fn journal(
         &self,
-        store: &dyn EngineeringStore,
+        store: &dyn ProjectStore,
         kind: &str,
         value: Value,
     ) -> Result<ResourceVersion> {
@@ -430,7 +430,7 @@ impl ToolCall {
             .find(|v| v.resource == key(&row.id))
             .ok_or_else(|| err("storage", "工具观察回执缺少版本"))
     }
-    pub fn observe(&self, store: &dyn EngineeringStore, receipt: &ToolReceipt) -> Result<()> {
+    pub fn observe(&self, store: &dyn ProjectStore, receipt: &ToolReceipt) -> Result<()> {
         require(
             receipt.invocation_id == self.id()
                 && receipt.origin == Origin::External
@@ -474,12 +474,7 @@ impl ToolCall {
         )
         .map(|_| ())
     }
-    pub fn mark_unknown(
-        &self,
-        store: &dyn EngineeringStore,
-        phase: &str,
-        error: &Error,
-    ) -> Result<()> {
+    pub fn mark_unknown(&self, store: &dyn ProjectStore, phase: &str, error: &Error) -> Result<()> {
         let dispatch = self.dispatch_guard(store)?;
         let observed = self.journal(store, phase, json!({"error":error}))?;
         require(!terminal(&self.row), "工具调用已结束或人工核对")?;
@@ -498,7 +493,7 @@ impl ToolCall {
     }
     /// Durable cancellation intent is granted once, independently from receipt
     /// polling. Cancellation never turns an unknown remote effect into absence.
-    pub fn claim_cancel(&self, store: &dyn EngineeringStore) -> Result<Option<ToolCancellation>> {
+    pub fn claim_cancel(&self, store: &dyn ProjectStore) -> Result<Option<ToolCancellation>> {
         require(
             self.row.data["cancel_requested"] == true && !terminal(&self.row),
             "工具调用未请求取消",
@@ -557,11 +552,7 @@ impl ToolCall {
             Err(error) => Err(error),
         }
     }
-    pub fn deliver(
-        &self,
-        store: &dyn EngineeringStore,
-        harness: &dyn ports::Harness,
-    ) -> Result<()> {
+    pub fn deliver(&self, store: &dyn ProjectStore, harness: &dyn ports::Harness) -> Result<()> {
         if self.dispatch_suspended {
             return Ok(());
         }
@@ -667,7 +658,7 @@ impl ToolCall {
 }
 
 pub fn control(
-    store: &dyn EngineeringStore,
+    store: &dyn ProjectStore,
     method: &str,
     command: &Command,
     context: &InvocationContext,

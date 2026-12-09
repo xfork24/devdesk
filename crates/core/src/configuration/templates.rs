@@ -22,6 +22,92 @@ pub struct ConfigurationBundle {
 static BUNDLE: OnceLock<ConfigurationBundle> = OnceLock::new();
 
 pub(crate) const CORE_WORKBENCH_PREFIX: &str = "builtin-devdesk-";
+pub fn read_configuration_bundle<'a>(
+    resource: impl Fn(&str) -> Result<&'a str>,
+) -> Result<ConfigurationBundle> {
+    let parse_err = |e: serde_json::Error| err("storage", e.to_string());
+    let manifest: Value = serde_json::from_str(resource("manifest.json")?).map_err(parse_err)?;
+    let types: BTreeMap<String, Vec<String>> =
+        serde_json::from_value(manifest["types"].clone()).map_err(parse_err)?;
+    let archived_sources: BTreeSet<Id> = manifest
+        .get("archived_sources")
+        .map(|value| serde_json::from_value(value.clone()).map_err(parse_err))
+        .transpose()?
+        .unwrap_or_default();
+    let mut entries = Vec::new();
+    let mut keys = BTreeSet::new();
+    let mut hashed = BTreeMap::new();
+    for (kind, paths) in &types {
+        for path in paths {
+            let body = resource(path)?;
+            hashed.insert(path.clone(), body.to_owned());
+            let mut source: SourceDefinition = serde_json::from_str(body).map_err(parse_err)?;
+            require(source.r#type == *kind, "资源分类与类型不一致")?;
+            let object = source
+                .data
+                .as_object_mut()
+                .ok_or_else(|| err("invalid_template", "配置正文必须为对象"))?;
+            let fields: Vec<_> = object
+                .keys()
+                .filter(|k| k.ends_with("_file"))
+                .cloned()
+                .collect();
+            for field in fields {
+                let filename = object
+                    .remove(&field)
+                    .and_then(|v| v.as_str().map(str::to_owned))
+                    .ok_or_else(|| err("invalid_template", "正文文件引用无效"))?;
+                let file = std::path::Path::new(path)
+                    .parent()
+                    .unwrap_or_else(|| std::path::Path::new(""))
+                    .join(filename);
+                let name = file
+                    .to_str()
+                    .ok_or_else(|| err("invalid_template", "无效资源路径"))?;
+                let text = resource(name)?;
+                hashed.insert(name.to_owned(), text.to_owned());
+                object.insert(field.trim_end_matches("_file").into(), json!(text));
+            }
+            let record = source.into_record()?;
+            require(keys.insert(record.id.clone()), "源定义修订重复")?;
+            entries.push(record);
+        }
+    }
+    let defaults: Value = serde_json::from_str(resource(
+        manifest["defaults"]
+            .as_str()
+            .ok_or_else(|| err("invalid_template", "默认清单缺失"))?,
+    )?)
+    .map_err(parse_err)?;
+    let usage_path = manifest["usage_index"]
+        .as_str()
+        .ok_or_else(|| err("invalid_template", "缺少引用索引"))?;
+    let usage: Value = serde_json::from_str(resource(usage_path)?).map_err(parse_err)?;
+    let usage_index: ConfigurationUsageIndex =
+        serde_json::from_value(usage["references"].clone()).map_err(parse_err)?;
+    require(
+        archived_sources.is_subset(&keys),
+        "归档出厂修订必须存在于包中",
+    )?;
+    let mut contents = json!({"sources":hashed,"defaults":defaults,"usage_index":usage});
+    if !archived_sources.is_empty() {
+        contents["archived_sources"] = json!(archived_sources);
+    }
+    let hash = configuration_hash(&contents);
+    Ok(ConfigurationBundle {
+        bundle_version: manifest["bundle_version"]
+            .as_str()
+            .ok_or_else(|| err("invalid_template", "缺少包标签"))?
+            .into(),
+        types,
+        entries,
+        archived_sources,
+        defaults,
+        usage_index,
+        hash,
+    })
+}
+
 pub fn install_configuration_bundle(bundle: ConfigurationBundle) -> Result<()> {
     require(
         bundle.usage_index == configuration_usage_index(&bundle.entries)?,
@@ -52,7 +138,7 @@ pub fn builtin_sources() -> Result<Vec<ConfigurationRecord>> {
 
 /// Extend an existing factory catalog with the empty workbench's sources.
 /// Keep its generation and any newer or archived revisions of these identities.
-pub(crate) fn seed_core_workbench(s: &mut EngineeringState) -> Result<()> {
+pub(crate) fn seed_core_workbench(s: &mut ProjectState) -> Result<()> {
     let generation = template_catalog_generation(s);
     for source in bundle()?
         .entries
@@ -93,11 +179,9 @@ pub fn template_bundle_info() -> Result<Value> {
 }
 // Single materialization site: state plus catalog summary plus origins.
 #[allow(clippy::type_complexity)]
-fn materialize(
-    _generation: Option<u64>,
-) -> Result<(EngineeringState, Value, Vec<(String, String)>)> {
+fn materialize(_generation: Option<u64>) -> Result<(ProjectState, Value, Vec<(String, String)>)> {
     let b = bundle()?;
-    let mut s = EngineeringState::default();
+    let mut s = ProjectState::default();
     let mut origins = Vec::new();
     for entry in &b.entries {
         let r = entry.clone();
@@ -109,7 +193,7 @@ fn materialize(
         s.governance.push(r);
     }
     s.refresh_configuration_views()?;
-    s.validate_governance(&EngineeringState::default())?;
+    s.validate_governance(&ProjectState::default())?;
     for r in &s.governance {
         match r.r#type.as_str() {
             "model" => {
@@ -144,7 +228,7 @@ pub fn template_factory_counts() -> Result<BTreeMap<String, usize>> {
 }
 
 fn add_member(
-    s: &mut EngineeringState,
+    s: &mut ProjectState,
     r: &ConfigurationRecord,
     generation: u64,
     source: Option<(&str, &str)>,
@@ -186,11 +270,11 @@ fn add_member(
     );
     s.governance.push(member);
 }
-pub fn register_template_members(s: &mut EngineeringState, generation: u64) {
+pub fn register_template_members(s: &mut ProjectState, generation: u64) {
     register_template_members_where(s, generation, |_| true);
 }
 fn register_template_members_where(
-    s: &mut EngineeringState,
+    s: &mut ProjectState,
     generation: u64,
     allowed: impl Fn(&ConfigurationRecord) -> bool,
 ) {
@@ -208,10 +292,7 @@ fn register_template_members_where(
         add_member(s, &r, generation, None);
     }
 }
-fn register_existing_members(
-    s: &mut EngineeringState,
-    allowed: impl Fn(&ConfigurationRecord) -> bool,
-) {
+fn register_existing_members(s: &mut ProjectState, allowed: impl Fn(&ConfigurationRecord) -> bool) {
     let before: BTreeSet<_> = s
         .governance
         .iter()
@@ -229,7 +310,7 @@ fn register_existing_members(
     }
 }
 
-fn set_state(s: &mut EngineeringState, generation: u64, defaults: Value) -> Result<()> {
+fn set_state(s: &mut ProjectState, generation: u64, defaults: Value) -> Result<()> {
     let b = bundle()?;
     let reset = template_hard_reset_generation(s);
     let mut data = json!({"generation":generation,"initial_generation":TEMPLATE_INITIAL_GENERATION,"bundle_version":b.bundle_version,"bundle_hash":b.hash,"defaults":defaults});
@@ -261,7 +342,7 @@ fn set_state(s: &mut EngineeringState, generation: u64, defaults: Value) -> Resu
     }
     Ok(())
 }
-pub fn initialize_template_catalog(s: &mut EngineeringState) -> Result<()> {
+pub fn initialize_template_catalog(s: &mut ProjectState) -> Result<()> {
     if template_catalog_state(s).is_some() {
         return Ok(());
     }
@@ -333,16 +414,13 @@ pub fn initialize_template_catalog(s: &mut EngineeringState) -> Result<()> {
     }
     set_state(s, TEMPLATE_INITIAL_GENERATION, defaults)
 }
-pub fn copy_template_catalog(
-    source: &EngineeringState,
-    target: &mut EngineeringState,
-) -> Result<()> {
+pub fn copy_template_catalog(source: &ProjectState, target: &mut ProjectState) -> Result<()> {
     copy_template_catalog_in_scope(source, target, None)
 }
 
 pub(crate) fn copy_template_catalog_in_scope(
-    source: &EngineeringState,
-    target: &mut EngineeringState,
+    source: &ProjectState,
+    target: &mut ProjectState,
     scope: Option<&Scope>,
 ) -> Result<()> {
     let allowed =
@@ -392,7 +470,7 @@ pub(crate) fn copy_template_catalog_in_scope(
 }
 
 pub(crate) fn publish_template_members(
-    state: &mut EngineeringState,
+    state: &mut ProjectState,
     sources: &[ConfigurationRecord],
     generation: u64,
 ) {
@@ -402,7 +480,7 @@ pub(crate) fn publish_template_members(
 }
 /// Publish the new factory closure and defaults without archiving custom or
 /// project members. A generation is still an append-only complete selection.
-pub fn update_factory_catalog(s: &mut EngineeringState, command_id: &str) -> Result<Value> {
+pub fn update_factory_catalog(s: &mut ProjectState, command_id: &str) -> Result<Value> {
     let old = template_catalog_generation(s);
     let archived = &bundle()?.archived_sources;
     let (next, defaults, origins) = materialize(None)?;
@@ -462,7 +540,7 @@ pub fn update_factory_catalog(s: &mut EngineeringState, command_id: &str) -> Res
         "counts":template_catalog_counts(s),"receipt_id":format!("factory-update:{command_id}")}),
     )
 }
-pub fn restore_template_catalog(s: &mut EngineeringState, command_id: &str) -> Result<Value> {
+pub fn restore_template_catalog(s: &mut ProjectState, command_id: &str) -> Result<Value> {
     let old = template_catalog_generation(s);
     let generation = old
         .checked_add(1)
@@ -503,7 +581,7 @@ pub fn restore_template_catalog(s: &mut EngineeringState, command_id: &str) -> R
 }
 
 pub(crate) fn original_factory_member<'a>(
-    state: &'a EngineeringState,
+    state: &'a ProjectState,
     source: &ConfigurationRecord,
 ) -> Option<&'a ConfigurationRecord> {
     if !source.is_definition() || !source.immutable || !source.scope.is_global() {
@@ -516,7 +594,7 @@ pub(crate) fn original_factory_member<'a>(
 }
 
 /// Restore the factory selection while retaining exact sources that installed domains can reference.
-pub fn reset_template_catalog(s: &mut EngineeringState, command_id: &str) -> Result<Value> {
+pub fn reset_template_catalog(s: &mut ProjectState, command_id: &str) -> Result<Value> {
     let generation = template_catalog_generation(s)
         .checked_add(1)
         .ok_or_else(|| err("invalid_configuration", "目录代次溢出"))?;
@@ -567,17 +645,17 @@ pub fn reset_template_catalog(s: &mut EngineeringState, command_id: &str) -> Res
     )
 }
 
-pub fn template_hard_reset_generation(s: &EngineeringState) -> u64 {
+pub fn template_hard_reset_generation(s: &ProjectState) -> u64 {
     template_catalog_state(s)
         .and_then(|r| r.data["hard_reset_generation"].as_u64())
         .unwrap_or(0)
 }
 
-pub(crate) fn template_hard_reset_id(s: &EngineeringState) -> Option<&str> {
+pub(crate) fn template_hard_reset_id(s: &ProjectState) -> Option<&str> {
     template_catalog_state(s).and_then(|row| row.data["hard_reset_id"].as_str())
 }
 
-pub fn template_catalog_has_custom_history(s: &EngineeringState) -> Result<bool> {
+pub fn template_catalog_has_custom_history(s: &ProjectState) -> Result<bool> {
     let factory = bundle()?;
     Ok(s.governance.iter().any(|row| {
         (template_definition_kind(&row.r#type)
@@ -600,7 +678,7 @@ pub fn template_catalog_has_custom_history(s: &EngineeringState) -> Result<bool>
                         }]))
     }))
 }
-pub fn template_catalog_counts(s: &EngineeringState) -> BTreeMap<String, usize> {
+pub fn template_catalog_counts(s: &ProjectState) -> BTreeMap<String, usize> {
     let mut counts = BTreeMap::new();
     for r in s.governance.iter().filter(|r| {
         template_definition_kind(&r.r#type)
@@ -618,7 +696,7 @@ pub fn template_catalog_counts(s: &EngineeringState) -> BTreeMap<String, usize> 
     }
     counts
 }
-pub fn template_catalog_pristine(s: &EngineeringState) -> bool {
+pub fn template_catalog_pristine(s: &ProjectState) -> bool {
     if template_catalog_state(s).is_none_or(|r| {
         r.data["bundle_hash"] != bundle().map(|b| json!(b.hash)).unwrap_or(Value::Null)
     }) {
@@ -660,7 +738,7 @@ pub fn template_catalog_pristine(s: &EngineeringState) -> bool {
         })
 }
 pub fn pinned_template_records(
-    s: &EngineeringState,
+    s: &ProjectState,
     configuration: Option<&Value>,
 ) -> Vec<ConfigurationRecord> {
     fn collect(value: &Value, ids: &mut BTreeSet<String>) {
@@ -705,7 +783,7 @@ pub fn pinned_template_records(
         .collect()
 }
 
-pub fn current_template_defaults(s: &EngineeringState) -> Option<Value> {
+pub fn current_template_defaults(s: &ProjectState) -> Option<Value> {
     template_catalog_state(s).map(|r| r.data["defaults"].clone())
 }
 
@@ -735,7 +813,7 @@ mod portable_bundle_tests {
             hash: "unit-test-bundle".into(),
         })
         .unwrap();
-        let mut state = EngineeringState::default();
+        let mut state = ProjectState::default();
         initialize_template_catalog(&mut state).unwrap();
         assert_eq!(
             state.configuration("portable-skill:1").unwrap().data["body"],

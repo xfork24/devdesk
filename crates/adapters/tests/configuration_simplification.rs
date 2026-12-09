@@ -2,7 +2,8 @@
 #[path = "../../../tests/support/runtime.rs"]
 mod runtime;
 use devdesk_adapters::{
-    FileArtifacts, SqliteStore, permission_profiles::compile_permission_profiles,
+    FileArtifacts, SqliteStore, compose_execution_recipe,
+    permission_profiles::compile_permission_profiles,
 };
 use devdesk_core::*;
 use devdesk_domain::*;

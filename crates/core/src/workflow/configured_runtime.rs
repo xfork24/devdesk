@@ -44,7 +44,7 @@ pub struct WorkflowInputOrigin {
 }
 
 impl ConfiguredWorkflowInstance {
-    pub(crate) fn input_origin(&self, source: &PortSource) -> Option<WorkflowInputOrigin> {
+    pub fn input_origin(&self, source: &PortSource) -> Option<WorkflowInputOrigin> {
         if source.step == "$input" {
             let mut origin = self.input_origins.get(&source.port)?.clone();
             origin.pointer.push_str(&source.pointer);
@@ -484,17 +484,8 @@ pub(crate) fn task_input_with_renderer(
     if !execution.runtime_context.is_null() {
         input["runtime_context"] = execution.runtime_context.clone();
     }
-    if let Some(evidence) = execution.runtime_context["candidate_test_evidence"].as_object() {
-        let mut index = evidence.clone();
-        index.remove("children");
-        let id = crate::candidate_test_evidence::evidence_index_id(&execution.id);
-        index.insert("id".into(), json!(id));
-        input["runtime_context"]["candidate_test_evidence"] = json!(index);
-        input["candidate_test_instructions"] = json!({
-            "tool_call_name":OUTPUT_READ_CALL_NAME,
-            "arguments":{"instance_id":execution.workflow_instance_id,"ids":[id],"max_bytes":65536},
-            "instructions":"Read the evidence index using this call, then the red.id and green.id for each child workflow listed. Read one ID at a time and continue with offset set to the returned next_offset until it is null. Verify each receipt's value_digest against the index. Cite the original receipt IDs and tested SHAs. Verify Red shows the expected assertion failure and Green passes with the same frozen recipe. Check whether the tested source matches the child publication, the child merge is included in the parent source, and the candidate preserves the merged changes outside validation paths. Use the frozen candidate regression to assess the final SHA. Report missing evidence, failures, skipped tests or unverified links precisely. Do not ask a human to retrieve a receipt listed here."
-        });
+    for ext in crate::registered_engine_extensions() {
+        ext.compact_runtime_context_for_prompt(execution, &mut input);
     }
     if execution.runtime_context["review_human_input"] == true {
         input["input_review_instructions"] = json!(
@@ -611,7 +602,7 @@ pub(crate) fn mapped_tool_outputs(
 impl Engine {
     pub(crate) fn validate_workflow_inputs(
         &self,
-        state: &EngineeringState,
+        state: &ProjectState,
         plan: &ConfiguredWorkflowPlan,
         inputs: &BTreeMap<String, Value>,
     ) -> Result<()> {

@@ -73,12 +73,6 @@ impl TurnStatus {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct FrozenCode {
-    pub context: RepositoryContext,
-    pub revision: String,
-}
 /// Server-verified identity of a resource before a worker acquires it.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -113,7 +107,7 @@ pub struct ConversationTurn {
     #[serde(default)]
     pub input_snapshot: Option<Id>,
     #[serde(default)]
-    pub code_view: Option<FrozenCode>,
+    pub code_view: Option<Value>,
     #[serde(default)]
     pub source_revision: Option<u64>,
     pub status: TurnStatus,
@@ -339,11 +333,10 @@ pub struct RuntimeExecution {
     pub protocol_artifact: Option<Id>,
 }
 
-impl EngineeringState {
+impl ProjectState {
     pub fn validate_conversations(&self, before: &Self) -> Result<()> {
         self.validate_configured_tasks(before)?;
         self.validate_material_owners()?;
-        self.validate_repositories(before)?;
         use std::collections::HashSet;
         for definition in &self.definitions {
             if let Some(profile) = &definition.agent_profile {
@@ -535,52 +528,7 @@ impl EngineeringState {
         let mut inputs = HashSet::new();
         for turn in &self.turns {
             if let Some(view) = &turn.code_view {
-                require(
-                    view.context.origin == Origin::External
-                        && view.context.project == turn.project_id
-                        && self.sessions.iter().any(|s| {
-                            if s.id != turn.session_id {
-                                return false;
-                            }
-                            if s.owner_id == view.context.source.owner {
-                                return true;
-                            }
-                            let task = self
-                                .governance
-                                .iter()
-                                .find(|r| {
-                                    r.r#type == "configured_execution_task"
-                                        && r.definition_id == turn.id
-                                })
-                                .map(|r| &r.data["task"]);
-                            let grant = task.and_then(|task| {
-                                task["authorization"]["workspace_input"]
-                                    .as_str()
-                                    .map(|key| &task["inputs"][key])
-                            });
-                            grant.is_some_and(|grant| {
-                                grant["owner_id"] == view.context.source.owner
-                                    && grant["revision"] == view.revision
-                                    && self.repository_worktrees.iter().any(|w| {
-                                        grant["workspace_id"] == w.id
-                                            && w.owner_id == view.context.source.owner
-                                            && w.project_id == turn.project_id
-                                            && w.path == view.context.source.worktree
-                                            && w.branch == view.context.source.branch
-                                    })
-                                    && (view.context.source.owner == turn.project_id
-                                        || self.governance.iter().any(|row| {
-                                            row.id
-                                                == domain_entity_key(
-                                                    &turn.project_id,
-                                                    &view.context.source.owner,
-                                                )
-                                                && row.r#type == "domain_entity"
-                                        }))
-                            })
-                        }),
-                    "代码输入视图跨项目或归属不符",
-                )?;
+                require(view.is_object(), "工作区输入视图必须为对象")?;
             }
             if let Some(id) = &turn.input_snapshot {
                 require(
@@ -851,7 +799,7 @@ impl EngineeringState {
     }
 }
 
-impl EngineeringState {
+impl ProjectState {
     pub fn material_project(&self, owner: &MaterialOwner) -> Result<&str> {
         match owner {
             MaterialOwner::Global => Ok(GLOBAL_DISCUSSION_NAMESPACE),

@@ -1,6 +1,6 @@
 # SQLite、资源提交与产物文件
 
-存储层实现了 `devdesk-core` 的 `EngineeringStore` 与 `ArtifactStore` 端口，负责把应用层经过验证的有限读写请求落盘为原子 SQLite 短事务与校验过的产物/Payload 文件，绝不在数据库长事务内执行外部 I/O。
+存储层实现了 `devdesk-core` 的 `ProjectStore` 与 `ArtifactStore` 端口，负责把应用层经过验证的有限读写请求落盘为原子 SQLite 短事务与校验过的产物/Payload 文件，绝不在数据库长事务内执行外部 I/O。
 
 ## 1. 分库布局与 Schema 版本
 
@@ -22,7 +22,7 @@
 - **`FileArtifacts`（[lib.rs](../../../crates/adapters/src/lib.rs)）与 [named_artifacts.rs](../../../crates/adapters/src/named_artifacts.rs)**：实现 `ArtifactStore`。`core` 先准备 `ArtifactSeal`，在 SQL 事务外安全落盘并验证 SHA-256，再提交引用记录；读取时按产物身份与摘要核验，绝不接受客户端传入的任意宿主路径。当快照正文与已封存文件逐字节一致时，SQLite 仅保存 Artifact 引用与有界摘要。
 - **[payload_store.rs](../../../crates/adapters/src/payload_store.rs)**：将长正文以项目内 SHA-256 内容寻址对象存放在 `payloads/` 目录（先落盘再短事务提交引用），精确读取时校验字节长度与摘要；调度与列表查询仅使用内联索引字段，不展开大正文。备份项目时必须同时保留数据库、`artifacts/` 与 `payloads/`。
 
-## 4. 有界专用读模型（避免恢复完整 `EngineeringState`）
+## 4. 有界专用读模型（避免恢复完整 `ProjectState`）
 
 | 查询域 | 实现模块 | 说明 |
 |---|---|---|

@@ -15,7 +15,7 @@
 | [src/configuration/builtin_defaults.rs](../../../crates/core/src/configuration/builtin_defaults.rs) | Template defaults are resolved from the active database catalog. |
 | [src/configuration/catalog_sync.rs](../../../crates/core/src/configuration/catalog_sync.rs) | Explicit background publication; ordinary reads only compose disposable catalogs. |
 | [src/configuration/configuration.rs](../../../crates/core/src/configuration/configuration.rs) | Explicit reusable capabilities, visibility and configuration reference checks. |
-| [src/configuration/configuration_catalog.rs](../../../crates/core/src/configuration/configuration_catalog.rs) | A disposable, configuration-only read model. Execution facts remain in EngineeringStore. |
+| [src/configuration/configuration_catalog.rs](../../../crates/core/src/configuration/configuration_catalog.rs) | A disposable, configuration-only read model. Execution facts remain in ProjectStore. |
 | [src/configuration/configuration_changes.rs](../../../crates/core/src/configuration/configuration_changes.rs) | One configuration candidate/validation/commit pipeline for UI and managed callers. |
 | [src/configuration/configuration_publication.rs](../../../crates/core/src/configuration/configuration_publication.rs) | Publication of a complete configuration candidate. Only configuration records are compared; execution history is never loaded or diffed here. |
 | [src/configuration/configuration_queries.rs](../../../crates/core/src/configuration/configuration_queries.rs) | Disposable query projections. Exact source revisions remain the authority for editing and execution. |
@@ -56,24 +56,14 @@
 | [src/integration/tool_creation.rs](../../../crates/core/src/integration/tool_creation.rs) | Manual and workflow tool admission. Configuration validation uses the complete catalog; original source references and absence predicates commit together. |
 | [src/invocation.rs](../../../crates/core/src/invocation.rs) | [Engine、端口与资源提交](engine-and-ports.md)（应用边界构造的可信 `InvocationContext`） |
 | [src/lib.rs](../../../crates/core/src/lib.rs) | [Engine、端口与资源提交](engine-and-ports.md)（`Engine` 与 9 个 `SchedulingStage`） |
-| [src/platform/candidate_test_evidence.rs](../../../crates/core/src/platform/candidate_test_evidence.rs) | Read-only evidence for the advisory step already declared by a delivery plan. |
-| [src/platform/delivery_recovery.rs](../../../crates/core/src/platform/delivery_recovery.rs) | Recovery of frozen delivery actions under a new reconciliation authorization. |
-| [src/platform/platform_cleanup.rs](../../../crates/core/src/platform/platform_cleanup.rs) | Test disposal has its own once-only grant. Missing acknowledgements use read-only inspection and never trigger another cleanup operation. |
-| [src/platform/platform_delivery.rs](../../../crates/core/src/platform/platform_delivery.rs) | Frozen source publication, PR preparation, observed merge and local sync. Every physical stage retains its own grant and raw observation. |
-| [src/platform/platform_delivery_projection.rs](../../../crates/core/src/platform/platform_delivery_projection.rs) | The source work retains validation materials. Only its reviewed code projection is published as a mainline PR, after all source gates have passed. |
 | [src/platform/platform_facts.rs](../../../crates/core/src/platform/platform_facts.rs) | A platform action's actual, finite authorization facts and original updates. |
 | [src/platform/platform_observations.rs](../../../crates/core/src/platform/platform_observations.rs) | Platform requests are admitted from the literal provider journal against actual worker/Turn/step/controller leases. Rejections are kernel facts. |
 | [src/platform/platform_preparation.rs](../../../crates/core/src/platform/platform_preparation.rs) | Freeze a platform request before image preparation. A later live lease may admit that same request; it never recomputes arguments or changes its origin. |
-| [src/platform/platform_publish.rs](../../../crates/core/src/platform/platform_publish.rs) | Each remote write has one durable grant. PR polling is read only; publishing a candidate never advances or merges the remote target branch. |
 | [src/platform/platform_reads.rs](../../../crates/core/src/platform/platform_reads.rs) | Read-only platform tools use exact source contracts and selected records. |
 | [src/platform/platform_reconciliation.rs](../../../crates/core/src/platform/platform_reconciliation.rs) | A new explicit inspection may adopt a positive original physical receipt. It cannot dispatch the old operation or overwrite newer business resources. |
 | [src/platform/platform_replies.rs](../../../crates/core/src/platform/platform_replies.rs) | Kernel platform replies have a separate once-only delivery grant and raw acknowledgement. A missing acknowledgement never grants another send. |
 | [src/platform/platform_runtime.rs](../../../crates/core/src/platform/platform_runtime.rs) | Once-granted platform effects. Physical observations are immutable and survive rejection by the original resource-level admission conditions. |
 | [src/platform/platform_tools.rs](../../../crates/core/src/platform/platform_tools.rs) | Managed platform tool requests and dynamic handler registry facade. |
-| [src/platform/publication_retry.rs](../../../crates/core/src/platform/publication_retry.rs) | Explicit retries may adopt an already completed publication from their own exact lineage. Old cancellation and physical operation identities stay intact. |
-| [src/platform/repository_runtime.rs](../../../crates/core/src/platform/repository_runtime.rs) | Repository effects receive a once-only native grant. Their literal raw observations survive conflicts with the original admission versions. |
-| [src/platform/workflow_delivery_migration.rs](../../../crates/core/src/platform/workflow_delivery_migration.rs) | Human-requested transport migration keeps the logical work and its source evidence, while replacing the publication and every downstream decision. |
-| [src/platform/workspace_continuation.rs](../../../crates/core/src/platform/workspace_continuation.rs) | Preserve quiescent, uncommitted work between Turns of the same execution. |
 | [src/ports.rs](../../../crates/core/src/ports.rs) | [Engine、端口与资源提交](engine-and-ports.md)（全部 15 个核心端口 trait） |
 | [src/read_models.rs](../../../crates/core/src/read_models.rs) | [工作流启动、派发与输出接纳](workflow-execution.md)（有界展示投影，绝不用于授权） |
 | [src/resource_receipts.rs](../../../crates/core/src/resource_receipts.rs) | [会话、项目材料与上下文读取](session-resources-and-permissions.md)（物化回执与经验导入记录） |
@@ -85,7 +75,7 @@
 | [src/session/conversation_admission.rs](../../../crates/core/src/session/conversation_admission.rs) | One finite input admission shared by native discussion and formal callers. |
 | [src/session/conversation_captures.rs](../../../crates/core/src/session/conversation_captures.rs) | Completed conversation snapshots are derived from explicit, bounded facts. Durable capture attempts keep artifact I/O out of business transactions. |
 | [src/session/conversation_controls.rs](../../../crates/core/src/session/conversation_controls.rs) | Human conversation control and provider admissions share native Turn CAS. |
-| [src/session/conversation_observations.rs](../../../crates/core/src/session/conversation_observations.rs) | Original worker observations are admitted against finite conversation facts. No conversation history or partial EngineeringState is used by this path. |
+| [src/session/conversation_observations.rs](../../../crates/core/src/session/conversation_observations.rs) | Original worker observations are admitted against finite conversation facts. No conversation history or partial ProjectState is used by this path. |
 | [src/session/conversation_runtime.rs](../../../crates/core/src/session/conversation_runtime.rs) | Durable intent -> external receipt -> domain projection. Provider I/O never runs in a transaction. |
 | [src/session/conversation_start.rs](../../../crates/core/src/session/conversation_start.rs) | Once-admitted worker opening and input dispatch with original-version callbacks. |
 | [src/session/conversation_submission.rs](../../../crates/core/src/session/conversation_submission.rs) | Discussion submission freezes a bounded committed context and two exact local files before one Session/Turn admission. Formal task inputs use their separate original workflow/controller authority. |
@@ -107,13 +97,14 @@
 | [src/workflow/controller_definitions.rs](../../../crates/core/src/workflow/controller_definitions.rs) | Controller configuration is derived from the complete source catalog and explicit actual work/root facts. It does not inspect runtime history. |
 | [src/workflow/controller_event_tests.rs](../../../crates/core/src/workflow/controller_event_tests.rs) | `row`、`state`、`args` |
 | [src/workflow/controller_events.rs](../../../crates/core/src/workflow/controller_events.rs) | Commit-time workflow facts. Notifications never choose a business action. |
-| [src/workflow/controller_interaction_reads.rs](../../../crates/core/src/workflow/controller_interaction_reads.rs) | Human-facing projections from exact workflow resources, never an incomplete EngineeringState. Display witnesses do not replace command authorization. |
+| [src/workflow/controller_interaction_reads.rs](../../../crates/core/src/workflow/controller_interaction_reads.rs) | Human-facing projections from exact workflow resources, never an incomplete ProjectState. Display witnesses do not replace command authorization. |
 | [src/workflow/controller_interactions.rs](../../../crates/core/src/workflow/controller_interactions.rs) | Human statements and immutable interaction evidence. |
 | [src/workflow/controller_lifecycle.rs](../../../crates/core/src/workflow/controller_lifecycle.rs) | Human manager lifecycle commands carry explicit owner/controller versions. Successor snapshots are sealed through the same durable artifact protocol. |
 | [src/workflow/controller_runtime.rs](../../../crates/core/src/workflow/controller_runtime.rs) | The controller coordinator observes one bounded actual work slice at a time. It grants a durable original Session/input intent before Host materialization. |
 | [src/workflow/controllers.rs](../../../crates/core/src/workflow/controllers.rs) | Durable manager sessions and native workflow tool calls. |
 | [src/workflow/manager_publication.rs](../../../crates/core/src/workflow/manager_publication.rs) | The actual controller/native call grants one precise configuration action. Cross-store completion consumes that immutable grant and original sources. |
 | [src/workflow/manager_workspace.rs](../../../crates/core/src/workflow/manager_workspace.rs) | Project-bound manager tools. No tool accepts an arbitrary RPC method or database path. |
+| [src/workflow/operation_evidence.rs](../../../crates/core/src/workflow/operation_evidence.rs) | Domain-agnostic operation evidence collection, witnessing, and verification. |
 | [src/workflow/orchestration.rs](../../../crates/core/src/workflow/orchestration.rs) | Frozen instance plans and bounded control reads. |
 | [src/workflow/workflow_authorization.rs](../../../crates/core/src/workflow/workflow_authorization.rs) | Invocation authority is checked from real driver/controller leases and exact human decisions, independently of the workflow's business rules. |
 | [src/workflow/workflow_budget.rs](../../../crates/core/src/workflow/workflow_budget.rs) | Budget time is the union of real pause/wait intervals. Overlapping parent, child and human waits are counted once; an open interval causes no tick writes. |

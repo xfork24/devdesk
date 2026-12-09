@@ -53,7 +53,7 @@ def successful_methods(manager):
 
 
 def completion_receipt(directory, project, root, manager):
-    database = directory / "data" / "software-development" / "projects" / project / "engineering.sqlite3"
+    database = directory / "data" / "software-development" / "projects" / project / "project.sqlite3"
     with closing(sqlite3.connect(f"{database.as_uri()}?mode=ro", uri=True)) as connection:
         receipt = connection.execute(
             """SELECT completion.id, decision.data FROM governance_records AS completion
@@ -78,7 +78,7 @@ def completion_receipt(directory, project, root, manager):
 
 
 def zcode_read_receipt(directory, project, turn, output):
-    database = directory / "data" / "software-development" / "projects" / project / "engineering.sqlite3"
+    database = directory / "data" / "software-development" / "projects" / project / "project.sqlite3"
     with closing(sqlite3.connect(f"{database.as_uri()}?mode=ro", uri=True)) as connection:
         calls = connection.execute(
             """SELECT id, data FROM governance_records

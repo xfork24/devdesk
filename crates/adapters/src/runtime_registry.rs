@@ -265,7 +265,7 @@ impl GlobalStore {
                 ..key
             },
             artifact,
-            source: "https://github.com/openai/codex".into(),
+            source: "local-codex-cli".into(),
             license: "Apache-2.0".into(),
         })
     }

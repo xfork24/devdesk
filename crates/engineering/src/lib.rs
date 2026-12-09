@@ -3,13 +3,67 @@
 //! Registers engineering platform handlers, domain-neutral `ToolSemantics`, kernel inputs,
 //! extension hooks, and `.git` workspace metadata protection into `devdesk-core`'s dynamic
 //! platform registry (P4 / M-3).
+mod candidate_test_evidence;
+mod delivery_recovery;
+mod platform_cleanup;
+mod platform_delivery;
+mod platform_plan;
+mod platform_publish;
+pub mod ports;
+mod publication_retry;
+pub mod repository;
+mod repository_runtime;
+mod runtime_support;
+pub mod testing;
+mod workspace_continuation;
+mod workspace_views;
+
 use devdesk_core::{
-    ExtensionDescriptor, ReconciliationKind, RegisteredHandler, ToolSemantics,
+    Command, ConfiguredWorkflowInstance, Engine, EngineExtension, EnginePlatformOutcome,
+    ExtensionDescriptor, InvocationContext, PlatformToolRequest, ReconciliationKind,
+    RegisteredHandler, ToolSemantics, WorkspaceRecoveryAuthority,
+    concurrency::{ReadSet, ResourceChange, ResourceVersion},
+    extension_runtime::{
+        PlatformAction, PlatformPlan, WorkflowCommit, WorkflowHeaderFacts, WorkflowResources,
+        interrupted_agent_retry_safe, one, read_chunk, version,
+    },
     extensions::{Hook, ProvidedInput},
 };
-use devdesk_domain::{Result, err};
-use serde_json::Value;
-use std::sync::OnceLock;
+use devdesk_domain::{
+    ConfigurationRecord, Error, Id, Result, Session, StepDefinition, StepExecution, err, require,
+};
+use runtime_support::{Eng, EngCommit};
+use serde_json::{Value, json};
+use std::sync::{Arc, OnceLock};
+
+pub use ports::{
+    EngineeringServices, Git, PullRequests, TestExecutionObservation, TestReporter, TestRequest,
+    Tests, attach_engineering_services, engineering_services, set_adapter_git,
+    set_adapter_pull_requests, set_adapter_tests, set_engine_git, set_engine_pull_requests,
+    set_engine_tests,
+};
+pub use repository::*;
+pub use testing::*;
+
+pub fn discover_project_tests(engine: &Engine) -> Result<VerificationDiscovery> {
+    let project = engine.store.project_metadata()?;
+    let mainline = project
+        .workspace_definition
+        .as_ref()
+        .map_or("main", |w| w.mainline.as_str());
+    let services = engineering_services(engine);
+    if let Some(domain) = &engine.domain_reader
+        && let Some(result) = runtime_support::project_test_discovery(
+            domain,
+            services.git.as_ref(),
+            &project.id,
+            mainline,
+        )?
+    {
+        return Ok(result);
+    }
+    services.git.discover_project_tests(&project.id, mainline)
+}
 
 pub const ENGINEERING_GIT: &str = "engineering.git/1";
 pub const ENGINEERING_TESTS: &str = "engineering.tests/1";
@@ -111,12 +165,14 @@ pub fn tests_extension() -> ExtensionDescriptor {
                     read_only_agent_call: true,
                     requires_runtime_lease: true,
                     supports_test_recovery: true,
+                    supports_independent_red_authoring: true,
                     ..ToolSemantics::standard()
                 },
             },
             RegisteredHandler {
                 name: "tests.project",
                 semantics: ToolSemantics {
+                    evaluates_external_test_failure: true,
                     optional_when_input_field_null: Some(("test_configuration", "regression")),
                     ..ToolSemantics::standard()
                 },
@@ -142,9 +198,803 @@ pub fn descriptors() -> Vec<ExtensionDescriptor> {
     vec![git_extension(), tests_extension()]
 }
 
+include!(concat!(env!("OUT_DIR"), "/engineering_files.rs"));
+
+/// Embedded `kernel/engineering` configuration bundle owned by the engineering extension.
+pub fn configuration_bundle() -> Result<&'static devdesk_core::ConfigurationBundle> {
+    static BUNDLE: OnceLock<Result<devdesk_core::ConfigurationBundle>> = OnceLock::new();
+    BUNDLE
+        .get_or_init(|| {
+            devdesk_core::read_configuration_bundle(|path| {
+                ENGINEERING_FILES
+                    .iter()
+                    .find(|(name, _)| *name == path)
+                    .map(|(_, body)| *body)
+                    .ok_or_else(|| err("invalid_template", format!("缺少工程扩展文件 {path}")))
+            })
+        })
+        .as_ref()
+        .map_err(Clone::clone)
+}
+
+struct EngineeringEngineExtension;
+
+impl EngineExtension for EngineeringEngineExtension {
+    fn id(&self) -> &'static str {
+        ENGINEERING_GIT
+    }
+
+    fn execute_command(
+        &self,
+        engine: &Engine,
+        method: &str,
+        command: &Command,
+        fingerprint: &str,
+        context: &InvocationContext,
+    ) -> Result<Option<Value>> {
+        if method == "workflow.delivery.republish" {
+            return Eng(engine)
+                .native_delivery_republish(command, fingerprint, context)
+                .map(Some);
+        }
+        if method == "workflow.workspace.reconcile" {
+            return Eng(engine)
+                .reconcile_workspace_continuation(command, fingerprint, context)
+                .map(Some);
+        }
+        repository_runtime::RepositoryRuntime(engine).native_repository_command(
+            method,
+            command,
+            fingerprint,
+            context,
+        )
+    }
+
+    fn tick_resources(&self, engine: &Engine) -> Result<()> {
+        repository_runtime::RepositoryRuntime(engine).tick_repositories()
+    }
+
+    fn prepare_resources(&self, engine: &Engine) -> Result<()> {
+        repository_runtime::RepositoryRuntime(engine).prepare_task_worktrees()
+    }
+
+    fn drive_platform_cleanup(&self, engine: &Engine) -> Result<()> {
+        Eng(engine).drive_platform_test_cleanup()
+    }
+
+    fn prepare_platform_plan(
+        &self,
+        engine: &Engine,
+        request: &PlatformToolRequest,
+        resources: &WorkflowResources,
+        operation_id: &str,
+        plan: &mut PlatformPlan,
+    ) -> Result<Option<PlatformAction>> {
+        Eng(engine).prepare_engineering_platform_plan(request, resources, operation_id, plan)
+    }
+
+    fn execute_platform_action(
+        &self,
+        engine: &Engine,
+        effect: &ConfigurationRecord,
+        _handler: &str,
+        action_plan: &Value,
+        fresh: bool,
+        active: bool,
+    ) -> Result<Option<EnginePlatformOutcome>> {
+        Eng(engine)
+            .execute_engineering_platform_action(effect, action_plan, fresh, active)
+            .map(Some)
+    }
+
+    fn reconcile_platform_action(
+        &self,
+        engine: &Engine,
+        effect: &ConfigurationRecord,
+        _handler: &str,
+        action_plan: &Value,
+    ) -> Result<Option<Result<Option<Value>>>> {
+        Eng(engine)
+            .reconcile_engineering_platform_action(effect, action_plan)
+            .map(Some)
+    }
+
+    fn validate_platform_result(
+        &self,
+        engine: &Engine,
+        _handler: &str,
+        action_plan: &Value,
+        receipt: &Value,
+    ) -> Result<()> {
+        Eng(engine).validate_engineering_platform_result(action_plan, receipt)
+    }
+
+    fn on_platform_result_admitted(
+        &self,
+        engine: &Engine,
+        effect: &ConfigurationRecord,
+        _handler: &str,
+        action_plan: &Value,
+        observation: &ResourceVersion,
+        receipt: &Value,
+    ) -> Result<Vec<ResourceChange>> {
+        Eng(engine).admit_engineering_platform_result(effect, action_plan, observation, receipt)
+    }
+
+    fn stop_platform_action(
+        &self,
+        engine: &Engine,
+        effect: &ConfigurationRecord,
+        _handler: &str,
+        action_plan: &Value,
+    ) -> Result<()> {
+        if let platform_plan::EngineeringPlatformAction::Test(test) =
+            platform_plan::EngineeringPlatformAction::from_value(action_plan)?
+        {
+            Eng(engine).stop_platform_test(effect, &test)?;
+        }
+        Ok(())
+    }
+
+    fn is_unapplied_platform_error(
+        &self,
+        _handler: &str,
+        action_plan: &Value,
+        error: &Error,
+    ) -> bool {
+        Eng::is_unapplied_engineering_error(action_plan, error)
+    }
+
+    fn verify_unapplied_platform_action(
+        &self,
+        engine: &Engine,
+        effect: &ConfigurationRecord,
+        _handler: &str,
+        action_plan: &Value,
+        error: &Error,
+    ) -> Result<ReadSet> {
+        Eng(engine).verify_unapplied_engineering_action(effect, action_plan, error)
+    }
+
+    fn augment_observation_context(
+        &self,
+        engine: &Engine,
+        root: &WorkflowHeaderFacts,
+        execution: &StepExecution,
+        context: &mut Value,
+        reads: &mut ReadSet,
+    ) -> Result<()> {
+        if let Some(evidence) = Eng(engine).candidate_test_evidence(root, execution, reads)? {
+            context["candidate_test_evidence"] = evidence;
+        }
+        Ok(())
+    }
+
+    fn compact_runtime_context_for_prompt(&self, execution: &StepExecution, input: &mut Value) {
+        if let Some(evidence) = execution.runtime_context["candidate_test_evidence"].as_object() {
+            let mut index = evidence.clone();
+            index.remove("children");
+            let id = candidate_test_evidence::evidence_index_id(&execution.id);
+            index.insert("id".into(), json!(id));
+            input["runtime_context"]["candidate_test_evidence"] = json!(index);
+            input["candidate_test_instructions"] = json!({
+                "tool_call_name": "workflow_outputs_read",
+                "arguments": {"instance_id": execution.workflow_instance_id, "ids": [id], "max_bytes": 65536},
+                "instructions": "Read the evidence index using this call, then the red.id and green.id for each child workflow listed. Read one ID at a time and continue with offset set to the returned next_offset until it is null. Verify each receipt's value_digest against the index. Cite the original receipt IDs and tested SHAs. Verify Red shows the expected assertion failure and Green passes with the same frozen recipe. Check whether the tested source matches the child publication, the child merge is included in the parent source, and the candidate preserves the merged changes outside validation paths. Use the frozen candidate regression to assess the final SHA. Report missing evidence, failures, skipped tests or unverified links precisely. Do not ask a human to retrieve a receipt listed here."
+            });
+        }
+    }
+
+    fn read_execution_evidence(
+        &self,
+        engine: &Engine,
+        header: &WorkflowHeaderFacts,
+        execution: &StepExecution,
+        part: &str,
+        receipt_id: Option<&str>,
+        reads: &mut ReadSet,
+    ) -> Result<Option<Value>> {
+        if part != "candidate_test_evidence" {
+            return Ok(None);
+        }
+        let evidence =
+            if let Some(frozen) = execution.runtime_context.get("candidate_test_evidence") {
+                frozen.clone()
+            } else {
+                require(
+                    execution.plan_revision_id == header.instance.active_plan_revision_id,
+                    "历史执行不属于当前冻结计划",
+                )?;
+                Eng(engine)
+                    .candidate_test_evidence(header, execution, reads)?
+                    .ok_or_else(|| err("evidence_scope", "该步骤没有候选测试证据"))?
+            };
+        let value = if let Some(receipt) = receipt_id {
+            Eng(engine).read_candidate_test_receipt(
+                execution,
+                &header.instance,
+                &evidence,
+                receipt,
+                reads,
+            )?
+        } else {
+            evidence
+        };
+        Ok(Some(value))
+    }
+
+    fn read_output_evidence_ref(
+        &self,
+        engine: &Engine,
+        instance: &ConfiguredWorkflowInstance,
+        step: &StepDefinition,
+        execution: &StepExecution,
+        id: &str,
+        pointer: &str,
+        request: &Value,
+        budget: usize,
+        reads: &mut ReadSet,
+    ) -> Result<Option<Value>> {
+        if !id.starts_with(candidate_test_evidence::RECEIPT_PREFIX) {
+            return Ok(None);
+        }
+        require(
+            pointer.is_empty()
+                && step.access.delivery_input_references
+                && instance
+                    .plan
+                    .document
+                    .delivery_evidence_step("candidate_advisory")
+                    == Some(step.key.as_str()),
+            "只能读取本轮产品意见的完整测试证据",
+        )?;
+        let value = Eng(engine).read_candidate_test_receipt(
+            execution,
+            instance,
+            &execution.runtime_context["candidate_test_evidence"],
+            id,
+            reads,
+        )?;
+        let mut req = request.clone();
+        req["max_bytes"] = json!(budget.max(1));
+        let mut chunk = read_chunk(&value, &req)?;
+        chunk["id"] = json!(id);
+        Ok(Some(chunk))
+    }
+
+    fn inspect_step_readiness(
+        &self,
+        engine: &Engine,
+        _root: &WorkflowHeaderFacts,
+        resources: &WorkflowResources,
+        reads: &mut ReadSet,
+        readiness: &mut Value,
+    ) -> Result<Option<&'static str>> {
+        let command = Command {
+            command_id: String::new(),
+            target: Some(resources.record.id.clone()),
+            expected_revision: None,
+            payload: json!({}),
+        };
+        let context = InvocationContext::workflow(
+            devdesk_domain::WorkflowActor::Human,
+            Some(resources.instance.project_id.clone()),
+        );
+        let mut probe = WorkflowCommit::new(engine, "workflow.inspect", &command, &context)?;
+        if let Some(conflict) = Eng(engine).delivery_conflict(&mut probe, resources)? {
+            readiness["recovery"] =
+                Eng(engine).delivery_conflict_view(&mut probe, resources, &conflict)?;
+            *reads = reads.merge(probe.reads.versions().iter().cloned())?;
+            return Ok(Some(delivery_recovery::DELIVERY_CONFLICT));
+        }
+        *reads = reads.merge(probe.reads.versions().iter().cloned())?;
+        Ok(None)
+    }
+
+    fn inspect_step_detail_recovery(
+        &self,
+        engine: &Engine,
+        root: &WorkflowHeaderFacts,
+        resources: &WorkflowResources,
+    ) -> Result<Option<Value>> {
+        let view = Eng(engine).source_publication_recovery_view(root, resources)?;
+        Ok((!view.is_null()).then_some(view))
+    }
+
+    fn is_conflict_failure_code(&self, code: &str) -> bool {
+        code == delivery_recovery::DELIVERY_CONFLICT
+    }
+
+    fn rework_failed_step(
+        &self,
+        engine: &Engine,
+        commit: &mut WorkflowCommit<'_>,
+        root: &WorkflowHeaderFacts,
+        resources: &WorkflowResources,
+        command: &Command,
+        fingerprint: &str,
+        context: &InvocationContext,
+    ) -> Result<Option<Value>> {
+        let conflict = Eng(engine)
+            .delivery_conflict(commit, resources)?
+            .ok_or_else(|| err("delivery_conflict_scope", "缺少与本轮匹配的 Host 冲突回执"))?;
+        if Eng(engine)
+            .conflict_assessment_source(resources)?
+            .value
+            .is_none()
+        {
+            let mut assessment_commit =
+                WorkflowCommit::new(engine, commit.method, command, context)?;
+            assessment_commit.reads = commit.reads.clone();
+            let receipt = Eng(engine).start_delivery_conflict_assessment(
+                assessment_commit,
+                root,
+                resources,
+                &conflict,
+                fingerprint,
+            )?;
+            return Ok(Some(json!({
+                "assessment_started": true,
+                "receipt": receipt,
+            })));
+        }
+        let next =
+            Eng(engine).prepare_delivery_conflict_rework(commit, root, resources, &conflict)?;
+        Ok(Some(json!(next)))
+    }
+
+    fn on_retry_failed_step(
+        &self,
+        engine: &Engine,
+        commit: &mut WorkflowCommit<'_>,
+        resources: &WorkflowResources,
+    ) -> Result<()> {
+        Eng(engine).release_failed_delivery_fence(commit, resources)
+    }
+
+    fn retry_target_resolution(
+        &self,
+        engine: &Engine,
+        commit: &mut WorkflowCommit<'_>,
+        root: &WorkflowHeaderFacts,
+        resources: &WorkflowResources,
+    ) -> Result<Option<&'static str>> {
+        let human_retry = matches!(commit.context.actor(), devdesk_domain::WorkflowActor::Human)
+            && commit.method == "workflow.step.rework";
+        let Some((_, basis)) = Eng(engine).source_publication_rework_target(root, resources)?
+        else {
+            return Ok(None);
+        };
+        require(
+            human_retry || commit.command.payload["execution_id"] == resources.execution.id,
+            "恢复原源分支必须绑定确切执行",
+        )?;
+        commit.witness(basis.versions().iter().cloned())?;
+        if commit.method == "workflow.step.retry" && !human_retry {
+            require(
+                matches!(
+                    commit.context.actor(),
+                    devdesk_domain::WorkflowActor::Controller { .. }
+                ),
+                "源分支技术重试由团队主管执行",
+            )?;
+            Eng(engine).require_source_publication_retry(commit, root, resources)?;
+            Ok(Some(delivery_recovery::SOURCE_PUBLICATION_RETRY))
+        } else {
+            require(
+                matches!(commit.context.actor(), devdesk_domain::WorkflowActor::Human),
+                "源分支人工返工需要实际用户确认",
+            )?;
+            Ok(Some(delivery_recovery::SOURCE_PUBLICATION_REWORK))
+        }
+    }
+
+    fn recover_reconciled_attempt(
+        &self,
+        engine: &Engine,
+        root: &WorkflowHeaderFacts,
+        resources: &WorkflowResources,
+        attempt: &ConfigurationRecord,
+        basis: &ReadSet,
+        effect: &ConfigurationRecord,
+        action: &PlatformAction,
+    ) -> Result<Option<Value>> {
+        if delivery_recovery::source_publication_recovery(&attempt.data["resolution"]) {
+            let receipt = Eng(engine)
+                .recover_reconciled_source_publication(root, resources, attempt, basis)?;
+            return Ok(Some(json!(receipt)));
+        }
+        if let Some(platform_plan::EngineeringPlatformAction::Delivery(delivery)) =
+            platform_plan::EngineeringPlatformAction::from_platform_action(action)?
+        {
+            return Eng(engine)
+                .recover_reconciled_delivery_sync(root, effect, &delivery, attempt, basis);
+        }
+        Ok(None)
+    }
+
+    fn verify_step_workspace_dispatch(
+        &self,
+        commit: &mut WorkflowCommit<'_>,
+        resources: &WorkflowResources,
+        execution: &StepExecution,
+        step: &StepDefinition,
+        rework_workspace: Option<&(String, Value)>,
+    ) -> Result<()> {
+        let rework = rework_workspace.map(|(name, workspace)| {
+            let mut execution = execution.clone();
+            execution.inputs.insert(name.clone(), workspace.clone());
+            execution
+        });
+        let (view, _, reads) = commit.engine.formal_workspace(
+            &resources.instance,
+            rework.as_ref().unwrap_or(execution),
+            step,
+        )?;
+        commit.witness(reads.versions().iter().cloned())?;
+        if let Some(view) = view {
+            let view: FrozenCode =
+                serde_json::from_value(view).map_err(|e| err("storage", e.to_string()))?;
+            let checkpoint_id = if rework.is_some() {
+                None
+            } else if interrupted_agent_retry_safe(execution) {
+                execution
+                    .failure
+                    .as_ref()
+                    .map(|failure| failure.source_ref.clone())
+            } else if execution.retry_of.is_some() {
+                let handoff = one(
+                    commit.engine.store.as_ref(),
+                    "governance",
+                    &format!("workflow-retry-workspace:{}", execution.id),
+                )?;
+                commit.witness([version(&handoff)])?;
+                handoff
+                    .value
+                    .as_ref()
+                    .filter(|row| {
+                        row["type"] == "workflow_retry_workspace"
+                            && row["immutable"] == true
+                            && row["data"]["previous_execution_id"] == json!(execution.retry_of)
+                            && row["definition_id"] == execution.id
+                    })
+                    .and_then(|row| row["data"]["checkpoint_id"].as_str().map(str::to_owned))
+            } else {
+                None
+            };
+            if let Some(id) = checkpoint_id {
+                let checkpoint = one(commit.engine.store.as_ref(), "governance", &id)?;
+                commit.witness([version(&checkpoint)])?;
+                let checkpoint = checkpoint
+                    .value
+                    .ok_or_else(|| err("workspace_recovery_required", "原工作区记录缺失"))?;
+                let authority = &checkpoint["data"]["authority"];
+                require(
+                    checkpoint["type"] == "workspace_continuation_checkpoint"
+                        && checkpoint["immutable"] == true
+                        && checkpoint["data"]["issuer"] == "kernel_workspace_checkpoint"
+                        && authority["execution_id"]
+                            == execution
+                                .retry_of
+                                .as_deref()
+                                .filter(|_| !interrupted_agent_retry_safe(execution))
+                                .unwrap_or(&execution.id)
+                        && authority["plan_revision_id"] == execution.plan_revision_id
+                        && authority["node_id"] == execution.node_id
+                        && authority["input_digest"] == execution.input_digest
+                        && authority["contract_digest"] == execution.contract_digest
+                        && checkpoint["data"]["view"] == json!(view)
+                        && workspace_continuation::checkpoint_within_scope(&checkpoint["data"]),
+                    "原工作区记录与本次重试不匹配",
+                )?;
+                return EngCommit(commit)
+                    .require_interrupted_workspace_state(&view, &checkpoint["data"]["state"]);
+            }
+            engineering_services(commit.engine)
+                .git
+                .validate_workspace(&view.context, &view.revision)?;
+        }
+        Ok(())
+    }
+
+    fn on_turn_completed_checkpoint(
+        &self,
+        engine: &Engine,
+        session: &Session,
+        turn_id: &str,
+    ) -> Result<Option<(ConfigurationRecord, ReadSet)>> {
+        Eng(engine).workspace_turn_checkpoint(session, turn_id)
+    }
+
+    fn checkpoint_within_scope(&self, checkpoint_data: &Value) -> bool {
+        workspace_continuation::checkpoint_within_scope(checkpoint_data)
+    }
+
+    fn preserve_interrupted_workspace(
+        &self,
+        commit: &mut WorkflowCommit<'_>,
+        resources: &WorkflowResources,
+        session: &Session,
+        turn_id: &str,
+    ) -> Result<Option<Id>> {
+        EngCommit(commit)
+            .preserve_interrupted_workspace(resources, session, turn_id)
+            .map(Some)
+    }
+
+    fn prepare_output_repair_successor(
+        &self,
+        commit: &mut WorkflowCommit<'_>,
+        resources: &WorkflowResources,
+        next: &mut StepExecution,
+    ) -> Result<()> {
+        EngCommit(commit).prepare_output_repair_successor(resources, next)
+    }
+
+    fn record_output_repair_wait(
+        &self,
+        commit: &mut WorkflowCommit<'_>,
+        resources: &WorkflowResources,
+        previous_turn: &str,
+        old_finish: u64,
+        submitted: u64,
+    ) -> Result<()> {
+        EngCommit(commit).record_output_repair_wait(resources, previous_turn, old_finish, submitted)
+    }
+
+    fn unapplied_conversation_start(
+        &self,
+        engine: &Engine,
+        turn_id: &str,
+    ) -> Result<Option<(Error, Id, ReadSet)>> {
+        Eng(engine).unapplied_conversation_start(turn_id)
+    }
+
+    fn workspace_recovery_source(
+        &self,
+        engine: &Engine,
+        execution: &StepExecution,
+    ) -> Result<Option<(Id, Id)>> {
+        Eng(engine).workspace_recovery_source(execution)
+    }
+
+    fn recover_workspace_continuation(
+        &self,
+        engine: &Engine,
+        command: &Command,
+        fingerprint: &str,
+        context: &InvocationContext,
+        authority: Option<&WorkspaceRecoveryAuthority<'_>>,
+    ) -> Result<Option<Value>> {
+        Eng(engine)
+            .recover_workspace_continuation(command, fingerprint, context, authority)
+            .map(Some)
+    }
+
+    fn augment_controller_recovery_guidance(&self, snapshot: &mut Value, steps: &[Value]) {
+        platform_plan::augment_controller_recovery_guidance(snapshot, steps);
+    }
+
+    fn validate_step_output_interfaces(&self, interfaces: &Value) -> Result<()> {
+        TestInterface::parse_list(interfaces).map(|_| ())
+    }
+
+    fn execute_query(
+        &self,
+        engine: &Engine,
+        method: &str,
+        _params: &Value,
+    ) -> Result<Option<Value>> {
+        if method == "query.project_test_configuration" {
+            return Ok(Some(json!(discover_project_tests(engine)?)));
+        }
+        Ok(None)
+    }
+
+    fn resolve_provided_input(
+        &self,
+        engine: &Engine,
+        source: &str,
+        project_configuration: &Value,
+    ) -> Result<Option<Value>> {
+        if source != "verification_configuration" {
+            return Ok(None);
+        }
+        let tests = project_configuration
+            .get("test_configuration")
+            .filter(|v| !v.is_null())
+            .cloned()
+            .map_or_else(
+                || discover_project_tests(engine).map(|found| json!(found.configuration)),
+                Ok,
+            )?;
+        serde_json::from_value::<VerificationConfiguration>(tests.clone())
+            .map_err(|e| err("invalid_params", e.to_string()))?
+            .validate()?;
+        Ok(Some(tests))
+    }
+
+    fn validate_provided_input(&self, source: &str, value: &Value) -> Result<()> {
+        if source == "verification_configuration" {
+            serde_json::from_value::<VerificationConfiguration>(value.clone())
+                .map_err(|e| err("invalid_params", e.to_string()))?
+                .validate()?;
+        }
+        Ok(())
+    }
+
+    fn prepare_discussion_workspace_view(
+        &self,
+        engine: &Engine,
+        session: &Session,
+    ) -> Result<Option<(Value, ReadSet)>> {
+        Eng(engine).prepare_discussion_workspace_view(session)
+    }
+
+    fn prepare_formal_workspace_view(
+        &self,
+        engine: &Engine,
+        instance: &ConfiguredWorkflowInstance,
+        execution: &StepExecution,
+        step: &StepDefinition,
+    ) -> Result<Option<(Value, ReadSet)>> {
+        Eng(engine).prepare_formal_workspace_view(instance, execution, step)
+    }
+
+    fn build_workspace_lease(
+        &self,
+        _engine: &Engine,
+        view: &Value,
+        operation_id: &str,
+        session_id: &str,
+        exclusive_write: bool,
+    ) -> Result<Option<devdesk_core::ports::FrozenResourceLease>> {
+        Eng::build_workspace_lease(view, operation_id, session_id, exclusive_write)
+    }
+
+    fn workspace_view_path(&self, view: &Value) -> Option<String> {
+        Eng::workspace_view_path(view)
+    }
+
+    fn read_execution_publication_progress(
+        &self,
+        engine: &Engine,
+        project: &str,
+        root: &str,
+        execution: &StepExecution,
+    ) -> Result<Option<Value>> {
+        let Some(id) = &execution.tool_call_id else {
+            return Ok(None);
+        };
+        let source = one(engine.store.as_ref(), "governance", id)?;
+        let Some(raw) = source.value else {
+            return Ok(None);
+        };
+        let call = ConfigurationRecord::from_storage(raw)?;
+        if call.r#type != "platform_call"
+            || !call.data["handler"]
+                .as_str()
+                .and_then(devdesk_core::handler_semantics)
+                .is_some_and(|s| s.reconciliation == ReconciliationKind::RemotePublish)
+        {
+            return Ok(None);
+        }
+        let data = &call.data;
+        require(
+            call.scope.project_id() == Some(project)
+                && data["issuer"] == "kernel_platform"
+                && data["root_instance_id"] == root
+                && data["request"]["execution_id"] == execution.id
+                && data["request"]["instance_id"] == execution.workflow_instance_id
+                && data["request"]["project_id"] == project,
+            "原发布进度跨执行或根",
+        )?;
+        let Some(effect) = data["effect_id"].as_str() else {
+            return Ok(None);
+        };
+        let stage = format!("platform-publish-stage:{effect}:pull_request");
+        let grant = one(engine.store.as_ref(), "governance", &stage)?;
+        let Some(raw) = grant.value else {
+            return Ok(None);
+        };
+        let grant = ConfigurationRecord::from_storage(raw)?;
+        require(
+            grant.r#type == "platform_publish_stage"
+                && grant.immutable
+                && grant.scope.project_id() == Some(project)
+                && grant.definition_id == effect
+                && grant.data["issuer"] == "kernel_platform",
+            "原发布阶段身份不符",
+        )?;
+        let request: ChangeRequestParams =
+            serde_json::from_value(grant.data["action"]["PublishChange"].clone())
+                .map_err(|e| err("storage", e.to_string()))?;
+        let observation = one(
+            engine.store.as_ref(),
+            "platform_observation_head",
+            &json!([stage, "result"]).to_string(),
+        )?;
+        let Some(raw) = observation.value else {
+            return Ok(None);
+        };
+        let row = ConfigurationRecord::from_storage(raw)?;
+        require(
+            row.r#type == "platform_effect_observation"
+                && row.immutable
+                && row.scope.project_id() == Some(project)
+                && row.definition_id == stage
+                && row.data["effect_id"] == stage
+                && row.data["phase"] == "result"
+                && row.data["issuer"] == "kernel_platform",
+            "原发布观察身份不符",
+        )?;
+        let Some(value) = row.data["result"].get("Ok") else {
+            return Ok(None);
+        };
+        let receipt: ChangeRequestReceipt =
+            serde_json::from_value(value.clone()).map_err(|e| err("storage", e.to_string()))?;
+        require(
+            receipt.head == data["request"]["arguments"]["candidate"]["revision"]
+                && receipt.repository == request.repository
+                && receipt.head == request.candidate
+                && receipt.base_branch == request.base_branch
+                && receipt.head_branch == request.head_branch
+                && receipt.marker == request.marker()
+                && request.project == project,
+            "原发布观察改变候选",
+        )?;
+        Ok(Some(
+            json!({"call_id":id,"effect_id":effect,"status":data["status"],"candidate":receipt.head,"creation_receipt":receipt,"observation_id":row.id,"observed_at":row.created_at,"advisory":true,"next":"External merge requires a separate authorized action; this creation observation is not a current remote-state read or a completion receipt."}),
+        ))
+    }
+
+    fn validate_project_state(
+        &self,
+        before: &devdesk_domain::ProjectState,
+        after: &devdesk_domain::ProjectState,
+    ) -> Result<()> {
+        validate_repositories(before, after)
+    }
+
+    fn on_project_connected(
+        &self,
+        engine: &Engine,
+        project_id: &str,
+        connection: &Value,
+    ) -> Result<()> {
+        let Ok((repository, mainline)) = git_connection(connection) else {
+            return Ok(());
+        };
+        let state = engine
+            .store
+            .read_resources(&[devdesk_core::concurrency::ResourceKey::new(
+                "repository_project_state",
+                project_id,
+            )])?
+            .remove(0);
+        if state
+            .value
+            .as_ref()
+            .is_some_and(|row| row["connect_exists"] == false)
+        {
+            engine.execute(
+                "repository.connect",
+                Command {
+                    command_id: format!("domain-project-connect:{project_id}"),
+                    target: Some(project_id.into()),
+                    expected_revision: Some(engine.store.project_metadata()?.revision),
+                    payload: json!({"repository": repository, "mainline": mainline}),
+                },
+            )?;
+        }
+        Ok(())
+    }
+}
+
 static REGISTERED: OnceLock<()> = OnceLock::new();
 
-/// Registers the engineering extension groups with `devdesk-core` (idempotent).
+/// Registers the engineering extension groups, their configuration bundle, and
+/// engine-level repository runtime with `devdesk-core` (idempotent).
 pub fn register() {
     REGISTERED.get_or_init(|| {
         for descriptor in descriptors() {
@@ -154,6 +1004,13 @@ pub fn register() {
                     .expect("engineering extension descriptors must register cleanly");
             }
         }
+        if let Ok(bundle) = configuration_bundle() {
+            devdesk_core::register_extension_bundle(bundle.clone());
+        }
+        devdesk_core::rpc_contracts::register_extension_contracts(include_str!(
+            "rpc_contracts.json"
+        ));
+        devdesk_core::register_engine_extension(Arc::new(EngineeringEngineExtension));
     });
 }
 

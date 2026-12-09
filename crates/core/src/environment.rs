@@ -21,7 +21,7 @@ pub fn id() -> String {
         .with(|slot| slot.borrow().as_ref().map(|s| s.allocate_id()))
         .unwrap_or_else(|| uuid::Uuid::new_v4().to_string())
 }
-pub(crate) fn now() -> u64 {
+pub fn now() -> u64 {
     SOURCE
         .with(|slot| slot.borrow().as_ref().map(|s| s.unix_millis()))
         .unwrap_or_else(|| {

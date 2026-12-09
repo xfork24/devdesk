@@ -1,7 +1,7 @@
 //! Explicit ownership facts shared by material and conversation use cases.
 use crate::{concurrency::*, *};
 
-pub(crate) struct WorkOwnerFacts {
+pub struct WorkOwnerFacts {
     pub id: Id,
     pub owner: ResourceSnapshot,
     pub project: Id,
@@ -11,7 +11,7 @@ pub(crate) struct WorkOwnerFacts {
     pub parent: Option<ResourceSnapshot>,
 }
 impl WorkOwnerFacts {
-    pub fn read(store: &dyn EngineeringStore, id: &str) -> Result<Self> {
+    pub fn read(store: &dyn ProjectStore, id: &str) -> Result<Self> {
         let mut keys = vec![ResourceKey::new("project", id)];
         if let Some(project) = store.project_id() {
             keys.push(ResourceKey::new(

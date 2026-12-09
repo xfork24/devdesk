@@ -79,7 +79,7 @@ fn fixture(
     let conn = Connection::open(
         SqliteStore::project_path(root, project)
             .unwrap()
-            .join("engineering.sqlite3"),
+            .join("project.sqlite3"),
     )
     .unwrap();
     // Runtime rows below are projection/fault fixtures, not accepted worker receipts.
@@ -588,7 +588,7 @@ fn a_real_feature_root_and_its_driver_are_read_without_restoring_the_plan() {
     let conn = Connection::open(
         SqliteStore::project_path(root.path(), PROJECT)
             .unwrap()
-            .join("engineering.sqlite3"),
+            .join("project.sqlite3"),
     )
     .unwrap();
     record_in_scope(
@@ -1076,7 +1076,7 @@ fn exact_control_reads_do_not_restore_an_unrelated_plan_and_expose_original_pr_c
         "publish-execution",
         json!({"handler":"git.publish","issuer":"kernel_platform","root_instance_id":"root","status":"dispatched","effect_id":"effect","request":{"execution_id":"publish-execution","instance_id":"root","project_id":PROJECT,"arguments":{"candidate":{"revision":"candidate"}}}}),
     );
-    let request = devdesk_domain::ChangeRequestParams {
+    let request = devdesk_engineering::ChangeRequestParams {
         repository: "fixture/repo".into(),
         project: PROJECT.into(),
         merge: "physical".into(),

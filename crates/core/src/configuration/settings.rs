@@ -23,14 +23,14 @@ struct SettingsPatch {
     default_harness: Option<HarnessProvider>,
 }
 
-fn configuration_only(store: &dyn EngineeringStore) -> Result<()> {
+fn configuration_only(store: &dyn ProjectStore) -> Result<()> {
     if store.namespace() != StoreNamespace::Configuration {
         return Err(err("invalid_scope", "全局设置需要配置库作用域"));
     }
     Ok(())
 }
 
-pub fn read(store: &dyn EngineeringStore) -> Result<SettingsView> {
+pub fn read(store: &dyn ProjectStore) -> Result<SettingsView> {
     configuration_only(store)?;
     let keys = [
         ResourceKey::new("setting", "global_concurrency"),
@@ -83,7 +83,7 @@ pub fn read(store: &dyn EngineeringStore) -> Result<SettingsView> {
 }
 
 pub fn save(
-    store: &dyn EngineeringStore,
+    store: &dyn ProjectStore,
     command: &Command,
     preconditions: &ReadSet,
     context: &InvocationContext,

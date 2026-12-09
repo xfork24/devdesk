@@ -1,18 +1,15 @@
 //! Explicit retries may adopt an already completed publication from their own
 //! exact lineage. Old cancellation and physical operation identities stay intact.
-use crate::{
-    concurrency::*, platform_facts::PlatformAction, platform_facts::PlatformPlan,
-    platform_facts::one, workflow_resources::version, *,
-};
+use crate::{platform_plan::EngineeringPlatformAction, runtime_support::*};
 use std::collections::BTreeSet;
 
 pub(crate) struct CompletedPublication {
-    pub action: PlatformAction,
+    pub action: EngineeringPlatformAction,
     pub reads: ReadSet,
 }
 
 fn record(
-    store: &dyn EngineeringStore,
+    store: &dyn ProjectStore,
     kind: &str,
     id: &str,
     reads: &mut ReadSet,
@@ -36,7 +33,7 @@ fn record(
 }
 
 pub(crate) fn completed_publication(
-    store: &dyn EngineeringStore,
+    store: &dyn ProjectStore,
     request: &PlatformToolRequest,
     execution: &StepExecution,
     root: &str,
@@ -49,8 +46,8 @@ pub(crate) fn completed_publication(
     }
     require(
         store.project_id().as_deref() == Some(request.project_id.as_str())
-            && crate::handler_registry::handler_semantics(&request.definition.qualified_name)
-                .is_some_and(|s| s.reconciliation == crate::ReconciliationKind::RemotePublish)
+            && handler_semantics(&request.definition.qualified_name)
+                .is_some_and(|s| s.reconciliation == ReconciliationKind::RemotePublish)
             && request.execution_id == execution.id
             && request.instance_id == execution.workflow_instance_id
             && context.project == request.project_id,
@@ -113,8 +110,8 @@ pub(crate) fn completed_publication(
                 && call.id == old.id
                 && call.data["handler"]
                     .as_str()
-                    .and_then(crate::handler_registry::handler_semantics)
-                    .is_some_and(|s| s.reconciliation == crate::ReconciliationKind::RemotePublish)
+                    .and_then(handler_semantics)
+                    .is_some_and(|s| s.reconciliation == ReconciliationKind::RemotePublish)
                 && call.data["root_instance_id"] == root
                 && call.data["status"] == "succeeded"
                 && call.data["remote_effect"] == "applied",
@@ -148,21 +145,24 @@ pub(crate) fn completed_publication(
         )?;
         let plan: PlatformPlan = serde_json::from_value(effect.data["plan"].clone())
             .map_err(|e| err("storage", e.to_string()))?;
-        let (original_context, expected, candidate) = match &plan.action {
-            PlatformAction::Publish {
-                context,
-                expected,
-                candidate,
-                ..
-            }
-            | PlatformAction::ReusedPublication {
-                context,
-                expected,
-                candidate,
-                ..
-            } => (context, expected, candidate),
-            _ => return Err(err("needs_reconciliation", "原操作不是发布")),
-        };
+        let (original_context, expected, candidate) =
+            match EngineeringPlatformAction::from_platform_action(&plan.action)? {
+                Some(
+                    EngineeringPlatformAction::Publish {
+                        context,
+                        expected,
+                        candidate,
+                        ..
+                    }
+                    | EngineeringPlatformAction::ReusedPublication {
+                        context,
+                        expected,
+                        candidate,
+                        ..
+                    },
+                ) => (context, expected, candidate),
+                _ => return Err(err("needs_reconciliation", "原操作不是发布")),
+            };
         require(
             json!(original_context) == json!(context)
                 && *expected == request.arguments["candidate"]["target_revision"]
@@ -222,7 +222,7 @@ pub(crate) fn completed_publication(
             _ => return Err(err("needs_reconciliation", "原发布观察类型无效")),
         }
         return Ok(Some(CompletedPublication {
-            action: PlatformAction::ReusedPublication {
+            action: EngineeringPlatformAction::ReusedPublication {
                 context: context.clone(),
                 expected: expected.clone(),
                 candidate: candidate.clone(),
@@ -239,6 +239,10 @@ pub(crate) fn completed_publication(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use devdesk_core::{
+        CatalogStore, EntityStore, ExtensionStateStore, ResourceCommitStore, RuntimeQueueStore,
+        WorkflowReadStore,
+    };
     use std::collections::BTreeMap;
 
     #[derive(Clone)]
@@ -250,7 +254,7 @@ mod tests {
         fn project_id(&self) -> Option<String> {
             Some("project".into())
         }
-        fn snapshot(&self) -> Result<EngineeringState> {
+        fn snapshot(&self) -> Result<ProjectState> {
             panic!("retry cannot restore engineering history")
         }
         fn read_resources(&self, keys: &[ResourceKey]) -> Result<Vec<ResourceSnapshot>> {
@@ -289,7 +293,7 @@ mod tests {
         data: Value,
         immutable: bool,
     ) -> ConfigurationRecord {
-        let mut row = crate::governance::record(
+        let mut row = devdesk_core::extension_runtime::record(
             kind,
             definition.into(),
             Scope::project("project"),
@@ -333,13 +337,15 @@ mod tests {
         let receipt = json!({"revision":candidate,"operation_id":"old-execution","pull_request":{"repository":"fixture/test","number":17,"url":"https://example.invalid/17","head_branch":"candidate","base_branch":"main","head":candidate,"base":expected,"merged":true,"merge_commit":candidate,"marker":"original-marker"}});
         let plan = PlatformPlan {
             domain_checks: Vec::new(),
-            action: PlatformAction::Publish {
+            action: EngineeringPlatformAction::Publish {
                 context: context.clone(),
                 expected,
                 candidate,
                 operation: "old-execution".into(),
                 operations: json!({}),
-            },
+            }
+            .into_platform_action("git.publish")
+            .unwrap(),
             basis: ReadSet::default(),
             changes: vec![],
             head: None,
@@ -413,30 +419,13 @@ mod tests {
     #[test]
     fn an_explicit_retry_reuses_the_original_completed_publication_without_rewriting_cancellation()
     {
-        let _ = crate::register_extension(crate::ExtensionDescriptor {
-            id: "test.publish",
-            version: 1,
-            handlers: vec![crate::RegisteredHandler {
-                name: "git.publish",
-                semantics: crate::ToolSemantics {
-                    requires_network: true,
-                    reconciliation: crate::ReconciliationKind::RemotePublish,
-                    ..crate::ToolSemantics::standard()
-                },
-            }],
-            core_inputs: vec![],
-            core_input_selections: vec![],
-            hooks: vec![],
-            resources: vec![],
-            provided_inputs: vec![],
-            protected_workspace_paths: vec![],
-        });
+        crate::register();
         for reconciled in [false, true] {
             let (store, request, execution, context) = fixture(reconciled);
             let completed = completed_publication(&store, &request, &execution, "root", &context)
                 .unwrap()
                 .unwrap();
-            let PlatformAction::ReusedPublication {
+            let EngineeringPlatformAction::ReusedPublication {
                 receipt,
                 source_call_id,
                 source_observation_id,
@@ -519,24 +508,7 @@ mod tests {
 
     #[test]
     fn an_unapplied_intermediate_retry_can_follow_its_exact_older_applied_attempt() {
-        let _ = crate::register_extension(crate::ExtensionDescriptor {
-            id: "test.publish",
-            version: 1,
-            handlers: vec![crate::RegisteredHandler {
-                name: "git.publish",
-                semantics: crate::ToolSemantics {
-                    requires_network: true,
-                    reconciliation: crate::ReconciliationKind::RemotePublish,
-                    ..crate::ToolSemantics::standard()
-                },
-            }],
-            core_inputs: vec![],
-            core_input_selections: vec![],
-            hooks: vec![],
-            resources: vec![],
-            provided_inputs: vec![],
-            protected_workspace_paths: vec![],
-        });
+        crate::register();
         let (mut store, request, mut execution, context) = fixture(true);
         let mut intermediate = store.0["history"].clone();
         intermediate.id = "intermediate-history".into();

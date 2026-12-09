@@ -13,7 +13,7 @@ fn step_fact(step: &Value) -> Value {
 
 /// Called by the store before committing accepted changes, in the same transaction.
 /// Existing stores already retain the before image; no extra snapshot or graph hash.
-pub fn append_workflow_events(before: &EngineeringState, state: &mut EngineeringState) {
+pub fn append_workflow_events(before: &ProjectState, state: &mut ProjectState) {
     let old: BTreeMap<_, _> = before
         .governance
         .iter()
@@ -187,10 +187,7 @@ pub fn append_workflow_events(before: &EngineeringState, state: &mut Engineering
 }
 
 #[cfg(test)]
-pub(crate) fn pending_events(
-    state: &EngineeringState,
-    controller: &WorkflowController,
-) -> Vec<Value> {
+pub(crate) fn pending_events(state: &ProjectState, controller: &WorkflowController) -> Vec<Value> {
     let mut bytes = 2;
     state.events[state
         .events
@@ -240,12 +237,7 @@ pub(crate) fn pending_events(
 }
 
 #[cfg(test)]
-pub(crate) fn wait(
-    state: &mut EngineeringState,
-    id: &str,
-    turn: &str,
-    args: &Value,
-) -> Result<Value> {
+pub(crate) fn wait(state: &mut ProjectState, id: &str, turn: &str, args: &Value) -> Result<Value> {
     let row = state.configuration(id)?.clone();
     let mut controller: WorkflowController = row.decode()?;
     require(

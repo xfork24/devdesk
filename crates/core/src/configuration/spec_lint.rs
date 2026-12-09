@@ -50,7 +50,7 @@ impl Engine {
     }
     pub fn lint_delivery_value(
         &self,
-        s: &EngineeringState,
+        s: &ProjectState,
         delivery: &ConfigurationRecord,
         value: &Value,
     ) -> Result<Value> {
@@ -85,7 +85,7 @@ impl Engine {
     }
     pub(crate) fn enforce_delivery_value(
         &self,
-        s: &EngineeringState,
+        s: &ProjectState,
         delivery: &ConfigurationRecord,
         value: &Value,
     ) -> Result<Value> {

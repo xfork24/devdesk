@@ -94,7 +94,7 @@ impl RuntimePreparation {
     }
 }
 impl ports::SessionResources for SessionResourceAdapter<'_> {
-    fn shared_store(&self) -> &dyn EngineeringStore {
+    fn shared_store(&self) -> &dyn ProjectStore {
         self.global
     }
     fn architecture(&self) -> String {
@@ -106,7 +106,7 @@ impl ports::SessionResources for SessionResourceAdapter<'_> {
         resource: &ConfigurationRecord,
     ) -> Result<RuntimeInstallation> {
         let harness: HarnessDefinition = record.decode()?;
-        let selected = compose_execution_recipe(record, resource)?;
+        let selected = crate::compose_execution_recipe(record, resource)?;
         require(
             selected.provider.as_str() == harness.provider,
             "执行安装的协议驱动不匹配",
@@ -115,6 +115,13 @@ impl ports::SessionResources for SessionResourceAdapter<'_> {
             self.global
                 .prepare_execution_recipe(resource, &selected, progress)
         })
+    }
+    fn compose_recipe(
+        &self,
+        record: &ConfigurationRecord,
+        resource: &ConfigurationRecord,
+    ) -> Result<ExecutionRecipe> {
+        crate::compose_execution_recipe(record, resource)
     }
     fn installations(&self) -> Result<Vec<RuntimeInstallation>> {
         self.global.runtime_installations()
@@ -166,7 +173,7 @@ impl ports::SessionResources for SessionResourceAdapter<'_> {
     }
     fn verify_permissions(
         &self,
-        s: &EngineeringState,
+        s: &ProjectState,
         l: &VersionedPermissionLock,
         i: &RuntimeInstallation,
     ) -> Result<()> {
@@ -174,7 +181,7 @@ impl ports::SessionResources for SessionResourceAdapter<'_> {
     }
     fn compile_permissions(
         &self,
-        s: &EngineeringState,
+        s: &ProjectState,
         l: &VersionedPermissionLock,
         scope: Option<ExecutionScope>,
     ) -> Result<ExecutionPermissions> {
@@ -187,7 +194,7 @@ impl ports::SessionResources for SessionResourceAdapter<'_> {
         &self,
         provider: HarnessProvider,
         connection: Option<&ModelConnection>,
-        state: &EngineeringState,
+        state: &ProjectState,
     ) -> Result<Option<String>> {
         match provider {
             HarnessProvider::Codex => self

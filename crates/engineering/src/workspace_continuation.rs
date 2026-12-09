@@ -1,19 +1,5 @@
 //! Preserve quiescent, uncommitted work between Turns of the same execution.
-use crate::{
-    concurrency::*,
-    governance::{record, update_record},
-    platform_facts::{one, restored},
-    workflow_commits::{WorkflowCommit, WorkflowHeaderFacts},
-    workflow_resources::version,
-    *,
-};
-pub(crate) struct WorkspaceRecoveryAuthority<'a> {
-    pub request_snapshot: &'a ResourceSnapshot,
-    pub request: &'a ConfigurationRecord,
-    pub attempt: &'a ConfigurationRecord,
-    pub observation: &'a ResourceVersion,
-    pub basis: &'a ReadSet,
-}
+use crate::runtime_support::*;
 
 pub(crate) fn checkpoint_within_scope(checkpoint: &Value) -> bool {
     let scope = &checkpoint["authorization"];
@@ -75,15 +61,14 @@ fn legacy_chunked_workspace_refusal(original: &Value, error: &Error) -> bool {
         && rendered["value_digest"] == source["value_digest"]
 }
 
-impl WorkflowCommit<'_> {
+impl EngCommit<'_, '_> {
     pub(crate) fn preserve_interrupted_workspace(
         &mut self,
-        resources: &crate::workflow_resources::WorkflowResources,
+        resources: &WorkflowResources,
         session: &Session,
         turn: &str,
     ) -> Result<Id> {
-        let (checkpoint, reads) = self
-            .engine
+        let (checkpoint, reads) = Eng(self.engine)
             .workspace_turn_checkpoint(session, turn)?
             .ok_or_else(|| {
                 err(
@@ -132,12 +117,12 @@ impl WorkflowCommit<'_> {
                 .is_some_and(|writers| {
                     writers
                         .iter()
-                        .all(|writer| writer["worktree"] != view.context.source.worktree)
+                        .all(|writer| writer["workspace_path"] != view.context.source.worktree)
                 }),
             "原工作区仍有执行者，已保留现场",
         )?;
         require(
-            self.engine
+            crate::ports::engineering_services(self.engine)
                 .git
                 .working_state(&view.context, &view.revision)?
                 .as_ref()
@@ -149,7 +134,7 @@ impl WorkflowCommit<'_> {
 
     pub(crate) fn prepare_output_repair_successor(
         &mut self,
-        resources: &crate::workflow_resources::WorkflowResources,
+        resources: &WorkflowResources,
         next: &mut StepExecution,
     ) -> Result<()> {
         let id = self.object_id("output-repair-successor-session")?;
@@ -182,9 +167,10 @@ impl WorkflowCommit<'_> {
             resource: session_key.clone(),
             revision: 0,
         }])?;
+        let encoded = self.engine.store.encode_runtime_value(&json!(session))?;
         self.change(ResourceChange {
             resource: session_key,
-            value: self.engine.store.encode_runtime_value(&json!(session))?,
+            value: encoded,
         })?;
         for (kind, prefix) in [
             ("agent_session", "agent-session"),
@@ -231,7 +217,7 @@ impl WorkflowCommit<'_> {
         );
         handoff.id = format!("workspace-output-repair-successor:{id}");
         self.insert_record(&handoff)?;
-        next.runtime_context["binding"] = crate::workflow_facts::public_binding(
+        next.runtime_context["binding"] = public_binding(
             &id,
             session
                 .runtime_binding
@@ -244,7 +230,7 @@ impl WorkflowCommit<'_> {
 
     pub(crate) fn record_output_repair_wait(
         &mut self,
-        resources: &crate::workflow_resources::WorkflowResources,
+        resources: &WorkflowResources,
         turn: &str,
         started: u64,
         finished: u64,
@@ -274,7 +260,7 @@ impl WorkflowCommit<'_> {
     }
 }
 
-impl Engine {
+impl Eng<'_> {
     pub(crate) fn workspace_turn_checkpoint(
         &self,
         session: &Session,
@@ -287,7 +273,7 @@ impl Engine {
         let seed = ConfigurationRecord::from_storage(selected.value.clone().unwrap())?;
         let request = &seed.data["request"];
         let code = if request["code_view"].is_null() {
-            &request["workspace"]["handle"]["source"]["view"]
+            &request["workspace"]["handle"]["source"]["payload"]
         } else {
             &request["code_view"]
         };
@@ -312,7 +298,7 @@ impl Engine {
         {
             return Ok(None);
         }
-        let state = match self.git.working_state(&view.context, &view.revision) {
+        let state = match self.git().working_state(&view.context, &view.revision) {
             Ok(Some(state)) => state,
             Ok(None) => return Ok(None),
             Err(error) => json!({"error":error}),
@@ -383,8 +369,8 @@ impl Engine {
         let Some(raw) = &observed.value else {
             return Ok(None);
         };
-        let observation = restored(self, &observed)?;
-        let failure: Result<ports::SessionReceipt> =
+        let observation = restored(self.0, &observed)?;
+        let failure: Result<devdesk_core::ports::SessionReceipt> =
             serde_json::from_value(observation.data["value"]["result"].clone())
                 .map_err(|e| err("storage", e.to_string()))?;
         let Err(mut error) = failure else {
@@ -534,7 +520,7 @@ impl Engine {
             return Ok(receipt.result);
         }
         let root = WorkflowHeaderFacts::read(
-            self,
+            self.0,
             c.target
                 .as_deref()
                 .ok_or_else(|| err("invalid_params", "缺少流程"))?,
@@ -544,7 +530,7 @@ impl Engine {
             !root.instance.paused && !root.instance.cancel_requested,
             "流程已暂停或取消",
         )?;
-        let resources = root.step(self, &text(&c.payload, "execution_id")?)?;
+        let resources = root.step(self.0, &text(&c.payload, "execution_id")?)?;
         root.guard_request(c, Some(&resources.step))?;
         require(
             matches!(
@@ -626,8 +612,7 @@ impl Engine {
             .value
             .as_ref()
             .ok_or_else(|| err("not_found", "原完成轮次缺失"))?;
-        let result =
-            crate::agent_output::agent_output_envelope(value["assistant"].as_str().unwrap_or(""))?;
+        let result = agent_output_envelope(value["assistant"].as_str().unwrap_or(""))?;
         require(
             value["turn"]["status"] == "completed"
                 && value["turn"]["session_id"] == sid
@@ -687,12 +672,13 @@ impl Engine {
                 .and_then(Value::as_array)
                 .is_some_and(|writers| {
                     writers.iter().all(|w| {
-                        w["worktree"] != checkpoint.data["view"]["context"]["source"]["worktree"]
+                        w["workspace_path"]
+                            != checkpoint.data["view"]["context"]["source"]["worktree"]
                     })
                 }),
             "工作区仍有其他写者",
         )?;
-        let mut commit = WorkflowCommit::new(self, "workflow.workspace.reconcile", c, context)?;
+        let mut commit = WorkflowCommit::new(self.0, "workflow.workspace.reconcile", c, context)?;
         if let Some(auth) = authority {
             require(
                 auth.request.r#type == "workflow_reconciliation"

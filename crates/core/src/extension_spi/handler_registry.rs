@@ -1,11 +1,10 @@
 //! Dynamic registration of kernel and extension platform handlers, capabilities,
 //! and domain-neutral tool semantics (P4 / M-1 & M-2).
 use crate::extensions::{Hook, ProvidedInput};
-use devdesk_domain::{RepositoryContext, RepositoryWorktree, Result, err};
+use devdesk_domain::{Result, err};
 use serde_json::Value;
 use std::{
     collections::{BTreeMap, BTreeSet},
-    path::Path,
     sync::{Arc, OnceLock, RwLock},
 };
 
@@ -16,40 +15,6 @@ pub trait CoreInputProvider: Send + Sync {
     }
 
     fn provide(&self, input: &Value, selection: Option<&Value>) -> Result<Value>;
-}
-
-/// Extension-supplied workspace view adapter used by managed Harness sessions and
-/// project storage relocation when a project uses an engineering repository workspace.
-pub trait WorkspaceViewProvider: Send + Sync {
-    fn export_revision(
-        &self,
-        root: &Path,
-        context: &RepositoryContext,
-        revision: &str,
-        work: &Path,
-    ) -> Result<()>;
-
-    fn validate_view(&self, root: &Path, context: &RepositoryContext, revision: &str)
-    -> Result<()>;
-
-    fn prepare_rebase_bundle(
-        &self,
-        _root: &Path,
-        _context: &RepositoryContext,
-        _input: &devdesk_domain::DeliveryRebaseInput,
-        _destination: &Path,
-    ) -> Result<()> {
-        Err(err("unsupported", "工作区适配器未提供隔离 rebase 材料"))
-    }
-
-    fn repair_relocated_worktrees(
-        &self,
-        host: &Path,
-        old: &Path,
-        new: &Path,
-        repository: &str,
-        relocated: &[RepositoryWorktree],
-    ) -> Result<()>;
 }
 
 /// How the workflow engine reconciles or retries a platform tool step with durable effects.
@@ -83,6 +48,10 @@ pub struct ToolSemantics {
     pub is_workspace_checkpoint: bool,
     /// Emits a structured test report eligible for automated test recovery & rework analysis.
     pub supports_test_recovery: bool,
+    /// Emits a structured external verification failure that triggers workflow step failure evaluation.
+    pub evaluates_external_test_failure: bool,
+    /// Supports independent red-phase test authoring guidance when paired with an agent producer.
+    pub supports_independent_red_authoring: bool,
     /// When set to `(input_port, field_name)`, the step is treated as unconfigured/skipped
     /// when that workflow input field is explicitly `null`.
     pub optional_when_input_field_null: Option<(&'static str, &'static str)>,
@@ -99,6 +68,8 @@ impl ToolSemantics {
             produces_workspace_snapshot: false,
             is_workspace_checkpoint: false,
             supports_test_recovery: false,
+            evaluates_external_test_failure: false,
+            supports_independent_red_authoring: false,
             optional_when_input_field_null: None,
             reconciliation: ReconciliationKind::None,
         }
@@ -573,15 +544,9 @@ pub fn registered_input_provider(group: &str, input: &str) -> Option<&'static st
 
 static CORE_INPUT_PROVIDERS: OnceLock<RwLock<BTreeMap<String, Arc<dyn CoreInputProvider>>>> =
     OnceLock::new();
-static WORKSPACE_VIEW_PROVIDER: OnceLock<RwLock<Option<Arc<dyn WorkspaceViewProvider>>>> =
-    OnceLock::new();
 
 fn core_input_providers() -> &'static RwLock<BTreeMap<String, Arc<dyn CoreInputProvider>>> {
     CORE_INPUT_PROVIDERS.get_or_init(|| RwLock::new(BTreeMap::new()))
-}
-
-fn workspace_view_slot() -> &'static RwLock<Option<Arc<dyn WorkspaceViewProvider>>> {
-    WORKSPACE_VIEW_PROVIDER.get_or_init(|| RwLock::new(None))
 }
 
 /// Registers an extension-supplied core input provider (idempotent per input name).
@@ -631,27 +596,6 @@ pub fn provide_core_input(name: &str, input: &Value, selection: Option<&Value>) 
             )
         })?;
     provider.provide(input, selection)
-}
-
-/// Registers the active workspace view provider (implemented by `devdesk-engineering-adapters`).
-pub fn register_workspace_view_provider(provider: Arc<dyn WorkspaceViewProvider>) {
-    *workspace_view_slot()
-        .write()
-        .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(provider);
-}
-
-/// Returns the registered workspace view provider, if an engineering workspace extension is active.
-pub fn workspace_view_provider() -> Result<Arc<dyn WorkspaceViewProvider>> {
-    workspace_view_slot()
-        .read()
-        .map_err(lock_poisoned)?
-        .clone()
-        .ok_or_else(|| {
-            err(
-                "extension_unavailable",
-                "本 Host 未注册工程工作区视图适配器",
-            )
-        })
 }
 
 pub fn protected_workspace_paths(

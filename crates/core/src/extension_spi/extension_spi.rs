@@ -7,11 +7,13 @@
 use crate::{
     CatalogStore, ConfigurationBundle, EntityStore, ExtensionDescriptor, ExtensionStateStore,
     PlatformToolRequest, ProjectStore, ResourceCommitStore,
-    concurrency::{ReadSet, ResourceChange},
+    concurrency::{ReadSet, ResourceChange, ResourceSnapshot, ResourceVersion},
     handler_registry::register_extension,
     ports::{ArtifactStore, DomainReader, FrozenResourceLease},
 };
-use devdesk_domain::{ErrorCode, Result, err_code};
+use devdesk_domain::{
+    ConfigurationRecord, ErrorCode, Id, Result, Session, StepDefinition, StepExecution, err_code,
+};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::{
@@ -26,6 +28,7 @@ pub struct ExtensionContext<'a> {
     pub artifacts: &'a dyn ArtifactStore,
     pub domain_reader: Option<&'a dyn DomainReader>,
     pub project_id: Option<&'a str>,
+    pub host_root: Option<&'a Path>,
 }
 
 impl<'a> ExtensionContext<'a> {
@@ -43,6 +46,12 @@ impl<'a> ExtensionContext<'a> {
 
     pub fn state(&self) -> &'a dyn ExtensionStateStore {
         self.store
+    }
+
+    pub fn host_root_path(&self) -> PathBuf {
+        self.host_root
+            .map(Path::to_path_buf)
+            .unwrap_or_else(|| PathBuf::from(self.store.root()))
     }
 }
 
@@ -134,6 +143,11 @@ pub trait PlatformExtension: Send + Sync {
         Ok(false)
     }
 
+    /// Returns `true` if this extension handles `method` via `dispatch_rpc`.
+    fn owns_rpc(&self, _method: &str) -> bool {
+        false
+    }
+
     /// Optional extension-owned RPC handler. Return `Ok(None)` if method is not owned.
     fn dispatch_rpc(
         &self,
@@ -144,9 +158,26 @@ pub trait PlatformExtension: Send + Sync {
         Ok(None)
     }
 
+    /// Optional startup authentication check/preparation for external extension credentials.
+    fn prepare_authentication(&self, _root: &Path, _required: bool) -> Result<()> {
+        Ok(())
+    }
+
+    /// Optional interactive credential authorization hook for `--authorize-credential <reference>`.
+    /// Returns `Ok(true)` if this extension handled the reference.
+    fn authorize_credential(&self, _dataset: &Path, _reference: &str) -> Result<bool> {
+        Ok(false)
+    }
+
     /// Validates an opaque project connection payload for packages requiring this extension.
     fn validate_connection(&self, _connection: &Value) -> Result<()> {
         Ok(())
+    }
+
+    /// Optional normalized `(resource_identity, target_ref)` extracted from an opaque project
+    /// connection payload for reuse/deduplication when a package declares this extension.
+    fn normalize_connection(&self, _connection: &Value) -> Result<Option<(String, String)>> {
+        Ok(None)
     }
 
     /// Resolves a declared `ProvidedInput` for a workflow starting in a project.
@@ -162,6 +193,22 @@ pub trait PlatformExtension: Send + Sync {
     /// Cleanup hook invoked when a domain work entity is permanently purged.
     fn on_entity_purge(&self, _ctx: &ExtensionContext<'_>, _request: &Value) -> Result<()> {
         Ok(())
+    }
+
+    /// Environment variable names that must be scrubbed from sandboxed child processes.
+    fn scrubbed_env_vars(&self) -> &'static [&'static str] {
+        &[]
+    }
+
+    /// Returns `true` if a persisted operation journal entry of `kind` and JSON `body`
+    /// belongs to any of the work `owners`.
+    fn matches_owned_journal(
+        &self,
+        _kind: &str,
+        _body: &Value,
+        _owners: &std::collections::BTreeSet<&str>,
+    ) -> bool {
+        false
     }
 }
 
@@ -197,6 +244,27 @@ pub trait WorkspaceLeaseProvider: Send + Sync {
         _payload: &Value,
     ) -> Result<()> {
         Ok(())
+    }
+
+    /// Optional container script and extracted tool filenames needed for a private scratch directory.
+    fn scratch_preparation_script(&self) -> Option<(&'static str, &'static [&'static str])> {
+        None
+    }
+
+    /// Prepares an authorized private scratch workspace artifact (for example a rework bundle)
+    /// and returns optional agent prompt guidance describing the permitted scratch scope.
+    fn prepare_private_scratch(
+        &self,
+        _root: &Path,
+        _lease: &FrozenResourceLease,
+        _payload: &Value,
+        _scratch_input: &Value,
+        _destination_dir: &Path,
+    ) -> Result<Option<String>> {
+        Err(err_code(
+            ErrorCode::Unsupported,
+            "工作区适配器未提供隔离草稿材料",
+        ))
     }
 }
 
@@ -247,12 +315,35 @@ struct ExtensionRuntimeRegistry {
 }
 
 static EXTENSION_RUNTIME: OnceLock<RwLock<ExtensionRuntimeRegistry>> = OnceLock::new();
+static EXTENSION_BUNDLES: OnceLock<RwLock<BTreeMap<String, ConfigurationBundle>>> = OnceLock::new();
 static WORKSPACE_LEASE_PROVIDERS: OnceLock<
     RwLock<BTreeMap<String, Arc<dyn WorkspaceLeaseProvider>>>,
 > = OnceLock::new();
 
 fn runtime_registry() -> &'static RwLock<ExtensionRuntimeRegistry> {
     EXTENSION_RUNTIME.get_or_init(|| RwLock::new(ExtensionRuntimeRegistry::default()))
+}
+
+fn extension_bundles() -> &'static RwLock<BTreeMap<String, ConfigurationBundle>> {
+    EXTENSION_BUNDLES.get_or_init(|| RwLock::new(BTreeMap::new()))
+}
+
+/// Registers an extension-owned configuration bundle (idempotent by bundle hash).
+pub fn register_extension_bundle(bundle: ConfigurationBundle) {
+    extension_bundles()
+        .write()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .insert(bundle.hash.clone(), bundle);
+}
+
+/// Returns all configuration bundles published by registered L1 extensions.
+pub fn registered_extension_bundles() -> Vec<ConfigurationBundle> {
+    extension_bundles()
+        .read()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .values()
+        .cloned()
+        .collect()
 }
 
 fn lease_providers() -> &'static RwLock<BTreeMap<String, Arc<dyn WorkspaceLeaseProvider>>> {
@@ -284,6 +375,9 @@ pub fn register_platform_extension(extension: Arc<dyn PlatformExtension>) -> Res
         for handler in &descriptor.handlers {
             reg.by_handler.insert(handler.name.to_owned(), idx);
         }
+    }
+    if let Some(bundle) = extension.configuration_bundle() {
+        register_extension_bundle(bundle);
     }
     reg.extensions.push(extension);
     Ok(())
@@ -318,6 +412,13 @@ pub fn registered_platform_extensions() -> Vec<Arc<dyn PlatformExtension>> {
         .clone()
 }
 
+/// Returns `true` if any registered L1 extension claims RPC `method`.
+pub fn extension_owns_rpc(method: &str) -> bool {
+    registered_platform_extensions()
+        .iter()
+        .any(|ext| ext.owns_rpc(method))
+}
+
 /// Dispatches an RPC method across registered L1 extensions until one claims it.
 pub fn dispatch_extension_rpc(
     ctx: &ExtensionContext<'_>,
@@ -330,6 +431,60 @@ pub fn dispatch_extension_rpc(
         }
     }
     Ok(None)
+}
+
+/// Runs interactive credential authorization across registered L1 extensions.
+/// Returns `Ok(true)` if an extension handled `reference`.
+pub fn authorize_extension_credential(dataset: &Path, reference: &str) -> Result<bool> {
+    for ext in registered_platform_extensions() {
+        if ext.authorize_credential(dataset, reference)? {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+pub fn prepare_extension_authentication(root: &Path, required: bool) -> Result<()> {
+    for ext in registered_platform_extensions() {
+        ext.prepare_authentication(root, required)?;
+    }
+    Ok(())
+}
+
+/// Invokes entity purge cleanup hooks across all registered L1 extensions.
+pub fn on_extension_entity_purge(ctx: &ExtensionContext<'_>, request: &Value) -> Result<()> {
+    for ext in registered_platform_extensions() {
+        ext.on_entity_purge(ctx, request)?;
+    }
+    Ok(())
+}
+
+/// Extracts normalized `(resource, target)` from a connection plan via a required extension group.
+pub fn normalize_extension_connection(
+    required_groups: &[String],
+    connection: &Value,
+) -> Result<Option<(String, String)>> {
+    for group in required_groups {
+        if let Some(ext) = extension_for_group(group)
+            && let Some(normalized) = ext.normalize_connection(connection)?
+        {
+            return Ok(Some(normalized));
+        }
+    }
+    Ok(None)
+}
+
+/// Collects environment variable names that registered L1 extensions require
+/// scrubbed from sandboxed child processes.
+pub fn registered_scrubbed_env_vars() -> Vec<&'static str> {
+    let mut vars = Vec::new();
+    for ext in registered_platform_extensions() {
+        for name in ext.scrubbed_env_vars() {
+            if !vars.contains(name) {
+                vars.push(*name);
+            }
+        }
+    }
+    vars
 }
 
 /// Runs one background tick across all registered L1 extensions.
@@ -366,6 +521,522 @@ pub fn workspace_lease_provider(extension_id: &str) -> Result<Arc<dyn WorkspaceL
         })
 }
 
+/// Result returned when an `EngineExtension` executes or recovers a platform action.
+pub struct EnginePlatformOutcome {
+    /// Observation phase name (`"result"` for terminal outcomes, `"start"` for async launches).
+    pub phase: &'static str,
+    /// `Ok(None)` indicates the operation is still running asynchronously.
+    pub result: Result<Option<Value>>,
+}
+
+/// Authority bundle passed when an `EngineExtension` recovers a workspace continuation
+/// under an explicit workflow reconciliation grant.
+pub struct WorkspaceRecoveryAuthority<'a> {
+    pub request_snapshot: &'a ResourceSnapshot,
+    pub request: &'a ConfigurationRecord,
+    pub attempt: &'a ConfigurationRecord,
+    pub observation: &'a ResourceVersion,
+    pub basis: &'a ReadSet,
+}
+
+/// Engine-level L1 extension hook for extensions that drive background resource
+/// stages, handle engine-scoped commands, execute platform tool actions, or participate
+/// in workflow recovery/evidence using the kernel's OCC commit primitives.
+#[allow(clippy::too_many_arguments)]
+pub trait EngineExtension: Send + Sync {
+    fn id(&self) -> &'static str;
+
+    fn execute_command(
+        &self,
+        _engine: &crate::Engine,
+        _method: &str,
+        _command: &crate::Command,
+        _fingerprint: &str,
+        _context: &crate::InvocationContext,
+    ) -> Result<Option<Value>> {
+        Ok(None)
+    }
+
+    fn tick_resources(&self, _engine: &crate::Engine) -> Result<()> {
+        Ok(())
+    }
+
+    fn prepare_resources(&self, _engine: &crate::Engine) -> Result<()> {
+        Ok(())
+    }
+
+    fn stop_owned_resources(&self, _engine: &crate::Engine) -> Result<()> {
+        Ok(())
+    }
+
+    fn drive_platform_cleanup(&self, _engine: &crate::Engine) -> Result<()> {
+        Ok(())
+    }
+
+    // --- Platform tool plan / execute / reconcile / admit ---
+
+    fn prepare_platform_plan(
+        &self,
+        _engine: &crate::Engine,
+        _request: &PlatformToolRequest,
+        _resources: &crate::workflow_resources::WorkflowResources,
+        _operation_id: &str,
+        _plan: &mut crate::platform_facts::PlatformPlan,
+    ) -> Result<Option<crate::platform_facts::PlatformAction>> {
+        Ok(None)
+    }
+
+    fn execute_platform_action(
+        &self,
+        _engine: &crate::Engine,
+        _effect: &ConfigurationRecord,
+        _handler: &str,
+        _action_plan: &Value,
+        _fresh: bool,
+        _active: bool,
+    ) -> Result<Option<EnginePlatformOutcome>> {
+        Ok(None)
+    }
+
+    fn reconcile_platform_action(
+        &self,
+        _engine: &crate::Engine,
+        _effect: &ConfigurationRecord,
+        _handler: &str,
+        _action_plan: &Value,
+    ) -> Result<Option<Result<Option<Value>>>> {
+        Ok(None)
+    }
+
+    fn validate_platform_result(
+        &self,
+        _engine: &crate::Engine,
+        _handler: &str,
+        _action_plan: &Value,
+        _receipt: &Value,
+    ) -> Result<()> {
+        Ok(())
+    }
+
+    fn on_platform_result_admitted(
+        &self,
+        _engine: &crate::Engine,
+        _effect: &ConfigurationRecord,
+        _handler: &str,
+        _action_plan: &Value,
+        _observation: &ResourceVersion,
+        _receipt: &Value,
+    ) -> Result<Vec<ResourceChange>> {
+        Ok(Vec::new())
+    }
+
+    fn stop_platform_action(
+        &self,
+        _engine: &crate::Engine,
+        _effect: &ConfigurationRecord,
+        _handler: &str,
+        _action_plan: &Value,
+    ) -> Result<()> {
+        Ok(())
+    }
+
+    fn is_unapplied_platform_error(
+        &self,
+        _handler: &str,
+        _action_plan: &Value,
+        _error: &devdesk_domain::Error,
+    ) -> bool {
+        false
+    }
+
+    fn verify_unapplied_platform_action(
+        &self,
+        _engine: &crate::Engine,
+        _effect: &ConfigurationRecord,
+        _handler: &str,
+        _action_plan: &Value,
+        _error: &devdesk_domain::Error,
+    ) -> Result<ReadSet> {
+        Ok(ReadSet::default())
+    }
+
+    // --- Workflow evidence, recovery, and workspace continuation ---
+
+    fn augment_observation_context(
+        &self,
+        _engine: &crate::Engine,
+        _root: &crate::workflow_commits::WorkflowHeaderFacts,
+        _execution: &StepExecution,
+        _context: &mut Value,
+        _reads: &mut ReadSet,
+    ) -> Result<()> {
+        Ok(())
+    }
+
+    fn compact_runtime_context_for_prompt(&self, _execution: &StepExecution, _input: &mut Value) {}
+
+    fn read_execution_evidence(
+        &self,
+        _engine: &crate::Engine,
+        _header: &crate::workflow_commits::WorkflowHeaderFacts,
+        _execution: &StepExecution,
+        _part: &str,
+        _receipt_id: Option<&str>,
+        _reads: &mut ReadSet,
+    ) -> Result<Option<Value>> {
+        Ok(None)
+    }
+
+    fn read_output_evidence_ref(
+        &self,
+        _engine: &crate::Engine,
+        _instance: &crate::ConfiguredWorkflowInstance,
+        _step: &StepDefinition,
+        _execution: &StepExecution,
+        _id: &str,
+        _pointer: &str,
+        _request: &Value,
+        _budget: usize,
+        _reads: &mut ReadSet,
+    ) -> Result<Option<Value>> {
+        Ok(None)
+    }
+
+    fn inspect_step_readiness(
+        &self,
+        _engine: &crate::Engine,
+        _root: &crate::workflow_commits::WorkflowHeaderFacts,
+        _resources: &crate::workflow_resources::WorkflowResources,
+        _reads: &mut ReadSet,
+        _readiness: &mut Value,
+    ) -> Result<Option<&'static str>> {
+        Ok(None)
+    }
+
+    fn inspect_step_detail_recovery(
+        &self,
+        _engine: &crate::Engine,
+        _root: &crate::workflow_commits::WorkflowHeaderFacts,
+        _resources: &crate::workflow_resources::WorkflowResources,
+    ) -> Result<Option<Value>> {
+        Ok(None)
+    }
+
+    fn is_conflict_failure_code(&self, _code: &str) -> bool {
+        false
+    }
+
+    fn rework_failed_step(
+        &self,
+        _engine: &crate::Engine,
+        _commit: &mut crate::workflow_commits::WorkflowCommit<'_>,
+        _root: &crate::workflow_commits::WorkflowHeaderFacts,
+        _resources: &crate::workflow_resources::WorkflowResources,
+        _command: &crate::Command,
+        _fingerprint: &str,
+        _context: &crate::InvocationContext,
+    ) -> Result<Option<Value>> {
+        Ok(None)
+    }
+
+    fn on_retry_failed_step(
+        &self,
+        _engine: &crate::Engine,
+        _commit: &mut crate::workflow_commits::WorkflowCommit<'_>,
+        _resources: &crate::workflow_resources::WorkflowResources,
+    ) -> Result<()> {
+        Ok(())
+    }
+
+    fn retry_target_resolution(
+        &self,
+        _engine: &crate::Engine,
+        _commit: &mut crate::workflow_commits::WorkflowCommit<'_>,
+        _root: &crate::workflow_commits::WorkflowHeaderFacts,
+        _resources: &crate::workflow_resources::WorkflowResources,
+    ) -> Result<Option<&'static str>> {
+        Ok(None)
+    }
+
+    fn recover_reconciled_attempt(
+        &self,
+        _engine: &crate::Engine,
+        _root: &crate::workflow_commits::WorkflowHeaderFacts,
+        _resources: &crate::workflow_resources::WorkflowResources,
+        _attempt: &ConfigurationRecord,
+        _basis: &ReadSet,
+        _effect: &ConfigurationRecord,
+        _action: &crate::platform_facts::PlatformAction,
+    ) -> Result<Option<Value>> {
+        Ok(None)
+    }
+
+    fn verify_step_workspace_dispatch(
+        &self,
+        _commit: &mut crate::workflow_commits::WorkflowCommit<'_>,
+        _resources: &crate::workflow_resources::WorkflowResources,
+        _execution: &StepExecution,
+        _step: &StepDefinition,
+        _rework_workspace: Option<&(String, Value)>,
+    ) -> Result<()> {
+        Ok(())
+    }
+
+    fn on_turn_completed_checkpoint(
+        &self,
+        _engine: &crate::Engine,
+        _session: &Session,
+        _turn_id: &str,
+    ) -> Result<Option<(ConfigurationRecord, ReadSet)>> {
+        Ok(None)
+    }
+
+    fn checkpoint_within_scope(&self, _checkpoint_data: &Value) -> bool {
+        false
+    }
+
+    fn preserve_interrupted_workspace(
+        &self,
+        _commit: &mut crate::workflow_commits::WorkflowCommit<'_>,
+        _resources: &crate::workflow_resources::WorkflowResources,
+        _session: &Session,
+        _turn_id: &str,
+    ) -> Result<Option<Id>> {
+        Ok(None)
+    }
+
+    fn prepare_output_repair_successor(
+        &self,
+        _commit: &mut crate::workflow_commits::WorkflowCommit<'_>,
+        _resources: &crate::workflow_resources::WorkflowResources,
+        _next: &mut StepExecution,
+    ) -> Result<()> {
+        Ok(())
+    }
+
+    fn record_output_repair_wait(
+        &self,
+        _commit: &mut crate::workflow_commits::WorkflowCommit<'_>,
+        _resources: &crate::workflow_resources::WorkflowResources,
+        _previous_turn: &str,
+        _old_finish: u64,
+        _submitted: u64,
+    ) -> Result<()> {
+        Ok(())
+    }
+
+    fn unapplied_conversation_start(
+        &self,
+        _engine: &crate::Engine,
+        _turn_id: &str,
+    ) -> Result<Option<(devdesk_domain::Error, Id, ReadSet)>> {
+        Ok(None)
+    }
+
+    fn workspace_recovery_source(
+        &self,
+        _engine: &crate::Engine,
+        _execution: &StepExecution,
+    ) -> Result<Option<(Id, Id)>> {
+        Ok(None)
+    }
+
+    fn recover_workspace_continuation(
+        &self,
+        _engine: &crate::Engine,
+        _command: &crate::Command,
+        _fingerprint: &str,
+        _context: &crate::InvocationContext,
+        _authority: Option<&WorkspaceRecoveryAuthority<'_>>,
+    ) -> Result<Option<Value>> {
+        Ok(None)
+    }
+
+    fn augment_controller_recovery_guidance(&self, _snapshot: &mut Value, _steps: &[Value]) {}
+
+    fn validate_step_output_interfaces(&self, _interfaces: &Value) -> Result<()> {
+        Ok(())
+    }
+
+    fn execute_query(
+        &self,
+        _engine: &crate::Engine,
+        _method: &str,
+        _params: &Value,
+    ) -> Result<Option<Value>> {
+        Ok(None)
+    }
+
+    fn resolve_provided_input(
+        &self,
+        _engine: &crate::Engine,
+        _source: &str,
+        _project_configuration: &Value,
+    ) -> Result<Option<Value>> {
+        Ok(None)
+    }
+
+    fn validate_provided_input(&self, _source: &str, _value: &Value) -> Result<()> {
+        Ok(())
+    }
+
+    fn prepare_discussion_workspace_view(
+        &self,
+        _engine: &crate::Engine,
+        _session: &Session,
+    ) -> Result<Option<(Value, ReadSet)>> {
+        Ok(None)
+    }
+
+    fn prepare_formal_workspace_view(
+        &self,
+        _engine: &crate::Engine,
+        _instance: &crate::ConfiguredWorkflowInstance,
+        _execution: &StepExecution,
+        _step: &StepDefinition,
+    ) -> Result<Option<(Value, ReadSet)>> {
+        Ok(None)
+    }
+
+    fn build_workspace_lease(
+        &self,
+        _engine: &crate::Engine,
+        _view: &Value,
+        _operation_id: &str,
+        _session_id: &str,
+        _exclusive_write: bool,
+    ) -> Result<Option<FrozenResourceLease>> {
+        Ok(None)
+    }
+
+    fn workspace_view_path(&self, _view: &Value) -> Option<String> {
+        None
+    }
+
+    fn read_execution_publication_progress(
+        &self,
+        _engine: &crate::Engine,
+        _project: &str,
+        _root: &str,
+        _execution: &StepExecution,
+    ) -> Result<Option<Value>> {
+        Ok(None)
+    }
+
+    fn validate_project_state(
+        &self,
+        _before: &devdesk_domain::ProjectState,
+        _after: &devdesk_domain::ProjectState,
+    ) -> Result<()> {
+        Ok(())
+    }
+
+    fn on_project_connected(
+        &self,
+        _engine: &crate::Engine,
+        _project_id: &str,
+        _connection: &Value,
+    ) -> Result<()> {
+        Ok(())
+    }
+}
+
+static ENGINE_EXTENSIONS: OnceLock<RwLock<BTreeMap<String, Arc<dyn EngineExtension>>>> =
+    OnceLock::new();
+
+fn engine_extensions() -> &'static RwLock<BTreeMap<String, Arc<dyn EngineExtension>>> {
+    ENGINE_EXTENSIONS.get_or_init(|| RwLock::new(BTreeMap::new()))
+}
+
+pub fn registered_engine_extensions() -> Vec<Arc<dyn EngineExtension>> {
+    engine_extensions()
+        .read()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .values()
+        .cloned()
+        .collect()
+}
+
+pub fn engine_extension_by_id(id: &str) -> Option<Arc<dyn EngineExtension>> {
+    engine_extensions()
+        .read()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .get(id)
+        .cloned()
+}
+
+/// Registers an engine-level L1 extension (idempotent per extension id).
+pub fn register_engine_extension(extension: Arc<dyn EngineExtension>) {
+    engine_extensions()
+        .write()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .insert(extension.id().to_owned(), extension);
+}
+
+pub fn dispatch_engine_extension_command(
+    engine: &crate::Engine,
+    method: &str,
+    command: &crate::Command,
+    fingerprint: &str,
+    context: &crate::InvocationContext,
+) -> Result<Option<Value>> {
+    for ext in registered_engine_extensions() {
+        if let Some(result) = ext.execute_command(engine, method, command, fingerprint, context)? {
+            return Ok(Some(result));
+        }
+    }
+    Ok(None)
+}
+
+pub fn tick_engine_extensions(engine: &crate::Engine) -> Result<()> {
+    for ext in registered_engine_extensions() {
+        ext.tick_resources(engine)?;
+    }
+    Ok(())
+}
+
+pub fn prepare_engine_extensions(engine: &crate::Engine) -> Result<()> {
+    for ext in registered_engine_extensions() {
+        ext.prepare_resources(engine)?;
+    }
+    Ok(())
+}
+
+pub fn stop_engine_extensions(engine: &crate::Engine) -> Result<()> {
+    for ext in registered_engine_extensions() {
+        ext.stop_owned_resources(engine)?;
+    }
+    Ok(())
+}
+
+pub fn drive_engine_platform_cleanup(engine: &crate::Engine) -> Result<()> {
+    for ext in registered_engine_extensions() {
+        ext.drive_platform_cleanup(engine)?;
+    }
+    Ok(())
+}
+
+pub fn validate_extension_project_state(
+    before: &devdesk_domain::ProjectState,
+    after: &devdesk_domain::ProjectState,
+) -> Result<()> {
+    for ext in registered_engine_extensions() {
+        ext.validate_project_state(before, after)?;
+    }
+    Ok(())
+}
+
+pub fn on_extension_project_connected(
+    engine: &crate::Engine,
+    project_id: &str,
+    connection: &Value,
+) -> Result<()> {
+    for ext in registered_engine_extensions() {
+        ext.on_project_connected(engine, project_id, connection)?;
+    }
+    Ok(())
+}
+
 /// Lists all registered workspace lease providers.
 pub fn workspace_lease_providers() -> Vec<Arc<dyn WorkspaceLeaseProvider>> {
     lease_providers()
@@ -374,4 +1045,15 @@ pub fn workspace_lease_providers() -> Vec<Arc<dyn WorkspaceLeaseProvider>> {
         .values()
         .cloned()
         .collect()
+}
+
+/// Returns `true` if any registered platform extension claims ownership of the journal body.
+pub fn extension_matches_owned_journal(
+    kind: &str,
+    body: &Value,
+    owners: &std::collections::BTreeSet<&str>,
+) -> bool {
+    registered_platform_extensions()
+        .into_iter()
+        .any(|ext| ext.matches_owned_journal(kind, body, owners))
 }

@@ -3,9 +3,7 @@
 //! These runtime interfaces are separate from `devdesk_domain::Harness` and
 //! `devdesk_domain::Sandbox`, which describe persisted configuration and instances.
 use devdesk_domain::{
-    AdvanceObservation, Artifact, ChangeRequestParams, ChangeRequestReceipt, ConfiguredAgentTask,
-    Document, EngineeringState, Error, ExecutionInstance, Id, MaterialOwner, Origin,
-    RepositoryContext, RepositoryOperation, RepositoryReceipt, Result, Session, err,
+    Artifact, ConfiguredAgentTask, Document, Id, MaterialOwner, ProjectState, Result, Session, err,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -128,7 +126,6 @@ pub trait Harness: Send + Sync {
     }
 }
 
-pub type CodeView = devdesk_domain::FrozenCode;
 /// Read historical sources without activating their project or execution.
 pub trait AgentContextReader: Send + Sync {
     fn project_knowledge(
@@ -173,7 +170,7 @@ pub struct SessionStart {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub configured_task: Option<devdesk_domain::ConfiguredAgentTask>,
     #[serde(default)]
-    pub code_view: Option<CodeView>,
+    pub code_view: Option<Value>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub workspace: Option<FrozenResourceLease>,
     pub session: devdesk_domain::Session,
@@ -222,7 +219,7 @@ pub enum ConversationObservation {
         call: String,
         tool: String,
         arguments: Value,
-        worktree: String,
+        workspace_dir: String,
     },
     Admitted {
         turn: Id,
@@ -346,338 +343,39 @@ pub struct WorkerStop {
     pub mode: String,
     pub requires_successor: bool,
 }
-/// Base contract for repository revisions, candidate construction and idempotent target advancement.
-pub trait Git: Send + Sync {
-    /// Inspect tracked configuration without running repository commands or fetching.
-    fn discover_project_tests(
-        &self,
-        _project: &str,
-        _mainline: &str,
-    ) -> Result<devdesk_domain::VerificationDiscovery> {
-        Ok(devdesk_domain::VerificationDiscovery::default())
-    }
-    /// The registered local repository and the exact commit its `mainline` points to.
-    fn registered_revision(
-        &self,
-        _project: &str,
-        _mainline: &str,
-    ) -> Result<Option<(String, String)>> {
-        Ok(None)
-    }
-    fn observe_delivery_target(&self, _context: &RepositoryContext) -> Result<Option<String>> {
-        Err(err("unsupported", "Git 未实现远端目标只读观察"))
-    }
-    fn delivery_sync_ready(
-        &self,
-        _context: &RepositoryContext,
-        _expected: &str,
-        _revision: &str,
-    ) -> Result<bool> {
-        Err(err("unsupported", "Git 未实现同步前现场核对"))
-    }
-    fn fetch_delivery_target(&self, _context: &RepositoryContext, _expected: &str) -> Result<()> {
-        Err(err("unsupported", "Git 未实现隔离交付目标读取"))
-    }
-    /// Detect conflicts against fixed objects, without changing a worktree or any ref.
-    fn check_delivery_conflict(
-        &self,
-        _context: &RepositoryContext,
-        _source: &str,
-        _target: &str,
-    ) -> Result<()> {
-        Ok(())
-    }
-    /// Fetch a fixed PR test-merge object without publishing a branch.
-    fn fetch_delivery_commit(&self, _context: &RepositoryContext, _revision: &str) -> Result<()> {
-        Err(err("unsupported", "Git 未实现确切 PR 候选对象读取"))
-    }
-    fn commit_tree(&self, _context: &RepositoryContext, _revision: &str) -> Result<String> {
-        Err(err("unsupported", "Git 未实现确切提交 tree 核对"))
-    }
-    fn sync_delivery(
-        &self,
-        _context: &RepositoryContext,
-        _expected: &str,
-        _revision: &str,
-        _operation: &str,
-        _inspect_only: bool,
-    ) -> Result<Option<Value>> {
-        Err(err("unsupported", "Git 未实现远端合入后的本地同步"))
-    }
-    /// Stable provider + adapter version; production adapters must override this identity.
-    fn identity(&self) -> String {
-        std::any::type_name::<Self>().into()
-    }
-    fn identity_for(&self, _context: Option<&devdesk_domain::RepositoryContext>) -> String {
-        self.identity()
-    }
-    /// Read/freeze the code revision for an execution stage.
-    fn workspace_revision(&self, _context: &RepositoryContext) -> Result<String> {
-        Err(devdesk_domain::err(
-            "unsupported",
-            "Git 适配器缺少工作空间版本查询",
-        ))
-    }
-    /// Read-only preflight for a writer: exact revision and no unsealed changes.
-    /// The runtime must repeat this check before mounting the writable worktree.
-    fn validate_workspace(&self, _context: &RepositoryContext, _revision: &str) -> Result<()> {
-        Err(err("unsupported", "Git 适配器缺少写入工作空间校验"))
-    }
-    /// Read the exact pending work without staging, committing or restoring it.
-    /// None means this adapter has no physical workspace checkpoint support.
-    fn working_state(
-        &self,
-        _context: &RepositoryContext,
-        _revision: &str,
-    ) -> Result<Option<Value>> {
-        Ok(None)
-    }
-    fn repository_operation(
-        &self,
-        _operation: &devdesk_domain::RepositoryOperation,
-    ) -> Result<devdesk_domain::RepositoryReceipt> {
-        Err(devdesk_domain::err(
-            "unsupported",
-            "Git 适配器未提供仓库/worktree 管理",
-        ))
-    }
-    /// Read only the original physical operation and its immutable marker.
-    /// Absence is unknown, never authorization to dispatch it again.
-    fn inspect_repository_operation(
-        &self,
-        _operation: &RepositoryOperation,
-    ) -> Result<Option<RepositoryReceipt>> {
-        Err(err("unsupported", "Git 缺少只读仓库操作核对"))
-    }
-    /// Observe the exact source publication, or create its absent ref under a
-    /// fresh human recovery grant. An existing ref may never be moved.
-    fn recover_source_publication(
-        &self,
-        _operation: &RepositoryOperation,
-        _allow_create: bool,
-    ) -> Result<RepositoryReceipt> {
-        Err(err("unsupported", "Git 缺少源分支发布恢复"))
-    }
-    /// Resume the original onboarding when its local Git effects are absent
-    /// and any attempted clone has returned.
-    fn resume_connection(
-        &self,
-        _operation: &RepositoryOperation,
-        _original_failure: &Error,
-    ) -> Result<Option<RepositoryReceipt>> {
-        Ok(None)
-    }
-    fn inspect_advance(
-        &self,
-        _context: &RepositoryContext,
-        _operation_id: &str,
-    ) -> Result<AdvanceObservation> {
-        Err(err("unsupported", "Git 缺少只读推进核对"))
-    }
-    fn reconcile_advance(
-        &self,
-        _context: &RepositoryContext,
-        _operation_id: &str,
-    ) -> Result<AdvanceObservation> {
-        Ok(AdvanceObservation::Unknown)
-    }
-    fn candidate(
-        &self,
-        context: &RepositoryContext,
-        source: &str,
-        target: &str,
-        operation: &str,
-    ) -> Result<String>;
-    /// Read the exact commit graph in the coordinator, without exposing repository metadata to a model.
-    fn commit_parents(&self, _context: &RepositoryContext, _revision: &str) -> Result<Vec<String>> {
-        Err(devdesk_domain::err(
-            "unsupported",
-            "Git 适配器未提供提交父节点查询",
-        ))
-    }
-    fn is_ancestor(&self, _context: &RepositoryContext, _base: &str, _head: &str) -> Result<bool> {
-        Err(err("unsupported", "Git 适配器未提供提交祖先查询"))
-    }
-    fn merge_base(
-        &self,
-        _context: &RepositoryContext,
-        _source: &str,
-        _target: &str,
-    ) -> Result<String> {
-        Err(err("unsupported", "Git 适配器未提供共同祖先查询"))
-    }
-    fn same_changed_paths(
-        &self,
-        _context: &RepositoryContext,
-        _base: &str,
-        _revision: &str,
-        _candidate: &str,
-        _excluded_paths: &[String],
-    ) -> Result<Option<bool>> {
-        Err(err("unsupported", "Git 适配器未提供候选文件核对"))
-    }
-    fn diff(&self, _context: &RepositoryContext, _base: &str, _head: &str) -> Result<String> {
-        Err(devdesk_domain::err(
-            "unsupported",
-            "Git 适配器未提供固定版本 diff",
-        ))
-    }
-    fn preflight_advance(&self, _context: &RepositoryContext, _expected: &str) -> Result<()> {
-        Err(devdesk_domain::err(
-            "unsupported",
-            "Git 适配器未提供远端/策略预检",
-        ))
-    }
-    fn advance(
-        &self,
-        context: &RepositoryContext,
-        actual: &str,
-        expected: &str,
-        candidate: &str,
-        operation_id: &str,
-    ) -> Result<String>;
-}
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct TestReporter {
-    pub digest: String,
-    pub content: String,
-}
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct TestRequest {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub reporter: Option<TestReporter>,
-    #[serde(default)]
-    pub expect_assertion_failure: bool,
-    #[serde(default)]
-    pub recipe: Option<devdesk_domain::VerificationRecipe>,
-    pub operation_id: Id,
-    #[serde(default)]
-    pub session_id: Option<Id>,
-    pub candidate: String,
-    pub environment: String,
-    pub origin: Origin,
-    #[serde(default)]
-    pub code: Option<RepositoryContext>,
-    #[serde(default)]
-    pub runtime: Option<ExecutionInstance>,
-}
-/// Base contract for executing and reconciling tests against a frozen request.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(tag = "status", rename_all = "snake_case")]
-pub enum TestExecutionObservation {
-    Unknown,
-    NotStarted,
-    Running { timed_out: bool },
-    Completed { result: Value },
-    Stopped,
-}
-pub trait Tests: Send + Sync {
-    /// Stable provider + adapter version; production adapters must override this identity.
-    fn identity(&self) -> String {
-        std::any::type_name::<Self>().into()
-    }
-    /// Accept only identities whose executor and immutable assets still match.
-    fn accepts_identity(&self, identity: &str) -> bool {
-        identity == self.identity()
-    }
-    fn poll_test(&self, _request: &TestRequest) -> Result<Option<Value>> {
-        Err(devdesk_domain::err(
-            "unsupported",
-            "Tests 未提供真实异步执行",
-        ))
-    }
-    fn stop_test(&self, _request: &TestRequest) -> Result<bool> {
-        Err(devdesk_domain::err(
-            "unsupported",
-            "Tests 未提供真实停止证明",
-        ))
-    }
-    fn cleanup_test(&self, _request: &TestRequest) -> Result<()> {
-        Err(devdesk_domain::err("unsupported", "Tests 未提供真实清理"))
-    }
-    fn reconcile(&self, _request: &TestRequest) -> Result<Option<Value>> {
-        Ok(None)
-    }
-    /// Inspect only the original operation. Never create, start or stop a worker.
-    fn inspect_test(&self, _request: &TestRequest) -> Result<TestExecutionObservation> {
-        Err(err("unsupported", "测试适配器未实现只读执行核对"))
-    }
-    fn inspect_test_cleanup(&self, _request: &TestRequest) -> Result<bool> {
-        Err(err("unsupported", "测试适配器未实现只读清理核对"))
-    }
-}
 /// A replaceable set of execution providers shared by engines in one workspace.
 /// Cloning preserves provider instances, including their connection and recovery state.
 #[derive(Clone)]
 pub struct ExecutionAdapters {
     pub harness: Arc<dyn Harness>,
-    pub git: Arc<dyn Git>,
-    pub tests: Arc<dyn Tests>,
-    pub pull_requests: Option<Arc<dyn PullRequests>>,
+    pub extension_services:
+        std::collections::HashMap<std::any::TypeId, Arc<dyn std::any::Any + Send + Sync>>,
 }
 
-/// PR API facts are separate from Git refs and model output; no protection bypass.
-pub trait PullRequests: Send + Sync {
-    fn delivery_target(&self, _context: &RepositoryContext) -> Result<Value> {
-        Err(err("unsupported", "PR 适配器未实现目标分支只读观察"))
+impl ExecutionAdapters {
+    pub fn new(harness: Arc<dyn Harness>) -> Self {
+        Self {
+            harness,
+            extension_services: std::collections::HashMap::new(),
+        }
     }
-    fn ensure_delivery(
-        &self,
-        _request: &ChangeRequestParams,
-        _inspect_only: bool,
-    ) -> Result<Option<ChangeRequestReceipt>> {
-        Err(err("unsupported", "PR 适配器未实现精简交付发布"))
+
+    pub fn with_service<T: Send + Sync + 'static>(mut self, service: Arc<T>) -> Self {
+        self.extension_services
+            .insert(std::any::TypeId::of::<T>(), service);
+        self
     }
-    fn ensure_planned_delivery(
-        &self,
-        _request: &ChangeRequestParams,
-        _creation: &devdesk_domain::ChangeRequestCreation,
-        _inspect_only: bool,
-    ) -> Result<Option<ChangeRequestReceipt>> {
-        Err(err("unsupported", "PR 适配器未实现已冻结的创建请求"))
+
+    pub fn set_service<T: Send + Sync + 'static>(&mut self, service: Arc<T>) {
+        self.extension_services
+            .insert(std::any::TypeId::of::<T>(), service);
     }
-    fn delivery_candidate(
-        &self,
-        _request: &ChangeRequestParams,
-    ) -> Result<Option<devdesk_domain::ChangeRequestMergeCandidate>> {
-        Err(err(
-            "unsupported",
-            "PR 适配器未实现源分支 PR 的确切试合并观察",
-        ))
-    }
-    fn delivery_status(
-        &self,
-        _request: &devdesk_domain::ChangeRequestMergeRequest,
-        _inspect_only: bool,
-    ) -> Result<Option<Value>> {
-        Err(err("unsupported", "PR 适配器未实现确切回归状态登记"))
-    }
-    fn merge_delivery(
-        &self,
-        _request: &devdesk_domain::ChangeRequestMergeRequest,
-        _inspect_only: bool,
-    ) -> Result<Option<ChangeRequestReceipt>> {
-        Err(err("unsupported", "PR 适配器未实现受保护合入"))
-    }
-    fn delivery_merge_ready(
-        &self,
-        _request: &devdesk_domain::ChangeRequestMergeRequest,
-    ) -> Result<bool> {
-        Err(err("unsupported", "PR 适配器未实现远端门禁观察"))
-    }
-    fn identity(&self) -> String;
-    fn ensure(
-        &self,
-        request: &devdesk_domain::ChangeRequestParams,
-    ) -> Result<devdesk_domain::ChangeRequestReceipt>;
-    fn read(
-        &self,
-        request: &devdesk_domain::ChangeRequestParams,
-    ) -> Result<devdesk_domain::ChangeRequestReceipt>;
-    fn inspect(&self, _request: &ChangeRequestParams) -> Result<Option<ChangeRequestReceipt>> {
-        Err(err("unsupported", "PR 适配器缺少只读 marker 核对"))
+
+    pub fn service<T: Send + Sync + 'static>(&self) -> Option<Arc<T>> {
+        self.extension_services
+            .get(&std::any::TypeId::of::<T>())
+            .and_then(|s| Arc::clone(s).downcast::<T>().ok())
     }
 }
 
@@ -757,7 +455,7 @@ pub trait ResourceCommitStore: Send + Sync {
     ) -> Box<dyn QueryObservation> {
         self.observe_query(stage)
     }
-    fn snapshot(&self) -> Result<EngineeringState>;
+    fn snapshot(&self) -> Result<ProjectState>;
     fn event_cursor(&self) -> Result<u64> {
         Ok(self.snapshot()?.events.last().map_or(0, |event| event.id))
     }
@@ -791,7 +489,7 @@ pub trait ResourceCommitStore: Send + Sync {
     fn seed_fixture_state(
         &self,
         _key: Option<(&str, &str)>,
-        _action: &mut dyn FnMut(&mut EngineeringState) -> Result<Value>,
+        _action: &mut dyn FnMut(&mut ProjectState) -> Result<Value>,
     ) -> Result<Value> {
         Err(err("read_only", "此存储不支持离线测试夹具写入"))
     }
@@ -827,7 +525,7 @@ pub trait CatalogStore: ResourceCommitStore {
         )
     }
     /// Standards comparison and usage only need catalog, owners and plan metadata.
-    fn standard_work_snapshot(&self, _usage_ref: Option<&str>) -> Result<EngineeringState> {
+    fn standard_work_snapshot(&self, _usage_ref: Option<&str>) -> Result<ProjectState> {
         self.snapshot()
     }
     /// One runtime record against exact immutable sources, without runtime history.
@@ -881,9 +579,9 @@ pub trait CatalogStore: ResourceCommitStore {
     fn configuration_snapshot(&self) -> Result<Arc<crate::ConfigurationCatalogSnapshot>> {
         let state = self.snapshot()?;
         let ready = state
-            .repository_worktrees
+            .extension_table("repository_worktrees")
             .iter()
-            .any(|w| w.kind == devdesk_domain::WorkspaceSlotKind::Mainline);
+            .any(|w| w["kind"] == "mainline");
         Ok(Arc::new(crate::ConfigurationCatalogSnapshot::new(
             crate::catalog_projection(&state),
             0,
@@ -1235,8 +933,6 @@ impl<T> ProjectStore for T where
         + Sync
 {
 }
-
-pub use ProjectStore as EngineeringStore;
 /// Synchronous query scope supplied by an outer diagnostics adapter.
 pub trait QueryObservation {}
 impl QueryObservation for () {}
@@ -1276,13 +972,18 @@ pub trait ArtifactStore: Send + Sync {
 
 /// Environment operations used while core assembles and verifies a Session binding.
 pub trait SessionResources {
-    fn shared_store(&self) -> &dyn EngineeringStore;
+    fn shared_store(&self) -> &dyn ProjectStore;
     fn architecture(&self) -> String;
     fn prepare_harness(
         &self,
         record: &devdesk_domain::ConfigurationRecord,
         resource: &devdesk_domain::ConfigurationRecord,
     ) -> Result<devdesk_domain::RuntimeInstallation>;
+    fn compose_recipe(
+        &self,
+        record: &devdesk_domain::ConfigurationRecord,
+        resource: &devdesk_domain::ConfigurationRecord,
+    ) -> Result<devdesk_domain::ExecutionRecipe>;
     fn installations(&self) -> Result<Vec<devdesk_domain::RuntimeInstallation>>;
     fn ensure_runtime(
         &self,
@@ -1297,13 +998,13 @@ pub trait SessionResources {
     ) -> Result<()>;
     fn verify_permissions(
         &self,
-        state: &EngineeringState,
+        state: &ProjectState,
         lock: &devdesk_domain::VersionedPermissionLock,
         installation: &devdesk_domain::RuntimeInstallation,
     ) -> Result<()>;
     fn compile_permissions(
         &self,
-        state: &EngineeringState,
+        state: &ProjectState,
         lock: &devdesk_domain::VersionedPermissionLock,
         scope: Option<devdesk_domain::ExecutionScope>,
     ) -> Result<devdesk_domain::ExecutionPermissions>;
@@ -1312,7 +1013,7 @@ pub trait SessionResources {
         &self,
         provider: devdesk_domain::HarnessProvider,
         connection: Option<&devdesk_domain::ModelConnection>,
-        state: &EngineeringState,
+        state: &ProjectState,
     ) -> Result<Option<String>>;
     fn model_profile_digest(
         &self,
@@ -1345,6 +1046,5 @@ pub trait ProjectInventory: Send + Sync {
     }
 }
 pub trait ConfigurationBackend: Send + Sync {
-    fn prepare_permission_binding(&self, state: &EngineeringState, change: &Value)
-    -> Result<Value>;
+    fn prepare_permission_binding(&self, state: &ProjectState, change: &Value) -> Result<Value>;
 }

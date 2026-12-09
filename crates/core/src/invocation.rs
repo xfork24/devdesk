@@ -10,7 +10,7 @@ pub struct InvocationContext {
 impl InvocationContext {
     pub(crate) fn configuration_authority(
         &self,
-        store: &dyn EngineeringStore,
+        store: &dyn ProjectStore,
         method: &str,
     ) -> Result<crate::concurrency::ReadSet> {
         use crate::concurrency::*;
@@ -150,7 +150,7 @@ impl InvocationContext {
             original_authority: Default::default(),
         }
     }
-    pub(crate) fn workflow(actor: WorkflowActor, project_id: Option<Id>) -> Self {
+    pub fn workflow(actor: WorkflowActor, project_id: Option<Id>) -> Self {
         Self {
             actor,
             project_id,
@@ -166,7 +166,7 @@ impl InvocationContext {
     pub(crate) fn original_authority(&self) -> &crate::concurrency::ReadSet {
         &self.original_authority
     }
-    pub(crate) fn actor(&self) -> &WorkflowActor {
+    pub fn actor(&self) -> &WorkflowActor {
         &self.actor
     }
     pub(crate) fn require_scope(&self, project: Option<&str>) -> Result<()> {
@@ -175,7 +175,7 @@ impl InvocationContext {
         }
         Ok(())
     }
-    pub(crate) fn require_project(&self, project: &str) -> Result<()> {
+    pub fn require_project(&self, project: &str) -> Result<()> {
         if self.project_id.as_deref() != Some(project) {
             return Err(err("invalid_scope", "调用上下文与 Project 不一致"));
         }

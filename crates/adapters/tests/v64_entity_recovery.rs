@@ -211,7 +211,7 @@ fn v64_domain_entity_workflow_survives_restart_rework_cancel_and_concurrent_comm
         .path()
         .join("projects")
         .join(&project_id)
-        .join("engineering.sqlite3");
+        .join("project.sqlite3");
     {
         let conn = rusqlite::Connection::open(&db_path).unwrap();
         let version: u64 = conn

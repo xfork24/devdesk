@@ -36,25 +36,11 @@ impl ports::Harness for IdleHarness {
         Ok(vec![])
     }
 }
-struct UnavailableGit;
-impl ports::Git for UnavailableGit {
-    fn candidate(&self, _: &RepositoryContext, _: &str, _: &str, _: &str) -> Result<String> {
-        Err(err("fixture_unavailable", "No candidate fixture supplied"))
-    }
-    fn advance(&self, _: &RepositoryContext, _: &str, _: &str, _: &str, _: &str) -> Result<String> {
-        Err(err("fixture_unavailable", "No advance fixture supplied"))
-    }
-}
-struct UnavailableTests;
-impl ports::Tests for UnavailableTests {}
+#[allow(unexpected_cfgs)]
 pub fn adapters() -> ports::ExecutionAdapters {
+    #[cfg(any(feature = "builtin-engineering", feature = "test-fixtures"))]
     devdesk_engineering::register();
-    ports::ExecutionAdapters {
-        harness: Arc::new(IdleHarness),
-        git: Arc::new(UnavailableGit),
-        tests: Arc::new(UnavailableTests),
-        pull_requests: None,
-    }
+    ports::ExecutionAdapters::new(Arc::new(IdleHarness))
 }
 /// Apply the compiler's effective scope, as production Session assembly does.
 pub fn set_permissions(binding: &mut RuntimeBinding, permissions: ExecutionPermissions) {
@@ -77,7 +63,7 @@ pub fn queue_conversation(e: &Engine, project: &str) -> (Id, Id) {
 pub fn queue_conversation_with(
     e: &Engine,
     project: &str,
-    configure: impl Fn(&EngineeringState, &mut RuntimeBinding) -> Result<()>,
+    configure: impl Fn(&ProjectState, &mut RuntimeBinding) -> Result<()>,
 ) -> (Id, Id) {
     queue_conversation_for_agent(
         e,
@@ -90,7 +76,7 @@ pub fn queue_conversation_for_agent(
     e: &Engine,
     project: &str,
     agent: &str,
-    configure: impl Fn(&EngineeringState, &mut RuntimeBinding) -> Result<()>,
+    configure: impl Fn(&ProjectState, &mut RuntimeBinding) -> Result<()>,
 ) -> (Id, Id) {
     if agent.starts_with("software-development.")
         && e.store.snapshot().unwrap().configuration(agent).is_err()
@@ -199,8 +185,11 @@ pub fn configure_project(e: &Engine, project: &str) {
 static SOFTWARE_PACKAGE: std::sync::OnceLock<(Vec<ConfigurationRecord>, serde_json::Value)> =
     std::sync::OnceLock::new();
 
+#[allow(unexpected_cfgs)]
 pub fn software_package_sources() -> &'static (Vec<ConfigurationRecord>, serde_json::Value) {
     SOFTWARE_PACKAGE.get_or_init(|| {
+        #[cfg(any(feature = "builtin-engineering", feature = "test-fixtures"))]
+        devdesk_engineering::register();
         devdesk_adapters::domain_packages::package_catalog_sources(include_bytes!(
             "../fixtures/domain-packages/software-development-current.zip"
         ))
@@ -326,10 +315,10 @@ pub fn bind_default_permissions(e: &Engine) {
 
 /// Explicit session-resource port fixture. It never discovers Docker or credentials.
 pub struct ResourceFixture<'a> {
-    pub store: &'a dyn ports::EngineeringStore,
+    pub store: &'a dyn ports::ProjectStore,
 }
 impl ports::SessionResources for ResourceFixture<'_> {
-    fn shared_store(&self) -> &dyn ports::EngineeringStore {
+    fn shared_store(&self) -> &dyn ports::ProjectStore {
         self.store
     }
     fn architecture(&self) -> String {
@@ -340,7 +329,7 @@ impl ports::SessionResources for ResourceFixture<'_> {
         harness: &ConfigurationRecord,
         resource: &ConfigurationRecord,
     ) -> Result<RuntimeInstallation> {
-        let r = compose_execution_recipe(harness, resource)?;
+        let r = devdesk_adapters::compose_execution_recipe(harness, resource)?;
         Ok(RuntimeInstallation {
             id: format!("fixture-{}", r.recipe_digest()),
             key: RuntimeKey {
@@ -356,6 +345,13 @@ impl ports::SessionResources for ResourceFixture<'_> {
             license: "test".into(),
             recipe_digest: Some(r.recipe_digest()),
         })
+    }
+    fn compose_recipe(
+        &self,
+        harness: &ConfigurationRecord,
+        resource: &ConfigurationRecord,
+    ) -> Result<ExecutionRecipe> {
+        devdesk_adapters::compose_execution_recipe(harness, resource)
     }
     fn installations(&self) -> Result<Vec<RuntimeInstallation>> {
         Ok(vec![])
@@ -389,7 +385,7 @@ impl ports::SessionResources for ResourceFixture<'_> {
     }
     fn verify_permissions(
         &self,
-        s: &EngineeringState,
+        s: &ProjectState,
         l: &VersionedPermissionLock,
         i: &RuntimeInstallation,
     ) -> Result<()> {
@@ -397,7 +393,7 @@ impl ports::SessionResources for ResourceFixture<'_> {
     }
     fn compile_permissions(
         &self,
-        s: &EngineeringState,
+        s: &ProjectState,
         l: &VersionedPermissionLock,
         scope: Option<ExecutionScope>,
     ) -> Result<ExecutionPermissions> {
@@ -410,7 +406,7 @@ impl ports::SessionResources for ResourceFixture<'_> {
         &self,
         _: HarnessProvider,
         _: Option<&ModelConnection>,
-        _: &EngineeringState,
+        _: &ProjectState,
     ) -> Result<Option<String>> {
         Ok(None)
     }

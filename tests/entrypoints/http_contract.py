@@ -161,7 +161,7 @@ sys.exit(1)
                 'command_id': 'same-storage-title',
                 'payload': {'title': 'Shared parent'},
             })['id']
-            assert (dataset / 'core/projects' / core_project / 'engineering.sqlite3').is_file()
+            assert (dataset / 'core/projects' / core_project / 'project.sqlite3').is_file()
             assert (dataset / 'core/credentials').is_dir()
             ecommerce_package = ROOT / 'tests/fixtures/domain-packages/ecommerce-outbound-current.zip'
             ecommerce = rpc('domain.install', {'archive': base64.b64encode(ecommerce_package.read_bytes()).decode()})
@@ -178,7 +178,7 @@ sys.exit(1)
                 'epoch': commerce_epoch, 'command_id': 'same-storage-title', 'title': 'Shared parent',
             })['id']
             assert commerce_project != core_project
-            assert (dataset / 'ecommerce-outbound/projects' / commerce_project / 'engineering.sqlite3').is_file()
+            assert (dataset / 'ecommerce-outbound/projects' / commerce_project / 'project.sqlite3').is_file()
             assert [row['id'] for row in rpc('query.project_directory', {'domain_epoch': commerce_epoch})['projects']] == [commerce_project]
             # The engineering content a project needs belongs to a domain package. The one
             # the workbench runs on is installed as a user installs it; from here on a
@@ -235,13 +235,13 @@ sys.exit(1)
             assert project == rpc('project.create', {'command_id':'same-id','payload':{'title':'HTTP 持久化'}})
             assert len(rpc('query.workspace', {})['projects'])==1
             pid = project['id']
-            db_a = dataset / 'software-development/projects' / pid / 'engineering.sqlite3'
+            db_a = dataset / 'software-development/projects' / pid / 'project.sqlite3'
             assert db_a.is_file()
             assert (dataset / 'core/global.sqlite3').is_file()
             assert (dataset / 'core/domain-packages.sqlite3').is_file()
             assert not (dataset / 'global.sqlite3').exists()
             assert not (dataset / 'projects').exists()
-            assert not (dataset / 'engineering.sqlite3').exists()
+            assert not (dataset / 'project.sqlite3').exists()
             def configure(project_id):
                 defaults = rpc('query.domain.active', {})['defaults']
                 workspace = rpc('query.workspace', {'project_id':project_id})
@@ -289,7 +289,7 @@ sys.exit(1)
                 assert json.loads(global_db.execute("SELECT value FROM settings WHERE key='global_concurrency'").fetchone()[0]) == 7
                 assert not global_db.execute("SELECT name FROM sqlite_master WHERE name IN ('projects','features','runs','deliveries')").fetchall()
             for project_id in [pid, project_b]:
-                with sqlite3.connect(dataset / 'software-development/projects' / project_id / 'engineering.sqlite3') as project_db:
+                with sqlite3.connect(dataset / 'software-development/projects' / project_id / 'project.sqlite3') as project_db:
                     assert project_db.execute('SELECT id FROM projects').fetchall() == [(project_id,)]
                     assert not project_db.execute("SELECT name FROM sqlite_master WHERE name IN ('features','tasks')").fetchall()
                     assert project_db.execute("SELECT count(*) FROM governance_records WHERE type='domain_entity'").fetchone()[0] == 1
@@ -337,7 +337,7 @@ sys.exit(1)
             client.open(url).read()
             assert [row['id'] for row in kernel_rpc('query.project_directory', {})['projects']] == [core_project]
             assert commerce_project not in {row['id'] for row in rpc('query.project_directory', {})['projects']}
-            assert (dataset / 'ecommerce-outbound/projects' / commerce_project / 'engineering.sqlite3').is_file()
+            assert (dataset / 'ecommerce-outbound/projects' / commerce_project / 'project.sqlite3').is_file()
             assert rpc('query.workspace', {})['active_project_id'] is None
             restored = rpc('query.workspace', {'project_id':pid})
             assert restored['projects'][0]['title']=='HTTP 持久化'
@@ -583,7 +583,7 @@ def purge_diagnostics_contract():
             installed = client.call('domain.install', archive=base64.b64encode(package.read_bytes()).decode())
             epoch = client.call('domain.activate', digest=installed['digest'], epoch=client.call('query.domain.active')['epoch'])['epoch']
             pid = client.call('domain.project.create', epoch=epoch, title='永久删除诊断', command_id='purge-project')['id']
-            db_a = dataset / 'software-development/projects' / pid / 'engineering.sqlite3'
+            db_a = dataset / 'software-development/projects' / pid / 'project.sqlite3'
             defaults = client.call('query.domain.active')['defaults']
             project = client.call('query.workspace', project_id=pid, domain_epoch=epoch)['active_project']
             client.call('project.configuration.update', project_id=pid, domain_epoch=epoch, target=pid,

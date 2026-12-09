@@ -324,7 +324,7 @@ fn controller_replies(
 }
 
 pub(super) fn agent_role_name<'a>(
-    state: &'a EngineeringState,
+    state: &'a ProjectState,
     agent: &ConfigurationRecord,
 ) -> Option<&'a str> {
     agent
@@ -341,7 +341,7 @@ pub(super) fn agent_role_name<'a>(
 // the immutable decision (including the original grant for a delegated step).
 pub(super) fn worker_input_sender(
     conn: &Connection,
-    state: &EngineeringState,
+    state: &ProjectState,
     sid: &str,
     turn: &str,
 ) -> Result<Option<Value>> {

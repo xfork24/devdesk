@@ -219,7 +219,7 @@ impl ConfigurationRecord {
     }
 }
 
-impl EngineeringState {
+impl ProjectState {
     pub fn resolve_agent(&self, reference: &str) -> Result<AgentComposition> {
         let record = self.configuration(reference)?;
         require(record.r#type == "agent", "需要 Agent 源修订")?;
@@ -323,7 +323,7 @@ impl EngineeringState {
     }
 }
 
-impl EngineeringState {
+impl ProjectState {
     pub fn resolve_workflow(&self, reference: &str) -> Result<WorkflowDefinition> {
         let r = self.configuration(reference)?;
         self.resolve_workflow_source(r)

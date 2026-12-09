@@ -153,7 +153,7 @@ fn strict_profiles_share_canonical_hashes_and_reject_v1() {
     );
     assert!(
         insert_permission_profiles(
-            &mut EngineeringState::default(),
+            &mut ProjectState::default(),
             &[json!({"schema_version":1})],
             "fixture"
         )
@@ -734,7 +734,7 @@ fn read_only_successor(e: &Engine, old: &RuntimeBinding) -> RuntimeBinding {
     next.configuration_digest = devdesk_adapters::runtime_digest(agent, &next).unwrap();
     next
 }
-fn seed_prior_turn(state: &mut EngineeringState, session: &str) {
+fn seed_prior_turn(state: &mut ProjectState, session: &str) {
     state
         .sessions
         .iter_mut()
@@ -1245,7 +1245,7 @@ fn v2_binding_compiles_into_real_codex_and_dsh_file_and_network_boundaries() {
             session_id: id(),
             operation_id: id(),
             image_id: support::image(provider),
-            worktree: work.clone(),
+            workspace_dir: work.clone(),
             state: state.clone(),
             writable: true,
             writable_subdirectories: vec![],
@@ -1315,7 +1315,7 @@ fn permission_switch_survives_process_exit_at_durable_boundaries() {
     }
     delegate_aux_store_ports!(CrashStore);
     impl ResourceCommitStore for CrashStore {
-        fn snapshot(&self) -> Result<EngineeringState> {
+        fn snapshot(&self) -> Result<ProjectState> {
             self.inner.snapshot()
         }
         fn root(&self) -> String {
@@ -1328,7 +1328,7 @@ fn permission_switch_survives_process_exit_at_durable_boundaries() {
         fn seed_fixture_state(
             &self,
             key: Option<(&str, &str)>,
-            action: &mut dyn FnMut(&mut EngineeringState) -> Result<Value>,
+            action: &mut dyn FnMut(&mut ProjectState) -> Result<Value>,
         ) -> Result<Value> {
             self.inner.seed_fixture_state(key, action)
         }
@@ -1577,7 +1577,7 @@ fn permission_switch_survives_process_exit_at_durable_boundaries() {
 }
 
 fn frozen_configured_permission(
-    state: &EngineeringState,
+    state: &ProjectState,
     feature: &str,
     step: &str,
 ) -> Result<VersionedPermissionLock> {

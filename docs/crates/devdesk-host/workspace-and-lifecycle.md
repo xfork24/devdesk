@@ -33,6 +33,6 @@
 | [permission_resources.rs](../../../crates/host/src/permission_resources.rs) | 版本化 Permission Profile 管理与目标安全切换 |
 | [model_providers.rs](../../../crates/host/src/model_providers.rs) | 模型服务商目录查询、连接路由与凭据授权/配置 |
 | [integrations.rs](../../../crates/host/src/integrations.rs) | 外部 HTTP/MCP 发现、Skill 导入与 OAuth 发起/回调绑定 |
-| [github_projects.rs](../../../crates/host/src/github_projects.rs) | GitHub 仓库连接检查与项目接入 |
+| [domains.rs](../../../crates/host/src/domains.rs) | 领域包生命周期、领域项目接入（`domain.project.create`）与 L1 扩展 RPC 委派 |
 
 相关验证：`tests/entrypoints/lifecycle_contract.py`、`tests/entrypoints/dataset_protocol.py`，以及 `workspace.rs` 与 `lifecycle.rs` 内联单元测试。

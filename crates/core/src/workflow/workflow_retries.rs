@@ -46,7 +46,7 @@ impl Engine {
         Ok((record, count))
     }
 
-    pub(crate) fn logical_retries(
+    pub fn logical_retries(
         &self,
         resources: &WorkflowResources,
     ) -> Result<(crate::concurrency::ResourceSnapshot, u64)> {
@@ -100,11 +100,11 @@ impl Engine {
         rework: bool,
     ) -> Result<StepExecution> {
         require(
-            !resources
-                .execution
-                .failure
-                .as_ref()
-                .is_some_and(|f| f.code == crate::delivery_recovery::DELIVERY_CONFLICT),
+            !resources.execution.failure.as_ref().is_some_and(|f| {
+                crate::registered_engine_extensions()
+                    .iter()
+                    .any(|ext| ext.is_conflict_failure_code(&f.code))
+            }),
             "真实冲突需要架构师判断影响后安排返工",
         )?;
         if !rework
@@ -144,7 +144,9 @@ impl Engine {
             ) && !commit.execution_active(failed)?,
             "目标刷新必须先停止并核对原操作",
         )?;
-        self.release_failed_delivery_fence(commit, failed)?;
+        for ext in crate::registered_engine_extensions() {
+            ext.on_retry_failed_step(self, commit, failed)?;
+        }
         let regression = document
             .steps
             .iter()
@@ -270,7 +272,7 @@ impl Engine {
         })?;
         self.prepare_native_retry_scope(commit, root, &target, true, Some(&affected))
     }
-    pub(crate) fn prepare_native_retry_scope(
+    pub fn prepare_native_retry_scope(
         &self,
         commit: &mut WorkflowCommit<'_>,
         root: &WorkflowHeaderFacts,
@@ -281,7 +283,7 @@ impl Engine {
         self.prepare_native_retry_with_assessment(commit, root, resources, rework, scope, None)
     }
 
-    pub(crate) fn prepare_native_retry_with_assessment(
+    pub fn prepare_native_retry_with_assessment(
         &self,
         commit: &mut WorkflowCommit<'_>,
         root: &WorkflowHeaderFacts,
@@ -949,43 +951,33 @@ impl Engine {
         )?;
         require(previous.value.is_none(), "原执行已有待处理核对请求")?;
         commit.witness([version(&previous)])?;
-        let source_target = if human_retry
+        let mut ext_resolution = None;
+        if human_retry
             || matches!(
                 commit.method,
                 "workflow.step.rework" | "workflow.step.retry"
-            ) {
-            self.source_publication_rework_target(root, resources)?
-        } else {
-            None
-        };
-        let source_recovery = source_target.is_some()
-            || (!human_retry
-                && matches!(
-                    commit.method,
-                    "workflow.step.rework" | "workflow.step.retry"
-                ));
-        let resolution = if source_recovery {
-            require(
-                human_retry || commit.command.payload["execution_id"] == resources.execution.id,
-                "恢复原源分支必须绑定确切执行",
-            )?;
-            let (_, basis) = source_target
-                .ok_or_else(|| err("needs_reconciliation", "该步骤必须先取得原执行的可核对结果"))?;
-            commit.witness(basis.versions().iter().cloned())?;
-            if commit.method == "workflow.step.retry" && !human_retry {
-                require(
-                    matches!(commit.context.actor(), WorkflowActor::Controller { .. }),
-                    "源分支技术重试由团队主管执行",
-                )?;
-                self.require_source_publication_retry(commit, root, resources)?;
-                crate::delivery_recovery::SOURCE_PUBLICATION_RETRY
-            } else {
-                require(
-                    matches!(commit.context.actor(), WorkflowActor::Human),
-                    "源分支人工返工需要实际用户确认",
-                )?;
-                crate::delivery_recovery::SOURCE_PUBLICATION_REWORK
+            )
+        {
+            for ext in crate::registered_engine_extensions() {
+                if let Some(res) = ext.retry_target_resolution(self, commit, root, resources)? {
+                    ext_resolution = Some(res);
+                    break;
+                }
             }
+        }
+        let source_recovery = ext_resolution.is_some();
+        let resolution = if let Some(res) = ext_resolution {
+            res
+        } else if !human_retry
+            && matches!(
+                commit.method,
+                "workflow.step.rework" | "workflow.step.retry"
+            )
+        {
+            return Err(err(
+                "needs_reconciliation",
+                "该步骤必须先取得原执行的可核对结果",
+            ));
         } else if human_retry {
             "inspect"
         } else {

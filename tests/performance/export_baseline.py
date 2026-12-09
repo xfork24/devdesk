@@ -87,13 +87,13 @@ def read_queries(path, queries):
 
 def fixture_manifest(root):
     databases = {}
-    for path in sorted([root / "core/global.sqlite3", *root.glob("*/projects/*/engineering.sqlite3"),
-                        *root.glob("core/conversations/*/engineering.sqlite3")]):
+    for path in sorted([root / "core/global.sqlite3", *root.glob("*/projects/*/project.sqlite3"),
+                        *root.glob("core/conversations/*/project.sqlite3")]):
         sections = {
             "catalog": "SELECT reference,type,name,scope,refs,data FROM source_definitions ORDER BY reference",
             "experience": "SELECT id,revision,content_hash FROM governance_records WHERE type='experience' ORDER BY id",
         }
-        if path.name == "engineering.sqlite3":
+        if path.name == "project.sqlite3":
             sections.update({
                 "work": ("SELECT id,revision,content_hash FROM governance_records WHERE type IN "
                          "('domain_entity','workflow_instance','workflow_output','workflow_execution_history') ORDER BY id"),
@@ -220,7 +220,7 @@ def workflow(context, live_data, power_log, remote):
     client = Client(context["url"], project, domain_epoch=context["domain_epoch"])
     tree = read_workflow_tree(client, root)
     manager = client.rpc("query.orchestration", {"root_instance_id": root})["record"]
-    with closing(sqlite3.connect((path / "engineering.sqlite3").as_uri() + "?mode=ro", uri=True)) as db:
+    with closing(sqlite3.connect((path / "project.sqlite3").as_uri() + "?mode=ro", uri=True)) as db:
         raw = db.execute("SELECT id,type,definition_id,data,created_at FROM governance_records")
         records = [(identity, kind, owner, json.loads(body), at) for identity, kind, owner, body, at in raw]
         command_names = dict(db.execute("SELECT id,name FROM governance_records WHERE type='command_context'"))

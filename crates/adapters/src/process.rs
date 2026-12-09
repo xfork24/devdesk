@@ -105,7 +105,7 @@ fn capture_command_streams_cancellable(
         } else {
             Stdio::null()
         })
-        // Docker and GitHub CLI use their own credential stores. Ambient model keys are not forwarded.
+        // Docker and external CLIs use their own credential stores. Ambient model keys are not forwarded.
         .env_remove("OPENAI_API_KEY")
         .env_remove("DEEPSEEK_API_KEY")
         .env_remove("ZAI_CODING_CN_API_KEY")

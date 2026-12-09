@@ -9,11 +9,7 @@ fn is_source(r: &ConfigurationRecord) -> bool {
         || ["project_configuration", "integration_project_configuration"]
             .contains(&r.r#type.as_str())
 }
-fn source_closure(
-    state: &EngineeringState,
-    value: &Value,
-    ids: &mut BTreeSet<String>,
-) -> Result<()> {
+fn source_closure(state: &ProjectState, value: &Value, ids: &mut BTreeSet<String>) -> Result<()> {
     fn selected(value: &Value, seeds: &mut Vec<String>) {
         match value {
             Value::String(v) => {
@@ -72,7 +68,7 @@ pub fn selection_configuration(choice: &ExecutionPermissionSelection) -> Value {
     json!({"sandbox_ref":choice.sandbox_ref,"harness_permission_ref":profile(&choice.harness),"sandbox_permission_ref":profile(&choice.sandbox)})
 }
 pub fn pin_permission_defaults(
-    state: &mut EngineeringState,
+    state: &mut ProjectState,
     locks: &BTreeMap<Id, VersionedPermissionLock>,
 ) -> Result<()> {
     for lock in locks.values() {
@@ -103,10 +99,7 @@ pub fn permission_choice(bound: &BoundPermission) -> Value {
     };
     json!({"target":bound.binding.target,"selection":selection})
 }
-pub fn restore_permission_choice(
-    state: &EngineeringState,
-    value: &Value,
-) -> Result<BoundPermission> {
+pub fn restore_permission_choice(state: &ProjectState, value: &Value) -> Result<BoundPermission> {
     let target = serde_json::from_value(value["target"].clone()).map_err(storage)?;
     let selection = serde_json::from_value(value["selection"].clone()).map_err(storage)?;
     resolve_bound_permission(state, target, &selection)
@@ -119,7 +112,7 @@ pub struct FrozenTaskSource<'a> {
     pub plan_record: &'a ConfigurationRecord,
     pub historical_execution: Option<&'a StepExecution>,
 }
-pub fn restore_task(state: &EngineeringState, value: &Value, plan: Value) -> Result<Value> {
+pub fn restore_task(state: &ProjectState, value: &Value, plan: Value) -> Result<Value> {
     let source = &value["source"];
     let plan_record = state.configuration(source["plan_revision_id"].as_str().unwrap_or(""))?;
     let instance = state.configuration(source["workflow_instance_id"].as_str().unwrap_or(""))?;
@@ -219,7 +212,7 @@ pub fn restore_task_source(
     Ok(input)
 }
 pub fn restore_plan(
-    state: &EngineeringState,
+    state: &ProjectState,
     value: &Value,
     memo: &mut BTreeMap<String, Value>,
 ) -> Result<Value> {
@@ -236,7 +229,7 @@ pub fn restore_plan(
     if let Some(reader) = crate::configured_workflows::workflow_outputs_read_tool(state, &scope) {
         ids.insert(reader.id.clone());
     }
-    let mut context = EngineeringState {
+    let mut context = ProjectState {
         governance: state
             .governance
             .iter()

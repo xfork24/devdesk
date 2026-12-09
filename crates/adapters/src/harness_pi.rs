@@ -305,7 +305,7 @@ fn dialogue(
             call: dialog.call,
             tool: dialog.tool,
             arguments: dialog.arguments,
-            worktree: worker.worktree.to_string_lossy().into_owned(),
+            workspace_dir: worker.workspace_dir.to_string_lossy().into_owned(),
         });
         return Ok(());
     }
@@ -423,7 +423,7 @@ mod tests {
         command.arg("-u");
         let mut worker = Worker {
             acp: None,
-            worktree: PathBuf::new(),
+            workspace_dir: PathBuf::new(),
             permissions: None,
             wire: JsonlProcess::spawn(command).unwrap(),
             provider: HarnessProvider::Pi,

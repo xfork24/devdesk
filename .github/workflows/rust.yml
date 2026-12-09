@@ -36,6 +36,8 @@ jobs:
           cache-bin: false
       - run: cargo fmt --all -- --check
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - run: cargo clippy -p devdesk-host --no-default-features --all-targets --locked -- -D warnings
+      - run: cargo test -p devdesk-host --no-default-features --locked
       - run: cargo test --workspace --locked
       - run: cargo build --bin devdesk-host --locked
       - run: node --test tests/entrypoints/domain_sdk.mjs tests/entrypoints/domain_worker.mjs

@@ -462,18 +462,24 @@ impl Engine {
         )
     }
 
-    pub(crate) fn formal_workspace(
+    pub fn formal_workspace(
         &self,
         instance: &ConfiguredWorkflowInstance,
         execution: &StepExecution,
         step: &StepDefinition,
-    ) -> Result<(Option<FrozenCode>, Option<FrozenResourceHandle>, ReadSet)> {
+    ) -> Result<(Option<Value>, Option<FrozenResourceHandle>, ReadSet)> {
         let (resource, reads) = self.formal_input_resource(instance, execution, step)?;
         if resource.is_some() {
             return Ok((None, resource, reads));
         }
-        let (git, reads) = self.formal_input_code_view(instance, execution, step)?;
-        Ok((git, None, reads))
+        for ext in crate::registered_engine_extensions() {
+            if let Some((view, ext_reads)) =
+                ext.prepare_formal_workspace_view(self, instance, execution, step)?
+            {
+                return Ok((Some(view), None, ext_reads));
+            }
+        }
+        Ok((None, None, ReadSet::default()))
     }
 
     /// Only an accepted output of this frozen execution plan can supply an artifact workspace.
@@ -544,121 +550,6 @@ impl Engine {
                 source: FrozenResourceSource::Artifact { id },
             }),
             ReadSet::new(vec![version(&output), version(&artifact)])?,
-        ))
-    }
-
-    fn formal_input_code_view(
-        &self,
-        instance: &ConfiguredWorkflowInstance,
-        execution: &StepExecution,
-        step: &StepDefinition,
-    ) -> Result<(Option<FrozenCode>, ReadSet)> {
-        let Some(name) = &step.access.workspace_input else {
-            return Ok((None, ReadSet::default()));
-        };
-        let grant = execution
-            .inputs
-            .get(name)
-            .ok_or_else(|| err("input_unavailable", "工作空间输入缺失"))?;
-        let id = text(grant, "workspace_id")?;
-        let revision = text(grant, "revision")?;
-        require(
-            [40, 64].contains(&revision.len()) && revision.bytes().all(|b| b.is_ascii_hexdigit()),
-            "正式工作空间需要精确代码提交",
-        )?;
-        let keys = [
-            ResourceKey::new("repository_worktree", id),
-            ResourceKey::new(
-                "repository_worktree_owner",
-                json!([instance.project_id, instance.project_id]).to_string(),
-            ),
-            ResourceKey::new("project", &instance.project_id),
-        ];
-        let rows = self.store.read_resources(&keys)?;
-        require(
-            rows.len() == 3 && rows.iter().zip(&keys).all(|(r, k)| &r.resource == k),
-            "正式代码视图事实缺失",
-        )?;
-        let workspace: RepositoryWorktree = serde_json::from_value(
-            rows[0]
-                .value
-                .clone()
-                .ok_or_else(|| err("not_found", "工作副本缺失"))?,
-        )
-        .map_err(|e| err("storage", e.to_string()))?;
-        let target: RepositoryWorktree = serde_json::from_value(
-            rows[1]
-                .value
-                .clone()
-                .ok_or_else(|| err("configuration_required", "项目主干工作空间缺失"))?,
-        )
-        .map_err(|e| err("storage", e.to_string()))?;
-        let project: Project = serde_json::from_value(
-            rows[2]
-                .value
-                .clone()
-                .ok_or_else(|| err("not_found", "项目缺失"))?,
-        )
-        .map_err(|e| err("storage", e.to_string()))?;
-        let mut guards = ReadSet::new(rows.iter().map(version).collect())?;
-        let allowed = if workspace.owner_id == instance.owner_id
-            || workspace.owner_id == instance.project_id
-        {
-            true
-        } else {
-            let key = devdesk_domain::domain_entity_key(&instance.project_id, &workspace.owner_id);
-            let row = self
-                .store
-                .read_resources(&[ResourceKey::new("governance", &key)])?
-                .remove(0);
-            let allowed = crate::domain_entities::extract(&row, &instance.project_id)?.is_some_and(
-                |entity| {
-                    entity["origin"]["owner_id"] == instance.owner_id
-                        || entity["relations"].as_object().is_some_and(|relations| {
-                            relations.values().any(|targets| {
-                                targets.as_array().is_some_and(|ids| {
-                                    ids.iter().any(|id| id == &instance.owner_id)
-                                })
-                            })
-                        })
-                },
-            );
-            guards = guards.merge([version(&row)])?;
-            allowed
-        };
-        require(
-            allowed
-                && workspace.project_id == instance.project_id
-                && target.project_id == instance.project_id
-                && (step.access.writable_paths.is_empty()
-                    || matches!(
-                        workspace.kind,
-                        WorkspaceSlotKind::Primary | WorkspaceSlotKind::Child
-                    )),
-            "正式代码工作空间不属于实际执行范围",
-        )?;
-        Ok((
-            Some(FrozenCode {
-                revision,
-                context: RepositoryContext {
-                    project: instance.project_id.clone(),
-                    workspace: project
-                        .workspace_definition
-                        .ok_or_else(|| err("configuration_required", "项目仓库未登记"))?,
-                    source: CodeLocation {
-                        owner: workspace.owner_id,
-                        branch: workspace.branch,
-                        worktree: workspace.path,
-                    },
-                    target: CodeLocation {
-                        owner: target.owner_id,
-                        branch: target.branch,
-                        worktree: target.path,
-                    },
-                    origin: Origin::External,
-                },
-            }),
-            guards,
         ))
     }
 }

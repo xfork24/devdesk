@@ -12,7 +12,7 @@ const PREFIX: &str = "devdesk-material-input:";
 
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct MaterialInput {
+pub struct MaterialInput {
     pub source_id: Id,
     pub pointer: String,
     pub value_digest: String,

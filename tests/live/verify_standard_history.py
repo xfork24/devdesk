@@ -13,7 +13,7 @@ def verify(directory: Path):
     context = json.loads((directory / 'context.json').read_text())
     uuid.UUID(context['project'])
     before = json.loads((directory / 'before-switch.json').read_text())
-    database = directory / 'data/projects' / context['project'] / 'engineering.sqlite3'
+    database = directory / 'data/projects' / context['project'] / 'project.sqlite3'
     with sqlite3.connect(database.as_uri() + '?mode=ro', uri=True) as connection:
         rows = connection.execute('SELECT id,type,data FROM governance_records').fetchall()
         sources = connection.execute("SELECT scope,data FROM source_definitions WHERE type='standard'").fetchall()

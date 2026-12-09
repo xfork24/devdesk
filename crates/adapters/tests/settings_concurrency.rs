@@ -1,13 +1,13 @@
 use devdesk_adapters::{GlobalStore, SqliteStore, performance};
 use devdesk_core::{
-    Command, EngineeringStore, InvocationContext, ResourceCommitStore,
+    Command, InvocationContext, ProjectStore, ResourceCommitStore,
     concurrency::{ReadSet, ResourceVersion},
     settings,
 };
 use serde_json::{Value, json};
 
 fn save(
-    store: &dyn EngineeringStore,
+    store: &dyn ProjectStore,
     baseline: &[ResourceVersion],
     id: &str,
     payload: Value,

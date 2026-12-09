@@ -65,36 +65,21 @@ impl Engine {
                 execution.id == id && execution.workflow_instance_id == instance,
                 "原执行不属于当前流程",
             )?;
-            if p["part"] == "candidate_test_evidence" {
-                let header = crate::workflow_commits::WorkflowHeaderFacts::read(self, instance)?;
-                let mut reads = crate::concurrency::ReadSet::default();
-                let evidence = if let Some(frozen) =
-                    execution.runtime_context.get("candidate_test_evidence")
-                {
-                    frozen.clone()
-                } else {
-                    require(
-                        execution.plan_revision_id == header.instance.active_plan_revision_id,
-                        "历史执行不属于当前冻结计划",
-                    )?;
-                    self.candidate_test_evidence(&header, &execution, &mut reads)?
-                        .ok_or_else(|| err("evidence_scope", "该步骤没有候选测试证据"))?
-                };
-                let value = if let Some(receipt) = p["receipt_id"].as_str() {
-                    self.read_candidate_test_receipt(
-                        &execution,
-                        &header.instance,
-                        &evidence,
-                        receipt,
-                        &mut reads,
-                    )?
-                } else {
-                    evidence
-                };
-                return crate::orchestration::read_chunk(&value, p);
-            }
             if let Some(part) = p["part"].as_str() {
-                require(part == "inputs", "未知执行读取部分")?;
+                if part != "inputs" {
+                    let header =
+                        crate::workflow_commits::WorkflowHeaderFacts::read(self, instance)?;
+                    let mut reads = crate::concurrency::ReadSet::default();
+                    let receipt_id = p["receipt_id"].as_str();
+                    for ext in crate::registered_engine_extensions() {
+                        if let Some(value) = ext.read_execution_evidence(
+                            self, &header, &execution, part, receipt_id, &mut reads,
+                        )? {
+                            return crate::orchestration::read_chunk(&value, p);
+                        }
+                    }
+                    return Err(err("invalid_params", "未知执行读取部分"));
+                }
                 let mut out = crate::orchestration::read_chunk(&json!(execution.inputs), p)?;
                 out["execution_id"] = json!(id);
                 out["plan_revision_id"] = json!(execution.plan_revision_id);
@@ -102,10 +87,17 @@ impl Engine {
                 return Ok(out);
             }
             let mut out = json!(execution);
-            if execution.status == StepExecutionStatus::NeedsReconciliation
-                && let Some((failed, previous)) = self.workspace_recovery_source(&execution)?
-            {
-                out["reconciliation"] = json!({"operation":"workflow.execution.reconcile","available_without_human_signature":true,"failed_turn_id":failed,"checkpoint_turn_id":previous,"basis":"Original startup reported not_applied and this execution has a sealed workspace continuation checkpoint. Reconcile verifies unchanged files, original wait timing, remaining budget and actual stop authority before restoring. Decide whether the situation additionally needs Human judgment."});
+            if execution.status == StepExecutionStatus::NeedsReconciliation {
+                let mut recovery_src = None;
+                for ext in crate::registered_engine_extensions() {
+                    if let Some(found) = ext.workspace_recovery_source(self, &execution)? {
+                        recovery_src = Some(found);
+                        break;
+                    }
+                }
+                if let Some((failed, previous)) = recovery_src {
+                    out["reconciliation"] = json!({"operation":"workflow.execution.reconcile","available_without_human_signature":true,"failed_turn_id":failed,"checkpoint_turn_id":previous,"basis":"Original startup reported not_applied and this execution has a sealed workspace continuation checkpoint. Reconcile verifies unchanged files, original wait timing, remaining budget and actual stop authority before restoring. Decide whether the situation additionally needs Human judgment."});
+                }
             }
             if let Some(progress) = self.publication_read_progress(&project, &root, &execution)? {
                 out["publication"] = progress;
@@ -119,89 +111,14 @@ impl Engine {
         root: &str,
         execution: &StepExecution,
     ) -> Result<Option<Value>> {
-        let Some(id) = &execution.tool_call_id else {
-            return Ok(None);
-        };
-        let source = one(self.store.as_ref(), "governance", id)?;
-        let Some(raw) = source.value else {
-            return Ok(None);
-        };
-        let call = ConfigurationRecord::from_storage(raw)?;
-        if call.r#type != "platform_call"
-            || !call.data["handler"]
-                .as_str()
-                .and_then(crate::handler_registry::handler_semantics)
-                .is_some_and(|s| s.reconciliation == crate::ReconciliationKind::RemotePublish)
-        {
-            return Ok(None);
+        for ext in crate::registered_engine_extensions() {
+            if let Some(progress) =
+                ext.read_execution_publication_progress(self, project, root, execution)?
+            {
+                return Ok(Some(progress));
+            }
         }
-        let data = &call.data;
-        require(
-            call.scope.project_id() == Some(project)
-                && data["issuer"] == "kernel_platform"
-                && data["root_instance_id"] == root
-                && data["request"]["execution_id"] == execution.id
-                && data["request"]["instance_id"] == execution.workflow_instance_id
-                && data["request"]["project_id"] == project,
-            "原发布进度跨执行或根",
-        )?;
-        let Some(effect) = data["effect_id"].as_str() else {
-            return Ok(None);
-        };
-        let stage = format!("platform-publish-stage:{effect}:pull_request");
-        let grant = one(self.store.as_ref(), "governance", &stage)?;
-        let Some(raw) = grant.value else {
-            return Ok(None);
-        };
-        let grant = ConfigurationRecord::from_storage(raw)?;
-        require(
-            grant.r#type == "platform_publish_stage"
-                && grant.immutable
-                && grant.scope.project_id() == Some(project)
-                && grant.definition_id == effect
-                && grant.data["issuer"] == "kernel_platform",
-            "原发布阶段身份不符",
-        )?;
-        let request: ChangeRequestParams =
-            serde_json::from_value(grant.data["action"]["PublishChange"].clone())
-                .map_err(|e| err("storage", e.to_string()))?;
-        let observation = one(
-            self.store.as_ref(),
-            "platform_observation_head",
-            &json!([stage, "result"]).to_string(),
-        )?;
-        let Some(raw) = observation.value else {
-            return Ok(None);
-        };
-        let row = ConfigurationRecord::from_storage(raw)?;
-        require(
-            row.r#type == "platform_effect_observation"
-                && row.immutable
-                && row.scope.project_id() == Some(project)
-                && row.definition_id == stage
-                && row.data["effect_id"] == stage
-                && row.data["phase"] == "result"
-                && row.data["issuer"] == "kernel_platform",
-            "原发布观察身份不符",
-        )?;
-        let Some(value) = row.data["result"].get("Ok") else {
-            return Ok(None);
-        };
-        let receipt: ChangeRequestReceipt =
-            serde_json::from_value(value.clone()).map_err(|e| err("storage", e.to_string()))?;
-        require(
-            receipt.head == data["request"]["arguments"]["candidate"]["revision"]
-                && receipt.repository == request.repository
-                && receipt.head == request.candidate
-                && receipt.base_branch == request.base_branch
-                && receipt.head_branch == request.head_branch
-                && receipt.marker == request.marker()
-                && request.project == project,
-            "原发布观察改变候选",
-        )?;
-        Ok(Some(
-            json!({"call_id":id,"effect_id":effect,"status":data["status"],"candidate":receipt.head,"creation_receipt":receipt,"observation_id":row.id,"observed_at":row.created_at,"advisory":true,"next":"External merge requires a separate authorized action; this creation observation is not a current remote-state read or a completion receipt."}),
-        ))
+        Ok(None)
     }
     pub(crate) fn native_root_outputs(
         &self,

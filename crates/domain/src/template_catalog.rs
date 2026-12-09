@@ -4,10 +4,10 @@ use crate::*;
 pub const TEMPLATE_CATALOG_STATE: &str = "template-catalog-state";
 pub const TEMPLATE_INITIAL_GENERATION: u64 = 1;
 
-pub fn template_catalog_state(s: &EngineeringState) -> Option<&ConfigurationRecord> {
+pub fn template_catalog_state(s: &ProjectState) -> Option<&ConfigurationRecord> {
     s.governance.iter().find(|r| r.id == TEMPLATE_CATALOG_STATE)
 }
-pub fn template_catalog_generation(s: &EngineeringState) -> u64 {
+pub fn template_catalog_generation(s: &ProjectState) -> u64 {
     template_catalog_state(s)
         .and_then(|r| r.data["generation"].as_u64())
         .unwrap_or(TEMPLATE_INITIAL_GENERATION)
@@ -43,7 +43,7 @@ pub fn template_member_kind(kind: &str) -> &str {
     }
 }
 pub fn template_catalog_member<'a>(
-    s: &'a EngineeringState,
+    s: &'a ProjectState,
     r: &ConfigurationRecord,
 ) -> Option<&'a ConfigurationRecord> {
     s.governance
@@ -55,7 +55,7 @@ pub fn template_catalog_member<'a>(
         })
         .max_by_key(|m| m.data["generation"].as_u64().unwrap_or(0))
 }
-pub fn template_record_current(s: &EngineeringState, r: &ConfigurationRecord) -> bool {
+pub fn template_record_current(s: &ProjectState, r: &ConfigurationRecord) -> bool {
     if !template_definition_kind(&r.r#type) {
         if matches!(
             r.r#type.as_str(),
@@ -77,13 +77,13 @@ pub fn template_record_current(s: &EngineeringState, r: &ConfigurationRecord) ->
         == template_catalog_generation(s)
 }
 
-pub fn template_history_retained(s: &EngineeringState, r: &ConfigurationRecord) -> bool {
+pub fn template_history_retained(s: &ProjectState, r: &ConfigurationRecord) -> bool {
     template_catalog_member(s, r).is_some_and(|member| {
         member.data["retained_for_sessions"] == true || member.data["retained_for_domains"] == true
     })
 }
 /// Configuration projections used by workspace selectors belong to the same current directory.
-pub fn template_projection_current(s: &EngineeringState, definition: &Definition) -> bool {
+pub fn template_projection_current(s: &ProjectState, definition: &Definition) -> bool {
     if let Some(record) = s
         .governance
         .iter()
@@ -110,7 +110,7 @@ pub fn template_source_hash(record: &ConfigurationRecord) -> String {
     ))
 }
 
-pub fn template_record_disabled(s: &EngineeringState, record: &ConfigurationRecord) -> bool {
+pub fn template_record_disabled(s: &ProjectState, record: &ConfigurationRecord) -> bool {
     s.governance
         .iter()
         .any(|r| r.r#type == "integration_disabled" && r.definition_id == record.definition_id)

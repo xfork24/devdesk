@@ -64,7 +64,7 @@ impl GlobalStore {
     }
 
     fn select_execution_harness(
-        state: &EngineeringState,
+        state: &ProjectState,
         provider: HarnessProvider,
     ) -> Result<&ConfigurationRecord> {
         let packaged = factory_bundle::packaged_harness(provider)?;

@@ -1,5 +1,5 @@
 //! Human-facing projections from exact workflow resources, never an incomplete
-//! EngineeringState. Display witnesses do not replace command authorization.
+//! ProjectState. Display witnesses do not replace command authorization.
 use crate::{
     platform_facts::{one, restored},
     workflow_commits::{WorkflowCommit, WorkflowHeaderFacts},

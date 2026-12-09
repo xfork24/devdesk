@@ -83,7 +83,7 @@ try:
  for identity,view in full.items():
   if identity==run['id']:continue
   first=next(step for step in view['runtime']['steps'] if step['step']=='investigate');gate=next(step for step in view['runtime']['steps'] if step['step']=='consume');assert view['outputs'][first['outputs']['result']]['value']=={'ordered':[3,3,2,1],'sum':9};assert gate['inputs']['analysis']=={'ordered':[3,3,2,1],'sum':9};assert view['completion_status'][gate['id']]['confirmation']['actor']['kind']=='human'
- with sqlite3.connect(OUT/'data/projects'/project/'engineering.sqlite3') as connection:
+ with sqlite3.connect(OUT/'data/projects'/project/'project.sqlite3') as connection:
   autonomy=verify_autonomy(connection,run['id']);decisions=[json.loads(row[0]) for row in connection.execute("SELECT data FROM governance_records WHERE type='workflow_pending_decision'")];assert len([d for d in decisions if d['status']=='approved'])==2
  (OUT/'autonomous-orchestration-validation.json').write_text(json.dumps(autonomy,ensure_ascii=False,indent=2));(OUT/'completed-tree.json').write_text(json.dumps(full,ensure_ascii=False,indent=2));(OUT/'settled-manager.json').write_text(json.dumps(settled,ensure_ascii=False,indent=2));print('PASS real autonomous child approvals',run['id'],flush=True)
 

@@ -101,7 +101,7 @@ def main():
                   "harness_permission_ref": defaults["harness_permission_ref"], "orchestration": {"mode": "rust"}}
         state = client.rpc("query.execution_workspace")["active_project"]
         client.command("project.configuration.update", project, state["revision"], config)
-        db = next((args.output / "data").rglob(f"projects/{project}/engineering.sqlite3"))
+        db = next((args.output / "data").rglob(f"projects/{project}/project.sqlite3"))
         order = {step["key"]: n for n, step in enumerate(steps)}
         rows = []
         for n in range(args.runs):

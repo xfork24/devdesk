@@ -1,11 +1,6 @@
 //! Read-only evidence for the advisory step already declared by a delivery plan.
 use crate::{
-    concurrency::ReadSet,
-    platform_delivery::DeliveryAction,
-    platform_facts::{PlatformAction, PlatformPlan, one, restored},
-    workflow_commits::WorkflowHeaderFacts,
-    workflow_resources::{WorkflowResources, version},
-    *,
+    platform_delivery::DeliveryAction, platform_plan::EngineeringPlatformAction, runtime_support::*,
 };
 
 pub(crate) const RECEIPT_PREFIX: &str = "candidate-test-receipt:";
@@ -22,10 +17,10 @@ fn source_input(manifest: &ConfigurationRecord, section: &str, name: &str) -> Re
         .and_then(|row| text(row, "origin_ref"))
 }
 
-impl Engine {
+impl Eng<'_> {
     fn evidence_record(&self, id: &str, reads: &mut ReadSet) -> Result<ConfigurationRecord> {
         let selected = one(self.store.as_ref(), "governance", id)?;
-        let row = restored(self, &selected)?;
+        let row = restored(self.0, &selected)?;
         *reads = reads.merge([version(&selected)])?;
         Ok(row)
     }
@@ -171,7 +166,9 @@ impl Engine {
                 .map_err(|e| err("storage", e.to_string()))?;
         let plan: PlatformPlan = serde_json::from_value(effect.data["plan"].clone())
             .map_err(|e| err("storage", e.to_string()))?;
-        let PlatformAction::Delivery(action) = plan.action else {
+        let Some(EngineeringPlatformAction::Delivery(action)) =
+            EngineeringPlatformAction::from_platform_action(&plan.action)?
+        else {
             return Err(err("storage", "候选缺少冻结 Git 意图"));
         };
         let context = match action.as_ref() {
@@ -252,9 +249,9 @@ impl Engine {
                 task = self.candidate_task_test_evidence(&child, &green, execution, reads)?;
                 if let Some(merged) = task["merged_revision"].as_str() {
                     let ancestry =
-                        self.git
+                        self.git()
                             .is_ancestor(context, merged, &published.source_revision);
-                    let comparison = self.git.same_changed_paths(
+                    let comparison = self.git().same_changed_paths(
                         context,
                         &text(&task, "merge_target_revision")?,
                         merged,

@@ -66,7 +66,7 @@ impl From<&ConversationTurn> for ProviderTurn {
     }
 }
 impl ProviderPoll {
-    pub fn require_store(&self, store: &dyn ports::EngineeringStore) -> Result<()> {
+    pub fn require_store(&self, store: &dyn ports::ProjectStore) -> Result<()> {
         if self.namespace != store.namespace() || self.root != store.root() {
             return Err(err("invalid_scope", "原生观察不能跨原数据集"));
         }
@@ -637,7 +637,7 @@ impl Engine {
                 && observed["request"] == json!(invocation.request_id)
                 && observed["tool"] == invocation.tool.definition.qualified_name
                 && observed["arguments"] == invocation.arguments
-                && observed["worktree"] == invocation.worktree,
+                && observed["workspace_dir"] == invocation.workspace_dir,
             "原生工具与原供应商事实不符",
         )?;
         let mut execution_guards = Vec::new();

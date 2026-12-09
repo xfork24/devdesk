@@ -63,10 +63,17 @@ pub(super) fn api_error(output: &Output, message: &str) -> Error {
     err("github_unavailable", message)
 }
 
+pub(crate) const GITHUB_SERVICE_KEY: &str = "github/v1";
+pub(crate) const GITHUB_REFERENCE: &str = "integration-secret:6e331880-bdcc-4be3-bac8-2588f6b6af3d";
+const GITHUB_ENV_VARS: &[&str] = &["GH_TOKEN", "GITHUB_TOKEN", "GITHUB_ACCESS_TOKEN"];
+
 impl GitHubPullRequests {
     pub fn new(root: &Path) -> Result<Self> {
         Ok(Self {
-            vault: Some(credentials::CredentialVault::github(root)?),
+            vault: Some(credentials::CredentialVault::for_extension(
+                root,
+                GITHUB_SERVICE_KEY,
+            )?),
             credential_update: Mutex::new(()),
             checked_auth: Mutex::new(None),
         })
@@ -75,7 +82,7 @@ impl GitHubPullRequests {
     fn development_token(&self) -> Result<Option<String>> {
         self.vault
             .as_ref()
-            .map(credentials::CredentialVault::github_env_token)
+            .map(|vault| vault.debug_env_credential(GITHUB_ENV_VARS))
             .transpose()
             .map(Option::flatten)
     }
@@ -106,7 +113,11 @@ impl GitHubPullRequests {
                 eprintln!(
                     "DevDesk: 请在 macOS 弹窗中授权已保存的 GitHub 凭据（选择「始终允许」）。"
                 );
-                credentials::CredentialVault::authorize_for_dataset(root, "github")?;
+                credentials::CredentialVault::authorize_extension_secret(
+                    root,
+                    GITHUB_SERVICE_KEY,
+                    GITHUB_REFERENCE,
+                )?;
                 self.effective_credential()
             }
             result => result,
@@ -122,7 +133,7 @@ impl GitHubPullRequests {
             return Ok(None);
         };
         vault
-            .read_github()
+            .read_extension_secret(GITHUB_REFERENCE, "github")
             .map_err(|mut error| {
                 error.message = format!("GitHub 凭据检查失败。{}", error.message);
                 error
@@ -293,7 +304,11 @@ impl GitHubPullRequests {
             token: token.into(),
             revision: revision.clone(),
         };
-        vault.write_github(&serde_json::to_string(&record).map_err(storage)?)?;
+        vault.write_extension_secret(
+            GITHUB_REFERENCE,
+            &serde_json::to_string(&record).map_err(storage)?,
+            "GitHub Token",
+        )?;
         let key = devdesk_domain::configuration_hash(&(Some(token), &revision, "devdesk"));
         let status = GitHubAuthStatus {
             revision,

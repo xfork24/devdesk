@@ -1,7 +1,7 @@
 use devdesk_adapters::configuration_digest;
 use devdesk_core::id;
-use devdesk_core::{TestRequest, ports::Tests};
 use devdesk_domain::*;
+use devdesk_engineering::{TestRequest, ports::Tests, *};
 use devdesk_engineering_adapters::{CliGit, CommandTests};
 use serde_json::Value;
 use sha2::Digest;
@@ -314,10 +314,12 @@ fn actual_read_only_observation_preserves_fast_test_completion() {
         let deadline = Instant::now() + Duration::from_secs(30);
         while result.is_none() {
             match tests.inspect_test(&request).unwrap() {
-                devdesk_core::ports::TestExecutionObservation::Running { timed_out: false } => {}
-                devdesk_core::ports::TestExecutionObservation::Completed { result: observed } => {
-                    result = Some(observed)
-                }
+                devdesk_engineering::ports::TestExecutionObservation::Running {
+                    timed_out: false,
+                } => {}
+                devdesk_engineering::ports::TestExecutionObservation::Completed {
+                    result: observed,
+                } => result = Some(observed),
                 other => panic!("An already granted fast test lost its physical result: {other:?}"),
             }
             assert!(Instant::now() < deadline);
@@ -377,7 +379,7 @@ fn python_assertions_environment_errors_and_project_commands_have_real_receipts(
         assert!(result["execution"]["recipe_digest"].as_str().unwrap().len() == 64);
         assert!(matches!(
             tests.inspect_test(&request).unwrap(),
-            devdesk_core::ports::TestExecutionObservation::Completed { .. }
+            devdesk_engineering::ports::TestExecutionObservation::Completed { .. }
         ));
         tests.cleanup_test(&request).unwrap();
     }

@@ -31,8 +31,12 @@ fn awaiting_project_regression_check(
         && root.instance.plan.document.steps.iter().any(|step| {
             step.key == execution.step
                 && matches!(&step.executor, StepExecutor::Tool { tool_ref, .. }
-                    if root.instance.plan.definitions.get(tool_ref).is_some_and(|tool|
-                        tool.data["qualified_name"] == "tests.project"))
+                if root.instance.plan.definitions.get(tool_ref).is_some_and(|tool| {
+                    tool.data["qualified_name"]
+                        .as_str()
+                        .and_then(crate::handler_semantics)
+                        .is_some_and(|s| s.evaluates_external_test_failure)
+                }))
         })
 }
 
@@ -44,7 +48,10 @@ fn project_regression_failure(
     let request = &call.data["request"];
     let candidate = request["arguments"]["workspace"]["revision"].as_str()?;
     if call.r#type != "platform_call"
-        || call.data["handler"] != "tests.project"
+        || !call.data["handler"]
+            .as_str()
+            .and_then(crate::handler_semantics)
+            .is_some_and(|s| s.evaluates_external_test_failure)
         || call.data["status"] != "succeeded"
         || request["execution_id"] != execution.id
         || request["instance_id"] != execution.workflow_instance_id

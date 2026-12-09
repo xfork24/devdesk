@@ -1,7 +1,8 @@
 use devdesk_core::id;
-use devdesk_core::ports::Git;
 use devdesk_domain::*;
+use devdesk_engineering::{ports::Git, *};
 use devdesk_engineering_adapters::CliGit;
+use serde_json::json;
 use std::{fs, path::Path, process::Command};
 fn git(path: &Path, args: &[&str]) -> String {
     let output = Command::new("git")
@@ -120,7 +121,7 @@ fn archive_cleanup_preserves_required_worktrees_and_restores_a_clean_mainline() 
     let main = adapter
         .prepare_mainline(&context.project, "integration-main", &base, &operation)
         .unwrap();
-    let db = rusqlite::Connection::open(root.join("engineering.sqlite3")).unwrap();
+    let db = rusqlite::Connection::open(root.join("project.sqlite3")).unwrap();
     db.execute_batch(
         "CREATE TABLE IF NOT EXISTS feature_archives(feature_id TEXT PRIMARY KEY,filename TEXT,project_id TEXT,roots TEXT,digest TEXT);
          CREATE TABLE IF NOT EXISTS feature_cuts(feature_id TEXT PRIMARY KEY,digest TEXT);
@@ -238,17 +239,40 @@ fn check_conflict_checkpoint(rebase: bool) {
     if rebase {
         devdesk_engineering_adapters::register();
         let bundle = directory.path().join("frozen.bundle");
-        devdesk_core::handler_registry::workspace_view_provider()
+        let lease = devdesk_core::ports::FrozenResourceLease {
+            handle: FrozenResourceHandle {
+                project_id: context.project.clone(),
+                owner_id: context.source.owner.clone(),
+                version: source.clone(),
+                source: FrozenResourceSource::ExtensionWorkspace {
+                    extension: devdesk_engineering::ENGINEERING_GIT.into(),
+                    workspace_kind: "git_worktree".into(),
+                    payload: json!(FrozenCode {
+                        context: context.clone(),
+                        revision: source.clone(),
+                    }),
+                },
+            },
+            operation_id: "op".into(),
+            session_id: "session".into(),
+            artifact: None,
+            exclusive_write: true,
+        };
+        devdesk_core::workspace_lease_provider(devdesk_engineering::ENGINEERING_GIT)
             .unwrap()
-            .prepare_rebase_bundle(
+            .prepare_private_scratch(
                 directory.path(),
-                &context,
-                &DeliveryRebaseInput {
+                &lease,
+                &json!(FrozenCode {
+                    context: context.clone(),
+                    revision: source.clone(),
+                }),
+                &json!(DeliveryRebaseInput {
                     source_revision: source.clone(),
                     target_revision: target.clone(),
                     common_ancestor: base.clone(),
-                },
-                &bundle,
+                }),
+                directory.path(),
             )
             .unwrap();
         assert_eq!(
@@ -709,7 +733,7 @@ fn native_continuation_preserves_exact_pending_work_and_rejects_other_writers_or
     assert!(adapter.validate_view(&context, &revision).is_err());
     let state = adapter.working_state(&context, &revision).unwrap().unwrap();
     // Minimal native ledger fixture: actual prepared worker + exact source Turn.
-    let conn = rusqlite::Connection::open(project_path.join("engineering.sqlite3")).unwrap();
+    let conn = rusqlite::Connection::open(project_path.join("project.sqlite3")).unwrap();
     conn.execute_batch("CREATE TABLE governance_records(id TEXT PRIMARY KEY,type TEXT,definition_id TEXT,immutable INTEGER,data TEXT); CREATE TABLE turns(id TEXT PRIMARY KEY,status TEXT); CREATE TABLE executions(id TEXT PRIMARY KEY,writer_revoked INTEGER,status TEXT);").unwrap();
     conn.execute("INSERT INTO turns VALUES(?1,'dispatching')", [&turn])
         .unwrap();

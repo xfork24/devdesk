@@ -205,83 +205,15 @@ impl Engine {
     pub(crate) fn native_discussion_code_view(
         &self,
         session: &Session,
-    ) -> Result<(Option<FrozenCode>, ReadSet)> {
+    ) -> Result<(Option<Value>, ReadSet)> {
         if session.scope == Some(SessionScope::Global) {
             return Ok((None, ReadSet::default()));
         }
-        let project = session
-            .project_id
-            .as_deref()
-            .ok_or_else(|| err("invalid_scope", "代码视图缺少项目"))?;
-        let (owner, owner_version) = self.session_work_owner(session)?;
-        if owner != session.owner_id {
-            return Ok((None, ReadSet::new(vec![owner_version])?));
+        for ext in crate::registered_engine_extensions() {
+            if let Some((view, guards)) = ext.prepare_discussion_workspace_view(self, session)? {
+                return Ok((Some(view), guards));
+            }
         }
-        let owner_key = ResourceKey::new(
-            "repository_worktree_owner",
-            json!([project, session.owner_id]).to_string(),
-        );
-        let head_id = if session.scope == Some(SessionScope::Project) {
-            format!("main:{project}")
-        } else {
-            session.owner_id.clone()
-        };
-        let keys = [
-            owner_key,
-            ResourceKey::new("head", head_id),
-            ResourceKey::new("project", project),
-        ];
-        let rows = self.store.read_resources(&keys)?;
-        require(
-            rows.len() == 3 && rows.iter().zip(&keys).all(|(r, k)| &r.resource == k),
-            "讨论代码事实读取不完整",
-        )?;
-        let guards = ReadSet::new(rows.iter().map(version).collect())?;
-        let Some(work) = &rows[0].value else {
-            return Ok((None, guards));
-        };
-        let work: RepositoryWorktree =
-            serde_json::from_value(work.clone()).map_err(|e| err("storage", e.to_string()))?;
-        let head: GitHead = serde_json::from_value(
-            rows[1]
-                .value
-                .clone()
-                .ok_or_else(|| err("blocked", "代码对象尚未核对"))?,
-        )
-        .map_err(|e| err("storage", e.to_string()))?;
-        let metadata: Project = serde_json::from_value(
-            rows[2]
-                .value
-                .clone()
-                .ok_or_else(|| err("not_found", "项目不存在"))?,
-        )
-        .map_err(|e| err("storage", e.to_string()))?;
-        require(
-            work.project_id == project
-                && work.owner_id == session.owner_id
-                && head.project_id == project
-                && metadata.execution_mode == "live",
-            "讨论代码视图跨范围",
-        )?;
-        let location = CodeLocation {
-            owner: session.owner_id.clone(),
-            branch: work.branch,
-            worktree: work.path,
-        };
-        Ok((
-            Some(FrozenCode {
-                context: RepositoryContext {
-                    project: project.into(),
-                    workspace: metadata
-                        .workspace_definition
-                        .ok_or_else(|| err("blocked", "仓库定义缺失"))?,
-                    source: location.clone(),
-                    target: location,
-                    origin: Origin::External,
-                },
-                revision: head.revision,
-            }),
-            guards,
-        ))
+        Ok((None, ReadSet::default()))
     }
 }

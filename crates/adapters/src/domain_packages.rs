@@ -73,7 +73,7 @@ struct Handler {
 }
 
 /// The project store a handler reads the kernel input `domain.entities` from.
-pub type EntitySource<'a> = &'a Arc<dyn devdesk_core::EngineeringStore>;
+pub type EntitySource<'a> = &'a Arc<dyn devdesk_core::ProjectStore>;
 
 #[derive(Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -291,7 +291,7 @@ struct Package {
 impl Package {
     fn execution_sources(&self) -> Result<Vec<ConfigurationRecord>> {
         let mut sources = self.sources.to_vec();
-        sources.extend(engineering_tools(&self.manifest.requires.extensions)?);
+        sources.extend(extension_tools(&self.manifest.requires.extensions)?);
         Ok(sources)
     }
 
@@ -623,7 +623,7 @@ impl Package {
                         .and_then(|body| std::str::from_utf8(body).ok())
                         .ok_or_else(|| invalid("领域源文件缺失或编码无效"))
                 })?;
-                check_engineering_references(&bundle.entries, &manifest.requires.extensions)?;
+                check_extension_references(&bundle.entries, &manifest.requires.extensions)?;
                 let provided = provided_sources(&manifest)?;
                 let configuration = match devdesk_core::validate_domain_configuration(
                     &prefix, &bundle, &provided, None,
@@ -779,37 +779,36 @@ fn check_tools(prefix: &str, manifest: &Manifest, sources: &[ConfigurationRecord
     Ok(())
 }
 
-/// The engineering tools a package may use: those of the extension groups it requires.
-fn engineering_tools(required: &[String]) -> Result<Vec<ConfigurationRecord>> {
-    Ok(factory_bundle::engineering_bundle()?
-        .entries
-        .iter()
+/// The extension-provided tools a package may use: those of the extension groups it requires.
+fn extension_tools(required: &[String]) -> Result<Vec<ConfigurationRecord>> {
+    Ok(devdesk_core::registered_extension_bundles()
+        .into_iter()
+        .flat_map(|bundle| bundle.entries)
         .filter(|source| {
             devdesk_core::extensions::group_of_handler(
                 source.data["qualified_name"].as_str().unwrap_or_default(),
             )
             .is_some_and(|group| required.contains(&group.reference()))
         })
-        .cloned()
         .collect())
 }
 
 /// The kernel's sources a package's configuration may reference: everything the kernel
-/// publishes, and the engineering tools of the groups the package requires.
+/// publishes, and the extension tools of the groups the package requires.
 fn provided_sources(manifest: &Manifest) -> Result<Vec<ConfigurationRecord>> {
     crate::factory_bundle::initialize()?;
     let mut provided = devdesk_core::builtin_sources()?;
-    provided.extend(engineering_tools(&manifest.requires.extensions)?);
+    provided.extend(extension_tools(&manifest.requires.extensions)?);
     Ok(provided)
 }
 
-/// A package may use an engineering tool only through the group it belongs to. Naming the
+/// A package may use an extension tool only through the group it belongs to. Naming the
 /// group it did not require says more than the unresolved reference the check would find.
-fn check_engineering_references(
-    sources: &[ConfigurationRecord],
-    required: &[String],
-) -> Result<()> {
-    let tools = factory_bundle::engineering_bundle()?.entries.clone();
+fn check_extension_references(sources: &[ConfigurationRecord], required: &[String]) -> Result<()> {
+    let tools: Vec<ConfigurationRecord> = devdesk_core::registered_extension_bundles()
+        .into_iter()
+        .flat_map(|bundle| bundle.entries)
+        .collect();
     for source in sources {
         for edge in configuration_edges(source)? {
             let Some(tool) = tools.iter().find(|tool| tool.id == edge.to) else {
@@ -1469,10 +1468,21 @@ impl DomainPackages {
             .map(|package| package.manifest.requires.extensions.clone())
             .unwrap_or_default();
         drop(active);
-        engineering_tools(&required)
+        extension_tools(&required)
     }
 
     /// Whether the active package declared that it requires the extension `group`.
+    pub fn required_extensions(&self) -> Result<Vec<String>> {
+        Ok(self
+            .active
+            .read()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .package
+            .as_deref()
+            .map(|package| package.manifest.requires.extensions.clone())
+            .unwrap_or_default())
+    }
+
     pub fn requires(&self, group: &str) -> Result<bool> {
         Ok(self
             .active
@@ -1872,7 +1882,7 @@ impl DomainPackages {
                 }
             }
         };
-        let tools = engineering_tools(&extensions)?
+        let tools = extension_tools(&extensions)?
             .into_iter()
             .map(|record| record.definition_id)
             .collect();
@@ -2090,7 +2100,14 @@ impl DomainPackages {
 /// directory view shows such a copy only while the active domain provides the source.
 pub fn is_domain_record(record: &ConfigurationRecord, packages: &[String]) -> bool {
     let identity = record.definition_id.as_str();
-    identity.starts_with("engineering-tool-")
+    devdesk_core::registered_extension_bundles()
+        .iter()
+        .any(|bundle| {
+            bundle
+                .entries
+                .iter()
+                .any(|entry| entry.definition_id == identity)
+        })
         || packages.iter().any(|id| {
             identity
                 .strip_prefix(id.as_str())
@@ -2116,7 +2133,7 @@ fn next_epoch(epoch: u64) -> Result<u64> {
 #[cfg(any(test, feature = "test-fixtures"))]
 pub fn package_catalog_sources(archive: &[u8]) -> Result<(Vec<ConfigurationRecord>, Value)> {
     let package = Package::read(archive, None)?;
-    let mut records = engineering_tools(&package.manifest.requires.extensions)?;
+    let mut records = extension_tools(&package.manifest.requires.extensions)?;
     records.extend(package.sources.iter().cloned());
     Ok((records, package.defaults))
 }
@@ -2868,7 +2885,7 @@ mod tests {
             defaults: json!({}),
             hash: String::new(),
         };
-        let mut catalog = EngineeringState {
+        let mut catalog = ProjectState {
             governance: vec![harness.clone()],
             ..Default::default()
         };

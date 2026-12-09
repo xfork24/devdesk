@@ -16,8 +16,8 @@ fn row(kind: &str, id: &str, data: Value) -> ConfigurationRecord {
     r.id = id.into();
     r
 }
-fn state() -> EngineeringState {
-    let mut s = EngineeringState::default();
+fn state() -> ProjectState {
+    let mut s = ProjectState::default();
     s.governance.push(row("workflow_instance","root",json!({"root_instance_id":"root","steps":[{"id":"execution","step":"work","status":"queued","outputs":{}}]})));
     let c: WorkflowController = serde_json::from_value(json!({
         "project_id":"project","owner_id":"owner","root_instance_id":"root",
@@ -34,7 +34,7 @@ fn state() -> EngineeringState {
 fn args() -> Value {
     json!({"delivery_id":"delivery","summary":"等待实际执行结果","waiting_for":["root"]})
 }
-fn notice(s: &mut EngineeringState, root: &str, origin: Value, cause: Value) {
+fn notice(s: &mut ProjectState, root: &str, origin: Value, cause: Value) {
     event(s,"root","workflow.runtime",&json!({"root_instance_id":root,"origin_turn_id":origin,"cause_call_id":cause,"change":{"kind":"execution.stopped"}}).to_string());
 }
 #[test]
@@ -60,7 +60,7 @@ fn waiting_then_new_result_is_durable_and_visible_without_an_instruction() {
     let mut s = state();
     wait(&mut s, "controller", "turn", &args()).unwrap();
     let saved = serde_json::to_string(&s).unwrap();
-    let mut resumed: EngineeringState = serde_json::from_str(&saved).unwrap();
+    let mut resumed: ProjectState = serde_json::from_str(&saved).unwrap();
     notice(&mut resumed, "root", Value::Null, Value::Null);
     let c: WorkflowController = resumed
         .configuration("controller")

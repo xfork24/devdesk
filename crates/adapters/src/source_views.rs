@@ -5,13 +5,13 @@ const SOURCE_TEXT: &str = "\u{1e}devdesk-source-text:";
 const SNAPSHOT_PERMISSIONS: &str = "snapshot-permissions:";
 
 pub(super) struct ResetSources<'a> {
-    state: &'a EngineeringState,
+    state: &'a ProjectState,
     records: BTreeMap<&'a str, &'a ConfigurationRecord>,
     tasks: BTreeMap<&'a str, &'a ConfigurationRecord>,
 }
 
 impl<'a> ResetSources<'a> {
-    pub(super) fn new(state: &'a EngineeringState) -> Self {
+    pub(super) fn new(state: &'a ProjectState) -> Self {
         let mut records = BTreeMap::new();
         let mut tasks = BTreeMap::new();
         for row in &state.governance {
@@ -212,7 +212,7 @@ pub(super) fn factual_field(key: &str) -> bool {
     .contains(&key)
 }
 
-pub(super) fn pack(state: &EngineeringState, value: &Value) -> Result<Value> {
+pub(super) fn pack(state: &ProjectState, value: &Value) -> Result<Value> {
     if let Value::String(text) = value {
         if text.starts_with(SOURCE_TEXT) {
             return Ok(json!(format!("{SOURCE_TEXT}{}", json!({"literal":text}))));
@@ -255,7 +255,7 @@ pub(super) fn pack(state: &EngineeringState, value: &Value) -> Result<Value> {
     Ok(value.clone())
 }
 
-fn pack_reference(state: &EngineeringState, value: &Value) -> Result<Option<Value>> {
+fn pack_reference(state: &ProjectState, value: &Value) -> Result<Option<Value>> {
     if value.get("$source").is_some() {
         return Ok(Some(json!({"$source":"literal","value":value})));
     }
@@ -415,11 +415,11 @@ fn pack_reference(state: &EngineeringState, value: &Value) -> Result<Option<Valu
     Ok(None)
 }
 
-pub(super) fn restore(state: &EngineeringState, value: &Value) -> Result<Value> {
+pub(super) fn restore(state: &ProjectState, value: &Value) -> Result<Value> {
     restore_with(state, value, &mut BTreeMap::new())
 }
 pub(super) fn restore_with(
-    state: &EngineeringState,
+    state: &ProjectState,
     value: &Value,
     memo: &mut BTreeMap<String, Value>,
 ) -> Result<Value> {
@@ -427,7 +427,7 @@ pub(super) fn restore_with(
 }
 
 fn restore_value(
-    state: &EngineeringState,
+    state: &ProjectState,
     value: &Value,
     memo: &mut BTreeMap<String, Value>,
     index: Option<&ResetSources<'_>>,
@@ -486,7 +486,7 @@ fn restore_value(
 
 // Keep the large typed reconstruction frame off the generic JSON recursion path.
 fn restore_reference(
-    state: &EngineeringState,
+    state: &ProjectState,
     value: &Value,
     memo: &mut BTreeMap<String, Value>,
     index: Option<&ResetSources<'_>>,
@@ -734,7 +734,7 @@ mod tests {
     use super::*;
     #[test]
     fn repeated_permissions_share_compilation_only_within_the_same_snapshot() {
-        let mut state = EngineeringState::default();
+        let mut state = ProjectState::default();
         seed_factory_configuration(&mut state);
         let defaults = devdesk_core::current_template_defaults(&state).unwrap();
         let selection = ExecutionPermissionSelection {
@@ -794,7 +794,7 @@ mod tests {
     }
     #[test]
     fn delivered_task_contract_is_restored_from_authenticated_history_not_current_renderer() {
-        let mut state = EngineeringState::default();
+        let mut state = ProjectState::default();
         let task = json!({"renderer_version":"independent-renderer-label","source":{"workflow_instance_id":"historical-instance","execution_id":"execution"},"inputs":{},"input_sources":{},"agent":{"id":"agent:1"},"supplemental_input":null,"output_contract":{"historical":"exact protocol sent to worker"}});
         let digest = configuration_hash(&task);
         state.governance.push(ConfigurationRecord {
@@ -838,7 +838,7 @@ mod tests {
     }
     #[test]
     fn source_records_are_references_but_forged_and_factual_values_are_preserved() {
-        let mut state = EngineeringState::default();
+        let mut state = ProjectState::default();
         seed_factory_configuration(&mut state);
         let record = state
             .governance
@@ -863,7 +863,7 @@ mod tests {
         std::thread::Builder::new()
             .stack_size(2 * 1024 * 1024)
             .spawn(|| {
-                let state = EngineeringState::default();
+                let state = ProjectState::default();
                 let mut value = json!({"leaf":"actual metadata"});
                 for _ in 0..48 {
                     value = json!({"metadata":[value]});
@@ -880,7 +880,7 @@ mod tests {
     }
     #[test]
     fn user_objects_cannot_be_confused_with_storage_references() {
-        let state = EngineeringState::default();
+        let state = ProjectState::default();
         for original in [
             json!({"$source":"source","ref":"user-data:1"}),
             json!({"metadata":{"$source":"custom-format","value":[1,2]}}),
@@ -891,7 +891,7 @@ mod tests {
     }
     #[test]
     fn literal_reserved_text_is_escaped_without_changing_user_input() {
-        let state = EngineeringState::default();
+        let state = ProjectState::default();
         let original = json!(format!("{SOURCE_TEXT}{{\"$source\":\"user-text\"}}"));
         assert_eq!(
             restore(&state, &pack(&state, &original).unwrap()).unwrap(),

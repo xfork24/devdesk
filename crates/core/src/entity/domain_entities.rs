@@ -13,18 +13,18 @@ pub(crate) const KIND: &str = "domain_entity";
 
 /// A child workspace belongs to the workflow owner that created its entity.
 /// Domain relations can also describe predecessors and other references.
-pub(crate) fn workspace_parent<'a>(entity: &'a Value, project: &str) -> Option<&'a str> {
+pub fn workspace_parent<'a>(entity: &'a Value, project: &str) -> Option<&'a str> {
     entity["origin"]["owner_id"]
         .as_str()
         .filter(|owner| !owner.is_empty() && *owner != project)
 }
 
-pub(crate) fn workspace_target_owner<'a>(
+pub fn workspace_target_owner<'a>(
     entity: Option<&'a Value>,
     project: &'a str,
-    kind: WorkspaceSlotKind,
+    is_child: bool,
 ) -> Result<&'a str> {
-    if kind != WorkspaceSlotKind::Child {
+    if !is_child {
         return Ok(project);
     }
     entity
@@ -229,7 +229,7 @@ fn relations(value: Option<&Value>) -> Result<Relations> {
 }
 
 fn relation_versions(
-    store: &dyn EngineeringStore,
+    store: &dyn ProjectStore,
     project: &str,
     id: &str,
     rules: &BTreeMap<String, DomainRelation>,
@@ -727,7 +727,7 @@ impl Engine {
 }
 
 fn deterministic_entity_id(
-    store: &dyn EngineeringStore,
+    store: &dyn ProjectStore,
     execution_id: &str,
     tool_call_id: &str,
     item_slot: &str,
@@ -753,16 +753,12 @@ fn deterministic_entity_id(
 /// A page of the project's entities of certain types. Each record is the entity as
 /// `read_domain_entity` returns it, with a `workflow` summary: whether a root workflow of
 /// its owner is in flight, and the latest root workflow started for it.
-pub fn entity_page(
-    store: &dyn EngineeringStore,
-    project: &str,
-    query: EntityQuery,
-) -> Result<Value> {
+pub fn entity_page(store: &dyn ProjectStore, project: &str, query: EntityQuery) -> Result<Value> {
     filtered_entity_page(store, project, query, EntityFilter::default())
 }
 
 fn filtered_entity_page(
-    store: &dyn EngineeringStore,
+    store: &dyn ProjectStore,
     project: &str,
     query: EntityQuery,
     filter: EntityFilter,
@@ -819,7 +815,7 @@ fn filtered_entity_page(
 /// project, at most `max_items` of them and about `MAX_ENTITY_INPUT` bytes in all.
 /// `truncated` says that matching entities were left out.
 pub fn handler_entities(
-    store: &dyn EngineeringStore,
+    store: &dyn ProjectStore,
     project: &str,
     selection: &EntitySelection,
 ) -> Result<Value> {
@@ -1031,7 +1027,7 @@ impl WorkflowCommit<'_> {
     }
 }
 
-pub(crate) fn extract(row: &ResourceSnapshot, project: &str) -> Result<Option<Value>> {
+pub fn extract(row: &ResourceSnapshot, project: &str) -> Result<Option<Value>> {
     let Some(value) = row.value.as_ref() else {
         return Ok(None);
     };
@@ -1077,14 +1073,14 @@ mod tests {
         let feature = json!({"relations":{"predecessor":["previous-feature"]}});
         assert_eq!(workspace_parent(&feature, "project"), None);
         assert_eq!(
-            workspace_target_owner(Some(&feature), "project", WorkspaceSlotKind::Primary).unwrap(),
+            workspace_target_owner(Some(&feature), "project", false).unwrap(),
             "project"
         );
 
         let task = json!({"origin":{"owner_id":"feature"},"relations":{"related":["other"]}});
         assert_eq!(workspace_parent(&task, "project"), Some("feature"));
         assert_eq!(
-            workspace_target_owner(Some(&task), "project", WorkspaceSlotKind::Child).unwrap(),
+            workspace_target_owner(Some(&task), "project", true).unwrap(),
             "feature"
         );
 
@@ -1097,13 +1093,11 @@ mod tests {
     fn existing_child_worktree_uses_its_unique_parent_relation() {
         let task = json!({"relations":{"feature":["feature"]}});
         assert_eq!(
-            workspace_target_owner(Some(&task), "project", WorkspaceSlotKind::Child).unwrap(),
+            workspace_target_owner(Some(&task), "project", true).unwrap(),
             "feature"
         );
 
         let ambiguous = json!({"relations":{"feature":["feature"],"other":["different"]}});
-        assert!(
-            workspace_target_owner(Some(&ambiguous), "project", WorkspaceSlotKind::Child).is_err()
-        );
+        assert!(workspace_target_owner(Some(&ambiguous), "project", true).is_err());
     }
 }

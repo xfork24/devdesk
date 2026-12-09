@@ -144,7 +144,7 @@ fn batched_step_reads_preserve_order_absence_and_native_versions_after_structura
     };
     let original = compare();
     let connection =
-        rusqlite::Connection::open(std::path::Path::new(&store.root()).join("engineering.sqlite3"))
+        rusqlite::Connection::open(std::path::Path::new(&store.root()).join("project.sqlite3"))
             .unwrap();
     // Isolated SQL trigger fixture: reordering is not a semantic step update.
     connection.execute("UPDATE governance_records SET data=json_set(data,'$.steps',json_array(json_extract(data,'$.steps[1]'),json_extract(data,'$.steps[0]'))),revision=revision+1 WHERE id='root'",[]).unwrap();
@@ -231,7 +231,7 @@ fn sibling_steps_commit_from_the_same_header_without_lost_updates_and_stale_targ
         2
     );
     let conn =
-        rusqlite::Connection::open(std::path::Path::new(&store.root()).join("engineering.sqlite3"))
+        rusqlite::Connection::open(std::path::Path::new(&store.root()).join("project.sqlite3"))
             .unwrap();
     let complete:u64=conn.query_row("SELECT count(*) FROM workflow_display_steps WHERE json_extract(data,'$.status')='completed'",[],|r|r.get(0)).unwrap();
     assert_eq!(complete, 2);

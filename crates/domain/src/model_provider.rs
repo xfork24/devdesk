@@ -221,7 +221,7 @@ impl ModelCatalogDefinition {
     }
 }
 
-impl EngineeringState {
+impl ProjectState {
     /// Facts for a provider as reachable through one Harness, with catalog capacities.
     pub fn provider_facts(
         &self,

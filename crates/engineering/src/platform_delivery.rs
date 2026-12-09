@@ -1,18 +1,10 @@
 //! Frozen source publication, PR preparation, observed merge and local sync.
 //! Every physical stage retains its own grant and raw observation.
+use crate::REPOSITORY_DELIVERY_EVIDENCE;
 use crate::{
-    concurrency::*,
-    governance::{record, update_record},
-    platform_facts::{DomainEvidenceCheck, PlatformAction, PlatformPlan, one, restored},
-    platform_publish::PublishAction,
-    work_owners::WorkOwnerFacts,
-    workflow_resources::{WorkflowResources, version},
-    *,
+    platform_plan::EngineeringPlatformAction, platform_publish::PublishAction, runtime_support::*,
 };
-use devdesk_domain::{
-    ContextOrigin, OperationEvidence, REPOSITORY_DELIVERY_EVIDENCE, json_pointer,
-};
-use std::collections::{BTreeMap, BTreeSet};
+use devdesk_domain::OperationEvidence;
 #[path = "workflow_delivery_migration.rs"]
 mod migration;
 #[path = "platform_delivery_projection.rs"]
@@ -129,7 +121,7 @@ pub(crate) fn delivery_source_operation(
         },
     )
 }
-impl Engine {
+impl Eng<'_> {
     fn delivery_step_result(
         &self,
         resources: &WorkflowResources,
@@ -146,7 +138,7 @@ impl Engine {
             execution.status == StepExecutionStatus::Completed,
             "交付要求的步骤尚未接纳",
         )?;
-        let mut selection = crate::workflow_facts::FactSelection::default();
+        let mut selection = FactSelection::default();
         let source = PortSource {
             step: key.into(),
             port: "result".into(),
@@ -162,334 +154,6 @@ impl Engine {
             .value(&source)
             .cloned()
             .ok_or_else(|| err("blocked", "交付缺少已封存结果"))
-    }
-    pub(crate) fn verify_domain_operation(
-        &self,
-        effect: &ConfigurationRecord,
-        project: &str,
-        check: &DomainEvidenceCheck,
-    ) -> Result<()> {
-        const PHASE: &str = "domain-authorization";
-        let result = if let Some((_, result)) = self.platform_observed(effect, PHASE)? {
-            result
-        } else {
-            let result = (|| {
-                let reader = self
-                    .domain_reader
-                    .as_ref()
-                    .ok_or_else(|| err("domain_inactive", "缺少原领域运行端"))?;
-                let decision = reader
-                    .read(project, &check.handler, check.input.clone())
-                    .map_err(Error::technical_not_applied)?;
-                if decision["allowed"] != true {
-                    let mut error = err(
-                        "domain_evidence_rejected",
-                        decision["reason"].as_str().unwrap_or("领域拒绝交付证据"),
-                    );
-                    error.execution_failure = Some(ExecutionFailureDisposition {
-                        kind: ExecutionFailureKind::Business,
-                        effect: ExecutionFailureEffect::NotApplied,
-                    });
-                    return Err(error);
-                }
-                Ok(Some(decision))
-            })()
-            .map_err(|error: Error| {
-                if error.execution_failure.is_some() {
-                    error
-                } else {
-                    error.technical_not_applied()
-                }
-            });
-            self.platform_observe(effect, PHASE, &result)?;
-            result
-        };
-        result.map(|_| ())
-    }
-
-    pub(crate) fn witnessed_platform_evidence(
-        &self,
-        instance: &str,
-        root: &str,
-        execution: &StepExecution,
-        operation: &str,
-        result: &Value,
-    ) -> Result<[ResourceVersion; 2]> {
-        let proof = self.platform_receipt_proof(root, operation, result)?;
-        let call_id = execution
-            .tool_call_id
-            .as_deref()
-            .ok_or_else(|| err("scope_violation", "证据缺少原平台调用身份"))?;
-        let call = one(self.store.as_ref(), "governance", call_id)?;
-        let row = restored(self, &call)?;
-        require(
-            execution.status == StepExecutionStatus::Completed
-                && row.r#type == "platform_call"
-                && row.data["status"] == "succeeded"
-                && row.data["request"]["execution_id"] == execution.id
-                && row.data["request"]["instance_id"] == instance
-                && row.data["handler"] == operation
-                && row.data["receipt"] == *result,
-            "平台证据不属于所声明的生产步骤",
-        )?;
-        Ok([proof, version(&call)])
-    }
-
-    /// Selects and seals the facts a contract names for an operation. Each fact is bound to
-    /// the step that produced it; one from a platform operation or accepted by a human is
-    /// witnessed so that it cannot be replaced.
-    pub(crate) fn operation_facts(
-        &self,
-        binding: &OperationEvidence,
-        names: &BTreeSet<String>,
-        resources: &WorkflowResources,
-        plan: &mut PlatformPlan,
-        // The repository delivery binds a human review to the exact publication it reviewed.
-        publication: Option<&Value>,
-    ) -> Result<BTreeMap<String, Value>> {
-        use crate::workflow_facts::FactSelection;
-        let mut selection = FactSelection::default();
-        for name in names {
-            selection.source(&binding.sources[name].source);
-        }
-        let selected = resources.selected_facts(self.store.as_ref(), &selection)?;
-        plan.basis = plan
-            .basis
-            .merge(selected.reads.versions().iter().cloned())?;
-        let mut facts = BTreeMap::new();
-        for name in names {
-            let evidence = &binding.sources[name];
-            let execution = resources
-                .instance
-                .steps
-                .iter()
-                .find(|step| step.step == evidence.source.step)
-                .ok_or_else(|| err("blocked", "证据要求的步骤尚未接纳"))?;
-            if execution.status == StepExecutionStatus::Skipped
-                && resources
-                    .instance
-                    .plan
-                    .document
-                    .steps
-                    .iter()
-                    .find(|step| step.key == evidence.source.step)
-                    .is_some_and(|step| step.condition != CompletionRule::Always)
-            {
-                continue;
-            }
-            require(
-                execution.status == StepExecutionStatus::Completed,
-                "证据要求的步骤尚未接纳",
-            )?;
-            let result = selected
-                .facts
-                .value(&evidence.source)
-                .ok_or_else(|| err("blocked", "证据缺少已封存结果"))?;
-            let mut fact = EvidenceFact {
-                step: execution.step.clone(),
-                execution_id: execution.id.clone(),
-                input_digest: execution.input_digest.clone(),
-                output_digest: configuration_hash(result),
-                workspace_revision: execution
-                    .inputs
-                    .get("workspace")
-                    .and_then(|value| value.get("revision"))
-                    .and_then(Value::as_str)
-                    .map(str::to_owned),
-                result: result.clone(),
-                platform_operation: None,
-                platform_call_id: None,
-                human_confirmation: None,
-            };
-            if let Some(producer) = &evidence.platform_operation {
-                plan.basis = plan.basis.merge(self.witnessed_platform_evidence(
-                    &resources.record.id,
-                    &resources.instance.root_instance_id,
-                    execution,
-                    producer,
-                    result,
-                )?)?;
-                fact.platform_operation = Some(producer.clone());
-                fact.platform_call_id = execution.tool_call_id.clone();
-            }
-            if evidence.human_confirmation {
-                fact.human_confirmation = Some(self.witnessed_human_confirmation(
-                    resources,
-                    execution,
-                    publication,
-                    plan,
-                )?);
-            }
-            facts.insert(name.clone(), json!(fact));
-        }
-        Ok(facts)
-    }
-
-    /// The work a workflow belongs to, as a contract's context may read it: a domain
-    /// entity as the package wrote it, any other owner as it is stored.
-    fn owner_value(&self, owner: &str, project: &str) -> Result<Value> {
-        let facts = WorkOwnerFacts::read(self.store.as_ref(), owner)?;
-        if facts.owner.resource.kind == "governance"
-            && let Some(entity) = domain_entities::extract(&facts.owner, project)?
-        {
-            return Ok(entity);
-        }
-        Ok(facts.owner.value.clone().unwrap_or(Value::Null))
-    }
-
-    /// What the verifier of a contract receives: the contract, the guarded operation, the
-    /// fields the contract declares and where each comes from, and the sealed facts.
-    #[allow(clippy::too_many_arguments)]
-    pub(crate) fn operation_evidence_input(
-        &self,
-        contract: &str,
-        operation: &str,
-        binding: &OperationEvidence,
-        resources: &WorkflowResources,
-        owner: &str,
-        arguments: Option<&Value>,
-        platform: &Value,
-        facts: BTreeMap<String, Value>,
-    ) -> Result<Value> {
-        let mut context = serde_json::Map::new();
-        for (field, source) in &binding.context {
-            let origin = match source.from {
-                ContextOrigin::Owner => self.owner_value(owner, &resources.instance.project_id)?,
-                ContextOrigin::Input => resources
-                    .instance
-                    .inputs
-                    .get(source.port.as_deref().unwrap_or_default())
-                    .cloned()
-                    .unwrap_or(Value::Null),
-                ContextOrigin::Arguments => arguments.cloned().unwrap_or(Value::Null),
-                ContextOrigin::Platform => platform.clone(),
-            };
-            context.insert(
-                field.clone(),
-                json_pointer(&origin, &source.pointer)
-                    .cloned()
-                    .unwrap_or(Value::Null),
-            );
-        }
-        Ok(json!({"contract":contract,"operation":operation,"context":context,"facts":facts}))
-    }
-
-    pub(crate) fn completion_evidence_input(
-        &self,
-        contract: &str,
-        binding: &OperationEvidence,
-        resources: &WorkflowResources,
-        facts: BTreeMap<String, Value>,
-        plan: &mut PlatformPlan,
-    ) -> Result<Value> {
-        let mut input = self.operation_evidence_input(
-            contract,
-            "$completion",
-            binding,
-            resources,
-            &resources.instance.owner_id,
-            None,
-            &Value::Null,
-            facts,
-        )?;
-        let from_delivery =
-            |origin| matches!(origin, ContextOrigin::Arguments | ContextOrigin::Platform);
-        if contract != REPOSITORY_DELIVERY_EVIDENCE
-            || !binding
-                .context
-                .values()
-                .any(|source| from_delivery(source.from))
-        {
-            return Ok(input);
-        }
-
-        // Completion has no Git arguments of its own. Take that context from the
-        // authorized merge that produced the already witnessed completion receipt.
-        let receipt = input["facts"]
-            .as_object()
-            .and_then(|facts| {
-                facts
-                    .values()
-                    .find(|fact| fact["platform_operation"] == "git.delivery.merge")
-            })
-            .ok_or_else(|| err("blocked", "完成交付缺少已接纳的合并证据"))?;
-        let call_row = one(
-            self.store.as_ref(),
-            "governance",
-            &text(receipt, "platform_call_id")?,
-        )?;
-        let call = restored(self, &call_row)?;
-        let request: crate::platform_tools::PlatformToolRequest =
-            serde_json::from_value(call.data["request"].clone())
-                .map_err(|error| err("storage", error.to_string()))?;
-        let effect_row = one(
-            self.store.as_ref(),
-            "governance",
-            &text(&call.data, "effect_id")?,
-        )?;
-        let effect = restored(self, &effect_row)?;
-        require(
-            call.r#type == "platform_call"
-                && call.data["status"] == "succeeded"
-                && call.data["receipt"] == receipt["result"]
-                && effect.r#type == "platform_effect_intent"
-                && effect.immutable
-                && effect.definition_id == call.id
-                && effect.scope == call.scope
-                && effect.data["request_digest"] == configuration_hash(&request),
-            "完成交付缺少匹配的原始合并意图",
-        )?;
-        let original: PlatformPlan = serde_json::from_value(effect.data["plan"].clone())
-            .map_err(|error| err("storage", error.to_string()))?;
-        let check = original
-            .domain_checks
-            .iter()
-            .find(|check| {
-                check.handler == binding.verifier
-                    && check.input["contract"] == contract
-                    && check.input["operation"] == "git.delivery.merge"
-            })
-            .ok_or_else(|| err("blocked", "原始合并意图缺少交付验证上下文"))?;
-        plan.basis = plan
-            .basis
-            .merge([version(&call_row), version(&effect_row)])?;
-        for (field, source) in &binding.context {
-            if from_delivery(source.from) {
-                input["context"][field] = check.input["context"][field].clone();
-            }
-        }
-        Ok(input)
-    }
-
-    /// The evidence a workflow declares for an operation other than the repository delivery,
-    /// which the engineering part prepares with what it knows about the repository.
-    pub(crate) fn prepare_operation_evidence(
-        &self,
-        contract: &str,
-        binding: &OperationEvidence,
-        request: &PlatformToolRequest,
-        resources: &WorkflowResources,
-        plan: &mut PlatformPlan,
-    ) -> Result<DomainEvidenceCheck> {
-        let operation = &request.definition.qualified_name;
-        let names = binding
-            .checks
-            .get(operation)
-            .ok_or_else(|| err("configuration_required", "操作缺少冻结的领域证据声明"))?;
-        let facts = self.operation_facts(binding, names, resources, plan, None)?;
-        Ok(DomainEvidenceCheck {
-            handler: binding.verifier.clone(),
-            input: self.operation_evidence_input(
-                contract,
-                operation,
-                binding,
-                resources,
-                &request.owner_id,
-                Some(&request.arguments),
-                &Value::Null,
-                facts,
-            )?,
-        })
     }
 
     fn prepare_delivery_evidence(
@@ -536,70 +200,6 @@ impl Engine {
         Ok(())
     }
 
-    /// The verifier's answer to completing a workflow its contract guards.
-    pub(crate) fn completion_evidence_decision(
-        &self,
-        project: &str,
-        verifier: &str,
-        input: Value,
-    ) -> Result<Value> {
-        let reader = self
-            .domain_reader
-            .as_ref()
-            .ok_or_else(|| err("domain_inactive", "缺少原领域运行端"))?;
-        let decision = reader.read(project, verifier, input)?;
-        if decision["allowed"] != true {
-            return Err(err(
-                "domain_evidence_rejected",
-                decision["reason"].as_str().unwrap_or("领域拒绝完成流程"),
-            ));
-        }
-        Ok(decision)
-    }
-
-    /// The Human decision that accepted exactly this execution's output, when there is one
-    /// that did not override anything.
-    fn witnessed_human_confirmation(
-        &self,
-        resources: &WorkflowResources,
-        execution: &StepExecution,
-        // The repository delivery binds the review to the exact publication it reviewed.
-        publication: Option<&Value>,
-        plan: &mut PlatformPlan,
-    ) -> Result<String> {
-        require(
-            execution.status == StepExecutionStatus::Completed
-                && publication
-                    .is_none_or(|value| execution.inputs.values().any(|input| input == value)),
-            "人工审核未绑定当前确切交付",
-        )?;
-        let confirmations = one(self.store.as_ref(), "workflow_confirmations", &execution.id)?;
-        plan.basis = plan.basis.merge([version(&confirmations)])?;
-        let confirmation = confirmations
-            .value
-            .as_ref()
-            .and_then(Value::as_array)
-            .and_then(|rows| {
-                rows.iter().find(|row| {
-                    row["data"]["actor"]["kind"] == "human"
-                        && row["data"]["input_digest"] == execution.input_digest
-                        && row["data"]["outputs"] == json!(execution.outputs)
-                        && row["data"]["override_completion"] != true
-                })
-            })
-            .ok_or_else(|| err("permission_denied", "缺少办法核对当前版本的 Human 决定"))?;
-        // The accepted decision belongs to this execution in the frozen plan.
-        require(
-            resources
-                .instance
-                .steps
-                .iter()
-                .any(|step| step.id == execution.id),
-            "人工决定执行身份不符",
-        )?;
-        text(confirmation, "id")
-    }
-
     pub(crate) fn prepare_delivery_action(
         &self,
         request: &PlatformToolRequest,
@@ -627,7 +227,7 @@ impl Engine {
         let source = text(&request.arguments["workspace"], "revision")?;
         self.prepare_delivery_evidence(binding, request, resources, &context, plan)?;
 
-        let op = crate::material_commands::stable_object_id(
+        let op = stable_object_id(
             self.store.as_ref(),
             &request.execution_id,
             "delivery-operation",
@@ -683,7 +283,7 @@ impl Engine {
                             && context.source.branch != context.workspace.mainline
                             && context.target.owner != context.project
                             && rebase["branch"] == context.source.branch
-                            && self.git.commit_parents(&context, &source)?
+                            && self.git().commit_parents(&context, &source)?
                                 == vec![text(rebase, "target_revision")?],
                         "源分支重发需要已核对的单父冲突检查点",
                     )?;
@@ -767,28 +367,24 @@ impl Engine {
                     "git.delivery.open",
                     &json!(publication),
                 )?])?;
-                let saved = restored(self, &state)?;
+                let saved = restored(self.0, &state)?;
                 require(
                     saved.data["publication"] == json!(publication),
                     "交付已被后继候选替换",
                 )?;
                 if context.target.owner != context.project {
-                    let owner = crate::work_owners::WorkOwnerFacts::read(
-                        self.store.as_ref(),
-                        &request.owner_id,
-                    )?;
-                    let belongs_to_target =
-                        crate::domain_entities::extract(&owner.owner, &context.project)?
-                            .is_some_and(|entity| {
-                                entity["origin"]["owner_id"] == context.target.owner
-                                    || entity["relations"].as_object().is_some_and(|relations| {
-                                        relations.values().any(|targets| {
-                                            targets.as_array().is_some_and(|ids| {
-                                                ids.iter().any(|id| id == &context.target.owner)
-                                            })
+                    let owner = WorkOwnerFacts::read(self.store.as_ref(), &request.owner_id)?;
+                    let belongs_to_target = extract_entity(&owner.owner, &context.project)?
+                        .is_some_and(|entity| {
+                            entity["origin"]["owner_id"] == context.target.owner
+                                || entity["relations"].as_object().is_some_and(|relations| {
+                                    relations.values().any(|targets| {
+                                        targets.as_array().is_some_and(|ids| {
+                                            ids.iter().any(|id| id == &context.target.owner)
                                         })
                                     })
-                            });
+                                })
+                        });
                     require(
                         owner.owner.resource.kind == "governance" && belongs_to_target,
                         "交付上级必须是工作项的实际归属",
@@ -811,7 +407,7 @@ impl Engine {
                     let receipt = &saved.data["completion"];
                     self.require_completed_delivery_retry(request, resources, receipt, plan)?;
                     require(
-                        self.git.workspace_revision(&context)? == publication.source_revision
+                        self.git().workspace_revision(&context)? == publication.source_revision
                             && plan
                                 .head
                                 .as_ref()
@@ -819,7 +415,7 @@ impl Engine {
                                 .value
                                 .as_ref()
                                 .is_some_and(|v| v["revision"] == receipt["revision"])
-                            && self.git.delivery_sync_ready(
+                            && self.git().delivery_sync_ready(
                                 &context,
                                 &publication.target_revision,
                                 &text(receipt, "revision")?,
@@ -850,7 +446,8 @@ impl Engine {
             }
             _ => return Err(err("unsupported", "未知精简交付动作")),
         };
-        Ok(PlatformAction::Delivery(Box::new(action)))
+        EngineeringPlatformAction::Delivery(Box::new(action))
+            .into_platform_action(&request.definition.qualified_name)
     }
     pub(crate) fn delivery_admission_change(
         &self,
@@ -870,7 +467,7 @@ impl Engine {
             _ => return Ok(None),
         };
         let mut row = if state.value.is_some() {
-            restored(self, state)?
+            restored(self.0, state)?
         } else {
             let mut row = record(
                 "workflow_delivery",
@@ -954,7 +551,7 @@ impl Engine {
         if rows[0].value.is_none() || rows[1..].iter().any(|row| row.value.is_some()) {
             return Ok(None);
         }
-        let stage = restored(self, &rows[0])?;
+        let stage = restored(self.0, &rows[0])?;
         let phase: PublishAction = serde_json::from_value(stage.data["action"].clone())
             .map_err(|error| err("storage", error.to_string()))?;
         let matching_ref = match phase {
@@ -981,7 +578,7 @@ impl Engine {
         let Some((observed, Err(_))) = self.platform_observed(&stage, "result")? else {
             return Ok(None);
         };
-        if let Some(actual) = self.git.observe_delivery_target(context)?
+        if let Some(actual) = self.git().observe_delivery_target(context)?
             && actual != *target
         {
             return Err(err(
@@ -1027,8 +624,7 @@ impl Engine {
                 {
                     return Err(not_applied());
                 }
-                let id =
-                    crate::material_commands::stable_object_id(self.store.as_ref(), op, "base")?;
+                let id = stable_object_id(self.store.as_ref(), op, "base")?;
                 let operation = operation(
                     &id,
                     context,
@@ -1071,14 +667,13 @@ impl Engine {
                 };
                 let revision = text(&value, "revision")?;
                 if &revision != expected {
-                    if !self.git.delivery_sync_ready(context, expected, &revision)? {
+                    if !self
+                        .git()
+                        .delivery_sync_ready(context, expected, &revision)?
+                    {
                         return Ok(None);
                     }
-                    let id = crate::material_commands::stable_object_id(
-                        self.store.as_ref(),
-                        op,
-                        "baseline-sync",
-                    )?;
+                    let id = stable_object_id(self.store.as_ref(), op, "baseline-sync")?;
                     let sync_action = |operation| PublishAction::DeliverySync {
                         context: context.clone(),
                         expected: expected.clone(),
@@ -1090,7 +685,7 @@ impl Engine {
                         Ok(Some(value)) if value["synchronized"] == true => value,
                         _ if inspect => return Ok(None),
                         _ => {
-                            let recovery = crate::material_commands::stable_object_id(
+                            let recovery = stable_object_id(
                                 self.store.as_ref(),
                                 op,
                                 "baseline-sync-recovery",
@@ -1143,7 +738,7 @@ impl Engine {
                 {
                     return Ok(None);
                 }
-                self.git.fetch_delivery_target(context, target)?;
+                self.git().fetch_delivery_target(context, target)?;
                 let candidate_op = operation(
                     op,
                     context,
@@ -1168,13 +763,13 @@ impl Engine {
                     return Err(err("adapter_contract", "候选回执类型不符"));
                 };
                 require(
-                    self.git.commit_parents(context, &revision)? == vec![target.clone()],
+                    self.git().commit_parents(context, &revision)? == vec![target.clone()],
                     "交付候选必须为确切目标的直接子提交",
                 )?;
                 let previous = state
                     .value
                     .as_ref()
-                    .map(|_| restored(self, state))
+                    .map(|_| restored(self.0, state))
                     .transpose()?;
                 let previous = previous.as_ref().map(|r| &r.data["publication"]);
                 let branch = self.delivery_candidate_branch(
@@ -1184,11 +779,7 @@ impl Engine {
                     delivery,
                     inspect,
                 )?;
-                let id = crate::material_commands::stable_object_id(
-                    self.store.as_ref(),
-                    op,
-                    "candidate-ref",
-                )?;
+                let id = stable_object_id(self.store.as_ref(), op, "candidate-ref")?;
                 let publish = operation(
                     &id,
                     context,
@@ -1238,7 +829,7 @@ impl Engine {
                             ),
                     "PR 回执不属于当前冻结交付",
                 )?;
-                let tree = self.git.commit_tree(context, &revision)?;
+                let tree = self.git().commit_tree(context, &revision)?;
                 Ok(Some(json!(DeliveryPublication {
                     source_revision: source.clone(),
                     source_branch: context.source.branch.clone(),
@@ -1266,7 +857,7 @@ impl Engine {
                     return self.drive_delivery_projection(effect, action, inspect);
                 }
                 if !inspect {
-                    self.git
+                    self.git()
                         .check_delivery_conflict(context, source, target)
                         .map_err(Error::technical_not_applied)?;
                 }
@@ -1276,7 +867,7 @@ impl Engine {
                 let previous = state
                     .value
                     .as_ref()
-                    .map(|_| restored(self, state))
+                    .map(|_| restored(self.0, state))
                     .transpose()?;
                 let previous = previous.as_ref().map(|row| &row.data["publication"]);
                 let request = ChangeRequestParams {
@@ -1324,12 +915,12 @@ impl Engine {
                     candidate.source_revision == *source && candidate.target_revision == *target,
                     "PR 候选源或目标版本已变化",
                 )?;
-                self.git
+                self.git()
                     .fetch_delivery_commit(context, &candidate.revision)?;
                 require(
-                    self.git.commit_parents(context, &candidate.revision)?
+                    self.git().commit_parents(context, &candidate.revision)?
                         == vec![target.clone(), source.clone()]
-                        && self.git.commit_tree(context, &candidate.revision)? == candidate.tree,
+                        && self.git().commit_tree(context, &candidate.revision)? == candidate.tree,
                     "PR 候选父提交或 tree 不符",
                 )?;
                 Ok(Some(json!(DeliveryPublication {
@@ -1352,7 +943,7 @@ impl Engine {
                 ..
             } => {
                 require(
-                    self.git.workspace_revision(context)? == publication.source_revision,
+                    self.git().workspace_revision(context)? == publication.source_revision,
                     "源工作版本已变化，旧交付失效",
                 )?;
                 let request = delivery_merge_request(context, publication)?;
@@ -1365,8 +956,7 @@ impl Engine {
                     return Ok(None);
                 }
                 let adapter = self
-                    .pull_requests
-                    .as_ref()
+                    .pull_requests()
                     .ok_or_else(|| err("unsupported", "缺少 PR 适配器"))?;
                 if !adapter.delivery_merge_ready(&request)? {
                     return Ok(None);
@@ -1406,12 +996,12 @@ impl Engine {
                     .merge_commit
                     .as_ref()
                     .ok_or_else(|| err("adapter_contract", "远端缺少合入 SHA"))?;
-                let id =
-                    crate::material_commands::stable_object_id(self.store.as_ref(), op, "sync")?;
-                if !self
-                    .git
-                    .delivery_sync_ready(context, &publication.target_revision, revision)?
-                {
+                let id = stable_object_id(self.store.as_ref(), op, "sync")?;
+                if !self.git().delivery_sync_ready(
+                    context,
+                    &publication.target_revision,
+                    revision,
+                )? {
                     return Ok(None);
                 }
                 let original = stage(
@@ -1429,11 +1019,7 @@ impl Engine {
                     _ => {
                         // This is a fresh, once-only checkout/sync authorization
                         // after positive local inspection, never another merge.
-                        let recovery = crate::material_commands::stable_object_id(
-                            self.store.as_ref(),
-                            op,
-                            "sync-recovery",
-                        )?;
+                        let recovery = stable_object_id(self.store.as_ref(), op, "sync-recovery")?;
                         match stage(
                             "sync-recovery",
                             PublishAction::DeliverySync {

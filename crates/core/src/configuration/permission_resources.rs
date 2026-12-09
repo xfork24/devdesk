@@ -3,7 +3,7 @@ use crate::governance::record;
 use crate::*;
 
 pub fn insert_permission_profiles(
-    s: &mut EngineeringState,
+    s: &mut ProjectState,
     values: &[Value],
     source: &str,
 ) -> Result<Value> {
@@ -134,7 +134,7 @@ pub fn insert_permission_profiles(
     Ok(json!({"added":added,"unchanged":unchanged}))
 }
 
-pub fn permission_profile_export(s: &EngineeringState, id: &str) -> Result<Value> {
+pub fn permission_profile_export(s: &ProjectState, id: &str) -> Result<Value> {
     let mut result = Vec::new();
     let mut next = Some(id.to_owned());
     while let Some(id) = next {
@@ -157,7 +157,7 @@ impl Engine {
         &self,
         method: &str,
         c: &Command,
-        s: &mut EngineeringState,
+        s: &mut ProjectState,
     ) -> Result<Option<Value>> {
         let p = &c.payload;
         let result = match method {
@@ -236,7 +236,7 @@ impl Engine {
 }
 
 /// Apply prevalidated target contracts in the caller's transaction.
-pub fn apply_permission_bindings(s: &mut EngineeringState, changes: &[Value]) -> Result<Value> {
+pub fn apply_permission_bindings(s: &mut ProjectState, changes: &[Value]) -> Result<Value> {
     let mut seen = std::collections::BTreeSet::new();
     let mut result = Vec::new();
     for change in changes {

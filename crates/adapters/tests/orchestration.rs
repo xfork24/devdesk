@@ -1407,7 +1407,7 @@ impl ports::Harness for NativeManager {
                 call: format!("call-{}", r.turn.id),
                 tool: format!("devdesk_{method}"),
                 arguments: args,
-                worktree: String::new(),
+                workspace_dir: String::new(),
             }
         };
         self.pending.lock().unwrap().insert(
@@ -1464,7 +1464,7 @@ impl ports::Harness for NativeManager {
                     external_turn: format!("native-turn-{turn}"),
                     call: format!("sibling-{turn}"),
                     tool: "devdesk_workflow_segment_dispatch".into(),
-                    worktree: String::new(),
+                    workspace_dir: String::new(),
                     arguments: child_delegation_arguments(&receipt["pending_dispatch"][0]),
                 }],
             );
@@ -1519,7 +1519,7 @@ impl ports::Harness for NativeManager {
             self.pending.lock().unwrap().insert(s.id.clone(),vec![ports::ConversationObservation::ToolCall {
                 turn:turn.clone(),request,thread:s.external_session.clone().unwrap(),
                 external_turn:format!("native-turn-{turn}"),call,
-                tool:"devdesk_workflow_controller_wait".into(),worktree:String::new(),
+                tool:"devdesk_workflow_controller_wait".into(),workspace_dir:String::new(),
                 arguments:json!({"instance_id":instance["id"],"plan_revision_id":instance["plan"],"delivery_id":delivery["delivery_id"],"summary":summary,"waiting_for":[waiting_for]})
             }]);
             return Ok(());
@@ -2328,38 +2328,46 @@ fn a_controller_does_not_inherit_a_live_owners_code_view() {
                 mainline: "main".into(),
             });
             let operation = id();
-            let worktree = RepositoryWorktree {
+            let worktree = devdesk_engineering::RepositoryWorktree {
                 id: id(),
                 project_id: project.clone(),
                 owner_id: project.clone(),
-                kind: WorkspaceSlotKind::Mainline,
+                kind: devdesk_engineering::WorkspaceSlotKind::Mainline,
                 branch: "main".into(),
                 path,
                 base: base.clone(),
                 operation_id: operation.clone(),
             };
-            state.repository_operations.push(RepositoryOperation {
-                id: operation,
-                project_id: project.clone(),
-                action: RepositoryAction::CreateWorktree {
-                    owner: project.clone(),
-                    worktree_kind: WorkspaceSlotKind::Mainline,
-                    base: base.clone(),
-                    branch: None,
+            devdesk_engineering::push_extension_row(
+                state,
+                "repository_operations",
+                &devdesk_engineering::RepositoryOperation {
+                    id: operation,
+                    project_id: project.clone(),
+                    action: devdesk_engineering::RepositoryAction::CreateWorktree {
+                        owner: project.clone(),
+                        worktree_kind: devdesk_engineering::WorkspaceSlotKind::Mainline,
+                        base: base.clone(),
+                        branch: None,
+                    },
+                    status: devdesk_engineering::RepositoryOperationStatus::Completed,
+                    receipt: Some(devdesk_engineering::RepositoryReceipt::WorkspaceSlot {
+                        worktree: worktree.clone(),
+                    }),
+                    reason: "Explicit Git-context fixture".into(),
+                    revision: 1,
                 },
-                status: RepositoryOperationStatus::Completed,
-                receipt: Some(RepositoryReceipt::WorkspaceSlot {
-                    worktree: worktree.clone(),
-                }),
-                reason: "Explicit Git-context fixture".into(),
-                revision: 1,
-            });
-            state.repository_worktrees.push(worktree);
-            state.heads.push(GitHead {
-                id: format!("main:{project}"),
-                project_id: project.clone(),
-                revision: base,
-            });
+            )?;
+            devdesk_engineering::push_extension_row(state, "repository_worktrees", &worktree)?;
+            devdesk_engineering::push_extension_row(
+                state,
+                "heads",
+                &devdesk_engineering::GitHead {
+                    id: format!("main:{project}"),
+                    project_id: project.clone(),
+                    revision: base,
+                },
+            )?;
             Ok(Value::Null)
         })
         .unwrap();
@@ -2447,7 +2455,7 @@ fn a_native_manager_controls_without_a_running_step_and_persists_its_real_call_c
 #[test]
 fn committed_native_action_recovers_its_receipt_after_host_interruption_and_takeover() {
     struct InterruptedAction {
-        inner: Arc<dyn EngineeringStore>,
+        inner: Arc<dyn ProjectStore>,
         armed: std::sync::atomic::AtomicBool,
     }
     delegate_aux_store_ports!(InterruptedAction);
@@ -2455,7 +2463,7 @@ fn committed_native_action_recovers_its_receipt_after_host_interruption_and_take
         fn root(&self) -> String {
             self.inner.root()
         }
-        fn snapshot(&self) -> Result<EngineeringState> {
+        fn snapshot(&self) -> Result<ProjectState> {
             self.inner.snapshot()
         }
         fn replay(&self, id: &str, fp: &str) -> Result<Option<Value>> {
@@ -3474,7 +3482,7 @@ fn delegated_progress_racing_with_rule_facts_is_retryable_and_completes_once() {
     // Commit real automatic progress precisely between the instance snapshot
     // and its rule-fact read. No Human command or external effect runs here.
     struct ProgressRace {
-        inner: Arc<dyn EngineeringStore>,
+        inner: Arc<dyn ProjectStore>,
         writer: Engine,
         key: ResourceKey,
         reads: AtomicUsize,
@@ -3486,7 +3494,7 @@ fn delegated_progress_racing_with_rule_facts_is_retryable_and_completes_once() {
         fn project_id(&self) -> Option<String> {
             self.inner.project_id()
         }
-        fn snapshot(&self) -> Result<EngineeringState> {
+        fn snapshot(&self) -> Result<ProjectState> {
             panic!("a scheduling stage must use bounded resource reads")
         }
         fn read_resources(&self, keys: &[ResourceKey]) -> Result<Vec<ResourceSnapshot>> {
@@ -4550,7 +4558,7 @@ fn signing_an_unchanged_waiting_gate_wakes_the_idle_manager() {
             .iter()
             .all(|t| t.status == TurnStatus::Completed)
     );
-    let envelope = |state: &EngineeringState| -> Value {
+    let envelope = |state: &ProjectState| -> Value {
         serde_json::from_str(
             state
                 .governance
@@ -5346,7 +5354,7 @@ fn handback_to_rust_recovers_from_concurrent_manager_progress() {
     use std::sync::atomic::{AtomicUsize, Ordering};
 
     struct ManagerProgress {
-        inner: Arc<dyn EngineeringStore>,
+        inner: Arc<dyn ProjectStore>,
         manager: String,
         attempts: AtomicUsize,
     }
@@ -5355,7 +5363,7 @@ fn handback_to_rust_recovers_from_concurrent_manager_progress() {
         fn root(&self) -> String {
             self.inner.root()
         }
-        fn snapshot(&self) -> Result<EngineeringState> {
+        fn snapshot(&self) -> Result<ProjectState> {
             self.inner.snapshot()
         }
         delegated_resource_commit_store!();
@@ -7058,7 +7066,7 @@ fn wait_registration_rechecks_concurrent_events_without_replaying_business_actio
     use devdesk_core::concurrency::*;
     use std::sync::atomic::{AtomicUsize, Ordering};
     struct WaitRace {
-        inner: Arc<dyn EngineeringStore>,
+        inner: Arc<dyn ProjectStore>,
         root: String,
         budget: usize,
         attempts: AtomicUsize,
@@ -7069,7 +7077,7 @@ fn wait_registration_rechecks_concurrent_events_without_replaying_business_actio
         fn root(&self) -> String {
             self.inner.root()
         }
-        fn snapshot(&self) -> Result<EngineeringState> {
+        fn snapshot(&self) -> Result<ProjectState> {
             self.inner.snapshot()
         }
         fn replay(&self, id: &str, fp: &str) -> Result<Option<Value>> {

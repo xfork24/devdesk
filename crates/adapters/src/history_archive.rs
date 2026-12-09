@@ -766,7 +766,7 @@ mod tests {
     #[test]
     fn archive_waits_for_terminal_authority_and_restores_exact_bodies_after_reopen() {
         let dir = tempfile::tempdir().unwrap();
-        let db = dir.path().join("engineering.sqlite3");
+        let db = dir.path().join("project.sqlite3");
         let mut conn = Connection::open(&db).unwrap();
         conn.execute_batch(
             r#"

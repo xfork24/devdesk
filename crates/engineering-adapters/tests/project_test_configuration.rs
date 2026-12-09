@@ -1,5 +1,6 @@
-use devdesk_core::{id, ports::Git};
+use devdesk_core::id;
 use devdesk_domain::*;
+use devdesk_engineering::{ports::Git, *};
 use devdesk_engineering_adapters::CliGit;
 use serde_json::json;
 use std::{fs, path::Path, process::Command};
@@ -236,7 +237,7 @@ fn software_domain_worker_matches_legacy_test_discovery() {
     use devdesk_adapters::domain_packages::DomainPackages;
 
     let temporary = tempfile::tempdir().unwrap();
-    devdesk_adapters::seed_factory_configuration(&mut EngineeringState::default());
+    devdesk_adapters::seed_factory_configuration(&mut ProjectState::default());
     let packages = DomainPackages::open(temporary.path(), temporary.path()).unwrap();
     let installed = packages.install(SOFTWARE_DOMAIN_FIXTURE).unwrap();
     let digest = installed["digest"].as_str().unwrap();
@@ -287,7 +288,7 @@ fn software_domain_worker_matches_legacy_test_discovery() {
 fn software_domain_branch_is_frozen_before_git_writes_and_inspected_without_resend() {
     use devdesk_adapters::{FileArtifacts, SqliteStore, domain_packages::DomainPackages};
     use devdesk_core::{
-        Command as EngineCommand, Engine, EngineeringStore, concurrency::ResourceKey,
+        Command as EngineCommand, Engine, ProjectStore, concurrency::ResourceKey,
         ports::DomainReader,
     };
     use serde_json::Value;
@@ -298,7 +299,7 @@ fn software_domain_branch_is_frozen_before_git_writes_and_inspected_without_rese
 
     struct PackageReader {
         packages: DomainPackages,
-        store: Arc<dyn EngineeringStore>,
+        store: Arc<dyn ProjectStore>,
     }
     impl DomainReader for PackageReader {
         fn read(&self, project: &str, handler: &str, input: Value) -> Result<Value> {
@@ -406,7 +407,7 @@ fn software_domain_branch_is_frozen_before_git_writes_and_inspected_without_rese
         reads: AtomicUsize::new(0),
     });
     let mut adapters = devdesk_engineering_adapters::execution_adapters(root.path()).unwrap();
-    adapters.git = git_effects.clone();
+    devdesk_engineering::set_adapter_git(&mut adapters, git_effects.clone());
     let mut engine = Engine::new(
         store.clone(),
         Arc::new(FileArtifacts::new(store.root().into())),
@@ -435,7 +436,7 @@ fn software_domain_branch_is_frozen_before_git_writes_and_inspected_without_rese
         packages,
         store: engine.store.clone(),
     }));
-    let discovery = engine.discover_project_tests().unwrap();
+    let discovery = devdesk_engineering::discover_project_tests(&engine).unwrap();
     assert_eq!(discovery.revision.as_deref(), Some(revision.as_str()));
     assert_eq!(
         discovery
@@ -477,20 +478,24 @@ fn software_domain_branch_is_frozen_before_git_writes_and_inspected_without_rese
                 (&feature, WorkspaceSlotKind::Primary),
                 (&task, WorkspaceSlotKind::Child),
             ] {
-                state.repository_operations.push(RepositoryOperation {
-                    id: id(),
-                    project_id: project.clone(),
-                    action: RepositoryAction::CreateWorktree {
-                        owner: owner.clone(),
-                        worktree_kind: kind,
-                        base: revision.clone(),
-                        branch: None,
+                push_extension_row(
+                    state,
+                    "repository_operations",
+                    &RepositoryOperation {
+                        id: id(),
+                        project_id: project.clone(),
+                        action: RepositoryAction::CreateWorktree {
+                            owner: owner.clone(),
+                            worktree_kind: kind,
+                            base: revision.clone(),
+                            branch: None,
+                        },
+                        status: RepositoryOperationStatus::Prepared,
+                        receipt: None,
+                        reason: String::new(),
+                        revision: 1,
                     },
-                    status: RepositoryOperationStatus::Prepared,
-                    receipt: None,
-                    reason: String::new(),
-                    revision: 1,
-                });
+                )?;
             }
             Ok(Value::Null)
         })
@@ -498,10 +503,8 @@ fn software_domain_branch_is_frozen_before_git_writes_and_inspected_without_rese
     for _ in 0..6 {
         engine.tick_repositories().unwrap();
     }
-    let pending = store
-        .snapshot()
+    let pending = state_operations(&store.snapshot().unwrap())
         .unwrap()
-        .repository_operations
         .into_iter()
         .find(|op| op.status == RepositoryOperationStatus::NeedsReconciliation)
         .expect("the applied Git effect lost its reply");
@@ -535,10 +538,12 @@ fn software_domain_branch_is_frozen_before_git_writes_and_inspected_without_rese
         .unwrap();
     assert_eq!(activity["active"], false, "{activity}");
     let stored = store.snapshot().unwrap();
-    assert_eq!(stored.repository_operations.len(), 2);
-    assert_eq!(stored.repository_worktrees.len(), 2);
+    let stored_ops = state_operations(&stored).unwrap();
+    let stored_worktrees = state_worktrees(&stored).unwrap();
+    assert_eq!(stored_ops.len(), 2);
+    assert_eq!(stored_worktrees.len(), 2);
     let git_adapter = CliGit::new(root.path()).unwrap();
-    for operation in &stored.repository_operations {
+    for operation in &stored_ops {
         assert_eq!(
             operation.status,
             RepositoryOperationStatus::Completed,

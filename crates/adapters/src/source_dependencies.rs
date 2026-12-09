@@ -413,7 +413,7 @@ mod tests {
     #[test]
     fn backfill_reads_external_bodies_and_rejects_corrupt_bytes() {
         let dir = tempfile::tempdir().unwrap();
-        let conn = Connection::open(dir.path().join("engineering.sqlite3")).unwrap();
+        let conn = Connection::open(dir.path().join("project.sqlite3")).unwrap();
         conn.execute_batch(include_str!("../../../sql/project/schema.sql"))
             .unwrap();
         conn.execute_batch("PRAGMA foreign_keys=ON").unwrap();

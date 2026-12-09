@@ -6855,7 +6855,7 @@
           "minimum": 1,
           "maximum": 100
         },
-        "github_only": {
+        "connected_only": {
           "type": "boolean"
         },
         "work_filter": {
@@ -7481,25 +7481,6 @@
         "properties": {
           "params": {
             "$ref": "#/$defs/GitHubAuthConfiguration"
-          }
-        }
-      }
-    },
-    {
-      "if": {
-        "properties": {
-          "method": {
-            "const": "project.open_github"
-          }
-        }
-      },
-      "then": {
-        "required": [
-          "params"
-        ],
-        "properties": {
-          "params": {
-            "$ref": "#/$defs/GitHubProjectOpen"
           }
         }
       }

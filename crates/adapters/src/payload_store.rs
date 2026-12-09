@@ -186,7 +186,7 @@ fn put(root: &Path, bytes: &[u8], artifact: Option<&Artifact>) -> Result<Body> {
     }
     if root.join("payloads/packs").is_dir() || root.join("features").is_dir() {
         let conn = Connection::open_with_flags(
-            root.join("engineering.sqlite3"),
+            root.join("project.sqlite3"),
             rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
         )
         .map_err(storage)?;
@@ -380,7 +380,7 @@ pub(super) fn archived_artifact(
     path: &str,
     sha256: &str,
 ) -> Result<Option<Vec<u8>>> {
-    let db = root.join("engineering.sqlite3");
+    let db = root.join("project.sqlite3");
     reject_symlink(&db)?;
     if !db.is_file() || (!root.join("payloads/packs").is_dir() && !root.join("features").is_dir()) {
         return Ok(None);
@@ -1242,7 +1242,7 @@ mod tests {
         let directory = tempfile::tempdir().unwrap();
         let root = directory.path().canonicalize().unwrap();
         drop(SqliteStore::open(&root).unwrap());
-        let conn = Connection::open(root.join("engineering.sqlite3")).unwrap();
+        let conn = Connection::open(root.join("project.sqlite3")).unwrap();
         let small = json!({"result": "a".repeat(1024)});
         let large = json!({"result": "b".repeat(INLINE_NATIVE_OBSERVATION_BYTES)});
         let mut live_hashes = Vec::new();
@@ -1284,7 +1284,7 @@ mod tests {
         let directory = tempfile::tempdir().unwrap();
         let root = directory.path().canonicalize().unwrap();
         drop(SqliteStore::open(&root).unwrap());
-        let conn = Connection::open(root.join("engineering.sqlite3")).unwrap();
+        let conn = Connection::open(root.join("project.sqlite3")).unwrap();
         let small = json!({"session":{"binding":"s".repeat(800)},"authority":"a".repeat(550),
             "value":{"tool":"t".repeat(1000)}});
         let mut inline = small.clone();
@@ -1328,7 +1328,7 @@ mod tests {
                 .collect::<Vec<_>>()
         });
         assert!(stored.windows(2).all(|pair| pair[0] == pair[1]));
-        let conn = Connection::open(root.join("engineering.sqlite3")).unwrap();
+        let conn = Connection::open(root.join("project.sqlite3")).unwrap();
         assert_eq!(decode_result(&conn, &stored[0].to_string()).unwrap(), value);
         let mut untouched = value.clone();
         restore_governance(&conn, "workflow_decision", &mut untouched).unwrap();

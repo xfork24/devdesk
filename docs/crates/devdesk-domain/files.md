@@ -22,18 +22,16 @@
 | [src/execution_recipe.rs](../../../crates/domain/src/execution_recipe.rs) | [运行环境、会话、权限与接入](runtime-and-permissions.md)（Harness/Sandbox 配方编译） |
 | [src/governance.rs](../../../crates/domain/src/governance.rs) | [配置源、引用图与规范](configuration-and-sources.md)（版本化配置治理与冻结工作流契约） |
 | [src/integrations.rs](../../../crates/domain/src/integrations.rs) | [运行环境、会话、权限与接入](runtime-and-permissions.md) |
-| [src/lib.rs](../../../crates/domain/src/lib.rs) | [工作归属、产物与工程契约](work-and-materials.md)（`MaterialOwner`、`EngineeringState`、`Error`、`valid_dag`） |
+| [src/lib.rs](../../../crates/domain/src/lib.rs) | [工作归属、产物与工程契约](work-and-materials.md)（`MaterialOwner`、`ProjectState`、`Error`、`valid_dag`） |
 | [src/model_provider.rs](../../../crates/domain/src/model_provider.rs) | [运行环境、会话、权限与接入](runtime-and-permissions.md) |
 | [src/orchestration.rs](../../../crates/domain/src/orchestration.rs) | [工作流结构、规则与编排](workflows-and-checks.md)（`PlatformPermission`、`WorkflowController`） |
 | [src/permission.rs](../../../crates/domain/src/permission.rs) | [运行环境、会话、权限与接入](runtime-and-permissions.md) |
 | [src/permission_profile.rs](../../../crates/domain/src/permission_profile.rs) | [运行环境、会话、权限与接入](runtime-and-permissions.md) |
-| [src/repository.rs](../../../crates/domain/src/repository.rs) | [工作归属、产物与工程契约](work-and-materials.md)（仓库、工作副本与变更请求契约） |
 | [src/runtime.rs](../../../crates/domain/src/runtime.rs) | [运行环境、会话、权限与接入](runtime-and-permissions.md)（6 种 `HarnessProvider` 与 `HarnessTraits`） |
 | [src/source.rs](../../../crates/domain/src/source.rs) | [配置源、引用图与规范](configuration-and-sources.md) |
 | [src/spec_checks.rs](../../../crates/domain/src/spec_checks.rs) | [工作归属、产物与工程契约](work-and-materials.md) |
 | [src/standards.rs](../../../crates/domain/src/standards.rs) | [配置源、引用图与规范](configuration-and-sources.md)（`WorkReference`、`domain_entity_key`） |
 | [src/template_catalog.rs](../../../crates/domain/src/template_catalog.rs) | [配置源、引用图与规范](configuration-and-sources.md)（模板目录成员关系） |
-| [src/testing.rs](../../../crates/domain/src/testing.rs) | [工作归属、产物与工程契约](work-and-materials.md)（冻结测试命令与验证发现契约） |
 | [src/workflow.rs](../../../crates/domain/src/workflow.rs) | [工作流结构、规则与编排](workflows-and-checks.md) |
 | [src/workflow_change.rs](../../../crates/domain/src/workflow_change.rs) | [工作流结构、规则与编排](workflows-and-checks.md) |
 | [src/workflow_driver.rs](../../../crates/domain/src/workflow_driver.rs) | [工作流结构、规则与编排](workflows-and-checks.md)（驱动器数据策略） |

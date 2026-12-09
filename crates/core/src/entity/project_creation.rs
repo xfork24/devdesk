@@ -29,7 +29,7 @@ fn context_id(project: &str, command: &str) -> String {
     )
 }
 pub fn create(
-    store: &dyn EngineeringStore,
+    store: &dyn ProjectStore,
     command: &Command,
     context: &InvocationContext,
 ) -> Result<CommitReceipt> {
@@ -42,7 +42,7 @@ pub fn create(
 }
 
 pub fn create_with_concurrency(
-    store: &dyn EngineeringStore,
+    store: &dyn ProjectStore,
     command: &Command,
     context: &InvocationContext,
     concurrency: u32,

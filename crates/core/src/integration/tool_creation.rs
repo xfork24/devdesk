@@ -4,7 +4,7 @@ use crate::{concurrency::*, *};
 fn fingerprint(c: &Command, context: &InvocationContext) -> String {
     configuration_hash(&("tool-test-create/v1", c, context))
 }
-fn selectable(state: &EngineeringState, row: &ConfigurationRecord, scope: &Scope) -> Result<()> {
+fn selectable(state: &ProjectState, row: &ConfigurationRecord, scope: &Scope) -> Result<()> {
     require(
         row.scope.visible_from(scope)
             && !configuration_retired(state, row)

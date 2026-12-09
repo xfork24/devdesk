@@ -296,7 +296,7 @@ mod tests {
     fn seek_pages_keep_a_bounded_window_and_reject_a_stale_cursor() {
         let temp = tempfile::tempdir().unwrap();
         let store = SqliteStore::open(temp.path()).unwrap();
-        let conn = Connection::open(temp.path().join("engineering.sqlite3")).unwrap();
+        let conn = Connection::open(temp.path().join("project.sqlite3")).unwrap();
         for id in [2u64, 9, 10] {
             conn.execute(
                 "INSERT INTO events(id,target,kind,detail,time) VALUES(?1,'owner','test','',1)",

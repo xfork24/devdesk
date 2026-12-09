@@ -62,7 +62,7 @@ impl devdesk_core::ports::Harness for CallingHarness {
                 call: call.into(),
                 tool: tool.into(),
                 arguments: args,
-                worktree: "fixture".into(),
+                workspace_dir: "fixture".into(),
             });
         }
         Ok(())

@@ -2,9 +2,9 @@
 use crate::{concurrency::*, *};
 
 fn publish(
-    store: &dyn EngineeringStore,
+    store: &dyn ProjectStore,
     before: &ConfigurationCatalogSnapshot,
-    next: EngineeringState,
+    next: ProjectState,
     kind: &str,
 ) -> Result<()> {
     let candidate =
@@ -43,7 +43,7 @@ fn publish(
 impl Engine {
     pub fn sync_shared_configuration(
         &self,
-        global: &dyn EngineeringStore,
+        global: &dyn ProjectStore,
         package_namespace: Option<&str>,
     ) -> Result<()> {
         self.sync_shared_configuration_with_filter(global, package_namespace, |record| {
@@ -54,7 +54,7 @@ impl Engine {
     }
     pub fn sync_shared_configuration_with_filter(
         &self,
-        global: &dyn EngineeringStore,
+        global: &dyn ProjectStore,
         package_namespace: Option<&str>,
         allow_record: impl Fn(&ConfigurationRecord) -> bool,
     ) -> Result<()> {
@@ -70,7 +70,7 @@ impl Engine {
     }
     fn sync_shared_configuration_once(
         &self,
-        global: &dyn EngineeringStore,
+        global: &dyn ProjectStore,
         package_namespace: Option<&str>,
         allowed: impl Fn(&ConfigurationRecord) -> bool,
     ) -> Result<()> {
@@ -150,7 +150,7 @@ impl Engine {
 
     fn sync_factory_reset(
         &self,
-        global: &dyn EngineeringStore,
+        global: &dyn ProjectStore,
         allowed: impl Fn(&ConfigurationRecord) -> bool,
     ) -> Result<()> {
         // A foreground reset and the background publisher can see the same

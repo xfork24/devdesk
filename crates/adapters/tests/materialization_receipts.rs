@@ -93,7 +93,7 @@ fn materialization_reads_no_unrelated_engineering_history() {
     let root = tempfile::tempdir().unwrap();
     let engine = fixture(root.path());
     let record = harness(&engine);
-    let connection = Connection::open(root.path().join("engineering.sqlite3")).unwrap();
+    let connection = Connection::open(root.path().join("project.sqlite3")).unwrap();
     connection.execute("INSERT INTO governance_records(id,type,definition_id,scope,name,version,content_hash,refs,data,immutable,revision,created_at) VALUES('unrestorable-history','workflow_instance','owner','\"global\"','history',1,'fixture','{}',?1,0,1,1)",params![json!({"root_instance_id":"unrestorable-root","plan":{"$source":"missing-frozen-input"},"large":"x".repeat(1_000_000)}).to_string()]).unwrap();
     // Prime only the immutable configuration view. The corrupt history must not
     // be restored by either preparation or publication.

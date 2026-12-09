@@ -236,7 +236,7 @@ fn invocation(_root: &std::path::Path, port: u16) -> ToolInvocation {
         permissions,
         image_id: std::env::var("DEVDESK_TOOL_TEST_IMAGE")
             .expect("set DEVDESK_TOOL_TEST_IMAGE to a pinned Codex Docker image ID"),
-        worktree: String::new(),
+        workspace_dir: String::new(),
         input_hash: configuration_hash(&arguments),
     }
 }
@@ -819,7 +819,7 @@ fn registered_invocation(root: &std::path::Path) -> (Engine, ToolInvocation) {
         arguments: arguments.clone(),
         permissions,
         image_id: format!("sha256:{}", "a".repeat(64)),
-        worktree: String::new(),
+        workspace_dir: String::new(),
         input_hash: configuration_hash(&arguments),
     };
     (e, i)
@@ -1170,7 +1170,7 @@ fn native_tool_controls_require_original_versions_and_replay_the_exact_result() 
 fn drivable_tool_pages_seek_an_index_and_skip_unrestorable_settled_history() {
     let root = tempfile::tempdir().unwrap();
     let (engine, invocation, _) = observed(root.path());
-    let conn = rusqlite::Connection::open(root.path().join("engineering.sqlite3")).unwrap();
+    let conn = rusqlite::Connection::open(root.path().join("project.sqlite3")).unwrap();
     conn.execute("INSERT INTO governance_records(id,type,definition_id,scope,name,version,content_hash,refs,data,immutable,revision,created_at) VALUES('settled-unreadable','tool_call','fixture','\"global\"','History',1,'fixture','{}',?1,0,1,1)",[json!({"status":"succeeded","reply_sent":true,"invocation":{"$source":"missing-historical-source"},"large":"x".repeat(1_000_000)}).to_string()]).unwrap();
     let mut query=conn.prepare("EXPLAIN QUERY PLAN SELECT id FROM governance_records INDEXED BY idx_tool_call_drivable WHERE type='tool_call' AND id>?1 AND (json_extract(data,'$.status') IN ('prepared','dispatched','needs_reconciliation') OR (json_extract(data,'$.status') IN ('succeeded','failed','cancelled') AND coalesce(json_extract(data,'$.reply_sent'),0)=0 AND json_extract(data,'$.invocation.session_id') IS NOT NULL)) ORDER BY id LIMIT 17").unwrap();
     let plan = query
@@ -1274,7 +1274,7 @@ fn uncertain_native_replies_are_journaled_and_never_automatically_resent() {
                 && r.name == "reply"
                 && r.data["value"]["error"]["code"] == "needs_reconciliation")
     );
-    let conn = rusqlite::Connection::open(root.path().join("engineering.sqlite3")).unwrap();
+    let conn = rusqlite::Connection::open(root.path().join("project.sqlite3")).unwrap();
     invocation.id = id();
     seed_provider_call(&engine, &invocation);
     let before_revocation = ToolCall::read(engine.store.as_ref(), &invocation.id).unwrap();
@@ -1345,7 +1345,7 @@ fn workflow_tool_dispatch_respects_ancestor_pause_and_original_execution_fences(
     invocation.project_id = Some(project.clone());
     invocation.operation_id = Some("child-execution".into());
     seed_provider_call(&engine, &invocation);
-    let conn = rusqlite::Connection::open(root.path().join("engineering.sqlite3")).unwrap();
+    let conn = rusqlite::Connection::open(root.path().join("project.sqlite3")).unwrap();
     for (id, execution, paused, parent) in [
         ("child", "child-execution", false, Some("parent-execution")),
         ("root", "parent-execution", true, None),
@@ -1560,7 +1560,7 @@ fn workflow_tool_creation_preserves_actual_driver_actor_and_one_hundred_replays(
             .count(),
         1
     );
-    let conn = rusqlite::Connection::open(root.path().join("engineering.sqlite3")).unwrap();
+    let conn = rusqlite::Connection::open(root.path().join("project.sqlite3")).unwrap();
     conn.execute("INSERT INTO governance_records(id,type,definition_id,scope,name,version,content_hash,refs,data,immutable,revision,created_at) VALUES('unrestorable-history','workflow_instance','fixture',?1,'History',1,'fixture','{}',?2,0,1,1)",rusqlite::params![serde_json::to_string(&Scope::project(invocation.project_id.as_ref().unwrap())).unwrap(),json!({"root_instance_id":"unrelated-history","plan":{"$source":"absent-history"}}).to_string()]).unwrap();
     let trace = devdesk_adapters::performance::Trace::start();
     assert_eq!(
@@ -1715,7 +1715,7 @@ fn manual_tool_creation_replays_original_packed_result_and_does_not_wait_for_old
     for result in &results {
         assert_eq!(result.as_ref().unwrap(), first);
     }
-    let conn = rusqlite::Connection::open(root.path().join("engineering.sqlite3")).unwrap();
+    let conn = rusqlite::Connection::open(root.path().join("project.sqlite3")).unwrap();
     let packed: String = conn
         .query_row(
             "SELECT result FROM operations WHERE id=?1",
@@ -1877,7 +1877,7 @@ fn one_hundred_independent_manual_calls_share_read_only_configuration_guards() {
     }
     assert!(failed.is_empty(), "{failed:?}");
     assert_eq!(engine.store.catalog_revision().unwrap(), clock);
-    let conn = rusqlite::Connection::open(root.path().join("engineering.sqlite3")).unwrap();
+    let conn = rusqlite::Connection::open(root.path().join("project.sqlite3")).unwrap();
     assert_eq!(
         conn.query_row(
             "SELECT count(*) FROM governance_records WHERE type='tool_call'",
@@ -2291,7 +2291,7 @@ fn workflow_intent_callbacks_replay_once_without_old_writer_or_history_and_keep_
         })
     });
     waiting.recv().unwrap();
-    let conn = rusqlite::Connection::open(root.path().join("engineering.sqlite3")).unwrap();
+    let conn = rusqlite::Connection::open(root.path().join("project.sqlite3")).unwrap();
     conn.execute("INSERT INTO governance_records(id,type,definition_id,scope,name,version,content_hash,refs,data,immutable,revision,created_at) VALUES('bad-intent-history','workflow_instance','fixture',?1,'History',1,'fixture','{}',?2,0,1,1)",rusqlite::params![serde_json::to_string(&original.scope).unwrap(),json!({"root_instance_id":"unrelated-history","plan":{"$source":"absent-history"}}).to_string()]).unwrap();
     let barrier = Arc::new(std::sync::Barrier::new(100));
     let threads = (0..100)
@@ -2492,7 +2492,7 @@ fn native_pending_intent_scan_allows_one_hundred_reads_without_old_writer_or_com
         })
     });
     waiting.recv().unwrap();
-    let conn = rusqlite::Connection::open(root.path().join("engineering.sqlite3")).unwrap();
+    let conn = rusqlite::Connection::open(root.path().join("project.sqlite3")).unwrap();
     conn.execute("INSERT INTO governance_records(id,type,definition_id,scope,name,version,content_hash,refs,data,immutable,revision,created_at) VALUES('bad-scan-history','workflow_instance','fixture',?1,'History',1,'fixture','{}',?2,0,1,1)",rusqlite::params![serde_json::to_string(&original.scope).unwrap(),json!({"root_instance_id":"unrelated-history","plan":{"$source":"absent-history"},"large":"x".repeat(1_000_000)}).to_string()]).unwrap();
     conn.execute("WITH RECURSIVE n(x) AS (SELECT 1 UNION ALL SELECT x+1 FROM n WHERE x<2000) INSERT INTO governance_records(id,type,definition_id,scope,name,version,content_hash,refs,data,immutable,revision,created_at) SELECT 'settled-intent-'||x,'workflow_intent','fixture',?1,'Settled',1,'fixture','{}',?2,0,1,1 FROM n",rusqlite::params![serde_json::to_string(&original.scope).unwrap(),json!({"status":"completed","plan":{"$source":"absent-history"}}).to_string()]).unwrap();
     let barrier = Arc::new(std::sync::Barrier::new(100));
@@ -2539,7 +2539,7 @@ fn pending_intent_pages_advance_past_invalidated_steps_and_recheck_pause_and_can
     assert!(engine.pending_workflow_intents().unwrap().is_empty());
     workflow_control(&engine, "workflow.resume", instance);
     assert!(engine.workflow_intent_drivable(&original).unwrap());
-    let conn = rusqlite::Connection::open(root.path().join("engineering.sqlite3")).unwrap();
+    let conn = rusqlite::Connection::open(root.path().join("project.sqlite3")).unwrap();
     conn.execute("WITH RECURSIVE n(x) AS (SELECT 1 UNION ALL SELECT x+1 FROM n WHERE x<32) INSERT INTO governance_records(id,type,definition_id,scope,name,version,content_hash,refs,data,immutable,revision,created_at) SELECT printf('000-obsolete-intent-%02d',x),type,definition_id,scope,name,version,content_hash,refs,json_set(data,'$.execution_authority.node_id','obsolete-node','$.command.command_id','obsolete-'||x),immutable,revision,created_at FROM governance_records,n WHERE id=?1",[&intent_id]).unwrap();
     let first = engine.pending_workflow_intents().unwrap();
     assert!(first.is_empty());
@@ -2608,7 +2608,7 @@ impl devdesk_core::ports::Harness for NativeToolCaller {
                 call: "native-call-1".into(),
                 tool: "ticket_lookup".into(),
                 arguments: self.arguments.lock().unwrap().clone(),
-                worktree: String::new(),
+                workspace_dir: String::new(),
             },
         ])
     }
@@ -2770,7 +2770,7 @@ fn pending_native_provider(root: &std::path::Path) -> PendingNativeProvider {
     let (ready, waiting) = std::sync::mpsc::channel();
     let (release, blocked) = std::sync::mpsc::channel();
     let blocked = std::sync::Mutex::new(blocked);
-    let path = root.join("engineering.sqlite3");
+    let path = root.join("project.sqlite3");
     let paused = std::sync::atomic::AtomicBool::new(false);
     let listener: Arc<dyn Fn() + Send + Sync> = Arc::new(move || {
         if paused.load(std::sync::atomic::Ordering::SeqCst) {

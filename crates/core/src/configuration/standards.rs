@@ -10,7 +10,7 @@ pub(crate) fn source_scope(scope: &Scope) -> Scope {
         .unwrap_or(Scope::global())
 }
 
-pub(crate) fn standard_archived(state: &EngineeringState, reference: &str) -> bool {
+pub(crate) fn standard_archived(state: &ProjectState, reference: &str) -> bool {
     state
         .governance
         .iter()
@@ -25,7 +25,7 @@ pub(crate) fn standard_archived(state: &EngineeringState, reference: &str) -> bo
 }
 
 pub(crate) fn capture_standard(
-    state: &mut EngineeringState,
+    state: &mut ProjectState,
     mut roots: Vec<Id>,
     scope: &Scope,
     name: &str,
@@ -78,7 +78,7 @@ pub(crate) fn capture_standard(
 }
 
 pub(crate) fn work_configuration<'a>(
-    state: &'a EngineeringState,
+    state: &'a ProjectState,
     owner: &str,
 ) -> Option<&'a ConfigurationRecord> {
     state
@@ -89,7 +89,7 @@ pub(crate) fn work_configuration<'a>(
 }
 
 pub(crate) fn select_work_configuration(
-    state: &mut EngineeringState,
+    state: &mut ProjectState,
     owner: &str,
     payload: &Value,
     inherited: Option<&ConfigurationRecord>,
@@ -102,7 +102,7 @@ pub(crate) fn select_work_configuration(
 /// Pure configuration selection for an explicitly observed work owner. Runtime
 /// existence, owner revisions and the no-workflow predicate are caller guards.
 pub(crate) fn select_work_configuration_for(
-    state: &mut EngineeringState,
+    state: &mut ProjectState,
     work: &WorkReference,
     scope: &Scope,
     payload: &Value,
@@ -203,9 +203,9 @@ pub(crate) fn select_work_configuration_for(
         .cloned()
         .unwrap_or(Value::Null);
     if !tests.is_null() {
-        serde_json::from_value::<VerificationConfiguration>(tests.clone())
-            .map_err(|e| err("invalid_params", e.to_string()))?
-            .validate()?;
+        for ext in crate::registered_engine_extensions() {
+            ext.validate_provided_input("verification_configuration", &tests)?;
+        }
     }
     let mut selection = json!({"test_configuration":tests,"orchestration":orchestration,"schema_version":1,"work":work,"standard_ref":standard,"workflow_ref":workflow,"base_workflow_ref":base_workflow,"standard_provenance":provenance,"role_agent_bindings":bindings,"harness_permission_ref":context,"sandbox_ref":sandbox,"sandbox_permission_ref":sandbox_profile,"source_configuration_ref":inherited.map(|r|json!(r.id)).or_else(||payload.get("source_configuration_ref").cloned())});
     if let Some(project) = scope
@@ -239,7 +239,7 @@ pub(crate) fn select_work_configuration_for(
 }
 
 /// Compile against the work's frozen execution selection, not the latest project default.
-pub(crate) fn selection_state(state: &EngineeringState, selection: &Value) -> EngineeringState {
+pub(crate) fn selection_state(state: &ProjectState, selection: &Value) -> ProjectState {
     let mut selected = state.clone();
     if let Ok(sources) =
         serde_json::from_value::<Vec<ConfigurationRecord>>(selection["workflow_sources"].clone())
@@ -265,10 +265,10 @@ pub(crate) fn selection_state(state: &EngineeringState, selection: &Value) -> En
 
 /// Resolve saved replacements in memory before compiling the work.
 pub(crate) fn work_selection_state(
-    state: &EngineeringState,
+    state: &ProjectState,
     selection: &Value,
     scope: &Scope,
-) -> Result<EngineeringState> {
+) -> Result<ProjectState> {
     let mut selected = selection_state(state, selection);
     let provenance = &selection["standard_provenance"];
     if let Some(base) = provenance["base_standard_ref"].as_str()
@@ -299,7 +299,7 @@ impl Engine {
         &self,
         method: &str,
         c: &Command,
-        state: &mut EngineeringState,
+        state: &mut ProjectState,
     ) -> Result<Option<Value>> {
         if method == "standard.archive" {
             let source = state
@@ -709,7 +709,7 @@ impl Engine {
 }
 
 pub(crate) fn current_work_configuration<'a>(
-    state: &'a EngineeringState,
+    state: &'a ProjectState,
     owner: &str,
     project: &str,
 ) -> Option<&'a ConfigurationRecord> {
@@ -717,7 +717,7 @@ pub(crate) fn current_work_configuration<'a>(
 }
 
 pub(crate) fn project_configuration<'a>(
-    state: &'a EngineeringState,
+    state: &'a ProjectState,
     project: &str,
 ) -> Option<&'a ConfigurationRecord> {
     state
@@ -728,7 +728,7 @@ pub(crate) fn project_configuration<'a>(
 }
 
 pub(crate) fn work_configuration_view(
-    state: &EngineeringState,
+    state: &ProjectState,
     owner: &str,
     project: Option<&str>,
     include_history: bool,
@@ -773,7 +773,7 @@ pub(crate) fn check_invocation_contract(
     Ok(())
 }
 
-pub(crate) fn is_work_root(state: &EngineeringState, row: &ConfigurationRecord) -> bool {
+pub(crate) fn is_work_root(state: &ProjectState, row: &ConfigurationRecord) -> bool {
     row.r#type == "workflow_instance"
         && (row.data["parent_execution_id"].is_null()
             || state.governance.iter().any(|invocation| {
@@ -784,7 +784,7 @@ pub(crate) fn is_work_root(state: &EngineeringState, row: &ConfigurationRecord) 
 }
 
 pub(crate) fn current_work_instance<'a>(
-    state: &'a EngineeringState,
+    state: &'a ProjectState,
     owner: &str,
 ) -> Option<&'a ConfigurationRecord> {
     state
@@ -794,7 +794,7 @@ pub(crate) fn current_work_instance<'a>(
         .find(|row| row.data["owner_id"] == owner && is_work_root(state, row))
 }
 
-fn is_work_plan(state: &EngineeringState, row: &ConfigurationRecord, owner: &str) -> bool {
+fn is_work_plan(state: &ProjectState, row: &ConfigurationRecord, owner: &str) -> bool {
     row.r#type == "workflow_plan_revision"
         && row.data["owner_id"] == owner
         && row.data["instance_id"]
@@ -804,7 +804,7 @@ fn is_work_plan(state: &EngineeringState, row: &ConfigurationRecord, owner: &str
 }
 
 fn selected_work_record<'a>(
-    state: &'a EngineeringState,
+    state: &'a ProjectState,
     owner: &str,
 ) -> Option<&'a ConfigurationRecord> {
     current_work_instance(state, owner)
@@ -819,7 +819,7 @@ fn selected_work_record<'a>(
 
 /// A read-only view of an actual consumer, independently of its project's current defaults.
 pub fn work_standard_selection(
-    state: &EngineeringState,
+    state: &ProjectState,
     owner: &str,
     historical: Option<&str>,
 ) -> Result<Value> {
@@ -885,8 +885,8 @@ pub fn work_standard_selection(
 }
 
 pub fn compare_work_standards(
-    before: &EngineeringState,
-    after: &EngineeringState,
+    before: &ProjectState,
+    after: &ProjectState,
     params: &Value,
 ) -> Result<Value> {
     let left = work_standard_selection(
@@ -899,7 +899,7 @@ pub fn compare_work_standards(
         &text(params, "after_owner_id")?,
         params["after_plan_revision_id"].as_str(),
     )?;
-    let resolve = |state: &EngineeringState, selection: &Value| -> Result<_> {
+    let resolve = |state: &ProjectState, selection: &Value| -> Result<_> {
         let scope = Scope::project(text(selection, "project_id")?);
         let workflow = text(selection, "workflow_ref")?;
         let record = state.configuration(&text(selection, "selection_ref")?)?;
@@ -941,7 +941,7 @@ pub fn compare_work_standards(
     )
 }
 
-pub fn work_standard_choices(state: &EngineeringState) -> Vec<Value> {
+pub fn work_standard_choices(state: &ProjectState) -> Vec<Value> {
     state.projects.iter().map(|p|(p.id.as_str(),p.title.as_str()))
         .filter_map(|(owner,title)|{
             let record=selected_work_record(state,owner)?;

@@ -1,7 +1,7 @@
 use crate::{concurrency::*, *};
 
 fn materialization_receipt(
-    store: &dyn EngineeringStore,
+    store: &dyn ProjectStore,
     key: &str,
 ) -> Result<Option<ConfigurationRecord>> {
     let mut rows = store.read_resources(&[ResourceKey::new("governance", key)])?;
@@ -122,7 +122,7 @@ impl Engine {
     }
     pub fn record_harness_materialization(
         &self,
-        store: &dyn EngineeringStore,
+        store: &dyn ProjectStore,
         key: &str,
         record: &ConfigurationRecord,
         data: &Value,
@@ -204,7 +204,7 @@ impl Engine {
             .map_err(|e| err("unsupported", e.to_string()))?;
         let catalog = self.store.configuration_snapshot()?;
         let selected = catalog.state.configuration(sandbox_ref)?.clone();
-        let runtime = compose_execution_recipe(record, &selected)?;
+        let runtime = resources.compose_recipe(record, &selected)?;
         let digest = runtime.recipe_digest();
         let store = if record.scope.is_global() {
             resources.shared_store()

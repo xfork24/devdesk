@@ -15,6 +15,8 @@ use devdesk_adapters::{
 };
 use devdesk_core::*;
 use devdesk_domain::*;
+use devdesk_engineering::ports::{self, EngineeringServices, Git, TestRequest};
+use devdesk_engineering::*;
 use rusqlite::Connection;
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -56,52 +58,34 @@ impl CoreInputProvider for GitSnapshotInputProvider {
     }
 }
 
+const PRIVATE_REBASE_GIT: &str = r#"
+if command -v git >/dev/null 2>&1; then
+    install -m 755 "$(command -v git)" /out/git.bin
+else
+    cd "$(mktemp -d)"
+    apt-get -qq -o Acquire::Retries=0 -o Acquire::http::Timeout=20 \
+        -o APT::Sandbox::User=root -o Acquire::AllowInsecureRepositories=false update
+    apt-get -qq -o Acquire::Retries=0 -o Acquire::http::Timeout=20 \
+        -o APT::Sandbox::User=root -o Acquire::AllowInsecureRepositories=false download git
+    dpkg-deb --extract ./git_*.deb unpacked
+    install -m 755 unpacked/usr/bin/git /out/git.bin
+fi
+/out/git.bin --version
+cat >/out/git <<'GIT'
+#!/bin/sh
+set -eu
+directory="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
+export PATH="$directory:$PATH"
+export GIT_EXEC_PATH="$directory"
+export GIT_ALLOW_PROTOCOL=file
+export GIT_CONFIG_GLOBAL=/dev/null
+export GIT_CONFIG_NOSYSTEM=1
+exec "$directory/git.bin" "$@"
+GIT
+chmod 755 /out/git
+"#;
+
 struct CliGitWorkspaceViewProvider;
-
-impl WorkspaceViewProvider for CliGitWorkspaceViewProvider {
-    fn export_revision(
-        &self,
-        root: &Path,
-        context: &RepositoryContext,
-        revision: &str,
-        work: &Path,
-    ) -> Result<()> {
-        CliGit::new(root)?.export_revision(context, revision, work)
-    }
-
-    fn validate_view(
-        &self,
-        root: &Path,
-        context: &RepositoryContext,
-        revision: &str,
-    ) -> Result<()> {
-        CliGit::new(root)?.validate_view(context, revision)
-    }
-
-    fn prepare_rebase_bundle(
-        &self,
-        root: &Path,
-        context: &RepositoryContext,
-        input: &DeliveryRebaseInput,
-        destination: &Path,
-    ) -> Result<()> {
-        CliGit::new(root)?.prepare_rebase_bundle(context, input, destination)
-    }
-
-    fn repair_relocated_worktrees(
-        &self,
-        host: &Path,
-        old: &Path,
-        new: &Path,
-        repository: &str,
-        relocated: &[RepositoryWorktree],
-    ) -> Result<()> {
-        if !new.join("repository").join(".git").exists() && relocated.is_empty() {
-            return Ok(());
-        }
-        CliGit::new(host)?.repair_relocated_worktrees(old, new, repository, relocated)
-    }
-}
 
 impl WorkspaceLeaseProvider for CliGitWorkspaceViewProvider {
     fn extension_id(&self) -> &'static str {
@@ -111,7 +95,7 @@ impl WorkspaceLeaseProvider for CliGitWorkspaceViewProvider {
     fn mount_read_only(
         &self,
         root: &Path,
-        lease: &ports::FrozenResourceLease,
+        lease: &devdesk_core::ports::FrozenResourceLease,
         payload: &Value,
         metadata_dir: &Path,
     ) -> Result<PathBuf> {
@@ -130,7 +114,7 @@ impl WorkspaceLeaseProvider for CliGitWorkspaceViewProvider {
     fn mount_writable(
         &self,
         root: &Path,
-        lease: &ports::FrozenResourceLease,
+        lease: &devdesk_core::ports::FrozenResourceLease,
         payload: &Value,
     ) -> Result<PathBuf> {
         let view: FrozenCode = serde_json::from_value(payload.clone()).map_err(storage)?;
@@ -154,37 +138,255 @@ impl WorkspaceLeaseProvider for CliGitWorkspaceViewProvider {
         let repository = payload["repository"].as_str().unwrap_or_default();
         let relocated: Vec<RepositoryWorktree> =
             serde_json::from_value(payload["relocated"].clone()).unwrap_or_default();
-        self.repair_relocated_worktrees(host, old_root, new_root, repository, &relocated)
+        if !new_root.join("repository").join(".git").exists() && relocated.is_empty() {
+            return Ok(());
+        }
+        CliGit::new(host)?.repair_relocated_worktrees(old_root, new_root, repository, &relocated)
+    }
+
+    fn scratch_preparation_script(&self) -> Option<(&'static str, &'static [&'static str])> {
+        Some((PRIVATE_REBASE_GIT, &["git.bin", "git"]))
+    }
+
+    fn prepare_private_scratch(
+        &self,
+        root: &Path,
+        lease: &devdesk_core::ports::FrozenResourceLease,
+        payload: &Value,
+        scratch_input: &Value,
+        destination_dir: &Path,
+    ) -> Result<Option<String>> {
+        let input: DeliveryRebaseInput =
+            serde_json::from_value(scratch_input.clone()).map_err(storage)?;
+        let view: FrozenCode = serde_json::from_value(payload.clone()).map_err(storage)?;
+        require(
+            lease.exclusive_write && view.revision == input.source_revision,
+            "rebase 源版本或执行角色与冻结方案不符",
+        )?;
+        CliGit::new(root)?.prepare_rebase_bundle(
+            &view.context,
+            &input,
+            &destination_dir.join("frozen.bundle"),
+        )?;
+        Ok(Some(
+            "The coordinator owns shared Git operations. This approved rework additionally permits Git rebase in a private scratch repository using the supplied bundle. Keep the managed worktree and remote refs under coordinator control.".into(),
+        ))
+    }
+}
+
+/// Normalizes a GitHub `owner/repo` slug or URL to `owner/repo`.
+pub fn normalize_repository_name(value: &str) -> Result<String> {
+    let trimmed = value
+        .trim()
+        .strip_prefix("https://github.com/")
+        .or_else(|| value.trim().strip_prefix("git@github.com:"))
+        .unwrap_or(value.trim())
+        .trim_end_matches('/')
+        .trim_end_matches(".git");
+    let valid = |part: &str| {
+        !part.is_empty()
+            && part.len() <= 100
+            && !part.starts_with('.')
+            && !part.ends_with('.')
+            && part
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'))
+    };
+    let (owner, repo) = trimmed
+        .split_once('/')
+        .filter(|(owner, repo)| !repo.contains('/') && valid(owner) && valid(repo))
+        .ok_or_else(|| {
+            err(
+                "invalid_params",
+                "请填写 GitHub owner/repo 或 GitHub 仓库 URL",
+            )
+        })?;
+    Ok(format!("{owner}/{repo}"))
+}
+
+struct EngineeringPlatformExtension;
+
+impl PlatformExtension for EngineeringPlatformExtension {
+    fn id(&self) -> &'static str {
+        "engineering"
+    }
+
+    fn descriptors(&self) -> Vec<ExtensionDescriptor> {
+        devdesk_engineering::descriptors()
+    }
+
+    fn configuration_bundle(&self) -> Option<ConfigurationBundle> {
+        devdesk_engineering::configuration_bundle().ok().cloned()
+    }
+
+    fn owns_rpc(&self, method: &str) -> bool {
+        matches!(
+            method,
+            "query.core.git.head"
+                | "query.core.git.diff"
+                | "github.auth_status"
+                | "github.configure_auth"
+                | "github.diagnose"
+        )
+    }
+
+    fn dispatch_rpc(
+        &self,
+        ctx: &ExtensionContext<'_>,
+        method: &str,
+        params: Value,
+    ) -> Result<Option<Value>> {
+        let host_root = ctx.host_root_path();
+        match method {
+            "query.core.git.head" => Ok(Some(git::local_git(&params, false)?)),
+            "query.core.git.diff" => Ok(Some(git::local_git(&params, true)?)),
+            "github.auth_status" => {
+                let gh = github::GitHubPullRequests::new(&host_root)?;
+                let status = if params["verify"] == false {
+                    gh.local_auth_status()?
+                } else {
+                    gh.auth_status()?
+                };
+                Ok(Some(json!(status)))
+            }
+            "credentials.authorize" if params["reference"] == "github" => {
+                credentials::CredentialVault::authorize_extension_secret(
+                    &host_root,
+                    github::GITHUB_SERVICE_KEY,
+                    github::GITHUB_REFERENCE,
+                )?;
+                let gh = github::GitHubPullRequests::new(&host_root)?;
+                Ok(Some(json!(gh.auth_status()?)))
+            }
+            "github.configure_auth" => {
+                require(
+                    params.as_object().is_some_and(|fields| {
+                        fields
+                            .keys()
+                            .all(|key| ["expected_revision", "token"].contains(&key.as_str()))
+                    }),
+                    "GitHub 认证请求包含未知字段",
+                )?;
+                let expected = params["expected_revision"]
+                    .as_str()
+                    .filter(|value| !value.is_empty())
+                    .ok_or_else(|| {
+                        err(
+                            "precondition_required",
+                            "需要 GitHub 凭据版本，请先检查连接",
+                        )
+                    })?;
+                let token = params["token"]
+                    .as_str()
+                    .ok_or_else(|| err("invalid_params", "需要 GitHub Token"))?;
+                let gh = github::GitHubPullRequests::new(&host_root)?;
+                Ok(Some(json!(gh.configure_auth(expected, token)?)))
+            }
+            "github.diagnose" => {
+                let repo = params["repository"]
+                    .as_str()
+                    .ok_or_else(|| err("invalid_params", "需要 repository"))?;
+                let branch = params["branch"].as_str().unwrap_or("main");
+                let gh = github::GitHubPullRequests::new(&host_root)?;
+                Ok(Some(json!(gh.diagnose_connection(repo, branch)?)))
+            }
+            _ => Ok(None),
+        }
+    }
+
+    fn scrubbed_env_vars(&self) -> &'static [&'static str] {
+        &["GH_TOKEN", "GITHUB_TOKEN", "GITHUB_ACCESS_TOKEN"]
+    }
+
+    fn prepare_authentication(&self, root: &Path, required: bool) -> Result<()> {
+        github::GitHubPullRequests::new(root)?.prepare_authentication(root, required)
+    }
+
+    fn authorize_credential(&self, dataset: &Path, reference: &str) -> Result<bool> {
+        if reference != "github" {
+            return Ok(false);
+        }
+        credentials::CredentialVault::authorize_extension_secret(
+            dataset,
+            github::GITHUB_SERVICE_KEY,
+            github::GITHUB_REFERENCE,
+        )?;
+        Ok(true)
+    }
+
+    fn validate_connection(&self, connection: &Value) -> Result<()> {
+        let (repo, _) = devdesk_engineering::git_connection(connection)?;
+        normalize_repository_name(&repo)?;
+        Ok(())
+    }
+
+    fn normalize_connection(&self, connection: &Value) -> Result<Option<(String, String)>> {
+        let (repo, mainline) = devdesk_engineering::git_connection(connection)?;
+        Ok(Some((normalize_repository_name(&repo)?, mainline)))
+    }
+
+    fn tick_stage(&self, ctx: &ExtensionContext<'_>) -> Result<bool> {
+        if let Some(project) = ctx.project_id
+            && Path::new(&ctx.store.root())
+                .join("execution/worktrees")
+                .is_dir()
+        {
+            CliGit::new(&ctx.host_root_path())?.retire_feature_worktrees(project)?;
+            return Ok(true);
+        }
+        Ok(false)
+    }
+
+    fn on_entity_purge(&self, ctx: &ExtensionContext<'_>, request: &Value) -> Result<()> {
+        let Some(project) = ctx.project_id else {
+            return Ok(());
+        };
+        CliGit::new(&ctx.host_root_path())?.purge_local_work(project, request)
+    }
+
+    fn matches_owned_journal(
+        &self,
+        kind: &str,
+        body: &Value,
+        owners: &std::collections::BTreeSet<&str>,
+    ) -> bool {
+        git::matches_owned_git_journal(kind, body, owners)
     }
 }
 
 static REGISTERED: OnceLock<()> = OnceLock::new();
 
 /// Registers the engineering extension modules and their external runtime hooks
-/// (`engineering.git.head`, `engineering.git.snapshot`, `WorkspaceViewProvider`, and `WorkspaceLeaseProvider`).
+/// (`engineering.git.head`, `engineering.git.snapshot`, `WorkspaceViewProvider`, `WorkspaceLeaseProvider`,
+/// and `EngineeringPlatformExtension`).
 pub fn register() {
     REGISTERED.get_or_init(|| {
         devdesk_engineering::register();
+        register_platform_extension(Arc::new(EngineeringPlatformExtension))
+            .expect("engineering platform extension must register cleanly");
         register_core_input_provider("engineering.git.head", Arc::new(GitHeadInputProvider));
         register_core_input_provider(
             "engineering.git.snapshot",
             Arc::new(GitSnapshotInputProvider),
         );
-        let provider = Arc::new(CliGitWorkspaceViewProvider);
-        register_workspace_view_provider(provider.clone());
-        register_workspace_lease_provider(provider);
+        register_workspace_lease_provider(Arc::new(CliGitWorkspaceViewProvider));
     });
 }
 
 /// Native execution providers with engineering adapters wired in.
 /// Construction performs no Docker, GitHub or model calls.
-pub fn execution_adapters(root: &Path) -> Result<ports::ExecutionAdapters> {
+pub fn execution_adapters(root: &Path) -> Result<devdesk_core::ports::ExecutionAdapters> {
     register();
     fs::create_dir_all(root).map_err(storage)?;
-    Ok(ports::ExecutionAdapters {
-        harness: Arc::new(RoutingHarness::new(root)?),
-        git: Arc::new(CliGit::new(root)?),
-        tests: Arc::new(CommandTests::new(root)?),
-        pull_requests: Some(Arc::new(github::GitHubPullRequests::new(root)?)),
-    })
+    let mut adapters =
+        devdesk_core::ports::ExecutionAdapters::new(Arc::new(RoutingHarness::new(root)?));
+    devdesk_engineering::attach_engineering_services(
+        &mut adapters,
+        EngineeringServices {
+            git: Arc::new(CliGit::new(root)?),
+            tests: Arc::new(CommandTests::new(root)?),
+            pull_requests: Some(Arc::new(github::GitHubPullRequests::new(root)?)),
+        },
+    );
+    Ok(adapters)
 }

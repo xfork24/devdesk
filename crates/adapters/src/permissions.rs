@@ -52,7 +52,7 @@ pub fn capabilities(provider: HarnessProvider) -> PermissionCapabilities {
         },
         limitations: vec![
             "network allowlist requires an enforcing proxy and is unsupported".into(),
-            "scope is constrained by the registered worktree and Docker mounts".into(),
+            "scope is constrained by the registered workspace and Docker mounts".into(),
             "Full access trusts every process inside this container".into(),
             match provider {
                 HarnessProvider::Dsh => "scoped writes must be enforceable by the frozen execution-scope mounts".into(),

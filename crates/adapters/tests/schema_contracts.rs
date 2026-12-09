@@ -4,8 +4,9 @@ use default_fixture::*;
 #[path = "../../../tests/support/permissions.rs"]
 mod permission_fixture;
 use devdesk_adapters::{FileArtifacts, SqliteStore};
-use devdesk_core::{Command, Engine, ports::TestRequest};
+use devdesk_core::{Command, Engine};
 use devdesk_domain::*;
+use devdesk_engineering::{ports::TestRequest, *};
 use serde::{Serialize, de::DeserializeOwned};
 use serde_json::{Value, json};
 use std::sync::Arc;
@@ -348,7 +349,7 @@ fn standalone_permission_contract_matches_rpc_and_preserves_null_rejection() {
 
 #[test]
 fn compiled_native_permissions_match_the_published_execution_contract() {
-    let mut state = EngineeringState::default();
+    let mut state = ProjectState::default();
     devdesk_adapters::seed_factory_configuration(&mut state);
     for provider in [HarnessProvider::Codex, HarnessProvider::Dsh] {
         {
@@ -454,7 +455,7 @@ fn execution_summary_reads_are_scoped_and_driver_selection_requires_both_version
         ),
         (
             "query.execution_workspace",
-            json!({"project_id":"project","feature_id":"feature","offset":50,"task_offset":100,"limit":50,"github_only":true,"work_filter":"running"}),
+            json!({"project_id":"project","feature_id":"feature","offset":50,"task_offset":100,"limit":50,"connected_only":true,"work_filter":"running"}),
         ),
         (
             "query.workflow_management_summary",
@@ -519,11 +520,7 @@ fn rpc_request_dispatch_validates_the_current_parameter_contracts() {
         );
     }
     round_trip::<Command>("Command", json!({"command_id":"command-1"}));
-    assert!(validator.is_valid(&json!({"jsonrpc":"2.0","id":null,"method":"project.open_github","params":{"command_id":"command-1","target":"project-1","payload":null}})));
-    assert!(!validator.is_valid(&json!({"jsonrpc":"2.0","id":1,"method":"project.open_github","params":{"command_id":"command-1","payload":null}})));
     assert!(validator.is_valid(&json!({"jsonrpc":"2.0","id":1,"method":"query.workspace"})));
-    assert!(validator.is_valid(&json!({"jsonrpc":"2.0","id":1,"method":"project.open_github","params":{"command_id":"command-1","target":"project-1"}})));
-    assert!(!validator.is_valid(&json!({"jsonrpc":"2.0","id":1,"method":"project.open_github","params":{"command_id":"command-1"}})));
     assert!(validator.is_valid(
         &json!({"jsonrpc":"2.0","id":1,"method":"runtime.prepare","params":{"provider":"codex"}})
     ));
@@ -785,7 +782,7 @@ fn execution_workspace_schema_matches_strict_pagination() {
         json!({"project_id":"project","feature_id":null}),
         json!({"project_id":"project","task_offset":-1}),
         json!({"project_id":"project","offset":1000001}),
-        json!({"project_id":"project","github_only":null}),
+        json!({"project_id":"project","connected_only":null}),
         json!({"project_id":"project","work_filter":"unknown"}),
         json!({"project_id":"project","detail_pages":{}}),
     ] {

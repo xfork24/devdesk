@@ -1,4 +1,4 @@
-//! A disposable, configuration-only read model. Execution facts remain in EngineeringStore.
+//! A disposable, configuration-only read model. Execution facts remain in ProjectStore.
 use crate::*;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -53,7 +53,7 @@ pub trait SnapshotAllocation: Send + Sync {}
 pub struct ConfigurationCatalogSnapshot {
     pub revision: u64,
     pub fingerprint: String,
-    pub state: Arc<EngineeringState>,
+    pub state: Arc<ProjectState>,
     pub repository_ready: bool,
     references: BTreeMap<String, usize>,
     kinds: BTreeMap<String, Vec<usize>>,
@@ -73,7 +73,7 @@ pub struct ConfigurationCatalogSnapshot {
     _allocation: Option<Box<dyn SnapshotAllocation>>,
 }
 impl ConfigurationCatalogSnapshot {
-    pub fn new(mut state: EngineeringState, revision: u64, repository_ready: bool) -> Result<Self> {
+    pub fn new(mut state: ProjectState, revision: u64, repository_ready: bool) -> Result<Self> {
         state = catalog_projection(&state);
         state.refresh_configuration_views()?;
         let mut snapshot = Self {
@@ -365,7 +365,7 @@ impl ConfigurationCatalogSnapshot {
 }
 
 /// Configuration commits are compared without serializing or restoring execution history.
-pub fn catalog_changed(before: &EngineeringState, after: &EngineeringState) -> bool {
+pub fn catalog_changed(before: &ProjectState, after: &ProjectState) -> bool {
     json!(before.projects) != json!(after.projects)
         || !before
             .governance
@@ -373,17 +373,17 @@ pub fn catalog_changed(before: &EngineeringState, after: &EngineeringState) -> b
             .filter(|r| catalog_record(r))
             .eq(after.governance.iter().filter(|r| catalog_record(r)))
         || before
-            .repository_worktrees
+            .extension_table("repository_worktrees")
             .iter()
-            .any(|w| w.kind == WorkspaceSlotKind::Mainline)
+            .any(|w| w["kind"] == "mainline")
             != after
-                .repository_worktrees
+                .extension_table("repository_worktrees")
                 .iter()
-                .any(|w| w.kind == WorkspaceSlotKind::Mainline)
+                .any(|w| w["kind"] == "mainline")
 }
 
-pub fn catalog_projection(state: &EngineeringState) -> EngineeringState {
-    EngineeringState {
+pub fn catalog_projection(state: &ProjectState) -> ProjectState {
+    ProjectState {
         governance: state
             .governance
             .iter()
@@ -399,13 +399,13 @@ struct CatalogView {
     catalog: Arc<ConfigurationCatalogSnapshot>,
     root: String,
     project: Option<String>,
-    source: Arc<dyn EngineeringStore>,
+    source: Arc<dyn ProjectStore>,
 }
 impl ResourceCommitStore for CatalogView {
     fn observe_query(&self, stage: &'static str) -> Box<dyn ports::QueryObservation> {
         self.source.observe_query(stage)
     }
-    fn snapshot(&self) -> Result<EngineeringState> {
+    fn snapshot(&self) -> Result<ProjectState> {
         Ok(self.catalog.state.as_ref().clone())
     }
     fn root(&self) -> String {
@@ -465,9 +465,7 @@ impl Engine {
             domain_reader: self.domain_reader.clone(),
             artifacts: self.artifacts.clone(),
             harness: self.harness.clone(),
-            git: self.git.clone(),
-            tests: self.tests.clone(),
-            pull_requests: self.pull_requests.clone(),
+            extension_services: self.extension_services.clone(),
         }
     }
 }
@@ -717,7 +715,7 @@ mod tests {
             ),
         ];
         let global = ConfigurationCatalogSnapshot::new(
-            EngineeringState {
+            ProjectState {
                 governance: current.to_vec(),
                 ..Default::default()
             },
@@ -727,7 +725,7 @@ mod tests {
         .unwrap()
         .with_domain_namespace("software-development.".into());
         let local = ConfigurationCatalogSnapshot::new(
-            EngineeringState {
+            ProjectState {
                 governance: vec![old.clone(), generated.clone()],
                 ..Default::default()
             },
@@ -775,11 +773,10 @@ mod tests {
         let foreign_role = role("another-domain.role-reviewer", Scope::global());
         let project_role = role("project-reviewer", Scope::project("project"));
         let packaged = role("software-development.role-reviewer", Scope::global());
-        let global =
-            ConfigurationCatalogSnapshot::new(EngineeringState::default(), 1, false).unwrap();
+        let global = ConfigurationCatalogSnapshot::new(ProjectState::default(), 1, false).unwrap();
         let local = Arc::new(
             ConfigurationCatalogSnapshot::new(
-                EngineeringState {
+                ProjectState {
                     governance: vec![
                         project_copy.clone(),
                         project_role.clone(),
@@ -879,7 +876,7 @@ mod tests {
             true,
         );
         let global = ConfigurationCatalogSnapshot::new(
-            EngineeringState {
+            ProjectState {
                 governance: vec![
                     packaged.clone(),
                     capability.clone(),
@@ -927,16 +924,16 @@ mod tests {
             json!({"instructions":"Review the current result."}),
             true,
         );
-        let mut project = EngineeringState::default();
+        let mut project = ProjectState::default();
         project.governance.push(role.clone());
         register_template_members(&mut project, TEMPLATE_INITIAL_GENERATION);
         let member = template_catalog_member(&project, &role).unwrap();
         let member_id = member.id.clone();
 
         // A shared directory can first discover the role without its membership.
-        let mut directory = EngineeringState::default();
+        let mut directory = ProjectState::default();
         directory.governance.push(role);
-        copy_template_catalog(&EngineeringState::default(), &mut directory).unwrap();
+        copy_template_catalog(&ProjectState::default(), &mut directory).unwrap();
         let global = ConfigurationCatalogSnapshot::new(directory, 1, false).unwrap();
         let local = ConfigurationCatalogSnapshot::new(project, 1, true).unwrap();
         assert_ne!(

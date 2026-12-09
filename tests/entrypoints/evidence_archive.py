@@ -19,7 +19,7 @@ with tempfile.TemporaryDirectory(prefix='devdesk-evidence-') as temp:
     (project / 'worker-state').mkdir()
     (project / 'worker-state/auth.json').write_text('must never be copied')
     sha = hashlib.sha256(content).hexdigest()
-    db = sqlite3.connect(project / 'engineering.sqlite3')
+    db = sqlite3.connect(project / 'project.sqlite3')
     assert db.execute('PRAGMA journal_mode=WAL').fetchone() == ('wal',)
     with db:
         db.execute('CREATE TABLE artifacts(id TEXT,relative_path TEXT,sha256 TEXT)')

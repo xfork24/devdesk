@@ -236,36 +236,28 @@ impl PlatformCall {
             .applied
         {
             let running = Self::read(engine, &self.row.id)?;
-            match &plan.action {
-                PlatformAction::Publish { .. } | PlatformAction::Delivery(_) => {}
-                _ => {
-                    let result = {
-                        let _external = engine
-                            .store
-                            .observe_native_call(&self.row.id, "native.platform.external");
-                        // Every contract that guards this operation has to allow it first.
-                        plan.domain_checks
-                            .iter()
-                            .try_for_each(|check| {
-                                engine.verify_domain_operation(
-                                    &effect,
-                                    &self.request.project_id,
-                                    check,
-                                )
-                            })
-                            .and_then(|()| engine.perform_platform_action(&plan.action, true))
-                    };
-                    let phase = if matches!(&plan.action, PlatformAction::Test(_))
-                        && matches!(&result, Ok(None))
-                    {
-                        "start"
-                    } else {
-                        "result"
-                    };
-                    let observed = engine.platform_observe(&effect, phase, &result)?;
-                    if phase == "result" {
-                        running.receive(engine, &effect, &plan, &observed, &result)?;
+            if !matches!(
+                &plan.action,
+                PlatformAction::EngineExtension { staged: true, .. }
+            ) {
+                let outcome = {
+                    let _external = engine
+                        .store
+                        .observe_native_call(&self.row.id, "native.platform.external");
+                    // Every contract that guards this operation has to allow it first.
+                    match plan.domain_checks.iter().try_for_each(|check| {
+                        engine.verify_domain_operation(&effect, &self.request.project_id, check)
+                    }) {
+                        Ok(()) => engine.perform_platform_action(&effect, &plan.action, true, true),
+                        Err(error) => crate::EnginePlatformOutcome {
+                            phase: "result",
+                            result: Err(error),
+                        },
                     }
+                };
+                let observed = engine.platform_observe(&effect, outcome.phase, &outcome.result)?;
+                if outcome.phase == "result" {
+                    running.receive(engine, &effect, &plan, &observed, &outcome.result)?;
                 }
             }
         }
@@ -327,14 +319,23 @@ impl PlatformCall {
                         &err("receipt_rejected", error.to_string()),
                     );
                 }
-                if let PlatformAction::Test(test) = &plan.action {
-                    engine.prepare_platform_test_cleanup(effect, test, observation)?;
-                }
                 changes.extend(plan.changes.clone());
-                if let PlatformAction::Delivery(action) = &plan.action
-                    && let Some(change) = engine.delivery_admission_change(action, receipt)?
+                if let PlatformAction::EngineExtension {
+                    extension_id,
+                    handler,
+                    plan: action_plan,
+                    ..
+                } = &plan.action
+                    && let Some(ext) = crate::engine_extension_by_id(extension_id)
                 {
-                    changes.push(change);
+                    changes.extend(ext.on_platform_result_admitted(
+                        engine,
+                        effect,
+                        handler,
+                        action_plan,
+                        observation,
+                        receipt,
+                    )?);
                 }
                 if let Some(head) = &plan.head {
                     let mut next = head
@@ -357,8 +358,10 @@ impl PlatformCall {
                     &plan.action,
                     PlatformAction::Value(_)
                         | PlatformAction::DomainRead { .. }
-                        | PlatformAction::WorkspaceCurrent { .. }
-                        | PlatformAction::ReusedPublication { .. }
+                        | PlatformAction::EngineExtension {
+                            read_only: true,
+                            ..
+                        }
                 );
                 let physical_unknown = !read_only && !not_applied;
                 data["status"] = json!(
@@ -520,42 +523,18 @@ impl PlatformCall {
         let verified = plan.domain_checks.iter().try_for_each(|check| {
             engine.verify_domain_operation(&effect, &self.request.project_id, check)
         });
-        let result = match &plan.action {
-            PlatformAction::Publish { .. } => engine.drive_platform_publish(&effect, &plan.action),
-            PlatformAction::Delivery(action) => {
-                verified.and_then(|()| engine.drive_delivery(&effect, action, false))
+        let result = match verified {
+            Ok(()) => {
+                let active = if matches!(&plan.action, PlatformAction::EngineExtension { .. }) {
+                    self.active(engine)?.0
+                } else {
+                    true
+                };
+                engine
+                    .perform_platform_action(&effect, &plan.action, false, active)
+                    .result
             }
-            PlatformAction::Test(test) => {
-                let (active, _, _) = self.active(engine)?;
-                match engine.tests.inspect_test(test)? {
-                    ports::TestExecutionObservation::Completed { result } => Ok(Some(result)),
-                    ports::TestExecutionObservation::Running { timed_out }
-                        if !active || timed_out =>
-                    {
-                        if !engine.stop_platform_test(&effect, test)? {
-                            return Ok(());
-                        }
-                        Err(err(
-                            if timed_out {
-                                "test_timeout"
-                            } else {
-                                "cancelled"
-                            },
-                            "原测试 worker 已取得实际停止证明",
-                        ))
-                    }
-                    ports::TestExecutionObservation::Running { .. } => return Ok(()),
-                    ports::TestExecutionObservation::Stopped => {
-                        Err(err("cancelled", "原测试执行已停止"))
-                    }
-                    ports::TestExecutionObservation::Unknown
-                    | ports::TestExecutionObservation::NotStarted => Err(err(
-                        "needs_reconciliation",
-                        "原测试已有一次派发资格但结果不明，不重新启动",
-                    )),
-                }
-            }
-            _ => verified.and_then(|()| engine.perform_platform_action(&plan.action, false)),
+            Err(error) => Err(error),
         };
         if matches!(&result, Ok(None)) {
             return Ok(());
@@ -577,7 +556,7 @@ impl Engine {
         PlatformCall::read(self, id)?.recover(self)?;
         self.reply_native_platform_calls()
     }
-    pub(crate) fn platform_observe(
+    pub fn platform_observe(
         &self,
         effect: &ConfigurationRecord,
         phase: &str,
@@ -616,7 +595,7 @@ impl Engine {
             .find(|v| v.resource == key)
             .ok_or_else(|| err("storage", "平台观察缺少原始版本"))
     }
-    pub(crate) fn platform_observed(
+    pub fn platform_observed(
         &self,
         effect: &ConfigurationRecord,
         phase: &str,
@@ -650,201 +629,63 @@ impl Engine {
     }
     pub(crate) fn perform_platform_action(
         &self,
+        effect: &ConfigurationRecord,
         action: &PlatformAction,
         fresh: bool,
-    ) -> Result<Option<Value>> {
+        active: bool,
+    ) -> crate::EnginePlatformOutcome {
+        let terminal = |result| crate::EnginePlatformOutcome {
+            phase: "result",
+            result,
+        };
         match action {
-            PlatformAction::Delivery(_) => {
-                Err(err("unsupported", "精简交付通过独立持久化阶段执行"))
-            }
-            PlatformAction::ReusedPublication { receipt, .. } => {
-                // This grant contains a verified original immutable observation.
-                // Replaying its fact never dispatches another Git/GitHub effect.
-                Ok(Some(receipt.clone()))
-            }
             PlatformAction::DomainRead {
                 project,
                 handler,
                 input,
-            } => {
-                if !fresh {
-                    return Err(err("needs_reconciliation", "领域读取缺少原观察"));
-                }
+            } => terminal(if !fresh {
+                Err(err("needs_reconciliation", "领域读取缺少原观察"))
+            } else {
                 self.domain_reader
                     .as_ref()
-                    .ok_or_else(|| err("domain_inactive", "领域运行端未启用"))?
-                    .read(project, handler, input.clone())
-                    .map(Some)
-            }
-            PlatformAction::Value(value) => {
-                if fresh {
-                    Ok(Some(value.clone()))
-                } else {
-                    Err(err(
-                        "needs_reconciliation",
-                        "原读取已获一次执行资格但没有观察，保留核对",
-                    ))
-                }
-            }
-            PlatformAction::WorkspaceCurrent { context, workspace } => {
-                if fresh {
-                    Ok(Some(
-                        json!({"workspace_id":workspace.id,"revision":self.git.workspace_revision(context)?,"owner_id":workspace.owner_id}),
-                    ))
-                } else {
-                    Err(err(
-                        "needs_reconciliation",
-                        "不重新读取可变工作空间来冒充原观察",
-                    ))
-                }
-            }
-            PlatformAction::Snapshot {
-                operation,
-                workspace,
-                include_diff,
-                scope_base,
-            } => {
-                let receipt = if fresh {
-                    self.git.repository_operation(operation)?
-                } else {
-                    self.git
-                        .inspect_repository_operation(operation)?
-                        .ok_or_else(|| {
-                            err("needs_reconciliation", "原快照缺少实际完成证明，不重新封存")
-                        })?
-                };
-                let RepositoryReceipt::Snapshot { revision } = receipt else {
-                    return Err(err("adapter_contract", "快照回执类型不符"));
-                };
-                let (context, diff_base) = match &operation.action {
-                    RepositoryAction::Snapshot {
-                        context, expected, ..
-                    } => (context, expected),
-                    RepositoryAction::Checkpoint {
-                        context,
-                        expected,
-                        conflict_resolution,
-                        ..
-                    } => (
-                        context,
-                        conflict_resolution
-                            .as_ref()
-                            .map_or(expected, |r| &r.target_revision),
-                    ),
-                    _ => return Err(err("storage", "原快照意图类型不符")),
-                };
-                let mut out = json!({"workspace_id":workspace.id,"revision":revision,"owner_id":workspace.owner_id});
-                if let RepositoryAction::Checkpoint {
-                    conflict_resolution: Some(resolution),
-                    ..
-                } = &operation.action
-                    && resolution.rebase
-                {
-                    out["source_rebase"] = json!({"previous_revision":resolution.source_revision,
-                        "target_revision":resolution.target_revision,"branch":context.source.branch});
-                }
-                if *include_diff {
-                    out["changes"] = json!({"base_revision":diff_base,"revision":revision,"diff":self.git.diff(context,diff_base,&revision)?});
-                }
-                if let Some(base) = scope_base {
-                    out["scope_changes"] = json!({"base_revision":base,"revision":revision,"diff":self.git.diff(context,base,&revision)?});
-                }
-                Ok(Some(out))
-            }
-            PlatformAction::Test(test) => {
-                if fresh {
-                    self.tests.poll_test(test)
-                } else {
-                    Err(err(
-                        "needs_reconciliation",
-                        "测试重入必须通过只读原操作核对",
-                    ))
-                }
-            }
-            PlatformAction::Candidate {
-                context,
-                source,
-                target,
-                operation,
-                workspace,
-            } => {
-                let revision = if fresh {
-                    self.git.preflight_advance(context, target)?;
-                    self.git.candidate(context, source, target, operation)?
-                } else {
-                    let op = RepositoryOperation {
-                        id: operation.clone(),
-                        project_id: context.project.clone(),
-                        action: RepositoryAction::Candidate {
-                            merge: operation.clone(),
-                            context: context.clone(),
-                            source: source.clone(),
-                            target: target.clone(),
-                            session: operation.clone(),
-                        },
-                        status: RepositoryOperationStatus::Dispatched,
-                        receipt: None,
-                        reason: String::new(),
-                        revision: 1,
-                    };
-                    let Some(RepositoryReceipt::Candidate { revision }) =
-                        self.git.inspect_repository_operation(&op)?
-                    else {
-                        return Err(err(
-                            "needs_reconciliation",
-                            "原候选缺少物理 marker，不重新构造",
-                        ));
-                    };
-                    revision
-                };
-                let parents = self.git.commit_parents(context, &revision)?;
-                require(
-                    parents == vec![target.clone()],
-                    "候选实际父提交与冻结目标不符",
-                )?;
-                Ok(Some(
-                    json!({"revision":revision,"source_revision":source,"target_revision":target,"parents":parents,"diff":self.git.diff(context,target,&revision)?,"workspace_id":workspace,"owner_id":context.source.owner,"operation_id":operation}),
+                    .ok_or_else(|| err("domain_inactive", "领域运行端未启用"))
+                    .and_then(|reader| reader.read(project, handler, input.clone()).map(Some))
+            }),
+            PlatformAction::Value(value) => terminal(if fresh {
+                Ok(Some(value.clone()))
+            } else {
+                Err(err(
+                    "needs_reconciliation",
+                    "原读取已获一次执行资格但没有观察，保留核对",
                 ))
-            }
-            PlatformAction::Advance {
-                context,
-                expected,
-                candidate,
-                operation,
+            }),
+            PlatformAction::EngineExtension {
+                extension_id,
+                handler,
+                plan,
+                ..
             } => {
-                let revision = if fresh {
-                    let actual = self.git.workspace_revision(&RepositoryContext {
-                        source: context.target.clone(),
-                        ..context.clone()
-                    })?;
-                    self.git.preflight_advance(context, expected)?;
-                    self.git
-                        .advance(context, &actual, expected, candidate, operation)?
-                } else {
-                    match self.git.inspect_advance(context, operation)? {
-                        AdvanceObservation::Applied { revision } => revision,
-                        _ => {
-                            return Err(err(
-                                "needs_reconciliation",
-                                "原推进缺少已同步的物理完成证明，不重新 CAS",
-                            ));
-                        }
-                    }
+                let Some(ext) = crate::engine_extension_by_id(extension_id) else {
+                    return terminal(Err(err(
+                        "extension_unavailable",
+                        format!("平台工具处理器 {handler} 所属引擎扩展 {extension_id} 未注册"),
+                    )));
                 };
-                require(&revision == candidate, "Git 推进未观察到确切候选")?;
-                Ok(Some(
-                    json!({"revision":revision,"previous":expected,"operation_id":operation}),
-                ))
-            }
-            PlatformAction::Publish { .. } => {
-                Err(err("unsupported", "发布通过各阶段独立持久化意图执行"))
+                match ext.execute_platform_action(self, effect, handler, plan, fresh, active) {
+                    Ok(Some(outcome)) => outcome,
+                    Ok(None) => terminal(Err(err(
+                        "unsupported",
+                        format!("引擎扩展 {extension_id} 未处理平台动作 {handler}"),
+                    ))),
+                    Err(error) => terminal(Err(error)),
+                }
             }
             PlatformAction::Extension {
                 handler,
                 request,
                 plan,
                 ..
-            } => {
+            } => terminal((|| {
                 let ext = crate::extension_for_handler(handler).ok_or_else(|| {
                     err(
                         "extension_unavailable",
@@ -856,6 +697,7 @@ impl Engine {
                     artifacts: self.artifacts.as_ref(),
                     domain_reader: self.domain_reader.as_deref(),
                     project_id: Some(&request.project_id),
+                    host_root: None,
                 };
                 if fresh {
                     match ext.execute_tool(&ctx, request, plan)? {
@@ -871,7 +713,7 @@ impl Engine {
                         }
                     }
                 }
-            }
+            })()),
         }
     }
     pub(crate) fn validate_platform_result(
@@ -879,87 +721,17 @@ impl Engine {
         action: &PlatformAction,
         result: &Value,
     ) -> Result<()> {
-        if let PlatformAction::Test(request) = action {
-            let observed: TestResult = serde_json::from_value(result.clone())
-                .map_err(|e| err("adapter_contract", e.to_string()))?;
-            require(
-                observed.operation_id == request.operation_id
-                    && observed.candidate == request.candidate
-                    && observed.environment == request.environment
-                    && observed.origin == Origin::External,
-                "测试回执改变了原操作、候选或冻结环境",
-            )?;
+        if let PlatformAction::EngineExtension {
+            extension_id,
+            handler,
+            plan,
+            ..
+        } = action
+            && let Some(ext) = crate::engine_extension_by_id(extension_id)
+        {
+            ext.validate_platform_result(self, handler, plan, result)?;
         }
         Ok(())
-    }
-    fn stop_platform_test(
-        &self,
-        effect: &ConfigurationRecord,
-        test: &ports::TestRequest,
-    ) -> Result<bool> {
-        let key = ResourceKey::new("governance", format!("platform-test-stop:{}", effect.id));
-        let previous = one(self.store.as_ref(), "governance", &key.id)?;
-        if previous.value.is_some() {
-            if let Some((proof, Ok(Some(value)))) = self.platform_observed(effect, "stop")?
-                && value["stopped"] == true
-            {
-                self.prepare_platform_test_cleanup(effect, test, &proof)?;
-                return Ok(true);
-            }
-            if matches!(
-                self.tests.inspect_test(test)?,
-                ports::TestExecutionObservation::Stopped
-            ) {
-                let result = Ok(Some(json!({"stopped":true,"inspected":true})));
-                let proof = self.platform_observe(effect, "stop-proof", &result)?;
-                self.prepare_platform_test_cleanup(effect, test, &proof)?;
-                return Ok(true);
-            }
-            return Ok(false);
-        }
-        let mut row = record(
-            "platform_test_stop_intent",
-            effect.id.clone(),
-            effect.scope.clone(),
-            "停止原测试 worker".into(),
-            1,
-            None,
-            json!({"request":test,"issuer":"kernel_platform"}),
-            true,
-        );
-        row.id = key.id.clone();
-        let outcome = self.store.submit_changes(&PreparedChangeSet {
-            command_id: key.id.clone(),
-            fingerprint: configuration_hash(&row.data),
-            read_set: ReadSet::new(vec![
-                version(&previous),
-                ResourceVersion {
-                    resource: ResourceKey::new("governance", &effect.id),
-                    revision: effect.revision,
-                },
-            ])?,
-            changes: vec![ResourceChange {
-                resource: key,
-                value: row.to_storage(),
-            }],
-            result: json!({"id":row.id}),
-            time: now() as i64,
-        })?;
-        if !outcome.applied {
-            return Ok(false);
-        }
-        let result = self
-            .tests
-            .stop_test(test)
-            .map(|stopped| Some(json!({"stopped":stopped})));
-        let observed = self.platform_observe(effect, "stop", &result)?;
-        if result
-            .as_ref()
-            .is_ok_and(|r| r.as_ref().is_some_and(|r| r["stopped"] == true))
-        {
-            self.prepare_platform_test_cleanup(effect, test, &observed)?;
-        }
-        result.map(|r| r.as_ref().is_some_and(|r| r["stopped"] == true))
     }
     pub(crate) fn stop_owned_platform_tests(&self) -> Result<()> {
         for status in ["prepared", "running", "needs_reconciliation"] {
@@ -981,8 +753,15 @@ impl Engine {
                         let plan: PlatformPlan =
                             serde_json::from_value(effect.data["plan"].clone())
                                 .map_err(|e| err("storage", e.to_string()))?;
-                        if let PlatformAction::Test(test) = &plan.action {
-                            self.stop_platform_test(&effect, test)?;
+                        if let PlatformAction::EngineExtension {
+                            extension_id,
+                            handler,
+                            plan: action_plan,
+                            ..
+                        } = &plan.action
+                            && let Some(ext) = crate::engine_extension_by_id(extension_id)
+                        {
+                            ext.stop_platform_action(self, &effect, handler, action_plan)?;
                         }
                     }
                 }
@@ -992,11 +771,12 @@ impl Engine {
                 }
             }
         }
-        self.drive_platform_test_cleanup()
+        crate::stop_engine_extensions(self)?;
+        crate::drive_engine_platform_cleanup(self)
     }
     pub fn drive_platform_tools(&self) -> Result<()> {
         self.drive_agent_context_calls()?;
-        self.drive_platform_test_cleanup()?;
+        crate::drive_engine_platform_cleanup(self)?;
         let started = std::time::Instant::now();
         let mut visited = 0;
         let start = {
@@ -1042,6 +822,6 @@ impl Engine {
             }
         }
         self.reply_native_platform_calls()?;
-        self.drive_platform_test_cleanup()
+        crate::drive_engine_platform_cleanup(self)
     }
 }

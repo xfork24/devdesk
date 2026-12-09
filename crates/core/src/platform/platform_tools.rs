@@ -31,7 +31,7 @@ pub struct AgentPlatformCaller {
     pub tool_ref: Id,
 }
 impl PlatformToolRequest {
-    pub(crate) fn step_execution_id(&self) -> &str {
+    pub fn step_execution_id(&self) -> &str {
         self.caller
             .as_ref()
             .map_or(&self.execution_id, |caller| &caller.execution_id)
@@ -40,7 +40,7 @@ impl PlatformToolRequest {
 
 /// Common call-history projection; the stored platform request and receipt retain their own protocol.
 pub(crate) fn project_platform_call(
-    state: &EngineeringState,
+    state: &ProjectState,
     record: &ConfigurationRecord,
 ) -> ConfigurationRecord {
     let mut projected = record.clone();

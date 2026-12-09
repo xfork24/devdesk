@@ -2,7 +2,7 @@
 //! insert; retries and competing submissions return the same reserved database.
 use crate::{concurrency::*, *};
 pub fn reserve(
-    store: &dyn EngineeringStore,
+    store: &dyn ProjectStore,
     command: &Command,
     context: &InvocationContext,
 ) -> Result<String> {

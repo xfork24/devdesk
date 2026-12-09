@@ -10,7 +10,7 @@ use crate::{
 };
 use std::collections::BTreeMap;
 
-pub(crate) struct WorkflowHeaderFacts {
+pub struct WorkflowHeaderFacts {
     pub record: Arc<ConfigurationRecord>,
     pub instance: Arc<ConfiguredWorkflowInstance>,
     pub header: ResourceSnapshot,
@@ -110,7 +110,7 @@ impl WorkflowHeaderFacts {
         )
     }
 }
-pub(crate) struct WorkflowCommit<'a> {
+pub struct WorkflowCommit<'a> {
     pub material_input: Option<crate::workflow_material_inputs::MaterialInput>,
     pub review_repair_history: Option<Value>,
     pub engine: &'a Engine,

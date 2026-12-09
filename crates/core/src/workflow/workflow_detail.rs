@@ -5,10 +5,7 @@ use crate::read_models::{
 use crate::*;
 use std::collections::BTreeMap;
 
-pub(crate) fn session_actor_brief(
-    catalog: &EngineeringState,
-    actor: &WorkflowSessionActor,
-) -> Value {
+pub(crate) fn session_actor_brief(catalog: &ProjectState, actor: &WorkflowSessionActor) -> Value {
     let agent = catalog.configuration(&actor.agent_ref).ok();
     json!({"kind":"agent","session_id":actor.session_id,"agent_revision_id":actor.agent_ref,
         "agent_instance_id":actor.agent_instance_id,"name":agent.map(|a|a.name.as_str()).unwrap_or(&actor.agent_ref),
@@ -210,10 +207,14 @@ impl Engine {
             {
                 let root = crate::workflow_commits::WorkflowHeaderFacts::read(self, &row.id)?;
                 let resources = root.step(self, &id)?;
-                if let Ok(recovery) = self.source_publication_recovery_view(&root, &resources)
-                    && !recovery.is_null()
-                {
-                    source_publication_rework.insert(id.clone(), recovery);
+                for ext in crate::registered_engine_extensions() {
+                    if let Ok(Some(recovery)) =
+                        ext.inspect_step_detail_recovery(self, &root, &resources)
+                        && !recovery.is_null()
+                    {
+                        source_publication_rework.insert(id.clone(), recovery);
+                        break;
+                    }
                 }
             }
             let confirmation = confirmations.get(&id);
@@ -292,7 +293,7 @@ impl Engine {
 
 // --- Merged from workflow_reading.rs ---
 pub(crate) fn unstarted_execution_actor(
-    catalog: &EngineeringState,
+    catalog: &ProjectState,
     execution: &Value,
     step: &Value,
     definitions: &Value,

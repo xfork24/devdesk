@@ -87,7 +87,7 @@ impl Engine {
         commit: &mut WorkflowCommit<'_>,
         controller: &mut WorkflowController,
         root: Option<(&str, &ConfiguredWorkflowInstance)>,
-        catalog: &EngineeringState,
+        catalog: &ProjectState,
         payload: &Value,
     ) -> Result<(WorkflowController, Option<(ArtifactSeal, String)>)> {
         let mut payload = payload.clone();

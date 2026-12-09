@@ -8,6 +8,7 @@ mod workflow_fixture;
 use devdesk_adapters::*;
 use devdesk_core::*;
 use devdesk_domain::*;
+use devdesk_engineering::*;
 use serde_json::{Value, json};
 use std::{path::Path, sync::Arc};
 
@@ -17,7 +18,7 @@ fn engine(root: &Path) -> Engine {
 fn project_engine(root: &Path) -> Engine {
     engine_with_store(root, Arc::new(SqliteStore::open_fixture(root).unwrap()))
 }
-fn engine_with_store(root: &Path, store: Arc<dyn EngineeringStore>) -> Engine {
+fn engine_with_store(root: &Path, store: Arc<dyn ProjectStore>) -> Engine {
     let adapters = runtime::adapters();
     let e = Engine::new(store, Arc::new(FileArtifacts::new(root.into())), adapters);
     e.bootstrap().unwrap();
@@ -59,8 +60,9 @@ fn command(e: &Engine, method: &str, target: Option<&str>, mut payload: Value) -
             .map(|r| r.revision)
             .or_else(|| s.projects.iter().find(|p| p.id == id).map(|p| p.revision))
             .or_else(|| {
-                s.repository_operations
-                    .iter()
+                devdesk_engineering::state_operations(&s)
+                    .ok()?
+                    .into_iter()
                     .find(|op| op.id == id)
                     .map(|op| op.revision)
             })
@@ -610,7 +612,7 @@ fn experience_is_agent_id_scoped_across_read_only_project_stores_and_checks_inte
     );
     let db = SqliteStore::project_path(root.path(), &projects[1])
         .unwrap()
-        .join("engineering.sqlite3");
+        .join("project.sqlite3");
     std::fs::rename(&db, db.with_extension("offline")).unwrap();
     let offline = lookup(&projects[0], &instance, json!({})).unwrap();
     assert_eq!(offline["total"], 2);
@@ -627,7 +629,7 @@ fn experience_is_agent_id_scoped_across_read_only_project_stores_and_checks_inte
 fn mainline_refresh_is_an_explicit_frozen_intent_and_accepts_only_matching_receipts() {
     let root = tempfile::tempdir().unwrap();
     struct RefreshPort(std::sync::atomic::AtomicBool);
-    impl ports::Git for RefreshPort {
+    impl devdesk_engineering::ports::Git for RefreshPort {
         fn observe_delivery_target(&self, context: &RepositoryContext) -> Result<Option<String>> {
             assert_eq!(context.target.owner, context.project);
             assert_eq!(context.target.branch, "main");
@@ -675,7 +677,7 @@ fn mainline_refresh_is_an_explicit_frozen_intent_and_accepts_only_matching_recei
     }
     let port = Arc::new(RefreshPort(false.into()));
     let mut e = project_engine(root.path());
-    e.git = port.clone();
+    devdesk_engineering::set_engine_git(&mut e, port.clone());
     let pid = command(
         &e,
         "project.create",
@@ -698,38 +700,46 @@ fn mainline_refresh_is_an_explicit_frozen_intent_and_accepts_only_matching_recei
                 path: "owned/repository".into(),
                 mainline: "main".into(),
             });
-            s.heads.push(GitHead {
-                id: format!("main:{pid}"),
-                project_id: pid.clone(),
-                revision: old.clone(),
-            });
-            let worktree = RepositoryWorktree {
+            devdesk_engineering::push_extension_row(
+                s,
+                "heads",
+                &devdesk_engineering::GitHead {
+                    id: format!("main:{pid}"),
+                    project_id: pid.clone(),
+                    revision: old.clone(),
+                },
+            )?;
+            let worktree = devdesk_engineering::RepositoryWorktree {
                 id: pid.clone(),
                 project_id: pid.clone(),
                 owner_id: pid.clone(),
-                kind: WorkspaceSlotKind::Mainline,
+                kind: devdesk_engineering::WorkspaceSlotKind::Mainline,
                 branch: "main".into(),
                 path: "owned/mainline".into(),
                 base: old.clone(),
                 operation_id: create.clone(),
             };
-            s.repository_operations.push(RepositoryOperation {
-                id: create.clone(),
-                project_id: pid.clone(),
-                action: RepositoryAction::CreateWorktree {
-                    owner: pid.clone(),
-                    worktree_kind: WorkspaceSlotKind::Mainline,
-                    base: old.clone(),
-                    branch: None,
+            devdesk_engineering::push_extension_row(
+                s,
+                "repository_operations",
+                &devdesk_engineering::RepositoryOperation {
+                    id: create.clone(),
+                    project_id: pid.clone(),
+                    action: devdesk_engineering::RepositoryAction::CreateWorktree {
+                        owner: pid.clone(),
+                        worktree_kind: devdesk_engineering::WorkspaceSlotKind::Mainline,
+                        base: old.clone(),
+                        branch: None,
+                    },
+                    status: devdesk_engineering::RepositoryOperationStatus::Completed,
+                    receipt: Some(devdesk_engineering::RepositoryReceipt::WorkspaceSlot {
+                        worktree: worktree.clone(),
+                    }),
+                    reason: String::new(),
+                    revision: 1,
                 },
-                status: RepositoryOperationStatus::Completed,
-                receipt: Some(RepositoryReceipt::WorkspaceSlot {
-                    worktree: worktree.clone(),
-                }),
-                reason: String::new(),
-                revision: 1,
-            });
-            s.repository_worktrees.push(worktree);
+            )?;
+            devdesk_engineering::push_extension_row(s, "repository_worktrees", &worktree)?;
             Ok(Value::Null)
         })
         .unwrap();
@@ -746,11 +756,17 @@ fn mainline_refresh_is_an_explicit_frozen_intent_and_accepts_only_matching_recei
         .as_str()
         .unwrap()
         .to_owned();
-    assert!(e.store.snapshot().unwrap().repository_operations.iter().any(|row| {
-        row.id == op && matches!(&row.action, RepositoryAction::RefreshMainline { revision, .. } if revision == &new)
-    }));
+    assert!(
+        devdesk_engineering::state_operations(&e.store.snapshot().unwrap())
+            .unwrap()
+            .iter()
+            .any(|row| {
+                row.id == op
+                    && matches!(&row.action, devdesk_engineering::RepositoryAction::RefreshMainline { revision, .. } if revision == &new)
+            })
+    );
     assert_eq!(
-        e.store.snapshot().unwrap().heads[0].revision,
+        devdesk_engineering::state_heads(&e.store.snapshot().unwrap()).unwrap()[0].revision,
         old,
         "command only persists an intent"
     );
@@ -766,14 +782,19 @@ fn mainline_refresh_is_an_explicit_frozen_intent_and_accepts_only_matching_recei
     );
     e.tick_repositories().unwrap();
     assert_eq!(
-        e.store.snapshot().unwrap().heads[0].revision,
+        devdesk_engineering::state_heads(&e.store.snapshot().unwrap()).unwrap()[0].revision,
         old,
         "mismatched receipt cannot change the mainline fact"
     );
     let rejected = e.store.snapshot().unwrap();
-    assert!(rejected.repository_operations.iter().any(|r| r.id == op
-        && r.status == RepositoryOperationStatus::NeedsReconciliation
-        && r.reason.contains("receipt_rejected")));
+    assert!(
+        devdesk_engineering::state_operations(&rejected)
+            .unwrap()
+            .iter()
+            .any(|r| r.id == op
+                && r.status == devdesk_engineering::RepositoryOperationStatus::NeedsReconciliation
+                && r.reason.contains("receipt_rejected"))
+    );
     assert!(
         rejected
             .governance
@@ -785,18 +806,24 @@ fn mainline_refresh_is_an_explicit_frozen_intent_and_accepts_only_matching_recei
     command(&e, "repository.reconcile", Some(&op), json!({})).unwrap();
     e.tick_repositories().unwrap();
     let after = e.store.snapshot().unwrap();
-    assert_eq!(after.heads[0].revision, new);
     assert_eq!(
-        after
-            .repository_operations
+        devdesk_engineering::state_heads(&after).unwrap()[0].revision,
+        new
+    );
+    assert_eq!(
+        devdesk_engineering::state_operations(&after)
+            .unwrap()
             .iter()
             .find(|r| r.id == op)
             .unwrap()
             .status,
-        RepositoryOperationStatus::Completed
+        devdesk_engineering::RepositoryOperationStatus::Completed
     );
     e.tick_repositories().unwrap();
-    assert_eq!(e.store.snapshot().unwrap().heads[0].revision, new);
+    assert_eq!(
+        devdesk_engineering::state_heads(&e.store.snapshot().unwrap()).unwrap()[0].revision,
+        new
+    );
 }
 
 #[test]

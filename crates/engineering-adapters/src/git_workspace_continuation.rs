@@ -119,7 +119,7 @@ impl CliGit {
         c: &RepositoryContext,
         revision: &str,
     ) -> Result<bool> {
-        let database = self.project(&c.project)?.join("engineering.sqlite3");
+        let database = self.project(&c.project)?.join("project.sqlite3");
         if !database.is_file() {
             return Ok(false);
         }
@@ -147,7 +147,7 @@ impl CliGit {
             {
                 return Ok(false);
             }
-            &request["workspace"]["handle"]["source"]["view"]
+            &request["workspace"]["handle"]["source"]["payload"]
         } else {
             &request["code_view"]
         };

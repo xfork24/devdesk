@@ -131,7 +131,7 @@ def verify_evidence(client, rows, output):
  children=[v for v in views.values() if v['runtime']['parent_execution_id'] is not None]
  assert len(children)==1, 'Expected one actual Task invocation'
  child=children[0];context=json.loads((output/'context.json').read_text());task_snapshots={};wire_deliveries={};input_reads=[]
- database=output/'data/projects'/root['runtime']['project_id']/'engineering.sqlite3'
+ database=output/'data/projects'/root['runtime']['project_id']/'project.sqlite3'
  with sqlite3.connect(database.resolve().as_uri()+'?mode=ro',uri=True) as connection:
   assert connection.execute("SELECT count(*) FROM governance_records WHERE type='workflow_waiver'").fetchone()[0]==0
   confirmations={key:json.loads(data) for key,data in connection.execute("SELECT definition_id,data FROM governance_records WHERE type='workflow_confirmation'")}

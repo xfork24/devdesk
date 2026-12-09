@@ -381,7 +381,7 @@ impl WorkflowCommit<'_> {
                     && r["data"]["epoch"] == *epoch
             }))
     }
-    pub(crate) fn is_human_driven(&mut self, root: &WorkflowHeaderFacts) -> Result<bool> {
+    pub fn is_human_driven(&mut self, root: &WorkflowHeaderFacts) -> Result<bool> {
         if matches!(self.context.actor(), WorkflowActor::Controller { .. })
             && self.command.payload["decision_ref"].is_string()
         {

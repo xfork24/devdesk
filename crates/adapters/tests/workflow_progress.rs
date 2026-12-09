@@ -20,7 +20,7 @@ fn display(conn: &Connection) {
 fn fixture(root: &std::path::Path) -> (Arc<SqliteStore>, Connection) {
     let store = Arc::new(SqliteStore::open_project(root, PROJECT).unwrap());
     let conn =
-        Connection::open(std::path::Path::new(&store.root()).join("engineering.sqlite3")).unwrap();
+        Connection::open(std::path::Path::new(&store.root()).join("project.sqlite3")).unwrap();
     let stages = (0..100)
         .map(|i| json!({"key":format!("stage-{i}"),"name":format!("Frozen stage {i}")}))
         .collect::<Vec<_>>();

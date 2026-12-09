@@ -37,8 +37,8 @@
 | [platform_facts.rs](../../../crates/core/src/platform/platform_facts.rs) | 读取本次平台调用所需的有界资源事实，处理 `entities.create` 等内核写入准备 |
 | [platform_reads.rs](../../../crates/core/src/platform/platform_reads.rs) | 基于精确源合同与选中记录执行只读平台查询 |
 | [platform_runtime.rs](../../../crates/core/src/platform/platform_runtime.rs) | 在 SQL 事务外经端口（`Git`/`Tests`/`PullRequests` 等）执行物理调用 |
-| [platform_publish.rs](../../../crates/core/src/platform/platform_publish.rs)、[platform_delivery.rs](../../../crates/core/src/platform/platform_delivery.rs)、[platform_delivery_projection.rs](../../../crates/core/src/platform/platform_delivery_projection.rs) | 准备并验证源发布、代码投影交付与远端 PR 门禁证据 |
+| [platform_publish.rs](../../../crates/engineering/src/platform_publish.rs)、[platform_delivery.rs](../../../crates/engineering/src/platform_delivery.rs)、[platform_delivery_projection.rs](../../../crates/engineering/src/platform_delivery_projection.rs) | 准备并验证源发布、代码投影交付与远端 PR 门禁证据 |
 | [platform_observations.rs](../../../crates/core/src/platform/platform_observations.rs)、[platform_reconciliation.rs](../../../crates/core/src/platform/platform_reconciliation.rs) | 接纳实际物理观察结果，按 `ReconciliationKind` 对未知副作用执行只读核对 |
-| [platform_cleanup.rs](../../../crates/core/src/platform/platform_cleanup.rs) | 为测试容器处置颁发一次性清理授权，缺失回执时仅做只读核对而不重复清理 |
+| [platform_cleanup.rs](../../../crates/engineering/src/platform_cleanup.rs) | 为测试容器处置颁发一次性清理授权，缺失回执时仅做只读核对而不重复清理 |
 
 相关验证：[manager_workspace.rs](../../../crates/adapters/tests/manager_workspace.rs)、[orchestration.rs](../../../crates/adapters/tests/orchestration.rs)、[entities_create.rs](../../../crates/adapters/tests/entities_create.rs)、[controller_event_tests.rs](../../../crates/core/src/workflow/controller_event_tests.rs)、[controller_automation_event_tests.rs](../../../crates/core/src/workflow/controller_automation_event_tests.rs)。

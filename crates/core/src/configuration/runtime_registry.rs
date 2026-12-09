@@ -34,7 +34,7 @@ pub fn registration_preconditions(command: &Command) -> Result<()> {
 /// The adapter verifies executable/image contents before calling this use case.
 /// No external operation, complete state, or business lock enters the commit.
 pub fn register_verified(
-    store: &dyn EngineeringStore,
+    store: &dyn ProjectStore,
     command: &Command,
     registration: RuntimeRegistration,
     recipe_digest: Option<String>,
@@ -104,7 +104,7 @@ pub fn register_verified(
 /// immutable seal. Its tombstone version and current absence both remain guarded.
 /// This port is used by the installer, never by the public registration command.
 pub fn recover_verified_missing(
-    store: &dyn EngineeringStore,
+    store: &dyn ProjectStore,
     registration: RuntimeRegistration,
     recipe: Option<String>,
 ) -> Result<Option<RuntimeInstallation>> {
@@ -160,7 +160,7 @@ pub fn recover_verified_missing(
 }
 
 pub fn read_installation(
-    store: &dyn EngineeringStore,
+    store: &dyn ProjectStore,
     id: &str,
 ) -> Result<Option<RuntimeInstallation>> {
     require(

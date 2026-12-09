@@ -1,7 +1,6 @@
 //! Test-only seed of a private local repository from actual Git receipts.
 use super::*;
 use crate::workspace::Workspace as HostWorkspace;
-use devdesk_domain::*;
 use devdesk_engineering_adapters::CliGit;
 use std::path::Path;
 
@@ -53,38 +52,46 @@ pub(super) fn seed(workspace: &Arc<HostWorkspace>, root: &Path, project: &str) {
                 path: repo.to_string_lossy().into(),
                 mainline: "integration-main".into(),
             });
-            s.heads.push(GitHead {
-                id: format!("main:{project}"),
-                project_id: project.to_owned(),
-                revision: base.clone(),
-            });
-            let wt = RepositoryWorktree {
+            devdesk_engineering::push_extension_row(
+                s,
+                "heads",
+                &devdesk_engineering::GitHead {
+                    id: format!("main:{project}"),
+                    project_id: project.to_owned(),
+                    revision: base.clone(),
+                },
+            )?;
+            let wt = devdesk_engineering::RepositoryWorktree {
                 id: work.owner.clone(),
                 owner_id: work.owner.clone(),
                 project_id: project.to_owned(),
-                kind: WorkspaceSlotKind::Mainline,
+                kind: devdesk_engineering::WorkspaceSlotKind::Mainline,
                 branch: work.branch.clone(),
                 path: work.path.clone(),
                 base: base.clone(),
                 operation_id: work.operation.clone(),
             };
-            s.repository_operations.push(RepositoryOperation {
-                id: work.operation.clone(),
-                project_id: project.to_owned(),
-                action: RepositoryAction::CreateWorktree {
-                    owner: work.owner.clone(),
-                    worktree_kind: WorkspaceSlotKind::Mainline,
-                    base: base.clone(),
-                    branch: None,
+            devdesk_engineering::push_extension_row(
+                s,
+                "repository_operations",
+                &devdesk_engineering::RepositoryOperation {
+                    id: work.operation.clone(),
+                    project_id: project.to_owned(),
+                    action: devdesk_engineering::RepositoryAction::CreateWorktree {
+                        owner: work.owner.clone(),
+                        worktree_kind: devdesk_engineering::WorkspaceSlotKind::Mainline,
+                        base: base.clone(),
+                        branch: None,
+                    },
+                    status: devdesk_engineering::RepositoryOperationStatus::Completed,
+                    receipt: Some(devdesk_engineering::RepositoryReceipt::WorkspaceSlot {
+                        worktree: wt.clone(),
+                    }),
+                    reason: String::new(),
+                    revision: 1,
                 },
-                status: RepositoryOperationStatus::Completed,
-                receipt: Some(RepositoryReceipt::WorkspaceSlot {
-                    worktree: wt.clone(),
-                }),
-                reason: String::new(),
-                revision: 1,
-            });
-            s.repository_worktrees.push(wt);
+            )?;
+            devdesk_engineering::push_extension_row(s, "repository_worktrees", &wt)?;
             Ok(Value::Null)
         })
         .unwrap();
@@ -102,8 +109,8 @@ pub(super) fn feature(engine: &Engine, owner: &str) {
         engine.tick_repositories().unwrap();
     }
     let state = engine.store.snapshot().unwrap();
-    let worktree = state
-        .repository_worktrees
+    let worktrees = devdesk_engineering::state_worktrees(&state).unwrap();
+    let worktree = worktrees
         .iter()
         .find(|w| w.owner_id == owner)
         .expect("actual admitted Feature worktree");

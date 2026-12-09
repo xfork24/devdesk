@@ -2,7 +2,7 @@
 use super::*;
 use std::collections::BTreeMap;
 
-pub fn permission_contract(s: &EngineeringState, target: &PermissionTargetRef) -> Result<String> {
+pub fn permission_contract(s: &ProjectState, target: &PermissionTargetRef) -> Result<String> {
     let r = s.configuration(&target.revision_id)?;
     let kind = if target.kind == PermissionTargetKind::Harness {
         "harness"
@@ -92,7 +92,7 @@ fn digest_permission_semantics(
 }
 
 pub fn compile_permission_profiles(
-    s: &EngineeringState,
+    s: &ProjectState,
     lock: &VersionedPermissionLock,
     scope: Option<ExecutionScope>,
 ) -> Result<ExecutionPermissions> {
@@ -103,7 +103,7 @@ pub fn compile_permission_profiles(
 /// nested Harness or credentials. Validate historical grants without making
 /// them executable by a Harness.
 pub fn validate_platform_test_permissions(
-    s: &EngineeringState,
+    s: &ProjectState,
     lock: &VersionedPermissionLock,
 ) -> Result<()> {
     let scope = ExecutionScope {
@@ -151,7 +151,7 @@ enum PermissionRelease {
 
 /// Reissue active bindings from known releases under the current enforcement
 /// rules. Existing binding IDs remain available to frozen work and history.
-pub fn refresh_active_bindings(s: &mut EngineeringState, scope: &Scope) -> Result<()> {
+pub fn refresh_active_bindings(s: &mut ProjectState, scope: &Scope) -> Result<()> {
     let mut assignments = BTreeMap::new();
     for row in s
         .governance
@@ -300,7 +300,7 @@ fn pre_dsh_fix_permission_contract(current: &str, provider: HarnessProvider) -> 
 /// Restore only the shipped asset sets. Keeping the original asset map also
 /// preserves the runtime guard that requires a successor for a stale binding.
 pub(crate) fn restore_permission_profiles(
-    s: &EngineeringState,
+    s: &ProjectState,
     lock: &VersionedPermissionLock,
     scope: ExecutionScope,
     assets: Option<&Value>,
@@ -420,7 +420,7 @@ fn historical_permission_contract(
 }
 
 fn compile_permission_profiles_at(
-    s: &EngineeringState,
+    s: &ProjectState,
     lock: &VersionedPermissionLock,
     scope: Option<ExecutionScope>,
     release: PermissionRelease,
@@ -556,7 +556,7 @@ fn compile_permission_profiles_at(
 }
 
 pub fn preflight_profile(
-    s: &EngineeringState,
+    s: &ProjectState,
     target: &PermissionTargetRef,
     profile: &PermissionProfile,
 ) -> Result<Value> {
@@ -657,7 +657,7 @@ pub fn preflight_profile(
 }
 
 pub fn verify_permission_installation(
-    s: &EngineeringState,
+    s: &ProjectState,
     lock: &VersionedPermissionLock,
     installation: &RuntimeInstallation,
 ) -> Result<()> {
@@ -715,14 +715,14 @@ fn permission_preset_directory(path: &Path) -> Result<PathBuf> {
     Ok(path)
 }
 
-fn preset_source_selection(s: &EngineeringState) -> Option<&ConfigurationRecord> {
+fn preset_source_selection(s: &ProjectState) -> Option<&ConfigurationRecord> {
     s.governance
         .iter()
         .filter(|r| r.r#type == "permission_source_selection")
         .max_by_key(|r| r.version)
 }
 
-fn preset_source(s: &EngineeringState) -> PermissionPresetSource {
+fn preset_source(s: &ProjectState) -> PermissionPresetSource {
     let builtin = PathBuf::from(BUILTIN_PRESET_SOURCE);
     let mut history = vec![PermissionPresetSourceRevision {
         path: builtin.clone(),
@@ -750,7 +750,7 @@ fn preset_source(s: &EngineeringState) -> PermissionPresetSource {
     }
 }
 
-fn select_preset_source(s: &mut EngineeringState, path: Option<&Path>) {
+fn select_preset_source(s: &mut ProjectState, path: Option<&Path>) {
     let previous = preset_source_selection(s);
     let data = json!({"path":path});
     if previous.is_none() && path.is_none() || previous.is_some_and(|r| r.data == data) {
@@ -788,7 +788,7 @@ impl GlobalStore {
 
     pub fn permission_preset_source_at(
         &self,
-        state: &EngineeringState,
+        state: &ProjectState,
     ) -> Result<PermissionPresetSource> {
         Ok(preset_source(state))
     }
@@ -929,7 +929,7 @@ impl GlobalStore {
     fn commit_permission_catalog(
         &self,
         before: &ConfigurationCatalogSnapshot,
-        next: EngineeringState,
+        next: ProjectState,
         request: PermissionPresetCommand<'_>,
         result: Value,
         transfer: devdesk_core::concurrency::ResourceVersion,
@@ -1017,7 +1017,7 @@ mod contract_tests {
     #[test]
     fn batch_a_permission_snapshot_restores_with_original_assets_and_contracts() {
         factory_bundle::initialize().unwrap();
-        let mut state = EngineeringState::default();
+        let mut state = ProjectState::default();
         devdesk_core::seed_configuration(&mut state);
         let mut lock = resolve_permission_lock(
             &state,
@@ -1074,7 +1074,7 @@ mod contract_tests {
     #[test]
     fn zcode_tool_events_upgrade_refreshes_active_bindings_and_reads_old_snapshots() {
         factory_bundle::initialize().unwrap();
-        let mut state = EngineeringState::default();
+        let mut state = ProjectState::default();
         devdesk_core::seed_configuration(&mut state);
         let changes = [
             (
@@ -1145,7 +1145,7 @@ mod contract_tests {
     #[test]
     fn platform_tests_keep_the_frozen_grant_across_the_dsh_runner_update() {
         factory_bundle::initialize().unwrap();
-        let mut state = EngineeringState::default();
+        let mut state = ProjectState::default();
         devdesk_core::seed_configuration(&mut state);
         let mut lock = resolve_permission_lock(
             &state,

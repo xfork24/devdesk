@@ -1,7 +1,7 @@
 use crate::*;
 pub fn template_permission_defaults(
-    s: &mut EngineeringState,
-    contract: &dyn Fn(&EngineeringState, &PermissionTargetRef) -> Result<String>,
+    s: &mut ProjectState,
+    contract: &dyn Fn(&ProjectState, &PermissionTargetRef) -> Result<String>,
 ) -> Result<()> {
     let defaults = current_template_defaults(s)
         .ok_or_else(|| err("configuration_required", "默认模板目录未初始化"))?;
@@ -73,14 +73,14 @@ pub fn template_permission_defaults(
 impl Engine {
     pub fn ensure_default_permissions(
         &self,
-        contract: &dyn Fn(&EngineeringState, &PermissionTargetRef) -> Result<String>,
+        contract: &dyn Fn(&ProjectState, &PermissionTargetRef) -> Result<String>,
     ) -> Result<()> {
         self.initialize_permission_bindings(|state| template_permission_defaults(state, contract))
     }
 
     pub fn initialize_permission_bindings(
         &self,
-        prepare: impl FnOnce(&mut EngineeringState) -> Result<()>,
+        prepare: impl FnOnce(&mut ProjectState) -> Result<()>,
     ) -> Result<()> {
         let before = self.store.configuration_snapshot()?;
         let transfer = configuration_transfer_witness(self.store.as_ref())?;
@@ -120,7 +120,7 @@ impl Engine {
         c: &Command,
         fingerprint: &str,
         preview: &Value,
-        contract: &dyn Fn(&EngineeringState, &PermissionTargetRef) -> Result<String>,
+        contract: &dyn Fn(&ProjectState, &PermissionTargetRef) -> Result<String>,
     ) -> Result<Value> {
         if let Some(receipt) = self.store.replay_commit(&c.command_id, fingerprint)? {
             return Ok(receipt.result);

@@ -12,7 +12,7 @@
 | 启动与轮询推进 | [conversation_start.rs](../../../crates/core/src/session/conversation_start.rs)、[conversation_runtime.rs](../../../crates/core/src/session/conversation_runtime.rs) | 通过 `ports::Harness` 推进会话启动、轮次派发、协议观察与终态判定 |
 | 观察、捕获与交互 | [conversation_observations.rs](../../../crates/core/src/session/conversation_observations.rs)、[conversation_captures.rs](../../../crates/core/src/session/conversation_captures.rs)、[interaction_delivery.rs](../../../crates/core/src/session/interaction_delivery.rs) | 落盘供应商消息/终态、生成对话捕获快照，以及把合法人工回答回传给挂起的 `PendingInteraction` |
 | 控制、回收与核对 | [conversation_controls.rs](../../../crates/core/src/session/conversation_controls.rs)、[conversation_workers.rs](../../../crates/core/src/session/conversation_workers.rs)、[worker_reconciliation.rs](../../../crates/core/src/session/worker_reconciliation.rs) | 取消轮次、核对 worker 停止证明与容器清理；结果不明时保留核对状态 |
-| 工作区续跑 | [workspace_continuation.rs](../../../crates/core/src/platform/workspace_continuation.rs) | 在同一执行的不同轮次之间保留静止且未提交的工作区现场，确保续跑仅复用经内核核验的同一冻结输入与权限边界 |
+| 工作区续跑 | [workspace_continuation.rs](../../../crates/engineering/src/workspace_continuation.rs) | 在同一执行的不同轮次之间保留静止且未提交的工作区现场，确保续跑仅复用经内核核验的同一冻结输入与权限边界 |
 | 讨论提案 | [proposal_commands.rs](../../../crates/core/src/entity/proposal_commands.rs) | `native_proposal_command`：基于真实完成讨论与精确目标版本创建、修订、拒绝或采用提案，绝不赋予工作流或平台执行证明 |
 
 ## 2. 项目生命周期、归属与材料封存

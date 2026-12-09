@@ -7,7 +7,7 @@ use crate::{
     *,
 };
 
-pub(crate) struct NativeConversationInput {
+pub struct NativeConversationInput {
     pub session: Session,
     pub original: ResourceSnapshot,
     pub read_set: ReadSet,
@@ -17,14 +17,14 @@ pub(crate) struct NativeConversationInput {
     pub client: String,
     pub references: Value,
     pub task_source: Option<ConfigurationRecord>,
-    pub code_view: Option<FrozenCode>,
+    pub code_view: Option<Value>,
     pub workspace: Option<FrozenResourceHandle>,
     pub origin: Origin,
     pub capture: Option<(Session, ConversationCaptureFacts)>,
     pub extra_files: Vec<(ArtifactSeal, String)>,
 }
 impl Engine {
-    pub(crate) fn admit_native_conversation_input(
+    pub fn admit_native_conversation_input(
         &self,
         c: &Command,
         fingerprint: &str,

@@ -1,7 +1,7 @@
 //! Human conversation control and provider admissions share native Turn CAS.
 use crate::{concurrency::*, *};
 
-fn fact(store: &dyn ports::EngineeringStore, key: ResourceKey) -> Result<ResourceSnapshot> {
+fn fact(store: &dyn ports::ProjectStore, key: ResourceKey) -> Result<ResourceSnapshot> {
     let mut rows = store.read_resources(std::slice::from_ref(&key))?;
     require(
         rows.len() == 1 && rows[0].resource == key,
@@ -11,7 +11,7 @@ fn fact(store: &dyn ports::EngineeringStore, key: ResourceKey) -> Result<Resourc
 }
 
 pub(crate) fn control(
-    store: &dyn ports::EngineeringStore,
+    store: &dyn ports::ProjectStore,
     method: &str,
     c: &Command,
     context: &InvocationContext,

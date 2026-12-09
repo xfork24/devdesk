@@ -239,7 +239,7 @@ fn database_persists_sources_and_rebuilds_execution_views_after_reopen() {
     let e = engine(dir.path());
     let before = e.store.snapshot().unwrap();
     let agent = before.resolve_agent(&default_agent_id("analyst")).unwrap();
-    let conn = rusqlite::Connection::open(dir.path().join("engineering.sqlite3")).unwrap();
+    let conn = rusqlite::Connection::open(dir.path().join("project.sqlite3")).unwrap();
     let count:u64=conn.query_row("SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name IN ('definitions','harnesses','sandboxes')",[],|r|r.get(0)).unwrap();
     assert_eq!(count, 0);
     let copied:u64=conn.query_row("SELECT COUNT(*) FROM source_definitions WHERE type='agent' AND (json_extract(refs,'$.model_ref') IS NOT NULL OR json_extract(data,'$.model_ref') IS NOT NULL OR json_extract(data,'$.permission_selection') IS NOT NULL)",[],|r|r.get(0)).unwrap();

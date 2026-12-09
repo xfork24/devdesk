@@ -403,12 +403,12 @@ fn read_snapshot(root: &Path, entry: &Value, snapshot_id: &str) -> Result<Value>
 
     let pid = devdesk_core::read_models::identifier(entry, "project_id")?;
     let path = experience_index::source_path(root, &pid)?;
-    let conn = connection_pool::ManagedConnection::read_only(&path.join("engineering.sqlite3"))?;
+    let conn = connection_pool::ManagedConnection::read_only(&path.join("project.sqlite3"))?;
     conn.execute_batch("BEGIN;").map_err(storage)?;
     let raw: Value = load_table_filtered_params(&conn, "snapshots", "id=?1", &[&snapshot_id])?
         .pop()
         .ok_or_else(|| err("not_found", "快照内容已不可用"))?;
-    let mut state = EngineeringState {
+    let mut state = ProjectState {
         governance: source_store::load_catalog_records(&conn)?,
         ..Default::default()
     };
@@ -544,7 +544,7 @@ fn read_snapshot(root: &Path, entry: &Value, snapshot_id: &str) -> Result<Value>
 }
 
 #[cfg(test)]
-fn enrich_entry(state: &EngineeringState, value: &Value) -> Value {
+fn enrich_entry(state: &ProjectState, value: &Value) -> Value {
     let mut entry = value.clone();
     entry["availability"] = json!("available");
     let source = state
@@ -647,7 +647,7 @@ pub fn discussion_catalog(
         });
         states.push(cached);
     }
-    let shared = EngineeringState {
+    let shared = ProjectState {
         governance: global,
         ..Default::default()
     };
@@ -714,7 +714,7 @@ impl devdesk_core::ports::AgentContextReader for Reader {
         )?;
         let catalog = SqliteStore::read_project_catalog(&self.root, project)?;
         let path = SqliteStore::project_path(&self.root, project)?;
-        let pool = connection_pool::ConnectionPool::read_only(&path.join("engineering.sqlite3"))?;
+        let pool = connection_pool::ConnectionPool::read_only(&path.join("project.sqlite3"))?;
         if matches!(
             method,
             "project.overview" | "project.records.list" | "project.record.read"
@@ -789,7 +789,7 @@ impl devdesk_core::ports::AgentContextReader for Reader {
                 .ok_or_else(|| err("storage", "经验来源缺失"))?;
             let path = experience_index::source_path(&self.root, project)?;
             let conn =
-                connection_pool::ManagedConnection::read_only(&path.join("engineering.sqlite3"))?;
+                connection_pool::ManagedConnection::read_only(&path.join("project.sqlite3"))?;
             let artifact: Artifact =
                 load_table_filtered_params(&conn, "artifacts", "id=?1", &[&artifact])?
                     .pop()
@@ -853,8 +853,7 @@ impl devdesk_core::ports::AgentContextReader for Reader {
             }
             let path = SqliteStore::project_path(&self.root, &project.id)?;
             let pool =
-                match connection_pool::ConnectionPool::read_only(&path.join("engineering.sqlite3"))
-                {
+                match connection_pool::ConnectionPool::read_only(&path.join("project.sqlite3")) {
                     Ok(pool) => pool,
                     Err(_) => continue,
                 };
@@ -970,7 +969,7 @@ mod provenance_tests {
     }
     #[test]
     fn legacy_experience_uses_exact_execution_plan_and_keeps_ambiguous_sources_unknown() {
-        let mut state = EngineeringState::default();
+        let mut state = ProjectState::default();
         state.governance.push(fact(
             "configured_session",
             "link",

@@ -216,7 +216,7 @@ fn profile(
         .remove(0);
     let encoded = serde_json::to_vec(original.value.as_ref().unwrap()).unwrap();
     let query = json!({"project_id":project,"id":root,"view":"status","step_limit":25});
-    let database = directory.join("engineering.sqlite3");
+    let database = directory.join("project.sqlite3");
     let conn = Connection::open(&database).unwrap();
     let canonical_bytes: u64 = conn
         .query_row(
@@ -308,7 +308,7 @@ fn profile(
         commits.push(json!({"case":case,"stage":"commit_step_reason","sample":sample,"warmup":sample==0,"ms":ms,"measurement":measurement,"cursor":receipt.cursor}));
     }
     let io_after = process_io();
-    let wal_bytes = fs::metadata(directory.join("engineering.sqlite3-wal"))
+    let wal_bytes = fs::metadata(directory.join("project.sqlite3-wal"))
         .map(|m| m.len())
         .unwrap_or(0);
     let after = checkpoint(&conn);

@@ -166,12 +166,16 @@ impl Engine {
                 header: resources.header.clone(),
             };
             let mut reads = resources.reads.clone();
-            if let Some(evidence) =
-                self.candidate_test_evidence(&root, &resources.execution, &mut reads)?
-            {
-                commit.witness(reads.versions().iter().cloned())?;
-                context["candidate_test_evidence"] = evidence;
+            for ext in crate::registered_engine_extensions() {
+                ext.augment_observation_context(
+                    self,
+                    &root,
+                    &resources.execution,
+                    &mut context,
+                    &mut reads,
+                )?;
             }
+            commit.witness(reads.versions().iter().cloned())?;
         }
         if let Some(drafts) = resources.execution.runtime_context.get("retry_drafts") {
             context["retry_drafts"] = drafts.clone();
@@ -518,9 +522,12 @@ fn has_independent_red_consumer(plan: &ConfiguredWorkflowPlan, producer: &StepDe
             let StepExecutor::Tool { tool_ref, arguments, .. } = &step.executor else {
                 return false;
             };
-            plan.definitions
-                .get(tool_ref)
-                .is_some_and(|tool| tool.data["qualified_name"] == "tests.run")
+            plan.definitions.get(tool_ref).is_some_and(|tool| {
+                tool.data["qualified_name"]
+                    .as_str()
+                    .and_then(crate::handler_semantics)
+                    .is_some_and(|s| s.supports_independent_red_authoring)
+            })
                 && matches!(arguments.get("expect_assertion_failure"), Some(InputBinding::Constant { value }) if value == &json!(true))
                 && matches!(arguments.get("recipe"), Some(InputBinding::Source { source }) if source.step == producer.key && source.pointer == "/recipe")
         })
@@ -548,6 +555,23 @@ mod tests {
             "execution_selection": {"sandbox_ref": "sandbox:1", "harness": {"mode":"follow_target"}, "sandbox": {"mode":"follow_target"}},
             "integration_locks": {}, "specification_view": []
         })).unwrap();
+        let _ = crate::register_extension(crate::ExtensionDescriptor {
+            id: "test.red_authoring",
+            version: 1,
+            handlers: vec![crate::RegisteredHandler {
+                name: "sample.red_test",
+                semantics: crate::ToolSemantics {
+                    supports_independent_red_authoring: true,
+                    ..crate::ToolSemantics::standard()
+                },
+            }],
+            core_inputs: vec![],
+            core_input_selections: vec![],
+            hooks: vec![],
+            resources: vec![],
+            provided_inputs: vec![],
+            protected_workspace_paths: vec![],
+        });
         let tool = crate::governance::record(
             "tool",
             "test-tool".into(),
@@ -555,7 +579,7 @@ mod tests {
             "Tests".into(),
             1,
             None,
-            json!({"qualified_name": "tests.run"}),
+            json!({"qualified_name": "sample.red_test"}),
             true,
         );
         plan.definitions.insert("test-tool:1".into(), tool);

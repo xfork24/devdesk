@@ -37,7 +37,7 @@ impl Workspace {
     fn template_reset_targets(&self) -> Result<Vec<String>> {
         let mut targets = Vec::new();
         if SqliteStore::global_discussion_path(Path::new(&self.global.root()))?
-            .join("engineering.sqlite3")
+            .join("project.sqlite3")
             .is_file()
         {
             targets.push(GLOBAL_DISCUSSION_NAMESPACE.into());
@@ -78,7 +78,7 @@ impl Workspace {
                 let engine = if target.id == GLOBAL_DISCUSSION_NAMESPACE {
                     require(
                         SqliteStore::global_discussion_path(Path::new(&self.global.root()))?
-                            .join("engineering.sqlite3")
+                            .join("project.sqlite3")
                             .is_file(),
                         "全局讨论库缺失，不能自动重建",
                     )?;
@@ -124,7 +124,7 @@ impl Workspace {
         let mut drafts = 0usize;
         let mut seen = BTreeSet::new();
         let mut inspect =
-            |namespace: &str, s: &EngineeringState| {
+            |namespace: &str, s: &ProjectState| {
                 for r in s.governance.iter().filter(|r| {
                     template_definition_kind(&r.r#type) && template_record_current(s, r)
                 }) {
@@ -264,7 +264,9 @@ impl Workspace {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::workspace::tests::{create, read_project};
+    use crate::workspace::tests::create;
+    #[cfg(feature = "builtin-engineering")]
+    use crate::workspace::tests::read_project;
     fn workspace(root: &Path) -> Arc<Workspace> {
         Workspace::open_with_adapters(root, crate::test_runtime::adapters()).unwrap()
     }
@@ -353,7 +355,7 @@ mod tests {
 
         let database = SqliteStore::project_path(dir.path(), &b)
             .unwrap()
-            .join("engineering.sqlite3");
+            .join("project.sqlite3");
         let unavailable = database.with_extension("offline");
         std::fs::rename(&database, &unavailable).unwrap();
         let w = workspace(dir.path());
@@ -388,6 +390,7 @@ mod tests {
         assert_eq!(progress(&w), completed);
     }
 
+    #[cfg(feature = "builtin-engineering")]
     #[test]
     fn factory_update_preserves_custom_sources_and_replays_the_reviewed_command() {
         let dir = tempfile::tempdir().unwrap();
@@ -508,6 +511,7 @@ mod tests {
             DEFAULT_HARNESS_ID
         );
     }
+    #[cfg(feature = "builtin-engineering")]
     #[test]
     fn reset_deletes_custom_definitions_clears_invalid_bindings_and_preserves_execution_records() {
         let dir = tempfile::tempdir().unwrap();
@@ -691,6 +695,7 @@ mod tests {
         let revised = write(&w, "role.revise", Some(&default_role_id("analyst")), json!({"name":"Can edit after reset","data":{"instructions":"新的职责","visibility":{"kind":"global"}}}), None).unwrap();
         assert_eq!(revised["id"], role["id"]);
     }
+    #[cfg(feature = "builtin-engineering")]
     #[test]
     fn historical_session_keeps_its_agent_and_role_after_reset() {
         let dir = tempfile::tempdir().unwrap();
@@ -749,22 +754,20 @@ mod tests {
         let project = create(&w, "Catalog reset");
         let engine = w.project_engine(Some(&project)).unwrap();
         let discussion = w.initialize_global_discussion().unwrap();
-        let publish_reset = |params: Value,
-                             preview: &Value,
-                             contract: &dyn Fn(
-            &EngineeringState,
-            &PermissionTargetRef,
-        ) -> Result<String>| {
-            let command: Command = serde_json::from_value(params).unwrap();
-            w.configuration
-                .reset_factory_catalog(
-                    &command,
-                    &command_fingerprint("configuration.templates.reset", &command),
-                    preview,
-                    contract,
-                )
-                .unwrap()
-        };
+        let publish_reset =
+            |params: Value,
+             preview: &Value,
+             contract: &dyn Fn(&ProjectState, &PermissionTargetRef) -> Result<String>| {
+                let command: Command = serde_json::from_value(params).unwrap();
+                w.configuration
+                    .reset_factory_catalog(
+                        &command,
+                        &command_fingerprint("configuration.templates.reset", &command),
+                        preview,
+                        contract,
+                    )
+                    .unwrap()
+            };
         let mut preview = w.template_snapshot_summary().unwrap();
         preview["pristine"] = json!(false);
         // Simulate an older installation's binding contract for the same Sandbox.
@@ -873,6 +876,7 @@ mod tests {
             .unwrap();
     }
 
+    #[cfg(feature = "builtin-engineering")]
     #[test]
     fn stale_preview_and_stale_pages_cannot_publish_and_failed_transaction_rolls_back() {
         let dir = tempfile::tempdir().unwrap();
@@ -910,6 +914,7 @@ mod tests {
         assert_eq!(w.dispatch("role.revise",json!({"command_id":id(),"target":default_role_id("analyst"),"expected_revision":1,"expected_catalog_generation":1,"payload":{"name":"Stale edit","data":{"instructions":"old body","visibility":{"kind":"global"}}}})).unwrap_err().code,"catalog_changed");
     }
 
+    #[cfg(feature = "builtin-engineering")]
     #[test]
     fn every_definition_kind_and_mcp_binding_reset_even_when_only_names_changed() {
         let dir = tempfile::tempdir().unwrap();

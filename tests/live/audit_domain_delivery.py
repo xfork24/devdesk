@@ -25,7 +25,7 @@ root = args.report.resolve()
 context = json.loads((root / "context.json").read_text())
 views = json.loads((root / "latest-tree.json").read_text())
 dataset, project = evidence_roots(args.data_root or root / "data", context["project"])
-db = sqlite3.connect(f"file:{project / 'engineering.sqlite3'}?mode=ro", uri=True)
+db = sqlite3.connect(f"file:{project / 'project.sqlite3'}?mode=ro", uri=True)
 repo = args.github_repo
 assert context.get("github_repo") == repo or "test" in repo.lower(), "use the exact designated acceptance repository"
 assert len(views) == 2

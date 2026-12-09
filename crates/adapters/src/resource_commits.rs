@@ -585,9 +585,25 @@ fn value(conn: &Connection, key: &ResourceKey) -> Result<Option<Value>> {
         }
         "conversation_capacity" => conn.query_row("SELECT count(*) FROM turns t WHERE t.project_id=?1 AND t.status NOT IN ('queued','completed','failed','cancelled') AND EXISTS(SELECT 1 FROM executions e WHERE e.session_id=t.session_id AND e.writer_revoked=0)", [&key.id], |r| r.get::<_,u64>(0)).map(|v| Some(json!({"active":v}))).map_err(storage),
         "conversation_writers" => {
-            let mut q = conn.prepare_cached("SELECT json_object('runtime_binding',json(s.runtime_binding),'worktree',json_extract(t.code_view,'$.context.source.worktree')) FROM turns t JOIN sessions s ON s.id=t.session_id WHERE t.project_id=?1 AND t.status NOT IN ('queued','completed','failed','cancelled') AND t.code_view IS NOT NULL AND EXISTS(SELECT 1 FROM executions e WHERE e.session_id=s.id AND e.writer_revoked=0) AND EXISTS(SELECT 1 FROM governance_records g WHERE g.type='configured_execution_task' AND g.definition_id=t.id) LIMIT 2049").map_err(storage)?;
-            let mut rows = q.query_map([&key.id], |r| r.get::<_,String>(0)).map_err(storage)?.map(|r| serde_json::from_str::<Value>(&r.map_err(storage)?).map_err(storage)).collect::<Result<Vec<_>>>()?;
-            let mut fences=conn.prepare_cached("SELECT json_object('workspace_operation',id,'worktree',json_extract(data,'$.worktree')) FROM governance_records WHERE type='platform_workspace_fence' AND owner_project=?1 AND json_extract(data,'$.status')='active' LIMIT 2049").map_err(storage)?;
+            let mut q = conn.prepare_cached("SELECT json(s.runtime_binding),json(t.code_view) FROM turns t JOIN sessions s ON s.id=t.session_id WHERE t.project_id=?1 AND t.status NOT IN ('queued','completed','failed','cancelled') AND t.code_view IS NOT NULL AND EXISTS(SELECT 1 FROM executions e WHERE e.session_id=s.id AND e.writer_revoked=0) AND EXISTS(SELECT 1 FROM governance_records g WHERE g.type='configured_execution_task' AND g.definition_id=t.id) LIMIT 2049").map_err(storage)?;
+            let mut rows = q
+                .query_map([&key.id], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))
+                .map_err(storage)?
+                .map(|r| {
+                    let (binding, view) = r.map_err(storage)?;
+                    let binding: Value = serde_json::from_str(&binding).map_err(storage)?;
+                    let view: Value = serde_json::from_str(&view).map_err(storage)?;
+                    let workspace_path = devdesk_core::registered_engine_extensions()
+                        .iter()
+                        .find_map(|ext| ext.workspace_view_path(&view))
+                        .or_else(|| view["workspace_path"].as_str().map(str::to_owned));
+                    Ok(json!({
+                        "runtime_binding": binding,
+                        "workspace_path": workspace_path,
+                    }))
+                })
+                .collect::<Result<Vec<_>>>()?;
+            let mut fences=conn.prepare_cached("SELECT json_object('workspace_operation',id,'workspace_path',json_extract(data,'$.workspace_path')) FROM governance_records WHERE type='platform_workspace_fence' AND owner_project=?1 AND json_extract(data,'$.status')='active' LIMIT 2049").map_err(storage)?;
             rows.extend(fences.query_map([&key.id],|r|r.get::<_,String>(0)).map_err(storage)?.map(|r|serde_json::from_str::<Value>(&r.map_err(storage)?).map_err(storage)).collect::<Result<Vec<_>>>()?);
             require(rows.len() <= 2048, "活动工作区 writer 超出有界准入预算")?;
             Ok(Some(json!(rows)))

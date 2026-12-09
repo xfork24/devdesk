@@ -180,7 +180,7 @@ impl Engine {
         Ok(scopes)
     }
 
-    pub(crate) fn consume_native_rework_budgets(
+    pub fn consume_native_rework_budgets(
         &self,
         commit: &mut WorkflowCommit<'_>,
         root: &WorkflowHeaderFacts,

@@ -18,7 +18,7 @@ def application_receipts(root):
     import sqlite3
 
     receipts = {}
-    for database in root.rglob("engineering.sqlite3"):
+    for database in root.rglob("project.sqlite3"):
         with contextlib.closing(sqlite3.connect(database.as_uri() + "?mode=ro", uri=True)) as conn:
             receipts[str(database.relative_to(root))] = conn.execute(
                 "SELECT id,fingerprint,cursor FROM operations WHERE id LIKE 'factory-reset-sync:%' ORDER BY id",

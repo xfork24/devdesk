@@ -1,5 +1,26 @@
 //! Frozen test commands are explicit engineering input, independent of a model's success claim.
-use crate::*;
+use devdesk_domain::{Id, Origin, Result, err, require};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TestOutcome {
+    Succeeded,
+    Failed,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TestResult {
+    pub operation_id: Id,
+    pub status: TestOutcome,
+    pub candidate: String,
+    pub environment: String,
+    pub origin: Origin,
+    pub assertion_failed: bool,
+    pub expected_failure: bool,
+    pub failure_type: Option<String>,
+}
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum TestRunner {

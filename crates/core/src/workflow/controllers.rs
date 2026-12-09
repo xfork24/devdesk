@@ -81,12 +81,12 @@ pub(crate) fn operation(method: &str) -> &str {
     }
 }
 
-pub(crate) fn binding<'a>(s: &'a EngineeringState, sid: &str) -> Option<&'a ConfigurationRecord> {
+pub(crate) fn binding<'a>(s: &'a ProjectState, sid: &str) -> Option<&'a ConfigurationRecord> {
     s.governance
         .iter()
         .find(|r| r.r#type == "controller_session" && r.definition_id == sid)
 }
-pub(crate) fn authorized_send(s: &EngineeringState, c: &Command) -> bool {
+pub(crate) fn authorized_send(s: &ProjectState, c: &Command) -> bool {
     let Some(target) = c.target.as_deref() else {
         return false;
     };
@@ -110,7 +110,7 @@ pub(crate) fn authorized_send(s: &EngineeringState, c: &Command) -> bool {
 }
 
 #[cfg(test)]
-fn controller_platform_wait_ms(state: &EngineeringState, turn: &str, start: u64, end: u64) -> u64 {
+fn controller_platform_wait_ms(state: &ProjectState, turn: &str, start: u64, end: u64) -> u64 {
     let mut intervals: Vec<_> = state
         .governance
         .iter()
@@ -143,7 +143,7 @@ mod reply_tests {
 
     #[test]
     fn platform_wait_counts_overlaps_once_and_clamps_to_the_turn() {
-        let mut state = EngineeringState::default();
+        let mut state = ProjectState::default();
         for (id, start, finish) in [("a", 10, Some(50)), ("b", 40, Some(70)), ("c", 80, None)] {
             let mut call = record(
                 "controller_tool_call",

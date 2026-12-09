@@ -51,7 +51,7 @@ fn existing_delivery_republishes_only_transport_and_invalidates_old_approval() {
         )])
         .unwrap();
     let publication = selected[0].value.as_ref().unwrap()["data"]["publication"].clone();
-    let database = std::path::Path::new(&store.root()).join("engineering.sqlite3");
+    let database = std::path::Path::new(&store.root()).join("project.sqlite3");
     let budgets = counters(&database);
     e.execute("workflow.pause",Command{command_id:id(),target:Some(root.clone()),expected_revision:before["record"]["revision"].as_u64(),payload:json!({"plan_revision_id":before["runtime"]["active_plan_revision_id"],"control_version":before["runtime"]["control_version"]})}).unwrap();
     let paused = view(&e, &pid, &root);

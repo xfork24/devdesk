@@ -65,7 +65,7 @@ impl CatalogCache {
             return Ok(snapshot);
         }
         let _build = performance::Span::new("catalog.build");
-        let mut state = EngineeringState {
+        let mut state = ProjectState {
             governance: source_store::load_catalog_records(transaction)?,
             projects: if project {
                 load_table(transaction, "projects")?

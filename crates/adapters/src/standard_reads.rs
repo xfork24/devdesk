@@ -31,7 +31,7 @@ fn records(
 }
 
 fn restore_selected<'a>(
-    state: &EngineeringState,
+    state: &ProjectState,
     selected: impl IntoIterator<Item = &'a mut ConfigurationRecord>,
 ) -> Result<()> {
     let _span = performance::Span::new("standard.restore_selected");
@@ -86,7 +86,7 @@ pub(super) fn work_configuration(
     })
 }
 
-pub(super) fn snapshot(store: &SqliteStore, usage_ref: Option<&str>) -> Result<EngineeringState> {
+pub(super) fn snapshot(store: &SqliteStore, usage_ref: Option<&str>) -> Result<ProjectState> {
     let _span = performance::Span::new("standard.work_projection");
     workflow_details::with_catalog(store, |catalog| {
         let conn = store.connection.read()?;

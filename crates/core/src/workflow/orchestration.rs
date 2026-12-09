@@ -50,7 +50,7 @@ pub(crate) fn freeze_plan_record(
     Ok(plan)
 }
 
-pub(crate) fn read_chunk(value: &Value, p: &Value) -> Result<Value> {
+pub fn read_chunk(value: &Value, p: &Value) -> Result<Value> {
     let digest = configuration_hash(value);
     if let Some(expected) = p["value_digest"].as_str() {
         require(expected == digest, "读取快照已变化，请重新读取")?;
@@ -168,7 +168,7 @@ impl Engine {
 }
 /// Read exact immutable outputs within a Workflow root without activating it.
 pub fn read_workflow_outputs(
-    s: &EngineeringState,
+    s: &ProjectState,
     instance: &ConfiguredWorkflowInstance,
     p: &Value,
 ) -> Result<Value> {

@@ -2,7 +2,7 @@
 use crate::*;
 
 pub(crate) fn validate_source_payload(
-    s: &EngineeringState,
+    s: &ProjectState,
     family: &str,
     refs: &References,
     data: &Value,
@@ -103,7 +103,7 @@ pub(crate) fn validate_source_payload(
 }
 // Record fields map one-to-one onto the persisted governance row.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn record(
+pub fn record(
     kind: &str,
     definition_id: Id,
     scope: Scope,
@@ -182,7 +182,7 @@ pub(crate) fn record_with_refs(
         created_at: if source_kind { 0 } else { now() },
     }
 }
-pub(crate) fn update_record(r: &mut ConfigurationRecord, data: Value) {
+pub fn update_record(r: &mut ConfigurationRecord, data: Value) {
     if r.data != data {
         r.content_hash = content_digest(&r.refs, &data);
         r.data = data;
@@ -192,7 +192,7 @@ pub(crate) fn update_record(r: &mut ConfigurationRecord, data: Value) {
 fn decode<T: serde::de::DeserializeOwned>(v: &Value) -> Result<T> {
     serde_json::from_value(v.clone()).map_err(|e| err("invalid_params", e.to_string()))
 }
-fn check_scope(s: &EngineeringState, scope: &Scope, store_project: Option<&str>) -> Result<()> {
+fn check_scope(s: &ProjectState, scope: &Scope, store_project: Option<&str>) -> Result<()> {
     if scope.is_global() {
         require(store_project.is_none(), "全局定义必须由全局配置入口编辑")
     } else {
@@ -207,7 +207,7 @@ fn check_scope(s: &EngineeringState, scope: &Scope, store_project: Option<&str>)
     }
 }
 pub(crate) fn reference<'a>(
-    s: &'a EngineeringState,
+    s: &'a ProjectState,
     id: &str,
     kind: &str,
     scope: &Scope,
@@ -234,7 +234,7 @@ pub(crate) fn reference<'a>(
     Ok(r)
 }
 pub(crate) fn validate_composition(
-    s: &EngineeringState,
+    s: &ProjectState,
     a: &AgentComposition,
     scope: &Scope,
 ) -> Result<()> {
@@ -285,7 +285,7 @@ pub(crate) fn validate_composition(
     )
 }
 pub(crate) fn install_agent_profile(
-    s: &mut EngineeringState,
+    s: &mut ProjectState,
     r: &ConfigurationRecord,
     a: &AgentComposition,
 ) {
@@ -323,7 +323,7 @@ pub(crate) fn install_agent_profile(
 }
 
 #[cfg(test)]
-fn store_experience(state: &mut EngineeringState, mut entry: ConfigurationRecord) {
+fn store_experience(state: &mut ProjectState, mut entry: ConfigurationRecord) {
     if let Some(feature) = entry.data["feature_id"].as_str() {
         entry.id = format!(
             "experience:{}",
@@ -360,7 +360,7 @@ impl Engine {
         &self,
         method: &str,
         c: &Command,
-        s: &mut EngineeringState,
+        s: &mut ProjectState,
     ) -> Result<Option<Value>> {
         let p = &c.payload;
         let target = c.target.as_deref().unwrap_or("");
@@ -854,7 +854,7 @@ mod tests {
 
     #[test]
     fn feature_experience_updates_one_record_across_sessions_and_preserves_snapshots() {
-        let mut state = EngineeringState::default();
+        let mut state = ProjectState::default();
         let entry = |agent: &str, feature: &str, snapshot: &str| {
             record(
                 "experience",

@@ -1,7 +1,7 @@
 use super::*;
 pub struct ConfigurationBackend;
 impl ports::ConfigurationBackend for ConfigurationBackend {
-    fn prepare_permission_binding(&self, s: &EngineeringState, change: &Value) -> Result<Value> {
+    fn prepare_permission_binding(&self, s: &ProjectState, change: &Value) -> Result<Value> {
         let mut change = change.clone();
         let target: PermissionTargetRef =
             serde_json::from_value(change["target"].clone()).map_err(storage)?;

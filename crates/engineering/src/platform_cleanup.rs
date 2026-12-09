@@ -1,13 +1,7 @@
 //! Test disposal has its own once-only grant. Missing acknowledgements use
 //! read-only inspection and never trigger another cleanup operation.
-use crate::{
-    concurrency::*,
-    governance::{record, update_record},
-    platform_facts::{one, restored},
-    workflow_resources::version,
-    *,
-};
-impl Engine {
+use crate::runtime_support::*;
+impl Eng<'_> {
     pub(crate) fn prepare_platform_test_cleanup(
         &self,
         effect: &ConfigurationRecord,
@@ -71,7 +65,7 @@ impl Engine {
     pub(crate) fn drive_platform_test_cleanup(&self) -> Result<()> {
         for status in ["prepared", "running"] {
             for original in self.pending_runtime_records("platform_test_cleanup", status)? {
-                let mut row = restored(self, &original)?;
+                let mut row = restored(self.0, &original)?;
                 let request: ports::TestRequest =
                     serde_json::from_value(row.data["request"].clone())
                         .map_err(|e| err("storage", e.to_string()))?;
@@ -135,22 +129,25 @@ impl Engine {
                     false
                 };
                 let result = if fresh {
-                    self.tests
+                    self.tests()
                         .cleanup_test(&request)
                         .map(|_| Some(json!({"cleaned":true})))
                 } else {
                     match self.platform_observed(&grant, "cleanup")? {
                         Some((_, Ok(Some(value)))) if value["cleaned"] == true => Ok(Some(value)),
-                        _ => self.tests.inspect_test_cleanup(&request).and_then(|done| {
-                            if done {
-                                Ok(Some(json!({"cleaned":true,"inspected":true})))
-                            } else {
-                                Err(err(
-                                    "needs_reconciliation",
-                                    "原清理结果未知，不重新移除容器",
-                                ))
-                            }
-                        }),
+                        _ => self
+                            .tests()
+                            .inspect_test_cleanup(&request)
+                            .and_then(|done| {
+                                if done {
+                                    Ok(Some(json!({"cleaned":true,"inspected":true})))
+                                } else {
+                                    Err(err(
+                                        "needs_reconciliation",
+                                        "原清理结果未知，不重新移除容器",
+                                    ))
+                                }
+                            }),
                     }
                 };
                 let observed = self.platform_observe(

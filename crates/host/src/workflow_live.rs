@@ -94,38 +94,46 @@ fn actual_git_docker_workflow_handoffs() {
                 path: repo.to_string_lossy().into(),
                 mainline: "integration-main".into(),
             });
-            s.heads.push(GitHead {
-                id: format!("main:{project}"),
-                project_id: project.clone(),
-                revision: base.clone(),
-            });
-            let wt = RepositoryWorktree {
+            devdesk_engineering::push_extension_row(
+                s,
+                "heads",
+                &devdesk_engineering::GitHead {
+                    id: format!("main:{project}"),
+                    project_id: project.clone(),
+                    revision: base.clone(),
+                },
+            )?;
+            let wt = devdesk_engineering::RepositoryWorktree {
                 id: work.owner.clone(),
                 owner_id: work.owner.clone(),
                 project_id: project.clone(),
-                kind: WorkspaceSlotKind::Mainline,
+                kind: devdesk_engineering::WorkspaceSlotKind::Mainline,
                 branch: work.branch.clone(),
                 path: work.path.clone(),
                 base: base.clone(),
                 operation_id: work.operation.clone(),
             };
-            s.repository_operations.push(RepositoryOperation {
-                id: work.operation.clone(),
-                project_id: project.clone(),
-                action: RepositoryAction::CreateWorktree {
-                    owner: work.owner.clone(),
-                    worktree_kind: WorkspaceSlotKind::Mainline,
-                    base: base.clone(),
-                    branch: None,
+            devdesk_engineering::push_extension_row(
+                s,
+                "repository_operations",
+                &devdesk_engineering::RepositoryOperation {
+                    id: work.operation.clone(),
+                    project_id: project.clone(),
+                    action: devdesk_engineering::RepositoryAction::CreateWorktree {
+                        owner: work.owner.clone(),
+                        worktree_kind: devdesk_engineering::WorkspaceSlotKind::Mainline,
+                        base: base.clone(),
+                        branch: None,
+                    },
+                    status: devdesk_engineering::RepositoryOperationStatus::Completed,
+                    receipt: Some(devdesk_engineering::RepositoryReceipt::WorkspaceSlot {
+                        worktree: wt.clone(),
+                    }),
+                    reason: String::new(),
+                    revision: 1,
                 },
-                status: RepositoryOperationStatus::Completed,
-                receipt: Some(RepositoryReceipt::WorkspaceSlot {
-                    worktree: wt.clone(),
-                }),
-                reason: String::new(),
-                revision: 1,
-            });
-            s.repository_worktrees.push(wt);
+            )?;
+            devdesk_engineering::push_extension_row(s, "repository_worktrees", &wt)?;
             Ok(Value::Null)
         })
         .unwrap();

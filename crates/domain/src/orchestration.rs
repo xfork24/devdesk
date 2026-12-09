@@ -33,7 +33,7 @@ impl Default for AgentSchedulingBudget {
     }
 }
 pub fn profile_control_policy(
-    state: &EngineeringState,
+    state: &ProjectState,
     reference: &str,
     budget: Option<&AgentSchedulingBudget>,
 ) -> Result<WorkflowControlPolicy> {

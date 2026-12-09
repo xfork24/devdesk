@@ -134,38 +134,29 @@ impl Engine {
                 artifacts: self.artifacts.as_ref(),
                 domain_reader: self.domain_reader.as_deref(),
                 project_id: Some(project),
+                host_root: None,
             };
             let provided = if let Some(ext) = crate::extension_for_group(group) {
                 ext.resolve_provided_input(&ctx, name, &configuration.data)?
             } else {
                 None
             };
-            let value = match provided {
-                Some(value) => value,
-                None if source == "verification_configuration" => {
-                    let tests = configuration
-                        .data
-                        .get("test_configuration")
-                        .filter(|v| !v.is_null())
-                        .cloned()
-                        .map_or_else(
-                            || {
-                                self.discover_project_tests()
-                                    .map(|found| json!(found.configuration))
-                            },
-                            Ok,
-                        )?;
-                    serde_json::from_value::<VerificationConfiguration>(tests.clone())
-                        .map_err(|e| err("invalid_params", e.to_string()))?
-                        .validate()?;
-                    tests
+            let mut value = provided;
+            if value.is_none() {
+                for ext in crate::registered_engine_extensions() {
+                    if let Some(v) =
+                        ext.resolve_provided_input(self, source, &configuration.data)?
+                    {
+                        value = Some(v);
+                        break;
+                    }
                 }
-                None => {
-                    return Err(err(
-                        "extension_unavailable",
-                        format!("工作流输入 {name} 的扩展提供者 {group} 未返回可用配置"),
-                    ));
-                }
+            }
+            let Some(value) = value else {
+                return Err(err(
+                    "extension_unavailable",
+                    format!("工作流输入 {name} 的扩展提供者 {group} 未返回可用配置"),
+                ));
             };
             require(
                 inputs.get(name).is_none_or(|given| given == &value),

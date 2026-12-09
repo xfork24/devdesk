@@ -75,7 +75,7 @@ fn diagnostic(
         message: e.message,
     }
 }
-pub fn configuration_fingerprint(s: &EngineeringState) -> String {
+pub fn configuration_fingerprint(s: &ProjectState) -> String {
     let mut records: Vec<_> = s
         .governance
         .iter()
@@ -103,7 +103,7 @@ pub fn configuration_fingerprint(s: &EngineeringState) -> String {
 impl Engine {
     pub fn configuration_diagnostics(
         &self,
-        s: &EngineeringState,
+        s: &ProjectState,
         records: &[ConfigurationRecord],
     ) -> Vec<ConfigurationDiagnostic> {
         let mut errors = Vec::new();
@@ -189,23 +189,23 @@ impl Engine {
     }
     pub(crate) fn configuration_candidate(
         &self,
-        before: &EngineeringState,
+        before: &ProjectState,
         change: &ConfigurationChangeSet,
         actor: &WorkflowActor,
-    ) -> Result<(EngineeringState, Vec<ConfigurationRecord>, Vec<Value>)> {
+    ) -> Result<(ProjectState, Vec<ConfigurationRecord>, Vec<Value>)> {
         let work = self.configuration_work_facts(change)?;
         self.configuration_candidate_with(before, change, actor, &work)
     }
     pub(crate) fn configuration_candidate_with(
         &self,
-        before: &EngineeringState,
+        before: &ProjectState,
         change: &ConfigurationChangeSet,
         actor: &WorkflowActor,
         work: &std::collections::BTreeMap<
             Id,
             crate::configuration_publication::ConfigurationWorkFact,
         >,
-    ) -> Result<(EngineeringState, Vec<ConfigurationRecord>, Vec<Value>)> {
+    ) -> Result<(ProjectState, Vec<ConfigurationRecord>, Vec<Value>)> {
         require(
             !change.operations.is_empty() && change.operations.len() <= 256,
             "变更集需要 1—256 项操作",
@@ -536,7 +536,7 @@ impl Engine {
     }
     fn configuration_preview_in(
         &self,
-        before: &EngineeringState,
+        before: &ProjectState,
         change: &ConfigurationChangeSet,
         actor: &WorkflowActor,
     ) -> Result<Value> {
@@ -545,7 +545,7 @@ impl Engine {
     }
     pub(crate) fn configuration_preview_with(
         &self,
-        before: &EngineeringState,
+        before: &ProjectState,
         change: &ConfigurationChangeSet,
         actor: &WorkflowActor,
         work: &std::collections::BTreeMap<
@@ -580,7 +580,7 @@ impl Engine {
         &self,
         method: &str,
         c: &Command,
-        s: &mut EngineeringState,
+        s: &mut ProjectState,
         actor: &WorkflowActor,
     ) -> Result<Option<Value>> {
         if method != "configuration.change.apply" {
@@ -623,7 +623,7 @@ impl Engine {
         }
     }
 }
-pub fn configuration_usage(state: &EngineeringState, reference: &str) -> Result<Vec<Value>> {
+pub fn configuration_usage(state: &ProjectState, reference: &str) -> Result<Vec<Value>> {
     let mut users = Vec::new();
     for record in &state.governance {
         if ![
@@ -657,10 +657,7 @@ pub fn configuration_usage(state: &EngineeringState, reference: &str) -> Result<
     Ok(users)
 }
 
-pub fn configuration_identity_usage(
-    state: &EngineeringState,
-    reference: &str,
-) -> Result<Vec<Value>> {
+pub fn configuration_identity_usage(state: &ProjectState, reference: &str) -> Result<Vec<Value>> {
     let source = state.configuration(reference)?;
     let mut users = Vec::new();
     for r in state
@@ -679,7 +676,7 @@ pub fn configuration_identity_usage(
 pub fn check_configuration_retirements(
     change: &ConfigurationChangeSet,
     project_name: &str,
-    state: &EngineeringState,
+    state: &ProjectState,
 ) -> Result<()> {
     for op in &change.operations {
         if let ConfigurationOperation::Retire { reference, .. } = op {

@@ -7,7 +7,7 @@ impl Engine {
         self.store
             .scheduling_hints_at(&crate::environment::execution_clock())
     }
-    pub(crate) fn pending_runtime_records(
+    pub fn pending_runtime_records(
         &self,
         kind: &str,
         status: &str,

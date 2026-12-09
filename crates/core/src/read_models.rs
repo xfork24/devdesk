@@ -118,7 +118,7 @@ impl WorkflowDetailQuery {
     }
 }
 
-/// Actual facts for one selected instance, never a partial EngineeringState.
+/// Actual facts for one selected instance, never a partial ProjectState.
 /// `record.data` is a display projection for Status/History and the exact row
 /// for Detail. These DTOs cannot be used as an action baseline internally.
 pub struct WorkflowDetailFacts {
@@ -497,7 +497,7 @@ impl ExecutionWorkspaceQuery {
                 "limit",
                 "work_filter",
                 "project_offset",
-                "github_only",
+                "connected_only",
             ],
         )?;
         fn offset(params: &Value, name: &str, default: u64, maximum: u64) -> Result<u64> {
@@ -515,10 +515,10 @@ impl ExecutionWorkspaceQuery {
         // Directory pagination is validated even though it is read by the Host.
         offset(params, "project_offset", 0, 1_000_000)?;
         if params
-            .get("github_only")
+            .get("connected_only")
             .is_some_and(|value| !value.is_boolean())
         {
-            return Err(err("invalid_params", "github_only 需要布尔值"));
+            return Err(err("invalid_params", "connected_only 需要布尔值"));
         }
         let limit = offset(params, "limit", 50, 100)?;
         if limit == 0 {

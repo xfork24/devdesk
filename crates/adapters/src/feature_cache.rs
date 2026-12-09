@@ -663,7 +663,7 @@ mod tests {
     fn cached_snapshot_rebuilds_after_eviction_and_preserves_new_live_rows() {
         let tmp = tempfile::tempdir().unwrap();
         let root = tmp.path();
-        let file = root.join("engineering.sqlite3");
+        let file = root.join("project.sqlite3");
         let project = open_engineering_connection(&file).unwrap();
         feature_pack::initialize(&project).unwrap();
         feature_projection::initialize(&project).unwrap();

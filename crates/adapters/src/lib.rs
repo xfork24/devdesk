@@ -38,7 +38,6 @@ pub use factory_bundle::packaged_runtime;
 mod feature_cache;
 mod feature_pack;
 pub use feature_cache::feature_read_scope;
-pub use feature_pack::owned_git_journal;
 mod feature_projection;
 mod history_archive;
 mod payload_store;
@@ -71,11 +70,13 @@ pub use harness::{CodexHarness, DshHarness, RoutingHarness, RuntimeWorkers};
 pub mod process;
 mod runtime_images;
 pub mod runtime_preparation;
+mod runtime_recipe;
 mod runtime_registry;
 pub mod runtime_verification;
 pub use catalog::GlobalStore;
 use devdesk_core::*;
 use devdesk_domain::*;
+pub use runtime_recipe::{compose_execution_recipe, harness_execution_recipe};
 pub use runtime_registry::configuration_digest;
 const PROJECT_SCHEMA_VERSION: u32 = 64;
 use rusqlite::{
@@ -120,7 +121,7 @@ impl SqliteStore {
             !root.join("global.sqlite3").exists(),
             "此目录是全局配置库；请打开其项目数据库",
         )?;
-        let mut connection = open_engineering_connection(&root.join("engineering.sqlite3"))?;
+        let mut connection = open_engineering_connection(&root.join("project.sqlite3"))?;
         feature_pack::recover_replacements(&connection, &root)?;
         if !connection
             .query_row("SELECT contract FROM dataset_layout WHERE id=1", [], |r| {
@@ -141,7 +142,7 @@ impl SqliteStore {
         source_store::update_builtin_codex_name(&connection)?;
         Ok(Self {
             connection: connection_pool::ConnectionPool::new_engineering(
-                &root.join("engineering.sqlite3"),
+                &root.join("project.sqlite3"),
                 connection,
             )?,
             source_views: Mutex::new(Default::default()),
@@ -189,10 +190,9 @@ impl SqliteStore {
         )?;
         Ok(store)
     }
-    pub fn read_project_snapshot(data_root: &Path, project_id: &str) -> Result<EngineeringState> {
+    pub fn read_project_snapshot(data_root: &Path, project_id: &str) -> Result<ProjectState> {
         let root = Self::project_path(data_root, project_id)?;
-        let conn =
-            connection_pool::ManagedConnection::read_only(&root.join("engineering.sqlite3"))?;
+        let conn = connection_pool::ManagedConnection::read_only(&root.join("project.sqlite3"))?;
         feature_projection::mount(&conn)?;
         conn.execute_batch("BEGIN;").map_err(storage)?;
         let state = Self::load(&conn)?;
@@ -207,7 +207,7 @@ impl SqliteStore {
         project_id: &str,
     ) -> Result<std::sync::Arc<ConfigurationCatalogSnapshot>> {
         let root = Self::project_path(data_root, project_id)?;
-        let catalog = configuration_cache::read_only(&root.join("engineering.sqlite3"), true)?;
+        let catalog = configuration_cache::read_only(&root.join("project.sqlite3"), true)?;
         require(
             catalog.state.projects.iter().all(|p| p.id == project_id),
             "历史项目身份不符",
@@ -218,7 +218,7 @@ impl SqliteStore {
         data_root: &Path,
     ) -> Result<std::sync::Arc<ConfigurationCatalogSnapshot>> {
         configuration_cache::read_only(
-            &Self::global_discussion_path(data_root)?.join("engineering.sqlite3"),
+            &Self::global_discussion_path(data_root)?.join("project.sqlite3"),
             true,
         )
     }
@@ -229,10 +229,10 @@ impl SqliteStore {
         reject_symlink(&root)?;
         Ok(root)
     }
-    pub fn read_global_discussion_snapshot(data_root: &Path) -> Result<EngineeringState> {
-        let path = Self::global_discussion_path(data_root)?.join("engineering.sqlite3");
+    pub fn read_global_discussion_snapshot(data_root: &Path) -> Result<ProjectState> {
+        let path = Self::global_discussion_path(data_root)?.join("project.sqlite3");
         if !path.is_file() {
-            return Ok(EngineeringState::default());
+            return Ok(ProjectState::default());
         }
         let conn = connection_pool::ManagedConnection::read_only(&path)?;
         conn.execute_batch("BEGIN;").map_err(storage)?;
@@ -249,9 +249,9 @@ impl SqliteStore {
         reject_symlink(&parent)?;
         reject_symlink(&root)?;
         for name in [
-            "engineering.sqlite3",
-            "engineering.sqlite3-wal",
-            "engineering.sqlite3-shm",
+            "project.sqlite3",
+            "project.sqlite3-wal",
+            "project.sqlite3-shm",
             ".devdesk-dataset",
             ".devdesk.lock",
             "artifacts",
@@ -260,10 +260,10 @@ impl SqliteStore {
         }
         Ok(root)
     }
-    fn load(conn: &Connection) -> Result<EngineeringState> {
+    fn load(conn: &Connection) -> Result<ProjectState> {
         Self::load_with(conn, &mut Default::default())
     }
-    fn load_cached(&self, conn: &Connection) -> Result<EngineeringState> {
+    fn load_cached(&self, conn: &Connection) -> Result<ProjectState> {
         let mut memo = self.source_views.lock().map_err(storage)?.clone();
         // A plan descriptor contains only immutable source revisions and fixed choices.
         // Keep a bounded request-independent memory cache; it never crosses the storage boundary.
@@ -282,10 +282,10 @@ impl SqliteStore {
     fn load_with(
         conn: &Connection,
         memo: &mut std::collections::BTreeMap<String, Value>,
-    ) -> Result<EngineeringState> {
+    ) -> Result<ProjectState> {
         let _span = performance::Span::new("project.full_snapshot");
         source_views::begin_snapshot(memo);
-        let mut s = EngineeringState::default();
+        let mut s = ProjectState::default();
         s.governance = source_store::load_records(conn)?;
         s.orchestration_wakeups = load_table(conn, "orchestration_wakeups")?;
         s.orchestration_leases = load_table(conn, "orchestration_leases")?;
@@ -294,8 +294,16 @@ impl SqliteStore {
         s.interactions = load_table(conn, "interactions")?;
         s.proposals = load_table(conn, "proposals")?;
         let executions: Vec<Value> = load_table(conn, "executions")?;
-        s.repository_operations = load_table(conn, "repository_operations")?;
-        s.repository_worktrees = load_table(conn, "repository_worktrees")?;
+        let repository_operations: Vec<Value> = load_table(conn, "repository_operations")?;
+        if !repository_operations.is_empty() {
+            s.extension_tables
+                .insert("repository_operations".into(), repository_operations);
+        }
+        let repository_worktrees: Vec<Value> = load_table(conn, "repository_worktrees")?;
+        if !repository_worktrees.is_empty() {
+            s.extension_tables
+                .insert("repository_worktrees".into(), repository_worktrees);
+        }
         s.projects = load_table::<Project>(conn, "projects")?;
         s.documents = load_table::<Document>(conn, "documents")?;
         s.refresh_configuration_views()?;
@@ -330,7 +338,10 @@ impl SqliteStore {
                     .and_then(|v| serde_json::from_value(v).map_err(storage))
             })
             .collect::<Result<_>>()?;
-        s.heads = load_table::<GitHead>(conn, "heads")?;
+        let heads: Vec<Value> = load_table(conn, "heads")?;
+        if !heads.is_empty() {
+            s.extension_tables.insert("heads".into(), heads);
+        }
         s.artifacts = load_table::<Artifact>(conn, "artifacts")?;
         s.events = load_table::<Event>(conn, "events")?;
         s.refresh_configuration_views()?;
@@ -338,7 +349,7 @@ impl SqliteStore {
         Ok(s)
     }
     #[cfg(any(test, feature = "test-fixtures"))]
-    fn save(conn: &Connection, s: &EngineeringState, before: &EngineeringState) -> Result<()> {
+    fn save(conn: &Connection, s: &ProjectState, before: &ProjectState) -> Result<()> {
         // Even offline fixture seeding must not overwrite a concurrent native
         // resource commit made after its original snapshot.
         guard_fixture_revisions(conn, "turn", &s.turns, &before.turns)?;
@@ -350,8 +361,8 @@ impl SqliteStore {
         guard_fixture_revisions(
             conn,
             "repository_operation",
-            &s.repository_operations,
-            &before.repository_operations,
+            s.extension_table("repository_operations"),
+            before.extension_table("repository_operations"),
         )?;
         save_table(
             conn,
@@ -404,14 +415,14 @@ impl SqliteStore {
         save_table(
             conn,
             "repository_operations",
-            &s.repository_operations,
-            &before.repository_operations,
+            s.extension_table("repository_operations"),
+            before.extension_table("repository_operations"),
         )?;
         save_table(
             conn,
             "repository_worktrees",
-            &s.repository_worktrees,
-            &before.repository_worktrees,
+            s.extension_table("repository_worktrees"),
+            before.extension_table("repository_worktrees"),
         )?;
         save_table(conn, "projects", &s.projects, &before.projects)?;
         save_table(conn, "documents", &s.documents, &before.documents)?;
@@ -437,7 +448,12 @@ impl SqliteStore {
             .map(|v| source_views::pack(s, &json!(v)))
             .collect::<Result<Vec<_>>>()?;
         save_table(conn, "snapshots", &snapshots, &[])?;
-        save_table(conn, "heads", &s.heads, &before.heads)?;
+        save_table(
+            conn,
+            "heads",
+            s.extension_table("heads"),
+            before.extension_table("heads"),
+        )?;
         save_table(conn, "artifacts", &s.artifacts, &before.artifacts)?;
         append_events(conn, &s.events, &before.events)?;
         for row in s
@@ -497,9 +513,9 @@ fn lock_dataset(path: &Path) -> Result<(PathBuf, File)> {
     for name in [
         ".devdesk-dataset",
         ".devdesk.lock",
-        "engineering.sqlite3",
-        "engineering.sqlite3-wal",
-        "engineering.sqlite3-shm",
+        "project.sqlite3",
+        "project.sqlite3-wal",
+        "project.sqlite3-shm",
         "artifacts",
         "global.sqlite3",
         "global.sqlite3-wal",
@@ -899,7 +915,7 @@ impl SqliteStore {
         &self,
         key: Option<(&str, &str)>,
         guards: Option<&concurrency::ReadSet>,
-        action: &mut dyn FnMut(&mut EngineeringState) -> Result<Value>,
+        action: &mut dyn FnMut(&mut ProjectState) -> Result<Value>,
     ) -> Result<Value> {
         if let Some(guards) = guards {
             guards.validate()?;
@@ -949,8 +965,8 @@ impl SqliteStore {
         normalize_fixture_revisions(&mut state.interactions, &before.interactions)?;
         normalize_fixture_revisions(&mut state.proposals, &before.proposals)?;
         normalize_fixture_revisions(
-            &mut state.repository_operations,
-            &before.repository_operations,
+            state.extension_table_mut("repository_operations"),
+            before.extension_table("repository_operations"),
         )?;
 
         let changed = serde_json::to_vec(&before).map_err(storage)?
@@ -960,6 +976,7 @@ impl SqliteStore {
         if changed {
             state.validate_governance(&before)?;
             state.validate_conversations(&before)?;
+            devdesk_core::validate_extension_project_state(&before, &state)?;
         }
         if let Some(id) = &self.project_id {
             require(
@@ -1116,7 +1133,7 @@ impl ResourceCommitStore for SqliteStore {
     fn root(&self) -> String {
         self.root.to_string_lossy().into_owned()
     }
-    fn snapshot(&self) -> Result<EngineeringState> {
+    fn snapshot(&self) -> Result<ProjectState> {
         let waiting = performance::Span::new("project.connection_wait");
         let conn = self.connection.read()?;
         drop(waiting);
@@ -1129,7 +1146,7 @@ impl ResourceCommitStore for SqliteStore {
     fn seed_fixture_state(
         &self,
         key: Option<(&str, &str)>,
-        action: &mut dyn FnMut(&mut EngineeringState) -> Result<Value>,
+        action: &mut dyn FnMut(&mut ProjectState) -> Result<Value>,
     ) -> Result<Value> {
         self.fixture_transaction(key, None, action)
     }
@@ -1144,7 +1161,7 @@ impl CatalogStore for SqliteStore {
     ) -> Result<Value> {
         standard_reads::work_configuration(self, owner, project, include_history)
     }
-    fn standard_work_snapshot(&self, usage_ref: Option<&str>) -> Result<EngineeringState> {
+    fn standard_work_snapshot(&self, usage_ref: Option<&str>) -> Result<ProjectState> {
         standard_reads::snapshot(self, usage_ref)
     }
     fn encode_runtime_record(&self, record: &ConfigurationRecord) -> Result<Value> {
@@ -1977,9 +1994,17 @@ pub fn core_adapters(root: &Path) -> Result<CoreExecutionAdapters> {
     })
 }
 
+/// Pure L0 Host execution adapters without built-in engineering extensions.
+pub fn noop_execution_adapters(root: &Path) -> Result<ports::ExecutionAdapters> {
+    fs::create_dir_all(root).map_err(storage)?;
+    Ok(ports::ExecutionAdapters::new(std::sync::Arc::new(
+        RoutingHarness::new(root)?,
+    )))
+}
+
 /// Test fixture composition for callers constructing a state without a Store.
 #[cfg(any(test, feature = "test-fixtures"))]
-pub fn seed_factory_configuration(state: &mut EngineeringState) {
+pub fn seed_factory_configuration(state: &mut ProjectState) {
     factory_bundle::initialize().expect("validated packaged factory resources");
     devdesk_core::seed_configuration(state);
 }

@@ -6,18 +6,18 @@ use std::{borrow::Cow, fmt};
 const MAX_FORMAT_EDITS: usize = 16;
 
 #[derive(Debug)]
-pub(crate) struct AgentOutput {
+pub struct AgentOutput {
     pub value: Value,
     pub repairs: Vec<FormatEdit>,
 }
 
 #[derive(Debug, PartialEq, Eq, Serialize)]
-pub(crate) struct FormatEdit {
+pub struct FormatEdit {
     rule: &'static str,
     byte_offset: usize,
 }
 
-pub(crate) fn agent_output_envelope(raw: &str) -> Result<AgentOutput> {
+pub fn agent_output_envelope(raw: &str) -> Result<AgentOutput> {
     let trimmed = raw.trim();
     let start = raw.len() - raw.trim_start().len();
     let assistant = without_delivery_assets(trimmed).trim_end();

@@ -313,7 +313,7 @@ sys.exit(3)
         assert open_github('github-reopen-fixture', 'https://github.com/fixture/repository.git')['result']['id'] == github_id
         assert (root/'clones').read_text().splitlines() == ['clone','clone']
         assert not (root / 'calls').exists(), 'opening a GitHub project must not prepare a Harness'
-        assert rpc('query.workspace', {'github_only':True})['result']['total_projects'] == 1
+        assert rpc('query.workspace', {'connected_only':True})['result']['total_projects'] == 1
 
         # A backend-only fixture selects Codex for a discussion. It must prepare that
         # Harness before reporting missing credentials, without sending any model input.

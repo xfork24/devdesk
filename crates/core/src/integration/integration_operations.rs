@@ -21,10 +21,7 @@ enum OperationValue {
     },
 }
 impl OperationValue {
-    fn capture(
-        store: &dyn EngineeringStore,
-        value: &Value,
-    ) -> Result<(Self, Vec<ResourceVersion>)> {
+    fn capture(store: &dyn ProjectStore, value: &Value) -> Result<(Self, Vec<ResourceVersion>)> {
         if value["type"] == "skill"
             && let Ok(record) = serde_json::from_value::<ConfigurationRecord>(value.clone())
             && record.immutable
@@ -67,7 +64,7 @@ impl OperationValue {
             vec![],
         ))
     }
-    fn restore(self, store: &dyn EngineeringStore) -> Result<Value> {
+    fn restore(self, store: &dyn ProjectStore) -> Result<Value> {
         match self {
             Self::Literal { value } => Ok(value),
             Self::Source {
@@ -136,7 +133,7 @@ impl IntegrationOperation {
 fn fingerprint(method: &str, c: &Command, context: &InvocationContext) -> String {
     configuration_hash(&("integration-operation/v1", method, c, context))
 }
-fn scope(store: &dyn EngineeringStore, context: &InvocationContext) -> Result<Scope> {
+fn scope(store: &dyn ProjectStore, context: &InvocationContext) -> Result<Scope> {
     context.require_scope(store.project_id().as_deref())?;
     if !matches!(context.actor(), WorkflowActor::Human) {
         return Err(err("permission_denied", "接入准备需要可信人类入口"));
@@ -146,7 +143,7 @@ fn scope(store: &dyn EngineeringStore, context: &InvocationContext) -> Result<Sc
         .as_ref()
         .map_or_else(Scope::global, Scope::project))
 }
-fn operation(store: &dyn EngineeringStore, id: &str) -> Result<ResourceSnapshot> {
+fn operation(store: &dyn ProjectStore, id: &str) -> Result<ResourceSnapshot> {
     let key = ResourceKey::new("governance", id);
     let mut rows = store.read_resources(std::slice::from_ref(&key))?;
     require(
@@ -156,7 +153,7 @@ fn operation(store: &dyn EngineeringStore, id: &str) -> Result<ResourceSnapshot>
     Ok(rows.remove(0))
 }
 fn replay(
-    store: &dyn EngineeringStore,
+    store: &dyn ProjectStore,
     c: &Command,
     fp: &str,
     expected_scope: &Scope,

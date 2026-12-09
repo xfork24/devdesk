@@ -9,7 +9,7 @@ use devdesk_core::{
 pub(super) struct ProjectReader {
     pub packages: Arc<DomainPackages>,
     /// The store of the project this reader serves, for the kernel input `domain.entities`.
-    pub store: Arc<dyn devdesk_core::EngineeringStore>,
+    pub store: Arc<dyn devdesk_core::ProjectStore>,
 }
 
 impl DomainReader for ProjectReader {
@@ -72,7 +72,7 @@ pub(super) fn adopt_extension_tools(
 pub(super) fn method(name: &str) -> bool {
     name.starts_with("domain.")
         || name.starts_with("query.domain.")
-        || name.starts_with("query.core.git.")
+        || devdesk_core::extension_owns_rpc(name)
 }
 
 fn command_identity(params: &Value) -> devdesk_domain::Result<&str> {
@@ -236,14 +236,16 @@ pub(super) fn dispatch(app: &App, name: &str, params: Value) -> devdesk_domain::
             .dispatch_with_receipt(method, payload, None)
             .map(|reply| reply.value)
     };
-    match name {
-        "query.core.git.head" => {
-            return devdesk_engineering_adapters::git::local_git(&params, false);
-        }
-        "query.core.git.diff" => {
-            return devdesk_engineering_adapters::git::local_git(&params, true);
-        }
-        _ => {}
+    if devdesk_core::extension_owns_rpc(name)
+        && let Some(result) = workspace
+            .configuration
+            .dispatch_extension_rpc_with_host_root(
+                std::path::Path::new(&workspace.global.root()),
+                name,
+                params.clone(),
+            )?
+    {
+        return Ok(result);
     }
     let packages = workspace.domain_packages()?;
     let text = |key: &str| {
@@ -359,109 +361,125 @@ pub(super) fn dispatch(app: &App, name: &str, params: Value) -> devdesk_domain::
             let expected_epoch = epoch()?;
             // Read before the closure: the closure holds the package registry's read lease.
             let extension = packages.extension_sources()?;
-            packages.with_sources(expected_epoch, params.get("connection"), |digest, sources, plan| {
-                let mut payload = json!({"title":title});
-                let mut existing_project = None;
-                let reuse = plan.is_some() && params["reuse_connection"] == true;
-                let _open = reuse
-                    .then(|| workspace.domain_project_open.lock().map_err(|e| err("storage", e.to_string())))
-                    .transpose()?;
-                let open_id = format!("domain-project-open:{}", devdesk_domain::configuration_hash(&(digest, command)));
-                let fingerprint = devdesk_domain::configuration_hash(&(digest, title, params.get("connection")));
-                if reuse && let Some(previous) = workspace.global.replay_commit(&open_id, &fingerprint)? {
-                    return Ok(previous.result);
-                }
-                // The kernel keeps what the package's handler made of the connection as it
-                // is. Only a package that requires the Git extension connects the project to
-                // a repository, and only then is a GitHub project reused or taken over.
-                let git = if let Some(plan) = &plan
-                    && packages.requires(devdesk_engineering::ENGINEERING_GIT)?
-                {
-                    let (repository, mainline) = devdesk_core::extensions::git_connection(plan)?;
-                    Some((
-                        crate::workspace::github_projects::repository_name(&repository)?,
-                        mainline,
-                    ))
-                } else {
-                    None
-                };
-                if let Some(plan) = &plan {
-                    payload["connection"] = plan.clone();
-                }
-                if let Some((repository, mainline)) = &git {
-                    if reuse {
-                        let visibility = packages.project_visibility(Some(expected_epoch))?;
-                        existing_project = workspace.global.domain_github_project(repository, mainline, &visibility)?
-                            .map(|project| json!(project));
-                        if existing_project.is_none() {
-                            let root = packages.project_import_root(digest)?;
-                            if let Some(project) = workspace.global.copied_github_project(&root, repository, mainline)? {
-                                packages.bind_copied_project(&project.id, digest, &root)?;
-                                existing_project = Some(workspace.load_copied_project(&project)?);
+            packages.with_sources(
+                expected_epoch,
+                params.get("connection"),
+                |digest, sources, plan| {
+                    let mut payload = json!({"title":title});
+                    let mut existing_project = None;
+                    let reuse = plan.is_some() && params["reuse_connection"] == true;
+                    let _open = reuse
+                        .then(|| {
+                            workspace
+                                .domain_project_open
+                                .lock()
+                                .map_err(|e| err("storage", e.to_string()))
+                        })
+                        .transpose()?;
+                    let open_id = format!(
+                        "domain-project-open:{}",
+                        devdesk_domain::configuration_hash(&(digest, command))
+                    );
+                    let fingerprint = devdesk_domain::configuration_hash(&(
+                        digest,
+                        title,
+                        params.get("connection"),
+                    ));
+                    if reuse
+                        && let Some(previous) =
+                            workspace.global.replay_commit(&open_id, &fingerprint)?
+                    {
+                        return Ok(previous.result);
+                    }
+                    let required_extensions = packages.required_extensions()?;
+                    let normalized_connection = match &plan {
+                        Some(plan) => devdesk_core::normalize_extension_connection(
+                            &required_extensions,
+                            plan,
+                        )?,
+                        None => None,
+                    };
+                    if let Some(plan) = &plan {
+                        payload["connection"] = plan.clone();
+                    }
+                    if let Some((repository, mainline)) = &normalized_connection {
+                        if reuse {
+                            let visibility = packages.project_visibility(Some(expected_epoch))?;
+                            existing_project = workspace
+                                .global
+                                .domain_connected_project(repository, mainline, &visibility)?
+                                .map(|project| json!(project));
+                            if existing_project.is_none() {
+                                let root = packages.project_import_root(digest)?;
+                                if let Some(project) = workspace
+                                    .global
+                                    .copied_connected_project(&root, repository, mainline)?
+                                {
+                                    packages.bind_copied_project(&project.id, digest, &root)?;
+                                    existing_project =
+                                        Some(workspace.load_copied_project(&project)?);
+                                }
                             }
                         }
+                        payload["repository"] = json!(repository);
+                        payload["mainline"] = json!(mainline);
                     }
-                    payload["repository"] = json!(repository);
-                    payload["mainline"] = json!(mainline);
-                }
-                let created = if let Some(existing) = existing_project {
-                    existing
-                } else {
-                    packages.project_import_root(digest)?;
-                    workspace.create_project(
-                    Command {
-                        command_id: format!(
-                            "domain-project:{}",
-                            devdesk_domain::configuration_hash(&(digest, command))
-                        ),
-                        target: None,
-                        expected_revision: None,
-                        payload,
-                    },
-                        |project| packages.bind_project(project, digest),
-                    )?
-                };
-                let project = created["id"]
-                    .as_str()
-                    .ok_or_else(|| err("storage", "项目回执缺少 ID"))?;
-                let (engine, reopened) = match workspace.project_engine(Some(project)) {
-                    Err(error) if reuse && error.code == "not_found" => {
-                        packages.recover_project_from_storage(digest)?;
-                        (workspace.open_registered_domain_project(project)?, true)
+                    let created = if let Some(existing) = existing_project {
+                        existing
+                    } else {
+                        packages.project_import_root(digest)?;
+                        workspace.create_project(
+                            Command {
+                                command_id: format!(
+                                    "domain-project:{}",
+                                    devdesk_domain::configuration_hash(&(digest, command))
+                                ),
+                                target: None,
+                                expected_revision: None,
+                                payload,
+                            },
+                            |project| packages.bind_project(project, digest),
+                        )?
+                    };
+                    let project = created["id"]
+                        .as_str()
+                        .ok_or_else(|| err("storage", "项目回执缺少 ID"))?;
+                    let (engine, reopened) = match workspace.project_engine(Some(project)) {
+                        Err(error) if reuse && error.code == "not_found" => {
+                            packages.recover_project_from_storage(digest)?;
+                            (workspace.open_registered_domain_project(project)?, true)
+                        }
+                        result => (result?, false),
+                    };
+                    engine.adopt_domain_sources(sources)?;
+                    if !extension.is_empty() {
+                        engine.adopt_domain_sources(&extension)?;
                     }
-                    result => (result?, false),
-                };
-                engine.adopt_domain_sources(sources)?;
-                if !extension.is_empty() {
-                    engine.adopt_domain_sources(&extension)?;
-                }
-                if let Some(plan) = plan
-                    && git.is_some()
-                {
-                    let state = engine.store.read_resources(&[devdesk_core::concurrency::ResourceKey::new(
-                        "repository_project_state", project,
-                    )])?.remove(0);
-                    if state.value.as_ref().is_some_and(|row| row["connect_exists"] == false) {
-                        engine.execute("repository.connect", Command {
-                            command_id: format!("domain-project-connect:{project}"),
-                            target: Some(project.into()),
-                            expected_revision: Some(engine.store.project_metadata()?.revision),
-                            payload: json!({"repository":plan["repository"],"mainline":plan["mainline"]}),
-                        })?;
+                    if let Some(plan) = plan
+                        && normalized_connection.is_some()
+                    {
+                        devdesk_core::on_extension_project_connected(&engine, project, &plan)?;
                     }
-                }
-                if reuse {
-                    let was_removed = workspace.global.project_removed(project)?;
-                    let current = json!(engine.store.project_metadata()?);
-                    let result = project_directory_change(&workspace, open_id, fingerprint, project, false, current)?;
-                    if was_removed || reopened {
-                        app.domain_epoch.send_modify(|_| {});
+                    if reuse {
+                        let was_removed = workspace.global.project_removed(project)?;
+                        let current = json!(engine.store.project_metadata()?);
+                        let result = project_directory_change(
+                            &workspace,
+                            open_id,
+                            fingerprint,
+                            project,
+                            false,
+                            current,
+                        )?;
+                        if was_removed || reopened {
+                            app.domain_epoch.send_modify(|_| {});
+                        }
+                        Ok(result)
+                    } else {
+                        Ok(created)
                     }
-                    Ok(result)
-                } else {
-                    Ok(created)
-                }
-            })
+                },
+            )
         }
         "domain.project.remove" => {
             let project = text("project_id")?;
@@ -861,13 +879,14 @@ pub(super) async fn asset(
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "builtin-engineering"))]
 mod tests {
     use super::*;
     use devdesk_core::{CatalogStore, id};
-    use devdesk_domain::{
+    use devdesk_domain::configuration_hash;
+    use devdesk_engineering::{
         RepositoryAction, RepositoryOperation, RepositoryOperationStatus, WorkspaceSlotKind,
-        configuration_hash,
+        push_extension_row, state_operations,
     };
 
     #[test]
@@ -876,12 +895,30 @@ mod tests {
         let workspace =
             Workspace::open_with_adapters(root.path(), crate::test_runtime::adapters()).unwrap();
         let opened = workspace
-            .dispatch(
-                "project.open_github",
-                json!({"command_id":id(),"payload":{"repository":"fixture/failed-connect"}}),
+            .create_project(
+                Command {
+                    command_id: id(),
+                    target: None,
+                    expected_revision: None,
+                    payload: json!({"title":"fixture/failed-connect","repository":"fixture/failed-connect","mainline":"main"}),
+                },
+                |_| Ok(()),
             )
             .unwrap();
         let project = opened["id"].as_str().unwrap();
+        let revision = workspace
+            .project_engine(Some(project))
+            .unwrap()
+            .store
+            .project_metadata()
+            .unwrap()
+            .revision;
+        workspace
+            .dispatch(
+                "repository.connect",
+                json!({"project_id":project,"command_id":id(),"target":project,"expected_revision":revision,"payload":{"repository":"fixture/failed-connect","mainline":"main"}}),
+            )
+            .unwrap();
         let set_removed = |removed| {
             project_directory_change(
                 &workspace,
@@ -909,7 +946,7 @@ mod tests {
         // The fixture Git adapter fails without external I/O.
         workspace.tick_fixture(|| false).unwrap();
         let engine = workspace.project_engine(Some(project)).unwrap();
-        let operation = engine.store.snapshot().unwrap().repository_operations[0].clone();
+        let operation = state_operations(&engine.store.snapshot().unwrap()).unwrap()[0].clone();
         assert_eq!(
             operation.status,
             RepositoryOperationStatus::NeedsReconciliation
@@ -954,20 +991,24 @@ mod tests {
         engine
             .store
             .seed_fixture_state(None, &mut |state| {
-                state.repository_operations.push(RepositoryOperation {
-                    id: id(),
-                    project_id: project.to_owned(),
-                    action: RepositoryAction::CreateWorktree {
-                        owner: id(),
-                        worktree_kind: WorkspaceSlotKind::Primary,
-                        base: "a".repeat(40),
-                        branch: None,
+                push_extension_row(
+                    state,
+                    "repository_operations",
+                    &RepositoryOperation {
+                        id: id(),
+                        project_id: project.to_owned(),
+                        action: RepositoryAction::CreateWorktree {
+                            owner: id(),
+                            worktree_kind: WorkspaceSlotKind::Primary,
+                            base: "a".repeat(40),
+                            branch: None,
+                        },
+                        status: RepositoryOperationStatus::NeedsReconciliation,
+                        receipt: None,
+                        reason: "原仓库操作结果未知".into(),
+                        revision: 1,
                     },
-                    status: RepositoryOperationStatus::NeedsReconciliation,
-                    receipt: None,
-                    reason: "原仓库操作结果未知".into(),
-                    revision: 1,
-                });
+                )?;
                 Ok(Value::Null)
             })
             .unwrap();

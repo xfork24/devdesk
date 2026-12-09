@@ -1,7 +1,7 @@
 //! Actual workflow resources, with independent native step/header epochs.
 use crate::{concurrency::*, tool_calls::WorkflowToolAuthority, *};
 
-pub(crate) fn version(row: &ResourceSnapshot) -> ResourceVersion {
+pub fn version(row: &ResourceSnapshot) -> ResourceVersion {
     ResourceVersion {
         resource: if row.resource.kind != "governance"
             && row
@@ -24,7 +24,7 @@ pub(crate) fn version(row: &ResourceSnapshot) -> ResourceVersion {
         revision: row.revision,
     }
 }
-pub(crate) struct WorkflowResources {
+pub struct WorkflowResources {
     pub record: Arc<ConfigurationRecord>,
     pub instance: Arc<ConfiguredWorkflowInstance>,
     pub header: ResourceSnapshot,
@@ -33,7 +33,7 @@ pub(crate) struct WorkflowResources {
     pub reads: ReadSet,
 }
 impl WorkflowResources {
-    pub fn read(store: &dyn EngineeringStore, instance: &str, execution: &str) -> Result<Self> {
+    pub fn read(store: &dyn ProjectStore, instance: &str, execution: &str) -> Result<Self> {
         let keys = [
             ResourceKey::new("governance", instance),
             ResourceKey::new("workflow_header", instance),
@@ -133,7 +133,7 @@ impl WorkflowResources {
     /// Reuse the actual decoded source view for this selected root. Only the
     /// selected native step and declared upstream witnesses are read again.
     pub fn from_header(
-        store: &dyn EngineeringStore,
+        store: &dyn ProjectStore,
         record: &Arc<ConfigurationRecord>,
         instance: &Arc<ConfiguredWorkflowInstance>,
         header: &ResourceSnapshot,
@@ -220,7 +220,7 @@ impl WorkflowResources {
     }
     pub fn changed_step(
         &self,
-        store: &dyn EngineeringStore,
+        store: &dyn ProjectStore,
         next: &StepExecution,
     ) -> Result<ResourceChange> {
         require(
@@ -234,8 +234,8 @@ impl WorkflowResources {
     }
 }
 
-pub(crate) fn live_workflow_chain(
-    store: &dyn EngineeringStore,
+pub fn live_workflow_chain(
+    store: &dyn ProjectStore,
     instance: &str,
     execution: &str,
     leaf_status: StepExecutionStatus,
@@ -244,7 +244,7 @@ pub(crate) fn live_workflow_chain(
 }
 
 pub(crate) fn technical_resume_workflow_chain(
-    store: &dyn EngineeringStore,
+    store: &dyn ProjectStore,
     instance: &str,
     execution: &str,
 ) -> Result<(WorkflowToolAuthority, ReadSet)> {
@@ -258,7 +258,7 @@ pub(crate) fn technical_resume_workflow_chain(
 }
 
 fn workflow_chain(
-    store: &dyn EngineeringStore,
+    store: &dyn ProjectStore,
     instance: &str,
     execution: &str,
     leaf_status: StepExecutionStatus,

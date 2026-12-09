@@ -1,10 +1,9 @@
 //! Human-requested transport migration keeps the logical work and its source
 //! evidence, while replacing the publication and every downstream decision.
 use super::*;
-use crate::workflow_commits::{WorkflowCommit, WorkflowHeaderFacts};
 use std::collections::BTreeSet;
 
-impl Engine {
+impl Eng<'_> {
     pub(crate) fn native_delivery_republish(
         &self,
         c: &Command,
@@ -24,7 +23,7 @@ impl Engine {
             return Ok(receipt.result);
         }
         let root = WorkflowHeaderFacts::read(
-            self,
+            self.0,
             c.target
                 .as_deref()
                 .ok_or_else(|| err("invalid_params", "缺少流程"))?,
@@ -56,7 +55,7 @@ impl Engine {
         let Some(InputBinding::Source { source }) = arguments.get("workspace") else {
             return Err(err("configuration_required", "合并回归缺少交付来源"));
         };
-        let publication_step = root.step(self, &source.step)?;
+        let publication_step = root.step(self.0, &source.step)?;
         let definition = root
             .instance
             .plan
@@ -73,9 +72,8 @@ impl Engine {
                 .get(tool_ref)
                 .and_then(|tool| tool.data["qualified_name"].as_str())
                 .filter(|name| {
-                    crate::handler_registry::handler_semantics(name).is_some_and(|s| {
-                        s.reconciliation == crate::ReconciliationKind::DeliveryOpen
-                    })
+                    handler_semantics(name)
+                        .is_some_and(|s| s.reconciliation == ReconciliationKind::DeliveryOpen)
                 }),
             _ => None,
         }
@@ -108,7 +106,7 @@ impl Engine {
         )?;
         let mut preserved = vec![];
         for key in [source_publication, source_regression, review] {
-            let resource = root.step(self, key)?;
+            let resource = root.step(self.0, key)?;
             require(
                 resource.execution.status == StepExecutionStatus::Completed,
                 "迁移必须保留已接纳的源发布、测试和评审",
@@ -135,7 +133,7 @@ impl Engine {
                 }),
             "交付迁移不能重跑开发、评审或子工作流程",
         )?;
-        let mut commit = WorkflowCommit::new(self, "workflow.delivery.republish", c, context)?;
+        let mut commit = WorkflowCommit::new(self.0, "workflow.delivery.republish", c, context)?;
         commit.authorize(&root)?;
         commit.require_no_change(&root.record.id)?;
         commit.witness([version(&root.header), version(&selected), version(&head)])?;

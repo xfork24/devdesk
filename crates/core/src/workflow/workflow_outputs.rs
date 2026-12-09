@@ -145,15 +145,18 @@ fn validate_checkpoint_inputs(
                 ),
             )
         })?;
-        TestInterface::parse_list(interfaces).map_err(|error| {
-            err(
-                "output_invalid",
-                format!(
-                    "步骤「{}」无法使用这份接口清单。{}",
-                    consumer.name, error.message
-                ),
-            )
-        })?;
+        for ext in crate::registered_engine_extensions() {
+            ext.validate_step_output_interfaces(interfaces)
+                .map_err(|error| {
+                    err(
+                        "output_invalid",
+                        format!(
+                            "步骤「{}」无法使用这份接口清单。{}",
+                            consumer.name, error.message
+                        ),
+                    )
+                })?;
+        }
     }
     Ok(())
 }
@@ -574,7 +577,7 @@ impl Engine {
         }
         Ok(out)
     }
-    pub(crate) fn start_native_workflow_wait(
+    pub fn start_native_workflow_wait(
         &self,
         commit: &mut WorkflowCommit<'_>,
         resources: &WorkflowResources,

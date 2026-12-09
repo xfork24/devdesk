@@ -1,7 +1,7 @@
 //! Template defaults are resolved from the active database catalog.
 use crate::*;
 
-pub(crate) fn role_deleted(s: &EngineeringState, role: &ConfigurationRecord) -> bool {
+pub(crate) fn role_deleted(s: &ProjectState, role: &ConfigurationRecord) -> bool {
     s.governance
         .iter()
         .any(|r| r.r#type == "role_retirement" && r.definition_id == role.definition_id)

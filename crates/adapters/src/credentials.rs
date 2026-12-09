@@ -16,8 +16,7 @@ pub struct CredentialVault {
     service: String,
 }
 
-// GitHub uses a fixed integration account under a separate service.
-const GITHUB_REFERENCE: &str = "integration-secret:6e331880-bdcc-4be3-bac8-2588f6b6af3d";
+// External extensions use dedicated integration accounts under isolated service namespaces.
 
 #[cfg(debug_assertions)]
 fn read_private_file(path: &Path, limit: usize) -> Result<String> {
@@ -218,38 +217,45 @@ impl CredentialVault {
             ),
         })
     }
-    pub fn github(dataset: &Path) -> Result<Self> {
+    pub fn for_extension(dataset: &Path, service_key: &str) -> Result<Self> {
         let dataset = Self::new(dataset)?;
         Ok(Self {
             service: format!(
                 "devdesk.{:x}",
-                Sha256::digest(format!("github/v1:{}", dataset.service))
+                Sha256::digest(format!("{service_key}:{}", dataset.service))
             ),
         })
     }
-    pub fn github_env_token(&self) -> Result<Option<String>> {
+    pub fn debug_env_credential(&self, env_vars: &[&str]) -> Result<Option<String>> {
         #[cfg(debug_assertions)]
-        return local_env_credential(&["GH_TOKEN", "GITHUB_TOKEN", "GITHUB_ACCESS_TOKEN"]);
+        return local_env_credential(env_vars);
         #[cfg(not(debug_assertions))]
-        Ok(None)
+        {
+            let _ = env_vars;
+            Ok(None)
+        }
     }
-    pub fn write_github(&self, value: &str) -> Result<()> {
-        self.write_integration(GITHUB_REFERENCE, value)
-            .map_err(|error| {
-                if error.code == "blocked" || error.code == "needs_reconciliation" {
-                    err(
-                        "credential_store_unavailable",
-                        "无法保存 GitHub Token，请解锁宿主机的系统凭据库后重试",
-                    )
-                } else {
-                    error
-                }
-            })
+    pub fn write_extension_secret(&self, reference: &str, value: &str, label: &str) -> Result<()> {
+        self.write_integration(reference, value).map_err(|error| {
+            if error.code == "blocked" || error.code == "needs_reconciliation" {
+                err(
+                    "credential_store_unavailable",
+                    format!("无法保存 {label} 凭据，请解锁宿主机的系统凭据库后重试"),
+                )
+            } else {
+                error
+            }
+        })
     }
-    pub fn read_github(&self) -> Result<Option<Vec<u8>>> {
-        let account = Self::integration_account(GITHUB_REFERENCE)?;
+    pub fn read_extension_secret(
+        &self,
+        reference: &str,
+        authorize_name: &str,
+    ) -> Result<Option<Vec<u8>>> {
+        let account = Self::integration_account(reference)?;
         #[cfg(target_os = "linux")]
         {
+            let _ = authorize_name;
             if secret_tool().is_err() {
                 return Ok(None);
             }
@@ -270,15 +276,34 @@ impl CredentialVault {
             }
             crate::credentials_macos::lookup(&self.service, &account).map_err(|mut error| {
                 if error.code == "authentication_required" {
-                    error.message.push_str("。可用 devdesk-host --data <数据目录> --authorize-credential github 为此 Host 授权");
+                    error.message.push_str(&format!(
+                        "。可用 devdesk-host --data <数据目录> --authorize-credential {authorize_name} 为此 Host 授权"
+                    ));
                 }
                 error
             })
         }
         #[cfg(not(any(target_os = "macos", target_os = "linux")))]
         {
-            let _ = account;
+            let _ = (account, authorize_name);
             Ok(None)
+        }
+    }
+    pub fn authorize_extension_secret(
+        dataset: &Path,
+        service_key: &str,
+        reference: &str,
+    ) -> Result<()> {
+        #[cfg(target_os = "macos")]
+        {
+            let vault = Self::for_extension(dataset, service_key)?;
+            let account = Self::integration_account(reference)?;
+            crate::credentials_macos::authorize(&vault.service, &account)
+        }
+        #[cfg(not(target_os = "macos"))]
+        {
+            let _ = service_key;
+            Self::new(dataset)?.authorize_interactively(reference)
         }
     }
     fn provider(provider: HarnessProvider) -> Result<()> {
@@ -440,7 +465,7 @@ impl CredentialVault {
         })?;
         // GNOME libsecret's lookup returns 1 without output only for a missing
         // value; errors emit stderr. Never turn an unknown failure into absence.
-        // https://github.com/GNOME/libsecret/blob/main/tool/secret-tool.c
+        // See GNOME libsecret secret-tool exit code behavior.
         if output.code == 1
             && !output.truncated
             && output.stdout.is_empty()
@@ -691,11 +716,6 @@ impl CredentialVault {
     pub fn authorize_for_dataset(dataset: &Path, reference: &str) -> Result<()> {
         #[cfg(target_os = "macos")]
         {
-            if reference == "github" {
-                let vault = Self::github(dataset)?;
-                let account = Self::integration_account(GITHUB_REFERENCE)?;
-                return crate::credentials_macos::authorize(&vault.service, &account);
-            }
             if reference.starts_with("integration-secret:") {
                 let vault = Self::new(dataset)?;
                 let account = Self::integration_account(reference)?;

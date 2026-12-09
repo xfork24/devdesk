@@ -5,7 +5,6 @@ use std::collections::{BTreeMap, BTreeSet};
 
 pub const WORKFLOW_STEP_LIMIT: usize = 1000;
 pub const WORKFLOW_DEPTH_LIMIT: usize = 8;
-pub const REPOSITORY_DELIVERY_EVIDENCE: &str = "git.delivery";
 /// Metadata recorded on persisted run instances; acceptance of stored instances is
 /// structural (a steps array), never a version comparison.
 pub const WORKFLOW_INSTANCE_SCHEMA: u64 = 6;
@@ -694,11 +693,12 @@ impl WorkflowDefinition {
     }
 
     pub fn delivery_evidence_step(&self, evidence: &str) -> Option<&str> {
-        self.operation_evidence
-            .get(REPOSITORY_DELIVERY_EVIDENCE)?
-            .sources
-            .get(evidence)
-            .map(|entry| entry.source.step.as_str())
+        self.operation_evidence.values().find_map(|binding| {
+            binding
+                .sources
+                .get(evidence)
+                .map(|entry| entry.source.step.as_str())
+        })
     }
 
     pub fn require_delivery_evidence_step(&self, evidence: &str) -> Result<&str> {
@@ -712,7 +712,8 @@ impl WorkflowDefinition {
 
     pub fn uses_repository_delivery(&self) -> bool {
         self.operation_evidence
-            .contains_key(REPOSITORY_DELIVERY_EVIDENCE)
+            .values()
+            .any(|binding| binding.sources.contains_key("source_publication"))
     }
 
     pub fn validate(&self) -> Result<Vec<String>> {
@@ -1104,7 +1105,7 @@ impl ConfiguredAgentTask {
     }
 }
 
-impl EngineeringState {
+impl ProjectState {
     pub fn validate_configured_tasks(&self, before: &Self) -> Result<()> {
         // An immutable source plan is shared by many executions. Parse and hash
         // each contract once per transaction rather than once per execution.
@@ -1438,7 +1439,7 @@ impl EngineeringState {
     }
 }
 
-impl EngineeringState {
+impl ProjectState {
     /// A paused ancestor suspends the whole invocation subtree, preserving each child's own pause choice.
     pub fn workflow_instance_suspended(&self, instance_id: &str) -> bool {
         let mut current = Some(instance_id);

@@ -5,7 +5,7 @@ use super::*;
 pub(crate) const PROJECTION_PREFLIGHT_NOT_APPLIED: &str = "projection_preflight_not_applied";
 pub(crate) const PROJECTION_REF_NOT_APPLIED: &str = "projection_ref_not_applied";
 
-impl Engine {
+impl Eng<'_> {
     fn projection_before_publication(
         &self,
         effect: &ConfigurationRecord,
@@ -64,7 +64,7 @@ impl Engine {
         if pr.value.is_some() || reference.value.is_none() {
             return Ok(None);
         }
-        let stage = restored(self, &reference)?;
+        let stage = restored(self.0, &reference)?;
         require(
             stage.r#type == "platform_publish_stage"
                 && stage.immutable
@@ -110,7 +110,7 @@ impl Engine {
         }
         let mut candidate = context.clone();
         candidate.target.branch = branch;
-        if self.git.observe_delivery_target(&candidate)?.is_some() {
+        if self.git().observe_delivery_target(&candidate)?.is_some() {
             return Ok(None);
         }
         Ok(Some(ReadSet::new(vec![
@@ -150,7 +150,7 @@ impl Engine {
             let id = id
                 .as_str()
                 .ok_or_else(|| err("storage", "子工作流程身份无效"))?;
-            let child = crate::workflow_commits::WorkflowHeaderFacts::read(self, id)?;
+            let child = WorkflowHeaderFacts::read(self.0, id)?;
             require(
                 child.instance.parent_execution_id.as_deref() == Some(parent.id.as_str())
                     && child.instance.status == StepExecutionStatus::Completed,
@@ -161,7 +161,7 @@ impl Engine {
                 "governance",
                 &format!("workflow-delivery:{id}"),
             )?;
-            let saved = restored(self, &delivery)?;
+            let saved = restored(self.0, &delivery)?;
             require(
                 saved.data["synchronized"] == true,
                 "子工作合入父工作尚未完成本地同步",
@@ -205,7 +205,7 @@ impl Engine {
             )
             .technical_not_applied());
         }
-        if let Err(error) = self.git.fetch_delivery_target(context, target) {
+        if let Err(error) = self.git().fetch_delivery_target(context, target) {
             return Err(
                 if !inspect && self.projection_before_publication(effect)?.is_some() {
                     error.technical_not_applied()
@@ -214,11 +214,7 @@ impl Engine {
                 },
             );
         }
-        let id = crate::material_commands::stable_object_id(
-            self.store.as_ref(),
-            op,
-            "delivery-projection",
-        )?;
+        let id = stable_object_id(self.store.as_ref(), op, "delivery-projection")?;
         let candidate = operation(
             &id,
             context,
@@ -240,13 +236,13 @@ impl Engine {
             return Err(err("adapter_contract", "交付投影缺少版本回执"));
         };
         require(
-            self.git.commit_parents(context, &revision)? == vec![target.clone()],
+            self.git().commit_parents(context, &revision)? == vec![target.clone()],
             "交付投影未绑定冻结目标",
         )?;
         let previous = state
             .value
             .as_ref()
-            .map(|_| restored(self, state))
+            .map(|_| restored(self.0, state))
             .transpose()?;
         let previous = previous.as_ref().map(|row| &row.data["publication"]);
         let branch = self.delivery_candidate_branch(
@@ -256,8 +252,7 @@ impl Engine {
             delivery,
             inspect,
         )?;
-        let id =
-            crate::material_commands::stable_object_id(self.store.as_ref(), op, "projected-ref")?;
+        let id = stable_object_id(self.store.as_ref(), op, "projected-ref")?;
         let publish = operation(
             &id,
             context,
@@ -333,7 +328,7 @@ impl Engine {
             source_revision: source.clone(),
             source_branch: context.source.branch.clone(),
             target_revision: target.clone(),
-            tree: self.git.commit_tree(context, &revision)?,
+            tree: self.git().commit_tree(context, &revision)?,
             revision,
             workspace_id: workspace.clone(),
             owner_id: context.source.owner.clone(),

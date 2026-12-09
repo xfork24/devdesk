@@ -36,7 +36,7 @@ def stats(values):
 
 def dispatch_latency(dataset, start_ms, end_ms):
     rows=[]
-    for database in dataset.glob('projects/*/engineering.sqlite3'):
+    for database in dataset.glob('projects/*/project.sqlite3'):
         with sqlite3.connect(database.as_uri()+'?mode=ro',uri=True) as connection:
             connection.execute('BEGIN')
             accepts={}
@@ -193,7 +193,7 @@ def pending_root_supply(dataset, slot_roots, start_ms, end_ms):
     projects={root['project_id']for roots in slot_roots for root in roots}
     for project in projects:
         roots=[root for group in slot_roots for root in group if root['project_id']==project]
-        with sqlite3.connect((dataset/'projects'/project/'engineering.sqlite3').as_uri()+'?mode=ro',uri=True) as connection:
+        with sqlite3.connect((dataset/'projects'/project/'project.sqlite3').as_uri()+'?mode=ro',uri=True) as connection:
             connection.execute('BEGIN')
             for root in roots:
                 selected=connection.execute("SELECT time FROM events WHERE kind='workflow.driver.select' AND target=? ORDER BY id LIMIT 1",(root['id'],)).fetchone()
@@ -345,7 +345,7 @@ def run(args):
                 if active:
                     frontend_roots.append(active.copy())
                 else:
-                    database=dataset/'projects'/project/'engineering.sqlite3'
+                    database=dataset/'projects'/project/'project.sqlite3'
                     with sqlite3.connect(database.as_uri()+'?mode=ro',uri=True) as connection:
                         row=connection.execute("SELECT id,json_extract(data,'$.owner_id') FROM governance_records WHERE type='workflow_instance' AND json_extract(data,'$.parent_execution_id') IS NULL ORDER BY rowid DESC LIMIT 1").fetchone()
                     if row is None:raise RuntimeError('D2 project lacks a real frozen workflow to observe')
@@ -487,7 +487,7 @@ def run(args):
 
         def committed_work():
             totals={'workflow_step_updates':0,'workflow_state_commits':0,'completed_docker_tests':0,'workflow_events':0}
-            for database in dataset.glob('projects/*/engineering.sqlite3'):
+            for database in dataset.glob('projects/*/project.sqlite3'):
                 with sqlite3.connect(database.as_uri()+'?mode=ro',uri=True,timeout=1) as connection:
                     totals['workflow_step_updates']+=connection.execute("SELECT coalesce(sum(revision-1),0) FROM resource_versions WHERE kind='workflow_step'").fetchone()[0]
                     totals['workflow_events']+=connection.execute("SELECT count(*) FROM events WHERE kind='workflow.runtime'").fetchone()[0]

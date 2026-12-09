@@ -18,10 +18,10 @@ impl Engine {
         fingerprint: &str,
         context: &InvocationContext,
     ) -> Result<Option<Value>> {
-        if method == "workflow.delivery.republish" {
-            return self
-                .native_delivery_republish(c, fingerprint, context)
-                .map(Some);
+        if let Some(result) =
+            crate::dispatch_engine_extension_command(self, method, c, fingerprint, context)?
+        {
+            return Ok(Some(result));
         }
         if method == "workflow.segment.dispatch" {
             return self
@@ -44,11 +44,6 @@ impl Engine {
         if method == "workflow.decision.reconcile" {
             return self
                 .reconcile_material_decision(c, fingerprint, context)
-                .map(Some);
-        }
-        if method == "workflow.workspace.reconcile" {
-            return self
-                .reconcile_workspace_continuation(c, fingerprint, context)
                 .map(Some);
         }
         if method == "workflow.start" {

@@ -33,9 +33,8 @@ impl Workspace {
                         && lock.sandbox.binding.target.revision_id == runtime.sandbox_ref,
                     "平台工具运行环境与冻结权限目标不符",
                 )?;
-                if matches!(
-                    request.definition.qualified_name.as_str(),
-                    "tests.run" | "tests.project"
+                if devdesk_core::handler_semantics(&request.definition.qualified_name).is_some_and(
+                    |s| s.supports_test_recovery || s.optional_when_input_field_null.is_some(),
                 ) {
                     permission_profiles::validate_platform_test_permissions(&state, lock)
                         .map_err(Error::technical_not_applied)?;
@@ -127,7 +126,7 @@ impl Workspace {
             arguments: request.arguments,
             permissions,
             image_id,
-            worktree: String::new(),
+            workspace_dir: String::new(),
         };
         e.enqueue_prepared_configured_tool(&command, &invocation, &prepared)
     }
@@ -589,7 +588,7 @@ impl Workspace {
                     arguments: arguments.clone(),
                     permissions,
                     image_id: image,
-                    worktree: String::new(),
+                    workspace_dir: String::new(),
                     input_hash: configuration_hash(&arguments),
                 };
                 let result = e.enqueue_tool_test(&c, &invocation, &context)?;

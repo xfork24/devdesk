@@ -23,7 +23,7 @@ fn incompatible_registered_projects_are_rejected_before_global_writes() {
     GlobalStore::open(root.path()).unwrap();
     let project = id();
     let store = SqliteStore::open_project(root.path(), &project).unwrap();
-    let path = Path::new(&store.root()).join("engineering.sqlite3");
+    let path = Path::new(&store.root()).join("project.sqlite3");
     drop(store);
     reserve(root.path(), &project, true);
     let conn = rusqlite::Connection::open(&path).unwrap();
@@ -41,7 +41,7 @@ fn incomplete_reservations_are_reopenable_but_existing_incompatible_files_are_no
     reserve(root.path(), &project, false);
     GlobalStore::open(root.path()).unwrap();
     let store = SqliteStore::open_project(root.path(), &project).unwrap();
-    let path = Path::new(&store.root()).join("engineering.sqlite3");
+    let path = Path::new(&store.root()).join("project.sqlite3");
     drop(store);
     GlobalStore::open(root.path()).unwrap();
     let conn = rusqlite::Connection::open(path).unwrap();
@@ -57,7 +57,7 @@ fn global_discussion_compatibility_is_checked_before_global_writes() {
     let store = SqliteStore::open(&path).unwrap();
     drop(store);
     GlobalStore::open(root.path()).unwrap();
-    let conn = rusqlite::Connection::open(path.join("engineering.sqlite3")).unwrap();
+    let conn = rusqlite::Connection::open(path.join("project.sqlite3")).unwrap();
     conn.execute_batch("PRAGMA user_version=55;").unwrap();
     drop(conn);
     reject_unchanged(root.path(), "数据集协议不兼容");
@@ -71,7 +71,7 @@ fn v64_rejects_legacy_v63_project_and_discussion_databases_without_mutation() {
     reserve(root.path(), &project, true);
     let discussion = SqliteStore::global_discussion_path(root.path()).unwrap();
     SqliteStore::open(&discussion).unwrap();
-    let conn = rusqlite::Connection::open(discussion.join("engineering.sqlite3")).unwrap();
+    let conn = rusqlite::Connection::open(discussion.join("project.sqlite3")).unwrap();
     conn.execute_batch("PRAGMA user_version=63;").unwrap();
     drop(conn);
     reject_unchanged(root.path(), "数据集协议不兼容");
@@ -119,7 +119,7 @@ fn copied_project_matches_repository_and_branch_and_reserves_its_original_id() {
         let project_root = SqliteStore::project_path(root.path(), id).unwrap();
         let checkout = project_root.join("repository");
         std::fs::create_dir(&checkout).unwrap();
-        let db = rusqlite::Connection::open(project_root.join("engineering.sqlite3")).unwrap();
+        let db = rusqlite::Connection::open(project_root.join("project.sqlite3")).unwrap();
         db.execute(
             "INSERT INTO projects(id,title,workspace,execution_mode,concurrency,revision,workspace_definition)
              VALUES(?1,'Historical project',?2,'live',2,3,json_object('repository','Owner/Repo','mainline','main','path',?2))",
@@ -132,12 +132,12 @@ fn copied_project_matches_repository_and_branch_and_reserves_its_original_id() {
     copy(&original);
     assert!(
         global
-            .copied_github_project(root.path(), "owner/repo", "next")
+            .copied_connected_project(root.path(), "owner/repo", "next")
             .unwrap()
             .is_none()
     );
     let project = global
-        .copied_github_project(root.path(), "owner/repo", "main")
+        .copied_connected_project(root.path(), "owner/repo", "main")
         .unwrap()
         .unwrap();
     assert_eq!(project.id, original);
@@ -147,7 +147,7 @@ fn copied_project_matches_repository_and_branch_and_reserves_its_original_id() {
     copy(&duplicate);
     assert_eq!(
         global
-            .copied_github_project(root.path(), "owner/repo", "main")
+            .copied_connected_project(root.path(), "owner/repo", "main")
             .unwrap_err()
             .code,
         "project_ambiguous"
@@ -155,7 +155,7 @@ fn copied_project_matches_repository_and_branch_and_reserves_its_original_id() {
     global.publish_project(&project).unwrap();
     assert_eq!(
         global
-            .copied_github_project(root.path(), "owner/repo", "main")
+            .copied_connected_project(root.path(), "owner/repo", "main")
             .unwrap()
             .unwrap()
             .id,
@@ -170,7 +170,7 @@ fn the_previous_intent_layouts_are_rejected_without_changing_project_or_global_f
         GlobalStore::open(root.path()).unwrap();
         let project = id();
         let store = SqliteStore::open_project(root.path(), &project).unwrap();
-        let path = Path::new(&store.root()).join("engineering.sqlite3");
+        let path = Path::new(&store.root()).join("project.sqlite3");
         drop(store);
         reserve(root.path(), &project, true);
         let conn = rusqlite::Connection::open(&path).unwrap();

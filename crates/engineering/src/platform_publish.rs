@@ -1,12 +1,6 @@
 //! Each remote write has one durable grant. PR polling is read only; publishing
 //! a candidate never advances or merges the remote target branch.
-use crate::{
-    concurrency::*,
-    governance::record,
-    platform_facts::{PlatformAction, PlatformPlan, one, restored},
-    workflow_resources::version,
-    *,
-};
+use crate::{platform_plan::EngineeringPlatformAction, runtime_support::*};
 
 #[derive(Serialize, Deserialize)]
 pub(crate) enum PublishAction {
@@ -34,7 +28,7 @@ pub(crate) enum PublishAction {
         operation: Id,
     },
 }
-impl Engine {
+impl Eng<'_> {
     pub(crate) fn delivery_candidate_branch(
         &self,
         effect: &ConfigurationRecord,
@@ -49,7 +43,7 @@ impl Engine {
             &format!("platform-publish-stage:{}:{phase}", effect.id),
         )?;
         if previous.value.is_some() {
-            let saved = restored(self, &previous)?;
+            let saved = restored(self.0, &previous)?;
             require(
                 saved.r#type == "platform_publish_stage"
                     && saved.definition_id == effect.id
@@ -69,14 +63,26 @@ impl Engine {
         }
         if !inspect_only
             && let Some(domain) = &self.domain_reader
-            && let Some(branch) = extensions::worktree_branch(
-                domain,
+            && let Some(value) = HookDispatcher::new(domain.as_ref()).invoke(
                 project,
-                candidate,
-                WorkspaceSlotKind::Candidate,
+                "worktree_branch",
+                json!({"owner": candidate, "kind": WorkspaceSlotKind::Candidate}),
             )?
         {
-            return Ok(branch);
+            require(
+                value["owner"] == candidate && value["kind"] == json!(WorkspaceSlotKind::Candidate),
+                "领域策略改变了工作副本归属",
+            )?;
+            let branch = value["branch"]
+                .as_str()
+                .filter(|b| {
+                    !b.is_empty()
+                        && b.len() <= 240
+                        && !b.starts_with('-')
+                        && !b.chars().any(char::is_control)
+                })
+                .ok_or_else(|| err("invalid_domain_package", "领域策略返回了无效的分支"))?;
+            return Ok(branch.to_owned());
         }
         Ok(format!("devdesk/candidates/{candidate}"))
     }
@@ -96,7 +102,7 @@ impl Engine {
         let original = previous
             .value
             .as_ref()
-            .map(|_| restored(self, &previous))
+            .map(|_| restored(self.0, &previous))
             .transpose()?;
         let action = if let PublishAction::DeliveryPullRequest(request) = action {
             let creation = if let Some(saved) = &original {
@@ -110,7 +116,7 @@ impl Engine {
                 && request.number.is_none()
                 && let Some(domain) = &self.domain_reader
             {
-                extensions::pull_request_creation(domain, &request)?
+                crate::runtime_support::pull_request_creation(domain, &request)?
             } else {
                 None
             };
@@ -181,7 +187,7 @@ impl Engine {
         }
         let result = match &action {
             PublishAction::DeliveryTargetHead { context, expected } => {
-                let revision = self.git.observe_delivery_target(context)?;
+                let revision = self.git().observe_delivery_target(context)?;
                 require(
                     revision.is_some() || context.target.owner != context.project,
                     "项目主分支缺失",
@@ -191,36 +197,36 @@ impl Engine {
                 ))
             }
             PublishAction::DeliveryTarget { context } => self
-                .pull_requests
+                .pull_requests()
                 .as_ref()
                 .ok_or_else(|| err("unsupported", "未配置 PR 适配器"))?
                 .delivery_target(context)
                 .map(Some),
             PublishAction::DeliveryPullRequest(request) => self
-                .pull_requests
+                .pull_requests()
                 .as_ref()
                 .ok_or_else(|| err("unsupported", "未配置 PR 适配器"))?
                 .ensure_delivery(request, !fresh)
                 .map(|v| v.map(|v| json!(v))),
             PublishAction::PlannedDeliveryPullRequest { request, creation } => self
-                .pull_requests
+                .pull_requests()
                 .as_ref()
                 .ok_or_else(|| err("unsupported", "未配置 PR 适配器"))?
                 .ensure_planned_delivery(request, creation, !fresh)
                 .map(|value| value.map(|receipt| json!(receipt))),
             PublishAction::DeliveryCandidate(request) => self
-                .pull_requests
+                .pull_requests()
                 .as_ref()
                 .ok_or_else(|| err("unsupported", "缺少 PR 适配器"))?
                 .delivery_candidate(request)
                 .map(|value| value.map(|candidate| json!(candidate))),
             PublishAction::DeliveryStatus(request) => self
-                .pull_requests
+                .pull_requests()
                 .as_ref()
                 .ok_or_else(|| err("unsupported", "未配置 PR 适配器"))?
                 .delivery_status(request, !fresh),
             PublishAction::DeliveryMerge(request) => self
-                .pull_requests
+                .pull_requests()
                 .as_ref()
                 .ok_or_else(|| err("unsupported", "未配置 PR 适配器"))?
                 .merge_delivery(request, !fresh)
@@ -231,13 +237,13 @@ impl Engine {
                 revision,
                 operation,
             } => self
-                .git
+                .git()
                 .sync_delivery(context, expected, revision, operation, !fresh),
             PublishAction::Repository(op) => {
                 if fresh {
-                    self.git.repository_operation(op).map(|r| Some(json!(r)))
+                    self.git().repository_operation(op).map(|r| Some(json!(r)))
                 } else {
-                    self.git.inspect_repository_operation(op).and_then(|r| {
+                    self.git().inspect_repository_operation(op).and_then(|r| {
                         r.map(|r| Some(json!(r))).ok_or_else(|| {
                             err("needs_reconciliation", "原发布阶段结果未知，不重新推送")
                         })
@@ -246,8 +252,7 @@ impl Engine {
             }
             PublishAction::PublishChange(request) => {
                 let adapter = self
-                    .pull_requests
-                    .as_ref()
+                    .pull_requests()
                     .ok_or_else(|| err("unsupported", "未配置 PR 适配器"))?;
                 if fresh {
                     adapter.ensure(request).map(|r| Some(json!(r)))
@@ -268,24 +273,24 @@ impl Engine {
     pub(crate) fn drive_platform_publish(
         &self,
         effect: &ConfigurationRecord,
-        action: &PlatformAction,
+        action: &EngineeringPlatformAction,
     ) -> Result<Option<Value>> {
         self.read_or_drive_platform_publication(effect, action, false)
     }
     pub(crate) fn inspect_platform_publication(
         &self,
         effect: &ConfigurationRecord,
-        action: &PlatformAction,
+        action: &EngineeringPlatformAction,
     ) -> Result<Option<Value>> {
         self.read_or_drive_platform_publication(effect, action, true)
     }
     fn read_or_drive_platform_publication(
         &self,
         effect: &ConfigurationRecord,
-        action: &PlatformAction,
+        action: &EngineeringPlatformAction,
         inspect_only: bool,
     ) -> Result<Option<Value>> {
-        let PlatformAction::Publish {
+        let EngineeringPlatformAction::Publish {
             context,
             expected,
             candidate,
@@ -295,11 +300,7 @@ impl Engine {
         else {
             return Err(err("storage", "原发布意图类型不符"));
         };
-        let physical = crate::material_commands::stable_object_id(
-            self.store.as_ref(),
-            operation,
-            "publication",
-        )?;
+        let physical = stable_object_id(self.store.as_ref(), operation, "publication")?;
         let candidate_branch = self.delivery_candidate_branch(
             effect,
             "candidate",
@@ -384,7 +385,7 @@ impl Engine {
             "PR 回执不属于原冻结发布请求",
         )?;
         let current = self
-            .pull_requests
+            .pull_requests()
             .as_ref()
             .ok_or_else(|| err("unsupported", "未配置 PR 适配器"))?
             .read(&ChangeRequestParams {

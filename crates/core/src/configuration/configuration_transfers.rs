@@ -6,7 +6,7 @@ fn pending(row: &ConfigurationRecord) -> bool {
     row.r#type == "configuration_transfer"
         && ["prepared", "applying"].contains(&row.data["status"].as_str().unwrap_or(""))
 }
-fn merge_sources(target: &mut EngineeringState, global: &EngineeringState) -> Result<()> {
+fn merge_sources(target: &mut ProjectState, global: &ProjectState) -> Result<()> {
     for source in global
         .governance
         .iter()
@@ -20,7 +20,7 @@ fn merge_sources(target: &mut EngineeringState, global: &EngineeringState) -> Re
     }
     target.refresh_configuration_views()
 }
-pub(crate) fn configuration_transfer_guard(s: &EngineeringState, method: &str) -> Result<()> {
+pub(crate) fn configuration_transfer_guard(s: &ProjectState, method: &str) -> Result<()> {
     if template_definition_write(method)
         || [
             "project.configuration.update",
@@ -47,7 +47,7 @@ fn version(row: &ResourceSnapshot) -> ResourceVersion {
         revision: row.revision,
     }
 }
-fn read_transfer(store: &dyn EngineeringStore, id: &str) -> Result<ResourceSnapshot> {
+fn read_transfer(store: &dyn ProjectStore, id: &str) -> Result<ResourceSnapshot> {
     let key = ResourceKey::new("governance", id);
     let mut rows = store.read_resources(std::slice::from_ref(&key))?;
     require(
@@ -63,7 +63,7 @@ fn read_transfer(store: &dyn EngineeringStore, id: &str) -> Result<ResourceSnaps
     )?;
     Ok(row)
 }
-fn row_of(store: &dyn EngineeringStore, row: &ResourceSnapshot) -> Result<ConfigurationRecord> {
+fn row_of(store: &dyn ProjectStore, row: &ResourceSnapshot) -> Result<ConfigurationRecord> {
     ConfigurationRecord::from_storage(
         store.restore_runtime_record(
             row.value

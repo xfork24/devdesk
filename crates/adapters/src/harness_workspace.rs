@@ -93,17 +93,24 @@ mod tests {
             lease: &ports::FrozenResourceLease,
             payload: &Value,
         ) -> Result<PathBuf> {
-            let view: FrozenCode = serde_json::from_value(payload.clone()).map_err(storage)?;
+            let revision = payload["revision"].as_str().unwrap_or_default();
+            let owner = payload["context"]["source"]["owner"]
+                .as_str()
+                .unwrap_or_default();
+            let project = payload["context"]["project"].as_str().unwrap_or_default();
+            let worktree = payload["context"]["source"]["worktree"]
+                .as_str()
+                .unwrap_or_default();
             require(
-                view.revision == lease.handle.version
-                    && view.context.source.owner == lease.handle.owner_id
-                    && view.context.project == lease.handle.project_id,
+                revision == lease.handle.version
+                    && owner == lease.handle.owner_id
+                    && project == lease.handle.project_id,
                 "代码租约与原资源不符",
             )?;
-            assert_eq!(Path::new(&view.context.source.worktree), root.join("task"));
-            assert_eq!(view.context.source.owner, "task");
-            assert_eq!(view.revision, "a".repeat(40));
-            Ok(PathBuf::from(&view.context.source.worktree))
+            assert_eq!(Path::new(worktree), root.join("task"));
+            assert_eq!(owner, "task");
+            assert_eq!(revision, "a".repeat(40));
+            Ok(PathBuf::from(worktree))
         }
     }
 

@@ -1,5 +1,5 @@
 //! Paged workflow readers select actual scoped rows and exact immutable sources.
-//! They never construct EngineeringState or compile a runtime permission view.
+//! They never construct ProjectState or compile a runtime permission view.
 use crate::{connection_pool::ConnectionPool, *};
 use devdesk_core::{concurrency::ResourceKey, read_models::*};
 use rusqlite::{OptionalExtension, params};

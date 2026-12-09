@@ -1,6 +1,6 @@
 # DevDesk 彻底领域无关化、多领域扩展与代码瘦身演进方案
 
-- **状态**：实施中（Phase 0、Phase 1 已完成；下一步进入 Phase 2）
+- **状态**：实施中（Phase 0、Phase 1、Phase 2 已全部完成并验收；下一步进入 Phase 3）
 - **决策基线**：
   1. **彻底领域无关化**：`devdesk-host`（及 `domain`/`core`/`adapters`）零工程依赖、零工程专有词汇与业务状态机滞留；通过 Cargo feature `builtin-engineering` 装配工程扩展，CI 同时校验 `--no-default-features` 纯净核与完整版。
   2. **核心稳定 + 多领域扩展**：保留不可变冻结配置、OCC、Intent-First 核对、证据门禁与两层权限隔离；建立真正可执行的 L1 扩展 SPI 与多领域并发运行时；绝大多数第三方外部对接走 L2 声明式 `integration_template`（HTTP/OpenAPI/MCP + 只读 Reconcile），重度本地能力走 L1 扩展。
@@ -66,12 +66,12 @@
   - 泛化 `ProvidedInput`（删除单变体 `ProvidedSource`）、泛化 `FrozenResourceSource` 为 `Artifact | ExtensionWorkspace` 并移除 `harness_workspace.rs` 无租约旧 `code_view` 分支；`Handler` manifest、Schema 与 `software-development` 包将 `git_snapshot` 替换为通用 `core_selection`；`crates/adapters` 抽离通用 `CoreExecutionAdapters` / `core_adapters(root)`。
 - **验收门禁**：独立 mock 扩展集成测试 `crates/adapters/tests/extension_spi.rs` 零修改 `core` 全链路通过；`cargo clippy --workspace --all-targets --locked -- -D warnings`、各 crate 单元与集成测试、`check-architecture.sh`（工程债务棘轮收紧至 **130 files / 657 hits**）、`check-defaults.sh`、`check-docs.py`、`rpc_contract_inventory.py` 及 `domain_sdk.mjs`/`domain_worker.mjs` 全绿。
 
-### Phase 2：彻底剥离软件工程逻辑，实现 `devdesk-host` 零工程依赖
-- **2a（Core 迁出）**：~10,000 行工程状态机与 12 个工程 handler 迁入 `crates/engineering`，删除 `ports.rs` 的 `Git`/`Tests`/`PullRequests` 与 `Engine` 对应字段，清理 `extensions.rs` 与 `lib.rs` 工程硬编码。
-- **2b（Domain 净化）**：`repository.rs`/`testing.rs` 迁入 `crates/engineering`；`EngineeringState` 精简重命名为 `ProjectState`；移除 `workflow.rs` 工程字面量；Dockerfile 生成下沉至 `crates/adapters`。
-- **2c（Adapters & SQL 重建干净单基线）**：`kernel/engineering` 嵌入移至 `crates/engineering/build.rs`；删除 `engineering_bundle()`/`engineering-tool-`/`github_projects`；项目库直切统一干净基线 `project.sqlite3`（工程表与 `git.%` 触发器迁入扩展 `ExtensionStorage`）；归档层砍掉多布局与 `legacy` 分支收敛为通用 `work_pack`/`work_cache`。
-- **2d（Host 零工程依赖）**：`devdesk-host` 通过可选 Cargo feature `builtin-engineering` 装配工程扩展，删除 `github_projects.rs`、`Workspace.github`、`query.core.git.*`、`github.*` 与 `project.open_github` 硬编码；RPC 契约拆为内核核 + 扩展自有契约。
-- **验收门禁**：`cargo test -p devdesk-host --no-default-features` 全绿；默认 feature 下 `software-development` 全量回归通过；`check-architecture.py` 工程词 allowlist 清零。
+### Phase 2：彻底剥离软件工程逻辑，实现 `devdesk-host` 零工程依赖 ✅ 已完成
+- **2a（Core 迁出）**：10 个工程状态机模块与 12 个工程 platform tool 处理器（~10,000 行）迁入 `crates/engineering`（新增 `Eng`/`EngCommit` 零成本封装、`platform_plan.rs`、`workspace_views.rs`、`ports.rs`）；`devdesk_core::PlatformAction` 收缩为 4 个领域无关变体（`Value` / `DomainRead` / `Extension` / `EngineExtension`）；`Git`/`Tests`/`PullRequests` 端口移入 `crates/engineering/src/ports.rs` 并通过类型化扩展服务袋注入 `Engine`；通用操作证据门禁拆至 `crates/core/src/workflow/operation_evidence.rs`；`Turn.code_view` / `SessionStart.code_view` 泛化为 `Option<Value>`；`ToolInvocation.workspace_dir` 与 `connected_only` 全仓统一。
+- **2b（Domain 净化）**：`repository.rs` 与 `testing.rs` 及 `GitHead`/`TestResult`/`RepositoryContext`/`FrozenCode` 等全部迁入 `crates/engineering`；`EngineeringState` 精简重命名为 `ProjectState` 并用通用 `extension_tables: BTreeMap<String, Vec<Value>>` 承载扩展状态（由 `EngineExtension::validate_project_state` 校验）；移除 `workflow.rs` 的 `REPOSITORY_DELIVERY_EVIDENCE` 字面量；Dockerfile 生成下沉至 `crates/adapters/src/runtime_recipe.rs`。
+- **2c（Adapters & SQL 统一基线与清理）**：`kernel/engineering` 嵌入移至 `crates/engineering/build.rs`；移除 `UnavailableRepositoryAdapter`/`UnavailableVerificationAdapter`、`WorkspaceViewProvider`、`docker.rs` 私有 Git rebase 脚本与 `feature_pack.rs` `owned_git_journal`（改走 `WorkspaceLeaseProvider` 与 `PlatformExtension::matches_owned_journal`）；`resource_commits.rs` `conversation_writers` 改为通用 `workspace_view_path` / `workspace_path`；项目库直切统一干净基线 `project.sqlite3`；清理 `catalog.rs` `domain_connected_project`/`copied_connected_project` 命名与 `dataset_protocol.py` 过时迁移检查。
+- **2d（Host 零工程依赖与契约拆分）**：`devdesk-host` 通过可选 Cargo feature `builtin-engineering` 装配工程扩展，纯 L0 构建（`--no-default-features`）依赖树零 `devdesk-engineering*` crate；删除 `crates/host/src/github_projects.rs` 与遗留 `project.open_github` RPC，将项目连接回调移至 `EngineExtension::on_project_connected`；RPC 契约拆分为内核 `crates/core/src/rpc_contracts.json`（275 条）与扩展 `crates/engineering/src/rpc_contracts.json`（23 条），纯 L0 `/capabilities` 零工程扩展与零工程 RPC，未注册/未装配 RPC 统一返回 `method_not_found`；CI 已接入 `--no-default-features` 编译与测试门禁。
+- **验收门禁**：`cargo clippy --workspace --all-targets --locked -- -D warnings` 与 `cargo clippy -p devdesk-host --no-default-features --all-targets --locked -- -D warnings` 零告警；`cargo test -p devdesk-host --no-default-features --locked`（59/59）、`devdesk-domain`（31/31）、`devdesk-core`（57/57）、`devdesk-engineering`（5/5）、`devdesk-adapters`（48 个目标 486/486）、`devdesk-engineering-adapters`（含 `configured_workflows` 127/127、`git_resources` 15/15、unit 23/23 等 171/171）、默认 `devdesk-host`（89/89）全绿；`check-architecture.sh` 工程词汇 **0 hits** 且深层工程债务棘轮清零（**0 files / 0 hits**，从基线 132 files / 665 hits 归零）；`check-defaults.sh`、`check-docs.py`、拆分后的 `rpc_contract_inventory.py`、`http_contract.py`、`lifecycle_contract.py`、`event_tail_contract.py`、`dataset_protocol.py` 及全部 11 个 Python/Node 入口测试全绿。
 
 ### Phase 3：多领域并发运行时与存储物理隔离
 - `domain-packages.sqlite3` 直切 `enabled_domains(domain_id, digest, epoch)` + `domain_package_metadata` SQL 索引表，彻底消除反复解压 ZIP BLOB。

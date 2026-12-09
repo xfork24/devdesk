@@ -74,6 +74,7 @@
 | [src/runtime_images.rs](../../../crates/adapters/src/runtime_images.rs) | [运行环境准备与验证](runtime-preparation.md) |
 | [src/runtime_preparation.rs](../../../crates/adapters/src/runtime_preparation.rs) | [运行环境准备与验证](runtime-preparation.md) |
 | [src/runtime_queries.rs](../../../crates/adapters/src/runtime_queries.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md)（基于读池的工作流调度读取） |
+| [src/runtime_recipe.rs](../../../crates/adapters/src/runtime_recipe.rs) | Adapter-level Dockerfile & container image recipe synthesis from pure domain specs. |
 | [src/runtime_registry.rs](../../../crates/adapters/src/runtime_registry.rs) | [运行环境准备与验证](runtime-preparation.md) |
 | [src/runtime_verification.rs](../../../crates/adapters/src/runtime_verification.rs) | [运行环境准备与验证](runtime-preparation.md) |
 | [src/scheduling_read.rs](../../../crates/adapters/src/scheduling_read.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md) |

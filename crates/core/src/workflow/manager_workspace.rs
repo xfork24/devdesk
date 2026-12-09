@@ -133,10 +133,6 @@ macro_rules! with_rows {
                 let $rows = &$s.snapshots;
                 $body
             }
-            "heads" => {
-                let $rows = &$s.heads;
-                $body
-            }
             "artifacts" => {
                 let $rows = &$s.artifacts;
                 $body
@@ -165,14 +161,6 @@ macro_rules! with_rows {
                 let $rows = &$s.executions;
                 $body
             }
-            "repository_operations" => {
-                let $rows = &$s.repository_operations;
-                $body
-            }
-            "repository_worktrees" => {
-                let $rows = &$s.repository_worktrees;
-                $body
-            }
             "governance" => {
                 let $rows = &$s.governance;
                 $body
@@ -189,14 +177,14 @@ macro_rules! with_rows {
         }
     };
 }
-fn visible(s: &EngineeringState, r: &ConfigurationRecord, project: &str) -> bool {
+fn visible(s: &ProjectState, r: &ConfigurationRecord, project: &str) -> bool {
     if r.is_definition() {
         configuration_visible(s, r, Some(project))
     } else {
         r.scope.visible_from(&Scope::project(project))
     }
 }
-fn rows(s: &EngineeringState, kind: &str, project: &str) -> Result<Vec<Value>> {
+fn rows(s: &ProjectState, kind: &str, project: &str) -> Result<Vec<Value>> {
     let encode = |r| serde_json::to_value(r).map_err(|e| err("serialization", e.to_string()));
     let mut rows = if kind == "governance" {
         s.governance
@@ -204,6 +192,11 @@ fn rows(s: &EngineeringState, kind: &str, project: &str) -> Result<Vec<Value>> {
             .filter(|r| visible(s, r, project))
             .map(encode)
             .collect::<Result<Vec<_>>>()?
+    } else if matches!(
+        kind,
+        "heads" | "repository_operations" | "repository_worktrees"
+    ) {
+        s.extension_table(kind).to_vec()
     } else {
         with_rows!(s,kind,items => items.iter().map(|r|serde_json::to_value(r).map_err(|e|err("serialization",e.to_string()))).collect::<Result<Vec<_>>>())?
     };
@@ -212,12 +205,17 @@ fn rows(s: &EngineeringState, kind: &str, project: &str) -> Result<Vec<Value>> {
     }
     Ok(rows)
 }
-fn row_count(s: &EngineeringState, kind: &str, project: &str) -> Result<usize> {
+fn row_count(s: &ProjectState, kind: &str, project: &str) -> Result<usize> {
     if kind == "governance" {
         Ok(s.governance
             .iter()
             .filter(|r| visible(s, r, project))
             .count())
+    } else if matches!(
+        kind,
+        "heads" | "repository_operations" | "repository_worktrees"
+    ) {
+        Ok(s.extension_table(kind).len())
     } else {
         with_rows!(s,kind,items => Ok(items.len()))
     }
@@ -236,7 +234,7 @@ impl RowId for u64 {
         current == wanted
     }
 }
-fn row(s: &EngineeringState, kind: &str, project: &str, id: &str) -> Result<Value> {
+fn row(s: &ProjectState, kind: &str, project: &str, id: &str) -> Result<Value> {
     let record = if kind == "governance" {
         s.governance
             .iter()
@@ -244,6 +242,17 @@ fn row(s: &EngineeringState, kind: &str, project: &str, id: &str) -> Result<Valu
             .map(serde_json::to_value)
             .transpose()
             .map_err(|e| err("serialization", e.to_string()))?
+    } else if matches!(
+        kind,
+        "heads" | "repository_operations" | "repository_worktrees"
+    ) {
+        s.extension_table(kind)
+            .iter()
+            .find(|r| {
+                r["id"].as_str() == Some(id)
+                    || r["id"].as_u64().is_some_and(|n| n.to_string() == id)
+            })
+            .cloned()
     } else {
         with_rows!(s,kind,items => items.iter().find(|r|r.id.matches(id)).map(serde_json::to_value).transpose().map_err(|e|err("serialization",e.to_string())))?
     };
@@ -274,7 +283,7 @@ pub fn render_project_artifact(artifact: &Artifact, bytes: Vec<u8>, p: &Value) -
     Ok(result)
 }
 impl Engine {
-    fn manager_project(&self, s: &EngineeringState, project: &str, p: &Value) -> Result<()> {
+    fn manager_project(&self, s: &ProjectState, project: &str, p: &Value) -> Result<()> {
         require(
             self.store.project_id().as_deref() == Some(project)
                 && s.projects.len() == 1
@@ -332,7 +341,7 @@ impl Engine {
 
     fn manager_change_scope(
         &self,
-        s: &EngineeringState,
+        s: &ProjectState,
         controller: &WorkflowController,
         change: &ConfigurationChangeSet,
         global: bool,
@@ -594,7 +603,7 @@ impl Engine {
 
 /// Common, redacted read-only project context for any authorized Agent caller.
 pub fn read_project_knowledge(
-    s: &EngineeringState,
+    s: &ProjectState,
     artifacts: &dyn ArtifactStore,
     runtime_facts: Value,
     method: &str,
@@ -699,7 +708,7 @@ mod read_contract_tests {
     use crate::governance::record;
     #[test]
     fn direct_records_preserve_family_shape_visibility_redaction_and_numeric_ids() {
-        let mut state = EngineeringState::default();
+        let mut state = ProjectState::default();
         state.projects.push(Project {
             id: "p".into(),
             title: "project".into(),
@@ -732,7 +741,12 @@ mod read_contract_tests {
         }
         let encoded = serde_json::to_value(&state).unwrap();
         for kind in record_kinds() {
-            let mut expected = encoded[*kind].as_array().unwrap().clone();
+            let mut expected = encoded
+                .get(*kind)
+                .or_else(|| encoded["extension_tables"].get(*kind))
+                .and_then(Value::as_array)
+                .cloned()
+                .unwrap_or_default();
             if *kind == "governance" {
                 expected
                     .retain(|r| visible(&state, &serde_json::from_value(r.clone()).unwrap(), "p"));

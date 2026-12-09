@@ -54,8 +54,6 @@ mod material_commands;
 mod native_context_calls;
 #[path = "entity/proposal_commands.rs"]
 mod proposal_commands;
-#[path = "platform/repository_runtime.rs"]
-mod repository_runtime;
 mod runtime_callbacks;
 #[path = "entity/sealed_commands.rs"]
 mod sealed_commands;
@@ -65,8 +63,6 @@ mod session_commands;
 mod work_owners;
 #[path = "entity/workspace_commands.rs"]
 mod workspace_commands;
-#[path = "platform/workspace_continuation.rs"]
-mod workspace_continuation;
 pub use conversation_captures::ConversationCaptureFacts;
 pub use conversation_start::{ConversationAuthority, ConversationStartSource};
 pub use native_context_calls::ContextCallFacts;
@@ -110,8 +106,6 @@ pub use configuration_changes::{
 };
 #[path = "session/agent_output.rs"]
 mod agent_output;
-#[path = "platform/candidate_test_evidence.rs"]
-mod candidate_test_evidence;
 #[path = "workflow/configured_runtime.rs"]
 mod configured_runtime;
 #[path = "workflow/configured_workflows.rs"]
@@ -140,25 +134,17 @@ mod controller_calls;
 mod controller_lifecycle;
 #[path = "workflow/controller_runtime.rs"]
 mod controller_runtime;
-#[path = "platform/delivery_recovery.rs"]
-mod delivery_recovery;
 #[cfg(test)]
 #[path = "entity/human_governance.rs"]
 mod human_governance;
 #[path = "workflow/orchestration.rs"]
 mod orchestration;
-#[path = "platform/platform_cleanup.rs"]
-mod platform_cleanup;
-#[path = "platform/platform_delivery.rs"]
-mod platform_delivery;
 #[path = "platform/platform_facts.rs"]
 mod platform_facts;
 #[path = "platform/platform_observations.rs"]
 mod platform_observations;
 #[path = "platform/platform_preparation.rs"]
 mod platform_preparation;
-#[path = "platform/platform_publish.rs"]
-mod platform_publish;
 #[path = "platform/platform_reads.rs"]
 mod platform_reads;
 #[path = "platform/platform_reconciliation.rs"]
@@ -171,8 +157,6 @@ mod platform_runtime;
 mod platform_tools;
 #[path = "configuration/project_standards.rs"]
 mod project_standards;
-#[path = "platform/publication_retry.rs"]
-mod publication_retry;
 #[path = "configuration/standards.rs"]
 mod standards;
 #[path = "workflow/workflow_driving.rs"]
@@ -198,20 +182,48 @@ pub use configured_workflows::{ConfiguredWorkflowPlan, compile_workflow_sources}
 #[path = "extension_spi/extension_spi.rs"]
 pub mod extension_spi;
 pub use extension_spi::{
-    ExtensionContext, ExtensionReconcileOutcome, ExtensionToolPlan, ExtensionToolResult,
-    HookDispatcher, PlatformExtension, WorkspaceLeaseProvider, dispatch_extension_rpc,
-    extension_for_group, extension_for_handler, register_platform_extension,
-    register_workspace_lease_provider, registered_platform_extensions, tick_registered_extensions,
-    workspace_lease_provider, workspace_lease_providers,
+    EngineExtension, EnginePlatformOutcome, ExtensionContext, ExtensionReconcileOutcome,
+    ExtensionToolPlan, ExtensionToolResult, HookDispatcher, PlatformExtension,
+    WorkspaceLeaseProvider, WorkspaceRecoveryAuthority, authorize_extension_credential,
+    dispatch_engine_extension_command, dispatch_extension_rpc, drive_engine_platform_cleanup,
+    engine_extension_by_id, extension_for_group, extension_for_handler,
+    extension_matches_owned_journal, extension_owns_rpc, normalize_extension_connection,
+    on_extension_entity_purge, on_extension_project_connected, prepare_engine_extensions,
+    prepare_extension_authentication, register_engine_extension, register_extension_bundle,
+    register_platform_extension, register_workspace_lease_provider, registered_engine_extensions,
+    registered_extension_bundles, registered_platform_extensions, registered_scrubbed_env_vars,
+    stop_engine_extensions, tick_engine_extensions, tick_registered_extensions,
+    validate_extension_project_state, workspace_lease_provider, workspace_lease_providers,
 };
+/// Domain-neutral OCC and record primitives exposed for L1 `EngineExtension` crates.
+pub mod extension_runtime {
+    pub use crate::agent_output::{AgentOutput, FormatEdit, agent_output_envelope};
+    pub use crate::conversation_admission::NativeConversationInput;
+    pub use crate::conversation_captures::ConversationCaptureFacts;
+    pub use crate::domain_entities::{
+        extract as extract_entity, workspace_parent, workspace_target_owner,
+    };
+    pub use crate::environment::now;
+    pub use crate::governance::{record, update_record};
+    pub use crate::material_commands::stable_object_id;
+    pub use crate::orchestration::read_chunk;
+    pub use crate::platform_facts::{
+        DomainEvidenceCheck, PlatformAction, PlatformPlan, one, restored,
+    };
+    pub use crate::platform_reconciliation::reconciliation_business_basis;
+    pub use crate::work_owners::WorkOwnerFacts;
+    pub use crate::workflow_commits::{WorkflowCommit, WorkflowHeaderFacts};
+    pub use crate::workflow_facts::{FactSelection, SelectedWorkflowFacts, public_binding};
+    pub use crate::workflow_reconciliation::interrupted_agent_retry_safe;
+    pub use crate::workflow_resources::{WorkflowResources, live_workflow_chain, version};
+}
 #[path = "extension_spi/handler_registry.rs"]
 pub mod handler_registry;
 pub use handler_registry::{
     CoreInputProvider, ExtensionDescriptor, PlatformRegistry, ReconciliationKind,
-    RegisteredHandler, ToolSemantics, WorkspaceViewProvider, core_input_requires_selection,
-    handler_known, handler_semantics, protected_workspace_paths, provide_core_input,
-    register_core_input_provider, register_extension, register_workspace_view_provider,
-    validate_core_input_selection, workspace_view_provider,
+    RegisteredHandler, ToolSemantics, core_input_requires_selection, handler_known,
+    handler_semantics, protected_workspace_paths, provide_core_input, register_core_input_provider,
+    register_extension, validate_core_input_selection,
 };
 pub use platform_facts::EvidenceFact;
 pub use platform_preparation::PreparedConfiguredPlatform;
@@ -224,7 +236,7 @@ pub mod template_reset_jobs;
 #[path = "configuration/templates.rs"]
 mod templates;
 pub use command_catalog::*;
-pub use templates::{ConfigurationBundle, install_configuration_bundle};
+pub use templates::{ConfigurationBundle, install_configuration_bundle, read_configuration_bundle};
 #[path = "entity/domain_entities.rs"]
 mod domain_entities;
 pub use domain_entities::{
@@ -283,6 +295,8 @@ mod conversation_admission;
 mod formal_inputs;
 #[path = "session/formal_sessions.rs"]
 mod formal_sessions;
+#[path = "workflow/operation_evidence.rs"]
+mod operation_evidence;
 pub mod ports;
 #[path = "session/worker_reconciliation.rs"]
 mod worker_reconciliation;
@@ -337,14 +351,14 @@ mod workflow_start;
 pub use workflow_runtime::{PreparedWorkflowIntent, WorkflowIntentFacts, WorkflowIntentPage};
 // Shared domain types and execution ports.
 use devdesk_domain::*;
-pub use ports::{Git as GitPort, Harness as HarnessPort, TestRequest, Tests as TestRunnerPort};
+pub use ports::Harness as HarnessPort;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::sync::Arc;
 
 pub use ports::{
-    ArtifactStore, CatalogStore, EngineeringStore, EntityStore, ExtensionRecord,
-    ExtensionStateStore, ProjectStore, ResourceCommitStore, RuntimeQueueStore, WorkflowReadStore,
+    ArtifactStore, CatalogStore, EntityStore, ExtensionRecord, ExtensionStateStore, ProjectStore,
+    ResourceCommitStore, RuntimeQueueStore, WorkflowReadStore,
 };
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Command {
@@ -414,12 +428,11 @@ pub struct Engine {
     pub configuration_backend: Option<Arc<dyn ports::ConfigurationBackend>>,
     pub tool_executor: Option<Arc<dyn ports::ToolExecutor>>,
     pub domain_reader: Option<Arc<dyn ports::DomainReader>>,
-    pub store: Arc<dyn EngineeringStore>,
+    pub store: Arc<dyn ProjectStore>,
     pub artifacts: Arc<dyn ArtifactStore>,
     pub harness: Arc<dyn ports::Harness>,
-    pub git: Arc<dyn ports::Git>,
-    pub tests: Arc<dyn ports::Tests>,
-    pub pull_requests: Option<Arc<dyn ports::PullRequests>>,
+    pub extension_services:
+        std::collections::HashMap<std::any::TypeId, Arc<dyn std::any::Any + Send + Sync>>,
 }
 fn text(v: &Value, k: &str) -> Result<String> {
     v.get(k)
@@ -432,7 +445,7 @@ fn opt(v: &Value, k: &str) -> Option<String> {
     v.get(k).and_then(Value::as_str).map(str::to_owned)
 }
 
-fn event(s: &mut EngineeringState, target: &str, kind: &str, detail: &str) {
+fn event(s: &mut ProjectState, target: &str, kind: &str, detail: &str) {
     s.events.push(Event {
         id: s.events.last().map_or(1, |e| e.id + 1),
         target: target.into(),
@@ -441,7 +454,7 @@ fn event(s: &mut EngineeringState, target: &str, kind: &str, detail: &str) {
         time: now(),
     });
 }
-fn revision(s: &EngineeringState, id: &str) -> Option<u64> {
+fn revision(s: &ProjectState, id: &str) -> Option<u64> {
     s.projects
         .iter()
         .find(|x| x.id == id)
@@ -449,14 +462,14 @@ fn revision(s: &EngineeringState, id: &str) -> Option<u64> {
         .or_else(|| s.contexts.iter().find(|x| x.id == id).map(|x| x.revision))
 }
 /// Seed shared configuration without creating project or execution facts.
-pub fn seed_configuration(s: &mut EngineeringState) {
+pub fn seed_configuration(s: &mut ProjectState) {
     initialize_template_catalog(s).expect("validated embedded template catalog");
 }
 
 impl Engine {
     /// Assemble an engine through the same contracts for all provider implementations.
     pub fn new(
-        store: Arc<dyn EngineeringStore>,
+        store: Arc<dyn ProjectStore>,
         artifacts: Arc<dyn ArtifactStore>,
         adapters: ports::ExecutionAdapters,
     ) -> Self {
@@ -481,9 +494,7 @@ impl Engine {
             store,
             artifacts,
             harness: adapters.harness,
-            git: adapters.git,
-            tests: adapters.tests,
-            pull_requests: adapters.pull_requests,
+            extension_services: adapters.extension_services,
         }
     }
     pub fn with_manager_services(mut self, services: ManagerServices) -> Self {
@@ -571,7 +582,9 @@ impl Engine {
         if let Some(result) = self.native_workspace_command(method, &c, &fingerprint, context)? {
             return Ok(result);
         }
-        if let Some(result) = self.native_repository_command(method, &c, &fingerprint, context)? {
+        if let Some(result) =
+            dispatch_engine_extension_command(self, method, &c, &fingerprint, context)?
+        {
             return Ok(result);
         }
         if let Some(result) = self.native_controller_command(method, &c, &fingerprint, context)? {
@@ -608,7 +621,7 @@ impl Engine {
         &self,
         method: &str,
         c: &Command,
-        s: &mut EngineeringState,
+        s: &mut ProjectState,
         actor: &WorkflowActor,
     ) -> Result<Value> {
         if let Some(result) = self.configuration_change_command(method, c, s, actor)? {
@@ -634,7 +647,7 @@ impl Engine {
         let target = c.target.as_deref().unwrap_or("");
         require(
             s.projects.iter().all(|p| p.execution_mode == "live"),
-            "历史项目只读，请创建新的 GitHub 项目",
+            "历史项目只读，请创建新项目",
         )?;
         require(c.payload.get("scenario").is_none(), "不再支持模拟场景参数")?;
         if let Some(result) = self.integration_command(method, c, s)? {
@@ -655,6 +668,21 @@ impl Engine {
             artifacts: self.artifacts.as_ref(),
             domain_reader: self.domain_reader.as_deref(),
             project_id,
+            host_root: None,
+        }
+    }
+
+    pub fn extension_context_with_host_root<'a>(
+        &'a self,
+        project_id: Option<&'a str>,
+        host_root: &'a std::path::Path,
+    ) -> ExtensionContext<'a> {
+        ExtensionContext {
+            store: self.store.as_ref(),
+            artifacts: self.artifacts.as_ref(),
+            domain_reader: self.domain_reader.as_deref(),
+            project_id,
+            host_root: Some(host_root),
         }
     }
 
@@ -665,11 +693,76 @@ impl Engine {
         tick_registered_extensions(&ctx)
     }
 
+    /// Runs one scheduling tick with an explicit Host data root.
+    pub fn tick_extensions_with_host_root(&self, host_root: &std::path::Path) -> Result<bool> {
+        let project = self.store.project_id();
+        let ctx = self.extension_context_with_host_root(project.as_deref(), host_root);
+        tick_registered_extensions(&ctx)
+    }
+
     /// Dispatches an RPC method to registered L1 platform extensions.
     pub fn dispatch_extension_rpc(&self, method: &str, params: Value) -> Result<Option<Value>> {
         let project = self.store.project_id();
         let ctx = self.extension_context(project.as_deref());
         dispatch_extension_rpc(&ctx, method, params)
+    }
+
+    /// Dispatches an RPC method to registered L1 platform extensions with an explicit Host root.
+    pub fn dispatch_extension_rpc_with_host_root(
+        &self,
+        host_root: &std::path::Path,
+        method: &str,
+        params: Value,
+    ) -> Result<Option<Value>> {
+        let project = self.store.project_id();
+        let ctx = self.extension_context_with_host_root(project.as_deref(), host_root);
+        dispatch_extension_rpc(&ctx, method, params)
+    }
+
+    pub fn runtime_cursor_get(&self, key: &str) -> Result<Option<String>> {
+        Ok(self
+            .runtime_callback_cursors
+            .lock()
+            .map_err(|e| err("storage", e.to_string()))?
+            .get(key)
+            .cloned())
+    }
+
+    pub fn runtime_cursor_set(&self, key: &str, value: String) -> Result<()> {
+        self.runtime_callback_cursors
+            .lock()
+            .map_err(|e| err("storage", e.to_string()))?
+            .insert(key.to_owned(), value);
+        Ok(())
+    }
+
+    pub fn runtime_cursor_remove(&self, key: &str) -> Result<()> {
+        self.runtime_callback_cursors
+            .lock()
+            .map_err(|e| err("storage", e.to_string()))?
+            .remove(key);
+        Ok(())
+    }
+
+    pub fn set_extension_service<T: Send + Sync + 'static>(&mut self, service: Arc<T>) {
+        self.extension_services
+            .insert(std::any::TypeId::of::<T>(), service);
+    }
+
+    pub fn extension_service<T: Send + Sync + 'static>(&self) -> Option<Arc<T>> {
+        self.extension_services
+            .get(&std::any::TypeId::of::<T>())
+            .and_then(|s| Arc::clone(s).downcast::<T>().ok())
+    }
+
+    /// Runs registered engine-level extension resource preparation (e.g. workspace slots).
+    pub fn prepare_task_worktrees(&self) -> Result<()> {
+        prepare_engine_extensions(self)
+    }
+
+    /// Runs registered engine-level extension background resource stages.
+    pub fn tick_repositories(&self) -> Result<()> {
+        tick_engine_extensions(self)
     }
 
     pub fn run_scheduling_stage(
@@ -722,8 +815,10 @@ impl Engine {
         Ok(())
     }
     pub fn query(&self, method: &str, p: &Value, global_limit: usize) -> Result<Value> {
-        if method == "query.project_test_configuration" {
-            return Ok(json!(self.discover_project_tests()?));
+        for ext in crate::registered_engine_extensions() {
+            if let Some(value) = ext.execute_query(self, method, p)? {
+                return Ok(value);
+            }
         }
         if [
             "query.repository",

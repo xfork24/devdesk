@@ -7,6 +7,7 @@ use std::time::Duration;
 #[path = "github_auth.rs"]
 mod auth;
 pub use auth::GitHubAuthStatus;
+pub(crate) use auth::{GITHUB_REFERENCE, GITHUB_SERVICE_KEY};
 pub type RepositoryPolicy = GitHubRepositoryPolicy;
 #[derive(Default)]
 pub struct GitHubPullRequests {

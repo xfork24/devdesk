@@ -2,6 +2,7 @@
 use devdesk_adapters::{FileArtifacts, SqliteStore};
 use devdesk_core::{concurrency::*, *};
 use devdesk_domain::*;
+use devdesk_engineering::*;
 use serde_json::{Value, json};
 use std::sync::{
     Arc,
@@ -15,7 +16,7 @@ struct RacingGit {
     complete: bool,
     calls: AtomicUsize,
 }
-impl ports::Git for RacingGit {
+impl devdesk_engineering::ports::Git for RacingGit {
     fn repository_operation(&self, op: &RepositoryOperation) -> Result<RepositoryReceipt> {
         self.calls.fetch_add(1, Ordering::SeqCst);
         let RepositoryAction::CreateWorktree {
@@ -117,7 +118,7 @@ fn race(kind: &'static str, complete: bool) {
         calls: AtomicUsize::new(0),
     });
     let mut adapters = runtime::adapters();
-    adapters.git = git.clone();
+    devdesk_engineering::set_adapter_git(&mut adapters, git.clone());
     let e = Engine::new(
         store.clone(),
         Arc::new(FileArtifacts::new(store.root().into())),
@@ -170,24 +171,28 @@ fn race(kind: &'static str, complete: bool) {
     }
     store
         .seed_fixture_state(None, &mut |s| {
-            s.repository_operations.push(RepositoryOperation {
-                id: "create-worktree".into(),
-                project_id: project.into(),
-                action: RepositoryAction::CreateWorktree {
-                    owner: kind.into(),
-                    worktree_kind: if kind == "task" {
-                        WorkspaceSlotKind::Child
-                    } else {
-                        WorkspaceSlotKind::Primary
+            push_extension_row(
+                s,
+                "repository_operations",
+                &RepositoryOperation {
+                    id: "create-worktree".into(),
+                    project_id: project.into(),
+                    action: RepositoryAction::CreateWorktree {
+                        owner: kind.into(),
+                        worktree_kind: if kind == "task" {
+                            WorkspaceSlotKind::Child
+                        } else {
+                            WorkspaceSlotKind::Primary
+                        },
+                        base: "a".repeat(40),
+                        branch: None,
                     },
-                    base: "a".repeat(40),
-                    branch: None,
+                    status: RepositoryOperationStatus::Prepared,
+                    receipt: None,
+                    reason: String::new(),
+                    revision: 1,
                 },
-                status: RepositoryOperationStatus::Prepared,
-                receipt: None,
-                reason: String::new(),
-                revision: 1,
-            });
+            )?;
             Ok(Value::Null)
         })
         .unwrap();
@@ -195,11 +200,9 @@ fn race(kind: &'static str, complete: bool) {
         e.tick_repositories().unwrap();
     }
     let s = store.snapshot().unwrap();
-    let op = s
-        .repository_operations
-        .iter()
-        .find(|o| o.id == "create-worktree")
-        .unwrap();
+    let ops = state_operations(&s).unwrap();
+    let worktrees = state_worktrees(&s).unwrap();
+    let op = ops.iter().find(|o| o.id == "create-worktree").unwrap();
     assert_eq!(
         git.calls.load(Ordering::SeqCst),
         1,
@@ -207,8 +210,8 @@ fn race(kind: &'static str, complete: bool) {
     );
     if complete {
         assert_eq!(op.status, RepositoryOperationStatus::NeedsReconciliation);
-        assert_eq!(s.repository_worktrees.len(), 1);
-        assert_eq!(s.repository_worktrees[0].id, format!("competing-{kind}"));
+        assert_eq!(worktrees.len(), 1);
+        assert_eq!(worktrees[0].id, format!("competing-{kind}"));
     } else {
         assert_eq!(
             op.status,
@@ -216,8 +219,8 @@ fn race(kind: &'static str, complete: bool) {
             "{}",
             op.reason
         );
-        assert_eq!(s.repository_worktrees.len(), 1);
-        assert_eq!(s.repository_worktrees[0].owner_id, kind);
+        assert_eq!(worktrees.len(), 1);
+        assert_eq!(worktrees[0].owner_id, kind);
     }
 }
 #[test]
@@ -240,7 +243,7 @@ struct ConnectGit {
     calls: AtomicUsize,
 }
 
-impl ports::Git for ConnectGit {
+impl devdesk_engineering::ports::Git for ConnectGit {
     fn repository_operation(&self, op: &RepositoryOperation) -> Result<RepositoryReceipt> {
         self.calls.fetch_add(1, Ordering::SeqCst);
         edit_project(self.store.as_ref(), self.during.clone());
@@ -350,7 +353,7 @@ fn prepared_connection(root: &std::path::Path, during: Value) -> (Engine, Arc<Co
         calls: AtomicUsize::new(0),
     });
     let mut adapters = runtime::adapters();
-    adapters.git = git.clone();
+    devdesk_engineering::set_adapter_git(&mut adapters, git.clone());
     let engine = Engine::new(
         store.clone(),
         Arc::new(FileArtifacts::new(store.root().into())),
@@ -392,13 +395,13 @@ fn repository_connect_keeps_metadata_edits_before_and_during_git() {
     assert_eq!(project.title, "Name changed before dispatch");
     assert_eq!(project.concurrency, 7);
     assert_eq!(project.revision, 4);
-    assert_eq!(state.repository_operations.len(), 1);
-    assert_eq!(
-        state.repository_operations[0].status,
-        RepositoryOperationStatus::Completed
-    );
-    assert_eq!(state.heads[0].revision, "b".repeat(40));
-    assert_eq!(state.repository_worktrees.len(), 1);
+    let ops = state_operations(&state).unwrap();
+    let heads = state_heads(&state).unwrap();
+    let worktrees = state_worktrees(&state).unwrap();
+    assert_eq!(ops.len(), 1);
+    assert_eq!(ops[0].status, RepositoryOperationStatus::Completed);
+    assert_eq!(heads[0].revision, "b".repeat(40));
+    assert_eq!(worktrees.len(), 1);
     assert_eq!(git.calls.load(Ordering::SeqCst), 1);
 }
 
@@ -421,17 +424,14 @@ fn repository_connect_cannot_overwrite_a_target_changed_during_git() {
             .repository,
         "fixture/another"
     );
+    let ops = state_operations(&state).unwrap();
     assert_eq!(
-        state.repository_operations[0].status,
+        ops[0].status,
         RepositoryOperationStatus::NeedsReconciliation
     );
-    assert!(
-        state.repository_operations[0]
-            .reason
-            .contains("repository_target_changed")
-    );
-    assert!(state.heads.is_empty());
-    assert!(state.repository_worktrees.is_empty());
+    assert!(ops[0].reason.contains("repository_target_changed"));
+    assert!(state_heads(&state).unwrap().is_empty());
+    assert!(state_worktrees(&state).unwrap().is_empty());
     assert!(
         state
             .governance
@@ -450,24 +450,28 @@ fn legacy_repository_connect_conflict_recovers_from_its_saved_observation() {
         json!({"title":"Saved after the original authorization"}),
     );
     engine.store.seed_fixture_state(None, &mut |state| {
-        let op = &mut state.repository_operations[0];
+        let mut ops = state_operations(state)?;
+        let op = &mut ops[0];
         let mut dispatched = op.clone();
         dispatched.status = RepositoryOperationStatus::Dispatched;
         dispatched.revision = 2;
         op.status = RepositoryOperationStatus::NeedsReconciliation;
         op.reason = "原物理观察已保留，原业务接纳版本冲突".into();
         op.revision = 3;
+        let op_id = op.id.clone();
+        let op_project_id = op.project_id.clone();
+        set_extension_rows(state, "repository_operations", &ops)?;
         let authority = state.governance.iter()
             .find(|record| record.r#type == "repository_authorization").unwrap().clone();
         let basis: ReadSet = serde_json::from_value(authority.data["basis"].clone()).unwrap();
         let basis = basis.merge([
             ResourceVersion { resource: ResourceKey::new("governance", &authority.id), revision: 1 },
-            ResourceVersion { resource: ResourceKey::new("head", format!("main:{}", op.project_id)), revision: 0 },
-            ResourceVersion { resource: ResourceKey::new("repository_worktree", &op.project_id), revision: 0 },
+            ResourceVersion { resource: ResourceKey::new("head", format!("main:{op_project_id}")), revision: 0 },
+            ResourceVersion { resource: ResourceKey::new("repository_worktree", &op_project_id), revision: 0 },
         ])?;
-        let effect_id = format!("repository-effect:{}", op.id);
+        let effect_id = format!("repository-effect:{op_id}");
         let original_version = ResourceVersion {
-            resource: ResourceKey::new("repository_operation", &op.id), revision: 2,
+            resource: ResourceKey::new("repository_operation", &op_id), revision: 2,
         };
         let fact = |id: String, kind: &str, data: Value| ConfigurationRecord {
             id, r#type: kind.into(), content_hash: content_digest(&authority.refs, &data),
@@ -476,7 +480,7 @@ fn legacy_repository_connect_conflict_recovers_from_its_saved_observation() {
         state.governance.push(fact(effect_id.clone(), "repository_effect_intent", json!({
             "operation":dispatched,"operation_version":original_version,"basis":basis,"issuer":"kernel_repository"
         })));
-        state.governance.push(fact(format!("repository-observation:{}", op.id), "repository_effect_observation", json!({
+        state.governance.push(fact(format!("repository-observation:{op_id}"), "repository_effect_observation", json!({
             "effect_id":effect_id,"operation_version":original_version,
             "result":{"Ok":connect_receipt(&dispatched, &git.store.root())},"issuer":"external_git"
         })));
@@ -490,9 +494,9 @@ fn legacy_repository_connect_conflict_recovers_from_its_saved_observation() {
         "Saved after the original authorization"
     );
     assert_eq!(
-        state.repository_operations[0].status,
+        state_operations(&state).unwrap()[0].status,
         RepositoryOperationStatus::Completed
     );
-    assert_eq!(state.repository_worktrees.len(), 1);
+    assert_eq!(state_worktrees(&state).unwrap().len(), 1);
     assert_eq!(git.calls.load(Ordering::SeqCst), 0);
 }

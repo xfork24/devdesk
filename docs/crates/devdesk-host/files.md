@@ -12,7 +12,6 @@
 | [src/configuration_read.rs](../../../crates/host/src/configuration_read.rs) | [工作区装配、生命周期与功能路由](workspace-and-lifecycle.md) |
 | [src/domains.rs](../../../crates/host/src/domains.rs) | [领域包目录、模板编排与性能回归](domains-and-templates.md)（`ProjectReader`、`domain.*`、`/domain-events`、`/domain-assets/`） |
 | [src/event_hub.rs](../../../crates/host/src/event_hub.rs) | [HTTP、认证、SSE 与 CLI 入口](http-and-security.md)（`EventHub`、`BrowserEventBudget` 4 流预算） |
-| [src/github_projects.rs](../../../crates/host/src/github_projects.rs) | [工作区装配、生命周期与功能路由](workspace-and-lifecycle.md) |
 | [src/governance.rs](../../../crates/host/src/governance.rs) | [工作区装配、生命周期与功能路由](workspace-and-lifecycle.md) |
 | [src/history_tests.rs](../../../crates/host/src/history_tests.rs) | [领域包目录、模板编排与性能回归](domains-and-templates.md)（多库历史隔离与运营分页回归测试） |
 | [src/integrations.rs](../../../crates/host/src/integrations.rs) | [工作区装配、生命周期与功能路由](workspace-and-lifecycle.md) |

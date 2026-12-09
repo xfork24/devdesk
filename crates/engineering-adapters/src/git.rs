@@ -16,6 +16,47 @@ mod test_configuration;
 #[path = "git_workspace_continuation.rs"]
 mod workspace_continuation;
 
+pub(crate) fn matches_owned_git_journal(kind: &str, body: &Value, owners: &BTreeSet<&str>) -> bool {
+    if !matches!(
+        kind,
+        "checkpoint"
+            | "snapshot"
+            | "publish_ref"
+            | "delivery_projection"
+            | "delivery_sync"
+            | "worktree"
+            | "repository_receipt"
+    ) {
+        return false;
+    }
+    [
+        "/spec/owner",
+        "/action/owner",
+        "/receipt/worktree/owner",
+        "/context/source/owner",
+        "/context/target/owner",
+        "/action/context/source/owner",
+        "/action/context/target/owner",
+    ]
+    .into_iter()
+    .filter_map(|path| body.pointer(path).and_then(Value::as_str))
+    .any(|owner| owners.contains(owner))
+}
+
+fn owned_git_journal(entry: &fs::DirEntry, kind: &str, owners: &BTreeSet<&str>) -> Result<bool> {
+    if !entry.file_type().map_err(storage)?.is_file()
+        || entry.metadata().map_err(storage)?.len() > 4 * 1024 * 1024
+    {
+        return Ok(false);
+    }
+    let Ok(body): std::result::Result<Value, _> =
+        serde_json::from_slice(&fs::read(entry.path()).map_err(storage)?)
+    else {
+        return Ok(false);
+    };
+    Ok(matches_owned_git_journal(kind, &body, owners))
+}
+
 #[derive(Debug, Clone, Serialize, serde::Deserialize)]
 pub struct RepositoryFacts {
     pub path: String,
@@ -401,9 +442,7 @@ impl CliGit {
                 else {
                     continue;
                 };
-                if !operations.contains(id)
-                    && !devdesk_adapters::owned_git_journal(&entry, kind, &owners)?
-                {
+                if !operations.contains(id) && !owned_git_journal(&entry, kind, &owners)? {
                     continue;
                 }
                 operations.insert(id.to_owned());
@@ -984,7 +1023,7 @@ impl CliGit {
             .ok_or_else(|| err("storage", "项目仓库没有根目录"))?;
         self.check_worktree_location(project, worktree)?;
         let db = rusqlite::Connection::open_with_flags(
-            project.join("engineering.sqlite3"),
+            project.join("project.sqlite3"),
             rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
         )
         .map_err(storage)?;
@@ -1055,7 +1094,7 @@ impl CliGit {
     fn retire_worktrees(&self, project_id: &str, only_archived: bool) -> Result<usize> {
         let project = self.project(project_id)?;
         let mut db = rusqlite::Connection::open_with_flags(
-            project.join("engineering.sqlite3"),
+            project.join("project.sqlite3"),
             if only_archived {
                 rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE
             } else {

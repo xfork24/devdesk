@@ -45,7 +45,7 @@ fn one_hundred_replays_publish_one_snapshot_with_provenance_without_loading_hist
     let root = tempfile::tempdir().unwrap();
     let engine = fixture(root.path());
     let connection = rusqlite::Connection::open(
-        std::path::Path::new(&engine.store.root()).join("engineering.sqlite3"),
+        std::path::Path::new(&engine.store.root()).join("project.sqlite3"),
     )
     .unwrap();
     connection.execute("INSERT INTO governance_records(id,type,definition_id,scope,name,version,content_hash,refs,data,immutable,revision,created_at) VALUES('unrestorable','workflow_instance','owner',?1,'history',1,'fixture','{}',?2,0,1,1)",rusqlite::params![serde_json::to_string(&Scope::project(PROJECT)).unwrap(),json!({"root_instance_id":"unrestorable-root","plan":{"$source":"absent-frozen-input"},"large":"x".repeat(1_000_000)}).to_string()]).unwrap();

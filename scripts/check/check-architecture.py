@@ -19,8 +19,8 @@ KERNEL_SOURCE_SUFFIXES = {'.rs', '.toml', '.mjs', '.json'}
 # is the reason it exists and the rules it is allowed to trip. The list must match exactly:
 # a new reference fails, and so does an entry whose code is gone. It is empty today.
 KNOWN_DOMAIN_REFERENCES = {}
-# The build script embedding the factory bundle is the only kernel code that names its directory.
-FACTORY_BUNDLE_LOADER = 'crates/adapters/build.rs'
+# The build scripts embedding core/extension bundles are the only kernel code that name `kernel/`.
+FACTORY_BUNDLE_LOADERS = {'crates/adapters/build.rs', 'crates/engineering/build.rs'}
 # Source types the factory bundle no longer publishes. A literal naming one of their old
 # factory identities is a leftover of the monolith catalog, not of a kernel definition.
 BUSINESS_TYPES = {
@@ -87,7 +87,11 @@ def module_declarations(text: str):
         path_attribute = next(
             (found.group(1) for attribute in attributes
              if (found := PATH_ATTRIBUTE.fullmatch(attribute))), None)
-        is_test = any(attribute.replace(' ', '') == 'cfg(test)' for attribute in attributes)
+        is_test = any(
+            a.replace(' ', '') == 'cfg(test)'
+            or a.replace(' ', '').startswith('cfg(all(test,')
+            for a in attributes
+        )
         yield path_attribute, match.group(1), is_test
 
 
@@ -141,7 +145,7 @@ def kernel_domain_errors(root: Path) -> list[str]:
         ('names a retired factory identity',
          re.compile('|'.join(map(re.escape, retired))) if retired else None, False),
     ]
-    loader = (root / FACTORY_BUNDLE_LOADER).resolve()
+    loaders = {(root / p).resolve() for p in FACTORY_BUNDLE_LOADERS}
     errors, covered = [], set()
     for path in sources:
         if path in test_only:
@@ -150,7 +154,7 @@ def kernel_domain_errors(root: Path) -> list[str]:
         production = path.read_text().split('#[cfg(test)]')[0]
         allowed = KNOWN_DOMAIN_REFERENCES.get(location, (None, ()))[1]
         for label, pattern, loader_allowed in rules:
-            if pattern is None or (path == loader and loader_allowed):
+            if pattern is None or (path in loaders and loader_allowed):
                 continue
             hits = list(pattern.finditer(production))
             if not hits:
@@ -232,6 +236,13 @@ RATCHET_CRATES = (
 RATCHET_PATH = Path(__file__).resolve().with_name('engineering-debt-ratchet.json')
 
 
+CFG_TEST_SPLIT = re.compile(r'#\[cfg\((?:test|all\(test\b[^)]*\))\)')
+
+
+def strip_cfg_test(text: str) -> str:
+    return CFG_TEST_SPLIT.split(text, maxsplit=1)[0]
+
+
 def deep_engineering_counts(root: Path) -> dict[str, int]:
     """Count deep engineering leaks in production kernel sources (domain/core/adapters/host)."""
     test_only = test_only_modules(kernel_sources(root / 'crates'))
@@ -241,7 +252,7 @@ def deep_engineering_counts(root: Path) -> dict[str, int]:
             if path.resolve() in test_only or path.name.endswith('_tests.rs'):
                 continue
             location = path.relative_to(root).as_posix()
-            production = path.read_text().split('#[cfg(test)]')[0]
+            production = strip_cfg_test(path.read_text())
             sanitized = EXTERNAL_ACP_DISALLOWED.sub('"disallowedTools":[]', production)
             hits = len(DEEP_ENGINEERING_VOCABULARY.findall(sanitized))
             if hits:

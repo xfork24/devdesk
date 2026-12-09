@@ -28,10 +28,6 @@ mod permission;
 pub use permission::*;
 mod permission_profile;
 pub use permission_profile::*;
-mod testing;
-pub use testing::*;
-mod repository;
-pub use repository::*;
 mod execution;
 pub use execution::*;
 mod runtime;
@@ -379,12 +375,6 @@ pub struct Snapshot {
     pub execution_instances: Vec<Id>,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct GitHead {
-    pub id: Id,
-    pub project_id: Id,
-    pub revision: String,
-}
-#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Artifact {
     pub id: Id,
     #[serde(default)]
@@ -403,7 +393,7 @@ pub struct Event {
     pub time: u64,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct EngineeringState {
+pub struct ProjectState {
     #[serde(default)]
     pub orchestration_wakeups: Vec<OrchestrationWakeup>,
     #[serde(default)]
@@ -420,10 +410,8 @@ pub struct EngineeringState {
     pub proposals: Vec<Proposal>,
     #[serde(default)]
     pub executions: Vec<RuntimeExecution>,
-    #[serde(default)]
-    pub repository_operations: Vec<RepositoryOperation>,
-    #[serde(default)]
-    pub repository_worktrees: Vec<RepositoryWorktree>,
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub extension_tables: std::collections::BTreeMap<String, Vec<Value>>,
     #[serde(skip)]
     pub harnesses: Vec<Harness>,
     #[serde(skip)]
@@ -435,9 +423,18 @@ pub struct EngineeringState {
     pub sessions: Vec<Session>,
     pub contexts: Vec<Context>,
     pub snapshots: Vec<Snapshot>,
-    pub heads: Vec<GitHead>,
     pub artifacts: Vec<Artifact>,
     pub events: Vec<Event>,
+}
+
+impl ProjectState {
+    pub fn extension_table(&self, name: &str) -> &[Value] {
+        self.extension_tables.get(name).map_or(&[], Vec::as_slice)
+    }
+
+    pub fn extension_table_mut(&mut self, name: &str) -> &mut Vec<Value> {
+        self.extension_tables.entry(name.to_owned()).or_default()
+    }
 }
 pub fn valid_dag(nodes: &[(String, Vec<String>)]) -> Result<()> {
     topological(nodes).map(|_| ())
@@ -556,7 +553,7 @@ pub struct SnapshotCapture {
     pub captured_at: Option<u64>,
     pub reason: String,
 }
-impl EngineeringState {
+impl ProjectState {
     /// Agent revisions share one identity; a new revision is not an independent reviewer.
     pub fn agent_identity(&self, revision: &str) -> Result<Id> {
         let mut current = revision;

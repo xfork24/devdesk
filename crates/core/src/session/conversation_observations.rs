@@ -1,5 +1,5 @@
 //! Original worker observations are admitted against finite conversation facts.
-//! No conversation history or partial EngineeringState is used by this path.
+//! No conversation history or partial ProjectState is used by this path.
 use crate::{concurrency::*, provider_tools::ProviderPoll, *};
 use ports::ConversationObservation as Obs;
 use std::collections::BTreeMap;
@@ -24,7 +24,7 @@ pub(crate) struct ConversationTransition<'a> {
     pub forced: bool,
 }
 impl ConversationTransition<'_> {
-    pub fn fingerprint(&self, store: &dyn ports::EngineeringStore) -> String {
+    pub fn fingerprint(&self, store: &dyn ports::ProjectStore) -> String {
         configuration_hash(&(
             "conversation-transition/v1",
             store.namespace(),
@@ -221,20 +221,27 @@ impl Engine {
             }),
         });
         if terminal && accepted == TurnStatus::Completed {
-            if !forced
-                && let Some((checkpoint, reads)) = self.workspace_turn_checkpoint(session, tid)?
-            {
-                for original in reads.versions() {
-                    if let Some(previous) =
-                        guards.insert(original.resource.clone(), original.revision)
-                    {
-                        require(previous == original.revision, "工作区检查点依据发生变化")?;
+            if !forced {
+                let mut cp = None;
+                for ext in crate::registered_engine_extensions() {
+                    if let Some(found) = ext.on_turn_completed_checkpoint(self, session, tid)? {
+                        cp = Some(found);
+                        break;
                     }
                 }
-                changes.push(ResourceChange {
-                    resource: ResourceKey::new("governance", &checkpoint.id),
-                    value: self.store.encode_runtime_record(&checkpoint)?,
-                });
+                if let Some((checkpoint, reads)) = cp {
+                    for original in reads.versions() {
+                        if let Some(previous) =
+                            guards.insert(original.resource.clone(), original.revision)
+                        {
+                            require(previous == original.revision, "工作区检查点依据发生变化")?;
+                        }
+                    }
+                    changes.push(ResourceChange {
+                        resource: ResourceKey::new("governance", &checkpoint.id),
+                        value: self.store.encode_runtime_record(&checkpoint)?,
+                    });
+                }
             }
             let key = ResourceKey::new("governance", format!("conversation-capture:{digest}"));
             guards.insert(key.clone(), 0);
@@ -412,7 +419,7 @@ impl Engine {
             call,
             tool,
             arguments,
-            worktree,
+            workspace_dir,
         } = observation
         else {
             return Err(err("invalid_params", "缺少原生工具观察"));
@@ -469,7 +476,7 @@ impl Engine {
                 .clone()
                 .ok_or_else(|| err("invalid_configuration", "缺少原权限锁"))?,
             image_id,
-            worktree: worktree.clone(),
+            workspace_dir: workspace_dir.clone(),
             input_hash: configuration_hash(arguments),
         })
     }

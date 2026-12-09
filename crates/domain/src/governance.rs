@@ -358,7 +358,7 @@ pub fn topological(nodes: &[(String, Vec<String>)]) -> Result<Vec<String>> {
     Ok(done)
 }
 
-impl EngineeringState {
+impl ProjectState {
     pub fn configuration(&self, id: &str) -> Result<&ConfigurationRecord> {
         self.governance
             .iter()

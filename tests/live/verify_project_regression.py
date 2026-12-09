@@ -118,7 +118,7 @@ def verify(client, root, data_root, unassisted=False):
     project = tree[root]['runtime']['project_id']
     directory = Path(data_root).resolve() / 'projects' / project
     repository = directory / 'repository'
-    database = directory / 'engineering.sqlite3'
+    database = directory / 'project.sqlite3'
     report = {'root': root, 'project': project, 'instances': [], 'passed': False}
     sessions = set()
     with closing(sqlite3.connect(database.as_uri() + '?mode=ro', uri=True)) as db:

@@ -601,11 +601,11 @@ try {
     softwareRoot,
     "projects",
     project,
-    "engineering.sqlite3",
+    "project.sqlite3",
   );
   await access(database);
   await assert.rejects(
-    access(path.join(hostRoot, "projects", project, "engineering.sqlite3")),
+    access(path.join(hostRoot, "projects", project, "project.sqlite3")),
   );
   assert.equal(
     (await rpc(page, "query.workspace", scopedProject)).project_database,

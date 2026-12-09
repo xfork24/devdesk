@@ -87,7 +87,7 @@ fn original_read_set(versions: Vec<ResourceVersion>) -> Result<ReadSet> {
 impl ConversationAuthority {
     pub(crate) fn live(
         &self,
-        store: &dyn ports::EngineeringStore,
+        store: &dyn ports::ProjectStore,
         session: &Session,
     ) -> Result<Option<Vec<ResourceVersion>>> {
         let mut guards = Vec::new();
@@ -490,26 +490,25 @@ impl Engine {
                 exclusive_write: false,
             });
         } else if let Some(view) = &turn.code_view {
-            let extension =
-                crate::handler_registry::registered_group_for_hook("worktree_branch")
-                    .ok_or_else(|| err("extension_unavailable", "本 Host 未注册工作树租约扩展"))?;
-            request.workspace = Some(FrozenResourceLease {
-                handle: FrozenResourceHandle {
-                    project_id: view.context.project.clone(),
-                    owner_id: view.context.source.owner.clone(),
-                    version: view.revision.clone(),
-                    source: FrozenResourceSource::ExtensionWorkspace {
-                        extension,
-                        workspace_kind: "git_worktree".into(),
-                        payload: json!(view),
-                    },
-                },
-                operation_id: request.execution.operation_id.clone(),
-                session_id: session.id.clone(),
-                artifact: None,
-                exclusive_write: binding.tool_policy != ToolPolicy::ReadOnly
-                    && request.configured_task.is_some(),
-            });
+            let exclusive_write =
+                binding.tool_policy != ToolPolicy::ReadOnly && request.configured_task.is_some();
+            let mut lease = None;
+            for ext in crate::registered_engine_extensions() {
+                if let Some(built) = ext.build_workspace_lease(
+                    self,
+                    view,
+                    &request.execution.operation_id,
+                    &session.id,
+                    exclusive_write,
+                )? {
+                    lease = Some(built);
+                    break;
+                }
+            }
+            request.workspace = Some(
+                lease
+                    .ok_or_else(|| err("extension_unavailable", "本 Host 未注册工作区租约扩展"))?,
+            );
         }
         let intent_key = ResourceKey::new("governance", format!("conversation-open:{digest}"));
         let execution_key = ResourceKey::new("execution", &request.execution.id);
@@ -610,6 +609,9 @@ impl Engine {
         if binding.tool_policy != ToolPolicy::ReadOnly
             && request.configured_task.is_some()
             && let Some(code) = &turn.code_view
+            && let Some(target_path) = crate::registered_engine_extensions()
+                .iter()
+                .find_map(|ext| ext.workspace_view_path(code))
         {
             for writer in facts[&ResourceKey::new("conversation_writers", pid)]
                 .value
@@ -617,7 +619,7 @@ impl Engine {
                 .and_then(Value::as_array)
                 .ok_or_else(|| err("storage", "工作区准入谓词缺失"))?
             {
-                if writer["worktree"] == code.context.source.worktree {
+                if writer["workspace_path"] == target_path {
                     if writer["workspace_operation"].is_string() {
                         return Ok(None);
                     }
@@ -817,11 +819,11 @@ impl Engine {
         let mut data = intent.data.clone();
         let request = &data["request"];
         // Once the native open is admitted, dispatch resumes from the original
-        // Turn and Worker. The worktree checkpoint needs only this subset.
+        // Turn and Worker. The workspace checkpoint needs only this subset.
         data["request"] = json!({
             "code_view": request["code_view"].as_object()
                 .map(|_| request["code_view"].clone())
-                .unwrap_or_else(|| request["workspace"]["handle"]["source"]["view"].clone()),
+                .unwrap_or_else(|| request["workspace"]["handle"]["source"]["payload"].clone()),
             "workspace": request["workspace"]["handle"].as_object().map(|handle| json!({
                 "project_id":handle["project_id"],"owner_id":handle["owner_id"],
                 "version":handle["version"],"kind":handle["source"]["kind"]

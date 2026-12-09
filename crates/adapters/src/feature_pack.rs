@@ -10,21 +10,12 @@ use zip::{CompressionMethod, ZipArchive, ZipWriter, write::SimpleFileOptions};
 pub(super) const LAYOUT: &str = "single-host-resource-v2-feature-packs";
 const FORMAT: &str = "devdesk-feature-pack/v1";
 
-pub fn owned_git_journal(
+fn owned_extension_journal(
     entry: &fs::DirEntry,
     kind: &str,
     owners: &BTreeSet<&str>,
 ) -> Result<bool> {
-    if !matches!(
-        kind,
-        "checkpoint"
-            | "snapshot"
-            | "publish_ref"
-            | "delivery_projection"
-            | "delivery_sync"
-            | "worktree"
-            | "repository_receipt"
-    ) || !entry.file_type().map_err(storage)?.is_file()
+    if !entry.file_type().map_err(storage)?.is_file()
         || entry.metadata().map_err(storage)?.len() > 4 * 1024 * 1024
     {
         return Ok(false);
@@ -34,18 +25,9 @@ pub fn owned_git_journal(
     else {
         return Ok(false);
     };
-    Ok([
-        "/spec/owner",
-        "/action/owner",
-        "/receipt/worktree/owner",
-        "/context/source/owner",
-        "/context/target/owner",
-        "/action/context/source/owner",
-        "/action/context/target/owner",
-    ]
-    .into_iter()
-    .filter_map(|path| body.pointer(path).and_then(Value::as_str))
-    .any(|owner| owners.contains(owner)))
+    Ok(devdesk_core::extension_matches_owned_journal(
+        kind, &body, owners,
+    ))
 }
 
 pub(super) fn initialize(conn: &Connection) -> Result<()> {
@@ -783,9 +765,10 @@ fn package(
                     continue;
                 };
                 if entry.file_type().map_err(storage)?.is_file()
-                    && (operations.contains(operation) || owned_git_journal(&entry, kind, &owners)?)
+                    && (operations.contains(operation)
+                        || owned_extension_journal(&entry, kind, &owners)?)
                     && (active_owners.is_empty()
-                        || !owned_git_journal(&entry, kind, &active_owners)?)
+                        || !owned_extension_journal(&entry, kind, &active_owners)?)
                 {
                     members.push(Member {
                         name: format!("execution/git-operations/{name}"),
@@ -1728,7 +1711,7 @@ mod tests {
         let root = dir.path();
         let feature = id();
         let payload = id();
-        let engine = Connection::open(root.join("engineering.sqlite3")).unwrap();
+        let engine = Connection::open(root.join("project.sqlite3")).unwrap();
         initialize(&engine).unwrap();
         feature_projection::initialize(&engine).unwrap();
         engine.execute_batch("CREATE TABLE operations(id TEXT PRIMARY KEY,fingerprint TEXT,result TEXT,versions TEXT,cursor INTEGER);

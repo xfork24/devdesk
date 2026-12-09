@@ -853,7 +853,7 @@ impl Engine {
 pub(crate) const DEFAULT_MANAGER_TURN_TIMEOUT_MINUTES: u64 = 30;
 
 pub(crate) fn validate_selection(
-    _s: &EngineeringState,
+    _s: &ProjectState,
     value: &Value,
     _scope: &Scope,
 ) -> Result<OrchestrationSelection> {

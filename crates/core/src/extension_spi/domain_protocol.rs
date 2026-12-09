@@ -78,10 +78,7 @@ impl Capabilities {
                         .collect(),
                 })
                 .collect(),
-            rpc: rpc_contracts::inventory()
-                .values()
-                .map(|contract| contract.method.clone())
-                .collect(),
+            rpc: rpc_contracts::inventory().into_keys().collect(),
         }
     }
 

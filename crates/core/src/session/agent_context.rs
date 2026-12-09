@@ -6,7 +6,7 @@ use crate::*;
 /// A denied unbound tool retains its original source schema without publishing
 /// a second mutable configuration body inside its runtime call.
 pub fn context_tool_definition(
-    state: &EngineeringState,
+    state: &ProjectState,
     reference: &str,
     name: &str,
     unbound: bool,

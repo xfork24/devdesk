@@ -258,7 +258,7 @@ impl CommandTests {
                     .unwrap_or_else(|| r.operation_id.clone()),
                 operation_id: r.operation_id.clone(),
                 image_id: recipe.image.clone(),
-                worktree: work,
+                workspace_dir: work,
                 state: state_dir,
                 writable: false,
                 writable_subdirectories: vec![],
@@ -575,7 +575,7 @@ mod reporter_tests {
     use super::*;
     #[test]
     fn test_identity_requires_the_current_executor_and_reporter() {
-        use devdesk_core::ports::Tests;
+        use devdesk_engineering::ports::Tests;
         let dir = tempfile::tempdir().unwrap();
         let runner = CommandTests::new(dir.path()).unwrap();
         let current = runner.identity();

@@ -40,7 +40,7 @@ pub fn discussion_turn(entry: &Value) -> Option<(&str, &str)> {
 
 /// Suppress a directory entry and keep its sealed evidence at the source.
 pub fn delete(
-    store: &dyn EngineeringStore,
+    store: &dyn ProjectStore,
     current_project: &str,
     command: &Command,
     visible: impl Fn() -> Result<Option<Value>>,
@@ -125,7 +125,7 @@ pub fn delete(
     })
 }
 pub fn publish(
-    store: &dyn EngineeringStore,
+    store: &dyn ProjectStore,
     namespace: &StoreNamespace,
     source: &ExperienceDirectorySource,
 ) -> Result<()> {
@@ -248,7 +248,7 @@ pub fn publish(
     unreachable!()
 }
 impl Engine {
-    pub fn publish_experience_index(&self, global: &dyn EngineeringStore) -> Result<()> {
+    pub fn publish_experience_index(&self, global: &dyn ProjectStore) -> Result<()> {
         let namespace = self.store.namespace();
         project(&namespace)?;
         let after = self

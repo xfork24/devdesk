@@ -215,7 +215,7 @@ impl Workspace {
         let (projects, total) = self.global.projects_visible(
             offset,
             limit,
-            params["github_only"] == true,
+            params["connected_only"] == true,
             visibility.as_ref(),
         )?;
         let mut projects = projects;
@@ -563,6 +563,7 @@ mod tests {
     use super::*;
     use crate::workspace::tests::create;
 
+    #[cfg(feature = "builtin-engineering")]
     #[test]
     fn discussion_agent_lookup_returns_one_exact_revision_in_its_project() {
         let dir = tempfile::tempdir().unwrap();
@@ -609,6 +610,7 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "builtin-engineering")]
     #[test]
     fn thin_catalog_exact_records_and_memo_respect_committed_versions() {
         let dir = tempfile::tempdir().unwrap();
@@ -677,6 +679,7 @@ mod tests {
         assert!(identity["identity"].is_string());
     }
 
+    #[cfg(feature = "builtin-engineering")]
     #[test]
     fn reference_usage_reads_packaged_positions_and_tracks_scoped_committed_heads() {
         let dir = tempfile::tempdir().unwrap();

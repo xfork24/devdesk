@@ -26,7 +26,7 @@
 
 | 端口 trait | 定义位置 | 核心职责 | 生产实现位置 |
 |---|---|---|---|
-| `EngineeringStore` | `ports.rs` | 有界资源读取、OCC 原子提交、幂等回执重放与专用查询 | `devdesk-adapters` (`SqliteStore`) |
+| `ProjectStore` | `ports.rs` | 有界资源读取、OCC 原子提交、幂等回执重放与专用查询 | `devdesk-adapters` (`SqliteStore`) |
 | `ArtifactStore` | `ports.rs` | 事务外产物封存写入、SHA-256 校验与按身份读取 | `devdesk-adapters` (`FileArtifacts`) |
 | `Harness` | `ports.rs` | 会话启动/轮询、轮次派发、观察拉取、工具回执、停止证明与清理 | `devdesk-adapters` (`RoutingHarness`) |
 | `Git` | `ports.rs` | 固定修订的仓库检查、工作树快照、候选提交与推进 | `devdesk-engineering-adapters` (`CliGit`) |
@@ -50,7 +50,7 @@
 
 1. 命令准备阶段通过专用读取方法取得最小必要资源，并将所有参与决策的资源版本（含“目标必须不存在”的缺席版本）记录进 `ReadSet`。
 2. `ReadSet::merge` 若发现同一 `ResourceKey` 在同一次准备中出现不同版本，立即返回冲突，绝不静默覆盖。
-3. 外部 I/O（如写产物文件）在提交前完成；`EngineeringStore::commit_resources` 在 SQLite 短事务内原子校验整个 `ReadSet` 及集合版本令牌，写入变更、事件与 `command_id` 回执。
+3. 外部 I/O（如写产物文件）在提交前完成；`ProjectStore::commit_resources` 在 SQLite 短事务内原子校验整个 `ReadSet` 及集合版本令牌，写入变更、事件与 `command_id` 回执。
 
 ## RPC 合同、全局设置与在线停机
 

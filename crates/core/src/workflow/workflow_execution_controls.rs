@@ -380,12 +380,15 @@ impl Engine {
                         .execution
                         .finished
                         .ok_or_else(|| err("storage", "原交付校验失败缺少结束时间"))?;
-                    commit.record_output_repair_wait(
-                        resources,
-                        resources.execution.turn_id.as_deref().unwrap(),
-                        started,
-                        now(),
-                    )?;
+                    for ext in crate::registered_engine_extensions() {
+                        ext.record_output_repair_wait(
+                            &mut commit,
+                            resources,
+                            resources.execution.turn_id.as_deref().unwrap(),
+                            started,
+                            now(),
+                        )?;
+                    }
                 }
                 require(input.len() <= 65536, "补充输入超出预算")?;
                 let input = if reviewed_repair {
@@ -418,7 +421,9 @@ impl Engine {
                 next.status = StepExecutionStatus::Running;
                 next.budget_wait_started = None;
                 if successor {
-                    commit.prepare_output_repair_successor(resources, &mut next)?;
+                    for ext in crate::registered_engine_extensions() {
+                        ext.prepare_output_repair_successor(&mut commit, resources, &mut next)?;
+                    }
                 }
                 if next
                     .failure
@@ -511,24 +516,40 @@ impl Engine {
             }
             "workflow.step.rework"
                 if resources.execution.failure.as_ref().is_some_and(|failure| {
-                    failure.code == crate::delivery_recovery::DELIVERY_CONFLICT
+                    crate::registered_engine_extensions()
+                        .iter()
+                        .any(|ext| ext.is_conflict_failure_code(&failure.code))
                 }) =>
             {
-                let conflict =
-                    self.delivery_conflict(&mut commit, resources)?
-                        .ok_or_else(|| {
-                            err("delivery_conflict_scope", "缺少与本轮匹配的 Host 冲突回执")
-                        })?;
-                if self.conflict_assessment_source(resources)?.value.is_none() {
-                    return self.start_delivery_conflict_assessment(
-                        commit,
+                let mut handled = None;
+                for ext in crate::registered_engine_extensions() {
+                    if let Some(result) = ext.rework_failed_step(
+                        self,
+                        &mut commit,
                         root,
                         resources,
-                        &conflict,
+                        c,
                         fingerprint,
-                    );
+                        context,
+                    )? {
+                        handled = Some(result);
+                        break;
+                    }
                 }
-                self.prepare_delivery_conflict_rework(&mut commit, root, resources, &conflict)?
+                match handled {
+                    Some(value) if value.get("assessment_started") == Some(&json!(true)) => {
+                        return Ok(value["receipt"].clone());
+                    }
+                    Some(value) => {
+                        serde_json::from_value(value).map_err(|e| err("storage", e.to_string()))?
+                    }
+                    None => {
+                        return Err(err(
+                            "delivery_conflict_scope",
+                            "缺少与本轮匹配的 Host 冲突回执",
+                        ));
+                    }
+                }
             }
             "workflow.step.rework"
                 if let Some(recovery) = self.test_recovery(&mut commit, resources)? =>

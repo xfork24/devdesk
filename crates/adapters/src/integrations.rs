@@ -313,7 +313,7 @@ impl NativeTools {
         let mut disabled: Vec<ConfigurationRecord> = Vec::new();
         for db in [
             self.host_root().join("global.sqlite3"),
-            self.root.join("engineering.sqlite3"),
+            self.root.join("project.sqlite3"),
         ] {
             if !db.is_file() {
                 continue;
@@ -380,7 +380,7 @@ impl NativeTools {
         binding: &IntegrationBinding,
         image: &str,
         permissions: &ExecutionPermissions,
-        worktree: &str,
+        workspace_dir: &str,
         action: &str,
         tool: Option<&ExternalTool>,
         arguments: Value,
@@ -412,13 +412,13 @@ impl NativeTools {
             include_str!("../runtime/tool-worker.mjs"),
         )
         .map_err(storage)?;
-        let work = if worktree.is_empty() {
+        let work = if workspace_dir.is_empty() {
             empty
         } else {
-            let p = fs::canonicalize(worktree).map_err(storage)?;
+            let p = fs::canonicalize(workspace_dir).map_err(storage)?;
             require(
                 p.starts_with(&self.root) && p != self.root,
-                "工具 worktree 不在当前执行根下",
+                "工具工作区不在当前执行根下",
             )?;
             p
         };
@@ -443,11 +443,11 @@ impl NativeTools {
             session_id: operation(&format!("{id}:session")),
             operation_id: operation(id),
             image_id: image.into(),
-            worktree: work,
+            workspace_dir: work,
             state,
             writable: p.harness.policy.filesystem != FilesystemPermission::ReadOnly
                 && p.sandbox.policy.filesystem != FilesystemPermission::ReadOnly
-                && !worktree.is_empty()
+                && !workspace_dir.is_empty()
                 && p.scope.writable_paths.contains(&".".into()),
             writable_subdirectories: p
                 .scope
@@ -563,7 +563,7 @@ impl NativeTools {
             &i.tool.binding,
             &i.image_id,
             &i.permissions,
-            &i.worktree,
+            &i.workspace_dir,
             "call",
             Some(&i.tool.definition),
             i.arguments.clone(),
@@ -654,7 +654,7 @@ impl ports::ToolExecutor for NativeTools {
             i.tool,
             i.permissions,
             i.image_id,
-            i.worktree
+            i.workspace_dir
         ]));
         let job = {
             let mut jobs = self.jobs.lock().map_err(storage)?;
@@ -808,7 +808,7 @@ impl ports::ToolExecutor for NativeTools {
             i.tool,
             i.permissions,
             i.image_id,
-            i.worktree
+            i.workspace_dir
         ]));
         require(
             fs::read_to_string(identity).map_err(storage)? == expected,

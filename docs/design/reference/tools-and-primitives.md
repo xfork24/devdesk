@@ -122,6 +122,6 @@
 | **安装与权限准备** | `prepare_harness`、`ensure_runtime`、`validate_installation`、`verify_permissions`、`compile_permissions` | 镜像配方构建、协议探针与双层权限编译（[`session_resources.rs`](../../../crates/adapters/src/session_resources.rs)） |
 | **外部接入执行器** | `ToolExecutor`：`start`、`poll`、`inspect`、`cancel`、`discover` | 驱动外部 HTTP/MCP 工具发现、执行与状态核对（[`integrations.rs`](../../../crates/adapters/src/integrations.rs)） |
 | **工程资源端口** | `Git`、`Tests`、`PullRequests` 及其核对方法 | 仓库同步、工作树、独立/回归测试与 PR 交付（[`ports.rs`](../../../crates/core/src/ports.rs)、[工程适配器总览](../../crates/devdesk-engineering-adapters/overview.md)） |
-| **存储与产物端口** | `EngineeringStore`（版本化读/提交）、`ArtifactStore`（`seal`/`inspect`/`read`） | 短事务 CAS 提交、内容寻址与产物摘要核验（[存储与编解码](../../crates/devdesk-adapters/storage-and-source-codecs.md)） |
+| **存储与产物端口** | `ProjectStore`（版本化读/提交）、`ArtifactStore`（`seal`/`inspect`/`read`） | 短事务 CAS 提交、内容寻址与产物摘要核验（[存储与编解码](../../crates/devdesk-adapters/storage-and-source-codecs.md)） |
 
 异步的 `start`/`poll` 用于推进已知运行，`inspect`/`reconcile` 用于在中断或超时后查证真实外部状态；完整跨模块调用链见[平台工具手册](../../crates/devdesk-core/manager-and-platform-tools.md)与[跨模块调用链](../../crates/execution-flows.md)。

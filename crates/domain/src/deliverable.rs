@@ -45,7 +45,7 @@ impl DeliveryTypeDefinition {
     }
 }
 
-impl EngineeringState {
+impl ProjectState {
     pub fn validate_delivery_specs(
         &self,
         refs: &References,

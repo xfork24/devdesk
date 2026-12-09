@@ -4,12 +4,16 @@ version.workspace = true
 edition.workspace = true
 [lints]
 workspace = true
+[features]
+default = ["builtin-engineering"]
+builtin-engineering = ["dep:devdesk-engineering", "dep:devdesk-engineering-adapters"]
+
 [dependencies]
 devdesk-domain = { path = "../domain" }
 devdesk-core = { path = "../core" }
-devdesk-engineering = { path = "../engineering" }
+devdesk-engineering = { path = "../engineering", optional = true }
 devdesk-adapters = { path = "../adapters", default-features = false }
-devdesk-engineering-adapters = { path = "../engineering-adapters" }
+devdesk-engineering-adapters = { path = "../engineering-adapters", optional = true }
 serde_json.workspace = true
 serde.workspace = true
 axum = "0.8"

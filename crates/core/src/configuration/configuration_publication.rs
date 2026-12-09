@@ -20,7 +20,7 @@ pub(crate) struct ConfigurationWorkFact {
 /// Graph-wide validation reads the catalog predicate; exact source heads and
 /// changed rows retain their own CAS identities in the same short commit.
 pub fn prepare_configuration_publication(
-    store: &dyn EngineeringStore,
+    store: &dyn ProjectStore,
     before: &ConfigurationCatalogSnapshot,
     candidate: &ConfigurationCatalogSnapshot,
 ) -> Result<ConfigurationPublication> {
@@ -180,7 +180,7 @@ pub fn prepare_configuration_publication(
     })
 }
 
-pub fn configuration_transfer_witness(store: &dyn EngineeringStore) -> Result<ResourceVersion> {
+pub fn configuration_transfer_witness(store: &dyn ProjectStore) -> Result<ResourceVersion> {
     let key = ResourceKey::new("configuration_transfers_active", "configuration");
     let rows = store.read_resources(std::slice::from_ref(&key))?;
     require(
@@ -688,7 +688,7 @@ pub fn validate_domain_configuration(
     namespace: &str,
     bundle: &ConfigurationBundle,
     provided: &[ConfigurationRecord],
-    installed_catalog: Option<&EngineeringState>,
+    installed_catalog: Option<&ProjectState>,
 ) -> Result<DomainConfiguration> {
     require(
         configuration_usage_index(&bundle.entries)? == bundle.usage_index
@@ -702,7 +702,7 @@ pub fn validate_domain_configuration(
             .map_err(|_| err("invalid_domain_package", "领域默认 Role 与 Agent 绑定无效"))?,
         None => BTreeMap::new(),
     };
-    let mut catalog = EngineeringState::default();
+    let mut catalog = ProjectState::default();
     initialize_template_catalog(&mut catalog)?;
     // Validate against the same factory permission targets as a fresh Host.
     // These in-memory bindings only check graph closure. Activation resolves

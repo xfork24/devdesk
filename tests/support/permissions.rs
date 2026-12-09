@@ -10,7 +10,7 @@ use defaults::*;
 use serde_json::json;
 
 pub fn prepare(
-    s: &mut EngineeringState,
+    s: &mut ProjectState,
     provider: HarnessProvider,
     policy: PermissionPolicy,
 ) -> VersionedPermissionLock {
@@ -100,7 +100,7 @@ pub fn compile(
     scope: ExecutionScope,
     policy: PermissionPolicy,
 ) -> Result<ExecutionPermissions> {
-    let mut s = EngineeringState::default();
+    let mut s = ProjectState::default();
     devdesk_adapters::seed_factory_configuration(&mut s);
     let lock = prepare(&mut s, provider, policy);
     devdesk_adapters::permission_profiles::compile_permission_profiles(&s, &lock, Some(scope))

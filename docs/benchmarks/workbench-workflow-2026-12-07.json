@@ -120,7 +120,7 @@
     "arch": "arm64"
   },
   "fixture": {
-    "core/conversations/global/engineering.sqlite3": {
+    "core/conversations/global/project.sqlite3": {
       "catalog": {
         "rows": 143,
         "sha256": "765a1292e3ec8dae62496c246755a654b87dbc10e2e286375fd19be14f28da44"
@@ -152,7 +152,7 @@
         "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
       }
     },
-    "ecommerce-outbound/projects/2f8bc3d4-81ca-4226-9673-8b899e6e5409/engineering.sqlite3": {
+    "ecommerce-outbound/projects/2f8bc3d4-81ca-4226-9673-8b899e6e5409/project.sqlite3": {
       "catalog": {
         "rows": 226,
         "sha256": "e9ede20cb5419422d872ff62527a35bb0a12f83d5764be226a4395cab94589fa"
@@ -174,7 +174,7 @@
         "sha256": "ad881bae3a201bea993321d001185941817005bc2f4f24dfda8dbb35f15c756e"
       }
     },
-    "software-development/projects/789f8e3b-3e61-4d63-902a-413872a59dee/engineering.sqlite3": {
+    "software-development/projects/789f8e3b-3e61-4d63-902a-413872a59dee/project.sqlite3": {
       "catalog": {
         "rows": 950,
         "sha256": "bf8c1d5db178248c0db497958f4e9c644230c98fe448e7b6cc32272b573c7f86"
@@ -196,7 +196,7 @@
         "sha256": "9d91b033ba0079e872f124ab95d948251cf60e45633457b74b2a53625b02f5ec"
       }
     },
-    "software-development/projects/8322234b-b570-4bae-87d5-58a8190f5476/engineering.sqlite3": {
+    "software-development/projects/8322234b-b570-4bae-87d5-58a8190f5476/project.sqlite3": {
       "catalog": {
         "rows": 557,
         "sha256": "4517a48544df79ba306f43f9f43f7eb1587e82a7878a546bcba6bf13fa01dc9e"
@@ -218,7 +218,7 @@
         "sha256": "83523417c6b1564261c8c1d29eef5bcc1af1c8df39152acd4aae3ab9461fa186"
       }
     },
-    "software-development/projects/96bd0fbb-90c6-4596-9c92-de4550a3a478/engineering.sqlite3": {
+    "software-development/projects/96bd0fbb-90c6-4596-9c92-de4550a3a478/project.sqlite3": {
       "catalog": {
         "rows": 556,
         "sha256": "d10007bab006ddb4301ecf18b1c6d0c7b475a6075cbe10d01412d324bb3523c8"

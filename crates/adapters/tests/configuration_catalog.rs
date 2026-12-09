@@ -1,5 +1,5 @@
 use devdesk_adapters::{FileArtifacts, GlobalStore, SqliteStore, performance};
-use devdesk_core::{CatalogStore, Engine, EngineeringStore, ResourceCommitStore};
+use devdesk_core::{CatalogStore, Engine, ProjectStore, ResourceCommitStore};
 use devdesk_domain::*;
 use serde_json::json;
 use std::sync::{
@@ -9,7 +9,7 @@ use std::sync::{
 #[path = "../../../tests/support/runtime.rs"]
 mod runtime;
 
-fn initialized(store: Arc<dyn EngineeringStore>) -> Engine {
+fn initialized(store: Arc<dyn ProjectStore>) -> Engine {
     let engine = Engine::new(
         store.clone(),
         Arc::new(FileArtifacts::new(store.root().into())),
@@ -129,7 +129,7 @@ fn configuration_and_events_do_not_decode_unrelated_engineering_history() {
     let _engine = initialized(store.clone());
     runtime::install_software_domain(&_engine);
     // Deliberately damaged, unrelated history detects accidental full-history decoding.
-    let conn = rusqlite::Connection::open(directory.path().join("engineering.sqlite3")).unwrap();
+    let conn = rusqlite::Connection::open(directory.path().join("project.sqlite3")).unwrap();
     conn.execute_batch("PRAGMA foreign_keys=OFF;").unwrap();
     conn.execute("INSERT INTO conversation_events(id,session_id,turn_id,sequence,deduplication_key,kind,content,time) VALUES('unrelated','missing','missing',0,'unrelated','invalid-domain-event','',0)",[]).unwrap();
     assert!(store.snapshot().is_err());

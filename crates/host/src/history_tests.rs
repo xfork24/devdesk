@@ -193,11 +193,27 @@ fn operational_pages_do_not_restore_aggregate_history_and_preserve_exact_calls()
             "query.tool_calls",
             json!({"project_id":project,"limit":1,"view":"summary"}),
         ),
-        ("query.repository", json!({"project_id":project,"limit":1})),
         ("query.runtimes", json!({"project_id":project})),
     ] {
         let result = workspace.dispatch(method, params).unwrap();
         assert!(result.to_string().len() < 128 * 1024, "{method}");
+    }
+    #[cfg(feature = "builtin-engineering")]
+    {
+        let result = workspace
+            .dispatch("query.repository", json!({"project_id":project,"limit":1}))
+            .unwrap();
+        assert!(result.to_string().len() < 128 * 1024, "query.repository");
+    }
+    #[cfg(not(feature = "builtin-engineering"))]
+    {
+        assert_eq!(
+            workspace
+                .dispatch("query.repository", json!({"project_id":project,"limit":1}))
+                .unwrap_err()
+                .code,
+            "method_not_found"
+        );
     }
     let detail = workspace
         .dispatch(

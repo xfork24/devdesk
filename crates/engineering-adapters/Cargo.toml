@@ -21,6 +21,8 @@ tempfile = "3"
 chrono = { version = "0.4", default-features = false, features = ["std"] }
 
 [features]
+default = ["builtin-engineering"]
+builtin-engineering = []
 test-fixtures = ["devdesk-core/test-fixtures", "devdesk-adapters/test-fixtures"]
 
 [dev-dependencies]

@@ -48,7 +48,7 @@ fn select(defaults: &Value, overrides: Value) -> Value {
         "orchestrator_role_ref":defaults["orchestrator_role_ref"]})
 }
 
-fn source_hashes(state: EngineeringState) -> std::collections::BTreeMap<Id, String> {
+fn source_hashes(state: ProjectState) -> std::collections::BTreeMap<Id, String> {
     state
         .governance
         .into_iter()

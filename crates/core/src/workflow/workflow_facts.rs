@@ -8,7 +8,7 @@ use crate::{
 use std::collections::BTreeSet;
 
 #[derive(Default)]
-pub(crate) struct FactSelection {
+pub struct FactSelection {
     values: BTreeSet<(String, String)>,
     executions: BTreeSet<String>,
     approvals: BTreeSet<String>,
@@ -74,14 +74,14 @@ impl FactSelection {
         self.approvals.insert(step.into());
     }
 }
-pub(crate) struct SelectedWorkflowFacts {
+pub struct SelectedWorkflowFacts {
     pub facts: WorkflowFacts,
     pub reads: ReadSet,
 }
 impl WorkflowResources {
     pub fn selected_facts(
         &self,
-        store: &dyn EngineeringStore,
+        store: &dyn ProjectStore,
         selected: &FactSelection,
     ) -> Result<SelectedWorkflowFacts> {
         let catalog = store.configuration_snapshot()?;
@@ -253,7 +253,7 @@ impl WorkflowResources {
 
 // --- Merged from workflow_runtime_facts.rs ---
 #[cfg(test)]
-pub(crate) fn observed(state: &EngineeringState, turn_id: &str) -> Vec<Value> {
+pub(crate) fn observed(state: &ProjectState, turn_id: &str) -> Vec<Value> {
     let Some(turn) = state.turns.iter().find(|turn| turn.id == turn_id) else {
         return vec![];
     };
@@ -279,7 +279,7 @@ pub(crate) fn observed(state: &EngineeringState, turn_id: &str) -> Vec<Value> {
     })).collect()
 }
 
-pub(crate) fn public_binding(session_id: &str, binding: &RuntimeBinding) -> Value {
+pub fn public_binding(session_id: &str, binding: &RuntimeBinding) -> Value {
     let artifact = match &binding.installation.artifact {
         RuntimeArtifact::DockerImage { image_id } => {
             json!({"kind":"docker_image","image_id":image_id})
@@ -328,7 +328,7 @@ mod tests {
 
     #[test]
     fn observed_image_requires_exact_turn_operation_and_stopped_worker() {
-        let mut state = EngineeringState::default();
+        let mut state = ProjectState::default();
         state.turns.push(
             serde_json::from_value(json!({
                 "id":"turn","project_id":"project","session_id":"session",

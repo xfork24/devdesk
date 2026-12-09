@@ -10,7 +10,7 @@ fn fixture(root: &std::path::Path) -> (SqliteStore, Connection) {
     let connection = Connection::open(
         SqliteStore::project_path(root, PROJECT)
             .unwrap()
-            .join("engineering.sqlite3"),
+            .join("project.sqlite3"),
     )
     .unwrap();
     connection.execute("INSERT INTO projects(id,title,workspace,execution_mode,concurrency,revision) VALUES(?1,'Fixture','','live',2,1)",[PROJECT]).unwrap();

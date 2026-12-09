@@ -12,7 +12,7 @@
 | 前驱草稿继承 | [workflow_retry_drafts.rs](../../../crates/core/src/workflow/workflow_retry_drafts.rs) | 允许重试读取前驱尝试留下的精确草稿；草稿不具备正式 `workflow_output` 溯源，也不能单独满足任何完成规则 |
 | 修复尝试去重与升级 | [workflow_repair_attempts.rs](../../../crates/core/src/workflow/workflow_repair_attempts.rs) | 通过 `repair_attempt_id`、`action_digest` 防止重复修复环路，必要时触发 `workflow_notice_escalation` 升级提醒 |
 | 独立测试失败自动回溯 | [workflow_recovery.rs](../../../crates/core/src/workflow/workflow_recovery.rs) | 允许经理在原冻结计划内重新打开“经独立测试执行器观测失败”的生产步骤；模型自然语言陈述绝不充当测试回执 |
-| 候选测试证据读取 | [candidate_test_evidence.rs](../../../crates/core/src/platform/candidate_test_evidence.rs) | 为交付计划声明的建议步骤提供只读候选测试证据投影 |
+| 候选测试证据读取 | [candidate_test_evidence.rs](../../../crates/engineering/src/candidate_test_evidence.rs) | 为交付计划声明的建议步骤提供只读候选测试证据投影 |
 
 ## 2. 两阶段计划变更
 
@@ -24,8 +24,8 @@
 
 - **[workflow_reconciliation.rs](../../../crates/core/src/workflow/workflow_reconciliation.rs)**：当步骤进入 `needs_reconciliation` 时，依据原 `operation_id` 与适配器只读检查核对外部副作用的真实终态（`Applied` / `NotApplied` / `Unknown`）。
 - **[bootstrap_recovery.rs](../../../crates/core/src/bootstrap_recovery.rs)** 与 **[runtime_callbacks.rs](../../../crates/core/src/runtime_callbacks.rs)**：Host 重启后的有界恢复——允许重新接纳已经持久化的观察记录，但“缺少观察记录”绝不自动重新授权外部 I/O。
-- **[delivery_recovery.rs](../../../crates/core/src/platform/delivery_recovery.rs)** 与 **[publication_retry.rs](../../../crates/core/src/platform/publication_retry.rs)**：处理工程交付与发布的断线恢复；显式重试可沿同一精确谱系采纳已完成的物理发布结果，同时完整保留历史取消与物理操作身份。
-- **[workflow_delivery_migration.rs](../../../crates/core/src/platform/workflow_delivery_migration.rs)**：人工发起的交付传输迁移——保留逻辑工作项与全部上游源证据，仅替换发布载体及其下游确认决策。
+- **[delivery_recovery.rs](../../../crates/engineering/src/delivery_recovery.rs)** 与 **[publication_retry.rs](../../../crates/engineering/src/publication_retry.rs)**：处理工程交付与发布的断线恢复；显式重试可沿同一精确谱系采纳已完成的物理发布结果，同时完整保留历史取消与物理操作身份。
+- **[workflow_delivery_migration.rs](../../../crates/engineering/src/workflow_delivery_migration.rs)**：人工发起的交付传输迁移——保留逻辑工作项与全部上游源证据，仅替换发布载体及其下游确认决策。
 - **[workflow_failure.rs](../../../crates/core/src/workflow/workflow_evaluation.rs)**：从原始观察值提取有界失败消息。
 
 相关验证：[workflow_resource_concurrency.rs](../../../crates/adapters/tests/workflow_resource_concurrency.rs)、[publication_retry.rs](../../../crates/adapters/tests/publication_retry.rs)、[delivery_migration.rs](../../../crates/adapters/tests/delivery_migration.rs)、[v64_entity_recovery.rs](../../../crates/adapters/tests/v64_entity_recovery.rs)。架构背景见[数据与恢复设计](../../design/data-and-recovery.md)。

@@ -354,7 +354,7 @@ with ZipFile(sys.argv[1]) as original, ZipFile(sys.argv[2], "w", ZIP_DEFLATED) a
     const project = await client.result("domain.project.create", {
       ...scope, title: "External storage recovery", command_id: crypto.randomUUID(),
     });
-    const database = path.join(configured.data_root, "projects", project.id, "engineering.sqlite3");
+    const database = path.join(configured.data_root, "projects", project.id, "project.sqlite3");
     await access(database);
     const projectRoot = path.dirname(database);
     const bare = path.join(projectRoot, "repository");
@@ -416,7 +416,7 @@ with sqlite3.connect(database) as db:
     });
     assert.equal(configured.available, true);
     const project = await create();
-    await access(path.join(replacementRoot, "projects", project.id, "engineering.sqlite3"));
+    await access(path.join(replacementRoot, "projects", project.id, "project.sqlite3"));
     return project;
   });
 
@@ -441,7 +441,7 @@ with sqlite3.connect(database) as db:
     });
     assert.equal(opened.active_project.id, saved.project.id);
     const canonical = path.join(configured.data_root, "projects", saved.project.id);
-    assert.equal(opened.project_database, path.join(canonical, "engineering.sqlite3"));
+    assert.equal(opened.project_database, path.join(canonical, "project.sqlite3"));
     assert.equal(opened.active_project.workspace, path.join(canonical, "repository"));
     const worktree = path.join(relocated, "execution/worktrees/mainlines", saved.project.id);
     assert.equal((await execFile("git", ["-C", worktree, "rev-parse", "HEAD"])).stdout.trim(), head);
@@ -499,7 +499,7 @@ with sqlite3.connect(root / "global.sqlite3") as catalog:
       project_id: saved.project.id, domain_epoch: active.epoch,
     });
     assert.equal(opened.active_project.id, saved.project.id);
-    assert.equal(opened.project_database, path.join(settings.data_root, "projects", saved.project.id, "engineering.sqlite3"));
+    assert.equal(opened.project_database, path.join(settings.data_root, "projects", saved.project.id, "project.sqlite3"));
     pass.push("A new Host automatically discovers existing projects on directory save and from a saved directory on startup");
 
     await withHost(current.host, current.web, async (other) => {

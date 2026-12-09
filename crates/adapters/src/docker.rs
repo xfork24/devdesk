@@ -7,33 +7,6 @@ pub const DAEMON_UNAVAILABLE: &str = "docker_daemon_unavailable";
 pub const DAEMON_UNAVAILABLE_MESSAGE: &str =
     "无法连接 Docker。请确认 Docker Desktop 或 Docker 服务已启动。";
 
-const PRIVATE_REBASE_GIT: &str = r#"
-if command -v git >/dev/null 2>&1; then
-    install -m 755 "$(command -v git)" /out/git.bin
-else
-    cd "$(mktemp -d)"
-    apt-get -qq -o Acquire::Retries=0 -o Acquire::http::Timeout=20 \
-        -o APT::Sandbox::User=root -o Acquire::AllowInsecureRepositories=false update
-    apt-get -qq -o Acquire::Retries=0 -o Acquire::http::Timeout=20 \
-        -o APT::Sandbox::User=root -o Acquire::AllowInsecureRepositories=false download git
-    dpkg-deb --extract ./git_*.deb unpacked
-    install -m 755 unpacked/usr/bin/git /out/git.bin
-fi
-/out/git.bin --version
-cat >/out/git <<'GIT'
-#!/bin/sh
-set -eu
-directory="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
-export PATH="$directory:$PATH"
-export GIT_EXEC_PATH="$directory"
-export GIT_ALLOW_PROTOCOL=file
-export GIT_CONFIG_GLOBAL=/dev/null
-export GIT_CONFIG_NOSYSTEM=1
-exec "$directory/git.bin" "$@"
-GIT
-chmod 755 /out/git
-"#;
-
 fn has_standalone_secret_prefix(lower: &str, prefix: &str) -> bool {
     lower.match_indices(prefix).any(|(idx, _)| {
         let boundary_before = idx == 0
@@ -236,7 +209,7 @@ pub struct ContainerSpec {
     /// Stable operation identity is also the container idempotency key.
     pub operation_id: Id,
     pub image_id: String,
-    pub worktree: PathBuf,
+    pub workspace_dir: PathBuf,
     pub state: PathBuf,
     pub writable: bool,
     #[serde(default)]
@@ -339,9 +312,14 @@ pub(crate) fn require_local_daemon() -> Result<()> {
 }
 
 impl DockerSandbox {
-    /// Prepare Git for an authorized private rebase without replacing its frozen
-    /// Harness image. The package process receives only a fresh output mount.
-    pub(crate) fn prepare_private_rebase_git(image_id: &str, directory: &Path) -> Result<()> {
+    /// Extract extension-declared helper tools from the frozen image into an isolated
+    /// directory without replacing the image. The extractor receives only a fresh output mount.
+    pub(crate) fn prepare_scratch_tools(
+        image_id: &str,
+        directory: &Path,
+        script: &str,
+        filenames: &[&str],
+    ) -> Result<()> {
         require(
             image_id.len() == 71
                 && image_id.strip_prefix("sha256:").is_some_and(|digest| {
@@ -349,7 +327,7 @@ impl DockerSandbox {
                         .bytes()
                         .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
                 }),
-            "隔离 rebase 需要固定 Docker image ID",
+            "隔离草稿工具需要固定 Docker image ID",
         )?;
         let temporary = tempfile::tempdir_in(directory).map_err(storage)?;
         let mount = format!(
@@ -370,7 +348,7 @@ impl DockerSandbox {
                 "--entrypoint=/bin/sh".into(),
                 image_id.into(),
                 "-euc".into(),
-                PRIVATE_REBASE_GIT.into(),
+                script.into(),
             ],
             Duration::from_secs(90),
         )?;
@@ -378,18 +356,18 @@ impl DockerSandbox {
             return Err(err(
                 "rebase_runtime_unavailable",
                 format!(
-                    "隔离 rebase 的 Git 准备失败（退出码 {}）。{}",
+                    "隔离草稿运行工具准备失败（退出码 {}）。{}",
                     output.code,
                     safe_docker_stderr(&output.stderr).unwrap_or_default()
                 ),
             ));
         }
-        for name in ["git.bin", "git"] {
+        for name in filenames {
             let source = temporary.path().join(name);
             let target = directory.join(name);
             reject_symlink(&source)?;
             reject_symlink(&target)?;
-            require(source.is_file(), "隔离 rebase 的 Git 工具缺失")?;
+            require(source.is_file(), "隔离草稿运行工具缺失")?;
             fs::rename(source, target).map_err(storage)?;
         }
         Ok(())
@@ -711,13 +689,13 @@ impl DockerSandbox {
                 !(spec.writable
                     && (p.sandbox.policy.filesystem == FilesystemPermission::ReadOnly
                         || p.harness.policy.filesystem == FilesystemPermission::ReadOnly)),
-                "只读 Permission 不能创建可写 worktree",
+                "只读 Permission 不能创建可写工作区目录",
             )?;
         }
         for id in [&spec.project_id, &spec.session_id] {
             require(uuid::Uuid::parse_str(id).is_ok(), "无效容器归属 ID")?;
         }
-        let work = self.checked_path(&spec.worktree)?;
+        let work = self.checked_path(&spec.workspace_dir)?;
         let state = self.checked_path(&spec.state)?;
         if spec.purpose == ContainerPurpose::Tests {
             require(
@@ -784,7 +762,7 @@ impl DockerSandbox {
             "容器需要明确命令",
         )?;
         let mut canonical = spec.clone();
-        canonical.worktree = work.clone();
+        canonical.workspace_dir = work.clone();
         canonical.state = state.clone();
         canonical.credential_env_file = credential.clone();
         canonical.profile_file = profile.clone();
@@ -1102,7 +1080,7 @@ done"#;
             uuid::Uuid::new_v4().to_string(),
         ]);
         probe_args.extend(runtime_mounts.iter().map(|(_, target)| target.clone()));
-        // Runtime downloads belong outside the source worktree and evidence.
+        // Runtime downloads belong outside the source workspace directory and evidence.
         for value in environment {
             args.extend(["--env".into(), value]);
         }
@@ -1117,9 +1095,10 @@ done"#;
                 "OLLAMA_API_KEY",
                 "ANTHROPIC_API_KEY",
                 "ANTHROPIC_AUTH_TOKEN",
-                "GH_TOKEN",
-                "GITHUB_TOKEN",
-            ] {
+            ]
+            .into_iter()
+            .chain(devdesk_core::registered_scrubbed_env_vars())
+            {
                 args.extend(["--env".into(), format!("{name}=")]);
             }
         }
@@ -1163,7 +1142,7 @@ done"#;
             let source = fs::canonicalize(&source).map_err(storage)?;
             require(
                 source.starts_with(&work) && source.is_dir(),
-                "局部写路径不在所属 worktree 内",
+                "局部写路径不在所属工作区目录内",
             )?;
             args.extend([
                 "--mount".into(),
@@ -1195,7 +1174,7 @@ done"#;
             let path = fs::canonicalize(&path).map_err(storage)?;
             require(
                 path.starts_with(&work) && path.is_dir(),
-                "只读目录不在所属 worktree",
+                "只读目录不在所属工作区目录",
             )?;
             args.extend([
                 "--mount".into(),

@@ -20,6 +20,6 @@
 
 ## 3. 仓库操作准备、执行与投影
 
-- **[repository_runtime.rs](../../../crates/core/src/platform/repository_runtime.rs)**：在后台 `Repositories` 阶段读取待执行仓库意图，经 `ports::Git` / `ports::PullRequests` 调用具体工程适配器，并记录受信任端口返回的物理回执。
+- **[repository_runtime.rs](../../../crates/engineering/src/repository_runtime.rs)**：在后台 `Repositories` 阶段读取待执行仓库意图，经 `ports::Git` / `ports::PullRequests` 调用具体工程适配器，并记录受信任端口返回的物理回执。
 
 相关验证：[integration_operations.rs](../../../crates/adapters/tests/integration_operations.rs)、[tool_integrations.rs](../../../crates/adapters/tests/tool_integrations.rs)、[credential_updates.rs](../../../crates/adapters/tests/credential_updates.rs)、[runtime_registry.rs](../../../crates/adapters/tests/runtime_registry.rs)、[delivery_acceptance.rs](../../../crates/engineering-adapters/tests/delivery_acceptance.rs)。

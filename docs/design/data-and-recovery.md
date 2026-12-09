@@ -28,12 +28,12 @@ data/
 ├── core/
 │   ├── global.sqlite3                           # 全局配置源、默认选择、项目目录与全局设置 (v25)
 │   ├── domain-packages.sqlite3                  # 领域包安装登记、活动代次与 ZIP 索引
-│   ├── conversations/global/engineering.sqlite3 # 全局讨论库 (v64，虚拟项目 ID 00000000-0000-4000-8000-000000000000)
+│   ├── conversations/global/project.sqlite3 # 全局讨论库 (v64，虚拟项目 ID 00000000-0000-4000-8000-000000000000)
 │   └── projects/<project-id>/                   # 空领域 / Core 项目目录
 └── <domain-id>/
     ├── .devdesk-domain-storage                  # 领域目录归属校验标记
     └── projects/<project-id>/                   # 领域项目目录（或位于用户配置的外部 domain_storage）
-        ├── engineering.sqlite3                  # 项目工程库 (v64)
+        ├── project.sqlite3                  # 项目工程库 (v64)
         ├── artifacts/                           # 封存产物元数据与引用
         ├── payloads/                            # 内容寻址大正文存储
         ├── history/                             # 32 MiB Gzip 冷历史归档块

@@ -48,7 +48,7 @@ def copy_fixture(source, destination):
             closing(sqlite3.connect(target)) as copy,
         ):
             original.backup(copy)
-            if path.name == "engineering.sqlite3":
+            if path.name == "project.sqlite3":
                 for table, predicate in CHECKS.items():
                     if copy.execute(f"SELECT 1 FROM {table} WHERE {predicate} LIMIT 1").fetchone():
                         raise ValueError(f"active work in {path.relative_to(source)} ({table})")

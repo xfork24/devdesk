@@ -1,5 +1,5 @@
 //! Runtime notifications are committed with the exact changed resources. This
-//! reads only affected instances; it never restores an EngineeringState.
+//! reads only affected instances; it never restores an ProjectState.
 use crate::*;
 use devdesk_core::concurrency::PreparedChangeSet;
 use rusqlite::{OptionalExtension, params};

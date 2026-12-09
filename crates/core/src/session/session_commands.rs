@@ -697,7 +697,7 @@ impl Engine {
         })
     }
 
-    pub(crate) fn session_work_owner(&self, session: &Session) -> Result<(Id, ResourceVersion)> {
+    pub fn session_work_owner(&self, session: &Session) -> Result<(Id, ResourceVersion)> {
         let link = self.session_owner_source(&session.id)?;
         let mut owner = session.owner_id.clone();
         if let Some(row) = &link.value

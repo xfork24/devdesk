@@ -22,10 +22,7 @@ fn version(row: &ResourceSnapshot) -> ResourceVersion {
         revision: row.revision,
     }
 }
-fn decode(
-    store: &dyn ports::EngineeringStore,
-    row: &ResourceSnapshot,
-) -> Result<ConfigurationRecord> {
+fn decode(store: &dyn ports::ProjectStore, row: &ResourceSnapshot) -> Result<ConfigurationRecord> {
     serde_json::from_value(
         store.restore_runtime_record(
             row.value

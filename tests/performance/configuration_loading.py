@@ -13,8 +13,8 @@ import sys
 
 def copy_dataset(source, destination):
     destination.mkdir(parents=True, exist_ok=False)
-    files = [source / "global.sqlite3", *sorted(source.glob("projects/*/engineering.sqlite3"))]
-    discussion = source / "conversations/global/engineering.sqlite3"
+    files = [source / "global.sqlite3", *sorted(source.glob("projects/*/project.sqlite3"))]
+    discussion = source / "conversations/global/project.sqlite3"
     if discussion.exists():
         files.append(discussion)
     for path in files:

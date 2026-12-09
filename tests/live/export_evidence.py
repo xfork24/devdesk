@@ -151,7 +151,7 @@ def export(data, project, output, binary=None):
     if not project or any(c not in 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_' for c in project):
         raise ValueError('invalid project identifier')
     core, project_root = evidence_roots(data, project)
-    database = project_root / 'engineering.sqlite3'
+    database = project_root / 'project.sqlite3'
     if not database.is_file():
         raise FileNotFoundError(database)
     for path in [project_root.parent, project_root, database, project_root/'artifacts']:

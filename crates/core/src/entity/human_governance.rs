@@ -1,7 +1,7 @@
 //! Business decisions remain human-owned regardless of the selected driver policy.
 use crate::*;
 
-fn governed(state: &EngineeringState, instance: &ConfigurationRecord) -> bool {
+fn governed(state: &ProjectState, instance: &ConfigurationRecord) -> bool {
     let root = instance.data["root_instance_id"]
         .as_str()
         .unwrap_or(&instance.id);
@@ -15,7 +15,7 @@ fn governed(state: &EngineeringState, instance: &ConfigurationRecord) -> bool {
     })
 }
 
-fn governed_owner(state: &EngineeringState, owner: &str) -> bool {
+fn governed_owner(state: &ProjectState, owner: &str) -> bool {
     let parent = state.governance.iter().find_map(|row| {
         (row.r#type == "domain_entity")
             .then(|| row.data["payload"].as_str())
@@ -37,7 +37,7 @@ fn governed_owner(state: &EngineeringState, owner: &str) -> bool {
 // A manager may relay an answer, but only verbatim from the human input
 // frozen into this exact controller Turn. Model text never grants authority.
 fn relays_human_input(
-    state: &EngineeringState,
+    state: &ProjectState,
     instance: &ConfigurationRecord,
     command: &Command,
     actor: &WorkflowActor,
@@ -95,7 +95,7 @@ fn relays_human_input(
 }
 
 pub(crate) fn authorize(
-    state: &EngineeringState,
+    state: &ProjectState,
     method: &str,
     command: &Command,
     actor: &WorkflowActor,
@@ -178,8 +178,8 @@ mod tests {
     use super::*;
     use crate::governance::record;
 
-    fn state() -> EngineeringState {
-        let mut state = EngineeringState::default();
+    fn state() -> ProjectState {
+        let mut state = ProjectState::default();
         let mut root = record(
             "workflow_instance",
             "feature".into(),
@@ -240,7 +240,7 @@ mod tests {
             },
         ]
     }
-    fn sign(state: &mut EngineeringState, command: &mut Command, approved: bool) {
+    fn sign(state: &mut ProjectState, command: &mut Command, approved: bool) {
         let mut pending = record(
             "workflow_pending_decision",
             command.target.clone().unwrap(),

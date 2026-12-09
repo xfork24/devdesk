@@ -260,7 +260,7 @@ try:
     assert any(t['source'].get('standard_ref') == sb['id'] and any(check['key'] == 'standard_b_trace' for spec in t['specifications'] for check in spec['data'].get('checks', [])) for t in all_sessions)
     # Actual receipts are read from the database ledger, never inferred from model text.
     import sqlite3
-    database = out / 'data/projects' / project / 'engineering.sqlite3'
+    database = out / 'data/projects' / project / 'project.sqlite3'
     with sqlite3.connect(database) as connection:
         calls = [json.loads(row[0]) for row in connection.execute("SELECT data FROM governance_records WHERE type='platform_call'")]
     succeeded = [r for r in calls if r['status'] == 'succeeded']

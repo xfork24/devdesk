@@ -108,7 +108,7 @@ impl Engine {
     ) -> Result<()> {
         self.update_native_workflow_budget_with_wait(commit, root, resources, next, None)
     }
-    pub(crate) fn update_native_workflow_budget_with_wait(
+    pub fn update_native_workflow_budget_with_wait(
         &self,
         commit: &mut WorkflowCommit<'_>,
         root: &WorkflowHeaderFacts,

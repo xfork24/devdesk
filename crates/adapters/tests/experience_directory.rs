@@ -24,7 +24,7 @@ fn metadata(project: &str, snapshot: &str, time: u64) -> Value {
 }
 fn source(engine: &Engine, id: &str, revision: u64, data: &Value) {
     let conn = rusqlite::Connection::open(
-        std::path::Path::new(&engine.store.root()).join("engineering.sqlite3"),
+        std::path::Path::new(&engine.store.root()).join("project.sqlite3"),
     )
     .unwrap();
     let scope = engine
@@ -89,7 +89,7 @@ fn header_pages_seek_the_owner_index_without_sorting_or_reading_payloads() {
     let root = tempfile::tempdir().unwrap();
     let engine = engine(root.path(), PROJECT);
     let conn = rusqlite::Connection::open(
-        std::path::Path::new(&engine.store.root()).join("engineering.sqlite3"),
+        std::path::Path::new(&engine.store.root()).join("project.sqlite3"),
     )
     .unwrap();
     for owner in [Some(PROJECT), None] {
@@ -277,7 +277,7 @@ fn publication_does_not_restore_unrelated_history_or_wait_for_legacy_global_writ
     });
     waiting.recv().unwrap();
     let conn = rusqlite::Connection::open(
-        std::path::Path::new(&engine.store.root()).join("engineering.sqlite3"),
+        std::path::Path::new(&engine.store.root()).join("project.sqlite3"),
     )
     .unwrap();
     conn.execute("INSERT INTO governance_records(id,type,definition_id,scope,name,version,content_hash,refs,data,immutable,revision,created_at) VALUES('unrestorable','workflow_instance','owner',?1,'History',1,'fixture','{}',?2,0,1,1)",rusqlite::params![serde_json::to_string(&Scope::project(PROJECT)).unwrap(),json!({"root_instance_id":"unrestorable-root","plan":{"$source":"missing-frozen-source"},"large":"x".repeat(1_000_000)}).to_string()]).unwrap();

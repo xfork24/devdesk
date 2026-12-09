@@ -4,10 +4,6 @@
 use crate::{
     concurrency::*,
     governance::{record, update_record},
-    platform_delivery::{
-        DELIVERY_PARENT_REF_NOT_APPLIED, DeliveryAction, PROJECTION_PREFLIGHT_NOT_APPLIED,
-        PROJECTION_REF_NOT_APPLIED,
-    },
     platform_facts::{PlatformAction, PlatformPlan, one, restored},
     workflow_commits::{WorkflowCommit, WorkflowHeaderFacts},
     workflow_outputs::WorkflowOutputProof,
@@ -16,21 +12,17 @@ use crate::{
 };
 
 fn proved_unapplied_platform_action(action: &PlatformAction, error: &Error) -> bool {
-    let delivery = matches!(action, PlatformAction::Delivery(action) if matches!(
-        (action.as_ref(), error.code.as_str()),
-        (DeliveryAction::Merge { .. }, "stale_target")
-            | (DeliveryAction::Open { .. }, "obsolete_protection_preflight" | DELIVERY_PARENT_REF_NOT_APPLIED)
-            | (DeliveryAction::OpenSource { projection: None, .. }, DELIVERY_PARENT_REF_NOT_APPLIED | "stale_target" | "delivery_conflict")
-            | (DeliveryAction::OpenSource { projection: Some(_), .. }, PROJECTION_PREFLIGHT_NOT_APPLIED | PROJECTION_REF_NOT_APPLIED | "stale_target" | "delivery_conflict")
-    ));
-    let checkpoint = matches!(action, PlatformAction::Snapshot { operation, .. }
-        if matches!(&operation.action, RepositoryAction::Checkpoint { .. })
-            && error.code == "checkpoint_not_applied");
-    (delivery || checkpoint)
-        && error.execution_failure.as_ref().is_some_and(|failure| {
-            failure.kind == ExecutionFailureKind::Technical
-                && failure.effect == ExecutionFailureEffect::NotApplied
-        })
+    let PlatformAction::EngineExtension {
+        extension_id,
+        handler,
+        plan,
+        ..
+    } = action
+    else {
+        return false;
+    };
+    crate::engine_extension_by_id(extension_id)
+        .is_some_and(|ext| ext.is_unapplied_platform_error(handler, plan, error))
 }
 
 fn agent_has_only_read_only_platform_tools(binding: &RuntimeBinding) -> bool {
@@ -103,7 +95,7 @@ fn stopped_agent_can_preserve_workspace(session: &Session, observation: &Value) 
             .is_some_and(|binding| agent_calls_can_be_retried(binding, true))
 }
 
-pub(crate) fn interrupted_agent_retry_safe(execution: &StepExecution) -> bool {
+pub fn interrupted_agent_retry_safe(execution: &StepExecution) -> bool {
     execution.status == StepExecutionStatus::Failed
         && execution.failure.as_ref().is_some_and(|failure| {
             failure.code == INTERRUPTED_AGENT && failure.kind == ExecutionFailureKind::Technical
@@ -430,7 +422,14 @@ impl Engine {
         {
             return Ok(None);
         }
-        let Some((error, source, proof)) = self.unapplied_conversation_start(tid)? else {
+        let mut unapplied = None;
+        for ext in crate::registered_engine_extensions() {
+            if let Some(found) = ext.unapplied_conversation_start(self, tid)? {
+                unapplied = Some(found);
+                break;
+            }
+        }
+        let Some((error, source, proof)) = unapplied else {
             return Ok(None);
         };
         let calls = one(self.store.as_ref(), "step_platform_calls", &execution.id)?;
@@ -691,8 +690,14 @@ impl Engine {
             {
                 return Ok(None);
             }
-            let Some((checkpoint, reads)) = self.workspace_turn_checkpoint(&session, turn_id)?
-            else {
+            let mut cp = None;
+            for ext in crate::registered_engine_extensions() {
+                if let Some(found) = ext.on_turn_completed_checkpoint(self, &session, turn_id)? {
+                    cp = Some(found);
+                    break;
+                }
+            }
+            let Some((checkpoint, reads)) = cp else {
                 return Ok(None);
             };
             let writers = one(
@@ -702,24 +707,44 @@ impl Engine {
             )?;
             commit.witness(reads.versions().iter().cloned())?;
             commit.witness([version(&writers)])?;
-            if !crate::workspace_continuation::checkpoint_within_scope(&checkpoint.data)
-                || !writers
-                    .value
-                    .as_ref()
-                    .and_then(Value::as_array)
-                    .is_some_and(|writers| {
-                        writers.iter().all(|writer| {
-                            writer["worktree"]
-                                != checkpoint.data["view"]["context"]["source"]["worktree"]
+            let target_path = crate::registered_engine_extensions()
+                .iter()
+                .find_map(|ext| ext.workspace_view_path(&checkpoint.data["view"]))
+                .or_else(|| {
+                    checkpoint.data["view"]["workspace_path"]
+                        .as_str()
+                        .map(str::to_owned)
+                });
+            let in_scope = crate::registered_engine_extensions()
+                .iter()
+                .any(|ext| ext.checkpoint_within_scope(&checkpoint.data));
+            if !in_scope
+                || target_path.as_deref().is_none_or(|path| {
+                    !writers
+                        .value
+                        .as_ref()
+                        .and_then(Value::as_array)
+                        .is_some_and(|writers| {
+                            writers
+                                .iter()
+                                .all(|writer| writer["workspace_path"] != path)
                         })
-                    })
+                })
             {
                 return Ok(None);
             }
             if reads.require(&ResourceKey::new("governance", &checkpoint.id))? == 0 {
                 commit.insert_record(&checkpoint)?;
             }
-            commit.record_output_repair_wait(resources, previous_turn, old_finish, submitted)?;
+            for ext in crate::registered_engine_extensions() {
+                ext.record_output_repair_wait(
+                    commit,
+                    resources,
+                    previous_turn,
+                    old_finish,
+                    submitted,
+                )?;
+            }
             Ok(Some((checkpoint, stopped_at)))
         })()?;
         let Some((checkpoint, stopped_at)) = checkpoint else {
@@ -1148,7 +1173,13 @@ impl Engine {
                 )?,
             )
             .map_err(|e| err("storage", e.to_string()))?;
-            let recovery = self.workspace_recovery_source(&resources.execution)?;
+            let mut recovery = None;
+            for ext in crate::registered_engine_extensions() {
+                if let Some(found) = ext.workspace_recovery_source(self, &resources.execution)? {
+                    recovery = Some(found);
+                    break;
+                }
+            }
             let tid = attempt.data["turn_id"]
                 .as_str()
                 .or_else(|| recovery.as_ref().map(|(id, _)| id.as_str()))
@@ -1274,19 +1305,19 @@ impl Engine {
             if let Some((_, Ok(Some(receipt)))) = self.platform_observed(&effect, "result")? {
                 return Ok(ReconciliationFact::Platform { receipt });
             }
-            if crate::delivery_recovery::source_publication_recovery(&attempt.data["resolution"]) {
-                let receipt =
-                    self.recover_reconciled_source_publication(root, resources, attempt, basis)?;
-                return Ok(ReconciliationFact::Platform {
-                    receipt: json!(receipt),
-                });
-            }
             let inspected = (|| {
-                if let PlatformAction::Delivery(action) = &plan.action
-                    && let Some(receipt) = self
-                        .recover_reconciled_delivery_sync(root, &effect, action, attempt, basis)?
-                {
-                    return Ok(Some(receipt));
+                for ext in crate::registered_engine_extensions() {
+                    if let Some(receipt) = ext.recover_reconciled_attempt(
+                        self,
+                        root,
+                        resources,
+                        attempt,
+                        basis,
+                        &effect,
+                        &plan.action,
+                    )? {
+                        return Ok(Some(receipt));
+                    }
                 }
                 self.inspect_platform_reconciliation(&effect, &plan.action)
             })();
@@ -1350,7 +1381,7 @@ impl Engine {
                 },
                 Some(root.instance.project_id.clone()),
             );
-            let auth = crate::workspace_continuation::WorkspaceRecoveryAuthority {
+            let auth = crate::WorkspaceRecoveryAuthority {
                 request_snapshot,
                 request,
                 attempt,
@@ -1359,9 +1390,21 @@ impl Engine {
             };
             let fingerprint =
                 configuration_hash(&("workspace-reconciliation-admit/v1", &attempt.id, observed));
-            return self
-                .recover_workspace_continuation(&command, &fingerprint, &context, Some(&auth))
-                .map(|_| ());
+            for ext in crate::registered_engine_extensions() {
+                if ext
+                    .recover_workspace_continuation(
+                        self,
+                        &command,
+                        &fingerprint,
+                        &context,
+                        Some(&auth),
+                    )?
+                    .is_some()
+                {
+                    return Ok(());
+                }
+            }
+            return Err(err("extension_unavailable", "缺少工作区续接恢复扩展"));
         }
         let command = Command {
             command_id: format!("workflow-reconciliation-admit:{}", attempt.id),
@@ -1422,50 +1465,21 @@ impl Engine {
                         && proved_unapplied_platform_action(&plan.action, &error),
                     "未应用观察不属于原平台请求",
                 )?;
-                if error.code == "checkpoint_not_applied"
-                    && let PlatformAction::Snapshot { operation, .. } = &plan.action
+                if let PlatformAction::EngineExtension {
+                    extension_id,
+                    handler,
+                    plan: action_plan,
+                    ..
+                } = &plan.action
+                    && let Some(ext) = crate::engine_extension_by_id(extension_id)
                 {
-                    require(
-                        self.git
-                            .inspect_repository_operation(operation)
-                            .is_err_and(|observed| {
-                                proved_unapplied_platform_action(&plan.action, &observed)
-                            }),
-                        "原封存的未应用证明已变化，请重新核对",
+                    let proof = ext.verify_unapplied_platform_action(
+                        self,
+                        &effect,
+                        handler,
+                        action_plan,
+                        &error,
                     )?;
-                }
-                if error.code == DELIVERY_PARENT_REF_NOT_APPLIED
-                    && let PlatformAction::Delivery(action) = &plan.action
-                {
-                    let proof = self
-                        .unapplied_delivery_parent_ref(&effect, action)?
-                        .ok_or_else(|| {
-                            err("revision_conflict", "父分支的核对结果已变化，请重新检查")
-                        })?;
-                    commit.witness(proof.versions().iter().cloned())?;
-                }
-                if error.code == PROJECTION_PREFLIGHT_NOT_APPLIED {
-                    let proof = self
-                        .unapplied_projection_preflight(&effect)?
-                        .ok_or_else(|| {
-                            err(
-                                "revision_conflict",
-                                "交付投影的未发布证明已变化，请重新核对",
-                            )
-                        })?;
-                    commit.witness(proof.versions().iter().cloned())?;
-                }
-                if error.code == PROJECTION_REF_NOT_APPLIED
-                    && let PlatformAction::Delivery(action) = &plan.action
-                    && let DeliveryAction::OpenSource {
-                        context, delivery, ..
-                    } = action.as_ref()
-                {
-                    let proof = self
-                        .unapplied_projection_ref(&effect, context, delivery)?
-                        .ok_or_else(|| {
-                            err("revision_conflict", "远端候选分支证明已变化，请重新核对")
-                        })?;
                     commit.witness(proof.versions().iter().cloned())?;
                 }
                 commit.witness([version(&original)])?;
@@ -1747,7 +1761,19 @@ impl Engine {
                 let checkpoint = if definition.access.writable_paths.is_empty() {
                     None
                 } else {
-                    Some(commit.preserve_interrupted_workspace(resources, &session, &tid)?)
+                    let mut saved = None;
+                    for ext in crate::registered_engine_extensions() {
+                        if let Some(cp) = ext.preserve_interrupted_workspace(
+                            &mut commit,
+                            resources,
+                            &session,
+                            &tid,
+                        )? {
+                            saved = Some(cp);
+                            break;
+                        }
+                    }
+                    saved
                 };
                 let turn = one(self.store.as_ref(), "turn", &tid)?;
                 commit.witness([version(&turn)])?;

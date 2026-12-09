@@ -324,7 +324,7 @@ pub struct ToolInvocation {
     pub arguments: Value,
     pub permissions: ExecutionPermissions,
     pub image_id: String,
-    pub worktree: String,
+    pub workspace_dir: String,
     pub input_hash: String,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]

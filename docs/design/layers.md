@@ -7,7 +7,7 @@ DevDesk 将纯业务规则、应用编排、外部基础设施实现、可选工
 | Crate | 层级 | 核心职责 | 典型示例 |
 |---|---|---|---|
 | `devdesk-domain` | 领域规则层 | 纯数据结构、配置源定义、工作流 DAG 与完成规则求值；零外部 I/O | `WorkflowDefinition`、`CompletionRule::evaluate`、`ExecutionBudget`、`MaterialOwner` |
-| `devdesk-core` | 应用编排层 | 应用用例（`Engine`）、授权检查、版本并发校验、状态机迁移与外部端口 trait 声明 | 派发步骤、接纳输出、计算重试/返工、声明 `Harness`/`EngineeringStore` 端口 |
+| `devdesk-core` | 应用编排层 | 应用用例（`Engine`）、授权检查、版本并发校验、状态机迁移与外部端口 trait 声明 | 派发步骤、接纳输出、计算重试/返工、声明 `Harness`/`ProjectStore` 端口 |
 | `devdesk-adapters` | 通用适配器层 | 实现内核基础设施端口：SQLite 分层存储、Docker 容器管理、6 种 Harness 协议、权限后端、凭据库与外部 HTTP/MCP 执行器 | `RoutingHarness`、`DockerSandbox`、`SqliteStore`、`PayloadStore` |
 | `devdesk-engineering` | 工程扩展规则层 | 注册 `engineering.git/1` 与 `engineering.tests/1` 扩展组描述符、工程工具语义及钩子契约 | 工程扩展声明、测试配置提供者、仓库交付证据契约 |
 | `devdesk-engineering-adapters` | 工程适配器层 | 实现 Git 工作树、仓库同步、GitHub PR 交付与独立/回归测试容器端口 | `Git`、`Tests`、`PullRequests` 端口的具体实现 |
@@ -45,7 +45,7 @@ flowchart TD
 
 编译期是适配器依赖 `core`，运行时则是 `core` 通过 trait 对象反向调用适配器：
 
-- `devdesk-core` 在 [`ports.rs`](../../crates/core/src/ports.rs) 定义所需能力边界，如 `EngineeringStore`、`ArtifactStore`、`Harness`、`SessionResources`、`ToolExecutor`、`Git`、`Tests` 与 `PullRequests`。
+- `devdesk-core` 在 [`ports.rs`](../../crates/core/src/ports.rs) 定义所需能力边界，如 `ProjectStore`、`ArtifactStore`、`Harness`、`SessionResources`、`ToolExecutor`、`Git`、`Tests` 与 `PullRequests`。
 - `devdesk-adapters` 与 `devdesk-engineering-adapters` 实现这些 trait。
 - `devdesk-host` 在启动与项目装配阶段构造具体适配器实例，并通过 `Engine::new` 及 `with_*` 方法注入 `Engine`。
 

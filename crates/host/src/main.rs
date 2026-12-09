@@ -852,6 +852,7 @@ fn scheduler_error_event(error: &Error) -> Option<Value> {
 
 #[tokio::main]
 async fn main() {
+    #[cfg(feature = "builtin-engineering")]
     devdesk_engineering_adapters::register();
     if let Err(e) = run().await {
         eprintln!("DevDesk: {e}");
@@ -927,7 +928,11 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         let dataset =
             option("--data").ok_or("credential authorization requires an existing dataset")?;
         let core = devdesk_adapters::core_data_root(&PathBuf::from(dataset))?;
-        devdesk_adapters::credentials::CredentialVault::authorize_for_dataset(&core, &reference)?;
+        if !devdesk_core::authorize_extension_credential(&core, &reference)? {
+            devdesk_adapters::credentials::CredentialVault::authorize_for_dataset(
+                &core, &reference,
+            )?;
+        }
         println!("credential_authorized");
         return Ok(());
     }
@@ -1125,7 +1130,7 @@ fn router(app: Arc<App>) -> Router {
         .with_state(app.clone())
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "builtin-engineering"))]
 mod active_frontend_performance;
 #[cfg(test)]
 mod loading_performance;

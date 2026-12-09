@@ -6,7 +6,7 @@ use crate::{
     *,
 };
 
-fn key(store: &dyn EngineeringStore, command: &str) -> ResourceKey {
+fn key(store: &dyn ProjectStore, command: &str) -> ResourceKey {
     ResourceKey::new(
         "governance",
         format!(

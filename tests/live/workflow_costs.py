@@ -69,7 +69,7 @@ def observed_native(rows, turn_ids):
 def analyze(report, directory):
     start,finish=report['started_at_ms'],report['completed_at_ms']
     turns={turn['id']:turn for turn in report['turns']}
-    with closing(sqlite3.connect((directory/'engineering.sqlite3').resolve().as_uri()+'?mode=ro',uri=True)) as db:
+    with closing(sqlite3.connect((directory/'project.sqlite3').resolve().as_uri()+'?mode=ro',uri=True)) as db:
         rows=list(db.execute("SELECT data,created_at FROM governance_records WHERE type='provider_poll_observation' AND created_at BETWEEN ? AND ? ORDER BY created_at",(start,finish)))
         native,tools=observed_native(rows,set(turns))
         controller_calls=[json.loads(raw) for raw, in db.execute("SELECT data FROM governance_records WHERE type='controller_tool_call'")]

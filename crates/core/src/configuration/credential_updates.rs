@@ -61,7 +61,7 @@ pub fn binding_key(harness: &str, provider: &str) -> ResourceKey {
 fn version(resource: ResourceKey, revision: u64) -> ResourceVersion {
     ResourceVersion { resource, revision }
 }
-fn namespace(store: &dyn EngineeringStore, context: &InvocationContext) -> Result<()> {
+fn namespace(store: &dyn ProjectStore, context: &InvocationContext) -> Result<()> {
     if store.namespace() != StoreNamespace::Configuration {
         return Err(err("invalid_scope", "凭据引用只属于全局配置库"));
     }
@@ -71,7 +71,7 @@ fn namespace(store: &dyn EngineeringStore, context: &InvocationContext) -> Resul
     Ok(())
 }
 pub fn configure(
-    store: &dyn EngineeringStore,
+    store: &dyn ProjectStore,
     vault: &dyn CredentialCandidates,
     command: &ConfigureCredential,
     context: &InvocationContext,

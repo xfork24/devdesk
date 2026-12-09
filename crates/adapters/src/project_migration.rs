@@ -9,7 +9,7 @@ pub(crate) fn relocate(host: &Path, project_id: &str, old: &Path, new: &Path) ->
     use std::collections::BTreeMap;
 
     let (_, lock) = lock_dataset(new)?;
-    let database = new.join("engineering.sqlite3");
+    let database = new.join("project.sqlite3");
     catalog::check_engineering_baseline(&database)?;
     let connection = open_engineering_connection(&database)?;
     let project_count: usize = connection
@@ -17,7 +17,7 @@ pub(crate) fn relocate(host: &Path, project_id: &str, old: &Path, new: &Path) ->
         .map_err(storage)?;
     require(project_count == 1, "待接回数据库必须只包含原项目")?;
     let mut project = execution_read::project(&connection, project_id)?;
-    let worktrees: Vec<RepositoryWorktree> = load_table(&connection, "repository_worktrees")?;
+    let worktrees: Vec<Value> = load_table(&connection, "repository_worktrees")?;
     let busy: bool = connection
         .query_row(
             "SELECT EXISTS(SELECT 1 FROM executions WHERE NOT writer_revoked)
@@ -42,7 +42,10 @@ pub(crate) fn relocate(host: &Path, project_id: &str, old: &Path, new: &Path) ->
         )?;
         let mut relocated = worktrees.clone();
         for tree in &mut relocated {
-            let path = Path::new(&tree.path);
+            let existing = tree["path"]
+                .as_str()
+                .ok_or_else(|| err("incompatible_dataset", "工作区槽位缺少路径"))?;
+            let path = Path::new(existing);
             let relative = path
                 .strip_prefix(old)
                 .or_else(|_| path.strip_prefix(new))
@@ -54,11 +57,12 @@ pub(crate) fn relocate(host: &Path, project_id: &str, old: &Path, new: &Path) ->
                         .all(|part| matches!(part, std::path::Component::Normal(_))),
                 "待接回工作树路径无效",
             )?;
-            tree.path = new
+            let next_path = new
                 .join(relative)
                 .to_str()
                 .ok_or_else(|| err("invalid_params", "项目路径需要使用 UTF-8"))?
-                .into();
+                .to_owned();
+            tree["path"] = json!(next_path);
         }
         let new_workspace = new_repo
             .to_str()
@@ -67,19 +71,14 @@ pub(crate) fn relocate(host: &Path, project_id: &str, old: &Path, new: &Path) ->
         let moved: BTreeMap<_, _> = worktrees
             .iter()
             .zip(&relocated)
-            .filter(|(old, new)| old.path != new.path)
-            .map(|(old, new)| (old.path.as_str(), new.path.as_str()))
+            .filter(|(old, new)| old["path"] != new["path"])
+            .filter_map(|(old, new)| Some((old["path"].as_str()?, new["path"].as_str()?)))
             .collect();
-        if (path_changed || !moved.is_empty())
-            && let Ok(provider) = devdesk_core::workspace_view_provider()
-        {
-            provider.repair_relocated_worktrees(
-                host,
-                old,
-                new,
-                &workspace.repository,
-                &relocated,
-            )?;
+        if path_changed || !moved.is_empty() {
+            let payload = json!({"repository": workspace.repository, "relocated": relocated});
+            for provider in devdesk_core::workspace_lease_providers() {
+                provider.repair_relocated(host, old, new, &payload)?;
+            }
         }
         if path_changed {
             workspace.path = new_workspace.into();
@@ -91,10 +90,13 @@ pub(crate) fn relocate(host: &Path, project_id: &str, old: &Path, new: &Path) ->
             });
         }
         for (old, tree) in worktrees.iter().zip(&relocated) {
-            if old.path != tree.path {
+            if old["path"] != tree["path"] {
+                let tree_id = tree["id"]
+                    .as_str()
+                    .ok_or_else(|| err("incompatible_dataset", "工作区槽位缺少身份"))?;
                 changes.push(ResourceChange {
-                    resource: ResourceKey::new("repository_worktree", &tree.id),
-                    value: json!(tree),
+                    resource: ResourceKey::new("repository_worktree", tree_id),
+                    value: tree.clone(),
                 });
             }
         }

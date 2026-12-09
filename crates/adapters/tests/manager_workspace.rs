@@ -50,7 +50,7 @@ impl Scripted {
                 call: format!("call-{turn}-{reply_count}"),
                 tool: format!("devdesk_{}", method.replace('.', "_")),
                 arguments,
-                worktree: String::new(),
+                workspace_dir: String::new(),
             }
         } else {
             ports::ConversationObservation::Terminal {
@@ -267,10 +267,9 @@ fn legacy_controller_messages_use_exact_inputs_and_preserve_the_original_event()
             .iter()
             .all(|row| row.data["message_source"]["kind"] == "user")
     );
-    let db = rusqlite::Connection::open(
-        std::path::Path::new(&e.store.root()).join("engineering.sqlite3"),
-    )
-    .unwrap();
+    let db =
+        rusqlite::Connection::open(std::path::Path::new(&e.store.root()).join("project.sqlite3"))
+            .unwrap();
     for row in &mut inputs {
         row.data.as_object_mut().unwrap().remove("message_source");
         db.execute(

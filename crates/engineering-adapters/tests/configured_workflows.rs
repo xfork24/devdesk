@@ -14,9 +14,11 @@ use default_fixture::*;
 mod runtime;
 use devdesk_adapters::integrations::NativeTools;
 use devdesk_adapters::{FileArtifacts, SqliteStore};
+use devdesk_core::ports;
 use devdesk_core::ports::ToolExecutor;
 use devdesk_core::*;
 use devdesk_domain::*;
+use devdesk_engineering::*;
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -460,7 +462,7 @@ impl RecordingAgent {
             call: id(),
             tool: format!("devdesk_{}", method.replace('.', "_")),
             arguments: args,
-            worktree: String::new(),
+            workspace_dir: String::new(),
         }
     }
 }
@@ -516,7 +518,12 @@ impl ports::Harness for RecordingAgent {
                         }
                         _ => None,
                     })
-                    .or_else(|| request.code_view.clone()),
+                    .or_else(|| {
+                        request
+                            .code_view
+                            .as_ref()
+                            .and_then(|v| serde_json::from_value::<FrozenCode>(v.clone()).ok())
+                    }),
             )
         {
             git.validate_view(&view.context, &view.revision)?;
@@ -608,7 +615,7 @@ impl ports::Harness for RecordingAgent {
                         call: format!("input-{}", request.turn.id),
                         tool: "devdesk_workflow_step_input".into(),
                         arguments: arguments.clone(),
-                        worktree: String::new(),
+                        workspace_dir: String::new(),
                     },
                 ],
             );
@@ -888,7 +895,7 @@ fn custom_agent_executes_actual_task_through_ports_and_persists_typed_artifact()
             .unwrap()
     );
     // Persist only source selections; restoring must reproduce exactly what the Harness received.
-    let conn = rusqlite::Connection::open(dir.path().join("engineering.sqlite3")).unwrap();
+    let conn = rusqlite::Connection::open(dir.path().join("project.sqlite3")).unwrap();
     let raw: String = conn
         .query_row(
             "SELECT data FROM governance_records WHERE type='workflow_instance' AND id=?1",
@@ -929,7 +936,7 @@ fn custom_agent_executes_actual_task_through_ports_and_persists_typed_artifact()
     );
 
     // Before source descriptors, projects stored the original body and rendering together.
-    let conn = rusqlite::Connection::open(dir.path().join("engineering.sqlite3")).unwrap();
+    let conn = rusqlite::Connection::open(dir.path().join("project.sqlite3")).unwrap();
     conn.execute_batch("DROP TRIGGER governance_immutable_update;")
         .unwrap();
     let write_legacy = |body: &Value| {
@@ -984,24 +991,24 @@ enum PendingWorkspace {
 }
 
 struct UncheckpointedGit(Arc<devdesk_engineering_adapters::CliGit>);
-impl ports::Git for UncheckpointedGit {
+impl devdesk_engineering::ports::Git for UncheckpointedGit {
     fn identity(&self) -> String {
-        ports::Git::identity(self.0.as_ref())
+        devdesk_engineering::ports::Git::identity(self.0.as_ref())
     }
     fn identity_for(&self, c: Option<&RepositoryContext>) -> String {
-        ports::Git::identity_for(self.0.as_ref(), c)
+        devdesk_engineering::ports::Git::identity_for(self.0.as_ref(), c)
     }
     fn workspace_revision(&self, c: &RepositoryContext) -> Result<String> {
-        ports::Git::workspace_revision(self.0.as_ref(), c)
+        devdesk_engineering::ports::Git::workspace_revision(self.0.as_ref(), c)
     }
     fn validate_workspace(&self, c: &RepositoryContext, r: &str) -> Result<()> {
-        ports::Git::validate_workspace(self.0.as_ref(), c, r)
+        devdesk_engineering::ports::Git::validate_workspace(self.0.as_ref(), c, r)
     }
     fn candidate(&self, c: &RepositoryContext, s: &str, t: &str, o: &str) -> Result<String> {
-        ports::Git::candidate(self.0.as_ref(), c, s, t, o)
+        devdesk_engineering::ports::Git::candidate(self.0.as_ref(), c, s, t, o)
     }
     fn advance(&self, c: &RepositoryContext, b: &str, e: &str, r: &str, o: &str) -> Result<String> {
-        ports::Git::advance(self.0.as_ref(), c, b, e, r, o)
+        devdesk_engineering::ports::Git::advance(self.0.as_ref(), c, b, e, r, o)
     }
 }
 fn unsealed_workspace_case(case: PendingWorkspace) {
@@ -1114,12 +1121,16 @@ fn unsealed_workspace_at_clock(case: PendingWorkspace, clock: &std::sync::atomic
                 mainline: "integration-main".into(),
             });
             for receipt in [&main, &work] {
-                state.heads.push(GitHead {
-                    id: receipt.owner.clone(),
-                    project_id: project.clone(),
-                    revision: base.clone(),
-                });
-                state.repository_worktrees.push(RepositoryWorktree {
+                push_extension_row(
+                    state,
+                    "heads",
+                    &GitHead {
+                        id: receipt.owner.clone(),
+                        project_id: project.clone(),
+                        revision: base.clone(),
+                    },
+                )?;
+                let worktree = RepositoryWorktree {
                     id: receipt.owner.clone(),
                     owner_id: receipt.owner.clone(),
                     project_id: project.clone(),
@@ -1132,36 +1143,42 @@ fn unsealed_workspace_at_clock(case: PendingWorkspace, clock: &std::sync::atomic
                     path: receipt.path.clone(),
                     base: base.clone(),
                     operation_id: receipt.operation.clone(),
-                });
-                state.repository_operations.push(RepositoryOperation {
-                    id: receipt.operation.clone(),
-                    project_id: project.clone(),
-                    action: RepositoryAction::CreateWorktree {
-                        owner: receipt.owner.clone(),
-                        worktree_kind: if receipt.owner == project {
-                            WorkspaceSlotKind::Mainline
-                        } else {
-                            WorkspaceSlotKind::Primary
+                };
+                push_extension_row(state, "repository_worktrees", &worktree)?;
+                push_extension_row(
+                    state,
+                    "repository_operations",
+                    &RepositoryOperation {
+                        id: receipt.operation.clone(),
+                        project_id: project.clone(),
+                        action: RepositoryAction::CreateWorktree {
+                            owner: receipt.owner.clone(),
+                            worktree_kind: if receipt.owner == project {
+                                WorkspaceSlotKind::Mainline
+                            } else {
+                                WorkspaceSlotKind::Primary
+                            },
+                            base: base.clone(),
+                            branch: None,
                         },
-                        base: base.clone(),
-                        branch: None,
+                        status: RepositoryOperationStatus::Completed,
+                        receipt: Some(RepositoryReceipt::WorkspaceSlot { worktree }),
+                        reason: String::new(),
+                        revision: 1,
                     },
-                    status: RepositoryOperationStatus::Completed,
-                    receipt: Some(RepositoryReceipt::WorkspaceSlot {
-                        worktree: state.repository_worktrees.last().unwrap().clone(),
-                    }),
-                    reason: String::new(),
-                    revision: 1,
-                });
+                )?;
             }
             Ok(Value::Null)
         })
         .unwrap();
-    e.git = if legacy {
-        Arc::new(UncheckpointedGit(adapter.clone()))
-    } else {
-        adapter.clone()
-    };
+    devdesk_engineering::set_engine_git(
+        &mut e,
+        if legacy {
+            Arc::new(UncheckpointedGit(adapter.clone()))
+        } else {
+            adapter.clone()
+        },
+    );
     *recorder.view_validator.lock().unwrap() = Some(adapter.clone());
     let changed = std::path::Path::new(&work.path).join("tests/pending.mjs");
     recorder
@@ -1261,7 +1278,7 @@ fn unsealed_workspace_at_clock(case: PendingWorkspace, clock: &std::sync::atomic
         runtime::adapters(),
     )
     .with_tool_executor(Arc::new(NativeTools::new(directory.path()).unwrap()));
-    e.git = adapter;
+    devdesk_engineering::set_engine_git(&mut e, adapter);
     e.harness = recorder.clone();
     if rejected_output {
         assert_eq!(original["failure"]["code"], "output_invalid");
@@ -1354,7 +1371,7 @@ fn unsealed_workspace_at_clock(case: PendingWorkspace, clock: &std::sync::atomic
             .path()
             .join("projects")
             .join(&project)
-            .join("engineering.sqlite3");
+            .join("project.sqlite3");
         rusqlite::Connection::open(&db)
             .unwrap()
             .execute(
@@ -1647,7 +1664,7 @@ fn startup_not_applied_is_not_misclassified_as_unknown_in_sync_async_or_legacy_r
             // that original receipt instead of demanding a Human verdict.
             // Direct fixture SQL represents the old release's terminal ledger;
             // current public APIs correctly forbid reopening a terminal Turn.
-            rusqlite::Connection::open(dir.path().join("engineering.sqlite3")).unwrap().execute("UPDATE turns SET status='needs_reconciliation',revision=revision+1 WHERE id=?1",[step["turn_id"].as_str().unwrap()]).unwrap();
+            rusqlite::Connection::open(dir.path().join("project.sqlite3")).unwrap().execute("UPDATE turns SET status='needs_reconciliation',revision=revision+1 WHERE id=?1",[step["turn_id"].as_str().unwrap()]).unwrap();
             e.store
                 .seed_fixture_state(None, &mut |state| {
                     let record = state
@@ -2903,7 +2920,7 @@ fn title_only_project_runs_an_agent_step_without_a_repository_or_workspace() {
             .is_some_and(|workspace| workspace.repository.is_empty()),
         "a title-only project registers no repository"
     );
-    assert!(state.repository_worktrees.is_empty());
+    assert!(state_worktrees(&state).unwrap().is_empty());
     let starts = recorder.starts.lock().unwrap();
     assert_eq!(starts.len(), 1);
     assert!(
@@ -3318,7 +3335,11 @@ fn a_workflow_input_is_filled_only_when_it_declares_its_provider() {
     assert!(error.message.contains("没有启用"), "{error}");
 
     // Enabled: the kernel fills the input from the project's test configuration.
-    let discovered = json!(e.discover_project_tests().unwrap().configuration);
+    let discovered = json!(
+        devdesk_engineering::discover_project_tests(&e)
+            .unwrap()
+            .configuration
+    );
     e.domain_reader = Some(Arc::new(EnabledReader));
     let run = start(&e, &declared).unwrap();
     assert_eq!(
@@ -4603,7 +4624,7 @@ fn platform_step_runs_without_a_placeholder_agent_session_and_seals_real_receipt
 // after the platform grant, without retrying or rebasing any external effect.
 struct ReceiptRace {
     inner: NativeTools,
-    store: Arc<dyn ports::EngineeringStore>,
+    store: Arc<dyn ports::ProjectStore>,
     change: &'static str,
     calls: std::sync::atomic::AtomicUsize,
 }
@@ -5072,9 +5093,15 @@ fn unconfigured_project_regression_passes_without_runtime_but_configured_tests_e
 }
 
 #[derive(Default)]
-struct CandidateTests(Mutex<Vec<ports::TestRequest>>, std::sync::atomic::AtomicU8);
-impl ports::Tests for CandidateTests {
-    fn poll_test(&self, request: &ports::TestRequest) -> Result<Option<Value>> {
+struct CandidateTests(
+    Mutex<Vec<devdesk_engineering::ports::TestRequest>>,
+    std::sync::atomic::AtomicU8,
+);
+impl devdesk_engineering::ports::Tests for CandidateTests {
+    fn poll_test(
+        &self,
+        request: &devdesk_engineering::ports::TestRequest,
+    ) -> Result<Option<Value>> {
         self.0.lock().unwrap().push(request.clone());
         let failure_type = match self.1.load(std::sync::atomic::Ordering::SeqCst) {
             1 => Some("environment"),
@@ -5101,7 +5128,7 @@ impl ports::Tests for CandidateTests {
         }
         Ok(Some(result))
     }
-    fn cleanup_test(&self, _: &ports::TestRequest) -> Result<()> {
+    fn cleanup_test(&self, _: &devdesk_engineering::ports::TestRequest) -> Result<()> {
         Ok(())
     }
 }
@@ -5152,7 +5179,7 @@ fn actual_git_candidate(
         std::sync::atomic::Ordering::SeqCst,
     );
     if verify_candidate || regression.is_some() {
-        engine.tests = candidate_tests.clone();
+        devdesk_engineering::set_engine_tests(&mut engine, candidate_tests.clone());
     }
     let (role, agent) = research_agent(&engine);
     let project = command(&engine, "project.create", None, json!({"title":"实际 Git"})).unwrap();
@@ -5208,27 +5235,39 @@ fn actual_git_candidate(
                     .into(),
                 mainline: "integration-main".into(),
             });
-            state.heads.push(GitHead {
-                id: task.clone(),
-                project_id: project.clone(),
-                revision: base.clone(),
-            });
-            state.heads.push(GitHead {
-                id: project.clone(),
-                project_id: project.clone(),
-                revision: base.clone(),
-            });
-            state.heads.push(GitHead {
-                id: feature.clone(),
-                project_id: project.clone(),
-                revision: base.clone(),
-            });
+            push_extension_row(
+                state,
+                "heads",
+                &GitHead {
+                    id: task.clone(),
+                    project_id: project.clone(),
+                    revision: base.clone(),
+                },
+            )?;
+            push_extension_row(
+                state,
+                "heads",
+                &GitHead {
+                    id: project.clone(),
+                    project_id: project.clone(),
+                    revision: base.clone(),
+                },
+            )?;
+            push_extension_row(
+                state,
+                "heads",
+                &GitHead {
+                    id: feature.clone(),
+                    project_id: project.clone(),
+                    revision: base.clone(),
+                },
+            )?;
             for (receipt, kind) in [
                 (&main, WorkspaceSlotKind::Mainline),
                 (&feature_work, WorkspaceSlotKind::Primary),
                 (&work, WorkspaceSlotKind::Child),
             ] {
-                state.repository_worktrees.push(RepositoryWorktree {
+                let worktree = RepositoryWorktree {
                     id: receipt.owner.clone(),
                     owner_id: receipt.owner.clone(),
                     project_id: project.clone(),
@@ -5237,28 +5276,31 @@ fn actual_git_candidate(
                     path: receipt.path.clone(),
                     base: base.clone(),
                     operation_id: receipt.operation.clone(),
-                });
-                state.repository_operations.push(RepositoryOperation {
-                    id: receipt.operation.clone(),
-                    project_id: project.clone(),
-                    action: RepositoryAction::CreateWorktree {
-                        owner: receipt.owner.clone(),
-                        worktree_kind: kind,
-                        base: base.clone(),
-                        branch: None,
+                };
+                push_extension_row(state, "repository_worktrees", &worktree)?;
+                push_extension_row(
+                    state,
+                    "repository_operations",
+                    &RepositoryOperation {
+                        id: receipt.operation.clone(),
+                        project_id: project.clone(),
+                        action: RepositoryAction::CreateWorktree {
+                            owner: receipt.owner.clone(),
+                            worktree_kind: kind,
+                            base: base.clone(),
+                            branch: None,
+                        },
+                        status: RepositoryOperationStatus::Completed,
+                        receipt: Some(RepositoryReceipt::WorkspaceSlot { worktree }),
+                        reason: String::new(),
+                        revision: 1,
                     },
-                    status: RepositoryOperationStatus::Completed,
-                    receipt: Some(RepositoryReceipt::WorkspaceSlot {
-                        worktree: state.repository_worktrees.last().unwrap().clone(),
-                    }),
-                    reason: String::new(),
-                    revision: 1,
-                });
+                )?;
             }
             Ok(Value::Null)
         })
         .unwrap();
-    engine.git = adapter.clone();
+    devdesk_engineering::set_engine_git(&mut engine, adapter.clone());
     // The workflow's test configuration input names engineering.tests/1 as its provider.
     engine.domain_reader = Some(Arc::new(EnabledReader));
     std::fs::write(
@@ -5577,7 +5619,9 @@ fn actual_git_candidate(
         engine
             .store
             .seed_fixture_state(None, &mut |s| {
-                s.heads.iter_mut().find(|h| h.id == task).unwrap().revision = "e".repeat(40);
+                let mut heads = state_heads(s)?;
+                heads.iter_mut().find(|h| h.id == task).unwrap().revision = "e".repeat(40);
+                set_extension_rows(s, "heads", &heads)?;
                 Ok(Value::Null)
             })
             .unwrap();
@@ -5593,8 +5637,10 @@ fn actual_git_candidate(
         engine
             .store
             .seed_fixture_state(None, &mut |s| {
-                s.heads.iter_mut().find(|h| h.id == task).unwrap().revision =
+                let mut heads = state_heads(s)?;
+                heads.iter_mut().find(|h| h.id == task).unwrap().revision =
                     checkpoint_revision.as_str().unwrap().into();
+                set_extension_rows(s, "heads", &heads)?;
                 Ok(Value::Null)
             })
             .unwrap();
@@ -5707,8 +5753,8 @@ fn actual_git_candidate(
             base
         );
         assert_eq!(
-            writer_calls[1].turn.code_view.as_ref().unwrap().revision,
-            checkpoint_revision.as_str().unwrap()
+            writer_calls[1].turn.code_view.as_ref().unwrap()["revision"],
+            checkpoint_revision
         );
         drop(calls);
         // A later round's inputs already contain an effective checkpoint. Its
@@ -5773,8 +5819,8 @@ fn actual_git_candidate(
             .collect();
         assert_eq!(writer_calls.len(), 3);
         assert_eq!(
-            writer_calls[2].turn.code_view.as_ref().unwrap().revision,
-            second_checkpoint["revision"].as_str().unwrap()
+            writer_calls[2].turn.code_view.as_ref().unwrap()["revision"],
+            second_checkpoint["revision"]
         );
         assert_eq!(
             final_round["active_plan_revision_id"],
@@ -5824,14 +5870,7 @@ fn actual_git_candidate(
     let calls = recorder.calls.lock().unwrap();
     assert_eq!(calls.len(), 1);
     assert_eq!(
-        calls[0]
-            .turn
-            .code_view
-            .as_ref()
-            .unwrap()
-            .context
-            .source
-            .owner,
+        calls[0].turn.code_view.as_ref().unwrap()["context"]["source"]["owner"],
         task
     );
     if task_owner {
@@ -6074,11 +6113,15 @@ fn task_creation_keeps_business_metadata_and_dependent_worktrees_use_the_latest_
                 path: "/tmp/fixture".into(),
                 mainline: "main".into(),
             });
-            state.heads.push(GitHead {
-                id: format!("main:{project}"),
-                project_id: project.clone(),
-                revision: "a".repeat(40),
-            });
+            push_extension_row(
+                state,
+                "heads",
+                &GitHead {
+                    id: format!("main:{project}"),
+                    project_id: project.clone(),
+                    revision: "a".repeat(40),
+                },
+            )?;
             Ok(Value::Null)
         })
         .unwrap();
@@ -6105,7 +6148,12 @@ fn task_creation_keeps_business_metadata_and_dependent_worktrees_use_the_latest_
         .unwrap();
     engine.prepare_task_worktrees().unwrap();
     let state = engine.store.snapshot().unwrap();
-    assert!(state.repository_operations.iter().any(|op|matches!(&op.action,RepositoryAction::CreateWorktree{owner,base,..} if owner==&feature && base==&"a".repeat(40))));
+    assert!(
+        state_operations(&state)
+            .unwrap()
+            .iter()
+            .any(|op| matches!(&op.action, RepositoryAction::CreateWorktree { owner, base, .. } if owner == &feature && base == &"a".repeat(40)))
+    );
 }
 
 #[test]
@@ -6495,7 +6543,7 @@ impl ports::Harness for PlatformCallingAgent {
                             let source = &request.configured_task.as_ref().unwrap().task["input_sources"]["document"];
                             json!({"delivery_ref":"fixture-delivery-object:1","value":grounded_review(source, json!({"type":"lines","start":1,"end":65}))})
                         } else { json!({"note":"可复核的实际输入"}) }),
-                    worktree: String::new(),
+                    workspace_dir: String::new(),
                 },
             ],
         );
@@ -6534,7 +6582,7 @@ impl ports::Harness for PlatformCallingAgent {
                         .contains("共 63 行")
                 );
                 self.base.pending.lock().unwrap().insert(session.id.clone(), vec![ports::ConversationObservation::ToolCall {
-                    turn: turn.id.clone(), request: json!(48), thread: format!("fixture-{}", session.id), external_turn: format!("fixture-{}", turn.id), call: "native-call-48".into(), tool: "devdesk_spec_lint".into(), arguments: json!({"delivery_ref":"fixture-delivery-object:1","value":corrected}), worktree: String::new()
+                    turn: turn.id.clone(), request: json!(48), thread: format!("fixture-{}", session.id), external_turn: format!("fixture-{}", turn.id), call: "native-call-48".into(), tool: "devdesk_spec_lint".into(), arguments: json!({"delivery_ref":"fixture-delivery-object:1","value":corrected}), workspace_dir: String::new()
                 }]);
                 return Ok(());
             }
@@ -6821,7 +6869,7 @@ fn configured_task_completion_works_without_git_and_releases_declared_dependenci
     let state = engine.store.snapshot().unwrap();
     assert_eq!(instance(&engine, &run["id"])["status"], "completed");
     assert!(state.sessions.is_empty());
-    assert!(state.repository_operations.is_empty());
+    assert!(state_operations(&state).unwrap().is_empty());
     assert!(
         state
             .governance
@@ -8673,7 +8721,7 @@ fn native_pending_tasks_restore_only_the_original_frozen_task_or_authenticated_d
         } else {
             None
         };
-        let conn = rusqlite::Connection::open(dir.path().join("engineering.sqlite3")).unwrap();
+        let conn = rusqlite::Connection::open(dir.path().join("project.sqlite3")).unwrap();
         conn.execute("INSERT INTO governance_records(id,type,definition_id,scope,name,version,content_hash,refs,data,immutable,revision,created_at) VALUES('unrestorable-task-history','workflow_instance','fixture',?1,'History',1,'fixture','{}',?2,0,1,1)",rusqlite::params![serde_json::to_string(&intent.scope).unwrap(),json!({"owner_id":intent.scope.project_id(),"project_id":intent.scope.project_id(),"root_instance_id":"unrestorable-task-history","status":"completed","steps":[],"control_version":1,"active_plan_revision_id":"unrestorable-plan","plan":{"$source":"absent-history"},"large":"x".repeat(1_000_000)}).to_string()]).unwrap();
         let trace = devdesk_adapters::performance::Trace::start();
         let pending = e.pending_workflow_intents().unwrap();
@@ -9163,7 +9211,7 @@ fn child_rework_keeps_work_budget_and_replaces_only_the_selected_invocation_memb
         let mut output=template.clone();output.id="fixture-baseline-output".into();output.data["value"]=workspace.clone();
         output.data["provenance"]=json!({"kind":"platform","tool":"workspace.snapshot","call_id":"fixture-baseline-call","pointer":""});
         output.content_hash=content_digest(&output.refs,&output.data);state.governance.push(output);
-        state.heads.push(GitHead{id:current["owner_id"].as_str().unwrap().into(),project_id:current["project_id"].as_str().unwrap().into(),revision:"a".repeat(40)});
+        push_extension_row(state, "heads", &GitHead{id:current["owner_id"].as_str().unwrap().into(),project_id:current["project_id"].as_str().unwrap().into(),revision:"a".repeat(40)})?;
         Ok(Value::Null)
     }).unwrap();
     let mut selection = selected_rework(&engine, &run, "child_workflow");
@@ -9718,7 +9766,10 @@ fn delivery_conflict_requires_an_actual_frozen_architect_round_before_rework() {
     std::fs::write(repo.join("public/app.js"), "main\n").unwrap();
     git(&["commit", "-am", "main"]);
     let target = git(&["rev-parse", "HEAD"]);
-    e.git = Arc::new(devdesk_engineering_adapters::CliGit::new(dir.path()).unwrap());
+    devdesk_engineering::set_engine_git(
+        &mut e,
+        Arc::new(devdesk_engineering_adapters::CliGit::new(dir.path()).unwrap()),
+    );
     let failure = err("delivery_conflict", "Git conflict").technical_not_applied().with_context("delivery_conflict",
         json!({"source_revision":source,"target_revision":target,"files":[{"path":"public/app.js","target_to_source_diff":"-main\n+feature"}],"truncated":false}));
     publication.status = StepExecutionStatus::Failed;
@@ -9763,8 +9814,8 @@ fn delivery_conflict_requires_an_actual_frozen_architect_round_before_rework() {
         effect_id.clone(),
         &execution,
         json!({"request_digest":configuration_hash(&request),
-        "plan":{"action":{"Delivery":{"OpenSource":{"context":context,"source":source,"target":target,"workspace":id(),"operation":id(),"delivery":root,
-            "projection":{"source_revision":source,"target_revision":target,"validation_paths":[]},"state":{"resource":{"kind":"governance","id":format!("workflow-delivery:{root}")},"revision":0,"value":null}}}},
+        "plan":{"action":{"EngineExtension":{"extension_id":"engineering.git/1","handler":"git.delivery.open","read_only":false,"staged":true,"plan":{"Delivery":{"OpenSource":{"context":context,"source":source,"target":target,"workspace":id(),"operation":id(),"delivery":root,
+            "projection":{"source_revision":source,"target_revision":target,"validation_paths":[]},"state":{"resource":{"kind":"governance","id":format!("workflow-delivery:{root}")},"revision":0,"value":null}}}}}},
             "basis":[],"changes":[],"head":null,"fence":null,"permit":null}}),
         true,
     );
@@ -10143,7 +10194,7 @@ fn retry_keeps_a_timed_out_feature_candidate_unknown_when_pr_creation_was_grante
 }
 
 fn retry_failed_pr_publication(action: &str, pr_granted: bool, projected: bool) {
-    use devdesk_core::ports::Git;
+    use devdesk_engineering::ports::Git;
 
     struct ParentRef(Mutex<Option<String>>);
     impl Git for ParentRef {
@@ -10187,7 +10238,7 @@ fn retry_failed_pr_publication(action: &str, pr_granted: bool, projected: bool) 
     let directory = tempfile::tempdir().unwrap();
     let mut e = engine(directory.path());
     let remote = Arc::new(ParentRef(Mutex::new(Some("c".repeat(40)))));
-    e.git = remote.clone();
+    devdesk_engineering::set_engine_git(&mut e, remote.clone());
     let child_template = publish(
         &e,
         json!({"schema_version":6,"stages":[{"key":"work","name":"Work"}],"steps":[
@@ -10344,9 +10395,9 @@ fn retry_failed_pr_publication(action: &str, pr_granted: bool, projected: bool) 
         effect_id.clone(),
         &execution,
         json!({
-            "plan":{"action":{"Delivery":{(action):{"context":context,"source":source,
+            "plan":{"action":{"EngineExtension":{"extension_id":"engineering.git/1","handler":"git.delivery.open","read_only":false,"staged":true,"plan":{"Delivery":{(action):{"context":context,"source":source,
                 "target":revision,"workspace":id(),"operation":operation,"delivery":child.id,"projection":projection,
-                "state":{"resource":{"kind":"governance","id":format!("workflow-delivery:{}",child.id)},"revision":0,"value":null}}}},
+                "state":{"resource":{"kind":"governance","id":format!("workflow-delivery:{}",child.id)},"revision":0,"value":null}}}}}},
                 "basis":[],"changes":[],"head":null,"fence":null,"permit":null}
         }),
         true,
@@ -10483,7 +10534,7 @@ fn retry_failed_pr_publication(action: &str, pr_granted: bool, projected: bool) 
     );
     drop(e);
     let mut e = engine(directory.path());
-    e.git = remote;
+    devdesk_engineering::set_engine_git(&mut e, remote);
     for _ in 0..4 {
         e.tick(16).unwrap();
     }
@@ -10512,7 +10563,7 @@ fn retry_failed_pr_publication(action: &str, pr_granted: bool, projected: bool) 
 
 #[test]
 fn human_source_publication_rework_preserves_prior_results_and_the_frozen_commit() {
-    use devdesk_core::ports::Git;
+    use devdesk_engineering::ports::Git;
 
     #[derive(Default)]
     struct SourceRemote(Mutex<(Option<String>, usize)>);
@@ -10587,7 +10638,7 @@ fn human_source_publication_rework_preserves_prior_results_and_the_frozen_commit
     let directory = tempfile::tempdir().unwrap();
     let mut e = engine(directory.path());
     let remote = Arc::new(SourceRemote::default());
-    e.git = remote.clone();
+    devdesk_engineering::set_engine_git(&mut e, remote.clone());
     let manager = Arc::new(RecordingAgent::default());
     e.harness = manager.clone();
     let defaults = e.configuration_defaults(None).unwrap();
@@ -10707,7 +10758,7 @@ fn human_source_publication_rework_preserves_prior_results_and_the_frozen_commit
         "platform_workspace_fence",
         format!("platform-workspace-fence:{execution}"),
         &execution,
-        json!({"status":"active","worktree":context.source.worktree}),
+        json!({"status":"active","workspace_path":context.source.worktree}),
         false,
     );
     let effect_id = format!("platform-effect:{execution}");
@@ -10717,7 +10768,7 @@ fn human_source_publication_rework_preserves_prior_results_and_the_frozen_commit
         &execution,
         json!({
             "request_digest": configuration_hash(&request),
-            "plan": {"action":{"Delivery":{"Source":{"context":context,"revision":revision,"operation":operation_id}}},"basis":[{"resource":{"kind":"governance","id":fence.id},"revision":1}],"changes":[],"head":null,"fence":fence,"permit":null}
+            "plan": {"action":{"EngineExtension":{"extension_id":"engineering.git/1","handler":"git.source.publish","read_only":false,"staged":true,"plan":{"Delivery":{"Source":{"context":context,"revision":revision,"operation":operation_id}}}}},"basis":[{"resource":{"kind":"governance","id":fence.id},"revision":1}],"changes":[],"head":null,"fence":fence,"permit":null}
         }),
         true,
     );
@@ -11588,7 +11639,7 @@ fn plan_adoption_cannot_remove_limits_or_reset_a_retained_logical_node() {
 fn project_59_is_rejected_without_rewriting_the_previous_dataset() {
     let dir = tempfile::tempdir().unwrap();
     drop(engine(dir.path()));
-    let database = dir.path().join("engineering.sqlite3");
+    let database = dir.path().join("project.sqlite3");
     {
         let connection = rusqlite::Connection::open(&database).unwrap();
         connection

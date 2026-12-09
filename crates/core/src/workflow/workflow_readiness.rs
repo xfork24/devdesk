@@ -197,12 +197,22 @@ impl Engine {
                 delivery_refresh = json!({"operation":"workflow.step.retry","source_revision":source,"remaining":remaining,"retains_source_review":true,"renews_merge_regression_and_confirmation":true});
             }
         }
-        let delivery_conflict = self.delivery_conflict(&mut selected, resources)?;
-        if delivery_conflict.is_some() {
-            retry = Eligibility::blocked(
-                crate::delivery_recovery::DELIVERY_CONFLICT,
-                "代码冲突需要架构师确定返工范围",
-            );
+        let mut ext_conflict = None;
+        let mut ext_readiness = json!({});
+        for ext in crate::registered_engine_extensions() {
+            if let Some(code) = ext.inspect_step_readiness(
+                self,
+                root,
+                resources,
+                &mut selected.reads,
+                &mut ext_readiness,
+            )? {
+                ext_conflict = Some(code);
+                break;
+            }
+        }
+        if let Some(code) = ext_conflict {
+            retry = Eligibility::blocked(code, "代码冲突需要架构师确定返工范围");
         }
         let actions = WorkflowStepActions {
             dispatch,
@@ -287,8 +297,10 @@ impl Engine {
                 "turn_id":e.turn_id,
             });
         }
-        if let Some(conflict) = &delivery_conflict {
-            result["recovery"] = self.delivery_conflict_view(&mut selected, resources, conflict)?;
+        if let Some(recovery) = ext_readiness.get("recovery")
+            && !recovery.is_null()
+        {
+            result["recovery"] = recovery.clone();
         } else if !delivery_refresh.is_null() && e.status == StepExecutionStatus::Failed {
             let available = actions.retry.allowed;
             result["recovery"] = json!({"kind":"delivery_target_refresh",
@@ -344,7 +356,13 @@ impl Engine {
                 .as_ref()
                 .is_some_and(|failure| failure.code == "child_execution_failed")
         {
-            let publication = self.source_publication_recovery_view(root, resources)?;
+            let mut publication = Value::Null;
+            for ext in crate::registered_engine_extensions() {
+                if let Some(found) = ext.inspect_step_detail_recovery(self, root, resources)? {
+                    publication = found;
+                    break;
+                }
+            }
             if publication.is_null()
                 || (publication["retry_allowed"] != true
                     && publication["pending"] != true

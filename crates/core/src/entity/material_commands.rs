@@ -2,11 +2,7 @@
 //! sealing is outside SQL and retains the original finite admission plan.
 use crate::{concurrency::*, work_owners::WorkOwnerFacts, *};
 
-pub(crate) fn stable_object_id(
-    store: &dyn EngineeringStore,
-    command: &str,
-    kind: &str,
-) -> Result<Id> {
+pub fn stable_object_id(store: &dyn ProjectStore, command: &str, kind: &str) -> Result<Id> {
     uuid::Uuid::parse_str(
         &configuration_hash(&(
             "material-object/v1",

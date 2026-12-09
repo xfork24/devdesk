@@ -4,8 +4,6 @@ use crate::default_fixture::*;
 mod background;
 #[path = "configuration_read.rs"]
 mod configuration_read;
-#[path = "github_projects.rs"]
-pub(super) mod github_projects;
 #[path = "governance.rs"]
 mod governance;
 #[cfg(test)]
@@ -23,7 +21,7 @@ mod runtime_reads;
 mod runtime_setup;
 #[path = "templates.rs"]
 mod templates;
-#[cfg(test)]
+#[cfg(all(test, feature = "builtin-engineering"))]
 #[path = "workflow_live.rs"]
 mod workflow_live;
 // Project selection pins every request to one Engine and therefore one database.
@@ -49,8 +47,7 @@ pub struct Workspace {
     pub(super) data_parent: PathBuf,
     domains: std::sync::OnceLock<Result<Arc<domain_packages::DomainPackages>>>,
     codex_auth: codex_auth::CodexAuthentication,
-    github: devdesk_engineering_adapters::github::GitHubPullRequests,
-    configuration: Arc<Engine>,
+    pub(super) configuration: Arc<Engine>,
     reset_publication: Mutex<()>,
     pub(super) domain_project_open: Mutex<()>,
     work_experience_publication: Mutex<()>,
@@ -77,7 +74,7 @@ pub struct RpcOutcome {
     pub commit: Option<Value>,
 }
 pub(super) fn engine(
-    store: Arc<dyn EngineeringStore>,
+    store: Arc<dyn ProjectStore>,
     adapters: &ports::ExecutionAdapters,
     data_root: &Path,
 ) -> Arc<Engine> {
@@ -233,7 +230,7 @@ impl Workspace {
 
     pub(super) fn require_listed_project(&self, project: &str) -> Result<()> {
         if self.global.project_removed(project)? {
-            return Err(err("not_found", "GitHub 项目已移除，请重新打开仓库"));
+            return Err(err("not_found", "连接项目已移除，请重新打开项目"));
         }
         Ok(())
     }
@@ -290,10 +287,14 @@ impl Workspace {
 
     pub fn open(base: &Path) -> Result<Arc<Self>> {
         let core = core_data_root(base)?;
+        #[cfg(feature = "builtin-engineering")]
+        let adapters = devdesk_engineering_adapters::execution_adapters(&core)?;
+        #[cfg(not(feature = "builtin-engineering"))]
+        let adapters = devdesk_adapters::noop_execution_adapters(&core)?;
         Self::open_core(
             &core,
             core.parent().expect("Core has a data parent"),
-            devdesk_engineering_adapters::execution_adapters(&core)?,
+            adapters,
         )
     }
 
@@ -335,11 +336,11 @@ impl Workspace {
             template_permission_defaults(state, &permission_profiles::permission_contract)?;
             permission_profiles::refresh_active_bindings(state, &Scope::global())
         })?;
+        #[cfg(feature = "builtin-engineering")]
         devdesk_engineering_adapters::register();
         let workspace = Arc::new(Self {
             data_parent: data_parent.to_owned(),
             codex_auth: codex_auth::CodexAuthentication::new(root)?,
-            github: devdesk_engineering_adapters::github::GitHubPullRequests::new(root)?,
             global,
             domains: Default::default(),
             configuration,
@@ -412,7 +413,7 @@ impl Workspace {
             workspace.discover_domain_projects(packages.epoch())?;
         }
         if SqliteStore::global_discussion_path(Path::new(&workspace.global.root()))?
-            .join("engineering.sqlite3")
+            .join("project.sqlite3")
             .is_file()
         {
             recover_target(
@@ -681,7 +682,7 @@ impl Workspace {
         if mode != ProjectOpen::Create {
             require(
                 SqliteStore::project_path(&root, id)?
-                    .join("engineering.sqlite3")
+                    .join("project.sqlite3")
                     .is_file(),
                 "项目数据库缺失，不能自动重建",
             )?;
@@ -793,10 +794,13 @@ impl Workspace {
             self.global
                 .purge_work_experience(project, &plan["experiences"])?;
         }
-        devdesk_engineering_adapters::git::CliGit::new(Path::new(&self.global.root()))?
-            .purge_local_work(project, plan)
+        let host_root = PathBuf::from(self.global.root());
+        let ctx = self
+            .configuration
+            .extension_context_with_host_root(Some(project), &host_root);
+        devdesk_core::on_extension_entity_purge(&ctx, plan)
     }
-    #[cfg(test)]
+    #[cfg(all(test, feature = "builtin-engineering"))]
     pub(super) fn performance_discussion_fixture(&self) -> Result<Arc<Engine>> {
         self.initialize_global_discussion()
     }
@@ -1005,49 +1009,13 @@ impl Workspace {
         params: Value,
         domain_epoch: Option<u64>,
     ) -> Result<RpcOutcome> {
-        if method == "github.auth_status" {
+        if let Some(value) = self.configuration.dispatch_extension_rpc_with_host_root(
+            Path::new(&self.global.root()),
+            method,
+            params.clone(),
+        )? {
             return Ok(RpcOutcome {
-                value: json!(if params["verify"] == false {
-                    self.github.local_auth_status()?
-                } else {
-                    self.github.auth_status()?
-                }),
-                commit: None,
-            });
-        }
-        if method == "credentials.authorize" && params["reference"] == "github" {
-            credentials::CredentialVault::authorize_for_dataset(
-                Path::new(&self.global.root()),
-                "github",
-            )?;
-            return Ok(RpcOutcome {
-                value: json!(self.github.auth_status()?),
-                commit: None,
-            });
-        }
-        if method == "github.configure_auth" {
-            require(
-                params.as_object().is_some_and(|fields| {
-                    fields
-                        .keys()
-                        .all(|key| ["expected_revision", "token"].contains(&key.as_str()))
-                }),
-                "GitHub 认证请求包含未知字段",
-            )?;
-            let expected = params["expected_revision"]
-                .as_str()
-                .filter(|value| !value.is_empty())
-                .ok_or_else(|| {
-                    err(
-                        "precondition_required",
-                        "需要 GitHub 凭据版本，请先检查连接",
-                    )
-                })?;
-            let token = params["token"]
-                .as_str()
-                .ok_or_else(|| err("invalid_params", "需要 GitHub Token"))?;
-            return Ok(RpcOutcome {
-                value: json!(self.github.configure_auth(expected, token)?),
+                value,
                 commit: None,
             });
         }
@@ -1283,13 +1251,13 @@ impl Workspace {
                 ),
             });
         }
-        self.dispatch_legacy(method, params, domain_epoch)
+        self.dispatch_method(method, params, domain_epoch)
             .map(|value| RpcOutcome {
                 value,
                 commit: None,
             })
     }
-    fn dispatch_legacy(
+    fn dispatch_method(
         &self,
         method: &str,
         params: Value,
@@ -1526,9 +1494,6 @@ impl Workspace {
         if let Some(result) = self.governance_dispatch(method, &params, domain_epoch) {
             return result;
         }
-        if method == "project.open_github" {
-            return self.open_github_project(params);
-        }
         if method == "runtime.preparation_status" {
             let mut status = self.runtime_preparation_status();
             status["intents"] = json!(self.global.runtime_preparation_records()?);
@@ -1565,13 +1530,6 @@ impl Workspace {
         }
         if let Some(result) = self.permission_resource_api(method, &params) {
             return result;
-        }
-        if method == "github.diagnose" {
-            let repo = params["repository"]
-                .as_str()
-                .ok_or_else(|| err("invalid_params", "需要 repository"))?;
-            let branch = params["branch"].as_str().unwrap_or("main");
-            return Ok(json!(self.github.diagnose_connection(repo, branch)?));
         }
         if method == "runtime.discover_codex" {
             return Ok(json!(self.global.discover_codex()?));
@@ -1675,7 +1633,7 @@ impl Workspace {
                 self.global.configuration_snapshot()?
             };
             let recipes: Vec<_> = catalog.records("harness").filter(|r| !devdesk_core::configuration_retired(&catalog.state, r))
-                .filter_map(|r| harness_execution_recipe(&catalog.state,r).ok().map(|d|json!({"reference":r.id,"name":r.name,"provider":d.provider,"version":d.version,"recipe_digest":d.recipe_digest(),"os":"linux","arch":std::env::consts::ARCH}))).collect();
+                .filter_map(|r| devdesk_adapters::harness_execution_recipe(&catalog.state,r).ok().map(|d|json!({"reference":r.id,"name":r.name,"provider":d.provider,"version":d.version,"recipe_digest":d.recipe_digest(),"os":"linux","arch":std::env::consts::ARCH}))).collect();
             return Ok(
                 json!({"default_harness":self.global.default_harness()?,"host_os":std::env::consts::OS,"host_arch":std::env::consts::ARCH,
                 "installations":installations,"model_providers":providers,"recipes":recipes,"drivers":devdesk_core::driver_capabilities()}),
@@ -1705,6 +1663,11 @@ impl Workspace {
                 serde_json::from_value(params).map_err(|e| err("invalid_params", e.to_string()))?;
             return self.configuration.execute(method, c);
         }
+        if devdesk_core::rpc_contracts::contract(method).is_none()
+            && !devdesk_core::extension_owns_rpc(method)
+        {
+            return Err(err("method_not_found", format!("未知方法 {method}")));
+        }
         let expected = params["project_id"]
             .as_str()
             .or_else(|| params["payload"]["project_id"].as_str());
@@ -1733,7 +1696,7 @@ impl Workspace {
         {
             require(
                 e.store.project_metadata()?.execution_mode == "live",
-                "历史项目只读，请创建新的 GitHub 项目",
+                "历史项目只读，请创建新项目",
             )?;
         }
         if e.store.project_id().is_some()
@@ -1820,7 +1783,7 @@ impl Workspace {
                     Value::Null
                 };
                 result["project_database"] = if e.store.project_id().is_some() {
-                    json!(PathBuf::from(e.store.root()).join("engineering.sqlite3"))
+                    json!(PathBuf::from(e.store.root()).join("project.sqlite3"))
                 } else {
                     Value::Null
                 };
@@ -2043,17 +2006,8 @@ impl Workspace {
                         let catalog = workspace.sync_configuration(&engine);
                         let history = engine.store.maintain_terminal_history();
                         catalog.and(history)?;
-                        engine.tick_extensions()?;
-                        if let Some(project) = engine.store.project_id()
-                            && Path::new(&engine.store.root())
-                                .join("execution/worktrees")
-                                .is_dir()
-                        {
-                            devdesk_engineering_adapters::git::CliGit::new(Path::new(
-                                &workspace.global.root(),
-                            ))?
-                            .retire_feature_worktrees(&project)?;
-                        }
+                        engine
+                            .tick_extensions_with_host_root(Path::new(&workspace.global.root()))?;
                         Ok(())
                     }
                 },
@@ -2298,7 +2252,7 @@ impl Workspace {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "builtin-engineering"))]
 impl Workspace {
     pub(crate) fn install_software_domain(&self) {
         let packages = self.domain_packages().unwrap();
@@ -2312,9 +2266,70 @@ impl Workspace {
 }
 
 #[cfg(test)]
+mod pure_l0_host_tests {
+    use super::*;
+
+    #[test]
+    fn pure_l0_host_runs_non_engineering_domain_and_gates_engineering_packages() {
+        let root = tempfile::tempdir().unwrap();
+        let workspace = Workspace::open_with_adapters(
+            root.path(),
+            devdesk_adapters::noop_execution_adapters(root.path()).unwrap(),
+        )
+        .unwrap();
+        let packages = workspace.domain_packages().unwrap();
+        packages
+            .activate_for_test(include_bytes!(
+                "../../../tests/fixtures/domain-packages/ecommerce-outbound-current.zip"
+            ))
+            .unwrap();
+        let caps = devdesk_core::domain_protocol::Capabilities::current();
+        #[cfg(not(feature = "builtin-engineering"))]
+        {
+            assert!(
+                caps.extensions.is_empty(),
+                "pure L0 host must register zero engineering extensions"
+            );
+            assert!(
+                caps.rpc.iter().all(|m| {
+                    !m.starts_with("git.")
+                        && !m.starts_with("github.")
+                        && !m.starts_with("repository.")
+                        && !m.starts_with("tests.")
+                        && !m.starts_with("workspace.")
+                        && !m.starts_with("query.core.git.")
+                        && m != "query.project_test_configuration"
+                        && m != "query.repository"
+                        && m != "workflow.delivery.republish"
+                }),
+                "pure L0 host capabilities must not expose engineering RPCs"
+            );
+            let err = packages
+                .activate_for_test(include_bytes!(
+                    "../../../tests/fixtures/domain-packages/software-development-current.zip"
+                ))
+                .unwrap_err();
+            assert_eq!(err.code, "handler_unsupported");
+        }
+        #[cfg(feature = "builtin-engineering")]
+        {
+            assert!(
+                caps.extensions
+                    .iter()
+                    .any(|ext| ext.reference() == "engineering.git/1")
+            );
+            assert!(caps.rpc.iter().any(|m| m == "repository.connect"));
+            assert!(caps.rpc.iter().any(|m| m == "github.auth_status"));
+        }
+    }
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(feature = "builtin-engineering")]
     use std::sync::atomic::AtomicUsize;
+    #[cfg(feature = "builtin-engineering")]
     #[test]
     fn role_experience_uses_historical_agent_revisions_and_keeps_project_scope() {
         let root = tempfile::tempdir().unwrap();
@@ -2389,6 +2404,7 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "builtin-engineering")]
     #[test]
     fn experience_uses_one_entry_per_turn_and_hides_late_captures_after_deletion() {
         let root = tempfile::tempdir().unwrap();
@@ -2501,6 +2517,7 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "builtin-engineering")]
     #[test]
     fn experience_can_be_deleted_from_global_discussion_before_opening_a_session() {
         let root = tempfile::tempdir().unwrap();
@@ -2607,6 +2624,7 @@ mod tests {
             assert!(report["spans"][stage].is_null(), "{report}");
         }
     }
+    #[cfg(feature = "builtin-engineering")]
     #[test]
     fn a_project_with_broken_scheduling_reads_does_not_starve_other_projects() {
         let root = tempfile::tempdir().unwrap();
@@ -2631,7 +2649,7 @@ mod tests {
         // sorts first, so an early-returning hints read would starve the other project.
         let path = devdesk_adapters::SqliteStore::project_path(root.path(), &projects[0])
             .unwrap()
-            .join("engineering.sqlite3");
+            .join("project.sqlite3");
         let broken = rusqlite::Connection::open(path).unwrap();
         broken.execute_batch("DROP TABLE turns;").unwrap();
         // Until the broken project's count is known, all its writer slots
@@ -2658,6 +2676,7 @@ mod tests {
         assert!(diagnostics.to_string().contains("read_scheduling_hints"));
         assert!(diagnostics.to_string().contains("turns"));
     }
+    #[cfg(feature = "builtin-engineering")]
     #[test]
     fn scheduler_polls_each_writer_once_and_shares_available_quota() {
         struct CountingHarness(AtomicUsize);
@@ -2975,6 +2994,7 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "builtin-engineering")]
     #[test]
     fn switching_projects_isolates_state_artifacts_and_idempotency() {
         let dir = tempfile::tempdir().unwrap();
@@ -3057,6 +3077,7 @@ mod tests {
         );
         assert_eq!(engine_a.store.snapshot().unwrap().documents.len(), 3);
     }
+    #[cfg(feature = "builtin-engineering")]
     #[test]
     fn global_settings_definitions_and_project_routing_survive_restart() {
         let dir = tempfile::tempdir().unwrap();
@@ -3137,7 +3158,7 @@ mod tests {
                 .any(|d| d.id == new["id"].as_str().unwrap())
         );
         assert!(!dir.path().join("runtime.json").exists());
-        assert!(!dir.path().join("engineering.sqlite3").exists());
+        assert!(!dir.path().join("project.sqlite3").exists());
     }
     #[test]
     fn invalid_project_reads_preserve_other_projects_and_creation_resumes_reserved_identity() {
@@ -3174,13 +3195,13 @@ mod tests {
         );
         assert_eq!(read_project(&w, &a)["active_project_id"], a);
         let projects = dir.path().join("core/projects");
-        let missing = projects.join(&reserved).join("engineering.sqlite3");
+        let missing = projects.join(&reserved).join("project.sqlite3");
         std::fs::rename(&missing, missing.with_file_name("missing.sqlite3")).unwrap();
         assert_eq!(read_project(&w, &a)["active_project_id"], a);
         drop(w);
         assert!(Workspace::open(dir.path()).is_err());
         assert!(!missing.exists());
-        assert!(projects.join(&a).join("engineering.sqlite3").is_file());
+        assert!(projects.join(&a).join("project.sqlite3").is_file());
     }
 }
 
@@ -3188,6 +3209,7 @@ mod tests {
 mod adapter_injection_tests {
     use super::tests::{create, read_project};
     use super::*;
+    #[cfg(feature = "builtin-engineering")]
     #[test]
     fn shutdown_during_tick_preserves_queued_work_and_cleans_up_the_started_writer() {
         use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -3283,6 +3305,7 @@ mod adapter_injection_tests {
                     == started.executions[0].protocol_artifact.as_ref())
         );
     }
+    #[cfg(feature = "builtin-engineering")]
     #[test]
     fn bounded_scheduler_rounds_rotate_across_more_than_one_project_budget() {
         let dir = tempfile::tempdir().unwrap();
@@ -3346,6 +3369,7 @@ mod adapter_injection_tests {
         assert!(w.scheduler_next.load(Ordering::Relaxed) > 0);
         // IdleHarness is a test-only protocol port; no native worker was started.
     }
+    #[cfg(feature = "builtin-engineering")]
     #[test]
     fn injected_providers_are_shared_after_opening_another_project() {
         let dir = tempfile::tempdir().unwrap();
@@ -3379,6 +3403,7 @@ mod adapter_injection_tests {
             assert!(Arc::ptr_eq(&e.harness, &harness));
         }
     }
+    #[cfg(feature = "builtin-engineering")]
     #[test]
     fn switching_keeps_inactive_native_conversation_and_shared_quota() {
         let dir = tempfile::tempdir().unwrap();
@@ -3464,6 +3489,7 @@ mod adapter_injection_tests {
             Scope::project(one)
         );
     }
+    #[cfg(feature = "builtin-engineering")]
     #[test]
     fn composition_preserves_separate_harness_and_sandbox_permissions() {
         let dir = tempfile::tempdir().unwrap();
@@ -3506,6 +3532,7 @@ mod adapter_injection_tests {
         state.resolve_agent(agent["id"].as_str().unwrap()).unwrap();
         assert!(permission_selection(&state).ok().is_some());
     }
+    #[cfg(feature = "builtin-engineering")]
     #[test]
     fn role_revisions_do_not_change_agents_pinned_to_the_previous_source() {
         let dir = tempfile::tempdir().unwrap();
@@ -3582,6 +3609,7 @@ mod adapter_injection_tests {
 #[cfg(test)]
 mod global_discussion_tests {
     use super::*;
+    #[cfg(feature = "builtin-engineering")]
     #[test]
     fn discussion_open_resolves_an_instance_from_the_agent_definition() {
         let root = tempfile::tempdir().unwrap();
@@ -3671,12 +3699,12 @@ mod global_discussion_tests {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "builtin-engineering"))]
 pub(super) trait FrozenConfiguredPlanForTests {
     fn frozen_test_plan(&self, feature: &str) -> Option<devdesk_core::ConfiguredWorkflowPlan>;
 }
-#[cfg(test)]
-impl FrozenConfiguredPlanForTests for EngineeringState {
+#[cfg(all(test, feature = "builtin-engineering"))]
+impl FrozenConfiguredPlanForTests for ProjectState {
     fn frozen_test_plan(&self, feature: &str) -> Option<devdesk_core::ConfiguredWorkflowPlan> {
         self.governance
             .iter()
@@ -3725,7 +3753,6 @@ impl Workspace {
             work_experience_publication: Mutex::new(()),
             domain_sources_adopted: Mutex::new(None),
             codex_auth: devdesk_adapters::codex_auth::CodexAuthentication::new(root)?,
-            github: devdesk_engineering_adapters::github::GitHubPullRequests::new(root)?,
             adapters,
             opened: Mutex::new(opened),
             loading: Default::default(),

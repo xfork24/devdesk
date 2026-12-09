@@ -21,7 +21,7 @@ try:
   assert all(rejected)
   identity=installation['artifact']['image_id'];actual=json.loads(subprocess.check_output(['docker','image','inspect',identity],text=True))[0];assert actual['Id']==identity;layers.append(set(actual['RootFS']['Layers']))
   references=[]
-  for db in a.root.resolve().glob('projects/*/engineering.sqlite3'):
+  for db in a.root.resolve().glob('projects/*/project.sqlite3'):
    conn=sqlite3.connect('file:'+str(db)+'?mode=ro',uri=True)
    for sid,agent,binding in conn.execute('select id,agent,runtime_binding from sessions where runtime_binding is not null'):
     if json.loads(binding)['installation']['id']==installation['id']:references.append({'project':db.parent.name,'session':sid,'agent':agent})

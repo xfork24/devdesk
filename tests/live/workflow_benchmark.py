@@ -66,7 +66,7 @@ environment['data_volume']={'total_bytes':space.total,'free_bytes':space.free}
 runtime_cache=directory.parent.parent/'shared-cache/runtime'
 if runtime_cache.is_dir():
     environment['shared_runtime_cache_bytes']=int(subprocess.check_output(['du','-sk',str(runtime_cache)],text=True).split()[0])*1024
-db = sqlite3.connect((directory / 'engineering.sqlite3').as_uri() + '?mode=ro', uri=True)
+db = sqlite3.connect((directory / 'project.sqlite3').as_uri() + '?mode=ro', uri=True)
 records = [(i,t,d,json.loads(s),ts) for i,t,d,s,ts in db.execute(
     'SELECT id,type,definition_id,data,created_at FROM governance_records')]
 members = set(tree)

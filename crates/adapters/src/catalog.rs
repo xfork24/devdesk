@@ -32,7 +32,7 @@ impl GlobalStore {
         factory_bundle::initialize()?;
         let (root, lock) = lock_dataset(path)?;
         require(
-            !root.join("engineering.sqlite3").exists(),
+            !root.join("project.sqlite3").exists(),
             "旧单库数据集已不再支持，请使用当前分库布局",
         )?;
         let connection = connection_pool::ManagedConnection::open(&root.join("global.sqlite3"))?;
@@ -154,28 +154,28 @@ impl GlobalStore {
     pub fn projects(&self, offset: usize, limit: usize) -> Result<(Vec<Project>, usize)> {
         self.project_rows(offset, limit, false, None, true)
     }
-    pub fn github_projects(&self, offset: usize, limit: usize) -> Result<(Vec<Project>, usize)> {
+    pub fn connected_projects(&self, offset: usize, limit: usize) -> Result<(Vec<Project>, usize)> {
         self.projects_visible(offset, limit, true, None)
     }
     pub fn projects_visible(
         &self,
         offset: usize,
         limit: usize,
-        github_only: bool,
+        connected_only: bool,
         visibility: Option<&domain_packages::ProjectVisibility>,
     ) -> Result<(Vec<Project>, usize)> {
-        self.project_rows(offset, limit, github_only, visibility, false)
+        self.project_rows(offset, limit, connected_only, visibility, false)
     }
     fn project_rows(
         &self,
         offset: usize,
         limit: usize,
-        github_only: bool,
+        connected_only: bool,
         visibility: Option<&domain_packages::ProjectVisibility>,
         include_removed: bool,
     ) -> Result<(Vec<Project>, usize)> {
         let conn = self.connection.read().map_err(storage)?;
-        let filter = if github_only {
+        let filter = if connected_only {
             "project IS NOT NULL AND json_extract(project,'$.execution_mode')='live' AND coalesce(json_extract(project,'$.workspace_definition.repository'),'') <> ''"
         } else {
             "project IS NOT NULL"
@@ -249,7 +249,7 @@ impl GlobalStore {
         }
         match SqliteStore::project_path(&self.root, project) {
             Ok(path) => path
-                .join("engineering.sqlite3")
+                .join("project.sqlite3")
                 .try_exists()
                 .map(|exists| !exists)
                 .map_err(storage),
@@ -259,7 +259,7 @@ impl GlobalStore {
     }
 
     /// Reopening can find a retained registration even when it is hidden.
-    pub fn domain_github_project(
+    pub fn domain_connected_project(
         &self,
         repository: &str,
         mainline: &str,
@@ -335,8 +335,8 @@ impl GlobalStore {
         Ok(Some(project))
     }
 
-    /// Find an unpublished project by the repository identity recorded in its database.
-    pub fn copied_github_project(
+    /// Find an unpublished project by the connection identity recorded in its database.
+    pub fn copied_connected_project(
         &self,
         data_root: &Path,
         repository: &str,
@@ -360,7 +360,7 @@ impl GlobalStore {
                 return Err(err(
                     "project_ambiguous",
                     format!(
-                        "同一仓库和主分支有多个未登记项目（{}、{id}），请只保留要接回的项目目录",
+                        "同一连接目标有多个未登记项目（{}、{id}），请只保留要接回的项目目录",
                         previous.id
                     ),
                 ));
@@ -454,9 +454,9 @@ impl GlobalStore {
         Ok(())
     }
 
-    fn configuration(conn: &Connection) -> Result<EngineeringState> {
+    fn configuration(conn: &Connection) -> Result<ProjectState> {
         let _span = performance::Span::new("global.full_snapshot");
-        let mut state = EngineeringState {
+        let mut state = ProjectState {
             governance: source_store::load_records(conn)?,
             events: load_table(conn, "events")?,
             ..Default::default()
@@ -469,8 +469,8 @@ impl GlobalStore {
     #[cfg(any(test, feature = "test-fixtures"))]
     fn save_configuration(
         conn: &Connection,
-        s: &EngineeringState,
-        before: &EngineeringState,
+        s: &ProjectState,
+        before: &ProjectState,
     ) -> Result<()> {
         source_store::save_records(conn, s, before)?;
         append_events(conn, &s.events, &before.events)
@@ -522,7 +522,7 @@ fn preflight_engineering_databases(root: &Path, global: &Connection) -> Result<(
     for row in projects {
         let (id, published) = row.map_err(storage)?;
         let path = match SqliteStore::project_path(root, &id) {
-            Ok(path) => path.join("engineering.sqlite3"),
+            Ok(path) => path.join("project.sqlite3"),
             Err(error) if error.code == domain_packages::DOMAIN_STORAGE_UNAVAILABLE => continue,
             Err(error) => return Err(error),
         };
@@ -540,7 +540,7 @@ fn preflight_engineering_databases(root: &Path, global: &Connection) -> Result<(
             status?;
         }
     }
-    let path = SqliteStore::global_discussion_path(root)?.join("engineering.sqlite3");
+    let path = SqliteStore::global_discussion_path(root)?.join("project.sqlite3");
     if path.exists() {
         reject_symlink(&path)?;
         let status = check_engineering_baseline(&path);
@@ -553,7 +553,7 @@ fn preflight_engineering_databases(root: &Path, global: &Connection) -> Result<(
 fn read_project_copy(data_root: &Path, id: &str) -> Result<Option<(Project, PathBuf)>> {
     require(uuid::Uuid::parse_str(id).is_ok(), "无效项目 ID")?;
     let path = SqliteStore::project_path_in(data_root, id)?;
-    let db = path.join("engineering.sqlite3");
+    let db = path.join("project.sqlite3");
     if !db.is_file() {
         return Ok(None);
     }
@@ -566,7 +566,7 @@ fn read_project_copy(data_root: &Path, id: &str) -> Result<Option<(Project, Path
 }
 
 fn validate_project_copy(project: &Project, path: &Path) -> Result<()> {
-    check_engineering_baseline(&path.join("engineering.sqlite3"))?;
+    check_engineering_baseline(&path.join("project.sqlite3"))?;
     if let Some(workspace) = &project.workspace_definition
         && !(workspace.repository.is_empty()
             && workspace.path.is_empty()
@@ -657,7 +657,7 @@ impl ResourceCommitStore for GlobalStore {
     fn root(&self) -> String {
         self.root.to_string_lossy().into_owned()
     }
-    fn snapshot(&self) -> Result<EngineeringState> {
+    fn snapshot(&self) -> Result<ProjectState> {
         let waiting = performance::Span::new("global.connection_wait");
         let conn = self.connection.read()?;
         drop(waiting);
@@ -670,7 +670,7 @@ impl ResourceCommitStore for GlobalStore {
     fn seed_fixture_state(
         &self,
         key: Option<(&str, &str)>,
-        action: &mut dyn FnMut(&mut EngineeringState) -> Result<Value>,
+        action: &mut dyn FnMut(&mut ProjectState) -> Result<Value>,
     ) -> Result<Value> {
         let _span = performance::Span::new("global.transaction");
         let conn = self.connection.lock().map_err(storage)?;

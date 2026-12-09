@@ -463,7 +463,7 @@ fn tasks_in_one_feature_execute_distinct_standards_and_keep_history_after_switch
     assert_eq!(row(&e, &old_plan).data, old_basis.data);
     assert_eq!(row(&e, &old_output.id).data, old_output.data);
     assert_eq!(row(&e, &ca).data["plan"]["standard_ref"], sb);
-    let db = rusqlite::Connection::open(dir.path().join("engineering.sqlite3")).unwrap();
+    let db = rusqlite::Connection::open(dir.path().join("project.sqlite3")).unwrap();
     let copied:i64=db.query_row("SELECT count(*) FROM source_definitions WHERE type='standard' AND (json_extract(data,'$.body') IS NOT NULL OR json_extract(data,'$.baseline_rules') IS NOT NULL OR json_extract(data,'$.feature_id') IS NOT NULL)",[],|r|r.get(0)).unwrap();
     assert_eq!(copied, 0);
 }
@@ -790,7 +790,7 @@ fn destructive_configuration_reset_rolls_back_and_restores_immutability_guards()
         e.store.configuration_snapshot().unwrap().fingerprint,
         before.fingerprint
     );
-    let conn = rusqlite::Connection::open(dir.path().join("engineering.sqlite3")).unwrap();
+    let conn = rusqlite::Connection::open(dir.path().join("project.sqlite3")).unwrap();
     assert!(
         conn.execute(
             "DELETE FROM source_definitions WHERE reference=?1",

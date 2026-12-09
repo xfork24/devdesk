@@ -91,7 +91,7 @@ def main():
             client.open(origin).close()
             with sqlite3.connect(dataset / 'global.sqlite3') as db:
                 project = db.execute('SELECT id FROM project_catalog WHERE project IS NOT NULL ORDER BY id LIMIT 1').fetchone()[0]
-            with sqlite3.connect(dataset / 'projects' / project / 'engineering.sqlite3') as db:
+            with sqlite3.connect(dataset / 'projects' / project / 'project.sqlite3') as db:
                 root, owner, execution = db.execute("SELECT id,json_extract(data,'$.owner_id'),json_extract(data,'$.steps[0].id') FROM governance_records WHERE type='workflow_instance' ORDER BY rowid LIMIT 1").fetchone()
             cases = [('query.workflow_control', {'id': root}),
                      ('query.workflow_instance', {'id': root, 'view': 'status'}),

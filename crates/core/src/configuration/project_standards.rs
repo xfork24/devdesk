@@ -21,7 +21,7 @@ pub(crate) struct ProjectStandard {
 }
 
 fn derived_source(
-    state: &mut EngineeringState,
+    state: &mut ProjectState,
     scope: &Scope,
     original: &ConfigurationRecord,
     refs: References,
@@ -74,7 +74,7 @@ fn derived_source(
 }
 
 fn rewrite_source(
-    state: &mut EngineeringState,
+    state: &mut ProjectState,
     scope: &Scope,
     original: &str,
     overrides: &BTreeMap<Id, Id>,
@@ -140,7 +140,7 @@ pub(crate) struct StandardReplacement {
 
 /// Apply substitutions once across the entire immutable normative graph.
 pub(crate) fn replace_standard_sources(
-    state: &mut EngineeringState,
+    state: &mut ProjectState,
     base: &str,
     scope: &Scope,
     raw_overrides: &Value,
@@ -220,7 +220,7 @@ pub(crate) fn replace_standard_sources(
 }
 
 pub(crate) fn materialize_project_standard(
-    state: &EngineeringState,
+    state: &ProjectState,
     project: &str,
     base: &str,
     raw_overrides: &Value,
@@ -275,7 +275,7 @@ pub(crate) fn materialize_project_standard(
 }
 
 pub(crate) fn project_standard_permissions(
-    state: &mut EngineeringState,
+    state: &mut ProjectState,
     project: &str,
     profile: &str,
     _rewrites: &BTreeMap<Id, Id>,
@@ -292,7 +292,7 @@ pub(crate) fn project_standard_permissions(
 impl Engine {
     pub(crate) fn project_standard_preview(
         &self,
-        mut state: EngineeringState,
+        mut state: ProjectState,
         p: &Value,
     ) -> Result<Value> {
         let project = text(p, "project_id")?;

@@ -14,7 +14,7 @@ fn version(row: &ResourceSnapshot) -> ResourceVersion {
     }
 }
 fn read_proposal(
-    store: &dyn EngineeringStore,
+    store: &dyn ProjectStore,
     id: &str,
 ) -> Result<(ResourceSnapshot, Proposal, ResourceSnapshot)> {
     let keys = [

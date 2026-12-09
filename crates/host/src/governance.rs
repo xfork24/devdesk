@@ -380,7 +380,7 @@ impl Workspace {
                     );
                 }
                 if method == "query.work_standard_diff" {
-                    let find = |key: &str, project_key: &str| -> Result<&EngineeringState> {
+                    let find = |key: &str, project_key: &str| -> Result<&ProjectState> {
                         let owner = params[key]
                             .as_str()
                             .ok_or_else(|| err("invalid_params", format!("缺少 {key}")))?;
@@ -749,6 +749,7 @@ mod tests {
         assert!(catalog.is_retired(catalog.record(&model).unwrap()));
     }
 
+    #[cfg(feature = "builtin-engineering")]
     #[test]
     fn model_retirement_checks_other_projects_transitive_bindings() {
         let root = tempfile::tempdir().unwrap();
@@ -783,7 +784,7 @@ mod tests {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "builtin-engineering"))]
 mod role_discussion_instance_loading {
     use super::*;
     use crate::workspace::tests::{create, read_project};
@@ -792,6 +793,7 @@ mod role_discussion_instance_loading {
     /// agent must keep both the instance and its superseded revision visible
     /// to the local catalog query, otherwise selecting the Role shows no
     /// created Agent.
+    #[cfg(feature = "builtin-engineering")]
     #[test]
     fn revising_an_agent_keeps_instances_and_pinned_revisions_queryable() {
         let root = tempfile::tempdir().unwrap();
@@ -859,10 +861,11 @@ mod role_discussion_instance_loading {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "builtin-engineering"))]
 mod standard_comparison_tests {
     use super::*;
     use crate::workspace::tests::{create, read_project};
+    #[cfg(feature = "builtin-engineering")]
     #[test]
     fn cross_project_standard_comparison_ignores_default_entry_metadata() {
         let root = tempfile::tempdir().unwrap();

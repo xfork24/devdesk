@@ -26,8 +26,8 @@ use devdesk_adapters::{
     integrations::NativeTools,
 };
 use devdesk_core::{
-    Command, DomainOutputBinding, DomainRelation, DomainWorkflowBinding, Engine, EngineeringStore,
-    EntitySelection, InvocationContext, handler_entities, id, ports,
+    Command, DomainOutputBinding, DomainRelation, DomainWorkflowBinding, Engine, EntitySelection,
+    InvocationContext, ProjectStore, handler_entities, id, ports,
 };
 use devdesk_domain::*;
 use serde_json::{Value, json};
@@ -80,13 +80,13 @@ fn mutate_archive_manifest(archive: &[u8], mut mutate: impl FnMut(&mut Value)) -
 /// worker bootstrap (`sdk/domain/worker/bootstrap.mjs`) and supplies real `domain.entities`
 /// kernel inputs directly from the project store — zero Docker required.
 struct NodeWorkerReader {
-    store: Arc<dyn EngineeringStore>,
+    store: Arc<dyn ProjectStore>,
     handler_inputs: BTreeMap<String, EntitySelection>,
     calls: Mutex<Vec<(String, Value)>>,
 }
 
 impl NodeWorkerReader {
-    fn new(store: Arc<dyn EngineeringStore>) -> Self {
+    fn new(store: Arc<dyn ProjectStore>) -> Self {
         let manifest: Value = serde_json::from_str(include_str!(
             "../../../plugins/ecommerce-outbound/domain.json"
         ))
@@ -313,7 +313,7 @@ impl ports::Harness for OutboundProtocolHarness {
                                     "address": { "district": "西湖区" }
                                 }
                             }),
-                            worktree: String::new(),
+                            workspace_dir: String::new(),
                         },
                     ];
                     self.pending
@@ -1214,7 +1214,7 @@ fn ecommerce_outbound_three_workflows_end_to_end_with_gates_rework_and_condition
     use std::sync::atomic::{AtomicUsize, Ordering};
 
     struct ConcurrentPublication {
-        inner: Arc<dyn EngineeringStore>,
+        inner: Arc<dyn ProjectStore>,
         writer: Engine,
         publication: Command,
         attempts: AtomicUsize,
@@ -1224,7 +1224,7 @@ fn ecommerce_outbound_three_workflows_end_to_end_with_gates_rework_and_condition
         fn root(&self) -> String {
             self.inner.root()
         }
-        fn snapshot(&self) -> Result<EngineeringState> {
+        fn snapshot(&self) -> Result<ProjectState> {
             self.inner.snapshot()
         }
         delegated_resource_commit_store!();

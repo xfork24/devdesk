@@ -1,15 +1,9 @@
 //! Recovery of frozen delivery actions under a new reconciliation authorization.
 use crate::{
-    concurrency::*,
-    conversation_admission::NativeConversationInput,
-    governance::record,
-    material_commands::stable_object_id,
     platform_delivery::{DeliveryAction, delivery_source_operation},
-    platform_facts::{PlatformAction, PlatformPlan, one, restored},
+    platform_plan::EngineeringPlatformAction,
     platform_publish::PublishAction,
-    workflow_commits::{WorkflowCommit, WorkflowHeaderFacts},
-    workflow_resources::{WorkflowResources, live_workflow_chain, version},
-    *,
+    runtime_support::*,
 };
 use std::collections::BTreeSet;
 
@@ -132,7 +126,7 @@ pub(crate) fn source_publication_recovery(resolution: &Value) -> bool {
     )
 }
 
-impl Engine {
+impl Eng<'_> {
     fn collect_conflict_materials(
         &self,
         commit: &mut WorkflowCommit<'_>,
@@ -215,7 +209,7 @@ impl Engine {
             );
         for (scope, step, id) in outputs {
             let selected = one(self.store.as_ref(), "governance", id)?;
-            let material = restored(self, &selected)?;
+            let material = restored(self.0, &selected)?;
             require(
                 material.r#type == "workflow_output"
                     && material.immutable
@@ -323,7 +317,7 @@ impl Engine {
             return Ok(None);
         };
         let selected = one(self.store.as_ref(), "governance", id)?;
-        let call = restored(self, &selected)?;
+        let call = restored(self.0, &selected)?;
         let request: PlatformToolRequest = serde_json::from_value(call.data["request"].clone())
             .map_err(|e| err("storage", e.to_string()))?;
         let selected_effect = one(
@@ -331,10 +325,12 @@ impl Engine {
             "governance",
             &text(&call.data, "effect_id")?,
         )?;
-        let effect = restored(self, &selected_effect)?;
+        let effect = restored(self.0, &selected_effect)?;
         let plan: PlatformPlan = serde_json::from_value(effect.data["plan"].clone())
             .map_err(|e| err("storage", e.to_string()))?;
-        let PlatformAction::Delivery(action) = &plan.action else {
+        let Some(EngineeringPlatformAction::Delivery(action)) =
+            EngineeringPlatformAction::from_platform_action(&plan.action)?
+        else {
             return Ok(None);
         };
         let DeliveryAction::OpenSource {
@@ -443,7 +439,7 @@ impl Engine {
         if selected.value.is_none() {
             return Ok(Value::Null);
         }
-        let request = restored(self, selected)?;
+        let request = restored(self.0, selected)?;
         let session = text(&request.data, "session_id")?;
         let turn = text(&request.data, "turn_id")?;
         require(
@@ -502,9 +498,7 @@ impl Engine {
                     });
                 let assessment = reply
                     .and_then(|event| {
-                        let parsed =
-                            crate::agent_output::agent_output_envelope(event["content"].as_str()?)
-                                .ok()?;
+                        let parsed = agent_output_envelope(event["content"].as_str()?).ok()?;
                         serde_json::from_value::<ArchitectAssessment>(parsed.value).ok()
                     })
                     .filter(|a| !a.rationale.trim().is_empty() && a.rationale.len() <= 4096)
@@ -583,7 +577,7 @@ impl Engine {
             !commit.execution_active(failed)?,
             "原 PR 操作仍在执行或待核对",
         )?;
-        let feature = WorkflowHeaderFacts::read(self, &failed.instance.root_instance_id)?;
+        let feature = WorkflowHeaderFacts::read(self.0, &failed.instance.root_instance_id)?;
         commit.require_no_change(&feature.record.id)?;
         let entries = feature
             .instance
@@ -650,7 +644,7 @@ impl Engine {
             "governance",
             &format!("agent-session:{}", architect.id),
         )?;
-        let origin = restored(self, &old_link)?;
+        let origin = restored(self.0, &old_link)?;
         require(
             origin.r#type == "agent_session"
                 && origin.immutable
@@ -661,18 +655,18 @@ impl Engine {
         commit.witness([version(&old_link)])?;
         let source = text(&conflict.details, "source_revision")?;
         let target = text(&conflict.details, "target_revision")?;
-        let common_ancestor = self.git.merge_base(&conflict.context, &source, &target)?;
+        let common_ancestor = self.git().merge_base(&conflict.context, &source, &target)?;
         let mut attachments = vec![
             (
                 "Diff from common ancestor to source".to_owned(),
                 None,
-                self.git
+                self.git()
                     .diff(&conflict.context, &common_ancestor, &source)?,
             ),
             (
                 "Diff from common ancestor to target".to_owned(),
                 None,
-                self.git
+                self.git()
                     .diff(&conflict.context, &common_ancestor, &target)?,
             ),
         ];
@@ -826,7 +820,7 @@ impl Engine {
             session, original:session_row, read_set:reads, changes:plan.changes, provenance,
             input, client:format!("delivery-assessment:{}", failed.execution.id), references:json!([]),
             task_source:None, code_view:None, workspace:None, origin:Origin::External,
-            capture:Some((architect, crate::ConversationCaptureFacts {read_set:ReadSet::default(),
+            capture:Some((architect, ConversationCaptureFacts {read_set:ReadSet::default(),
                 content:json!({"kind":"delivery_conflict_assessment","call_id":conflict.call_id}), documents:document_ids,
                 execution_ids:vec![],link:None,workflow:None,project_title:String::new(),work_time:None})), extra_files,
         })
@@ -852,8 +846,8 @@ impl Engine {
             .map_err(|e| err("storage", e.to_string()))?;
         if verdict["verdict"]["impact"] == "design" {
             let selected = self.conflict_assessment_source(failed)?;
-            let request = restored(self, &selected)?;
-            let feature = WorkflowHeaderFacts::read(self, &failed.instance.root_instance_id)?;
+            let request = restored(self.0, &selected)?;
+            let feature = WorkflowHeaderFacts::read(self.0, &failed.instance.root_instance_id)?;
             let design = feature.step(self, &text(&request.data, "architect_execution_id")?)?;
             let document = &feature.instance.plan.document;
             let impacted = self.delivery_recovery_scope(&feature, &design, plan.as_ref())?;
@@ -916,7 +910,7 @@ impl Engine {
             .as_ref()
             .is_some_and(|p| p.strategy == RecoveryStrategy::Rebase)
         {
-            let request = restored(self, &self.conflict_assessment_source(failed)?)?;
+            let request = restored(self.0, &self.conflict_assessment_source(failed)?)?;
             assessment["private_rebase"] = json!({
                 "source_revision":conflict.details["source_revision"],
                 "target_revision":conflict.details["target_revision"],
@@ -1061,20 +1055,19 @@ impl Engine {
             return Ok(None);
         };
         let selected = one(self.store.as_ref(), "governance", call_id)?;
-        let call = restored(self, &selected)?;
+        let call = restored(self.0, &selected)?;
         if call.r#type != "platform_call"
             || !call.data["request"]["definition"]["qualified_name"]
                 .as_str()
-                .and_then(crate::handler_registry::handler_semantics)
-                .is_some_and(|s| s.reconciliation == crate::ReconciliationKind::SourcePublication)
+                .and_then(handler_semantics)
+                .is_some_and(|s| s.reconciliation == ReconciliationKind::SourcePublication)
             || call.data["status"] != "needs_reconciliation"
             || call.data["remote_effect"] != "unknown"
         {
             return Ok(None);
         }
-        let request: crate::platform_tools::PlatformToolRequest =
-            serde_json::from_value(call.data["request"].clone())
-                .map_err(|e| err("storage", e.to_string()))?;
+        let request: PlatformToolRequest = serde_json::from_value(call.data["request"].clone())
+            .map_err(|e| err("storage", e.to_string()))?;
         require(
             call.scope == root.record.scope
                 && request.instance_id == root.record.id
@@ -1090,7 +1083,7 @@ impl Engine {
             "governance",
             &text(&call.data, "effect_id")?,
         )?;
-        let effect = restored(self, &effect_row)?;
+        let effect = restored(self.0, &effect_row)?;
         require(
             effect.r#type == "platform_effect_intent"
                 && effect.immutable
@@ -1101,7 +1094,9 @@ impl Engine {
         )?;
         let plan: PlatformPlan = serde_json::from_value(effect.data["plan"].clone())
             .map_err(|e| err("storage", e.to_string()))?;
-        let PlatformAction::Delivery(action) = &plan.action else {
+        let Some(EngineeringPlatformAction::Delivery(action)) =
+            EngineeringPlatformAction::from_platform_action(&plan.action)?
+        else {
             return Ok(None);
         };
         let DeliveryAction::Source {
@@ -1130,7 +1125,7 @@ impl Engine {
         if stage_row.value.is_none() {
             return Ok(None);
         }
-        let stage = restored(self, &stage_row)?;
+        let stage = restored(self.0, &stage_row)?;
         require(
             stage.r#type == "platform_publish_stage"
                 && stage.immutable
@@ -1165,28 +1160,25 @@ impl Engine {
             &step.id,
             StepExecutionStatus::NeedsReconciliation,
         )?;
-        let basis = crate::platform_reconciliation::reconciliation_business_basis(
-            &plan,
-            &selected.resource,
-        )?
-        .merge(
-            plan.basis
-                .versions()
-                .iter()
-                .filter(|seen| {
-                    seen.resource.kind == "workflow_step"
-                        && seen.resource != resources.step.resource
-                })
-                .cloned(),
-        )?
-        .merge(chain.versions().iter().cloned())?
-        .merge([
-            version(&selected),
-            version(&effect_row),
-            version(&stage_row),
-            version(&fence_row),
-            version(&pending_change),
-        ])?;
+        let basis = reconciliation_business_basis(&plan, &selected.resource)?
+            .merge(
+                plan.basis
+                    .versions()
+                    .iter()
+                    .filter(|seen| {
+                        seen.resource.kind == "workflow_step"
+                            && seen.resource != resources.step.resource
+                    })
+                    .cloned(),
+            )?
+            .merge(chain.versions().iter().cloned())?
+            .merge([
+                version(&selected),
+                version(&effect_row),
+                version(&stage_row),
+                version(&fence_row),
+                version(&pending_change),
+            ])?;
         Ok(Some((operation, basis)))
     }
 
@@ -1228,7 +1220,7 @@ impl Engine {
         );
         grant.id = key.id.clone();
         if previous.value.is_some() {
-            let saved = restored(self, &previous)?;
+            let saved = restored(self.0, &previous)?;
             require(
                 saved.r#type == grant.r#type
                     && saved.immutable
@@ -1236,7 +1228,7 @@ impl Engine {
                     && saved.data == grant.data,
                 "补发授权与原操作不符",
             )?;
-            return self.git.recover_source_publication(&operation, false);
+            return self.git().recover_source_publication(&operation, false);
         }
         let acquired = self.store.submit_changes(&PreparedChangeSet {
             command_id: key.id.clone(),
@@ -1255,33 +1247,33 @@ impl Engine {
             result: json!({"id":grant.id}),
             time: now() as i64,
         })?;
-        self.git
+        self.git()
             .recover_source_publication(&operation, acquired.applied)
     }
 
     pub(crate) fn release_failed_delivery_fence(
         &self,
-        commit: &mut crate::workflow_commits::WorkflowCommit<'_>,
+        commit: &mut WorkflowCommit<'_>,
         resources: &WorkflowResources,
     ) -> Result<()> {
         let Some(id) = resources.execution.tool_call_id.as_deref() else {
             return Ok(());
         };
         let selected = one(self.store.as_ref(), "governance", id)?;
-        let call = restored(self, &selected)?;
+        let call = restored(self.0, &selected)?;
         let original = one(
             self.store.as_ref(),
             "governance",
             call.data["effect_id"].as_str().unwrap_or(""),
         )?;
-        let effect = restored(self, &original)?;
+        let effect = restored(self.0, &original)?;
         let plan: PlatformPlan = serde_json::from_value(effect.data["plan"].clone())
             .map_err(|e| err("storage", e.to_string()))?;
         let Some(fence) = &plan.fence else {
             return Ok(());
         };
         let current = one(self.store.as_ref(), "governance", &fence.id)?;
-        let row = restored(self, &current)?;
+        let row = restored(self.0, &current)?;
         commit.witness([version(&selected), version(&original), version(&current)])?;
         if row.data["status"] == "closed" {
             return Ok(());
@@ -1300,20 +1292,21 @@ impl Engine {
                 && effect.immutable
                 && effect.definition_id == call.id
                 && effect.data["request_digest"] == configuration_hash(&request)
-                && matches!(&plan.action,PlatformAction::Delivery(action) if matches!(action.as_ref(),DeliveryAction::Merge{..}))
+                && matches!(
+                    EngineeringPlatformAction::from_platform_action(&plan.action)?,
+                    Some(EngineeringPlatformAction::Delivery(action))
+                        if matches!(action.as_ref(), DeliveryAction::Merge { .. })
+                )
                 && row.r#type == "platform_workspace_fence"
                 && row.revision == fence.revision
                 && row.data == fence.data,
             "旧合入写入额度缺少确切未应用回执，不能释放或刷新",
         )?;
         commit.witness(
-            crate::platform_reconciliation::reconciliation_business_basis(
-                &plan,
-                &selected.resource,
-            )?
-            .versions()
-            .iter()
-            .cloned(),
+            reconciliation_business_basis(&plan, &selected.resource)?
+                .versions()
+                .iter()
+                .cloned(),
         )?;
         let mut data = row.data.clone();
         data["status"] = json!("closed");
@@ -1338,7 +1331,7 @@ impl Engine {
             count += 1;
             require(count <= 32, "交付重试来源超过边界")?;
             let selected = one(self.store.as_ref(), "workflow_history_source", &id)?;
-            let row = restored(self, &selected)?;
+            let row = restored(self.0, &selected)?;
             let old: StepExecution = row.decode()?;
             require(
                 row.r#type == "workflow_execution_history"
@@ -1382,7 +1375,7 @@ impl Engine {
                 "governance",
                 old.tool_call_id.as_deref().unwrap_or(""),
             )?;
-            let call = restored(self, &selected)?;
+            let call = restored(self.0, &selected)?;
             let original: PlatformToolRequest =
                 serde_json::from_value(call.data["request"].clone())
                     .map_err(|e| err("storage", e.to_string()))?;
@@ -1392,10 +1385,8 @@ impl Engine {
                     && call.scope.project_id() == Some(request.project_id.as_str())
                     && call.data["handler"]
                         .as_str()
-                        .and_then(crate::handler_registry::handler_semantics)
-                        .is_some_and(|s| {
-                            s.reconciliation == crate::ReconciliationKind::DeliveryMerge
-                        })
+                        .and_then(handler_semantics)
+                        .is_some_and(|s| s.reconciliation == ReconciliationKind::DeliveryMerge)
                     && call.data["root_instance_id"] == resources.instance.root_instance_id
                     && call.data["status"] == "succeeded"
                     && call.data["remote_effect"] == "applied"
@@ -1427,7 +1418,7 @@ impl Engine {
 
     pub(crate) fn recover_reconciled_delivery_sync(
         &self,
-        root: &crate::workflow_commits::WorkflowHeaderFacts,
+        root: &WorkflowHeaderFacts,
         effect: &ConfigurationRecord,
         action: &DeliveryAction,
         attempt: &ConfigurationRecord,
@@ -1451,7 +1442,7 @@ impl Engine {
         if selected.value.is_none() {
             return Ok(None);
         };
-        let stage = restored(self, &selected)?;
+        let stage = restored(self.0, &selected)?;
         let request = crate::platform_delivery::delivery_merge_request(context, publication)?;
         require(
             stage.r#type == "platform_publish_stage"
@@ -1495,7 +1486,7 @@ impl Engine {
             .as_ref()
             .ok_or_else(|| err("adapter_contract", "远端缺少合入版本"))?;
         if !self
-            .git
+            .git()
             .delivery_sync_ready(context, &publication.target_revision, revision)?
         {
             return Ok(None);
@@ -1508,28 +1499,25 @@ impl Engine {
                 && attempt.data["call_id"] == effect.definition_id,
             "同步恢复需要原调用的新核对授权",
         )?;
-        let mut basis = crate::platform_reconciliation::reconciliation_business_basis(
-            &original,
-            &call.resource,
-        )?
-        .merge(authority.versions().iter().cloned())?
-        .merge([
-            version(&call),
-            version(&selected),
-            proof.clone(),
-            ResourceVersion {
-                resource: ResourceKey::new("governance", &effect.id),
-                revision: effect.revision,
-            },
-            ResourceVersion {
-                resource: ResourceKey::new("governance", &attempt.id),
-                revision: attempt.revision,
-            },
-        ])?;
+        let mut basis = reconciliation_business_basis(&original, &call.resource)?
+            .merge(authority.versions().iter().cloned())?
+            .merge([
+                version(&call),
+                version(&selected),
+                proof.clone(),
+                ResourceVersion {
+                    resource: ResourceKey::new("governance", &effect.id),
+                    revision: effect.revision,
+                },
+                ResourceVersion {
+                    resource: ResourceKey::new("governance", &attempt.id),
+                    revision: attempt.revision,
+                },
+            ])?;
         if let Some(head) = &original.head {
             basis = basis.merge([version(head)])?;
         }
-        let operation = crate::material_commands::stable_object_id(
+        let operation = stable_object_id(
             self.store.as_ref(),
             &attempt.id,
             "delivery-sync-continuation",
@@ -1546,22 +1534,24 @@ impl Engine {
         );
         let existing = one(self.store.as_ref(), "governance", &key.id)?;
         let continuation = if existing.value.is_some() {
-            let saved = restored(self, &existing)?;
+            let saved = restored(self.0, &existing)?;
+            let expected_action = EngineeringPlatformAction::Delivery(Box::new(action.clone()))
+                .into_platform_action("git.delivery.merge")?;
             require(
                 saved.r#type == "platform_effect_intent"
                     && saved.immutable
                     && saved.data["reconciliation_attempt"] == attempt.id
                     && saved.data["source_effect"] == effect.id
                     && saved.data["source_observation"] == proof.resource.id
-                    && saved.data["plan"]["action"]
-                        == json!(PlatformAction::Delivery(Box::new(action.clone()))),
+                    && saved.data["plan"]["action"] == json!(expected_action),
                 "同步恢复不能替换原授权或确切合入版本",
             )?;
             saved
         } else {
             let plan = PlatformPlan {
                 domain_checks: Vec::new(),
-                action: PlatformAction::Delivery(Box::new(action.clone())),
+                action: EngineeringPlatformAction::Delivery(Box::new(action.clone()))
+                    .into_platform_action("git.delivery.merge")?,
                 basis: basis.clone(),
                 changes: vec![],
                 head: None,

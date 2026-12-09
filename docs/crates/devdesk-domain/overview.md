@@ -8,7 +8,7 @@
 
 | 专题 | 覆盖模块与核心内容 |
 |---|---|
-| [工作归属、产物与工程契约](work-and-materials.md) | `lib.rs`（`MaterialOwner`、`EngineeringState`、`Error`）、`artifact.rs`（`ArtifactSeal`）、`deliverable.rs`、`spec_checks.rs`、`repository.rs`、`testing.rs` |
+| [工作归属、产物与工程契约](work-and-materials.md) | `lib.rs`（`MaterialOwner`、`ProjectState`、`Error`）、`artifact.rs`（`ArtifactSeal`）、`deliverable.rs`、`spec_checks.rs`、`repository.rs`、`testing.rs` |
 | [配置源、引用图与规范](configuration-and-sources.md) | `source.rs`、`configuration*.rs`、`governance.rs`、`standards.rs`（`WorkReference`、`domain_entity_key`）、`template_catalog.rs`、`agents.rs` |
 | [工作流结构、规则与编排](workflows-and-checks.md) | `workflow.rs`、`workflow_change.rs`、`workflow_driver.rs`、`workflow_failure.rs`、`workflow_time.rs`、`orchestration.rs` |
 | [运行环境、会话、权限与接入](runtime-and-permissions.md) | `conversation.rs`、`agent_task.rs`、`agent_context.rs`、`execution*.rs`、`runtime.rs`（6 种 `HarnessProvider`）、`model_provider.rs`、`permission*.rs`、`integrations.rs` |

@@ -135,7 +135,7 @@ pub(super) fn entries(
 ) -> Result<Vec<Value>> {
     let path = match project {
         None => root.join("global.sqlite3"),
-        Some(id) => source_path(root, id)?.join("engineering.sqlite3"),
+        Some(id) => source_path(root, id)?.join("project.sqlite3"),
     };
     configuration_cache::read_only_snapshot(&path, |conn, catalog| {
         source_entries(
@@ -286,7 +286,7 @@ fn source_entries(
         if source_catalog.is_none() && source_views::uses_source_codec(&row) {
             source_catalog = Some(catalog.read_in_snapshot(conn, true)?);
         }
-        let fallback = EngineeringState::default();
+        let fallback = ProjectState::default();
         let state = source_catalog
             .as_ref()
             .map_or(&fallback, |source| &source.state);

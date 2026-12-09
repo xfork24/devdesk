@@ -44,7 +44,7 @@ fn admit(engine: &Engine, id: &str) -> Box<IntegrationOperation> {
 }
 fn count(engine: &Engine, kind: &str) -> u64 {
     let conn = rusqlite::Connection::open(
-        std::path::Path::new(&engine.store.root()).join("engineering.sqlite3"),
+        std::path::Path::new(&engine.store.root()).join("project.sqlite3"),
     )
     .unwrap();
     conn.query_row(
@@ -201,7 +201,7 @@ fn independent_intents_and_completion_do_not_take_legacy_writer_or_restore_histo
         })
     });
     waiting.recv().unwrap();
-    let conn = rusqlite::Connection::open(root.path().join("engineering.sqlite3")).unwrap();
+    let conn = rusqlite::Connection::open(root.path().join("project.sqlite3")).unwrap();
     conn.execute("INSERT INTO governance_records(id,type,definition_id,scope,name,version,content_hash,refs,data,immutable,revision,created_at) VALUES('unrestorable','workflow_instance','owner','\"global\"','History',1,'fixture','{}',?1,0,1,1)",[json!({"root_instance_id":"unrestorable-root","plan":{"$source":"missing-frozen-source"},"large":"x".repeat(1_000_000)}).to_string()]).unwrap();
     let barrier = Arc::new(Barrier::new(100));
     let threads = (0..100)
@@ -511,7 +511,7 @@ fn discovery_publication_is_atomic_and_one_hundred_callbacks_replay_without_lega
         })
     });
     waiting.recv().unwrap();
-    let conn = rusqlite::Connection::open(root.path().join("engineering.sqlite3")).unwrap();
+    let conn = rusqlite::Connection::open(root.path().join("project.sqlite3")).unwrap();
     conn.execute("INSERT INTO governance_records(id,type,definition_id,scope,name,version,content_hash,refs,data,immutable,revision,created_at) VALUES('unrestorable-discovery','workflow_instance','fixture','\"global\"','History',1,'fixture','{}',?1,0,1,1)",[json!({"root_instance_id":"unrestorable-root","plan":{"$source":"missing-frozen-source"}}).to_string()]).unwrap();
     let result = Arc::new(Ok(
         json!({"tools":[{"name":"sum","inputSchema":{"type":"object"}}]}),
@@ -661,7 +661,7 @@ fn invalid_discovery_is_journaled_before_rejection_and_callbacks_cannot_change_n
     );
     assert_eq!(count(&engine, "integration_discovery"), 0);
     assert_eq!(count(&engine, "integration_observation"), 2);
-    let conn = rusqlite::Connection::open(root.path().join("engineering.sqlite3")).unwrap();
+    let conn = rusqlite::Connection::open(root.path().join("project.sqlite3")).unwrap();
     let observed:String=conn.query_row("SELECT json_extract(data,'$.value.result.value') FROM governance_records WHERE type='integration_observation' AND json_type(data,'$.value.result')='object'",[],|r|r.get(0)).unwrap();
     assert_eq!(serde_json::from_str::<Value>(&observed).unwrap(), invalid);
 }

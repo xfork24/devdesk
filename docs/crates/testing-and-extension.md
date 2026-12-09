@@ -35,7 +35,7 @@ DevDesk 的测试按所覆盖的边界分层放置。许多验证 `devdesk-core`
 
 ### 1. 新增 RPC 命令或查询
 1. 在 [rpc_contracts.json](../../crates/core/src/rpc_contracts.json) 与 [rpc_contracts.rs](../../crates/core/src/rpc_contracts.rs) 登记方法、访问分类、作用域与前置条件；更新对应 JSON Schema 与[RPC 参考](../design/reference/rpc.md)。
-2. 明确区分写命令与只读查询：写命令必须校验 `InvocationContext` 来源、`command_id` 幂等重放与 `ReadSet` 原版本；查询路径走有界读模型，不顺便修改状态或恢复完整 `EngineeringState`。
+2. 明确区分写命令与只读查询：写命令必须校验 `InvocationContext` 来源、`command_id` 幂等重放与 `ReadSet` 原版本；查询路径走有界读模型，不顺便修改状态或恢复完整 `ProjectState`。
 3. 在 `devdesk-host` 对应模块接入分发，确认不会破坏项目隔离（绝不依赖全局“当前活动项目”）。
 4. 补齐未授权、过期版本冲突（`revision_conflict`）、跨项目越界与重复提交幂等测试。
 

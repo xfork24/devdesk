@@ -1616,7 +1616,7 @@ fn local_busy_journaling_and_projection_do_not_interrupt_or_resend_a_model_turn(
         atomic::{AtomicBool, AtomicUsize, Ordering},
     };
     struct BusyStore {
-        inner: Arc<dyn EngineeringStore>,
+        inner: Arc<dyn ProjectStore>,
         journals: AtomicUsize,
         projection: AtomicBool,
     }
@@ -1625,7 +1625,7 @@ fn local_busy_journaling_and_projection_do_not_interrupt_or_resend_a_model_turn(
         fn root(&self) -> String {
             self.inner.root()
         }
-        fn snapshot(&self) -> Result<EngineeringState> {
+        fn snapshot(&self) -> Result<ProjectState> {
             self.inner.snapshot()
         }
         delegated_resource_commit_store!();

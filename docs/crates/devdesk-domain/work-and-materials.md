@@ -7,7 +7,7 @@
 - **`MaterialOwner`**：当前仅包含两个变体：`Global`（数据集全局范围）与 `Project { id: Id }`（单项目范围），通过 `material_owner(project: Option<&str>)` 构造。不再存在 `Feature` 或 `Task` 变体；具体领域工作项的归属通过领域实体 ID 与项目 ID 表达。
 - **`GLOBAL_DISCUSSION_NAMESPACE`**：固定 UUID（`00000000-0000-4000-8000-000000000000`），作为数据集级全局讨论的隔离执行命名空间，绝不对应任何 `Project` 行。
 - **`Project`**：持有 `id`、`title`、`workspace`、`workspace_definition`、`connection: Option<Value>`（领域包项目连接处理器返回的不透明连接载荷，内核原样保存、由对应扩展解析）、`execution_mode`、`concurrency` 与 `revision`。
-- **`EngineeringState`**：项目/讨论级的通用状态集合，包含 `projects`、`documents`、`sessions`、`contexts`、`snapshots`、`heads`、`artifacts`、`events`、`turns`、`conversation_events`、`interactions`、`proposals`、`executions`、`governance`、`orchestration_wakeups`、`orchestration_leases`、`repository_operations`、`repository_worktrees` 等（**不含** `features` 或 `tasks` 字段）。同时提供 `agent_identity` 沿修订链追溯不可变 Agent 身份，以及 `valid_dag` 校验 DAG 无环。
+- **`ProjectState`**：项目/讨论级的领域无关状态集合，包含 `projects`、`documents`、`sessions`、`contexts`、`snapshots`、`artifacts`、`events`、`turns`、`conversation_events`、`interactions`、`proposals`、`executions`、`governance`、`orchestration_wakeups`、`orchestration_leases`，以及供 L1 扩展持久化结构化行集合的通用 `extension_tables: BTreeMap<String, Vec<Value>>`（**不含** `features`、`tasks`、`heads`、`repository_operations`、`repository_worktrees` 等领域专有字段）。同时提供 `agent_identity` 沿修订链追溯不可变 Agent 身份，以及 `valid_dag` 校验 DAG 无环。
 - **`Error` 与 `ExecutionFailureDisposition`**：结构化错误携带 `code`、`message`、调用点 `location`、`context` 链与可选 `execution_failure`。`Error::retryable_conflict()` 仅当错误码为 `revision_conflict` / `storage_busy` 且未发生或确认为 `NotApplied` 时返回 `true`，阻断对 `Unknown` / `Applied` 副作用的盲目重试。
 - **`Origin`**：仅允许 `Human` 与 `External`，拒绝历史上已退役的模拟来源。
 
@@ -26,11 +26,8 @@
 | [deliverable.rs](../../../crates/domain/src/deliverable.rs) | `DeliveryTypeDefinition` 描述交付物结构约束与媒体/Schema 要求；`DeliveryProducer` 声明允许产出该交付物的来源类别（如 Agent、平台工具、子工作流），防止任意来源冒充可信交付 |
 | [spec_checks.rs](../../../crates/domain/src/spec_checks.rs) | 结构化内容核查报告与依据模型，把评审结论绑定到明确的输入引用、要求条目与证据，避免空泛的“全部通过”声明绕过接纳门禁 |
 
-## 仓库与测试数据契约
+## 扩展数据契约的隔离边界
 
-尽管具体 Git/GitHub/Docker 执行逻辑位于 `devdesk-engineering-adapters`，内核端口（`ports::Git`、`ports::Tests`、`ports::PullRequests`）所需的领域中立数据结构定义在本包中：
+仓库与测试数据契约（`RepositoryContext`、`RepositoryOperation`、`RepositoryWorktree`、`TestRunner`、`VerificationRecipe`、`ChangeRequestParams` 等）已全部迁出 `devdesk-domain`，归属到可选的软件工程 L1 扩展 crate（[crates/engineering/src/repository.rs](../../../crates/engineering/src/repository.rs) 与 [crates/engineering/src/testing.rs](../../../crates/engineering/src/testing.rs)）。`devdesk-domain` 保持 100% 领域无关，仅承载核心通用数据结构与纯校验逻辑。
 
-- **[repository.rs](../../../crates/domain/src/repository.rs)**：定义 `RepositoryContext`、`RepositoryOperation`、`RepositoryWorktree`、`RepositoryReceipt`、`WorkspaceSlotKind`、`ChangeRequestParams`、`ChangeRequestCreation`、`ChangeRequestReceipt`、`DeliveryRebaseInput` 等，把仓库登记、受管工作副本与交付变更请求表达为显式不可变数据对象（而非运行环境安装）。
-- **[testing.rs](../../../crates/domain/src/testing.rs)**：定义 `TestRunner`、`VerificationDiscovery`、冻结测试命令与测试报告结构。测试命令作为显式输入被冻结在执行计划中，结果必须来自真实测试执行器，独立于模型文本声称。
-
-相关验证：本包内联测试（`cargo test -p devdesk-domain`）、[schema_contracts.rs](../../../crates/adapters/tests/schema_contracts.rs) 与 [delivery_acceptance.rs](../../../crates/engineering-adapters/tests/delivery_acceptance.rs)。
+相关验证：本包内联测试（`cargo test -p devdesk-domain`）与 [schema_contracts.rs](../../../crates/adapters/tests/schema_contracts.rs)。

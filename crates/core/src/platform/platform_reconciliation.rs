@@ -9,10 +9,7 @@ use crate::{
     *,
 };
 
-pub(crate) fn reconciliation_business_basis(
-    plan: &PlatformPlan,
-    call: &ResourceKey,
-) -> Result<ReadSet> {
+pub fn reconciliation_business_basis(plan: &PlatformPlan, call: &ResourceKey) -> Result<ReadSet> {
     ReadSet::new(
         plan.basis
             .versions()
@@ -48,22 +45,31 @@ impl Engine {
             "核对需要原不可变执行意图",
         )?;
         match action {
-            PlatformAction::ReusedPublication { receipt, .. } => Ok(Some(receipt.clone())),
             PlatformAction::Value(value) => Ok(Some(value.clone())),
-            PlatformAction::WorkspaceCurrent { context, workspace } => Ok(Some(
-                json!({"workspace_id":workspace.id,"revision":self.git.workspace_revision(context)?,"owner_id":workspace.owner_id}),
-            )),
-            PlatformAction::Test(request) => match self.tests.inspect_test(request)? {
-                ports::TestExecutionObservation::Completed { result } => Ok(Some(result)),
-                ports::TestExecutionObservation::Running { .. } => Ok(None),
-                _ => Err(err(
-                    "needs_reconciliation",
-                    "原测试缺少实际完成回执；核对不重新启动测试",
-                )),
-            },
-            PlatformAction::Publish { .. } => self.inspect_platform_publication(effect, action),
-            PlatformAction::Delivery(action) => self.drive_delivery(effect, action, true),
-            _ => self.perform_platform_action(action, false),
+            PlatformAction::EngineExtension {
+                extension_id,
+                handler,
+                plan,
+                ..
+            } => {
+                let Some(ext) = crate::engine_extension_by_id(extension_id) else {
+                    return Err(err(
+                        "extension_unavailable",
+                        format!("平台工具处理器 {handler} 所属引擎扩展 {extension_id} 未注册"),
+                    ));
+                };
+                match ext.reconcile_platform_action(self, effect, handler, plan)? {
+                    Some(result) => result,
+                    None => {
+                        self.perform_platform_action(effect, action, false, true)
+                            .result
+                    }
+                }
+            }
+            _ => {
+                self.perform_platform_action(effect, action, false, true)
+                    .result
+            }
         }
     }
     pub(crate) fn reconciled_platform_record(
@@ -145,10 +151,24 @@ impl Engine {
                 .cloned(),
         )?;
         commit.witness([version(&effect_snapshot)])?;
-        if let PlatformAction::Delivery(action) = &plan.action
-            && let Some(change) = self.delivery_admission_change(action, receipt)?
+        if let PlatformAction::EngineExtension {
+            extension_id,
+            handler,
+            plan: action_plan,
+            ..
+        } = &plan.action
+            && let Some(ext) = crate::engine_extension_by_id(extension_id)
         {
-            commit.change(change)?;
+            for change in ext.on_platform_result_admitted(
+                self,
+                &effect,
+                handler,
+                action_plan,
+                observed,
+                receipt,
+            )? {
+                commit.change(change)?;
+            }
         }
         for change in &plan.changes {
             commit.change(change.clone())?;
@@ -181,9 +201,6 @@ impl Engine {
             resource: selected.resource.clone(),
             value: self.store.encode_runtime_record(&next)?,
         })?;
-        if let PlatformAction::Test(test) = &plan.action {
-            self.prepare_platform_test_cleanup(&effect, test, observed)?;
-        }
         Ok(())
     }
 }

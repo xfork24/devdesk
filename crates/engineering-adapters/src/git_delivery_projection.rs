@@ -22,7 +22,7 @@ impl CliGit {
                 && resolution
                     .paths
                     .iter()
-                    .all(|path| devdesk_domain::test_relative_path(path)),
+                    .all(|path| devdesk_engineering::test_relative_path(path)),
             "冲突封存需要确切的源、目标及冲突路径",
         )?;
         let staged = self.output(
@@ -122,7 +122,7 @@ impl CliGit {
                 .map(|(index, raw)| {
                     let Some(path) = std::str::from_utf8(raw)
                         .ok()
-                        .filter(|path| devdesk_domain::test_relative_path(path))
+                        .filter(|path| devdesk_engineering::test_relative_path(path))
                     else {
                         return json!({"unreadable_path":true});
                     };

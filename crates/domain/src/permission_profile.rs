@@ -200,7 +200,7 @@ pub struct VersionedPermissionLock {
 }
 
 pub fn permission_target(
-    s: &EngineeringState,
+    s: &ProjectState,
     kind: PermissionTargetKind,
     id: &str,
 ) -> Result<PermissionTargetRef> {
@@ -229,7 +229,7 @@ pub fn permission_target(
 }
 
 pub fn active_permission_binding<'a>(
-    s: &'a EngineeringState,
+    s: &'a ProjectState,
     target: &PermissionTargetRef,
 ) -> Option<&'a ConfigurationRecord> {
     s.governance
@@ -239,7 +239,7 @@ pub fn active_permission_binding<'a>(
 }
 
 pub fn resolve_bound_permission(
-    s: &EngineeringState,
+    s: &ProjectState,
     target: PermissionTargetRef,
     selection: &PermissionSelection,
 ) -> Result<BoundPermission> {
@@ -322,7 +322,7 @@ pub fn resolve_bound_permission(
 }
 
 pub fn resolve_permission_lock(
-    s: &EngineeringState,
+    s: &ProjectState,
     harness: &str,
     selection: &ExecutionPermissionSelection,
 ) -> Result<VersionedPermissionLock> {
@@ -340,7 +340,7 @@ pub fn resolve_permission_lock(
     })
 }
 
-pub fn selected_harness_profile(s: &EngineeringState) -> Option<&ConfigurationRecord> {
+pub fn selected_harness_profile(s: &ProjectState) -> Option<&ConfigurationRecord> {
     let project = s
         .governance
         .iter()
@@ -362,7 +362,7 @@ pub fn selected_harness_profile(s: &EngineeringState) -> Option<&ConfigurationRe
         .or_else(|| defaults.and_then(|d| d["harness_permission_ref"].as_str()))
         .and_then(|id| s.configuration(id).ok())
 }
-pub fn permission_selection(s: &EngineeringState) -> Result<ExecutionPermissionSelection> {
+pub fn permission_selection(s: &ProjectState) -> Result<ExecutionPermissionSelection> {
     let project = s
         .governance
         .iter()
@@ -395,7 +395,7 @@ pub fn permission_selection(s: &EngineeringState) -> Result<ExecutionPermissionS
     })
 }
 pub fn permission_selection_with_profile(
-    s: &EngineeringState,
+    s: &ProjectState,
     reference: &str,
 ) -> Result<ExecutionPermissionSelection> {
     let mut selection = permission_selection(s)?;
@@ -412,7 +412,7 @@ pub fn permission_selection_with_profile(
     Ok(selection)
 }
 pub fn step_permission_selection(
-    s: &EngineeringState,
+    s: &ProjectState,
     step: &StepDefinition,
 ) -> Result<ExecutionPermissionSelection> {
     let mut selection = permission_selection(s)?;
@@ -491,7 +491,7 @@ pub fn profile_pair_workspace_access(
     (candidates, readonly)
 }
 
-pub fn validate_frozen_permissions(s: &EngineeringState, p: &ExecutionPermissions) -> Result<()> {
+pub fn validate_frozen_permissions(s: &ProjectState, p: &ExecutionPermissions) -> Result<()> {
     let lock = p
         .binding_lock
         .as_ref()
@@ -508,7 +508,7 @@ pub fn validate_frozen_permissions(s: &EngineeringState, p: &ExecutionPermission
 }
 
 pub fn validate_frozen_permission_lock(
-    s: &EngineeringState,
+    s: &ProjectState,
     lock: &VersionedPermissionLock,
 ) -> Result<()> {
     for (bound, kind) in [
