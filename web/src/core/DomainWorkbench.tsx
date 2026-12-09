@@ -55,8 +55,30 @@ type Binding = {
   export: string;
   home?: boolean;
 };
+type DomainView = {
+  id: string;
+  digest: string;
+  version: string;
+  epoch: number;
+  active: Package | null;
+  contributions: Contribution[] | null;
+  targets:
+    | {
+        renderer: string;
+        sdk: number;
+        kit?: string;
+        bindings: Binding[];
+        styles?: string[];
+      }[]
+    | null;
+  sources: CoreRecord[] | null;
+  agent_workflows?: string[] | null;
+  project_connection?: string;
+  entity_types?: Record<string, { workflows?: Record<string, unknown> }> | null;
+};
 type Directory = {
   epoch: number;
+  domains?: DomainView[];
   active: Package | null;
   contributions: Contribution[] | null;
   targets:
@@ -123,8 +145,8 @@ async function rpc<T>(
   return body.result as T;
 }
 
-// `view` and `project_id` are the core's; every other query parameter is the domain's.
-const CORE_KEYS = new Set(["view", "project_id"]);
+// `view`, `project_id` and `domain` are the core's; every other query parameter is the domain's.
+const CORE_KEYS = new Set(["view", "project_id", "domain"]);
 function domainParams(search = location.search) {
   const params: Record<string, string> = {};
   new URLSearchParams(search).forEach((value, key) => {
@@ -148,7 +170,9 @@ function message(error: unknown) {
 
 function clearProjectRoute(url: URL, tab = url.searchParams.get("tab")) {
   const next = new URLSearchParams();
+  const domain = url.searchParams.get("domain");
   const view = url.searchParams.get("view");
+  if (domain) next.set("domain", domain);
   if (view) next.set("view", view);
   if (tab) next.set("tab", tab);
   url.search = next.toString();
@@ -228,8 +252,9 @@ function DomainPage({
   const binding = target?.bindings.find(
     ({ contribution: id }) => id === contribution.id,
   );
+  const domainId = directory.active?.id ?? "";
   const epoch = directory.epoch;
-  const base = `/domain-assets/${epoch}/${directory.active?.digest}/`;
+  const base = `/domain-assets/${domainId}/${epoch}/${directory.active?.digest}/`;
   const entry = binding && base + binding.entry;
   const styles = binding ? target?.styles : undefined;
   useLayoutEffect(() => {
@@ -279,12 +304,16 @@ function DomainPage({
     lifetime.signal = controller.signal;
     return () => controller.abort();
   }, [lifetime]);
-  // Share the core's own request boundary and cache, scoped to this epoch and lifetime.
+  // Share the core's own request boundary and cache, scoped to this domain, epoch and lifetime.
   const request = useCallback<Request>(
     (method, params = {}, options = {}) =>
       standaloneRequest(
         method,
-        { ...params, domain_epoch: epoch },
+        {
+          ...params,
+          ...(domainId ? { domain_id: domainId } : {}),
+          domain_epoch: epoch,
+        },
         {
           ...options,
           signal: AbortSignal.any(
@@ -294,13 +323,17 @@ function DomainPage({
           ),
         },
       ),
-    [epoch, lifetime],
+    [domainId, epoch, lifetime],
   );
   // A handler call ends with the page.
   const invoke = useCallback(
     (handler: string, input: Data) =>
-      rpc("query.domain.invoke", { epoch, handler, input }, lifetime.signal),
-    [epoch, lifetime],
+      rpc(
+        "query.domain.invoke",
+        { ...(domainId ? { domain_id: domainId } : {}), epoch, handler, input },
+        lifetime.signal,
+      ),
+    [domainId, epoch, lifetime],
   );
   const events = useCallback(
     (projectId?: string) => {
@@ -371,6 +404,7 @@ function DomainPage({
               run={(_, input) =>
                 contribution.projection
                   ? rpc("query.domain.contribution", {
+                      ...(domainId ? { domain_id: domainId } : {}),
                       epoch,
                       contribution: contribution.id,
                       input,
@@ -585,6 +619,9 @@ function WorkflowLookup({ directory }: { directory: Directory }) {
             const owner = new FormData(event.currentTarget);
             void submit(async () => {
               const receipt = await rpc<typeof run>("domain.workflow.start", {
+                ...(directory.active?.id
+                  ? { domain_id: directory.active.id }
+                  : {}),
                 epoch: directory.epoch,
                 workflow_ref: workflow,
                 mode,
@@ -708,6 +745,72 @@ function workbenchEntry(directory?: Directory) {
     ?.contribution;
 }
 
+function enabledDomainsOf(directory?: Directory): DomainView[] {
+  if (!directory) return [];
+  if (directory.domains) return directory.domains;
+  if (!directory.active) return [];
+  return [
+    {
+      id: directory.active.id,
+      digest: directory.active.digest,
+      version: directory.active.version,
+      epoch: directory.epoch,
+      active: directory.active,
+      contributions: directory.contributions,
+      targets: directory.targets,
+      sources: directory.sources,
+      agent_workflows: directory.agent_workflows,
+      project_connection: directory.project_connection,
+      entity_types: directory.entity_types,
+    },
+  ];
+}
+
+function resolveDomainView(
+  directory: Directory | undefined,
+  selectedDomain: string | null,
+  selectedView: string | null,
+): DomainView | undefined {
+  const domains = enabledDomainsOf(directory);
+  if (!domains.length) return undefined;
+  if (selectedDomain) {
+    const explicit = domains.find(({ id }) => id === selectedDomain);
+    if (explicit) return explicit;
+  }
+  if (selectedView) {
+    const byContribution = domains.find((domain) =>
+      domain.contributions?.some(({ id }) => id === selectedView),
+    );
+    if (byContribution) return byContribution;
+  }
+  if (directory?.active?.digest) {
+    const primary = domains.find(
+      ({ digest }) => digest === directory.active?.digest,
+    );
+    if (primary) return primary;
+  }
+  return domains[0];
+}
+
+function asDirectory(
+  directory: Directory | undefined,
+  domain: DomainView | undefined,
+): Directory | undefined {
+  if (!directory) return undefined;
+  if (!domain) return directory;
+  return {
+    epoch: domain.epoch,
+    domains: directory.domains,
+    active: domain.active,
+    contributions: domain.contributions,
+    targets: domain.targets,
+    sources: domain.sources,
+    agent_workflows: domain.agent_workflows,
+    project_connection: domain.project_connection,
+    entity_types: domain.entity_types,
+  };
+}
+
 export function AppRoot() {
   const [directory, setDirectory] = useState<Directory>();
   const [packages, setPackages] = useState<Package[]>([]);
@@ -719,6 +822,9 @@ export function AppRoot() {
   const [selected, setSelected] = useState(() =>
     new URLSearchParams(location.search).get("view"),
   );
+  const [selectedDomain, setSelectedDomain] = useState(() =>
+    new URLSearchParams(location.search).get("domain"),
+  );
   const [project, setProject] = useState(
     () => new URLSearchParams(location.search).get("project_id") ?? "",
   );
@@ -727,6 +833,7 @@ export function AppRoot() {
   const readLocation = useCallback(() => {
     const params = new URLSearchParams(location.search);
     setSelected(params.get("view"));
+    setSelectedDomain(params.get("domain"));
     setProject(params.get("project_id") ?? "");
     setRouteParams(domainParams());
   }, []);
@@ -860,11 +967,17 @@ export function AppRoot() {
         loadedHost.current = hostId;
         const url = new URL(location.href);
         const project = url.searchParams.get("project_id");
-        const view = url.searchParams.get("view") || workbenchEntry(next);
+        const activeView = resolveDomainView(
+          next,
+          url.searchParams.get("domain"),
+          url.searchParams.get("view"),
+        );
+        const scoped = asDirectory(next, activeView);
+        const view = url.searchParams.get("view") || workbenchEntry(scoped);
         if (
           !checkProject ||
           !project ||
-          !next.contributions?.some(({ id }) => id === view)
+          !scoped?.contributions?.some(({ id }) => id === view)
         )
           return "ready";
         try {
@@ -873,7 +986,8 @@ export function AppRoot() {
             "query.project_directory",
             {
               project_id: project,
-              domain_epoch: next.epoch,
+              ...(scoped.active?.id ? { domain_id: scoped.active.id } : {}),
+              domain_epoch: scoped.epoch,
               limit: 1,
             },
             deadline(),
@@ -934,7 +1048,16 @@ export function AppRoot() {
           reconnecting = false;
           setStreamGeneration((generation) => generation + 1);
         }
-        const epoch = event instanceof MessageEvent ? Number(event.data) : NaN;
+        let epoch = NaN;
+        if (event instanceof MessageEvent) {
+          try {
+            const parsed = JSON.parse(String(event.data));
+            epoch =
+              typeof parsed === "number" ? parsed : Number(parsed?.epoch);
+          } catch {
+            epoch = Number(event.data);
+          }
+        }
         if (epoch !== directoryEpoch.current) void synchronize(true);
       });
       events.onerror = () => {
@@ -1033,9 +1156,12 @@ export function AppRoot() {
     setDirectoryError("");
     setError("");
   }, []);
+  const enabledDomains = enabledDomainsOf(directory);
+  const activeDomain = resolveDomainView(directory, selectedDomain, selected);
+  const activeDirectory = asDirectory(directory, activeDomain);
   const contributionIds = useRef<ReadonlySet<string>>(new Set());
   contributionIds.current = new Set(
-    directory?.contributions?.map(({ id }) => id),
+    activeDirectory?.contributions?.map(({ id }) => id),
   );
   const navigate = useCallback(
     ({ view, project: target, params = {} }: DomainDestination) => {
@@ -1043,10 +1169,14 @@ export function AppRoot() {
       // A project belongs to the page that selected it: it follows a move between
       // contributions and is dropped when a core page or another destination is opened.
       const current = new URLSearchParams(location.search);
+      const currentDomain = current.get("domain");
       const follows =
         target === undefined &&
         contributionIds.current.has(view) &&
         contributionIds.current.has(current.get("view") ?? "");
+      if (currentDomain && contributionIds.current.has(view)) {
+        url.set("domain", currentDomain);
+      }
       const id = target ?? (follows ? current.get("project_id") : undefined);
       if (id) url.set("project_id", id);
       go(url);
@@ -1057,14 +1187,35 @@ export function AppRoot() {
     (id: string) => navigate({ view: id }),
     [navigate],
   );
-  async function mutate(action: () => Promise<unknown>, enterDomain = false) {
+  const enterDomain = useCallback(
+    (domain: DomainView, targetView?: string) => {
+      const view = targetView ?? workbenchEntry(asDirectory(directory, domain)) ?? "workflow";
+      const url = new URLSearchParams({ domain: domain.id, view });
+      go(url);
+    },
+    [directory, go],
+  );
+  async function mutate(
+    action: () => Promise<unknown>,
+    enterDigest?: string,
+  ) {
     setError("");
     setBusy(true);
     try {
       await action();
       const next = await refresh();
-      const home = enterDomain && workbenchEntry(next);
-      if (home) select(home);
+      if (enterDigest) {
+        const target =
+          enabledDomainsOf(next).find(({ digest }) => digest === enterDigest) ??
+          resolveDomainView(next, null, null);
+        const scoped = asDirectory(next, target);
+        const homeView = workbenchEntry(scoped);
+        if (target && homeView) {
+          const url = new URLSearchParams({ view: homeView });
+          if (enabledDomainsOf(next).length > 1) url.set("domain", target.id);
+          go(url);
+        }
+      }
     } catch (failure) {
       setError(message(failure));
     } finally {
@@ -1077,28 +1228,31 @@ export function AppRoot() {
   ) {
     if (!directory) return;
     const force = forcedPackages.has(digest);
-    void mutate(async () => {
-      await rpc(method, { digest, epoch: directory.epoch, force });
-      if (force) {
-        setForcedPackages((previous) => {
-          const next = new Set(previous);
-          next.delete(digest);
-          return next;
-        });
-      }
-    }, method === "domain.activate");
+    void mutate(
+      async () => {
+        await rpc(method, { digest, epoch: directory.epoch, force });
+        if (force) {
+          setForcedPackages((previous) => {
+            const next = new Set(previous);
+            next.delete(digest);
+            return next;
+          });
+        }
+      },
+      method === "domain.activate" ? digest : undefined,
+    );
   }
   // Changes identity when the URL does, and only then.
   const shell = useMemo(
     () => ({ project, selectProject, route, navigate, shutdown }),
     [project, selectProject, route, navigate, shutdown],
   );
-  const home = workbenchEntry(directory);
+  const home = workbenchEntry(activeDirectory);
   const coreTab = route.params.tab;
   const corePage =
     selected === "history" || selected === "settings"
       ? selected
-      : selected === "core" || (selected === null && !directory?.active)
+      : selected === "core" || (selected === null && !activeDirectory?.active)
         ? coreTab === "discussion" ||
           coreTab === "workflows" ||
           coreTab === "actors"
@@ -1109,7 +1263,7 @@ export function AppRoot() {
     selected === "packages" ||
     !!corePage ||
     (!home && (selected === "git" || selected === "workflow"));
-  const contributions = directory?.contributions;
+  const contributions = activeDirectory?.contributions;
   const contribution =
     contributions?.find((item) => item.id === selected) ??
     (!platformView
@@ -1118,14 +1272,15 @@ export function AppRoot() {
   const destination = contribution?.id;
   // A bound page brings its own navigation. The core's links would only flash before
   // the page mounts, and a click on one would leave the page the URL asks for.
-  const bound = hasBinding(directory, contribution?.id);
+  const bound = hasBinding(activeDirectory, contribution?.id);
   useLayoutEffect(() => {
     if (!destination || destination === selected) return;
     const params = new URLSearchParams(selected ? "" : location.search);
+    if (selectedDomain) params.set("domain", selectedDomain);
     params.set("view", destination);
     history.replaceState({}, "", `?${params}`);
     readLocation();
-  }, [destination, selected, readLocation]);
+  }, [destination, selected, selectedDomain, readLocation]);
 
   if (auth)
     return (
@@ -1152,19 +1307,34 @@ export function AppRoot() {
           >
             <PackageOpen size={18} aria-hidden="true" /> 领域管理
           </ActionButton>
+          {enabledDomains.length > 1 &&
+            enabledDomains.map((domain) => {
+              const current =
+                activeDomain?.id === domain.id && !platformView;
+              return (
+                <ActionButton
+                  key={domain.id}
+                  className={current ? "nav active" : "nav"}
+                  aria-current={current ? "page" : undefined}
+                  onClick={() => enterDomain(domain)}
+                >
+                  <LayoutDashboard size={18} aria-hidden="true" /> {domain.id}
+                </ActionButton>
+              );
+            })}
         </nav>
       }
       // The core's links serve the core's own views: not before the directory is in,
       // and not while the page the URL asks for is about to mount.
       fallbackNavigation={
-        !directory || bound ? undefined : (
+        !activeDirectory || bound ? undefined : (
           <nav aria-label="工作台导航">
             {home && !contribution && (
               <ActionButton className="nav" onClick={() => select(home)}>
                 <LayoutDashboard size={18} aria-hidden="true" /> 领域工作台
               </ActionButton>
             )}
-            {!directory.active &&
+            {!activeDirectory.active &&
               (
                 [
                   ["discussion", "角色讨论", MessagesSquare],
@@ -1200,7 +1370,7 @@ export function AppRoot() {
                 </ActionButton>
               );
             })}
-            {!home && directory?.active && (
+            {!home && activeDirectory?.active && (
               <ActionButton className="nav" onClick={() => select("workflow")}>
                 领域工作流
               </ActionButton>
@@ -1230,10 +1400,10 @@ export function AppRoot() {
             <KernelConnection />
           </section>
         </main>
-      ) : directory && contribution ? (
+      ) : activeDirectory && contribution ? (
         <DomainPage
-          key={`${lifecycle?.instance_id}:${directory.epoch}:${directory.active?.digest}:${contribution.id}`}
-          directory={directory}
+          key={`${lifecycle?.instance_id}:${activeDirectory.active?.id}:${activeDirectory.epoch}:${activeDirectory.active?.digest}:${contribution.id}`}
+          directory={activeDirectory}
           contribution={contribution}
           shell={shell}
           streamGeneration={streamGeneration}
@@ -1267,8 +1437,11 @@ export function AppRoot() {
                 streamGeneration={streamGeneration}
               />
             </Suspense>
-          ) : selected === "workflow" && directory?.active ? (
-            <WorkflowLookup key={directory.epoch} directory={directory} />
+          ) : selected === "workflow" && activeDirectory?.active ? (
+            <WorkflowLookup
+              key={`${activeDirectory.active.id}:${activeDirectory.epoch}`}
+              directory={activeDirectory}
+            />
           ) : selected === "git" ? (
             <section className="panel">
               <h2>Git</h2>
@@ -1281,7 +1454,10 @@ export function AppRoot() {
             <section className="panel">
               <h2>领域管理</h2>
               <p role="status">
-                当前激活的领域：{directory.active?.id ?? "空领域"}
+                当前激活的领域：
+                {enabledDomains.length
+                  ? enabledDomains.map((item) => item.id).join("、")
+                  : "空领域"}
               </p>
               <form
                 onSubmit={(event) => {
@@ -1348,7 +1524,9 @@ export function AppRoot() {
               )}
               <ul aria-label="已安装的领域包">
                 {packages.map((item) => {
-                  const active = item.digest === directory.active?.digest;
+                  const active = enabledDomains.some(
+                    (domain) => domain.digest === item.digest,
+                  );
                   const force = forcedPackages.has(item.digest);
                   return (
                     <li key={item.digest}>

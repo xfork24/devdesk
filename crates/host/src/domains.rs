@@ -55,13 +55,16 @@ impl DomainReader for ProjectReader {
     }
 }
 
-/// Gives a project sources the kernel provides for the extension groups the active package
+/// Gives a project sources the kernel provides for the extension groups its bound package
 /// requires. The package only says which groups it uses; the kernel embeds the definitions.
 pub(super) fn adopt_extension_tools(
     packages: &DomainPackages,
     engine: &devdesk_core::Engine,
 ) -> devdesk_domain::Result<()> {
-    let sources = packages.extension_sources()?;
+    let Some(project) = engine.store.project_id() else {
+        return Ok(());
+    };
+    let sources = packages.extension_sources_for_project(&project)?;
     if sources.is_empty() {
         Ok(())
     } else {
@@ -121,7 +124,7 @@ fn project_directory_change(
 fn start_configured_domain_work(
     workspace: &Workspace,
     packages: &DomainPackages,
-    epoch: u64,
+    (domain_id, epoch): (Option<&str>, u64),
     (project, entity, revision): (&str, &str, u64),
     command: &str,
     expected_configuration: Option<&str>,
@@ -188,27 +191,32 @@ fn start_configured_domain_work(
         .as_str()
         .unwrap_or(reference);
     packages
-        .with_workflow(epoch, (package_reference, mode, Some(project)), |package| {
-            let binding = package.entity_bindings.get(kind).ok_or_else(|| {
-                err(
-                    "work_configuration_required",
-                    "当前配置的 Workflow 未获此工作类型授权",
-                )
-            })?;
-            engine.adopt_domain_sources(package.sources)?;
-            let started = engine.start_domain_workflow_with_fingerprint(
-                &Command {
-                    command_id,
-                    target: Some(entity.into()),
-                    expected_revision: Some(revision),
-                    payload: json!({"workflow_ref":reference,"orchestration":{"mode":mode},
+        .with_workflow(
+            domain_id,
+            epoch,
+            (package_reference, mode, Some(project)),
+            |package| {
+                let binding = package.entity_bindings.get(kind).ok_or_else(|| {
+                    err(
+                        "work_configuration_required",
+                        "当前配置的 Workflow 未获此工作类型授权",
+                    )
+                })?;
+                engine.adopt_domain_sources(package.sources)?;
+                let started = engine.start_domain_workflow_with_fingerprint(
+                    &Command {
+                        command_id,
+                        target: Some(entity.into()),
+                        expected_revision: Some(revision),
+                        payload: json!({"workflow_ref":reference,"orchestration":{"mode":mode},
                 "work_configuration_ref":id,"inputs":inputs}),
-                },
-                binding,
-                &fingerprint,
-            )?;
-            Ok(result(&started))
-        })
+                    },
+                    binding,
+                    &fingerprint,
+                )?;
+                Ok(result(&started))
+            },
+        )
         .map_err(|mut error| {
             if error.code == "workflow_revision_unavailable" {
                 error.message = format!("{}。启动配置为 {id}。", error.message);
@@ -275,10 +283,11 @@ pub(super) fn dispatch(app: &App, name: &str, params: Value) -> devdesk_domain::
             Err(err("invalid_params", "领域对象 ID 需要规范 UUID"))
         }
     };
+    let domain_id = params["domain_id"].as_str();
     match name {
-        "query.domain.active" => Ok(packages.status()),
+        "query.domain.active" => Ok(packages.status_for(domain_id)),
         "query.domain.installed" => packages.installed(),
-        "query.domain.storage" => packages.storage(epoch()?),
+        "query.domain.storage" => packages.storage(domain_id, epoch()?),
         "domain.storage.configure" => {
             let expected = params["expected_revision"]
                 .as_u64()
@@ -292,11 +301,11 @@ pub(super) fn dispatch(app: &App, name: &str, params: Value) -> devdesk_domain::
             };
             let epoch = epoch()?;
             let (_, projects) =
-                packages.configure_storage(&workspace.global, epoch, expected, path)?;
+                packages.configure_storage(&workspace.global, domain_id, epoch, expected, path)?;
             workspace.reopen_available_domain_projects(projects)?;
-            workspace.discover_domain_projects(epoch)?;
+            workspace.discover_domain_projects(domain_id, epoch)?;
             app.domain_epoch.send_modify(|_| {});
-            packages.storage(epoch)
+            packages.storage(domain_id, epoch)
         }
         "domain.install" => {
             let archive = text("archive")?;
@@ -347,24 +356,23 @@ pub(super) fn dispatch(app: &App, name: &str, params: Value) -> devdesk_domain::
                 packages.deactivate(digest()?, epoch()?, uninstall, quiescent)?
             };
             let discovered = if name == "domain.activate" {
-                workspace.discover_domain_projects(epoch)
+                workspace.discover_domain_projects(None, epoch)
             } else {
                 Ok(())
             };
             publish(app, epoch);
             discovered?;
-            Ok(packages.status())
+            Ok(packages.status_for(domain_id))
         }
         "domain.project.create" => {
             let title = text("title")?;
             let command = command_identity(&params)?;
             let expected_epoch = epoch()?;
-            // Read before the closure: the closure holds the package registry's read lease.
-            let extension = packages.extension_sources()?;
             packages.with_sources(
+                domain_id,
                 expected_epoch,
                 params.get("connection"),
-                |digest, sources, plan| {
+                |resolved_domain, digest, sources, required_extensions, plan| {
                     let mut payload = json!({"title":title});
                     let mut existing_project = None;
                     let reuse = plan.is_some() && params["reuse_connection"] == true;
@@ -391,12 +399,10 @@ pub(super) fn dispatch(app: &App, name: &str, params: Value) -> devdesk_domain::
                     {
                         return Ok(previous.result);
                     }
-                    let required_extensions = packages.required_extensions()?;
                     let normalized_connection = match &plan {
-                        Some(plan) => devdesk_core::normalize_extension_connection(
-                            &required_extensions,
-                            plan,
-                        )?,
+                        Some(plan) => {
+                            devdesk_core::normalize_extension_connection(required_extensions, plan)?
+                        }
                         None => None,
                     };
                     if let Some(plan) = &plan {
@@ -404,7 +410,8 @@ pub(super) fn dispatch(app: &App, name: &str, params: Value) -> devdesk_domain::
                     }
                     if let Some((repository, mainline)) = &normalized_connection {
                         if reuse {
-                            let visibility = packages.project_visibility(Some(expected_epoch))?;
+                            let visibility = packages
+                                .project_visibility(Some(resolved_domain), Some(expected_epoch))?;
                             existing_project = workspace
                                 .global
                                 .domain_connected_project(repository, mainline, &visibility)?
@@ -452,9 +459,6 @@ pub(super) fn dispatch(app: &App, name: &str, params: Value) -> devdesk_domain::
                         result => (result?, false),
                     };
                     engine.adopt_domain_sources(sources)?;
-                    if !extension.is_empty() {
-                        engine.adopt_domain_sources(&extension)?;
-                    }
                     if let Some(plan) = plan
                         && normalized_connection.is_some()
                     {
@@ -561,7 +565,7 @@ pub(super) fn dispatch(app: &App, name: &str, params: Value) -> devdesk_domain::
                 return start_configured_domain_work(
                     &workspace,
                     packages,
-                    epoch()?,
+                    (domain_id, epoch()?),
                     owner,
                     command,
                     configuration,
@@ -572,7 +576,7 @@ pub(super) fn dispatch(app: &App, name: &str, params: Value) -> devdesk_domain::
             if configuration.is_some() && owner.is_none() {
                 return Err(err("invalid_params", "执行配置需要所属项目和工作对象"));
             }
-            packages.with_workflow(epoch()?, (reference, mode, owner.map(|owner| owner.0)), |package| {
+            packages.with_workflow(domain_id, epoch()?, (reference, mode, owner.map(|owner| owner.0)), |package| {
                 let identity = devdesk_domain::configuration_hash(&(package.digest, command));
                 let mut payload = json!({"workflow_ref":reference,"orchestration":{"mode":mode},
                     "role_agent_bindings":package.role_agent_bindings,"inputs":inputs});
@@ -714,12 +718,16 @@ pub(super) fn dispatch(app: &App, name: &str, params: Value) -> devdesk_domain::
         }
         "query.domain.contribution" => {
             let epoch = epoch()?;
-            let method = packages.contribution_projection(epoch, text("contribution")?)?;
+            let method =
+                packages.contribution_projection(domain_id, epoch, text("contribution")?)?;
             let mut input = params["input"]
                 .as_object()
                 .filter(|fields| fields.get("project_id").and_then(Value::as_str).is_some())
                 .cloned()
                 .ok_or_else(|| err("invalid_params", "领域贡献需要项目作用域"))?;
+            if let Some(domain_id) = domain_id {
+                input.insert("domain_id".into(), json!(domain_id));
+            }
             match method.as_str() {
                 "query.domain.entities" | "query.domain.entity" | "query.domain.workflow" => {
                     input.insert("epoch".into(), json!(epoch));
@@ -788,6 +796,7 @@ pub(super) fn dispatch(app: &App, name: &str, params: Value) -> devdesk_domain::
                 _ => return Err(err("invalid_params", "project_id 需要是项目 ID")),
             };
             packages.invoke(
+                domain_id,
                 epoch()?,
                 text("handler")?,
                 params["input"].clone(),
@@ -846,10 +855,19 @@ pub(super) async fn events(State(app): State<Arc<App>>) -> Response {
             return None;
         }
         let epoch = *rx.borrow_and_update();
+        let snapshot_app = app.clone();
+        let payload = tokio::task::spawn_blocking(move || {
+            snapshot_app
+                .workspace()
+                .and_then(|workspace| Ok(workspace.domain_packages()?.events_snapshot()))
+                .unwrap_or_else(|_| json!({"epoch": epoch, "domains": []}))
+        })
+        .await
+        .unwrap_or_else(|_| json!({"epoch": epoch, "domains": []}));
         let event = Event::default()
             .event("domain")
             .id(epoch.to_string())
-            .data(epoch.to_string());
+            .data(payload.to_string());
         Some((Ok::<_, std::convert::Infallible>(event), (app, rx, false)))
     });
     Sse::new(updates)
@@ -859,11 +877,13 @@ pub(super) async fn events(State(app): State<Arc<App>>) -> Response {
 
 pub(super) async fn asset(
     State(app): State<Arc<App>>,
-    Path((epoch, digest, path)): Path<(u64, String, String)>,
+    Path((domain_id, epoch, digest, path)): Path<(String, u64, String, String)>,
 ) -> Response {
-    let result = app
-        .workspace()
-        .and_then(|workspace| Ok(workspace.domain_packages()?.asset(epoch, &digest, &path)));
+    let result = app.workspace().and_then(|workspace| {
+        Ok(workspace
+            .domain_packages()?
+            .asset(&domain_id, epoch, &digest, &path))
+    });
     match result {
         Ok(Some(bytes)) => (
             [(
@@ -1175,6 +1195,34 @@ mod tests {
         assert!(active_ids.contains(spec_id));
         assert!(active_ids.contains(&delivery_id));
 
+        // Physical isolation check: `global.sqlite3` must NEVER store domain package sources!
+        let global_db = rusqlite::Connection::open(
+            std::path::Path::new(&workspace.global.root()).join("global.sqlite3"),
+        )
+        .unwrap();
+        let leaked_sources: i64 = global_db
+            .query_row(
+                "SELECT COUNT(*) FROM source_definitions WHERE identity LIKE 'sample-domain.%'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        let leaked_governance: i64 = global_db
+            .query_row(
+                "SELECT COUNT(*) FROM governance_records WHERE definition_id LIKE 'sample-domain.%'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(
+            leaked_sources, 0,
+            "domain package source leaked into global.sqlite3 source_definitions"
+        );
+        assert_eq!(
+            leaked_governance, 0,
+            "domain package record leaked into global.sqlite3 governance_records"
+        );
+
         let inactive_epoch = packages
             .deactivate(digest, epoch, false, |_| Ok(()))
             .unwrap();
@@ -1188,5 +1236,421 @@ mod tests {
         let restored_ids = listed(Some(next_epoch));
         assert!(restored_ids.contains(spec_id));
         assert!(restored_ids.contains(&delivery_id));
+    }
+}
+
+#[cfg(test)]
+mod multi_domain_tests {
+    use super::*;
+    use devdesk_core::{CatalogStore, id};
+
+    fn multi_domain_archive(identity: &str, version: &str) -> Vec<u8> {
+        use sha2::{Digest, Sha256};
+        use std::collections::BTreeMap;
+        use std::io::Write;
+        let spec_file = format!("specs/{identity}.check-v1.json");
+        let delivery_file = format!("deliveries/{identity}.output-v1.json");
+        let workflow_file = format!("workflows/{identity}.flow-v1.json");
+        let spec_ref = format!("{identity}.check:1");
+        let delivery_ref = format!("{identity}.output:1");
+        let workflow_ref = format!("{identity}.flow:1");
+        let spec = json!({
+            "type": "spec",
+            "identity": format!("{identity}.check"),
+            "revision": 1,
+            "scope": "global",
+            "name": format!("{identity} spec"),
+            "data": {
+                "schema_version": 3,
+                "body": "Check output.",
+                "checks": [{"key": "ok", "name": "OK", "instructions": "Verify."}]
+            }
+        });
+        let delivery = json!({
+            "type": "delivery_type",
+            "identity": format!("{identity}.output"),
+            "revision": 1,
+            "scope": "global",
+            "name": format!("{identity} output"),
+            "spec_refs": [spec_ref],
+            "data": {
+                "format": "json",
+                "producer": {
+                    "kind": "platform",
+                    "tools": ["materials.capture"]
+                },
+                "content_schema": { "type": "object" }
+            }
+        });
+        let workflow = json!({
+            "type": "workflow",
+            "identity": format!("{identity}.flow"),
+            "revision": 1,
+            "scope": "global",
+            "name": format!("{identity} flow"),
+            "data": {
+                "schema_version": 6,
+                "inputs": {},
+                "stages": [{ "key": "run", "name": "Run" }],
+                "steps": [{
+                    "key": "inspect",
+                    "name": "Inspect",
+                    "stage": "run",
+                    "executor": {
+                        "type": "tool",
+                        "tool_ref": "builtin-tool-materials-capture:2",
+                        "arguments": {
+                            "inputs": { "type": "constant", "value": { "domain": identity } }
+                        }
+                    },
+                    "outputs": {
+                        "report": { "delivery_ref": delivery_ref }
+                    }
+                }],
+                "outputs": {
+                    "report": { "step": "inspect", "port": "report" }
+                },
+                "completion": { "op": "outcome", "step": "inspect", "outcome": "succeeded" }
+            }
+        });
+        let kinds = [
+            "role",
+            "skill",
+            "spec",
+            "standard",
+            "workflow",
+            "delivery_type",
+            "capability",
+            "agent",
+            "model",
+            "model_provider",
+            "model_catalog",
+            "harness",
+            "sandbox",
+            "tool",
+            "permission_profile",
+        ];
+        let mut types = serde_json::Map::new();
+        for kind in kinds {
+            types.insert(
+                kind.into(),
+                match kind {
+                    "spec" => json!([spec_file]),
+                    "delivery_type" => json!([delivery_file]),
+                    "workflow" => json!([workflow_file]),
+                    _ => json!([]),
+                },
+            );
+        }
+        let records: Vec<devdesk_domain::ConfigurationRecord> = [&spec, &delivery, &workflow]
+            .into_iter()
+            .map(|raw| {
+                serde_json::from_value::<devdesk_domain::SourceDefinition>(raw.clone())
+                    .unwrap()
+                    .into_record()
+                    .unwrap()
+            })
+            .collect();
+        let usage = json!({
+            "schema_version": 1,
+            "references": devdesk_domain::configuration_usage_index(&records).unwrap()
+        });
+        let _ = (&spec_ref, &delivery_ref, &workflow_ref);
+        let mut files: BTreeMap<String, Vec<u8>> = BTreeMap::from([
+            (
+                format!("configurations/{spec_file}"),
+                serde_json::to_vec(&spec).unwrap(),
+            ),
+            (
+                format!("configurations/{delivery_file}"),
+                serde_json::to_vec(&delivery).unwrap(),
+            ),
+            (
+                format!("configurations/{workflow_file}"),
+                serde_json::to_vec(&workflow).unwrap(),
+            ),
+            (
+                "configurations/defaults.json".into(),
+                serde_json::to_vec(&json!({})).unwrap(),
+            ),
+            (
+                "configurations/usage.json".into(),
+                serde_json::to_vec(&usage).unwrap(),
+            ),
+            (
+                "configurations/manifest.json".into(),
+                serde_json::to_vec(&json!({
+                    "schema_version": 1,
+                    "bundle_version": format!("{identity}-{version}"),
+                    "types": types,
+                    "defaults": "defaults.json",
+                    "usage_index": "usage.json",
+                }))
+                .unwrap(),
+            ),
+            (
+                "ui/web/workbench.mjs".into(),
+                format!("export const domain = '{identity}@{version}';").into_bytes(),
+            ),
+        ]);
+        let digests: BTreeMap<_, _> = files
+            .iter()
+            .map(|(path, body)| (path.clone(), format!("{:x}", Sha256::digest(body))))
+            .collect();
+        files.insert(
+            "manifest.json".into(),
+            serde_json::to_vec(&json!({
+                "format": 2,
+                "id": identity,
+                "version": version,
+                "domain_protocol": 2,
+                "requires": { "handlers": [], "extensions": [] },
+                "files": digests,
+            }))
+            .unwrap(),
+        );
+        let mut writer = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+        for (name, body) in files {
+            writer
+                .start_file(name, zip::write::SimpleFileOptions::default())
+                .unwrap();
+            writer.write_all(&body).unwrap();
+        }
+        writer.finish().unwrap().into_inner()
+    }
+
+    #[test]
+    fn four_domains_run_concurrently_with_hot_lifecycle_and_zero_global_pollution() {
+        use std::collections::BTreeMap;
+        let root = tempfile::tempdir().unwrap();
+        let workspace = Workspace::open_with_adapters(
+            root.path(),
+            devdesk_adapters::noop_execution_adapters(root.path()).unwrap(),
+        )
+        .unwrap();
+        let packages = workspace.domain_packages().unwrap();
+        let domain_names = ["alpha", "beta", "gamma", "delta"];
+        let mut digests = BTreeMap::new();
+        let mut epochs = BTreeMap::new();
+        let mut projects = BTreeMap::new();
+
+        // 1. Install and concurrently enable all 4 domains.
+        for name in domain_names {
+            let archive = multi_domain_archive(name, "1.0.0");
+            let installed = packages.install(&archive).unwrap();
+            let digest = installed["digest"].as_str().unwrap().to_owned();
+            let expected = packages.epoch();
+            let epoch = packages
+                .activate(&digest, expected, |_| Ok(()), |_| Ok(()))
+                .unwrap();
+            digests.insert(name, digest);
+            epochs.insert(name, epoch);
+        }
+        let status = packages.status();
+        assert_eq!(status["domains"].as_array().unwrap().len(), 4);
+        assert_eq!(
+            packages.events_snapshot()["domains"]
+                .as_array()
+                .unwrap()
+                .len(),
+            4
+        );
+
+        // 2. Create one project and start one workflow in each of the 4 domains concurrently.
+        for name in domain_names {
+            let epoch = epochs[name];
+            let wf_ref = format!("{name}.flow:1");
+            let project_id = packages
+                .with_workflow(Some(name), epoch, (&wf_ref, "rust", None), |pkg| {
+                    let created = workspace.create_project(
+                        Command {
+                            command_id: id(),
+                            target: None,
+                            expected_revision: None,
+                            payload: json!({"title": format!("Project {name}")}),
+                        },
+                        |pid| packages.bind_project(pid, pkg.digest),
+                    )?;
+                    let pid = created["id"].as_str().unwrap().to_owned();
+                    workspace
+                        .project_engine(Some(&pid))?
+                        .adopt_domain_sources(pkg.sources)?;
+                    workspace.dispatch_with_receipt(
+                        "workflow.start",
+                        json!({
+                            "project_id": &pid,
+                            "command_id": id(),
+                            "target": &pid,
+                            "expected_revision": devdesk_core::project_creation::INITIAL_PROJECT_REVISION,
+                            "payload": {
+                                "workflow_ref": wf_ref,
+                                "orchestration": { "mode": "rust" },
+                                "inputs": {}
+                            }
+                        }),
+                        Some(epoch),
+                    )?;
+                    Ok(pid)
+                })
+                .unwrap();
+            projects.insert(name, project_id);
+        }
+
+        // All 4 domains' projects are permitted concurrently and isolated in project_directory.
+        for name in domain_names {
+            assert!(packages.permits_project(&projects[name]).unwrap());
+            let dir = workspace
+                .dispatch_public_rpc(
+                    "query.project_directory",
+                    json!({"domain_id": name, "domain_epoch": epochs[name]}),
+                )
+                .unwrap()
+                .value;
+            let ids: Vec<_> = dir["projects"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|row| row["id"].as_str().unwrap())
+                .collect();
+            assert_eq!(ids, vec![projects[name].as_str()]);
+            // Domain asset URL resolves independently for each domain.
+            let asset = packages
+                .asset(name, epochs[name], &digests[name], "ui/web/workbench.mjs")
+                .unwrap();
+            assert_eq!(
+                String::from_utf8(asset).unwrap(),
+                format!("export const domain = '{name}@1.0.0';")
+            );
+        }
+
+        // 3. Execute global catalog mutations referencing each domain's ephemeral spec.
+        let generation = devdesk_domain::template_catalog_generation(
+            &workspace.global.configuration_snapshot().unwrap().state,
+        );
+        for name in domain_names {
+            let created = workspace
+                .dispatch_public_rpc(
+                    "delivery_type.create",
+                    json!({
+                        "domain_id": name,
+                        "domain_epoch": epochs[name],
+                        "command_id": id(),
+                        "expected_catalog_generation": generation,
+                        "payload": {
+                            "name": format!("Global {name} delivery"),
+                            "spec_refs": [format!("{name}.check:1")],
+                            "data": {"format": "markdown", "body": name}
+                        }
+                    }),
+                )
+                .unwrap()
+                .value;
+            assert!(created["id"].is_string());
+        }
+
+        // 4. Advance workflows across all 4 domains concurrently via scheduler tick.
+        workspace.tick(|| false).unwrap();
+
+        // 5. Hot-upgrade beta to 2.0.0 and deactivate+uninstall delta while alpha & gamma stay live!
+        let beta_v2 = multi_domain_archive("beta", "2.0.0");
+        let beta_v2_digest = packages.install(&beta_v2).unwrap()["digest"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        let beta_v2_epoch = packages
+            .activate(&beta_v2_digest, epochs["beta"], |_| Ok(()), |_| Ok(()))
+            .unwrap();
+        let after_uninstall_epoch = packages
+            .deactivate(&digests["delta"], epochs["delta"], true, |_| Ok(()))
+            .unwrap();
+        assert!(after_uninstall_epoch > beta_v2_epoch);
+
+        // alpha, beta(v2), gamma remain active with valid epochs; delta is gone.
+        assert_eq!(packages.status()["domains"].as_array().unwrap().len(), 3);
+        assert!(packages.permits_project(&projects["alpha"]).unwrap());
+        assert!(packages.permits_project(&projects["beta"]).unwrap());
+        assert!(packages.permits_project(&projects["gamma"]).unwrap());
+        assert!(!packages.permits_project(&projects["delta"]).unwrap());
+        // alpha & gamma keep their original epochs completely valid!
+        assert!(
+            workspace
+                .dispatch_public_rpc(
+                    "query.project_directory",
+                    json!({"domain_id": "alpha", "domain_epoch": epochs["alpha"]}),
+                )
+                .is_ok()
+        );
+        assert!(
+            workspace
+                .dispatch_public_rpc(
+                    "query.project_directory",
+                    json!({"domain_id": "gamma", "domain_epoch": epochs["gamma"]}),
+                )
+                .is_ok()
+        );
+        // Upgraded beta serves v2 asset under beta_v2_epoch; old beta epoch is rejected.
+        let beta_asset = packages
+            .asset(
+                "beta",
+                beta_v2_epoch,
+                &beta_v2_digest,
+                "ui/web/workbench.mjs",
+            )
+            .unwrap();
+        assert_eq!(
+            String::from_utf8(beta_asset).unwrap(),
+            "export const domain = 'beta@2.0.0';"
+        );
+        assert!(
+            packages
+                .asset(
+                    "beta",
+                    epochs["beta"],
+                    &digests["beta"],
+                    "ui/web/workbench.mjs"
+                )
+                .is_none()
+        );
+        assert!(
+            packages
+                .asset(
+                    "delta",
+                    epochs["delta"],
+                    &digests["delta"],
+                    "ui/web/workbench.mjs"
+                )
+                .is_none()
+        );
+
+        // 6. Direct SQLite check on global.sqlite3: ZERO rows from ANY domain package!
+        let global_db = rusqlite::Connection::open(
+            std::path::Path::new(&workspace.global.root()).join("global.sqlite3"),
+        )
+        .unwrap();
+        for name in domain_names {
+            let pattern = format!("{name}.%");
+            let source_count: i64 = global_db
+                .query_row(
+                    "SELECT COUNT(*) FROM source_definitions WHERE identity LIKE ?",
+                    [&pattern],
+                    |row| row.get(0),
+                )
+                .unwrap();
+            let gov_count: i64 = global_db
+                .query_row(
+                    "SELECT COUNT(*) FROM governance_records WHERE definition_id LIKE ?",
+                    [&pattern],
+                    |row| row.get(0),
+                )
+                .unwrap();
+            assert_eq!(
+                source_count, 0,
+                "domain {name} leaked source_definitions into global.sqlite3"
+            );
+            assert_eq!(
+                gov_count, 0,
+                "domain {name} leaked governance_records into global.sqlite3"
+            );
+        }
     }
 }

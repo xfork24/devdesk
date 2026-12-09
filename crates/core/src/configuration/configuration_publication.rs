@@ -1,7 +1,41 @@
 //! Publication of a complete configuration candidate. Only configuration
 //! records are compared; execution history is never loaded or diffed here.
 use crate::{concurrency::*, *};
+use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
+
+thread_local! {
+    static EPHEMERAL_DOMAIN_SOURCES: RefCell<Vec<ConfigurationRecord>> = const { RefCell::new(Vec::new()) };
+}
+
+struct EphemeralDomainSourcesGuard {
+    previous: Vec<ConfigurationRecord>,
+}
+
+impl Drop for EphemeralDomainSourcesGuard {
+    fn drop(&mut self) {
+        let previous = std::mem::take(&mut self.previous);
+        EPHEMERAL_DOMAIN_SOURCES.with(|cell| {
+            *cell.borrow_mut() = previous;
+        });
+    }
+}
+
+/// Overlays read-only domain package sources in memory for global configuration commands
+/// without ever writing copies of domain sources into `global.sqlite3`.
+pub fn with_ephemeral_domain_sources<T>(
+    sources: Vec<ConfigurationRecord>,
+    f: impl FnOnce() -> T,
+) -> T {
+    let previous =
+        EPHEMERAL_DOMAIN_SOURCES.with(|cell| std::mem::replace(&mut *cell.borrow_mut(), sources));
+    let _guard = EphemeralDomainSourcesGuard { previous };
+    f()
+}
+
+fn current_ephemeral_domain_sources() -> Vec<ConfigurationRecord> {
+    EPHEMERAL_DOMAIN_SOURCES.with(|cell| cell.borrow().clone())
+}
 
 pub struct ConfigurationPublication {
     pub read_set: ReadSet,
@@ -381,7 +415,33 @@ impl Engine {
         if let Some(receipt) = self.store.replay_commit(&c.command_id, fingerprint)? {
             return Ok(Some(receipt.result));
         }
-        let before = self.store.configuration_snapshot()?;
+        let before_store = self.store.configuration_snapshot()?;
+        let ephemeral = if self.store.project_id().is_none() {
+            current_ephemeral_domain_sources()
+        } else {
+            Vec::new()
+        };
+        let before = if ephemeral.is_empty() {
+            before_store
+        } else {
+            let mut overlaid = before_store.state.as_ref().clone();
+            let mut existing: BTreeSet<String> =
+                overlaid.governance.iter().map(|r| r.id.clone()).collect();
+            for source in ephemeral {
+                if existing.insert(source.id.clone()) {
+                    overlaid.governance.push(source);
+                }
+            }
+            register_template_members(
+                &mut overlaid,
+                template_catalog_generation(&before_store.state),
+            );
+            Arc::new(ConfigurationCatalogSnapshot::new(
+                overlaid,
+                before_store.revision,
+                before_store.repository_ready,
+            )?)
+        };
         let transfer = configuration_transfer_witness(self.store.as_ref())?;
         if template_definition_write(method)
             && let Some(target) = c.target.as_deref().and_then(|id| before.record(id))

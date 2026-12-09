@@ -159,23 +159,24 @@ pub struct WorkflowPackage<'a> {
     pub entity_bindings: BTreeMap<Id, DomainWorkflowBinding>,
 }
 
-pub(super) fn experience_domains(root: &Path) -> Result<(BTreeMap<Id, String>, Option<String>)> {
+pub(super) fn experience_domains(root: &Path) -> Result<(BTreeMap<Id, String>, BTreeSet<String>)> {
     let path = root.join("domain-packages.sqlite3");
     if !path.exists() {
-        return Ok((BTreeMap::new(), None));
+        return Ok((BTreeMap::new(), BTreeSet::new()));
     }
     reject_symlink(&path)?;
     let db = Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
         .map_err(storage)?;
-    let active = db
-        .query_row(
-            "SELECT p.id FROM active_domain a
-             JOIN domain_packages p ON p.digest=a.digest WHERE a.singleton=1",
-            [],
-            |row| row.get(0),
-        )
-        .optional()
-        .map_err(storage)?;
+    let enabled = {
+        let mut query = db
+            .prepare("SELECT domain_id FROM enabled_domains")
+            .map_err(storage)?;
+        query
+            .query_map([], |row| row.get(0))
+            .map_err(storage)?
+            .collect::<rusqlite::Result<BTreeSet<String>>>()
+            .map_err(storage)?
+    };
     let mut query = db
         .prepare(
             "SELECT d.project, coalesce(p.id, ':' || d.digest) FROM domain_projects d
@@ -187,7 +188,7 @@ pub(super) fn experience_domains(root: &Path) -> Result<(BTreeMap<Id, String>, O
         .map_err(storage)?
         .collect::<rusqlite::Result<BTreeMap<_, _>>>()
         .map_err(storage)?;
-    Ok((projects, active))
+    Ok((projects, enabled))
 }
 
 pub fn is_digest(value: &str) -> bool {
@@ -959,9 +960,27 @@ pub struct DomainConfigurationSources {
     pub defaults: Value,
 }
 
-struct Active {
+#[derive(Clone)]
+struct EnabledDomain {
     epoch: u64,
-    package: Option<Arc<Package>>,
+    package: Arc<Package>,
+}
+
+struct DomainSlot {
+    state: RwLock<Option<EnabledDomain>>,
+}
+
+impl DomainSlot {
+    fn new(enabled: Option<EnabledDomain>) -> Self {
+        Self {
+            state: RwLock::new(enabled),
+        }
+    }
+}
+
+struct ClockState {
+    epoch: u64,
+    primary_domain: Option<String>,
 }
 
 pub struct ProjectVisibility {
@@ -982,13 +1001,18 @@ impl ProjectVisibility {
     }
 }
 
-/// Serializes only activation lifecycle. Invocations pin their read lease until
-/// the bounded worker exits so that deactivation cannot publish mid-operation.
+/// Manages multiple concurrently enabled domain packages with per-domain read/write
+/// isolation. Lifecycle transitions on one domain only lock that domain's slot and
+/// never block invocations or invalidate epochs of other concurrently enabled domains.
+///
+/// Lock ordering (strict, deadlock-free):
+/// `slots` (short lookup only) -> `slot.state` -> `clock` -> `db`.
 pub struct DomainPackages {
     root: PathBuf,
     data_parent: PathBuf,
     db: Mutex<Connection>,
-    active: RwLock<Active>,
+    clock: RwLock<ClockState>,
+    slots: RwLock<BTreeMap<String, Arc<DomainSlot>>>,
 }
 
 impl DomainPackages {
@@ -1007,103 +1031,316 @@ impl DomainPackages {
              CREATE TABLE IF NOT EXISTS domain_packages(
                 digest TEXT PRIMARY KEY, id TEXT NOT NULL, version TEXT NOT NULL,
                 zip BLOB NOT NULL, UNIQUE(id, version));
+             CREATE TABLE IF NOT EXISTS domain_package_metadata(
+                digest TEXT PRIMARY KEY REFERENCES domain_packages(digest) ON DELETE CASCADE,
+                id TEXT NOT NULL,
+                version TEXT NOT NULL,
+                required_extensions TEXT NOT NULL,
+                summary TEXT NOT NULL);
              CREATE TABLE IF NOT EXISTS domain_package_identities(
                 digest TEXT PRIMARY KEY, id TEXT NOT NULL);
              INSERT OR IGNORE INTO domain_package_identities SELECT digest,id FROM domain_packages;
              CREATE TABLE IF NOT EXISTS domain_projects(
                 project TEXT PRIMARY KEY, digest TEXT NOT NULL);
              CREATE INDEX IF NOT EXISTS domain_projects_digest ON domain_projects(digest);
-             CREATE TABLE IF NOT EXISTS active_domain(
+             CREATE TABLE IF NOT EXISTS enabled_domains(
+                domain_id TEXT PRIMARY KEY,
+                digest TEXT NOT NULL REFERENCES domain_packages(digest),
+                epoch INTEGER NOT NULL);
+             CREATE TABLE IF NOT EXISTS domain_epoch_clock(
                 singleton INTEGER PRIMARY KEY CHECK(singleton=1),
-                epoch INTEGER NOT NULL, digest TEXT REFERENCES domain_packages(digest));
-             INSERT OR IGNORE INTO active_domain VALUES(1,0,NULL);",
+                epoch INTEGER NOT NULL,
+                primary_domain TEXT);
+             INSERT OR IGNORE INTO domain_epoch_clock VALUES(1, 0, NULL);",
         )
         .map_err(storage)?;
         db.execute_batch(storage::SCHEMA).map_err(storage)?;
         storage::restore_package_identities(&db)?;
-        let (mut epoch, installed_digest, domain, archive): (
-            u64,
-            Option<String>,
-            Option<String>,
-            Option<Vec<u8>>,
-        ) = db
-            .query_row(
-                "SELECT a.epoch, a.digest, p.id, p.zip FROM active_domain a
-             LEFT JOIN domain_packages p ON p.digest=a.digest WHERE singleton=1",
-                [],
-                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
-            )
-            .map_err(storage)?;
-        let available = domain
-            .as_deref()
-            .map_or(Ok(()), |id| storage::require_configured_storage(&db, id));
-        let package = match available {
-            Ok(()) => {
-                let package = archive
-                    .as_deref()
-                    .map(|bytes| Package::read(bytes, Some(root)))
-                    .transpose()?
-                    .map(Arc::new);
-                if package.as_ref().map(|p| &p.digest) != installed_digest.as_ref() {
-                    return Err(err("storage", "活动领域包摘要与存储内容不符"));
-                }
-                if let Some(package) = &package
-                    && let Err(error) = storage::recover_configured_projects(
-                        &db,
-                        root,
-                        data_parent,
-                        &package.manifest.id,
-                    )
-                {
-                    eprintln!(
-                        "{}",
-                        json!({"type":"domain_project_recovery_failed","domain":package.manifest.id,
-                            "reason":error.code,"message":error.message})
-                    );
-                }
-                package
-            }
-            Err(error) if error.code == DOMAIN_STORAGE_UNAVAILABLE => {
-                epoch = next_epoch(epoch)?;
-                db.execute(
-                    "UPDATE active_domain SET epoch=?,digest=NULL WHERE singleton=1",
-                    [epoch],
+        // Backfill metadata index for any installed packages missing a metadata row.
+        let unindexed: Vec<(String, Vec<u8>)> = {
+            let mut query = db
+                .prepare(
+                    "SELECT p.digest, p.zip FROM domain_packages p
+                     LEFT JOIN domain_package_metadata m ON m.digest=p.digest
+                     WHERE m.digest IS NULL",
                 )
                 .map_err(storage)?;
-                eprintln!(
-                    "{}",
-                    json!({"type":"domain_startup_fallback","domain":domain,
-                        "epoch":epoch,"reason":error.code,"message":error.message})
-                );
-                None
-            }
-            Err(error) => return Err(error),
+            query
+                .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+                .map_err(storage)?
+                .collect::<rusqlite::Result<Vec<_>>>()
+                .map_err(storage)?
         };
+        for (installed_digest, archive) in unindexed {
+            if let Ok(package) = Package::read(&archive, Some(root))
+                && package.digest == installed_digest
+            {
+                insert_package_metadata(&db, &package)?;
+            }
+        }
+        let (mut clock_epoch, mut primary_domain): (u64, Option<String>) = db
+            .query_row(
+                "SELECT epoch, primary_domain FROM domain_epoch_clock WHERE singleton=1",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .map_err(storage)?;
+        let rows: Vec<(String, String, u64, Vec<u8>)> = {
+            let mut query = db
+                .prepare(
+                    "SELECT e.domain_id, e.digest, e.epoch, p.zip
+                     FROM enabled_domains e
+                     JOIN domain_packages p ON p.digest=e.digest
+                     ORDER BY e.domain_id",
+                )
+                .map_err(storage)?;
+            query
+                .query_map([], |row| {
+                    Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?))
+                })
+                .map_err(storage)?
+                .collect::<rusqlite::Result<Vec<_>>>()
+                .map_err(storage)?
+        };
+        let mut slots = BTreeMap::new();
+        let mut fallback_occurred = false;
+        for (domain_id, installed_digest, domain_epoch, archive) in rows {
+            clock_epoch = clock_epoch.max(domain_epoch);
+            match storage::require_configured_storage(&db, &domain_id) {
+                Ok(()) => {
+                    let package = Arc::new(Package::read(&archive, Some(root))?);
+                    if package.digest != installed_digest || package.manifest.id != domain_id {
+                        return Err(err("storage", "活动领域包摘要与存储内容不符"));
+                    }
+                    if let Err(error) =
+                        storage::recover_configured_projects(&db, root, data_parent, &domain_id)
+                    {
+                        eprintln!(
+                            "{}",
+                            json!({"type":"domain_project_recovery_failed","domain":domain_id,
+                                "reason":error.code,"message":error.message})
+                        );
+                    }
+                    slots.insert(
+                        domain_id,
+                        Arc::new(DomainSlot::new(Some(EnabledDomain {
+                            epoch: domain_epoch,
+                            package,
+                        }))),
+                    );
+                }
+                Err(error) if error.code == DOMAIN_STORAGE_UNAVAILABLE => {
+                    fallback_occurred = true;
+                    clock_epoch = next_epoch(clock_epoch)?;
+                    db.execute(
+                        "DELETE FROM enabled_domains WHERE domain_id=?",
+                        [&domain_id],
+                    )
+                    .map_err(storage)?;
+                    eprintln!(
+                        "{}",
+                        json!({"type":"domain_startup_fallback","domain":domain_id,
+                            "epoch":clock_epoch,"reason":error.code,"message":error.message})
+                    );
+                }
+                Err(error) => return Err(error),
+            }
+        }
+        if primary_domain
+            .as_deref()
+            .is_none_or(|id| !slots.contains_key(id))
+        {
+            primary_domain = slots.keys().next().cloned();
+            fallback_occurred = true;
+        }
+        if fallback_occurred {
+            db.execute(
+                "UPDATE domain_epoch_clock SET epoch=?1, primary_domain=?2 WHERE singleton=1",
+                params![clock_epoch, primary_domain],
+            )
+            .map_err(storage)?;
+        }
         Ok(Self {
             root: root.into(),
             data_parent: data_parent.into(),
             db: Mutex::new(db),
-            active: RwLock::new(Active { epoch, package }),
+            clock: RwLock::new(ClockState {
+                epoch: clock_epoch,
+                primary_domain,
+            }),
+            slots: RwLock::new(slots),
         })
     }
 
+    fn slot(&self, domain_id: &str) -> Arc<DomainSlot> {
+        if let Some(slot) = self.slots.read().unwrap().get(domain_id) {
+            return slot.clone();
+        }
+        self.slots
+            .write()
+            .unwrap()
+            .entry(domain_id.to_owned())
+            .or_insert_with(|| Arc::new(DomainSlot::new(None)))
+            .clone()
+    }
+
+    fn slot_if_present(&self, domain_id: &str) -> Option<Arc<DomainSlot>> {
+        self.slots.read().unwrap().get(domain_id).cloned()
+    }
+
+    fn snapshot_slots(&self) -> Vec<(String, Arc<DomainSlot>)> {
+        self.slots
+            .read()
+            .unwrap()
+            .iter()
+            .map(|(id, slot)| (id.clone(), slot.clone()))
+            .collect()
+    }
+
+    fn enabled_snapshot(&self) -> (u64, Option<String>, Vec<(String, EnabledDomain)>) {
+        let slots = self.snapshot_slots();
+        let mut enabled = Vec::new();
+        for (id, slot) in slots {
+            if let Some(entry) = slot.state.read().unwrap().clone() {
+                enabled.push((id, entry));
+            }
+        }
+        let clock = self.clock.read().unwrap();
+        (clock.epoch, clock.primary_domain.clone(), enabled)
+    }
+
+    /// Resolves the target domain slot for a request, holding NO locks after returning the
+    /// slot handle. Callers then acquire ONLY that single domain's `slot.state` read lock.
+    fn resolve_slot(
+        &self,
+        domain_id: Option<&str>,
+        expected_epoch: u64,
+    ) -> Result<(Arc<DomainSlot>, u64)> {
+        if let Some(id) = domain_id {
+            let slot = self
+                .slot_if_present(id)
+                .ok_or_else(|| err("domain_inactive", "指定领域当前未启用"))?;
+            let clock_epoch = self.clock.read().unwrap().epoch;
+            return Ok((slot, clock_epoch));
+        }
+        let slots = self.snapshot_slots();
+        let mut matched_by_epoch = None;
+        for (id, slot) in &slots {
+            if let Some(entry) = slot.state.read().unwrap().as_ref()
+                && entry.epoch == expected_epoch
+            {
+                matched_by_epoch = Some((id.clone(), slot.clone()));
+                break;
+            }
+        }
+        let (clock_epoch, primary_domain) = {
+            let clock = self.clock.read().unwrap();
+            (clock.epoch, clock.primary_domain.clone())
+        };
+        if let Some((_, slot)) = matched_by_epoch {
+            return Ok((slot, clock_epoch));
+        }
+        if expected_epoch != clock_epoch {
+            return Err(err("domain_epoch_conflict", "活动的领域代次已变化"));
+        }
+        if let Some(primary) = primary_domain
+            && let Some(slot) = self.slot_if_present(&primary)
+        {
+            return Ok((slot, clock_epoch));
+        }
+        for (_, slot) in slots {
+            if slot.state.read().unwrap().is_some() {
+                return Ok((slot, clock_epoch));
+            }
+        }
+        Err(err("domain_inactive", "当前没有活动领域"))
+    }
+
+    fn verify_domain_epoch(expected: u64, domain_epoch: u64, clock_epoch: u64) -> Result<()> {
+        if expected == domain_epoch || expected == clock_epoch {
+            Ok(())
+        } else {
+            Err(err("domain_epoch_conflict", "活动的领域代次已变化"))
+        }
+    }
+
     pub fn epoch(&self) -> u64 {
-        self.active.read().unwrap().epoch
+        self.clock.read().unwrap().epoch
+    }
+
+    pub fn enabled_domain_epochs(&self) -> Vec<(String, u64)> {
+        let (_, _, enabled) = self.enabled_snapshot();
+        enabled
+            .into_iter()
+            .map(|(id, entry)| (id, entry.epoch))
+            .collect()
     }
 
     pub fn status(&self) -> Value {
-        let active = self.active.read().unwrap();
-        let package = active.package.as_deref();
+        self.status_for(None)
+    }
+
+    pub fn status_for(&self, domain_id: Option<&str>) -> Value {
+        let (clock_epoch, primary_domain, enabled) = self.enabled_snapshot();
+        let domains: Vec<Value> = enabled
+            .iter()
+            .map(|(id, entry)| {
+                let p = entry.package.as_ref();
+                json!({
+                    "id": id,
+                    "digest": p.digest,
+                    "version": p.manifest.version,
+                    "epoch": entry.epoch,
+                    "active": p.summary(),
+                    "contributions": &p.contributions,
+                    "targets": p.manifest.ui.as_ref().map(|ui| &ui.targets),
+                    "sources": p.sources.as_ref(),
+                    "agent_workflows": &p.agent_workflows,
+                    "defaults": &p.defaults,
+                    "project_connection": p.runtime().and_then(|r| r.project_connection.as_deref()),
+                    "entity_types": &p.entity_types,
+                })
+            })
+            .collect();
+        let selected = if let Some(requested) = domain_id {
+            enabled.iter().find(|(id, _)| id == requested)
+        } else {
+            primary_domain
+                .as_deref()
+                .and_then(|id| enabled.iter().find(|(k, _)| k == id))
+                .or_else(|| enabled.first())
+        };
+        let package = selected.map(|(_, entry)| entry.package.as_ref());
         json!({
-            "epoch":active.epoch,
-            "active":package.map(|p| p.summary()),
-            "contributions":package.map(|p| &p.contributions),
-            "targets":package.and_then(|p| p.manifest.ui.as_ref()).map(|ui| &ui.targets),
-            "sources":package.map(|p| p.sources.as_ref()),
-            "agent_workflows":package.map(|p| &p.agent_workflows),
-            "defaults":package.map(|p| &p.defaults),
-            "project_connection":package.and_then(|p| p.runtime()).and_then(|r| r.project_connection.as_deref()),
-            "entity_types":package.map(|p| &p.entity_types),
+            "epoch": clock_epoch,
+            "domains": domains,
+            "active": package.map(|p| p.summary()),
+            "contributions": package.map(|p| &p.contributions),
+            "targets": package.and_then(|p| p.manifest.ui.as_ref()).map(|ui| &ui.targets),
+            "sources": package.map(|p| p.sources.as_ref()),
+            "agent_workflows": package.map(|p| &p.agent_workflows),
+            "defaults": package.map(|p| &p.defaults),
+            "project_connection": package.and_then(|p| p.runtime()).and_then(|r| r.project_connection.as_deref()),
+            "entity_types": package.map(|p| &p.entity_types),
+        })
+    }
+
+    pub fn events_snapshot(&self) -> Value {
+        let (clock_epoch, _, enabled) = self.enabled_snapshot();
+        let domains: Vec<Value> = enabled
+            .iter()
+            .map(|(id, entry)| {
+                json!({
+                    "id": id,
+                    "digest": entry.package.digest,
+                    "version": entry.package.manifest.version,
+                    "epoch": entry.epoch,
+                })
+            })
+            .collect();
+        json!({
+            "epoch": clock_epoch,
+            "domains": domains,
         })
     }
 
@@ -1150,6 +1387,7 @@ impl DomainPackages {
                 storage(e)
             }
         })?;
+        insert_package_metadata(&tx, &package)?;
         // Project membership outlives the installed archive.
         tx.execute(
             "INSERT INTO domain_package_identities VALUES(?,?) ON CONFLICT(digest) DO UPDATE SET id=excluded.id",
@@ -1167,7 +1405,6 @@ impl DomainPackages {
         prepare: impl FnOnce(Vec<String>) -> Result<()>,
         quiescent: impl FnOnce(Vec<String>) -> Result<()>,
     ) -> Result<u64> {
-        check_epoch(expected, self.epoch())?;
         let archive: Vec<u8> = self
             .db
             .lock()
@@ -1184,7 +1421,18 @@ impl DomainPackages {
         if package.digest != digest {
             return Err(err("storage", "领域包内容与登记摘要不符"));
         }
-        let id = &package.manifest.id;
+        let domain_id = package.manifest.id.clone();
+        let slot = self.slot(&domain_id);
+        // Fast epoch pre-check before spawning Docker worker or reopening projects.
+        {
+            let current_slot_epoch = slot.state.read().unwrap().as_ref().map(|e| e.epoch);
+            let clock_epoch = self.clock.read().unwrap().epoch;
+            if let Some(slot_epoch) = current_slot_epoch {
+                Self::verify_domain_epoch(expected, slot_epoch, clock_epoch)?;
+            } else {
+                check_epoch(expected, clock_epoch)?;
+            }
+        }
         if let Some(runtime) = package.runtime() {
             worker::describe(&package, runtime)?;
         }
@@ -1193,29 +1441,43 @@ impl DomainPackages {
             &self.db.lock().unwrap(),
             &self.root,
             &self.data_parent,
-            id,
+            &domain_id,
         )?;
-        prepare(self.projects(id)?)?;
-        let mut active = self.active.write().unwrap();
-        check_epoch(expected, active.epoch)?;
-        if active.package.as_ref().is_some_and(|p| p.digest == digest) {
-            return Ok(active.epoch);
+        prepare(self.projects(&domain_id)?)?;
+        // Only lock this domain's slot: other enabled domains keep executing concurrently.
+        let mut slot_guard = slot.state.write().unwrap();
+        let clock_epoch = self.clock.read().unwrap().epoch;
+        if let Some(existing) = slot_guard.as_ref() {
+            Self::verify_domain_epoch(expected, existing.epoch, clock_epoch)?;
+            if existing.package.digest == digest {
+                return Ok(existing.epoch);
+            }
+            if !package.retains_active_contract(&existing.package) {
+                quiescent(self.projects(&existing.package.manifest.id)?)?;
+            }
+        } else {
+            check_epoch(expected, clock_epoch)?;
         }
-        if let Some(previous) = &active.package
-            && !package.retains_active_contract(previous)
-        {
-            quiescent(self.projects(&previous.manifest.id)?)?;
-        }
-        let db = self.db.lock().unwrap();
-        let epoch = next_epoch(expected)?;
-        db.execute(
-            "UPDATE active_domain SET epoch=?,digest=? WHERE singleton=1",
-            params![epoch, digest],
+        let mut clock_guard = self.clock.write().unwrap();
+        let epoch = next_epoch(clock_guard.epoch)?;
+        let mut db = self.db.lock().unwrap();
+        let tx = db.transaction().map_err(storage)?;
+        tx.execute(
+            "INSERT INTO enabled_domains(domain_id, digest, epoch) VALUES(?1, ?2, ?3)
+             ON CONFLICT(domain_id) DO UPDATE SET digest=excluded.digest, epoch=excluded.epoch",
+            params![&domain_id, digest, epoch],
         )
         .map_err(storage)?;
-        *active = Active {
+        tx.execute(
+            "UPDATE domain_epoch_clock SET epoch=?1, primary_domain=?2 WHERE singleton=1",
+            params![epoch, &domain_id],
+        )
+        .map_err(storage)?;
+        tx.commit().map_err(storage)?;
+        *slot_guard = Some(EnabledDomain { epoch, package });
+        *clock_guard = ClockState {
             epoch,
-            package: Some(package),
+            primary_domain: Some(domain_id),
         };
         Ok(epoch)
     }
@@ -1230,34 +1492,46 @@ impl DomainPackages {
             .ok_or_else(|| err("storage", "领域包安装缺少摘要"))?
             .to_owned();
         let package = Arc::new(Package::read(archive, Some(&self.root))?);
-        let mut active = self.active.write().unwrap();
-        if active.package.as_ref().is_some_and(|p| p.digest == digest) {
-            return Ok((digest, active.epoch));
+        let domain_id = package.manifest.id.clone();
+        let slot = self.slot(&domain_id);
+        let mut slot_guard = slot.state.write().unwrap();
+        if let Some(existing) = slot_guard.as_ref()
+            && existing.package.digest == digest
+        {
+            return Ok((digest, existing.epoch));
         }
-        let epoch = next_epoch(active.epoch)?;
-        self.db
-            .lock()
-            .unwrap()
-            .execute(
-                "UPDATE active_domain SET epoch=?,digest=? WHERE singleton=1",
-                params![epoch, &digest],
-            )
-            .map_err(storage)?;
-        *active = Active {
+        let mut clock_guard = self.clock.write().unwrap();
+        let epoch = next_epoch(clock_guard.epoch)?;
+        let mut db = self.db.lock().unwrap();
+        let tx = db.transaction().map_err(storage)?;
+        tx.execute(
+            "INSERT INTO enabled_domains(domain_id, digest, epoch) VALUES(?1, ?2, ?3)
+             ON CONFLICT(domain_id) DO UPDATE SET digest=excluded.digest, epoch=excluded.epoch",
+            params![&domain_id, &digest, epoch],
+        )
+        .map_err(storage)?;
+        tx.execute(
+            "UPDATE domain_epoch_clock SET epoch=?1, primary_domain=?2 WHERE singleton=1",
+            params![epoch, &domain_id],
+        )
+        .map_err(storage)?;
+        tx.commit().map_err(storage)?;
+        *slot_guard = Some(EnabledDomain { epoch, package });
+        *clock_guard = ClockState {
             epoch,
-            package: Some(package),
+            primary_domain: Some(domain_id),
         };
         Ok((digest, epoch))
     }
 
     #[cfg(any(test, feature = "test-fixtures"))]
     pub fn active_digest_for_test(&self) -> Option<String> {
-        self.active
-            .read()
-            .unwrap()
-            .package
-            .as_ref()
-            .map(|p| p.digest.clone())
+        let (_, primary, enabled) = self.enabled_snapshot();
+        primary
+            .as_deref()
+            .and_then(|id| enabled.iter().find(|(k, _)| k == id))
+            .or_else(|| enabled.first())
+            .map(|(_, entry)| entry.package.digest.clone())
     }
 
     pub fn deactivate(
@@ -1267,20 +1541,81 @@ impl DomainPackages {
         uninstall: bool,
         quiescent: impl FnOnce(Vec<String>) -> Result<()>,
     ) -> Result<u64> {
-        let mut active = self.active.write().unwrap();
-        check_epoch(expected, active.epoch)?;
-        let stopping = active.package.as_ref().filter(|p| p.digest == digest);
-        if let Some(package) = stopping {
-            quiescent(self.projects(&package.manifest.id)?)?;
+        // Identify which domain owns `digest` without taking any other domain's write lock.
+        let target_domain: Option<String> = {
+            let mut found = None;
+            for (id, slot) in self.snapshot_slots() {
+                if slot
+                    .state
+                    .read()
+                    .unwrap()
+                    .as_ref()
+                    .is_some_and(|entry| entry.package.digest == digest)
+                {
+                    found = Some(id);
+                    break;
+                }
+            }
+            if found.is_none() {
+                found = self
+                    .db
+                    .lock()
+                    .unwrap()
+                    .query_row(
+                        "SELECT id FROM domain_packages WHERE digest=?",
+                        [digest],
+                        |r| r.get(0),
+                    )
+                    .optional()
+                    .map_err(storage)?;
+            }
+            found
+        };
+        let Some(domain_id) = target_domain else {
+            let clock_epoch = self.clock.read().unwrap().epoch;
+            check_epoch(expected, clock_epoch)?;
+            return Ok(clock_epoch);
+        };
+        let slot = self.slot(&domain_id);
+        let mut slot_guard = slot.state.write().unwrap();
+        let clock_epoch = self.clock.read().unwrap().epoch;
+        let stopping = slot_guard
+            .as_ref()
+            .filter(|entry| entry.package.digest == digest);
+        if let Some(entry) = stopping {
+            Self::verify_domain_epoch(expected, entry.epoch, clock_epoch)?;
+            quiescent(self.projects(&entry.package.manifest.id)?)?;
+        } else if let Some(entry) = slot_guard.as_ref() {
+            Self::verify_domain_epoch(expected, entry.epoch, clock_epoch)?;
+        } else {
+            check_epoch(expected, clock_epoch)?;
         }
+        let was_stopping = stopping.is_some();
+        let mut clock_guard = self.clock.write().unwrap();
         let mut db = self.db.lock().unwrap();
         let tx = db.transaction().map_err(storage)?;
-        let mut epoch = active.epoch;
-        if stopping.is_some() {
-            epoch = next_epoch(expected)?;
+        let mut new_epoch = clock_guard.epoch;
+        let mut next_primary = clock_guard.primary_domain.clone();
+        if was_stopping {
+            new_epoch = next_epoch(clock_guard.epoch)?;
             tx.execute(
-                "UPDATE active_domain SET epoch=?,digest=NULL WHERE singleton=1",
-                [epoch],
+                "DELETE FROM enabled_domains WHERE domain_id=?",
+                [&domain_id],
+            )
+            .map_err(storage)?;
+            if next_primary.as_deref() == Some(domain_id.as_str()) {
+                next_primary = tx
+                    .query_row(
+                        "SELECT domain_id FROM enabled_domains ORDER BY epoch DESC LIMIT 1",
+                        [],
+                        |row| row.get(0),
+                    )
+                    .optional()
+                    .map_err(storage)?;
+            }
+            tx.execute(
+                "UPDATE domain_epoch_clock SET epoch=?1, primary_domain=?2 WHERE singleton=1",
+                params![new_epoch, &next_primary],
             )
             .map_err(storage)?;
         }
@@ -1289,36 +1624,100 @@ impl DomainPackages {
                 .map_err(storage)?;
         }
         tx.commit().map_err(storage)?;
-        if epoch != active.epoch {
-            *active = Active {
-                epoch,
-                package: None,
+        if was_stopping {
+            *slot_guard = None;
+            *clock_guard = ClockState {
+                epoch: new_epoch,
+                primary_domain: next_primary,
             };
         }
-        Ok(epoch)
+        Ok(new_epoch)
     }
 
     pub fn check_epoch(&self, epoch: u64) -> Result<()> {
-        check_epoch(epoch, self.epoch())
+        self.check_epoch_for(None, epoch)
     }
 
-    pub fn defaults_at(&self, epoch: u64) -> Result<Option<Value>> {
-        let active = self.active.read().unwrap();
-        check_epoch(epoch, active.epoch)?;
-        Ok(active
-            .package
+    /// Validates `(domain_id, expected_epoch)` and returns the unique per-domain `slot.epoch`
+    /// (or the global clock epoch when no domain is enabled and `domain_id` is `None`).
+    pub fn pin_domain_epoch(&self, domain_id: Option<&str>, expected_epoch: u64) -> Result<u64> {
+        match self.resolve_slot(domain_id, expected_epoch) {
+            Ok((slot, clock_epoch)) => {
+                let guard = slot.state.read().unwrap();
+                let entry = guard
+                    .as_ref()
+                    .ok_or_else(|| err("domain_inactive", "当前没有活动领域"))?;
+                Self::verify_domain_epoch(expected_epoch, entry.epoch, clock_epoch)?;
+                Ok(entry.epoch)
+            }
+            Err(error) if error.code == "domain_inactive" && domain_id.is_none() => {
+                let clock_epoch = self.clock.read().unwrap().epoch;
+                check_epoch(expected_epoch, clock_epoch)?;
+                Ok(clock_epoch)
+            }
+            Err(error) => Err(error),
+        }
+    }
+
+    pub fn check_epoch_for(&self, domain_id: Option<&str>, epoch: u64) -> Result<()> {
+        if let Some(id) = domain_id {
+            let slot = self
+                .slot_if_present(id)
+                .ok_or_else(|| err("domain_inactive", "指定领域当前未启用"))?;
+            let guard = slot.state.read().unwrap();
+            let entry = guard
+                .as_ref()
+                .ok_or_else(|| err("domain_inactive", "指定领域当前未启用"))?;
+            let clock_epoch = self.clock.read().unwrap().epoch;
+            return Self::verify_domain_epoch(epoch, entry.epoch, clock_epoch);
+        }
+        let clock_epoch = self.clock.read().unwrap().epoch;
+        if epoch == clock_epoch {
+            return Ok(());
+        }
+        for (_, slot) in self.snapshot_slots() {
+            if slot
+                .state
+                .read()
+                .unwrap()
+                .as_ref()
+                .is_some_and(|entry| entry.epoch == epoch)
+            {
+                return Ok(());
+            }
+        }
+        Err(err("domain_epoch_conflict", "活动的领域代次已变化"))
+    }
+
+    pub fn defaults_at(&self, domain_id: Option<&str>, epoch: u64) -> Result<Option<Value>> {
+        match self.resolve_slot(domain_id, epoch) {
+            Ok((slot, clock_epoch)) => {
+                let guard = slot.state.read().unwrap();
+                let Some(entry) = guard.as_ref() else {
+                    return Ok(None);
+                };
+                Self::verify_domain_epoch(epoch, entry.epoch, clock_epoch)?;
+                Ok(Some(entry.package.defaults.clone()))
+            }
+            Err(error) if error.code == "domain_inactive" && domain_id.is_none() => Ok(None),
+            Err(error) => Err(error),
+        }
+    }
+
+    pub fn contribution_projection(
+        &self,
+        domain_id: Option<&str>,
+        epoch: u64,
+        id: &str,
+    ) -> Result<String> {
+        let (slot, clock_epoch) = self.resolve_slot(domain_id, epoch)?;
+        let guard = slot.state.read().unwrap();
+        let entry = guard
             .as_ref()
-            .map(|package| package.defaults.clone()))
-    }
-
-    pub fn contribution_projection(&self, epoch: u64, id: &str) -> Result<String> {
-        let active = self.active.read().unwrap();
-        check_epoch(epoch, active.epoch)?;
-        let package = active
-            .package
-            .as_deref()
             .ok_or_else(|| err("domain_inactive", "当前没有活动领域"))?;
-        package
+        Self::verify_domain_epoch(epoch, entry.epoch, clock_epoch)?;
+        entry
+            .package
             .contributions
             .iter()
             .find(|item| item.id == id && item.projection)
@@ -1326,22 +1725,33 @@ impl DomainPackages {
             .ok_or_else(|| err("method_not_found", "领域查询贡献未注册"))
     }
 
-    /// Runs a handler of the active package. `store` is the project a handler with the
-    /// `domain.entities` input reads; without one such a handler is refused.
+    /// Runs a handler of the targeted enabled package. `store` is the project a handler
+    /// with the `domain.entities` input reads; without one such a handler is refused.
     pub fn invoke(
         &self,
+        domain_id: Option<&str>,
         epoch: u64,
         name: &str,
         input: Value,
         store: Option<EntitySource<'_>>,
     ) -> Result<Value> {
-        let active = self.active.read().unwrap();
-        check_epoch(epoch, active.epoch)?;
-        let package = active
-            .package
-            .as_deref()
+        let inferred_domain = if domain_id.is_none() {
+            if let Some(project) = store.and_then(|s| s.project_id()) {
+                self.project_domain(&project)?.filter(|id| !id.is_empty())
+            } else {
+                None
+            }
+        } else {
+            None
+        };
+        let (slot, clock_epoch) =
+            self.resolve_slot(domain_id.or(inferred_domain.as_deref()), epoch)?;
+        let guard = slot.state.read().unwrap();
+        let entry = guard
+            .as_ref()
             .ok_or_else(|| err("domain_inactive", "当前没有活动领域"))?;
-        Self::run_handler(package, name, input, store)
+        Self::verify_domain_epoch(epoch, entry.epoch, clock_epoch)?;
+        Self::run_handler(&entry.package, name, input, store)
     }
 
     fn run_handler(
@@ -1416,12 +1826,18 @@ impl DomainPackages {
         input: Value,
         store: EntitySource<'_>,
     ) -> Result<Value> {
-        let active = self.active.read().unwrap();
-        let package = self.require_project(&active, project)?;
-        Self::run_handler(package, name, input, Some(store))
+        let domain = self.require_project_domain(project)?;
+        let slot = self
+            .slot_if_present(&domain)
+            .ok_or_else(|| err("domain_inactive", "项目所属领域当前不可用"))?;
+        let guard = slot.state.read().unwrap();
+        let entry = guard
+            .as_ref()
+            .ok_or_else(|| err("domain_inactive", "项目所属领域当前不可用"))?;
+        Self::run_handler(&entry.package, name, input, Some(store))
     }
 
-    /// A page of the entities of `types` in `project`, which has to belong to the active
+    /// A page of the entities of `types` in `project`, which has to belong to an enabled
     /// package. The package decides which types exist; `list` reads the project.
     pub fn entities(
         &self,
@@ -1432,12 +1848,19 @@ impl DomainPackages {
         limit: usize,
         list: impl FnOnce(&[String], Option<&str>, usize) -> Result<Value>,
     ) -> Result<Value> {
-        let active = self.active.read().unwrap();
-        check_epoch(epoch, active.epoch)?;
-        let package = self.require_project(&active, project)?;
+        let domain = self.require_project_domain(project)?;
+        let slot = self
+            .slot_if_present(&domain)
+            .ok_or_else(|| err("domain_inactive", "项目所属领域当前不可用"))?;
+        let guard = slot.state.read().unwrap();
+        let entry = guard
+            .as_ref()
+            .ok_or_else(|| err("domain_inactive", "项目所属领域当前不可用"))?;
+        let clock_epoch = self.clock.read().unwrap().epoch;
+        Self::verify_domain_epoch(epoch, entry.epoch, clock_epoch)?;
         let undeclared = types
             .iter()
-            .filter(|kind| !package.entity_types.contains_key(*kind))
+            .filter(|kind| !entry.package.entity_types.contains_key(*kind))
             .cloned()
             .collect::<Vec<_>>();
         if !undeclared.is_empty() {
@@ -1457,47 +1880,27 @@ impl DomainPackages {
         Ok(package.hook(group, hook).is_some())
     }
 
-    /// The kernel's engineering tool definitions for projects of the active package: those
-    /// of the extension groups the package requires. The package adopts them like its own
-    /// sources; a package that requires no group gets none.
-    pub fn extension_sources(&self) -> Result<Vec<ConfigurationRecord>> {
-        let active = self.active.read().unwrap();
-        let required = active
-            .package
-            .as_deref()
-            .map(|package| package.manifest.requires.extensions.clone())
+    /// Extension tool definitions required by the package bound to `project` (zero ZIP reads).
+    pub fn extension_sources_for_project(&self, project: &str) -> Result<Vec<ConfigurationRecord>> {
+        let Some(domain) = self.project_domain(project)?.filter(|id| !id.is_empty()) else {
+            return Ok(Vec::new());
+        };
+        let extensions = self.project_required_extensions(project, &domain)?;
+        extension_tools(&extensions)
+    }
+
+    /// Extension tool definitions required by a specific enabled domain (or primary domain).
+    pub fn extension_sources_for(
+        &self,
+        domain_id: Option<&str>,
+    ) -> Result<Vec<ConfigurationRecord>> {
+        let (_, primary, enabled) = self.enabled_snapshot();
+        let target = domain_id.or(primary.as_deref());
+        let required = target
+            .and_then(|id| enabled.iter().find(|(k, _)| k == id))
+            .map(|(_, entry)| entry.package.manifest.requires.extensions.clone())
             .unwrap_or_default();
-        drop(active);
         extension_tools(&required)
-    }
-
-    /// Whether the active package declared that it requires the extension `group`.
-    pub fn required_extensions(&self) -> Result<Vec<String>> {
-        Ok(self
-            .active
-            .read()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .package
-            .as_deref()
-            .map(|package| package.manifest.requires.extensions.clone())
-            .unwrap_or_default())
-    }
-
-    pub fn requires(&self, group: &str) -> Result<bool> {
-        Ok(self
-            .active
-            .read()
-            .unwrap()
-            .package
-            .as_deref()
-            .is_some_and(|package| {
-                package
-                    .manifest
-                    .requires
-                    .extensions
-                    .iter()
-                    .any(|required| required == group)
-            }))
     }
 
     /// Whether the package of `project` declared that it requires the extension `group`.
@@ -1551,35 +1954,51 @@ impl DomainPackages {
         )))
     }
 
-    /// The active package when `project` belongs to it. Project RPCs can already hold a
-    /// read lease, so a concurrent switch fails the read instead of waiting on a nested one.
+    /// The enabled package bound to `project`. Only reads that domain's slot so a switch on
+    /// another domain never causes contention.
     fn bound_package(&self, project: &str) -> Result<Option<Arc<Package>>> {
-        if self.project_domain(project)?.is_none() {
+        let Some(domain) = self.project_domain(project)? else {
             return Ok(None);
+        };
+        if domain.is_empty() {
+            return Err(err("domain_inactive", "项目所属领域当前不可用"));
         }
-        let active = self
-            .active
+        let Some(slot) = self.slot_if_present(&domain) else {
+            return Err(err("domain_inactive", "项目所属领域当前不可用"));
+        };
+        let guard = slot
+            .state
             .try_read()
             .map_err(|_| err("domain_busy", "领域正在切换，请重新读取"))?;
-        self.require_project(&active, project)?;
-        Ok(active.package.clone())
+        let entry = guard
+            .as_ref()
+            .ok_or_else(|| err("domain_inactive", "项目所属领域当前不可用"))?;
+        Ok(Some(entry.package.clone()))
     }
 
     pub fn with_workflow<T>(
         &self,
+        domain_id: Option<&str>,
         epoch: u64,
         (reference, mode, project): (&str, &str, Option<&str>),
         start: impl FnOnce(WorkflowPackage<'_>) -> Result<T>,
     ) -> Result<T> {
-        let active = self.active.read().unwrap();
-        check_epoch(epoch, active.epoch)?;
-        let package = active
-            .package
-            .as_deref()
+        let resolved_domain = if let Some(project) = project {
+            let bound = self.require_project_domain(project)?;
+            if let Some(explicit) = domain_id {
+                require(explicit == bound, "项目不属于指定领域")?;
+            }
+            Some(bound)
+        } else {
+            domain_id.map(str::to_owned)
+        };
+        let (slot, clock_epoch) = self.resolve_slot(resolved_domain.as_deref(), epoch)?;
+        let guard = slot.state.read().unwrap();
+        let entry = guard
+            .as_ref()
             .ok_or_else(|| err("domain_inactive", "当前没有活动领域"))?;
-        if let Some(project) = project {
-            self.require_project(&active, project)?;
-        }
+        Self::verify_domain_epoch(epoch, entry.epoch, clock_epoch)?;
+        let package = entry.package.as_ref();
         if !package
             .sources
             .iter()
@@ -1649,16 +2068,18 @@ impl DomainPackages {
 
     pub fn with_sources<T>(
         &self,
+        domain_id: Option<&str>,
         epoch: u64,
         connection: Option<&Value>,
-        action: impl FnOnce(&str, &[ConfigurationRecord], Option<Value>) -> Result<T>,
+        action: impl FnOnce(&str, &str, &[ConfigurationRecord], &[String], Option<Value>) -> Result<T>,
     ) -> Result<T> {
-        let active = self.active.read().unwrap();
-        check_epoch(epoch, active.epoch)?;
-        let package = active
-            .package
-            .as_deref()
+        let (slot, clock_epoch) = self.resolve_slot(domain_id, epoch)?;
+        let guard = slot.state.read().unwrap();
+        let entry = guard
+            .as_ref()
             .ok_or_else(|| err("domain_inactive", "当前没有活动领域"))?;
+        Self::verify_domain_epoch(epoch, entry.epoch, clock_epoch)?;
+        let package = entry.package.as_ref();
         let plan = connection
             .map(|input| {
                 let handler = package
@@ -1668,7 +2089,14 @@ impl DomainPackages {
                 Self::run_handler(package, handler, input.clone(), None)
             })
             .transpose()?;
-        action(&package.digest, &package.sources, plan)
+        let sources = package.execution_sources()?;
+        action(
+            &package.manifest.id,
+            &package.digest,
+            &sources,
+            &package.manifest.requires.extensions,
+            plan,
+        )
     }
 
     fn projects(&self, domain: &str) -> Result<Vec<String>> {
@@ -1684,24 +2112,69 @@ impl DomainPackages {
             .map_err(storage)
     }
 
-    /// A directory view follows the committed pointer, including while the
-    /// caller already pins an active domain for a project RPC.
-    pub fn project_visibility(&self, domain_epoch: Option<u64>) -> Result<ProjectVisibility> {
+    /// A directory view follows the committed pointer, scoped to the target domain when
+    /// `domain_epoch` is supplied (either matching a domain's own epoch, explicit `domain_id`,
+    /// or the primary domain at the current clock epoch).
+    pub fn project_visibility(
+        &self,
+        domain_id: Option<&str>,
+        domain_epoch: Option<u64>,
+    ) -> Result<ProjectVisibility> {
         let db = self.db.lock().unwrap();
         let (active_digest, domain) = if let Some(expected) = domain_epoch {
-            let (epoch, digest, domain): (u64, Option<String>, Option<String>) = db
+            let (clock_epoch, primary_domain): (u64, Option<String>) = db
                 .query_row(
-                    "SELECT a.epoch,a.digest,p.id FROM active_domain a
-                     LEFT JOIN domain_packages p ON p.digest=a.digest WHERE a.singleton=1",
+                    "SELECT epoch, primary_domain FROM domain_epoch_clock WHERE singleton=1",
                     [],
-                    |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+                    |row| Ok((row.get(0)?, row.get(1)?)),
                 )
                 .map_err(storage)?;
-            check_epoch(expected, epoch)?;
-            (
-                digest,
-                Some(domain.ok_or_else(|| err("domain_inactive", "当前没有活动领域"))?),
-            )
+            let resolved: Option<(String, String, u64)> = if let Some(requested) = domain_id {
+                db.query_row(
+                    "SELECT domain_id, digest, epoch FROM enabled_domains WHERE domain_id=?",
+                    [requested],
+                    |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+                )
+                .optional()
+                .map_err(storage)?
+            } else {
+                let by_epoch: Option<(String, String, u64)> = db
+                    .query_row(
+                        "SELECT domain_id, digest, epoch FROM enabled_domains WHERE epoch=?",
+                        [expected],
+                        |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+                    )
+                    .optional()
+                    .map_err(storage)?;
+                if by_epoch.is_some() {
+                    by_epoch
+                } else if expected == clock_epoch {
+                    if let Some(primary) = &primary_domain {
+                        db.query_row(
+                            "SELECT domain_id, digest, epoch FROM enabled_domains WHERE domain_id=?",
+                            [primary],
+                            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+                        )
+                        .optional()
+                        .map_err(storage)?
+                    } else {
+                        db.query_row(
+                            "SELECT domain_id, digest, epoch FROM enabled_domains ORDER BY epoch DESC LIMIT 1",
+                            [],
+                            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+                        )
+                        .optional()
+                        .map_err(storage)?
+                    }
+                } else {
+                    return Err(err("domain_epoch_conflict", "活动的领域代次已变化"));
+                }
+            };
+            let Some((domain_id, digest, domain_epoch)) = resolved else {
+                return Err(err("domain_inactive", "当前没有活动领域"));
+            };
+            Self::verify_domain_epoch(expected, domain_epoch, clock_epoch)?;
+            (Some(digest), Some(domain_id))
         } else {
             (None, None)
         };
@@ -1736,57 +2209,63 @@ impl DomainPackages {
 
     pub fn configuration_scope(
         &self,
+        domain_id: Option<&str>,
         domain_epoch: Option<u64>,
     ) -> Result<(ProjectVisibility, Option<DomainConfigurationSources>)> {
         let Some(epoch) = domain_epoch else {
-            return Ok((self.project_visibility(None)?, None));
+            return Ok((self.project_visibility(None, None)?, None));
         };
+        let (slot, clock_epoch) = self.resolve_slot(domain_id, epoch)?;
         // A project RPC may already pin the domain. Never wait for a second
-        // lease while a switch is waiting to acquire the write lock.
-        let active = self
-            .active
+        // lease while a switch on this domain is waiting for the write lock.
+        let guard = slot
+            .state
             .try_read()
             .map_err(|_| err("domain_busy", "领域正在切换，请重新读取配置"))?;
-        let visibility = self.project_visibility(Some(epoch))?;
-        let sources = active
-            .package
+        let entry = guard
             .as_ref()
-            .map(|package| {
-                // The directory of a domain holds the package's sources and the engineering
-                // tools the kernel gives it; otherwise a project's copy of those tools reads
-                // as a source of a former generation.
-                Ok(DomainConfigurationSources {
-                    namespace: format!("{}.", package.manifest.id),
-                    records: package.execution_sources()?.into(),
-                    automation: package.automation_sources.clone(),
-                    defaults: package.defaults.clone(),
-                })
-            })
-            .transpose()?;
-        Ok((visibility, sources))
-    }
-
-    /// The epoch of the active domain, when a domain is active.
-    pub fn active_epoch(&self) -> Result<Option<u64>> {
-        let active = self
-            .active
-            .try_read()
-            .map_err(|_| err("domain_busy", "领域正在切换，请重试"))?;
-        Ok(active.package.as_ref().map(|_| active.epoch))
-    }
-
-    /// The sources a command at global scope resolves against while a domain is active:
-    /// the package's own and the engineering tools its groups provide. A project adopts
-    /// them before it works; the global catalog adopts them the same way, on demand.
-    pub fn active_sources(&self) -> Result<Vec<ConfigurationRecord>> {
-        let active = self
-            .active
-            .try_read()
-            .map_err(|_| err("domain_busy", "领域正在切换，请重试"))?;
-        let Some(package) = active.package.as_ref() else {
-            return Ok(Vec::new());
+            .ok_or_else(|| err("domain_inactive", "当前没有活动领域"))?;
+        Self::verify_domain_epoch(epoch, entry.epoch, clock_epoch)?;
+        let visibility =
+            self.project_visibility(Some(&entry.package.manifest.id), Some(entry.epoch))?;
+        let package = entry.package.as_ref();
+        let sources = DomainConfigurationSources {
+            namespace: format!("{}.", package.manifest.id),
+            records: package.execution_sources()?.into(),
+            automation: package.automation_sources.clone(),
+            defaults: package.defaults.clone(),
         };
-        package.execution_sources()
+        Ok((visibility, Some(sources)))
+    }
+
+    /// Ephemeral read-only configuration sources for the targeted domain at `epoch`, used to
+    /// overlay global catalog commands in memory without writing copies into `global.sqlite3`.
+    pub fn domain_sources_at(
+        &self,
+        domain_id: Option<&str>,
+        epoch: u64,
+    ) -> Result<Vec<ConfigurationRecord>> {
+        match self.resolve_slot(domain_id, epoch) {
+            Ok((slot, clock_epoch)) => {
+                let guard = slot
+                    .state
+                    .try_read()
+                    .map_err(|_| err("domain_busy", "领域正在切换，请重试"))?;
+                let Some(entry) = guard.as_ref() else {
+                    return Ok(Vec::new());
+                };
+                Self::verify_domain_epoch(epoch, entry.epoch, clock_epoch)?;
+                entry.package.execution_sources()
+            }
+            Err(error) if error.code == "domain_inactive" && domain_id.is_none() => Ok(Vec::new()),
+            Err(error) => Err(error),
+        }
+    }
+
+    /// The current global clock epoch when at least one domain is enabled.
+    pub fn active_epoch(&self) -> Result<Option<u64>> {
+        let (clock_epoch, _, enabled) = self.enabled_snapshot();
+        Ok((!enabled.is_empty()).then_some(clock_epoch))
     }
 
     /// The ids of every package this dataset has held.
@@ -1802,15 +2281,17 @@ impl DomainPackages {
             .map_err(storage)
     }
 
+    /// Returns `true` if `project` is unbound or its bound domain is currently enabled.
     pub fn permits_project(&self, project: &str) -> Result<bool> {
-        let active = self.active.read().unwrap();
-        let saved = self.project_domain(project)?;
-        Ok(saved.is_none_or(|domain| {
-            active
-                .package
-                .as_ref()
-                .is_some_and(|package| package.manifest.id == domain)
-        }))
+        let Some(domain) = self.project_domain(project)? else {
+            return Ok(true);
+        };
+        if domain.is_empty() {
+            return Ok(false);
+        }
+        Ok(self
+            .slot_if_present(&domain)
+            .is_some_and(|slot| slot.state.read().unwrap().is_some()))
     }
 
     fn project_domain(&self, project: &str) -> Result<Option<String>> {
@@ -1827,6 +2308,13 @@ impl DomainPackages {
             .map_err(storage)
     }
 
+    fn require_project_domain(&self, project: &str) -> Result<String> {
+        let saved = self.project_domain(project)?;
+        saved
+            .filter(|id| !id.is_empty())
+            .ok_or_else(|| err("blocked", "项目不属于任何领域"))
+    }
+
     pub fn project_package_namespace(&self, project: &str) -> Result<Option<String>> {
         Ok(self
             .project_domain(project)?
@@ -1834,8 +2322,38 @@ impl DomainPackages {
             .map(|id| format!("{id}.")))
     }
 
+    fn project_required_extensions(&self, project: &str, domain: &str) -> Result<Vec<String>> {
+        if let Some(slot) = self.slot_if_present(domain) {
+            let guard = slot
+                .state
+                .try_read()
+                .map_err(|_| err("domain_busy", "领域正在切换，请重试"))?;
+            if let Some(entry) = guard.as_ref() {
+                return Ok(entry.package.manifest.requires.extensions.clone());
+            }
+        }
+        // Read directly from the SQL metadata index — never decompress ZIP archives on the hot path.
+        let raw: Option<String> = self
+            .db
+            .lock()
+            .unwrap()
+            .query_row(
+                "SELECT m.required_extensions FROM domain_projects d
+                 JOIN domain_package_metadata m ON m.digest=d.digest
+                 WHERE d.project=?",
+                [project],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(storage)?;
+        match raw {
+            Some(json_text) => serde_json::from_str(&json_text).map_err(storage),
+            None => Ok(Vec::new()),
+        }
+    }
+
     /// What a project may inherit from the global catalog: every known package id (to identify
-    /// domain-owned copies), this project's own `{id}.` namespace, and the engineering tool
+    /// domain-owned copies), this project's own `{id}.` namespace, and the extension tool
     /// identities its package's extension groups provide.
     pub fn project_allowed_domain_sources(
         &self,
@@ -1845,43 +2363,7 @@ impl DomainPackages {
         let Some(domain) = self.project_domain(project)?.filter(|id| !id.is_empty()) else {
             return Ok((package_ids, None, BTreeSet::new()));
         };
-        let extensions = {
-            let active = self
-                .active
-                .try_read()
-                .map_err(|_| err("domain_busy", "领域正在切换，请重试"))?;
-            if let Some(package) = active
-                .package
-                .as_deref()
-                .filter(|package| package.manifest.id == domain)
-            {
-                package.manifest.requires.extensions.clone()
-            } else {
-                drop(active);
-                let archive: Option<Vec<u8>> = self
-                    .db
-                    .lock()
-                    .unwrap()
-                    .query_row(
-                        "SELECT p.zip FROM domain_projects d
-                         JOIN domain_packages p ON p.digest=d.digest
-                         WHERE d.project=?",
-                        [project],
-                        |row| row.get(0),
-                    )
-                    .optional()
-                    .map_err(storage)?;
-                match archive {
-                    Some(bytes) => {
-                        Package::read(&bytes, Some(&self.root))?
-                            .manifest
-                            .requires
-                            .extensions
-                    }
-                    None => Vec::new(),
-                }
-            }
-        };
+        let extensions = self.project_required_extensions(project, &domain)?;
         let tools = extension_tools(&extensions)?
             .into_iter()
             .map(|record| record.definition_id)
@@ -1957,10 +2439,17 @@ impl DomainPackages {
         epoch: u64,
         action: impl FnOnce(&str) -> Result<T>,
     ) -> Result<T> {
-        let active = self.active.read().unwrap();
-        check_epoch(epoch, active.epoch)?;
-        let package = self.require_project(&active, project)?;
-        action(&package.digest)
+        let domain = self.require_project_domain(project)?;
+        let slot = self
+            .slot_if_present(&domain)
+            .ok_or_else(|| err("domain_inactive", "项目所属领域当前不可用"))?;
+        let guard = slot.state.read().unwrap();
+        let entry = guard
+            .as_ref()
+            .ok_or_else(|| err("domain_inactive", "项目所属领域当前不可用"))?;
+        let clock_epoch = self.clock.read().unwrap().epoch;
+        Self::verify_domain_epoch(epoch, entry.epoch, clock_epoch)?;
+        action(&entry.package.digest)
     }
 
     pub fn entity_type(
@@ -1968,11 +2457,17 @@ impl DomainPackages {
         project: &str,
         type_ref: &str,
     ) -> Result<Option<devdesk_core::ports::DomainEntityTypeSpec>> {
-        let active = self.active.read().unwrap();
-        let package = self.require_project(&active, project)?;
-        Ok(package.entity_types.get(type_ref).map(|entity| {
+        let domain = self.require_project_domain(project)?;
+        let slot = self
+            .slot_if_present(&domain)
+            .ok_or_else(|| err("domain_inactive", "项目所属领域当前不可用"))?;
+        let guard = slot.state.read().unwrap();
+        let entry = guard
+            .as_ref()
+            .ok_or_else(|| err("domain_inactive", "项目所属领域当前不可用"))?;
+        Ok(entry.package.entity_types.get(type_ref).map(|entity| {
             devdesk_core::ports::DomainEntityTypeSpec {
-                package_digest: package.digest.clone(),
+                package_digest: entry.package.digest.clone(),
                 schema: entity.schema.clone(),
                 relations: entity.relations.clone(),
             }
@@ -1986,9 +2481,17 @@ impl DomainPackages {
         (parent, child, relation): (&str, &str, &str),
         action: impl FnOnce(BTreeMap<String, BTreeSet<String>>) -> Result<T>,
     ) -> Result<T> {
-        let active = self.active.read().unwrap();
-        check_epoch(epoch, active.epoch)?;
-        let package = self.require_project(&active, project)?;
+        let domain = self.require_project_domain(project)?;
+        let slot = self
+            .slot_if_present(&domain)
+            .ok_or_else(|| err("domain_inactive", "项目所属领域当前不可用"))?;
+        let guard = slot.state.read().unwrap();
+        let entry = guard
+            .as_ref()
+            .ok_or_else(|| err("domain_inactive", "项目所属领域当前不可用"))?;
+        let clock_epoch = self.clock.read().unwrap().epoch;
+        Self::verify_domain_epoch(epoch, entry.epoch, clock_epoch)?;
+        let package = entry.package.as_ref();
         require(
             parent != child
                 && package.entity_types.contains_key(parent)
@@ -2026,9 +2529,17 @@ impl DomainPackages {
         (reference, data): (&str, &Value),
         write: impl FnOnce(&str, &BTreeMap<String, DomainRelation>) -> Result<Value>,
     ) -> Result<Value> {
-        let active = self.active.read().unwrap();
-        check_epoch(epoch, active.epoch)?;
-        let package = self.require_project(&active, project)?;
+        let domain = self.require_project_domain(project)?;
+        let slot = self
+            .slot_if_present(&domain)
+            .ok_or_else(|| err("domain_inactive", "项目所属领域当前不可用"))?;
+        let guard = slot.state.read().unwrap();
+        let entry = guard
+            .as_ref()
+            .ok_or_else(|| err("domain_inactive", "项目所属领域当前不可用"))?;
+        let clock_epoch = self.clock.read().unwrap().epoch;
+        Self::verify_domain_epoch(epoch, entry.epoch, clock_epoch)?;
+        let package = entry.package.as_ref();
         let entity = package
             .entity_types
             .get(reference)
@@ -2038,50 +2549,38 @@ impl DomainPackages {
         write(&package.digest, &entity.relations)
     }
 
-    /// Pins existing public project endpoints to the current domain.
+    /// Pins existing public project endpoints to the project's bound enabled domain.
     pub fn with_public_project<T>(
         &self,
         project: &str,
         epoch: Option<u64>,
         action: impl FnOnce(Option<u64>) -> Result<T>,
     ) -> Result<T> {
-        let active = self.active.read().unwrap();
         let Some(saved) = self.project_domain(project)? else {
-            drop(active);
             if epoch.is_some() {
                 return Err(err("domain_inactive", "项目未绑定领域包"));
             }
             return action(None);
         };
-        if active
-            .package
-            .as_ref()
-            .is_none_or(|p| p.manifest.id != saved)
-        {
+        if saved.is_empty() {
             return Err(err("domain_inactive", "项目所属领域当前不可用"));
         }
-        let epoch = epoch.ok_or_else(|| err("invalid_params", "领域项目请求需要 domain_epoch"))?;
-        check_epoch(epoch, active.epoch)?;
-        action(Some(epoch))
+        let Some(slot) = self.slot_if_present(&saved) else {
+            return Err(err("domain_inactive", "项目所属领域当前不可用"));
+        };
+        let guard = slot.state.read().unwrap();
+        let Some(entry) = guard.as_ref() else {
+            return Err(err("domain_inactive", "项目所属领域当前不可用"));
+        };
+        let expected =
+            epoch.ok_or_else(|| err("invalid_params", "领域项目请求需要 domain_epoch"))?;
+        let clock_epoch = self.clock.read().unwrap().epoch;
+        Self::verify_domain_epoch(expected, entry.epoch, clock_epoch)?;
+        action(Some(entry.epoch))
     }
 
-    fn require_project<'a>(&self, active: &'a Active, project: &str) -> Result<&'a Package> {
-        let package = active
-            .package
-            .as_deref()
-            .ok_or_else(|| err("domain_inactive", "当前没有活动领域"))?;
-        let saved = self.project_domain(project)?;
-        require(
-            saved.as_deref() == Some(&package.manifest.id),
-            "项目不属于当前领域",
-        )?;
-        Ok(package)
-    }
-
-    pub fn asset(&self, epoch: u64, digest: &str, path: &str) -> Option<Vec<u8>> {
-        let active = self.active.read().unwrap();
-        if epoch != active.epoch
-            || !path.starts_with("ui/web/")
+    pub fn asset(&self, domain_id: &str, epoch: u64, digest: &str, path: &str) -> Option<Vec<u8>> {
+        if !path.starts_with("ui/web/")
             || !matches!(
                 Path::new(path).extension().and_then(|e| e.to_str()),
                 Some("js" | "mjs" | "css" | "png" | "jpg" | "webp")
@@ -2089,9 +2588,39 @@ impl DomainPackages {
         {
             return None;
         }
-        let package = active.package.as_ref().filter(|p| p.digest == digest)?;
-        package.files.get(path).cloned()
+        let slot = self.slot_if_present(domain_id)?;
+        let guard = slot.state.read().unwrap();
+        let entry = guard.as_ref()?;
+        let clock_epoch = self.clock.read().unwrap().epoch;
+        if (epoch != entry.epoch && epoch != clock_epoch) || entry.package.digest != digest {
+            return None;
+        }
+        entry.package.files.get(path).cloned()
     }
+}
+
+fn insert_package_metadata(db: &Connection, package: &Package) -> Result<()> {
+    let required_extensions =
+        serde_json::to_string(&package.manifest.requires.extensions).map_err(storage)?;
+    let summary = serde_json::to_string(&package.summary()).map_err(storage)?;
+    db.execute(
+        "INSERT INTO domain_package_metadata(digest, id, version, required_extensions, summary)
+         VALUES(?1, ?2, ?3, ?4, ?5)
+         ON CONFLICT(digest) DO UPDATE SET
+            id=excluded.id,
+            version=excluded.version,
+            required_extensions=excluded.required_extensions,
+            summary=excluded.summary",
+        params![
+            package.digest,
+            package.manifest.id,
+            package.manifest.version,
+            required_extensions,
+            summary,
+        ],
+    )
+    .map_err(storage)?;
+    Ok(())
 }
 
 /// Whether a record of the global catalog is a copy of a domain's source: a tool one of
@@ -2748,13 +3277,20 @@ mod tests {
         {
             let db = packages.db.lock().unwrap();
             db.execute(
-                "UPDATE active_domain SET epoch=1,digest=? WHERE singleton=1",
+                "INSERT INTO enabled_domains(domain_id, digest, epoch) VALUES('software-development', ?, 1)",
                 [digest],
+            )
+            .unwrap();
+            db.execute(
+                "UPDATE domain_epoch_clock SET epoch=1, primary_domain='software-development' WHERE singleton=1",
+                [],
             )
             .unwrap();
         }
         let packages = DomainPackages::open(temporary.path(), temporary.path()).unwrap();
-        let tools = packages.extension_sources().unwrap();
+        let tools = packages
+            .extension_sources_for(Some("software-development"))
+            .unwrap();
         let mut handlers: Vec<_> = tools
             .iter()
             .map(|tool| {
@@ -2778,7 +3314,7 @@ mod tests {
                 ("engineering-tool-workspace-current:2", "workspace.current"),
             ]
         );
-        // A package that requires no group is given none of them.
+        // A package that requires no group is given none of them, even while software-development stays enabled concurrently.
         let plain = archive(
             json!({
                 "format": 2, "id": "sample", "version": "1", "domain_protocol": 2,
@@ -2792,13 +3328,30 @@ mod tests {
         {
             let db = packages.db.lock().unwrap();
             db.execute(
-                "UPDATE active_domain SET epoch=2,digest=? WHERE singleton=1",
+                "INSERT INTO enabled_domains(domain_id, digest, epoch) VALUES('sample', ?, 2)",
                 [other],
+            )
+            .unwrap();
+            db.execute(
+                "UPDATE domain_epoch_clock SET epoch=2, primary_domain='sample' WHERE singleton=1",
+                [],
             )
             .unwrap();
         }
         let packages = DomainPackages::open(temporary.path(), temporary.path()).unwrap();
-        assert!(packages.extension_sources().unwrap().is_empty());
+        assert!(
+            packages
+                .extension_sources_for(Some("sample"))
+                .unwrap()
+                .is_empty()
+        );
+        assert_eq!(
+            packages
+                .extension_sources_for(Some("software-development"))
+                .unwrap()
+                .len(),
+            8
+        );
     }
 
     #[test]
@@ -2811,8 +3364,13 @@ mod tests {
         {
             let db = packages.db.lock().unwrap();
             db.execute(
-                "UPDATE active_domain SET epoch=1,digest=? WHERE singleton=1",
+                "INSERT INTO enabled_domains(domain_id, digest, epoch) VALUES('sample', ?, 1)",
                 [package_digest],
+            )
+            .unwrap();
+            db.execute(
+                "UPDATE domain_epoch_clock SET epoch=1, primary_domain='sample' WHERE singleton=1",
+                [],
             )
             .unwrap();
             db.execute(
@@ -2845,6 +3403,122 @@ mod tests {
                 .resource(&outsider, TESTS, "reporters", "node_test")
                 .unwrap(),
             None
+        );
+    }
+
+    #[test]
+    fn metadata_index_serves_project_allowed_sources_without_reading_zip() {
+        devdesk_engineering::register();
+        crate::factory_bundle::initialize().unwrap();
+        let temporary = tempfile::tempdir().unwrap();
+        let packages = DomainPackages::open(temporary.path(), temporary.path()).unwrap();
+        let installed = packages.install(SOFTWARE).unwrap();
+        let package_digest = installed["digest"].as_str().unwrap();
+        let project = Uuid::new_v4().to_string();
+        {
+            let db = packages.db.lock().unwrap();
+            db.execute(
+                "INSERT INTO domain_projects VALUES(?,?)",
+                params![&project, package_digest],
+            )
+            .unwrap();
+            // Corrupt the stored ZIP bytes: metadata lookup must succeed purely via SQL index.
+            db.execute(
+                "UPDATE domain_packages SET zip=X'00010203' WHERE digest=?",
+                [package_digest],
+            )
+            .unwrap();
+        }
+        let (_, namespace, tools) = packages.project_allowed_domain_sources(&project).unwrap();
+        assert_eq!(namespace.as_deref(), Some("software-development."));
+        assert!(tools.contains("engineering-tool-tests-run"));
+        assert!(tools.contains("engineering-tool-source-publish"));
+    }
+
+    #[test]
+    fn multiple_domains_run_concurrently_with_independent_epochs_and_locks() {
+        let temporary = tempfile::tempdir().unwrap();
+        let packages = DomainPackages::open(temporary.path(), temporary.path()).unwrap();
+        let make = |id: &str, version: &str| {
+            archive(
+                json!({
+                    "format": 2, "id": id, "version": version, "domain_protocol": 2,
+                    "requires": {}, "extensions": {},
+                    "runtime": {"entry": ENTRY, "handlers": {format!("{id}.read"): handler(None)}},
+                }),
+                &[(
+                    "ui/web/page.mjs",
+                    format!("export const id = '{id}@{version}';").as_bytes(),
+                )],
+            )
+        };
+        let mut epochs = BTreeMap::new();
+        let mut digests = BTreeMap::new();
+        for id in ["domain-a", "domain-b", "domain-c", "domain-d"] {
+            let (digest, epoch) = packages.activate_for_test(&make(id, "1.0.0")).unwrap();
+            epochs.insert(id, epoch);
+            digests.insert(id, digest);
+        }
+        assert_eq!(packages.epoch(), 4);
+        let status = packages.status();
+        assert_eq!(status["domains"].as_array().unwrap().len(), 4);
+        // Every domain's asset is served under its own (domain_id, epoch, digest) concurrently.
+        for id in ["domain-a", "domain-b", "domain-c", "domain-d"] {
+            let bytes = packages
+                .asset(id, epochs[id], &digests[id], "ui/web/page.mjs")
+                .unwrap();
+            assert_eq!(
+                String::from_utf8(bytes).unwrap(),
+                format!("export const id = '{id}@1.0.0';")
+            );
+        }
+        // Holding domain-a's read lock does NOT block deactivating/upgrading domain-b!
+        let slot_a = packages.slot("domain-a");
+        let _read_guard_a = slot_a.state.read().unwrap();
+        let new_epoch = packages
+            .deactivate(&digests["domain-b"], epochs["domain-b"], true, |_| Ok(()))
+            .unwrap();
+        assert_eq!(new_epoch, 5);
+        // domain-a, domain-c, domain-d keep their original epochs valid and assets accessible.
+        assert!(
+            packages
+                .check_epoch_for(Some("domain-a"), epochs["domain-a"])
+                .is_ok()
+        );
+        assert!(
+            packages
+                .check_epoch_for(Some("domain-c"), epochs["domain-c"])
+                .is_ok()
+        );
+        assert!(
+            packages
+                .check_epoch_for(Some("domain-d"), epochs["domain-d"])
+                .is_ok()
+        );
+        assert!(
+            packages
+                .check_epoch_for(Some("domain-b"), epochs["domain-b"])
+                .is_err()
+        );
+        assert!(
+            packages
+                .asset(
+                    "domain-b",
+                    epochs["domain-b"],
+                    &digests["domain-b"],
+                    "ui/web/page.mjs"
+                )
+                .is_none()
+        );
+        assert!(
+            packages
+                .asset(
+                    "domain-c",
+                    epochs["domain-c"],
+                    &digests["domain-c"],
+                    "ui/web/page.mjs"
+                )
+                .is_some()
         );
     }
 

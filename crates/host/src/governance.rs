@@ -268,27 +268,6 @@ impl Workspace {
         Some((|| {
             let target = params["target"].as_str().or_else(|| params["id"].as_str());
             let retirement = matches!(method, "role.delete" | "configuration.retire");
-            if matches!(method, "role.revise" | "role.delete")
-                && let Some(target) = target.filter(|id| {
-                    id.rsplit_once(':')
-                        .is_some_and(|(identity, _)| identity.contains('.'))
-                })
-            {
-                let (view, _, _) = self.configuration_bundle(domain_epoch)?;
-                let role = view
-                    .record(target)
-                    .filter(|role| role.r#type == "role")
-                    .ok_or_else(|| err("not_found", "此工作台没有该 Role 定义"))?;
-                if self
-                    .global
-                    .configuration_snapshot()?
-                    .record(target)
-                    .is_none()
-                {
-                    self.configuration
-                        .adopt_domain_sources(std::slice::from_ref(role))?;
-                }
-            }
             let (catalog, catalog_clock) =
                 if matches!(method, "query.standard_usage" | "query.standard_diff") {
                     let (catalog, clock, _) = self.configuration_bundle(domain_epoch)?;

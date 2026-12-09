@@ -270,6 +270,7 @@ fn software_domain_worker_matches_legacy_test_discovery() {
             .unwrap();
         let result = packages
             .invoke(
+                None,
                 epoch,
                 "software-development.tests.discover",
                 json!({"path":repo,"revision":head}),

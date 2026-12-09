@@ -64,7 +64,7 @@ impl Workspace {
             let (visibility, sources) = packages
                 .as_ref()
                 .map_err(Clone::clone)?
-                .configuration_scope(domain_epoch)?;
+                .configuration_scope(None, domain_epoch)?;
             (Some(visibility), sources)
         } else {
             (None, None)

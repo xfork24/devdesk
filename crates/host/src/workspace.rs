@@ -51,9 +51,6 @@ pub struct Workspace {
     reset_publication: Mutex<()>,
     pub(super) domain_project_open: Mutex<()>,
     work_experience_publication: Mutex<()>,
-    /// The (domain epoch, template generation) whose sources the global catalog has
-    /// adopted; see `adopt_domain_sources_globally`.
-    domain_sources_adopted: Mutex<Option<(u64, u64)>>,
     adapters: ports::ExecutionAdapters,
     opened: Mutex<BTreeMap<String, Arc<Engine>>>,
     loading: Mutex<BTreeMap<String, EngineInitialization>>,
@@ -116,7 +113,7 @@ impl Workspace {
                 let mut visibility = packages
                     .as_ref()
                     .map_err(Clone::clone)?
-                    .project_visibility(domain_epoch)?;
+                    .project_visibility(None, domain_epoch)?;
                 if domain_epoch.is_some() {
                     let opened = self.opened.lock().unwrap();
                     visibility.retain_open_domain_projects(|id| opened.contains_key(id));
@@ -150,84 +147,6 @@ impl Workspace {
         action(epoch)
     }
 
-    fn global_catalog_mutation(method: &str) -> bool {
-        if method.starts_with("query.")
-            || matches!(
-                method,
-                "configuration.templates.reset"
-                    | "workflow.inspect"
-                    | "workflow.execution.inspect"
-                    | "workflow.outputs.read"
-                    | "workflow.events.read"
-            )
-            || matches!(
-                method.rsplit('.').next(),
-                Some(
-                    "preflight"
-                        | "export"
-                        | "browse"
-                        | "read"
-                        | "list"
-                        | "status"
-                        | "check"
-                        | "validate"
-                        | "diff"
-                        | "inspect"
-                )
-            )
-        {
-            return false;
-        }
-        matches!(
-            method.split('.').next(),
-            Some(
-                "configuration"
-                    | "role"
-                    | "capability"
-                    | "agent"
-                    | "model"
-                    | "model_provider"
-                    | "model_catalog"
-                    | "harness"
-                    | "sandbox"
-                    | "tool"
-                    | "skill"
-                    | "spec"
-                    | "standard"
-                    | "workflow"
-                    | "delivery_type"
-                    | "integration"
-                    | "permission"
-            )
-        )
-    }
-
-    /// A command at global scope resolves the active package's sources the way a project
-    /// does: they are adopted into the global catalog as immutable revisions. Once per
-    /// domain epoch and template generation is enough. A reset of the templates drops the
-    /// copies and the next command adopts them again; the directory view hides the copies
-    /// while no domain provides them.
-    fn adopt_domain_sources_globally(&self, epoch: u64) -> Result<()> {
-        let Some(packages) = self.domains.get() else {
-            return Ok(());
-        };
-        let packages = packages.as_ref().map_err(Clone::clone)?;
-        if packages.active_epoch()? != Some(epoch) {
-            return Ok(());
-        }
-        let generation = template_catalog_generation(&self.global.configuration_snapshot()?.state);
-        let mut adopted = self.domain_sources_adopted.lock().unwrap();
-        if adopted.is_some_and(|key| key == (epoch, generation)) {
-            return Ok(());
-        }
-        let sources = packages.active_sources()?;
-        if !sources.is_empty() {
-            self.configuration.adopt_domain_sources(&sources)?;
-        }
-        *adopted = Some((epoch, generation));
-        Ok(())
-    }
-
     pub(super) fn require_listed_project(&self, project: &str) -> Result<()> {
         if self.global.project_removed(project)? {
             return Err(err("not_found", "连接项目已移除，请重新打开项目"));
@@ -240,6 +159,15 @@ impl Workspace {
         method: &str,
         mut params: Value,
     ) -> Result<RpcOutcome> {
+        let domain_id = params
+            .as_object_mut()
+            .and_then(|fields| fields.remove("domain_id"))
+            .map(|raw| {
+                raw.as_str()
+                    .map(str::to_owned)
+                    .ok_or_else(|| err("invalid_params", "领域标识无效"))
+            })
+            .transpose()?;
         let epoch = params
             .as_object_mut()
             .and_then(|fields| fields.remove("domain_epoch"))
@@ -255,18 +183,19 @@ impl Workspace {
         let defaults = if method == "query.configuration_defaults"
             && let Some(epoch) = epoch
         {
-            self.domain_packages()?.defaults_at(epoch)?
+            self.domain_packages()?
+                .defaults_at(domain_id.as_deref(), epoch)?
         } else {
             None
         };
         let mut reply = if let (None, Some(epoch)) = (project.as_deref(), epoch) {
             let packages = self.domain_packages()?;
-            packages.check_epoch(epoch)?;
-            if Self::global_catalog_mutation(method) {
-                self.adopt_domain_sources_globally(epoch)?;
-            }
-            let reply = self.dispatch_display_read(method, params, Some(epoch))?;
-            packages.check_epoch(epoch)?;
+            let pinned = packages.pin_domain_epoch(domain_id.as_deref(), epoch)?;
+            let ephemeral = packages.domain_sources_at(domain_id.as_deref(), pinned)?;
+            let reply = devdesk_core::with_ephemeral_domain_sources(ephemeral, || {
+                self.dispatch_display_read(method, params, Some(pinned))
+            })?;
+            packages.check_epoch_for(domain_id.as_deref(), pinned)?;
             reply
         } else {
             self.with_public_project(project.as_deref(), epoch, |epoch| {
@@ -347,7 +276,6 @@ impl Workspace {
             reset_publication: Mutex::new(()),
             domain_project_open: Mutex::new(()),
             work_experience_publication: Mutex::new(()),
-            domain_sources_adopted: Mutex::new(None),
             adapters,
             opened: Mutex::new(BTreeMap::new()),
             loading: Default::default(),
@@ -410,7 +338,9 @@ impl Workspace {
             }
         }
         if let Some(Ok(packages)) = workspace.domains.get() {
-            workspace.discover_domain_projects(packages.epoch())?;
+            for (domain_id, epoch) in packages.enabled_domain_epochs() {
+                workspace.discover_domain_projects(Some(&domain_id), epoch)?;
+            }
         }
         if SqliteStore::global_discussion_path(Path::new(&workspace.global.root()))?
             .join("project.sqlite3")
@@ -643,9 +573,13 @@ impl Workspace {
         Ok(())
     }
 
-    pub(super) fn discover_domain_projects(&self, epoch: u64) -> Result<()> {
+    pub(super) fn discover_domain_projects(
+        &self,
+        domain_id: Option<&str>,
+        epoch: u64,
+    ) -> Result<()> {
         let packages = self.domain_packages()?;
-        packages.with_configured_storage(epoch, |digest, root| {
+        packages.with_configured_storage(domain_id, epoch, |digest, root| {
             let _open = self
                 .domain_project_open
                 .lock()
@@ -940,13 +874,27 @@ impl Workspace {
             .and_then(|packages| packages.active_epoch().ok().flatten());
         #[cfg(not(test))]
         let epoch = None;
-        let mut value = self.dispatch_with_receipt(method, params, epoch)?.value;
+        #[cfg(test)]
+        let ephemeral = epoch
+            .and_then(|ep| {
+                self.domains
+                    .get()
+                    .and_then(|packages| packages.as_ref().ok())
+                    .and_then(|packages| packages.domain_sources_at(None, ep).ok())
+            })
+            .unwrap_or_default();
+        #[cfg(not(test))]
+        let ephemeral = Vec::new();
+        let mut value = devdesk_core::with_ephemeral_domain_sources(ephemeral, || {
+            self.dispatch_with_receipt(method, params, epoch)
+        })?
+        .value;
         #[cfg(test)]
         if let Some(epoch) = epoch
             && let Some(Ok(packages)) = self.domains.get()
             && method == "query.configuration_defaults"
             && let Some(defaults) = packages
-                .defaults_at(epoch)?
+                .defaults_at(None, epoch)?
                 .as_ref()
                 .and_then(Value::as_object)
             && let Some(selection) = value.as_object_mut()
@@ -1805,7 +1753,9 @@ impl Workspace {
         {
             // The preview overlays the active package on the project directory.
             // A project created before an upgrade or reset may still lack those sources.
-            let (_, sources) = self.domain_packages()?.configuration_scope(Some(epoch))?;
+            let (_, sources) = self
+                .domain_packages()?
+                .configuration_scope(None, Some(epoch))?;
             if let Some(sources) = sources {
                 e.adopt_domain_sources(&sources.records)?;
             }
@@ -3751,7 +3701,6 @@ impl Workspace {
             reset_publication: Mutex::new(()),
             domain_project_open: Mutex::new(()),
             work_experience_publication: Mutex::new(()),
-            domain_sources_adopted: Mutex::new(None),
             codex_auth: devdesk_adapters::codex_auth::CodexAuthentication::new(root)?,
             adapters,
             opened: Mutex::new(opened),

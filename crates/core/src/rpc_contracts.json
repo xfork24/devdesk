@@ -2823,7 +2823,7 @@
     },
     {
       "method": "GET",
-      "path": "/domain-assets/{epoch}/{digest}/{*path}",
+      "path": "/domain-assets/{domain_id}/{epoch}/{digest}/{*path}",
       "access": "read",
       "precondition": "session_and_active_epoch"
     }

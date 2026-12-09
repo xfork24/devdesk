@@ -12,7 +12,7 @@ mod configuration_catalog;
 mod configuration_publication;
 pub use configuration_publication::{
     ConfigurationPublication, configuration_transfer_witness, prepare_configuration_publication,
-    validate_domain_configuration,
+    validate_domain_configuration, with_ephemeral_domain_sources,
 };
 #[path = "configuration/credential_updates.rs"]
 pub mod credential_updates;

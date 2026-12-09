@@ -828,7 +828,7 @@ try {
     'link[href*="/domain-assets/"][href$="/workbench.css"]',
   );
   assert.equal(await style.count(), 1);
-  const oldAsset = `/domain-assets/${software.epoch}/${digests[2]}/ui/web/workbench.mjs`;
+  const oldAsset = `/domain-assets/${software.active.id}/${software.epoch}/${digests[2]}/ui/web/workbench.mjs`;
   assert.equal((await page.request.get(base + oldAsset)).status(), 200);
   const nativeSettings = await native(
     "contribution",

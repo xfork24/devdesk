@@ -112,7 +112,17 @@ impl Engine {
             return Ok(());
         }
         let mut visible_global = known.state.as_ref().clone();
-        retain_visible_governance(&mut visible_global.governance, &allowed)?;
+        let project_known: std::collections::BTreeSet<String> = existing
+            .state
+            .governance
+            .iter()
+            .map(|r| r.id.clone())
+            .collect();
+        retain_closed_governance(
+            &mut visible_global.governance,
+            &allowed,
+            &|target, present| !present.contains(target) && !project_known.contains(target),
+        )?;
         let mut next = existing.state.as_ref().clone();
         let mut ids = next
             .governance
@@ -165,7 +175,9 @@ impl Engine {
             return Ok(());
         }
         let mut records = known.state.governance.clone();
-        retain_visible_governance(&mut records, &allowed)?;
+        retain_closed_governance(&mut records, &allowed, &|target, present| {
+            !present.contains(target)
+        })?;
         let publication = self
             .store
             .prepare_configuration_reset(&records, existing.revision)?;

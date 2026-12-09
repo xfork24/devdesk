@@ -1121,7 +1121,7 @@ fn router(app: Arc<App>) -> Router {
         .route("/events", get(events))
         .route("/domain-events", get(domains::events))
         .route(
-            "/domain-assets/{epoch}/{digest}/{*path}",
+            "/domain-assets/{domain_id}/{epoch}/{digest}/{*path}",
             get(domains::asset),
         )
         .route("/artifacts/{id}", get(artifact))

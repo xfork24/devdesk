@@ -228,14 +228,25 @@ fn visible_entries(root: &Path, current_project: &str, params: &Value) -> Result
     let instance = instance(root, current_project, &id)?;
     let snapshot = params["snapshot_id"].as_str();
     let source = params["source_project_id"].as_str();
-    let (domains, active_domain) = domain_packages::experience_domains(root)?;
+    let (domains, enabled_domains) = domain_packages::experience_domains(root)?;
     let current_domain = if current_project == GLOBAL_DISCUSSION_NAMESPACE {
-        active_domain.as_ref()
+        None
     } else {
         domains.get(current_project)
     };
     let visible = |project: &str| {
-        (project == GLOBAL_DISCUSSION_NAMESPACE || domains.get(project) == current_domain)
+        let domain_visible = if project == GLOBAL_DISCUSSION_NAMESPACE {
+            true
+        } else if current_project == GLOBAL_DISCUSSION_NAMESPACE {
+            domains
+                .get(project)
+                .map_or(enabled_domains.is_empty(), |domain| {
+                    enabled_domains.contains(domain)
+                })
+        } else {
+            domains.get(project) == current_domain
+        };
+        domain_visible
             && source.is_none_or(|expected| expected == project)
             && (project == GLOBAL_DISCUSSION_NAMESPACE
                 || instance.scope.project_id().is_none_or(|pid| pid == project))

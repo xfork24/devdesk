@@ -590,6 +590,50 @@ pub fn retain_visible_governance(
     Ok(())
 }
 
+/// Retain records matching `visible` and drop any record whose live references target
+/// either a hidden record or an unresolved external reference identified by `unresolved_ref`.
+pub fn retain_closed_governance(
+    governance: &mut Vec<ConfigurationRecord>,
+    visible: &dyn Fn(&ConfigurationRecord) -> bool,
+    unresolved_ref: &dyn Fn(&str, &BTreeSet<String>) -> bool,
+) -> Result<()> {
+    let mut hidden = BTreeSet::new();
+    let mut kept = Vec::with_capacity(governance.len());
+    for record in std::mem::take(governance) {
+        if visible(&record) {
+            kept.push(record);
+        } else {
+            hidden.insert(record.id);
+        }
+    }
+    *governance = kept;
+    loop {
+        let present: BTreeSet<String> = governance.iter().map(|r| r.id.clone()).collect();
+        let mut next = Vec::with_capacity(governance.len());
+        let mut newly_hidden = Vec::new();
+        for record in std::mem::take(governance) {
+            let drop_record = (matches!(
+                record.r#type.as_str(),
+                "template_catalog_member" | "configuration_retirement" | "standard_archive"
+            ) && hidden.contains(&record.definition_id))
+                || configuration_edges(&record)?
+                    .iter()
+                    .any(|edge| hidden.contains(&edge.to) || unresolved_ref(&edge.to, &present));
+            if drop_record {
+                newly_hidden.push(record.id);
+            } else {
+                next.push(record);
+            }
+        }
+        *governance = next;
+        if newly_hidden.is_empty() {
+            break;
+        }
+        hidden.extend(newly_hidden);
+    }
+    Ok(())
+}
+
 /// Include active domain sources and discoverable project Roles in one read view.
 pub fn compose_configuration_directory(
     global: &ConfigurationCatalogSnapshot,
@@ -625,7 +669,33 @@ pub fn compose_configuration_directory(
             && package_role_identity(record).is_none_or(|role| package_roles.contains(role))
             && (!domain_record(record) || provided.contains(source_identity(record)))
     };
-    retain_visible_governance(&mut state.governance, &visible)?;
+    let domain_source_ids: BTreeSet<String> = domain_sources
+        .iter()
+        .map(|source| source.id.clone())
+        .collect();
+    let unresolved_domain_ref = |target: &str, present: &BTreeSet<String>| {
+        if present.contains(target) || domain_source_ids.contains(target) {
+            return false;
+        }
+        let identity = target.rsplit_once(':').map_or(target, |(base, _)| base);
+        let probe = ConfigurationRecord {
+            id: target.to_owned(),
+            r#type: String::new(),
+            definition_id: identity.to_owned(),
+            scope: Scope::global(),
+            name: String::new(),
+            version: 1,
+            supersedes: None,
+            content_hash: String::new(),
+            refs: References::new(),
+            data: Value::Null,
+            immutable: true,
+            revision: 1,
+            created_at: 0,
+        };
+        domain_record(&probe)
+    };
+    retain_closed_governance(&mut state.governance, &visible, &unresolved_domain_ref)?;
     let mut known: BTreeMap<String, String> = state
         .governance
         .iter()

@@ -72,51 +72,59 @@ impl DomainPackages {
         project_import_root(&db, &self.data_parent, &package)
     }
 
-    pub fn storage(&self, epoch: u64) -> Result<Value> {
-        let active = self.active.read().unwrap();
-        check_epoch(epoch, active.epoch)?;
-        let package = active
-            .package
+    pub fn storage(&self, domain_id: Option<&str>, epoch: u64) -> Result<Value> {
+        let (slot, clock_epoch) = self.resolve_slot(domain_id, epoch)?;
+        let guard = slot.state.read().unwrap();
+        let entry = guard
             .as_ref()
             .ok_or_else(|| err("domain_inactive", "当前没有活动领域"))?;
-        self.storage_view(&self.db.lock().unwrap(), package)
+        Self::verify_domain_epoch(epoch, entry.epoch, clock_epoch)?;
+        self.storage_view(&self.db.lock().unwrap(), &entry.package)
     }
 
     pub fn with_configured_storage(
         &self,
+        domain_id: Option<&str>,
         epoch: u64,
         action: impl FnOnce(&str, &Path) -> Result<()>,
     ) -> Result<()> {
-        let active = self.active.read().unwrap();
-        check_epoch(epoch, active.epoch)?;
-        let Some(package) = &active.package else {
+        let (slot, clock_epoch) = match self.resolve_slot(domain_id, epoch) {
+            Ok(resolved) => resolved,
+            Err(error) if error.code == "domain_inactive" && domain_id.is_none() => return Ok(()),
+            Err(error) => return Err(error),
+        };
+        let guard = slot.state.read().unwrap();
+        let Some(entry) = guard.as_ref() else {
             return Ok(());
         };
-        let root = match self.project_import_root(&package.digest) {
+        Self::verify_domain_epoch(epoch, entry.epoch, clock_epoch)?;
+        let root = match self.project_import_root(&entry.package.digest) {
             Ok(root) => root,
             Err(error) if error.code == DOMAIN_STORAGE_UNAVAILABLE => return Ok(()),
             Err(error) => return Err(error),
         };
-        action(&package.digest, &root)
+        action(&entry.package.digest, &root)
     }
 
     #[expect(
         clippy::readonly_write_lock,
-        reason = "exclude project opens while changing storage bindings"
+        reason = "exclude project opens for this domain while changing storage bindings"
     )]
     pub fn configure_storage(
         &self,
         global: &crate::GlobalStore,
+        domain_id: Option<&str>,
         epoch: u64,
         expected_revision: u64,
         path: Option<&Path>,
     ) -> Result<(Value, Vec<Id>)> {
-        let active = self.active.write().unwrap();
-        check_epoch(epoch, active.epoch)?;
-        let package = active
-            .package
+        let (slot, clock_epoch) = self.resolve_slot(domain_id, epoch)?;
+        let guard = slot.state.write().unwrap();
+        let entry = guard
             .as_ref()
             .ok_or_else(|| err("domain_inactive", "当前没有活动领域"))?;
+        Self::verify_domain_epoch(epoch, entry.epoch, clock_epoch)?;
+        let package = entry.package.as_ref();
         let db = self.db.lock().unwrap();
         let (current, revision) = storage_setting(&db, &package.manifest.id)?;
         if revision != expected_revision {
@@ -612,8 +620,13 @@ mod tests {
                 .to_owned();
             let db = packages.db.lock().unwrap();
             db.execute(
-                "UPDATE active_domain SET epoch=1,digest=? WHERE singleton=1",
-                [&digest],
+                "INSERT INTO enabled_domains(domain_id, digest, epoch) VALUES(?, ?, 1)",
+                params![domain, &digest],
+            )
+            .unwrap();
+            db.execute(
+                "UPDATE domain_epoch_clock SET epoch=1, primary_domain=? WHERE singleton=1",
+                [domain],
             )
             .unwrap();
             db.execute(
@@ -645,7 +658,7 @@ mod tests {
         fs::remove_file(unavailable.join(OWNER)).unwrap();
         fs::remove_dir(&unavailable).unwrap();
         let packages = DomainPackages::open(&host, &parent).unwrap();
-        let settings = packages.storage(1).unwrap();
+        let settings = packages.storage(None, 1).unwrap();
         assert_eq!(
             settings["project_roots"],
             json!([{"data_root":current,"projects":1}])
@@ -659,7 +672,7 @@ mod tests {
                 .domain_connected_project(
                     "owner/repo",
                     "main",
-                    &packages.project_visibility(Some(1)).unwrap()
+                    &packages.project_visibility(None, Some(1)).unwrap()
                 )
                 .unwrap()
                 .is_none()
@@ -678,7 +691,7 @@ mod tests {
         assert_eq!(registered_root(&active).as_deref(), unavailable.to_str());
         drop(db);
         let (settings, _) = packages
-            .configure_storage(&global, 1, 1, Some(&backup_parent))
+            .configure_storage(&global, None, 1, 1, Some(&backup_parent))
             .unwrap();
         assert_eq!(
             settings["project_roots"],
@@ -709,8 +722,13 @@ mod tests {
                 .to_owned();
             let db = packages.db.lock().unwrap();
             db.execute(
-                "UPDATE active_domain SET epoch=1,digest=? WHERE singleton=1",
+                "INSERT INTO enabled_domains(domain_id, digest, epoch) VALUES('software-development', ?, 1)",
                 [&digest],
+            )
+            .unwrap();
+            db.execute(
+                "UPDATE domain_epoch_clock SET epoch=1, primary_domain='software-development' WHERE singleton=1",
+                [],
             )
             .unwrap();
             db.execute(
@@ -765,7 +783,7 @@ mod tests {
         assert!(packages.projects("manuscript").unwrap().is_empty());
         assert!(
             !packages
-                .project_visibility(None)
+                .project_visibility(None, None)
                 .unwrap()
                 .includes("old-project")
         );
