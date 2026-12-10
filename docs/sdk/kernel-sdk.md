@@ -41,7 +41,7 @@
 | `requires.rpc` | `domain.json` 可选 | 领域前端或客户端依赖的 RPC 方法白名单，最多 256 项 |
 | `entity_types` | `domain.json` 可选 | 对象类型声明路径，必须匹配 `^configurations/entity-types/.+[.]json$` |
 | `extensions` | `domain.json` 可选 | 绑定到各扩展组的 `handlers`（钩子）与 `resources`（`runtime/` 下非空 UTF-8 文件，单文件 <= 64 KiB） |
-| `runtime` | `domain.json` 可选 | 入口模块 `entry`（`^runtime/.+[.]mjs$`）、处理器表 `handlers` 与可选 `project_connection` |
+| `runtime` | `domain.json` 可选 | `runtime/` 下的 `.mjs` 或 `.wasm` 入口、处理器表 `handlers` 与可选 `project_connection` |
 | `ui` | `domain.json` 可选 | 贡献目录路径 `contributions`、`style_prefix` 与呈现目标 `targets` |
 | `assets`、`exclude` | 仅存于 `domain.json` | 构建期资产引入与顶层目录排除指令，不写入最终 `manifest.json` |
 | `files` | 构建自动计算 | ZIP 内全部非清单文件的 SHA-256 映射 |

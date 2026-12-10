@@ -12,6 +12,8 @@
     "./eslint": "./eslint.mjs",
     "./tsconfig.web.json": "./tsconfig.web.json",
     "./worker": "./worker/bootstrap.mjs",
+    "./wasm": "./lib/wasm.mjs",
+    "./wasm-runner": "./worker/wasm-runner.mjs",
     "./schemas/*": "./schemas/*"
   },
   "engines": {

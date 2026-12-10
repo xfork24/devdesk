@@ -29,6 +29,7 @@ use std::{
     collections::BTreeMap,
     fs,
     io::Write,
+    path::Path,
     process::Command,
     sync::{Arc, Barrier},
     time::{Duration, Instant},
@@ -363,6 +364,50 @@ fn e1_hundred_concurrent_wasm_domains_and_sandbox_bounds() {
         .unwrap();
     assert_eq!(reply["domain"], "wasm-e2e");
     assert_eq!(reply["ok"], true);
+}
+
+#[test]
+fn sdk_wasm_archive_runs_through_host_project_binding() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let cli = root.join("sdk/domain/cli/devdesk-domain.mjs");
+    let package = temp.path().join("package");
+    let archive = temp.path().join("worker.zip");
+    let run = |arguments: &[&str]| {
+        let mut command = Command::new("node");
+        command.arg(&cli).args(arguments).current_dir(temp.path());
+        let python = root.join(".venv/bin/python3");
+        if std::env::var_os("DEVDESK_PYTHON").is_none() && python.is_file() {
+            command.env("DEVDESK_PYTHON", python);
+        }
+        let output = command
+            .output()
+            .expect("Node is required by the domain SDK");
+        assert!(
+            output.status.success(),
+            "SDK {arguments:?} failed:\n{}\n{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr),
+        );
+    };
+    // Node and wasmi execute the artifact the standalone SDK actually produces.
+    let directory = package.to_str().unwrap();
+    run(&["init", "wasm-sdk", directory, "--runtime", "wasm"]);
+    run(&["test", directory]);
+    run(&["build", directory, "--out", archive.to_str().unwrap()]);
+
+    let packages = DomainPackages::open(temp.path(), temp.path()).unwrap();
+    let (digest, _) = packages
+        .activate_for_test(&fs::read(archive).unwrap())
+        .unwrap();
+    let project = uuid::Uuid::new_v4().to_string();
+    packages.bind_project(&project, &digest).unwrap();
+    let store: Arc<dyn devdesk_core::ProjectStore> =
+        Arc::new(SqliteStore::open_fixture(&temp.path().join("project")).unwrap());
+    let reply = packages
+        .read_for_project(&project, "wasm-sdk.ping", json!({}), &store)
+        .unwrap();
+    assert_eq!(reply, json!({"pong":"wasm-sdk.ping"}));
 }
 
 #[test]

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // devdesk-domain: full standalone third-party domain package CLI.
 //
-//   devdesk-domain init <id> [DIR]                    scaffold a runnable domain package + tests
+//   devdesk-domain init <id> [DIR] [--runtime mjs|wasm] scaffold a runnable domain package + tests
 //   devdesk-domain check [DIR] [--write]              schema, namespace, closure, handlers, styles
 //   devdesk-domain test [DIR]                         run worker handshake + handler/unit tests
 //   devdesk-domain build [DIR] [--out FILE]           check and write deterministic ZIP (optional --sign-key)
@@ -23,6 +23,7 @@ import {
   watch,
   writeFileSync,
 } from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import process from "node:process";
 import { Failure, loadSdk, negotiate, readJson } from "../lib/sdk.mjs";
@@ -33,6 +34,8 @@ import {
   signZip,
   verifyZipSignature,
 } from "../lib/sign.mjs";
+import { inspectWasmModule, wasmNodeArgs } from "../lib/wasm.mjs";
+import { writeWasmScaffold } from "../lib/wasm-scaffold.mjs";
 import { zip } from "../lib/zip.mjs";
 
 const fail = (message) => {
@@ -62,11 +65,11 @@ const assetOptions = () =>
     });
 const stripped = () => ["ui"].filter((block) => flag(`--no-${block}`));
 const [command, ...rest] = process.argv.slice(2);
-const positional = () =>
-  rest.find(
+const positional = (index = 0) =>
+  rest.filter(
     (argument, at) =>
       !argument.startsWith("--") && !(at && rest[at - 1].startsWith("--")),
-  );
+  )[index];
 const ordered = (left, right) => (left < right ? -1 : left > right ? 1 : 0);
 
 // The schema checks run in one Python process; the SDK carries the same schemas the Host
@@ -232,6 +235,12 @@ function checkPackage(directory, sdk, { writeUsage = false } = {}) {
     strip: stripped(),
   });
   const problems = [];
+  const entry = assembled.manifest.runtime?.entry;
+  if (typeof entry === "string" && entry.endsWith(".wasm")) {
+    const bytes = assembled.files.get(entry);
+    if (!bytes) throw new Failure(`WASM 模块不存在：${entry}`);
+    inspectWasmModule(bytes);
+  }
   if (assembled.manifest.format !== sdk.catalog.package_format)
     problems.push(
       `领域包格式 ${assembled.manifest.format}；本 SDK 生成格式 ${sdk.catalog.package_format}`,
@@ -295,29 +304,72 @@ function checkPackage(directory, sdk, { writeUsage = false } = {}) {
   return assembled;
 }
 
-function testPackage(directory, sdk) {
-  const assembled = checkPackage(directory, sdk);
-  const bootstrap = path.join(sdk.root, "worker", "bootstrap.mjs");
-  if (assembled.manifest.runtime) {
-    const entryPath = path.join(directory, assembled.manifest.runtime.entry);
-    const describeReq = JSON.stringify({
+function describeWorker({
+  directory,
+  entry,
+  wasmBytes,
+  bootstrap,
+  wasmRunner,
+}) {
+  const options = {
+    input: JSON.stringify({
       jsonrpc: "2.0",
       id: "sdk-test-describe",
       method: "describe",
       params: {},
+    }),
+    encoding: "utf8",
+    timeout: 15_000,
+  };
+  if (wasmBytes) {
+    const temporary = mkdtempSync(
+      path.join(os.tmpdir(), "devdesk-wasm-describe-"),
+    );
+    try {
+      const module = path.join(temporary, "worker.wasm");
+      writeFileSync(module, wasmBytes);
+      return spawnSync(
+        process.execPath,
+        [...wasmNodeArgs, wasmRunner, module],
+        options,
+      );
+    } finally {
+      rmSync(temporary, { recursive: true, force: true });
+    }
+  }
+  return spawnSync(
+    process.execPath,
+    [bootstrap, path.join(directory, entry)],
+    options,
+  );
+}
+
+function testPackage(directory, sdk) {
+  const assembled = checkPackage(directory, sdk);
+  const { bootstrap } = sdk;
+  const wasmRunner = path.join(sdk.root, "worker", "wasm-runner.mjs");
+  if (assembled.manifest.runtime) {
+    const { entry, handlers } = assembled.manifest.runtime;
+    const run = describeWorker({
+      directory,
+      entry,
+      wasmBytes: entry.endsWith(".wasm")
+        ? assembled.files.get(entry)
+        : undefined,
+      bootstrap,
+      wasmRunner,
     });
-    const run = spawnSync(process.execPath, [bootstrap, entryPath], {
-      input: describeReq,
-      encoding: "utf8",
-      timeout: 15_000,
-    });
-    if (run.status !== 0)
-      throw new Failure(`Worker 握手执行失败：${run.stderr || run.stdout}`);
+    if (run.error || run.status !== 0)
+      throw new Failure(
+        `Worker 握手执行失败：${run.error?.message || run.stderr || run.stdout}`,
+      );
     const response = JSON.parse(run.stdout);
     if (response.error)
       throw new Failure(`Worker 握手失败：${response.error.message}`);
-    const expected = Object.keys(assembled.manifest.runtime.handlers).sort();
+    const expected = Object.keys(handlers).sort();
     if (
+      response.jsonrpc !== "2.0" ||
+      response.id !== "sdk-test-describe" ||
       response.result?.api !== 2 ||
       !deepEqual(response.result?.handlers, expected)
     ) {
@@ -339,6 +391,7 @@ function testPackage(directory, sdk) {
       const env = {
         ...process.env,
         DEVDESK_WORKER_BOOTSTRAP: bootstrap,
+        DEVDESK_WASM_RUNNER: wasmRunner,
         DEVDESK_PACKAGE_DIR: directory,
       };
       const run = spawnSync(process.execPath, ["--test", ...files], {
@@ -441,10 +494,10 @@ try {
     const id = positional();
     if (!id || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,139}$/.test(id))
       throw new Failure("init 需要一个包 ID（字母数字与 . _ -）");
-    const directory = path.resolve(
-      rest.find((argument) => !argument.startsWith("--") && argument !== id) ??
-        id,
-    );
+    const directory = path.resolve(positional(1) ?? id);
+    const runtime = flag("--runtime") ? option("--runtime") : "mjs";
+    if (!["mjs", "wasm"].includes(runtime))
+      throw new Failure("init --runtime 需要 mjs 或 wasm");
     if (existsSync(path.join(directory, "domain.json")))
       throw new Failure(`${directory} 已经是一个领域包`);
     mkdirSync(path.join(directory, "runtime"), { recursive: true });
@@ -456,8 +509,11 @@ try {
         {
           id,
           version: "0.1.0",
+          ...(runtime === "wasm"
+            ? { exclude: ["src", "target", "Cargo.toml", "Cargo.lock"] }
+            : {}),
           runtime: {
-            entry: "runtime/worker.mjs",
+            entry: `runtime/worker.${runtime}`,
             handlers: {
               [handler]: {
                 input_schema: { type: "object", additionalProperties: false },
@@ -475,14 +531,18 @@ try {
         2,
       )}\n`,
     );
-    writeFileSync(
-      path.join(directory, "runtime", "worker.mjs"),
-      `// ${id} 的处理器。入口是纯模块，只导出 handlers；拒绝时抛出带 code 的 Error。\nexport const handlers = {\n  "${handler}": () => ({ pong: "${handler}" }),\n};\n`,
-    );
-    writeFileSync(
-      path.join(directory, "tests", "handlers.test.mjs"),
-      `import assert from "node:assert/strict";\nimport { spawnSync } from "node:child_process";\nimport path from "node:path";\nimport test from "node:test";\nimport { handlers } from "../runtime/worker.mjs";\n\ntest("${handler} returns expected pong directly and via worker bootstrap", () => {\n  assert.deepEqual(handlers["${handler}"]({}, {}), { pong: "${handler}" });\n  const bootstrap = process.env.DEVDESK_WORKER_BOOTSTRAP;\n  if (bootstrap) {\n    const entry = path.resolve(process.env.DEVDESK_PACKAGE_DIR ?? ".", "runtime/worker.mjs");\n    const req = JSON.stringify({ jsonrpc: "2.0", id: "1", method: "invoke", params: { handler: "${handler}", input: {}, core: {} } });\n    const res = spawnSync(process.execPath, [bootstrap, entry], { input: req, encoding: "utf8" });\n    assert.equal(res.status, 0, res.stderr);\n    assert.deepEqual(JSON.parse(res.stdout).result, { pong: "${handler}" });\n  }\n});\n`,
-    );
+    if (runtime === "wasm") {
+      writeWasmScaffold(directory, handler);
+    } else {
+      writeFileSync(
+        path.join(directory, "runtime", "worker.mjs"),
+        `// ${id} 的处理器。入口是纯模块，只导出 handlers；拒绝时抛出带 code 的 Error。\nexport const handlers = {\n  "${handler}": () => ({ pong: "${handler}" }),\n};\n`,
+      );
+      writeFileSync(
+        path.join(directory, "tests", "handlers.test.mjs"),
+        `import assert from "node:assert/strict";\nimport { spawnSync } from "node:child_process";\nimport path from "node:path";\nimport test from "node:test";\nimport { handlers } from "../runtime/worker.mjs";\n\ntest("${handler} returns expected pong directly and via worker bootstrap", () => {\n  assert.deepEqual(handlers["${handler}"]({}, {}), { pong: "${handler}" });\n  const bootstrap = process.env.DEVDESK_WORKER_BOOTSTRAP;\n  if (bootstrap) {\n    const entry = path.resolve(process.env.DEVDESK_PACKAGE_DIR ?? ".", "runtime/worker.mjs");\n    const req = JSON.stringify({ jsonrpc: "2.0", id: "1", method: "invoke", params: { handler: "${handler}", input: {}, core: {} } });\n    const res = spawnSync(process.execPath, [bootstrap, entry], { input: req, encoding: "utf8" });\n    assert.equal(res.status, 0, res.stderr);\n    assert.deepEqual(JSON.parse(res.stdout).result, { pong: "${handler}" });\n  }\n});\n`,
+      );
+    }
     console.log(`devdesk-domain: 骨架已写入 ${directory}`);
   } else if (command === "check") {
     const sdk = loadSdk({ flag: option("--sdk") });
@@ -614,7 +674,7 @@ try {
     }
   } else {
     throw new Failure(
-      "用法：devdesk-domain init <id> [DIR] | check [DIR] [--write] | test [DIR] | build [DIR] [--out FILE] | keygen | sign <ZIP> --key <PEM> | dev [DIR] [--url <host>] [--watch] | verify [DIR|ZIP] --url <host>",
+      "用法：devdesk-domain init <id> [DIR] [--runtime mjs|wasm] | check [DIR] [--write] | test [DIR] | build [DIR] [--out FILE] | keygen | sign <ZIP> --key <PEM> | dev [DIR] [--url <host>] [--watch] | verify [DIR|ZIP] --url <host>",
     );
   }
 } catch (error) {

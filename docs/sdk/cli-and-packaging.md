@@ -12,19 +12,29 @@ node "$DEVDESK_SDK/cli/devdesk-domain.mjs" <command> [options]
 
 | 子命令 | 语法 | 作用 |
 |---|---|---|
-| `init` | `devdesk-domain init <id> [DIR]` | 生成最小可运行的领域包目录骨架 |
-| `check` | `devdesk-domain check [DIR] [--write] [--sdk DIR] [--asset DIR:PREFIX ...] [--no-ui]` | 执行 7 个阶段的本地装配与契约静态校验；带 `--write` 刷新引用索引 |
+| `init` | `devdesk-domain init <id> [DIR] [--runtime mjs\|wasm]` | 生成可运行的领域包，默认使用 ESM |
+| `check` | `devdesk-domain check [DIR] [--write] [--sdk DIR] [--asset DIR:PREFIX ...] [--no-ui]` | 装配并校验领域包。`--write` 可刷新引用索引 |
+| `test` | `devdesk-domain test [DIR] [--sdk DIR]` | 验证 Worker 的 `describe` 响应并运行 `tests/*.test.mjs` |
 | `build` | `devdesk-domain build [DIR] [--out FILE] [--sdk DIR] [--asset DIR:PREFIX ...] [--no-ui]` | 执行完整 `check` 后写出确定性 ZIP 归档 |
 | `verify` | `devdesk-domain verify [DIR] --url <host> [--sdk DIR]` | 向运行中的 Host 请求 `/session` 与 `/capabilities`，核对格式、协议与 `requires` |
 
 ## 2. 子命令详解
 
-### 2.1 `init <id> [DIR]`
+### 2.1 `init <id> [DIR] [--runtime mjs|wasm]`
 
 - **包 ID 校验**：`<id>` 必须匹配 `^[A-Za-z0-9][A-Za-z0-9._-]{0,139}$`。未传 `[DIR]` 时默认在当前工作目录下创建 `./<id>`；若目标目录已存在 `domain.json` 则报错中止。
-- **生成文件**：
-  - `domain.json`：版本 `"0.1.0"`，声明入口 `"runtime/worker.mjs"` 与处理器 `"<id>.ping"`（接收空对象，返回 `{ "pong": "<id>.ping" }`）。
-  - `runtime/worker.mjs`：纯 ESM 模块，仅导出 `handlers` 表。
+- 两种骨架都包含 `domain.json` 和 `tests/handlers.test.mjs`。`<id>.ping` 接收空对象，返回 `{ "pong": "<id>.ping" }`。
+- 默认的 `--runtime mjs` 生成 `runtime/worker.mjs`，导出 `handlers` 表。
+- `--runtime wasm` 生成预编译的 `runtime/worker.wasm` 以及配套的 `Cargo.toml` 和 `src/lib.rs`。可以立即用 Node 24+ 和现有的 Python Schema 校验环境运行 `check`、`test` 和 `build`。Rust 源码、锁文件和 `target/` 目录由 `exclude` 保留在本地。
+
+在生成的目录内修改 Rust 处理器后，用以下命令更新 WASM 入口。清单或处理器名称变更时一并更新 `domain.json` 和测试。
+
+```bash
+rustup target add wasm32-unknown-unknown
+cargo build --release --target wasm32-unknown-unknown
+cp target/wasm32-unknown-unknown/release/devdesk_domain_worker.wasm runtime/worker.wasm
+node "$DEVDESK_SDK/cli/devdesk-domain.mjs" test .
+```
 
 ### 2.2 `check [DIR] [--write] [--sdk DIR] [--asset DIR:PREFIX ...] [--no-ui]`
 
@@ -35,7 +45,7 @@ node "$DEVDESK_SDK/cli/devdesk-domain.mjs" <command> [options]
 - `--asset DIR:PREFIX`（可重复）：将外部构建目录 `DIR` 中的普通文件挂载到 ZIP 内的 `PREFIX` 路径下（与 `domain.json` 中 `assets` 数组叠加）；源目录本身会被排除出顶层遍历，避免重复收录。
 - `--no-ui`：剥离顶层 `ui` 声明及包内 `ui/` 下的所有文件，用于生成或检查纯运行时（runtime-only）领域包。
 
-#### 全部 7 个校验阶段
+#### 校验阶段
 
 `check`（以及 `build` 写入 ZIP 前）依次执行以下检查并汇总所有问题：
 
@@ -43,7 +53,7 @@ node "$DEVDESK_SDK/cli/devdesk-domain.mjs" <command> [options]
    - 扫描包目录（跳过隐藏文件、`node_modules`、`__pycache__`、`catalog`、`schemas`、`domain.json`、`README.md` 以及 `domain.json` 的 `exclude` 列表）。
    - 解析 `catalog/manifest.json`：校验源类型合法、路径无越界、源 `type` 与分类一致、无重复 `identity:revision`、无未收录的孤立文件；内联 `*_file` 正文并生成 `configurations/` 文件集合与实时引用索引。
    - 解析处理器 Schema 中的 `{"$file": "..."}` 相对引用，并自动推导 `requires.handlers` 与全量文件 SHA-256。
-2. **格式与协议版本核对**：先于 Schema 校验核对 `manifest.format === sdk.catalog.package_format` 与 `manifest.domain_protocol === sdk.catalog.domain_protocol`，避免跨代格式产生晦涩的 Schema 报错。
+2. **格式与协议版本核对**：先于 Schema 校验核对包格式及协议版本。入口为 `.wasm` 时，检查装配后的模块存在、二进制有效、大小至多 2 MiB、没有导入，并导出 ABI v1 要求的内存与函数。
 3. **引用索引新鲜度核对**：若 `catalog/manifest.json` 声明了 `usage_index` 且未传 `--write`，逐字段比对磁盘上保存的索引与实时计算结果，不一致时提示运行 `devdesk-domain check --write`。
 4. **JSON Schema 批量校验（`lib/validate.py`）**：启动单个 Python 进程离线调用 `jsonschema`，校验生成的 `manifest.json`（对照 `domain-package.schema.json`），以及当声明了 `entity_types` 时校验对象类型定义文件（对照 `domain-entity-types.schema.json`）。
 5. **能力目录协商（`lib/sdk.mjs` `negotiate()`）**：对照 SDK 中的 `catalog.json` 逐项检查 `requires.host`（数值 `major.minor.patch`）、`requires.handlers`、`requires.extensions` 与 `requires.rpc`。
@@ -76,6 +86,10 @@ node "$DEVDESK_SDK/cli/devdesk-domain.mjs" <command> [options]
 2. 向 `<host>/session` 发送 `POST` 请求建立会话（超时 15 秒，禁止重定向）；若设置了 `DEVDESK_VERIFY_ACCESS_TOKEN` 则以 `{"access_token": "..."}` 提交。返回 HTTP `401` 时提示设置该环境变量。
 3. 携返回的会话 Cookie 请求 `GET <host>/capabilities`。
 4. 核对 `package_format`、`domain_protocol` 与 `negotiate(catalog, manifest.requires)`；全部满足输出确认信息，否则逐条列出缺失能力。
+
+### 2.5 `test [DIR] [--sdk DIR]`
+
+`test` 先运行 `check`，再发送 `describe`，核对 JSON-RPC 版本、请求 ID、`api: 2` 和与清单一致的处理器列表。WASM 通过独立 Node 进程执行握手，单次超时 15 秒。目录中的 Node 测试可使用 `DEVDESK_WORKER_BOOTSTRAP` 或 `DEVDESK_WASM_RUNNER` 调用相应的 Worker。[Worker 运行时契约](worker-runtime.md#7-wasm-abi-v1)
 
 ## 3. `usage-index.mjs` 反向引用索引工具
 

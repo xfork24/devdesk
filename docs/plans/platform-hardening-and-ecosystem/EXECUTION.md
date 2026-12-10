@@ -37,3 +37,20 @@
 - 领域 SDK、Node Worker、签名生态契约共 13 项通过，两个内置领域 ZIP 重新构建后独立安装并同时激活。RPC 清单、默认配置、Web 边界、权限、格式、文档与架构检查通过。架构守卫统计为 0 个文件、0 处命中，外部扩展路径无 `Box::leak`。
 - `cargo clippy --workspace --all-targets --locked -- -D warnings` 与纯 L0 Host 模式的同等门禁通过。`cargo test --locked -p devdesk-host --no-default-features` 通过 60 项，按默认设置跳过 2 项。
 - `cargo test --workspace --locked --no-fail-fast` 通过 914 项，0 项失败，按默认设置跳过 38 项。工程工作流回归 127 项全部通过。
+
+## Phase 3 WASM SDK 工具链
+
+2026-12-10，基于 `0916eb04` 实施。
+
+- `devdesk-domain init --runtime wasm` 生成可立即运行的 `runtime/worker.wasm`、同源的 Rust `cdylib` 和处理器测试。骨架模块为 65,124 字节，领域包仍使用格式 2 和领域协议 3。`init` 默认生成 ESM 入口。
+- `check` 校验装配后的 WASM 文件、零导入及 ABI 导出。`test` 通过 Node 24 执行 `describe`，校验精确函数签名、请求身份和清单处理器列表。WASM 握手在子进程中运行，限时 15 秒，线性内存上限 128 MiB。
+- SDK 发行包包含 WASM 运行器、Rust 和预编译骨架、`wasm` 与 `wasm-runner` 导出，以及集成模板 Schema。CLI 按自身位置发现 SDK，支持直接从解包目录运行。
+
+### Phase 3 验收
+
+- `domain_sdk.mjs`、`domain_worker.mjs` 和签名生态测试在 Node 24.22.0 下共通过 19 项。WASM 专项覆盖完整 CLI 生命周期、魔数、WASI 导入、缺少导出、错误签名和处理器清单不匹配。
+- Rust 跨运行时用例将 Node SDK 初始化并打包的 ZIP 激活到 `DomainPackages`，通过 `read_for_project` 调用 `ping`。在仓库外解包正式 SDK 后，以集成模板声明完成 `check`、`test` 与 `build`，真实 Debug Host 安装 ZIP，激活并经项目 RPC 调用 `ping`。
+- 使用 Rust 1.99.1 和缓存依赖重新编译生成的 `wasm32-unknown-unknown` 工程，产物与预编译骨架逐字节一致，重新执行 `test` 通过。
+- 单独以无限循环和请求 2,049 个内存页的测试模块验证 SDK 握手。前者在 15 秒预算下终止，后者在实例化时被拒绝。
+- 双模式 Clippy、架构、RPC 清单、默认配置、格式及文档检查通过。纯 L0 Host 回归通过 60 项，按默认设置跳过 2 项。
+- `cargo test --workspace --locked --no-fail-fast` 通过 915 项，0 项失败，按默认设置跳过 38 项。工程工作流回归 127 项全部通过。

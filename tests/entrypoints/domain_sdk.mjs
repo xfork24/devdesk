@@ -15,6 +15,7 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
+import { invokeWasm } from "../../sdk/domain/lib/wasm.mjs";
 
 const run = promisify(execFile);
 const repo = fileURLToPath(new URL("../..", import.meta.url));
@@ -319,4 +320,114 @@ test("build preserves catalog subdirectory layout under configurations/", async 
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
+});
+
+async function wasmPackage(t) {
+  const directory = mkdtempSync(path.join(os.tmpdir(), "devdesk-wasm-sdk-"));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const pack = path.join(directory, "native-worker");
+  await cli(["init", "native-worker", pack, "--runtime", "wasm"]);
+  return { directory, pack, entry: path.join(pack, "runtime", "worker.wasm") };
+}
+
+test("WASM init, check, test and build exercise the same ABI", async (t) => {
+  const { directory, pack, entry } = await wasmPackage(t);
+  await cli(["check", pack]);
+  const tested = await cli(["test", pack]);
+  assert.match(tested.stdout, /test PASS — native-worker/);
+  const out = path.join(directory, "worker.zip");
+  await cli(["build", pack, "--out", out]);
+  const { unzip } = await import("../../sdk/domain/lib/zip.mjs");
+  const archive = unzip(readFileSync(out));
+  const manifest = JSON.parse(archive["manifest.json"].toString("utf8"));
+  assert.equal(manifest.runtime.entry, "runtime/worker.wasm");
+  assert.ok(archive[manifest.runtime.entry]);
+  for (const file of ["Cargo.toml", "src/lib.rs", "Cargo.lock"])
+    assert.equal(archive[file], undefined);
+  const request = {
+    jsonrpc: "2.0",
+    id: 'ping " 你好',
+    method: "invoke",
+    params: {
+      handler: "native-worker.wrong",
+      input: { method: "describe", handler: "native-worker.ping" },
+    },
+  };
+  const bytes = readFileSync(entry);
+  assert.equal(invokeWasm(bytes, request).error.code, -32601);
+  request.params.handler = "native-worker.ping";
+  assert.deepEqual(invokeWasm(bytes, request), {
+    jsonrpc: "2.0",
+    id: request.id,
+    result: { pong: "native-worker.ping" },
+  });
+});
+
+test("check refuses malformed WASM magic", async (t) => {
+  const { pack, entry } = await wasmPackage(t);
+  writeFileSync(entry, "not a module");
+  await assert.rejects(cli(["check", pack]), /WASM magic/);
+});
+
+test("check refuses WASI modules", async (t) => {
+  const { pack, entry } = await wasmPackage(t);
+  const moduleName = Buffer.from("wasi_snapshot_preview1");
+  const functionName = Buffer.from("proc_exit");
+  const entryImport = Buffer.concat([
+    Buffer.from([1, moduleName.length]),
+    moduleName,
+    Buffer.from([functionName.length]),
+    functionName,
+    Buffer.from([0, 0]),
+  ]);
+  writeFileSync(
+    entry,
+    Buffer.concat([
+      Buffer.from([0, 97, 115, 109, 1, 0, 0, 0]),
+      Buffer.from([1, 5, 1, 96, 1, 127, 0]),
+      Buffer.from([2, entryImport.length]),
+      entryImport,
+    ]),
+  );
+  await assert.rejects(cli(["check", pack]), /禁止任何导入/);
+});
+
+test("check refuses a valid module without the ABI exports", async (t) => {
+  const { pack, entry } = await wasmPackage(t);
+  writeFileSync(entry, Buffer.from([0, 97, 115, 109, 1, 0, 0, 0]));
+  await assert.rejects(cli(["check", pack]), /缺少 memory 导出/);
+});
+
+test("test refuses a describe handler set different from the manifest", async (t) => {
+  const { pack, entry } = await wasmPackage(t);
+  const { scaffoldWasm } =
+    await import("../../sdk/domain/lib/wasm-scaffold.mjs");
+  writeFileSync(entry, scaffoldWasm("native-worker.different"));
+  await assert.rejects(cli(["test", pack]), /处理器与 domain.json 不符/);
+});
+
+test("WASM invocation requires the same function signatures as wasmi", () => {
+  const bytes = Buffer.concat([
+    Buffer.from([0, 97, 115, 109, 1, 0, 0, 0]),
+    // devdesk_alloc has no parameters. The ABI requires a single i32 length.
+    Buffer.from([1, 11, 2, 96, 0, 1, 127, 96, 2, 127, 127, 1, 126]),
+    Buffer.from([3, 3, 2, 0, 1, 5, 3, 1, 0, 1]),
+    Buffer.from([7, 43, 3, 6]),
+    Buffer.from("memory"),
+    Buffer.from([2, 0, 13]),
+    Buffer.from("devdesk_alloc"),
+    Buffer.from([0, 0, 14]),
+    Buffer.from("devdesk_handle"),
+    Buffer.from([0, 1]),
+    Buffer.from([10, 11, 2, 4, 0, 65, 0, 11, 4, 0, 66, 0, 11]),
+  ]);
+  assert.throws(
+    () =>
+      invokeWasm(bytes, {
+        jsonrpc: "2.0",
+        id: "type-check",
+        method: "describe",
+      }),
+    /WASM ABI v1 函数签名无效/,
+  );
 });

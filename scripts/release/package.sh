@@ -111,7 +111,8 @@ package_target() {
          sdk/domain/vite.mjs sdk/domain/eslint.mjs sdk/domain/tsconfig.web.json "$stage/$name/"
       web/node_modules/.bin/tsc -p web/tsconfig.sdk.json --outDir "$stage/$name/web"
       cp schemas/domain-package.schema.json schemas/domain-contributions.schema.json \
-         schemas/domain-entity-types.schema.json schemas/template-manifest.schema.json \
+         schemas/domain-entity-types.schema.json schemas/domain-integration-templates.schema.json \
+         schemas/template-manifest.schema.json \
          schemas/source-definition.schema.json "$stage/$name/schemas/"
       cp -R kernel/core kernel/engineering "$stage/$name/kernel/"
       "$host" capabilities --print > "$stage/$name/catalog.json"

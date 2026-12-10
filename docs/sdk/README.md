@@ -8,12 +8,13 @@
 
 | 路径 | 来源 / 角色 | 说明 |
 |---|---|---|
-| `package.json` | 包元数据与 `exports` | 定义 bin `devdesk-domain` 及 `./vite`、`./eslint`、`./tsconfig.web.json`、`./worker`、`./schemas/*` 导出 |
-| `cli/devdesk-domain.mjs` | 主 CLI | 提供 `init`、`check`、`build`、`verify` 四个命令 |
+| `package.json` | 包元数据与 `exports` | 定义命令 `devdesk-domain` 以及 Worker、WASM、Schema 和 Web 工具导出 |
+| `cli/devdesk-domain.mjs` | 主 CLI | 初始化、校验、测试、打包、签名和核对领域包 |
 | `cli/usage-index.mjs` | 引用索引 CLI | 计算并检查配置目录反向引用索引（内核检查脚本与领域构建共用同一实现） |
 | `lib/` | 打包与校验核心库 | `sdk.mjs`（SDK 定位与能力协商）、`package.mjs`（目录装配与 `catalog/` 转换）、`usage-index.mjs`（反向索引算法）、`zip.mjs`（无外部依赖的确定性 ZIP 读写）、`validate.py`（批量 JSON Schema 校验器） |
 | `worker/bootstrap.mjs` | Worker 引导模块 | 与 Host 嵌入的 `crates/adapters/runtime/domain-worker.mjs` 字节完全一致，用于本地离线调试领域处理器 |
-| `schemas/` | 5 个 JSON Schema | `domain-package.schema.json`、`domain-contributions.schema.json`、`domain-entity-types.schema.json`、`template-manifest.schema.json`、`source-definition.schema.json` |
+| `worker/wasm-runner.mjs`、`lib/wasm*.mjs` | WASM ABI v1 | 检查和调用原生 WASM，提供 Rust 示例源码及预编译骨架 |
+| `schemas/` | 6 个 JSON Schema | 包、前端贡献、对象类型、集成模板、配置目录清单和源定义 |
 | `kernel/` | 内核配置目录副本 | 包含 `kernel/core/` 与 `kernel/engineering/`，供构建工具将采用的平台工具映射为 `requires.handlers` |
 | `web/` | Web 类型声明（`.d.ts`） | 发行时由 `tsc -p web/tsconfig.sdk.json` 生成，提供 `web/sdk/domain-sdk.d.ts` 与 `web/kit/kit-main.d.ts` |
 | `catalog.json` | Host 能力快照 | 发行时由 `devdesk-host capabilities --print` 生成，记录 Host 版本、格式与协议版本、平台处理器、内核输入、扩展组与 RPC 清单 |
@@ -29,7 +30,7 @@
 flowchart LR
   Host["cargo build -p devdesk-host"] -->|"devdesk-host capabilities --print"| Cat["catalog.json"]
   Web["web/tsconfig.sdk.json"] -->|"tsc --outDir .../web"| Types["web/ (.d.ts)"]
-  Schemas["schemas/ (5 个 Schema)"] --> Stage["stage/devdesk-domain-sdk-0.6.0/"]
+  Schemas["schemas/ (6 个 Schema)"] --> Stage["stage/devdesk-domain-sdk-0.6.0/"]
   Kernel["kernel/core + kernel/engineering"] --> Stage
   SdkSrc["sdk/domain/{cli,lib,worker,vite.mjs,eslint.mjs,tsconfig.web.json,package.json}"] --> Stage
   Cat --> Stage
@@ -41,7 +42,7 @@ flowchart LR
 
 1. 编译 `devdesk-host`（macOS 下自动签名），运行 `devdesk-host capabilities --print > catalog.json` 固化当前 Host 的完整能力目录。
 2. 运行 `web/node_modules/.bin/tsc -p web/tsconfig.sdk.json --outDir <stage>/web`，仅导出 `@devdesk/web-sdk` 与 `@devdesk/web-kit` 的 TypeScript 声明文件；浏览器运行时的 ES 模块（`/assets/devdesk-ui.mjs`、`/assets/devdesk-kit.mjs`）随 `web` 制品（`devdesk-core-web-*.tar.gz`）发布，不在 SDK 中重复分发。
-3. 复制上述 5 个 JSON Schema、`kernel/core/`、`kernel/engineering/` 以及 `sdk/domain/` 下的 CLI、库、Worker 引导模块和前端工具配置。
+3. 复制 6 个 JSON Schema、`kernel/core/`、`kernel/engineering/` 以及 `sdk/domain/` 下的 CLI、库、ESM 与 WASM Worker 工具和前端工具配置。
 4. 以 `COPYFILE_DISABLE=1 tar -czf` 归档，并生成同名 `.sha256` 文件。
 
 ## 3. 独立发行 SDK 与仓内使用对比

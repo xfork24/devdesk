@@ -15,7 +15,7 @@ export class Failure extends Error {}
 
 // The catalog a Host prints with `devdesk-host capabilities --print`.
 export function loadSdk({ flag, env = process.env } = {}) {
-  const here = path.resolve(fileURLToPath(new URL("../..", import.meta.url)));
+  const here = path.resolve(fileURLToPath(new URL("../", import.meta.url)));
   for (const candidate of [flag, env.DEVDESK_SDK, here, process.cwd()]) {
     if (candidate && existsSync(path.join(path.resolve(candidate), "catalog.json"))) {
       const root = path.resolve(candidate);
