@@ -1,5 +1,7 @@
 import { expect, type Page } from "@playwright/test";
+import { readFile } from "node:fs/promises";
 import { test } from "./fixtures";
+import { softwarePackage } from "../support/artifacts";
 import { workbenchCall, domainDefaults } from "../support/domain";
 
 async function rpc(page: Page, method: string, params: object = {}) {
@@ -63,6 +65,74 @@ test("没有项目时可以选择 Agent 并查看完整能力和经验入口", a
     path: info.outputPath("detached-agent-mobile.png"),
     fullPage: true,
   });
+});
+
+test("重装领域包后仍可选择引用包内角色的全局 Agent", async ({
+  page,
+  kernel,
+}) => {
+  const domainId = "software-development";
+  const roleRef = `${domainId}.role-analyst:2`;
+  const call = async (method: string, params: object = {}) => {
+    const reply = await kernel.rpc(method, params);
+    expect(reply.error, JSON.stringify(reply.error)).toBeUndefined();
+    return reply.result!;
+  };
+  const { epoch, active, defaults } = (await call("query.domain.active", {
+    domain_id: domainId,
+  })) as {
+    epoch: number;
+    active: { digest: string };
+    defaults: { role_agent_bindings: Record<string, string> };
+  };
+  const binding = defaults.role_agent_bindings[roleRef];
+  const { records } = (await call("query.configuration_records", {
+    domain_id: domainId,
+    domain_epoch: epoch,
+    refs: [binding],
+  })) as { records: { capability_ref: string }[] };
+  const agent = await call("agent.create", {
+    domain_id: domainId,
+    domain_epoch: epoch,
+    command_id: crypto.randomUUID(),
+    payload: {
+      name: "讨论回归分析师",
+      scope: "global",
+      role_ref: roleRef,
+      capability_ref: records[0].capability_ref,
+      data: {},
+    },
+  });
+  const openDiscussion = async () => {
+    await page.goto(`/?domain=${domainId}&tab=discussion`);
+    await page
+      .getByLabel("讨论角色", { exact: true })
+      .selectOption(roleRef.split(":")[0]);
+    const choice = page.getByLabel("Agent", { exact: true });
+    await choice.selectOption(String(agent.id));
+    await expect(choice).toHaveValue(String(agent.id));
+    await expect(choice.locator(`option[value="${binding}"]`)).toHaveCount(1);
+  };
+  await openDiscussion();
+
+  const uninstalled = await call("domain.uninstall", {
+    domain_id: domainId,
+    epoch,
+    digest: active.digest,
+  });
+  const directory = await call("query.configuration_index", { kind: "agent" });
+  expect(directory.records).not.toContainEqual(
+    expect.objectContaining({ id: agent.id }),
+  );
+  const installed = await call("domain.install", {
+    archive: (await readFile(softwarePackage)).toString("base64"),
+  });
+  await call("domain.activate", {
+    epoch: uninstalled.epoch,
+    digest: installed.digest,
+  });
+
+  await openDiscussion();
 });
 
 test("全局讨论使用全局 Agent 定义并保留本页项目选择", async ({ page }) => {

@@ -343,7 +343,17 @@ impl ProjectState {
                     agent_profile: None,
                 }),
                 "agent" => {
-                    let a = self.resolve_agent(&r.id)?;
+                    let a = match self.resolve_agent(&r.id) {
+                        Ok(agent) => agent,
+                        Err(error)
+                            if error.code == "not_found"
+                                && r.scope.is_global()
+                                && self.missing_packaged_agent_sources(r) =>
+                        {
+                            continue;
+                        }
+                        Err(error) => return Err(error),
+                    };
                     self.definitions.push(Definition {
                         id: r.id.clone(),
                         family: "agent".into(),
@@ -385,6 +395,20 @@ impl ProjectState {
             }
         }
         Ok(())
+    }
+
+    fn missing_packaged_agent_sources(&self, agent: &ConfigurationRecord) -> bool {
+        // Global Agent sources can refer to immutable revisions supplied only by a domain
+        // package. Keep the source record and build its profile once that catalog is composed.
+        let mut missing = ["role_ref", "capability_ref"]
+            .into_iter()
+            .filter_map(|field| agent.refs.get(field).and_then(Value::as_str))
+            .filter(|reference| self.configuration(reference).is_err())
+            .peekable();
+        missing.peek().is_some()
+            && missing.all(|reference| {
+                parse_source_reference(reference).is_ok_and(|(identity, _)| identity.contains('.'))
+            })
     }
 }
 

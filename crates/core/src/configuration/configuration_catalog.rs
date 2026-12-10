@@ -892,7 +892,7 @@ mod tests {
     }
 
     #[test]
-    fn adopted_domain_copies_show_only_while_the_domain_provides_them() {
+    fn global_catalog_keeps_agent_sources_whose_package_is_temporarily_unavailable() {
         let packaged = record(
             "skill",
             "sample-domain.skill".into(),
@@ -913,6 +913,16 @@ mod tests {
             json!({"instructions":"Write."}),
             true,
         );
+        let packaged_role = record(
+            "role",
+            "sample-domain.reviewer".into(),
+            Scope::global(),
+            "Reviewer".into(),
+            1,
+            None,
+            json!({"instructions":"Review."}),
+            true,
+        );
         // A global definition written while the domain was active refers to the copy.
         let capability = crate::governance::record_with_refs(
             "capability",
@@ -930,7 +940,7 @@ mod tests {
             json!({}),
             true,
         );
-        // And a definition that refers to that capability goes with it, down the chain.
+        // The Role is supplied only by the package. The global store has the Agent record.
         let agent = crate::governance::record_with_refs(
             "agent",
             "global-reviewer-agent".into(),
@@ -939,7 +949,7 @@ mod tests {
             1,
             None,
             References::from([
-                ("role_ref".into(), json!(kernel.id)),
+                ("role_ref".into(), json!(packaged_role.id)),
                 ("capability_ref".into(), json!(capability.id)),
             ]),
             json!({}),
@@ -959,24 +969,44 @@ mod tests {
             false,
         )
         .unwrap();
+        assert!(global.record(&agent.id).is_some());
+        assert!(
+            !global
+                .state
+                .definitions
+                .iter()
+                .any(|row| row.id == agent.id)
+        );
+        assert!(global.state.resolve_agent(&agent.id).is_err());
         let is_domain =
             |record: &ConfigurationRecord| record.definition_id.starts_with("sample-domain.");
 
         let active = compose_configuration_directory(
             &global,
-            std::slice::from_ref(&packaged),
+            &[packaged.clone(), packaged_role.clone()],
             &[],
             |_| true,
             is_domain,
         )
         .unwrap();
-        for id in [&packaged.id, &capability.id, &agent.id, &kernel.id] {
+        for id in [
+            &packaged.id,
+            &packaged_role.id,
+            &capability.id,
+            &agent.id,
+            &kernel.id,
+        ] {
             assert!(active.record(id).is_some(), "{id} is visible while active");
         }
+        assert_eq!(
+            active.state.resolve_agent(&agent.id).unwrap().role,
+            packaged_role.definition_id
+        );
 
         let inactive =
             compose_configuration_directory(&global, &[], &[], |_| true, is_domain).unwrap();
         assert!(inactive.record(&packaged.id).is_none());
+        assert!(inactive.record(&packaged_role.id).is_none());
         assert!(inactive.record(&capability.id).is_none());
         assert!(inactive.record(&agent.id).is_none());
         assert!(inactive.record(&kernel.id).is_some());

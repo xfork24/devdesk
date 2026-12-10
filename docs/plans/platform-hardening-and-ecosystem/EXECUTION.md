@@ -71,4 +71,6 @@
 - Web lint、类型检查、Prettier、核心构建、边界脚本及 4 项守卫用例通过，共享源码工程词汇 0 处。SDK、Worker 与签名生态回归共 19 项通过。
 - 双模式 Clippy、纯 L0 Host、格式、文档、架构与 RPC 清单检查通过。定向 Rust 用例验证旧包元数据回填及 `.mjs`、`.wasm` 标签，查询索引时无需重新读取 ZIP。
 - `cargo test --workspace --locked --no-fail-fast` 通过 915 项，0 项失败，按默认设置跳过 38 项。工程工作流 127 项全部通过。两套内置插件的独立 lint 与 TypeScript 检查通过。
-- 额外双客户端长流程已通过权限审阅与确认安装、领域激活和跨标签页卸载，随后停在要求多于一个 Requirements Analyst 候选的历史断言。使用同一 Host 和领域包单独复测，`67376819` 的 Web 构建与本次构建均返回同一个候选。
+- 额外双客户端长流程已通过权限审阅与确认安装、领域激活和跨标签页卸载。`67376819` 和 `c866f9d3` 的 Web 使用同一 Host 与领域包时，均显示发布目录中的唯一 Requirements Analyst。已将历史数量断言改为核对发布目录中的确切候选与默认绑定。
+- 回归发现全局自定义 Agent 引用包内 Role 或 Capability 后，重建全局目录可能因缺少这些修订而失败。全局目录现在保留原始 Agent 修订，领域配置视图加载依赖后再生成可用的 Agent 档案。Chromium 回归验证新增候选和出厂候选可同时选择，卸载后从目录隐藏，重装后恢复同一修订。
+- 双客户端长流程已越过候选检查，后续停在对包内角色执行 `role.revise` 的步骤。Host 报告找不到 `software-development.role-analyst:2`。

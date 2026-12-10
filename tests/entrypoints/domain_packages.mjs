@@ -419,27 +419,41 @@ try {
       );
     }
   }
+  const analystRole = "software-development.role-analyst";
   await softwareNav(page)
     .getByRole("button", { name: "角色讨论", exact: true })
     .click();
-  await page.waitForFunction(() =>
-    Boolean(document.querySelector('select[aria-label="Agent"]')?.value),
-  );
   await page
     .getByLabel("讨论角色", { exact: true })
-    .selectOption("software-development.role-analyst");
+    .selectOption(analystRole);
   const discussionAgent = page.getByLabel("Agent", { exact: true });
   const active = await rpc(page, "query.domain.active");
-  await discussionAgent.selectOption(
-    active.defaults.role_agent_bindings["software-development.role-analyst:2"],
+  const analystId = active.defaults.role_agent_bindings[`${analystRole}:2`];
+  const globalAgents = await rpc(page, "query.configuration_index", {
+    domain_epoch: active.epoch,
+    kind: "agent",
+    scope: "global",
+  });
+  const packagedAgentIds = new Set(
+    active.sources.filter((row) => row.type === "agent").map(({ id }) => id),
   );
-  const analystOptions = await discussionAgent
-    .locator('option[value]:not([value=""])')
-    .allTextContents();
-  assert(analystOptions.length > 1);
+  const packagedAnalysts = globalAgents.records.filter(
+    (row) =>
+      packagedAgentIds.has(row.id) &&
+      row.role_ref?.split(":")[0] === analystRole,
+  );
+  const packagedAnalystIds = packagedAnalysts.map(({ id }) => id).sort();
   assert(
-    analystOptions.every((name) => name.startsWith("Requirements Analyst")),
+    packagedAnalystIds.includes(analystId),
+    "The default Analyst binding must resolve to a global Agent",
   );
+  await discussionAgent.selectOption(analystId);
+  const analystOptionIds = await discussionAgent.evaluate((select) =>
+    Array.from(select.options, (option) => option.value)
+      .filter(Boolean)
+      .sort(),
+  );
+  assert.deepEqual(analystOptionIds, packagedAnalystIds);
   await page.getByRole("heading", { name: "Agent能力", exact: true }).waitFor();
   assert.equal(await page.getByText("Agent定义", { exact: true }).count(), 0);
   await page.getByText("角色经验", { exact: true }).click();
@@ -482,6 +496,7 @@ try {
     await page.getByRole("region", { name: "领域数据目录设置" }).count(),
     0,
   );
+  await openManagement(page);
   await workbenchButton.click();
   await softwareNav(page)
     .getByRole("button", { name: "设置", exact: true })
