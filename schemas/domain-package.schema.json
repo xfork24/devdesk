@@ -79,6 +79,7 @@
               "renderer": { "$ref": "#/$defs/identifier" },
               "sdk": { "type": "integer", "minimum": 1 },
               "kit": { "type": "string", "pattern": "^[0-9]+\\.[0-9]+$" },
+              "isolation": { "enum": ["iframe", "inline"] },
               "styles": {
                 "type": "array",
                 "uniqueItems": true,

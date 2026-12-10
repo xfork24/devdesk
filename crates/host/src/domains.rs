@@ -311,6 +311,8 @@ pub(super) fn dispatch(app: &App, name: &str, params: Value) -> devdesk_domain::
     let domain_id = params["domain_id"].as_str();
     match name {
         "query.domain.active" => Ok(packages.status_for(domain_id)),
+        "query.domain.sandbox" => domain_sandbox::issue(app, packages, &params),
+        "domain.sandbox.release" => domain_sandbox::release(app, text("bridge_token")?),
         "query.domain.installed" => packages.installed(),
         "query.domain.storage" => packages.storage(domain_id, epoch()?),
         "domain.storage.configure" => {
@@ -343,10 +345,20 @@ pub(super) fn dispatch(app: &App, name: &str, params: Value) -> devdesk_domain::
             packages.review(&bytes)
         }
         "domain.trust.add" => {
-            packages.add_trusted_key(text("key_id")?, text("publisher")?, text("public_key")?)
+            let result = packages.add_trusted_key(
+                text("key_id")?,
+                text("publisher")?,
+                text("public_key")?,
+            )?;
+            app.domain_epoch.send_modify(|_| {});
+            Ok(result)
         }
         "domain.trust.list" => packages.list_trusted_keys(),
-        "domain.trust.remove" => packages.remove_trusted_key(text("key_id")?),
+        "domain.trust.remove" => {
+            let result = packages.remove_trusted_key(text("key_id")?)?;
+            app.domain_epoch.send_modify(|_| {});
+            Ok(result)
+        }
         "extension.external.review" => {
             let dir = std::path::Path::new(text("dir")?);
             let trusted = packages.trusted_keys()?;

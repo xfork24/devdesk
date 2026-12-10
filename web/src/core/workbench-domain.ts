@@ -35,6 +35,7 @@ export type DomainView = {
         renderer: string;
         sdk: number;
         kit?: string;
+        isolation?: "inline" | "iframe";
         bindings: Binding[];
         styles?: string[];
       }[]
@@ -54,6 +55,7 @@ export type Directory = {
         renderer: string;
         sdk: number;
         kit?: string;
+        isolation?: "inline" | "iframe";
         bindings: Binding[];
         styles?: string[];
       }[]

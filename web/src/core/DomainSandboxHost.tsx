@@ -1,0 +1,362 @@
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import type { Data, DomainDestination, DomainRoute } from "../sdk/context";
+import { RpcError } from "../sdk/rpc-types";
+import type { SandboxState } from "../sdk/sandbox-runtime";
+import { message, rpc } from "./workbench-domain";
+
+type Lease = {
+  src: string;
+  asset_token: string;
+  bridge_token: string;
+  methods: string[];
+};
+type Shell = {
+  project: string;
+  selectProject: (id: string) => void;
+  route: DomainRoute;
+  navigate: (target: DomainDestination) => void;
+};
+type Props = {
+  domain: string;
+  epoch: number;
+  digest: string;
+  contribution: string;
+  title: string;
+  allowedViews: string[];
+  shell: Shell;
+  streamGeneration: number;
+};
+
+async function bridgeRpc(
+  lease: Lease,
+  method: string,
+  params: Data,
+  signal: AbortSignal,
+) {
+  if (!lease.methods.includes(method))
+    throw new RpcError("permission_denied", "领域页面未声明此 RPC 权限");
+  const response = await fetch("/rpc", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    signal,
+    body: JSON.stringify({
+      jsonrpc: "2.0",
+      id: crypto.randomUUID(),
+      method,
+      params,
+      domain_bridge: lease.bridge_token,
+    }),
+  });
+  if (!response.ok)
+    throw new RpcError("session_expired", "领域页面无法连接内核");
+  const data = await response.json();
+  if (data.error)
+    throw new RpcError(
+      data.error.data?.code ?? "",
+      data.error.message,
+      data.error.data,
+    );
+  return data.result;
+}
+
+export function DomainSandboxHost({
+  domain,
+  epoch,
+  digest,
+  contribution,
+  title,
+  allowedViews,
+  shell,
+  streamGeneration,
+}: Props) {
+  const [lease, setLease] = useState<Lease>();
+  const [error, setError] = useState("");
+  const frame = useRef<HTMLIFrameElement>(null);
+  const port = useRef<MessagePort>(null);
+  const deadline = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const reset = useRef<(() => void) | null>(null);
+  const navigation = useRef({ shell, allowedViews });
+  const state = useMemo<SandboxState>(
+    () => ({
+      epoch,
+      contribution,
+      project: shell.project,
+      params: { ...shell.route.params },
+      streamGeneration,
+    }),
+    [epoch, contribution, shell.project, shell.route.params, streamGeneration],
+  );
+  const initial = useRef(state);
+  useLayoutEffect(() => {
+    navigation.current = { shell, allowedViews };
+    initial.current = state;
+  }, [shell, allowedViews, state]);
+  useEffect(() => {
+    const lifetime = new AbortController();
+    let allocated: Lease | undefined;
+    const release = (lease: Lease) => {
+      void rpc("domain.sandbox.release", {
+        bridge_token: lease.bridge_token,
+      }).catch(() => {});
+    };
+    void rpc<Lease>(
+      "query.domain.sandbox",
+      { domain_id: domain, epoch, digest, contribution },
+      lifetime.signal,
+    ).then(
+      (lease) => {
+        if (lifetime.signal.aborted) release(lease);
+        else {
+          allocated = lease;
+          setLease(lease);
+        }
+      },
+      (error: unknown) => {
+        if (!lifetime.signal.aborted) setError(message(error));
+      },
+    );
+    return () => {
+      lifetime.abort();
+      reset.current?.();
+      if (allocated) release(allocated);
+    };
+  }, [domain, epoch, digest, contribution]);
+  useEffect(() => {
+    port.current?.postMessage({ type: "context", state });
+  }, [state]);
+
+  const connect = useCallback(
+    (event: MessageEvent) => {
+      const child = frame.current?.contentWindow;
+      if (
+        !lease ||
+        !child ||
+        port.current ||
+        event.source !== child ||
+        event.origin !== "null" ||
+        event.data?.type !== "devdesk-domain-ready" ||
+        event.data.token !== lease.asset_token
+      )
+        return;
+      const channel = new MessageChannel();
+      const endpoint = channel.port1;
+      const inFlight = new Map<number, AbortController>();
+      const streams = new Map<number, EventSource>();
+      const lifetime = new AbortController();
+      reset.current = () => {
+        lifetime.abort();
+        endpoint.close();
+        port.current = null;
+        inFlight.forEach((controller) => controller.abort());
+        streams.forEach((source) => source.close());
+      };
+      port.current = endpoint;
+      const post = (value: Data) => {
+        if (!lifetime.signal.aborted) endpoint.postMessage(value);
+      };
+      const permittedProject = async (project: string) => {
+        if (!project || project === initial.current.project) return true;
+        try {
+          await bridgeRpc(
+            lease,
+            "query.project_directory",
+            { project_id: project, limit: 1 },
+            AbortSignal.any([AbortSignal.timeout(5000), lifetime.signal]),
+          );
+          return !lifetime.signal.aborted;
+        } catch {
+          return false;
+        }
+      };
+
+      endpoint.onmessage = ({ data }) => {
+        if (!data || typeof data !== "object" || lifetime.signal.aborted)
+          return;
+        const { type, id } = data;
+        if (type === "ready") {
+          clearTimeout(deadline.current);
+        } else if (type === "page-error" && typeof data.reason === "string") {
+          setError(data.reason.slice(0, 500));
+        } else if (
+          type === "request" &&
+          Number.isSafeInteger(id) &&
+          typeof data.method === "string"
+        ) {
+          if (inFlight.has(id) || inFlight.size >= 32) {
+            post({
+              type: "reply",
+              id,
+              error: { code: "busy", message: "领域页面请求数量已达上限" },
+            });
+            return;
+          }
+          const controller = new AbortController();
+          inFlight.set(id, controller);
+          void bridgeRpc(
+            lease,
+            data.method,
+            data.params,
+            AbortSignal.any([controller.signal, AbortSignal.timeout(30_000)]),
+          )
+            .then(
+              (value) => post({ type: "reply", id, value }),
+              (error: unknown) => {
+                if (!controller.signal.aborted)
+                  post({
+                    type: "reply",
+                    id,
+                    error:
+                      error instanceof RpcError
+                        ? {
+                            code: error.code,
+                            message: error.message,
+                            data: error.data,
+                          }
+                        : {
+                            code: "connection_failed",
+                            message: message(error),
+                          },
+                  });
+              },
+            )
+            .finally(() => inFlight.delete(id));
+        } else if (type === "cancel") {
+          inFlight.get(id)?.abort();
+        } else if (type === "events" && Number.isSafeInteger(id)) {
+          if (streams.has(id) || streams.size >= 4) return;
+          const project = data.projectId;
+          if (
+            project !== undefined &&
+            (typeof project !== "string" || !project)
+          )
+            return;
+          const query = new URLSearchParams({
+            tail: "true",
+            domain_epoch: String(epoch),
+            domain_bridge: lease.bridge_token,
+          });
+          if (project) query.set("project_id", project);
+          const source = new EventSource(
+            project ? `/events?${query}` : "/domain-events",
+          );
+          streams.set(id, source);
+          source.onopen = () => post({ type: "source", id, event: "open" });
+          source.onerror = () => post({ type: "source", id, event: "error" });
+          source.onmessage = (event) =>
+            post({
+              type: "source",
+              id,
+              event: "message",
+              data: event.data,
+              lastEventId: event.lastEventId,
+            });
+          source.addEventListener("stream-deferred", () =>
+            post({ type: "source", id, event: "stream-deferred" }),
+          );
+          if (!project)
+            source.addEventListener("domain", () =>
+              post({
+                type: "source",
+                id,
+                event: "message",
+                data: JSON.stringify({ kind: "resource.changed" }),
+              }),
+            );
+        } else if (type === "close-events") {
+          streams.get(id)?.close();
+          streams.delete(id);
+        } else if (
+          type === "select-project" &&
+          typeof data.project === "string"
+        ) {
+          void permittedProject(data.project).then((ok) => {
+            if (ok) navigation.current.shell.selectProject(data.project);
+          });
+        } else if (
+          type === "navigate" &&
+          typeof data.target?.view === "string"
+        ) {
+          const { view, project, params } = data.target;
+          const allowed =
+            navigation.current.allowedViews.includes(view) ||
+            ["core", "history", "settings", "packages"].includes(view);
+          if (
+            allowed &&
+            (project === undefined || typeof project === "string")
+          ) {
+            void permittedProject(project ?? "").then((ok) => {
+              if (ok)
+                navigation.current.shell.navigate({
+                  view,
+                  project,
+                  params: routeParams(params, false) as Record<string, string>,
+                });
+            });
+          }
+        } else if (type === "route") {
+          const changes = routeParams(data.params, true);
+          const route = navigation.current.shell.route;
+          (data.push === true ? route.push : route.replace)(changes);
+        }
+      };
+      endpoint.start();
+      child.postMessage(
+        {
+          type: "devdesk-domain-init",
+          token: lease.asset_token,
+          state: initial.current,
+        },
+        "*",
+        [channel.port2],
+      );
+    },
+    [lease, epoch],
+  );
+
+  useLayoutEffect(() => {
+    if (!lease) return;
+    window.addEventListener("message", connect);
+    deadline.current = setTimeout(() => setError("领域页面载入超时"), 12000);
+    return () => {
+      clearTimeout(deadline.current);
+      window.removeEventListener("message", connect);
+    };
+  }, [lease, connect]);
+
+  if (error) throw new Error(error);
+  if (!lease) return <p role="status">正在载入领域页面…</p>;
+  return (
+    <iframe
+      ref={frame}
+      className="domain-sandbox-frame"
+      title={title}
+      src={lease.src}
+      sandbox="allow-scripts allow-forms allow-modals"
+      referrerPolicy="no-referrer"
+    />
+  );
+}
+
+function routeParams(
+  input: unknown,
+  allowNull: boolean,
+): Record<string, string | null> {
+  if (!input || typeof input !== "object" || Array.isArray(input)) return {};
+  return Object.fromEntries(
+    Object.entries(input)
+      .filter(
+        ([key, value]) =>
+          key.length <= 100 &&
+          ((typeof value === "string" && value.length <= 2048) ||
+            (allowNull && value === null)),
+      )
+      .slice(0, 64),
+  );
+}

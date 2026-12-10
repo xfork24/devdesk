@@ -1,6 +1,31 @@
 {
   "id": "ecommerce-outbound",
   "version": "0.1.16",
+  "requires": {
+    "rpc": [
+      "domain.entity.delete",
+      "domain.entity.put",
+      "domain.project.create",
+      "domain.workflow.start",
+      "query.domain.entities",
+      "query.domain.entity",
+      "query.domain.workflow",
+      "query.ui_bootstrap",
+      "query.workflow_driver",
+      "query.workflow_driver_summary",
+      "workflow.cancel",
+      "workflow.driver.select",
+      "workflow.outputs.read",
+      "workflow.step.accept",
+      "workflow.step.confirm",
+      "workflow.step.dispatch",
+      "workflow.step.human_review",
+      "workflow.step.input",
+      "workflow.step.reconcile",
+      "workflow.step.retry",
+      "workflow.step.rework"
+    ]
+  },
   "entity_types": "configurations/entity-types/outbound.json",
   "runtime": {
     "entry": "runtime/worker.mjs",

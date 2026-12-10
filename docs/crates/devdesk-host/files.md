@@ -10,6 +10,7 @@
 | [src/active_frontend_performance.rs](../../../crates/host/src/active_frontend_performance.rs) | [领域包目录、模板编排与性能回归](domains-and-templates.md)（opt-in 本地 HTTP 高并发性能回归夹具） |
 | [src/background.rs](../../../crates/host/src/background.rs) | [后台调度与跨项目协调](background-scheduling.md)（`Background`、`Wake` 与阶段去重排空） |
 | [src/configuration_read.rs](../../../crates/host/src/configuration_read.rs) | [工作区装配、生命周期与功能路由](workspace-and-lifecycle.md) |
+| [src/domain_sandbox.rs](../../../crates/host/src/domain_sandbox.rs) | Token-bound assets and RPC authority for isolated domain pages. |
 | [src/domains.rs](../../../crates/host/src/domains.rs) | [领域包目录、模板编排与性能回归](domains-and-templates.md)（`ProjectReader`、`domain.*`、`/domain-events`、`/domain-assets/`） |
 | [src/event_hub.rs](../../../crates/host/src/event_hub.rs) | [HTTP、认证、SSE 与 CLI 入口](http-and-security.md)（`EventHub`、`BrowserEventBudget` 4 流预算） |
 | [src/governance.rs](../../../crates/host/src/governance.rs) | [工作区装配、生命周期与功能路由](workspace-and-lifecycle.md) |

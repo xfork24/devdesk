@@ -15,3 +15,7 @@ export const softwarePackage = resolve(
   repo,
   "target/web/software-development.zip",
 );
+export const ecommercePackage = resolve(
+  repo,
+  "target/web/ecommerce-outbound.zip",
+);

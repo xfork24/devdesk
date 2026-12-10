@@ -486,6 +486,13 @@
       ]
     },
     {
+      "method": "domain.sandbox.release",
+      "access": "mutation",
+      "scope": "global",
+      "precondition": "sandbox_bridge_lease",
+      "sites": ["crates/host/src/domains.rs"]
+    },
+    {
       "method": "domain.trust.add",
       "access": "mutation",
       "scope": "global",
@@ -1430,6 +1437,13 @@
       "sites": [
         "crates/host/src/domains.rs"
       ]
+    },
+    {
+      "method": "query.domain.sandbox",
+      "access": "read",
+      "scope": "explicit",
+      "precondition": "active_domain_digest_and_contribution",
+      "sites": ["crates/host/src/domains.rs"]
     },
     {
       "method": "query.domain.workflow",
@@ -2925,6 +2939,18 @@
       "path": "/domain-assets/{domain_id}/{epoch}/{digest}/{*path}",
       "access": "read",
       "precondition": "session_and_active_epoch"
+    },
+    {
+      "method": "GET",
+      "path": "/domain-sandbox/{domain_id}/{epoch}/{digest}/{contribution}",
+      "access": "read",
+      "precondition": "sandbox_asset_lease"
+    },
+    {
+      "method": "GET",
+      "path": "/sandbox-assets/{asset_token}/{*path}",
+      "access": "read",
+      "precondition": "sandbox_asset_lease"
     }
   ]
 }

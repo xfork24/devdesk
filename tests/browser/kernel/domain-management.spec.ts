@@ -219,24 +219,38 @@ test("等待样式后挂载，跨领域刷新不重插样式，崩溃后可重�
   kernel,
 }) => {
   const contribution = "styled-domain.overview";
-  await activate(
-    kernel,
-    await domainArchive(
-      "styled-domain",
-      {
-        "ui/contributions.json": JSON.stringify([
-          {
-            id: contribution,
-            context: "project",
-            kind: "collection",
-            title: "带样式的页面",
-            fields: [],
-            query: "query.workspace",
-            projection: true,
-          },
-        ]),
-        "ui/web/theme.css": ".fixture-heading { color: rgb(17, 129, 71); }",
-        "ui/web/page.mjs": `import { createElement, useState } from "/assets/devdesk-ui.mjs";
+  const { generateKeyPair, signZip } = (await import(signModule.href)) as {
+    generateKeyPair(): { privateKeyPem: string; publicKeyBase64: string };
+    signZip(
+      archive: Buffer,
+      options: { privateKeyPem: string; keyId: string; publisher: string },
+    ): { archive: Buffer };
+  };
+  const key = generateKeyPair();
+  const keyId = "browser-inline-style";
+  const publisher = "工作台验收";
+  const trusted = await kernel.rpc("domain.trust.add", {
+    key_id: keyId,
+    publisher,
+    public_key: key.publicKeyBase64,
+  });
+  expect(trusted.error).toBeUndefined();
+  const unsigned = await domainArchive(
+    "styled-domain",
+    {
+      "ui/contributions.json": JSON.stringify([
+        {
+          id: contribution,
+          context: "project",
+          kind: "collection",
+          title: "带样式的页面",
+          fields: [],
+          query: "query.workspace",
+          projection: true,
+        },
+      ]),
+      "ui/web/theme.css": ".fixture-heading { color: rgb(17, 129, 71); }",
+      "ui/web/page.mjs": `import { createElement, useState } from "/assets/devdesk-ui.mjs";
       export function DomainPage() {
         const [broken, setBroken] = useState(false);
         if (broken) throw new Error("验收页面渲染失败");
@@ -244,29 +258,34 @@ test("等待样式后挂载，跨领域刷新不重插样式，崩溃后可重�
           createElement("h1", { className: "fixture-heading" }, "带样式的页面"),
           createElement("button", { onClick: () => setBroken(true) }, "触发渲染错误"));
       }`,
+    },
+    {
+      ui: {
+        contributions: "ui/contributions.json",
+        style_prefix: "fixture-",
+        targets: [
+          {
+            renderer: "web.react",
+            sdk: 1,
+            isolation: "inline",
+            styles: ["ui/web/theme.css"],
+            bindings: [
+              {
+                contribution,
+                entry: "ui/web/page.mjs",
+                export: "DomainPage",
+                home: true,
+              },
+            ],
+          },
+        ],
       },
-      {
-        ui: {
-          contributions: "ui/contributions.json",
-          style_prefix: "fixture-",
-          targets: [
-            {
-              renderer: "web.react",
-              sdk: 1,
-              styles: ["ui/web/theme.css"],
-              bindings: [
-                {
-                  contribution,
-                  entry: "ui/web/page.mjs",
-                  export: "DomainPage",
-                  home: true,
-                },
-              ],
-            },
-          ],
-        },
-      },
-    ),
+    },
+  );
+  await activate(
+    kernel,
+    signZip(unsigned, { privateKeyPem: key.privateKeyPem, keyId, publisher })
+      .archive,
   );
   let letStylesLoad!: () => void;
   const blocked = new Promise<void>((resolve) => {
@@ -328,6 +347,17 @@ test("等待样式后挂载，跨领域刷新不重插样式，崩溃后可重�
     "data-test-document",
     "same",
   );
+
+  await page.goto(`/?domain=styled-domain&view=${contribution}`);
+  await expect(heading).toBeVisible();
+  const removed = await kernel.rpc("domain.trust.remove", { key_id: keyId });
+  expect(removed.error).toBeUndefined();
+  await expect(heading).toHaveCount(0);
+  await expect(
+    page
+      .frameLocator("iframe.domain-sandbox-frame")
+      .getByRole("heading", { name: "带样式的页面" }),
+  ).toBeVisible();
 });
 
 test("Core Pages 合并 200 毫秒内的资源刷新事件", async ({ page }) => {

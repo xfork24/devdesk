@@ -273,6 +273,7 @@ export function AppRoot() {
       const events = new EventSource("/domain-events");
       eventsRef.current = events;
       let deferred = false;
+      let receivedDirectory = false;
       events.onopen = () => {
         deferred = false;
       };
@@ -296,7 +297,9 @@ export function AppRoot() {
             epoch = Number(event.data);
           }
         }
-        if (epoch !== directoryEpoch.current) void synchronize(true);
+        if (receivedDirectory || epoch !== directoryEpoch.current)
+          void synchronize(true);
+        receivedDirectory = true;
       });
       events.onerror = () => {
         if (deferred) return;

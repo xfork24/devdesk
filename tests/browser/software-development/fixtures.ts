@@ -1,9 +1,10 @@
 import { softwarePackage } from "../support/artifacts";
 import { test as kernel } from "../support/kernel";
 
-// The software development cases run on the software package: installed and activated
-// on a formal Host, with its workbench as the page under test.
+// Business regressions use the supported trusted inline mode. The sandbox suite
+// installs the published archives directly and exercises the iframe transport.
 export const test = kernel.extend({
   domainPackages: [softwarePackage],
+  trustedInlinePackages: true,
 });
 export { expect } from "@playwright/test";

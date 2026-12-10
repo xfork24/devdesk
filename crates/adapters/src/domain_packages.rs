@@ -98,9 +98,25 @@ struct Target {
     /// The Web Core release whose component kit the target uses, as `major.minor`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     kit: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    isolation: Option<UiIsolation>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     styles: Vec<String>,
     bindings: Vec<Binding>,
+}
+
+#[derive(Clone, Copy, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum UiIsolation {
+    Inline,
+    Iframe,
+}
+
+pub struct SandboxBinding {
+    pub entry: String,
+    pub export: String,
+    pub styles: Vec<String>,
+    pub rpc: Vec<String>,
 }
 
 #[derive(Clone, Deserialize, Serialize)]
@@ -909,6 +925,7 @@ impl Package {
             "signature": sig,
             "required_extensions": self.manifest.requires.extensions,
             "required_platform_handlers": self.manifest.requires.handlers,
+            "required_rpc": self.manifest.requires.rpc,
             "required_core_inputs": core_inputs,
             "declared_hooks": hooks,
             "integration_templates": templates,
@@ -1511,6 +1528,45 @@ impl DomainPackages {
 
     pub fn status_for(&self, domain_id: Option<&str>) -> Value {
         let (clock_epoch, primary_domain, enabled) = self.enabled_snapshot();
+        let trusted = if std::env::var_os("DEVDESK_FORCE_DOMAIN_IFRAME").is_some_and(|v| v == "1") {
+            Vec::new()
+        } else if enabled.iter().any(|(_, entry)| {
+            entry
+                .package
+                .manifest
+                .ui
+                .iter()
+                .flat_map(|ui| &ui.targets)
+                .any(|target| matches!(target.isolation, Some(UiIsolation::Inline)))
+        }) {
+            self.trusted_keys().unwrap_or_default()
+        } else {
+            Vec::new()
+        };
+        let targets_for = |package: &Package| {
+            let targets = &package.manifest.ui.as_ref()?.targets;
+            let allow_inline = !trusted.is_empty()
+                && targets
+                    .iter()
+                    .any(|target| matches!(target.isolation, Some(UiIsolation::Inline)))
+                && package.signature_report(&trusted).status == "trusted";
+            Some(
+                targets
+                    .iter()
+                    .map(|target| {
+                        let mut value = json!(target);
+                        value["isolation"] = json!(if allow_inline
+                            && matches!(target.isolation, Some(UiIsolation::Inline))
+                        {
+                            "inline"
+                        } else {
+                            "iframe"
+                        });
+                        value
+                    })
+                    .collect::<Vec<_>>(),
+            )
+        };
         let domains: Vec<Value> = enabled
             .iter()
             .map(|(id, entry)| {
@@ -1522,7 +1578,7 @@ impl DomainPackages {
                     "epoch": entry.epoch,
                     "active": p.summary(),
                     "contributions": &p.contributions,
-                    "targets": p.manifest.ui.as_ref().map(|ui| &ui.targets),
+                    "targets": targets_for(p),
                     "sources": p.sources.as_ref(),
                     "agent_workflows": &p.agent_workflows,
                     "defaults": &p.defaults,
@@ -1546,7 +1602,7 @@ impl DomainPackages {
             "domains": domains,
             "active": package.map(|p| p.summary()),
             "contributions": package.map(|p| &p.contributions),
-            "targets": package.and_then(|p| p.manifest.ui.as_ref()).map(|ui| &ui.targets),
+            "targets": package.and_then(targets_for),
             "sources": package.map(|p| p.sources.as_ref()),
             "agent_workflows": package.map(|p| &p.agent_workflows),
             "defaults": package.map(|p| &p.defaults),
@@ -1554,6 +1610,51 @@ impl DomainPackages {
             "entity_types": package.map(|p| &p.entity_types),
             "integration_templates": package.map(|p| &p.integration_templates),
         })
+    }
+
+    pub fn sandbox_binding(
+        &self,
+        domain: &str,
+        epoch: u64,
+        digest: &str,
+        contribution: &str,
+    ) -> Result<SandboxBinding> {
+        let unavailable = || err("permission_denied", "领域页面已停用或版本已变更");
+        let slot = self.slot_if_present(domain).ok_or_else(unavailable)?;
+        let guard = slot.state.read().unwrap();
+        let entry = guard
+            .as_ref()
+            .filter(|entry| entry.epoch == epoch && entry.package.digest == digest)
+            .ok_or_else(unavailable)?;
+        let package = &entry.package;
+        let (target, binding) = package
+            .manifest
+            .ui
+            .iter()
+            .flat_map(|ui| &ui.targets)
+            .filter(|target| target.renderer == "web.react" && target.sdk == 1)
+            .find_map(|target| {
+                target
+                    .bindings
+                    .iter()
+                    .find(|binding| binding.contribution == contribution)
+                    .map(|binding| (target, binding))
+            })
+            .ok_or_else(|| err("not_found", "领域贡献未绑定页面"))?;
+        require(
+            binding.entry.starts_with("ui/web/"),
+            "领域页面入口必须位于 ui/web/",
+        )?;
+        Ok(SandboxBinding {
+            entry: binding.entry.clone(),
+            export: binding.export.clone(),
+            styles: target.styles.clone(),
+            rpc: package.manifest.requires.rpc.clone(),
+        })
+    }
+
+    pub fn sandbox_project_matches(&self, domain: &str, project: &str) -> Result<bool> {
+        Ok(self.project_domain(project)?.as_deref() == Some(domain))
     }
 
     pub fn integration_template(

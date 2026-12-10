@@ -31,12 +31,12 @@ flowchart TB
     subgraph Run["安装与运行期"]
         H["devdesk-host"]
         W["浏览器 · Web Core"]
-        UI["活动领域页面 (ES Module)"]
+        UI["活动领域页面 (iframe)"]
         WK["Docker 领域 Worker"]
         H -->|"--web-dir 提供静态资产"| W
         W -->|"JSON-RPC / SSE"| H
-        W -->|"动态加载 /domain-assets/{epoch}/{digest}/..."| UI
-        UI -->|"导入共享 Web SDK / Kit"| W
+        W -->|"MessageChannel 能力桥"| UI
+        H -->|"受限的页面与资源令牌"| UI
         H -->|"按需调用领域处理器"| WK
     end
     SD -->|"安装、校验并激活"| H
@@ -62,6 +62,12 @@ flowchart TB
 | `rpc_unsupported` | 包依赖了当前 Host 不支持的 RPC 方法 |
 
 浏览器端另按呈现目标（`renderer: "web.react"`、`sdk: 1`、`kit: "0.6"`）协商版本兼容性；前端版本不匹配时 Web Core 阻止加载不兼容页面，但仍允许用户操作领域管理页进行切换或升级。非浏览器客户端通过 `query.domain.active` 与 `/domain-events` 消费同一贡献目录，无需加载 Web 资产。
+
+### 领域页面隔离
+
+领域页面默认在 sandboxed iframe 中运行。Host 为当前领域代次、包摘要和页面贡献签发只读资产令牌，并将独立的 RPC 凭证交给 Web Core。页面经专用 `MessagePort` 访问 `DomainContext`，Host 对照 `requires.rpc` 和项目归属校验请求。事件订阅随页面能力释放或包版本切换结束。
+
+目标可声明 `isolation: "inline"`。Host 仅对当前受信任签名启用该选项。`DEVDESK_FORCE_DOMAIN_IFRAME=1` 统一使用 iframe。审阅安装包时，领域管理页展示清单申报的 RPC。
 
 ### 扩展组与 `core_inputs`
 

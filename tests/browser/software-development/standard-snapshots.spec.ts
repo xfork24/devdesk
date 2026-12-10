@@ -160,6 +160,7 @@ async function child(page: Page, marker: string, material: string) {
 
 async function activateStandardsFixture(
   page: Page,
+  packageBytes: (archive: Buffer) => Buffer,
   references: string[],
   parent: string,
 ) {
@@ -267,7 +268,7 @@ async function activateStandardsFixture(
       zip,
     ]);
     const installed = await rpc(page, "domain.install", {
-      archive: readFileSync(zip).toString("base64"),
+      archive: packageBytes(readFileSync(zip)).toString("base64"),
     });
     await rpc(page, "domain.activate", {
       digest: installed.digest,
@@ -616,6 +617,7 @@ test("Standard 在配置项上替换版本并生成新修订，历史快照仍�
 
 test("同一 Feature 的 Task 实际采用不同 Standard 且切换保留执行依据", async ({
   page,
+  kernel,
 }) => {
   await setup(page);
   const { material, collection, spec } = await fixtures(page);
@@ -684,6 +686,7 @@ test("同一 Feature 的 Task 实际采用不同 Standard 且切换保留执行�
   });
   const mapped = await activateStandardsFixture(
     page,
+    kernel.packageBytes,
     [
       spec,
       material,

@@ -9,6 +9,47 @@ export default defineConfig({
   root: "src/core",
   plugins: [
     {
+      name: "domain-sandbox-assets",
+      generateBundle(_, outputs) {
+        const files = new Set<string>();
+        const styles = new Set<string>();
+        function include(path: string) {
+          if (!path.startsWith("assets/") || files.has(path.slice(7))) return;
+          files.add(path.slice(7));
+          const output = outputs[path];
+          if (output?.type !== "chunk") return;
+          for (const dependency of [
+            ...output.imports,
+            ...output.dynamicImports,
+          ])
+            include(dependency);
+          for (const css of output.viteMetadata?.importedCss ?? []) {
+            include(css);
+            styles.add(css.slice(7));
+          }
+          for (const asset of output.viteMetadata?.importedAssets ?? [])
+            include(asset);
+        }
+        for (const output of Object.values(outputs)) {
+          if (
+            output.type === "chunk" &&
+            ["devdesk-ui", "devdesk-kit", "domain-sandbox"].includes(
+              output.name,
+            )
+          )
+            include(output.fileName);
+        }
+        this.emitFile({
+          type: "asset",
+          fileName: "sandbox-assets.json",
+          source: JSON.stringify({
+            files: [...files].sort(),
+            styles: [...styles].sort(),
+          }),
+        });
+      },
+    },
+    {
       name: "core-workbench-imports",
       generateBundle(_, outputs) {
         for (const output of Object.values(outputs)) {
@@ -34,6 +75,7 @@ export default defineConfig({
       preserveEntrySignatures: "exports-only",
       input: {
         app: resolve("src/core/index.html"),
+        "domain-sandbox": resolve("src/core/sandbox-entry.tsx"),
         "devdesk-ui": resolve("src/sdk/domain-sdk.ts"),
         "devdesk-kit": resolve("src/kit/kit-main.ts"),
       },
@@ -43,7 +85,9 @@ export default defineConfig({
             ? "assets/devdesk-ui.mjs"
             : chunk.name === "devdesk-kit"
               ? "assets/devdesk-kit.mjs"
-              : "assets/[name]-[hash].js",
+              : chunk.name === "domain-sandbox"
+                ? "assets/domain-sandbox.mjs"
+                : "assets/[name]-[hash].js",
       },
     },
   },

@@ -1,6 +1,6 @@
 import { test as base } from "@playwright/test";
 import { spawn } from "node:child_process";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { readFileSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -18,19 +18,87 @@ export type Kernel = {
   origin: string;
   /** An RPC as the workbench sends it; a refusal comes back as `error`. */
   rpc: (method: string, params?: object) => Promise<Reply>;
+  packageBytes: (archive: Buffer) => Buffer;
 };
 
-type Fixtures = { kernel: Kernel; domainPackages: string[] };
+type Fixtures = {
+  kernel: Kernel;
+  domainPackages: string[];
+  trustedInlinePackages: boolean;
+  forceDomainIframe: boolean;
+};
+
+async function inlineSigner(
+  rpc: Kernel["rpc"],
+): Promise<Kernel["packageBytes"]> {
+  const zipModule = new URL("../../../sdk/domain/lib/zip.mjs", import.meta.url);
+  const signModule = new URL(
+    "../../../sdk/domain/lib/sign.mjs",
+    import.meta.url,
+  );
+  const { unzip, zip } = (await import(zipModule.href)) as {
+    unzip: (archive: Buffer) => Record<string, Buffer>;
+    zip: (entries: Record<string, Buffer>) => Buffer;
+  };
+  const { generateKeyPair, signEntries } = (await import(signModule.href)) as {
+    generateKeyPair(): { privateKeyPem: string; publicKeyBase64: string };
+    signEntries(
+      entries: Record<string, Buffer>,
+      options: {
+        privateKeyPem: string;
+        keyId: string;
+        publisher: string;
+      },
+    ): { entries: Record<string, Buffer> };
+  };
+  const key = generateKeyPair();
+  const keyId = "browser-inline-fixture";
+  const publisher = "DevDesk Browser Tests";
+  const trusted = await rpc("domain.trust.add", {
+    key_id: keyId,
+    publisher,
+    public_key: key.publicKeyBase64,
+  });
+  if (trusted.error) throw new Error(JSON.stringify(trusted.error));
+
+  const prepared = new Map<string, Buffer>();
+  return (archive) => {
+    const digest = createHash("sha256").update(archive).digest("hex");
+    const previous = prepared.get(digest);
+    if (previous) return previous;
+    const entries = unzip(archive);
+    const manifest = JSON.parse(entries["manifest.json"].toString("utf8"));
+    for (const target of manifest.ui?.targets ?? [])
+      target.isolation = "inline";
+    entries["manifest.json"] = Buffer.from(JSON.stringify(manifest));
+    const signed = zip(
+      signEntries(entries, {
+        privateKeyPem: key.privateKeyPem,
+        keyId,
+        publisher,
+      }).entries,
+    );
+    prepared.set(digest, signed);
+    return signed;
+  };
+}
 
 // Each case owns its Host and dataset, so runtime failures cannot leak into another
 // case. The Host opens an empty dataset; the packages the case declares are installed
 // and activated before the case starts.
 export const test = base.extend<Fixtures>({
   domainPackages: [[], { option: true }],
-  kernel: async ({ domainPackages }, use, info) => {
+  trustedInlinePackages: [false, { option: true }],
+  forceDomainIframe: [false, { option: true }],
+  kernel: async (
+    { domainPackages, trustedInlinePackages, forceDomainIframe },
+    use,
+    info,
+  ) => {
     const directory = mkdtempSync(join(tmpdir(), "devdesk-browser-kernel-"));
     const kernelEnv = { ...process.env };
     delete kernelEnv.DEVDESK_ACCESS_TOKEN;
+    if (forceDomainIframe) kernelEnv.DEVDESK_FORCE_DOMAIN_IFRAME = "1";
     const child = spawn(
       hostBinary,
       ["--data", directory, "--port", "0", "--web-dir", coreWeb],
@@ -99,10 +167,13 @@ export const test = base.extend<Fixtures>({
           );
         await delay(100);
       }
+      const packageBytes = trustedInlinePackages
+        ? await inlineSigner(rpc)
+        : (archive: Buffer) => archive;
       for (const file of domainPackages) {
         const active = await rpc("query.domain.active");
         const installed = await rpc("domain.install", {
-          archive: readFileSync(file).toString("base64"),
+          archive: packageBytes(readFileSync(file)).toString("base64"),
         });
         if (installed.error)
           throw new Error(
@@ -117,7 +188,7 @@ export const test = base.extend<Fixtures>({
             `domain.activate ${file}: ${JSON.stringify(activated.error)}`,
           );
       }
-      await use({ origin, rpc });
+      await use({ origin, rpc, packageBytes });
     } finally {
       if (child.exitCode === null)
         await new Promise<void>((done) => {

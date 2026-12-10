@@ -1,0 +1,547 @@
+//! Token-bound assets and RPC authority for isolated domain pages.
+use super::*;
+use axum::extract::{Path, Query};
+use devdesk_adapters::domain_packages::{DomainPackages, safe_path};
+use devdesk_domain::Result;
+use serde::Deserialize;
+use std::{
+    collections::BTreeSet,
+    sync::Mutex,
+    time::{Duration, Instant},
+};
+
+const LEASE_TTL: Duration = Duration::from_secs(10 * 60);
+const MAX_LEASES: usize = 384;
+
+const SAFE_READS: &[&str] = &[
+    "query.configuration_defaults",
+    "query.domain.active",
+    "query.domain.contribution",
+    "query.domain.invoke",
+    "query.project_directory",
+];
+const DOMAIN_CALLS: &[&str] = &[
+    "domain.project.create",
+    "query.domain.storage",
+    "query.ui_bootstrap",
+    "query.workspace",
+    "query.configuration_index",
+    "query.configuration_records",
+];
+
+fn blocked_method(method: &str) -> bool {
+    method.starts_with("extension.external.")
+        || method.starts_with("domain.trust.")
+        || matches!(
+            method,
+            "domain.install"
+                | "domain.activate"
+                | "domain.deactivate"
+                | "domain.uninstall"
+                | "domain.review"
+                | "query.domain.installed"
+                | "query.domain.sandbox"
+                | "domain.sandbox.release"
+        )
+}
+
+fn method_allowed(method: &str, requested: &[String]) -> bool {
+    use devdesk_core::rpc_contracts::{Access, contract};
+    if blocked_method(method) {
+        return false;
+    }
+    if SAFE_READS.contains(&method) {
+        return true;
+    }
+    if !requested.iter().any(|rpc| rpc == method) {
+        return false;
+    }
+    contract(method).is_some_and(|contract| match contract.access {
+        Access::Read => contract.scope == "explicit" || DOMAIN_CALLS.contains(&method),
+        Access::Mutation => {
+            contract.scope == "explicit"
+                && (DOMAIN_CALLS.contains(&method)
+                    || method.starts_with("domain.entity.")
+                    || method.starts_with("domain.workflow.")
+                    || method.starts_with("workflow.")
+                    || method.starts_with("session.")
+                    || method == "domain.project.remove"
+                    || method == "project.configuration.update")
+        }
+        Access::PlatformRead | Access::PlatformMutation => false,
+    })
+}
+
+#[derive(Deserialize)]
+struct SharedAssets {
+    files: BTreeSet<String>,
+    styles: Vec<String>,
+}
+
+#[derive(Clone)]
+pub(super) struct Claims {
+    domain: String,
+    epoch: u64,
+    digest: String,
+    contribution: String,
+}
+
+struct Lease {
+    claims: Claims,
+    bridge_token: String,
+    expiry: tokio::sync::watch::Sender<Instant>,
+    shared: Arc<SharedAssets>,
+}
+
+#[derive(Default)]
+pub(super) struct DomainSandbox {
+    leases: Mutex<HashMap<String, Lease>>,
+}
+
+fn permission() -> Error {
+    err("permission_denied", "领域页面的能力已过期或超出授权范围")
+}
+
+fn read_shared(root: &std::path::Path) -> Result<SharedAssets> {
+    let path = root.join("sandbox-assets.json");
+    let data = std::fs::read(path).map_err(|_| err("not_found", "Web Core 缺少沙箱资源清单"))?;
+    serde_json::from_slice(&data).map_err(|_| err("storage", "Web Core 沙箱资源清单无效"))
+}
+
+pub(super) fn issue(app: &App, packages: &DomainPackages, params: &Value) -> Result<Value> {
+    let read = |key: &str| {
+        params[key]
+            .as_str()
+            .ok_or_else(|| err("invalid_params", "缺少领域页面定位信息"))
+    };
+    let domain = read("domain_id")?;
+    let digest = read("digest")?;
+    let contribution = read("contribution")?;
+    let epoch = params["epoch"]
+        .as_u64()
+        .ok_or_else(|| err("invalid_params", "缺少领域页面代次"))?;
+    let binding = packages.sandbox_binding(domain, epoch, digest, contribution)?;
+    let mut methods = binding
+        .rpc
+        .iter()
+        .filter(|method| method_allowed(method, &binding.rpc))
+        .cloned()
+        .collect::<BTreeSet<_>>();
+    methods.extend(SAFE_READS.iter().map(|method| (*method).to_owned()));
+    let web_root = app
+        .web_root
+        .as_ref()
+        .ok_or_else(|| err("not_found", "Web Core 不可用"))?;
+    let shared = Arc::new(read_shared(web_root)?);
+    let asset_token = uuid::Uuid::new_v4().simple().to_string();
+    let bridge_token = format!("{asset_token}.{}", uuid::Uuid::new_v4().simple());
+    let mut leases = app.sandboxes.leases.lock().unwrap();
+    let now = Instant::now();
+    leases.retain(|_, lease| *lease.expiry.borrow() > now);
+    if leases.len() >= MAX_LEASES {
+        return Err(err("busy", "活动领域页面数量达到沙箱上限"));
+    }
+    leases.insert(
+        asset_token.clone(),
+        Lease {
+            claims: Claims {
+                domain: domain.into(),
+                epoch,
+                digest: digest.into(),
+                contribution: contribution.into(),
+            },
+            bridge_token: bridge_token.clone(),
+            expiry: tokio::sync::watch::channel(now + LEASE_TTL).0,
+            shared,
+        },
+    );
+    Ok(json!({
+        "src":format!("/domain-sandbox/{domain}/{epoch}/{digest}/{contribution}?asset_token={asset_token}"),
+        "asset_token":asset_token,
+        "bridge_token":bridge_token,
+        "methods":methods
+    }))
+}
+
+fn bridge_claims(app: &App, token: &str) -> Result<ActiveBridge> {
+    let (asset, _) = token.split_once('.').ok_or_else(permission)?;
+    let mut leases = app.sandboxes.leases.lock().unwrap();
+    let now = Instant::now();
+    leases.retain(|_, lease| *lease.expiry.borrow() > now);
+    let lease = leases
+        .get_mut(asset)
+        .filter(|lease| lease.bridge_token == token)
+        .ok_or_else(permission)?;
+    lease.expiry.send_replace(now + LEASE_TTL);
+    Ok(ActiveBridge {
+        claims: lease.claims.clone(),
+        expiry: lease.expiry.subscribe(),
+    })
+}
+
+pub(super) struct ActiveBridge {
+    claims: Claims,
+    expiry: tokio::sync::watch::Receiver<Instant>,
+}
+
+pub(super) fn release(app: &App, token: &str) -> Result<Value> {
+    let (asset, _) = token.split_once('.').ok_or_else(permission)?;
+    let mut leases = app.sandboxes.leases.lock().unwrap();
+    let released = leases
+        .get(asset)
+        .is_some_and(|lease| lease.bridge_token == token);
+    if released {
+        leases.remove(asset);
+    }
+    Ok(json!({"released": released}))
+}
+
+fn validate_projects(
+    params: &Value,
+    mut belongs_to_domain: impl FnMut(&str) -> Result<bool>,
+) -> Result<()> {
+    let mut pending = vec![params];
+    let mut checked = BTreeSet::new();
+    let mut check = |project: &str| {
+        if checked.insert(project.to_owned()) && !belongs_to_domain(project)? {
+            return Err(permission());
+        }
+        Ok(())
+    };
+    while let Some(value) = pending.pop() {
+        if let Some(object) = value.as_object() {
+            for (key, value) in object.iter().filter(|(_, value)| !value.is_null()) {
+                if key == "project_id" || key.ends_with("_project_id") {
+                    check(value.as_str().ok_or_else(permission)?)?;
+                } else if key == "project_ids" || key.ends_with("_project_ids") {
+                    for project in value.as_array().ok_or_else(permission)? {
+                        check(project.as_str().ok_or_else(permission)?)?;
+                    }
+                } else if key == "scope"
+                    && let Some(project) = value
+                        .as_str()
+                        .and_then(|scope| scope.strip_prefix("project:"))
+                {
+                    check(project)?;
+                }
+            }
+            pending.extend(object.values());
+        } else if let Some(items) = value.as_array() {
+            pending.extend(items);
+        }
+    }
+    Ok(())
+}
+
+pub(super) fn authorize_rpc(
+    app: &App,
+    token: &Value,
+    method: &str,
+    params: &mut Value,
+) -> Result<Claims> {
+    let claims = bridge_claims(app, token.as_str().ok_or_else(permission)?)?.claims;
+    let workspace = app.workspace()?;
+    let packages = workspace.domain_packages()?;
+    let binding = packages.sandbox_binding(
+        &claims.domain,
+        claims.epoch,
+        &claims.digest,
+        &claims.contribution,
+    )?;
+    if !method_allowed(method, &binding.rpc) {
+        return Err(permission());
+    }
+    let project = params["project_id"]
+        .as_str()
+        .or_else(|| params["payload"]["project_id"].as_str());
+    if !(SAFE_READS.contains(&method) || DOMAIN_CALLS.contains(&method))
+        && project.is_none_or(str::is_empty)
+    {
+        return Err(permission());
+    }
+    validate_projects(params, |project| {
+        packages.sandbox_project_matches(&claims.domain, project)
+    })?;
+    let project = project.map(str::to_owned);
+    let fields = params.as_object_mut().ok_or_else(permission)?;
+    if let Some(project) = project {
+        fields.insert("project_id".into(), json!(project));
+    }
+    fields.insert("domain_id".into(), json!(&claims.domain));
+    fields.insert("domain_epoch".into(), json!(claims.epoch));
+    if method.starts_with("domain.") || method.starts_with("query.domain.") {
+        fields.insert("epoch".into(), json!(claims.epoch));
+    }
+    Ok(claims)
+}
+
+impl Claims {
+    pub(super) fn scope_response(&self, method: &str, value: &mut Value) {
+        if method == "query.domain.active" {
+            if let Some(rows) = value["domains"].as_array_mut() {
+                rows.retain(|row| row["id"] == self.domain);
+            }
+            value["epoch"] = json!(self.epoch);
+        }
+        if let Some(fields) = value.as_object_mut() {
+            fields.remove("global_database");
+            fields.remove("project_database");
+            fields.remove("data_root");
+            fields.remove("project_data_root");
+        }
+    }
+}
+
+pub(super) fn authorize_events(
+    app: &App,
+    token: &str,
+    project: Option<&str>,
+    epoch: Option<u64>,
+) -> Result<ActiveBridge> {
+    let bridge = bridge_claims(app, token)?;
+    let claims = &bridge.claims;
+    let workspace = app.workspace()?;
+    let packages = workspace.domain_packages()?;
+    packages.sandbox_binding(
+        &claims.domain,
+        claims.epoch,
+        &claims.digest,
+        &claims.contribution,
+    )?;
+    let project = project.ok_or_else(permission)?;
+    if epoch != Some(claims.epoch) || !packages.sandbox_project_matches(&claims.domain, project)? {
+        return Err(permission());
+    }
+    Ok(bridge)
+}
+
+pub(super) async fn until_bridge_closes(app: Arc<App>, mut bridge: ActiveBridge) {
+    let expires = async move {
+        loop {
+            let deadline = *bridge.expiry.borrow_and_update();
+            tokio::select! {
+                changed = bridge.expiry.changed() => {
+                    if changed.is_err() { return; }
+                }
+                _ = tokio::time::sleep_until(deadline.into()) => return,
+            }
+        }
+    };
+    tokio::select! {
+        _ = until_binding_changes(app, bridge.claims) => {},
+        _ = expires => {},
+    }
+}
+
+async fn until_binding_changes(app: Arc<App>, claims: Claims) {
+    let mut updates = app.domain_epoch.subscribe();
+    loop {
+        let app = app.clone();
+        let claims = claims.clone();
+        let active = tokio::task::spawn_blocking(move || {
+            app.workspace()
+                .and_then(|workspace| {
+                    workspace.domain_packages()?.sandbox_binding(
+                        &claims.domain,
+                        claims.epoch,
+                        &claims.digest,
+                        &claims.contribution,
+                    )
+                })
+                .is_ok()
+        })
+        .await
+        .unwrap_or(false);
+        if !active || updates.changed().await.is_err() {
+            return;
+        }
+    }
+}
+
+#[derive(Deserialize)]
+pub(super) struct FrameQuery {
+    asset_token: String,
+}
+
+type FramePath = (String, u64, String, String);
+
+pub(super) async fn frame(
+    State(app): State<Arc<App>>,
+    Path((domain, epoch, digest, contribution)): Path<FramePath>,
+    Query(query): Query<FrameQuery>,
+) -> Response {
+    let token = &query.asset_token;
+    let shared = {
+        let leases = app.sandboxes.leases.lock().unwrap();
+        let Some(lease) = leases.get(token).filter(|lease| {
+            *lease.expiry.borrow() > Instant::now()
+                && lease.claims.domain == domain
+                && lease.claims.epoch == epoch
+                && lease.claims.digest == digest
+                && lease.claims.contribution == contribution
+        }) else {
+            return StatusCode::NOT_FOUND.into_response();
+        };
+        lease.shared.clone()
+    };
+    let Ok(binding) = app.workspace().and_then(|workspace| {
+        workspace
+            .domain_packages()?
+            .sandbox_binding(&domain, epoch, &digest, &contribution)
+    }) else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    let base = format!("/sandbox-assets/{token}");
+    let nonce = uuid::Uuid::new_v4().simple().to_string();
+    let imports = json!({"imports":{
+        "/assets/devdesk-ui.mjs":format!("{base}/shared/devdesk-ui.mjs"),
+        "/assets/devdesk-kit.mjs":format!("{base}/shared/devdesk-kit.mjs")
+    }});
+    let boot = json!({"token":token,"entry":format!("{base}/domain/{}", binding.entry),"exportName":binding.export});
+    let styles = shared
+        .styles
+        .iter()
+        .map(|path| format!("{base}/shared/{path}"))
+        .chain(
+            binding
+                .styles
+                .iter()
+                .map(|path| format!("{base}/domain/{path}")),
+        )
+        .map(|path| {
+            format!(
+                "<link rel=\"stylesheet\" href=\"{}\">",
+                html_attribute(&path)
+            )
+        })
+        .collect::<String>();
+    let html = format!(
+        "<!doctype html><html lang=\"zh-CN\" data-domain-sandbox><head><meta charset=\"utf-8\">\
+        <meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\
+        <title>领域页面</title>{styles}<script type=\"importmap\" nonce=\"{nonce}\">{imports}</script></head>\
+        <body><div id=\"root\"></div><script type=\"application/json\" id=\"domain-sandbox-data\">{}</script>\
+        <script type=\"module\" src=\"{base}/shared/domain-sandbox.mjs\"></script></body></html>",
+        boot.to_string().replace('<', "\\u003c"),
+    );
+    let origin = &app.origin;
+    let csp = format!(
+        "sandbox allow-scripts allow-forms allow-modals; default-src 'none'; \
+         script-src 'nonce-{nonce}' {origin}{base}/; style-src 'unsafe-inline' {origin}{base}/; \
+         img-src {origin}{base}/ data: blob:; font-src {origin}{base}/ data:; \
+         connect-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'self'"
+    );
+    (
+        [
+            (header::CONTENT_TYPE, "text/html; charset=utf-8"),
+            (header::CONTENT_SECURITY_POLICY, &csp),
+        ],
+        html,
+    )
+        .into_response()
+}
+
+fn html_attribute(value: &str) -> String {
+    value
+        .replace('&', "&amp;")
+        .replace('"', "&quot;")
+        .replace('<', "&lt;")
+}
+
+pub(super) async fn asset(
+    State(app): State<Arc<App>>,
+    Path((token, path)): Path<(String, String)>,
+) -> Response {
+    let (claims, shared) = {
+        let leases = app.sandboxes.leases.lock().unwrap();
+        let Some(lease) = leases
+            .get(&token)
+            .filter(|lease| *lease.expiry.borrow() > Instant::now())
+        else {
+            return StatusCode::NOT_FOUND.into_response();
+        };
+        (lease.claims.clone(), lease.shared.clone())
+    };
+    let Some((kind, path)) = path.split_once('/') else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    if !safe_path(path) {
+        return StatusCode::NOT_FOUND.into_response();
+    }
+    let allowed = app.workspace().and_then(|workspace| {
+        workspace.domain_packages()?.sandbox_binding(
+            &claims.domain,
+            claims.epoch,
+            &claims.digest,
+            &claims.contribution,
+        )
+    });
+    if allowed.is_err() {
+        return StatusCode::NOT_FOUND.into_response();
+    }
+    let bytes = match kind {
+        "shared" if shared.files.contains(path) => match &app.web_root {
+            Some(root) => tokio::fs::read(root.join("assets").join(path)).await.ok(),
+            None => None,
+        },
+        "domain" => app
+            .workspace()
+            .and_then(|workspace| {
+                Ok(workspace.domain_packages()?.asset(
+                    &claims.domain,
+                    claims.epoch,
+                    &claims.digest,
+                    path,
+                ))
+            })
+            .ok()
+            .flatten(),
+        _ => None,
+    };
+    let Some(bytes) = bytes else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    (
+        [
+            (
+                header::CONTENT_TYPE,
+                mime_guess::from_path(path)
+                    .first_or_octet_stream()
+                    .essence_str(),
+            ),
+            (header::ACCESS_CONTROL_ALLOW_ORIGIN, "null"),
+            (
+                header::CONTENT_SECURITY_POLICY,
+                "sandbox; default-src 'none'",
+            ),
+        ],
+        bytes,
+    )
+        .into_response()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sandbox_capabilities_require_a_declaration_for_project_operations() {
+        let declared = ["query.domain.entities", "domain.entity.put"].map(str::to_owned);
+        assert!(method_allowed("query.project_directory", &[]));
+        assert!(method_allowed("query.domain.entities", &declared));
+        assert!(method_allowed("domain.entity.put", &declared));
+        assert!(!method_allowed("domain.entity.put", &[]));
+        assert!(!method_allowed("query.domain.installed", &[]));
+    }
+
+    #[test]
+    fn project_selectors_are_checked_against_the_same_domain_directory() {
+        let belongs = |project: &str| Ok(project == "store-a");
+        let selection = json!({"project_id":"store-a", "scope":"project:store-a", "payload":{"project_ids":["store-a"]}});
+        assert!(validate_projects(&selection, belongs).is_ok());
+        let other_scope = json!({"project_id":"store-a", "scope":"project:store-b"});
+        assert_eq!(
+            validate_projects(&other_scope, belongs).unwrap_err().code,
+            "permission_denied"
+        );
+    }
+}

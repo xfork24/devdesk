@@ -151,6 +151,16 @@ export function DomainLayout({
     setMounted(true);
     return () => setMounted(false);
   }, [outlet, setMounted]);
+  if (
+    !extension &&
+    document.documentElement.hasAttribute("data-domain-sandbox")
+  ) {
+    return (
+      <WorkbenchLayout navigation={navigation} overlay={overlay}>
+        {children}
+      </WorkbenchLayout>
+    );
+  }
   return (
     <>
       {outlet && createPortal(navigation, outlet)}

@@ -19,6 +19,7 @@ import {
 import type { Request } from "../sdk/rpc-types";
 import { standaloneRequest } from "../sdk/workbench-request";
 import { PageBoundary } from "./PageBoundary";
+import { DomainSandboxHost } from "./DomainSandboxHost";
 import {
   message,
   reactTargets,
@@ -34,6 +35,36 @@ export function DomainPageHost({
 }: Omit<ComponentProps<typeof DomainPage>, "retry"> & {
   onManagement: () => void;
 }) {
+  const target = supportedTarget(page.directory);
+  const active = page.directory.active;
+  if (
+    active &&
+    target &&
+    target.isolation !== "inline" &&
+    target.bindings.some(
+      (binding) => binding.contribution === page.contribution.id,
+    )
+  ) {
+    return (
+      <PageBoundary key={page.shell.project} onManagement={onManagement}>
+        {(retry) => (
+          <DomainSandboxHost
+            key={`${active.digest}:${page.directory.epoch}:${page.contribution.id}:${retry}`}
+            domain={active.id}
+            epoch={page.directory.epoch}
+            digest={active.digest}
+            contribution={page.contribution.id}
+            title={page.contribution.title}
+            allowedViews={target.bindings.map(
+              ({ contribution }) => contribution,
+            )}
+            shell={page.shell}
+            streamGeneration={page.streamGeneration}
+          />
+        )}
+      </PageBoundary>
+    );
+  }
   return (
     <PageBoundary key={page.shell.project} onManagement={onManagement}>
       {(retry) => <DomainPage {...page} retry={retry} />}

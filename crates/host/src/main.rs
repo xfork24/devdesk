@@ -3,6 +3,7 @@
 #[cfg(test)]
 #[path = "../../../tests/support/defaults.rs"]
 mod default_fixture;
+mod domain_sandbox;
 mod domains;
 mod event_hub;
 mod lifecycle;
@@ -45,6 +46,7 @@ struct App {
     require_startup_credentials: bool,
     domain_epoch: tokio::sync::watch::Sender<u64>,
     browser_events: event_hub::BrowserEventBudget,
+    sandboxes: domain_sandbox::DomainSandbox,
     stopping: AtomicBool,
     shutdown: tokio::sync::Notify,
 }
@@ -101,6 +103,11 @@ fn failure(e: Error) -> Value {
 }
 async fn guard(State(app): State<Arc<App>>, request: Request, next: Next) -> Response {
     let path = request.uri().path();
+    let sandbox_frame = path.starts_with("/domain-sandbox/");
+    let sandbox_asset = path.starts_with("/sandbox-assets/");
+    if (sandbox_frame || sandbox_asset) && request.method() != axum::http::Method::GET {
+        return StatusCode::METHOD_NOT_ALLOWED.into_response();
+    }
     let discovery = path == "/connection" && request.method() == axum::http::Method::GET;
     let host = request
         .headers()
@@ -113,6 +120,7 @@ async fn guard(State(app): State<Arc<App>>, request: Request, next: Next) -> Res
     if let Some(origin) = request.headers().get(header::ORIGIN)
         && !discovery
         && origin.to_str().unwrap_or("") != app.origin
+        && !(sandbox_asset && origin == "null")
     {
         return (StatusCode::FORBIDDEN, "Origin rejected").into_response();
     }
@@ -132,7 +140,12 @@ async fn guard(State(app): State<Arc<App>>, request: Request, next: Next) -> Res
     if protected && !authenticated {
         return (StatusCode::UNAUTHORIZED, "Local session required").into_response();
     }
-    let is_page = !protected && path != "/connection" && path != "/session" && !path.contains('.');
+    let is_page = !protected
+        && !sandbox_asset
+        && !sandbox_frame
+        && path != "/connection"
+        && path != "/session"
+        && !path.contains('.');
     let mut response = app.browser_events.dispatch(request, next).await;
     response.headers_mut().insert(
         "x-content-type-options",
@@ -141,8 +154,25 @@ async fn guard(State(app): State<Arc<App>>, request: Request, next: Next) -> Res
     response
         .headers_mut()
         .insert("referrer-policy", HeaderValue::from_static("no-referrer"));
-    response.headers_mut().insert("content-security-policy",HeaderValue::from_static("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' http: https:; img-src 'self' data:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"));
-    if protected || is_page {
+    if (sandbox_frame || sandbox_asset)
+        && !response
+            .headers()
+            .contains_key(header::CONTENT_SECURITY_POLICY)
+    {
+        response.headers_mut().insert(
+            header::CONTENT_SECURITY_POLICY,
+            HeaderValue::from_static("sandbox; default-src 'none'; frame-ancestors 'none'"),
+        );
+    } else if !sandbox_frame && !sandbox_asset {
+        response.headers_mut().insert(header::CONTENT_SECURITY_POLICY, HeaderValue::from_static("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' http: https:; img-src 'self' data:; frame-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"));
+    }
+    if sandbox_asset {
+        response.headers_mut().insert(
+            "cross-origin-resource-policy",
+            HeaderValue::from_static("cross-origin"),
+        );
+    }
+    if protected || is_page || sandbox_asset || sandbox_frame {
         response
             .headers_mut()
             .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
@@ -350,7 +380,8 @@ async fn rpc(
         .map(|value| value.simple().to_string());
     let submitted = std::time::Instant::now();
     let method = request["method"].as_str().unwrap().to_string();
-    let params = request.get("params").cloned().unwrap_or(json!({}));
+    let mut params = request.get("params").cloned().unwrap_or(json!({}));
+    let bridge_token = request.get("domain_bridge").cloned();
     let cancelled = Arc::new(AtomicBool::new(false));
     let _lifetime = ReadLifetime(cancelled.clone());
     let read = method.starts_with("query.")
@@ -362,16 +393,23 @@ async fn rpc(
         let queue_ms = submitted.elapsed().as_secs_f64()*1000.0;
         devdesk_adapters::performance::record("worker.queue_wait", queue_ms);
         let dispatch_started = std::time::Instant::now();
-        let result = {
+        let result = (|| {
             let _span = devdesk_adapters::performance::Span::new("rpc.dispatch");
-            if read && cancelled.load(Ordering::Relaxed) {
+            let claims = bridge_token.as_ref()
+                .map(|token| domain_sandbox::authorize_rpc(&app, token, &method, &mut params))
+                .transpose()?;
+            let mut outcome = if read && cancelled.load(Ordering::Relaxed) {
                 Err(devdesk_domain::err("cancelled", "读取已取消"))
             } else if domains::method(&method) {
                 domains::dispatch(&app, &method, params).map(|value| workspace::RpcOutcome { value, commit: None })
             } else {
                 app.workspace().and_then(|w| w.dispatch_public_rpc(&method, params))
+            }?;
+            if let Some(claims) = claims {
+                claims.scope_response(&method, &mut outcome.value);
             }
-        };
+            Ok::<_, Error>(outcome)
+        })();
         let dispatch_ms = dispatch_started.elapsed().as_secs_f64()*1000.0;
         let success = result.is_ok();
         let error_code = result.as_ref().err().map(|error| error.code.clone());
@@ -604,13 +642,29 @@ async fn events(
     };
     let project = p.get("project_id").map(String::as_str);
     let epoch = p.get("domain_epoch").and_then(|value| value.parse().ok());
+    let bridge = p.get("domain_bridge");
+    let sandbox = match bridge
+        .map(|token| domain_sandbox::authorize_events(&app, token, project, epoch))
+        .transpose()
+    {
+        Ok(claims) => claims,
+        Err(error) => return (StatusCode::FORBIDDEN, Json(failure(error))).into_response(),
+    };
     let pinned = workspace.with_public_project(project, epoch, |epoch| {
         let (scope, engine) = workspace.event_engine(project)?;
-        Ok((scope, engine, domains::until_epoch_changes(&app, epoch)))
+        Ok((scope, engine, epoch))
     });
-    let (scope, engine, changed) = match pinned {
+    let (scope, engine, epoch) = match pinned {
         Ok(pinned) => pinned,
         Err(e) => return (StatusCode::CONFLICT, Json(failure(e))).into_response(),
+    };
+    let watch_app = app.clone();
+    let changed = async move {
+        if let Some(bridge) = sandbox {
+            domain_sandbox::until_bridge_closes(watch_app, bridge).await;
+        } else {
+            domains::until_epoch_changes(&watch_app, epoch).await;
+        }
     };
     let resume = headers
         .get("last-event-id")
@@ -619,7 +673,8 @@ async fn events(
         .filter(|(id, _)| *id == scope)
         .and_then(|(_, n)| n.parse::<u64>().ok())
         .or_else(|| p.get("cursor").and_then(|s| s.parse().ok()));
-    let configuration_events = p.get("configuration").is_some_and(|value| value == "true");
+    let configuration_events =
+        bridge.is_none() && p.get("configuration").is_some_and(|value| value == "true");
     if p.get("tail").is_some_and(|value| value == "true") {
         let tail = workspace.event_hub(&scope, engine).and_then(|hub| {
             let clock = configuration_events
@@ -1000,6 +1055,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         require_startup_credentials,
         domain_epoch: tokio::sync::watch::channel(0).0,
         browser_events: Default::default(),
+        sandboxes: Default::default(),
         stopping: AtomicBool::new(false),
         shutdown: tokio::sync::Notify::new(),
     });
@@ -1129,6 +1185,14 @@ fn router(app: Arc<App>) -> Router {
         .route(
             "/domain-assets/{domain_id}/{epoch}/{digest}/{*path}",
             get(domains::asset),
+        )
+        .route(
+            "/domain-sandbox/{domain_id}/{epoch}/{digest}/{contribution}",
+            get(domain_sandbox::frame),
+        )
+        .route(
+            "/sandbox-assets/{asset_token}/{*path}",
+            get(domain_sandbox::asset),
         )
         .route("/artifacts/{id}", get(artifact))
         .fallback(static_file)

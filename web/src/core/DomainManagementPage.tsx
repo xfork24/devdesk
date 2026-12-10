@@ -16,6 +16,7 @@ type Review = {
   signature: { status: string; publisher?: string; key_id?: string };
   risk_flags: string[];
   required_extensions: string[];
+  required_rpc?: string[];
   required_platform_handlers: string[];
   required_core_inputs: string[];
   declared_hooks: string[];
@@ -107,6 +108,7 @@ function ReviewCard({
         {(
           [
             ["扩展", review.required_extensions],
+            ["页面 RPC", review.required_rpc ?? []],
             ["平台权限", review.required_platform_handlers],
             ["内核输入", review.required_core_inputs],
             ["扩展回调", review.declared_hooks],

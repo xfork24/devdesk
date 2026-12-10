@@ -304,6 +304,7 @@ fn active_frontend_server() {
             web_root: None,
             domain_epoch: tokio::sync::watch::channel(0).0,
             browser_events: Default::default(),
+            sandboxes: Default::default(),
             stopping: AtomicBool::new(false),
             shutdown: tokio::sync::Notify::new(),
         });

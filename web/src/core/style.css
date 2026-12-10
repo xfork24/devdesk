@@ -55,6 +55,13 @@ written out in this file collapse into tokens in later batches. */
 body {
   margin: 0;
 }
+
+.domain-sandbox-frame {
+  display: block;
+  width: 100%;
+  height: calc(100dvh - 5rem);
+  border: 0;
+}
 button,
 input,
 textarea,

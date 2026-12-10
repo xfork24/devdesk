@@ -11,6 +11,7 @@ const ecommercePackage = resolve(repo, "target/web/ecommerce-outbound.zip");
 // Only ecommerce-outbound is installed; software-development is NOT installed.
 const test = kernelTest.extend({
   domainPackages: [ecommercePackage],
+  trustedInlinePackages: true,
 });
 
 async function openResourceForm(page: Page, label: string) {
@@ -82,7 +83,9 @@ test("忙碌的领域仍可与其他领域共存，强制操作只针对该领�
   kernel,
 }) => {
   const installed = await kernel.rpc("domain.install", {
-    archive: readFileSync(softwarePackage).toString("base64"),
+    archive: kernel
+      .packageBytes(readFileSync(softwarePackage))
+      .toString("base64"),
   });
   expect(installed.error).toBeUndefined();
   const initial = (await kernel.rpc("query.domain.active")).result!;
@@ -196,7 +199,9 @@ test("忙碌的领域仍可与其他领域共存，强制操作只针对该领�
     /已激活\s*1\s*个领域/,
   );
   const reinstalled = await kernel.rpc("domain.install", {
-    archive: readFileSync(ecommercePackage).toString("base64"),
+    archive: kernel
+      .packageBytes(readFileSync(ecommercePackage))
+      .toString("base64"),
   });
   expect(reinstalled.result?.digest).toBe(digest);
   const empty = (await kernel.rpc("query.domain.active")).result!;
@@ -1738,7 +1743,11 @@ test("卸载保留领域包，确认删除才移除，重新导入可打开原�
   page.once("dialog", (dialog) => dialog.accept());
   await remove.click();
   await expect(item).toHaveCount(0);
-  await page.getByLabel("领域 ZIP").setInputFiles(ecommercePackage);
+  await page.getByLabel("领域 ZIP").setInputFiles({
+    name: "ecommerce-outbound.zip",
+    mimeType: "application/zip",
+    buffer: kernel.packageBytes(readFileSync(ecommercePackage)),
+  });
   await page.getByRole("button", { name: "审阅权限", exact: true }).click();
   await page
     .getByRole("article", { name: /^审阅 ecommerce-outbound / })

@@ -78,12 +78,16 @@ test("重装领域包后仍可选择引用包内角色的全局 Agent", async ({
     expect(reply.error, JSON.stringify(reply.error)).toBeUndefined();
     return reply.result!;
   };
-  const { epoch, active, defaults } = (await call("query.domain.active", {
-    domain_id: domainId,
-  })) as {
+  const { epoch, active, defaults, targets } = (await call(
+    "query.domain.active",
+    {
+      domain_id: domainId,
+    },
+  )) as {
     epoch: number;
     active: { digest: string };
     defaults: { role_agent_bindings: Record<string, string> };
+    targets?: { isolation?: string }[];
   };
   const binding = defaults.role_agent_bindings[roleRef];
   const { records } = (await call("query.configuration_records", {
@@ -105,10 +109,13 @@ test("重装领域包后仍可选择引用包内角色的全局 Agent", async ({
   });
   const openDiscussion = async () => {
     await page.goto(`/?domain=${domainId}&tab=discussion`);
-    await page
+    const content = targets?.some(({ isolation }) => isolation === "iframe")
+      ? page.frameLocator("iframe.domain-sandbox-frame")
+      : page;
+    await content
       .getByLabel("讨论角色", { exact: true })
       .selectOption(roleRef.split(":")[0]);
-    const choice = page.getByLabel("Agent", { exact: true });
+    const choice = content.getByLabel("Agent", { exact: true });
     await choice.selectOption(String(agent.id));
     await expect(choice).toHaveValue(String(agent.id));
     await expect(choice.locator(`option[value="${binding}"]`)).toHaveCount(1);
@@ -125,7 +132,9 @@ test("重装领域包后仍可选择引用包内角色的全局 Agent", async ({
     expect.objectContaining({ id: agent.id }),
   );
   const installed = await call("domain.install", {
-    archive: (await readFile(softwarePackage)).toString("base64"),
+    archive: kernel
+      .packageBytes(await readFile(softwarePackage))
+      .toString("base64"),
   });
   await call("domain.activate", {
     epoch: uninstalled.epoch,
