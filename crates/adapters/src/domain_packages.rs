@@ -1263,22 +1263,29 @@ impl DomainPackages {
         db.execute_batch(crate::external_extensions::EXTERNAL_EXTENSION_SCHEMA)
             .map_err(storage)?;
         crate::external_extensions::registry::restore(&db, root, &Self::trusted_keys_locked(&db)?)?;
-        // Backfill metadata index for any installed packages missing a metadata row.
-        let unindexed: Vec<(String, Vec<u8>)> = {
+        // Backfill old metadata rows once so the package list reads only the index.
+        let unindexed: Vec<String> = {
             let mut query = db
                 .prepare(
-                    "SELECT p.digest, p.zip FROM domain_packages p
+                    "SELECT p.digest FROM domain_packages p
                      LEFT JOIN domain_package_metadata m ON m.digest=p.digest
-                     WHERE m.digest IS NULL",
+                     WHERE json_type(m.summary,'$.runtime') IS NULL",
                 )
                 .map_err(storage)?;
             query
-                .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+                .query_map([], |row| row.get(0))
                 .map_err(storage)?
                 .collect::<rusqlite::Result<Vec<_>>>()
                 .map_err(storage)?
         };
-        for (installed_digest, archive) in unindexed {
+        for installed_digest in unindexed {
+            let archive: Vec<u8> = db
+                .query_row(
+                    "SELECT zip FROM domain_packages WHERE digest=?1",
+                    [&installed_digest],
+                    |row| row.get(0),
+                )
+                .map_err(storage)?;
             if let Ok(package) = Package::read(&archive, Some(root))
                 && package.digest == installed_digest
             {
@@ -1591,7 +1598,11 @@ impl DomainPackages {
     pub fn installed(&self) -> Result<Value> {
         let db = self.db.lock().unwrap();
         let mut query = db
-            .prepare("SELECT digest,id,version FROM domain_packages ORDER BY id,version")
+            .prepare(
+                "SELECT p.digest,p.id,p.version,json_extract(m.summary,'$.runtime')
+                 FROM domain_packages p LEFT JOIN domain_package_metadata m ON m.digest=p.digest
+                 ORDER BY p.id,p.version",
+            )
             .map_err(storage)?;
         let rows = query
             .query_map([], |r| {
@@ -1599,6 +1610,7 @@ impl DomainPackages {
                     r.get::<_, String>(0)?,
                     r.get::<_, String>(1)?,
                     r.get::<_, String>(2)?,
+                    r.get::<_, Option<String>>(3)?,
                 ))
             })
             .map_err(storage)?
@@ -1606,7 +1618,13 @@ impl DomainPackages {
             .map_err(storage)?;
         Ok(json!(
             rows.into_iter()
-                .map(|(digest, id, version)| json!({"digest":digest,"id":id,"version":version}))
+                .map(|(digest, id, version, runtime)| {
+                    let mut item = json!({"digest":digest,"id":id,"version":version});
+                    if let Some(runtime) = runtime {
+                        item["runtime"] = json!(runtime);
+                    }
+                    item
+                })
                 .collect::<Vec<_>>()
         ))
     }
@@ -3012,7 +3030,15 @@ impl DomainPackages {
 fn insert_package_metadata(db: &Connection, package: &Package) -> Result<()> {
     let required_extensions =
         serde_json::to_string(&package.manifest.requires.extensions).map_err(storage)?;
-    let summary = serde_json::to_string(&package.summary()).map_err(storage)?;
+    let runtime = package.runtime().map(|runtime| {
+        if runtime.entry.ends_with(".wasm") {
+            ".wasm"
+        } else {
+            ".mjs"
+        }
+    });
+    let mut summary = package.summary();
+    summary["runtime"] = json!(runtime);
     db.execute(
         "INSERT INTO domain_package_metadata(digest, id, version, required_extensions, summary)
          VALUES(?1, ?2, ?3, ?4, ?5)
@@ -3026,7 +3052,7 @@ fn insert_package_metadata(db: &Connection, package: &Package) -> Result<()> {
             package.manifest.id,
             package.manifest.version,
             required_extensions,
-            summary,
+            summary.to_string(),
         ],
     )
     .map_err(storage)?;
@@ -3824,6 +3850,18 @@ mod tests {
         let packages = DomainPackages::open(temporary.path(), temporary.path()).unwrap();
         let installed = packages.install(SOFTWARE).unwrap();
         let package_digest = installed["digest"].as_str().unwrap();
+        assert_eq!(packages.installed().unwrap()[0]["runtime"], ".mjs");
+        packages
+            .db
+            .lock()
+            .unwrap()
+            .execute(
+                "UPDATE domain_package_metadata SET summary=json_remove(summary,'$.runtime') WHERE digest=?",
+                [package_digest],
+            )
+            .unwrap();
+        drop(packages);
+        let packages = DomainPackages::open(temporary.path(), temporary.path()).unwrap();
         let project = Uuid::new_v4().to_string();
         {
             let db = packages.db.lock().unwrap();
@@ -3843,6 +3881,7 @@ mod tests {
         assert_eq!(namespace.as_deref(), Some("software-development."));
         assert!(tools.contains("engineering-tool-tests-run"));
         assert!(tools.contains("engineering-tool-source-publish"));
+        assert_eq!(packages.installed().unwrap()[0]["runtime"], ".mjs");
     }
 
     #[test]

@@ -39,7 +39,8 @@ def next_epoch(stream):
         line = chunk.decode().strip()
         if not line and "data" in fields:
             assert fields["event"] == "domain"
-            return int(fields["data"])
+            value = json.loads(fields["data"])
+            return value["epoch"] if isinstance(value, dict) else value
         if ":" in line and not line.startswith(":"):
             key, value = line.split(":", 1)
             fields[key] = value.strip()
@@ -335,7 +336,9 @@ def run(origin, action, args):
             assert next_epoch(events) == result["epoch"]
             assert isinstance(replay.read(), bytes)
             assert isinstance(tail.read(), bytes)
-        assert result["active"] is None and result["epoch"] > epoch, result
+        assert result["epoch"] > epoch and all(
+            domain["id"] != active["active"]["id"] for domain in result["domains"]
+        ), result
         assert client.call("query.project_directory")["total_projects"] == 0
         try:
             client.call("query.domain.invoke", epoch=old, handler="manuscript.title.read", input={})

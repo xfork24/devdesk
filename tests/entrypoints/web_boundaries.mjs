@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { differences, violations } from "../../scripts/check/check-web-boundaries.mjs";
+import { differences, engineeringVocabulary, violations } from "../../scripts/check/check-web-boundaries.mjs";
 
 async function fixture() {
   const root = await mkdtemp(path.join(os.tmpdir(), "devdesk-web-boundaries-"));
@@ -56,4 +56,32 @@ test("new imports fail and removed imports must leave the record", () => {
       "domain-to-core": { added: ["a -> d"], removed: ["a -> c"] } });
   assert.deepEqual(differences(recorded, recorded),
     { "core-to-domain": { added: [], removed: [] }, "domain-to-core": { added: [], removed: [] } });
+});
+
+test("shared Web source forbids engineering vocabulary without restricting plugins", async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), "devdesk-web-vocabulary-"));
+  try {
+    const files = {
+      "web/src/core/queries.tsx": '\nrequest("query.core.git.diff");\n',
+      "web/src/kit/markdown.ts": 'export const linkGithubRevisions = true;\n',
+      "web/src/kit/theme.css": '.worktree-action {}\n',
+      "web/src/sdk/extra.mjs": 'export const kind = "pull_request";\n',
+      "web/src/sdk/urls.js": 'export const site = "https://github.com";\n',
+      "plugins/sample/web/urls.ts": 'export const site = "https://github.com";\n',
+    };
+    for (const [name, content] of Object.entries(files)) {
+      const file = path.join(root, name);
+      await mkdir(path.dirname(file), { recursive: true });
+      await writeFile(file, content);
+    }
+    assert.deepEqual(await engineeringVocabulary(root), [
+      "web/src/core/queries.tsx:2",
+      "web/src/kit/markdown.ts:1",
+      "web/src/kit/theme.css:1",
+      "web/src/sdk/extra.mjs:1",
+      "web/src/sdk/urls.js:1",
+    ]);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
 });

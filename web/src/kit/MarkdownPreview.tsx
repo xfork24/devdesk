@@ -1,6 +1,7 @@
 import { createContext, useContext, type ReactNode } from "react";
 import Markdown, { type Components, type ExtraProps } from "react-markdown";
 import remarkGfm from "remark-gfm";
+import type { PluggableList } from "unified";
 import { displayText } from "../sdk/display-text";
 import { markdownLinks } from "./markdown-links";
 
@@ -60,16 +61,16 @@ function abbreviateUuids() {
 export default function MarkdownPreview({
   text,
   trailing,
-  linkGithubRevisions = false,
+  remarkPlugins,
 }: {
   text: string;
   trailing?: ReactNode;
-  linkGithubRevisions?: boolean;
+  remarkPlugins?: PluggableList;
 }) {
   return (
     <TrailingContext.Provider value={trailing}>
       <Markdown
-        remarkPlugins={[remarkGfm, [markdownLinks, { linkGithubRevisions }]]}
+        remarkPlugins={[remarkGfm, markdownLinks, ...(remarkPlugins ?? [])]}
         rehypePlugins={
           trailing ? [abbreviateUuids, appendTrailing] : [abbreviateUuids]
         }

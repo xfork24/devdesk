@@ -198,23 +198,32 @@ try {
     (await rpc(page, "query.core.git.head", { path: repository })).head,
     head,
   );
-  await page.getByRole("button", { name: "领域管理", exact: true }).click();
-  await page.getByText("当前激活的领域：空领域", { exact: true }).waitFor();
+  const openManagement = (tab) =>
+    tab.getByRole("button", { name: "领域管理", exact: true }).click();
+  const packageRow = (tab, id, version) => tab.getByRole("listitem", {
+    name: version ? `${id} ${version}` : new RegExp(`^${id} `),
+    exact: version !== undefined,
+  });
+  const openDomain = async (tab, id, version) => {
+    await openManagement(tab);
+    await packageRow(tab, id, version).getByRole("button", { name: "打开", exact: true }).click();
+  };
+  await openManagement(page);
+  await page.locator(".domain-management-summary").filter({ hasText: /已激活\s*0\s*个领域/ }).waitFor();
 
   const activate = async (file) => {
-    await page.getByRole("button", { name: "领域管理", exact: true }).click();
+    await openManagement(page);
     await page.getByLabel("领域 ZIP").setInputFiles(file);
     const installed = page.waitForResponse(
       (r) =>
         r.url().endsWith("/rpc") &&
         r.request().postDataJSON()?.method === "domain.install",
     );
-    await page.getByRole("button", { name: "导入", exact: true }).click();
+    await page.getByRole("button", { name: "审阅权限", exact: true }).click();
+    await page.getByRole("button", { name: "确认安装", exact: true }).click();
     const installReply = await (await installed).json();
     assert(!installReply.error, JSON.stringify(installReply.error));
-    const row = page.getByRole("listitem").filter({
-      hasText: `${installReply.result.id} ${installReply.result.version}`,
-    });
+    const row = packageRow(page, installReply.result.id, installReply.result.version);
     // A first activation reopens every project of the domain; give that time.
     const activated = page.waitForResponse(
       (r) =>
@@ -382,12 +391,15 @@ try {
   assert.match(hostLog, /Runtime:/);
   const pid = host.pid;
   const waiting = await native("unload");
-  await second.getByText("当前激活的领域：空领域", { exact: true }).waitFor();
+  await openManagement(second);
+  await second.getByRole("list", { name: "已安装的领域包" }).waitFor();
+  await packageRow(second, "manuscript").waitFor({ state: "detached" });
   await writeFile(
     path.join(repository, "package.json"),
     JSON.stringify({ scripts: { test: "no test specified" } }),
   );
   await activate(softwareZip);
+  await openDomain(second, "software-development");
   const softwareNav = (tab) =>
     tab.getByRole("navigation", { name: "软件开发导航" });
   for (const tab of [page, second]) {
@@ -442,14 +454,7 @@ try {
     .click();
   await page.getByRole("button", { name: "领域管理", exact: true }).click();
   await page.getByRole("heading", { name: "领域管理", exact: true }).waitFor();
-  await page
-    .getByText("当前激活的领域：software-development", { exact: true })
-    .waitFor();
-  const workbenchButton = page.getByRole("button", {
-    name: "领域工作台",
-    exact: true,
-  });
-  assert.equal(await workbenchButton.locator("svg").count(), 1);
+  const workbenchButton = packageRow(page, "software-development").getByRole("button", { name: "打开", exact: true });
   await workbenchButton.click();
   await softwareNav(page).waitFor();
   const scope = { domain_epoch: active.epoch };
@@ -986,7 +991,12 @@ try {
   await page.goBack();
   await page.getByRole("heading", { name: "执行与交付" }).waitFor();
 
-  // Reinstallation reuses frozen sources and a completed execution.
+  // A domain's lifecycle invalidates its own pages. Other domains remain enabled.
+  const softwareDirectory = await rpc(page, "query.domain.active", { domain_id: "software-development" });
+  await rpc(page, "domain.deactivate", {
+    epoch: softwareDirectory.epoch,
+    digest: softwareDirectory.active.digest,
+  });
   await activate(manuscriptZip);
   await second
     .getByRole("navigation", { name: "软件开发导航" })
@@ -1019,22 +1029,11 @@ try {
     waiting.execution_id,
   );
   assert.equal(restoredWaiting.runtime.steps[0].status, "waiting_confirmation");
-  const reinstalled = await rpc(page, "query.domain.active");
-  assert.equal(
-    (
-      await rpc(page, "domain.uninstall", {
-        epoch: reinstalled.epoch,
-        digest: reinstalled.active.digest,
-      })
-    ).active,
-    null,
-  );
-  await page.getByText("当前激活的领域：空领域", { exact: true }).waitFor();
-  await page
-    .getByRole("listitem")
-    .filter({ hasText: `software-development ${software.version}` })
+  await openManagement(page);
+  await packageRow(page, "software-development", software.version)
     .getByRole("button", { name: "激活", exact: true })
     .click();
+  await openDomain(second, "software-development", software.version);
   await softwareNav(second).waitFor();
   await page.getByRole("button", { name: "领域管理", exact: true }).click();
   const preserved = await native("read", project, software.run.execution_id);
@@ -1069,12 +1068,11 @@ try {
     database,
   );
 
-  await page
-    .getByRole("listitem")
-    .filter({ hasText: `software-development ${software.version}` })
+  await packageRow(page, "software-development", software.version)
     .getByRole("button", { name: "卸载", exact: true })
     .click();
-  await second.getByText("当前激活的领域：空领域", { exact: true }).waitFor();
+  await openManagement(second);
+  await packageRow(second, "software-development", software.version).getByText("未激活", { exact: true }).waitFor();
   assert.equal(
     (
       await rpc(second, "query.configuration_index", { include_history: true })
@@ -1246,7 +1244,8 @@ with ZipFile(sys.argv[1]) as original, ZipFile(sys.argv[2], 'w', ZIP_DEFLATED) a
       epoch: removalEpoch,
       digest: digests[2],
     });
-    await page.getByText("当前激活的领域：空领域", { exact: true }).waitFor();
+    await openManagement(page);
+    await packageRow(page, "software-development", software.version).waitFor({ state: "detached" });
     await activate(nextZip);
     const upgraded = await rpc(page, "query.domain.active");
     assert.equal(upgraded.active.id, "software-development");

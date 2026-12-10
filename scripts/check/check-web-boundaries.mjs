@@ -30,13 +30,14 @@ async function expand(directory, parts) {
   return found;
 }
 
-async function sourceFiles(directory) {
+async function sourceFiles(directory, extensions = /\.tsx?$/) {
   const found = [];
+  if (!existsSync(directory)) return found;
   for (const entry of await readdir(directory, { withFileTypes: true })) {
     if (["node_modules", "dist"].includes(entry.name)) continue;
     const full = path.join(directory, entry.name);
-    if (entry.isDirectory()) found.push(...await sourceFiles(full));
-    else if (/\.tsx?$/.test(entry.name)) found.push(full);
+    if (entry.isDirectory()) found.push(...await sourceFiles(full, extensions));
+    else if (extensions.test(entry.name)) found.push(full);
   }
   return found.sort();
 }
@@ -67,6 +68,20 @@ export async function violations(root, definitions = boundaries) {
   return found;
 }
 
+export async function engineeringVocabulary(root) {
+  const found = [];
+  const vocabulary = /github|query\.core\.git|worktree|pull_request|linkGithubRevisions/i;
+  for (const segment of ["core", "kit", "sdk"]) {
+    for (const file of await sourceFiles(path.join(root, "web", "src", segment), /\.(?:[cm]?[jt]sx?|css|html)$/i)) {
+      const lines = (await readFile(file, "utf8")).split("\n");
+      for (const [index, line] of lines.entries()) {
+        if (vocabulary.test(line)) found.push(`${path.relative(root, file)}:${index + 1}`);
+      }
+    }
+  }
+  return found.sort();
+}
+
 export function differences(recorded, current) {
   return Object.fromEntries(Object.keys(current).map((name) => [name, {
     added: current[name].filter((violation) => !recorded[name]?.includes(violation)),
@@ -76,6 +91,11 @@ export function differences(recorded, current) {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const recorded = JSON.parse(await readFile(new URL("./web-boundaries.json", import.meta.url), "utf8"));
+  const vocabulary = await engineeringVocabulary(root);
+  if (vocabulary.length) {
+    for (const location of vocabulary) console.error(`web-boundaries: engineering vocabulary at ${location}`);
+    process.exit(1);
+  }
   const current = await violations(root);
   const changes = differences(recorded, current);
   const changed = Object.values(changes).some(({ added, removed }) => added.length || removed.length);
@@ -90,5 +110,5 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     process.exit(1);
   }
   const summary = Object.entries(current).map(([name, list]) => `${name} ${list.length}`);
-  console.log(`web-boundaries: OK — ${summary.join(", ")}`);
+  console.log(`web-boundaries: OK — ${summary.join(", ")}, engineering vocabulary 0 hits`);
 }

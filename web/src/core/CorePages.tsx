@@ -87,19 +87,26 @@ function CoreConfiguration({
       );
     load(streamGeneration > 0);
     const events = new EventSource("/events?tail=true&configuration=true");
+    let refreshTimer: ReturnType<typeof setTimeout> | undefined;
     events.onmessage = (message) => {
       try {
         const value: Row = JSON.parse(message.data);
         if (
-          value.kind === "resource.changed" ||
-          /^(project|settings)\./.test(value.kind || "")
-        )
-          load(true);
+          refreshTimer === undefined &&
+          (value.kind === "resource.changed" ||
+            /^(project|settings)\./.test(value.kind || ""))
+        ) {
+          refreshTimer = setTimeout(() => {
+            refreshTimer = undefined;
+            load(true);
+          }, 200);
+        }
       } catch {
         // Ignore malformed tail payloads.
       }
     };
     return () => {
+      clearTimeout(refreshTimer);
       events.close();
       controller.abort();
     };

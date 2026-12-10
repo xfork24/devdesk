@@ -1,13 +1,19 @@
 # Web Core 工作台外壳（`web/src/core/`）
 
-`web/src/core/` 是 DevDesk 浏览器应用的唯一入口和容器外壳，由 **7 个文件**组成，负责内核连接认证、数据集初始化、事件流保活、URL 路由所有权、领域包生命周期管理与领域页面的动态安全装载。
+`web/src/core/` 负责浏览器工作台的内核连接、数据集初始化、事件订阅、路由、领域包管理和页面挂载。
 
 | 文件 | 职责 |
 | --- | --- |
 | `index.html` | 最小 HTML 入口（无 `<script type="importmap">`），挂载 `#root` 并加载 `core-main.tsx` |
 | `core-main.tsx` | 在 React `StrictMode` 下渲染 `AppRoot`，引入 `style.css` 与 `browser-compat.ts` |
 | `browser-compat.ts` | 为非 HTTPS 远端 HTTP 来源补齐 `crypto.randomUUID()`（基于 `crypto.getRandomValues`），确保命令幂等 ID 可用 |
-| `DomainWorkbench.tsx` | 工作台主状态机 `AppRoot`：认证/启动、SSE、路由、领域包管理、`DomainPage` 动态装载与 `<CoreQuery />` 兜底 |
+| `DomainWorkbench.tsx` | 工作台外壳 `AppRoot` 负责认证、启动、SSE 与路由状态 |
+| `workbench-domain.ts` | 领域目录、路由和 RPC 契约 |
+| `DomainSwitcher.tsx` | 已激活领域切换和领域管理入口 |
+| `DomainManagementPage.tsx` | ZIP 审阅、安装、生命周期操作和信任公钥管理 |
+| `DomainPageHost.tsx` | 动态装载领域页面并提供未绑定页面的通用查询 |
+| `PageBoundary.tsx` | 捕获页面错误，提供页内重试与返回领域管理 |
+| `WorkbenchSetup.tsx` | 数据集初始化和无首页领域的工作流查询 |
 | `CorePages.tsx` | 通用核心页与空领域工作台视图（基础组件、流程与规范、角色讨论、角色与代理、历史记录、设置） |
 | `CoreSmokeWorkflow.tsx` | 空领域下验证内核可用性的内建基础测试（运行 `builtin-devdesk-workflow-smoke:1`） |
 | `style.css` | 全局布局样式与 `--devdesk-*` 设计令牌（Design Tokens） |
@@ -69,12 +75,11 @@ sequenceDiagram
 ### URL 参数分工
 Web Core 将浏览器 URL 作为单一真实来源（Single Source of Truth），所有跳转均先写 `history.pushState`/`replaceState` 再由 `readLocation()` 回读并监听 `popstate`：
 
-- **Core 独占参数（`CORE_KEYS`）**：`view` 与 `project_id`。
-- **领域自由参数（`route.params`）**：除 `view`、`project_id` 以外的所有查询参数由领域页通过 `route.push()` / `route.replace()` 读写（传入 `null` 删除键），写入时 Core 自动过滤掉 `CORE_KEYS`。
+- Core 持有 `view`、`project_id` 和 `domain`。领域页通过 `route.push()` 或 `route.replace()` 管理其余参数，传入 `null` 可删除对应值。
 - **跨贡献保留项目**：调用 `navigate({ view, project, params })` 时，若未显式指定 `project` 且源 `view` 与目标 `view` 均为当前领域的 Contribution，则自动延续当前 `project_id`；跳转至 Core 视图（如 `packages`、`core`、`history`、`settings`）时则丢弃 `project_id`。若刷新检查发现 URL 中的 `project_id` 已被删除（`query.project_directory` 返回 `not_found`），Core 自动清理失效项目参数。
 
 ### SDK / Kit 版本兼容门禁
-`DomainWorkbench.tsx` 声明两个硬性版本常量：
+SDK 主版本和 Kit 版本由 `workbench-domain.ts` 声明。
 - `WEB_SDK_MAJOR = 1`
 - `WEB_KIT_RELEASE = version.split(".").slice(0, 2).join(".")`（当前 `web/package.json` 为 `0.6.0` → `"0.6"`）
 
@@ -82,18 +87,18 @@ Web Core 将浏览器 URL 作为单一真实来源（Single Source of Truth）�
 
 ---
 
-## 动态领域页面装载（`DomainPage`）
+## 动态领域页面装载（`DomainPageHost`）
 
 当选中的 Contribution 匹配到受支持的 `web.react` 绑定时，`DomainPage` 按以下机制隔离并挂载领域组件：
 
 1. **资源基址与样式注入**：
-   - 资源路径固定为 `/domain-assets/${epoch}/${directory.active?.digest}/`，带摘要天然防旧缓存污染。
-   - 通过 `useLayoutEffect` 将 `target.styles` 以 `<link rel="stylesheet">` 注入 `document.head`，在卸载或切换领域包/版本时自动 `link.remove()` 清理，防止样式泄漏。
+   - 资源基址为 `/domain-assets/{domain_id}/{epoch}/{digest}/`。
+   - 样式节点按资源基址及样式路径复用，目录刷新时保持原节点。页面等样式加载完成后再挂载。卸载、切换版本或页面错误会清理样式节点。
 2. **带 12 秒超时的动态 `import()`**：
-   - `loadDomainPage(entry, exportName)` 使用 `Promise.race` 对 `import(/* @vite-ignore */ entry)` 施加 **12,000 ms** 超时，并校验导出符号 `typeof module[exportName] === "function"`；失败后展示 `DomainPageError` 及「重新载入当前页面」按钮。
+   - 动态模块及样式都使用 12 秒加载超时。模块导出必须是页面组件。加载或渲染失败时可在当前页面重试，领域页重试使用新的资源请求地址。
 3. **按项目作用域的 `AbortController` 与错误边界**：
    - 每次 `shell.project` 变更时，`useLayoutEffect` 会中止上一个项目的 `AbortController` 并为新项目建立新的 `lifetime.signal`，该 signal 与调用方传入的 `options.signal` 通过 `AbortSignal.any` 合并后传给 `request` 与 `invoke`，确保切项目后旧请求不会回写。
-   - `<PageBoundary key={lifetime.project}>` 捕获领域组件渲染期异常，阻止单个领域页崩溃拖垮整个工作台外壳（左侧「领域管理」入口始终可用）。
+   - `<PageBoundary>` 包裹领域页和 `CorePages`。页面异常时侧栏仍可用，也可从错误面板返回领域管理。
 4. **未绑定 UI 的 `<CoreQuery />` 兜底**：
    - 若领域包未声明 `web.react` 绑定（或仅声明了纯数据投影 Contribution），`DomainPage` 自动退化为通用表单组件 `<CoreQuery />`，按 `contribution.inputs` 渲染输入项并调用 `query.domain.contribution`（投影型）或 `query.domain.invoke`（直调型），按 `contribution.fields` 展示结构化结果。
 
@@ -107,8 +112,12 @@ Web Core 将浏览器 URL 作为单一真实来源（Single Source of Truth）�
 - **内建冒烟测试（`CoreSmokeWorkflow`）**：在「流程与规范」页提供「运行基础测试」按钮，自动创建独立测试项目（`project.create`）并启动内置工作流 **`builtin-devdesk-workflow-smoke:1`**（标准 `builtin-devdesk-standard-maintenance:1`，`orchestration.mode: "rust"`），通过 `/events?project_id=...&tail=true` 实时驱动 `<WorkflowInstanceView />` 展示回执并交由人工确认，用于快速核验内核、事件流与存储链路。
 
 ### 领域管理界面（`view=packages`）
-- **批量导入 ZIP**：支持多选 `.zip` 文件，前端先校验单文件大小 **≤ 2 MiB**（`2 * 1024 * 1024` 字节），转 Base64 逐个调用 `domain.install`，汇总成功计数与失败明细列表。
-- **生命周期操作**：对已安装包列表提供**激活（`domain.activate`）**、**卸载（`domain.deactivate`）**、**删除（`domain.uninstall`，弹确认框且明示保留项目数据）**，并按包摘要提供**「强制 (`force`)」**勾选框以允许在存在在途工作流或待核对操作时执行变更。激活成功后若新包声明了 `home: true` 贡献，自动跳转进入该领域首页。
+
+- 侧栏在已激活领域超过 4 个时提供可搜索的紧凑切换器。其余布局保留领域管理入口，并允许从已安装列表直接打开激活项。
+- 领域管理按领域 ID 分组显示已安装版本，支持搜索、状态筛选和 `.mjs` / `.wasm` 运行时标识。激活、卸载和删除按包摘要显示等待与失败状态。删除会请用户确认，已有项目数据保留。
+- 可批量选择每个不超过 2 MiB 的 ZIP。`domain.review` 返回签名、风险与权限，用户逐项确认后才调用 `domain.install`，并携带对应 `approved_review_digest`。
+- 受信任发布者面板支持查看、添加和移除 Ed25519 公钥。信任更改使待确认项的审阅过期，用户可用原 ZIP 重新审阅。
+- `CorePages` 将 200 毫秒窗口内的相关资源事件合并为一次 `query.ui_bootstrap` 刷新，卸载时清理事件流和定时器。
 
 ---
 

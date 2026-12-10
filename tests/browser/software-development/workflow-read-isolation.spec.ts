@@ -336,12 +336,21 @@ test("a stalled domain module lets a material deep link recover at the same addr
     await page.goto(url, { waitUntil: "domcontentloaded" });
     await expect(page.getByText("正在载入领域页面…")).toBeVisible();
     await expect(page.getByRole("alert")).toContainText("加载领域页面模块超时");
+    await page
+      .locator("html")
+      .evaluate((element) =>
+        element.setAttribute("data-test-document", "same"),
+      );
     stall = false;
     releaseAsset();
-    await page.getByRole("button", { name: "重新载入当前页面" }).click();
+    await page.getByRole("button", { name: "重试加载" }).click();
     await expect(page).toHaveURL(/detail=documents.*output_id=design-output/);
     await expect(page.locator("#material-design-output")).toContainText(
       "本轮设计正文",
+    );
+    await expect(page.locator("html")).toHaveAttribute(
+      "data-test-document",
+      "same",
     );
   } finally {
     releaseAsset();

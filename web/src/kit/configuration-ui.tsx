@@ -216,11 +216,11 @@ export function RevisionSelect(props: RevisionSelectProps) {
 export function MarkdownPreview({
   text,
   trailing,
-  linkGithubRevisions,
+  remarkPlugins,
 }: {
   text: string;
   trailing?: ReactNode;
-  linkGithubRevisions?: boolean;
+  remarkPlugins?: import("unified").PluggableList;
 }) {
   return (
     <div className="markdown-preview" aria-label="内容预览">
@@ -228,7 +228,7 @@ export function MarkdownPreview({
         <RenderMarkdown
           text={text}
           trailing={trailing}
-          linkGithubRevisions={linkGithubRevisions}
+          remarkPlugins={remarkPlugins}
         />
       </Suspense>
     </div>

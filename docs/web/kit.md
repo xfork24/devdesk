@@ -86,6 +86,6 @@
 | `reading.tsx` | `RawJsonReader` 及通用结构化材料/执行记录只读阅读视图 |
 | `reading-state.ts` | `readingKeys`、`executionUrl`、`navigateReading`、`fieldName` 与 `useReading` Hook；读取 `query.workflow_materials` 具体 `output_id` 时若遭遇瞬态错误（`RpcResponseTimeout`、`TypeError` 或 `session_expired`），自动按 **`[250, 750, 2000] ms`** 退避重试并强制 `fresh: true` |
 | `DeliveryContent.tsx` | 按交付类型分发渲染 Markdown、结构化 JSON、Git Diff、评审结论与测试报告（内部委托未导出的 `TestReport.tsx` 解析并可视化展示独立/回归测试通过数、失败分类与诊断详情） |
-| `MarkdownPreview.tsx` & `markdown-links.ts` | 基于 `react-markdown` + `remark-gfm` 的安全 Markdown 预览（支持受控链接处理）与 `MarkdownField` 双栏编辑/预览控件；`MarkdownPreview` 的 lazy 导出属特定性能用途，非普通组件推荐模式 |
+| `MarkdownPreview.tsx` & `markdown-links.ts` | 基于 `react-markdown` + `remark-gfm` 的 Markdown 预览，规范化中文标点附近的链接。`MarkdownPreview` 与 `MarkdownField` 接受领域插件提供的 `remarkPlugins` |
 
 相关文档：[Web 前端架构总览](README.md) · [Web SDK 参考](sdk.md) · [构建、规范、样式与测试](build-and-standards.md)

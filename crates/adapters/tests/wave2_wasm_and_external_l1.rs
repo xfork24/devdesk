@@ -400,6 +400,7 @@ fn sdk_wasm_archive_runs_through_host_project_binding() {
     let (digest, _) = packages
         .activate_for_test(&fs::read(archive).unwrap())
         .unwrap();
+    assert_eq!(packages.installed().unwrap()[0]["runtime"], ".wasm");
     let project = uuid::Uuid::new_v4().to_string();
     packages.bind_project(&project, &digest).unwrap();
     let store: Arc<dyn devdesk_core::ProjectStore> =

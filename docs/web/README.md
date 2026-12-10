@@ -8,7 +8,7 @@
 
 ```mermaid
 flowchart TD
-  Core["web/src/core/ (7 文件)<br/>工作台外壳、认证启动、SSE、动态装载、领域管理"]
+  Core["web/src/core/<br/>工作台外壳、认证启动、SSE、动态装载、领域管理"]
   Kit["web/src/kit/ (56 文件)<br/>@devdesk/web-kit (/assets/devdesk-kit.mjs)<br/>内核概念通用 UI：配置/流程/讨论/设置/阅读"]
   SDK["web/src/sdk/ (18 文件)<br/>@devdesk/web-sdk (/assets/devdesk-ui.mjs)<br/>React 共享出口、DomainContext、请求边界与缓存、插槽"]
   Domain["领域插件 Web 包<br/>plugins/*/web -> /domain-assets/{epoch}/{digest}/ui/web/workbench.mjs"]
@@ -32,7 +32,7 @@ flowchart TD
 
 ## 单例 React 共享架构（无 `<script type="importmap">`）
 
-领域插件的 Web 页面在运行期由 Web Core 通过原生 `import()` 从 `/domain-assets/{epoch}/{digest}/ui/web/workbench.mjs` 动态加载。为确保核心外壳、Kit 与领域页面共享**同一个 React 运行时实例、同一个 `DomainProvider` Context、以及同一个查询缓存与请求边界**：
+领域插件的 Web 页面由 Web Core 从 `/domain-assets/{domain_id}/{epoch}/{digest}/ui/web/workbench.mjs` 动态加载。核心外壳、Kit 和领域页面共享 React 运行时、`DomainProvider` Context、查询缓存和请求边界。
 
 1. **Web Core 固定路径导出**：`web/vite.core.config.ts` 将 `src/sdk/domain-sdk.ts` 与 `src/kit/kit-main.ts` 以 `preserveEntrySignatures: "exports-only"` 分别构建为固定文件名 `/assets/devdesk-ui.mjs` 与 `/assets/devdesk-kit.mjs`。其中 `domain-sdk.ts` 显式重新导出 `react`、`react-dom`（`createPortal`）与 `react/jsx-runtime`（`jsx`/`jsxs`）。
 2. **领域构建期路径重写**：领域插件通过 `sdk/domain/vite.mjs` 的 `createDomainConfig` 构建。Rollup 将 `react`、`react/jsx-runtime`、`react-dom`、`@devdesk/web-sdk` 与 `@devdesk/web-kit` 标记为 `external`（`makeAbsoluteExternalsRelative: false`），并通过 **`output.paths`** 在打包输出阶段直接重写为绝对模块路径：

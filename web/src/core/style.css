@@ -2300,3 +2300,40 @@ pre {
   min-width: 0;
   overflow-wrap: anywhere;
 }
+.domain-switcher {
+  position: relative;
+  min-width: 0;
+}
+
+.domain-switcher .nav {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.domain-switcher-options {
+  padding: 8px;
+}
+
+.domain-switcher-list {
+  display: grid;
+  gap: 4px;
+  max-height: min(40vh, 240px);
+  overflow: auto;
+}
+
+.domain-management-summary,
+.domain-package-filters,
+.domain-package-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+
+.domain-review {
+  border: 1px solid var(--devdesk-border);
+  border-radius: var(--devdesk-radius-l);
+  padding: 12px;
+  margin-block: 12px;
+}

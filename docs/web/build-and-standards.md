@@ -48,6 +48,7 @@
      - `core-to-domain`：`web/src` 不得引用 `plugins/`
      - `domain-to-core`：`plugins/*/web` 不得引用 `web/src` 或 `web/dist`
    - 历史豁免清单保存在 `scripts/check/web-boundaries.json`，当前两侧违例均为 **零（`[]` / `[]`）**，任何新增越界导入都会立刻令检查失败。
+   - `web/src/core/`、`kit/` 和 `sdk/` 禁止工程专用词汇及工程 RPC 名称。与特定领域相关的 Markdown 转换由领域插件传入 `remarkPlugins`。
 4. **全仓库风格门禁脚本（`./scripts/check/check-style.sh`）**：
    - 依次执行 `cargo fmt --check`、Web Core 与两套内置插件的 `lint` 与 `typecheck`、Prettier `format:check`、`npm --prefix web run build` 以及 `cargo clippy -- -D warnings`。
 

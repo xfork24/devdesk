@@ -1,0 +1,217 @@
+import type { Data } from "../sdk/context";
+import { RpcError, type HostVersion } from "../sdk/rpc-types";
+import { version } from "../../package.json";
+
+export type Lifecycle = HostVersion & { status?: string };
+export type Package = {
+  id: string;
+  version: string;
+  digest: string;
+  runtime?: string;
+};
+export type Contribution = {
+  id: string;
+  title: string;
+  query: string;
+  projection?: boolean;
+  fields: { key: string; label: string }[];
+  inputs: { key: string; label: string }[];
+};
+type Binding = {
+  contribution: string;
+  entry: string;
+  export: string;
+  home?: boolean;
+};
+export type DomainView = {
+  id: string;
+  digest: string;
+  version: string;
+  epoch: number;
+  active: Package | null;
+  contributions: Contribution[] | null;
+  targets:
+    | {
+        renderer: string;
+        sdk: number;
+        kit?: string;
+        bindings: Binding[];
+        styles?: string[];
+      }[]
+    | null;
+  sources: CoreRecord[] | null;
+  agent_workflows?: string[] | null;
+  project_connection?: string;
+  entity_types?: Record<string, { workflows?: Record<string, unknown> }> | null;
+};
+export type Directory = {
+  epoch: number;
+  domains?: DomainView[];
+  active: Package | null;
+  contributions: Contribution[] | null;
+  targets:
+    | {
+        renderer: string;
+        sdk: number;
+        kit?: string;
+        bindings: Binding[];
+        styles?: string[];
+      }[]
+    | null;
+  sources: CoreRecord[] | null;
+  agent_workflows?: string[] | null;
+  project_connection?: string;
+  entity_types?: Record<string, { workflows?: Record<string, unknown> }> | null;
+};
+type CoreRecord = { id: string; name: string; type: string };
+// The Web SDK major this Core speaks, and the release of the component kit it ships.
+const WEB_SDK_MAJOR = 1;
+const WEB_KIT_RELEASE = version.split(".").slice(0, 2).join(".");
+export const reactTargets = (directory?: Directory) =>
+  directory?.targets?.filter(({ renderer }) => renderer === "web.react") ?? [];
+// A target runs here only when it was written for this SDK major. A kit from another
+// release is refused as a whole instead of rendering pages that may not fit.
+export const supportedTarget = (directory?: Directory) =>
+  reactTargets(directory).find(
+    ({ sdk, kit }) =>
+      sdk === WEB_SDK_MAJOR && (kit === undefined || kit === WEB_KIT_RELEASE),
+  );
+// Whether the page of a contribution is one the package binds: such a page carries its
+// own navigation, where a contribution without a binding gets the core's form.
+export const hasBinding = (directory: Directory | undefined, id?: string) =>
+  !!id &&
+  !!supportedTarget(directory)?.bindings.some(
+    ({ contribution }) => contribution === id,
+  );
+export async function rpc<T>(
+  method: string,
+  params: Data = {},
+  signal?: AbortSignal,
+): Promise<T> {
+  const response = await fetch("/rpc", {
+    method: "POST",
+    signal,
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      jsonrpc: "2.0",
+      id: crypto.randomUUID(),
+      method,
+      params,
+    }),
+  });
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  const body = await response.json();
+  if (body.error)
+    throw new RpcError(
+      body.error.data?.code ?? "",
+      body.error.message,
+      body.error.data,
+    );
+  return body.result as T;
+}
+
+// `view`, `project_id` and `domain` are the core's; every other query parameter is the domain's.
+const CORE_KEYS = new Set(["view", "project_id", "domain"]);
+export function domainParams(search = location.search) {
+  const params: Record<string, string> = {};
+  new URLSearchParams(search).forEach((value, key) => {
+    if (!CORE_KEYS.has(key)) params[key] = value;
+  });
+  return params;
+}
+export function mergedRoute(changes: Record<string, string | null>) {
+  const url = new URLSearchParams(location.search);
+  for (const [key, value] of Object.entries(changes)) {
+    if (CORE_KEYS.has(key)) continue;
+    if (value === null) url.delete(key);
+    else url.set(key, value);
+  }
+  return url;
+}
+
+export function message(error: unknown) {
+  return error instanceof Error ? error.message : String(error);
+}
+
+export function clearProjectRoute(url: URL, tab = url.searchParams.get("tab")) {
+  const next = new URLSearchParams();
+  const domain = url.searchParams.get("domain");
+  const view = url.searchParams.get("view");
+  if (domain) next.set("domain", domain);
+  if (view) next.set("view", view);
+  if (tab) next.set("tab", tab);
+  url.search = next.toString();
+  history.replaceState(null, "", url);
+  window.dispatchEvent(new PopStateEvent("popstate"));
+}
+
+export function workbenchEntry(directory?: Directory) {
+  return supportedTarget(directory)?.bindings.find(({ home }) => home)
+    ?.contribution;
+}
+
+export function enabledDomainsOf(directory?: Directory): DomainView[] {
+  if (!directory) return [];
+  if (directory.domains) return directory.domains;
+  if (!directory.active) return [];
+  return [
+    {
+      id: directory.active.id,
+      digest: directory.active.digest,
+      version: directory.active.version,
+      epoch: directory.epoch,
+      active: directory.active,
+      contributions: directory.contributions,
+      targets: directory.targets,
+      sources: directory.sources,
+      agent_workflows: directory.agent_workflows,
+      project_connection: directory.project_connection,
+      entity_types: directory.entity_types,
+    },
+  ];
+}
+
+export function resolveDomainView(
+  directory: Directory | undefined,
+  selectedDomain: string | null,
+  selectedView: string | null,
+): DomainView | undefined {
+  const domains = enabledDomainsOf(directory);
+  if (!domains.length) return undefined;
+  if (selectedDomain) {
+    const explicit = domains.find(({ id }) => id === selectedDomain);
+    if (explicit) return explicit;
+  }
+  if (selectedView) {
+    const byContribution = domains.find((domain) =>
+      domain.contributions?.some(({ id }) => id === selectedView),
+    );
+    if (byContribution) return byContribution;
+  }
+  if (directory?.active?.digest) {
+    const primary = domains.find(
+      ({ digest }) => digest === directory.active?.digest,
+    );
+    if (primary) return primary;
+  }
+  return domains[0];
+}
+
+export function asDirectory(
+  directory: Directory | undefined,
+  domain: DomainView | undefined,
+): Directory | undefined {
+  if (!directory) return undefined;
+  if (!domain) return directory;
+  return {
+    epoch: domain.epoch,
+    domains: directory.domains,
+    active: domain.active,
+    contributions: domain.contributions,
+    targets: domain.targets,
+    sources: domain.sources,
+    agent_workflows: domain.agent_workflows,
+    project_connection: domain.project_connection,
+    entity_types: domain.entity_types,
+  };
+}

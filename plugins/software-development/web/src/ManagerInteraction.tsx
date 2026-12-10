@@ -3,6 +3,7 @@ import { type Row, displayText, ActionButton } from "@devdesk/web-sdk";
 import { materialTitle } from "@devdesk/web-kit";
 import { useState } from "react";
 
+import { githubRevisionLinks } from "./github-revision-links";
 import { ManagerDisclosure } from "./ManagerDisclosure";
 import { MarkdownPreview } from "@devdesk/web-kit";
 import { ReadingLink, WorkflowMaterialLink } from "@devdesk/web-kit";
@@ -23,7 +24,7 @@ type Props = {
 };
 
 function ManagerMarkdown({ text }: { text: string }) {
-  return <MarkdownPreview text={text} linkGithubRevisions />;
+  return <MarkdownPreview text={text} remarkPlugins={[githubRevisionLinks]} />;
 }
 
 export function ManagerInteraction({

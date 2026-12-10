@@ -33,7 +33,7 @@ async function addDefaultResource(page: Page, label: string) {
 }
 
 kernelTest(
-  "多选领域 ZIP 可批量导入，坏包不会中断后续文件",
+  "批量审阅领域 ZIP 时坏包不影响其他文件，安装需要逐项确认",
   async ({ page }) => {
     await page.goto("/?view=packages");
     const picker = page.getByLabel("领域 ZIP");
@@ -54,24 +54,30 @@ kernelTest(
         buffer: readFileSync(softwarePackage),
       },
     ]);
-    await page.getByRole("button", { name: "导入", exact: true }).click();
-    await expect(page.getByRole("alert")).toContainText(
-      "已导入 2 / 3 个领域包",
-    );
+    await page.getByRole("button", { name: "审阅权限", exact: true }).click();
     await expect(
-      page.getByRole("list", { name: "导入失败的文件" }),
+      page.getByRole("alert", { name: "审阅失败的文件" }),
     ).toContainText("invalid.zip");
     const installed = page.getByRole("list", { name: "已安装的领域包" });
-    await expect(installed.getByRole("listitem")).toHaveCount(2);
+    await expect(installed.locator(".domain-package-row")).toHaveCount(0);
+    for (const id of ["ecommerce-outbound", "software-development"]) {
+      await page
+        .getByRole("article", { name: new RegExp(`^审阅 ${id} `) })
+        .getByRole("button", { name: "确认安装" })
+        .click();
+    }
+    await expect(installed.locator(".domain-package-row")).toHaveCount(2);
     await expect(installed).toContainText("ecommerce-outbound");
     await expect(installed).toContainText("software-development");
-    await expect(page.getByText("当前激活的领域：空领域")).toBeVisible();
+    await expect(page.locator(".domain-management-summary")).toContainText(
+      /已激活\s*0\s*个领域/,
+    );
     await page.reload();
-    await expect(installed.getByRole("listitem")).toHaveCount(2);
+    await expect(installed.locator(".domain-package-row")).toHaveCount(2);
   },
 );
 
-test("领域忙碌时显示项目名称，勾选强制后可切换、卸载和删除", async ({
+test("忙碌的领域仍可与其他领域共存，强制操作只针对该领域", async ({
   page,
   kernel,
 }) => {
@@ -122,12 +128,10 @@ test("领域忙碌时显示项目名称，勾选强制后可切换、卸载和�
     page.getByRole("button", { name: "领域管理", exact: true }).click();
   await openPackages();
   const list = page.getByRole("list", { name: "已安装的领域包" });
-  const commerce = list
-    .getByRole("listitem")
-    .filter({ hasText: "ecommerce-outbound" });
-  const software = list
-    .getByRole("listitem")
-    .filter({ hasText: "software-development" });
+  const commerce = list.getByRole("listitem", { name: /^ecommerce-outbound / });
+  const software = list.getByRole("listitem", {
+    name: /^software-development /,
+  });
   const forceCommerce = commerce.getByRole("checkbox", { name: "强制" });
   const forceSoftware = software.getByRole("checkbox", { name: "强制" });
   const activateSoftware = software.getByRole("button", { name: "激活" });
@@ -137,20 +141,17 @@ test("领域忙碌时显示项目名称，勾选强制后可切换、卸载和�
   await expect(forceCommerce).not.toBeChecked();
   await expect(deleteCommerce).toBeDisabled();
   await activateSoftware.click();
-  await expect(error).toHaveText(
-    `domain_busy · 请先结束项目「${title}」的在途领域工作流或核对仓库操作`,
-  );
-  await forceSoftware.check();
-  await expect(forceCommerce).not.toBeChecked();
-  await activateSoftware.click();
   await expect(page.getByRole("heading", { name: "工作总览" })).toBeVisible();
 
   await openPackages();
-  await expect(forceSoftware).not.toBeChecked();
-  await commerce.getByRole("button", { name: "激活" }).click();
+  await expect(page.locator(".domain-management-summary")).toContainText(
+    /已激活\s*2\s*个领域/,
+  );
+  await commerce.getByRole("button", { name: "打开" }).click();
   await expect(page.getByRole("heading", { name: "履约工作台" })).toBeVisible();
   const active = (await kernel.rpc("query.domain.active")).result!;
   const workflow = await kernel.rpc("query.domain.workflow", {
+    domain_id: "ecommerce-outbound",
     epoch: active.epoch,
     project_id: order.project_id,
     execution_id: started.result?.execution_id,
@@ -158,7 +159,7 @@ test("领域忙碌时显示项目名称，勾选强制后可切换、卸载和�
   expect(workflow.result?.runtime).toMatchObject({ status: "queued" });
   const stale = await kernel.rpc("domain.deactivate", {
     digest,
-    epoch: initial.epoch,
+    epoch: Number(initial.epoch) - 1,
     force: true,
   });
   expect(stale.error).toMatchObject({
@@ -175,8 +176,11 @@ test("领域忙碌时显示项目名称，勾选强制后可切换、卸载和�
   await unloadCommerce.click();
   await expect(error).toContainText(`domain_busy · 请先结束项目「${title}」`);
   await forceCommerce.check();
+  await expect(forceSoftware).not.toBeChecked();
   await unloadCommerce.click();
-  await expect(page.getByText("当前激活的领域：空领域")).toBeVisible();
+  await expect(page.locator(".domain-management-summary")).toContainText(
+    /已激活\s*1\s*个领域/,
+  );
   await expect(commerce).toBeVisible();
   await expect(forceCommerce).not.toBeChecked();
 
@@ -188,7 +192,9 @@ test("领域忙碌时显示项目名称，勾选强制后可切换、卸载和�
   page.once("dialog", (dialog) => dialog.accept());
   await deleteCommerce.click();
   await expect(commerce).toHaveCount(0);
-  await expect(page.getByText("当前激活的领域：空领域")).toBeVisible();
+  await expect(page.locator(".domain-management-summary")).toContainText(
+    /已激活\s*1\s*个领域/,
+  );
   const reinstalled = await kernel.rpc("domain.install", {
     archive: readFileSync(ecommercePackage).toString("base64"),
   });
@@ -200,6 +206,7 @@ test("领域忙碌时显示项目名称，勾选强制后可切换、卸载和�
   });
   expect(restored.error).toBeUndefined();
   const preserved = await kernel.rpc("query.domain.workflow", {
+    domain_id: "ecommerce-outbound",
     epoch: restored.result?.epoch,
     project_id: order.project_id,
     execution_id: started.result?.execution_id,
@@ -1700,16 +1707,21 @@ test("卸载保留领域包，确认删除才移除，重新导入可打开原�
   });
   expect(created.error).toBeUndefined();
   await page.goto("/?view=packages");
-  const item = page
-    .getByRole("listitem")
-    .filter({ hasText: "ecommerce-outbound" });
+  const item = page.getByRole("listitem", { name: /^ecommerce-outbound / });
   const activate = item.getByRole("button", { name: "激活", exact: true });
   const unload = item.getByRole("button", { name: "卸载", exact: true });
   const remove = item.getByRole("button", { name: "删除", exact: true });
-  await expect(item.getByRole("button")).toHaveText(["激活", "卸载", "删除"]);
+  await expect(item.getByRole("button")).toHaveText([
+    "打开",
+    "激活",
+    "卸载",
+    "删除",
+  ]);
   await expect(remove).toBeDisabled();
   await unload.click();
-  await expect(page.getByRole("status")).toContainText("空领域");
+  await expect(page.locator(".domain-management-summary")).toContainText(
+    /已激活\s*0\s*个领域/,
+  );
   await expect(activate).toBeEnabled();
   await page.reload();
   await expect(activate).toBeEnabled();
@@ -1727,7 +1739,11 @@ test("卸载保留领域包，确认删除才移除，重新导入可打开原�
   await remove.click();
   await expect(item).toHaveCount(0);
   await page.getByLabel("领域 ZIP").setInputFiles(ecommercePackage);
-  await page.getByRole("button", { name: "导入", exact: true }).click();
+  await page.getByRole("button", { name: "审阅权限", exact: true }).click();
+  await page
+    .getByRole("article", { name: /^审阅 ecommerce-outbound / })
+    .getByRole("button", { name: "确认安装" })
+    .click();
   await activate.click();
   const project = page.getByLabel("当前项目", { exact: true });
   await project.selectOption({ label: "保留的店铺项目" });
