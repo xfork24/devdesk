@@ -119,6 +119,9 @@ pub fn configuration_selection_record(r: &ConfigurationRecord) -> Value {
     if !data.is_empty() {
         row["data"] = json!(data);
     }
+    if r.r#type == "workflow_draft" && r.data["published_revision_id"].is_string() {
+        row["data"]["published_revision_id"] = r.data["published_revision_id"].clone();
+    }
     for (key, value) in &r.refs {
         row[key] = value.clone();
     }
@@ -192,6 +195,9 @@ pub fn configuration_records(
             )?;
             let mut row = json!(r);
             row["template_source"] = catalog.origin(id).cloned().unwrap_or(Value::Null);
+            if catalog.is_retired(r) {
+                row["retired"] = json!(true);
+            }
             Ok(row)
         })
         .collect::<Result<Vec<_>>>()?;

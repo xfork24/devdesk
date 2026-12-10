@@ -78,6 +78,7 @@ Web Core 将浏览器 URL 作为单一真实来源（Single Source of Truth）�
 
 - Core 持有 `view`、`project_id` 和 `domain`。领域页通过 `route.push()` 或 `route.replace()` 管理其余参数，传入 `null` 可删除对应值。
 - **跨贡献保留项目**：调用 `navigate({ view, project, params })` 时，若未显式指定 `project` 且源 `view` 与目标 `view` 均为当前领域的 Contribution，则自动延续当前 `project_id`；跳转至 Core 视图（如 `packages`、`core`、`history`、`settings`）时则丢弃 `project_id`。若刷新检查发现 URL 中的 `project_id` 已被删除（`query.project_directory` 返回 `not_found`），Core 自动清理失效项目参数。
+- **重新进入领域**：Core 在当前浏览器标签页的会话中按领域记住上次选择的项目。通过侧栏或领域管理重新进入时，Core 在 Host 确认项目可用后恢复 `project_id`。手动清空选择或确认项目已移除时，Core 清除该领域保存的选择。
 
 ### SDK / Kit 版本兼容门禁
 SDK 主版本和 Kit 版本由 `workbench-domain.ts` 声明。

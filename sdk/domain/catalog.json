@@ -401,6 +401,7 @@
     "workflow.decision.reconcile",
     "workflow.decision.request",
     "workflow.decision.resolve",
+    "workflow.delete",
     "workflow.delivery.republish",
     "workflow.draft.create",
     "workflow.draft.update",

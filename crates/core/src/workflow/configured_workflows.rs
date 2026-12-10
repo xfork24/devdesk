@@ -495,6 +495,9 @@ impl Engine {
                 self.check_configured_workflow_scope(&scope)?;
                 if let Some(source) = &selected {
                     require(source.scope.visible_from(&scope), "流程来源不可见")?;
+                    if method == "workflow.draft.create" {
+                        require(!crate::configuration::retired(state, source), "流程已删除")?;
+                    }
                 }
                 let doc = document
                     .cloned()
@@ -535,6 +538,7 @@ impl Engine {
                 self.check_configured_workflow_scope(&old.scope)?;
                 require(
                     old.r#type == "workflow_draft"
+                        && !old.is_deleted_workflow_draft()
                         && old.data["published_revision_id"].is_null()
                         && command.expected_revision == Some(old.revision),
                     "草稿修订冲突",
@@ -560,10 +564,21 @@ impl Engine {
                 self.check_configured_workflow_scope(&old.scope)?;
                 require(
                     old.r#type == "workflow_draft"
+                        && !old.is_deleted_workflow_draft()
                         && old.data["published_revision_id"].is_null()
                         && command.expected_revision == Some(old.revision),
                     "草稿修订冲突",
                 )?;
+                if let Some(base) = old.data["base_revision_id"]
+                    .as_str()
+                    .and_then(|id| state.configuration(id).ok())
+                    .filter(|base| base.definition_id == old.definition_id)
+                {
+                    require(
+                        !crate::configuration::retired(state, base),
+                        "原流程已删除，请复制为新流程后发布",
+                    )?;
+                }
                 let mut candidate = old.clone();
                 let typed: WorkflowDefinition =
                     serde_json::from_value(old.data["document"].clone())

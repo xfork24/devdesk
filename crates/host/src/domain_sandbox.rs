@@ -29,6 +29,23 @@ const DOMAIN_CALLS: &[&str] = &[
     "query.configuration_records",
     "role.revise",
 ];
+// Declared catalog reads also work before the user selects a project.
+const DOMAIN_CATALOG_READS: &[&str] = &[
+    "permission.binding.preflight",
+    "permission.profile.export",
+    "query.agent_revision",
+    "query.configuration_usage",
+    "query.integrations",
+    "query.model_providers",
+    "query.permission_resources",
+    "query.spec_lint",
+    "query.standard",
+    "query.standard_diff",
+    "query.standard_usage",
+    "query.workflow",
+    "query.workflow_requirements",
+    "query.workflow_task_preview",
+];
 const DISCUSSION_CALLS: &[&str] = &[
     "query.role_experience",
     "query.session",
@@ -39,6 +56,35 @@ const DISCUSSION_CALLS: &[&str] = &[
     "conversation.cancel",
     "conversation.delete_turn",
     "experience.delete",
+    "interaction.answer",
+];
+const PROJECT_COMMANDS: &[&str] = &[
+    "context.update",
+    "document.revise",
+    "integration.project.bind",
+    "manager.open",
+    "orchestration.input",
+    "orchestration.open",
+    "orchestration.resume",
+    "orchestration.takeover",
+    "proposal.adopt",
+    "proposal.create",
+    "proposal.extract",
+    "proposal.reject",
+    "proposal.revise",
+    "repository.reconcile",
+    "repository.refresh",
+    "tool.call.approve",
+    "tool.call.cancel",
+    "tool.call.reconcile",
+    "work.configuration.update",
+];
+const PROJECT_WORKFLOW_AUTHORING: &[&str] = &[
+    "workflow.create",
+    "workflow.delete",
+    "workflow.draft.create",
+    "workflow.draft.update",
+    "workflow.publish",
 ];
 
 fn blocked_method(method: &str) -> bool {
@@ -69,11 +115,16 @@ fn method_allowed(method: &str, requested: &[String]) -> bool {
         return false;
     }
     contract(method).is_some_and(|contract| match contract.access {
-        Access::Read => contract.scope == "explicit" || DOMAIN_CALLS.contains(&method),
+        Access::Read => {
+            contract.scope == "explicit"
+                || DOMAIN_CALLS.contains(&method)
+                || DOMAIN_CATALOG_READS.contains(&method)
+        }
         Access::Mutation => {
             contract.scope == "explicit"
                 && (DISCUSSION_CALLS.contains(&method)
                     || DOMAIN_CALLS.contains(&method)
+                    || PROJECT_COMMANDS.contains(&method)
                     || method.starts_with("domain.entity.")
                     || method.starts_with("domain.workflow.")
                     || method.starts_with("workflow.")
@@ -270,8 +321,18 @@ pub(super) fn authorize_rpc(
         .map(str::to_owned);
     let global_discussion =
         project.is_none() && params["scope"] == "global" && DISCUSSION_CALLS.contains(&method);
+    if params["scope"] == "global"
+        && (method == "query.history"
+            || (DISCUSSION_CALLS.contains(&method) && !global_discussion)
+            || PROJECT_COMMANDS.contains(&method))
+    {
+        return Err(permission());
+    }
     if project.as_deref().is_none_or(str::is_empty)
-        && !(global_discussion || SAFE_READS.contains(&method) || DOMAIN_CALLS.contains(&method))
+        && !(global_discussion
+            || SAFE_READS.contains(&method)
+            || DOMAIN_CALLS.contains(&method)
+            || DOMAIN_CATALOG_READS.contains(&method))
     {
         return Err(permission());
     }
@@ -300,6 +361,10 @@ pub(super) fn authorize_rpc(
     let fields = params.as_object_mut().ok_or_else(permission)?;
     if let Some(project) = project {
         fields.insert("project_id".into(), json!(project));
+    }
+    if PROJECT_WORKFLOW_AUTHORING.contains(&method) || method == "work.configuration.update" {
+        // The project engine checks the target and destination scopes again.
+        fields.insert("local".into(), json!(true));
     }
     fields.insert("domain_id".into(), json!(&claims.domain));
     fields.insert("domain_epoch".into(), json!(claims.epoch));
@@ -569,6 +634,21 @@ mod tests {
         let declared = administration.map(str::to_owned);
         for method in administration {
             assert!(!method_allowed(method, &declared));
+        }
+    }
+
+    #[test]
+    fn sandbox_catalog_reads_require_a_declared_read_contract() {
+        let catalog = DOMAIN_CATALOG_READS
+            .iter()
+            .map(|method| (*method).to_owned())
+            .collect::<Vec<_>>();
+        for method in DOMAIN_CATALOG_READS {
+            assert!(method_allowed(method, &catalog), "{method}");
+            assert!(!method_allowed(method, &[]), "{method}");
+        }
+        for method in ["settings.update", "runtime.preparation_status"] {
+            assert!(!method_allowed(method, &[method.to_owned()]), "{method}");
         }
     }
 

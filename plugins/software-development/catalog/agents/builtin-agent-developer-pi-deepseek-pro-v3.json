@@ -1,0 +1,10 @@
+{
+  "type": "agent",
+  "identity": "software-development.agent-developer-pi-deepseek-pro",
+  "revision": 3,
+  "name": "Software Developer · Pi · DeepSeek Pro",
+  "scope": "global",
+  "capability_ref": "software-development.capability-developer-pi-deepseek-pro:3",
+  "role_ref": "software-development.role-developer:2",
+  "data": {}
+}

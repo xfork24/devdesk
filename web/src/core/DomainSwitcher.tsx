@@ -1,5 +1,11 @@
-import { useId, useLayoutEffect, useRef, useState } from "react";
-import { LayoutDashboard, PackageOpen } from "lucide-react";
+import {
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
+import { ChevronDown, LayoutDashboard, PackageOpen } from "lucide-react";
 import { ActionButton } from "../sdk/ActionFeedback";
 import type { DomainView } from "./workbench-domain";
 
@@ -9,16 +15,20 @@ export function DomainSwitcher({
   management,
   onManagement,
   onSelect,
+  domainNavigation,
 }: {
   domains: DomainView[];
   activeId?: string;
   management: boolean;
   onManagement: () => void;
   onSelect: (domain: DomainView) => void;
+  domainNavigation: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
+  const [collapsedId, setCollapsedId] = useState<string>();
   const optionsId = useId();
+  const navigationId = useId();
   const trigger = useRef<HTMLButtonElement>(null);
   const search = useRef<HTMLInputElement>(null);
   useLayoutEffect(() => {
@@ -33,22 +43,47 @@ export function DomainSwitcher({
   const matching = domains.filter(({ id }) =>
     id.toLowerCase().includes(needle),
   );
+  const activate = (domain: DomainView) => {
+    setCollapsedId(undefined);
+    onSelect(domain);
+  };
   const choices = (entries: DomainView[]) =>
-    entries.map((domain) => (
-      <ActionButton
-        key={domain.id}
-        className={activeId === domain.id ? "nav active" : "nav"}
-        aria-current={activeId === domain.id ? "page" : undefined}
-        onClick={() => {
-          close();
-          onSelect(domain);
-        }}
-      >
-        <LayoutDashboard size={18} aria-hidden="true" /> {domain.id}
-      </ActionButton>
-    ));
+    entries.map((domain) => {
+      const active = activeId === domain.id;
+      const expanded = active && collapsedId !== domain.id;
+      return (
+        <div className="domain-sidebar-group" key={domain.id}>
+          <ActionButton
+            className={active ? "nav active" : "nav"}
+            aria-expanded={expanded}
+            aria-controls={active ? navigationId : undefined}
+            onClick={() => {
+              if (active) setCollapsedId(expanded ? domain.id : undefined);
+              else activate(domain);
+            }}
+          >
+            <LayoutDashboard size={18} aria-hidden="true" />
+            <span>{domain.id}</span>
+            <ChevronDown
+              className="domain-sidebar-chevron"
+              size={16}
+              aria-hidden="true"
+            />
+          </ActionButton>
+          {active && (
+            <div
+              id={navigationId}
+              className="domain-sidebar-children"
+              hidden={!expanded}
+            >
+              {domainNavigation}
+            </div>
+          )}
+        </div>
+      );
+    });
   return (
-    <nav aria-label="工作台管理">
+    <nav className="domain-sidebar" aria-label="工作台管理">
       <ActionButton
         className={management ? "nav active" : "nav"}
         aria-current={management ? "page" : undefined}
@@ -56,7 +91,7 @@ export function DomainSwitcher({
       >
         <PackageOpen size={18} aria-hidden="true" /> 领域管理
       </ActionButton>
-      {domains.length > 4 ? (
+      {domains.length > 4 && (
         <div
           className="domain-switcher"
           onKeyDown={(event) => {
@@ -95,7 +130,18 @@ export function DomainSwitcher({
                 </label>
                 {matching.length ? (
                   <div className="domain-switcher-list">
-                    {choices(matching)}
+                    {matching.map((domain) => (
+                      <ActionButton
+                        className="nav"
+                        key={domain.id}
+                        onClick={() => {
+                          close();
+                          activate(domain);
+                        }}
+                      >
+                        {domain.id}
+                      </ActionButton>
+                    ))}
                   </div>
                 ) : (
                   <p role="status">没有匹配的领域。</p>
@@ -104,9 +150,12 @@ export function DomainSwitcher({
             )}
           </div>
         </div>
-      ) : domains.length > 1 ? (
-        choices(domains)
-      ) : null}
+      )}
+      {choices(
+        domains.length > 4
+          ? domains.filter(({ id }) => id === activeId)
+          : domains,
+      )}
     </nav>
   );
 }

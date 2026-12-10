@@ -1,3 +1,5 @@
+import { DomainProvider } from "../sdk/context";
+import { useContext } from "react";
 import { displayText } from "../sdk/display-text";
 import {
   useReadRequest,
@@ -65,6 +67,17 @@ const splitPaths = (value: string) =>
     .split(/[\n,，]/)
     .map((value) => value.trim())
     .filter(Boolean);
+const emptyDraft = () => ({
+  selected: "",
+  revision: 1,
+  name: "",
+  scope: "global",
+  editing: true,
+  node: "workflow",
+  document: emptyDocument() as Row,
+  expandedStages: [] as string[],
+});
+
 function clearWorkflowLocation() {
   const params = new URLSearchParams(location.search);
   for (const name of ["workflow_id", "workflow_node", "workflow_port"])
@@ -118,16 +131,6 @@ export function WorkflowManager({
   const [authoring, setAuthoring] = useState<Row>();
   const [importText, setImportText] = useState("");
   const [showEditor, setShowEditor] = useState(false);
-  const emptyDraft = () => ({
-    selected: "",
-    revision: 1,
-    name: "",
-    scope: "global",
-    editing: true,
-    node: "workflow",
-    document: emptyDocument() as Row,
-    expandedStages: [] as string[],
-  });
   const [draft, setDraft] = useDraft(
     `devdesk:v6:workflow:${project?.id || "global"}`,
     emptyDraft,
@@ -179,6 +182,13 @@ export function WorkflowManager({
           !["workflow", "workflow_draft"].includes(row.type)
         )
           return;
+        if (row.type === "workflow_draft" && row.data.deleted === true) {
+          clearWorkflowLocation();
+          setDraft(emptyDraft());
+          setShowEditor(false);
+          setMessage("流程草稿已删除。");
+          return;
+        }
         epoch.current++;
         setRows((rows) => mergeConfigurationRecords(rows, [row]));
         const document =
@@ -201,7 +211,8 @@ export function WorkflowManager({
           revision: row.revision,
           name: row.name,
           scope: row.scope === "global" ? "global" : "project",
-          editing: row.type === "workflow_draft",
+          editing:
+            row.type === "workflow_draft" && !row.data.published_revision_id,
           node,
           document: structuredClone(document),
           expandedStages: requestedStep
@@ -222,7 +233,7 @@ export function WorkflowManager({
         if (!controller.signal.aborted) setError(String(error));
       }
     },
-    [setDraft, request, project?.id, setError],
+    [setDraft, request, project?.id, setError, setMessage],
   );
   useEffect(() => {
     if (!records.length || routeSelected.current) return;
@@ -233,7 +244,11 @@ export function WorkflowManager({
       (selected ? { id: selected, _index: true } : undefined);
     const node = new URLSearchParams(location.search).get("workflow_node");
     if (!row) return;
-    if (draft.selected === row.id && (!node || draft.node === node)) {
+    if (
+      draft.selected === row.id &&
+      rows.some((item) => item.id === row.id) &&
+      (!node || draft.node === node)
+    ) {
       setShowEditor(true);
     } else {
       void choose(row);
@@ -310,7 +325,28 @@ export function WorkflowManager({
           : current.expandedStages,
     }));
   }
-  const workflows = rows.filter((row) => row.type === "workflow");
+  const workflows = rows.filter(
+    (row) => row.type === "workflow" && !row.retired,
+  );
+  const selected = rows.find((row) => row.id === draft.selected);
+  const domain = useContext(DomainProvider);
+  const sandboxed = domain?.isolated === true;
+  const canAuthor =
+    !sandboxed ||
+    (!!project?.id &&
+      [
+        "workflow.create",
+        "workflow.draft.create",
+        "workflow.draft.update",
+        "workflow.publish",
+      ].every((method) => domain.canRequest?.(method)));
+  const canDelete = (row: Row) =>
+    !row.retired &&
+    !row.data?.published_revision_id &&
+    (!sandboxed ||
+      (!!project?.id &&
+        domain.canRequest?.("workflow.delete") &&
+        row.scope === `project:${project.id}`));
   const update = (patch: Row) => {
     setValidation(undefined);
     setDraft((current) => ({
@@ -371,7 +407,9 @@ export function WorkflowManager({
       : await mutate("workflow.create", undefined, {
           name: draft.name,
           scope:
-            draft.scope === "project" ? `project:${project!.id}` : "global",
+            sandboxed || draft.scope === "project"
+              ? `project:${project!.id}`
+              : "global",
           document,
         });
     setDraft((current) => ({
@@ -386,6 +424,46 @@ export function WorkflowManager({
     await load().catch(ignoreCancelledRefresh);
     setMessage("流程草稿已保存。");
     return saved;
+  }
+  function deleteWorkflow(row?: Row) {
+    const isDraft = !row || row.type === "workflow_draft";
+    const name = (row?.name ?? draft.name) || "未命名流程";
+    if (
+      busy ||
+      !window.confirm(
+        isDraft
+          ? `删除草稿「${name}」？`
+          : `删除流程「${name}」？已发布版本和执行记录仍可查阅。`,
+      )
+    )
+      return;
+    void run(async () => {
+      if (row) {
+        await mutate(
+          "workflow.delete",
+          row.id,
+          { reason: "用户删除流程" },
+          row.revision,
+        );
+        invalidate();
+        const keep = (item: Row) =>
+          isDraft
+            ? item.id !== row.id
+            : item.type !== "workflow" ||
+              item.definition_id !== row.definition_id;
+        setRows((current) => current.filter(keep));
+        setRecords((current) => current.filter(keep));
+      }
+      if (!row || draft.selected === row.id) {
+        choice.current?.abort();
+        clearWorkflowLocation();
+        setDraft(emptyDraft());
+        setShowEditor(false);
+        setValidation(undefined);
+      }
+      releaseFeedback();
+      setMessage(isDraft ? "流程草稿已删除。" : "流程已删除。");
+    });
   }
   function addStep(type = "agent") {
     const key = `step_${crypto.randomUUID().slice(0, 8)}`;
@@ -485,7 +563,7 @@ export function WorkflowManager({
           <h2>工作流程</h2>
           <p>通过步骤任务、技能、材料与完成要求定义工作。</p>
         </div>
-        {showEditor && (
+        {showEditor && canAuthor && (
           <ActionButton type="button" onClick={createWorkflow}>
             新建流程
           </ActionButton>
@@ -493,27 +571,51 @@ export function WorkflowManager({
       </div>
       {!showEditor ? (
         <ConfigurationList
-          records={latest(rows)}
+          records={[
+            ...latest(workflows),
+            ...rows.filter(
+              (row) =>
+                row.type === "workflow_draft" &&
+                !row.data?.published_revision_id,
+            ),
+          ]}
           selectedId={draft.selected}
           ready={records.length > 0}
           autoSelectFirst={false}
-          newAction={{
-            label: "新建流程",
-            onClick: createWorkflow,
-            selected: false,
-          }}
+          newAction={
+            canAuthor
+              ? {
+                  label: "新建流程",
+                  onClick: createWorkflow,
+                  selected: false,
+                }
+              : undefined
+          }
           onSelect={(row) => {
             capture();
             routeSelected.current = true;
             return choose(row);
           }}
-          emptyMessage="暂无流程，可创建新的工作流程。"
+          rowActions={(row) =>
+            canDelete(row) ? (
+              <ActionButton
+                type="button"
+                className="workflow-delete-action"
+                aria-label={`${row.type === "workflow_draft" ? "删除草稿" : "删除流程"}：${row.name}`}
+                disabled={busy}
+                onClick={() => deleteWorkflow(row)}
+              >
+                删除
+              </ActionButton>
+            ) : null
+          }
+          emptyMessage="暂无流程。"
         />
       ) : (
         <>
           <div className="actions">
             <ActionButton
-              disabled={busy}
+              disabled={busy || !canAuthor}
               onClick={() => {
                 clearWorkflowLocation();
                 setDraft((current) => ({
@@ -545,55 +647,57 @@ export function WorkflowManager({
             >
               导出流程
             </ActionButton>
-            <details>
-              <summary>导入流程</summary>
-              <label>
-                Workflow JSON
-                <textarea
-                  value={importText}
-                  onChange={(event) => setImportText(event.target.value)}
-                />
-              </label>
-              <ActionButton
-                disabled={busy}
-                onClick={() => {
-                  try {
-                    const value = JSON.parse(importText);
-                    const imported = value.document || value;
-                    if (
-                      !Array.isArray(imported.steps) ||
-                      !Array.isArray(imported.stages)
-                    )
-                      throw new Error(
-                        "请选择完整流程定义（需要 stages 与 steps）。",
-                      );
-                    run(async () => {
-                      // Structural validation stays backend-side; the frontend only parses JSON.
-                      await request("query.workflow_requirements", {
-                        document: imported,
-                        project_id: project?.id,
+            {canAuthor && (
+              <details>
+                <summary>导入流程</summary>
+                <label>
+                  Workflow JSON
+                  <textarea
+                    value={importText}
+                    onChange={(event) => setImportText(event.target.value)}
+                  />
+                </label>
+                <ActionButton
+                  disabled={busy}
+                  onClick={() => {
+                    try {
+                      const value = JSON.parse(importText);
+                      const imported = value.document || value;
+                      if (
+                        !Array.isArray(imported.steps) ||
+                        !Array.isArray(imported.stages)
+                      )
+                        throw new Error(
+                          "请选择完整流程定义（需要 stages 与 steps）。",
+                        );
+                      run(async () => {
+                        // Structural validation stays backend-side; the frontend only parses JSON.
+                        await request("query.workflow_requirements", {
+                          document: imported,
+                          project_id: project?.id,
+                        });
+                        clearWorkflowLocation();
+                        setDraft((current) => ({
+                          ...current,
+                          selected: "",
+                          revision: 1,
+                          name: value.name || "导入流程",
+                          editing: true,
+                          node: "workflow",
+                          document: imported,
+                          expandedStages: [],
+                        }));
+                        setImportText("");
                       });
-                      clearWorkflowLocation();
-                      setDraft((current) => ({
-                        ...current,
-                        selected: "",
-                        revision: 1,
-                        name: value.name || "导入流程",
-                        editing: true,
-                        node: "workflow",
-                        document: imported,
-                        expandedStages: [],
-                      }));
-                      setImportText("");
-                    });
-                  } catch (error) {
-                    setError(String(error));
-                  }
-                }}
-              >
-                载入为新草稿
-              </ActionButton>
-            </details>
+                    } catch (error) {
+                      setError(String(error));
+                    }
+                  }}
+                >
+                  载入为新草稿
+                </ActionButton>
+              </details>
+            )}
 
             <ActionButton
               type="button"
@@ -606,7 +710,10 @@ export function WorkflowManager({
             >
               返回流程列表
             </ActionButton>
-            {!draft.editing && draft.selected ? (
+            {canAuthor &&
+            !draft.editing &&
+            selected?.type === "workflow" &&
+            !selected.retired ? (
               <ActionButton
                 disabled={busy}
                 onClick={() =>
@@ -624,7 +731,18 @@ export function WorkflowManager({
                 编辑流程
               </ActionButton>
             ) : null}
-            {draft.editing ? (
+            {(selected && canDelete(selected)) ||
+            (draft.editing && !draft.selected) ? (
+              <ActionButton
+                type="button"
+                className="workflow-delete-action"
+                disabled={busy}
+                onClick={() => deleteWorkflow(selected)}
+              >
+                {draft.editing ? "删除草稿" : "删除流程"}
+              </ActionButton>
+            ) : null}
+            {canAuthor && draft.editing ? (
               <>
                 <ActionButton
                   disabled={busy || !draft.name.trim()}
@@ -842,7 +960,7 @@ export function WorkflowManager({
                         }
                       />
                     </label>
-                    {!draft.selected ? (
+                    {!draft.selected && !sandboxed ? (
                       <label>
                         定义范围
                         <ActionSelect

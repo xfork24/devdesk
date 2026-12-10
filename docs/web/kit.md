@@ -36,7 +36,7 @@
 
 | 模块 | 主要导出与职责 |
 | --- | --- |
-| `WorkflowManager.tsx` | 声明式 Workflow 编辑、草稿保存/升级、依赖图校验与发布 |
+| `WorkflowManager.tsx` | 声明式 Workflow 编辑、草稿保存/升级/删除、依赖图校验、发布与停用 |
 | `WorkflowInstanceView.tsx` | 工作流实例完整运行视图：阶段进度、步骤列表、执行回执、人工确认/拒绝、人工补充输入、异常核对与返工操作 |
 | `WorkflowStageProgress.tsx` | 按 `stages` 聚合展示工作流阶段进度条与当前阻塞点 |
 | `WorkflowDeliveries.tsx` | 展示步骤产出物清单并与 `DeliveryContent` 联动预览 |

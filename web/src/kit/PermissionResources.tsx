@@ -1,8 +1,9 @@
+import { DomainProvider } from "../sdk/context";
 import { displayText } from "../sdk/display-text";
 import { useReadRequest } from "../sdk/use-read-request";
 import { ActionButton, ActionInput } from "../sdk/ActionFeedback";
 import { useActionFeedback } from "../sdk/action-feedback";
-import { useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 import { type Request } from "../sdk/rpc-types";
 import { PermissionProfileHistory } from "./PermissionProfileHistory";
 import { compareConfigurationRecords } from "./configuration-state";
@@ -32,6 +33,7 @@ export function PermissionResources({
   projectId,
 }: Props) {
   const request = useReadRequest(parentRequest);
+  const isolated = useContext(DomainProvider)?.isolated;
   const {
     message,
     setMessage,
@@ -218,11 +220,15 @@ export function PermissionResources({
                     const match = catalog.profiles.find((p) => p.id === row.id);
                     if (match) edit(match);
                   }}
-                  newAction={{
-                    label: `新建 ${label} 权限`,
-                    selected: !selected && !!draft && kind === group,
-                    onClick: () => fresh(group),
-                  }}
+                  newAction={
+                    isolated
+                      ? undefined
+                      : {
+                          label: `新建 ${label} 权限`,
+                          selected: !selected && !!draft && kind === group,
+                          onClick: () => fresh(group),
+                        }
+                  }
                 />
               </div>
             </details>
@@ -253,6 +259,7 @@ export function PermissionResources({
                 aria-label="统一权限 JSON"
                 rows={14}
                 value={draft}
+                readOnly={isolated}
                 onChange={(e) => {
                   captureFeedback();
                   return setDraft(e.target.value);
@@ -262,7 +269,7 @@ export function PermissionResources({
             <div className="actions">
               <ActionButton
                 type="button"
-                disabled={!draft}
+                disabled={isolated || !draft}
                 onClick={() => {
                   captureFeedback();
                   return action(async () => {
@@ -283,7 +290,7 @@ export function PermissionResources({
               </ActionButton>
               <ActionButton
                 type="button"
-                disabled={!profile}
+                disabled={isolated || !profile}
                 onClick={() => {
                   captureFeedback();
                   return action(async () => {
@@ -334,31 +341,33 @@ export function PermissionResources({
                 导出权限
               </ActionButton>
             </div>
-            <label>
-              导入权限文件
-              <ActionInput
-                aria-label="导入权限文件"
-                type="file"
-                accept="application/json,.json"
-                onChange={(e) => {
-                  captureFeedback();
+            {!isolated && (
+              <label>
+                导入权限文件
+                <ActionInput
+                  aria-label="导入权限文件"
+                  type="file"
+                  accept="application/json,.json"
+                  onChange={(e) => {
+                    captureFeedback();
 
-                  const file = e.target.files?.[0];
-                  if (!file) return;
-                  e.target.value = "";
-                  void action(async () => {
-                    if (file.size > 4 * 1024 * 1024)
-                      throw new Error("导入文件超过 4MiB");
-                    const value = JSON.parse(await file.text());
-                    await command("permission.profile.import", {
-                      profiles: value.profiles || [value],
+                    const file = e.target.files?.[0];
+                    if (!file) return;
+                    e.target.value = "";
+                    void action(async () => {
+                      if (file.size > 4 * 1024 * 1024)
+                        throw new Error("导入文件超过 4MiB");
+                      const value = JSON.parse(await file.text());
+                      await command("permission.profile.import", {
+                        profiles: value.profiles || [value],
+                      });
+                      await reload();
+                      setMessage("权限已导入，尚未改变活动绑定。");
                     });
-                    await reload();
-                    setMessage("权限已导入，尚未改变活动绑定。");
-                  });
-                }}
-              />
-            </label>
+                  }}
+                />
+              </label>
+            )}
           </fieldset>
           <PermissionProfileHistory catalog={catalog} profileId={selected} />
           <details>

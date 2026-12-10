@@ -917,18 +917,20 @@ fn factory_matrix_binds_every_worker_and_root_manager_to_the_exact_model() {
         "deepseek-pro",
         "deepseek-flash",
     ];
-    // Phase 5: catalog holds only 7 canonical agents (1 per role); every (driver, model)
-    // binds dynamically via `role_runtime_bindings` without Cartesian-product static JSONs.
-    let agent_count = state
+    let catalog_agents = state
         .governance
         .iter()
         .filter(|r| r.r#type == "agent" && r.definition_id.starts_with("software-development."))
-        .count();
-    assert_eq!(
-        agent_count, 7,
-        "software-development must keep only 7 canonical agents"
-    );
+        .map(|r| state.resolve_agent(&r.id).unwrap())
+        .collect::<Vec<_>>();
+    let bindings = defaults["role_agent_bindings"].as_object().unwrap();
+    assert_eq!(catalog_agents.len(), 23 * bindings.len());
     for (driver, harness_ref, models) in [
+        (
+            "codex",
+            "builtin-harness-codex-managed:2",
+            ["gpt-6-2-sol-high"].as_slice(),
+        ),
         ("zcode", "builtin-harness-zcode-managed:3", glm.as_slice()),
         (
             "mcode",
@@ -944,55 +946,43 @@ fn factory_matrix_binds_every_worker_and_root_manager_to_the_exact_model() {
         (
             "dsh",
             "builtin-harness-dsh-multi-provider:2",
-            [
-                "glm-5-3-flash",
-                "minimax-m3",
-                "deepseek-pro",
-                "deepseek-flash",
-            ]
-            .as_slice(),
+            six.as_slice(),
         ),
     ] {
         assert!(driver_supports(driver, "orchestration"));
         for model in models {
             let model_ref = format!("builtin-model-{model}:1");
-            let bindings = defaults["role_agent_bindings"].clone();
             let mut runtime_bindings = serde_json::Map::new();
-            let project_manager = "software-development.role-product-project-manager:1";
-            let product_agent = &defaults["role_agent_bindings"][project_manager];
-            let product = state
-                .resolve_agent(product_agent.as_str().unwrap())
-                .unwrap();
-            assert_eq!(product.harness_ref, "builtin-harness-pi-managed:2");
-            assert_eq!(product.model_ref, "builtin-model-glm-5-3-flash:1");
-            for role_slug in [
-                "analyst",
-                "architect",
-                "developer",
-                "team-manager",
-                "reviewer",
-                "tester",
-            ] {
-                let role = format!("software-development.role-{role_slug}:2");
-                let agent_id = bindings[&role].as_str().unwrap();
+            let native_tool = format!("builtin-tool-{driver}-native:2");
+            for (role, default_agent) in bindings {
+                let matching = catalog_agents
+                    .iter()
+                    .filter(|agent| {
+                        agent.role_ref.as_deref() == Some(role)
+                            && agent.harness_ref == harness_ref
+                            && agent.model_ref == model_ref
+                    })
+                    .collect::<Vec<_>>();
+                assert_eq!(matching.len(), 1, "{role}/{driver}/{model}");
+                assert!(matching[0].tools.contains(&native_tool));
+
                 let override_binding = AgentRuntimeBinding {
                     harness_ref: Some(harness_ref.into()),
                     model_ref: Some(model_ref.clone()),
                 };
                 let composition = state
-                    .resolve_agent_with_runtime(agent_id, Some(&override_binding))
+                    .resolve_agent_with_runtime(
+                        default_agent.as_str().unwrap(),
+                        Some(&override_binding),
+                    )
                     .unwrap();
                 assert_eq!(composition.model_ref, model_ref);
                 assert_eq!(
                     state.configuration(&composition.harness_ref).unwrap().data["provider"],
                     driver
                 );
-                assert!(
-                    composition
-                        .tools
-                        .contains(&format!("builtin-tool-{driver}-native:2"))
-                );
-                runtime_bindings.insert(role, json!(override_binding));
+                assert!(composition.tools.contains(&native_tool));
+                runtime_bindings.insert(role.clone(), json!(override_binding));
             }
             let selected = command(
                 &engine,
@@ -1008,7 +998,7 @@ fn factory_matrix_binds_every_worker_and_root_manager_to_the_exact_model() {
                 }),
             )
             .unwrap_or_else(|error| panic!("{driver}/{model}: {error}"));
-            assert_eq!(selected["data"]["role_agent_bindings"], bindings);
+            assert_eq!(selected["data"]["role_agent_bindings"], json!(bindings));
             assert_eq!(
                 selected["data"]["role_runtime_bindings"],
                 json!(runtime_bindings)

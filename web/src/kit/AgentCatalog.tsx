@@ -1,3 +1,4 @@
+import { DomainProvider } from "../sdk/context";
 import { displayText } from "../sdk/display-text";
 import {
   useReadRequest,
@@ -8,6 +9,7 @@ import { useActionFeedback } from "../sdk/action-feedback";
 import { ModelFields, type ModelProvider } from "./DshProviderSettings";
 import {
   useCallback,
+  useContext,
   useEffect,
   useRef,
   useState,
@@ -168,6 +170,7 @@ export function AgentCatalog({
         ? ["model", "harness"]
         : ["spec", "standard"];
   const [kind, setKind] = useGroupTab(group, kinds);
+  const domain = useContext(DomainProvider);
   const [revision, setRevision] = useState(0);
   return (
     <>
@@ -183,6 +186,18 @@ export function AgentCatalog({
             )}
           </h2>
         </div>
+        {domain?.isolated && (
+          <ActionButton
+            onClick={() =>
+              domain.navigate({
+                view: "core",
+                params: { tab: "actors", config_tab: kind },
+              })
+            }
+          >
+            管理全局配置
+          </ActionButton>
+        )}
         <div
           className="configuration-tabs"
           role="tablist"
@@ -256,6 +271,7 @@ export function ResourceEditor({
   detailFooter?: (record: Row | undefined) => ReactNode;
 }) {
   const request = useReadRequest(parentRequest);
+  const isolated = useContext(DomainProvider)?.isolated;
   const [showAdditionalEditor, setShowAdditionalEditor] = useState(false);
   const {
     error,
@@ -721,27 +737,32 @@ export function ResourceEditor({
             routeConsumed.current = true;
             return choose(row);
           }}
-          newAction={{
-            label: `新建 ${labels[kind]}`,
-            selected: !draft.selected && !showAdditionalEditor,
-            onClick: () => {
-              captureFeedback();
+          newAction={
+            isolated
+              ? undefined
+              : {
+                  label: `新建 ${labels[kind]}`,
+                  selected: !draft.selected && !showAdditionalEditor,
+                  onClick: () => {
+                    captureFeedback();
 
-              setShowAdditionalEditor(false);
-              routeConsumed.current = true;
-              choice.current?.abort();
-              const params = new URLSearchParams(location.search);
-              params.delete("config_object");
-              history.replaceState(null, "", `?${params}`);
-              setDraft({
-                selected: "",
-                name: "",
-                scope: "global",
-                data: initial(kind),
-              });
-            },
-          }}
+                    setShowAdditionalEditor(false);
+                    routeConsumed.current = true;
+                    choice.current?.abort();
+                    const params = new URLSearchParams(location.search);
+                    params.delete("config_object");
+                    history.replaceState(null, "", `?${params}`);
+                    setDraft({
+                      selected: "",
+                      name: "",
+                      scope: "global",
+                      data: initial(kind),
+                    });
+                  },
+                }
+          }
           actions={
+            !isolated &&
             additionalEditor && (
               <ActionButton
                 className={showAdditionalEditor ? "selected" : ""}
@@ -774,7 +795,7 @@ export function ResourceEditor({
             captureFeedback();
 
             e.preventDefault();
-            void save();
+            if (!isolated) void save();
           }}
         >
           <div className="form-grid">
@@ -1156,7 +1177,7 @@ export function ResourceEditor({
                       {displayText(r.key.arch)}
                     </p>
                   ))}
-                  {old && (
+                  {!isolated && old && (
                     <ActionButton
                       type="button"
                       disabled={busy}
@@ -1406,71 +1427,73 @@ export function ResourceEditor({
               />
             )}
           </div>
-          <div className="actions">
-            <ActionButton
-              className="primary"
-              disabled={
-                busy ||
-                !draft.name.trim() ||
-                (["skill", "spec"].includes(kind) && !data.body?.trim()) ||
-                (kind === "delivery_type" && !data.spec_refs?.length)
-              }
-            >
-              {displayText(
-                old ? `保存 ${labels[kind]} 新版本` : `创建 ${labels[kind]}`,
-              )}
-            </ActionButton>
-            <>
+          {!isolated && (
+            <div className="actions">
               <ActionButton
-                type="button"
-                disabled={busy || !old}
-                onClick={() => {
-                  captureFeedback();
-                  return void save(true);
-                }}
+                className="primary"
+                disabled={
+                  busy ||
+                  !draft.name.trim() ||
+                  (["skill", "spec"].includes(kind) && !data.body?.trim()) ||
+                  (kind === "delivery_type" && !data.spec_refs?.length)
+                }
               >
-                删除 {displayText(labels[kind])}
+                {displayText(
+                  old ? `保存 ${labels[kind]} 新版本` : `创建 ${labels[kind]}`,
+                )}
               </ActionButton>
-              {kind === "skill" && old && (
+              <>
                 <ActionButton
                   type="button"
-                  disabled={busy}
-                  onClick={async () => {
+                  disabled={busy || !old}
+                  onClick={() => {
                     captureFeedback();
-
-                    beginFeedback();
-                    setBusy(true);
-                    setError("");
-                    try {
-                      const pkg = await request("skill.export", {
-                        id: old.id,
-                        project_id: project?.id,
-                      });
-                      const row = await request("skill.import", {
-                        project_id: project?.id,
-                        command_id: crypto.randomUUID(),
-                        payload: {
-                          name: `${old.name} · 副本`,
-                          scope: old.scope,
-                          package: pkg,
-                        },
-                      });
-                      await load().catch(ignoreCancelledRefresh);
-                      choose(row);
-                      setMessage("Skill 已复制，材料和工具依赖保留。");
-                    } catch (e) {
-                      setError(String(e));
-                    } finally {
-                      endFeedback();
-                      setBusy(false);
-                    }
+                    return void save(true);
                   }}
                 >
-                  复制 Skill
+                  删除 {displayText(labels[kind])}
                 </ActionButton>
-              )}
-            </>
-          </div>
+                {kind === "skill" && old && (
+                  <ActionButton
+                    type="button"
+                    disabled={busy}
+                    onClick={async () => {
+                      captureFeedback();
+
+                      beginFeedback();
+                      setBusy(true);
+                      setError("");
+                      try {
+                        const pkg = await request("skill.export", {
+                          id: old.id,
+                          project_id: project?.id,
+                        });
+                        const row = await request("skill.import", {
+                          project_id: project?.id,
+                          command_id: crypto.randomUUID(),
+                          payload: {
+                            name: `${old.name} · 副本`,
+                            scope: old.scope,
+                            package: pkg,
+                          },
+                        });
+                        await load().catch(ignoreCancelledRefresh);
+                        choose(row);
+                        setMessage("Skill 已复制，材料和工具依赖保留。");
+                      } catch (e) {
+                        setError(String(e));
+                      } finally {
+                        endFeedback();
+                        setBusy(false);
+                      }
+                    }}
+                  >
+                    复制 Skill
+                  </ActionButton>
+                )}
+              </>
+            </div>
+          )}
         </ActionForm>
         {detailFooter && (
           <div className="resource-detail-footer">

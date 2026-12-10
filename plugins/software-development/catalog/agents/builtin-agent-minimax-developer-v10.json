@@ -1,0 +1,10 @@
+{
+  "type": "agent",
+  "identity": "software-development.agent-minimax-developer",
+  "revision": 10,
+  "name": "Software Developer · DSH · MiniMax M3.1 Flash",
+  "scope": "global",
+  "capability_ref": "software-development.capability-developer-minimax-dsh:8",
+  "role_ref": "software-development.role-developer:2",
+  "data": {}
+}

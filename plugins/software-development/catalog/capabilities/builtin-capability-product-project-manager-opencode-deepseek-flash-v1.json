@@ -1,0 +1,23 @@
+{
+  "type": "capability",
+  "identity": "software-development.capability-product-project-manager-opencode-deepseek-flash",
+  "revision": 1,
+  "name": "Product Project Management · OpenCode · DeepSeek Flash",
+  "scope": "global",
+  "harness_ref": "builtin-harness-opencode-managed:2",
+  "model_ref": "builtin-model-deepseek-flash:1",
+  "skills": [
+    "software-development.skill-engineering-context:4",
+    "software-development.skill-deliverable-validation:1"
+  ],
+  "tools": [
+    "builtin-tool-opencode-native:2"
+  ],
+  "data": {},
+  "role_refs": [
+    "software-development.role-product-project-manager:1"
+  ],
+  "spec_refs": [
+    "software-development.spec-product-acceptance-opinion:1"
+  ]
+}

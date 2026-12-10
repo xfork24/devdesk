@@ -1,6 +1,6 @@
 # 电商出库领域 ZIP
 
-电商出库包 `0.1.18` 是 DevDesk 的第二个正式领域包，验证内核领域无关性与目标 Web SDK 契约。整个包**不声明任何工程扩展组**，也不使用 Git、GitHub、测试配置或代码工作区。详见[电商出库插件文档](../../docs/plugins/ecommerce-outbound.md)。
+电商出库包 `0.1.20` 是 DevDesk 的第二个正式领域包，验证内核领域无关性与目标 Web SDK 契约。整个包**不声明任何工程扩展组**，也不使用 Git、GitHub、测试配置或代码工作区。详见[电商出库插件文档](../../docs/plugins/ecommerce-outbound.md)。
 
 - **对象模型**：7 种对象类型（`order`、`sales-order`、`shipment`、`delivery-receipt`、`warehouse`、`carrier`、`stock-item`）与带基数的对象关系，定义于 [entity-types/outbound.json](entity-types/outbound.json)。
 - **三个首尾衔接的流程**：下单（`workflow-order-placement:2`）、库房操作（`workflow-warehouse-operations:3`）、物流配送（`workflow-logistics-delivery:3`），各自绑定对应对象、通用证据门禁与人工确认/补充路径。

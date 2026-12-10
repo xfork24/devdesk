@@ -1,9 +1,10 @@
-use devdesk_core::id;
+use devdesk_adapters::{FileArtifacts, SqliteStore};
+use devdesk_core::{Engine, SchedulingStage, id};
 use devdesk_domain::*;
 use devdesk_engineering::{ports::Git, *};
-use devdesk_engineering_adapters::CliGit;
+use devdesk_engineering_adapters::{CliGit, execution_adapters};
 use serde_json::json;
-use std::{fs, path::Path, process::Command};
+use std::{fs, path::Path, process::Command, sync::Arc};
 fn git(path: &Path, args: &[&str]) -> String {
     let output = Command::new("git")
         .args([
@@ -115,8 +116,7 @@ fn archive_cleanup_preserves_required_worktrees_and_restores_a_clean_mainline() 
         "devdesk-profile-runtime-v2\n",
     )
     .unwrap();
-    let _store =
-        devdesk_adapters::SqliteStore::open_project(directory.path(), &context.project).unwrap();
+    let store = SqliteStore::open_project(directory.path(), &context.project).unwrap();
     let operation = id();
     let main = adapter
         .prepare_mainline(&context.project, "integration-main", &base, &operation)
@@ -152,6 +152,16 @@ fn archive_cleanup_preserves_required_worktrees_and_restores_a_clean_mainline() 
         ],
     )
     .unwrap();
+    let engine = Engine::new(
+        Arc::new(store),
+        Arc::new(FileArtifacts::new(root.to_owned())),
+        execution_adapters(directory.path()).unwrap(),
+    );
+    engine
+        .run_scheduling_stage(SchedulingStage::Extensions, 1, &|| false)
+        .unwrap();
+    assert!(Path::new(&main.path).is_dir());
+
     let feature = id();
     db.execute(
         "INSERT INTO feature_archives VALUES(?1,?1 || '.pack',?2,'[]','fixture')",

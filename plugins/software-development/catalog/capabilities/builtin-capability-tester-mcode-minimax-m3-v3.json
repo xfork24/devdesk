@@ -1,0 +1,22 @@
+{
+  "type": "capability",
+  "identity": "software-development.capability-tester-mcode-minimax-m3",
+  "revision": 3,
+  "name": "Test Engineering Capability · MCode · MiniMax M3",
+  "scope": "global",
+  "harness_ref": "builtin-harness-mcode-managed:2",
+  "model_ref": "builtin-model-minimax-m3:1",
+  "skills": [
+    "software-development.skill-engineering-context:4",
+    "software-development.skill-test-design:4",
+    "software-development.skill-release-verification:3",
+    "software-development.skill-deliverable-validation:1"
+  ],
+  "tools": [
+    "builtin-tool-mcode-native:2"
+  ],
+  "data": {},
+  "spec_refs": [
+    "software-development.spec-test-design:3"
+  ]
+}

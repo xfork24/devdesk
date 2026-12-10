@@ -1,0 +1,10 @@
+{
+  "type": "agent",
+  "identity": "software-development.agent-architect-opencode-deepseek-flash",
+  "revision": 6,
+  "name": "Software Architect · OpenCode · DeepSeek Flash",
+  "scope": "global",
+  "capability_ref": "software-development.capability-architect-opencode-deepseek-flash:6",
+  "role_ref": "software-development.role-architect:2",
+  "data": {}
+}

@@ -32,12 +32,15 @@ import { PageBoundary } from "./PageBoundary";
 import { DatasetSetup, WorkflowLookup } from "./WorkbenchSetup";
 import {
   asDirectory,
+  checkDomainProject,
   clearProjectRoute,
   domainParams,
   enabledDomainsOf,
   hasBinding,
+  lastDomainProject,
   mergedRoute,
   message,
+  rememberDomainProject,
   resolveDomainView,
   rpc,
   workbenchEntry,
@@ -64,8 +67,11 @@ export function AppRoot() {
     () => new URLSearchParams(location.search).get("project_id") ?? "",
   );
   const [routeParams, setRouteParams] = useState(() => domainParams());
+  const pendingDomainEntry = useRef<AbortController | null>(null);
   // The URL is the one source: every navigation writes it, then reads it back.
   const readLocation = useCallback(() => {
+    pendingDomainEntry.current?.abort();
+    pendingDomainEntry.current = null;
     const params = new URLSearchParams(location.search);
     setSelected(params.get("view"));
     setSelectedDomain(params.get("domain"));
@@ -96,15 +102,6 @@ export function AppRoot() {
       push: (changes) => writeRoute(changes, true),
     }),
     [routeParams, writeRoute],
-  );
-  const selectProject = useCallback(
-    (id: string) => {
-      const params = new URLSearchParams(location.search);
-      if (id) params.set("project_id", id);
-      else params.delete("project_id");
-      go(params);
-    },
-    [go],
   );
   const [error, setError] = useState("");
   const [directoryError, setDirectoryError] = useState("");
@@ -216,29 +213,24 @@ export function AppRoot() {
         if (
           !checkProject ||
           !project ||
+          !activeView ||
           !scoped?.contributions?.some(({ id }) => id === view)
         )
           return "ready";
         try {
           // Project-scoped streams may disconnect once the selected project is removed.
-          await rpc(
-            "query.project_directory",
-            {
-              project_id: project,
-              ...(scoped.active?.id ? { domain_id: scoped.active.id } : {}),
-              domain_epoch: scoped.epoch,
-              limit: 1,
-            },
-            deadline(),
-          );
+          await checkDomainProject(activeView, project, deadline());
         } catch (failure) {
           if (
             failure instanceof RpcError &&
             failure.code === "not_found" &&
             !cancelled() &&
             location.href === url.href
-          )
+          ) {
+            if (lastDomainProject(activeView.id) === project)
+              rememberDomainProject(activeView.id, "");
             clearProjectRoute(url);
+          }
         }
         return "ready";
       } catch (failure) {
@@ -399,12 +391,25 @@ export function AppRoot() {
   }, []);
   const enabledDomains = enabledDomainsOf(directory);
   const activeDomain = resolveDomainView(directory, selectedDomain, selected);
+  const activeDomainId = activeDomain?.id;
   const activeDirectory = asDirectory(directory, activeDomain);
   const contributions = activeDirectory?.contributions;
   const contributionIds = useRef<ReadonlySet<string>>(new Set());
   useLayoutEffect(() => {
     contributionIds.current = new Set(contributions?.map(({ id }) => id));
   }, [contributions]);
+  const selectProject = useCallback(
+    (id: string) => {
+      const params = new URLSearchParams(location.search);
+      if (id) params.set("project_id", id);
+      else {
+        params.delete("project_id");
+        if (activeDomainId) rememberDomainProject(activeDomainId, "");
+      }
+      go(params);
+    },
+    [activeDomainId, go],
+  );
   const navigate = useCallback(
     ({ view, project: target, params = {} }: DomainDestination) => {
       const url = new URLSearchParams({ ...params, view });
@@ -419,23 +424,44 @@ export function AppRoot() {
       if (currentDomain && contributionIds.current.has(view)) {
         url.set("domain", currentDomain);
       }
+      if (target === "" && activeDomainId && contributionIds.current.has(view))
+        rememberDomainProject(activeDomainId, "");
       const id = target ?? (follows ? current.get("project_id") : undefined);
       if (id) url.set("project_id", id);
       go(url);
     },
-    [go],
+    [activeDomainId, go],
   );
   const select = useCallback(
     (id: string) => navigate({ view: id }),
     [navigate],
   );
   const enterDomain = useCallback(
-    (domain: DomainView, targetView?: string) => {
-      const view =
-        targetView ??
-        workbenchEntry(asDirectory(directory, domain)) ??
-        "workflow";
+    async (domain: DomainView) => {
+      pendingDomainEntry.current?.abort();
+      const view = workbenchEntry(asDirectory(directory, domain)) ?? "workflow";
       const url = new URLSearchParams({ domain: domain.id, view });
+      const saved = lastDomainProject(domain.id);
+      if (saved) {
+        const controller = new AbortController();
+        pendingDomainEntry.current = controller;
+        try {
+          await checkDomainProject(
+            domain,
+            saved,
+            AbortSignal.any([controller.signal, AbortSignal.timeout(5000)]),
+          );
+          url.set("project_id", saved);
+        } catch (failure) {
+          if (
+            !controller.signal.aborted &&
+            failure instanceof RpcError &&
+            failure.code === "not_found"
+          )
+            rememberDomainProject(domain.id, "");
+        }
+        if (controller.signal.aborted) return;
+      }
       go(url);
     },
     [directory, go],
@@ -465,6 +491,10 @@ export function AppRoot() {
       ? contributions?.find((item) => item.id === home)
       : undefined);
   const destination = contribution?.id;
+  useLayoutEffect(() => {
+    if (activeDomainId && destination && project)
+      rememberDomainProject(activeDomainId, project);
+  }, [activeDomainId, destination, project]);
   // A bound page brings its own navigation. The core's links would only flash before
   // the page mounts, and a click on one would leave the page the URL asks for.
   const bound = hasBinding(activeDirectory, contribution?.id);
@@ -491,84 +521,88 @@ export function AppRoot() {
         }}
       />
     );
+  const navigationDomain =
+    selected === "packages" || corePage ? undefined : activeDomain?.id;
+  const fallbackNavigation =
+    !activeDirectory || bound ? undefined : (
+      <nav aria-label="工作台导航">
+        {home && !contribution && (
+          <ActionButton className="nav" onClick={() => select(home)}>
+            <LayoutDashboard size={18} aria-hidden="true" /> 领域工作台
+          </ActionButton>
+        )}
+        {!activeDirectory.active &&
+          (
+            [
+              ["discussion", "角色讨论", MessagesSquare],
+              ["workflows", "流程与规范", Workflow],
+              ["actors", "角色与代理", UsersRound],
+            ] as const
+          ).map(([tab, title, Icon]) => (
+            <ActionButton
+              key={tab}
+              className="nav"
+              aria-current={corePage === tab ? "page" : undefined}
+              onClick={() => navigate({ view: "core", params: { tab } })}
+            >
+              <Icon size={18} aria-hidden="true" /> {title}
+            </ActionButton>
+          ))}
+        {(
+          [
+            ["core", "基础组件", Library],
+            ["history", "历史记录", History],
+            ["settings", "设置", Settings],
+          ] as const
+        ).map(([id, title, Icon]) => {
+          const active = corePage === id;
+          return (
+            <ActionButton
+              key={id}
+              className={active ? "nav active" : "nav"}
+              aria-current={active ? "page" : undefined}
+              onClick={() => select(id)}
+            >
+              <Icon size={18} /> {title}
+            </ActionButton>
+          );
+        })}
+        {!home && activeDirectory?.active && (
+          <ActionButton className="nav" onClick={() => select("workflow")}>
+            领域工作流
+          </ActionButton>
+        )}
+        {(!home || contribution) &&
+          contributions?.map((item) => (
+            <ActionButton
+              className="nav"
+              aria-current={selected === item.id ? "page" : undefined}
+              key={item.id}
+              onClick={() => select(item.id)}
+            >
+              {item.title}
+            </ActionButton>
+          ))}
+      </nav>
+    );
   return (
     <WorkbenchLayout
-      navigation={
+      navigation={(outlet) => (
         <DomainSwitcher
           domains={enabledDomains}
-          activeId={
-            selected === "packages" || corePage ? undefined : activeDomain?.id
-          }
+          activeId={navigationDomain}
           management={selected === "packages"}
           onManagement={() => select("packages")}
           onSelect={enterDomain}
+          domainNavigation={
+            <>
+              {fallbackNavigation}
+              {outlet}
+            </>
+          }
         />
-      }
-      // The core's links serve the core's own views: not before the directory is in,
-      // and not while the page the URL asks for is about to mount.
-      fallbackNavigation={
-        !activeDirectory || bound ? undefined : (
-          <nav aria-label="工作台导航">
-            {home && !contribution && (
-              <ActionButton className="nav" onClick={() => select(home)}>
-                <LayoutDashboard size={18} aria-hidden="true" /> 领域工作台
-              </ActionButton>
-            )}
-            {!activeDirectory.active &&
-              (
-                [
-                  ["discussion", "角色讨论", MessagesSquare],
-                  ["workflows", "流程与规范", Workflow],
-                  ["actors", "角色与代理", UsersRound],
-                ] as const
-              ).map(([tab, title, Icon]) => (
-                <ActionButton
-                  key={tab}
-                  className="nav"
-                  aria-current={corePage === tab ? "page" : undefined}
-                  onClick={() => navigate({ view: "core", params: { tab } })}
-                >
-                  <Icon size={18} aria-hidden="true" /> {title}
-                </ActionButton>
-              ))}
-            {(
-              [
-                ["core", "基础组件", Library],
-                ["history", "历史记录", History],
-                ["settings", "设置", Settings],
-              ] as const
-            ).map(([id, title, Icon]) => {
-              const active = corePage === id;
-              return (
-                <ActionButton
-                  key={id}
-                  className={active ? "nav active" : "nav"}
-                  aria-current={active ? "page" : undefined}
-                  onClick={() => select(id)}
-                >
-                  <Icon size={18} /> {title}
-                </ActionButton>
-              );
-            })}
-            {!home && activeDirectory?.active && (
-              <ActionButton className="nav" onClick={() => select("workflow")}>
-                领域工作流
-              </ActionButton>
-            )}
-            {(!home || contribution) &&
-              contributions?.map((item) => (
-                <ActionButton
-                  className="nav"
-                  aria-current={selected === item.id ? "page" : undefined}
-                  key={item.id}
-                  onClick={() => select(item.id)}
-                >
-                  {item.title}
-                </ActionButton>
-              ))}
-          </nav>
-        )
-      }
+      )}
+      fallbackNavigation={navigationDomain ? undefined : fallbackNavigation}
     >
       {error && <p role="alert">{error}</p>}
       {connectionError && <p role="alert">{connectionError}</p>}
@@ -634,7 +668,7 @@ export function AppRoot() {
               packages={packages}
               domains={enabledDomains}
               refresh={refresh}
-              onEnter={(domain) => enterDomain(domain)}
+              onEnter={enterDomain}
             />
           )}
         </main>

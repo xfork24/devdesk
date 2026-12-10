@@ -1,3 +1,4 @@
+import { DomainProvider } from "../sdk/context";
 import { displayText } from "../sdk/display-text";
 import {
   useReadRequest,
@@ -5,7 +6,7 @@ import {
 } from "../sdk/use-read-request";
 import { ActionButton, ActionForm, ActionSelect } from "../sdk/ActionFeedback";
 import { useActionFeedback } from "../sdk/action-feedback";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import {
   latest,
   isPristineConfigurationDraft,
@@ -39,6 +40,8 @@ export function RoleManager({
   onChanged?: () => void;
 }) {
   const request = useReadRequest(parentRequest);
+  const domain = useContext(DomainProvider);
+  const isolated = domain?.isolated;
   const {
     error,
     setError,
@@ -165,6 +168,10 @@ export function RoleManager({
     }
   }, [choose, draft, rows]);
   const old = rows.find((r) => r.id === draft.selected);
+  const canSave =
+    !isolated ||
+    (domain.canRequest?.("role.revise") &&
+      old?.definition_id?.startsWith(`${domain.contribution.split(".")[0]}.`));
   async function save(remove = false) {
     captureFeedback();
 
@@ -242,21 +249,25 @@ export function RoleManager({
             setMessage("");
             return choose(row);
           }}
-          newAction={{
-            label: "新建 Role",
-            selected: !draft.selected,
-            onClick: () => {
-              captureFeedback();
+          newAction={
+            isolated
+              ? undefined
+              : {
+                  label: "新建 Role",
+                  selected: !draft.selected,
+                  onClick: () => {
+                    captureFeedback();
 
-              routeConsumed.current = true;
-              const params = new URLSearchParams(location.search);
-              params.delete("config_object");
-              history.replaceState(null, "", `?${params}`);
-              choice.current?.abort();
-              setDetailLoading(false);
-              setDraft(empty());
-            },
-          }}
+                    routeConsumed.current = true;
+                    const params = new URLSearchParams(location.search);
+                    params.delete("config_object");
+                    history.replaceState(null, "", `?${params}`);
+                    choice.current?.abort();
+                    setDetailLoading(false);
+                    setDraft(empty());
+                  },
+                }
+          }
         />
         <ActionForm
           className="form-grid actor-configuration-form"
@@ -264,7 +275,7 @@ export function RoleManager({
             captureFeedback();
 
             e.preventDefault();
-            void save();
+            if (canSave) void save();
           }}
         >
           <label>
@@ -339,21 +350,26 @@ export function RoleManager({
             <ActionButton
               className="primary"
               disabled={
-                busy || !draft.name.trim() || !draft.instructions.trim()
+                busy ||
+                !canSave ||
+                !draft.name.trim() ||
+                !draft.instructions.trim()
               }
             >
               {displayText(old ? "保存 Role 新版本" : "创建 Role")}
             </ActionButton>
-            <ActionButton
-              type="button"
-              disabled={busy || detailLoading || !old}
-              onClick={() => {
-                captureFeedback();
-                return void save(true);
-              }}
-            >
-              删除 Role
-            </ActionButton>
+            {!isolated && (
+              <ActionButton
+                type="button"
+                disabled={busy || detailLoading || !old}
+                onClick={() => {
+                  captureFeedback();
+                  return void save(true);
+                }}
+              >
+                删除 Role
+              </ActionButton>
+            )}
           </div>
         </ActionForm>
       </div>

@@ -1,4 +1,20 @@
 use super::*;
+
+#[test]
+fn archive_cleanup_keeps_stable_execution_mount_ancestors() {
+    let project = tempfile::tempdir().unwrap();
+    let execution = project.path().join("execution");
+    let sessions = execution.join("sessions");
+    let finished = sessions.join("finished/state/runtime");
+    fs::create_dir_all(&finished).unwrap();
+    fs::create_dir_all(execution.join("tests/finished")).unwrap();
+
+    retire_runtime_cache(project.path(), &[]).unwrap();
+
+    assert!(sessions.is_dir());
+    assert!(!sessions.join("finished").exists());
+    assert!(!execution.join("tests").exists());
+}
 use std::{io::Write, os::unix::fs::FileExt};
 
 #[test]

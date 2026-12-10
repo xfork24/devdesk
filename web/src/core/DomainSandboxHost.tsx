@@ -9,6 +9,9 @@ import {
 import type { Data, DomainDestination, DomainRoute } from "../sdk/context";
 import { RpcError } from "../sdk/rpc-types";
 import type { SandboxState } from "../sdk/sandbox-runtime";
+import { SidebarControls } from "../sdk/domain-sidebar";
+import { readSidebarMenu, type SidebarMenu } from "../sdk/sidebar-model";
+import { ExtensionNavigation } from "../sdk/workbench-layout";
 import { message, rpc } from "./workbench-domain";
 
 type Lease = {
@@ -78,6 +81,7 @@ export function DomainSandboxHost({
 }: Props) {
   const [lease, setLease] = useState<Lease>();
   const [error, setError] = useState("");
+  const [menu, setMenu] = useState<SidebarMenu | null>(null);
   const frame = useRef<HTMLIFrameElement>(null);
   const port = useRef<MessagePort>(null);
   const deadline = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -182,6 +186,8 @@ export function DomainSandboxHost({
         const { type, id } = data;
         if (type === "ready") {
           clearTimeout(deadline.current);
+        } else if (type === "sidebar") {
+          setMenu(readSidebarMenu(data.menu));
         } else if (type === "page-error" && typeof data.reason === "string") {
           setError(data.reason.slice(0, 500));
         } else if (
@@ -311,7 +317,7 @@ export function DomainSandboxHost({
         {
           type: "devdesk-domain-init",
           token: lease.asset_token,
-          state: initial.current,
+          state: { ...initial.current, rpcMethods: lease.methods },
         },
         "*",
         [channel.port2],
@@ -333,14 +339,26 @@ export function DomainSandboxHost({
   if (error) throw new Error(error);
   if (!lease) return <p role="status">正在载入领域页面…</p>;
   return (
-    <iframe
-      ref={frame}
-      className="domain-sandbox-frame"
-      title={title}
-      src={lease.src}
-      sandbox="allow-scripts allow-forms allow-modals"
-      referrerPolicy="no-referrer"
-    />
+    <>
+      {menu && (
+        <ExtensionNavigation>
+          <SidebarControls
+            menu={menu}
+            onAction={(action) => {
+              port.current?.postMessage({ type: "sidebar-action", action });
+            }}
+          />
+        </ExtensionNavigation>
+      )}
+      <iframe
+        ref={frame}
+        className="domain-sandbox-frame"
+        title={title}
+        src={lease.src}
+        sandbox="allow-scripts allow-forms allow-modals"
+        referrerPolicy="no-referrer"
+      />
+    </>
   );
 }
 

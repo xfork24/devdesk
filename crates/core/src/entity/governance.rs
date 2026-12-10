@@ -542,10 +542,40 @@ impl Engine {
                 }
                 json!({"id":role.id,"deleted":true})
             }
-            "configuration.retire" => {
+            "configuration.retire" | "workflow.delete" => {
                 let source = s.configuration(target)?.clone();
                 if !(source.r#type == "role" && self.store.project_id().is_none()) {
                     check_scope(s, &source.scope, self.store.project_id().as_deref())?;
+                }
+                if method == "workflow.delete" {
+                    require(
+                        ["workflow", "workflow_draft"].contains(&source.r#type.as_str()),
+                        "只能删除工作流程或未发布草稿",
+                    )?;
+                    if c.expected_revision != Some(source.revision) {
+                        return Err(err("revision_conflict", "流程修订已变化，请重新载入"));
+                    }
+                    require(!crate::configuration::retired(s, &source), "流程已删除")?;
+                    if source.r#type == "workflow_draft" {
+                        require(
+                            !source.immutable && source.data["published_revision_id"].is_null(),
+                            "只能删除未发布草稿",
+                        )?;
+                        let draft = s.governance.iter_mut().find(|r| r.id == target).unwrap();
+                        let mut data = draft.data.clone();
+                        data["deleted"] = json!(true);
+                        update_record(draft, data);
+                        return Ok(Some(json!({"id": target, "deleted": true})));
+                    }
+                    require(
+                        !s.governance.iter().any(|row| {
+                            row.r#type == "workflow"
+                                && row.definition_id == source.definition_id
+                                && row.version > source.version
+                                && template_record_current(s, row)
+                        }),
+                        "流程已有新版本，请重新载入后删除",
+                    )?;
                 }
                 require(source.is_definition(), "只能停用定义修订")?;
                 crate::configuration::ensure_unreferenced(s, &source)?;

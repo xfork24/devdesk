@@ -273,6 +273,14 @@ pub(super) fn retire_scoped(conn: &mut Connection, root: &Path, feature: &str) -
     Ok(())
 }
 pub(super) fn clean_empty(root: &Path) -> Result<()> {
+    prune_empty_descendants(root)?;
+    if root.is_dir() {
+        remove_empty_directory(root)?;
+    }
+    Ok(())
+}
+
+fn prune_empty_descendants(root: &Path) -> Result<()> {
     reject_symlink(root)?;
     if !root.is_dir() {
         return Ok(());
@@ -286,7 +294,7 @@ pub(super) fn clean_empty(root: &Path) -> Result<()> {
             fs::remove_file(entry.path()).map_err(storage)?;
         }
     }
-    remove_empty_directory(root)
+    Ok(())
 }
 
 pub(super) fn remove_empty_directory(root: &Path) -> Result<()> {
@@ -352,10 +360,11 @@ pub(super) fn retire_runtime_cache(root: &Path, sessions: &[String]) -> Result<(
             }
         }
     }
-    for name in ["sessions", "git-operations", "tests"] {
+    for name in ["git-operations", "tests"] {
         clean_empty(&execution.join(name))?;
     }
-    remove_empty_directory(&execution)
+    // Stable bind ancestors keep their identity across archival cleanup.
+    prune_empty_descendants(&execution.join("sessions"))
 }
 
 pub(super) type Receipt = (String, String, String, u64);

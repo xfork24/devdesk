@@ -147,6 +147,45 @@ export function clearProjectRoute(url: URL, tab = url.searchParams.get("tab")) {
   window.dispatchEvent(new PopStateEvent("popstate"));
 }
 
+function projectSelectionKey(domain: string) {
+  return `devdesk:last-project:${domain}`;
+}
+
+export function lastDomainProject(domain: string) {
+  try {
+    return sessionStorage.getItem(projectSelectionKey(domain));
+  } catch {
+    return null;
+  }
+}
+
+export function rememberDomainProject(domain: string, project: string) {
+  try {
+    const key = projectSelectionKey(domain);
+    if (project) sessionStorage.setItem(key, project);
+    else sessionStorage.removeItem(key);
+  } catch {
+    // A storage preference must never prevent navigation.
+  }
+}
+
+export function checkDomainProject(
+  domain: DomainView,
+  project: string,
+  signal: AbortSignal,
+) {
+  return rpc(
+    "query.project_directory",
+    {
+      project_id: project,
+      domain_id: domain.id,
+      domain_epoch: domain.epoch,
+      limit: 1,
+    },
+    signal,
+  );
+}
+
 export function workbenchEntry(directory?: Directory) {
   return supportedTarget(directory)?.bindings.find(({ home }) => home)
     ?.contribution;

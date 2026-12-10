@@ -1,5 +1,6 @@
 import { createContext, useContext } from "react";
 import type { Request } from "./rpc-types";
+import type { SidebarBridge } from "./sidebar-model";
 
 export type Data = Record<string, unknown>;
 
@@ -31,6 +32,10 @@ export type DomainDestination = {
 
 export type DomainContext = {
   epoch: number;
+  /** The page runs in an isolated iframe and uses its declared RPC capabilities. */
+  isolated?: boolean;
+  /** Whether the isolated bridge advertises a method. The Host still checks its scope. */
+  canRequest?: (method: string) => boolean;
   contribution: string;
   project: DomainProject;
   route: DomainRoute;
@@ -44,6 +49,7 @@ export type DomainContext = {
   navigate: (target: DomainDestination) => void;
   /** Stop the connected Host; the shell unmounts the page and offers reconnection. */
   shutdown: () => Promise<void>;
+  sidebar?: SidebarBridge;
 };
 
 export const DomainProvider = createContext<DomainContext | undefined>(

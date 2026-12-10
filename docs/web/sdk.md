@@ -29,6 +29,8 @@
 | 字段 | 类型 | 说明 |
 | --- | --- | --- |
 | `epoch` | `number` | 当前激活领域的单调递增纪元号（所有 `domain.*` 命令和 `query.domain.*` 查询均需携带） |
+| `isolated` | `boolean?` | 当前页面是否在隔离 iframe 中运行 |
+| `canRequest` | `((method: string) => boolean)?` | 查询隔离连接公布的 RPC 清单，用于展示可用操作。Host 每次仍校验作用域和目标。 |
 | `contribution` | `string` | 当前挂载的 Contribution ID |
 | `project` | `{ id: string; select: (id: string) => void }` | 当前选中项目 ID（未选时为空字符串）及切换函数（切换后会按项目重挂载领域页） |
 | `route` | `{ params: Readonly<Record<string, string>>; replace(changes); push(changes) }` | 领域专属 URL 查询参数读写器（自动排除 `view`/`project_id`，`null` 表示删除键） |
@@ -42,7 +44,7 @@
 ### 3. 布局外壳与内核插槽（`workbench-layout.tsx`、`slots.tsx`、`DomainStorageSettings.tsx`）
 
 - **`WorkbenchLayout`**：主应用双栏外壳，支持可拖拽且支持键盘无障碍操作（`ArrowLeft`/`ArrowRight` ±16px、`Home`/`End`、`role="separator"`）的侧栏宽度调整器，宽度区间 **`230px – 440px`**（默认 `260px`，且不超过视口宽度的 50%），通过 `--sidebar-width` CSS 变量驱动布局。
-- **`DomainLayout`**：领域页用于把自身侧栏导航通过 `createPortal` 投射到 `WorkbenchLayout` 的 `.extension-navigation` 插槽中，并在挂载期间自动隐藏 Core 的 `fallbackNavigation`。
+- **`DomainLayout`**：内联页面将 `navigation` 放在 Core 左栏对应领域包的可折叠目录下。iframe 页面可传入 `sidebar`，由 Core 在同一目录渲染导航和项目选择，并经该页面的 MessagePort 将选择回传给包内回调。`sidebar.groups` 声明分组、条目 ID、显示名和当前项，`onSelect` 处理条目选择，`project` 可声明项目切换与创建动作。沿用 `navigation` 的旧 iframe 页面在其内容区顶部显示导航。
 - **`CoreLinks`**：渲染返回工作台核心页的导航按钮组（`core` 基础组件、`history` 历史记录、`settings` 设置、`packages` 领域管理）。
 - **`ProjectSelector`**：订阅配置查询纪元并自动拉取 `query.project_directory` 渲染项目切换下拉框，支持通过 `create` 插槽嵌入领域自定义的「新建项目」控件，支持自定义 `onSelect`。
 - **`DomainProjectActions`**：在已选项目时渲染「移除项目」操作（调用 `domain.project.remove`，保留底层数据并将 `project.select("")` 清空）。

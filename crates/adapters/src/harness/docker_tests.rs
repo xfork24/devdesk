@@ -177,6 +177,39 @@ fn runtime_preflight_failure_preserves_safe_downstream_stderr_and_redacts_secret
 }
 
 #[test]
+fn desktop_bind_refresh_targets_only_existing_planned_mounts() {
+    let directory = tempfile::tempdir().unwrap();
+    let runtime = directory.path().join("runtime");
+    let unrelated = directory.path().join("other");
+    fs::create_dir(&runtime).unwrap();
+    fs::create_dir(&unrelated).unwrap();
+    let output = |code, detail: String| Output {
+        code,
+        stdout: Vec::new(),
+        stderr: format!("docker: invalid mount config for type \"bind\": {detail}\n").into_bytes(),
+        truncated: false,
+    };
+    let denied = |path: &Path| format!("stat /host_mnt{}: operation not permitted", path.display());
+    let planned = || [runtime.as_path()].into_iter();
+    for detail in [
+        denied(&runtime),
+        format!(
+            "bind source path does not exist: /host_mnt{}",
+            runtime.display()
+        ),
+    ] {
+        assert_eq!(
+            failed_desktop_bind(&output(125, detail), planned()),
+            Some(runtime.as_path())
+        );
+    }
+    assert!(failed_desktop_bind(&output(125, denied(&unrelated)), planned()).is_none());
+    assert!(failed_desktop_bind(&output(73, denied(&runtime)), planned()).is_none());
+    fs::remove_dir(&runtime).unwrap();
+    assert!(failed_desktop_bind(&output(125, denied(&runtime)), planned()).is_none());
+}
+
+#[test]
 fn names_use_domain_initials_full_role_suffix_and_first_eight_uuid_digits() {
     let operation = Uuid::parse_str("01234567-89ab-4def-8123-0123456789ab").unwrap();
     let name = container_name(
@@ -246,6 +279,99 @@ fn legacy_container_can_still_be_found_stopped_and_removed() {
     assert!(sandbox.logs(&operation).unwrap().is_empty());
     sandbox.remove(&operation).unwrap();
     assert!(sandbox.inspect(&operation).unwrap().is_none());
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+#[ignore = "requires Docker Desktop with the pinned infrastructure image"]
+fn restores_a_replaced_shared_dataset_before_container_creation() {
+    let parent = tempfile::Builder::new()
+        .prefix(".devdesk-docker-bind-")
+        .tempdir_in(std::env::current_dir().unwrap())
+        .unwrap();
+    let parent = parent.path().canonicalize().unwrap();
+    let data = parent.join("data");
+    let core = data.join("core");
+    let execution = data.join("domain/projects/project/execution");
+    let previous = execution.join("sessions/old/state/runtime");
+    let work = execution.join("sessions/new/work");
+    let state = execution.join("sessions/new/state");
+    let runtime = state.join("runtime");
+    let image = crate::domain_packages::worker::IMAGE;
+    let probe = |path: &Path| {
+        capture_split(
+            "docker",
+            &[
+                "run".into(),
+                "--rm".into(),
+                "--pull=never".into(),
+                "--network=none".into(),
+                "--read-only".into(),
+                "--entrypoint=/bin/true".into(),
+                "--mount".into(),
+                format!(
+                    "type=bind,source={},target=/verify,readonly",
+                    path.display()
+                ),
+                image.into(),
+            ],
+            Duration::from_secs(15),
+        )
+        .unwrap()
+    };
+    fs::create_dir_all(&previous).unwrap();
+    assert_eq!(probe(&previous).code, 0);
+    fs::remove_dir_all(&data).unwrap();
+    for path in [&core, &work, &runtime] {
+        fs::create_dir_all(path).unwrap();
+    }
+    let bare = probe(&runtime);
+    if bare.code != 0 {
+        assert_eq!(
+            failed_desktop_bind(&bare, [runtime.as_path()].into_iter()),
+            Some(runtime.as_path()),
+            "unexpected direct bind failure: {}",
+            String::from_utf8_lossy(&bare.stderr)
+        );
+        eprintln!("Direct bind after dataset replacement returned exit 125.");
+    }
+
+    let sandbox = DockerSandbox::for_dataset(&execution, &core).unwrap();
+    let operation_id = uuid::Uuid::new_v4().to_string();
+    let receipt = sandbox
+        .create(&ContainerSpec {
+            operation_id: operation_id.clone(),
+            project_id: uuid::Uuid::new_v4().to_string(),
+            session_id: uuid::Uuid::new_v4().to_string(),
+            image_id: image.into(),
+            purpose: ContainerPurpose::Tests,
+            workspace_dir: work,
+            state,
+            command: vec![
+                "/bin/sh".into(),
+                "-c".into(),
+                "test -w \"$DEVDESK_RUNTIME_DIR\"".into(),
+            ],
+            host_gateway: false,
+            permissions: None,
+            nested_sandbox: false,
+            credential_env_file: None,
+            profile_file: None,
+            bridge_file: None,
+            runner_file: None,
+            skill_directory: None,
+            command_output_directory: None,
+            sensitive_output: false,
+            profile_target: None,
+            writable: false,
+            writable_subdirectories: Vec::new(),
+            read_only_subdirectories: Vec::new(),
+            network: false,
+        })
+        .unwrap();
+    assert!(!receipt.running);
+    assert_eq!(probe(&runtime).code, 0);
+    sandbox.remove(&operation_id).unwrap();
 }
 
 #[test]

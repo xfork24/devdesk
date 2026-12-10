@@ -1,3 +1,4 @@
+import { DomainProvider } from "../sdk/context";
 import { ActionButton, ActionForm, ActionSelect } from "../sdk/ActionFeedback";
 import { useActionFeedback } from "../sdk/action-feedback";
 import {
@@ -41,6 +42,7 @@ import {
   Fragment,
   FormEvent,
   useCallback,
+  useContext,
   useEffect,
   useMemo,
   useRef,
@@ -109,6 +111,9 @@ export function RoleConversation({
 
   const [owner, setOwner] = useState(initialOwner || project.id);
   const [catalog, setCatalog] = useState<Row[]>([]);
+  const [defaultAgents, setDefaultAgents] = useState<Record<string, string>>(
+    {},
+  );
   const [selectedRole, setSelectedRole] = useState("");
   const [agent, setAgent] = useState("");
   const [editing, setEditing] = useState<Row>();
@@ -228,6 +233,7 @@ export function RoleConversation({
   const listGeneration = useRef(0);
   const detailGeneration = useRef(0);
   const global = owner === "global";
+  const domain = useContext(DomainProvider);
   const selectedOwner = global
     ? globalOwner
     : owner === project.id
@@ -300,6 +306,7 @@ export function RoleConversation({
   const preferredAgent =
     availableAgents.find((row) => row.id === recommendation) ||
     availableAgents.find((row) => row.definition_id === preferredAgentId) ||
+    availableAgents.find((row) => row.id === defaultAgents[selectedRole]) ||
     availableAgents[0];
   const pinned = detail?.session.agent === agent || Boolean(sessionAnchor);
   // The Role control must agree with the default Agent before its selection effect runs.
@@ -351,16 +358,34 @@ export function RoleConversation({
   }, [detail?.session.agent, detail?.session.id]);
   useEffect(() => {
     const controller = new AbortController();
-    loadCatalog(
-      request,
-      global ? undefined : project.id,
-      false,
-      undefined,
-      false,
-      controller.signal,
-    )
-      .then((rows) => {
-        if (!controller.signal.aborted) setCatalog(rows);
+    void Promise.all([
+      loadCatalog(
+        request,
+        global ? undefined : project.id,
+        false,
+        undefined,
+        false,
+        controller.signal,
+      ),
+      request(
+        "query.configuration_defaults",
+        { view: "selection" },
+        { signal: controller.signal },
+      ).catch(() => undefined),
+    ])
+      .then(([rows, defaults]) => {
+        if (controller.signal.aborted) return;
+        const bindings: Record<string, string> =
+          defaults?.role_agent_bindings ?? {};
+        setDefaultAgents(
+          Object.fromEntries(
+            Object.entries(bindings).map(([role, reference]) => [
+              roleIdentity(role),
+              reference,
+            ]),
+          ),
+        );
+        setCatalog(rows);
       })
       .catch((e) => {
         if (!controller.signal.aborted) setError(String(e));
@@ -1448,7 +1473,11 @@ export function RoleConversation({
               <p key={e.id} className="notice">
                 执行实例 {displayText(e.id)} 已停止，清理失败。
                 <ActionButton
-                  disabled={busy}
+                  disabled={
+                    busy ||
+                    (domain?.isolated &&
+                      !domain.canRequest?.("execution.retry_cleanup"))
+                  }
                   onClick={() => {
                     captureFeedback();
                     return action(async () => {
@@ -1676,7 +1705,13 @@ export function RoleConversation({
               )}
             </p>
           )}
-          <details hidden={global || formalOutput}>
+          <details
+            hidden={
+              global ||
+              formalOutput ||
+              (domain?.isolated && !domain.canRequest?.("proposal.create"))
+            }
+          >
             <summary>结构化提案与采纳</summary>
             <p className="muted">
               选择已配置的交付类型并保存结构化材料。采纳会校验来源轮次、目标版本和内容结构。

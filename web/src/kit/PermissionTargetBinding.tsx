@@ -1,6 +1,7 @@
+import { DomainProvider } from "../sdk/context";
 import { displayText } from "../sdk/display-text";
 import { useReadRequest } from "../sdk/use-read-request";
-import { useId, useState } from "react";
+import { useContext, useId, useState } from "react";
 import { ActionButton, ActionSelect } from "../sdk/ActionFeedback";
 import { useActionFeedback } from "../sdk/action-feedback";
 import {
@@ -31,6 +32,7 @@ function TargetBinding({
   kind,
 }: Props) {
   const request = useReadRequest(parentRequest);
+  const isolated = useContext(DomainProvider)?.isolated;
   const { catalog, error, reload } = usePermissionResources(
     request,
     projectId,
@@ -183,35 +185,37 @@ function TargetBinding({
           >
             预检目标绑定
           </ActionButton>
-          <ActionButton
-            type="button"
-            disabled={!profile || !target.supported}
-            onClick={() =>
-              action(async () => {
-                await request("permission.bindings.apply", {
-                  project_id: projectId,
-                  command_id: crypto.randomUUID(),
-                  payload: {
-                    bindings: [
-                      {
-                        target: target.target,
-                        permission_revision_id: value,
-                        expected_revision: target.active?.revision || 0,
-                      },
-                    ],
-                  },
-                });
-                setScopePreview(undefined);
-                setBindingPreview(undefined);
-                await reload();
-                setMessage(
-                  "活动绑定已更新；已有工作保留冻结权限，追随目标的讨论将在下一轮切换。",
-                );
-              })
-            }
-          >
-            应用到该目标版本
-          </ActionButton>
+          {!isolated && (
+            <ActionButton
+              type="button"
+              disabled={!profile || !target.supported}
+              onClick={() =>
+                action(async () => {
+                  await request("permission.bindings.apply", {
+                    project_id: projectId,
+                    command_id: crypto.randomUUID(),
+                    payload: {
+                      bindings: [
+                        {
+                          target: target.target,
+                          permission_revision_id: value,
+                          expected_revision: target.active?.revision || 0,
+                        },
+                      ],
+                    },
+                  });
+                  setScopePreview(undefined);
+                  setBindingPreview(undefined);
+                  await reload();
+                  setMessage(
+                    "活动绑定已更新；已有工作保留冻结权限，追随目标的讨论将在下一轮切换。",
+                  );
+                })
+              }
+            >
+              应用到该目标版本
+            </ActionButton>
+          )}
           <a
             href={`?tab=components&config_tab=permission&project_id=${encodeURIComponent(projectId || "")}&permission_ref=${encodeURIComponent(value)}`}
           >

@@ -1,0 +1,21 @@
+{
+  "type": "capability",
+  "identity": "software-development.capability-developer-opencode-deepseek-pro",
+  "revision": 3,
+  "name": "Software Development Capability · OpenCode · DeepSeek Pro",
+  "scope": "global",
+  "harness_ref": "builtin-harness-opencode-managed:2",
+  "model_ref": "builtin-model-deepseek-pro:1",
+  "skills": [
+    "software-development.skill-engineering-context:4",
+    "software-development.skill-test-driven-development:1",
+    "software-development.skill-deliverable-validation:1"
+  ],
+  "tools": [
+    "builtin-tool-opencode-native:2"
+  ],
+  "data": {},
+  "spec_refs": [
+    "software-development.spec-implementation-report:3"
+  ]
+}

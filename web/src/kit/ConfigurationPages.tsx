@@ -1,4 +1,6 @@
 import { displayText } from "../sdk/display-text";
+import { useContext } from "react";
+import { DomainProvider } from "../sdk/context";
 import { ActionButton } from "../sdk/ActionFeedback";
 import { PermissionTargetBinding } from "./PermissionTargetBinding";
 import { useGroupTab } from "./configuration-state";
@@ -29,6 +31,7 @@ export function ConfigurationPage({
     group,
     tabs.map(([id]) => id),
   );
+  const domain = useContext(DomainProvider);
   return (
     <>
       <section className="panel">
@@ -36,6 +39,21 @@ export function ConfigurationPage({
           <h2>
             {displayText(group === "processes" ? "流程与规范" : "基础组件")}
           </h2>
+          {domain?.isolated && (
+            <ActionButton
+              onClick={() =>
+                domain.navigate({
+                  view: "core",
+                  params: {
+                    config_tab: tab,
+                    ...(group === "processes" ? { tab: "workflows" } : {}),
+                  },
+                })
+              }
+            >
+              管理全局配置
+            </ActionButton>
+          )}
         </div>
         <div
           className="configuration-tabs"

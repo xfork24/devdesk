@@ -1,6 +1,7 @@
+import { DomainProvider } from "../sdk/context";
 import { displayText } from "../sdk/display-text";
 import { useReadRequest } from "../sdk/use-read-request";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { ActionButton } from "../sdk/ActionFeedback";
 import { useActionFeedback } from "../sdk/action-feedback";
 import {
@@ -388,6 +389,7 @@ export function StandardManager({
   project?: Row;
 }) {
   const request = useReadRequest(parentRequest);
+  const isolated = useContext(DomainProvider)?.isolated;
   const [records, setRecords] = useState<Row[]>([]);
   const [catalogLoaded, setCatalogLoaded] = useState(false);
   const initialized = useRef(false);
@@ -570,20 +572,24 @@ export function StandardManager({
               此快照已归档，可查看历史内容或基于它生成新快照。
             </p>
           ) : null}
-          <StandardRevisionEditor
-            key={snapshot.record.id}
-            snapshot={snapshot}
-            records={records}
-            request={request}
-            projectId={project?.id}
-            onCreated={async (row) => {
-              setRecords((current) =>
-                mergeConfigurationRecords(current, [row]),
-              );
-              setSelected(row.id);
-              setMessage("Standard 新版本已生成");
-            }}
-          />
+          {isolated ? (
+            <StandardDetail snapshot={snapshot} />
+          ) : (
+            <StandardRevisionEditor
+              key={snapshot.record.id}
+              snapshot={snapshot}
+              records={records}
+              request={request}
+              projectId={project?.id}
+              onCreated={async (row) => {
+                setRecords((current) =>
+                  mergeConfigurationRecords(current, [row]),
+                );
+                setSelected(row.id);
+                setMessage("Standard 新版本已生成");
+              }}
+            />
+          )}
           <section className="standard-compare" aria-label="Standard 比较">
             <div className="standard-compare-controls">
               <RevisionSelect

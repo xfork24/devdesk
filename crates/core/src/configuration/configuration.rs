@@ -338,19 +338,24 @@ pub fn project_configuration_references(
                 "integration_project_configuration",
             ]
             .contains(&r["type"].as_str().unwrap_or(""))
+                || (source.r#type == "workflow"
+                    && r["scope"]
+                        .as_str()
+                        .is_some_and(|scope| scope.starts_with("project:")))
         })
         .collect()
 }
 
 pub fn retired(s: &ProjectState, r: &ConfigurationRecord) -> bool {
-    s.governance.iter().any(|t| {
-        (t.r#type == "agent_instance_retirement" && t.definition_id == r.definition_id)
-            || (t.r#type == "role_retirement" && t.definition_id == r.definition_id)
-            || (t.r#type == "configuration_retirement"
-                && s.configuration(&t.definition_id).is_ok_and(|source| {
-                    source.r#type == r.r#type && source.definition_id == r.definition_id
-                }))
-    })
+    r.is_deleted_workflow_draft()
+        || s.governance.iter().any(|t| {
+            (t.r#type == "agent_instance_retirement" && t.definition_id == r.definition_id)
+                || (t.r#type == "role_retirement" && t.definition_id == r.definition_id)
+                || (t.r#type == "configuration_retirement"
+                    && s.configuration(&t.definition_id).is_ok_and(|source| {
+                        source.r#type == r.r#type && source.definition_id == r.definition_id
+                    }))
+        })
 }
 
 /// Model provider sources are pure facts; only the public id must be unique.

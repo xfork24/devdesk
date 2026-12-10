@@ -1,5 +1,104 @@
 import { test, expect } from "../support/kernel";
 
+test("可在编辑器和列表删除草稿，已发布流程保留精确修订并保护在用引用", async ({
+  page,
+  kernel,
+}) => {
+  const command = (method: string, params: object) =>
+    kernel.rpc(method, { command_id: crypto.randomUUID(), ...params });
+  const create = async (name: string) => {
+    const { error, result } = await command("workflow.create", {
+      payload: {
+        name,
+        document: {
+          schema_version: 6,
+          stages: [{ key: "work", name: "工作" }],
+          steps: [
+            {
+              key: "done",
+              name: "检查输入",
+              stage: "work",
+              executor: { type: "control" },
+            },
+          ],
+        },
+      },
+    });
+    expect(error).toBeUndefined();
+    return result!;
+  };
+  const listDraft = await create("待从列表删除");
+  const editorDraft = await create("待从编辑器删除");
+  const workflowDraft = await create("待删除的发布流程");
+  const { error, result: published } = await command("workflow.publish", {
+    target: workflowDraft.id,
+    expected_revision: workflowDraft.revision,
+    payload: {},
+  });
+  expect(error).toBeUndefined();
+  const fork = await command("workflow.draft.create", {
+    target: published!.id,
+    payload: { name: "从待删除流程创建的草稿" },
+  });
+  expect(fork.error).toBeUndefined();
+
+  await page.goto("/?view=core&tab=workflows");
+  await page.getByRole("button", { name: /^待从编辑器删除/ }).click();
+  const editorDelete = page.getByRole("button", {
+    name: "删除草稿",
+    exact: true,
+  });
+  await expect(editorDelete).toBeVisible();
+  page.once("dialog", (dialog) => dialog.dismiss());
+  await editorDelete.click();
+  await expect(editorDelete).toBeVisible();
+  page.on("dialog", (dialog) => dialog.accept());
+  await editorDelete.click();
+  await expect(page.getByText("流程草稿已删除。")).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: /^待从编辑器删除/ }),
+  ).toHaveCount(0);
+  await page.getByRole("button", { name: "删除草稿：待从列表删除" }).click();
+  await expect(page.getByRole("button", { name: /^待从列表删除/ })).toHaveCount(
+    0,
+  );
+  for (const draft of [listDraft, editorDraft]) {
+    const updated = await command("workflow.draft.update", {
+      target: draft.id,
+      expected_revision: Number(draft.revision) + 1,
+      payload: { name: "从旧标签页修改" },
+    });
+    expect(updated.error?.message).toContain("草稿修订冲突");
+  }
+
+  await page
+    .getByRole("button", { name: "删除流程：DevDesk 基础测试流程" })
+    .click();
+  await expect(
+    page.getByRole("alert").filter({ hasText: "请先替换在用引用" }),
+  ).toBeVisible();
+  await page
+    .getByRole("button", { name: "删除流程：待删除的发布流程" })
+    .click();
+  await expect(page.getByText("流程已删除。")).toBeVisible();
+  await page.reload();
+  await expect(
+    page.getByRole("button", { name: "删除流程：待删除的发布流程" }),
+  ).toHaveCount(0);
+  const historical = await kernel.rpc("query.configuration_records", {
+    refs: [published!.id],
+  });
+  expect(historical.result?.records).toMatchObject([
+    { id: published!.id, retired: true },
+  ]);
+  const publishAgain = await command("workflow.publish", {
+    target: fork.result!.id,
+    expected_revision: fork.result!.revision,
+    payload: {},
+  });
+  expect(publishAgain.error?.message).toContain("原流程已删除");
+});
+
 test("空领域默认提供共享页面，管理员基础流程生成回执并接受人工确认", async ({
   page,
   kernel,
@@ -39,7 +138,9 @@ test("空领域默认提供共享页面，管理员基础流程生成回执并�
     page.getByRole("heading", { name: "流程与规范", exact: true }),
   ).toBeVisible();
   const workflows = page.getByRole("region", { name: "工作流程管理" });
-  const entry = workflows.getByRole("button", { name: /DevDesk 基础测试流程/ });
+  const entry = workflows.getByRole("button", {
+    name: /^DevDesk 基础测试流程/,
+  });
   await expect(entry).toBeVisible();
   await expect(
     workflows.getByRole("button", { name: "返回流程列表", exact: true }),

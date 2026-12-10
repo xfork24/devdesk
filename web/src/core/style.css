@@ -905,6 +905,18 @@ pre {
   color: #68748a;
   font-size: var(--devdesk-font-m);
 }
+.configuration-list-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: var(--devdesk-space-3);
+}
+.configuration-list-row > .action-control:first-child > button {
+  width: 100%;
+}
+.workflow-delete-action {
+  color: var(--devdesk-status-danger);
+}
 .configuration-layout form {
   min-width: 0;
 }
@@ -1726,8 +1738,73 @@ pre {
   display: inline-flex;
 }
 
-.extension-navigation:not(:empty) {
-  margin-top: 20px;
+.sidebar > .domain-sidebar {
+  flex-direction: column;
+}
+
+.domain-sidebar-group > .action-control > .nav,
+.domain-sidebar-children .nav {
+  width: 100%;
+  text-align: start;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.domain-sidebar-group > .action-control > .nav svg {
+  flex-shrink: 0;
+}
+
+.domain-sidebar-chevron {
+  margin-inline-start: auto;
+  transition: transform 150ms ease;
+  transform: rotate(-90deg);
+}
+
+.domain-sidebar-group [aria-expanded="true"] .domain-sidebar-chevron {
+  transform: none;
+}
+
+.domain-sidebar-children {
+  margin: 5px 0 7px 14px;
+  padding-inline-start: 7px;
+  border-inline-start: 1px solid #43506a;
+}
+
+.domain-sidebar-children .project-selector {
+  margin: 6px 0 10px;
+}
+
+.domain-sidebar-children .project-selector-field {
+  flex-basis: 44px;
+}
+
+.domain-sidebar-children .nav {
+  gap: 8px;
+  padding-inline: 9px;
+}
+
+.domain-content-navigation {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 12px;
+}
+
+.domain-content-navigation nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.domain-content-navigation .nav {
+  color: var(--devdesk-text);
+}
+
+.domain-content-navigation .nav:hover,
+.domain-content-navigation .nav.active {
+  background: var(--devdesk-accent-soft);
+  color: var(--devdesk-accent-strong);
 }
 
 /* Shared workflow runtime tree (lifted from domain package into @devdesk/web-kit). */

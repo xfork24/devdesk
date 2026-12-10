@@ -326,12 +326,9 @@ impl PlatformExtension for EngineeringPlatformExtension {
     }
 
     fn tick_stage(&self, ctx: &ExtensionContext<'_>) -> Result<bool> {
-        if let Some(project) = ctx.project_id
-            && Path::new(&ctx.store.root())
-                .join("execution/worktrees")
-                .is_dir()
-        {
-            CliGit::new(&ctx.host_root_path())?.retire_feature_worktrees(project)?;
+        let project_root = PathBuf::from(ctx.store.root());
+        if ctx.project_id.is_some() && project_root.join("execution/worktrees").is_dir() {
+            CliGit::new(&ctx.host_root_path())?.retire_feature_worktrees_in(&project_root)?;
             return Ok(true);
         }
         Ok(false)

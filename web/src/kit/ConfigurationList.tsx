@@ -14,6 +14,7 @@ type Props = {
   disabled?: boolean;
   newAction?: { label: string; onClick: () => void; selected: boolean };
   actions?: ReactNode;
+  rowActions?: (row: Row) => ReactNode;
   emptyMessage?: string;
   filterLabel?: string;
   filterPlaceholder?: string;
@@ -46,6 +47,7 @@ export function ConfigurationList({
   disabled = false,
   newAction,
   actions,
+  rowActions,
   emptyMessage,
   filterLabel = "搜索列表",
   filterPlaceholder = "搜索…",
@@ -99,27 +101,38 @@ export function ConfigurationList({
         )}
         {actions}
       </div>
-      {visible.map((row) => (
-        <ActionButton
-          type="button"
-          key={row.id}
-          disabled={disabled}
-          aria-pressed={selectedId === row.id}
-          className={selectedId === row.id ? "selected" : ""}
-          onClick={() => {
-            void onSelect(row);
-          }}
-        >
-          <strong>{displayText(row.name)}</strong>
-          <span>
-            {displayText(
-              row.type === "workflow_draft" ? "草稿" : `v${row.version}`,
-            )}
-            {row.scope &&
-              ` · ${displayText(row.scope === "global" ? "Global" : "项目")}`}
-          </span>
-        </ActionButton>
-      ))}
+      {visible.map((row) => {
+        const action = rowActions?.(row);
+        const selection = (
+          <ActionButton
+            type="button"
+            key={row.id}
+            disabled={disabled}
+            aria-pressed={selectedId === row.id}
+            className={selectedId === row.id ? "selected" : ""}
+            onClick={() => {
+              void onSelect(row);
+            }}
+          >
+            <strong>{displayText(row.name)}</strong>
+            <span>
+              {displayText(
+                row.type === "workflow_draft" ? "草稿" : `v${row.version}`,
+              )}
+              {row.scope &&
+                ` · ${displayText(row.scope === "global" ? "Global" : "项目")}`}
+            </span>
+          </ActionButton>
+        );
+        return action ? (
+          <div className="configuration-list-row" key={row.id}>
+            {selection}
+            {action}
+          </div>
+        ) : (
+          selection
+        );
+      })}
       {ready && rows.length > 0 && !visible.length && (
         <p className="muted configuration-list-empty">没有匹配的配置项。</p>
       )}

@@ -13,6 +13,9 @@ import {
 import { createPortal } from "react-dom";
 import { Layers3 } from "lucide-react";
 import { version } from "../../package.json";
+import { DomainProvider } from "./context";
+import { SandboxNavigation } from "./domain-sidebar";
+import type { DomainSidebar } from "./sidebar-model";
 
 const ExtensionLayout = createContext<{
   outlet: HTMLElement | null;
@@ -41,7 +44,7 @@ export function WorkbenchLayout({
   children,
   overlay,
 }: {
-  navigation: ReactNode;
+  navigation: ReactNode | ((outlet: ReactNode) => ReactNode);
   /** The core's own links; shown only while no domain page is mounted. */
   fallbackNavigation?: ReactNode;
   children: ReactNode;
@@ -61,6 +64,9 @@ export function WorkbenchLayout({
   const drag = useRef<{ x: number; width: number } | null>(null);
   const resizeSidebar = (width: number) =>
     setPreferredWidth(Math.max(minSidebarWidth, Math.min(width, widthLimit)));
+  const extensionOutlet = (
+    <div ref={setOutlet} className="extension-navigation" />
+  );
 
   return (
     <div
@@ -73,9 +79,11 @@ export function WorkbenchLayout({
           <strong>DevDesk</strong>
           <small className="muted">v{version}</small>
         </div>
-        {navigation}
+        {typeof navigation === "function"
+          ? navigation(extensionOutlet)
+          : navigation}
         {!mounted && fallbackNavigation}
-        <div ref={setOutlet} className="extension-navigation" />
+        {typeof navigation !== "function" && extensionOutlet}
       </aside>
       <div
         className="sidebar-resizer"
@@ -136,13 +144,30 @@ export function WorkbenchLayout({
 
 export function DomainLayout({
   navigation,
+  sidebar,
   children,
   overlay,
 }: {
   navigation: ReactNode;
+  sidebar?: DomainSidebar;
   children: ReactNode;
   overlay?: ReactNode;
 }) {
+  const bridge = useContext(DomainProvider)?.sidebar;
+  return (
+    <>
+      {bridge && sidebar ? (
+        <SandboxNavigation bridge={bridge} sidebar={sidebar} />
+      ) : (
+        <ExtensionNavigation>{navigation}</ExtensionNavigation>
+      )}
+      {children}
+      {overlay}
+    </>
+  );
+}
+
+export function ExtensionNavigation({ children }: { children: ReactNode }) {
   const extension = useContext(ExtensionLayout);
   const outlet = extension?.outlet;
   const setMounted = extension?.setMounted;
@@ -155,17 +180,7 @@ export function DomainLayout({
     !extension &&
     document.documentElement.hasAttribute("data-domain-sandbox")
   ) {
-    return (
-      <WorkbenchLayout navigation={navigation} overlay={overlay}>
-        {children}
-      </WorkbenchLayout>
-    );
+    return <div className="domain-content-navigation">{children}</div>;
   }
-  return (
-    <>
-      {outlet && createPortal(navigation, outlet)}
-      {children}
-      {overlay}
-    </>
-  );
+  return outlet && createPortal(children, outlet);
 }

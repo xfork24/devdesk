@@ -1,3 +1,4 @@
+import { DomainProvider } from "../sdk/context";
 import { displayText } from "../sdk/display-text";
 import { useReadRequest } from "../sdk/use-read-request";
 import {
@@ -8,7 +9,14 @@ import {
 } from "../sdk/ActionFeedback";
 import { useActionFeedback } from "../sdk/action-feedback";
 import { ConfigurationList } from "./ConfigurationList";
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from "react";
 import { ResourceEditor } from "./AgentCatalog";
 import { ConfigurationUsage } from "./ConfigurationUsage";
 import {
@@ -544,6 +552,7 @@ function SourceManager({
       .finally(() => setLoading(false));
   }, [load, setError]);
   const [deletedSource, setDeletedSource] = useState<Row>();
+  const isolated = useContext(DomainProvider)?.isolated;
   const sourceKind = kind === "http" ? "http_api" : "mcp";
   const selected =
     sources.find(
@@ -630,6 +639,45 @@ function SourceManager({
         r.data.source.kind === (kind === "http" ? "http_api" : "mcp"),
     ),
   );
+  if (isolated) {
+    const tools = latest(
+      catalog.filter(
+        (row) =>
+          row.type === "tool" && row.data.integration_ref === selected?.id,
+      ),
+    );
+    return (
+      <section className="panel" aria-label={`${names[kind]} 接入管理`}>
+        <div className="panel-heading">
+          <h2>{displayText(names[kind])} 接入源</h2>
+        </div>
+        <div className="configuration-layout">
+          <ConfigurationList
+            records={rows}
+            selectedId={selected?.id}
+            ready={!loading}
+            onSelect={choose}
+            emptyMessage="尚无接入源。"
+          />
+          {selected && (
+            <article aria-label="接入源详情">
+              <h3>
+                {displayText(selected.name)} · v{selected.version}
+              </h3>
+              {tools.length > 0 && (
+                <ul aria-label="已发布工具">
+                  {tools.map((tool) => (
+                    <li key={tool.id}>{displayText(tool.name)}</li>
+                  ))}
+                </ul>
+              )}
+            </article>
+          )}
+        </div>
+        {error && <p role="alert">{displayText(error)}</p>}
+      </section>
+    );
+  }
   return (
     <>
       <section

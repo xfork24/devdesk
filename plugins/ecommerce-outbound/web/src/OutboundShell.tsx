@@ -16,9 +16,9 @@ const navItems = [
   [CONTRIBUTIONS.settings, "履约设置", Settings2],
 ] as const;
 
-function CreateShopAction() {
+function CreateShopAction({ onClose }: { onClose?: () => void }) {
   const { epoch, project, request } = useDomain();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(!!onClose);
   const [title, setTitle] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -39,6 +39,7 @@ function CreateShopAction() {
       });
       setTitle("");
       setOpen(false);
+      onClose?.();
       if (typeof created?.id === "string") {
         project.select(created.id);
       }
@@ -81,6 +82,7 @@ function CreateShopAction() {
           disabled={busy}
           onClick={() => {
             setOpen(false);
+            onClose?.();
             setError("");
           }}
         >
@@ -108,6 +110,12 @@ export function OutboundShell({
   children: ReactNode;
 }) {
   const { navigate, project, route } = useDomain();
+  const [creating, setCreating] = useState(false);
+  const goToTab = (tab: string) =>
+    navigate({ view: CONTRIBUTIONS.workbench, params: { tab } });
+  const onWorkbenchTab = (tab: string) =>
+    active === CONTRIBUTIONS.workbench &&
+    workbenchTab(route.params.tab) === tab;
   const navigation = (
     <>
       <ProjectSelector create={<CreateShopAction />} />
@@ -131,15 +139,8 @@ export function OutboundShell({
             key={tab}
             type="button"
             className="nav"
-            aria-current={
-              active === CONTRIBUTIONS.workbench &&
-              workbenchTab(route.params.tab) === tab
-                ? "page"
-                : undefined
-            }
-            onClick={() =>
-              navigate({ view: CONTRIBUTIONS.workbench, params: { tab } })
-            }
+            aria-current={onWorkbenchTab(tab) ? "page" : undefined}
+            onClick={() => goToTab(tab)}
           >
             <Icon size={18} aria-hidden="true" />
             {label}
@@ -150,7 +151,39 @@ export function OutboundShell({
   );
 
   return (
-    <DomainLayout navigation={navigation}>
+    <DomainLayout
+      navigation={navigation}
+      sidebar={{
+        groups: [
+          {
+            label: "电商出库导航",
+            items: navItems.map(([id, label]) => ({
+              id,
+              label,
+              icon:
+                id === CONTRIBUTIONS.fulfillment ? "fulfillment" : "settings",
+              current: active === id,
+            })),
+          },
+          {
+            label: "工作台导航",
+            items: workbenchTabs.map(([id, label, , icon]) => ({
+              id,
+              label,
+              icon,
+              current: onWorkbenchTab(id),
+            })),
+          },
+        ],
+        onSelect: (id) => {
+          if (navItems.some(([view]) => view === id)) navigate({ view: id });
+          else if (workbenchTabs.some(([tab]) => tab === id)) goToTab(id);
+        },
+        project: {
+          create: { label: "新建店铺项目", onClick: () => setCreating(true) },
+        },
+      }}
+    >
       <main className="eo-page">
         {title && (
           <header className="eo-header">
@@ -160,13 +193,19 @@ export function OutboundShell({
             </div>
           </header>
         )}
+        {creating && (
+          <section className="eo-banner" aria-label="新建店铺项目">
+            <h2>新建店铺项目</h2>
+            <CreateShopAction onClose={() => setCreating(false)} />
+          </section>
+        )}
         {!project.id && active === CONTRIBUTIONS.fulfillment ? (
           <section className="eo-banner" aria-label="创建店铺项目引导">
             <h2>尚未选择店铺项目</h2>
             <p className="eo-empty">
               电商出库按店铺隔离项目，仅凭店铺标题即可创建。请在左侧新建或选择店铺项目开始履约。
             </p>
-            <CreateShopAction />
+            {!creating && <CreateShopAction />}
           </section>
         ) : (
           children

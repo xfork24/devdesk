@@ -100,6 +100,10 @@ fn runtime_preflight_failure(code: i32, stderr: &[u8], required_bytes: u64) -> E
         ),
         74 => ("runtime_not_executable", "运行时挂载目录不允许执行依赖程序"),
         75 => ("runtime_space_insufficient", "容器运行时挂载的可用空间不足"),
+        125 if is_desktop_bind_lookup(stderr) => (
+            "runtime_volume_unavailable",
+            "Docker Desktop 的文件共享无法解析宿主机运行目录，容器尚未启动",
+        ),
         _ => (
             "runtime_volume_unavailable",
             "运行时 volume 验证失败，请检查 Docker 共享目录、用户权限及磁盘空间",
@@ -120,6 +124,34 @@ fn runtime_preflight_failure(code: i32, stderr: &[u8], required_bytes: u64) -> E
                 "diagnostic": detail.unwrap_or_default(),
             }),
         )
+}
+
+fn is_desktop_bind_lookup(stderr: &[u8]) -> bool {
+    let stderr = String::from_utf8_lossy(stderr);
+    stderr.contains("invalid mount config for type \"bind\"")
+        && (stderr.contains("bind source path does not exist: /host_mnt/")
+            || (stderr.contains("stat /host_mnt/") && stderr.contains(": operation not permitted")))
+}
+
+#[cfg(any(target_os = "macos", test))]
+fn failed_desktop_bind<'a>(
+    probe: &Output,
+    sources: impl Iterator<Item = &'a Path>,
+) -> Option<&'a Path> {
+    if probe.code != 125 || !is_desktop_bind_lookup(&probe.stderr) {
+        return None;
+    }
+    let stderr = String::from_utf8_lossy(&probe.stderr);
+    sources.filter(|source| source.is_dir()).find(|source| {
+        let mapped = format!("/host_mnt{}", source.display());
+        stderr.lines().any(|line| {
+            line.trim_end()
+                .ends_with(&format!("bind source path does not exist: {mapped}"))
+                || line
+                    .trim_end()
+                    .ends_with(&format!("stat {mapped}: operation not permitted"))
+        })
+    })
 }
 
 pub(crate) fn daemon_info(format: &str, timeout: Duration) -> Result<Output> {
@@ -582,6 +614,78 @@ impl DockerSandbox {
             sandbox.runtime_cache = Some(crate::storage_maintenance::shared_runtime(data)?);
         }
         Ok(sandbox)
+    }
+
+    #[cfg(target_os = "macos")]
+    fn refresh_desktop_bind(&self, source: &Path, deadline: std::time::Instant) -> bool {
+        // Domain project stores can be siblings of the Host's core store.
+        let dataset = self.dataset_root.as_deref().and_then(|data| {
+            [Some(data), data.parent()]
+                .into_iter()
+                .flatten()
+                .find(|candidate| self.root.starts_with(candidate) && source.starts_with(candidate))
+        });
+        let project = self.root.parent().filter(|path| source.starts_with(path));
+        let home = std::env::var_os("HOME").map(PathBuf::from);
+        let mut visited = std::collections::BTreeSet::new();
+        for parent in [
+            source.parent(),
+            project,
+            dataset,
+            dataset.and_then(Path::parent),
+        ]
+        .into_iter()
+        .flatten()
+        {
+            let timeout = deadline.saturating_duration_since(std::time::Instant::now());
+            if timeout.is_zero() {
+                break;
+            }
+            let Ok(relative) = source.strip_prefix(parent) else {
+                continue;
+            };
+            if relative.as_os_str().is_empty()
+                || !parent.is_dir()
+                || parent.components().count() < 4
+                || home.as_deref() == Some(parent)
+                || !visited.insert(parent)
+                || parent.to_string_lossy().contains([',', '\n', '\r'])
+            {
+                continue;
+            }
+            // Walk the exact path from a reachable ancestor in the VM. The
+            // probe uses our pinned infrastructure image and receives no
+            // credentials. This mount never enters the workload container.
+            let args = vec![
+                "run".into(),
+                "--rm".into(),
+                "--pull=never".into(),
+                "--network=none".into(),
+                "--cap-drop=ALL".into(),
+                "--security-opt=no-new-privileges".into(),
+                "--read-only".into(),
+                "--mount".into(),
+                format!(
+                    "type=bind,source={},target=/refresh,readonly",
+                    parent.display()
+                ),
+                "--entrypoint=/bin/sh".into(),
+                crate::domain_packages::worker::IMAGE.into(),
+                "-c".into(),
+                "test -d \"$1\"".into(),
+                "devdesk-bind-refresh".into(),
+                Path::new("/refresh")
+                    .join(relative)
+                    .to_string_lossy()
+                    .into_owned(),
+            ];
+            if capture_split("docker", &args, timeout.min(Duration::from_secs(5)))
+                .is_ok_and(|output| output.code == 0)
+            {
+                return true;
+            }
+        }
+        false
     }
     pub(crate) fn dataset_containers_absent(&self) -> Result<bool> {
         let result = capture_split(
@@ -1412,11 +1516,29 @@ done"#;
             spec.image_id.clone(),
         ]);
         args.extend(spec.command[1..].iter().cloned());
-        let mut probe = capture_split("docker", &probe_args, Duration::from_secs(60))
-            .map_err(|e| e.technical_not_applied())?;
-        // macOS Docker Desktop VirtioFS can transiently return exit 125 with
-        // "bind source path does not exist" right after a host directory tree
-        // is recreated; retry briefly when every mount source exists on host.
+        let preflight = || {
+            capture_split("docker", &probe_args, Duration::from_secs(60))
+                .map_err(|e| e.technical_not_applied())
+        };
+        let mut probe = preflight()?;
+        #[cfg(target_os = "macos")]
+        if probe.code == 125
+            && is_desktop_bind_lookup(&probe.stderr)
+            && require_local_daemon().is_ok()
+        {
+            let deadline = std::time::Instant::now() + Duration::from_secs(15);
+            let mut refreshed = std::collections::BTreeSet::new();
+            while let Some(source) = failed_desktop_bind(
+                &probe,
+                runtime_mounts.iter().map(|(path, _)| path.as_path()),
+            ) {
+                if !refreshed.insert(source) || !self.refresh_desktop_bind(source, deadline) {
+                    break;
+                }
+                probe = preflight()?;
+            }
+        }
+        // Keep the short retry for normal daemon visibility delays.
         for delay_ms in [250u64, 750u64] {
             let transient_bind_miss = probe.code == 125
                 && String::from_utf8_lossy(&probe.stderr)
@@ -1427,8 +1549,7 @@ done"#;
                 break;
             }
             std::thread::sleep(Duration::from_millis(delay_ms));
-            probe = capture_split("docker", &probe_args, Duration::from_secs(60))
-                .map_err(|e| e.technical_not_applied())?;
+            probe = preflight()?;
         }
         if probe.code != 0 {
             return Err(runtime_preflight_failure(

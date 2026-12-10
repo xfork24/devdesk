@@ -29,8 +29,8 @@ macOS 上请使用已签名的 `devdesk-host` 以直接访问 Keychain，签名�
 | **Core Host** | `devdesk-core-host-0.6.0-<target>.tar.gz` | JSON-RPC 2.0、清单格式 2、领域协议 3；SQLite 基线 global `v25` / project `v65`；支持 6 种受管 Harness |
 | **Web Core** | `devdesk-core-web-0.6.0.tar.gz` | `web.react` 渲染目标、Web SDK 主版本 `1`、Web Kit `0.6`；提供共享前端运行时 `/assets/devdesk-ui.mjs` 与 `/assets/devdesk-kit.mjs` |
 | **Domain SDK** | `@devdesk/domain-sdk` `0.6.0` | 领域开发 CLI、JSON Schema、Host 能力快照、Worker 引导与 Web `.d.ts`（供开发端构建领域 ZIP） |
-| **软件开发领域包** | `software-development-0.6.44.zip` | 清单格式 2，依赖 `engineering.git/1` 与 `engineering.tests/1`，提供 Feature、Task、独立测试与 PR 交付工作台 |
-| **电商出库领域包** | `ecommerce-outbound-0.1.18.zip` | 清单格式 2，纯 L0 内核能力，提供订单录入、库房出库与物流配送工作台 |
+| **软件开发领域包** | `software-development-0.6.49.zip` | 清单格式 2，依赖 `engineering.git/1` 与 `engineering.tests/1`，提供 Feature、Task、独立测试与 PR 交付工作台 |
+| **电商出库领域包** | `ecommerce-outbound-0.1.20.zip` | 清单格式 2，纯 L0 内核能力，提供订单录入、库房出库与物流配送工作台 |
 
 ### 导入与激活领域包
 
@@ -132,6 +132,7 @@ export DEVDESK_ACCESS_TOKEN="<32-512位随机非空白ASCII密钥>"
 |---|---|
 | **数据集被占用（`dataset_locked`）** | 检查宿主机是否已有另一 Host 进程打开同一目录，避免并行启动 |
 | **Host 提示等待 Docker** | 启动 Docker Desktop 或 Docker Engine；Host 会在 Docker 恢复后自动复查原容器并继续调度 |
+| **Docker Desktop 拒绝挂载已存在的运行目录** | macOS 上替换同名目录后，Docker 虚拟机可能仍使用旧的路径视图。Host 对识别到的绑定路径用固定基础镜像做只读目录探测，再重新执行原挂载预检。项目归档保留空的 `execution` 和 `execution/sessions` 作为稳定挂载祖先。持续失败时，核对实际数据路径是否位于 Docker Desktop 的文件共享范围内。 |
 | **容器启动或权限准备失败** | 检查 Docker 服务、挂载路径许可、镜像可用性以及 Linux AppArmor 策略（`sandbox-policy --check`） |
 | **ZCode 首次准备超时** | 检查 Docker 磁盘空间、源码与依赖网络连通性及原准备状态；核对原操作后以同一配方重试可复用构建缓存 |
 | **模型连接或鉴权失败** | 核对冻结配置版本、系统凭据授权（macOS Keychain / Linux Secret Service）、容器网络及 Ollama 监听地址 |

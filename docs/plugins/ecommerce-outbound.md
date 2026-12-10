@@ -1,6 +1,6 @@
 # 电商出库领域插件（`ecommerce-outbound`）
 
-`plugins/ecommerce-outbound`（当前版本 `0.1.18`，出厂目录版本 `ecommerce-outbound-2`）是仅依赖 L0 通用能力的 L2 领域包，覆盖**下单审核 → 库房拣配质检 → 物流配送签收**。包内定义对象、流程、纯函数处理器和 React 页面，Host 提供持久化、工作流与审批。清单中的 `requires.rpc` 声明隔离工作台用到的项目、履约与讨论方法。
+`plugins/ecommerce-outbound`（当前版本 `0.1.20`，出厂目录版本 `ecommerce-outbound-2`）是仅依赖 L0 通用能力的 L2 领域包，覆盖**下单审核 → 库房拣配质检 → 物流配送签收**。包内定义对象、流程、纯函数处理器和 React 页面，Host 提供持久化、工作流与审批。隔离工作台通过 `requires.rpc` 声明履约、讨论、配置目录及项目流程草稿所需的接口。全局配置、历史与内核运行设置由工作台提供内核入口。
 
 ---
 
@@ -8,7 +8,7 @@
 
 `plugins/ecommerce-outbound/domain.json` 仅使用最精简的领域包声明：
 
-- **标识与版本**：`id: "ecommerce-outbound"`、`version: "0.1.18"`
+- **标识与版本**：`id: "ecommerce-outbound"`、`version: "0.1.20"`
 - **领域能力**：`requires.rpc` 声明 iframe 工作台所用的内核方法。业务计算由插件自带的 10 个 `implementation: "domain"` 工具与 3 个 `operation_evidence` 验证器完成。
 - **对象类型清单**：`entity_types: "configurations/entity-types/outbound.json"`（打包自 `entity-types/outbound.json`）。
 - **运行时入口**：`runtime.entry = "runtime/worker.mjs"`，零第三方依赖、零文件/网络 I/O，共注册 13 个纯函数处理器（完整输入/输出 Schema 均内联声明于 `domain.json`）。
@@ -183,7 +183,7 @@ npm --prefix plugins/ecommerce-outbound/web run typecheck
 # 2. 构建开发/测试用 ZIP（写入 target/web/ecommerce-outbound.zip）
 python3 plugins/ecommerce-outbound/build.py target/web/ecommerce-outbound.zip
 
-# 3. 正式发布打包（写入 dist/ecommerce-outbound-0.1.18.zip 及 .sha256）
+# 3. 正式发布打包（写入 dist/ecommerce-outbound-0.1.20.zip 及 .sha256）
 ./scripts/release/package.sh ecommerce-outbound
 
 # 4. 离线单测全部 13 个 Worker 纯函数处理器（经 sdk/domain/worker/bootstrap.mjs 执行）

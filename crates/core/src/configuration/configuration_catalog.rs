@@ -332,7 +332,8 @@ impl ConfigurationCatalogSnapshot {
             .is_none_or(|version| record.version >= *version)
     }
     pub fn is_retired(&self, record: &ConfigurationRecord) -> bool {
-        self.retired_identities.contains(&record.definition_id)
+        record.is_deleted_workflow_draft()
+            || self.retired_identities.contains(&record.definition_id)
             || self
                 .retired_sources
                 .contains(&(record.r#type.clone(), record.definition_id.clone()))

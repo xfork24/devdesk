@@ -575,7 +575,10 @@ impl CliGit {
         SqliteStore::project_path(&self.root, project)
     }
     fn repository(&self, project: &str) -> Result<PathBuf> {
-        let path = self.project(project)?.join("repository");
+        Self::repository_in(&self.project(project)?)
+    }
+    fn repository_in(project_root: &Path) -> Result<PathBuf> {
+        let path = project_root.join("repository");
         reject_symlink(&path)?;
         let canonical = fs::canonicalize(&path).map_err(storage)?;
         require(canonical == path, "仓库路径重定向")?;
@@ -1085,15 +1088,26 @@ impl CliGit {
     }
 
     pub fn retire_archived_worktrees(&self, project_id: &str) -> Result<usize> {
-        self.retire_worktrees(project_id, false)
+        self.retire_worktrees(&self.project(project_id)?, false)
     }
 
     pub fn retire_feature_worktrees(&self, project_id: &str) -> Result<usize> {
-        self.retire_worktrees(project_id, true)
+        self.retire_feature_worktrees_in(&self.project(project_id)?)
     }
 
-    fn retire_worktrees(&self, project_id: &str, only_archived: bool) -> Result<usize> {
-        let project = self.project(project_id)?;
+    pub(crate) fn retire_feature_worktrees_in(&self, project_root: &Path) -> Result<usize> {
+        self.retire_worktrees(project_root, true)
+    }
+
+    fn retire_worktrees(&self, project: &Path, only_archived: bool) -> Result<usize> {
+        reject_symlink(project)?;
+        for name in [
+            "project.sqlite3",
+            "project.sqlite3-wal",
+            "project.sqlite3-shm",
+        ] {
+            reject_symlink(&project.join(name))?;
+        }
         let mut db = rusqlite::Connection::open_with_flags(
             project.join("project.sqlite3"),
             if only_archived {
@@ -1166,10 +1180,10 @@ impl CliGit {
                 .map_err(storage)?
         };
         let mut retiring = Vec::new();
-        let repo = self.repository(project_id)?;
+        let repo = Self::repository_in(project)?;
         for (path, branch) in rows {
             let path = PathBuf::from(path);
-            self.check_worktree_location(&project, &path)?;
+            self.check_worktree_location(project, &path)?;
             if !path.is_dir() {
                 continue;
             }

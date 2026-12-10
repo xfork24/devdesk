@@ -416,6 +416,7 @@ impl Engine {
                     | "integration.project.bind"
                     | "project.configuration.update"
                     | "workflow.publish"
+                    | "workflow.delete"
                     | "workflow.draft.create"
                     | "workflow.draft.update"
                     | "standard.capture"

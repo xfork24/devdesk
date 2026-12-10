@@ -147,6 +147,11 @@ impl Workspace {
                 let turn = discussion_resource(engine, "turn", &params["target"])?;
                 owned_session(&turn["session_id"])?;
             }
+            "interaction.answer" => {
+                let engine = engine.as_deref().ok_or_else(discussion_permission)?;
+                let interaction = discussion_resource(engine, "interaction", &params["target"])?;
+                owned_session(&interaction["session_id"])?;
+            }
             "conversation.send" | "conversation.delete_turn" | "session.delete" => {
                 owned_session(&params["target"])?;
             }

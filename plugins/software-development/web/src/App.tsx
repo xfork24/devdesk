@@ -641,9 +641,10 @@ function App({
   const [dialog, setDialog] = useState<DialogSpec>();
   const [busy, setBusy] = useState(false);
   const mutationInFlight = useRef(false);
-  const [historyScope, setHistoryScope] = useState(
+  const [historyScope, setHistoryScope] = useState<"global" | "project">(
     route.history_scope === "global" ? "global" : "project",
   );
+  const visibleHistoryScope = domain.isolated ? "project" : historyScope;
   const [featurePage, setFeaturePage] = useState(Number(route.page || 0));
   const [projectPage, setProjectPage] = useState(0);
   const [view, setView] = useState<{
@@ -1696,16 +1697,35 @@ function App({
     }
   };
   const nav = [
-    ["overview", "工作总览", LayoutDashboard],
-    ["execution", "执行与交付", Workflow],
-    ["projects", "项目管理", Layers3],
-    ["discussion", "角色讨论", FileText],
-    ["workflows", "流程与规范", Workflow],
-    ["actors", "角色与代理", Library],
-    ["components", "基础组件", Settings],
-    ["history", "历史记录", History],
-    ["settings", "设置", Settings],
+    ["overview", "工作总览", LayoutDashboard, "overview"],
+    ["execution", "执行与交付", Workflow, "workflow"],
+    ["projects", "项目管理", Layers3, "projects"],
+    ["discussion", "角色讨论", FileText, "discussion"],
+    ["workflows", "流程与规范", Workflow, "workflow"],
+    ["actors", "角色与代理", Library, "library"],
+    ["components", "基础组件", Settings, "settings"],
+    ["history", "历史记录", History, "history"],
+    ["settings", "设置", Settings, "settings"],
   ] as const;
+  function selectTab(id: (typeof nav)[number][0]) {
+    preloadPage(id);
+    if (id === "execution") {
+      const root = queuedFeature?.workflow?.last?.id;
+      if (root && projectId) {
+        const args = { id: root, project_id: projectId };
+        void Promise.allSettled([
+          rpc(
+            "query.workflow_management_summary",
+            { ...args, child_offset: 0 },
+            { prefetch: true },
+          ),
+          rpc("query.workflow_progress", args, { prefetch: true }),
+        ]);
+      }
+      setExecutionTab(defaultExecutionTab);
+    }
+    setTab(id);
+  }
   // The package's selection is the core's project state; its create entry stays here.
   const projectSelector = (
     <ProjectSelector
@@ -1720,15 +1740,6 @@ function App({
   const navigation = (
     <>
       {projectSelector}
-      {(data?.total_projects || 0) > 50 && (
-        <Pagination
-          page={projectPage}
-          setPage={(page) => {
-            setProjectPage(page);
-          }}
-          hasMore={(projectPage + 1) * 50 < (data?.total_projects || 0)}
-        />
-      )}
       <nav aria-label="软件开发导航">
         {nav.map(([id, title, Icon]) => (
           <ActionButton
@@ -1736,25 +1747,7 @@ function App({
             className={tab === id ? "nav active" : "nav"}
             data-workbench-tab={id}
             aria-current={tab === id ? "page" : undefined}
-            onClick={() => {
-              preloadPage(id);
-              if (id === "execution") {
-                const root = queuedFeature?.workflow?.last?.id;
-                if (root && projectId) {
-                  const args = { id: root, project_id: projectId };
-                  void Promise.allSettled([
-                    rpc(
-                      "query.workflow_management_summary",
-                      { ...args, child_offset: 0 },
-                      { prefetch: true },
-                    ),
-                    rpc("query.workflow_progress", args, { prefetch: true }),
-                  ]);
-                }
-                setExecutionTab(defaultExecutionTab);
-              }
-              setTab(id);
-            }}
+            onClick={() => selectTab(id)}
             onMouseEnter={() => {
               preloadPage(id);
               if (
@@ -1876,7 +1869,31 @@ function App({
     </>
   );
   return (
-    <DomainLayout navigation={navigation} overlay={overlay}>
+    <DomainLayout
+      navigation={navigation}
+      sidebar={{
+        groups: [
+          {
+            label: "软件开发导航",
+            items: nav.map(([id, label, , icon]) => ({
+              id,
+              label,
+              icon,
+              current: tab === id,
+            })),
+          },
+        ],
+        onSelect: (id) => {
+          const item = nav.find(([tab]) => tab === id);
+          if (item) selectTab(item[0]);
+        },
+        project: {
+          onSelect: openProject,
+          create: { label: "打开 GitHub 项目", onClick: createProject },
+        },
+      }}
+      overlay={overlay}
+    >
       <>
         <header>
           <div className="sd-breadcrumb">
@@ -1945,7 +1962,9 @@ function App({
               </ActionButton>
             </div>
           )}
-          {data && <RuntimePreparationStatus request={rpc} />}
+          {data && !domain.isolated && (
+            <RuntimePreparationStatus request={rpc} />
+          )}
           {!project && data && (
             <div className="notice">
               打开 GitHub 仓库开始工作。
@@ -2445,6 +2464,15 @@ function App({
               group="actors"
             />
           )}
+          {tab === "projects" && (data?.total_projects || 0) > 50 && (
+            <Pagination
+              page={projectPage}
+              setPage={(page) => {
+                setProjectPage(page);
+              }}
+              hasMore={(projectPage + 1) * 50 < (data?.total_projects || 0)}
+            />
+          )}
           {data && tab === "projects" && (
             <ProjectSettings
               key={`projects:${projectId || "global"}:${catalogGeneration}:${configurationSession}:${directoryRevision}`}
@@ -2459,13 +2487,15 @@ function App({
               }}
             />
           )}
-          {data && tab === "history" && (
+          {data && tab === "history" && !domain.isolated && (
             <label>
               历史范围
               <ActionSelect
                 value={historyScope}
                 onChange={(e) => {
-                  setHistoryScope(e.target.value);
+                  setHistoryScope(
+                    e.target.value === "global" ? "global" : "project",
+                  );
                 }}
               >
                 <option value="project">当前项目</option>
@@ -2473,19 +2503,37 @@ function App({
               </ActionSelect>
             </label>
           )}
+          {data && tab === "history" && domain.isolated && (
+            <ActionButton onClick={() => domain.navigate({ view: "history" })}>
+              查看全局历史
+            </ActionButton>
+          )}
           {data && tab === "history" && (
             <CallHistory
-              key={`${projectId}:${historyScope}`}
+              key={`${projectId}:${visibleHistoryScope}`}
               request={rpc}
-              historyScope={historyScope === "global" ? "global" : "project"}
+              historyScope={visibleHistoryScope}
               project={
-                historyScope === "project" && projectId
+                visibleHistoryScope === "project" && projectId
                   ? { id: projectId }
                   : undefined
               }
             />
           )}
-          {data && tab === "settings" && (
+          {data && tab === "settings" && domain.isolated && (
+            <section className="panel">
+              <div className="panel-heading">
+                <h2>领域设置</h2>
+                <ActionButton
+                  onClick={() => domain.navigate({ view: "settings" })}
+                >
+                  打开内核设置
+                </ActionButton>
+              </div>
+              <DomainStorageSection />
+            </section>
+          )}
+          {data && tab === "settings" && !domain.isolated && (
             <>
               <section className="panel">
                 <div className="panel-heading">

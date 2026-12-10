@@ -26,6 +26,7 @@ export { default } from "react";
 export { createPortal } from "react-dom";
 export { jsx, jsxs } from "react/jsx-runtime";
 export { DomainLayout, WorkbenchLayout } from "./workbench-layout";
+export type { DomainSidebar } from "./sidebar-model";
 export {
   ActionButton,
   ActionForm,

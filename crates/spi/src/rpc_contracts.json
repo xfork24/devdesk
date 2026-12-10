@@ -2551,6 +2551,18 @@
       ]
     },
     {
+      "method": "workflow.delete",
+      "access": "mutation",
+      "scope": "explicit",
+      "precondition": "resource_read_set",
+      "sites": [
+        "crates/core/src/configuration/configuration_publication.rs",
+        "crates/core/src/entity/governance.rs",
+        "crates/host/src/domain_sandbox.rs",
+        "crates/host/src/governance.rs"
+      ]
+    },
+    {
       "method": "workflow.draft.create",
       "access": "mutation",
       "scope": "explicit",

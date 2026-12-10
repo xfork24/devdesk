@@ -1,7 +1,9 @@
 import { displayText } from "../sdk/display-text";
 import { ActionButton, ActionForm, ActionSelect } from "../sdk/ActionFeedback";
 import { useActionFeedback } from "../sdk/action-feedback";
+import { DomainProvider } from "../sdk/context";
 import {
+  useContext,
   useEffect,
   useState,
   useRef,
@@ -515,6 +517,8 @@ export function ModelFields({
   parameters: ReactNode;
 }) {
   type Candidate = ModelProvider["models"][number] & { displayName?: string };
+  const domain = useContext(DomainProvider);
+  const isolated = domain?.isolated === true;
   const [directory, setDirectory] = useState<{
     provider: string;
     models: Candidate[];
@@ -536,6 +540,7 @@ export function ModelFields({
   const endpoint = ollama ? data.endpoint || selected?.endpoint : undefined;
 
   useEffect(() => {
+    if (isolated) return;
     const controller = new AbortController();
     const forceRefresh = revision !== consumedRefresh.current;
     setLoading(true);
@@ -613,10 +618,11 @@ export function ModelFields({
     revision,
     modelEpoch,
     useDshCatalog,
+    isolated,
   ]);
 
   const choices: Candidate[] = [
-    ...(useDshCatalog
+    ...(useDshCatalog && !isolated
       ? []
       : providers
           .filter(
@@ -695,13 +701,27 @@ export function ModelFields({
           </ActionSelect>
         </label>
         <div className="actions">
-          <ActionButton
-            type="button"
-            disabled={loading}
-            onClick={() => setRevision((value) => value + 1)}
-          >
-            刷新模型目录
-          </ActionButton>
+          {isolated ? (
+            <ActionButton
+              type="button"
+              onClick={() =>
+                domain.navigate({
+                  view: "core",
+                  params: { config_tab: "model" },
+                })
+              }
+            >
+              在内核刷新模型目录
+            </ActionButton>
+          ) : (
+            <ActionButton
+              type="button"
+              disabled={loading}
+              onClick={() => setRevision((value) => value + 1)}
+            >
+              刷新模型目录
+            </ActionButton>
+          )}
         </div>
         {displayText(parameters)}
       </div>
@@ -710,10 +730,11 @@ export function ModelFields({
           {displayText(error)}
         </p>
       )}
-      {loading && (
+      {!isolated && loading && (
         <p role="status">正在后台刷新模型目录，已保存配置可继续编辑。</p>
       )}
-      {source && (
+      {isolated && <p className="muted">已发布的服务商模型目录</p>}
+      {!isolated && source && (
         <p className="muted">
           {displayText(source)}
           {displayText(

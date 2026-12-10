@@ -1,6 +1,6 @@
 # 软件开发领域插件（`software-development`）
 
-`plugins/software-development`（当前版本 `0.6.44`，出厂目录版本 `software-development-11`）是 DevDesk 面向软件工程交付的内置 L2 领域包。它使用 L0 编排能力、L1 工程扩展组 `engineering.git/1` 和 `engineering.tests/1`，以及工作台所需的 RPC，将需求分析、架构设计、任务拆解、独立 Red/Green 测试、代码评审、项目回归、GitHub Pull Request 合并和工作区同步串成可执行流程。
+`plugins/software-development`（当前版本 `0.6.49`，出厂目录版本 `software-development-12`）是 DevDesk 面向软件工程交付的内置 L2 领域包。它使用 L0 编排能力、L1 工程扩展组 `engineering.git/1` 和 `engineering.tests/1`，以及工作台所需的 RPC，将需求分析、架构设计、任务拆解、独立 Red/Green 测试、代码评审、项目回归、GitHub Pull Request 合并和工作区同步串成可执行流程。
 
 ---
 
@@ -8,10 +8,10 @@
 
 插件根清单位于 `plugins/software-development/domain.json`，核心边界如下：
 
-- **标识与版本**：`id: "software-development"`、`version: "0.6.44"`
+- **标识与版本**：`id: "software-development"`、`version: "0.6.49"`
 - **内核依赖（`requires`）**：
   - `extensions`: `["engineering.git/1", "engineering.tests/1"]` —— 插件不自带 `git.*`、`tests.*`、`workspace.*` 工具定义（这些定义位于 `kernel/engineering/`），而是通过扩展声明复用并在 Capability 与工作流中引用。
-  - `rpc` 包含 `domain.entity.purge` 和 `query.archived_work_cache`，用于在满足清理条件时永久清理 Feature，以及打开 Feature 时查询项目内的归档缓存状态。
+  - `rpc` 包含 `domain.entity.purge` 和 `query.archived_work_cache`，用于在满足清理条件时永久清理 Feature，以及打开 Feature 时查询项目内的归档缓存状态。隔离页面通过 `query.repository` 读取当前项目的仓库接入状态。
 - **扩展钩子与资源（`extensions`）**：
   - `engineering.git/1.handlers`：`worktree_branch` → `software-development.branch.plan`；`pull_request_creation` → `software-development.pull-request.create`。
   - `engineering.tests/1.handlers`：`test_discovery` → `software-development.tests.discover`。
@@ -42,7 +42,7 @@
 
 ## 岗位与 Agent
 
-出厂目录（`catalog/manifest.json`）提供 7 个 Role、7 个 Capability、7 个 Agent、15 个 Skill、17 个 Spec 和 24 个 Delivery Type。
+出厂目录（`catalog/manifest.json`）提供 7 个 Role、184 个 Capability、161 个 Agent、15 个 Skill、17 个 Spec 和 24 个 Delivery Type。
 
 ### 7 个核心岗位与出厂默认绑定
 
@@ -50,17 +50,17 @@
 
 | 岗位（Role） | 核心职责 | 出厂默认绑定 Agent | 默认 Harness + 模型 |
 | --- | --- | --- | --- |
-| `role-analyst:2`（Requirements Analyst） | 需求澄清与 PRD 起草 | `agent-analyst-zcode-glm-5-3-flash:4` | ZCode · GLM 5.3 Flash |
+| `role-analyst:2`（Requirements Analyst） | 需求澄清与 PRD 起草 | `agent-gpt-6-2-sol-analyst:8` | Codex · GPT-6.2 Sol High |
 | `role-architect:2`（Software Architect） | 架构/接口设计、任务 DAG 规划、冲突影响评估 | `agent-glm-architect:13` | DSH · GLM 5.3 |
-| `role-developer:2`（Software Developer） | 按 Red 基线实现代码、维护正式回归测试 | `agent-developer-pi-glm-5-3-flash:3` | Pi · GLM 5.3 Flash |
-| `role-tester:2`（Test Engineer） | 编写独立行为测试、自检有效 Red | `agent-tester-mcode-minimax-m3:3` | MCode · MiniMax M3 |
-| `role-reviewer:2`（Independent Reviewer） | 需求/设计/计划/Task/Feature 独立只读评审 | `agent-reviewer-opencode-minimax-m3-1-flash:4` | OpenCode · MiniMax M3.1 Flash |
+| `role-developer:2`（Software Developer） | 按 Red 基线实现代码、维护正式回归测试 | `agent-gpt-6-2-sol-developer:7` | Codex · GPT-6.2 Sol High |
+| `role-tester:2`（Test Engineer） | 编写独立行为测试、自检有效 Red | `agent-gpt-6-2-sol-tester:8` | Codex · GPT-6.2 Sol High |
+| `role-reviewer:2`（Independent Reviewer） | 需求/设计/计划/Task/Feature 独立只读评审 | `agent-gpt-6-2-sol-reviewer:9` | Codex · GPT-6.2 Sol High |
 | `role-team-manager:2`（Team Manager） | 根工作流与子工作流调度者（`orchestrator_role_ref`） | `agent-gpt-6-2-sol-team-manager:11` | Codex · GPT-6.2 Sol High |
 | `role-product-project-manager:1`（Project Manager） | 合并前产品验收与发布意见（`ready` / `needs_attention` / `hold`） | `agent-product-project-manager:3` | Pi · GLM 5.3 Flash |
 
 ### 岗位职责与运行时选择
 
-每个岗位发布一套默认 Agent 和 Capability。Capability 按岗位定义可用工具和交付规范，例如架构师 Capability 引用设计文档及任务计划规范。项目配置接口支持用 `role_runtime_bindings` 为岗位单独指定 Harness 与模型。Host 校验组合并在启动流程时冻结所选运行时。服务商、模型与 Harness 的可用组合见[运行时与外部接入](../design/reference/integrations.md)。
+每个岗位提供 23 个出厂支持的 Harness 与模型组合，每个组合都有独立的 Agent 和岗位 Capability。目录另提供 23 个通用工程 Capability。可在「角色与代理」浏览这些条目，在项目岗位绑定或角色讨论中选择对应的 Agent。项目配置接口也支持用 `role_runtime_bindings` 覆盖岗位运行时。Host 在流程启动时冻结所选组合。 [运行时与外部接入](../design/reference/integrations.md)
 
 ### 权限分级与角色讨论/经验
 
@@ -227,6 +227,10 @@ Feature `v17` 与 Task `v14` 均在工作流中声明 `operation_evidence["git.d
 | `software-development.delivery` | Pull Requests 与 Diff | `query.workflow_materials` | `DeliveryWorkbench`（`initialTab="execution"`） | 否 |
 | `software-development.engineering-settings` | 工程设置 | `query.repository` | `EngineeringSettings`（`initialTab="settings"`） | 否 |
 
+在隔离工作台中，包的 `requires.rpc` 声明目录、组件引用、项目测试配置和当前项目历史的读取接口。未打开项目时也可浏览基础组件、角色与代理及流程规范。模型页显示已发布的模型目录，实时模型目录从内核刷新。领域设置显示本包的存储状态，运行环境与模板设置通过「打开内核设置」进入，全局历史通过「查看全局历史」进入。
+
+创建和编辑 Feature 会读取项目选定的工作流及工作项配置。流程草稿、仓库同步与核对、工作流运行控制、材料与上下文修订、项目接入绑定按项目授权。全局配置的维护使用配置页上的「管理全局配置」入口。
+
 `plugins/software-development/web/src/` 下的主要领域组件：
 
 - **队列与范围**：`FeatureBranchQueue.tsx`（Feature 队列、前置依赖、永久删除）、`WorkflowScope.tsx`
@@ -246,7 +250,7 @@ npm --prefix plugins/software-development/web run typecheck
 # 2. 构建开发/测试用 ZIP（写入 target/web/software-development.zip）
 python3 plugins/software-development/build.py target/web/software-development.zip
 
-# 3. 正式发布打包（写入 dist/software-development-0.6.44.zip 及 .sha256）
+# 3. 正式发布打包（写入 dist/software-development-0.6.49.zip 及 .sha256）
 ./scripts/release/package.sh software-development
 
 # 4. 运行交付证据与领域包入口测试

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
+  ActionButton,
   ActionSelect,
   DomainStorageSection,
   useDomain,
@@ -19,7 +20,7 @@ import { workbenchTab } from "./workbench-navigation";
 import { CONTRIBUTIONS, DOMAIN_ID, errorMessage } from "./types";
 
 export function OutboundWorkbenchPage() {
-  const { project, request, route, navigate, shutdown } = useDomain();
+  const { project, request, route, navigate, shutdown, isolated } = useDomain();
   const tab = workbenchTab(route.params.tab);
   const [data, setData] = useState<Row>();
   const [error, setError] = useState("");
@@ -131,33 +132,54 @@ export function OutboundWorkbenchPage() {
                 <header className="page-heading">
                   <h1>历史记录</h1>
                 </header>
-                {project.id && (
-                  <label>
-                    历史范围
-                    <ActionSelect
-                      value={historyScope}
-                      onChange={(event) =>
-                        setHistoryScope(
-                          event.target.value === "project"
-                            ? "project"
-                            : "global",
-                        )
-                      }
-                    >
-                      <option value="project">当前店铺</option>
-                      <option value="global">全局</option>
-                    </ActionSelect>
-                  </label>
+                {isolated ? (
+                  <ActionButton onClick={() => navigate({ view: "history" })}>
+                    查看全局历史
+                  </ActionButton>
+                ) : (
+                  project.id && (
+                    <label>
+                      历史范围
+                      <ActionSelect
+                        value={historyScope}
+                        onChange={(event) =>
+                          setHistoryScope(
+                            event.target.value === "project"
+                              ? "project"
+                              : "global",
+                          )
+                        }
+                      >
+                        <option value="project">当前店铺</option>
+                        <option value="global">全局</option>
+                      </ActionSelect>
+                    </label>
+                  )
                 )}
                 <CallHistory
-                  key={historyScope}
+                  key={isolated ? "project" : historyScope}
                   request={request}
-                  project={historyScope === "project" ? selected : undefined}
-                  historyScope={historyScope}
+                  project={
+                    isolated || historyScope === "project"
+                      ? selected
+                      : undefined
+                  }
+                  historyScope={isolated ? "project" : historyScope}
                 />
               </>
             )}
-            {tab === "settings" && (
+            {tab === "settings" && isolated && (
+              <section className="panel">
+                <div className="panel-heading">
+                  <h2>领域设置</h2>
+                  <ActionButton onClick={() => navigate({ view: "settings" })}>
+                    打开内核设置
+                  </ActionButton>
+                </div>
+                <DomainStorageSection />
+              </section>
+            )}
+            {tab === "settings" && !isolated && (
               <>
                 <RuntimePreparationStatus request={request} />
                 <WorkbenchSettings

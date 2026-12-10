@@ -1,6 +1,7 @@
 import type { Data, DomainContext, DomainDestination } from "./context";
 import { RpcError, type Request } from "./rpc-types";
 import { createRequest } from "./workbench-request";
+import type { SidebarAction, SidebarBridge } from "./sidebar-model";
 
 export type SandboxState = {
   epoch: number;
@@ -8,6 +9,7 @@ export type SandboxState = {
   project: string;
   params: Record<string, string>;
   streamGeneration: number;
+  rpcMethods?: readonly string[];
 };
 
 type Bus = {
@@ -29,10 +31,21 @@ export function connectSandbox(
     }
   >();
   const subscriptions = new Map<number, DomainEventSource>();
+  const methods = new Set(initial.rpcMethods);
 
   function send(msg: Data) {
     port.postMessage(msg);
   }
+  let sidebarListener: ((action: SidebarAction) => void) | undefined;
+  const sidebar: SidebarBridge = {
+    publish: (menu) => send({ type: "sidebar", menu }),
+    listen(listener) {
+      sidebarListener = listener;
+      return () => {
+        if (sidebarListener === listener) sidebarListener = undefined;
+      };
+    },
+  };
 
   const transport: Request = (method, params = {}, options = {}) =>
     new Promise((resolve, reject) => {
@@ -72,6 +85,7 @@ export function connectSandbox(
   const request = createRequest(transport);
   port.onmessage = ({ data }) => {
     if (data?.type === "context") onState(data.state);
+    if (data?.type === "sidebar-action") sidebarListener?.(data.action);
     if (data?.type === "reply") {
       const call = calls.get(data.id);
       if (data.error)
@@ -111,6 +125,8 @@ export function connectSandbox(
     state: initial,
     context: (state) => ({
       epoch: state.epoch,
+      isolated: true,
+      canRequest: (method) => methods.has(method),
       contribution: state.contribution,
       project: { id: state.project, select },
       route: { params: state.params, replace, push },
@@ -120,6 +136,7 @@ export function connectSandbox(
       events,
       streamGeneration: state.streamGeneration,
       navigate,
+      sidebar,
       shutdown: async () => {
         throw new RpcError("permission_denied", "领域页面无权退出内核");
       },

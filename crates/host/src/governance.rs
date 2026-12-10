@@ -552,17 +552,21 @@ impl Workspace {
                     })?;
                 }
             }
-            if retirement && let Some(target) = target {
+            if (retirement || (method == "workflow.delete" && !local))
+                && let Some(target) = target
+            {
                 let catalog = engine.store.configuration_snapshot()?;
                 let source = catalog.state.configuration(target)?;
-                self.visit_project_catalogs(|project, catalog| {
-                    let refs =
-                        devdesk_core::project_configuration_references(&catalog.state, source);
-                    require(
-                        refs.is_empty(),
-                        format!("项目 {} 仍引用此定义，请先换绑", project.title),
-                    )
-                })?;
+                if retirement || source.r#type == "workflow" {
+                    self.visit_project_catalogs(|project, catalog| {
+                        let refs =
+                            devdesk_core::project_configuration_references(&catalog.state, source);
+                        require(
+                            refs.is_empty(),
+                            format!("项目 {} 仍引用此定义，请先换绑", project.title),
+                        )
+                    })?;
+                }
             }
             if query {
                 if local

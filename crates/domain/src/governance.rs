@@ -133,6 +133,10 @@ pub struct ConfigurationRecord {
     pub created_at: u64,
 }
 impl ConfigurationRecord {
+    pub fn is_deleted_workflow_draft(&self) -> bool {
+        self.r#type == "workflow_draft" && self.data["deleted"] == true
+    }
+
     pub fn decode<T: serde::de::DeserializeOwned>(&self) -> Result<T> {
         serde_json::from_value(self.data.clone())
             .map_err(|e| err("invalid_configuration", format!("{}: {e}", self.id)))
