@@ -123,6 +123,12 @@ impl Engine {
     }
     pub fn drive_controllers(&self) -> Result<()> {
         self.drive_native_controller_calls()?;
+        for selected in self.pending_runtime_records("workflow_controller", "paused")? {
+            match self.finalize_replaced_controller(&selected) {
+                Err(error) if error.retryable_conflict() => continue,
+                result => result?,
+            }
+        }
         for selected in self.pending_runtime_records("workflow_controller", "failed")? {
             match self.restart_stopped_timed_out_controller(&selected) {
                 Err(error) if error.retryable_conflict() => continue,
@@ -185,6 +191,82 @@ impl Engine {
         }
         Ok(())
     }
+
+    fn finalize_replaced_controller(&self, selected: &ResourceSnapshot) -> Result<()> {
+        let row = restored(self, selected)?;
+        let mut controller: WorkflowController = row.decode()?;
+        let Some(root) = controller.root_instance_id.as_deref() else {
+            return Ok(());
+        };
+        let run = one(self.store.as_ref(), "workflow_run_authority", root)?;
+        if !run.value.as_ref().is_some_and(|run| {
+            run["project_id"] == controller.project_id
+                && run["root_instance_id"] == root
+                && matches!(run["status"].as_str(), Some("completed" | "cancelled"))
+        }) {
+            return Ok(());
+        }
+        let driver = one(self.store.as_ref(), "workflow_driver_root", root)?;
+        if !driver.value.as_ref().is_some_and(|driver| {
+            let data = &driver["data"];
+            matches!(data["mode"].as_str(), Some("rust" | "manual"))
+                && data["retiring_controller_id"].is_null()
+        }) {
+            return Ok(());
+        }
+        let lease = one(self.store.as_ref(), "orchestration_lease", &row.id)?;
+        if lease
+            .value
+            .as_ref()
+            .is_some_and(|lease| !lease["root_instance_id"].is_null())
+        {
+            return Ok(());
+        }
+        let turns = controller
+            .session_id
+            .as_deref()
+            .map(|id| one(self.store.as_ref(), "session_active_turns", id))
+            .transpose()?;
+        if turns.as_ref().is_some_and(|turns| {
+            turns
+                .value
+                .as_ref()
+                .and_then(Value::as_array)
+                .is_none_or(|turns| !turns.is_empty())
+        }) {
+            return Ok(());
+        }
+        let command = Command {
+            command_id: format!(
+                "controller-finalize-replaced:{}:{}",
+                row.id, selected.revision
+            ),
+            target: Some(row.id.clone()),
+            expected_revision: Some(selected.revision),
+            payload: json!({"root_instance_id":root,"epoch":controller.epoch}),
+        };
+        let context = InvocationContext::workflow(
+            WorkflowActor::Coordinator {
+                source_id: row.id.clone(),
+            },
+            Some(controller.project_id.clone()),
+        );
+        let mut commit = WorkflowCommit::new(
+            self,
+            "runtime.controller.finalize_replaced",
+            &command,
+            &context,
+        )?;
+        commit.witness([version(&run), version(&driver), version(&lease)])?;
+        if let Some(turns) = turns {
+            commit.witness([version(&turns)])?;
+        }
+        controller.status = "closed".into();
+        commit.replace_record(selected, row, json!(controller))?;
+        commit.finish(&configuration_hash(&command), json!({"id":command.target}))?;
+        Ok(())
+    }
+
     fn observe_native_controller(&self, selected: &ResourceSnapshot) -> Result<()> {
         let row = restored(self, selected)?;
         let mut controller: WorkflowController = row.decode()?;

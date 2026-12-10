@@ -37,7 +37,7 @@ data/
         ├── artifacts/                           # 封存产物元数据与引用
         ├── payloads/                            # 内容寻址大正文存储
         ├── history/                             # 32 MiB Gzip 冷历史归档块
-        ├── features/<work-id>.pack              # 终态工作项不可变归档包
+        ├── workflows/<work-id>.pack             # 终态工作项不可变归档包
         └── cache/<work-id>/                     # 已归档工作项的按需 SQLite 读缓存 (7 天 TTL)
 ```
 
@@ -61,10 +61,12 @@ L0 通过 `resource_versions` 核对并发版本。封存终态工作项时，Ho
 |---|---|---|
 | **内容寻址正文存储** | [`payload_store.rs`](../../crates/adapters/src/storage/payload_store.rs) | 将大体积交付、协议与观察正文按内容摘要外置至 `payloads/`（单产物上限 64 MiB，读取时核验 SHA-256），库内仅保留轻量索引 |
 | **冷历史分块归档** | [`history_archive.rs`](../../crates/adapters/src/lifecycle/history_archive.rs) | 将已消费的旧 `workflow_output`、操作回执与历史正文打包写入 32 MiB 上限的 Gzip 压缩块（`history/`），库内替换为 `$devdesk_history_v1` 指针并回收散文件 |
-| **不可变终态工作包** | [`feature_pack.rs`](../../crates/adapters/src/lifecycle/feature_pack/mod.rs) | 当工作项及其整个工作流树终结（无活动写者、主管与待核对操作，且无需原地重试）后，Host 自动将其封包为 `features/<id>.pack`（格式 `devdesk-feature-pack/v1`，含 `feature.sqlite3`、带成员摘要的 `feature.json`、正文与可归属的 Git 操作日志），核验成员后从主项目库清退原记录并回收空闲页；干净且可由分支恢复的 Git 工作树一并清理 |
+| **不可变终态工作包** | [`feature_pack`](../../crates/adapters/src/lifecycle/feature_pack/mod.rs) | 当工作项及其整个工作流树终结（无活动写者、主管调度权或待核对操作，且无需原地重试）后，Host 自动将其封包为 `workflows/<work-id>.pack`（格式 `devdesk-feature-pack/v1`，含 `feature.sqlite3`、带成员摘要的 `feature.json`、正文与可归属的 Git 操作日志），核验成员后从主项目库清退原记录并回收空闲页；干净且可由分支恢复的 Git 工作树一并清理 |
 | **归档工作读缓存** | [`feature_cache.rs`](../../crates/adapters/src/lifecycle/feature_cache.rs) | 查看已归档工作项时，Host 在后台将其预取解压至 `cache/<id>/` 提供索引化分页与 SHA-256 原文件读取；按最后访问时间自动淘汰超过 **7 天**的缓存，缓存删除后可从 `.pack` 无损重建 |
 | **可丢弃展示投影** | [`feature_projection.rs`](../../crates/adapters/src/lifecycle/feature_projection.rs) | 维护面向工作台列表与流程详情的加速 SQLite 投影表；投影严格派生自已提交事实与事件游标，可随时通过重建命令按固定事件位置重新生成 |
 | **永久清理（Purge）** | [`domain_work_purge.rs`](../../crates/adapters/src/lifecycle/domain_work_purge.rs) | 对应 `domain.entity.purge`，仅允许人工对无阻塞活动（无活跃执行、工作流步骤、平台操作或仓库操作）的领域父子对象执行物理清除：先退役项目索引再删 `.pack` 文件，并保护仍被其他在线记录共享的旧正文；受阻时返回带 `error.data.blocker` 的 `domain_entity_busy` |
+
+已有项目在 Host 独占打开时将 `features/` 原子改名为 `workflows/`。包内容、文件名和索引摘要沿用原值。一个工作包按工作项保存，可以包含同一工作项的根流程和子流程。
 
 ### 离线存储维护 CLI
 

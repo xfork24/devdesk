@@ -111,6 +111,16 @@ fn reads_a_retired_receipt_and_original_payload_offset_from_one_feature_pack() {
             params![payload, feature],
         )
         .unwrap();
+    // A dormant read-only project can still read its previous directory.
+    fs::rename(root.join(DIRECTORY), root.join(LEGACY_DIRECTORY)).unwrap();
+    assert!(archive(root, &feature).is_ok());
+    migrate_directory(root).unwrap();
+    migrate_directory(root).unwrap();
+    assert!(!root.join(LEGACY_DIRECTORY).exists());
+    assert_eq!(
+        digest_reader(&mut File::open(&path).unwrap()).unwrap(),
+        archive_digest
+    );
     let (file, base, size) = payload_location(&engine, root, &payload).unwrap().unwrap();
     assert_eq!(size, 10);
     let mut bytes = [0; 4];

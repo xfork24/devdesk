@@ -644,7 +644,7 @@ mod tests {
                 .unwrap();
             File::create(dir.join("feature.sqlite3")).unwrap();
         }
-        let features = root.join("features");
+        let features = root.join(feature_pack::DIRECTORY);
         fs::create_dir(&features).unwrap();
         let pack = features.join(format!("{old}.pack"));
         File::create(&pack).unwrap();
@@ -676,7 +676,7 @@ mod tests {
         drop(archived);
         let bytes = fs::read(archived_db).unwrap();
         let feature = id();
-        let folder = root.join("features");
+        let folder = root.join(feature_pack::DIRECTORY);
         fs::create_dir(&folder).unwrap();
         let filename = format!("{feature}.pack");
         let pack = folder.join(&filename);

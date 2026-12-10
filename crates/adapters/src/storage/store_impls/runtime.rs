@@ -109,6 +109,7 @@ impl RuntimeQueueStore for SqliteStore {
                 match status {
                     "budget_exhausted" => runtime_queries::CONTROLLER_RECOVERABLE_BUDGET.to_owned(),
                     "failed" => runtime_queries::CONTROLLER_TIMEOUT_RECOVERY_READY.to_owned(),
+                    "paused" => runtime_queries::REPLACED_CONTROLLER_READY.to_owned(),
                     _ => runtime_queries::controller_ready(),
                 }
             )

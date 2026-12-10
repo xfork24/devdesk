@@ -8,6 +8,8 @@ use std::{
 use zip::{CompressionMethod, ZipArchive, ZipWriter, write::SimpleFileOptions};
 
 pub(super) const LAYOUT: &str = "single-host-resource-v2-feature-packs";
+pub(super) const DIRECTORY: &str = "workflows";
+const LEGACY_DIRECTORY: &str = "features";
 const FORMAT: &str = "devdesk-feature-pack/v1";
 
 mod archive;
@@ -66,16 +68,58 @@ pub(super) fn initialize(conn: &Connection) -> Result<()> {
     .map_err(storage)
 }
 
-fn pack_path(root: &Path, feature: &str) -> Result<PathBuf> {
+/// Upgrade the directory name while opening the project under its exclusive lock.
+pub(super) fn migrate_directory(root: &Path) -> Result<()> {
+    let legacy = root.join(LEGACY_DIRECTORY);
+    let current = root.join(DIRECTORY);
+    reject_symlink(&legacy)?;
+    reject_symlink(&current)?;
+    if legacy.try_exists().map_err(storage)? {
+        require(legacy.is_dir(), "原工作流归档路径不是目录")?;
+        require(
+            !current.try_exists().map_err(storage)?,
+            "工作流归档同时存在 features 和 workflows 目录",
+        )?;
+        fs::rename(legacy, current).map_err(storage)?;
+        File::open(root)
+            .and_then(|dir| dir.sync_all())
+            .map_err(storage)?;
+    } else if current.try_exists().map_err(storage)? {
+        require(current.is_dir(), "工作流归档路径不是目录")?;
+    }
+    Ok(())
+}
+
+pub(super) fn has_archive_directory(root: &Path) -> bool {
+    root.join(DIRECTORY).is_dir() || root.join(LEGACY_DIRECTORY).is_dir()
+}
+
+fn pack_path_in(dir: PathBuf, feature: &str) -> Result<PathBuf> {
     require(
         uuid::Uuid::parse_str(feature).is_ok(),
         "工作项 归档身份无效",
     )?;
-    let dir = root.join("features");
     reject_symlink(&dir)?;
     let path = dir.join(format!("{feature}.pack"));
     reject_symlink(&path)?;
     Ok(path)
+}
+
+fn pack_path(root: &Path, feature: &str) -> Result<PathBuf> {
+    pack_path_in(root.join(DIRECTORY), feature)
+}
+
+fn readable_pack_path(root: &Path, feature: &str) -> Result<PathBuf> {
+    let current = pack_path(root, feature)?;
+    if current.parent().unwrap().try_exists().map_err(storage)? {
+        return Ok(current);
+    }
+    // Read-only snapshots can open a project before an exclusive Host migrates it.
+    let legacy = pack_path_in(root.join(LEGACY_DIRECTORY), feature)?;
+    if legacy.try_exists().map_err(storage)? {
+        return Ok(legacy);
+    }
+    Ok(current)
 }
 
 fn feature_for(conn: &Connection, kind: &str, identity: &str) -> Result<Option<String>> {
@@ -98,7 +142,7 @@ fn feature_for(conn: &Connection, kind: &str, identity: &str) -> Result<Option<S
 }
 
 pub(super) fn archive(root: &Path, feature: &str) -> Result<ZipArchive<BufReader<File>>> {
-    let input = File::open(pack_path(root, feature)?).map_err(storage)?;
+    let input = File::open(readable_pack_path(root, feature)?).map_err(storage)?;
     ZipArchive::new(BufReader::new(input)).map_err(storage)
 }
 
@@ -200,7 +244,7 @@ pub(super) fn payload_location(
         .ok_or_else(|| err("storage", "工作项 正文段缺少偏移"))?;
     let length = member.size();
     Ok(Some((
-        File::open(pack_path(root, &feature)?).map_err(storage)?,
+        File::open(readable_pack_path(root, &feature)?).map_err(storage)?,
         offset,
         length,
     )))

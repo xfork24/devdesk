@@ -184,7 +184,7 @@ fn put(root: &Path, bytes: &[u8], artifact: Option<&Artifact>) -> Result<Body> {
         sync_directory(path.parent().unwrap())?;
         return Ok(body);
     }
-    if root.join("payloads/packs").is_dir() || root.join("features").is_dir() {
+    if root.join("payloads/packs").is_dir() || feature_pack::has_archive_directory(root) {
         let conn = Connection::open_with_flags(
             root.join("project.sqlite3"),
             rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
@@ -382,7 +382,9 @@ pub(super) fn archived_artifact(
 ) -> Result<Option<Vec<u8>>> {
     let db = root.join("project.sqlite3");
     reject_symlink(&db)?;
-    if !db.is_file() || (!root.join("payloads/packs").is_dir() && !root.join("features").is_dir()) {
+    if !db.is_file()
+        || (!root.join("payloads/packs").is_dir() && !feature_pack::has_archive_directory(root))
+    {
         return Ok(None);
     }
     let db = Connection::open_with_flags(db, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)

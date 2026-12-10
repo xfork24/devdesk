@@ -750,7 +750,7 @@ fn extension_ledger_scopes_operations_resources_and_predicates() {
     )
     .unwrap();
     let store_root = PathBuf::from(store.root());
-    let pack_path = |owner: &str| store_root.join("features").join(format!("{owner}.pack"));
+    let pack_path = |owner: &str| store_root.join("workflows").join(format!("{owner}.pack"));
     store.maintain_terminal_history().unwrap();
     assert!(pack_path(doomed_id).is_file());
     assert!(

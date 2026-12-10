@@ -6199,6 +6199,61 @@ fn switching_agent_to_rust_rejects_already_prepared_native_calls() {
 }
 
 #[test]
+fn completing_with_rust_closes_the_replaced_paused_manager() {
+    let directory = tempfile::tempdir().unwrap();
+    let e = engine(directory.path());
+    let root = start(&e, document());
+    cmd(
+        &e,
+        "orchestration.open",
+        Some(&root),
+        json!({
+            "role_ref":"software-development.role-team-manager:2",
+            "agent_ref":"software-development.agent-gpt-6-2-sol-team-manager:11",
+            "policy":WorkflowControlPolicy::default(),
+        }),
+    )
+    .unwrap();
+    let controller = cmd(
+        &e,
+        "workflow.driver.select",
+        Some(&root),
+        json!({"mode":"agent"}),
+    )
+    .unwrap()["driver"]["controller_id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let policy = rust_policy(&e, 16);
+    cmd(
+        &e,
+        "workflow.driver.select",
+        Some(&root),
+        json!({"mode":"rust","policy_ref":policy}),
+    )
+    .unwrap();
+    let manager_status = || {
+        e.store
+            .snapshot()
+            .unwrap()
+            .configuration(&controller)
+            .unwrap()
+            .data["status"]
+            .clone()
+    };
+    e.drive_controllers().unwrap();
+    assert_eq!(manager_status(), "paused");
+
+    for _ in 0..8 {
+        e.drive_rust_workflows().unwrap();
+        e.evaluate_workflows().unwrap();
+    }
+    assert_eq!(runtime(&e, &root)["runtime"]["status"], "completed");
+    e.drive_controllers().unwrap();
+    assert_eq!(manager_status(), "closed");
+}
+
+#[test]
 fn foreach_capacity_is_shared_by_inspection_admission_and_rust_selection() {
     let dir = tempfile::tempdir().unwrap();
     let e = engine(dir.path());

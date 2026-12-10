@@ -27,6 +27,7 @@ impl SqliteStore {
             "此目录是全局配置库；请打开其项目数据库",
         )?;
         let mut connection = open_engineering_connection(&root.join("project.sqlite3"))?;
+        feature_pack::migrate_directory(&root)?;
         feature_pack::recover_replacements(&connection, &root)?;
         if !connection
             .query_row("SELECT contract FROM dataset_layout WHERE id=1", [], |r| {

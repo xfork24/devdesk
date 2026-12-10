@@ -389,7 +389,7 @@ pub(crate) fn with_database<T>(
     digest: &str,
     read: impl FnOnce(&Connection) -> Result<T>,
 ) -> Result<T> {
-    let key = pack_path(root, feature)?;
+    let key = readable_pack_path(root, feature)?;
     let mut cache = DATABASES
         .get_or_init(Default::default)
         .lock()
@@ -517,7 +517,7 @@ pub(crate) fn remove_pack(root: &Path, feature: &str) -> Result<()> {
     feature_cache::remove(root, feature)?;
     crate::domain_work_purge::remove_path(
         root,
-        &Path::new("features").join(format!("{feature}.pack")),
+        &Path::new(DIRECTORY).join(format!("{feature}.pack")),
         false,
     )?;
     if let Some(cache) = DATABASES.get() {
