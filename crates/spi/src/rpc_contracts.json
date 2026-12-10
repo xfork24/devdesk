@@ -10,7 +10,7 @@
         "crates/core/src/entity/governance.rs",
         "crates/core/src/lib.rs",
         "crates/host/src/governance.rs",
-        "crates/host/src/workspace.rs"
+        "crates/host/src/workspace/rpc_commands.rs"
       ]
     },
     {
@@ -69,7 +69,7 @@
         "crates/core/src/entity/governance.rs",
         "crates/core/src/lib.rs",
         "crates/host/src/governance.rs",
-        "crates/host/src/workspace.rs"
+        "crates/host/src/workspace/rpc_commands.rs"
       ]
     },
     {
@@ -96,7 +96,7 @@
       "scope": "global",
       "precondition": "intent_revision",
       "sites": [
-        "crates/host/src/workspace.rs"
+        "crates/host/src/workspace/rpc_commands.rs"
       ]
     },
     {
@@ -105,7 +105,7 @@
       "scope": "global",
       "precondition": "intent_revision",
       "sites": [
-        "crates/host/src/workspace.rs"
+        "crates/host/src/workspace/rpc_commands.rs"
       ]
     },
     {
@@ -114,7 +114,7 @@
       "scope": "global",
       "precondition": "intent_revision",
       "sites": [
-        "crates/host/src/workspace.rs"
+        "crates/host/src/workspace/rpc_commands.rs"
       ]
     },
     {
@@ -123,7 +123,7 @@
       "scope": "global",
       "precondition": "none",
       "sites": [
-        "crates/host/src/workspace.rs"
+        "crates/host/src/workspace/rpc_commands.rs"
       ]
     },
     {
@@ -132,7 +132,7 @@
       "scope": "global",
       "precondition": "intent_revision",
       "sites": [
-        "crates/host/src/workspace.rs"
+        "crates/host/src/workspace/rpc_commands.rs"
       ]
     },
     {
@@ -141,7 +141,7 @@
       "scope": "global",
       "precondition": "intent_revision",
       "sites": [
-        "crates/host/src/workspace.rs"
+        "crates/host/src/workspace/rpc_commands.rs"
       ]
     },
     {
@@ -229,7 +229,7 @@
         "crates/core/src/configuration/configuration_transfers.rs",
         "crates/core/src/configuration/default_permissions.rs",
         "crates/host/src/templates.rs",
-        "crates/host/src/workspace.rs"
+        "crates/host/src/workspace/rpc_dispatch.rs"
       ]
     },
     {
@@ -306,7 +306,7 @@
       "precondition": "resource_read_set",
       "sites": [
         "crates/core/src/session/conversations.rs",
-        "crates/host/src/workspace.rs"
+        "crates/host/src/workspace/rpc_commands.rs"
       ]
     },
     {
@@ -316,7 +316,7 @@
       "precondition": "resource_read_set",
       "sites": [
         "crates/core/src/session/session_commands.rs",
-        "crates/host/src/workspace.rs"
+        "crates/host/src/workspace/rpc_commands.rs"
       ]
     },
     {
@@ -334,7 +334,8 @@
         "crates/core/src/configuration/permission_switch.rs",
         "crates/core/src/workflow/workflow_evaluation.rs",
         "crates/host/src/permission_resources.rs",
-        "crates/host/src/workspace.rs"
+        "crates/host/src/workspace/global_discussion.rs",
+        "crates/host/src/workspace/rpc_commands.rs"
       ]
     },
     {
@@ -344,7 +345,7 @@
       "precondition": "intent_revision",
       "sites": [
         "crates/host/src/model_providers.rs",
-        "crates/host/src/workspace.rs"
+        "crates/host/src/workspace/rpc_dispatch.rs"
       ]
     },
     {
@@ -363,7 +364,7 @@
       "precondition": "credential_binding_and_provider_head",
       "sites": [
         "crates/core/src/configuration/credential_updates.rs",
-        "crates/host/src/workspace.rs"
+        "crates/host/src/workspace/rpc_dispatch.rs"
       ]
     },
     {
@@ -598,7 +599,7 @@
       "precondition": "resource_read_set",
       "sites": [
         "crates/core/src/session/conversations.rs",
-        "crates/host/src/workspace.rs"
+        "crates/host/src/workspace/rpc_commands.rs"
       ]
     },
     {
@@ -608,7 +609,7 @@
       "precondition": "absence_and_dependencies",
       "sites": [
         "crates/core/src/entity/experience_directory.rs",
-        "crates/host/src/workspace.rs"
+        "crates/host/src/workspace/rpc_dispatch.rs"
       ]
     },
     {
@@ -878,7 +879,7 @@
       "precondition": "resource_read_set",
       "sites": [
         "crates/core/src/session/conversations.rs",
-        "crates/host/src/workspace.rs"
+        "crates/host/src/workspace/rpc_commands.rs"
       ]
     },
     {
@@ -1120,7 +1121,7 @@
         "crates/core/src/workflow/configured_workflows.rs",
         "crates/core/src/entity/governance.rs",
         "crates/host/src/governance.rs",
-        "crates/host/src/workspace.rs"
+        "crates/host/src/workspace/rpc_commands.rs"
       ]
     },
     {
@@ -1130,7 +1131,7 @@
       "precondition": "absence_and_dependencies",
       "sites": [
         "crates/core/src/lib.rs",
-        "crates/host/src/workspace.rs"
+        "crates/host/src/workspace/rpc_commands.rs"
       ]
     },
     {
@@ -1239,7 +1240,7 @@
       "precondition": "none",
       "sites": [
         "crates/host/src/governance.rs",
-        "crates/host/src/workspace.rs"
+        "crates/host/src/workspace/rpc_dispatch.rs"
       ]
     },
     {
@@ -1270,7 +1271,7 @@
       "scope": "explicit",
       "precondition": "none",
       "sites": [
-        "crates/host/src/workspace.rs"
+        "crates/host/src/workspace/rpc_dispatch.rs"
       ]
     },
     {
@@ -1304,7 +1305,8 @@
         "crates/core/src/command_catalog.rs",
         "crates/host/src/configuration_read.rs",
         "crates/host/src/governance.rs",
-        "crates/host/src/workspace.rs"
+        "crates/host/src/workspace/rpc_commands.rs",
+        "crates/host/src/workspace/rpc_dispatch.rs"
       ]
     },
     {
@@ -1372,7 +1374,7 @@
       "scope": "explicit",
       "precondition": "none",
       "sites": [
-        "crates/host/src/workspace.rs"
+        "crates/host/src/workspace/rpc_commands.rs"
       ]
     },
     {
@@ -1461,7 +1463,7 @@
       "precondition": "none",
       "sites": [
         "crates/core/src/lib.rs",
-        "crates/host/src/workspace.rs"
+        "crates/host/src/workspace/rpc_commands.rs"
       ]
     },
     {
@@ -1479,7 +1481,7 @@
       "scope": "explicit",
       "precondition": "none",
       "sites": [
-        "crates/host/src/workspace.rs"
+        "crates/host/src/workspace/rpc_dispatch.rs"
       ]
     },
     {
@@ -1489,7 +1491,7 @@
       "precondition": "none",
       "sites": [
         "crates/core/src/lib.rs",
-        "crates/host/src/workspace.rs"
+        "crates/host/src/workspace/rpc_commands.rs"
       ]
     },
     {
@@ -1549,7 +1551,7 @@
       "scope": "explicit",
       "precondition": "none",
       "sites": [
-        "crates/host/src/workspace.rs"
+        "crates/host/src/workspace/rpc_dispatch.rs"
       ]
     },
     {
@@ -1558,7 +1560,7 @@
       "scope": "explicit",
       "precondition": "none",
       "sites": [
-        "crates/host/src/workspace.rs"
+        "crates/host/src/workspace/rpc_dispatch.rs"
       ]
     },
     {
@@ -1589,7 +1591,7 @@
       "scope": "explicit",
       "precondition": "none",
       "sites": [
-        "crates/host/src/workspace.rs"
+        "crates/host/src/workspace/rpc_commands.rs"
       ]
     },
     {
@@ -1626,7 +1628,7 @@
       "scope": "explicit",
       "precondition": "none",
       "sites": [
-        "crates/host/src/workspace.rs"
+        "crates/host/src/workspace/rpc_dispatch.rs"
       ]
     },
     {
@@ -1647,7 +1649,7 @@
       "scope": "explicit",
       "precondition": "none",
       "sites": [
-        "crates/host/src/workspace.rs"
+        "crates/host/src/workspace/rpc_commands.rs"
       ]
     },
     {
@@ -1656,7 +1658,7 @@
       "scope": "explicit",
       "precondition": "none",
       "sites": [
-        "crates/host/src/workspace.rs"
+        "crates/host/src/workspace/rpc_commands.rs"
       ]
     },
     {
@@ -1666,7 +1668,7 @@
       "precondition": "none",
       "sites": [
         "crates/core/src/lib.rs",
-        "crates/host/src/workspace.rs"
+        "crates/host/src/workspace/rpc_commands.rs"
       ]
     },
     {
@@ -1676,7 +1678,8 @@
       "precondition": "none",
       "sites": [
         "crates/core/src/session/conversations.rs",
-        "crates/host/src/workspace.rs"
+        "crates/host/src/workspace/global_discussion.rs",
+        "crates/host/src/workspace/rpc_commands.rs"
       ]
     },
     {
@@ -1686,7 +1689,8 @@
       "precondition": "none",
       "sites": [
         "crates/core/src/session/conversations.rs",
-        "crates/host/src/workspace.rs"
+        "crates/host/src/workspace/global_discussion.rs",
+        "crates/host/src/workspace/rpc_commands.rs"
       ]
     },
     {
@@ -1695,7 +1699,7 @@
       "scope": "global",
       "precondition": "none",
       "sites": [
-        "crates/host/src/workspace.rs"
+        "crates/host/src/workspace/rpc_dispatch.rs"
       ]
     },
     {
@@ -1798,7 +1802,7 @@
         "crates/core/src/history.rs",
         "crates/core/src/integration/integrations.rs",
         "crates/host/src/integrations.rs",
-        "crates/host/src/workspace.rs"
+        "crates/host/src/workspace/rpc_commands.rs"
       ]
     },
     {
@@ -1807,7 +1811,7 @@
       "scope": "explicit",
       "precondition": "none",
       "sites": [
-        "crates/host/src/workspace.rs"
+        "crates/host/src/workspace/rpc_commands.rs"
       ]
     },
     {
@@ -1818,7 +1822,7 @@
       "sites": [
         "crates/core/src/configuration/standards.rs",
         "crates/host/src/governance.rs",
-        "crates/host/src/workspace.rs"
+        "crates/host/src/workspace/rpc_commands.rs"
       ]
     },
     {
@@ -1905,7 +1909,7 @@
       "scope": "explicit",
       "precondition": "none",
       "sites": [
-        "crates/host/src/workspace.rs"
+        "crates/host/src/workspace/rpc_dispatch.rs"
       ]
     },
     {
@@ -1933,7 +1937,7 @@
       "scope": "explicit",
       "precondition": "none",
       "sites": [
-        "crates/host/src/workspace.rs"
+        "crates/host/src/workspace/rpc_dispatch.rs"
       ]
     },
     {
@@ -1962,7 +1966,7 @@
       "scope": "explicit",
       "precondition": "none",
       "sites": [
-        "crates/host/src/workspace.rs"
+        "crates/host/src/workspace/rpc_dispatch.rs"
       ]
     },
     {
@@ -2036,7 +2040,7 @@
       "sites": [
         "crates/core/src/command_catalog.rs",
         "crates/core/src/lib.rs",
-        "crates/host/src/workspace.rs"
+        "crates/host/src/workspace/rpc_commands.rs"
       ]
     },
     {
@@ -2073,7 +2077,7 @@
       "scope": "global",
       "precondition": "intent_revision",
       "sites": [
-        "crates/host/src/workspace.rs"
+        "crates/host/src/workspace/rpc_commands.rs"
       ]
     },
     {
@@ -2082,7 +2086,7 @@
       "scope": "global",
       "precondition": "intent_revision",
       "sites": [
-        "crates/host/src/workspace.rs"
+        "crates/host/src/workspace/rpc_commands.rs"
       ]
     },
     {
@@ -2091,7 +2095,7 @@
       "scope": "global",
       "precondition": "none",
       "sites": [
-        "crates/host/src/workspace.rs"
+        "crates/host/src/workspace/rpc_commands.rs"
       ]
     },
     {
@@ -2100,7 +2104,7 @@
       "scope": "global",
       "precondition": "intent_revision",
       "sites": [
-        "crates/host/src/workspace.rs"
+        "crates/host/src/workspace/rpc_commands.rs"
       ]
     },
     {
@@ -2109,7 +2113,7 @@
       "scope": "global",
       "precondition": "intent_revision",
       "sites": [
-        "crates/host/src/workspace.rs"
+        "crates/host/src/workspace/rpc_commands.rs"
       ]
     },
     {
@@ -2118,7 +2122,7 @@
       "scope": "global",
       "precondition": "none",
       "sites": [
-        "crates/host/src/workspace.rs"
+        "crates/host/src/workspace/rpc_commands.rs"
       ]
     },
     {
@@ -2127,7 +2131,7 @@
       "scope": "global",
       "precondition": "intent_revision",
       "sites": [
-        "crates/host/src/workspace.rs"
+        "crates/host/src/workspace/rpc_commands.rs"
       ]
     },
     {
@@ -2136,7 +2140,7 @@
       "scope": "global",
       "precondition": "intent_revision",
       "sites": [
-        "crates/host/src/workspace.rs"
+        "crates/host/src/workspace/rpc_commands.rs"
       ]
     },
     {
@@ -2145,7 +2149,7 @@
       "scope": "global",
       "precondition": "installation_absent_and_command_identity",
       "sites": [
-        "crates/host/src/workspace.rs"
+        "crates/host/src/workspace/rpc_dispatch.rs"
       ]
     },
     {
@@ -2172,7 +2176,8 @@
       "scope": "explicit",
       "precondition": "none",
       "sites": [
-        "crates/host/src/workspace.rs"
+        "crates/host/src/workspace/global_discussion.rs",
+        "crates/host/src/workspace/rpc_commands.rs"
       ]
     },
     {
@@ -2182,7 +2187,7 @@
       "precondition": "resource_read_set",
       "sites": [
         "crates/core/src/session/session_commands.rs",
-        "crates/host/src/workspace.rs"
+        "crates/host/src/workspace/rpc_commands.rs"
       ]
     },
     {
@@ -2199,7 +2204,8 @@
         "crates/core/src/configuration/permission_switch.rs",
         "crates/core/src/session/session_assembly.rs",
         "crates/host/src/governance.rs",
-        "crates/host/src/workspace.rs"
+        "crates/host/src/workspace/global_discussion.rs",
+        "crates/host/src/workspace/rpc_commands.rs"
       ]
     },
     {
@@ -2208,7 +2214,8 @@
       "scope": "explicit",
       "precondition": "none",
       "sites": [
-        "crates/host/src/workspace.rs"
+        "crates/host/src/workspace/global_discussion.rs",
+        "crates/host/src/workspace/rpc_commands.rs"
       ]
     },
     {
@@ -2217,7 +2224,7 @@
       "scope": "global",
       "precondition": "resource_read_set",
       "sites": [
-        "crates/host/src/workspace.rs"
+        "crates/host/src/workspace/rpc_dispatch.rs"
       ]
     },
     {
@@ -2432,7 +2439,7 @@
         "crates/core/src/entity/human_governance.rs",
         "crates/core/src/configuration/standards.rs",
         "crates/host/src/governance.rs",
-        "crates/host/src/workspace.rs"
+        "crates/host/src/workspace/rpc_dispatch.rs"
       ]
     },
     {

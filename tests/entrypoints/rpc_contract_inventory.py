@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Require review of every RPC/platform literal before it enters a dispatcher."""
 import json
+import importlib.util
 from pathlib import Path
 import re
 
@@ -10,6 +11,11 @@ PREFIXES = set("domain extension query project feature task work workflow conver
 
 
 def main():
+    architecture_path = ROOT / "scripts/check/check-architecture.py"
+    spec = importlib.util.spec_from_file_location("devdesk_architecture", architecture_path)
+    architecture = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(architecture)
+    test_only = architecture.test_only_modules(architecture.kernel_sources(ROOT / "crates"))
     inventory = json.loads((ROOT / "crates/spi/src/rpc_contracts.json").read_text())
     core_entries = {entry["method"]: entry for entry in inventory["entries"]}
     assert len(core_entries) == len(inventory["entries"]), "duplicate kernel ingress contract"
@@ -35,7 +41,7 @@ def main():
         ROOT / "crates/engineering-adapters/src",
     ):
         for path in base.rglob("*.rs"):
-            if path.name in {"loading_performance.rs", "history_tests.rs", "workflow_live.rs"}:
+            if path.resolve() in test_only or path.name in {"loading_performance.rs", "history_tests.rs", "workflow_live.rs"}:
                 continue
             content = re.split(r"\n#\[cfg\(test\)\]\s*\nmod tests\b", path.read_text(), maxsplit=1)[0]
             for name in re.findall(r'"([a-z][a-z_]*(?:\.[a-z][a-z_]*)+)"', content):

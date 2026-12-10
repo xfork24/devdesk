@@ -115,12 +115,12 @@
 
 | 端口 / 原语类别 | 核心方法 | 职责与实现入口 |
 |---|---|---|
-| **Harness 会话生命周期** | `open_session`、`begin_session`、`poll_session_start` | 异步启动/恢复会话并返回 `SessionReceipt` 或待续状态（[`ports.rs`](../../../crates/core/src/ports.rs)、[`harness.rs`](../../../crates/adapters/src/harness.rs)） |
+| **Harness 会话生命周期** | `open_session`、`begin_session`、`poll_session_start` | 异步启动/恢复会话并返回 `SessionReceipt` 或待续状态（[`ports.rs`](../../../crates/core/src/ports.rs)、[`harness.rs`](../../../crates/adapters/src/harness/mod.rs)） |
 | **Harness 轮次与交互** | `dispatch_turn`、`poll_session`、`answer_tool_call`、`answer_interaction`、`session_log` | 派发轮次、轮询 `ConversationObservation`、回复工具/交互与读取日志（同上） |
 | **Worker 停止与清理** | `stop_session`、`inspect_worker_stop`、`cleanup_worker`、`inspect_worker_cleanup` | 区分进程停止与容器清理，返回可核对的停止/移除证明（同上） |
-| **Docker 容器原语** | `create`、`inspect`、`start`、`attach_command`、`logs`、`logs_split`、`stop`、`remove` | 底层容器管理与 stdio 附着，不删除共享镜像（[`docker.rs`](../../../crates/adapters/src/docker.rs)） |
-| **安装与权限准备** | `prepare_harness`、`ensure_runtime`、`validate_installation`、`verify_permissions`、`compile_permissions` | 镜像配方构建、协议探针与双层权限编译（[`session_resources.rs`](../../../crates/adapters/src/session_resources.rs)） |
-| **外部接入执行器** | `ToolExecutor`：`start`、`poll`、`inspect`、`cancel`、`discover` | 驱动外部 HTTP/MCP 工具发现、执行与状态核对（[`integrations.rs`](../../../crates/adapters/src/integrations.rs)） |
+| **Docker 容器原语** | `create`、`inspect`、`start`、`attach_command`、`logs`、`logs_split`、`stop`、`remove` | 底层容器管理与 stdio 附着，不删除共享镜像（[`docker.rs`](../../../crates/adapters/src/harness/docker.rs)） |
+| **安装与权限准备** | `prepare_harness`、`ensure_runtime`、`validate_installation`、`verify_permissions`、`compile_permissions` | 镜像配方构建、协议探针与双层权限编译（[`session_resources.rs`](../../../crates/adapters/src/conversation/session_resources.rs)） |
+| **外部接入执行器** | `ToolExecutor`：`start`、`poll`、`inspect`、`cancel`、`discover` | 驱动外部 HTTP/MCP 工具发现、执行与状态核对（[`integrations.rs`](../../../crates/adapters/src/integrations/integrations.rs)） |
 | **工程资源端口** | `Git`、`Tests`、`PullRequests` 及其核对方法 | 仓库同步、工作树、独立/回归测试与 PR 交付（[`ports.rs`](../../../crates/core/src/ports.rs)、[工程适配器总览](../../crates/devdesk-engineering-adapters/overview.md)） |
 | **存储与产物端口** | `ProjectStore`（版本化读/提交）、`ArtifactStore`（`seal`/`inspect`/`read`） | 短事务 CAS 提交、内容寻址与产物摘要核验（[存储与编解码](../../crates/devdesk-adapters/storage-and-source-codecs.md)） |
 

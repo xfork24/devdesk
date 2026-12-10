@@ -328,7 +328,7 @@ mod workflow_observation_facts;
 mod workflow_outputs;
 #[path = "workflow/workflow_readiness.rs"]
 mod workflow_readiness;
-#[path = "workflow/workflow_reconciliation.rs"]
+#[path = "workflow/reconciliation/mod.rs"]
 mod workflow_reconciliation;
 #[path = "workflow/workflow_recovery.rs"]
 mod workflow_recovery;

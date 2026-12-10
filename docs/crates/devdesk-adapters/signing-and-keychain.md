@@ -19,7 +19,7 @@
 
 ## 2. 静默读写与显式授权互斥
 
-[credentials_macos.rs](../../../crates/adapters/src/credentials_macos.rs) 通过进程内互斥锁严格隔离两类钥匙串访问：
+[credentials_macos.rs](../../../crates/adapters/src/security/credentials_macos.rs) 通过进程内互斥锁严格隔离两类钥匙串访问：
 
 1. **后台静默读写**：关闭系统交互弹窗，确保调度器和普通 RPC 不会卡死在阻塞弹窗上；若条目尚未授权当前签名 Host，立即返回认证错误。
 2. **显式交互授权**：独占钥匙串锁并触发 macOS 授权弹窗（建议选择「始终允许」以持久化授权，避免「仅允许一次」导致重复弹窗）。
@@ -37,4 +37,4 @@
 
 ## 3. 验证入口
 
-[credentials_macos.rs](../../../crates/adapters/src/credentials_macos.rs) 内联测试覆盖代码签名标识核验、账户命名空间边界以及静默访问与显式授权互斥逻辑；真实钥匙串弹窗授权需使用已签名的 `devdesk-host` 在隔离测试数据集上验证。
+[credentials_macos.rs](../../../crates/adapters/src/security/credentials_macos.rs) 内联测试覆盖代码签名标识核验、账户命名空间边界以及静默访问与显式授权互斥逻辑；真实钥匙串弹窗授权需使用已签名的 `devdesk-host` 在隔离测试数据集上验证。

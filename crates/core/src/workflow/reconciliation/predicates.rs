@@ -1,0 +1,150 @@
+use super::*;
+
+pub(super) fn proved_unapplied_platform_action(action: &PlatformAction, error: &Error) -> bool {
+    let PlatformAction::EngineExtension {
+        extension_id,
+        handler,
+        plan,
+        ..
+    } = action
+    else {
+        return false;
+    };
+    crate::engine_extension_by_id(extension_id)
+        .is_some_and(|ext| ext.is_unapplied_platform_error(handler, plan, error))
+}
+
+pub(super) fn agent_has_only_read_only_platform_tools(binding: &RuntimeBinding) -> bool {
+    agent_calls_can_be_retried(binding, false)
+}
+
+pub(super) fn agent_calls_can_be_retried(binding: &RuntimeBinding, allow_external: bool) -> bool {
+    binding.permissions.is_some()
+        && binding
+            .agent_configuration
+            .as_ref()
+            .and_then(|agent| agent.integration_lock.as_ref())
+            .is_some_and(|lock| {
+                (allow_external || lock.tools.is_empty())
+                    && lock.domain_tools.is_empty()
+                    && lock.platform_tools.iter().all(|tool| {
+                        tool.data["qualified_name"]
+                            .as_str()
+                            .and_then(crate::handler_registry::handler_semantics)
+                            .is_some_and(|semantics| semantics.read_only_agent_call)
+                    })
+            })
+}
+
+pub(super) fn stopped_agent_turn(session: &Session, observation: &Value) -> bool {
+    let turn = &observation["turn"];
+    let stopped = observation["runtime"].as_array().is_some_and(|runs| {
+        !runs.is_empty()
+            && runs.iter().all(|run| {
+                run["turn_id"] == turn["id"]
+                    && run["session_id"] == session.id
+                    && run["writer_revoked"] == true
+            })
+    });
+    turn["session_id"] == session.id
+        && turn["finished"].is_u64()
+        && stopped
+        && session.origin == Origin::External
+}
+
+pub(super) fn is_failed_or_cancelled_agent_turn(turn: &Value) -> bool {
+    match turn["status"].as_str() {
+        Some("failed") => turn["consumed"] == true,
+        // Stopping an active turn can revoke the writer without consuming a provider result.
+        Some("cancelled") => turn["cancel_requested"] == true,
+        _ => false,
+    }
+}
+
+pub(super) fn stopped_agent_failure_without_effect(session: &Session, observation: &Value) -> bool {
+    let turn = &observation["turn"];
+    is_failed_or_cancelled_agent_turn(turn)
+        && stopped_agent_turn(session, observation)
+        && session.runtime_binding.as_ref().is_some_and(|binding| {
+            (binding.tool_policy == ToolPolicy::ReadOnly
+                || (session.snapshot_id.is_none() && turn["session_has_workspace"] == false))
+                && agent_has_only_read_only_platform_tools(binding)
+        })
+}
+
+pub(super) const INTERRUPTED_AGENT: &str = "agent_interrupted_retryable";
+
+pub(super) fn stopped_agent_can_preserve_workspace(session: &Session, observation: &Value) -> bool {
+    let turn = &observation["turn"];
+    (is_failed_or_cancelled_agent_turn(turn) || turn["status"] == "needs_reconciliation")
+        && stopped_agent_turn(session, observation)
+        && session
+            .runtime_binding
+            .as_ref()
+            .is_some_and(|binding| agent_calls_can_be_retried(binding, true))
+}
+
+pub fn interrupted_agent_retry_safe(execution: &StepExecution) -> bool {
+    execution.status == StepExecutionStatus::Failed
+        && execution.failure.as_ref().is_some_and(|failure| {
+            failure.code == INTERRUPTED_AGENT && failure.kind == ExecutionFailureKind::Technical
+        })
+}
+pub(super) fn is_original_agent_turn(resources: &WorkflowResources, observation: &Value) -> bool {
+    let turn = &observation["turn"];
+    let source = &observation["task_source"]["data"]["source"];
+    resources.execution.turn_id.as_deref() == turn["id"].as_str()
+        && resources.execution.session_id.as_deref() == turn["session_id"].as_str()
+        && turn["project_id"] == resources.instance.project_id
+        && source["execution_id"] == resources.execution.id
+        && source["instance_id"] == resources.record.id
+        && resources.execution.outputs.is_empty()
+}
+
+pub(super) fn record_stopped_agent_failure(
+    next: &mut StepExecution,
+    turn: &Value,
+    stopped: bool,
+) -> Result<()> {
+    next.status = if stopped {
+        StepExecutionStatus::Cancelled
+    } else {
+        StepExecutionStatus::Failed
+    };
+    next.finished = turn["finished"].as_u64();
+    let detail = turn["error"]
+        .as_str()
+        .or_else(|| turn["error_message"].as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
+    next.reason = match detail {
+        _ if turn["status"] == "cancelled" => {
+            "已核对原 Agent 轮次取消及 worker 停止证明，未提交业务结果，可直接重试".into()
+        }
+        Some(detail) => {
+            format!("原 Agent 轮次已失败并停止（{detail}）；未提交业务结果，可直接重试")
+        }
+        None => "原 Agent 轮次已失败并停止（未提交业务结果，可直接重试）".into(),
+    };
+    next.failure = Some(WorkflowFailure {
+        code: "agent_failed_not_applied".into(),
+        message: next.reason.clone(),
+        source_ref: text(turn, "id")?,
+        kind: ExecutionFailureKind::Technical,
+        effect: ExecutionFailureEffect::NotApplied,
+    });
+    Ok(())
+}
+
+pub(super) fn can_retry_after_reconciliation(execution: &StepExecution) -> bool {
+    interrupted_agent_retry_safe(execution)
+        || execution.failure.as_ref().is_some_and(|failure| {
+            failure.automatic_retry_safe()
+                && (execution.status == StepExecutionStatus::Failed
+                    || (execution.status == StepExecutionStatus::Cancelled
+                        && matches!(
+                            failure.code.as_str(),
+                            "agent_failed_not_applied" | "human_effect_decision"
+                        )))
+        })
+}

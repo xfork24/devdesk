@@ -73,7 +73,7 @@
 
 | 业务域 | 主要方法族（活跃条目数） | 核心实现入口 |
 |---|---|---|
-| **查询与读模型** | `query.*` (85) — 涵盖 `ui_bootstrap`、`workspace`、`domain.*`、`workflow_*`、`orchestration`、`session`/`sessions`、`history`、`agent_experience`/`role_experience`、`template_reset_progress`、`settings` | [`workspace.rs`](../../../crates/host/src/workspace.rs)、[`read_models.rs`](../../../crates/core/src/read_models.rs)、[`runtime_reads.rs`](../../../crates/host/src/runtime_reads.rs) |
+| **查询与读模型** | `query.*` (85) — 涵盖 `ui_bootstrap`、`workspace`、`domain.*`、`workflow_*`、`orchestration`、`session`/`sessions`、`history`、`agent_experience`/`role_experience`、`template_reset_progress`、`settings` | [`workspace.rs`](../../../crates/host/src/workspace/mod.rs)、[`read_models.rs`](../../../crates/core/src/read_models.rs)、[`runtime_reads.rs`](../../../crates/host/src/runtime_reads.rs) |
 | **工作流与编排** | `workflow.*` (40)、`orchestration.*` (5)、`manager.*` (1)、`execution.*` (1)、`interaction.*` (1)、`work.*` (1) | [`workflow_controls.rs`](../../../crates/core/src/workflow/workflow_controls.rs) |
 | **领域平台管理** | `domain.*` (11)、`entities.*` (1)、`materials.*` (1) | [`domains.rs`](../../../crates/host/src/domains.rs) |
 | **配置源与目录** | `configuration.*` (13)、`agent.*` (7)、`tool.*` (6)、`skill.*` (6)、`standard.*` (5)、`role.*` (3)、`spec.*` (3)、`capability.*` (2)、`delivery_type.*` (2)、`harness.*` (2)、`model.*` (2)、`model_catalog.*` (2)、`model_provider.*` (2)、`sandbox.*` (2)、`models.*` (1)、`snapshot.*` (1)、`document.*` (1) | [`governance.rs`](../../../crates/host/src/governance.rs)、[`model_providers.rs`](../../../crates/host/src/model_providers.rs) |

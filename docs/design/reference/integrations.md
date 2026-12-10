@@ -20,7 +20,7 @@
 - **出厂模型目录**：内置 `model_catalog` 源涵盖 DSH（`v1`）、Pi（`v2`）、OpenCode（`v2`）、mcode（`v2`）与 ZCode（`v2`）。编辑 Model 时选择智谱、MiniMax 或 DeepSeek，设置页会实时读取本机 DSH 的模型目录作为权威参考。
 - **跨 Harness 共享 Model**：`Model` 通过 `provider` 声明服务商系列（自定义连接通过 `model_family` 归入共享系列）。同一 `Model` 修订可被多个 Harness 的 Capability 引用；启动会话时 Host 按 Harness 与服务商系列解析唯一的 `model_provider` 连接、端点、上下文/输出容量及凭据账户，并冻结 `model_profile_digest`。未知模型须显式填写上下文与输出容量。凭据与 Ollama 根地址按 Harness 隔离。
 
-实现与出厂源见 [`kernel/core/model-providers/`](../../../kernel/core/model-providers) 与 [`model_providers.rs`](../../../crates/adapters/src/model_providers.rs)。
+实现与出厂源见 [`kernel/core/model-providers/`](../../../kernel/core/model-providers) 与 [`model_providers.rs`](../../../crates/adapters/src/integrations/model_providers.rs)。
 
 ### 本机 Ollama 与容器路由注意
 

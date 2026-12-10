@@ -1,0 +1,424 @@
+use super::*;
+
+impl DomainPackages {
+    pub fn registry_exists(root: &Path) -> bool {
+        root.join("domain-packages.sqlite3").exists()
+    }
+
+    pub fn open(root: &Path, data_parent: &Path) -> Result<Self> {
+        let path = root.join("domain-packages.sqlite3");
+        reject_symlink(&path)?;
+        let db = Connection::open(path).map_err(storage)?;
+        db.execute_batch(
+            "PRAGMA journal_mode=WAL;
+             PRAGMA synchronous=NORMAL;
+             PRAGMA foreign_keys=ON;
+             CREATE TABLE IF NOT EXISTS domain_packages(
+                digest TEXT PRIMARY KEY, id TEXT NOT NULL, version TEXT NOT NULL,
+                zip BLOB NOT NULL, UNIQUE(id, version));
+             CREATE TABLE IF NOT EXISTS domain_package_metadata(
+                digest TEXT PRIMARY KEY REFERENCES domain_packages(digest) ON DELETE CASCADE,
+                id TEXT NOT NULL,
+                version TEXT NOT NULL,
+                required_extensions TEXT NOT NULL,
+                summary TEXT NOT NULL);
+             CREATE TABLE IF NOT EXISTS domain_package_identities(
+                digest TEXT PRIMARY KEY, id TEXT NOT NULL);
+             INSERT OR IGNORE INTO domain_package_identities SELECT digest,id FROM domain_packages;
+             CREATE TABLE IF NOT EXISTS domain_projects(
+                project TEXT PRIMARY KEY, digest TEXT NOT NULL);
+             CREATE INDEX IF NOT EXISTS domain_projects_digest ON domain_projects(digest);
+             CREATE TABLE IF NOT EXISTS enabled_domains(
+                domain_id TEXT PRIMARY KEY,
+                digest TEXT NOT NULL REFERENCES domain_packages(digest),
+                epoch INTEGER NOT NULL);
+             CREATE TABLE IF NOT EXISTS domain_epoch_clock(
+                singleton INTEGER PRIMARY KEY CHECK(singleton=1),
+                epoch INTEGER NOT NULL,
+                primary_domain TEXT);
+             CREATE TABLE IF NOT EXISTS domain_trusted_keys(
+                key_id TEXT PRIMARY KEY,
+                publisher TEXT NOT NULL,
+                public_key TEXT NOT NULL,
+                added_at INTEGER NOT NULL);
+             INSERT OR IGNORE INTO domain_epoch_clock VALUES(1, 0, NULL);",
+        )
+        .map_err(storage)?;
+        db.execute_batch(storage::SCHEMA).map_err(storage)?;
+        storage::restore_package_identities(&db)?;
+        db.execute_batch(crate::external_extensions::EXTERNAL_EXTENSION_SCHEMA)
+            .map_err(storage)?;
+        crate::external_extensions::registry::restore(&db, root, &Self::trusted_keys_locked(&db)?)?;
+        // Backfill old metadata rows once so the package list reads only the index.
+        let unindexed: Vec<String> = {
+            let mut query = db
+                .prepare(
+                    "SELECT p.digest FROM domain_packages p
+                     LEFT JOIN domain_package_metadata m ON m.digest=p.digest
+                     WHERE json_type(m.summary,'$.runtime') IS NULL",
+                )
+                .map_err(storage)?;
+            query
+                .query_map([], |row| row.get(0))
+                .map_err(storage)?
+                .collect::<rusqlite::Result<Vec<_>>>()
+                .map_err(storage)?
+        };
+        for installed_digest in unindexed {
+            let archive: Vec<u8> = db
+                .query_row(
+                    "SELECT zip FROM domain_packages WHERE digest=?1",
+                    [&installed_digest],
+                    |row| row.get(0),
+                )
+                .map_err(storage)?;
+            if let Ok(package) = Package::read(&archive, Some(root))
+                && package.digest == installed_digest
+            {
+                insert_package_metadata(&db, &package)?;
+            }
+        }
+        let (mut clock_epoch, mut primary_domain): (u64, Option<String>) = db
+            .query_row(
+                "SELECT epoch, primary_domain FROM domain_epoch_clock WHERE singleton=1",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .map_err(storage)?;
+        let rows: Vec<(String, String, u64, Vec<u8>)> = {
+            let mut query = db
+                .prepare(
+                    "SELECT e.domain_id, e.digest, e.epoch, p.zip
+                     FROM enabled_domains e
+                     JOIN domain_packages p ON p.digest=e.digest
+                     ORDER BY e.domain_id",
+                )
+                .map_err(storage)?;
+            query
+                .query_map([], |row| {
+                    Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?))
+                })
+                .map_err(storage)?
+                .collect::<rusqlite::Result<Vec<_>>>()
+                .map_err(storage)?
+        };
+        let mut slots = BTreeMap::new();
+        let mut fallback_occurred = false;
+        for (domain_id, installed_digest, domain_epoch, archive) in rows {
+            clock_epoch = clock_epoch.max(domain_epoch);
+            match storage::require_configured_storage(&db, &domain_id) {
+                Ok(()) => {
+                    if digest(&archive) == installed_digest
+                        && crate::external_extensions::registry::package_dependency_unavailable(
+                            &db,
+                            &installed_digest,
+                        )?
+                    {
+                        fallback_occurred = true;
+                        clock_epoch = next_epoch(clock_epoch)?;
+                        eprintln!(
+                            "{}",
+                            json!({"type":"domain_startup_fallback","domain":domain_id,
+                            "epoch":clock_epoch,"reason":"extension_unavailable"})
+                        );
+                        continue;
+                    }
+                    let package = Arc::new(Package::read(&archive, Some(root))?);
+                    if package.digest != installed_digest || package.manifest.id != domain_id {
+                        return Err(err("storage", "活动领域包摘要与存储内容不符"));
+                    }
+                    if let Err(error) =
+                        storage::recover_configured_projects(&db, root, data_parent, &domain_id)
+                    {
+                        eprintln!(
+                            "{}",
+                            json!({"type":"domain_project_recovery_failed","domain":domain_id,
+                                "reason":error.code,"message":error.message})
+                        );
+                    }
+                    slots.insert(
+                        domain_id,
+                        Arc::new(DomainSlot::new(Some(EnabledDomain {
+                            epoch: domain_epoch,
+                            package,
+                        }))),
+                    );
+                }
+                Err(error) if error.code == DOMAIN_STORAGE_UNAVAILABLE => {
+                    fallback_occurred = true;
+                    clock_epoch = next_epoch(clock_epoch)?;
+                    db.execute(
+                        "DELETE FROM enabled_domains WHERE domain_id=?",
+                        [&domain_id],
+                    )
+                    .map_err(storage)?;
+                    eprintln!(
+                        "{}",
+                        json!({"type":"domain_startup_fallback","domain":domain_id,
+                            "epoch":clock_epoch,"reason":error.code,"message":error.message})
+                    );
+                }
+                Err(error) => return Err(error),
+            }
+        }
+        if primary_domain
+            .as_deref()
+            .is_none_or(|id| !slots.contains_key(id))
+        {
+            primary_domain = slots.keys().next().cloned();
+            fallback_occurred = true;
+        }
+        if fallback_occurred {
+            db.execute(
+                "UPDATE domain_epoch_clock SET epoch=?1, primary_domain=?2 WHERE singleton=1",
+                params![clock_epoch, primary_domain],
+            )
+            .map_err(storage)?;
+        }
+        Ok(Self {
+            root: root.into(),
+            data_parent: data_parent.into(),
+            db: Mutex::new(db),
+            clock: RwLock::new(ClockState {
+                epoch: clock_epoch,
+                primary_domain,
+            }),
+            slots: RwLock::new(slots),
+        })
+    }
+    pub fn installed(&self) -> Result<Value> {
+        let db = self.db.lock().unwrap();
+        let mut query = db
+            .prepare(
+                "SELECT p.digest,p.id,p.version,json_extract(m.summary,'$.runtime')
+                 FROM domain_packages p LEFT JOIN domain_package_metadata m ON m.digest=p.digest
+                 ORDER BY p.id,p.version",
+            )
+            .map_err(storage)?;
+        let rows = query
+            .query_map([], |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    r.get::<_, String>(1)?,
+                    r.get::<_, String>(2)?,
+                    r.get::<_, Option<String>>(3)?,
+                ))
+            })
+            .map_err(storage)?
+            .collect::<rusqlite::Result<Vec<_>>>()
+            .map_err(storage)?;
+        Ok(json!(
+            rows.into_iter()
+                .map(|(digest, id, version, runtime)| {
+                    let mut item = json!({"digest":digest,"id":id,"version":version});
+                    if let Some(runtime) = runtime {
+                        item["runtime"] = json!(runtime);
+                    }
+                    item
+                })
+                .collect::<Vec<_>>()
+        ))
+    }
+
+    pub(crate) fn trusted_keys_locked(db: &Connection) -> Result<Vec<signature::TrustedKey>> {
+        let mut query = db
+            .prepare(
+                "SELECT key_id, publisher, public_key, added_at
+                 FROM domain_trusted_keys ORDER BY key_id",
+            )
+            .map_err(storage)?;
+        query
+            .query_map([], |row| {
+                Ok(signature::TrustedKey {
+                    key_id: row.get(0)?,
+                    publisher: row.get(1)?,
+                    public_key: row.get(2)?,
+                    added_at: row.get(3)?,
+                })
+            })
+            .map_err(storage)?
+            .collect::<rusqlite::Result<Vec<_>>>()
+            .map_err(storage)
+    }
+
+    pub fn add_trusted_key(
+        &self,
+        key_id: &str,
+        publisher: &str,
+        public_key: &str,
+    ) -> Result<Value> {
+        require(
+            !key_id.trim().is_empty() && key_id.len() <= 128 && is_identifier(key_id),
+            "信任公钥 key_id 需要合法标识",
+        )?;
+        require(
+            !publisher.trim().is_empty() && publisher.len() <= 160,
+            "发布者名称不能为空且不超过 160 字符",
+        )?;
+        signature::decode_public_key(public_key)?;
+        let added_at = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_millis() as u64;
+        let db = self.db.lock().unwrap();
+        db.execute(
+            "INSERT INTO domain_trusted_keys(key_id, publisher, public_key, added_at)
+             VALUES(?1, ?2, ?3, ?4)
+             ON CONFLICT(key_id) DO UPDATE SET
+                publisher=excluded.publisher,
+                public_key=excluded.public_key,
+                added_at=excluded.added_at",
+            params![key_id, publisher.trim(), public_key.trim(), added_at],
+        )
+        .map_err(storage)?;
+        crate::external_extensions::registry::revalidate_trust(
+            &db,
+            &self.root,
+            &Self::trusted_keys_locked(&db)?,
+        )?;
+        Ok(json!({
+            "key_id": key_id,
+            "publisher": publisher.trim(),
+            "public_key": public_key.trim(),
+            "added_at": added_at,
+        }))
+    }
+
+    pub fn list_trusted_keys(&self) -> Result<Value> {
+        let db = self.db.lock().unwrap();
+        let keys = Self::trusted_keys_locked(&db)?;
+        Ok(json!({ "keys": keys }))
+    }
+
+    pub fn trusted_keys(&self) -> Result<Vec<signature::TrustedKey>> {
+        let db = self.db.lock().unwrap();
+        Self::trusted_keys_locked(&db)
+    }
+
+    pub fn remove_trusted_key(&self, key_id: &str) -> Result<Value> {
+        let db = self.db.lock().unwrap();
+        let removed = db
+            .execute("DELETE FROM domain_trusted_keys WHERE key_id=?", [key_id])
+            .map_err(storage)?;
+        if removed > 0 {
+            crate::external_extensions::registry::revalidate_trust(
+                &db,
+                &self.root,
+                &Self::trusted_keys_locked(&db)?,
+            )?;
+        }
+        Ok(json!({ "key_id": key_id, "removed": removed > 0 }))
+    }
+
+    /// Pre-install read-only signature & permission manifest review (does not mutate state).
+    pub fn review(&self, bytes: &[u8]) -> Result<Value> {
+        let package = Package::read(bytes, None)?;
+        let db = self.db.lock().unwrap();
+        let trusted = Self::trusted_keys_locked(&db)?;
+        Ok(package.permission_review(&trusted))
+    }
+
+    pub fn install(&self, bytes: &[u8]) -> Result<Value> {
+        let require_signed = std::env::var("DEVDESK_REQUIRE_SIGNED_DOMAINS")
+            .ok()
+            .is_some_and(|v| matches!(v.as_str(), "1" | "true" | "TRUE" | "yes"));
+        self.install_with_options(bytes, None, require_signed)
+    }
+
+    pub fn install_with_options(
+        &self,
+        bytes: &[u8],
+        approved_review_digest: Option<&str>,
+        require_trusted_signature: bool,
+    ) -> Result<Value> {
+        let package = Package::read(bytes, None)?;
+        let mut db = self.db.lock().unwrap();
+        let trusted = Self::trusted_keys_locked(&db)?;
+        let review = package.permission_review(&trusted);
+        let sig_status = review["signature"]["status"].as_str().unwrap_or("unsigned");
+        if require_trusted_signature {
+            if sig_status == "unsigned" {
+                return Err(err(
+                    "domain_signature_required",
+                    "当前策略要求领域包必须携带受信任的 Ed25519 签名",
+                ));
+            }
+            if sig_status != "trusted" {
+                return Err(err(
+                    "domain_signature_untrusted",
+                    "领域包签名公钥不在受信任发布者列表中",
+                ));
+            }
+        }
+        if let Some(expected_review) = approved_review_digest {
+            let actual_review = review["review_digest"].as_str().unwrap_or("");
+            if actual_review != expected_review {
+                return Err(err(
+                    "domain_review_mismatch",
+                    "领域包权限审阅摘要与已确认摘要不符（包内容或信任状态已变化）",
+                ));
+            }
+        }
+        let tx = db.transaction().map_err(storage)?;
+        tx.execute(
+            "INSERT INTO domain_packages VALUES(?,?,?,?) ON CONFLICT(digest) DO NOTHING",
+            params![
+                package.digest,
+                package.manifest.id,
+                package.manifest.version,
+                bytes
+            ],
+        )
+        .map_err(|e| {
+            if e.sqlite_error_code() == Some(rusqlite::ErrorCode::ConstraintViolation) {
+                invalid("同一领域版本已登记了其他内容")
+            } else {
+                storage(e)
+            }
+        })?;
+        insert_package_metadata(&tx, &package)?;
+        // Project membership outlives the installed archive.
+        tx.execute(
+            "INSERT INTO domain_package_identities VALUES(?,?) ON CONFLICT(digest) DO UPDATE SET id=excluded.id",
+            params![package.digest, package.manifest.id],
+        )
+        .map_err(storage)?;
+        tx.commit().map_err(storage)?;
+        let mut summary = package.summary();
+        summary["signature"] = review["signature"].clone();
+        summary["review_digest"] = review["review_digest"].clone();
+        summary["review"] = review;
+        Ok(summary)
+    }
+}
+pub(super) fn insert_package_metadata(db: &Connection, package: &Package) -> Result<()> {
+    let required_extensions =
+        serde_json::to_string(&package.manifest.requires.extensions).map_err(storage)?;
+    let runtime = package.runtime().map(|runtime| {
+        if runtime.entry.ends_with(".wasm") {
+            ".wasm"
+        } else {
+            ".mjs"
+        }
+    });
+    let mut summary = package.summary();
+    summary["runtime"] = json!(runtime);
+    db.execute(
+        "INSERT INTO domain_package_metadata(digest, id, version, required_extensions, summary)
+         VALUES(?1, ?2, ?3, ?4, ?5)
+         ON CONFLICT(digest) DO UPDATE SET
+            id=excluded.id,
+            version=excluded.version,
+            required_extensions=excluded.required_extensions,
+            summary=excluded.summary",
+        params![
+            package.digest,
+            package.manifest.id,
+            package.manifest.version,
+            required_extensions,
+            summary.to_string(),
+        ],
+    )
+    .map_err(storage)?;
+    Ok(())
+}

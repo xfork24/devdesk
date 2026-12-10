@@ -40,7 +40,7 @@
 
 当前代码中的具体放大因素：
 
-1. [外层调度](../../../crates/host/src/workspace.rs) 顺序运行工作流、仓库、会话与 `Engine::tick`；[内层 tick](../../../crates/core/src/lib.rs) 又执行部分相同阶段。慢阶段使后续回执、取消和经理控制排队。75 ms 定时器只是唤醒频率，不是每轮耗时上限。
+1. [外层调度](../../../crates/host/src/workspace/mod.rs) 顺序运行工作流、仓库、会话与 `Engine::tick`；[内层 tick](../../../crates/core/src/lib.rs) 又执行部分相同阶段。慢阶段使后续回执、取消和经理控制排队。75 ms 定时器只是唤醒频率，不是每轮耗时上限。
 2. [会话运行数](../../../crates/core/src/conversation_runtime.rs) 为一次计数取得完整 `EngineeringState`。[Store](../../../crates/adapters/src/lib.rs) 在连接互斥期间读入历史、恢复冻结源与配置，运行阶段之间多次重复这些操作。
 3. 当前 `transact` 加载并克隆完整状态，再序列化前后状态比较；空轮询和频繁控制状态更新也可能支付此成本。写锁保护整个用例，读取又与其共享连接。
 4. [经理工具驱动](../../../crates/core/src/controllers.rs) 使用调用开始时的快照，执行并保存结果后 `continue`，交付回复依赖后续驱动。Agent 平台调用还要经过工作流意图、平台调用和回复记录。耐久边界必须保留，但没有必要在边界之间等待一次完整历史扫描。

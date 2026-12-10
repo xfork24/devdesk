@@ -50,7 +50,7 @@ flowchart LR
 
 | 边 | 方向 | 性质 | 证据 |
 |---|---|---|---|
-| 内核 → `plugins/core` | 内核依赖资源包 | 构建脚本读取目录，校验后生成 `TEMPLATE_FILES` | [build.rs](../../../crates/adapters/build.rs) 第 8–44、46–76 行；[factory_bundle.rs](../../../crates/adapters/src/factory_bundle.rs) 第 4 行 |
+| 内核 → `plugins/core` | 内核依赖资源包 | 构建脚本读取目录，校验后生成 `TEMPLATE_FILES` | [build.rs](../../../crates/adapters/build.rs) 第 8–44、46–76 行；[factory_bundle.rs](../../../crates/adapters/src/configuration/factory_bundle.rs) 第 4 行 |
 | 领域前端 → `web/src` | 领域依赖核心源码 | 领域入口直接 import 核心源码 | [entry.tsx](../../../plugins/software-development/web/entry.tsx) 第 1–2 行 |
 | 领域前端构建 → `web/` | 领域依赖核心的构建配置 | Vite 配置、TypeScript include、npm script 都在 `web/` | [vite.software.config.ts](../../../web/vite.software.config.ts)、[tsconfig.json](../../../web/tsconfig.json) 第 16 行、[package.json](../../../web/package.json) 第 15 行 |
 | 领域 ZIP 构建 → 内核仓库 | 领域依赖内核内部文件 | 读取 RPC Schema 的 `$defs` 和引用索引脚本 | [build.py](../../../plugins/software-development/build.py) 第 48、143 行 |
@@ -78,14 +78,14 @@ flowchart TD
 ### 4.1 安装、激活、停用、卸载
 
 1. 浏览器 `domain.install` 提交 Base64 ZIP。[domains.rs](../../../crates/host/src/domains.rs) 第 172–181 行解码后交给 `Package::read`。
-2. `Package::read` 完成全部静态校验：路径与大小限制、逐文件 SHA-256、清单 Schema、命名空间、处理器与 UI 绑定、配置包、证据验证器、对象类型绑定。[domain_packages.rs](../../../crates/adapters/src/domain_packages.rs) 第 256–552 行。
+2. `Package::read` 完成全部静态校验：路径与大小限制、逐文件 SHA-256、清单 Schema、命名空间、处理器与 UI 绑定、配置包、证据验证器、对象类型绑定。[domain_packages/mod.rs](../../../crates/adapters/src/domain_packages/mod.rs) 第 256–552 行。
 3. 通过后 ZIP 原样存入 `domain-packages.sqlite3`。
 4. `domain.activate` 再次读取并解析，若声明了运行时则先做 worker 握手，再检查项目可见性与在途工作，最后递增代次。同文件第 815–866 行，[worker.rs](../../../crates/adapters/src/domain_packages/worker.rs) 第 86–93 行。
 5. 代次变化经 `/domain-events` 通知所有客户端，客户端重新读取贡献并重挂载页面。
 
 ### 4.2 领域配置如何进入项目
 
-激活后项目引擎采用包内源修订（`adopt_domain_sources`，[domains.rs](../../../crates/host/src/domains.rs) 第 279、401 行）。包内源以 `{包 id}.` 为命名空间，可与 `builtin-*` 的内核能力引用混用。对象工作流专用的源闭包不进入日常配置目录（`automation_sources`，[domain_packages.rs](../../../crates/adapters/src/domain_packages.rs) 第 565–615 行）。
+激活后项目引擎采用包内源修订（`adopt_domain_sources`，[domains.rs](../../../crates/host/src/domains.rs) 第 279、401 行）。包内源以 `{包 id}.` 为命名空间，可与 `builtin-*` 的内核能力引用混用。对象工作流专用的源闭包不进入日常配置目录（`automation_sources`，[domain_packages/mod.rs](../../../crates/adapters/src/domain_packages/mod.rs) 第 565–615 行）。
 
 ### 4.3 领域处理器的调用入口
 

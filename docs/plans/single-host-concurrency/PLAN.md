@@ -40,12 +40,12 @@
 
 已确认的结构问题：
 
-1. [Workspace 分派](../../../crates/host/src/workspace.rs) 把 `query.workspace` 纳入 `template_catalog_query`，在整个 RPC 期间持有 `template_gate`，不同前端甚至不同项目的重查询都会排队。
+1. [Workspace 分派](../../../crates/host/src/workspace/mod.rs) 把 `query.workspace` 纳入 `template_catalog_query`，在整个 RPC 期间持有 `template_gate`，不同前端甚至不同项目的重查询都会排队。
 2. [工程 Store](../../../crates/adapters/src/lib.rs) 以 `Mutex<Connection>` 执行 `snapshot()`，加载、解码、配置视图刷新与历史恢复在连接占用期间进行；读请求之间以及后台与前端之间互相竞争。
 3. `query.workspace` 在 core、Host 补充项目摘要、配置健康检查和模板来源包装等位置重复取得完整状态；分页在完整恢复后执行，无法限制读取和恢复成本。
 4. [存储端口](../../../crates/core/src/ports.rs) 的 `transact(FnMut(&mut EngineeringState))` 依赖写锁保护“加载全部状态 → 修改 → 比较 → 保存”；直接删除写锁会引入丢失更新和基于旧状态通过的业务校验。
 5. [执行页](../../../web/src/App.tsx) 收到事件后重新加载工作台，管理/流程组件继续加载实例、目录和轮询状态；新的对象引用也可能触发重复读取。每个标签页都有自己的请求链。
-6. [后台调度](../../../crates/host/src/workspace.rs) 的多个阶段重复读取工程状态，与查询共用存储；75 ms 定时目标不能解释成实际每轮只消耗 75 ms。
+6. [后台调度](../../../crates/host/src/workspace/mod.rs) 的多个阶段重复读取工程状态，与查询共用存储；75 ms 定时目标不能解释成实际每轮只消耗 75 ms。
 7. 共享 active project 和仅部分入口遵守版本检查，使得简单放宽路由或删除互斥锁无法满足正确性。
 
 两个并发重查询的排队已在无调度器场景复现。后台运行、浏览器渲染和网络各占多少开销，需要 P0 分别测量，不能用该样本宣称已完成 100 前端验收。
@@ -257,4 +257,4 @@ P6 完成意味着全部入口遵守明确作用域和乐观前置条件，正�
 
 若 SQLite 在上述结构完成后仍无法通过，保留失败的 SQL、写事务占用、busy 重试、checkpoint、CPU、请求速率与工作流证据，定位到具体瓶颈后再讨论后续数据库决策。当前方案不预先换库，也不通过降低负载、延长超时、改为多 Host、关闭后台推进或放松冲突/持久化规则宣布完成。
 
-实现定位：[Host 路由与调度](../../../crates/host/src/workspace.rs)、[HTTP 与 SSE](../../../crates/host/src/main.rs)、[Store 与快照](../../../crates/adapters/src/lib.rs)、[全局库与设置](../../../crates/adapters/src/catalog.rs)、[core 存储端口](../../../crates/core/src/ports.rs)、[现有配置只读视图](../../../crates/host/src/configuration_read.rs)、[前端工作台](../../../web/src/App.tsx)、[原有离线性能入口](../../../tests/performance/configuration_loading.py)。
+实现定位：[Host 路由与调度](../../../crates/host/src/workspace/mod.rs)、[HTTP 与 SSE](../../../crates/host/src/main.rs)、[Store 与快照](../../../crates/adapters/src/lib.rs)、[全局库与设置](../../../crates/adapters/src/configuration/catalog.rs)、[core 存储端口](../../../crates/core/src/ports.rs)、[现有配置只读视图](../../../crates/host/src/configuration_read.rs)、[前端工作台](../../../web/src/App.tsx)、[原有离线性能入口](../../../tests/performance/configuration_loading.py)。

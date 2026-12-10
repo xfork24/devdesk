@@ -1,0 +1,619 @@
+use super::*;
+
+impl DomainPackages {
+    pub(super) fn slot(&self, domain_id: &str) -> Arc<DomainSlot> {
+        if let Some(slot) = self.slots.read().unwrap().get(domain_id) {
+            return slot.clone();
+        }
+        self.slots
+            .write()
+            .unwrap()
+            .entry(domain_id.to_owned())
+            .or_insert_with(|| Arc::new(DomainSlot::new(None)))
+            .clone()
+    }
+
+    pub(super) fn slot_if_present(&self, domain_id: &str) -> Option<Arc<DomainSlot>> {
+        self.slots.read().unwrap().get(domain_id).cloned()
+    }
+
+    pub(super) fn snapshot_slots(&self) -> Vec<(String, Arc<DomainSlot>)> {
+        self.slots
+            .read()
+            .unwrap()
+            .iter()
+            .map(|(id, slot)| (id.clone(), slot.clone()))
+            .collect()
+    }
+
+    pub(super) fn enabled_snapshot(&self) -> (u64, Option<String>, Vec<(String, EnabledDomain)>) {
+        let slots = self.snapshot_slots();
+        let mut enabled = Vec::new();
+        for (id, slot) in slots {
+            if let Some(entry) = slot.state.read().unwrap().clone() {
+                enabled.push((id, entry));
+            }
+        }
+        let clock = self.clock.read().unwrap();
+        (clock.epoch, clock.primary_domain.clone(), enabled)
+    }
+
+    /// Resolves the target domain slot for a request, holding NO locks after returning the
+    /// slot handle. Callers then acquire ONLY that single domain's `slot.state` read lock.
+    pub(super) fn resolve_slot(
+        &self,
+        domain_id: Option<&str>,
+        expected_epoch: u64,
+    ) -> Result<(Arc<DomainSlot>, u64)> {
+        if let Some(id) = domain_id {
+            let slot = self
+                .slot_if_present(id)
+                .ok_or_else(|| err("domain_inactive", "指定领域当前未启用"))?;
+            let clock_epoch = self.clock.read().unwrap().epoch;
+            return Ok((slot, clock_epoch));
+        }
+        let slots = self.snapshot_slots();
+        let mut matched_by_epoch = None;
+        for (id, slot) in &slots {
+            if let Some(entry) = slot.state.read().unwrap().as_ref()
+                && entry.epoch == expected_epoch
+            {
+                matched_by_epoch = Some((id.clone(), slot.clone()));
+                break;
+            }
+        }
+        let (clock_epoch, primary_domain) = {
+            let clock = self.clock.read().unwrap();
+            (clock.epoch, clock.primary_domain.clone())
+        };
+        if let Some((_, slot)) = matched_by_epoch {
+            return Ok((slot, clock_epoch));
+        }
+        if expected_epoch != clock_epoch {
+            return Err(err("domain_epoch_conflict", "活动的领域代次已变化"));
+        }
+        if let Some(primary) = primary_domain
+            && let Some(slot) = self.slot_if_present(&primary)
+        {
+            return Ok((slot, clock_epoch));
+        }
+        for (_, slot) in slots {
+            if slot.state.read().unwrap().is_some() {
+                return Ok((slot, clock_epoch));
+            }
+        }
+        Err(err("domain_inactive", "当前没有活动领域"))
+    }
+
+    pub(super) fn verify_domain_epoch(
+        expected: u64,
+        domain_epoch: u64,
+        clock_epoch: u64,
+    ) -> Result<()> {
+        if expected == domain_epoch || expected == clock_epoch {
+            Ok(())
+        } else {
+            Err(err("domain_epoch_conflict", "活动的领域代次已变化"))
+        }
+    }
+
+    pub fn epoch(&self) -> u64 {
+        self.clock.read().unwrap().epoch
+    }
+
+    pub fn enabled_domain_epochs(&self) -> Vec<(String, u64)> {
+        let (_, _, enabled) = self.enabled_snapshot();
+        enabled
+            .into_iter()
+            .map(|(id, entry)| (id, entry.epoch))
+            .collect()
+    }
+
+    pub fn status(&self) -> Value {
+        self.status_for(None)
+    }
+
+    pub fn status_for(&self, domain_id: Option<&str>) -> Value {
+        let (clock_epoch, primary_domain, enabled) = self.enabled_snapshot();
+        let trusted = if std::env::var_os("DEVDESK_FORCE_DOMAIN_IFRAME").is_some_and(|v| v == "1") {
+            Vec::new()
+        } else if enabled.iter().any(|(_, entry)| {
+            entry
+                .package
+                .manifest
+                .ui
+                .iter()
+                .flat_map(|ui| &ui.targets)
+                .any(|target| matches!(target.isolation, Some(UiIsolation::Inline)))
+        }) {
+            self.trusted_keys().unwrap_or_default()
+        } else {
+            Vec::new()
+        };
+        let targets_for = |package: &Package| {
+            let targets = &package.manifest.ui.as_ref()?.targets;
+            let allow_inline = !trusted.is_empty()
+                && targets
+                    .iter()
+                    .any(|target| matches!(target.isolation, Some(UiIsolation::Inline)))
+                && package.signature_report(&trusted).status == "trusted";
+            Some(
+                targets
+                    .iter()
+                    .map(|target| {
+                        let mut value = json!(target);
+                        value["isolation"] = json!(if allow_inline
+                            && matches!(target.isolation, Some(UiIsolation::Inline))
+                        {
+                            "inline"
+                        } else {
+                            "iframe"
+                        });
+                        value
+                    })
+                    .collect::<Vec<_>>(),
+            )
+        };
+        let domains: Vec<Value> = enabled
+            .iter()
+            .map(|(id, entry)| {
+                let p = entry.package.as_ref();
+                json!({
+                    "id": id,
+                    "digest": p.digest,
+                    "version": p.manifest.version,
+                    "epoch": entry.epoch,
+                    "active": p.summary(),
+                    "contributions": &p.contributions,
+                    "targets": targets_for(p),
+                    "sources": p.sources.as_ref(),
+                    "agent_workflows": &p.agent_workflows,
+                    "defaults": &p.defaults,
+                    "project_connection": p.runtime().and_then(|r| r.project_connection.as_deref()),
+                    "entity_types": &p.entity_types,
+                    "integration_templates": &p.integration_templates,
+                })
+            })
+            .collect();
+        let selected = if let Some(requested) = domain_id {
+            enabled.iter().find(|(id, _)| id == requested)
+        } else {
+            primary_domain
+                .as_deref()
+                .and_then(|id| enabled.iter().find(|(k, _)| k == id))
+                .or_else(|| enabled.first())
+        };
+        let package = selected.map(|(_, entry)| entry.package.as_ref());
+        json!({
+            "epoch": clock_epoch,
+            "domains": domains,
+            "active": package.map(|p| p.summary()),
+            "contributions": package.map(|p| &p.contributions),
+            "targets": package.and_then(targets_for),
+            "sources": package.map(|p| p.sources.as_ref()),
+            "agent_workflows": package.map(|p| &p.agent_workflows),
+            "defaults": package.map(|p| &p.defaults),
+            "project_connection": package.and_then(|p| p.runtime()).and_then(|r| r.project_connection.as_deref()),
+            "entity_types": package.map(|p| &p.entity_types),
+            "integration_templates": package.map(|p| &p.integration_templates),
+        })
+    }
+
+    pub fn sandbox_binding(
+        &self,
+        domain: &str,
+        epoch: u64,
+        digest: &str,
+        contribution: &str,
+    ) -> Result<SandboxBinding> {
+        let unavailable = || err("permission_denied", "领域页面已停用或版本已变更");
+        let slot = self.slot_if_present(domain).ok_or_else(unavailable)?;
+        let guard = slot.state.read().unwrap();
+        let entry = guard
+            .as_ref()
+            .filter(|entry| entry.epoch == epoch && entry.package.digest == digest)
+            .ok_or_else(unavailable)?;
+        let package = &entry.package;
+        let (target, binding) = package
+            .manifest
+            .ui
+            .iter()
+            .flat_map(|ui| &ui.targets)
+            .filter(|target| target.renderer == "web.react" && target.sdk == 1)
+            .find_map(|target| {
+                target
+                    .bindings
+                    .iter()
+                    .find(|binding| binding.contribution == contribution)
+                    .map(|binding| (target, binding))
+            })
+            .ok_or_else(|| err("not_found", "领域贡献未绑定页面"))?;
+        require(
+            binding.entry.starts_with("ui/web/"),
+            "领域页面入口必须位于 ui/web/",
+        )?;
+        Ok(SandboxBinding {
+            entry: binding.entry.clone(),
+            export: binding.export.clone(),
+            styles: target.styles.clone(),
+            rpc: package.manifest.requires.rpc.clone(),
+        })
+    }
+
+    pub fn sandbox_project_matches(&self, domain: &str, project: &str) -> Result<bool> {
+        Ok(self.project_domain(project)?.as_deref() == Some(domain))
+    }
+
+    pub fn integration_template(
+        &self,
+        domain_id: Option<&str>,
+        epoch: u64,
+        template_id: &str,
+    ) -> Result<devdesk_domain::IntegrationTemplate> {
+        let (slot, clock_epoch) = self.resolve_slot(domain_id, epoch)?;
+        let guard = slot.state.read().unwrap();
+        let entry = guard
+            .as_ref()
+            .ok_or_else(|| err("domain_inactive", "当前没有活动领域"))?;
+        Self::verify_domain_epoch(epoch, entry.epoch, clock_epoch)?;
+        entry
+            .package
+            .integration_templates
+            .get(template_id)
+            .cloned()
+            .ok_or_else(|| err("not_found", "当前领域包未声明此集成模板"))
+    }
+
+    pub fn events_snapshot(&self) -> Value {
+        let (clock_epoch, _, enabled) = self.enabled_snapshot();
+        let domains: Vec<Value> = enabled
+            .iter()
+            .map(|(id, entry)| {
+                json!({
+                    "id": id,
+                    "digest": entry.package.digest,
+                    "version": entry.package.manifest.version,
+                    "epoch": entry.epoch,
+                })
+            })
+            .collect();
+        json!({
+            "epoch": clock_epoch,
+            "domains": domains,
+        })
+    }
+    pub fn activate(
+        &self,
+        digest: &str,
+        expected: u64,
+        prepare: impl FnOnce(Vec<String>) -> Result<()>,
+        quiescent: impl FnOnce(Vec<String>) -> Result<()>,
+    ) -> Result<u64> {
+        let archive: Vec<u8> = self
+            .db
+            .lock()
+            .unwrap()
+            .query_row(
+                "SELECT zip FROM domain_packages WHERE digest=?",
+                [digest],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(storage)?
+            .ok_or_else(|| err("not_found", "领域包尚未安装"))?;
+        let package = Arc::new(Package::read(&archive, Some(&self.root))?);
+        if package.digest != digest {
+            return Err(err("storage", "领域包内容与登记摘要不符"));
+        }
+        let domain_id = package.manifest.id.clone();
+        let slot = self.slot(&domain_id);
+        // Fast epoch pre-check before spawning Docker worker or reopening projects.
+        {
+            let current_slot_epoch = slot.state.read().unwrap().as_ref().map(|e| e.epoch);
+            let clock_epoch = self.clock.read().unwrap().epoch;
+            if let Some(slot_epoch) = current_slot_epoch {
+                Self::verify_domain_epoch(expected, slot_epoch, clock_epoch)?;
+            } else {
+                check_epoch(expected, clock_epoch)?;
+            }
+        }
+        if let Some(runtime) = package.runtime() {
+            worker::describe(&package, runtime)?;
+        }
+        // Reopening a project can read the current domain lease.
+        storage::recover_configured_projects(
+            &self.db.lock().unwrap(),
+            &self.root,
+            &self.data_parent,
+            &domain_id,
+        )?;
+        prepare(self.projects(&domain_id)?)?;
+        // Only lock this domain's slot: other enabled domains keep executing concurrently.
+        let mut slot_guard = slot.state.write().unwrap();
+        let clock_epoch = self.clock.read().unwrap().epoch;
+        if let Some(existing) = slot_guard.as_ref() {
+            Self::verify_domain_epoch(expected, existing.epoch, clock_epoch)?;
+            if existing.package.digest == digest {
+                return Ok(existing.epoch);
+            }
+            if !package.retains_active_contract(&existing.package) {
+                quiescent(self.projects(&existing.package.manifest.id)?)?;
+            }
+        } else {
+            check_epoch(expected, clock_epoch)?;
+        }
+        let mut clock_guard = self.clock.write().unwrap();
+        let epoch = next_epoch(clock_guard.epoch)?;
+        let mut db = self.db.lock().unwrap();
+        let tx = db.transaction().map_err(storage)?;
+        tx.execute(
+            "INSERT INTO enabled_domains(domain_id, digest, epoch) VALUES(?1, ?2, ?3)
+             ON CONFLICT(domain_id) DO UPDATE SET digest=excluded.digest, epoch=excluded.epoch",
+            params![&domain_id, digest, epoch],
+        )
+        .map_err(storage)?;
+        tx.execute(
+            "UPDATE domain_epoch_clock SET epoch=?1, primary_domain=?2 WHERE singleton=1",
+            params![epoch, &domain_id],
+        )
+        .map_err(storage)?;
+        tx.commit().map_err(storage)?;
+        let previous_digest = slot_guard
+            .as_ref()
+            .map(|existing| existing.package.digest.clone());
+        *slot_guard = Some(EnabledDomain { epoch, package });
+        *clock_guard = ClockState {
+            epoch,
+            primary_domain: Some(domain_id),
+        };
+        drop(db);
+        drop(clock_guard);
+        drop(slot_guard);
+        if let Some(prev) = previous_digest
+            && prev != digest
+        {
+            worker::evict_package(&prev);
+        }
+        Ok(epoch)
+    }
+
+    /// Installs and activates a packaged domain archive without launching Docker, for
+    /// unit tests exercising Host catalog/project scoping against a real package.
+    #[cfg(any(test, feature = "test-fixtures"))]
+    pub fn activate_for_test(&self, archive: &[u8]) -> Result<(String, u64)> {
+        let installed = self.install(archive)?;
+        let digest = installed["digest"]
+            .as_str()
+            .ok_or_else(|| err("storage", "领域包安装缺少摘要"))?
+            .to_owned();
+        let package = Arc::new(Package::read(archive, Some(&self.root))?);
+        let domain_id = package.manifest.id.clone();
+        let slot = self.slot(&domain_id);
+        let mut slot_guard = slot.state.write().unwrap();
+        if let Some(existing) = slot_guard.as_ref()
+            && existing.package.digest == digest
+        {
+            return Ok((digest, existing.epoch));
+        }
+        let mut clock_guard = self.clock.write().unwrap();
+        let epoch = next_epoch(clock_guard.epoch)?;
+        let mut db = self.db.lock().unwrap();
+        let tx = db.transaction().map_err(storage)?;
+        tx.execute(
+            "INSERT INTO enabled_domains(domain_id, digest, epoch) VALUES(?1, ?2, ?3)
+             ON CONFLICT(domain_id) DO UPDATE SET digest=excluded.digest, epoch=excluded.epoch",
+            params![&domain_id, &digest, epoch],
+        )
+        .map_err(storage)?;
+        tx.execute(
+            "UPDATE domain_epoch_clock SET epoch=?1, primary_domain=?2 WHERE singleton=1",
+            params![epoch, &domain_id],
+        )
+        .map_err(storage)?;
+        tx.commit().map_err(storage)?;
+        *slot_guard = Some(EnabledDomain { epoch, package });
+        *clock_guard = ClockState {
+            epoch,
+            primary_domain: Some(domain_id),
+        };
+        Ok((digest, epoch))
+    }
+
+    #[cfg(any(test, feature = "test-fixtures"))]
+    pub fn active_digest_for_test(&self) -> Option<String> {
+        let (_, primary, enabled) = self.enabled_snapshot();
+        primary
+            .as_deref()
+            .and_then(|id| enabled.iter().find(|(k, _)| k == id))
+            .or_else(|| enabled.first())
+            .map(|(_, entry)| entry.package.digest.clone())
+    }
+
+    pub fn deactivate(
+        &self,
+        digest: &str,
+        expected: u64,
+        uninstall: bool,
+        quiescent: impl FnOnce(Vec<String>) -> Result<()>,
+    ) -> Result<u64> {
+        // Identify which domain owns `digest` without taking any other domain's write lock.
+        let target_domain: Option<String> = {
+            let mut found = None;
+            for (id, slot) in self.snapshot_slots() {
+                if slot
+                    .state
+                    .read()
+                    .unwrap()
+                    .as_ref()
+                    .is_some_and(|entry| entry.package.digest == digest)
+                {
+                    found = Some(id);
+                    break;
+                }
+            }
+            if found.is_none() {
+                found = self
+                    .db
+                    .lock()
+                    .unwrap()
+                    .query_row(
+                        "SELECT id FROM domain_packages WHERE digest=?",
+                        [digest],
+                        |r| r.get(0),
+                    )
+                    .optional()
+                    .map_err(storage)?;
+            }
+            found
+        };
+        let Some(domain_id) = target_domain else {
+            let clock_epoch = self.clock.read().unwrap().epoch;
+            check_epoch(expected, clock_epoch)?;
+            return Ok(clock_epoch);
+        };
+        let slot = self.slot(&domain_id);
+        let mut slot_guard = slot.state.write().unwrap();
+        let clock_epoch = self.clock.read().unwrap().epoch;
+        let stopping = slot_guard
+            .as_ref()
+            .filter(|entry| entry.package.digest == digest);
+        if let Some(entry) = stopping {
+            Self::verify_domain_epoch(expected, entry.epoch, clock_epoch)?;
+            quiescent(self.projects(&entry.package.manifest.id)?)?;
+        } else if let Some(entry) = slot_guard.as_ref() {
+            Self::verify_domain_epoch(expected, entry.epoch, clock_epoch)?;
+        } else {
+            check_epoch(expected, clock_epoch)?;
+        }
+        let was_stopping = stopping.is_some();
+        let mut clock_guard = self.clock.write().unwrap();
+        let mut db = self.db.lock().unwrap();
+        let tx = db.transaction().map_err(storage)?;
+        let mut new_epoch = clock_guard.epoch;
+        let mut next_primary = clock_guard.primary_domain.clone();
+        if was_stopping {
+            new_epoch = next_epoch(clock_guard.epoch)?;
+            tx.execute(
+                "DELETE FROM enabled_domains WHERE domain_id=?",
+                [&domain_id],
+            )
+            .map_err(storage)?;
+            if next_primary.as_deref() == Some(domain_id.as_str()) {
+                next_primary = tx
+                    .query_row(
+                        "SELECT domain_id FROM enabled_domains ORDER BY epoch DESC LIMIT 1",
+                        [],
+                        |row| row.get(0),
+                    )
+                    .optional()
+                    .map_err(storage)?;
+            }
+            tx.execute(
+                "UPDATE domain_epoch_clock SET epoch=?1, primary_domain=?2 WHERE singleton=1",
+                params![new_epoch, &next_primary],
+            )
+            .map_err(storage)?;
+        }
+        if uninstall {
+            tx.execute("DELETE FROM domain_packages WHERE digest=?", [digest])
+                .map_err(storage)?;
+        }
+        tx.commit().map_err(storage)?;
+        if was_stopping {
+            *slot_guard = None;
+            *clock_guard = ClockState {
+                epoch: new_epoch,
+                primary_domain: next_primary,
+            };
+        }
+        drop(db);
+        drop(clock_guard);
+        drop(slot_guard);
+        if was_stopping || uninstall {
+            worker::evict_package(digest);
+        }
+        Ok(new_epoch)
+    }
+
+    pub fn check_epoch(&self, epoch: u64) -> Result<()> {
+        self.check_epoch_for(None, epoch)
+    }
+
+    /// Validates `(domain_id, expected_epoch)` and returns the unique per-domain `slot.epoch`
+    /// (or the global clock epoch when no domain is enabled and `domain_id` is `None`).
+    pub fn pin_domain_epoch(&self, domain_id: Option<&str>, expected_epoch: u64) -> Result<u64> {
+        match self.resolve_slot(domain_id, expected_epoch) {
+            Ok((slot, clock_epoch)) => {
+                let guard = slot.state.read().unwrap();
+                let entry = guard
+                    .as_ref()
+                    .ok_or_else(|| err("domain_inactive", "当前没有活动领域"))?;
+                Self::verify_domain_epoch(expected_epoch, entry.epoch, clock_epoch)?;
+                Ok(entry.epoch)
+            }
+            Err(error) if error.code == "domain_inactive" && domain_id.is_none() => {
+                let clock_epoch = self.clock.read().unwrap().epoch;
+                check_epoch(expected_epoch, clock_epoch)?;
+                Ok(clock_epoch)
+            }
+            Err(error) => Err(error),
+        }
+    }
+
+    pub fn check_epoch_for(&self, domain_id: Option<&str>, epoch: u64) -> Result<()> {
+        if let Some(id) = domain_id {
+            let slot = self
+                .slot_if_present(id)
+                .ok_or_else(|| err("domain_inactive", "指定领域当前未启用"))?;
+            let guard = slot.state.read().unwrap();
+            let entry = guard
+                .as_ref()
+                .ok_or_else(|| err("domain_inactive", "指定领域当前未启用"))?;
+            let clock_epoch = self.clock.read().unwrap().epoch;
+            return Self::verify_domain_epoch(epoch, entry.epoch, clock_epoch);
+        }
+        let clock_epoch = self.clock.read().unwrap().epoch;
+        if epoch == clock_epoch {
+            return Ok(());
+        }
+        for (_, slot) in self.snapshot_slots() {
+            if slot
+                .state
+                .read()
+                .unwrap()
+                .as_ref()
+                .is_some_and(|entry| entry.epoch == epoch)
+            {
+                return Ok(());
+            }
+        }
+        Err(err("domain_epoch_conflict", "活动的领域代次已变化"))
+    }
+
+    pub fn defaults_at(&self, domain_id: Option<&str>, epoch: u64) -> Result<Option<Value>> {
+        match self.resolve_slot(domain_id, epoch) {
+            Ok((slot, clock_epoch)) => {
+                let guard = slot.state.read().unwrap();
+                let Some(entry) = guard.as_ref() else {
+                    return Ok(None);
+                };
+                Self::verify_domain_epoch(epoch, entry.epoch, clock_epoch)?;
+                Ok(Some(entry.package.defaults.clone()))
+            }
+            Err(error) if error.code == "domain_inactive" && domain_id.is_none() => Ok(None),
+            Err(error) => Err(error),
+        }
+    }
+}
+pub(super) fn check_epoch(expected: u64, actual: u64) -> Result<()> {
+    if expected != actual {
+        return Err(err("domain_epoch_conflict", "活动的领域代次已变化"));
+    }
+    Ok(())
+}
+
+pub(super) fn next_epoch(epoch: u64) -> Result<u64> {
+    epoch
+        .checked_add(1)
+        .ok_or_else(|| err("storage", "领域代次溢出"))
+}

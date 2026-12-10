@@ -1,0 +1,104 @@
+use super::*;
+
+#[test]
+fn cancelled_agent_needs_exact_stop_proof_and_no_business_write_access() {
+    let mut session: Session = serde_json::from_value(json!({
+        "id": "session", "owner_id": "owner", "agent": "reviewer",
+        "harness": "opencode", "sandbox": "docker", "origin": "external",
+        "runtime_binding": {
+            "agent_configuration": {
+                "agent_instance_id": "reviewer-instance", "agent_revision_id": "reviewer:1",
+                "composition_hash": "composition", "model_revision_id": "model:1",
+                "harness_revision_id": "harness:1", "model_provider": "provider",
+                "model_parameters": {}, "tool_revisions": [], "integration_lock": {}
+            },
+            "permissions": isolated_test_permissions(),
+            "installation": {
+                "id": "installation", "key": {"provider": "opencode", "version": "1", "os": "linux", "arch": "aarch64"},
+                "artifact": {"kind": "docker_image", "image_id": "image"}, "source": "test", "license": "test"
+            },
+            "adapter_version": "1", "model": "model", "configuration_digest": "configuration",
+            "work_type": "workflow", "tool_policy": "workspace_write"
+        }
+    })).unwrap();
+    let observation = json!({
+        "turn": {"id": "turn", "session_id": "session", "status": "cancelled", "cancel_requested": true,
+            "finished": 10, "consumed": false, "session_has_workspace": false},
+        "runtime": [{"turn_id": "turn", "session_id": "session", "writer_revoked": true}]
+    });
+    assert!(stopped_agent_failure_without_effect(&session, &observation));
+    let mut interrupted = observation.clone();
+    interrupted["turn"]["status"] = json!("needs_reconciliation");
+    interrupted["turn"]["cancel_requested"] = json!(false);
+    interrupted["turn"]["session_has_workspace"] = json!(true);
+    assert!(stopped_agent_can_preserve_workspace(&session, &interrupted));
+    let mut live = interrupted.clone();
+    live["runtime"][0]["writer_revoked"] = json!(false);
+    assert!(!stopped_agent_can_preserve_workspace(&session, &live));
+    for (field, value) in [
+        ("status", json!("needs_reconciliation")),
+        ("cancel_requested", json!(false)),
+        ("session_has_workspace", json!(true)),
+        ("id", json!("other-turn")),
+    ] {
+        let mut changed = observation.clone();
+        changed["turn"][field] = value;
+        assert!(!stopped_agent_failure_without_effect(&session, &changed));
+    }
+    let lock = session
+        .runtime_binding
+        .as_mut()
+        .unwrap()
+        .agent_configuration
+        .as_mut()
+        .unwrap()
+        .integration_lock
+        .as_mut()
+        .unwrap();
+    lock.platform_tools.push(record(
+        "tool",
+        "publish".into(),
+        Scope::global(),
+        "Publish".into(),
+        1,
+        None,
+        json!({"qualified_name": "git.source.publish"}),
+        true,
+    ));
+    assert!(!stopped_agent_failure_without_effect(
+        &session,
+        &observation
+    ));
+    assert!(!stopped_agent_can_preserve_workspace(
+        &session,
+        &interrupted
+    ));
+}
+
+#[test]
+fn requested_retry_after_reconciliation_requires_a_proved_unapplied_failure() {
+    let mut execution: StepExecution = serde_json::from_value(json!({
+        "id": "execution", "workflow_instance_id": "workflow", "workflow_revision_id": "workflow:1",
+        "path": "/review", "step": "review", "round": 1, "sequence": 1,
+        "status": "needs_reconciliation", "input_digest": "digest", "inputs": {}, "outputs": {}, "reason": ""
+    })).unwrap();
+    record_stopped_agent_failure(
+        &mut execution,
+        &json!({"id":"turn","status":"cancelled","finished":10}),
+        true,
+    )
+    .unwrap();
+    assert_eq!(execution.status, StepExecutionStatus::Cancelled);
+    assert!(can_retry_after_reconciliation(&execution));
+
+    let failure = execution.failure.as_mut().unwrap();
+    failure.code = "human_effect_decision".into();
+    assert!(can_retry_after_reconciliation(&execution));
+    let failure = execution.failure.as_mut().unwrap();
+    failure.effect = ExecutionFailureEffect::Unknown;
+    assert!(!can_retry_after_reconciliation(&execution));
+    let failure = execution.failure.as_mut().unwrap();
+    failure.effect = ExecutionFailureEffect::NotApplied;
+    failure.code = "unrelated_cancelled_execution".into();
+    assert!(!can_retry_after_reconciliation(&execution));
+}

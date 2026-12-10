@@ -1,0 +1,398 @@
+use super::tests::{create, read_project};
+use super::*;
+#[cfg(feature = "builtin-engineering")]
+#[test]
+fn shutdown_during_tick_preserves_queued_work_and_cleans_up_the_started_writer() {
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+    struct StopOnDispatch {
+        stopping: AtomicBool,
+        dispatched: AtomicUsize,
+        stopped: AtomicUsize,
+        cleaned: AtomicUsize,
+    }
+    impl ports::Harness for StopOnDispatch {
+        fn open_session(&self, request: &ports::SessionStart) -> Result<ports::SessionReceipt> {
+            ports::Harness::open_session(&crate::test_runtime::IdleHarness, request)
+        }
+        fn dispatch_turn(&self, _: &ports::TurnDispatch) -> Result<()> {
+            self.dispatched.fetch_add(1, Ordering::SeqCst);
+            self.stopping.store(true, Ordering::SeqCst);
+            Ok(())
+        }
+        fn poll_session(&self, _: &Session) -> Result<Vec<ports::ConversationObservation>> {
+            Ok(vec![])
+        }
+        fn stop_session(
+            &self,
+            _: &Session,
+            execution: &RuntimeExecution,
+        ) -> Result<ports::WorkerStop> {
+            self.stopped.fetch_add(1, Ordering::SeqCst);
+            Ok(ports::WorkerStop {
+                operation_id: execution.operation_id.clone(),
+                writer_revoked: true,
+                mode: "shutdown-test".into(),
+                requires_successor: true,
+            })
+        }
+        fn cleanup_worker(&self, _: &Session, _: &RuntimeExecution) -> Result<()> {
+            self.cleaned.fetch_add(1, Ordering::SeqCst);
+            Ok(())
+        }
+        fn session_log(&self, _: &RuntimeExecution) -> Result<Option<String>> {
+            Ok(Some("synthetic shutdown protocol".into()))
+        }
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let harness = Arc::new(StopOnDispatch {
+        stopping: AtomicBool::new(false),
+        dispatched: AtomicUsize::new(0),
+        stopped: AtomicUsize::new(0),
+        cleaned: AtomicUsize::new(0),
+    });
+    let mut providers = crate::test_runtime::adapters();
+    providers.harness = harness.clone();
+    let w = Workspace::open_with_adapters(dir.path(), providers).unwrap();
+    let mut engines = vec![];
+    for title in ["A", "B"] {
+        let pid = create(&w, title);
+        let engine = w.project_engine(Some(&pid)).unwrap();
+        crate::test_runtime::queue_conversation(&engine, &pid);
+        engines.push(engine);
+    }
+    harness.stopping.store(true, Ordering::SeqCst);
+    w.tick_fixture(|| harness.stopping.load(Ordering::SeqCst))
+        .unwrap();
+    assert_eq!(harness.dispatched.load(Ordering::SeqCst), 0);
+    harness.stopping.store(false, Ordering::SeqCst);
+    w.background.stopped.store(false, Ordering::Release);
+    w.tick_fixture(|| harness.stopping.load(Ordering::SeqCst))
+        .unwrap();
+    let dispatched = harness.dispatched.load(Ordering::SeqCst);
+    assert!((1..=2).contains(&dispatched));
+    w.stop_owned_runtime().unwrap();
+    assert_eq!(harness.stopped.load(Ordering::SeqCst), dispatched);
+    assert_eq!(harness.cleaned.load(Ordering::SeqCst), dispatched);
+    let states: Vec<_> = engines
+        .iter()
+        .map(|e| e.store.snapshot().unwrap())
+        .collect();
+    assert_eq!(
+        states
+            .iter()
+            .filter(|s| s.turns[0].status == TurnStatus::Queued)
+            .count(),
+        2 - dispatched
+    );
+    let started = states.iter().find(|s| !s.executions.is_empty()).unwrap();
+    assert_eq!(started.turns[0].status, TurnStatus::NeedsReconciliation);
+    assert!(started.executions[0].writer_revoked);
+    assert_eq!(started.executions[0].status, Status::Released);
+    assert!(
+        started
+            .artifacts
+            .iter()
+            .any(|artifact| Some(&artifact.id) == started.executions[0].protocol_artifact.as_ref())
+    );
+}
+#[cfg(feature = "builtin-engineering")]
+#[test]
+fn bounded_scheduler_rounds_rotate_across_more_than_one_project_budget() {
+    let dir = tempfile::tempdir().unwrap();
+    let w = Workspace::open_with_adapters(dir.path(), crate::test_runtime::adapters()).unwrap();
+    let settings = w.dispatch("query.settings", json!({})).unwrap();
+    let guard = settings["versions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|guard| guard["resource"]["id"] == "global_concurrency")
+        .unwrap();
+    w.dispatch("settings.update",json!({"command_id":"scheduler-quota","preconditions":[guard],"payload":{"global_concurrency":32}})).unwrap();
+    let mut engines = Vec::new();
+    for n in 0..12 {
+        let pid = create(&w, &format!("Scheduler project {n}"));
+        let engine = w.project_engine(Some(&pid)).unwrap();
+        crate::test_runtime::queue_conversation(&engine, &pid);
+        engines.push(engine);
+    }
+    // A round has at most eight project visits and a time budget checked
+    // between project stages. All twelve must progress over later rounds.
+    w.tick_fixture(|| false).unwrap();
+    let started = engines
+        .iter()
+        .filter(|engine| engine.conversation_running().unwrap() > 0)
+        .count();
+    assert!(started > 0 && started <= 8, "{started}");
+    for _ in 0..24 {
+        if engines
+            .iter()
+            .all(|engine| engine.conversation_running().unwrap() > 0)
+        {
+            break;
+        }
+        w.tick_fixture(|| false).unwrap();
+    }
+    assert!(
+        engines
+            .iter()
+            .all(|engine| engine.conversation_running().unwrap() > 0),
+        "scheduler facts: {:?}",
+        engines
+            .iter()
+            .map(|engine| {
+                let s = engine.store.snapshot().unwrap();
+                (
+                    engine.store.project_id(),
+                    s.turns
+                        .iter()
+                        .map(|t| (t.status, t.revision))
+                        .collect::<Vec<_>>(),
+                    s.executions
+                        .iter()
+                        .map(|e| (e.status, e.writer_revoked))
+                        .collect::<Vec<_>>(),
+                    engine.store.scheduling_hints().unwrap(),
+                )
+            })
+            .collect::<Vec<_>>()
+    );
+    assert!(w.scheduler_next.load(Ordering::Relaxed) > 0);
+    // IdleHarness is a test-only protocol port; no native worker was started.
+}
+#[cfg(feature = "builtin-engineering")]
+#[test]
+fn injected_providers_are_shared_after_opening_another_project() {
+    let dir = tempfile::tempdir().unwrap();
+    let providers = crate::test_runtime::adapters();
+    let harness = providers.harness.clone();
+    let w = Workspace::open_with_adapters(dir.path(), providers).unwrap();
+    let mut engines = vec![];
+    for title in ["A", "B"] {
+        let pid = w
+            .dispatch(
+                "project.create",
+                json!({"command_id":id(),"payload":{"title":title}}),
+            )
+            .unwrap()["id"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        let e = w.project_engine(Some(&pid)).unwrap();
+        let (_, tid) = crate::test_runtime::queue_conversation(&e, &pid);
+        for _ in 0..4 {
+            if e.conversation_running().unwrap() > 0 {
+                break;
+            }
+            w.tick_fixture(|| false).unwrap();
+        }
+        assert!(
+            e.store.snapshot().unwrap().turns.iter().any(|t| t.id == tid
+                && [TurnStatus::Dispatching, TurnStatus::Running].contains(&t.status))
+        );
+        engines.push(e);
+    }
+    for e in engines {
+        assert!(Arc::ptr_eq(&e.harness, &harness));
+    }
+}
+#[cfg(feature = "builtin-engineering")]
+#[test]
+fn switching_keeps_inactive_native_conversation_and_shared_quota() {
+    let dir = tempfile::tempdir().unwrap();
+    let w = Workspace::open_with_adapters(dir.path(), crate::test_runtime::adapters()).unwrap();
+    w.global.set_concurrency(1).unwrap();
+    let mut engines = vec![];
+    for title in ["A", "B"] {
+        let pid = w
+            .dispatch(
+                "project.create",
+                json!({"command_id":id(),"payload":{"title":title}}),
+            )
+            .unwrap()["id"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        let e = w.project_engine(Some(&pid)).unwrap();
+        crate::test_runtime::queue_conversation(&e, &pid);
+        w.tick_fixture(|| false).unwrap();
+        engines.push(e);
+    }
+    assert_eq!(engines[0].conversation_running().unwrap(), 1);
+    assert_eq!(engines[1].conversation_running().unwrap(), 0);
+    assert_eq!(
+        engines[1].store.snapshot().unwrap().turns[0].status,
+        TurnStatus::Queued
+    );
+}
+#[test]
+fn project_owned_role_has_one_global_history_and_multiple_project_visibility() {
+    let dir = tempfile::tempdir().unwrap();
+    let w = Workspace::open_with_adapters(dir.path(), crate::test_runtime::adapters()).unwrap();
+    let one = create(&w, "One");
+    let two = create(&w, "Two");
+    let other = create(&w, "Other");
+    let role=w.dispatch("role.create",json!({"command_id":id(),"payload":{"name":"Shared specialist","scope":format!("project:{one}"),"data":{"instructions":"# Shared duty","visibility":{"kind":"projects","project_ids":[one,two]}}}})).unwrap();
+    for pid in [&one, &two, &other] {
+        read_project(&w, pid);
+        let roles = w
+            .dispatch(
+                "query.roles",
+                json!({"local":true,"project_id":pid,"limit":100}),
+            )
+            .unwrap();
+        assert_eq!(
+            roles["records"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|r| r["id"] == role["id"]),
+            pid != &other
+        );
+    }
+    let revised=w.dispatch("role.revise",json!({"command_id":id(),"target":role["id"],"expected_revision":role["revision"],"payload":{"name":"Narrowed specialist","data":{"instructions":"# Shared duty v2","visibility":{"kind":"projects","project_ids":[one]}}}})).unwrap();
+    read_project(&w, &two);
+    let roles = w
+        .dispatch(
+            "query.roles",
+            json!({"local":true,"project_id":two,"include_history":true,"limit":100}),
+        )
+        .unwrap();
+    assert!(
+        roles["records"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|r| r["definition_id"] == role["definition_id"])
+    );
+    let global = w.global.snapshot().unwrap();
+    assert_eq!(
+        global
+            .governance
+            .iter()
+            .filter(|r| r.r#type == "role" && json!(r.definition_id) == role["definition_id"])
+            .count(),
+        2
+    );
+    assert_eq!(
+        global
+            .configuration(revised["id"].as_str().unwrap())
+            .unwrap()
+            .scope,
+        Scope::project(one)
+    );
+}
+#[cfg(feature = "builtin-engineering")]
+#[test]
+fn composition_preserves_separate_harness_and_sandbox_permissions() {
+    let dir = tempfile::tempdir().unwrap();
+    let w = Workspace::open_with_adapters(dir.path(), crate::test_runtime::adapters()).unwrap();
+    w.install_software_domain();
+    let pid = create(&w, "Permission references");
+    let create_resource = |method: &str, payload: Value| {
+        w.dispatch(method, json!({"command_id":id(),"payload":payload}))
+            .unwrap()
+    };
+    let harness = create_resource(
+        "harness.create",
+        json!({"name":"Explicit pinned Harness","model_providers":["builtin-model-provider-openai:1"],"data":w.project_engine(Some(&pid)).unwrap().store.snapshot().unwrap().configuration("builtin-harness-codex-managed:2").unwrap().data}),
+    );
+    let capability = create_resource(
+        "capability.create",
+        json!({"name":"Explicit capability","model_ref":DEFAULT_MODEL_ID,"harness_ref":harness["id"],"tools":[DEFAULT_NATIVE_TOOL_ID],"skills":[],"data":{}}),
+    );
+    let agent = create_resource(
+        "agent.create",
+        json!({"name":"Permission pair","role_ref":default_role_id("analyst"),"capability_ref":capability["id"],"data":{}}),
+    );
+    let e = w.project_engine(Some(&pid)).unwrap();
+    w.sync_configuration(&e).unwrap();
+    let mut command = Command {
+        command_id: id(),
+        target: Some(pid),
+        expected_revision: Some(1),
+        payload: json!({"agent":agent["id"]}),
+    };
+    e.resolve_session_composition(
+        &crate::test_runtime::ResourceFixture {
+            store: w.global.as_ref(),
+        },
+        &mut command,
+    )
+    .unwrap();
+    assert!(command.payload.get("permission_overrides").is_none());
+    let state = e.store.snapshot().unwrap();
+    state.resolve_agent(agent["id"].as_str().unwrap()).unwrap();
+    assert!(permission_selection(&state).ok().is_some());
+}
+#[cfg(feature = "builtin-engineering")]
+#[test]
+fn role_revisions_do_not_change_agents_pinned_to_the_previous_source() {
+    let dir = tempfile::tempdir().unwrap();
+    let w = Workspace::open_with_adapters(dir.path(), crate::test_runtime::adapters()).unwrap();
+    w.install_software_domain();
+    let one = create(&w, "Visible");
+    let two = create(&w, "Frozen");
+    let e = w.project_engine(Some(&two)).unwrap();
+    crate::test_runtime::configure_project(&e, &two);
+    let rev_two = e.store.project_metadata().unwrap().revision;
+    let defaults = w
+        .dispatch("query.configuration_defaults", json!({"project_id":two}))
+        .unwrap();
+    w.dispatch(
+        "workflow.start",
+        json!({"project_id":two,"command_id":"frozen-workflow","target":two,"expected_revision":rev_two,"payload":{"workflow_ref":defaults["workflow_ref"],"role_agent_bindings":defaults["role_agent_bindings"]}}),
+    )
+    .unwrap();
+    let fid = two.as_str();
+    let frozen = json!(e.store.snapshot().unwrap().frozen_test_plan(fid).unwrap());
+    w.dispatch("role.revise",json!({"command_id":id(),"target":default_role_id("analyst"),"expected_revision":1,"payload":{"name":"Narrow analyst","data":{"instructions":"# Narrow responsibility","visibility":{"kind":"projects","project_ids":[one]}}}})).unwrap();
+    w.sync_configuration(&e).unwrap();
+    assert_eq!(e.project_configuration_status().unwrap()["ready"], true);
+    let mut command = Command {
+        command_id: id(),
+        target: Some(two.clone()),
+        expected_revision: Some(2),
+        payload: json!({"agent":default_configured_agent_id("analyst")}),
+    };
+    assert!(
+        e.resolve_session_composition(
+            &crate::test_runtime::ResourceFixture {
+                store: w.global.as_ref(),
+            },
+            &mut command,
+        )
+        .inspect_err(|error| eprintln!("compose failed: {error:?}"))
+        .is_ok()
+    );
+    let payload = json!({"name":"Continuation instance","scope":format!("project:{two}"),"agent_revision_id":default_configured_agent_id("analyst")});
+    assert!(
+        e.execute(
+            "agent.instance.create",
+            Command {
+                command_id: id(),
+                target: None,
+                expected_revision: None,
+                payload: payload.clone()
+            }
+        )
+        .is_ok()
+    );
+    let mut payload = payload;
+    payload["frozen_feature_id"] = json!(fid);
+    let error = e
+        .execute(
+            "agent.instance.create",
+            Command {
+                command_id: id(),
+                target: None,
+                expected_revision: None,
+                payload,
+            },
+        )
+        .unwrap_err();
+    assert!(error.message.contains("冻结"), "{error}");
+    assert_eq!(
+        json!(e.store.snapshot().unwrap().frozen_test_plan(fid).unwrap()),
+        frozen
+    );
+}

@@ -11,7 +11,7 @@ DevDesk 后端由单个 Cargo Workspace 组成（见根目录 [Cargo.toml](../..
 | `devdesk-engineering` | `crates/engineering` | 2 | [lib.rs](../../crates/engineering/src/lib.rs) | 零 I/O 工程扩展组元数据（`engineering.git/1`、`engineering.tests/1`）、工具语义与 `.git` 受保护路径 |
 | `devdesk-adapters` | `crates/adapters` | 2 | [lib.rs](../../crates/adapters/src/lib.rs)、[build.rs](../../crates/adapters/build.rs) | `SqliteStore`、`GlobalStore`、`FileArtifacts`、`RoutingHarness`、`DomainPackages`、`NativeTools`、凭据/权限与存储维护 |
 | `devdesk-engineering-adapters` | `crates/engineering-adapters` | 3 | [lib.rs](../../crates/engineering-adapters/src/lib.rs) | `register()` 与 `execution_adapters(root)` 装配工厂、`CliGit`、`CommandTests`、`GitHubPullRequests` |
-| `devdesk-host` | `crates/host` | 4 | [main.rs](../../crates/host/src/main.rs)、[workspace.rs](../../crates/host/src/workspace.rs) | 唯一可执行入口 `devdesk-host`：CLI、HTTP/SSE/认证、数据集生命周期、领域包目录与 9 阶段后台调度 |
+| `devdesk-host` | `crates/host` | 4 | [main.rs](../../crates/host/src/main.rs)、[workspace/mod.rs](../../crates/host/src/workspace/mod.rs) | 唯一可执行入口 `devdesk-host`：CLI、HTTP/SSE/认证、数据集生命周期、领域包目录与 9 阶段后台调度 |
 
 > **关键边界澄清**：构造 `ports::ExecutionAdapters`（`RoutingHarness`、`CliGit`、`CommandTests`、`GitHubPullRequests`）的工厂函数 `execution_adapters(root)` 位于 [`devdesk_engineering_adapters::execution_adapters`](../../crates/engineering-adapters/src/lib.rs)，而非 `devdesk-adapters`；通用适配器与内核 Crate 保持零工程词汇污染（由 [check-architecture.py](../../scripts/check/check-architecture.py) 强制守卫）。
 
@@ -51,7 +51,7 @@ flowchart TD
 ## 编译期嵌入与运行时脚本资产
 
 1. **出厂内核配置（构建期校验并内嵌）**：[crates/adapters/build.rs](../../crates/adapters/build.rs) 在编译期按 `schemas/` 中的 JSON Schema 校验并同时嵌入两套目录：
-   - `kernel/core/` → 生成 `OUT_DIR/template_files.rs`（`TEMPLATE_FILES`），由 [factory_bundle.rs](../../crates/adapters/src/factory_bundle.rs) 的 `initialize()` 装载为默认内核出厂配置。
+   - `kernel/core/` → 生成 `OUT_DIR/template_files.rs`（`TEMPLATE_FILES`），由 [factory_bundle.rs](../../crates/adapters/src/configuration/factory_bundle.rs) 的 `initialize()` 装载为默认内核出厂配置。
    - `kernel/engineering/` → 生成 `OUT_DIR/engineering_files.rs`（`ENGINEERING_FILES`），由 `engineering_bundle()` 独立提供，仅当领域包声明需要对应工程扩展组时才装配到项目目录。
 2. **适配器运行时脚本（[crates/adapters/runtime](../../crates/adapters/runtime)）**：共 4 份受管 Node/ESM 运行资产，与业务配置目录隔离：
    - [domain-worker.mjs](../../crates/adapters/runtime/domain-worker.mjs)：领域包只读沙箱引导进程，加载包入口并按名称执行 handler，将业务拒绝映射为 `domain_handler_rejected`。

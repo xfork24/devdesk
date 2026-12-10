@@ -22,7 +22,7 @@
 
 ## 3. 核对、重启恢复与交付迁移
 
-- **[workflow_reconciliation.rs](../../../crates/core/src/workflow/workflow_reconciliation.rs)**：当步骤进入 `needs_reconciliation` 时，依据原 `operation_id` 与适配器只读检查核对外部副作用的真实终态（`Applied` / `NotApplied` / `Unknown`）。
+- **[reconciliation/mod.rs](../../../crates/core/src/workflow/reconciliation/mod.rs)**：当步骤进入 `needs_reconciliation` 时，依据原 `operation_id` 与适配器只读检查核对外部副作用的真实终态（`Applied` / `NotApplied` / `Unknown`）。
 - **[bootstrap_recovery.rs](../../../crates/core/src/bootstrap_recovery.rs)** 与 **[runtime_callbacks.rs](../../../crates/core/src/runtime_callbacks.rs)**：Host 重启后的有界恢复——允许重新接纳已经持久化的观察记录，但“缺少观察记录”绝不自动重新授权外部 I/O。
 - **[delivery_recovery.rs](../../../crates/engineering/src/delivery_recovery.rs)** 与 **[publication_retry.rs](../../../crates/engineering/src/publication_retry.rs)**：处理工程交付与发布的断线恢复；显式重试可沿同一精确谱系采纳已完成的物理发布结果，同时完整保留历史取消与物理操作身份。
 - **[workflow_delivery_migration.rs](../../../crates/engineering/src/workflow_delivery_migration.rs)**：人工发起的交付传输迁移——保留逻辑工作项与全部上游源证据，仅替换发布载体及其下游确认决策。

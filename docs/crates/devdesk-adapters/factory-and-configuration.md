@@ -13,7 +13,7 @@
 
 ## 2. 内嵌配置装载与配方导出
 
-- **[factory_bundle.rs](../../../crates/adapters/src/factory_bundle.rs)**：
+- **[factory_bundle.rs](../../../crates/adapters/src/configuration/factory_bundle.rs)**：
   - `initialize()`：解析 `TEMPLATE_FILES` 并初始化进程级核心出厂配置集合；
   - `engineering_bundle()`：按需返回由 `ENGINEERING_FILES` 构建的静态 `devdesk_core::ConfigurationBundle`；
   - `packaged_harness`、`packaged_runtime`、`packaged_permission_presets`：读取内嵌的 6 种 Harness 配方与权限预设。
@@ -23,10 +23,10 @@
 
 | 模块 | 核心职责 |
 |---|---|
-| [catalog.rs](../../../crates/adapters/src/catalog.rs) | `GlobalStore`：获取数据集独占文件锁、校验布局标记与 `GLOBAL_SCHEMA_VERSION = 25`，管理全局配置库、全局偏好设置与项目预留目录 |
-| [configuration_backend.rs](../../../crates/adapters/src/configuration_backend.rs) | 实现 `ports::ConfigurationBackend`，提供底层源定义校验与后端能力检查 |
-| [configuration_cache.rs](../../../crates/adapters/src/configuration_cache.rs) | 版本化目录缓存，减少重复 JSON 解码；仅作为只读加速层，绝不充当第二套可写源存储 |
-| [source_views.rs](../../../crates/adapters/src/source_views.rs) | 整理精确源修订的只读读取视图 |
-| [configuration_reset.rs](../../../crates/adapters/src/configuration_reset.rs) | 模板目录重置的存储提交动作，校验当前目录代次，防止旧编辑页面覆盖重置后的新目录 |
+| [catalog.rs](../../../crates/adapters/src/configuration/catalog.rs) | `GlobalStore`：获取数据集独占文件锁、校验布局标记与 `GLOBAL_SCHEMA_VERSION = 25`，管理全局配置库、全局偏好设置与项目预留目录 |
+| [configuration_backend.rs](../../../crates/adapters/src/configuration/configuration_backend.rs) | 实现 `ports::ConfigurationBackend`，提供底层源定义校验与后端能力检查 |
+| [configuration_cache.rs](../../../crates/adapters/src/configuration/configuration_cache.rs) | 版本化目录缓存，减少重复 JSON 解码；仅作为只读加速层，绝不充当第二套可写源存储 |
+| [source_views.rs](../../../crates/adapters/src/configuration/source_views.rs) | 整理精确源修订的只读读取视图 |
+| [configuration_reset.rs](../../../crates/adapters/src/configuration/configuration_reset.rs) | 模板目录重置的存储提交动作，校验当前目录代次，防止旧编辑页面覆盖重置后的新目录 |
 
 相关验证：[configuration_catalog.rs](../../../crates/adapters/tests/configuration_catalog.rs)、[catalog_commit_cache.rs](../../../crates/adapters/tests/catalog_commit_cache.rs)、[dataset_preflight.rs](../../../crates/adapters/tests/dataset_preflight.rs)、[schema_contracts.rs](../../../crates/adapters/tests/schema_contracts.rs)。

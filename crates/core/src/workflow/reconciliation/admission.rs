@@ -1,0 +1,737 @@
+use super::*;
+
+impl Engine {
+    pub(super) fn admit_workflow_reconciliation(
+        &self,
+        root: &WorkflowHeaderFacts,
+        resources: &WorkflowResources,
+        (request_snapshot, request): (&ResourceSnapshot, &ConfigurationRecord),
+        (attempt, observed): (&ConfigurationRecord, &ResourceVersion),
+        basis: ReadSet,
+        fact: ReconciliationFact,
+    ) -> Result<()> {
+        if let ReconciliationFact::WorkspaceContinuation {
+            failed_turn_id,
+            previous_turn_id,
+        } = fact
+        {
+            let command = Command {
+                command_id: format!("workspace-reconciliation-admit:{}", attempt.id),
+                target: Some(root.record.id.clone()),
+                expected_revision: Some(root.record.revision),
+                payload: json!({"execution_id":resources.execution.id,"expected_step_revision":resources.step.revision,"plan_revision_id":root.instance.active_plan_revision_id,"control_version":root.instance.control_version,"failed_turn_id":failed_turn_id,"previous_turn_id":previous_turn_id,"reason":"按已授权的执行核对，验证原检查点、未发送证明和原始拒绝时间，恢复同一执行"}),
+            };
+            let context = InvocationContext::workflow(
+                WorkflowActor::Coordinator {
+                    source_id: request.id.clone(),
+                },
+                Some(root.instance.project_id.clone()),
+            );
+            let auth = crate::WorkspaceRecoveryAuthority {
+                request_snapshot,
+                request,
+                attempt,
+                observation: observed,
+                basis: &basis,
+            };
+            let fingerprint =
+                configuration_hash(&("workspace-reconciliation-admit/v1", &attempt.id, observed));
+            for ext in crate::registered_engine_extensions() {
+                if ext
+                    .recover_workspace_continuation(
+                        self,
+                        &command,
+                        &fingerprint,
+                        &context,
+                        Some(&auth),
+                    )?
+                    .is_some()
+                {
+                    return Ok(());
+                }
+            }
+            return Err(err("extension_unavailable", "缺少工作区续接恢复扩展"));
+        }
+        let command = Command {
+            command_id: format!("workflow-reconciliation-admit:{}", attempt.id),
+            target: Some(root.record.id.clone()),
+            expected_revision: Some(root.record.revision),
+            payload: json!({"attempt_id":attempt.id,"observation_id":observed.resource.id}),
+        };
+        let context = InvocationContext::workflow(
+            WorkflowActor::Coordinator {
+                source_id: request.id.clone(),
+            },
+            Some(root.instance.project_id.clone()),
+        );
+        let mut commit =
+            WorkflowCommit::new(self, "runtime.workflow.reconciliation", &command, &context)?;
+        commit.coordinator_origin = Some(
+            json!({"kind":"runtime_coordinator","authorization_id":request.id,"observation_id":observed.resource.id}),
+        );
+        commit.witness(basis.versions().iter().cloned())?;
+        commit.witness([
+            version(request_snapshot),
+            ResourceVersion {
+                resource: ResourceKey::new("governance", &attempt.id),
+                revision: attempt.revision,
+            },
+            observed.clone(),
+        ])?;
+        let stop = one(
+            self.store.as_ref(),
+            "workflow_stop_source",
+            &resources.execution.id,
+        )?;
+        commit.witness([version(&stop)])?;
+        let cancelled = self.native_workflow_cancelled(&mut commit, root, resources)?;
+        let stopped = cancelled || stop.value.is_some();
+        let mut next = resources.execution.clone();
+        let recheck_output = next.status == StepExecutionStatus::Failed;
+        let mut files = vec![];
+        match fact {
+            ReconciliationFact::PlatformNotApplied { source, error } => {
+                let selected = one(
+                    self.store.as_ref(),
+                    "governance",
+                    attempt.data["call_id"].as_str().unwrap_or(""),
+                )?;
+                let call = restored(self, &selected)?;
+                let original = one(self.store.as_ref(), "governance", &source)?;
+                let effect = restored(self, &original)?;
+                let plan: PlatformPlan = serde_json::from_value(effect.data["plan"].clone())
+                    .map_err(|e| err("storage", e.to_string()))?;
+                require(
+                    effect.r#type == "platform_effect_intent"
+                        && effect.immutable
+                        && effect.definition_id == call.id
+                        && call.r#type == "platform_call"
+                        && call.data["request"]["instance_id"] == resources.record.id
+                        && call.data["request"]["execution_id"] == resources.execution.id
+                        && proved_unapplied_platform_action(&plan.action, &error),
+                    "未应用观察不属于原平台请求",
+                )?;
+                if let PlatformAction::EngineExtension {
+                    extension_id,
+                    handler,
+                    plan: action_plan,
+                    ..
+                } = &plan.action
+                    && let Some(ext) = crate::engine_extension_by_id(extension_id)
+                {
+                    let proof = ext.verify_unapplied_platform_action(
+                        self,
+                        &effect,
+                        handler,
+                        action_plan,
+                        &error,
+                    )?;
+                    commit.witness(proof.versions().iter().cloned())?;
+                }
+                commit.witness([version(&original)])?;
+                commit.witness(
+                    crate::platform_reconciliation::reconciliation_business_basis(
+                        &plan,
+                        &selected.resource,
+                    )?
+                    .versions()
+                    .iter()
+                    .cloned(),
+                )?;
+                if let Some(fence) = &plan.fence {
+                    let mut closed = fence.clone();
+                    let mut data = closed.data.clone();
+                    data["status"] = json!("closed");
+                    data["reconciliation_id"] = json!(request.id);
+                    data["observation_id"] = json!(observed.resource.id);
+                    update_record(&mut closed, data);
+                    commit.change(ResourceChange {
+                        resource: ResourceKey::new("governance", &closed.id),
+                        value: closed.to_storage(),
+                    })?;
+                }
+                let mut data = call.data.clone();
+                data["status"] = json!("failed");
+                data["remote_effect"] = json!("not_applied");
+                data["error"] = json!(error);
+                data["reconciliation_id"] = json!(request.id);
+                data["reconciliation_observation_id"] = json!(observed.resource.id);
+                commit.replace_record(&selected, call, data)?;
+                next.status = if stopped {
+                    StepExecutionStatus::Cancelled
+                } else {
+                    StepExecutionStatus::Failed
+                };
+                next.failure = Some(WorkflowFailure {
+                    code: error.code,
+                    message: error.message,
+                    source_ref: observed.resource.id.clone(),
+                    kind: ExecutionFailureKind::Technical,
+                    effect: ExecutionFailureEffect::NotApplied,
+                });
+            }
+            ReconciliationFact::Platform { receipt } => {
+                let selected = one(
+                    self.store.as_ref(),
+                    "governance",
+                    attempt.data["call_id"].as_str().unwrap_or(""),
+                )?;
+                let call = restored(self, &selected)?;
+                self.prepare_platform_reconciliation_admission(
+                    &mut commit,
+                    &selected,
+                    &call,
+                    request,
+                    observed,
+                    &receipt,
+                )?;
+                if stopped {
+                    next.status = StepExecutionStatus::Cancelled;
+                    next.failure = Some(WorkflowFailure {
+                        code: "observed_after_stop".into(),
+                        message: "停止前发起的外部操作已确认完成；保持当前停止状态，不会重复执行"
+                            .into(),
+                        source_ref: observed.resource.id.clone(),
+                        kind: ExecutionFailureKind::Technical,
+                        effect: ExecutionFailureEffect::Applied,
+                    });
+                } else {
+                    let step = resources
+                        .instance
+                        .plan
+                        .document
+                        .steps
+                        .iter()
+                        .find(|s| s.key == next.step)
+                        .ok_or_else(|| err("storage", "原步骤定义缺失"))?;
+                    let outputs = crate::configured_runtime::mapped_tool_outputs(step, &receipt)?;
+                    files=self.prepare_native_outputs(&mut commit,resources,&mut next,&json!({"status":"completed","summary":"原平台执行结果已通过显式核对","outputs":outputs}),&WorkflowOutputProof::Tool{call:Box::new(self.reconciled_platform_record(&call,request,observed,&receipt)),receipt},now())?;
+                }
+            }
+            ReconciliationFact::External { receipt } => {
+                let selected = one(
+                    self.store.as_ref(),
+                    "governance",
+                    attempt.data["call_id"].as_str().unwrap_or(""),
+                )?;
+                let mut call = restored(self, &selected)?;
+                require(
+                    receipt.invocation_id == call.id && receipt.origin == Origin::External,
+                    "原执行器回执身份不符",
+                )?;
+                if call.data["receipt"] != json!(receipt) {
+                    let mut data = call.data.clone();
+                    data["receipt"] = json!(receipt);
+                    data["status"] = json!(if receipt.success {
+                        "succeeded"
+                    } else if receipt.remote_effect == "unknown" {
+                        "needs_reconciliation"
+                    } else {
+                        "failed"
+                    });
+                    data["reconciliation_id"] = json!(request.id);
+                    commit.replace_record(&selected, call.clone(), data.clone())?;
+                    update_record(&mut call, data);
+                }
+                if receipt.remote_effect == "unknown" {
+                    return Err(err("needs_reconciliation", "执行器回执仍声明未知副作用"));
+                }
+                if stopped {
+                    next.status = StepExecutionStatus::Cancelled;
+                } else if receipt.success {
+                    let step = resources
+                        .instance
+                        .plan
+                        .document
+                        .steps
+                        .iter()
+                        .find(|s| s.key == next.step)
+                        .ok_or_else(|| err("storage", "原工具步骤缺失"))?;
+                    let value = receipt
+                        .structured_content
+                        .clone()
+                        .unwrap_or(json!(receipt.content));
+                    let outputs = crate::configured_runtime::mapped_tool_outputs(step, &value)?;
+                    files=self.prepare_native_outputs(&mut commit,resources,&mut next,&json!({"status":"completed","summary":"原工具回执已真实核对","outputs":outputs}),&WorkflowOutputProof::Tool{call:Box::new(call),receipt:value},now())?;
+                } else {
+                    next.status = StepExecutionStatus::Failed;
+                    let tool_detail = receipt
+                        .content
+                        .iter()
+                        .filter_map(|item| {
+                            item.get("text")
+                                .and_then(Value::as_str)
+                                .or_else(|| item.as_str())
+                        })
+                        .flat_map(str::lines)
+                        .map(str::trim)
+                        .find(|line| !line.is_empty())
+                        .map(|line| line.chars().take(240).collect::<String>());
+                    next.failure = Some(WorkflowFailure {
+                        code: "tool_failed".into(),
+                        message: match tool_detail {
+                            Some(detail) => format!("外部工具执行失败：{detail}"),
+                            None => "外部工具执行失败，请查看执行记录中的工具输出".into(),
+                        },
+                        source_ref: observed.resource.id.clone(),
+                        kind: ExecutionFailureKind::Technical,
+                        effect: if receipt.remote_effect == "not_applied" {
+                            ExecutionFailureEffect::NotApplied
+                        } else {
+                            ExecutionFailureEffect::Applied
+                        },
+                    });
+                }
+            }
+            ReconciliationFact::Agent { observation } => {
+                require(
+                    observation["turn"]["id"] == attempt.data["turn_id"]
+                        && observation["turn"]["status"] == "completed",
+                    "实际原生终态不属于原核对",
+                )?;
+                let timed_out_with_result = !cancelled
+                    && resources
+                        .execution
+                        .failure
+                        .as_ref()
+                        .is_some_and(|failure| failure.code == "execution_timeout")
+                    && is_original_agent_turn(resources, &observation)
+                    && stop.value.as_ref().is_some_and(|row| {
+                        row["data"]["actor"].is_null()
+                            && row["data"]["origin"]["kind"] == "runtime_coordinator"
+                    });
+                if stopped && !timed_out_with_result {
+                    next.status = StepExecutionStatus::Cancelled;
+                } else {
+                    let assistant = observation["assistant"].as_str().unwrap_or("");
+                    let output = crate::agent_output::agent_output_envelope(assistant)?;
+                    if recheck_output {
+                        require(
+                            observation["turn"]["session_id"] == attempt.data["session_id"]
+                                && observation["turn"]["project_id"] == root.instance.project_id
+                                && observation["task_source"]["data"]["source"]["execution_id"]
+                                    == next.id
+                                && observation["task_source"]["data"]["source"]["instance_id"]
+                                    == root.record.id
+                                && output.value["status"] == "completed",
+                            "重新核对需保留原会话、步骤与实际完成结论",
+                        )?;
+                    }
+                    let runtime = serde_json::from_value(observation["runtime"].clone())
+                        .map_err(|e| err("storage", e.to_string()))?;
+                    files = self.prepare_native_outputs(
+                        &mut commit,
+                        resources,
+                        &mut next,
+                        &output.value,
+                        &WorkflowOutputProof::Agent { runtime },
+                        observation["turn"]["finished"]
+                            .as_u64()
+                            .ok_or_else(|| err("storage", "原实际终态缺少时间"))?,
+                    )?;
+                    if !output.repairs.is_empty() {
+                        commit.record_agent_output_format_repair(
+                            resources,
+                            &text(&observation["turn"], "id")?,
+                            &configuration_hash(&assistant),
+                            &output.repairs,
+                        )?;
+                    }
+                    if timed_out_with_result {
+                        let original_stop = stop.value.as_ref().unwrap();
+                        commit.new_record(
+                            record(
+                                "workflow_stop_reconciliation",
+                                text(original_stop, "id")?,
+                                resources.record.scope.clone(),
+                                "保留超时前已完成的原交付".into(),
+                                1,
+                                None,
+                                json!({"issuer":"kernel_workspace_reconciliation",
+                                    "execution_id":next.id,"turn_id":next.turn_id,
+                                    "observation_id":observed.resource.id}),
+                                true,
+                            ),
+                            "workflow-timeout-result",
+                        )?;
+                    }
+                }
+            }
+            ReconciliationFact::ReadOnlyAgentFailed { observation } => {
+                let turn = &observation["turn"];
+                require(
+                    is_original_agent_turn(resources, &observation)
+                        && turn["id"] == attempt.data["turn_id"]
+                        && turn["session_id"] == attempt.data["session_id"]
+                        && !commit.execution_active(resources)?,
+                    "原轮次、终态或活动执行已变化，不能核对失败",
+                )?;
+                record_stopped_agent_failure(&mut next, turn, stopped)?;
+            }
+            ReconciliationFact::InterruptedAgent { observation } => {
+                let sid = text(&observation["turn"], "session_id")?;
+                let tid = text(&observation["turn"], "id")?;
+                let selected = one(self.store.as_ref(), "session", &sid)?;
+                let session: Session = serde_json::from_value(
+                    self.store.restore_runtime_value(
+                        selected
+                            .value
+                            .as_ref()
+                            .ok_or_else(|| err("not_found", "原会话缺失"))?,
+                    )?,
+                )
+                .map_err(|error| err("storage", error.to_string()))?;
+                let current = one(self.store.as_ref(), "workflow_turn_observation", &tid)?;
+                let calls = one(self.store.as_ref(), "step_platform_calls", &next.id)?;
+                commit.witness([version(&selected), version(&current), version(&calls)])?;
+                require(
+                    !cancelled
+                        && current.value.as_ref() == Some(&observation)
+                        && is_original_agent_turn(resources, &observation)
+                        && stopped_agent_can_preserve_workspace(&session, &observation)
+                        && calls
+                            .value
+                            .as_ref()
+                            .and_then(Value::as_array)
+                            .is_some_and(Vec::is_empty),
+                    "原执行、停止凭证或者内部调用状态已变化，暂不能重试",
+                )?;
+                let definition = resources
+                    .instance
+                    .plan
+                    .document
+                    .steps
+                    .iter()
+                    .find(|step| step.node_id == next.node_id)
+                    .ok_or_else(|| err("storage", "原步骤定义缺失"))?;
+                let checkpoint = if definition.access.writable_paths.is_empty() {
+                    None
+                } else {
+                    let mut saved = None;
+                    for ext in crate::registered_engine_extensions() {
+                        if let Some(cp) = ext.preserve_interrupted_workspace(
+                            &mut commit,
+                            resources,
+                            &session,
+                            &tid,
+                        )? {
+                            saved = Some(cp);
+                            break;
+                        }
+                    }
+                    saved
+                };
+                let turn = one(self.store.as_ref(), "turn", &tid)?;
+                commit.witness([version(&turn)])?;
+                if observation["turn"]["status"] == "needs_reconciliation" {
+                    let mut terminal = turn.value.ok_or_else(|| err("not_found", "原轮次缺失"))?;
+                    terminal["status"] = json!("cancelled");
+                    terminal["cancel_requested"] = json!(true);
+                    terminal["revision"] = json!(turn.revision + 1);
+                    commit.change(ResourceChange {
+                        resource: turn.resource,
+                        value: terminal,
+                    })?;
+                }
+                next.status = StepExecutionStatus::Failed;
+                next.finished = observation["turn"]["finished"].as_u64();
+                next.failure = Some(WorkflowFailure {
+                    code: INTERRUPTED_AGENT.into(),
+                    message: if checkpoint.is_some() {
+                        "原执行已停止，工作区改动已保留，可以重试此步骤".into()
+                    } else {
+                        "原执行已停止，可以重试此步骤".into()
+                    },
+                    source_ref: checkpoint.unwrap_or(tid),
+                    kind: ExecutionFailureKind::Technical,
+                    effect: ExecutionFailureEffect::Applied,
+                });
+                if let Some(original_stop) = &stop.value {
+                    commit.new_record(
+                        record(
+                            "workflow_stop_reconciliation",
+                            text(original_stop, "id")?,
+                            resources.record.scope.clone(),
+                            "结算已停止的原执行".into(),
+                            1,
+                            None,
+                            json!({"issuer":"kernel_workspace_reconciliation",
+                                "execution_id":next.id,"turn_id":next.turn_id,
+                                "observation_id":observed.resource.id}),
+                            true,
+                        ),
+                        "workflow-interrupted-stop",
+                    )?;
+                }
+            }
+            ReconciliationFact::AgentStartNotApplied { source, error } => {
+                let tid = text(&attempt.data, "turn_id")?;
+                let (actual, proof, reads) = self
+                    .unapplied_workflow_agent_start(resources)?
+                    .ok_or_else(|| err("revision_conflict", "原启动未执行证明已变化"))?;
+                require(
+                    proof == source && json!(actual) == json!(error),
+                    "原启动观察不匹配",
+                )?;
+                commit.witness(reads.versions().iter().cloned())?;
+                let turn = one(self.store.as_ref(), "turn", &tid)?;
+                let mut raw = turn
+                    .value
+                    .clone()
+                    .ok_or_else(|| err("not_found", "原轮次缺失"))?;
+                raw["status"] = json!(if stopped { "cancelled" } else { "failed" });
+                raw["finished"] = json!(now());
+                raw["revision"] = json!(turn.revision + 1);
+                commit.change(ResourceChange {
+                    resource: turn.resource,
+                    value: raw,
+                })?;
+                next.status = if stopped {
+                    StepExecutionStatus::Cancelled
+                } else {
+                    StepExecutionStatus::Failed
+                };
+                let failure = error.execution_failure.as_ref().unwrap();
+                next.failure = Some(WorkflowFailure {
+                    code: error.code,
+                    message: error.message,
+                    source_ref: source,
+                    kind: failure.kind,
+                    effect: failure.effect,
+                });
+            }
+            ReconciliationFact::AgentInputNotAdmitted { source, error } => {
+                let (actual, proof, reads) = self
+                    .unadmitted_workflow_input(resources)?
+                    .ok_or_else(|| err("revision_conflict", "原补充输入未接纳证明已变化"))?;
+                require(
+                    proof.resource.id == source && json!(actual) == json!(error),
+                    "原补充输入的封存冲突回执已变化",
+                )?;
+                commit.witness(reads.versions().iter().cloned())?;
+                next.status = if stopped {
+                    StepExecutionStatus::Cancelled
+                } else {
+                    StepExecutionStatus::Failed
+                };
+                next.failure = Some(WorkflowFailure::from_error(
+                    &error,
+                    source,
+                    ExecutionFailureKind::Technical,
+                ));
+            }
+            ReconciliationFact::NotApplied { source } => {
+                next.status = if stopped {
+                    StepExecutionStatus::Cancelled
+                } else {
+                    StepExecutionStatus::Failed
+                };
+                if let Some(failure) = next.failure.as_mut()
+                    && failure.code == "authentication_required"
+                    && failure.source_ref == source
+                {
+                    failure.effect = ExecutionFailureEffect::NotApplied;
+                } else {
+                    let prior_message = next
+                        .failure
+                        .as_ref()
+                        .map(|f| f.message.trim())
+                        .filter(|m| !m.is_empty())
+                        .or_else(|| {
+                            let r = next.reason.trim();
+                            (!r.is_empty()).then_some(r)
+                        })
+                        .map(str::to_owned);
+                    let prior_code = next
+                        .failure
+                        .as_ref()
+                        .map(|f| f.code.as_str())
+                        .filter(|c| {
+                            !c.is_empty()
+                                && !matches!(*c, "result_unknown" | "observed_not_applied")
+                        })
+                        .map(str::to_owned);
+                    let message = match prior_message {
+                        Some(msg) if msg.contains("未产生副作用") => msg,
+                        Some(msg) => {
+                            format!("{msg}（已核实本次执行未生效、未产生副作用，可直接重试）")
+                        }
+                        None => {
+                            "本次执行在生效前已中断，已核实未产生副作用，不会自动重复派发，可直接重试"
+                                .into()
+                        }
+                    };
+                    next.failure = Some(WorkflowFailure {
+                        code: prior_code.unwrap_or_else(|| "observed_not_applied".into()),
+                        message,
+                        source_ref: source,
+                        kind: ExecutionFailureKind::Technical,
+                        effect: ExecutionFailureEffect::NotApplied,
+                    });
+                }
+            }
+            ReconciliationFact::HumanEffect {
+                resolution,
+                evidence,
+            } => {
+                require(
+                    request.data["actor"]["kind"] == "human",
+                    "副作用裁定不是实际人类签署",
+                )?;
+                if resolution == "not_applied" {
+                    let definition = resources
+                        .instance
+                        .plan
+                        .document
+                        .steps
+                        .iter()
+                        .find(|step| step.node_id == resources.execution.node_id)
+                        .ok_or_else(|| err("storage", "原步骤定义缺失"))?;
+                    commit.require_writer_workspace(resources, definition, &next)?;
+                }
+                let decision=commit.new_record(record("workflow_manual_effect_decision",request.id.clone(),request.scope.clone(),"人类核对原副作用".into(),1,None,json!({"actor":request.data["actor"],"execution_id":next.id,"classification":resolution,"evidence":evidence,"observation_id":observed.resource.id,"issuer":"human_decision"}),true),"human-effect-decision")?;
+                if let Some(tid) = &next.turn_id {
+                    let turn = one(self.store.as_ref(), "turn", tid)?;
+                    let mut raw = turn
+                        .value
+                        .clone()
+                        .ok_or_else(|| err("not_found", "原轮次缺失"))?;
+                    require(
+                        raw["session_id"] == next.session_id.as_deref().unwrap_or(""),
+                        "原裁定轮次不属于执行",
+                    )?;
+                    raw["status"] = json!("cancelled");
+                    raw["cancel_requested"] = json!(true);
+                    raw["finished"] = json!(now());
+                    raw["revision"] = json!(turn.revision + 1);
+                    commit.witness([version(&turn)])?;
+                    commit.change(ResourceChange {
+                        resource: turn.resource,
+                        value: raw,
+                    })?;
+                }
+                next.status = if stopped {
+                    StepExecutionStatus::Cancelled
+                } else {
+                    StepExecutionStatus::Failed
+                };
+                next.failure = Some(WorkflowFailure {
+                    code: "human_effect_decision".into(),
+                    message: if resolution == "not_applied" {
+                        "已按人工核对结果确认为「未产生副作用」，可直接重试".into()
+                    } else {
+                        "已按人工核对结果确认为「已产生实际变更」，请按返工处理".into()
+                    },
+                    source_ref: decision,
+                    kind: if resolution == "not_applied" {
+                        ExecutionFailureKind::Technical
+                    } else {
+                        ExecutionFailureKind::Business
+                    },
+                    effect: if resolution == "not_applied" {
+                        ExecutionFailureEffect::NotApplied
+                    } else {
+                        ExecutionFailureEffect::Applied
+                    },
+                });
+            }
+            ReconciliationFact::Pending => return Ok(()),
+            ReconciliationFact::WorkspaceContinuation { .. } => unreachable!(),
+        }
+        if next.status != StepExecutionStatus::NeedsReconciliation {
+            if !matches!(
+                next.status,
+                StepExecutionStatus::Failed | StepExecutionStatus::Cancelled
+            ) {
+                // Positive, provenance-checked results resolve the old unknown
+                // effect. Retaining it would block rework after recovery.
+                next.failure = None;
+            }
+            next.runtime_context
+                .as_object_mut()
+                .map(|o| o.remove("reconciliation_request_id"));
+            next.reason = next
+                .failure
+                .as_ref()
+                .map(|f| f.message.clone())
+                .unwrap_or_else(|| "原执行结果已通过显式核对".into());
+        }
+        commit.step(resources, &mut next)?;
+        if (recheck_output || stopped && !cancelled)
+            && matches!(
+                next.status,
+                StepExecutionStatus::AwaitingAcceptance | StepExecutionStatus::WaitingConfirmation
+            )
+        {
+            if root.instance.status != StepExecutionStatus::Running {
+                let mut header = root.instance.as_ref().clone();
+                header.status = StepExecutionStatus::Running;
+                commit.header(root, &header)?;
+            }
+            self.reopen_native_ancestors(&mut commit, root)?;
+        }
+        let mut data = request.data.clone();
+        if request.data["retry_requested"] == true
+            && request.data["actor"]["kind"] == "human"
+            && can_retry_after_reconciliation(&next)
+        {
+            data["status"] = json!("retry_ready");
+            data["retry_step_revision"] = json!(resources.step.revision + 1);
+        } else {
+            data["status"] = json!("completed");
+        }
+        data["observation_id"] = json!(observed.resource.id);
+        commit.replace_record(request_snapshot, request.clone(), data)?;
+        let fingerprint =
+            configuration_hash(&("workflow-reconciliation-admit/v1", &attempt.id, observed));
+        let prepared = commit.prepare(&fingerprint, json!({"id":request.id}))?;
+        if files.is_empty() {
+            self.store.commit_changes(&prepared)?;
+        } else {
+            let borrowed = files
+                .iter()
+                .map(|(seal, body)| (seal.clone(), body.as_str()))
+                .collect::<Vec<_>>();
+            self.seal_command_batch_changes(prepared, &borrowed, request.scope.clone())?;
+        }
+        Ok(())
+    }
+    pub(super) fn finish_unresolved_reconciliation(
+        &self,
+        snapshot: &ResourceSnapshot,
+        request: &ConfigurationRecord,
+        observation: Option<&ResourceVersion>,
+        error: &Error,
+    ) -> Result<()> {
+        let mut row = request.clone();
+        let mut data = row.data.clone();
+        data["status"] = json!(if error.code == "revision_conflict" {
+            "conflicted"
+        } else {
+            "unresolved"
+        });
+        data["error"] = json!(error);
+        data["observation_id"] = json!(observation.map(|o| &o.resource.id));
+        data["stopped_agent_terminal_checked"] = json!(true);
+        update_record(&mut row, data);
+        let mut reads = ReadSet::new(vec![version(snapshot)])?;
+        if let Some(observed) = observation {
+            reads = reads.merge([observed.clone()])?;
+        }
+        self.store.commit_changes(&PreparedChangeSet {
+            command_id: format!(
+                "workflow-reconciliation-unresolved:{}:{}",
+                row.id, snapshot.revision
+            ),
+            fingerprint: configuration_hash(&row.data),
+            read_set: reads,
+            changes: vec![ResourceChange {
+                resource: snapshot.resource.clone(),
+                value: self.store.encode_runtime_record(&row)?,
+            }],
+            result: json!({"id":row.id}),
+            time: now() as i64,
+        })?;
+        Ok(())
+    }
+}

@@ -17,7 +17,7 @@
 | UI 编辑是否已有数据库副本 | 已有。已发布配置按独立修订追加，Workflow 先编辑数据库草稿再发布。`governance_records` 禁止修改已发布记录和删除历史，见 全局 SQL（历史路径：`../../../sql/global/005_governance.sql`）。 |
 | 其他默认定义在哪里 | Model、Harness、Tools、Role/Capability/Agent 组合主要在 [builtin_defaults](../../../crates/core/src/builtin_defaults.rs) 和 default_catalog（历史路径：`../../../crates/core/src/default_catalog.rs`）；Workflow 结构在 [governance](../../../crates/core/src/governance.rs)、default_catalog（历史路径：`../../../crates/core/src/default_catalog.rs`） 和 default_tasks（历史路径：`../../../crates/core/src/default_tasks.rs`）；Delivery 定义在 [deliverables](../../../crates/core/src/deliverables.rs)。 |
 | MCP 是否已有内置默认 | 当前内置初始化没有播种 MCP 服务。MCP 使用 `integration` 定义，接入绑定、工具发布和发现另有记录，见 [接入领域](../../../crates/domain/src/integrations.rs)、[接入命令](../../../crates/core/src/integrations.rs)。 |
-| 全局和项目如何保存 | 全局定义存于 `global.sqlite3`；项目数据库保存项目定义和共享修订副本。`sync_configuration` 追加同步历史以保留自包含引用，见 [Workspace](../../../crates/host/src/workspace.rs)、[GlobalStore](../../../crates/adapters/src/catalog.rs)。 |
+| 全局和项目如何保存 | 全局定义存于 `global.sqlite3`；项目数据库保存项目定义和共享修订副本。`sync_configuration` 追加同步历史以保留自包含引用，见 [Workspace](../../../crates/host/src/workspace/mod.rs)、[GlobalStore](../../../crates/adapters/src/configuration/catalog.rs)。 |
 
 现有源码正文更新逻辑会为部分未被用户自定义的内置正文追加修订。新设计将“应用升级带来新的可恢复默认”和“主动更改当前数据库定义”分开，已有数据集升级时保持当前选择，显式重置时才采用新的完整默认。
 

@@ -42,11 +42,11 @@ DevDesk 的测试按所覆盖的边界分层放置。许多验证 `devdesk-core`
 ### 2. 新增 `devdesk-core` 端口（Port）
 1. 先核对 [ports.rs](../../crates/core/src/ports.rs) 现有 15 个 trait 是否足够表达；确实需要新端口时，用业务领域类型建模输入输出，不暴露 SQLite 连接或 Docker CLI 参数。
 2. 对有外部副作用的能力同时设计 `start/begin`、`poll/inspect`、`stop/cleanup` 与只读 `reconcile` 语义，区分 `NotApplied` / `Applied` / `Unknown`。
-3. 在 `devdesk-adapters` 或 `devdesk-engineering-adapters` 提供生产实现，在 [workspace.rs](../../crates/host/src/workspace.rs)（或 `execution_adapters`）注入 `Engine`，并补充超时与未知副作用恢复测试。
+3. 在 `devdesk-adapters` 或 `devdesk-engineering-adapters` 提供生产实现，在 [workspace/mod.rs](../../crates/host/src/workspace/mod.rs)（或 `execution_adapters`）注入 `Engine`，并补充超时与未知副作用恢复测试。
 
 ### 3. 新增 Harness Provider
 1. 在 `devdesk-domain` 的 [runtime.rs](../../crates/domain/src/runtime.rs) 增加 `HarnessProvider` 变体与 `HarnessTraits` 静态特征，更新 [execution_recipe.rs](../../crates/domain/src/execution_recipe.rs) 配方编译规则与 `schemas/`。
-2. 在 `devdesk-adapters` 的 [harness.rs](../../crates/adapters/src/harness.rs) 登记适配器驱动能力（`install_driver_capabilities`）与路由逻辑，实现启动、协议帧、工具桥（如 ACP/MCP）、停止证明与清理核对；在 [runtime_preparation.rs](../../crates/adapters/src/runtime_preparation.rs) / [runtime_verification.rs](../../crates/adapters/src/runtime_verification.rs) 实现离线无凭据协议探针。
+2. 在 `devdesk-adapters` 的 [harness/mod.rs](../../crates/adapters/src/harness/mod.rs) 登记适配器驱动能力（`install_driver_capabilities`）与路由逻辑，实现启动、协议帧、工具桥（如 ACP/MCP）、停止证明与清理核对；在 [runtime_preparation.rs](../../crates/adapters/src/runtime/runtime_preparation.rs) / [runtime_verification.rs](../../crates/adapters/src/runtime/runtime_verification.rs) 实现离线无凭据协议探针。
 3. 在 `kernel/core/harnesses/` 发布对应出厂定义并更新 `manifest.json`，补齐协议转换单元测试、权限边界测试及 `tests/entrypoints/` 探针验证。
 
 ### 4. 新增扩展组（Extension Group）

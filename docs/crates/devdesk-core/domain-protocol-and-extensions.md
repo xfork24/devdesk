@@ -49,14 +49,14 @@
 
 ## 5. 外部 L1 扩展
 
-外部 L1 扩展由本机目录中的 `extension.json`、可执行文件和可选的 `extension.sig.json` 组成。清单使用 `format: 1`，声明扩展 `id`、整数 `version`、相对可执行路径 `executable`、`executable_sha256`，以及位于扩展命名空间下的 `handlers`、`rpc_methods` 和 `core_inputs`。Host 默认要求 `domain.trust.*` 管理的可信 Ed25519 签名，核对可执行文件摘要，并通过标准输入输出上的 JSON-RPC 2.0 NDJSON 执行 `extension.describe` 握手。[外部扩展实现](../../../crates/adapters/src/external_extensions.rs)
+外部 L1 扩展由本机目录中的 `extension.json`、可执行文件和可选的 `extension.sig.json` 组成。清单使用 `format: 1`，声明扩展 `id`、整数 `version`、相对可执行路径 `executable`、`executable_sha256`，以及位于扩展命名空间下的 `handlers`、`rpc_methods` 和 `core_inputs`。Host 默认要求 `domain.trust.*` 管理的可信 Ed25519 签名，核对可执行文件摘要，并通过标准输入输出上的 JSON-RPC 2.0 NDJSON 执行 `extension.describe` 握手。[外部扩展实现](../../../crates/adapters/src/extensions/external_extensions/mod.rs)
 
 1. 调用 `extension.external.review`，在 `dir` 参数中提供 Host 本机目录。响应包含签名状态、权限、风险标记和 `review_digest`。
 2. 调用 `extension.external.register` 或 `extension.external.upgrade`，提交同一 `dir` 和 `approved_review_digest`。升级要求更高版本号。Host 在候选进程完成握手并提交 SQLite 后发布新版本。已开始的调用继续使用原进程。工作流会检查冻结的扩展摘要，避免将旧版本的方案交给升级后的进程。
-3. `extension.external.list` 返回登记项及 `active`、`disabled` 或 `degraded` 状态。`extension.external.unregister` 按 `id` 禁用该扩展，并撤回处理器、动态 RPC 和提供者。登记记录保存在数据集的 `domain-packages.sqlite3`，状态数据按扩展 ID 保留。Host 重启会复验启用项的目录、签名和已审阅摘要。损坏或失去信任的扩展进入降级状态，Host 在启动时暂缓激活依赖它的领域包。[登记与恢复](../../../crates/adapters/src/external_extensions/registry.rs)
+3. `extension.external.list` 返回登记项及 `active`、`disabled` 或 `degraded` 状态。`extension.external.unregister` 按 `id` 禁用该扩展，并撤回处理器、动态 RPC 和提供者。登记记录保存在数据集的 `domain-packages.sqlite3`，状态数据按扩展 ID 保留。Host 重启会复验启用项的目录、签名和已审阅摘要。损坏或失去信任的扩展进入降级状态，Host 在启动时暂缓激活依赖它的领域包。[登记与恢复](../../../crates/adapters/src/extensions/external_extensions/registry.rs)
 
-默认的 `sandbox_profile: "restricted"` 在 macOS 使用 Seatbelt，在 Linux 使用 Bubblewrap。Host 从私有目录运行经摘要验证的可执行文件，清理子进程环境，提供单独的临时目录，并默认隔离网络。扩展需要将私有运行资源打包进可执行文件。清单或处理器的 `requires_network` 会进入审阅摘要并开启进程级网络权限。沙箱启动失败会拒绝加载。选择 `"unsandboxed"` 会在审阅中标为高风险，须显式审批对应摘要。[进程隔离](../../../crates/adapters/src/external_extensions/process_bridge.rs)
+默认的 `sandbox_profile: "restricted"` 在 macOS 使用 Seatbelt，在 Linux 使用 Bubblewrap。Host 从私有目录运行经摘要验证的可执行文件，清理子进程环境，提供单独的临时目录，并默认隔离网络。扩展需要将私有运行资源打包进可执行文件。清单或处理器的 `requires_network` 会进入审阅摘要并开启进程级网络权限。沙箱启动失败会拒绝加载。选择 `"unsandboxed"` 会在审阅中标为高风险，须显式审批对应摘要。[进程隔离](../../../crates/adapters/src/extensions/external_extensions/process_bridge.rs)
 
-`host.state.get`、`put`、`delete` 和 `list` 回调使用当前调用的作用域与扩展命名空间。写入和删除核对 OCC 版本，单个状态值最多 256 KiB。`list` 支持 `prefix`，单次最多返回 7 条。每个扩展请求最多处理 64 次回调。在清单中声明 `core_inputs`、`workspace_leases`、`tick_stage` 或 `on_entity_purge` 可接入相应的宿主入口。工作区挂载须返回授权目录内的路径，可写挂载要求独占租约。项目作用域的处理器、动态 RPC 和生命周期钩子按项目绑定的领域包及其扩展依赖授权。[提供者桥接](../../../crates/adapters/src/external_extensions/providers.rs) · [外部 L1 验收用例](../../../crates/adapters/tests/wave2_wasm_and_external_l1.rs)
+`host.state.get`、`put`、`delete` 和 `list` 回调使用当前调用的作用域与扩展命名空间。写入和删除核对 OCC 版本，单个状态值最多 256 KiB。`list` 支持 `prefix`，单次最多返回 7 条。每个扩展请求最多处理 64 次回调。在清单中声明 `core_inputs`、`workspace_leases`、`tick_stage` 或 `on_entity_purge` 可接入相应的宿主入口。工作区挂载须返回授权目录内的路径，可写挂载要求独占租约。项目作用域的处理器、动态 RPC 和生命周期钩子按项目绑定的领域包及其扩展依赖授权。[提供者桥接](../../../crates/adapters/src/extensions/external_extensions/providers.rs) · [外部 L1 验收用例](../../../crates/adapters/tests/wave2_wasm_and_external_l1.rs)
 
 相关验证：[domain_protocol.rs](../../../crates/spi/src/domain_protocol.rs) 内联测试、[entities_create.rs](../../../crates/adapters/tests/entities_create.rs)、[v65_entity_recovery.rs](../../../crates/adapters/tests/v65_entity_recovery.rs)、[configured_workflows.rs](../../../crates/engineering-adapters/tests/configured_workflows.rs)。

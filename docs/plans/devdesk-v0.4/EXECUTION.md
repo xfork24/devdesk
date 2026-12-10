@@ -31,13 +31,13 @@
 | 正式结构化输出、模型 Approve | [报告解析](../../../crates/domain/src/stage_answer.rs)、[输出 Schema](../../../schemas/stage-answer.schema.json)、[正式执行](../../../crates/core/src/live_runs.rs) | [Schema 回归](../../../crates/adapters/tests/schema_contracts.rs)、[执行回归](../../../crates/adapters/tests/workflows.rs) |
 | 人类 Approve、覆盖、确认失效及原报告保留 | [模型报告与人工门禁](../../../crates/core/src/model_approvals.rs)、[工作流运行器](../../../crates/core/src/workflow_runtime.rs)、[运行界面](../../../web/src/components/WorkflowInstanceView.tsx) | 执行回归、[模型/人工决定浏览器回归](../../../tests/browser/model-approvals.spec.ts) |
 | 提案替换、Session 后继、子流程端口及返工引用 | 工作流运行器、[提案采纳](../../../crates/core/src/proposals.rs) | [引用回归](../../../crates/adapters/tests/workflow_references.rs)：四种提案、重启、拒绝/修订、后继与无关 Session、冻结已消费输入、旧确认失效、子流程别名及后继输出清理 |
-| 旧 Run 取消等待及真实 writer 停止 | 工作流运行器、[执行状态](../../../crates/domain/src/execution.rs)、[Host 准备](../../../crates/host/src/workspace.rs) | 执行回归中的 `cancellation_wait_is_requeued_until_the_old_writer_has_really_stopped` |
+| 旧 Run 取消等待及真实 writer 停止 | 工作流运行器、[执行状态](../../../crates/domain/src/execution.rs)、[Host 准备](../../../crates/host/src/workspace/mod.rs) | 执行回归中的 `cancellation_wait_is_requeued_until_the_old_writer_has_really_stopped` |
 | 候选单父来源及规划文档分链 | [Git 端口](../../../crates/core/src/ports.rs)、[Git 适配器](../../../crates/adapters/src/git.rs)、正式执行、[core 文档处理](../../../crates/core/src/lib.rs) | [Git 资源回归](../../../crates/adapters/tests/git_resources.rs)、任务回归、core 单元回归；保留 Ubuntu 修复 |
 | HTTP/MCP/Skill、确切授权及迟到调用回执 | [接入运行器](../../../crates/core/src/integrations.rs)、[接入契约](../tool-skill-integrations/CONTRACT.md) | [工具回归](../../../crates/adapters/tests/tool_integrations.rs)、[接入浏览器回归](../../../tests/browser/integrations.spec.ts) |
 | DSH 四路由、目录/连接/推理分离 | [模型服务商领域](../../../crates/domain/src/model_provider.rs)、[Host 服务商接口](../../../crates/host/src/model_providers.rs) | [服务商回归](../../../crates/adapters/tests/model_providers.rs)、[DSH 设置回归](../../../tests/browser/model-providers.spec.ts) |
 | 权限绑定、合同重新验证与后继 | [权限切换](../../../crates/core/src/permission_switch.rs)、[权限资源](../../../crates/core/src/permission_resources.rs) | [权限回归](../../../crates/adapters/tests/permission_profiles.rs)、[权限确切绑定报告](../permission-runtime-bindings/EXECUTION.md) |
 | 九项导航、连接内核、阶段布局和反馈 | [工作台](../../../web/src/main.tsx)、[内核连接](../../../web/src/components/KernelConnection.tsx)、[配置页面](../../../web/src/components/ConfigurationPages.tsx) | [布局回归](../../../tests/browser/execution-layout.spec.ts)、[连接回归](../../../tests/browser/kernel-connection.spec.ts)、[设置回归](../../../tests/browser/settings-usability.spec.ts) |
-| 全局讨论及工程库 v39 | [项目库迁移和讨论目录](../../../crates/adapters/src/lib.rs)、039 迁移（历史路径：`../../../sql/project/conversations/039_global_discussions.sql`）、[全局库迁移](../../../crates/adapters/src/catalog.rs) | Host 全局讨论回归、HTTP 分库回归；迁移编号依据执行入口核对 |
+| 全局讨论及工程库 v39 | [项目库迁移和讨论目录](../../../crates/adapters/src/lib.rs)、039 迁移（历史路径：`../../../sql/project/conversations/039_global_discussions.sql`）、[全局库迁移](../../../crates/adapters/src/configuration/catalog.rs) | Host 全局讨论回归、HTTP 分库回归；迁移编号依据执行入口核对 |
 
 ## 继承的 macOS 自动化结果
 

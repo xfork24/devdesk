@@ -1,0 +1,288 @@
+use super::*;
+
+#[derive(Clone, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Manifest {
+    pub(super) format: u32,
+    pub(super) id: String,
+    pub(super) version: String,
+    pub(super) domain_protocol: u32,
+    #[serde(default)]
+    pub(super) requires: devdesk_core::domain_protocol::Requires,
+    pub(super) files: BTreeMap<String, String>,
+    pub(super) runtime: Option<Runtime>,
+    pub(super) ui: Option<Ui>,
+    pub(super) entity_types: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) integration_templates: Option<String>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub(super) extensions: BTreeMap<String, Extension>,
+}
+
+#[derive(Clone, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Runtime {
+    pub(super) entry: String,
+    pub(super) handlers: BTreeMap<String, Handler>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) project_connection: Option<String>,
+}
+
+/// What a package binds to one extension group: its handlers on the group's hooks,
+/// and files in the collections the group names.
+#[derive(Clone, Default, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Extension {
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub(super) handlers: BTreeMap<String, String>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub(super) resources: BTreeMap<String, BTreeMap<String, String>>,
+}
+
+#[derive(Clone, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Handler {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) input_schema: Option<Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) output_schema: Option<Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) core: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) core_selection: Option<Value>,
+    /// The entities a handler with the `domain.entities` input reads.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) entities: Option<devdesk_core::EntitySelection>,
+}
+
+/// The project store a handler reads the kernel input `domain.entities` from.
+pub type EntitySource<'a> = &'a Arc<dyn devdesk_core::ProjectStore>;
+
+#[derive(Clone, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Ui {
+    pub(super) contributions: String,
+    pub(super) targets: Vec<Target>,
+    /// The prefix every class selector of the package's stylesheets carries.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) style_prefix: Option<String>,
+}
+
+#[derive(Clone, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Target {
+    pub(super) renderer: String,
+    /// The major version of the Web SDK the target was written for.
+    pub(super) sdk: u32,
+    /// The Web Core release whose component kit the target uses, as `major.minor`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) kit: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) isolation: Option<UiIsolation>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(super) styles: Vec<String>,
+    pub(super) bindings: Vec<Binding>,
+}
+
+#[derive(Clone, Copy, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub(super) enum UiIsolation {
+    Inline,
+    Iframe,
+}
+
+pub struct SandboxBinding {
+    pub entry: String,
+    pub export: String,
+    pub styles: Vec<String>,
+    pub rpc: Vec<String>,
+}
+
+#[derive(Clone, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Binding {
+    pub(super) contribution: String,
+    pub(super) entry: String,
+    pub(super) export: String,
+    /// The page the workbench opens when the domain is entered.
+    #[serde(default)]
+    pub(super) home: bool,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Contribution {
+    pub(super) id: String,
+    pub(super) title: String,
+    pub(super) kind: String,
+    pub(super) context: String,
+    pub(super) query: String,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub(super) projection: bool,
+    pub(super) fields: Vec<Field>,
+    #[serde(default)]
+    pub(super) inputs: Vec<Field>,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Field {
+    pub(super) key: String,
+    pub(super) label: String,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct EntityType {
+    pub(super) name: String,
+    pub(super) schema: Value,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(super) indexes: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(super) artifact_fields: Vec<String>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub(super) workflows: BTreeMap<Id, EntityWorkflow>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub(super) relations: BTreeMap<String, DomainRelation>,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct EntityWorkflow {
+    pub(super) input: String,
+    pub(super) outputs: BTreeMap<String, Id>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub(super) owner_relations: BTreeMap<String, Vec<String>>,
+}
+
+pub struct WorkflowPackage<'a> {
+    pub digest: &'a str,
+    pub sources: &'a [ConfigurationRecord],
+    pub role_agent_bindings: &'a BTreeMap<Id, Id>,
+    pub entity_bindings: BTreeMap<Id, DomainWorkflowBinding>,
+}
+
+pub(crate) fn experience_domains(root: &Path) -> Result<(BTreeMap<Id, String>, BTreeSet<String>)> {
+    let path = root.join("domain-packages.sqlite3");
+    if !path.exists() {
+        return Ok((BTreeMap::new(), BTreeSet::new()));
+    }
+    reject_symlink(&path)?;
+    let db = Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
+        .map_err(storage)?;
+    let enabled = {
+        let mut query = db
+            .prepare("SELECT domain_id FROM enabled_domains")
+            .map_err(storage)?;
+        query
+            .query_map([], |row| row.get(0))
+            .map_err(storage)?
+            .collect::<rusqlite::Result<BTreeSet<String>>>()
+            .map_err(storage)?
+    };
+    let mut query = db
+        .prepare(
+            "SELECT d.project, coalesce(p.id, ':' || d.digest) FROM domain_projects d
+                  LEFT JOIN domain_package_identities p ON p.digest=d.digest",
+        )
+        .map_err(storage)?;
+    let projects = query
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+        .map_err(storage)?
+        .collect::<rusqlite::Result<BTreeMap<_, _>>>()
+        .map_err(storage)?;
+    Ok((projects, enabled))
+}
+
+pub fn is_digest(value: &str) -> bool {
+    value.len() == 64
+        && value
+            .bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+}
+
+pub(super) fn is_identifier(value: &str) -> bool {
+    !value.is_empty()
+        && value.len() <= 140
+        && value
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
+        && value.as_bytes()[0].is_ascii_alphanumeric()
+}
+
+pub fn safe_path(value: &str) -> bool {
+    value.len() <= 256 && value.split('/').all(is_identifier)
+}
+
+pub(super) fn digest(bytes: &[u8]) -> String {
+    format!("{:x}", Sha256::digest(bytes))
+}
+
+pub(super) fn invalid(message: impl Into<String>) -> Error {
+    err("invalid_domain_package", message)
+}
+
+pub(super) fn embedded_schema(text: &str) -> jsonschema::Validator {
+    let schema = serde_json::from_str(text).expect("domain schema JSON");
+    jsonschema::options()
+        .offline()
+        .build(&schema)
+        .expect("valid embedded domain schema")
+}
+
+pub(super) static MANIFEST_SCHEMA: std::sync::LazyLock<jsonschema::Validator> =
+    std::sync::LazyLock::new(|| {
+        embedded_schema(include_str!(
+            "../../../../schemas/domain-package.schema.json"
+        ))
+    });
+pub(super) static CONTRIBUTIONS_SCHEMA: std::sync::LazyLock<jsonschema::Validator> =
+    std::sync::LazyLock::new(|| {
+        embedded_schema(include_str!(
+            "../../../../schemas/domain-contributions.schema.json"
+        ))
+    });
+pub(super) static ENTITY_TYPES_SCHEMA: std::sync::LazyLock<jsonschema::Validator> =
+    std::sync::LazyLock::new(|| {
+        embedded_schema(include_str!(
+            "../../../../schemas/domain-entity-types.schema.json"
+        ))
+    });
+pub(super) static INTEGRATION_TEMPLATES_SCHEMA: std::sync::LazyLock<jsonschema::Validator> =
+    std::sync::LazyLock::new(|| {
+        embedded_schema(include_str!(
+            "../../../../schemas/domain-integration-templates.schema.json"
+        ))
+    });
+// A package's configuration bundle is a bundle of the same kind as the factory's.
+pub(super) static CONFIGURATION_MANIFEST_SCHEMA: std::sync::LazyLock<jsonschema::Validator> =
+    std::sync::LazyLock::new(|| {
+        embedded_schema(include_str!(
+            "../../../../schemas/template-manifest.schema.json"
+        ))
+    });
+
+pub(super) fn decode_contract<T: serde::de::DeserializeOwned>(
+    validator: &jsonschema::Validator,
+    bytes: &[u8],
+) -> Result<T> {
+    let value: Value =
+        serde_json::from_slice(bytes).map_err(|_| invalid("领域文件不是有效 JSON"))?;
+    if !validator.is_valid(&value) {
+        return Err(invalid("领域文件不符合发布的 Schema"));
+    }
+    serde_json::from_value(value).map_err(|_| invalid("领域文件无法解码"))
+}
+
+pub(super) fn validate_exchange(schema: Option<&Value>, value: &Value) -> Result<()> {
+    if let Some(schema) = schema {
+        let validator = jsonschema::options()
+            .offline()
+            .build(schema)
+            .map_err(|_| invalid("领域处理器 Schema 不可用"))?;
+        if !validator.is_valid(value) {
+            return Err(err("domain_contract", "调用输入或结果与领域处理器合同不符"));
+        }
+    }
+    Ok(())
+}

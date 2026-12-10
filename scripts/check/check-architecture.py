@@ -39,11 +39,14 @@ def layer_errors(root: Path) -> list[str]:
     metadata = json.loads(subprocess.check_output(
         ['cargo', 'metadata', '--no-deps', '--format-version', '1', '--locked'], cwd=root))
     errors = []
+    test_only = test_only_modules(kernel_sources(root / 'crates'))
     for package in metadata['packages']:
         for dependency in package['dependencies']:
             if dependency['name'] in RANKS and RANKS[dependency['name']] > RANKS[package['name']]:
                 errors.append(f"{package['name']} -> {dependency['name']} ({dependency['kind'] or 'normal'})")
     for path in (root / 'crates/domain/src').rglob('*.rs'):
+        if path.resolve() in test_only:
+            continue
         source = path.read_text().split('#[cfg(test)]')[0]
         if re.search(r'std::(?:fs|process|env|time|thread|sync)::|uuid::|rand::|tokio::|devdesk_(?:core|adapters|engineering|host)::', source):
             errors.append(f'{path.relative_to(root)} accesses the environment or an outer layer')
@@ -51,13 +54,15 @@ def layer_errors(root: Path) -> list[str]:
     if core_build.exists():
         errors.append('core has a product build script')
     for path in (root / 'crates/adapters/src').rglob('*.rs'):
+        if path.resolve() in test_only:
+            continue
         source = path.read_text().split('#[cfg(test)]')[0]
         if re.search(r'\bPath(?:Buf)?::(?:new|from)\(\s*env!\(\s*"CARGO_MANIFEST_DIR"', source):
             errors.append(f'{path.relative_to(root)} looks up runtime assets in the build checkout')
         if re.search(r'\b(?:compile_workflow_sources|render_source_task)\s*\(', source):
             errors.append(f'{path.relative_to(root)} compiles/renders application state')
     for path in (root / 'crates/host/src').rglob('*.rs'):
-        if path.name.endswith('_tests.rs'):
+        if path.resolve() in test_only or path.name.endswith('_tests.rs'):
             continue
         source = path.read_text().split('#[cfg(test)]\nmod tests')[0]
         if re.search(r'\.(?:governance|snapshots|events|documents)\.push\(', source):
@@ -193,8 +198,11 @@ EXTERNAL_ACP_DISALLOWED = re.compile(r'"disallowedTools"\s*:\s*\[[^\]]*\]')
 def engineering_vocabulary_errors(root: Path) -> list[str]:
     """Ratchet guard: kernel crates must have zero engineering vocabulary in production code."""
     errors = []
+    test_only = test_only_modules(kernel_sources(root / 'crates'))
     for rel_dir in KERNEL_VOCAB_CRATES:
         for path in sorted((root / rel_dir).rglob('*.rs')):
+            if path.resolve() in test_only:
+                continue
             location = path.relative_to(root).as_posix()
             production = path.read_text().split('#[cfg(test)]')[0]
             sanitized = EXTERNAL_ACP_DISALLOWED.sub('"disallowedTools":[]', production)

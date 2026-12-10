@@ -1,0 +1,173 @@
+use super::*;
+
+/// Resolve the parent selected at Host startup or in Web setup.
+pub fn core_data_root(base: &Path) -> Result<PathBuf> {
+    let base = data_parent(base)?;
+    let core = base.join("core");
+    reject_symlink(&core)?;
+    require(
+        !core
+            .join(".devdesk-domain-storage")
+            .try_exists()
+            .map_err(storage)?,
+        "core 目录已登记为领域数据目录",
+    )?;
+    Ok(core)
+}
+
+pub(super) fn data_parent(path: &Path) -> Result<PathBuf> {
+    // Check the closest existing ancestor before creating anything under it.
+    let mut existing = path;
+    while !existing.try_exists().map_err(storage)? {
+        existing = existing
+            .parent()
+            .filter(|parent| !parent.as_os_str().is_empty())
+            .unwrap_or_else(|| Path::new("."));
+    }
+    let existing = existing.canonicalize().map_err(storage)?;
+    for ancestor in existing.ancestors() {
+        require(
+            ![
+                ".devdesk-dataset",
+                ".devdesk-domain-storage",
+                "global.sqlite3",
+            ]
+            .iter()
+            .any(|name| ancestor.join(name).exists()),
+            "请选择数据父目录，Core 和各领域各自使用独立子目录",
+        )?;
+    }
+    fs::create_dir_all(path).map_err(storage)?;
+    path.canonicalize().map_err(storage)
+}
+
+pub(super) fn lock_dataset(path: &Path) -> Result<(PathBuf, File)> {
+    fs::create_dir_all(path).map_err(storage)?;
+    let root = path.canonicalize().map_err(storage)?;
+    for name in [
+        ".devdesk-dataset",
+        ".devdesk.lock",
+        "project.sqlite3",
+        "project.sqlite3-wal",
+        "project.sqlite3-shm",
+        "artifacts",
+        "global.sqlite3",
+        "global.sqlite3-wal",
+        "global.sqlite3-shm",
+        "projects",
+        "runtime.json",
+    ] {
+        reject_symlink(&root.join(name))?;
+    }
+    let marker = root.join(".devdesk-dataset");
+    // Clearing a dataset in Finder can leave its hidden marker, lock and folder metadata.
+    // These files contain no dataset records; every other entry makes the directory nonempty.
+    let metadata_only = || -> Result<bool> {
+        for entry in fs::read_dir(&root).map_err(storage)? {
+            let entry = entry.map_err(storage)?;
+            if !matches!(
+                entry.file_name().to_str(),
+                Some(".devdesk-dataset" | ".devdesk.lock" | ".DS_Store")
+            ) || !entry.file_type().map_err(storage)?.is_file()
+            {
+                return Ok(false);
+            }
+        }
+        Ok(true)
+    };
+    let validate_marker = || -> Result<()> {
+        require(
+            marker.exists(),
+            "目录非空且不是 DevDesk 数据集；请选择空目录",
+        )?;
+        require(
+            fs::read_to_string(&marker).map_err(storage)? == "devdesk-profile-runtime-v2\n",
+            "数据集标记不受支持",
+        )
+    };
+    // Reject foreign or incompatible data before creating any metadata in that directory.
+    if !metadata_only()? {
+        validate_marker()?;
+    }
+    let lock = OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .read(true)
+        .write(true)
+        .open(root.join(".devdesk.lock"))
+        .map_err(storage)?;
+    fs2::FileExt::try_lock_exclusive(&lock)
+        .map_err(|_| err("dataset_locked", "此 data 已由另一个 host 打开"))?;
+    // Recheck after obtaining ownership. Never replace a lock file that another Host can hold.
+    if metadata_only()? {
+        fs::write(&marker, "devdesk-profile-runtime-v2\n").map_err(storage)?;
+    } else {
+        validate_marker()?;
+    }
+    Ok((root, lock))
+}
+
+pub(super) fn open_engineering_connection(
+    path: &Path,
+) -> Result<connection_pool::ManagedConnection> {
+    let connection = connection_pool::ManagedConnection::open(path)?;
+    let version: u32 = connection
+        .query_row("PRAGMA user_version", [], |r| r.get(0))
+        .map_err(storage)?;
+    require(
+        matches!(version, 0 | PROJECT_SCHEMA_VERSION),
+        "数据集协议不兼容（当前需要 v65 项目库，请归档旧项目库后重建）",
+    )?;
+    if version != 0 {
+        check_dataset_layout(&connection)?;
+        storage_maintenance::checkpoint(&connection)?;
+    } else {
+        connection
+            .execute_batch("PRAGMA page_size=8192; PRAGMA auto_vacuum=INCREMENTAL;")
+            .map_err(storage)?;
+    }
+    connection
+        .execute_batch("PRAGMA foreign_keys=ON; PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000;")
+        .map_err(storage)?;
+    if version == 0 {
+        connection
+            .execute_batch(include_str!("../../../../sql/project/schema.sql"))
+            .map_err(storage)?;
+    }
+    operational_reads::ensure_history_index(&connection)?;
+    experience_index::ensure_role_index(&connection)?;
+    history_archive::initialize(&connection)?;
+    domain_entity_page::ensure_entity_index(&connection)?;
+
+    Ok(connection)
+}
+
+pub(super) fn check_dataset_layout(conn: &Connection) -> Result<()> {
+    let layout = conn.query_row("SELECT contract FROM dataset_layout WHERE id=1", [], |r| {
+        r.get::<_, String>(0)
+    });
+    if !layout.is_ok_and(|v| {
+        matches!(
+            v.as_str(),
+            "single-host-resource-v2"
+                | history_archive::LAYOUT
+                | feature_pack::LAYOUT
+                | feature_projection::LAYOUT
+        )
+    }) {
+        return Err(err(
+            "incompatible_dataset",
+            "数据集资源协议不兼容；保留原数据并使用新的空数据目录",
+        ));
+    }
+    Ok(())
+}
+pub fn reject_symlink(path: &Path) -> Result<()> {
+    if let Ok(metadata) = fs::symlink_metadata(path) {
+        require(
+            !metadata.file_type().is_symlink(),
+            "数据集关键路径不能为符号链接",
+        )?;
+    }
+    Ok(())
+}

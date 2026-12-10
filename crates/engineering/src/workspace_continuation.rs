@@ -415,10 +415,12 @@ impl Eng<'_> {
             let legacy_handshake = error.code == "needs_reconciliation"
                 && error.message.starts_with("协议调用 ")
                 && error.message.ends_with(" 超时或协议通道关闭；禁止重复派发")
-                && error
-                    .location
-                    .as_ref()
-                    .is_some_and(|location| location.file == "crates/adapters/src/jsonl.rs");
+                && error.location.as_ref().is_some_and(|location| {
+                    matches!(
+                        location.file.as_str(),
+                        "crates/adapters/src/jsonl.rs" | "crates/adapters/src/harness/jsonl.rs"
+                    )
+                });
             if error.execution_failure.is_some()
                 || (!legacy_cache && !legacy_workspace && !legacy_handshake)
             {

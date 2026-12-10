@@ -30,12 +30,12 @@
   - 3 张工程表：`heads`（L99）、`repository_operations`（L137）、`repository_worktrees`（L139）及 `projects.workspace_definition`（L124）。
   - 8 个专属索引：`idx_heads_project_id`、`idx_repository_pending_project`、`idx_repository_connect_project`、`idx_repository_git_calls`、`idx_workflow_snapshot_checkpoint`（硬编码 `workspace.snapshot`）、`idx_repository_one_worktree_request`、`idx_repository_one_connect`、`idx_repository_work_seek`。
   - 30 个专属触发器：`collection_repository_*` / `collection_heads_*` / `collection_git_call_*`（12 个）、`catalog_repository_worktrees_*`（3 个）、`head_resource_*` / `repository_worktree_resource_*`（6 个）、`summary_{heads,repository_operations,repository_worktrees}_*`（9 个）。
-  - 现有 `extension_state` 未写入基线 `schema.sql`（由 [extension_state.rs](../../../crates/adapters/src/extension_state.rs) 懒建表），不参与 `ResourceCommitStore` OCC 事务与 `resource_versions` 触发器。
+  - 现有 `extension_state` 未写入基线 `schema.sql`（由 [extension_state.rs](../../../crates/adapters/src/extensions/extension_state.rs) 懒建表），不参与 `ResourceCommitStore` OCC 事务与 `resource_versions` 触发器。
 - **L0 适配器与内核耦合面（16 个文件）**：
-  - 调度与活跃度：[scheduling_read.rs](../../../crates/adapters/src/scheduling_read.rs)（L5-26, L100-114）、[crates/core/src/lib.rs](../../../crates/core/src/lib.rs)（`SchedulingStage::Repositories`）。
-  - OCC 资源提交：[resource_commits.rs](../../../crates/adapters/src/resource_commits.rs)（L18-24, L70-101, L502-531, L1187 等 13 处）。
-  - 冷归档、清理与迁移：[feature_pack.rs](../../../crates/adapters/src/feature_pack.rs)（6 处）、[domain_work_purge.rs](../../../crates/adapters/src/domain_work_purge.rs)（5 处）、[project_migration.rs](../../../crates/adapters/src/project_migration.rs)（2 处）、[crates/adapters/src/lib.rs](../../../crates/adapters/src/lib.rs)（24 处）。
-  - 读模型与命令校验：[execution_read.rs](../../../crates/adapters/src/execution_read.rs)、[configuration_cache.rs](../../../crates/adapters/src/configuration_cache.rs)、[operational_reads.rs](../../../crates/adapters/src/operational_reads.rs)（`query.repository`）、[project_records.rs](../../../crates/adapters/src/project_records.rs)、[workspace_commands.rs](../../../crates/core/src/entity/workspace_commands.rs)、[manager_workspace.rs](../../../crates/core/src/workflow/manager_workspace.rs)、[ports.rs](../../../crates/core/src/ports.rs)、[configuration_catalog.rs](../../../crates/core/src/configuration/configuration_catalog.rs)。
+  - 调度与活跃度：[scheduling_read.rs](../../../crates/adapters/src/workflow/scheduling_read.rs)（L5-26, L100-114）、[crates/core/src/lib.rs](../../../crates/core/src/lib.rs)（`SchedulingStage::Repositories`）。
+  - OCC 资源提交：[resource_commits/mod.rs](../../../crates/adapters/src/storage/resource_commits/mod.rs)（L18-24, L70-101, L502-531, L1187 等 13 处）。
+  - 冷归档、清理与迁移：[feature_pack/mod.rs](../../../crates/adapters/src/lifecycle/feature_pack/mod.rs)（6 处）、[domain_work_purge.rs](../../../crates/adapters/src/lifecycle/domain_work_purge.rs)（5 处）、[project_migration.rs](../../../crates/adapters/src/lifecycle/project_migration.rs)（2 处）、[crates/adapters/src/lib.rs](../../../crates/adapters/src/lib.rs)（24 处）。
+  - 读模型与命令校验：[execution_read.rs](../../../crates/adapters/src/workflow/execution_read.rs)、[configuration_cache.rs](../../../crates/adapters/src/configuration/configuration_cache.rs)、[operational_reads.rs](../../../crates/adapters/src/workflow/operational_reads.rs)（`query.repository`）、[project_records.rs](../../../crates/adapters/src/configuration/project_records.rs)、[workspace_commands.rs](../../../crates/core/src/entity/workspace_commands.rs)、[manager_workspace.rs](../../../crates/core/src/workflow/manager_workspace.rs)、[ports.rs](../../../crates/core/src/ports.rs)、[configuration_catalog.rs](../../../crates/core/src/configuration/configuration_catalog.rs)。
 
 ### 2. 改造方案
 1. **升级 `PROJECT_SCHEMA_VERSION = 65`，以 3 张通用扩展表替代 3 张工程专属表**：
@@ -45,10 +45,10 @@
    - **触发器精简（30 → 12 个通用触发器）**：统一按 `extension_id` + `project_id` 维护 `resource_versions`、`catalog_clock`（`WHEN affects_catalog = 1`）、不可变删除守卫（`WHEN immutable_delete = 1`）与 `record-summary`；`collection_git_call_*` 泛化为按 `platform_call` 处理器命名空间前缀触发。
 2. **调度器与读模型泛化**：
    - `SchedulingStage::Repositories` → `SchedulingStage::Extensions`。
-   - [scheduling_read.rs](../../../crates/adapters/src/scheduling_read.rs)：`S::Extensions` 仅查 `extension_operations WHERE runnable = 1` 与扩展注册待办检测；`domain_project_activity` / `project_storage_idle` 仅查 `extension_operations WHERE blocking = 1`。
-   - [resource_commits.rs](../../../crates/adapters/src/resource_commits.rs)：将工程专属虚拟读类型替换为参数化通用资源键：`extension_operation`、`extension_resource`、`extension_ops_runnable_page`、`extension_op_by_dedup`、`extension_project_summary`、`extension_resource_by_owner`。
-   - [feature_pack.rs](../../../crates/adapters/src/feature_pack.rs) 与 [domain_work_purge.rs](../../../crates/adapters/src/domain_work_purge.rs)：按 `owner_id` / `operation_id` 通用归档与清理 `extension_resources` / `extension_operations` / `extension_state`。
-   - 将 `query.repository` 从 [operational_reads.rs](../../../crates/adapters/src/operational_reads.rs) 迁回 `crates/engineering`；[workspace_commands.rs](../../../crates/core/src/entity/workspace_commands.rs) 改为调用 `EngineExtension::validate_project_update`。
+   - [scheduling_read.rs](../../../crates/adapters/src/workflow/scheduling_read.rs)：`S::Extensions` 仅查 `extension_operations WHERE runnable = 1` 与扩展注册待办检测；`domain_project_activity` / `project_storage_idle` 仅查 `extension_operations WHERE blocking = 1`。
+   - [resource_commits/mod.rs](../../../crates/adapters/src/storage/resource_commits/mod.rs)：将工程专属虚拟读类型替换为参数化通用资源键：`extension_operation`、`extension_resource`、`extension_ops_runnable_page`、`extension_op_by_dedup`、`extension_project_summary`、`extension_resource_by_owner`。
+   - [feature_pack/mod.rs](../../../crates/adapters/src/lifecycle/feature_pack/mod.rs) 与 [domain_work_purge.rs](../../../crates/adapters/src/lifecycle/domain_work_purge.rs)：按 `owner_id` / `operation_id` 通用归档与清理 `extension_resources` / `extension_operations` / `extension_state`。
+   - 将 `query.repository` 从 [operational_reads.rs](../../../crates/adapters/src/workflow/operational_reads.rs) 迁回 `crates/engineering`；[workspace_commands.rs](../../../crates/core/src/entity/workspace_commands.rs) 改为调用 `EngineExtension::validate_project_update`。
    - `crates/engineering` 与 `crates/engineering-adapters/src/git.rs` 全面切换至 `extension_id = "engineering.git"` 的通用表读写。
 
 ### 3. 验收门禁
@@ -61,7 +61,7 @@
 ## Phase 2（P0-3）：外部 L1 扩展生产化（持久化、无泄漏热升级/卸载、OS 沙箱与双向回调）
 
 ### 1. 现状审计
-当前 [external_extensions.rs](../../../crates/adapters/src/external_extensions.rs) 与 [handler_registry.rs](../../../crates/spi/src/handler_registry.rs) 存在 4 处生产缺口：
+当前 [external_extensions/mod.rs](../../../crates/adapters/src/extensions/external_extensions/mod.rs) 与 [handler_registry.rs](../../../crates/spi/src/handler_registry.rs) 存在 4 处生产缺口：
 1. `EXTERNAL_REGISTRY` 纯内存驻留，Host 重启后丢失。
 2. `ExtensionDescriptor` / `RegisteredHandler` / `PlatformExtension::id` 强制 `&'static str`，导致 `external_extensions.rs` 使用 `Box::leak`，且 `PlatformRegistry` / `ExtensionRuntimeRegistry` 只增不删、不支持卸载与热升级。
 3. `ProcessBridge::spawn` 直接 `Command::new(exec_path)`，未清空环境变量、未建进程组（`process_group(0)`）、无 OS 沙箱且丢弃 `stderr`。
@@ -156,7 +156,7 @@
 1. [workbench-layout.tsx](../../../web/src/sdk/workbench-layout.tsx)（L137-161）的 `<DomainLayout navigation={...}>` 通过 React `createPortal` 写入宿主 DOM。
 2. [DomainWorkbench.tsx](../../../web/src/core/DomainWorkbench.tsx)（L338-349）向领域返回依赖 `SameSite=Strict` Cookie 的原生 `EventSource("/events?...")`。
 3. [crates/host/src/main.rs](../../../crates/host/src/main.rs)（L102-156）全局强设 `frame-ancestors 'none'`、`Origin == app.origin`（拒绝 `Origin: null`）且 `/domain-assets/` 强验认证 Cookie。
-4. [crates/host/src/workspace.rs](../../../crates/host/src/workspace.rs)（L157-211）未在 `/rpc` 侧核验调用方法是否属于领域 `manifest.requires.rpc` 及 `project_id` 是否归属于该领域。
+4. [crates/host/src/workspace/mod.rs](../../../crates/host/src/workspace/mod.rs)（L157-211）未在 `/rpc` 侧核验调用方法是否属于领域 `manifest.requires.rpc` 及 `project_id` 是否归属于该领域。
 
 ### 2. 改造方案
 1. **Host 侧沙箱引导与无 Cookie 能力令牌静态资产路由（[crates/host/src/main.rs](../../../crates/host/src/main.rs) & [domains.rs](../../../crates/host/src/domains.rs)）**：
@@ -190,11 +190,11 @@
 
 ### 2. 拆解蓝图（100% 保持公共路径重导出兼容）
 1. **拆解 6 个超级单体文件（子模块均控制在 ~150–900 行）**：
-   - [crates/adapters/src/domain_packages.rs](../../../crates/adapters/src/domain_packages.rs)（3,963 行 → `domain_packages/{mod,manifest,package,lifecycle,invocation,project_scope,tests}.rs` + 既有 `signature`/`storage`/`worker`/`wasm_worker`）。
-   - [crates/host/src/workspace.rs](../../../crates/host/src/workspace.rs)（3,744 行 → `workspace/{mod,projects,global_discussion,rpc_dispatch,scheduler,tests}.rs`，外置 1,525 行测试）。
-   - [crates/adapters/src/harness.rs](../../../crates/adapters/src/harness.rs)（2,785 行 → `harness/{mod,contract,workers,protocol,routing,tests}.rs`，合并既有 `harness_*.rs`）。
-   - [crates/adapters/src/resource_commits.rs](../../../crates/adapters/src/resource_commits.rs)（2,210 行 → `storage/resource_commits/{schema,read_value,read_revision,write,commit}.rs`）。
-   - [crates/core/src/workflow/workflow_reconciliation.rs](../../../crates/core/src/workflow/workflow_reconciliation.rs)（2,091 行 → `workflow/reconciliation/{predicates,admission,repair_and_failure,driver,commit,tests}.rs`）。
+   - [crates/adapters/src/domain_packages/mod.rs](../../../crates/adapters/src/domain_packages/mod.rs)（3,963 行 → `domain_packages/{mod,manifest,package,lifecycle,invocation,project_scope,tests}.rs` + 既有 `signature`/`storage`/`worker`/`wasm_worker`）。
+   - [crates/host/src/workspace/mod.rs](../../../crates/host/src/workspace/mod.rs)（3,744 行 → `workspace/{mod,projects,global_discussion,rpc_dispatch,scheduler,tests}.rs`，外置 1,525 行测试）。
+   - [crates/adapters/src/harness/mod.rs](../../../crates/adapters/src/harness/mod.rs)（2,785 行 → `harness/{mod,contract,workers,protocol,routing,tests}.rs`，合并既有 `harness_*.rs`）。
+   - [crates/adapters/src/storage/resource_commits/mod.rs](../../../crates/adapters/src/storage/resource_commits/mod.rs)（2,210 行 → `storage/resource_commits/{schema,read_value,read_revision,write,commit}.rs`）。
+   - [crates/core/src/workflow/reconciliation/mod.rs](../../../crates/core/src/workflow/reconciliation/mod.rs)（2,091 行 → `workflow/reconciliation/{predicates,admission,repair_and_failure,driver,commit,tests}.rs`）。
    - [crates/adapters/src/lib.rs](../../../crates/adapters/src/lib.rs)（2,036 行 → 瘦身至 ~120 行，拆出 `storage/{sqlite_store,store_impls,file_artifacts}.rs`）。
 2. **`crates/adapters/src/` 84 文件重组为 13 个高内聚子目录**（`lib.rs` 保留全部既有 `pub mod` / `pub use`）：
    - `configuration/`、`storage/`、`lifecycle/`、`workflow/`、`conversation/`、`harness/`、`runtime/`、`domain_packages/`、`experience/`、`extensions/`、`integrations/`、`security/`、`performance/`。

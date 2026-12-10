@@ -15,94 +15,127 @@
 | [runtime/dsh-model-catalog.mjs](../../../crates/adapters/runtime/dsh-model-catalog.mjs) | [运行环境准备与验证](runtime-preparation.md)（DSH 模型目录查询插件） |
 | [runtime/mcode-tool-transport.mjs](../../../crates/adapters/runtime/mcode-tool-transport.mjs) | [Harness 协议与 Docker 容器](harness-and-protocols.md)（mcode 工具策略与只读 Skill 路径校验桥） |
 | [runtime/tool-worker.mjs](../../../crates/adapters/runtime/tool-worker.mjs) | [HTTP、MCP、OAuth 与 Skill 接入](external-integrations.md)（HTTP/OpenAPI/MCP 受管工具执行器） |
-| [src/catalog.rs](../../../crates/adapters/src/catalog.rs) | [出厂配置嵌入与全局目录](factory-and-configuration.md)（`GlobalStore`） |
-| [src/codex_auth.rs](../../../crates/adapters/src/codex_auth.rs) | [凭据与权限后端](credentials-and-permissions.md)（Codex 数据集私有 OAuth 材料） |
-| [src/configuration_backend.rs](../../../crates/adapters/src/configuration_backend.rs) | [出厂配置嵌入与全局目录](factory-and-configuration.md) |
-| [src/configuration_cache.rs](../../../crates/adapters/src/configuration_cache.rs) | [出厂配置嵌入与全局目录](factory-and-configuration.md) |
-| [src/configuration_reset.rs](../../../crates/adapters/src/configuration_reset.rs) | [出厂配置嵌入与全局目录](factory-and-configuration.md) |
-| [src/connection_pool.rs](../../../crates/adapters/src/connection_pool.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md) |
-| [src/context_calls.rs](../../../crates/adapters/src/context_calls.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md)（上下文调用与实时调用方见证读取） |
-| [src/conversation_captures.rs](../../../crates/adapters/src/conversation_captures.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md)（已完成对话派生快照的有界事实读取） |
-| [src/conversation_queries.rs](../../../crates/adapters/src/conversation_queries.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md) |
-| [src/conversation_reads.rs](../../../crates/adapters/src/conversation_reads.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md)（单轮对话元数据与原 worker 授权读取） |
-| [src/conversation_sources.rs](../../../crates/adapters/src/conversation_sources.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md)（对话首轮/恢复派发的冻结事实读取） |
-| [src/core_workspace.rs](../../../crates/adapters/src/core_workspace.rs) | Built-in domain-agnostic file workspace extension (`core.workspace/1`). |
-| [src/credentials.rs](../../../crates/adapters/src/credentials.rs) | [凭据与权限后端](credentials-and-permissions.md) |
-| [src/credentials_macos.rs](../../../crates/adapters/src/credentials_macos.rs) | [凭据与权限后端](credentials-and-permissions.md)、[macOS Host 签名与钥匙串](signing-and-keychain.md) |
-| [src/docker.rs](../../../crates/adapters/src/docker.rs) | [Harness 协议与 Docker 容器](harness-and-protocols.md) |
-| [src/domain_entity_page.rs](../../../crates/adapters/src/domain_entity_page.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md)（SQL 层领域实体筛选排序分页与工作流状态） |
+| [src/configuration/catalog.rs](../../../crates/adapters/src/configuration/catalog.rs) | [出厂配置嵌入与全局目录](factory-and-configuration.md)（`GlobalStore`） |
+| [src/configuration/configuration_backend.rs](../../../crates/adapters/src/configuration/configuration_backend.rs) | [出厂配置嵌入与全局目录](factory-and-configuration.md) |
+| [src/configuration/configuration_cache.rs](../../../crates/adapters/src/configuration/configuration_cache.rs) | [出厂配置嵌入与全局目录](factory-and-configuration.md) |
+| [src/configuration/configuration_reset.rs](../../../crates/adapters/src/configuration/configuration_reset.rs) | [出厂配置嵌入与全局目录](factory-and-configuration.md) |
+| [src/configuration/factory_bundle.rs](../../../crates/adapters/src/configuration/factory_bundle.rs) | [出厂配置嵌入与全局目录](factory-and-configuration.md)（`initialize()`、`engineering_bundle()`） |
+| [src/configuration/project_records.rs](../../../crates/adapters/src/configuration/project_records.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md)（单项目元数据分页与精确记录读取） |
+| [src/configuration/source_dependencies.rs](../../../crates/adapters/src/configuration/source_dependencies.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md)（治理正文消费精确源修订的依赖见证） |
+| [src/configuration/source_store.rs](../../../crates/adapters/src/configuration/source_store.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md) |
+| [src/configuration/source_views.rs](../../../crates/adapters/src/configuration/source_views.rs) | [出厂配置嵌入与全局目录](factory-and-configuration.md) |
+| [src/configuration/standard_reads.rs](../../../crates/adapters/src/configuration/standard_reads.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md)（无需重建执行历史的规范采用记录读取） |
+| [src/conversation/context_calls.rs](../../../crates/adapters/src/conversation/context_calls.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md)（上下文调用与实时调用方见证读取） |
+| [src/conversation/conversation_captures.rs](../../../crates/adapters/src/conversation/conversation_captures.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md)（已完成对话派生快照的有界事实读取） |
+| [src/conversation/conversation_queries.rs](../../../crates/adapters/src/conversation/conversation_queries.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md) |
+| [src/conversation/conversation_reads.rs](../../../crates/adapters/src/conversation/conversation_reads.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md)（单轮对话元数据与原 worker 授权读取） |
+| [src/conversation/conversation_sources.rs](../../../crates/adapters/src/conversation/conversation_sources.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md)（对话首轮/恢复派发的冻结事实读取） |
+| [src/conversation/session_resources.rs](../../../crates/adapters/src/conversation/session_resources.rs) | [运行环境准备与验证](runtime-preparation.md) |
+| [src/conversation/tool_calls.rs](../../../crates/adapters/src/conversation/tool_calls.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md)（有限原生工具行与冻结视图恢复） |
+| [src/domain_packages/invocation.rs](../../../crates/adapters/src/domain_packages/invocation.rs) | `contribution_projection`、`invoke`、`run_handler` |
+| [src/domain_packages/lifecycle.rs](../../../crates/adapters/src/domain_packages/lifecycle.rs) | `slot`、`slot_if_present`、`snapshot_slots` |
+| [src/domain_packages/manifest.rs](../../../crates/adapters/src/domain_packages/manifest.rs) | `Manifest`、`Runtime`、`Extension` |
+| [src/domain_packages/mod.rs](../../../crates/adapters/src/domain_packages/mod.rs) | [领域包管理与跨项目经验索引](domain-packages-and-experience.md)（`DomainPackages` 安装与活动代次管理） |
+| [src/domain_packages/package.rs](../../../crates/adapters/src/domain_packages/package.rs) | `Package`、`execution_sources`、`retains_active_contract` |
+| [src/domain_packages/project_scope.rs](../../../crates/adapters/src/domain_packages/project_scope.rs) | `projects`、`project_visibility`、`configuration_scope` |
+| [src/domain_packages/registry.rs](../../../crates/adapters/src/domain_packages/registry.rs) | `registry_exists`、`open`、`installed` |
 | [src/domain_packages/signature.rs](../../../crates/adapters/src/domain_packages/signature.rs) | Offline RFC 8032 Ed25519 signature verification for domain packages. |
 | [src/domain_packages/storage.rs](../../../crates/adapters/src/domain_packages/storage.rs) | [领域包管理与跨项目经验索引](domain-packages-and-experience.md)（可选外部项目存储绑定与恢复） |
+| [src/domain_packages/tests.rs](../../../crates/adapters/src/domain_packages/tests.rs) | `ENTRY`、`GIT`、`TESTS` |
 | [src/domain_packages/wasm_worker.rs](../../../crates/adapters/src/domain_packages/wasm_worker.rs) | In-process WebAssembly (`wasmi`) domain worker backend. |
 | [src/domain_packages/worker.rs](../../../crates/adapters/src/domain_packages/worker.rs) | [领域包管理与跨项目经验索引](domain-packages-and-experience.md)（领域包有界只读 Docker 沙箱传输） |
-| [src/domain_packages.rs](../../../crates/adapters/src/domain_packages.rs) | [领域包管理与跨项目经验索引](domain-packages-and-experience.md)（`DomainPackages` 安装与活动代次管理） |
-| [src/domain_work_purge.rs](../../../crates/adapters/src/domain_work_purge.rs) | [存储生命周期、归档与维护](storage-lifecycle-and-maintenance.md)（项目本地人工领域对象工作清除） |
-| [src/execution_read.rs](../../../crates/adapters/src/execution_read.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md)（单快照有界执行页读取） |
-| [src/experience.rs](../../../crates/adapters/src/experience.rs) | [领域包管理与跨项目经验索引](domain-packages-and-experience.md)（跨项目只读经验投影） |
-| [src/experience_directory.rs](../../../crates/adapters/src/experience_directory.rs) | [领域包管理与跨项目经验索引](domain-packages-and-experience.md)（有界经验目录展示头信息） |
-| [src/experience_index.rs](../../../crates/adapters/src/experience_index.rs) | [领域包管理与跨项目经验索引](domain-packages-and-experience.md)（按角色分区的经验索引与逻辑删除集） |
-| [src/extension_ledger.rs](../../../crates/adapters/src/extension_ledger.rs) | Indexed, namespace-scoped reads for the project extension ledger. |
-| [src/extension_state.rs](../../../crates/adapters/src/extension_state.rs) | Isolated OCC-versioned SQLite persistence for L1 platform extensions. |
-| [src/external_extensions/process_bridge.rs](../../../crates/adapters/src/external_extensions/process_bridge.rs) | A bounded request channel to a sandboxed native extension process. |
-| [src/external_extensions/providers.rs](../../../crates/adapters/src/external_extensions/providers.rs) | `input_provider`、`workspace_provider`、`Input` |
-| [src/external_extensions/registry.rs](../../../crates/adapters/src/external_extensions/registry.rs) | `SCHEMA`、`Registration`、`activate` |
-| [src/external_extensions.rs](../../../crates/adapters/src/external_extensions.rs) | Signed out-of-process L1 extension host protocol (`ExternalProcessExtension`). |
-| [src/factory_bundle.rs](../../../crates/adapters/src/factory_bundle.rs) | [出厂配置嵌入与全局目录](factory-and-configuration.md)（`initialize()`、`engineering_bundle()`） |
-| [src/feature_cache.rs](../../../crates/adapters/src/feature_cache.rs) | [存储生命周期、归档与维护](storage-lifecycle-and-maintenance.md)（已归档工作项的可丢弃只读索引快照缓存） |
-| [src/feature_pack.rs](../../../crates/adapters/src/feature_pack.rs) | [存储生命周期、归档与维护](storage-lifecycle-and-maintenance.md)（不可变终结工作包封装，先发布后退役旧文件） |
-| [src/feature_projection.rs](../../../crates/adapters/src/feature_projection.rs) | [存储生命周期、归档与维护](storage-lifecycle-and-maintenance.md)（终结工作包的可丢弃 SQL 只读投影） |
-| [src/harness.rs](../../../crates/adapters/src/harness.rs) | [Harness 协议与 Docker 容器](harness-and-protocols.md)（6 种提供方 `RoutingHarness`） |
-| [src/harness_acp.rs](../../../crates/adapters/src/harness_acp.rs) | [Harness 协议与 Docker 容器](harness-and-protocols.md)（共享 ACP v1 客户端） |
-| [src/harness_acp_setup.rs](../../../crates/adapters/src/harness_acp_setup.rs) | [Harness 协议与 Docker 容器](harness-and-protocols.md)（OpenCode/mcode/ZCode ACP 会话配置） |
-| [src/harness_bridge.rs](../../../crates/adapters/src/harness_bridge.rs) | [Harness 协议与 Docker 容器](harness-and-protocols.md)（单轮认证宿主 MCP 工具桥） |
-| [src/harness_pi.rs](../../../crates/adapters/src/harness_pi.rs) | [Harness 协议与 Docker 容器](harness-and-protocols.md)（Pi RPC 帧与工具传输） |
-| [src/harness_startup.rs](../../../crates/adapters/src/harness_startup.rs) | [Harness 协议与 Docker 容器](harness-and-protocols.md) |
-| [src/harness_workspace.rs](../../../crates/adapters/src/harness_workspace.rs) | [Harness 协议与 Docker 容器](harness-and-protocols.md)（容器启动前工作区租约物化） |
-| [src/history_archive.rs](../../../crates/adapters/src/history_archive.rs) | [存储生命周期、归档与维护](storage-lifecycle-and-maintenance.md)（不可变带校验和冷历史归档块） |
-| [src/integration_oauth.rs](../../../crates/adapters/src/integration_oauth.rs) | [HTTP、MCP、OAuth 与 Skill 接入](external-integrations.md)（PKCE S256 授权与刷新） |
-| [src/integrations.rs](../../../crates/adapters/src/integrations.rs) | [HTTP、MCP、OAuth 与 Skill 接入](external-integrations.md)（`NativeTools` 实现 `ToolExecutor`） |
-| [src/jsonl.rs](../../../crates/adapters/src/jsonl.rs) | [Harness 协议与 Docker 容器](harness-and-protocols.md) |
+| [src/experience/experience.rs](../../../crates/adapters/src/experience/experience.rs) | [领域包管理与跨项目经验索引](domain-packages-and-experience.md)（跨项目只读经验投影） |
+| [src/experience/experience_directory.rs](../../../crates/adapters/src/experience/experience_directory.rs) | [领域包管理与跨项目经验索引](domain-packages-and-experience.md)（有界经验目录展示头信息） |
+| [src/experience/experience_index.rs](../../../crates/adapters/src/experience/experience_index.rs) | [领域包管理与跨项目经验索引](domain-packages-and-experience.md)（按角色分区的经验索引与逻辑删除集） |
+| [src/extensions/core_workspace.rs](../../../crates/adapters/src/extensions/core_workspace.rs) | Built-in domain-agnostic file workspace extension (`core.workspace/1`). |
+| [src/extensions/extension_ledger.rs](../../../crates/adapters/src/extensions/extension_ledger.rs) | Indexed, namespace-scoped reads for the project extension ledger. |
+| [src/extensions/extension_state.rs](../../../crates/adapters/src/extensions/extension_state.rs) | Isolated OCC-versioned SQLite persistence for L1 platform extensions. |
+| [src/extensions/external_extensions/mod.rs](../../../crates/adapters/src/extensions/external_extensions/mod.rs) | Signed out-of-process L1 extension host protocol (`ExternalProcessExtension`). |
+| [src/extensions/external_extensions/process_bridge.rs](../../../crates/adapters/src/extensions/external_extensions/process_bridge.rs) | A bounded request channel to a sandboxed native extension process. |
+| [src/extensions/external_extensions/providers.rs](../../../crates/adapters/src/extensions/external_extensions/providers.rs) | `input_provider`、`workspace_provider`、`Input` |
+| [src/extensions/external_extensions/registry.rs](../../../crates/adapters/src/extensions/external_extensions/registry.rs) | `SCHEMA`、`Registration`、`activate` |
+| [src/extensions/workspace_read.rs](../../../crates/adapters/src/extensions/workspace_read.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md)（有界工作区视图读取） |
+| [src/harness/acp.rs](../../../crates/adapters/src/harness/acp.rs) | [Harness 协议与 Docker 容器](harness-and-protocols.md)（共享 ACP v1 客户端） |
+| [src/harness/acp_setup.rs](../../../crates/adapters/src/harness/acp_setup.rs) | [Harness 协议与 Docker 容器](harness-and-protocols.md)（OpenCode/mcode/ZCode ACP 会话配置） |
+| [src/harness/bridge.rs](../../../crates/adapters/src/harness/bridge.rs) | [Harness 协议与 Docker 容器](harness-and-protocols.md)（单轮认证宿主 MCP 工具桥） |
+| [src/harness/contract.rs](../../../crates/adapters/src/harness/contract.rs) | `managed_adapter_contract`、`managed_adapter_identity`、`validate_managed_adapter` |
+| [src/harness/docker.rs](../../../crates/adapters/src/harness/docker.rs) | [Harness 协议与 Docker 容器](harness-and-protocols.md) |
+| [src/harness/docker_tests.rs](../../../crates/adapters/src/harness/docker_tests.rs) | `storage_maintenance_requires_an_authoritative_empty_container_list`、`runtime_space_is_checked_and_project_caches_are_separate_by_default`、`runtime_downloads_builds_and_temporary_files_are_outside_source_and_private_state` |
+| [src/harness/jsonl.rs](../../../crates/adapters/src/harness/jsonl.rs) | [Harness 协议与 Docker 容器](harness-and-protocols.md) |
+| [src/harness/mod.rs](../../../crates/adapters/src/harness/mod.rs) | [Harness 协议与 Docker 容器](harness-and-protocols.md)（6 种提供方 `RoutingHarness`） |
+| [src/harness/native_command_output.rs](../../../crates/adapters/src/harness/native_command_output.rs) | [Harness 协议与 Docker 容器](harness-and-protocols.md)（worker 脱敏命令结果展示投影） |
+| [src/harness/pi.rs](../../../crates/adapters/src/harness/pi.rs) | [Harness 协议与 Docker 容器](harness-and-protocols.md)（Pi RPC 帧与工具传输） |
+| [src/harness/protocol.rs](../../../crates/adapters/src/harness/protocol.rs) | `SessionPath`、`log`、`dynamic_tools` |
+| [src/harness/protocol_tests.rs](../../../crates/adapters/src/harness/protocol_tests.rs) | `codex_turn_wire_uses_frozen_effort_or_model_default`、`foreign_tool_requests_are_denied_without_revoking_the_parent_turn`、`codex_flushes_late_experience_tool_evidence_before_terminal` |
+| [src/harness/routing.rs](../../../crates/adapters/src/harness/routing.rs) | `new`、`check`、`subscribe_wakeup` |
+| [src/harness/runtime_workers.rs](../../../crates/adapters/src/harness/runtime_workers.rs) | `new`、`cell`、`location` |
+| [src/harness/startup.rs](../../../crates/adapters/src/harness/startup.rs) | [Harness 协议与 Docker 容器](harness-and-protocols.md) |
+| [src/harness/tests.rs](../../../crates/adapters/src/harness/tests.rs) | `a_domain_tool_is_advertised_to_the_provider_like_a_kernel_tool`、`managed_binding_survives_a_compatible_rebuild_and_checks_frozen_permission_assets`、`prompt_snapshot_preserves_handoffs_but_reuses_only_the_same_provider_history` |
+| [src/harness/worker.rs](../../../crates/adapters/src/harness/worker.rs) | `receipt`、`dispatch`、`poll` |
+| [src/harness/workspace.rs](../../../crates/adapters/src/harness/workspace.rs) | [Harness 协议与 Docker 容器](harness-and-protocols.md)（容器启动前工作区租约物化） |
+| [src/integrations/integration_oauth.rs](../../../crates/adapters/src/integrations/integration_oauth.rs) | [HTTP、MCP、OAuth 与 Skill 接入](external-integrations.md)（PKCE S256 授权与刷新） |
+| [src/integrations/integrations.rs](../../../crates/adapters/src/integrations/integrations.rs) | [HTTP、MCP、OAuth 与 Skill 接入](external-integrations.md)（`NativeTools` 实现 `ToolExecutor`） |
+| [src/integrations/model_providers.rs](../../../crates/adapters/src/integrations/model_providers.rs) | [运行环境准备与验证](runtime-preparation.md) |
 | [src/lib.rs](../../../crates/adapters/src/lib.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md)（`SqliteStore`、`PROJECT_SCHEMA_VERSION = 64`、`FileArtifacts`） |
-| [src/model_providers.rs](../../../crates/adapters/src/model_providers.rs) | [运行环境准备与验证](runtime-preparation.md) |
-| [src/named_artifacts.rs](../../../crates/adapters/src/named_artifacts.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md) |
-| [src/native_command_output.rs](../../../crates/adapters/src/native_command_output.rs) | [Harness 协议与 Docker 容器](harness-and-protocols.md)（worker 脱敏命令结果展示投影） |
-| [src/operational_reads.rs](../../../crates/adapters/src/operational_reads.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md) |
-| [src/payload_store.rs](../../../crates/adapters/src/payload_store.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md)（项目内 SHA-256 长正文对象存储） |
+| [src/lifecycle/domain_work_purge.rs](../../../crates/adapters/src/lifecycle/domain_work_purge.rs) | [存储生命周期、归档与维护](storage-lifecycle-and-maintenance.md)（项目本地人工领域对象工作清除） |
+| [src/lifecycle/feature_cache.rs](../../../crates/adapters/src/lifecycle/feature_cache.rs) | [存储生命周期、归档与维护](storage-lifecycle-and-maintenance.md)（已归档工作项的可丢弃只读索引快照缓存） |
+| [src/lifecycle/feature_pack/archive.rs](../../../crates/adapters/src/lifecycle/feature_pack/archive.rs) | `ownership`、`include_linked_records`、`strings` |
+| [src/lifecycle/feature_pack/mod.rs](../../../crates/adapters/src/lifecycle/feature_pack/mod.rs) | [存储生命周期、归档与维护](storage-lifecycle-and-maintenance.md)（不可变终结工作包封装，先发布后退役旧文件） |
+| [src/lifecycle/feature_pack/retirement.rs](../../../crates/adapters/src/lifecycle/feature_pack/retirement.rs) | `clean_archived_project`、`retire_legacy_payloads`、`register_old_owners` |
+| [src/lifecycle/feature_pack/tests.rs](../../../crates/adapters/src/lifecycle/feature_pack/tests.rs) | `snapshot_copies_extension_resources_and_their_operation_by_full_identity`、`reads_a_retired_receipt_and_original_payload_offset_from_one_feature_pack` |
+| [src/lifecycle/feature_projection.rs](../../../crates/adapters/src/lifecycle/feature_projection.rs) | [存储生命周期、归档与维护](storage-lifecycle-and-maintenance.md)（终结工作包的可丢弃 SQL 只读投影） |
+| [src/lifecycle/history_archive.rs](../../../crates/adapters/src/lifecycle/history_archive.rs) | [存储生命周期、归档与维护](storage-lifecycle-and-maintenance.md)（不可变带校验和冷历史归档块） |
+| [src/lifecycle/project_migration.rs](../../../crates/adapters/src/lifecycle/project_migration.rs) | [存储生命周期、归档与维护](storage-lifecycle-and-maintenance.md)（项目库离线迁移、归档与外部搬迁挂载） |
+| [src/lifecycle/project_storage.rs](../../../crates/adapters/src/lifecycle/project_storage.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md)（不可变快照正文与开库载荷裁剪） |
+| [src/lifecycle/session_cache.rs](../../../crates/adapters/src/lifecycle/session_cache.rs) | [存储生命周期、归档与维护](storage-lifecycle-and-maintenance.md)（闲置索引/运行私有副本的会话缓存去重） |
+| [src/lifecycle/storage_maintenance.rs](../../../crates/adapters/src/lifecycle/storage_maintenance.rs) | [存储生命周期、归档与维护](storage-lifecycle-and-maintenance.md)（WAL checkpoint 与共享缓存维护） |
+| [src/performance/mod.rs](../../../crates/adapters/src/performance/mod.rs) | [存储生命周期、归档与维护](storage-lifecycle-and-maintenance.md)（opt-in 有界请求与读池直方图） |
+| [src/performance/store_changes.rs](../../../crates/adapters/src/performance/store_changes.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md) |
 | [src/performance/transactions.rs](../../../crates/adapters/src/performance/transactions.rs) | [存储生命周期、归档与维护](storage-lifecycle-and-maintenance.md)（opt-in 单事务边界统计） |
-| [src/performance.rs](../../../crates/adapters/src/performance.rs) | [存储生命周期、归档与维护](storage-lifecycle-and-maintenance.md)（opt-in 有界请求与读池直方图） |
-| [src/permission_profiles.rs](../../../crates/adapters/src/permission_profiles.rs) | [凭据与权限后端](credentials-and-permissions.md) |
-| [src/permissions.rs](../../../crates/adapters/src/permissions.rs) | [凭据与权限后端](credentials-and-permissions.md) |
-| [src/process.rs](../../../crates/adapters/src/process.rs) | [Harness 协议与 Docker 容器](harness-and-protocols.md)（协调器有界子进程封装） |
-| [src/project_migration.rs](../../../crates/adapters/src/project_migration.rs) | [存储生命周期、归档与维护](storage-lifecycle-and-maintenance.md)（项目库离线迁移、归档与外部搬迁挂载） |
-| [src/project_records.rs](../../../crates/adapters/src/project_records.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md)（单项目元数据分页与精确记录读取） |
-| [src/project_storage.rs](../../../crates/adapters/src/project_storage.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md)（不可变快照正文与开库载荷裁剪） |
-| [src/read_models.rs](../../../crates/adapters/src/read_models.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md)（索引化展示读模型） |
-| [src/resource_commits.rs](../../../crates/adapters/src/resource_commits.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md) |
-| [src/resource_read_scope.rs](../../../crates/adapters/src/resource_read_scope.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md) |
-| [src/runtime_images.rs](../../../crates/adapters/src/runtime_images.rs) | [运行环境准备与验证](runtime-preparation.md) |
-| [src/runtime_preparation.rs](../../../crates/adapters/src/runtime_preparation.rs) | [运行环境准备与验证](runtime-preparation.md) |
-| [src/runtime_queries.rs](../../../crates/adapters/src/runtime_queries.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md)（基于读池的工作流调度读取） |
-| [src/runtime_recipe.rs](../../../crates/adapters/src/runtime_recipe.rs) | Adapter-level Dockerfile & container image recipe synthesis from pure domain specs. |
-| [src/runtime_registry.rs](../../../crates/adapters/src/runtime_registry.rs) | [运行环境准备与验证](runtime-preparation.md) |
-| [src/runtime_verification.rs](../../../crates/adapters/src/runtime_verification.rs) | [运行环境准备与验证](runtime-preparation.md) |
-| [src/scheduling_read.rs](../../../crates/adapters/src/scheduling_read.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md) |
-| [src/session_cache.rs](../../../crates/adapters/src/session_cache.rs) | [存储生命周期、归档与维护](storage-lifecycle-and-maintenance.md)（闲置索引/运行私有副本的会话缓存去重） |
-| [src/session_resources.rs](../../../crates/adapters/src/session_resources.rs) | [运行环境准备与验证](runtime-preparation.md) |
-| [src/source_dependencies.rs](../../../crates/adapters/src/source_dependencies.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md)（治理正文消费精确源修订的依赖见证） |
-| [src/source_store.rs](../../../crates/adapters/src/source_store.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md) |
-| [src/source_views.rs](../../../crates/adapters/src/source_views.rs) | [出厂配置嵌入与全局目录](factory-and-configuration.md) |
-| [src/standard_reads.rs](../../../crates/adapters/src/standard_reads.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md)（无需重建执行历史的规范采用记录读取） |
-| [src/storage_maintenance.rs](../../../crates/adapters/src/storage_maintenance.rs) | [存储生命周期、归档与维护](storage-lifecycle-and-maintenance.md)（WAL checkpoint 与共享缓存维护） |
-| [src/store_changes.rs](../../../crates/adapters/src/store_changes.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md) |
-| [src/tool_calls.rs](../../../crates/adapters/src/tool_calls.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md)（有限原生工具行与冻结视图恢复） |
-| [src/workflow_details.rs](../../../crates/adapters/src/workflow_details.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md) |
-| [src/workflow_events.rs](../../../crates/adapters/src/workflow_events.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md) |
-| [src/workflow_intents.rs](../../../crates/adapters/src/workflow_intents.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md) |
-| [src/workflow_observations.rs](../../../crates/adapters/src/workflow_observations.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md)（终态账本与已停止 worker 证据读取） |
-| [src/workflow_projection.rs](../../../crates/adapters/src/workflow_projection.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md)（事务性展示投影元数据） |
-| [src/workflow_readers.rs](../../../crates/adapters/src/workflow_readers.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md) |
-| [src/workflow_stop_events.rs](../../../crates/adapters/src/workflow_stop_events.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md)（正常终态与停止证明事件识别） |
-| [src/workspace_read.rs](../../../crates/adapters/src/workspace_read.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md)（有界工作区视图读取） |
+| [src/runtime/codex_auth.rs](../../../crates/adapters/src/runtime/codex_auth.rs) | [凭据与权限后端](credentials-and-permissions.md)（Codex 数据集私有 OAuth 材料） |
+| [src/runtime/process.rs](../../../crates/adapters/src/runtime/process.rs) | [Harness 协议与 Docker 容器](harness-and-protocols.md)（协调器有界子进程封装） |
+| [src/runtime/runtime_images.rs](../../../crates/adapters/src/runtime/runtime_images.rs) | [运行环境准备与验证](runtime-preparation.md) |
+| [src/runtime/runtime_preparation.rs](../../../crates/adapters/src/runtime/runtime_preparation.rs) | [运行环境准备与验证](runtime-preparation.md) |
+| [src/runtime/runtime_queries.rs](../../../crates/adapters/src/runtime/runtime_queries.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md)（基于读池的工作流调度读取） |
+| [src/runtime/runtime_recipe.rs](../../../crates/adapters/src/runtime/runtime_recipe.rs) | Adapter-level Dockerfile & container image recipe synthesis from pure domain specs. |
+| [src/runtime/runtime_registry.rs](../../../crates/adapters/src/runtime/runtime_registry.rs) | [运行环境准备与验证](runtime-preparation.md) |
+| [src/runtime/runtime_verification.rs](../../../crates/adapters/src/runtime/runtime_verification.rs) | [运行环境准备与验证](runtime-preparation.md) |
+| [src/security/credentials.rs](../../../crates/adapters/src/security/credentials.rs) | [凭据与权限后端](credentials-and-permissions.md) |
+| [src/security/credentials_macos.rs](../../../crates/adapters/src/security/credentials_macos.rs) | [凭据与权限后端](credentials-and-permissions.md)、[macOS Host 签名与钥匙串](signing-and-keychain.md) |
+| [src/security/permission_profiles.rs](../../../crates/adapters/src/security/permission_profiles.rs) | [凭据与权限后端](credentials-and-permissions.md) |
+| [src/security/permissions.rs](../../../crates/adapters/src/security/permissions.rs) | [凭据与权限后端](credentials-and-permissions.md) |
+| [src/storage/connection_pool.rs](../../../crates/adapters/src/storage/connection_pool.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md) |
+| [src/storage/dataset.rs](../../../crates/adapters/src/storage/dataset.rs) | `core_data_root`、`data_parent`、`lock_dataset` |
+| [src/storage/file_artifacts.rs](../../../crates/adapters/src/storage/file_artifacts.rs) | `project_storage_idle`、`artifact_directory`、`FileArtifacts` |
+| [src/storage/named_artifacts.rs](../../../crates/adapters/src/storage/named_artifacts.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md) |
+| [src/storage/payload_store.rs](../../../crates/adapters/src/storage/payload_store.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md)（项目内 SHA-256 长正文对象存储） |
+| [src/storage/resource_commits/commit.rs](../../../crates/adapters/src/storage/resource_commits/commit.rs) | `commit_once`、`commit` |
+| [src/storage/resource_commits/mod.rs](../../../crates/adapters/src/storage/resource_commits/mod.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md) |
+| [src/storage/resource_commits/read.rs](../../../crates/adapters/src/storage/resource_commits/read.rs) | `read`、`read_uncached`、`read_on` |
+| [src/storage/resource_commits/read_revision.rs](../../../crates/adapters/src/storage/resource_commits/read_revision.rs) | `revision_projection`、`snapshot`、`current_revision` |
+| [src/storage/resource_commits/read_value.rs](../../../crates/adapters/src/storage/resource_commits/read_value.rs) | `value`、`IN` |
+| [src/storage/resource_commits/schema.rs](../../../crates/adapters/src/storage/resource_commits/schema.rs) | `table`、`owner_documents` |
+| [src/storage/resource_commits/write.rs](../../../crates/adapters/src/storage/resource_commits/write.rs) | `SqlWrite`、`ColumnSpecs`、`encode_column` |
+| [src/storage/resource_read_scope.rs](../../../crates/adapters/src/storage/resource_read_scope.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md) |
+| [src/storage/sql_rows.rs](../../../crates/adapters/src/storage/sql_rows.rs) | `columns`、`load_table`、`load_table_filtered` |
+| [src/storage/sqlite_store.rs](../../../crates/adapters/src/storage/sqlite_store.rs) | `SqliteStore`、`drop`、`open` |
+| [src/storage/store_impls/catalog.rs](../../../crates/adapters/src/storage/store_impls/catalog.rs) | `work_configuration_view`、`standard_work_snapshot`、`encode_runtime_record` |
+| [src/storage/store_impls/entity.rs](../../../crates/adapters/src/storage/store_impls/entity.rs) | `purge_domain_work`、`finish_domain_work_purges`、`operational_read` |
+| [src/storage/store_impls/resource.rs](../../../crates/adapters/src/storage/store_impls/resource.rs) | `replay_commit`、`read_resources`、`submit_changes` |
+| [src/storage/store_impls/runtime.rs](../../../crates/adapters/src/storage/store_impls/runtime.rs) | `has_pending_tool_calls`、`provider_tool_intent_page`、`provider_poll_page` |
+| [src/storage/store_impls/workflow.rs](../../../crates/adapters/src/storage/store_impls/workflow.rs) | `orchestration_summary`、`orchestration_history`、`orchestration_history_member` |
+| [src/workflow/domain_entity_page.rs](../../../crates/adapters/src/workflow/domain_entity_page.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md)（SQL 层领域实体筛选排序分页与工作流状态） |
+| [src/workflow/execution_read.rs](../../../crates/adapters/src/workflow/execution_read.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md)（单快照有界执行页读取） |
+| [src/workflow/operational_reads.rs](../../../crates/adapters/src/workflow/operational_reads.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md) |
+| [src/workflow/read_models.rs](../../../crates/adapters/src/workflow/read_models.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md)（索引化展示读模型） |
+| [src/workflow/scheduling_read.rs](../../../crates/adapters/src/workflow/scheduling_read.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md) |
+| [src/workflow/workflow_details.rs](../../../crates/adapters/src/workflow/workflow_details.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md) |
+| [src/workflow/workflow_events.rs](../../../crates/adapters/src/workflow/workflow_events.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md) |
+| [src/workflow/workflow_intents.rs](../../../crates/adapters/src/workflow/workflow_intents.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md) |
+| [src/workflow/workflow_observations.rs](../../../crates/adapters/src/workflow/workflow_observations.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md)（终态账本与已停止 worker 证据读取） |
+| [src/workflow/workflow_projection.rs](../../../crates/adapters/src/workflow/workflow_projection.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md)（事务性展示投影元数据） |
+| [src/workflow/workflow_readers.rs](../../../crates/adapters/src/workflow/workflow_readers.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md) |
+| [src/workflow/workflow_stop_events.rs](../../../crates/adapters/src/workflow/workflow_stop_events.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md)（正常终态与停止证明事件识别） |
 | [tests/advisory_read_bounds.rs](../../../crates/adapters/tests/advisory_read_bounds.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md)（有界只读查询边界测试） |
 | [tests/agent_capabilities.rs](../../../crates/adapters/tests/agent_capabilities.rs) | [Harness 协议与 Docker 容器](harness-and-protocols.md)（Agent 工具调用与权限能力测试） |
 | [tests/catalog_commit_cache.rs](../../../crates/adapters/tests/catalog_commit_cache.rs) | [出厂配置嵌入与全局目录](factory-and-configuration.md) |

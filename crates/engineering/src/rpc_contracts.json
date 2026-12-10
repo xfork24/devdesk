@@ -62,7 +62,7 @@
       "scope": "global",
       "precondition": "none",
       "sites": [
-        "crates/host/src/workspace.rs"
+        "crates/host/src/workspace/rpc_dispatch.rs"
       ]
     },
     {
@@ -71,7 +71,7 @@
       "scope": "global",
       "precondition": "github_credential_revision",
       "sites": [
-        "crates/host/src/workspace.rs"
+        "crates/host/src/workspace/rpc_dispatch.rs"
       ]
     },
     {
@@ -80,7 +80,7 @@
       "scope": "explicit",
       "precondition": "none",
       "sites": [
-        "crates/host/src/workspace.rs"
+        "crates/host/src/workspace/rpc_dispatch.rs"
       ]
     },
     {

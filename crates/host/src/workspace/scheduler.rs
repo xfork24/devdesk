@@ -1,0 +1,440 @@
+use super::*;
+
+impl Workspace {
+    pub(crate) fn subscribe_configuration_changes(
+        &self,
+        listener: std::sync::Weak<dyn Fn() + Send + Sync>,
+    ) {
+        for engine in self.opened.lock().unwrap().values() {
+            engine.store.subscribe_changes(listener.clone());
+        }
+    }
+    pub(crate) fn invalidate_project_display_reads(&self, project: &str) -> Result<()> {
+        self.runtime_reads.invalidate(Some(project))
+    }
+    pub fn event_engine(&self, expected: Option<&str>) -> Result<(String, Arc<Engine>)> {
+        match self.project_engine(expected) {
+            Ok(e) => Ok((e.store.project_id().unwrap(), e)),
+            Err(error) if error.code == "project_required" => {
+                Ok(("global".into(), self.configuration.clone()))
+            }
+            Err(error) => Err(error),
+        }
+    }
+    pub(crate) fn event_hub(
+        self: &Arc<Self>,
+        scope: &str,
+        engine: Arc<Engine>,
+    ) -> Result<Arc<crate::event_hub::EventHub>> {
+        let mut hubs = self
+            .event_hubs
+            .lock()
+            .map_err(|e| err("storage", e.to_string()))?;
+        hubs.retain(|_, hub| hub.strong_count() > 0);
+        if let Some(hub) = hubs.get(scope).and_then(std::sync::Weak::upgrade) {
+            return Ok(hub);
+        }
+        require(hubs.len() < 128, "活跃事件作用域超过预算")?;
+        let hub = crate::event_hub::EventHub::new(self, engine, scope.to_owned());
+        hubs.insert(scope.to_owned(), Arc::downgrade(&hub));
+        Ok(hub)
+    }
+    pub(crate) fn event_configuration_clock(
+        self: &Arc<Self>,
+        domain_epoch: Option<u64>,
+    ) -> Result<Arc<crate::event_hub::ConfigurationClock>> {
+        let mut subscriptions = self
+            .event_configuration_clocks
+            .lock()
+            .map_err(|e| err("storage", e.to_string()))?;
+        subscriptions.retain(|_, clock| clock.strong_count() > 0);
+        if let Some(clock) = subscriptions
+            .get(&domain_epoch)
+            .and_then(std::sync::Weak::upgrade)
+        {
+            return Ok(clock);
+        }
+        let clock = crate::event_hub::ConfigurationClock::new(self, domain_epoch);
+        subscriptions.insert(domain_epoch, Arc::downgrade(&clock));
+        Ok(clock)
+    }
+    #[cfg(test)]
+    pub fn tick_fixture(self: &Arc<Self>, should_stop: impl Fn() -> bool) -> Result<()> {
+        self.tick(&should_stop)?;
+        self.background.drain(should_stop)
+    }
+    pub fn scheduler_notify(&self) -> Arc<tokio::sync::Notify> {
+        self.background.wake.notify.clone()
+    }
+    pub fn scheduler_wake_ms(&self) -> Option<f64> {
+        self.background.wake.observed_delay_ms()
+    }
+    pub fn scheduler_delay(&self) -> std::time::Duration {
+        std::time::Duration::from_millis(if self.background.runnable.load(Ordering::Acquire) {
+            75
+        } else {
+            1000
+        })
+    }
+    pub fn tick(self: &Arc<Self>, should_stop: impl Fn() -> bool) -> Result<()> {
+        if should_stop() {
+            self.background.stopped.store(true, Ordering::Release);
+            return Ok(());
+        }
+        let poll = performance::Span::new("scheduler.poll");
+        let completed = self.background.poll();
+        drop(poll);
+        let maintain = self.background.maintenance_due()?;
+        let opened: Vec<_> = self.opened.lock().unwrap().values().cloned().collect();
+        let mut failures = vec![];
+        let mut report = |project: Option<&str>, operation: &str, error: Error| {
+            let error = if error.retryable_conflict() {
+                match self.background.retry_stage(
+                    &format!("{}:{operation}", project.unwrap_or("global")),
+                    &error,
+                ) {
+                    Ok(problem) => problem,
+                    Err(problem) => Some(problem),
+                }
+            } else {
+                Some(error)
+            };
+            if let Some(error) = error {
+                failures.push(json!({"project_id":project,"operation":operation,"error":error}));
+            }
+        };
+        let resolved = |project: Option<&str>, operation: &str| {
+            self.background
+                .clear_stage_retry(&format!("{}:{operation}", project.unwrap_or("global")))
+        };
+        if let Err(error) = completed {
+            report(None, "collect_background", error);
+        }
+        let maintenance = performance::Span::new("scheduler.maintenance");
+        // Repair directory summaries independently of pending workflow work.
+        // The rotation includes idle projects; frontend queries never publish.
+        if maintain && !opened.is_empty() {
+            let start = self.directory_next.load(Ordering::Relaxed) % opened.len();
+            let started = std::time::Instant::now();
+            let mut visited = 0;
+            for engine in opened.iter().cycle().skip(start).take(opened.len().min(8)) {
+                if should_stop()
+                    || (visited > 0 && started.elapsed() >= std::time::Duration::from_millis(25))
+                {
+                    break;
+                }
+                visited += 1;
+                if engine.store.project_id().is_some() {
+                    match engine.store.project_metadata() {
+                        Ok(project) => {
+                            resolved(
+                                engine.store.project_id().as_deref(),
+                                "read_project_metadata",
+                            )?;
+                            if let Err(error) = self.reconcile_project_summary(engine, &project) {
+                                report(
+                                    engine.store.project_id().as_deref(),
+                                    "publish_project",
+                                    error,
+                                );
+                            } else {
+                                resolved(engine.store.project_id().as_deref(), "publish_project")?;
+                            }
+                        }
+                        Err(error) if error.code == "not_found" => {}
+                        Err(error) => {
+                            report(
+                                engine.store.project_id().as_deref(),
+                                "read_project_metadata",
+                                error,
+                            );
+                        }
+                    }
+                }
+                let publication = self
+                    .work_experience_publication
+                    .lock()
+                    .map_err(|error| err("storage", error.to_string()))?;
+                let published = engine.publish_experience_index(self.global.as_ref());
+                drop(publication);
+                if let Err(error) = published {
+                    report(
+                        engine.store.project_id().as_deref(),
+                        "publish_experience_index",
+                        error,
+                    );
+                } else {
+                    resolved(
+                        engine.store.project_id().as_deref(),
+                        "publish_experience_index",
+                    )?;
+                }
+            }
+            self.directory_next.fetch_add(visited, Ordering::Relaxed);
+        }
+        if maintain && !should_stop() && !opened.is_empty() {
+            let selected =
+                self.background.catalog_next.fetch_add(1, Ordering::Relaxed) % opened.len();
+            let engine = opened[selected].clone();
+            let project = engine.store.project_id().unwrap_or_else(|| "global".into());
+            let workspace = self.clone();
+            let stopping = self.background.stopped.clone();
+            self.background.spawn(
+                format!(
+                    "{project}:stage:{}",
+                    devdesk_core::SchedulingStage::ALL.len()
+                ),
+                project,
+                None,
+                move || {
+                    if stopping.load(Ordering::Acquire) {
+                        Ok(())
+                    } else {
+                        let catalog = workspace.sync_configuration(&engine);
+                        let history = engine.store.maintain_terminal_history();
+                        catalog.and(history)?;
+                        engine
+                            .tick_extensions_with_host_root(Path::new(&workspace.global.root()))?;
+                        Ok(())
+                    }
+                },
+            )?;
+        }
+        drop(maintenance);
+        let scan = performance::Span::new("scheduler.project_scan");
+        let mut engines = vec![];
+        let mut running = BTreeMap::new();
+        let mut total: usize = 0;
+        for engine in opened {
+            if should_stop() {
+                self.background.stopped.store(true, Ordering::Release);
+                break;
+            }
+            let project = engine.store.project_id().unwrap_or_else(|| "global".into());
+            if let Some(Ok(packages)) = self.domains.get()
+                && !packages.permits_project(&project)?
+            {
+                continue;
+            }
+            let hints = match engine.scheduling_hints() {
+                Ok(hints) => {
+                    resolved(Some(&project), "read_scheduling_hints")?;
+                    hints
+                }
+                Err(error) => {
+                    report(Some(&project), "read_scheduling_hints", error);
+                    // Unknown writer counts must not create extra global
+                    // capacity. Reserve this project's maximum until it can
+                    // be read again, while other stages keep making progress.
+                    let uncertain = engine
+                        .store
+                        .project_metadata()
+                        .map(|p| p.concurrency as usize)
+                        .unwrap_or_else(|_| self.global.concurrency().unwrap_or(usize::MAX));
+                    total = total.saturating_add(uncertain);
+                    running.insert(project, uncertain);
+                    continue;
+                }
+            };
+            total = total.saturating_add(hints.running_conversations);
+            running.insert(project.clone(), hints.running_conversations);
+            if hints.pending && hints.live {
+                let mut stages = vec![];
+                let cursor = if hints.stages.iter().any(|stage| {
+                    matches!(
+                        stage,
+                        devdesk_core::SchedulingStage::Drivers
+                            | devdesk_core::SchedulingStage::Segments
+                            | devdesk_core::SchedulingStage::Workflows
+                    )
+                }) {
+                    match engine.store.event_cursor() {
+                        Ok(cursor) => {
+                            resolved(Some(&project), "read_event_cursor")?;
+                            Some(cursor)
+                        }
+                        Err(error) => {
+                            report(Some(&project), "read_event_cursor", error);
+                            continue;
+                        }
+                    }
+                } else {
+                    None
+                };
+                for stage in hints.stages {
+                    let phase = devdesk_core::SchedulingStage::ALL
+                        .iter()
+                        .position(|item| *item == stage)
+                        .unwrap();
+                    if !matches!(
+                        stage,
+                        devdesk_core::SchedulingStage::Drivers
+                            | devdesk_core::SchedulingStage::Segments
+                            | devdesk_core::SchedulingStage::Workflows
+                    ) || self
+                        .background
+                        .stage_due(&format!("{project}:stage:{phase}"), cursor.unwrap())?
+                    {
+                        stages.push(stage);
+                    }
+                }
+                if !stages.is_empty() {
+                    engines.push((project, engine, stages));
+                }
+            }
+        }
+        // Configuration callbacks share the worker bound, independently of any
+        // project's potentially slow Git, Docker or runtime setup operation.
+        let global_tools = match self.configuration.store.has_pending_tool_calls() {
+            Ok(pending) => {
+                resolved(None, "read_global_tool_calls")?;
+                pending
+            }
+            Err(error) => {
+                report(None, "read_global_tool_calls", error);
+                false
+            }
+        };
+        drop(scan);
+        let _admission = performance::Span::new("scheduler.stage_admission");
+        self.background
+            .runnable
+            .store(!engines.is_empty() || global_tools, Ordering::Release);
+        if !should_stop() && global_tools {
+            let engine = self.configuration.clone();
+            let stopping = self.background.stopped.clone();
+            self.background
+                .spawn("global:tools".into(), "global".into(), None, move || {
+                    if !stopping.load(Ordering::Acquire) {
+                        engine.drive_tool_calls()?;
+                    }
+                    Ok(())
+                })?;
+        }
+        if !engines.is_empty() {
+            let start = self.scheduler_next.fetch_add(1, Ordering::Relaxed) % engines.len();
+            engines.rotate_left(start);
+        }
+        let stages = devdesk_core::SchedulingStage::ALL;
+        let stage_start =
+            self.background.stage_next.fetch_add(1, Ordering::Relaxed) % (stages.len() + 2);
+        let global_limit = match self.global.concurrency() {
+            Ok(limit) => {
+                resolved(None, "read_global_concurrency")?;
+                limit
+            }
+            Err(error) => {
+                report(None, "read_global_concurrency", error);
+                0
+            }
+        };
+        let mut reserved = self.background.reserve_count(&running)?;
+        // Each pass offers one stage per project before offering another stage
+        // to the same project. SQL OCC still arbitrates every business change.
+        for slot in 0..stages.len() + 2 {
+            for (project, engine, ready) in &engines {
+                if should_stop() {
+                    self.background.stopped.store(true, Ordering::Release);
+                    break;
+                }
+                let phase = (stage_start + slot) % (stages.len() + 2);
+                // Catalog synchronization has its own all-project rotation.
+                // Offering it again here could consume every worker before
+                // projects with real runtime work get their first stage.
+                if phase == stages.len() {
+                    continue;
+                }
+                if phase < stages.len() && !ready.contains(&stages[phase]) {
+                    continue;
+                }
+                if phase == stages.len() + 1
+                    && !ready.iter().any(|s| {
+                        matches!(
+                            s,
+                            devdesk_core::SchedulingStage::Workflows
+                                | devdesk_core::SchedulingStage::Controllers
+                                | devdesk_core::SchedulingStage::Platform
+                        )
+                    })
+                {
+                    continue;
+                }
+                let key = format!("{project}:stage:{phase}");
+                let engine = engine.clone();
+                let workspace = self.clone();
+                let stopping = self.background.stopped.clone();
+                let mut reservation = None;
+                let mut allowance = 0;
+                if phase < stages.len()
+                    && stages[phase] == devdesk_core::SchedulingStage::Conversations
+                {
+                    let actual = *running.get(project).unwrap_or(&0);
+                    let project_limit = engine
+                        .store
+                        .project_metadata()
+                        .map(|p| p.concurrency as usize)
+                        .unwrap_or(global_limit);
+                    let free = global_limit.saturating_sub(total.saturating_add(reserved));
+                    let new = free.min(project_limit.saturating_sub(actual));
+                    allowance = actual + new;
+                    reservation = Some(allowance);
+                }
+                let stage_key = key.clone();
+                let observed_idle = phase < stages.len()
+                    && matches!(
+                        stages[phase],
+                        devdesk_core::SchedulingStage::Drivers
+                            | devdesk_core::SchedulingStage::Segments
+                            | devdesk_core::SchedulingStage::Workflows
+                    );
+                let started =
+                    self.background
+                        .spawn(key, project.clone(), reservation, move || {
+                            let stop = || stopping.load(Ordering::Acquire);
+                            if stop() {
+                                return Ok(());
+                            }
+                            // Only pure control stages use this technical idle
+                            // hint. External polling, stop and native replies
+                            // remain runnable without a database event.
+                            let before = if observed_idle {
+                                Some(engine.store.event_cursor()?)
+                            } else {
+                                None
+                            };
+                            let result = if phase == stages.len() {
+                                workspace.sync_configuration(&engine)
+                            } else if phase == stages.len() + 1 {
+                                workspace.tick_workflow_engine(&engine, &stop)
+                            } else {
+                                engine.run_scheduling_stage(stages[phase], allowance, &stop)
+                            };
+                            if result.is_ok()
+                                && let Some(before) = before
+                            {
+                                let after = engine.store.event_cursor()?;
+                                workspace
+                                    .background
+                                    .stage_finished(stage_key, before, after)?;
+                            }
+                            result
+                        })?;
+                if started && let Some(allowance) = reservation {
+                    reserved += allowance.saturating_sub(*running.get(project).unwrap_or(&0));
+                }
+            }
+        }
+        background::failures("Workspace::tick", failures)
+    }
+    pub fn stop_owned_runtime(&self) -> Result<()> {
+        let drained = self.background.stop_and_drain();
+        let engines: Vec<_> = self.opened.lock().unwrap().values().cloned().collect();
+        let mut failure = drained.err();
+        for engine in engines {
+            if let Err(e) = engine.stop_owned_runtime() {
+                failure.get_or_insert(e);
+            }
+        }
+        failure.map_or(Ok(()), Err)
+    }
+}

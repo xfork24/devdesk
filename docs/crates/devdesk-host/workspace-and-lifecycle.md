@@ -2,9 +2,9 @@
 
 本专题说明 `Workspace` 如何装配全部底层 Crate、把 `Engine` 按作用域隔离管理、`Lifecycle` 如何保护 `/setup` 与 `/shutdown` 的并发一致性，以及各功能 RPC 模块的职责边界。
 
-## 1. `Workspace` 装配与多作用域隔离（[workspace.rs](../../../crates/host/src/workspace.rs)）
+## 1. `Workspace` 装配与多作用域隔离（[workspace/mod.rs](../../../crates/host/src/workspace/mod.rs)）
 
-`Workspace::open`（以及供测试显式注入适配器的 `open_with_adapters`）负责一次完整的数据集启动装配：
+`Workspace::open` 负责数据集启动与项目装配，测试通过 `open_with_adapters` 注入适配器。全局讨论和后台调度分别由各自的 Workspace 模块实现。 [项目与装配](../../../crates/host/src/workspace/projects.rs) · [全局讨论](../../../crates/host/src/workspace/global_discussion.rs) · [后台调度](../../../crates/host/src/workspace/scheduler.rs)
 
 1. **初始化出厂包与注册扩展**：装载 `devdesk_adapters::factory_bundle::initialize()`，调用 [`devdesk_engineering_adapters::register()`](../../../crates/engineering-adapters/src/lib.rs) 与 [`devdesk_engineering_adapters::execution_adapters(root)`](../../../crates/engineering-adapters/src/lib.rs) 构造 `RoutingHarness`、`CliGit`、`CommandTests` 与 `GitHubPullRequests`。
 2. **打开全局与领域存储**：打开 `GlobalStore`（持数据集独占锁），初始化 `DomainPackages`、运行准备服务、`EventHub` 与 `Background` 调度器。
@@ -22,7 +22,7 @@
 
 ## 3. 功能 RPC 分发模块
 
-`/rpc` 按方法前缀与作用域将请求分发到职责单一的 Host 路由模块，由它们构造可信 `InvocationContext` 后调用 `core` 或专用只读服务：
+`/rpc` 按方法前缀与作用域转交 Host 路由模块，由它们构造可信 `InvocationContext`，再调用 `core` 或专用只读服务。 [RPC 入口](../../../crates/host/src/workspace/rpc_dispatch.rs) · [工作区命令分发](../../../crates/host/src/workspace/rpc_commands.rs)
 
 | 模块 | 职责边界 |
 |---|---|
@@ -35,4 +35,4 @@
 | [integrations.rs](../../../crates/host/src/integrations.rs) | 外部 HTTP/MCP 发现、Skill 导入与 OAuth 发起/回调绑定 |
 | [domains.rs](../../../crates/host/src/domains.rs) | 领域包生命周期、领域项目接入（`domain.project.create`）与 L1 扩展 RPC 委派 |
 
-相关验证：`tests/entrypoints/lifecycle_contract.py`、`tests/entrypoints/dataset_protocol.py`，以及 `workspace.rs` 与 `lifecycle.rs` 内联单元测试。
+回归覆盖 Host 生命周期、数据集协议与工作区作用域。 [生命周期测试](../../../tests/entrypoints/lifecycle_contract.py) · [数据集协议测试](../../../tests/entrypoints/dataset_protocol.py) · [工作区测试](../../../crates/host/src/workspace/tests.rs)

@@ -22,7 +22,7 @@
 
 ### 2. `execution_adapters(root: &Path) -> Result<ports::ExecutionAdapters>`
 
-这是 `devdesk-host`（[workspace.rs](../../../crates/host/src/workspace.rs)）创建全套核心执行适配器的唯一生产工厂。构造过程**绝不**发起任何 Docker、GitHub 或模型网络调用：
+这是 `devdesk-host`（[workspace/mod.rs](../../../crates/host/src/workspace/mod.rs)）创建全套核心执行适配器的唯一生产工厂。构造过程**绝不**发起任何 Docker、GitHub 或模型网络调用：
 
 | `ports::ExecutionAdapters` 字段 | 具体实现 | 来源 Crate |
 |---|---|---|

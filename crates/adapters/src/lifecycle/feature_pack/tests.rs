@@ -1,0 +1,132 @@
+use super::*;
+use std::{io::Write, os::unix::fs::FileExt};
+
+#[test]
+fn snapshot_copies_extension_resources_and_their_operation_by_full_identity() {
+    let dir = tempfile::tempdir().unwrap();
+    let conn = open_engineering_connection(&dir.path().join("project.sqlite3")).unwrap();
+    conn.execute_batch(
+        "INSERT INTO projects(id,title,workspace,concurrency,execution_mode,revision) VALUES('project','test','unused',1,'live',1);
+         INSERT INTO extension_operations
+            (extension_id,project_id,id,kind,action,status,runnable,blocking,reason,revision) VALUES
+            ('example.first','project','op','sample','{}','completed',0,0,'',1),
+            ('example.second','project','op','sample','{}','completed',0,0,'',1);
+         INSERT INTO extension_resources
+            (extension_id,project_id,id,resource_type,owner_id,operation_id,affects_catalog,immutable_delete,data,revision) VALUES
+            ('example.first','project','res','sample','work-a','op',0,1,'{}',1),
+            ('example.second','project','res','sample','work-b','op',0,1,'{}',1);",
+    ).unwrap();
+    ownership(&conn, "work-a", &[], None).unwrap();
+    let archive = dir.path().join("snapshot.sqlite3");
+    snapshot(&conn, &archive, "work-a", "project", &[], None).unwrap();
+    let archived = Connection::open(archive).unwrap();
+    assert_eq!(
+        strings(&archived, "SELECT extension_id FROM extension_operations").unwrap(),
+        ["example.first"]
+    );
+    assert_eq!(
+        strings(&archived, "SELECT extension_id FROM extension_resources").unwrap(),
+        ["example.first"]
+    );
+    assert_eq!(
+        strings(
+            &archived,
+            "SELECT kind FROM resource_versions ORDER BY kind"
+        )
+        .unwrap(),
+        ["extension_operation", "extension_resource"]
+    );
+}
+
+#[test]
+fn reads_a_retired_receipt_and_original_payload_offset_from_one_feature_pack() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let feature = id();
+    let payload = id();
+    let engine = Connection::open(root.join("project.sqlite3")).unwrap();
+    initialize(&engine).unwrap();
+    feature_projection::initialize(&engine).unwrap();
+    engine.execute_batch("CREATE TABLE operations(id TEXT PRIMARY KEY,fingerprint TEXT,result TEXT,versions TEXT,cursor INTEGER);
+          CREATE TABLE events(id INTEGER PRIMARY KEY,kind TEXT,detail TEXT);").unwrap();
+    let database = root.join("fixture.sqlite3");
+    let data = Connection::open(&database).unwrap();
+    data.execute_batch("CREATE TABLE operations(id TEXT PRIMARY KEY,fingerprint TEXT,result TEXT,versions TEXT,cursor INTEGER);
+         CREATE TABLE events(id INTEGER PRIMARY KEY,kind TEXT,detail TEXT);
+         INSERT INTO operations VALUES('provider-poll-observe:key','fingerprint','true','[]',7),
+           ('workflow-accept:old','fingerprint','true','{\"$devdesk_event_versions\":1}',10);
+         INSERT INTO events VALUES(10,'resource.changed','[[\"governance\",\"old-result\",2]]');").unwrap();
+    drop(data);
+    let sqlite = fs::read(&database).unwrap();
+    let digest = format!("{:x}", Sha256::digest(&sqlite));
+    let path = pack_path(root, &feature).unwrap();
+    fs::create_dir(path.parent().unwrap()).unwrap();
+    let mut zip = ZipWriter::new(File::create(&path).unwrap());
+    let options = SimpleFileOptions::default().compression_method(CompressionMethod::Stored);
+    zip.start_file("feature.sqlite3", options).unwrap();
+    zip.write_all(&sqlite).unwrap();
+    zip.start_file(format!("payloads/{payload}.pack"), options)
+        .unwrap();
+    zip.write_all(b"prefixbody").unwrap();
+    zip.start_file("feature.json", options).unwrap();
+    serde_json::to_writer(
+        &mut zip,
+        &json!({"format":FORMAT,"feature_id":feature,
+        "members":{"feature.sqlite3":[sqlite.len(),digest]}}),
+    )
+    .unwrap();
+    zip.finish().unwrap();
+    let archive_digest = digest_reader(&mut File::open(&path).unwrap()).unwrap();
+    engine
+        .execute(
+            "INSERT INTO feature_archives VALUES(?1,?2,'project','[]',?3)",
+            params![feature, format!("{feature}.pack"), archive_digest],
+        )
+        .unwrap();
+    engine
+        .execute(
+            "INSERT INTO feature_cuts VALUES(?1,?2)",
+            params![feature, archive_digest],
+        )
+        .unwrap();
+    engine
+        .execute(
+            "INSERT INTO feature_pack_members VALUES('payload',?1,?2)",
+            params![payload, feature],
+        )
+        .unwrap();
+    let (file, base, size) = payload_location(&engine, root, &payload).unwrap().unwrap();
+    assert_eq!(size, 10);
+    let mut bytes = [0; 4];
+    file.read_exact_at(&mut bytes, base + 6).unwrap();
+    assert_eq!(&bytes, b"body");
+    let old_dir = root.join("payloads/packs");
+    fs::create_dir_all(&old_dir).unwrap();
+    let old = old_dir.join(format!("{payload}.pack"));
+    fs::write(&old, b"prefixedit").unwrap();
+    assert!(retire_legacy_payloads(&engine, root).is_err());
+    assert!(old.is_file());
+    fs::write(&old, b"prefixbody").unwrap();
+    retire_legacy_payloads(&engine, root).unwrap();
+    assert!(!old.exists());
+    let result = archived_receipt(&engine, "provider-poll-observe:key")
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        result,
+        ("fingerprint".into(), "true".into(), "[]".into(), 7)
+    );
+    assert!(
+        archived_receipt(&engine, "provider-poll-observe:missing")
+            .unwrap()
+            .is_none()
+    );
+    let replay = resource_commits::replay_on(&engine, "workflow-accept:old", "fingerprint")
+        .unwrap()
+        .unwrap();
+    assert_eq!(replay.result, true);
+    assert_eq!(replay.cursor, 10);
+    assert_eq!(replay.versions[0].resource.id, "old-result");
+    assert_eq!(replay.versions[0].revision, 2);
+    assert!(resource_commits::replay_on(&engine, "workflow-accept:old", "wrong").is_err());
+}

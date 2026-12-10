@@ -32,6 +32,7 @@
 | [src/spec_checks.rs](../../../crates/domain/src/spec_checks.rs) | [工作归属、产物与工程契约](work-and-materials.md) |
 | [src/standards.rs](../../../crates/domain/src/standards.rs) | [配置源、引用图与规范](configuration-and-sources.md)（`WorkReference`、`domain_entity_key`） |
 | [src/template_catalog.rs](../../../crates/domain/src/template_catalog.rs) | [配置源、引用图与规范](configuration-and-sources.md)（模板目录成员关系） |
+| [src/workflow/tests.rs](../../../crates/domain/src/workflow/tests.rs) | `workflow`、`arbitrary_business_steps_inherit_roles_without_named_actions`、`ports_dependencies_tasks_and_resource_ranges_are_real_constraints` |
 | [src/workflow.rs](../../../crates/domain/src/workflow.rs) | [工作流结构、规则与编排](workflows-and-checks.md) |
 | [src/workflow_change.rs](../../../crates/domain/src/workflow_change.rs) | [工作流结构、规则与编排](workflows-and-checks.md) |
 | [src/workflow_driver.rs](../../../crates/domain/src/workflow_driver.rs) | [工作流结构、规则与编排](workflows-and-checks.md)（驱动器数据策略） |

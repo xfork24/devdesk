@@ -32,7 +32,7 @@
 
 ### 1.3 A. 包格式
 
-清单根字段：`format`（常量 1）、`id`、`version`、`files`（路径到 SHA-256）、可选的 `entity_types`、`runtime`、`ui`。由 `Package::read`（[domain_packages.rs](../../../crates/adapters/src/domain_packages.rs) 第 256–552 行）强制执行的约束：
+清单根字段：`format`（常量 1）、`id`、`version`、`files`（路径到 SHA-256）、可选的 `entity_types`、`runtime`、`ui`。由 `Package::read`（[domain_packages/mod.rs](../../../crates/adapters/src/domain_packages/mod.rs) 第 256–552 行）强制执行的约束：
 
 | 约束 | 取值 |
 |---|---|
@@ -55,7 +55,7 @@
 
 **配置包清单。** `configurations/manifest.json` 包含 `schema_version`、`bundle_version`、`types`、`defaults`、`usage_index`。[template-manifest.schema.json](../../../schemas/template-manifest.schema.json) 还要求 15 个类型键全部出现。
 
-这里有一处不一致：出厂资源包在内核构建时按这份 Schema 校验（[build.rs](../../../crates/adapters/build.rs) 第 50 行），领域包的配置包清单在安装时**没有**套用它。`read_bundle`（[factory_bundle.rs](../../../crates/adapters/src/factory_bundle.rs) 第 30–97 行）只反序列化 `types` 并要求 `defaults` 与 `usage_index` 存在。同一个格式，两种校验深度。
+这里有一处不一致：出厂资源包在内核构建时按这份 Schema 校验（[build.rs](../../../crates/adapters/build.rs) 第 50 行），领域包的配置包清单在安装时**没有**套用它。`read_bundle`（[factory_bundle.rs](../../../crates/adapters/src/configuration/factory_bundle.rs) 第 30–97 行）只反序列化 `types` 并要求 `defaults` 与 `usage_index` 存在。同一个格式，两种校验深度。
 
 **领域包额外的规则。** 与出厂资源包相比有三条不同，由 `validate_domain_configuration`（[configuration_publication.rs](../../../crates/core/src/configuration_publication.rs) 第 702 行起）执行：
 
@@ -249,7 +249,7 @@ Host 的领域入口（domains.rs 第 100–486 行）处理 18 个方法：9 �
 | 问题 | 性质 | 证据 |
 |---|---|---|
 | core 硬编码软件开发包的六个角色标识 | 字面反向依赖，生产代码 | [configuration_catalog.rs](../../../crates/core/src/configuration_catalog.rs) 第 49–61 行 |
-| adapters 按领域包的命名空间匹配历史角色 | 字面反向依赖，生产代码 | [experience_index.rs](../../../crates/adapters/src/experience_index.rs) 第 214–223 行 |
+| adapters 按领域包的命名空间匹配历史角色 | 字面反向依赖，生产代码 | [experience_index.rs](../../../crates/adapters/src/experience/experience_index.rs) 第 214–223 行 |
 | 领域包协议包含软件工程钩子 | 概念反向依赖 | [domain-package.schema.json](../../../schemas/domain-package.schema.json) 第 24–32 行 |
 | 内核端口 `DomainReader` 的方法名是工程概念 | 概念反向依赖 | [ports.rs](../../../crates/core/src/ports.rs) 第 270–300 行 |
 | Host 的通用领域 RPC 按 GitHub 校验 | 概念反向依赖 | [domains.rs](../../../crates/host/src/domains.rs) 第 236、323–326 行 |

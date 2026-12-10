@@ -72,7 +72,7 @@
 
 ### A2 adapters 硬编码软件开发的角色命名空间
 
-- **位置**：[experience_index.rs](../../../crates/adapters/src/experience_index.rs) 第 214–223 行
+- **位置**：[experience_index.rs](../../../crates/adapters/src/experience/experience_index.rs) 第 214–223 行
 - **现象**：`role_matches` 把历史的 `builtin-role-*` 与 `software-development.role-*` 前缀加六个角色名对应起来，用于让旧经验快照匹配新角色。
 - **影响**：同 A1。领域包改一个角色名就会让历史经验无法按角色筛选。
 - **方向**：与 A1 共用同一份数据。
@@ -106,7 +106,7 @@
 
 ### C1 领域包 Schema 写死工程钩子
 
-- **位置**：[domain-package.schema.json](../../../schemas/domain-package.schema.json) 第 24–32 行；[domain_packages.rs](../../../crates/adapters/src/domain_packages.rs) 第 35–48 行
+- **位置**：[domain-package.schema.json](../../../schemas/domain-package.schema.json) 第 24–32 行；[domain_packages/mod.rs](../../../crates/adapters/src/domain_packages/mod.rs) 第 35–48 行
 - **现象**：`runtime` 下的 `worktree_branch`、`test_discovery`、`project_connection`、`pull_request_creation`、`test_reporters` 是顶层字段，`test_reporters` 的键限定为三种测试运行器。
 - **影响**：任何领域的清单 Schema 都带着软件工程的词汇。新增一种钩子要改 Schema、Rust 结构体和适配器调用点。
 - **方向**：移入带版本号的扩展组，见 [目标内核 SDK 契约](../../design/kernel-sdk.md)。
@@ -194,7 +194,7 @@
 
 ### E1 `plugins/core` 不是 plugin
 
-- **位置**：[plugins/core](../../../plugins/core/manifest.json)；[build.rs](../../../crates/adapters/build.rs) 第 8–9、46–76 行；[factory_bundle.rs](../../../crates/adapters/src/factory_bundle.rs) 第 4 行
+- **位置**：[plugins/core](../../../plugins/core/manifest.json)；[build.rs](../../../crates/adapters/build.rs) 第 8–9、46–76 行；[factory_bundle.rs](../../../crates/adapters/src/configuration/factory_bundle.rs) 第 4 行
 - **现象**：目录在 `plugins/` 下，文档称其为“核心配置”。它由内核构建脚本读入，校验后生成为 Rust 常量。
 - **影响**：“plugin”一词同时指“内核出厂资源”和“可安装的领域包”，讨论边界时容易混淆。内核构建还依赖一个名为 plugins 的目录。
 - **方向**：改名以反映其身份，例如 `kernel/resources`。
@@ -289,7 +289,7 @@
 
 ### G4 配置包清单在两处的校验深度不同
 
-- **位置**：[build.rs](../../../crates/adapters/build.rs) 第 50 行；[factory_bundle.rs](../../../crates/adapters/src/factory_bundle.rs) 第 30–97 行
+- **位置**：[build.rs](../../../crates/adapters/build.rs) 第 50 行；[factory_bundle.rs](../../../crates/adapters/src/configuration/factory_bundle.rs) 第 30–97 行
 - **现象**：出厂资源包在内核构建时按 `template-manifest.schema.json` 校验。领域包的配置包清单在安装时没有套用这份 Schema。
 - **影响**：同一个格式，一边严格一边宽松。
 - **方向**：安装时套用同一份 Schema。

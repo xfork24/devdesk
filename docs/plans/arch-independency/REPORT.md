@@ -51,7 +51,7 @@
 
 ### 3.1 内核到领域包的反向依赖
 
-两处字面引用都在生产代码中，都硬编码了软件开发的六个角色标识：[configuration_catalog.rs](../../../crates/core/src/configuration_catalog.rs) 第 49–61 行与 [experience_index.rs](../../../crates/adapters/src/experience_index.rs) 第 214–223 行。它们是单体迁到领域包时留下的兼容逻辑，但写成了内核对具体标识的永久知识。
+两处字面引用都在生产代码中，都硬编码了软件开发的六个角色标识：[configuration_catalog.rs](../../../crates/core/src/configuration_catalog.rs) 第 49–61 行与 [experience_index.rs](../../../crates/adapters/src/experience/experience_index.rs) 第 214–223 行。它们是单体迁到领域包时留下的兼容逻辑，但写成了内核对具体标识的永久知识。
 
 ### 3.2 内核被首个领域塑形
 
@@ -83,7 +83,7 @@ Rust 四个 crate 之间的依赖方向有完整守卫，crate 与 `plugins/` �
 | 设计 | 为什么好 | 位置 |
 |---|---|---|
 | 领域处理器断网、只读、限时、限额，且在合同中登记为只读 | 领域代码可以执行，但无法产生副作用 | [worker.rs](../../../crates/adapters/src/domain_packages/worker.rs) 第 20–51 行 |
-| 输入输出按包内 Schema 双向校验，具名钩子再做语义校验 | 内核不采信领域返回值 | [domain_packages.rs](../../../crates/adapters/src/domain_packages.rs) 第 230–241、944–967 行 |
+| 输入输出按包内 Schema 双向校验，具名钩子再做语义校验 | 内核不采信领域返回值 | [domain_packages/mod.rs](../../../crates/adapters/src/domain_packages/mod.rs) 第 230–241、944–967 行 |
 | 命名空间、逐文件摘要、引用闭合在安装前校验 | 坏包进不了数据集 | 同文件第 256–552 行 |
 | 对象类型、带基数的关系、对象工作流绑定 | 真正通用的扩展点，不含工程词汇 | [domain-entity-types.schema.json](../../../schemas/domain-entity-types.schema.json) |
 | 不可变的 `identity:revision` 与执行冻结 | 领域包升级不影响在途执行 | 全局 |

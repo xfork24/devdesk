@@ -68,7 +68,7 @@
 
 ## 一次配置查询在做什么
 
-依据：[`Workspace::dispatch`](../../../crates/host/src/workspace.rs)、[`governance_dispatch`](../../../crates/host/src/governance.rs)、[`sync_shared_configuration`](../../../crates/core/src/catalog_sync.rs)、[`SqliteStore::load_with`](../../../crates/adapters/src/lib.rs)。
+依据：[`Workspace::dispatch`](../../../crates/host/src/workspace/mod.rs)、[`governance_dispatch`](../../../crates/host/src/governance.rs)、[`sync_shared_configuration`](../../../crates/core/src/catalog_sync.rs)、[`SqliteStore::load_with`](../../../crates/adapters/src/lib.rs)。
 
 ```mermaid
 sequenceDiagram
@@ -161,13 +161,13 @@ sequenceDiagram
 
 ### 跨项目讨论与经验读取在分页前扫描项目
 
-[`discussion_catalog`](../../../crates/adapters/src/experience.rs) 遍历项目并读取各项目完整只读快照，合成 Agent 及依赖后，Host 才执行分页。返回少量 Agent 仍可能读取全部项目历史。经验查询也扫描符合范围的项目，并在恢复状态后筛选摘要与快照。
+[`discussion_catalog`](../../../crates/adapters/src/experience/experience.rs) 遍历项目并读取各项目完整只读快照，合成 Agent 及依赖后，Host 才执行分页。返回少量 Agent 仍可能读取全部项目历史。经验查询也扫描符合范围的项目，并在恢复状态后筛选摘要与快照。
 
 本轮只有一个项目，不能给出多项目放大倍数；代码路径表明应把全局讨论目录改为配置专用索引，把经验摘要按 Agent/项目读取和分页，详情才恢复所需历史。这与全局场景在少数本地项目上仍出现额外等待一致。
 
 ### 实时模型发现进入初始展示路径
 
-[`ModelFields`](../../../web/src/components/DshProviderSettings.tsx) 挂载时清空候选并自动调用 `codex.auth.models` 或 `models.list`。[`CodexAuthentication::models`](../../../crates/adapters/src/codex_auth.rs) 会取得本机 worker，并分页发送 `model/list`；其他服务商可能需要远端或本机服务访问。
+[`ModelFields`](../../../web/src/components/DshProviderSettings.tsx) 挂载时清空候选并自动调用 `codex.auth.models` 或 `models.list`。[`CodexAuthentication::models`](../../../crates/adapters/src/runtime/codex_auth.rs) 会取得本机 worker，并分页发送 `model/list`；其他服务商可能需要远端或本机服务访问。
 
 在原生 debug Host 的空数据集浏览器中，首次及再次进入 Model 页面分别约 **3.10 s、2.70 s**。这不是模型推理耗时。它不需要阻塞已有配置、已保存模型 ID 和编辑字段的展示。
 

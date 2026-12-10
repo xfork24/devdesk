@@ -40,7 +40,7 @@
 
 普通审批请求、真实签署和完成通知仍进入 SSE 与审计；只在同经理、同 epoch 的明确授权内合并模型投递。拒绝、失败、输入、计划、驱动和授权变化仍是注意边界。根真正完成且经理 worker 静止后，由协调器关闭经理。
 
-[成功停止通知](../../crates/adapters/src/workflow_stop_events.rs) 另有确切证明：匹配原 session、turn、operation、输入和计划的不可变 native terminal 必须成功且静止，原 worker 停止证明必须已经接纳，并排除显式停止。正常输出接纳可能晚于停止事件 400ms，不能只靠短时间配对判断。此提示减少通知，后续输出、内容、失败及未知副作用校验继续执行。
+[成功停止通知](../../crates/adapters/src/workflow/workflow_stop_events.rs) 另有确切证明：匹配原 session、turn、operation、输入和计划的不可变 native terminal 必须成功且静止，原 worker 停止证明必须已经接纳，并排除显式停止。正常输出接纳可能晚于停止事件 400ms，不能只靠短时间配对判断。此提示减少通知，后续输出、内容、失败及未知副作用校验继续执行。
 
 [普通 Feature 创建](../../crates/core/src/entity/workspace_commands.rs) 还补齐了与 `workflow.start`、子流程创建相同的返工额度初始化。只在新建事务中确立已知零次历史；旧实例未知历史仍需核对，已有共享额度和上限不重置。
 

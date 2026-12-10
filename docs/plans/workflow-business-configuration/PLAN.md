@@ -46,7 +46,7 @@
 | H03 | [流程语义校验](../../../crates/domain/src/governance.rs) 的 `validate_workflow_semantics` | 以动作与阶段名称识别需求、规划、收尾及前置评审。 | 改为校验显式端口、完成规则及受控工具的前置条件。 |
 | H04 | [AgentRole 和 AgentProfile](../../../crates/domain/src/agents.rs)、[Role 和 Agent 组合](../../../crates/domain/src/governance.rs) | 五种职责限定业务角色、可做的工作和输出种类。 | 业务 Role 不再使用固定职责枚举；执行能力与输出由配置引用决定。 |
 | H05 | [Agent 投影](../../../crates/core/src/governance.rs) 的 `install_agent_profile` | 根据 Role 推导 `TaskWrite/TestWrite/ReadOnly`、工作类型和输出 Schema。 | 从明确配置和资源授权生成执行描述，不从业务身份推导。 |
-| H06 | [编译器](../../../crates/core/src/workflow_definition.rs)、[Host 执行解析](../../../crates/host/src/workspace.rs) | 阶段映射到特定 Role、Session 和 work type；存在默认 Reviewer/Tester ID 回退。 | 统一解析有效 Step 与 Project 绑定，缺失即诊断，不选择内置业务身份补齐。 |
+| H06 | [编译器](../../../crates/core/src/workflow_definition.rs)、[Host 执行解析](../../../crates/host/src/workspace/mod.rs) | 阶段映射到特定 Role、Session 和 work type；存在默认 Reviewer/Tester ID 回退。 | 统一解析有效 Step 与 Project 绑定，缺失即诊断，不选择内置业务身份补齐。 |
 | H07 | [live_runs](../../../crates/core/src/live_runs.rs)、[repositories](../../../crates/core/src/repositories.rs)、[live_merges](../../../crates/core/src/live_merges.rs) | 节点 key 决定是否调用模型、写入何处、如何测试及如何找实现版本。 | 显式执行器、工作空间引用、访问范围、输入和证据关系替代名称判断。 |
 | H08 | [任务组装](../../../crates/core/src/agent_tasks.rs)、[工作提示](../../../crates/core/src/workflow_prompts.rs) | 根据内置配方节点和动作选择任务、输出协议；部分来源按阶段反查。 | 只按 StepExecution 的确切关联组装任务，采用配置声明的输出类型。 |
 | H09 | [交付类型](../../../crates/domain/src/deliverable.rs)、[前端端口](../../../web/src/components/WorkflowDeliveries.tsx) | 交付类型只有说明和格式，真正端口仍由标准动作推导。 | 扩展现有 Delivery 类型，Step 显式声明端口和结构，统一前后端解析。 |
@@ -56,10 +56,10 @@
 | H13 | [输入有效性](../../../crates/domain/src/governance.rs)、[返工及阶段命令](../../../crates/core/src/lib.rs) | 按 phase、文档 kind，甚至 `Structured Task Plan` 标题寻找输入和失效范围。 | 使用显式输入引用、消费记录和反向依赖计算失效、返工及完成状态。 |
 | H14 | [Spec 和 Standard](../../../crates/domain/src/configuration.rs)、[配置 UI](../../../web/src/components/AgentCatalog.tsx) | 适用范围和覆盖规则依赖固定 action/phase；前端另列业务选项。 | 用 Role、交付类型、显式步骤标签及真实落点匹配，取消动作选择器。 |
 | H15 | [Workflow 编辑器](../../../web/src/components/WorkflowManager.tsx)、[Role 编辑器](../../../web/src/components/RoleManager.tsx)、[前端映射](../../../web/src/components/configuration-ui.tsx)、[工作台](../../../web/src/main.tsx) | 阶段名、节点名、职责列表、配方生成、启动收尾等业务 UI 写在组件中。 | 表单与工作台读取定义和可用运行意图；复制默认子流程替代前端生成固定配方。 |
-| H16 | [默认身份](../../../crates/domain/src/defaults.rs)、[模板权限应用](../../../crates/host/src/workspace.rs) | 拼接 builtin ID、按前缀识别默认身份，业务选择与发布资产常量混合。 | 默认选择从当前配置目录解析，来源用模板元数据；构建协议常量留在适配层。 |
+| H16 | [默认身份](../../../crates/domain/src/defaults.rs)、[模板权限应用](../../../crates/host/src/workspace/mod.rs) | 拼接 builtin ID、按前缀识别默认身份，业务选择与发布资产常量混合。 | 默认选择从当前配置目录解析，来源用模板元数据；构建协议常量留在适配层。 |
 | H17 | [测试配方](../../../crates/domain/src/testing.rs)、[权限](../../../crates/domain/src/permission.rs)、适配器与发布资产 | 运行超时、文件数量等正常预算与技术能力、路径约束混合。 | 正常预算进入执行配置；保留执行器支持范围和资源上限，不虚构新 runner。 |
 | H18 | [TaskScope 与 Document](../../../crates/domain/src/lib.rs)、[快照与清单 Schema](../../../schemas/manifest.schema.json) | requirement/design 特定字段承担通用材料关联，业务 kind 进入状态和导出。 | 材料以类型、修订及关系引用表达；导出和历史 UI 按真实类型展示。 |
-| H19 | [Harness 挂载](../../../crates/adapters/src/harness.rs)、[权限适配](../../../crates/adapters/src/permissions.rs)、[Host 路径解析](../../../crates/host/src/workspace.rs) | `WorkType/ToolPolicy` 决定工作目录和挂载方式，测试写入要求 `tests/<suite>/`。 | 适配器执行明确资源路径与访问模式；测试目录来自配方和授权，不强制业务目录布局。 |
+| H19 | [Harness 挂载](../../../crates/adapters/src/harness/mod.rs)、[权限适配](../../../crates/adapters/src/security/permissions.rs)、[Host 路径解析](../../../crates/host/src/workspace/mod.rs) | `WorkType/ToolPolicy` 决定工作目录和挂载方式，测试写入要求 `tests/<suite>/`。 | 适配器执行明确资源路径与访问模式；测试目录来自配方和授权，不强制业务目录布局。 |
 | H20 | [模型服务商描述](../../../crates/domain/src/model_provider.rs)、[模型入口](../../../crates/host/src/model_providers.rs) | 名称、默认服务商和默认端点与 SDK 路由、协议绑定在同一代码分支。 | 可变展示和选择元数据归入现有配置；实际协议、SDK 路由支持、认证与端点安全校验留在适配层。 |
 | H21 | [共享 Status](../../../crates/domain/src/lib.rs)、[工程状态推进](../../../crates/core/src/lib.rs) | Planning、Developing、Validating 等业务阶段与运行、排队、资源释放状态混在同一枚举。 | 业务进度由 Workflow/Stage 投影；技术对象使用明确生命周期，不用业务阶段驱动调度。 |
 

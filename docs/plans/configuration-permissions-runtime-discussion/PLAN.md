@@ -24,7 +24,7 @@
 | 范围 | 当前实现 | 本次需要解决的问题 |
 |---|---|---|
 | [项目工具绑定](../../../web/src/components/ProjectIntegrationBindings.tsx) | 根据所选 Agent 的 Capability 工具收集 `integration_ref`，以项目配置选择绑定。 | “账户”未覆盖环境与访问限制；没有外部依赖时笼统称为使用原生工具。 |
-| [登录准备](../../../crates/adapters/src/runtime_preparation.rs)、[认证进程](../../../crates/adapters/src/codex_auth.rs) | 登录用宿主原生 Codex；工程执行用 Linux Docker 镜像。原生缓存位于数据集目录，按完整运行资源内容身份查找已登记安装。 | 不同数据集复用不足，配方变化可能使登录件缓存失效；登记缺失时不能充分恢复已有资产。 |
+| [登录准备](../../../crates/adapters/src/runtime/runtime_preparation.rs)、[认证进程](../../../crates/adapters/src/runtime/codex_auth.rs) | 登录用宿主原生 Codex；工程执行用 Linux Docker 镜像。原生缓存位于数据集目录，按完整运行资源内容身份查找已登记安装。 | 不同数据集复用不足，配方变化可能使登录件缓存失效；登记缺失时不能充分恢复已有资产。 |
 | [设置交互](../../../web/src/components/RuntimeSettings.tsx)、[RPC 超时](../../../web/src/App.tsx) | 统一显示“正在准备登录组件并请求官方授权地址…”；下载最多约 10 分钟，相关前端请求最多 25 分钟；收到地址后先刷新工作区。 | 页面不能定位下载、排队或初始化阶段；长等待缺乏反馈，额外刷新阻塞授权跳转。 |
 | [权限源](../../../crates/domain/src/source.rs)、[Profile 与绑定](../../../crates/domain/src/permission_profile.rs) | Profile 定义底层策略；Context 又保存 Sandbox、双端选择、步骤权限和控制器策略。 | 实际权限需跨多份配置解释；步骤规则依赖确切工作流修订，维护与追溯成本高。 |
 | [运行资源](../../../crates/domain/src/runtime_resource.rs) | 同一源混装发行版本、许可证、下载件、Dockerfile 与后端文件；Harness 通过源引用或配方摘要查找。 | Harness 和 Sandbox 的职责混合，形成第三个需要独立理解的配置对象。 |

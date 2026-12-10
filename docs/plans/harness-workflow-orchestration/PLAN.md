@@ -34,8 +34,8 @@ DevDesk 将由运行在 Harness 中的项目经理 Agent 决定工作流如何�
 | [平台工具](../../../crates/core/src/platform_tools.rs) | 九种平台处理器；调用者必须属于 Running Step | 增加编排调用者类型和工作流控制工具，共用持久化意图及回执链 |
 | 同文件 `git.advance` | 代码中要求确切候选的人工确认与真实通过测试 | 将业务前置条件放入可修订策略，Git 的真实来源、目标检查和 CAS 保留 |
 | [Host 治理入口](../../../crates/host/src/governance.rs) | 普通会话清除平台工具；`tick_workflow_engine` 驱动意图 | 增加受授权的编排会话入口及控制工具白名单 |
-| [Host 工作区调度](../../../crates/host/src/workspace.rs)、[Engine tick](../../../crates/core/src/lib.rs) | 多处调用自动工作流评估，与会话、仓库和工具轮询交织 | 所有入口统一切换；观察回执和调度已授权意图继续执行 |
-| [Harness 端口](../../../crates/core/src/ports.rs)、[Harness 适配器](../../../crates/adapters/src/harness.rs) | 已有持久 Session、Turn、工具请求、回复、停止与恢复；Codex 注入 dynamicTools | 复用原生通道，不用 shell、日志或模型生成的命令 JSON 代替工具调用 |
+| [Host 工作区调度](../../../crates/host/src/workspace/mod.rs)、[Engine tick](../../../crates/core/src/lib.rs) | 多处调用自动工作流评估，与会话、仓库和工具轮询交织 | 所有入口统一切换；观察回执和调度已授权意图继续执行 |
+| [Harness 端口](../../../crates/core/src/ports.rs)、[Harness 适配器](../../../crates/adapters/src/harness/mod.rs) | 已有持久 Session、Turn、工具请求、回复、停止与恢复；Codex 注入 dynamicTools | 复用原生通道，不用 shell、日志或模型生成的命令 JSON 代替工具调用 |
 | [流程工作台](../../../web/src/components/WorkflowInstanceView.tsx)、[角色对话](../../../web/src/components/RoleConversation.tsx) | 工作流操作与角色讨论分开；当前进度取自实例 steps 和冻结 plan | 增加项目经理入口、计划修订视图及对话操作结果联动 |
 | [默认资源](../../../plugins/README.md) | 出厂资源、数据库发布、项目采用、实例冻结相互独立 | 增加编排配置，并将实例修改和发布模板作为不同操作 |
 | [数据库基线](../../../sql/README.md) | global 13 / project 44；启动只接受当前结构 | 新增显式转换入口和新结构版本，启动仍只执行当前合同 |

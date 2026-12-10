@@ -1,0 +1,417 @@
+use super::*;
+
+impl DomainPackages {
+    pub fn contribution_projection(
+        &self,
+        domain_id: Option<&str>,
+        epoch: u64,
+        id: &str,
+    ) -> Result<String> {
+        let (slot, clock_epoch) = self.resolve_slot(domain_id, epoch)?;
+        let guard = slot.state.read().unwrap();
+        let entry = guard
+            .as_ref()
+            .ok_or_else(|| err("domain_inactive", "当前没有活动领域"))?;
+        Self::verify_domain_epoch(epoch, entry.epoch, clock_epoch)?;
+        entry
+            .package
+            .contributions
+            .iter()
+            .find(|item| item.id == id && item.projection)
+            .map(|item| item.query.clone())
+            .ok_or_else(|| err("method_not_found", "领域查询贡献未注册"))
+    }
+
+    /// Runs a handler of the targeted enabled package. `store` is the project a handler
+    /// with the `domain.entities` input reads; without one such a handler is refused.
+    pub fn invoke(
+        &self,
+        domain_id: Option<&str>,
+        epoch: u64,
+        name: &str,
+        input: Value,
+        store: Option<EntitySource<'_>>,
+    ) -> Result<Value> {
+        let inferred_domain = if domain_id.is_none() {
+            if let Some(project) = store.and_then(|s| s.project_id()) {
+                self.project_domain(&project)?.filter(|id| !id.is_empty())
+            } else {
+                None
+            }
+        } else {
+            None
+        };
+        let (slot, clock_epoch) =
+            self.resolve_slot(domain_id.or(inferred_domain.as_deref()), epoch)?;
+        let guard = slot.state.read().unwrap();
+        let entry = guard
+            .as_ref()
+            .ok_or_else(|| err("domain_inactive", "当前没有活动领域"))?;
+        Self::verify_domain_epoch(epoch, entry.epoch, clock_epoch)?;
+        Self::run_handler(&entry.package, name, input, store)
+    }
+
+    pub(super) fn run_handler(
+        package: &Package,
+        name: &str,
+        input: Value,
+        store: Option<EntitySource<'_>>,
+    ) -> Result<Value> {
+        let runtime = package
+            .runtime()
+            .ok_or_else(|| err("method_not_found", "领域没有运行端"))?;
+        let handler = runtime
+            .handlers
+            .get(name)
+            .ok_or_else(|| err("method_not_found", "领域操作未注册"))?;
+        Self::run(package, name, handler, input, store)
+    }
+
+    /// Inputs of extension groups are resolved from the handler's input; `domain.entities`
+    /// is read from the store of the project the handler runs in.
+    pub(super) fn run(
+        package: &Package,
+        name: &str,
+        handler: &Handler,
+        input: Value,
+        store: Option<EntitySource<'_>>,
+    ) -> Result<Value> {
+        validate_exchange(handler.input_schema.as_ref(), &input)?;
+        let core = match handler.core.as_deref() {
+            Some("domain.entities") => {
+                let selection = handler
+                    .entities
+                    .as_ref()
+                    .ok_or_else(|| invalid("领域对象输入声明缺失"))?;
+                let Some((store, project)) = store
+                    .and_then(|store| store.project_id().map(|project| (store.as_ref(), project)))
+                else {
+                    return Err(err(
+                        "invalid_params",
+                        "这个处理器读取项目中的领域对象，需要指定项目",
+                    ));
+                };
+                json!(devdesk_core::handler_entities(store, &project, selection)?)
+            }
+            Some(input_name) => {
+                let selection = if devdesk_core::core_input_requires_selection(input_name) {
+                    Some(
+                        handler
+                            .core_selection
+                            .as_ref()
+                            .ok_or_else(|| invalid("扩展输入选择声明缺失"))?,
+                    )
+                } else {
+                    None
+                };
+                devdesk_core::provide_core_input(input_name, &input, selection)?
+            }
+            None => Value::Null,
+        };
+        let runtime = package
+            .runtime()
+            .ok_or_else(|| invalid("领域运行入口缺失"))?;
+        let result = worker::invoke(package, runtime, name, input, core)?;
+        validate_exchange(handler.output_schema.as_ref(), &result)?;
+        Ok(result)
+    }
+
+    pub fn read_for_project(
+        &self,
+        project: &str,
+        name: &str,
+        input: Value,
+        store: EntitySource<'_>,
+    ) -> Result<Value> {
+        let domain = self.require_project_domain(project)?;
+        let slot = self
+            .slot_if_present(&domain)
+            .ok_or_else(|| err("domain_inactive", "项目所属领域当前不可用"))?;
+        let guard = slot.state.read().unwrap();
+        let entry = guard
+            .as_ref()
+            .ok_or_else(|| err("domain_inactive", "项目所属领域当前不可用"))?;
+        Self::run_handler(&entry.package, name, input, Some(store))
+    }
+
+    /// A page of the entities of `types` in `project`, which has to belong to an enabled
+    /// package. The package decides which types exist; `list` reads the project.
+    pub fn entities(
+        &self,
+        project: &str,
+        epoch: u64,
+        types: &[String],
+        after: Option<&str>,
+        limit: usize,
+        list: impl FnOnce(&[String], Option<&str>, usize) -> Result<Value>,
+    ) -> Result<Value> {
+        let domain = self.require_project_domain(project)?;
+        let slot = self
+            .slot_if_present(&domain)
+            .ok_or_else(|| err("domain_inactive", "项目所属领域当前不可用"))?;
+        let guard = slot.state.read().unwrap();
+        let entry = guard
+            .as_ref()
+            .ok_or_else(|| err("domain_inactive", "项目所属领域当前不可用"))?;
+        let clock_epoch = self.clock.read().unwrap().epoch;
+        Self::verify_domain_epoch(epoch, entry.epoch, clock_epoch)?;
+        let undeclared = types
+            .iter()
+            .filter(|kind| !entry.package.entity_types.contains_key(*kind))
+            .cloned()
+            .collect::<Vec<_>>();
+        if !undeclared.is_empty() {
+            return Err(err(
+                "not_found",
+                format!("活动包未声明领域对象类型 {}", undeclared.join("、")),
+            ));
+        }
+        list(types, after, limit)
+    }
+
+    /// Whether the package of `project` binds a handler to `hook` of the extension `group`.
+    pub fn has_hook(&self, project: &str, group: &str, hook: &str) -> Result<bool> {
+        let Some(package) = self.bound_package(project)? else {
+            return Ok(false);
+        };
+        Ok(package.hook(group, hook).is_some())
+    }
+
+    /// Extension tool definitions required by the package bound to `project` (zero ZIP reads).
+    pub fn extension_sources_for_project(&self, project: &str) -> Result<Vec<ConfigurationRecord>> {
+        let Some(domain) = self.project_domain(project)?.filter(|id| !id.is_empty()) else {
+            return Ok(Vec::new());
+        };
+        let extensions = self.project_required_extensions(project, &domain)?;
+        extension_tools(&extensions)
+    }
+
+    /// Extension tool definitions required by a specific enabled domain (or primary domain).
+    pub fn extension_sources_for(
+        &self,
+        domain_id: Option<&str>,
+    ) -> Result<Vec<ConfigurationRecord>> {
+        let (_, primary, enabled) = self.enabled_snapshot();
+        let target = domain_id.or(primary.as_deref());
+        let required = target
+            .and_then(|id| enabled.iter().find(|(k, _)| k == id))
+            .map(|(_, entry)| entry.package.manifest.requires.extensions.clone())
+            .unwrap_or_default();
+        extension_tools(&required)
+    }
+
+    /// Whether the package of `project` declared that it requires the extension `group`.
+    pub fn extension_enabled(&self, project: &str, group: &str) -> Result<bool> {
+        Ok(self.bound_package(project)?.is_some_and(|package| {
+            package
+                .manifest
+                .requires
+                .extensions
+                .iter()
+                .any(|required| required == group)
+        }))
+    }
+
+    /// Runs the handler bound to that hook; `None` when the package binds none.
+    pub fn hook(
+        &self,
+        project: &str,
+        group: &str,
+        hook: &str,
+        input: Value,
+        store: EntitySource<'_>,
+    ) -> Result<Option<Value>> {
+        let Some(package) = self.bound_package(project)? else {
+            return Ok(None);
+        };
+        let Some((name, handler)) = package.hook(group, hook) else {
+            return Ok(None);
+        };
+        Some(Self::run(&package, name, handler, input, Some(store))).transpose()
+    }
+
+    /// A UTF-8 file of `collection` in that group with its digest; `None` when none is published.
+    pub fn resource(
+        &self,
+        project: &str,
+        group: &str,
+        collection: &str,
+        key: &str,
+    ) -> Result<Option<(String, String)>> {
+        let Some(package) = self.bound_package(project)? else {
+            return Ok(None);
+        };
+        let Some(path) = package.resource(group, collection, key) else {
+            return Ok(None);
+        };
+        let content = std::str::from_utf8(&package.files[path]).map_err(storage)?;
+        Ok(Some((
+            package.manifest.files[path].clone(),
+            content.to_owned(),
+        )))
+    }
+
+    /// The enabled package bound to `project`. Only reads that domain's slot so a switch on
+    /// another domain never causes contention.
+    pub(super) fn bound_package(&self, project: &str) -> Result<Option<Arc<Package>>> {
+        let Some(domain) = self.project_domain(project)? else {
+            return Ok(None);
+        };
+        if domain.is_empty() {
+            return Err(err("domain_inactive", "项目所属领域当前不可用"));
+        }
+        let Some(slot) = self.slot_if_present(&domain) else {
+            return Err(err("domain_inactive", "项目所属领域当前不可用"));
+        };
+        let guard = slot
+            .state
+            .try_read()
+            .map_err(|_| err("domain_busy", "领域正在切换，请重新读取"))?;
+        let entry = guard
+            .as_ref()
+            .ok_or_else(|| err("domain_inactive", "项目所属领域当前不可用"))?;
+        Ok(Some(entry.package.clone()))
+    }
+
+    pub fn with_workflow<T>(
+        &self,
+        domain_id: Option<&str>,
+        epoch: u64,
+        (reference, mode, project): (&str, &str, Option<&str>),
+        start: impl FnOnce(WorkflowPackage<'_>) -> Result<T>,
+    ) -> Result<T> {
+        let resolved_domain = if let Some(project) = project {
+            let bound = self.require_project_domain(project)?;
+            if let Some(explicit) = domain_id {
+                require(explicit == bound, "项目不属于指定领域")?;
+            }
+            Some(bound)
+        } else {
+            domain_id.map(str::to_owned)
+        };
+        let (slot, clock_epoch) = self.resolve_slot(resolved_domain.as_deref(), epoch)?;
+        let guard = slot.state.read().unwrap();
+        let entry = guard
+            .as_ref()
+            .ok_or_else(|| err("domain_inactive", "当前没有活动领域"))?;
+        Self::verify_domain_epoch(epoch, entry.epoch, clock_epoch)?;
+        let package = entry.package.as_ref();
+        if !package
+            .sources
+            .iter()
+            .any(|row| row.r#type == "workflow" && row.id == reference)
+        {
+            return Err(err(
+                "workflow_revision_unavailable",
+                format!(
+                    "当前领域包 {} v{} 缺少 Workflow {reference}",
+                    package.manifest.id, package.manifest.version
+                ),
+            )
+            .with_context(
+                "domain_workflow_lookup",
+                json!({"domain_id":package.manifest.id,"domain_version":package.manifest.version,
+                "requested_workflow_ref":reference}),
+            ));
+        }
+        if mode == "agent" && !package.agent_workflows.contains(reference) {
+            return Err(err(
+                "configuration_required",
+                "此 Workflow 未配置编排 Agent",
+            ));
+        }
+        let entity_bindings = package
+            .entity_types
+            .iter()
+            .filter_map(|(owner_type, definition)| {
+                let binding = definition.workflows.get(reference)?;
+                let outputs = binding
+                    .outputs
+                    .iter()
+                    .map(|(port, target)| {
+                        (
+                            port.clone(),
+                            DomainOutputBinding {
+                                type_ref: target.clone(),
+                                schema: package.entity_types[target].schema.clone(),
+                                owner_relations: binding
+                                    .owner_relations
+                                    .get(port)
+                                    .cloned()
+                                    .unwrap_or_default(),
+                                indexes: package.entity_types[target].indexes.clone(),
+                            },
+                        )
+                    })
+                    .collect();
+                Some((
+                    owner_type.clone(),
+                    DomainWorkflowBinding {
+                        digest: package.digest.clone(),
+                        owner_type: owner_type.clone(),
+                        input: binding.input.clone(),
+                        outputs,
+                    },
+                ))
+            })
+            .collect();
+        let sources = package.execution_sources()?;
+        start(WorkflowPackage {
+            digest: &package.digest,
+            sources: &sources,
+            role_agent_bindings: &package.role_agent_bindings,
+            entity_bindings,
+        })
+    }
+
+    pub fn with_sources<T>(
+        &self,
+        domain_id: Option<&str>,
+        epoch: u64,
+        connection: Option<&Value>,
+        action: impl FnOnce(&str, &str, &[ConfigurationRecord], &[String], Option<Value>) -> Result<T>,
+    ) -> Result<T> {
+        let (slot, clock_epoch) = self.resolve_slot(domain_id, epoch)?;
+        let guard = slot.state.read().unwrap();
+        let entry = guard
+            .as_ref()
+            .ok_or_else(|| err("domain_inactive", "当前没有活动领域"))?;
+        Self::verify_domain_epoch(epoch, entry.epoch, clock_epoch)?;
+        let package = entry.package.as_ref();
+        let plan = connection
+            .map(|input| {
+                let handler = package
+                    .runtime()
+                    .and_then(|runtime| runtime.project_connection.as_deref())
+                    .ok_or_else(|| err("unsupported", "活动领域没有声明项目连接处理器"))?;
+                Self::run_handler(package, handler, input.clone(), None)
+            })
+            .transpose()?;
+        let sources = package.execution_sources()?;
+        action(
+            &package.manifest.id,
+            &package.digest,
+            &sources,
+            &package.manifest.requires.extensions,
+            plan,
+        )
+    }
+    pub fn asset(&self, domain_id: &str, epoch: u64, digest: &str, path: &str) -> Option<Vec<u8>> {
+        if !path.starts_with("ui/web/")
+            || !matches!(
+                Path::new(path).extension().and_then(|e| e.to_str()),
+                Some("js" | "mjs" | "css" | "png" | "jpg" | "webp")
+            )
+        {
+            return None;
+        }
+        let slot = self.slot_if_present(domain_id)?;
+        let guard = slot.state.read().unwrap();
+        let entry = guard.as_ref()?;
+        let clock_epoch = self.clock.read().unwrap().epoch;
+        if (epoch != entry.epoch && epoch != clock_epoch) || entry.package.digest != digest {
+            return None;
+        }
+        entry.package.files.get(path).cloned()
+    }
+}

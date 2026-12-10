@@ -1,0 +1,102 @@
+//! Installed domain bundles and the active generation, scoped to one dataset.
+use super::*;
+use devdesk_core::{DomainOutputBinding, DomainRelation, DomainWorkflowBinding};
+use rusqlite::{Connection, OptionalExtension, params};
+use serde::Deserialize;
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    io::{Cursor, Read},
+    sync::{Arc, Mutex, RwLock},
+};
+use uuid::Uuid;
+
+pub mod signature;
+mod storage;
+pub mod wasm_worker;
+pub mod worker;
+pub(crate) use storage::{externally_stored_projects, project_storage_root};
+pub use worker::limits as worker_limits;
+
+pub const MAX_ARCHIVE: usize = 2 * 1024 * 1024;
+pub const DOMAIN_STORAGE_UNAVAILABLE: &str = "domain_storage_unavailable";
+const MAX_EXPANDED: u64 = 8 * 1024 * 1024;
+
+mod invocation;
+mod lifecycle;
+mod manifest;
+mod package;
+mod project_scope;
+mod registry;
+
+use lifecycle::next_epoch;
+pub(crate) use manifest::experience_domains;
+use manifest::*;
+pub use manifest::{SandboxBinding, WorkflowPackage, is_digest, safe_path};
+#[cfg(any(test, feature = "test-fixtures"))]
+pub use package::package_catalog_sources;
+use package::*;
+pub use project_scope::is_domain_record;
+pub struct DomainConfigurationSources {
+    pub namespace: String,
+    pub records: Arc<[ConfigurationRecord]>,
+    pub automation: Arc<BTreeSet<Id>>,
+    pub defaults: Value,
+}
+
+#[derive(Clone)]
+struct EnabledDomain {
+    epoch: u64,
+    package: Arc<Package>,
+}
+
+struct DomainSlot {
+    state: RwLock<Option<EnabledDomain>>,
+}
+
+impl DomainSlot {
+    fn new(enabled: Option<EnabledDomain>) -> Self {
+        Self {
+            state: RwLock::new(enabled),
+        }
+    }
+}
+
+struct ClockState {
+    epoch: u64,
+    primary_domain: Option<String>,
+}
+
+pub struct ProjectVisibility {
+    pub active_digest: Option<Id>,
+    pub(super) projects: BTreeSet<Id>,
+    pub(super) unidentified_projects: BTreeSet<Id>,
+}
+
+impl ProjectVisibility {
+    pub fn includes(&self, project: &str) -> bool {
+        self.projects.contains(project) == self.active_digest.is_some()
+    }
+
+    pub fn retain_open_domain_projects(&mut self, mut is_open: impl FnMut(&str) -> bool) {
+        if self.active_digest.is_some() {
+            self.projects.retain(|id| is_open(id));
+        }
+    }
+}
+
+/// Manages multiple concurrently enabled domain packages with per-domain read/write
+/// isolation. Lifecycle transitions on one domain only lock that domain's slot and
+/// never block invocations or invalidate epochs of other concurrently enabled domains.
+///
+/// Lock ordering (strict, deadlock-free):
+/// `slots` (short lookup only) -> `slot.state` -> `clock` -> `db`.
+pub struct DomainPackages {
+    pub(crate) root: PathBuf,
+    data_parent: PathBuf,
+    pub(crate) db: Mutex<Connection>,
+    clock: RwLock<ClockState>,
+    slots: RwLock<BTreeMap<String, Arc<DomainSlot>>>,
+}
+
+#[cfg(test)]
+mod tests;
