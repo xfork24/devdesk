@@ -2,8 +2,23 @@
   "core_inputs": [
     "domain.entities"
   ],
-  "domain_protocol": 2,
+  "domain_protocol": 3,
   "extensions": [
+    {
+      "core_inputs": [
+        "core.workspace.snapshot"
+      ],
+      "handlers": [
+        "core.workspace.prepare",
+        "core.workspace.write",
+        "core.workspace.snapshot",
+        "core.workspace.export"
+      ],
+      "hooks": [],
+      "id": "core.workspace",
+      "provided_inputs": [],
+      "version": 1
+    },
     {
       "core_inputs": [
         "engineering.git.head",
@@ -89,6 +104,11 @@
     "workflow.controller.notify",
     "materials.capture",
     "entities.create",
+    "entities.patch",
+    "core.workspace.prepare",
+    "core.workspace.write",
+    "core.workspace.snapshot",
+    "core.workspace.export",
     "workspace.current",
     "workspace.snapshot",
     "workspace.checkpoint",
@@ -150,12 +170,14 @@
     "domain.entity.purge",
     "domain.entity.put",
     "domain.install",
+    "domain.integration.instantiate",
     "domain.project.create",
     "domain.project.remove",
     "domain.storage.configure",
     "domain.uninstall",
     "domain.workflow.start",
     "entities.create",
+    "entities.patch",
     "execution.retry_cleanup",
     "experience.delete",
     "experience.restore",

@@ -61,7 +61,7 @@ test("init, check and build produce a package the catalog negotiates", async () 
       unzip(readFileSync(out))["manifest.json"].toString("utf8"),
     );
     assert.equal(manifest.format, 2);
-    assert.equal(manifest.domain_protocol, 2);
+    assert.equal(manifest.domain_protocol, 3);
     assert.deepEqual(manifest.requires.handlers, []);
     // A second build is byte-for-byte the same archive.
     const again = path.join(directory, "again.zip");

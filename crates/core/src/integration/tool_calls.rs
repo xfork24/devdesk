@@ -491,6 +491,70 @@ impl ToolCall {
         )
         .map(|_| ())
     }
+    /// Automatically reconciles an unknown/timed-out external tool call using its declared
+    /// read-only `reconcile_operation` without ever re-sending the original write side effect.
+    pub fn reconcile_automatically(
+        &self,
+        store: &dyn ProjectStore,
+        executor: &dyn ports::ToolExecutor,
+    ) -> Result<bool> {
+        if self.row.data["status"] != "needs_reconciliation"
+            || self.row.data["reconciled"] == true
+            || !self.row.data["dispatch_id"].is_string()
+        {
+            return Ok(false);
+        }
+        let Some(spec) = &self.invocation.tool.definition.reconcile_operation else {
+            return Ok(false);
+        };
+        let dispatch = self.dispatch_guard(store)?;
+        let reconcile_tool = crate::effect_reconciliation::build_reconcile_tool(
+            &self.invocation.tool.definition,
+            spec,
+        )?;
+        let reconcile_args = spec.build_arguments(self.id(), &self.invocation.arguments);
+        let Some(probe_receipt) =
+            executor.reconcile_read_only(&self.invocation, &reconcile_tool, &reconcile_args)?
+        else {
+            return Ok(false);
+        };
+        let probe_value = probe_receipt
+            .structured_content
+            .clone()
+            .unwrap_or_else(|| json!(probe_receipt));
+        let verdict = if probe_receipt.success {
+            crate::effect_reconciliation::evaluate_reconcile_verdict(spec, &probe_value)
+        } else {
+            crate::effect_reconciliation::ReconcileVerdict::Unknown {
+                reason: format!("只读核对 {} 执行失败", spec.operation),
+            }
+        };
+        let observed = self.journal(
+            store,
+            "auto_reconcile",
+            json!({
+                "operation": spec.operation,
+                "arguments": reconcile_args,
+                "probe": probe_receipt,
+                "verdict": verdict,
+            }),
+        )?;
+        let mut data = self.row.data.clone();
+        crate::effect_reconciliation::apply_verdict_to_tool_data(
+            &mut data,
+            self.id(),
+            &verdict,
+            &observed.resource.id,
+        );
+        self.commit(
+            store,
+            "auto_reconcile",
+            &self.next(data),
+            vec![],
+            vec![dispatch, observed],
+        )?;
+        Ok(true)
+    }
     /// Durable cancellation intent is granted once, independently from receipt
     /// polling. Cancellation never turns an unknown remote effect into absence.
     pub fn claim_cancel(&self, store: &dyn ProjectStore) -> Result<Option<ToolCancellation>> {

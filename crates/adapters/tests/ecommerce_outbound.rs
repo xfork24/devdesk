@@ -698,6 +698,7 @@ fn workflow_binding(owner_type: &str, workflow_ref: &str) -> DomainWorkflowBindi
                 schema: types[&type_ref]["schema"].clone(),
                 type_ref,
                 owner_relations,
+                indexes: Vec::new(),
             },
         );
     }

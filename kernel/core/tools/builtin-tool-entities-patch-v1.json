@@ -1,0 +1,55 @@
+{
+  "type": "tool",
+  "identity": "builtin-tool-entities-patch",
+  "revision": 1,
+  "name": "Patch Entities",
+  "scope": "global",
+  "data": {
+    "qualified_name": "entities.patch",
+    "implementation": "platform",
+    "input_schema": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["items"],
+      "properties": {
+        "items": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 64,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "expected_revision", "set"],
+            "properties": {
+              "id": { "type": "string" },
+              "expected_revision": { "type": "integer", "minimum": 1 },
+              "set": { "type": "object", "minProperties": 1 }
+            }
+          }
+        }
+      }
+    },
+    "output_schema": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["patched"],
+      "properties": {
+        "patched": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "type_ref", "revision", "data"],
+            "properties": {
+              "id": { "type": "string" },
+              "type_ref": { "type": "string" },
+              "revision": { "type": "integer" },
+              "data": { "type": "object" }
+            }
+          }
+        }
+      }
+    },
+    "capabilities": []
+  }
+}

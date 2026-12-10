@@ -648,30 +648,37 @@ pub(super) fn dispatch(app: &App, name: &str, params: Value) -> devdesk_domain::
                 .as_u64()
                 .ok_or_else(|| err("invalid_params", "缺少领域对象原修订"))?;
             let data = &params["data"];
-            packages.validate_entity(project, epoch()?, (reference, data), |digest, relations| {
-                let mut payload = json!({
-                    "type_ref":reference, "data":data,
-                    "relations":params.get("relations").cloned().unwrap_or_else(|| json!({}))
-                });
-                for field in ["require_unstarted", "workflow_inputs"] {
-                    if let Some(value) = params.get(field) {
-                        payload[field] = value.clone();
+            packages.validate_entity(
+                project,
+                epoch()?,
+                (reference, data),
+                |digest, relations, index, artifact_fields| {
+                    let mut payload = json!({
+                        "type_ref":reference, "data":data,
+                        "relations":params.get("relations").cloned().unwrap_or_else(|| json!({})),
+                        "index": index,
+                        "artifact_fields": artifact_fields,
+                    });
+                    for field in ["require_unstarted", "workflow_inputs"] {
+                        if let Some(value) = params.get(field) {
+                            payload[field] = value.clone();
+                        }
                     }
-                }
-                workspace
-                    .project_engine(Some(project))?
-                    .write_domain_entity(
-                        digest,
-                        relations,
-                        &Command {
-                            command_id: command_id.into(),
-                            target: Some(id.into()),
-                            expected_revision: Some(expected),
-                            payload,
-                        },
-                        &InvocationContext::human(Some(project.into())),
-                    )
-            })
+                    workspace
+                        .project_engine(Some(project))?
+                        .write_domain_entity(
+                            digest,
+                            relations,
+                            &Command {
+                                command_id: command_id.into(),
+                                target: Some(id.into()),
+                                expected_revision: Some(expected),
+                                payload,
+                            },
+                            &InvocationContext::human(Some(project.into())),
+                        )
+                },
+            )
         }
         "domain.entity.delete" | "domain.entity.purge" => {
             let project = text("project_id")?;
@@ -785,6 +792,74 @@ pub(super) fn dispatch(app: &App, name: &str, params: Value) -> devdesk_domain::
                     }
                 },
             )
+        }
+        "domain.integration.instantiate" => {
+            let expected_epoch = epoch()?;
+            let template_id = text("template_id")?;
+            let command = command_identity(&params)?;
+            let template = packages.integration_template(domain_id, expected_epoch, template_id)?;
+            let name = params["name"]
+                .as_str()
+                .filter(|s| !s.trim().is_empty())
+                .unwrap_or(&template.name);
+            let source = match template.kind.as_str() {
+                "http_api" | "openapi" => {
+                    let base_url = params["base_url"]
+                        .as_str()
+                        .or(template.default_base_url.as_deref())
+                        .ok_or_else(|| err("invalid_params", "需要 base_url"))?;
+                    json!({ "kind": "http_api", "base_url": base_url })
+                }
+                "mcp" => {
+                    let transport = params["transport"]
+                        .as_str()
+                        .or(template.mcp_transport.as_deref())
+                        .unwrap_or("streamable_http");
+                    let mut mcp = json!({ "kind": "mcp", "transport": transport });
+                    if let Some(url) = params["url"]
+                        .as_str()
+                        .or(template.default_base_url.as_deref())
+                    {
+                        mcp["url"] = json!(url);
+                    }
+                    if let Some(cmd) = params.get("command").and_then(Value::as_array) {
+                        mcp["command"] = json!(cmd);
+                    }
+                    mcp
+                }
+                _ => return Err(err("invalid_params", "不支持的集成模板协议类型")),
+            };
+            let scope_project = params["project_id"].as_str();
+            let mut create_params = json!({
+                "command_id": format!("domain-integration:{command}:source"),
+                "payload": {
+                    "name": name,
+                    "source": source,
+                    "description": template.description,
+                }
+            });
+            if let Some(pid) = scope_project {
+                create_params["project_id"] = json!(pid);
+            }
+            let integration = run("integration.create", create_params)?;
+            let integration_ref = integration["id"]
+                .as_str()
+                .ok_or_else(|| err("storage", "集成创建回执缺少 ID"))?
+                .to_owned();
+            let tools = template.build_external_tools(&integration_ref)?;
+            let mut publish_params = json!({
+                "command_id": format!("domain-integration:{command}:tools"),
+                "payload": { "tools": tools }
+            });
+            if let Some(pid) = scope_project {
+                publish_params["project_id"] = json!(pid);
+            }
+            let published = run("integration.tools.publish", publish_params)?;
+            Ok(json!({
+                "template_id": template_id,
+                "integration": integration,
+                "tools": published,
+            }))
         }
         "query.domain.invoke" => {
             // A handler reading the entities of a project needs the project's store.
@@ -1124,7 +1199,7 @@ mod tests {
                 "format": 2,
                 "id": identity,
                 "version": "0.1.0",
-                "domain_protocol": 2,
+                "domain_protocol": 3,
                 "requires": { "handlers": [], "extensions": [] },
                 "files": digests,
             }))
@@ -1403,7 +1478,7 @@ mod multi_domain_tests {
                 "format": 2,
                 "id": identity,
                 "version": version,
-                "domain_protocol": 2,
+                "domain_protocol": 3,
                 "requires": { "handlers": [], "extensions": [] },
                 "files": digests,
             }))

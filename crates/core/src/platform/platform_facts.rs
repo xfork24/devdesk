@@ -187,6 +187,12 @@ impl Engine {
                     plan.changes = changes;
                     PlatformAction::Value(value)
                 }
+                "entities.patch" => {
+                    let (value, reads, changes) = self.native_platform_entities_patch(request)?;
+                    plan.basis = plan.basis.merge(reads.versions().iter().cloned())?;
+                    plan.changes = changes;
+                    PlatformAction::Value(value)
+                }
                 "spec.lint" => {
                     let (value, reads) = self.native_platform_lint(request, &resources)?;
                     plan.basis = plan.basis.merge(reads.versions().iter().cloned())?;

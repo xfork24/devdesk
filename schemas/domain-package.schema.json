@@ -8,9 +8,10 @@
     "format": { "const": 2 },
     "id": { "$ref": "#/$defs/identifier", "not": { "pattern": "^[Cc][Oo][Rr][Ee]$" } },
     "version": { "$ref": "#/$defs/identifier" },
-    "domain_protocol": { "const": 2 },
+    "domain_protocol": { "const": 3 },
     "requires": { "$ref": "#/$defs/requires" },
     "entity_types": { "$ref": "#/$defs/path", "pattern": "^configurations/entity-types/.+[.]json$" },
+    "integration_templates": { "$ref": "#/$defs/path", "pattern": "^configurations/integration-templates/.+[.]json$" },
     "files": {
       "type": "object",
       "maxProperties": 511,

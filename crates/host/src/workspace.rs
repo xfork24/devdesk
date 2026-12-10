@@ -265,6 +265,7 @@ impl Workspace {
             template_permission_defaults(state, &permission_profiles::permission_contract)?;
             permission_profiles::refresh_active_bindings(state, &Scope::global())
         })?;
+        devdesk_adapters::register_core_extensions();
         #[cfg(feature = "builtin-engineering")]
         devdesk_engineering_adapters::register();
         let workspace = Arc::new(Self {
@@ -2237,8 +2238,17 @@ mod pure_l0_host_tests {
         #[cfg(not(feature = "builtin-engineering"))]
         {
             assert!(
-                caps.extensions.is_empty(),
-                "pure L0 host must register zero engineering extensions"
+                caps.extensions
+                    .iter()
+                    .all(|ext| !ext.id.starts_with("engineering.")),
+                "pure L0 host must register zero engineering extensions: {:?}",
+                caps.extensions
+            );
+            assert!(
+                caps.extensions
+                    .iter()
+                    .any(|ext| ext.id == "core.workspace" && ext.version == 1),
+                "pure L0 host ships built-in core.workspace/1"
             );
             assert!(
                 caps.rpc.iter().all(|m| {

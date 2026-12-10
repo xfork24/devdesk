@@ -195,7 +195,7 @@ export function assemble(directory, sdk, { assets = [], strip = [] } = {}) {
       ...(requires.rpc ? { rpc: [...requires.rpc].sort(byName) } : {}),
     },
     ...Object.fromEntries(
-      ["entity_types", "extensions", "runtime", "ui"]
+      ["entity_types", "integration_templates", "extensions", "runtime", "ui"]
         .filter((key) => key in described && !strip.includes(key))
         .map((key) => [key, described[key]]),
     ),

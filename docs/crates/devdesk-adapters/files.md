@@ -26,6 +26,7 @@
 | [src/conversation_queries.rs](../../../crates/adapters/src/conversation_queries.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md) |
 | [src/conversation_reads.rs](../../../crates/adapters/src/conversation_reads.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md)（单轮对话元数据与原 worker 授权读取） |
 | [src/conversation_sources.rs](../../../crates/adapters/src/conversation_sources.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md)（对话首轮/恢复派发的冻结事实读取） |
+| [src/core_workspace.rs](../../../crates/adapters/src/core_workspace.rs) | Built-in domain-agnostic file workspace extension (`core.workspace/1`). |
 | [src/credentials.rs](../../../crates/adapters/src/credentials.rs) | [凭据与权限后端](credentials-and-permissions.md) |
 | [src/credentials_macos.rs](../../../crates/adapters/src/credentials_macos.rs) | [凭据与权限后端](credentials-and-permissions.md)、[macOS Host 签名与钥匙串](signing-and-keychain.md) |
 | [src/docker.rs](../../../crates/adapters/src/docker.rs) | [Harness 协议与 Docker 容器](harness-and-protocols.md) |
@@ -123,6 +124,7 @@
 | [tests/orchestration.rs](../../../crates/adapters/tests/orchestration.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md)（编排控制权与停止核对集成测试） |
 | [tests/permission_profiles.rs](../../../crates/adapters/tests/permission_profiles.rs) | [凭据与权限后端](credentials-and-permissions.md) |
 | [tests/permissions.rs](../../../crates/adapters/tests/permissions.rs) | [凭据与权限后端](credentials-and-permissions.md) |
+| [tests/phase4_l2_capabilities.rs](../../../crates/adapters/tests/phase4_l2_capabilities.rs) | Phase 4 acceptance tests: 1. Domain Protocol v3 declarative `integration_template` + mock ERP/WMS HTTP server 2. Unified Intent-First timeout auto-reconcile (read-only GET, never retries POST) + `operation_evidence` witnessing 3. 5,000+ SKU `domain_entity_index` SQL index lookups (exact, prefix, numeric range) 4. OCC-protected atomic `entities.patch` stock deduction + `artifact_fields` validation 5. Built-in non-Git file workspace extension (`core.workspace/1`) |
 | [tests/project_creation.rs](../../../crates/adapters/tests/project_creation.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md)（项目元数据原子准入测试） |
 | [tests/project_reservations.rs](../../../crates/adapters/tests/project_reservations.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md)（项目身份预留幂等测试） |
 | [tests/project_standards.rs](../../../crates/adapters/tests/project_standards.rs) | [出厂配置嵌入与全局目录](factory-and-configuration.md)（项目规范不可变快照测试） |

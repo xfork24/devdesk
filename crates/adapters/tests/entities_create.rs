@@ -65,6 +65,8 @@ impl SampleEntityReader {
                     }
                 }),
                 relations: BTreeMap::new(),
+                indexes: Vec::new(),
+                artifact_fields: Vec::new(),
             },
         );
         let mut child_relations = BTreeMap::new();
@@ -90,6 +92,8 @@ impl SampleEntityReader {
                     }
                 }),
                 relations: child_relations,
+                indexes: Vec::new(),
+                artifact_fields: Vec::new(),
             },
         );
         Self { specs }

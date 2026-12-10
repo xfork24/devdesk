@@ -61,6 +61,8 @@ pub struct DomainOutputBinding {
     pub schema: Value,
     #[serde(default)]
     pub owner_relations: Vec<String>,
+    #[serde(default)]
+    pub indexes: Vec<String>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -100,6 +102,141 @@ pub struct EntityFilter {
     #[serde(default)]
     pub related_to: Vec<Id>,
     pub window: Option<EntityWindow>,
+    /// Lookup through a field the entity type declared in `indexes`.
+    pub index: Option<EntityIndexFilter>,
+}
+
+/// Exact, prefix or numeric range match on one declared index field.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct EntityIndexFilter {
+    pub field: String,
+    #[serde(default)]
+    pub equals: Option<Value>,
+    #[serde(default)]
+    pub prefix: Option<String>,
+    #[serde(default)]
+    pub min: Option<f64>,
+    #[serde(default)]
+    pub max: Option<f64>,
+}
+
+impl EntityIndexFilter {
+    fn validate(&self) -> Result<()> {
+        let modes = usize::from(self.equals.is_some())
+            + usize::from(self.prefix.is_some())
+            + usize::from(self.min.is_some() || self.max.is_some());
+        require_params(
+            self.field.len() <= 64
+                && !self.field.is_empty()
+                && self
+                    .field
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
+                && modes == 1
+                && self.min.is_none_or(f64::is_finite)
+                && self.max.is_none_or(f64::is_finite)
+                && self
+                    .equals
+                    .as_ref()
+                    .is_none_or(|v| v.is_string() || v.is_number() || v.is_boolean())
+                && self.prefix.as_ref().is_none_or(|p| p.len() <= 256),
+            "index 筛选需要已声明字段，以及 equals、prefix 或 min/max 之一",
+        )
+    }
+
+    /// The SQL predicate over a `domain_entity_index` row alias `x`. Every value is bound
+    /// as a literal built here from validated input.
+    pub fn predicate(&self) -> String {
+        fn quote(text: &str) -> String {
+            format!("'{}'", text.replace('\'', "''"))
+        }
+        let field = quote(&self.field);
+        let condition = if let Some(value) = &self.equals {
+            match value {
+                Value::String(text) => format!("x.text_value={}", quote(text)),
+                Value::Bool(flag) => format!("x.num_value={}", u8::from(*flag)),
+                other => format!("x.num_value={}", other.as_f64().unwrap_or(f64::NAN)),
+            }
+        } else if let Some(prefix) = &self.prefix {
+            let escaped = prefix
+                .replace('\\', "\\\\")
+                .replace('%', "\\%")
+                .replace('_', "\\_");
+            format!(
+                "x.text_value LIKE {} ESCAPE '\\'",
+                quote(&format!("{escaped}%"))
+            )
+        } else {
+            let mut parts = Vec::new();
+            if let Some(min) = self.min {
+                parts.push(format!("x.num_value>={min}"));
+            }
+            if let Some(max) = self.max {
+                parts.push(format!("x.num_value<={max}"));
+            }
+            parts.join(" AND ")
+        };
+        format!("x.field={field} AND {condition}")
+    }
+}
+
+fn require_params(ok: bool, message: &str) -> Result<()> {
+    if ok {
+        Ok(())
+    } else {
+        Err(err("invalid_params", message))
+    }
+}
+
+/// The scalar values of a package's declared index fields, as the kernel stores them with
+/// the entity. A field the entity lacks is simply not indexed.
+pub fn index_entries(indexes: &[String], data: &Value) -> Result<Value> {
+    require(indexes.len() <= 8, "领域对象最多声明 8 个索引字段")?;
+    let mut entries = serde_json::Map::new();
+    for field in indexes {
+        match data.get(field) {
+            None | Some(Value::Null) => {}
+            Some(value @ (Value::Bool(_) | Value::Number(_))) => {
+                entries.insert(field.clone(), value.clone());
+            }
+            Some(Value::String(text)) if text.len() <= 256 => {
+                entries.insert(field.clone(), Value::String(text.clone()));
+            }
+            _ => {
+                return Err(err(
+                    "invalid_params",
+                    format!("索引字段 {field} 需要不超过 256 字节的标量值"),
+                ));
+            }
+        }
+    }
+    Ok(Value::Object(entries))
+}
+
+/// Every artifact id a declared artifact field holds must name an artifact of this project.
+fn check_artifact_fields(
+    store: &dyn ProjectStore,
+    fields: &[String],
+    data: &Value,
+) -> Result<Vec<ResourceVersion>> {
+    let mut versions = Vec::new();
+    for field in fields {
+        let Some(value) = data.get(field).filter(|value| !value.is_null()) else {
+            continue;
+        };
+        let id = value
+            .as_str()
+            .filter(|id| !id.is_empty())
+            .ok_or_else(|| err("invalid_params", format!("文件字段 {field} 需要文件 ID")))?;
+        let row = one(store, "artifact", id)?;
+        require(
+            row.value.is_some(),
+            format!("文件字段 {field} 引用的文件不存在"),
+        )?;
+        versions.push(version(&row));
+    }
+    Ok(versions)
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -118,6 +255,9 @@ pub struct EntitySearch {
 
 impl EntityFilter {
     fn validate(&self) -> Result<()> {
+        if let Some(index) = &self.index {
+            index.validate()?;
+        }
         if let Some(activity) = self
             .window
             .as_ref()
@@ -415,6 +555,21 @@ impl Engine {
             rules,
             &links,
         )?);
+        if let Some(fields) = command
+            .payload
+            .get("artifact_fields")
+            .and_then(Value::as_array)
+        {
+            let names: Vec<String> = fields
+                .iter()
+                .filter_map(|v| v.as_str().map(str::to_owned))
+                .collect();
+            versions.extend(check_artifact_fields(
+                self.store.as_ref(),
+                &names,
+                &command.payload["data"],
+            )?);
+        }
         let revision = row.revision + 1;
         let mut entity = json!({
             "id":id,"project_id":project,"type_ref":type_ref,
@@ -431,7 +586,18 @@ impl Engine {
             )?;
             entity["workflow_inputs"] = inputs.clone();
         }
-        let stored = storage_record(&project, &key, digest, &entity, revision)?;
+        let stored = storage_record(
+            &project,
+            &key,
+            digest,
+            &entity,
+            revision,
+            command
+                .payload
+                .get("index")
+                .cloned()
+                .unwrap_or_else(|| json!({})),
+        )?;
         self.store
             .commit_changes(&PreparedChangeSet {
                 command_id: receipt_id,
@@ -630,6 +796,11 @@ impl Engine {
                 .entity_type(&project, &type_ref)?
                 .ok_or_else(|| err("not_found", "活动包未声明此领域对象类型"))?;
             validator.validate_arguments(&spec.schema, data)?;
+            reads = reads.merge(check_artifact_fields(
+                self.store.as_ref(),
+                &spec.artifact_fields,
+                data,
+            )?)?;
 
             let expanded_links: Relations = raw_links
                 .into_iter()
@@ -696,8 +867,14 @@ impl Engine {
                 }
             } else {
                 require(existing.revision == 0, "领域对象原记录状态异常")?;
-                let stored =
-                    storage_record(&project, &storage_key, &spec.package_digest, &entity, 1)?;
+                let stored = storage_record(
+                    &project,
+                    &storage_key,
+                    &spec.package_digest,
+                    &entity,
+                    1,
+                    index_entries(&spec.indexes, data)?,
+                )?;
                 changes.push(ResourceChange {
                     resource: existing.resource,
                     value: stored.to_storage(),
@@ -723,6 +900,119 @@ impl Engine {
         }
 
         Ok((json!({"created": created}), reads, changes))
+    }
+
+    /// `entities.patch`: atomic, revision-guarded merge-patch of the data of up to 64 live
+    /// entities. Every item names the revision it read; one stale item rejects the whole call.
+    pub(crate) fn native_platform_entities_patch(
+        &self,
+        request: &PlatformToolRequest,
+    ) -> Result<(Value, ReadSet, Vec<ResourceChange>)> {
+        const MAX_ITEMS: usize = 64;
+        const MAX_DATA_BYTES: usize = 16 * 1024;
+        let project = self.domain_entity_project()?;
+        require(project == request.project_id, "领域对象修改跨项目")?;
+        let items = request.arguments["items"]
+            .as_array()
+            .ok_or_else(|| err("invalid_params", "items 应为数组"))?;
+        require(
+            !items.is_empty() && items.len() <= MAX_ITEMS,
+            "批量修改领域对象数量需在 1 到 64 之间",
+        )?;
+        let domain_reader = self
+            .domain_reader
+            .as_ref()
+            .ok_or_else(|| err("domain_inactive", "领域运行端未启用"))?;
+        let validator = self
+            .tool_executor
+            .as_ref()
+            .ok_or_else(|| err("configuration_required", "缺少领域对象 Schema 校验器"))?;
+        let mut reads = ReadSet::default();
+        let mut changes = Vec::new();
+        let mut patched = Vec::with_capacity(items.len());
+        let mut seen = BTreeSet::new();
+        for item in items {
+            let id = item["id"]
+                .as_str()
+                .filter(|id| {
+                    uuid::Uuid::parse_str(id).is_ok_and(|parsed| parsed.to_string() == *id)
+                })
+                .ok_or_else(|| err("invalid_params", "领域对象 ID 需要规范 UUID"))?;
+            require(seen.insert(id.to_owned()), "同一批修改不能重复对象")?;
+            let expected = item["expected_revision"]
+                .as_u64()
+                .ok_or_else(|| err("invalid_params", "缺少领域对象原修订"))?;
+            let set = item["set"]
+                .as_object()
+                .filter(|set| !set.is_empty())
+                .ok_or_else(|| err("invalid_params", "set 需要非空 JSON 对象"))?;
+            let row = one(
+                self.store.as_ref(),
+                "governance",
+                &domain_entity_key(&project, id),
+            )?;
+            let mut entity = extract(&row, &project)?
+                .ok_or_else(|| err("not_found", "领域对象不存在或已删除"))?;
+            if row.revision != expected {
+                return Err(err(
+                    "precondition_failed",
+                    format!("领域对象修订已变化: 期望 {expected}，当前 {}", row.revision),
+                ));
+            }
+            let type_ref = text(&entity, "type_ref")?;
+            let spec = domain_reader
+                .entity_type(&project, &type_ref)?
+                .ok_or_else(|| err("not_found", "活动包未声明此领域对象类型"))?;
+            let mut data = entity["data"].clone();
+            merge_patch(&mut data, &Value::Object(set.clone()));
+            require(
+                data.is_object() && data.to_string().len() <= MAX_DATA_BYTES,
+                "领域对象数据超出预算",
+            )?;
+            validator.validate_arguments(&spec.schema, &data)?;
+            reads = reads.merge([version(&row)])?;
+            reads = reads.merge(check_artifact_fields(
+                self.store.as_ref(),
+                &spec.artifact_fields,
+                &data,
+            )?)?;
+            let revision = row.revision + 1;
+            entity["data"] = data.clone();
+            entity["revision"] = json!(revision);
+            let stored = storage_record(
+                &project,
+                &domain_entity_key(&project, id),
+                &spec.package_digest,
+                &entity,
+                revision,
+                index_entries(&spec.indexes, &data)?,
+            )?;
+            changes.push(ResourceChange {
+                resource: row.resource,
+                value: stored.to_storage(),
+            });
+            patched.push(json!({"id":id,"type_ref":type_ref,"revision":revision,"data":data}));
+        }
+        Ok((json!({"patched": patched}), reads, changes))
+    }
+}
+
+/// RFC 7386 merge patch: objects merge key by key, `null` removes a key, anything else replaces.
+fn merge_patch(target: &mut Value, patch: &Value) {
+    let Value::Object(changes) = patch else {
+        *target = patch.clone();
+        return;
+    };
+    if !target.is_object() {
+        *target = json!({});
+    }
+    let fields = target.as_object_mut().expect("object after reset");
+    for (key, value) in changes {
+        if value.is_null() {
+            fields.remove(key);
+        } else {
+            merge_patch(fields.entry(key.clone()).or_insert(Value::Null), value);
+        }
     }
 }
 
@@ -857,6 +1147,7 @@ fn storage_record(
     digest: &str,
     entity: &Value,
     revision: u64,
+    index: Value,
 ) -> Result<ConfigurationRecord> {
     // Domain payloads remain opaque to the configuration source-reference codec.
     let mut stored = record(
@@ -866,7 +1157,7 @@ fn storage_record(
         text(entity, "type_ref")?,
         revision,
         None,
-        json!({"digest":digest,"payload":entity.to_string()}),
+        json!({"digest":digest,"payload":entity.to_string(),"index":index}),
         false,
     );
     stored.id = key.into();
@@ -1019,7 +1310,14 @@ impl WorkflowCommit<'_> {
                     "input_digest":execution.input_digest,"value_digest":configuration_hash(value),
                     "producer":raw["data"]["provenance"],"decision_id":decision,"human_signature_id":signature}
             });
-            let stored = storage_record(&root.project_id, &key, &binding.digest, &entity, 1)?;
+            let stored = storage_record(
+                &root.project_id,
+                &key,
+                &binding.digest,
+                &entity,
+                1,
+                index_entries(&target.indexes, value)?,
+            )?;
             self.insert_record(&stored)?;
             submitted.insert(port.clone(), id);
         }

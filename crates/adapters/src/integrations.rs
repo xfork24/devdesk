@@ -829,6 +829,39 @@ impl ports::ToolExecutor for NativeTools {
             .map(Some)
             .map_err(storage)
     }
+    fn reconcile_read_only(
+        &self,
+        i: &ToolInvocation,
+        reconcile_tool: &ExternalTool,
+        reconcile_args: &Value,
+    ) -> Result<Option<ToolReceipt>> {
+        require(
+            reconcile_tool.effect == "read_only",
+            "自动核对只允许执行 read_only 操作",
+        )?;
+        if let ToolImplementation::HttpApi { method, .. } = &reconcile_tool.implementation {
+            require(
+                ["GET", "HEAD"].contains(&method.as_str()),
+                "HTTP 自动核对仅允许 GET/HEAD 只读请求",
+            )?;
+        }
+        require(!self.revoked(&i.tool)?, "接入已紧急停用")?;
+        let probe_id = format!("{}:reconcile", i.id);
+        let value = self.run(
+            &probe_id,
+            &i.tool.integration,
+            &i.tool.binding,
+            &i.image_id,
+            &i.permissions,
+            &i.workspace_dir,
+            "call",
+            Some(reconcile_tool),
+            reconcile_args.clone(),
+        )?;
+        let receipt: ToolReceipt =
+            serde_json::from_value(value).map_err(|_| err("tool_protocol", "核对回执格式不符"))?;
+        Ok(Some(receipt))
+    }
     fn cancel(&self, i: &ToolInvocation) -> Result<()> {
         DockerSandbox::new(&self.root)?.stop(&operation(&i.id))
     }
@@ -1109,6 +1142,7 @@ pub fn import_openapi_with_auth(
                 constraints: Default::default(),
                 sensitive_parameters: vec![],
                 required_auth,
+                reconcile_operation: None,
             };
             tool.validate()?;
             result.push(tool);

@@ -9,7 +9,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 export const PACKAGE_FORMAT = 2;
-export const DOMAIN_PROTOCOL = 2;
+export const DOMAIN_PROTOCOL = 3;
 
 export class Failure extends Error {}
 

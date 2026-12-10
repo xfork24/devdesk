@@ -32,6 +32,8 @@ struct Manifest {
     runtime: Option<Runtime>,
     ui: Option<Ui>,
     entity_types: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    integration_templates: Option<String>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     extensions: BTreeMap<String, Extension>,
 }
@@ -137,6 +139,10 @@ struct Field {
 struct EntityType {
     name: String,
     schema: Value,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    indexes: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    artifact_fields: Vec<String>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     workflows: BTreeMap<Id, EntityWorkflow>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
@@ -243,6 +249,12 @@ static ENTITY_TYPES_SCHEMA: std::sync::LazyLock<jsonschema::Validator> =
             "../../../schemas/domain-entity-types.schema.json"
         ))
     });
+static INTEGRATION_TEMPLATES_SCHEMA: std::sync::LazyLock<jsonschema::Validator> =
+    std::sync::LazyLock::new(|| {
+        embedded_schema(include_str!(
+            "../../../schemas/domain-integration-templates.schema.json"
+        ))
+    });
 // A package's configuration bundle is a bundle of the same kind as the factory's.
 static CONFIGURATION_MANIFEST_SCHEMA: std::sync::LazyLock<jsonschema::Validator> =
     std::sync::LazyLock::new(|| {
@@ -287,6 +299,7 @@ struct Package {
     agent_workflows: BTreeSet<Id>,
     defaults: Value,
     entity_types: BTreeMap<String, EntityType>,
+    integration_templates: BTreeMap<String, devdesk_domain::IntegrationTemplate>,
 }
 
 impl Package {
@@ -432,6 +445,26 @@ impl Package {
                             && entity_types.contains_key(&rule.target)
                     }),
                     "领域对象关系引用了无效类型或基数",
+                )?;
+                require(
+                    entity.indexes.len() <= 8
+                        && entity.indexes.iter().collect::<BTreeSet<_>>().len()
+                            == entity.indexes.len()
+                        && entity
+                            .indexes
+                            .iter()
+                            .all(|field| is_identifier(field) && field.len() <= 64),
+                    "领域对象索引字段最多声明 8 个不重复的有效字段名",
+                )?;
+                require(
+                    entity.artifact_fields.len() <= 8
+                        && entity.artifact_fields.iter().collect::<BTreeSet<_>>().len()
+                            == entity.artifact_fields.len()
+                        && entity
+                            .artifact_fields
+                            .iter()
+                            .all(|field| is_identifier(field) && field.len() <= 64),
+                    "领域对象文件字段最多声明 8 个不重复的有效字段名",
                 )?;
                 jsonschema::options()
                     .offline()
@@ -705,6 +738,35 @@ impl Package {
                 )?;
             }
         }
+        let mut integration_templates: BTreeMap<String, devdesk_domain::IntegrationTemplate> =
+            BTreeMap::new();
+        if let Some(path) = &manifest.integration_templates {
+            integration_templates = decode_contract(
+                &INTEGRATION_TEMPLATES_SCHEMA,
+                files
+                    .get(path)
+                    .ok_or_else(|| invalid("领域集成模板文件缺失"))?,
+            )?;
+            for (template_id, template) in &integration_templates {
+                require(
+                    template_id.starts_with(&prefix),
+                    "领域集成模板需要使用本包命名空间",
+                )?;
+                template.validate()?;
+                for op in template.operations.values() {
+                    jsonschema::options()
+                        .offline()
+                        .build(&op.input_schema)
+                        .map_err(|_| invalid("集成模板输入 Schema 不可用"))?;
+                    if let Some(output_schema) = &op.output_schema {
+                        jsonschema::options()
+                            .offline()
+                            .build(output_schema)
+                            .map_err(|_| invalid("集成模板输出 Schema 不可用"))?;
+                    }
+                }
+            }
+        }
         let capabilities = devdesk_core::domain_protocol::Capabilities::current();
         capabilities.negotiate(&manifest.requires)?;
         gate_extensions(&manifest, &sources)?;
@@ -720,6 +782,7 @@ impl Package {
             agent_workflows: configuration.agent_workflows,
             defaults,
             entity_types,
+            integration_templates,
         })
     }
 
@@ -1299,6 +1362,7 @@ impl DomainPackages {
                     "defaults": &p.defaults,
                     "project_connection": p.runtime().and_then(|r| r.project_connection.as_deref()),
                     "entity_types": &p.entity_types,
+                    "integration_templates": &p.integration_templates,
                 })
             })
             .collect();
@@ -1322,7 +1386,28 @@ impl DomainPackages {
             "defaults": package.map(|p| &p.defaults),
             "project_connection": package.and_then(|p| p.runtime()).and_then(|r| r.project_connection.as_deref()),
             "entity_types": package.map(|p| &p.entity_types),
+            "integration_templates": package.map(|p| &p.integration_templates),
         })
+    }
+
+    pub fn integration_template(
+        &self,
+        domain_id: Option<&str>,
+        epoch: u64,
+        template_id: &str,
+    ) -> Result<devdesk_domain::IntegrationTemplate> {
+        let (slot, clock_epoch) = self.resolve_slot(domain_id, epoch)?;
+        let guard = slot.state.read().unwrap();
+        let entry = guard
+            .as_ref()
+            .ok_or_else(|| err("domain_inactive", "当前没有活动领域"))?;
+        Self::verify_domain_epoch(epoch, entry.epoch, clock_epoch)?;
+        entry
+            .package
+            .integration_templates
+            .get(template_id)
+            .cloned()
+            .ok_or_else(|| err("not_found", "当前领域包未声明此集成模板"))
     }
 
     pub fn events_snapshot(&self) -> Value {
@@ -2042,6 +2127,7 @@ impl DomainPackages {
                                     .get(port)
                                     .cloned()
                                     .unwrap_or_default(),
+                                indexes: package.entity_types[target].indexes.clone(),
                             },
                         )
                     })
@@ -2470,6 +2556,8 @@ impl DomainPackages {
                 package_digest: entry.package.digest.clone(),
                 schema: entity.schema.clone(),
                 relations: entity.relations.clone(),
+                indexes: entity.indexes.clone(),
+                artifact_fields: entity.artifact_fields.clone(),
             }
         }))
     }
@@ -2527,7 +2615,7 @@ impl DomainPackages {
         project: &str,
         epoch: u64,
         (reference, data): (&str, &Value),
-        write: impl FnOnce(&str, &BTreeMap<String, DomainRelation>) -> Result<Value>,
+        write: impl FnOnce(&str, &BTreeMap<String, DomainRelation>, Value, &[String]) -> Result<Value>,
     ) -> Result<Value> {
         let domain = self.require_project_domain(project)?;
         let slot = self
@@ -2546,7 +2634,13 @@ impl DomainPackages {
             .ok_or_else(|| err("not_found", "活动包未声明此领域对象类型"))?;
         require(data.to_string().len() <= 16 * 1024, "领域对象数据超出预算")?;
         validate_exchange(Some(&entity.schema), data)?;
-        write(&package.digest, &entity.relations)
+        let index = devdesk_core::index_entries(&entity.indexes, data)?;
+        write(
+            &package.digest,
+            &entity.relations,
+            index,
+            &entity.artifact_fields,
+        )
     }
 
     /// Pins existing public project endpoints to the project's bound enabled domain.
@@ -2748,7 +2842,7 @@ mod tests {
     fn package(extensions: Value, handlers: Value) -> Vec<u8> {
         archive(
             json!({
-                "format": 2, "id": "sample", "version": "1", "domain_protocol": 2,
+                "format": 2, "id": "sample", "version": "1", "domain_protocol": 3,
                 "requires": {"extensions": [GIT, TESTS]},
                 "extensions": extensions,
                 "runtime": {"entry": ENTRY, "handlers": handlers},
@@ -2875,7 +2969,7 @@ mod tests {
         let listing = |handler: Value| {
             archive(
                 json!({
-                    "format": 2, "id": "sample", "version": "1", "domain_protocol": 2,
+                    "format": 2, "id": "sample", "version": "1", "domain_protocol": 3,
                     "requires": {}, "extensions": {},
                     "entity_types": "configurations/entity-types/sample.json",
                     "runtime": {"entry": ENTRY, "handlers": {"sample.list": handler}},
@@ -3004,7 +3098,7 @@ mod tests {
             )
         };
         let manifest: Manifest = serde_json::from_value(json!({
-            "format": 2, "id": "sample", "version": "1", "domain_protocol": 2,
+            "format": 2, "id": "sample", "version": "1", "domain_protocol": 3,
             "files": {},
             "runtime": {"entry": ENTRY, "handlers": {"sample.echo": {
                 "input_schema": schema, "output_schema": schema}}},
@@ -3169,7 +3263,7 @@ mod tests {
     fn an_active_contract_allows_presentation_and_new_sources_but_fences_workers() {
         let source = "configurations/roles/sample.role-v1.json";
         let manifest = json!({
-            "format":2, "id":"sample", "version":"1", "domain_protocol":2,
+            "format":2, "id":"sample", "version":"1", "domain_protocol":3,
             "runtime":{"entry":ENTRY,"handlers":{"sample.read":handler(None)}},
         });
         let mut previous = Package::read(&archive(manifest.clone(), &[]), None).unwrap();
@@ -3210,7 +3304,7 @@ mod tests {
         let package = |bindings: Value| {
             archive(
                 json!({
-                    "format": 2, "id": "sample", "version": "1", "domain_protocol": 2,
+                    "format": 2, "id": "sample", "version": "1", "domain_protocol": 3,
                     "runtime": {"entry": ENTRY, "handlers": {"sample.read": handler(None)}},
                     "ui": {"contributions": "ui/contributions.json", "targets": [
                         {"renderer": "web.react", "sdk": 1, "bindings": bindings}]},
@@ -3317,7 +3411,7 @@ mod tests {
         // A package that requires no group is given none of them, even while software-development stays enabled concurrently.
         let plain = archive(
             json!({
-                "format": 2, "id": "sample", "version": "1", "domain_protocol": 2,
+                "format": 2, "id": "sample", "version": "1", "domain_protocol": 3,
                 "requires": {}, "extensions": {},
                 "runtime": {"entry": ENTRY, "handlers": {"sample.read": handler(None)}},
             }),
@@ -3442,7 +3536,7 @@ mod tests {
         let make = |id: &str, version: &str| {
             archive(
                 json!({
-                    "format": 2, "id": id, "version": version, "domain_protocol": 2,
+                    "format": 2, "id": id, "version": version, "domain_protocol": 3,
                     "requires": {}, "extensions": {},
                     "runtime": {"entry": ENTRY, "handlers": {format!("{id}.read"): handler(None)}},
                 }),

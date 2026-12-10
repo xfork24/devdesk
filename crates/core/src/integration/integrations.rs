@@ -407,6 +407,17 @@ impl Engine {
                     return call.deliver(self.store.as_ref(), self.harness.as_ref());
                 }
                 if call.data()["status"] == "needs_reconciliation"
+                    && call
+                        .invocation()
+                        .tool
+                        .definition
+                        .reconcile_operation
+                        .is_some()
+                    && call.reconcile_automatically(self.store.as_ref(), executor.as_ref())?
+                {
+                    return Ok(());
+                }
+                if call.data()["status"] == "needs_reconciliation"
                     && call.data()["receipt"].is_object()
                 {
                     call.deliver(self.store.as_ref(), self.harness.as_ref())?;

@@ -260,6 +260,12 @@ pub struct DomainEntityTypeSpec {
     pub package_digest: String,
     pub schema: Value,
     pub relations: std::collections::BTreeMap<String, crate::DomainRelation>,
+    /// Data fields the package declared searchable; the kernel maintains an SQL index of them.
+    #[serde(default)]
+    pub indexes: Vec<String>,
+    /// Data fields holding the id of a project artifact (large files stay outside the entity).
+    #[serde(default)]
+    pub artifact_fields: Vec<String>,
 }
 
 /// Validations perform no I/O. Calls are asynchronously dispatched after persistence.
@@ -326,6 +332,16 @@ pub trait ToolExecutor: Send + Sync {
         _invocation: &devdesk_domain::ToolInvocation,
     ) -> Result<Option<devdesk_domain::ToolReceipt>> {
         Err(err("unsupported", "工具执行器未实现只读回执核对"))
+    }
+    /// Execute a declared read-only reconciliation probe (`GET`/`HEAD` or read-only MCP)
+    /// against the same bound integration without re-sending the original write side effect.
+    fn reconcile_read_only(
+        &self,
+        _invocation: &devdesk_domain::ToolInvocation,
+        _reconcile_tool: &devdesk_domain::ExternalTool,
+        _reconcile_args: &Value,
+    ) -> Result<Option<devdesk_domain::ToolReceipt>> {
+        Ok(None)
     }
     fn cancel(&self, invocation: &devdesk_domain::ToolInvocation) -> Result<()>;
     fn discover(

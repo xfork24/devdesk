@@ -4,6 +4,103 @@ use crate::{connection_pool::ConnectionPool, *};
 use devdesk_core::read_models::{DomainEntityPage, DomainEntityQuery, DomainEntityRow};
 use rusqlite::params;
 
+pub(crate) fn ensure_entity_index(conn: &Connection) -> Result<()> {
+    conn.execute_batch(
+        "CREATE TABLE IF NOT EXISTS domain_entity_index (
+            entity_key TEXT NOT NULL REFERENCES governance_records(id) ON DELETE CASCADE,
+            project_id TEXT NOT NULL,
+            type_ref TEXT NOT NULL,
+            field TEXT NOT NULL,
+            text_value TEXT,
+            num_value REAL,
+            PRIMARY KEY(entity_key, field)
+        ) WITHOUT ROWID;
+        CREATE INDEX IF NOT EXISTS idx_domain_entity_index_text
+            ON domain_entity_index(project_id, type_ref, field, text_value, entity_key)
+            WHERE text_value IS NOT NULL;
+        CREATE INDEX IF NOT EXISTS idx_domain_entity_index_num
+            ON domain_entity_index(project_id, type_ref, field, num_value, entity_key)
+            WHERE num_value IS NOT NULL;",
+    )
+    .map_err(storage)
+}
+
+pub(crate) fn sync_entity_index(conn: &Connection, record: &Value) -> Result<()> {
+    let Some(entity_key) = record["id"].as_str() else {
+        return Ok(());
+    };
+    conn.execute(
+        "DELETE FROM domain_entity_index WHERE entity_key=?1",
+        [entity_key],
+    )
+    .map_err(storage)?;
+    if record["data"]["deleted"] == true {
+        return Ok(());
+    }
+    let Some(entries) = record["data"]["index"].as_object() else {
+        return Ok(());
+    };
+    if entries.is_empty() {
+        return Ok(());
+    }
+    let Some(payload_raw) = record["data"]["payload"].as_str() else {
+        return Ok(());
+    };
+    let entity: Value = serde_json::from_str(payload_raw).map_err(storage)?;
+    let (Some(project_id), Some(type_ref)) =
+        (entity["project_id"].as_str(), entity["type_ref"].as_str())
+    else {
+        return Ok(());
+    };
+    let mut stmt = conn
+        .prepare_cached(
+            "INSERT INTO domain_entity_index(entity_key, project_id, type_ref, field, text_value, num_value)
+             VALUES(?1, ?2, ?3, ?4, ?5, ?6)",
+        )
+        .map_err(storage)?;
+    for (field, value) in entries {
+        match value {
+            Value::String(text) => {
+                stmt.execute(params![
+                    entity_key,
+                    project_id,
+                    type_ref,
+                    field,
+                    Some(text.as_str()),
+                    Option::<f64>::None
+                ])
+                .map_err(storage)?;
+            }
+            Value::Number(num) => {
+                if let Some(n) = num.as_f64() {
+                    stmt.execute(params![
+                        entity_key,
+                        project_id,
+                        type_ref,
+                        field,
+                        Option::<&str>::None,
+                        Some(n)
+                    ])
+                    .map_err(storage)?;
+                }
+            }
+            Value::Bool(flag) => {
+                stmt.execute(params![
+                    entity_key,
+                    project_id,
+                    type_ref,
+                    field,
+                    Option::<&str>::None,
+                    Some(if *flag { 1.0 } else { 0.0 })
+                ])
+                .map_err(storage)?;
+            }
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
 /// Root workflow instances of `owner` that have not reached a terminal status.
 /// `owner` is a SQL expression for the owner id.
 pub(crate) fn active_root_workflows(owner: &str, project: Option<&str>) -> String {
@@ -57,20 +154,31 @@ pub(super) fn page(
          AND json_extract(i.data,'$.owner_id')={owner}
          AND json_extract(i.data,'$.parent_execution_id') IS NULL ORDER BY i.rowid DESC LIMIT 1"
     );
+    let index_join = query
+        .filter
+        .index
+        .as_ref()
+        .map(|index| {
+            format!(
+                "JOIN domain_entity_index x ON x.entity_key=e.id AND x.project_id=?1 AND x.type_ref IN (SELECT value FROM json_each(?2)) AND {}",
+                index.predicate()
+            )
+        })
+        .unwrap_or_default();
     let select = format!(
-            "SELECT e.revision,{payload} AS payload,{} AS active,({latest}) AS last,e.rowid AS creation_order
-             FROM governance_records e WHERE e.type='domain_entity' AND e.owner_project=?1
-             AND json_extract({payload},'$.type_ref') IN (SELECT value FROM json_each(?2)) AND e.id>?3
-             AND (?5 IS NULL OR EXISTS (
-               SELECT 1 FROM json_each({payload},'$.data') field
-               WHERE field.key IN (SELECT value FROM json_each(?6)) AND field.type='text'
-               AND instr(lower(field.value), lower(?5))>0))
-             AND (?7 IS NULL OR EXISTS (
-               SELECT 1 FROM json_each({payload},'$.relations') relation
-               JOIN json_each(relation.value) target
-               WHERE target.value IN (SELECT value FROM json_each(?7))))",
-            active_root_workflows(&owner, Some("?1"))
-        );
+        "SELECT e.revision,{payload} AS payload,{} AS active,({latest}) AS last,e.rowid AS creation_order
+         FROM governance_records e {index_join} WHERE e.type='domain_entity' AND e.owner_project=?1
+         AND json_extract({payload},'$.type_ref') IN (SELECT value FROM json_each(?2)) AND e.id>?3
+         AND (?5 IS NULL OR EXISTS (
+           SELECT 1 FROM json_each({payload},'$.data') field
+           WHERE field.key IN (SELECT value FROM json_each(?6)) AND field.type='text'
+           AND instr(lower(field.value), lower(?5))>0))
+         AND (?7 IS NULL OR EXISTS (
+           SELECT 1 FROM json_each({payload},'$.relations') relation
+           JOIN json_each(relation.value) target
+           WHERE target.value IN (SELECT value FROM json_each(?7))))",
+        active_root_workflows(&owner, Some("?1"))
+    );
     let limit = i64::try_from(query.limit + 1)
         .map_err(|_| err("invalid_params", "领域对象分页超出限制"))?;
     let search = search.map(|search| search.text.trim());

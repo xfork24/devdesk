@@ -18,6 +18,8 @@ pub use configuration_publication::{
 pub mod credential_updates;
 #[path = "extension_spi/domain_protocol.rs"]
 pub mod domain_protocol;
+#[path = "integration/effect_reconciliation.rs"]
+pub mod effect_reconciliation;
 #[path = "entity/experience_directory.rs"]
 pub mod experience_directory;
 #[path = "extension_spi/extensions.rs"]
@@ -240,8 +242,8 @@ pub use templates::{ConfigurationBundle, install_configuration_bundle, read_conf
 #[path = "entity/domain_entities.rs"]
 mod domain_entities;
 pub use domain_entities::{
-    DomainOutputBinding, DomainRelation, DomainWorkflowBinding, EntityFilter, EntityQuery,
-    EntitySearch, EntitySelection, handler_entities,
+    DomainOutputBinding, DomainRelation, DomainWorkflowBinding, EntityFilter, EntityIndexFilter,
+    EntityQuery, EntitySearch, EntitySelection, handler_entities, index_entries,
 };
 #[path = "extension_spi/driver_capabilities.rs"]
 mod driver_capabilities;

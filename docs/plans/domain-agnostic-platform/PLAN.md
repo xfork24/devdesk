@@ -1,6 +1,6 @@
 # DevDesk 彻底领域无关化、多领域扩展与代码瘦身演进方案
 
-- **状态**：实施中（Phase 0、Phase 1、Phase 2、Phase 3 已全部完成并验收；下一步进入 Phase 4）
+- **状态**：实施中（Phase 0、Phase 1、Phase 2、Phase 3、Phase 4 已全部完成并验收；下一步进入 Phase 5）
 - **决策基线**：
   1. **彻底领域无关化**：`devdesk-host`（及 `domain`/`core`/`adapters`）零工程依赖、零工程专有词汇与业务状态机滞留；通过 Cargo feature `builtin-engineering` 装配工程扩展，CI 同时校验 `--no-default-features` 纯净核与完整版。
   2. **核心稳定 + 多领域扩展**：保留不可变冻结配置、OCC、Intent-First 核对、证据门禁与两层权限隔离；建立真正可执行的 L1 扩展 SPI 与多领域并发运行时；绝大多数第三方外部对接走 L2 声明式 `integration_template`（HTTP/OpenAPI/MCP + 只读 Reconcile），重度本地能力走 L1 扩展。
@@ -80,12 +80,12 @@
 - **HTTP/SSE 与 Web Core 多领域导航**：HTTP 资产路由与契约升级为 `/domain-assets/{domain_id}/{epoch}/{digest}/{*path}`，`/domain-events` SSE 输出多领域 JSON 快照 `{"epoch": ..., "domains": [...]}`；全链路领域 RPC 支持可选 `domain_id`；`web/src/core/DomainWorkbench.tsx` 支持 `directory.domains[]` 多领域并行切换导航、按域资产/代次请求及独立激活/卸载/删除，并通过 `npm --prefix web run build` / `lint` / `typecheck` 与 `web_boundaries.mjs` 校验。
 - **验收门禁**：新增 4 领域并发执行 + 热升级/卸载 + `global.sqlite3` SQL 直查零残留验收测试（`four_domains_run_concurrently_with_hot_lifecycle_and_zero_global_pollution`）及 SQL 元数据零 ZIP 读取与按域并发锁单测；`cargo fmt --all --check`、双 `clippy -D warnings`、`devdesk-core`（57/57）、`devdesk-adapters`（23/23 domain_packages + 全量）、`devdesk-host --no-default-features`（60/60）、默认 `devdesk-host`（90/90）、`check-architecture.sh`（**0 files / 0 hits**）、`check-defaults.sh`、`check-docs.py`、`rpc_contract_inventory.py`、Web Core 构建/ESLint/TS/Node（14/14）与 5 项实机二进制协议测试（`http_contract.py`、`lifecycle_contract.py`、`event_tail_contract.py`、`dataset_protocol.py`、`template_reset.py`）全绿。
 
-### Phase 4：解放 L2 第三方包能力——外部集成模板、实体演进与通用工作区
-- Domain Protocol v3 直切：支持 L2 声明式 `integration_template`（HTTP/OpenAPI/MCP + 认证槽位 + `reconcile_operation`）。
-- 合并 `tool_calls` 与 `platform_runtime` 公共 Intent-First 核对引擎，外部集成支持超时自动只读 Reconcile 并接入 `operation_evidence` 门禁。
-- 实体升级：支持最多 8 个索引字段（`domain_entity_indexes`）、受 OCC 保护的 `entities.patch` 原子更新、标准 `artifact_ref` 大文件关联。
-- 实现内置通用非 Git 文件工作区扩展（`core.workspace/1`）。
-- **验收门禁**：`ecommerce-outbound` 零 Rust 改动对接真实模拟 ERP/WMS HTTP API、原子扣减库存、5,000+ SKU 索引查询与超时 Reconcile 全通。
+### Phase 4：解放 L2 第三方包能力——外部集成模板、实体演进与通用工作区 ✅ 已完成
+- **Domain Protocol v3 直切与声明式 `integration_template`**：`DOMAIN_PROTOCOL` 直切 `3`，新增 `schemas/domain-integration-templates.schema.json`、`IntegrationTemplate`/`IntegrationTemplateOperation`/`ReconcileOperationSpec`/`ReconcileCondition` 及 `domain.integration.instantiate` RPC（支持 HTTP/OpenAPI/MCP、认证槽位与冻结只读 `reconcile_operation`）；`@devdesk/domain-sdk`、`plugins/*` 与 v3 fixture 包同步升级。
+- **统一 Intent-First 核对引擎与 `operation_evidence` 门禁**：抽离 `crates/core/src/integration/effect_reconciliation.rs` 供 `platform_runtime` 与 `tool_calls` 共享 `ReconcileVerdict`；`ToolExecutor::reconcile_read_only`（`NativeTools` 强约束仅 `read_only` 且仅 HTTP `GET`/`HEAD`）与 `ToolCall::reconcile_automatically` 在 `needs_reconciliation` 时自动执行只读核对（绝不重放写请求）；`operation_evidence::witnessed_platform_evidence` 扩展支持外部 `tool_call`（含自动核对成功回执）证据门禁。
+- **实体演进（SQL 索引 + OCC 原子更新 + `artifact_fields`）**：`domain-entity-types.schema.json` 支持最多 8 个 `indexes` 与 8 个 `artifact_fields`；项目库新增 `domain_entity_index` 与 `idx_domain_entity_index_text`/`idx_domain_entity_index_num` 覆盖索引并在 `resource_commits.rs` 中随实体事务同步；新增 `EntityIndexFilter`（`equals`/`prefix`/`min`/`max`）SQL 索引下推查询；新增核平台工具 `builtin-tool-entities-patch:1`（`entities.patch`），支持最多 64 实体受 OCC 保护的原子 merge-patch（版本不符终态 `precondition_failed` 整批零变更）及 `artifact_fields` 存在性 OCC 校验。
+- **内置非 Git 通用文件工作区扩展（`core.workspace/1`）**：通过标准 L1 `PlatformExtension`（`core.workspace.prepare/write/snapshot/export`）、`WorkspaceLeaseProvider`（只读/可写隔离挂载）与 `CoreInputProvider`（`core.workspace.snapshot`）在 `crates/adapters/src/core_workspace.rs` 实现，在 `Workspace::open_core` 无条件注册（含 `--no-default-features` 纯净核），并收录于 `sdk/domain/catalog.json`。
+- **验收门禁**：新增端到端验收测试 `crates/adapters/tests/phase4_l2_capabilities.rs`（v3 `ecommerce-outbound` 包 + 真实本地模拟 ERP/WMS HTTP 服务器、POST 断连后自动只读 GET Reconcile 证明 Applied/NotApplied 且 POST 零重试 + `operation_evidence` 门禁、5,100 SKU SQL 覆盖索引精确/前缀/范围查询、OCC 原子 `entities.patch` 库存扣减 + 过期版本整批回滚 + `artifact_fields` 校验、`core.workspace/1` 全链路）；`cargo fmt --all --check`、双 `clippy -D warnings`、`devdesk-domain`（31/31）、`devdesk-core`（58/58）、`devdesk-host --no-default-features`、默认 `devdesk-host`（90/90）、`devdesk-adapters`（`domain_packages` 23/23、`ecommerce_outbound` 3/3、`entities_create` 2/2、`extension_spi` 1/1、`phase4_l2_capabilities` 1/1）、`check-architecture.sh`（**0 files / 0 hits**）、`check-defaults.sh`（core-v5 94 源）、`check-docs.py`（107 文档）、`rpc_contract_inventory.py`（277 核心 + 23 工程）、Node 边界测试（14/14）及全部 5 项实机入口契约测试（`http_contract.py`、`lifecycle_contract.py`、`event_tail_contract.py`、`dataset_protocol.py`、`template_reset.py`）全绿。
 
 ### Phase 5：规模化生态的性能、配置瘦身与安全信任
 - Domain Worker 升级为常驻只读禁网 Docker Worker 池（保留资源/禁网/只读硬限，后续可扩展 WASM 后端）。

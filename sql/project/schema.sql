@@ -800,5 +800,20 @@ CREATE TABLE governance_source_scans (
         reference TEXT NOT NULL, PRIMARY KEY(consumer,reference)
     ) WITHOUT ROWID;
     CREATE INDEX idx_governance_source_ref ON governance_source_refs(reference,consumer);
+CREATE TABLE domain_entity_index (
+ entity_key TEXT NOT NULL REFERENCES governance_records(id) ON DELETE CASCADE,
+ project_id TEXT NOT NULL,
+ type_ref TEXT NOT NULL,
+ field TEXT NOT NULL,
+ text_value TEXT,
+ num_value REAL,
+ PRIMARY KEY(entity_key, field)
+) WITHOUT ROWID;
+CREATE INDEX idx_domain_entity_index_text
+ ON domain_entity_index(project_id, type_ref, field, text_value, entity_key)
+ WHERE text_value IS NOT NULL;
+CREATE INDEX idx_domain_entity_index_num
+ ON domain_entity_index(project_id, type_ref, field, num_value, entity_key)
+ WHERE num_value IS NOT NULL;
 PRAGMA user_version=64;
 COMMIT;

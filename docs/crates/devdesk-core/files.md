@@ -50,6 +50,7 @@
 | [src/extension_spi/extensions.rs](../../../crates/core/src/extension_spi/extensions.rs) | Extension groups are kernel-provided capabilities that only some domains need. A domain package binds its own handlers to the hooks a group declares. |
 | [src/extension_spi/handler_registry.rs](../../../crates/core/src/extension_spi/handler_registry.rs) | Dynamic registration of kernel and extension platform handlers, capabilities, and domain-neutral tool semantics (P4 / M-1 & M-2). |
 | [src/in_flight.rs](../../../crates/core/src/in_flight.rs) | [Engine、端口与资源提交](engine-and-ports.md)（进程内技术尝试去重表） |
+| [src/integration/effect_reconciliation.rs](../../../crates/core/src/integration/effect_reconciliation.rs) | Unified Intent-First effect reconciliation engine shared by L1 platform extensions (`platform_runtime`) and L2 external integration calls (`tool_calls`). |
 | [src/integration/integration_operations.rs](../../../crates/core/src/integration/integration_operations.rs) | Only a newly applied intent authorizes its discovery/import attempt; observations are immutable and completion never refreshes its original guards. |
 | [src/integration/integrations.rs](../../../crates/core/src/integration/integrations.rs) | Integration resource commands and durable tool invocation coordination. |
 | [src/integration/tool_calls.rs](../../../crates/core/src/integration/tool_calls.rs) | Resource-owned tool lifecycle. Only a fresh durable claim grants external I/O. |

@@ -11,6 +11,18 @@
     "properties": {
       "name": { "type": "string", "minLength": 1, "maxLength": 140 },
       "schema": { "type": "object", "required": ["type"], "properties": { "type": { "const": "object" } } },
+      "indexes": {
+        "type": "array",
+        "maxItems": 8,
+        "uniqueItems": true,
+        "items": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$" }
+      },
+      "artifact_fields": {
+        "type": "array",
+        "maxItems": 8,
+        "uniqueItems": true,
+        "items": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$" }
+      },
       "relations": {
         "type": "object",
         "maxProperties": 16,

@@ -660,6 +660,7 @@ impl Workspace {
                         constraints: Default::default(),
                         sensitive_parameters: vec![],
                         required_auth: None,
+                        reconcile_operation: None,
                     });
                 }
                 c.payload["tools"] = json!(tools);

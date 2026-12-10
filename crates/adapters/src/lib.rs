@@ -51,6 +51,7 @@ mod source_views;
 mod workspace_read;
 pub use source_views::runtime_digest;
 pub mod codex_auth;
+pub mod core_workspace;
 pub mod credentials;
 #[cfg(target_os = "macos")]
 mod credentials_macos;
@@ -601,6 +602,7 @@ fn open_engineering_connection(path: &Path) -> Result<connection_pool::ManagedCo
     operational_reads::ensure_history_index(&connection)?;
     experience_index::ensure_role_index(&connection)?;
     history_archive::initialize(&connection)?;
+    domain_entity_page::ensure_entity_index(&connection)?;
 
     Ok(connection)
 }
@@ -1995,7 +1997,13 @@ pub fn core_adapters(root: &Path) -> Result<CoreExecutionAdapters> {
 }
 
 /// Pure L0 Host execution adapters without built-in engineering extensions.
+/// Registers all built-in domain-agnostic core L1 extensions (`core.workspace/1`).
+pub fn register_core_extensions() {
+    core_workspace::register();
+}
+
 pub fn noop_execution_adapters(root: &Path) -> Result<ports::ExecutionAdapters> {
+    register_core_extensions();
     fs::create_dir_all(root).map_err(storage)?;
     Ok(ports::ExecutionAdapters::new(std::sync::Arc::new(
         RoutingHarness::new(root)?,

@@ -705,13 +705,10 @@ impl Engine {
                         crate::ExtensionToolResult::Pending => Ok(None),
                     }
                 } else {
-                    match ext.reconcile_tool(&ctx, request, plan)? {
-                        crate::ExtensionReconcileOutcome::Completed(value) => Ok(Some(value)),
-                        crate::ExtensionReconcileOutcome::Pending => Ok(None),
-                        crate::ExtensionReconcileOutcome::Unknown(reason) => {
-                            Err(err("needs_reconciliation", reason))
-                        }
-                    }
+                    let verdict = crate::effect_reconciliation::from_extension_outcome(
+                        ext.reconcile_tool(&ctx, request, plan)?,
+                    );
+                    crate::effect_reconciliation::verdict_to_platform_result(verdict)
                 }
             })()),
         }

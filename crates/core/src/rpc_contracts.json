@@ -477,6 +477,15 @@
       ]
     },
     {
+      "method": "domain.integration.instantiate",
+      "access": "mutation",
+      "scope": "explicit",
+      "precondition": "command_id_and_active_epoch",
+      "sites": [
+        "crates/host/src/domains.rs"
+      ]
+    },
+    {
       "method": "domain.project.create",
       "access": "mutation",
       "scope": "explicit",
@@ -523,6 +532,15 @@
     },
     {
       "method": "entities.create",
+      "access": "platform_mutation",
+      "scope": "explicit",
+      "precondition": "execution_binding",
+      "sites": [
+        "crates/core/src/platform/platform_tools.rs"
+      ]
+    },
+    {
+      "method": "entities.patch",
       "access": "platform_mutation",
       "scope": "explicit",
       "precondition": "execution_binding",

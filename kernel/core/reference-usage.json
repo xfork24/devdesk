@@ -105,6 +105,7 @@
     "builtin-tool-configuration-usage:2": [],
     "builtin-tool-dsh-native:2": [],
     "builtin-tool-entities-create:1": [],
+    "builtin-tool-entities-patch:1": [],
     "builtin-tool-materials-capture:2": [
       {
         "reference": "builtin-devdesk-workflow-smoke:1",

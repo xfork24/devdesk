@@ -1945,6 +1945,9 @@ fn commit_once(
                     .execute(rusqlite::params_from_iter(&write.values))
                     .map_err(sqlite_error)?;
             }
+            if change.resource.kind == "governance" && change.value["type"] == "domain_entity" {
+                crate::domain_entity_page::sync_entity_index(&transaction, &change.value)?;
+            }
             if change.resource.kind == "configuration_reset" {
                 crate::configuration_reset::apply(&transaction, &change.value)?;
             }

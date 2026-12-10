@@ -1,6 +1,6 @@
 # 通用内核目录清单（`kernel/core/`）
 
-`kernel/core/` 是 DevDesk 内核的出厂配置目录，当前清单为 `schema_version: 1`、`bundle_version: "core-v5"`，配套 `defaults.json` 与反向引用索引 `reference-usage.json`。全目录共涵盖 **15 个源分类、93 条源定义**，全部使用 `scope: "global"` 与 `builtin-` 标识前缀。
+`kernel/core/` 是 DevDesk 内核的出厂配置目录，当前清单为 `schema_version: 1`、`bundle_version: "core-v5"`，配套 `defaults.json` 与反向引用索引 `reference-usage.json`。全目录共涵盖 **15 个源分类、94 条源定义**，全部使用 `scope: "global"` 与 `builtin-` 标识前缀。
 
 ## 1. 出厂默认选择（`defaults.json`）
 
@@ -15,7 +15,7 @@
 | `sandbox_permission_ref` | `builtin-permission-sandbox-full-access:2` | 默认 Sandbox 权限预设 |
 | `authoring.execution_budget` | `{ "max_turns": 8, "timeout_seconds": 300, "retry_limit": 5 }` | 默认执行轮次、单次超时（秒）与重试上限 |
 
-## 2. 分类总览（15 类 / 93 条）
+## 2. 分类总览（15 类 / 94 条）
 
 | 源分类（`type`） | 数量 | 用途概述 |
 |---|---:|---|
@@ -33,8 +33,8 @@
 | `model_provider` | 15 | 按 Harness 归属的模型服务路由 |
 | `model_catalog` | 5 | 对应非 Codex Harness 的固定模型目录 |
 | `permission_profile` | 4 | v2 不可变权限预设（Harness 2 条 + Sandbox 2 条） |
-| `tool` | 47 | 6 条 `harness.native` 原生工具 + 41 条通用 `platform` 平台工具 |
-| **合计** | **93** | |
+| `tool` | 48 | 6 条 `harness.native` 原生工具 + 42 条通用 `platform` 平台工具 |
+| **合计** | **94** | |
 
 ## 3. 空领域管理员与基础自检套件（8 类，各 1 条）
 
@@ -179,6 +179,7 @@ Host 在未激活任何领域 ZIP 时仍可工作，内置 1 套由 `builtin-dev
 | `project.artifact.read` | `builtin-tool-project-artifact-read:2` | Read Project Artifact |
 | `project.resources` | `builtin-tool-project-resources:2` | Inspect Project Resources |
 | `entities.create` | `builtin-tool-entities-create:1` | Create Entities |
+| `entities.patch` | `builtin-tool-entities-patch:1` | Patch Entities |
 | `materials.capture` | `builtin-tool-materials-capture:2` | Capture Input Artifacts |
 | `spec.lint` | `builtin-tool-spec-lint:2` | Validate Specification |
 

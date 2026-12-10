@@ -67,6 +67,8 @@ impl RecoveryEntityReader {
                     }
                 }),
                 relations: BTreeMap::new(),
+                indexes: Vec::new(),
+                artifact_fields: Vec::new(),
             },
         );
         let mut task_relations = BTreeMap::new();
@@ -92,6 +94,8 @@ impl RecoveryEntityReader {
                     }
                 }),
                 relations: task_relations,
+                indexes: Vec::new(),
+                artifact_fields: Vec::new(),
             },
         );
         Self { specs }

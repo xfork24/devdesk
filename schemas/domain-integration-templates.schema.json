@@ -1,0 +1,149 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "DevDesk domain integration templates",
+  "type": "object",
+  "maxProperties": 16,
+  "propertyNames": {
+    "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,139}$"
+  },
+  "additionalProperties": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["name", "kind", "operations"],
+    "properties": {
+      "name": { "type": "string", "minLength": 1, "maxLength": 140 },
+      "description": { "type": "string", "maxLength": 500 },
+      "kind": { "enum": ["http_api", "openapi", "mcp"] },
+      "default_base_url": { "type": "string", "minLength": 1, "maxLength": 512 },
+      "mcp_transport": { "enum": ["streamable_http", "stdio"] },
+      "auth_slots": {
+        "type": "array",
+        "maxItems": 8,
+        "items": { "$ref": "#/$defs/auth_requirement" }
+      },
+      "operations": {
+        "type": "object",
+        "minProperties": 1,
+        "maxProperties": 64,
+        "propertyNames": { "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$" },
+        "additionalProperties": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["description", "implementation", "input_schema", "effect"],
+          "properties": {
+            "description": { "type": "string", "minLength": 1, "maxLength": 500 },
+            "implementation": { "$ref": "#/$defs/implementation" },
+            "input_schema": { "type": "object" },
+            "output_schema": { "type": "object" },
+            "effect": { "enum": ["read_only", "write", "destructive", "unknown"] },
+            "required_auth": { "$ref": "#/$defs/auth_requirement" },
+            "reconcile_operation": { "$ref": "#/$defs/reconcile_operation" }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "auth_requirement": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind"],
+          "properties": { "kind": { "const": "none" } }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind"],
+          "properties": { "kind": { "const": "bearer" } }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "header"],
+          "properties": {
+            "kind": { "const": "api_key" },
+            "header": { "type": "string", "minLength": 1, "maxLength": 64 }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "scopes"],
+          "properties": {
+            "kind": { "const": "oauth" },
+            "scopes": {
+              "type": "array",
+              "items": { "type": "string", "minLength": 1 }
+            }
+          }
+        }
+      ]
+    },
+    "implementation": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "method", "path"],
+          "properties": {
+            "kind": { "const": "http_api" },
+            "method": { "enum": ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD"] },
+            "path": { "type": "string", "pattern": "^/[^#?\\\\]*$" },
+            "parameters": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["pointer", "location", "name"],
+                "properties": {
+                  "pointer": { "type": "string", "pattern": "^/" },
+                  "location": { "enum": ["path", "query", "header"] },
+                  "name": { "type": "string", "minLength": 1, "maxLength": 128 },
+                  "required": { "type": "boolean" }
+                }
+              }
+            },
+            "body_pointer": { "type": "string", "pattern": "^/" },
+            "idempotency_header": { "type": "string", "minLength": 1, "maxLength": 64 }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "name", "descriptor_hash"],
+          "properties": {
+            "kind": { "const": "mcp" },
+            "name": { "type": "string", "minLength": 1, "maxLength": 128 },
+            "descriptor_hash": { "type": "string", "minLength": 1, "maxLength": 128 }
+          }
+        }
+      ]
+    },
+    "reconcile_condition": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["pointer"],
+      "properties": {
+        "pointer": { "type": "string", "pattern": "^/" },
+        "equals": {},
+        "exists": { "type": "boolean" }
+      }
+    },
+    "reconcile_operation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["operation", "applied_when"],
+      "properties": {
+        "operation": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$" },
+        "argument_map": {
+          "type": "object",
+          "additionalProperties": { "type": "string", "pattern": "^/" }
+        },
+        "applied_when": { "$ref": "#/$defs/reconcile_condition" },
+        "not_applied_when": { "$ref": "#/$defs/reconcile_condition" }
+      }
+    }
+  }
+}

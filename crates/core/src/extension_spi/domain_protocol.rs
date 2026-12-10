@@ -4,7 +4,7 @@ use devdesk_domain::{Result, err};
 use serde::{Deserialize, Serialize};
 
 pub const PACKAGE_FORMAT: u32 = 2;
-pub const DOMAIN_PROTOCOL: u32 = 2;
+pub const DOMAIN_PROTOCOL: u32 = 3;
 
 /// The kernel surface a package depends on. Its build tool derives the lists from the package.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

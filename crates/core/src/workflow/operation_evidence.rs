@@ -62,13 +62,25 @@ impl Engine {
         operation: &str,
         result: &Value,
     ) -> Result<[ResourceVersion; 2]> {
-        let proof = self.platform_receipt_proof(root, operation, result)?;
         let call_id = execution
             .tool_call_id
             .as_deref()
             .ok_or_else(|| err("scope_violation", "证据缺少原平台调用身份"))?;
         let call = one(self.store.as_ref(), "governance", call_id)?;
         let row = restored(self, &call)?;
+        if row.r#type == "tool_call" {
+            require(
+                execution.status == StepExecutionStatus::Completed
+                    && row.data["status"] == "succeeded"
+                    && row.data["invocation"]["tool"]["definition"]["qualified_name"] == operation
+                    && (row.data["receipt"]["structured_content"] == *result
+                        || row.data["receipt"] == *result),
+                "外部集成证据不属于所声明的生产步骤",
+            )?;
+            let witness = version(&call);
+            return Ok([witness.clone(), witness]);
+        }
+        let proof = self.platform_receipt_proof(root, operation, result)?;
         require(
             execution.status == StepExecutionStatus::Completed
                 && row.r#type == "platform_call"

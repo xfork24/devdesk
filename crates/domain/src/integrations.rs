@@ -213,6 +213,219 @@ pub enum ToolImplementation {
         descriptor_hash: String,
     },
 }
+/// Declarative condition evaluated against a read-only reconciliation probe response.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ReconcileCondition {
+    /// JSON Pointer into the probe response (for example `"/status"`).
+    pub pointer: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub equals: Option<Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub exists: Option<bool>,
+}
+
+impl ReconcileCondition {
+    pub fn validate(&self) -> Result<()> {
+        require(
+            self.pointer.starts_with('/') && (self.equals.is_some() || self.exists.is_some()),
+            "核对条件需要合法 JSON Pointer 且指定 equals 或 exists",
+        )
+    }
+
+    pub fn matches(&self, response: &Value) -> bool {
+        let value = response.pointer(&self.pointer);
+        if let Some(expected_exists) = self.exists {
+            let actually_exists = value.is_some_and(|v| !v.is_null());
+            if actually_exists != expected_exists {
+                return false;
+            }
+        }
+        if let Some(expected) = &self.equals {
+            return value == Some(expected);
+        }
+        true
+    }
+}
+
+/// Declarative read-only reconciliation contract for an external tool with side effects.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ReconcileOperationSpec {
+    pub operation: String,
+    #[serde(default)]
+    pub argument_map: BTreeMap<String, String>,
+    pub applied_when: ReconcileCondition,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub not_applied_when: Option<ReconcileCondition>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub implementation: Option<ToolImplementation>,
+}
+
+impl ReconcileOperationSpec {
+    pub fn validate(&self) -> Result<()> {
+        require(
+            !self.operation.is_empty()
+                && self.operation.len() <= 64
+                && self
+                    .operation
+                    .bytes()
+                    .all(|c| c.is_ascii_alphanumeric() || b"_-".contains(&c)),
+            "核对操作名只能包含字母、数字、下划线和连字符，最多 64 字符",
+        )?;
+        for (param, pointer) in &self.argument_map {
+            require(
+                !param.is_empty() && pointer.starts_with('/'),
+                "核对参数映射需要使用合法 JSON Pointer",
+            )?;
+        }
+        self.applied_when.validate()?;
+        if let Some(not_applied) = &self.not_applied_when {
+            not_applied.validate()?;
+        }
+        if let Some(ToolImplementation::HttpApi { method, .. }) = &self.implementation {
+            require(
+                ["GET", "HEAD"].contains(&method.as_str()),
+                "自动核对操作必须是只读 GET/HEAD 请求",
+            )?;
+        }
+        Ok(())
+    }
+
+    /// Builds read-only reconcile probe arguments from the original invocation arguments and ID.
+    pub fn build_arguments(&self, invocation_id: &str, original_arguments: &Value) -> Value {
+        let context = serde_json::json!({
+            "invocation_id": invocation_id,
+            "arguments": original_arguments,
+        });
+        let mut out = serde_json::Map::new();
+        for (param, pointer) in &self.argument_map {
+            if let Some(value) = context.pointer(pointer) {
+                out.insert(param.clone(), value.clone());
+            }
+        }
+        Value::Object(out)
+    }
+}
+
+/// Declarative external integration template carried by a Domain Protocol v3 package.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct IntegrationTemplate {
+    pub name: String,
+    #[serde(default)]
+    pub description: String,
+    pub kind: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub default_base_url: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mcp_transport: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub auth_slots: Vec<ToolAuthRequirement>,
+    pub operations: BTreeMap<String, IntegrationTemplateOperation>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct IntegrationTemplateOperation {
+    pub description: String,
+    pub implementation: ToolImplementation,
+    pub input_schema: Value,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub output_schema: Option<Value>,
+    pub effect: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub required_auth: Option<ToolAuthRequirement>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reconcile_operation: Option<ReconcileOperationSpec>,
+}
+
+impl IntegrationTemplate {
+    pub fn validate(&self) -> Result<()> {
+        require(
+            !self.name.trim().is_empty()
+                && ["http_api", "openapi", "mcp"].contains(&self.kind.as_str())
+                && !self.operations.is_empty()
+                && self.operations.len() <= 64,
+            "集成模板需要名称、受支持的协议类型及 1 到 64 个操作",
+        )?;
+        if let Some(base_url) = &self.default_base_url {
+            require(
+                endpoint(base_url)?.query().is_none(),
+                "模板默认 Base URL 不接受 query",
+            )?;
+        }
+        for (op_name, op) in &self.operations {
+            if let Some(reconcile) = &op.reconcile_operation {
+                let target = self.operations.get(&reconcile.operation).ok_or_else(|| {
+                    err(
+                        "invalid_domain_package",
+                        format!(
+                            "操作 {op_name} 的核对目标 {} 不在同模板中",
+                            reconcile.operation
+                        ),
+                    )
+                })?;
+                require(
+                    target.effect == "read_only",
+                    format!("核对操作 {} 必须声明为 read_only", reconcile.operation),
+                )?;
+                let mut check_spec = reconcile.clone();
+                check_spec.implementation = Some(target.implementation.clone());
+                check_spec.validate()?;
+            }
+            let sample = ExternalTool {
+                schema_version: 2,
+                qualified_name: op_name.clone(),
+                description: op.description.clone(),
+                integration_ref: "template:1".into(),
+                implementation: op.implementation.clone(),
+                input_schema: op.input_schema.clone(),
+                output_schema: op.output_schema.clone(),
+                effect: op.effect.clone(),
+                constraints: BTreeMap::new(),
+                sensitive_parameters: Vec::new(),
+                required_auth: op.required_auth.clone(),
+                reconcile_operation: op.reconcile_operation.clone(),
+            };
+            sample.validate()?;
+        }
+        Ok(())
+    }
+
+    /// Materializes every operation in this template into concrete `ExternalTool` definitions
+    /// bound to `integration_ref`, freezing each `reconcile_operation`'s read-only endpoint.
+    pub fn build_external_tools(&self, integration_ref: &str) -> Result<Vec<ExternalTool>> {
+        let mut tools = Vec::with_capacity(self.operations.len());
+        for (op_name, op) in &self.operations {
+            let reconcile_operation = op.reconcile_operation.as_ref().map(|spec| {
+                let mut resolved = spec.clone();
+                if let Some(target) = self.operations.get(&spec.operation) {
+                    resolved.implementation = Some(target.implementation.clone());
+                }
+                resolved
+            });
+            let tool = ExternalTool {
+                schema_version: 2,
+                qualified_name: op_name.clone(),
+                description: op.description.clone(),
+                integration_ref: integration_ref.to_owned(),
+                implementation: op.implementation.clone(),
+                input_schema: op.input_schema.clone(),
+                output_schema: op.output_schema.clone(),
+                effect: op.effect.clone(),
+                constraints: BTreeMap::new(),
+                sensitive_parameters: Vec::new(),
+                required_auth: op.required_auth.clone(),
+                reconcile_operation,
+            };
+            tool.validate()?;
+            tools.push(tool);
+        }
+        Ok(tools)
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ExternalTool {
@@ -231,6 +444,8 @@ pub struct ExternalTool {
     pub sensitive_parameters: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub required_auth: Option<ToolAuthRequirement>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reconcile_operation: Option<ReconcileOperationSpec>,
 }
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
@@ -407,6 +622,9 @@ impl ExternalTool {
                     "无效幂等 Header",
                 )?;
             }
+        }
+        if let Some(reconcile) = &self.reconcile_operation {
+            reconcile.validate()?;
         }
         Ok(())
     }
