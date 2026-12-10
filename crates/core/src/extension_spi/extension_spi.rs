@@ -939,6 +939,30 @@ pub trait EngineExtension: Send + Sync {
     ) -> Result<()> {
         Ok(())
     }
+
+    /// Declared project/work configuration input slots `(payload_key, provider_source)` owned by this extension.
+    fn provided_configuration_slots(&self) -> &'static [(&'static str, &'static str)] {
+        &[]
+    }
+
+    /// Optional deterministic operation IDs derived by the owning extension during platform call preparation.
+    fn derive_platform_operations(
+        &self,
+        _store: &dyn crate::ProjectStore,
+        _request: &PlatformToolRequest,
+    ) -> Result<BTreeMap<String, Id>> {
+        Ok(BTreeMap::new())
+    }
+
+    /// Optional extension-owned delivery summary attached to workflow management read models.
+    fn workflow_delivery_summary(
+        &self,
+        _store: &dyn crate::ProjectStore,
+        _project: &str,
+        _instance_id: &str,
+    ) -> Result<Option<Value>> {
+        Ok(None)
+    }
 }
 
 static ENGINE_EXTENSIONS: OnceLock<RwLock<BTreeMap<String, Arc<dyn EngineExtension>>>> =

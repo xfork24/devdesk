@@ -246,6 +246,7 @@ impl PlatformExtension for CoreWorkspaceExtension {
             resources: Vec::new(),
             provided_inputs: Vec::new(),
             protected_workspace_paths: Vec::new(),
+            privileged: false,
         }]
     }
 

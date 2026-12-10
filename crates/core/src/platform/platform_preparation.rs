@@ -438,6 +438,24 @@ impl Engine {
                     .cloned(),
             )?;
         }
+        let mut derived_ops = serde_json::Map::new();
+        for ext in crate::registered_engine_extensions() {
+            for (k, v) in ext.derive_platform_operations(self.store.as_ref(), request)? {
+                derived_ops.insert(k, json!(v));
+            }
+        }
+        let mut call_data = json!({
+            "status": "prepared",
+            "request": request,
+            "handler": request.definition.qualified_name,
+            "root_instance_id": prepared.grant.data["root_instance_id"],
+            "workflow_authority": authority,
+            "preparation_id": prepared.grant.id,
+            "issuer": "kernel_platform",
+        });
+        if !derived_ops.is_empty() {
+            call_data["operations"] = Value::Object(derived_ops);
+        }
         let mut row = record(
             "platform_call",
             request.execution_id.clone(),
@@ -445,7 +463,7 @@ impl Engine {
             request.definition.qualified_name.clone(),
             1,
             None,
-            json!({"status":"prepared","request":request,"handler":request.definition.qualified_name,"root_instance_id":prepared.grant.data["root_instance_id"],"workflow_authority":authority,"preparation_id":prepared.grant.id,"issuer":"kernel_platform","operations":{"base":stable_object_id(self.store.as_ref(),&request.execution_id,"publish-base")?,"candidate":stable_object_id(self.store.as_ref(),&request.execution_id,"publish-candidate")?,"pull_request":stable_object_id(self.store.as_ref(),&request.execution_id,"publish-pr")?}}),
+            call_data,
             false,
         );
         row.id = request.execution_id.clone();

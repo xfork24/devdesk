@@ -25,7 +25,7 @@ use devdesk_core::{
     concurrency::{ReadSet, ResourceChange, ResourceVersion},
     extension_runtime::{
         PlatformAction, PlatformPlan, WorkflowCommit, WorkflowHeaderFacts, WorkflowResources,
-        interrupted_agent_retry_safe, one, read_chunk, version,
+        interrupted_agent_retry_safe, one, read_chunk, stable_object_id, version,
     },
     extensions::{Hook, ProvidedInput},
 };
@@ -34,6 +34,7 @@ use devdesk_domain::{
 };
 use runtime_support::{Eng, EngCommit};
 use serde_json::{Value, json};
+use std::collections::BTreeMap;
 use std::sync::{Arc, OnceLock};
 
 pub use ports::{
@@ -150,6 +151,7 @@ pub fn git_extension() -> ExtensionDescriptor {
         resources: vec![],
         provided_inputs: vec![],
         protected_workspace_paths: vec![".git"],
+        privileged: true,
     }
 }
 
@@ -190,6 +192,7 @@ pub fn tests_extension() -> ExtensionDescriptor {
             source: "verification_configuration",
         }],
         protected_workspace_paths: vec![],
+        privileged: true,
     }
 }
 
@@ -801,8 +804,14 @@ impl EngineExtension for EngineeringEngineExtension {
             return Ok(None);
         }
         let tests = project_configuration
-            .get("test_configuration")
+            .get("extension_configurations")
+            .and_then(|map| map.get("test_configuration"))
             .filter(|v| !v.is_null())
+            .or_else(|| {
+                project_configuration
+                    .get("test_configuration")
+                    .filter(|v| !v.is_null())
+            })
             .cloned()
             .map_or_else(
                 || discover_project_tests(engine).map(|found| json!(found.configuration)),
@@ -988,6 +997,117 @@ impl EngineExtension for EngineeringEngineExtension {
             )?;
         }
         Ok(())
+    }
+
+    fn provided_configuration_slots(&self) -> &'static [(&'static str, &'static str)] {
+        &[("test_configuration", "verification_configuration")]
+    }
+
+    fn derive_platform_operations(
+        &self,
+        store: &dyn devdesk_core::ProjectStore,
+        request: &PlatformToolRequest,
+    ) -> Result<BTreeMap<String, Id>> {
+        let mut ops = BTreeMap::new();
+        ops.insert(
+            "base".into(),
+            stable_object_id(store, &request.execution_id, "publish-base")?,
+        );
+        ops.insert(
+            "candidate".into(),
+            stable_object_id(store, &request.execution_id, "publish-candidate")?,
+        );
+        ops.insert(
+            "pull_request".into(),
+            stable_object_id(store, &request.execution_id, "publish-pr")?,
+        );
+        Ok(ops)
+    }
+
+    fn workflow_delivery_summary(
+        &self,
+        store: &dyn devdesk_core::ProjectStore,
+        project: &str,
+        instance_id: &str,
+    ) -> Result<Option<Value>> {
+        let key = format!("workflow-delivery:{instance_id}");
+        let snap = one(store, "governance", &key)?;
+        let Some(raw) = snap.value else {
+            return Ok(None);
+        };
+        let row = ConfigurationRecord::from_storage(raw)?;
+        if row.r#type != "workflow_delivery" || row.scope.project_id() != Some(project) {
+            return Ok(None);
+        }
+        let trunc = |v: Option<&str>, limit: usize| -> Option<String> {
+            v.map(|s| s.chars().take(limit).collect())
+        };
+        let pull_request_url = trunc(
+            row.data["publication"]["pull_request"]["url"].as_str(),
+            1024,
+        );
+        let pull_request_number = row.data["publication"]["pull_request"]["number"].as_u64();
+        let source_revision = trunc(row.data["publication"]["source_revision"].as_str(), 64);
+        let target_revision = trunc(row.data["publication"]["target_revision"].as_str(), 64);
+        let candidate_revision = trunc(row.data["publication"]["revision"].as_str(), 64);
+        let mut merged_revision = trunc(row.data["completion"]["revision"].as_str(), 64);
+        let mut merged = row.data["completion"]["pull_request"]["merged"].as_bool() == Some(true);
+        let synchronized = row.data["synchronized"].as_bool() == Some(true);
+
+        if !merged
+            && let Some(candidate) = candidate_revision.as_deref()
+            && let Ok(inst) = one(store, "governance", instance_id)
+            && let Some(inst_val) = inst.value
+            && let Some(steps) = inst_val["data"]["steps"].as_array()
+        {
+            'steps: for step in steps.iter().rev() {
+                let Some(call_id) = step["tool_call_id"].as_str() else {
+                    continue;
+                };
+                let Ok(call) = one(store, "governance", call_id) else {
+                    continue;
+                };
+                let Some(call_val) = call.value else {
+                    continue;
+                };
+                if call_val["type"] != "platform_call"
+                    || call_val["data"]["handler"] != "git.delivery.merge"
+                {
+                    continue;
+                }
+                let Some(effect_id) = call_val["data"]["effect_id"].as_str() else {
+                    continue;
+                };
+                let stage = format!("platform-publish-stage:{effect_id}:merge");
+                for phase in ["recovery_merge", "result"] {
+                    if let Ok(obs) = one(
+                        store,
+                        "platform_observation_head",
+                        &json!([stage, phase]).to_string(),
+                    ) && let Some(obs_val) = obs.value
+                    {
+                        let ok_res = &obs_val["data"]["result"]["Ok"];
+                        if ok_res["merged"].as_bool() == Some(true)
+                            && ok_res["head"].as_str() == Some(candidate)
+                        {
+                            merged = true;
+                            merged_revision = trunc(ok_res["merge_commit"].as_str(), 64);
+                            break 'steps;
+                        }
+                    }
+                }
+            }
+        }
+        Ok(Some(json!({
+            "pull_request_url": pull_request_url,
+            "pull_request_number": pull_request_number,
+            "source_revision": source_revision,
+            "target_revision": target_revision,
+            "candidate_revision": candidate_revision,
+            "merged_revision": merged_revision,
+            "merged": merged,
+            "synchronized": synchronized,
+        })))
     }
 }
 

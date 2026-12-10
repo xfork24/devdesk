@@ -59,6 +59,7 @@ impl PlatformExtension for MockExtension {
                 source: "mock_config_provider",
             }],
             protected_workspace_paths: vec![".mock-meta"],
+            privileged: true,
         }]
     }
 
@@ -420,4 +421,9 @@ fn mock_extension_exercises_full_l1_spi_without_core_changes() {
         .extension_state_put("mock.ext", "order-42", Some(0), &json!({"stale": true}))
         .unwrap_err();
     assert!(conflict.is(ErrorCode::RevisionConflict));
+
+    // 10. Metadata-driven privilege flag works generically for any L1 extension without prefix checks.
+    devdesk_adapters::register_core_extensions();
+    assert!(devdesk_core::extension_is_privileged("mock.ext/1"));
+    assert!(!devdesk_core::extension_is_privileged("core.workspace/1"));
 }

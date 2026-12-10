@@ -414,34 +414,46 @@ impl Engine {
                 let standard_ref = project_standard
                     .as_ref()
                     .map(|standard| &standard.standard.id);
-                let mut test_configuration = p
-                    .get("test_configuration")
-                    .filter(|v| !v.is_null())
-                    .cloned()
-                    .unwrap_or(Value::Null);
-                for ext in crate::registered_engine_extensions() {
-                    if let Some(resolved) =
-                        ext.resolve_provided_input(self, "verification_configuration", p)?
-                    {
-                        test_configuration = resolved;
-                        break;
-                    }
-                }
-                if !test_configuration.is_null() {
-                    for ext in crate::registered_engine_extensions() {
-                        ext.validate_provided_input(
-                            "verification_configuration",
-                            &test_configuration,
-                        )?;
-                    }
-                }
-                let mut config_data = json!({"test_configuration":test_configuration,"orchestration":orchestration,"manager_turn_timeout_minutes":manager_turn_timeout_minutes,"schema_version":4,"workflow_ref":workflow.id,"role_agent_bindings":bindings,"standard_ref":standard_ref,
+                let mut extension_configurations: BTreeMap<String, Value> =
+                    match p.get("extension_configurations").filter(|v| !v.is_null()) {
+                        Some(value) => serde_json::from_value(value.clone()).map_err(|e| {
+                            err(
+                                "invalid_params",
+                                format!("extension_configurations 无效：{e}"),
+                            )
+                        })?,
+                        None => BTreeMap::new(),
+                    };
+                let mut config_data = json!({"orchestration":orchestration,"manager_turn_timeout_minutes":manager_turn_timeout_minutes,"schema_version":4,"workflow_ref":workflow.id,"role_agent_bindings":bindings,"standard_ref":standard_ref,
                     "base_workflow_ref":project_standard.as_ref().map(|standard| &standard.base_entry),
                     "standard_provenance":project_standard.as_ref().map(|standard|json!({
                         "base_standard_ref":standard.standard.id,"overrides":standard.provenance["overrides"],
                         "source_rewrites":standard.rewrites,"snapshot_digest":standard.provenance["snapshot_digest"]
                     })),
                     "orchestrator_role_ref":legacy_role,"harness_permission_ref":p["harness_permission_ref"],"sandbox_ref":permission_selection(&selected_state)?.sandbox_ref,"sandbox_permission_ref":p["sandbox_permission_ref"]});
+                for ext in crate::registered_engine_extensions() {
+                    for &(slot_key, provider_source) in ext.provided_configuration_slots() {
+                        let mut value = extension_configurations
+                            .get(slot_key)
+                            .filter(|v| !v.is_null())
+                            .or_else(|| p.get(slot_key).filter(|v| !v.is_null()))
+                            .cloned()
+                            .unwrap_or(Value::Null);
+                        if let Some(resolved) =
+                            ext.resolve_provided_input(self, provider_source, p)?
+                        {
+                            value = resolved;
+                        }
+                        if !value.is_null() {
+                            ext.validate_provided_input(provider_source, &value)?;
+                            extension_configurations.insert(slot_key.to_owned(), value.clone());
+                        }
+                        config_data[slot_key] = value;
+                    }
+                }
+                if !extension_configurations.is_empty() {
+                    config_data["extension_configurations"] = json!(extension_configurations);
+                }
                 if !runtime_bindings.is_empty() {
                     config_data["role_runtime_bindings"] = json!(runtime_bindings);
                 }

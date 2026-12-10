@@ -16,7 +16,7 @@ pub struct Hook {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ProvidedInput {
     pub name: &'static str,
-    /// Extension-defined provider key (for example `"verification_configuration"`).
+    /// Extension-defined provider key (for example `"external_provider_config"`).
     pub source: &'static str,
 }
 

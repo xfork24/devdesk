@@ -1363,14 +1363,31 @@ impl WorkflowReadStore for SqliteStore {
         id: &str,
         child_offset: u64,
     ) -> Result<devdesk_core::read_models::WorkflowManagementSummary> {
-        read_models::management(
-            &self.connection,
-            self.project_id
-                .as_deref()
-                .ok_or_else(|| err("project_required", "流程摘要需要明确项目"))?,
-            id,
-            child_offset,
-        )
+        let project = self
+            .project_id
+            .as_deref()
+            .ok_or_else(|| err("project_required", "流程摘要需要明确项目"))?;
+        let mut summary = read_models::management(&self.connection, project, id, child_offset)?;
+        let extensions = devdesk_core::registered_engine_extensions();
+        if !extensions.is_empty() {
+            for child in &mut summary.children {
+                for ext in &extensions {
+                    if let Some(delivery) =
+                        ext.workflow_delivery_summary(self, project, &child.id)?
+                    {
+                        child.delivery = Some(delivery);
+                        break;
+                    }
+                }
+            }
+            for ext in &extensions {
+                if let Some(delivery) = ext.workflow_delivery_summary(self, project, id)? {
+                    summary.delivery = Some(delivery);
+                    break;
+                }
+            }
+        }
+        Ok(summary)
     }
     fn workflow_progress(
         &self,

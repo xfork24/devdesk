@@ -102,6 +102,9 @@ pub struct ExtensionDescriptor {
     pub resources: Vec<&'static str>,
     pub provided_inputs: Vec<ProvidedInput>,
     pub protected_workspace_paths: Vec<&'static str>,
+    /// Marks extensions that grant privileged host capabilities (e.g. repository, Docker,
+    /// or external execution access) so install-time permission review flags them generically.
+    pub privileged: bool,
 }
 
 impl ExtensionDescriptor {
@@ -609,6 +612,15 @@ pub fn protected_workspace_paths(
     read_global().protected_workspace_paths(harness_paths, active_extensions)
 }
 
+/// Returns true when the registered extension descriptor for `reference` (e.g. `foo.bar/1`)
+/// explicitly declares `privileged: true`.
+pub fn extension_is_privileged(reference: &str) -> bool {
+    read_global()
+        .extensions
+        .iter()
+        .any(|ext| ext.reference() == reference && ext.privileged)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -646,6 +658,7 @@ mod tests {
             resources: vec!["assets"],
             provided_inputs: vec![],
             protected_workspace_paths: vec![".sample"],
+            privileged: true,
         };
         registry.register_extension(ext.clone()).unwrap();
         assert!(registry.handler_known("custom.ext.op"));
@@ -687,6 +700,7 @@ mod tests {
             resources: vec![],
             provided_inputs: vec![],
             protected_workspace_paths: vec![],
+            privileged: false,
         };
         assert!(registry.register_extension(conflict).is_err());
     }

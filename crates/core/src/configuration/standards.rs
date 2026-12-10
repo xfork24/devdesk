@@ -223,17 +223,39 @@ pub(crate) fn select_work_configuration_for(
         .cloned()
         .unwrap_or(json!({"mode":"manual"}));
     crate::workflow_driving::validate_selection(state, &orchestration, scope)?;
-    let tests = payload
-        .get("test_configuration")
-        .or_else(|| data.get("test_configuration"))
-        .cloned()
-        .unwrap_or(Value::Null);
-    if !tests.is_null() {
-        for ext in crate::registered_engine_extensions() {
-            ext.validate_provided_input("verification_configuration", &tests)?;
+    let mut extension_configurations: BTreeMap<String, Value> = match payload
+        .get("extension_configurations")
+        .or_else(|| data.get("extension_configurations"))
+        .filter(|v| !v.is_null())
+    {
+        Some(value) => serde_json::from_value(value.clone()).map_err(|e| {
+            err(
+                "invalid_params",
+                format!("extension_configurations 无效：{e}"),
+            )
+        })?,
+        None => BTreeMap::new(),
+    };
+    let mut selection = json!({"orchestration":orchestration,"schema_version":1,"work":work,"standard_ref":standard,"workflow_ref":workflow,"base_workflow_ref":base_workflow,"standard_provenance":provenance,"role_agent_bindings":bindings,"harness_permission_ref":context,"sandbox_ref":sandbox,"sandbox_permission_ref":sandbox_profile,"source_configuration_ref":inherited.map(|r|json!(r.id)).or_else(||payload.get("source_configuration_ref").cloned())});
+    for ext in crate::registered_engine_extensions() {
+        for &(slot_key, provider_source) in ext.provided_configuration_slots() {
+            let value = extension_configurations
+                .get(slot_key)
+                .filter(|v| !v.is_null())
+                .or_else(|| payload.get(slot_key).filter(|v| !v.is_null()))
+                .or_else(|| data.get(slot_key).filter(|v| !v.is_null()))
+                .cloned()
+                .unwrap_or(Value::Null);
+            if !value.is_null() {
+                ext.validate_provided_input(provider_source, &value)?;
+                extension_configurations.insert(slot_key.to_owned(), value.clone());
+            }
+            selection[slot_key] = value;
         }
     }
-    let mut selection = json!({"test_configuration":tests,"orchestration":orchestration,"schema_version":1,"work":work,"standard_ref":standard,"workflow_ref":workflow,"base_workflow_ref":base_workflow,"standard_provenance":provenance,"role_agent_bindings":bindings,"harness_permission_ref":context,"sandbox_ref":sandbox,"sandbox_permission_ref":sandbox_profile,"source_configuration_ref":inherited.map(|r|json!(r.id)).or_else(||payload.get("source_configuration_ref").cloned())});
+    if !extension_configurations.is_empty() {
+        selection["extension_configurations"] = json!(extension_configurations);
+    }
     if !runtime_bindings.is_empty() {
         selection["role_runtime_bindings"] = json!(runtime_bindings);
     }

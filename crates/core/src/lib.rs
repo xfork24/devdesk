@@ -223,9 +223,9 @@ pub mod extension_runtime {
 pub mod handler_registry;
 pub use handler_registry::{
     CoreInputProvider, ExtensionDescriptor, PlatformRegistry, ReconciliationKind,
-    RegisteredHandler, ToolSemantics, core_input_requires_selection, handler_known,
-    handler_semantics, protected_workspace_paths, provide_core_input, register_core_input_provider,
-    register_extension, validate_core_input_selection,
+    RegisteredHandler, ToolSemantics, core_input_requires_selection, extension_is_privileged,
+    handler_known, handler_semantics, protected_workspace_paths, provide_core_input,
+    register_core_input_provider, register_extension, validate_core_input_selection,
 };
 pub use platform_facts::EvidenceFact;
 pub use platform_preparation::PreparedConfiguredPlatform;

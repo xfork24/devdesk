@@ -220,11 +220,21 @@ DEEP_ENGINEERING_VOCABULARY = re.compile(
     r'|"git\.'
     r'|"tests\.'
     r'|"github\.'
+    r'|"engineering\.'
     r'|engineering\.sqlite3'
     r'|git_snapshot'
     r'|github_projects'
     r'|engineering_bundle'
-    r'|engineering-tool-',
+    r'|engineering-tool-'
+    r'|test_configuration'
+    r'|verification_configuration'
+    r'|pull_request_url'
+    r'|pull_request_number'
+    r'|WorkflowDeliverySummary'
+    r'|publish-base'
+    r'|publish-candidate'
+    r'|publish-pr'
+    r'|git\.delivery\.merge',
     re.IGNORECASE,
 )
 RATCHET_CRATES = (

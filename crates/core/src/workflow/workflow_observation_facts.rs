@@ -571,6 +571,7 @@ mod tests {
             resources: vec![],
             provided_inputs: vec![],
             protected_workspace_paths: vec![],
+            privileged: false,
         });
         let tool = crate::governance::record(
             "tool",

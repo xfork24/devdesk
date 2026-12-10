@@ -256,6 +256,7 @@ mod tests {
                 source: "sample_provider",
             }],
             protected_workspace_paths: vec![],
+            privileged: false,
         });
         let capabilities = Capabilities::current();
         let ext = capabilities

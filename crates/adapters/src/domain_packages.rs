@@ -828,7 +828,7 @@ impl Package {
             .requires
             .extensions
             .iter()
-            .any(|ext| ext.starts_with("engineering."))
+            .any(|ext| devdesk_core::extension_is_privileged(ext))
         {
             risk_flags.insert("privileged_extension");
         }
