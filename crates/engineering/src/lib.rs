@@ -77,22 +77,22 @@ pub const ENGINEERING_TESTS: &str = "engineering.tests/1";
 /// Descriptor for the `engineering.git/1` extension group.
 pub fn git_extension() -> ExtensionDescriptor {
     ExtensionDescriptor {
-        id: "engineering.git",
+        id: "engineering.git".into(),
         version: 1,
         handlers: vec![
             RegisteredHandler {
-                name: "workspace.current",
+                name: "workspace.current".into(),
                 semantics: ToolSemantics::read_only(),
             },
             RegisteredHandler {
-                name: "workspace.snapshot",
+                name: "workspace.snapshot".into(),
                 semantics: ToolSemantics {
                     produces_workspace_snapshot: true,
                     ..ToolSemantics::standard()
                 },
             },
             RegisteredHandler {
-                name: "workspace.checkpoint",
+                name: "workspace.checkpoint".into(),
                 semantics: ToolSemantics {
                     produces_workspace_snapshot: true,
                     is_workspace_checkpoint: true,
@@ -100,40 +100,40 @@ pub fn git_extension() -> ExtensionDescriptor {
                 },
             },
             RegisteredHandler {
-                name: "workspace.target",
+                name: "workspace.target".into(),
                 semantics: ToolSemantics::standard(),
             },
             RegisteredHandler {
-                name: "git.source.publish",
+                name: "git.source.publish".into(),
                 semantics: ToolSemantics {
                     reconciliation: ReconciliationKind::SourcePublication,
                     ..ToolSemantics::standard()
                 },
             },
             RegisteredHandler {
-                name: "git.delivery.open",
+                name: "git.delivery.open".into(),
                 semantics: ToolSemantics {
                     reconciliation: ReconciliationKind::DeliveryOpen,
                     ..ToolSemantics::standard()
                 },
             },
             RegisteredHandler {
-                name: "git.delivery.merge",
+                name: "git.delivery.merge".into(),
                 semantics: ToolSemantics {
                     reconciliation: ReconciliationKind::DeliveryMerge,
                     ..ToolSemantics::standard()
                 },
             },
             RegisteredHandler {
-                name: "git.candidate",
+                name: "git.candidate".into(),
                 semantics: ToolSemantics::standard(),
             },
             RegisteredHandler {
-                name: "git.advance",
+                name: "git.advance".into(),
                 semantics: ToolSemantics::standard(),
             },
             RegisteredHandler {
-                name: "git.publish",
+                name: "git.publish".into(),
                 semantics: ToolSemantics {
                     requires_network: true,
                     reconciliation: ReconciliationKind::RemotePublish,
@@ -141,21 +141,24 @@ pub fn git_extension() -> ExtensionDescriptor {
                 },
             },
         ],
-        core_inputs: vec!["engineering.git.head", "engineering.git.snapshot"],
-        core_input_selections: vec!["engineering.git.snapshot"],
+        core_inputs: vec![
+            "engineering.git.head".into(),
+            "engineering.git.snapshot".into(),
+        ],
+        core_input_selections: vec!["engineering.git.snapshot".into()],
         hooks: vec![
             Hook {
-                name: "worktree_branch",
+                name: "worktree_branch".into(),
                 core: None,
             },
             Hook {
-                name: "pull_request_creation",
+                name: "pull_request_creation".into(),
                 core: None,
             },
         ],
         resources: vec![],
         provided_inputs: vec![],
-        protected_workspace_paths: vec![".git"],
+        protected_workspace_paths: vec![".git".into()],
         privileged: true,
     }
 }
@@ -163,11 +166,11 @@ pub fn git_extension() -> ExtensionDescriptor {
 /// Descriptor for the `engineering.tests/1` extension group.
 pub fn tests_extension() -> ExtensionDescriptor {
     ExtensionDescriptor {
-        id: "engineering.tests",
+        id: "engineering.tests".into(),
         version: 1,
         handlers: vec![
             RegisteredHandler {
-                name: "tests.run",
+                name: "tests.run".into(),
                 semantics: ToolSemantics {
                     read_only_agent_call: true,
                     requires_runtime_lease: true,
@@ -177,7 +180,7 @@ pub fn tests_extension() -> ExtensionDescriptor {
                 },
             },
             RegisteredHandler {
-                name: "tests.project",
+                name: "tests.project".into(),
                 semantics: ToolSemantics {
                     evaluates_external_test_failure: true,
                     optional_when_input_field_null: Some(("test_configuration", "regression")),
@@ -188,13 +191,13 @@ pub fn tests_extension() -> ExtensionDescriptor {
         core_inputs: vec![],
         core_input_selections: vec![],
         hooks: vec![Hook {
-            name: "test_discovery",
-            core: Some("engineering.git.snapshot"),
+            name: "test_discovery".into(),
+            core: Some("engineering.git.snapshot".into()),
         }],
-        resources: vec!["reporters", "authoring_guidance"],
+        resources: vec!["reporters".into(), "authoring_guidance".into()],
         provided_inputs: vec![ProvidedInput {
-            name: "test_configuration",
-            source: "verification_configuration",
+            name: "test_configuration".into(),
+            source: "verification_configuration".into(),
         }],
         protected_workspace_paths: vec![],
         privileged: true,
@@ -242,7 +245,7 @@ impl EngineExtension for EngineeringEngineExtension {
         Ok(snapshot.value.is_some().then_some(snapshot))
     }
 
-    fn id(&self) -> &'static str {
+    fn id(&self) -> &str {
         ENGINEERING_GIT
     }
 

@@ -145,7 +145,7 @@ impl Engine {
             if value.is_none() {
                 for ext in crate::registered_engine_extensions() {
                     if let Some(v) =
-                        ext.resolve_provided_input(self, source, &configuration.data)?
+                        ext.resolve_provided_input(self, &source, &configuration.data)?
                     {
                         value = Some(v);
                         break;

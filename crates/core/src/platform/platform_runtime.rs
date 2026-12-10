@@ -682,17 +682,31 @@ impl Engine {
                 }
             }
             PlatformAction::Extension {
+                extension_id,
+                extension_revision,
                 handler,
                 request,
                 plan,
-                ..
             } => terminal((|| {
-                let ext = crate::extension_for_handler(handler).ok_or_else(|| {
-                    err(
+                let unavailable = || {
+                    let error = err(
                         "extension_unavailable",
-                        format!("平台工具处理器 {handler} 所属扩展未注册"),
-                    )
-                })?;
+                        format!("平台工具处理器 {handler} 的原扩展版本不可用"),
+                    );
+                    if fresh {
+                        error.technical_not_applied()
+                    } else {
+                        error
+                    }
+                };
+                let ext = crate::extension_for_handler(handler).ok_or_else(unavailable)?;
+                if ext.id() != extension_id
+                    || extension_revision
+                        .as_deref()
+                        .is_some_and(|revision| ext.execution_revision() != Some(revision))
+                {
+                    return Err(unavailable());
+                }
                 let ctx = crate::ExtensionContext {
                     store: self.store.as_ref(),
                     artifacts: self.artifacts.as_ref(),

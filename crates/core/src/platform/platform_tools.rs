@@ -2,8 +2,11 @@
 use crate::*;
 
 /// Every platform handler registered on this Host (kernel + registered extensions).
-pub fn platform_handlers() -> Vec<&'static str> {
+pub fn platform_handlers() -> Vec<String> {
     crate::handler_registry::registered_platform_handlers()
+        .into_iter()
+        .map(std::borrow::Cow::into_owned)
+        .collect()
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PlatformToolRequest {

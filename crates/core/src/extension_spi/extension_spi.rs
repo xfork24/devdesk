@@ -5,10 +5,9 @@
 //! providers, provided workflow inputs, connection validators, and entity purge
 //! hooks through this module without modifying `devdesk-core`.
 use crate::{
-    CatalogStore, ConfigurationBundle, EntityStore, ExtensionDescriptor, ExtensionStateStore,
-    PlatformToolRequest, ProjectStore, ResourceCommitStore,
+    CatalogStore, ConfigurationBundle, CoreInputProvider, EntityStore, ExtensionDescriptor,
+    ExtensionStateStore, PlatformToolRequest, ProjectStore, ResourceCommitStore,
     concurrency::{ReadSet, ResourceChange, ResourceSnapshot, ResourceVersion},
-    handler_registry::register_extension,
     ports::{ArtifactStore, DomainReader, FrozenResourceLease},
 };
 use devdesk_domain::{
@@ -84,10 +83,38 @@ pub enum ExtensionReconcileOutcome {
 /// Executable L1 host extension contract.
 pub trait PlatformExtension: Send + Sync {
     /// Stable extension identifier (for example `"sample.workspace"` or `"core.workspace"`).
-    fn id(&self) -> &'static str;
+    fn id(&self) -> &str;
 
     /// Extension group descriptors to publish into `PlatformRegistry`.
     fn descriptors(&self) -> Vec<ExtensionDescriptor>;
+
+    /// Identifies the approved executable behind a persisted platform intent.
+    fn execution_revision(&self) -> Option<&str> {
+        None
+    }
+
+    /// Optional dynamic provider published with its core-input descriptor.
+    fn core_input_provider(self: Arc<Self>, _name: &str) -> Option<Arc<dyn CoreInputProvider>> {
+        None
+    }
+
+    /// Optional dynamic provider owned by this version of an extension group.
+    fn workspace_provider(
+        self: Arc<Self>,
+        _reference: &str,
+    ) -> Option<Arc<dyn WorkspaceLeaseProvider>> {
+        None
+    }
+
+    /// RPC names advertised by a dynamically installed extension.
+    fn declared_rpc_methods(&self) -> &[String] {
+        &[]
+    }
+
+    /// Whether to schedule ticks without a runnable operation in the ledger.
+    fn has_periodic_tick(&self) -> bool {
+        false
+    }
 
     /// Optional kernel-bundled configuration catalog records owned by this extension.
     fn configuration_bundle(&self) -> Option<ConfigurationBundle> {
@@ -216,7 +243,7 @@ pub trait PlatformExtension: Send + Sync {
 /// (for example `"sample.workspace/1"` or `"core.workspace/1"`).
 pub trait WorkspaceLeaseProvider: Send + Sync {
     /// Extension reference matching `FrozenResourceSource::ExtensionWorkspace.extension`.
-    fn extension_id(&self) -> &'static str;
+    fn extension_id(&self) -> &str;
 
     /// Materializes a read-only workspace view inside `metadata_dir` and returns the mount path.
     fn mount_read_only(
@@ -308,10 +335,10 @@ impl<'a> HookDispatcher<'a> {
 
 #[derive(Default)]
 struct ExtensionRuntimeRegistry {
-    extensions: Vec<Arc<dyn PlatformExtension>>,
-    by_id: BTreeMap<String, usize>,
-    by_group: BTreeMap<String, usize>,
-    by_handler: BTreeMap<String, usize>,
+    extensions: BTreeMap<String, Arc<dyn PlatformExtension>>,
+    registration_order: Vec<String>,
+    by_group: BTreeMap<String, String>,
+    by_handler: BTreeMap<String, String>,
 }
 
 static EXTENSION_RUNTIME: OnceLock<RwLock<ExtensionRuntimeRegistry>> = OnceLock::new();
@@ -358,29 +385,133 @@ fn lock_err(error: impl std::fmt::Display) -> devdesk_domain::Error {
 /// Idempotent when called again with the same extension `id()`.
 pub fn register_platform_extension(extension: Arc<dyn PlatformExtension>) -> Result<()> {
     let mut reg = runtime_registry().write().map_err(lock_err)?;
-    if reg.by_id.contains_key(extension.id()) {
+    if reg.extensions.contains_key(extension.id()) {
         return Ok(());
     }
     let descriptors = extension.descriptors();
-    for descriptor in &descriptors {
-        let reference = descriptor.reference();
-        if crate::handler_registry::registered_extension_group(&reference).is_none() {
-            register_extension(descriptor.clone())?;
-        }
-    }
-    let idx = reg.extensions.len();
-    reg.by_id.insert(extension.id().to_owned(), idx);
-    for descriptor in &descriptors {
-        reg.by_group.insert(descriptor.reference(), idx);
-        for handler in &descriptor.handlers {
-            reg.by_handler.insert(handler.name.to_owned(), idx);
-        }
-    }
+    let pending = descriptors
+        .iter()
+        .filter(|descriptor| {
+            crate::handler_registry::registered_extension_group(&descriptor.reference()).is_none()
+        })
+        .cloned()
+        .collect();
+    crate::handler_registry::publish_extension_descriptors(&[], pending, Vec::new(), &[], || {
+        Ok(())
+    })?;
     if let Some(bundle) = extension.configuration_bundle() {
         register_extension_bundle(bundle);
     }
-    reg.extensions.push(extension);
+    install_runtime(&mut reg, extension, &descriptors);
     Ok(())
+}
+
+fn install_runtime(
+    reg: &mut ExtensionRuntimeRegistry,
+    extension: Arc<dyn PlatformExtension>,
+    descriptors: &[ExtensionDescriptor],
+) {
+    let id = extension.id().to_owned();
+    for descriptor in descriptors {
+        reg.by_group.insert(descriptor.reference(), id.clone());
+        for handler in &descriptor.handlers {
+            reg.by_handler.insert(handler.name.to_string(), id.clone());
+        }
+    }
+    if reg.extensions.insert(id.clone(), extension).is_none() {
+        reg.registration_order.push(id);
+    }
+}
+
+/// Publishes a dynamic extension after validation and durable registration.
+pub fn replace_platform_extension(
+    previous: Option<&Arc<dyn PlatformExtension>>,
+    replacement: Arc<dyn PlatformExtension>,
+    persist: impl FnOnce() -> Result<()>,
+) -> Result<()> {
+    let mut registry = runtime_registry().write().map_err(lock_err)?;
+    let id = replacement.id().to_owned();
+    let original = registry.extensions.get(&id);
+    let owned = match (previous, original) {
+        (None, None) => true,
+        (Some(expected), Some(current)) => Arc::ptr_eq(expected, current),
+        _ => false,
+    };
+    if !owned {
+        return Err(devdesk_domain::err(
+            "duplicate_extension",
+            format!("扩展 {id} 已由其他模块注册"),
+        ));
+    }
+    for method in replacement.declared_rpc_methods() {
+        if registry
+            .extensions
+            .iter()
+            .any(|(owner, ext)| owner != &id && ext.owns_rpc(method))
+        {
+            return Err(devdesk_domain::err(
+                "duplicate_extension",
+                format!("扩展 RPC {method} 已注册"),
+            ));
+        }
+    }
+    let old = original.map(extension_references).unwrap_or_default();
+    let next = replacement.descriptors();
+    let inputs = next
+        .iter()
+        .flat_map(|descriptor| &descriptor.core_inputs)
+        .filter_map(|name| {
+            replacement
+                .clone()
+                .core_input_provider(name)
+                .map(|provider| (name.to_string(), provider))
+        })
+        .collect();
+    crate::handler_registry::publish_extension_descriptors(
+        &old,
+        next.clone(),
+        inputs,
+        replacement.declared_rpc_methods(),
+        persist,
+    )?;
+    registry.by_group.retain(|_, owner| owner != &id);
+    registry.by_handler.retain(|_, owner| owner != &id);
+    install_runtime(&mut registry, replacement, &next);
+    Ok(())
+}
+
+/// Removes a specific registration and leaves already admitted calls with their original Arc.
+pub fn unregister_platform_extension(
+    expected: &Arc<dyn PlatformExtension>,
+    persist: impl FnOnce() -> Result<()>,
+) -> Result<()> {
+    let mut registry = runtime_registry().write().map_err(lock_err)?;
+    let id = expected.id();
+    let original = registry
+        .extensions
+        .get(id)
+        .filter(|current| Arc::ptr_eq(current, expected))
+        .ok_or_else(|| err_code(ErrorCode::ExtensionUnavailable, "待卸载扩展已变更"))?;
+    crate::handler_registry::publish_extension_descriptors(
+        &extension_references(original),
+        Vec::new(),
+        Vec::new(),
+        &[],
+        persist,
+    )?;
+    registry.by_group.retain(|_, owner| owner != id);
+    registry.by_handler.retain(|_, owner| owner != id);
+    registry.registration_order.retain(|owner| owner != id);
+    registry.extensions.remove(id);
+    Ok(())
+}
+
+fn extension_references(extension: &Arc<dyn PlatformExtension>) -> Vec<String> {
+    extension
+        .descriptors()
+        .iter()
+        .map(ExtensionDescriptor::reference)
+        .collect()
 }
 
 /// Looks up the executable L1 extension owning a registered platform tool handler.
@@ -390,7 +521,8 @@ pub fn extension_for_handler(handler: &str) -> Option<Arc<dyn PlatformExtension>
         .unwrap_or_else(|poisoned| poisoned.into_inner());
     reg.by_handler
         .get(handler)
-        .map(|&idx| reg.extensions[idx].clone())
+        .and_then(|id| reg.extensions.get(id))
+        .cloned()
 }
 
 /// Looks up the executable L1 extension owning an extension group reference (e.g. `"mock.ext/1"`).
@@ -400,16 +532,20 @@ pub fn extension_for_group(reference: &str) -> Option<Arc<dyn PlatformExtension>
         .unwrap_or_else(|poisoned| poisoned.into_inner());
     reg.by_group
         .get(reference)
-        .map(|&idx| reg.extensions[idx].clone())
+        .and_then(|id| reg.extensions.get(id))
+        .cloned()
 }
 
 /// Returns all registered executable L1 extensions in registration order.
 pub fn registered_platform_extensions() -> Vec<Arc<dyn PlatformExtension>> {
-    runtime_registry()
+    let registry = runtime_registry()
         .read()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
-        .extensions
-        .clone()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    registry
+        .registration_order
+        .iter()
+        .map(|id| registry.extensions[id].clone())
+        .collect()
 }
 
 /// Returns `true` if any registered L1 extension claims RPC `method`.
@@ -487,6 +623,15 @@ pub fn registered_scrubbed_env_vars() -> Vec<&'static str> {
     vars
 }
 
+pub fn has_periodic_extension_tick() -> bool {
+    runtime_registry()
+        .read()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .extensions
+        .values()
+        .any(|extension| extension.has_periodic_tick())
+}
+
 /// Runs one background tick across all registered L1 extensions.
 pub fn tick_registered_extensions(ctx: &ExtensionContext<'_>) -> Result<bool> {
     let mut progressed = false;
@@ -508,6 +653,11 @@ pub fn register_workspace_lease_provider(provider: Arc<dyn WorkspaceLeaseProvide
 
 /// Resolves the workspace lease provider for an `ExtensionWorkspace.extension` reference.
 pub fn workspace_lease_provider(extension_id: &str) -> Result<Arc<dyn WorkspaceLeaseProvider>> {
+    if let Some(provider) = extension_for_group(extension_id)
+        .and_then(|extension| extension.workspace_provider(extension_id))
+    {
+        return Ok(provider);
+    }
     lease_providers()
         .read()
         .map_err(lock_err)?
@@ -544,7 +694,7 @@ pub struct WorkspaceRecoveryAuthority<'a> {
 /// in workflow recovery/evidence using the kernel's OCC commit primitives.
 #[allow(clippy::too_many_arguments)]
 pub trait EngineExtension: Send + Sync {
-    fn id(&self) -> &'static str;
+    fn id(&self) -> &str;
 
     fn execute_command(
         &self,
@@ -1104,12 +1254,18 @@ pub fn on_extension_project_connected(
 
 /// Lists all registered workspace lease providers.
 pub fn workspace_lease_providers() -> Vec<Arc<dyn WorkspaceLeaseProvider>> {
-    lease_providers()
+    let mut providers: BTreeMap<_, _> = lease_providers()
         .read()
         .unwrap_or_else(|poisoned| poisoned.into_inner())
-        .values()
-        .cloned()
-        .collect()
+        .clone();
+    for extension in registered_platform_extensions() {
+        for reference in extension_references(&extension) {
+            if let Some(provider) = extension.clone().workspace_provider(&reference) {
+                providers.insert(reference, provider);
+            }
+        }
+    }
+    providers.into_values().collect()
 }
 
 /// Returns `true` if any registered platform extension claims ownership of the journal body.

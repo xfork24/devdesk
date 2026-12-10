@@ -760,7 +760,9 @@ impl Engine {
 
     /// Runs registered engine-level extension background resource stages.
     pub fn tick_extension_resources(&self) -> Result<()> {
-        tick_engine_extensions(self)
+        tick_engine_extensions(self)?;
+        self.tick_extensions()?;
+        Ok(())
     }
 
     pub fn run_scheduling_stage(

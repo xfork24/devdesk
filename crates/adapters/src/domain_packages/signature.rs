@@ -25,7 +25,7 @@ pub struct PackageSignature {
     pub signed_at: Option<String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct TrustedKey {
     pub key_id: String,
     pub publisher: String,

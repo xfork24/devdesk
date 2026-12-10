@@ -19,6 +19,8 @@ pub enum PlatformAction {
         extension_id: String,
         handler: String,
         request: Box<PlatformToolRequest>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        extension_revision: Option<String>,
         plan: Value,
     },
     EngineExtension {
@@ -234,6 +236,7 @@ impl Engine {
                             extension_id: ext.id().to_owned(),
                             handler: handler.to_owned(),
                             request: Box::new(request.clone()),
+                            extension_revision: ext.execution_revision().map(str::to_owned),
                             plan: prepared.plan,
                         }
                     } else {

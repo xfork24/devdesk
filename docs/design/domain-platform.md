@@ -3,7 +3,7 @@
 DevDesk 0.6.0 采用 **L0 / L1 / L2 三层领域平台架构**，使核心控制平面与具体行业工作台彻底解耦并独立发行：
 
 - **L0 内核（Core Host + Web Core）**：提供领域中立的项目管理、15 类配置源、工作流引擎、6 种 Harness 运行时、权限与凭据、分层存储以及浏览器外壳。Host 可从空领域状态启动，并提供内置的基础自检流程（[`builtin-devdesk-workflow-smoke-v1.json`](../../kernel/core/workflows/builtin-devdesk-workflow-smoke-v1.json)）。
-- **L1 可选扩展组（Host Extensions）**：随 Host 装配但按需启用的平台级能力集合，当前包含工程扩展组 `engineering.git/1` 与 `engineering.tests/1`。仅当领域包显式声明依赖时，Host 才向对应领域项目开放相关工具、内核输入与生命周期钩子。
+- **L1 可选扩展组（Host Extensions）**：包含随 Host 装配的 `engineering.git/1`、`engineering.tests/1`，也支持经审阅后独立注册的外部扩展进程。领域包显式声明依赖后，Host 才向对应领域项目开放相关工具、内核输入与生命周期钩子。[外部 L1 注册与运行](../crates/devdesk-core/domain-protocol-and-extensions.md#5-外部-l1-扩展)
 - **L2 领域包（Domain Package ZIP）**：完全独立构建与版本化的业务扩展包，打包领域实体 Schema、不可变配置目录、沙箱运行处理器与前端贡献模块。例如 `software-development`（声明工程扩展）与 `ecommerce-outbound`（纯 L0 通用能力）。
 
 SDK 命令行与开发教程见[领域 SDK 文档](../sdk/README.md)与[内核 SDK 契约](../sdk/kernel-sdk.md)，官方领域包业务设计见[软件开发工作台](../plugins/software-development.md)与[电商出库工作台](../plugins/ecommerce-outbound.md)。
@@ -49,7 +49,7 @@ flowchart TB
 
 ### 清单格式 2 与协议 2 协商
 
-领域包使用清单 `format: 2` 与 `domain_protocol: 2`，并在 `requires` 中显式声明运行前提：`host`（最低 Host 版本）、`handlers`（调用的平台处理器，由 SDK 从引用自动推导）、`extensions`（所需扩展组）以及可选的 `rpc`。Host 通过 `GET /capabilities` 发布对等的能力目录（`package_format`、`domain_protocol`、`platform_handlers`、`core_inputs`、`extensions`、`rpc` 与 `worker` 沙箱规格）。
+领域包使用清单 `format: 2` 与 `domain_protocol: 3`。`requires` 声明最低 Host 版本 (`host`)、平台处理器 (`handlers`)、所需扩展组 (`extensions`) 和可选的 RPC 方法 (`rpc`)。SDK 从引用推导平台处理器。Host 通过 `GET /capabilities` 发布对等的能力目录及 `worker` 沙箱规格。
 
 安装时 Host 逐项比对，不满足即拒绝并给出精确错误码：
 

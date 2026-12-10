@@ -43,6 +43,9 @@
 | [src/experience_index.rs](../../../crates/adapters/src/experience_index.rs) | [领域包管理与跨项目经验索引](domain-packages-and-experience.md)（按角色分区的经验索引与逻辑删除集） |
 | [src/extension_ledger.rs](../../../crates/adapters/src/extension_ledger.rs) | Indexed, namespace-scoped reads for the project extension ledger. |
 | [src/extension_state.rs](../../../crates/adapters/src/extension_state.rs) | Isolated OCC-versioned SQLite persistence for L1 platform extensions. |
+| [src/external_extensions/process_bridge.rs](../../../crates/adapters/src/external_extensions/process_bridge.rs) | A bounded request channel to a sandboxed native extension process. |
+| [src/external_extensions/providers.rs](../../../crates/adapters/src/external_extensions/providers.rs) | `input_provider`、`workspace_provider`、`Input` |
+| [src/external_extensions/registry.rs](../../../crates/adapters/src/external_extensions/registry.rs) | `SCHEMA`、`Registration`、`activate` |
 | [src/external_extensions.rs](../../../crates/adapters/src/external_extensions.rs) | Signed out-of-process L1 extension host protocol (`ExternalProcessExtension`). |
 | [src/factory_bundle.rs](../../../crates/adapters/src/factory_bundle.rs) | [出厂配置嵌入与全局目录](factory-and-configuration.md)（`initialize()`、`engineering_bundle()`） |
 | [src/feature_cache.rs](../../../crates/adapters/src/feature_cache.rs) | [存储生命周期、归档与维护](storage-lifecycle-and-maintenance.md)（已归档工作项的可丢弃只读索引快照缓存） |

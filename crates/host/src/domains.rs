@@ -245,16 +245,40 @@ pub(super) fn dispatch(app: &App, name: &str, params: Value) -> devdesk_domain::
             .dispatch_with_receipt(method, payload, None)
             .map(|reply| reply.value)
     };
-    if devdesk_core::extension_owns_rpc(name)
-        && let Some(result) = workspace
-            .configuration
-            .dispatch_extension_rpc_with_host_root(
-                std::path::Path::new(&workspace.global.root()),
-                name,
-                params.clone(),
-            )?
-    {
-        return Ok(result);
+    if devdesk_core::extension_owns_rpc(name) {
+        let project = params
+            .get("project_id")
+            .filter(|project| !project.is_null())
+            .map(|project| {
+                project
+                    .as_str()
+                    .ok_or_else(|| err("invalid_params", "扩展项目标识无效"))
+            })
+            .transpose()?;
+        let epoch = params
+            .get("domain_epoch")
+            .filter(|value| !value.is_null())
+            .map(|value| {
+                value
+                    .as_u64()
+                    .ok_or_else(|| err("invalid_params", "扩展领域代次无效"))
+            })
+            .transpose()?;
+        let engine = if let Some(project) = project {
+            workspace.require_listed_project(project)?;
+            workspace.project_engine(Some(project))?
+        } else {
+            workspace.configuration.clone()
+        };
+        return workspace.with_public_project(project, epoch, |_| {
+            engine
+                .dispatch_extension_rpc_with_host_root(
+                    std::path::Path::new(&workspace.global.root()),
+                    name,
+                    params.clone(),
+                )?
+                .ok_or_else(|| err("extension_unavailable", "外部扩展 RPC 已卸载"))
+        });
     }
     let packages = workspace.domain_packages()?;
     let text = |key: &str| {
@@ -328,23 +352,21 @@ pub(super) fn dispatch(app: &App, name: &str, params: Value) -> devdesk_domain::
             let trusted = packages.trusted_keys()?;
             devdesk_adapters::external_extensions::review_external_extension(dir, &trusted)
         }
-        "extension.external.register" => {
+        "extension.external.register" | "extension.external.upgrade" => {
             let dir = std::path::Path::new(text("dir")?);
-            let trusted = packages.trusted_keys()?;
-            let approved_review_digest = params["approved_review_digest"].as_str();
+            let approved = text("approved_review_digest")?;
             let require_trusted = params["require_trusted_signature"]
                 .as_bool()
                 .unwrap_or(true);
-            devdesk_adapters::external_extensions::register_external_extension(
+            packages.enable_external_extension(
                 dir,
-                &trusted,
-                approved_review_digest,
+                approved,
                 require_trusted,
+                name == "extension.external.upgrade",
             )
         }
-        "extension.external.list" => {
-            Ok(devdesk_adapters::external_extensions::list_external_extensions())
-        }
+        "extension.external.unregister" => packages.disable_external_extension(text("id")?),
+        "extension.external.list" => packages.external_extensions(),
         "domain.install" => {
             let archive = text("archive")?;
             if archive.len() > MAX_ARCHIVE.div_ceil(3) * 4 {

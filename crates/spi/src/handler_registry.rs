@@ -4,6 +4,7 @@ use crate::extensions::{Hook, ProvidedInput};
 use devdesk_domain::{Result, err};
 use serde_json::Value;
 use std::{
+    borrow::Cow,
     collections::{BTreeMap, BTreeSet},
     sync::{Arc, OnceLock, RwLock},
 };
@@ -84,24 +85,24 @@ impl ToolSemantics {
 }
 
 /// One registered platform handler and its domain-neutral semantic descriptor.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RegisteredHandler {
-    pub name: &'static str,
+    pub name: Cow<'static, str>,
     pub semantics: ToolSemantics,
 }
 
 /// Registration contract for a built-in extension module (such as an engineering group).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ExtensionDescriptor {
-    pub id: &'static str,
+    pub id: Cow<'static, str>,
     pub version: u32,
     pub handlers: Vec<RegisteredHandler>,
-    pub core_inputs: Vec<&'static str>,
-    pub core_input_selections: Vec<&'static str>,
+    pub core_inputs: Vec<Cow<'static, str>>,
+    pub core_input_selections: Vec<Cow<'static, str>>,
     pub hooks: Vec<Hook>,
-    pub resources: Vec<&'static str>,
+    pub resources: Vec<Cow<'static, str>>,
     pub provided_inputs: Vec<ProvidedInput>,
-    pub protected_workspace_paths: Vec<&'static str>,
+    pub protected_workspace_paths: Vec<Cow<'static, str>>,
     /// Marks extensions that grant privileged host capabilities (e.g. repository, Docker,
     /// or external execution access) so install-time permission review flags them generically.
     pub privileged: bool,
@@ -113,189 +114,192 @@ impl ExtensionDescriptor {
     }
 
     pub fn hook(&self, name: &str) -> Option<Hook> {
-        self.hooks.iter().copied().find(|hook| hook.name == name)
+        self.hooks.iter().find(|hook| hook.name == name).cloned()
     }
 
-    pub fn provided(&self, name: &str) -> Option<&'static str> {
+    pub fn provided(&self, name: &str) -> Option<Cow<'static, str>> {
         self.provided_inputs
             .iter()
             .find(|input| input.name == name)
-            .map(|input| input.source)
+            .map(|input| input.source.clone())
     }
 
-    pub fn handler_names(&self) -> Vec<&'static str> {
-        self.handlers.iter().map(|handler| handler.name).collect()
+    pub fn handler_names(&self) -> Vec<Cow<'static, str>> {
+        self.handlers
+            .iter()
+            .map(|handler| handler.name.clone())
+            .collect()
     }
 }
 
 /// Core kernel platform handlers (domain-neutral).
 pub const KERNEL_HANDLERS: &[RegisteredHandler] = &[
     RegisteredHandler {
-        name: "spec.lint",
+        name: Cow::Borrowed("spec.lint"),
         semantics: ToolSemantics::read_only(),
     },
     RegisteredHandler {
-        name: "project.overview",
+        name: Cow::Borrowed("project.overview"),
         semantics: ToolSemantics::standard(),
     },
     RegisteredHandler {
-        name: "project.records.list",
+        name: Cow::Borrowed("project.records.list"),
         semantics: ToolSemantics::standard(),
     },
     RegisteredHandler {
-        name: "project.record.read",
+        name: Cow::Borrowed("project.record.read"),
         semantics: ToolSemantics::standard(),
     },
     RegisteredHandler {
-        name: "project.artifact.read",
+        name: Cow::Borrowed("project.artifact.read"),
         semantics: ToolSemantics::standard(),
     },
     RegisteredHandler {
-        name: "project.resources",
+        name: Cow::Borrowed("project.resources"),
         semantics: ToolSemantics::standard(),
     },
     RegisteredHandler {
-        name: "configuration.catalog",
+        name: Cow::Borrowed("configuration.catalog"),
         semantics: ToolSemantics::standard(),
     },
     RegisteredHandler {
-        name: "configuration.read",
+        name: Cow::Borrowed("configuration.read"),
         semantics: ToolSemantics::standard(),
     },
     RegisteredHandler {
-        name: "configuration.usage",
+        name: Cow::Borrowed("configuration.usage"),
         semantics: ToolSemantics::standard(),
     },
     RegisteredHandler {
-        name: "configuration.change.preview",
+        name: Cow::Borrowed("configuration.change.preview"),
         semantics: ToolSemantics::standard(),
     },
     RegisteredHandler {
-        name: "configuration.change.apply",
+        name: Cow::Borrowed("configuration.change.apply"),
         semantics: ToolSemantics::standard(),
     },
     RegisteredHandler {
-        name: "configuration.transfer.stage",
+        name: Cow::Borrowed("configuration.transfer.stage"),
         semantics: ToolSemantics::standard(),
     },
     RegisteredHandler {
-        name: "configuration.transfer.apply",
+        name: Cow::Borrowed("configuration.transfer.apply"),
         semantics: ToolSemantics::standard(),
     },
     RegisteredHandler {
-        name: "configuration.transfer.cancel",
+        name: Cow::Borrowed("configuration.transfer.cancel"),
         semantics: ToolSemantics::standard(),
     },
     RegisteredHandler {
-        name: "configuration.transfer.status",
+        name: Cow::Borrowed("configuration.transfer.status"),
         semantics: ToolSemantics::standard(),
     },
     RegisteredHandler {
-        name: "workflow.start",
+        name: Cow::Borrowed("workflow.start"),
         semantics: ToolSemantics::standard(),
     },
     RegisteredHandler {
-        name: "workflow.inspect",
+        name: Cow::Borrowed("workflow.inspect"),
         semantics: ToolSemantics::standard(),
     },
     RegisteredHandler {
-        name: "workflow.events.read",
+        name: Cow::Borrowed("workflow.events.read"),
         semantics: ToolSemantics::standard(),
     },
     RegisteredHandler {
-        name: "workflow.outputs.read",
+        name: Cow::Borrowed("workflow.outputs.read"),
         semantics: ToolSemantics::read_only(),
     },
     RegisteredHandler {
-        name: "workflow.execution.inspect",
+        name: Cow::Borrowed("workflow.execution.inspect"),
         semantics: ToolSemantics::standard(),
     },
     RegisteredHandler {
-        name: "workflow.step.dispatch",
+        name: Cow::Borrowed("workflow.step.dispatch"),
         semantics: ToolSemantics::standard(),
     },
     RegisteredHandler {
-        name: "workflow.step.accept",
+        name: Cow::Borrowed("workflow.step.accept"),
         semantics: ToolSemantics::standard(),
     },
     RegisteredHandler {
-        name: "workflow.step.input",
+        name: Cow::Borrowed("workflow.step.input"),
         semantics: ToolSemantics::standard(),
     },
     RegisteredHandler {
-        name: "workflow.step.retry",
+        name: Cow::Borrowed("workflow.step.retry"),
         semantics: ToolSemantics::standard(),
     },
     RegisteredHandler {
-        name: "workflow.step.rework",
+        name: Cow::Borrowed("workflow.step.rework"),
         semantics: ToolSemantics::standard(),
     },
     RegisteredHandler {
-        name: "workflow.rework.preview",
+        name: Cow::Borrowed("workflow.rework.preview"),
         semantics: ToolSemantics::standard(),
     },
     RegisteredHandler {
-        name: "workflow.execution.stop",
+        name: Cow::Borrowed("workflow.execution.stop"),
         semantics: ToolSemantics::standard(),
     },
     RegisteredHandler {
-        name: "workflow.pause",
+        name: Cow::Borrowed("workflow.pause"),
         semantics: ToolSemantics::standard(),
     },
     RegisteredHandler {
-        name: "workflow.resume",
+        name: Cow::Borrowed("workflow.resume"),
         semantics: ToolSemantics::standard(),
     },
     RegisteredHandler {
-        name: "workflow.cancel",
+        name: Cow::Borrowed("workflow.cancel"),
         semantics: ToolSemantics::standard(),
     },
     RegisteredHandler {
-        name: "workflow.change.preview",
+        name: Cow::Borrowed("workflow.change.preview"),
         semantics: ToolSemantics::standard(),
     },
     RegisteredHandler {
-        name: "workflow.change.apply",
+        name: Cow::Borrowed("workflow.change.apply"),
         semantics: ToolSemantics::standard(),
     },
     RegisteredHandler {
-        name: "workflow.materials.import",
+        name: Cow::Borrowed("workflow.materials.import"),
         semantics: ToolSemantics::standard(),
     },
     RegisteredHandler {
-        name: "workflow.decision.request",
+        name: Cow::Borrowed("workflow.decision.request"),
         semantics: ToolSemantics::standard(),
     },
     RegisteredHandler {
-        name: "workflow.execution.reconcile",
+        name: Cow::Borrowed("workflow.execution.reconcile"),
         semantics: ToolSemantics::standard(),
     },
     RegisteredHandler {
-        name: "workflow.complete",
+        name: Cow::Borrowed("workflow.complete"),
         semantics: ToolSemantics::standard(),
     },
     RegisteredHandler {
-        name: "workflow.segment.dispatch",
+        name: Cow::Borrowed("workflow.segment.dispatch"),
         semantics: ToolSemantics::standard(),
     },
     RegisteredHandler {
-        name: "workflow.controller.wait",
+        name: Cow::Borrowed("workflow.controller.wait"),
         semantics: ToolSemantics::standard(),
     },
     RegisteredHandler {
-        name: "workflow.controller.notify",
+        name: Cow::Borrowed("workflow.controller.notify"),
         semantics: ToolSemantics::standard(),
     },
     RegisteredHandler {
-        name: "materials.capture",
+        name: Cow::Borrowed("materials.capture"),
         semantics: ToolSemantics::read_only(),
     },
     RegisteredHandler {
-        name: "entities.create",
+        name: Cow::Borrowed("entities.create"),
         semantics: ToolSemantics::standard(),
     },
     RegisteredHandler {
-        name: "entities.patch",
+        name: Cow::Borrowed("entities.patch"),
         semantics: ToolSemantics::standard(),
     },
 ];
@@ -304,9 +308,11 @@ pub const KERNEL_HANDLERS: &[RegisteredHandler] = &[
 #[derive(Clone, Debug, Default)]
 pub struct PlatformRegistry {
     handlers: Vec<RegisteredHandler>,
-    handler_index: BTreeMap<&'static str, (usize, Option<usize>)>,
+    handler_index: BTreeMap<Cow<'static, str>, (usize, Option<usize>)>,
     extensions: Vec<ExtensionDescriptor>,
-    core_inputs: Vec<&'static str>,
+    core_inputs: Vec<Cow<'static, str>>,
+    dynamic_rpcs: BTreeMap<String, String>,
+    generation: u64,
 }
 
 impl PlatformRegistry {
@@ -316,12 +322,16 @@ impl PlatformRegistry {
             handlers: Vec::new(),
             handler_index: BTreeMap::new(),
             extensions: Vec::new(),
-            core_inputs: vec!["domain.entities"],
+            core_inputs: vec![Cow::Borrowed("domain.entities")],
+            dynamic_rpcs: BTreeMap::new(),
+            generation: 0,
         };
-        for &handler in KERNEL_HANDLERS {
+        for handler in KERNEL_HANDLERS {
             let idx = registry.handlers.len();
-            registry.handlers.push(handler);
-            registry.handler_index.insert(handler.name, (idx, None));
+            registry.handlers.push(handler.clone());
+            registry
+                .handler_index
+                .insert(handler.name.clone(), (idx, None));
         }
         registry
     }
@@ -340,7 +350,7 @@ impl PlatformRegistry {
             ));
         }
         for handler in &descriptor.handlers {
-            if self.handler_index.contains_key(handler.name) {
+            if self.handler_index.contains_key(handler.name.as_ref()) {
                 return Err(err(
                     "duplicate_handler",
                     format!("平台处理器 {} 已由其他模块注册", handler.name),
@@ -361,18 +371,45 @@ impl PlatformRegistry {
             }
         }
         let ext_index = self.extensions.len();
-        for &handler in &descriptor.handlers {
+        for handler in &descriptor.handlers {
             let idx = self.handlers.len();
-            self.handlers.push(handler);
+            self.handlers.push(handler.clone());
             self.handler_index
-                .insert(handler.name, (idx, Some(ext_index)));
+                .insert(handler.name.clone(), (idx, Some(ext_index)));
         }
         self.extensions.push(descriptor);
+        self.generation = self.generation.saturating_add(1);
         Ok(())
     }
 
-    pub fn handler_names(&self) -> Vec<&'static str> {
-        self.handlers.iter().map(|handler| handler.name).collect()
+    pub fn generation(&self) -> u64 {
+        self.generation
+    }
+
+    pub fn unregister_extension(&mut self, reference: &str) -> Result<bool> {
+        if self.extension_group(reference).is_none() {
+            return Ok(false);
+        }
+        let mut next = Self::kernel_only();
+        for descriptor in self
+            .extensions
+            .iter()
+            .filter(|descriptor| descriptor.reference() != reference)
+        {
+            next.register_extension(descriptor.clone())?;
+        }
+        next.dynamic_rpcs = self.dynamic_rpcs.clone();
+        next.dynamic_rpcs.retain(|_, owner| owner != reference);
+        next.generation = self.generation.saturating_add(1);
+        *self = next;
+        Ok(true)
+    }
+
+    pub fn handler_names(&self) -> Vec<Cow<'static, str>> {
+        self.handlers
+            .iter()
+            .map(|handler| handler.name.clone())
+            .collect()
     }
 
     pub fn handler_known(&self, name: &str) -> bool {
@@ -387,6 +424,10 @@ impl PlatformRegistry {
 
     pub fn extensions(&self) -> &[ExtensionDescriptor] {
         &self.extensions
+    }
+
+    pub(crate) fn extension_rpcs(&self) -> impl Iterator<Item = &String> {
+        self.dynamic_rpcs.keys()
     }
 
     pub fn extension_group(&self, reference: &str) -> Option<&ExtensionDescriptor> {
@@ -404,21 +445,22 @@ impl PlatformRegistry {
     pub fn group_of_core_input(&self, input: &str) -> Option<&ExtensionDescriptor> {
         self.extensions
             .iter()
-            .find(|group| group.core_inputs.contains(&input))
+            .find(|group| group.core_inputs.iter().any(|item| item == input))
     }
 
-    pub fn core_inputs(&self) -> &[&'static str] {
+    pub fn core_inputs(&self) -> &[Cow<'static, str>] {
         &self.core_inputs
     }
 
     pub fn core_input_known(&self, input: &str) -> bool {
-        self.core_inputs.contains(&input) || self.group_of_core_input(input).is_some()
+        self.core_inputs.iter().any(|item| item == input)
+            || self.group_of_core_input(input).is_some()
     }
 
     pub fn core_input_requires_selection(&self, input: &str) -> bool {
         self.extensions
             .iter()
-            .any(|group| group.core_input_selections.contains(&input))
+            .any(|group| group.core_input_selections.iter().any(|item| item == input))
     }
 
     pub fn group_for_hook(&self, hook: &str) -> Option<String> {
@@ -431,11 +473,11 @@ impl PlatformRegistry {
     pub fn group_for_resource(&self, collection: &str) -> Option<String> {
         self.extensions
             .iter()
-            .find(|group| group.resources.contains(&collection))
+            .find(|group| group.resources.iter().any(|item| item == collection))
             .map(ExtensionDescriptor::reference)
     }
 
-    pub fn input_provider(&self, group: &str, input: &str) -> Option<&'static str> {
+    pub fn input_provider(&self, group: &str, input: &str) -> Option<Cow<'static, str>> {
         self.extension_group(group)?.provided(input)
     }
 
@@ -454,9 +496,9 @@ impl PlatformRegistry {
             if !enabled {
                 continue;
             }
-            for &path in &ext.protected_workspace_paths {
-                if seen.insert(path.to_owned()) {
-                    ordered.push(path.to_owned());
+            for path in &ext.protected_workspace_paths {
+                if seen.insert(path.to_string()) {
+                    ordered.push(path.to_string());
                 }
             }
         }
@@ -479,7 +521,7 @@ fn lock_poisoned(error: impl std::fmt::Display) -> devdesk_domain::Error {
     err("storage", format!("平台注册表锁已损坏：{error}"))
 }
 
-fn read_global() -> std::sync::RwLockReadGuard<'static, PlatformRegistry> {
+pub(crate) fn read_global() -> std::sync::RwLockReadGuard<'static, PlatformRegistry> {
     global_registry()
         .read()
         .unwrap_or_else(|poisoned| poisoned.into_inner())
@@ -493,8 +535,61 @@ pub fn register_extension(descriptor: ExtensionDescriptor) -> Result<()> {
         .register_extension(descriptor)
 }
 
+/// Validates a complete registration before committing its durable changes.
+pub fn publish_extension_descriptors(
+    old: &[String],
+    descriptors: Vec<ExtensionDescriptor>,
+    inputs: Vec<(String, Arc<dyn CoreInputProvider>)>,
+    rpc_methods: &[String],
+    persist: impl FnOnce() -> Result<()>,
+) -> Result<()> {
+    let mut current = global_registry().write().map_err(lock_poisoned)?;
+    let mut next = current.clone();
+    let previous_inputs: Vec<_> = old
+        .iter()
+        .filter_map(|reference| current.extension_group(reference))
+        .flat_map(|descriptor| descriptor.core_inputs.iter().cloned())
+        .collect();
+    for reference in old {
+        next.unregister_extension(reference)?;
+    }
+    let reference = descriptors.first().map(ExtensionDescriptor::reference);
+    for descriptor in descriptors {
+        next.register_extension(descriptor)?;
+    }
+    if let Some(reference) = reference {
+        for method in rpc_methods {
+            if crate::rpc_contracts::contract(method).is_some()
+                || next.dynamic_rpcs.contains_key(method)
+            {
+                return Err(err(
+                    "duplicate_extension",
+                    format!("扩展 RPC {method} 已注册"),
+                ));
+            }
+            next.dynamic_rpcs.insert(method.clone(), reference.clone());
+        }
+    }
+    let mut providers = core_input_providers().write().map_err(lock_poisoned)?;
+    for (name, _) in &inputs {
+        if providers.contains_key(name) && !previous_inputs.iter().any(|input| input == name) {
+            return Err(err(
+                "duplicate_core_input",
+                format!("内核输入 {name} 已由其他提供者注册"),
+            ));
+        }
+    }
+    persist()?;
+    for name in &previous_inputs {
+        providers.remove(name.as_ref());
+    }
+    providers.extend(inputs);
+    *current = next;
+    Ok(())
+}
+
 /// All platform handlers registered on this Host (kernel + registered extensions).
-pub fn registered_platform_handlers() -> Vec<&'static str> {
+pub fn registered_platform_handlers() -> Vec<Cow<'static, str>> {
     read_global().handler_names()
 }
 
@@ -537,7 +632,7 @@ pub fn registered_group_for_resource(collection: &str) -> Option<String> {
     read_global().group_for_resource(collection)
 }
 
-pub fn registered_core_inputs() -> Vec<&'static str> {
+pub fn registered_core_inputs() -> Vec<Cow<'static, str>> {
     read_global().core_inputs().to_vec()
 }
 
@@ -545,7 +640,7 @@ pub fn registered_core_input_known(input: &str) -> bool {
     read_global().core_input_known(input)
 }
 
-pub fn registered_input_provider(group: &str, input: &str) -> Option<&'static str> {
+pub fn registered_input_provider(group: &str, input: &str) -> Option<Cow<'static, str>> {
     read_global().input_provider(group, input)
 }
 
@@ -566,12 +661,12 @@ pub fn register_core_input_provider(name: &str, provider: Arc<dyn CoreInputProvi
 
 /// Validates a handler's selection payload for a registered core input.
 pub fn validate_core_input_selection(name: &str, selection: &Value) -> Result<()> {
-    if let Some(provider) = core_input_providers()
+    let provider = core_input_providers()
         .read()
         .map_err(lock_poisoned)?
         .get(name)
-        .cloned()
-    {
+        .cloned();
+    if let Some(provider) = provider {
         return provider.validate_selection(selection);
     }
     if registered_core_input_known(name) {
@@ -639,25 +734,25 @@ mod tests {
         );
 
         let ext = ExtensionDescriptor {
-            id: "sample.ext",
+            id: "sample.ext".into(),
             version: 1,
             handlers: vec![RegisteredHandler {
-                name: "custom.ext.op",
+                name: "custom.ext.op".into(),
                 semantics: ToolSemantics {
                     requires_network: true,
                     reconciliation: ReconciliationKind::RemotePublish,
                     ..ToolSemantics::standard()
                 },
             }],
-            core_inputs: vec!["sample.ext.snapshot"],
-            core_input_selections: vec!["sample.ext.snapshot"],
+            core_inputs: vec!["sample.ext.snapshot".into()],
+            core_input_selections: vec!["sample.ext.snapshot".into()],
             hooks: vec![Hook {
-                name: "sample_hook",
-                core: Some("sample.ext.snapshot"),
+                name: "sample_hook".into(),
+                core: Some("sample.ext.snapshot".into()),
             }],
-            resources: vec!["assets"],
+            resources: vec!["assets".into()],
             provided_inputs: vec![],
-            protected_workspace_paths: vec![".sample"],
+            protected_workspace_paths: vec![".sample".into()],
             privileged: true,
         };
         registry.register_extension(ext.clone()).unwrap();
@@ -688,10 +783,10 @@ mod tests {
         // Duplicate extension and duplicate handler registrations must be rejected.
         assert!(registry.register_extension(ext).is_err());
         let conflict = ExtensionDescriptor {
-            id: "other.ext",
+            id: "other.ext".into(),
             version: 1,
             handlers: vec![RegisteredHandler {
-                name: "custom.ext.op",
+                name: "custom.ext.op".into(),
                 semantics: ToolSemantics::standard(),
             }],
             core_inputs: vec![],

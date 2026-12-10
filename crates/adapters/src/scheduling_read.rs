@@ -154,6 +154,10 @@ fn stages(
     {
         ready.push(S::Controllers);
     }
+    if !ready.contains(&S::Extensions) && devdesk_core::extension_spi::has_periodic_extension_tick()
+    {
+        ready.push(S::Extensions);
+    }
     Ok(ready)
 }
 pub(super) fn hints(conn: &Connection) -> Result<SchedulingHints> {

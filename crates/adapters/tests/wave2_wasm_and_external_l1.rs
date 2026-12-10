@@ -367,6 +367,9 @@ fn e1_hundred_concurrent_wasm_domains_and_sandbox_bounds() {
 
 #[test]
 fn e3_signed_external_l1_extension_lifecycle_and_spi() {
+    let _guard = EXTERNAL_FIXTURES
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
     let temp = tempfile::tempdir().unwrap();
     let ext_dir = temp.path().join("acme-vault-ext");
     let bin_dir = ext_dir.join("bin");
@@ -378,10 +381,34 @@ fn e3_signed_external_l1_extension_lifecycle_and_spi() {
 import readline from "node:readline";
 
 const rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity });
+let pending;
+function write(message) {
+  process.stdout.write(JSON.stringify({ jsonrpc: "2.0", ...message }) + "\n");
+}
+function sendCallback(method, params) {
+  write({ id: "state-callback", method: `host.state.${method}`, params });
+}
 rl.on("line", (line) => {
   if (!line.trim()) return;
   const req = JSON.parse(line);
   const { id, method, params } = req;
+  if (id === "state-callback") {
+    const { call, steps, replies } = pending;
+    replies.push(req.error?.data ?? req.result);
+    if (steps.length) sendCallback(...steps.shift());
+    else {
+      const value = call.method === "extension.execute_tool"
+        ? {status:"completed",output:{sealed:!req.error,key:call.params.plan.key,execution_id:call.params.execution_id}}
+        : call.method === "extension.tick_stage" ? !req.error
+        : call.method === "extension.on_entity_purge" ? null : replies;
+      write({ id: call.id, result: value });
+    }
+    return;
+  }
+  function callback(steps) {
+    pending = { call: req, steps, replies: [] };
+    sendCallback(...steps.shift());
+  }
   let result;
   if (method === "extension.describe") {
     result = {
@@ -399,14 +426,12 @@ rl.on("line", (line) => {
       },
     };
   } else if (method === "extension.execute_tool") {
-    result = {
-      status: "completed",
-      output: {
-        sealed: true,
-        key: params.plan.key,
-        execution_id: params.execution_id,
-      },
-    };
+    callback([["put", {key:"receipt",value:{sealed:true},expected_revision:0}]]);
+    return;
+  } else if (method === "extension.tick_stage" || method === "extension.on_entity_purge") {
+    const key = method === "extension.tick_stage" ? "tick" : "purge";
+    callback([["put", {key,value:true,expected_revision:0}]]);
+    return;
   } else if (method === "extension.reconcile_tool") {
     result = {
       verdict: "completed",
@@ -415,7 +440,26 @@ rl.on("line", (line) => {
         key: params.plan.key,
       },
     };
+  } else if (method === "extension.core_input.provide") {
+    result = { selection: params.selection };
+  } else if (method === "extension.core_input.validate") {
+    result = null;
+  } else if (method === "extension.workspace.mount_read_only") {
+    result = { path: params.payload.path };
+  } else if (method === "extension.workspace.mount_writable") {
+    result = { path: "." };
   } else if (method === "extension.dispatch_rpc") {
+    if (params.params.state_check) {
+      callback([
+        ["get", {key:"receipt",extension_id:"other.extension"}],
+        ["get", {key:"foreign",extension_id:"other.extension"}],
+        ["put", {key:"receipt",value:false,expected_revision:0}],
+        ["list", {prefix:"receipt"}],
+        ["delete", {key:"receipt",expected_revision:1}],
+        ["get", {key:"receipt"}],
+      ]);
+      return;
+    }
     result = {
       extension: "acme.vault",
       method: params.method,
@@ -433,7 +477,14 @@ rl.on("line", (line) => {
   process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id, result }) + "\n");
 });
 "#;
-    fs::write(&exec_path, exec_src).unwrap();
+    let node = Command::new("node")
+        .args(["-p", "process.execPath"])
+        .output()
+        .unwrap();
+    assert!(node.status.success());
+    let node = std::str::from_utf8(&node.stdout).unwrap().trim();
+    let exec_src = exec_src.replacen("#!/usr/bin/env node", &format!("#!{node}"), 1);
+    fs::write(&exec_path, &exec_src).unwrap();
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
@@ -458,7 +509,12 @@ rl.on("line", (line) => {
             }
         ],
         "rpc_methods": ["acme.vault.status"],
-        "core_inputs": []
+        "core_inputs": ["acme.vault.input"],
+        "workspace_leases": true,
+        "tick_stage": true,
+        "on_entity_purge": true,
+        "core_input_selections": ["acme.vault.input"],
+        "sandbox_profile": "unsandboxed"
     });
     let manifest_bytes = serde_json::to_vec_pretty(&manifest).unwrap();
     fs::write(ext_dir.join("extension.json"), &manifest_bytes).unwrap();
@@ -550,13 +606,33 @@ process.stdout.write(JSON.stringify({{ public_key: rawPub, signature: sig }}));
     fs::write(&exec_path, format!("{exec_src}\n// tampered\n")).unwrap();
     let tamper_err = review_external_extension(&ext_dir, &trusted_keys).unwrap_err();
     assert_eq!(tamper_err.code, "extension_executable_tampered");
-    fs::write(&exec_path, exec_src).unwrap();
+    fs::write(&exec_path, &exec_src).unwrap();
 
     // 8. Register dynamically into `devdesk_core::PlatformRegistry` without host rebuild!
-    let registered =
-        register_external_extension(&ext_dir, &trusted_keys, Some(&review_digest), true).unwrap();
+    let registry_dir = temp.path().join("registry");
+    fs::create_dir(&registry_dir).unwrap();
+    let packages = DomainPackages::open(&registry_dir, temp.path()).unwrap();
+    packages
+        .add_trusted_key(
+            "acme-release-2026",
+            "Acme Security Lab",
+            &trusted_keys[0].public_key,
+        )
+        .unwrap();
+    let registered = packages
+        .enable_external_extension(&ext_dir, &review_digest, true, false)
+        .unwrap();
     assert_eq!(registered["extension"]["id"], "acme.vault");
     assert_eq!(registered["signature"]["status"], "trusted");
+    let dependent = json!({
+        "format":2,"id":"vault-dependent","version":"1","domain_protocol":3,"files":{},
+        "requires":{"extensions":["acme.vault/1"],"rpc":["acme.vault.status"]}
+    });
+    let archive = write_zip(&BTreeMap::from([(
+        "manifest.json".to_owned(),
+        dependent.to_string().into_bytes(),
+    )]));
+    packages.activate_for_test(&archive).unwrap();
 
     // 9. Verify live SPI dispatch through `devdesk_core` global registry!
     assert!(devdesk_core::extension_is_privileged("acme.vault/1"));
@@ -612,6 +688,61 @@ process.stdout.write(JSON.stringify({{ public_key: rawPub, signature: sig }}));
         }))
     );
 
+    assert_eq!(
+        ctx.state()
+            .extension_state_get("acme.vault", "receipt")
+            .unwrap()
+            .unwrap()
+            .value,
+        json!({"sealed":true})
+    );
+    devdesk_core::validate_core_input_selection("acme.vault.input", &json!("choice")).unwrap();
+    assert_eq!(
+        devdesk_core::provide_core_input("acme.vault.input", &json!({}), Some(&json!("choice")))
+            .unwrap(),
+        json!({"selection":"choice"}),
+    );
+    let provider = devdesk_core::workspace_lease_provider("acme.vault/1").unwrap();
+    let lease: devdesk_core::ports::FrozenResourceLease = serde_json::from_value(json!({
+        "handle":{"project_id":"proj-1","owner_id":"owner-1","version":"v1",
+            "source":{"kind":"extension_workspace","extension":"acme.vault/1",
+                "workspace_kind":"vault","payload":{}}},
+        "operation_id":"op-1","session_id":"session-1"
+    }))
+    .unwrap();
+    let metadata = temp.path().join("metadata");
+    let readonly = metadata.join("readonly");
+    fs::create_dir_all(&readonly).unwrap();
+    assert_eq!(
+        provider
+            .mount_read_only(temp.path(), &lease, &json!({"path":"readonly"}), &metadata)
+            .unwrap(),
+        readonly.canonicalize().unwrap()
+    );
+    let rejected = provider
+        .mount_read_only(temp.path(), &lease, &json!({"path":proj_dir}), &metadata)
+        .unwrap_err();
+    assert_eq!(rejected.code, "permission_denied");
+    std::os::unix::fs::symlink(&proj_dir, metadata.join("external-link")).unwrap();
+    let escaped = provider
+        .mount_read_only(
+            temp.path(),
+            &lease,
+            &json!({"path":"external-link"}),
+            &metadata,
+        )
+        .unwrap_err();
+    assert_eq!(escaped.code, "permission_denied");
+    let mut lease = lease;
+    lease.exclusive_write = true;
+    let writable = temp.path().join("external-workspaces/acme.vault/proj-1");
+    assert_eq!(
+        provider
+            .mount_writable(temp.path(), &lease, &json!({}))
+            .unwrap(),
+        writable.canonicalize().unwrap()
+    );
+    drop(provider);
     let reconciled = ext.reconcile_tool(&ctx, &request, &plan.plan).unwrap();
     assert_eq!(
         reconciled,
@@ -630,6 +761,49 @@ process.stdout.write(JSON.stringify({{ public_key: rawPub, signature: sig }}));
     assert_eq!(rpc_out["ok"], true);
     assert_eq!(rpc_out["echo"]["check"], "health");
 
+    struct PackageWithoutExtension;
+    impl devdesk_core::ports::DomainReader for PackageWithoutExtension {
+        fn read(&self, _: &str, _: &str, _: Value) -> devdesk_domain::Result<Value> {
+            unreachable!("RPC authorization must not invoke a domain handler")
+        }
+    }
+    let unrelated = ExtensionContext {
+        domain_reader: Some(&PackageWithoutExtension),
+        ..ctx
+    };
+    let rejected = ext
+        .dispatch_rpc(&unrelated, "acme.vault.status", json!({}))
+        .unwrap_err();
+    assert_eq!(rejected.code, "extension_unavailable");
+
+    ctx.state()
+        .extension_state_put("other.extension", "foreign", Some(0), &json!("private"))
+        .unwrap();
+    let state = ext
+        .dispatch_rpc(&ctx, "acme.vault.status", json!({"state_check":true}))
+        .unwrap()
+        .unwrap();
+    assert_eq!(state[0]["extension_id"], "acme.vault");
+    assert_eq!(state[0]["value"], json!({"sealed":true}));
+    assert!(state[1].is_null());
+    assert_eq!(state[2]["code"], "revision_conflict");
+    assert_eq!(state[3].as_array().unwrap().len(), 1);
+    assert_eq!(state[4]["deleted"], true);
+    assert!(state[5].is_null());
+    assert!(ext.tick_stage(&ctx).unwrap());
+    ext.on_entity_purge(&ctx, &json!({"owner_id":"owner-1"}))
+        .unwrap();
+    for key in ["tick", "purge"] {
+        assert_eq!(
+            ctx.state()
+                .extension_state_get("acme.vault", key)
+                .unwrap()
+                .unwrap()
+                .value,
+            true
+        );
+    }
+
     let listed = list_external_extensions();
     assert!(
         listed["extensions"]
@@ -639,5 +813,261 @@ process.stdout.write(JSON.stringify({{ public_key: rawPub, signature: sig }}));
             .any(|item| item["id"] == "acme.vault" && item["version"] == 1)
     );
 
+    drop(ext);
+    drop(packages);
     shutdown_external_extensions();
+    assert!(!devdesk_core::extension_owns_rpc("acme.vault.status"));
+    let packages = DomainPackages::open(&registry_dir, temp.path()).unwrap();
+    assert_eq!(
+        packages.external_extensions().unwrap()["extensions"][0]["status"],
+        "active"
+    );
+    assert!(devdesk_core::extension_owns_rpc("acme.vault.status"));
+    drop(packages);
+    shutdown_external_extensions();
+    fs::write(
+        &exec_path,
+        format!("{exec_src}\n// tampered after registration"),
+    )
+    .unwrap();
+    let packages = DomainPackages::open(&registry_dir, temp.path()).unwrap();
+    assert_eq!(
+        packages.external_extensions().unwrap()["extensions"][0]["degraded_reason"],
+        "extension_executable_tampered"
+    );
+    assert!(!devdesk_core::extension_owns_rpc("acme.vault.status"));
+    assert!(packages.status()["domains"].as_array().unwrap().is_empty());
+    fs::write(&exec_path, &exec_src).unwrap();
+    drop(packages);
+    let packages = DomainPackages::open(&registry_dir, temp.path()).unwrap();
+    assert!(devdesk_core::extension_owns_rpc("acme.vault.status"));
+    assert!(
+        packages.remove_trusted_key("acme-release-2026").unwrap()["removed"]
+            .as_bool()
+            .unwrap()
+    );
+    assert_eq!(
+        packages.external_extensions().unwrap()["extensions"][0]["status"],
+        "degraded"
+    );
+    assert!(!devdesk_core::extension_owns_rpc("acme.vault.status"));
+    assert!(
+        packages.disable_external_extension("acme.vault").unwrap()["unregistered"]
+            .as_bool()
+            .unwrap()
+    );
+}
+
+static EXTERNAL_FIXTURES: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+#[test]
+fn restricted_external_bundle_limits_access_and_supports_hot_replacement() {
+    let _guard = EXTERNAL_FIXTURES
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
+    let temp = tempfile::tempdir().unwrap();
+    let outside = temp.path().join("fixture-database.sqlite3");
+    fs::write(&outside, "private fixture data").unwrap();
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let fixture = |version: u32| {
+        let dir = temp.path().join(format!("v{version}"));
+        fs::create_dir(&dir).unwrap();
+        let code = r#"
+#include <arpa/inet.h>
+#include <netinet/in.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/socket.h>
+#include <unistd.h>
+
+int main(void) {
+    char request[8192];
+    while (fgets(request, sizeof(request), stdin)) {
+        char *id = strstr(request, "\"id\":\"");
+        if (!id) return 1;
+        id += 6;
+        char *end = strchr(id, '"');
+        if (!end) return 1;
+        *end = 0;
+        if (strstr(end + 1, "extension.describe")) {
+            printf("{\"jsonrpc\":\"2.0\",\"id\":\"%s\",\"result\":"
+                   "{\"id\":\"test.sandbox\",\"version\":VERSION,\"handlers\":[],"
+                   "\"rpc_methods\":[\"test.sandbox.check\"]}}\n", id);
+        } else {
+            FILE *fixture = fopen(OUTSIDE, "r");
+            int visible = fixture != NULL;
+            if (fixture) fclose(fixture);
+            struct sockaddr_in address = {.sin_family = AF_INET, .sin_port = htons(PORT),
+                .sin_addr.s_addr = htonl(INADDR_LOOPBACK)};
+            int socket_fd = socket(AF_INET, SOCK_STREAM, 0);
+            int network = socket_fd != -1 &&
+                connect(socket_fd, (struct sockaddr *)&address, sizeof(address)) == 0;
+            if (socket_fd != -1) close(socket_fd);
+            char scratch[4096];
+            if (!getenv("HOME")) return 2;
+            snprintf(scratch, sizeof(scratch), "%s/probe", getenv("HOME"));
+            FILE *output = fopen(scratch, "w");
+            if (!output) return 2;
+            fputs("ok", output);
+            fclose(output);
+            printf("{\"jsonrpc\":\"2.0\",\"id\":\"%s\",\"result\":"
+                   "{\"version\":VERSION,\"data_visible\":%s,\"network\":%s,"
+                   "\"inherited_shell\":%s,\"pid\":%d}}\n",
+                   id, visible ? "true" : "false", network ? "true" : "false",
+                   getenv("SHELL") ? "true" : "false", (int)getpid());
+        }
+        fflush(stdout);
+    }
+    return 0;
+}
+"#
+        .replace("VERSION", &version.to_string())
+        .replace("OUTSIDE", &json!(outside).to_string())
+        .replace("PORT", &port.to_string());
+        let source = dir.join("fixture.c");
+        let executable = dir.join("extension");
+        fs::write(&source, code).unwrap();
+        let build = Command::new("cc")
+            .arg(&source)
+            .arg("-o")
+            .arg(&executable)
+            .output()
+            .unwrap();
+        assert!(
+            build.status.success(),
+            "{}",
+            String::from_utf8_lossy(&build.stderr)
+        );
+        let bytes = fs::read(executable).unwrap();
+        fs::write(
+            dir.join("extension.json"),
+            json!({
+                "format":1, "id":"test.sandbox", "version":version,
+                "executable":"extension", "executable_sha256":sha256_hex(&bytes),
+                "rpc_methods":["test.sandbox.check"]
+            })
+            .to_string(),
+        )
+        .unwrap();
+        dir
+    };
+    let registry = temp.path().join("registry");
+    fs::create_dir(&registry).unwrap();
+    let packages = DomainPackages::open(&registry, temp.path()).unwrap();
+    let v1 = fixture(1_u32);
+    let digest = |dir: &std::path::Path| {
+        review_external_extension(dir, &[]).unwrap()["review_digest"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    };
+    let review1 = digest(&v1);
+    let installed = packages.enable_external_extension(&v1, &review1, false, false);
+    #[cfg(target_os = "linux")]
+    if !["/usr/bin/bwrap", "/bin/bwrap"]
+        .iter()
+        .any(|path| std::path::Path::new(path).is_file())
+    {
+        assert_eq!(installed.unwrap_err().code, "extension_unavailable");
+        assert_eq!(
+            packages.external_extensions().unwrap()["extensions"],
+            json!([])
+        );
+        return;
+    }
+    installed.unwrap();
+    let store = SqliteStore::open_fixture(&temp.path().join("project")).unwrap();
+    let artifacts = FileArtifacts::new(temp.path().join("artifacts"));
+    let ctx = ExtensionContext {
+        store: &store,
+        artifacts: &artifacts,
+        domain_reader: None,
+        project_id: None,
+        host_root: None,
+    };
+    let current = || {
+        devdesk_core::registered_platform_extensions()
+            .into_iter()
+            .find(|entry| entry.id() == "test.sandbox")
+    };
+    let probe = |extension: &dyn devdesk_core::PlatformExtension| {
+        extension
+            .dispatch_rpc(&ctx, "test.sandbox.check", json!({}))
+            .unwrap()
+            .unwrap()
+    };
+    let old = current().unwrap();
+    let first = probe(old.as_ref());
+    assert_eq!(first["data_visible"], false);
+    assert_eq!(first["network"], false);
+    assert_eq!(first["inherited_shell"], false);
+    assert_eq!(first["version"], 1);
+    let v2 = fixture(2);
+    let db = rusqlite::Connection::open(registry.join("domain-packages.sqlite3")).unwrap();
+    db.execute_batch("CREATE TRIGGER reject_fixture_upgrade BEFORE UPDATE OF version ON external_extensions
+                    WHEN NEW.version > OLD.version BEGIN SELECT RAISE(ABORT, 'fixture rejection'); END;").unwrap();
+    assert!(
+        packages
+            .enable_external_extension(&v2, &digest(&v2), false, true)
+            .is_err()
+    );
+    assert_eq!(probe(current().unwrap().as_ref()), first);
+    db.execute_batch("DROP TRIGGER reject_fixture_upgrade;")
+        .unwrap();
+    packages
+        .enable_external_extension(&v2, &digest(&v2), false, true)
+        .unwrap();
+    let next = current().unwrap();
+    let second = probe(next.as_ref());
+    assert_eq!(second["version"], 2);
+    #[cfg(target_os = "macos")]
+    assert_ne!(first["pid"], second["pid"]);
+    assert_eq!(probe(old.as_ref()), first);
+    assert!(
+        packages.disable_external_extension("test.sandbox").unwrap()["unregistered"]
+            .as_bool()
+            .unwrap()
+    );
+    assert!(current().is_none());
+    drop(old);
+    drop(next);
+    #[cfg(target_os = "macos")]
+    for process in [&first, &second] {
+        let pid = process["pid"].as_u64().unwrap().to_string();
+        let status = Command::new("/bin/ps")
+            .args(["-p", &pid, "-o", "stat="])
+            .output()
+            .unwrap();
+        assert!(!status.status.success(), "扩展进程 {pid} 仍存在");
+    }
+    packages
+        .enable_external_extension(&v1, &review1, false, false)
+        .unwrap();
+    assert_eq!(probe(current().unwrap().as_ref())["version"], 1);
+    packages.disable_external_extension("test.sandbox").unwrap();
+
+    struct BuiltinFixture;
+    impl devdesk_core::PlatformExtension for BuiltinFixture {
+        fn id(&self) -> &str {
+            "test.sandbox"
+        }
+        fn descriptors(&self) -> Vec<devdesk_core::ExtensionDescriptor> {
+            Vec::new()
+        }
+    }
+    let existing: Arc<dyn devdesk_core::PlatformExtension> = Arc::new(BuiltinFixture);
+    devdesk_core::register_platform_extension(existing.clone()).unwrap();
+    let conflict = packages
+        .enable_external_extension(&v1, &review1, false, false)
+        .unwrap_err();
+    assert_eq!(conflict.code, "duplicate_extension");
+    assert!(Arc::ptr_eq(&existing, &current().unwrap()));
+    assert_eq!(
+        packages.external_extensions().unwrap()["extensions"][0]["status"],
+        "disabled"
+    );
+    devdesk_core::extension_spi::unregister_platform_extension(&existing, || Ok(())).unwrap();
 }

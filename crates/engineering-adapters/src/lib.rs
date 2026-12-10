@@ -88,7 +88,7 @@ chmod 755 /out/git
 struct CliGitWorkspaceViewProvider;
 
 impl WorkspaceLeaseProvider for CliGitWorkspaceViewProvider {
-    fn extension_id(&self) -> &'static str {
+    fn extension_id(&self) -> &str {
         devdesk_engineering::ENGINEERING_GIT
     }
 
@@ -207,7 +207,7 @@ pub fn normalize_repository_name(value: &str) -> Result<String> {
 struct EngineeringPlatformExtension;
 
 impl PlatformExtension for EngineeringPlatformExtension {
-    fn id(&self) -> &'static str {
+    fn id(&self) -> &str {
         "engineering"
     }
 

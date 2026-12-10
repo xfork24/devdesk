@@ -565,14 +565,14 @@ impl Package {
                         .is_some_and(|handler| {
                             handler.input_schema.is_some()
                                 && handler.output_schema.is_some()
-                                && handler.core.as_deref() == declared.core
+                                && handler.core.as_deref() == declared.core.as_deref()
                         }),
                     "领域钩子需要声明输入输出的处理器，并使用该钩子要求的内核输入",
                 )?;
             }
             for (collection, entries) in &extension.resources {
                 require(
-                    group.resources.contains(&collection.as_str()),
+                    group.resources.iter().any(|name| name == collection),
                     "扩展组没有声明这个资源集合",
                 )?;
                 for path in entries.values() {
@@ -1207,9 +1207,9 @@ impl ProjectVisibility {
 /// Lock ordering (strict, deadlock-free):
 /// `slots` (short lookup only) -> `slot.state` -> `clock` -> `db`.
 pub struct DomainPackages {
-    root: PathBuf,
+    pub(crate) root: PathBuf,
     data_parent: PathBuf,
-    db: Mutex<Connection>,
+    pub(crate) db: Mutex<Connection>,
     clock: RwLock<ClockState>,
     slots: RwLock<BTreeMap<String, Arc<DomainSlot>>>,
 }
@@ -1260,6 +1260,9 @@ impl DomainPackages {
         .map_err(storage)?;
         db.execute_batch(storage::SCHEMA).map_err(storage)?;
         storage::restore_package_identities(&db)?;
+        db.execute_batch(crate::external_extensions::EXTERNAL_EXTENSION_SCHEMA)
+            .map_err(storage)?;
+        crate::external_extensions::registry::restore(&db, root, &Self::trusted_keys_locked(&db)?)?;
         // Backfill metadata index for any installed packages missing a metadata row.
         let unindexed: Vec<(String, Vec<u8>)> = {
             let mut query = db
@@ -1312,6 +1315,21 @@ impl DomainPackages {
             clock_epoch = clock_epoch.max(domain_epoch);
             match storage::require_configured_storage(&db, &domain_id) {
                 Ok(()) => {
+                    if digest(&archive) == installed_digest
+                        && crate::external_extensions::registry::package_dependency_unavailable(
+                            &db,
+                            &installed_digest,
+                        )?
+                    {
+                        fallback_occurred = true;
+                        clock_epoch = next_epoch(clock_epoch)?;
+                        eprintln!(
+                            "{}",
+                            json!({"type":"domain_startup_fallback","domain":domain_id,
+                            "epoch":clock_epoch,"reason":"extension_unavailable"})
+                        );
+                        continue;
+                    }
                     let package = Arc::new(Package::read(&archive, Some(root))?);
                     if package.digest != installed_digest || package.manifest.id != domain_id {
                         return Err(err("storage", "活动领域包摘要与存储内容不符"));
@@ -1593,7 +1611,7 @@ impl DomainPackages {
         ))
     }
 
-    fn trusted_keys_locked(db: &Connection) -> Result<Vec<signature::TrustedKey>> {
+    pub(crate) fn trusted_keys_locked(db: &Connection) -> Result<Vec<signature::TrustedKey>> {
         let mut query = db
             .prepare(
                 "SELECT key_id, publisher, public_key, added_at
@@ -1644,6 +1662,11 @@ impl DomainPackages {
             params![key_id, publisher.trim(), public_key.trim(), added_at],
         )
         .map_err(storage)?;
+        crate::external_extensions::registry::revalidate_trust(
+            &db,
+            &self.root,
+            &Self::trusted_keys_locked(&db)?,
+        )?;
         Ok(json!({
             "key_id": key_id,
             "publisher": publisher.trim(),
@@ -1668,6 +1691,13 @@ impl DomainPackages {
         let removed = db
             .execute("DELETE FROM domain_trusted_keys WHERE key_id=?", [key_id])
             .map_err(storage)?;
+        if removed > 0 {
+            crate::external_extensions::registry::revalidate_trust(
+                &db,
+                &self.root,
+                &Self::trusted_keys_locked(&db)?,
+            )?;
+        }
         Ok(json!({ "key_id": key_id, "removed": removed > 0 }))
     }
 

@@ -7,6 +7,9 @@
 //! 3. Pre-registration permission review with TOCTOU `review_digest` guard.
 //! 4. `extension.describe` JSON-RPC 2.0 handshake over bounded NDJSON stdin/stdout.
 //! 5. Dynamic registration into `devdesk_core::register_platform_extension(...)`.
+mod process_bridge;
+mod providers;
+pub(crate) mod registry;
 use super::*;
 use crate::domain_packages::signature::{self, TrustedKey};
 use base64::Engine as _;
@@ -14,22 +17,20 @@ use devdesk_core::{
     ExtensionContext, ExtensionDescriptor, ExtensionReconcileOutcome, ExtensionToolPlan,
     ExtensionToolResult, PlatformExtension, PlatformToolRequest, RegisteredHandler, ToolSemantics,
 };
+use process_bridge::ProcessBridge;
+pub(crate) use registry::SCHEMA as EXTERNAL_EXTENSION_SCHEMA;
 use serde::Deserialize;
 use std::{
     collections::{BTreeMap, BTreeSet},
-    io::{BufRead, BufReader, Write},
     path::{Component, Path, PathBuf},
-    process::{Child, ChildStdin, Command, Stdio},
-    sync::{Arc, LazyLock, Mutex, mpsc},
-    time::Duration,
+    sync::{Arc, Condvar, LazyLock, Mutex},
+    time::{Duration, Instant},
 };
-use uuid::Uuid;
 
 pub const EXTERNAL_EXTENSION_SIGNING_DOMAIN: &[u8] = b"devdesk-external-extension-v1\n";
 pub const MAX_EXTERNAL_EXTENSIONS: usize = 32;
 const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(10);
 const CALL_TIMEOUT: Duration = Duration::from_secs(30);
-const MAX_RESPONSE_BYTES: usize = 2 * 1024 * 1024;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -39,6 +40,14 @@ pub struct ExternalHandlerSpec {
     pub read_only: bool,
     #[serde(default)]
     pub requires_network: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SandboxProfile {
+    #[default]
+    Restricted,
+    Unsandboxed,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -52,11 +61,29 @@ pub struct ExternalExtensionManifest {
     pub executable: String,
     pub executable_sha256: String,
     #[serde(default)]
+    pub sandbox_profile: SandboxProfile,
+    #[serde(default)]
+    pub requires_network: bool,
+    #[serde(default)]
     pub handlers: Vec<ExternalHandlerSpec>,
     #[serde(default)]
     pub rpc_methods: Vec<String>,
     #[serde(default)]
     pub core_inputs: Vec<String>,
+    #[serde(default)]
+    pub core_input_selections: Vec<String>,
+    #[serde(default)]
+    pub workspace_leases: bool,
+    #[serde(default)]
+    pub tick_stage: bool,
+    #[serde(default)]
+    pub on_entity_purge: bool,
+}
+
+impl ExternalExtensionManifest {
+    fn network_enabled(&self) -> bool {
+        self.requires_network || self.handlers.iter().any(|handler| handler.requires_network)
+    }
 }
 
 fn default_privileged() -> bool {
@@ -116,10 +143,13 @@ fn safe_relative_exec_path(root: &Path, rel: &str) -> Result<PathBuf> {
             "扩展可执行路径不允许 .. 或根目录穿越",
         )?;
     }
-    let full = root.join(p);
-    reject_symlink(&full)?;
+    let mut full = root.to_path_buf();
+    for component in p.components() {
+        full.push(component.as_os_str());
+        reject_symlink(&full)?;
+    }
     require(full.is_file(), "扩展声明的可执行文件不存在")?;
-    Ok(full)
+    full.canonicalize().map_err(storage)
 }
 
 pub fn canonical_extension_digest(manifest_bytes: &[u8], executable_sha256: &str) -> String {
@@ -139,6 +169,7 @@ pub fn canonical_extension_digest(manifest_bytes: &[u8], executable_sha256: &str
 struct VerifiedBundle {
     manifest: ExternalExtensionManifest,
     exec_path: PathBuf,
+    exec_bytes: Vec<u8>,
     review: Value,
     review_digest: String,
     sig_status: String,
@@ -147,10 +178,9 @@ struct VerifiedBundle {
 fn verify_bundle(dir: &Path, trusted_keys: &[TrustedKey]) -> Result<VerifiedBundle> {
     reject_symlink(dir)?;
     require(dir.is_dir(), "外部扩展目录不存在")?;
+    let dir = dir.canonicalize().map_err(storage)?;
     let manifest_path = dir.join("extension.json");
-    reject_symlink(&manifest_path)?;
-    let manifest_bytes = fs::read(&manifest_path)
-        .map_err(|_| err("invalid_params", "外部扩展缺少 extension.json 清单"))?;
+    let manifest_bytes = read_bundle_file(&manifest_path, 128 * 1024)?;
     let manifest: ExternalExtensionManifest = serde_json::from_slice(&manifest_bytes)
         .map_err(|e| err("invalid_params", format!("外部扩展清单无效：{e}")))?;
     require(
@@ -183,8 +213,21 @@ fn verify_bundle(dir: &Path, trusted_keys: &[TrustedKey]) -> Result<VerifiedBund
             format!("外部扩展 RPC {} 必须位于 {} 命名空间下", rpc, manifest.id),
         )?;
     }
-    let exec_path = safe_relative_exec_path(dir, &manifest.executable)?;
-    let exec_bytes = fs::read(&exec_path).map_err(storage)?;
+    for name in &manifest.core_inputs {
+        require(
+            is_ext_ident(name) && name.starts_with(&prefix),
+            "外部扩展输入必须位于自己的命名空间",
+        )?;
+    }
+    require(
+        manifest
+            .core_input_selections
+            .iter()
+            .all(|name| manifest.core_inputs.contains(name)),
+        "外部扩展只能为已声明的内核输入要求选择参数",
+    )?;
+    let exec_path = safe_relative_exec_path(&dir, &manifest.executable)?;
+    let exec_bytes = read_bundle_file(&exec_path, MAX_EXECUTABLE_BYTES)?;
     let actual_exec_sha = sha256_hex(&exec_bytes);
     if actual_exec_sha != manifest.executable_sha256 {
         return Err(err(
@@ -196,8 +239,7 @@ fn verify_bundle(dir: &Path, trusted_keys: &[TrustedKey]) -> Result<VerifiedBund
     let payload_digest = canonical_extension_digest(&manifest_bytes, &actual_exec_sha);
     let sig_path = dir.join("extension.sig.json");
     let sig_report = if sig_path.exists() {
-        reject_symlink(&sig_path)?;
-        let sig_bytes = fs::read(&sig_path).map_err(storage)?;
+        let sig_bytes = read_bundle_file(&sig_path, 16 * 1024)?;
         let sig: ExternalExtensionSignature = serde_json::from_slice(&sig_bytes).map_err(|e| {
             err(
                 "extension_signature_invalid",
@@ -265,8 +307,11 @@ fn verify_bundle(dir: &Path, trusted_keys: &[TrustedKey]) -> Result<VerifiedBund
     if manifest.privileged {
         risk_flags.insert("privileged_extension");
     }
-    if manifest.handlers.iter().any(|h| h.requires_network) {
+    if manifest.network_enabled() {
         risk_flags.insert("network_handler");
+    }
+    if manifest.sandbox_profile == SandboxProfile::Unsandboxed {
+        risk_flags.insert("sandbox_disabled");
     }
     match sig_report.status.as_str() {
         "unsigned" => {
@@ -285,11 +330,17 @@ fn verify_bundle(dir: &Path, trusted_keys: &[TrustedKey]) -> Result<VerifiedBund
             "privileged": manifest.privileged,
             "executable": manifest.executable,
             "executable_sha256": actual_exec_sha,
+            "sandbox_profile":manifest.sandbox_profile,
+            "requires_network":manifest.network_enabled(),
         },
         "signature": sig_report,
         "handlers": manifest.handlers,
         "rpc_methods": manifest.rpc_methods,
         "core_inputs": manifest.core_inputs,
+        "core_input_selections": manifest.core_input_selections,
+        "workspace_leases": manifest.workspace_leases,
+        "tick_stage": manifest.tick_stage,
+        "on_entity_purge": manifest.on_entity_purge,
         "risk_flags": risk_flags.into_iter().collect::<Vec<_>>(),
     });
     let review_digest = sha256_hex(body.to_string().as_bytes());
@@ -302,167 +353,260 @@ fn verify_bundle(dir: &Path, trusted_keys: &[TrustedKey]) -> Result<VerifiedBund
     Ok(VerifiedBundle {
         manifest,
         exec_path,
+        exec_bytes,
         review,
         review_digest,
         sig_status,
     })
 }
 
-struct ProcessBridge {
-    child: Child,
-    stdin: Option<ChildStdin>,
-    responses: mpsc::Receiver<std::io::Result<String>>,
-}
-
-impl Drop for ProcessBridge {
-    fn drop(&mut self) {
-        let _ = self.stdin.take();
-        let _ = self.child.kill();
-        let _ = self.child.wait();
-    }
-}
-
-impl ProcessBridge {
-    fn spawn(exec_path: &Path) -> Result<Self> {
-        let mut cmd = Command::new(exec_path);
-        cmd.stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::null());
-        let mut child = cmd.spawn().map_err(|e| {
-            err(
-                "extension_unavailable",
-                format!("无法启动外部扩展进程 {}：{e}", exec_path.display()),
-            )
-        })?;
-        let stdin = child
-            .stdin
-            .take()
-            .ok_or_else(|| err("extension_failed", "外部扩展缺少标准输入"))?;
-        let stdout = child
-            .stdout
-            .take()
-            .ok_or_else(|| err("extension_failed", "外部扩展缺少标准输出"))?;
-        let (tx, rx) = mpsc::sync_channel::<std::io::Result<String>>(1);
-        std::thread::spawn(move || {
-            let mut reader = BufReader::new(stdout);
-            loop {
-                let mut line = String::new();
-                match reader.read_line(&mut line) {
-                    Ok(0) => break,
-                    Ok(_) => {
-                        if line.len() > MAX_RESPONSE_BYTES {
-                            let _ = tx.send(Err(std::io::Error::new(
-                                std::io::ErrorKind::InvalidData,
-                                "response exceeded 2 MiB limit",
-                            )));
-                            break;
-                        }
-                        if tx.send(Ok(line)).is_err() {
-                            break;
-                        }
-                    }
-                    Err(e) => {
-                        let _ = tx.send(Err(e));
-                        break;
-                    }
-                }
-            }
-        });
-        Ok(Self {
-            child,
-            stdin: Some(stdin),
-            responses: rx,
-        })
-    }
-
-    fn rpc(&mut self, method: &str, params: Value, timeout: Duration) -> Result<Value> {
-        let id = Uuid::new_v4().to_string();
-        let bytes =
-            serde_json::to_vec(&json!({"jsonrpc":"2.0","id":id,"method":method,"params":params}))
-                .map_err(storage)?;
-        let stdin = self
-            .stdin
-            .as_mut()
-            .ok_or_else(|| err("extension_failed", "外部扩展输入通道已关闭"))?;
-        stdin
-            .write_all(&bytes)
-            .and_then(|_| stdin.write_all(b"\n"))
-            .and_then(|_| stdin.flush())
-            .map_err(|e| err("extension_failed", format!("写入外部扩展失败：{e}")))?;
-        let line = self
-            .responses
-            .recv_timeout(timeout)
-            .map_err(|_| err("extension_timeout", format!("外部扩展调用 {method} 超时")))?
-            .map_err(|e| err("extension_failed", format!("读取外部扩展响应失败：{e}")))?;
-        let reply: Value = serde_json::from_str(&line)
-            .map_err(|_| err("extension_failed", "外部扩展响应不是有效 JSON-RPC"))?;
-        if reply["id"] != id || reply["jsonrpc"] != "2.0" {
-            return Err(err("extension_failed", "外部扩展响应请求 ID 不匹配"));
-        }
-        if let Some(error) = reply.get("error") {
-            let code = error["data"]["code"].as_str().unwrap_or("extension_failed");
-            let msg = error["message"].as_str().unwrap_or("外部扩展执行拒绝");
-            return Err(err(code, msg));
-        }
-        reply
-            .get("result")
-            .cloned()
-            .ok_or_else(|| err("extension_failed", "外部扩展缺少 result 字段"))
-    }
-}
-
 /// Out-of-process L1 extension implementing the standard `devdesk_core::PlatformExtension` SPI.
 pub struct ExternalProcessExtension {
-    id: &'static str,
+    id: String,
     descriptor: ExtensionDescriptor,
-    rpc_methods: &'static [&'static str],
+    rpc_methods: Vec<String>,
     exec_path: PathBuf,
+    sandbox_profile: SandboxProfile,
+    requires_network: bool,
     expected_sha256: String,
-    bridge: Mutex<Option<ProcessBridge>>,
+    execution_revision: String,
+    workspace_leases: bool,
+    tick_stage: bool,
+    on_entity_purge: bool,
+    bridge: Mutex<BridgeSlot>,
+    available: Condvar,
+}
+
+struct BridgeSlot {
+    active: bool,
+    stopping: bool,
+    process: Option<ProcessBridge>,
+}
+
+#[derive(Clone, Copy)]
+enum StateAccess {
+    ReadOnly,
+    ReadWrite,
+}
+
+type StateContext<'a> = Option<(&'a ExtensionContext<'a>, StateAccess)>;
+
+fn remaining(deadline: Instant) -> Result<Duration> {
+    deadline
+        .checked_duration_since(Instant::now())
+        .ok_or_else(|| err("extension_timeout", "外部扩展调用超时"))
 }
 
 impl ExternalProcessExtension {
-    fn call(&self, method: &str, params: Value, timeout: Duration) -> Result<Value> {
-        let mut guard = self.bridge.lock().unwrap_or_else(|e| e.into_inner());
-        if guard.is_none() {
-            // Re-verify executable SHA-256 on every fresh spawn.
-            let exec_bytes = fs::read(&self.exec_path).map_err(storage)?;
-            if sha256_hex(&exec_bytes) != self.expected_sha256 {
-                return Err(err(
-                    "extension_executable_tampered",
-                    "外部扩展可执行文件在运行期间被修改",
-                ));
+    fn call(
+        &self,
+        method: &str,
+        params: Value,
+        timeout: Duration,
+        state: StateContext<'_>,
+    ) -> Result<Value> {
+        let deadline = Instant::now() + timeout;
+        let slot = self
+            .bridge
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        let (mut slot, _) = self
+            .available
+            .wait_timeout_while(slot, remaining(deadline)?, |slot| {
+                slot.active && !slot.stopping
+            })
+            .unwrap_or_else(|error| error.into_inner());
+        if slot.stopping {
+            return Err(err("extension_unavailable", "外部扩展正在退出"));
+        }
+        if slot.active {
+            return Err(err("extension_timeout", "等待外部扩展执行槽超时"));
+        }
+        slot.active = true;
+        let mut process = slot.process.take();
+        drop(slot);
+        let result = (|| {
+            if process.is_none() {
+                process = Some(self.launch_with_deadline(None, deadline)?);
             }
-            *guard = Some(ProcessBridge::spawn(&self.exec_path)?);
-        }
-        let bridge = guard.as_mut().expect("bridge initialized");
-        let res = bridge.rpc(method, params, timeout);
-        if let Err(ref e) = res
-            && matches!(e.code.as_str(), "extension_timeout" | "extension_failed")
+            process.as_ref().expect("bridge initialized").rpc(
+                method,
+                params,
+                remaining(deadline)?,
+                |method, params| self.host_callback(state, method, params),
+            )
+        })();
+        let mut slot = self
+            .bridge
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        if !slot.stopping
+            && !result.as_ref().is_err_and(|error| {
+                matches!(
+                    error.code.as_str(),
+                    "extension_timeout" | "extension_failed"
+                )
+            })
         {
-            // Kill tainted/hung subprocess so next call starts cleanly.
-            *guard = None;
+            slot.process = process.take();
         }
-        res
+        drop(process);
+        slot.active = false;
+        self.available.notify_all();
+        result
+    }
+
+    fn launch(&self, workspace: Option<&Path>) -> Result<ProcessBridge> {
+        self.launch_with_deadline(workspace, Instant::now() + HANDSHAKE_TIMEOUT)
+    }
+
+    fn launch_with_deadline(
+        &self,
+        workspace: Option<&Path>,
+        deadline: Instant,
+    ) -> Result<ProcessBridge> {
+        let exec_bytes = read_bundle_file(&self.exec_path, MAX_EXECUTABLE_BYTES)?;
+        if sha256_hex(&exec_bytes) != self.expected_sha256 {
+            return Err(err(
+                "extension_executable_tampered",
+                "外部扩展可执行文件在运行期间被修改",
+            ));
+        }
+        remaining(deadline)?;
+        let bridge = ProcessBridge::spawn(
+            executable_name(&self.exec_path)?,
+            &exec_bytes,
+            self.sandbox_profile,
+            self.requires_network,
+            workspace,
+        )?;
+        handshake(
+            &bridge,
+            &self.descriptor,
+            &self.rpc_methods,
+            remaining(deadline)?.min(HANDSHAKE_TIMEOUT),
+        )?;
+        Ok(bridge)
+    }
+
+    fn host_callback(
+        &self,
+        state: StateContext<'_>,
+        method: &str,
+        params: &Value,
+    ) -> Result<Value> {
+        let (context, access) =
+            state.ok_or_else(|| err("permission_denied", "该扩展调用没有状态权限"))?;
+        let store = context.state();
+        let key = || {
+            params["key"]
+                .as_str()
+                .ok_or_else(|| err("invalid_params", "扩展状态需要 key"))
+        };
+        match method {
+            "host.state.list" => {
+                let prefix = params["prefix"].as_str();
+                let limit = params["limit"].as_u64().unwrap_or(7).clamp(1, 7) as usize;
+                serde_json::to_value(store.extension_state_list(&self.id, prefix, limit)?)
+                    .map_err(storage)
+            }
+            "host.state.get" => {
+                serde_json::to_value(store.extension_state_get(&self.id, key()?)?).map_err(storage)
+            }
+            "host.state.put" | "host.state.delete" => {
+                if !matches!(access, StateAccess::ReadWrite) {
+                    return Err(err("permission_denied", "该扩展调用只有状态读取权限"));
+                }
+                let key = key()?;
+                let expected = params["expected_revision"].as_u64().ok_or_else(|| {
+                    err("invalid_params", "修改扩展状态需要非负 expected_revision")
+                })?;
+                if method == "host.state.delete" {
+                    return Ok(
+                        json!({"deleted":store.extension_state_delete(&self.id, key, Some(expected))?}),
+                    );
+                }
+                let value = params
+                    .get("value")
+                    .ok_or_else(|| err("invalid_params", "扩展状态需要 value"))?;
+                require(
+                    value.to_string().len() <= 256 * 1024,
+                    "扩展状态超出大小上限",
+                )?;
+                serde_json::to_value(store.extension_state_put(
+                    &self.id,
+                    key,
+                    Some(expected),
+                    value,
+                )?)
+                .map_err(storage)
+            }
+            _ => Err(err("permission_denied", "外部扩展未获得该回调权限")),
+        }
+    }
+
+    fn enabled_for_project(&self, context: &ExtensionContext<'_>) -> Result<bool> {
+        match (context.project_id, context.domain_reader) {
+            (Some(project), Some(reader)) => {
+                reader.extension_enabled(project, &self.descriptor.reference())
+            }
+            _ => Ok(true),
+        }
     }
 
     pub fn shutdown(&self) {
-        let mut guard = self.bridge.lock().unwrap_or_else(|e| e.into_inner());
-        *guard = None;
+        let mut slot = self
+            .bridge
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        slot.stopping = true;
+        self.available.notify_all();
+        let mut slot = self
+            .available
+            .wait_while(slot, |slot| slot.active)
+            .unwrap_or_else(|error| error.into_inner());
+        slot.process = None;
     }
 }
 
 impl PlatformExtension for ExternalProcessExtension {
-    fn id(&self) -> &'static str {
-        self.id
+    fn id(&self) -> &str {
+        &self.id
     }
 
     fn descriptors(&self) -> Vec<ExtensionDescriptor> {
         vec![self.descriptor.clone()]
     }
 
+    fn execution_revision(&self) -> Option<&str> {
+        Some(&self.execution_revision)
+    }
+
+    fn core_input_provider(
+        self: Arc<Self>,
+        name: &str,
+    ) -> Option<Arc<dyn devdesk_core::CoreInputProvider>> {
+        Some(providers::input_provider(self, name))
+    }
+
+    fn workspace_provider(
+        self: Arc<Self>,
+        reference: &str,
+    ) -> Option<Arc<dyn devdesk_core::WorkspaceLeaseProvider>> {
+        self.workspace_leases
+            .then(|| providers::workspace_provider(self, reference))
+    }
+
+    fn declared_rpc_methods(&self) -> &[String] {
+        &self.rpc_methods
+    }
+
+    fn has_periodic_tick(&self) -> bool {
+        self.tick_stage
+    }
+
     fn owns_rpc(&self, method: &str) -> bool {
-        self.rpc_methods.contains(&method)
+        self.rpc_methods.iter().any(|owned| owned == method)
     }
 
     fn prepare_tool(
@@ -480,6 +624,7 @@ impl PlatformExtension for ExternalProcessExtension {
                 "arguments": request.arguments,
             }),
             CALL_TIMEOUT,
+            Some((ctx, StateAccess::ReadOnly)),
         )?;
         Ok(ExtensionToolPlan {
             plan: out.get("plan").cloned().unwrap_or(out),
@@ -494,6 +639,14 @@ impl PlatformExtension for ExternalProcessExtension {
         request: &PlatformToolRequest,
         plan: &Value,
     ) -> Result<ExtensionToolResult> {
+        let access = if self.descriptor.handlers.iter().any(|handler| {
+            handler.name == request.definition.qualified_name
+                && handler.semantics.read_only_agent_call
+        }) {
+            StateAccess::ReadOnly
+        } else {
+            StateAccess::ReadWrite
+        };
         let out = self.call(
             "extension.execute_tool",
             json!({
@@ -505,6 +658,7 @@ impl PlatformExtension for ExternalProcessExtension {
                 "plan": plan,
             }),
             CALL_TIMEOUT,
+            Some((ctx, access)),
         )?;
         match out["status"].as_str().unwrap_or("completed") {
             "completed" => Ok(ExtensionToolResult::Completed(
@@ -537,6 +691,7 @@ impl PlatformExtension for ExternalProcessExtension {
                 "plan": plan,
             }),
             CALL_TIMEOUT,
+            Some((ctx, StateAccess::ReadOnly)),
         )?;
         match out["verdict"].as_str().unwrap_or("unknown") {
             "completed" | "applied" => Ok(ExtensionReconcileOutcome::Completed(
@@ -552,14 +707,47 @@ impl PlatformExtension for ExternalProcessExtension {
         }
     }
 
+    fn tick_stage(&self, ctx: &ExtensionContext<'_>) -> Result<bool> {
+        if !self.tick_stage || !self.enabled_for_project(ctx)? {
+            return Ok(false);
+        }
+        let response = self.call(
+            "extension.tick_stage",
+            json!({"project_id":ctx.project_id}),
+            CALL_TIMEOUT,
+            Some((ctx, StateAccess::ReadWrite)),
+        )?;
+        response
+            .as_bool()
+            .ok_or_else(|| err("extension_failed", "外部扩展调度结果需要布尔值"))
+    }
+
+    fn on_entity_purge(&self, ctx: &ExtensionContext<'_>, request: &Value) -> Result<()> {
+        if self.on_entity_purge && self.enabled_for_project(ctx)? {
+            self.call(
+                "extension.on_entity_purge",
+                json!({"project_id":ctx.project_id,"request":request}),
+                CALL_TIMEOUT,
+                Some((ctx, StateAccess::ReadWrite)),
+            )?;
+        }
+        Ok(())
+    }
+
     fn dispatch_rpc(
         &self,
         ctx: &ExtensionContext<'_>,
         method: &str,
         params: Value,
     ) -> Result<Option<Value>> {
-        if !self.rpc_methods.contains(&method) {
+        if !self.rpc_methods.iter().any(|owned| owned == method) {
             return Ok(None);
+        }
+        if !self.enabled_for_project(ctx)? {
+            return Err(err(
+                "extension_unavailable",
+                "项目所属领域包没有声明此 RPC 所需的外部扩展",
+            ));
         }
         let out = self.call(
             "extension.dispatch_rpc",
@@ -569,39 +757,44 @@ impl PlatformExtension for ExternalProcessExtension {
                 "params": params,
             }),
             CALL_TIMEOUT,
+            Some((ctx, StateAccess::ReadWrite)),
         )?;
         Ok(Some(out))
     }
 }
 
-struct RegisteredExternalMeta {
-    id: String,
-    version: u32,
-    review: Value,
-    instance: Arc<ExternalProcessExtension>,
+const MAX_EXECUTABLE_BYTES: u64 = 256 * 1024 * 1024;
+
+fn read_bundle_file(path: &Path, max_bytes: u64) -> Result<Vec<u8>> {
+    use std::io::Read as _;
+    use std::os::unix::fs::OpenOptionsExt as _;
+    let file = fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+        .open(path)
+        .map_err(storage)?;
+    let metadata = file.metadata().map_err(storage)?;
+    require(
+        metadata.is_file() && metadata.len() <= max_bytes,
+        "外部扩展文件类型或大小不受支持",
+    )?;
+    let mut bytes = Vec::new();
+    file.take(max_bytes + 1)
+        .read_to_end(&mut bytes)
+        .map_err(storage)?;
+    require(bytes.len() as u64 <= max_bytes, "外部扩展文件超过大小上限")?;
+    Ok(bytes)
 }
 
-static EXTERNAL_REGISTRY: LazyLock<Mutex<BTreeMap<String, RegisteredExternalMeta>>> =
-    LazyLock::new(|| Mutex::new(BTreeMap::new()));
-
-fn intern_static(s: String) -> &'static str {
-    Box::leak(s.into_boxed_str())
-}
-
-/// Pre-registration read-only verification & permission review of an external L1 extension directory.
 pub fn review_external_extension(dir: &Path, trusted_keys: &[TrustedKey]) -> Result<Value> {
     Ok(verify_bundle(dir, trusted_keys)?.review)
 }
 
-/// Verifies signature + SHA-256 + TOCTOU `approved_review_digest`, handshakes with the external
-/// executable, and dynamically registers it into `devdesk_core::register_platform_extension`.
-pub fn register_external_extension(
-    dir: &Path,
-    trusted_keys: &[TrustedKey],
+fn authorize_bundle(
+    verified: &VerifiedBundle,
     approved_review_digest: Option<&str>,
     require_trusted_signature: bool,
-) -> Result<Value> {
-    let verified = verify_bundle(dir, trusted_keys)?;
+) -> Result<()> {
     if require_trusted_signature {
         if verified.sig_status == "unsigned" {
             return Err(err(
@@ -625,53 +818,57 @@ pub fn register_external_extension(
         ));
     }
 
-    let mut reg = EXTERNAL_REGISTRY.lock().unwrap_or_else(|e| e.into_inner());
-    if let Some(existing) = reg.get(&verified.manifest.id) {
-        if existing.version == verified.manifest.version {
-            return Ok(existing.review.clone());
-        }
+    if verified.manifest.sandbox_profile == SandboxProfile::Unsandboxed
+        && approved_review_digest.is_none()
+    {
         return Err(err(
-            "conflict",
-            format!("外部 L1 扩展 {} 已注册", verified.manifest.id),
+            "extension_review_required",
+            "无沙箱扩展需要确认权限审阅摘要",
         ));
     }
-    require(
-        reg.len() < MAX_EXTERNAL_EXTENSIONS,
-        "动态外部 L1 扩展数量已达上限（32）",
-    )?;
+    Ok(())
+}
 
-    // Handshake BEFORE leaking descriptors or mutating global registry.
-    let mut bridge = ProcessBridge::spawn(&verified.exec_path)?;
-    let described = bridge.rpc("extension.describe", json!({}), HANDSHAKE_TIMEOUT)?;
-    let expected_handlers: BTreeSet<&str> = verified
-        .manifest
-        .handlers
-        .iter()
-        .map(|h| h.name.as_str())
-        .collect();
-    let advertised_handlers: BTreeSet<&str> = described["handlers"]
-        .as_array()
-        .map(|arr| arr.iter().filter_map(Value::as_str).collect())
-        .unwrap_or_default();
-    let expected_rpcs: BTreeSet<&str> = verified
-        .manifest
-        .rpc_methods
-        .iter()
-        .map(String::as_str)
-        .collect();
-    let advertised_rpcs: BTreeSet<&str> = described["rpc_methods"]
-        .as_array()
-        .map(|arr| arr.iter().filter_map(Value::as_str).collect())
-        .unwrap_or_default();
+fn executable_name(path: &Path) -> Result<&std::ffi::OsStr> {
+    path.file_name()
+        .ok_or_else(|| err("invalid_params", "缺少外部扩展可执行文件名"))
+}
+
+fn handshake(
+    bridge: &ProcessBridge,
+    descriptor: &ExtensionDescriptor,
+    rpc_methods: &[String],
+    timeout: Duration,
+) -> Result<()> {
+    let described = bridge.rpc("extension.describe", json!({}), timeout, |_, _| {
+        Err(err("permission_denied", "扩展握手没有宿主回调权限"))
+    })?;
+    fn agrees(value: &Value, expected: impl Iterator<Item = String>) -> bool {
+        let expected: BTreeSet<_> = expected.collect();
+        let Some(advertised) = value.as_array() else {
+            return expected.is_empty() && value.is_null();
+        };
+        let observed: BTreeSet<_> = advertised
+            .iter()
+            .filter_map(Value::as_str)
+            .map(str::to_owned)
+            .collect();
+        observed.len() == advertised.len() && expected == observed
+    }
     require(
-        described["id"].as_str() == Some(verified.manifest.id.as_str())
-            && described["version"].as_u64() == Some(u64::from(verified.manifest.version))
-            && advertised_handlers == expected_handlers
-            && advertised_rpcs == expected_rpcs,
+        described["id"].as_str() == Some(descriptor.id.as_ref())
+            && described["version"].as_u64() == Some(u64::from(descriptor.version))
+            && agrees(
+                &described["handlers"],
+                descriptor.handlers.iter().map(|item| item.name.to_string()),
+            )
+            && agrees(&described["rpc_methods"], rpc_methods.iter().cloned()),
         "外部 L1 扩展握手声明与签名清单不符",
-    )?;
+    )
+}
 
-    let ext_id = intern_static(verified.manifest.id.clone());
+fn build_instance(verified: &VerifiedBundle) -> Result<Arc<ExternalProcessExtension>> {
+    let ext_id = verified.manifest.id.clone();
     let handlers: Vec<RegisteredHandler> = verified
         .manifest
         .handlers
@@ -682,34 +879,33 @@ pub fn register_external_extension(
             } else {
                 ToolSemantics::standard()
             };
-            semantics.requires_network = h.requires_network;
+            semantics.requires_network = verified.manifest.network_enabled();
             RegisteredHandler {
-                name: intern_static(h.name.clone()),
+                name: h.name.clone().into(),
                 semantics,
             }
         })
         .collect();
-    let core_inputs: Vec<&'static str> = verified
+    let core_inputs = verified
         .manifest
         .core_inputs
         .iter()
-        .map(|c| intern_static(c.clone()))
+        .cloned()
+        .map(Into::into)
         .collect();
-    let rpc_methods: &'static [&'static str] = Box::leak(
-        verified
-            .manifest
-            .rpc_methods
-            .iter()
-            .map(|r| intern_static(r.clone()))
-            .collect::<Vec<_>>()
-            .into_boxed_slice(),
-    );
+    let rpc_methods = verified.manifest.rpc_methods.clone();
     let descriptor = ExtensionDescriptor {
-        id: ext_id,
+        id: ext_id.clone().into(),
         version: verified.manifest.version,
         handlers,
         core_inputs,
-        core_input_selections: Vec::new(),
+        core_input_selections: verified
+            .manifest
+            .core_input_selections
+            .iter()
+            .cloned()
+            .map(Into::into)
+            .collect(),
         hooks: Vec::new(),
         resources: Vec::new(),
         provided_inputs: Vec::new(),
@@ -717,46 +913,39 @@ pub fn register_external_extension(
         privileged: verified.manifest.privileged,
     };
 
+    let bridge = ProcessBridge::spawn(
+        executable_name(&verified.exec_path)?,
+        &verified.exec_bytes,
+        verified.manifest.sandbox_profile,
+        verified.manifest.network_enabled(),
+        None,
+    )?;
+    handshake(&bridge, &descriptor, &rpc_methods, HANDSHAKE_TIMEOUT)?;
     let ext = Arc::new(ExternalProcessExtension {
         id: ext_id,
         descriptor,
         rpc_methods,
-        exec_path: verified.exec_path,
-        expected_sha256: verified.manifest.executable_sha256,
-        bridge: Mutex::new(Some(bridge)),
+        exec_path: verified.exec_path.clone(),
+        sandbox_profile: verified.manifest.sandbox_profile,
+        requires_network: verified.manifest.network_enabled(),
+        expected_sha256: verified.manifest.executable_sha256.clone(),
+        execution_revision: verified.review["signature"]["payload_digest"]
+            .as_str()
+            .expect("verified payload digest")
+            .to_owned(),
+        workspace_leases: verified.manifest.workspace_leases,
+        tick_stage: verified.manifest.tick_stage,
+        on_entity_purge: verified.manifest.on_entity_purge,
+        bridge: Mutex::new(BridgeSlot {
+            active: false,
+            stopping: false,
+            process: Some(bridge),
+        }),
+        available: Condvar::new(),
     });
-    devdesk_core::register_platform_extension(ext.clone())?;
-    let review = verified.review.clone();
-    reg.insert(
-        verified.manifest.id.clone(),
-        RegisteredExternalMeta {
-            id: verified.manifest.id,
-            version: verified.manifest.version,
-            review: review.clone(),
-            instance: ext,
-        },
-    );
-    Ok(review)
+    Ok(ext)
 }
 
-pub fn list_external_extensions() -> Value {
-    let reg = EXTERNAL_REGISTRY.lock().unwrap_or_else(|e| e.into_inner());
-    let items: Vec<Value> = reg
-        .values()
-        .map(|m| {
-            json!({
-                "id": m.id,
-                "version": m.version,
-                "review": m.review,
-            })
-        })
-        .collect();
-    json!({ "extensions": items })
-}
-
-pub fn shutdown_external_extensions() {
-    let reg = EXTERNAL_REGISTRY.lock().unwrap_or_else(|e| e.into_inner());
-    for meta in reg.values() {
-        meta.instance.shutdown();
-    }
-}
+pub use registry::{
+    list_external_extensions, register_external_extension, shutdown_external_extensions,
+};

@@ -188,6 +188,8 @@
     "extension.external.list",
     "extension.external.register",
     "extension.external.review",
+    "extension.external.unregister",
+    "extension.external.upgrade",
     "git.advance",
     "git.candidate",
     "git.delivery.merge",

@@ -556,10 +556,10 @@ mod tests {
             "integration_locks": {}, "specification_view": []
         })).unwrap();
         let _ = crate::register_extension(crate::ExtensionDescriptor {
-            id: "test.red_authoring",
+            id: "test.red_authoring".into(),
             version: 1,
             handlers: vec![crate::RegisteredHandler {
-                name: "sample.red_test",
+                name: "sample.red_test".into(),
                 semantics: crate::ToolSemantics {
                     supports_independent_red_authoring: true,
                     ..crate::ToolSemantics::standard()

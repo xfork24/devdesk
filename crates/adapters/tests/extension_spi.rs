@@ -115,30 +115,30 @@ fn extension_state_commits_share_revisions_with_the_extension_port() {
 }
 
 impl PlatformExtension for MockExtension {
-    fn id(&self) -> &'static str {
+    fn id(&self) -> &str {
         "mock.ext"
     }
 
     fn descriptors(&self) -> Vec<ExtensionDescriptor> {
         vec![ExtensionDescriptor {
-            id: "mock.ext",
+            id: "mock.ext".into(),
             version: 1,
             handlers: vec![RegisteredHandler {
-                name: "mock.ext.echo",
+                name: "mock.ext.echo".into(),
                 semantics: ToolSemantics::standard(),
             }],
-            core_inputs: vec!["mock.ext.selection"],
-            core_input_selections: vec!["mock.ext.selection"],
+            core_inputs: vec!["mock.ext.selection".into()],
+            core_input_selections: vec!["mock.ext.selection".into()],
             hooks: vec![Hook {
-                name: "mock_hook",
+                name: "mock_hook".into(),
                 core: None,
             }],
-            resources: vec!["mock_templates"],
+            resources: vec!["mock_templates".into()],
             provided_inputs: vec![ProvidedInput {
-                name: "mock_config",
-                source: "mock_config_provider",
+                name: "mock_config".into(),
+                source: "mock_config_provider".into(),
             }],
-            protected_workspace_paths: vec![".mock-meta"],
+            protected_workspace_paths: vec![".mock-meta".into()],
             privileged: true,
         }]
     }
@@ -259,7 +259,7 @@ impl CoreInputProvider for MockCoreInputProvider {
 struct MockWorkspaceProvider;
 
 impl WorkspaceLeaseProvider for MockWorkspaceProvider {
-    fn extension_id(&self) -> &'static str {
+    fn extension_id(&self) -> &str {
         "mock.ext/1"
     }
 
@@ -346,9 +346,9 @@ fn mock_extension_exercises_full_l1_spi_without_core_changes() {
         .find(|e| e.id == "mock.ext")
         .expect("mock.ext published in capabilities");
     assert_eq!(published.reference(), "mock.ext/1");
-    assert!(published.handlers.contains(&"mock.ext.echo"));
-    assert!(published.core_inputs.contains(&"mock.ext.selection"));
-    assert!(published.hooks.contains(&"mock_hook"));
+    assert!(published.handlers.contains(&"mock.ext.echo".into()));
+    assert!(published.core_inputs.contains(&"mock.ext.selection".into()));
+    assert!(published.hooks.contains(&"mock_hook".into()));
     assert_eq!(published.provided_inputs, ["mock_config"]);
     assert_eq!(
         devdesk_core::protected_workspace_paths(&[".codex"], Some(&["mock.ext/1"])),

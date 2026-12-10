@@ -3,20 +3,21 @@
 use crate::handler_registry::ExtensionDescriptor;
 use devdesk_domain::{Result, err};
 use serde_json::Value;
+use std::borrow::Cow;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Hook {
-    pub name: &'static str,
+    pub name: Cow<'static, str>,
     /// The kernel input a handler bound to this hook declares.
-    pub core: Option<&'static str>,
+    pub core: Option<Cow<'static, str>>,
 }
 
 /// A workflow input an extension group fills.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ProvidedInput {
-    pub name: &'static str,
+    pub name: Cow<'static, str>,
     /// Extension-defined provider key (for example `"external_provider_config"`).
-    pub source: &'static str,
+    pub source: Cow<'static, str>,
 }
 
 pub fn extension_group(reference: &str) -> Option<ExtensionDescriptor> {
@@ -50,7 +51,7 @@ pub fn git_connection(connection: &Value) -> Result<(String, String)> {
 }
 
 /// How the group fills a workflow input it is declared to provide.
-pub fn input_provider(group: &str, input: &str) -> Option<&'static str> {
+pub fn input_provider(group: &str, input: &str) -> Option<Cow<'static, str>> {
     crate::handler_registry::registered_input_provider(group, input)
 }
 

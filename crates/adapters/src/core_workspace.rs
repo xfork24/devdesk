@@ -210,25 +210,25 @@ fn tool_record(
 }
 
 impl PlatformExtension for CoreWorkspaceExtension {
-    fn id(&self) -> &'static str {
+    fn id(&self) -> &str {
         EXTENSION_ID
     }
 
     fn descriptors(&self) -> Vec<ExtensionDescriptor> {
         vec![ExtensionDescriptor {
-            id: EXTENSION_ID,
+            id: EXTENSION_ID.into(),
             version: 1,
             handlers: vec![
                 RegisteredHandler {
-                    name: "core.workspace.prepare",
+                    name: "core.workspace.prepare".into(),
                     semantics: ToolSemantics::standard(),
                 },
                 RegisteredHandler {
-                    name: "core.workspace.write",
+                    name: "core.workspace.write".into(),
                     semantics: ToolSemantics::standard(),
                 },
                 RegisteredHandler {
-                    name: "core.workspace.snapshot",
+                    name: "core.workspace.snapshot".into(),
                     semantics: ToolSemantics {
                         read_only_agent_call: true,
                         produces_workspace_snapshot: true,
@@ -236,12 +236,12 @@ impl PlatformExtension for CoreWorkspaceExtension {
                     },
                 },
                 RegisteredHandler {
-                    name: "core.workspace.export",
+                    name: "core.workspace.export".into(),
                     semantics: ToolSemantics::read_only(),
                 },
             ],
-            core_inputs: vec![SNAPSHOT_INPUT],
-            core_input_selections: vec![SNAPSHOT_INPUT],
+            core_inputs: vec![SNAPSHOT_INPUT.into()],
+            core_input_selections: vec![SNAPSHOT_INPUT.into()],
             hooks: Vec::new(),
             resources: Vec::new(),
             provided_inputs: Vec::new(),
@@ -482,7 +482,7 @@ impl PlatformExtension for CoreWorkspaceExtension {
 }
 
 impl WorkspaceLeaseProvider for CoreWorkspaceLeaseProvider {
-    fn extension_id(&self) -> &'static str {
+    fn extension_id(&self) -> &str {
         EXTENSION_REF
     }
 
