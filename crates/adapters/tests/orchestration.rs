@@ -2340,7 +2340,7 @@ fn a_controller_does_not_inherit_a_live_owners_code_view() {
             };
             devdesk_engineering::push_extension_row(
                 state,
-                "repository_operations",
+                "operation",
                 &devdesk_engineering::RepositoryOperation {
                     id: operation,
                     project_id: project.clone(),
@@ -2358,10 +2358,10 @@ fn a_controller_does_not_inherit_a_live_owners_code_view() {
                     revision: 1,
                 },
             )?;
-            devdesk_engineering::push_extension_row(state, "repository_worktrees", &worktree)?;
+            devdesk_engineering::push_extension_row(state, "workspace", &worktree)?;
             devdesk_engineering::push_extension_row(
                 state,
-                "heads",
+                "revision",
                 &devdesk_engineering::GitHead {
                     id: format!("main:{project}"),
                     project_id: project.clone(),

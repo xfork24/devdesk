@@ -15,7 +15,6 @@ CREATE INDEX idx_source_type ON source_definitions(type,identity,revision);
 CREATE TRIGGER source_immutable_update BEFORE UPDATE ON source_definitions BEGIN SELECT RAISE(ABORT,'source revision is immutable'); END;
 CREATE TRIGGER source_no_delete BEFORE DELETE ON source_definitions BEGIN SELECT RAISE(ABORT,'source revision cannot be deleted'); END;
 
-
 CREATE TABLE "artifacts" (
  id TEXT PRIMARY KEY, relative_path TEXT NOT NULL,
  sha256 TEXT NOT NULL, media_type TEXT NOT NULL, origin TEXT NOT NULL,
@@ -46,7 +45,6 @@ CREATE TABLE conversation_events (
 );
 CREATE TRIGGER conversation_event_immutable BEFORE UPDATE ON conversation_events BEGIN SELECT RAISE(ABORT,'conversation event is immutable'); END;
 CREATE TRIGGER conversation_event_no_delete BEFORE DELETE ON conversation_events BEGIN SELECT RAISE(ABORT,'conversation event cannot be deleted'); END;
-
 
 CREATE TABLE "documents" (
  "id" TEXT PRIMARY KEY,
@@ -95,13 +93,6 @@ CREATE TABLE governance_records (
  created_at INTEGER NOT NULL
 );
 
-
-CREATE TABLE heads (
- "id" TEXT PRIMARY KEY,
- "project_id" TEXT NOT NULL REFERENCES projects(id) DEFERRABLE INITIALLY DEFERRED,
- "revision" TEXT NOT NULL
-);
-
 CREATE TABLE "interactions" (
  id TEXT PRIMARY KEY,project_id TEXT NOT NULL,session_id TEXT NOT NULL,turn_id TEXT NOT NULL,
  external_request TEXT NOT NULL,kind TEXT NOT NULL,status TEXT NOT NULL,
@@ -113,6 +104,30 @@ CREATE TABLE "interactions" (
 
 CREATE TABLE operations (id TEXT PRIMARY KEY, fingerprint TEXT NOT NULL, result JSON NOT NULL CHECK(json_valid(result)), versions JSON NOT NULL DEFAULT '[]' CHECK(json_valid(versions)), cursor INTEGER NOT NULL DEFAULT 0) WITHOUT ROWID;
 CREATE TABLE resource_versions(kind TEXT NOT NULL,resource_id TEXT NOT NULL,revision INTEGER NOT NULL CHECK(revision>=0),PRIMARY KEY(kind,resource_id)) WITHOUT ROWID;
+CREATE TABLE extension_state(
+    extension_id TEXT NOT NULL,
+    key TEXT NOT NULL,
+    value TEXT NOT NULL CHECK(json_valid(value)),
+    revision INTEGER NOT NULL CHECK(revision > 0),
+    updated_at INTEGER NOT NULL,
+    project_id TEXT REFERENCES projects(id) DEFERRABLE INITIALLY DEFERRED,
+    owner_id TEXT,
+    CHECK((project_id IS NULL) = (owner_id IS NULL)),
+    PRIMARY KEY(extension_id,key)
+);
+CREATE INDEX idx_extension_state_owner ON extension_state(project_id,owner_id) WHERE owner_id IS NOT NULL;
+CREATE TRIGGER extension_state_insert AFTER INSERT ON extension_state BEGIN
+ INSERT INTO resource_versions(kind,resource_id,revision) VALUES('extension_state',json_array(NEW.extension_id,NEW.key),NEW.revision)
+ ON CONFLICT(kind,resource_id) DO UPDATE SET revision=excluded.revision;
+END;
+CREATE TRIGGER extension_state_update AFTER UPDATE ON extension_state BEGIN
+ UPDATE resource_versions SET revision=NEW.revision
+ WHERE kind='extension_state' AND resource_id=json_array(OLD.extension_id,OLD.key);
+END;
+CREATE TRIGGER extension_state_delete AFTER DELETE ON extension_state BEGIN
+ UPDATE resource_versions SET revision=CASE WHEN revision<9223372036854775807 THEN revision+1 ELSE RAISE(ABORT,'extension state revision exhausted') END
+ WHERE kind='extension_state' AND resource_id=json_array(OLD.extension_id,OLD.key);
+END;
 
 CREATE TABLE projects (
  "id" TEXT PRIMARY KEY,
@@ -121,7 +136,7 @@ CREATE TABLE projects (
  "execution_mode" TEXT NOT NULL,
  "concurrency" INTEGER NOT NULL,
  "revision" INTEGER NOT NULL
-, workspace_definition JSON CHECK(workspace_definition IS NULL OR json_valid(workspace_definition))
+, workspace_metadata JSON CHECK(workspace_metadata IS NULL OR json_valid(workspace_metadata))
 , connection JSON CHECK(connection IS NULL OR json_valid(connection)));
 
 CREATE TABLE proposals (
@@ -133,11 +148,6 @@ CREATE TABLE proposals (
  supersedes TEXT REFERENCES proposals(id) DEFERRABLE INITIALLY DEFERRED,revision INTEGER NOT NULL,
  FOREIGN KEY(project_id,session_id,turn_id) REFERENCES turns(project_id,session_id,id) DEFERRABLE INITIALLY DEFERRED
 );
-
-CREATE TABLE repository_operations(id TEXT PRIMARY KEY,project_id TEXT NOT NULL REFERENCES projects(id) DEFERRABLE INITIALLY DEFERRED,action JSON NOT NULL CHECK(json_valid(action)),status TEXT NOT NULL,receipt JSON CHECK(receipt IS NULL OR json_valid(receipt)),reason TEXT NOT NULL,revision INTEGER NOT NULL);
-
-CREATE TABLE repository_worktrees(id TEXT PRIMARY KEY,project_id TEXT NOT NULL REFERENCES projects(id) DEFERRABLE INITIALLY DEFERRED,owner_id TEXT NOT NULL,kind TEXT NOT NULL,branch TEXT NOT NULL,path TEXT NOT NULL UNIQUE,base TEXT NOT NULL,operation_id TEXT NOT NULL REFERENCES repository_operations(id) DEFERRABLE INITIALLY DEFERRED,UNIQUE(project_id,owner_id));
-
 
 CREATE TABLE "sessions" (
  id TEXT PRIMARY KEY, owner_id TEXT NOT NULL,
@@ -204,9 +214,6 @@ CREATE INDEX idx_governance_type ON governance_records(type,definition_id,versio
 CREATE UNIQUE INDEX idx_governance_published_version ON governance_records(type,definition_id,version) WHERE type IN ('model','tool','harness','agent','workflow','standard','skill','spec','project_configuration');
 
 CREATE UNIQUE INDEX idx_governance_resource_version ON governance_records(type,definition_id,version) WHERE type IN ('capability','role');
-
-
-CREATE INDEX idx_heads_project_id ON heads("project_id");
 
 CREATE UNIQUE INDEX idx_integration_revision ON governance_records(type,definition_id,version)
  WHERE type IN ('integration','integration_binding','skill_package','integration_project_configuration');
@@ -303,61 +310,6 @@ CREATE TRIGGER turn_no_delete BEFORE DELETE ON turns BEGIN SELECT RAISE(ABORT,'t
 CREATE TRIGGER turn_identity_immutable BEFORE UPDATE ON turns WHEN OLD.session_id!=NEW.session_id OR OLD.project_id!=NEW.project_id OR OLD.client_message_id!=NEW.client_message_id OR OLD.input!=NEW.input OR OLD.input_digest!=NEW.input_digest OR OLD.input_snapshot IS NOT NEW.input_snapshot OR OLD.code_view IS NOT NEW.code_view OR OLD.source_revision IS NOT NEW.source_revision BEGIN SELECT RAISE(ABORT,'turn input and ownership are immutable'); END;
 CREATE INDEX idx_execution_session ON executions(session_id);
 
-CREATE TRIGGER collection_repository_operations_insert AFTER INSERT ON repository_operations BEGIN
- INSERT INTO resource_versions(kind,resource_id,revision) VALUES('collection','repository:' || NEW.project_id,1) ON CONFLICT(kind,resource_id) DO UPDATE SET revision=CASE WHEN resource_versions.revision<9223372036854775807 THEN resource_versions.revision+1 ELSE RAISE(ABORT,'collection revision exhausted') END;
-END;
-
-CREATE TRIGGER collection_repository_operations_update AFTER UPDATE ON repository_operations BEGIN
- INSERT INTO resource_versions(kind,resource_id,revision) VALUES('collection','repository:' || NEW.project_id,1) ON CONFLICT(kind,resource_id) DO UPDATE SET revision=CASE WHEN resource_versions.revision<9223372036854775807 THEN resource_versions.revision+1 ELSE RAISE(ABORT,'collection revision exhausted') END;
- INSERT INTO resource_versions(kind,resource_id,revision) SELECT 'collection','repository:' || OLD.project_id,1 WHERE OLD.project_id!=NEW.project_id ON CONFLICT(kind,resource_id) DO UPDATE SET revision=CASE WHEN resource_versions.revision<9223372036854775807 THEN resource_versions.revision+1 ELSE RAISE(ABORT,'collection revision exhausted') END;
-END;
-
-CREATE TRIGGER collection_repository_operations_delete AFTER DELETE ON repository_operations BEGIN
- INSERT INTO resource_versions(kind,resource_id,revision) VALUES('collection','repository:' || OLD.project_id,1) ON CONFLICT(kind,resource_id) DO UPDATE SET revision=CASE WHEN resource_versions.revision<9223372036854775807 THEN resource_versions.revision+1 ELSE RAISE(ABORT,'collection revision exhausted') END;
-END;
-
-CREATE TRIGGER collection_repository_worktrees_insert AFTER INSERT ON repository_worktrees BEGIN
- INSERT INTO resource_versions(kind,resource_id,revision) VALUES('collection','repository:' || NEW.project_id,1) ON CONFLICT(kind,resource_id) DO UPDATE SET revision=CASE WHEN resource_versions.revision<9223372036854775807 THEN resource_versions.revision+1 ELSE RAISE(ABORT,'collection revision exhausted') END;
-END;
-
-CREATE TRIGGER collection_repository_worktrees_update AFTER UPDATE ON repository_worktrees BEGIN
- INSERT INTO resource_versions(kind,resource_id,revision) VALUES('collection','repository:' || NEW.project_id,1) ON CONFLICT(kind,resource_id) DO UPDATE SET revision=CASE WHEN resource_versions.revision<9223372036854775807 THEN resource_versions.revision+1 ELSE RAISE(ABORT,'collection revision exhausted') END;
- INSERT INTO resource_versions(kind,resource_id,revision) SELECT 'collection','repository:' || OLD.project_id,1 WHERE OLD.project_id!=NEW.project_id ON CONFLICT(kind,resource_id) DO UPDATE SET revision=CASE WHEN resource_versions.revision<9223372036854775807 THEN resource_versions.revision+1 ELSE RAISE(ABORT,'collection revision exhausted') END;
-END;
-
-CREATE TRIGGER collection_repository_worktrees_delete AFTER DELETE ON repository_worktrees BEGIN
- INSERT INTO resource_versions(kind,resource_id,revision) VALUES('collection','repository:' || OLD.project_id,1) ON CONFLICT(kind,resource_id) DO UPDATE SET revision=CASE WHEN resource_versions.revision<9223372036854775807 THEN resource_versions.revision+1 ELSE RAISE(ABORT,'collection revision exhausted') END;
-END;
-
-CREATE TRIGGER collection_heads_insert AFTER INSERT ON heads BEGIN
- INSERT INTO resource_versions(kind,resource_id,revision) VALUES('collection','repository:' || NEW.project_id,1) ON CONFLICT(kind,resource_id) DO UPDATE SET revision=CASE WHEN resource_versions.revision<9223372036854775807 THEN resource_versions.revision+1 ELSE RAISE(ABORT,'collection revision exhausted') END;
-END;
-
-CREATE TRIGGER collection_heads_update AFTER UPDATE ON heads BEGIN
- INSERT INTO resource_versions(kind,resource_id,revision) VALUES('collection','repository:' || NEW.project_id,1) ON CONFLICT(kind,resource_id) DO UPDATE SET revision=CASE WHEN resource_versions.revision<9223372036854775807 THEN resource_versions.revision+1 ELSE RAISE(ABORT,'collection revision exhausted') END;
- INSERT INTO resource_versions(kind,resource_id,revision) SELECT 'collection','repository:' || OLD.project_id,1 WHERE OLD.project_id!=NEW.project_id ON CONFLICT(kind,resource_id) DO UPDATE SET revision=CASE WHEN resource_versions.revision<9223372036854775807 THEN resource_versions.revision+1 ELSE RAISE(ABORT,'collection revision exhausted') END;
-END;
-
-CREATE TRIGGER collection_heads_delete AFTER DELETE ON heads BEGIN
- INSERT INTO resource_versions(kind,resource_id,revision) VALUES('collection','repository:' || OLD.project_id,1) ON CONFLICT(kind,resource_id) DO UPDATE SET revision=CASE WHEN resource_versions.revision<9223372036854775807 THEN resource_versions.revision+1 ELSE RAISE(ABORT,'collection revision exhausted') END;
-END;
-
-CREATE TRIGGER collection_git_call_insert AFTER INSERT ON governance_records BEGIN
- INSERT INTO resource_versions(kind,resource_id,revision) SELECT 'collection','repository:' || NEW.owner_project,1 WHERE NEW.type='platform_call' AND NEW.owner_project IS NOT NULL AND substr(coalesce(json_extract(NEW.data,'$.handler'),json_extract(NEW.data,'$.request.definition.qualified_name')),1,4)='git.' ON CONFLICT(kind,resource_id) DO UPDATE SET revision=CASE WHEN resource_versions.revision<9223372036854775807 THEN resource_versions.revision+1 ELSE RAISE(ABORT,'collection revision exhausted') END;
-END;
-
-CREATE TRIGGER collection_git_call_delete AFTER DELETE ON governance_records BEGIN
- INSERT INTO resource_versions(kind,resource_id,revision) SELECT 'collection','repository:' || OLD.owner_project,1 WHERE OLD.type='platform_call' AND OLD.owner_project IS NOT NULL AND substr(coalesce(json_extract(OLD.data,'$.handler'),json_extract(OLD.data,'$.request.definition.qualified_name')),1,4)='git.' ON CONFLICT(kind,resource_id) DO UPDATE SET revision=CASE WHEN resource_versions.revision<9223372036854775807 THEN resource_versions.revision+1 ELSE RAISE(ABORT,'collection revision exhausted') END;
-END;
-
-CREATE TRIGGER collection_git_call_update AFTER UPDATE ON governance_records BEGIN
- INSERT INTO resource_versions(kind,resource_id,revision) SELECT 'collection','repository:' || OLD.owner_project,1 WHERE OLD.type='platform_call' AND OLD.owner_project IS NOT NULL AND substr(coalesce(json_extract(OLD.data,'$.handler'),json_extract(OLD.data,'$.request.definition.qualified_name')),1,4)='git.' ON CONFLICT(kind,resource_id) DO UPDATE SET revision=CASE WHEN resource_versions.revision<9223372036854775807 THEN resource_versions.revision+1 ELSE RAISE(ABORT,'collection revision exhausted') END;
- INSERT INTO resource_versions(kind,resource_id,revision) SELECT 'collection','repository:' || NEW.owner_project,1 WHERE NEW.type='platform_call' AND NEW.owner_project IS NOT NULL AND substr(coalesce(json_extract(NEW.data,'$.handler'),json_extract(NEW.data,'$.request.definition.qualified_name')),1,4)='git.' AND NOT (OLD.type='platform_call' AND OLD.owner_project IS NEW.owner_project AND coalesce(substr(coalesce(json_extract(OLD.data,'$.handler'),json_extract(OLD.data,'$.request.definition.qualified_name')),1,4),'')='git.') ON CONFLICT(kind,resource_id) DO UPDATE SET revision=CASE WHEN resource_versions.revision<9223372036854775807 THEN resource_versions.revision+1 ELSE RAISE(ABORT,'collection revision exhausted') END;
-END;
-CREATE INDEX idx_repository_pending_project ON repository_operations(project_id,status) WHERE status!='completed';
-CREATE INDEX idx_repository_connect_project ON repository_operations(project_id) WHERE json_extract(action,'$.kind')='connect';
-CREATE INDEX idx_repository_git_calls ON governance_records(owner_project,json_extract(data,'$.status')) WHERE type='platform_call' AND substr(json_extract(data,'$.request.definition.qualified_name'),1,4)='git.';
-
 CREATE TABLE orchestration_wakeups (
  id TEXT PRIMARY KEY, controller_id TEXT NOT NULL, event_cursor INTEGER NOT NULL,
  status TEXT NOT NULL, turn_id TEXT, created_at INTEGER NOT NULL,
@@ -381,10 +333,6 @@ CREATE TRIGGER catalog_governance_delete AFTER DELETE ON governance_records WHEN
 CREATE TRIGGER catalog_projects_insert AFTER INSERT ON projects BEGIN UPDATE catalog_clock SET revision=revision+1 WHERE id=1; END;
 CREATE TRIGGER catalog_projects_update AFTER UPDATE ON projects BEGIN UPDATE catalog_clock SET revision=revision+1 WHERE id=1; END;
 CREATE TRIGGER catalog_projects_delete AFTER DELETE ON projects BEGIN UPDATE catalog_clock SET revision=revision+1 WHERE id=1; END;
-CREATE TRIGGER catalog_repository_worktrees_insert AFTER INSERT ON repository_worktrees WHEN NEW.kind='mainline' BEGIN UPDATE catalog_clock SET revision=revision+1 WHERE id=1; END;
-CREATE TRIGGER catalog_repository_worktrees_update AFTER UPDATE ON repository_worktrees WHEN OLD.kind='mainline' OR NEW.kind='mainline' BEGIN UPDATE catalog_clock SET revision=revision+1 WHERE id=1; END;
-CREATE TRIGGER catalog_repository_worktrees_delete AFTER DELETE ON repository_worktrees WHEN OLD.kind='mainline' BEGIN UPDATE catalog_clock SET revision=revision+1 WHERE id=1; END;
-
 
 CREATE TRIGGER transfer_predicate_insert AFTER INSERT ON governance_records WHEN NEW.type='configuration_transfer' BEGIN
  INSERT INTO resource_versions(kind,resource_id,revision) VALUES('collection','configuration-transfers',1) ON CONFLICT(kind,resource_id) DO UPDATE SET revision=revision+1;
@@ -396,20 +344,6 @@ CREATE TRIGGER transfer_no_delete BEFORE DELETE ON governance_records WHEN OLD.t
 
 CREATE UNIQUE INDEX idx_proposal_single_successor ON proposals(supersedes) WHERE supersedes IS NOT NULL;
 CREATE INDEX idx_context_owner ON contexts(owner_id);
-CREATE TRIGGER head_resource_insert AFTER INSERT ON heads BEGIN
- INSERT INTO resource_versions(kind,resource_id,revision) VALUES('head',NEW.id,1) ON CONFLICT(kind,resource_id) DO UPDATE SET revision=revision+1;
-END;
-CREATE TRIGGER head_resource_update AFTER UPDATE ON heads BEGIN
- INSERT INTO resource_versions(kind,resource_id,revision) VALUES('head',NEW.id,1) ON CONFLICT(kind,resource_id) DO UPDATE SET revision=revision+1;
-END;
-CREATE TRIGGER head_no_delete BEFORE DELETE ON heads BEGIN SELECT RAISE(ABORT,'code resource history cannot be deleted'); END;
-CREATE TRIGGER repository_worktree_resource_insert AFTER INSERT ON repository_worktrees BEGIN
- INSERT INTO resource_versions(kind,resource_id,revision) VALUES('repository_worktree',NEW.id,1) ON CONFLICT(kind,resource_id) DO UPDATE SET revision=revision+1;
-END;
-CREATE TRIGGER repository_worktree_resource_update AFTER UPDATE ON repository_worktrees BEGIN
- INSERT INTO resource_versions(kind,resource_id,revision) VALUES('repository_worktree',NEW.id,1) ON CONFLICT(kind,resource_id) DO UPDATE SET revision=revision+1;
-END;
-CREATE TRIGGER repository_worktree_no_delete BEFORE DELETE ON repository_worktrees BEGIN SELECT RAISE(ABORT,'code resource history cannot be deleted'); END;
 CREATE TRIGGER session_family_insert AFTER INSERT ON sessions WHEN NEW.scope IS NOT NULL BEGIN
  INSERT INTO resource_versions(kind,resource_id,revision) VALUES('session_family',json_array(NEW.owner_id,coalesce((SELECT identity FROM source_definitions WHERE reference=NEW.agent AND type='agent'),NEW.agent),coalesce(json_extract(NEW.runtime_binding,'$.agent_configuration.instance_ref'),json_extract(NEW.runtime_binding,'$.agent_configuration.agent_instance_id'))),1) ON CONFLICT(kind,resource_id) DO UPDATE SET revision=revision+1;
 END;
@@ -594,7 +528,7 @@ END;
 
 CREATE INDEX idx_workflow_retry_count ON governance_records(json_extract(data,'$.workflow_instance_id'),json_extract(data,'$.node_id'),json_extract(data,'$.round'),definition_id) WHERE type='workflow_execution_history';
 CREATE INDEX idx_workflow_last_outputs ON governance_records(json_extract(data,'$.workflow_instance_id'),json_extract(data,'$.node_id'),CAST(json_extract(data,'$.round') AS INTEGER) DESC,CAST(json_extract(data,'$.sequence') AS INTEGER) DESC,CAST(json_extract(data,'$.finished') AS INTEGER) DESC) WHERE type='workflow_execution_history' AND json_extract(data,'$.outputs')!='{}';
-CREATE INDEX idx_workflow_snapshot_checkpoint ON governance_records(json_extract(data,'$.value.owner_id'),json_extract(data,'$.value.workspace_id'),json_extract(data,'$.value.revision')) WHERE type='workflow_output' AND immutable=1 AND json_extract(data,'$.provenance.kind')='platform' AND json_extract(data,'$.provenance.tool')='workspace.snapshot';
+CREATE INDEX idx_workflow_snapshot_checkpoint ON governance_records(json_extract(data,'$.value.owner_id'),json_extract(data,'$.value.workspace_id'),json_extract(data,'$.value.revision'),json_extract(data,'$.provenance.tool')) WHERE type='workflow_output' AND immutable=1 AND json_extract(data,'$.provenance.kind')='platform';
 CREATE UNIQUE INDEX idx_workflow_reconciliation_active ON governance_records(definition_id) WHERE type='workflow_reconciliation' AND json_extract(data,'$.status') IN ('prepared','inspecting');
 
 CREATE UNIQUE INDEX idx_workflow_active_wait ON governance_records(definition_id) WHERE type='workflow_wait_interval' AND json_extract(data,'$.finished') IS NULL;
@@ -647,10 +581,6 @@ CREATE TRIGGER native_controller_input_update AFTER UPDATE ON governance_records
  INSERT INTO resource_versions(kind,resource_id,revision) VALUES('collection','controller-inputs:'||NEW.definition_id,1) ON CONFLICT(kind,resource_id) DO UPDATE SET revision=revision+1;
 END;
 
-CREATE UNIQUE INDEX idx_repository_one_worktree_request ON repository_operations(json_extract(action,'$.owner')) WHERE json_extract(action,'$.kind')='create_worktree';
-CREATE UNIQUE INDEX idx_repository_one_connect ON repository_operations(project_id) WHERE json_extract(action,'$.kind')='connect';
-CREATE INDEX idx_repository_work_seek ON repository_operations(id) WHERE status IN ('prepared','dispatched','observed') OR (status='needs_reconciliation' AND reason='reconcile_requested');
-
 CREATE TRIGGER summary_projects_insert AFTER INSERT ON projects BEGIN INSERT INTO resource_versions(kind,resource_id,revision) VALUES('collection','record-summary:projects',1) ON CONFLICT(kind,resource_id) DO UPDATE SET revision=CASE WHEN revision<9223372036854775807 THEN revision+1 ELSE RAISE(ABORT,'summary revision exhausted') END; END;
 
 CREATE TRIGGER summary_projects_update AFTER UPDATE ON projects BEGIN INSERT INTO resource_versions(kind,resource_id,revision) VALUES('collection','record-summary:projects',1) ON CONFLICT(kind,resource_id) DO UPDATE SET revision=CASE WHEN revision<9223372036854775807 THEN revision+1 ELSE RAISE(ABORT,'summary revision exhausted') END; END;
@@ -680,12 +610,6 @@ CREATE TRIGGER summary_snapshots_insert AFTER INSERT ON snapshots BEGIN INSERT I
 CREATE TRIGGER summary_snapshots_update AFTER UPDATE ON snapshots BEGIN INSERT INTO resource_versions(kind,resource_id,revision) VALUES('collection','record-summary:snapshots',1) ON CONFLICT(kind,resource_id) DO UPDATE SET revision=CASE WHEN revision<9223372036854775807 THEN revision+1 ELSE RAISE(ABORT,'summary revision exhausted') END; END;
 
 CREATE TRIGGER summary_snapshots_delete AFTER DELETE ON snapshots BEGIN INSERT INTO resource_versions(kind,resource_id,revision) VALUES('collection','record-summary:snapshots',1) ON CONFLICT(kind,resource_id) DO UPDATE SET revision=CASE WHEN revision<9223372036854775807 THEN revision+1 ELSE RAISE(ABORT,'summary revision exhausted') END; END;
-
-CREATE TRIGGER summary_heads_insert AFTER INSERT ON heads BEGIN INSERT INTO resource_versions(kind,resource_id,revision) VALUES('collection','record-summary:heads',1) ON CONFLICT(kind,resource_id) DO UPDATE SET revision=CASE WHEN revision<9223372036854775807 THEN revision+1 ELSE RAISE(ABORT,'summary revision exhausted') END; END;
-
-CREATE TRIGGER summary_heads_update AFTER UPDATE ON heads BEGIN INSERT INTO resource_versions(kind,resource_id,revision) VALUES('collection','record-summary:heads',1) ON CONFLICT(kind,resource_id) DO UPDATE SET revision=CASE WHEN revision<9223372036854775807 THEN revision+1 ELSE RAISE(ABORT,'summary revision exhausted') END; END;
-
-CREATE TRIGGER summary_heads_delete AFTER DELETE ON heads BEGIN INSERT INTO resource_versions(kind,resource_id,revision) VALUES('collection','record-summary:heads',1) ON CONFLICT(kind,resource_id) DO UPDATE SET revision=CASE WHEN revision<9223372036854775807 THEN revision+1 ELSE RAISE(ABORT,'summary revision exhausted') END; END;
 
 CREATE TRIGGER summary_artifacts_insert AFTER INSERT ON artifacts BEGIN INSERT INTO resource_versions(kind,resource_id,revision) VALUES('collection','record-summary:artifacts',1) ON CONFLICT(kind,resource_id) DO UPDATE SET revision=CASE WHEN revision<9223372036854775807 THEN revision+1 ELSE RAISE(ABORT,'summary revision exhausted') END; END;
 
@@ -728,18 +652,6 @@ CREATE TRIGGER summary_executions_insert AFTER INSERT ON executions BEGIN INSERT
 CREATE TRIGGER summary_executions_update AFTER UPDATE ON executions BEGIN INSERT INTO resource_versions(kind,resource_id,revision) VALUES('collection','record-summary:executions',1) ON CONFLICT(kind,resource_id) DO UPDATE SET revision=CASE WHEN revision<9223372036854775807 THEN revision+1 ELSE RAISE(ABORT,'summary revision exhausted') END; END;
 
 CREATE TRIGGER summary_executions_delete AFTER DELETE ON executions BEGIN INSERT INTO resource_versions(kind,resource_id,revision) VALUES('collection','record-summary:executions',1) ON CONFLICT(kind,resource_id) DO UPDATE SET revision=CASE WHEN revision<9223372036854775807 THEN revision+1 ELSE RAISE(ABORT,'summary revision exhausted') END; END;
-
-CREATE TRIGGER summary_repository_operations_insert AFTER INSERT ON repository_operations BEGIN INSERT INTO resource_versions(kind,resource_id,revision) VALUES('collection','record-summary:repository_operations',1) ON CONFLICT(kind,resource_id) DO UPDATE SET revision=CASE WHEN revision<9223372036854775807 THEN revision+1 ELSE RAISE(ABORT,'summary revision exhausted') END; END;
-
-CREATE TRIGGER summary_repository_operations_update AFTER UPDATE ON repository_operations BEGIN INSERT INTO resource_versions(kind,resource_id,revision) VALUES('collection','record-summary:repository_operations',1) ON CONFLICT(kind,resource_id) DO UPDATE SET revision=CASE WHEN revision<9223372036854775807 THEN revision+1 ELSE RAISE(ABORT,'summary revision exhausted') END; END;
-
-CREATE TRIGGER summary_repository_operations_delete AFTER DELETE ON repository_operations BEGIN INSERT INTO resource_versions(kind,resource_id,revision) VALUES('collection','record-summary:repository_operations',1) ON CONFLICT(kind,resource_id) DO UPDATE SET revision=CASE WHEN revision<9223372036854775807 THEN revision+1 ELSE RAISE(ABORT,'summary revision exhausted') END; END;
-
-CREATE TRIGGER summary_repository_worktrees_insert AFTER INSERT ON repository_worktrees BEGIN INSERT INTO resource_versions(kind,resource_id,revision) VALUES('collection','record-summary:repository_worktrees',1) ON CONFLICT(kind,resource_id) DO UPDATE SET revision=CASE WHEN revision<9223372036854775807 THEN revision+1 ELSE RAISE(ABORT,'summary revision exhausted') END; END;
-
-CREATE TRIGGER summary_repository_worktrees_update AFTER UPDATE ON repository_worktrees BEGIN INSERT INTO resource_versions(kind,resource_id,revision) VALUES('collection','record-summary:repository_worktrees',1) ON CONFLICT(kind,resource_id) DO UPDATE SET revision=CASE WHEN revision<9223372036854775807 THEN revision+1 ELSE RAISE(ABORT,'summary revision exhausted') END; END;
-
-CREATE TRIGGER summary_repository_worktrees_delete AFTER DELETE ON repository_worktrees BEGIN INSERT INTO resource_versions(kind,resource_id,revision) VALUES('collection','record-summary:repository_worktrees',1) ON CONFLICT(kind,resource_id) DO UPDATE SET revision=CASE WHEN revision<9223372036854775807 THEN revision+1 ELSE RAISE(ABORT,'summary revision exhausted') END; END;
 
 CREATE TRIGGER summary_governance_records_insert AFTER INSERT ON governance_records BEGIN INSERT INTO resource_versions(kind,resource_id,revision) VALUES('collection','record-summary:governance',1) ON CONFLICT(kind,resource_id) DO UPDATE SET revision=CASE WHEN revision<9223372036854775807 THEN revision+1 ELSE RAISE(ABORT,'summary revision exhausted') END; END;
 
@@ -789,6 +701,129 @@ CREATE TABLE payload_pack_objects (
  bytes INTEGER NOT NULL CHECK(bytes >= 0)
 ) WITHOUT ROWID;
 CREATE INDEX idx_payload_pack_file ON payload_pack_objects(pack);
+CREATE TABLE extension_operations (
+    extension_id TEXT NOT NULL,
+    project_id TEXT NOT NULL REFERENCES projects(id) DEFERRABLE INITIALLY DEFERRED,
+    id TEXT NOT NULL,
+    owner_id TEXT,
+    kind TEXT NOT NULL,
+    dedup_key TEXT,
+    action JSON NOT NULL CHECK(json_valid(action)),
+    status TEXT NOT NULL,
+    runnable BOOLEAN NOT NULL CHECK(runnable IN (0,1)),
+    blocking BOOLEAN NOT NULL CHECK(blocking IN (0,1)),
+    review_required BOOLEAN NOT NULL DEFAULT 0 CHECK(review_required IN (0,1)),
+    receipt JSON CHECK(receipt IS NULL OR json_valid(receipt)),
+    reason TEXT NOT NULL,
+    revision INTEGER NOT NULL CHECK(revision > 0),
+    PRIMARY KEY(extension_id,project_id,id)
+);
+CREATE UNIQUE INDEX idx_extension_operation_dedup
+ ON extension_operations(extension_id,project_id,dedup_key) WHERE dedup_key IS NOT NULL;
+CREATE INDEX idx_extension_operation_runnable
+ ON extension_operations(extension_id,project_id,id) WHERE runnable=1;
+CREATE INDEX idx_extension_operation_blocking
+ ON extension_operations(project_id) WHERE blocking=1;
+CREATE INDEX idx_extension_operation_owner
+ ON extension_operations(project_id,owner_id);
+
+CREATE TABLE extension_resources (
+    extension_id TEXT NOT NULL,
+    project_id TEXT NOT NULL REFERENCES projects(id) DEFERRABLE INITIALLY DEFERRED,
+    id TEXT NOT NULL,
+    resource_type TEXT NOT NULL,
+    owner_id TEXT NOT NULL,
+    slot_kind TEXT,
+    unique_key TEXT,
+    operation_id TEXT,
+    affects_catalog BOOLEAN NOT NULL CHECK(affects_catalog IN (0,1)),
+    immutable_delete BOOLEAN NOT NULL CHECK(immutable_delete IN (0,1)),
+    data JSON NOT NULL CHECK(json_valid(data)),
+    revision INTEGER NOT NULL CHECK(revision > 0),
+    PRIMARY KEY(extension_id,project_id,id),
+    UNIQUE(extension_id,project_id,resource_type,owner_id),
+    FOREIGN KEY(extension_id,project_id,operation_id) REFERENCES extension_operations(extension_id,project_id,id) DEFERRABLE INITIALLY DEFERRED
+);
+CREATE UNIQUE INDEX idx_extension_resource_key
+ ON extension_resources(extension_id,project_id,unique_key) WHERE unique_key IS NOT NULL;
+CREATE INDEX idx_extension_resource_owner ON extension_resources(project_id,owner_id);
+CREATE INDEX idx_extension_resource_catalog
+ ON extension_resources(project_id,extension_id) WHERE affects_catalog=1;
+
+CREATE TRIGGER extension_resource_guard_delete BEFORE DELETE ON extension_resources
+ WHEN OLD.immutable_delete=1 BEGIN SELECT RAISE(ABORT,'extension resource cannot be deleted'); END;
+CREATE TRIGGER extension_operation_insert AFTER INSERT ON extension_operations BEGIN
+ INSERT INTO resource_versions(kind,resource_id,revision) VALUES('extension_operation',json_array(NEW.extension_id,NEW.project_id,NEW.id),NEW.revision)
+ ON CONFLICT(kind,resource_id) DO UPDATE SET revision=excluded.revision;
+ INSERT INTO resource_versions(kind,resource_id,revision) VALUES('extension_project_summary',json_array(NEW.extension_id,NEW.project_id),1)
+ ON CONFLICT(kind,resource_id) DO UPDATE SET revision=CASE WHEN revision<9223372036854775807 THEN revision+1 ELSE RAISE(ABORT,'extension revision exhausted') END;
+ INSERT INTO resource_versions(kind,resource_id,revision) VALUES('collection','record-summary:extension_operations',1)
+ ON CONFLICT(kind,resource_id) DO UPDATE SET revision=CASE WHEN revision<9223372036854775807 THEN revision+1 ELSE RAISE(ABORT,'summary revision exhausted') END;
+END;
+CREATE TRIGGER extension_operation_update AFTER UPDATE ON extension_operations BEGIN
+ INSERT INTO resource_versions(kind,resource_id,revision) VALUES('extension_operation',json_array(NEW.extension_id,NEW.project_id,NEW.id),NEW.revision)
+ ON CONFLICT(kind,resource_id) DO UPDATE SET revision=excluded.revision;
+ INSERT INTO resource_versions(kind,resource_id,revision) VALUES('extension_project_summary',json_array(NEW.extension_id,NEW.project_id),1)
+ ON CONFLICT(kind,resource_id) DO UPDATE SET revision=CASE WHEN revision<9223372036854775807 THEN revision+1 ELSE RAISE(ABORT,'extension revision exhausted') END;
+ INSERT INTO resource_versions(kind,resource_id,revision) VALUES('collection','record-summary:extension_operations',1)
+ ON CONFLICT(kind,resource_id) DO UPDATE SET revision=CASE WHEN revision<9223372036854775807 THEN revision+1 ELSE RAISE(ABORT,'summary revision exhausted') END;
+END;
+CREATE TRIGGER extension_operation_delete AFTER DELETE ON extension_operations BEGIN
+ UPDATE resource_versions SET revision=CASE WHEN revision<9223372036854775807 THEN revision+1 ELSE RAISE(ABORT,'extension revision exhausted') END
+ WHERE kind='extension_operation' AND resource_id=json_array(OLD.extension_id,OLD.project_id,OLD.id);
+ INSERT INTO resource_versions(kind,resource_id,revision) VALUES('extension_project_summary',json_array(OLD.extension_id,OLD.project_id),1)
+ ON CONFLICT(kind,resource_id) DO UPDATE SET revision=CASE WHEN revision<9223372036854775807 THEN revision+1 ELSE RAISE(ABORT,'extension revision exhausted') END;
+ INSERT INTO resource_versions(kind,resource_id,revision) VALUES('collection','record-summary:extension_operations',1)
+ ON CONFLICT(kind,resource_id) DO UPDATE SET revision=CASE WHEN revision<9223372036854775807 THEN revision+1 ELSE RAISE(ABORT,'summary revision exhausted') END;
+END;
+CREATE TRIGGER extension_resource_insert AFTER INSERT ON extension_resources BEGIN
+ INSERT INTO resource_versions(kind,resource_id,revision) VALUES('extension_resource',json_array(NEW.extension_id,NEW.project_id,NEW.id),NEW.revision)
+ ON CONFLICT(kind,resource_id) DO UPDATE SET revision=excluded.revision;
+ INSERT INTO resource_versions(kind,resource_id,revision) VALUES('extension_project_summary',json_array(NEW.extension_id,NEW.project_id),1)
+ ON CONFLICT(kind,resource_id) DO UPDATE SET revision=CASE WHEN revision<9223372036854775807 THEN revision+1 ELSE RAISE(ABORT,'extension revision exhausted') END;
+ UPDATE catalog_clock SET revision=revision+1 WHERE id=1 AND (NEW.affects_catalog=1);
+ INSERT INTO resource_versions(kind,resource_id,revision) VALUES('collection','record-summary:extension_resources',1)
+ ON CONFLICT(kind,resource_id) DO UPDATE SET revision=CASE WHEN revision<9223372036854775807 THEN revision+1 ELSE RAISE(ABORT,'summary revision exhausted') END;
+END;
+CREATE TRIGGER extension_resource_update AFTER UPDATE ON extension_resources BEGIN
+ INSERT INTO resource_versions(kind,resource_id,revision) VALUES('extension_resource',json_array(NEW.extension_id,NEW.project_id,NEW.id),NEW.revision)
+ ON CONFLICT(kind,resource_id) DO UPDATE SET revision=excluded.revision;
+ INSERT INTO resource_versions(kind,resource_id,revision) VALUES('extension_project_summary',json_array(NEW.extension_id,NEW.project_id),1)
+ ON CONFLICT(kind,resource_id) DO UPDATE SET revision=CASE WHEN revision<9223372036854775807 THEN revision+1 ELSE RAISE(ABORT,'extension revision exhausted') END;
+ UPDATE catalog_clock SET revision=revision+1 WHERE id=1 AND (OLD.affects_catalog=1 OR NEW.affects_catalog=1);
+ INSERT INTO resource_versions(kind,resource_id,revision) VALUES('collection','record-summary:extension_resources',1)
+ ON CONFLICT(kind,resource_id) DO UPDATE SET revision=CASE WHEN revision<9223372036854775807 THEN revision+1 ELSE RAISE(ABORT,'summary revision exhausted') END;
+END;
+CREATE TRIGGER extension_resource_delete AFTER DELETE ON extension_resources BEGIN
+ UPDATE resource_versions SET revision=CASE WHEN revision<9223372036854775807 THEN revision+1 ELSE RAISE(ABORT,'extension revision exhausted') END
+ WHERE kind='extension_resource' AND resource_id=json_array(OLD.extension_id,OLD.project_id,OLD.id);
+ INSERT INTO resource_versions(kind,resource_id,revision) VALUES('extension_project_summary',json_array(OLD.extension_id,OLD.project_id),1)
+ ON CONFLICT(kind,resource_id) DO UPDATE SET revision=CASE WHEN revision<9223372036854775807 THEN revision+1 ELSE RAISE(ABORT,'extension revision exhausted') END;
+ UPDATE catalog_clock SET revision=revision+1 WHERE id=1 AND (OLD.affects_catalog=1);
+ INSERT INTO resource_versions(kind,resource_id,revision) VALUES('collection','record-summary:extension_resources',1)
+ ON CONFLICT(kind,resource_id) DO UPDATE SET revision=CASE WHEN revision<9223372036854775807 THEN revision+1 ELSE RAISE(ABORT,'summary revision exhausted') END;
+END;
+CREATE INDEX idx_extension_operation_identity ON extension_operations(extension_id,id);
+CREATE INDEX idx_platform_call_namespace ON governance_records(owner_project, substr(json_extract(data,'$.handler'),1,instr(json_extract(data,'$.handler'),'.')-1), json_extract(data,'$.status')) WHERE type='platform_call';
+CREATE TRIGGER collection_platform_call_insert AFTER INSERT ON governance_records BEGIN
+ INSERT INTO resource_versions(kind,resource_id,revision) SELECT 'platform_call_namespace',json_array(NEW.owner_project,substr(json_extract(NEW.data,'$.handler'),1,instr(json_extract(NEW.data,'$.handler'),'.')-1)),1
+ WHERE NEW.type='platform_call' AND NEW.owner_project IS NOT NULL AND substr(json_extract(NEW.data,'$.handler'),1,instr(json_extract(NEW.data,'$.handler'),'.')-1)!=''
+ ON CONFLICT(kind,resource_id) DO UPDATE SET revision=CASE WHEN revision<9223372036854775807 THEN revision+1 ELSE RAISE(ABORT,'collection revision exhausted') END;
+END;
+CREATE TRIGGER collection_platform_call_update AFTER UPDATE ON governance_records BEGIN
+ INSERT INTO resource_versions(kind,resource_id,revision) SELECT 'platform_call_namespace',json_array(OLD.owner_project,substr(json_extract(OLD.data,'$.handler'),1,instr(json_extract(OLD.data,'$.handler'),'.')-1)),1
+ WHERE OLD.type='platform_call' AND OLD.owner_project IS NOT NULL AND substr(json_extract(OLD.data,'$.handler'),1,instr(json_extract(OLD.data,'$.handler'),'.')-1)!=''
+ ON CONFLICT(kind,resource_id) DO UPDATE SET revision=CASE WHEN revision<9223372036854775807 THEN revision+1 ELSE RAISE(ABORT,'collection revision exhausted') END;
+ INSERT INTO resource_versions(kind,resource_id,revision) SELECT 'platform_call_namespace',json_array(NEW.owner_project,substr(json_extract(NEW.data,'$.handler'),1,instr(json_extract(NEW.data,'$.handler'),'.')-1)),1
+ WHERE NEW.type='platform_call' AND NEW.owner_project IS NOT NULL AND substr(json_extract(NEW.data,'$.handler'),1,instr(json_extract(NEW.data,'$.handler'),'.')-1)!='' AND NOT (OLD.type='platform_call' AND OLD.owner_project IS NEW.owner_project AND substr(json_extract(OLD.data,'$.handler'),1,instr(json_extract(OLD.data,'$.handler'),'.')-1) IS substr(json_extract(NEW.data,'$.handler'),1,instr(json_extract(NEW.data,'$.handler'),'.')-1))
+ ON CONFLICT(kind,resource_id) DO UPDATE SET revision=CASE WHEN revision<9223372036854775807 THEN revision+1 ELSE RAISE(ABORT,'collection revision exhausted') END;
+END;
+CREATE TRIGGER collection_platform_call_delete AFTER DELETE ON governance_records BEGIN
+ INSERT INTO resource_versions(kind,resource_id,revision) SELECT 'platform_call_namespace',json_array(OLD.owner_project,substr(json_extract(OLD.data,'$.handler'),1,instr(json_extract(OLD.data,'$.handler'),'.')-1)),1
+ WHERE OLD.type='platform_call' AND OLD.owner_project IS NOT NULL AND substr(json_extract(OLD.data,'$.handler'),1,instr(json_extract(OLD.data,'$.handler'),'.')-1)!=''
+ ON CONFLICT(kind,resource_id) DO UPDATE SET revision=CASE WHEN revision<9223372036854775807 THEN revision+1 ELSE RAISE(ABORT,'collection revision exhausted') END;
+END;
+
 -- Source dependency index.
 CREATE TABLE governance_source_scans (
         consumer TEXT PRIMARY KEY REFERENCES governance_records(id) ON DELETE CASCADE,
@@ -815,5 +850,5 @@ CREATE INDEX idx_domain_entity_index_text
 CREATE INDEX idx_domain_entity_index_num
  ON domain_entity_index(project_id, type_ref, field, num_value, entity_key)
  WHERE num_value IS NOT NULL;
-PRAGMA user_version=64;
+PRAGMA user_version=65;
 COMMIT;

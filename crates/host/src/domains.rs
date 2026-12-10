@@ -1134,7 +1134,7 @@ mod tests {
             .seed_fixture_state(None, &mut |state| {
                 push_extension_row(
                     state,
-                    "repository_operations",
+                    "operation",
                     &RepositoryOperation {
                         id: id(),
                         project_id: project.to_owned(),

@@ -650,12 +650,12 @@ def purge_diagnostics_contract():
             repository_id = str(uuid.uuid4())
             with sqlite3.connect(db_a) as project_db:
                 project_db.execute("UPDATE governance_records SET data=json_set(data,'$.status','completed') WHERE id=?", (platform_id,))
-                project_db.execute("INSERT INTO repository_operations VALUES(?,?,?,'needs_reconciliation',NULL,'fixture',1)",
-                    (repository_id,pid,json.dumps({'kind':'create_worktree','owner':doomed_id,'worktree_kind':'primary','base':'a'*40})))
-            assert_purge_blocked('repository_operation','needs_reconciliation',{'operation_id':repository_id,
+                project_db.execute("INSERT INTO extension_operations(id,project_id,extension_id,owner_id,kind,action,status,runnable,blocking,reason,revision) VALUES(?,?,'engineering.git',?,'create_worktree',?,'needs_reconciliation',0,1,'fixture',1)",
+                    (repository_id,pid,doomed_id,json.dumps({'kind':'create_worktree','owner':doomed_id,'worktree_kind':'primary','base':'a'*40})))
+            assert_purge_blocked('extension_operation','needs_reconciliation',{'operation_id':repository_id,
                 'operation_name':'create_worktree'},'create_worktree',repository_id)
             with sqlite3.connect(db_a) as project_db:
-                project_db.execute("UPDATE repository_operations SET status='completed',receipt='{}' WHERE id=?", (repository_id,))
+                project_db.execute("UPDATE extension_operations SET status='completed',receipt='{}',blocking=0,revision=revision+1 WHERE id=?", (repository_id,))
 
             assert client.call('domain.entity.purge', **purge) == {'id':doomed_id,'deleted':True}
             with client.request('/shutdown', lifecycle_command(client.request)) as response:

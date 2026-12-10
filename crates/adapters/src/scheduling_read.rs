@@ -2,13 +2,8 @@
 use crate::*;
 use devdesk_core::read_models::SchedulingHints;
 
-pub(super) const RUNNABLE_OPERATION: &str = "status IN ('prepared','dispatched','observed')
-    OR (status='needs_reconciliation' AND (reason='reconcile_requested'
-        OR (json_extract(action,'$.kind')='connect' AND reason='原物理观察已保留，原业务接纳版本冲突')))";
-
 pub(super) fn domain_project_activity(conn: &Connection, project: &str) -> Result<Value> {
-    let sql = format!(
-        "WITH roots AS (
+    let sql = "WITH roots AS (
             SELECT json_extract(data,'$.status') AS status,
                    json_extract(data,'$.cancel_requested') AS cancel_requested
                 FROM governance_records
@@ -19,14 +14,10 @@ pub(super) fn domain_project_activity(conn: &Connection, project: &str) -> Resul
         SELECT
             EXISTS(SELECT 1 FROM roots),
             EXISTS(SELECT 1 FROM roots WHERE status!='needs_reconciliation' OR cancel_requested IS NOT 1),
-            EXISTS(SELECT 1 FROM repository_operations
-                WHERE project_id=?1 AND ({RUNNABLE_OPERATION}
-                    OR (status='needs_reconciliation' AND json_extract(action,'$.kind') IS NOT 'connect'))),
-            EXISTS(SELECT 1 FROM repository_operations WHERE project_id=?1
-                AND status='needs_reconciliation' AND json_extract(action,'$.kind')='connect')"
-    );
-    let (open_workflow, blocking_workflow, pending_repository, connection_review) = conn
-        .query_row(&sql, [project], |row| {
+            EXISTS(SELECT 1 FROM extension_operations WHERE project_id=?1 AND blocking=1),
+            EXISTS(SELECT 1 FROM extension_operations WHERE project_id=?1 AND review_required=1)";
+    let (open_workflow, blocking_workflow, pending_extension, connection_review) = conn
+        .query_row(sql, [project], |row| {
             Ok((
                 row.get::<_, bool>(0)?,
                 row.get::<_, bool>(1)?,
@@ -35,8 +26,8 @@ pub(super) fn domain_project_activity(conn: &Connection, project: &str) -> Resul
             ))
         })
         .map_err(storage)?;
-    let active_when_removed = open_workflow || pending_repository;
-    let package_change_blocked = pending_repository
+    let active_when_removed = open_workflow || pending_extension;
+    let package_change_blocked = pending_extension
         || blocking_workflow
         || (open_workflow && cancelled_workflow_has_pending_work(conn, project)?);
     Ok(json!({
@@ -97,21 +88,16 @@ fn stages(
         "EXISTS(SELECT 1 FROM governance_records c WHERE c.type='workflow_driver' AND json_extract(c.data,'$.mode')='rust' AND {})",
         runtime_queries::DRIVER_WORK_PENDING,
     );
-    let repositories = format!(
-        "EXISTS(SELECT 1 FROM repository_operations WHERE {}) OR EXISTS(
-            SELECT 1 FROM governance_records w
-            JOIN projects p ON p.id=json_extract(w.data,'$.project_id')
+    let extensions = "EXISTS(SELECT 1 FROM extension_operations WHERE runnable=1)
+         OR EXISTS(SELECT 1 FROM governance_records w
+            JOIN extension_resources template ON template.project_id=w.owner_project AND template.affects_catalog=1
             WHERE w.type='workflow_instance'
               AND json_extract(w.data,'$.status') NOT IN ('completed','failed','cancelled')
-              AND json_extract(w.data,'$.owner_id')!=p.id
-              AND p.workspace_definition IS NOT NULL
-              AND NOT EXISTS(SELECT 1 FROM repository_worktrees rw
-                  WHERE rw.project_id=p.id AND rw.owner_id=json_extract(w.data,'$.owner_id'))
-              AND NOT EXISTS(SELECT 1 FROM repository_operations o
-                  WHERE json_extract(o.action,'$.kind')='create_worktree'
-                    AND json_extract(o.action,'$.owner')=json_extract(w.data,'$.owner_id')))",
-        RUNNABLE_OPERATION,
-    );
+              AND json_extract(w.data,'$.owner_id')!=template.project_id
+              AND NOT EXISTS(SELECT 1 FROM extension_resources r WHERE r.project_id=template.project_id
+                  AND r.extension_id=template.extension_id AND r.resource_type=template.resource_type AND r.owner_id=json_extract(w.data,'$.owner_id'))
+              AND NOT EXISTS(SELECT 1 FROM extension_operations o WHERE o.project_id=template.project_id
+                  AND o.extension_id=template.extension_id AND o.owner_id=json_extract(w.data,'$.owner_id')))";
     let work = &[
         (
             S::Conversations,
@@ -133,7 +119,7 @@ fn stages(
             S::Platform,
             "EXISTS(SELECT 1 FROM governance_records WHERE (type IN ('platform_call','platform_test_cleanup','agent_context_call') AND json_extract(data,'$.status') IN ('prepared','running')) OR (type='platform_reply_work' AND json_extract(data,'$.status')='pending'))",
         ),
-        (S::Repositories, repositories.as_str()),
+        (S::Extensions, extensions),
         (
             S::PlanChanges,
             "EXISTS(SELECT 1 FROM governance_records WHERE type='workflow_change' AND json_extract(data,'$.status') IN ('prepared','waiting_quiescence'))",

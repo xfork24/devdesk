@@ -15,17 +15,18 @@ fn table(kind: &str) -> Result<&'static str> {
         "conversation_event" => Ok("conversation_events"),
         "proposal" => Ok("proposals"),
         "execution" => Ok("executions"),
-        "repository_operation" => Ok("repository_operations"),
+
         "orchestration_lease" => Ok("orchestration_leases"),
         "orchestration_wakeup" => Ok("orchestration_wakeups"),
-        "repository_worktree" => Ok("repository_worktrees"),
+
         "snapshot" => Ok("snapshots"),
         "artifact" => Ok("artifacts"),
-        "head" => Ok("heads"),
+
         "governance" => Ok("governance_records"),
         "runtime_installation" => Ok("runtime_installations"),
         "project_directory" => Ok("project_catalog"),
-        _ => Err(err("invalid_params", "不支持的资源类型")),
+        _ => extension_ledger::record_table(kind)
+            .ok_or_else(|| err("invalid_params", "不支持的资源类型")),
     }
 }
 
@@ -39,6 +40,17 @@ fn owner_documents(owner: &MaterialOwner) -> (&'static str, Vec<SqlValue>) {
 fn value(conn: &Connection, key: &ResourceKey) -> Result<Option<Value>> {
     key.validate()?;
     match key.kind.as_str() {
+        "extension_state" => {
+            let (extension_id, state_key) = extension_state::identity(key)?;
+            extension_state::get(conn, &extension_id, &state_key)?
+                .map(serde_json::to_value)
+                .transpose()
+                .map_err(storage)
+        }
+        "extension_operation" | "extension_resource" | "extension_ops_runnable_page"
+            | "extension_op_by_dedup" | "extension_project_summary" | "extension_resource_by_owner"
+            | "extension_project_status" | "extension_operation_identity" | "extension_operation_page"
+            | "extension_resource_page" | "extension_unprovisioned_owner_page" => extension_ledger::read(conn, key),
         "selected_record"=>{
             let (kind,id,selected):(String,String,String)=serde_json::from_str(&key.id).map_err(storage)?;
             require(kind!="selected_record","选择见证不能递归")?;
@@ -46,7 +58,7 @@ fn value(conn: &Connection, key: &ResourceKey) -> Result<Option<Value>> {
         }
         // Collection tokens have no entity payload. Their version is maintained
         // by fact-table triggers and is read atomically with the selected facts.
-        "collection" => Ok(None),
+        "collection" | "platform_call_namespace" => Ok(None),
         "catalog_clock" | "configuration_reset" => Ok(None),
         "event_entry"=>Ok(None),
         "workflow_step"|"workflow_step_replace"|"workflow_step_restore"|"workflow_step_delete"|"workflow_step_create"=>{
@@ -67,38 +79,6 @@ fn value(conn: &Connection, key: &ResourceKey) -> Result<Option<Value>> {
             let (session,client):(String,Option<String>)=serde_json::from_str(&key.id).map_err(storage)?;
             Ok(load_table_filtered_params::<Value>(conn,"governance_records","id=(SELECT id FROM governance_records WHERE type='permission_switch' AND definition_id=?1 AND ((?2 IS NULL AND json_extract(data,'$.status')!='adopted') OR (?2 IS NOT NULL AND json_extract(data,'$.status')='adopted' AND json_extract(data,'$.command.payload.client_message_id')=?2)) ORDER BY rowid DESC LIMIT 1)",&[&session,&client])?.into_iter().next())
         }
-        "repository_pending_page"|"entities_need_worktree_page"=>{
-            let (after,):(String,)=serde_json::from_str(&key.id).map_err(storage)?;
-            let repository_sql;
-            let sql = if key.kind == "repository_pending_page" {
-                repository_sql = format!(
-                    "SELECT id FROM repository_operations WHERE id>?1 AND ({}) ORDER BY id LIMIT 16",
-                    scheduling_read::RUNNABLE_OPERATION,
-                );
-                repository_sql.as_str()
-            } else {
-                "SELECT DISTINCT json_extract(w.data,'$.owner_id') AS owner_id
-                 FROM governance_records w
-                 JOIN projects p ON p.id=json_extract(w.data,'$.project_id')
-                 WHERE w.type='workflow_instance'
-                   AND json_extract(w.data,'$.status') NOT IN ('completed','failed','cancelled')
-                   AND json_extract(w.data,'$.owner_id')>?1
-                   AND json_extract(w.data,'$.owner_id')!=p.id
-                   AND p.workspace_definition IS NOT NULL
-                   AND NOT EXISTS(SELECT 1 FROM repository_worktrees rw
-                       WHERE rw.project_id=p.id AND rw.owner_id=json_extract(w.data,'$.owner_id'))
-                   AND NOT EXISTS(SELECT 1 FROM repository_operations o
-                       WHERE json_extract(o.action,'$.kind')='create_worktree'
-                         AND json_extract(o.action,'$.owner')=json_extract(w.data,'$.owner_id'))
-                 ORDER BY owner_id LIMIT 16"
-            };
-            let mut query = conn.prepare_cached(sql).map_err(storage)?;
-            let ids = query.query_map([&after], |r| r.get::<_, String>(0)).map_err(storage)?
-                .collect::<rusqlite::Result<Vec<_>>>().map_err(storage)?;
-            Ok(Some(json!(ids)))
-        }
-        "repository_worktree_operation"=>Ok(load_table_filtered_params::<Value>(conn,"repository_operations","id=(SELECT id FROM repository_operations WHERE json_extract(action,'$.kind')='create_worktree' AND json_extract(action,'$.owner')=?1 ORDER BY id LIMIT 1)",&[&key.id])?.into_iter().next()),
-        "repository_project_state"=>conn.query_row("SELECT json_object('connect_pending',json(CASE WHEN EXISTS(SELECT 1 FROM repository_operations WHERE project_id=?1 AND json_extract(action,'$.kind')='connect' AND status!='completed') THEN 'true' ELSE 'false' END),'connect_exists',json(CASE WHEN EXISTS(SELECT 1 FROM repository_operations WHERE project_id=?1 AND json_extract(action,'$.kind')='connect') THEN 'true' ELSE 'false' END),'pending',json(CASE WHEN EXISTS(SELECT 1 FROM repository_operations WHERE project_id=?1 AND status!='completed') THEN 'true' ELSE 'false' END),'git_pending',json(CASE WHEN EXISTS(SELECT 1 FROM governance_records WHERE type='platform_call' AND owner_project=?1 AND json_extract(data,'$.handler') LIKE 'git.%' AND json_extract(data,'$.status') IN ('prepared','running','needs_reconciliation')) THEN 'true' ELSE 'false' END),'worktree_exists',json(CASE WHEN EXISTS(SELECT 1 FROM repository_worktrees WHERE project_id=?1) THEN 'true' ELSE 'false' END))",[&key.id],|r|r.get::<_,String>(0)).map_err(storage).and_then(|s|serde_json::from_str(&s).map(Some).map_err(storage)),
         "controller_latest_intent"=>{
             let (controller,epoch,method):(String,u64,String)=serde_json::from_str(&key.id).map_err(storage)?;
             Ok(load_table_filtered_params::<Value>(conn,"governance_records","id=(SELECT id FROM governance_records WHERE type='workflow_intent' AND definition_id=?1 AND json_extract(data,'$.controller')=1 AND json_extract(data,'$.command.payload.controller_epoch')=?2 AND json_extract(data,'$.method')=?3 ORDER BY rowid DESC LIMIT 1)",&[&controller,&epoch,&method])?.into_iter().next())
@@ -396,8 +376,9 @@ fn value(conn: &Connection, key: &ResourceKey) -> Result<Option<Value>> {
         }
         "provider_turn_pending"=>Ok(load_table_filtered_params::<Value>(conn,"governance_records","id=(SELECT p.id FROM governance_records o JOIN governance_records p ON p.type='provider_poll_pending' AND p.definition_id=o.id AND json_extract(p.data,'$.status')='prepared' WHERE o.type='provider_poll_observation' AND o.definition_id=?1 ORDER BY p.rowid LIMIT 1)",&[&key.id])?.into_iter().next()),
         "workflow_snapshot_checkpoint"=>{
-            let (instance,owner,workspace,revision):(String,String,String,String)=serde_json::from_str(&key.id).map_err(storage)?;
-            Ok(load_table_filtered_params::<Value>(conn,"governance_records","id=(SELECT o.id FROM governance_records o JOIN governance_records c ON c.id=json_extract(o.data,'$.provenance.call_id') AND c.type='platform_call' WHERE o.type='workflow_output' AND o.immutable=1 AND json_extract(o.data,'$.value.owner_id')=?2 AND json_extract(o.data,'$.value.workspace_id')=?3 AND json_extract(o.data,'$.value.revision')=?4 AND json_extract(o.data,'$.provenance.kind')='platform' AND json_extract(o.data,'$.provenance.tool') IN ('workspace.snapshot','workspace.checkpoint') AND json_extract(c.data,'$.request.instance_id')=?1 AND json_extract(c.data,'$.status')='succeeded' ORDER BY o.rowid DESC LIMIT 1)",&[&instance,&owner,&workspace,&revision])?.into_iter().next())
+            let (instance,owner,workspace,revision,handlers):(String,String,String,String,Vec<String>)=serde_json::from_str(&key.id).map_err(storage)?;
+            let handlers=json!(handlers).to_string();
+            Ok(load_table_filtered_params::<Value>(conn,"governance_records","id=(SELECT o.id FROM governance_records o JOIN governance_records c ON c.id=json_extract(o.data,'$.provenance.call_id') AND c.type='platform_call' WHERE o.type='workflow_output' AND o.immutable=1 AND json_extract(o.data,'$.value.owner_id')=?2 AND json_extract(o.data,'$.value.workspace_id')=?3 AND json_extract(o.data,'$.value.revision')=?4 AND json_extract(o.data,'$.provenance.kind')='platform' AND json_extract(o.data,'$.provenance.tool') IN (SELECT value FROM json_each(?5)) AND json_extract(c.data,'$.request.instance_id')=?1 AND json_extract(c.data,'$.status')='succeeded' ORDER BY o.rowid DESC LIMIT 1)",&[&instance,&owner,&workspace,&revision,&handlers])?.into_iter().next())
         }
         "workflow_reconciliation_active"=>Ok(load_table_filtered_params::<Value>(conn,"governance_records","id=(SELECT id FROM governance_records WHERE type='workflow_reconciliation' AND definition_id=?1 AND json_extract(data,'$.status') IN ('prepared','inspecting') ORDER BY id LIMIT 1)",&[&key.id])?.into_iter().next()),
         "workflow_reconciliation_latest"=>Ok(load_table_filtered_params::<Value>(conn,"governance_records","id=(SELECT id FROM governance_records WHERE type='workflow_reconciliation' AND definition_id=?1 ORDER BY rowid DESC LIMIT 1)",&[&key.id])?.into_iter().next()),
@@ -499,11 +480,10 @@ fn value(conn: &Connection, key: &ResourceKey) -> Result<Option<Value>> {
             let selected=format!("id=(SELECT id FROM {table} WHERE {predicate} ORDER BY rowid DESC LIMIT 1)");
             Ok(load_table_filtered_params::<Value>(conn,table,&selected,&[&kind,&key.id])?.into_iter().next())
         }
-        "repository_owner_eligible"=> {
-            let (project,owner,kind,_parent):(String,String,String,Option<String>)=serde_json::from_str(&key.id).map_err(storage)?;
-            require(kind == "governance","无效工作副本归属类型")?;
+        "extension_owner_eligible" => {
+            let (extension,project,resource_type,owner):(String,String,String,String)=extension_ledger::decode_key(key)?;
             let entity_key = domain_entity_key(&project, &owner);
-            let eligible:bool=conn.query_row("SELECT EXISTS(SELECT 1 FROM governance_records WHERE id=?1 AND type='domain_entity' AND owner_project=?2 AND json_extract(data,'$.deleted') IS NOT 1) AND NOT EXISTS(SELECT 1 FROM repository_worktrees WHERE project_id=?2 AND owner_id=?3)",rusqlite::params![entity_key,project,owner],|r|r.get(0)).map_err(storage)?;
+            let eligible:bool=conn.query_row("SELECT EXISTS(SELECT 1 FROM governance_records WHERE id=?1 AND type='domain_entity' AND owner_project=?2 AND json_extract(data,'$.deleted') IS NOT 1) AND NOT EXISTS(SELECT 1 FROM extension_resources WHERE project_id=?2 AND owner_id=?3 AND extension_id=?4 AND resource_type=?5)",rusqlite::params![entity_key,project,owner,extension,resource_type],|r|r.get(0)).map_err(storage)?;
             Ok(Some(json!({"eligible":eligible})))
         }
         "project_live"=>conn.query_row("SELECT EXISTS(SELECT 1 FROM projects WHERE id=?1 AND execution_mode='live')",[&key.id],|r|r.get::<_,bool>(0)).map(|live|Some(json!({"live":live}))).map_err(storage),
@@ -525,10 +505,7 @@ fn value(conn: &Connection, key: &ResourceKey) -> Result<Option<Value>> {
             let (session,client):(String,String)=serde_json::from_str(&key.id).map_err(storage)?;
             conn.query_row("SELECT json_object('id',t.id,'input',t.input,'input_digest',t.input_digest,'experience_refs',json(coalesce((SELECT json_extract(g.data,'$.experience_refs') FROM governance_records g WHERE g.type='conversation_context' AND g.definition_id=t.id ORDER BY g.rowid LIMIT 1),'[]'))) FROM turns t WHERE t.session_id=?1 AND t.client_message_id=?2",rusqlite::params![session,client],|r|r.get::<_,String>(0)).optional().map_err(storage)?.map(|s|serde_json::from_str(&s).map_err(storage)).transpose()
         }
-        "repository_worktree_owner"=>{
-            let (project,owner):(String,String)=serde_json::from_str(&key.id).map_err(storage)?;
-            Ok(load_table_filtered_params::<Value>(conn,"repository_worktrees","id=(SELECT id FROM repository_worktrees WHERE project_id=?1 AND owner_id=?2 ORDER BY rowid LIMIT 1)",&[&project,&owner])?.into_iter().next())
-        }
+
         "owner_context"=>Ok(load_table_filtered_params::<Value>(conn,"contexts","id=(SELECT id FROM contexts WHERE owner_id=?1 ORDER BY rowid LIMIT 1)",&[&key.id])?.into_iter().next()),
         "owner_materials"=>{
             let owner:MaterialOwner=serde_json::from_str(&key.id).map_err(storage)?;
@@ -672,7 +649,9 @@ fn value(conn: &Connection, key: &ResourceKey) -> Result<Option<Value>> {
 // the identical projection against a fresh authoritative read.
 fn revision_projection(kind: &str) -> Option<fn(Option<&Value>) -> u64> {
     match kind {
-        "repository_worktree_operation"
+        "extension_op_by_dedup"
+        | "extension_resource_by_owner"
+        | "extension_operation_identity"
         | "controller_execution_review"
         | "controller_latest_intent"
         | "workflow_history_source"
@@ -738,6 +717,33 @@ fn snapshot(conn: &Connection, key: &ResourceKey) -> Result<ResourceSnapshot> {
 
 fn current_revision(conn: &Connection, key: &ResourceKey) -> Result<u64> {
     key.validate()?;
+    if key.kind == "extension_state" {
+        extension_state::identity(key)?;
+    }
+    if key.kind == "extension_project_status" {
+        let (extension, project, _, _, namespace): (String, String, String, String, String) =
+            extension_ledger::decode_key(key)?;
+        let ledger = current_revision(
+            conn,
+            &ResourceKey::new(
+                "extension_project_summary",
+                json!([extension, project]).to_string(),
+            ),
+        )?;
+        let platform = current_revision(
+            conn,
+            &ResourceKey::new(
+                "platform_call_namespace",
+                json!([project, namespace]).to_string(),
+            ),
+        )?;
+        return ledger
+            .checked_add(platform)
+            .ok_or_else(|| err("storage", "扩展版本超出范围"));
+    }
+    if let Some(summary) = extension_ledger::summary_key(key)? {
+        return current_revision(conn, &summary);
+    }
     if let Some(project) = revision_projection(&key.kind) {
         return Ok(project(value(conn, key)?.as_ref()));
     }
@@ -758,8 +764,9 @@ fn current_revision(conn: &Connection, key: &ResourceKey) -> Result<u64> {
     }
     if matches!(
         key.kind.as_str(),
-        "repository_pending_page"
-            | "entities_need_worktree_page"
+        "extension_unprovisioned_owner_page"
+            | "extension_operation_page"
+            | "extension_resource_page"
             | "controller_dialogue_event"
             | "controller_interaction_page"
             | "controller_rejected_reviews"
@@ -767,10 +774,6 @@ fn current_revision(conn: &Connection, key: &ResourceKey) -> Result<u64> {
             | "workflow_tree_status"
     ) {
         return Ok(0);
-    }
-
-    if key.kind == "repository_project_state" {
-        return current_revision(conn, &repository_collection(&key.id));
     }
 
     if key.kind == "controller_material_sources" {
@@ -939,7 +942,7 @@ fn current_revision(conn: &Connection, key: &ResourceKey) -> Result<u64> {
         return conn.query_row("SELECT count(*) FROM governance_records WHERE type='workflow_confirmation' AND definition_id=?1",[&key.id],|r|r.get(0)).map_err(storage);
     }
 
-    if key.kind == "repository_owner_eligible" {
+    if key.kind == "extension_owner_eligible" {
         return Ok(u64::from(
             value(conn, key)?.is_some_and(|v| v["eligible"] == true),
         ));
@@ -979,23 +982,6 @@ fn current_revision(conn: &Connection, key: &ResourceKey) -> Result<u64> {
             serde_json::from_str(&key.id).map_err(storage)?;
         let family = json!([owner, identity, instance]).to_string();
         return conn.query_row("SELECT revision FROM resource_versions WHERE kind='session_family' AND resource_id=?1",[&family],|r|r.get(0)).optional().map(|v|v.unwrap_or(0)).map_err(storage);
-    }
-    if key.kind == "repository_worktree_owner" {
-        let raw = value(conn, key)?;
-        return raw
-            .as_ref()
-            .map(|r| {
-                current_revision(
-                    conn,
-                    &ResourceKey::new(
-                        "repository_worktree",
-                        r["id"]
-                            .as_str()
-                            .ok_or_else(|| err("storage", "工作区缺少身份"))?,
-                    ),
-                )
-            })
-            .unwrap_or(Ok(0));
     }
     if key.kind == "owner_context" {
         return conn
@@ -1175,7 +1161,6 @@ fn current_revision(conn: &Connection, key: &ResourceKey) -> Result<u64> {
             | "project"
             | "context"
             | "proposal"
-            | "repository_operation"
     ) {
         let table = match key.kind.as_str() {
             "tool_turn" | "turn" => "turns",
@@ -1184,7 +1169,6 @@ fn current_revision(conn: &Connection, key: &ResourceKey) -> Result<u64> {
             "project" => "projects",
             "context" => "contexts",
             "proposal" => "proposals",
-            "repository_operation" => "repository_operations",
             _ => "sessions",
         };
         return conn
@@ -1227,12 +1211,13 @@ fn current_revision(conn: &Connection, key: &ResourceKey) -> Result<u64> {
         return Ok(revision);
     }
     let revision = match key.kind.as_str() {
-        "collection" | "event_entry" | "configuration_reset" => return Ok(0),
+        "collection" | "event_entry" | "configuration_reset" | "extension_state"
+        | "extension_operation" | "extension_resource" | "extension_project_summary" | "platform_call_namespace" => return Ok(0),
         "setting" => conn.query_row("SELECT 1 FROM settings WHERE key=?1",[&key.id],|r|r.get::<_,u64>(0)).optional(),
         "source_head" => conn.query_row("SELECT revision FROM source_definitions WHERE identity=?1 ORDER BY revision DESC LIMIT 1",[&key.id],|r|r.get::<_,u64>(0)).optional(),
         "source" => conn.query_row("SELECT 1 FROM source_definitions WHERE reference=?1",[&key.id],|r|r.get::<_,u64>(0)).optional(),
         kind => {
-            let expression = if matches!(kind,"project"|"context"|"turn"|"interaction"|"proposal"|"governance"|"repository_operation") { "revision" } else { "1" };
+            let expression = if matches!(kind,"project"|"context"|"turn"|"interaction"|"proposal"|"governance") { "revision" } else { "1" };
             conn.query_row(&format!("SELECT {expression} FROM {} WHERE id=?1",table(kind)?),[&key.id],|r|r.get::<_,u64>(0)).optional()
         }
     }.map_err(sqlite_error)?;
@@ -1449,7 +1434,10 @@ pub(super) fn encode_column(value: &Value, kind: &str) -> Result<SqlValue> {
 }
 
 fn prepare_write(change: &ResourceChange, specs: &ColumnSpecs) -> Result<Option<SqlWrite>> {
-    if change.resource.kind == "configuration_reset" {
+    if matches!(
+        change.resource.kind.as_str(),
+        "configuration_reset" | "extension_state"
+    ) {
         return Ok(None);
     }
     if matches!(
@@ -1545,10 +1533,25 @@ fn prepare_write(change: &ResourceChange, specs: &ColumnSpecs) -> Result<Option<
             ],
         }));
     }
-    require(
-        change.value["id"].as_str() == Some(&change.resource.id),
-        "对象身份与提交目标不一致",
-    )?;
+    let extension = extension_ledger::record_table(&change.resource.kind).is_some();
+    if extension {
+        let (extension_id, project, id): (String, String, String) =
+            extension_ledger::decode_key(&change.resource)?;
+        require(
+            !extension_id.trim().is_empty()
+                && !project.trim().is_empty()
+                && !id.trim().is_empty()
+                && change.value["extension_id"] == extension_id
+                && change.value["project_id"] == project
+                && change.value["id"] == id,
+            "扩展记录的命名空间、项目或身份与提交目标不一致",
+        )?;
+    } else {
+        require(
+            change.value["id"].as_str() == Some(&change.resource.id),
+            "对象身份与提交目标不一致",
+        )?;
+    }
     let table = table(&change.resource.kind)?;
     let cols = &specs[table];
     let names: Vec<_> = cols.iter().map(|(name, _)| format!("\"{name}\"")).collect();
@@ -1562,7 +1565,10 @@ fn prepare_write(change: &ResourceChange, specs: &ColumnSpecs) -> Result<Option<
     }).collect();
     let updates: Vec<_> = names
         .iter()
-        .filter(|name| name.as_str() != "\"id\"")
+        .filter(|name| {
+            name.as_str() != "\"id\""
+                && !(extension && matches!(name.as_str(), "\"extension_id\"" | "\"project_id\""))
+        })
         .map(|name| format!("{name}=excluded.{name}"))
         .collect();
     let sql = if change.resource.kind == "conversation_event" {
@@ -1572,8 +1578,18 @@ fn prepare_write(change: &ResourceChange, specs: &ColumnSpecs) -> Result<Option<
             placeholders.join(",")
         )
     } else {
+        let conflict = if extension {
+            "extension_id,project_id,id"
+        } else {
+            "id"
+        };
+        let guard = if extension {
+            format!(" WHERE {table}.owner_id IS excluded.owner_id")
+        } else {
+            String::new()
+        };
         format!(
-            "INSERT INTO {table} ({}) VALUES ({}) ON CONFLICT(id) DO UPDATE SET {}",
+            "INSERT INTO {table} ({}) VALUES ({}) ON CONFLICT({conflict}) DO UPDATE SET {}{guard}",
             names.join(","),
             placeholders.join(","),
             updates.join(",")
@@ -1581,7 +1597,18 @@ fn prepare_write(change: &ResourceChange, specs: &ColumnSpecs) -> Result<Option<
     };
     let values = cols
         .iter()
-        .map(|(name, kind)| encode_column(&change.value[name], kind))
+        .map(|(name, kind)| {
+            if table == "projects" && name == "workspace_metadata" {
+                return encode_column(&change.value["workspace_definition"], kind);
+            }
+            if table == "extension_operations"
+                && name == "review_required"
+                && change.value.get(name).is_none()
+            {
+                return Ok(SqlValue::Integer(0));
+            }
+            encode_column(&change.value[name], kind)
+        })
         .collect::<Result<Vec<_>>>()?;
     Ok(Some(SqlWrite { sql, values }))
 }
@@ -1667,7 +1694,8 @@ fn prepare_writes(
                 | "project"
                 | "context"
                 | "proposal"
-                | "repository_operation"
+                | "extension_operation"
+                | "extension_resource"
         ) {
             require(
                 change.value["revision"].as_u64()
@@ -1740,6 +1768,7 @@ fn prepare_writes(
                 change.resource.kind.as_str(),
                 "setting"
                     | "configuration_reset"
+                    | "extension_state"
                     | "source"
                     | "source_head"
                     | "event_entry"
@@ -1880,17 +1909,74 @@ fn commit_once(
         let runtime_events = workflow_events::capture(&transaction, prepared)?;
         let mut versions = Vec::with_capacity(prepared.changes.len());
         for (change, write) in prepared.changes.iter().zip(writes) {
+            let expected = prepared.read_set.require(&change.resource)?;
             if change.resource.kind == "governance" && change.value["type"] == "domain_entity" {
                 crate::domain_work_purge::guard_entity_write(&transaction, &change.value)?;
             }
-            let expected = prepared.read_set.require(&change.resource)?;
+            if expected == 0
+                && extension_ledger::record_table(&change.resource.kind).is_some()
+                && let (Some(project), Some(owner)) = (
+                    change.value["project_id"].as_str(),
+                    change.value["owner_id"].as_str(),
+                )
+            {
+                crate::domain_work_purge::guard_work_owner(&transaction, project, owner)?;
+            }
+            if change.resource.kind == "extension_state" {
+                let (extension_id, key) = extension_state::identity(&change.resource)?;
+                if change.value.is_null() {
+                    require(
+                        extension_state::remove(&transaction, &extension_id, &key)?,
+                        "删除需要实际存在的扩展状态",
+                    )?;
+                } else {
+                    let payload = change
+                        .value
+                        .get("value")
+                        .ok_or_else(|| err("invalid_params", "扩展状态写入缺少 value"))?;
+                    extension_state::write(
+                        &transaction,
+                        &extension_id,
+                        &key,
+                        payload,
+                        prepared.time,
+                    )?;
+                    if change.value.get("owner_id").is_some()
+                        || change.value.get("project_id").is_some()
+                    {
+                        let project = change.value["project_id"]
+                            .as_str()
+                            .filter(|value| !value.is_empty())
+                            .ok_or_else(|| err("invalid_params", "归属状态缺少项目"))?;
+                        let owner = change.value["owner_id"]
+                            .as_str()
+                            .filter(|value| !value.is_empty())
+                            .ok_or_else(|| err("invalid_params", "归属状态缺少对象"))?;
+                        domain_work_purge::guard_work_owner(&transaction, project, owner)?;
+                        extension_state::bind_owner(
+                            &transaction,
+                            &extension_id,
+                            &key,
+                            project,
+                            owner,
+                        )?;
+                    }
+                }
+                let revision = current_revision(&transaction, &change.resource)?;
+                require(revision == expected + 1, "扩展状态未按原版本推进")?;
+                versions.push(ResourceVersion {
+                    resource: change.resource.clone(),
+                    revision,
+                });
+                continue;
+            }
             // Execution epochs also cover transitional writers. Their table
             // triggers advance exactly once for either kind of write.
             if !matches!(
                 change.resource.kind.as_str(),
                 "execution"
-                    | "head"
-                    | "repository_worktree"
+                    | "extension_operation"
+                    | "extension_resource"
                     | "orchestration_lease"
                     | "orchestration_wakeup"
                     | "workflow_step"
@@ -1909,7 +1995,6 @@ fn commit_once(
                         | "project"
                         | "context"
                         | "proposal"
-                        | "repository_operation"
                 ) {
                     // Mixed-writer metadata is aligned only after the authoritative
                     // native epoch has been verified in this same SQL transaction.
@@ -1989,8 +2074,8 @@ fn commit_once(
             if matches!(
                 change.resource.kind.as_str(),
                 "execution"
-                    | "head"
-                    | "repository_worktree"
+                    | "extension_operation"
+                    | "extension_resource"
                     | "orchestration_lease"
                     | "orchestration_wakeup"
                     | "workflow_step"

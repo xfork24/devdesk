@@ -1,20 +1,35 @@
 //! Isolated OCC-versioned SQLite persistence for L1 platform extensions.
 use crate::{Connection, storage};
-use devdesk_core::ExtensionRecord;
-use devdesk_domain::{ErrorCode, Result, err_code, require};
-use rusqlite::{OptionalExtension, params};
+use devdesk_core::{ExtensionRecord, concurrency::ResourceKey};
+use devdesk_domain::{ErrorCode, Result, err, err_code, require};
+use rusqlite::{OptionalExtension, TransactionBehavior, params};
 use serde_json::Value;
 
-const CREATE_TABLE_SQL: &str = "
-CREATE TABLE IF NOT EXISTS extension_state (
-    extension_id TEXT NOT NULL,
-    key TEXT NOT NULL,
-    value TEXT NOT NULL,
-    revision INTEGER NOT NULL,
-    updated_at INTEGER NOT NULL,
-    PRIMARY KEY (extension_id, key)
-);
-";
+const PUT: &str = "INSERT INTO extension_state(extension_id, key, value, updated_at, revision)
+    VALUES(?1, ?2, ?3, ?4, coalesce((
+        SELECT revision FROM resource_versions
+        WHERE kind='extension_state' AND resource_id=json_array(?1,?2)
+    ),0)+1)
+    ON CONFLICT(extension_id, key) DO UPDATE
+    SET value=excluded.value, revision=excluded.revision, updated_at=excluded.updated_at
+    RETURNING revision";
+const DELETE: &str = "DELETE FROM extension_state WHERE extension_id=?1 AND key=?2";
+
+pub(crate) fn initialize(conn: &Connection) -> Result<()> {
+    // Existing databases can contain the state table without the OCC triggers.
+    let installed: bool = conn
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE type='trigger' AND name='extension_state_insert')",
+            [],
+            |row| row.get(0),
+        )
+        .map_err(storage)?;
+    if !installed {
+        conn.execute_batch(include_str!("../../../sql/global/extension-state.sql"))
+            .map_err(storage)?;
+    }
+    Ok(())
+}
 
 fn validate_key(extension_id: &str, key: &str) -> Result<()> {
     require(
@@ -30,8 +45,15 @@ fn now_ms() -> i64 {
         .map_or(0, |d| d.as_millis() as i64)
 }
 
-fn ensure_table(conn: &Connection) -> Result<()> {
-    conn.execute_batch(CREATE_TABLE_SQL).map_err(storage)
+pub(crate) fn identity(resource: &ResourceKey) -> Result<(String, String)> {
+    let (extension_id, key): (String, String) = serde_json::from_str(&resource.id)
+        .map_err(|_| err("invalid_params", "扩展状态资源需要扩展标识及状态键"))?;
+    validate_key(&extension_id, &key)?;
+    require(
+        *resource == ResourceKey::extension_state(&extension_id, &key),
+        "扩展状态资源标识必须使用规范形式",
+    )?;
+    Ok((extension_id, key))
 }
 
 pub(crate) fn get(
@@ -40,16 +62,6 @@ pub(crate) fn get(
     key: &str,
 ) -> Result<Option<ExtensionRecord>> {
     validate_key(extension_id, key)?;
-    let exists: bool = conn
-        .query_row(
-            "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='extension_state')",
-            [],
-            |r| r.get(0),
-        )
-        .map_err(storage)?;
-    if !exists {
-        return Ok(None);
-    }
     let row: Option<(String, i64, i64)> = conn
         .query_row(
             "SELECT value, revision, updated_at FROM extension_state WHERE extension_id=?1 AND key=?2",
@@ -63,7 +75,7 @@ pub(crate) fn get(
             extension_id: extension_id.to_owned(),
             key: key.to_owned(),
             value: serde_json::from_str(&raw).map_err(storage)?,
-            revision: rev.max(0) as u64,
+            revision: rev as u64,
             updated_at,
         })
     })
@@ -78,36 +90,12 @@ pub(crate) fn put(
     value: &Value,
 ) -> Result<ExtensionRecord> {
     validate_key(extension_id, key)?;
-    ensure_table(conn)?;
-    let encoded = serde_json::to_string(value).map_err(storage)?;
     let updated_at = now_ms();
-    let tx = conn.transaction().map_err(storage)?;
-    let current: Option<i64> = tx
-        .query_row(
-            "SELECT revision FROM extension_state WHERE extension_id=?1 AND key=?2",
-            params![extension_id, key],
-            |r| r.get(0),
-        )
-        .optional()
+    let tx = conn
+        .transaction_with_behavior(TransactionBehavior::Immediate)
         .map_err(storage)?;
-    let current_rev = current.unwrap_or(0).max(0) as u64;
-    if let Some(expected) = expected_revision
-        && expected != current_rev
-    {
-        return Err(err_code(
-            ErrorCode::RevisionConflict,
-            format!("扩展状态版本冲突：期望 {expected}，实际 {current_rev}"),
-        ));
-    }
-    let next_rev = current_rev.saturating_add(1);
-    tx.execute(
-        "INSERT INTO extension_state(extension_id, key, value, revision, updated_at)
-         VALUES(?1, ?2, ?3, ?4, ?5)
-         ON CONFLICT(extension_id, key) DO UPDATE
-         SET value=excluded.value, revision=excluded.revision, updated_at=excluded.updated_at",
-        params![extension_id, key, encoded, next_rev as i64, updated_at],
-    )
-    .map_err(storage)?;
+    verify_revision(&tx, extension_id, key, expected_revision)?;
+    let next_rev = write(&tx, extension_id, key, value, updated_at)?;
     tx.commit().map_err(storage)?;
     Ok(ExtensionRecord {
         extension_id: extension_id.to_owned(),
@@ -125,9 +113,25 @@ pub(crate) fn delete(
     expected_revision: Option<u64>,
 ) -> Result<bool> {
     validate_key(extension_id, key)?;
-    ensure_table(conn)?;
-    let tx = conn.transaction().map_err(storage)?;
-    let current: Option<i64> = tx
+    let tx = conn
+        .transaction_with_behavior(TransactionBehavior::Immediate)
+        .map_err(storage)?;
+    verify_revision(&tx, extension_id, key, expected_revision)?;
+    let deleted = remove(&tx, extension_id, key)?;
+    tx.commit().map_err(storage)?;
+    Ok(deleted)
+}
+
+fn verify_revision(
+    conn: &Connection,
+    extension_id: &str,
+    key: &str,
+    expected_revision: Option<u64>,
+) -> Result<()> {
+    let Some(expected) = expected_revision else {
+        return Ok(());
+    };
+    let current: Option<u64> = conn
         .query_row(
             "SELECT revision FROM extension_state WHERE extension_id=?1 AND key=?2",
             params![extension_id, key],
@@ -135,33 +139,52 @@ pub(crate) fn delete(
         )
         .optional()
         .map_err(storage)?;
-    let Some(rev) = current else {
-        if let Some(expected) = expected_revision
-            && expected != 0
-        {
-            return Err(err_code(
-                ErrorCode::RevisionConflict,
-                format!("扩展状态版本冲突：期望 {expected}，实际 0"),
-            ));
-        }
-        return Ok(false);
-    };
-    let current_rev = rev.max(0) as u64;
-    if let Some(expected) = expected_revision
-        && expected != current_rev
-    {
+    let current = current.unwrap_or(0);
+    if expected != current {
         return Err(err_code(
             ErrorCode::RevisionConflict,
-            format!("扩展状态版本冲突：期望 {expected}，实际 {current_rev}"),
+            format!("扩展状态版本冲突：期望 {expected}，实际 {current}"),
         ));
     }
-    tx.execute(
-        "DELETE FROM extension_state WHERE extension_id=?1 AND key=?2",
-        params![extension_id, key],
+    Ok(())
+}
+
+pub(crate) fn write(
+    conn: &Connection,
+    extension_id: &str,
+    key: &str,
+    value: &Value,
+    updated_at: i64,
+) -> Result<u64> {
+    conn.query_row(
+        PUT,
+        params![extension_id, key, value.to_string(), updated_at],
+        |r| r.get(0),
     )
-    .map_err(storage)?;
-    tx.commit().map_err(storage)?;
-    Ok(true)
+    .map_err(storage)
+}
+
+pub(crate) fn bind_owner(
+    conn: &Connection,
+    extension: &str,
+    key: &str,
+    project: &str,
+    owner: &str,
+) -> Result<()> {
+    let updated = conn
+        .execute(
+            "UPDATE extension_state SET project_id=?3,owner_id=?4 WHERE extension_id=?1 AND key=?2
+         AND (owner_id IS NULL OR (project_id=?3 AND owner_id=?4))",
+            params![extension, key, project, owner],
+        )
+        .map_err(storage)?;
+    require(updated == 1, "扩展状态不能转移到其他归属")
+}
+
+pub(crate) fn remove(conn: &Connection, extension_id: &str, key: &str) -> Result<bool> {
+    conn.execute(DELETE, params![extension_id, key])
+        .map(|changed| changed != 0)
+        .map_err(storage)
 }
 
 pub(crate) fn list(
@@ -174,16 +197,6 @@ pub(crate) fn list(
         !extension_id.trim().is_empty() && extension_id.len() <= 128,
         "扩展状态标识无效",
     )?;
-    let exists: bool = conn
-        .query_row(
-            "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='extension_state')",
-            [],
-            |r| r.get(0),
-        )
-        .map_err(storage)?;
-    if !exists {
-        return Ok(Vec::new());
-    }
     let limit = limit.clamp(1, 500) as i64;
     let mut rows = Vec::new();
     let prefix = prefix.unwrap_or("");
@@ -212,7 +225,7 @@ pub(crate) fn list(
             extension_id: extension_id.to_owned(),
             key,
             value: serde_json::from_str(&raw).map_err(storage)?,
-            revision: rev.max(0) as u64,
+            revision: rev as u64,
             updated_at,
         });
     }
@@ -227,6 +240,8 @@ mod tests {
     #[test]
     fn extension_state_supports_occ_crud_and_namespace_isolation() {
         let mut conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(include_str!("../../../sql/project/schema.sql"))
+            .unwrap();
         assert!(get(&conn, "ext.a", "k1").unwrap().is_none());
         let first = put(&mut conn, "ext.a", "k1", Some(0), &json!({"v": 1})).unwrap();
         assert_eq!(first.revision, 1);
@@ -249,5 +264,31 @@ mod tests {
         assert!(del_conflict.is(ErrorCode::RevisionConflict));
         assert!(delete(&mut conn, "ext.a", "k1", Some(2)).unwrap());
         assert!(get(&conn, "ext.a", "k1").unwrap().is_none());
+        let recreated = put(&mut conn, "ext.a", "k1", Some(0), &json!(3)).unwrap();
+        assert_eq!(recreated.revision, 4);
+    }
+
+    #[test]
+    fn configuration_database_initializes_existing_state_versions_once() {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(include_str!("../../../sql/global/schema.sql"))
+            .unwrap();
+        conn.execute_batch(
+            "CREATE TABLE extension_state(
+               extension_id TEXT NOT NULL,key TEXT NOT NULL,value TEXT NOT NULL,
+               revision INTEGER NOT NULL,updated_at INTEGER NOT NULL,PRIMARY KEY(extension_id,key)
+             );
+             INSERT INTO extension_state VALUES('ext.a','existing','{\"v\":1}',9,1);",
+        )
+        .unwrap();
+        initialize(&conn).unwrap();
+        initialize(&conn).unwrap();
+        let key = ResourceKey::extension_state("ext.a", "existing");
+        let version = super::super::resource_commits::read_on(&conn, &[key])
+            .unwrap()
+            .pop()
+            .unwrap();
+        assert_eq!(version.revision, 9);
+        assert_eq!(version.value.unwrap()["value"], json!({"v": 1}));
     }
 }

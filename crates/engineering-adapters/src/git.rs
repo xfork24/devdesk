@@ -1029,9 +1029,10 @@ impl CliGit {
         .map_err(storage)?;
         let registered = db
             .query_row(
-                "SELECT EXISTS(SELECT 1 FROM repository_worktrees WHERE path=?1 AND branch=?2)
+                "SELECT EXISTS(SELECT 1 FROM extension_resources WHERE extension_id=?3 AND resource_type=?4
+                 AND unique_key=?1 AND json_extract(data,'$.branch')=?2)
                AND EXISTS(SELECT 1 FROM sqlite_schema WHERE name='feature_archives')",
-                rusqlite::params![worktree.to_string_lossy(), branch],
+                rusqlite::params![worktree.to_string_lossy(), branch, devdesk_engineering::STORAGE_EXTENSION, devdesk_engineering::WORKSPACE_RESOURCE],
                 |r| r.get(0),
             )
             .map_err(storage)?;
@@ -1133,23 +1134,25 @@ impl CliGit {
             Err(error) => return Err(storage(error)),
         };
         let idle = only_archived && devdesk_adapters::project_storage_idle(&tx)?;
+        let extension = devdesk_engineering::STORAGE_EXTENSION;
+        let resource = devdesk_engineering::WORKSPACE_RESOURCE;
         let (sql, args): (&str, &[&dyn rusqlite::ToSql]) = if only_archived {
             (
-            "SELECT w.path,w.branch FROM repository_worktrees w
-             WHERE ((w.kind='mainline' AND w.owner_id=w.project_id AND ?1
+            "SELECT w.unique_key,json_extract(w.data,'$.branch') FROM extension_resources w
+             WHERE w.extension_id=?2 AND w.resource_type=?3 AND ((w.slot_kind='mainline' AND w.owner_id=w.project_id AND ?1
                        AND EXISTS(SELECT 1 FROM feature_cuts))
                  OR EXISTS(SELECT 1 FROM feature_pack_members m JOIN feature_cuts c USING(feature_id)
                       WHERE m.kind='owner' AND m.identity=w.owner_id))
                AND NOT EXISTS(SELECT 1 FROM governance_records g WHERE g.type='workflow_instance'
                 AND json_extract(g.data,'$.owner_id')=w.owner_id
                 AND json_extract(g.data,'$.status') NOT IN ('completed','failed','cancelled'))
-               AND NOT EXISTS(SELECT 1 FROM repository_operations o WHERE o.id=w.operation_id
-                  AND o.status NOT IN ('completed','failed','cancelled'))
-             ORDER BY w.path", &[&idle])
+               AND NOT EXISTS(SELECT 1 FROM extension_operations o WHERE o.id=w.operation_id AND o.extension_id=w.extension_id
+                  AND o.project_id=w.project_id AND (o.blocking OR o.review_required))
+             ORDER BY w.unique_key", &[&idle,&extension,&resource])
         } else {
             (
-                "SELECT path,branch FROM repository_worktrees ORDER BY path",
-                &[],
+                "SELECT unique_key,json_extract(data,'$.branch') FROM extension_resources WHERE extension_id=?1 AND resource_type=?2 ORDER BY unique_key",
+                &[&extension, &resource],
             )
         };
         let rows = {

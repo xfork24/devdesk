@@ -1,4 +1,4 @@
-//! Integration test for v64 project DB: domain_entity-owned workflows,
+//! Integration test for v65 project DB: domain_entity-owned workflows,
 //! entities.create, host restart recovery, cancel, rework, and concurrent entity commits.
 #[path = "../../../tests/support/control.rs"]
 mod control_fixture;
@@ -205,12 +205,12 @@ fn drive_steps(engine: &Engine, rounds: usize) {
 }
 
 #[test]
-fn v64_domain_entity_workflow_survives_restart_rework_cancel_and_concurrent_commits() {
+fn v65_domain_entity_workflow_survives_restart_rework_cancel_and_concurrent_commits() {
     let dir = tempfile::tempdir().unwrap();
     let project_id = id();
     let engine = open_engine(dir.path(), &project_id);
 
-    // 1. Verify v64 schema invariants directly on SQLite: version=64, no features/tasks tables.
+    // 1. Verify v65 schema invariants directly on SQLite: version=65, no features/tasks tables.
     let db_path = dir
         .path()
         .join("projects")
@@ -221,7 +221,7 @@ fn v64_domain_entity_workflow_survives_restart_rework_cancel_and_concurrent_comm
         let version: u64 = conn
             .query_row("PRAGMA user_version", [], |r| r.get(0))
             .unwrap();
-        assert_eq!(version, 64);
+        assert_eq!(version, 65);
         let legacy: i64 = conn
             .query_row(
                 "SELECT count(*) FROM sqlite_master WHERE name IN ('features','tasks')",
@@ -231,7 +231,7 @@ fn v64_domain_entity_workflow_survives_restart_rework_cancel_and_concurrent_comm
             .unwrap();
         assert_eq!(
             legacy, 0,
-            "v64 DB must not contain legacy features/tasks tables"
+            "v65 DB must not contain legacy features/tasks tables"
         );
     }
 
@@ -243,7 +243,7 @@ fn v64_domain_entity_workflow_survives_restart_rework_cancel_and_concurrent_comm
                 command_id: id(),
                 target: None,
                 expected_revision: None,
-                payload: json!({ "title": "v64 Recovery Project" }),
+                payload: json!({ "title": "v65 Recovery Project" }),
             },
         )
         .unwrap();
@@ -260,7 +260,7 @@ fn v64_domain_entity_workflow_survives_restart_rework_cancel_and_concurrent_comm
                 expected_revision: Some(0),
                 payload: json!({
                     "type_ref": "software-development.feature:1",
-                    "data": {"title": "v64 Feature", "initial_requirement": "Initial req"},
+                    "data": {"title": "v65 Feature", "initial_requirement": "Initial req"},
                     "relations": {},
                 }),
             },
@@ -280,7 +280,7 @@ fn v64_domain_entity_workflow_survives_restart_rework_cancel_and_concurrent_comm
                 expected_revision: Some(1),
                 payload: json!({
                     "type_ref": "software-development.feature:1",
-                    "data": {"title": "v64 Feature Updated", "initial_requirement": "Initial req"},
+                    "data": {"title": "v65 Feature Updated", "initial_requirement": "Initial req"},
                     "relations": {},
                 }),
             },
@@ -433,7 +433,7 @@ fn v64_domain_entity_workflow_survives_restart_rework_cancel_and_concurrent_comm
                 expected_revision: Some(after_restart["record"]["revision"].as_u64().unwrap()),
                 payload: json!({
                     "step": "spawn_tasks",
-                    "reason": "v64 post-restart rework verification",
+                    "reason": "v65 post-restart rework verification",
                     "plan_revision_id": after_restart["runtime"]["active_plan_revision_id"],
                     "control_version": after_restart["runtime"]["control_version"],
                 }),
@@ -473,7 +473,7 @@ fn v64_domain_entity_workflow_survives_restart_rework_cancel_and_concurrent_comm
                 target: Some(instance_id.clone()),
                 expected_revision: Some(after_rework["record"]["revision"].as_u64().unwrap()),
                 payload: json!({
-                    "reason": "v64 cancel verification",
+                    "reason": "v65 cancel verification",
                     "plan_revision_id": after_rework["runtime"]["active_plan_revision_id"],
                     "control_version": after_rework["runtime"]["control_version"],
                 }),

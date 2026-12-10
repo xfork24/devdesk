@@ -1,8 +1,5 @@
 //! Workspace metadata edits admitted from explicit native facts.
-use crate::{
-    concurrency::*, platform_facts::one, work_owners::WorkOwnerFacts,
-    workflow_commits::WorkflowCommit, *,
-};
+use crate::{concurrency::*, work_owners::WorkOwnerFacts, workflow_commits::WorkflowCommit, *};
 
 impl Engine {
     pub(crate) fn native_workspace_command(
@@ -42,8 +39,9 @@ impl Engine {
             }),
             "Project 更新包含未知字段",
         )?;
-        let mut next: Project = serde_json::from_value(owner.owner.value.clone().unwrap())
+        let actual: Project = serde_json::from_value(owner.owner.value.clone().unwrap())
             .map_err(|e| err("storage", e.to_string()))?;
+        let mut next = actual.clone();
         if c.payload.get("title").is_some() {
             next.title = text(&c.payload, "title")?;
         }
@@ -66,21 +64,10 @@ impl Engine {
                 workspace.path = next.workspace.clone();
             }
         }
-        let binding = one(self.store.as_ref(), "repository_project_state", &project)?;
-        let actual: Project = serde_json::from_value(owner.owner.value.clone().unwrap())
-            .map_err(|e| err("storage", e.to_string()))?;
-        if binding
-            .value
-            .as_ref()
-            .is_some_and(|v| v["worktree_exists"] == true)
-        {
-            require(
-                next.workspace == actual.workspace
-                    && json!(next.workspace_definition) == json!(actual.workspace_definition),
-                "已有仓库工作副本的项目不能原地切换绑定",
-            )?;
+        for extension in registered_engine_extensions() {
+            let authority = extension.validate_project_update(self, &actual, &next)?;
+            commit.witness(authority.versions().iter().cloned())?;
         }
-        commit.witness([crate::workflow_resources::version(&binding)])?;
         next.revision += 1;
         commit.change(ResourceChange {
             resource: owner.owner.resource.clone(),

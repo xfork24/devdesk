@@ -567,7 +567,7 @@ mod tests {
         let store = SqliteStore::open(&checkout).unwrap();
         let conn = Connection::open(checkout.join("project.sqlite3")).unwrap();
         conn.execute(
-            "INSERT INTO projects(id,title,workspace,execution_mode,concurrency,revision,workspace_definition)
+            "INSERT INTO projects(id,title,workspace,execution_mode,concurrency,revision,workspace_metadata)
              VALUES(?1,'Archived',?2,'live',2,3,json_object('repository','owner/repo','mainline','main','path',?2))",
             params![removed, repo.to_str().unwrap()],
         )

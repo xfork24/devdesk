@@ -145,11 +145,7 @@ impl Eng<'_> {
                 .ok_or_else(|| err("not_found", "项目缺失"))?,
         )
         .map_err(|e| err("storage", e.to_string()))?;
-        let source = one(
-            self.store.as_ref(),
-            "repository_worktree_owner",
-            &json!([request.project_id, owner]).to_string(),
-        )?;
+        let source = read_workspace_owner(self.store.as_ref(), &request.project_id, owner)?;
         let source_value: RepositoryWorktree = serde_json::from_value(
             source
                 .value
@@ -162,11 +158,7 @@ impl Eng<'_> {
             &request.project_id,
             source_value.kind == WorkspaceSlotKind::Child,
         )?;
-        let target = one(
-            self.store.as_ref(),
-            "repository_worktree_owner",
-            &json!([request.project_id, target_owner]).to_string(),
-        )?;
+        let target = read_workspace_owner(self.store.as_ref(), &request.project_id, target_owner)?;
         let target_value: RepositoryWorktree = serde_json::from_value(
             target
                 .value
@@ -208,7 +200,7 @@ impl Eng<'_> {
     ) -> Result<(RepositoryContext, RepositoryWorktree, ReadSet)> {
         let grant = &request.arguments["workspace"];
         let id = text(grant, "workspace_id")?;
-        let workspace = one(self.store.as_ref(), "repository_worktree", &id)?;
+        let workspace = read_workspace(self.store.as_ref(), &request.project_id, &id)?;
         let worktree: RepositoryWorktree = serde_json::from_value(
             workspace
                 .value
@@ -423,9 +415,9 @@ impl Eng<'_> {
                 match handler {
                     "workspace.snapshot" | "workspace.checkpoint" => {
                         self.platform_plan_fence(plan, request, &context.source.worktree)?;
-                        plan.head = Some(one(
+                        plan.head = Some(read_revision(
                             self.store.as_ref(),
-                            "head",
+                            &request.project_id,
                             &if context.source.owner == request.project_id {
                                 format!("main:{}", request.project_id)
                             } else {
@@ -596,9 +588,9 @@ impl Eng<'_> {
                         plan.permit = Some(permit);
                         plan.basis = plan.basis.merge(reads.versions().iter().cloned())?;
                         self.platform_plan_fence(plan, request, &context.target.worktree)?;
-                        plan.head = Some(one(
+                        plan.head = Some(read_revision(
                             self.store.as_ref(),
-                            "head",
+                            &request.project_id,
                             &if context.target.owner == request.project_id {
                                 format!("main:{}", request.project_id)
                             } else {

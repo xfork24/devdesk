@@ -442,8 +442,9 @@ impl Engine {
                         && output.data["provenance"]["pointer"] == "",
                     "代码基线缺少同一根流程的真实平台回执",
                 )?;
-                let head = one(self.store.as_ref(), "head", &root.instance.owner_id)?;
-                commit.witness([version(&head)])?;
+                let revision = crate::extension_spi::workspace_revision(self, &root.instance)?
+                    .ok_or_else(|| err("configuration_required", "子流程工作区版本未登记"))?;
+                commit.witness([version(&revision)])?;
                 require(
                     output.r#type == "workflow_output"
                         && output.immutable
@@ -453,7 +454,7 @@ impl Engine {
                             .and_then(crate::handler_registry::handler_semantics)
                             .is_some_and(|s| s.produces_workspace_snapshot)
                         && workspace["owner_id"] == root.instance.owner_id
-                        && head
+                        && revision
                             .value
                             .as_ref()
                             .is_some_and(|h| h["revision"] == workspace["revision"]),

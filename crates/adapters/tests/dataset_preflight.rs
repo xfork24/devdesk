@@ -63,7 +63,7 @@ fn global_discussion_compatibility_is_checked_before_global_writes() {
     reject_unchanged(root.path(), "数据集协议不兼容");
 }
 #[test]
-fn v64_rejects_legacy_v63_project_and_discussion_databases_without_mutation() {
+fn v65_rejects_legacy_v64_project_and_discussion_databases_without_mutation() {
     let root = tempfile::tempdir().unwrap();
     GlobalStore::open(root.path()).unwrap();
     let project = id();
@@ -72,7 +72,7 @@ fn v64_rejects_legacy_v63_project_and_discussion_databases_without_mutation() {
     let discussion = SqliteStore::global_discussion_path(root.path()).unwrap();
     SqliteStore::open(&discussion).unwrap();
     let conn = rusqlite::Connection::open(discussion.join("project.sqlite3")).unwrap();
-    conn.execute_batch("PRAGMA user_version=63;").unwrap();
+    conn.execute_batch("PRAGMA user_version=64;").unwrap();
     drop(conn);
     reject_unchanged(root.path(), "数据集协议不兼容");
 }
@@ -121,7 +121,7 @@ fn copied_project_matches_repository_and_branch_and_reserves_its_original_id() {
         std::fs::create_dir(&checkout).unwrap();
         let db = rusqlite::Connection::open(project_root.join("project.sqlite3")).unwrap();
         db.execute(
-            "INSERT INTO projects(id,title,workspace,execution_mode,concurrency,revision,workspace_definition)
+            "INSERT INTO projects(id,title,workspace,execution_mode,concurrency,revision,workspace_metadata)
              VALUES(?1,'Historical project',?2,'live',2,3,json_object('repository','Owner/Repo','mainline','main','path',?2))",
             rusqlite::params![id, checkout.to_str().unwrap()],
         )

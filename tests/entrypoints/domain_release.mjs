@@ -372,16 +372,16 @@ database, project, bare, worktree, repository, head = sys.argv[1:]
 operation = str(uuid.uuid4())
 with sqlite3.connect(database) as db:
     db.execute(
-        "UPDATE projects SET workspace=?, workspace_definition=?, revision=revision+1 WHERE id=?",
+        "UPDATE projects SET workspace=?, workspace_metadata=?, revision=revision+1 WHERE id=?",
         (bare, json.dumps({"path":bare,"repository":repository,"mainline":"main"}), project),
     )
     db.execute(
-        "INSERT INTO repository_operations VALUES(?, ?, ?, 'completed', NULL, '', 1)",
+        "INSERT INTO extension_operations(id,project_id,extension_id,kind,dedup_key,action,status,runnable,blocking,reason,revision) VALUES(?, ?, 'engineering.git', 'connect', 'connection', ?, 'completed',0,0,'',1)",
         (operation, project, json.dumps({"kind":"connect", "repository":repository, "mainline":"main"})),
     )
     db.execute(
-        "INSERT INTO repository_worktrees VALUES(?, ?, ?, 'mainline', 'main', ?, ?, ?)",
-        (str(uuid.uuid4()), project, project, worktree, head, operation),
+        "INSERT INTO extension_resources(id,project_id,owner_id,extension_id,resource_type,slot_kind,unique_key,operation_id,affects_catalog,immutable_delete,data,revision) VALUES(?,?,?,'engineering.git','workspace','mainline',?,?,1,1,?,1)",
+        (project, project, project, worktree, operation, json.dumps({"id":project,"project_id":project,"owner_id":project,"kind":"mainline","branch":"main","path":worktree,"base":head,"operation_id":operation})),
     )
 `, saved.database, saved.project.id, saved.bare, saved.worktree, recoveryRepository, head]);
   await rename(external, unmounted);

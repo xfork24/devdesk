@@ -45,7 +45,8 @@ impl devdesk_engineering::ports::Git for RacingGit {
             value,
         }];
         if self.complete {
-            let wt_key = ResourceKey::new("repository_worktree", format!("competing-{owner}"));
+            let wt_key =
+                devdesk_engineering::workspace_key(&op.project_id, &format!("competing-{owner}"));
             let wt_row = self
                 .store
                 .read_resources(std::slice::from_ref(&wt_key))?
@@ -54,9 +55,8 @@ impl devdesk_engineering::ports::Git for RacingGit {
                 resource: wt_key.clone(),
                 revision: wt_row.revision,
             });
-            changes.push(ResourceChange {
-                resource: wt_key,
-                value: json!(RepositoryWorktree {
+            changes.push(devdesk_engineering::workspace_change(
+                &RepositoryWorktree {
                     id: format!("competing-{owner}"),
                     owner_id: owner.clone(),
                     project_id: op.project_id.clone(),
@@ -68,8 +68,9 @@ impl devdesk_engineering::ports::Git for RacingGit {
                     ),
                     base: base.clone(),
                     operation_id: op.id.clone(),
-                }),
-            });
+                },
+                wt_row.revision + 1,
+            ));
         }
         self.store.commit_changes(&PreparedChangeSet {
             command_id: "during-git".into(),
@@ -173,7 +174,7 @@ fn race(kind: &'static str, complete: bool) {
         .seed_fixture_state(None, &mut |s| {
             push_extension_row(
                 s,
-                "repository_operations",
+                "operation",
                 &RepositoryOperation {
                     id: "create-worktree".into(),
                     project_id: project.into(),
@@ -197,7 +198,7 @@ fn race(kind: &'static str, complete: bool) {
         })
         .unwrap();
     for _ in 0..3 {
-        e.tick_repositories().unwrap();
+        e.tick_extension_resources().unwrap();
     }
     let s = store.snapshot().unwrap();
     let ops = state_operations(&s).unwrap();
@@ -388,8 +389,8 @@ fn repository_connect_keeps_metadata_edits_before_and_during_git() {
         git.store.as_ref(),
         json!({"title":"Name changed before dispatch"}),
     );
-    engine.tick_repositories().unwrap();
-    engine.tick_repositories().unwrap();
+    engine.tick_extension_resources().unwrap();
+    engine.tick_extension_resources().unwrap();
     let state = engine.store.snapshot().unwrap();
     let project = &state.projects[0];
     assert_eq!(project.title, "Name changed before dispatch");
@@ -414,7 +415,7 @@ fn repository_connect_cannot_overwrite_a_target_changed_during_git() {
             "workspace_definition":{"repository":"fixture/another","mainline":"main","path":""}
         }),
     );
-    engine.tick_repositories().unwrap();
+    engine.tick_extension_resources().unwrap();
     let state = engine.store.snapshot().unwrap();
     assert_eq!(
         state.projects[0]
@@ -460,18 +461,18 @@ fn legacy_repository_connect_conflict_recovers_from_its_saved_observation() {
         op.revision = 3;
         let op_id = op.id.clone();
         let op_project_id = op.project_id.clone();
-        set_extension_rows(state, "repository_operations", &ops)?;
+        set_extension_rows(state, "operation", &ops)?;
         let authority = state.governance.iter()
             .find(|record| record.r#type == "repository_authorization").unwrap().clone();
         let basis: ReadSet = serde_json::from_value(authority.data["basis"].clone()).unwrap();
         let basis = basis.merge([
             ResourceVersion { resource: ResourceKey::new("governance", &authority.id), revision: 1 },
-            ResourceVersion { resource: ResourceKey::new("head", format!("main:{op_project_id}")), revision: 0 },
-            ResourceVersion { resource: ResourceKey::new("repository_worktree", &op_project_id), revision: 0 },
+            ResourceVersion { resource: devdesk_engineering::revision_key(&op_project_id, &format!("main:{op_project_id}")), revision: 0 },
+            ResourceVersion { resource: devdesk_engineering::workspace_key(&op_project_id, &op_project_id), revision: 0 },
         ])?;
         let effect_id = format!("repository-effect:{op_id}");
         let original_version = ResourceVersion {
-            resource: ResourceKey::new("repository_operation", &op_id), revision: 2,
+            resource: devdesk_engineering::operation_key(&op_project_id, &op_id), revision: 2,
         };
         let fact = |id: String, kind: &str, data: Value| ConfigurationRecord {
             id, r#type: kind.into(), content_hash: content_digest(&authority.refs, &data),
@@ -487,7 +488,7 @@ fn legacy_repository_connect_conflict_recovers_from_its_saved_observation() {
         Ok(Value::Null)
     }).unwrap();
     assert!(engine.store.has_pending_work().unwrap());
-    engine.tick_repositories().unwrap();
+    engine.tick_extension_resources().unwrap();
     let state = engine.store.snapshot().unwrap();
     assert_eq!(
         state.projects[0].title,

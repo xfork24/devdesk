@@ -19,6 +19,7 @@
 | [src/ports.rs](../../../crates/engineering/src/ports.rs) | Software-engineering L1 execution ports (`Git`, `Tests`, `PullRequests`) and per-engine typed service bundle attached to `devdesk_core::Engine` / `ExecutionAdapters`. |
 | [src/publication_retry.rs](../../../crates/engineering/src/publication_retry.rs) | Explicit retries may adopt an already completed publication from their own exact lineage. Old cancellation and physical operation identities stay intact. |
 | [src/repository.rs](../../../crates/engineering/src/repository.rs) | Repository registrations and managed worktrees are engineering objects, not runtime installations. |
+| [src/repository_ledger.rs](../../../crates/engineering/src/repository_ledger.rs) | Engineering facts stored in the platform's extension ledger. |
 | [src/repository_runtime.rs](../../../crates/engineering/src/repository_runtime.rs) | Repository effects receive a once-only native grant. Their literal raw observations survive conflicts with the original admission versions. |
 | [src/rpc_contracts.json](../../../crates/engineering/src/rpc_contracts.json) | src/rpc_contracts.json |
 | [src/runtime_support.rs](../../../crates/engineering/src/runtime_support.rs) | Shared imports and zero-cost `Engine`/`WorkflowCommit` wrappers for the software-engineering L1 engine extension. |

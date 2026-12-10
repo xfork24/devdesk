@@ -18,10 +18,7 @@ impl Eng<'_> {
         if owner != session.owner_id {
             return Ok(None);
         }
-        let owner_key = ResourceKey::new(
-            "repository_worktree_owner",
-            json!([project, session.owner_id]).to_string(),
-        );
+        let owner_key = workspace_owner_key(project, &session.owner_id);
         let head_id = if session.scope == Some(SessionScope::Project) {
             format!("main:{project}")
         } else {
@@ -29,7 +26,7 @@ impl Eng<'_> {
         };
         let keys = [
             owner_key,
-            ResourceKey::new("head", head_id),
+            revision_key(project, &head_id),
             ResourceKey::new("project", project),
         ];
         let rows = self.store.read_resources(&keys)?;
@@ -45,13 +42,14 @@ impl Eng<'_> {
         let Some(work) = &rows[0].value else {
             return Ok(None);
         };
-        let work: RepositoryWorktree =
-            serde_json::from_value(work.clone()).map_err(|e| err("storage", e.to_string()))?;
+        let work: RepositoryWorktree = serde_json::from_value(work["data"].clone())
+            .map_err(|e| err("storage", e.to_string()))?;
         let head: GitHead = serde_json::from_value(
             rows[1]
                 .value
                 .clone()
-                .ok_or_else(|| err("blocked", "代码对象尚未核对"))?,
+                .ok_or_else(|| err("blocked", "代码对象尚未核对"))?["data"]
+                .clone(),
         )
         .map_err(|e| err("storage", e.to_string()))?;
         let metadata: Project = serde_json::from_value(
@@ -108,11 +106,8 @@ impl Eng<'_> {
             "正式工作空间需要精确代码提交",
         )?;
         let keys = [
-            ResourceKey::new("repository_worktree", id),
-            ResourceKey::new(
-                "repository_worktree_owner",
-                json!([instance.project_id, instance.project_id]).to_string(),
-            ),
+            workspace_key(&instance.project_id, &id),
+            workspace_owner_key(&instance.project_id, &instance.project_id),
             ResourceKey::new("project", &instance.project_id),
         ];
         let rows = self.store.read_resources(&keys)?;
@@ -124,14 +119,16 @@ impl Eng<'_> {
             rows[0]
                 .value
                 .clone()
-                .ok_or_else(|| err("not_found", "工作副本缺失"))?,
+                .ok_or_else(|| err("not_found", "工作副本缺失"))?["data"]
+                .clone(),
         )
         .map_err(|e| err("storage", e.to_string()))?;
         let target: RepositoryWorktree = serde_json::from_value(
             rows[1]
                 .value
                 .clone()
-                .ok_or_else(|| err("configuration_required", "项目主干工作空间缺失"))?,
+                .ok_or_else(|| err("configuration_required", "项目主干工作空间缺失"))?["data"]
+                .clone(),
         )
         .map_err(|e| err("storage", e.to_string()))?;
         let project: Project = serde_json::from_value(

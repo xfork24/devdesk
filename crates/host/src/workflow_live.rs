@@ -96,7 +96,7 @@ fn actual_git_docker_workflow_handoffs() {
             });
             devdesk_engineering::push_extension_row(
                 s,
-                "heads",
+                "revision",
                 &devdesk_engineering::GitHead {
                     id: format!("main:{project}"),
                     project_id: project.clone(),
@@ -115,7 +115,7 @@ fn actual_git_docker_workflow_handoffs() {
             };
             devdesk_engineering::push_extension_row(
                 s,
-                "repository_operations",
+                "operation",
                 &devdesk_engineering::RepositoryOperation {
                     id: work.operation.clone(),
                     project_id: project.clone(),
@@ -133,7 +133,7 @@ fn actual_git_docker_workflow_handoffs() {
                     revision: 1,
                 },
             )?;
-            devdesk_engineering::push_extension_row(s, "repository_worktrees", &wt)?;
+            devdesk_engineering::push_extension_row(s, "workspace", &wt)?;
             Ok(Value::Null)
         })
         .unwrap();

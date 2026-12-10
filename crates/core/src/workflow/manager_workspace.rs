@@ -93,7 +93,6 @@ fn record_kinds() -> &'static [&'static str] {
         "sessions",
         "contexts",
         "snapshots",
-        "heads",
         "artifacts",
         "events",
         "turns",
@@ -101,8 +100,8 @@ fn record_kinds() -> &'static [&'static str] {
         "interactions",
         "proposals",
         "executions",
-        "repository_operations",
-        "repository_worktrees",
+        "extension_operations",
+        "extension_resources",
         "governance",
         "orchestration_leases",
         "orchestration_wakeups",
@@ -192,10 +191,7 @@ fn rows(s: &ProjectState, kind: &str, project: &str) -> Result<Vec<Value>> {
             .filter(|r| visible(s, r, project))
             .map(encode)
             .collect::<Result<Vec<_>>>()?
-    } else if matches!(
-        kind,
-        "heads" | "repository_operations" | "repository_worktrees"
-    ) {
+    } else if matches!(kind, "extension_operations" | "extension_resources") {
         s.extension_table(kind).to_vec()
     } else {
         with_rows!(s,kind,items => items.iter().map(|r|serde_json::to_value(r).map_err(|e|err("serialization",e.to_string()))).collect::<Result<Vec<_>>>())?
@@ -211,10 +207,7 @@ fn row_count(s: &ProjectState, kind: &str, project: &str) -> Result<usize> {
             .iter()
             .filter(|r| visible(s, r, project))
             .count())
-    } else if matches!(
-        kind,
-        "heads" | "repository_operations" | "repository_worktrees"
-    ) {
+    } else if matches!(kind, "extension_operations" | "extension_resources") {
         Ok(s.extension_table(kind).len())
     } else {
         with_rows!(s,kind,items => Ok(items.len()))
@@ -242,10 +235,7 @@ fn row(s: &ProjectState, kind: &str, project: &str, id: &str) -> Result<Value> {
             .map(serde_json::to_value)
             .transpose()
             .map_err(|e| err("serialization", e.to_string()))?
-    } else if matches!(
-        kind,
-        "heads" | "repository_operations" | "repository_worktrees"
-    ) {
+    } else if matches!(kind, "extension_operations" | "extension_resources") {
         s.extension_table(kind)
             .iter()
             .find(|r| {

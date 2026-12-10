@@ -10,8 +10,7 @@ const NO_DELETE_TRIGGERS: &[&str] = &[
     "interaction_no_delete",
     "session_no_delete",
     "turn_no_delete",
-    "head_no_delete",
-    "repository_worktree_no_delete",
+    "extension_resource_guard_delete",
     "execution_no_delete",
     "snapshot_no_delete",
     "document_no_delete",
@@ -34,17 +33,22 @@ pub(super) fn guard_entity_write(conn: &Connection, record: &Value) -> Result<()
     {
         let entity: Value = serde_json::from_str(payload).map_err(storage)?;
         if let (Some(project), Some(id)) = (entity["project_id"].as_str(), entity["id"].as_str()) {
-            let retired: bool = conn
-                .query_row(
-                    "SELECT EXISTS(SELECT 1 FROM operations WHERE id=?)",
-                    [receipt_key(project, id)],
-                    |r| r.get(0),
-                )
-                .map_err(storage)?;
-            if retired {
-                return Err(err("not_found", "永久删除的领域对象身份不能再次使用"));
-            }
+            guard_work_owner(conn, project, id)?;
         }
+    }
+    Ok(())
+}
+
+pub(super) fn guard_work_owner(conn: &Connection, project: &str, id: &str) -> Result<()> {
+    let retired: bool = conn
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM operations WHERE id=?)",
+            [receipt_key(project, id)],
+            |row| row.get(0),
+        )
+        .map_err(storage)?;
+    if retired {
+        return Err(err("not_found", "永久删除的领域对象身份不能再次使用"));
     }
     Ok(())
 }
@@ -252,6 +256,58 @@ fn purge_busy(project: &str, entity: &str, message: String, mut blocker: Value) 
     blocker["project_id"] = json!(project);
     blocker["entity_id"] = json!(entity);
     err("domain_entity_busy", message).with_context("domain.entity.purge", blocker)
+}
+
+fn select_extension_work(conn: &Connection, project: &str, entity: &str) -> Result<()> {
+    conn.execute(
+        "INSERT INTO purge_work_ids
+         SELECT 'extension_resource',json_array(extension_id,project_id,id) FROM extension_resources
+         WHERE project_id=?1 AND owner_id IN (SELECT id FROM purge_work_ids WHERE kind='owner')",
+        [project],
+    )
+    .map_err(storage)?;
+    conn.execute(
+        "INSERT INTO purge_work_ids SELECT 'extension_state',json_array(extension_id,key) FROM extension_state
+         WHERE project_id=?1 AND owner_id IN (SELECT id FROM purge_work_ids WHERE kind='owner')",
+        [project],
+    ).map_err(storage)?;
+    let owned = "(o.owner_id IN (SELECT id FROM purge_work_ids WHERE kind='owner') OR EXISTS(
+        SELECT 1 FROM extension_resources r
+        WHERE (r.extension_id,r.project_id,r.operation_id)=(o.extension_id,o.project_id,o.id)
+          AND r.owner_id IN (SELECT id FROM purge_work_ids WHERE kind='owner')))";
+    let busy = conn.query_row(
+        &format!("SELECT extension_id,id,kind,status FROM extension_operations o
+                  WHERE project_id=?1 AND (blocking OR review_required) AND {owned} ORDER BY extension_id,id LIMIT 1"),
+        [project],
+        |row| Ok(json!({
+            "kind":"extension_operation","extension_id":row.get::<_, String>(0)?,
+            "operation_id":row.get::<_, String>(1)?,"operation_name":row.get::<_, String>(2)?,
+            "status":row.get::<_, String>(3)?
+        })),
+    ).optional().map_err(storage)?;
+    if let Some(blocker) = busy {
+        return Err(purge_busy(
+            project,
+            entity,
+            format!(
+                "领域扩展操作「{}」（{}）尚未收尾，当前状态为 {}。请核对后重试。",
+                blocker["operation_name"].as_str().unwrap_or_default(),
+                blocker["operation_id"].as_str().unwrap_or_default(),
+                blocker["status"].as_str().unwrap_or_default()
+            ),
+            blocker,
+        ));
+    }
+    conn.execute(
+        &format!("INSERT INTO purge_work_ids
+          SELECT 'extension_operation',json_array(o.extension_id,o.project_id,o.id) FROM extension_operations o
+          WHERE o.project_id=?1 AND {owned} AND NOT EXISTS(
+              SELECT 1 FROM extension_resources r
+              WHERE (r.extension_id,r.project_id,r.operation_id)=(o.extension_id,o.project_id,o.id)
+                AND r.owner_id NOT IN (SELECT id FROM purge_work_ids WHERE kind='owner'))"),
+        [project],
+    ).map_err(storage)?;
+    Ok(())
 }
 
 fn require_quiescent_work(conn: &Connection, project: &str, entity: &str) -> Result<()> {
@@ -611,6 +667,7 @@ fn prepare(conn: &Connection, project: &str, request: &Value) -> Result<Value> {
         .collect();
     temp_insert(conn, "governance", &governance_ids)?;
     temp_insert(conn, "identity", &ids)?;
+    select_extension_work(conn, project, id)?;
     require_quiescent_work(conn, project, id)?;
     for (index, row) in records.iter().enumerate() {
         if row.kind == "domain_entity"
@@ -632,8 +689,7 @@ fn prepare(conn: &Connection, project: &str, request: &Value) -> Result<Value> {
         conn,
         "SELECT operation_id FROM executions WHERE session_id IN
         (SELECT id FROM purge_work_ids WHERE kind='session')
-        UNION SELECT operation_id FROM repository_worktrees WHERE owner_id IN
-        (SELECT id FROM purge_work_ids WHERE kind='owner')",
+        UNION SELECT json_extract(id,'$[2]') FROM purge_work_ids WHERE kind='extension_operation'",
     )?;
     let mut artifacts = set(conn, "SELECT protocol_artifact FROM executions WHERE protocol_artifact IS NOT NULL AND session_id IN
         (SELECT id FROM purge_work_ids WHERE kind='session')
@@ -708,36 +764,6 @@ fn prepare(conn: &Connection, project: &str, request: &Value) -> Result<Value> {
             }
         }
     }
-    // Extension request bodies name the exact work owner, workspace slot, or
-    // workflow that initiated the operation.
-    let mut git_operations = BTreeSet::new();
-    for raw in rows(
-        conn,
-        "SELECT json_array(id,action,status,json_extract(action,'$.kind')) FROM repository_operations ORDER BY id",
-        [],
-    )? {
-        let row: Value = serde_json::from_str(&raw).map_err(storage)?;
-        let operation = row[0].as_str().unwrap_or_default();
-        if operations.contains(operation) || direct_link(&row[1], &owners) {
-            if let Some(
-                status @ ("prepared" | "dispatched" | "observed" | "needs_reconciliation"),
-            ) = row[2].as_str()
-            {
-                let action = row[3].as_str().unwrap_or("未知操作");
-                return Err(purge_busy(
-                    project,
-                    id,
-                    format!(
-                        "仓库操作「{action}」（{operation}）尚未收尾，当前状态为 {status}。请核对该操作后重试。"
-                    ),
-                    json!({"kind":"repository_operation","operation_id":operation,"operation_name":action,"status":status}),
-                ));
-            }
-            git_operations.insert(operation.to_owned());
-        }
-    }
-    operations.extend(git_operations.iter().cloned());
-    temp_insert(conn, "repository_operation", &git_operations)?;
     temp_insert(conn, "document", &documents)?;
     temp_insert(conn, "snapshot", &snapshots)?;
     // Foreign-key relationships and live governance links make some artifacts
@@ -876,7 +902,15 @@ fn prepare(conn: &Connection, project: &str, request: &Value) -> Result<Value> {
         .collect::<rusqlite::Result<Vec<_>>>()
         .map_err(storage)?
         .into_iter()
-        .filter(|(_, key)| linked(key, &ids))
+        .filter(|(kind, key)| {
+            !matches!(
+                kind.as_str(),
+                "extension_operation"
+                    | "extension_resource"
+                    | "extension_project_summary"
+                    | "extension_state"
+            ) && linked(key, &ids)
+        })
         .collect();
     for (kind, key) in obsolete {
         conn.execute(
@@ -911,9 +945,16 @@ DELETE FROM orchestration_leases WHERE controller_id IN (SELECT id FROM purge_wo
     OR owner_id IN (SELECT id FROM purge_work_ids WHERE kind='owner');
 DELETE FROM workflow_display_steps WHERE instance_id IN (SELECT id FROM purge_work_ids WHERE kind='workflow');
 DELETE FROM workflow_display_headers WHERE instance_id IN (SELECT id FROM purge_work_ids WHERE kind='workflow');
-DELETE FROM repository_worktrees WHERE owner_id IN (SELECT id FROM purge_work_ids WHERE kind='owner');
-DELETE FROM repository_operations WHERE id IN (SELECT id FROM purge_work_ids WHERE kind='repository_operation');
-DELETE FROM heads WHERE id IN (SELECT id FROM purge_work_ids WHERE kind='owner');
+DELETE FROM resource_versions WHERE kind IN ('extension_resource','extension_operation','extension_state')
+    AND EXISTS(SELECT 1 FROM purge_work_ids p WHERE p.kind=resource_versions.kind AND p.id=resource_versions.resource_id);
+DELETE FROM extension_resources WHERE (extension_id,project_id,id) IN (
+    SELECT json_extract(id,'$[0]'),json_extract(id,'$[1]'),json_extract(id,'$[2]')
+    FROM purge_work_ids WHERE kind='extension_resource');
+DELETE FROM extension_state WHERE (extension_id,key) IN (
+    SELECT json_extract(id,'$[0]'),json_extract(id,'$[1]') FROM purge_work_ids WHERE kind='extension_state');
+DELETE FROM extension_operations WHERE (extension_id,project_id,id) IN (
+    SELECT json_extract(id,'$[0]'),json_extract(id,'$[1]'),json_extract(id,'$[2]')
+    FROM purge_work_ids WHERE kind='extension_operation');
 DELETE FROM interactions WHERE session_id IN (SELECT id FROM purge_work_ids WHERE kind='session');
 DELETE FROM conversation_events WHERE session_id IN (SELECT id FROM purge_work_ids WHERE kind='session');
 DELETE FROM proposals WHERE session_id IN (SELECT id FROM purge_work_ids WHERE kind='session');

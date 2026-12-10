@@ -481,7 +481,7 @@ fn software_domain_branch_is_frozen_before_git_writes_and_inspected_without_rese
             ] {
                 push_extension_row(
                     state,
-                    "repository_operations",
+                    "operation",
                     &RepositoryOperation {
                         id: id(),
                         project_id: project.clone(),
@@ -502,7 +502,7 @@ fn software_domain_branch_is_frozen_before_git_writes_and_inspected_without_rese
         })
         .unwrap();
     for _ in 0..6 {
-        engine.tick_repositories().unwrap();
+        engine.tick_extension_resources().unwrap();
     }
     let pending = state_operations(&store.snapshot().unwrap())
         .unwrap()
@@ -529,7 +529,7 @@ fn software_domain_branch_is_frozen_before_git_writes_and_inspected_without_rese
         )
         .unwrap();
     for _ in 0..3 {
-        engine.tick_repositories().unwrap();
+        engine.tick_extension_resources().unwrap();
     }
     assert_eq!(git_effects.writes.load(Ordering::Relaxed), 2);
     assert_eq!(git_effects.reads.load(Ordering::Relaxed), 1);

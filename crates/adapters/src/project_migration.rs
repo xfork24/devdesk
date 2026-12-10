@@ -17,11 +17,17 @@ pub(crate) fn relocate(host: &Path, project_id: &str, old: &Path, new: &Path) ->
         .map_err(storage)?;
     require(project_count == 1, "待接回数据库必须只包含原项目")?;
     let mut project = execution_read::project(&connection, project_id)?;
-    let worktrees: Vec<Value> = load_table(&connection, "repository_worktrees")?;
+    let slot_rows = load_table_filtered_params::<Value>(
+        &connection,
+        "extension_resources",
+        "project_id=?1 AND slot_kind IS NOT NULL AND json_type(data,'$.path')='text'",
+        &[&project_id],
+    )?;
+    let worktrees: Vec<Value> = slot_rows.iter().map(|row| row["data"].clone()).collect();
     let busy: bool = connection
         .query_row(
             "SELECT EXISTS(SELECT 1 FROM executions WHERE NOT writer_revoked)
-             OR EXISTS(SELECT 1 FROM repository_operations WHERE status!='completed')
+             OR EXISTS(SELECT 1 FROM extension_operations WHERE blocking=1 OR review_required=1)
              OR EXISTS(SELECT 1 FROM governance_records WHERE type='workflow_instance'
                  AND json_extract(data,'$.status')='running')",
             [],
@@ -75,8 +81,17 @@ pub(crate) fn relocate(host: &Path, project_id: &str, old: &Path, new: &Path) ->
             .filter_map(|(old, new)| Some((old["path"].as_str()?, new["path"].as_str()?)))
             .collect();
         if path_changed || !moved.is_empty() {
-            let payload = json!({"repository": workspace.repository, "relocated": relocated});
             for provider in devdesk_core::workspace_lease_providers() {
+                let reference = provider.extension_id();
+                let extension = reference
+                    .split_once('/')
+                    .map_or(reference, |(name, _)| name);
+                let slots: Vec<_> = slot_rows
+                    .iter()
+                    .zip(&relocated)
+                    .filter_map(|(row, tree)| (row["extension_id"] == extension).then_some(tree))
+                    .collect();
+                let payload = json!({"repository":workspace.repository,"relocated":slots});
                 provider.repair_relocated(host, old, new, &payload)?;
             }
         }
@@ -89,14 +104,29 @@ pub(crate) fn relocate(host: &Path, project_id: &str, old: &Path, new: &Path) ->
                 value: json!(project),
             });
         }
-        for (old, tree) in worktrees.iter().zip(&relocated) {
+        for ((old, tree), row) in worktrees.iter().zip(&relocated).zip(slot_rows) {
             if old["path"] != tree["path"] {
                 let tree_id = tree["id"]
                     .as_str()
                     .ok_or_else(|| err("incompatible_dataset", "工作区槽位缺少身份"))?;
+                let resource = ResourceKey::new(
+                    "extension_resource",
+                    json!([row["extension_id"], project_id, tree_id]).to_string(),
+                );
+                let mut next = row;
+                if next["unique_key"] == old["path"] {
+                    next["unique_key"] = tree["path"].clone();
+                }
+                next["data"] = tree.clone();
+                next["revision"] = json!(
+                    next["revision"]
+                        .as_u64()
+                        .ok_or_else(|| err("storage", "扩展资源版本缺失"))?
+                        + 1
+                );
                 changes.push(ResourceChange {
-                    resource: ResourceKey::new("repository_worktree", tree_id),
-                    value: tree.clone(),
+                    resource,
+                    value: next,
                 });
             }
         }

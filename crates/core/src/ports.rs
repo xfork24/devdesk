@@ -595,9 +595,9 @@ pub trait CatalogStore: ResourceCommitStore {
     fn configuration_snapshot(&self) -> Result<Arc<crate::ConfigurationCatalogSnapshot>> {
         let state = self.snapshot()?;
         let ready = state
-            .extension_table("repository_worktrees")
+            .extension_table("extension_resources")
             .iter()
-            .any(|w| w["kind"] == "mainline");
+            .any(|w| w["affects_catalog"] == true);
         Ok(Arc::new(crate::ConfigurationCatalogSnapshot::new(
             crate::catalog_projection(&state),
             0,

@@ -26,7 +26,7 @@ macOS 上请使用已签名的 `devdesk-host` 以直接访问 Keychain，签名�
 
 | 发行制品 | 当前版本 / 文件示例 | 合同与用途 |
 |---|---|---|
-| **Core Host** | `devdesk-core-host-0.6.0-<target>.tar.gz` | JSON-RPC 2.0、清单格式 2、领域协议 2；SQLite 基线 global `v25` / project `v64`；支持 6 种受管 Harness |
+| **Core Host** | `devdesk-core-host-0.6.0-<target>.tar.gz` | JSON-RPC 2.0、清单格式 2、领域协议 2；SQLite 基线 global `v25` / project `v65`；支持 6 种受管 Harness |
 | **Web Core** | `devdesk-core-web-0.6.0.tar.gz` | `web.react` 渲染目标、Web SDK 主版本 `1`、Web Kit `0.6`；提供共享前端运行时 `/assets/devdesk-ui.mjs` 与 `/assets/devdesk-kit.mjs` |
 | **Domain SDK** | `@devdesk/domain-sdk` `0.6.0` | 领域开发 CLI、JSON Schema、Host 能力快照、Worker 引导与 Web `.d.ts`（供开发端构建领域 ZIP） |
 | **软件开发领域包** | `software-development-0.6.42.zip` | 清单格式 2，依赖 `engineering.git/1` 与 `engineering.tests/1`，提供 Feature、Task、独立测试与 PR 交付工作台 |
@@ -63,12 +63,12 @@ DevDesk 受管运行 **Codex (`0.167.0`)、DSH (`0.2.2-rc.1`)、Pi (`1.6.0`)、O
 ### 目录布局与版本升级
 
 - **目录划分**：Core 数据位于 `<data>/core/`（含 `global.sqlite3`、`domain-packages.sqlite3` 与全局讨论库），各领域项目默认位于 `<data>/<domain-id>/projects/<project-id>/`（亦可在设置中配置外部领域存储父目录）。同一 Core 数据目录同一时刻仅允许一个 Host 独占打开。
-- **数据库基线要求**：生产数据集标记为 `devdesk-profile-runtime-v2`，基线为 **global `v25` / project `v64`**：
+- **数据库基线要求**：生产数据集标记为 `devdesk-profile-runtime-v2`，基线为 **global `v25` / project `v65`**：
   - 仍为 `v24` 的兼容全局库须先停止 Host，执行离线升级（会在数据集外自动创建备份）：
     ```bash
     ./devdesk-host storage upgrade-global --data /path/to/data
     ```
-  - `v63` 及更早的项目库与全局讨论库不再原地兼容，须先完整归档旧目录，再使用空目录初始化新数据集。遇到版本不兼容报错时请保留原数据，切勿通过清空旧目录“修复”。
+  - `v64` 及更早的项目库与全局讨论库不再原地兼容，须先完整归档旧目录，再使用空目录初始化新数据集。遇到版本不兼容报错时请保留原数据，切勿通过清空旧目录“修复”。
 
 ### 离线存储维护与证据导出
 

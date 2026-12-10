@@ -375,7 +375,7 @@ pub enum SchedulingStage {
     Controllers,
     Tools,
     Platform,
-    Repositories,
+    Extensions,
     Conversations,
     Workflows,
     PlanChanges,
@@ -388,7 +388,7 @@ impl SchedulingStage {
             Self::Controllers => "controllers",
             Self::Tools => "tools",
             Self::Platform => "platform",
-            Self::Repositories => "repositories",
+            Self::Extensions => "extensions",
             Self::Conversations => "conversations",
             Self::Workflows => "workflows",
             Self::PlanChanges => "plan_changes",
@@ -402,7 +402,7 @@ impl SchedulingStage {
         Self::Controllers,
         Self::Tools,
         Self::Platform,
-        Self::Repositories,
+        Self::Extensions,
         Self::PlanChanges,
         Self::Segments,
         Self::Drivers,
@@ -754,12 +754,12 @@ impl Engine {
     }
 
     /// Runs registered engine-level extension resource preparation (e.g. workspace slots).
-    pub fn prepare_task_worktrees(&self) -> Result<()> {
+    pub fn prepare_extension_resources(&self) -> Result<()> {
         prepare_engine_extensions(self)
     }
 
     /// Runs registered engine-level extension background resource stages.
-    pub fn tick_repositories(&self) -> Result<()> {
+    pub fn tick_extension_resources(&self) -> Result<()> {
         tick_engine_extensions(self)
     }
 
@@ -776,7 +776,7 @@ impl Engine {
             SchedulingStage::Controllers => self.drive_controllers(),
             SchedulingStage::Tools => self.drive_tool_calls(),
             SchedulingStage::Platform => self.drive_platform_tools(),
-            SchedulingStage::Repositories => self.tick_repositories(),
+            SchedulingStage::Extensions => self.tick_extension_resources(),
             SchedulingStage::Conversations => {
                 self.tick_conversations_with_stop(allowance, should_stop)
             }
@@ -818,14 +818,10 @@ impl Engine {
                 return Ok(value);
             }
         }
-        if [
-            "query.repository",
-            "query.runtimes",
-            "query.history",
-            "query.tool_calls",
-        ]
-        .contains(&method)
-        {
+        if matches!(
+            method,
+            "query.runtimes" | "query.history" | "query.tool_calls"
+        ) {
             return self.store.operational_read(method, p);
         }
         if method == "query.artifact" {

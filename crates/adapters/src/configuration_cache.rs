@@ -79,7 +79,7 @@ impl CatalogCache {
         let ready = project
             && transaction
                 .query_row(
-                    "SELECT EXISTS(SELECT 1 FROM repository_worktrees WHERE kind='mainline')",
+                    "SELECT EXISTS(SELECT 1 FROM extension_resources WHERE affects_catalog=1)",
                     [],
                     |r| r.get::<_, bool>(0),
                 )

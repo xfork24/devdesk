@@ -342,7 +342,8 @@ impl PlatformCall {
                         .value
                         .clone()
                         .ok_or_else(|| err("not_found", "原代码头缺失"))?;
-                    next["revision"] = json!(text(receipt, "revision")?);
+                    next["data"]["revision"] = json!(text(receipt, "revision")?);
+                    next["revision"] = json!(head.revision + 1);
                     changes.push(ResourceChange {
                         resource: head.resource.clone(),
                         value: next,

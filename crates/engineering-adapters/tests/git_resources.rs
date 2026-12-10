@@ -135,12 +135,14 @@ fn archive_cleanup_preserves_required_worktrees_and_restores_a_clean_mainline() 
     )
     .unwrap();
     db.execute(
-        "INSERT INTO repository_operations VALUES(?1,?2,'{}','needs_reconciliation',NULL,'',1)",
+        "INSERT INTO extension_operations(id,project_id,extension_id,kind,action,status,runnable,blocking,reason,revision)
+         VALUES(?1,?2,'engineering.git','connect','{}','needs_reconciliation',0,1,'',1)",
         [&operation, &context.project],
     )
     .unwrap();
     db.execute(
-        "INSERT INTO repository_worktrees VALUES(?1,?2,?2,'mainline',?3,?4,?5,?1)",
+        "INSERT INTO extension_resources(id,project_id,extension_id,resource_type,owner_id,slot_kind,unique_key,operation_id,affects_catalog,immutable_delete,data,revision)
+         VALUES(?1,?2,'engineering.git','workspace',?2,'mainline',?4,?1,1,1,json_object('branch',?3,'path',?4,'base',?5),1)",
         [
             &operation,
             &context.project,
@@ -163,8 +165,11 @@ fn archive_cleanup_preserves_required_worktrees_and_restores_a_clean_mainline() 
         adapter.retire_feature_worktrees(&context.project).unwrap(),
         0
     );
-    db.execute("UPDATE repository_operations SET status='completed'", [])
-        .unwrap();
+    db.execute(
+        "UPDATE extension_operations SET status='completed',blocking=0,revision=revision+1",
+        [],
+    )
+    .unwrap();
     fs::write(path.join("uncommitted.txt"), "keep this draft").unwrap();
     assert_eq!(
         adapter.retire_feature_worktrees(&context.project).unwrap(),

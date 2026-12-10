@@ -812,9 +812,10 @@ impl Engine {
             previous["owner_id"] == resources.instance.owner_id,
             "写入返工检查点必须属于当前工作",
         )?;
-        let head = one(self.store.as_ref(), "head", &resources.instance.owner_id)?;
-        commit.witness([version(&head)])?;
-        let actual = head
+        let revision = crate::extension_spi::workspace_revision(self, &resources.instance)?
+            .ok_or_else(|| err("configuration_required", "返工工作空间代码头未登记"))?;
+        commit.witness([version(&revision)])?;
+        let actual = revision
             .value
             .as_ref()
             .ok_or_else(|| err("configuration_required", "返工工作空间代码头未登记"))?;
@@ -828,7 +829,12 @@ impl Engine {
                 resources.record.id,
                 resources.instance.owner_id,
                 previous["workspace_id"],
-                actual["revision"]
+                actual["revision"],
+                crate::platform_handlers()
+                    .into_iter()
+                    .filter(|name| crate::handler_semantics(name)
+                        .is_some_and(|s| s.produces_workspace_snapshot))
+                    .collect::<Vec<_>>(),
             ])
             .to_string(),
         )?;

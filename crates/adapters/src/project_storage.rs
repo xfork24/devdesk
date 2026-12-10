@@ -561,17 +561,17 @@ mod tests {
         drop(internal);
         drop(store);
 
-        // Verify v63 project DB is cleanly rejected by v64 Host.
-        let v63_dir = tempfile::tempdir().unwrap();
-        let v63_store = SqliteStore::open(v63_dir.path()).unwrap();
-        drop(v63_store);
+        // Verify v64 project DB is cleanly rejected by v65 Host.
+        let v64_dir = tempfile::tempdir().unwrap();
+        let v64_store = SqliteStore::open(v64_dir.path()).unwrap();
+        drop(v64_store);
         {
-            let v63_conn = Connection::open(v63_dir.path().join("project.sqlite3")).unwrap();
-            v63_conn.pragma_update(None, "user_version", 63u32).unwrap();
+            let v64_conn = Connection::open(v64_dir.path().join("project.sqlite3")).unwrap();
+            v64_conn.pragma_update(None, "user_version", 64u32).unwrap();
         }
         assert!(
-            SqliteStore::open(v63_dir.path()).is_err(),
-            "v64 store must reject v63 project databases"
+            SqliteStore::open(v64_dir.path()).is_err(),
+            "v65 store must reject v64 project databases"
         );
 
         let store = SqliteStore::open(root).unwrap();

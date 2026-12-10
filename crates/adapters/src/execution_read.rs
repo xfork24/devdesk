@@ -98,7 +98,7 @@ pub(super) fn workspace(
         .map_err(storage)?;
     let repository_ready = tx
         .query_row(
-            "SELECT EXISTS(SELECT 1 FROM repository_worktrees WHERE kind='mainline')",
+            "SELECT EXISTS(SELECT 1 FROM extension_resources WHERE affects_catalog=1)",
             [],
             |row| row.get(0),
         )

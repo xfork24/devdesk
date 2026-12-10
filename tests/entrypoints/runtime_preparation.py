@@ -19,6 +19,18 @@ ROOT = Path(__file__).resolve().parents[2]
 BINARY = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else ROOT / 'target/debug/devdesk-host'
 DEVELOPMENT_DOTENV = '--development-dotenv' in sys.argv[2:]
 
+def assert_no_harness_docker_calls(root):
+    log = root / 'calls'
+    calls = [json.loads(line) for line in log.read_text().splitlines()] if log.exists() else []
+    for call in calls:
+        worker_cleanup = len(call) == 3 and call[:2] == ['rm', '-f'] and call[2].startswith('devdesk-domain-')
+        project_cleanup_scan = (
+            len(call) == 5 and call[:3] == ['ps', '--all', '--filter']
+            and call[3].startswith(f'label=devdesk.root={root.resolve()}/data/')
+            and call[4] == '--quiet'
+        )
+        assert worker_cleanup or project_cleanup_scan, call
+
 with tempfile.TemporaryDirectory(prefix='devdesk-prepare-') as tmp:
     root = Path(tmp)
     # The GitHub API is a declared fixture; clone/worktree operations use real Git
@@ -120,6 +132,8 @@ if args[:1]==['run'] and '/bootstrap.mjs' in args:
     os.execvp('node',['node',mounts['/bootstrap.mjs'],mounts['/entry.mjs'],*extra])
 with (root/'calls').open('a') as f:f.write(json.dumps(args)+'\n')
 if args[0]=='rm':sys.exit(0)
+if len(args)==5 and args[:3]==['ps','--all','--filter'] and args[3].startswith('label=devdesk.root=') and args[4]=='--quiet':
+    sys.exit(0)
 if args[0]=='run' and any(arg.startswith('devdesk-model-catalog-') for arg in args):
     route = next(arg.split('=', 1)[1] for arg in args if arg.startswith('DEVDESK_CATALOG_ROUTE='))
     assert all('fixture-deepseek-key' not in arg for arg in args)
@@ -244,7 +258,7 @@ sys.exit(3)
         activate_software_domain()
         assert rpc('runtime.preparation_status')['result']['preparations'] == []
         assert rpc('query.runtime_installations')['result']['installations'] == []
-        assert not (root / 'calls').exists()
+        assert_no_harness_docker_calls(root)
         defaults = rpc('query.configuration_defaults')['result']
         assert defaults['role_agent_bindings'] == software_defaults['role_agent_bindings']
         model = next(row for row in defaults['records'] if row['id'] == defaults['model_ref'])
@@ -313,7 +327,9 @@ sys.exit(3)
         assert len(state['worktrees']) == 1 and state['worktrees'][0]['base'] == head
         assert open_github('github-reopen-fixture', 'https://github.com/fixture/repository.git')['result']['id'] == github_id
         assert (root/'clones').read_text().splitlines() == ['clone','clone']
-        assert not (root / 'calls').exists(), 'opening a GitHub project must not prepare a Harness'
+        assert rpc('runtime.preparation_status')['result']['preparations'] == []
+        assert rpc('query.runtime_installations')['result']['installations'] == []
+        assert_no_harness_docker_calls(root)
         assert rpc('query.workspace', {'connected_only':True})['result']['total_projects'] == 1
 
         # A backend-only fixture selects Codex for a discussion. It must prepare that
@@ -345,13 +361,15 @@ sys.exit(3)
         import hashlib
         pinned_file = root / hashlib.sha256(image.encode()).hexdigest()
         info = json.loads(pinned_file.read_text())
-        assert info['tags'] == ['devdesk/managed-codex:' + installations[0]['recipe_digest'][:24]], info
-        # Upgrade a legacy retention tag without changing the frozen artifact.
+        managed = 'devdesk/managed-codex:' + installations[0]['recipe_digest'][:24]
+        assert info['tags'] == [managed], info
+        # A previously created retention tag stays outside the current managed lifecycle.
         legacy = 'devdesk/prepared-codex:' + image.removeprefix('sha256:')
         subprocess.run([str(fixture), 'image', 'tag', image, legacy], env=env, check=True)
         assert rpc('runtime.prepare', {'provider':'codex'})['result']['artifact']['image_id'] == image
-        assert not (root / hashlib.sha256(legacy.encode()).hexdigest()).exists()
-        assert json.loads(pinned_file.read_text())['tags'] == info['tags']
+        legacy_file = root / hashlib.sha256(legacy.encode()).hexdigest()
+        assert json.loads(legacy_file.read_text())['id'] == image
+        assert json.loads(pinned_file.read_text())['tags'] == sorted([managed, legacy])
         previous_image = pinned_file.read_bytes();pinned_file.unlink()
         assert 'error' in rpc('runtime.prepare_harness', {'id':defaults['harness_ref']})
         assert rpc('query.configuration_defaults')['result']['materializations'] == materialized
@@ -392,10 +410,15 @@ sys.exit(3)
         if DEVELOPMENT_DOTENV:
             child, url = launch('data-file-auth', '--prepare-credentials', dotenv=dotenv)
         else:
-            with host_process('data-file-auth', '--prepare-credentials', dotenv=dotenv) as rejected:
+            rejected = host_process('data-file-auth', '--prepare-credentials', dotenv=dotenv)
+            try:
                 stdout, stderr = rejected.communicate(timeout=15)
-                assert rejected.returncode != 0 and 'github_auth_required' in stderr, stderr
-                assert 'http://127.0.0.1:' not in stdout, stdout
+            except subprocess.TimeoutExpired:
+                rejected.kill()
+                rejected.communicate()
+                raise
+            assert rejected.returncode != 0 and 'github_auth_required' in stderr, stderr
+            assert 'http://127.0.0.1:' not in stdout, stdout
             child, url = launch('data-file-auth', dotenv=dotenv)
         activate_software_domain()
         file_auth = rpc('github.auth_status')['result']

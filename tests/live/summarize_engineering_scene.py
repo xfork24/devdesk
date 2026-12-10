@@ -132,7 +132,7 @@ def summarize(archive, scene):
                             | {'id': row['id']} for row in instances],
               'steps': steps, 'all_decisions': decisions,
               'scheduling_metrics': scheduling_metrics(records),
-              'repository_operations': records.get('repository_operations', []),
+              'repository_operations': [row for row in records.get('extension_operations', []) if row.get('extension_id') == 'engineering.git'],
               'events': records.get('events', [])}
     (scene / 'step-ledger.json').write_text(json.dumps(result, ensure_ascii=False, indent=2) + '\n')
     lines = ['# 工程执行现场报告', '',

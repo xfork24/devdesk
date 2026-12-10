@@ -272,7 +272,9 @@ impl Engine {
         )?;
         let original_row = restored(self, &original)?;
         let original_implementation: StepExecution = original_row.decode()?;
-        let head = one(self.store.as_ref(), "head", &root.instance.owner_id)?;
+        let Some(revision) = crate::extension_spi::workspace_revision(self, &root.instance)? else {
+            return Ok(None);
+        };
         if original_row.r#type != "workflow_execution_history"
             || original_row.scope != root.record.scope
             || original_implementation.status != StepExecutionStatus::Completed
@@ -281,14 +283,14 @@ impl Engine {
             || original_implementation.contract_digest != execution.contract_digest
             || original_implementation.plan_revision_id != execution.plan_revision_id
             || original_implementation.workflow_instance_id != execution.workflow_instance_id
-            || !head
+            || !revision
                 .value
                 .as_ref()
                 .is_some_and(|r| r["revision"] == output.data["value"]["candidate"])
         {
             return Ok(None);
         }
-        commit.witness([version(&original), version(&head)])?;
+        commit.witness([version(&original), version(&revision)])?;
         for definition in &document.steps {
             let StepExecutor::Tool {
                 tool_ref,

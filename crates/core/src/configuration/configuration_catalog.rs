@@ -373,13 +373,13 @@ pub fn catalog_changed(before: &ProjectState, after: &ProjectState) -> bool {
             .filter(|r| catalog_record(r))
             .eq(after.governance.iter().filter(|r| catalog_record(r)))
         || before
-            .extension_table("repository_worktrees")
+            .extension_table("extension_resources")
             .iter()
-            .any(|w| w["kind"] == "mainline")
+            .any(|w| w["affects_catalog"] == true)
             != after
-                .extension_table("repository_worktrees")
+                .extension_table("extension_resources")
                 .iter()
-                .any(|w| w["kind"] == "mainline")
+                .any(|w| w["affects_catalog"] == true)
 }
 
 pub fn catalog_projection(state: &ProjectState) -> ProjectState {

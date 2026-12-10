@@ -702,7 +702,7 @@ fn mainline_refresh_is_an_explicit_frozen_intent_and_accepts_only_matching_recei
             });
             devdesk_engineering::push_extension_row(
                 s,
-                "heads",
+                "revision",
                 &devdesk_engineering::GitHead {
                     id: format!("main:{pid}"),
                     project_id: pid.clone(),
@@ -721,7 +721,7 @@ fn mainline_refresh_is_an_explicit_frozen_intent_and_accepts_only_matching_recei
             };
             devdesk_engineering::push_extension_row(
                 s,
-                "repository_operations",
+                "operation",
                 &devdesk_engineering::RepositoryOperation {
                     id: create.clone(),
                     project_id: pid.clone(),
@@ -739,7 +739,7 @@ fn mainline_refresh_is_an_explicit_frozen_intent_and_accepts_only_matching_recei
                     revision: 1,
                 },
             )?;
-            devdesk_engineering::push_extension_row(s, "repository_worktrees", &worktree)?;
+            devdesk_engineering::push_extension_row(s, "workspace", &worktree)?;
             Ok(Value::Null)
         })
         .unwrap();
@@ -780,7 +780,7 @@ fn mainline_refresh_is_an_explicit_frozen_intent_and_accepts_only_matching_recei
         .is_err(),
         "in-flight operation must settle first"
     );
-    e.tick_repositories().unwrap();
+    e.tick_extension_resources().unwrap();
     assert_eq!(
         devdesk_engineering::state_heads(&e.store.snapshot().unwrap()).unwrap()[0].revision,
         old,
@@ -804,7 +804,7 @@ fn mainline_refresh_is_an_explicit_frozen_intent_and_accepts_only_matching_recei
     );
     port.0.store(true, std::sync::atomic::Ordering::Relaxed);
     command(&e, "repository.reconcile", Some(&op), json!({})).unwrap();
-    e.tick_repositories().unwrap();
+    e.tick_extension_resources().unwrap();
     let after = e.store.snapshot().unwrap();
     assert_eq!(
         devdesk_engineering::state_heads(&after).unwrap()[0].revision,
@@ -819,7 +819,7 @@ fn mainline_refresh_is_an_explicit_frozen_intent_and_accepts_only_matching_recei
             .status,
         devdesk_engineering::RepositoryOperationStatus::Completed
     );
-    e.tick_repositories().unwrap();
+    e.tick_extension_resources().unwrap();
     assert_eq!(
         devdesk_engineering::state_heads(&e.store.snapshot().unwrap()).unwrap()[0].revision,
         new

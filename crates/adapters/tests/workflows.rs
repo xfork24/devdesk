@@ -286,7 +286,7 @@ fn current_databases_exclude_retired_permission_storage_and_conversion_indexes()
             SqliteStore::project_path(dir.path(), &project)
                 .unwrap()
                 .join("project.sqlite3"),
-            64,
+            65,
         ),
     ] {
         let db = rusqlite::Connection::open(path).unwrap();

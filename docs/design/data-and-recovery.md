@@ -10,7 +10,7 @@ DevDesk 采用嵌入式 SQLite 承载结构化状态与索引，采用内容寻�
 |---|---|---|
 | 数据集标记文件 | `devdesk-profile-runtime-v2` | 不兼容旧数据集原地拒载，避免静默破坏数据 |
 | 全局库布局与版本 | `single-host-domain-packages-v1` / **`user_version = 25`** | 全局库 `v24` 须停机运行离线升级命令 `devdesk-host storage upgrade-global --data PATH` 升至 `v25` |
-| 项目工程库版本 | **`user_version = 64`** | 严格拒绝 `v63` 及更早版本（须归档旧数据并使用空目录重建） |
+| 项目工程库版本 | **`user_version = 65`** | 严格拒绝 `v64` 及更早版本（须归档旧数据并使用空目录重建） |
 
 项目工程库通过 `dataset_layout` 表记录其演进形态，当前包含 4 种布局契约：
 
@@ -28,12 +28,12 @@ data/
 ├── core/
 │   ├── global.sqlite3                           # 全局配置源、默认选择、项目目录与全局设置 (v25)
 │   ├── domain-packages.sqlite3                  # 领域包安装登记、活动代次与 ZIP 索引
-│   ├── conversations/global/project.sqlite3 # 全局讨论库 (v64，虚拟项目 ID 00000000-0000-4000-8000-000000000000)
+│   ├── conversations/global/project.sqlite3 # 全局讨论库 (v65，虚拟项目 ID 00000000-0000-4000-8000-000000000000)
 │   └── projects/<project-id>/                   # 空领域 / Core 项目目录
 └── <domain-id>/
     ├── .devdesk-domain-storage                  # 领域目录归属校验标记
     └── projects/<project-id>/                   # 领域项目目录（或位于用户配置的外部 domain_storage）
-        ├── project.sqlite3                  # 项目工程库 (v64)
+        ├── project.sqlite3                  # 项目工程库 (v65)
         ├── artifacts/                           # 封存产物元数据与引用
         ├── payloads/                            # 内容寻址大正文存储
         ├── history/                             # 32 MiB Gzip 冷历史归档块
@@ -68,7 +68,7 @@ data/
 | `storage archive --data PATH --project ID` | 对已停止且无在途容器的项目执行冷历史归档与终态原生会话目录清退 |
 | `storage archive-feature --data PATH --project ID` | 将符合条件的旧终态工作项发布为 `.pack`（核验读回后可带 `--retire-sources` 清退旧文件与干净工作树） |
 | `storage split-feature --data PATH --project ID --feature FID` | 为既有旧格式工作包补齐命令回执与版本索引，并清退主项目库中的冗余副本 |
-| `storage rebuild-workflow-display --data PATH --project ID` | 按固定项目事件位置批量重建 `v64` 工作流展示投影并校验数量与引用 |
+| `storage rebuild-workflow-display --data PATH --project ID` | 按固定项目事件位置批量重建 `v65` 工作流展示投影并校验数量与引用 |
 
 ## 并发控制与命令幂等
 

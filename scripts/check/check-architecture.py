@@ -295,6 +295,19 @@ def engineering_ratchet_errors(root: Path) -> tuple[list[str], int, int]:
     return errors, len(actual), sum(actual.values())
 
 
+def extension_storage_errors(root: Path) -> list[str]:
+    forbidden = re.compile(r"\brepository_operations\b|\brepository_worktrees\b|CREATE TABLE heads\b|SchedulingStage::Repositories|one\(self\.store\.as_ref\(\), \"head\"")
+    paths = [root / 'sql/project/schema.sql']
+    for directory in RATCHET_CRATES:
+        paths.extend((root / directory).rglob('*.rs'))
+    errors = []
+    for path in paths:
+        for line, source in enumerate(path.read_text().splitlines(), 1):
+            if forbidden.search(source):
+                errors.append(f'{path.relative_to(root)}:{line}: retired project storage contract')
+    return errors
+
+
 def main() -> None:
     import sys
     if '--tighten-ratchet' in sys.argv[1:]:
@@ -316,6 +329,7 @@ def main() -> None:
         layer_errors(ROOT)
         + kernel_domain_errors(ROOT)
         + engineering_vocabulary_errors(ROOT)
+        + extension_storage_errors(ROOT)
         + ratchet_errs
     )
     if errors:

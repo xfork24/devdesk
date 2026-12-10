@@ -208,36 +208,7 @@ pub(super) fn read(
     let (offset, limit) = page(p)?;
     let conn = pool.read()?;
     let tx = conn.unchecked_transaction().map_err(storage)?;
-    let result = if method == "query.repository" {
-        let project = project.ok_or_else(|| err("project_required", "仓库读取需要项目"))?;
-        let current = execution_read::project(&tx, project)?;
-        let mut result = json!({"project":current});
-        for (table, key, total) in [
-            ("repository_operations", "operations", "total_operations"),
-            ("repository_worktrees", "worktrees", "total_worktrees"),
-        ] {
-            let sql = format!(
-                "id IN (SELECT id FROM {table} WHERE project_id=?1 ORDER BY rowid DESC LIMIT ?2 OFFSET ?3)"
-            );
-            let mut rows = load_table_filtered_params::<Value>(
-                &tx,
-                table,
-                &sql,
-                &[&project, &limit, &offset],
-            )?;
-            rows.reverse();
-            result[key] = json!(rows);
-            result[total] = json!(
-                tx.query_row(
-                    &format!("SELECT count(*) FROM {table} WHERE project_id=?1"),
-                    [project],
-                    |r| r.get::<_, u64>(0)
-                )
-                .map_err(storage)?
-            );
-        }
-        result
-    } else {
+    let result = {
         let combined = method == "query.history" && p["include_tool_calls"] == true;
         let events = method == "query.history";
         let calls = !events || combined;

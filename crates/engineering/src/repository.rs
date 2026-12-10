@@ -47,50 +47,82 @@ pub struct FrozenCode {
     pub revision: String,
 }
 
-pub fn decode_extension_rows<T: serde::de::DeserializeOwned>(
+fn decode_rows<T: serde::de::DeserializeOwned>(
     state: &ProjectState,
     table: &str,
+    resource_type: Option<&str>,
 ) -> Result<Vec<T>> {
+    use crate::repository_ledger::{STORAGE_EXTENSION, decode};
     state
         .extension_table(table)
         .iter()
-        .cloned()
-        .map(|row| serde_json::from_value(row).map_err(|e| err("storage", e.to_string())))
+        .filter(|row| {
+            row["extension_id"] == STORAGE_EXTENSION
+                && resource_type.is_none_or(|kind| row["resource_type"] == kind)
+        })
+        .map(|row| {
+            decode(if resource_type.is_some() {
+                row["data"].clone()
+            } else {
+                row.clone()
+            })
+        })
         .collect()
 }
 
 pub fn state_heads(state: &ProjectState) -> Result<Vec<GitHead>> {
-    decode_extension_rows(state, "heads")
+    decode_rows(state, "extension_resources", Some("revision"))
 }
 
 pub fn state_worktrees(state: &ProjectState) -> Result<Vec<RepositoryWorktree>> {
-    decode_extension_rows(state, "repository_worktrees")
+    decode_rows(state, "extension_resources", Some("workspace"))
 }
 
 pub fn state_operations(state: &ProjectState) -> Result<Vec<RepositoryOperation>> {
-    decode_extension_rows(state, "repository_operations")
+    decode_rows(state, "extension_operations", None)
 }
 
 pub fn push_extension_row<T: Serialize>(
     state: &mut ProjectState,
-    table: &str,
+    kind: &str,
     row: &T,
 ) -> Result<()> {
+    use crate::repository_ledger::{decode, operation_value, revision_change, workspace_change};
     let value = serde_json::to_value(row).map_err(|e| err("serialization", e.to_string()))?;
+    let (table, value) = match kind {
+        "operation" => ("extension_operations", operation_value(&decode(value)?)),
+        "workspace" => (
+            "extension_resources",
+            workspace_change(&decode(value)?, 1).value,
+        ),
+        "revision" => (
+            "extension_resources",
+            revision_change(&decode(value)?, 1).value,
+        ),
+        _ => return Err(err("invalid_params", "未知工程账本事实")),
+    };
     state.extension_table_mut(table).push(value);
     Ok(())
 }
 
 pub fn set_extension_rows<T: Serialize>(
     state: &mut ProjectState,
-    table: &str,
+    kind: &str,
     rows: &[T],
 ) -> Result<()> {
-    let values = rows
-        .iter()
-        .map(|row| serde_json::to_value(row).map_err(|e| err("serialization", e.to_string())))
-        .collect::<Result<Vec<_>>>()?;
-    *state.extension_table_mut(table) = values;
+    use crate::repository_ledger::STORAGE_EXTENSION;
+    let table = if kind == "operation" {
+        "extension_operations"
+    } else {
+        "extension_resources"
+    };
+    state.extension_table_mut(table).retain(|row| {
+        row["extension_id"] != STORAGE_EXTENSION
+            || (kind != "operation" && row["resource_type"] != kind)
+    });
+    for row in rows {
+        push_extension_row(state, kind, row)?;
+    }
     Ok(())
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

@@ -833,6 +833,16 @@ pub trait EngineExtension: Send + Sync {
         Ok(None)
     }
 
+    /// Returns the authoritative, versioned revision of a work owner's workspace.
+    fn workspace_revision(
+        &self,
+        _engine: &crate::Engine,
+        _project: &str,
+        _owner: &str,
+    ) -> Result<Option<ResourceSnapshot>> {
+        Ok(None)
+    }
+
     fn workspace_recovery_source(
         &self,
         _engine: &crate::Engine,
@@ -931,6 +941,16 @@ pub trait EngineExtension: Send + Sync {
         Ok(())
     }
 
+    /// Validate an extension-owned project invariant against its current storage witnesses.
+    fn validate_project_update(
+        &self,
+        _engine: &crate::Engine,
+        _before: &devdesk_domain::Project,
+        _after: &devdesk_domain::Project,
+    ) -> Result<ReadSet> {
+        Ok(ReadSet::default())
+    }
+
     fn on_project_connected(
         &self,
         _engine: &crate::Engine,
@@ -1010,6 +1030,27 @@ pub fn dispatch_engine_extension_command(
         }
     }
     Ok(None)
+}
+
+pub(crate) fn workspace_revision(
+    engine: &crate::Engine,
+    instance: &crate::ConfiguredWorkflowInstance,
+) -> Result<Option<ResourceSnapshot>> {
+    let mut selected = None;
+    for extension in registered_engine_extensions() {
+        if let Some(revision) =
+            extension.workspace_revision(engine, &instance.project_id, &instance.owner_id)?
+        {
+            if selected.is_some() {
+                return Err(devdesk_domain::err(
+                    "conflict",
+                    "工作区版本存在多个权威来源",
+                ));
+            }
+            selected = Some(revision);
+        }
+    }
+    Ok(selected)
 }
 
 pub fn tick_engine_extensions(engine: &crate::Engine) -> Result<()> {

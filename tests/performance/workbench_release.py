@@ -25,7 +25,7 @@ from domain_client import Client
 CHECKS = {
     "turns": "status IN ('running','dispatching','waiting_interaction','queued')",
     "executions": "status IN ('running','dispatching','prepared') AND writer_revoked=0",
-    "repository_operations": "status IN ('prepared','running')",
+    "extension_operations": "runnable=1 OR blocking=1",
     "governance_records": """(type='platform_call' AND json_extract(data,'$.status') IN ('prepared','running'))
                             OR (type='workflow_instance' AND json_extract(data,'$.status') IN ('running','dispatching','ready','queued'))""",
 }

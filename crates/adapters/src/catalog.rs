@@ -58,6 +58,7 @@ impl GlobalStore {
                 .execute_batch(include_str!("../../../sql/global/schema.sql"))
                 .map_err(storage)?;
         }
+        extension_state::initialize(&connection)?;
         operational_reads::ensure_history_index(&connection)?;
         source_store::update_builtin_codex_name(&connection)?;
 
@@ -598,7 +599,7 @@ pub(super) fn check_engineering_baseline(path: &Path) -> Result<()> {
         .map_err(storage)?;
     require(
         version == PROJECT_SCHEMA_VERSION,
-        "数据集协议不兼容（当前需要 v64 项目库，请归档旧项目库后重建）",
+        "数据集协议不兼容（当前需要 v65 项目库，请归档旧项目库后重建）",
     )?;
     check_dataset_layout(&connection)
 }

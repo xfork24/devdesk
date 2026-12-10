@@ -1,6 +1,7 @@
 //! Repository effects receive a once-only native grant. Their literal raw
 //! observations survive conflicts with the original admission versions.
 use crate::repository::*;
+use crate::repository_ledger::*;
 use devdesk_core::{
     Command, Engine, HookDispatcher, InvocationContext,
     concurrency::*,
@@ -60,14 +61,60 @@ fn worktree_branch(
         .ok_or_else(|| err("invalid_domain_package", "领域策略返回了无效的分支"))
 }
 
-const LEGACY_ADMISSION_CONFLICT: &str = "原物理观察已保留，原业务接纳版本冲突";
-
 fn connection_target(project: &Value) -> Value {
     json!({
         "workspace": project["workspace"],
         "workspace_definition": project["workspace_definition"],
         "execution_mode": project["execution_mode"],
     })
+}
+
+impl RepositoryRuntime<'_> {
+    pub(crate) fn query_repository(&self, params: &Value) -> Result<Value> {
+        let project = self
+            .0
+            .store
+            .project_id()
+            .ok_or_else(|| err("project_required", "仓库读取需要项目"))?;
+        let offset = params["offset"].as_u64().unwrap_or(0);
+        let limit = params["limit"].as_u64().unwrap_or(50).clamp(1, 100);
+        let page = |kind, resource_type| {
+            ResourceKey::new(
+                kind,
+                json!([STORAGE_EXTENSION, project, resource_type, offset, limit]).to_string(),
+            )
+        };
+        let keys = [
+            ResourceKey::new("project", &project),
+            page("extension_operation_page", None),
+            page("extension_resource_page", Some(WORKSPACE_RESOURCE)),
+        ];
+        let [project, operations, worktrees]: [_; 3] = self
+            .0
+            .store
+            .read_resources(&keys)?
+            .try_into()
+            .map_err(|_| err("storage", "仓库事实读取不完整"))?;
+        let project = project
+            .value
+            .ok_or_else(|| err("not_found", "项目不存在"))?;
+        let operations = operations
+            .value
+            .ok_or_else(|| err("storage", "仓库操作分页缺失"))?;
+        let worktrees = worktrees
+            .value
+            .ok_or_else(|| err("storage", "仓库工作副本分页缺失"))?;
+        Ok(json!({
+            "project": project,
+            "operations": operations["records"].as_array().into_iter().flatten().map(|row| {
+                let fields = ["id", "project_id", "action", "status", "receipt", "reason", "revision"];
+                Value::Object(fields.into_iter().map(|field| (field.to_owned(), row[field].clone())).collect())
+            }).collect::<Vec<_>>(),
+            "total_operations": operations["total"],
+            "worktrees": worktrees["records"].as_array().into_iter().flatten().map(|row| &row["data"]).collect::<Vec<_>>(),
+            "total_worktrees": worktrees["total"]
+        }))
+    }
 }
 
 pub(crate) struct RepositoryRuntime<'a>(pub(crate) &'a Engine);
@@ -81,10 +128,9 @@ impl<'a> RepositoryRuntime<'a> {
         kind: WorkspaceSlotKind,
         base: &str,
     ) -> Result<()> {
-        let existing = one(
+        let existing = read_key(
             self.0.store.as_ref(),
-            "repository_worktree_operation",
-            owner,
+            ledger_key("extension_op_by_dedup", project, &workspace_dedup(owner)),
         )?;
         require(
             existing.value.is_none(),
@@ -105,14 +151,14 @@ impl<'a> RepositoryRuntime<'a> {
             reason: String::new(),
             revision: 1,
         };
-        let key = ResourceKey::new("repository_operation", &op.id);
+        let key = operation_key(&op.project_id, &op.id);
         commit.witness([ResourceVersion {
             resource: key.clone(),
             revision: 0,
         }])?;
         commit.change(ResourceChange {
             resource: key,
-            value: json!(op),
+            value: operation_value(&op),
         })
     }
     pub(crate) fn native_repository_command(
@@ -141,7 +187,7 @@ impl<'a> RepositoryRuntime<'a> {
             .ok_or_else(|| err("invalid_params", "缺少原仓库归属"))?;
         let mut commit = WorkflowCommit::new(self.0, method, c, context)?;
         if method == "repository.reconcile" {
-            let selected = one(self.0.store.as_ref(), "repository_operation", target)?;
+            let selected = read_operation(self.0.store.as_ref(), target)?;
             let mut op: RepositoryOperation = serde_json::from_value(
                 selected
                     .value
@@ -161,7 +207,7 @@ impl<'a> RepositoryRuntime<'a> {
             commit.witness([version(&selected)])?;
             commit.change(ResourceChange {
                 resource: selected.resource,
-                value: json!(op),
+                value: operation_value(&op),
             })?;
             return commit.finish(fingerprint, json!({"id":target})).map(Some);
         }
@@ -173,21 +219,21 @@ impl<'a> RepositoryRuntime<'a> {
         owner.require_revision(c.expected_revision)?;
         context.require_project(&owner.project)?;
         commit.witness(owner.read_set.versions().iter().cloned())?;
-        let selected = one(self.0.store.as_ref(), "repository_project_state", target)?;
+        let selected = project_status(self.0.store.as_ref(), target)?;
         let flags = selected
             .value
             .as_ref()
             .ok_or_else(|| err("storage", "仓库状态缺失"))?;
         commit.witness([version(&selected)])?;
         require(
-            flags["pending"] == false && flags["git_pending"] == false,
+            flags["pending"] == false && flags["platform_pending"] == false,
             "请先完成或核对当前仓库/Git 操作",
         )?;
         let project: Project = serde_json::from_value(owner.owner.value.clone().unwrap())
             .map_err(|e| err("storage", e.to_string()))?;
         let action = if method == "repository.connect" {
             require(
-                flags["connect_exists"] == false,
+                flags["connection_exists"] == false,
                 "仓库登记已有原操作，请核对原操作",
             )?;
             let repository = text(&c.payload, "repository")?;
@@ -208,11 +254,7 @@ impl<'a> RepositoryRuntime<'a> {
                 mainline,
             }
         } else {
-            let worktree = one(
-                self.0.store.as_ref(),
-                "repository_worktree_owner",
-                &json!([target, target]).to_string(),
-            )?;
+            let worktree = read_workspace_owner(self.0.store.as_ref(), target, target)?;
             let workspace: RepositoryWorktree = serde_json::from_value(
                 worktree
                     .value
@@ -220,7 +262,8 @@ impl<'a> RepositoryRuntime<'a> {
                     .ok_or_else(|| err("blocked", "主干工作副本未就绪"))?,
             )
             .map_err(|e| err("storage", e.to_string()))?;
-            let head = one(self.0.store.as_ref(), "head", &format!("main:{target}"))?;
+            let head = read_revision(self.0.store.as_ref(), target, &format!("main:{target}"))
+                .map(unwrap_resource)?;
             let expected = text(
                 head.value
                     .as_ref()
@@ -295,7 +338,7 @@ impl<'a> RepositoryRuntime<'a> {
                 .reads
                 .versions()
                 .iter()
-                .filter(|v| v.resource.kind != "repository_project_state")
+                .filter(|v| v.resource.kind != "extension_project_status")
                 .cloned()
                 .collect(),
         )?;
@@ -313,14 +356,14 @@ impl<'a> RepositoryRuntime<'a> {
         );
         authorization.id = format!("repository-authorization:{}", op.id);
         commit.insert_record(&authorization)?;
-        let key = ResourceKey::new("repository_operation", &op.id);
+        let key = operation_key(&op.project_id, &op.id);
         commit.witness([ResourceVersion {
             resource: key.clone(),
             revision: 0,
         }])?;
         commit.change(ResourceChange {
             resource: key,
-            value: json!(op),
+            value: operation_value(&op),
         })?;
         commit
             .finish(
@@ -332,19 +375,37 @@ impl<'a> RepositoryRuntime<'a> {
     pub fn prepare_task_worktrees(&self) -> Result<()> {
         let key = "task-worktree-page";
         let after = self.0.runtime_cursor_get(key)?.unwrap_or_default();
-        let mut page = one(
+        let mut page = read_key(
             self.0.store.as_ref(),
-            "entities_need_worktree_page",
-            &json!([after]).to_string(),
+            ResourceKey::new(
+                "extension_unprovisioned_owner_page",
+                json!([
+                    STORAGE_EXTENSION,
+                    self.0.store.project_id().unwrap_or_default(),
+                    WORKSPACE_RESOURCE,
+                    "create_worktree",
+                    &after
+                ])
+                .to_string(),
+            ),
         )?;
         let mut ids: Vec<Id> = serde_json::from_value(page.value.take().unwrap_or(json!([])))
             .map_err(|e| err("storage", e.to_string()))?;
         if ids.is_empty() && !after.is_empty() {
             ids = serde_json::from_value(
-                one(
+                read_key(
                     self.0.store.as_ref(),
-                    "entities_need_worktree_page",
-                    &json!([""]).to_string(),
+                    ResourceKey::new(
+                        "extension_unprovisioned_owner_page",
+                        json!([
+                            STORAGE_EXTENSION,
+                            self.0.store.project_id().unwrap_or_default(),
+                            WORKSPACE_RESOURCE,
+                            "create_worktree",
+                            ""
+                        ])
+                        .to_string(),
+                    ),
                 )?
                 .value
                 .unwrap_or(json!([])),
@@ -367,7 +428,8 @@ impl<'a> RepositoryRuntime<'a> {
                     WorkspaceSlotKind::Primary,
                 ),
             };
-            let head = one(self.0.store.as_ref(), "head", &base_head_id)?;
+            let head = read_revision(self.0.store.as_ref(), &owner.project, &base_head_id)
+                .map(unwrap_resource)?;
             let Some(base) = head
                 .value
                 .as_ref()
@@ -412,19 +474,25 @@ impl<'a> RepositoryRuntime<'a> {
         let began = std::time::Instant::now();
         let key = "repository-page";
         let after = self.0.runtime_cursor_get(key)?.unwrap_or_default();
-        let mut page = one(
+        let mut page = read_key(
             self.0.store.as_ref(),
-            "repository_pending_page",
-            &json!([after]).to_string(),
+            ledger_key(
+                "extension_ops_runnable_page",
+                &self.0.store.project_id().unwrap_or_default(),
+                &after,
+            ),
         )?;
         let mut ids: Vec<Id> = serde_json::from_value(page.value.take().unwrap_or(json!([])))
             .map_err(|e| err("storage", e.to_string()))?;
         if ids.is_empty() && !after.is_empty() {
             ids = serde_json::from_value(
-                one(
+                read_key(
                     self.0.store.as_ref(),
-                    "repository_pending_page",
-                    &json!([""]).to_string(),
+                    ledger_key(
+                        "extension_ops_runnable_page",
+                        &self.0.store.project_id().unwrap_or_default(),
+                        "",
+                    ),
                 )?
                 .value
                 .unwrap_or(json!([])),
@@ -503,7 +571,7 @@ impl<'a> RepositoryRuntime<'a> {
         Ok(selected)
     }
     fn drive_native_repository(&self, id: &str) -> Result<()> {
-        let selected = one(self.0.store.as_ref(), "repository_operation", id)?;
+        let selected = read_operation(self.0.store.as_ref(), id)?;
         let op: RepositoryOperation = serde_json::from_value(
             selected
                 .value
@@ -519,7 +587,7 @@ impl<'a> RepositoryRuntime<'a> {
             && op.reason == "reconcile_requested";
         let recover_legacy = connect
             && op.status == RepositoryOperationStatus::NeedsReconciliation
-            && op.reason == LEGACY_ADMISSION_CONFLICT;
+            && op.reason == ADMISSION_CONFLICT;
         let key = ResourceKey::new("governance", format!("repository-effect:{id}"));
         let previous = one(self.0.store.as_ref(), "governance", &key.id)?;
         let (fresh, effect, mut operation) = if previous.value.is_none() {
@@ -554,8 +622,8 @@ impl<'a> RepositoryRuntime<'a> {
                     let project = self.check_connection_target(&op, &target, &mut basis)?;
                     target = connection_target(project.value.as_ref().unwrap());
                     for resource in [
-                        ResourceKey::new("head", format!("main:{}", op.project_id)),
-                        ResourceKey::new("repository_worktree", &op.project_id),
+                        revision_key(&op.project_id, &format!("main:{}", op.project_id)),
+                        workspace_key(&op.project_id, &op.project_id),
                     ] {
                         let row = one(self.0.store.as_ref(), &resource.kind, &resource.id)?;
                         require(row.value.is_none(), "原仓库目标已存在，不能覆盖")?;
@@ -586,12 +654,12 @@ impl<'a> RepositoryRuntime<'a> {
                     qualifiers.extend(owner.read_set.versions().iter().cloned());
                     let eligibility = one(
                         self.0.store.as_ref(),
-                        "repository_owner_eligible",
+                        "extension_owner_eligible",
                         &json!([
+                            STORAGE_EXTENSION,
                             op.project_id,
-                            owner.id,
-                            owner.owner.resource.kind,
-                            Option::<String>::None
+                            WORKSPACE_RESOURCE,
+                            owner.id
                         ])
                         .to_string(),
                     )?;
@@ -610,10 +678,11 @@ impl<'a> RepositoryRuntime<'a> {
                             .filter(|v| v.resource.kind == "project_live")
                             .cloned(),
                     )?;
-                    let workspace = one(self.0.store.as_ref(), "repository_worktree", &owner.id)?;
+                    let workspace =
+                        read_workspace(self.0.store.as_ref(), &op.project_id, &owner.id)?;
                     require(workspace.value.is_none(), "工作副本已有实际归属")?;
                     basis = basis.merge([version(&workspace)])?;
-                    let head = one(self.0.store.as_ref(), "head", &owner.id)?;
+                    let head = read_revision(self.0.store.as_ref(), &op.project_id, &owner.id)?;
                     require(head.value.is_none(), "工作副本代码头已存在")?;
                     basis = basis.merge([version(&head)])?;
                 }
@@ -711,7 +780,7 @@ impl<'a> RepositoryRuntime<'a> {
                 },
                 ResourceChange {
                     resource: selected.resource.clone(),
-                    value: json!(dispatched),
+                    value: operation_value(&dispatched),
                 },
             ];
             grant_reads = grant_reads.merge(qualifiers)?;
@@ -960,7 +1029,7 @@ impl<'a> RepositoryRuntime<'a> {
         operation.revision = current.revision + 1;
         changes.push(ResourceChange {
             resource: current.resource.clone(),
-            value: json!(operation),
+            value: operation_value(&operation),
         });
         let result = self.0.store.commit_changes(&PreparedChangeSet {
             command_id: format!("repository-admit:{id}:{}", current.revision),
@@ -989,7 +1058,7 @@ impl<'a> RepositoryRuntime<'a> {
                 return Err(error);
             }
             Err(error) if error.code == "revision_conflict" => {
-                let selected = one(self.0.store.as_ref(), "repository_operation", id)?;
+                let selected = read_operation(self.0.store.as_ref(), id)?;
                 let mut original: RepositoryOperation = serde_json::from_value(
                     selected
                         .value
@@ -1002,7 +1071,7 @@ impl<'a> RepositoryRuntime<'a> {
                     original.reason = if connect {
                         format!("仓库接入条件已变化 · {}", error.message)
                     } else {
-                        LEGACY_ADMISSION_CONFLICT.into()
+                        ADMISSION_CONFLICT.into()
                     };
                     original.revision += 1;
                     self.0.store.commit_changes(&PreparedChangeSet {
@@ -1011,7 +1080,7 @@ impl<'a> RepositoryRuntime<'a> {
                         read_set: ReadSet::new(vec![version(&selected), observation])?,
                         changes: vec![ResourceChange {
                             resource: selected.resource,
-                            value: json!(original),
+                            value: operation_value(&original),
                         }],
                         result: json!({"id":id}),
                         time: now() as i64,
@@ -1071,15 +1140,14 @@ impl<'a> RepositoryRuntime<'a> {
                     resource: selected.resource,
                     value: next,
                 });
-                let key = ResourceKey::new("head", format!("main:{}", op.project_id));
-                changes.push(ResourceChange {
-                    resource: key.clone(),
-                    value: json!(GitHead {
-                        id: key.id,
+                changes.push(revision_change(
+                    &GitHead {
+                        id: format!("main:{}", op.project_id),
                         project_id: op.project_id.clone(),
-                        revision: head.clone()
-                    }),
-                });
+                        revision: head.clone(),
+                    },
+                    1,
+                ));
                 worktree = Some(work);
             }
             (
@@ -1102,18 +1170,18 @@ impl<'a> RepositoryRuntime<'a> {
                     worktree_kind,
                     WorkspaceSlotKind::Primary | WorkspaceSlotKind::Child
                 ) {
-                    let key = ResourceKey::new("head", owner);
+                    let key = revision_key(&op.project_id, owner);
                     let existing_head = one(self.0.store.as_ref(), &key.kind, &key.id)?;
                     if existing_head.value.is_none() {
                         *reads = reads.merge([version(&existing_head)])?;
-                        changes.push(ResourceChange {
-                            resource: key.clone(),
-                            value: json!(GitHead {
-                                id: key.id,
+                        changes.push(revision_change(
+                            &GitHead {
+                                id: owner.to_owned(),
                                 project_id: op.project_id.clone(),
-                                revision: base.clone()
-                            }),
-                        });
+                                revision: base.clone(),
+                            },
+                            existing_head.revision + 1,
+                        ));
                     }
                 }
                 worktree = Some(work);
@@ -1133,15 +1201,15 @@ impl<'a> RepositoryRuntime<'a> {
                     context.project == op.project_id && previous == expected && actual == revision,
                     "原主干刷新回执不符",
                 )?;
-                let key = ResourceKey::new("head", format!("main:{}", op.project_id));
-                changes.push(ResourceChange {
-                    resource: key.clone(),
-                    value: json!(GitHead {
-                        id: key.id,
+                let key = revision_key(&op.project_id, &format!("main:{}", op.project_id));
+                changes.push(revision_change(
+                    &GitHead {
+                        id: format!("main:{}", op.project_id),
                         project_id: op.project_id.clone(),
-                        revision: revision.clone()
-                    }),
-                });
+                        revision: revision.clone(),
+                    },
+                    reads.require(&key)? + 1,
+                ));
                 let selected = one(
                     self.0.store.as_ref(),
                     "governance",
@@ -1178,10 +1246,10 @@ impl<'a> RepositoryRuntime<'a> {
                     && !work.branch.is_empty(),
                 "工作副本物理归属不符",
             )?;
-            changes.push(ResourceChange {
-                resource: ResourceKey::new("repository_worktree", &work.id),
-                value: json!(work),
-            });
+            changes.push(workspace_change(
+                work,
+                reads.require(&workspace_key(&work.project_id, &work.id))? + 1,
+            ));
         }
         Ok(())
     }

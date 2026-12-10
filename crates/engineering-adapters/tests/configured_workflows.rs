@@ -1123,7 +1123,7 @@ fn unsealed_workspace_at_clock(case: PendingWorkspace, clock: &std::sync::atomic
             for receipt in [&main, &work] {
                 push_extension_row(
                     state,
-                    "heads",
+                    "revision",
                     &GitHead {
                         id: receipt.owner.clone(),
                         project_id: project.clone(),
@@ -1144,10 +1144,10 @@ fn unsealed_workspace_at_clock(case: PendingWorkspace, clock: &std::sync::atomic
                     base: base.clone(),
                     operation_id: receipt.operation.clone(),
                 };
-                push_extension_row(state, "repository_worktrees", &worktree)?;
+                push_extension_row(state, "workspace", &worktree)?;
                 push_extension_row(
                     state,
-                    "repository_operations",
+                    "operation",
                     &RepositoryOperation {
                         id: receipt.operation.clone(),
                         project_id: project.clone(),
@@ -5237,7 +5237,7 @@ fn actual_git_candidate(
             });
             push_extension_row(
                 state,
-                "heads",
+                "revision",
                 &GitHead {
                     id: task.clone(),
                     project_id: project.clone(),
@@ -5246,7 +5246,7 @@ fn actual_git_candidate(
             )?;
             push_extension_row(
                 state,
-                "heads",
+                "revision",
                 &GitHead {
                     id: project.clone(),
                     project_id: project.clone(),
@@ -5255,7 +5255,7 @@ fn actual_git_candidate(
             )?;
             push_extension_row(
                 state,
-                "heads",
+                "revision",
                 &GitHead {
                     id: feature.clone(),
                     project_id: project.clone(),
@@ -5277,10 +5277,10 @@ fn actual_git_candidate(
                     base: base.clone(),
                     operation_id: receipt.operation.clone(),
                 };
-                push_extension_row(state, "repository_worktrees", &worktree)?;
+                push_extension_row(state, "workspace", &worktree)?;
                 push_extension_row(
                     state,
-                    "repository_operations",
+                    "operation",
                     &RepositoryOperation {
                         id: receipt.operation.clone(),
                         project_id: project.clone(),
@@ -5621,7 +5621,7 @@ fn actual_git_candidate(
             .seed_fixture_state(None, &mut |s| {
                 let mut heads = state_heads(s)?;
                 heads.iter_mut().find(|h| h.id == task).unwrap().revision = "e".repeat(40);
-                set_extension_rows(s, "heads", &heads)?;
+                set_extension_rows(s, "revision", &heads)?;
                 Ok(Value::Null)
             })
             .unwrap();
@@ -5640,7 +5640,7 @@ fn actual_git_candidate(
                 let mut heads = state_heads(s)?;
                 heads.iter_mut().find(|h| h.id == task).unwrap().revision =
                     checkpoint_revision.as_str().unwrap().into();
-                set_extension_rows(s, "heads", &heads)?;
+                set_extension_rows(s, "revision", &heads)?;
                 Ok(Value::Null)
             })
             .unwrap();
@@ -6115,7 +6115,7 @@ fn task_creation_keeps_business_metadata_and_dependent_worktrees_use_the_latest_
             });
             push_extension_row(
                 state,
-                "heads",
+                "revision",
                 &GitHead {
                     id: format!("main:{project}"),
                     project_id: project.clone(),
@@ -6146,7 +6146,7 @@ fn task_creation_keeps_business_metadata_and_dependent_worktrees_use_the_latest_
             &binding,
         )
         .unwrap();
-    engine.prepare_task_worktrees().unwrap();
+    engine.prepare_extension_resources().unwrap();
     let state = engine.store.snapshot().unwrap();
     assert!(
         state_operations(&state)
@@ -9211,7 +9211,7 @@ fn child_rework_keeps_work_budget_and_replaces_only_the_selected_invocation_memb
         let mut output=template.clone();output.id="fixture-baseline-output".into();output.data["value"]=workspace.clone();
         output.data["provenance"]=json!({"kind":"platform","tool":"workspace.snapshot","call_id":"fixture-baseline-call","pointer":""});
         output.content_hash=content_digest(&output.refs,&output.data);state.governance.push(output);
-        push_extension_row(state, "heads", &GitHead{id:current["owner_id"].as_str().unwrap().into(),project_id:current["project_id"].as_str().unwrap().into(),revision:"a".repeat(40)})?;
+        push_extension_row(state, "revision", &GitHead{id:current["owner_id"].as_str().unwrap().into(),project_id:current["project_id"].as_str().unwrap().into(),revision:"a".repeat(40)})?;
         Ok(Value::Null)
     }).unwrap();
     let mut selection = selected_rework(&engine, &run, "child_workflow");

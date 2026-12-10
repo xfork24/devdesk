@@ -7,6 +7,7 @@ mod domain_entity_page;
 mod domain_work_purge;
 mod execution_read;
 mod experience_directory;
+mod extension_ledger;
 mod extension_state;
 mod named_artifacts;
 mod operational_reads;
@@ -80,7 +81,7 @@ use devdesk_core::*;
 use devdesk_domain::*;
 pub use runtime_recipe::{compose_execution_recipe, harness_execution_recipe};
 pub use runtime_registry::configuration_digest;
-const PROJECT_SCHEMA_VERSION: u32 = 64;
+const PROJECT_SCHEMA_VERSION: u32 = 65;
 use rusqlite::{
     Connection,
     types::{Value as SqlValue, ValueRef},
@@ -296,15 +297,11 @@ impl SqliteStore {
         s.interactions = load_table(conn, "interactions")?;
         s.proposals = load_table(conn, "proposals")?;
         let executions: Vec<Value> = load_table(conn, "executions")?;
-        let repository_operations: Vec<Value> = load_table(conn, "repository_operations")?;
-        if !repository_operations.is_empty() {
-            s.extension_tables
-                .insert("repository_operations".into(), repository_operations);
-        }
-        let repository_worktrees: Vec<Value> = load_table(conn, "repository_worktrees")?;
-        if !repository_worktrees.is_empty() {
-            s.extension_tables
-                .insert("repository_worktrees".into(), repository_worktrees);
+        for table in ["extension_operations", "extension_resources"] {
+            let rows: Vec<Value> = load_table(conn, table)?;
+            if !rows.is_empty() {
+                s.extension_tables.insert(table.into(), rows);
+            }
         }
         s.projects = load_table::<Project>(conn, "projects")?;
         s.documents = load_table::<Document>(conn, "documents")?;
@@ -340,10 +337,6 @@ impl SqliteStore {
                     .and_then(|v| serde_json::from_value(v).map_err(storage))
             })
             .collect::<Result<_>>()?;
-        let heads: Vec<Value> = load_table(conn, "heads")?;
-        if !heads.is_empty() {
-            s.extension_tables.insert("heads".into(), heads);
-        }
         s.artifacts = load_table::<Artifact>(conn, "artifacts")?;
         s.events = load_table::<Event>(conn, "events")?;
         s.refresh_configuration_views()?;
@@ -360,12 +353,17 @@ impl SqliteStore {
         guard_fixture_revisions(conn, "project", &s.projects, &before.projects)?;
         guard_fixture_revisions(conn, "context", &s.contexts, &before.contexts)?;
         guard_fixture_revisions(conn, "proposal", &s.proposals, &before.proposals)?;
-        guard_fixture_revisions(
-            conn,
-            "repository_operation",
-            s.extension_table("repository_operations"),
-            before.extension_table("repository_operations"),
-        )?;
+        for (kind, table) in [
+            ("extension_operation", "extension_operations"),
+            ("extension_resource", "extension_resources"),
+        ] {
+            guard_fixture_revisions(
+                conn,
+                kind,
+                s.extension_table(table),
+                before.extension_table(table),
+            )?;
+        }
         save_table(
             conn,
             "orchestration_wakeups",
@@ -414,18 +412,14 @@ impl SqliteStore {
             .map(|v| source_views::pack(s, &json!(v)))
             .collect::<Result<Vec<_>>>()?;
         save_table(conn, "executions", &executions, &[])?;
-        save_table(
-            conn,
-            "repository_operations",
-            s.extension_table("repository_operations"),
-            before.extension_table("repository_operations"),
-        )?;
-        save_table(
-            conn,
-            "repository_worktrees",
-            s.extension_table("repository_worktrees"),
-            before.extension_table("repository_worktrees"),
-        )?;
+        for table in ["extension_operations", "extension_resources"] {
+            save_table(
+                conn,
+                table,
+                s.extension_table(table),
+                before.extension_table(table),
+            )?;
+        }
         save_table(conn, "projects", &s.projects, &before.projects)?;
         save_table(conn, "documents", &s.documents, &before.documents)?;
         let sessions = s
@@ -450,12 +444,6 @@ impl SqliteStore {
             .map(|v| source_views::pack(s, &json!(v)))
             .collect::<Result<Vec<_>>>()?;
         save_table(conn, "snapshots", &snapshots, &[])?;
-        save_table(
-            conn,
-            "heads",
-            s.extension_table("heads"),
-            before.extension_table("heads"),
-        )?;
         save_table(conn, "artifacts", &s.artifacts, &before.artifacts)?;
         append_events(conn, &s.events, &before.events)?;
         for row in s
@@ -582,7 +570,7 @@ fn open_engineering_connection(path: &Path) -> Result<connection_pool::ManagedCo
         .map_err(storage)?;
     require(
         matches!(version, 0 | PROJECT_SCHEMA_VERSION),
-        "数据集协议不兼容（当前需要 v64 项目库，请归档旧项目库后重建）",
+        "数据集协议不兼容（当前需要 v65 项目库，请归档旧项目库后重建）",
     )?;
     if version != 0 {
         check_dataset_layout(&connection)?;
@@ -709,7 +697,14 @@ fn load_rows<T: DeserializeOwned>(
                     }
                     ValueRef::Blob(_) => Value::Null,
                 };
-                map.insert(name.clone(), v);
+                map.insert(
+                    if table == "projects" && name == "workspace_metadata" {
+                        "workspace_definition".into()
+                    } else {
+                        name.clone()
+                    },
+                    v,
+                );
             }
             Ok(Value::Object(map))
         })
@@ -757,6 +752,17 @@ fn load_rows<T: DeserializeOwned>(
     .collect()
 }
 #[cfg(any(test, feature = "test-fixtures"))]
+fn fixture_identity(value: &Value) -> String {
+    if value["extension_id"].is_string() {
+        json!([value["extension_id"], value["project_id"], value["id"]]).to_string()
+    } else {
+        value["id"]
+            .as_str()
+            .map_or_else(|| value["id"].to_string(), str::to_owned)
+    }
+}
+
+#[cfg(any(test, feature = "test-fixtures"))]
 fn normalize_fixture_revisions<T: Serialize + DeserializeOwned>(
     items: &mut [T],
     before: &[T],
@@ -767,7 +773,9 @@ fn normalize_fixture_revisions<T: Serialize + DeserializeOwned>(
         .collect::<Result<Vec<_>>>()?;
     for item in items {
         let mut value = serde_json::to_value(&*item).map_err(storage)?;
-        let old = previous.iter().find(|r| r["id"] == value["id"]);
+        let old = previous
+            .iter()
+            .find(|r| fixture_identity(r) == fixture_identity(&value));
         if old == Some(&value) {
             continue;
         }
@@ -791,15 +799,13 @@ fn guard_fixture_revisions<T: Serialize>(
         .iter()
         .map(|row| {
             let value = serde_json::to_value(row).map_err(storage)?;
-            Ok((value["id"].as_str().unwrap_or_default().to_owned(), value))
+            Ok((fixture_identity(&value), value))
         })
         .collect::<Result<std::collections::BTreeMap<_, _>>>()?;
     for row in items {
         let value = serde_json::to_value(row).map_err(storage)?;
-        let id = value["id"]
-            .as_str()
-            .ok_or_else(|| err("storage", "会话事实缺少身份"))?;
-        let old = previous.get(id);
+        let id = fixture_identity(&value);
+        let old = previous.get(&id);
         if old == Some(&value) {
             continue;
         }
@@ -835,7 +841,7 @@ fn save_table<T: Serialize>(
         .iter()
         .map(|item| {
             let v = serde_json::to_value(item).map_err(storage)?;
-            Ok((v["id"].to_string(), v))
+            Ok((fixture_identity(&v), v))
         })
         .collect::<Result<_>>()?;
     if items.is_empty() {
@@ -854,8 +860,13 @@ fn save_table<T: Serialize>(
         .filter(|n| n.as_str() != "\"id\"")
         .map(|n| format!("{n}=excluded.{n}"))
         .collect::<Vec<_>>();
+    let conflict = if matches!(table, "extension_operations" | "extension_resources") {
+        "extension_id,project_id,id"
+    } else {
+        "id"
+    };
     let sql = format!(
-        "INSERT INTO {table} ({}) VALUES ({}) ON CONFLICT(id) DO UPDATE SET {}",
+        "INSERT INTO {table} ({}) VALUES ({}) ON CONFLICT({conflict}) DO UPDATE SET {}",
         names.join(","),
         placeholders.join(","),
         updates.join(",")
@@ -863,13 +874,17 @@ fn save_table<T: Serialize>(
     let mut statement = conn.prepare_cached(&sql).map_err(storage)?;
     for item in items {
         let v = serde_json::to_value(item).map_err(storage)?;
-        if previous.get(&v["id"].to_string()) == Some(&v) {
+        if previous.get(&fixture_identity(&v)) == Some(&v) {
             continue;
         }
         let values = cols
             .iter()
             .map(|(n, typ)| {
-                let v = &v[n];
+                let v = if table == "projects" && n == "workspace_metadata" {
+                    &v["workspace_definition"]
+                } else {
+                    &v[n]
+                };
                 if v.is_null() {
                     SqlValue::Null
                 } else if typ == "JSON" {
@@ -967,10 +982,12 @@ impl SqliteStore {
         normalize_fixture_revisions(&mut state.turns, &before.turns)?;
         normalize_fixture_revisions(&mut state.interactions, &before.interactions)?;
         normalize_fixture_revisions(&mut state.proposals, &before.proposals)?;
-        normalize_fixture_revisions(
-            state.extension_table_mut("repository_operations"),
-            before.extension_table("repository_operations"),
-        )?;
+        for table in ["extension_operations", "extension_resources"] {
+            normalize_fixture_revisions(
+                state.extension_table_mut(table),
+                before.extension_table(table),
+            )?;
+        }
 
         let changed = serde_json::to_vec(&before).map_err(storage)?
             != serde_json::to_vec(&state).map_err(storage)?;
@@ -1766,6 +1783,7 @@ impl ExtensionStateStore for SqliteStore {
         expected_revision: Option<u64>,
         value: &Value,
     ) -> Result<devdesk_core::ExtensionRecord> {
+        resource_read_scope::invalidate(&self.connection);
         let mut conn = self.connection.lock()?;
         extension_state::put(&mut conn, extension_id, key, expected_revision, value)
     }
@@ -1775,6 +1793,7 @@ impl ExtensionStateStore for SqliteStore {
         key: &str,
         expected_revision: Option<u64>,
     ) -> Result<bool> {
+        resource_read_scope::invalidate(&self.connection);
         let mut conn = self.connection.lock()?;
         extension_state::delete(&mut conn, extension_id, key, expected_revision)
     }
@@ -1803,7 +1822,7 @@ pub fn project_storage_idle(conn: &Connection) -> Result<bool> {
     let active: bool = conn.query_row(
         "SELECT EXISTS(SELECT 1 FROM main.executions WHERE NOT writer_revoked)
            OR EXISTS(SELECT 1 FROM main.turns WHERE status NOT IN ('completed','failed','cancelled'))
-           OR EXISTS(SELECT 1 FROM main.repository_operations WHERE status NOT IN ('completed','failed','cancelled'))
+           OR EXISTS(SELECT 1 FROM main.extension_operations WHERE blocking=1)
            OR EXISTS(SELECT 1 FROM main.governance_records WHERE type='workflow_instance'
               AND coalesce(json_extract(data,'$.status'),'') NOT IN ('completed','failed','cancelled'))",
         [],

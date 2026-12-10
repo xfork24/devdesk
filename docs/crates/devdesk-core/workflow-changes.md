@@ -28,4 +28,4 @@
 - **[workflow_delivery_migration.rs](../../../crates/engineering/src/workflow_delivery_migration.rs)**：人工发起的交付传输迁移——保留逻辑工作项与全部上游源证据，仅替换发布载体及其下游确认决策。
 - **[workflow_failure.rs](../../../crates/core/src/workflow/workflow_evaluation.rs)**：从原始观察值提取有界失败消息。
 
-相关验证：[workflow_resource_concurrency.rs](../../../crates/adapters/tests/workflow_resource_concurrency.rs)、[publication_retry.rs](../../../crates/adapters/tests/publication_retry.rs)、[delivery_migration.rs](../../../crates/adapters/tests/delivery_migration.rs)、[v64_entity_recovery.rs](../../../crates/adapters/tests/v64_entity_recovery.rs)。架构背景见[数据与恢复设计](../../design/data-and-recovery.md)。
+相关验证：[workflow_resource_concurrency.rs](../../../crates/adapters/tests/workflow_resource_concurrency.rs)、[publication_retry.rs](../../../crates/adapters/tests/publication_retry.rs)、[delivery_migration.rs](../../../crates/adapters/tests/delivery_migration.rs)、[v65_entity_recovery.rs](../../../crates/adapters/tests/v65_entity_recovery.rs)。架构背景见[数据与恢复设计](../../design/data-and-recovery.md)。

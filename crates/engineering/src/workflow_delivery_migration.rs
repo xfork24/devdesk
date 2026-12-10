@@ -113,11 +113,15 @@ impl Eng<'_> {
             )?;
             preserved.extend(resource.reads.versions().iter().cloned());
         }
-        let head = one(self.store.as_ref(), "head", &root.instance.owner_id)?;
+        let head = read_revision(
+            self.store.as_ref(),
+            &root.instance.project_id,
+            &root.instance.owner_id,
+        )?;
         require(
             head.value
                 .as_ref()
-                .is_some_and(|head| head["revision"] == publication.source_revision),
+                .is_some_and(|head| head["data"]["revision"] == publication.source_revision),
             "源工作版本已变化，不能迁移旧审批",
         )?;
         let affected =

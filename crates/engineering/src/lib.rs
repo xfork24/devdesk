@@ -12,6 +12,7 @@ mod platform_publish;
 pub mod ports;
 mod publication_retry;
 pub mod repository;
+mod repository_ledger;
 mod repository_runtime;
 mod runtime_support;
 pub mod testing;
@@ -44,6 +45,10 @@ pub use ports::{
     set_engine_tests,
 };
 pub use repository::*;
+pub use repository_ledger::{
+    STORAGE_EXTENSION, WORKSPACE_RESOURCE, operation_key, revision_change, revision_key,
+    workspace_change, workspace_key,
+};
 pub use testing::*;
 
 pub fn discover_project_tests(engine: &Engine) -> Result<VerificationDiscovery> {
@@ -223,6 +228,20 @@ pub fn configuration_bundle() -> Result<&'static devdesk_core::ConfigurationBund
 struct EngineeringEngineExtension;
 
 impl EngineExtension for EngineeringEngineExtension {
+    fn workspace_revision(
+        &self,
+        engine: &Engine,
+        project: &str,
+        owner: &str,
+    ) -> Result<Option<devdesk_core::concurrency::ResourceSnapshot>> {
+        let snapshot = repository_ledger::unwrap_resource(repository_ledger::read_revision(
+            engine.store.as_ref(),
+            project,
+            owner,
+        )?);
+        Ok(snapshot.value.is_some().then_some(snapshot))
+    }
+
     fn id(&self) -> &'static str {
         ENGINEERING_GIT
     }
@@ -786,10 +805,15 @@ impl EngineExtension for EngineeringEngineExtension {
         &self,
         engine: &Engine,
         method: &str,
-        _params: &Value,
+        params: &Value,
     ) -> Result<Option<Value>> {
         if method == "query.project_test_configuration" {
             return Ok(Some(json!(discover_project_tests(engine)?)));
+        }
+        if method == "query.repository" {
+            return repository_runtime::RepositoryRuntime(engine)
+                .query_repository(params)
+                .map(Some);
         }
         Ok(None)
     }
@@ -965,6 +989,27 @@ impl EngineExtension for EngineeringEngineExtension {
         validate_repositories(before, after)
     }
 
+    fn validate_project_update(
+        &self,
+        engine: &Engine,
+        before: &devdesk_domain::Project,
+        after: &devdesk_domain::Project,
+    ) -> Result<ReadSet> {
+        let binding = repository_ledger::project_status(engine.store.as_ref(), &before.id)?;
+        if binding
+            .value
+            .as_ref()
+            .is_some_and(|v| v["resource_exists"] == true)
+        {
+            require(
+                after.workspace == before.workspace
+                    && json!(after.workspace_definition) == json!(before.workspace_definition),
+                "已有仓库工作副本的项目不能原地切换绑定",
+            )?;
+        }
+        ReadSet::new(vec![version(&binding)])
+    }
+
     fn on_project_connected(
         &self,
         engine: &Engine,
@@ -974,17 +1019,11 @@ impl EngineExtension for EngineeringEngineExtension {
         let Ok((repository, mainline)) = git_connection(connection) else {
             return Ok(());
         };
-        let state = engine
-            .store
-            .read_resources(&[devdesk_core::concurrency::ResourceKey::new(
-                "repository_project_state",
-                project_id,
-            )])?
-            .remove(0);
+        let state = repository_ledger::project_status(engine.store.as_ref(), project_id)?;
         if state
             .value
             .as_ref()
-            .is_some_and(|row| row["connect_exists"] == false)
+            .is_some_and(|row| row["connection_exists"] == false)
         {
             engine.execute(
                 "repository.connect",

@@ -47,4 +47,4 @@
 
 可执行协议事实由已安装的适配器在启动时通过 `install_driver_capabilities` 注册为 `DriverCapabilities`，绝不轻信配置源 JSON 的单方面声明；工作流与会话层通过 `driver_supports(provider, feature)` 查询真实驱动支持项。
 
-相关验证：[domain_protocol.rs](../../../crates/spi/src/domain_protocol.rs) 内联测试、[entities_create.rs](../../../crates/adapters/tests/entities_create.rs)、[v64_entity_recovery.rs](../../../crates/adapters/tests/v64_entity_recovery.rs)、[configured_workflows.rs](../../../crates/engineering-adapters/tests/configured_workflows.rs)。
+相关验证：[domain_protocol.rs](../../../crates/spi/src/domain_protocol.rs) 内联测试、[entities_create.rs](../../../crates/adapters/tests/entities_create.rs)、[v65_entity_recovery.rs](../../../crates/adapters/tests/v65_entity_recovery.rs)、[configured_workflows.rs](../../../crates/engineering-adapters/tests/configured_workflows.rs)。

@@ -7,10 +7,11 @@ mod runtime;
 
 use devdesk_adapters::{FileArtifacts, SqliteStore, core_adapters};
 use devdesk_core::{
-    CoreInputProvider, Engine, ExtensionContext, ExtensionDescriptor, ExtensionReconcileOutcome,
-    ExtensionStateStore, ExtensionToolPlan, ExtensionToolResult, HookDispatcher, PlatformExtension,
-    PlatformToolRequest, RegisteredHandler, ToolSemantics, WorkspaceLeaseProvider,
-    concurrency::ReadSet,
+    CoreInputProvider, Engine, EntityStore, ExtensionContext, ExtensionDescriptor,
+    ExtensionReconcileOutcome, ExtensionStateStore, ExtensionToolPlan, ExtensionToolResult,
+    HookDispatcher, PlatformExtension, PlatformToolRequest, RegisteredHandler, ResourceCommitStore,
+    RuntimeQueueStore, SchedulingStage, ToolSemantics, WorkspaceLeaseProvider,
+    concurrency::{PreparedChangeSet, ReadSet, ResourceChange, ResourceKey, ResourceVersion},
     domain_protocol::Capabilities,
     extensions::{Hook, ProvidedInput},
     ports::{DomainReader, FrozenResourceLease},
@@ -32,6 +33,85 @@ use std::{
 
 struct MockExtension {
     ticks: AtomicUsize,
+}
+
+#[test]
+fn extension_state_commits_share_revisions_with_the_extension_port() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = SqliteStore::open(dir.path()).unwrap();
+    let state_key = "活动/\n\u{0001}\u{0000}😀";
+    let state = ResourceKey::extension_state("mock.ext", state_key);
+    let other = ResourceKey::extension_state("other.ext", state_key);
+    let keys = [state.clone(), other.clone()];
+    let initial = store
+        .extension_state_put("mock.ext", state_key, Some(0), &json!({"n": 1}))
+        .unwrap();
+    let snapshots = store.read_resources(&keys).unwrap();
+    assert_eq!(snapshots[0].revision, initial.revision);
+    assert_eq!(
+        snapshots[0].value.as_ref().unwrap()["value"],
+        json!({"n": 1})
+    );
+    assert_eq!(snapshots[1].revision, 0);
+
+    let prepared = PreparedChangeSet {
+        command_id: "update-extension-state".into(),
+        fingerprint: "updates-and-deletes-extension-state".into(),
+        read_set: ReadSet::new(vec![
+            ResourceVersion {
+                resource: state.clone(),
+                revision: initial.revision,
+            },
+            ResourceVersion {
+                resource: other.clone(),
+                revision: 0,
+            },
+        ])
+        .unwrap(),
+        changes: vec![
+            ResourceChange {
+                resource: other,
+                value: json!({"value": {"n": 2}}),
+            },
+            ResourceChange {
+                resource: state,
+                value: Value::Null,
+            },
+        ],
+        result: Value::Null,
+        time: 123,
+    };
+    let receipt = store.commit_changes(&prepared).unwrap();
+    assert_eq!(
+        store.commit_changes(&prepared).unwrap().cursor,
+        receipt.cursor
+    );
+    let snapshots = store.read_resources(&keys).unwrap();
+    assert_eq!(snapshots[0].revision, initial.revision + 1);
+    assert!(snapshots[0].value.is_none());
+    let other_record = store
+        .extension_state_get("other.ext", state_key)
+        .unwrap()
+        .unwrap();
+    assert_eq!(other_record.revision, 1);
+    assert_eq!(other_record.updated_at, 123);
+
+    let recreated = store
+        .extension_state_put("mock.ext", state_key, Some(0), &json!({"n": 3}))
+        .unwrap();
+    assert_eq!(recreated.revision, initial.revision + 2);
+    let mut stale = prepared;
+    stale.command_id = "stale-extension-state".into();
+    let conflict = store.commit_changes(&stale).unwrap_err();
+    assert!(conflict.is(ErrorCode::RevisionConflict));
+    assert_eq!(
+        store.extension_state_get("mock.ext", state_key).unwrap(),
+        Some(recreated)
+    );
+    assert_eq!(
+        store.extension_state_get("other.ext", state_key).unwrap(),
+        Some(other_record)
+    );
 }
 
 impl PlatformExtension for MockExtension {
@@ -426,4 +506,249 @@ fn mock_extension_exercises_full_l1_spi_without_core_changes() {
     devdesk_adapters::register_core_extensions();
     assert!(devdesk_core::extension_is_privileged("mock.ext/1"));
     assert!(!devdesk_core::extension_is_privileged("core.workspace/1"));
+}
+
+#[test]
+fn extension_ledger_scopes_operations_resources_and_predicates() {
+    let dir = tempfile::tempdir().unwrap();
+    let project = "b699fb42-bc1e-45e6-9c08-34e059ac411d";
+    let store = Arc::new(SqliteStore::open_project(dir.path(), project).unwrap());
+    let apply = |command: &str, changes: Vec<(ResourceKey, u64, Value)>| {
+        let versions = changes
+            .iter()
+            .map(|(resource, revision, _)| ResourceVersion {
+                resource: resource.clone(),
+                revision: *revision,
+            })
+            .collect();
+        store.commit_changes(&PreparedChangeSet {
+            command_id: command.into(),
+            fingerprint: command.into(),
+            read_set: ReadSet::new(versions).unwrap(),
+            changes: changes
+                .into_iter()
+                .map(|(resource, _, value)| ResourceChange { resource, value })
+                .collect(),
+            result: Value::Null,
+            time: 1,
+        })
+    };
+    apply("project", vec![(ResourceKey::new("project", project), 0, json!({
+        "id":project,"title":"Extension ledger","workspace":"unused","execution_mode":"live",
+        "concurrency":4,"revision":1,"workspace_definition":null
+    }))]).unwrap();
+    let operation_key = |extension| {
+        ResourceKey::new(
+            "extension_operation",
+            json!([extension, project, "operation"]).to_string(),
+        )
+    };
+    let resource_key = |extension| {
+        ResourceKey::new(
+            "extension_resource",
+            json!([extension, project, "resource"]).to_string(),
+        )
+    };
+    let operation = |extension, runnable, blocking, revision| {
+        json!({
+            "id":"operation","extension_id":extension,"project_id":project,"owner_id":"owner",
+            "kind":"prepare","dedup_key":"same-dedup-key","action":{"data":extension},
+            "status":"extension_defined","runnable":runnable,"blocking":blocking,"reason":"","revision":revision
+        })
+    };
+    let resource = |extension| {
+        json!({
+            "id":"resource","extension_id":extension,"project_id":project,"owner_id":"owner",
+            "resource_type":"slot","unique_key":"same-resource-key","operation_id":"operation",
+            "affects_catalog":false,"immutable_delete":true,"data":{"marker":extension},"revision":1
+        })
+    };
+    let first = "example.first";
+    let second = "mock.ext";
+    let doomed_id = "d3d85093-4a0c-4d3e-8f18-9cb4a3859337";
+    let entity_key = devdesk_domain::domain_entity_key(project, doomed_id);
+    let type_ref = "example.second/item@1";
+    let payload = json!({
+        "id": doomed_id, "project_id": project, "type_ref": type_ref, "revision": 1, "relations": {}
+    });
+    let owned_state = ResourceKey::extension_state(second, "owned-state");
+    let mut second_operation = operation(second, false, true, 1);
+    second_operation["owner_id"] = json!(doomed_id);
+    let mut second_resource = resource(second);
+    second_resource["owner_id"] = json!(doomed_id);
+    apply(
+        "prepare",
+        vec![
+            (operation_key(first), 0, operation(first, true, false, 1)),
+            (operation_key(second), 0, second_operation.clone()),
+            (resource_key(first), 0, resource(first)),
+            (resource_key(second), 0, second_resource),
+            (
+                owned_state.clone(),
+                0,
+                json!({"value":{"marker":"owned"},"project_id":project,"owner_id":doomed_id}),
+            ),
+            (
+                ResourceKey::new("governance", &entity_key),
+                0,
+                json!({
+                    "id": entity_key, "type": "domain_entity", "definition_id": doomed_id,
+                    "scope": format!("project:{project}"), "name": "Purge test", "version": 1,
+                    "content_hash": "fixture", "refs": {}, "data": {"payload": payload.to_string()},
+                    "immutable": false, "revision": 1, "created_at": 1
+                }),
+            ),
+        ],
+    )
+    .unwrap();
+    assert!(
+        store
+            .scheduling_hints()
+            .unwrap()
+            .stages
+            .contains(&SchedulingStage::Extensions)
+    );
+    let keys = [
+        ResourceKey::new(
+            "extension_ops_runnable_page",
+            json!([first, project, ""]).to_string(),
+        ),
+        ResourceKey::new(
+            "extension_ops_runnable_page",
+            json!([second, project, ""]).to_string(),
+        ),
+        ResourceKey::new(
+            "extension_op_by_dedup",
+            json!([first, project, "same-dedup-key"]).to_string(),
+        ),
+        ResourceKey::new(
+            "extension_resource_by_owner",
+            json!([second, project, "slot", doomed_id]).to_string(),
+        ),
+        ResourceKey::new("domain_project_busy", project),
+    ];
+    let facts = store.read_resources(&keys).unwrap();
+    assert_eq!(facts[0].value, Some(json!(["operation"])));
+    assert_eq!(facts[1].value, Some(json!([])));
+    assert_eq!(facts[2].value.as_ref().unwrap()["action"]["data"], first);
+    assert_eq!(facts[3].value.as_ref().unwrap()["data"]["marker"], second);
+    assert_eq!(
+        facts[4].value.as_ref().unwrap()["package_change_blocked"],
+        true
+    );
+
+    apply(
+        "finish-first",
+        vec![(operation_key(first), 1, operation(first, false, false, 2))],
+    )
+    .unwrap();
+    let facts_after = store.read_resources(&keys).unwrap();
+    assert_eq!(facts_after[0].value, Some(json!([])));
+    assert_eq!(facts_after[0].revision, facts[0].revision + 1);
+    assert_eq!(facts_after[1].revision, facts[1].revision);
+    assert_eq!(facts_after[4].value, facts[4].value);
+    assert!(
+        !store
+            .scheduling_hints()
+            .unwrap()
+            .stages
+            .contains(&SchedulingStage::Extensions)
+    );
+    let stale = apply(
+        "stale-first",
+        vec![(operation_key(first), 1, operation(first, true, true, 2))],
+    )
+    .unwrap_err();
+    assert!(stale.is(ErrorCode::RevisionConflict));
+    let purge = json!({"id": doomed_id, "revision": 1, "type_ref": type_ref});
+    let busy = store.purge_domain_work(&purge, &|_| Ok(())).unwrap_err();
+    assert_eq!(busy.code, "domain_entity_busy");
+    second_operation["blocking"] = json!(false);
+    second_operation["revision"] = json!(2);
+    apply(
+        "finish-second",
+        vec![(operation_key(second), 1, second_operation.clone())],
+    )
+    .unwrap();
+    assert_eq!(
+        store.read_resources(&keys).unwrap()[4]
+            .value
+            .as_ref()
+            .unwrap()["package_change_blocked"],
+        false
+    );
+    devdesk_engineering::register();
+    let engine = Engine::new(
+        store.clone(),
+        Arc::new(FileArtifacts::new(dir.path().into())),
+        runtime::adapters(),
+    );
+    let mock = MockExtension {
+        ticks: AtomicUsize::new(0),
+    };
+    let ctx = engine.extension_context(Some(project));
+    let connection = std::thread::scope(|scope| {
+        let tick = scope.spawn(|| mock.tick_stage(&ctx).unwrap());
+        let command = devdesk_core::Command {
+            command_id: "engineering-connect".into(),
+            target: Some(project.into()),
+            expected_revision: Some(1),
+            payload: json!({"repository":"fixture/repo","mainline":"main"}),
+        };
+        let result = engine.execute("repository.connect", command).unwrap();
+        assert!(tick.join().unwrap());
+        result
+    });
+    let engineering_id = connection["operation_id"].as_str().unwrap();
+    let engineering = devdesk_engineering::operation_key(project, engineering_id);
+    let before = store
+        .read_resources(std::slice::from_ref(&engineering))
+        .unwrap()
+        .remove(0);
+    assert_eq!(before.value.as_ref().unwrap()["runnable"], true);
+    assert!(
+        store
+            .scheduling_hints()
+            .unwrap()
+            .stages
+            .contains(&SchedulingStage::Extensions)
+    );
+    let receipt = store.purge_domain_work(&purge, &|_| Ok(())).unwrap();
+    assert_eq!(receipt, json!({"id":doomed_id,"deleted":true}));
+    let records = store
+        .read_resources(&[
+            operation_key(first),
+            operation_key(second),
+            resource_key(first),
+            resource_key(second),
+        ])
+        .unwrap();
+    assert!(records[0].value.is_some());
+    assert!(records[1].value.is_none());
+    assert!(records[2].value.is_some());
+    assert!(records[3].value.is_none());
+    assert!(
+        store.read_resources(&[owned_state]).unwrap()[0]
+            .value
+            .is_none()
+    );
+    assert!(
+        store
+            .extension_state_get(second, "tick_count")
+            .unwrap()
+            .is_some()
+    );
+    let after = store.read_resources(&[engineering]).unwrap().remove(0);
+    assert_eq!(after.revision, before.revision);
+    assert_eq!(after.value, before.value);
+    second_operation["revision"] = json!(1);
+    assert_eq!(
+        apply(
+            "restore-purged",
+            vec![(operation_key(second), 0, second_operation)]
+        )
+        .unwrap_err()
+        .code,
+        "not_found"
+    );
 }

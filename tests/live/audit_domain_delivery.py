@@ -276,7 +276,7 @@ for ident, view in views.items():
     assert commit["parents"][0]["sha"] == publication["target_revision"]
     reference = gh("branches/" + quote(pr["base_branch"], safe=""))
     assert reference["commit"]["sha"] == merged["revision"]
-    path, = db.execute("SELECT path FROM repository_worktrees WHERE branch=?", (pr["base_branch"],)).fetchone()
+    path, = db.execute("SELECT unique_key FROM extension_resources WHERE extension_id='engineering.git' AND resource_type='workspace' AND json_extract(data,'$.branch')=?", (pr["base_branch"],)).fetchone()
     assert subprocess.check_output(["git", "-C", path, "rev-parse", "HEAD"], text=True).strip() == merged["revision"]
     assert not subprocess.check_output(["git", "-C", path, "status", "--porcelain"], text=True)
     row = {"instance": ident, "flow": view["runtime"]["workflow_ref"], "pr": pr["number"], "url": pr["url"],

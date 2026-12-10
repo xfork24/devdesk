@@ -41,6 +41,7 @@
 | [src/experience.rs](../../../crates/adapters/src/experience.rs) | [领域包管理与跨项目经验索引](domain-packages-and-experience.md)（跨项目只读经验投影） |
 | [src/experience_directory.rs](../../../crates/adapters/src/experience_directory.rs) | [领域包管理与跨项目经验索引](domain-packages-and-experience.md)（有界经验目录展示头信息） |
 | [src/experience_index.rs](../../../crates/adapters/src/experience_index.rs) | [领域包管理与跨项目经验索引](domain-packages-and-experience.md)（按角色分区的经验索引与逻辑删除集） |
+| [src/extension_ledger.rs](../../../crates/adapters/src/extension_ledger.rs) | Indexed, namespace-scoped reads for the project extension ledger. |
 | [src/extension_state.rs](../../../crates/adapters/src/extension_state.rs) | Isolated OCC-versioned SQLite persistence for L1 platform extensions. |
 | [src/external_extensions.rs](../../../crates/adapters/src/external_extensions.rs) | Signed out-of-process L1 extension host protocol (`ExternalProcessExtension`). |
 | [src/factory_bundle.rs](../../../crates/adapters/src/factory_bundle.rs) | [出厂配置嵌入与全局目录](factory-and-configuration.md)（`initialize()`、`engineering_bundle()`） |
@@ -143,7 +144,7 @@
 | [tests/support/mod.rs](../../../crates/adapters/tests/support/mod.rs) | 集成测试共享夹具与 Docker 安装内容 ID 冻结辅助 |
 | [tests/support/segment_actions.rs](../../../crates/adapters/tests/support/segment_actions.rs) | 分段委托完成与人工门禁保留的共享测试断言 |
 | [tests/tool_integrations.rs](../../../crates/adapters/tests/tool_integrations.rs) | [HTTP、MCP、OAuth 与 Skill 接入](external-integrations.md) |
-| [tests/v64_entity_recovery.rs](../../../crates/adapters/tests/v64_entity_recovery.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md)（v64 领域实体工作流、重启恢复与并发提交集成测试） |
+| [tests/v65_entity_recovery.rs](../../../crates/adapters/tests/v65_entity_recovery.rs) | Integration test for v65 project DB: domain_entity-owned workflows, entities.create, host restart recovery, cancel, rework, and concurrent entity commits. |
 | [tests/wave2_wasm_and_external_l1.rs](../../../crates/adapters/tests/wave2_wasm_and_external_l1.rs) | Wave 2 acceptance tests: - E1: In-process `wasmi` WASM domain worker backend (100 concurrent domains, sub-millisecond cold-start/dispatch, bounded LRU cache, fuel infinite-loop trap, 128 MiB memory cap, zero-import WASI/host rejection, and end-to-end `.wasm` Domain Protocol v3 package). - E3: Signed out-of-process L1 extension dynamic loading protocol (`ExternalProcessExtension`: Ed25519 trust verification, SHA-256 tamper detection, TOCTOU `review_digest`, JSON-RPC handshake, and live `devdesk_core::PlatformExtension` SPI execution without host rebuild). |
 | [tests/workflow_performance.rs](../../../crates/adapters/tests/workflow_performance.rs) | [存储生命周期、归档与维护](storage-lifecycle-and-maintenance.md)（opt-in 组件性能测试） |
 | [tests/workflow_progress.rs](../../../crates/adapters/tests/workflow_progress.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md)（工作流进度读模型夹具测试） |

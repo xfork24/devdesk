@@ -54,7 +54,7 @@ pub(super) fn seed(workspace: &Arc<HostWorkspace>, root: &Path, project: &str) {
             });
             devdesk_engineering::push_extension_row(
                 s,
-                "heads",
+                "revision",
                 &devdesk_engineering::GitHead {
                     id: format!("main:{project}"),
                     project_id: project.to_owned(),
@@ -73,7 +73,7 @@ pub(super) fn seed(workspace: &Arc<HostWorkspace>, root: &Path, project: &str) {
             };
             devdesk_engineering::push_extension_row(
                 s,
-                "repository_operations",
+                "operation",
                 &devdesk_engineering::RepositoryOperation {
                     id: work.operation.clone(),
                     project_id: project.to_owned(),
@@ -91,7 +91,7 @@ pub(super) fn seed(workspace: &Arc<HostWorkspace>, root: &Path, project: &str) {
                     revision: 1,
                 },
             )?;
-            devdesk_engineering::push_extension_row(s, "repository_worktrees", &wt)?;
+            devdesk_engineering::push_extension_row(s, "workspace", &wt)?;
             Ok(Value::Null)
         })
         .unwrap();
@@ -106,7 +106,7 @@ pub(super) fn feature(engine: &Engine, owner: &str) {
     // feature.create already persisted the sole worktree intent. Drive that
     // exact intent through the real port; never invent a second operation.
     for _ in 0..3 {
-        engine.tick_repositories().unwrap();
+        engine.tick_extension_resources().unwrap();
     }
     let state = engine.store.snapshot().unwrap();
     let worktrees = devdesk_engineering::state_worktrees(&state).unwrap();

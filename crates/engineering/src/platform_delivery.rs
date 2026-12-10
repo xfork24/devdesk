@@ -234,10 +234,10 @@ impl Eng<'_> {
         )?;
         let action = match request.definition.qualified_name.as_str() {
             "workspace.target" => {
-                let target = one(
+                let target = read_workspace_owner(
                     self.store.as_ref(),
-                    "repository_worktree_owner",
-                    &json!([request.project_id, context.target.owner]).to_string(),
+                    &request.project_id,
+                    &context.target.owner,
                 )?;
                 plan.basis = plan.basis.merge([version(&target)])?;
                 let target: RepositoryWorktree = serde_json::from_value(
@@ -247,9 +247,9 @@ impl Eng<'_> {
                 )
                 .map_err(|e| err("storage", e.to_string()))?;
                 self.platform_plan_fence(plan, request, &context.target.worktree)?;
-                plan.head = Some(one(
+                plan.head = Some(read_revision(
                     self.store.as_ref(),
-                    "head",
+                    &context.project,
                     &if context.target.owner == context.project {
                         format!("main:{}", context.project)
                     } else {
@@ -262,6 +262,7 @@ impl Eng<'_> {
                         .unwrap()
                         .value
                         .as_ref()
+                        .map(|row| &row["data"])
                         .ok_or_else(|| err("resource_pending", "上级代码头未就绪"))?,
                     "revision",
                 )?;
@@ -394,9 +395,9 @@ impl Eng<'_> {
                         .merge(owner.read_set.versions().iter().cloned())?;
                 }
                 self.platform_plan_fence(plan, request, &context.target.worktree)?;
-                plan.head = Some(one(
+                plan.head = Some(read_revision(
                     self.store.as_ref(),
-                    "head",
+                    &context.project,
                     &if context.target.owner == context.project {
                         format!("main:{}", context.project)
                     } else {
@@ -414,7 +415,7 @@ impl Eng<'_> {
                                 .unwrap()
                                 .value
                                 .as_ref()
-                                .is_some_and(|v| v["revision"] == receipt["revision"])
+                                .is_some_and(|v| v["data"]["revision"] == receipt["revision"])
                             && self.git().delivery_sync_ready(
                                 &context,
                                 &publication.target_revision,
@@ -432,7 +433,7 @@ impl Eng<'_> {
                     .unwrap()
                     .value
                     .as_ref()
-                    .is_some_and(|v| v["revision"] == publication.target_revision)
+                    .is_some_and(|v| v["data"]["revision"] == publication.target_revision)
                 {
                     return Err(err("stale_target", "本地目标已变化，必须重新回归和审核")
                         .technical_not_applied());

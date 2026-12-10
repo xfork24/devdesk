@@ -26,6 +26,14 @@ impl ResourceKey {
         }
     }
 
+    /// Select persisted state within one extension's namespace.
+    pub fn extension_state(extension_id: &str, key: &str) -> Self {
+        Self::new(
+            "extension_state",
+            serde_json::json!([extension_id, key]).to_string(),
+        )
+    }
+
     pub fn validate(&self) -> Result<()> {
         if self.kind.is_empty()
             || self.id.is_empty()
@@ -131,9 +139,6 @@ impl ReadSet {
 
 /// Storage-maintained tokens for collection predicates, never a mutable project lock.
 /// Callers still read the actual selected facts from the same committed snapshot.
-pub fn repository_collection(project: &str) -> ResourceKey {
-    ResourceKey::new("collection", format!("repository:{project}"))
-}
 pub fn feature_collection(project: &str) -> ResourceKey {
     ResourceKey::new("collection", format!("features:{project}"))
 }

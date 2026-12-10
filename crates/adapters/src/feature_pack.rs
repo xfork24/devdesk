@@ -203,6 +203,7 @@ DROP TABLE IF EXISTS temp.feature_owners;
 DROP TABLE IF EXISTS temp.feature_sessions;
 DROP TABLE IF EXISTS temp.feature_steps;
 DROP TABLE IF EXISTS temp.feature_operations;
+DROP TABLE IF EXISTS temp.feature_extension_operations;
 DROP TABLE IF EXISTS temp.feature_records;
 DROP TABLE IF EXISTS temp.feature_artifacts;
 DROP TABLE IF EXISTS temp.feature_snapshots;
@@ -213,6 +214,9 @@ CREATE TEMP TABLE feature_owners(id TEXT PRIMARY KEY) WITHOUT ROWID;
 CREATE TEMP TABLE feature_sessions(id TEXT PRIMARY KEY) WITHOUT ROWID;
 CREATE TEMP TABLE feature_steps(id TEXT PRIMARY KEY) WITHOUT ROWID;
 CREATE TEMP TABLE feature_operations(id TEXT PRIMARY KEY) WITHOUT ROWID;
+CREATE TEMP TABLE feature_extension_operations(
+ extension_id TEXT, project_id TEXT, id TEXT, PRIMARY KEY(extension_id,project_id,id)
+) WITHOUT ROWID;
 CREATE TEMP TABLE feature_records(id TEXT PRIMARY KEY) WITHOUT ROWID;
 CREATE TEMP TABLE feature_artifacts(id TEXT PRIMARY KEY) WITHOUT ROWID;
 CREATE TEMP TABLE feature_snapshots(id TEXT PRIMARY KEY) WITHOUT ROWID;
@@ -278,8 +282,20 @@ fn ownership(
           WHERE instance_id IN (SELECT id FROM feature_workflows);
         INSERT OR IGNORE INTO feature_operations SELECT operation_id FROM executions
           WHERE session_id IN (SELECT id FROM feature_sessions);
-        INSERT OR IGNORE INTO feature_operations SELECT operation_id FROM repository_worktrees
-          WHERE owner_id IN (SELECT id FROM feature_owners);
+        INSERT OR IGNORE INTO feature_extension_operations
+          SELECT extension_id,project_id,id FROM extension_operations
+             WHERE owner_id IN (SELECT id FROM feature_owners)
+          UNION ALL
+          SELECT extension_id,project_id,operation_id FROM extension_resources
+             WHERE owner_id IN (SELECT id FROM feature_owners) AND operation_id IS NOT NULL;
+        INSERT OR IGNORE INTO feature_versions
+          SELECT 'extension_operation',json_array(extension_id,project_id,id) FROM feature_extension_operations
+          UNION ALL
+          SELECT 'extension_state',json_array(extension_id,key) FROM extension_state
+             WHERE owner_id IN (SELECT id FROM feature_owners)
+          UNION ALL
+          SELECT 'extension_resource',json_array(extension_id,project_id,id) FROM extension_resources
+             WHERE owner_id IN (SELECT id FROM feature_owners);
         INSERT OR IGNORE INTO feature_records SELECT id FROM governance_records
           WHERE id IN (SELECT id FROM feature_workflows)
             OR definition_id IN (SELECT id FROM feature_owners UNION SELECT id FROM feature_workflows
@@ -408,7 +424,7 @@ fn include_linked_records(conn: &Connection) -> Result<()> {
         .prepare("SELECT kind,resource_id FROM main.resource_versions")
         .map_err(storage)?;
     let mut add_version = conn
-        .prepare("INSERT INTO feature_versions VALUES(?1,?2)")
+        .prepare("INSERT OR IGNORE INTO feature_versions VALUES(?1,?2)")
         .map_err(storage)?;
     for row in versions
         .query_map([], |row| {
@@ -418,7 +434,15 @@ fn include_linked_records(conn: &Connection) -> Result<()> {
     {
         let (kind, id) = row.map_err(storage)?;
         if linked(&id, &identities)
-            && !matches!(kind.as_str(), "project" | "head" | "source" | "source_head")
+            && !matches!(
+                kind.as_str(),
+                "project"
+                    | "source"
+                    | "source_head"
+                    | "extension_operation"
+                    | "extension_resource"
+                    | "extension_project_summary"
+            )
         {
             add_version.execute(params![kind, id]).map_err(storage)?;
         }
@@ -511,10 +535,13 @@ fn snapshot(
           CREATE INDEX feature_snapshot.chat_by_session ON conversation_events(session_id,sequence);
           CREATE TABLE feature_snapshot.workflow_display_headers AS SELECT * FROM main.workflow_display_headers WHERE instance_id IN (SELECT id FROM feature_workflows);
           CREATE TABLE feature_snapshot.workflow_display_steps AS SELECT * FROM main.workflow_display_steps WHERE instance_id IN (SELECT id FROM feature_workflows);
-          CREATE TABLE feature_snapshot.repository_operations AS SELECT * FROM main.repository_operations WHERE id IN (SELECT id FROM feature_operations);
           CREATE TABLE feature_snapshot.snapshots AS SELECT * FROM main.snapshots WHERE id IN (SELECT id FROM feature_snapshots);
           CREATE UNIQUE INDEX feature_snapshot.snapshots_by_id ON snapshots(id);
-          CREATE TABLE feature_snapshot.repository_worktrees AS SELECT * FROM main.repository_worktrees
+          CREATE TABLE feature_snapshot.extension_operations AS SELECT o.* FROM main.extension_operations o
+            JOIN temp.feature_extension_operations a USING(extension_id,project_id,id);
+          CREATE TABLE feature_snapshot.extension_resources AS SELECT * FROM main.extension_resources
+            WHERE owner_id IN (SELECT id FROM feature_owners);
+          CREATE TABLE feature_snapshot.extension_state AS SELECT * FROM main.extension_state
             WHERE owner_id IN (SELECT id FROM feature_owners);
           CREATE TABLE feature_snapshot.source_definitions AS
             WITH RECURSIVE frozen(reference) AS (
@@ -983,8 +1010,8 @@ pub(super) fn archive_ready(
             "SELECT 1 FROM main.executions WHERE session_id IN (SELECT id FROM temp.feature_sessions) AND writer_revoked=0
              UNION ALL SELECT 1 FROM main.turns WHERE session_id IN (SELECT id FROM temp.feature_sessions)
                AND status NOT IN ('completed','cancelled','failed')
-             UNION ALL SELECT 1 FROM main.repository_operations WHERE id IN (SELECT id FROM temp.feature_operations)
-               AND status NOT IN ('completed','failed','cancelled')
+             UNION ALL SELECT 1 FROM main.extension_operations
+               JOIN temp.feature_extension_operations USING(extension_id,project_id,id) WHERE blocking=1
              UNION ALL SELECT 1 FROM main.governance_records WHERE id IN (SELECT id FROM temp.feature_records) AND (
                 (type IN ('provider_poll_pending','provider_tool_intent','conversation_capture_intent',
                     'captured_experience_intent','sealed_command_intent','workflow_intent','worker_cleanup_intent')
@@ -1263,8 +1290,7 @@ fn retire_scoped(conn: &mut Connection, root: &Path, feature: &str) -> Result<()
         };
         if conn
             .prepare_cached(
-                "SELECT 1 FROM main.repository_operations WHERE id=?1
-                                 AND status NOT IN ('completed','failed','cancelled')",
+                "SELECT 1 FROM main.extension_operations WHERE id=?1 AND (blocking OR review_required)",
             )
             .map_err(storage)?
             .exists([operation])
@@ -1531,7 +1557,7 @@ pub(super) fn include_purge_members(
                 "SELECT json_extract(data,'$.owner_id') FROM governance_records
                 WHERE type='workflow_instance' AND json_type(data,'$.owner_id')='text'",
             ),
-            ("operations", "SELECT id FROM repository_operations"),
+            ("operations", "SELECT id FROM extension_operations"),
             (
                 "experiences",
                 "SELECT id FROM governance_records WHERE type='experience'",
@@ -1704,6 +1730,43 @@ pub(super) fn archived_event_detail(conn: &Connection, cursor: u64) -> Result<Op
 mod tests {
     use super::*;
     use std::{io::Write, os::unix::fs::FileExt};
+
+    #[test]
+    fn snapshot_copies_extension_resources_and_their_operation_by_full_identity() {
+        let dir = tempfile::tempdir().unwrap();
+        let conn = open_engineering_connection(&dir.path().join("project.sqlite3")).unwrap();
+        conn.execute_batch(
+            "INSERT INTO projects(id,title,workspace,concurrency,execution_mode,revision) VALUES('project','test','unused',1,'live',1);
+             INSERT INTO extension_operations
+                (extension_id,project_id,id,kind,action,status,runnable,blocking,reason,revision) VALUES
+                ('example.first','project','op','sample','{}','completed',0,0,'',1),
+                ('example.second','project','op','sample','{}','completed',0,0,'',1);
+             INSERT INTO extension_resources
+                (extension_id,project_id,id,resource_type,owner_id,operation_id,affects_catalog,immutable_delete,data,revision) VALUES
+                ('example.first','project','res','sample','work-a','op',0,1,'{}',1),
+                ('example.second','project','res','sample','work-b','op',0,1,'{}',1);",
+        ).unwrap();
+        ownership(&conn, "work-a", &[], None).unwrap();
+        let archive = dir.path().join("snapshot.sqlite3");
+        snapshot(&conn, &archive, "work-a", "project", &[], None).unwrap();
+        let archived = Connection::open(archive).unwrap();
+        assert_eq!(
+            strings(&archived, "SELECT extension_id FROM extension_operations").unwrap(),
+            ["example.first"]
+        );
+        assert_eq!(
+            strings(&archived, "SELECT extension_id FROM extension_resources").unwrap(),
+            ["example.first"]
+        );
+        assert_eq!(
+            strings(
+                &archived,
+                "SELECT kind FROM resource_versions ORDER BY kind"
+            )
+            .unwrap(),
+            ["extension_operation", "extension_resource"]
+        );
+    }
 
     #[test]
     fn reads_a_retired_receipt_and_original_payload_offset_from_one_feature_pack() {

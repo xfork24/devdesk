@@ -7,7 +7,6 @@ const KINDS: &[&str] = &[
     "sessions",
     "contexts",
     "snapshots",
-    "heads",
     "artifacts",
     "events",
     "turns",
@@ -15,8 +14,8 @@ const KINDS: &[&str] = &[
     "interactions",
     "proposals",
     "executions",
-    "repository_operations",
-    "repository_worktrees",
+    "extension_operations",
+    "extension_resources",
     "governance",
     "orchestration_leases",
     "orchestration_wakeups",
@@ -29,6 +28,47 @@ fn table(kind: &str) -> Result<&str> {
         kind
     })
 }
+
+pub(super) fn scoped_extension_page(
+    conn: &Connection,
+    table: &str,
+    extension: &str,
+    project: &str,
+    resource_type: Option<&str>,
+    offset: u64,
+    limit: u64,
+) -> Result<Value> {
+    require(
+        offset <= 1_000_000 && (1..=100).contains(&limit),
+        "原始记录分页超出预算",
+    )?;
+    let filter = if table == "extension_resources" {
+        "extension_id=?1 AND project_id=?2 AND (?3 IS NULL OR resource_type=?3)"
+    } else {
+        "extension_id=?1 AND project_id=?2 AND ?3 IS NULL"
+    };
+    let mut rows = load_table_filtered_params::<Value>(
+        conn,
+        table,
+        &format!(
+            "rowid IN (SELECT rowid FROM {table} WHERE {filter} ORDER BY rowid DESC LIMIT ?4 OFFSET ?5)"
+        ),
+        &[&extension, &project, &resource_type, &limit, &offset],
+    )?;
+    rows.reverse();
+    let total: u64 = conn
+        .query_row(
+            &format!("SELECT count(*) FROM {table} WHERE {filter}"),
+            params![extension, project, resource_type],
+            |row| row.get(0),
+        )
+        .map_err(storage)?;
+    Ok(json!({"records": rows, "total": total}))
+}
+fn extension_records(table: &str) -> bool {
+    matches!(table, "extension_operations" | "extension_resources")
+}
+
 fn metadata(conn: &Connection, kind: &str) -> Result<String> {
     let table = table(kind)?;
     let columns = columns(conn, table)?;
@@ -40,8 +80,13 @@ fn metadata(conn: &Connection, kind: &str) -> Result<String> {
             "NULL".into()
         }
     };
+    let identity = if extension_records(table) {
+        "json_array(extension_id,project_id,id)"
+    } else {
+        "id"
+    };
     Ok(format!(
-        "SELECT id,{} AS type,coalesce({},{}) AS name,coalesce({},{}) AS revision,{} AS status,{} AS content_hash FROM {table}",
+        "SELECT {identity} AS id,{} AS type,coalesce({},{}) AS name,coalesce({},{}) AS revision,{} AS status,{} AS content_hash FROM {table}",
         col("type"),
         col("name"),
         col("title"),
@@ -113,9 +158,18 @@ pub(super) fn read(
             };
             let raw = match raw {
                 Some(raw) => raw,
-                None => load_table_filtered_params::<Value>(&conn, table, "id=?1", &[&id])?
-                    .pop()
-                    .ok_or_else(|| err("not_found", "原项目记录不存在"))?,
+                None => load_table_filtered_params::<Value>(
+                    &conn,
+                    table,
+                    if extension_records(table) {
+                        "json_array(extension_id,project_id,id)=?1"
+                    } else {
+                        "id=?1"
+                    },
+                    &[&id],
+                )?
+                .pop()
+                .ok_or_else(|| err("not_found", "原项目记录不存在"))?,
             };
             // Formal task bodies use the authenticated original user ledger.
             let task = if matches!(

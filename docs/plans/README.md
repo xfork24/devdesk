@@ -6,6 +6,7 @@
 
 | 计划 | 报告与证据 | 状态与范围 |
 |---|---|---|
+| [平台安全加固、存储彻底泛化与生态工程化（P0 + P1）](platform-hardening-and-ecosystem/PLAN.md) | [执行记录](platform-hardening-and-ecosystem/EXECUTION.md) | Phase 1 实施中，通用扩展账本已接入 OCC、调度提示、归档与永久删除，工程存储切换与 v65 基线待完成。 |
 | [领域中立残留清零与规模演进计划](domain-agnostic-residual-cleanup/PLAN.md) | 源自 [执行后复审报告](domain-agnostic-platform/EXECUTION.md)，Wave 1 与 Wave 2 验收均已记入计划正文 | ✅ 全部完成（Wave 1 R1–R5 全部清零并锁定 `check-architecture.py` 0 hits；Wave 2 E1 进程内 `wasmi` 100 并发 WASM Worker、E2 `devdesk-spi` 子 crate 拆分、E3 签名外部进程 L1 扩展动态加载协议全部验收通过） |
 | [彻底领域无关化、多领域扩展与代码瘦身](domain-agnostic-platform/PLAN.md) | [执行后复审与验收报告](domain-agnostic-platform/EXECUTION.md) | ✅ 已完成（Phase 0 → Phase 5 全部验收通过并提交至 `main`，工程债务棘轮清零 0 files / 0 hits，纯 L0 `--no-default-features` 零工程依赖，20 并发领域 + 100 活跃前端与外部独立 SDK 闭环通过） |
 | [双分支合入计划](arch-harness-merge/PLAN.md) | [合入执行报告](arch-harness-merge/EXECUTION.md)、[主线复验](arch-harness-merge/MAIN-FEATURE-ACCEPTANCE.md) | `arch-independency` 的 P0–P5 和 `harness-integration` 均已合入 `main`。初次合流对齐了 11 处交叠。 |

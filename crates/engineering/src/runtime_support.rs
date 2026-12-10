@@ -2,6 +2,7 @@
 //! software-engineering L1 engine extension.
 pub(crate) use crate::ports;
 pub(crate) use crate::repository::*;
+pub(crate) use crate::repository_ledger::*;
 pub(crate) use crate::testing::*;
 pub(crate) use devdesk_core::{
     Command, ConfiguredWorkflowInstance, Engine, EnginePlatformOutcome, HookDispatcher,
