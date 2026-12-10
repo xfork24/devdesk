@@ -77,7 +77,7 @@ flowchart TD
 | 新增工作流完成条件或预算语义 | `domain` 类型与求值逻辑 + `core` 事实采集与调用 |
 | 新增行业实体、业务流程、验证器或页面 | 对应领域包（配置、`runtime/` 处理器、`ui/` 视图），无需改动内核 |
 | 接入新的 Harness 协议或模型路由 | `adapters` 驱动实现 + `kernel/core` 内置定义（必要时扩展 `core` 端口能力） |
-| 新增 HTTP/RPC 入口或事件类型 | `host` 路由与 [`rpc_contracts.json`](../../crates/core/src/rpc_contracts.json) + `schemas/rpc.schema.json` |
+| 新增 HTTP/RPC 入口或事件类型 | `host` 路由与 [`rpc_contracts.json`](../../crates/spi/src/rpc_contracts.json) + `schemas/rpc.schema.json` |
 | 扩展工程 Git/测试能力 | `engineering` 扩展组契约 + `engineering-adapters` 实现 + `kernel/engineering` 工具定义 |
 
 延伸阅读：[Rust 代码总览](../crates/overview.md) · [Engine 与端口](../crates/devdesk-core/engine-and-ports.md) · [Host 装配](../crates/devdesk-host/workspace-and-lifecycle.md) · [领域平台制品依赖](domain-platform.md#构建与运行依赖)。

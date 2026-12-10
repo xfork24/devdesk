@@ -12,6 +12,7 @@ use uuid::Uuid;
 
 pub mod signature;
 mod storage;
+pub mod wasm_worker;
 pub mod worker;
 pub(crate) use storage::{externally_stored_projects, project_storage_root};
 pub use worker::limits as worker_limits;
@@ -480,7 +481,7 @@ impl Package {
         }
         if let Some(runtime) = &manifest.runtime
             && (!runtime.entry.starts_with("runtime/")
-                || !runtime.entry.ends_with(".mjs")
+                || !(runtime.entry.ends_with(".mjs") || runtime.entry.ends_with(".wasm"))
                 || !files.contains_key(&runtime.entry)
                 || runtime.handlers.is_empty()
                 || runtime
@@ -1655,6 +1656,11 @@ impl DomainPackages {
         let db = self.db.lock().unwrap();
         let keys = Self::trusted_keys_locked(&db)?;
         Ok(json!({ "keys": keys }))
+    }
+
+    pub fn trusted_keys(&self) -> Result<Vec<signature::TrustedKey>> {
+        let db = self.db.lock().unwrap();
+        Self::trusted_keys_locked(&db)
     }
 
     pub fn remove_trusted_key(&self, key_id: &str) -> Result<Value> {

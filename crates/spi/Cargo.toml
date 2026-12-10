@@ -1,0 +1,12 @@
+[package]
+name = "devdesk-spi"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+devdesk-domain = { path = "../domain" }
+serde.workspace = true
+serde_json.workspace = true

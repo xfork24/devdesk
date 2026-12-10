@@ -1,5 +1,5 @@
 //! What a domain package asks of the kernel, and what this Host answers.
-use crate::{platform_tools, rpc_contracts};
+use crate::{handler_registry, rpc_contracts};
 use devdesk_domain::{Result, err};
 use serde::{Deserialize, Serialize};
 
@@ -61,7 +61,7 @@ impl Capabilities {
             host_version: env!("CARGO_PKG_VERSION").into(),
             package_format: PACKAGE_FORMAT,
             domain_protocol: DOMAIN_PROTOCOL,
-            platform_handlers: platform_tools::platform_handlers(),
+            platform_handlers: handler_registry::registered_platform_handlers(),
             core_inputs: crate::handler_registry::registered_core_inputs(),
             extensions: crate::handler_registry::registered_extensions()
                 .into_iter()

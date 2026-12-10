@@ -6,11 +6,11 @@ import re
 
 
 ROOT = Path(__file__).resolve().parents[2]
-PREFIXES = set("domain query project feature task work workflow conversation session turn interaction proposal orchestration manager settings credentials runtime codex models model model_provider model_catalog repository integration tool skill role agent capability permission sandbox harness standard spec delivery_type configuration context document snapshot definition binding decision execution github experience workspace tasks materials tests git".split())
+PREFIXES = set("domain extension query project feature task work workflow conversation session turn interaction proposal orchestration manager settings credentials runtime codex models model model_provider model_catalog repository integration tool skill role agent capability permission sandbox harness standard spec delivery_type configuration context document snapshot definition binding decision execution github experience workspace tasks materials tests git".split())
 
 
 def main():
-    inventory = json.loads((ROOT / "crates/core/src/rpc_contracts.json").read_text())
+    inventory = json.loads((ROOT / "crates/spi/src/rpc_contracts.json").read_text())
     core_entries = {entry["method"]: entry for entry in inventory["entries"]}
     assert len(core_entries) == len(inventory["entries"]), "duplicate kernel ingress contract"
     eng_prefixes = ("git.", "github.", "repository.", "tests.", "workspace.", "query.core.git.")
@@ -29,6 +29,7 @@ def main():
     found = set()
     for base in (
         ROOT / "crates/host/src",
+        ROOT / "crates/spi/src",
         ROOT / "crates/core/src",
         ROOT / "crates/engineering/src",
         ROOT / "crates/engineering-adapters/src",

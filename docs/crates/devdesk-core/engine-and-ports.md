@@ -22,7 +22,7 @@
 
 ## 完整端口清单（15 个 `ports.rs` trait + 2 个扩展提供者 trait）
 
-核心端口声明于 [ports.rs](../../../crates/core/src/ports.rs)，扩展回调提供者声明于 [handler_registry.rs](../../../crates/core/src/extension_spi/handler_registry.rs)：
+核心端口声明于 [ports.rs](../../../crates/core/src/ports.rs)，扩展回调提供者声明于 [handler_registry.rs](../../../crates/spi/src/handler_registry.rs)：
 
 | 端口 trait | 定义位置 | 核心职责 | 生产实现位置 |
 |---|---|---|---|
@@ -44,7 +44,7 @@
 | `CoreInputProvider` | `handler_registry.rs` | 为领域 handler 声明的 `core_inputs`（如 `engineering.git.head`/`snapshot`）采集只读内核事实 | `devdesk-engineering-adapters` |
 | `WorkspaceViewProvider` | `handler_registry.rs` | 为受管 Harness 会话导出固定修订工作区、准备隔离 rebase 材料及修复搬迁工作树 | `devdesk-engineering-adapters` (`CliGitWorkspaceViewProvider`) |
 
-## OCC 资源提交（[concurrency.rs](../../../crates/core/src/concurrency.rs)）
+## OCC 资源提交（[concurrency.rs](../../../crates/spi/src/concurrency.rs)）
 
 `concurrency.rs` 定义 `StoreNamespace`、`ResourceKey`、`ResourceVersion`、`ReadSet`、`ResourceChange` 与 `PreparedChangeSet`：
 
@@ -54,7 +54,7 @@
 
 ## RPC 合同、全局设置与在线停机
 
-- **[rpc_contracts.rs](../../../crates/core/src/rpc_contracts.rs) / [rpc_contracts.json](../../../crates/core/src/rpc_contracts.json)**：单一事实来源的 RPC 入口清单，声明每个方法的访问级别（含 `Retired` 过滤）、作用域与准入前提，同时被 `Capabilities::current()` 发布用于领域包协议协商。
+- **[rpc_contracts.rs](../../../crates/spi/src/rpc_contracts.rs) / [rpc_contracts.json](../../../crates/spi/src/rpc_contracts.json)**：单一事实来源的 RPC 入口清单，声明每个方法的访问级别（含 `Retired` 过滤）、作用域与准入前提，同时被 `Capabilities::current()` 发布用于领域包协议协商。
 - **[settings.rs](../../../crates/core/src/configuration/settings.rs)**：数据集级全局偏好设置，拥有独立资源版本，不与任何项目版本耦合。
 - **[live_runs.rs](../../../crates/core/src/session/live_runs.rs)**：`stop_owned_runtime` 与 `stop_owned_external_tools` 在 Host 关机或项目静止切换前，逐一停止并核对当前进程归属的活跃 Harness worker 与外部工具容器。
 

@@ -1,6 +1,6 @@
 # HTTP、RPC 与事件参考
 
-本页是 DevDesk 0.6.0 对外协议的权威参考。调用面分工先见[工具与调用面](../interfaces.md)。完整请求/响应 Schema 定义于 [`schemas/rpc.schema.json`](../../../schemas/rpc.schema.json)，全部方法登记、访问类别与实现位点以 [`crates/core/src/rpc_contracts.json`](../../../crates/core/src/rpc_contracts.json) 为准。
+本页是 DevDesk 0.6.0 对外协议的权威参考。调用面分工先见[工具与调用面](../interfaces.md)。完整请求/响应 Schema 定义于 [`schemas/rpc.schema.json`](../../../schemas/rpc.schema.json)，全部方法登记、访问类别与实现位点以 [`crates/spi/src/rpc_contracts.json`](../../../crates/spi/src/rpc_contracts.json) 为准。
 
 ## HTTP 路由（共 11 个）
 
@@ -69,7 +69,7 @@
 
 ## 方法族概览（299 活跃 + 11 已退役）
 
-[`rpc_contracts.json`](../../../crates/core/src/rpc_contracts.json) 当前登记 **310** 个方法条目，其中 **299 个活跃方法**分布在以下方法族中，另有 **11 个已退役方法**（请求一律拒绝，保留条目用于契约防回归）：
+[`rpc_contracts.json`](../../../crates/spi/src/rpc_contracts.json) 当前登记 **310** 个方法条目，其中 **299 个活跃方法**分布在以下方法族中，另有 **11 个已退役方法**（请求一律拒绝，保留条目用于契约防回归）：
 
 | 业务域 | 主要方法族（活跃条目数） | 核心实现入口 |
 |---|---|---|

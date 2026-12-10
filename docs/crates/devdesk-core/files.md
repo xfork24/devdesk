@@ -11,7 +11,6 @@
 | [Cargo.toml](../../../crates/core/Cargo.toml) | Crate 清单（依赖 `devdesk-domain`，含 `test-fixtures` feature） |
 | [src/bootstrap_recovery.rs](../../../crates/core/src/bootstrap_recovery.rs) | [返工、计划变更与故障恢复](workflow-changes.md) |
 | [src/command_catalog.rs](../../../crates/core/src/command_catalog.rs) | [配置发布、编译与权限资源](configuration-and-catalog.md)（`template_definition_write`、`template_catalog_query`） |
-| [src/concurrency.rs](../../../crates/core/src/concurrency.rs) | [Engine、端口与资源提交](engine-and-ports.md)（`ReadSet`、`ResourceKey`、`PreparedChangeSet`） |
 | [src/configuration/builtin_defaults.rs](../../../crates/core/src/configuration/builtin_defaults.rs) | Template defaults are resolved from the active database catalog. |
 | [src/configuration/catalog_sync.rs](../../../crates/core/src/configuration/catalog_sync.rs) | Explicit background publication; ordinary reads only compose disposable catalogs. |
 | [src/configuration/configuration.rs](../../../crates/core/src/configuration/configuration.rs) | Explicit reusable capabilities, visibility and configuration reference checks. |
@@ -44,11 +43,8 @@
 | [src/entity/work_owners.rs](../../../crates/core/src/entity/work_owners.rs) | Explicit ownership facts shared by material and conversation use cases. |
 | [src/entity/workspace_commands.rs](../../../crates/core/src/entity/workspace_commands.rs) | Workspace metadata edits admitted from explicit native facts. |
 | [src/environment.rs](../../../crates/core/src/environment.rs) | [Engine、端口与资源提交](engine-and-ports.md)（作用域化 ID 与时钟环境） |
-| [src/extension_spi/domain_protocol.rs](../../../crates/core/src/extension_spi/domain_protocol.rs) | What a domain package asks of the kernel, and what this Host answers. |
-| [src/extension_spi/driver_capabilities.rs](../../../crates/core/src/extension_spi/driver_capabilities.rs) | Executable protocol facts are supplied by the installed adapters, never by source declarations. |
 | [src/extension_spi/extension_spi.rs](../../../crates/core/src/extension_spi/extension_spi.rs) | Executable L1 Platform Extension SPI. |
 | [src/extension_spi/extensions.rs](../../../crates/core/src/extension_spi/extensions.rs) | Extension groups are kernel-provided capabilities that only some domains need. A domain package binds its own handlers to the hooks a group declares. |
-| [src/extension_spi/handler_registry.rs](../../../crates/core/src/extension_spi/handler_registry.rs) | Dynamic registration of kernel and extension platform handlers, capabilities, and domain-neutral tool semantics (P4 / M-1 & M-2). |
 | [src/in_flight.rs](../../../crates/core/src/in_flight.rs) | [Engine、端口与资源提交](engine-and-ports.md)（进程内技术尝试去重表） |
 | [src/integration/effect_reconciliation.rs](../../../crates/core/src/integration/effect_reconciliation.rs) | Unified Intent-First effect reconciliation engine shared by L1 platform extensions (`platform_runtime`) and L2 external integration calls (`tool_calls`). |
 | [src/integration/integration_operations.rs](../../../crates/core/src/integration/integration_operations.rs) | Only a newly applied intent authorizes its discovery/import attempt; observations are immutable and completion never refreshes its original guards. |
@@ -68,8 +64,6 @@
 | [src/ports.rs](../../../crates/core/src/ports.rs) | [Engine、端口与资源提交](engine-and-ports.md)（全部 15 个核心端口 trait） |
 | [src/read_models.rs](../../../crates/core/src/read_models.rs) | [工作流启动、派发与输出接纳](workflow-execution.md)（有界展示投影，绝不用于授权） |
 | [src/resource_receipts.rs](../../../crates/core/src/resource_receipts.rs) | [会话、项目材料与上下文读取](session-resources-and-permissions.md)（物化回执与经验导入记录） |
-| [src/rpc_contracts.json](../../../crates/core/src/rpc_contracts.json) | [Engine、端口与资源提交](engine-and-ports.md)（JSON-RPC 入口合同清单） |
-| [src/rpc_contracts.rs](../../../crates/core/src/rpc_contracts.rs) | [Engine、端口与资源提交](engine-and-ports.md)（RPC 合同装载、准入与回归检查） |
 | [src/runtime_callbacks.rs](../../../crates/core/src/runtime_callbacks.rs) | [返工、计划变更与故障恢复](workflow-changes.md)（已授权操作的有界回调恢复） |
 | [src/session/agent_context.rs](../../../crates/core/src/session/agent_context.rs) | Durable context calls share Agent identity without requiring a Workflow caller. |
 | [src/session/agent_output.rs](../../../crates/core/src/session/agent_output.rs) | Decode one result from the completed Turn. Delivery admission is separate. |

@@ -1,0 +1,19 @@
+# `devdesk-spi` 源文件索引
+
+本页由 `python3 scripts/check/check-docs.py --write` 自动维护，列出 `crates/spi` 中的领域无关 SPI 契约与协议原语文件。
+
+<!-- crate-files:start -->
+
+| 文件 | 阅读入口或源码职责 |
+|---|---|
+| [Cargo.toml](../../../crates/spi/Cargo.toml) | Cargo.toml |
+| [src/concurrency.rs](../../../crates/spi/src/concurrency.rs) | Storage-independent, resource-level optimistic commit contracts. |
+| [src/domain_protocol.rs](../../../crates/spi/src/domain_protocol.rs) | What a domain package asks of the kernel, and what this Host answers. |
+| [src/driver_capabilities.rs](../../../crates/spi/src/driver_capabilities.rs) | Executable protocol facts are supplied by the installed adapters, never by source declarations. |
+| [src/extensions.rs](../../../crates/spi/src/extensions.rs) | Extension groups are kernel-provided capabilities that only some domains need. A domain package binds its own handlers to the hooks a group declares. |
+| [src/handler_registry.rs](../../../crates/spi/src/handler_registry.rs) | Dynamic registration of kernel and extension platform handlers, capabilities, and domain-neutral tool semantics (P4 / M-1 & M-2). |
+| [src/lib.rs](../../../crates/spi/src/lib.rs) | Domain-agnostic SPI contracts, concurrency primitives, extension registries, RPC contract inventory, and Domain Protocol v3 capability negotiation. |
+| [src/rpc_contracts.json](../../../crates/spi/src/rpc_contracts.json) | src/rpc_contracts.json |
+| [src/rpc_contracts.rs](../../../crates/spi/src/rpc_contracts.rs) | Explicit ingress inventory shared by admission and regression checks. |
+
+<!-- crate-files:end -->

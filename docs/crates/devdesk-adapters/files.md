@@ -33,6 +33,7 @@
 | [src/domain_entity_page.rs](../../../crates/adapters/src/domain_entity_page.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md)（SQL 层领域实体筛选排序分页与工作流状态） |
 | [src/domain_packages/signature.rs](../../../crates/adapters/src/domain_packages/signature.rs) | Offline RFC 8032 Ed25519 signature verification for domain packages. |
 | [src/domain_packages/storage.rs](../../../crates/adapters/src/domain_packages/storage.rs) | [领域包管理与跨项目经验索引](domain-packages-and-experience.md)（可选外部项目存储绑定与恢复） |
+| [src/domain_packages/wasm_worker.rs](../../../crates/adapters/src/domain_packages/wasm_worker.rs) | In-process WebAssembly (`wasmi`) domain worker backend. |
 | [src/domain_packages/worker.rs](../../../crates/adapters/src/domain_packages/worker.rs) | [领域包管理与跨项目经验索引](domain-packages-and-experience.md)（领域包有界只读 Docker 沙箱传输） |
 | [src/domain_packages.rs](../../../crates/adapters/src/domain_packages.rs) | [领域包管理与跨项目经验索引](domain-packages-and-experience.md)（`DomainPackages` 安装与活动代次管理） |
 | [src/domain_work_purge.rs](../../../crates/adapters/src/domain_work_purge.rs) | [存储生命周期、归档与维护](storage-lifecycle-and-maintenance.md)（项目本地人工领域对象工作清除） |
@@ -41,6 +42,7 @@
 | [src/experience_directory.rs](../../../crates/adapters/src/experience_directory.rs) | [领域包管理与跨项目经验索引](domain-packages-and-experience.md)（有界经验目录展示头信息） |
 | [src/experience_index.rs](../../../crates/adapters/src/experience_index.rs) | [领域包管理与跨项目经验索引](domain-packages-and-experience.md)（按角色分区的经验索引与逻辑删除集） |
 | [src/extension_state.rs](../../../crates/adapters/src/extension_state.rs) | Isolated OCC-versioned SQLite persistence for L1 platform extensions. |
+| [src/external_extensions.rs](../../../crates/adapters/src/external_extensions.rs) | Signed out-of-process L1 extension host protocol (`ExternalProcessExtension`). |
 | [src/factory_bundle.rs](../../../crates/adapters/src/factory_bundle.rs) | [出厂配置嵌入与全局目录](factory-and-configuration.md)（`initialize()`、`engineering_bundle()`） |
 | [src/feature_cache.rs](../../../crates/adapters/src/feature_cache.rs) | [存储生命周期、归档与维护](storage-lifecycle-and-maintenance.md)（已归档工作项的可丢弃只读索引快照缓存） |
 | [src/feature_pack.rs](../../../crates/adapters/src/feature_pack.rs) | [存储生命周期、归档与维护](storage-lifecycle-and-maintenance.md)（不可变终结工作包封装，先发布后退役旧文件） |
@@ -142,6 +144,7 @@
 | [tests/support/segment_actions.rs](../../../crates/adapters/tests/support/segment_actions.rs) | 分段委托完成与人工门禁保留的共享测试断言 |
 | [tests/tool_integrations.rs](../../../crates/adapters/tests/tool_integrations.rs) | [HTTP、MCP、OAuth 与 Skill 接入](external-integrations.md) |
 | [tests/v64_entity_recovery.rs](../../../crates/adapters/tests/v64_entity_recovery.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md)（v64 领域实体工作流、重启恢复与并发提交集成测试） |
+| [tests/wave2_wasm_and_external_l1.rs](../../../crates/adapters/tests/wave2_wasm_and_external_l1.rs) | Wave 2 acceptance tests: - E1: In-process `wasmi` WASM domain worker backend (100 concurrent domains, sub-millisecond cold-start/dispatch, bounded LRU cache, fuel infinite-loop trap, 128 MiB memory cap, zero-import WASI/host rejection, and end-to-end `.wasm` Domain Protocol v3 package). - E3: Signed out-of-process L1 extension dynamic loading protocol (`ExternalProcessExtension`: Ed25519 trust verification, SHA-256 tamper detection, TOCTOU `review_digest`, JSON-RPC handshake, and live `devdesk_core::PlatformExtension` SPI execution without host rebuild). |
 | [tests/workflow_performance.rs](../../../crates/adapters/tests/workflow_performance.rs) | [存储生命周期、归档与维护](storage-lifecycle-and-maintenance.md)（opt-in 组件性能测试） |
 | [tests/workflow_progress.rs](../../../crates/adapters/tests/workflow_progress.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md)（工作流进度读模型夹具测试） |
 | [tests/workflow_resource_concurrency.rs](../../../crates/adapters/tests/workflow_resource_concurrency.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md)（工作流资源并发与读者验收测试） |

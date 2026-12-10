@@ -75,6 +75,7 @@ pub(super) fn adopt_extension_tools(
 pub(super) fn method(name: &str) -> bool {
     name.starts_with("domain.")
         || name.starts_with("query.domain.")
+        || name.starts_with("extension.external.")
         || devdesk_core::extension_owns_rpc(name)
 }
 
@@ -322,6 +323,28 @@ pub(super) fn dispatch(app: &App, name: &str, params: Value) -> devdesk_domain::
         }
         "domain.trust.list" => packages.list_trusted_keys(),
         "domain.trust.remove" => packages.remove_trusted_key(text("key_id")?),
+        "extension.external.review" => {
+            let dir = std::path::Path::new(text("dir")?);
+            let trusted = packages.trusted_keys()?;
+            devdesk_adapters::external_extensions::review_external_extension(dir, &trusted)
+        }
+        "extension.external.register" => {
+            let dir = std::path::Path::new(text("dir")?);
+            let trusted = packages.trusted_keys()?;
+            let approved_review_digest = params["approved_review_digest"].as_str();
+            let require_trusted = params["require_trusted_signature"]
+                .as_bool()
+                .unwrap_or(true);
+            devdesk_adapters::external_extensions::register_external_extension(
+                dir,
+                &trusted,
+                approved_review_digest,
+                require_trusted,
+            )
+        }
+        "extension.external.list" => {
+            Ok(devdesk_adapters::external_extensions::list_external_extensions())
+        }
         "domain.install" => {
             let archive = text("archive")?;
             if archive.len() > MAX_ARCHIVE.div_ceil(3) * 4 {

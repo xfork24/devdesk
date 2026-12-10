@@ -1,5 +1,6 @@
 //! Executable protocol facts are supplied by the installed adapters, never by source declarations.
-use crate::*;
+use devdesk_domain::{Result, require};
+use serde::{Deserialize, Serialize};
 use std::{
     collections::{BTreeMap, BTreeSet},
     sync::OnceLock,

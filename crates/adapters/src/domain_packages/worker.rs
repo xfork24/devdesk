@@ -60,6 +60,7 @@ pub fn limits() -> Value {
             "max_per_package": POOL_MAX_PER_PACKAGE,
             "max_calls_per_worker": POOL_MAX_CALLS_PER_WORKER,
         },
+        "wasm": super::wasm_worker::limits(),
     })
 }
 
@@ -70,6 +71,7 @@ pub fn limits() -> Value {
 pub enum WorkerBackend {
     Docker,
     LocalNode,
+    Wasm,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -173,6 +175,12 @@ impl PooledWorker {
                 let mut cmd = Command::new("node");
                 cmd.arg(bootstrap.path()).arg(entry.path()).arg("--serve");
                 (cmd, None)
+            }
+            WorkerBackend::Wasm => {
+                return Err(err(
+                    "unsupported",
+                    "WASM 后端通过进程内 WasmWorkerPool 直接执行，不启动子进程",
+                ));
             }
         };
         command
@@ -620,14 +628,16 @@ impl Drop for DomainWorkerPool {
 static GLOBAL_POOL: LazyLock<DomainWorkerPool> =
     LazyLock::new(|| DomainWorkerPool::new(WorkerPoolConfig::default()));
 
-/// Evicts idle pooled containers for `digest` (e.g. on domain upgrade, deactivation, or uninstall).
+/// Evicts idle pooled containers and cached WASM modules for `digest`.
 pub fn evict_package(digest: &str) {
     GLOBAL_POOL.evict_package(digest);
+    super::wasm_worker::evict_package(digest);
 }
 
-/// Stops all idle pooled containers (e.g. on Host graceful shutdown).
+/// Stops all idle pooled containers and clears cached WASM modules (e.g. on Host graceful shutdown).
 pub fn shutdown_pool() {
     GLOBAL_POOL.shutdown();
+    super::wasm_worker::shutdown_pool();
 }
 
 /// Snapshot of global worker pool counters for diagnostics and observability.
@@ -650,6 +660,9 @@ fn mounted(body: &[u8]) -> Result<tempfile::NamedTempFile> {
 }
 
 fn request(package: &Package, runtime: &Runtime, method: &str, params: Value) -> Result<Value> {
+    if runtime.entry.ends_with(".wasm") {
+        return super::wasm_worker::request(package, runtime, method, params);
+    }
     let timeout = if method == "describe" {
         DESCRIBE_TIMEOUT
     } else {

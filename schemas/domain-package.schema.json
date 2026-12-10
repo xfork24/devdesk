@@ -24,7 +24,7 @@
       "additionalProperties": false,
       "required": ["entry", "handlers"],
       "properties": {
-        "entry": { "$ref": "#/$defs/path", "pattern": "^runtime/.+[.]mjs$" },
+        "entry": { "$ref": "#/$defs/path", "pattern": "^runtime/.+[.](?:mjs|wasm)$" },
         "project_connection": { "$ref": "#/$defs/identifier" },
         "handlers": {
           "type": "object",

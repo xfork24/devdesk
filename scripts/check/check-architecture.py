@@ -8,11 +8,12 @@ import subprocess
 ROOT = Path(__file__).resolve().parents[2]
 RANKS = {
     'devdesk-domain': 0,
-    'devdesk-core': 1,
-    'devdesk-engineering': 2,
-    'devdesk-adapters': 2,
-    'devdesk-engineering-adapters': 3,
-    'devdesk-host': 4,
+    'devdesk-spi': 1,
+    'devdesk-core': 2,
+    'devdesk-engineering': 3,
+    'devdesk-adapters': 3,
+    'devdesk-engineering-adapters': 4,
+    'devdesk-host': 5,
 }
 KERNEL_SOURCE_SUFFIXES = {'.rs', '.toml', '.mjs', '.json'}
 # Kernel code that still names a domain package or a retired factory identity. Each entry
@@ -239,6 +240,7 @@ DEEP_ENGINEERING_VOCABULARY = re.compile(
 )
 RATCHET_CRATES = (
     'crates/domain/src',
+    'crates/spi/src',
     'crates/core/src',
     'crates/adapters/src',
     'crates/host/src',

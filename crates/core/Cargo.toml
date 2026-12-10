@@ -6,6 +6,7 @@ edition.workspace = true
 workspace = true
 [dependencies]
 devdesk-domain = { path = "../domain" }
+devdesk-spi = { path = "../spi" }
 serde_json.workspace = true
 serde.workspace = true
 uuid.workspace = true

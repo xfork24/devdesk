@@ -59,6 +59,7 @@ pub mod docker;
 pub mod domain_packages;
 pub mod experience;
 mod experience_index;
+pub mod external_extensions;
 pub mod harness;
 pub mod integration_oauth;
 pub mod integrations;

@@ -605,6 +605,33 @@
       ]
     },
     {
+      "method": "extension.external.list",
+      "access": "read",
+      "scope": "global",
+      "precondition": "none",
+      "sites": [
+        "crates/host/src/domains.rs"
+      ]
+    },
+    {
+      "method": "extension.external.register",
+      "access": "mutation",
+      "scope": "global",
+      "precondition": "approved_review_digest",
+      "sites": [
+        "crates/host/src/domains.rs"
+      ]
+    },
+    {
+      "method": "extension.external.review",
+      "access": "read",
+      "scope": "global",
+      "precondition": "none",
+      "sites": [
+        "crates/host/src/domains.rs"
+      ]
+    },
+    {
       "method": "experience.restore",
       "access": "mutation",
       "scope": "explicit",

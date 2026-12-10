@@ -6,7 +6,7 @@
 
 1. 适配器将各 Harness 的动态工具请求（Codex/DSH 原生工具调用、Pi RPC 扩展或 OpenCode/mcode/ZCode 的 MCP 桥）转为 `ConversationObservation::ToolCall`。
 2. **[provider_tools.rs](../../../crates/core/src/session/provider_tools.rs)** 与 **[controller_calls.rs](../../../crates/core/src/workflow/controller_calls.rs)** 将调用严格绑定到当前授权的 `Session`、`ConversationTurn`、调用 ID 与冻结权限，绝不把模型参数里的 `project_id` 或 `actor` 当作可信身份。
-3. **[platform_tools.rs](../../../crates/core/src/platform/platform_tools.rs)** 结合 `PlatformRegistry`（[handler_registry.rs](../../../crates/core/src/extension_spi/handler_registry.rs)）和已采用的 `ToolDefinition` 路由到具体处理器；存在 Rust handler 但未在当前 Capability 中采用的工具无法被模型调用。完整工具清单见[工具与原语参考](../../design/reference/tools-and-primitives.md)。
+3. **[platform_tools.rs](../../../crates/core/src/platform/platform_tools.rs)** 结合 `PlatformRegistry`（[handler_registry.rs](../../../crates/spi/src/handler_registry.rs)）和已采用的 `ToolDefinition` 路由到具体处理器；存在 Rust handler 但未在当前 Capability 中采用的工具无法被模型调用。完整工具清单见[工具与原语参考](../../design/reference/tools-and-primitives.md)。
 4. **[platform_replies.rs](../../../crates/core/src/platform/platform_replies.rs)** 将工具回执绑定回原 `call_id` 与供应商请求身份，再经 `ports::Harness::answer_tool_call` 回复给模型。
 
 ## 2. 两组经理工具能力

@@ -5,7 +5,7 @@ mod invocation;
 pub use invocation::InvocationContext;
 #[path = "configuration/catalog_sync.rs"]
 mod catalog_sync;
-pub mod concurrency;
+pub use devdesk_spi::concurrency;
 #[path = "configuration/configuration_catalog.rs"]
 mod configuration_catalog;
 #[path = "configuration/configuration_publication.rs"]
@@ -16,8 +16,7 @@ pub use configuration_publication::{
 };
 #[path = "configuration/credential_updates.rs"]
 pub mod credential_updates;
-#[path = "extension_spi/domain_protocol.rs"]
-pub mod domain_protocol;
+pub use devdesk_spi::domain_protocol;
 #[path = "integration/effect_reconciliation.rs"]
 pub mod effect_reconciliation;
 #[path = "entity/experience_directory.rs"]
@@ -69,7 +68,7 @@ pub use conversation_captures::ConversationCaptureFacts;
 pub use conversation_start::{ConversationAuthority, ConversationStartSource};
 pub use native_context_calls::ContextCallFacts;
 pub mod read_models;
-pub mod rpc_contracts;
+pub use devdesk_spi::rpc_contracts;
 #[path = "configuration/runtime_registry.rs"]
 pub mod runtime_registry;
 #[path = "configuration/settings.rs"]
@@ -219,8 +218,7 @@ pub mod extension_runtime {
     pub use crate::workflow_reconciliation::interrupted_agent_retry_safe;
     pub use crate::workflow_resources::{WorkflowResources, live_workflow_chain, version};
 }
-#[path = "extension_spi/handler_registry.rs"]
-pub mod handler_registry;
+pub use devdesk_spi::handler_registry;
 pub use handler_registry::{
     CoreInputProvider, ExtensionDescriptor, PlatformRegistry, ReconciliationKind,
     RegisteredHandler, ToolSemantics, core_input_requires_selection, extension_is_privileged,
@@ -241,14 +239,12 @@ pub use command_catalog::*;
 pub use templates::{ConfigurationBundle, install_configuration_bundle, read_configuration_bundle};
 #[path = "entity/domain_entities.rs"]
 mod domain_entities;
+pub use devdesk_spi::driver_capabilities::{
+    DriverCapabilities, driver_capabilities, driver_supports, install_driver_capabilities,
+};
 pub use domain_entities::{
     DomainOutputBinding, DomainRelation, DomainWorkflowBinding, EntityFilter, EntityIndexFilter,
     EntityQuery, EntitySearch, EntitySelection, handler_entities, index_entries,
-};
-#[path = "extension_spi/driver_capabilities.rs"]
-mod driver_capabilities;
-pub use driver_capabilities::{
-    DriverCapabilities, driver_capabilities, driver_supports, install_driver_capabilities,
 };
 mod environment;
 pub use configuration::{
