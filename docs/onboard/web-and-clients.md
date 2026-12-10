@@ -2,7 +2,7 @@
 
 DevDesk 将**呈现语义**与**具体前端实现**拆成两层：
 - `ui/contributions.json` 声明与客户端无关的页面、上下文与数据投影；
-- `domain.json` 的 `ui.targets` 将这些贡献绑定到具体的渲染目标（浏览器使用 `renderer: "web.react"`），编译产物由 Web Core 动态加载并共享同一套 React 19 运行时与会话边界。
+- `domain.json` 的 `ui.targets` 将贡献绑定到浏览器渲染目标 `web.react`。Web Core 默认在隔离 iframe 中加载页面，通过消息桥提供 `DomainContext`。在 `requires.rpc` 中列出页面使用的 RPC，Host 继续校验方法与项目归属。
 
 正式接口规格见 [Web SDK 参考](../web/sdk.md)、[Web Kit 参考](../web/kit.md) 与 [前端构建与规范](../web/build-and-standards.md)。
 
@@ -65,7 +65,7 @@ DevDesk 将**呈现语义**与**具体前端实现**拆成两层：
 }
 ```
 
-> **`kit` 字段是可选的**：如果你的插件**只导入 `@devdesk/web-sdk`**，无需声明 `"kit"`，只声明 `"sdk": 1` 即可跨 0.6.x 保持更大兼容性；一旦代码导入了 `@devdesk/web-kit`，必须声明 `"kit": "0.6"`（与目标 Web Core 的 `major.minor` 一致），否则 Web Core 会提示版本不兼容。
+只使用 Web SDK 时声明 `"sdk": 1` 即可。使用 Web Kit 时还需声明与目标 Web Core 匹配的 `"kit": "0.6"`。目标默认使用 `isolation: "iframe"`，显式声明 `"inline"` 还需当前受信任的包签名。Host 可强制全部使用 iframe。
 
 ---
 
@@ -86,7 +86,7 @@ DevDesk 将**呈现语义**与**具体前端实现**拆成两层：
 | `invoke` | `(handler, input) => Promise<unknown>` —— 便捷调用**不依赖 `project_id`** 的本包处理器 |
 | `events` | `(projectId?) => EventSource` —— 创建受管 SSE 项目事件流 |
 | `streamGeneration` | `number \| undefined` —— 当 Web Core 重新建立 Host 会话时递增；务必将其加入订阅 `events()` 的 `useEffect` 依赖数组，确保断线重连后自动重建事件流 |
-| `shutdown` | `() => Promise<void>` —— 停止当前连接的 Host（传给 `WorkbenchSettings` 的 `onShutdown`） |
+| `shutdown` | `() => Promise<void>`。隔离页面调用会返回 `permission_denied`，Host 停机由核心工作台发起 |
 
 ### 关键细节：`invoke` vs `request("query.domain.invoke", ...)`
 
@@ -147,7 +147,7 @@ useEffect(() => {
 > 1. 先调用 `request("query.ui_bootstrap", { project_id: project.id || undefined, limit: 1 })` 读取启动数据 `data`；
 > 2. 将完整项目记录 `const selected = data?.active_project ?? undefined`（`Row`）作为 `project` prop 传入，并传入 `installations={data?.runtime_installations || []}` 与 `refresh` 回调；
 > 3. 最外层必须包裹 `<ConfigurationScope.Provider value={{ request, projectId: project.id || undefined, storageNamespace: DOMAIN_ID }}>`；
-> 4. 「设置」标签页组合 `<RuntimePreparationStatus request={request} />` 与 `<WorkbenchSettings data={data} request={request} refresh={refresh} onShutdown={shutdown} storageSection={<DomainStorageSection />} />`。
+> 4. 「设置」标签页可复用 `WorkbenchSettings`，只展示当前页面具备权限的功能。隔离页面省略 `onShutdown`，全局管理操作交给核心工作台。
 
 以下精简示例直接遵循 [`plugins/ecommerce-outbound/web/src/OutboundWorkbench.tsx`](../../plugins/ecommerce-outbound/web/src/OutboundWorkbench.tsx) 的生产实现：
 
@@ -167,7 +167,7 @@ import {
 const DOMAIN_ID = "my-domain";
 
 export function MyDomainWorkbench() {
-  const { project, request, route, shutdown } = useDomain();
+  const { project, request, route } = useDomain();
   const tab = route.params.tab || "discussion";
   const [data, setData] = useState<Row>();
   const [error, setError] = useState("");
@@ -251,7 +251,6 @@ export function MyDomainWorkbench() {
             data={data}
             request={request}
             refresh={refresh}
-            onShutdown={shutdown}
             storageSection={<DomainStorageSection />}
           />
         </>
@@ -288,7 +287,7 @@ SDK 提供 [`sdk/domain/eslint.mjs`](../../sdk/domain/eslint.mjs) 的 `createDom
 
 | 拦截规则 | 原因与正确替代 |
 |---|---|
-| 禁止 `fetch` 与 `window.fetch` | 必须经 `useDomain()` 的 `request` / `invoke` / `shutdown` 访问 Host |
+| 禁止 `fetch` 与 `window.fetch` | 经 `useDomain()` 的 `request` 或 `invoke` 使用授权能力 |
 | 禁止 `EventSource` 与 `window.EventSource` | 必须经 `useDomain().events(projectId)` 订阅受管事件流 |
 | 禁止 `location` / `history` 及其 `window.*` 属性 | 必须经 `useDomain()` 的 `route` / `project` / `navigate` 读写路由 |
 | 禁止导入 `**/web/src/**` 与 `**/web/dist/**` | 只能从 `@devdesk/web-sdk` 与 `@devdesk/web-kit` 导入 |

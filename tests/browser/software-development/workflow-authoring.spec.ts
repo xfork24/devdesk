@@ -334,60 +334,63 @@ test("各原生工具组显示真实 Capability 和项目 Workflow 引用", asyn
   page,
 }) => {
   await setup(page);
-  const glm = [
-    ["GLM 5.3", "glm-5-3"],
-    ["GLM 5.3 Flash", "glm-5-3-flash"],
-  ] as const;
-  const minimax = [
-    ["MiniMax M3.1 Flash", "minimax-m3-1-flash"],
-    ["MiniMax M3", "minimax-m3"],
-  ] as const;
-  const six = [
-    ...glm,
-    ...minimax,
-    ["DeepSeek Pro", "deepseek-pro"],
-    ["DeepSeek Flash", "deepseek-flash"],
-  ] as const;
-  for (const [driver, label, models, capability, defaultStep] of [
-    [
-      "dsh",
-      "DSH",
-      six,
-      "Product Project Management · DSH · DeepSeek Pro",
-      "Design Architecture and Interfaces",
-    ],
-    [
-      "mcode",
-      "MCode",
-      minimax,
-      "Product Project Management · MCode · MiniMax M3",
-      "Design Independent Behavioral Tests",
-    ],
+  const defaults = await domainDefaults(page);
+  const managerRole = "software-development.role-team-manager:2";
+  const reviewerRole = "software-development.role-reviewer:2";
+  const configured = new Map<string, string>();
+  for (const [driver, label, harness, model, role] of [
+    ["dsh", "DSH", "dsh-multi-provider:2", "deepseek-pro", managerRole],
+    ["mcode", "MCode", "mcode-managed:2", "minimax-m3", managerRole],
     [
       "opencode",
       "OpenCode",
-      six,
-      "Product Project Management · OpenCode · DeepSeek Flash",
-      "Review Feature Changes",
+      "opencode-managed:2",
+      "deepseek-flash",
+      managerRole,
     ],
-    [
-      "pi",
-      "Pi",
-      six,
-      "Independent Review Capability · Pi · GLM 5.3 Flash",
-      "Implement and Verify Task",
-    ],
-    [
-      "zcode",
-      "ZCode",
-      glm,
-      "Product Project Management · ZCode · GLM 5.3",
-      "Draft Product Requirements",
-    ],
-  ] as const) {
-    await page.goto(
-      `/?tab=components&config_tab=native&config_object=builtin-tool-${driver}-native:2`,
+    ["pi", "Pi", "pi-managed:2", "glm-5-3-flash", reviewerRole],
+    ["zcode", "ZCode", "zcode-managed:3", "glm-5-3", managerRole],
+  ]) {
+    const tool = `builtin-tool-${driver}-native:2`;
+    const name = `Native link fixture · ${label}`;
+    const baseAgent = defaults.records.find(
+      (row: { id: string }) => row.id === defaults.role_agent_bindings[role],
     );
+    const baseCapability = defaults.records.find(
+      (row: { id: string }) => row.id === baseAgent.capability_ref,
+    );
+    const capability = await rpc(page, "capability.create", {
+      command_id: crypto.randomUUID(),
+      payload: {
+        name,
+        scope: "global",
+        model_ref: `builtin-model-${model}:1`,
+        harness_ref: `builtin-harness-${harness}`,
+        role_refs: [role],
+        skills: baseCapability.skills,
+        spec_refs: baseCapability.spec_refs,
+        tools: [
+          tool,
+          ...baseCapability.tools.filter(
+            (ref: string) => ref !== "builtin-tool-codex-native:2",
+          ),
+        ],
+        data: {},
+      },
+    });
+    const agent = await rpc(page, "agent.create", {
+      command_id: crypto.randomUUID(),
+      payload: {
+        name: `Workflow fixture · ${label}`,
+        scope: "global",
+        role_ref: role,
+        capability_ref: capability.id,
+        data: {},
+      },
+    });
+    configured.set(driver, agent.id);
+
+    await page.goto(`/?tab=components&config_tab=native&config_object=${tool}`);
     const detail = page.getByLabel("原生工具详情");
     await expect(
       detail.getByRole("heading", {
@@ -395,49 +398,22 @@ test("各原生工具组显示真实 Capability 和项目 Workflow 引用", asyn
         exact: true,
       }),
     ).toBeVisible();
-    await expect(
-      detail.getByRole("link", { name: capability, exact: true }),
-    ).toBeVisible();
-    const tool = `builtin-tool-${driver}-native:2`;
     const { users } = await rpc(page, "query.configuration_usage", {
       id: tool,
     });
-    const capabilities = users.filter(
-      (entry: any) => entry.type === "capability",
-    );
-    expect(capabilities).toHaveLength(models.length * 8);
-    const general = capabilities.filter((entry: any) =>
-      entry.name.startsWith("General Engineering Capability · "),
-    );
-    const { records } = await rpc(page, "query.configuration_records", {
-      refs: general.map((entry: any) => entry.reference),
-    });
-    expect(records).toHaveLength(models.length);
-    const generalLinks = detail.getByRole("link", {
-      name: /^General Engineering Capability · /,
-    });
-    await expect(generalLinks).toHaveCount(models.length);
-    for (const [model, slug] of models) {
-      const name = `General Engineering Capability · ${label} · ${model}`;
-      const record = records.find((record: any) => record.name === name);
-      expect(record).toMatchObject({
-        model_ref: `builtin-model-${slug}:1`,
-        tools: [tool],
-      });
-      const link = detail.getByRole("link", { name, exact: true });
-      await expect(link).toBeVisible();
-      const href = new URL((await link.getAttribute("href")) ?? "", page.url());
-      expect(href.searchParams.get("config_object")).toBe(record.id);
-    }
     expect(users).toContainEqual(
       expect.objectContaining({
-        kind: "workflow_agent",
-        step: expect.objectContaining({ name: defaultStep }),
+        type: "capability",
+        name,
+        reference: capability.id,
       }),
     );
+    const link = detail.getByRole("link", { name, exact: true });
+    await expect(link).toBeVisible();
+    const href = new URL((await link.getAttribute("href")) ?? "", page.url());
+    expect(href.searchParams.get("config_object")).toBe(capability.id);
   }
 
-  const defaults = await domainDefaults(page);
   const codex = await rpc(page, "query.configuration_usage", {
     id: "builtin-tool-codex-native:2",
   });
@@ -468,10 +444,8 @@ test("各原生工具组显示真实 Capability 和项目 Workflow 引用", asyn
       orchestration: { mode: "agent" },
       role_agent_bindings: {
         ...defaults.role_agent_bindings,
-        "software-development.role-team-manager:2":
-          "software-development.agent-team-manager-mcode-minimax-m3:5",
-        "software-development.role-reviewer:2":
-          "software-development.agent-reviewer-pi-glm-5-3-flash:4",
+        [managerRole]: configured.get("mcode"),
+        [reviewerRole]: configured.get("pi"),
       },
     },
   });
@@ -485,10 +459,6 @@ test("各原生工具组显示真实 Capability 和项目 Workflow 引用", asyn
     expect.objectContaining({
       reference: defaults.workflow_ref,
       path: "/data/orchestrator_role_ref",
-    }),
-    expect.objectContaining({
-      reference: defaults.task_workflow_ref,
-      step: expect.objectContaining({ key: "tests" }),
     }),
   ]);
   const reviewer = await rpc(page, "query.configuration_usage", {
@@ -618,7 +588,7 @@ test("基础组件、Capability 与 Agent 通过精确引用组合，跨 tab 保
   await capabilities.focus();
   await expect(
     capabilities.locator("option").filter({
-      hasText: /Independent Review Capability · DSH · DeepSeek Pro/,
+      hasText: /Independent Review Capability · Codex · GPT-6.2 Sol High/,
     }),
   ).toHaveCount(1);
   await expect(

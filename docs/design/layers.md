@@ -1,17 +1,18 @@
 # 分层与依赖
 
-DevDesk 将纯业务规则、应用编排、外部基础设施实现、可选工程扩展与进程服务分离到 6 个 Rust Workspace Crate 中，并在前端侧将 Web Core 与领域包页面彻底隔离。
+DevDesk 的 Rust Workspace 有 7 个 crate，分别承载通用规则、SPI、应用编排、I/O 适配器、工程扩展和 Host 装配。这个依赖图描述编译边界。L0/L1/L2 对应运行时职责和交付边界，见[领域平台架构](domain-platform.md#三层职责与源码)。
 
 ## Workspace Crate 职责划分
 
 | Crate | 层级 | 核心职责 | 典型示例 |
 |---|---|---|---|
 | `devdesk-domain` | 领域规则层 | 纯数据结构、配置源定义、工作流 DAG 与完成规则求值；零外部 I/O | `WorkflowDefinition`、`CompletionRule::evaluate`、`ExecutionBudget`、`MaterialOwner` |
+| `devdesk-spi` | 通用平台契约 | 领域协议、RPC 访问规则、扩展与处理器描述符、驱动能力和并发契约 | `Requires`、`ExtensionDescriptor`、`DriverCapabilities` |
 | `devdesk-core` | 应用编排层 | 应用用例（`Engine`）、授权检查、版本并发校验、状态机迁移与外部端口 trait 声明 | 派发步骤、接纳输出、计算重试/返工、声明 `Harness`/`ProjectStore` 端口 |
 | `devdesk-adapters` | 通用适配器层 | 实现内核基础设施端口：SQLite 分层存储、Docker 容器管理、6 种 Harness 协议、权限后端、凭据库与外部 HTTP/MCP 执行器 | `RoutingHarness`、`DockerSandbox`、`SqliteStore`、`PayloadStore` |
 | `devdesk-engineering` | 工程扩展规则层 | 注册 `engineering.git/1` 与 `engineering.tests/1` 扩展组描述符、工程工具语义及钩子契约 | 工程扩展声明、测试配置提供者、仓库交付证据契约 |
 | `devdesk-engineering-adapters` | 工程适配器层 | 实现 Git 工作树、仓库同步、GitHub PR 交付与独立/回归测试容器端口 | `Git`、`Tests`、`PullRequests` 端口的具体实现 |
-| `devdesk-host` | 宿主服务层 | 进程入口、HTTP/JSON-RPC/SSE 路由、会话认证、领域包装载、对象装配与后台调度循环 | `main.rs`、`workspace.rs`、`event_hub.rs`、`domains.rs` |
+| `devdesk-host` | 宿主服务层 | 进程入口、HTTP/JSON-RPC/SSE 路由、认证、领域管理、页面授权与后台调度 | `main.rs`、`workspace/`、`domains.rs`、`domain_sandbox.rs` |
 
 > 仓库中另有 `crates/tools/` 作为开发辅助工具箱，不参与 Host 生产依赖图。
 
@@ -32,13 +33,15 @@ flowchart TD
     E --> D
     A --> C
     A --> D
+    C --> SPI["devdesk-spi"]
     C --> D
+    SPI --> D
 ```
 
 依赖方向严格无环且单向收敛：
 
 1. **`domain` 零下游依赖**：不引入数据库、网络或进程库，规则函数纯内存求值。
-2. **`core` 仅依赖 `domain`**：应用层不感知 SQLite、Docker、特定 Harness 协议或 GitHub API。
+2. **`core` 依赖 `domain` 与 `spi`**。通用协议和扩展描述符在 SPI 定义，应用层通过端口委托具体 I/O。
 3. **工程扩展与核心隔离**：`engineering` 与 `engineering-adapters` 处于外围，只有领域包在 `requires.extensions` 中显式声明依赖时，Host 才向对应项目开放工程工具与钩子。
 
 ## Ports & Adapters 依赖倒置
@@ -58,7 +61,7 @@ flowchart TD
 客户端侧同样遵循严格分层：
 
 - **Web Core（`web/`）**：提供应用外壳、认证会话、项目管理、核心配置与领域管理页面，并向浏览器暴露 `@devdesk/web-sdk` 与 `@devdesk/web-kit` 共享运行时模块（`/assets/devdesk-ui.mjs`、`/assets/devdesk-kit.mjs`）。
-- **领域页面（领域 ZIP `ui/`）**：构建时将 React 及 Web SDK/Kit 标记为外部依赖，仅产出领域专属视图与样式，由 Web Core 在运行时按活动 `epoch` 与包摘要从 `/domain-assets/{epoch}/{digest}/{*path}` 动态加载进同一 React 树。
+- **领域页面（领域 ZIP `ui/`）**。构建时将 React 和 Web SDK/Kit 标记为外部依赖。运行时默认由隔离 iframe 装载，Web Core 按领域代次、包摘要及页面贡献建立能力桥。受信任签名的包可显式请求内联，由 Web Core 按目标领域从 `/domain-assets/{domain_id}/{epoch}/{digest}/{*path}` 装载。
 - **跨层隔离**：Web Core 源码禁止硬编码任何特定领域的实体类型、流程 ID 或页面路径；领域包页面只能通过 Web SDK 提供的上下文、RPC 与事件订阅与 Host 交互。详见 [Web Core 工作台](../web/core-workbench.md) 与 [Web SDK](../web/sdk.md)。
 
 ## 架构护栏与静态检查
@@ -76,6 +79,8 @@ flowchart TD
 |---|---|
 | 新增工作流完成条件或预算语义 | `domain` 类型与求值逻辑 + `core` 事实采集与调用 |
 | 新增行业实体、业务流程、验证器或页面 | 对应领域包（配置、`runtime/` 处理器、`ui/` 视图），无需改动内核 |
+| 接入现有 HTTP/OpenAPI/MCP 服务 | L2 集成模板与 Host 项目绑定 |
+| 增加可复用的宿主原语 | 使用扩展 SPI 交付 L1，按需要选择随 Host 构建或外部注册 |
 | 接入新的 Harness 协议或模型路由 | `adapters` 驱动实现 + `kernel/core` 内置定义（必要时扩展 `core` 端口能力） |
 | 新增 HTTP/RPC 入口或事件类型 | `host` 路由与 [`rpc_contracts.json`](../../crates/spi/src/rpc_contracts.json) + `schemas/rpc.schema.json` |
 | 扩展工程 Git/测试能力 | `engineering` 扩展组契约 + `engineering-adapters` 实现 + `kernel/engineering` 工具定义 |

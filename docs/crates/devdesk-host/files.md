@@ -20,7 +20,7 @@
 | [src/integrations.rs](../../../crates/host/src/integrations.rs) | [工作区装配、生命周期与功能路由](workspace-and-lifecycle.md) |
 | [src/lifecycle.rs](../../../crates/host/src/lifecycle.rs) | [工作区装配、生命周期与功能路由](workspace-and-lifecycle.md)（`Lifecycle`、`Ticket`、`Admission`） |
 | [src/loading_performance.rs](../../../crates/host/src/loading_performance.rs) | [领域包目录、模板编排与性能回归](domains-and-templates.md)（显式离线冷加载性能基准） |
-| [src/main.rs](../../../crates/host/src/main.rs) | [HTTP、认证、SSE 与 CLI 入口](http-and-security.md)（11 条 HTTP 路由、认证中间件与 CLI 子命令） |
+| [src/main.rs](../../../crates/host/src/main.rs) | [HTTP、认证、SSE 与 CLI 入口](http-and-security.md)（路由、认证中间件与 CLI 子命令） |
 | [src/model_providers.rs](../../../crates/host/src/model_providers.rs) | [工作区装配、生命周期与功能路由](workspace-and-lifecycle.md) |
 | [src/performance_history.rs](../../../crates/host/src/performance_history.rs) | [领域包目录、模板编排与性能回归](domains-and-templates.md)（性能基准用类型化历史夹具） |
 | [src/performance_repository.rs](../../../crates/host/src/performance_repository.rs) | [领域包目录、模板编排与性能回归](domains-and-templates.md)（测试用私有本地仓库种子） |

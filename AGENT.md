@@ -30,8 +30,8 @@
 | `kernel/core` | 随 Host 编译内嵌的核心目录（`core-v5`，15 类共 93 条源定义：默认配置、空领域管理员与自检流程、7 模型、6 Harness、1 Sandbox、15 Provider、5 Catalog、4 权限预设、47 工具） |
 | `kernel/engineering` | 随 Host 编译内嵌、按需门控的工程扩展工具目录（`engineering-v1`，8 条平台工具），仅向声明对应扩展组的领域包开放 |
 | `permissions/` | 8 个固定执行后端清单与 12 个不可变 SHA-256 资产（Docker seccomp/AppArmor、各 Harness 策略脚本），编译嵌入 Host |
-| `plugins/software-development` | 软件开发领域包（`0.6.43`，Engineering Standard v17，Feature v17 / Task v14，6 个处理器，3 个 Web 贡献），声明 `engineering.git/1`、`engineering.tests/1` 与 `domain.entity.purge` |
-| `plugins/ecommerce-outbound` | 电商出库领域包（`0.1.17`，Standard v3，下单/库房/配送 3 流程，13 个处理器，4 个 Web 贡献），纯通用内核能力、零工程扩展依赖 |
+| `plugins/software-development` | 软件开发领域包（`0.6.44`，Engineering Standard v17，Feature v17 / Task v14，6 个处理器，3 个 Web 贡献），声明 `engineering.git/1`、`engineering.tests/1` 与 `domain.entity.purge` |
+| `plugins/ecommerce-outbound` | 电商出库领域包（`0.1.18`，Standard v3，下单/库房/配送 3 流程，13 个处理器，4 个 Web 贡献），纯通用内核能力、零工程扩展依赖 |
 | `sdk/domain` | 领域开发 SDK（`@devdesk/domain-sdk` `0.6.0`）：`devdesk-domain` CLI、`usage-index`、Worker 引导模块、Vite/ESLint/TS 配置；发版时汇入 Host `capabilities --print` 快照、5 个 Schema、`kernel/` 与 Web `.d.ts` |
 | `schemas/`、`sql/` | 33 个离线 Draft 2020-12 JSON Schema 契约；SQLite 全局库（v25）与项目库（v65）结构及 v24→v25 迁移脚本 |
 
@@ -59,7 +59,7 @@
 
 - 一个数据集由一个 Host 独占锁定，全局库、领域包登记库、项目工程库与全局讨论库严格分库。生产全局布局为 `single-host-domain-packages-v1`，数据标记为 `devdesk-profile-runtime-v2`，SQLite 基线为 **global 25 / project 65**。v64 及更旧项目库须归档并在空目录重建；兼容全局库可用 `devdesk-host storage upgrade-global --data PATH` 从 v24 离线升至 v25。见 [数据、并发与恢复](docs/design/data-and-recovery.md) · [数据与退出](docs/design/run-binary.md#数据与退出)。
 - 项目库支持四种布局合同（`single-host-resource-v2`、`-cold-history`、`-feature-packs`、`-feature-projection`）与完整分层存储链路：`payloads/` 内容寻址外置正文、冷历史块归档（`history_archive`）、终态工作包（`feature_pack`）、7 天只读缓存（`feature_cache`）、一次性投影（`feature_projection`）以及永久清除（`domain.entity.purge`）。
-- 同一工作台最多有一个活动领域（允许空领域），客户端按 `epoch` / `domain_epoch` 访问，过期代次由 Host 拒绝。每个标签页独立选择项目，项目按领域 ID 归属并支持外部领域数据目录。
+- 同一 Host 可同时启用多个领域。每个标签页独立选择领域与项目，也可打开空领域工作台。客户端按目标领域的 `epoch` / `domain_epoch` 访问，过期代次由 Host 拒绝。项目按领域 ID 归属并支持外部领域数据目录。
 - 普通读使用已提交快照或有界版本视图；业务写携带 `command_id` 与原版本，由 `resource_versions` 短事务原子核对并提交。SQLite 物理竞争允许有界重试，副作用重发必须先核对，编辑冲突保留草稿与原版本。
 - 浏览器 SSE 遵循每源 4 连接上限（超额返回 `stream-deferred`）与共享失效尾流。100 活跃前端容量目标与门禁见 [并发验收合同](docs/plans/single-host-concurrency/ACCEPTANCE.md)。
 

@@ -51,7 +51,7 @@ domain_cli build "$DEMO_DOMAIN" --out "$PWD/onboard-demo-0.1.0.zip"
 - `domain.json`：声明包 ID `onboard-demo`、版本 `0.1.0`、入口 `runtime/worker.mjs` 以及处理器 `onboard-demo.ping`（接收空对象 `{}`，返回 `{"pong": "onboard-demo.ping"}`）。
 - `runtime/worker.mjs`：纯 ES 模块，只导出 `handlers` 表。
 
-`check` 校验包格式（`format: 2`）、协议（`domain_protocol: 2`）、JSON Schema、工具与样式规则；`build` 会重新执行检查并生成 ZIP，自动写入 `manifest.json`、逐文件 SHA-256 摘要以及从引用推导出的 `requires.handlers`。CLI 实现详见 [`sdk/domain/cli/devdesk-domain.mjs`](../../sdk/domain/cli/devdesk-domain.mjs)。
+`check` 校验包格式（`format: 2`）、协议（`domain_protocol: 3`）、JSON Schema、工具与样式规则；`build` 会重新执行检查并生成 ZIP，自动写入 `manifest.json`、逐文件 SHA-256 摘要以及从引用推导出的 `requires.handlers`。CLI 实现详见 [`sdk/domain/cli/devdesk-domain.mjs`](../../sdk/domain/cli/devdesk-domain.mjs)。
 
 ### 不依赖 Docker 的本地处理器冒烟
 

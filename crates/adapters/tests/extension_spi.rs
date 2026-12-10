@@ -10,7 +10,7 @@ use devdesk_core::{
     CoreInputProvider, Engine, EntityStore, ExtensionContext, ExtensionDescriptor,
     ExtensionReconcileOutcome, ExtensionStateStore, ExtensionToolPlan, ExtensionToolResult,
     HookDispatcher, PlatformExtension, PlatformToolRequest, RegisteredHandler, ResourceCommitStore,
-    RuntimeQueueStore, SchedulingStage, ToolSemantics, WorkspaceLeaseProvider,
+    RuntimeQueueStore, SchedulingStage, ToolSemantics, WorkflowReadStore, WorkspaceLeaseProvider,
     concurrency::{PreparedChangeSet, ReadSet, ResourceChange, ResourceKey, ResourceVersion},
     domain_protocol::Capabilities,
     extensions::{Hook, ProvidedInput},
@@ -713,8 +713,107 @@ fn extension_ledger_scopes_operations_resources_and_predicates() {
             .stages
             .contains(&SchedulingStage::Extensions)
     );
+    let retained = devdesk_core::id();
+    let engineering_extension = devdesk_engineering::STORAGE_EXTENSION;
+    let mut engineering_operation = operation(engineering_extension, true, true, 1);
+    let mut engineering_resource = resource(engineering_extension);
+    engineering_operation["owner_id"] = json!(retained);
+    engineering_resource["owner_id"] = json!(retained);
+    let root_record = |owner: &str| {
+        let id = devdesk_core::id();
+        let value = json!({
+            "id": id, "type": "workflow_instance", "definition_id": id,
+            "scope": format!("project:{project}"), "name": "Terminal workflow", "version": 1,
+            "content_hash": "fixture", "refs": {},
+            "data": {"owner_id":owner,"root_instance_id":id,"status":"completed","steps":[]},
+            "immutable": false, "revision": 1, "created_at": 1
+        });
+        (ResourceKey::new("governance", id), 0, value)
+    };
+    apply(
+        "terminal-work-items",
+        vec![
+            root_record(&retained),
+            root_record(doomed_id),
+            (
+                operation_key(engineering_extension),
+                0,
+                engineering_operation.clone(),
+            ),
+            (resource_key(engineering_extension), 0, engineering_resource),
+            (
+                ResourceKey::extension_state(engineering_extension, "owned-state"),
+                0,
+                json!({"value":{"marker":"owned"},"project_id":project,"owner_id":retained}),
+            ),
+        ],
+    )
+    .unwrap();
+    let store_root = PathBuf::from(store.root());
+    let pack_path = |owner: &str| store_root.join("features").join(format!("{owner}.pack"));
+    store.maintain_terminal_history().unwrap();
+    assert!(pack_path(doomed_id).is_file());
+    assert!(
+        !pack_path(&retained).exists(),
+        "the engineering operation still blocks its own archive"
+    );
+
+    engineering_operation["runnable"] = json!(false);
+    engineering_operation["blocking"] = json!(false);
+    engineering_operation["revision"] = json!(2);
+    apply(
+        "complete-engineering-work",
+        vec![(
+            operation_key(engineering_extension),
+            1,
+            engineering_operation,
+        )],
+    )
+    .unwrap();
+    store.maintain_terminal_history().unwrap();
+    let assert_pack = |owner: &str, extension: &str| {
+        let input = fs::File::open(pack_path(owner)).unwrap();
+        let mut archive = zip::ZipArchive::new(input).unwrap();
+        let database = dir.path().join(format!("{owner}-archived.sqlite3"));
+        std::io::copy(
+            &mut archive.by_name("feature.sqlite3").unwrap(),
+            &mut fs::File::create(&database).unwrap(),
+        )
+        .unwrap();
+        let conn = rusqlite::Connection::open(database).unwrap();
+        for table in [
+            "extension_operations",
+            "extension_resources",
+            "extension_state",
+        ] {
+            let facts = conn
+                .prepare(&format!("SELECT extension_id, owner_id FROM {table}"))
+                .unwrap()
+                .query_map([], |row| {
+                    Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+                })
+                .unwrap()
+                .collect::<rusqlite::Result<Vec<_>>>()
+                .unwrap();
+            assert_eq!(facts, [(extension.to_owned(), owner.to_owned())]);
+        }
+        let revisions: i64 = conn
+            .query_row(
+                "SELECT count(*) FROM resource_versions WHERE kind IN ('extension_operation', 'extension_resource', 'extension_state')",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(revisions, 3);
+    };
+    assert_pack(doomed_id, second);
+    assert_pack(&retained, engineering_extension);
+    let retained_pack = fs::read(pack_path(&retained)).unwrap();
+
     let receipt = store.purge_domain_work(&purge, &|_| Ok(())).unwrap();
     assert_eq!(receipt, json!({"id":doomed_id,"deleted":true}));
+    assert!(!pack_path(doomed_id).exists());
+    assert_eq!(fs::read(pack_path(&retained)).unwrap(), retained_pack);
     let records = store
         .read_resources(&[
             operation_key(first),

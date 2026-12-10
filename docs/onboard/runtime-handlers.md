@@ -103,7 +103,7 @@ Worker 没有磁盘和网络权限，所有需要读取项目数据的处理器�
 - 处理器中从 `core.entities` 读取对象数组，每项包含 `id`、`type_ref`、`revision`、`relations`、`data` 与 `workflow` 摘要。
 - **前端/RPC 调用注意**：通过 `query.domain.invoke` 调用声明了 `core: "domain.entities"` 的处理器时，**必须传入 `project_id`**（详见 [Web 界面与非浏览器客户端](./web-and-clients.md)）。
 
-### `core: "engineering.git.snapshot"` 与 `"engineering.git.head"`（L2 工程扩展）
+### `core: "engineering.git.snapshot"` 与 `"engineering.git.head"`（L1 工程扩展）
 
 仅当 `requires.extensions` 声明了 `"engineering.git/1"` 时可用：
 - `engineering.git.head`：向处理器传入 `{"head": "<oid>"}`。
@@ -223,7 +223,7 @@ Worker 没有磁盘和网络权限，所有需要读取项目数据的处理器�
 
 ## 6. Docker 沙箱边界与本地单元测试
 
-Host 每次调用处理器都会在受限容器内一次性执行（`--rm --pull=never`），完整上限可随时从 `GET /capabilities` 的 `worker` 字段读取：
+Host 按包摘要与入口复用受限 ESM Worker 容器。各项限制可通过 `GET /capabilities` 的 `worker` 字段读取：
 
 | 限制项 | 0.6.0 默认值 | 开发者注意事项 |
 |---|---|---|

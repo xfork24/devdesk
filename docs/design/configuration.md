@@ -43,6 +43,8 @@ flowchart LR
 
 ## 模型服务商路由与 `model_profile_digest`
 
+项目和工作配置可通过 `role_runtime_bindings` 按岗位覆盖默认 Harness 与模型。Host 在工作流启动时校验并冻结采用的组合。扩展专属配置通过通用 `extension_configurations` 保存，按扩展声明的槽位解释。例如测试扩展用相应配置填充流程的测试输入。
+
 同一份 `model` 源修订可以被多种 Harness 的 Capability 共同引用：
 
 - `model` 通过 `provider` 声明所属服务商系列（如 DeepSeek、智谱、MiniMax、OpenAI、Ollama）。

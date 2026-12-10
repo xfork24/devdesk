@@ -6,8 +6,8 @@
 
 `Workspace::open` 负责数据集启动与项目装配，测试通过 `open_with_adapters` 注入适配器。全局讨论和后台调度分别由各自的 Workspace 模块实现。 [项目与装配](../../../crates/host/src/workspace/projects.rs) · [全局讨论](../../../crates/host/src/workspace/global_discussion.rs) · [后台调度](../../../crates/host/src/workspace/scheduler.rs)
 
-1. **初始化出厂包与注册扩展**：装载 `devdesk_adapters::factory_bundle::initialize()`，调用 [`devdesk_engineering_adapters::register()`](../../../crates/engineering-adapters/src/lib.rs) 与 [`devdesk_engineering_adapters::execution_adapters(root)`](../../../crates/engineering-adapters/src/lib.rs) 构造 `RoutingHarness`、`CliGit`、`CommandTests` 与 `GitHubPullRequests`。
-2. **打开全局与领域存储**：打开 `GlobalStore`（持数据集独占锁），初始化 `DomainPackages`、运行准备服务、`EventHub` 与 `Background` 调度器。
+1. **初始化出厂包并注册内置扩展**。Host 注册 `core.workspace/1`，默认构建再装配 [工程扩展适配器](../../../crates/engineering-adapters/src/lib.rs)。
+2. **打开全局与领域存储**。Host 持数据集独占锁打开 `GlobalStore`，按持久登记复验外部 L1，恢复兼容领域的启用状态，然后提供事件与后台调度。
 3. **构造 `Engine`**：为全局配置、全局讨论与每个明确项目分别构造并缓存独立 `Engine`，注入 `SqliteStore`、`FileArtifacts`、`NativeTools`、`experience::Reader`、`ConfigurationBackend`、执行适配器以及 [`domains::ProjectReader`](../../../crates/host/src/domains.rs)（实现 `ports::DomainReader`）。一旦进入具体 `project_engine`，就不会受其他浏览器标签页切换项目的影响。
 
 ## 2. 进程生命周期与准入控制（[lifecycle.rs](../../../crates/host/src/lifecycle.rs)）

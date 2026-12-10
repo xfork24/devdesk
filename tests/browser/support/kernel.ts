@@ -1,9 +1,9 @@
 import { test as base } from "@playwright/test";
 import { spawn } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
-import { readFileSync, mkdtempSync, rmSync } from "node:fs";
+import { readFileSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 import { createInterface } from "node:readline";
 import { setTimeout as delay } from "node:timers/promises";
 import { coreWeb, hostBinary } from "./artifacts";
@@ -26,6 +26,7 @@ type Fixtures = {
   domainPackages: string[];
   trustedInlinePackages: boolean;
   forceDomainIframe: boolean;
+  offlineDocker: boolean;
 };
 
 async function inlineSigner(
@@ -90,8 +91,9 @@ export const test = base.extend<Fixtures>({
   domainPackages: [[], { option: true }],
   trustedInlinePackages: [false, { option: true }],
   forceDomainIframe: [false, { option: true }],
+  offlineDocker: [false, { option: true }],
   kernel: async (
-    { domainPackages, trustedInlinePackages, forceDomainIframe },
+    { domainPackages, trustedInlinePackages, forceDomainIframe, offlineDocker },
     use,
     info,
   ) => {
@@ -99,6 +101,8 @@ export const test = base.extend<Fixtures>({
     const kernelEnv = { ...process.env };
     delete kernelEnv.DEVDESK_ACCESS_TOKEN;
     if (forceDomainIframe) kernelEnv.DEVDESK_FORCE_DOMAIN_IFRAME = "1";
+    if (offlineDocker)
+      kernelEnv.PATH = [directory, kernelEnv.PATH].join(delimiter);
     const child = spawn(
       hostBinary,
       ["--data", directory, "--port", "0", "--web-dir", coreWeb],
@@ -187,6 +191,11 @@ export const test = base.extend<Fixtures>({
           throw new Error(
             `domain.activate ${file}: ${JSON.stringify(activated.error)}`,
           );
+      }
+      if (offlineDocker) {
+        writeFileSync(join(directory, "docker"), "#!/bin/sh\nexit 1\n", {
+          mode: 0o700,
+        });
       }
       await use({ origin, rpc, packageBytes });
     } finally {

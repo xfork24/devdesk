@@ -16,7 +16,7 @@ Host 通过 [workspace/mod.rs](../../../crates/host/src/workspace/mod.rs) 的 `W
 1. `Controllers`（经理事件与唤醒）
 2. `Tools`（外部 HTTP/MCP 工具轮询与核对）
 3. `Platform`（平台工具准备、执行、观察与回执回复）
-4. `Repositories`（仓库操作与回执投影）
+4. `Extensions`（按通用扩展账本推进操作并核对回执，包含 Git 仓库操作）
 5. `Conversations`（会话启动、轮次派发、协议轮询与回收）
 6. `Workflows`（待处理意图驱动、输出接纳与规则求值）
 7. `PlanChanges`（计划变更等待停止与提交）

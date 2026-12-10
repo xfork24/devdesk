@@ -1,6 +1,160 @@
 use super::*;
 
+fn discussion_permission() -> Error {
+    err("permission_denied", "此讨论不属于领域页面的授权范围")
+}
+
+fn owned_discussion_role(
+    catalog: &ConfigurationCatalogSnapshot,
+    agent: &str,
+    roles: &std::collections::BTreeSet<&str>,
+) -> Result<()> {
+    let role = catalog
+        .record(agent)
+        .filter(|record| record.r#type == "agent" && record.scope.is_global())
+        .and_then(|record| devdesk_domain::reference_value(&record.refs, "role_ref").as_str())
+        .and_then(|role_ref| catalog.record(role_ref))
+        .and_then(devdesk_core::package_role_identity);
+    if role.is_some_and(|role| roles.contains(role)) {
+        Ok(())
+    } else {
+        Err(discussion_permission())
+    }
+}
+
+fn discussion_resource(engine: &Engine, kind: &str, id: &Value) -> Result<Value> {
+    let key = concurrency::ResourceKey::new(kind, id.as_str().ok_or_else(discussion_permission)?);
+    engine
+        .store
+        .read_resources(&[key])?
+        .into_iter()
+        .next()
+        .and_then(|row| row.value)
+        .ok_or_else(discussion_permission)
+}
+
 impl Workspace {
+    /// Bind detached discussion operations to a Role shipped by the active package.
+    /// The detached discussion database is shared with the native workbench.
+    pub(crate) fn authorize_domain_discussion(
+        &self,
+        domain: &str,
+        epoch: u64,
+        method: &str,
+        params: &mut Value,
+    ) -> Result<()> {
+        let sources = self
+            .domain_packages()?
+            .domain_sources_at(Some(domain), epoch)?;
+        let roles = sources
+            .iter()
+            .filter(|source| source.r#type == "role")
+            .map(|source| source.definition_id.as_str())
+            .collect::<std::collections::BTreeSet<_>>();
+        let payload = &params["payload"];
+        if matches!(method, "query.role_experience" | "experience.delete") {
+            let selection = if method == "experience.delete" {
+                payload
+            } else {
+                params
+            };
+            return if selection["role_id"]
+                .as_str()
+                .is_some_and(|role| roles.contains(role))
+            {
+                Ok(())
+            } else {
+                Err(discussion_permission())
+            };
+        }
+
+        let select_agent = |agent: &Value| {
+            let (catalog, _, _) = self.configuration_bundle(Some(epoch))?;
+            owned_discussion_role(
+                &catalog,
+                agent.as_str().ok_or_else(discussion_permission)?,
+                &roles,
+            )
+        };
+        let engine = self
+            .opened
+            .lock()
+            .unwrap()
+            .get(GLOBAL_DISCUSSION_NAMESPACE)
+            .cloned();
+        let owned_session = |id: &Value| -> Result<Value> {
+            let engine = engine.as_deref().ok_or_else(discussion_permission)?;
+            let session = discussion_resource(engine, "session", id)?;
+            if session["scope"] != "global" || session["owner_id"] != "global" {
+                return Err(discussion_permission());
+            }
+            let catalog = engine.store.configuration_snapshot()?;
+            owned_discussion_role(
+                &catalog,
+                session["agent"]
+                    .as_str()
+                    .ok_or_else(discussion_permission)?,
+                &roles,
+            )?;
+            Ok(session)
+        };
+
+        match method {
+            "query.sessions" => {
+                let anchor = &params["workflow_session_id"];
+                let agent = if anchor.is_null() {
+                    select_agent(&params["agent"])?;
+                    params["agent"].clone()
+                } else {
+                    owned_session(anchor)?["agent"].clone()
+                };
+                // Do not combine this detached list with a caller-supplied
+                // workflow/step or an unbounded Agent selection.
+                *params = json!({
+                    "scope":"global", "owner_id":"global", "agent":agent,
+                    "workflow_session_id":anchor, "offset":params["offset"], "limit":params["limit"]
+                });
+            }
+            "query.session" => {
+                owned_session(&params["id"])?;
+            }
+            "session.open" => {
+                if params["target"] != "global"
+                    || payload["snapshot_id"].is_string()
+                    || payload["predecessor"].is_string()
+                    || payload["configured_execution_id"].is_string()
+                    || payload["controller_id"].is_string()
+                {
+                    return Err(discussion_permission());
+                }
+                if let Some(source) = payload.get("continue_from") {
+                    let session = owned_session(&source["session_id"])?;
+                    if payload["agent_instance_id"].is_null()
+                        || payload["agent_instance_id"]
+                            != session["runtime_binding"]["agent_configuration"]["agent_instance_id"]
+                    {
+                        return Err(discussion_permission());
+                    }
+                } else {
+                    if !payload["agent_instance_id"].is_null() {
+                        return Err(discussion_permission());
+                    }
+                    select_agent(&payload["agent"])?;
+                }
+            }
+            "conversation.cancel" => {
+                let engine = engine.as_deref().ok_or_else(discussion_permission)?;
+                let turn = discussion_resource(engine, "turn", &params["target"])?;
+                owned_session(&turn["session_id"])?;
+            }
+            "conversation.send" | "conversation.delete_turn" | "session.delete" => {
+                owned_session(&params["target"])?;
+            }
+            _ => return Err(discussion_permission()),
+        }
+        Ok(())
+    }
+
     pub(super) fn open_conversation(&self, e: &Engine, command: Command) -> Result<Value> {
         e.open_prepared_session(&self.session_resources(), command)
     }

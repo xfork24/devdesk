@@ -1153,16 +1153,6 @@ test("项目默认调度与 Profile 保存恢复，已配置项目不提示默�
   const mode = panel.getByLabel("默认调度模式", { exact: true });
   const profile = panel.getByLabel("Harness Profile", { exact: true });
   const fullAccess = "builtin-permission-harness-full-access:2";
-  const expectedAgentNames = {
-    "Project Manager": "Pi · GLM 5.3 Flash",
-    "Team Manager": "Team Manager · Codex · GPT-6.2 Sol High",
-    "Requirements Analyst": "Requirements Analyst · ZCode · GLM 5.3 Flash",
-    "Software Architect": "Software Architect · DSH · GLM 5.3",
-    "Software Developer": "Software Developer · Pi · GLM 5.3 Flash",
-    "Independent Reviewer":
-      "Independent Reviewer · OpenCode · MiniMax M3.1 Flash",
-    "Test Engineer": "Test Engineer · MCode · MiniMax M3",
-  };
   const defaultNotice = page.locator(".notice").filter({
     hasText: "默认配置已准备好",
   });
@@ -1196,12 +1186,22 @@ test("项目默认调度与 Profile 保存恢复，已配置项目不提示默�
     ],
   ).toMatch(/^software-development\.agent-product-project-manager:[1-9]\d*$/);
   expect(Object.keys(defaults.role_agent_bindings)).toHaveLength(7);
-  for (const [role, name] of Object.entries(expectedAgentNames)) {
+  const bindings = Object.entries(defaults.role_agent_bindings);
+  const { records } = await rpc(page, "query.configuration_records", {
+    project_id: project.id,
+    refs: bindings.flat(),
+  });
+  for (const [roleId, agentId] of bindings) {
+    const role = records.find((row: { id: string }) => row.id === roleId);
+    const agent = records.find((row: { id: string }) => row.id === agentId);
     const select = panel.getByLabel(
-      role === "Team Manager" ? "编排 Agent" : `${role} 的 Agent`,
+      roleId === defaults.orchestrator_role_ref
+        ? "编排 Agent"
+        : `${role.name} 的 Agent`,
       { exact: true },
     );
-    await expect(select.locator("option:checked")).toContainText(name);
+    await expect(select).toHaveValue(agent.id);
+    await expect(select.locator("option:checked")).toContainText(agent.name);
   }
   await expect(mode).toHaveValue("agent");
   await expect(profile).toHaveValue(fullAccess);

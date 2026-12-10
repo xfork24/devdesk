@@ -2,7 +2,7 @@
 
 本页是 DevDesk 0.6.0 对外协议的权威参考。调用面分工先见[工具与调用面](../interfaces.md)。完整请求/响应 Schema 定义于 [`schemas/rpc.schema.json`](../../../schemas/rpc.schema.json)，全部方法登记、访问类别与实现位点以 [`crates/spi/src/rpc_contracts.json`](../../../crates/spi/src/rpc_contracts.json) 为准。
 
-## HTTP 路由（共 11 个）
+## HTTP 路由
 
 | 方法与路径 | 类别 | 核心作用与安全约束 |
 |---|---|---|
@@ -15,12 +15,14 @@
 | `GET /capabilities` | 读取 | 返回 `package_format`、`domain_protocol`、`platform_handlers`、`core_inputs`、`extensions`、`rpc`、`worker` 沙箱边界及 Host `lifecycle` |
 | `GET /events` | 读取（SSE） | 订阅项目或配置事件流；需明确作用域与游标（领域项目须携带 `project_id` 与 `domain_epoch`） |
 | `GET /artifacts/{id}` | 读取 | 读取封存产物正文；需明确 `project_id`（及适用时的 `domain_epoch`），强制校验 SHA-256，不接受宿主机路径 |
-| `GET /domain-events` | 读取（SSE） | 订阅全局活动领域代次切换事件；建连时推送当前 `epoch`，切换时推送 `domain` 事件 |
-| `GET /domain-assets/{epoch}/{digest}/{*path}` | 读取 | 为 Web Core 提供活动领域包的前端静态模块与样式，强制要求会话有效且 `epoch` 与包 `digest` 均匹配当前活动包 |
+| `GET /domain-events` | 读取（SSE） | 订阅领域目录变更。`domain` 事件含目录时钟 `epoch` 和各已启用领域的 `id`、`digest`、`version` 与 `epoch` |
+| `GET /domain-assets/{domain_id}/{epoch}/{digest}/{*path}` | 读取 | 提供经授权的同源领域资源，校验会话与目标领域版本 |
+| `GET /domain-sandbox/{domain_id}/{epoch}/{digest}/{contribution}` | 读取 | 校验资产令牌与当前领域页面绑定，返回带独立 CSP 的 iframe 引导文档 |
+| `GET /sandbox-assets/{asset_token}/{*path}` | 读取 | 提供令牌允许的领域及共享静态资源，支持隔离 iframe 的不透明源 |
 
 ## SSE 事件流与连接配额
 
-- **客户端订阅模式**：工作台通过 `GET /domain-events` 跟踪全局领域代次，通过 `GET /events?tail=true&configuration=true&project_id=ID&domain_epoch=EPOCH` 订阅活动领域的项目事件。事件 ID 编码作用域与游标，同作用域重连可通过 `Last-Event-ID` 续接窗口内事件。`stream.ready` 表示流就绪，`stream.reset` 表示客户端须重新全量读取视图。
+- **客户端订阅模式**。工作台通过 `GET /domain-events` 跟踪已启用领域列表和目录时钟，通过 `GET /events?tail=true&configuration=true&project_id=ID&domain_epoch=EPOCH` 订阅目标领域项目。在同一作用域重连可用 `Last-Event-ID` 续接。 `stream.ready` 表示就绪，`stream.reset` 表示需要重新读取视图。
 - **首屏游标对齐**：`query.workspace`、`query.ui_bootstrap`、`query.execution_workspace` 与 `query.domain.entities` 均返回与数据同事务快照的 `event_cursor`，前端据此判定初次 `stream.ready` 是否已被当前读覆盖（并行首屏可取较小游标比对）。
 - **HTTP/1 四连接预算**：单个浏览器的 `/domain-events` 与 `/events` 共享 **4 条**长期 SSE 连接配额；触及配额时 Host 发送 **`stream-deferred`** 并结束该流，浏览器随后退避重试，持续等待时活动流执行有界轮换（见 [`event_hub.rs`](../../../crates/host/src/event_hub.rs)）。
 - **内存缓冲硬上限**：事件中心强制三级上限——进程级总缓冲 **`16 MiB`**、单作用域缓冲 **`1 MiB`**、单条事件 **`64 KiB`**，防止慢消费或突发日志导致内存失控。
@@ -28,16 +30,19 @@
 
 ## 领域包接口
 
-客户端从 `GET /capabilities` 读取 Host 能力目录（`package_format: 2`、`domain_protocol: 2`），已认证客户端通过 `query.domain.active` 获取当前 `epoch`、活动包元数据、贡献目录与源修订（`active` 为空表示空领域）。
+客户端从 `GET /capabilities` 读取 Host 能力目录（`package_format: 2`、`domain_protocol: 3`），已认证客户端通过 `query.domain.active` 获取已启用领域列表 `domains`，以及当前目标领域的 `epoch`、包元数据、贡献目录与源修订。多领域客户端可携带 `domain_id` 选择目标领域。
 
 > **`epoch` 与 `domain_epoch` 参数约定**：`domain.*` 与 `query.domain.*` 专属接口使用参数名 **`epoch`**；复用平台 RPC（如 `workflow.step.dispatch`、`query.workspace`、`configuration.*`）以及 `/events`、`/artifacts/{id}` 在读取或操作活动领域项目与领域配置时，携带参数 **`domain_epoch`**（省略时默认落入核心工作台作用域）。
 
 | 方法 | 职责与关键约束 |
 |---|---|
-| `domain.install` | 提交 Base64 编码 ZIP `archive`（上限 2 MiB），校验格式 2/协议 2、SHA-256 与依赖协商，返回 ZIP 摘要；同内容幂等重放 |
+| `domain.review` | 预览待安装 ZIP 的签名、风险、申报权限和审阅摘要。领域管理页在确认安装时提交相应摘要 |
+| `domain.install` | 提交 Base64 编码 ZIP `archive`（上限 2 MiB），校验格式 2/协议 3、SHA-256 与依赖协商，返回 ZIP 摘要；同内容幂等重放 |
 | `domain.activate` / `domain.deactivate` / `domain.uninstall` | 提交 `digest`、原 `epoch` 及可选 `force`（默认 `false`）。切换与停用检查在途工作流与待核对仓库操作（已确认取消且仅剩待核对记录允许切换）；删除活动包检查正在执行的工作流；受阻返回含项目名的 `domain_busy`。`force: true` 跳过活动检查但保留全部项目数据与修订 |
 | `query.domain.installed` | 列出所有已安装领域包的版本、ID、摘要与激活状态 |
-| `query.domain.active` | 返回当前 `epoch`、活动包详情、贡献目录与源修订 |
+| `query.domain.active` | 返回多领域目录与目标领域的活动包详情、贡献目录与源修订 |
+| `query.domain.sandbox` / `domain.sandbox.release` | 供 Web Core 为确定的领域页面申请和释放能力。Host 按当前包与项目作用域核对经桥接的 RPC 和项目 SSE |
+| `domain.integration.instantiate` | 按活动包的集成模板建立 Host 接入来源并发布工具，可传入项目作用域 |
 | `query.domain.contribution` | 提交 `epoch`、贡献 ID 与 `input`，读取声明了 `projection: true` 的领域公开投影 |
 | `query.domain.invoke` | 提交 `epoch`、包内 `handler` 与 `input` 调用沙箱只读处理器；使用 `domain.entities` 内核输入时需附带 `project_id`。业务拒绝返回 `domain_handler_rejected`，worker 异常返回 `domain_worker_failed` |
 | `domain.project.create` | 提交 `epoch`、`title`、`command_id` 与可选 `connection`（由包 `project_connection` 处理器规范化，原样保存不超过 64 KiB）。声明 `engineering.git/1` 的包会同步登记仓库，设 `reuse_connection: true` 可按领域 ID + 仓库 + 主分支复用已有或曾移除的项目 |

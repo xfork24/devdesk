@@ -342,6 +342,38 @@ impl Engine {
         Ok(facts)
     }
 
+    pub(crate) fn configuration_publication_base(
+        &self,
+    ) -> Result<Arc<ConfigurationCatalogSnapshot>> {
+        let before_store = self.store.configuration_snapshot()?;
+        let ephemeral = if self.store.project_id().is_none() {
+            current_ephemeral_domain_sources()
+        } else {
+            Vec::new()
+        };
+        if ephemeral.is_empty() {
+            Ok(before_store)
+        } else {
+            let mut overlaid = before_store.state.as_ref().clone();
+            let mut existing: BTreeSet<String> =
+                overlaid.governance.iter().map(|r| r.id.clone()).collect();
+            for source in ephemeral {
+                if existing.insert(source.id.clone()) {
+                    overlaid.governance.push(source);
+                }
+            }
+            register_template_members(
+                &mut overlaid,
+                template_catalog_generation(&before_store.state),
+            );
+            Ok(Arc::new(ConfigurationCatalogSnapshot::new(
+                overlaid,
+                before_store.revision,
+                before_store.repository_ready,
+            )?))
+        }
+    }
+
     pub(crate) fn native_configuration_command(
         &self,
         method: &str,
@@ -415,33 +447,7 @@ impl Engine {
         if let Some(receipt) = self.store.replay_commit(&c.command_id, fingerprint)? {
             return Ok(Some(receipt.result));
         }
-        let before_store = self.store.configuration_snapshot()?;
-        let ephemeral = if self.store.project_id().is_none() {
-            current_ephemeral_domain_sources()
-        } else {
-            Vec::new()
-        };
-        let before = if ephemeral.is_empty() {
-            before_store
-        } else {
-            let mut overlaid = before_store.state.as_ref().clone();
-            let mut existing: BTreeSet<String> =
-                overlaid.governance.iter().map(|r| r.id.clone()).collect();
-            for source in ephemeral {
-                if existing.insert(source.id.clone()) {
-                    overlaid.governance.push(source);
-                }
-            }
-            register_template_members(
-                &mut overlaid,
-                template_catalog_generation(&before_store.state),
-            );
-            Arc::new(ConfigurationCatalogSnapshot::new(
-                overlaid,
-                before_store.revision,
-                before_store.repository_ready,
-            )?)
-        };
+        let before = self.configuration_publication_base()?;
         let transfer = configuration_transfer_witness(self.store.as_ref())?;
         if template_definition_write(method)
             && let Some(target) = c.target.as_deref().and_then(|id| before.record(id))

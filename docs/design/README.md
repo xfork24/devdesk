@@ -1,6 +1,6 @@
 # DevDesk 系统架构设计
 
-DevDesk 0.6.0 是一个领域中立的工作流与 Agent 协同平台。内核 Host 管理项目、配置源、工作流、Agent 会话、权限、产物与历史；具体业务对象、流程与界面通过可插拔的领域包（Domain Package）按需加载；Web Core 与其他客户端通过同一套协议接入。
+DevDesk 0.6.0 是一个领域中立的工作流与 Agent 协同平台。L0 Host 与 Web Core 管理状态、权限、流程和客户端访问。L1 提供可注册的宿主能力，L2 以领域 ZIP 交付业务对象、流程、处理器和界面。新增领域通常只需要开发并安装一个 L2 包。
 
 ## 阅读路径
 
@@ -14,14 +14,14 @@ DevDesk 0.6.0 是一个领域中立的工作流与 Agent 协同平台。内核 H
 | 主题 | 核心内容 |
 |---|---|
 | [系统总览](overview.md) | 解决的问题、单 Host + SQLite + Docker 拓扑、本地/远程/纯 API 模式与核心取舍 |
-| [分层与依赖](layers.md) | 6 个 Rust Workspace Crate 依赖图、Ports & Adapters 倒置、Web Core/领域包边界与护栏 |
+| [分层与依赖](layers.md) | 7 个 Rust Workspace Crate 的依赖图、SPI、端口装配与 Web 隔离 |
 | [领域中立数据模型](domain-model.md) | Project、领域对象与关系、Workflow/Step、Agent/Session/Turn、Delivery/Artifact/Material 及版本轴 |
 | [配置生命周期](configuration.md) | 15 类配置源、目录归属、不可变修订生命周期、模型服务商路由、停用与多库模板重置 |
 | [工作流执行模型](workflow.md) | 4 种步骤执行器、3 种驱动、状态机、预算与显式时间上限、重试草稿、返工、计划变更与恢复升级 |
 | [Agent 运行与通信](agent-runtime.md) | 6 种受管 Harness 与 Docker Sandbox、经理调度时序、协议桥接、结构化输出修复、角色讨论与经验子系统 |
-| [领域平台架构](domain-platform.md) | L0/L1/L2 分层、五类发行制品依赖、能力协商、扩展组、证据门禁、沙箱 Worker 与版本生命周期 |
+| [领域平台架构](domain-platform.md) | L0/L1/L2 职责、源码与接入方式、多领域生命周期、能力协商及隔离 |
 | [工具与调用面](interfaces.md) | HTTP/JSON-RPC/SSE、Agent 工具面与 Rust 内部端口的职责边界及同步/异步执行模型 |
-| [存储、并发与恢复](data-and-recovery.md) | SQLite 基线与 4 种项目布局、冷历史与 Work Pack 分层存储、OCC/幂等、Intent-First 核对与重启恢复 |
+| [存储、并发与恢复](data-and-recovery.md) | SQLite v65 通用扩展账本、旧库兼容门禁、冷历史、Work Pack、OCC 与重启恢复 |
 | [权限与凭据](security.md) | 6 条信任边界、双层权限模型与 8 个执行后端、系统凭据库、OAuth/外呼限制与远程认证 |
 | [运行指南](run-binary.md) | 独立发行与启动、模型与运行时准备、数据维护与退出、Linux AppArmor 策略、远程连接与故障排查 |
 | [质量与边界](quality-and-limits.md) | 五层测试金字塔、架构取舍、支持矩阵与百并发前端容量目标、诊断与性能观测顺序 |
@@ -31,7 +31,7 @@ DevDesk 0.6.0 是一个领域中立的工作流与 Agent 协同平台。内核 H
 
 | 参考文档 | 内容范围 |
 |---|---|
-| [HTTP、RPC 与事件参考](reference/rpc.md) | 11 个 HTTP 路由、SSE 流与连接配额、领域包接口、JSON-RPC 2.0 方法族、并发设置与错误码 |
+| [HTTP、RPC 与事件参考](reference/rpc.md) | HTTP 路由、SSE 流与连接配额、领域包接口、JSON-RPC 2.0 方法族、并发设置与错误码 |
 | [Agent 工具与 Host 调度原语](reference/tools-and-primitives.md) | 41 个内核平台工具、8 个工程扩展工具、领域/原生/外部/经验工具与 Host 内部 Rust 端口原语 |
 | [Harness、模型与外部接入](reference/integrations.md) | 6 种受管 Harness 协议与模型目录矩阵、Ollama 容器路由、HTTP/OpenAPI/MCP/OAuth 与 Skill 边界 |
 | [数据格式与契约](reference/contracts.md) | 33 份 JSON Schema 地图、根引用规范、输出与内容检查规则、五类版本轴区分 |

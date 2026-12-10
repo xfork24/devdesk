@@ -1,6 +1,6 @@
 import { expect, type Page } from "@playwright/test";
 import { test } from "./fixtures";
-import { workbenchCall } from "../support/domain";
+import { domainDefaults, workbenchCall } from "../support/domain";
 import { useMockCodexCatalog } from "../support/model-catalog";
 import type { Row } from "../../../web/src/sdk/rpc-types";
 
@@ -44,12 +44,6 @@ test("Spec 正文之前展示确切 Delivery 与 Capability，Delivery 展示生
         link.previousElementSibling!.getBoundingClientRect().right,
     );
   expect(Math.abs(referenceGap - 4)).toBeLessThan(1);
-  await expect(
-    usage.getByRole("link", {
-      name: "Independent Review Capability · DSH · GLM 5.3",
-      exact: true,
-    }),
-  ).toBeVisible();
   await expect(
     usage.getByRole("link", {
       name: "Independent Review Capability · Codex · GPT-6.2 Sol High",
@@ -99,12 +93,12 @@ test("Spec 正文之前展示确切 Delivery 与 Capability，Delivery 展示生
   ).toBe(true);
   await usage
     .getByRole("link", {
-      name: "Independent Review Capability · DSH · GLM 5.3",
+      name: "Independent Review Capability · Codex · GPT-6.2 Sol High",
       exact: true,
     })
     .click();
   await expect(page.getByLabel("名称", { exact: true })).toHaveValue(
-    "Independent Review Capability · DSH · GLM 5.3",
+    "Independent Review Capability · Codex · GPT-6.2 Sol High",
   );
   const specLink = page.getByRole("link", {
     name: "查看 Review Report Specification · v4",
@@ -287,12 +281,9 @@ test("Spec 引用可定位到默认评审步骤和 GPT 需求分析能力", asyn
   const reviewer = agents.records.filter(
     (row: Row) => row.role_ref === "software-development.role-reviewer:2",
   );
-  expect(reviewer.map((row: Row) => row.name)).toEqual(
-    expect.arrayContaining([
-      "Independent Reviewer · DSH · GLM 5.3",
-      "Independent Reviewer · Codex · GPT-6.2 Sol High",
-      "Independent Reviewer · DSH · MiniMax M3.1 Flash",
-    ]),
+  const defaults = await domainDefaults(page);
+  expect(reviewer.map((row: Row) => row.id)).toContain(
+    defaults.role_agent_bindings["software-development.role-reviewer:2"],
   );
 });
 
@@ -537,7 +528,7 @@ test("Skill、HTTP 工具和原生工具显示 Capability 引用，提交后同�
     page.getByRole("tab", { name: "Internal Tools", exact: true }),
   ).toHaveAttribute("aria-selected", "true");
   const toolList = internal.locator(".configuration-list");
-  await expect(toolList.getByRole("button")).toHaveCount(49);
+  await expect(toolList.getByRole("button")).toHaveCount(50);
   const detail = internal.getByRole("article", { name: "内部工具详情" });
   await expect(detail.locator("code").first()).toHaveText("spec.lint");
   const [listBox, detailBox] = await Promise.all([
@@ -551,18 +542,12 @@ test("Skill、HTTP 工具和原生工具显示 Capability 引用，提交后同�
       exact: true,
     }),
   ).toBeVisible();
-  for (const model of [
-    "DSH · GLM 5.3",
-    "Codex · GPT-6.2 Sol High",
-    "DSH · MiniMax M3.1 Flash",
-  ]) {
-    await expect(
-      detail.getByLabel("被引用情况").getByRole("link", {
-        name: `Team Orchestration Capability · ${model}`,
-        exact: true,
-      }),
-    ).toBeVisible();
-  }
+  await expect(
+    detail.getByLabel("被引用情况").getByRole("link", {
+      name: "Team Orchestration Capability · Codex · GPT-6.2 Sol High",
+      exact: true,
+    }),
+  ).toBeVisible();
   await internal.getByRole("button", { name: /Run Independent Tests/ }).click();
   await expect(detail.locator("code").first()).toHaveText("tests.run");
   await expect(detail).toContainText("builtin-sandbox-docker:2");
@@ -616,17 +601,11 @@ test("Skill、HTTP 工具和原生工具显示 Capability 引用，提交后同�
       `/?tab=components&config_tab=skills&config_object=${encodeURIComponent(skill)}`,
     );
     const skillUsage = page.getByLabel("被引用情况", { exact: true });
-    for (const model of [
-      "DSH · GLM 5.3",
-      "Codex · GPT-6.2 Sol High",
-      "DSH · MiniMax M3.1 Flash",
-    ]) {
-      await expect(
-        skillUsage.getByRole("link", {
-          name: `Independent Review Capability · ${model}`,
-          exact: true,
-        }),
-      ).toBeVisible();
-    }
+    await expect(
+      skillUsage.getByRole("link", {
+        name: "Independent Review Capability · Codex · GPT-6.2 Sol High",
+        exact: true,
+      }),
+    ).toBeVisible();
   }
 });

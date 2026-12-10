@@ -41,6 +41,10 @@
 
 所有外部 HTTP/MCP 调用都在独立受管 Docker 工具 Worker（[`tool-worker.mjs`](../../../crates/adapters/runtime/tool-worker.mjs)）中执行，受目标地址、解析后私网 IP 拦截与重定向策略约束（本机/内网目标必须显式允许）。详见[`integrations.rs`](../../../crates/domain/src/integrations.rs)与[外部接入手册](../../crates/devdesk-adapters/external-integrations.md)。
 
+### 领域包集成模板
+
+L2 可在 `domain.json` 的 `integration_templates` 指向包内 JSON 清单，声明 HTTP、OpenAPI 或 MCP 工具模板。客户端用 `query.domain.active` 读取活动包提供的模板，以目标领域代次、`template_id` 和实际连接参数调用 `domain.integration.instantiate`。Host 建立来源并发布版本化工具。项目使用时继续配置凭据、绑定和调用授权。模板适合使用现有 HTTP/MCP 适配器的业务接入，新增本机执行原语时可开发[外部 L1 扩展](../../crates/devdesk-core/domain-protocol-and-extensions.md#5-外部-l1-扩展)。
+
 ## Skill 包机制
 
 - **来源形式**：支持单文件 Markdown、静态 UTF-8 ZIP 包，或公开 HTTPS Git 仓库的**精确 commit**。

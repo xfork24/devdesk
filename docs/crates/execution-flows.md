@@ -1,6 +1,6 @@
 # 跨 Crate 端到端调用链
 
-本页通过 4 条贯穿 Workspace 6 个 Crate 的核心主链路展示代码如何协作。异步阶段之间通过已持久化的资源记录、意图（intent）与事件游标衔接，而非在单一同步调用栈里穿透外部 I/O。
+本页通过 4 条跨 crate 调用链展示代码如何协作。异步阶段通过已持久化的资源记录、意图（intent）与事件游标衔接。
 
 ---
 
@@ -21,7 +21,7 @@
 从工作流派发一个 Agent 步骤，到容器内模型完成执行并产出可审计的冻结产物：
 
 1. **派发与意图持久化（`devdesk-core`）**：经理 Agent（经 [provider_tools.rs](../../crates/core/src/session/provider_tools.rs) / [controller_calls.rs](../../crates/core/src/workflow/controller_calls.rs)）或确定性驱动调用 [workflow_dispatch.rs](../../crates/core/src/workflow/workflow_dispatch.rs) 的 `dispatch_step`。函数检查控制权、前置依赖、预算、冻结计划与权限后，在同一次原子提交中创建 `StepExecution`，并通过 `runtime_intent` 持久化 `session.open` 意图（绑定 `configured_execution_id`）。此时尚未启动容器。
-2. **跨项目后台调度（`devdesk-host`）**：[background.rs](../../crates/host/src/background.rs) 的 `Background` 与 [workspace/mod.rs](../../crates/host/src/workspace/mod.rs) 的 `Workspace::tick` 按 9 个 `SchedulingStage`（`Controllers`、`Tools`、`Platform`、`Repositories`、`Conversations`、`Workflows`、`PlanChanges`、`Segments`、`Drivers`）驱动各项目 Engine，公平分配运行并发配额并防止单项目异常阻塞其他项目。
+2. **跨项目后台调度（`devdesk-host`）**。[background.rs](../../crates/host/src/background.rs) 的 `Background` 与 [workspace/scheduler.rs](../../crates/host/src/workspace/scheduler.rs) 的 `Workspace::tick` 分阶段驱动各项目 Engine。由 `Extensions` 阶段推进通用扩展账本中的待执行操作。完整顺序见[后台调度](devdesk-host/background-scheduling.md)。
 3. **会话装配与启动（`devdesk-core` → `devdesk-adapters`）**：
    - `Workflows` 阶段经 [workflow_runtime.rs](../../crates/core/src/workflow/workflow_runtime.rs) 读取待处理意图并核对资格，转入 [session_commands.rs](../../crates/core/src/session/session_commands.rs)、[session_assembly.rs](../../crates/core/src/session/session_assembly.rs) 与 [formal_sessions.rs](../../crates/core/src/session/formal_sessions.rs) 解析冻结运行资源（通过 `SessionResources` 端口）。
    - `Conversations` 阶段在 [conversation_runtime.rs](../../crates/core/src/session/conversation_runtime.rs) 中通过 `ports::Harness` 调用 [harness/mod.rs](../../crates/adapters/src/harness/mod.rs) 的 `RoutingHarness`。
@@ -34,9 +34,9 @@
 
 从上传领域 ZIP 包，到 Host 切换活动代次并在隔离沙箱内执行领域只读 handler：
 
-1. **安装与协议协商（`devdesk-host` → `devdesk-adapters` → `devdesk-core`）**：前端经 `/rpc` 调用 `domain.*` 命令，由 [domains.rs](../../crates/host/src/domains.rs) 分发至 [domain_packages/mod.rs](../../crates/adapters/src/domain_packages/mod.rs) 的 `DomainPackages`。适配器校验归档体积（`MAX_ARCHIVE = 2 MiB`）、路径安全与 manifest，调用 [domain_protocol.rs](../../crates/spi/src/domain_protocol.rs) 的 `Capabilities::admit`（要求 `PACKAGE_FORMAT = 2`、`DOMAIN_PROTOCOL = 2`）与 `Capabilities::negotiate`（逐项核对 `host` 版本、`handlers`、`extensions`、`rpc`）。
-2. **握手校验与激活切换（`devdesk-adapters` + `devdesk-host`）**：激活前，[domain_packages/worker.rs](../../crates/adapters/src/domain_packages/worker.rs) 启动有界无网只读 Docker 容器（镜像固定 digest、`TIMEOUT = 15s`），挂载内核引导脚本 [domain-worker.mjs](../../crates/adapters/runtime/domain-worker.mjs) 与包入口执行 `describe` 握手，确认导出 handler 集合与契约匹配。激活切换在当前代次校验和项目静止条件下提交新 epoch，并通过 `/domain-events` SSE 广播代次变更，前端按 `/domain-assets/{epoch}/{digest}/{*path}` 拉取新包静态资源。
-3. **运行期 `DomainReader` 回调（`devdesk-core` → `devdesk-host` → `devdesk-adapters`）**：当工作流或扩展逻辑需要执行领域 hook（如 `worktree_branch`、`pull_request_creation`、`test_discovery`）或读取扩展资源（如 `reporters`、`authoring_guidance`）时，[extensions.rs](../../crates/core/src/extension_spi/extensions.rs) 通过 `ports::DomainReader` 调用 [domains.rs](../../crates/host/src/domains.rs) 的 `ProjectReader`。`ProjectReader` 按项目冻结的包摘要解析已安装归档，若handler声明了 `core_inputs`（如 `engineering.git.head`、`engineering.git.snapshot`），则先经 `PlatformRegistry` 中的 `CoreInputProvider` 采集只读内核事实，再经 `domain-worker.mjs` 在隔离容器内执行对应 handler，将业务拒绝映射为 `domain_handler_rejected`、运行时故障映射为 `domain_worker_failed`。
+1. **审阅、安装与协议协商**。前端调用 `domain.review` 和 `domain.install`，由 [domains.rs](../../crates/host/src/domains.rs) 分发给 [DomainPackages](../../crates/adapters/src/domain_packages/mod.rs)。适配器校验归档、摘要与清单，[SPI 协议](../../crates/spi/src/domain_protocol.rs)要求格式 2 和领域协议 3，并协商 Host 版本、处理器、扩展及 RPC。
+2. **握手与激活切换**。Host 在激活有处理器的包前，通过 [领域 Worker](../../crates/adapters/src/domain_packages/worker.rs) 使用 Docker ESM 或受限 [WASM 运行时](../../crates/adapters/src/domain_packages/wasm_worker.rs)校验握手。激活提交目标领域的新代次，并通过 `/domain-events` 发布目录变化。Web Core 为新页面申请对应版本的 iframe 能力。其他领域保留自身代次。
+3. **运行期 `DomainReader` 回调**。工作流或扩展需要执行 L2 钩子或读取其资源时，[扩展 SPI](../../crates/core/src/extension_spi/extensions.rs)通过 `ports::DomainReader` 调用 [ProjectReader](../../crates/host/src/domains.rs) 读取项目绑定的包。处理器若声明了 `core_inputs`，先由提供者收集只读事实，再调用声明的 Worker。业务拒绝和 Worker 故障分别映射为 `domain_handler_rejected` 与 `domain_worker_failed`。
 
 ---
 

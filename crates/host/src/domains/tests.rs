@@ -256,6 +256,12 @@ fn four_domains_run_concurrently_with_hot_lifecycle_and_zero_global_pollution() 
     // All 4 domains' projects are permitted concurrently and isolated in project_directory.
     for name in domain_names {
         assert!(packages.permits_project(&projects[name]).unwrap());
+        for (owner, project) in &projects {
+            assert_eq!(
+                packages.sandbox_project_matches(name, project).unwrap(),
+                name == *owner,
+            );
+        }
         let dir = workspace
             .dispatch_public_rpc(
                 "query.project_directory",

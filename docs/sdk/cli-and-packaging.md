@@ -16,7 +16,10 @@ node "$DEVDESK_SDK/cli/devdesk-domain.mjs" <command> [options]
 | `check` | `devdesk-domain check [DIR] [--write] [--sdk DIR] [--asset DIR:PREFIX ...] [--no-ui]` | 装配并校验领域包。`--write` 可刷新引用索引 |
 | `test` | `devdesk-domain test [DIR] [--sdk DIR]` | 验证 Worker 的 `describe` 响应并运行 `tests/*.test.mjs` |
 | `build` | `devdesk-domain build [DIR] [--out FILE] [--sdk DIR] [--asset DIR:PREFIX ...] [--no-ui]` | 执行完整 `check` 后写出确定性 ZIP 归档 |
-| `verify` | `devdesk-domain verify [DIR] --url <host> [--sdk DIR]` | 向运行中的 Host 请求 `/session` 与 `/capabilities`，核对格式、协议与 `requires` |
+| `keygen` | `devdesk-domain keygen [--out-private FILE] [--out-public FILE]` | 生成 Ed25519 发布者密钥对 |
+| `sign` | `devdesk-domain sign ZIP --key PEM [--out FILE]` | 签名已有领域 ZIP |
+| `dev` | `devdesk-domain dev [DIR] [--url HOST] [--watch]` | 校验、测试和构建，指定 Host 时推送开发更新 |
+| `verify` | `devdesk-domain verify [DIR\|ZIP] [--url HOST] [--public-key B64]` | 核对 ZIP 签名或对照目标 Host 检查包的格式、协议与依赖 |
 
 ## 2. 子命令详解
 

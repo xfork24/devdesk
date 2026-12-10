@@ -296,6 +296,17 @@ try {
   const caps = await (
     await fetch(new URL("/capabilities", host.url), { headers: { cookie } })
   ).json();
+  const exported = spawnSync(binary, ["capabilities", "--print"], {
+    encoding: "utf8",
+    timeout: 15_000,
+  });
+  assert.equal(exported.status, 0, exported.stderr);
+  const offline = JSON.parse(exported.stdout);
+  const workspaceExtension = (catalog) =>
+    catalog.extensions.find(({ id }) => id === "core.workspace");
+  assert.equal(workspaceExtension(caps)?.version, 1);
+  assert.deepEqual(workspaceExtension(offline), workspaceExtension(caps));
+  assert.ok(offline.platform_handlers.includes("core.workspace.prepare"));
   assert.equal(caps.worker.pool.mode, "persistent");
   assert.equal(caps.worker.pool.max_total, 24);
   const stopRes = await fetch(new URL("/shutdown", host.url), {

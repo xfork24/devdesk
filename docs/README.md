@@ -1,17 +1,17 @@
 # DevDesk 0.6 文档中心
 
-DevDesk 文档按职责划分为七个一级主题目录，各目录边界清晰、互不重复：系统设计与跨层协议集中在 `design/`，Rust 内核代码实现集中在 `crates/`，内核出厂目录与权限资产在 `kernel/`，领域开发工具链与契约在 `sdk/`，内置业务插件在 `plugins/`，前端工作台与组件运行端在 `web/`，领域开发者的分步实战在 `onboard/`。
+DevDesk 的 L0 内核负责项目、权限、流程和持久化，L1 为 Host 提供工作区、Git、测试等扩展能力，L2 以独立 ZIP 交付业务对象、规则、流程和工作台。同一 Host 可同时启用多个领域。快速了解[三层职责与源码](design/domain-platform.md#三层职责与源码)，或查看[接入新领域时改哪一层](design/domain-platform.md#接入新领域时改哪一层)。
 
 ## 文档目录总览
 
 | 目录 | 定位 | 适用读者 |
 |---|---|---|
 | [系统架构设计](design/README.md) | 领域无关的整体架构、分层依赖、配置、工作流、Agent 运行时、数据存储与恢复、安全、运维与协议参考 | 架构师、核心开发者、系统集成方 |
-| [Rust Crates 代码手册](crates/README.md) | Workspace 六个 Rust crate 的模块职责、端口实现、跨 crate 调用链、测试与 Rust 规范 | Rust 内核与适配器开发者 |
+| [Rust Crates 代码手册](crates/README.md) | Workspace 七个 Rust crate 的模块职责、SPI、端口实现、跨 crate 调用链与测试 | Rust 内核与扩展开发者 |
 | [领域插件上手指南](onboard/README.md) | 从零初始化、建模、编写 Worker 处理器、构建 Web 页面到调试发布的完整实战教程 | 领域插件开发者 |
-| [内核目录与权限资产](kernel/README.md) | 随 Host 编译嵌入的 `kernel/core`（93 条核心源）、`kernel/engineering`（8 条工程工具）与 `permissions/backends/` | 平台维护者、安全与运行环境维护者 |
+| [内核目录与权限资产](kernel/README.md) | `kernel/core` 通用配置、`kernel/engineering` 工程扩展工具及 `permissions/backends/` | 平台维护者、安全与运行环境维护者 |
 | [领域开发 SDK](sdk/README.md) | `@devdesk/domain-sdk`、内核 SDK 契约、`devdesk-domain` CLI、Worker 运行时协议与前端构建工具链 | 领域插件与构建工具开发者 |
-| [内置领域插件](plugins/README.md) | `software-development`（0.6.43）与 `ecommerce-outbound`（0.1.17）两个官方领域包的业务模型、流程、处理器与界面 | 领域用户、参考实现阅读者 |
+| [内置领域插件](plugins/README.md) | `software-development`（0.6.44）与 `ecommerce-outbound`（0.1.18）两个官方领域包的业务模型、流程、处理器与界面 | 领域用户、参考实现阅读者 |
 | [Web 工作台与前端套件](web/README.md) | `web/src/core/` 工作台外壳、`@devdesk/web-sdk`、`@devdesk/web-kit` API 及前端构建与规范 | 前端与工作台开发者 |
 
 ## 按目标查找文档

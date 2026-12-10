@@ -1,19 +1,20 @@
 # DevDesk Rust Crates 代码手册
 
-本手册面向 DevDesk 开发者，覆盖 Cargo Workspace 中的全部 6 个 Rust Crate：从模块边界、核心类型与 Port 契约、状态与数据流转，到测试与扩展检查清单。系统设计原则与原因请结合[架构文档](../design/README.md)阅读。
+本手册面向 DevDesk 开发者，覆盖 Cargo Workspace 的 7 个 Rust crate，以及模块边界、SPI、端口、数据流转和测试。L0/L1/L2 运行时职责见[领域平台架构](../design/domain-platform.md)。
 
 ## 推荐阅读路径
 
-1. [仓库地图与 Workspace 总览](overview.md)：理解 6 个 Crate 的依赖 DAG、构建期嵌入资产与 Release Profile。
+1. [仓库地图与 Workspace 总览](overview.md)。查看依赖图、构建期嵌入资产和发布配置。
 2. [跨 Crate 端到端调用链](execution-flows.md)：沿 4 条核心主链路跟踪 HTTP 请求、Agent 派发、领域包激活与工程交付。
 3. 进入对应 Crate 的 `overview.md` 与专题文档；查具体文件职责时查看该 Crate 的 `files.md`。
 4. 修改或新增能力前对照[测试与扩展指南](testing-and-extension.md)与[Rust 开发规范](standards/rust.md)。
 
-## 6 个 Workspace Crate
+## 7 个 Workspace crate
 
 | Crate | 定位 | 概览入口 | 全量文件索引 |
 |---|---|---|---|
 | `devdesk-domain` | 纯领域模型、配置源合同与无 I/O 校验规则 | [overview.md](devdesk-domain/overview.md) | [files.md](devdesk-domain/files.md) |
+| `devdesk-spi` | 领域协议、扩展描述符、RPC 合同、驱动能力与并发契约 | [领域协议与扩展](devdesk-core/domain-protocol-and-extensions.md) | [files.md](devdesk-spi/files.md) |
 | `devdesk-core` | 应用用例 `Engine`、端口定义、OCC 与领域/扩展内核 | [overview.md](devdesk-core/overview.md) | [files.md](devdesk-core/files.md) |
 | `devdesk-engineering` | 零 I/O 工程扩展元数据（`engineering.git/1`、`engineering.tests/1`） | [overview.md](devdesk-engineering/overview.md) | [files.md](devdesk-engineering/files.md) |
 | `devdesk-adapters` | SQLite 存储、产物与归档、Harness/Docker 协议、领域包与凭据权限 | [overview.md](devdesk-adapters/overview.md) | [files.md](devdesk-adapters/files.md) |

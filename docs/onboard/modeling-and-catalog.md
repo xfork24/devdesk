@@ -6,8 +6,8 @@ DevDesk 内置了两个典型参考插件，分别代表两档复杂度：
 
 | 参考插件 | 依赖层级 | 核心特征 | 适合对照的场景 |
 |---|---|---|---|
-| **[电商出库 `ecommerce-outbound`](../plugins/ecommerce-outbound.md)** | 仅 L0 / L1（`extensions: []`） | 零工程扩展依赖；7 种业务对象、3 条串联工作流（下单 → 库房 → 物流）、13 个只读处理器与 3 道 `operation_evidence` 门禁 | 绝大多数行业业务插件（审批、履约、客服、财务、运维等）的**首选模板** |
-| **[软件开发 `software-development`](../plugins/software-development.md)** | L0 / L1 + L2（`engineering.git/1`、`engineering.tests/1`） | 声明扩展钩子（`worktree_branch`、`pull_request_creation`、`test_discovery`）、`project_connection`、子流程编排与 `rework_policies` 评审返工 | 需要深度接入代码仓库、分支/PR 与自动化测试的工程类领域 |
+| **[电商出库 `ecommerce-outbound`](../plugins/ecommerce-outbound.md)** | 使用 L0 通用能力的 L2 包 | 7 种业务对象、3 条串联工作流（下单 → 库房 → 物流）、13 个只读处理器与 3 道 `operation_evidence` 门禁 | 审批、履约、工单等业务流程 |
+| **[软件开发 `software-development`](../plugins/software-development.md)** | 采用 L1 `engineering.git/1`、`engineering.tests/1` 的 L2 包 | 绑定分支、PR 与测试入口钩子，定义 `project_connection`、子流程和 `rework_policies` | 接入代码仓库、分支/PR 与自动化测试的工程流程 |
 
 建议优先研读 [`plugins/ecommerce-outbound/domain.json`](../../plugins/ecommerce-outbound/domain.json) 作为日常蓝本；需要工程扩展时再对照 [`plugins/software-development/domain.json`](../../plugins/software-development/domain.json)。
 
@@ -258,9 +258,9 @@ DevDesk 工作流采用 `schema_version: 6`，通过 `stages` 分组、`steps` �
 
 任何关键写入工具步骤或工作流 `$completion` 之前，都可以声明 `operation_evidence` 合同，将内核封存的上游步骤产物与人工确认记录交给本包 `verifier` 处理器裁决。详细写法与约束见下一篇 **[处理器、工具与证据门禁](./runtime-handlers.md)**。
 
-### L2 扩展工作流输入（`provided_by`）
+### 由 L1 扩展提供工作流输入（`provided_by`）
 
-若领域包依赖 `engineering.tests/1`，可在工作流输入端口声明 `"provided_by": "engineering.tests/1"`（例如 `test_configuration`），由 Host 在启动时自动注入项目测试配置，调用方无需也无法伪造该输入。普通业务包（L0/L1）不需要此字段。
+若领域包依赖 `engineering.tests/1`，可在工作流输入端口声明 `"provided_by": "engineering.tests/1"`（例如 `test_configuration`）。Host 在启动时按扩展配置填充该输入。相关项目和工作配置存放在通用 `extension_configurations` 槽位，详情见[内核 SDK 契约](../sdk/kernel-sdk.md)。
 
 ---
 

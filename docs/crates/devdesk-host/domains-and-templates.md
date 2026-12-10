@@ -11,8 +11,8 @@
    - 通过 `adopt_extension_tools` 按领域包声明的 `requires.extensions` 将 `factory_bundle::engineering_bundle()` 中的扩展工具定义装配到项目目录；
    - 执行领域自定义只读查询与受控 `query.core.git.*` 只读查询。
 2. **`ProjectReader`（实现 `devdesk_core::ports::DomainReader`）**：供 `Engine` 与 `core::extensions` 回调，按项目冻结的领域包摘要定位归档、采集 `CoreInputProvider` 事实并在 `adapters::domain_packages::worker` 沙箱中执行绑定 hook（`worktree_branch`、`pull_request_creation`、`test_discovery`）或读取扩展资源（`reporters`、`authoring_guidance`）及实体 Schema。
-3. **代次事件流（`events` 与 `until_epoch_changes`）**：支持 `GET /domain-events` 长连接 SSE，当活动领域包切换并发布新 epoch 时实时推送失效通知。
-4. **内容寻址静态资源（`asset`）**：响应 `GET /domain-assets/{epoch}/{digest}/{*path}`，核验 epoch、摘要与 `safe_path` 边界后从已安装归档流式提供前端包脚本与样式，自动推导 MIME 类型。
+3. **代次事件流**。`GET /domain-events` 报告已启用领域的列表和目录时钟。项目流按目标领域的代次管理。
+4. **前端资源**。`GET /domain-assets/{domain_id}/{epoch}/{digest}/{*path}` 在核验领域与版本后为同源场景提供脚本和样式。默认隔离页面由 [domain_sandbox.rs](../../../crates/host/src/domain_sandbox.rs) 提供页面和受令牌约束的资产及能力桥授权。
 
 ## 2. 模板目录与重置作业编排（[templates.rs](../../../crates/host/src/templates.rs)）
 

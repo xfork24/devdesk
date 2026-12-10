@@ -530,7 +530,7 @@ impl Engine {
         change: &ConfigurationChangeSet,
         actor: &WorkflowActor,
     ) -> Result<Value> {
-        let before = self.store.configuration_snapshot()?;
+        let before = self.configuration_publication_base()?;
         let work = self.configuration_work_facts(change)?;
         self.configuration_preview_with(&before.state, change, actor, &work)
     }

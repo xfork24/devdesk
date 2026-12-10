@@ -24,26 +24,25 @@ decision.
 
 ---
 
-The Rust **Host** manages workflows, permissions, credentials and execution history in local SQLite
-databases. **Web Core** serves the browser workbench and shared front-end runtime. Both ship
-independently of **domain plugins**, which the Host installs and activates from versioned ZIP
-packages at runtime. Any business domain can reuse the same orchestration and evidence engine by
-packaging its own entity types, workflows, roles, skills, validation rules, optional sandboxed JS
-handlers and React workbench pages. The Host can start from an empty dataset and serve non-browser
-clients over HTTP, JSON-RPC 2.0 and SSE.
+One DevDesk Host can run several domains at once. The **L0 Host and Web Core** provide the workflow
+engine, local storage, access controls and browser shell. **L1 extensions** provide reusable host
+capabilities such as Git, test execution and file workspaces. **L2 domain packages** ship business
+objects, workflows, roles, validation rules, optional JavaScript or WASM handlers, and React pages
+as independently versioned ZIPs. Non-browser clients can use the same Host via HTTP, JSON-RPC 2.0
+and SSE.
 
 ## Overview
 
 | Capability | What it does |
 | :--- | :--- |
-| **Single-Host workbench** | One Rust service (`devdesk-host`) manages configuration, domain entities, workflows, agent sessions, permissions and execution history in SQLite, with content-addressed payloads and artifacts stored separately. |
+| **Multi-domain workbench** | One Rust Host can run software development, ecommerce and other domains together. Each browser tab selects its own domain and project. |
 | **Installable domain plugins** | Business catalogs, sandboxed runtime handlers and React pages ship as deterministic ZIP packages with per-file SHA-256 digests. Batch import, activation, deactivation and removal happen at runtime without rebuilding the Host. |
 | **Evidence-based delivery** | Workflow gates verify concrete receipts — workspace checkpoints, real Docker test runs, independent reviews, remote source revisions and merge receipts — rather than trusting model self-reports. |
 | **Unified workflow drivers** | `agent`, `rust` and `manual` dispatch all enforce the same dependency, permission, output, acceptance and human-provenance rules. |
 | **Replaceable agent runtimes** | Codex (`0.167.0`), DeepSeek Harness / DSH (`0.2.2-rc.1`), Pi (`1.6.0`), OpenCode (`2.4.1`), MiniMax Code / mcode (`0.7.9`) and ZCode (`3.18.2`) run inside Docker sandboxes; role bindings select models, tools, skills and permissions. |
 | **Enforced two-layer permissions** | Harness and Sandbox permission profiles are checked against 8 pinned enforcement backends; any unenforced rule blocks execution (`permission_unsupported`) rather than silently degrading. |
-| **One protocol, many clients** | Browser and non-browser clients share 11 HTTP/SSE routes and JSON-RPC 2.0. Agents call authorized platform, domain and external tools through their harness sessions. |
-| **Tiered storage & recovery** | Global DB (v25) and project DB (v64) pair with external payloads, cold history archives, immutable terminal work packages, intent-first external operations and optimistic concurrency control. |
+| **One protocol, many clients** | Browser and non-browser clients use HTTP, SSE and JSON-RPC 2.0. Agents call authorized platform, domain and external tools through their harness sessions. |
+| **Tiered storage & recovery** | Global DB v25 and project DB v65 pair with a versioned extension ledger, cold history, terminal work packages and intent-first recovery. |
 
 ## Quick Start
 
@@ -80,28 +79,30 @@ using the `rust` driver to verify receipts and human confirmation without model 
 | `devdesk-core-host-0.6.0-<target>.tar.gz` | Rust Host binary, embedded `kernel/core` & `kernel/engineering` catalogs, and permission backend assets. |
 | `devdesk-core-web-0.6.0.tar.gz` | Web Core SPA, shared `@devdesk/web-sdk` / `@devdesk/web-kit` runtimes, and package schemas. |
 | `devdesk-domain-sdk-0.6.0.tar.gz` | `@devdesk/domain-sdk`: CLI, Host capability snapshot, worker bootstrap, schemas, kernel catalogs, Web `.d.ts` and build baselines. |
-| `software-development-0.6.43.zip` | Engineering Standard v17, Feature v17 / Task v14 workflows, 6 runtime handlers, test reporters and engineering UI. |
-| `ecommerce-outbound-0.1.17.zip` | Order placement, warehouse operations and logistics delivery workflows, 13 handlers and fulfillment UI (no engineering extensions). |
+| `software-development-0.6.44.zip` | Engineering Standard v17, Feature v17 / Task v14 workflows, 6 runtime handlers, test reporters and engineering UI. |
+| `ecommerce-outbound-0.1.18.zip` | Order placement, warehouse operations and logistics delivery workflows, 13 handlers and fulfillment UI (no engineering extensions). |
 
 > `core` in `devdesk-core-host` / `devdesk-core-web` denotes the **domain-agnostic core
 > distribution**, not the `devdesk-core` Rust crate.
 
 ### 2. Install and run a domain plugin
 
-Before activating any plugin with runtime handlers, pull the pinned Node worker image on the Host's
-Docker Engine:
+For the built-in packages or any package with an ESM worker, pull the pinned Node worker image on
+the Host's Docker Engine. WASM domain workers run inside the Host.
 
 ```bash
 docker pull node@sha256:4660b1ca8b28d6d1906fd644abe34b2ed81d15434d26d845ef0aced307cf4b6f
 ```
 
-Open **Domain Management** in the workbench, import one or more plugin ZIPs, then click **Activate**.
+In **Domain Management**, import a ZIP, review its signature and requested capabilities, then
+confirm installation and activate it. Several domains can be active together. Use the domain
+switcher to pick the workbench for the current tab.
 
-- **Software Development (`software-development-0.6.43.zip`)**:
+- **Software Development (`software-development-0.6.44.zip`)**:
   1. Verify GitHub authentication in **Settings → GitHub Connection** and connect a repository via **Open GitHub Project**.
   2. Configure model credentials, prepare the Harness/Sandbox and review Engineering Standard v17 role bindings and test discovery in project settings (choose `agent`, `rust` or `manual` dispatch).
   3. Create a Feature with your initial requirement and start it in **Execution and Delivery**; approve configured human checkpoints and track source publication, regression, PR merge and local sync receipts. See the [software-development plugin guide](docs/plugins/software-development.md).
-- **Ecommerce Outbound (`ecommerce-outbound-0.1.17.zip`)**:
+- **Ecommerce Outbound (`ecommerce-outbound-0.1.18.zip`)**:
   1. Create a shop project by title (no Git repository or engineering extension required).
   2. Configure warehouses, carriers and stock items in **Fulfillment Settings**, create orders in **Fulfillment Workbench**, and run order placement, warehouse operations and logistics delivery. See the [ecommerce-outbound plugin guide](docs/plugins/ecommerce-outbound.md).
 
@@ -112,7 +113,8 @@ a standalone domain ZIP without cloning this repository:
 
 - Follow the [15-minute plugin onboarding quickstart](docs/onboard/quickstart.md) and [onboarding guide](docs/onboard/README.md).
 - Consult the [Domain SDK documentation](docs/sdk/README.md) for the Kernel SDK contract, `devdesk-domain` CLI, worker runtime and Web build tooling.
-- Use [ecommerce-outbound](docs/plugins/ecommerce-outbound.md) as a pure L0/L1 reference and [software-development](docs/plugins/software-development.md) as an L2 engineering-extension reference.
+- Use [ecommerce-outbound](docs/plugins/ecommerce-outbound.md) as an L2 package built on L0 alone, or [software-development](docs/plugins/software-development.md) as an L2 package that adopts the L1 Git and test extensions.
+- For a new engineering domain, declare `engineering.git/1` and `engineering.tests/1` in `requires.extensions` and implement your workflows, standards and pages in L2. Develop a separate L1 extension when you need a new host capability. Package templates can use the Host's existing HTTP, OpenAPI and MCP connectors. See [where to implement a new domain](docs/design/domain-platform.md#接入新领域时改哪一层).
 
 ### 4. Build and verify from source
 
@@ -170,6 +172,16 @@ host-gateway rules, and symptom troubleshooting.
 
 ## Architecture
 
+| Layer | Responsibilities | Source |
+| --- | --- | --- |
+| **L0 · Core platform** | Project state, configuration revisions, workflow scheduling, evidence, permissions, Agent/Harness sessions, storage and the browser shell. | `crates/{domain,spi,core,adapters,host}/`, `kernel/core/`, `sql/`, `web/src/core/` |
+| **L1 · Host extensions** | `core.workspace/1` for generic file workspaces, `engineering.git/1` for Git and GitHub PRs, `engineering.tests/1` for tests, and independently registered external processes. | `crates/engineering/`, `crates/engineering-adapters/`, `kernel/engineering/`, `crates/adapters/src/extensions/` |
+| **L2 · Domain packages** | Business entities, roles, workflows, delivery standards, integration templates, workers and optional pages. | `plugins/software-development/`, `plugins/ecommerce-outbound/` |
+
+The Domain SDK in `sdk/domain/` builds and validates L2 archives independently. The default Host
+includes the engineering extensions. Building `devdesk-host` with `--no-default-features` omits
+the engineering crates and keeps `core.workspace/1`. See the [domain platform architecture](docs/design/domain-platform.md).
+
 ### Clients, Host and storage
 
 ```mermaid
@@ -193,7 +205,7 @@ flowchart TB
         C -->|Ports| A
     end
 
-    Pkg --> R[("Package registry<br/>ZIPs & active epoch")]
+    Pkg --> R[("Package registry<br/>ZIPs, enabled versions & per-domain epochs")]
     A --> G[("Global DBs<br/>Catalogs, settings & discussions")]
     A --> E[("Project directories<br/>Project DBs, payloads, archives & repos")]
 ```
@@ -202,11 +214,12 @@ flowchart TB
 
 ```mermaid
 flowchart LR
-    Pkg["Domain package<br/>adapter"] <-->|JSON-RPC over stdio| D["Domain handler<br/>Docker worker (read-only, no net)"]
+    Pkg["Domain package<br/>adapter"] <-->|"ESM over stdio or WASM ABI v1"| D["Domain handler<br/>Docker ESM or in-process WASM"]
     A["Execution<br/>adapters"] <-->|Harness protocol & MCP bridge| K["Agent harness<br/>Docker worker"]
     K <-->|Model API| M["Model provider"]
     A <-->|Sealed test runs & receipts| T["Project test<br/>Docker worker"]
     A <-->|Git & Pull Requests| R["Git remote & GitHub"]
+    A <-->|NDJSON RPC| X["External L1 extension"]
     A -->|Credential access| V["macOS Keychain / Linux Secret Service"]
 ```
 
@@ -233,7 +246,9 @@ flowchart TD
     E --> D
     A -->|Implements ports| C
     A --> D
+    C --> SPI["devdesk-spi<br/>Domain protocol, RPC & extension contracts"]
     C --> D
+    SPI --> D
 ```
 
 `scripts/check/check-architecture.sh` enforces this compile-time DAG, keeps `devdesk-domain` free of
@@ -244,16 +259,16 @@ and enforces zero domain or engineering vocabulary leaks in kernel production cr
 
 ### Domain packages, kernel catalogs & extension groups
 
-- **Embedded kernel catalogs (`kernel/`)**: `crates/adapters/build.rs` validates and embeds `kernel/core/` (`core-v5`, 15 categories / 93 source definitions) and `kernel/engineering/` (`engineering-v1`, 8 platform tools) directly into the Host binary. Engineering tools are gated per domain package via `requires.extensions` (`engineering.git/1`, `engineering.tests/1`). See [Kernel Catalog Docs](docs/kernel/README.md).
-- **Versioned domain ZIPs (`plugins/` & `sdk/domain/`)**: Manifest format `2` and domain protocol `2` bundle immutable `configurations/`, optional pure-ESM `runtime/` handlers (executed in read-only, network-disabled `node-24` Docker workers capped at 128 MiB RAM / 1 CPU / 48 PIDs / 15s), and optional `ui/` contributions.
-- **Lifecycle controls**: **Activate** advances the workbench epoch shared across all clients; **Deactivate** unloads the active domain while preserving the installed ZIP; **Delete** removes a deactivated package while preserving project databases and history. Domain packages enforce a 2 MiB ZIP / 8 MiB expanded / 512 entry ceiling. See [Domain Platform Architecture](docs/design/domain-platform.md).
+- **Embedded catalogs**. The Host embeds the generic `kernel/core/` catalog, and the engineering configuration is available to domain packages that declare the corresponding L1 groups. See [Kernel Catalog Docs](docs/kernel/README.md).
+- **Versioned domain ZIPs (`plugins/` & `sdk/domain/`)**: Manifest format `2` and domain protocol `3` bundle immutable `configurations/`, optional ESM or WASM handlers under `runtime/`, and optional `ui/` contributions. ESM uses pooled, read-only, network-disabled Docker workers. WASM runs inside the Host with memory and execution limits.
+- **Lifecycle controls**. Each enabled domain has one active version and its own epoch. Activating, deactivating or upgrading one domain leaves the others available. Deactivation keeps the installed ZIP. Package removal preserves project data and history. See [Domain Platform Architecture](docs/design/domain-platform.md#安装激活和版本).
 
 ### Web Core, `@devdesk/web-sdk` and `@devdesk/web-kit`
 
-Web Core (`web/src/core/`) renders domain pages inside the same React 19 document and session as the
-shell workbench. Rather than using an HTML import map, `sdk/domain/vite.mjs` rewrites `react`,
-`react-dom`, `react/jsx-runtime` and `@devdesk/web-sdk` imports to `/assets/devdesk-ui.mjs`, and
-`@devdesk/web-kit` to `/assets/devdesk-kit.mjs` via Rollup `output.paths`.
+Web Core (`web/src/core/`) loads domain pages in sandboxed iframes by default. The Host scopes
+assets to the page and authorizes bridged RPCs against the package manifest and project ownership.
+Pages use the same SDK interfaces through a `MessageChannel`. A package with a currently trusted
+signature can explicitly request inline rendering. The Web SDK and Kit ship as shared modules.
 
 - `@devdesk/web-sdk` (`sdk: 1`) provides `DomainLayout`, `useDomain()` (epoch, project, route, scoped `request`/`invoke`, `events`, `streamGeneration`), `ProjectSelector`, `DomainStorageSection`, `ActionFeedback`, `QueryCache` and runtime event invalidation.
 - `@devdesk/web-kit` (`kit: "0.6"`) provides reusable configuration editors, `WorkflowManager`, `WorkflowInstanceView`, `RoleConversation`, `AgentCatalog`, `PermissionResources`, `Integrations`, `CallHistory` and `WorkbenchSettings`.
@@ -308,7 +323,8 @@ The Host uses `./data` by default: core databases, credentials and package regis
 a custom parent configured in **Settings → Data and Runtime**, protected by per-Host and per-project
 locks).
 
-- **Baselines & layouts**: Production global layout `single-host-domain-packages-v1`, marker `devdesk-profile-runtime-v2`, SQLite global **v25** (offline upgrade from v24 via `devdesk-host storage upgrade-global`) and project **v64** (v63 and older must be archived and recreated).
+- **Baselines and compatibility**. Global DB **v25** supports offline upgrade from v24 via `devdesk-host storage upgrade-global`. Project and global discussion databases use **v65**. The Host rejects v64 and older databases before writing. Archive the original dataset and initialize a new one in an empty directory. [Data and recovery](docs/design/data-and-recovery.md#sqlite-基线与数据目录布局)
+- **Extension ledger**. L0 stores versioned extension operations, resources and state in `extension_operations`, `extension_resources` and `extension_state`. The engineering extensions use these tables for repository operations, worktrees and code revisions.
 - **Tiered storage**: Hot SQLite state pairs with content-addressed `payloads/`, cold gzip history archives (`history_archive`), immutable terminal work packages (`feature_pack`), 7-day read caches (`feature_cache`), disposable projections (`feature_projection`) and permanent work purge (`domain.entity.purge`).
 - **Concurrency & intent-first recovery**: Versioned writes carry `command_id` and expected revisions checked atomically against `resource_versions`. External operations persist intent before executing outside transactions and reconcile unknown outcomes on restart. See [Data, Concurrency & Recovery](docs/design/data-and-recovery.md).
 
@@ -323,20 +339,21 @@ acceptance contract](docs/plans/single-host-concurrency/ACCEPTANCE.md). See [Qua
 
 | Route | Purpose | Key constraint |
 | :--- | :--- | :--- |
-| `GET /connection` | Probe product, protocol and auth requirement | Only cross-origin endpoint; issues no session |
+| `GET /connection` | Probe product, protocol and auth requirement | Cross-origin discovery only, with no session issued |
 | `POST /session` | Exchange connection key for a session cookie | `HttpOnly`, `SameSite=Strict`; key never in URL |
 | `POST /rpc` | Application commands and queries | JSON-RPC 2.0 (4 MiB cap), `id` required; no batch/notification |
 | `GET /oauth/integrations/callback` | External integration OAuth callback | PKCE S256 state verification |
 | `GET /events` | Project / configuration SSE stream | Explicit scope; 4-stream browser budget (`stream-deferred`) |
-| `GET /domain-events` | Active domain epoch SSE stream | Sends current epoch on connect, then `domain` updates |
-| `GET /domain-assets/{epoch}/{digest}/{*path}` | Active package web assets | Must match both active epoch and package digest |
+| `GET /domain-events` | Domain directory SSE stream | Carries the directory clock and each enabled domain's epoch |
+| `GET /domain-assets/{domain_id}/{epoch}/{digest}/{*path}` | Same-origin package assets | Requires a valid session and matching domain version |
+| `GET /domain-sandbox/{domain_id}/{epoch}/{digest}/{contribution}` | Sandboxed domain page | Asset-token authorization and a separate CSP |
+| `GET /sandbox-assets/{asset_token}/{*path}` | Assets for the sandboxed page | Only assets authorized for the page |
 | `GET /artifacts/{id}` | Read verified project artifact | Requires `project_id` (and `domain_epoch` for domain projects) |
 | `GET /capabilities` | Host protocol, extensions, handlers & lifecycle | Capability declaration does not imply live pass |
 | `POST /setup` | Open or initialize dataset | Requires Host instance ID and lifecycle revision |
 | `POST /shutdown` | Request graceful shutdown | Trusted user origin and lifecycle preconditions |
 
-Agents never invoke arbitrary RPC endpoints. Platform tools (`41` in `kernel/core` + `8` in
-`kernel/engineering`), domain tools (`implementation: "domain"`), native harness tools, external
+Agents use capability-scoped tools. Platform tools, domain tools (`implementation: "domain"`), native harness tools, external
 HTTP/MCP tools and read-only experience tools (`agent.experience.*`) are strictly gated by capability
 bindings, session/turn identity and frozen permissions. See [Tools & Interfaces](docs/design/interfaces.md),
 [RPC Reference](docs/design/reference/rpc.md) and [Tools & Primitives](docs/design/reference/tools-and-primitives.md).
@@ -347,12 +364,12 @@ DevDesk's documentation is organized into **seven focused directories** under [d
 
 | Directory | Focus | Start here |
 | :--- | :--- | :--- |
-| `docs/design/` | Domain-neutral system architecture, runtime semantics, storage, security, runbook & protocol references | [Design index](docs/design/README.md) · [Overview](docs/design/overview.md) · [Run guide](docs/design/run-binary.md) |
-| `docs/crates/` | Rust workspace handbook across all 6 crates, execution flows, tests & Rust standards | [Crates handbook](docs/crates/README.md) · [Execution flows](docs/crates/execution-flows.md) · [Rust standards](docs/crates/standards/rust.md) |
+| `docs/design/` | Platform layers, runtime semantics, storage, security, deployment and protocol | [Domain platform](docs/design/domain-platform.md) · [Design index](docs/design/README.md) · [Run guide](docs/design/run-binary.md) |
+| `docs/crates/` | Rust workspace handbook across all 7 crates, the SPI, execution flows and tests | [Crates handbook](docs/crates/README.md) · [Execution flows](docs/crates/execution-flows.md) |
 | `docs/onboard/` | Step-by-step plugin developer tutorials from scaffolding to release | [Onboarding index](docs/onboard/README.md) · [15-minute quickstart](docs/onboard/quickstart.md) |
 | `docs/kernel/` | Embedded `kernel/core` & `kernel/engineering` catalogs and 8 permission backends | [Kernel docs](docs/kernel/README.md) · [Core catalog](docs/kernel/core-catalog.md) · [Permissions & backends](docs/kernel/permissions-and-backends.md) |
 | `docs/sdk/` | `@devdesk/domain-sdk` contracts, CLI, deterministic packaging, worker runtime & Web tooling | [SDK docs](docs/sdk/README.md) · [Kernel SDK](docs/sdk/kernel-sdk.md) · [CLI & packaging](docs/sdk/cli-and-packaging.md) |
-| `docs/plugins/` | Built-in `software-development` (0.6.43) and `ecommerce-outbound` (0.1.17) plugins | [Plugins overview](docs/plugins/README.md) · [Software development](docs/plugins/software-development.md) · [Ecommerce outbound](docs/plugins/ecommerce-outbound.md) |
+| `docs/plugins/` | Built-in `software-development` (0.6.44) and `ecommerce-outbound` (0.1.18) plugins | [Plugins overview](docs/plugins/README.md) · [Software development](docs/plugins/software-development.md) · [Ecommerce outbound](docs/plugins/ecommerce-outbound.md) |
 | `docs/web/` | Web Core shell, `@devdesk/web-sdk`, `@devdesk/web-kit`, builds & frontend standards | [Web docs](docs/web/README.md) · [Core workbench](docs/web/core-workbench.md) · [Build & standards](docs/web/build-and-standards.md) |
 
 Additional repository references: [Repository guidelines (AGENT.md)](AGENT.md) · [Test index](tests/README.md) · [Script index](scripts/README.md) · [SQLite baselines](sql/README.md) · [JSON Schemas](schemas/README.md) · [Glossary](docs/design/glossary.md) · [Plans archive](docs/plans/README.md) · [Benchmarks](docs/benchmarks/README.md).

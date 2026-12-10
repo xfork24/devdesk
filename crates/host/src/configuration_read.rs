@@ -18,6 +18,7 @@ pub(super) fn directory_query(method: &str) -> bool {
             | "query.workflow"
             | "query.workflow_draft"
             | "query.workflow_requirements"
+            | "query.workflow_task_preview"
             | "query.agent_revision"
             | "query.agent_instances"
             | "query.standard_catalog"

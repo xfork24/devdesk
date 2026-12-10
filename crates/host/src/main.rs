@@ -933,6 +933,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
     {
         match options {
             [action] if action == "--print" => {
+                devdesk_adapters::register_core_extensions();
                 let mut catalog =
                     serde_json::to_value(devdesk_core::domain_protocol::Capabilities::current())?;
                 catalog["host_version"] = json!(env!("CARGO_PKG_VERSION"));

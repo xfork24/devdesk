@@ -56,7 +56,7 @@ node tests/entrypoints/domain_release.mjs "$DEVDESK_RELEASE_OUT"
 
 `node --test tests/entrypoints/domain_worker.mjs` 用本机的 Node 运行内核的领域 worker 引导模块，覆盖握手、处理器调用、处理器拒绝与 worker 失败，不需要 Docker。`node --test tests/entrypoints/domain_sdk.mjs` 验证 SDK 命令行工具：引用索引与内核目录一致、init/check/build 可复现、领域工具必须指向本包注册的处理器。两者都由 `check.sh` 与 Rust 的 CI 作业执行。
 
-用 `domain_packages.mjs` 配合解压后的 Host、Web Core 目录和软件 ZIP，验证浏览器与 Python 协议客户端操作同一领域目录、对象、流程和代次，以及真正的 Docker 处理器调用。制品验收校验五个 SHA-256 文件，用发行 SDK 核对两包能力，验证电商 ZIP 单独激活、软件开发版本回切和重启恢复。运行前准备[领域 worker 镜像](../docs/design/run-binary.md#领域工作台独立发行)。
+用 `domain_packages.mjs` 配合解压后的 Host、Web Core 目录和软件 ZIP，验证浏览器与 Python 协议客户端操作同一领域目录、对象、流程和代次，以及真正的 Docker 处理器调用。双客户端用例在临时数据集信任测试公钥，用归档的受信任内联副本执行；默认 iframe 和强制隔离由 `browser/kernel/domain-sandbox.spec.ts` 覆盖。制品验收校验五个 SHA-256 文件，用发行 SDK 核对两包能力，验证电商 ZIP 单独激活、软件开发版本回切和重启恢复。运行前准备[领域 worker 镜像](../docs/design/run-binary.md#领域工作台独立发行)。
 
 `entrypoints/http_contract.py` 从当前目录构建一个使用旧 Workflow 和 Standard 修订的测试包来创建旧项目，再激活 `target/web/software-development.zip` 复验新旧草稿的启动以及既有流程的冻结修订。两个包使用同一组内核依赖。
 

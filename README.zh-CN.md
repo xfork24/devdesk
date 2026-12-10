@@ -22,24 +22,23 @@
 
 ---
 
-Rust **Host** 在本地 SQLite 数据库中管理工作流、权限、凭据与执行历史；**Web Core** 提供浏览器
-工作台与共享前端运行时。两者均独立于**领域插件**发行，Host 在运行时从版本化 ZIP 装载并激活领域包。
-任何业务领域都可以复用同一套调度与证据引擎，打包自己的对象类型、工作流、Role、Skill、校验规则，
-以及可选的沙箱 JS 处理器和 React 页面。Host 支持从空数据集启动，并通过 HTTP、JSON-RPC 2.0 与 SSE
-服务非浏览器客户端。
+一个 DevDesk Host 可以同时运行多个领域。**L0 Host 与 Web Core** 提供流程引擎、本地存储、权限和浏览器外壳。
+**L1 宿主扩展**提供 Git、测试和文件工作区等可复用能力。**L2 领域包**通过独立版本化的 ZIP 交付业务对象、
+流程、角色、校验规则以及可选的 JavaScript 或 WASM 处理器和 React 页面。非浏览器客户端可通过
+HTTP、JSON-RPC 2.0 与 SSE 使用同一 Host。
 
 ## 总览
 
 | 能力 | 说明 |
 | :--- | :--- |
-| **单 Host 工作台** | 单个 Rust 服务（`devdesk-host`）在 SQLite 中管理配置、领域对象、工作流、Agent 会话、权限与执行历史，内容寻址正文与产物独立存放。 |
+| **多领域工作台** | 一个 Rust Host 可同时运行软件开发、电商等领域，各标签页独立选择领域与项目。 |
 | **可安装的领域插件** | 业务目录、沙箱处理器与 React 页面以带逐文件 SHA-256 的确定性 ZIP 发布；运行时即可批量导入、激活、停用和删除，无需重新构建 Host。 |
 | **基于证据的交付** | 流程门禁核验真实回执——工作区 checkpoint、Docker 实际测试、独立评审结论、远端源提交与合入回执——而非采信模型自述。 |
 | **统一工作流驱动** | `agent`、`rust` 和 `manual` 三种驱动共用同一套依赖、权限、输出校验、接纳与人工来源规则。 |
 | **可替换的 Agent 运行时** | Codex（`0.167.0`）、DeepSeek Harness / DSH（`0.2.2-rc.1`）、Pi（`1.6.0`）、OpenCode（`2.4.1`）、MiniMax Code / mcode（`0.7.9`）和 ZCode（`3.18.2`）均运行于 Docker 沙箱，通过岗位绑定选择模型、工具、Skill 与权限。 |
 | **双层强制权限** | Harness 与 Sandbox 两层 v2 权限由 8 个固定执行后端落实；任一规则无法落实即返回 `permission_unsupported` 并阻止启动，绝不静默降级。 |
-| **一套协议，多种客户端** | 浏览器与非浏览器客户端共享 11 条 HTTP/SSE 路由与 JSON-RPC 2.0；Agent 通过 Harness 会话调用获授权的平台、领域与外部工具。 |
-| **分层存储与可追踪恢复** | 全局库（v25）与项目库（v64）配合外置正文、冷历史归档、终态工作包、先记录意图（Intent-First）和乐观并发控制。 |
+| **一套协议，多种客户端** | 浏览器与非浏览器客户端使用 HTTP、SSE 与 JSON-RPC 2.0。Agent 通过 Harness 会话调用获授权的平台、领域与外部工具。 |
+| **分层存储与可追踪恢复** | 全局库 v25 和项目库 v65 支持版本化扩展账本、冷历史、终态工作包及基于操作意图的恢复。 |
 
 ## 快速开始
 
@@ -74,27 +73,27 @@ fi &&
 | `devdesk-core-host-0.6.0-<target>.tar.gz` | Rust Host 二进制、内嵌 `kernel/core` 与 `kernel/engineering` 目录及权限执行后端资产。 |
 | `devdesk-core-web-0.6.0.tar.gz` | Web Core 应用、共享 `@devdesk/web-sdk` / `@devdesk/web-kit` 运行时与领域包 Schema。 |
 | `devdesk-domain-sdk-0.6.0.tar.gz` | `@devdesk/domain-sdk`：CLI、Host 能力快照、Worker 引导模块、Schema、内核目录、Web `.d.ts` 与构建基线。 |
-| `software-development-0.6.43.zip` | Engineering Standard v17、Feature v17 / Task v14 工作流、6 个运行处理器、测试报告器与工程工作台页面。 |
-| `ecommerce-outbound-0.1.17.zip` | 下单、库房操作、物流配送流程、13 个处理器与履约工作台页面（不依赖任何工程扩展）。 |
+| `software-development-0.6.44.zip` | Engineering Standard v17、Feature v17 / Task v14 工作流、6 个运行处理器、测试报告器与工程工作台页面。 |
+| `ecommerce-outbound-0.1.18.zip` | 下单、库房操作、物流配送流程、13 个处理器与履约工作台页面（不依赖任何工程扩展）。 |
 
 > `devdesk-core-host` / `devdesk-core-web` 中的 `core` 指**领域无关的核心发行版**，不是
 > `devdesk-core` 这个 Rust crate。
 
 ### 2. 安装并运行领域插件
 
-激活包含运行处理器的领域插件前，先在 Host 使用的 Docker 引擎中拉取固定的 Node Worker 镜像：
+启用内置领域包或使用 ESM Worker 的领域包前，在 Host 的 Docker 引擎中拉取固定的 Node Worker 镜像。WASM 领域处理器在 Host 内运行。
 
 ```bash
 docker pull node@sha256:4660b1ca8b28d6d1906fd644abe34b2ed81d15434d26d845ef0aced307cf4b6f
 ```
 
-在运行中的工作台打开「领域管理」，选择一个或多个领域包 ZIP 导入，再点击「激活」。
+打开「领域管理」，导入 ZIP，核对签名与申报权限，确认安装后激活。多个领域可以同时启用，在各标签页用领域切换器选择工作台。
 
-- **软件开发插件（`software-development-0.6.43.zip`）**：
+- **软件开发插件（`software-development-0.6.44.zip`）**：
   1. 在「设置 → GitHub 连接」核验 GitHub 认证，再通过「打开 GitHub 项目」接入仓库并选定主分支。
   2. 配置模型凭据、准备 Harness/Sandbox，并在项目设置核对 Engineering Standard v17 的岗位绑定与测试识别结果（可选择 `agent`、`rust` 或 `manual` 调度）。
   3. 创建 Feature 并填写需求，在「执行与交付」启动流程；在配置的人工节点确认确切版本，跟踪源发布、回归测试、PR 合入与本地同步回执。见[软件开发插件指南](docs/plugins/software-development.md)。
-- **电商出库插件（`ecommerce-outbound-0.1.17.zip`）**：
+- **电商出库插件（`ecommerce-outbound-0.1.18.zip`）**：
   1. 按标题创建店铺项目（无需 Git 仓库或工程扩展）。
   2. 在「履约设置」配置仓库、承运商与库存商品，在「履约工作台」录入订单并推进下单、库房处理和物流配送流程。见[电商出库插件指南](docs/plugins/ecommerce-outbound.md)。
 
@@ -105,7 +104,8 @@ docker pull node@sha256:4660b1ca8b28d6d1906fd644abe34b2ed81d15434d26d845ef0aced3
 
 - 按 [15 分钟快速上手](docs/onboard/quickstart.md) 与 [领域插件上手指南](docs/onboard/README.md) 完成首个处理器与页面。
 - 查阅 [领域开发 SDK 文档](docs/sdk/README.md) 了解内核 SDK 契约、`devdesk-domain` CLI、Worker 运行时与前端构建工具链。
-- 纯通用内核能力参考 [电商出库插件](docs/plugins/ecommerce-outbound.md)，需要 Git/GitHub/测试扩展时参考 [软件开发插件](docs/plugins/software-development.md)。
+- [电商出库插件](docs/plugins/ecommerce-outbound.md)是仅使用 L0 的 L2 示例。[软件开发插件](docs/plugins/software-development.md)展示 L2 如何采用 L1 的 Git 和测试扩展。
+- 新建工程类领域时，可在 `requires.extensions` 声明 `engineering.git/1` 和 `engineering.tests/1`，把自己的流程、交付标准和页面放在 L2。新增宿主能力时再开发 L1。已有的 HTTP、OpenAPI 和 MCP 接入可以通过 L2 模板配置。参见[接入新领域时改哪一层](docs/design/domain-platform.md#接入新领域时改哪一层)。
 
 ### 4. 从源码构建与验证
 
@@ -164,6 +164,16 @@ HTTPS 反向代理、Ollama 容器回环配置与故障排查见[运行与部署
 
 ## 系统架构
 
+| 层 | 职责 | 源码位置 |
+| --- | --- | --- |
+| **L0 · 通用内核** | 项目状态、配置修订、工作流调度、证据、权限、Agent/Harness 会话、存储和浏览器外壳。 | `crates/{domain,spi,core,adapters,host}/`、`kernel/core/`、`sql/`、`web/src/core/` |
+| **L1 · 宿主扩展** | `core.workspace/1` 通用文件工作区、`engineering.git/1` Git 和 GitHub PR、`engineering.tests/1` 测试执行，以及独立注册的外部扩展进程。 | `crates/engineering/`、`crates/engineering-adapters/`、`kernel/engineering/`、`crates/adapters/src/extensions/` |
+| **L2 · 领域包** | 业务对象、角色、流程、交付标准、集成模板、Worker 和可选页面。 | `plugins/software-development/`、`plugins/ecommerce-outbound/` |
+
+`sdk/domain/` 的领域 SDK 可以独立校验和构建 L2 ZIP。默认 Host 装配工程扩展。用
+`--no-default-features` 构建 `devdesk-host` 可省去工程依赖，仍提供 `core.workspace/1`。
+参见[领域平台架构](docs/design/domain-platform.md)。
+
 ### 客户端、Host 与存储
 
 ```mermaid
@@ -187,7 +197,7 @@ flowchart TB
         C -->|端口| A
     end
 
-    Pkg --> R[("领域包登记库<br/>ZIP 与活动代次")]
+    Pkg --> R[("领域包登记库<br/>ZIP、启用版本与各领域代次")]
     A --> G[("全局数据库<br/>目录、设置与全局讨论")]
     A --> E[("项目目录<br/>项目库、正文、归档与仓库")]
 ```
@@ -196,11 +206,12 @@ flowchart TB
 
 ```mermaid
 flowchart LR
-    Pkg["领域包<br/>适配器"] <-->|标准输入输出 JSON-RPC| D["领域处理器<br/>Docker worker（只读禁网）"]
+    Pkg["领域包<br/>适配器"] <-->|"ESM 走标准输入输出或使用 WASM ABI v1"| D["领域处理器<br/>Docker ESM 或进程内 WASM"]
     A["执行<br/>适配器"] <-->|Harness 协议与 MCP 桥| K["Agent Harness<br/>Docker worker"]
     K <-->|模型 API| M["模型服务商"]
     A <-->|封存测试与回执| T["项目测试<br/>Docker worker"]
     A <-->|Git 与 Pull Request| R["Git 远端与 GitHub"]
+    A <-->|NDJSON RPC| X["外部 L1 扩展"]
     A -->|凭据访问| V["macOS 钥匙串 / Linux Secret Service"]
 ```
 
@@ -227,7 +238,9 @@ flowchart TD
     E --> D
     A -->|实现端口| C
     A --> D
+    C --> SPI["devdesk-spi<br/>领域协议、RPC 与扩展契约"]
     C --> D
+    SPI --> D
 ```
 
 `scripts/check/check-architecture.sh` 强制守护上述编译期 DAG：保持 `devdesk-domain` 零 I/O、零时钟、
@@ -237,16 +250,15 @@ flowchart TD
 
 ### 领域包、内核目录与扩展组
 
-- **内嵌内核目录（`kernel/`）**：`crates/adapters/build.rs` 在编译期校验并内嵌 `kernel/core/`（`core-v5`，15 类共 93 条核心源）和 `kernel/engineering/`（`engineering-v1`，8 条工程工具）。工程工具仅向在 `requires.extensions` 中声明 `engineering.git/1` 或 `engineering.tests/1` 的领域包开放。见[内核目录文档](docs/kernel/README.md)。
-- **版本化领域 ZIP（`plugins/` 与 `sdk/domain/`）**：采用清单格式 `2` 与领域协议 `2`，打包不可变 `configurations/`、可选纯 ESM `runtime/` 处理器（运行在只读、禁网、128 MiB 内存 / 1 CPU / 48 PIDs / 15 秒超时的 `node-24` Docker Worker 中）与可选 `ui/` 贡献。
-- **生命周期控制**：「激活」推进所有客户端共享的活动代次；「卸载」停用当前领域并保留已安装的 ZIP；「删除」移除未激活的包并保留项目数据与历史。单包上限 2 MiB ZIP、8 MiB 解压、512 条目。见[领域包平台架构](docs/design/domain-platform.md)。
+- **内嵌内核目录**。Host 内嵌 `kernel/core/` 通用配置。工程工具向声明相应 L1 组的领域包开放。见[内核目录文档](docs/kernel/README.md)。
+- **版本化领域 ZIP（`plugins/` 与 `sdk/domain/`）**：采用清单格式 `2` 与领域协议 `3`，打包不可变 `configurations/`、可选的 ESM 或 WASM `runtime/` 处理器和 `ui/` 贡献。ESM 使用只读、禁网的常驻 Docker Worker 池，WASM 在 Host 内按内存和执行预算运行。
+- **生命周期控制**。每个启用的领域保有一个活动版本和自己的代次。激活、停用或升级一个领域时，其他领域继续运行。停用保留安装包，删除包保留项目数据与历史。参见[领域包生命周期](docs/design/domain-platform.md#安装激活和版本)。
 
 ### Web Core、`@devdesk/web-sdk` 与 `@devdesk/web-kit`
 
-Web Core（`web/src/core/`）在与外壳工作台同一个 React 19 文档和会话中加载领域页面。前端不使用
-HTML import map，而是通过 `sdk/domain/vite.mjs` 的 Rollup `output.paths` 将 `react`、`react-dom`、
-`react/jsx-runtime` 与 `@devdesk/web-sdk` 外部化到 `/assets/devdesk-ui.mjs`，将 `@devdesk/web-kit`
-外部化到 `/assets/devdesk-kit.mjs`。
+Web Core（`web/src/core/`）默认在隔离 iframe 中加载领域页面。页面通过 `MessageChannel` 使用共享 SDK
+接口，Host 按页面、清单声明与项目归属授权资源和 RPC。持有当前受信任签名的包可显式申请内联。
+Web SDK 与 Kit 仍由 Web Core 作为共享模块交付。
 
 - `@devdesk/web-sdk`（`sdk: 1`）提供 `DomainLayout`、`useDomain()`（含 `epoch`、`project`、`route`、带作用域的 `request`/`invoke`、`events`、`streamGeneration`）、`ProjectSelector`、`DomainStorageSection`、`ActionFeedback`、`QueryCache` 与运行事件失效订阅。
 - `@devdesk/web-kit`（`kit: "0.6"`）提供可复用配置编辑器、`WorkflowManager`、`WorkflowInstanceView`、`RoleConversation`、`AgentCatalog`、`PermissionResources`、`Integrations`、`CallHistory` 与 `WorkbenchSettings`。
@@ -298,7 +310,8 @@ Host 默认以 `./data` 为数据父目录：核心数据库、凭据与领域�
 `data/<domain-id>/projects/<project-id>/`（亦可在「设置 → 数据与运行」为领域指定外部父目录，受 Host
 独占锁与单项目锁保护）。
 
-- **基线与布局**：生产全局布局为 `single-host-domain-packages-v1`，数据标记为 `devdesk-profile-runtime-v2`，SQLite 基线为全局库 **v25**（支持 `devdesk-host storage upgrade-global` 从 v24 离线升级）与项目库 **v64**（v63 及更旧项目库需归档后重建）。
+- **数据库基线与兼容性**。全局库为 **v25**，支持用 `devdesk-host storage upgrade-global` 从 v24 离线升级。项目库与全局讨论库为 **v65**。Host 在写入前拒绝 v64 及更旧版本。保留并归档原目录，再使用空目录初始化。 [存储与恢复](docs/design/data-and-recovery.md#sqlite-基线与数据目录布局)
+- **通用扩展账本**。L0 通过 `extension_operations`、`extension_resources` 与 `extension_state` 持久化版本化的操作、资源和状态。工程扩展用这些表保存仓库操作、Worktree 和代码版本。
 - **分层存储**：热 SQLite 状态配合内容寻址 `payloads/`、冷历史 gzip 块归档（`history_archive`）、终态不可变工作包（`feature_pack`）、7 天只读缓存（`feature_cache`）、一次性投影（`feature_projection`）以及永久清除（`domain.entity.purge`）。
 - **并发与先记录意图恢复**：写命令携带 `command_id` 与预期版本，在 `resource_versions` 短事务内原子核对；外部操作先落盘意图再在事务外执行，重启后按原操作核对回执。见[数据、并发与恢复](docs/design/data-and-recovery.md)。
 
@@ -312,19 +325,21 @@ Host 默认以 `./data` 为数据父目录：核心数据库、凭据与领域�
 
 | 路由 | 作用 | 关键约束 |
 | :--- | :--- | :--- |
-| `GET /connection` | 探测产品名、协议版本与认证要求 | 唯一允许跨源的入口；不发放会话 |
+| `GET /connection` | 探测产品名、协议版本与认证要求 | 允许跨源探测，不签发会话 |
 | `POST /session` | 用连接密钥换取会话 Cookie | `HttpOnly`、`SameSite=Strict`；密钥不进入 URL |
 | `POST /rpc` | 执行应用命令与查询 | JSON-RPC 2.0（4 MiB 上限），必须带 `id`；不支持 batch/notification |
 | `GET /oauth/integrations/callback` | 外部集成 OAuth 授权回调 | PKCE S256 状态校验 |
 | `GET /events` | 项目/配置 SSE 事件流 | 显式作用域；每浏览器源 4 连接上限（超额返回 `stream-deferred`） |
-| `GET /domain-events` | 活动领域代次 SSE 事件流 | 建连推送当前代次，后续推送 `domain` 更新 |
-| `GET /domain-assets/{epoch}/{digest}/{*path}` | 读取活动领域包前端资源 | 必须同时匹配当前代次与包摘要 |
+| `GET /domain-events` | 领域目录 SSE 事件流 | 报告目录时钟及各已启用领域的代次 |
+| `GET /domain-assets/{domain_id}/{epoch}/{digest}/{*path}` | 读取同源领域资源 | 校验会话及目标领域版本 |
+| `GET /domain-sandbox/{domain_id}/{epoch}/{digest}/{contribution}` | 加载隔离领域页面 | 校验资产令牌，返回独立 CSP |
+| `GET /sandbox-assets/{asset_token}/{*path}` | 读取隔离页面资产 | 仅提供令牌授权的资源 |
 | `GET /artifacts/{id}` | 读取经摘要校验的项目产物 | 需传 `project_id`（领域项目另需 `domain_epoch`） |
 | `GET /capabilities` | 查询协议、扩展组、处理器与生命周期 | 能力声明不代表真实验收已通过 |
 | `POST /setup` | 打开或初始化数据集 | 需要原 Host 实例 ID 与生命周期版本 |
 | `POST /shutdown` | 请求优雅停机 | 需要可信用户来源与生命周期前置条件 |
 
-Agent 无法调用任意 RPC。平台工具（`kernel/core` 41 个 + `kernel/engineering` 8 个）、领域工具
+Agent 使用获授权的工具。平台工具、领域工具
 （`implementation: "domain"`）、Harness 原生工具、外部 HTTP/MCP 工具与只读经验工具
 （`agent.experience.*`）均受 Capability 绑定、会话/轮次身份与冻结权限严格门控。见[工具与接口](docs/design/interfaces.md)、
 [RPC 与 SSE 参考](docs/design/reference/rpc.md)及[平台工具与内部原语](docs/design/reference/tools-and-primitives.md)。
@@ -340,7 +355,7 @@ Agent 无法调用任意 RPC。平台工具（`kernel/core` 41 个 + `kernel/eng
 | `docs/onboard/` | 面向领域插件开发者的端到端上手与发布实战 | [上手导览](docs/onboard/README.md) · [15 分钟快速上手](docs/onboard/quickstart.md) |
 | `docs/kernel/` | 内嵌 `kernel/core`、`kernel/engineering` 目录及 8 个权限执行后端 | [内核目录文档](docs/kernel/README.md) · [核心目录](docs/kernel/core-catalog.md) · [权限与后端](docs/kernel/permissions-and-backends.md) |
 | `docs/sdk/` | `@devdesk/domain-sdk` 契约、CLI、确定性打包、Worker 运行时与前端工具链 | [SDK 文档](docs/sdk/README.md) · [内核 SDK 契约](docs/sdk/kernel-sdk.md) · [CLI 与打包](docs/sdk/cli-and-packaging.md) |
-| `docs/plugins/` | 内置 `software-development`（0.6.43）与 `ecommerce-outbound`（0.1.17）插件 | [插件总览](docs/plugins/README.md) · [软件开发插件](docs/plugins/software-development.md) · [电商出库插件](docs/plugins/ecommerce-outbound.md) |
+| `docs/plugins/` | 内置 `software-development`（0.6.44）与 `ecommerce-outbound`（0.1.18）插件 | [插件总览](docs/plugins/README.md) · [软件开发插件](docs/plugins/software-development.md) · [电商出库插件](docs/plugins/ecommerce-outbound.md) |
 | `docs/web/` | Web Core 外壳、`@devdesk/web-sdk`、`@devdesk/web-kit`、构建打包与前端规范 | [Web 文档](docs/web/README.md) · [Core 工作台](docs/web/core-workbench.md) · [构建与规范](docs/web/build-and-standards.md) |
 
 其他仓库级索引：[仓库开发指南（AGENT.md）](AGENT.md) · [测试索引](tests/README.md) · [脚本索引](scripts/README.md) · [SQLite 基线](sql/README.md) · [JSON Schema](schemas/README.md) · [术语表](docs/design/glossary.md) · [计划归档](docs/plans/README.md) · [性能基准](docs/benchmarks/README.md)。

@@ -2,7 +2,7 @@
 
 [main.rs](../../../crates/host/src/main.rs) 是 `devdesk-host` 进程入口，负责解析命令行参数（离线运维子命令或常驻 HTTP 服务）、构建 Axum 路由、实施来源与令牌校验，并与 [event_hub.rs](../../../crates/host/src/event_hub.rs) 协作提供有界 SSE 事件推送。完整 RPC 参数见[RPC 参考](../../design/reference/rpc.md)。
 
-## 1. 全部 11 条 HTTP 路由（[main.rs](../../../crates/host/src/main.rs)）
+## 1. HTTP 路由
 
 | 方法与路径 | 处理器 | 职责 |
 |---|---|---|
@@ -14,8 +14,10 @@
 | `POST /shutdown` | `shutdown` | 经 `Lifecycle` 校验后发起受控停机与 worker 排空 |
 | `GET /capabilities` | `capabilities` | 汇总 `domain_protocol::Capabilities::current()`、worker 限制、6 种 Harness、Docker 沙箱与生命周期状态 |
 | `GET /events` | `events` | 按项目或全局作用域订阅有界业务事件失效 SSE 尾流 |
-| `GET /domain-events` | `domains::events` | 订阅领域包活动代次（epoch）变更通知 |
-| `GET /domain-assets/{epoch}/{digest}/{*path}` | `domains::asset` | 按精确代次、包摘要与安全相对路径读取领域包前端静态资源 |
+| `GET /domain-events` | `domains::events` | 订阅目录时钟和已启用领域的各自代次 |
+| `GET /domain-assets/{domain_id}/{epoch}/{digest}/{*path}` | `domains::asset` | 按领域、代次、包摘要及安全相对路径读取同源领域资源 |
+| `GET /domain-sandbox/{domain_id}/{epoch}/{digest}/{contribution}` | `domain_sandbox::frame` | 验证绑定后返回带独立 CSP 的隔离页面 |
+| `GET /sandbox-assets/{asset_token}/{*path}` | `domain_sandbox::asset` | 按短时资产令牌提供允许加载的资源 |
 | `GET /artifacts/{id}` | `artifact` | 按明确项目作用域与产物 ID 核验 SHA-256 后流式返回封存产物（拒绝任意宿主路径） |
 
 若启动时提供 `--web-dir DIR`，Host 还会托管打包好的 Web Core 外壳静态资源；未指定时仅提供客户端协议接口。
@@ -23,7 +25,7 @@
 ## 2. 安全边界：Host / Origin / Cookie / Bearer 认证
 
 - **本地与远程监听规则**：默认仅监听 `127.0.0.1:4317`。当监听非回环地址或全网卡时，必须通过 `--public-url http(s)://主机:端口` 指定客户端连接地址（不允许包含路径、账号或查询参数），并配置环境变量 **`DEVDESK_ACCESS_TOKEN`**（32–512 位非空白 ASCII 字符）。
-- **请求鉴权**：所有敏感路由核对 `Host` / `Origin` 与监听/公开地址的一致性，校验会话 Cookie 或 `Authorization: Bearer` 令牌；跨站来源或非法令牌直接拒绝。
+- **请求鉴权**。受保护的浏览器路由核对 `Host`、`Origin` 和认证会话 Cookie。隔离 iframe 使用页面资产令牌。Web Core 持有独立的桥接凭证，Host 按包声明、领域代次和项目归属校验经桥接的请求。参见[领域页面授权代码](../../../crates/host/src/domain_sandbox.rs)。
 - **受控诊断日志**：`rpc` 对存储错误（`storage` / `storage_busy`）、领域对象清除阻断（`domain.entity.purge`）与慢失败保留结构化诊断，同时不泄露凭据或请求正文。
 
 ## 3. `EventHub` 与 4 流浏览器预算（[event_hub.rs](../../../crates/host/src/event_hub.rs)）

@@ -1,6 +1,6 @@
 # 软件开发领域插件（`software-development`）
 
-`plugins/software-development`（当前版本 `0.6.43`，出厂目录版本 `software-development-11`）是 DevDesk 面向软件工程交付的内置领域插件。它基于内核 L0/L1 通用编排能力，并声明使用 L2 工程扩展组 `engineering.git/1`、`engineering.tests/1` 及工作台所需 RPC（含 `domain.entity.purge`），提供从需求分析、架构设计、任务拆解、独立 Red/Green 测试驱动开发、代码评审、项目回归到 GitHub Pull Request 合并与工作区同步的完整交付闭环。
+`plugins/software-development`（当前版本 `0.6.44`，出厂目录版本 `software-development-11`）是 DevDesk 面向软件工程交付的内置 L2 领域包。它使用 L0 编排能力、L1 工程扩展组 `engineering.git/1` 和 `engineering.tests/1`，以及工作台所需的 RPC，将需求分析、架构设计、任务拆解、独立 Red/Green 测试、代码评审、项目回归、GitHub Pull Request 合并和工作区同步串成可执行流程。
 
 ---
 
@@ -8,10 +8,10 @@
 
 插件根清单位于 `plugins/software-development/domain.json`，核心边界如下：
 
-- **标识与版本**：`id: "software-development"`、`version: "0.6.43"`
+- **标识与版本**：`id: "software-development"`、`version: "0.6.44"`
 - **内核依赖（`requires`）**：
   - `extensions`: `["engineering.git/1", "engineering.tests/1"]` —— 插件不自带 `git.*`、`tests.*`、`workspace.*` 工具定义（这些定义位于 `kernel/engineering/`），而是通过扩展声明复用并在 Capability 与工作流中引用。
-  - `rpc`: `["domain.entity.purge"]` —— 授权领域工作台在没有在途阻塞时永久清理 Feature 及其关联工作区记录。
+  - `rpc` 包含 `domain.entity.purge` 和 `query.archived_work_cache`，用于在满足清理条件时永久清理 Feature，以及打开 Feature 时查询项目内的归档缓存状态。
 - **扩展钩子与资源（`extensions`）**：
   - `engineering.git/1.handlers`：`worktree_branch` → `software-development.branch.plan`；`pull_request_creation` → `software-development.pull-request.create`。
   - `engineering.tests/1.handlers`：`test_discovery` → `software-development.tests.discover`。
@@ -42,11 +42,11 @@
 
 ## 岗位与 Agent
 
-出厂目录（`catalog/manifest.json`）共提供 **7 个通用岗位（Role）**、**15 个 Skill**、**17 个 Spec**、**24 个 Delivery Type**、**184 个 Capability** 与 **161 个 Agent**。
+出厂目录（`catalog/manifest.json`）提供 7 个 Role、7 个 Capability、7 个 Agent、15 个 Skill、17 个 Spec 和 24 个 Delivery Type。
 
 ### 7 个核心岗位与出厂默认绑定
 
-项目按「岗位（Role）→ Agent → Capability（固定 Harness + Model + Tools + Spec）」进行分层绑定。新项目默认启用 **Engineering Standard `v17`**（`software-development.standard-engineering-delivery:17`），默认绑定定义在 `catalog/defaults.json` 中（保存项目配置时会冻结所选 Agent 的精确修订）：
+项目按「岗位（Role）→ Agent → Capability」绑定。Capability 引用默认 Harness、Model、Tools 与 Spec。新项目默认启用 **Engineering Standard `v17`**（`software-development.standard-engineering-delivery:17`），出厂岗位绑定见 `catalog/defaults.json`。工作流启动时冻结本次采用的 Agent 修订和运行时。
 
 | 岗位（Role） | 核心职责 | 出厂默认绑定 Agent | 默认 Harness + 模型 |
 | --- | --- | --- | --- |
@@ -58,18 +58,9 @@
 | `role-team-manager:2`（Team Manager） | 根工作流与子工作流调度者（`orchestrator_role_ref`） | `agent-gpt-6-2-sol-team-manager:11` | Codex · GPT-6.2 Sol High |
 | `role-product-project-manager:1`（Project Manager） | 合并前产品验收与发布意见（`ready` / `needs_attention` / `hold`） | `agent-product-project-manager:3` | Pi · GLM 5.3 Flash |
 
-### 23 × 7 Harness/模型矩阵与 Capability 结构
+### 岗位职责与运行时选择
 
-每个岗位都内置 **23 种** Harness 与模型组合，因此 7 个岗位对应 `7 × 23 = 161` 个岗位 Agent；另外还有 23 个通用工程 Capability（`capability-general-*`），合计 **184 个 Capability**：
-
-- **Codex**（1 种）：`GPT-6.2 Sol High`
-- **ZCode**（2 种）：`GLM 5.3`、`GLM 5.3 Flash`
-- **MCode**（2 种）：`MiniMax M3`、`MiniMax M3.1 Flash`
-- **DSH**（6 种）：`GLM 5.3`、`GLM 5.3 Flash`、`MiniMax M3`、`MiniMax M3.1 Flash`、`DeepSeek Pro`、`DeepSeek Flash`
-- **OpenCode**（6 种）：上述同 6 款模型
-- **Pi**（6 种）：上述同 6 款模型
-
-各岗位的 Capability 按实际交付引用对应 Spec（例如 Software Architect 同时引用 `spec-design-document` 与 `spec-task-plan`；通用工程 Capability 引用 `spec-platform-evidence` 以核对平台 Git/测试/审核回执；Project Manager 复用对应 Harness 原生工具及 `Engineering Context`、`Deliverable Validation` 与 `Product Acceptance Opinion` 规范）。
+每个岗位发布一套默认 Agent 和 Capability。Capability 按岗位定义可用工具和交付规范，例如架构师 Capability 引用设计文档及任务计划规范。项目配置接口支持用 `role_runtime_bindings` 为岗位单独指定 Harness 与模型。Host 校验组合并在启动流程时冻结所选运行时。服务商、模型与 Harness 的可用组合见[运行时与外部接入](../design/reference/integrations.md)。
 
 ### 权限分级与角色讨论/经验
 
@@ -255,7 +246,7 @@ npm --prefix plugins/software-development/web run typecheck
 # 2. 构建开发/测试用 ZIP（写入 target/web/software-development.zip）
 python3 plugins/software-development/build.py target/web/software-development.zip
 
-# 3. 正式发布打包（写入 dist/software-development-0.6.43.zip 及 .sha256）
+# 3. 正式发布打包（写入 dist/software-development-0.6.44.zip 及 .sha256）
 ./scripts/release/package.sh software-development
 
 # 4. 运行交付证据与领域包入口测试

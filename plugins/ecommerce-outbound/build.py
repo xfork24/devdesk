@@ -12,7 +12,7 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
 PACKAGE = Path(__file__).resolve().parent
-VERSION = "0.1.17"
+VERSION = "0.1.18"
 
 
 def sdk():

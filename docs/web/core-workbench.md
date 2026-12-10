@@ -12,6 +12,7 @@
 | `DomainSwitcher.tsx` | 已激活领域切换和领域管理入口 |
 | `DomainManagementPage.tsx` | ZIP 审阅、安装、生命周期操作和信任公钥管理 |
 | `DomainPageHost.tsx` | 动态装载领域页面并提供未绑定页面的通用查询 |
+| `DomainSandboxHost.tsx` / `sandbox-entry.tsx` | 为隔离 iframe 申请并释放能力。通过 `MessageChannel` 提供领域上下文、RPC 与项目事件 |
 | `PageBoundary.tsx` | 捕获页面错误，提供页内重试与返回领域管理 |
 | `WorkbenchSetup.tsx` | 数据集初始化和无首页领域的工作流查询 |
 | `CorePages.tsx` | 通用核心页与空领域工作台视图（基础组件、流程与规范、角色讨论、角色与代理、历史记录、设置） |
@@ -89,7 +90,7 @@ SDK 主版本和 Kit 版本由 `workbench-domain.ts` 声明。
 
 ## 动态领域页面装载（`DomainPageHost`）
 
-当选中的 Contribution 匹配到受支持的 `web.react` 绑定时，`DomainPage` 按以下机制隔离并挂载领域组件：
+当贡献匹配受支持的 `web.react` 绑定时，Web Core 默认交由 `DomainSandboxHost`。父页面持有 RPC 凭证，iframe 使用短时资产令牌加载页面和共享模块，经 `MessageChannel` 调用获授 RPC。Host 再核对项目、代次与包摘要。当前受信任签名的包可以声明 `isolation: "inline"`，由 Web Core 使用下面的同源装载流程。
 
 1. **资源基址与样式注入**：
    - 资源基址为 `/domain-assets/{domain_id}/{epoch}/{digest}/`。
@@ -99,8 +100,8 @@ SDK 主版本和 Kit 版本由 `workbench-domain.ts` 声明。
 3. **按项目作用域的 `AbortController` 与错误边界**：
    - 每次 `shell.project` 变更时，`useLayoutEffect` 会中止上一个项目的 `AbortController` 并为新项目建立新的 `lifetime.signal`，该 signal 与调用方传入的 `options.signal` 通过 `AbortSignal.any` 合并后传给 `request` 与 `invoke`，确保切项目后旧请求不会回写。
    - `<PageBoundary>` 包裹领域页和 `CorePages`。页面异常时侧栏仍可用，也可从错误面板返回领域管理。
-4. **未绑定 UI 的 `<CoreQuery />` 兜底**：
-   - 若领域包未声明 `web.react` 绑定（或仅声明了纯数据投影 Contribution），`DomainPage` 自动退化为通用表单组件 `<CoreQuery />`，按 `contribution.inputs` 渲染输入项并调用 `query.domain.contribution`（投影型）或 `query.domain.invoke`（直调型），按 `contribution.fields` 展示结构化结果。
+
+贡献没有可用的 `web.react` 绑定时，`DomainPage` 用通用组件 `CoreQuery` 渲染输入及结果，按贡献类型调用 `query.domain.contribution` 或 `query.domain.invoke`。
 
 ---
 

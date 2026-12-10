@@ -16,21 +16,24 @@ DevDesk 通过单 Host 控制平面解决上述问题：内核只负责状态机
 
 ```mermaid
 flowchart TD
-    B["Web Core + 活动领域页面"] <-->|"HTTP / JSON-RPC / SSE"| H["DevDesk Host (单进程)"]
+    UI["L2 领域页面 (隔离 iframe)"] <-->|"MessageChannel"| B["L0 Web Core"]
+    B <-->|"HTTP / JSON-RPC / SSE"| H["L0 DevDesk Host (单进程)"]
     C["其他 API / 原生客户端"] <-->|"同一协议"| H
     Z["领域包 ZIP"] -->|"校验并激活"| H
     H --> DB[("SQLite 全局库 / 项目库 + 产物存储")]
-    H --> DW["Docker 领域处理器 Worker"]
+    H --> DW["L2 领域 Worker (Docker ESM 或 WASM)"]
     H --> HW["Docker Harness 与测试 Worker"]
     HW --> LLM["外部或本机模型服务"]
-    H --> EXT["外部系统 (Git / GitHub / HTTP / MCP)"]
+    H --> L1["L1 宿主扩展"]
+    L1 --> Git["Git / GitHub"]
+    H --> EXT["受管 HTTP / OpenAPI / MCP 服务"]
 ```
 
 Host 运行在持有数据集与 Docker Engine 的宿主机上：
 
 - **数据与状态归属**：Host 管理 `./data` 下的 SQLite 数据库、内容寻址正文、归档包与产物文件；同一数据集同一时间只允许一个 Host 进程持有独占锁。
-- **执行隔离**：受管 Harness（Agent 进程）、测试 Worker 与领域处理器均在受控 Docker 容器中运行，Agent 不持有 Docker daemon socket，无法越权拉起同级容器。
-- **客户端解耦**：多个浏览器标签页或其他 API 客户端可同时连接同一 Host。所有连接共享全局活动领域（由单调递增的 `epoch` 标识），但项目作用域按请求显式传入，不存在跨客户端共享的“当前项目”。关闭浏览器不会中断后台任务。
+- **执行隔离**。受管 Harness 和测试 Worker 使用受控 Docker 容器。领域 ESM 处理器使用只读、禁网的 Docker Worker，WASM 处理器使用进程内受限解释器。浏览器领域页面默认通过隔离 iframe 接入。
+- **客户端解耦**。同一 Host 可同时启用多个领域。各标签页和 API 客户端各自选择领域与项目，并按目标领域的代次读写、订阅。关闭浏览器后，Host 仍继续执行后台任务。
 
 ## 三种运行模式
 

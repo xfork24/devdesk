@@ -1,17 +1,18 @@
 # 仓库地图与 Workspace 总览
 
-DevDesk 后端由单个 Cargo Workspace 组成（见根目录 [Cargo.toml](../../Cargo.toml)）：当前工作区版本 `0.6.0`，使用 Rust `edition = "2024"`、`resolver = "3"`，包含 5 个库 Crate 与 1 个二进制 Crate（`devdesk-host`）。
+DevDesk 后端由单个 Cargo Workspace 组成（见根目录 [Cargo.toml](../../Cargo.toml)）。当前工作区版本 `0.6.0`，使用 Rust `edition = "2024"`、`resolver = "3"`，包含 6 个库 crate 与 1 个二进制 crate（`devdesk-host`）。
 
-## 6 个 Workspace 成员
+## 7 个 Workspace 成员
 
 | Crate | 路径 | 分层秩 | 入口 | 核心职责 |
 |---|---|---|---|---|
 | `devdesk-domain` | `crates/domain` | 0 | [lib.rs](../../crates/domain/src/lib.rs) | 纯领域类型、配置引用图、完成规则与失败语义；`#![forbid(unsafe_code)]`，零 I/O/时钟/环境访问 |
-| `devdesk-core` | `crates/core` | 1 | [lib.rs](../../crates/core/src/lib.rs)、[ports.rs](../../crates/core/src/ports.rs) | `Engine`、15+ 端口 trait、OCC 资源提交、工作流与经理用例、动态 `PlatformRegistry` 与领域协议协商 |
-| `devdesk-engineering` | `crates/engineering` | 2 | [lib.rs](../../crates/engineering/src/lib.rs) | 零 I/O 工程扩展组元数据（`engineering.git/1`、`engineering.tests/1`）、工具语义与 `.git` 受保护路径 |
-| `devdesk-adapters` | `crates/adapters` | 2 | [lib.rs](../../crates/adapters/src/lib.rs)、[build.rs](../../crates/adapters/build.rs) | `SqliteStore`、`GlobalStore`、`FileArtifacts`、`RoutingHarness`、`DomainPackages`、`NativeTools`、凭据/权限与存储维护 |
-| `devdesk-engineering-adapters` | `crates/engineering-adapters` | 3 | [lib.rs](../../crates/engineering-adapters/src/lib.rs) | `register()` 与 `execution_adapters(root)` 装配工厂、`CliGit`、`CommandTests`、`GitHubPullRequests` |
-| `devdesk-host` | `crates/host` | 4 | [main.rs](../../crates/host/src/main.rs)、[workspace/mod.rs](../../crates/host/src/workspace/mod.rs) | 唯一可执行入口 `devdesk-host`：CLI、HTTP/SSE/认证、数据集生命周期、领域包目录与 9 阶段后台调度 |
+| `devdesk-spi` | `crates/spi` | 1 | [lib.rs](../../crates/spi/src/lib.rs) | 领域协议、RPC 合同、通用扩展、处理器和驱动能力描述 |
+| `devdesk-core` | `crates/core` | 2 | [lib.rs](../../crates/core/src/lib.rs)、[ports.rs](../../crates/core/src/ports.rs) | `Engine`、端口、OCC 资源提交、工作流、经理用例与扩展注册 |
+| `devdesk-engineering` | `crates/engineering` | 3 | [lib.rs](../../crates/engineering/src/lib.rs) | L1 工程扩展元数据、状态与工具语义 |
+| `devdesk-adapters` | `crates/adapters` | 3 | [lib.rs](../../crates/adapters/src/lib.rs)、[build.rs](../../crates/adapters/build.rs) | SQLite、扩展账本、领域包加载、外部扩展桥接、凭据、权限与 Harness |
+| `devdesk-engineering-adapters` | `crates/engineering-adapters` | 4 | [lib.rs](../../crates/engineering-adapters/src/lib.rs) | L1 工程执行装配、`CliGit`、`CommandTests`、`GitHubPullRequests` |
+| `devdesk-host` | `crates/host` | 5 | [main.rs](../../crates/host/src/main.rs)、[workspace/mod.rs](../../crates/host/src/workspace/mod.rs) | CLI、HTTP/SSE、认证、数据集生命周期、领域管理、页面授权与调度 |
 
 > **关键边界澄清**：构造 `ports::ExecutionAdapters`（`RoutingHarness`、`CliGit`、`CommandTests`、`GitHubPullRequests`）的工厂函数 `execution_adapters(root)` 位于 [`devdesk_engineering_adapters::execution_adapters`](../../crates/engineering-adapters/src/lib.rs)，而非 `devdesk-adapters`；通用适配器与内核 Crate 保持零工程词汇污染（由 [check-architecture.py](../../scripts/check/check-architecture.py) 强制守卫）。
 
@@ -19,11 +20,12 @@ DevDesk 后端由单个 Cargo Workspace 组成（见根目录 [Cargo.toml](../..
 
 ```mermaid
 flowchart TD
-    host["devdesk-host (rank 4, binary)"]
-    eng_adapters["devdesk-engineering-adapters (rank 3)"]
-    adapters["devdesk-adapters (rank 2)"]
-    engineering["devdesk-engineering (rank 2)"]
-    core["devdesk-core (rank 1)"]
+    host["devdesk-host (rank 5, binary)"]
+    eng_adapters["devdesk-engineering-adapters (rank 4)"]
+    adapters["devdesk-adapters (rank 3)"]
+    engineering["devdesk-engineering (rank 3)"]
+    core["devdesk-core (rank 2)"]
+    spi["devdesk-spi (rank 1)"]
     domain["devdesk-domain (rank 0)"]
 
     host --> eng_adapters
@@ -43,7 +45,9 @@ flowchart TD
     engineering --> core
     engineering --> domain
 
+    core --> spi
     core --> domain
+    spi --> domain
 ```
 
 分层秩约束由 `scripts/check/check-architecture.sh` 在 CI 中检查：任何低层 Crate 不能依赖高层 Crate，同层 Crate 之间（如 `devdesk-adapters` 与 `devdesk-engineering`）无生产依赖；运行时 `Engine` 通过 `devdesk-core::ports` trait 与 `PlatformRegistry` 动态回调具体适配器。详细架构分层见[分层设计](../design/layers.md)。

@@ -28,9 +28,9 @@ export const handlers = {
 
 3. **同步或异步皆可**：引导模块以 `await handlers[handler](input, core)` 调用；返回值必须能被 `JSON.stringify` 序列化，且通过处理器声明的 `output_schema` 校验。
 
-## 3. 单次 JSON-RPC 2.0 协议
+## 3. ESM Worker JSON-RPC 2.0 协议
 
-每次调用启动一个全新的短生命周期进程，从标准输入读取**一条** JSON-RPC 2.0 请求，并向标准输出写出**一条**响应后退出：
+Host 使用 `--serve` 启动常驻 Worker，标准输入和输出各按 NDJSON 保持一行一条请求或响应。处理器本地调试也支持单次模式，收到一条请求并输出响应后退出。
 
 ### `describe`（激活握手）
 
@@ -83,12 +83,12 @@ Host 在激活领域包时发送 `describe`，验证引导协议版本以及入�
 
 ## 5. Host Docker 沙箱隔离边界
 
-`crates/adapters/src/domain_packages/worker.rs` 每次调用均以如下严格隔离参数启动一次性容器，同时通过 `GET /capabilities` 的 `worker` 对象向客户端公开这些边界：
+`crates/adapters/src/domain_packages/worker.rs` 按领域包摘要和入口复用容器，启动时始终使用下列隔离参数。Host 通过 `GET /capabilities` 的 `worker` 对象向客户端公开这些边界：
 
 | 参数 / 维度 | 强制取值 | 说明 |
 |---|---|---|
 | 基础镜像 | `node-24` 固定摘要 `sha256:4660b1ca8b28d6d1906fd644abe34b2ed81d15434d26d845ef0aced307cf4b6f` | `--pull=never`，须提前在宿主机拉取该摘要镜像 |
-| 生命周期 | `--rm -i` | 单次请求结束后立即销毁容器；超时或出错时 Host 追加 `docker rm -f` 清理 |
+| 生命周期 | 常驻处理，按包摘要和入口隔离 | 空闲、调用次数达上限、版本停用或运行时故障时由 Host 回收 |
 | 网络隔离 | `--network=none` | 完全断网，无法发起任何外部请求 |
 | 文件系统 | `--read-only` | 根文件系统只读；仅以 `readonly` 绑定挂载两个 `0444` 临时文件：`/bootstrap.mjs` 与 `/entry.mjs` |
 | 权限降级 | `--cap-drop=ALL`、`--security-opt=no-new-privileges` | 剥离全部 Linux Capabilities 并禁止提权 |

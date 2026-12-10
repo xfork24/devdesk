@@ -10,7 +10,7 @@ DevDesk 采用嵌入式 SQLite 承载结构化状态与索引，采用内容寻�
 |---|---|---|
 | 数据集标记文件 | `devdesk-profile-runtime-v2` | 不兼容旧数据集原地拒载，避免静默破坏数据 |
 | 全局库布局与版本 | `single-host-domain-packages-v1` / **`user_version = 25`** | 全局库 `v24` 须停机运行离线升级命令 `devdesk-host storage upgrade-global --data PATH` 升至 `v25` |
-| 项目工程库版本 | **`user_version = 65`** | 严格拒绝 `v64` 及更早版本（须归档旧数据并使用空目录重建） |
+| 项目库与全局讨论库版本 | **`user_version = 65`** | 在写入前拒绝 `v64` 及更早的库，包括旧的 `engineering.sqlite3` 布局。保留并归档旧目录，再使用空目录初始化 |
 
 项目工程库通过 `dataset_layout` 表记录其演进形态，当前包含 4 种布局契约：
 
@@ -42,6 +42,16 @@ data/
 ```
 
 外部调用者必须通过带显式作用域的 RPC 接口访问数据，严禁直接修改 SQLite 表或目录文件绕过校验。SQL 迁移基线索引见 [`sql/README.md`](../../sql/README.md)。
+
+### v65 通用扩展账本
+
+| 表 | 作用 |
+|---|---|
+| `extension_operations` | 保存扩展操作的意图、回执及 `runnable`、`blocking` 状态，供后台 `Extensions` 阶段调度和项目活动检查。 |
+| `extension_resources` | 保存扩展资源及其版本。Git 工作区和代码版本使用此表。 |
+| `extension_state` | 保存扩展命名空间内的版本化状态。外部扩展可经 Host 回调在当前作用域内读写。 |
+
+L0 通过 `resource_versions` 核对并发版本。封存终态工作项时，Host 按归属带走相关操作、资源、状态和版本，清理时保留其他工作仍引用的记录。工程扩展的仓库操作已迁入此账本。项目维护命令 `storage migrate` 适用于 Host 能打开的布局，旧 v64 项目库和讨论库需遵守上面的归档与重建流程。参见[项目基线 SQL](../../sql/project/schema.sql)和[扩展账本实现](../../crates/adapters/src/extensions/extension_ledger.rs)。
 
 ## 存储分层与数据生命周期
 

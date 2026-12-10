@@ -1,6 +1,6 @@
 import { expect, type Page } from "@playwright/test";
 import { test } from "./fixtures";
-import { workbenchCall } from "../support/domain";
+import { domainDefaults, workbenchCall } from "../support/domain";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -453,7 +453,8 @@ test("角色讨论使用 Role 与 Agent 定义并直接选择开始讨论", asyn
   await page.getByLabel("讨论范围", { exact: true }).selectOption("global");
   const role = page.getByLabel("讨论角色", { exact: true });
   await role.selectOption("software-development.role-analyst");
-  const agentId = "software-development.agent-analyst-zcode-glm-5-3-flash:4";
+  const { role_agent_bindings } = await domainDefaults(page);
+  const agentId = role_agent_bindings["software-development.role-analyst:2"];
   const agent = page.getByLabel("Agent", { exact: true });
   await agent.selectOption(agentId);
   await expect(agent).toHaveValue(agentId);
@@ -466,7 +467,7 @@ test("角色讨论使用 Role 与 Agent 定义并直接选择开始讨论", asyn
       request.postDataJSON()?.method === "session.open",
   );
   const permissionMessage =
-    "「ZCode」保存的权限绑定与当前版本的运行规则不一致。请在该组件重新应用权限。";
+    "「Codex」保存的权限绑定与当前版本的运行规则不一致。请在该组件重新应用权限。";
   let openAttempts = 0;
   await page.route("**/rpc", async (route) => {
     const call = route.request().postDataJSON();

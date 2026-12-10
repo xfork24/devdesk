@@ -21,10 +21,12 @@
 
 | 术语 | 含义 | 详见 |
 |---|---|---|
-| **Domain Package（领域包）** | 按格式 2 / 协议 2 打包的独立业务扩展 ZIP，含配置、实体 Schema、沙箱处理器与前端贡献 | [领域平台架构](domain-platform.md) |
+| **L0 通用内核** | Host 与 Web Core 提供的项目、配置、工作流、权限、持久化与客户端基础能力 | [三层职责](domain-platform.md#三层职责与源码) |
+| **L1 宿主扩展** | Host 装配或独立登记的附加能力，例如通用工作区、Git 与测试执行 | [三层职责](domain-platform.md#三层职责与源码) |
+| **L2 领域包（Domain Package）** | 按格式 2 / 协议 3 独立发布的业务 ZIP，可含配置、实体 Schema、沙箱处理器、集成模板与前端贡献 | [领域平台架构](domain-platform.md) |
 | **Domain Entity（领域实体）** | 领域包通过 `entity_types` 声明的业务对象（如 Feature、Task、订单），由内核按 Schema 持久化 | [领域中立数据模型](domain-model.md) |
 | **Extension Group（扩展组）** | Host 提供的可选平台能力集合（如 `engineering.git/1`、`engineering.tests/1`），由领域包按需声明启用 | [领域平台架构](domain-platform.md) |
-| **Epoch（活动代次）** | 全局活动领域每次激活/停用时单调递增的整数版本，用于隔离并发客户端的领域上下文与静态资源 | [领域平台架构](domain-platform.md) |
+| **Epoch（活动代次）** | 已启用领域的运行版本标识，用于约束项目、SSE 与页面资源访问。`/domain-events` 同时报告目录时钟和各领域代次 | [领域平台架构](domain-platform.md) |
 | **Operation Evidence** | 绑定在受守护工具或 `$completion` 上的领域验证器门禁，基于封存事实返回允许或拒绝 | [领域平台架构](domain-platform.md) |
 | **Web Core** | 独立发行的浏览器核心外壳，负责认证、核心页面及按 `epoch` 动态加载活动领域前端模块 | [分层与依赖](layers.md) |
 

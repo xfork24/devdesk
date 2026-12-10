@@ -1,17 +1,95 @@
 import { expect, type Locator } from "@playwright/test";
 import { test } from "./fixtures";
-import { workbenchCall } from "../support/domain";
+import { rpc, workbenchCall } from "../support/domain";
 import { useMockCodexCatalog } from "../support/model-catalog";
 
 useMockCodexCatalog();
 
-const tester = {
-  agent: "software-development.agent-glm-tester:10",
-  agentName: "Test Engineer · DSH · GLM 5.3",
-  role: "software-development.role-tester:2",
-  capability: "software-development.capability-tester-glm-dsh:8",
-  capabilityName: "Test Engineering Capability · DSH · GLM 5.3",
+const architect = {
+  agent: "software-development.agent-glm-architect:13",
+  agentName: "Software Architect · DSH · GLM 5.3",
+  role: "software-development.role-architect:2",
+  capability: "software-development.capability-architect-glm-dsh:11",
+  capabilityName: "Software Design Capability · DSH · GLM 5.3",
 };
+
+test.describe("隔离的角色目录", () => {
+  test.use({ forceDomainIframe: true });
+
+  test("在项目中保存领域包 Role 的新修订", async ({ page }) => {
+    await page.goto("/");
+    const project = await rpc(page, "project.create", {
+      command_id: crypto.randomUUID(),
+      payload: { title: "包内 Role 编辑项目" },
+    });
+    const target = "software-development.role-analyst:2";
+    await page.goto(
+      `/?${new URLSearchParams({
+        tab: "actors",
+        config_tab: "role",
+        project_id: project.id,
+      })}`,
+    );
+    const frame = page.frameLocator("iframe.domain-sandbox-frame");
+    await frame.getByRole("button", { name: /Requirements Analyst/ }).click();
+    const name = frame.getByLabel("Role 名称", { exact: true });
+    await expect(name).toHaveValue("Requirements Analyst");
+    await name.fill("Requirements Analyst browser revision");
+    const response = page.waitForResponse(
+      (reply) =>
+        reply.url().endsWith("/rpc") &&
+        reply.request().postDataJSON()?.method === "role.revise",
+    );
+    await frame
+      .getByRole("button", { name: "保存 Role 新版本", exact: true })
+      .click();
+    const saved = await (await response).json();
+    expect(saved.error, JSON.stringify(saved.error)).toBeUndefined();
+    const { records } = await rpc(page, "query.configuration_records", {
+      project_id: project.id,
+      refs: [target, saved.result.id],
+    });
+    expect(records.map((row: { name: string }) => row.name)).toEqual([
+      "Requirements Analyst",
+      "Requirements Analyst browser revision",
+    ]);
+  });
+});
+
+test.describe("隔离的 Feature 页面", () => {
+  test.use({ forceDomainIframe: true });
+
+  test("可查询当前 Feature 的归档缓存状态", async ({ page }) => {
+    await page.goto("/");
+    const project = await rpc(page, "project.create", {
+      command_id: crypto.randomUUID(),
+      payload: { title: "归档缓存项目" },
+    });
+    const { epoch } = await rpc(page, "query.domain.active");
+    const feature = await rpc(page, "domain.entity.put", {
+      epoch,
+      project_id: project.id,
+      entity_id: crypto.randomUUID(),
+      type_ref: "software-development.feature:1",
+      command_id: crypto.randomUUID(),
+      expected_revision: 0,
+      data: { title: "归档缓存 Feature" },
+      relations: {},
+    });
+    const response = page.waitForResponse(
+      (reply) =>
+        reply.url().endsWith("/rpc") &&
+        reply.request().postDataJSON()?.method === "query.archived_work_cache",
+    );
+    await page.goto(
+      `/?${new URLSearchParams({ project_id: project.id, feature_id: feature.id })}`,
+    );
+    await expect(page.locator("iframe.domain-sandbox-frame")).toBeVisible();
+    const cache = await (await response).json();
+    expect(cache.error, JSON.stringify(cache.error)).toBeUndefined();
+    expect(cache.result).toEqual({ state: "not_required" });
+  });
+});
 
 for (const phase of ["目录", "详情"] as const) {
   test(`切换 Skill 导入时${phase}尚未载入，保留导入草稿并允许手动选择`, async ({
@@ -143,23 +221,23 @@ test("旧 Sandbox 详情先于最新目录恢复时保留编辑器和未保存�
 });
 
 test("目录读取晚于 Role 详情时保留已加载的职责正文", async ({ page }) => {
-  await page.addInitScript((tester) => {
+  await page.addInitScript((architect) => {
     localStorage.setItem(
       "devdesk:source-flat-v1:resource:global:agent",
       JSON.stringify({
         version: 2,
         value: {
-          selected: tester.agent,
-          name: tester.agentName,
+          selected: architect.agent,
+          name: architect.agentName,
           scope: "global",
           data: {
-            role_ref: tester.role,
-            capability_ref: tester.capability,
+            role_ref: architect.role,
+            capability_ref: architect.capability,
           },
         },
       }),
     );
-  }, tester);
+  }, architect);
   let release!: () => void;
   const pending = new Promise<void>((resolve) => (release = resolve));
   await page.route("**/rpc", async (route) => {
@@ -171,7 +249,7 @@ test("目录读取晚于 Role 详情时保留已加载的职责正文", async ({
   const role = page.locator(".actor-role-summary");
   try {
     await page.goto(
-      `/?tab=actors&config_tab=agent&config_object=${encodeURIComponent(tester.agent)}`,
+      `/?tab=actors&config_tab=agent&config_object=${encodeURIComponent(architect.agent)}`,
     );
     await expect(
       role.getByRole("heading", { name: "核心职责", exact: true }),
@@ -211,9 +289,9 @@ test("Role、Capability 与 Agent 的内容区块和段落间距统一为 10px",
   for (const width of [1440, 430]) {
     await page.setViewportSize({ width, height: 1000 });
     for (const [kind, reference, name] of [
-      ["agent", tester.agent, tester.agentName],
-      ["role", tester.role, "Test Engineer"],
-      ["capability", tester.capability, tester.capabilityName],
+      ["agent", architect.agent, architect.agentName],
+      ["role", architect.role, "Software Architect"],
+      ["capability", architect.capability, architect.capabilityName],
     ]) {
       await page.goto(
         `/?tab=actors&config_tab=${kind}&config_object=${encodeURIComponent(reference)}`,
@@ -611,13 +689,14 @@ test("Agent 与 Capability 列表全部遵循三段命名，且未修改的旧�
         data: await workbenchCall(
           page,
           "query.configuration_records",
-          { refs: ["software-development.agent-reviewer-dsh-minimax-m3:5"] },
+          { refs: ["software-development.agent-gpt-6-2-sol-reviewer:9"] },
           1,
         ),
       })
     ).json()
   ).result.records[0];
-  const revisedName = "Independent Reviewer · DSH · MiniMax M3";
+  const revisedName =
+    "Independent Reviewer · Codex · GPT-6.2 Sol High (revised)";
   const revised = await page.request.post("/rpc", {
     data: await workbenchCall(
       page,
@@ -783,14 +862,14 @@ test("15 个配置列表均在新建按钮上方提供实时搜索过滤框", as
     {
       url: "/?tab=actors&config_tab=capability",
       hasNewButton: true,
-      query: "dsh deepseek pro",
-      expected: "DSH · DeepSeek Pro",
+      query: "dsh glm 5.3",
+      expected: "Software Design Capability · DSH · GLM 5.3",
     },
     {
       url: "/?tab=actors&config_tab=agent",
       hasNewButton: true,
-      query: "dsh glm 5.3 flash",
-      expected: "DSH · GLM 5.3 Flash",
+      query: "pi glm 5.3 flash",
+      expected: "Project Manager · Pi · GLM 5.3 Flash",
     },
     {
       url: "/?tab=components&config_tab=model",
@@ -880,7 +959,7 @@ test("15 个配置列表均在新建按钮上方提供实时搜索过滤框", as
       const filtered = list.locator("button:has(strong)");
       await expect(filtered.first()).toContainText(item.expected);
       if (item.url.includes("config_tab=agent")) {
-        await expect(filtered).toHaveCount(7);
+        await expect(filtered).toHaveCount(1);
         await page.screenshot({
           path: info.outputPath("agent-search-filter.png"),
           fullPage: false,

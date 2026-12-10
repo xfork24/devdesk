@@ -14,7 +14,7 @@ DevDesk 的数据正确性由三层递进防线保障：**JSON Schema** 约束�
 | **交付、规范与项目配置（6）** | [`delivery-type`](../../../schemas/delivery-type.schema.json)、[`spec`](../../../schemas/spec.schema.json)、[`standard`](../../../schemas/standard.schema.json)、[`standard-snapshot`](../../../schemas/standard-snapshot.schema.json)、[`project-configuration`](../../../schemas/project-configuration.schema.json)、[`work-configuration`](../../../schemas/work-configuration.schema.json) | 实际生产者来源、冻结输入证据、标准快照绑定范围与工作配置适用性 |
 | **权限体系（4）** | [`permission`](../../../schemas/permission.schema.json)、[`permission-profile`](../../../schemas/permission-profile.schema.json)、[`permission-binding`](../../../schemas/permission-binding.schema.json)、[`permission-backend`](../../../schemas/permission-backend.schema.json) | 8 个后端实际可落地性（Fail-Closed）、目标层匹配与受保护路径 |
 | **工具、外部接入与技能（5）** | [`tool`](../../../schemas/tool.schema.json)、[`tool-call`](../../../schemas/tool-call.schema.json)、[`integration`](../../../schemas/integration.schema.json)、[`integration-binding`](../../../schemas/integration-binding.schema.json)、[`skill-package`](../../../schemas/skill-package.schema.json) | 目录发现一致性、凭据绑定归属、出站白名单与冻结工具锁 |
-| **领域包扩展（3）** | [`domain-package`](../../../schemas/domain-package.schema.json)、[`domain-entity-types`](../../../schemas/domain-entity-types.schema.json)、[`domain-contributions`](../../../schemas/domain-contributions.schema.json) | 清单格式 2 / 协议 2 协商、全文件 SHA-256、实体关系基数与前端 SDK/Kit 兼容 |
+| **领域包扩展（4）** | [`domain-package`](../../../schemas/domain-package.schema.json)、[`domain-entity-types`](../../../schemas/domain-entity-types.schema.json)、[`domain-contributions`](../../../schemas/domain-contributions.schema.json)、[`domain-integration-templates`](../../../schemas/domain-integration-templates.schema.json) | 清单格式 2 / 协议 3 协商、全文件 SHA-256、实体关系基数、集成模板与前端 SDK/Kit 兼容 |
 | **Host 协议与生命周期（2）** | [`rpc`](../../../schemas/rpc.schema.json)、[`host-lifecycle`](../../../schemas/host-lifecycle.schema.json) | 会话认证、显式 `project_id`/`domain_epoch`、CAS 版本与 `command_id` 幂等 |
 
 ## 配置源根引用规则
@@ -42,6 +42,6 @@ DevDesk 内部存在五类目的完全不同的版本号，严禁混用或以一
 | **内容 `schema_version`** | 工作流定义、配置载荷等结构体 | 标识单个 JSON 文档的内部结构演进版本 |
 | **SQLite `user_version` 与 `dataset_layout`** | 全局库（`v25`）、项目库（`v65`）与 4 种项目布局 | 控制数据库物理表结构与离线升级边界，不靠展示版本号绕过 |
 | **Host 生命周期 `revision` / 运行态对象 `revision`** | Host 实例生命周期、实体、`control_version`、`step_revision` | 控制单次进程生命周期与短事务乐观并发（OCC/CAS） |
-| **领域 `format` / `domain_protocol` / `epoch`** | 领域包清单（格式 `2` / 协议 `2`）与全局活动代次 | 协商 Host 与领域包的运行契约，以及隔离客户端活动领域切换 |
+| **领域 `format` / `domain_protocol` / `epoch`** | 领域包清单（格式 `2` / 协议 `3`）与各领域的活动代次 | 协商 Host 与领域包的运行契约，以及隔离客户端活动领域切换 |
 
 配置加载与编译实现见[配置与目录手册](../../crates/devdesk-core/configuration-and-catalog.md)。

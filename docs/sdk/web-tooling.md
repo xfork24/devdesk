@@ -77,9 +77,9 @@ DevDesk 的浏览器工作台遵循“**核心拥有外壳，领域拥有内容*
 | **W6 样式** | 前缀与令牌隔离 | 所有类选择器必须携带 `ui.style_prefix`；仅使用文档化的 `--devdesk-*` 设计令牌，不得覆写核心类名 |
 | **W7 生命周期** | 切换即卸载重挂 | 切换 `view`、活动 `epoch` 变化或停用领域时，核心通过 `key` 卸载并重新挂载页面；页面负责清理自有计时器与订阅，在途请求自动中止 |
 | **W8 失败隔离** | 错误边界限定页面区 | 页面渲染异常仅影响主内容区，不得影响认证、数据集与领域管理操作 |
-| **W9 数据一致** | 共享请求与缓存边界 | 领域页面与核心页面共用同一 `request` 边界和查询缓存实例，遵循统一的草稿、版本冲突与刷新规范 |
+| **W9 数据一致** | 统一接口与作用域 | 页面使用统一的 `request` 接口、版本冲突和失效规则。隔离页面经消息桥访问 Host，查询缓存在各自运行上下文中维护 |
 | **W10 构建独立** | 配置来自 SDK | 领域 UI 在各自 `web/` 目录独立构建，使用 SDK 提供的配置与类型，不依赖仓库根目录 `web/` 的构建脚本 |
-| **W11 信任边界** | 同源可信执行 | 领域 UI 与 Web Core 在同一浏览器源与会话权限下执行，安装的领域包视为可信代码 |
+| **W11 信任边界** | 默认隔离 iframe | 页面通过消息桥访问 Host 获授的能力。Host 校验 `requires.rpc`、领域代次及项目归属。当前受信签名的包可显式声明内联 |
 
 ### `DomainContext` 成员（`web/src/sdk/context.ts`）
 
@@ -94,17 +94,17 @@ DevDesk 的浏览器工作台遵循“**核心拥有外壳，领域拥有内容*
 | `events` | `(projectId?: string) => EventSource` | 创建绑定当前代次与项目的 SSE 事件流 |
 | `streamGeneration?` | `number` | 当外壳续期 Host 会话后递增，页面可据此重建项目 SSE 事件流 |
 | `navigate` | `(target: { view: string; project?: string; params?: Record<string, string> }) => void` | 跳转到其他领域贡献或核心页面 |
-| `shutdown` | `() => Promise<void>` | 停止已连接的 Host，随后外壳卸载页面并切回连接引导 |
+| `shutdown` | `() => Promise<void>` | 停止已连接的 Host 需要可信宿主会话。隔离页面调用会收到 `permission_denied` |
 
 ## 3. Vite 构建配置（`sdk/domain/vite.mjs`）
 
-`@devdesk/domain-sdk/vite` 导出 `createDomainConfig({ entry, outDir, basePath = "/assets/", webSdk?, webKit? })`，其核心设计是**完全依赖 Rollup 的 `external` 与 `output.paths` 重写运行时导入路径，不使用 HTML import map**：
+`@devdesk/domain-sdk/vite` 导出 `createDomainConfig({ entry, outDir, basePath = "/assets/", webSdk?, webKit? })`。构建时 Rollup 将共享依赖改写为稳定 URL。默认隔离模式下，Host 的 iframe 引导文档用 import map 将这些 URL 映射到授权资产路由。
 
 1. **外部化共享依赖**：将 `react`、`react/jsx-runtime`、`react-dom`、`@devdesk/web-sdk`、`@devdesk/web-kit` 以及目标运行时路径均标记为 `external`，并设置 `makeAbsoluteExternalsRelative: false` 与 `preserveEntrySignatures: "strict"`。
 2. **输出路径重写（`output.paths`）**：
    - `@devdesk/web-kit`（或已解析的 `kit` 路径）重写为 `/assets/devdesk-kit.mjs`；
    - `react`、`react/jsx-runtime`、`react-dom` 与 `@devdesk/web-sdk` 全部重写为 `/assets/devdesk-ui.mjs`（该模块统一再导出 React 本体、Hooks、`createPortal` 与 JSX 运行时）。
-3. **产物命名**：输出主入口 `workbench.mjs` 与相对路径分块 `chunks/[name]-[hash].mjs`，`base: "./"`、`modulePreload: false`、`emptyOutDir: true`，确保不论 Host 从哪个 `/domain-assets/{epoch}/{digest}/` 前缀提供服务，分块都能正确解析。
+3. **产物命名**。主入口为 `workbench.mjs`，分块为相对路径 `chunks/[name]-[hash].mjs`。同源领域资源和沙箱资产路由都可解析这些相对路径。
 4. **相对路径匹配插件（可选）**：当传入 `webSdk`/`webKit` 正则时，内置 `web-core-entries` 插件在 `enforce: "pre"` 阶段拦截相对路径导入并转为绝对外部引用。
 
 领域侧典型 `vite.config.ts` 用法：

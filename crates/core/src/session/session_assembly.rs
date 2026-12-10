@@ -42,6 +42,21 @@ impl Engine {
         &self,
         records: &[ConfigurationRecord],
         selection: &str,
+        pending: Vec<Id>,
+    ) -> Result<()> {
+        for attempt in 0..3 {
+            match self.import_discussion_source_once(records, selection, pending.clone()) {
+                Err(error) if error.code == "revision_conflict" && attempt < 2 => continue,
+                result => return result,
+            }
+        }
+        unreachable!()
+    }
+
+    fn import_discussion_source_once(
+        &self,
+        records: &[ConfigurationRecord],
+        selection: &str,
         mut pending: Vec<Id>,
     ) -> Result<()> {
         let before = self.store.configuration_snapshot()?;
@@ -117,6 +132,41 @@ impl Engine {
         let formal = self.prepare_formal_session(command)?;
         self.resolve_session_composition_at(resources, command, formal.as_ref())
     }
+
+    fn resolve_discussion_instance(
+        &self,
+        command_id: &str,
+        agent: &str,
+        scope: &Scope,
+        title: &str,
+    ) -> Result<Id> {
+        let command_id = format!("{command_id}:agent-instance");
+        for attempt in 0..3 {
+            let catalog = self.store.configuration_snapshot()?;
+            let state = catalog.state.as_ref();
+            if let Some(instance) = catalog.records("agent_instance").find(|record| {
+                record.data["agent_revision_id"] == agent
+                    && catalog.is_head(record)
+                    && !configuration_retired(state, record)
+                    && record.scope.visible_from(scope)
+            }) {
+                return Ok(instance.id.clone());
+            }
+            let name = format!("{} · {title}", state.configuration(agent)?.name);
+            let command = Command {
+                command_id: command_id.clone(),
+                target: None,
+                expected_revision: None,
+                payload: json!({"name":name,"scope":scope,"agent_revision_id":agent}),
+            };
+            match self.execute("agent.instance.create", command) {
+                Err(error) if error.code == "revision_conflict" && attempt < 2 => continue,
+                result => return text(&result?, "id"),
+            }
+        }
+        unreachable!()
+    }
+
     fn resolve_session_composition_at(
         &self,
         resources: &dyn ports::SessionResources,
@@ -229,20 +279,8 @@ impl Engine {
             let i: AgentInstance = r.decode()?;
             require(i.scope.visible_from(&scope), "Agent 不属于当前项目")?;
             instance
-        } else if let Some(r) = state.governance.iter().find(|r| {
-            r.r#type == "agent_instance"
-                && r.data["agent_revision_id"] == agent_id
-                && !configuration_retired(state, r)
-                && !state.governance.iter().any(|next| {
-                    next.r#type == "agent_instance"
-                        && next.definition_id == r.definition_id
-                        && next.version > r.version
-                })
-                && r.scope.visible_from(&scope)
-        }) {
-            r.id.clone()
         } else {
-            e.execute("agent.instance.create",Command{command_id:format!("{}:agent-instance",command.command_id),target:None,expected_revision:None,payload:json!({"name":format!("{} · {}",record.name,title),"scope":scope,"agent_revision_id":agent_id})})?["id"].as_str().unwrap().into()
+            self.resolve_discussion_instance(&command.command_id, &agent_id, &scope, title)?
         };
         let model_provider = state.model_provider_for_harness(&harness_record, &model.provider)?;
         resolve_model_connection(&model, &model_provider)?;

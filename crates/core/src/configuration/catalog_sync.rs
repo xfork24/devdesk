@@ -123,6 +123,26 @@ impl Engine {
             &allowed,
             &|target, present| !present.contains(target) && !project_known.contains(target),
         )?;
+        // A shared Agent can reference an immutable Role or Capability already
+        // adopted from the project's domain package. Evaluate Agent visibility
+        // with those exact revisions present.
+        let global_ids = visible_global
+            .governance
+            .iter()
+            .map(|record| record.id.as_str())
+            .collect::<std::collections::BTreeSet<_>>();
+        let adopted = existing
+            .state
+            .governance
+            .iter()
+            .filter(|record| {
+                matches!(record.r#type.as_str(), "role" | "capability")
+                    && !global_ids.contains(record.id.as_str())
+                    && allowed(record)
+            })
+            .cloned()
+            .collect::<Vec<_>>();
+        visible_global.governance.extend(adopted);
         let mut next = existing.state.as_ref().clone();
         let mut ids = next
             .governance

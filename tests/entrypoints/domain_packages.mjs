@@ -18,6 +18,8 @@ import path from "node:path";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
+import { generateKeyPair, signEntries } from "../../sdk/domain/lib/sign.mjs";
+import { unzip, zip } from "../../sdk/domain/lib/zip.mjs";
 
 const execFile = promisify(call);
 const root = fileURLToPath(new URL("../..", import.meta.url));
@@ -34,18 +36,34 @@ const repository = path.join(tmp, "repository");
 let host, browser, page, second;
 const pageErrors = [];
 let hostLog = "";
+const publisher = "DevDesk dual-client fixture";
+const keyId = "dual-client-fixture";
+const { privateKeyPem, publicKeyBase64 } = generateKeyPair();
+async function writeInlineFixture(file, source = file, versionSuffix = "") {
+  const entries = unzip(await readFile(source));
+  const manifest = JSON.parse(entries["manifest.json"].toString("utf8"));
+  manifest.version += versionSuffix;
+  for (const target of manifest.ui?.targets ?? []) target.isolation = "inline";
+  entries["manifest.json"] = Buffer.from(JSON.stringify(manifest));
+  const signed = signEntries(entries, { privateKeyPem, keyId, publisher });
+  await writeFile(file, zip(signed.entries));
+}
 try {
   await execFile("python3", [fixtures, tmp]);
   const gitZip = path.join(tmp, "git-probe.zip");
   const manuscriptZip = path.join(tmp, "manuscript.zip");
-  const softwareZip =
-    packagedSoftware ?? path.join(tmp, "software-development.zip");
+  const softwareZip = path.join(tmp, "software-development.zip");
   if (!packagedSoftware) {
     await execFile("python3", [
       path.join(root, "plugins/software-development/build.py"),
       softwareZip,
     ]);
   }
+  await Promise.all([
+    writeInlineFixture(gitZip),
+    writeInlineFixture(manuscriptZip),
+    writeInlineFixture(softwareZip, packagedSoftware ?? softwareZip),
+  ]);
   const digests = await Promise.all(
     [gitZip, manuscriptZip, softwareZip].map(async (file) =>
       createHash("sha256")
@@ -151,6 +169,11 @@ try {
   await second
     .getByRole("heading", { name: "基础组件", exact: true })
     .waitFor();
+  await rpc(page, "domain.trust.add", {
+    key_id: keyId,
+    publisher,
+    public_key: publicKeyBase64,
+  });
   await page.getByText("v0.6.0", { exact: true }).waitFor();
   await page.getByText("GPT-6.2 Sol High", { exact: false }).first().waitFor();
   await rpc(page, "model.create", {
@@ -848,7 +871,7 @@ try {
     'link[href*="/domain-assets/"][href$="/workbench.css"]',
   );
   assert.equal(await style.count(), 1);
-  const oldAsset = `/domain-assets/${software.active.id}/${software.epoch}/${digests[2]}/ui/web/workbench.mjs`;
+  const oldAsset = `/domain-assets/${active.active.id}/${software.epoch}/${digests[2]}/ui/web/workbench.mjs`;
   assert.equal((await page.request.get(base + oldAsset)).status(), 200);
   const nativeSettings = await native(
     "contribution",
@@ -1234,23 +1257,7 @@ try {
 
     // Reopen the same repository after uninstalling the release that created it.
     const nextZip = path.join(tmp, "software-next.zip");
-    await execFile("python3", [
-      "-c",
-      `
-import json, sys
-from zipfile import ZIP_DEFLATED, ZipFile
-with ZipFile(sys.argv[1]) as original, ZipFile(sys.argv[2], 'w', ZIP_DEFLATED) as next_release:
-    for name in original.namelist():
-        data = original.read(name)
-        if name == 'manifest.json':
-            manifest = json.loads(data)
-            manifest['version'] += '-project-reuse'
-            data = json.dumps(manifest).encode()
-        next_release.writestr(name, data)
-`,
-      softwareZip,
-      nextZip,
-    ]);
+    await writeInlineFixture(nextZip, softwareZip, "-project-reuse");
     const countBeforeUpgrade = (
       await rpc(page, "query.project_directory", { domain_epoch: removalEpoch })
     ).total_projects;
@@ -1292,14 +1299,15 @@ with ZipFile(sys.argv[1]) as original, ZipFile(sys.argv[2], 'w', ZIP_DEFLATED) a
       await native("read-entity", project, software.proof_id),
       oldProof,
     );
-    await assert.rejects(
-      rpc(page, "query.domain.workflow", {
-        epoch: upgraded.epoch,
-        project_id: result.project_id,
-        execution_id: result.execution_id,
-      }),
-      /项目不属于当前领域/,
-    );
+    const manuscript = upgraded.domains.find(({ id }) => id === "manuscript");
+    assert(manuscript, "Upgrading software must preserve the active manuscript domain");
+    const manuscriptRun = await rpc(page, "query.domain.workflow", {
+      domain_id: manuscript.id,
+      epoch: manuscript.epoch,
+      project_id: result.project_id,
+      execution_id: result.execution_id,
+    });
+    assert.equal(manuscriptRun.record.data.status, "completed");
   }
   assert.equal(host.pid, pid);
   assert.equal(host.exitCode, null);

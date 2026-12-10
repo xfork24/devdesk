@@ -1,20 +1,20 @@
 # 内核 SDK 契约
 
-本文档定义 DevDesk 通用内核与领域 ZIP 之间的权威契约，对应当前发行基线 **Host `0.6.0`、清单格式 `2`、领域协议 `2`**。契约的机器校验源为 `schemas/domain-package.schema.json`、`schemas/domain-entity-types.schema.json`、`schemas/domain-contributions.schema.json` 与 `crates/core/src/extension_spi/domain_protocol.rs`。
+本文档定义 DevDesk 通用内核与领域 ZIP 之间的权威契约，对应当前发行基线 **Host `0.6.0`、清单格式 `2`、领域协议 `3`**。契约的机器校验源为 `schemas/domain-package.schema.json`、`schemas/domain-entity-types.schema.json`、`schemas/domain-contributions.schema.json` 与 `crates/spi/src/domain_protocol.rs`。
 
 ## 1. L0 / L1 / L2 分层扩展模型
 
-内核本身保持**领域无关**，所有具体行业的业务对象、工作流规则、校验逻辑与工作台界面全部通过领域包在运行时加载。能力按变化频率与适用范围划分为三层：
+| 分层 | SDK 面向的契约 | 版本轴 |
+|---|---|---|
+| **L0 通用内核** | Host 与 Web Core 提供包加载、配置源、对象与关系、工作流执行、证据门禁、Worker 协议、客户端贡献和通用工具。 | Host 版本、包格式 `2`、领域协议 `3`、Web SDK `1`、Web Kit `0.6` |
+| **L1 宿主扩展** | 提供额外工具、内核输入、钩子、资源和工作流输入提供者。内置组包括 `core.workspace/1`、`engineering.git/1` 和 `engineering.tests/1`。Host 可注册经过审阅的外部扩展。 | 扩展各自的 `<id>/<version>` |
+| **L2 领域包** | 领域作者交付 ZIP，在 `requires` 中声明需要的 L0 接口及 L1 扩展，并提供业务对象、配置、处理器和可选页面。 | 领域包 `id`、`version` 与内容摘要 |
 
-| 分层 | 内容 | 版本轴 | 适用对象 |
-|---|---|---|---|
-| **L0 协议核心** | ZIP 包格式、配置源模型、领域对象类型与关系、工作流执行器、只读 Worker 协议、证据门禁（`operation_evidence`）、客户端贡献、通用平台工具 | `domain_protocol`（当前 `2`）与 `format`（当前 `2`） | 所有领域包 |
-| **L1 内核能力目录** | Host 通过 `GET /capabilities` 发布的 `host_version`、`platform_handlers`、`core_inputs`、`extensions`、`rpc` 与 `worker` 沙箱边界 | 随 Host 语义化版本演进 | 所有领域包，用于安装前与运行期能力协商 |
-| **L2 扩展组** | 按需装配的内置领域能力组（当前包含 `engineering.git/1` 与 `engineering.tests/1`），每组注册自己的处理器、内核输入、钩子、资源集合与自动提供输入 | 各扩展组独立 `<id>/<version>` | 仅在 `requires.extensions` 中显式声明依赖的领域包 |
+`/capabilities` 汇总当前 Host 提供的 L0 接口、注册的 L1 扩展和运行时边界。SDK 以能力快照做构建期协商，Host 在安装与运行期继续校验。参见 [领域平台架构](../design/domain-platform.md#三层职责与源码)。
 
 ## 包格式与限制
 
-领域包分发为单个确定性 ZIP 压缩包。`crates/adapters/src/domain_packages.rs` 在安装解析阶段执行以下硬性边界检查：
+领域包分发为单个确定性 ZIP 压缩包。`crates/adapters/src/domain_packages/` 在安装解析阶段执行以下硬性边界检查：
 
 | 约束项 | 限制 | 说明 |
 |---|---|---|
@@ -23,7 +23,7 @@
 | ZIP 条目总数 | 最多 **512** 个条目（`manifest.json` + 最多 511 个声明文件） | 超出拒绝安装 |
 | 路径与文件类型 | 仅允许普通文件或目录；拒绝符号链接、绝对路径、`..`、重复路径及文件/目录同名冲突 | 每段路径须匹配 `^[A-Za-z0-9][A-Za-z0-9._-]{0,139}$`，全路径不超过 256 字符 |
 | 确定性归档 | 按文件名排序、Deflate level 9 压缩、固定 DOS 时间戳 `1980-01-01 00:00:00` | 由 `sdk/domain/lib/zip.mjs` 生成，保证同输入产生一致 SHA-256 |
-| 清单格式与协议 | `format: 2`、`domain_protocol: 2` | 在 Schema 校验前优先核对，版本不符直接报错 |
+| 清单格式与协议 | `format: 2`、`domain_protocol: 3` | 在 Schema 校验前优先核对，版本不符直接报错 |
 | 包 ID 命名空间 | 匹配 `^[A-Za-z0-9][A-Za-z0-9._-]{0,139}$`，禁止保留名 `core`（大小写无关） | 处理器名、对象类型、领域工具 `qualified_name`、贡献 ID 及源定义 `identity` 均须以 `{id}.` 开头 |
 | 逐文件完整性 | `manifest.files` 列出除 `manifest.json` 外每个文件的 64 位小写 hex SHA-256 | 多余、缺失或摘要不符一律拒绝 |
 
@@ -34,12 +34,13 @@
 | 字段 | 维护位置 | 说明 |
 |---|---|---|
 | `id`、`version` | `domain.json` | 领域标识与版本号；同 `id` 同 `version` 已安装时，Host 要求内容摘要一致 |
-| `format`、`domain_protocol` | 构建自动填充 | 固定取自 SDK 能力快照（当前均为 `2`） |
+| `format`、`domain_protocol` | 构建自动填充 | 取自 SDK 能力快照，当前分别为 `2` 和 `3` |
 | `requires.host` | `domain.json` 可选，默认填当前 SDK 的 `host_version` | 最低 Host 版本（按数值 `major.minor.patch` 比较） |
 | `requires.handlers` | 自动推导 + 手工补充 | 构建工具扫描包内配置对平台工具的引用自动推导，并与 `domain.json` 中显式列出的条目合并去重 |
-| `requires.extensions` | `domain.json` | 依赖的 L2 扩展组（如 `["engineering.git/1", "engineering.tests/1"]`），最多 16 项 |
-| `requires.rpc` | `domain.json` 可选 | 领域前端或客户端依赖的 RPC 方法白名单，最多 256 项 |
+| `requires.extensions` | `domain.json` | 依赖的 L1 扩展组（如 `["engineering.git/1", "engineering.tests/1"]`），最多 16 项 |
+| `requires.rpc` | `domain.json` 可选 | 领域依赖的 RPC，最多 256 项。隔离页面使用这些声明申请能力，Host 同时核对方法策略与项目归属 |
 | `entity_types` | `domain.json` 可选 | 对象类型声明路径，必须匹配 `^configurations/entity-types/.+[.]json$` |
+| `integration_templates` | `domain.json` 可选 | 包内接入模板目录的 JSON 引用，路径匹配 `^configurations/integration-templates/.+[.]json$`，由 Host 实例化并管理绑定 |
 | `extensions` | `domain.json` 可选 | 绑定到各扩展组的 `handlers`（钩子）与 `resources`（`runtime/` 下非空 UTF-8 文件，单文件 <= 64 KiB） |
 | `runtime` | `domain.json` 可选 | `runtime/` 下的 `.mjs` 或 `.wasm` 入口、处理器表 `handlers` 与可选 `project_connection` |
 | `ui` | `domain.json` 可选 | 贡献目录路径 `contributions`、`style_prefix` 与呈现目标 `targets` |
@@ -50,26 +51,26 @@
 
 ## 3. `/capabilities` 能力快照与协商规则
 
-建立会话后，`GET /capabilities` 返回当前 Host 能力目录（离线命令 `devdesk-host capabilities --print` 输出同构 JSON 写入 SDK 的 `catalog.json`）：
+建立会话后，`GET /capabilities` 返回当前 Host 能力目录，包括已注册的外部扩展。发行脚本以 `devdesk-host capabilities --print` 生成 SDK 的离线 `catalog.json`，其中包含该二进制装配的内置能力。
 
 | 字段 | 当前 `0.6.0` 值 / 结构 | 说明 |
 |---|---|---|
 | `host_version`（HTTP 端点中含 `version`） | `"0.6.0"` | Host 版本号 |
 | `package_format` | `2` | 支持的清单格式版本 |
-| `domain_protocol` | `2` | 支持的领域协议主版本 |
+| `domain_protocol` | `3` | 支持的领域协议主版本 |
 | `core_inputs` | `["domain.entities"]` | 所有领域包均可用的通用内核输入 |
-| `extensions` | `engineering.git/1`、`engineering.tests/1` | 每个扩展组的 `id`、`version`、`handlers`、`core_inputs`、`hooks`、`provided_inputs` |
-| `platform_handlers` | 共 **53** 个处理器 | 41 个通用内核处理器 + 10 个 `engineering.git/1` 处理器 + 2 个 `engineering.tests/1` 处理器 |
-| `rpc` | 当前快照 **297** 个非退役 RPC 方法 | 随 Host 版本递增，用于核对 `requires.rpc` |
+| `extensions` | `core.workspace/1`，默认构建另含 `engineering.git/1` 与 `engineering.tests/1` | 每个扩展组的 `id`、`version`、`handlers`、`core_inputs`、`hooks`、`provided_inputs` |
+| `platform_handlers` | Host 提供的处理器列表 | 包含通用内核及已注册扩展提供的处理器 |
+| `rpc` | Host 提供的 RPC 方法列表 | 用于核对 `requires.rpc` |
 | `worker`（HTTP `/capabilities` 返回） | `{ api: 2, image, runtime: "node-24", timeout_seconds: 15, memory_mb: 128, cpus: 1, pids: 48, network: "none", filesystem: "read-only" }` | 领域 Worker 沙箱边界 |
 
 ### 安装期协商顺序与错误码
 
-`crates/core/src/extension_spi/domain_protocol.rs` 与 `crates/adapters/src/domain_packages.rs` 按以下规则逐项核对并在失败时返回明确的机器错误码：
+`crates/spi/src/domain_protocol.rs` 与 `crates/adapters/src/domain_packages/` 按以下规则逐项核对并在失败时返回明确的机器错误码：
 
 | 检查项 | 失败错误码 | 触发条件 |
 |---|---|---|
-| `format` 与 `domain_protocol` | `domain_protocol_unsupported` | 包清单的 `format != 2` 或 `domain_protocol != 2`（在 Schema 校验之前先行检查） |
+| `format` 与 `domain_protocol` | `domain_protocol_unsupported` | 包清单的 `format != 2` 或 `domain_protocol != 3`（在 Schema 校验之前先行检查） |
 | `requires.host` | `host_version_unsupported` | 当前 Host 数值版本低于 `requires.host`，或版本号格式无法比较 |
 | `requires.handlers` / 未知平台处理器或内核输入 | `handler_unsupported` | Host 缺少列出的平台处理器；或包发布了未知平台处理器的工具；或处理器声明了未知的 `core` 内核输入 |
 | `requires.extensions` / 未声明扩展依赖 | `extension_unavailable` | Host 缺少列出的扩展组；或包在 `extensions` 绑定钩子/资源、使用扩展内核输入、引用工程工具或将其列为交付生产者，却未在 `requires.extensions` 中声明该组 |

@@ -276,13 +276,23 @@ impl Workspace {
                     (self.global.configuration_snapshot()?, String::new())
                 };
             let global = catalog.state.as_ref();
-            let target_global = match target {
-                Some(id) if catalog.record(id).is_none() => self
-                    .global
-                    .read_resources(&[concurrency::ResourceKey::new("governance", id)])?[0]
-                    .value
-                    .is_some(),
-                _ => target.is_some(),
+            let target_global = if let Some(id) = target {
+                catalog.record(id).is_some()
+                    || self
+                        .global
+                        .read_resources(&[concurrency::ResourceKey::new("governance", id)])?[0]
+                        .value
+                        .is_some()
+                    || match domain_epoch {
+                        Some(epoch) => self
+                            .domain_packages()?
+                            .domain_sources_at(None, epoch)?
+                            .iter()
+                            .any(|source| source.id == id),
+                        None => false,
+                    }
+            } else {
+                false
             };
             if [
                 "query.work_standard_diff",
@@ -624,6 +634,17 @@ impl Workspace {
             } else {
                 let c = serde_json::from_value(params.clone())
                     .map_err(|e| err("invalid_params", e.to_string()))?;
+                if !local
+                    && params["project_id"].is_string()
+                    && let Some(epoch) = domain_epoch
+                {
+                    // The project pins its domain, but roles and other shared
+                    // definitions are written through the global engine.
+                    let sources = self.domain_packages()?.domain_sources_at(None, epoch)?;
+                    return devdesk_core::with_ephemeral_domain_sources(sources, || {
+                        engine.execute(method, c)
+                    });
+                }
                 engine.execute(method, c)
             }
         })())

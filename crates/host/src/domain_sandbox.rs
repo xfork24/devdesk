@@ -27,6 +27,18 @@ const DOMAIN_CALLS: &[&str] = &[
     "query.workspace",
     "query.configuration_index",
     "query.configuration_records",
+    "role.revise",
+];
+const DISCUSSION_CALLS: &[&str] = &[
+    "query.role_experience",
+    "query.session",
+    "query.sessions",
+    "session.open",
+    "session.delete",
+    "conversation.send",
+    "conversation.cancel",
+    "conversation.delete_turn",
+    "experience.delete",
 ];
 
 fn blocked_method(method: &str) -> bool {
@@ -60,7 +72,8 @@ fn method_allowed(method: &str, requested: &[String]) -> bool {
         Access::Read => contract.scope == "explicit" || DOMAIN_CALLS.contains(&method),
         Access::Mutation => {
             contract.scope == "explicit"
-                && (DOMAIN_CALLS.contains(&method)
+                && (DISCUSSION_CALLS.contains(&method)
+                    || DOMAIN_CALLS.contains(&method)
                     || method.starts_with("domain.entity.")
                     || method.starts_with("domain.workflow.")
                     || method.starts_with("workflow.")
@@ -253,16 +266,37 @@ pub(super) fn authorize_rpc(
     }
     let project = params["project_id"]
         .as_str()
-        .or_else(|| params["payload"]["project_id"].as_str());
-    if !(SAFE_READS.contains(&method) || DOMAIN_CALLS.contains(&method))
-        && project.is_none_or(str::is_empty)
+        .or_else(|| params["payload"]["project_id"].as_str())
+        .map(str::to_owned);
+    let global_discussion =
+        project.is_none() && params["scope"] == "global" && DISCUSSION_CALLS.contains(&method);
+    if project.as_deref().is_none_or(str::is_empty)
+        && !(global_discussion || SAFE_READS.contains(&method) || DOMAIN_CALLS.contains(&method))
     {
         return Err(permission());
     }
     validate_projects(params, |project| {
-        packages.sandbox_project_matches(&claims.domain, project)
+        if global_discussion && project == devdesk_domain::GLOBAL_DISCUSSION_NAMESPACE {
+            Ok(true)
+        } else {
+            packages.sandbox_project_matches(&claims.domain, project)
+        }
     })?;
-    let project = project.map(str::to_owned);
+    if global_discussion {
+        workspace.authorize_domain_discussion(&claims.domain, claims.epoch, method, params)?;
+    }
+    if method == "role.revise" {
+        let (identity, _) = devdesk_domain::parse_source_reference(
+            params["target"].as_str().ok_or_else(permission)?,
+        )?;
+        let owned = packages
+            .domain_sources_at(Some(&claims.domain), claims.epoch)?
+            .iter()
+            .any(|source| source.r#type == "role" && source.definition_id == identity);
+        if !owned {
+            return Err(permission());
+        }
+    }
     let fields = params.as_object_mut().ok_or_else(permission)?;
     if let Some(project) = project {
         fields.insert("project_id".into(), json!(project));
@@ -531,6 +565,11 @@ mod tests {
         assert!(method_allowed("domain.entity.put", &declared));
         assert!(!method_allowed("domain.entity.put", &[]));
         assert!(!method_allowed("query.domain.installed", &[]));
+        let administration = ["domain.trust.add", "extension.external.register"];
+        let declared = administration.map(str::to_owned);
+        for method in administration {
+            assert!(!method_allowed(method, &declared));
+        }
     }
 
     #[test]

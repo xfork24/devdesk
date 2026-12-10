@@ -26,22 +26,22 @@ macOS 上请使用已签名的 `devdesk-host` 以直接访问 Keychain，签名�
 
 | 发行制品 | 当前版本 / 文件示例 | 合同与用途 |
 |---|---|---|
-| **Core Host** | `devdesk-core-host-0.6.0-<target>.tar.gz` | JSON-RPC 2.0、清单格式 2、领域协议 2；SQLite 基线 global `v25` / project `v65`；支持 6 种受管 Harness |
+| **Core Host** | `devdesk-core-host-0.6.0-<target>.tar.gz` | JSON-RPC 2.0、清单格式 2、领域协议 3；SQLite 基线 global `v25` / project `v65`；支持 6 种受管 Harness |
 | **Web Core** | `devdesk-core-web-0.6.0.tar.gz` | `web.react` 渲染目标、Web SDK 主版本 `1`、Web Kit `0.6`；提供共享前端运行时 `/assets/devdesk-ui.mjs` 与 `/assets/devdesk-kit.mjs` |
 | **Domain SDK** | `@devdesk/domain-sdk` `0.6.0` | 领域开发 CLI、JSON Schema、Host 能力快照、Worker 引导与 Web `.d.ts`（供开发端构建领域 ZIP） |
-| **软件开发领域包** | `software-development-0.6.43.zip` | 清单格式 2，依赖 `engineering.git/1` 与 `engineering.tests/1`，提供 Feature、Task、独立测试与 PR 交付工作台 |
-| **电商出库领域包** | `ecommerce-outbound-0.1.17.zip` | 清单格式 2，纯 L0 内核能力，提供订单录入、库房出库与物流配送工作台 |
+| **软件开发领域包** | `software-development-0.6.44.zip` | 清单格式 2，依赖 `engineering.git/1` 与 `engineering.tests/1`，提供 Feature、Task、独立测试与 PR 交付工作台 |
+| **电商出库领域包** | `ecommerce-outbound-0.1.18.zip` | 清单格式 2，纯 L0 内核能力，提供订单录入、库房出库与物流配送工作台 |
 
 ### 导入与激活领域包
 
-1. **准备领域 Worker 基础镜像**：激活包含 `runtime/` 处理器的领域包前，须在宿主机 Docker Engine 拉取 `GET /capabilities` 中 `worker.image` 声明的固定摘要镜像：
+1. **准备领域 Worker 基础镜像**：激活采用 ESM Worker 的领域包前，须在宿主机 Docker Engine 拉取 `GET /capabilities` 中 `worker.image` 声明的固定摘要镜像：
 
 ```bash
 docker pull node@sha256:4660b1ca8b28d6d1906fd644abe34b2ed81d15434d26d845ef0aced307cf4b6f
 ```
 
-2. **导入与激活**：打开工作台「领域管理」页，支持多选批量导入领域 ZIP 并显式激活。未激活任何包时，空领域工作台提供管理员讨论、配置管理、历史记录与内置基础自检流程（无需模型凭据即可验证工作流引擎）。
-3. **非浏览器 API 客户端接入**：先调用 `POST /session` 建立会话，再通过 `query.domain.active` 读取活动 `epoch` 与贡献目录，监听 `GET /domain-events` 跟踪代次切换；项目接口与事件流携带 `project_id` 与 `domain_epoch`，投影类贡献调用 `query.domain.contribution`，其他处理器调用 `query.domain.invoke`。
+2. **导入与激活**：打开工作台「领域管理」页，支持多选批量导入领域 ZIP，审阅权限后安装并显式激活。同一 Host 支持多个领域并行启用，每个标签页独立选择领域和项目。未激活任何包时，空领域工作台提供管理员讨论、配置管理、历史记录与内置基础自检流程（无需模型凭据即可验证工作流引擎）。
+3. **非浏览器 API 客户端接入**：先调用 `POST /session` 建立会话，再通过 `query.domain.active` 读取已启用领域及目标领域的 `epoch` 与贡献目录，监听 `GET /domain-events` 跟踪代次切换；项目接口与事件流携带 `project_id` 与 `domain_epoch`，投影类贡献调用 `query.domain.contribution`，其他处理器调用 `query.domain.invoke`。
 4. **外部领域目录缺失恢复**：若启动时原活动领域配置的外部存储目录不可用，Host 会安全回退至空领域；在「领域管理」激活该包后，前往「设置 → 数据与运行」重新指定有效目录即可按原项目 ID 接回并修复 Git 工作树路径。
 
 制品构建与运行依赖图见[领域平台架构](domain-platform.md#构建与运行依赖)，本地打包与验证流程见[开发者上手指南](../onboard/README.md)。

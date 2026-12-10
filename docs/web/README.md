@@ -1,6 +1,6 @@
 # Web 前端架构总览（`web/`）
 
-`web/` 目录（包名 `devdesk-web`，当前版本 `0.6.0`）是 DevDesk 的官方浏览器端工作台内核与共享前端库，面向 React 19、Vite 7、TypeScript ~5.9、ESLint 10 与 Playwright 构建。整个 `web/src/` 包含 **81 个源文件（约 27.7k 行）**，严格按三层架构划分，不包含任何特定业务领域（如软件开发或电商出库）的页面代码。
+`web/` 构建 L0 浏览器外壳和共享前端库。L2 领域页面在 `plugins/*/web/` 独立构建。下图展示 Web Core、Kit 与 SDK 的源码依赖。平台层级 L0/L1/L2 的职责见[领域平台架构](../design/domain-platform.md#三层职责与源码)。
 
 ---
 
@@ -9,9 +9,9 @@
 ```mermaid
 flowchart TD
   Core["web/src/core/<br/>工作台外壳、认证启动、SSE、动态装载、领域管理"]
-  Kit["web/src/kit/ (56 文件)<br/>@devdesk/web-kit (/assets/devdesk-kit.mjs)<br/>内核概念通用 UI：配置/流程/讨论/设置/阅读"]
-  SDK["web/src/sdk/ (18 文件)<br/>@devdesk/web-sdk (/assets/devdesk-ui.mjs)<br/>React 共享出口、DomainContext、请求边界与缓存、插槽"]
-  Domain["领域插件 Web 包<br/>plugins/*/web -> /domain-assets/{epoch}/{digest}/ui/web/workbench.mjs"]
+  Kit["web/src/kit/<br/>@devdesk/web-kit (/assets/devdesk-kit.mjs)<br/>配置、流程、讨论、设置与阅读"]
+  SDK["web/src/sdk/<br/>@devdesk/web-sdk (/assets/devdesk-ui.mjs)<br/>React 出口、DomainContext、请求边界与缓存"]
+  Domain["L2 领域插件 Web 包<br/>plugins/*/web"]
 
   Core --> Kit
   Core --> SDK
@@ -22,23 +22,23 @@ flowchart TD
 
 三层单向依赖由 `web/eslint.config.js` 的 `no-restricted-imports` 规则作为**编译级错误（error）**强制执行，零反向导入：
 
-| 层级 | 目录 | 文件数 | 产物入口 | 允许依赖 | 禁止依赖 |
-| --- | --- | --- | --- | --- | --- |
-| **SDK** | `web/src/sdk/` | 18 | `assets/devdesk-ui.mjs` | 自身 + 第三方运行时（`react`、`react-dom`、`lucide-react`） | `kit/`、`core/`、`plugins/` |
-| **Kit** | `web/src/kit/` | 56 | `assets/devdesk-kit.mjs` | 自身 + `sdk/` + 第三方运行时 | `core/`、`plugins/` |
-| **Core** | `web/src/core/` | 7 | `index.html` + `assets/app-[hash].js` | 自身 + `kit/` + `sdk/` | `plugins/` |
+| 源码目录 | 产物入口 | 允许依赖 | 禁止依赖 |
+| --- | --- | --- | --- |
+| `web/src/sdk/` | `assets/devdesk-ui.mjs` | SDK 与第三方运行时 | `kit/`、`core/`、`plugins/` |
+| `web/src/kit/` | `assets/devdesk-kit.mjs` | Kit、SDK 与第三方运行时 | `core/`、`plugins/` |
+| `web/src/core/` | `index.html` 与应用及沙箱入口 | Core、Kit、SDK | `plugins/` |
 
 ---
 
-## 单例 React 共享架构（无 `<script type="importmap">`）
+## 隔离页面与共享模块
 
-领域插件的 Web 页面由 Web Core 从 `/domain-assets/{domain_id}/{epoch}/{digest}/ui/web/workbench.mjs` 动态加载。核心外壳、Kit 和领域页面共享 React 运行时、`DomainProvider` Context、查询缓存和请求边界。
+领域页面默认在隔离 iframe 内运行。在各自的页面上下文内，领域组件与 Web Kit 使用同一份 React 和 SDK 构建产物。iframe 经 `MessageChannel` 取得领域上下文、授权 RPC 和项目事件。受信任签名的包可请求 `isolation: "inline"`，此时页面和外壳共享 React 树与请求缓存。
 
 1. **Web Core 固定路径导出**：`web/vite.core.config.ts` 将 `src/sdk/domain-sdk.ts` 与 `src/kit/kit-main.ts` 以 `preserveEntrySignatures: "exports-only"` 分别构建为固定文件名 `/assets/devdesk-ui.mjs` 与 `/assets/devdesk-kit.mjs`。其中 `domain-sdk.ts` 显式重新导出 `react`、`react-dom`（`createPortal`）与 `react/jsx-runtime`（`jsx`/`jsxs`）。
 2. **领域构建期路径重写**：领域插件通过 `sdk/domain/vite.mjs` 的 `createDomainConfig` 构建。Rollup 将 `react`、`react/jsx-runtime`、`react-dom`、`@devdesk/web-sdk` 与 `@devdesk/web-kit` 标记为 `external`（`makeAbsoluteExternalsRelative: false`），并通过 **`output.paths`** 在打包输出阶段直接重写为绝对模块路径：
    - `@devdesk/web-kit` → `/assets/devdesk-kit.mjs`
    - `react`、`react/jsx-runtime`、`react-dom`、`@devdesk/web-sdk` → `/assets/devdesk-ui.mjs`
-3. **不依赖 HTML Import Map**：`web/src/core/index.html` **没有** `<script type="importmap">`。所有共享依赖完全在领域插件构建期通过 Rollup `output.paths` 静态改写为可由浏览器直接解析的同源 ES Module URL，避免运行时映射表兼容性问题与二级加载延迟。
+3. **运行时按隔离模式解析**。同源内联直接使用固定的 `/assets/` 模块 URL。隔离 iframe 的引导文档提供自己的 import map，把这些 URL 映射到受令牌保护的 `/sandbox-assets/`，主外壳入口继续使用静态模块路径。
 
 ---
 

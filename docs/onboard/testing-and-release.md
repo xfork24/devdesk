@@ -57,7 +57,8 @@ node "$DEVDESK_SDK/cli/devdesk-domain.mjs" build "$PLUGIN_DIR" \
 | **`docker pull` 报 `invalid reference format`** | 直接对 `GET /capabilities` 返回的裸摘要执行了 `docker pull "$worker_image"` | 必须带仓库名前缀执行 `docker pull "node@$worker_image"` |
 | **ZIP 构建通过，但激活失败（`domain_worker_failed` / `domain_worker_unavailable` / 握手不符）** | ① 目标 Host 缺少所需能力或扩展组；② 本地未拉取固定 Worker 镜像或 Docker 未启动；③ `runtime/worker.mjs` 导出的 `handlers` 键与清单不一致、或含外部 `import`/语法错误；④ 证据验证器声明了 `core` | ① 先跑 `devdesk-domain verify <dir> --url <host>`；② 用 `docker image inspect "$worker_image"` 确认镜像存在；③ 用 `bootstrap.mjs` 跑 `describe` 核对导出列表；④ 移除 `operation_evidence` 验证器的 `core` 声明 |
 | **导入时报版本/摘要冲突或容量超限** | ① 同一 `id` + `version` 存在内容不同的已安装包；② ZIP 超过体积或条目数上限 | ① 递增 `domain.json` 的 `version`；② 若确需替换本地同版本测试包，先停用并删除旧测试包再导入；③ 排查 `exclude` 是否漏排 `web` / `node_modules` |
-| **激活成功，但浏览器没有加载新页面或提示不兼容** | ① `ui.targets` 中 `sdk` 或 `kit` 版本与 Web Core 不匹配；② `bindings[].export` 与 `entry.tsx` 导出名不一致，或资产未通过 `--asset` 打进 `ui/web/workbench.mjs`；③ Vite `emptyOutDir` 清空了手写 CSS | ① 核对 `sdk: 1` 与 `kit: "0.6"`（未用 Kit 时省略 `kit`）；② 检查 ZIP 内是否存在 `ui/web/workbench.mjs` 及声明的 CSS；③ 打开浏览器 Console 与 Network 查看 `/domain-assets/{epoch}/{digest}/...` 响应 |
+| **激活成功，页面加载失败或提示不兼容** | SDK/Kit 版本不匹配、模块导出名错误、ZIP 缺页面入口或样式 | 核对 `sdk`、`kit` 和 `bindings[].export`，再检查实际 ZIP。默认隔离模式查看 `/domain-sandbox/` 与 `/sandbox-assets/` 响应 |
+| **隔离页面的 RPC 返回 `permission_denied`** | 方法缺少声明、超出页面能力，或项目归属与领域不符 | 核对 `requires.rpc`、目标领域和项目 ID。全局管理操作从核心工作台发起 |
 | **页面使用 `@devdesk/web-kit` 报错或无数据** | 直接传了 `useDomain().project` 给 Kit 组件，或未包裹 `ConfigurationScope.Provider` | 通过 `query.ui_bootstrap` 取出 `data?.active_project` 与 `data?.runtime_installations`，并包在 `<ConfigurationScope.Provider value={{ request, projectId, storageNamespace }}>` 内 |
 | **调用带 `core: "domain.entities"` 的处理器报缺项目** | 在前端用了 `invoke(handler, input)` 而不是带 `project_id` 的 `request("query.domain.invoke", ...)` | 改用 `request("query.domain.invoke", { epoch, project_id: project.id, handler, input })` |
 | **请求返回 `domain_epoch_conflict`** | 管理员切换、卸载或重新激活了领域包，客户端仍持旧 `epoch` | 监听 `/domain-events` 重调 `query.domain.active`，用新 `epoch` 重新读取项目与对象版本后再操作 |
@@ -84,7 +85,7 @@ Host 在 `domain.install` 阶段强制执行以下上限（详见 [包格式与�
 
 1. **常规版本升级与回滚**：
    - 同一领域 `id` 的多个版本可同时安装在 Host 中，点击目标版本行的「激活」即可切换或回切；所有兼容版本共享 `data/<domain-id>/projects/` 下的项目与历史。
-   - **同领域在线热更新**：对于**无 L2 扩展组**的领域包，当新版本保持原有运行入口、处理器签名、对象类型结构与已有源修订不变，仅更新 Web 界面或追加新源修订时，允许在已有工作流尚未结束的情况下直接激活升级，不中断在途流程。
+   - **同领域在线热更新**。未依赖 L1 扩展的领域包若保留原运行入口、处理器签名、对象类型结构和已有源修订，可以在流程运行期间启用兼容的新版本，例如仅更新 Web 界面或追加源修订。
 2. **「卸载」（`domain.deactivate`）vs「删除」（`domain.uninstall`）**：
    - **卸载**：停用当前活动领域（回到空领域），**保留安装记录、ZIP 包和全部项目数据**，随时可再次激活。
    - **删除**：移除 Host 中的安装包记录和 ZIP 数据，**仍然保留已保存的项目数据**。默认仅允许删除未激活的版本；已有在途工作流或待核对仓库操作时，卸载/切换/删除会返回包含项目名的 `domain_busy`。

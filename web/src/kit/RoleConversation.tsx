@@ -969,6 +969,7 @@ export function RoleConversation({
             disabled={busy || !roleChoices.length}
             value={roleId}
             onChange={(e) => {
+              if (e.target.value === roleId) return;
               captureFeedback();
               clearSelectedSession();
               setSelectedRole(e.target.value);
@@ -992,6 +993,7 @@ export function RoleConversation({
             disabled={busy || !agentChoices.length}
             value={agent}
             onChange={(e) => {
+              if (e.target.value === agent) return;
               captureFeedback();
               clearSelectedSession();
               setSelectedRole(roleId);

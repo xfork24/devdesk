@@ -17,6 +17,16 @@ fn discussion_open_resolves_an_instance_from_the_agent_definition() {
         store: engine.store.as_ref(),
     };
     let open = |force_new: bool| {
+        let mut params = json!({"scope":"global","target":"global",
+            "payload":{"agent":agent,"force_new":force_new}});
+        workspace
+            .authorize_domain_discussion(
+                "software-development",
+                epoch.unwrap(),
+                "session.open",
+                &mut params,
+            )
+            .unwrap();
         engine
             .open_prepared_session(
                 &resources,
@@ -24,7 +34,7 @@ fn discussion_open_resolves_an_instance_from_the_agent_definition() {
                     command_id: id(),
                     target: Some("global".into()),
                     expected_revision: Some(0),
-                    payload: json!({"agent":agent,"force_new":force_new}),
+                    payload: params["payload"].take(),
                 },
             )
             .unwrap()
@@ -33,6 +43,20 @@ fn discussion_open_resolves_an_instance_from_the_agent_definition() {
     assert_eq!(open(false)["id"], first["id"]);
     let next = open(true);
     assert_ne!(first["id"], next["id"]);
+    let mut request = json!({"scope":"global","workflow_session_id":first["id"]});
+    workspace
+        .authorize_domain_discussion(
+            "software-development",
+            epoch.unwrap(),
+            "query.sessions",
+            &mut request,
+        )
+        .unwrap();
+    assert_eq!(request["agent"], agent);
+    let sessions = workspace
+        .global_conversation_dispatch("query.sessions", request, epoch)
+        .unwrap();
+    assert_eq!(sessions["total"], 2);
     let before = engine
         .query("query.session", &json!({"id":first["id"]}), 1)
         .unwrap();
