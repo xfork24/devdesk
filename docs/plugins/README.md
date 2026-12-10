@@ -11,7 +11,7 @@ DevDesk 内核自身保持领域无关，具体业务模型、目录模板、确
 
 | 维度 | `software-development` | `ecommerce-outbound` |
 | --- | --- | --- |
-| 包版本（`domain.json`） | `0.6.42` | `0.1.16` |
+| 包版本（`domain.json`） | `0.6.43` | `0.1.17` |
 | 出厂目录版本（`bundle_version`） | `software-development-11` | `ecommerce-outbound-2` |
 | 平台层级定位 | **L2 工程扩展参考实现** | **纯 L0/L1 领域无关参考实现** |
 | 依赖扩展组（`requires.extensions`） | `engineering.git/1`、`engineering.tests/1` | 无（不声明任何工程扩展） |
@@ -53,10 +53,10 @@ DevDesk 内核自身保持领域无关，具体业务模型、目录模板、确
 仓库根目录的 `scripts/release/package.sh` 支持按插件目录名独立打包，并将带版本号的 `.zip` 与 `.sha256` 校验文件输出到 `dist/`（可通过 `DEVDESK_RELEASE_OUT` 指定目录）：
 
 ```bash
-# 打包软件开发领域插件 -> dist/software-development-0.6.42.zip
+# 打包软件开发领域插件 -> dist/software-development-0.6.43.zip
 ./scripts/release/package.sh software-development
 
-# 打包电商出库领域插件 -> dist/ecommerce-outbound-0.1.16.zip
+# 打包电商出库领域插件 -> dist/ecommerce-outbound-0.1.17.zip
 ./scripts/release/package.sh ecommerce-outbound
 ```
 

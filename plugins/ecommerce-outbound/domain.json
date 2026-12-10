@@ -1,6 +1,6 @@
 {
   "id": "ecommerce-outbound",
-  "version": "0.1.16",
+  "version": "0.1.17",
   "requires": {
     "rpc": [
       "domain.entity.delete",

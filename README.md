@@ -80,8 +80,8 @@ using the `rust` driver to verify receipts and human confirmation without model 
 | `devdesk-core-host-0.6.0-<target>.tar.gz` | Rust Host binary, embedded `kernel/core` & `kernel/engineering` catalogs, and permission backend assets. |
 | `devdesk-core-web-0.6.0.tar.gz` | Web Core SPA, shared `@devdesk/web-sdk` / `@devdesk/web-kit` runtimes, and package schemas. |
 | `devdesk-domain-sdk-0.6.0.tar.gz` | `@devdesk/domain-sdk`: CLI, Host capability snapshot, worker bootstrap, schemas, kernel catalogs, Web `.d.ts` and build baselines. |
-| `software-development-0.6.42.zip` | Engineering Standard v17, Feature v17 / Task v14 workflows, 6 runtime handlers, test reporters and engineering UI. |
-| `ecommerce-outbound-0.1.16.zip` | Order placement, warehouse operations and logistics delivery workflows, 13 handlers and fulfillment UI (no engineering extensions). |
+| `software-development-0.6.43.zip` | Engineering Standard v17, Feature v17 / Task v14 workflows, 6 runtime handlers, test reporters and engineering UI. |
+| `ecommerce-outbound-0.1.17.zip` | Order placement, warehouse operations and logistics delivery workflows, 13 handlers and fulfillment UI (no engineering extensions). |
 
 > `core` in `devdesk-core-host` / `devdesk-core-web` denotes the **domain-agnostic core
 > distribution**, not the `devdesk-core` Rust crate.
@@ -97,11 +97,11 @@ docker pull node@sha256:4660b1ca8b28d6d1906fd644abe34b2ed81d15434d26d845ef0aced3
 
 Open **Domain Management** in the workbench, import one or more plugin ZIPs, then click **Activate**.
 
-- **Software Development (`software-development-0.6.42.zip`)**:
+- **Software Development (`software-development-0.6.43.zip`)**:
   1. Verify GitHub authentication in **Settings → GitHub Connection** and connect a repository via **Open GitHub Project**.
   2. Configure model credentials, prepare the Harness/Sandbox and review Engineering Standard v17 role bindings and test discovery in project settings (choose `agent`, `rust` or `manual` dispatch).
   3. Create a Feature with your initial requirement and start it in **Execution and Delivery**; approve configured human checkpoints and track source publication, regression, PR merge and local sync receipts. See the [software-development plugin guide](docs/plugins/software-development.md).
-- **Ecommerce Outbound (`ecommerce-outbound-0.1.16.zip`)**:
+- **Ecommerce Outbound (`ecommerce-outbound-0.1.17.zip`)**:
   1. Create a shop project by title (no Git repository or engineering extension required).
   2. Configure warehouses, carriers and stock items in **Fulfillment Settings**, create orders in **Fulfillment Workbench**, and run order placement, warehouse operations and logistics delivery. See the [ecommerce-outbound plugin guide](docs/plugins/ecommerce-outbound.md).
 
@@ -352,7 +352,7 @@ DevDesk's documentation is organized into **seven focused directories** under [d
 | `docs/onboard/` | Step-by-step plugin developer tutorials from scaffolding to release | [Onboarding index](docs/onboard/README.md) · [15-minute quickstart](docs/onboard/quickstart.md) |
 | `docs/kernel/` | Embedded `kernel/core` & `kernel/engineering` catalogs and 8 permission backends | [Kernel docs](docs/kernel/README.md) · [Core catalog](docs/kernel/core-catalog.md) · [Permissions & backends](docs/kernel/permissions-and-backends.md) |
 | `docs/sdk/` | `@devdesk/domain-sdk` contracts, CLI, deterministic packaging, worker runtime & Web tooling | [SDK docs](docs/sdk/README.md) · [Kernel SDK](docs/sdk/kernel-sdk.md) · [CLI & packaging](docs/sdk/cli-and-packaging.md) |
-| `docs/plugins/` | Built-in `software-development` (0.6.42) and `ecommerce-outbound` (0.1.16) plugins | [Plugins overview](docs/plugins/README.md) · [Software development](docs/plugins/software-development.md) · [Ecommerce outbound](docs/plugins/ecommerce-outbound.md) |
+| `docs/plugins/` | Built-in `software-development` (0.6.43) and `ecommerce-outbound` (0.1.17) plugins | [Plugins overview](docs/plugins/README.md) · [Software development](docs/plugins/software-development.md) · [Ecommerce outbound](docs/plugins/ecommerce-outbound.md) |
 | `docs/web/` | Web Core shell, `@devdesk/web-sdk`, `@devdesk/web-kit`, builds & frontend standards | [Web docs](docs/web/README.md) · [Core workbench](docs/web/core-workbench.md) · [Build & standards](docs/web/build-and-standards.md) |
 
 Additional repository references: [Repository guidelines (AGENT.md)](AGENT.md) · [Test index](tests/README.md) · [Script index](scripts/README.md) · [SQLite baselines](sql/README.md) · [JSON Schemas](schemas/README.md) · [Glossary](docs/design/glossary.md) · [Plans archive](docs/plans/README.md) · [Benchmarks](docs/benchmarks/README.md).

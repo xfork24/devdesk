@@ -1,6 +1,6 @@
 # 电商出库领域插件（`ecommerce-outbound`）
 
-`plugins/ecommerce-outbound`（当前版本 `0.1.16`，出厂目录版本 `ecommerce-outbound-2`）是 DevDesk 的第二个内置正式领域插件。它覆盖电商履约的**下单审核 → 库房拣配质检 → 物流配送签收**全流程，并且**不声明任何工程扩展组（零 `requires.extensions`，零 `requires.rpc`）**——完全不使用 Git、GitHub、测试配置或代码工作区，是验证内核 L0/L1 领域无关性与 `@devdesk/web-sdk` / `@devdesk/web-kit` 契约的标准参考实现。
+`plugins/ecommerce-outbound`（当前版本 `0.1.17`，出厂目录版本 `ecommerce-outbound-2`）是 DevDesk 的第二个内置正式领域插件。它覆盖电商履约的**下单审核 → 库房拣配质检 → 物流配送签收**全流程，并且**使用 L0 内核能力**。清单中的 `requires.rpc` 声明工作台使用的项目和履约方法。领域包不依赖 Git、GitHub、测试配置或代码工作区，是验证内核 L0/L1 领域无关性与 `@devdesk/web-sdk` / `@devdesk/web-kit` 契约的标准参考实现。
 
 ---
 
@@ -8,8 +8,8 @@
 
 `plugins/ecommerce-outbound/domain.json` 仅使用最精简的领域包声明：
 
-- **标识与版本**：`id: "ecommerce-outbound"`、`version: "0.1.16"`
-- **零工程扩展**：无 `requires` 与 `extensions` 字段，所有业务计算均由插件自带的 10 个 `implementation: "domain"` 工具与 3 个 `operation_evidence` 验证器完成。
+- **标识与版本**：`id: "ecommerce-outbound"`、`version: "0.1.17"`
+- **领域能力**：`requires.rpc` 声明 iframe 工作台所用的内核方法。业务计算由插件自带的 10 个 `implementation: "domain"` 工具与 3 个 `operation_evidence` 验证器完成。
 - **对象类型清单**：`entity_types: "configurations/entity-types/outbound.json"`（打包自 `entity-types/outbound.json`）。
 - **运行时入口**：`runtime.entry = "runtime/worker.mjs"`，零第三方依赖、零文件/网络 I/O，共注册 13 个纯函数处理器（完整输入/输出 Schema 均内联声明于 `domain.json`）。
 - **Web 呈现目标**：`renderer: "web.react"`、`sdk: 1`、`kit: "0.6"`、`style_prefix: "eo-"`，样式文件 `ui/web/outbound.css`，共 4 个 UI 贡献。
@@ -183,7 +183,7 @@ npm --prefix plugins/ecommerce-outbound/web run typecheck
 # 2. 构建开发/测试用 ZIP（写入 target/web/ecommerce-outbound.zip）
 python3 plugins/ecommerce-outbound/build.py target/web/ecommerce-outbound.zip
 
-# 3. 正式发布打包（写入 dist/ecommerce-outbound-0.1.16.zip 及 .sha256）
+# 3. 正式发布打包（写入 dist/ecommerce-outbound-0.1.17.zip 及 .sha256）
 ./scripts/release/package.sh ecommerce-outbound
 
 # 4. 离线单测全部 13 个 Worker 纯函数处理器（经 sdk/domain/worker/bootstrap.mjs 执行）

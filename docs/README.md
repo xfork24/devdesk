@@ -11,7 +11,7 @@ DevDesk 文档按职责划分为七个一级主题目录，各目录边界清晰
 | [领域插件上手指南](onboard/README.md) | 从零初始化、建模、编写 Worker 处理器、构建 Web 页面到调试发布的完整实战教程 | 领域插件开发者 |
 | [内核目录与权限资产](kernel/README.md) | 随 Host 编译嵌入的 `kernel/core`（93 条核心源）、`kernel/engineering`（8 条工程工具）与 `permissions/backends/` | 平台维护者、安全与运行环境维护者 |
 | [领域开发 SDK](sdk/README.md) | `@devdesk/domain-sdk`、内核 SDK 契约、`devdesk-domain` CLI、Worker 运行时协议与前端构建工具链 | 领域插件与构建工具开发者 |
-| [内置领域插件](plugins/README.md) | `software-development`（0.6.42）与 `ecommerce-outbound`（0.1.16）两个官方领域包的业务模型、流程、处理器与界面 | 领域用户、参考实现阅读者 |
+| [内置领域插件](plugins/README.md) | `software-development`（0.6.43）与 `ecommerce-outbound`（0.1.17）两个官方领域包的业务模型、流程、处理器与界面 | 领域用户、参考实现阅读者 |
 | [Web 工作台与前端套件](web/README.md) | `web/src/core/` 工作台外壳、`@devdesk/web-sdk`、`@devdesk/web-kit` API 及前端构建与规范 | 前端与工作台开发者 |
 
 ## 按目标查找文档

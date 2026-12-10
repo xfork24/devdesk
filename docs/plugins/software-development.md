@@ -1,6 +1,6 @@
 # 软件开发领域插件（`software-development`）
 
-`plugins/software-development`（当前版本 `0.6.42`，出厂目录版本 `software-development-11`）是 DevDesk 面向软件工程交付的内置领域插件。它基于内核 L0/L1 通用编排能力，并声明使用 L2 工程扩展组 `engineering.git/1`、`engineering.tests/1` 及可选 RPC `domain.entity.purge`，提供从需求分析、架构设计、任务拆解、独立 Red/Green 测试驱动开发、代码评审、项目回归到 GitHub Pull Request 合并与工作区同步的完整交付闭环。
+`plugins/software-development`（当前版本 `0.6.43`，出厂目录版本 `software-development-11`）是 DevDesk 面向软件工程交付的内置领域插件。它基于内核 L0/L1 通用编排能力，并声明使用 L2 工程扩展组 `engineering.git/1`、`engineering.tests/1` 及工作台所需 RPC（含 `domain.entity.purge`），提供从需求分析、架构设计、任务拆解、独立 Red/Green 测试驱动开发、代码评审、项目回归到 GitHub Pull Request 合并与工作区同步的完整交付闭环。
 
 ---
 
@@ -8,7 +8,7 @@
 
 插件根清单位于 `plugins/software-development/domain.json`，核心边界如下：
 
-- **标识与版本**：`id: "software-development"`、`version: "0.6.42"`
+- **标识与版本**：`id: "software-development"`、`version: "0.6.43"`
 - **内核依赖（`requires`）**：
   - `extensions`: `["engineering.git/1", "engineering.tests/1"]` —— 插件不自带 `git.*`、`tests.*`、`workspace.*` 工具定义（这些定义位于 `kernel/engineering/`），而是通过扩展声明复用并在 Capability 与工作流中引用。
   - `rpc`: `["domain.entity.purge"]` —— 授权领域工作台在没有在途阻塞时永久清理 Feature 及其关联工作区记录。
@@ -255,7 +255,7 @@ npm --prefix plugins/software-development/web run typecheck
 # 2. 构建开发/测试用 ZIP（写入 target/web/software-development.zip）
 python3 plugins/software-development/build.py target/web/software-development.zip
 
-# 3. 正式发布打包（写入 dist/software-development-0.6.42.zip 及 .sha256）
+# 3. 正式发布打包（写入 dist/software-development-0.6.43.zip 及 .sha256）
 ./scripts/release/package.sh software-development
 
 # 4. 运行交付证据与领域包入口测试

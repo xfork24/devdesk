@@ -74,8 +74,8 @@ fi &&
 | `devdesk-core-host-0.6.0-<target>.tar.gz` | Rust Host 二进制、内嵌 `kernel/core` 与 `kernel/engineering` 目录及权限执行后端资产。 |
 | `devdesk-core-web-0.6.0.tar.gz` | Web Core 应用、共享 `@devdesk/web-sdk` / `@devdesk/web-kit` 运行时与领域包 Schema。 |
 | `devdesk-domain-sdk-0.6.0.tar.gz` | `@devdesk/domain-sdk`：CLI、Host 能力快照、Worker 引导模块、Schema、内核目录、Web `.d.ts` 与构建基线。 |
-| `software-development-0.6.42.zip` | Engineering Standard v17、Feature v17 / Task v14 工作流、6 个运行处理器、测试报告器与工程工作台页面。 |
-| `ecommerce-outbound-0.1.16.zip` | 下单、库房操作、物流配送流程、13 个处理器与履约工作台页面（不依赖任何工程扩展）。 |
+| `software-development-0.6.43.zip` | Engineering Standard v17、Feature v17 / Task v14 工作流、6 个运行处理器、测试报告器与工程工作台页面。 |
+| `ecommerce-outbound-0.1.17.zip` | 下单、库房操作、物流配送流程、13 个处理器与履约工作台页面（不依赖任何工程扩展）。 |
 
 > `devdesk-core-host` / `devdesk-core-web` 中的 `core` 指**领域无关的核心发行版**，不是
 > `devdesk-core` 这个 Rust crate。
@@ -90,11 +90,11 @@ docker pull node@sha256:4660b1ca8b28d6d1906fd644abe34b2ed81d15434d26d845ef0aced3
 
 在运行中的工作台打开「领域管理」，选择一个或多个领域包 ZIP 导入，再点击「激活」。
 
-- **软件开发插件（`software-development-0.6.42.zip`）**：
+- **软件开发插件（`software-development-0.6.43.zip`）**：
   1. 在「设置 → GitHub 连接」核验 GitHub 认证，再通过「打开 GitHub 项目」接入仓库并选定主分支。
   2. 配置模型凭据、准备 Harness/Sandbox，并在项目设置核对 Engineering Standard v17 的岗位绑定与测试识别结果（可选择 `agent`、`rust` 或 `manual` 调度）。
   3. 创建 Feature 并填写需求，在「执行与交付」启动流程；在配置的人工节点确认确切版本，跟踪源发布、回归测试、PR 合入与本地同步回执。见[软件开发插件指南](docs/plugins/software-development.md)。
-- **电商出库插件（`ecommerce-outbound-0.1.16.zip`）**：
+- **电商出库插件（`ecommerce-outbound-0.1.17.zip`）**：
   1. 按标题创建店铺项目（无需 Git 仓库或工程扩展）。
   2. 在「履约设置」配置仓库、承运商与库存商品，在「履约工作台」录入订单并推进下单、库房处理和物流配送流程。见[电商出库插件指南](docs/plugins/ecommerce-outbound.md)。
 
@@ -340,7 +340,7 @@ Agent 无法调用任意 RPC。平台工具（`kernel/core` 41 个 + `kernel/eng
 | `docs/onboard/` | 面向领域插件开发者的端到端上手与发布实战 | [上手导览](docs/onboard/README.md) · [15 分钟快速上手](docs/onboard/quickstart.md) |
 | `docs/kernel/` | 内嵌 `kernel/core`、`kernel/engineering` 目录及 8 个权限执行后端 | [内核目录文档](docs/kernel/README.md) · [核心目录](docs/kernel/core-catalog.md) · [权限与后端](docs/kernel/permissions-and-backends.md) |
 | `docs/sdk/` | `@devdesk/domain-sdk` 契约、CLI、确定性打包、Worker 运行时与前端工具链 | [SDK 文档](docs/sdk/README.md) · [内核 SDK 契约](docs/sdk/kernel-sdk.md) · [CLI 与打包](docs/sdk/cli-and-packaging.md) |
-| `docs/plugins/` | 内置 `software-development`（0.6.42）与 `ecommerce-outbound`（0.1.16）插件 | [插件总览](docs/plugins/README.md) · [软件开发插件](docs/plugins/software-development.md) · [电商出库插件](docs/plugins/ecommerce-outbound.md) |
+| `docs/plugins/` | 内置 `software-development`（0.6.43）与 `ecommerce-outbound`（0.1.17）插件 | [插件总览](docs/plugins/README.md) · [软件开发插件](docs/plugins/software-development.md) · [电商出库插件](docs/plugins/ecommerce-outbound.md) |
 | `docs/web/` | Web Core 外壳、`@devdesk/web-sdk`、`@devdesk/web-kit`、构建打包与前端规范 | [Web 文档](docs/web/README.md) · [Core 工作台](docs/web/core-workbench.md) · [构建与规范](docs/web/build-and-standards.md) |
 
 其他仓库级索引：[仓库开发指南（AGENT.md）](AGENT.md) · [测试索引](tests/README.md) · [脚本索引](scripts/README.md) · [SQLite 基线](sql/README.md) · [JSON Schema](schemas/README.md) · [术语表](docs/design/glossary.md) · [计划归档](docs/plans/README.md) · [性能基准](docs/benchmarks/README.md)。
