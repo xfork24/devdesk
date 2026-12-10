@@ -244,21 +244,28 @@ pub(crate) fn validate_composition(
         let cap = reference(s, id, "capability", scope)?;
         let cap_tools = reference_list(&cap.refs, "tools")?;
         let cap_skills = reference_list(&cap.refs, "skills")?;
-        require(
-            reference_value(&cap.refs, "model_ref").as_str() == Some(a.model_ref.as_str())
-                && reference_value(&cap.refs, "harness_ref").as_str()
-                    == Some(a.harness_ref.as_str())
-                && cap_tools == a.tools
-                && cap_skills == a.skills
-                && cap
-                    .refs
-                    .get("spec_refs")
-                    .map(|_| reference_list(&cap.refs, "spec_refs"))
-                    .transpose()?
-                    .unwrap_or_default()
-                    == a.spec_refs,
-            "Agent 执行字段与 Capability 修订不一致",
-        )?;
+        let cap_specs = cap
+            .refs
+            .get("spec_refs")
+            .map(|_| reference_list(&cap.refs, "spec_refs"))
+            .transpose()?
+            .unwrap_or_default();
+        if a.runtime_override.is_some() {
+            require(
+                cap_skills == a.skills && cap_specs == a.spec_refs,
+                "Agent 运行时覆盖不能篡改 Capability 的 Skill 或 Spec 集合",
+            )?;
+        } else {
+            require(
+                reference_value(&cap.refs, "model_ref").as_str() == Some(a.model_ref.as_str())
+                    && reference_value(&cap.refs, "harness_ref").as_str()
+                        == Some(a.harness_ref.as_str())
+                    && cap_tools == a.tools
+                    && cap_skills == a.skills
+                    && cap_specs == a.spec_refs,
+                "Agent 执行字段与 Capability 修订不一致",
+            )?;
+        }
     }
 
     if let Some(role_ref) = &a.role_ref {

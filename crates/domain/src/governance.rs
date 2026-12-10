@@ -262,6 +262,15 @@ pub struct PlatformToolRuntime {
     pub harness_ref: Id,
     pub sandbox_ref: Id,
 }
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AgentRuntimeBinding {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub harness_ref: Option<Id>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model_ref: Option<Id>,
+}
+
 #[derive(Debug, Clone, Serialize)]
 pub struct AgentComposition {
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -278,6 +287,8 @@ pub struct AgentComposition {
     pub tools: Vec<Id>,
     #[serde(default)]
     pub spec_refs: Vec<Id>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub runtime_override: Option<AgentRuntimeBinding>,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]

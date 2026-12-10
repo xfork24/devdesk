@@ -744,7 +744,14 @@ fn dsh_stacks_publish_recommended_models_and_manager_tool_parity() {
             .filter(|id| id != DEFAULT_NATIVE_TOOL_ID),
     );
     let mut compositions = Vec::new();
-    for vendor in ["minimax", "glm"] {
+    for (vendor, model_id) in [
+        ("minimax", "builtin-model-minimax-m3-1-flash:1"),
+        ("glm", "builtin-model-glm-5-3:1"),
+    ] {
+        let runtime = AgentRuntimeBinding {
+            harness_ref: Some("builtin-harness-dsh-multi-provider:2".into()),
+            model_ref: Some(model_id.into()),
+        };
         for role in [
             "analyst",
             "architect",
@@ -753,23 +760,26 @@ fn dsh_stacks_publish_recommended_models_and_manager_tool_parity() {
             "reviewer",
             "team-manager",
         ] {
-            let identity = format!("software-development.agent-{vendor}-{role}");
-            let agent = state
-                .governance
-                .iter()
-                .find(|row| row.r#type == "agent" && row.definition_id == identity)
+            let role_ref = format!("software-development.role-{role}:2");
+            let agent_id = defaults["role_agent_bindings"][&role_ref].as_str().unwrap();
+            let composition = state
+                .resolve_agent_with_runtime(agent_id, Some(&runtime))
                 .unwrap();
-            let composition = state.resolve_agent(&agent.id).unwrap();
             assert_eq!(
                 composition.harness_ref,
                 "builtin-harness-dsh-multi-provider:2"
             );
-            let expected_tools = if role == "team-manager" {
-                &manager_tools
+            assert_eq!(composition.model_ref, model_id);
+            if role == "team-manager" {
+                assert_eq!(&composition.tools, &manager_tools, "{vendor}/{role}");
             } else {
-                &native_tools
-            };
-            assert_eq!(&composition.tools, expected_tools, "{vendor}/{role}");
+                assert!(
+                    composition
+                        .tools
+                        .contains(&DEFAULT_DSH_NATIVE_TOOL_ID.to_owned()),
+                    "{vendor}/{role} must swap native tool to DSH"
+                );
+            }
             assert!(
                 composition
                     .skills
@@ -811,15 +821,6 @@ fn dsh_stacks_publish_recommended_models_and_manager_tool_parity() {
             }
             compositions.push((vendor, role, composition));
         }
-        let model_id = if vendor == "minimax" {
-            "builtin-model-minimax-m3-1-flash:1"
-        } else {
-            "builtin-model-glm-5-3:1"
-        };
-        let default = state
-            .configuration(&format!("software-development.capability-{vendor}-dsh:6"))
-            .unwrap();
-        assert_eq!(default.refs["model_ref"], json!(model_id));
     }
     // Role skills mirror the codex counterparts, headed by the shared engineering context.
     for (vendor, role, composition) in &compositions {
@@ -916,13 +917,33 @@ fn factory_matrix_binds_every_worker_and_root_manager_to_the_exact_model() {
         "deepseek-pro",
         "deepseek-flash",
     ];
-    for (driver, models) in [
-        ("zcode", glm.as_slice()),
-        ("mcode", minimax.as_slice()),
-        ("opencode", six.as_slice()),
-        ("pi", six.as_slice()),
+    // Phase 5: catalog holds only 7 canonical agents (1 per role); every (driver, model)
+    // binds dynamically via `role_runtime_bindings` without Cartesian-product static JSONs.
+    let agent_count = state
+        .governance
+        .iter()
+        .filter(|r| r.r#type == "agent" && r.definition_id.starts_with("software-development."))
+        .count();
+    assert_eq!(
+        agent_count, 7,
+        "software-development must keep only 7 canonical agents"
+    );
+    for (driver, harness_ref, models) in [
+        ("zcode", "builtin-harness-zcode-managed:3", glm.as_slice()),
+        (
+            "mcode",
+            "builtin-harness-mcode-managed:2",
+            minimax.as_slice(),
+        ),
+        (
+            "opencode",
+            "builtin-harness-opencode-managed:2",
+            six.as_slice(),
+        ),
+        ("pi", "builtin-harness-pi-managed:2", six.as_slice()),
         (
             "dsh",
+            "builtin-harness-dsh-multi-provider:2",
             [
                 "glm-5-3-flash",
                 "minimax-m3",
@@ -934,7 +955,9 @@ fn factory_matrix_binds_every_worker_and_root_manager_to_the_exact_model() {
     ] {
         assert!(driver_supports(driver, "orchestration"));
         for model in models {
-            let mut bindings = serde_json::Map::new();
+            let model_ref = format!("builtin-model-{model}:1");
+            let bindings = defaults["role_agent_bindings"].clone();
+            let mut runtime_bindings = serde_json::Map::new();
             let project_manager = "software-development.role-product-project-manager:1";
             let product_agent = &defaults["role_agent_bindings"][project_manager];
             let product = state
@@ -942,7 +965,6 @@ fn factory_matrix_binds_every_worker_and_root_manager_to_the_exact_model() {
                 .unwrap();
             assert_eq!(product.harness_ref, "builtin-harness-pi-managed:2");
             assert_eq!(product.model_ref, "builtin-model-glm-5-3-flash:1");
-            bindings.insert(project_manager.to_owned(), product_agent.clone());
             for role_slug in [
                 "analyst",
                 "architect",
@@ -952,15 +974,15 @@ fn factory_matrix_binds_every_worker_and_root_manager_to_the_exact_model() {
                 "tester",
             ] {
                 let role = format!("software-development.role-{role_slug}:2");
-                let identity = format!("software-development.agent-{role_slug}-{driver}-{model}");
-                let agent = state
-                    .governance
-                    .iter()
-                    .filter(|agent| agent.r#type == "agent" && agent.definition_id == identity)
-                    .max_by_key(|agent| agent.version)
-                    .unwrap_or_else(|| panic!("missing factory agent {identity}"));
-                let composition = state.resolve_agent(&agent.id).unwrap();
-                assert_eq!(composition.model_ref, format!("builtin-model-{model}:1"));
+                let agent_id = bindings[&role].as_str().unwrap();
+                let override_binding = AgentRuntimeBinding {
+                    harness_ref: Some(harness_ref.into()),
+                    model_ref: Some(model_ref.clone()),
+                };
+                let composition = state
+                    .resolve_agent_with_runtime(agent_id, Some(&override_binding))
+                    .unwrap();
+                assert_eq!(composition.model_ref, model_ref);
                 assert_eq!(
                     state.configuration(&composition.harness_ref).unwrap().data["provider"],
                     driver
@@ -970,7 +992,7 @@ fn factory_matrix_binds_every_worker_and_root_manager_to_the_exact_model() {
                         .tools
                         .contains(&format!("builtin-tool-{driver}-native:2"))
                 );
-                bindings.insert(role, json!(agent.id));
+                runtime_bindings.insert(role, json!(override_binding));
             }
             let selected = command(
                 &engine,
@@ -979,13 +1001,18 @@ fn factory_matrix_binds_every_worker_and_root_manager_to_the_exact_model() {
                 json!({
                     "workflow_ref": defaults["workflow_ref"],
                     "role_agent_bindings": bindings,
+                    "role_runtime_bindings": runtime_bindings,
                     "harness_permission_ref": defaults["harness_permission_ref"],
                     "sandbox_permission_ref": defaults["sandbox_permission_ref"],
                     "orchestration": {"mode":"agent"},
                 }),
             )
             .unwrap_or_else(|error| panic!("{driver}/{model}: {error}"));
-            assert_eq!(selected["data"]["role_agent_bindings"], json!(bindings));
+            assert_eq!(selected["data"]["role_agent_bindings"], bindings);
+            assert_eq!(
+                selected["data"]["role_runtime_bindings"],
+                json!(runtime_bindings)
+            );
         }
     }
 }
@@ -1006,33 +1033,12 @@ fn product_manager_matches_the_team_manager_harness_and_model_matrix() {
     let state = engine.store.snapshot().unwrap();
     let product_role = "software-development.role-product-project-manager:1";
     let team_role = defaults["orchestrator_role_ref"].as_str().unwrap();
-    let pairs_for = |role: &str| {
-        state
-            .governance
-            .iter()
-            .filter(|entry| entry.r#type == "agent" && entry.refs["role_ref"] == role)
-            .map(|entry| {
-                let agent = state.resolve_agent(&entry.id).unwrap();
-                (
-                    (agent.harness_ref, agent.model_ref),
-                    (entry.id.clone(), agent.tools),
-                )
-            })
-            .collect::<std::collections::BTreeMap<_, _>>()
-    };
-    let team = pairs_for(team_role);
-    let product = pairs_for(product_role);
-    assert_eq!(product.len(), 23);
-    assert!(product.keys().eq(team.keys()));
-    let default_pair = (
-        "builtin-harness-pi-managed:2".to_owned(),
-        "builtin-model-glm-5-3-flash:1".to_owned(),
-    );
-    assert_eq!(
-        defaults["role_agent_bindings"][product_role],
-        product[&default_pair].0
-    );
-    let pi = state.resolve_agent(&product[&default_pair].0).unwrap();
+    let product_agent = defaults["role_agent_bindings"][product_role]
+        .as_str()
+        .unwrap();
+    let pi = state.resolve_agent(product_agent).unwrap();
+    assert_eq!(pi.harness_ref, "builtin-harness-pi-managed:2");
+    assert_eq!(pi.model_ref, "builtin-model-glm-5-3-flash:1");
     assert_eq!(
         pi.skills,
         [
@@ -1044,33 +1050,72 @@ fn product_manager_matches_the_team_manager_harness_and_model_matrix() {
         pi.spec_refs,
         ["software-development.spec-product-acceptance-opinion:1"]
     );
-    for ((harness, model), (agent, tools)) in product {
-        let provider = state.configuration(&harness).unwrap().data["provider"]
+    let pairs = [
+        (
+            "builtin-harness-codex-managed:2",
+            "builtin-model-gpt-6-2-sol-high:1",
+        ),
+        (
+            "builtin-harness-dsh-multi-provider:2",
+            "builtin-model-glm-5-3:1",
+        ),
+        (
+            "builtin-harness-dsh-multi-provider:2",
+            "builtin-model-minimax-m3:1",
+        ),
+        (
+            "builtin-harness-pi-managed:2",
+            "builtin-model-glm-5-3-flash:1",
+        ),
+        ("builtin-harness-zcode-managed:3", "builtin-model-glm-5-3:1"),
+        (
+            "builtin-harness-mcode-managed:2",
+            "builtin-model-minimax-m3-1-flash:1",
+        ),
+        (
+            "builtin-harness-opencode-managed:2",
+            "builtin-model-deepseek-pro:1",
+        ),
+    ];
+    for (harness, model) in pairs {
+        let provider = state.configuration(harness).unwrap().data["provider"]
             .as_str()
             .unwrap();
-        assert_eq!(tools, [format!("builtin-tool-{provider}-native:2")]);
-        let composition = state.resolve_agent(&agent).unwrap();
+        let override_binding = AgentRuntimeBinding {
+            harness_ref: Some(harness.into()),
+            model_ref: Some(model.into()),
+        };
+        let composition = state
+            .resolve_agent_with_runtime(product_agent, Some(&override_binding))
+            .unwrap();
+        assert_eq!(
+            composition.tools,
+            [format!("builtin-tool-{provider}-native:2")]
+        );
         assert_eq!(composition.skills, pi.skills);
         assert_eq!(composition.spec_refs, pi.spec_refs);
         let capability = state
             .configuration(composition.capability_ref.as_deref().unwrap())
             .unwrap();
         assert_eq!(capability.refs["role_refs"], json!([product_role]));
-        let mut bindings = defaults["role_agent_bindings"].clone();
-        bindings[product_role] = json!(agent);
         let configured = command(
             &engine,
             "project.configuration.update",
             Some(project_id),
             json!({
-                "standard_ref":defaults["standard_ref"], "role_agent_bindings":bindings,
+                "standard_ref":defaults["standard_ref"],
+                "role_agent_bindings":defaults["role_agent_bindings"],
+                "role_runtime_bindings":{ product_role: override_binding },
                 "harness_permission_ref":defaults["harness_permission_ref"],
                 "sandbox_permission_ref":defaults["sandbox_permission_ref"],
                 "orchestration":{"mode":"agent"},
             }),
         )
         .unwrap_or_else(|error| panic!("{harness}/{model}: {error}"));
-        assert_eq!(configured["data"]["role_agent_bindings"], bindings);
+        assert_eq!(
+            configured["data"]["role_runtime_bindings"][product_role]["harness_ref"],
+            harness
+        );
         assert_eq!(
             configured["data"]["role_agent_bindings"][team_role],
             defaults["role_agent_bindings"][team_role]
@@ -1278,11 +1323,17 @@ fn dsh_agents_can_be_bound_to_the_factory_manager_and_worker_roles() {
     .unwrap();
     let project_id = project["id"].as_str().unwrap();
     let defaults = e.configuration_defaults(Some(project_id)).unwrap();
-    let mut bindings = defaults["role_agent_bindings"].clone();
-    bindings["software-development.role-team-manager:2"] =
-        json!("software-development.agent-glm-team-manager:18");
-    bindings["software-development.role-analyst:2"] =
-        json!("software-development.agent-glm-analyst:11");
+    let bindings = defaults["role_agent_bindings"].clone();
+    let runtime_bindings = json!({
+        "software-development.role-team-manager:2": {
+            "harness_ref": "builtin-harness-dsh-multi-provider:2",
+            "model_ref": "builtin-model-glm-5-3:1"
+        },
+        "software-development.role-analyst:2": {
+            "harness_ref": "builtin-harness-dsh-multi-provider:2",
+            "model_ref": "builtin-model-glm-5-3:1"
+        }
+    });
     let saved = command(
         &e,
         "project.configuration.update",
@@ -1290,6 +1341,7 @@ fn dsh_agents_can_be_bound_to_the_factory_manager_and_worker_roles() {
         json!({
             "workflow_ref": defaults["workflow_ref"],
             "role_agent_bindings": bindings,
+            "role_runtime_bindings": runtime_bindings,
             "orchestrator_role_ref": "software-development.role-team-manager:2",
             "orchestration": {"mode": "agent"},
             "harness_permission_ref": defaults["harness_permission_ref"],
@@ -1298,6 +1350,7 @@ fn dsh_agents_can_be_bound_to_the_factory_manager_and_worker_roles() {
     )
     .unwrap();
     assert_eq!(saved["data"]["role_agent_bindings"], bindings);
+    assert_eq!(saved["data"]["role_runtime_bindings"], runtime_bindings);
     assert_eq!(
         saved["data"]["orchestrator_role_ref"],
         "software-development.role-team-manager:2"
@@ -1332,11 +1385,15 @@ fn dsh_workers_compile_custom_workflows_without_platform_tool_grants() {
     let workflow = command(&e, "workflow.publish", draft["id"].as_str(), json!({})).unwrap();
     let project = command(&e, "project.create", None, json!({"title":"Dsh workers"})).unwrap();
     let project_id = project["id"].as_str().unwrap();
-    // Bind a DSH analyst to a custom workflow that uses the explicit profile.
-    let mut bindings =
+    // Bind a DSH analyst via `role_runtime_bindings` to a custom workflow that uses the explicit profile.
+    let bindings =
         e.configuration_defaults(Some(project_id)).unwrap()["role_agent_bindings"].clone();
-    bindings["software-development.role-analyst:2"] =
-        json!("software-development.agent-glm-analyst:11");
+    let runtime_bindings = json!({
+        "software-development.role-analyst:2": {
+            "harness_ref": "builtin-harness-dsh-multi-provider:2",
+            "model_ref": "builtin-model-glm-5-3:1"
+        }
+    });
     let saved = command(
         &e,
         "project.configuration.update",
@@ -1344,13 +1401,14 @@ fn dsh_workers_compile_custom_workflows_without_platform_tool_grants() {
         json!({
             "workflow_ref": workflow["id"],
             "role_agent_bindings": bindings,
+            "role_runtime_bindings": runtime_bindings,
             "harness_permission_ref": context["id"],
         }),
     )
     .unwrap();
     assert_eq!(
-        saved["data"]["role_agent_bindings"]["software-development.role-analyst:2"],
-        json!("software-development.agent-glm-analyst:11")
+        saved["data"]["role_runtime_bindings"]["software-development.role-analyst:2"]["harness_ref"],
+        json!("builtin-harness-dsh-multi-provider:2")
     );
 }
 

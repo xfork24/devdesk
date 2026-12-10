@@ -265,6 +265,28 @@ impl Engine {
                 let bindings: BTreeMap<Id, Id> =
                     serde_json::from_value(p["role_agent_bindings"].clone())
                         .map_err(|e| err("invalid_params", e.to_string()))?;
+                let runtime_bindings: BTreeMap<Id, AgentRuntimeBinding> =
+                    match p.get("role_runtime_bindings").filter(|v| !v.is_null()) {
+                        Some(value) => serde_json::from_value(value.clone()).map_err(|e| {
+                            err("invalid_params", format!("role_runtime_bindings 无效：{e}"))
+                        })?,
+                        None => BTreeMap::new(),
+                    };
+                for (role_ref, runtime_binding) in &runtime_bindings {
+                    let role = crate::configuration::role_record(state, role_ref)?;
+                    if let Some(harness_ref) = &runtime_binding.harness_ref {
+                        reference(state, harness_ref, "harness", &scope)?;
+                    }
+                    if let Some(model_ref) = &runtime_binding.model_ref {
+                        reference(state, model_ref, "model", &scope)?;
+                    }
+                    if let Some(agent_ref) = bindings.get(&role.id) {
+                        let agent = reference(state, agent_ref, "agent", &scope)?;
+                        let composition =
+                            state.resolve_agent_with_runtime(&agent.id, Some(runtime_binding))?;
+                        crate::governance::validate_composition(state, &composition, &scope)?;
+                    }
+                }
                 let old = crate::standards::project_configuration(state, &project.id).cloned();
                 if let Some(expected) = p["source_configuration_id"].as_str()
                     && old.as_ref().map(|row| row.id.as_str()) != Some(expected)
@@ -349,8 +371,10 @@ impl Engine {
                         let agent = bindings.get(&role.id).ok_or_else(|| {
                             err("configuration_required", "编排 Role 未绑定 Agent")
                         })?;
-                        let composition =
-                            state.resolve_agent(&reference(state, agent, "agent", &scope)?.id)?;
+                        let composition = state.resolve_agent_with_runtime(
+                            &reference(state, agent, "agent", &scope)?.id,
+                            runtime_bindings.get(&role.id),
+                        )?;
                         require(composition.role == role.definition_id, "编排身份不匹配")?;
                         require(
                             driver_supports(
@@ -375,11 +399,17 @@ impl Engine {
                         )?;
                     }
                 }
-                self.compile_configured_workflow(
+                compile_workflow_sources_with_runtime(
+                    self.tool_executor.as_deref(),
                     &selected_state,
                     &workflow,
                     &scope,
                     Some(&bindings),
+                    if runtime_bindings.is_empty() {
+                        None
+                    } else {
+                        Some(&runtime_bindings)
+                    },
                 )?;
                 let standard_ref = project_standard
                     .as_ref()
@@ -405,6 +435,16 @@ impl Engine {
                         )?;
                     }
                 }
+                let mut config_data = json!({"test_configuration":test_configuration,"orchestration":orchestration,"manager_turn_timeout_minutes":manager_turn_timeout_minutes,"schema_version":4,"workflow_ref":workflow.id,"role_agent_bindings":bindings,"standard_ref":standard_ref,
+                    "base_workflow_ref":project_standard.as_ref().map(|standard| &standard.base_entry),
+                    "standard_provenance":project_standard.as_ref().map(|standard|json!({
+                        "base_standard_ref":standard.standard.id,"overrides":standard.provenance["overrides"],
+                        "source_rewrites":standard.rewrites,"snapshot_digest":standard.provenance["snapshot_digest"]
+                    })),
+                    "orchestrator_role_ref":legacy_role,"harness_permission_ref":p["harness_permission_ref"],"sandbox_ref":permission_selection(&selected_state)?.sandbox_ref,"sandbox_permission_ref":p["sandbox_permission_ref"]});
+                if !runtime_bindings.is_empty() {
+                    config_data["role_runtime_bindings"] = json!(runtime_bindings);
+                }
                 let row = record(
                     "project_configuration",
                     project.id.clone(),
@@ -412,13 +452,7 @@ impl Engine {
                     project.title,
                     old.as_ref().map_or(1, |r| r.version + 1),
                     old.as_ref().map(|r| r.id.clone()),
-                    json!({"test_configuration":test_configuration,"orchestration":orchestration,"manager_turn_timeout_minutes":manager_turn_timeout_minutes,"schema_version":4,"workflow_ref":workflow.id,"role_agent_bindings":bindings,"standard_ref":standard_ref,
-                    "base_workflow_ref":project_standard.as_ref().map(|standard| &standard.base_entry),
-                    "standard_provenance":project_standard.as_ref().map(|standard|json!({
-                        "base_standard_ref":standard.standard.id,"overrides":standard.provenance["overrides"],
-                        "source_rewrites":standard.rewrites,"snapshot_digest":standard.provenance["snapshot_digest"]
-                    })),
-                    "orchestrator_role_ref":legacy_role,"harness_permission_ref":p["harness_permission_ref"],"sandbox_ref":permission_selection(&selected_state)?.sandbox_ref,"sandbox_permission_ref":p["sandbox_permission_ref"]}),
+                    config_data,
                     true,
                 );
                 let result = json!(row);
@@ -698,6 +732,7 @@ impl Engine {
                     for id in std::iter::once(&agent.id)
                         .chain(composition.role_ref.iter())
                         .chain(composition.skills.iter())
+                        .chain(composition.tools.iter())
                     {
                         if let Ok(definition) = state.configuration(id) {
                             plan.definitions.insert(id.clone(), definition.clone());
@@ -832,6 +867,18 @@ pub fn compile_workflow_sources(
     scope: &Scope,
     bindings: Option<&BTreeMap<Id, Id>>,
 ) -> Result<ConfiguredWorkflowPlan> {
+    compile_workflow_sources_with_runtime(validator, state, workflow, scope, bindings, None)
+}
+
+/// Resolve an immutable source graph with optional per-role `(harness_ref, model_ref)` runtime overrides.
+pub fn compile_workflow_sources_with_runtime(
+    validator: Option<&dyn ports::ToolExecutor>,
+    state: &ProjectState,
+    workflow: &ConfigurationRecord,
+    scope: &Scope,
+    bindings: Option<&BTreeMap<Id, Id>>,
+    runtime_bindings: Option<&BTreeMap<Id, AgentRuntimeBinding>>,
+) -> Result<ConfiguredWorkflowPlan> {
     // Recursive visitor threading one accumulator per recursion level; the
     // parameter list is the explicit traversal contract.
     #[allow(clippy::too_many_arguments)]
@@ -841,6 +888,7 @@ pub fn compile_workflow_sources(
         workflow: &ConfigurationRecord,
         scope: &Scope,
         bindings: Option<&BTreeMap<Id, Id>>,
+        runtime_bindings: Option<&BTreeMap<Id, AgentRuntimeBinding>>,
         stack: &mut Vec<Id>,
         count: &mut usize,
         plan: &mut ConfiguredWorkflowPlan,
@@ -898,7 +946,10 @@ pub fn compile_workflow_sources(
                         )
                     })?;
                     let agent = reference(state, agent, "agent", scope)?;
-                    let composition = state.resolve_agent(&agent.id)?;
+                    let composition = state.resolve_agent_with_runtime(
+                        &agent.id,
+                        runtime_bindings.and_then(|map| map.get(&record.id)),
+                    )?;
                     let selected = crate::configuration::role_record(
                         state,
                         composition.role_ref.as_deref().unwrap_or(""),
@@ -1264,7 +1315,16 @@ pub fn compile_workflow_sources(
                         )?;
                     }
                     visit(
-                        validator, state, child, scope, bindings, stack, count, plan, &location,
+                        validator,
+                        state,
+                        child,
+                        scope,
+                        bindings,
+                        runtime_bindings,
+                        stack,
+                        count,
+                        plan,
+                        &location,
                     )?;
                 }
                 _ => {}
@@ -1297,6 +1357,7 @@ pub fn compile_workflow_sources(
         workflow,
         scope,
         bindings,
+        runtime_bindings,
         &mut vec![],
         &mut 0,
         &mut plan,

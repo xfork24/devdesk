@@ -221,6 +221,17 @@ impl ConfigurationRecord {
 
 impl ProjectState {
     pub fn resolve_agent(&self, reference: &str) -> Result<AgentComposition> {
+        self.resolve_agent_with_runtime(reference, None)
+    }
+
+    /// Resolves an Agent composition and applies an optional runtime `(harness_ref, model_ref)`
+    /// binding override so a single Role/Agent definition can execute on any compatible
+    /// Harness/Model pair without generating static Cartesian-product Agent/Capability records.
+    pub fn resolve_agent_with_runtime(
+        &self,
+        reference: &str,
+        runtime: Option<&AgentRuntimeBinding>,
+    ) -> Result<AgentComposition> {
         let record = self.configuration(reference)?;
         require(record.r#type == "agent", "需要 Agent 源修订")?;
         let role_reference = reference_id(&record.refs, "role_ref")?;
@@ -243,21 +254,75 @@ impl ProjectState {
             )?;
         }
         let role_data: RoleDefinition = role.decode()?;
+        let mut model_ref = reference_id(&capability.refs, "model_ref")?;
+        let mut harness_ref = reference_id(&capability.refs, "harness_ref")?;
+        let mut tools = reference_list(&capability.refs, "tools")?;
+        if let Some(binding) = runtime {
+            if let Some(override_model) = &binding.model_ref {
+                let model = self.configuration(override_model)?;
+                require(
+                    model.r#type == "model",
+                    "运行时绑定 model_ref 必须指向 Model",
+                )?;
+                model_ref = model.id.clone();
+            }
+            if let Some(override_harness) = &binding.harness_ref {
+                let harness = self.configuration(override_harness)?;
+                require(
+                    harness.r#type == "harness",
+                    "运行时绑定 harness_ref 必须指向 Harness",
+                )?;
+                if harness.id != harness_ref {
+                    let target_provider = harness.data["provider"].as_str().unwrap_or("");
+                    let replacement_native = self
+                        .governance
+                        .iter()
+                        .filter(|r| {
+                            r.r#type == "tool"
+                                && r.data["implementation"] == "harness.native"
+                                && r.data["harness_provider"].as_str().unwrap_or("codex")
+                                    == target_provider
+                        })
+                        .max_by_key(|r| r.version)
+                        .map(|r| r.id.clone());
+                    let mut swapped = false;
+                    for tool_id in &mut tools {
+                        let is_harness_native = self.configuration(tool_id).is_ok_and(|t| {
+                            t.r#type == "tool" && t.data["implementation"] == "harness.native"
+                        });
+                        if is_harness_native && let Some(next_native) = &replacement_native {
+                            *tool_id = next_native.clone();
+                            swapped = true;
+                        }
+                    }
+                    if !swapped
+                        && let Some(next_native) = replacement_native
+                        && !tools.contains(&next_native)
+                    {
+                        tools.push(next_native);
+                    }
+                    harness_ref = harness.id.clone();
+                }
+            }
+        }
         Ok(AgentComposition {
             role_ref: Some(role_reference),
             capability_ref: Some(capability_reference),
             role: role.definition_id.clone(),
             instructions: role_data.instructions,
-            model_ref: reference_id(&capability.refs, "model_ref")?,
-            harness_ref: reference_id(&capability.refs, "harness_ref")?,
+            model_ref,
+            harness_ref,
             skills: reference_list(&capability.refs, "skills")?,
-            tools: reference_list(&capability.refs, "tools")?,
+            tools,
             spec_refs: capability
                 .refs
                 .get("spec_refs")
                 .map(|_| reference_list(&capability.refs, "spec_refs"))
                 .transpose()?
                 .unwrap_or_default(),
+            runtime_override: runtime
+                .filter(|b| b.harness_ref.is_some() || b.model_ref.is_some())
+                .cloned(),
         })
     }
 

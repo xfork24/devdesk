@@ -1,7 +1,23 @@
-//! Bounded read-only domain process transport. The sandbox runs the kernel's bootstrap, which
-//! loads the package entry as a module and calls one handler; see runtime/domain-worker.mjs.
+//! Persistent read-only, network-isolated domain worker pool.
+//!
+//! Each pooled worker runs the kernel's `domain-worker.mjs --serve` inside a bounded Docker
+//! container (`--network=none --read-only --cap-drop=ALL --security-opt=no-new-privileges` with
+//! strict memory/CPU/PID limits) and serves newline-delimited JSON-RPC requests over stdin/stdout.
+//! Workers are keyed by `(package_digest, entry_path)`, recycled after a call ceiling or idle TTL,
+//! evicted LRU when the global pool cap is reached, and killed/removed immediately on timeout or
+//! protocol/worker failure so a tainted container is never reused.
 use super::*;
-use std::{io::Write, process::Command, time::Duration};
+use std::{
+    collections::{BTreeMap, VecDeque},
+    io::{BufRead, BufReader, Read, Write},
+    process::{Child, ChildStdin, Command, Stdio},
+    sync::{
+        Arc, LazyLock, Mutex,
+        atomic::{AtomicU64, Ordering},
+        mpsc,
+    },
+    time::{Duration, Instant},
+};
 
 /// The image every handler runs in, pinned by digest.
 pub const IMAGE: &str = "sha256:4660b1ca8b28d6d1906fd644abe34b2ed81d15434d26d845ef0aced307cf4b6f";
@@ -16,8 +32,13 @@ pub const API: u64 = 2;
 const MEMORY_MB: u64 = 128;
 const CPUS: u64 = 1;
 const PIDS: u64 = 48;
-/// The bootstrap lets the container end the handler itself this long after the Host gave up.
-const GRACE: Duration = Duration::from_secs(3);
+/// Default pool capacity: supports 20+ concurrent domains warm without unbounded containers.
+pub const POOL_MAX_TOTAL: usize = 24;
+pub const POOL_MAX_PER_PACKAGE: usize = 2;
+pub const POOL_MAX_CALLS_PER_WORKER: u64 = 500;
+const POOL_IDLE_TTL: Duration = Duration::from_secs(120);
+const MAX_RESPONSE_BYTES: usize = 2 * 1024 * 1024;
+const MAX_STDERR_BYTES: usize = 16 * 1024;
 
 const BOOTSTRAP: &str = include_str!("../../runtime/domain-worker.mjs");
 
@@ -33,7 +54,585 @@ pub fn limits() -> Value {
         "pids": PIDS,
         "network": "none",
         "filesystem": "read-only",
+        "pool": {
+            "mode": "persistent",
+            "max_total": POOL_MAX_TOTAL,
+            "max_per_package": POOL_MAX_PER_PACKAGE,
+            "max_calls_per_worker": POOL_MAX_CALLS_PER_WORKER,
+        },
     })
+}
+
+/// Transport backend for pooled domain workers. Production always uses `Docker`;
+/// `LocalNode` lets deterministic tests exercise pooling, LRU eviction, concurrency,
+/// and timeout kill-and-replace against the exact same `domain-worker.mjs --serve` bootstrap.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WorkerBackend {
+    Docker,
+    LocalNode,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct WorkerPoolConfig {
+    pub backend: WorkerBackend,
+    pub max_total: usize,
+    pub max_per_package: usize,
+    pub max_calls_per_worker: u64,
+    pub idle_ttl: Duration,
+}
+
+impl Default for WorkerPoolConfig {
+    fn default() -> Self {
+        Self {
+            backend: WorkerBackend::Docker,
+            max_total: POOL_MAX_TOTAL,
+            max_per_package: POOL_MAX_PER_PACKAGE,
+            max_calls_per_worker: POOL_MAX_CALLS_PER_WORKER,
+            idle_ttl: POOL_IDLE_TTL,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+struct WorkerKey {
+    digest: String,
+    entry: String,
+}
+
+struct PooledWorker {
+    container_name: Option<String>,
+    child: Child,
+    stdin: Option<ChildStdin>,
+    responses: mpsc::Receiver<std::io::Result<String>>,
+    stderr_buf: Arc<Mutex<Vec<u8>>>,
+    _bootstrap: tempfile::NamedTempFile,
+    _entry: tempfile::NamedTempFile,
+    calls_served: u64,
+    last_used: Instant,
+}
+
+impl Drop for PooledWorker {
+    fn drop(&mut self) {
+        // Closing stdin asks `domain-worker.mjs --serve` to exit cleanly on EOF.
+        let _ = self.stdin.take();
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+        if let Some(container) = self.container_name.take() {
+            let _ = crate::process::capture(
+                "docker",
+                &["rm".into(), "-f".into(), container],
+                Duration::from_secs(5),
+            );
+        }
+    }
+}
+
+impl PooledWorker {
+    fn spawn(backend: WorkerBackend, entry_bytes: &[u8]) -> Result<Self> {
+        let bootstrap = mounted(BOOTSTRAP.as_bytes())?;
+        let entry = mounted(entry_bytes)?;
+        let (mut command, container_name) = match backend {
+            WorkerBackend::Docker => {
+                let container = format!("devdesk-domain-{}", Uuid::new_v4());
+                let args = [
+                    "run".to_owned(),
+                    "--rm".into(),
+                    "-i".into(),
+                    "--pull=never".into(),
+                    "--network=none".into(),
+                    "--read-only".into(),
+                    "--cap-drop=ALL".into(),
+                    "--security-opt=no-new-privileges".into(),
+                    format!("--memory={MEMORY_MB}m"),
+                    format!("--cpus={CPUS}"),
+                    format!("--pids-limit={PIDS}"),
+                    "--name".into(),
+                    container.clone(),
+                    "--mount".into(),
+                    format!(
+                        "type=bind,source={},target=/bootstrap.mjs,readonly",
+                        bootstrap.path().display()
+                    ),
+                    "--mount".into(),
+                    format!(
+                        "type=bind,source={},target=/entry.mjs,readonly",
+                        entry.path().display()
+                    ),
+                    "--entrypoint".into(),
+                    "node".into(),
+                    IMAGE.into(),
+                    "/bootstrap.mjs".into(),
+                    "/entry.mjs".into(),
+                    "--serve".into(),
+                ];
+                let mut cmd = Command::new("docker");
+                cmd.args(args);
+                (cmd, Some(container))
+            }
+            WorkerBackend::LocalNode => {
+                let mut cmd = Command::new("node");
+                cmd.arg(bootstrap.path()).arg(entry.path()).arg("--serve");
+                (cmd, None)
+            }
+        };
+        command
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        let mut child = command.spawn().map_err(|error| {
+            err(
+                "domain_worker_unavailable",
+                format!("无法启动领域 worker 进程：{error}"),
+            )
+            .technical_not_applied()
+        })?;
+        let stdin = child
+            .stdin
+            .take()
+            .ok_or_else(|| err("domain_worker_failed", "领域 worker 缺少标准输入通道"))?;
+        let stdout = child
+            .stdout
+            .take()
+            .ok_or_else(|| err("domain_worker_failed", "领域 worker 缺少标准输出通道"))?;
+        let stderr = child.stderr.take();
+        let stderr_buf = Arc::new(Mutex::new(Vec::new()));
+        if let Some(mut err_pipe) = stderr {
+            let sink = stderr_buf.clone();
+            std::thread::spawn(move || {
+                let mut chunk = [0u8; 2048];
+                while let Ok(n) = err_pipe.read(&mut chunk) {
+                    if n == 0 {
+                        break;
+                    }
+                    let mut guard = sink.lock().unwrap_or_else(|e| e.into_inner());
+                    let remain = MAX_STDERR_BYTES.saturating_sub(guard.len());
+                    if remain > 0 {
+                        guard.extend_from_slice(&chunk[..n.min(remain)]);
+                    }
+                }
+            });
+        }
+        let (tx, rx) = mpsc::sync_channel::<std::io::Result<String>>(1);
+        std::thread::spawn(move || {
+            let mut reader = BufReader::new(stdout);
+            loop {
+                let mut buf = Vec::new();
+                match read_bounded_line(&mut reader, MAX_RESPONSE_BYTES, &mut buf) {
+                    Ok(0) => break,
+                    Ok(_) => {
+                        let line = String::from_utf8(buf).map_err(|_| {
+                            std::io::Error::new(
+                                std::io::ErrorKind::InvalidData,
+                                "worker stdout is not utf-8",
+                            )
+                        });
+                        if tx.send(line).is_err() {
+                            break;
+                        }
+                    }
+                    Err(error) => {
+                        let _ = tx.send(Err(error));
+                        break;
+                    }
+                }
+            }
+        });
+        Ok(Self {
+            container_name,
+            child,
+            stdin: Some(stdin),
+            responses: rx,
+            stderr_buf,
+            _bootstrap: bootstrap,
+            _entry: entry,
+            calls_served: 0,
+            last_used: Instant::now(),
+        })
+    }
+
+    fn call(&mut self, payload: &[u8], timeout: Duration, backend: WorkerBackend) -> Result<Value> {
+        let Some(stdin) = self.stdin.as_mut() else {
+            return Err(err("domain_worker_failed", "领域 worker 输入通道已关闭"));
+        };
+        if let Err(error) = stdin
+            .write_all(payload)
+            .and_then(|_| stdin.write_all(b"\n"))
+            .and_then(|_| stdin.flush())
+        {
+            return Err(self.transport_error(backend, format!("写入领域 worker 失败：{error}")));
+        }
+        match self.responses.recv_timeout(timeout) {
+            Ok(Ok(line)) => {
+                self.calls_served += 1;
+                self.last_used = Instant::now();
+                serde_json::from_str(&line)
+                    .map_err(|_| err("domain_worker_failed", "领域 worker 响应不是 JSON-RPC"))
+            }
+            Ok(Err(error)) => {
+                Err(self.transport_error(backend, format!("读取领域 worker 响应失败：{error}")))
+            }
+            Err(mpsc::RecvTimeoutError::Timeout) => Err(err(
+                "needs_reconciliation",
+                format!(
+                    "领域 worker 调用超时（>{}s），已终止并回收实例",
+                    timeout.as_secs()
+                ),
+            )
+            .technical_not_applied()),
+            Err(mpsc::RecvTimeoutError::Disconnected) => {
+                Err(self.transport_error(backend, "领域 worker 意外退出".into()))
+            }
+        }
+    }
+
+    fn transport_error(&self, backend: WorkerBackend, fallback: String) -> Error {
+        if backend == WorkerBackend::Docker
+            && let Err(error) =
+                crate::docker::daemon_info("{{.ServerVersion}}", Duration::from_secs(5))
+            && error.code == crate::docker::DAEMON_UNAVAILABLE
+        {
+            // The domain container has no network or writable project mount. No
+            // validated reply reached the kernel, so this call has no applied effect.
+            return error.technical_not_applied();
+        }
+        let stderr = self
+            .stderr_buf
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone();
+        let detail = crate::docker::safe_docker_stderr(&stderr);
+        let message = match detail {
+            Some(detail) => format!("领域 worker 执行失败: {detail}"),
+            None => fallback,
+        };
+        err("domain_worker_failed", message)
+    }
+}
+
+fn read_bounded_line<R: BufRead>(
+    reader: &mut R,
+    limit: usize,
+    out: &mut Vec<u8>,
+) -> std::io::Result<usize> {
+    let mut total = 0usize;
+    loop {
+        let available = reader.fill_buf()?;
+        if available.is_empty() {
+            return Ok(total);
+        }
+        if let Some(pos) = available.iter().position(|&b| b == b'\n') {
+            let take = pos + 1;
+            if total + take > limit {
+                return Err(std::io::Error::new(
+                    std::io::ErrorKind::InvalidData,
+                    "worker response exceeded size limit",
+                ));
+            }
+            out.extend_from_slice(&available[..pos]);
+            reader.consume(take);
+            total += take;
+            return Ok(total);
+        }
+        let len = available.len();
+        if total + len > limit {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidData,
+                "worker response exceeded size limit",
+            ));
+        }
+        out.extend_from_slice(available);
+        reader.consume(len);
+        total += len;
+    }
+}
+
+#[derive(Default)]
+struct PoolState {
+    idle: BTreeMap<WorkerKey, VecDeque<PooledWorker>>,
+    in_flight: BTreeMap<WorkerKey, usize>,
+}
+
+impl PoolState {
+    fn total_workers(&self) -> usize {
+        let idle: usize = self.idle.values().map(VecDeque::len).sum();
+        let active: usize = self.in_flight.values().sum();
+        idle + active
+    }
+
+    fn reap_expired(&mut self, ttl: Duration) -> Vec<PooledWorker> {
+        let now = Instant::now();
+        let mut evicted = Vec::new();
+        for queue in self.idle.values_mut() {
+            let mut keep = VecDeque::new();
+            while let Some(worker) = queue.pop_front() {
+                if now.saturating_duration_since(worker.last_used) >= ttl {
+                    evicted.push(worker);
+                } else {
+                    keep.push_back(worker);
+                }
+            }
+            *queue = keep;
+        }
+        self.idle.retain(|_, q| !q.is_empty());
+        evicted
+    }
+
+    fn evict_lru_idle(&mut self) -> Option<PooledWorker> {
+        let oldest_key = self
+            .idle
+            .iter()
+            .filter_map(|(k, q)| q.front().map(|w| (k.clone(), w.last_used)))
+            .min_by_key(|(_, ts)| *ts)
+            .map(|(k, _)| k)?;
+        let queue = self.idle.get_mut(&oldest_key)?;
+        let worker = queue.pop_front();
+        if queue.is_empty() {
+            self.idle.remove(&oldest_key);
+        }
+        worker
+    }
+}
+
+/// Thread-safe persistent worker pool shared across all enabled domains.
+pub struct DomainWorkerPool {
+    config: WorkerPoolConfig,
+    state: Mutex<PoolState>,
+    calls_served: AtomicU64,
+    spawns: AtomicU64,
+    reuses: AtomicU64,
+    evictions: AtomicU64,
+}
+
+impl DomainWorkerPool {
+    pub fn new(config: WorkerPoolConfig) -> Self {
+        Self {
+            config,
+            state: Mutex::new(PoolState::default()),
+            calls_served: AtomicU64::new(0),
+            spawns: AtomicU64::new(0),
+            reuses: AtomicU64::new(0),
+            evictions: AtomicU64::new(0),
+        }
+    }
+
+    pub fn stats(&self) -> Value {
+        let state = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        let idle_workers: usize = state.idle.values().map(VecDeque::len).sum();
+        let active_workers: usize = state.in_flight.values().sum();
+        json!({
+            "active_workers": active_workers,
+            "idle_workers": idle_workers,
+            "max_total": self.config.max_total,
+            "max_per_package": self.config.max_per_package,
+            "calls_served": self.calls_served.load(Ordering::Relaxed),
+            "spawns": self.spawns.load(Ordering::Relaxed),
+            "reuses": self.reuses.load(Ordering::Relaxed),
+            "evictions": self.evictions.load(Ordering::Relaxed),
+        })
+    }
+
+    /// Evicts all idle workers for a package digest (called on deactivate, upgrade, or uninstall).
+    pub fn evict_package(&self, digest: &str) {
+        let removed: Vec<PooledWorker> = {
+            let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
+            let keys: Vec<_> = state
+                .idle
+                .keys()
+                .filter(|k| k.digest == digest)
+                .cloned()
+                .collect();
+            let mut out = Vec::new();
+            for key in keys {
+                if let Some(q) = state.idle.remove(&key) {
+                    out.extend(q);
+                }
+            }
+            out
+        };
+        if !removed.is_empty() {
+            self.evictions
+                .fetch_add(removed.len() as u64, Ordering::Relaxed);
+        }
+        drop(removed);
+    }
+
+    /// Stops and removes every idle worker in the pool (called on Host shutdown).
+    pub fn shutdown(&self) {
+        let removed: Vec<PooledWorker> = {
+            let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
+            std::mem::take(&mut state.idle)
+                .into_values()
+                .flatten()
+                .collect()
+        };
+        if !removed.is_empty() {
+            self.evictions
+                .fetch_add(removed.len() as u64, Ordering::Relaxed);
+        }
+        drop(removed);
+    }
+
+    fn checkout(&self, key: &WorkerKey, entry_bytes: &[u8]) -> Result<(PooledWorker, bool)> {
+        let (reused, to_drop) = {
+            let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
+            let mut to_drop = state.reap_expired(self.config.idle_ttl);
+            let existing = state.idle.get_mut(key).and_then(|q| q.pop_back());
+            if state.idle.get(key).is_some_and(VecDeque::is_empty) {
+                state.idle.remove(key);
+            }
+            if existing.is_none()
+                && state.total_workers() >= self.config.max_total
+                && let Some(evicted) = state.evict_lru_idle()
+            {
+                to_drop.push(evicted);
+            }
+            *state.in_flight.entry(key.clone()).or_insert(0) += 1;
+            (existing, to_drop)
+        };
+        if !to_drop.is_empty() {
+            self.evictions
+                .fetch_add(to_drop.len() as u64, Ordering::Relaxed);
+            drop(to_drop);
+        }
+        if let Some(worker) = reused {
+            self.reuses.fetch_add(1, Ordering::Relaxed);
+            return Ok((worker, true));
+        }
+        match PooledWorker::spawn(self.config.backend, entry_bytes) {
+            Ok(worker) => {
+                self.spawns.fetch_add(1, Ordering::Relaxed);
+                Ok((worker, false))
+            }
+            Err(error) => {
+                self.release_in_flight(key);
+                Err(error)
+            }
+        }
+    }
+
+    fn release_in_flight(&self, key: &WorkerKey) {
+        let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(count) = state.in_flight.get_mut(key) {
+            *count = count.saturating_sub(1);
+            if *count == 0 {
+                state.in_flight.remove(key);
+            }
+        }
+    }
+
+    fn checkin(&self, key: &WorkerKey, worker: PooledWorker, reusable: bool) {
+        let mut to_drop = Vec::new();
+        {
+            let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
+            if let Some(count) = state.in_flight.get_mut(key) {
+                *count = count.saturating_sub(1);
+                if *count == 0 {
+                    state.in_flight.remove(key);
+                }
+            }
+            if !reusable || worker.calls_served >= self.config.max_calls_per_worker {
+                to_drop.push(worker);
+            } else {
+                let per_pkg_idle = state.idle.get(key).map_or(0, VecDeque::len);
+                if per_pkg_idle >= self.config.max_per_package {
+                    to_drop.push(worker);
+                } else {
+                    while state.total_workers() >= self.config.max_total {
+                        if let Some(evicted) = state.evict_lru_idle() {
+                            to_drop.push(evicted);
+                        } else {
+                            break;
+                        }
+                    }
+                    if state.total_workers() < self.config.max_total {
+                        state.idle.entry(key.clone()).or_default().push_back(worker);
+                    } else {
+                        to_drop.push(worker);
+                    }
+                }
+            }
+        }
+        if !to_drop.is_empty() {
+            self.evictions
+                .fetch_add(to_drop.len() as u64, Ordering::Relaxed);
+            drop(to_drop);
+        }
+    }
+
+    pub fn request_raw(
+        &self,
+        digest: &str,
+        entry_path: &str,
+        entry_bytes: &[u8],
+        method: &str,
+        params: Value,
+        timeout: Duration,
+    ) -> Result<Value> {
+        let key = WorkerKey {
+            digest: digest.to_owned(),
+            entry: entry_path.to_owned(),
+        };
+        let id = Uuid::new_v4().to_string();
+        let payload =
+            serde_json::to_vec(&json!({"jsonrpc":"2.0","id":id,"method":method,"params":params}))
+                .map_err(storage)?;
+
+        // If a warm pooled worker died while idle (e.g., Docker daemon restart), retry once on a fresh worker.
+        for attempt in 0..2 {
+            let (mut worker, was_reused) = self.checkout(&key, entry_bytes)?;
+            let call_result = worker.call(&payload, timeout, self.config.backend);
+            match call_result {
+                Ok(response) => {
+                    self.calls_served.fetch_add(1, Ordering::Relaxed);
+                    let decoded = answer(response, &id, params["handler"].as_str());
+                    // Business handler refusals leave the JS runtime healthy; worker failures taint it.
+                    let healthy = match &decoded {
+                        Ok(_) => true,
+                        Err(e) => e.code == "domain_handler_rejected",
+                    };
+                    self.checkin(&key, worker, healthy);
+                    return decoded;
+                }
+                Err(error) => {
+                    // Always discard a worker that failed transport or timed out.
+                    self.checkin(&key, worker, false);
+                    if was_reused
+                        && attempt == 0
+                        && error.code != "needs_reconciliation"
+                        && error.code != crate::docker::DAEMON_UNAVAILABLE
+                    {
+                        continue;
+                    }
+                    return Err(error);
+                }
+            }
+        }
+        unreachable!("loop returns on attempt 1")
+    }
+}
+
+impl Drop for DomainWorkerPool {
+    fn drop(&mut self) {
+        self.shutdown();
+    }
+}
+
+static GLOBAL_POOL: LazyLock<DomainWorkerPool> =
+    LazyLock::new(|| DomainWorkerPool::new(WorkerPoolConfig::default()));
+
+/// Evicts idle pooled containers for `digest` (e.g. on domain upgrade, deactivation, or uninstall).
+pub fn evict_package(digest: &str) {
+    GLOBAL_POOL.evict_package(digest);
+}
+
+/// Stops all idle pooled containers (e.g. on Host graceful shutdown).
+pub fn shutdown_pool() {
+    GLOBAL_POOL.shutdown();
+}
+
+/// Snapshot of global worker pool counters for diagnostics and observability.
+pub fn pool_stats() -> Value {
+    GLOBAL_POOL.stats()
 }
 
 /// A file of the package or of the kernel, readable in the sandbox only.
@@ -56,77 +655,15 @@ fn request(package: &Package, runtime: &Runtime, method: &str, params: Value) ->
     } else {
         TIMEOUT
     };
-    let bootstrap = mounted(BOOTSTRAP.as_bytes())?;
-    let entry = mounted(&package.files[&runtime.entry])?;
-    let container = format!("devdesk-domain-{}", Uuid::new_v4());
-    // The limits are the ones `limits` publishes.
-    let args = [
-        "run".to_owned(),
-        "--rm".into(),
-        "-i".into(),
-        "--pull=never".into(),
-        "--network=none".into(),
-        "--read-only".into(),
-        "--cap-drop=ALL".into(),
-        "--security-opt=no-new-privileges".into(),
-        format!("--memory={MEMORY_MB}m"),
-        format!("--cpus={CPUS}"),
-        format!("--pids-limit={PIDS}"),
-        "--name".into(),
-        container.clone(),
-        "--mount".into(),
-        format!(
-            "type=bind,source={},target=/bootstrap.mjs,readonly",
-            bootstrap.path().display()
-        ),
-        "--mount".into(),
-        format!(
-            "type=bind,source={},target=/entry.mjs,readonly",
-            entry.path().display()
-        ),
-        "--entrypoint".into(),
-        "timeout".into(),
-        IMAGE.into(),
-        "--kill-after=2s".into(),
-        format!("{}s", timeout.as_secs() + GRACE.as_secs()),
-        "node".into(),
-        "/bootstrap.mjs".into(),
-    ];
-    let mut command = Command::new("docker");
-    command.args(args);
-    let id = Uuid::new_v4().to_string();
-    let mut input =
-        serde_json::to_vec(&json!({"jsonrpc":"2.0","id":id,"method":method,"params":params}))
-            .map_err(storage)?;
-    input.push(b'\n');
-    let result = crate::process::capture_command_split(command, timeout, Some(input));
-    if result.is_err() {
-        let _ = crate::process::capture(
-            "docker",
-            &["rm".into(), "-f".into(), container],
-            Duration::from_secs(5),
-        );
-    }
-    if !result.as_ref().is_ok_and(|output| output.code == 0)
-        && let Err(error) = crate::docker::daemon_info("{{.ServerVersion}}", Duration::from_secs(5))
-        && error.code == crate::docker::DAEMON_UNAVAILABLE
-    {
-        // The domain container has no network or writable project mount. No
-        // validated reply reached the kernel, so this call has no applied effect.
-        return Err(error.technical_not_applied());
-    }
-    let result = result?;
-    if result.code != 0 || result.truncated {
-        let detail = crate::docker::safe_docker_stderr(&result.stderr);
-        let message = match detail {
-            Some(detail) => format!("领域 worker 执行失败 (exit {}): {detail}", result.code),
-            None => format!("领域 worker 执行失败 (exit {})", result.code),
-        };
-        return Err(err("domain_worker_failed", message));
-    }
-    let response: Value = serde_json::from_slice(&result.stdout)
-        .map_err(|_| err("domain_worker_failed", "领域 worker 响应不是 JSON-RPC"))?;
-    answer(response, &id, params["handler"].as_str())
+    let entry_bytes = &package.files[&runtime.entry];
+    GLOBAL_POOL.request_raw(
+        &package.digest,
+        &runtime.entry,
+        entry_bytes,
+        method,
+        params,
+        timeout,
+    )
 }
 
 /// The result the worker reported, or its error. A handler that refused or failed is the
@@ -200,4 +737,128 @@ pub(super) fn invoke(
         "invoke",
         json!({"handler":name,"input":input,"core":core}),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn persistent_pool_reuses_workers_evicts_lru_and_recovers_from_timeout() {
+        let pool = DomainWorkerPool::new(WorkerPoolConfig {
+            backend: WorkerBackend::LocalNode,
+            max_total: 2,
+            max_per_package: 1,
+            max_calls_per_worker: 50,
+            idle_ttl: Duration::from_secs(60),
+        });
+        let entry_a = br#"
+let calls = 0;
+export const handlers = {
+  "a.echo": (input) => ({ calls: ++calls, echo: input }),
+  "a.refuse": () => { throw Object.assign(new Error("nope"), { code: "bad_input" }); },
+  "a.hang": () => new Promise(() => {}),
+};
+"#;
+        let entry_b = br#"export const handlers = { "b.ping": () => ({ ok: "b" }) };"#;
+        let entry_c = br#"export const handlers = { "c.ping": () => ({ ok: "c" }) };"#;
+
+        // Same worker is reused across multiple calls (calls counter increments in warm worker).
+        let r1 = pool
+            .request_raw(
+                "dig-a",
+                "w.mjs",
+                entry_a,
+                "invoke",
+                json!({"handler":"a.echo","input":1}),
+                Duration::from_secs(5),
+            )
+            .unwrap();
+        let r2 = pool
+            .request_raw(
+                "dig-a",
+                "w.mjs",
+                entry_a,
+                "invoke",
+                json!({"handler":"a.echo","input":2}),
+                Duration::from_secs(5),
+            )
+            .unwrap();
+        assert_eq!(r1["calls"], 1);
+        assert_eq!(r2["calls"], 2);
+        assert_eq!(pool.stats()["spawns"], 1);
+        assert_eq!(pool.stats()["reuses"], 1);
+
+        // Business refusal keeps the worker warm & reusable!
+        let refused = pool
+            .request_raw(
+                "dig-a",
+                "w.mjs",
+                entry_a,
+                "invoke",
+                json!({"handler":"a.refuse","input":{}}),
+                Duration::from_secs(5),
+            )
+            .unwrap_err();
+        assert_eq!(refused.code, "domain_handler_rejected");
+        let r3 = pool
+            .request_raw(
+                "dig-a",
+                "w.mjs",
+                entry_a,
+                "invoke",
+                json!({"handler":"a.echo","input":3}),
+                Duration::from_secs(5),
+            )
+            .unwrap();
+        assert_eq!(r3["calls"], 3);
+        assert_eq!(pool.stats()["spawns"], 1);
+
+        // Timeout kills and discards the hung worker; next call spawns a fresh clean worker (calls resets to 1).
+        let timed_out = pool
+            .request_raw(
+                "dig-a",
+                "w.mjs",
+                entry_a,
+                "invoke",
+                json!({"handler":"a.hang","input":{}}),
+                Duration::from_millis(150),
+            )
+            .unwrap_err();
+        assert_eq!(timed_out.code, "needs_reconciliation");
+        let r4 = pool
+            .request_raw(
+                "dig-a",
+                "w.mjs",
+                entry_a,
+                "invoke",
+                json!({"handler":"a.echo","input":4}),
+                Duration::from_secs(5),
+            )
+            .unwrap();
+        assert_eq!(r4["calls"], 1);
+        assert_eq!(pool.stats()["spawns"], 2);
+
+        // Global max_total = 2 evicts LRU idle worker when a 3rd domain arrives.
+        pool.request_raw(
+            "dig-b",
+            "w.mjs",
+            entry_b,
+            "invoke",
+            json!({"handler":"b.ping","input":{}}),
+            Duration::from_secs(5),
+        )
+        .unwrap();
+        pool.request_raw(
+            "dig-c",
+            "w.mjs",
+            entry_c,
+            "invoke",
+            json!({"handler":"c.ping","input":{}}),
+            Duration::from_secs(5),
+        )
+        .unwrap();
+        assert_eq!(pool.stats()["idle_workers"], 2);
+        assert!(pool.stats()["evictions"].as_u64().unwrap() >= 2);
+    }
 }

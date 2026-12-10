@@ -7,12 +7,12 @@
   "capability_ref": "software-development.capability-developer-gpt-6-2-sol-codex:5",
   "standard_ref": "software-development.standard-engineering-delivery:17",
   "role_agent_bindings": {
-    "software-development.role-analyst:2": "software-development.agent-analyst-zcode-glm-5-3-flash:4",
+    "software-development.role-analyst:2": "software-development.agent-gpt-6-2-sol-analyst:8",
     "software-development.role-architect:2": "software-development.agent-glm-architect:13",
     "software-development.role-team-manager:2": "software-development.agent-gpt-6-2-sol-team-manager:11",
-    "software-development.role-developer:2": "software-development.agent-developer-pi-glm-5-3-flash:3",
-    "software-development.role-tester:2": "software-development.agent-tester-mcode-minimax-m3:3",
-    "software-development.role-reviewer:2": "software-development.agent-reviewer-opencode-minimax-m3-1-flash:4",
+    "software-development.role-developer:2": "software-development.agent-gpt-6-2-sol-developer:7",
+    "software-development.role-tester:2": "software-development.agent-gpt-6-2-sol-tester:8",
+    "software-development.role-reviewer:2": "software-development.agent-gpt-6-2-sol-reviewer:9",
     "software-development.role-product-project-manager:1": "software-development.agent-product-project-manager:3"
   },
   "harness_permission_ref": "builtin-permission-harness-full-access:2",

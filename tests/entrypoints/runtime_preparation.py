@@ -116,7 +116,8 @@ if args[:1]==['run'] and '/bootstrap.mjs' in args:
             fields=dict(part.split('=',1) for part in value.split(',') if '=' in part)
             if 'source' in fields and 'target' in fields:
                 mounts[fields['target']]=fields['source']
-    os.execvp('node',['node',mounts['/bootstrap.mjs'],mounts['/entry.mjs']])
+    extra=['--serve'] if '--serve' in args else []
+    os.execvp('node',['node',mounts['/bootstrap.mjs'],mounts['/entry.mjs'],*extra])
 with (root/'calls').open('a') as f:f.write(json.dumps(args)+'\n')
 if args[0]=='rm':sys.exit(0)
 if args[0]=='run' and any(arg.startswith('devdesk-model-catalog-') for arg in args):

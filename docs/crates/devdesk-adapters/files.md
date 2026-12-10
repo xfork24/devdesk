@@ -31,6 +31,7 @@
 | [src/credentials_macos.rs](../../../crates/adapters/src/credentials_macos.rs) | [凭据与权限后端](credentials-and-permissions.md)、[macOS Host 签名与钥匙串](signing-and-keychain.md) |
 | [src/docker.rs](../../../crates/adapters/src/docker.rs) | [Harness 协议与 Docker 容器](harness-and-protocols.md) |
 | [src/domain_entity_page.rs](../../../crates/adapters/src/domain_entity_page.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md)（SQL 层领域实体筛选排序分页与工作流状态） |
+| [src/domain_packages/signature.rs](../../../crates/adapters/src/domain_packages/signature.rs) | Offline RFC 8032 Ed25519 signature verification for domain packages. |
 | [src/domain_packages/storage.rs](../../../crates/adapters/src/domain_packages/storage.rs) | [领域包管理与跨项目经验索引](domain-packages-and-experience.md)（可选外部项目存储绑定与恢复） |
 | [src/domain_packages/worker.rs](../../../crates/adapters/src/domain_packages/worker.rs) | [领域包管理与跨项目经验索引](domain-packages-and-experience.md)（领域包有界只读 Docker 沙箱传输） |
 | [src/domain_packages.rs](../../../crates/adapters/src/domain_packages.rs) | [领域包管理与跨项目经验索引](domain-packages-and-experience.md)（`DomainPackages` 安装与活动代次管理） |
@@ -125,6 +126,7 @@
 | [tests/permission_profiles.rs](../../../crates/adapters/tests/permission_profiles.rs) | [凭据与权限后端](credentials-and-permissions.md) |
 | [tests/permissions.rs](../../../crates/adapters/tests/permissions.rs) | [凭据与权限后端](credentials-and-permissions.md) |
 | [tests/phase4_l2_capabilities.rs](../../../crates/adapters/tests/phase4_l2_capabilities.rs) | Phase 4 acceptance tests: 1. Domain Protocol v3 declarative `integration_template` + mock ERP/WMS HTTP server 2. Unified Intent-First timeout auto-reconcile (read-only GET, never retries POST) + `operation_evidence` witnessing 3. 5,000+ SKU `domain_entity_index` SQL index lookups (exact, prefix, numeric range) 4. OCC-protected atomic `entities.patch` stock deduction + `artifact_fields` validation 5. Built-in non-Git file workspace extension (`core.workspace/1`) |
+| [tests/phase5_scale_and_trust.rs](../../../crates/adapters/tests/phase5_scale_and_trust.rs) | Phase 5 acceptance tests: 1. 20 concurrent Domain Protocol v3 packages activated & queried simultaneously 2. Persistent `DomainWorkerPool` concurrent multiplexing across 20 domains (warm reuse + LRU eviction + zero cross-domain blocking during hot upgrade) 3. Cross-runtime Ed25519 signature verification (Node.js `sdk/domain/lib/sign.mjs` -> Rust RFC 8032 verifier) 4. Install-time permission review (`review_digest` TOCTOU guard, `require_trusted_signature`, single-byte tamper rejection) |
 | [tests/project_creation.rs](../../../crates/adapters/tests/project_creation.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md)（项目元数据原子准入测试） |
 | [tests/project_reservations.rs](../../../crates/adapters/tests/project_reservations.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md)（项目身份预留幂等测试） |
 | [tests/project_standards.rs](../../../crates/adapters/tests/project_standards.rs) | [出厂配置嵌入与全局目录](factory-and-configuration.md)（项目规范不可变快照测试） |

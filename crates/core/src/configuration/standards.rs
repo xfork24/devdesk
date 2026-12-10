@@ -161,6 +161,32 @@ pub(crate) fn select_work_configuration_for(
     } else {
         bindings
     };
+    let runtime_bindings: BTreeMap<Id, AgentRuntimeBinding> = match payload
+        .get("role_runtime_bindings")
+        .or_else(|| data.get("role_runtime_bindings"))
+        .filter(|v| !v.is_null())
+    {
+        Some(value) => serde_json::from_value(value.clone())
+            .map_err(|e| err("invalid_params", format!("role_runtime_bindings 无效：{e}")))?,
+        None => BTreeMap::new(),
+    };
+    for (role_ref, binding) in &runtime_bindings {
+        crate::configuration::role_record(state, role_ref)?;
+        if let Some(harness_ref) = &binding.harness_ref {
+            reference(state, harness_ref, "harness", scope)?;
+        }
+        if let Some(model_ref) = &binding.model_ref {
+            reference(state, model_ref, "model", scope)?;
+        }
+        if let Some(agent_ref) = bindings
+            .as_object()
+            .and_then(|map| map.get(role_ref))
+            .and_then(Value::as_str)
+        {
+            let composition = state.resolve_agent_with_runtime(agent_ref, Some(binding))?;
+            crate::governance::validate_composition(state, &composition, scope)?;
+        }
+    }
     let context = payload
         .get("harness_permission_ref")
         .unwrap_or(&data["harness_permission_ref"])
@@ -208,6 +234,9 @@ pub(crate) fn select_work_configuration_for(
         }
     }
     let mut selection = json!({"test_configuration":tests,"orchestration":orchestration,"schema_version":1,"work":work,"standard_ref":standard,"workflow_ref":workflow,"base_workflow_ref":base_workflow,"standard_provenance":provenance,"role_agent_bindings":bindings,"harness_permission_ref":context,"sandbox_ref":sandbox,"sandbox_permission_ref":sandbox_profile,"source_configuration_ref":inherited.map(|r|json!(r.id)).or_else(||payload.get("source_configuration_ref").cloned())});
+    if !runtime_bindings.is_empty() {
+        selection["role_runtime_bindings"] = json!(runtime_bindings);
+    }
     if let Some(project) = scope
         .project_id()
         .and_then(|id| project_configuration(state, id))

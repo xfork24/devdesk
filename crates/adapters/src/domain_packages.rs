@@ -10,8 +10,9 @@ use std::{
 };
 use uuid::Uuid;
 
+pub mod signature;
 mod storage;
-mod worker;
+pub mod worker;
 pub(crate) use storage::{externally_stored_projects, project_storage_root};
 pub use worker::limits as worker_limits;
 
@@ -300,6 +301,7 @@ struct Package {
     defaults: Value,
     entity_types: BTreeMap<String, EntityType>,
     integration_templates: BTreeMap<String, devdesk_domain::IntegrationTemplate>,
+    verified_signature: signature::SignatureReport,
 }
 
 impl Package {
@@ -383,6 +385,10 @@ impl Package {
         }) {
             return Err(invalid("ZIP 文件与目录路径冲突"));
         }
+        // Always verify embedded Ed25519 signature (if present) BEFORE stripping manifest.json
+        // and domain.sig.json so any single-byte tamper is unconditionally rejected.
+        let verified_signature = signature::verify_package_signature(&files, &[])?;
+        files.remove(signature::SIGNATURE_FILE);
         let data = files
             .remove("manifest.json")
             .ok_or_else(|| invalid("缺少领域清单"))?;
@@ -783,7 +789,136 @@ impl Package {
             defaults,
             entity_types,
             integration_templates,
+            verified_signature,
         })
+    }
+
+    fn signature_report(
+        &self,
+        trusted_keys: &[signature::TrustedKey],
+    ) -> signature::SignatureReport {
+        let mut report = self.verified_signature.clone();
+        if report.status == "self_signed"
+            && let Some(pk) = report.public_key.as_deref()
+            && let Some(trusted) = trusted_keys
+                .iter()
+                .find(|k| k.public_key.trim() == pk.trim())
+        {
+            report.status = "trusted".into();
+            report.key_id = Some(trusted.key_id.clone());
+            report.publisher = Some(trusted.publisher.clone());
+        }
+        report
+    }
+
+    fn permission_review(&self, trusted_keys: &[signature::TrustedKey]) -> Value {
+        let sig = self.signature_report(trusted_keys);
+        let mut risk_flags = BTreeSet::<&'static str>::new();
+        match sig.status.as_str() {
+            "unsigned" => {
+                risk_flags.insert("unsigned_package");
+            }
+            "self_signed" => {
+                risk_flags.insert("untrusted_signer");
+            }
+            _ => {}
+        }
+        if self
+            .manifest
+            .requires
+            .extensions
+            .iter()
+            .any(|ext| ext.starts_with("engineering."))
+        {
+            risk_flags.insert("privileged_extension");
+        }
+        let mut templates = Vec::new();
+        for (id, tpl) in &self.integration_templates {
+            risk_flags.insert("external_network_integration");
+            let ops: Vec<Value> = tpl
+                .operations
+                .iter()
+                .map(|(name, op)| {
+                    if op.effect != "read_only" {
+                        risk_flags.insert("mutating_external_tool");
+                    }
+                    json!({
+                        "name": name,
+                        "effect": op.effect,
+                        "has_reconcile": op.reconcile_operation.is_some(),
+                    })
+                })
+                .collect();
+            templates.push(json!({
+                "id": id,
+                "kind": tpl.kind,
+                "default_base_url": tpl.default_base_url,
+                "auth_slots": tpl.auth_slots,
+                "operations": ops,
+            }));
+        }
+        let entity_types: Vec<Value> = self
+            .entity_types
+            .iter()
+            .map(|(type_ref, spec)| {
+                json!({
+                    "type_ref": type_ref,
+                    "indexes": spec.indexes,
+                    "artifact_fields": spec.artifact_fields,
+                })
+            })
+            .collect();
+        let hooks: Vec<String> = self
+            .manifest
+            .extensions
+            .iter()
+            .flat_map(|(ext, decl)| decl.handlers.keys().map(move |h| format!("{ext}:{h}")))
+            .collect();
+        let core_inputs: Vec<String> = self
+            .manifest
+            .runtime
+            .as_ref()
+            .map(|rt| {
+                rt.handlers
+                    .values()
+                    .filter_map(|h| h.core.clone())
+                    .collect::<BTreeSet<_>>()
+                    .into_iter()
+                    .collect()
+            })
+            .unwrap_or_default();
+        let ui_targets: Vec<Value> = self
+            .manifest
+            .ui
+            .as_ref()
+            .map(|ui| {
+                ui.targets
+                    .iter()
+                    .map(|t| json!({"renderer": t.renderer}))
+                    .collect()
+            })
+            .unwrap_or_default();
+        let body = json!({
+            "package": {
+                "id": self.manifest.id,
+                "version": self.manifest.version,
+                "digest": self.digest,
+                "domain_protocol": self.manifest.domain_protocol,
+            },
+            "signature": sig,
+            "required_extensions": self.manifest.requires.extensions,
+            "required_platform_handlers": self.manifest.requires.handlers,
+            "required_core_inputs": core_inputs,
+            "declared_hooks": hooks,
+            "integration_templates": templates,
+            "entity_types": entity_types,
+            "ui_targets": ui_targets,
+            "risk_flags": risk_flags.into_iter().collect::<Vec<_>>(),
+        });
+        let review_digest = digest(body.to_string().as_bytes());
+        let mut out = body;
+        out["review_digest"] = json!(review_digest);
+        out
     }
 
     fn summary(&self) -> Value {
@@ -1114,6 +1249,11 @@ impl DomainPackages {
                 singleton INTEGER PRIMARY KEY CHECK(singleton=1),
                 epoch INTEGER NOT NULL,
                 primary_domain TEXT);
+             CREATE TABLE IF NOT EXISTS domain_trusted_keys(
+                key_id TEXT PRIMARY KEY,
+                publisher TEXT NOT NULL,
+                public_key TEXT NOT NULL,
+                added_at INTEGER NOT NULL);
              INSERT OR IGNORE INTO domain_epoch_clock VALUES(1, 0, NULL);",
         )
         .map_err(storage)?;
@@ -1452,9 +1592,128 @@ impl DomainPackages {
         ))
     }
 
+    fn trusted_keys_locked(db: &Connection) -> Result<Vec<signature::TrustedKey>> {
+        let mut query = db
+            .prepare(
+                "SELECT key_id, publisher, public_key, added_at
+                 FROM domain_trusted_keys ORDER BY key_id",
+            )
+            .map_err(storage)?;
+        query
+            .query_map([], |row| {
+                Ok(signature::TrustedKey {
+                    key_id: row.get(0)?,
+                    publisher: row.get(1)?,
+                    public_key: row.get(2)?,
+                    added_at: row.get(3)?,
+                })
+            })
+            .map_err(storage)?
+            .collect::<rusqlite::Result<Vec<_>>>()
+            .map_err(storage)
+    }
+
+    pub fn add_trusted_key(
+        &self,
+        key_id: &str,
+        publisher: &str,
+        public_key: &str,
+    ) -> Result<Value> {
+        require(
+            !key_id.trim().is_empty() && key_id.len() <= 128 && is_identifier(key_id),
+            "信任公钥 key_id 需要合法标识",
+        )?;
+        require(
+            !publisher.trim().is_empty() && publisher.len() <= 160,
+            "发布者名称不能为空且不超过 160 字符",
+        )?;
+        signature::decode_public_key(public_key)?;
+        let added_at = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_millis() as u64;
+        let db = self.db.lock().unwrap();
+        db.execute(
+            "INSERT INTO domain_trusted_keys(key_id, publisher, public_key, added_at)
+             VALUES(?1, ?2, ?3, ?4)
+             ON CONFLICT(key_id) DO UPDATE SET
+                publisher=excluded.publisher,
+                public_key=excluded.public_key,
+                added_at=excluded.added_at",
+            params![key_id, publisher.trim(), public_key.trim(), added_at],
+        )
+        .map_err(storage)?;
+        Ok(json!({
+            "key_id": key_id,
+            "publisher": publisher.trim(),
+            "public_key": public_key.trim(),
+            "added_at": added_at,
+        }))
+    }
+
+    pub fn list_trusted_keys(&self) -> Result<Value> {
+        let db = self.db.lock().unwrap();
+        let keys = Self::trusted_keys_locked(&db)?;
+        Ok(json!({ "keys": keys }))
+    }
+
+    pub fn remove_trusted_key(&self, key_id: &str) -> Result<Value> {
+        let db = self.db.lock().unwrap();
+        let removed = db
+            .execute("DELETE FROM domain_trusted_keys WHERE key_id=?", [key_id])
+            .map_err(storage)?;
+        Ok(json!({ "key_id": key_id, "removed": removed > 0 }))
+    }
+
+    /// Pre-install read-only signature & permission manifest review (does not mutate state).
+    pub fn review(&self, bytes: &[u8]) -> Result<Value> {
+        let package = Package::read(bytes, None)?;
+        let db = self.db.lock().unwrap();
+        let trusted = Self::trusted_keys_locked(&db)?;
+        Ok(package.permission_review(&trusted))
+    }
+
     pub fn install(&self, bytes: &[u8]) -> Result<Value> {
+        let require_signed = std::env::var("DEVDESK_REQUIRE_SIGNED_DOMAINS")
+            .ok()
+            .is_some_and(|v| matches!(v.as_str(), "1" | "true" | "TRUE" | "yes"));
+        self.install_with_options(bytes, None, require_signed)
+    }
+
+    pub fn install_with_options(
+        &self,
+        bytes: &[u8],
+        approved_review_digest: Option<&str>,
+        require_trusted_signature: bool,
+    ) -> Result<Value> {
         let package = Package::read(bytes, None)?;
         let mut db = self.db.lock().unwrap();
+        let trusted = Self::trusted_keys_locked(&db)?;
+        let review = package.permission_review(&trusted);
+        let sig_status = review["signature"]["status"].as_str().unwrap_or("unsigned");
+        if require_trusted_signature {
+            if sig_status == "unsigned" {
+                return Err(err(
+                    "domain_signature_required",
+                    "当前策略要求领域包必须携带受信任的 Ed25519 签名",
+                ));
+            }
+            if sig_status != "trusted" {
+                return Err(err(
+                    "domain_signature_untrusted",
+                    "领域包签名公钥不在受信任发布者列表中",
+                ));
+            }
+        }
+        if let Some(expected_review) = approved_review_digest {
+            let actual_review = review["review_digest"].as_str().unwrap_or("");
+            if actual_review != expected_review {
+                return Err(err(
+                    "domain_review_mismatch",
+                    "领域包权限审阅摘要与已确认摘要不符（包内容或信任状态已变化）",
+                ));
+            }
+        }
         let tx = db.transaction().map_err(storage)?;
         tx.execute(
             "INSERT INTO domain_packages VALUES(?,?,?,?) ON CONFLICT(digest) DO NOTHING",
@@ -1480,7 +1739,11 @@ impl DomainPackages {
         )
         .map_err(storage)?;
         tx.commit().map_err(storage)?;
-        Ok(package.summary())
+        let mut summary = package.summary();
+        summary["signature"] = review["signature"].clone();
+        summary["review_digest"] = review["review_digest"].clone();
+        summary["review"] = review;
+        Ok(summary)
     }
 
     pub fn activate(
@@ -1559,11 +1822,22 @@ impl DomainPackages {
         )
         .map_err(storage)?;
         tx.commit().map_err(storage)?;
+        let previous_digest = slot_guard
+            .as_ref()
+            .map(|existing| existing.package.digest.clone());
         *slot_guard = Some(EnabledDomain { epoch, package });
         *clock_guard = ClockState {
             epoch,
             primary_domain: Some(domain_id),
         };
+        drop(db);
+        drop(clock_guard);
+        drop(slot_guard);
+        if let Some(prev) = previous_digest
+            && prev != digest
+        {
+            worker::evict_package(&prev);
+        }
         Ok(epoch)
     }
 
@@ -1715,6 +1989,12 @@ impl DomainPackages {
                 epoch: new_epoch,
                 primary_domain: next_primary,
             };
+        }
+        drop(db);
+        drop(clock_guard);
+        drop(slot_guard);
+        if was_stopping || uninstall {
+            worker::evict_package(digest);
         }
         Ok(new_epoch)
     }

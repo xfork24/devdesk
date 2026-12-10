@@ -1,7 +1,8 @@
 // The kernel's domain worker bootstrap, run on the Node of this machine with a temporary entry.
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { createInterface } from "node:readline";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -130,4 +131,44 @@ test("a request that is not JSON gets one failure without an id", async () => {
   const broken = await run("export const handlers = {};", "not json\n");
   assert.equal(Object.hasOwn(broken, "id"), false);
   assert.deepEqual(broken.error.data, { code: "worker_failed" });
+});
+
+test("persistent --serve mode loads entry once and serves multiple NDJSON calls", async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), "devdesk-domain-worker-pool-"));
+  try {
+    const file = path.join(dir, "entry.mjs");
+    await writeFile(
+      file,
+      `let n = 0;
+export const handlers = {
+  "sample.inc": (input) => ({ n: ++n, input }),
+  "sample.deny": () => { throw Object.assign(new Error("denied"), { code: "denied_rule" }); },
+};`,
+    );
+    const child = spawn(process.execPath, [bootstrap, file, "--serve"], {
+      stdio: ["pipe", "pipe", "pipe"],
+    });
+    const rl = createInterface({ input: child.stdout });
+    const iter = rl[Symbol.asyncIterator]();
+    const call = async (req) => {
+      child.stdin.write(`${JSON.stringify(req)}\n`);
+      const next = await iter.next();
+      assert.equal(next.done, false);
+      return JSON.parse(next.value);
+    };
+    const r0 = await call({ jsonrpc: "2.0", id: "0", method: "describe", params: {} });
+    assert.deepEqual(r0.result, { api: 2, handlers: ["sample.deny", "sample.inc"] });
+    const r1 = await call({ jsonrpc: "2.0", id: "1", method: "invoke", params: { handler: "sample.inc", input: "a" } });
+    assert.deepEqual(r1.result, { n: 1, input: "a" });
+    const r2 = await call({ jsonrpc: "2.0", id: "2", method: "invoke", params: { handler: "sample.deny", input: {} } });
+    assert.equal(r2.error.data.refused, true);
+    assert.equal(r2.error.data.code, "denied_rule");
+    const r3 = await call({ jsonrpc: "2.0", id: "3", method: "invoke", params: { handler: "sample.inc", input: "b" } });
+    assert.deepEqual(r3.result, { n: 2, input: "b" });
+    child.stdin.end();
+    const code = await new Promise((resolve) => child.once("close", resolve));
+    assert.equal(code, 0);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
 });

@@ -105,7 +105,8 @@ if args[:1] == ['run'] and '/bootstrap.mjs' in args:
             fields = dict(part.split('=', 1) for part in value.split(',') if '=' in part)
             if 'source' in fields and 'target' in fields:
                 mounts[fields['target']] = fields['source']
-    os.execvp('node', ['node', mounts['/bootstrap.mjs'], mounts['/entry.mjs']])
+    extra = ['--serve'] if '--serve' in args else []
+    os.execvp('node', ['node', mounts['/bootstrap.mjs'], mounts['/entry.mjs'], *extra])
 sys.exit(1)
 ''')
         docker.chmod(0o755)

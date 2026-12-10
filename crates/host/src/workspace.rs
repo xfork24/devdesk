@@ -2296,10 +2296,24 @@ mod tests {
         let w =
             Workspace::open_with_adapters(root.path(), crate::test_runtime::adapters()).unwrap();
         w.install_software_domain();
+        let alternate_rec = w
+            .dispatch(
+                "agent.create",
+                json!({
+                    "command_id": id(),
+                    "payload": {
+                        "name": "Alternate Analyst",
+                        "role_ref": "software-development.role-analyst:2",
+                        "capability_ref": "software-development.capability-analyst-gpt-6-2-sol-codex:6",
+                        "data": {}
+                    }
+                }),
+            )
+            .unwrap();
         let one = create(&w, "First experience project");
         let two = create(&w, "Second experience project");
         let analyst = default_configured_agent_id("analyst");
-        let alternate = "software-development.agent-glm-analyst:11";
+        let alternate = alternate_rec["id"].as_str().unwrap();
         let reviewer = default_configured_agent_id("reviewer");
         assert_ne!(analyst, alternate);
         let snapshot = id();

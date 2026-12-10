@@ -307,6 +307,21 @@ pub(super) fn dispatch(app: &App, name: &str, params: Value) -> devdesk_domain::
             app.domain_epoch.send_modify(|_| {});
             packages.storage(domain_id, epoch)
         }
+        "domain.review" => {
+            let archive = text("archive")?;
+            if archive.len() > MAX_ARCHIVE.div_ceil(3) * 4 {
+                return Err(err("invalid_params", "领域 ZIP 超出大小限制"));
+            }
+            let bytes = STANDARD
+                .decode(archive)
+                .map_err(|_| err("invalid_params", "领域 ZIP 编码无效"))?;
+            packages.review(&bytes)
+        }
+        "domain.trust.add" => {
+            packages.add_trusted_key(text("key_id")?, text("publisher")?, text("public_key")?)
+        }
+        "domain.trust.list" => packages.list_trusted_keys(),
+        "domain.trust.remove" => packages.remove_trusted_key(text("key_id")?),
         "domain.install" => {
             let archive = text("archive")?;
             if archive.len() > MAX_ARCHIVE.div_ceil(3) * 4 {
@@ -315,7 +330,15 @@ pub(super) fn dispatch(app: &App, name: &str, params: Value) -> devdesk_domain::
             let bytes = STANDARD
                 .decode(archive)
                 .map_err(|_| err("invalid_params", "领域 ZIP 编码无效"))?;
-            packages.install(&bytes)
+            let approved_review_digest = params["approved_review_digest"].as_str();
+            let require_trusted = params["require_trusted_signature"]
+                .as_bool()
+                .unwrap_or_else(|| {
+                    std::env::var("DEVDESK_REQUIRE_SIGNED_DOMAINS")
+                        .ok()
+                        .is_some_and(|v| matches!(v.as_str(), "1" | "true" | "TRUE" | "yes"))
+                });
+            packages.install_with_options(&bytes, approved_review_digest, require_trusted)
         }
         "domain.activate" | "domain.deactivate" | "domain.uninstall" => {
             let uninstall = name == "domain.uninstall";

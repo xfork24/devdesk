@@ -477,6 +477,42 @@
       ]
     },
     {
+      "method": "domain.review",
+      "access": "read",
+      "scope": "global",
+      "precondition": "none",
+      "sites": [
+        "crates/host/src/domains.rs"
+      ]
+    },
+    {
+      "method": "domain.trust.add",
+      "access": "mutation",
+      "scope": "global",
+      "precondition": "key_id",
+      "sites": [
+        "crates/host/src/domains.rs"
+      ]
+    },
+    {
+      "method": "domain.trust.list",
+      "access": "read",
+      "scope": "global",
+      "precondition": "none",
+      "sites": [
+        "crates/host/src/domains.rs"
+      ]
+    },
+    {
+      "method": "domain.trust.remove",
+      "access": "mutation",
+      "scope": "global",
+      "precondition": "key_id",
+      "sites": [
+        "crates/host/src/domains.rs"
+      ]
+    },
+    {
       "method": "domain.integration.instantiate",
       "access": "mutation",
       "scope": "explicit",

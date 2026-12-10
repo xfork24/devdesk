@@ -1,26 +1,38 @@
 #!/usr/bin/env node
-// devdesk-domain: init, check, build and verify a domain package with the SDK artifact.
+// devdesk-domain: full standalone third-party domain package CLI.
 //
-//   devdesk-domain init <id>                 write a directory skeleton
-//   devdesk-domain check [DIR] [--write]     schema, namespace, closure, handlers; refresh
-//                                            the usage index with --write
-//   devdesk-domain build [DIR] [--out FILE]  check, then write the ZIP
-//   devdesk-domain verify [DIR] --url URL    read a running Host's catalog, check requires
+//   devdesk-domain init <id> [DIR]                    scaffold a runnable domain package + tests
+//   devdesk-domain check [DIR] [--write]              schema, namespace, closure, handlers, styles
+//   devdesk-domain test [DIR]                         run worker handshake + handler/unit tests
+//   devdesk-domain build [DIR] [--out FILE]           check and write deterministic ZIP (optional --sign-key)
+//   devdesk-domain keygen [--out-private F] [--out-public F]  generate Ed25519 publisher keypair
+//   devdesk-domain sign <ZIP> --key <PEM> [--out F]   attach offline Ed25519 signature (domain.sig.json)
+//   devdesk-domain dev [DIR] [--url HOST] [--watch]   check + test + build (+ hot-reload to Host)
+//   devdesk-domain verify [DIR|ZIP] [--url HOST] [--public-key B64]  verify signature and/or Host capabilities
 //
-// Build independence: this command needs the SDK artifact, the package directory, Node and
-// Python (with jsonschema) for the schema checks. It needs no kernel sources.
+// Build independence: this command needs only the SDK artifact, the package directory, Node >= 24,
+// and Python (with jsonschema) for schema checks. It requires zero DevDesk kernel sources.
 import { spawnSync } from "node:child_process";
 import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
+  readFileSync,
   rmSync,
+  watch,
   writeFileSync,
 } from "node:fs";
 import path from "node:path";
 import process from "node:process";
 import { Failure, loadSdk, negotiate, readJson } from "../lib/sdk.mjs";
-import { assemble, collectFiles } from "../lib/package.mjs";
+import { assemble } from "../lib/package.mjs";
+import {
+  generateKeyPair,
+  signEntries,
+  signZip,
+  verifyZipSignature,
+} from "../lib/sign.mjs";
 import { zip } from "../lib/zip.mjs";
 
 const fail = (message) => {
@@ -32,7 +44,7 @@ const option = (name) => {
   return at > 0 ? process.argv[at + 1] : undefined;
 };
 const flag = (name) => process.argv.includes(name);
-// --asset DIR:PREFIX (repeatable) brings in what was built elsewhere. --strip ui removes the
+// --asset DIR:PREFIX (repeatable) brings in what was built elsewhere. --no-ui removes the
 // presentation target and its files, for a runtime-only package.
 const assetOptions = () =>
   process.argv
@@ -101,22 +113,16 @@ function toolsOf(assembled, sdk) {
         else visit(item);
       }
   };
-  // A published tool is itself a candidate, not only a reference to one.
   for (const source of assembled.sources)
     if (source.type === "tool")
       references.add(`${source.identity}:${source.revision}`);
   assembled.sources.forEach(visit);
-  // A Set iterates in insertion order; sort so the messages are stable.
   return [...references]
     .sort(ordered)
     .map((reference) => [reference, tools.get(reference)])
     .filter(([, data]) => data);
 }
 
-// What the Host checks again at install, said here so a build fails locally:
-// - a domain tool is in the package's namespace and names a handler the package registers;
-// - a platform tool names a handler this kernel has, and an engineering tool only with the
-//   group it belongs to required.
 function toolProblems(assembled, sdk) {
   const problems = [];
   const prefix = `${assembled.manifest.id}.`;
@@ -162,9 +168,6 @@ function toolProblems(assembled, sdk) {
   return problems;
 }
 
-// A package's styles reach the whole workbench, so each of its selectors must name a class
-// of the package's own: one carrying the prefix the manifest declares (Web SDK contract W6).
-// Checked here, where a build fails locally, rather than in the kernel.
 function selectorsOf(prelude) {
   const parts = [];
   let part = "";
@@ -192,7 +195,7 @@ function styleProblems(assembled) {
   const problems = [];
   for (const style of styles) {
     const file = assembled.files.get(style);
-    if (!file) continue; // a runtime-only build strips the UI
+    if (!file) continue;
     const text = file.toString("utf8").replace(/\/\*[\s\S]*?\*\//g, "");
     const check = (prelude) => {
       for (const selector of selectorsOf(prelude))
@@ -201,8 +204,6 @@ function styleProblems(assembled) {
             `样式 ${style} 的选择器不带前缀 ${prefix}：${selector}`,
           );
     };
-    // Rule preludes at the top level and one block deep (a media query); keyframe
-    // steps and anything nested deeper take no class.
     let depth = 0;
     let buffer = "";
     let media = false;
@@ -225,6 +226,216 @@ function styleProblems(assembled) {
   return problems;
 }
 
+function checkPackage(directory, sdk, { writeUsage = false } = {}) {
+  const assembled = assemble(directory, sdk, {
+    assets: assetOptions(),
+    strip: stripped(),
+  });
+  const problems = [];
+  if (assembled.manifest.format !== sdk.catalog.package_format)
+    problems.push(
+      `领域包格式 ${assembled.manifest.format}；本 SDK 生成格式 ${sdk.catalog.package_format}`,
+    );
+  if (assembled.manifest.domain_protocol !== sdk.catalog.domain_protocol)
+    problems.push(
+      `领域包协议 ${assembled.manifest.domain_protocol}；本 SDK 生成协议 ${sdk.catalog.domain_protocol}`,
+    );
+  const asked = [
+    {
+      schema: "domain-package.schema.json",
+      instance: assembled.manifest,
+      label: "manifest",
+    },
+  ];
+  if (assembled.manifest.entity_types)
+    asked.push({
+      schema: "domain-entity-types.schema.json",
+      instance: JSON.parse(
+        assembled.files.get(assembled.manifest.entity_types).toString("utf8"),
+      ),
+      label: "entity_types",
+    });
+  if (assembled.manifest.integration_templates)
+    asked.push({
+      schema: "domain-integration-templates.schema.json",
+      instance: JSON.parse(
+        assembled.files
+          .get(assembled.manifest.integration_templates)
+          .toString("utf8"),
+      ),
+      label: "integration_templates",
+    });
+  if (
+    !writeUsage &&
+    assembled.declaredUsage &&
+    !deepEqual(assembled.usage, assembled.declaredUsage)
+  )
+    problems.push(
+      "catalog 的引用索引已过期；用 devdesk-domain check --write 刷新后重新构建",
+    );
+  for (const problem of schemaChecks(sdk, asked))
+    if (problem) problems.push(problem);
+  problems.push(
+    ...negotiate(sdk.catalog, assembled.manifest.requires),
+    ...toolProblems(assembled, sdk),
+    ...styleProblems(assembled),
+  );
+  if (problems.length) throw new Failure(`\n  - ${problems.join("\n  - ")}`);
+  if (writeUsage && assembled.declaredUsage) {
+    const written = path.join(
+      directory,
+      "catalog",
+      readJson(path.join(directory, "catalog", "manifest.json")).usage_index,
+    );
+    writeFileSync(written, `${JSON.stringify(assembled.usage, null, 2)}\n`);
+    console.log(
+      `devdesk-domain: 引用索引已刷新 ${path.relative(directory, written)}`,
+    );
+  }
+  return assembled;
+}
+
+function testPackage(directory, sdk) {
+  const assembled = checkPackage(directory, sdk);
+  const bootstrap = path.join(sdk.root, "worker", "bootstrap.mjs");
+  if (assembled.manifest.runtime) {
+    const entryPath = path.join(directory, assembled.manifest.runtime.entry);
+    const describeReq = JSON.stringify({
+      jsonrpc: "2.0",
+      id: "sdk-test-describe",
+      method: "describe",
+      params: {},
+    });
+    const run = spawnSync(process.execPath, [bootstrap, entryPath], {
+      input: describeReq,
+      encoding: "utf8",
+      timeout: 15_000,
+    });
+    if (run.status !== 0)
+      throw new Failure(`Worker 握手执行失败：${run.stderr || run.stdout}`);
+    const response = JSON.parse(run.stdout);
+    if (response.error)
+      throw new Failure(`Worker 握手失败：${response.error.message}`);
+    const expected = Object.keys(assembled.manifest.runtime.handlers).sort();
+    if (
+      response.result?.api !== 2 ||
+      !deepEqual(response.result?.handlers, expected)
+    ) {
+      throw new Failure(
+        `Worker 导出的处理器与 domain.json 不符：期望 ${JSON.stringify(expected)}，实际 ${JSON.stringify(response.result?.handlers)}`,
+      );
+    }
+    console.log(
+      `devdesk-domain: Worker 握手通过（${expected.length} 个处理器）`,
+    );
+  }
+  const testsDir = path.join(directory, "tests");
+  if (existsSync(testsDir)) {
+    const files = readdirSync(testsDir)
+      .filter((name) => name.endsWith(".test.mjs"))
+      .sort()
+      .map((name) => path.join(testsDir, name));
+    if (files.length) {
+      const env = {
+        ...process.env,
+        DEVDESK_WORKER_BOOTSTRAP: bootstrap,
+        DEVDESK_PACKAGE_DIR: directory,
+      };
+      const run = spawnSync(process.execPath, ["--test", ...files], {
+        cwd: directory,
+        env,
+        stdio: "inherit",
+        timeout: 60_000,
+      });
+      if (run.status !== 0)
+        throw new Failure(`领域包测试失败（退出码 ${run.status}）`);
+    }
+  }
+  console.log(`devdesk-domain: test PASS — ${assembled.manifest.id}`);
+  return assembled;
+}
+
+function buildArchive(directory, sdk, { outFile, signKey, keyId, publisher }) {
+  const assembled = checkPackage(directory, sdk);
+  let entries = Object.fromEntries(assembled.files);
+  let signature = null;
+  if (signKey) {
+    const signed = signEntries(entries, {
+      privateKeyPem: readFileSync(path.resolve(signKey), "utf8"),
+      keyId: keyId ?? `${assembled.manifest.id}-key`,
+      publisher: publisher ?? assembled.manifest.id,
+    });
+    entries = signed.entries;
+    signature = signed.signature;
+  }
+  const archive = zip(entries);
+  const target = path.resolve(
+    outFile ?? `${assembled.manifest.id}-${assembled.manifest.version}.zip`,
+  );
+  writeFileSync(target, archive);
+  console.log(
+    `devdesk-domain: ${target} — ${Object.keys(entries).length} 个文件，${archive.length} 字节${signature ? `（已签名 key_id=${signature.key_id}）` : ""}`,
+  );
+  return { target, archive, assembled, signature };
+}
+
+async function openHostSession(url) {
+  const session = await fetch(new URL("/session", url), {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      access_token: process.env.DEVDESK_VERIFY_ACCESS_TOKEN,
+    }),
+    redirect: "error",
+    signal: AbortSignal.timeout(15_000),
+  });
+  if (session.status === 401)
+    throw new Failure("Host 需要连接密钥；请设置 DEVDESK_VERIFY_ACCESS_TOKEN");
+  if (!session.ok) throw new Failure(`Host 会话返回 HTTP ${session.status}`);
+  const cookie = session.headers.get("set-cookie")?.split(";", 1)[0];
+  if (!cookie) throw new Failure("Host 没有返回会话 Cookie");
+  return cookie;
+}
+
+async function rpcCall(url, cookie, method, params = {}) {
+  const response = await fetch(new URL("/rpc", url), {
+    method: "POST",
+    headers: { "content-type": "application/json", cookie },
+    body: JSON.stringify({ jsonrpc: "2.0", id: "sdk-cli", method, params }),
+    redirect: "error",
+    signal: AbortSignal.timeout(30_000),
+  });
+  const body = await response.json();
+  if (body.error)
+    throw new Failure(
+      `Host RPC ${method} 失败（${body.error.data?.code ?? body.error.code}）：${body.error.message}`,
+    );
+  return body.result;
+}
+
+async function hotPushToHost(url, archive, domainId) {
+  const cookie = await openHostSession(url);
+  const archiveB64 = archive.toString("base64");
+  const review = await rpcCall(url, cookie, "domain.review", {
+    archive: archiveB64,
+  });
+  const installed = await rpcCall(url, cookie, "domain.install", {
+    archive: archiveB64,
+    approved_review_digest: review.review_digest,
+  });
+  const active = await rpcCall(url, cookie, "query.domain.active", {
+    domain_id: domainId,
+  });
+  const activated = await rpcCall(url, cookie, "domain.activate", {
+    digest: installed.digest,
+    epoch: active.epoch,
+  });
+  console.log(
+    `devdesk-domain: 已热更新到 ${url}（domain=${domainId} digest=${installed.digest.slice(0, 12)} epoch=${activated.epoch} signature=${review.signature.status}）`,
+  );
+  return { review, installed, activated };
+}
+
 try {
   if (command === "init") {
     const id = positional();
@@ -237,6 +448,7 @@ try {
     if (existsSync(path.join(directory, "domain.json")))
       throw new Failure(`${directory} 已经是一个领域包`);
     mkdirSync(path.join(directory, "runtime"), { recursive: true });
+    mkdirSync(path.join(directory, "tests"), { recursive: true });
     const handler = `${id}.ping`;
     writeFileSync(
       path.join(directory, "domain.json"),
@@ -267,118 +479,142 @@ try {
       path.join(directory, "runtime", "worker.mjs"),
       `// ${id} 的处理器。入口是纯模块，只导出 handlers；拒绝时抛出带 code 的 Error。\nexport const handlers = {\n  "${handler}": () => ({ pong: "${handler}" }),\n};\n`,
     );
+    writeFileSync(
+      path.join(directory, "tests", "handlers.test.mjs"),
+      `import assert from "node:assert/strict";\nimport { spawnSync } from "node:child_process";\nimport path from "node:path";\nimport test from "node:test";\nimport { handlers } from "../runtime/worker.mjs";\n\ntest("${handler} returns expected pong directly and via worker bootstrap", () => {\n  assert.deepEqual(handlers["${handler}"]({}, {}), { pong: "${handler}" });\n  const bootstrap = process.env.DEVDESK_WORKER_BOOTSTRAP;\n  if (bootstrap) {\n    const entry = path.resolve(process.env.DEVDESK_PACKAGE_DIR ?? ".", "runtime/worker.mjs");\n    const req = JSON.stringify({ jsonrpc: "2.0", id: "1", method: "invoke", params: { handler: "${handler}", input: {}, core: {} } });\n    const res = spawnSync(process.execPath, [bootstrap, entry], { input: req, encoding: "utf8" });\n    assert.equal(res.status, 0, res.stderr);\n    assert.deepEqual(JSON.parse(res.stdout).result, { pong: "${handler}" });\n  }\n});\n`,
+    );
     console.log(`devdesk-domain: 骨架已写入 ${directory}`);
-  } else if (command === "check" || command === "build") {
+  } else if (command === "check") {
     const sdk = loadSdk({ flag: option("--sdk") });
     const directory = path.resolve(positional() ?? ".");
-    const assembled = assemble(directory, sdk, {
-      assets: assetOptions(),
-      strip: stripped(),
+    const assembled = checkPackage(directory, sdk, {
+      writeUsage: flag("--write"),
     });
-    // Format and protocol are answered before the schema, so a package written for another
-    // generation learns what this SDK speaks instead of a list of schema errors.
-    const problems = [];
-    if (assembled.manifest.format !== sdk.catalog.package_format)
-      problems.push(
-        `领域包格式 ${assembled.manifest.format}；本 SDK 生成格式 ${sdk.catalog.package_format}`,
-      );
-    if (assembled.manifest.domain_protocol !== sdk.catalog.domain_protocol)
-      problems.push(
-        `领域包协议 ${assembled.manifest.domain_protocol}；本 SDK 生成协议 ${sdk.catalog.domain_protocol}`,
-      );
-    const asked = [
-      {
-        schema: "domain-package.schema.json",
-        instance: assembled.manifest,
-        label: "manifest",
-      },
-    ];
-    if (assembled.manifest.entity_types)
-      asked.push({
-        schema: "domain-entity-types.schema.json",
-        instance: JSON.parse(
-          assembled.files.get(assembled.manifest.entity_types).toString("utf8"),
-        ),
-        label: "entity_types",
-      });
-    if (
-      !(command === "check" && flag("--write")) &&
-      assembled.declaredUsage &&
-      !deepEqual(assembled.usage, assembled.declaredUsage)
-    )
-      problems.push(
-        "catalog 的引用索引已过期；用 devdesk-domain check --write 刷新后重新构建",
-      );
-    for (const problem of schemaChecks(sdk, asked))
-      if (problem) problems.push(problem);
-    problems.push(
-      ...negotiate(sdk.catalog, assembled.manifest.requires),
-      ...toolProblems(assembled, sdk),
-      ...styleProblems(assembled),
+    console.log(
+      `devdesk-domain: OK — ${assembled.sources.length} 个源定义，${assembled.manifest.requires.handlers.length} 个平台处理器，${assembled.manifest.requires.extensions.length} 个扩展组`,
     );
-    if (problems.length) throw new Failure(`\n  - ${problems.join("\n  - ")}`);
-    if (command === "check") {
-      if (flag("--write") && assembled.declaredUsage) {
-        const written = path.join(
-          directory,
-          "catalog",
-          readJson(path.join(directory, "catalog", "manifest.json"))
-            .usage_index,
-        );
-        writeFileSync(written, `${JSON.stringify(assembled.usage, null, 2)}\n`);
-        console.log(
-          `devdesk-domain: 引用索引已刷新 ${path.relative(directory, written)}`,
-        );
+  } else if (command === "test") {
+    const sdk = loadSdk({ flag: option("--sdk") });
+    const directory = path.resolve(positional() ?? ".");
+    testPackage(directory, sdk);
+  } else if (command === "build") {
+    const sdk = loadSdk({ flag: option("--sdk") });
+    const directory = path.resolve(positional() ?? ".");
+    buildArchive(directory, sdk, {
+      outFile: option("--out"),
+      signKey: option("--sign-key"),
+      keyId: option("--key-id"),
+      publisher: option("--publisher"),
+    });
+  } else if (command === "keygen") {
+    const outPrivate = path.resolve(
+      option("--out-private") ?? "publisher.ed25519.pem",
+    );
+    const outPublic = path.resolve(
+      option("--out-public") ?? "publisher.ed25519.pub",
+    );
+    const { privateKeyPem, publicKeyBase64 } = generateKeyPair();
+    writeFileSync(outPrivate, privateKeyPem, { mode: 0o600 });
+    writeFileSync(outPublic, `${publicKeyBase64}\n`);
+    console.log(
+      `devdesk-domain: 已生成 Ed25519 密钥对\n  private: ${outPrivate}\n  public:  ${outPublic}\n  base64:  ${publicKeyBase64}`,
+    );
+  } else if (command === "sign") {
+    const targetZip = positional();
+    const keyPath = option("--key");
+    if (!targetZip || !keyPath)
+      throw new Failure("sign 需要 <ZIP> 与 --key <private.pem>");
+    const input = readFileSync(path.resolve(targetZip));
+    const privateKeyPem = readFileSync(path.resolve(keyPath), "utf8");
+    const { archive, signature } = signZip(input, {
+      privateKeyPem,
+      keyId: option("--key-id") ?? "publisher-key-1",
+      publisher: option("--publisher") ?? "third-party",
+    });
+    const out = path.resolve(option("--out") ?? targetZip);
+    writeFileSync(out, archive);
+    console.log(
+      `devdesk-domain: 已签名 ${out}（key_id=${signature.key_id} publisher=${signature.publisher} payload_digest=${signature.payload_digest.slice(0, 16)}...）`,
+    );
+  } else if (command === "dev") {
+    const sdk = loadSdk({ flag: option("--sdk") });
+    const directory = path.resolve(positional() ?? ".");
+    const url = option("--url");
+    const outFile = option("--out");
+    const signKey = option("--sign-key");
+    const keyId = option("--key-id");
+    const publisher = option("--publisher");
+    const cycle = async () => {
+      testPackage(directory, sdk);
+      const built = buildArchive(directory, sdk, {
+        outFile,
+        signKey,
+        keyId,
+        publisher,
+      });
+      if (url) {
+        await hotPushToHost(url, built.archive, built.assembled.manifest.id);
       }
-      console.log(
-        `devdesk-domain: OK — ${assembled.sources.length} 个源定义，${assembled.manifest.requires.handlers.length} 个平台处理器，${assembled.manifest.requires.extensions.length} 个扩展组`,
-      );
-    } else {
-      const target = path.resolve(
-        option("--out") ??
-          `${assembled.manifest.id}-${assembled.manifest.version}.zip`,
-      );
-      const archive = zip(Object.fromEntries(assembled.files));
-      writeFileSync(target, archive);
-      console.log(
-        `devdesk-domain: ${target} — ${assembled.files.size} 个文件，${archive.length} 字节`,
-      );
+    };
+    await cycle();
+    if (flag("--watch")) {
+      console.log(`devdesk-domain: 正在监听 ${directory} 的文件变更...`);
+      let timer = null;
+      watch(directory, { recursive: true }, (_event, filename) => {
+        if (!filename || filename.endsWith(".zip")) return;
+        clearTimeout(timer);
+        timer = setTimeout(() => {
+          cycle().catch((error) =>
+            console.error(`devdesk-domain: ${error.message}`),
+          );
+        }, 200);
+      });
     }
   } else if (command === "verify") {
-    const sdk = loadSdk({ flag: option("--sdk") });
+    const target = path.resolve(positional() ?? ".");
     const url = option("--url");
-    if (!url) throw new Failure("verify 需要 --url <host>");
-    const directory = path.resolve(positional() ?? ".");
-    const { manifest } = assemble(directory, sdk);
-    const session = await fetch(new URL("/session", url), {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ access_token: process.env.DEVDESK_VERIFY_ACCESS_TOKEN }),
-      redirect: "error",
-      signal: AbortSignal.timeout(15_000),
-    });
-    if (session.status === 401)
-      throw new Failure("Host 需要连接密钥；请设置 DEVDESK_VERIFY_ACCESS_TOKEN");
-    if (!session.ok) throw new Failure(`Host 会话返回 HTTP ${session.status}`);
-    const cookie = session.headers.get("set-cookie")?.split(";", 1)[0];
-    if (!cookie) throw new Failure("Host 没有返回会话 Cookie");
-    const response = await fetch(new URL("/capabilities", url), {
-      headers: { cookie },
-      redirect: "error",
-      signal: AbortSignal.timeout(15_000),
-    });
-    if (!response.ok) throw new Failure(`Host 返回 HTTP ${response.status}`);
-    const catalog = await response.json();
-    if (catalog.package_format !== manifest.format || catalog.domain_protocol !== manifest.domain_protocol)
-      throw new Failure(
-        `领域包使用格式 ${manifest.format}、协议 ${manifest.domain_protocol}；本 Host 提供格式 ${catalog.package_format}、协议 ${catalog.domain_protocol}`,
+    if (target.endsWith(".zip")) {
+      const raw = readFileSync(target);
+      const expectedPk = option("--public-key");
+      const sig = verifyZipSignature(raw, expectedPk);
+      console.log(
+        `devdesk-domain: ZIP Ed25519 签名验证通过（key_id=${sig.key_id} publisher=${sig.publisher}）`,
       );
-    const problems = negotiate(catalog, manifest.requires);
-    if (problems.length) throw new Failure(`\n  - ${problems.join("\n  - ")}`);
-    console.log(`devdesk-domain: ${url} 提供此包需要的全部能力`);
+      if (url) {
+        const cookie = await openHostSession(url);
+        const review = await rpcCall(url, cookie, "domain.review", {
+          archive: raw.toString("base64"),
+        });
+        console.log(
+          `devdesk-domain: Host ${url} 权限审阅完成（status=${review.signature.status} review_digest=${review.review_digest.slice(0, 16)}...）`,
+        );
+      }
+    } else {
+      const sdk = loadSdk({ flag: option("--sdk") });
+      if (!url) throw new Failure("verify 目录需要 --url <host>");
+      const { manifest } = assemble(target, sdk);
+      const cookie = await openHostSession(url);
+      const response = await fetch(new URL("/capabilities", url), {
+        headers: { cookie },
+        redirect: "error",
+        signal: AbortSignal.timeout(15_000),
+      });
+      if (!response.ok) throw new Failure(`Host 返回 HTTP ${response.status}`);
+      const catalog = await response.json();
+      if (
+        catalog.package_format !== manifest.format ||
+        catalog.domain_protocol !== manifest.domain_protocol
+      )
+        throw new Failure(
+          `领域包使用格式 ${manifest.format}、协议 ${manifest.domain_protocol}；本 Host 提供格式 ${catalog.package_format}、协议 ${catalog.domain_protocol}`,
+        );
+      const problems = negotiate(catalog, manifest.requires);
+      if (problems.length) throw new Failure(`\n  - ${problems.join("\n  - ")}`);
+      console.log(`devdesk-domain: ${url} 提供此包需要的全部能力`);
+    }
   } else {
     throw new Failure(
-      "用法：devdesk-domain init <id> | check [DIR] [--write] | build [DIR] [--out FILE] | verify [DIR] --url <host>",
+      "用法：devdesk-domain init <id> [DIR] | check [DIR] [--write] | test [DIR] | build [DIR] [--out FILE] | keygen | sign <ZIP> --key <PEM> | dev [DIR] [--url <host>] [--watch] | verify [DIR|ZIP] --url <host>",
     );
   }
 } catch (error) {

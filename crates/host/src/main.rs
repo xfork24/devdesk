@@ -1036,7 +1036,12 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
     app.stopping.store(true, Ordering::Relaxed);
     let _ = task.await;
     if let Ok(workspace) = app.workspace() {
-        tokio::task::spawn_blocking(move || workspace.stop_owned_runtime()).await??;
+        tokio::task::spawn_blocking(move || {
+            workspace.stop_owned_runtime()?;
+            devdesk_adapters::domain_packages::worker::shutdown_pool();
+            Ok::<(), devdesk_domain::Error>(())
+        })
+        .await??;
     }
     eprintln!(
         "{}",
