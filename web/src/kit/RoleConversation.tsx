@@ -157,10 +157,10 @@ export function RoleConversation({
       project.id !== "global",
     ),
   );
-  const inputMaterialNames: Record<string, string> = Object.fromEntries(
-    (executionSource.value?.record?.input_materials || [])
-      .filter((material: Row) => material.name)
-      .map((material: Row) => [material.id, material.name]),
+  const inputMaterials: Record<string, Row> = Object.fromEntries(
+    (executionSource.value?.record?.input_materials || []).map(
+      (material: Row) => [material.id, material],
+    ),
   );
   const materialOwner = detail?.session.feature_id || detail?.session.owner_id;
   const materialExecution = workflowContext?.step_instance_id;
@@ -1544,7 +1544,7 @@ export function RoleConversation({
                     controllerReplyName={controllerReplyName}
                     ownerId={detail.session.owner_id || owner}
                     featureId={detail.session.feature_id}
-                    inputMaterialNames={inputMaterialNames}
+                    inputMaterials={inputMaterials}
                     outputs={
                       lastReplyByTurn.get(e.turn_id) === e.id
                         ? outputMaterials.filter(

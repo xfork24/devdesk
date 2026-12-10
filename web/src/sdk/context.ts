@@ -4,6 +4,8 @@ import type { SidebarBridge } from "./sidebar-model";
 
 export type Data = Record<string, unknown>;
 
+export const READING_NAVIGATION = "devdesk-reading-navigation";
+
 /** The current project. The core holds it and writes it to the URL. */
 export type DomainProject = {
   /** Empty while no project is selected. */

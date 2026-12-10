@@ -218,7 +218,7 @@ const controllerToolLabels: Readonly<Record<string, string>> = {
   workflow_execution_inspect: "查看 Agent 执行",
   workflow_execution_stop: "请求停止执行",
   workflow_execution_reconcile: "核对原执行结果",
-  workflow_outputs_read: "查看 Agent 交付",
+  workflow_outputs_read: "读取工作流材料",
   workflow_decision_request: "发起人工决定",
   workflow_controller_wait: "等待流程事件",
   workflow_controller_notify: "发送流程通知",

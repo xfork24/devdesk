@@ -276,7 +276,7 @@ export function ConversationContent({
   sessionId,
   ownerId = "",
   featureId,
-  inputMaterialNames = {},
+  inputMaterials = {},
   outputs = [],
   controller = false,
   controllerReplyName,
@@ -286,7 +286,7 @@ export function ConversationContent({
   sessionId: string;
   ownerId?: string;
   featureId?: string;
-  inputMaterialNames?: Record<string, string>;
+  inputMaterials?: Record<string, Row>;
   outputs?: Row[];
   controller?: boolean;
   controllerReplyName?: string;
@@ -377,7 +377,11 @@ export function ConversationContent({
   const materialLocation = (target: WorkflowMaterialTarget) => {
     const owner = target.projectMaterial
       ? projectId
-      : target.ownerId || featureId || ownerId || projectId;
+      : target.ownerId ||
+        inputMaterials[target.outputId]?.owner_id ||
+        featureId ||
+        ownerId ||
+        projectId;
     return projectId && owner
       ? {
           projectId,
@@ -534,7 +538,7 @@ export function ConversationContent({
                     const value = message?.inputValues?.[port];
                     const name = workflowInputTitle(
                       port,
-                      (target && inputMaterialNames[target.outputId]) ||
+                      (target && inputMaterials[target.outputId]?.name) ||
                         value?.name,
                     );
                     const location = target && materialLocation(target);

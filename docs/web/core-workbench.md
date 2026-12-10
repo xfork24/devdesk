@@ -93,6 +93,10 @@ SDK 主版本和 Kit 版本由 `workbench-domain.ts` 声明。
 
 当贡献匹配受支持的 `web.react` 绑定时，Web Core 默认交由 `DomainSandboxHost`。父页面持有 RPC 凭证，iframe 使用短时资产令牌加载页面和共享模块，经 `MessageChannel` 调用获授 RPC。Host 再核对项目、代次与包摘要。当前受信任签名的包可以声明 `isolation: "inline"`，由 Web Core 使用下面的同源装载流程。
 
+隔离页面通过同一通道交由 Web Core 打开工作流材料、原始记录和 Agent 讨论链接。Web Core 校验目标视图和项目，将站内导航写入工作台 URL。显式新标签链接和外部 HTTPS 链接需要浏览器的用户激活，新标签与源页面断开 opener 关系。原始记录读取仍通过该目标页面的获授 RPC。
+
+工作流输入材料链接按冻结来源选择产物范围。子流程接收父流程的 Design Document 等产物时，链接使用生产方的工作范围和该产物 ID。
+
 1. **资源基址与样式注入**：
    - 资源基址为 `/domain-assets/{domain_id}/{epoch}/{digest}/`。
    - 样式节点按资源基址及样式路径复用，目录刷新时保持原节点。页面等样式加载完成后再挂载。卸载、切换版本或页面错误会清理样式节点。

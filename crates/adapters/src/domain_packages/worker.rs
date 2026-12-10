@@ -437,6 +437,29 @@ impl DomainWorkerPool {
         }
     }
 
+    #[cfg(feature = "test-fixtures")]
+    pub fn invoke_for_test(
+        &self,
+        domain: &str,
+        digest: &str,
+        entry_bytes: &[u8],
+        handler: &str,
+        input: Value,
+        timeout: Duration,
+    ) -> Result<Value> {
+        self.request_raw(
+            &WorkerKey {
+                domain: domain.into(),
+                digest: digest.into(),
+                entry: "runtime/worker.mjs".into(),
+            },
+            entry_bytes,
+            "invoke",
+            json!({"handler":handler,"input":input}),
+            timeout,
+        )
+    }
+
     pub fn stats(&self) -> Value {
         let state = self.state.lock().unwrap_or_else(|e| e.into_inner());
         let idle_workers: usize = state.idle.values().map(VecDeque::len).sum();

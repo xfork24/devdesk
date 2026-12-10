@@ -1,4 +1,9 @@
-import type { Data, DomainContext, DomainDestination } from "./context";
+import {
+  READING_NAVIGATION,
+  type Data,
+  type DomainContext,
+  type DomainDestination,
+} from "./context";
 import { RpcError, type Request } from "./rpc-types";
 import { createRequest } from "./workbench-request";
 import type { SidebarAction, SidebarBridge } from "./sidebar-model";
@@ -36,6 +41,60 @@ export function connectSandbox(
   function send(msg: Data) {
     port.postMessage(msg);
   }
+
+  function followLink(href: string, newTab: boolean) {
+    let url: URL;
+    try {
+      url = new URL(href, location.href);
+    } catch {
+      return false;
+    }
+    if (
+      url.origin === location.origin &&
+      (url.pathname === location.pathname || url.pathname === "/") &&
+      url.search
+    ) {
+      send({ type: "follow-link", href: url.search, newTab });
+      return true;
+    }
+    if (url.protocol === "https:" && url.origin !== location.origin) {
+      send({ type: "follow-link", href: url.href, newTab: true });
+      return true;
+    }
+    return false;
+  }
+
+  function onLinkClick(event: MouseEvent) {
+    if (
+      !event.isTrusted ||
+      event.defaultPrevented ||
+      event.altKey ||
+      (event.button !== 0 && event.button !== 1) ||
+      !(event.target instanceof Element)
+    )
+      return;
+    const link = event.target.closest<HTMLAnchorElement>("a[href]");
+    if (!link || link.hasAttribute("download")) return;
+    const newTab =
+      link.target === "_blank" ||
+      event.button === 1 ||
+      event.ctrlKey ||
+      event.metaKey ||
+      event.shiftKey;
+    if (followLink(link.href, newTab)) event.preventDefault();
+  }
+
+  document.addEventListener("click", onLinkClick);
+  document.addEventListener("auxclick", onLinkClick);
+  window.addEventListener(READING_NAVIGATION, (event) => {
+    if (
+      event instanceof CustomEvent &&
+      typeof event.detail === "string" &&
+      followLink(event.detail, false)
+    )
+      event.preventDefault();
+  });
+
   let sidebarListener: ((action: SidebarAction) => void) | undefined;
   const sidebar: SidebarBridge = {
     publish: (menu) => send({ type: "sidebar", menu }),

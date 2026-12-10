@@ -115,12 +115,12 @@ fn twenty_concurrent_domains_persistent_pool_and_zero_disruption_hot_upgrade() {
                 let status = packages.status_for(Some(&id));
                 assert_eq!(status["active"]["id"], id);
                 let result = pool
-                    .request_raw(
+                    .invoke_for_test(
+                        &id,
                         &digest,
-                        "runtime/worker.mjs",
                         &worker_bytes,
-                        "invoke",
-                        json!({"handler": handler, "input": {"round": round}}),
+                        &handler,
+                        json!({"round": round}),
                         Duration::from_secs(10),
                     )
                     .unwrap();
@@ -174,12 +174,12 @@ fn twenty_concurrent_domains_persistent_pool_and_zero_disruption_hot_upgrade() {
         let id = format!("lru-domain-{i:02}");
         let (_, worker_bytes) = build_minimal_v3_package(&id, "0.1.0", "lru");
         bounded_pool
-            .request_raw(
+            .invoke_for_test(
+                &id,
                 &format!("dig-{i:02}"),
-                "runtime/worker.mjs",
                 &worker_bytes,
-                "invoke",
-                json!({"handler": format!("{id}.ping"), "input": {}}),
+                &format!("{id}.ping"),
+                json!({}),
                 Duration::from_secs(5),
             )
             .unwrap();

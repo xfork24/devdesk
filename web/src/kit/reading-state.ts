@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { READING_NAVIGATION } from "../sdk/context";
 import {
   RpcError,
   RpcResponseTimeout,
@@ -20,6 +21,7 @@ export function executionUrl(
   target: Row = {},
 ) {
   const p = new URLSearchParams(location.search);
+  p.delete("asset_token");
   for (const key of readingKeys) p.delete(key);
   p.set("tab", "execution");
   p.set("detail", detail);
@@ -44,6 +46,12 @@ export function executionUrl(
   return `?${p}`;
 }
 export function navigateReading(url: string) {
+  if (
+    !window.dispatchEvent(
+      new CustomEvent(READING_NAVIGATION, { detail: url, cancelable: true }),
+    )
+  )
+    return;
   history.pushState(null, "", url);
   window.dispatchEvent(new PopStateEvent("popstate"));
 }

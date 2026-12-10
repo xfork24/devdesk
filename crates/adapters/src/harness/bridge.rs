@@ -1,4 +1,4 @@
-//! One authenticated MCP transport per provider process and dispatched Turn.
+//! A turn-bound MCP bridge with replaceable transport sessions.
 use super::*;
 use axum::{
     Router,
@@ -31,7 +31,6 @@ pub(super) struct Bridge {
 
 struct Server {
     token_digest: [u8; 32],
-    transport_id: String,
     authority: String,
     lock: Mutex<Mailbox>,
     tools: BTreeMap<String, ExposedTool>,
@@ -49,10 +48,35 @@ struct ExposedTool {
 struct Mailbox {
     turn: Option<Id>,
     revoked: bool,
-    initialized: bool,
+    transport_id: Option<Id>,
     uncertain: bool,
-    calls: BTreeMap<String, Entry>,
-    queue: VecDeque<String>,
+    calls: BTreeMap<RequestKey, Entry>,
+    queue: VecDeque<RequestKey>,
+}
+
+// A reconnect can restart the client's JSON-RPC sequence. Stateless calls use
+// the None namespace, and legacy request IDs are local to their MCP session.
+type RequestKey = (Option<Id>, String);
+
+impl Mailbox {
+    fn close_transport(&mut self) {
+        let Some(closed) = self.transport_id.take() else {
+            return;
+        };
+        for ((transport, _), entry) in &mut self.calls {
+            if transport.as_ref() != Some(&closed) || entry.result.borrow().is_some() {
+                continue;
+            }
+            if entry.handed_off {
+                // The existing waiter can still receive its exact receipt, but a
+                // new request must not repeat an operation whose effect is unknown.
+                self.uncertain = true;
+            } else {
+                entry.cancelled = true;
+                entry.result.send_replace(Some(unavailable(false)));
+            }
+        }
+    }
 }
 
 struct Entry {
@@ -89,7 +113,6 @@ impl Bridge {
         let authority = format!("host.docker.internal:{port}");
         let state = Arc::new(Server {
             token_digest: Sha256::digest(token.as_bytes()).into(),
-            transport_id: id(),
             authority: authority.clone(),
             lock: Mutex::new(Mailbox::default()),
             tools: expose_tools(definitions)?,
@@ -328,12 +351,20 @@ fn protocol_error(id: &Value, code: i32, message: &str) -> Response {
 }
 
 async fn delete_transport(State(server): State<Arc<Server>>, headers: HeaderMap) -> Response {
-    if !server.authorized(&headers)
-        || headers.get("mcp-session-id").and_then(|v| v.to_str().ok()) != Some(&server.transport_id)
-    {
+    if !server.authorized(&headers) {
         return StatusCode::UNAUTHORIZED.into_response();
     }
-    server.revoke();
+    let Ok(mut mailbox) = server.lock.lock() else {
+        return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+    };
+    if mailbox.revoked {
+        return StatusCode::GONE.into_response();
+    }
+    let session = headers.get("mcp-session-id").and_then(|v| v.to_str().ok());
+    if session.is_none() || session != mailbox.transport_id.as_deref() {
+        return StatusCode::NOT_FOUND.into_response();
+    }
+    mailbox.close_transport();
     StatusCode::NO_CONTENT.into_response()
 }
 
@@ -378,16 +409,20 @@ async fn request(State(server): State<Arc<Server>>, request: Request) -> Respons
             );
         }
         if method == "initialize" {
-            if mailbox.initialized {
-                return protocol_error(id, -32600, "Transport already initialized");
+            if headers.contains_key("mcp-session-id") {
+                return protocol_error(id, -32600, "Initialize requires a new MCP session");
             }
-            mailbox.initialized = true;
+            // MiniMax Code can discard an idle HTTP client without sending DELETE.
+            // Reconnect the transport while retaining this worker's turn and authority.
+            mailbox.close_transport();
+            let transport = devdesk_core::id();
+            mailbox.transport_id = Some(transport.clone());
             let version = params["protocolVersion"]
                 .as_str()
                 .filter(|version| LEGACY_PROTOCOLS.contains(version))
                 .unwrap_or("2025-11-25");
             return (
-                [("mcp-session-id", server.transport_id.as_str())],
+                [("mcp-session-id", transport)],
                 result(
                     id,
                     json!({"protocolVersion":version,"capabilities":{"tools":{}},
@@ -396,19 +431,21 @@ async fn request(State(server): State<Arc<Server>>, request: Request) -> Respons
             )
                 .into_response();
         }
-        if !modern
-            && (!mailbox.initialized
-                || headers.get("mcp-session-id").and_then(|v| v.to_str().ok())
-                    != Some(&server.transport_id))
-        {
-            return StatusCode::NOT_FOUND.into_response();
-        }
+        let transport = if modern {
+            None
+        } else {
+            let session = headers.get("mcp-session-id").and_then(|v| v.to_str().ok());
+            if session.is_none() || session != mailbox.transport_id.as_deref() {
+                return StatusCode::NOT_FOUND.into_response();
+            }
+            mailbox.transport_id.clone()
+        };
         match method {
             "notifications/initialized" if id.is_null() => {
                 return StatusCode::ACCEPTED.into_response();
             }
             "notifications/cancelled" if id.is_null() => {
-                let key = params["requestId"].to_string();
+                let key = (transport, params["requestId"].to_string());
                 if let Some(entry) = mailbox.calls.get_mut(&key)
                     && entry.result.borrow().is_none()
                 {
@@ -465,7 +502,7 @@ async fn request(State(server): State<Arc<Server>>, request: Request) -> Respons
                 if !arguments.is_object() {
                     return protocol_error(id, -32602, "Tool arguments must be an object");
                 }
-                let key = id.to_string();
+                let key = (transport, id.to_string());
                 let digest = configuration_hash(&(&tool.name, &arguments));
                 if let Some(entry) = mailbox.calls.get(&key) {
                     if entry.digest != digest {
@@ -549,7 +586,7 @@ async fn request(State(server): State<Arc<Server>>, request: Request) -> Respons
 // dispatched identity, and fence fresh IDs while its effect is unconfirmed.
 struct Waiting<'a> {
     server: &'a Server,
-    key: &'a str,
+    key: &'a RequestKey,
     completed: bool,
 }
 
@@ -579,6 +616,7 @@ mod tests {
     use std::net::TcpStream;
     use std::sync::mpsc;
 
+    #[derive(Clone)]
     struct Client {
         authority: String,
         token: String,
@@ -587,18 +625,21 @@ mod tests {
 
     impl Client {
         fn post(&self, frame: Value) -> (u16, BTreeMap<String, String>, Value) {
+            self.send("POST", &frame.to_string())
+        }
+
+        fn send(&self, method: &str, body: &str) -> (u16, BTreeMap<String, String>, Value) {
             let port = self.authority.rsplit_once(':').unwrap().1.parse().unwrap();
             let mut socket = TcpStream::connect((Ipv4Addr::LOCALHOST, port)).unwrap();
             socket
                 .set_read_timeout(Some(Duration::from_secs(5)))
                 .unwrap();
-            let body = frame.to_string();
             let session = if self.transport.is_empty() {
                 String::new()
             } else {
                 format!("Mcp-Session-Id: {}\r\n", self.transport)
             };
-            write!(socket, "POST /mcp HTTP/1.1\r\nHost: {}\r\nAuthorization: Bearer {}\r\n{session}Content-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+            write!(socket, "{method} /mcp HTTP/1.1\r\nHost: {}\r\nAuthorization: Bearer {}\r\n{session}Content-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
                 self.authority, self.token, body.len()).unwrap();
             let mut response = String::new();
             socket.read_to_string(&mut response).unwrap();
@@ -630,6 +671,24 @@ mod tests {
                 .post(json!({"jsonrpc":"2.0","id":id,"method":"tools/call",
                 "params":{"name":"materials_capture","arguments":{"value":value}}}));
             (status, response)
+        }
+
+        fn initialize(&self) -> (u16, BTreeMap<String, String>, Value) {
+            let client = Self {
+                transport: String::new(),
+                ..self.clone()
+            };
+            client.post(json!({"jsonrpc":"2.0","id":0,"method":"initialize","params":{"protocolVersion":"2025-11-25"}}))
+        }
+
+        fn reconnect(&self) -> Self {
+            let (status, headers, body) = self.initialize();
+            assert_eq!(status, 200);
+            assert!(body["error"].is_null(), "{body}");
+            Self {
+                transport: headers["mcp-session-id"].clone(),
+                ..self.clone()
+            }
         }
     }
 
@@ -708,6 +767,108 @@ mod tests {
                 provider != HarnessProvider::Mcode
             );
         }
+    }
+
+    #[test]
+    fn mcode_reconnect_reads_the_same_frozen_material_tool_with_a_fresh_request_sequence() {
+        let tool = "devdesk_workflow_outputs_read";
+        let (bridge, first, events) = bridge_with_tools(
+            Duration::from_secs(3),
+            HarnessProvider::Mcode,
+            vec![
+                json!({"name":tool,"description":"Frozen delivery","inputSchema":{"type":"object"}}),
+            ],
+        );
+        bridge.arm("workflow-turn").unwrap();
+        let read = |id: &str| json!({"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":tool,"arguments":{"ids":[id]}}});
+        let mut previous = None;
+        let mut current = first.clone();
+        for (index, material) in ["design", "recipe"].into_iter().enumerate() {
+            if index == 1 {
+                // Matches the idle reconnect in MiniMax Code, without a DELETE.
+                current = first.reconnect();
+                assert_ne!(current.transport, first.transport);
+                assert_eq!(first.post(read(material)).0, 404);
+                let (_, _, page) =
+                    current.post(json!({"jsonrpc":"2.0","id":1,"method":"tools/list"}));
+                assert_eq!(page["result"]["tools"][0]["name"], tool);
+            }
+            std::thread::scope(|scope| {
+                let pending = scope.spawn(|| current.post(read(material)));
+                events.recv_timeout(Duration::from_secs(2)).unwrap();
+                let calls = bridge.drain("workflow-turn").unwrap();
+                assert_eq!(calls.len(), 1);
+                assert_ne!(
+                    previous.replace(calls[0].id.clone()),
+                    Some(calls[0].id.clone())
+                );
+                assert_eq!(calls[0].tool, tool);
+                assert_eq!(calls[0].arguments["ids"], json!([material]));
+                bridge
+                    .answer(
+                        "workflow-turn",
+                        &calls[0].id,
+                        &ToolReceipt {
+                            invocation_id: calls[0].id.clone(),
+                            success: true,
+                            content: vec![json!({"type":"text","text":material})],
+                            structured_content: None,
+                            remote_effect: "none".into(),
+                            error: None,
+                            origin: Origin::External,
+                        },
+                    )
+                    .unwrap();
+                assert_eq!(
+                    pending.join().unwrap().2["result"]["content"][0]["text"],
+                    material
+                );
+            });
+        }
+        assert_eq!(current.send("DELETE", "").0, 204);
+        assert_eq!(current.post(read("design")).0, 404);
+        let next = current.reconnect();
+        bridge.revoke();
+        assert_eq!(next.initialize().0, 410);
+    }
+
+    #[test]
+    fn replacing_transport_cannot_replay_an_unconfirmed_handoff() {
+        let (bridge, client, events) = bridge(Duration::from_secs(3));
+        bridge.arm("turn").unwrap();
+        std::thread::scope(|scope| {
+            let pending = scope.spawn(|| client.call(2, "once"));
+            events.recv_timeout(Duration::from_secs(2)).unwrap();
+            let calls = bridge.drain("turn").unwrap();
+            assert_eq!(calls.len(), 1);
+            let next = client.reconnect();
+            assert!(
+                next.call(2, "retry")
+                    .1
+                    .to_string()
+                    .contains("needs_reconciliation")
+            );
+            assert!(bridge.drain("turn").unwrap().is_empty());
+            bridge
+                .answer(
+                    "turn",
+                    &calls[0].id,
+                    &ToolReceipt {
+                        invocation_id: calls[0].id.clone(),
+                        success: true,
+                        content: vec![json!({"type":"text","text":"original receipt"})],
+                        structured_content: None,
+                        remote_effect: "applied".into(),
+                        error: None,
+                        origin: Origin::External,
+                    },
+                )
+                .unwrap();
+            assert_eq!(
+                pending.join().unwrap().1["result"]["content"][0]["text"],
+                "original receipt"
+            );
+        });
     }
 
     #[test]

@@ -627,6 +627,7 @@ fn executions(
         metadata["input_materials"] = json!(input_materials(
             conn,
             project,
+            &identifier(&metadata, "instance_id")?,
             id,
             &format!("workflow-inputs:{id}")
         )?);
@@ -749,6 +750,7 @@ fn executions(
 fn input_materials(
     conn: &Connection,
     project: &str,
+    instance: &str,
     execution: &str,
     manifest: &str,
 ) -> Result<Vec<Value>> {
@@ -761,14 +763,24 @@ fn input_materials(
             UNION ALL
             SELECT 1,t.key,t.value FROM manifest,json_each(manifest.data,'$.executor_inputs') t
          )
-         SELECT json_extract(t.value,'$.input'),o.id,coalesce(d.name,json_extract(o.data,'$.delivery_ref'))
+         SELECT json_extract(t.value,'$.input'),o.id,coalesce(d.name,json_extract(o.data,'$.delivery_ref')),
+            CASE WHEN o.type='typed_material' THEN json_extract(material_root.data,'$.owner_id')
+                 WHEN json_extract(t.value,'$.binding.source.step')='$input' THEN json_extract(origin.value,'$.owner_id')
+                 ELSE json_extract(consumer.data,'$.owner_id') END
          FROM inputs t
+         JOIN governance_records consumer ON consumer.id=?4 AND consumer.type='workflow_instance' AND consumer.owner_project=?3
          JOIN governance_records o ON o.id=json_extract(t.value,'$.origin_ref') AND o.owner_project=?3
+         LEFT JOIN json_each(consumer.data,'$.input_origins') origin
+             ON json_extract(t.value,'$.binding.source.step')='$input'
+             AND origin.key=json_extract(t.value,'$.binding.source.port') AND json_extract(origin.value,'$.output_id')=o.id
+         LEFT JOIN governance_records material_root ON o.type='typed_material'
+             AND material_root.id=json_extract(o.data,'$.root_instance_id')
+             AND material_root.type='workflow_instance' AND material_root.owner_project=?3
          LEFT JOIN source_definitions d ON d.reference=json_extract(o.data,'$.delivery_ref') AND d.type='delivery_type'
          WHERE o.type IN ('workflow_output','typed_material') ORDER BY t.group_order,t.key LIMIT 40",
     ).map_err(storage)?;
-    sources.query_map(params![manifest,execution,project],|source| {
-        Ok(json!({"port":source.get::<_,String>(0)?,"id":source.get::<_,String>(1)?,"name":source.get::<_,Option<String>>(2)?}))
+    sources.query_map(params![manifest,execution,project,instance],|source| {
+        Ok(json!({"port":source.get::<_,String>(0)?,"id":source.get::<_,String>(1)?,"name":source.get::<_,Option<String>>(2)?,"owner_id":source.get::<_,Option<String>>(3)?}))
     }).map_err(storage)?.collect::<rusqlite::Result<Vec<_>>>().map_err(storage)
 }
 
@@ -1077,9 +1089,15 @@ fn material_metadata(conn: &Connection, project: &str, row: &mut Value, exact: b
         .and_then(|fields| fields.remove("input_manifest_ref"))
         .and_then(|value| value.as_str().map(str::to_owned));
     if (exact || row["delivery_name"] == "Review Report")
-        && let (Some(manifest), Some(execution)) = (manifest, row["execution_id"].as_str())
+        && let (Some(manifest), Some(instance), Some(execution)) = (
+            manifest,
+            row["instance_id"].as_str(),
+            row["execution_id"].as_str(),
+        )
     {
-        row["input_materials"] = json!(input_materials(conn, project, execution, &manifest)?);
+        row["input_materials"] = json!(input_materials(
+            conn, project, instance, execution, &manifest
+        )?);
     }
     Ok(())
 }
@@ -1422,4 +1440,59 @@ fn contexts(
     Ok(
         json!({"agents":groups.into_values().collect::<Vec<_>>(),"offset":offset,"limit":limit,"more":more,"next_offset":more.then_some(offset+limit as u64)}),
     )
+}
+
+#[cfg(test)]
+mod input_material_tests {
+    use super::*;
+
+    #[test]
+    fn input_links_use_the_producing_work_scope() {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(
+            "CREATE TABLE governance_records(id TEXT PRIMARY KEY,definition_id TEXT,type TEXT,owner_project TEXT,data TEXT);
+             CREATE TABLE source_definitions(reference TEXT,type TEXT,name TEXT);",
+        )
+        .unwrap();
+        let insert = |id: &str, definition_id: &str, kind: &str, data: Value| {
+            conn.execute(
+                "INSERT INTO governance_records VALUES(?1,?2,?3,'project',?4)",
+                params![id, definition_id, kind, data.to_string()],
+            )
+            .unwrap();
+        };
+        insert(
+            "task-instance",
+            "task",
+            "workflow_instance",
+            json!({"owner_id":"task","input_origins":{"design":{"owner_id":"feature","output_id":"design-doc"}}}),
+        );
+        insert("design-doc", "design-step", "workflow_output", json!({}));
+        insert("test-design", "tests-step", "workflow_output", json!({}));
+        insert(
+            "manifest",
+            "implementation",
+            "workflow_input_manifest",
+            json!({"targets":[
+                {"input":"design","origin_ref":"design-doc","binding":{"source":{"step":"$input","port":"design"}}},
+                {"input":"recipe","origin_ref":"test-design","binding":{"source":{"step":"tests","port":"result"}}}
+            ]}),
+        );
+
+        let sources = input_materials(
+            &conn,
+            "project",
+            "task-instance",
+            "implementation",
+            "manifest",
+        )
+        .unwrap();
+        assert_eq!(
+            json!(sources),
+            json!([
+                {"port":"design","id":"design-doc","name":null,"owner_id":"feature"},
+                {"port":"recipe","id":"test-design","name":null,"owner_id":"task"}
+            ])
+        );
+    }
 }

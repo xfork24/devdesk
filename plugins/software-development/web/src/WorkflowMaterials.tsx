@@ -136,8 +136,12 @@ function MaterialReader({
                           undefined,
                           source.port,
                         )}
-                        {...{ projectId, ownerId }}
-                        target={{ output_id: source.id }}
+                        projectId={projectId}
+                        ownerId={source.owner_id || ownerId}
+                        target={{
+                          feature_id: source.owner_id,
+                          output_id: source.id,
+                        }}
                       />
                     </li>
                   ))}

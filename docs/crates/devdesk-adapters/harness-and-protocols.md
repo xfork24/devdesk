@@ -19,6 +19,8 @@
 | [runtime/mcode-tool-transport.mjs](../../../crates/adapters/runtime/mcode-tool-transport.mjs) | MiniMax Code（mcode）容器内工具权限守卫：读取冻结策略 `/run/devdesk/tool-policy.mjs`，并对只读 Skill 挂载目录执行 `realpath` 规范化校验 |
 | [native_command_output.rs](../../../crates/adapters/src/harness/native_command_output.rs) | 从原 worker 协议日志提取有界、脱敏的命令输出投影（仅用于展示，绝不充当平台测试回执） |
 
+同一运行轮次内，MCP 客户端可以在空闲断线后重新初始化传输会话。新会话继续使用该轮冻结的工具权限，并拥有独立的客户端请求 ID 空间。旧会话中已交给内核且结果未知的调用保留原始回执通道，桥接同时拦截后续工具调用，防止重连触发重复副作用。
+
 ### 协议操作映射一览
 
 | `ports::Harness` 操作 | 供应商协议映射 |

@@ -5,7 +5,8 @@ import {
   useReading,
   fieldName,
 } from "./reading-state";
-import { useState } from "react";
+import { useContext, useState } from "react";
+import { DomainProvider, type DomainContext } from "../sdk/context";
 import { MarkdownPreview } from "./configuration-ui";
 import { configurationHref } from "./configuration-links";
 import { specValidationReceipt } from "./conversation-tools";
@@ -15,6 +16,13 @@ import {
   workflowReceiptSummary,
 } from "./workflow-material";
 import { type Request, type Row } from "../sdk/rpc-types";
+
+function workbenchHref(url: string, domain?: DomainContext) {
+  if (!domain?.isolated) return url;
+  const query = new URLSearchParams(url);
+  query.set("view", domain.contribution);
+  return `/?${query}`;
+}
 
 export function ReadingLink({
   detail,
@@ -29,7 +37,11 @@ export function ReadingLink({
   target?: Row;
   children: React.ReactNode;
 }) {
-  const url = executionUrl(detail, projectId, ownerId, target);
+  const domain = useContext(DomainProvider);
+  const url = workbenchHref(
+    executionUrl(detail, projectId, ownerId, target),
+    domain,
+  );
   return (
     <a
       href={url}
@@ -94,13 +106,14 @@ const rawMethods: Record<string, string> = {
   "workflow-event": "query.history",
   "retry-draft": "query.workflow_record",
 };
-function readUrl(source: keyof typeof rawMethods, params: Row) {
+function useReadUrl(source: keyof typeof rawMethods, params: Row) {
+  const domain = useContext(DomainProvider);
   const p = new URLSearchParams({ read: source });
   const view = new URLSearchParams(location.search).get("view");
   if (view) p.set("view", view);
   for (const [key, value] of Object.entries(params))
     if (value != null && value !== "") p.set(key, String(value));
-  return `?${p}`;
+  return workbenchHref(`?${p}`, domain);
 }
 
 export function FrozenInputLink({
@@ -114,13 +127,12 @@ export function FrozenInputLink({
   target: Row;
   inline?: boolean;
 }) {
-  return (
-    <a
-      href={readUrl("input", { ...target, input_port: port, input_name: name })}
-    >
-      {displayText(inline ? name : `输入：${name}`)}
-    </a>
-  );
+  const href = useReadUrl("input", {
+    ...target,
+    input_port: port,
+    input_name: name,
+  });
+  return <a href={href}>{displayText(inline ? name : `输入：${name}`)}</a>;
 }
 
 export function RawJsonLink({
@@ -134,10 +146,11 @@ export function RawJsonLink({
   title?: string;
   inline?: boolean;
 }) {
+  const href = useReadUrl(source, params);
   return (
     <a
       className={inline ? undefined : "raw-json-link"}
-      href={readUrl(source, params)}
+      href={href}
       target="_blank"
       rel="noopener noreferrer"
     >
@@ -162,15 +175,16 @@ export function ExecutionConversationLink({
   className?: string;
   children?: React.ReactNode;
 }) {
+  const href = useReadUrl("execution-conversation", {
+    project_id: projectId,
+    owner_id: ownerId,
+    instance_id: instanceId,
+    execution_id: executionId,
+  });
   return (
     <a
       className={className}
-      href={readUrl("execution-conversation", {
-        project_id: projectId,
-        owner_id: ownerId,
-        instance_id: instanceId,
-        execution_id: executionId,
-      })}
+      href={href}
       target="_blank"
       rel="noopener noreferrer"
     >
@@ -180,7 +194,8 @@ export function ExecutionConversationLink({
 }
 
 export function SpecValidationLink({ params }: { params: Row }) {
-  return <a href={readUrl("spec-validation", params)}>校验规范</a>;
+  const href = useReadUrl("spec-validation", params);
+  return <a href={href}>校验规范</a>;
 }
 
 export function RetryDraftLink({
@@ -194,24 +209,30 @@ export function RetryDraftLink({
   ownerId: string;
   inline?: boolean;
 }) {
+  const href = useReadUrl("retry-draft", {
+    project_id: projectId,
+    owner_id: ownerId,
+    record_id: draft.id,
+  });
   return (
-    <a
-      href={readUrl("retry-draft", {
-        project_id: projectId,
-        owner_id: ownerId,
-        record_id: draft.id,
-      })}
-    >
+    <a href={href}>
       {displayText(inline ? draft.name : `输入：${draft.name}`)}
     </a>
   );
 }
 
 export function RawJsonReader({ request }: { request: Request }) {
-  const p = new URLSearchParams(location.search),
-    source = p.get("read") || "";
+  const domain = useContext(DomainProvider);
+  const p = new URLSearchParams(
+    domain?.isolated
+      ? { ...domain.route.params, project_id: domain.project.id }
+      : location.search,
+  );
+  const source = p.get("read") || "";
   p.delete("read");
   p.delete("view");
+  p.delete("domain");
+  if (!p.get("project_id")) p.delete("project_id");
   const { input_port, input_name, ...params } = Object.fromEntries(p);
   const state = useReading(
     request,
@@ -569,6 +590,7 @@ export function DiscussionLink({
   turnId?: string;
   children: React.ReactNode;
 }) {
+  const domain = useContext(DomainProvider);
   const p = new URLSearchParams(
     executionUrl("context", projectId, ownerId, { session_id: sessionId }),
   );
@@ -578,7 +600,7 @@ export function DiscussionLink({
   if (taskId) p.set("task_id", taskId);
   else p.delete("task_id");
   if (turnId) p.set("turn_id", turnId);
-  const url = `?${p}`;
+  const url = workbenchHref(`?${p}`, domain);
   return (
     <a
       href={url}

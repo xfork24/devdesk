@@ -1,3 +1,5 @@
+import { useContext } from "react";
+import { DomainProvider } from "../sdk/context";
 import { type Row } from "../sdk/rpc-types";
 import {
   DiscussionLink,
@@ -31,9 +33,11 @@ export function WorkflowReferences({
 }) {
   const stepExecution = source.kind !== "controller" && source.execution_id;
   const discussionOwner = source.owner_id || ownerId;
+  const domain = useContext(DomainProvider);
   const route = new URLSearchParams(location.search);
-  const featureId =
-    route.get("project_id") === projectId ? route.get("feature_id") : null;
+  const featureId = domain?.isolated
+    ? domain.project.id === projectId && domain.route.params.feature_id
+    : route.get("project_id") === projectId && route.get("feature_id");
   const target = {
     instance_id: source.instance_id,
     execution_id: stepExecution || undefined,
@@ -70,14 +74,15 @@ export function WorkflowReferences({
         {current !== "documents" &&
           (source.input_materials || []).map((input: Row) => {
             const name = workflowInputTitle(input.port, input.name);
+            const inputOwner = input.owner_id || featureId || ownerId;
             return input.id ? (
               <WorkflowMaterialLink
                 key={input.port}
                 direction="input"
                 name={name}
                 projectId={projectId}
-                ownerId={input.owner_id || ownerId}
-                target={{ feature_id: input.owner_id, output_id: input.id }}
+                ownerId={inputOwner}
+                target={{ feature_id: inputOwner, output_id: input.id }}
               />
             ) : (
               <FrozenInputLink

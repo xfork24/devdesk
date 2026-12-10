@@ -15,6 +15,101 @@ test.describe("强制隔离", () => {
   });
 });
 
+test("隔离工作流链接打开对应的原始事件、冻结输入和外部页面", async ({
+  page,
+  kernel,
+}) => {
+  const domain_id = "software-development";
+  const active = await kernel.rpc("query.domain.active", { domain_id });
+  const created = await kernel.rpc("domain.project.create", {
+    domain_id,
+    epoch: active.result!.epoch,
+    command_id: crypto.randomUUID(),
+    title: "链接验收",
+  });
+  expect(created.error).toBeUndefined();
+  const project_id = String(created.result!.id);
+  const external = "https://example.test/workflow/evidence";
+  await page.context().route(external, (route) =>
+    route.fulfill({
+      contentType: "text/html; charset=utf-8",
+      body: "<h1>外部验收记录</h1>",
+    }),
+  );
+  await page.context().route("**/rpc", async (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    const { id, method, params, domain_bridge } = route
+      .request()
+      .postDataJSON();
+    const result =
+      method === "query.session" && params.event_id === "linked-event"
+        ? { event: { content: "原始事件正文" } }
+        : method === "query.workflow_executions" &&
+            params.execution_id === "linked-execution"
+          ? { execution: { inputs: { design: "冻结设计文档正文" } } }
+          : undefined;
+    if (!result) return route.fallback();
+    expect(params.project_id).toBe(project_id);
+    expect(domain_bridge).toBeTruthy();
+    await route.fulfill({ json: { jsonrpc: "2.0", id, result } });
+  });
+
+  await page.goto(`/?domain=${domain_id}&project_id=${project_id}`);
+  const frame = page.frameLocator("iframe.domain-sandbox-frame");
+  await expect(
+    frame.getByRole("heading", { name: "工作总览", exact: true }),
+  ).toBeVisible();
+  await frame.locator("body").evaluate(
+    (body, { project_id, external }) => {
+      const raw = document.createElement("a");
+      raw.href = `?read=event&project_id=${project_id}&id=linked-session&event_id=linked-event&asset_token=bootstrap-only`;
+      raw.textContent = "原始事件链接";
+      raw.target = "_blank";
+      const input = document.createElement("a");
+      input.href = `?read=input&project_id=${project_id}&execution_id=linked-execution&input_port=design&input_name=Design%20Document`;
+      input.textContent = "冻结输入链接";
+      const evidence = document.createElement("a");
+      evidence.href = external;
+      evidence.textContent = "外部验收链接";
+      body.prepend(raw, input, evidence);
+    },
+    { project_id, external },
+  );
+
+  const [readingTab] = await Promise.all([
+    page.context().waitForEvent("page"),
+    frame.getByRole("link", { name: "原始事件链接" }).click(),
+  ]);
+  await expect(readingTab).toHaveURL(/read=event/);
+  expect(new URL(readingTab.url()).searchParams.has("asset_token")).toBe(false);
+  await expect(
+    readingTab.frameLocator("iframe.domain-sandbox-frame").locator("pre"),
+  ).toContainText("原始事件正文");
+  await readingTab.close();
+
+  const [evidenceTab] = await Promise.all([
+    page.context().waitForEvent("page"),
+    frame.getByRole("link", { name: "外部验收链接" }).click(),
+  ]);
+  await expect(evidenceTab).toHaveURL(external);
+  await expect(
+    evidenceTab.getByRole("heading", { name: "外部验收记录" }),
+  ).toBeVisible();
+  expect(await evidenceTab.evaluate(() => window.opener === null)).toBe(true);
+  await evidenceTab.close();
+
+  await frame.getByRole("link", { name: "冻结输入链接" }).click();
+  await expect(page).toHaveURL(/read=input/);
+  await expect(
+    frame.getByRole("heading", { name: "Design Document" }),
+  ).toBeVisible();
+  await expect(frame.getByText("冻结设计文档正文")).toBeVisible();
+  await page.goBack();
+  await expect(
+    frame.getByRole("heading", { name: "工作总览", exact: true }),
+  ).toBeVisible();
+});
+
 test("领域目录在同一个左栏收起、展开和切换", async ({ page }) => {
   await page.goto("/?domain=software-development");
   const sidebar = page.locator("aside.sidebar");

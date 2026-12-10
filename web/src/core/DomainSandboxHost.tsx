@@ -37,6 +37,23 @@ type Props = {
   streamGeneration: number;
 };
 
+const coreViews = new Set(["core", "history", "settings", "packages"]);
+
+function openExternalLink(href: string) {
+  try {
+    const url = new URL(href);
+    if (
+      url.protocol === "https:" &&
+      url.origin !== location.origin &&
+      !url.username &&
+      !url.password
+    )
+      window.open(url.href, "_blank", "noopener,noreferrer");
+  } catch {
+    // Ignore malformed destinations supplied by an isolated page.
+  }
+}
+
 async function bridgeRpc(
   lease: Lease,
   method: string,
@@ -292,7 +309,7 @@ export function DomainSandboxHost({
           const { view, project, params } = data.target;
           const allowed =
             navigation.current.allowedViews.includes(view) ||
-            ["core", "history", "settings", "packages"].includes(view);
+            coreViews.has(view);
           if (
             allowed &&
             (project === undefined || typeof project === "string")
@@ -306,6 +323,43 @@ export function DomainSandboxHost({
                 });
             });
           }
+        } else if (
+          type === "follow-link" &&
+          typeof data.href === "string" &&
+          data.href.length <= 8192
+        ) {
+          const newTab = data.newTab === true;
+          if (newTab && !navigator.userActivation.isActive) return;
+          if (!data.href.startsWith("?")) {
+            if (newTab) openExternalLink(data.href);
+            return;
+          }
+          const query = new URLSearchParams(data.href);
+          const view = query.get("view") || contribution;
+          const current = navigation.current;
+          const domainPage = current.allowedViews.includes(view);
+          if (!domainPage && !coreViews.has(view)) return;
+          const project =
+            query.get("project_id") ??
+            (domainPage ? current.shell.project : undefined);
+          for (const key of ["domain", "view", "project_id", "asset_token"])
+            query.delete(key);
+          const params = routeParams(
+            Object.fromEntries(query),
+            false,
+          ) as Record<string, string>;
+          void permittedProject(project ?? "").then((ok) => {
+            if (!ok || lifetime.signal.aborted) return;
+            if (!newTab) {
+              navigation.current.shell.navigate({ view, project, params });
+              return;
+            }
+            if (!navigator.userActivation.isActive) return;
+            const url = new URLSearchParams({ ...params, view });
+            if (domainPage) url.set("domain", domain);
+            if (project) url.set("project_id", project);
+            window.open(`/?${url}`, "_blank", "noopener,noreferrer");
+          });
         } else if (type === "route") {
           const changes = routeParams(data.params, true);
           const route = navigation.current.shell.route;
@@ -323,7 +377,7 @@ export function DomainSandboxHost({
         [channel.port2],
       );
     },
-    [lease, epoch],
+    [lease, epoch, domain, contribution],
   );
 
   useLayoutEffect(() => {

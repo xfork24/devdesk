@@ -11,7 +11,7 @@ DevDesk 的 L0 内核负责项目、权限、流程和持久化，L1 为 Host �
 | [领域插件上手指南](onboard/README.md) | 从零初始化、建模、编写 Worker 处理器、构建 Web 页面到调试发布的完整实战教程 | 领域插件开发者 |
 | [内核目录与权限资产](kernel/README.md) | `kernel/core` 通用配置、`kernel/engineering` 工程扩展工具及 `permissions/backends/` | 平台维护者、安全与运行环境维护者 |
 | [领域开发 SDK](sdk/README.md) | `@devdesk/domain-sdk`、内核 SDK 契约、`devdesk-domain` CLI、Worker 运行时协议与前端构建工具链 | 领域插件与构建工具开发者 |
-| [内置领域插件](plugins/README.md) | `software-development`（0.6.49）与 `ecommerce-outbound`（0.1.20）两个官方领域包的业务模型、流程、处理器与界面 | 领域用户、参考实现阅读者 |
+| [内置领域插件](plugins/README.md) | `software-development`（0.6.50）与 `ecommerce-outbound`（0.1.20）两个官方领域包的业务模型、流程、处理器与界面 | 领域用户、参考实现阅读者 |
 | [Web 工作台与前端套件](web/README.md) | `web/src/core/` 工作台外壳、`@devdesk/web-sdk`、`@devdesk/web-kit` API 及前端构建与规范 | 前端与工作台开发者 |
 
 ## 按目标查找文档
