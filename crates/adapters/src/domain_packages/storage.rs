@@ -496,7 +496,7 @@ fn open_project_registry(host: &Path) -> Result<Option<(Connection, bool, bool)>
     Ok(has_storage.then_some((db, has_detached, has_identities)))
 }
 
-pub(crate) fn project_storage_root(host: &Path, project: &str) -> Result<Option<PathBuf>> {
+fn project_storage_binding(host: &Path, project: &str) -> Result<Option<(Option<Id>, Option<Id>)>> {
     let Some((db, has_detached, has_identities)) = open_project_registry(host)? else {
         return Ok(None);
     };
@@ -514,11 +514,17 @@ pub(crate) fn project_storage_root(host: &Path, project: &str) -> Result<Option<
     } else {
         binding.to_owned()
     };
-    let location: Option<(Option<String>, Option<Id>)> = db
-        .query_row(&sql, [project], |r| Ok((r.get(0)?, r.get(1)?)))
+    db.query_row(&sql, [project], |r| Ok((r.get(0)?, r.get(1)?)))
         .optional()
-        .map_err(storage)?;
-    match location {
+        .map_err(storage)
+}
+
+pub(crate) fn project_domain_id(host: &Path, project: &str) -> Result<Option<Id>> {
+    Ok(project_storage_binding(host, project)?.and_then(|(_, domain)| domain))
+}
+
+pub(crate) fn project_storage_root(host: &Path, project: &str) -> Result<Option<PathBuf>> {
+    match project_storage_binding(host, project)? {
         Some((Some(path), package)) => {
             let root = PathBuf::from(path);
             validate_root(&root, package.as_deref())?;

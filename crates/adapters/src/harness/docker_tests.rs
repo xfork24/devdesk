@@ -177,10 +177,83 @@ fn runtime_preflight_failure_preserves_safe_downstream_stderr_and_redacts_secret
 }
 
 #[test]
+fn names_use_domain_initials_full_role_suffix_and_first_eight_uuid_digits() {
+    let operation = Uuid::parse_str("01234567-89ab-4def-8123-0123456789ab").unwrap();
+    let name = container_name(
+        "software-development",
+        "8c8607bb",
+        "software-development.role-team-manager",
+        operation,
+    );
+    assert_eq!(name, "devdesk-sd-8c8607bb-team_manager-01234567");
+    assert_eq!(
+        container_name(
+            "software-development",
+            "8c8607bb",
+            "software-development.role-release-quality-assurance-lead",
+            operation,
+        ),
+        "devdesk-sd-8c8607bb-release_quality_assurance_lead-01234567"
+    );
+    assert!(
+        container_name("ecommerce-outbound", "shared", "worker", operation)
+            .starts_with("devdesk-eo-shared-worker-")
+    );
+    assert!(
+        container_name(
+            "core",
+            "global",
+            "builtin-devdesk-role-administrator",
+            operation
+        )
+        .starts_with("devdesk-core-global-administrator-")
+    );
+}
+
+#[test]
+#[ignore = "requires the real Docker daemon and the pinned infrastructure image"]
+fn legacy_container_can_still_be_found_stopped_and_removed() {
+    let dir = tempfile::tempdir().unwrap();
+    let sandbox = DockerSandbox::new(dir.path()).unwrap();
+    let operation = Uuid::new_v4();
+    let legacy = format!("devdesk-{}", operation.simple());
+    let output = sandbox
+        .call(vec![
+            "create".into(),
+            "--pull=never".into(),
+            "--network=none".into(),
+            "--name".into(),
+            legacy.clone(),
+            "--label".into(),
+            format!("devdesk.root={}", sandbox.root.display()),
+            "--label=devdesk.spec=legacy-fixture".into(),
+            "--entrypoint=/bin/sleep".into(),
+            crate::domain_packages::worker::IMAGE.into(),
+            "300".into(),
+        ])
+        .unwrap();
+    assert_eq!(output.code, 0);
+    let operation = operation.to_string();
+    let created = sandbox.inspect(&operation).unwrap().unwrap();
+    assert_eq!(created.name, legacy);
+    let other = tempfile::tempdir().unwrap();
+    let unrelated = DockerSandbox::new(other.path()).unwrap();
+    assert!(unrelated.inspect(&operation).is_err());
+    let running = sandbox.start(&operation).unwrap();
+    assert!(running.running);
+    assert_eq!(running.id, created.id);
+    sandbox.stop(&operation).unwrap();
+    assert!(sandbox.logs(&operation).unwrap().is_empty());
+    sandbox.remove(&operation).unwrap();
+    assert!(sandbox.inspect(&operation).unwrap().is_none());
+}
+
+#[test]
 fn delayed_observation_keeps_actual_runtime_and_exposes_real_overruns() {
     let mut receipt = ContainerReceipt {
         name: "fixture".into(),
         id: "fixture".into(),
+        operation_id: String::new(),
         image: "fixture".into(),
         running: false,
         status: "exited".into(),

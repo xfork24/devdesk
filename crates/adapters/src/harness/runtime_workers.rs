@@ -82,10 +82,12 @@ impl RuntimeWorkers {
             .runtime_binding
             .as_ref()
             .ok_or_else(|| err("blocked", "缺少运行时锁"))?;
-        require(
-            r.agent.id == r.session.agent && r.agent.agent_profile.is_some(),
-            "角色修订不一致",
-        )?;
+        let role = r
+            .agent
+            .agent_profile
+            .as_ref()
+            .filter(|_| r.agent.id == r.session.agent)
+            .ok_or_else(|| err("blocked", "角色修订不一致"))?;
         validate_managed_adapter(binding)?;
         let image = match &binding.installation.artifact {
             RuntimeArtifact::DockerImage { image_id } => image_id.clone(),
@@ -505,7 +507,7 @@ impl RuntimeWorkers {
             }
         };
         let sandbox = DockerSandbox::for_dataset(&root, &self.root)?;
-        let created = sandbox.create(&ContainerSpec {
+        let specification = ContainerSpec {
             host_gateway: acp_setup.is_some()
                 || model_connection.as_ref().is_some_and(|c| c.host_gateway),
             permissions: binding.permissions.clone(),
@@ -541,7 +543,13 @@ impl RuntimeWorkers {
             command_output_directory,
             sensitive_output: false,
             profile_target,
-        });
+        };
+        let created = sandbox.create_for(
+            &specification,
+            Some(&self.root),
+            r.session.project_id.as_deref(),
+            &role.role,
+        );
         if let Some(path) = env {
             fs::remove_file(path).map_err(storage)?;
         }

@@ -210,9 +210,40 @@ fn real_container_ownership_idempotence_stop_and_cleanup() {
     let operation = id();
     let spec=ContainerSpec { host_gateway:false, permissions: None,
         purpose:ContainerPurpose::Tests,nested_sandbox:false,credential_env_file:None,profile_file:None,bridge_file:None,runner_file:None,skill_directory:None,command_output_directory:None,sensitive_output:false,profile_target:None,project_id:id(),session_id:id(),operation_id:operation.clone(),image_id:support::image("codex"),workspace_dir:work.clone(),state,writable:true,writable_subdirectories:vec![],read_only_subdirectories:vec![],network:false,command:vec!["sh".into(),"-c".into(),"test ! -s /work/.git && test ! -e /var/run/docker.sock && (! touch /outside 2>/dev/null) && printf real-container > /work/proof && sleep 30".into()]};
-    let first = sandbox.create(&spec).unwrap();
+    let first = thread::scope(|threads| {
+        let retry = threads.spawn(|| sandbox.create(&spec).unwrap());
+        let first = sandbox.create(&spec).unwrap();
+        assert_eq!(first.id, retry.join().unwrap().id);
+        first
+    });
     assert!(!first.running);
-    assert_eq!(first.id, sandbox.create(&spec).unwrap().id);
+    assert_eq!(
+        first.name,
+        format!(
+            "devdesk-core-{}-test-{}",
+            &spec.project_id[..8],
+            &operation[..8]
+        )
+    );
+    let collision = ContainerSpec {
+        operation_id: format!("{}-0000-4000-8000-000000000001", &operation[..8]),
+        ..spec.clone()
+    };
+    let error = sandbox.create(&collision).unwrap_err();
+    assert!(error.message.contains("Docker 容器名称已被占用"));
+    assert!(sandbox.inspect(&collision.operation_id).unwrap().is_none());
+    assert_eq!(sandbox.inspect(&operation).unwrap().unwrap().id, first.id);
+    let renamed = format!("devdesk-test-renamed-{operation}");
+    assert!(
+        std::process::Command::new("docker")
+            .args(["rename", &first.id, &renamed])
+            .status()
+            .unwrap()
+            .success()
+    );
+    let retry = sandbox.create(&spec).unwrap();
+    assert_eq!(first.id, retry.id);
+    assert_eq!(retry.name, renamed);
     let mut different = spec.clone();
     different.network = true;
     assert!(sandbox.create(&different).is_err());

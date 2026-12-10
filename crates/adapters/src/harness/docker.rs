@@ -1,11 +1,63 @@
 //! Docker resource service. Agents receive an isolated work directory, never the daemon socket.
 use super::*;
 use crate::process::{Output, capture, capture_split};
-use std::time::Duration;
+use std::{sync::Mutex, time::Duration};
+use uuid::Uuid;
 
 pub const DAEMON_UNAVAILABLE: &str = "docker_daemon_unavailable";
 pub const DAEMON_UNAVAILABLE_MESSAGE: &str =
     "无法连接 Docker。请确认 Docker Desktop 或 Docker 服务已启动。";
+
+const OPERATION_LABEL: &str = "devdesk.operation";
+static CREATE_LOCKS: [Mutex<()>; 256] = [const { Mutex::new(()) }; 256];
+
+fn domain_abbreviation(domain: &str) -> String {
+    let mut words = domain
+        .split(|c: char| !c.is_ascii_alphanumeric())
+        .filter(|s| !s.is_empty())
+        .peekable();
+    let first = words.next().unwrap_or("core");
+    if words.peek().is_none() {
+        return first
+            .chars()
+            .take(8)
+            .collect::<String>()
+            .to_ascii_lowercase();
+    }
+    std::iter::once(first)
+        .chain(words)
+        .filter_map(|word| word.chars().next())
+        .take(8)
+        .collect::<String>()
+        .to_ascii_lowercase()
+}
+
+fn short_uuid(id: Uuid) -> String {
+    id.simple().to_string()[..8].to_owned()
+}
+
+pub(crate) fn container_name(domain: &str, project: &str, role: &str, operation: Uuid) -> String {
+    let domain = domain_abbreviation(domain);
+    let role = role
+        .match_indices("role-")
+        .find(|(offset, _)| *offset == 0 || matches!(role.as_bytes()[*offset - 1], b'.' | b'-'))
+        .map_or(role, |(offset, marker)| &role[offset + marker.len()..]);
+    let role = if role.is_empty() {
+        "role".into()
+    } else {
+        role.chars()
+            .map(|c| {
+                if c.is_ascii_alphanumeric() || c == '.' {
+                    c
+                } else {
+                    '_'
+                }
+            })
+            .collect::<String>()
+    };
+    let suffix = short_uuid(operation);
+    format!("devdesk-{domain}-{project}-{role}-{suffix}")
+}
 
 fn has_standalone_secret_prefix(lower: &str, prefix: &str) -> bool {
     lower.match_indices(prefix).any(|(idx, _)| {
@@ -179,6 +231,8 @@ fn create_failure(code: i32, stderr: &[u8]) -> Error {
         || diagnostic.contains("operation not permitted")
     {
         "Docker 创建权限不足"
+    } else if diagnostic.contains("container name") && diagnostic.contains("already in use") {
+        "Docker 容器名称已被占用"
     } else if diagnostic.contains("cannot connect") || diagnostic.contains("connection refused") {
         "Docker daemon 连接失败"
     } else {
@@ -242,6 +296,8 @@ pub struct ContainerSpec {
 pub struct ContainerReceipt {
     pub name: String,
     pub id: String,
+    #[serde(default)]
+    operation_id: String,
     pub image: String,
     pub running: bool,
     pub status: String,
@@ -283,6 +339,7 @@ pub struct DockerSandbox {
     user: String,
     runtime_cache: Option<PathBuf>,
     minimum_runtime_free_bytes: u64,
+    dataset_root: Option<PathBuf>,
 }
 
 pub(crate) fn require_local_daemon() -> Result<()> {
@@ -501,6 +558,7 @@ impl DockerSandbox {
             // Cross-project sharing is an explicit opt-in, independent of the
             // Host's installation/image cache configuration.
             runtime_cache: std::env::var_os("DEVDESK_SHARED_DEPENDENCY_CACHE").map(PathBuf::from),
+            dataset_root: None,
             minimum_runtime_free_bytes: match std::env::var("DEVDESK_RUNTIME_MIN_FREE_BYTES") {
                 Ok(value) => value
                     .parse::<u64>()
@@ -519,6 +577,7 @@ impl DockerSandbox {
     }
     pub fn for_dataset(root: &Path, data: &Path) -> Result<Self> {
         let mut sandbox = Self::new(root)?;
+        sandbox.dataset_root = Some(fs::canonicalize(data).map_err(storage)?);
         if sandbox.runtime_cache.is_none() {
             sandbox.runtime_cache = Some(crate::storage_maintenance::shared_runtime(data)?);
         }
@@ -589,10 +648,8 @@ impl DockerSandbox {
     fn call(&self, args: Vec<String>) -> Result<Output> {
         capture("docker", &args, Duration::from_secs(30))
     }
-    fn name(operation: &str) -> Result<String> {
-        let id = uuid::Uuid::parse_str(operation)
-            .map_err(|_| err("invalid_params", "容器操作 ID 必须是 UUID"))?;
-        Ok(format!("devdesk-{}", id.simple()))
+    fn operation(operation: &str) -> Result<Uuid> {
+        Uuid::parse_str(operation).map_err(|_| err("invalid_params", "容器操作 ID 必须是 UUID"))
     }
     fn checked_path(&self, path: &Path) -> Result<PathBuf> {
         let path = fs::canonicalize(path).map_err(storage)?;
@@ -606,71 +663,105 @@ impl DockerSandbox {
         )?;
         Ok(path)
     }
-    fn inspect_owned(&self, name: &str) -> Result<Option<(ContainerReceipt, Value)>> {
-        let inspect = || self.call(vec!["container".into(), "inspect".into(), name.into()]);
-        let mut output = inspect()?;
+    pub fn inspect(&self, operation_id: &str) -> Result<Option<ContainerReceipt>> {
+        let _span = performance::Span::new("docker.inspect");
+        let operation = Self::operation(operation_id)?;
+        let identity = operation.to_string();
+        let legacy_name = format!("devdesk-{}", operation.simple());
+        let output = self.call(vec![
+            "container".into(),
+            "ls".into(),
+            "--all".into(),
+            "--no-trunc".into(),
+            "--filter".into(),
+            "label=devdesk.root".into(),
+            "--format".into(),
+            format!("{{{{.ID}}}}\t{{{{.Names}}}}\t{{{{.Label \"{OPERATION_LABEL}\"}}}}"),
+        ])?;
         if output.code != 0 {
-            // Differentiate an absent object from an unreachable daemon. Never infer deletion from a transport failure.
+            // An unreachable daemon does not prove that a container is gone.
             daemon_info("{{.ServerVersion}}", Duration::from_secs(5))?;
-            let ls = self.call(vec![
-                "container".into(),
-                "ls".into(),
-                "--all".into(),
-                "--filter".into(),
-                format!("name=^/{name}$"),
-                "--format".into(),
-                "{{.ID}}".into(),
-            ])?;
-            if ls.code != 0 {
-                daemon_info("{{.ServerVersion}}", Duration::from_secs(5))?;
+        }
+        require(
+            output.code == 0 && !output.truncated,
+            "无法核对 Docker 容器列表",
+        )?;
+        let listing = std::str::from_utf8(&output.stdout).map_err(storage)?;
+        let mut found = None;
+        for line in listing.lines() {
+            let mut columns = line.split('\t');
+            let (Some(id), Some(name), Some(label)) =
+                (columns.next(), columns.next(), columns.next())
+            else {
+                return Err(err("needs_reconciliation", "无法解析 Docker 容器列表"));
+            };
+            if (label == identity || (label.is_empty() && name == legacy_name))
+                && found.replace(id).is_some()
+            {
+                return Err(err("needs_reconciliation", "同一操作存在多个 Docker 容器"));
             }
-            require(ls.code == 0 && !ls.truncated, "无法核对 Docker 容器列表")?;
-            if ls.stdout.trim_ascii().is_empty() {
-                return Ok(None);
-            }
-            // A reconnect or an in-flight create can make the exact name
-            // visible between inspect and list.
-            output = inspect()?;
-            if output.code != 0 {
-                daemon_info("{{.ServerVersion}}", Duration::from_secs(5))?;
-                return Err(err("needs_reconciliation", "容器存在但无法核对"));
-            }
+        }
+        let Some(id) = found else {
+            return Ok(None);
+        };
+        let output = self.call(vec!["container".into(), "inspect".into(), id.into()])?;
+        if output.code != 0 {
+            daemon_info("{{.ServerVersion}}", Duration::from_secs(5))?;
+            return Err(err("needs_reconciliation", "容器存在但无法核对"));
         }
         require(!output.truncated, "容器元数据超出限制")?;
         let value: Value = serde_json::from_slice(&output.stdout).map_err(storage)?;
         let row = &value[0];
+        let name = row["Name"]
+            .as_str()
+            .unwrap_or_default()
+            .trim_start_matches('/');
+        let labels = &row["Config"]["Labels"];
         require(
-            row["Config"]["Labels"]["devdesk.root"] == self.root.to_string_lossy().as_ref(),
-            "容器不属于当前项目执行根目录",
+            row["Id"] == id
+                && labels["devdesk.root"] == self.root.to_string_lossy().as_ref()
+                && (labels[OPERATION_LABEL] == identity
+                    || (labels[OPERATION_LABEL].is_null() && name == legacy_name)),
+            "容器归属与当前执行操作不符",
         )?;
-        let digest = row["Config"]["Labels"]["devdesk.spec"]
+        let digest = labels["devdesk.spec"]
             .as_str()
             .ok_or_else(|| err("blocked", "容器缺少规格摘要"))?;
-        Ok(Some((
-            ContainerReceipt {
-                name: name.into(),
-                id: row["Id"].as_str().unwrap_or_default().into(),
-                image: row["Image"].as_str().unwrap_or_default().into(),
-                running: row["State"]["Running"].as_bool().unwrap_or(false),
-                status: row["State"]["Status"].as_str().unwrap_or("unknown").into(),
-                exit_code: row["State"]["ExitCode"].as_i64().unwrap_or(-1),
-                specification_digest: digest.into(),
-                started_at: container_timestamp(&row["State"]["StartedAt"])?,
-                finished_at: container_timestamp(&row["State"]["FinishedAt"])?,
-            },
-            row.clone(),
-        )))
+        Ok(Some(ContainerReceipt {
+            name: name.into(),
+            id: id.into(),
+            operation_id: identity,
+            image: row["Image"].as_str().unwrap_or_default().into(),
+            running: row["State"]["Running"].as_bool().unwrap_or(false),
+            status: row["State"]["Status"].as_str().unwrap_or("unknown").into(),
+            exit_code: row["State"]["ExitCode"].as_i64().unwrap_or(-1),
+            specification_digest: digest.into(),
+            started_at: container_timestamp(&row["State"]["StartedAt"])?,
+            finished_at: container_timestamp(&row["State"]["FinishedAt"])?,
+        }))
     }
-    pub fn inspect(&self, operation_id: &str) -> Result<Option<ContainerReceipt>> {
-        let _span = performance::Span::new("docker.inspect");
-        Ok(self
-            .inspect_owned(&Self::name(operation_id)?)?
-            .map(|(r, _)| r))
-    }
-    /// Deterministic names allow reconciliation if creation succeeded before its receipt was persisted.
     pub fn create(&self, spec: &ContainerSpec) -> Result<ContainerReceipt> {
+        let role = match spec.purpose {
+            ContainerPurpose::Harness => "role",
+            ContainerPurpose::Tests => "test",
+        };
+        self.create_for(
+            spec,
+            self.dataset_root.as_deref(),
+            Some(&spec.project_id),
+            role,
+        )
+    }
+
+    pub(crate) fn create_for(
+        &self,
+        spec: &ContainerSpec,
+        dataset: Option<&Path>,
+        project: Option<&str>,
+        role: &str,
+    ) -> Result<ContainerReceipt> {
         let _span = performance::Span::new("docker.create");
-        let name = Self::name(&spec.operation_id)?;
+        let operation = Self::operation(&spec.operation_id)?;
         if let Some(p) = &spec.permissions {
             require(
                 spec.purpose == ContainerPurpose::Harness
@@ -793,13 +884,32 @@ impl DockerSandbox {
             "{:x}",
             Sha256::digest(serde_json::to_vec(&identity).map_err(storage)?)
         );
-        if let Some((receipt, _)) = self.inspect_owned(&name)? {
+        // A retry must reuse the same operation even if its display metadata differs.
+        let _creation = CREATE_LOCKS[usize::from(operation.as_bytes()[0])]
+            .lock()
+            .map_err(storage)?;
+        if let Some(receipt) = self.inspect(&spec.operation_id)? {
             require(
                 receipt.specification_digest == digest,
                 "操作 ID 被不同容器规格复用",
             )?;
             return Ok(receipt);
         }
+        let domain = dataset.zip(project).and_then(|(root, id)| {
+            crate::domain_packages::project_domain_id(root, id)
+                .ok()
+                .flatten()
+        });
+        let project = match project {
+            Some(GLOBAL_DISCUSSION_NAMESPACE) | None => "global".into(),
+            Some(id) => short_uuid(Self::operation(id)?),
+        };
+        let name = container_name(
+            domain.as_deref().unwrap_or("core"),
+            &project,
+            role,
+            operation,
+        );
         let policy_files = if let Some(p) = &spec.permissions {
             let body = serde_json::to_vec(p).map_err(storage)?;
             let digest = format!("{:x}", Sha256::digest(&body));
@@ -1110,6 +1220,8 @@ done"#;
             "--label".into(),
             format!("devdesk.spec={digest}"),
             "--label".into(),
+            format!("{OPERATION_LABEL}={operation}"),
+            "--label".into(),
             format!("devdesk.project={}", spec.project_id),
             "--label".into(),
             format!("devdesk.session={}", spec.session_id),
@@ -1326,7 +1438,7 @@ done"#;
             ));
         }
         let output = capture_split("docker", &args, Duration::from_secs(30))?;
-        // Even a create error may be an ambiguous receipt; inspect the deterministic identity.
+        // Even a create error may be an ambiguous receipt; inspect the stable operation.
         let receipt = self
             .inspect(&spec.operation_id)?
             .ok_or_else(|| create_failure(output.code, &output.stderr))?;
@@ -1340,7 +1452,7 @@ done"#;
             .ok_or_else(|| err("not_found", "容器不存在"))?;
         require(!receipt.running, "不能对运行中的 worker 创建第二个协议连接")?;
         let mut command = std::process::Command::new("docker");
-        command.args(["start", "--attach", "--interactive", &receipt.name]);
+        command.args(["start", "--attach", "--interactive", &receipt.id]);
         Ok(command)
     }
     pub fn logs(&self, operation: &str) -> Result<String> {
@@ -1357,7 +1469,10 @@ done"#;
         operation: &str,
         receipt: &ContainerReceipt,
     ) -> Result<(String, String)> {
-        require(receipt.name == Self::name(operation)?, "日志容器归属不符")?;
+        require(
+            receipt.operation_id == Self::operation(operation)?.to_string(),
+            "日志容器归属不符",
+        )?;
         require(!receipt.running, "日志仅在执行静止后导出")?;
         let output = crate::process::capture_split(
             "docker",
@@ -1375,12 +1490,11 @@ done"#;
         ))
     }
     pub fn start(&self, operation_id: &str) -> Result<ContainerReceipt> {
-        let name = Self::name(operation_id)?;
         let receipt = self
             .inspect(operation_id)?
             .ok_or_else(|| err("not_found", "容器不存在"))?;
         if !receipt.running {
-            let result = self.call(vec!["start".into(), name])?;
+            let result = self.call(vec!["start".into(), receipt.id])?;
             require(result.code == 0, "容器启动失败，需核对原资源")?;
         }
         self.inspect(operation_id)?
@@ -1391,12 +1505,7 @@ done"#;
             return Ok(());
         };
         if receipt.running {
-            let result = self.call(vec![
-                "stop".into(),
-                "--time".into(),
-                "5".into(),
-                receipt.name,
-            ])?;
+            let result = self.call(vec!["stop".into(), "--time".into(), "5".into(), receipt.id])?;
             if result.code != 0 {
                 daemon_info("{{.ServerVersion}}", Duration::from_secs(5))?;
             }
@@ -1413,7 +1522,7 @@ done"#;
             return Ok(());
         };
         require(!receipt.running, "必须先证明容器停止，再清理资源")?;
-        let result = self.call(vec!["rm".into(), receipt.name])?;
+        let result = self.call(vec!["rm".into(), receipt.id])?;
         require(
             result.code == 0 && self.inspect(operation_id)?.is_none(),
             "容器清理尚未确认",

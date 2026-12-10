@@ -3,8 +3,8 @@
 //! Each pooled worker runs the kernel's `domain-worker.mjs --serve` inside a bounded Docker
 //! container (`--network=none --read-only --cap-drop=ALL --security-opt=no-new-privileges` with
 //! strict memory/CPU/PID limits) and serves newline-delimited JSON-RPC requests over stdin/stdout.
-//! Workers are keyed by `(package_digest, entry_path)`, recycled after a call ceiling or idle TTL,
-//! evicted LRU when the global pool cap is reached, and killed/removed immediately on timeout or
+//! Workers are keyed by package digest and entry path, recycled after a call ceiling or idle TTL,
+//! evicted LRU when the pool reaches its retention threshold, and removed on timeout or
 //! protocol/worker failure so a tainted container is never reused.
 use super::*;
 use std::{
@@ -32,8 +32,9 @@ pub const API: u64 = 2;
 const MEMORY_MB: u64 = 128;
 const CPUS: u64 = 1;
 const PIDS: u64 = 48;
-/// Default pool capacity: supports 20+ concurrent domains warm without unbounded containers.
+/// Total retention threshold. Busy workers can exceed it when there are no idle workers to evict.
 pub const POOL_MAX_TOTAL: usize = 24;
+/// Maximum idle workers retained for the same package and entry.
 pub const POOL_MAX_PER_PACKAGE: usize = 2;
 pub const POOL_MAX_CALLS_PER_WORKER: u64 = 500;
 const POOL_IDLE_TTL: Duration = Duration::from_secs(120);
@@ -97,12 +98,13 @@ impl Default for WorkerPoolConfig {
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 struct WorkerKey {
+    domain: String,
     digest: String,
     entry: String,
 }
 
 struct PooledWorker {
-    container_name: Option<String>,
+    container_id_dir: Option<tempfile::TempDir>,
     child: Child,
     stdin: Option<ChildStdin>,
     responses: mpsc::Receiver<std::io::Result<String>>,
@@ -119,7 +121,7 @@ impl Drop for PooledWorker {
         let _ = self.stdin.take();
         let _ = self.child.kill();
         let _ = self.child.wait();
-        if let Some(container) = self.container_name.take() {
+        if let Some(container) = self.container_id() {
             let _ = crate::process::capture(
                 "docker",
                 &["rm".into(), "-f".into(), container],
@@ -130,15 +132,24 @@ impl Drop for PooledWorker {
 }
 
 impl PooledWorker {
-    fn spawn(backend: WorkerBackend, entry_bytes: &[u8]) -> Result<Self> {
+    fn container_id(&self) -> Option<String> {
+        // A shortened name can collide. Docker writes this file only after creating our container.
+        let path = self.container_id_dir.as_ref()?.path().join("cid");
+        let value = fs::read_to_string(path).ok()?;
+        let id = value.trim();
+        (id.len() == 64 && id.bytes().all(|b| b.is_ascii_hexdigit())).then(|| id.to_owned())
+    }
+
+    fn spawn(backend: WorkerBackend, domain: &str, entry_bytes: &[u8]) -> Result<Self> {
         let bootstrap = mounted(BOOTSTRAP.as_bytes())?;
         let entry = mounted(entry_bytes)?;
-        let (mut command, container_name) = match backend {
+        let (mut command, container_id_dir) = match backend {
             WorkerBackend::Docker => {
-                let container = format!("devdesk-domain-{}", Uuid::new_v4());
+                let container =
+                    crate::docker::container_name(domain, "shared", "worker", Uuid::new_v4());
+                let container_id_dir = tempfile::tempdir().map_err(storage)?;
                 let args = [
-                    "run".to_owned(),
-                    "--rm".into(),
+                    "--rm".to_owned(),
                     "-i".into(),
                     "--pull=never".into(),
                     "--network=none".into(),
@@ -149,7 +160,7 @@ impl PooledWorker {
                     format!("--cpus={CPUS}"),
                     format!("--pids-limit={PIDS}"),
                     "--name".into(),
-                    container.clone(),
+                    container,
                     "--mount".into(),
                     format!(
                         "type=bind,source={},target=/bootstrap.mjs,readonly",
@@ -168,8 +179,11 @@ impl PooledWorker {
                     "--serve".into(),
                 ];
                 let mut cmd = Command::new("docker");
-                cmd.args(args);
-                (cmd, Some(container))
+                cmd.arg("run")
+                    .arg("--cidfile")
+                    .arg(container_id_dir.path().join("cid"))
+                    .args(args);
+                (cmd, Some(container_id_dir))
             }
             WorkerBackend::LocalNode => {
                 let mut cmd = Command::new("node");
@@ -246,7 +260,7 @@ impl PooledWorker {
             }
         });
         Ok(Self {
-            container_name,
+            container_id_dir,
             child,
             stdin: Some(stdin),
             responses: rx,
@@ -506,7 +520,7 @@ impl DomainWorkerPool {
             self.reuses.fetch_add(1, Ordering::Relaxed);
             return Ok((worker, true));
         }
-        match PooledWorker::spawn(self.config.backend, entry_bytes) {
+        match PooledWorker::spawn(self.config.backend, &key.domain, entry_bytes) {
             Ok(worker) => {
                 self.spawns.fetch_add(1, Ordering::Relaxed);
                 Ok((worker, false))
@@ -567,19 +581,14 @@ impl DomainWorkerPool {
         }
     }
 
-    pub fn request_raw(
+    fn request_raw(
         &self,
-        digest: &str,
-        entry_path: &str,
+        key: &WorkerKey,
         entry_bytes: &[u8],
         method: &str,
         params: Value,
         timeout: Duration,
     ) -> Result<Value> {
-        let key = WorkerKey {
-            digest: digest.to_owned(),
-            entry: entry_path.to_owned(),
-        };
         let id = Uuid::new_v4().to_string();
         let payload =
             serde_json::to_vec(&json!({"jsonrpc":"2.0","id":id,"method":method,"params":params}))
@@ -587,7 +596,7 @@ impl DomainWorkerPool {
 
         // If a warm pooled worker died while idle (e.g., Docker daemon restart), retry once on a fresh worker.
         for attempt in 0..2 {
-            let (mut worker, was_reused) = self.checkout(&key, entry_bytes)?;
+            let (mut worker, was_reused) = self.checkout(key, entry_bytes)?;
             let call_result = worker.call(&payload, timeout, self.config.backend);
             match call_result {
                 Ok(response) => {
@@ -598,12 +607,12 @@ impl DomainWorkerPool {
                         Ok(_) => true,
                         Err(e) => e.code == "domain_handler_rejected",
                     };
-                    self.checkin(&key, worker, healthy);
+                    self.checkin(key, worker, healthy);
                     return decoded;
                 }
                 Err(error) => {
                     // Always discard a worker that failed transport or timed out.
-                    self.checkin(&key, worker, false);
+                    self.checkin(key, worker, false);
                     if was_reused
                         && attempt == 0
                         && error.code != "needs_reconciliation"
@@ -670,8 +679,11 @@ fn request(package: &Package, runtime: &Runtime, method: &str, params: Value) ->
     };
     let entry_bytes = &package.files[&runtime.entry];
     GLOBAL_POOL.request_raw(
-        &package.digest,
-        &runtime.entry,
+        &WorkerKey {
+            domain: package.manifest.id.clone(),
+            digest: package.digest.clone(),
+            entry: runtime.entry.clone(),
+        },
         entry_bytes,
         method,
         params,
@@ -757,6 +769,63 @@ mod tests {
     use super::*;
 
     #[test]
+    #[ignore = "requires the real Docker daemon and the pinned domain worker image"]
+    fn docker_worker_uses_the_shared_domain_name() {
+        let mut worker = PooledWorker::spawn(
+            WorkerBackend::Docker,
+            "ecommerce-outbound",
+            b"export const handlers = { 'sample.ping': () => ({ ok: true }) };",
+        )
+        .unwrap();
+        let request = br#"{"jsonrpc":"2.0","id":"fixture","method":"describe","params":{}}
+"#;
+        let response = worker
+            .call(request, TIMEOUT, WorkerBackend::Docker)
+            .unwrap();
+        assert_eq!(
+            answer(response, "fixture", None).unwrap()["handlers"],
+            json!(["sample.ping"])
+        );
+        let id = worker.container_id().unwrap();
+        let inspected = crate::process::capture(
+            "docker",
+            &[
+                "container".into(),
+                "inspect".into(),
+                "--format={{.Name}}".into(),
+                id.clone(),
+            ],
+            TIMEOUT,
+        )
+        .unwrap();
+        assert_eq!(inspected.code, 0);
+        let name = std::str::from_utf8(&inspected.stdout).unwrap().trim();
+        let suffix = name.strip_prefix("/devdesk-eo-shared-worker-").unwrap();
+        assert_eq!(suffix.len(), 8);
+        assert!(suffix.bytes().all(|b| b.is_ascii_hexdigit()));
+        let list = || {
+            crate::process::capture(
+                "docker",
+                &[
+                    "ps".into(),
+                    "--all".into(),
+                    format!("--filter=id={id}"),
+                    "--quiet".into(),
+                ],
+                TIMEOUT,
+            )
+            .unwrap()
+        };
+        let running = list();
+        assert_eq!(running.code, 0);
+        assert!(!running.stdout.trim_ascii().is_empty());
+        drop(worker);
+        let removed = list();
+        assert_eq!(removed.code, 0);
+        assert!(removed.stdout.trim_ascii().is_empty());
+    }
+
+    #[test]
     fn persistent_pool_reuses_workers_evicts_lru_and_recovers_from_timeout() {
         let pool = DomainWorkerPool::new(WorkerPoolConfig {
             backend: WorkerBackend::LocalNode,
@@ -775,12 +844,16 @@ export const handlers = {
 "#;
         let entry_b = br#"export const handlers = { "b.ping": () => ({ ok: "b" }) };"#;
         let entry_c = br#"export const handlers = { "c.ping": () => ({ ok: "c" }) };"#;
+        let [key_a, key_b, key_c] = ["a", "b", "c"].map(|domain| WorkerKey {
+            domain: domain.into(),
+            digest: format!("dig-{domain}"),
+            entry: "w.mjs".into(),
+        });
 
         // Same worker is reused across multiple calls (calls counter increments in warm worker).
         let r1 = pool
             .request_raw(
-                "dig-a",
-                "w.mjs",
+                &key_a,
                 entry_a,
                 "invoke",
                 json!({"handler":"a.echo","input":1}),
@@ -789,8 +862,7 @@ export const handlers = {
             .unwrap();
         let r2 = pool
             .request_raw(
-                "dig-a",
-                "w.mjs",
+                &key_a,
                 entry_a,
                 "invoke",
                 json!({"handler":"a.echo","input":2}),
@@ -805,8 +877,7 @@ export const handlers = {
         // Business refusal keeps the worker warm & reusable!
         let refused = pool
             .request_raw(
-                "dig-a",
-                "w.mjs",
+                &key_a,
                 entry_a,
                 "invoke",
                 json!({"handler":"a.refuse","input":{}}),
@@ -816,8 +887,7 @@ export const handlers = {
         assert_eq!(refused.code, "domain_handler_rejected");
         let r3 = pool
             .request_raw(
-                "dig-a",
-                "w.mjs",
+                &key_a,
                 entry_a,
                 "invoke",
                 json!({"handler":"a.echo","input":3}),
@@ -830,8 +900,7 @@ export const handlers = {
         // Timeout kills and discards the hung worker; next call spawns a fresh clean worker (calls resets to 1).
         let timed_out = pool
             .request_raw(
-                "dig-a",
-                "w.mjs",
+                &key_a,
                 entry_a,
                 "invoke",
                 json!({"handler":"a.hang","input":{}}),
@@ -841,8 +910,7 @@ export const handlers = {
         assert_eq!(timed_out.code, "needs_reconciliation");
         let r4 = pool
             .request_raw(
-                "dig-a",
-                "w.mjs",
+                &key_a,
                 entry_a,
                 "invoke",
                 json!({"handler":"a.echo","input":4}),
@@ -854,8 +922,7 @@ export const handlers = {
 
         // Global max_total = 2 evicts LRU idle worker when a 3rd domain arrives.
         pool.request_raw(
-            "dig-b",
-            "w.mjs",
+            &key_b,
             entry_b,
             "invoke",
             json!({"handler":"b.ping","input":{}}),
@@ -863,8 +930,7 @@ export const handlers = {
         )
         .unwrap();
         pool.request_raw(
-            "dig-c",
-            "w.mjs",
+            &key_c,
             entry_c,
             "invoke",
             json!({"handler":"c.ping","input":{}}),

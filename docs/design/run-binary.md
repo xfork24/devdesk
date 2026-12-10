@@ -58,6 +58,14 @@ DevDesk 受管运行 **Codex (`0.167.0`)、DSH (`0.2.2-rc.1`)、Pi (`1.6.0`)、O
 
 发行构建在启动调度前会预检已保存的 GitHub Token 与模型凭据；若带 `--prepare-credentials` 启动，任何凭据预检失败都会在监听端口前立即退出。各 Harness 协议与模型连接矩阵见[接入参考](reference/integrations.md#harness-与模型服务)。
 
+### 在 Docker 中识别执行容器
+
+新建容器使用 `devdesk-{领域缩写}-{项目短 ID}-{角色}-{短 UUID}`。例如软件开发的 `software-development` 缩为 `sd`，电商出库的 `ecommerce-outbound` 缩为 `eo`。项目和末段均直接使用对应 UUID 的前 8 位十六进制字符。角色保留冻结 Role ID 在 `role-` 后的完整部分，短横线及 Docker 容器名不支持的字符换成下划线，例如 `software-development.role-team-manager` 得到 `team_manager`。全局讨论使用 `core-global`，同一领域共用的处理器 Worker 使用 `shared-worker`，例如 `devdesk-eo-shared-worker-01234567`。
+
+Host 结合完整的 `devdesk.operation` 标签和执行根目录核对容器归属。已有的 `devdesk-{旧 UUID}` 容器仍能通过原有名称被核对和清理。
+
+JavaScript 领域 Worker 按包摘要和入口复用，每个进程一次处理一个调用。并发调用没有空闲 Worker 可用时，Host 会启动新进程。默认每个包入口最多保留 2 个空闲 Worker，Host 池达到 24 个时开始淘汰空闲 Worker。全部忙碌时进程总数可以暂时超过 24。这些值目前是 Host 的内置默认值。工程测试和外部工具使用独立的执行容器，WASM 领域处理器在 Host 进程内执行。
+
 ## 数据与退出
 
 ### 目录布局与版本升级

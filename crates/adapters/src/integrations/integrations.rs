@@ -376,6 +376,7 @@ impl NativeTools {
     fn run(
         &self,
         id: &str,
+        project: Option<&str>,
         source: &IntegrationDefinition,
         binding: &IntegrationBinding,
         image: &str,
@@ -471,7 +472,7 @@ impl NativeTools {
         };
         let docker = DockerSandbox::new(&self.root)?;
         let request = json!({"invocation_id":id,"action":action,"source":source.source,"binding":binding,"tool":tool,"arguments":arguments,"secret":if action=="oauth"{None}else{self.secret(binding,source,image,permissions)?}});
-        docker.create(&spec)?;
+        docker.create_for(&spec, Some(self.host_root()), project, "tool")?;
         let output = crate::process::capture_command_limited(
             docker.attach_command(&spec.operation_id)?,
             Duration::from_millis(binding.timeout_ms + 5000),
@@ -517,6 +518,7 @@ impl NativeTools {
         };
         let result = self.run(
             &id(),
+            None,
             &source,
             &b,
             image,
@@ -559,6 +561,7 @@ impl NativeTools {
         require(!self.revoked(&i.tool)?, "接入已紧急停用")?;
         let value = self.run(
             &i.id,
+            i.project_id.as_deref(),
             &i.tool.integration,
             &i.tool.binding,
             &i.image_id,
@@ -849,6 +852,7 @@ impl ports::ToolExecutor for NativeTools {
         let probe_id = format!("{}:reconcile", i.id);
         let value = self.run(
             &probe_id,
+            i.project_id.as_deref(),
             &i.tool.integration,
             &i.tool.binding,
             &i.image_id,
@@ -874,6 +878,7 @@ impl ports::ToolExecutor for NativeTools {
     ) -> Result<Value> {
         self.run(
             &id(),
+            None,
             source,
             binding,
             image,
