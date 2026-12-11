@@ -48,27 +48,24 @@
 
 - **1 个扩展钩子（`hooks`）**：`test_discovery`，且要求绑定处理器必须声明 `core: "engineering.git.snapshot"`。
 - **2 个资源集合（`resources`）**：`reporters`（测试报告器脚本）与 `authoring_guidance`（如独立 Red 测试编写自检指引），要求指向包内 `runtime/` 下的非空 UTF-8 文本文件（单文件不超过 64 KiB）。
-- **1 个工作流自动提供输入（`provided_inputs`）**：`test_configuration`（来源 `ProvidedSource::VerificationConfiguration`），当工作流输入端口声明 `provided_by: "engineering.tests/1"` 时，由内核在启动时自动填充项目的测试配置。
+- **工作流输入**。扩展登记 `test_configuration`，提供者键为 `verification_configuration`。工作流输入端口声明 `provided_by: "engineering.tests/1"` 后，由工程扩展解析项目测试配置，内核在启动时将其纳入冻结输入。
 
 ## 2. 注册机制（`crates/engineering/src/lib.rs`）
 
-Host 进程启动时调用 `devdesk_engineering::register()`（幂等，受 `OnceLock` 保护），将 `git_extension()` 与 `tests_extension()` 返回的 `ExtensionDescriptor` 写入 `devdesk-core` 的动态平台注册表（`devdesk_core::register_extension`）：
-
-- 注册后的扩展组会自动出现在 `GET /capabilities` 与 `devdesk-host capabilities --print` 的 `extensions` 字段中，其处理器同时进入 `platform_handlers`（共 54 个平台处理器中，42 个属于通用内核，10 个属于 `engineering.git/1`，2 个属于 `engineering.tests/1`）。
-- 仅启动通用内核的单元测试（`PlatformRegistry::kernel_only()`）不含任何工程处理器，确保内核代码对工程词汇保持零硬编码依赖。
+启用 `builtin-engineering` 的 Host 由工程适配器调用 `devdesk_engineering::register()`，幂等登记扩展组、工具配置包、工程 RPC 和运行编排。组与处理器分别出现在 `/capabilities` 的 `extensions` 和 `platform_handlers` 中。 [注册实现](../../crates/engineering/src/lib.rs#L1158) · [调用面及处理器清单](../design/reference/tools-and-primitives.md#发布目录与授权层次)
 
 ## 3. 扩展门控与 `extension_unavailable` 拒绝规则
 
-`crates/adapters/src/domain_packages.rs` 与内核执行路径在安装期与运行期实施双重门控：
+[领域包运行端](../../crates/adapters/src/domain_packages/package.rs)与内核执行路径在安装期和运行期复核扩展依赖。
 
-1. **包安装期引用门控（`check_engineering_references`）**：读取领域包的 `configurations/` 后，若任一源定义通过边引用了 `kernel/engineering/` 中的工具修订，而清单 `requires.extensions` 未列出其所属扩展组，则直接返回 `extension_unavailable` 并指明缺失的扩展组。
+1. **包安装期引用门控（`check_extension_references`）**。领域源定义引用已注册的扩展工具时，清单 `requires.extensions` 必须包含其所属组。缺失时返回 `extension_unavailable`。
 2. **包安装期使用面门控（`gate_extensions`）**：以下任一情形若未在 `requires.extensions` 中声明对应扩展组，一律返回 `extension_unavailable`：
    - 清单 `extensions` 块下为某扩展组绑定了钩子或资源；
    - 处理器声明了某个扩展组提供的 `core` 内核输入（如 `engineering.git.head`、`engineering.git.snapshot`）；
    - 领域包发布了某个扩展组平台处理器上的 `tool` 定义；
    - 领域包的 `delivery_type` 在 `producer.tools` 中引用了扩展组处理器。
 3. **项目目录注入与运行期复核**：
-   - `provided_sources()` 与 `Package::execution_sources()` 仅调用 `engineering_tools(&manifest.requires.extensions)`，把领域包已声明依赖的扩展组工具并入项目可见配置目录；未声明依赖的领域（如 `ecommerce-outbound`）完全看不到 `engineering-*` 工具。
+   - `provided_sources()` 与 `Package::execution_sources()` 使用 `extension_tools()`，将已声明扩展组的工具并入项目可见配置目录。
    - 工作流启动与工具派发前，内核仍会按当前项目所属领域包的 `requires.extensions` 复核处理器与 `provided_by` 输入资格；即使历史配置中残留了工具引用，未声明扩展组仍会被 `extension_unavailable` 拦截。
 
 ## 相关文档

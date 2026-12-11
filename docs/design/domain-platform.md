@@ -4,13 +4,45 @@ DevDesk 按 **L0 通用内核、L1 宿主能力扩展、L2 领域包**划分职�
 
 ## 三层职责与源码
 
-| 层 | 职责 | 源码与交付 |
-|---|---|---|
-| **L0 通用内核** | 持有项目和领域对象的权威状态，管理配置修订、工作流调度、人工确认、证据门禁、Agent/Harness 会话、权限、凭据、并发提交和归档。提供 HTTP/JSON-RPC/SSE、浏览器外壳及 L1/L2 的注册与运行边界。 | Rust 的 `crates/{domain,spi,core,adapters,host}/`、内核目录 `kernel/core/`、数据库基线 `sql/`、浏览器外壳 `web/src/core/`。Host 可从空领域启动，运行[内置自检工作流](../../kernel/core/workflows/builtin-devdesk-workflow-smoke-v1.json)。 |
-| **L1 宿主能力扩展** | 注册工具处理器、内核输入、工作流输入提供者、工作区租约和生命周期钩子。内置 `core.workspace/1` 提供通用文件工作区、租约与快照。可选的 `engineering.git/1` 提供仓库、Worktree、分支与 GitHub PR 能力，`engineering.tests/1` 提供测试执行能力。Host 按 L2 声明授权项目使用扩展。 | [工程规则](../../crates/engineering/)、[工程执行适配器](../../crates/engineering-adapters/)、[工程工具目录](../../kernel/engineering/)及 [通用工作区](../../crates/adapters/src/extensions/core_workspace.rs)。第三方可交付带清单的外部进程，经审阅后独立注册。 |
-| **L2 领域包** | 定义业务实体和关系、角色与 Agent、工作流、交付标准、默认绑定、集成模板、业务校验和工作台页面。包按需声明依赖的 L1。 | 作者维护 `domain.json`、`entity-types/`、`catalog/`、`runtime/` 和可选的 `ui/` 与 `web/`。SDK 构建独立的版本化 ZIP。[软件开发包](../plugins/software-development.md)采用两个工程扩展，[电商出库包](../plugins/ecommerce-outbound.md)仅使用 L0 通用能力。 |
+| 运行时层 | 代码归属 | 前端归属 | 出厂配置与资源 |
+|---|---|---|---|
+| **L0 通用内核** | `crates/{domain,spi,core,adapters,host}/` 中的通用实现和装配。内核持有项目、配置与执行的权威状态，提供运行和持久化机制。 | `web/src/core` 是共享外壳，`web/src/sdk` 提供客户端运行时，`web/src/kit` 提供通用工作台组件。 | `kernel/core/` 发布模型、Harness、Sandbox、权限预设、通用工具和空领域自检。底层权限资产位于 `permissions/backends/`，共用契约和存储基线位于 `schemas/`、`sql/`。 |
+| **L1 宿主能力扩展** | 内置通用工作区位于 `crates/adapters/src/extensions/core_workspace.rs`。工程扩展分别位于 `crates/engineering/` 和 `crates/engineering-adapters/`。外部 L1 可作为独立进程注册。 | 内置 L1 随 Host 提供 API、工具和钩子。仓库、PR 和测试配置等业务页面由消费它的领域包提供。 | `kernel/engineering/` 发布工程工具定义。通用工作区的工具定义随其 Rust 扩展注册。 |
+| **L2 领域包** | `plugins/<id>/` 的 `domain.json`、`entity-types/`、`catalog/`、`runtime/` 定义业务对象、流程、交付标准及 Worker 校验。 | `plugins/<id>/web/` 是领域页面源码，`ui/` 声明页面贡献。构建产物随独立领域 ZIP 交付。 | `plugins/<id>/catalog/`、实体 Schema、默认绑定及相关资源随领域包发布。角色、工作流、Spec 和 Delivery 都可由领域包独立演进。 |
 
-`crates/spi/` 及外部扩展加载器属于 L0 的通用契约和装配机制。默认 Host 构建包含工程扩展。用 `cargo build --locked -p devdesk-host --no-default-features` 可构建无工程 crate 依赖的 Host，仍会注册通用工作区扩展。共享 Web SDK/Kit 由 Web Core 制品提供，领域 CLI/SDK 独立发行。
+运行时层描述职责，crate 依赖描述编译边界，制品描述如何交付。例如，`core.workspace/1` 按 L1 扩展契约注册，关闭默认 `builtin-engineering` feature 后仍随纯 L0 Host 装配。纯 L0 Host 可以从空领域启动并运行内置自检。默认 Host 还装配两个工程扩展。外部扩展的加载、隔离和回调机制属于 L0。 [Host features](../../crates/host/Cargo.toml#L7) · [内置自检工作流](../../kernel/core/workflows/builtin-devdesk-workflow-smoke-v1.json) · [Rust 依赖图](layers.md#编译期依赖-dag)
+
+出厂目录提供初始配置。运行时，全局或项目数据库的 `source_definitions` 保存已发布的配置修订。项目采用配置后，新执行在启动时解析并冻结所选修订，历史执行按原冻结依据读取和恢复。 [配置生命周期](configuration.md#不可变修订生命周期) · [内核目录编译链路](../kernel/README.md#2-编译期校验与嵌入链路)
+
+## 能力与实现入口
+
+### L0 通用平台能力
+
+| 能力 | 对外用途 | 主要实现 |
+|---|---|---|
+| Host 接入与隔离 | HTTP、JSON-RPC、SSE、会话认证、项目作用域、领域代次及事件重连 | [Host 入口](../../crates/host/src/main.rs)、[RPC 分派](../../crates/host/src/workspace/rpc_dispatch.rs)、[会话准入](../../crates/host/src/sessions.rs)、[事件流](../../crates/host/src/event_hub.rs) |
+| 项目、实体和配置 | 按领域 Schema 管理实体及关系，发布、预览、采用配置，启动时冻结配置闭包 | [实体用例](../../crates/core/src/entity/)、[配置用例](../../crates/core/src/configuration/)、[配置存储与投影](../../crates/adapters/src/configuration/) |
+| 工作流、材料和证据 | 编译 DAG，运行人工、Rust、Agent 三类驱动，管理派发、接纳、审批、重试、恢复与产物 | [纯规则和类型](../../crates/domain/src/workflow.rs)、[应用编排](../../crates/core/src/workflow/)、[平台操作](../../crates/core/src/platform/)、[后台调度](../../crates/host/src/workspace/scheduler.rs) |
+| Agent、运行环境和外部工具 | 管理会话与 Turn，解析模型和 Harness/Sandbox，冻结执行权限，编排 HTTP/MCP/OAuth 接入 | [会话用例](../../crates/core/src/session/)、[Harness 适配](../../crates/adapters/src/harness/)、[权限与凭据](../../crates/adapters/src/security/)、[外部集成](../../crates/adapters/src/integrations/) |
+| 持久化与恢复 | 按资源版本原子提交，重放原命令回执，封存产物，归档历史并迁移或恢复数据 | [SQLite 资源提交](../../crates/adapters/src/storage/resource_commits/)、[存储生命周期](../../crates/adapters/src/lifecycle/)、[数据库基线](../../sql/README.md) |
+| 扩展登记与领域运行 | 协商能力，装载 L1、安装和激活 L2，运行领域 Worker，提供 `domain.entities` 等受限输入和页面隔离 | [通用 SPI](../../crates/spi/src/domain_protocol.rs)、[扩展运行机制](../../crates/core/src/extension_spi/extension_spi.rs)、[领域包运行端](../../crates/adapters/src/domain_packages/)、[外部 L1 桥接](../../crates/adapters/src/extensions/external_extensions/)、[领域 SDK](../../sdk/domain/) |
+| 共享 Web 平台 | 登录、领域与项目切换、页面装载、事件和查询缓存、通用工作流与配置界面 | [Web 外壳](../../web/src/core/)、[浏览器 SDK](../../web/src/sdk/)、[工作台组件库](../../web/src/kit/) |
+
+### L1 宿主扩展能力
+
+| 扩展组 | 暴露能力 | 主要实现 |
+|---|---|---|
+| `core.workspace/1` | `core.workspace.prepare`、`.write`、`.snapshot`、`.export` 四个处理器，另提供工作区租约和有界快照输入。 | [描述符、操作实现与工具定义](../../crates/adapters/src/extensions/core_workspace.rs) |
+| `engineering.git/1` | 工作区读取、快照、检查点、目标解析、候选提交、分支发布及 GitHub PR 操作。向领域 Worker 提供 `engineering.git.head`、`engineering.git.snapshot`，从 L2 回调分支命名和 PR 内容策略。 | [描述符与注册](../../crates/engineering/src/lib.rs#L78)、[操作计划](../../crates/engineering/src/platform_plan.rs)、[交付恢复](../../crates/engineering/src/delivery_recovery.rs)、[Git/GitHub 适配](../crates/devdesk-engineering-adapters/git-and-github.md) |
+| `engineering.tests/1` | `tests.run` 执行独立测试，`tests.project` 执行项目回归。提供工作流输入 `test_configuration`，接收测试发现钩子、报告器和测试编写指导。 | [测试扩展描述符](../../crates/engineering/src/lib.rs#L167)、[测试配置求解](../../crates/engineering/src/testing.rs)、[真实测试执行器](../../crates/engineering-adapters/src/tests.rs) |
+
+`engineering` 定义上述工程端口、操作计划、回执校验和恢复规则。`engineering-adapters` 提供真实的 Git、GitHub 和 Docker 测试实现，并将它们注入 Host 的扩展服务。L0 管理扩展注册、作用域与扩展账本。 [工程扩展手册](../crates/devdesk-engineering/overview.md) · [工程适配器手册](../crates/devdesk-engineering-adapters/overview.md) · [外部 L1 契约](../crates/devdesk-core/domain-protocol-and-extensions.md#5-外部-l1-扩展)
+
+### L2 软件开发包如何使用平台
+
+- **产品模型与执行规则**。软件开发包定义仓库、测试配置、Feature 和 Task 实体，提供仓库预检、Feature/Task 工作流以及岗位、Standard、Spec 和 Delivery。L0 按声明存储实体、冻结配置和执行流程。 [软件开发领域对象与流程](../plugins/software-development.md#领域对象模型)
+- **领域处理器与工程钩子**。L2 Worker 实现项目连接规范化、分支规划、PR 内容、测试发现、分支列表和交付授权。测试发现使用 L1 的 Git 快照，分支列表使用 L0 的有界领域实体输入。包还提供报告器供 L1 的容器测试运行使用。 [清单和钩子](../../plugins/software-development/domain.json) · [六个 Worker 处理器](../../plugins/software-development/runtime/worker.mjs)
+- **交付与工作台**。L2 声明源回归、候选回归、独立 Green 或人工决定等通过条件。L1 产生测试和 GitHub 回执，L0 核对版本、权限与证据后提交终态。分支、交付和工程设置页面由 L2 提供，通过共享 Web SDK 调用 Host。 [交付证据链](../plugins/software-development.md#交付证据链与受保护分支合并) · [Web 贡献声明](../../plugins/software-development/ui/contributions.json)
 
 ## 接入新领域时改哪一层
 

@@ -6,7 +6,8 @@
 
 - **内核目录**（[`kernel/core/manifest.json`](../../../kernel/core/manifest.json)）：发布 48 个 `builtin-` 工具定义，其中 **42 个**由内核平台处理器执行，**6 个**声明 6 种受管 Harness 的原生能力（`harness.native`）。
 - **工程扩展目录**（[`kernel/engineering/manifest.json`](../../../kernel/engineering/manifest.json)）：发布 **8 个** `engineering-` 工具定义，仅向在 `requires.extensions` 中声明 `engineering.git/1` 或 `engineering.tests/1` 的领域项目开放。
-- **内部工程处理器**：Host 注册的 54 个平台处理器中，除上述 42 + 8 个公开工具外，另有 **4 个内部工程处理器**（`workspace.snapshot`、`git.candidate`、`git.advance`、`git.publish`）专供内核内部调度使用，不作为普通工具直接发布。
+- **通用工作区扩展**。内置 `core.workspace/1` 另提供文件工作区的准备、写入、快照和导出。四个工具定义随扩展注册。 [工作区描述符与工具定义](../../../crates/adapters/src/extensions/core_workspace.rs#L217)
+- **已注册平台处理器**。默认 Host 共有 58 个，来自 L0 的 42 个及 L1 通用工作区的 4 个、工程 Git 的 10 个和工程测试的 2 个。Git 组的 `workspace.snapshot`、`git.candidate`、`git.advance`、`git.publish` 是内部处理器。注册情况可由 `capabilities --print` 核对，实际工具调用仍按项目、Capability 与冻结授权检查。
 - **领域工具**：由领域包发布（`implementation: "domain"`），名称位于包命名空间下，`handler` 指向包内注册的处理器，参数由处理器输入 Schema 定义（示例：[`software-development.detect-test-entry-v1.json`](../../../plugins/software-development/catalog/tools/software-development.detect-test-entry-v1.json)）。
 
 平台与领域工具暴露给模型的调用名为 `devdesk_` 前缀加点号转下划线后的 `qualified_name`（本文以 `qualified_name` 展示）。下表“Schema 必需字段”仅列出 JSON Schema 的 `required`，运行时还会强制核对项目作用域、会话/轮次身份、版本前置条件与权限锁。
@@ -122,7 +123,7 @@
 | **Docker 容器原语** | `create`、`inspect`、`start`、`attach_command`、`logs`、`logs_split`、`stop`、`remove` | 底层容器管理与 stdio 附着，不删除共享镜像（[`docker.rs`](../../../crates/adapters/src/harness/docker.rs)） |
 | **安装与权限准备** | `prepare_harness`、`ensure_runtime`、`validate_installation`、`verify_permissions`、`compile_permissions` | 镜像配方构建、协议探针与双层权限编译（[`session_resources.rs`](../../../crates/adapters/src/conversation/session_resources.rs)） |
 | **外部接入执行器** | `ToolExecutor`：`start`、`poll`、`inspect`、`cancel`、`discover` | 驱动外部 HTTP/MCP 工具发现、执行与状态核对（[`integrations.rs`](../../../crates/adapters/src/integrations/integrations.rs)） |
-| **工程资源端口** | `Git`、`Tests`、`PullRequests` 及其核对方法 | 仓库同步、工作树、独立/回归测试与 PR 交付（[`ports.rs`](../../../crates/core/src/ports.rs)、[工程适配器总览](../../crates/devdesk-engineering-adapters/overview.md)） |
+| **工程资源端口** | `Git`、`Tests`、`PullRequests` 及其核对方法 | 仓库同步、工作树、独立/回归测试与 PR 交付。 [工程端口](../../../crates/engineering/src/ports.rs) · [工程适配器](../../crates/devdesk-engineering-adapters/overview.md) |
 | **存储与产物端口** | `ProjectStore`（版本化读/提交）、`ArtifactStore`（`seal`/`inspect`/`read`） | 短事务 CAS 提交、内容寻址与产物摘要核验（[存储与编解码](../../crates/devdesk-adapters/storage-and-source-codecs.md)） |
 
 异步的 `start`/`poll` 用于推进已知运行，`inspect`/`reconcile` 用于在中断或超时后查证真实外部状态；完整跨模块调用链见[平台工具手册](../../crates/devdesk-core/manager-and-platform-tools.md)与[跨模块调用链](../../crates/execution-flows.md)。

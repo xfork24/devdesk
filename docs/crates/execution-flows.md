@@ -44,8 +44,8 @@
 
 从工作流执行工程平台工具，到通过受管 Git/Docker 测试/GitHub 适配器形成可验证的交付门禁：
 
-1. **装配与语义登记（`devdesk-host` + `devdesk-engineering-adapters` + `devdesk-engineering`）**：[workspace/mod.rs](../../crates/host/src/workspace/mod.rs) 调用 [`devdesk_engineering_adapters::execution_adapters`](../../crates/engineering-adapters/src/lib.rs)，后者幂等调用 `register()` 向 `devdesk-core` 的 `PlatformRegistry` 登记 `devdesk_engineering` 的两组扩展描述符（`engineering.git/1`、`engineering.tests/1`）及 `GitHeadInputProvider`、`GitSnapshotInputProvider`、`CliGitWorkspaceViewProvider`，并返回具体实现：`CliGit`、`CommandTests`、`GitHubPullRequests`。
-2. **证据门禁与请求准备（`devdesk-core`）**：当步骤触发 `git.source.publish`、`git.delivery.open`、`git.delivery.merge`、`git.publish` 或 `tests.run` 时，[platform_preparation.rs](../../crates/core/src/platform/platform_preparation.rs) 与 [platform_facts.rs](../../crates/core/src/platform/platform_facts.rs) 按冻结计划中的 `operation_evidence` 声明调用 [platform_delivery.rs](../../crates/engineering/src/platform_delivery.rs) 的 `prepare_operation_evidence`，核验前置源门禁（独立测试回执、评审批准、代码投影基线等），生成携带唯一 `operation_id` 的固定请求并持久化。
+1. **装配与语义登记**。启用工程扩展时，Host 通过 `execution_adapters()` 装配 `EngineeringServices`。注册入口登记工程描述符、Git 输入与工作区租约，具体执行器为 `CliGit`、`CommandTests` 和 `GitHubPullRequests`。 [Host 装配](../../crates/host/src/workspace/projects.rs#L69) · [注册与工厂](../../crates/engineering-adapters/src/lib.rs#L382)
+2. **证据门禁与请求准备**。L1 准备工程操作计划。L0 按冻结的 `operation_evidence` 组装独立测试、评审、候选版本等规定事实，并调用 L2 校验器。适用的证据通过后，平台按持久化意图和操作身份推进执行。 [L1 操作计划](../../crates/engineering/src/platform_plan.rs) · [L0 证据准备](../../crates/core/src/workflow/operation_evidence.rs) · [软件开发交付验证器](../../plugins/software-development/runtime/worker.mjs)
 3. **无凭据测试与隔离 Git 交付（`devdesk-engineering-adapters`）**：
    - **测试**：[tests.rs](../../crates/engineering-adapters/src/tests.rs) 的 `CommandTests`（生产代码）导出固定修订源码，在无凭据、受管 Docker 容器内运行冻结测试配方，提供 `poll`/`stop`/`cleanup`/`reconcile` 语义，绝不采信模型文本声称的“测试通过”。
    - **Git 与代码投影**：[git.rs](../../crates/engineering-adapters/src/git.rs) 的 `CliGit` 与 [git_delivery_projection.rs](../../crates/engineering-adapters/src/git_delivery_projection.rs) 在协调器侧执行工作树快照、候选提交与纯代码投影提交（不改动源工作流分支或主线），保留跨丢失回执可恢复的确定性标识。

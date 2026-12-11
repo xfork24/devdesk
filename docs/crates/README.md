@@ -16,7 +16,7 @@
 | `devdesk-domain` | 纯领域模型、配置源合同与无 I/O 校验规则 | [overview.md](devdesk-domain/overview.md) | [files.md](devdesk-domain/files.md) |
 | `devdesk-spi` | 领域协议、扩展描述符、RPC 合同、驱动能力与并发契约 | [领域协议与扩展](devdesk-core/domain-protocol-and-extensions.md) | [files.md](devdesk-spi/files.md) |
 | `devdesk-core` | 应用用例 `Engine`、端口定义、OCC 与领域/扩展内核 | [overview.md](devdesk-core/overview.md) | [files.md](devdesk-core/files.md) |
-| `devdesk-engineering` | 零 I/O 工程扩展元数据（`engineering.git/1`、`engineering.tests/1`） | [overview.md](devdesk-engineering/overview.md) | [files.md](devdesk-engineering/files.md) |
+| `devdesk-engineering` | L1 工程扩展描述符、端口、执行编排与恢复（`engineering.git/1`、`engineering.tests/1`） | [overview.md](devdesk-engineering/overview.md) | [files.md](devdesk-engineering/files.md) |
 | `devdesk-adapters` | SQLite 存储、产物与归档、Harness/Docker 协议、领域包与凭据权限 | [overview.md](devdesk-adapters/overview.md) | [files.md](devdesk-adapters/files.md) |
 | `devdesk-engineering-adapters` | 工程执行适配器装配：`CliGit`、`CommandTests`、`GitHubPullRequests` | [overview.md](devdesk-engineering-adapters/overview.md) | [files.md](devdesk-engineering-adapters/files.md) |
 | `devdesk-host` | 唯一可执行入口：HTTP/SSE/认证、工作区装配、领域目录与后台调度 | [overview.md](devdesk-host/overview.md) | [files.md](devdesk-host/files.md) |

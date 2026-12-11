@@ -1,6 +1,6 @@
 # HTTP、RPC 与事件参考
 
-本页是 DevDesk 0.6.0 对外协议的权威参考。调用面分工先见[工具与调用面](../interfaces.md)。完整请求/响应 Schema 定义于 [`schemas/rpc.schema.json`](../../../schemas/rpc.schema.json)，全部方法登记、访问类别与实现位点以 [`crates/spi/src/rpc_contracts.json`](../../../crates/spi/src/rpc_contracts.json) 为准。
+本页说明 DevDesk 对外协议及请求的作用域和版本要求。L0 与内置工程 L1 分别维护 RPC 清单。实际 Host 能力还包括已登记的外部扩展 RPC，可通过 `/capabilities` 查询。 [调用面](../interfaces.md) · [RPC Schema](../../../schemas/rpc.schema.json) · [L0 方法清单](../../../crates/spi/src/rpc_contracts.json) · [工程扩展方法清单](../../../crates/engineering/src/rpc_contracts.json)
 
 ## HTTP 路由
 
@@ -76,21 +76,20 @@
 | `cursor` / `event_cursor` | 特定数据库的事件流位置 | 其他项目库的事件位置 |
 | `plan_revision_id` / `control_version` | 工作流计划修订与控制状态版本 | 单纯的归属对象 `revision` |
 
-## 方法族概览（299 活跃 + 11 已退役）
+## 方法族概览
 
-[`rpc_contracts.json`](../../../crates/spi/src/rpc_contracts.json) 当前登记 **310** 个方法条目，其中 **299 个活跃方法**分布在以下方法族中，另有 **11 个已退役方法**（请求一律拒绝，保留条目用于契约防回归）：
+默认 Host 的内置清单由 289 个 L0 方法合同和 23 个工程 L1 方法合同组成。方法注册后，调用依然需要满足其访问类别、作用域和准入前提。下表列出主要方法族。
 
-| 业务域 | 主要方法族（活跃条目数） | 核心实现入口 |
+| 业务域 | 主要方法族 | 核心实现入口 |
 |---|---|---|
-| **查询与读模型** | `query.*` (85) — 涵盖 `ui_bootstrap`、`workspace`、`domain.*`、`workflow_*`、`orchestration`、`session`/`sessions`、`history`、`agent_experience`/`role_experience`、`template_reset_progress`、`settings` | [`workspace.rs`](../../../crates/host/src/workspace/mod.rs)、[`read_models.rs`](../../../crates/core/src/read_models.rs)、[`runtime_reads.rs`](../../../crates/host/src/runtime_reads.rs) |
-| **工作流与编排** | `workflow.*` (40)、`orchestration.*` (5)、`manager.*` (1)、`execution.*` (1)、`interaction.*` (1)、`work.*` (1) | [`workflow_controls.rs`](../../../crates/core/src/workflow/workflow_controls.rs) |
-| **领域平台管理** | `domain.*` (11)、`entities.*` (1)、`materials.*` (1) | [`domains.rs`](../../../crates/host/src/domains.rs) |
-| **配置源与目录** | `configuration.*` (13)、`agent.*` (7)、`tool.*` (6)、`skill.*` (6)、`standard.*` (5)、`role.*` (3)、`spec.*` (3)、`capability.*` (2)、`delivery_type.*` (2)、`harness.*` (2)、`model.*` (2)、`model_catalog.*` (2)、`model_provider.*` (2)、`sandbox.*` (2)、`models.*` (1)、`snapshot.*` (1)、`document.*` (1) | [`governance.rs`](../../../crates/host/src/governance.rs)、[`model_providers.rs`](../../../crates/host/src/model_providers.rs) |
-| **运行时、权限与凭据** | `runtime.*` (9)、`permission.*` (9)、`credentials.*` (6)、`codex.*` (6)、`settings.*` (1) | [`runtime_setup.rs`](../../../crates/host/src/runtime_setup.rs)、[`permission_resources.rs`](../../../crates/host/src/permission_resources.rs) |
-| **会话、提案与经验** | `proposal.*` (5)、`session.*` (4)、`conversation.*` (3)、`experience.*` (2)、`context.*` (1) | [`session_commands.rs`](../../../crates/core/src/session/session_commands.rs)、[`governance.rs`](../../../crates/host/src/governance.rs) |
-| **外部接入与工程扩展** | `integration.*` (19)、`project.*` (9)、`git.*` (6)、`workspace.*` (4)、`github.*` (3)、`repository.*` (3)、`tests.*` (2) | [`integrations.rs`](../../../crates/host/src/integrations.rs)、[`devdesk-engineering-adapters`](../../crates/devdesk-engineering-adapters/overview.md) |
-
-**已退役方法（11 个）**：`binding.update`、`definition.revise`、`experience.lookup`、`permission.bind`、`permission.create`、`permission.preflight`、`permission.revise`、`project.open`、`query.default_configuration`、`query.permissions`、`workflow.task_upgrade`。
+| **查询与读模型** | `query.*`，覆盖工作台、领域、流程、会话、历史和设置 | [workspace](../../../crates/host/src/workspace/mod.rs)、[read_models.rs](../../../crates/core/src/read_models.rs)、[runtime_reads.rs](../../../crates/host/src/runtime_reads.rs) |
+| **工作流与编排** | `workflow.*`、`orchestration.*`、`manager.*`、`execution.*`、`interaction.*`、`work.*` | [workflow_controls.rs](../../../crates/core/src/workflow/workflow_controls.rs) |
+| **领域平台与外部扩展管理** | `domain.*`、`query.domain.*`、`entities.*`、`materials.*`、`extension.external.*` | [domains.rs](../../../crates/host/src/domains.rs) |
+| **配置源与目录** | `configuration.*`、`agent.*`、`tool.*`、`skill.*`、`standard.*`、`role.*`、`spec.*`、`capability.*`、`delivery_type.*`、`harness.*`、`model.*`、`model_catalog.*`、`model_provider.*`、`sandbox.*`、`models.*`、`snapshot.*`、`document.*` | [governance.rs](../../../crates/host/src/governance.rs)、[model_providers.rs](../../../crates/host/src/model_providers.rs) |
+| **运行时、权限与凭据** | `runtime.*`、`permission.*`、`credentials.*`、`codex.*`、`settings.*` | [runtime_setup.rs](../../../crates/host/src/runtime_setup.rs)、[permission_resources.rs](../../../crates/host/src/permission_resources.rs) |
+| **会话、提案与经验** | `proposal.*`、`session.*`、`conversation.*`、`experience.*`、`context.*` | [session_commands.rs](../../../crates/core/src/session/session_commands.rs)、[governance.rs](../../../crates/host/src/governance.rs) |
+| **通用外部接入与项目** | `integration.*`、`project.*` | [integrations.rs](../../../crates/host/src/integrations.rs)、[projects.rs](../../../crates/host/src/workspace/projects.rs) |
+| **L1 工程操作** | `git.*`、`workspace.*`、`github.*`、`repository.*`、`tests.*`、工程专属查询与交付重发 | [工程 RPC 清单](../../../crates/engineering/src/rpc_contracts.json)、[工程适配器](../../crates/devdesk-engineering-adapters/overview.md) |
 
 ### 关键查询与会话契约要点
 

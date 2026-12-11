@@ -9,8 +9,8 @@ DevDesk 的 Rust Workspace 有 7 个 crate，分别承载通用规则、SPI、�
 | `devdesk-domain` | 领域规则层 | 纯数据结构、配置源定义、工作流 DAG 与完成规则求值；零外部 I/O | `WorkflowDefinition`、`CompletionRule::evaluate`、`ExecutionBudget`、`MaterialOwner` |
 | `devdesk-spi` | 通用平台契约 | 领域协议、RPC 访问规则、扩展与处理器描述符、驱动能力和并发契约 | `Requires`、`ExtensionDescriptor`、`DriverCapabilities` |
 | `devdesk-core` | 应用编排层 | 应用用例（`Engine`）、授权检查、版本并发校验、状态机迁移与外部端口 trait 声明 | 派发步骤、接纳输出、计算重试/返工、声明 `Harness`/`ProjectStore` 端口 |
-| `devdesk-adapters` | 通用适配器层 | 实现内核基础设施端口：SQLite 分层存储、Docker 容器管理、6 种 Harness 协议、权限后端、凭据库与外部 HTTP/MCP 执行器 | `RoutingHarness`、`DockerSandbox`、`SqliteStore`、`PayloadStore` |
-| `devdesk-engineering` | 工程扩展规则层 | 注册 `engineering.git/1` 与 `engineering.tests/1` 扩展组描述符、工程工具语义及钩子契约 | 工程扩展声明、测试配置提供者、仓库交付证据契约 |
+| `devdesk-adapters` | 通用适配器层 | 实现 SQLite、Docker、Harness、权限、凭据与外部集成。承载 L0 外部扩展桥、扩展账本及内置 L1 通用工作区 | `RoutingHarness`、`SqliteStore`、`CoreWorkspaceExtension` |
+| `devdesk-engineering` | L1 工程扩展应用层 | 注册 `engineering.git/1` 与 `engineering.tests/1`，定义工程端口、工具语义、操作计划、回执校验及恢复 | 工程扩展声明、仓库操作、测试配置提供者、重试和核对 |
 | `devdesk-engineering-adapters` | 工程适配器层 | 实现 Git 工作树、仓库同步、GitHub PR 交付与独立/回归测试容器端口 | `Git`、`Tests`、`PullRequests` 端口的具体实现 |
 | `devdesk-host` | 宿主服务层 | 进程入口、HTTP/JSON-RPC/SSE 路由、认证、领域管理、页面授权与后台调度 | `main.rs`、`workspace/`、`domains.rs`、`domain_sandbox.rs` |
 
@@ -46,11 +46,10 @@ flowchart TD
 
 ## Ports & Adapters 依赖倒置
 
-编译期是适配器依赖 `core`，运行时则是 `core` 通过 trait 对象反向调用适配器：
+应用层定义端口，适配器依赖对应的应用层并实现端口。Host 在启动与项目装配时注入具体实现。
 
-- `devdesk-core` 在 [`ports.rs`](../../crates/core/src/ports.rs) 定义所需能力边界，如 `ProjectStore`、`ArtifactStore`、`Harness`、`SessionResources`、`ToolExecutor`、`Git`、`Tests` 与 `PullRequests`。
-- `devdesk-adapters` 与 `devdesk-engineering-adapters` 实现这些 trait。
-- `devdesk-host` 在启动与项目装配阶段构造具体适配器实例，并通过 `Engine::new` 及 `with_*` 方法注入 `Engine`。
+- L0 的 `ProjectStore`、`ArtifactStore`、`Harness`、`SessionResources` 和 `ToolExecutor` 在 `core` 定义，生产实现主要在通用适配器。 [L0 端口](../../crates/core/src/ports.rs) · [通用适配器](../crates/devdesk-adapters/overview.md)
+- L1 的 `Git`、`Tests`、`PullRequests` 在 `engineering` 定义，由 `engineering-adapters` 实现。启用工程扩展时，Host 将这些实现作为 `EngineeringServices` 注入 L0 的通用扩展服务集合。 [工程端口](../../crates/engineering/src/ports.rs) · [装配工厂](../../crates/engineering-adapters/src/lib.rs#L401) · [Host 装配](../../crates/host/src/workspace/projects.rs#L69)
 
 以派发一轮 Agent 执行为例：`core` 在事务中校验步骤依赖、额度与版本后，生成持久化的外部操作记录；`host` 后台调度读取待执行操作，经 `Harness::dispatch_turn` 进入 `RoutingHarness`；适配器将通用请求翻译为 Codex 的 `turn/start`、DSH 的 `session/prompt` 或 ACP 的协议帧；收到响应后，适配器将其规整为统一的 `ConversationObservation` 回传 `core`，再由 `core` 执行输出校验与状态提交。
 

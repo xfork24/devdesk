@@ -2,7 +2,7 @@
 
 本专题说明 `devdesk-core` 如何编排外部 HTTP/MCP 工具接入、凭据候选更新、运行环境安装登记以及仓库异步操作。
 
-> **适配器归属提示**：本层仅依赖 `ports::ToolExecutor`、`ports::CredentialCandidates`、`ports::Git`、`ports::Tests` 与 `ports::PullRequests` 抽象接口。HTTP/MCP/OAuth 与凭据的外部实现在 [devdesk-adapters 外部接入](../devdesk-adapters/external-integrations.md) 与 [凭据与权限](../devdesk-adapters/credentials-and-permissions.md)；**Git、GitHub PR 与项目测试的具体执行适配器已独立位于 [devdesk-engineering-adapters](../devdesk-engineering-adapters/overview.md)**。
+通用工具调用与凭据更新使用 `core` 的 `ToolExecutor`、`CredentialCandidates` 等端口。工程扩展在自己的 crate 声明 `Git`、`Tests`、`PullRequests`，并经 L0 扩展机制参加调度。 [通用外部接入](../devdesk-adapters/external-integrations.md) · [工程端口](../../../crates/engineering/src/ports.rs) · [工程执行适配器](../devdesk-engineering-adapters/overview.md)
 
 ## 1. 外部集成与工具调用
 

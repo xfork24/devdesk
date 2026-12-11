@@ -6,7 +6,7 @@
 
 - **协议常量**：当前内核要求 `PACKAGE_FORMAT = 2` 与 `DOMAIN_PROTOCOL = 3`。
 - **`Requires`**：领域包在构建期由 SDK 自动推导并写入 manifest 的内核依赖清单，包括 `host`（最低 Host 语义版本）、`handlers`（所需平台处理器）、`extensions`（所需扩展组引用，如 `engineering.git/1`）与 `rpc`（前端所需 RPC 方法）。
-- **`Capabilities::current()`**：汇总本 Host 版本、协议常数、已注册的 `platform_handlers`、所有内核级 `core_inputs`、已注册的 `extensions` 能力详情以及未退役的 `rpc` 清单（供 `/capabilities` HTTP 接口与 `devdesk-host capabilities --print` 输出）。
+- **`Capabilities::current()`**。汇总 Host 版本、协议常数、已注册的 `platform_handlers`、内核级 `core_inputs`、`extensions` 能力详情以及内核、工程和外部扩展注册的 RPC。由 `/capabilities` 和 `devdesk-host capabilities --print` 输出。
 - **两段准入校验**：
   - `Capabilities::admit(format, protocol)`：格式或协议号不匹配直接返回 `domain_protocol_unsupported`。
   - `Capabilities::negotiate(&Requires)`：逐项比较 `major.minor.patch` 数值版本与缺失列表，分别返回精准错误码：`host_version_unsupported`、`handler_unsupported`、`extension_unavailable`、`rpc_unsupported`。
@@ -32,11 +32,11 @@
   - `optional_when_input_field_null`：指定输入端口字段为 `null` 时按未配置跳过；
   - `reconciliation: ReconciliationKind`：标记持久副作用核对类别（`None`、`SourcePublication`、`DeliveryOpen`、`DeliveryMerge`、`RemotePublish`）。
 - **`ExtensionDescriptor`**：扩展组（如 `devdesk-engineering` 注册的 `engineering.git/1`、`engineering.tests/1`）通过 `register_extension` 一次性登记其 `handlers`、`core_inputs`、`core_input_selections`、`hooks`、`resources`、`provided_inputs` 与 `protected_workspace_paths`（仅当项目所属领域包声明依赖该扩展组时，对应受保护路径与 handler 才生效）。
-- 内置扩展可调用 `register_core_input_provider` 和 `register_workspace_view_provider` 安装提供者。外部扩展的处理器、RPC 与提供者随扩展版本一起发布。
+- 内置扩展可调用 `register_core_input_provider` 和 `register_workspace_lease_provider` 安装提供者。外部扩展的处理器、RPC 与提供者随扩展版本一起发布。
 
-## 4. 扩展 Hook 与资源消费（[extensions.rs](../../../crates/core/src/extension_spi/extensions.rs)）
+## 4. 扩展 Hook 与资源消费
 
-`extensions.rs` 定义 `Hook`、`ProvidedSource`（如 `VerificationConfiguration`）与 `ProvidedInput`，并封装内核通过 `ports::DomainReader` 调用领域包绑定策略的标准入口：
+SPI 定义 `Hook` 与 `ProvidedInput`。工程扩展通过 L0 的 `DomainReader` 调用领域包绑定的钩子和资源。 [SPI 类型](../../../crates/spi/src/extensions.rs) · [领域读取端口](../../../crates/core/src/ports.rs) · [工程回调](../../../crates/engineering/src/runtime_support.rs)
 
 - `worktree_branch`：调用绑定到 `worktree_branch` hook 的领域策略计算分支名，并校验归属不变与分支名安全（≤240 字符、不以 `-` 开头、无控制字符）。
 - `pull_request_creation`：调用 `pull_request_creation` hook 生成 PR 标题与正文，并校验原始 `ChangeRequestParams` marker 完整保留。

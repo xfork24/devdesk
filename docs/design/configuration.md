@@ -22,6 +22,7 @@ DevDesk 将“岗位职责”“模型与运行时”“流程规则”和“权
 |---|---|---|
 | **内核核心目录** | [`kernel/core/manifest.json`](../../kernel/core/manifest.json) | 发布内置 Model、ModelProvider、ModelCatalog、Harness、Sandbox、PermissionProfile、42 个内核平台工具、6 个 Harness 原生工具组及空领域基础自检流程。对所有项目与空领域工作台可用 |
 | **工程扩展目录** | [`kernel/engineering/manifest.json`](../../kernel/engineering/manifest.json) | 发布 `engineering-` 前缀的 8 个工程扩展工具定义。仅当活动领域包在 `requires.extensions` 声明 `engineering.git/1` 或 `engineering.tests/1` 时，才对对应领域项目开放 |
+| **通用工作区扩展** | [`CoreWorkspaceExtension::configuration_bundle()`](../../crates/adapters/src/extensions/core_workspace.rs#L253) | 在 Rust 中定义文件工作区工具，随 `core.workspace/1` 注册。领域包声明该扩展后可引用工具 |
 | **领域包目录** | 各领域 ZIP `configurations/`（如 [`plugins/software-development/catalog/manifest.json`](../../plugins/software-development/catalog/manifest.json)） | 发布领域专属的 Role、Capability、Agent、Workflow、Delivery、Spec、Standard、领域工具与默认绑定。领域激活后，项目创建前即可从配置目录读取；包内及领域内新建的 Role/配置按领域作用域展示 |
 
 编辑 Agent 时，可选 Capability 按所选 Role 过滤（优先读取 Capability 声明的 `role_refs`，未声明时参考已有 Agent 搭配）。仅供领域对象入口触发的专用工作流（例如仓库预检）不出现在日常可选配置列表中。详细内置目录说明见[核心目录](../kernel/core-catalog.md)与[工程扩展目录](../kernel/engineering-catalog.md)。

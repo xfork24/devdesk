@@ -9,7 +9,7 @@ DevDesk 后端由单个 Cargo Workspace 组成（见根目录 [Cargo.toml](../..
 | `devdesk-domain` | `crates/domain` | 0 | [lib.rs](../../crates/domain/src/lib.rs) | 纯领域类型、配置引用图、完成规则与失败语义；`#![forbid(unsafe_code)]`，零 I/O/时钟/环境访问 |
 | `devdesk-spi` | `crates/spi` | 1 | [lib.rs](../../crates/spi/src/lib.rs) | 领域协议、RPC 合同、通用扩展、处理器和驱动能力描述 |
 | `devdesk-core` | `crates/core` | 2 | [lib.rs](../../crates/core/src/lib.rs)、[ports.rs](../../crates/core/src/ports.rs) | `Engine`、端口、OCC 资源提交、工作流、经理用例与扩展注册 |
-| `devdesk-engineering` | `crates/engineering` | 3 | [lib.rs](../../crates/engineering/src/lib.rs) | L1 工程扩展元数据、状态与工具语义 |
+| `devdesk-engineering` | `crates/engineering` | 3 | [lib.rs](../../crates/engineering/src/lib.rs) | L1 工程端口、工具语义、操作计划、证据校验与恢复 |
 | `devdesk-adapters` | `crates/adapters` | 3 | [lib.rs](../../crates/adapters/src/lib.rs)、[build.rs](../../crates/adapters/build.rs) | SQLite、扩展账本、领域包加载、外部扩展桥接、凭据、权限与 Harness |
 | `devdesk-engineering-adapters` | `crates/engineering-adapters` | 4 | [lib.rs](../../crates/engineering-adapters/src/lib.rs) | L1 工程执行装配、`CliGit`、`CommandTests`、`GitHubPullRequests` |
 | `devdesk-host` | `crates/host` | 5 | [main.rs](../../crates/host/src/main.rs)、[workspace/mod.rs](../../crates/host/src/workspace/mod.rs) | CLI、HTTP/SSE、认证、数据集生命周期、领域管理、页面授权与调度 |
@@ -54,9 +54,9 @@ flowchart TD
 
 ## 编译期嵌入与运行时脚本资产
 
-1. **出厂内核配置（构建期校验并内嵌）**：[crates/adapters/build.rs](../../crates/adapters/build.rs) 在编译期按 `schemas/` 中的 JSON Schema 校验并同时嵌入两套目录：
-   - `kernel/core/` → 生成 `OUT_DIR/template_files.rs`（`TEMPLATE_FILES`），由 [factory_bundle.rs](../../crates/adapters/src/configuration/factory_bundle.rs) 的 `initialize()` 装载为默认内核出厂配置。
-   - `kernel/engineering/` → 生成 `OUT_DIR/engineering_files.rs`（`ENGINEERING_FILES`），由 `engineering_bundle()` 独立提供，仅当领域包声明需要对应工程扩展组时才装配到项目目录。
+1. **出厂配置**。两个构建脚本分别使用 `schemas/` 中的 JSON Schema 校验与嵌入各自的目录。
+   - `kernel/core/` 由 `adapters` 生成 `OUT_DIR/template_files.rs`（`TEMPLATE_FILES`），内核出厂目录由 `factory_bundle::initialize()` 装载。 [通用构建脚本](../../crates/adapters/build.rs) · [配置装载](../../crates/adapters/src/configuration/factory_bundle.rs)
+   - `kernel/engineering/` 由 `engineering` 生成 `OUT_DIR/engineering_files.rs`（`ENGINEERING_FILES`），随工程扩展注册。领域包声明相应扩展组后才装配该组工具。 [工程构建脚本](../../crates/engineering/build.rs) · [工程注册](../../crates/engineering/src/lib.rs#L1158)
 2. **适配器运行时脚本（[crates/adapters/runtime](../../crates/adapters/runtime)）**：共 4 份受管 Node/ESM 运行资产，与业务配置目录隔离：
    - [domain-worker.mjs](../../crates/adapters/runtime/domain-worker.mjs)：领域包只读沙箱引导进程，加载包入口并按名称执行 handler，将业务拒绝映射为 `domain_handler_rejected`。
    - [tool-worker.mjs](../../crates/adapters/runtime/tool-worker.mjs)：HTTP/OpenAPI/MCP 外部集成工具受管执行器，运行在调用方 Docker 沙箱内。

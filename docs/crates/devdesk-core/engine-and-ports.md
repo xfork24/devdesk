@@ -20,18 +20,18 @@
 | `Segments` | 推进已授权工作流分段委托（`workflow.segment.dispatch`）动作 |
 | `Drivers` | 驱动确定性 Rust 工作流驱动器 |
 
-## 完整端口清单（15 个 `ports.rs` trait + 2 个扩展提供者 trait）
+## 主要端口与扩展提供者
 
-核心端口声明于 [ports.rs](../../../crates/core/src/ports.rs)，扩展回调提供者声明于 [handler_registry.rs](../../../crates/spi/src/handler_registry.rs)：
+表中分列 L0 通用端口、L1 工程端口以及用于装配扩展的提供者。 [L0 端口](../../../crates/core/src/ports.rs) · [工程端口](../../../crates/engineering/src/ports.rs)
 
 | 端口 trait | 定义位置 | 核心职责 | 生产实现位置 |
 |---|---|---|---|
 | `ProjectStore` | `ports.rs` | 有界资源读取、OCC 原子提交、幂等回执重放与专用查询 | `devdesk-adapters` (`SqliteStore`) |
 | `ArtifactStore` | `ports.rs` | 事务外产物封存写入、SHA-256 校验与按身份读取 | `devdesk-adapters` (`FileArtifacts`) |
 | `Harness` | `ports.rs` | 会话启动/轮询、轮次派发、观察拉取、工具回执、停止证明与清理 | `devdesk-adapters` (`RoutingHarness`) |
-| `Git` | `ports.rs` | 固定修订的仓库检查、工作树快照、候选提交与推进 | `devdesk-engineering-adapters` (`CliGit`) |
-| `Tests` | `ports.rs` | 无凭据隔离测试容器执行、轮询、停止、清理与核对 | `devdesk-engineering-adapters` (`CommandTests`) |
-| `PullRequests` | `ports.rs` | 远端分支/PR 规则观察、带 marker 的 PR 发布与合入核对 | `devdesk-engineering-adapters` (`GitHubPullRequests`) |
+| `Git` | `engineering/src/ports.rs` | 固定修订的仓库检查、工作树快照、候选提交与推进 | `devdesk-engineering-adapters` (`CliGit`) |
+| `Tests` | `engineering/src/ports.rs` | 无凭据隔离测试容器执行、轮询、停止、清理与核对 | `devdesk-engineering-adapters` (`CommandTests`) |
+| `PullRequests` | `engineering/src/ports.rs` | 远端分支/PR 规则观察、带 marker 的 PR 发布与合入核对 | `devdesk-engineering-adapters` (`GitHubPullRequests`) |
 | `ToolExecutor` | `ports.rs` | HTTP/OpenAPI/MCP 外部工具的受管启动、轮询、核对与取消 | `devdesk-adapters` (`NativeTools`) |
 | `AgentContextReader` | `ports.rs` | 无副作用读取项目知识、经验条目与跨步工作流输出 | `devdesk-adapters` (`experience::Reader`) / `host` |
 | `DomainReader` | `ports.rs` | 调用活动领域包只读 handler、扩展 hook、资源集合与实体类型规范 | `devdesk-host` (`domains::ProjectReader`) |
@@ -41,8 +41,8 @@
 | `ProjectInventory` | `ports.rs` | 跨项目列表与目录元信息只读查询（供经理工作台使用） | `devdesk-host` (`workspace`) |
 | `ApplicationEnvironment` | `ports.rs` | 注入 UUID 分配与单调/墙钟时间（[environment.rs](../../../crates/core/src/environment.rs)） | 默认生产环境 / 测试确定性环境 |
 | `QueryObservation` | `ports.rs` | 查询边界的性能/读取观测钩子 | `devdesk-adapters` (`performance`) |
-| `CoreInputProvider` | `handler_registry.rs` | 为领域 handler 声明的 `core_inputs`（如 `engineering.git.head`/`snapshot`）采集只读内核事实 | `devdesk-engineering-adapters` |
-| `WorkspaceViewProvider` | `handler_registry.rs` | 为受管 Harness 会话导出固定修订工作区、准备隔离 rebase 材料及修复搬迁工作树 | `devdesk-engineering-adapters` (`CliGitWorkspaceViewProvider`) |
+| `CoreInputProvider` | [`spi/src/handler_registry.rs`](../../../crates/spi/src/handler_registry.rs) | 为领域处理器声明的输入采集只读事实，如通用工作区快照或 Git 快照 | 通用工作区、工程适配器及外部扩展桥 |
+| `WorkspaceLeaseProvider` | [`core/src/extension_spi/extension_spi.rs`](../../../crates/core/src/extension_spi/extension_spi.rs) | 为受管会话提供受作用域约束的工作区租约 | 通用工作区、工程适配器及外部扩展桥 |
 
 ## OCC 资源提交（[concurrency.rs](../../../crates/spi/src/concurrency.rs)）
 
@@ -54,7 +54,7 @@
 
 ## RPC 合同、全局设置与在线停机
 
-- **[rpc_contracts.rs](../../../crates/spi/src/rpc_contracts.rs) / [rpc_contracts.json](../../../crates/spi/src/rpc_contracts.json)**：单一事实来源的 RPC 入口清单，声明每个方法的访问级别（含 `Retired` 过滤）、作用域与准入前提，同时被 `Capabilities::current()` 发布用于领域包协议协商。
+- **RPC 合同**。L0 与工程扩展分别声明访问级别、作用域和准入前提，由 `rpc_contracts::inventory()` 汇总。能力入口再合并外部扩展注册的 RPC，供领域包协议协商。 [L0 清单](../../../crates/spi/src/rpc_contracts.json) · [工程清单](../../../crates/engineering/src/rpc_contracts.json) · [能力汇总](../../../crates/spi/src/domain_protocol.rs)
 - **[settings.rs](../../../crates/core/src/configuration/settings.rs)**：数据集级全局偏好设置，拥有独立资源版本，不与任何项目版本耦合。
 - **[live_runs.rs](../../../crates/core/src/session/live_runs.rs)**：`stop_owned_runtime` 与 `stop_owned_external_tools` 在 Host 关机或项目静止切换前，逐一停止并核对当前进程归属的活跃 Harness worker 与外部工具容器。
 

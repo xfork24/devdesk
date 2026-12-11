@@ -9,25 +9,26 @@ DevDesk 采用“通用内核 + 可选扩展组 + 运行时领域 ZIP”的三�
 | 目录 | 归属与前缀 | 装配方式 | 可用范围 |
 |---|---|---|---|
 | `kernel/core/` | 通用内核，标识前缀 `builtin-` | 由 `crates/adapters/build.rs` 编译嵌入 `TEMPLATE_FILES`，Host 启动时通过 `factory_bundle::initialize()` 全局安装一次 | 所有项目与空领域始终可用 |
-| `kernel/engineering/` | 工程扩展，标识前缀 `engineering-` | 由 `crates/adapters/build.rs` 单独嵌入 `ENGINEERING_FILES`，经 `factory_bundle::engineering_bundle()` 按需加载 | 仅当领域包在 `requires.extensions` 中声明对应扩展组（`engineering.git/1`、`engineering.tests/1`）时，才对所属项目暴露 |
+| `kernel/engineering/` | 工程扩展，标识前缀 `engineering-` | `crates/engineering/build.rs` 嵌入 `ENGINEERING_FILES`，由 `devdesk_engineering::configuration_bundle()` 解码并随工程扩展注册 | 按领域包在 `requires.extensions` 中声明的扩展组向项目开放 |
 | `plugins/<id>/` | 独立领域包，标识前缀 `{id}.` | 经 `@devdesk/domain-sdk` 校验打包为独立 ZIP，在 Host 运行时导入并激活 | 仅在对应领域包激活后对其所属项目可用 |
-| `permissions/backends/` | 执行后端与内核安全策略 | 由 `crates/adapters/src/permissions.rs` 编译嵌入并在编译策略前校验 SHA-256 | 运行时随 Harness 与 Docker 沙箱自动匹配 |
+| `permissions/backends/` | 执行后端与内核安全策略 | 由 `crates/adapters/src/security/permissions.rs` 编译嵌入并在编译策略前校验 SHA-256 | 运行时随 Harness 与 Docker 沙箱自动匹配 |
 
 `kernel/core/` 只承载领域无关的底层运行定义（模型、模型服务、模型目录、Harness、Sandbox、权限预设、通用平台工具、原生工具占位）以及空领域自检所需的最小管理套件；任何具体行业词汇、业务对象与交付流程均放在独立领域 ZIP 中。
 
 ## 2. 编译期校验与嵌入链路
 
-`crates/adapters/build.rs` 在构建 `devdesk-adapters` 时直接读取 `kernel/core/` 与 `kernel/engineering/`，并注册 `cargo:rerun-if-changed` 监听 `kernel/core`、`kernel/engineering` 与 `schemas/`：
+`adapters` 与 `engineering` 各有一个构建脚本，分别校验和嵌入自己的出厂目录。两者都监听相应目录与共用 `schemas/` 的变化。 [内核构建脚本](../../crates/adapters/build.rs) · [工程构建脚本](../../crates/engineering/build.rs)
 
 ```mermaid
 flowchart LR
-  Core["kernel/core/"] --> Build["crates/adapters/build.rs"]
-  Eng["kernel/engineering/"] --> Build
-  Schemas["schemas/"] --> Build
-  Build -->|"template-manifest & source-definition 校验"| Gen1["OUT_DIR/template_files.rs (TEMPLATE_FILES)"]
-  Build -->|"同源 Schema 校验"| Gen2["OUT_DIR/engineering_files.rs (ENGINEERING_FILES)"]
+  Core["kernel/core/"] --> CoreBuild["crates/adapters/build.rs"]
+  Eng["kernel/engineering/"] --> EngBuild["crates/engineering/build.rs"]
+  Schemas["schemas/"] --> CoreBuild
+  Schemas --> EngBuild
+  CoreBuild -->|"清单与源定义校验"| Gen1["OUT_DIR/template_files.rs (TEMPLATE_FILES)"]
+  EngBuild -->|"清单与源定义校验"| Gen2["OUT_DIR/engineering_files.rs (ENGINEERING_FILES)"]
   Gen1 --> Init["factory_bundle::initialize() → 全局配置目录"]
-  Gen2 --> Gate["factory_bundle::engineering_bundle() → 按 requires.extensions 门控注入"]
+  Gen2 --> Gate["devdesk_engineering::register() → 按 requires.extensions 门控装配"]
 ```
 
 具体流程如下：
@@ -36,8 +37,8 @@ flowchart LR
 2. **`*_file` 正文收集**：若源定义 `data` 对象中存在以 `_file` 结尾的字段（指向同级或相对路径正文文件），构建脚本一并读取并写入静态表；运行时 `factory_bundle::read_bundle()` 将 `*_file` 内联为去掉后缀的字段，并把所有源文本、默认值和引用索引纳入内容哈希计算。
 3. **两套独立静态表**：
    - `TEMPLATE_FILES` 供 `factory_bundle::initialize()` 使用，通过 `OnceLock` 保证只安装一次，同时注册驱动能力表（`install_driver_capabilities`）并写入内置配置包（`install_configuration_bundle`）。
-   - `ENGINEERING_FILES` 供 `factory_bundle::engineering_bundle()` 使用，同样由 `OnceLock` 惰性解码，但**不会**全局安装；仅在 `domain_packages.rs` 校验或加载声明了 `engineering.git/1` / `engineering.tests/1` 的领域包时，按处理器归属筛选并并入该项目的可见源目录。
-4. **出厂默认快捷读取**：`factory_bundle.rs` 同时提供 `packaged_harness()`、`packaged_runtime()` 与 `packaged_permission_presets()`，使 Host 在尚未初始化项目数据集之前也能直接读取内置 Harness、默认执行配方和权限预设。
+   - `ENGINEERING_FILES` 由 `configuration_bundle()` 惰性解码，随 `devdesk_engineering::register()` 注册。领域包装载时按 `requires.extensions` 与处理器归属筛选并并入可见源目录。 [注册入口](../../crates/engineering/src/lib.rs#L1158) · [领域包源装配](../../crates/adapters/src/domain_packages/package.rs#L713)
+4. **出厂默认快捷读取**：`factory_bundle.rs` 同时提供 `packaged_harness()`、`packaged_runtime()` 与 `packaged_permission_presets()`，使 Host 在尚未初始化项目数据集之前也能直接读取内置 Harness、默认执行配方和权限预设。通用工作区扩展的工具源由 `CoreWorkspaceExtension::configuration_bundle()` 提供，随通用适配器注册。 [内核配置读取](../../crates/adapters/src/configuration/factory_bundle.rs) · [通用工作区工具源](../../crates/adapters/src/extensions/core_workspace.rs#L253)
 
 ## 3. 校验与维护命令
 

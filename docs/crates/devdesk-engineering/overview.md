@@ -1,6 +1,6 @@
-# `devdesk-engineering`：零 I/O 工程扩展元数据
+# `devdesk-engineering` 工程扩展规则与编排
 
-`devdesk-engineering` 是软件工程扩展组的零 I/O 元数据 Crate（分层秩 2），仅依赖 `devdesk-domain`、`devdesk-core` 与 `serde`/`serde_json`。它不执行任何 Git、Docker 或网络 I/O，只负责把工程能力以领域中立的 `ExtensionDescriptor` 形式登记到 `devdesk-core` 的动态 `PlatformRegistry` 中，从而让内核保持零工程词汇污染。
+`devdesk-engineering` 是 L1 工程应用层（分层秩 3）。它向 L0 注册扩展组、工具语义、工程 RPC 和出厂目录，并负责仓库操作计划、测试配置、回执校验、重试和恢复。工程规则通过本 crate 的 `Git`、`Tests`、`PullRequests` 端口委托物理操作，由 `devdesk-engineering-adapters` 提供生产实现。L0 提供通用的权限、状态提交和扩展账本。 [工程端口](../../../crates/engineering/src/ports.rs) · [工程执行适配器](../devdesk-engineering-adapters/overview.md)
 
 ## 两组内置工程扩展
 
@@ -38,13 +38,21 @@
 
 - **扩展 Hook（`hooks`）**：`test_discovery`（声明需要内核输入 `core: Some("engineering.git.snapshot")`）。
 - **扩展资源集合（`resources`）**：`reporters`（各测试框架报告器脚本）、`authoring_guidance`（独立 Red 测试自检说明）。
-- **工作流提供输入（`provided_inputs`）**：`test_configuration` → `ProvidedSource::VerificationConfiguration`。
+- **工作流提供输入（`provided_inputs`）**。`test_configuration` 的提供者键为 `verification_configuration`，由工程扩展解析项目的测试配置。
 
 ## 注册与连接解析入口
 
 - **`descriptors()`**：返回 `[git_extension(), tests_extension()]`。
-- **`register()`**：使用 `OnceLock` 保证进程内幂等，将两组描述符注册进 `devdesk-core` 全局 `PlatformRegistry`（由 `devdesk-engineering-adapters::register()` 在装配阶段调用）。
+- **`register()`**。由工程适配器在装配时调用，幂等登记两组描述符、工程 RPC、配置包及 `EngineeringEngineExtension`。配置包来自本 crate 编译嵌入的 `kernel/engineering/`。 [构建脚本](../../../crates/engineering/build.rs) · [注册入口](../../../crates/engineering/src/lib.rs#L1158)
 - **`git_connection(connection: &Value)`**：解析领域包写入 `Project.connection` 的不透明 JSON，提取非空的 `(repository, mainline)`；缺少任一字段返回 `domain_contract` 错误。
+
+## 工程操作实现入口
+
+| 行为 | 源码 |
+|---|---|
+| 仓库连接、同步、工作副本和异步意图 | [repository_runtime.rs](../../../crates/engineering/src/repository_runtime.rs) · [repository_ledger.rs](../../../crates/engineering/src/repository_ledger.rs) |
+| 工具计划、执行委托及回执核对 | [platform_plan.rs](../../../crates/engineering/src/platform_plan.rs) · [platform_delivery.rs](../../../crates/engineering/src/platform_delivery.rs) |
+| 测试配置、候选回归证据、交付与工作区恢复 | [testing.rs](../../../crates/engineering/src/testing.rs) · [candidate_test_evidence.rs](../../../crates/engineering/src/candidate_test_evidence.rs) · [delivery_recovery.rs](../../../crates/engineering/src/delivery_recovery.rs) |
 
 ## 测试与边界
 
