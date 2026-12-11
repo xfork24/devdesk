@@ -58,7 +58,7 @@ fn mutate_archive_manifest(archive: &[u8], mut mutate: impl FnMut(&mut Value)) -
         let mut writer = zip::ZipWriter::new(&mut buffer);
         for index in 0..reader.len() {
             let mut file = reader.by_index(index).unwrap();
-            let name = file.name().to_owned();
+            let name = file.name().unwrap().into_owned();
             let mut body = Vec::new();
             file.read_to_end(&mut body).unwrap();
             if name == "manifest.json" {

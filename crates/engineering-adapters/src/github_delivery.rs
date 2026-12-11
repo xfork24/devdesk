@@ -47,12 +47,36 @@ fn execute_api(
     if input.is_some() {
         command.args(["--input", "-"]);
     }
+    let token = command
+        .get_envs()
+        .find_map(|(name, value)| (name == "GH_TOKEN").then_some(value).flatten())
+        .and_then(|value| value.to_str())
+        .map(str::to_owned);
     let output = crate::process::capture_command_split(
         command,
         Duration::from_secs(25),
         input.map(|v| serde_json::to_vec(&v).unwrap()),
     )?;
-    let value = serde_json::from_slice::<Value>(&output.stdout);
+    let mut value = serde_json::from_slice::<Value>(&output.stdout);
+    if !output.truncated
+        && endpoint == "graphql"
+        && let Ok(result) = &mut value
+        && let Some(errors) = result["errors"]
+            .as_array_mut()
+            .filter(|errors| !errors.is_empty())
+    {
+        for error in errors {
+            let message = error["message"].as_str().map(|message| {
+                let message = token.as_deref().map_or_else(
+                    || message.to_owned(),
+                    |token| message.replace(token, "[redacted]"),
+                );
+                message.chars().take(512).collect::<String>()
+            });
+            *error = json!({"type": error["type"].as_str(), "message": message});
+        }
+        return value.map_err(storage);
+    }
     if output.code != 0 || output.truncated {
         let message = "GitHub 交付请求未成功；请核对远端 required checks、评审、权限和网络";
         let stderr = String::from_utf8_lossy(&output.stderr);
@@ -368,7 +392,7 @@ impl DeliveryClient<'_> {
                 )
             });
             let error = err(if rejected {"remote_gate_blocked"} else {"needs_reconciliation"},"GitHub 未确认目标分支的原子推进")
-                .with_context("GitHub updateRefs",json!({"repository":request.repository,"branch":request.base_branch,"expected_target":request.expected_target,"candidate":request.candidate}));
+                .with_context("GitHub updateRefs",json!({"repository":request.repository,"branch":request.base_branch,"expected_target":request.expected_target,"candidate":request.candidate,"errors":errors}));
             return Err(if rejected {
                 error.technical_not_applied()
             } else {
