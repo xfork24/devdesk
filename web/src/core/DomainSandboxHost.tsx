@@ -39,6 +39,7 @@ type Props = {
 };
 
 const coreViews = new Set(["core", "history", "settings", "packages"]);
+const eventGrantMs = 5 * 60_000;
 
 function openExternalLink(href: string) {
   try {
@@ -310,14 +311,15 @@ export function DomainSandboxHost({
             const active = () =>
               !signal.aborted && initial.current.project === selected;
             const source = sharedEvents(path, signal);
-            let authorized = true;
+            let authorizedUntil = Date.now() + eventGrantMs;
+            const authorized = () => Date.now() < authorizedUntil;
             let grant = 0;
             const renew = async () => {
-              authorized = false;
+              authorizedUntil = 0;
               const attempt = ++grant;
               const granted = await check();
               if (!active() || attempt !== grant) return;
-              authorized = granted;
+              if (granted) authorizedUntil = Date.now() + eventGrantMs;
               if (granted) {
                 report("open");
                 report(
@@ -326,22 +328,25 @@ export function DomainSandboxHost({
                 );
               } else report("error");
             };
-            const timer = setInterval(() => void renew(), 5 * 60_000);
+            const timer = setInterval(
+              () => void renew(),
+              eventGrantMs - 60_000,
+            );
             signal.addEventListener("abort", () => clearInterval(timer), {
               once: true,
             });
             source.onopen = () => {
               if (!active()) return;
-              if (authorized) report("open");
+              if (authorized()) report("open");
               else void renew();
             };
             source.onerror = () => {
               grant++;
-              authorized = false;
+              authorizedUntil = 0;
               if (active()) report("error");
             };
             source.onmessage = (event) => {
-              if (!active() || !authorized) return;
+              if (!active() || !authorized()) return;
               const value = JSON.parse(event.data);
               if (
                 value.project_id !== project ||

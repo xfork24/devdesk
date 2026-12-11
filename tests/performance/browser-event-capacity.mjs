@@ -43,6 +43,7 @@ env.DEVDESK_PERF_LOG = "1";
 const accessToken = randomUUID();
 env.DEVDESK_ACCESS_TOKEN = accessToken;
 const history = [];
+const requests = [];
 const browserErrors = [];
 let workerScriptRequests = 0;
 const actions = [];
@@ -50,6 +51,7 @@ const orders = ["CAPACITY-001", "CAPACITY-002", "CAPACITY-003"].map(
   (action) => ({ action, status: "not_started" }),
 );
 const active = new Set();
+const proxySockets = new Set();
 const blocked = new Set();
 let peak = 0;
 let origin;
@@ -64,6 +66,7 @@ const hostPort = listener.address().port;
 await new Promise((done) => listener.close(done));
 
 function forward(req, res) {
+  const received = performance.now() - started;
   const url = new URL(req.url, origin);
   if (url.pathname.startsWith("/assets/event-worker-")) workerScriptRequests++;
   const stream =
@@ -103,6 +106,14 @@ function forward(req, res) {
     },
     (reply) => {
       if (sample) sample.status = reply.statusCode;
+      const requestId = reply.headers["x-devdesk-request-id"];
+      if (requestId && url.pathname === "/rpc")
+        requests.push({
+          request_id: Number(requestId),
+          received_ms: received,
+          headers_ms: performance.now() - started,
+          status: reply.statusCode,
+        });
       const responseHeaders = { ...reply.headers };
       delete responseHeaders["transfer-encoding"];
       delete responseHeaders.connection;
@@ -277,6 +288,10 @@ try {
       forward,
     );
   } else proxy = http.createServer(forward);
+  proxy.on("connection", (socket) => {
+    proxySockets.add(socket);
+    socket.once("close", () => proxySockets.delete(socket));
+  });
   proxy.listen(0, "127.0.0.1");
   await once(proxy, "listening");
   origin = `${protocol === "h2" ? "https" : "http"}://127.0.0.1:${proxy.address().port}`;
@@ -381,11 +396,29 @@ try {
       name: "录入订单",
       exact: true,
     });
+    await button.evaluate((element) => {
+      element.addEventListener(
+        "click",
+        () => performance.mark("capacity-order-click"),
+        { once: true },
+      );
+    });
     const before = performance.now();
+    const planned = Date.now();
     const sample = orders.find(({ action }) => action === name);
     sample.started_ms = before - started;
     sample.status = "timeout";
     await button.click();
+    sample.driver_to_click_ms = await writer
+      .locator("body")
+      .evaluate((_, scheduled) => {
+        const clicked = performance
+          .getEntriesByName("capacity-order-click")
+          .at(-1);
+        return clicked
+          ? performance.timeOrigin + clicked.startTime - scheduled
+          : null;
+      }, planned);
     await writer.getByRole("button", { name, exact: true }).waitFor();
     sample.writer_visible_ms = performance.now() - before;
     if (interrupted) blocked.delete(a.id);
@@ -475,9 +508,14 @@ try {
     ),
   );
   writeFileSync(join(report, "streams.json"), JSON.stringify(history, null, 2));
+  writeFileSync(
+    join(report, "rpc-timing.json"),
+    JSON.stringify(requests, null, 2),
+  );
   await browser?.close();
   for (const connection of active) connection.upstream.destroy();
   await stopHost();
-  proxy?.close();
+  for (const socket of proxySockets) socket.destroy();
+  if (proxy?.listening) await new Promise((done) => proxy.close(done));
   rmSync(fixture, { recursive: true, force: true });
 }
