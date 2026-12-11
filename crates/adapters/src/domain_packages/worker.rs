@@ -173,7 +173,8 @@ impl PooledWorker {
                     ),
                     "--entrypoint".into(),
                     "node".into(),
-                    IMAGE.into(),
+                    // Docker's classic store resolves a registry digest through its repository name.
+                    format!("node@{IMAGE}"),
                     "/bootstrap.mjs".into(),
                     "/entry.mjs".into(),
                     "--serve".into(),
