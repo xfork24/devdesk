@@ -945,7 +945,7 @@ fn factory_matrix_binds_every_worker_and_root_manager_to_the_exact_model() {
         ("pi", "builtin-harness-pi-managed:2", six.as_slice()),
         (
             "dsh",
-            "builtin-harness-dsh-multi-provider:2",
+            "builtin-harness-dsh-multi-provider:3",
             six.as_slice(),
         ),
     ] {
