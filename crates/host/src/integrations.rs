@@ -257,7 +257,8 @@ impl Workspace {
         }
         Some((|| {
             let e = self.integration_engine(method, params)?;
-            if e.store.project_id().is_some() {
+            // Tool-call history reads committed calls with their recorded source revisions.
+            if method != "query.tool_calls" && e.store.project_id().is_some() {
                 self.sync_configuration(&e)?;
             }
             if method == "tool.call.artifact" {

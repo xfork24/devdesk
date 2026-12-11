@@ -36,13 +36,35 @@
 
 Playwright 定向回归 12 项通过，覆盖 iframe 租约、跨领域及过期代次拒绝、租约撤销、跨标签订单、故障恢复、配置草稿、审批入口和材料读取。Rust 格式及 Clippy、RPC 清单、架构守卫、Web 边界、TypeScript、ESLint 和文档链接检查通过。Host 的 debug 全量回归为 91 通过、2 失败、4 忽略。后台额度用例与全局目录发布到工程 A 的用例后来均在单独复测中通过。原始日志保留。最后一轮 Web 制品再测 iframe 授权和跨标签订单，两项通过。
 
-## 本机工作流诊断
+## 上一轮本机工作流诊断
 
 - W1 的 debug 夹具首轮 0 路和 100 路各测 15 秒，四个实际根在测量窗口内均未完成步骤。100 路的 1,500 读和 150 写中记录到 1,174 个 `storage_busy`，另有超时和读回失败。原始动作队列和错误保留。
 - 增加 `--startup-ready-seconds` 后，每个根完成至少一步才开始采样。0 路重测在就绪后 30 秒内观察到 4 次状态提交，四个根均未完成下一步，持续吞吐门槛仍未满足。补充以每秒 10 读、1 写运行 45 秒，100 个认证客户端发出 450 次读和 45 次写。45 次写均成功，读因修订冲突失败 6 次。四个根各完成一步，共 11 次状态提交。
 - W2 的两次本机 0/100 尝试均在专用 Git 数据生成阶段失败。现有工厂尝试在 `dataset/projects/…` 创建仓库，新布局把项目放在 `dataset/core/projects/…`，所以两轮均未进入测量窗口。另跑当前 Git/Docker 工作流集成用例，8 个工具调用均成功，其中 6 次为实际 Docker 测试，完成用时 80.4 秒。该用例使用独立数据集，未叠加协议负载。
 
 制品哈希与原始证据位于 worktree 中被 Git 忽略的 `target/browser-capacity-evidence/`。其中 `binary-digests.txt`、`web-manifest.sha256` 和 `load-tools.sha256` 分别记录 Host/领域包、Web Core 和运行脚本。`final-candidate-h1`、`final-candidate-h2`、`final-candidate-direct` 和 `fallback-h1-final` 保存最终生产制品上的浏览器对照。`final-event-tail.log` 和 `final-phase5.log` 保存协议契约收据。`host-tests.log` 与单独复测日志保存 Rust 回归异常。
+
+## 本机联合复验
+
+W2 夹具从 Host 已打开的项目存储定位仓库，用 Git 适配器准备主线和四个 Feature 工作副本，登记各自实际的 Git HEAD 与工作区回执。启动后通过公开 RPC 取得软件开发领域代次，RPC 和 SSE 都携带该代次。工作流使用当前领域包的工具和交付协议，每个根完成 Git 读取、快照冻结和一次 Docker 测试后才开始计时。验收读取两个项目的实际 SQLite 库，核对工具回执、产物摘要、上下文写入回读及退出清理。
+
+复核上轮 debug 的 1,174 次 `storage_busy`，其中 1,173 次等待数据库连接超时，1 次发生于 SQLite 短事务竞争。低速复测另外发现 `query.tool_calls` 会在查询前尝试发布项目配置目录并返回修订冲突。现在它读取已提交的调用及其引用的源修订。新增回归在全局目录已更新时读取已有调用，并核对项目目录修订保持原值。连接预算、等待期限与 SQLite busy handler 沿用原配置。
+
+以同样的 debug 低速负载复测 100 路，45 秒内 450 次读全部成功，45 次写有 2 次 SQLite 短事务竞争。两次写入在同一项目库分别尝试 15 次和 14 次，整个重试窗口与调度提交事务重叠。对应写事务从 BEGIN 到提交返回分别为 1,303 和 810 ms，前台等待提交连接累计均低于 1 ms。该轮在同机编译期间运行，读连接获取 P95 落在 0.01 ms 桶，原始追踪保留。
+
+### W2 真实 Git 和 Docker
+
+0 路与 100 路各采样 60 秒，四个工作流根覆盖整个窗口并持续推进，两轮各完成 15 次真实 Docker 测试。100 路全部完成 6,000 次读和 600 次写，保持 100 条 SSE 连接，100 个上下文的最终内容及版本全部回读相符。6,600 个前台请求全部关联 Host 追踪，`storage_busy` 为 0，读连接获取 P95 落在 0.01 ms 桶，前台成功写事务占锁 P95／P99 为 7.5／16.3 ms。两轮的四个 Feature 检查点均推进了真实 Git 提交，工作副本 HEAD、已登记版本和 Docker 报告依据一致。停机后分别核对 27 和 28 个已登记产物的摘要，SQLite 完整性、外键及容器清理检查均通过。
+
+100 路的聚合读 RPC P95 为 162 ms。`query.history`、`query.tool_calls` 和 `query.workflow_instance` 的 P95 分别为 353、345 和 404 ms，均高于 200 ms。写 RPC P95 为 331 ms，高于 300 ms。依赖接纳到后继派发的观测 P95 在 0 路为 6,707 ms、100 路为 6,244 ms。W2 的两轮使用同一优化生产 Host，使用 Rust 工具链的 LLD 与本机 macOS 26.5 SDK 链接，数据工厂在独立的测试进程中运行。
+
+### W1 确定性工作流
+
+0 路与 100 路使用同一个 `release-speed` 测试入口，各采样 60 秒。四个工作流根覆盖整个窗口并逐步推进。100 路全部完成 6,000 次读和 600 次写，保持 100 条 SSE 连接，100 个上下文的最终内容及版本全部回读相符。`storage_busy` 为 0，6,600 个请求全部关联 Host 追踪，读连接获取 P95 落在 0.01 ms 桶，前台成功写事务占锁 P95／P99 为 7.4／22.8 ms。停机后 SQLite 完整性和外键检查通过。
+
+0 路记录 128 次后台状态提交，100 路记录 83 次，约为基线的 65%。100 路平均每秒 1.38 次后台状态提交，低于每秒 2 次及基线 80% 的要求。依赖接纳到后继派发的观测 P95 为 3,806／4,123 ms。100 路的聚合读和写 RPC P95 为 79／309 ms，`query.history` 和 `query.workflow_instance` 的 P95 为 233／253 ms。
+
+本机联合复验四轮均完成，两个 100 路窗口合计 13,200 个前台读写请求，均无 `storage_busy`、意外版本冲突或未发送请求。对应的普通读追踪未记录业务 SQL 写事务。所有样本在同一台 Mac 上运行。制品及脚本哈希、请求、存储追踪、Git 与 Docker 回执、退出检查和失败预检样本保存在忽略目录 `target/browser-capacity-followup/`。
 
 ## 正式验收门禁
 
@@ -71,3 +93,19 @@ node tests/performance/browser-event-capacity.mjs \
 ```
 
 更换前端代理协议用 `h2`，验证环回 Host 自动恢复用 `direct`，验证不具备 SharedWorker 的浏览器路径用 `fallback`。将 Host 和 Web 参数指向基线制品、使用 `baseline` 可重跑对照。每轮保留 `result.json`、`streams.json`、`rpc-timing.json` 和 Host trace。用请求 ID 关联代理 RPC 首部时刻与 Host 处理 span。导航从发起到语义页面就绪，订单从点击到对应项目出现且可用。记录写入页、同源页和独立浏览器上下文的可用时间。计划动作发生超时或未执行时分别计入原始记录。短定向样本只报告逐次耗时。
+
+本机联合复测用 `cargo build --locked --profile release-speed -p devdesk-host --bins --tests --message-format=json` 生成 Host 和测试入口。以下 `TEST_BINARY` 指向 Cargo 输出的 Host 测试可执行文件，`TEST_IMAGE_ID` 为本机受管 Docker 测试环境的镜像 ID。每轮使用新的输出路径。
+
+```bash
+python3 tests/performance/joint_frontends.py \
+  --test-binary "$TEST_BINARY" --clients 100 --seconds 60 \
+  --startup-ready-seconds 180 --sse-configuration --trace --renew \
+  --output /new/evidence/w1-100
+python3 tests/performance/joint_frontends.py \
+  --test-binary "$TEST_BINARY" --clients 100 --seconds 60 \
+  --startup-ready-seconds 180 --sse-configuration --trace \
+  --real-runtime --host-binary target/release-speed/devdesk-host \
+  --test-image "$TEST_IMAGE_ID" --output /new/evidence/w2-100
+```
+
+将 `--clients` 设为 `0` 可复测对应的无前台对照。协议发生器在 100 路时保持每秒 100 次业务读、10 次独立修改和 100 条 SSE。

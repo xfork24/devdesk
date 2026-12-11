@@ -34,9 +34,9 @@ def stats(values):
     return {"count": len(values), "p50_ms": p(.5), "p95_ms": p(.95), "p99_ms": p(.99), "max_ms": values[-1] if values else None}
 
 
-def dispatch_latency(dataset, start_ms, end_ms):
+def dispatch_latency(project_databases, start_ms, end_ms):
     rows=[]
-    for database in dataset.glob('projects/*/project.sqlite3'):
+    for database in project_databases.values():
         with sqlite3.connect(database.as_uri()+'?mode=ro',uri=True) as connection:
             connection.execute('BEGIN')
             accepts={}
@@ -113,10 +113,11 @@ def storage_trace(output, rpc_rows, browser):
         for entry in json.loads(inventory.read_text())["entries"]
         if entry["access"] == "read"
     }
-    spans = ["sqlite.pool_wait", "sqlite.read_pool_wait", "sqlite.busy_wait",
+    spans = ["sqlite.pool_wait", "sqlite.read_pool_wait", "sqlite.submit_pool_wait",
+             "sqlite.connection_budget_wait", "sqlite.busy_wait",
              "resource.sql_transaction", "sqlite.table_read_decode"]
     times = defaultdict(list)
-    busy = 0
+    busy_reasons = defaultdict(int)
     matched = 0
     checkout_calls = 0
     checkout_bounds = None
@@ -129,10 +130,14 @@ def storage_trace(output, rpc_rows, browser):
                 trace = json.loads(line)
             except json.JSONDecodeError:
                 continue
-            if str(trace.get("request_id")) not in requests:
+            row = requests.get(str(trace.get("request_id")))
+            if row is None:
                 continue
             matched += 1
-            busy += trace.get("error_code") == "storage_busy"
+            if trace.get("error_code") == "storage_busy":
+                error = row.get("error")
+                reason = error.get("message") if isinstance(error, dict) else None
+                busy_reasons[reason or "unavailable"] += 1
             kind = "read" if trace["method"] in read_methods else "write"
             observed = trace.get("measurement", {})
             histogram = observed.get("read_pool_checkout_histogram")
@@ -163,7 +168,8 @@ def storage_trace(output, rpc_rows, browser):
             "count": checkout_count, "p95_upper_bound_ms": upper_p95,
             "bounds_ms": checkout_bounds, "counts": checkout_buckets,
         },
-        "observed_checkouts": checkout_calls, "storage_busy": busy,
+        "observed_checkouts": checkout_calls, "storage_busy": sum(busy_reasons.values()),
+        "storage_busy_reasons": dict(busy_reasons),
         "per_request_stage_totals": {
             kind: {stage: stats(times[kind, stage]) for stage in spans}
             for kind in ["read", "write"]
@@ -193,12 +199,12 @@ def checkpoint_after_load(dataset):
     return observations
 
 
-def pending_root_supply(dataset, slot_roots, start_ms, end_ms):
+def pending_root_supply(project_databases, slot_roots, start_ms, end_ms):
     intervals=[];missing=[]
     projects={root['project_id']for roots in slot_roots for root in roots}
     for project in projects:
         roots=[root for group in slot_roots for root in group if root['project_id']==project]
-        with sqlite3.connect((dataset/'projects'/project/'project.sqlite3').as_uri()+'?mode=ro',uri=True) as connection:
+        with sqlite3.connect(project_databases[project].as_uri()+'?mode=ro',uri=True) as connection:
             connection.execute('BEGIN')
             for root in roots:
                 selected=connection.execute("SELECT time FROM events WHERE kind='workflow.driver.select' AND target=? ORDER BY id LIMIT 1",(root['id'],)).fetchone()
@@ -307,6 +313,16 @@ def run(args):
                 break
         if not fixture:
             raise RuntimeError('Fixture did not initialize; retained server.log')
+        database_candidates = defaultdict(list)
+        for path in dataset.rglob("project.sqlite3"):
+            if path.parent.parent.name == "projects":
+                database_candidates[path.parent.name].append(path)
+        project_databases = {}
+        for project in fixture["projects"]:
+            matches = database_candidates[project]
+            if len(matches) != 1:
+                raise RuntimeError(f"Expected one database for fixture project {project}: {matches}")
+            project_databases[project] = matches[0]
         (output / 'fixture.json').write_text(json.dumps(fixture, indent=2))
         origin = fixture['origin']
         session = urllib.request.Request(
@@ -314,8 +330,11 @@ def run(args):
         )
         with urllib.request.urlopen(session, timeout=30) as response:
             cookie = response.headers['Set-Cookie'].split(';', 1)[0]
+        domain_epoch = None
         def rpc(method, params, label='observe', client=-1, scheduled=None, expected_errors=()):
             params={key:value for key,value in params.items() if key!='write_owner_id'}
+            if domain_epoch is not None and 'project_id' in params:
+                params['domain_epoch'] = domain_epoch
             if method in ['query.workflow_progress','query.workflow_instance','query.workflow_management_summary','query.workflow_driver']:
                 params.pop('feature_id',None)
             sent = time.monotonic()
@@ -338,6 +357,12 @@ def run(args):
             finally:
                 row['done']=time.monotonic(); row['ms']=(row['done']-sent)*1000; row['scheduled_ms']=(row['done']-scheduled)*1000
                 record_rpc(row)
+        if args.real_runtime:
+            domain = rpc('query.domain.active', {'domain_id': 'software-development'}, 'setup')
+            if not domain or not isinstance(domain.get('epoch'), int) or not domain.get('active'):
+                raise RuntimeError('The fixture software-development domain is not active')
+            domain_epoch = domain['epoch']
+            (output/'domain.json').write_text(json.dumps(domain, indent=2))
         if len(fixture['projects'])>2:
             # D2 has ten historical projects, while only two need to run the
             # four continuing work slots. Frontends must nevertheless read and
@@ -350,7 +375,7 @@ def run(args):
                 if active:
                     frontend_roots.append(active.copy())
                 else:
-                    database=dataset/'projects'/project/'project.sqlite3'
+                    database=project_databases[project]
                     with sqlite3.connect(database.as_uri()+'?mode=ro',uri=True) as connection:
                         row=connection.execute("SELECT id,json_extract(data,'$.owner_id') FROM governance_records WHERE type='workflow_instance' AND json_extract(data,'$.parent_execution_id') IS NULL ORDER BY rowid DESC LIMIT 1").fetchone()
                     if row is None:raise RuntimeError('D2 project lacks a real frozen workflow to observe')
@@ -435,13 +460,17 @@ def run(args):
                     if cursor:
                         headers["Last-Event-ID"] = cursor
                     began = time.monotonic()
-                    url = origin + "/events?" + urllib.parse.urlencode({
+                    query = {
                         "project_id": project, "tail": "true",
                         "configuration": str(args.sse_configuration).lower(),
-                    })
+                    }
+                    if domain_epoch is not None:
+                        query["domain_epoch"] = domain_epoch
+                    url = origin + "/events?" + urllib.parse.urlencode(query)
                     request = urllib.request.Request(url, headers=headers)
                     reconnect_next = False
-                    with urllib.request.urlopen(request, timeout=15) as response:
+                    # Keep idle streams open across the Host's 15-second keepalive.
+                    with urllib.request.urlopen(request, timeout=30) as response:
                         streams.append(response)
                         reconnect = {
                             "client": client, "cycle": cycles, "resume_cursor": cursor,
@@ -492,15 +521,24 @@ def run(args):
 
         def committed_work():
             totals={'workflow_step_updates':0,'workflow_state_commits':0,'completed_docker_tests':0,'workflow_events':0}
-            for database in dataset.glob('projects/*/project.sqlite3'):
+            for database in project_databases.values():
                 with sqlite3.connect(database.as_uri()+'?mode=ro',uri=True,timeout=1) as connection:
+                    connection.execute('BEGIN')
                     totals['workflow_step_updates']+=connection.execute("SELECT coalesce(sum(revision-1),0) FROM resource_versions WHERE kind='workflow_step'").fetchone()[0]
                     totals['workflow_events']+=connection.execute("SELECT count(*) FROM events WHERE kind='workflow.runtime'").fetchone()[0]
                     # WorkflowCommit emits exactly one method event in the
                     # same transaction. No-op observations return beforehand.
                     totals['workflow_state_commits']+=connection.execute("SELECT count(*) FROM events WHERE kind IN ('workflow.step.dispatch','workflow.step.accept','runtime.workflow.observe','workflow.complete')").fetchone()[0]
                     if args.real_runtime:
-                        totals['completed_docker_tests']+=connection.execute("SELECT count(*) FROM governance_records c JOIN source_definitions s ON s.reference=json_extract(c.data,'$.request.definition.ref') WHERE c.type='platform_call' AND json_extract(c.data,'$.status')='succeeded' AND json_extract(s.data,'$.qualified_name')='tests.run'").fetchone()[0]
+                        totals['completed_docker_tests'] += connection.execute("""
+                            SELECT count(*)
+                            FROM governance_records c JOIN source_definitions s
+                                ON s.reference = json_extract(c.data, '$.request.definition.ref')
+                            WHERE c.type = 'platform_call'
+                                AND json_extract(c.data, '$.status') = 'succeeded'
+                                AND json_extract(c.data, '$.receipt.status') = 'succeeded'
+                                AND json_extract(s.data, '$.qualified_name') = 'tests.run'
+                        """).fetchone()[0]
             return {'time':time.monotonic(),**totals}
         def monitor():
             while not stop.wait(1):
@@ -543,11 +581,12 @@ def run(args):
         if args.startup_ready_seconds:
             started = time.monotonic()
             deadline = started + args.startup_ready_seconds
+            ready_steps = 3 if args.real_runtime else 1  # Current Git revision, checkpoint and first Docker test.
             while True:
                 counts = [row["counts"] for row in before]
                 if any(row["failed"] for row in counts):
                     raise RuntimeError("A workflow failed before the offered window")
-                ready = all(0 < row["completed"] < row["total"] for row in counts)
+                ready = all(ready_steps <= row["completed"] < row["total"] for row in counts)
                 elapsed = time.monotonic() - started
                 with (output/"startup-progress.jsonl").open("a") as stream:
                     stream.write(json.dumps({"elapsed_seconds": elapsed, "ready": ready, "counts": counts}) + "\n")
@@ -721,11 +760,11 @@ def run(args):
             (output/'checkpoint-after-load.json').write_text(json.dumps(checkpoints, indent=2))
         timing_start=start_wall_ms
         if args.browser and (output/'browser-window.json').exists():timing_start=json.loads((output/'browser-window.json').read_text())['began']
-        dispatches=dispatch_latency(dataset,timing_start,timing_start+args.seconds*1000)
+        dispatches=dispatch_latency(project_databases,timing_start,timing_start+args.seconds*1000)
         (output/'dependency-dispatch.jsonl').write_text(''.join(json.dumps(row)+'\n' for row in dispatches))
         summary['dependency_accept_to_dispatch']=stats([row['ms'] for row in dispatches])
         summary['dependency_dispatch_timing_scope']='Fixed benchmark chains only; dependency accept record.created_at to successor started wall-clock fields, both pre-COMMIT. Not exact SQL COMMIT or pure scheduler queue time. Initial nodes omitted; only successor starts within the offered window.'
-        supply=pending_root_supply(dataset,slot_roots,timing_start,timing_start+args.seconds*1000)
+        supply=pending_root_supply(project_databases,slot_roots,timing_start,timing_start+args.seconds*1000)
         (output/'pending-root-supply.json').write_text(json.dumps(supply,indent=2))
         summary['pending_root_supply']=supply
         if supply['below_four_intervals'] or supply['unobserved_roots']:
@@ -735,6 +774,9 @@ def run(args):
             summary['workload']='W2 production Host, actual Git/Docker/Artifact'
             summary['identity']['fixture_binary_sha256']=summary['identity']['binary_sha256']
             summary['identity']['binary_sha256']=hashlib.sha256(production.read_bytes()).hexdigest()
+            if work_offer_end and work_offer_end['completed_docker_tests'] <= work_before['completed_docker_tests']:
+                failures.append({'no_docker_test_completed_in_offered_window': True})
+                summary['failure_count']=len(failures)
         summary['by_method']={m:stats([r['ms'] for r in rows if r['method']==m and r['label'] in ['read','write'] and not r.get('not_sent')]) for m in sorted({r['method'] for r in rows})}
         for method,measurement in summary['by_method'].items():
             selected=[r for r in rows if r['method']==method and r['label'] in ['read','write']]
@@ -775,7 +817,7 @@ if __name__=='__main__':
     parser.add_argument('--clients',type=int,default=100,choices=[0,1,2,4,10,16,25,50,100])
     parser.add_argument('--seconds',type=int,default=30)
     parser.add_argument('--startup-ready-seconds', type=int, default=0,
-                        help='Wait up to this long for every root to advance before starting the offered window')
+                        help='Wait for every root to complete its first step (first Docker test in W2) before measuring')
     parser.add_argument('--read-rps',type=float,default=100)
     parser.add_argument('--write-rps',type=float,default=10)
     parser.add_argument('--scale',type=int,choices=[0,1,10],default=0)
