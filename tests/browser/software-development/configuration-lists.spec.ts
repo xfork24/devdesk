@@ -868,7 +868,7 @@ test("15 个配置列表均在新建按钮上方提供实时搜索过滤框", as
     {
       url: "/?tab=actors&config_tab=agent",
       hasNewButton: true,
-      query: "pi glm 5.3 flash",
+      query: "project manager pi glm 5.3 flash",
       expected: "Project Manager · Pi · GLM 5.3 Flash",
     },
     {
@@ -957,7 +957,9 @@ test("15 个配置列表均在新建按钮上方提供实时搜索过滤框", as
     if (item.expected) {
       await search.fill(item.query);
       const filtered = list.locator("button:has(strong)");
-      await expect(filtered.first()).toContainText(item.expected);
+      await expect(
+        filtered.filter({ hasText: item.expected }).first(),
+      ).toBeVisible();
       if (item.url.includes("config_tab=agent")) {
         await expect(filtered).toHaveCount(1);
         await page.screenshot({

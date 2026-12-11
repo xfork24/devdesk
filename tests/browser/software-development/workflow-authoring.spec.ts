@@ -550,12 +550,16 @@ test("基础组件、Capability 与 Agent 通过精确引用组合，跨 tab 保
   await expect(
     page.getByRole("button", { name: new RegExp(capName) }),
   ).toBeVisible();
-  const catalog = await rpc(page, "query.configurations", {
+  const catalog = await rpc(page, "query.configuration_index", {
     kind: "capability",
-    limit: 100,
   });
-  const cap = catalog.records.find((r: any) => r.name === capName);
-  expect(cap).toBeTruthy();
+  const entry = catalog.records.find((r: any) => r.name === capName);
+  expect(entry).toBeTruthy();
+  const {
+    records: [cap],
+  } = await rpc(page, "query.configuration_records", {
+    refs: [entry.id],
+  });
   expect(cap.spec_refs).toEqual(["software-development.spec-stage-prd:6"]);
   expect(cap.role_refs).toEqual(["software-development.role-analyst:2"]);
   expect(cap.data).toEqual({});
