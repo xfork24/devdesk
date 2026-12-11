@@ -54,7 +54,7 @@
 
 Host 进程启动时调用 `devdesk_engineering::register()`（幂等，受 `OnceLock` 保护），将 `git_extension()` 与 `tests_extension()` 返回的 `ExtensionDescriptor` 写入 `devdesk-core` 的动态平台注册表（`devdesk_core::register_extension`）：
 
-- 注册后的扩展组会自动出现在 `GET /capabilities` 与 `devdesk-host capabilities --print` 的 `extensions` 字段中，其处理器同时进入 `platform_handlers`（共 53 个平台处理器中，41 个属于通用内核，10 个属于 `engineering.git/1`，2 个属于 `engineering.tests/1`）。
+- 注册后的扩展组会自动出现在 `GET /capabilities` 与 `devdesk-host capabilities --print` 的 `extensions` 字段中，其处理器同时进入 `platform_handlers`（共 54 个平台处理器中，42 个属于通用内核，10 个属于 `engineering.git/1`，2 个属于 `engineering.tests/1`）。
 - 仅启动通用内核的单元测试（`PlatformRegistry::kernel_only()`）不含任何工程处理器，确保内核代码对工程词汇保持零硬编码依赖。
 
 ## 3. 扩展门控与 `extension_unavailable` 拒绝规则

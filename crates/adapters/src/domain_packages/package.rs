@@ -66,7 +66,7 @@ impl Package {
             let entry = zip
                 .by_index(index)
                 .map_err(|_| invalid("无法读取 ZIP 项"))?;
-            let name = entry.name().to_owned();
+            let name = entry.name().map_err(storage)?.into_owned();
             let normalized = name.trim_end_matches('/');
             if !safe_path(normalized)
                 || !seen.insert(normalized.to_owned())

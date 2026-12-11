@@ -25,6 +25,8 @@ project 60 的执行合同支持显式 time_limits v1 和步骤 time_budget 事�
 
 project 61 将运行记录的长正文字段改为不可变对象引用。SQLite 保留查询和校验所需的字段。归档表按摘要定位包内偏移和长度。project 60 通过显式命令迁移，Host 启动保持原版本。
 
+project 65 的工程执行事实迁入通用扩展账本。当前项目和全局讨论库的版本均由 project/schema.sql 的 PRAGMA user_version 确定。
+
 project 64 移除内核 `features`、`tasks` 表及 `artifacts`/`documents`/`snapshots`/`sessions` 的 `feature_id`/`task_id` 专有列；内核工作流归属收敛为 `project` 与 `domain_entity` 两种，拒绝打开 v63 及更旧的项目库，不提供旧库迁移层。
 
 项目库另有从 Scope 计算的 owner_project 虚拟列及有界运行查询索引，覆盖 project/domain_entity 归属与子流程父执行。通用事实编解码只选择可写的物理列；虚拟列不进入源正文或变更提交。

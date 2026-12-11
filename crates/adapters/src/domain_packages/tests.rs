@@ -49,7 +49,7 @@ fn software(edit: impl FnOnce(&mut Value)) -> Result<devdesk_core::domain_protoc
         let mut entry = original.by_index(index).unwrap();
         let mut body = Vec::new();
         entry.read_to_end(&mut body).unwrap();
-        files.insert(entry.name().to_owned(), body);
+        files.insert(entry.name().unwrap().into_owned(), body);
     }
     let mut manifest: Value =
         serde_json::from_slice(&files.remove("manifest.json").unwrap()).unwrap();
@@ -454,7 +454,7 @@ fn the_configuration_bundle_manifest_is_a_bundle_manifest() {
         let mut entry = original.by_index(index).unwrap();
         let mut body = Vec::new();
         entry.read_to_end(&mut body).unwrap();
-        files.insert(entry.name().to_owned(), body);
+        files.insert(entry.name().unwrap().into_owned(), body);
     }
     let mut bundle: Value = serde_json::from_slice(&files["configurations/manifest.json"]).unwrap();
     // The package lists every source type, as the factory bundle does, and

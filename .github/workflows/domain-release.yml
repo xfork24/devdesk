@@ -4,6 +4,7 @@ on:
   pull_request:
   push:
     branches: [main]
+    tags: ["v*"]
   workflow_dispatch:
 
 concurrency:
@@ -22,17 +23,31 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 35
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           persist-credentials: false
-      - uses: actions-rust-lang/setup-rust-toolchain@v1
+      - uses: actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659 # v1.17.0
         with:
           cache: false
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           cache-bin: false
-      - run: ./scripts/release/package.sh host
-      - uses: actions/upload-artifact@v4
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: "3.13.11"
+      - name: Recompile and compare the Host with the same toolchain
+        run: |
+          ./scripts/release/package.sh host
+          cargo clean --release -p devdesk-host
+          DEVDESK_RELEASE_OUT="$RUNNER_TEMP/rebuilt-host" ./scripts/release/package.sh host
+          set -- dist/devdesk-core-host-*.tar.gz "$RUNNER_TEMP"/rebuilt-host/*.tar.gz
+          if [[ "$RUNNER_OS" == macOS ]]; then
+            python3 scripts/release/archives.py compare "$@" ||
+              python3 scripts/release/archives.py compare "$@" --macos-code-signature
+          else
+            python3 scripts/release/archives.py compare "$@"
+          fi
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: core-host-${{ matrix.os }}
           path: dist/devdesk-core-host-*.tar.gz*
@@ -43,19 +58,30 @@ jobs:
     timeout-minutes: 20
     needs: core-host
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
-          node-version: 24
-      - uses: actions/download-artifact@v4
+          node-version: 24.22.0
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: core-host-ubuntu-latest
           path: dist
-      - run: pip install jsonschema
-      - run: ./scripts/release/package.sh sdk
-      - uses: actions/upload-artifact@v4
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: "3.13.11"
+      - run: pip install -r scripts/check/requirements.txt
+      - name: Build SDK twice using the same tested Host
+        run: |
+          (cd dist && sha256sum --strict --check devdesk-core-host-*.sha256)
+          mkdir sdk-host
+          tar --strip-components=1 -C sdk-host -xzf dist/devdesk-core-host-*.tar.gz
+          export DEVDESK_SDK_HOST="$PWD/sdk-host/devdesk-host"
+          ./scripts/release/package.sh sdk
+          DEVDESK_RELEASE_OUT="$RUNNER_TEMP/rebuilt-sdk" ./scripts/release/package.sh sdk
+          python3 scripts/release/archives.py compare dist/devdesk-domain-sdk-*.tar.gz "$RUNNER_TEMP"/rebuilt-sdk/*.tar.gz
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: domain-sdk
           path: dist/devdesk-domain-sdk-*.tar.gz*
@@ -72,28 +98,33 @@ jobs:
     timeout-minutes: 15
     needs: domain-sdk
     steps:
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
-          node-version: 24
-      - run: pip install jsonschema
-      - uses: actions/checkout@v5
+          node-version: 24.22.0
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
-          sparse-checkout: plugins/${{ matrix.domain }}
+          sparse-checkout-cone-mode: false
+          sparse-checkout: /plugins/${{ matrix.domain }}/
           persist-credentials: false
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: domain-sdk
           path: sdk-artifact
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: "3.13.11"
       - name: Build the complete domain archive from the SDK artifact and domain directory alone
         run: |
+          (cd sdk-artifact && sha256sum --strict --check devdesk-domain-sdk-*.sha256)
           mkdir -p sdk/domain
           tar -C sdk/domain -xzf sdk-artifact/devdesk-domain-sdk-*.tar.gz --strip-components 1
-          npm --prefix plugins/${{ matrix.domain }}/web install
+          python3 -m pip install -r sdk/domain/requirements.txt
+          npm --prefix plugins/${{ matrix.domain }}/web ci --no-audit
           DEVDESK_SDK="$PWD/sdk/domain" npm --prefix plugins/${{ matrix.domain }}/web run lint
           npm --prefix plugins/${{ matrix.domain }}/web run typecheck
           DEVDESK_SDK="$PWD/sdk/domain" \
             python3 plugins/${{ matrix.domain }}/build.py ${{ matrix.domain }}.zip
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: independent-domain-archive-${{ matrix.domain }}
           path: ${{ matrix.domain }}.zip
@@ -102,26 +133,38 @@ jobs:
   workbench:
     runs-on: ubuntu-latest
     timeout-minutes: 25
-    needs: [core-host, domain-sdk]
+    needs: [core-host, domain-sdk, independent-build]
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
-          node-version: 24
+          node-version: 24.22.0
           cache: npm
           cache-dependency-path: web/package-lock.json
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: core-host-ubuntu-latest
           path: dist
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: domain-sdk
           path: dist
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: "3.13.11"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: independent-domain-archive-*
+          path: independent
+          merge-multiple: true
       - run: pip install -r scripts/check/requirements.txt
-      - run: ./scripts/release/package.sh web
+      - name: Build Web Core twice from the same lock and tools
+        run: |
+          ./scripts/release/package.sh web
+          DEVDESK_RELEASE_OUT="$RUNNER_TEMP/rebuilt-web" ./scripts/release/package.sh web
+          python3 scripts/release/archives.py compare dist/devdesk-core-web-*.tar.gz "$RUNNER_TEMP"/rebuilt-web/*.tar.gz
       - name: Build the software domain archive
         id: software
         run: |
@@ -129,6 +172,12 @@ jobs:
           version=$(python3 plugins/software-development/build.py --version)
           printf 'archive=dist/software-development-%s.zip\n' "$version" >> "$GITHUB_OUTPUT"
       - run: ./scripts/release/package.sh ecommerce-outbound
+      - name: Compare checkout and SDK-only builds
+        env:
+          SOFTWARE_ARCHIVE: ${{ steps.software.outputs.archive }}
+        run: |
+          python3 scripts/release/archives.py compare "$SOFTWARE_ARCHIVE" independent/software-development.zip
+          python3 scripts/release/archives.py compare dist/ecommerce-outbound-*.zip independent/ecommerce-outbound.zip
       - run: ./web/node_modules/.bin/playwright install --with-deps chromium
       - run: python3 tests/entrypoints/prepare_domain_worker_runtime.py
       - run: node --test tests/entrypoints/domain_delivery_evidence.mjs
@@ -142,7 +191,7 @@ jobs:
           tar -C /tmp/devdesk-release-test -xzf dist/devdesk-core-host-*.tar.gz
           tar -C /tmp/devdesk-release-test -xzf dist/devdesk-core-web-*.tar.gz
           node tests/entrypoints/domain_packages.mjs /tmp/devdesk-release-test/devdesk-core-host-*/devdesk-host /tmp/devdesk-release-test/devdesk-core-web-* "$SOFTWARE_ARCHIVE"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: domain-and-web-core
           path: |
@@ -150,3 +199,78 @@ jobs:
             ${{ steps.software.outputs.archive }}*
             dist/ecommerce-outbound-*.zip*
           if-no-files-found: error
+
+  release-source:
+    if: github.event_name == 'push' && github.ref_type == 'tag' && github.repository == 'xfork24/devdesk'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Validate the version tag and the source commit on main
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z0-9.-]+)?$ ]]
+          test "$(git rev-parse "$GITHUB_REF^{commit}")" = "$GITHUB_SHA"
+          git merge-base --is-ancestor "$GITHUB_SHA" refs/remotes/origin/main
+
+  release-audit:
+    if: github.event_name == 'push' && github.ref_type == 'tag' && github.repository == 'xfork24/devdesk'
+    uses: ./.github/workflows/dependency-audit.yml
+
+  publish:
+    needs: [release-source, release-audit, core-host, domain-sdk, independent-build, workbench]
+    if: github.event_name == 'push' && github.ref_type == 'tag' && github.repository == 'xfork24/devdesk'
+    runs-on: ubuntu-latest
+    environment: official-release
+    permissions:
+      actions: read
+      attestations: write
+      contents: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: 24.22.0
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: "{core-host-*,domain-sdk,domain-and-web-core}"
+          path: release
+          merge-multiple: true
+      - name: Verify downloaded unsigned artifacts
+        working-directory: release
+        run: sha256sum --strict --check -- *.sha256
+      - name: Sign the official domain archives and verify the approved public key
+        env:
+          DEVDESK_RELEASE_DOMAIN_KEY: ${{ secrets.DEVDESK_RELEASE_DOMAIN_KEY }}
+          DEVDESK_RELEASE_DOMAIN_PUBLIC_KEY: ${{ vars.DEVDESK_RELEASE_DOMAIN_PUBLIC_KEY }}
+          DEVDESK_RELEASE_DOMAIN_KEY_ID: ${{ vars.DEVDESK_RELEASE_DOMAIN_KEY_ID }}
+        run: scripts/release/sign-domains.sh release/software-development-*.zip release/ecommerce-outbound-*.zip
+      - run: python3 scripts/release/release-record.py release
+      - uses: actions/attest-build-provenance@977bb373ede98d70efdf65b84cb5f73e068dcc2a # v3.0.0
+        id: provenance
+        with:
+          subject-path: |
+            release/*.tar.gz
+            release/*.zip
+            release/release-record.json
+      - name: Independently verify each final asset before publication
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUNDLE: ${{ steps.provenance.outputs.bundle-path }}
+        run: |
+          set -euo pipefail
+          for asset in release/*.tar.gz release/*.zip release/release-record.json; do
+            gh attestation verify "$asset" --bundle "$BUNDLE" --repo "$GITHUB_REPOSITORY" \
+              --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/domain-release.yml" \
+              --source-ref "$GITHUB_REF" --source-digest "$GITHUB_SHA"
+          done
+          cp "$BUNDLE" release/build-provenance.sigstore.json
+      - name: Publish the verified archives, checksums and evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes release/*

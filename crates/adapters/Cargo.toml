@@ -12,15 +12,16 @@ devdesk-domain = { path = "../domain" }
 devdesk-core = { path = "../core" }
 serde_json.workspace = true
 serde.workspace = true
-rusqlite = { version = "0.37", features = ["backup", "bundled"] }
+rusqlite = { version = "0.42", features = ["backup", "bundled", "fallible_uint"] }
 sha2 = "0.10"
+ed25519-dalek = { version = "3.0.0", default-features = false }
 fs2 = "0.4"
 flate2 = { version = "1", default-features = false, features = ["zlib-rs"] }
 uuid.workspace = true
 url = "2"
 jsonschema = { version = "0.61", default-features = false }
 serde_yaml = "0.9"
-zip = { version = "7", default-features = false, features = ["deflate"] }
+zip = { version = "9.0.5", default-features = false, features = ["deflate"] }
 base64 = "0.22"
 tempfile = "3"
 wasmi = "2"

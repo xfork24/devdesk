@@ -244,28 +244,42 @@ impl PlatformExtension for EngineeringPlatformExtension {
             "query.core.git.diff" => Ok(Some(git::local_git(&params, true)?)),
             "github.auth_status" => {
                 let gh = github::GitHubPullRequests::new(&host_root)?;
-                let status = if params["verify"] == false {
+                let status = if params["purpose"] == "policy_reader" {
+                    gh.policy_reader_status()?
+                } else if params["verify"] == false {
                     gh.local_auth_status()?
                 } else {
                     gh.auth_status()?
                 };
                 Ok(Some(json!(status)))
             }
-            "credentials.authorize" if params["reference"] == "github" => {
+            "credentials.authorize"
+                if params["reference"] == "github"
+                    || params["reference"] == "github-policy-reader" =>
+            {
+                let reader = params["reference"] == "github-policy-reader";
                 credentials::CredentialVault::authorize_extension_secret(
                     &host_root,
                     github::GITHUB_SERVICE_KEY,
-                    github::GITHUB_REFERENCE,
+                    if reader {
+                        github::GITHUB_POLICY_REFERENCE
+                    } else {
+                        github::GITHUB_REFERENCE
+                    },
                 )?;
                 let gh = github::GitHubPullRequests::new(&host_root)?;
-                Ok(Some(json!(gh.auth_status()?)))
+                Ok(Some(json!(if reader {
+                    gh.policy_reader_status()?
+                } else {
+                    gh.auth_status()?
+                })))
             }
             "github.configure_auth" => {
                 require(
                     params.as_object().is_some_and(|fields| {
-                        fields
-                            .keys()
-                            .all(|key| ["expected_revision", "token"].contains(&key.as_str()))
+                        fields.keys().all(|key| {
+                            ["expected_revision", "token", "purpose"].contains(&key.as_str())
+                        })
                     }),
                     "GitHub 认证请求包含未知字段",
                 )?;
@@ -282,7 +296,14 @@ impl PlatformExtension for EngineeringPlatformExtension {
                     .as_str()
                     .ok_or_else(|| err("invalid_params", "需要 GitHub Token"))?;
                 let gh = github::GitHubPullRequests::new(&host_root)?;
-                Ok(Some(json!(gh.configure_auth(expected, token)?)))
+                let status = match params.get("purpose") {
+                    None => gh.configure_auth(expected, token)?,
+                    Some(purpose) if purpose == "policy_reader" => {
+                        gh.configure_policy_reader(expected, token)?
+                    }
+                    _ => return Err(err("invalid_params", "GitHub 凭据用途无效")),
+                };
+                Ok(Some(json!(status)))
             }
             "github.diagnose" => {
                 let repo = params["repository"]

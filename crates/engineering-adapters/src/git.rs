@@ -594,8 +594,23 @@ impl CliGit {
         input: Option<Vec<u8>>,
         timeout: Duration,
     ) -> Result<Output> {
+        self.git_with_credential(path, args, input, timeout, None)
+    }
+
+    fn git_with_credential(
+        &self,
+        path: &Path,
+        args: &[&str],
+        input: Option<Vec<u8>>,
+        timeout: Duration,
+        fixed: Option<(Option<&str>, &str)>,
+    ) -> Result<Output> {
         let mut command = Command::new("git");
-        if matches!(
+        let use_github_auth = if let Some((token, source)) = fixed {
+            self.github
+                .bind_checked_git_auth(&mut command, token, source)?;
+            true
+        } else if matches!(
             args.first(),
             Some(&("clone" | "fetch" | "ls-remote" | "push"))
         ) {
@@ -604,8 +619,10 @@ impl CliGit {
                 .map_err(|mut error| {
                     error.message = format!("git {} 启动前失败。{}", args[0], error.message);
                     error.with_context("git.credential_preflight", json!({"subcommand":args[0]}))
-                })?;
-        }
+                })?
+        } else {
+            false
+        };
         // Do not inherit user-configured hooks, filters, aliases, fsmonitor, shell transports, or ambient Git routing.
         for (key, _) in std::env::vars_os() {
             if key.to_string_lossy().starts_with("GIT_") {
@@ -617,33 +634,34 @@ impl CliGit {
             .env("GIT_CONFIG_NOSYSTEM", "1")
             .env("GIT_OPTIONAL_LOCKS", "0")
             .env("GIT_TERMINAL_PROMPT", "0");
-        command
-            .args([
-                "-c",
-                "core.hooksPath=/dev/null",
-                "-c",
-                "core.fsmonitor=false",
-                "-c",
-                "commit.gpgSign=false",
-                // GitHub smart HTTP transfers can stall on HTTP/2 in some host networks.
-                "-c",
-                "http.version=HTTP/1.1",
-                "-c",
-                "user.name=DevDesk",
-                "-c",
-                "user.email=devdesk@localhost",
-                "-c",
-                "protocol.file.allow=never",
-                "-c",
-                "protocol.ext.allow=never",
-                "-c",
-                "credential.helper=",
+        command.args([
+            "-c",
+            "core.hooksPath=/dev/null",
+            "-c",
+            "core.fsmonitor=false",
+            "-c",
+            "commit.gpgSign=false",
+            // GitHub smart HTTP transfers can stall on HTTP/2 in some host networks.
+            "-c",
+            "http.version=HTTP/1.1",
+            "-c",
+            "user.name=DevDesk",
+            "-c",
+            "user.email=devdesk@localhost",
+            "-c",
+            "protocol.file.allow=never",
+            "-c",
+            "protocol.ext.allow=never",
+            "-c",
+            "credential.helper=",
+        ]);
+        if use_github_auth {
+            command.args([
                 "-c",
                 "credential.https://github.com.helper=!gh auth git-credential",
-                "-C",
-            ])
-            .arg(path)
-            .args(args);
+            ]);
+        }
+        command.arg("-C").arg(path).args(args);
         capture_command(command, timeout, input).map_err(|mut error| {
             error.message = format!(
                 "Git {}：{}",
@@ -1915,10 +1933,22 @@ impl CliGit {
             let reference = format!("refs/heads/{branch}");
             let lease = format!("--force-with-lease={reference}:{}", expected.unwrap_or(""));
             let refspec = format!("{revision}:{reference}");
-            let pushed = self.git(
+            let publication = if stage == PublishStage::RemoteAdvance {
+                Some(
+                    self.github
+                        .authorize_legacy_advance(&c.workspace.repository, branch)?,
+                )
+            } else {
+                None
+            };
+            let pushed = self.git_with_credential(
                 &repo,
                 &["push", "--porcelain", &lease, "origin", &refspec],
                 None,
+                Duration::from_secs(30),
+                publication
+                    .as_ref()
+                    .map(|(token, source)| (token.as_deref(), *source)),
             );
             // Re-read even when the subprocess lost/failed its acknowledgement.
             let observed = self.remote_head(&repo, c, branch);
@@ -3279,6 +3309,8 @@ impl ports::Git for CliGit {
             return Ok(());
         }
         self.inspect_unlocked(&c.project, &c.workspace.repository, &c.workspace.mainline)?;
+        self.github
+            .authorize_legacy_advance(&c.workspace.repository, &c.target.branch)?;
         let policy = self
             .github
             .diagnose(&c.workspace.repository, &c.target.branch)?;

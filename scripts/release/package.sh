@@ -61,7 +61,7 @@ web_dependencies_ready=false
 
 prepare_web_dependencies() {
   if [[ "$web_dependencies_ready" == false ]]; then
-    npm --prefix web ci
+    npm --prefix web ci --no-audit
     web_dependencies_ready=true
   fi
 }
@@ -82,7 +82,7 @@ package_target() {
       cp "$binary" "$stage/$name/"
       cp permissions/backends/docker/upstream/LICENSE.moby "$stage/$name/"
       artifact="$name.tar.gz"
-      COPYFILE_DISABLE=1 tar -czf "$stage/$artifact" -C "$stage" "$name"
+      python3 scripts/release/archives.py create "$stage/$name" "$stage/$artifact"
       ;;
     web)
       prepare_web_dependencies
@@ -94,16 +94,17 @@ package_target() {
       cp -R web/dist/core/. "$stage/$name/"
       cp schemas/domain-{package,contributions,entity-types}.schema.json "$stage/$name/sdk/"
       artifact="$name.tar.gz"
-      tar -czf "$stage/$artifact" -C "$stage" "$name"
+      python3 scripts/release/archives.py create "$stage/$name" "$stage/$artifact"
       ;;
     sdk)
-      if ! command -v cargo >/dev/null && [ -f "$HOME/.cargo/env" ]; then source "$HOME/.cargo/env"; fi
-      cargo build --locked -p devdesk-host
-      host="${CARGO_TARGET_DIR:-target}/debug/devdesk-host"
-      ./scripts/platform/macos/sign-macos.sh "$host"
-      if [ ! -x web/node_modules/.bin/tsc ]; then
-        prepare_web_dependencies
+      host="${DEVDESK_SDK_HOST:-}"
+      if [[ -z "$host" ]]; then
+        if ! command -v cargo >/dev/null && [ -f "$HOME/.cargo/env" ]; then source "$HOME/.cargo/env"; fi
+        cargo build --locked -p devdesk-host
+        host="${CARGO_TARGET_DIR:-target}/debug/devdesk-host"
+        ./scripts/platform/macos/sign-macos.sh "$host"
       fi
+      prepare_web_dependencies
       version=$(node -p 'require("./sdk/domain/package.json").version')
       name="devdesk-domain-sdk-$version"
       mkdir -p "$stage/$name/schemas" "$stage/$name/kernel" "$stage/$name/web"
@@ -114,13 +115,17 @@ package_target() {
          schemas/domain-entity-types.schema.json schemas/domain-integration-templates.schema.json \
          schemas/template-manifest.schema.json \
          schemas/source-definition.schema.json "$stage/$name/schemas/"
+      cp scripts/check/requirements.txt "$stage/$name/"
       cp -R kernel/core kernel/engineering "$stage/$name/kernel/"
       "$host" capabilities --print > "$stage/$name/catalog.json"
       artifact="$name.tar.gz"
-      COPYFILE_DISABLE=1 tar -czf "$stage/$artifact" -C "$stage" "$name"
+      python3 scripts/release/archives.py create "$stage/$name" "$stage/$artifact"
       ;;
     *)
-      prepare_web_dependencies
+      if [[ -L "plugins/$target/web/node_modules" ]]; then
+        unlink "plugins/$target/web/node_modules"
+      fi
+      npm --prefix "plugins/$target/web" ci --no-audit
       builder="plugins/$target/build.py"
       version=$(python3 "$builder" --version)
       artifact="$target-$version.zip"

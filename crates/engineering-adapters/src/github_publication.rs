@@ -1,0 +1,333 @@
+//! Rule and actor verification for remote GitHub publication writes.
+use super::*;
+use std::collections::{BTreeMap, BTreeSet};
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Policy {
+    targets: Vec<Target>,
+}
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Target {
+    repository: String,
+    branch: String,
+    actor_id: u64,
+    policy: Mode,
+}
+
+#[derive(serde::Deserialize)]
+#[serde(tag = "mode", rename_all = "snake_case", deny_unknown_fields)]
+enum Mode {
+    Protected {
+        required_checks: BTreeMap<String, u64>,
+        minimum_approvals: u64,
+    },
+    LocalUnprotected,
+}
+
+pub(crate) fn actor(row: &Value) -> Option<GitHubActor> {
+    let id = row["id"].as_u64().filter(|id| *id > 0)?;
+    let login = row["login"].as_str().filter(|login| {
+        !login.is_empty()
+            && login.len() <= 100
+            && login
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || b"-_[]".contains(&byte))
+    })?;
+    Some(GitHubActor {
+        id,
+        login: login.into(),
+    })
+}
+
+pub(crate) fn blocked(message: &str) -> Error {
+    err("github_publication_blocked", message).technical_not_applied()
+}
+
+impl GitHubPullRequests {
+    pub(crate) fn authorize_publication(
+        &self,
+        repository: &str,
+        branch: &str,
+        source: &str,
+        actor: &GitHubActor,
+        read: impl Fn(&str) -> Result<Value>,
+    ) -> Result<(String, Vec<u64>)> {
+        Self::validate_repository_branch(repository, branch)?;
+        let path = self
+            .root
+            .as_ref()
+            .ok_or_else(|| blocked("指定 GitHub 发布策略前不能写入"))?
+            .join("github-publication-policy.json");
+        reject_symlink(&path).map_err(|_| blocked("发布策略文件不能是符号链接"))?;
+        let bytes = std::fs::read(path).map_err(|_| {
+            blocked("请在 Host 的 core 目录配置 github-publication-policy.json 并登记仓库、目标分支和发布账号 ID")
+        })?;
+        let policy: Policy = serde_json::from_slice(&bytes)
+            .map_err(|_| blocked("github-publication-policy.json 格式无效，请核对发布策略"))?;
+        let feature_branch = branch
+            .strip_prefix("devdesk/features/")
+            .is_some_and(|id| uuid::Uuid::parse_str(id).is_ok());
+        let has_exact = policy.targets.iter().any(|target| {
+            target.repository.eq_ignore_ascii_case(repository) && target.branch == branch
+        });
+        let mut targets = policy.targets.iter().filter(|target| {
+            target.repository.eq_ignore_ascii_case(repository)
+                && if has_exact {
+                    target.branch == branch
+                } else {
+                    feature_branch
+                        && target.branch == "devdesk/features/*"
+                        && matches!(target.policy, Mode::LocalUnprotected)
+                }
+        });
+        let target = targets
+            .next()
+            .filter(|_| targets.next().is_none())
+            .ok_or_else(|| blocked("发布策略未登记唯一的 GitHub 仓库和目标分支"))?;
+        if target.actor_id != actor.id {
+            return Err(blocked(
+                "实际 GitHub 账号与目标登记的发布账号 ID 不一致，请更新 DevDesk 凭据",
+            ));
+        }
+        authorize_rules(&target.policy, repository, branch, source, &read)
+    }
+}
+
+fn authorize_rules(
+    mode: &Mode,
+    repository: &str,
+    branch: &str,
+    source: &str,
+    read: &impl Fn(&str) -> Result<Value>,
+) -> Result<(String, Vec<u64>)> {
+    let remote = read(&format!(
+        "repos/{repository}/branches/{}",
+        crate::github_delivery::segment(branch)
+    ))?;
+    if remote["name"] != branch {
+        return Err(blocked("GitHub 未确认发布策略所指定的确切分支"));
+    }
+    let repo = read(&format!("repos/{repository}"))?;
+    if !repo["full_name"]
+        .as_str()
+        .is_some_and(|name| name.eq_ignore_ascii_case(repository))
+    {
+        return Err(blocked(
+            "GitHub 未确认发布策略指定的仓库身份，请核对仓库是否已迁移",
+        ));
+    }
+    let branch_rules = format!(
+        "repos/{repository}/rules/branches/{}?per_page=100",
+        crate::github_delivery::segment(branch)
+    );
+    match mode {
+        Mode::LocalUnprotected => {
+            let rules = read(&branch_rules)?;
+            if remote["protected"] != false || !rules.as_array().is_some_and(Vec::is_empty) {
+                return Err(blocked(
+                    "本地发布策略只允许无分支保护和无生效规则的隔离分支",
+                ));
+            }
+            Ok(("local_unprotected".into(), vec![]))
+        }
+        Mode::Protected {
+            required_checks,
+            minimum_approvals,
+        } => {
+            if source != "devdesk" || remote["protected"] != true {
+                return Err(blocked(
+                    "受保护发布需要 DevDesk 保存的专用凭据和已生效的 GitHub 分支规则",
+                ));
+            }
+            if repo["permissions"]["push"] != true
+                || repo["permissions"]["admin"] != false
+                || repo["permissions"]["maintain"] != false
+            {
+                return Err(blocked(
+                    "GitHub 未确认专用账号为非管理员的仓库写入者，请检查账号权限",
+                ));
+            }
+            let rules = read(&branch_rules)?;
+            let rule_ids = required_rules(&rules, required_checks, *minimum_approvals)?;
+            for id in &rule_ids {
+                let details = read(&format!(
+                    "repos/{repository}/rulesets/{id}?includes_parents=true"
+                ))?;
+                if details["id"] != *id
+                    || details["enforcement"] != "active"
+                    || !details["bypass_actors"]
+                        .as_array()
+                        .is_some_and(Vec::is_empty)
+                {
+                    return Err(blocked(
+                        "GitHub 规则存在旁路或账号无法读取旁路状态，请管理员移除旁路并提供可核对的规则读取权限",
+                    ));
+                }
+            }
+            Ok(("protected".into(), rule_ids))
+        }
+    }
+}
+
+fn required_rules(
+    response: &Value,
+    expected_checks: &BTreeMap<String, u64>,
+    minimum_approvals: u64,
+) -> Result<Vec<u64>> {
+    let rules = response
+        .as_array()
+        .filter(|rules| !rules.is_empty() && rules.len() < 100)
+        .ok_or_else(|| blocked("GitHub 未返回完整的目标分支生效规则"))?;
+    let mut ids = BTreeSet::new();
+    let mut checks = BTreeSet::new();
+    let mut approvals = 0;
+    for rule in rules {
+        ids.insert(
+            rule["ruleset_id"]
+                .as_u64()
+                .filter(|id| *id > 0)
+                .ok_or_else(|| blocked("GitHub 未提供生效规则的 ruleset ID"))?,
+        );
+        let params = &rule["parameters"];
+        match rule["type"].as_str() {
+            Some("pull_request") if params["dismiss_stale_reviews_on_push"] == true => {
+                approvals = approvals.max(
+                    params["required_approving_review_count"]
+                        .as_u64()
+                        .unwrap_or(0),
+                );
+            }
+            Some("required_status_checks")
+                if params["strict_required_status_checks_policy"] == true =>
+            {
+                for check in params["required_status_checks"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                {
+                    if let (Some(context), Some(integration)) =
+                        (check["context"].as_str(), check["integration_id"].as_u64())
+                        && expected_checks.get(context) == Some(&integration)
+                        && integration > 0
+                    {
+                        checks.insert(context);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    if expected_checks.is_empty() || checks.len() != expected_checks.len() {
+        return Err(blocked(
+            "配置预期的 required checks、来源 GitHub App，并启用目标更新后的重新检查",
+        ));
+    }
+    if minimum_approvals == 0 || approvals < minimum_approvals {
+        return Err(blocked(
+            "配置足够的 required reviews，并在新提交后撤销陈旧审批",
+        ));
+    }
+    Ok(ids.into_iter().collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn checks_rule() -> Value {
+        json!({
+            "type": "required_status_checks", "ruleset_id": 10,
+            "parameters": {
+                "strict_required_status_checks_policy": true,
+                "required_status_checks": [{"context": "ci", "integration_id": 42}],
+            }
+        })
+    }
+
+    fn review_rule() -> Value {
+        json!({
+            "type": "pull_request", "ruleset_id": 11,
+            "parameters": {
+                "required_approving_review_count": 1,
+                "dismiss_stale_reviews_on_push": true,
+            }
+        })
+    }
+
+    #[test]
+    fn protected_publication_requires_checked_rules_without_bypass() {
+        let policy = serde_json::from_value::<Policy>(json!({
+            "targets": [{"repository": "owner/repo", "branch": "release/qa", "actor_id": 17,
+                "policy": {"mode": "protected", "required_checks": {"ci": 42}, "minimum_approvals": 1}}]
+        })).unwrap();
+        let mode = &policy.targets[0].policy;
+        let authorize = |source, rules, permissions, bypass| {
+            authorize_rules(
+                mode,
+                "owner/repo",
+                "release/qa",
+                source,
+                &|endpoint| match endpoint {
+                    "repos/owner/repo/branches/release%2Fqa" => {
+                        Ok(json!({"name":"release/qa","protected":true}))
+                    }
+                    "repos/owner/repo" => {
+                        Ok(json!({"full_name":"owner/repo","permissions":permissions}))
+                    }
+                    "repos/owner/repo/rules/branches/release%2Fqa?per_page=100" => {
+                        Ok(Value::clone(&rules))
+                    }
+                    "repos/owner/repo/rulesets/10?includes_parents=true" => {
+                        Ok(json!({"id":10,"enforcement":"active","bypass_actors":bypass}))
+                    }
+                    "repos/owner/repo/rulesets/11?includes_parents=true" => {
+                        Ok(json!({"id":11,"enforcement":"active","bypass_actors":[]}))
+                    }
+                    _ => panic!("unexpected endpoint {endpoint}"),
+                },
+            )
+        };
+        let member = json!({"push":true,"admin":false,"maintain":false});
+        let complete = json!([checks_rule(), review_rule()]);
+        assert_eq!(
+            authorize("devdesk", complete.clone(), member.clone(), json!([])).unwrap(),
+            ("protected".into(), vec![10, 11]),
+        );
+        let mut wrong_source = checks_rule();
+        wrong_source["parameters"]["required_status_checks"][0]["integration_id"] = json!(43);
+        for (source, rules, permissions, bypass) in [
+            ("environment", complete.clone(), member.clone(), json!([])),
+            (
+                "devdesk",
+                json!([wrong_source, review_rule()]),
+                member.clone(),
+                json!([]),
+            ),
+            ("devdesk", json!([checks_rule()]), member.clone(), json!([])),
+            ("devdesk", json!([review_rule()]), member.clone(), json!([])),
+            (
+                "devdesk",
+                complete.clone(),
+                json!({"push":true,"admin":true,"maintain":false}),
+                json!([]),
+            ),
+            ("devdesk", complete.clone(), member.clone(), Value::Null),
+            (
+                "devdesk",
+                complete,
+                member,
+                json!([{"actor_type":"Team","actor_id":18}]),
+            ),
+        ] {
+            assert_eq!(
+                authorize(source, rules, permissions, bypass)
+                    .unwrap_err()
+                    .code,
+                "github_publication_blocked"
+            );
+        }
+    }
+}

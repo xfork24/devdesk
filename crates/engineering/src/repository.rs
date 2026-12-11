@@ -542,6 +542,21 @@ impl ChangeRequestCreation {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct GitHubActor {
+    pub id: u64,
+    pub login: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct GitHubPublicationEvidence {
+    pub credential_source: String,
+    pub credential_revision: String,
+    pub authenticated_actor: GitHubActor,
+    pub applied_rulesets: Vec<u64>,
+    pub mode: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ChangeRequestReceipt {
     pub repository: String,
     pub number: u64,
@@ -553,4 +568,10 @@ pub struct ChangeRequestReceipt {
     pub merged: bool,
     pub merge_commit: Option<String>,
     pub marker: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub author: Option<GitHubActor>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub merged_by: Option<GitHubActor>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub publication: Option<GitHubPublicationEvidence>,
 }

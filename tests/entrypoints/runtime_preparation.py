@@ -27,11 +27,13 @@ DEVELOPMENT_DOTENV = '--development-dotenv' in sys.argv[2:]
 def assert_no_harness_docker_calls(root):
     log = root / 'calls'
     calls = [json.loads(line) for line in log.read_text().splitlines()] if log.exists() else []
+    cleanup_roots = tuple(f'label=devdesk.root={root.resolve()}/{dataset}/'
+                          for dataset in ('data', 'data-interrupted'))
     for call in calls:
         worker_cleanup = len(call) == 3 and call[:2] == ['rm', '-f'] and call[2].startswith('devdesk-domain-')
         project_cleanup_scan = (
             len(call) == 5 and call[:3] == ['ps', '--all', '--filter']
-            and call[3].startswith(f'label=devdesk.root={root.resolve()}/data/')
+            and call[3].startswith(cleanup_roots)
             and call[4] == '--quiet'
         )
         assert worker_cleanup or project_cleanup_scan, call
@@ -205,6 +207,7 @@ sys.exit(3)
     env = {**os.environ, 'PATH': str(root) + os.pathsep + os.environ['PATH'], 'DEVDESK_DOCKER_FIXTURE': str(root), 'DEVDESK_REAL_GIT': real_git, 'DEVDESK_GIT_SOURCE': str(source), 'DEVDESK_GIT_HEAD': head}
     env.pop('GH_TOKEN', None)
     env.pop('GITHUB_TOKEN', None)
+    env['DEVDESK_GITHUB_LOCAL_AUTH'] = 'cli'
     env.pop('DEVDESK_ENV_FILE', None)
     package_path = ROOT / 'tests/fixtures/domain-packages/software-development-current.zip'
     package_archive = base64.b64encode(package_path.read_bytes()).decode()

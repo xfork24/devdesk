@@ -1,8 +1,12 @@
 //! PR publication observes existing repository rules without installing policy.
 //! Unprotected targets use an exact remote CAS; protected targets use PR gates.
 use super::*;
-use crate::github::GitHubPullRequests;
+use crate::github::{
+    GitHubPullRequests,
+    publication::{actor, blocked},
+};
 use std::time::Duration;
+use std::{cell::RefCell, process::Command};
 const CHECK: &str = "devdesk/merge-regression";
 fn rejected_by_remote_gate(value: &Value) -> bool {
     let code = value["status"]
@@ -10,7 +14,7 @@ fn rejected_by_remote_gate(value: &Value) -> bool {
         .or_else(|| value["status"].as_str()?.parse().ok());
     matches!(code, Some(403 | 405 | 409 | 422))
 }
-fn segment(value: &str) -> String {
+pub(crate) fn segment(value: &str) -> String {
     value
         .bytes()
         .map(|b| {
@@ -22,31 +26,197 @@ fn segment(value: &str) -> String {
         })
         .collect()
 }
+fn pulls_query(request: &ChangeRequestParams) -> String {
+    let owner = request.repository.split('/').next().unwrap_or_default();
+    format!(
+        "repos/{}/pulls?state=all&head={}%3A{}&base={}&per_page=100",
+        request.repository,
+        owner,
+        segment(&request.head_branch),
+        segment(&request.base_branch)
+    )
+}
+
+fn execute_api(
+    mut command: Command,
+    method: &str,
+    endpoint: &str,
+    input: Option<Value>,
+) -> Result<Value> {
+    command.args(["--method", method, endpoint]);
+    if input.is_some() {
+        command.args(["--input", "-"]);
+    }
+    let token = command
+        .get_envs()
+        .find_map(|(name, value)| (name == "GH_TOKEN").then_some(value).flatten())
+        .and_then(|value| value.to_str())
+        .map(str::to_owned);
+    let output = crate::process::capture_command_split(
+        command,
+        Duration::from_secs(25),
+        input.map(|v| serde_json::to_vec(&v).unwrap()),
+    )?;
+    let mut value = serde_json::from_slice::<Value>(&output.stdout);
+    if !output.truncated
+        && endpoint == "graphql"
+        && let Ok(result) = &mut value
+        && let Some(errors) = result["errors"]
+            .as_array_mut()
+            .filter(|errors| !errors.is_empty())
+    {
+        for error in errors {
+            let message = error["message"].as_str().map(|message| {
+                let message = token.as_deref().map_or_else(
+                    || message.to_owned(),
+                    |token| message.replace(token, "[redacted]"),
+                );
+                message.chars().take(512).collect::<String>()
+            });
+            *error = json!({"type": error["type"].as_str(), "message": message});
+        }
+        return value.map_err(storage);
+    }
+    if output.code != 0 || output.truncated {
+        let message = "GitHub 交付请求未成功；请核对远端 required checks、评审、权限和网络";
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        let rejected = value.as_ref().ok().is_some_and(rejected_by_remote_gate)
+            || [403, 405, 409, 422]
+                .iter()
+                .any(|code| stderr.contains(&format!("(HTTP {code})")));
+        let error = if rejected {
+            err("remote_gate_blocked", message).technical_not_applied()
+        } else {
+            err("needs_reconciliation", message).technical_unknown()
+        };
+        return Err(error.with_context("GitHub delivery API", json!({
+            "method": method, "endpoint": endpoint, "exit_code": output.code, "truncated": output.truncated
+        })));
+    }
+    value.map_err(storage)
+}
+
 impl GitHubPullRequests {
     fn delivery_api(&self, method: &str, endpoint: &str, input: Option<Value>) -> Result<Value> {
-        let mut command = self.api_command()?;
-        command.args(["--method", method, endpoint]);
-        if input.is_some() {
-            command.args(["--input", "-"]);
-        }
-        let output = crate::process::capture_command(
-            command,
-            Duration::from_secs(25),
-            input.map(|v| serde_json::to_vec(&v).unwrap()),
-        )?;
-        let value = serde_json::from_slice::<Value>(&output.stdout);
-        if output.code != 0 || output.truncated {
-            let message = "GitHub 精简交付请求未成功；保留原请求及远端事实";
-            return Err(
-                if value.as_ref().ok().is_some_and(rejected_by_remote_gate) {
-                    err("remote_gate_blocked", message).technical_not_applied()
-                } else {
-                    err("needs_reconciliation", message).technical_unknown()
-                }.with_context("GitHub delivery API", json!({"method":method,"endpoint":endpoint,"exit_code":output.code,"truncated":output.truncated,"response":value.as_ref().ok(),"response_text":value.as_ref().err().map(|_|String::from_utf8_lossy(&output.stdout).chars().take(8192).collect::<String>())})),
-            );
-        }
-        value.map_err(storage)
+        execute_api(self.api_command()?, method, endpoint, input)
     }
+
+    pub(crate) fn authorize_legacy_advance(
+        &self,
+        repository: &str,
+        branch: &str,
+    ) -> Result<(Option<String>, &'static str)> {
+        let (token, _, source) = self.effective_credential()?;
+        let read = |path: &str| {
+            let mut command = Self::github_api();
+            Self::bind_token(&mut command, token.as_deref(), source)?;
+            execute_api(command, "GET", path, None)
+                .map_err(|_| blocked("无法核对旧式推进的 GitHub 身份或规则，请检查发布凭据"))
+        };
+        let identity = actor(&read("user")?).ok_or_else(|| blocked("GitHub 未确认旧式推进账号"))?;
+        let (mode, _) = self.authorize_publication(repository, branch, source, &identity, read)?;
+        if mode != "local_unprotected" {
+            return Err(blocked(
+                "旧式推进只能在隔离的无保护分支运行；正式目标请改用受保护 PR 合入",
+            ));
+        }
+        Ok((token, source))
+    }
+
+    fn with_publication<T>(
+        &self,
+        request: &ChangeRequestParams,
+        operation: impl FnOnce(&DeliveryClient<'_>) -> Result<T>,
+    ) -> Result<(T, GitHubPublicationEvidence)> {
+        Self::validate_repository_branch(&request.repository, &request.base_branch)?;
+        let (token, revision, source) = self.effective_credential()?;
+        let call = |method: &str, endpoint: &str, input| {
+            let mut command = Self::github_api();
+            Self::bind_token(&mut command, token.as_deref(), source)?;
+            execute_api(command, method, endpoint, input)
+        };
+        let identity = call("GET", "user", None)
+            .ok()
+            .as_ref()
+            .and_then(actor)
+            .ok_or_else(|| {
+                blocked("无法确认 GitHub 账号 ID，请在 DevDesk 核对保存的发布凭据和网络")
+            })?;
+        let evidence = RefCell::new(GitHubPublicationEvidence {
+            credential_source: source.into(),
+            credential_revision: revision,
+            authenticated_actor: identity,
+            applied_rulesets: vec![],
+            mode: "observed".into(),
+        });
+        let result = operation(&DeliveryClient {
+            api: &|method, endpoint, input| {
+                if method != "GET" {
+                    let (mode, ids) = self.authorize_publication(
+                        &request.repository,
+                        &request.base_branch,
+                        source,
+                        &evidence.borrow().authenticated_actor,
+                        |path| {
+                            let evidence = if path
+                                .starts_with(&format!("repos/{}/rulesets/", request.repository))
+                            {
+                                if let Some(command) = self.policy_reader_command()? {
+                                    execute_api(command, "GET", path, None)
+                                } else {
+                                    call("GET", path, None)
+                                }
+                            } else {
+                                call("GET", path, None)
+                            };
+                            evidence.map_err(|_| blocked(
+                                "无法读取 GitHub 分支或规则详情，请核对发布凭据及只读规则核验凭据",
+                            ))
+                        },
+                    )?;
+                    if (method == "PUT" && mode != "protected")
+                        || (endpoint == "graphql" && mode != "local_unprotected")
+                    {
+                        return Err(blocked(
+                            "GitHub 分支保护状态已改变，请重新核对发布策略和候选",
+                        ));
+                    }
+                    let target = call(
+                        "GET",
+                        &format!(
+                            "repos/{}/branches/{}",
+                            request.repository,
+                            segment(&request.base_branch),
+                        ),
+                        None,
+                    )
+                    .map_err(|_| blocked("写入前无法重新确认 GitHub 目标分支"))?;
+                    if target["commit"]["sha"] != request.expected_target {
+                        return Err(
+                            err("stale_target", "发布前目标已更新，须重新验证候选与批准")
+                                .technical_not_applied(),
+                        );
+                    }
+                    let mut evidence = evidence.borrow_mut();
+                    evidence.mode = mode;
+                    evidence.applied_rulesets = ids;
+                }
+                call(method, endpoint, input)
+            },
+        })?;
+        Ok((result, evidence.into_inner()))
+    }
+
+    pub(crate) fn legacy_delivery(
+        &self,
+        request: &ChangeRequestParams,
+        inspect: bool,
+    ) -> Result<Option<ChangeRequestReceipt>> {
+        let (receipt, evidence) =
+            self.with_publication(request, |client| client.legacy_request(request, inspect))?;
+        attach_evidence(receipt, evidence, false)
+    }
+
     pub fn diagnose_connection(
         &self,
         repository: &str,
@@ -76,7 +246,10 @@ impl GitHubPullRequests {
         inspect: bool,
         creation: Option<&ChangeRequestCreation>,
     ) -> Result<Option<ChangeRequestReceipt>> {
-        self.with_delivery(|client| client.delivery_ensure(request, inspect, creation))
+        let (receipt, evidence) = self.with_publication(request, |client| {
+            client.delivery_ensure(request, inspect, creation)
+        })?;
+        attach_evidence(receipt, evidence, false)
     }
     pub(crate) fn observe_delivery_candidate(
         &self,
@@ -89,7 +262,24 @@ impl GitHubPullRequests {
         request: &ChangeRequestMergeRequest,
         inspect: bool,
     ) -> Result<Option<Value>> {
-        self.with_delivery(|client| client.delivery_report_status(request, inspect))
+        let (status, evidence) = self.with_publication(&request.request, |client| {
+            client.delivery_report_status(request, inspect)
+        })?;
+        status
+            .map(|mut value| {
+                if actor(&value["creator"])
+                    .is_none_or(|author| author.id != evidence.authenticated_actor.id)
+                {
+                    return Err(err(
+                        "needs_reconciliation",
+                        "GitHub 状态回执的写入者无法与当前发布账号核对",
+                    )
+                    .technical_unknown());
+                }
+                value["publication"] = json!(evidence);
+                Ok(value)
+            })
+            .transpose()
     }
     pub(crate) fn delivery_ready(&self, request: &ChangeRequestMergeRequest) -> Result<bool> {
         self.with_delivery(|client| client.delivery_ready(request))
@@ -99,7 +289,10 @@ impl GitHubPullRequests {
         request: &ChangeRequestMergeRequest,
         inspect: bool,
     ) -> Result<Option<ChangeRequestReceipt>> {
-        self.with_delivery(|client| client.delivery_merge(request, inspect))
+        let (receipt, evidence) = self.with_publication(&request.request, |client| {
+            client.delivery_merge(request, inspect)
+        })?;
+        attach_evidence(receipt, evidence, true)
     }
     fn with_delivery<T>(
         &self,
@@ -109,6 +302,36 @@ impl GitHubPullRequests {
             api: &|method, endpoint, input| self.delivery_api(method, endpoint, input),
         })
     }
+}
+
+fn attach_evidence(
+    receipt: Option<ChangeRequestReceipt>,
+    evidence: GitHubPublicationEvidence,
+    merge: bool,
+) -> Result<Option<ChangeRequestReceipt>> {
+    receipt
+        .map(|mut receipt| {
+            if evidence.mode == "protected" {
+                let actual = if merge {
+                    &receipt.merged_by
+                } else {
+                    &receipt.author
+                };
+                if actual
+                    .as_ref()
+                    .is_none_or(|actor| actor.id != evidence.authenticated_actor.id)
+                {
+                    return Err(err(
+                        "needs_reconciliation",
+                        "GitHub PR 回执未确认实际发布账号，请核对原 PR",
+                    )
+                    .technical_unknown());
+                }
+            }
+            receipt.publication = Some(evidence);
+            Ok(receipt)
+        })
+        .transpose()
 }
 
 type DeliveryApi<'a> = dyn Fn(&str, &str, Option<Value>) -> Result<Value> + 'a;
@@ -169,7 +392,7 @@ impl DeliveryClient<'_> {
                 )
             });
             let error = err(if rejected {"remote_gate_blocked"} else {"needs_reconciliation"},"GitHub 未确认目标分支的原子推进")
-                .with_context("GitHub updateRefs",json!({"repository":request.repository,"branch":request.base_branch,"expected_target":request.expected_target,"candidate":request.candidate,"response":result}));
+                .with_context("GitHub updateRefs",json!({"repository":request.repository,"branch":request.base_branch,"expected_target":request.expected_target,"candidate":request.candidate,"errors":errors}));
             return Err(if rejected {
                 error.technical_not_applied()
             } else {
@@ -352,17 +575,7 @@ impl DeliveryClient<'_> {
         if r.number.is_some() {
             return self.receipt(r, &self.delivery_pr(r)?).map(Some);
         }
-        let rows = self.delivery_api(
-            "GET",
-            &format!(
-                "repos/{}/pulls?state=all&head={}:{}&base={}&per_page=100",
-                r.repository,
-                r.repository.split('/').next().unwrap(),
-                segment(&r.head_branch),
-                segment(&r.base_branch)
-            ),
-            None,
-        )?;
+        let rows = self.delivery_api("GET", &pulls_query(r), None)?;
         let rows = rows
             .as_array()
             .ok_or_else(|| err("adapter_contract", "PR 列表无效"))?;
@@ -432,6 +645,66 @@ impl DeliveryClient<'_> {
         };
         self.receipt(r, &row).map(Some)
     }
+    fn legacy_request(
+        &self,
+        request: &ChangeRequestParams,
+        inspect: bool,
+    ) -> Result<Option<ChangeRequestReceipt>> {
+        if request.number.is_some() {
+            return self.receipt(request, &self.delivery_pr(request)?).map(Some);
+        }
+        let rows = self.delivery_api("GET", &pulls_query(request), None)?;
+        let rows = rows
+            .as_array()
+            .ok_or_else(|| blocked("GitHub PR 列表结构不完整"))?;
+        require(rows.len() <= 1, "旧版发布 PR 列表不唯一或分页不完整")?;
+        if let Some(row) = rows.first() {
+            let mut original = request.clone();
+            original.number = Some(
+                row["number"]
+                    .as_u64()
+                    .ok_or_else(|| blocked("GitHub PR number 缺失"))?,
+            );
+            return self
+                .receipt(&original, &self.delivery_pr(&original)?)
+                .map(Some);
+        }
+        if inspect {
+            return Ok(None);
+        }
+        require(
+            !request.head_branch.starts_with("devdesk/candidates/"),
+            "历史 candidates PR 仅支持核对；请从原开发分支发布",
+        )
+        .map_err(|error| error.technical_not_applied())?;
+        let source = self.delivery_target(&request.repository, &request.head_branch)?;
+        let base = self.delivery_target(&request.repository, &request.base_branch)?;
+        require(
+            source["name"] == request.head_branch
+                && base["name"] == request.base_branch
+                && source["commit"]["sha"] == request.candidate
+                && base["commit"]["sha"] == request.expected_target,
+            "GitHub 源或目标已改变；请重新验证原候选",
+        )
+        .map_err(|error| error.technical_not_applied())?;
+        let row = self.delivery_api(
+            "POST",
+            &format!("repos/{}/pulls", request.repository),
+            Some(json!({
+                "title": format!("DevDesk delivery {}", request.merge),
+                "head": request.head_branch, "base": request.base_branch,
+                "body": format!("{}\n\nFrozen candidate: {}", request.marker(), request.candidate),
+            })),
+        )?;
+        let receipt = self.receipt(request, &row)?;
+        require(
+            receipt.base == request.expected_target,
+            "创建时目标发生变化；请在 GitHub 核对原 PR",
+        )
+        .map_err(|error| error.technical_unknown())?;
+        Ok(Some(receipt))
+    }
+
     pub(crate) fn delivery_report_status(
         &self,
         r: &ChangeRequestMergeRequest,
@@ -645,6 +918,63 @@ mod tests {
     fn candidate(request: &ChangeRequestParams) -> Value {
         json!({"parents":[{"sha":request.expected_target}],"tree":{"sha":"tested-tree"}})
     }
+    #[test]
+    fn legacy_pr_encodes_query_checks_exact_refs_and_recovers_without_reposting() {
+        let mut request = request();
+        request.number = None;
+        request.head_branch = format!("devdesk/features/{}", uuid::Uuid::new_v4());
+        request.base_branch = "release/A&B+%#".into();
+        let created = Cell::new(false);
+        let gets = RefCell::new(Vec::new());
+        let expected_query = format!(
+            "repos/owner/repo/pulls?state=all&head=owner%3Adevdesk%2Ffeatures%2F{}&base=release%2FA%26B%2B%25%23&per_page=100",
+            request.head_branch.split('/').next_back().unwrap(),
+        );
+        let api = |method: &str, endpoint: &str, body: Option<Value>| match (method, endpoint) {
+            ("GET", path) if path == expected_query => {
+                if created.get() {
+                    Ok(json!([{"number":7}]))
+                } else {
+                    Ok(json!([]))
+                }
+            }
+            ("GET", "repos/owner/repo/pulls/7") => {
+                let mut row = pr(&request, false, "clean");
+                row["user"] = json!({"login":"release-robot","id":17});
+                Ok(row)
+            }
+            ("GET", path) => {
+                gets.borrow_mut().push(path.to_owned());
+                if path.ends_with("release%2FA%26B%2B%25%23") {
+                    Ok(json!({"name":request.base_branch,"commit":{"sha":request.expected_target}}))
+                } else {
+                    Ok(json!({"name":request.head_branch,"commit":{"sha":request.candidate}}))
+                }
+            }
+            ("POST", "repos/owner/repo/pulls") => {
+                assert!(!created.replace(true));
+                let body = body.unwrap();
+                assert_eq!(body["head"], request.head_branch);
+                assert_eq!(body["base"], request.base_branch);
+                Err(err("needs_reconciliation", "response lost").technical_unknown())
+            }
+            _ => panic!("unexpected {method} {endpoint}"),
+        };
+        let client = DeliveryClient { api: &api };
+        assert!(client.legacy_request(&request, true).unwrap().is_none());
+        assert_eq!(
+            client.legacy_request(&request, false).unwrap_err().code,
+            "needs_reconciliation"
+        );
+        assert_eq!(gets.borrow().len(), 2);
+        let receipt = client.legacy_request(&request, true).unwrap().unwrap();
+        assert_eq!(receipt.number, 7);
+        assert_eq!(receipt.author.unwrap().login, "release-robot");
+        let mut wrong = pr(&request, false, "clean");
+        wrong["base"]["ref"] = json!("release/other");
+        assert!(client.receipt(&request, &wrong).is_err());
+    }
+
     #[test]
     fn pr_creation_and_lost_receipt_recovery_never_require_or_write_branch_protection() {
         for protected in [false, true] {

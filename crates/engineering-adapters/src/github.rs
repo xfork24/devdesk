@@ -1,17 +1,21 @@
 //! GitHub PR publication and observed merges; existing rules are never changed or bypassed.
 use super::*;
-use crate::process::{capture_command, capture_command_split};
+use crate::process::capture_command_split;
 use std::process::Command;
 use std::sync::Mutex;
 use std::time::Duration;
 #[path = "github_auth.rs"]
 mod auth;
+#[path = "github_publication.rs"]
+pub(crate) mod publication;
 pub use auth::GitHubAuthStatus;
-pub(crate) use auth::{GITHUB_REFERENCE, GITHUB_SERVICE_KEY};
+pub(crate) use auth::{GITHUB_POLICY_REFERENCE, GITHUB_REFERENCE, GITHUB_SERVICE_KEY};
+use publication::actor;
 pub type RepositoryPolicy = GitHubRepositoryPolicy;
 #[derive(Default)]
 pub struct GitHubPullRequests {
     vault: Option<credentials::CredentialVault>,
+    root: Option<std::path::PathBuf>,
     credential_update: Mutex<()>,
     checked_auth: Mutex<Option<auth::CheckedAuth>>,
 }
@@ -203,23 +207,6 @@ impl GitHubPullRequests {
 }
 
 impl GitHubPullRequests {
-    fn api(&self, endpoint: &str, input: Option<Value>) -> Result<Value> {
-        let mut command = self.api_command()?;
-        command.arg(endpoint);
-        if input.is_some() {
-            command.args(["--method", "POST", "--input", "-"]);
-        }
-        let output = capture_command(
-            command,
-            Duration::from_secs(25),
-            input.map(|v| serde_json::to_vec(&v).unwrap()),
-        )?;
-        require(
-            output.code == 0 && !output.truncated,
-            "GitHub API 结果未确认，请核对原 PR，不会调用平台 merge 或 bypass",
-        )?;
-        serde_json::from_slice(&output.stdout).map_err(storage)
-    }
     fn validate_request(&self, r: &ChangeRequestParams) -> Result<()> {
         require(
             uuid::Uuid::parse_str(&r.project).is_ok() && uuid::Uuid::parse_str(&r.merge).is_ok(),
@@ -283,6 +270,9 @@ impl GitHubPullRequests {
             merged: row["merged"].as_bool().unwrap_or(false),
             merge_commit: row["merge_commit_sha"].as_str().map(str::to_string),
             marker: r.marker(),
+            author: actor(&row["user"]),
+            merged_by: actor(&row["merged_by"]),
+            publication: None,
         })
     }
 }
@@ -336,75 +326,19 @@ impl ports::PullRequests for GitHubPullRequests {
         if r.number.is_some() {
             return self.read(r);
         }
-        let owner = r.repository.split('/').next().unwrap();
-        // GET before every create resolves a successful POST whose response was lost.
-        let rows = self.api(
-            &format!(
-                "repos/{}/pulls?state=all&head={}:{}&base={}&per_page=100",
-                r.repository, owner, r.head_branch, r.base_branch
-            ),
-            None,
-        )?;
-        let rows = rows
-            .as_array()
-            .ok_or_else(|| err("github_unavailable", "PR 列表结构不完整"))?;
-        require(
-            rows.len() < 100 && rows.len() <= 1,
-            "PR 列表不唯一或分页不完整",
-        )?;
-        let row = if let Some(row) = rows.first() {
-            let number = row["number"]
-                .as_u64()
-                .ok_or_else(|| err("github_unavailable", "PR number 缺失"))?;
-            self.api(&format!("repos/{}/pulls/{number}", r.repository), None)?
-        } else {
-            require(
-                !r.head_branch.starts_with("devdesk/candidates/"),
-                "历史 candidates PR 仅支持核对，请以开发分支重新发布",
-            )
-            .map_err(|error| error.technical_not_applied())?;
-            self.api(&format!("repos/{}/pulls",r.repository),Some(json!({"title":format!("DevDesk delivery {}",r.merge),"head":r.head_branch,"base":r.base_branch,"body":format!("{}\n\nFrozen candidate: `{}`\nExpected target: `{}`\n\nValidated and reviewed by DevDesk before local CAS and exact remote lease. GitHub records indirect merge; no platform merge endpoint is used.",r.marker(),r.candidate,r.expected_target)})))?
-        };
-        Self::receipt(r, &row)
+        self.legacy_delivery(r, false)?.ok_or_else(|| {
+            err("needs_reconciliation", "GitHub 未确认原 PR 回执").technical_unknown()
+        })
     }
     fn inspect(&self, r: &ChangeRequestParams) -> Result<Option<ChangeRequestReceipt>> {
         self.validate_request(r)?;
-        if r.number.is_some() {
-            return self.read(r).map(Some);
-        }
-        let owner = r.repository.split('/').next().unwrap();
-        let rows = self.api(
-            &format!(
-                "repos/{}/pulls?state=all&head={}:{}&base={}&per_page=100",
-                r.repository, owner, r.head_branch, r.base_branch
-            ),
-            None,
-        )?;
-        let rows = rows
-            .as_array()
-            .ok_or_else(|| err("github_unavailable", "PR 列表结构不完整"))?;
-        require(rows.len() <= 1, "PR 列表不唯一或分页不完整")?;
-        rows.first()
-            .map(|row| {
-                let number = row["number"]
-                    .as_u64()
-                    .ok_or_else(|| err("github_unavailable", "PR number 缺失"))?;
-                Self::receipt(
-                    r,
-                    &self.api(&format!("repos/{}/pulls/{number}", r.repository), None)?,
-                )
-            })
-            .transpose()
+        self.legacy_delivery(r, true)
     }
     fn read(&self, r: &ChangeRequestParams) -> Result<ChangeRequestReceipt> {
         self.validate_request(r)?;
-        let number = r
-            .number
-            .ok_or_else(|| err("blocked", "核对 PR 需要 number"))?;
-        Self::receipt(
-            r,
-            &self.api(&format!("repos/{}/pulls/{number}", r.repository), None)?,
-        )
+        require(r.number.is_some(), "核对 PR 需要 number")?;
+        self.legacy_delivery(r, true)?
+            .ok_or_else(|| err("blocked", "GitHub 未返回原 PR"))
     }
 }
 #[cfg(test)]

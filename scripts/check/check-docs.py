@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Check current documentation links and regenerate crate file inventories."""
 import argparse
+import json
+from collections import Counter
 import re
 import subprocess
 from pathlib import Path
@@ -67,6 +69,9 @@ def current_documents() -> list[Path]:
         *sorted((ROOT / 'docs/plugins').rglob('*.md')),
         *sorted((ROOT / 'docs/web').rglob('*.md')),
         *sorted((ROOT / 'docs/benchmarks').glob('*.md')),
+        ROOT / 'docs/plans/README.md',
+        ROOT / 'docs/plans/architecture-review-2026-12-11/release-integrity/ACCEPTANCE.md',
+        *sorted((ROOT / 'docs/plans/architecture-review-2026-12-11').rglob('PLAN.md')),
         *(ROOT / path for path in (
             'kernel/README.md',
             'permissions/README.md', 'schemas/README.md',
@@ -128,6 +133,33 @@ def check_links(documents: list[Path]) -> list[str]:
     return errors
 
 
+
+def contract_facts() -> list[str]:
+    catalog = ROOT / 'kernel/core'
+    sources = json.loads((catalog / 'manifest.json').read_text())['types']
+    tools = Counter(json.loads((catalog / path).read_text())['data']['implementation']
+                    for path in sources['tool'])
+    rpc = json.loads((ROOT / 'crates/spi/src/rpc_contracts.json').read_text())
+    sql_version = re.search(r'PRAGMA user_version\s*=\s*(\d+)', (ROOT / 'sql/project/schema.sql').read_text())[1]
+    expected = {
+        'AGENT.md': [
+            f'{len(rpc["http"])} 条 HTTP/SSE 路由',
+            f'{len(sources)} 类共 {sum(map(len, sources.values()))} 条源定义',
+            f'{tools.total()} 工具',
+        ],
+        'docs/kernel/core-catalog.md': [
+            f'{tools.total()} 条）', f'{tools["platform"]} 条通用', f'{tools["harness.native"]} 条',
+        ],
+        'docs/design/reference/tools-and-primitives.md': [
+            f'发布 {tools.total()} 个', f'内核平台工具（{tools["platform"]} 个）',
+        ],
+        'sql/README.md': [f'项目源选择、材料与执行事实 | {sql_version} |'],
+    }
+    return [f'{path}: stale contract fact {fact}'
+            for path, facts in expected.items()
+            for fact in facts if fact not in (ROOT / path).read_text()]
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--write', action='store_true', help='regenerate crate inventory blocks')
@@ -137,6 +169,7 @@ def main() -> None:
         if (crate / 'Cargo.toml').is_file():
             errors.extend(check_inventory(crate, args.write))
     errors.extend(check_links(current_documents()))
+    errors.extend(contract_facts())
     if errors:
         raise SystemExit('\n'.join(errors))
     print(f'docs: OK — {len(current_documents())} current documents, crate inventories and local links')

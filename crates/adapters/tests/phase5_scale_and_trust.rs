@@ -9,7 +9,7 @@ use devdesk_adapters::domain_packages::{
     DomainPackages,
     worker::{DomainWorkerPool, WorkerBackend, WorkerPoolConfig},
 };
-use serde_json::json;
+use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::{
     collections::BTreeMap,
@@ -315,14 +315,131 @@ fn node_sdk_ed25519_signature_verified_by_rust_host_with_permission_review_and_t
         let mut entry = zip_in.by_index(i).unwrap();
         let mut buf = Vec::new();
         std::io::Read::read_to_end(&mut entry, &mut buf).unwrap();
-        if entry.name() == "runtime/worker.mjs" {
+        if entry.name().unwrap() == "runtime/worker.mjs" {
             buf.extend_from_slice(b"// tampered\n");
         }
-        tampered_entries.insert(entry.name().to_owned(), buf);
+        tampered_entries.insert(entry.name().unwrap().into_owned(), buf);
     }
     let tampered_zip = write_zip(&tampered_entries);
     let err_tampered = packages.review(&tampered_zip).unwrap_err();
     assert_eq!(err_tampered.code, "domain_signature_invalid");
     let err_tampered_install = packages.install(&tampered_zip).unwrap_err();
     assert_eq!(err_tampered_install.code, "domain_signature_invalid");
+
+    // 9. A deployment may pin the signer for one domain while leaving community policy independent.
+    let policy_path = temp.path().join("domain-release-trust.json");
+    let set_policy = |keys: Value| {
+        std::fs::write(
+            &policy_path,
+            json!({"domains":{"acme-signed":keys}}).to_string(),
+        )
+        .unwrap();
+    };
+    let original_key = json!({"key_id":"acme-release-k1","publisher":"Official Acme","public_key":pub_b64,"added_at":1});
+    let next_zip = temp.path().join("next.zip");
+    let next_key = temp.path().join("next.pub");
+    let (next_version, _) = build_minimal_v3_package("acme-signed", "1.0.1", "rotated");
+    std::fs::write(&next_zip, next_version).unwrap();
+    let module = repo_root.join("sdk/domain/lib/sign.mjs");
+    let rotate = Command::new("node").arg("--input-type=module").arg("-e").arg(r#"
+        import fs from 'node:fs';
+        import { pathToFileURL } from 'node:url';
+        const [module, zip, pub] = process.argv.slice(1);
+        const { createHash } = await import('node:crypto');
+        const mod = pathToFileURL(module);
+        const { generateKeyPair, signEntries } = await import(mod);
+        const { zip: pack, unzip } = await import(new URL('zip.mjs', mod));
+        const entries = unzip(fs.readFileSync(zip));
+        const manifest = JSON.parse(entries['manifest.json']);
+        manifest.ui = {
+            contributions: 'ui/contributions.json',
+            targets: [{renderer:'web.react', sdk:1, isolation:'inline',
+                bindings:[{contribution:'acme-signed.home', entry:'ui/web/page.mjs', export:'Page', home:true}]}],
+        };
+        const web = {
+            'ui/contributions.json': JSON.stringify([{id:'acme-signed.home', title:'Home', kind:'page',
+                context:'project', query:'acme-signed.ping', fields:[]}]),
+            'ui/web/page.mjs': 'export function Page() {}',
+        };
+        for (const [path, body] of Object.entries(web)) {
+            entries[path] = Buffer.from(body);
+            manifest.files[path] = createHash('sha256').update(body).digest('hex');
+        }
+        entries['manifest.json'] = Buffer.from(JSON.stringify(manifest));
+        const key = generateKeyPair();
+        fs.writeFileSync(pub, key.publicKeyBase64);
+        fs.writeFileSync(zip, pack(signEntries(entries, { ...key, keyId: 'acme-release-k2', publisher: 'Acme' }).entries));
+    "#).args([module, next_zip.clone(), next_key.clone()]).output().unwrap();
+    assert!(
+        rotate.status.success(),
+        "{}",
+        String::from_utf8_lossy(&rotate.stderr)
+    );
+    let rotated_archive = std::fs::read(next_zip).unwrap();
+    let rotated_key = json!({"key_id":"acme-release-k2","publisher":"Official Acme","public_key":std::fs::read_to_string(next_key).unwrap(),"added_at":2});
+
+    drop(packages);
+    set_policy(json!([original_key]));
+    let packages = DomainPackages::open(temp.path(), temp.path()).unwrap();
+    assert_eq!(
+        packages.install(&signed_archive).unwrap()["signature"]["publisher"],
+        "Official Acme"
+    );
+    assert_eq!(
+        packages.install(&rotated_archive).unwrap_err().code,
+        "domain_signature_untrusted"
+    );
+    assert_eq!(
+        packages.install(&unsigned_archive).unwrap_err().code,
+        "domain_signature_required"
+    );
+    let (community, _) = build_minimal_v3_package("community-other", "1.0.0", "community");
+    assert_eq!(
+        packages.install(&community).unwrap()["signature"]["status"],
+        "unsigned"
+    );
+
+    drop(packages);
+    set_policy(json!([original_key, rotated_key]));
+    let packages = DomainPackages::open(temp.path(), temp.path()).unwrap();
+    assert!(packages.install(&signed_archive).is_ok());
+    assert!(packages.install(&rotated_archive).is_ok());
+    packages.activate_for_test(&rotated_archive).unwrap();
+    assert_eq!(packages.status()["targets"][0]["isolation"], "iframe");
+    packages.activate_for_test(&signed_archive).unwrap();
+    assert_eq!(packages.status()["active"]["version"], "1.0.0");
+
+    drop(packages);
+    set_policy(json!([rotated_key]));
+    let packages = DomainPackages::open(temp.path(), temp.path()).unwrap();
+    assert!(packages.status()["active"].is_null());
+    assert!(
+        packages
+            .installed()
+            .unwrap()
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|row| row["digest"] == installed["digest"])
+    );
+    assert_eq!(
+        packages.install(&signed_archive).unwrap_err().code,
+        "domain_signature_untrusted"
+    );
+    assert_eq!(
+        packages.install(&rotated_archive).unwrap()["signature"]["key_id"],
+        "acme-release-k2"
+    );
+    assert_eq!(
+        packages
+            .activate(
+                installed["digest"].as_str().unwrap(),
+                packages.epoch(),
+                |_| Ok(()),
+                |_| Ok(())
+            )
+            .unwrap_err()
+            .code,
+        "domain_signature_untrusted"
+    );
 }

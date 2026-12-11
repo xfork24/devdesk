@@ -15,6 +15,7 @@
 | [src/github.rs](../../../crates/engineering-adapters/src/github.rs) | [Git、工作树与 GitHub 交付](git-and-github.md)（`GitHubPullRequests` 实现 `ports::PullRequests`） |
 | [src/github_auth.rs](../../../crates/engineering-adapters/src/github_auth.rs) | [Git、工作树与 GitHub 交付](git-and-github.md)（GitHub 凭据检查与脱敏命令准备） |
 | [src/github_delivery.rs](../../../crates/engineering-adapters/src/github_delivery.rs) | [Git、工作树与 GitHub 交付](git-and-github.md)（远端分支保护观察、CAS 推送与 marker PR 门禁） |
+| [src/github_publication.rs](../../../crates/engineering-adapters/src/github_publication.rs) | Rule and actor verification for remote GitHub publication writes. |
 | [src/lib.rs](../../../crates/engineering-adapters/src/lib.rs) | [engineering-adapters 概览](overview.md)（`register()`、`execution_adapters(root)` 与扩展提供者注册） |
 | [src/storage_migration.rs](../../../crates/engineering-adapters/src/storage_migration.rs) | The v64 engineering rows and the v65 engineering extension use the same domain types. Keep the legacy encodings at this boundary. |
 | [src/tests.rs](../../../crates/engineering-adapters/src/tests.rs) | [受管 Docker 测试执行器（`src/tests.rs`）](test-runner.md)（**生产代码** `CommandTests` 实现 `ports::Tests`） |

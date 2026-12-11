@@ -29,6 +29,7 @@ mod manifest;
 mod package;
 mod project_scope;
 mod registry;
+mod release_trust;
 
 use lifecycle::next_epoch;
 pub(crate) use manifest::experience_domains;
@@ -95,6 +96,7 @@ impl ProjectVisibility {
 pub struct DomainPackages {
     pub(crate) root: PathBuf,
     data_parent: PathBuf,
+    release_trust: release_trust::ReleaseTrust,
     pub(crate) db: Mutex<Connection>,
     clock: RwLock<ClockState>,
     slots: RwLock<BTreeMap<String, Arc<DomainSlot>>>,

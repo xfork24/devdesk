@@ -139,8 +139,19 @@ async function withHost(host, web, operation, { crashAfter = false, legacyHost =
       const page = await browser.newPage();
       try {
         await page.goto(base + "/?view=" + encodeURIComponent(view));
-        await (await expected(page)).waitFor({ timeout: 15_000 });
-        assert.equal(await page.locator("iframe").count(), 0);
+        if (view === "core" || legacyHost) {
+          await (await expected(page)).waitFor({ timeout: 15_000 });
+          assert.equal(await page.locator("iframe").count(), 0);
+        } else {
+          const selector = "iframe.domain-sandbox-frame";
+          const iframe = page.locator(selector);
+          await iframe.waitFor({ state: "visible", timeout: 15_000 });
+          const sandbox = await iframe.getAttribute("sandbox");
+          assert(sandbox);
+          assert(!sandbox.split(/\s+/).includes("allow-same-origin"));
+          await (await expected(page.frameLocator(selector))).waitFor({ timeout: 15_000 });
+          assert.equal(await iframe.count(), 1);
+        }
       } finally {
         await page.close();
       }
@@ -319,7 +330,7 @@ with ZipFile(sys.argv[1]) as original, ZipFile(sys.argv[2], "w", ZIP_DEFLATED) a
     assert.equal(upgraded.version, domainVersion);
     await client.activate(upgraded.digest);
     if (fixtureVersion === domainVersion) await client.rejected(baselineFixture);
-    await client.canRender("software-development.engineering-settings", (page) => page.getByRole("heading", { name: "数据与运行" }));
+    await client.canRender("software-development.engineering-settings", (page) => page.getByRole("heading", { name: "领域设置" }));
     const samples = await Promise.all(Array.from({ length: 100 }, () => client.active()));
     assert(samples.every((state) => state.active.digest === upgraded.digest));
     const result = await client.native("software", repository, head, candidate);
@@ -344,7 +355,7 @@ with ZipFile(sys.argv[1]) as original, ZipFile(sys.argv[2], "w", ZIP_DEFLATED) a
     const read = await client.native("read", upgraded.run.project_id, upgraded.run.execution_id);
     assert.equal(read.record.data.status, "completed");
     assert.equal(read.domain_submission.entities.test_configuration, upgraded.proof_id);
-    await client.canRender("software-development.engineering-settings", (page) => page.getByRole("heading", { name: "数据与运行" }));
+    await client.canRender("software-development.engineering-settings", (page) => page.getByRole("heading", { name: "领域设置" }));
     pass.push("Restart after SIGKILL recovered active digest and submitted evidence");
 
     const scope = { epoch: state.epoch };
@@ -388,9 +399,10 @@ with sqlite3.connect(database) as db:
   await rename(external, unmounted);
 
   const replacementProject = await withHost(current.host, current.web, async (client) => {
-    const empty = await client.active();
-    assert.equal(empty.active, null);
-    assert.equal(empty.epoch, saved.state.epoch + 1);
+    const recovered = await client.active();
+    assert.equal(recovered.active.id, "manuscript");
+    assert(!recovered.domains.some((domain) => domain.id === "software-development"));
+    assert.equal(recovered.epoch, saved.state.epoch + 1);
     assert((await client.result("query.domain.installed")).some(
       (row) => row.digest === saved.state.active.digest));
     await client.canRender("core", (page) => page.getByText("GPT-6.2 Sol High").first());
@@ -465,9 +477,15 @@ with sqlite3.connect(database) as db:
     await client.canRender("software-development.engineering-settings", async (page) => {
       await page.getByLabel("数据父目录").fill(replacement);
       await page.getByRole("button", { name: "保存领域数据目录", exact: true }).click();
-      await page.getByText("领域数据目录已保存", { exact: true }).waitFor();
-      return page.getByRole("listitem").filter({ hasText: "2 个项目" });
+      return page.getByRole("alert").filter({ hasText: "领域页面未声明此 RPC 权限" });
     });
+    const before = await client.result("query.domain.storage", scope);
+    assert.equal(before.configured_root, null);
+    await client.result("domain.storage.configure", {
+      ...scope, expected_revision: before.revision, data_root: replacement,
+    });
+    await client.canRender("software-development.engineering-settings", (page) =>
+      page.getByRole("listitem").filter({ hasText: "2 个项目" }));
     const configured = await client.result("query.domain.storage", scope);
     assert.equal(configured.data_root, await realpath(replacementRoot));
     assert.equal(configured.available, true);

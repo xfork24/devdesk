@@ -108,6 +108,13 @@ def run():
             assert (worker["timeout_seconds"], worker["memory_mb"], worker["cpus"], worker["pids"]) == (15, 128, 1, 48)
             assert worker["network"] == "none" and worker["filesystem"] == "read-only"
             assert "query.domain.active" in ready["rpc"]
+            internal_name = "runtime.controller.finalize_replaced"
+            assert internal_name not in ready["rpc"]
+            _, internal = request("/rpc", {
+                "jsonrpc": "2.0", "id": 1, "method": internal_name, "params": {},
+            })
+            assert internal["error"]["code"] == -32601, internal
+            assert internal["error"]["data"]["code"] == "method_not_found", internal
             stale = command(initial)
             assert request("/shutdown", stale)[1]["code"] == "revision_conflict"
             assert request("/capabilities")[0] == 200
