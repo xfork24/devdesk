@@ -1,3 +1,4 @@
+import { sessionBody } from "../support/host-session.mjs";
 // Exercise the published archives from a clean working directory. A directory
 // containing the previous artifacts enables the independent Host and Web upgrades.
 import assert from "node:assert/strict";
@@ -110,7 +111,7 @@ async function withHost(host, web, operation, { crashAfter = false, legacyHost =
       await new Promise((resolve) => setTimeout(resolve, 100));
     }
     assert(base, logs);
-    const session = await fetch(base + "/session", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
+    const session = await fetch(base + "/session", { method: "POST", headers: { "content-type": "application/json" }, body: await sessionBody(base) });
     assert(session.ok, await session.text());
     const cookie = session.headers.get("set-cookie")?.split(";")[0];
     assert(cookie);

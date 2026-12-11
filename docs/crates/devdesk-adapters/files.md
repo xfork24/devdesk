@@ -13,6 +13,7 @@
 | [examples/export_runtime_recipes.rs](../../../crates/adapters/examples/export_runtime_recipes.rs) | [出厂配置嵌入与全局目录](factory-and-configuration.md)（导出当前出厂运行配方供原生验收使用） |
 | [runtime/domain-worker.mjs](../../../crates/adapters/runtime/domain-worker.mjs) | [领域包管理与跨项目经验索引](domain-packages-and-experience.md)（领域处理器容器内引导脚本） |
 | [runtime/dsh-model-catalog.mjs](../../../crates/adapters/runtime/dsh-model-catalog.mjs) | [运行环境准备与验证](runtime-preparation.md)（DSH 模型目录查询插件） |
+| [runtime/egress-relay.cjs](../../../crates/adapters/runtime/egress-relay.cjs) | `dns`、`fs`、`http` |
 | [runtime/mcode-tool-transport.mjs](../../../crates/adapters/runtime/mcode-tool-transport.mjs) | [Harness 协议与 Docker 容器](harness-and-protocols.md)（mcode 工具策略与只读 Skill 路径校验桥） |
 | [runtime/tool-worker.mjs](../../../crates/adapters/runtime/tool-worker.mjs) | [HTTP、MCP、OAuth 与 Skill 接入](external-integrations.md)（HTTP/OpenAPI/MCP 受管工具执行器） |
 | [src/configuration/catalog.rs](../../../crates/adapters/src/configuration/catalog.rs) | [出厂配置嵌入与全局目录](factory-and-configuration.md)（`GlobalStore`） |
@@ -61,6 +62,7 @@
 | [src/harness/contract.rs](../../../crates/adapters/src/harness/contract.rs) | `managed_adapter_contract`、`managed_adapter_identity`、`validate_managed_adapter` |
 | [src/harness/docker.rs](../../../crates/adapters/src/harness/docker.rs) | [Harness 协议与 Docker 容器](harness-and-protocols.md) |
 | [src/harness/docker_tests.rs](../../../crates/adapters/src/harness/docker_tests.rs) | `storage_maintenance_requires_an_authoritative_empty_container_list`、`runtime_space_is_checked_and_project_caches_are_separate_by_default`、`runtime_downloads_builds_and_temporary_files_are_outside_source_and_private_state` |
+| [src/harness/egress.rs](../../../crates/adapters/src/harness/egress.rs) | Managed workers use an isolated Docker network. A small relay serves exactly the approved host/port pairs and has no worker mounts or credentials. |
 | [src/harness/jsonl.rs](../../../crates/adapters/src/harness/jsonl.rs) | [Harness 协议与 Docker 容器](harness-and-protocols.md) |
 | [src/harness/mod.rs](../../../crates/adapters/src/harness/mod.rs) | [Harness 协议与 Docker 容器](harness-and-protocols.md)（6 种提供方 `RoutingHarness`） |
 | [src/harness/native_command_output.rs](../../../crates/adapters/src/harness/native_command_output.rs) | [Harness 协议与 Docker 容器](harness-and-protocols.md)（worker 脱敏命令结果展示投影） |

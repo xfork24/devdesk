@@ -207,6 +207,7 @@ impl RuntimeWorkers {
             .permissions
             .as_ref()
             .ok_or_else(|| err("permission_unconfigured", "执行必须冻结版本化权限"))?;
+        workspace::materialize_protected(&work, p)?;
         let access_context = json!({"permissions":p,"execution_scope":p.scope});
         // Workflow materials are carried by the canonical per-Turn task.
         let base_snapshot = r
@@ -294,11 +295,16 @@ impl RuntimeWorkers {
         } else {
             "/work".into()
         };
-        let model_connection = if provider.traits().host_model_route {
+        let frozen_model_connection = if provider.traits().host_model_route {
             Some(crate::model_providers::binding_model_connection(binding)?)
         } else {
             None
         };
+        let model_connection = frozen_model_connection
+            .clone()
+            .map(egress::model_worker_route)
+            .transpose()?;
+
         if let Some(p) = &binding.permissions {
             permissions::validate_execution_permissions(p, provider)?;
         }
@@ -401,39 +407,13 @@ impl RuntimeWorkers {
                     .as_ref()
                     .ok_or_else(|| err("invalid_configuration", "缺少 DSH 模型连接"))?;
                 env = provider_environment(&self.root, &meta, binding, connection, &mut secrets)?;
-                let mode = if binding.tool_policy == ToolPolicy::ReadOnly {
-                    "read-only"
-                } else {
-                    "workspace-write"
-                };
-                // JSON quoted scalar is valid YAML; role content is never executable configuration.
-                let persona = serde_json::to_string(&instructions).map_err(storage)?;
-                let cwd_yaml = serde_json::to_string(&cwd).map_err(storage)?;
-                let roots = serde_json::to_string(
-                    &binding
-                        .writable_paths
-                        .iter()
-                        .filter(|p| p.as_str() != ".")
-                        .map(|p| format!("/work/{p}"))
-                        .collect::<Vec<_>>(),
-                )
-                .map_err(storage)?;
-                let wrapper = meta.join("runner.sh");
-                write_private(
-                    &wrapper,
-                    include_bytes!("../../../../permissions/backends/dsh/bwrap-runner.sh"),
-                )?;
-                runner = Some(wrapper);
                 let path = meta.join("profile.yaml");
-                write_private(&path,format!("- id: plugin-manager\n  disabled: true\n- id: tool-plugin-manager\n  disabled: true\n- id: session-telemetry-otel\n  disabled: true\n- id: session-log-deepseek\n  disabled: true\n- id: file-upload\n  disabled: true\n- id: schedule\n  disabled: true\n- id: tool-schedule\n  disabled: true\n- id: tool-fs\n  disabled: true\n- id: tool-fs-search\n  disabled: true\n- id: tool-skill\n  disabled: true\n- id: tool-jobs\n  disabled: true\n- id: tool-subagent\n  disabled: true\n- id: tool-subagent-control\n  disabled: true\n- id: tool-agent-team\n  disabled: true\n- id: tool-working-directory\n  disabled: true\n- id: agent-instructions\n  disabled: true\n- id: skill-filesystem\n  disabled: true\n- id: goal-round-driver\n  disabled: true\n- id: plan-mode\n  disabled: true\n- id: system-prompt\n  config:\n    personaPrefix: {persona}\n- id: sandbox\n  config:\n    runnerCommand: [/bin/bash, /run/devdesk/runner]\n    runnerFailureSignatures: ['bwrap:']\n- id: sandbox-policy\n  config:\n    mode: {mode}\n    workspaceRoot: {cwd_yaml}\n    additionalWritableRoots: {roots}\n- insert:\n  - id: devdesk-tool-boundary\n    name: /opt/devdesk/dsh-policy/index.mjs\n").as_bytes())?;
-                if let Some(p) = &binding.permissions {
-                    let patch = permissions::dsh_profile(p, &instructions, &cwd)?;
-                    if !p.isolation.nested_sandbox {
-                        runner = None;
-                    }
-                    write_private(&path, patch.as_bytes())?;
+                let mut patch = permissions::dsh_profile(p, &instructions, &cwd)?;
+                if p.isolation.nested_sandbox {
+                    let wrapper = meta.join("runner.sh");
+                    write_private(&wrapper, permissions::DSH_RUNNER)?;
+                    runner = Some(wrapper);
                 }
-                let mut patch = fs::read_to_string(&path).map_err(storage)?;
                 let tools = serde_json::to_string(&dynamic_tools(binding)?).map_err(storage)?;
                 patch.push_str(&format!("\n- id: sdk-jsonrpc-server\n  disabled: true\n- id: devdesk-tool-boundary\n  config:\n    contextBridge: true\n    dynamicTools: {tools}\n"));
                 patch.push_str(&crate::model_providers::dsh_model_patch(
@@ -508,8 +488,7 @@ impl RuntimeWorkers {
         };
         let sandbox = DockerSandbox::for_dataset(&root, &self.root)?;
         let specification = ContainerSpec {
-            host_gateway: acp_setup.is_some()
-                || model_connection.as_ref().is_some_and(|c| c.host_gateway),
+            host_gateway: false,
             permissions: binding.permissions.clone(),
             purpose: ContainerPurpose::Harness,
             project_id: r.session.project_id.clone().unwrap(),
@@ -544,12 +523,23 @@ impl RuntimeWorkers {
             sensitive_output: false,
             profile_target,
         };
-        let created = sandbox.create_for(
-            &specification,
-            Some(&self.root),
-            r.session.project_id.as_deref(),
-            &role.role,
-        );
+        let created = egress::runtime_routes(
+            provider,
+            frozen_model_connection.as_ref(),
+            acp_setup
+                .as_ref()
+                .map(|setup| (setup.bridge_url.as_str(), setup.bridge_address)),
+            &p.sandbox.policy.network,
+        )
+        .and_then(|routes| {
+            sandbox.create_for(
+                &specification,
+                Some(&self.root),
+                r.session.project_id.as_deref(),
+                &role.role,
+                &routes,
+            )
+        });
         if let Some(path) = env {
             fs::remove_file(path).map_err(storage)?;
         }

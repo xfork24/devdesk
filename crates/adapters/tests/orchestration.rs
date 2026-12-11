@@ -4717,17 +4717,39 @@ fn a_signed_step_rejection_reaches_the_manager_once_with_its_actual_reason() {
         drive_manager(&e);
     }
     let reason = "The independently authored plan conflicts with the permitted test directory.";
-    let signed = cmd(
-        &e,
-        "workflow.decision.resolve",
-        pending["id"].as_str(),
-        json!({"approved":false,"reason":reason}),
-    )
-    .unwrap();
+    let target = pending["id"].as_str().unwrap();
+    let current = e.store.snapshot().unwrap();
+    let command = Command {
+        command_id: id(),
+        target: Some(target.into()),
+        expected_revision: Some(current.configuration(target).unwrap().revision),
+        payload: json!({"approved":false,"reason":reason}),
+    };
+    let project = e.store.project_id();
+    let frame = InvocationContext::domain_frame(project.clone(), "fixture-domain".into());
+    let operator =
+        InvocationContext::operator(project, "fixture-operator".into(), "local_bootstrap");
+    assert_eq!(
+        e.execute_in_context("workflow.decision.resolve", command.clone(), &frame)
+            .unwrap_err()
+            .code,
+        "permission_denied",
+    );
+    let signed = e
+        .execute_in_context("workflow.decision.resolve", command, &operator)
+        .unwrap();
     for _ in 0..16 {
         drive_manager(&e);
     }
     let state = e.store.snapshot().unwrap();
+    let decision = state
+        .configuration(signed["decision_ref"].as_str().unwrap())
+        .unwrap();
+    assert_eq!(decision.data["actor"]["kind"], "human");
+    assert_eq!(
+        decision.data["operator"],
+        json!({"subject_id":"fixture-operator","source":"local_bootstrap"})
+    );
     let deliveries = state
         .turns
         .iter()

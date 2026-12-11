@@ -1,0 +1,39 @@
+{
+  "type": "harness",
+  "identity": "builtin-harness-dsh-multi-provider",
+  "revision": 3,
+  "name": "DeepSeek Harness",
+  "scope": "global",
+  "model_catalog_ref": "builtin-model-catalog-dsh:2",
+  "model_providers": [
+    "builtin-model-provider-deepseek:1",
+    "builtin-model-provider-zai-coding-cn:1",
+    "builtin-model-provider-minimax-cn:1",
+    "builtin-model-provider-ollama:1"
+  ],
+  "data": {
+    "capabilities": [
+      "structured-output",
+      "tool-calling",
+      "cancel",
+      "poll"
+    ],
+    "provider": "dsh",
+    "runtime_version": "0.2.2-rc.1",
+    "installation": {
+      "package": "@deepseek-ai/dsh",
+      "license": "MIT",
+      "entrypoint": [
+        "dsh",
+        "--profile",
+        "sdk"
+      ],
+      "environment": {
+        "DSH_HOME": "/state/dsh",
+        "DSH_MAX_TOKENS_AS_SUCCESS": "false",
+        "NARB_DISABLE_NATIVE_CACHE": "1"
+      },
+      "native_releases": {}
+    }
+  }
+}

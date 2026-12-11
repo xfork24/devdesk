@@ -13,6 +13,11 @@ import time
 import urllib.request
 import uuid
 
+from pathlib import Path as _Path
+import sys as _sys
+_sys.path.insert(0, str(_Path(__file__).resolve().parents[1] / "support"))
+from host_session import session_body
+
 
 def run():
     binary = Path(sys.argv[1]).resolve()
@@ -35,7 +40,7 @@ def run():
             assert origin.startswith("http://127.0.0.1:"), origin
             cookies = http.cookiejar.CookieJar()
             client = urllib.request.build_opener(urllib.request.ProxyHandler({}), urllib.request.HTTPCookieProcessor(cookies))
-            client.open(urllib.request.Request(origin + "/session", b"{}", {"Content-Type": "application/json"}), timeout=10).read()
+            client.open(urllib.request.Request(origin + "/session", session_body(origin), {"Content-Type": "application/json"}), timeout=10).read()
             cookie = "; ".join(f"{item.name}={item.value}" for item in cookies)
 
             def request(path, body=None):

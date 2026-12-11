@@ -561,6 +561,12 @@ impl Engine {
             !matches!(context.actor(), WorkflowActor::Coordinator { .. }),
             "系统事实投影不能调用公开业务写入",
         )?;
+        if InvocationContext::requires_operator(method)
+            && matches!(context.actor(), WorkflowActor::Human)
+            && !context.can_sign_human_decision()
+        {
+            return Err(err("permission_denied", "此操作需要操作员授权"));
+        }
         if let Some(value) =
             crate::conversation_controls::control(self.store.as_ref(), method, &c, context)?
         {

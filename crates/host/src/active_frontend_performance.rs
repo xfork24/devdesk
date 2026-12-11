@@ -296,10 +296,17 @@ fn active_frontend_server() {
         let app = Arc::new(App {
             lifecycle: lifecycle::Lifecycle::new(true),
             workspace: RwLock::new(Some(workspace)),
-            cookie: format!("devdesk_session_{}=active-fixture", address.port()),
+            sessions: sessions::Sessions::new(
+                address.port(),
+                false,
+                "fixture-token".repeat(3),
+                "fixture".into(),
+                "test_fixture",
+                None,
+            )
+            .unwrap(),
             authority: address.to_string(),
             origin: format!("http://{address}"),
-            access_token: None,
             require_startup_credentials: false,
             web_root: None,
             domain_epoch: tokio::sync::watch::channel(0).0,
@@ -315,14 +322,17 @@ fn active_frontend_server() {
             metadata
         });
         let exit = app.clone();
-        axum::serve(listener, router(app.clone()))
-            .with_graceful_shutdown(async move {
-                tokio::signal::ctrl_c().await.unwrap();
-                exit.stopping.store(true, Ordering::Relaxed);
-                exit.shutdown.notify_waiters();
-            })
-            .await
-            .unwrap();
+        axum::serve(
+            listener,
+            router(app.clone()).into_make_service_with_connect_info::<SocketAddr>(),
+        )
+        .with_graceful_shutdown(async move {
+            tokio::signal::ctrl_c().await.unwrap();
+            exit.stopping.store(true, Ordering::Relaxed);
+            exit.shutdown.notify_waiters();
+        })
+        .await
+        .unwrap();
         task.await.unwrap();
         app.workspace().unwrap().stop_owned_runtime().unwrap();
     });

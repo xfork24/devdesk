@@ -37,6 +37,7 @@
       "models/builtin-model-deepseek-flash-v1.json"
     ],
     "harness": [
+      "harnesses/builtin-harness-dsh-multi-provider-v3.json",
       "harnesses/builtin-harness-dsh-multi-provider-v2.json",
       "harnesses/builtin-harness-codex-managed-v2.json",
       "harnesses/builtin-harness-zcode-managed-v3.json",
@@ -122,6 +123,7 @@
     ],
     "model_catalog": [
       "harnesses/builtin-model-catalog-dsh-v1.json",
+      "harnesses/builtin-model-catalog-dsh-v2.json",
       "harnesses/builtin-model-catalog-zcode-v2.json",
       "harnesses/builtin-model-catalog-mcode-v2.json",
       "harnesses/builtin-model-catalog-opencode-v2.json",

@@ -1,3 +1,4 @@
+import { sessionBody } from "../support/host-session.mjs";
 // Phase 5 standalone third-party SDK & 20-domain + 100-active-frontend acceptance test.
 //
 // Proves:
@@ -67,7 +68,7 @@ async function openSession(url) {
   const res = await fetch(new URL("/session", url), {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({}),
+    body: await sessionBody(url),
   });
   assert.equal(res.status, 200);
   const cookie = res.headers.get("set-cookie")?.split(";", 1)[0];

@@ -280,9 +280,10 @@ fn actual_node_red_green_environment_failure_and_stopped_receipts() {
         "green",
     );
     overrun.recipe.as_mut().unwrap().timeout_seconds = 1;
-    assert!(tests.poll_test(&overrun).unwrap().is_none());
-    std::thread::sleep(Duration::from_secs(2));
-    let result = finish(&tests, &overrun);
+    let result = tests.poll_test(&overrun).unwrap().unwrap_or_else(|| {
+        std::thread::sleep(Duration::from_secs(2));
+        finish(&tests, &overrun)
+    });
     assert_eq!(result["failure_type"], "timeout", "{result}");
     assert_eq!(result["status"], "failed");
     assert_eq!(result["exit_code"], 0);

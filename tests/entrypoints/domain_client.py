@@ -9,13 +9,18 @@ import urllib.request
 import uuid
 import zipfile
 
+from pathlib import Path as _Path
+import sys as _sys
+_sys.path.insert(0, str(_Path(__file__).resolve().parents[1] / "support"))
+from host_session import access_payload
+
 
 class Client:
     def __init__(self, origin):
         self.origin = origin
         self.http = urllib.request.build_opener(
             urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
-        self.request("/session", {}).close()
+        self.request("/session", access_payload(origin)).close()
 
     def request(self, path, data=None):
         return self.http.open(urllib.request.Request(

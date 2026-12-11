@@ -233,7 +233,12 @@ fn start_configured_domain_work(
         })
 }
 
-pub(super) fn dispatch(app: &App, name: &str, params: Value) -> devdesk_domain::Result<Value> {
+pub(super) fn dispatch(
+    app: &App,
+    name: &str,
+    params: Value,
+    origin: workspace::RequestOrigin<'_>,
+) -> devdesk_domain::Result<Value> {
     let workspace = app.workspace()?;
     if name != "domain.project.remove"
         && let Some(project) = params["project_id"].as_str()
@@ -242,7 +247,7 @@ pub(super) fn dispatch(app: &App, name: &str, params: Value) -> devdesk_domain::
     }
     let run = |method: &str, payload: Value| {
         workspace
-            .dispatch_with_receipt(method, payload, None)
+            .dispatch_rpc_with_receipt(method, payload, None, origin)
             .map(|reply| reply.value)
     };
     if devdesk_core::extension_owns_rpc(name) {
@@ -818,12 +823,12 @@ pub(super) fn dispatch(app: &App, name: &str, params: Value) -> devdesk_domain::
             match method.as_str() {
                 "query.domain.entities" | "query.domain.entity" | "query.domain.workflow" => {
                     input.insert("epoch".into(), json!(epoch));
-                    dispatch(app, &method, Value::Object(input))
+                    dispatch(app, &method, Value::Object(input), origin)
                 }
                 _ => {
                     input.insert("domain_epoch".into(), json!(epoch));
                     workspace
-                        .dispatch_public_rpc(&method, Value::Object(input))
+                        .dispatch_contribution_read(&method, Value::Object(input))
                         .map(|reply| reply.value)
                 }
             }
@@ -988,7 +993,10 @@ pub(super) fn until_epoch_changes(
     }
 }
 
-pub(super) async fn events(State(app): State<Arc<App>>) -> Response {
+pub(super) async fn events(
+    State(app): State<Arc<App>>,
+    Extension(lease): Extension<sessions::Lease>,
+) -> Response {
     let load = app.clone();
     let current = tokio::task::spawn_blocking(move || {
         load.workspace()
@@ -1025,7 +1033,7 @@ pub(super) async fn events(State(app): State<Arc<App>>) -> Response {
             .data(payload.to_string());
         Some((Ok::<_, std::convert::Infallible>(event), (app, rx, false)))
     });
-    Sse::new(updates)
+    Sse::new(updates.take_until(lease.ended()))
         .keep_alive(KeepAlive::default())
         .into_response()
 }

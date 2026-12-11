@@ -47,11 +47,16 @@ class Model(BaseHTTPRequestHandler):
             return
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         messages = body["messages"]
-        index = max(i for i, message in enumerate(messages) if message["role"] == "user")
+        scenarios = ("PI_CONTEXT", "PI_READ_ONLY", "PI_PRIVATE_PATH", "PI_CANCEL", "PI_RESUME",
+                     "PI_STEP", "PI_CONFIRM", "PI_EXTERNAL")
+        users = [i for i, message in enumerate(messages) if message["role"] == "user"]
+        # DSH may append a separate context message after the actual user input.
+        matched = [i for i in users if any(key in json.dumps(messages[i]) for key in scenarios)]
+        index = (matched or users)[-1] if self.server.harness_provider == "dsh" else users[-1]
         user = json.dumps(messages[index])
         results = [row for row in messages[index + 1:] if row["role"] == "tool"]
         names = [row["function"]["name"] for row in body.get("tools", [])]
-        scenario = next((key for key in ("PI_CONTEXT", "PI_READ_ONLY", "PI_PRIVATE_PATH", "PI_CANCEL", "PI_RESUME", "PI_STEP", "PI_CONFIRM", "PI_EXTERNAL") if key in user), None)
+        scenario = next((key for key in scenarios if key in user), None)
         compaction = self.server.harness_provider == "opencode" and "<template>" in user
         with self.server.audit_lock:
             self.server.audit.append({
@@ -85,7 +90,8 @@ class Model(BaseHTTPRequestHandler):
                 return
             if scenario == "PI_CANCEL":
                 chunk({"content": "PI_CANCEL_IN_PROGRESS"})
-                self.server.release_cancel.wait(timeout=30)
+                self.server.cancel_started.set()
+                self.server.release_cancel.wait(timeout=min(self.server.fixture_wait, 120))
             requested = {
                 "PI_CONTEXT": (EXPERIENCE, {}),
                 "PI_EXTERNAL": ("pi_fixture_external", {}),
@@ -99,7 +105,13 @@ class Model(BaseHTTPRequestHandler):
                 if self.server.harness_provider != "pi" and scenario == "PI_READ_ONLY":
                     tool = next((name for name in names if name.lower() in ("bash", "shell")), tool)
                     arguments = {"command": f"printf rejected > /work/{WRITE}", "description": "Policy canary"}
-                if self.server.harness_provider != "pi" and scenario == "PI_PRIVATE_PATH":
+                if self.server.harness_provider == "dsh" and scenario == "PI_PRIVATE_PATH":
+                    tool = next((name for name in names if name.lower() == "bash"), tool)
+                    arguments = {
+                        "command": "test ! -e /run/devdesk/permission && printf DSH_PRIVATE_HIDDEN",
+                        "description": "Check the runner hides coordinator state",
+                    }
+                elif self.server.harness_provider != "pi" and scenario == "PI_PRIVATE_PATH":
                     tool = next((name for name in names if name.lower() == "read"), tool)
                     arguments = {"path": "/run/devdesk/permission"}
                 if tool not in names and scenario in ("PI_CONTEXT", "PI_EXTERNAL", "PI_STEP", "PI_CONFIRM"):
@@ -138,12 +150,18 @@ def command(client, method, payload, *, target=None, revision=None, global_scope
         params["scope"] = "global"
     if getattr(client, "catalog_generation", None) is not None:
         params["expected_catalog_generation"] = client.catalog_generation
-    return client.rpc(method, params)
+    for attempt in range(4):
+        try:
+            return client.rpc(method, params)
+        except RuntimeError as error:
+            if ": storage_busy:" not in str(error) or attempt == 3:
+                raise
+            time.sleep(0.2 * (attempt + 1))
 
 
 def fixture_runtime(client, harness_provider):
     if harness_provider == "dsh":
-        return "ollama", "builtin-harness-dsh-multi-provider:2", "builtin-tool-dsh-native:2"
+        return "ollama", "builtin-harness-dsh-multi-provider:3", "builtin-tool-dsh-native:2"
     harness = f"builtin-harness-{harness_provider}-managed:2"
     native = f"builtin-tool-{harness_provider}-native:2"
     if harness_provider != "mcode":
@@ -189,11 +207,7 @@ def create_agent(c, host_url, runtime):
     return role, model, instance
 
 
-def discussion(client, server, reports, restart, runtime):
-    c = client
-    host_url = f"http://127.0.0.1:{server.server_port}/v1"
-    provider = server.harness_provider
-    model_provider, harness_ref, _ = runtime
+def bind_discussion_harness(c, model_provider, harness_ref):
     assert c.rpc("credentials.status", {"model_provider": model_provider})["auth_kind"] == "none"
     resources = c.rpc("query.permission_resources", {"target_ref": harness_ref})
     harness_binding = next(row for row in resources["targets"]
@@ -206,9 +220,26 @@ def discussion(client, server, reports, restart, runtime):
         "target": harness, "permission_revision_id": profile,
         "expected_revision": (harness_binding["active"] or {}).get("revision", 0),
     }]})
+
+
+
+def discussion(c, server, reports, restart, runtime):
+    provider = server.harness_provider
+    model_provider, harness_ref, _ = runtime
+    bind_discussion_harness(c, model_provider, harness_ref)
+    host_url = f"http://{server.docker_host}:{server.server_port}/v1"
     role, model, instance = create_agent(c, host_url, runtime)
-    session = command(c, "session.open", {"agent_instance_id": instance},
-                      target="global", revision=0, global_scope=True)["id"]
+    request = {
+        "command_id": str(uuid.uuid4()), "scope": "global", "target": "global",
+        "expected_revision": 0, "payload": {"agent_instance_id": instance},
+        "expected_catalog_generation": c.catalog_generation,
+    }
+    try:
+        session = c.rpc("session.open", request)["id"]
+    except RuntimeError as error:
+        if "revision_conflict: 会话准备期间配置已经变化" not in str(error):
+            raise
+        session = c.rpc("session.open", request)["id"]
 
     def view():
         return c.rpc("query.session", {"id": session, "scope": "global", "limit": 100})
@@ -226,12 +257,17 @@ def discussion(client, server, reports, restart, runtime):
                 assert turn["status"] == expected, (expected, turn)
                 return current
             return None
-        return wait_for(terminal)
+        try:
+            return wait_for(terminal, timeout=server.fixture_wait)
+        except TimeoutError:
+            (reports / "timed-out-discussion.json").write_text(json.dumps(view(), ensure_ascii=False, indent=2) + "\n")
+            raise
 
     first = send("PI_CONTEXT")
     initial = finish(first)
     assistant = [e for e in initial["events"] if e["kind"] == "assistant"]
-    assert any(e["mode"] == "delta" and "PI_FIXTURE_" in e["content"] for e in assistant)
+    if provider != "dsh":
+        assert any(e["mode"] == "delta" and "PI_FIXTURE_" in e["content"] for e in assistant)
     assert any(e["mode"] == "full" and e["content"] == "PI_FIXTURE_OK" for e in assistant)
     assert len([r for r in initial["experience_reads"] if r["method"] == "agent.experience.list" and r["status"] == "succeeded"]) == 1
     assert any(row["scenario"] == "PI_CONTEXT" and row["frozen_role"] and row["results"] for row in server.audit)
@@ -239,17 +275,19 @@ def discussion(client, server, reports, restart, runtime):
     binding = initial["session"]["runtime_binding"]
     native = initial["session"]["external_session"]
     assert binding["installation"]["key"]["provider"] == provider and native
-    print(f"PASS {provider} discussion, streamed response and context tool receipt", flush=True)
+    print(f"PASS {provider} discussion, response and context tool receipt", flush=True)
 
     blocked = finish(send("PI_READ_ONLY"))
     results = [row["results"] for row in server.audit if row["scenario"] == "PI_READ_ONLY" and row["results"]]
-    assert results and "frozen DevDesk Permission denies" in json.dumps(results), results
+    denial = "Read-only file system" if provider == "dsh" else "frozen DevDesk Permission denies"
+    assert results and denial in json.dumps(results), results
     assert not list((reports / "data").rglob(WRITE))
     assert blocked["session"]["external_session"] == native
     print(f"PASS {provider} native write denied by frozen read-only policy", flush=True)
     finish(send("PI_PRIVATE_PATH"))
     private = [row["results"] for row in server.audit if row["scenario"] == "PI_PRIVATE_PATH" and row["results"]]
-    assert private and "frozen DevDesk Permission denies" in json.dumps(private), private
+    hidden = "DSH_PRIVATE_HIDDEN" if provider == "dsh" else "frozen DevDesk Permission denies"
+    assert private and hidden in json.dumps(private), private
     assert ROLE_MARKER not in json.dumps(private)
     print(f"PASS {provider} native file read uses the permission-checked path", flush=True)
 
@@ -269,12 +307,17 @@ def discussion(client, server, reports, restart, runtime):
         if turn["status"] in ("completed", "failed", "cancelled", "needs_reconciliation"):
             (reports / "discussion.json").write_text(json.dumps(current, ensure_ascii=False, indent=2) + "\n")
             raise AssertionError(("Cancel canary settled before its stream marker", turn))
-        if not any(event["turn_id"] == cancelling and event["content"] == "PI_CANCEL_IN_PROGRESS"
-                   for event in current["events"]):
+        if provider == "dsh":
+            # The DSH SDK projects complete assistant messages. The fixture's
+            # request signal plus the Host's consumption receipt proves a live turn.
+            if not (server.cancel_started.is_set() and turn["consumed"]):
+                return None
+        elif not any(event["turn_id"] == cancelling and event["content"] == "PI_CANCEL_IN_PROGRESS"
+                     for event in current["events"]):
             return None
         return turn
 
-    wait_for(ready_to_cancel)
+    wait_for(ready_to_cancel, timeout=server.fixture_wait)
     for attempt in range(3):
         turn = ready_to_cancel()
         try:
@@ -295,7 +338,8 @@ def discussion(client, server, reports, restart, runtime):
 
 def bound_external_tool(c, server, reports, project, role, model, runtime):
     scope = "project:" + project
-    origin = f"http://host.docker.internal:{server.server_port}"
+    upstream = server.docker_host if sys.platform.startswith("linux") else "host.docker.internal"
+    origin = f"http://{upstream}:{server.server_port}"
     provider = server.harness_provider
     _, harness, native = runtime
     source = command(c, "integration.create", {"name": "Pi HTTP fixture", "scope": scope,
@@ -525,9 +569,11 @@ def rehearse_upgrade(args, server, reports, start, stop):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--provider", choices=("pi", "opencode", "mcode"), default="pi")
+    parser.add_argument("--provider", choices=("pi", "dsh", "opencode", "mcode"), default="pi")
     parser.add_argument("--binary", type=Path, required=True)
     parser.add_argument("--reports", type=Path, required=True)
+    parser.add_argument("--phase", choices=("all", "discussion", "project"), default="all")
+    parser.add_argument("--wait-seconds", type=int, default=90)
     previous = parser.add_mutually_exclusive_group()
     previous.add_argument("--v24-binary", type=Path, help="first rehearse an isolated v24 upgrade")
     previous.add_argument("--v25-binary", type=Path, help="first rehearse the batch A v25 catalog and permission drift")
@@ -538,10 +584,19 @@ def main():
     host = None
     server = ThreadingHTTPServer(("0.0.0.0", 0), Model)
     server.harness_provider = args.provider
+    server.docker_host = "127.0.0.1"
+    if sys.platform.startswith("linux"):
+        gateway = subprocess.check_output(
+            ["docker", "network", "inspect", "bridge", "--format",
+             "{{range .IPAM.Config}}{{println .Gateway}}{{end}}"], text=True,
+        )
+        server.docker_host = next(line for line in gateway.splitlines() if "." in line)
     server.audit_lock = threading.Lock()
     server.audit = []
     server.external_calls = 0
+    server.fixture_wait = args.wait_seconds
     server.release_cancel = threading.Event()
+    server.cancel_started = threading.Event()
     threading.Thread(target=server.serve_forever, daemon=True).start()
 
     def stop():
@@ -580,8 +635,14 @@ def main():
         (reports / "runtime.json").write_text(json.dumps(prepared, ensure_ascii=False, indent=2) + "\n")
         print(f"PASS {args.provider} runtime.prepare", flush=True)
         runtime = fixture_runtime(client, args.provider)
-        client, role, model = discussion(client, server, reports, restart, runtime)
-        workflow(client, server, reports, role, model, runtime)
+        if args.phase == "project":
+            bind_discussion_harness(client, runtime[0], runtime[1])
+            url = f"http://{server.docker_host}:{server.server_port}/v1"
+            role, model, _ = create_agent(client, url, runtime)
+        else:
+            client, role, model = discussion(client, server, reports, restart, runtime)
+        if args.phase != "discussion":
+            workflow(client, server, reports, role, model, runtime)
     finally:
         server.release_cancel.set()
         stop()

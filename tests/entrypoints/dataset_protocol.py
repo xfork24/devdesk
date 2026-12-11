@@ -12,6 +12,11 @@ import tempfile
 import urllib.request
 import uuid
 
+from pathlib import Path as _Path
+import sys as _sys
+_sys.path.insert(0, str(_Path(__file__).resolve().parents[1] / "support"))
+from host_session import access_payload
+
 binary = Path(sys.argv[1] if len(sys.argv) > 1 else "target/debug/devdesk-host").resolve()
 environment = dict(os.environ)
 environment.pop("DEVDESK_ACCESS_TOKEN", None)
@@ -79,7 +84,7 @@ with tempfile.TemporaryDirectory(prefix="devdesk-protocol-") as temp:
                     request = urllib.request.Request(url + path, json.dumps(body).encode(),
                                                      {"Content-Type": "application/json"})
                     return json.load(client.open(request, timeout=20))
-                post("/session", {})
+                post("/session", access_payload(url))
                 if not reopening:
                     result = post("/setup", {"path": str(base)})
                     assert result["root"] == str(base.resolve()), result

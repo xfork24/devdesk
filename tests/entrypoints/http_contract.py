@@ -18,6 +18,11 @@ import urllib.error
 import urllib.request
 import uuid
 
+from pathlib import Path as _Path
+import sys as _sys
+_sys.path.insert(0, str(_Path(__file__).resolve().parents[1] / "support"))
+from host_session import access_payload, session_body
+
 ROOT = Path(__file__).resolve().parents[2]
 BINARY = Path(sys.argv[1]).resolve() if len(sys.argv)>1 and not sys.argv[1].startswith('--') else ROOT / 'target/debug/devdesk-host'
 
@@ -133,6 +138,9 @@ sys.exit(1)
                 assert req(endpoint, {} if endpoint=='/rpc' else None, authenticated=False).status==401
             assert req('/', extra={'Host':'evil.invalid'}, authenticated=False).status==403
             assert req('/').status==200
+            assert len(cookies) == 0
+            assert req('/session', {}).status == 401
+            assert req('/session', access_payload(url)).status == 200
             html = req('/').read().decode()
             assert '<div id="root"></div>' in html
             assets = re.findall(r'(?:src|href)="(/assets/[^\"]+)"', html)
@@ -335,7 +343,8 @@ sys.exit(1)
             child = subprocess.Popen(host_args,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True,cwd=directory,env=env)
             child.stdout.readline()
             url=child.stdout.readline().strip()
-            client.open(url).read()
+            client.open(urllib.request.Request(url + "/session", session_body(url),
+                {"Content-Type": "application/json"}), timeout=10).close()
             assert [row['id'] for row in kernel_rpc('query.project_directory', {})['projects']] == [core_project]
             assert commerce_project not in {row['id'] for row in rpc('query.project_directory', {})['projects']}
             assert (dataset / 'ecommerce-outbound/projects' / commerce_project / 'project.sqlite3').is_file()
@@ -543,7 +552,8 @@ sys.exit(1)
                     child = subprocess.Popen(host_args,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True,cwd=directory,env=env)
                     child.stdout.readline()
                     url=child.stdout.readline().strip()
-                    client.open(url).read()
+                    client.open(urllib.request.Request(url + "/session", session_body(url),
+                        {"Content-Type": "application/json"}), timeout=10).close()
                     stream = http.client.HTTPConnection(url.removeprefix('http://'), timeout=2)
                     stream.request('GET', '/events?cursor=999999999', headers={'Cookie':'; '.join(f'{c.name}={c.value}' for c in cookies)})
                     response=stream.getresponse()

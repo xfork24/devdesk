@@ -330,6 +330,7 @@ fn docker_http_executor_validates_real_results_and_blocks_private_network_withou
     executor.start(&denied).unwrap();
     let refused = wait_receipt(&executor, &denied);
     assert!(!refused.success);
+    assert_eq!(refused.remote_effect, "not_applied");
     assert_eq!(refused.error.unwrap()["code"], "endpoint_denied");
     assert_eq!(service.count(), 1);
     let mut invalid = i.clone();

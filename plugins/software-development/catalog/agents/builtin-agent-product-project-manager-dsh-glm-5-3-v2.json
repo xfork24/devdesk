@@ -1,0 +1,10 @@
+{
+  "type": "agent",
+  "identity": "software-development.agent-product-project-manager-dsh-glm-5-3",
+  "revision": 2,
+  "name": "Project Manager · DSH · GLM 5.3",
+  "scope": "global",
+  "capability_ref": "software-development.capability-product-project-manager-dsh-glm-5-3:2",
+  "role_ref": "software-development.role-product-project-manager:1",
+  "data": {}
+}

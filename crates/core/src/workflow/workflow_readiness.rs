@@ -580,6 +580,13 @@ impl Engine {
                 out["reason"] = json!(reason.chars().take(1024).collect::<String>());
                 out["reason_truncated"] = json!(reason.chars().count() > 1024);
                 out["actor"] = human.data["actor"].clone();
+                if let Some(operator) = human
+                    .data
+                    .get("operator")
+                    .filter(|identity| identity.is_object())
+                {
+                    out["operator"] = operator.clone();
+                }
             }
             return Ok(out);
         }

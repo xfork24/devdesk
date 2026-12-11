@@ -15,6 +15,11 @@ import time
 import urllib.request
 from zipfile import ZipFile
 
+from pathlib import Path as _Path
+import sys as _sys
+_sys.path.insert(0, str(_Path(__file__).resolve().parents[1] / "support"))
+from host_session import session_body
+
 ROOT = Path(__file__).resolve().parents[2]
 BINARY = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else ROOT / 'target/debug/devdesk-host'
 DEVELOPMENT_DOTENV = '--development-dotenv' in sys.argv[2:]
@@ -225,7 +230,7 @@ sys.exit(3)
     try:
         def client():
             opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
-            opener.open(urllib.request.Request(url + '/session', b'{}', {'Content-Type': 'application/json'}), timeout=10).close()
+            opener.open(urllib.request.Request(url + '/session', session_body(url), {'Content-Type': 'application/json'}), timeout=10).close()
             return opener
         def raw_rpc(method, params=None):
             request = urllib.request.Request(url + '/rpc', json.dumps({'jsonrpc':'2.0','id':1,'method':method,'params':params or {}}).encode(), {'Content-Type':'application/json'})

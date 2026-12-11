@@ -13,6 +13,11 @@ import sys
 import tempfile
 import urllib.request
 
+from pathlib import Path as _Path
+import sys as _sys
+_sys.path.insert(0, str(_Path(__file__).resolve().parents[1] / "support"))
+from host_session import access_payload
+
 
 def run():
     source = Path(sys.argv[1]).resolve()
@@ -38,7 +43,7 @@ def run():
                     url + path, json.dumps(data).encode(), {"Content-Type": "application/json"}
                 ), timeout=30))
 
-            post("/session", {})
+            post("/session", access_payload(url))
 
             def rpc(method, params=None):
                 response = post("/rpc", {"jsonrpc": "2.0", "id": 1, "method": method, "params": params or {}})

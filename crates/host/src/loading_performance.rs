@@ -138,10 +138,17 @@ fn configuration_load_server() {
         let app = Arc::new(App {
             lifecycle: lifecycle::Lifecycle::new(true),
             workspace: RwLock::new(Some(w)),
-            cookie: format!("devdesk_session_{}=profile", address.port()),
+            sessions: sessions::Sessions::new(
+                address.port(),
+                false,
+                "fixture-token".repeat(3),
+                "fixture".into(),
+                "test_fixture",
+                None,
+            )
+            .unwrap(),
             authority: address.to_string(),
             origin: format!("http://{address}"),
-            access_token: None,
             require_startup_credentials: false,
             web_root: None,
             domain_epoch: tokio::sync::watch::channel(0).0,
@@ -151,12 +158,15 @@ fn configuration_load_server() {
             shutdown: tokio::sync::Notify::new(),
         });
         println!("PERF_ORIGIN=http://{address}");
-        axum::serve(listener, router(app.clone()))
-            .with_graceful_shutdown(async move {
-                tokio::signal::ctrl_c().await.unwrap();
-                app.stopping.store(true, Ordering::Relaxed);
-            })
-            .await
-            .unwrap();
+        axum::serve(
+            listener,
+            router(app.clone()).into_make_service_with_connect_info::<SocketAddr>(),
+        )
+        .with_graceful_shutdown(async move {
+            tokio::signal::ctrl_c().await.unwrap();
+            app.stopping.store(true, Ordering::Relaxed);
+        })
+        .await
+        .unwrap();
     });
 }

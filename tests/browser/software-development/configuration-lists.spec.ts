@@ -6,10 +6,10 @@ import { useMockCodexCatalog } from "../support/model-catalog";
 useMockCodexCatalog();
 
 const architect = {
-  agent: "software-development.agent-glm-architect:13",
+  agent: "software-development.agent-glm-architect:14",
   agentName: "Software Architect · DSH · GLM 5.3",
   role: "software-development.role-architect:2",
-  capability: "software-development.capability-architect-glm-dsh:11",
+  capability: "software-development.capability-architect-glm-dsh:12",
   capabilityName: "Software Design Capability · DSH · GLM 5.3",
 };
 
@@ -307,7 +307,7 @@ test("Role、Capability 与 Agent 的内容区块和段落间距统一为 10px",
           form
             .getByLabel("Harness 精确版本", { exact: true })
             .locator("option:checked"),
-        ).toHaveText("DeepSeek Harness · v2");
+        ).toHaveText("DeepSeek Harness · v3");
         await expect(
           form
             .getByLabel("Tool 精确版本", { exact: true })

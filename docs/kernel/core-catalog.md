@@ -1,6 +1,6 @@
 # 通用内核目录清单（`kernel/core/`）
 
-`kernel/core/` 是 DevDesk 内核的出厂配置目录，当前清单为 `schema_version: 1`、`bundle_version: "core-v5"`，配套 `defaults.json` 与反向引用索引 `reference-usage.json`。全目录共涵盖 **15 个源分类、94 条源定义**，全部使用 `scope: "global"` 与 `builtin-` 标识前缀。
+`kernel/core/` 是 DevDesk 内核的出厂配置目录，当前清单为 `schema_version: 1`、`bundle_version: "core-v5"`，配套 `defaults.json` 与反向引用索引 `reference-usage.json`。全目录共涵盖 **15 个源分类、96 条源定义**，全部使用 `scope: "global"` 与 `builtin-` 标识前缀。
 
 ## 1. 出厂默认选择（`defaults.json`）
 
@@ -15,7 +15,7 @@
 | `sandbox_permission_ref` | `builtin-permission-sandbox-full-access:2` | 默认 Sandbox 权限预设 |
 | `authoring.execution_budget` | `{ "max_turns": 8, "timeout_seconds": 300, "retry_limit": 5 }` | 默认执行轮次、单次超时（秒）与重试上限 |
 
-## 2. 分类总览（15 类 / 94 条）
+## 2. 分类总览（15 类 / 96 条）
 
 | 源分类（`type`） | 数量 | 用途概述 |
 |---|---:|---|
@@ -28,13 +28,13 @@
 | `capability` | 1 | 管理员能力装配 |
 | `agent` | 1 | 管理员 Agent 绑定 |
 | `model` | 7 | 内置预置模型定义 |
-| `harness` | 6 | 固定版本的受管 Harness 运行时 |
+| `harness` | 7 | 六种受管 Harness 与保留的 DSH 修订 |
 | `sandbox` | 1 | 受管 Docker 沙箱镜像配方 |
 | `model_provider` | 15 | 按 Harness 归属的模型服务路由 |
-| `model_catalog` | 5 | 对应非 Codex Harness 的固定模型目录 |
+| `model_catalog` | 6 | 非 Codex Harness 的固定模型目录与保留修订 |
 | `permission_profile` | 4 | v2 不可变权限预设（Harness 2 条 + Sandbox 2 条） |
 | `tool` | 48 | 6 条 `harness.native` 原生工具 + 42 条通用 `platform` 平台工具 |
-| **合计** | **94** | |
+| **合计** | **96** | |
 
 ## 3. 空领域管理员与基础自检套件（8 类，各 1 条）
 
@@ -72,11 +72,13 @@ Host 在未激活任何领域 ZIP 时仍可工作，内置 1 套由 `builtin-dev
 | 源标识与修订 | 名称 | `provider` | `runtime_version` | 入口命令（`entrypoint`） | 安装来源与备注 | 能力标签（`capabilities`） |
 |---|---|---|---|---|---|---|
 | `builtin-harness-codex-managed:2` | Codex Harness | `codex` | `0.167.0` | `["codex", "app-server"]` | `@openai/codex`（Apache-2.0），附 macOS/Linux 四平台原生 release SHA-256，`CODEX_HOME=/state/codex` | `structured-output`, `tool-calling`, `cancel`, `poll` |
-| `builtin-harness-dsh-multi-provider:2` | DeepSeek Harness | `dsh` | `0.2.2-rc.1` | `["dsh", "--profile", "sdk"]` | `@deepseek-ai/dsh`（MIT），内嵌 `dsh-policy/{package.json,tool-policy.mjs,bwrap-runner.sh}`，`DSH_HOME=/state/dsh` | `structured-output`, `tool-calling`, `cancel`, `poll` |
+| `builtin-harness-dsh-multi-provider:3` | DeepSeek Harness | `dsh` | `0.2.2-rc.1` | `["dsh", "--profile", "sdk"]` | `@deepseek-ai/dsh`（MIT），从 `permissions/backends/dsh/` 装配镜像与只读策略，`DSH_HOME=/state/dsh` | `structured-output`, `tool-calling`, `cancel`, `poll` |
 | `builtin-harness-zcode-managed:3` | ZCode Harness | `zcode` | `3.18.2` | `["zcode", "app-server"]` | 固定提交 `fec975905a2a...` 的本地源码构建 | 上述 4 项 + `dynamic-tools`, `external-tools`, `platform-tools`, `orchestration` |
 | `builtin-harness-mcode-managed:2` | MiniMax Code Harness | `mcode` | `0.7.9` | `["mcode", "acp"]` | `@minimax-ai/code`（MIT，npm `11.16.0`） | 上述 4 项 + `dynamic-tools`, `external-tools`, `platform-tools`, `orchestration` |
 | `builtin-harness-opencode-managed:2` | OpenCode Harness | `opencode` | `2.4.1` | `["opencode", "acp"]` | Linux arm64/amd64 容器二进制 release SHA-256（MIT） | 上述 4 项 + `dynamic-tools`, `external-tools`, `platform-tools`, `orchestration` |
 | `builtin-harness-pi-managed:2` | Pi Harness | `pi` | `1.6.0` | `["pi", "--mode", "rpc"]` | `@earendil-works/pi-coding-agent`（MIT），`PI_CODING_AGENT_DIR=/state/pi`、`PI_OFFLINE=1` | 上述 4 项 + `dynamic-tools`, `external-tools`, `platform-tools`, `orchestration` |
+
+DSH v2 的源、配方与镜像身份仍用于核对已冻结记录。新 v3 配方引用受版本控制的资产，执行用只读挂载中的规范策略与 runner。Runner 前缀的 `--allow-network` 由冻结的 DevDesk 权限提供，其余参数由 DSH 负责。
 
 ## 6. Sandbox 定义（`sandbox`，1 条）
 
@@ -121,7 +123,7 @@ Host 在未激活任何领域 ZIP 时仍可工作，内置 1 套由 `builtin-dev
 
 | 源标识与修订 | 名称 | 涵盖服务与固定模型 |
 |---|---|---|
-| `builtin-model-catalog-dsh:1` | DSH 已验证模型目录 | `deepseek`（动态）、`zai-coding-cn`（`glm-4.6v`、`glm-5.3`、`glm-5.3-flash`、`glm-5.3-highspeed`）、`minimax-cn`（`MiniMax-M2.7`、`MiniMax-M2.7-highspeed`、`MiniMax-M3`、`MiniMax-M3.1-Flash`）、`ollama`（动态） |
+| `builtin-model-catalog-dsh:2` | DSH v3 模型目录 | `deepseek`（动态）、`zai-coding-cn`（`glm-4.6v`、`glm-5.3`、`glm-5.3-flash`、`glm-5.3-highspeed`）、`minimax-cn`（`MiniMax-M2.7`、`MiniMax-M2.7-highspeed`、`MiniMax-M3`、`MiniMax-M3.1-Flash`）、`ollama`（动态） |
 | `builtin-model-catalog-zcode:2` | ZCode Model Catalog | `zcode-zai-coding-cn`（`glm-5.3`、`glm-5.3-flash`） |
 | `builtin-model-catalog-mcode:2` | MCode Model Catalog | `mcode-minimax-cn`（`MiniMax-M2.7`、`MiniMax-M2.7-highspeed`、`MiniMax-M3`、`MiniMax-M3.1-Flash`） |
 | `builtin-model-catalog-opencode:2` | OpenCode Model Catalog | `opencode-deepseek`（`deepseek-flash`、`deepseek-v4-pro`）、`opencode-zai-coding-cn`（4 款 GLM）、`opencode-minimax-cn`（4 款 MiniMax）、`opencode-ollama`（动态） |

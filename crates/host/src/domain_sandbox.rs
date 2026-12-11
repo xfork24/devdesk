@@ -103,6 +103,12 @@ fn blocked_method(method: &str) -> bool {
         )
 }
 
+pub(super) fn client_read(method: &str) -> bool {
+    use devdesk_core::rpc_contracts::{Access, contract};
+    !blocked_method(method)
+        && contract(method).is_some_and(|contract| contract.access == Access::Read)
+}
+
 fn method_allowed(method: &str, requested: &[String]) -> bool {
     use devdesk_core::rpc_contracts::{Access, contract};
     if blocked_method(method) {
@@ -375,6 +381,10 @@ pub(super) fn authorize_rpc(
 }
 
 impl Claims {
+    pub(super) fn domain_id(&self) -> &str {
+        &self.domain
+    }
+
     pub(super) fn scope_response(&self, method: &str, value: &mut Value) {
         if method == "query.domain.active" {
             if let Some(rows) = value["domains"].as_array_mut() {

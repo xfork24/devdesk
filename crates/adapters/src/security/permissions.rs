@@ -51,7 +51,7 @@ pub fn capabilities(provider: HarnessProvider) -> PermissionCapabilities {
             vec!["all_available".into()]
         },
         limitations: vec![
-            "network allowlist requires an enforcing proxy and is unsupported".into(),
+            "outer Docker restricts network to model, MCP and approved HTTPS installation origins; tool-specific destination rules are unsupported".into(),
             "scope is constrained by the registered workspace and Docker mounts".into(),
             "Full access trusts every process inside this container".into(),
             match provider {
@@ -63,6 +63,13 @@ pub fn capabilities(provider: HarnessProvider) -> PermissionCapabilities {
         ],
     }
 }
+pub(crate) const DSH_TOOL_POLICY: &[u8] =
+    include_bytes!("../../../../permissions/backends/dsh/tool-policy.mjs");
+pub(crate) const DSH_RUNNER: &[u8] =
+    include_bytes!("../../../../permissions/backends/dsh/bwrap-runner.sh");
+pub(crate) const DSH_POLICY_PACKAGE: &str =
+    include_str!("../../../../permissions/backends/dsh/package.json");
+
 pub fn asset_digests() -> BTreeMap<String, String> {
     static DIGESTS: std::sync::OnceLock<BTreeMap<String, String>> = std::sync::OnceLock::new();
     DIGESTS.get_or_init(embedded_asset_digests).clone()
@@ -78,14 +85,8 @@ fn embedded_asset_digests() -> BTreeMap<String, String> {
             "docker/apparmor/devdesk-harness-v1.apparmor",
             LINUX_APPARMOR_POLICY.as_bytes(),
         ),
-        (
-            "dsh/bwrap-runner.sh",
-            include_bytes!("../../../../permissions/backends/dsh/bwrap-runner.sh").as_slice(),
-        ),
-        (
-            "dsh/tool-policy.mjs",
-            include_bytes!("../../../../permissions/backends/dsh/tool-policy.mjs").as_slice(),
-        ),
+        ("dsh/bwrap-runner.sh", DSH_RUNNER),
+        ("dsh/tool-policy.mjs", DSH_TOOL_POLICY),
         ("pi/tool-policy.js", PI_TOOL_POLICY),
         ("acp/tool-policy.mjs", ACP_TOOL_POLICY),
         (
@@ -239,11 +240,21 @@ pub fn validate_execution_permissions(
         ("harness", &p.harness.policy),
         ("sandbox", &p.sandbox.policy),
     ] {
-        if matches!(policy.network, NetworkPermission::Allowlist { .. }) {
-            return Err(err(
-                "permission_unsupported",
-                format!("{layer}.network.allowlist 需要受控代理，当前后端不支持"),
-            ));
+        if let NetworkPermission::Allowlist { destinations } = &policy.network {
+            if layer == "harness" {
+                return Err(err(
+                    "permission_unsupported",
+                    "harness.network.allowlist 无法与模型连接独立隔离，当前后端不支持",
+                ));
+            }
+            for destination in destinations {
+                crate::harness::egress::installation_route(destination).map_err(|error| {
+                    err(
+                        "permission_unsupported",
+                        format!("sandbox.network.allowlist: {}", error.message),
+                    )
+                })?;
+            }
         }
         if let FilesystemPermission::Scoped { rules } = &policy.filesystem {
             for r in rules {

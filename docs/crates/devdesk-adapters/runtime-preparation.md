@@ -24,7 +24,8 @@
 ## 3. 运行时依赖缓存与目录布局
 
 - **容器内工作目录与运行时目录**：源码仅挂载于 `/work`；运行时依赖通过 Docker bind volume 挂载到 `/tmp/devdesk-runtime`（环境变量 `DEVDESK_RUNTIME_DIR`），规避普通 `/tmp` 容量小与 `noexec` 限制。
-- **共享依赖缓存**：同数据集默认使用 `data/shared-cache/runtime`（`downloads` 缓存外部下载，`images/<digest>` 复用同镜像浏览器/字体/工具），支持通过宿主机 `DEVDESK_SHARED_DEPENDENCY_CACHE` 显式重定向；容器内 `DEVDESK_RUNTIME_CACHE` 指向只读/受管工具目录。
+- **依赖缓存**：Harness 的可写依赖缓存按数据集、项目或全局讨论、用途及固定镜像隔离。每次 Tests 使用可回收的运行级目录。Host 在确认执行根没有存活容器后清理超过 30 天未使用的 Harness 缓存；测试清理随操作回执回收目录。
+- **制备共享对象**：由受信准备流程生成目录及 `manifest.json`（每个对象包含 `path`、`sha256`，可选 `executable`）。通过独立可信渠道取得清单的 SHA-256，为 Host 设置 `DEVDESK_PREPARED_DEPENDENCY_CACHE` 与 `DEVDESK_PREPARED_DEPENDENCY_CACHE_SHA256`。Host 验证并原子导入清单对象，在容器内通过 `DEVDESK_PREPARED_CACHE_DIR` 提供只读目录。旧 `shared-cache/runtime` 与 `DEVDESK_SHARED_DEPENDENCY_CACHE` 指向的目录保留为旧资产，验证并显式纳入清单后才能作为新缓存来源。
 - **会话私有状态与回收**：会话私有依赖、线程、权限与日志位于各自的 `state/runtime`；worker 释放并完成原始日志封存（校验 SHA-256）后回收临时目录与只读工作区导出，历史日志从封存产物读取。
 
 相关验证：[runtime_resources.rs](../../../crates/adapters/tests/runtime_resources.rs)、[runtime_registry.rs](../../../crates/adapters/tests/runtime_registry.rs)、[model_providers.rs](../../../crates/adapters/tests/model_providers.rs) 与 `tests/entrypoints/runtime_preparation.py`。

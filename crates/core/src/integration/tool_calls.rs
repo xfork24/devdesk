@@ -738,7 +738,7 @@ pub fn control(
     }
     context.require_scope(store.project_id().as_deref())?;
     require(
-        matches!(context.actor(), WorkflowActor::Human),
+        context.can_sign_human_decision(),
         "工具控制需要实际人类入口",
     )?;
     let fingerprint = configuration_hash(&("tool-control/v1", method, command, context));
@@ -834,6 +834,9 @@ pub fn control(
             .as_bool()
             .ok_or_else(|| err("invalid_params", "approve 需要布尔值"))?;
         data["approved_input_hash"] = data["invocation"]["input_hash"].clone();
+        if let Some(operator) = context.operator_identity() {
+            data["operator"] = json!(operator);
+        }
         data["status"] = json!(if approve { "prepared" } else { "cancelled" });
         if !approve {
             data["receipt"] = json!(human_receipt(target, "declined", "not_applied"));

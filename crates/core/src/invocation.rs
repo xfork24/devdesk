@@ -1,8 +1,20 @@
 //! Trusted invocation metadata is created at an application boundary, never decoded from RPC.
 use crate::*;
 #[derive(Debug, Clone, Serialize)]
+pub struct OperatorIdentity {
+    pub subject_id: Id,
+    pub source: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
 pub struct InvocationContext {
     actor: WorkflowActor,
+    // Request replay hashes the historical serialization of InvocationContext.
+    // Audit records include newly verified identity separately.
+    #[serde(skip)]
+    operator: Option<OperatorIdentity>,
+    #[serde(skip)]
+    domain_frame: Option<Id>,
     project_id: Option<Id>,
     #[serde(skip_serializing_if = "crate::concurrency::ReadSet::is_empty")]
     original_authority: crate::concurrency::ReadSet,
@@ -146,13 +158,79 @@ impl InvocationContext {
     pub fn human(project_id: Option<Id>) -> Self {
         Self {
             actor: WorkflowActor::Human,
+            operator: None,
+            domain_frame: None,
             project_id: project_id.filter(|id| id != GLOBAL_DISCUSSION_NAMESPACE),
             original_authority: Default::default(),
         }
     }
+    pub fn operator(project_id: Option<Id>, subject_id: Id, source: &str) -> Self {
+        let mut context = Self::human(project_id);
+        context.operator = Some(OperatorIdentity {
+            subject_id,
+            source: source.to_owned(),
+        });
+        context
+    }
+    pub fn domain_frame(project_id: Option<Id>, domain_id: Id) -> Self {
+        let mut context = Self::human(project_id);
+        context.domain_frame = Some(domain_id);
+        context
+    }
+    pub fn operator_identity(&self) -> Option<&OperatorIdentity> {
+        self.operator.as_ref()
+    }
+    pub fn can_sign_human_decision(&self) -> bool {
+        matches!(self.actor, WorkflowActor::Human) && self.domain_frame.is_none()
+    }
+    /// An isolated contribution can initiate a scoped request, while the Host
+    /// requires a trusted operator for signing, reconciliation and configuration.
+    pub fn requires_operator(method: &str) -> bool {
+        matches!(
+            method,
+            "credentials.configure"
+                | "settings.update"
+                | "interaction.answer"
+                | "tool.call.approve"
+                | "tool.call.cancel"
+                | "tool.call.reconcile"
+                | "orchestration.takeover"
+                | "domain.project.remove"
+                | "domain.entity.purge"
+                | "role.revise"
+                | "proposal.adopt"
+                | "proposal.reject"
+                | "integration.project.bind"
+                | "project.configuration.update"
+                | "work.configuration.update"
+                | "workflow.step.accept"
+                | "workflow.step.approve"
+                | "workflow.step.confirm"
+                | "workflow.step.human_review"
+                | "workflow.step.reconcile"
+                | "workflow.step.input"
+                | "workflow.step.retry"
+                | "workflow.step.rework"
+                | "workflow.execution.stop"
+                | "workflow.change.apply"
+                | "workflow.complete"
+                | "workflow.cancel"
+                | "workflow.driver.select"
+                | "workflow.decision.request"
+                | "workflow.decision.resolve"
+                | "workflow.decision.reconcile"
+                | "workflow.execution.reconcile"
+                | "workflow.change.reconcile"
+                | "workflow.workspace.reconcile"
+                | "workflow.publish"
+                | "workflow.segment.dispatch"
+        )
+    }
     pub fn workflow(actor: WorkflowActor, project_id: Option<Id>) -> Self {
         Self {
             actor,
+            operator: None,
+            domain_frame: None,
             project_id,
             original_authority: Default::default(),
         }
@@ -186,6 +264,13 @@ impl InvocationContext {
         method: &str,
         command: &Command,
     ) -> crate::concurrency::ResourceChange {
+        let mut data = json!({"context":self,"target":command.target,"request_digest":command_fingerprint(method,command)});
+        if let Some(operator) = self.operator_identity() {
+            data["operator"] = json!(operator);
+        }
+        if let Some(domain) = &self.domain_frame {
+            data["domain_frame"] = json!(domain);
+        }
         let mut row = crate::governance::record(
             "command_context",
             command.command_id.clone(),
@@ -195,7 +280,7 @@ impl InvocationContext {
             method.into(),
             1,
             None,
-            json!({"context":self,"target":command.target,"request_digest":command_fingerprint(method,command)}),
+            data,
             true,
         );
         row.id = format!(

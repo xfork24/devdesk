@@ -176,11 +176,20 @@ impl PermissionPolicy {
                 "网络 allowlist 必须包含明确目标",
             )?;
             for d in destinations {
+                let legacy_host = d
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || ".-:*".contains(c));
+                let https_origin = url::Url::parse(d).is_ok_and(|url| {
+                    url.scheme() == "https"
+                        && url.host_str().is_some()
+                        && url.username().is_empty()
+                        && url.password().is_none()
+                        && url.path() == "/"
+                        && url.query().is_none()
+                        && url.fragment().is_none()
+                });
                 require(
-                    !d.is_empty()
-                        && d.len() <= 253
-                        && d.chars()
-                            .all(|c| c.is_ascii_alphanumeric() || ".-:*".contains(c)),
+                    !d.is_empty() && d.len() <= 253 && (legacy_host || https_origin),
                     "网络目标无效",
                 )?;
             }

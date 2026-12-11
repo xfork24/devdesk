@@ -18,6 +18,46 @@ function initialAddress() {
   }
 }
 
+function discoverKernel(origin: string, signal: AbortSignal) {
+  return new Promise<void>((resolve, reject) => {
+    const frame = document.querySelector<HTMLIFrameElement>(
+      "#devdesk-connection-probe",
+    );
+    let port: MessagePort | undefined;
+    function finish(error?: string) {
+      signal.removeEventListener("abort", abort);
+      frame?.removeEventListener("load", connect);
+      port?.close();
+      if (error) reject(new Error(error));
+      else resolve();
+    }
+    function abort() {
+      finish("无法连接内核，请确认地址、网络和内核是否已启动。");
+    }
+    function connect() {
+      port?.close();
+      const channel = new MessageChannel();
+      port = channel.port1;
+      port.onmessage = ({ data }) => {
+        if (!data) abort();
+        else if (!data.connected || !data.product)
+          finish("该地址未返回 DevDesk 内核信息，请确认地址或更新内核。");
+        else if (!data.compatible)
+          finish("该内核的协议版本不兼容，请更新后重试。");
+        else finish();
+      };
+      frame?.contentWindow?.postMessage(origin, "*", [channel.port2]);
+    }
+    if (signal.aborted || !frame) {
+      abort();
+      return;
+    }
+    signal.addEventListener("abort", abort, { once: true });
+    frame.addEventListener("load", connect, { once: true });
+    connect();
+  });
+}
+
 export function KernelConnection() {
   const {
     error,
@@ -44,29 +84,10 @@ export function KernelConnection() {
     setBusy(true);
     try {
       const origin = normalizeKernelAddress(address);
-      let response: Response;
-      try {
-        response = await fetch(`${origin}/connection`, {
-          credentials: "omit",
-          redirect: "error",
-          cache: "no-store",
-          signal: AbortSignal.any([
-            controller.signal,
-            AbortSignal.timeout(8000),
-          ]),
-        });
-      } catch {
-        throw new Error("无法连接内核，请确认地址、网络和内核是否已启动。");
-      }
-      const info = await response.json().catch(() => null);
-      if (!response.ok || info?.product !== "devdesk") {
-        throw new Error(
-          "该地址未返回 DevDesk 内核信息，请确认地址或更新内核。",
-        );
-      }
-      if (info.protocol_version !== 1) {
-        throw new Error("该内核的协议版本不兼容，请更新后重试。");
-      }
+      await discoverKernel(
+        origin,
+        AbortSignal.any([controller.signal, AbortSignal.timeout(8000)]),
+      );
       try {
         localStorage.setItem(addressKey, origin);
       } catch {
@@ -125,10 +146,20 @@ export function KernelConnection() {
   );
 }
 
+export function exchangeKernelSession(token: string, signal: AbortSignal) {
+  return fetch("/session", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ access_token: token }),
+    redirect: "error",
+    signal,
+  });
+}
+
 export function KernelAuthentication({
   authenticated,
 }: {
-  authenticated: () => Promise<void>;
+  authenticated: (token: string) => Promise<void>;
 }) {
   const {
     error,
@@ -154,24 +185,22 @@ export function KernelAuthentication({
     const controller = new AbortController();
     request.current = controller;
     try {
-      const response = await fetch("/session", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ access_token: token.trim() }),
-        signal: AbortSignal.any([
-          controller.signal,
-          AbortSignal.timeout(10000),
-        ]),
-      });
+      const provided = token.trim();
+      const response = await exchangeKernelSession(
+        provided,
+        AbortSignal.any([controller.signal, AbortSignal.timeout(10000)]),
+      );
       if (!response.ok) {
         throw new Error(
           response.status === 401
             ? "连接密钥不正确，请重试。"
-            : "内核认证失败，请重试。",
+            : response.status === 429
+              ? "失败尝试过多，请稍后重试。"
+              : "内核认证失败，请重试。",
         );
       }
       setToken("");
-      await authenticated();
+      await authenticated(provided);
     } catch (failure) {
       if (!controller.signal.aborted)
         setError(
@@ -187,7 +216,8 @@ export function KernelAuthentication({
     <section aria-label="内核认证">
       <h1>连接内核</h1>
       <p>
-        此内核需要连接密钥：<code>{displayText(window.location.origin)}</code>
+        请输入内核启动器私有文件中的本机密钥，或管理员提供的连接密钥。当前内核为{" "}
+        <code>{displayText(window.location.origin)}</code>
       </p>
       <ActionForm onSubmit={login}>
         <label>

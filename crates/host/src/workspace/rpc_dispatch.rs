@@ -1,10 +1,38 @@
 use super::*;
 
+#[derive(Clone, Copy)]
+pub(crate) enum RequestOrigin<'a> {
+    #[cfg(test)]
+    Fixture,
+    Operator(&'a crate::sessions::Principal),
+    DomainFrame(&'a str),
+    Client,
+}
+
+impl RequestOrigin<'_> {
+    pub(super) fn context(self, project: Option<Id>) -> Result<InvocationContext> {
+        match self {
+            #[cfg(test)]
+            Self::Fixture => Ok(InvocationContext::human(project)),
+            Self::Operator(principal) => Ok(InvocationContext::operator(
+                project,
+                principal.subject.clone(),
+                principal.source,
+            )),
+            Self::DomainFrame(domain) => {
+                Ok(InvocationContext::domain_frame(project, domain.to_owned()))
+            }
+            Self::Client => Err(err("permission_denied", "此会话仅支持读取")),
+        }
+    }
+}
+
 impl Workspace {
-    pub(crate) fn dispatch_public_rpc(
+    pub(crate) fn dispatch_http_rpc(
         &self,
         method: &str,
         mut params: Value,
+        origin: RequestOrigin<'_>,
     ) -> Result<RpcOutcome> {
         let domain_id = params
             .as_object_mut()
@@ -40,13 +68,13 @@ impl Workspace {
             let pinned = packages.pin_domain_epoch(domain_id.as_deref(), epoch)?;
             let ephemeral = packages.domain_sources_at(domain_id.as_deref(), pinned)?;
             let reply = devdesk_core::with_ephemeral_domain_sources(ephemeral, || {
-                self.dispatch_display_read(method, params, Some(pinned))
+                self.dispatch_display_rpc(method, params, Some(pinned), origin)
             })?;
             packages.check_epoch_for(domain_id.as_deref(), pinned)?;
             reply
         } else {
             self.with_public_project(project.as_deref(), epoch, |epoch| {
-                self.dispatch_display_read(method, params, epoch)
+                self.dispatch_display_rpc(method, params, epoch, origin)
             })?
         };
         if let Some(defaults) = defaults.as_ref().and_then(Value::as_object)
@@ -55,6 +83,17 @@ impl Workspace {
             selection.extend(defaults.clone());
         }
         Ok(reply)
+    }
+    #[cfg(test)]
+    pub(crate) fn dispatch_public_rpc(&self, method: &str, params: Value) -> Result<RpcOutcome> {
+        self.dispatch_http_rpc(method, params, RequestOrigin::Fixture)
+    }
+    pub(crate) fn dispatch_contribution_read(
+        &self,
+        method: &str,
+        params: Value,
+    ) -> Result<RpcOutcome> {
+        self.dispatch_http_rpc(method, params, RequestOrigin::Client)
     }
     #[cfg(test)]
     pub fn dispatch(&self, method: &str, params: Value) -> Result<Value> {
@@ -95,19 +134,29 @@ impl Workspace {
         }
         Ok(value)
     }
-    /// HTTP display snapshots may lag by at most this short cache interval.
-    /// Native tools, exact bodies, editor baselines and action qualification
-    /// continue to read their original authoritative paths.
+    #[cfg(test)]
     pub fn dispatch_display_read(
         &self,
         method: &str,
         params: Value,
         domain_epoch: Option<u64>,
     ) -> Result<RpcOutcome> {
+        self.dispatch_display_rpc(method, params, domain_epoch, RequestOrigin::Fixture)
+    }
+    /// HTTP display snapshots may lag by at most this short cache interval.
+    /// Native tools, exact bodies, editor baselines and action qualification
+    /// continue to read their original authoritative paths.
+    fn dispatch_display_rpc(
+        &self,
+        method: &str,
+        params: Value,
+        domain_epoch: Option<u64>,
+        origin: RequestOrigin<'_>,
+    ) -> Result<RpcOutcome> {
         let eligible = runtime_reads::eligible(method, &params);
         if !eligible {
             let project = params["project_id"].as_str().map(str::to_owned);
-            let outcome = self.dispatch_with_receipt(method, params, domain_epoch);
+            let outcome = self.dispatch_rpc_with_receipt(method, params, domain_epoch, origin);
             if outcome.is_ok()
                 && devdesk_core::rpc_contracts::contract(method).is_some_and(|c| {
                     matches!(
@@ -134,7 +183,8 @@ impl Workspace {
         let value =
             self.runtime_reads
                 .read_for(&key, std::time::Duration::from_millis(100), || {
-                    let outcome = self.dispatch_with_receipt(method, params, domain_epoch)?;
+                    let outcome =
+                        self.dispatch_rpc_with_receipt(method, params, domain_epoch, origin)?;
                     require(outcome.commit.is_none(), "显示缓存不能保存修改回执")?;
                     Ok(outcome.value)
                 })?;
@@ -143,11 +193,21 @@ impl Workspace {
             commit: None,
         })
     }
+    #[cfg(test)]
     pub fn dispatch_with_receipt(
         &self,
         method: &str,
         params: Value,
         domain_epoch: Option<u64>,
+    ) -> Result<RpcOutcome> {
+        self.dispatch_rpc_with_receipt(method, params, domain_epoch, RequestOrigin::Fixture)
+    }
+    pub(crate) fn dispatch_rpc_with_receipt(
+        &self,
+        method: &str,
+        params: Value,
+        domain_epoch: Option<u64>,
+        origin: RequestOrigin<'_>,
     ) -> Result<RpcOutcome> {
         if let Some(value) = self.configuration.dispatch_extension_rpc_with_host_root(
             Path::new(&self.global.root()),
@@ -166,7 +226,7 @@ impl Workspace {
                 self.global.as_ref(),
                 &vault,
                 &command,
-                &InvocationContext::human(None),
+                &origin.context(None)?,
             )?;
             return Ok(RpcOutcome {
                 value: receipt.result,
@@ -345,7 +405,7 @@ impl Workspace {
                 .map_err(|error| err("invalid_params", error.to_string()))?;
             let receipt = self
                 .global
-                .register_runtime_command(&command, &InvocationContext::human(None))?;
+                .register_runtime_command(&command, &origin.context(None)?)?;
             return Ok(RpcOutcome {
                 value: receipt.result,
                 commit: Some(
@@ -382,7 +442,7 @@ impl Workspace {
                 self.global.as_ref(),
                 &command,
                 &preconditions,
-                &InvocationContext::human(None),
+                &origin.context(None)?,
             )?;
             return Ok(RpcOutcome {
                 value: receipt.result,
@@ -391,7 +451,7 @@ impl Workspace {
                 ),
             });
         }
-        self.dispatch_method(method, params, domain_epoch)
+        self.dispatch_method(method, params, domain_epoch, origin)
             .map(|value| RpcOutcome {
                 value,
                 commit: None,

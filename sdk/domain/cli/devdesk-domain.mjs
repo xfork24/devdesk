@@ -432,12 +432,29 @@ function buildArchive(directory, sdk, { outFile, signKey, keyId, publisher }) {
   return { target, archive, assembled, signature };
 }
 
+function connectionKey(url) {
+  const explicit = process.env.DEVDESK_VERIFY_ACCESS_TOKEN;
+  if (explicit) return explicit;
+  const target = new URL(url);
+  if (!["127.0.0.1", "[::1]", "localhost"].includes(target.hostname))
+    throw new Failure("远程 Host 需要 DEVDESK_VERIFY_ACCESS_TOKEN");
+  const home = process.platform === "win32" ? process.env.LOCALAPPDATA : os.homedir();
+  const file = process.env.DEVDESK_VERIFY_BOOTSTRAP_FILE ?? path.join(
+    home ?? "", ".devdesk-host-auth", `${target.port || (target.protocol === "https:" ? 443 : 80)}.token`,
+  );
+  try {
+    return readFileSync(file, "utf8").trim();
+  } catch {
+    throw new Failure("未找到本机 Host 连接密钥；检查引导文件或设置 DEVDESK_VERIFY_ACCESS_TOKEN");
+  }
+}
+
 async function openHostSession(url) {
   const session = await fetch(new URL("/session", url), {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({
-      access_token: process.env.DEVDESK_VERIFY_ACCESS_TOKEN,
+      access_token: connectionKey(url),
     }),
     redirect: "error",
     signal: AbortSignal.timeout(15_000),

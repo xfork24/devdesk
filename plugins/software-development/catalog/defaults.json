@@ -8,7 +8,7 @@
   "standard_ref": "software-development.standard-engineering-delivery:17",
   "role_agent_bindings": {
     "software-development.role-analyst:2": "software-development.agent-gpt-6-2-sol-analyst:8",
-    "software-development.role-architect:2": "software-development.agent-glm-architect:13",
+    "software-development.role-architect:2": "software-development.agent-glm-architect:14",
     "software-development.role-team-manager:2": "software-development.agent-gpt-6-2-sol-team-manager:11",
     "software-development.role-developer:2": "software-development.agent-gpt-6-2-sol-developer:7",
     "software-development.role-tester:2": "software-development.agent-gpt-6-2-sol-tester:8",

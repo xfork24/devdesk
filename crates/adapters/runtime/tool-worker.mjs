@@ -30,14 +30,17 @@ async function transport(url, method, headers, body) {
   const u = new URL(url);
   if (!['http:','https:'].includes(u.protocol) || u.username || u.password || u.hash) fail('endpoint_denied','Invalid service URL');
   if (!binding.allowed_origins.includes(u.origin)) fail('endpoint_denied','Origin is outside the binding');
-  const host = u.hostname.replace(/^\[|\]$/g,'');
+  const relay = request.relay_routes?.[u.origin];
+  const host = relay || u.hostname.replace(/^\[|\]$/g,'');
   const addresses = net.isIP(host) ? [{address:host,family:net.isIP(host)}] : await dns.lookup(host,{all:true});
-  if (!addresses.length || !binding.allow_private_network && addresses.some(a => privateAddress(a.address))) fail('endpoint_denied','Private or unknown address is not authorized');
-  if (u.protocol === 'http:' && (!binding.allow_private_network || addresses.some(a => !privateAddress(a.address)))) fail('endpoint_denied','Plain HTTP is limited to explicitly allowed private services');
+  if (!addresses.length || !relay && !binding.allow_private_network && addresses.some(a => privateAddress(a.address))) fail('endpoint_denied','Private or unknown address is not authorized');
+  if (u.protocol === 'http:' && (!binding.allow_private_network || !relay && addresses.some(a => !privateAddress(a.address)))) fail('endpoint_denied','Plain HTTP is limited to explicitly allowed private services');
   const pin = addresses[0];
   return new Promise((resolve,reject) => {
     const client = u.protocol === 'https:' ? https : http;
-    const req = client.request(u, { method, headers, timeout, lookup:(_h, opts, cb) => opts.all ? cb(null,[pin]) : cb(null,pin.address,pin.family) }, res => {
+    const target = new URL(u);
+    if (relay) target.hostname = relay;
+    const req = client.request(target, { method, headers: relay ? {...headers, Host:u.host} : headers, servername:u.hostname, timeout, lookup:(_h, opts, cb) => opts.all ? cb(null,[pin]) : cb(null,pin.address,pin.family) }, res => {
       let size=0; const chunks=[];
       res.on('data',chunk => { size+=chunk.length; if(size>max){req.destroy(Object.assign(new Error('Response exceeds configured limit'),{code:'result_too_large'}));return;} chunks.push(chunk); });
       res.on('error',reject);

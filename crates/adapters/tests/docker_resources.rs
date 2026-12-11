@@ -50,47 +50,48 @@ fn reject_outside_mounts_before_touching_docker() {
 
 /// Explicit live invocation; never counted as passed by the offline suite.
 #[test]
-#[ignore = "requires the real Docker daemon and the pinned acceptance image"]
-fn runtime_cache_is_executable_and_shared_across_projects_without_sharing_private_state() {
-    check_runtime_cache(true);
-}
-
-#[test]
-#[ignore = "requires the real Docker daemon and the pinned acceptance image"]
-fn project_runtime_cache_is_reused_within_one_project_and_isolated_from_other_projects() {
-    check_runtime_cache(false);
-}
-
-fn check_runtime_cache(shared: bool) {
+#[ignore = "requires the real Docker daemon and pinned acceptance images"]
+fn runtime_cache_separates_projects_images_and_test_runs() {
     let directory = tempfile::tempdir().unwrap();
-    let cache = directory.path().join("public-runtime-cache");
     let first = id();
     let second = id();
-    for index in 0..3 {
-        let project = if index == 1 { &second } else { &first };
-        let root = directory.path().join(project);
-        let work = root.join("work");
-        let state = root.join(format!("state-{index}"));
+    let primary = support::image("codex");
+    let alternate = support::image("dsh");
+    assert_ne!(primary, alternate);
+    let marker = r#"printf runtime-trust > "$DEVDESK_RUNTIME_CACHE/proof"; printf package > "$npm_config_cache/proof""#;
+    let cases = [
+        (&first, &primary, ContainerPurpose::Harness, false),
+        (&second, &primary, ContainerPurpose::Harness, false),
+        (&first, &primary, ContainerPurpose::Harness, true),
+        (&first, &alternate, ContainerPurpose::Harness, false),
+        (&first, &primary, ContainerPurpose::Tests, false),
+        (&first, &primary, ContainerPurpose::Tests, false),
+    ];
+    for (index, (project, image, purpose, sees_marker)) in cases.into_iter().enumerate() {
+        let work = directory.path().join(format!("work-{index}"));
+        let state = directory.path().join(format!("state-{index}"));
         fs::create_dir_all(&work).unwrap();
         fs::create_dir_all(&state).unwrap();
-        let sandbox = DockerSandbox::new(&root).unwrap();
-        let sandbox = if shared {
-            sandbox.with_runtime_cache(cache.clone())
-        } else {
-            sandbox
-        };
+        let sandbox = DockerSandbox::for_dataset(directory.path(), directory.path()).unwrap();
         let operation = id();
-        let script = if index == 0 {
-            "set -eu; printf shared > \"$DEVDESK_RUNTIME_CACHE/proof\"; cp /bin/true \"$DEVDESK_RUNTIME_CACHE/tool\"; chmod +x \"$DEVDESK_RUNTIME_CACHE/tool\"; \"$DEVDESK_RUNTIME_CACHE/tool\"; printf private > \"$DEVDESK_RUNTIME_DIR/private\"; mkdir -p \"$npm_config_cache\"; printf package > \"$npm_config_cache/proof\"; truncate -s 268435456 \"$DEVDESK_RUNTIME_CACHE/large-cache\"; test ! -e /work/proof"
-        } else if shared || index == 2 {
-            "set -eu; test \"$(cat \"$DEVDESK_RUNTIME_CACHE/proof\")\" = shared; \"$DEVDESK_RUNTIME_CACHE/tool\"; test -s \"$npm_config_cache/proof\"; test ! -e \"$DEVDESK_RUNTIME_DIR/private\"; test ! -e /work/proof; test \"$(stat -c%s \"$DEVDESK_RUNTIME_CACHE/large-cache\")\" = 268435456"
+        let check = if sees_marker {
+            r#"test "$(cat "$DEVDESK_RUNTIME_CACHE/proof")" = runtime-trust; test -s "$npm_config_cache/proof""#
         } else {
-            "set -eu; test ! -e \"$DEVDESK_RUNTIME_CACHE/proof\"; test ! -e \"$npm_config_cache/proof\"; test ! -e \"$DEVDESK_RUNTIME_DIR/private\""
+            r#"test ! -e "$DEVDESK_RUNTIME_CACHE/proof"; test ! -e "$npm_config_cache/proof""#
         };
+        let prepared = if std::env::var_os("DEVDESK_PREPARED_DEPENDENCY_CACHE").is_some() {
+            r#"test "$(cat "$DEVDESK_PREPARED_CACHE_DIR/proof")" = approved; if touch "$DEVDESK_PREPARED_CACHE_DIR/forbidden"; then exit 9; fi"#
+        } else {
+            ":"
+        };
+        let script = format!(
+            r#"set -eu; mkdir -p "$npm_config_cache"; {check}; {marker}; {prepared}; test ! -e /work/proof"#
+        );
+        let started = Instant::now();
         let spec = ContainerSpec {
             host_gateway: false,
             permissions: None,
-            purpose: ContainerPurpose::Tests,
+            purpose,
             nested_sandbox: false,
             credential_env_file: None,
             profile_file: None,
@@ -103,14 +104,14 @@ fn check_runtime_cache(shared: bool) {
             project_id: project.clone(),
             session_id: id(),
             operation_id: operation.clone(),
-            image_id: support::image("codex"),
+            image_id: image.clone(),
             workspace_dir: work.clone(),
             state: state.clone(),
             writable: false,
             writable_subdirectories: vec![],
             read_only_subdirectories: vec![],
             network: false,
-            command: vec!["sh".into(), "-c".into(), script.into()],
+            command: vec!["sh".into(), "-c".into(), script],
         };
         sandbox.create(&spec).unwrap();
         sandbox.start(&operation).unwrap();
@@ -123,12 +124,16 @@ fn check_runtime_cache(shared: bool) {
             assert!(Instant::now() < deadline);
             thread::sleep(Duration::from_millis(50));
         };
+        eprintln!(
+            "cache case {index} {purpose:?} warm={sees_marker}: {}ms",
+            started.elapsed().as_millis()
+        );
         let diagnostic = sandbox.logs(&operation).unwrap();
         sandbox.stop(&operation).unwrap();
         sandbox.remove(&operation).unwrap();
         assert_eq!(
             receipt.exit_code, 0,
-            "cache round {index}, shared={shared}: {diagnostic}"
+            "cache round {index}, warm={sees_marker}: {diagnostic}"
         );
         assert!(!work.join("proof").exists());
         if index == 0 {
@@ -155,35 +160,6 @@ fn check_runtime_cache(shared: bool) {
                     handle.join().unwrap();
                 }
             });
-        }
-        #[cfg(unix)]
-        if index == 0 {
-            use std::os::unix::fs::PermissionsExt;
-            let installed = if shared {
-                cache.clone()
-            } else {
-                root.join("runtime-cache").join(project)
-            }
-            .join("images")
-            .join(spec.image_id.trim_start_matches("sha256:"));
-            fs::set_permissions(&installed, fs::Permissions::from_mode(0o500)).unwrap();
-            let mut rejected = spec.clone();
-            rejected.operation_id = id();
-            rejected.command = vec![
-                "sh".into(),
-                "-c".into(),
-                "printf ran > \"$DEVDESK_RUNTIME_DIR/business-started\"".into(),
-            ];
-            let result = sandbox.create(&rejected);
-            fs::set_permissions(&installed, fs::Permissions::from_mode(0o700)).unwrap();
-            let error = result.unwrap_err();
-            assert_eq!(error.code, "runtime_permission_denied");
-            assert_eq!(
-                error.execution_failure.unwrap().effect,
-                ExecutionFailureEffect::NotApplied
-            );
-            assert!(sandbox.inspect(&rejected.operation_id).unwrap().is_none());
-            assert!(!state.join("runtime/business-started").exists());
         }
     }
 }

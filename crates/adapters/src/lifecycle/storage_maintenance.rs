@@ -96,40 +96,118 @@ fn visit_files(
     Ok(())
 }
 
-pub(crate) fn shared_runtime(data: &Path) -> Result<PathBuf> {
-    cache_subdir(data, "shared-cache/runtime")
+/// Import only the files named by an independently approved manifest. The legacy
+/// cache trees remain on disk and are never trusted by this path implicitly.
+pub(crate) fn prepared_dependencies(
+    source: &Path,
+    dataset: &Path,
+    manifest_digest: &str,
+) -> Result<PathBuf> {
+    require(
+        source.is_absolute() && source.is_dir(),
+        "准备缓存必须是绝对目录",
+    )?;
+    require(
+        crate::domain_packages::is_digest(manifest_digest),
+        "准备缓存清单摘要无效",
+    )?;
+    let store = cache_subdir(dataset, "prepared-dependency-cache")?;
+    let published = store.join(manifest_digest);
+    reject_symlink(&published)?;
+    if published.is_dir() {
+        return Ok(published);
+    }
+
+    let manifest_path = cache_subdir(source, "manifest.json")?;
+    require(
+        fs::metadata(&manifest_path).map_err(storage)?.len() <= 1024 * 1024,
+        "准备缓存清单超过预算",
+    )?;
+    let manifest = fs::read(&manifest_path).map_err(storage)?;
+    require(
+        format!("{:x}", Sha256::digest(&manifest)) == manifest_digest,
+        "准备缓存清单摘要不符",
+    )?;
+    #[derive(serde::Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Object {
+        path: String,
+        sha256: String,
+        #[serde(default)]
+        executable: bool,
+    }
+    let objects: Vec<Object> = serde_json::from_slice(&manifest).map_err(storage)?;
+    require(
+        !objects.is_empty() && objects.len() <= 8192,
+        "准备缓存对象数无效",
+    )?;
+    private_directory(&store)?;
+    let staging = tempfile::tempdir_in(store).map_err(storage)?;
+    let mut remaining = 16 * 1024 * 1024 * 1024u64;
+    for object in objects {
+        require(
+            crate::domain_packages::safe_path(&object.path)
+                && crate::domain_packages::is_digest(&object.sha256),
+            "准备缓存对象路径或摘要无效",
+        )?;
+        let from = cache_subdir(source, &object.path)?;
+        let meta = fs::symlink_metadata(&from).map_err(storage)?;
+        require(
+            meta.is_file() && meta.len() <= remaining,
+            "准备缓存对象类型或大小无效",
+        )?;
+        let to = staging.path().join(&object.path);
+        fs::create_dir_all(to.parent().expect("object has a staging parent")).map_err(storage)?;
+        let mut output = fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&to)
+            .map_err(storage)?;
+        let mut input = File::open(&from).map_err(storage)?.take(meta.len() + 1);
+        let length = std::io::copy(&mut input, &mut output).map_err(storage)?;
+        require(
+            length == meta.len() && digest(&to)? == object.sha256,
+            "准备缓存对象摘要不符",
+        )?;
+        remaining -= length;
+        fs::set_permissions(
+            &to,
+            fs::Permissions::from_mode(if object.executable { 0o555 } else { 0o444 }),
+        )
+        .map_err(storage)?;
+    }
+    fs::set_permissions(staging.path(), fs::Permissions::from_mode(0o755)).map_err(storage)?;
+    match fs::rename(staging.path(), &published) {
+        Ok(()) => Ok(published),
+        Err(_) if published.is_dir() => Ok(published),
+        Err(error) => Err(storage(error)),
+    }
 }
 
-fn move_dependencies(source: &Path, target: &Path) -> Result<()> {
-    if !source.is_dir() {
-        return Ok(());
-    }
-    for entry in entries(source)? {
-        let path = entry.path();
-        let target = target.join(entry.file_name());
-        let kind = entry.file_type().map_err(storage)?;
-        match fs::symlink_metadata(&target) {
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-                fs::rename(&path, &target).map_err(storage)?;
-            }
-            Ok(meta) if kind.is_dir() && meta.is_dir() => move_dependencies(&path, &target)?,
-            Ok(meta)
-                if kind.is_file()
-                    && meta.is_file()
-                    && meta.len() == entry.metadata().map_err(storage)?.len()
-                    && digest(&path)? == digest(&target)? =>
-            {
-                fs::remove_file(path).map_err(storage)?
-            }
-            Ok(_) => eprintln!(
-                "DevDesk shared cache: preserved conflicting cache at {}",
-                path.display()
-            ),
-            Err(e) => return Err(storage(e)),
+fn collect_dependency_caches(execution: &Path) -> Result<()> {
+    const RETENTION: std::time::Duration = std::time::Duration::from_secs(30 * 24 * 60 * 60);
+    let root = cache_subdir(execution, "isolated-dependency-cache")?;
+    for owner in entries(&root)? {
+        if !owner.file_type().map_err(storage)?.is_dir() {
+            continue;
         }
-    }
-    if entries(source)?.is_empty() {
-        fs::remove_dir(source).map_err(storage)?;
+        for image in entries(&owner.path())? {
+            if !image.file_type().map_err(storage)?.is_dir() {
+                continue;
+            }
+            let marker = image.path().join(".last-used");
+            let stale = fs::symlink_metadata(marker).is_ok_and(|metadata| {
+                metadata.is_file()
+                    && metadata
+                        .modified()
+                        .ok()
+                        .and_then(|time| time.elapsed().ok())
+                        .is_some_and(|age| age >= RETENTION)
+            });
+            if stale {
+                remove_scratch(&image.path())?;
+            }
+        }
     }
     Ok(())
 }
@@ -251,8 +329,8 @@ fn retire_sealed_protocols(root: &Path, connection: &Connection) -> Result<()> {
 pub(crate) fn maintain(data: &Path, root: &Path, connection: &Connection) -> Result<()> {
     let execution = root.join("execution");
     let sessions = cache_subdir(&execution, "sessions")?;
-    let legacy = cache_subdir(&execution, "runtime-cache")?;
-    if !sessions.is_dir() && !legacy.is_dir() {
+    let dependencies = cache_subdir(&execution, "isolated-dependency-cache")?;
+    if !sessions.is_dir() && !dependencies.is_dir() {
         return Ok(());
     }
     // A worker left behind by a previous Host may still own or later reopen
@@ -261,19 +339,7 @@ pub(crate) fn maintain(data: &Path, root: &Path, connection: &Connection) -> Res
         return Ok(());
     }
     retire_sealed_protocols(root, connection)?;
-    let target = shared_runtime(data)?;
-    for entry in entries(&legacy)? {
-        if std::env::var_os("DEVDESK_SHARED_DEPENDENCY_CACHE").is_none()
-            && entry.file_type().map_err(storage)?.is_dir()
-            && entry
-                .file_name()
-                .to_str()
-                .is_some_and(|name| uuid::Uuid::parse_str(name).is_ok())
-        {
-            private_directory(&target)?;
-            move_dependencies(&entry.path(), &target)?;
-        }
-    }
+    collect_dependency_caches(&execution)?;
     let tests = cache_subdir(&execution, "tests")?;
     let mut completed = connection
         .prepare(
@@ -337,6 +403,56 @@ mod tests {
     }
 
     #[test]
+    fn prepared_cache_accepts_only_approved_objects_and_preserves_legacy_assets() {
+        let temporary = tempfile::tempdir().unwrap();
+        let root = temporary.path();
+        let source = root.join("source");
+        let dataset = root.join("dataset");
+        std::fs::create_dir_all(&dataset).unwrap();
+        file(&source.join("verified/tool"), b"approved");
+        file(&source.join("extra"), b"unlisted");
+        let config = json!([{
+            "path":"verified/tool",
+            "sha256":format!("{:x}", Sha256::digest(b"approved")),
+            "executable":true,
+        }]);
+        let manifest = serde_json::to_vec(&config).unwrap();
+        let approved = format!("{:x}", Sha256::digest(&manifest));
+        file(&source.join("manifest.json"), &manifest);
+        file(&source.join("verified/tool"), b"tampered");
+        assert!(prepared_dependencies(&source, &dataset, &approved).is_err());
+        file(&source.join("verified/tool"), b"approved");
+        let published = prepared_dependencies(&source, &dataset, &approved).unwrap();
+        let object = published.join("verified/tool");
+        assert_eq!(fs::read(&object).unwrap(), b"approved");
+        assert_eq!(
+            fs::metadata(&object).unwrap().permissions().mode() & 0o777,
+            0o555
+        );
+        assert!(!published.join("extra").exists());
+        assert_eq!(
+            prepared_dependencies(&source, &dataset, &approved).unwrap(),
+            published
+        );
+
+        let legacy = dataset.join("shared-cache/runtime/legacy");
+        file(&legacy, b"keep");
+        let execution = dataset.join("execution");
+        let idle = execution.join("isolated-dependency-cache/owner/image");
+        let marker = idle.join(".last-used");
+        file(&marker, b"");
+        let old = std::time::SystemTime::now() - std::time::Duration::from_secs(31 * 24 * 60 * 60);
+        File::open(&marker)
+            .unwrap()
+            .set_times(fs::FileTimes::new().set_modified(old))
+            .unwrap();
+        collect_dependency_caches(&execution).unwrap();
+        assert!(!idle.exists());
+        assert!(legacy.exists());
+        assert!(object.exists());
+    }
+
+    #[test]
     fn protocol_compaction_keeps_unsealed_or_different_bytes() {
         let dir = tempfile::tempdir().unwrap();
         let session = id();
@@ -360,27 +476,6 @@ mod tests {
         retire_protocol(dir.path(), &session, &operation, relative, &hash).unwrap();
         assert!(!raw.exists());
         assert_eq!(fs::read(sealed).unwrap(), b"worker journal");
-    }
-
-    #[test]
-    fn cache_migration_is_repeatable_and_retains_conflicts() {
-        let dir = tempfile::tempdir().unwrap();
-        let from = dir.path().join("old");
-        let to = dir.path().join("global");
-        file(&from.join("downloads/new"), b"unique");
-        file(&from.join("downloads/duplicate"), b"same");
-        file(&from.join("downloads/conflict"), b"old value");
-        file(&to.join("downloads/duplicate"), b"same");
-        file(&to.join("downloads/conflict"), b"other value");
-        move_dependencies(&from, &to).unwrap();
-        move_dependencies(&from, &to).unwrap();
-        assert!(!from.join("downloads/duplicate").exists());
-        assert!(!from.join("downloads/new").exists());
-        assert_eq!(
-            fs::read(from.join("downloads/conflict")).unwrap(),
-            b"old value"
-        );
-        assert_eq!(fs::read(to.join("downloads/new")).unwrap(), b"unique");
     }
 
     #[test]

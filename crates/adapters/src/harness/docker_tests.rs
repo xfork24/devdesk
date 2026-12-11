@@ -37,17 +37,26 @@ fn storage_maintenance_requires_an_authoritative_empty_container_list() {
 #[test]
 fn runtime_space_is_checked_and_project_caches_are_separate_by_default() {
     let root = tempfile::tempdir().unwrap();
-    let mut sandbox = DockerSandbox::new(root.path()).unwrap();
-    sandbox.runtime_cache = None;
+    let sandbox = DockerSandbox::new(root.path()).unwrap();
+    let operation = Uuid::new_v4();
+    let cache = |project, purpose, image, operation| {
+        sandbox.runtime_cache_directory(project, purpose, image, root.path(), operation)
+    };
+    let harness = ContainerPurpose::Harness;
+    let tests = ContainerPurpose::Tests;
+    let first = cache("first", harness, "sha256:image-a", operation);
+    assert_ne!(first, cache("second", harness, "sha256:image-a", operation));
+    assert_ne!(first, cache("first", harness, "sha256:image-b", operation));
+    assert_eq!(
+        first,
+        cache("first", harness, "sha256:image-a", Uuid::new_v4())
+    );
+    assert_ne!(first, cache("first", tests, "sha256:image-a", operation));
     assert_ne!(
-        sandbox.runtime_cache_directory("first"),
-        sandbox.runtime_cache_directory("second")
+        cache("first", tests, "sha256:image-a", operation),
+        cache("first", tests, "sha256:image-a", Uuid::new_v4())
     );
-    assert!(
-        sandbox
-            .runtime_cache_directory("first")
-            .starts_with(fs::canonicalize(root.path()).unwrap())
-    );
+    assert!(first.starts_with(fs::canonicalize(root.path()).unwrap()));
     let error = DockerSandbox::check_runtime_space(root.path(), u64::MAX).unwrap_err();
     assert_eq!(error.code, "runtime_space_insufficient");
     assert_eq!(

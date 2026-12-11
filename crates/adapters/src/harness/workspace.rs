@@ -66,6 +66,30 @@ pub(super) fn prepare(
     }
 }
 
+/// Only an already acquired workspace lease or worker-owned view may get mountpoints.
+pub(super) fn materialize_protected(root: &Path, permissions: &ExecutionPermissions) -> Result<()> {
+    let allowed = devdesk_core::protected_workspace_paths(
+        &[
+            ".codex",
+            ".agents",
+            ".minimax",
+            ".mcp.json",
+            ".zcode",
+            "zcode.json",
+        ],
+        None,
+    );
+    for leaf in &permissions.isolation.protected_metadata {
+        require(allowed.contains(leaf), "受保护元数据路径不合法")?;
+        let target = root.join(leaf);
+        reject_symlink(&target)?;
+        if !target.exists() && !matches!(leaf.as_str(), ".mcp.json" | "zcode.json") {
+            fs::create_dir(&target).map_err(storage)?;
+        }
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
