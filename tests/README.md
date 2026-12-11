@@ -28,6 +28,14 @@ python3 -m pip install -r scripts/check/requirements.txt
 
 入口执行 Permission/出厂/架构检查、CI 依赖门禁的离线测试、风格/类型/Web 构建、Rust、debug/release 正式 Host HTTP/数据集/环境准备与 Chromium。浏览器测试位于 `tests/browser/`，直接运行正式 `devdesk-host`、`web/dist/core` 与 `target/web/software-development.zip`；Playwright 截图和报告写入 `target/web/test-results/`。接入浏览器用例使用逐测试独立 Host，避免运行准备状态污染其他规格。可使用 `DEVDESK_E2E_PORT=4329` 避免占用日常开发端口。HTTP standalone 检查会将二进制复制到临时空目录，验证运行不依赖源码。
 
+内核恢复专项直接使用同一套 Host、Web Core、领域 ZIP 与固定的领域 worker
+镜像。运行 `npm --prefix web run test:e2e -- --grep @kernel-reliability`，
+核对隔离 iframe 重试及原租约撤销、Host 拒绝超范围请求、电商隔离工作台
+发起流程并在独立浏览器会话中打开原执行。该入口无模型或 GitHub 凭据要求，
+也在 CI 的 Docker 原生验收之前运行。共享 Rust 源码扫描的自测入口为
+`python3 tests/entrypoints/test_architecture_checker.py`，覆盖架构守卫、RPC
+分类及锁解包检查。
+
 工作流专项：
 
 ```bash

@@ -489,11 +489,7 @@ impl Engine {
         if !matches!(self.store.namespace(), StoreNamespace::Engineering { .. }) {
             return Ok(());
         }
-        let after = self
-            .context_call_cursor
-            .lock()
-            .map_err(|e| err("storage", e.to_string()))?
-            .clone();
+        let after = self.context_call_cursor.lock().clone();
         let mut page = self.store.context_call_page(after.as_deref())?;
         if page.ids.is_empty() && after.is_some() {
             page = self.store.context_call_page(None)?;
@@ -507,10 +503,7 @@ impl Engine {
             }
             visited += 1;
             last = Some(id.clone());
-            *self
-                .context_call_cursor
-                .lock()
-                .map_err(|e| err("storage", e.to_string()))? = last.clone();
+            *self.context_call_cursor.lock() = last.clone();
             let work = (|| -> Result<()> {
                 let call = ContextCall::read(self, id)?;
                 call.execute(self)?;
@@ -524,10 +517,7 @@ impl Engine {
                 return Err(error);
             }
         }
-        *self
-            .context_call_cursor
-            .lock()
-            .map_err(|e| err("storage", e.to_string()))? = if visited < page.ids.len() {
+        *self.context_call_cursor.lock() = if visited < page.ids.len() {
             last
         } else {
             page.next_after

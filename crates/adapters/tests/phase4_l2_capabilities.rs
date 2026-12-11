@@ -493,7 +493,7 @@ fn phase4_wms_reconcile_5000_sku_index_atomic_patch_and_core_workspace() {
     let packages = DomainPackages::open(temp.path(), temp.path()).unwrap();
     let archive = build_v3_package(&wms.base_url);
     let (_digest, epoch) = packages.activate_for_test(&archive).unwrap();
-    let status = packages.status();
+    let status = packages.status().unwrap();
     assert!(
         status["integration_templates"]["ecommerce-outbound.erp-wms"].is_object(),
         "status must publish integration_templates"

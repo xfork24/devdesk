@@ -125,6 +125,9 @@ macro_rules! provider {
                 }
                 Ok(())
             }
+            fn worker_cleanup_inspection(&self, _: &Session) -> Result<ports::WorkerCleanupInspection> {
+                Ok(ports::WorkerCleanupInspection::Available)
+            }
             fn inspect_worker_cleanup(&self,s:&Session,e:&RuntimeExecution)->Result<bool>{
                 self.check(s)?;require(e.session_id==s.id,"只读清理核对跨原 worker")?;
                 let base=self.workers.location(s)?;
@@ -221,6 +224,9 @@ impl ports::Harness for RoutingHarness {
     }
     fn cleanup_worker(&self, s: &Session, e: &RuntimeExecution) -> Result<()> {
         self.route(s)?.cleanup_worker(s, e)
+    }
+    fn worker_cleanup_inspection(&self, s: &Session) -> Result<ports::WorkerCleanupInspection> {
+        self.route(s)?.worker_cleanup_inspection(s)
     }
     fn inspect_worker_cleanup(&self, s: &Session, e: &RuntimeExecution) -> Result<bool> {
         self.route(s)?.inspect_worker_cleanup(s, e)

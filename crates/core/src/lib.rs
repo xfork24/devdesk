@@ -411,16 +411,16 @@ impl SchedulingStage {
 pub struct Engine {
     configuration_reset: std::sync::Mutex<()>,
     pub(crate) effect_in_flight: Arc<in_flight::InFlight>,
-    pub(crate) runtime_callback_cursors: std::sync::Mutex<std::collections::BTreeMap<String, Id>>,
-    pub(crate) experience_cursor: std::sync::Mutex<Option<Id>>,
-    pub(crate) workflow_intent_cursor: std::sync::Mutex<Option<Id>>,
-    pub(crate) provider_tool_cursor: std::sync::Mutex<Option<Id>>,
-    pub(crate) provider_poll_cursor: std::sync::Mutex<Option<Id>>,
-    pub(crate) conversation_capture_cursor: std::sync::Mutex<Option<Id>>,
-    pub(crate) conversation_active_cursor: std::sync::Mutex<Option<Id>>,
-    pub(crate) conversation_queued_cursor: std::sync::Mutex<Option<Id>>,
-    pub(crate) context_call_cursor: std::sync::Mutex<Option<Id>>,
-    pub(crate) tool_cursor: std::sync::Mutex<Option<Id>>,
+    pub(crate) runtime_callback_cursors:
+        crate::runtime_callbacks::RuntimeCursor<std::collections::BTreeMap<String, Id>>,
+    pub(crate) experience_cursor: crate::runtime_callbacks::RuntimeCursor<Option<Id>>,
+    pub(crate) workflow_intent_cursor: crate::runtime_callbacks::RuntimeCursor<Option<Id>>,
+    pub(crate) provider_tool_cursor: crate::runtime_callbacks::RuntimeCursor<Option<Id>>,
+    pub(crate) provider_poll_cursor: crate::runtime_callbacks::RuntimeCursor<Option<Id>>,
+    pub(crate) conversation_capture_cursor: crate::runtime_callbacks::RuntimeCursor<Option<Id>>,
+    session_schedule: conversation_runtime::SessionSchedule,
+    pub(crate) context_call_cursor: crate::runtime_callbacks::RuntimeCursor<Option<Id>>,
+    pub(crate) tool_cursor: crate::runtime_callbacks::RuntimeCursor<Option<Id>>,
     pub context_reader: Option<Arc<dyn ports::AgentContextReader>>,
     pub manager_services: Option<ManagerServices>,
     pub configuration_backend: Option<Arc<dyn ports::ConfigurationBackend>>,
@@ -473,17 +473,16 @@ impl Engine {
     ) -> Self {
         Self {
             configuration_reset: std::sync::Mutex::new(()),
-            runtime_callback_cursors: std::sync::Mutex::new(Default::default()),
+            runtime_callback_cursors: Default::default(),
             effect_in_flight: Default::default(),
-            experience_cursor: std::sync::Mutex::new(None),
-            workflow_intent_cursor: std::sync::Mutex::new(None),
-            provider_tool_cursor: std::sync::Mutex::new(None),
-            provider_poll_cursor: std::sync::Mutex::new(None),
-            conversation_capture_cursor: std::sync::Mutex::new(None),
-            conversation_active_cursor: std::sync::Mutex::new(None),
-            conversation_queued_cursor: std::sync::Mutex::new(None),
-            context_call_cursor: std::sync::Mutex::new(None),
-            tool_cursor: std::sync::Mutex::new(None),
+            experience_cursor: Default::default(),
+            workflow_intent_cursor: Default::default(),
+            provider_tool_cursor: Default::default(),
+            provider_poll_cursor: Default::default(),
+            conversation_capture_cursor: Default::default(),
+            session_schedule: Default::default(),
+            context_call_cursor: Default::default(),
+            tool_cursor: Default::default(),
             context_reader: None,
             manager_services: None,
             configuration_backend: None,
@@ -718,27 +717,18 @@ impl Engine {
     }
 
     pub fn runtime_cursor_get(&self, key: &str) -> Result<Option<String>> {
-        Ok(self
-            .runtime_callback_cursors
-            .lock()
-            .map_err(|e| err("storage", e.to_string()))?
-            .get(key)
-            .cloned())
+        Ok(self.runtime_callback_cursors.lock().get(key).cloned())
     }
 
     pub fn runtime_cursor_set(&self, key: &str, value: String) -> Result<()> {
         self.runtime_callback_cursors
             .lock()
-            .map_err(|e| err("storage", e.to_string()))?
             .insert(key.to_owned(), value);
         Ok(())
     }
 
     pub fn runtime_cursor_remove(&self, key: &str) -> Result<()> {
-        self.runtime_callback_cursors
-            .lock()
-            .map_err(|e| err("storage", e.to_string()))?
-            .remove(key);
+        self.runtime_callback_cursors.lock().remove(key);
         Ok(())
     }
 

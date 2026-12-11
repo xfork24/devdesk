@@ -792,10 +792,7 @@ impl Engine {
         let started = std::time::Instant::now();
         let mut visited = 0;
         let start = {
-            let mut cursors = self
-                .runtime_callback_cursors
-                .lock()
-                .map_err(|e| err("storage", e.to_string()))?;
+            let mut cursors = self.runtime_callback_cursors.lock();
             let start = cursors
                 .get("platform-phase")
                 .and_then(|s| s.parse::<usize>().ok())

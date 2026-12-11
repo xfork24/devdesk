@@ -99,11 +99,7 @@ impl Engine {
         }))
     }
     pub(crate) fn drive_conversation_captures(&self) -> Result<()> {
-        let after = self
-            .conversation_capture_cursor
-            .lock()
-            .map_err(|e| err("storage", e.to_string()))?
-            .clone();
+        let after = self.conversation_capture_cursor.lock().clone();
         let mut page = self.store.conversation_capture_page(after.as_deref())?;
         if page.ids.is_empty() && after.is_some() {
             page = self.store.conversation_capture_page(None)?;
@@ -161,10 +157,7 @@ impl Engine {
                 }
             }
         }
-        *self
-            .conversation_capture_cursor
-            .lock()
-            .map_err(|e| err("storage", e.to_string()))? = if visited < page.ids.len() {
+        *self.conversation_capture_cursor.lock() = if visited < page.ids.len() {
             last
         } else {
             page.next_after

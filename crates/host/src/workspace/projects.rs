@@ -190,7 +190,7 @@ impl Workspace {
             }
         }
         if let Some(Ok(packages)) = workspace.domains.get() {
-            for (domain_id, epoch) in packages.enabled_domain_epochs() {
+            for (domain_id, epoch) in packages.enabled_domain_epochs()? {
                 workspace.discover_domain_projects(Some(&domain_id), epoch)?;
             }
         }

@@ -796,8 +796,8 @@ fn multiple_domains_run_concurrently_with_independent_epochs_and_locks() {
         epochs.insert(id, epoch);
         digests.insert(id, digest);
     }
-    assert_eq!(packages.epoch(), 4);
-    let status = packages.status();
+    assert_eq!(packages.epoch().unwrap(), 4);
+    let status = packages.status().unwrap();
     assert_eq!(status["domains"].as_array().unwrap().len(), 4);
     // Every domain's asset is served under its own (domain_id, epoch, digest) concurrently.
     for id in ["domain-a", "domain-b", "domain-c", "domain-d"] {
@@ -916,4 +916,87 @@ fn installed_domain_can_resolve_an_exact_removed_factory_harness() {
         ..harness
     });
     assert!(validate_domain_configuration("test.", &bundle, &[], Some(&catalog)).is_ok());
+}
+
+#[test]
+fn interrupted_domain_publication_recovers_registry_epoch_and_isolates_the_other_domain() {
+    let data = tempfile::tempdir().unwrap();
+    let packages = DomainPackages::open(data.path(), data.path()).unwrap();
+    let install = |id: &str| {
+        packages
+            .activate_for_test(&archive(
+                json!({"format":2,"id":id,"version":"1.0.0","domain_protocol":3,
+                "requires":{},"extensions":{}}),
+                &[("ui/web/page.mjs", b"export default 1")],
+            ))
+            .unwrap()
+    };
+    let (digest_a, epoch_a) = install("domain-a");
+    let (digest_b, epoch_b) = install("domain-b");
+    let aborted = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        packages
+            .deactivate(&digest_a, epoch_a, false, |_| {
+                panic!("before registry commit")
+            })
+            .unwrap();
+    }));
+    assert!(aborted.is_err());
+    assert_eq!(
+        packages
+            .pin_domain_epoch(Some("domain-b"), epoch_b)
+            .unwrap(),
+        epoch_b
+    );
+    assert_eq!(
+        packages
+            .pin_domain_epoch(Some("domain-a"), epoch_a)
+            .unwrap(),
+        epoch_a
+    );
+
+    let slot_a = packages.slot("domain-a");
+    let interrupted = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let mut state = slot_a.state.write().unwrap();
+        let mut clock = packages.clock.write().unwrap();
+        let mut db = packages.db.lock().unwrap();
+        let tx = db.transaction().unwrap();
+        tx.execute("DELETE FROM enabled_domains WHERE domain_id='domain-a'", [])
+            .unwrap();
+        tx.execute(
+            "UPDATE domain_epoch_clock SET epoch=?1 WHERE singleton=1",
+            [epoch_b + 1],
+        )
+        .unwrap();
+        tx.commit().unwrap();
+        *state = None;
+        clock.epoch = 0;
+        panic!("after registry commit and before publishing the new clock");
+    }));
+    assert!(interrupted.is_err());
+    assert_eq!(
+        packages
+            .pin_domain_epoch(Some("domain-b"), epoch_b)
+            .unwrap(),
+        epoch_b
+    );
+    assert_eq!(packages.epoch().unwrap(), epoch_b + 1);
+    assert!(
+        packages
+            .asset("domain-a", epoch_a, &digest_a, "ui/web/page.mjs")
+            .is_none()
+    );
+    assert!(
+        packages
+            .asset("domain-b", epoch_b, &digest_b, "ui/web/page.mjs")
+            .is_some()
+    );
+    let observed = packages.events_snapshot().unwrap();
+    drop(packages);
+    assert_eq!(
+        DomainPackages::open(data.path(), data.path())
+            .unwrap()
+            .events_snapshot()
+            .unwrap(),
+        observed
+    );
 }

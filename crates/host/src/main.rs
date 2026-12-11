@@ -63,14 +63,23 @@ impl App {
         ))
         .expect("generated session cookie")
     }
-    fn workspace(&self) -> devdesk_domain::Result<Arc<Workspace>> {
+    fn workspace_state(
+        &self,
+    ) -> devdesk_domain::Result<std::sync::RwLockReadGuard<'_, Option<Arc<Workspace>>>> {
         self.workspace
             .read()
-            .unwrap()
+            .map_err(|_| workspace_publication_error())
+    }
+    fn workspace(&self) -> devdesk_domain::Result<Arc<Workspace>> {
+        self.workspace_state()?
             .clone()
             .ok_or_else(|| err("setup_required", "请先初始化或打开数据集"))
     }
 }
+fn workspace_publication_error() -> Error {
+    err("storage", "数据集发布状态已中断，请重启 Host 后重新打开")
+}
+
 fn purge_blocker(error: &Error) -> Option<&Value> {
     if error.code != "domain_entity_busy" {
         return None;
@@ -519,24 +528,32 @@ async fn open_dataset(
         .await
         .unwrap_or_else(|error| Err(err("internal", error.to_string())));
     let result = match opened {
-        Ok(workspace) => {
-            let mut current = app.workspace.write().unwrap();
-            match app.lifecycle.finish_setup(&ticket, true) {
-                Ok(()) => {
-                    let root = workspace.data_parent.clone();
-                    *current = Some(workspace);
-                    app.domain_epoch.send_modify(|_| {});
-                    json!({"root":root})
-                }
-                Err(error) => json!({"error":error.message,"code":error.code}),
-            }
-        }
+        Ok(workspace) => publish_workspace(&app, &ticket, workspace),
         Err(error) => {
             let _ = app.lifecycle.finish_setup(&ticket, false);
-            json!({"error":error.message,"code":error.code})
+            Err(error)
         }
     };
+    let result = result.unwrap_or_else(|error| json!({"error":error.message,"code":error.code}));
     app.lifecycle.record(ticket, result)
+}
+
+fn publish_workspace(
+    app: &App,
+    ticket: &lifecycle::Ticket,
+    workspace: Arc<Workspace>,
+) -> devdesk_domain::Result<Value> {
+    let receipt = json!({"root":workspace.data_parent});
+    {
+        let mut current = app.workspace.write().map_err(|_| {
+            let _ = app.lifecycle.finish_setup(ticket, false);
+            workspace_publication_error()
+        })?;
+        app.lifecycle.finish_setup(ticket, true)?;
+        *current = Some(workspace);
+    }
+    app.domain_epoch.send_modify(|_| {});
+    Ok(receipt)
 }
 
 fn startup_workspace(
@@ -585,16 +602,22 @@ async fn integration_oauth_callback(
             .into_response(),
     }
 }
-async fn capabilities(State(app): State<Arc<App>>) -> Json<Value> {
+async fn capabilities(State(app): State<Arc<App>>) -> Response {
     let (workspace, lifecycle) = {
-        let current = app.workspace.read().unwrap();
+        let current = match app.workspace_state() {
+            Ok(current) => current,
+            Err(error) => return (
+                StatusCode::SERVICE_UNAVAILABLE,
+                Json(json!({"error":error.message,"code":error.code,"lifecycle":app.lifecycle.snapshot()})),
+            ).into_response(),
+        };
         (current.clone(), app.lifecycle.snapshot())
     };
     let providers: Vec<&str> = HARNESS_PROVIDERS.iter().map(|p| p.as_str()).collect();
     let domain = devdesk_core::domain_protocol::Capabilities::current();
     Json(
         json!({"version":env!("CARGO_PKG_VERSION"),"protocol_version":1,"setup_required":workspace.is_none(),"lifecycle":lifecycle,"domain_protocol":domain.domain_protocol,"package_format":domain.package_format,"platform_handlers":domain.platform_handlers,"core_inputs":domain.core_inputs,"extensions":domain.extensions,"rpc":domain.rpc,"worker":devdesk_adapters::domain_packages::worker_limits(),"project_selection":"frontend","storage_layout":"global-and-project-databases","execution_mode":"live","live":"requires_registered_runtime_and_credentials","conversations":{"providers":providers,"managed_linux_workers":true,"engineering_run_contract":true},"platform":{"linux":"runtime_verified_by_reports","macos":"runtime_verified_by_reports"},"runtime":{"os":std::env::consts::OS,"arch":std::env::consts::ARCH},"harness":{"providers":providers,"capabilities":["structured-output","cancel","poll"]},"sandbox":{"provider":"docker","capabilities":["managed-container","resource-cleanup"]}}),
-    )
+    ).into_response()
 }
 async fn artifact(
     State(app): State<Arc<App>>,
@@ -1111,6 +1134,59 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
 #[cfg(test)]
 mod connection_tests {
     use super::*;
+
+    #[tokio::test]
+    async fn incomplete_workspace_publication_is_fenced() {
+        let directory = tempfile::tempdir().unwrap();
+        let candidate = Workspace::open(directory.path()).unwrap();
+        let app = Arc::new(App {
+            lifecycle: lifecycle::Lifecycle::new(false),
+            workspace: RwLock::new(None),
+            cookie: "session=fixture".into(),
+            authority: "127.0.0.1:4321".into(),
+            origin: "http://127.0.0.1:4321".into(),
+            access_token: None,
+            web_root: None,
+            require_startup_credentials: false,
+            domain_epoch: tokio::sync::watch::channel(0).0,
+            browser_events: Default::default(),
+            sandboxes: Default::default(),
+            stopping: AtomicBool::new(false),
+            shutdown: tokio::sync::Notify::new(),
+        });
+        let before = app.lifecycle.snapshot();
+        let params = json!({
+            "command_id": "faulted-workspace",
+            "instance_id": before["instance_id"],
+            "expected_revision": before["revision"],
+            "path": directory.path()
+        });
+        let lifecycle::Admission::New(ticket) = app.lifecycle.begin(true, &params).unwrap() else {
+            panic!("the setup ticket must be admitted");
+        };
+        let interruption = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let mut current = app.workspace.write().unwrap();
+            *current = Some(candidate.clone());
+            panic!("interrupted before completing publication");
+        }));
+        assert!(interruption.is_err());
+        assert!(matches!(app.workspace(), Err(error) if error.code == "storage"));
+        let result = publish_workspace(&app, &ticket, candidate).unwrap_err();
+        let receipt = app
+            .lifecycle
+            .record(ticket, json!({"code": result.code}))
+            .unwrap();
+        assert_eq!(receipt["lifecycle"]["status"], "uninitialized");
+        assert_eq!(receipt["lifecycle"]["revision"], 2);
+        assert!(matches!(
+            app.lifecycle.begin(true, &params),
+            Ok(lifecycle::Admission::Replay(replayed)) if replayed == receipt
+        ));
+        assert_eq!(
+            capabilities(State(app)).await.status(),
+            StatusCode::SERVICE_UNAVAILABLE
+        );
+    }
 
     #[test]
     fn remote_listeners_require_a_key_and_wildcards_require_an_address() {

@@ -2,6 +2,22 @@
 //! be admitted again; absence of an observation never grants external I/O.
 use crate::{concurrency::*, *};
 
+/// Process-local scan position only. After interruption, read the durable queue
+/// again from its head; a cursor never conveys permission to execute an intent.
+#[derive(Default)]
+pub(crate) struct RuntimeCursor<T>(std::sync::Mutex<T>);
+
+impl<T: Default> RuntimeCursor<T> {
+    pub(crate) fn lock(&self) -> std::sync::MutexGuard<'_, T> {
+        self.0.lock().unwrap_or_else(|interrupted| {
+            let mut cursor = interrupted.into_inner();
+            *cursor = T::default();
+            self.0.clear_poison();
+            cursor
+        })
+    }
+}
+
 impl Engine {
     pub fn scheduling_hints(&self) -> Result<crate::read_models::SchedulingHints> {
         self.store
@@ -16,7 +32,6 @@ impl Engine {
         let after = self
             .runtime_callback_cursors
             .lock()
-            .map_err(|e| err("storage", e.to_string()))?
             .get(&cursor_key)
             .cloned();
         let clock = crate::environment::execution_clock();
@@ -41,10 +56,7 @@ impl Engine {
             rows.len() == keys.len() && rows.iter().zip(&keys).all(|(r, k)| &r.resource == k),
             "恢复分页事实读取不完整",
         )?;
-        let mut cursors = self
-            .runtime_callback_cursors
-            .lock()
-            .map_err(|e| err("storage", e.to_string()))?;
+        let mut cursors = self.runtime_callback_cursors.lock();
         // A bounded caller may process only the first row before yielding.
         // Advance one candidate, not the entire page: otherwise every short
         // pass wraps to the same first row and permanently skips its siblings.
@@ -66,5 +78,30 @@ impl Engine {
                 })
             })
             .collect())
+    }
+}
+
+#[cfg(test)]
+mod cursor_tests {
+    use super::*;
+
+    #[test]
+    fn poisoned_scan_restarts_at_head_without_accepting_partial_progress() {
+        let cursor = RuntimeCursor::<Option<Id>>::default();
+        let peer = RuntimeCursor::<Option<Id>>::default();
+        *peer.lock() = Some("other-project".into());
+        let failed = std::panic::catch_unwind(|| {
+            let mut partial = cursor.lock();
+            *partial = Some("uncommitted-offset".into());
+            panic!("interrupted before completing the scan");
+        });
+        assert!(failed.is_err());
+        assert_eq!(*cursor.lock(), None);
+        assert_eq!(peer.lock().as_deref(), Some("other-project"));
+        *cursor.lock() = Some("new-committed-scan-position".into());
+        assert_eq!(
+            cursor.lock().as_deref(),
+            Some("new-committed-scan-position")
+        );
     }
 }

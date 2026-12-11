@@ -91,7 +91,7 @@ fn twenty_concurrent_domains_persistent_pool_and_zero_disruption_hot_upgrade() {
         domains.push((id, digest, epoch, worker_bytes));
     }
 
-    let snapshot = packages.events_snapshot();
+    let snapshot = packages.events_snapshot().unwrap();
     assert_eq!(
         snapshot["domains"].as_array().unwrap().len(),
         20,
@@ -112,7 +112,7 @@ fn twenty_concurrent_domains_persistent_pool_and_zero_disruption_hot_upgrade() {
             let handler = format!("{id}.ping");
             for round in 0..4usize {
                 // Status lookup under per-domain read lock never blocks on other domains' upgrades.
-                let status = packages.status_for(Some(&id));
+                let status = packages.status_for(Some(&id)).unwrap();
                 assert_eq!(status["active"]["id"], id);
                 let result = pool
                     .invoke_for_test(
@@ -188,7 +188,7 @@ fn twenty_concurrent_domains_persistent_pool_and_zero_disruption_hot_upgrade() {
     assert_eq!(bounded_stats["idle_workers"], 6);
     assert!(bounded_stats["evictions"].as_u64().unwrap() >= 4);
     // Confirm scale-domain-01 upgraded cleanly while all other 19 domains remain enabled!
-    let after = packages.events_snapshot();
+    let after = packages.events_snapshot().unwrap();
     let list = after["domains"].as_array().unwrap();
     assert_eq!(list.len(), 20);
     let d1 = list.iter().find(|d| d["id"] == "scale-domain-01").unwrap();

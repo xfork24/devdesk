@@ -310,7 +310,7 @@ pub(super) fn dispatch(app: &App, name: &str, params: Value) -> devdesk_domain::
     };
     let domain_id = params["domain_id"].as_str();
     match name {
-        "query.domain.active" => Ok(packages.status_for(domain_id)),
+        "query.domain.active" => packages.status_for(domain_id),
         "query.domain.sandbox" => domain_sandbox::issue(app, packages, &params),
         "domain.sandbox.release" => domain_sandbox::release(app, text("bridge_token")?),
         "query.domain.installed" => packages.installed(),
@@ -442,7 +442,7 @@ pub(super) fn dispatch(app: &App, name: &str, params: Value) -> devdesk_domain::
             };
             publish(app, epoch);
             discovered?;
-            Ok(packages.status_for(domain_id))
+            packages.status_for(domain_id)
         }
         "domain.project.create" => {
             let title = text("title")?;
@@ -992,11 +992,22 @@ pub(super) async fn events(State(app): State<Arc<App>>) -> Response {
     let load = app.clone();
     let current = tokio::task::spawn_blocking(move || {
         load.workspace()
-            .and_then(|workspace| Ok(workspace.domain_packages()?.epoch()))
+            .and_then(|workspace| workspace.domain_packages()?.epoch())
     })
     .await;
-    if let Ok(Ok(epoch)) = current {
-        publish(&app, epoch);
+    match current {
+        Ok(Ok(epoch)) => publish(&app, epoch),
+        Ok(Err(error)) if error.code == "setup_required" => {}
+        Ok(Err(error)) => {
+            return (StatusCode::SERVICE_UNAVAILABLE, Json(failure(error))).into_response();
+        }
+        Err(error) => {
+            return (
+                StatusCode::SERVICE_UNAVAILABLE,
+                Json(failure(err("internal", error.to_string()))),
+            )
+                .into_response();
+        }
     }
     let rx = app.domain_epoch.subscribe();
     let updates = stream::unfold((app, rx, true), |(app, mut rx, first)| async move {
@@ -1011,14 +1022,18 @@ pub(super) async fn events(State(app): State<Arc<App>>) -> Response {
         }
         let epoch = *rx.borrow_and_update();
         let snapshot_app = app.clone();
-        let payload = tokio::task::spawn_blocking(move || {
-            snapshot_app
-                .workspace()
-                .and_then(|workspace| Ok(workspace.domain_packages()?.events_snapshot()))
-                .unwrap_or_else(|_| json!({"epoch": epoch, "domains": []}))
+        let payload = tokio::task::spawn_blocking(move || match snapshot_app.workspace() {
+            Ok(workspace) => workspace.domain_packages()?.events_snapshot(),
+            Err(error) if error.code == "setup_required" => {
+                Ok(json!({"epoch": epoch, "domains": []}))
+            }
+            Err(error) => Err(error),
         })
         .await
-        .unwrap_or_else(|_| json!({"epoch": epoch, "domains": []}));
+        .ok()?
+        .ok()?;
+        // A failed registry read closes the stream. The next subscription must
+        // recover from the authoritative registry before announcing any domains.
         let event = Event::default()
             .event("domain")
             .id(epoch.to_string())

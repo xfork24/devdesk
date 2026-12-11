@@ -26,6 +26,15 @@ pub trait CredentialCandidates: Send + Sync {
     ) -> Result<CredentialCandidate>;
 }
 
+/// Read-only inspection of an interrupted worker cleanup. Legacy adapters
+/// retain their existing method contract until they advertise a capability.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum WorkerCleanupInspection {
+    Legacy,
+    Available,
+    Unavailable,
+}
+
 /// Base contract for an agent runtime: configuration, polling, cancellation acknowledgement and recovery.
 /// Implementations return provider facts; the engine decides whether to accept them.
 pub trait Harness: Send + Sync {
@@ -103,6 +112,9 @@ pub trait Harness: Send + Sync {
         _execution: &devdesk_domain::RuntimeExecution,
     ) -> Result<Option<WorkerStop>> {
         Err(err("unsupported", "供应商未提供只读停止核对"))
+    }
+    fn worker_cleanup_inspection(&self, _session: &Session) -> Result<WorkerCleanupInspection> {
+        Ok(WorkerCleanupInspection::Legacy)
     }
     fn inspect_worker_cleanup(
         &self,

@@ -2862,6 +2862,8 @@
     "repository.dispatched",
     "repository.needs_reconciliation",
     "runtime.controller.finalize_replaced",
+    "runtime.display_cache_hit",
+    "runtime.display_cache_miss",
     "runtime.controller.observe",
     "runtime.controller.timeout_restart",
     "runtime.controller.unlimit",

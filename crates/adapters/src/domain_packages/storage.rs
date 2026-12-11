@@ -61,7 +61,7 @@ pub(super) fn restore_package_identities(db: &Connection) -> Result<()> {
 impl DomainPackages {
     /// Called under the active package lease held by the project opener.
     pub fn project_import_root(&self, digest: &str) -> Result<PathBuf> {
-        let db = self.db.lock().unwrap();
+        let db = self.registry_connection()?;
         let package: String = db
             .query_row(
                 "SELECT id FROM domain_packages WHERE digest=?",
@@ -74,12 +74,12 @@ impl DomainPackages {
 
     pub fn storage(&self, domain_id: Option<&str>, epoch: u64) -> Result<Value> {
         let (slot, clock_epoch) = self.resolve_slot(domain_id, epoch)?;
-        let guard = slot.state.read().unwrap();
+        let guard = self.read_slot(&slot)?;
         let entry = guard
             .as_ref()
             .ok_or_else(|| err("domain_inactive", "当前没有活动领域"))?;
         Self::verify_domain_epoch(epoch, entry.epoch, clock_epoch)?;
-        self.storage_view(&self.db.lock().unwrap(), &entry.package)
+        self.storage_view(&*self.registry_connection()?, &entry.package)
     }
 
     pub fn with_configured_storage(
@@ -93,7 +93,7 @@ impl DomainPackages {
             Err(error) if error.code == "domain_inactive" && domain_id.is_none() => return Ok(()),
             Err(error) => return Err(error),
         };
-        let guard = slot.state.read().unwrap();
+        let guard = self.read_slot(&slot)?;
         let Some(entry) = guard.as_ref() else {
             return Ok(());
         };
@@ -106,10 +106,6 @@ impl DomainPackages {
         action(&entry.package.digest, &root)
     }
 
-    #[expect(
-        clippy::readonly_write_lock,
-        reason = "exclude project opens for this domain while changing storage bindings"
-    )]
     pub fn configure_storage(
         &self,
         global: &crate::GlobalStore,
@@ -119,13 +115,14 @@ impl DomainPackages {
         path: Option<&Path>,
     ) -> Result<(Value, Vec<Id>)> {
         let (slot, clock_epoch) = self.resolve_slot(domain_id, epoch)?;
-        let guard = slot.state.write().unwrap();
+        // Storage binding changes must exclude project opens for this domain.
+        let guard = self.write_slot(&slot)?;
         let entry = guard
             .as_ref()
             .ok_or_else(|| err("domain_inactive", "当前没有活动领域"))?;
         Self::verify_domain_epoch(epoch, entry.epoch, clock_epoch)?;
         let package = entry.package.as_ref();
-        let db = self.db.lock().unwrap();
+        let db = self.registry_connection()?;
         let (current, revision) = storage_setting(&db, &package.manifest.id)?;
         if revision != expected_revision {
             return Err(err(
@@ -167,7 +164,7 @@ impl DomainPackages {
 
     /// Run after startup recovery, before opening the registered projects.
     pub fn forget_missing_removed_roots(&self, global: &crate::GlobalStore) -> Result<()> {
-        let db = self.db.lock().unwrap();
+        let db = self.registry_connection()?;
         let tx = db.unchecked_transaction().map_err(storage)?;
         forget_missing_removed_roots(&tx, global)?;
         tx.commit().map_err(storage)
@@ -175,7 +172,7 @@ impl DomainPackages {
 
     /// Retry discovery when a project was copied into the configured root after startup.
     pub fn recover_project_from_storage(&self, digest: &str) -> Result<()> {
-        let db = self.db.lock().unwrap();
+        let db = self.registry_connection()?;
         let package: String = db
             .query_row(
                 "SELECT id FROM domain_packages WHERE digest=?",
@@ -747,8 +744,8 @@ mod tests {
         fs::rename(&external, host.join("unmounted")).unwrap();
         for _ in 0..2 {
             let packages = DomainPackages::open(&host, &host).unwrap();
-            assert_eq!(packages.status()["active"], Value::Null);
-            assert_eq!(packages.epoch(), 2);
+            assert_eq!(packages.status().unwrap()["active"], Value::Null);
+            assert_eq!(packages.epoch().unwrap(), 2);
             assert_eq!(packages.installed().unwrap()[0]["digest"], digest);
             let db = packages.db.lock().unwrap();
             assert_eq!(

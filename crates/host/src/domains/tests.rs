@@ -196,17 +196,17 @@ fn four_domains_run_concurrently_with_hot_lifecycle_and_zero_global_pollution() 
         let archive = multi_domain_archive(name, "1.0.0");
         let installed = packages.install(&archive).unwrap();
         let digest = installed["digest"].as_str().unwrap().to_owned();
-        let expected = packages.epoch();
+        let expected = packages.epoch().unwrap();
         let epoch = packages
             .activate(&digest, expected, |_| Ok(()), |_| Ok(()))
             .unwrap();
         digests.insert(name, digest);
         epochs.insert(name, epoch);
     }
-    let status = packages.status();
+    let status = packages.status().unwrap();
     assert_eq!(status["domains"].as_array().unwrap().len(), 4);
     assert_eq!(
-        packages.events_snapshot()["domains"]
+        packages.events_snapshot().unwrap()["domains"]
             .as_array()
             .unwrap()
             .len(),
@@ -329,7 +329,13 @@ fn four_domains_run_concurrently_with_hot_lifecycle_and_zero_global_pollution() 
     assert!(after_uninstall_epoch > beta_v2_epoch);
 
     // alpha, beta(v2), gamma remain active with valid epochs; delta is gone.
-    assert_eq!(packages.status()["domains"].as_array().unwrap().len(), 3);
+    assert_eq!(
+        packages.status().unwrap()["domains"]
+            .as_array()
+            .unwrap()
+            .len(),
+        3
+    );
     assert!(packages.permits_project(&projects["alpha"]).unwrap());
     assert!(packages.permits_project(&projects["beta"]).unwrap());
     assert!(packages.permits_project(&projects["gamma"]).unwrap());

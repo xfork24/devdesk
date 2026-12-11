@@ -1,6 +1,7 @@
 """Offline regression tests for the kernel/domain boundary of the architecture checker."""
 import importlib.util
 from pathlib import Path
+import sys
 import tempfile
 import unittest
 
@@ -9,8 +10,13 @@ SPEC = importlib.util.spec_from_file_location(
     'architecture_checker',
     Path(__file__).resolve().parents[2] / 'scripts/check/check-architecture.py'
 )
+sys.path.insert(0, str(Path(SPEC.origin).parent))
 architecture = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(architecture)
+
+
+from rpc_contract_inventory import require_classified, rpc_literals
+from rust_production import ProductionSources, RustSource
 
 
 NAMESPACE = '"software-development.role-"'
@@ -37,11 +43,66 @@ class KernelDomainBoundary(unittest.TestCase):
         path.write_text(text)
         return path
 
+    def boundary_errors(self):
+        sources = architecture.kernel_sources(self.root / 'crates')
+        return architecture.kernel_domain_errors(self.root, sources, ProductionSources(sources))
+
+    def test_middle_test_items_do_not_hide_later_production(self):
+        self.write(SHIM, f'''const COMMENT: &str = r#"#[cfg(test)] {{ mod apparent; }}"#;
+        /* #[cfg(test)] mod apparent {{ /* nested */ }} */
+        #[cfg(all(unix, test))]
+        mod middle {{ const HIDDEN: &str = {RETIRED}; }}
+        #[cfg(test)]
+        const VALUE: &str = {{ {RETIRED} }};
+        #[cfg(not(test))]
+        const VISIBLE: &str = {NAMESPACE};
+        ''')
+        self.assertEqual(self.boundary_errors(), [f'{SHIM}:8 names a domain package namespace'])
+
+    def test_same_file_reached_by_test_and_production_edges(self):
+        self.write('crates/kernel/src/lib.rs', '''#[cfg(test)]
+#[path = "shared.rs"]
+mod fixture;
+#[cfg(any(test, unix))]
+#[cfg_attr(not(test), path = "shared.rs")]
+pub(self) mod conditional;
+#[cfg(test)]
+mod inline { mod nested; }
+''')
+        self.write('crates/kernel/src/shared.rs', f'const A: &str = {NAMESPACE};')
+        self.write('crates/kernel/src/conditional.rs', f'const FIXTURE: &str = {RETIRED};')
+        self.write('crates/kernel/src/inline/nested.rs', f'const B: &str = {RETIRED};')
+        self.assertEqual(self.boundary_errors(),
+                         ['crates/kernel/src/shared.rs:1 names a domain package namespace'])
+
+    def test_rpc_literal_classification_after_middle_tests(self):
+        source = RustSource('''// "query.in_comment" #[cfg(test)]
+            const MARKER: &str = r#"#[cfg(test)] "query.inside_string""#;
+            #[cfg(test)]
+            fn fixture() { fake("query.test_only"); }
+            fn route() { method(r"query.new_production"); }
+        ''').production
+        found = set(rpc_literals(source))
+        self.assertEqual(found, {'query.new_production'})
+        with self.assertRaisesRegex(AssertionError, 'query.new_production'):
+            require_classified(found, {}, set())
+        require_classified(found, {'query.new_production': {}}, set())
+
+    def test_lock_guard_checks_unwrap_and_expect_in_production_only(self):
+        source = RustSource('''// cell.lock().expect("comment")
+            const MARKER: &str = "cell.lock().unwrap()";
+            #[cfg(test)] fn fixture() { cell.lock().unwrap(); }
+            fn real() { cell.0.lock().unwrap(); self.other.write().expect("broken"); }
+        ''').production
+        self.assertEqual(architecture.lock_unpack_counts(source), {
+            'cell.0.lock().unwrap(': 1, 'self.other.write().expect(': 1,
+        })
+
     def test_production_code_may_not_name_a_domain_package(self):
         self.write(SHIM, f'pub const A: &str = {NAMESPACE};\n')
         self.write('crates/kernel/src/paths.rs',
                    'pub const B: &str = "../../../plugins/software-development/runtime/worker.mjs";\n')
-        errors = architecture.kernel_domain_errors(self.root)
+        errors = self.boundary_errors()
         self.assertEqual(errors, [
             'crates/kernel/src/paths.rs:1 references a domain package path',
             f'{SHIM}:1 names a domain package namespace',
@@ -63,55 +124,55 @@ mod tests {
 mod nested;
 ''')
         self.write('crates/kernel/src/nested.rs', f'pub const A: &str = {NAMESPACE};\n')
-        self.assertEqual(architecture.kernel_domain_errors(self.root), [])
+        self.assertEqual(self.boundary_errors(), [])
 
     def test_a_module_reached_without_cfg_test_remains_production(self):
         self.write('crates/kernel/src/lib.rs', 'mod probe;\n')
         self.write('crates/kernel/src/probe.rs', f'pub const A: &str = {RETIRED};\n')
-        self.assertEqual(architecture.kernel_domain_errors(self.root),
+        self.assertEqual(self.boundary_errors(),
                          ['crates/kernel/src/probe.rs:1 names a retired factory identity'])
 
     def test_retired_identities_follow_the_factory_manifest(self):
         self.write(SHIM, f'pub const A: &str = {RETIRED};\n')
-        self.assertEqual(architecture.kernel_domain_errors(self.root),
+        self.assertEqual(self.boundary_errors(),
                          [f'{SHIM}:1 names a retired factory identity'])
         self.write('kernel/core/manifest.json',
                    '{"types": {"role": ["roles/builtin-devdesk-role-administrator-v1.json"]}}')
-        self.assertEqual(architecture.kernel_domain_errors(self.root),
+        self.assertEqual(self.boundary_errors(),
                          [f'{SHIM}:1 names a retired factory identity'])
         self.write('kernel/core/manifest.json',
                    '{"types": {"role": ["roles/builtin-role-reviewer-v1.json"], "tool": []}}')
         self.write('crates/kernel/src/tool.rs', 'pub const A: &str = "builtin-tool-review:1";\n')
-        self.assertEqual(architecture.kernel_domain_errors(self.root), [])
+        self.assertEqual(self.boundary_errors(), [])
 
     def test_only_the_factory_loader_names_the_factory_directory(self):
         self.write('crates/adapters/examples/export.rs',
                    'fn main() { let _ = "../../kernel/core/manifest.json"; }\n')
-        self.assertEqual(architecture.kernel_domain_errors(self.root),
+        self.assertEqual(self.boundary_errors(),
                          ['crates/adapters/examples/export.rs:1 names the factory directory'])
         self.write('crates/adapters/examples/export.rs', 'fn main() {}\n')
         self.write('crates/adapters/build.rs', 'fn main() { let _ = "../../kernel"; }\n')
-        self.assertEqual(architecture.kernel_domain_errors(self.root), [])
+        self.assertEqual(self.boundary_errors(), [])
 
     def test_known_references_cover_exactly_what_remains(self):
         architecture.KNOWN_DOMAIN_REFERENCES = {
             SHIM: ('A1 legacy roles', ('names a retired factory identity',)),
         }
         self.write(SHIM, f'pub const A: &str = {RETIRED};\n')
-        self.assertEqual(architecture.kernel_domain_errors(self.root), [])
+        self.assertEqual(self.boundary_errors(), [])
 
         self.write(SHIM, f'pub const A: &str = {NAMESPACE}{RETIRED};\n')
-        self.assertEqual(architecture.kernel_domain_errors(self.root),
+        self.assertEqual(self.boundary_errors(),
                          [f'{SHIM}:1 names a domain package namespace'])
 
         self.write(SHIM, f'pub const A: &str = {NAMESPACE};\n')
-        self.assertEqual(architecture.kernel_domain_errors(self.root), [
+        self.assertEqual(self.boundary_errors(), [
             f'{SHIM}:1 names a domain package namespace',
             f'known domain reference is stale: {SHIM} (names a retired factory identity)',
         ])
 
         self.write(SHIM, 'pub const A: &str = "builtin-model-x:1";\n')
-        self.assertEqual(architecture.kernel_domain_errors(self.root), [
+        self.assertEqual(self.boundary_errors(), [
             f'known domain reference is stale: {SHIM} (names a retired factory identity)',
         ])
 

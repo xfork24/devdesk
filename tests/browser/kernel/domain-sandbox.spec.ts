@@ -764,6 +764,123 @@ test("软件开发的隔离页面使用预期的浏览器与 RPC 权限", async 
   await expect(page).toHaveURL(/tab=discussion/);
 });
 
+test(
+  "隔离页面启动失败后可在当前项目重试并替换原租约",
+  { tag: "@kernel-reliability" },
+  async ({ page, kernel }) => {
+    const domain = "software-development";
+    const active = await kernel.rpc("query.domain.active", {
+      domain_id: domain,
+    });
+    const project = await kernel.rpc("domain.project.create", {
+      domain_id: domain,
+      epoch: active.result!.epoch,
+      command_id: crypto.randomUUID(),
+      title: "隔离页面恢复验收",
+    });
+    expect(project.error).toBeUndefined();
+    const url = `/?domain=${domain}&project_id=${project.result!.id}`;
+    const iframeDocument = () =>
+      page.waitForResponse((reply) =>
+        new URL(reply.url()).pathname.startsWith(`/domain-sandbox/${domain}/`),
+      );
+    const blocked = page.waitForEvent("requestfailed", {
+      predicate: (request) =>
+        new URL(request.url()).pathname.endsWith("/shared/domain-sandbox.mjs"),
+    });
+    await page.route(
+      "**/sandbox-assets/*/shared/domain-sandbox.mjs",
+      (route) => route.abort(),
+      {
+        times: 1,
+      },
+    );
+    const firstDocument = iframeDocument();
+    await page.goto(url);
+    const first = await firstDocument;
+    expect(first.ok()).toBe(true);
+    await blocked;
+    await expect(page.getByRole("alert")).toContainText("领域页面载入超时");
+    const recoveredDocument = iframeDocument();
+    await page.getByRole("button", { name: "重试加载", exact: true }).click();
+    const recovered = await recoveredDocument;
+    expect(recovered.ok()).toBe(true);
+    expect(recovered.url()).not.toBe(first.url());
+    await expect
+      .poll(async () => (await page.request.get(first.url())).status())
+      .toBe(404);
+    await expect(
+      page.locator("aside.sidebar").getByLabel("当前项目"),
+    ).toHaveValue(String(project.result!.id));
+    await expect(
+      page
+        .frameLocator("iframe.domain-sandbox-frame")
+        .getByRole("heading", { name: "工作总览", exact: true }),
+    ).toBeVisible();
+  },
+);
+
+test(
+  "隔离 RPC 拒绝宿主管理和跨领域项目，原会话仍可读取当前项目",
+  { tag: "@kernel-reliability" },
+  async ({ page, kernel }) => {
+    async function createProject(domain_id: string) {
+      const result = await kernel.rpc("query.domain.active", { domain_id });
+      const epoch = result.result!.epoch;
+      const project = await kernel.rpc("domain.project.create", {
+        domain_id,
+        epoch,
+        command_id: crypto.randomUUID(),
+        title: domain_id,
+      });
+      expect(project.error).toBeUndefined();
+      return { epoch, project_id: project.result!.id };
+    }
+    const domain = "ecommerce-outbound";
+    const shop = await createProject(domain);
+    const engineering = await createProject("software-development");
+    const capability = page.waitForResponse(
+      (reply) =>
+        new URL(reply.url()).pathname === "/rpc" &&
+        reply.request().postDataJSON()?.method === "query.domain.sandbox",
+    );
+    await page.goto(`/?domain=${domain}&project_id=${shop.project_id}`);
+    await expect(
+      page
+        .frameLocator("iframe.domain-sandbox-frame")
+        .getByRole("heading", { name: "履约工作台", exact: true }),
+    ).toBeVisible();
+    const lease = (await (await capability).json()).result;
+    const read = async (method: string, params: object) => {
+      const reply = await page.request.post("/rpc", {
+        data: {
+          jsonrpc: "2.0",
+          id: crypto.randomUUID(),
+          method,
+          params,
+          domain_bridge: lease.bridge_token,
+        },
+      });
+      return reply.json();
+    };
+    for (const [method, params] of [
+      ["query.domain.installed", {}],
+      ["query.project_directory", { project_id: engineering.project_id }],
+    ] as const) {
+      expect((await read(method, params)).error?.data.code).toBe(
+        "permission_denied",
+      );
+    }
+    const allowed = await read("query.project_directory", {
+      project_id: shop.project_id,
+    });
+    expect(allowed.error).toBeUndefined();
+    expect(allowed.result.projects.map(({ id }: { id: string }) => id)).toEqual(
+      [shop.project_id],
+    );
+  },
+);
+
 test("停用领域后撤回隔离页面的资产访问，其他领域仍可打开", async ({
   page,
   kernel,
@@ -802,47 +919,93 @@ test("停用领域后撤回隔离页面的资产访问，其他领域仍可打�
   ).toBeVisible();
 });
 
-test("电商表单在隔离页面中保存并通过项目事件刷新另一标签页", async ({
-  page,
-  context,
-}) => {
-  await page.goto("/?domain=ecommerce-outbound");
-  const frame = page.frameLocator("iframe.domain-sandbox-frame");
-  const sidebar = page.locator("aside.sidebar");
-  await sidebar
-    .getByRole("button", { name: "新建店铺项目", exact: true })
-    .click();
-  await frame
-    .getByRole("textbox", { name: "店铺项目名称" })
-    .fill("沙箱验收店铺");
-  await frame.getByRole("button", { name: "创建", exact: true }).click();
-  await page.waitForURL((url) => Boolean(url.searchParams.get("project_id")));
-  const project = sidebar.getByLabel("当前项目");
-  const projectId = new URL(page.url()).searchParams.get("project_id")!;
-  await expect(project).toHaveValue(projectId);
-  await project.selectOption("");
-  await expect(
-    frame.getByRole("heading", { name: "尚未选择店铺项目" }),
-  ).toBeVisible();
-  await project.selectOption(projectId);
-  await expect(page).toHaveURL(new RegExp(projectId));
-  const observer = await context.newPage();
-  await observer.goto(page.url());
-  const other = observer.frameLocator("iframe.domain-sandbox-frame");
-  const list = other.getByRole("region", { name: "订单列表" });
-  await expect(list).toBeVisible();
-  const order = list.getByRole("button", {
-    name: "SANDBOX-ORDER-001",
-    exact: true,
-  });
-  await expect(order).toHaveCount(0);
+test(
+  "电商隔离工作台发起项目执行并跨浏览器会话打开同一执行",
+  { tag: "@kernel-reliability" },
+  async ({ page, browser, kernel }) => {
+    await page.goto("/?domain=ecommerce-outbound");
+    const frame = page.frameLocator("iframe.domain-sandbox-frame");
+    const sidebar = page.locator("aside.sidebar");
+    await sidebar
+      .getByRole("button", { name: "新建店铺项目", exact: true })
+      .click();
+    await frame
+      .getByRole("textbox", { name: "店铺项目名称" })
+      .fill("沙箱验收店铺");
+    await frame.getByRole("button", { name: "创建", exact: true }).click();
+    await page.waitForURL((url) => Boolean(url.searchParams.get("project_id")));
+    const project = sidebar.getByLabel("当前项目");
+    const projectId = new URL(page.url()).searchParams.get("project_id")!;
+    await expect(project).toHaveValue(projectId);
+    await project.selectOption("");
+    await expect(
+      frame.getByRole("heading", { name: "尚未选择店铺项目" }),
+    ).toBeVisible();
+    await project.selectOption(projectId);
+    await expect(page).toHaveURL(new RegExp(projectId));
+    const observer = await browser.newPage();
+    try {
+      await observer.goto(page.url());
+      const other = observer.frameLocator("iframe.domain-sandbox-frame");
+      const list = other.getByRole("region", { name: "订单列表" });
+      await expect(list).toBeVisible();
+      const order = list.getByRole("button", {
+        name: "SANDBOX-ORDER-001",
+        exact: true,
+      });
+      await expect(order).toHaveCount(0);
 
-  await frame.getByRole("heading", { name: "新建订单", exact: true }).click();
-  await frame.getByLabel("订单号", { exact: true }).fill("SANDBOX-ORDER-001");
-  await frame.getByRole("button", { name: "录入订单", exact: true }).click();
-  await expect(order).toBeVisible();
-  await sidebar.getByRole("button", { name: "履约设置", exact: true }).click();
-  await expect(
-    frame.getByRole("heading", { name: "履约设置", exact: true }),
-  ).toBeVisible();
-});
+      await frame
+        .getByRole("heading", { name: "新建订单", exact: true })
+        .click();
+      await frame
+        .getByLabel("订单号", { exact: true })
+        .fill("SANDBOX-ORDER-001");
+      await frame
+        .getByRole("button", { name: "录入订单", exact: true })
+        .click();
+      await expect(order).toBeVisible();
+      const starting = page.waitForResponse(
+        (reply) =>
+          new URL(reply.url()).pathname === "/rpc" &&
+          reply.request().postDataJSON()?.method === "domain.workflow.start",
+      );
+      await frame
+        .getByRole("button", { name: "发起下单流程", exact: true })
+        .click();
+      const started = (await (await starting).json()).result;
+      expect(started.project_id).toBe(projectId);
+      await order.click();
+      await list.getByRole("button", { name: "下单流程", exact: true }).click();
+      await expect
+        .poll(() => new URL(observer.url()).searchParams.get("execution_id"))
+        .toBe(started.execution_id);
+      await expect(
+        other
+          .getByLabel("履约流程步骤")
+          .getByRole("heading", { name: /^流程实例/ }),
+      ).toBeVisible();
+      const selected = await kernel.rpc("query.domain.active", {
+        domain_id: "ecommerce-outbound",
+      });
+      const execution = await kernel.rpc("query.domain.workflow", {
+        epoch: selected.result!.epoch,
+        domain_id: "ecommerce-outbound",
+        project_id: projectId,
+        execution_id: started.execution_id,
+      });
+      expect(execution.error).toBeUndefined();
+      expect((execution.result?.record as { id: string }).id).toBe(
+        started.execution_id,
+      );
+    } finally {
+      await observer.close();
+    }
+    await sidebar
+      .getByRole("button", { name: "履约设置", exact: true })
+      .click();
+    await expect(
+      frame.getByRole("heading", { name: "履约设置", exact: true }),
+    ).toBeVisible();
+  },
+);

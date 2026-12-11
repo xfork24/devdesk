@@ -568,7 +568,6 @@ impl Engine {
         let after = self
             .runtime_callback_cursors
             .lock()
-            .map_err(|e| err("storage", e.to_string()))?
             .get(&key)
             .cloned()
             .unwrap_or_default();
@@ -585,7 +584,6 @@ impl Engine {
             }
             self.runtime_callback_cursors
                 .lock()
-                .map_err(|e| err("storage", e.to_string()))?
                 .insert(key.clone(), id.clone());
             let member = WorkflowHeaderFacts::read(self, &id)?;
             if member.instance.cancel_requested
@@ -601,7 +599,6 @@ impl Engine {
             let after = self
                 .runtime_callback_cursors
                 .lock()
-                .map_err(|e| err("storage", e.to_string()))?
                 .get(&step_key)
                 .cloned()
                 .unwrap_or_default();
@@ -678,7 +675,6 @@ impl Engine {
             for e in selected_steps {
                 self.runtime_callback_cursors
                     .lock()
-                    .map_err(|e| err("storage", e.to_string()))?
                     .insert(step_key.clone(), e.id.clone());
                 let resources = member.step(self, &e.id)?;
                 let ready = self.native_step_readiness(&member, &resources)?;

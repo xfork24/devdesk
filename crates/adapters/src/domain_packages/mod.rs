@@ -6,7 +6,7 @@ use serde::Deserialize;
 use std::{
     collections::{BTreeMap, BTreeSet},
     io::{Cursor, Read},
-    sync::{Arc, Mutex, RwLock},
+    sync::{Arc, Mutex, MutexGuard, RwLock, RwLockReadGuard, RwLockWriteGuard, TryLockError},
 };
 use uuid::Uuid;
 
@@ -50,12 +50,14 @@ struct EnabledDomain {
 }
 
 struct DomainSlot {
+    id: String,
     state: RwLock<Option<EnabledDomain>>,
 }
 
 impl DomainSlot {
-    fn new(enabled: Option<EnabledDomain>) -> Self {
+    fn new(id: String, enabled: Option<EnabledDomain>) -> Self {
         Self {
+            id,
             state: RwLock::new(enabled),
         }
     }

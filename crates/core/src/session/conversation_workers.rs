@@ -817,8 +817,22 @@ impl Engine {
                     && intent.data["worker_operation_id"] == worker.operation_id,
                 "清理核对不能更换原操作",
             )?;
-            if !self.harness.inspect_worker_cleanup(&session, &worker)? {
-                return Ok(());
+            use ports::WorkerCleanupInspection;
+            match self.harness.worker_cleanup_inspection(&session)? {
+                WorkerCleanupInspection::Unavailable => return Ok(()),
+                WorkerCleanupInspection::Available => {
+                    if !self.harness.inspect_worker_cleanup(&session, &worker)? {
+                        return Ok(());
+                    }
+                }
+                WorkerCleanupInspection::Legacy => {
+                    match self.harness.inspect_worker_cleanup(&session, &worker) {
+                        Ok(true) => {}
+                        Ok(false) => return Ok(()),
+                        Err(error) if error.is(ErrorCode::Unsupported) => return Ok(()),
+                        Err(error) => return Err(error),
+                    }
+                }
             }
             let result: Result<()> = Ok(());
             let mut proof = record(
@@ -971,15 +985,7 @@ impl Engine {
                         time: now() as i64,
                     })?;
                 }
-                Err(error)
-                    if matches!(
-                        error.code.as_str(),
-                        "storage_busy"
-                            | "revision_conflict"
-                            | "unsupported"
-                            | "worker_log_unavailable"
-                    ) =>
-                {
+                Err(error) if cleanup_retryable(&error) => {
                     continue;
                 }
                 Err(error) => return Err(error),
@@ -987,15 +993,7 @@ impl Engine {
         }
         for original in self.pending_runtime_records("worker_cleanup_intent", "prepared")? {
             match self.admit_worker_cleanup(&original) {
-                Err(error)
-                    if matches!(
-                        error.code.as_str(),
-                        "storage_busy"
-                            | "revision_conflict"
-                            | "unsupported"
-                            | "worker_log_unavailable"
-                    ) =>
-                {
+                Err(error) if cleanup_retryable(&error) => {
                     continue;
                 }
                 result => result?,
@@ -1003,4 +1001,11 @@ impl Engine {
         }
         Ok(())
     }
+}
+
+fn cleanup_retryable(error: &Error) -> bool {
+    matches!(
+        error.error_code(),
+        ErrorCode::StorageBusy | ErrorCode::RevisionConflict | ErrorCode::Unsupported
+    ) || error.code == "worker_log_unavailable"
 }
