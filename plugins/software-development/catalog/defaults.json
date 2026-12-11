@@ -13,7 +13,8 @@
     "software-development.role-developer:2": "software-development.agent-gpt-6-2-sol-developer:7",
     "software-development.role-tester:2": "software-development.agent-gpt-6-2-sol-tester:8",
     "software-development.role-reviewer:2": "software-development.agent-gpt-6-2-sol-reviewer:9",
-    "software-development.role-product-project-manager:1": "software-development.agent-product-project-manager:3"
+    "software-development.role-product-project-manager:1": "software-development.agent-product-project-manager:3",
+    "builtin-devdesk-role-administrator:1": "builtin-devdesk-agent-administrator:2"
   },
   "harness_permission_ref": "builtin-permission-harness-full-access:2",
   "sandbox_permission_ref": "builtin-permission-sandbox-full-access:2",
