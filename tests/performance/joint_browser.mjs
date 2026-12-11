@@ -5,14 +5,16 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 const [fixtureFile, output, countText, secondsText] = process.argv.slice(2);
 const fixture = JSON.parse(fs.readFileSync(fixtureFile, "utf8"));
-const rpcContracts = JSON.parse(
-  fs.readFileSync(
-    new URL("../../crates/core/src/rpc_contracts.json", import.meta.url),
-    "utf8",
-  ),
+const contractPaths = [
+  "../../crates/spi/src/rpc_contracts.json",
+  "../../crates/engineering/src/rpc_contracts.json",
+];
+const contracts = contractPaths.flatMap(
+  (path) =>
+    JSON.parse(fs.readFileSync(new URL(path, import.meta.url), "utf8")).entries,
 );
 const readMethods = new Set(
-  rpcContracts.entries
+  contracts
     .filter((entry) => entry.access === "read")
     .map((entry) => entry.method),
 );

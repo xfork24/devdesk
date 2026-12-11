@@ -105,9 +105,14 @@ def storage_trace(output, rpc_rows, browser):
         rpc_rows = [row for row in rpc_rows if row["label"] in {"read", "write"}]
     requests = {row.get("host_request_id"): row for row in rpc_rows
                 if row.get("host_request_id") is not None}
-    inventory = Path(__file__).resolve().parents[2] / "crates/core/src/rpc_contracts.json"
-    read_methods = {entry["method"] for entry in json.loads(inventory.read_text())["entries"]
-                    if entry["access"] == "read"}
+    crates = Path(__file__).resolve().parents[2] / "crates"
+    inventories = [crates / name / "src/rpc_contracts.json" for name in ("spi", "engineering")]
+    read_methods = {
+        entry["method"]
+        for inventory in inventories
+        for entry in json.loads(inventory.read_text())["entries"]
+        if entry["access"] == "read"
+    }
     spans = ["sqlite.pool_wait", "sqlite.read_pool_wait", "sqlite.busy_wait",
              "resource.sql_transaction", "sqlite.table_read_decode"]
     times = defaultdict(list)
@@ -535,6 +540,23 @@ def run(args):
             while len(streams)<args.clients and time.monotonic()<deadline: time.sleep(.05)
             if len(streams)!=args.clients: raise RuntimeError('SSE subscriptions incomplete')
         before=progress()
+        if args.startup_ready_seconds:
+            started = time.monotonic()
+            deadline = started + args.startup_ready_seconds
+            while True:
+                counts = [row["counts"] for row in before]
+                if any(row["failed"] for row in counts):
+                    raise RuntimeError("A workflow failed before the offered window")
+                ready = all(0 < row["completed"] < row["total"] for row in counts)
+                elapsed = time.monotonic() - started
+                with (output/"startup-progress.jsonl").open("a") as stream:
+                    stream.write(json.dumps({"elapsed_seconds": elapsed, "ready": ready, "counts": counts}) + "\n")
+                if ready:
+                    break
+                if time.monotonic() >= deadline:
+                    raise RuntimeError("Workflow readiness not established before the offered window")
+                time.sleep(1)
+                before = progress()
         work_before=committed_work()
         (output/'progress-before.json').write_text(json.dumps(before))
         renewal_thread=threading.Thread(target=renew,daemon=True) if args.renew else None
@@ -752,6 +774,8 @@ if __name__=='__main__':
     parser.add_argument('--output',type=Path,required=True)
     parser.add_argument('--clients',type=int,default=100,choices=[0,1,2,4,10,16,25,50,100])
     parser.add_argument('--seconds',type=int,default=30)
+    parser.add_argument('--startup-ready-seconds', type=int, default=0,
+                        help='Wait up to this long for every root to advance before starting the offered window')
     parser.add_argument('--read-rps',type=float,default=100)
     parser.add_argument('--write-rps',type=float,default=10)
     parser.add_argument('--scale',type=int,choices=[0,1,10],default=0)
@@ -772,5 +796,6 @@ if __name__=='__main__':
     if args.reconnecting_clients is not None and (not args.sse_reconnect or not 1<=args.reconnecting_clients<=args.clients): parser.error('Select between 1 and the total client count when reconnecting')
     if args.real_runtime and args.renew: parser.error('Renewal is limited to the W1 deterministic fixture')
     if args.burst_cycles and (args.browser or args.clients!=100 or not 1<=args.burst_cycles<=30): parser.error('Burst scene requires 100 protocol clients and 1..30 cycles')
+    if not 0 <= args.startup_ready_seconds <= 900: parser.error('Readiness wait must be between 0 and 900 seconds')
     if not 10<=args.seconds<=3600 or args.read_rps<0 or args.write_rps<0 or (args.clients and (args.read_rps==0 or args.write_rps==0)): parser.error('Invalid duration/rate')
     run(args)

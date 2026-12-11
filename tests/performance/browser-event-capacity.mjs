@@ -23,10 +23,11 @@ assert(
   binary &&
     web &&
     output &&
-    ["h1", "h2"].includes(protocol) &&
+    ["direct", "h1", "h2"].includes(protocol) &&
     ["baseline", "candidate", "fallback"].includes(variant),
-  "Usage: browser-event-capacity.mjs HOST WEB NEW_OUTPUT h1|h2 baseline|candidate|fallback",
+  "Usage: browser-event-capacity.mjs HOST WEB NEW_OUTPUT direct|h1|h2 baseline|candidate|fallback",
 );
+const direct = protocol === "direct";
 const report = resolve(output);
 mkdirSync(report);
 const fixture = mkdtempSync(join(tmpdir(), "devdesk-event-browser-"));
@@ -41,7 +42,7 @@ const env = Object.fromEntries(
 env.PATH = commands + ":" + env.PATH;
 env.DEVDESK_PERF_LOG = "1";
 const accessToken = randomUUID();
-env.DEVDESK_ACCESS_TOKEN = accessToken;
+if (!direct) env.DEVDESK_ACCESS_TOKEN = accessToken;
 const history = [];
 const requests = [];
 const browserErrors = [];
@@ -170,8 +171,7 @@ async function startHost() {
       "127.0.0.1",
       "--port",
       String(hostPort),
-      "--public-url",
-      origin,
+      ...(direct ? [] : ["--public-url", origin]),
       "--web-dir",
       resolve(web),
     ],
@@ -287,14 +287,16 @@ try {
       },
       forward,
     );
-  } else proxy = http.createServer(forward);
-  proxy.on("connection", (socket) => {
-    proxySockets.add(socket);
-    socket.once("close", () => proxySockets.delete(socket));
-  });
-  proxy.listen(0, "127.0.0.1");
-  await once(proxy, "listening");
-  origin = `${protocol === "h2" ? "https" : "http"}://127.0.0.1:${proxy.address().port}`;
+  } else if (!direct) proxy = http.createServer(forward);
+  if (proxy) {
+    proxy.on("connection", (socket) => {
+      proxySockets.add(socket);
+      socket.once("close", () => proxySockets.delete(socket));
+    });
+    proxy.listen(0, "127.0.0.1");
+    await once(proxy, "listening");
+  }
+  origin = `${protocol === "h2" ? "https" : "http"}://127.0.0.1:${proxy?.address().port ?? hostPort}`;
   await startHost();
   const rpc = await rpcClient();
   for (const name of ["ecommerce-outbound", "software-development"]) {
@@ -363,12 +365,12 @@ try {
   const unrelated = await ready(pages[2], b.path, "订单列表");
   await ready(pages[3], software.path, "工作总览");
   const independent = await ready(pages[4], a.path, "订单列表");
-  for (let i = 0; i < 50 && variant === "candidate"; i++) {
+  for (let i = 0; i < 50 && variant === "candidate" && !direct; i++) {
     if (capture().filter(({ project }) => project === a.id).length === 2) break;
     await delay(200);
   }
   held = capture();
-  if (variant === "candidate") {
+  if (variant === "candidate" && !direct) {
     assert(
       held.every((connection) => !connection.bridged),
       JSON.stringify(held),
@@ -421,7 +423,10 @@ try {
       }, planned);
     await writer.getByRole("button", { name, exact: true }).waitFor();
     sample.writer_visible_ms = performance.now() - before;
-    if (interrupted) blocked.delete(a.id);
+    if (interrupted) {
+      blocked.delete(a.id);
+      if (direct) await second.setOffline(false);
+    }
     await Promise.all(
       [observer, independent].map(async (frame, index) => {
         const target = frame.getByRole("button", { name, exact: true });
@@ -441,6 +446,7 @@ try {
 
   await order("CAPACITY-001");
   blocked.add(a.id);
+  if (direct) await second.setOffline(true);
   for (const connection of active)
     if (connection.sample.project === a.id) {
       connection.upstream.destroy();
@@ -466,6 +472,10 @@ try {
       page.waitForFunction(recovered, beforeRestart[index]),
     ]);
     if (await key.isVisible()) {
+      assert(
+        !direct,
+        "loopback Host must restore the session without prompting",
+      );
       await key.fill(accessToken);
       await page
         .getByRole("button", { name: "验证并连接", exact: true })
