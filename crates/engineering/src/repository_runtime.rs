@@ -69,6 +69,44 @@ fn connection_target(project: &Value) -> Value {
     })
 }
 
+// The v64 records remain immutable. Interpret their frozen guards against the
+// corresponding v65 ledger key when resuming the original operation.
+fn stored_guard(project: &str, mut guard: ResourceVersion) -> Result<ResourceVersion> {
+    let id = &guard.resource.id;
+    guard.resource = match guard.resource.kind.as_str() {
+        "repository_operation" => operation_key(project, id),
+        "repository_worktree" => workspace_key(project, id),
+        "head" => revision_key(project, id),
+        "repository_owner_eligible" => {
+            let (original, owner, kind, slot): (String, String, String, Option<String>) =
+                serde_json::from_str(id).map_err(|e| err("storage", e.to_string()))?;
+            require(
+                original == project && kind == "governance" && slot.is_none(),
+                "旧工作副本资格与原项目或原归属不匹配",
+            )?;
+            ResourceKey::new(
+                "extension_owner_eligible",
+                json!([STORAGE_EXTENSION, project, WORKSPACE_RESOURCE, owner]).to_string(),
+            )
+        }
+        _ => return Ok(guard),
+    };
+    Ok(guard)
+}
+
+fn stored_basis(project: &str, value: &Value) -> Result<ReadSet> {
+    let basis: ReadSet =
+        serde_json::from_value(value.clone()).map_err(|e| err("storage", e.to_string()))?;
+    ReadSet::new(
+        basis
+            .versions()
+            .iter()
+            .cloned()
+            .map(|guard| stored_guard(project, guard))
+            .collect::<Result<Vec<_>>>()?,
+    )
+}
+
 impl RepositoryRuntime<'_> {
     pub(crate) fn query_repository(&self, params: &Value) -> Result<Value> {
         let project = self
@@ -610,8 +648,7 @@ impl<'a> RepositoryRuntime<'a> {
                         && original.data["action"] == json!(op.action),
                     "仓库操作改变了原授权",
                 )?;
-                basis = serde_json::from_value(original.data["basis"].clone())
-                    .map_err(|e| err("storage", e.to_string()))?;
+                basis = stored_basis(&op.project_id, &original.data["basis"])?;
                 basis = basis.merge([version(&authorization)])?;
                 target = original.data["connection_target"].clone();
             }
@@ -828,16 +865,23 @@ impl<'a> RepositoryRuntime<'a> {
                     .as_ref()
                     .repository_operation(&operation)
             } else {
-                crate::ports::engineering_services(self.0)
+                let inspected = crate::ports::engineering_services(self.0)
                     .git
                     .as_ref()
-                    .inspect_repository_operation(&operation)?
-                    .ok_or_else(|| {
-                        err(
-                            "needs_reconciliation",
-                            "原仓库操作结果未知；只核对原身份，不重发",
-                        )
-                    })
+                    .inspect_repository_operation(&operation)?;
+                let result = inspected.ok_or_else(|| {
+                    err(
+                        "needs_reconciliation",
+                        "原仓库操作结果未知；只核对原身份，不重发",
+                    )
+                });
+                if result.is_err()
+                    && effect.data["operation_version"]["resource"]["kind"]
+                        != "repository_operation"
+                {
+                    return result.map(|_| ());
+                }
+                result
             };
             let mut row = record(
                 "repository_effect_observation",
@@ -886,9 +930,7 @@ impl<'a> RepositoryRuntime<'a> {
                         if let Err(original_error) = &result
                             && matches!(operation.action, RepositoryAction::Connect { .. })
                         {
-                            let mut basis: ReadSet =
-                                serde_json::from_value(effect.data["basis"].clone())
-                                    .map_err(|e| err("storage", e.to_string()))?;
+                            let mut basis = stored_basis(&op.project_id, &effect.data["basis"])?;
                             self.check_connection_target(
                                 &operation,
                                 &effect.data["connection_target"],
@@ -966,7 +1008,7 @@ impl<'a> RepositoryRuntime<'a> {
         let current = if reconcile || recover_legacy {
             version(&selected)
         } else {
-            expected
+            stored_guard(&op.project_id, expected)?
         };
         let observation = positive
             .as_ref()
@@ -977,8 +1019,7 @@ impl<'a> RepositoryRuntime<'a> {
             });
         let actual = positive.map(|(_, r)| r).unwrap_or(result);
         let mut changes = vec![];
-        let mut reads: ReadSet = serde_json::from_value(effect.data["basis"].clone())
-            .map_err(|e| err("storage", e.to_string()))?;
+        let mut reads = stored_basis(&op.project_id, &effect.data["basis"])?;
         let evidence = ReadSet::new(vec![
             current.clone(),
             observation.clone(),

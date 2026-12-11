@@ -46,8 +46,8 @@ pub use ports::{
 };
 pub use repository::*;
 pub use repository_ledger::{
-    STORAGE_EXTENSION, WORKSPACE_RESOURCE, operation_key, revision_change, revision_key,
-    workspace_change, workspace_key,
+    STORAGE_EXTENSION, WORKSPACE_RESOURCE, operation_key, operation_value, revision_change,
+    revision_key, workspace_change, workspace_key,
 };
 pub use testing::*;
 

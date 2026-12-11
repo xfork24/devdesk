@@ -174,6 +174,8 @@ fn storage(e: impl std::fmt::Display + std::fmt::Debug) -> Error {
 mod dataset;
 #[path = "storage/file_artifacts.rs"]
 mod file_artifacts;
+#[path = "storage/schema_migration/mod.rs"]
+pub mod schema_migration;
 #[path = "storage/sql_rows.rs"]
 mod sql_rows;
 #[path = "storage/store_impls/catalog.rs"]

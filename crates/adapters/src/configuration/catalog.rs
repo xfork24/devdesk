@@ -31,6 +31,7 @@ impl GlobalStore {
     pub fn open(path: &Path) -> Result<Self> {
         factory_bundle::initialize()?;
         let (root, lock) = lock_dataset(path)?;
+        schema_migration::require_no_pending(&root)?;
         require(
             !root.join("project.sqlite3").exists(),
             "旧单库数据集已不再支持，请使用当前分库布局",
@@ -41,12 +42,12 @@ impl GlobalStore {
             .map_err(storage)?;
         require(
             version == 0 || version == GLOBAL_SCHEMA_VERSION,
-            "数据集协议不兼容；请使用新的空数据目录",
+            "数据集协议不兼容；全局 v24 请停机运行 storage upgrade-global，其他旧版请只读导出",
         )?;
         if version == GLOBAL_SCHEMA_VERSION {
             validate_global_layout(&connection)?;
-            storage_maintenance::checkpoint(&connection)?;
             preflight_engineering_databases(&root, &connection)?;
+            storage_maintenance::checkpoint(&connection)?;
         }
         connection
             .execute_batch(
@@ -523,7 +524,11 @@ fn preflight_engineering_databases(root: &Path, global: &Connection) -> Result<(
     for row in projects {
         let (id, published) = row.map_err(storage)?;
         let path = match SqliteStore::project_path(root, &id) {
-            Ok(path) => path.join("project.sqlite3"),
+            Ok(path) => {
+                schema_migration::require_no_pending(&path)?;
+                schema_migration::check_old_filename(&path)?;
+                path.join("project.sqlite3")
+            }
             Err(error) if error.code == domain_packages::DOMAIN_STORAGE_UNAVAILABLE => continue,
             Err(error) => return Err(error),
         };
@@ -541,7 +546,10 @@ fn preflight_engineering_databases(root: &Path, global: &Connection) -> Result<(
             status?;
         }
     }
-    let path = SqliteStore::global_discussion_path(root)?.join("project.sqlite3");
+    let discussion = SqliteStore::global_discussion_path(root)?;
+    schema_migration::require_no_pending(&discussion)?;
+    schema_migration::check_old_filename(&discussion)?;
+    let path = discussion.join("project.sqlite3");
     if path.exists() {
         reject_symlink(&path)?;
         let status = check_engineering_baseline(&path);
@@ -593,13 +601,16 @@ fn validate_project_copy(project: &Project, path: &Path) -> Result<()> {
 }
 
 pub(super) fn check_engineering_baseline(path: &Path) -> Result<()> {
+    if let Some(root) = path.parent() {
+        schema_migration::require_no_pending(root)?;
+    }
     let connection = connection_pool::ManagedConnection::read_only(path)?;
     let version: u32 = connection
         .query_row("PRAGMA user_version", [], |r| r.get(0))
         .map_err(storage)?;
     require(
         version == PROJECT_SCHEMA_VERSION,
-        "数据集协议不兼容（当前需要 v65 项目库，请归档旧项目库后重建）",
+        "数据集协议不兼容（当前需要 v65 项目库。v64 请停机运行 storage migrate，更早版本请只读导出）",
     )?;
     check_dataset_layout(&connection)
 }

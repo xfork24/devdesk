@@ -2,10 +2,18 @@
 
 | 文件 | 数据库 | user_version |
 |---|---|---:|
-| `global/schema.sql` | `<data>/global.sqlite3`，共享源配置、安装与项目索引 | 25 |
-| `project/schema.sql` | `<data>/projects/<id>/project.sqlite3`，项目源选择、材料与执行事实 | 64 |
+| `global/schema.sql` | `<data>/core/global.sqlite3`，共享源配置、安装与项目索引 | 25 |
+| `project/schema.sql` | `<storage>/projects/<id>/project.sqlite3` 或全局讨论库，项目源选择、材料与执行事实 | 65 |
 
 数据集标记为 `devdesk-profile-runtime-v2`。空库在事务中创建当前结构；清空后仅剩标记、锁及 Finder 元数据的目录可重新初始化。Host 启动时按当前版本检查已初始化的全局库。
+
+| 源版本 | 当前写入版本 | 固定源码与恢复路径 |
+|---|---|---|
+| 全局 v24 | v25 | `444ebea8419982735ee4ffcd4ee3b1bea3abafbf`，[源基线](global/schema-v24.sql)、[迁移 SQL](global/migrate-24-to-25.sql) |
+| 项目与全局讨论 v64 | v65 | `b9afec62ab95d4df8c83f7a712afd04d181a1634`，[源基线](project/schema-v64.sql)、[迁移命令及数据保留](../docs/design/data-and-recovery.md#离线存储升级与回退) |
+| 项目 v62 | 只读导出 | `444ebea8419982735ee4ffcd4ee3b1bea3abafbf`，[旧版只读导出](../docs/design/data-and-recovery.md#旧版只读导出) |
+
+每次修改写入基线须同时提交版本矩阵、迁移或只读导出路径，以及对应制品的数据夹具结果。旧基线 SQL 作为离线校验输入，Host 运行只采用当前写入基线。
 
 global 24 使用 `devdesk-host storage upgrade-global --data PATH` 离线升级到 25。迁移保留安装登记、配置与凭据引用。命令在数据集独占锁下完成 WAL 检查点、库外备份和原子升级。
 

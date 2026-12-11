@@ -136,13 +136,13 @@ macOS 钥匙串的后台调用和显式授权隔离由 `cargo test -p devdesk-ad
 
 日志、JSON/JSONL、截图和临时脚本写入临时目录；计划目录只保留 Markdown 计划、合同和执行报告。
 
-Harness 编排回归由 `crates/adapters/tests/orchestration.rs` 验证显式驱动、版本、替代材料、绕过、有界委托和原生调用来源。`tests/entrypoints/dataset_protocol.py` 覆盖不兼容旧库保护及 v24 → v25 离线升级。
+Harness 编排回归由 `crates/adapters/tests/orchestration.rs` 验证显式驱动、版本、替代材料、绕过、有界委托和原生调用来源。`tests/entrypoints/dataset_protocol.py` 覆盖空目录初始化及不兼容旧库保护。全局 v24 → v25、项目及讨论 v64 → v65 和旧项目只读导出的结果见[存储兼容性验收](../docs/plans/architecture-review-2026-12-11/storage-compatibility/ACCEPTANCE.md)。
 
-已有旧版 Host 时，可用本地模型重演旧讨论、权限漂移、后继会话与升级后的 Pi 工具链。探针创建隔离数据集并执行实际 Docker，无需系统凭据。
+使用存储基线兼容的旧版 Host 时，可用本地模型重演旧讨论、权限漂移、后继会话与升级后的 Pi 工具链。探针创建隔离数据集并执行实际 Docker，无需系统凭据。历史 v24 Host 的 v62 项目及讨论使用只读导出验收。
 
 ```bash
 python3 tests/entrypoints/pi_harness.py --binary target/debug/devdesk-host \
-  --v24-binary /path/to/v24/devdesk-host --reports /tmp/devdesk-pi-upgrade
+  --v25-binary /path/to/previous/devdesk-host --reports /tmp/devdesk-pi-upgrade
 ```
 
 同一入口以 `--provider opencode` 或 `--provider mcode` 核验正式 Runtime 配方、续跑、取消、冻结权限、两个依赖步骤的实际平台回执及项目 HTTP 回执。可加 `--v25-binary` 使用批次 A Host 先准备隔离数据集，验证批次 B 更新目录和显式重绑后的历史恢复。

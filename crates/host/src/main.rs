@@ -922,7 +922,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
     }
     if args.iter().any(|a| a == "--help") {
         println!(
-            "DevDesk {}\nUsage: devdesk-host [--data PATH | --setup] [--host IP] [--port 4317] [--public-url http(s)://HOST:PORT] [--web-dir DIR] [--prepare-credentials]\n       devdesk-host --data PATH --authorize-credential REFERENCE\n       devdesk-host sandbox-policy --print|--check|--install\nDefault data parent: ./data. Use --setup to choose a data parent in the Web setup page.\nDefault host: 127.0.0.1. Remote listening requires DEVDESK_ACCESS_TOKEN (32+ characters).\nWithout --web-dir the Host serves the client protocol only.\n--prepare-credentials requires startup credential checks to succeed before opening the workspace.",
+            "DevDesk {}\nUsage: devdesk-host [--data PATH | --setup] [--host IP] [--port 4317] [--public-url http(s)://HOST:PORT] [--web-dir DIR] [--prepare-credentials]\n       devdesk-host --data PATH --authorize-credential REFERENCE\n       devdesk-host sandbox-policy --print|--check|--install\n       devdesk-host storage plan|migrate|upgrade-global|rollback --data PATH\nDefault data parent: ./data. Use --setup to choose a data parent in the Web setup page.\nDefault host: 127.0.0.1. Remote listening requires DEVDESK_ACCESS_TOKEN (32+ characters).\nWithout --web-dir the Host serves the client protocol only.\n--prepare-credentials requires startup credential checks to succeed before opening the workspace.",
             env!("CARGO_PKG_VERSION")
         );
         return Ok(());
@@ -970,6 +970,36 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
             }
             _ => return Err("Usage: devdesk-host sandbox-policy --print|--check|--install".into()),
         }
+        return Ok(());
+    }
+    if args.first().is_some_and(|command| command == "storage") {
+        use devdesk_adapters::schema_migration::{Action, run};
+        let usage = "Usage: devdesk-host storage plan|migrate|upgrade-global|rollback --data PATH";
+        let [_, operation, option, path] = args.as_slice() else {
+            return Err(usage.into());
+        };
+        if option != "--data" || path.is_empty() {
+            return Err(usage.into());
+        }
+        let action = match operation.as_str() {
+            "plan" => Action::Plan,
+            "migrate" => Action::Upgrade,
+            "upgrade-global" => Action::UpgradeGlobal,
+            "rollback" => Action::Rollback,
+            _ => return Err(usage.into()),
+        };
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&run(std::path::Path::new(path), action).map_err(
+                |error| {
+                    format!(
+                        "{} ({})",
+                        error,
+                        serde_json::to_string(&error.context).unwrap_or_default()
+                    )
+                }
+            )?)?
+        );
         return Ok(());
     }
     let option = |name: &str| {

@@ -476,8 +476,12 @@ def rehearse_upgrade(args, server, reports, start, stop):
                                            "--data", str(reports / "data")], text=True)
         migration = json.loads(upgrade)
         (reports / "upgrade.json").write_text(upgrade)
-        assert migration["source_version"] == 24 and migration["target_version"] == 25
-        assert migration["runtime_installations"] >= 2
+        assert migration["state"] == "upgraded"
+        item, = migration["journal"]["items"]
+        assert item["source"]["kind"] == "global"
+        assert item["source"]["version"] == 24 and item["target_version"] == 25
+        with sqlite3.connect(f"{(reports / 'data/core/global.sqlite3').as_uri()}?mode=ro", uri=True) as database:
+            assert database.execute("SELECT count(*) FROM runtime_installations").fetchone()[0] >= 2
     else:
         with sqlite3.connect(f"{(reports / 'data/core/global.sqlite3').as_uri()}?mode=ro", uri=True) as database:
             assert database.execute("PRAGMA user_version").fetchone() == (25,)
@@ -557,9 +561,12 @@ def main():
     def start(binary=None):
         nonlocal host
         binary = binary or args.binary
+        data = reports / "data"
+        if args.v24_binary and binary == args.v24_binary:
+            data /= "core"
         log = reports / f"host-{time.time_ns()}.log"
         with log.open("w") as stream:
-            host = subprocess.Popen([str(binary.resolve()), "--data", str(reports / "data"), "--port", "0"],
+            host = subprocess.Popen([str(binary.resolve()), "--data", str(data), "--port", "0"],
                                     stdout=stream, stderr=subprocess.STDOUT)
 
         def endpoint():

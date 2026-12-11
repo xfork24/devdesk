@@ -10,7 +10,7 @@ DevDesk 采用嵌入式 SQLite 承载结构化状态与索引，采用内容寻�
 |---|---|---|
 | 数据集标记文件 | `devdesk-profile-runtime-v2` | 不兼容旧数据集原地拒载，避免静默破坏数据 |
 | 全局库布局与版本 | `single-host-domain-packages-v1` / **`user_version = 25`** | 全局库 `v24` 须停机运行离线升级命令 `devdesk-host storage upgrade-global --data PATH` 升至 `v25` |
-| 项目库与全局讨论库版本 | **`user_version = 65`** | 在写入前拒绝 `v64` 及更早的库，包括旧的 `engineering.sqlite3` 布局。保留并归档旧目录，再使用空目录初始化 |
+| 项目库与全局讨论库版本 | **`user_version = 65`** | v64 可离线迁移。更早版本在写入前拒绝，使用只读归档导出 |
 
 项目工程库通过 `dataset_layout` 表记录其演进形态，当前包含 4 种布局契约：
 
@@ -51,7 +51,7 @@ data/
 | `extension_resources` | 保存扩展资源及其版本。Git 工作区和代码版本使用此表。 |
 | `extension_state` | 保存扩展命名空间内的版本化状态。外部扩展可经 Host 回调在当前作用域内读写。 |
 
-L0 通过 `resource_versions` 核对并发版本。封存终态工作项时，Host 按归属带走相关操作、资源、状态和版本，清理时保留其他工作仍引用的记录。工程扩展的仓库操作已迁入此账本。项目维护命令 `storage migrate` 适用于 Host 能打开的布局，旧 v64 项目库和讨论库需遵守上面的归档与重建流程。参见[项目基线 SQL](../../sql/project/schema.sql)和[扩展账本实现](../../crates/adapters/src/extensions/extension_ledger.rs)。
+L0 通过 `resource_versions` 核对并发版本。封存终态工作项时，Host 按归属带走相关操作、资源、状态和版本，清理时保留其他工作仍引用的记录。工程扩展的仓库操作已迁入此账本。`storage migrate` 离线迁移 v64 项目与全局讨论。终态封存包的原始字节和摘要保持不变，旧工程记录在打开该包的临时读取副本时转换。参见[项目基线 SQL](../../sql/project/schema.sql)和[扩展账本实现](../../crates/adapters/src/extensions/extension_ledger.rs)。
 
 ## 存储分层与数据生命周期
 
@@ -68,19 +68,33 @@ L0 通过 `resource_versions` 核对并发版本。封存终态工作项时，Ho
 
 已有项目在 Host 独占打开时将 `features/` 原子改名为 `workflows/`。包内容、文件名和索引摘要沿用原值。一个工作包按工作项保存，可以包含同一工作项的根流程和子流程。
 
-### 离线存储维护 CLI
+### 离线存储升级与回退
 
-停机状态下（不再有 Host 持有数据集锁），运维人员可通过 `devdesk-host storage` 执行显式维护命令：
-
-| 子命令 | 作用 |
+| 命令 | 作用 |
 |---|---|
-| `storage upgrade-global --data PATH` | 持独占锁在数据集外备份 `v24` 全局库后，将其离线升级至 `v25` 并保留全部领域包安装记录 |
-| `storage migrate --data PATH --project ID` | 执行项目存储结构迁移与布局对齐 |
-| `storage compact --data PATH --project ID` | 合并仍被引用的正文对象，逐条校验摘要后回收散落文件 |
-| `storage archive --data PATH --project ID` | 对已停止且无在途容器的项目执行冷历史归档与终态原生会话目录清退 |
-| `storage archive-feature --data PATH --project ID` | 将符合条件的旧终态工作项发布为 `.pack`（核验读回后可带 `--retire-sources` 清退旧文件与干净工作树） |
-| `storage split-feature --data PATH --project ID --feature FID` | 为既有旧格式工作包补齐命令回执与版本索引，并清退主项目库中的冗余副本 |
-| `storage rebuild-workflow-display --data PATH --project ID` | 按固定项目事件位置批量重建 `v65` 工作流展示投影并校验数量与引用 |
+| `storage plan --data PATH` | 列出源路径、作用域、版本、WAL 和内容摘要。已有切换时返回待处理清单 |
+| `storage migrate --data PATH` | 迁移全局 v24、项目 v64 和全局讨论 v64。已在当前版本的库可混用 |
+| `storage upgrade-global --data PATH` | 单独升级全局 v24，保留安装登记、配置、凭据引用与领域包登记 |
+| `storage rollback --data PATH` | 在切换回执持久化前恢复仍处于切换中的全部原库 |
+
+先停机，确认外部领域存储已挂载，且项目路径和归属登记保持原样。按 Core 数据集锁、规范绝对路径排序的项目锁获取独占访问。外部项目候选文件写在原目录，确保替换在同一文件系统内原子完成。旧模型不兼容、项目锁已占用、归属不清楚或正文缺失时，升级会给出失败原因。
+
+迁移将在数据父目录的同级 `.devdesk-storage-backups/<迁移ID>/` 保存备份。每个需转换的库有一份可打开的 `original.sqlite3`，原库有非空 WAL 时另存检查点前的 SQLite 与 WAL。已是当前版的参与库有独立快照。清单保存数据库、版本、文件摘要及备份路径。已封存正文、归档包、冷历史和登记库随备份保留。系统凭据与工作树继续由运维备份负责，迁移保持其路径和不透明凭据引用。
+
+所有候选完成 SQLite 完整性检查、外键检查及其引用文件核对后，Host 才持久化切换清单。中断后再次运行 `storage migrate` 可继续。也可在回执持久化前执行 `storage rollback`。Host 有未完成清单时会在数据库写入前拒绝启动；共享外部项目在切换完成前也有自己的写入门禁。切换回执为 `receipt.json`。成功后再次运行升级返回 `unchanged`。备份保存期限按现有备份保留政策处理。
+
+历史 v24 Host 的 `--data` 直接指向包含 `global.sqlite3` 的目录。若其目录已命名为 `core`，为新版选择其父目录，可保留凭据存储使用的规范绝对路径。其他目录布局先完整归档，在新版数据父目录下单独安置 Core 拷贝，再执行全局升级。移动 Core 路径后，系统凭据需要按新路径重新授权或配置。若旧项目数据库仍是 `engineering.sqlite3`，按下面的只读流程导出。
+
+#### 旧版只读导出
+
+为无法迁移的旧库保留完整目录，并记录实际使用的二进制版本或源码提交。停机后运行：
+
+```bash
+python3 scripts/storage/export-legacy.py --core /path/to/old-data \
+  --database /path/to/old-data/projects/ID/engineering.sqlite3 --output /path/to/new-export
+```
+
+`raw/` 保存能独立打开的 SQLite 快照和保留的归档文件，`MANIFEST.json` 记录源版本与 SHA-256。 `facts.jsonl` 是这些物理行的展示，包含原始引用，按记录需要交给其配套旧 Host 解码。旧 Host 启动可能写入，应用层历史只在导出后的另一个副本上读取。验收覆盖真实项目 v62。固定源码和验证记录见[存储兼容性验收](../plans/architecture-review-2026-12-11/storage-compatibility/ACCEPTANCE.md)。
 
 ## 并发控制与命令幂等
 

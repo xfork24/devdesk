@@ -96,4 +96,4 @@ with tempfile.TemporaryDirectory(prefix="devdesk-protocol-") as temp:
                     child.terminate()
                     child.wait(timeout=15)
 
-print("PASS dataset initialization: empty directory, hidden remnants, Web setup, restart; incompatible data retained; explicit global 24 to 25 upgrade and idempotent replay")
+print("PASS dataset initialization: empty directory, hidden remnants, Web setup, restart; incompatible data retained")

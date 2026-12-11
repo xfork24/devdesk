@@ -212,6 +212,14 @@ pub(super) fn is_archived_text(text: &str) -> bool {
     locator(text).is_some()
 }
 
+pub(super) fn verify_migration_history(conn: &Connection) -> Result<()> {
+    let _scope = read_scope();
+    for id in referenced_blocks(conn)? {
+        block(conn, id)?;
+    }
+    Ok(())
+}
+
 fn referenced_blocks(conn: &Connection) -> Result<BTreeSet<i64>> {
     let mut query = conn.prepare(
         "SELECT json_extract(data,'$.\"$devdesk_history_v1\"') FROM governance_records WHERE instr(data,'$devdesk_history_v1')>0

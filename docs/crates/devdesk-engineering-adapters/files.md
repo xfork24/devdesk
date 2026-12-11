@@ -16,6 +16,7 @@
 | [src/github_auth.rs](../../../crates/engineering-adapters/src/github_auth.rs) | [Git、工作树与 GitHub 交付](git-and-github.md)（GitHub 凭据检查与脱敏命令准备） |
 | [src/github_delivery.rs](../../../crates/engineering-adapters/src/github_delivery.rs) | [Git、工作树与 GitHub 交付](git-and-github.md)（远端分支保护观察、CAS 推送与 marker PR 门禁） |
 | [src/lib.rs](../../../crates/engineering-adapters/src/lib.rs) | [engineering-adapters 概览](overview.md)（`register()`、`execution_adapters(root)` 与扩展提供者注册） |
+| [src/storage_migration.rs](../../../crates/engineering-adapters/src/storage_migration.rs) | The v64 engineering rows and the v65 engineering extension use the same domain types. Keep the legacy encodings at this boundary. |
 | [src/tests.rs](../../../crates/engineering-adapters/src/tests.rs) | [受管 Docker 测试执行器（`src/tests.rs`）](test-runner.md)（**生产代码** `CommandTests` 实现 `ports::Tests`） |
 | [tests/command_tests.rs](../../../crates/engineering-adapters/tests/command_tests.rs) | [受管 Docker 测试执行器（`src/tests.rs`）](test-runner.md)（`CommandTests` 集成测试） |
 | [tests/configured_workflows.rs](../../../crates/engineering-adapters/tests/configured_workflows.rs) | [受管 Docker 测试执行器（`src/tests.rs`）](test-runner.md)（扩展组准入与配置工作流集成测试） |

@@ -426,6 +426,7 @@ pub(crate) fn with_database<T>(
             rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
         )
         .map_err(storage)?;
+        schema_migration::upgrade_archived_view(&read_only, temporary.path())?;
         // The SQLite handle retains the unlinked file for its bounded cache lifetime.
         drop(temporary);
         cache.0.push((key, digest.into(), read_only));
