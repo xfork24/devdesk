@@ -8,7 +8,7 @@ impl DomainPackages {
         id: &str,
     ) -> Result<String> {
         let (slot, clock_epoch) = self.resolve_slot(domain_id, epoch)?;
-        let guard = slot.state.read().unwrap();
+        let guard = self.read_slot(&slot)?;
         let entry = guard
             .as_ref()
             .ok_or_else(|| err("domain_inactive", "当前没有活动领域"))?;
@@ -43,7 +43,7 @@ impl DomainPackages {
         };
         let (slot, clock_epoch) =
             self.resolve_slot(domain_id.or(inferred_domain.as_deref()), epoch)?;
-        let guard = slot.state.read().unwrap();
+        let guard = self.read_slot(&slot)?;
         let entry = guard
             .as_ref()
             .ok_or_else(|| err("domain_inactive", "当前没有活动领域"))?;
@@ -127,7 +127,7 @@ impl DomainPackages {
         let slot = self
             .slot_if_present(&domain)
             .ok_or_else(|| err("domain_inactive", "项目所属领域当前不可用"))?;
-        let guard = slot.state.read().unwrap();
+        let guard = self.read_slot(&slot)?;
         let entry = guard
             .as_ref()
             .ok_or_else(|| err("domain_inactive", "项目所属领域当前不可用"))?;
@@ -149,11 +149,11 @@ impl DomainPackages {
         let slot = self
             .slot_if_present(&domain)
             .ok_or_else(|| err("domain_inactive", "项目所属领域当前不可用"))?;
-        let guard = slot.state.read().unwrap();
+        let guard = self.read_slot(&slot)?;
         let entry = guard
             .as_ref()
             .ok_or_else(|| err("domain_inactive", "项目所属领域当前不可用"))?;
-        let clock_epoch = self.clock.read().unwrap().epoch;
+        let clock_epoch = self.read_clock()?.epoch;
         Self::verify_domain_epoch(epoch, entry.epoch, clock_epoch)?;
         let undeclared = types
             .iter()
@@ -191,7 +191,7 @@ impl DomainPackages {
         &self,
         domain_id: Option<&str>,
     ) -> Result<Vec<ConfigurationRecord>> {
-        let (_, primary, enabled) = self.enabled_snapshot();
+        let (_, primary, enabled) = self.enabled_snapshot()?;
         let target = domain_id.or(primary.as_deref());
         let required = target
             .and_then(|id| enabled.iter().find(|(k, _)| k == id))
@@ -290,7 +290,7 @@ impl DomainPackages {
             domain_id.map(str::to_owned)
         };
         let (slot, clock_epoch) = self.resolve_slot(resolved_domain.as_deref(), epoch)?;
-        let guard = slot.state.read().unwrap();
+        let guard = self.read_slot(&slot)?;
         let entry = guard
             .as_ref()
             .ok_or_else(|| err("domain_inactive", "当前没有活动领域"))?;
@@ -372,7 +372,7 @@ impl DomainPackages {
         action: impl FnOnce(&str, &str, &[ConfigurationRecord], &[String], Option<Value>) -> Result<T>,
     ) -> Result<T> {
         let (slot, clock_epoch) = self.resolve_slot(domain_id, epoch)?;
-        let guard = slot.state.read().unwrap();
+        let guard = self.read_slot(&slot)?;
         let entry = guard
             .as_ref()
             .ok_or_else(|| err("domain_inactive", "当前没有活动领域"))?;
@@ -406,9 +406,9 @@ impl DomainPackages {
             return None;
         }
         let slot = self.slot_if_present(domain_id)?;
-        let guard = slot.state.read().unwrap();
+        let guard = self.read_slot(&slot).ok()?;
         let entry = guard.as_ref()?;
-        let clock_epoch = self.clock.read().unwrap().epoch;
+        let clock_epoch = self.read_clock().ok()?.epoch;
         if (epoch != entry.epoch && epoch != clock_epoch) || entry.package.digest != digest {
             return None;
         }

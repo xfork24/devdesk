@@ -387,11 +387,7 @@ impl Engine {
         if !self.store.has_pending_tool_calls()? {
             return Ok(());
         }
-        let after = self
-            .tool_cursor
-            .lock()
-            .map_err(|e| err("storage", e.to_string()))?
-            .clone();
+        let after = self.tool_cursor.lock().clone();
         let page = self.store.tool_call_page(after.as_deref())?;
         let started = std::time::Instant::now();
         let mut visited = 0;
@@ -460,10 +456,7 @@ impl Engine {
         } else {
             page.next_after
         };
-        *self
-            .tool_cursor
-            .lock()
-            .map_err(|e| err("storage", e.to_string()))? = next;
+        *self.tool_cursor.lock() = next;
         failure.map_or(Ok(()), Err)
     }
     pub fn with_tool_executor(mut self, executor: Arc<dyn ports::ToolExecutor>) -> Self {

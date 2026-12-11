@@ -237,7 +237,6 @@ impl Engine {
         let after = self
             .runtime_callback_cursors
             .lock()
-            .map_err(|e| err("storage", e.to_string()))?
             .get(&key)
             .cloned()
             .unwrap_or_default();
@@ -270,7 +269,6 @@ impl Engine {
             }
             self.runtime_callback_cursors
                 .lock()
-                .map_err(|e| err("storage", e.to_string()))?
                 .insert(key.clone(), id.clone());
             let selected = one(
                 self.store.as_ref(),

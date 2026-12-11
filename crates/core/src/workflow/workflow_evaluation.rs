@@ -807,10 +807,7 @@ impl Engine {
         let mut visited = 0;
         let status_key = "workflow-observation-status";
         let start = {
-            let mut cursors = self
-                .runtime_callback_cursors
-                .lock()
-                .map_err(|e| err("storage", e.to_string()))?;
+            let mut cursors = self.runtime_callback_cursors.lock();
             let next = cursors
                 .get(status_key)
                 .and_then(|s| s.parse::<usize>().ok())
@@ -837,7 +834,6 @@ impl Engine {
                     let after = self
                         .runtime_callback_cursors
                         .lock()
-                        .map_err(|e| err("storage", e.to_string()))?
                         .get(&key)
                         .cloned()
                         .unwrap_or_default();
@@ -891,7 +887,6 @@ impl Engine {
                         }
                         self.runtime_callback_cursors
                             .lock()
-                            .map_err(|e| err("storage", e.to_string()))?
                             .insert(key.clone(), id.clone());
                         let resources = root.step(self, id)?;
                         self.native_workflow_step_observation(&root, &resources)?;

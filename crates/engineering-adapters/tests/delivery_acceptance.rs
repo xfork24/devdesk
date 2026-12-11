@@ -287,6 +287,18 @@ fn actual_docker_red_green_candidate_reports_and_git_diff_match_their_specs() {
         tests.cleanup_test(request).unwrap();
     }
     println!(
+        "{}",
+        json!({
+            "image_id": image,
+            "git": {"base": base, "source": green_revision, "candidate": candidate},
+            "test_doc": test_doc,
+            "receipts": {"red": red, "green": green, "candidate": candidate_tests},
+            "test_report_artifacts": artifacts,
+            "diff": patch,
+            "diff_artifact": diff,
+        })
+    );
+    println!(
         "Actual Docker: Red assertion failure, Green and candidate pass; 3 Test Reports validated; independent Test Doc and fixed-object Diff validated and persisted; no remote publish."
     );
 }

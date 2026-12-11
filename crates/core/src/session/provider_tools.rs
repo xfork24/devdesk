@@ -107,11 +107,7 @@ impl Engine {
     /// Recovery replays saved observations and their own durable checkpoints.
     /// It never polls the provider again or substitutes a newer Turn baseline.
     pub(crate) fn resume_provider_polls(&self) -> Result<()> {
-        let after = self
-            .provider_poll_cursor
-            .lock()
-            .map_err(|e| err("storage", e.to_string()))?
-            .clone();
+        let after = self.provider_poll_cursor.lock().clone();
         let mut page = self.store.provider_poll_page(after.as_deref())?;
         if page.ids.is_empty() && after.is_some() {
             page = self.store.provider_poll_page(None)?;
@@ -215,10 +211,7 @@ impl Engine {
                 }
             }
         }
-        *self
-            .provider_poll_cursor
-            .lock()
-            .map_err(|e| err("storage", e.to_string()))? = if visited < page.ids.len() {
+        *self.provider_poll_cursor.lock() = if visited < page.ids.len() {
             last
         } else {
             page.next_after
@@ -871,11 +864,7 @@ impl Engine {
             .map(|r| r.result)
     }
     pub fn drive_provider_tool_intents(&self) -> Result<()> {
-        let after = self
-            .provider_tool_cursor
-            .lock()
-            .map_err(|e| err("storage", e.to_string()))?
-            .clone();
+        let after = self.provider_tool_cursor.lock().clone();
         let mut page = self.store.provider_tool_intent_page(after.as_deref())?;
         if page.ids.is_empty() && after.is_some() {
             page = self.store.provider_tool_intent_page(None)?;
@@ -896,10 +885,7 @@ impl Engine {
                 failure.get_or_insert(error);
             }
         }
-        *self
-            .provider_tool_cursor
-            .lock()
-            .map_err(|e| err("storage", e.to_string()))? = if visited < page.ids.len() {
+        *self.provider_tool_cursor.lock() = if visited < page.ids.len() {
             last
         } else {
             page.next_after

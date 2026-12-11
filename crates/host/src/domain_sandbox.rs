@@ -156,6 +156,7 @@ pub(super) struct Claims {
     contribution: String,
 }
 
+#[derive(Clone)]
 struct Lease {
     claims: Claims,
     bridge_token: String,
@@ -166,6 +167,26 @@ struct Lease {
 #[derive(Default)]
 pub(super) struct DomainSandbox {
     leases: Mutex<HashMap<String, Lease>>,
+}
+
+impl DomainSandbox {
+    fn leases(&self) -> std::sync::MutexGuard<'_, HashMap<String, Lease>> {
+        self.leases.lock().unwrap_or_else(|interrupted| {
+            // Membership is published in one replacement. An interrupted edit leaves
+            // the previous complete leases, including their expiry receivers, in place.
+            let leases = interrupted.into_inner();
+            self.leases.clear_poison();
+            leases
+        })
+    }
+
+    fn edit_leases<T>(&self, edit: impl FnOnce(&mut HashMap<String, Lease>) -> T) -> T {
+        let mut leases = self.leases();
+        let mut next = leases.clone();
+        let result = edit(&mut next);
+        *leases = next;
+        result
+    }
 }
 
 fn permission() -> Error {
@@ -205,26 +226,28 @@ pub(super) fn issue(app: &App, packages: &DomainPackages, params: &Value) -> Res
     let shared = Arc::new(read_shared(web_root)?);
     let asset_token = uuid::Uuid::new_v4().simple().to_string();
     let bridge_token = format!("{asset_token}.{}", uuid::Uuid::new_v4().simple());
-    let mut leases = app.sandboxes.leases.lock().unwrap();
-    let now = Instant::now();
-    leases.retain(|_, lease| *lease.expiry.borrow() > now);
-    if leases.len() >= MAX_LEASES {
-        return Err(err("busy", "活动领域页面数量达到沙箱上限"));
-    }
-    leases.insert(
-        asset_token.clone(),
-        Lease {
-            claims: Claims {
-                domain: domain.into(),
-                epoch,
-                digest: digest.into(),
-                contribution: contribution.into(),
+    app.sandboxes.edit_leases(|leases| {
+        let now = Instant::now();
+        leases.retain(|_, lease| *lease.expiry.borrow() > now);
+        if leases.len() >= MAX_LEASES {
+            return Err(err("busy", "活动领域页面数量达到沙箱上限"));
+        }
+        leases.insert(
+            asset_token.clone(),
+            Lease {
+                claims: Claims {
+                    domain: domain.into(),
+                    epoch,
+                    digest: digest.into(),
+                    contribution: contribution.into(),
+                },
+                bridge_token: bridge_token.clone(),
+                expiry: tokio::sync::watch::channel(now + LEASE_TTL).0,
+                shared,
             },
-            bridge_token: bridge_token.clone(),
-            expiry: tokio::sync::watch::channel(now + LEASE_TTL).0,
-            shared,
-        },
-    );
+        );
+        Ok(())
+    })?;
     Ok(json!({
         "src":format!("/domain-sandbox/{domain}/{epoch}/{digest}/{contribution}?asset_token={asset_token}"),
         "asset_token":asset_token,
@@ -235,12 +258,11 @@ pub(super) fn issue(app: &App, packages: &DomainPackages, params: &Value) -> Res
 
 fn bridge_claims(app: &App, token: &str) -> Result<ActiveBridge> {
     let (asset, _) = token.split_once('.').ok_or_else(permission)?;
-    let mut leases = app.sandboxes.leases.lock().unwrap();
+    let leases = app.sandboxes.leases();
     let now = Instant::now();
-    leases.retain(|_, lease| *lease.expiry.borrow() > now);
     let lease = leases
-        .get_mut(asset)
-        .filter(|lease| lease.bridge_token == token)
+        .get(asset)
+        .filter(|lease| lease.bridge_token == token && *lease.expiry.borrow() > now)
         .ok_or_else(permission)?;
     lease.expiry.send_replace(now + LEASE_TTL);
     Ok(ActiveBridge {
@@ -256,13 +278,15 @@ pub(super) struct ActiveBridge {
 
 pub(super) fn release(app: &App, token: &str) -> Result<Value> {
     let (asset, _) = token.split_once('.').ok_or_else(permission)?;
-    let mut leases = app.sandboxes.leases.lock().unwrap();
-    let released = leases
-        .get(asset)
-        .is_some_and(|lease| lease.bridge_token == token);
-    if released {
-        leases.remove(asset);
-    }
+    let released = app.sandboxes.edit_leases(|leases| {
+        let released = leases
+            .get(asset)
+            .is_some_and(|lease| lease.bridge_token == token);
+        if released {
+            leases.remove(asset);
+        }
+        released
+    });
     Ok(json!({"released": released}))
 }
 
@@ -481,7 +505,7 @@ pub(super) async fn frame(
 ) -> Response {
     let token = &query.asset_token;
     let shared = {
-        let leases = app.sandboxes.leases.lock().unwrap();
+        let leases = app.sandboxes.leases();
         let Some(lease) = leases.get(token).filter(|lease| {
             *lease.expiry.borrow() > Instant::now()
                 && lease.claims.domain == domain
@@ -561,7 +585,7 @@ pub(super) async fn asset(
     Path((token, path)): Path<(String, String)>,
 ) -> Response {
     let (claims, shared) = {
-        let leases = app.sandboxes.leases.lock().unwrap();
+        let leases = app.sandboxes.leases();
         let Some(lease) = leases
             .get(&token)
             .filter(|lease| *lease.expiry.borrow() > Instant::now())
@@ -631,6 +655,47 @@ pub(super) async fn asset(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn interrupted_lease_edit_keeps_only_published_claims_and_live_receivers() {
+        let sandbox = DomainSandbox::default();
+        let expires_at = Instant::now() + LEASE_TTL;
+        let (expiry, receiver) = tokio::sync::watch::channel(expires_at);
+        let lease = Lease {
+            claims: Claims {
+                domain: "isolated".into(),
+                epoch: 3,
+                digest: "pinned".into(),
+                contribution: "home".into(),
+            },
+            bridge_token: "issued.bridge".into(),
+            expiry,
+            shared: Arc::new(SharedAssets {
+                files: Default::default(),
+                styles: vec![],
+            }),
+        };
+        sandbox.edit_leases(|leases| leases.insert("issued".into(), lease.clone()));
+        let interruption = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            sandbox.edit_leases(|leases| {
+                leases.remove("issued");
+                let mut unpublished = lease;
+                unpublished.claims.epoch = 4;
+                leases.insert("unpublished".into(), unpublished);
+                panic!("interrupted before publishing lease membership");
+            });
+        }));
+        assert!(interruption.is_err());
+        let leases = sandbox.leases();
+        assert!(!leases.contains_key("unpublished"));
+        assert_eq!(leases["issued"].claims.epoch, 3);
+        assert_eq!(leases["issued"].bridge_token, "issued.bridge");
+        assert_eq!(*receiver.borrow(), expires_at);
+        assert!(!receiver.has_changed().unwrap());
+        drop(leases);
+        sandbox.edit_leases(|leases| leases.remove("issued"));
+        assert!(receiver.has_changed().is_err());
+    }
 
     #[test]
     fn sandbox_capabilities_require_a_declaration_for_project_operations() {

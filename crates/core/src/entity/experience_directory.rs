@@ -251,11 +251,7 @@ impl Engine {
     pub fn publish_experience_index(&self, global: &dyn ProjectStore) -> Result<()> {
         let namespace = self.store.namespace();
         project(&namespace)?;
-        let after = self
-            .experience_cursor
-            .lock()
-            .map_err(|e| err("storage", e.to_string()))?
-            .clone();
+        let after = self.experience_cursor.lock().clone();
         let page = self.store.experience_headers(after.as_deref())?;
         let started = Instant::now();
         let mut last = None;
@@ -303,10 +299,7 @@ impl Engine {
         } else {
             page.next_after
         };
-        *self
-            .experience_cursor
-            .lock()
-            .map_err(|e| err("storage", e.to_string()))? = next;
+        *self.experience_cursor.lock() = next;
         failure.map_or(Ok(()), Err)
     }
 }

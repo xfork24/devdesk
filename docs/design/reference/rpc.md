@@ -8,6 +8,7 @@
 |---|---|---|
 | `GET /connection` | 读取 | 探测产品版本、协议与远程认证要求；允许跨源探测，不签发认证会话 |
 | `POST /session` | 生命周期 | 用连接密钥换取 `HttpOnly`、`SameSite=Strict` 会话 Cookie（请求体上限 4 KiB）；密钥绝不进入 URL |
+| `DELETE /session` | 生命周期 | 撤销当前 Cookie 对应的会话，断开该会话的事件流，并清除浏览器 Cookie |
 | `POST /rpc` | 调度 | JSON-RPC 2.0 统一命令与查询入口（请求体上限 4 MiB）；必须携带 `id`，不支持 batch 与 notification |
 | `GET /oauth/integrations/callback` | 回调 | 外部接入 OAuth 2.0（Auth Code + PKCE S256）授权回调，校验 `intent_revision` |
 | `POST /setup` | 生命周期 | 首次或 `--setup` 模式下打开数据集，须校验 `instance_id` 与生命周期版本 |
@@ -26,7 +27,7 @@
 - **客户端订阅模式**。工作台通过 `GET /domain-events?tail=true` 跟踪领域变更及全局配置失效，通过 `GET /events?tail=true&configuration=true&project_id=ID&domain_epoch=EPOCH` 订阅目标领域项目。在同一项目和代次重连可用 `Last-Event-ID` 或 `cursor` 续接。`stream.ready` 带当前游标，窗口之外收到 `stream.reset` 后重新读取权威视图。
 - **首屏游标对齐**：`query.workspace`、`query.ui_bootstrap`、`query.execution_workspace` 与 `query.domain.entities` 均返回与数据同事务快照的 `event_cursor`，前端据此判定初次 `stream.ready` 是否已被当前读覆盖（并行首屏可取较小游标比对）。
 - **HTTP/1 四连接预算**：同一浏览器连接池的两个入口共用 4 槽。Web Core 提供 `browser_pool` 作为传输提示，缺少提示的旧客户端共用回退池。Host 根据收到的请求协议判定 HTTP/1，经 HTTP/2 代理转成 HTTP/1 的请求仍按 HTTP/1 保护。
-- **认证与进程配额**。当前 Host 使用单一认证会话，事件流上限为每会话 384、每进程 512。受保护的目录和项目流均计入预算，旧式精确重放另有 16 槽。超配时浏览器收到 `stream-deferred` 后重连，协议客户端收到 HTTP 429 和 `Retry-After`。单次流最长 15 分钟，需用同一作用域的游标重连。关闭响应释放配额。见 [事件流准入](../../../crates/host/src/event_admission.rs)。
+- **认证与进程配额**。每个有效会话最多 384 条事件流，所有会话共用进程的 512 条额度。目录和项目流均计入预算，旧式精确重放另有 16 槽。超配时浏览器收到 `stream-deferred` 后重连，协议客户端收到 HTTP 429 和 `Retry-After`。会话撤销或到期时关闭流，单条流最长 15 分钟。重连使用同一作用域的游标，关闭响应释放配额。见 [事件流准入](../../../crates/host/src/event_admission.rs)。
 - **旧式精确回放**。`GET /events` 省略 `tail` 仍从当前持久化历史按顺序读，继续支持 `Last-Event-ID`，包括有界尾窗之外的记录。读取共用按作用域的回放页及变更唤醒。长连接若超配或到期由客户端持最后处理的游标重连。旧 SDK 的停止支持时间尚未安排。
 - **内存缓冲硬上限**：事件中心强制三级上限——进程级总缓冲 **`16 MiB`**、单作用域缓冲 **`1 MiB`**、单条事件 **`64 KiB`**，防止慢消费或突发日志导致内存失控。
 - **配置变更通知**：`configuration.changed` 不带持久化事件 ID，不推进工程事件游标；Host 以 200 ms 间隔共享采样配置版本，仅版本实际变化时广播（含当前作用域 `project` 版本及各已打开项目的 `source_epochs`）。普通尾流事件仅作为失效提示，不等同于命令已提交。

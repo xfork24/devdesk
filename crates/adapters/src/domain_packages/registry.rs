@@ -153,11 +153,14 @@ impl DomainPackages {
                         );
                     }
                     slots.insert(
-                        domain_id,
-                        Arc::new(DomainSlot::new(Some(EnabledDomain {
-                            epoch: domain_epoch,
-                            package,
-                        }))),
+                        domain_id.clone(),
+                        Arc::new(DomainSlot::new(
+                            domain_id,
+                            Some(EnabledDomain {
+                                epoch: domain_epoch,
+                                package,
+                            }),
+                        )),
                     );
                 }
                 Err(error) if error.code == DOMAIN_STORAGE_UNAVAILABLE => {
@@ -204,7 +207,7 @@ impl DomainPackages {
         })
     }
     pub fn installed(&self) -> Result<Value> {
-        let db = self.db.lock().unwrap();
+        let db = self.registry_connection()?;
         let mut query = db
             .prepare(
                 "SELECT p.digest,p.id,p.version,json_extract(m.summary,'$.runtime')
@@ -277,7 +280,7 @@ impl DomainPackages {
             .duration_since(std::time::UNIX_EPOCH)
             .unwrap_or_default()
             .as_millis() as u64;
-        let db = self.db.lock().unwrap();
+        let db = self.registry_connection()?;
         db.execute(
             "INSERT INTO domain_trusted_keys(key_id, publisher, public_key, added_at)
              VALUES(?1, ?2, ?3, ?4)
@@ -302,18 +305,18 @@ impl DomainPackages {
     }
 
     pub fn list_trusted_keys(&self) -> Result<Value> {
-        let db = self.db.lock().unwrap();
+        let db = self.registry_connection()?;
         let keys = Self::trusted_keys_locked(&db)?;
         Ok(json!({ "keys": keys }))
     }
 
     pub fn trusted_keys(&self) -> Result<Vec<signature::TrustedKey>> {
-        let db = self.db.lock().unwrap();
+        let db = self.registry_connection()?;
         Self::trusted_keys_locked(&db)
     }
 
     pub fn remove_trusted_key(&self, key_id: &str) -> Result<Value> {
-        let db = self.db.lock().unwrap();
+        let db = self.registry_connection()?;
         let removed = db
             .execute("DELETE FROM domain_trusted_keys WHERE key_id=?", [key_id])
             .map_err(storage)?;
@@ -330,7 +333,7 @@ impl DomainPackages {
     /// Pre-install read-only signature & permission manifest review (does not mutate state).
     pub fn review(&self, bytes: &[u8]) -> Result<Value> {
         let package = Package::read(bytes, None)?;
-        let db = self.db.lock().unwrap();
+        let db = self.registry_connection()?;
         let trusted = Self::trusted_keys_locked(&db)?;
         Ok(package.permission_review(self.release_trust.keys(&package.manifest.id, &trusted)))
     }
@@ -349,7 +352,7 @@ impl DomainPackages {
         require_trusted_signature: bool,
     ) -> Result<Value> {
         let package = Package::read(bytes, None)?;
-        let mut db = self.db.lock().unwrap();
+        let mut db = self.registry_connection()?;
         let trusted = Self::trusted_keys_locked(&db)?;
         let review =
             package.permission_review(self.release_trust.keys(&package.manifest.id, &trusted));

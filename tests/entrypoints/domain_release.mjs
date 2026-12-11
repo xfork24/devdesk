@@ -89,6 +89,7 @@ async function extract(artifacts, cwd, verify) {
 }
 
 async function withHost(host, web, operation, { crashAfter = false, legacyHost = false, dataset = data } = {}) {
+  const { stdout: hostHelp } = await execFile(host, ["--help"]);
   const env = { ...process.env };
   delete env.DEVDESK_ACCESS_TOKEN;
   const args = ["--data", dataset, "--web-dir", web, "--port", "0"];
@@ -111,7 +112,8 @@ async function withHost(host, web, operation, { crashAfter = false, legacyHost =
       await new Promise((resolve) => setTimeout(resolve, 100));
     }
     assert(base, logs);
-    const session = await fetch(base + "/session", { method: "POST", headers: { "content-type": "application/json" }, body: await sessionBody(base) });
+    const loginBody = hostHelp.includes("--bootstrap-file") ? await sessionBody(base) : "{}";
+    const session = await fetch(base + "/session", { method: "POST", headers: { "content-type": "application/json" }, body: loginBody });
     assert(session.ok, await session.text());
     const cookie = session.headers.get("set-cookie")?.split(";")[0];
     assert(cookie);
@@ -130,7 +132,7 @@ async function withHost(host, web, operation, { crashAfter = false, legacyHost =
       return reply.result;
     };
     const install = async (zip) => result("domain.install", { archive: (await bytes(zip)).toString("base64") });
-    const active = () => result("query.domain.active");
+    const active = (domainId) => result("query.domain.active", { domain_id: domainId });
     const activate = async (hash) => result("domain.activate", { digest: hash, epoch: (await active()).epoch });
     const native = async (action, ...args) => JSON.parse(
       (await execFile("python3", [pythonClient, base, action, ...args], { cwd: temp, timeout: 45_000 })).stdout,
@@ -138,6 +140,11 @@ async function withHost(host, web, operation, { crashAfter = false, legacyHost =
     const canRender = async (view, expected) => {
       const page = await browser.newPage();
       try {
+        const login = await page.request.post(base + "/session", {
+          headers: { "content-type": "application/json" },
+          data: loginBody,
+        });
+        assert(login.ok(), await login.text());
         await page.goto(base + "/?view=" + encodeURIComponent(view));
         if (view === "core" || legacyHost) {
           await (await expected(page)).waitFor({ timeout: 15_000 });
@@ -319,7 +326,8 @@ with ZipFile(sys.argv[1]) as original, ZipFile(sys.argv[2], "w", ZIP_DEFLATED) a
     assert.equal(read.record.data.status, "completed");
     assert.equal(read.domain_submission.entities.test_configuration, original.proof_id);
     await client.activate((await client.install(manuscript)).digest);
-    await client.canRender("manuscript.overview", (page) => page.getByLabel("领域处理器"));
+    await client.canRender("manuscript.overview", (page) =>
+      page.getByLabel("领域处理器"));
     if (baselineDir) pass.push("Current Host reads namespaced data with previous Web Core and domain");
   });
 
@@ -330,7 +338,8 @@ with ZipFile(sys.argv[1]) as original, ZipFile(sys.argv[2], "w", ZIP_DEFLATED) a
     assert.equal(upgraded.version, domainVersion);
     await client.activate(upgraded.digest);
     if (fixtureVersion === domainVersion) await client.rejected(baselineFixture);
-    await client.canRender("software-development.engineering-settings", (page) => page.getByRole("heading", { name: "领域设置" }));
+    await client.canRender("software-development.engineering-settings", (page) =>
+      page.getByRole("heading", { name: "领域设置", exact: true }));
     const samples = await Promise.all(Array.from({ length: 100 }, () => client.active()));
     assert(samples.every((state) => state.active.digest === upgraded.digest));
     const result = await client.native("software", repository, head, candidate);
@@ -355,7 +364,8 @@ with ZipFile(sys.argv[1]) as original, ZipFile(sys.argv[2], "w", ZIP_DEFLATED) a
     const read = await client.native("read", upgraded.run.project_id, upgraded.run.execution_id);
     assert.equal(read.record.data.status, "completed");
     assert.equal(read.domain_submission.entities.test_configuration, upgraded.proof_id);
-    await client.canRender("software-development.engineering-settings", (page) => page.getByRole("heading", { name: "领域设置" }));
+    await client.canRender("software-development.engineering-settings", (page) =>
+      page.getByRole("heading", { name: "领域设置", exact: true }));
     pass.push("Restart after SIGKILL recovered active digest and submitted evidence");
 
     const scope = { epoch: state.epoch };
@@ -399,10 +409,10 @@ with sqlite3.connect(database) as db:
   await rename(external, unmounted);
 
   const replacementProject = await withHost(current.host, current.web, async (client) => {
-    const recovered = await client.active();
-    assert.equal(recovered.active.id, "manuscript");
-    assert(!recovered.domains.some((domain) => domain.id === "software-development"));
-    assert.equal(recovered.epoch, saved.state.epoch + 1);
+    const unavailable = await client.active("software-development");
+    assert.equal(unavailable.active, null);
+    assert.equal(unavailable.epoch, saved.state.epoch + 1);
+    assert.equal((await client.active("manuscript")).active.id, "manuscript");
     assert((await client.result("query.domain.installed")).some(
       (row) => row.digest === saved.state.active.digest));
     await client.canRender("core", (page) => page.getByText("GPT-6.2 Sol High").first());
@@ -474,6 +484,7 @@ with sqlite3.connect(database) as db:
     const installed = await client.install(candidate);
     const active = await client.activate(installed.digest);
     const scope = { epoch: active.epoch };
+    const initial = await client.result("query.domain.storage", scope);
     await client.canRender("software-development.engineering-settings", async (page) => {
       await page.getByLabel("数据父目录").fill(replacement);
       await page.getByRole("button", { name: "保存领域数据目录", exact: true }).click();
@@ -481,6 +492,7 @@ with sqlite3.connect(database) as db:
     });
     const before = await client.result("query.domain.storage", scope);
     assert.equal(before.configured_root, null);
+    assert.equal(before.revision, initial.revision);
     await client.result("domain.storage.configure", {
       ...scope, expected_revision: before.revision, data_root: replacement,
     });

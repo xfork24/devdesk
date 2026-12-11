@@ -84,11 +84,7 @@ impl Engine {
             .workflow_intent_active(&intent.id, Some(intent.record.revision))
     }
     pub fn pending_workflow_intents(&self) -> Result<Vec<PreparedWorkflowIntent>> {
-        let after = self
-            .workflow_intent_cursor
-            .lock()
-            .map_err(|e| err("storage", e.to_string()))?
-            .clone();
+        let after = self.workflow_intent_cursor.lock().clone();
         let mut page = self.store.workflow_intent_page(after.as_deref())?;
         if page.ids.is_empty() && after.is_some() {
             page = self.store.workflow_intent_page(None)?;
@@ -100,10 +96,7 @@ impl Engine {
                 result.push(self.capture_workflow_intent(facts)?);
             }
         }
-        *self
-            .workflow_intent_cursor
-            .lock()
-            .map_err(|e| err("storage", e.to_string()))? = page.next_after;
+        *self.workflow_intent_cursor.lock() = page.next_after;
         Ok(result)
     }
     pub fn observe_workflow_intent(

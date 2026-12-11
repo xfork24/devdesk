@@ -1,21 +1,43 @@
 #!/usr/bin/env python3
 """Require review of every RPC/platform literal before it enters a dispatcher."""
 import json
-import importlib.util
 from pathlib import Path
 import re
+import sys
 
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "scripts/check"))
+from rust_production import ProductionSources, string_value, tokens
+
 PREFIXES = set("domain extension query project feature task work workflow conversation session turn interaction proposal orchestration manager settings credentials runtime codex models model model_provider model_catalog repository integration tool skill role agent capability permission sandbox harness standard spec delivery_type configuration context document snapshot definition binding decision execution github experience workspace tasks materials tests git".split())
 
 
+RPC_NAME = re.compile(r"[a-z][a-z_]*(?:\.[a-z][a-z_]*)+")
+
+
+def rpc_literals(source):
+    for token, _, _ in tokens(source):
+        name = string_value(token)
+        if name and RPC_NAME.fullmatch(name) and name.split(".")[0] in PREFIXES:
+            yield name
+
+
+def require_classified(found, entries, ignored):
+    missing = found - entries.keys() - ignored
+    assert not missing, f"unreviewed ingress literals: {sorted(missing)}"
+
+
 def main():
-    architecture_path = ROOT / "scripts/check/check-architecture.py"
-    spec = importlib.util.spec_from_file_location("devdesk_architecture", architecture_path)
-    architecture = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(architecture)
-    test_only = architecture.test_only_modules(architecture.kernel_sources(ROOT / "crates"))
+    path_sets = {
+        crate: list((ROOT / "crates" / crate / "src").rglob("*.rs"))
+        for crate in ("host", "spi", "core", "engineering", "engineering-adapters")
+    }
+    production = ProductionSources(
+        [path for paths in path_sets.values() for path in paths]
+        + list((ROOT / "crates/adapters/src").rglob("*.rs"))
+        + list((ROOT / "crates/domain/src").rglob("*.rs"))
+    )
     inventory = json.loads((ROOT / "crates/spi/src/rpc_contracts.json").read_text())
     core_entries = {entry["method"]: entry for entry in inventory["entries"]}
     assert len(core_entries) == len(inventory["entries"]), "duplicate kernel ingress contract"
@@ -32,24 +54,12 @@ def main():
 
     entries = {**core_entries, **eng_entries}
     ignored = set(inventory["non_methods"]) | set(eng_inventory.get("non_methods", []))
-    found = set()
-    for base in (
-        ROOT / "crates/host/src",
-        ROOT / "crates/spi/src",
-        ROOT / "crates/core/src",
-        ROOT / "crates/engineering/src",
-        ROOT / "crates/engineering-adapters/src",
-    ):
-        for path in base.rglob("*.rs"):
-            if path.resolve() in test_only or path.name in {"loading_performance.rs", "history_tests.rs", "workflow_live.rs"}:
-                continue
-            content = re.split(r"\n#\[cfg\(test\)\]\s*\nmod tests\b", path.read_text(), maxsplit=1)[0]
-            for name in re.findall(r'"([a-z][a-z_]*(?:\.[a-z][a-z_]*)+)"', content):
-                if name.split(".")[0] in PREFIXES:
-                    found.add(name)
-    missing = found - entries.keys() - ignored
-    assert not missing, f"unreviewed ingress literals: {sorted(missing)}"
-    governance = (ROOT / "crates/core/src/entity/governance.rs").read_text()
+    found = {
+        name for paths in path_sets.values() for path in paths
+        for name in rpc_literals(production.text(path))
+    }
+    require_classified(found, entries, ignored)
+    governance = production.text(ROOT / "crates/core/src/entity/governance.rs")
     dynamic = re.search(r'let config_create = \[(.*?)\]\s*\.contains\(&family\)', governance, re.S)
     assert dynamic, "generic source dispatcher changed; review ingress inventory"
     families = set(re.findall(r'"([a-z_]+)"', dynamic.group(1))) | {"agent", "delivery_type"}
@@ -61,7 +71,7 @@ def main():
         assert entry["scope"] in {"global", "explicit"}, method
         if entry["access"] in {"mutation", "platform_mutation"}:
             assert entry["precondition"] not in {"", "none", "rejected"}, method
-    routes = set(re.findall(r'\.route\(\s*"([^\"]+)"', (ROOT / "crates/host/src/main.rs").read_text()))
+    routes = set(re.findall(r'\.route\(\s*"([^\"]+)"', production.text(ROOT / "crates/host/src/main.rs")))
     declared = {entry["path"] for entry in inventory["http"]}
     assert routes == declared, f"HTTP ingress inventory changed: {sorted(routes ^ declared)}"
     for entry in inventory["http"]:

@@ -1,6 +1,25 @@
 //! Durable intent -> external receipt -> domain projection. Provider I/O never runs in a transaction.
 use crate::*;
+use crate::{ports::RuntimeQueueStore, runtime_callbacks::RuntimeCursor, tool_calls::ToolCallPage};
 use ports::{ConversationObservation as Obs, ProviderTerminal};
+
+#[derive(Default)]
+pub(crate) struct SessionSchedule {
+    active: RuntimeCursor<Option<Id>>,
+    queued: RuntimeCursor<Option<Id>>,
+}
+
+impl SessionSchedule {
+    fn page(&self, store: &dyn RuntimeQueueStore, queued: bool) -> Result<ToolCallPage> {
+        let cursor = if queued { &self.queued } else { &self.active };
+        let after = cursor.lock().clone();
+        let page = store.conversation_page(queued, after.as_deref())?;
+        if page.ids.is_empty() && after.is_some() {
+            return store.conversation_page(queued, None);
+        }
+        Ok(page)
+    }
+}
 impl Engine {
     pub fn conversation_running(&self) -> Result<usize> {
         self.store.active_conversation_count()
@@ -28,15 +47,7 @@ impl Engine {
         self.resume_sealed_commands()?;
         self.resume_provider_polls()?;
         self.drive_provider_tool_intents()?;
-        let after = self
-            .conversation_active_cursor
-            .lock()
-            .map_err(|e| err("storage", e.to_string()))?
-            .clone();
-        let mut page = self.store.conversation_page(false, after.as_deref())?;
-        if page.ids.is_empty() && after.is_some() {
-            page = self.store.conversation_page(false, None)?;
-        }
+        let page = self.session_schedule.page(self.store.as_ref(), false)?;
         let started = std::time::Instant::now();
         let mut visited = 0;
         let mut last = None;
@@ -48,12 +59,9 @@ impl Engine {
             }
             visited += 1;
             last = Some(tid.clone());
-            // Persist cursor progress before work so one unresolved worker does
+            // Advance the scan before work so one unresolved worker does
             // not repeatedly occupy the head of this project's active page.
-            *self
-                .conversation_active_cursor
-                .lock()
-                .map_err(|e| err("storage", e.to_string()))? = last.clone();
+            *self.session_schedule.active.lock() = last.clone();
             let Some(facts) = self.store.conversation_runtime_facts(tid)? else {
                 continue;
             };
@@ -150,14 +158,14 @@ impl Engine {
             })();
             if let Err(error) = work {
                 if error.code == "worker_log_unavailable"
-                    || (error.code == "storage_busy" && local_observation_safe)
+                    || (error.is(ErrorCode::StorageBusy) && local_observation_safe)
                 {
                     // Empty polls changed no provider fact. Nonempty positive
                     // polls have their original durable handoff for recovery.
                     continue;
                 }
                 self.record_conversation_failure(&poll.session, tid, &error)?;
-                if matches!(error.code.as_str(), "revision_conflict" | "invalid_scope") {
+                if error.is(ErrorCode::RevisionConflict) || error.code == "invalid_scope" {
                     return Err(error);
                 }
                 if ["provider_timeout", "provider_rejected"].contains(&error.code.as_str())
@@ -179,10 +187,7 @@ impl Engine {
                 }
             }
         }
-        *self
-            .conversation_active_cursor
-            .lock()
-            .map_err(|e| err("storage", e.to_string()))? = if visited < page.ids.len() {
+        *self.session_schedule.active.lock() = if visited < page.ids.len() {
             last
         } else {
             page.next_after
@@ -191,20 +196,9 @@ impl Engine {
         if available == 0 {
             return Ok(());
         }
-        let after = self
-            .conversation_queued_cursor
-            .lock()
-            .map_err(|e| err("storage", e.to_string()))?
-            .clone();
-        let mut page = self.store.conversation_page(true, after.as_deref())?;
-        if page.ids.is_empty() && after.is_some() {
-            page = self.store.conversation_page(true, None)?;
-        }
+        let page = self.session_schedule.page(self.store.as_ref(), true)?;
         if page.ids.is_empty() {
-            *self
-                .conversation_queued_cursor
-                .lock()
-                .map_err(|e| err("storage", e.to_string()))? = None;
+            *self.session_schedule.queued.lock() = None;
             return Ok(());
         }
         let started = std::time::Instant::now();
@@ -219,10 +213,7 @@ impl Engine {
             }
             visited += 1;
             last = Some(tid.clone());
-            *self
-                .conversation_queued_cursor
-                .lock()
-                .map_err(|e| err("storage", e.to_string()))? = last.clone();
+            *self.session_schedule.queued.lock() = last.clone();
             let source = self.store.conversation_start_source(tid)?;
             if source.turn.status != TurnStatus::Queued {
                 continue;
@@ -231,10 +222,7 @@ impl Engine {
                 available -= 1;
             }
         }
-        *self
-            .conversation_queued_cursor
-            .lock()
-            .map_err(|e| err("storage", e.to_string()))? = if visited < page.ids.len() {
+        *self.session_schedule.queued.lock() = if visited < page.ids.len() {
             last
         } else {
             page.next_after

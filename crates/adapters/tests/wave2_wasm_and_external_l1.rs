@@ -882,7 +882,12 @@ process.stdout.write(JSON.stringify({{ public_key: rawPub, signature: sig }}));
         "extension_executable_tampered"
     );
     assert!(!devdesk_core::extension_owns_rpc("acme.vault.status"));
-    assert!(packages.status()["domains"].as_array().unwrap().is_empty());
+    assert!(
+        packages.status().unwrap()["domains"]
+            .as_array()
+            .unwrap()
+            .is_empty()
+    );
     fs::write(&exec_path, &exec_src).unwrap();
     drop(packages);
     let packages = DomainPackages::open(&registry_dir, temp.path()).unwrap();

@@ -406,7 +406,7 @@ impl Workspace {
             return self.create_project(command, |_project| {
                 #[cfg(test)]
                 if let Some(Ok(packages)) = self.domains.get()
-                    && let Some(digest) = packages.active_digest_for_test()
+                    && let Some(digest) = packages.active_digest_for_test()?
                 {
                     packages.bind_project(_project, &digest)?;
                 }

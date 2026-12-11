@@ -134,8 +134,25 @@ fn pending_startups_reserve_slots_and_cancel_without_sending_input() {
         },
     )
     .unwrap();
-    e.tick_conversations(2).unwrap();
-    let after = e.store.snapshot().unwrap();
+    // The active scan can yield after the first turn. Exercise enough passes
+    // to visit each turn while keeping the production tick budget in effect.
+    let turn_count = before.turns.len();
+    let mut after = before;
+    for _ in 0..turn_count {
+        e.tick_conversations(2).unwrap();
+        after = e.store.snapshot().unwrap();
+        if after
+            .turns
+            .iter()
+            .any(|turn| turn.id == cancelled && turn.status == TurnStatus::Cancelled)
+            && after
+                .turns
+                .iter()
+                .any(|turn| turn.id == third && turn.status == TurnStatus::Dispatching)
+        {
+            break;
+        }
+    }
     assert_eq!(
         after
             .turns

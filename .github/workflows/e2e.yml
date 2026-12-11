@@ -74,15 +74,17 @@ jobs:
         run: sudo ./target/debug/devdesk-host sandbox-policy --install
       - name: Prepare the pinned domain worker image
         run: python3 tests/entrypoints/prepare_domain_worker_runtime.py
-      - name: Docker native acceptance (enumerated external tests, no paid models)
-        run: python3 tests/entrypoints/native_acceptance.py --docker-only --prepare --reports /tmp/devdesk-native-acceptance
-      - name: Prepare the selected browser Docker runtime
-        run: python3 tests/entrypoints/prepare_browser_runtime.py
       # The Rust cache also covers target/, which contains the browser fixtures.
       - name: Build the domain archives for browser acceptance
         run: |
           python3 plugins/software-development/build.py target/web/software-development.zip
           python3 plugins/ecommerce-outbound/build.py target/web/ecommerce-outbound.zip
+      - name: Kernel recovery browser acceptance
+        run: npm --prefix web run test:e2e -- --grep @kernel-reliability
+      - name: Docker native acceptance (enumerated external tests, no paid models)
+        run: python3 tests/entrypoints/native_acceptance.py --docker-only --prepare --reports /tmp/devdesk-native-acceptance
+      - name: Prepare the selected browser Docker runtime
+        run: python3 tests/entrypoints/prepare_browser_runtime.py
       - name: Debug HTTP and browser acceptance
         run: |
           python3 tests/entrypoints/http_contract.py target/debug/devdesk-host
