@@ -16,7 +16,7 @@
 
 ## 构建与审计
 
-Rust 使用 rust-toolchain.toml 和 Cargo.lock。正式构建使用 Node 24.22.0、Python 3.13.11、npm 自带版本和哈希锁定的 Python requirements。两个领域分别执行 npm ci。独立构建从稀疏检出的单个领域和 SDK tarball 组装，在正式发布前把两个独立 ZIP 与完整检出的产物逐项比较。可用 scripts/release/archives.py compare ARCHIVE1 ARCHIVE2 比较归档条目路径、类型、可执行位和成员 SHA-256。脚本另外报告整个归档是否逐字节一致。Host、Web 和 SDK tarball 统一固定时间、顺序、属主和权限。
+Rust 使用 rust-toolchain.toml 和 Cargo.lock。正式构建使用 Node 24.22.0、Python 3.13.11、npm 自带版本和哈希锁定的 Python requirements。两个领域分别执行 npm ci。独立构建从稀疏检出的单个领域和 SDK tarball 组装，在正式发布前把两个独立 ZIP 与完整检出的产物逐项比较。可用 scripts/release/archives.py compare ARCHIVE1 ARCHIVE2 比较归档条目路径、类型、可执行位和成员 SHA-256。脚本另外报告整个归档是否逐字节一致。Host、Web 和 SDK tarball 统一固定时间、顺序、属主和权限。带签名的 macOS Host 若产生不同的签名时间，比较程序会先独立验证两份签名，再从临时副本只移除嵌入式代码签名，比对其余内容。最终发布 SHA-256 仍覆盖签名后的整份归档。
 
 外部 Actions 使用固定提交，每个引用注明上游版本。升级时核对上游 release tag 与提交，检查 Action 变化，随后重跑同一组候选检查。Runner 平台仍以 GitHub 提供的操作系统标签选择。
 
@@ -25,6 +25,8 @@ Rust 使用 rust-toolchain.toml 和 Cargo.lock。正式构建使用 Node 24.22.0
 ## 正式发布、验证与领域信任
 
 管理员为 v* 标签启用创建和更改限制，将 official-release 环境限制为批准后的发行标签，并设置环境审批。在该环境存入私钥 DEVDESK_RELEASE_DOMAIN_KEY，以及经独立核验的 DEVDESK_RELEASE_DOMAIN_PUBLIC_KEY 和 DEVDESK_RELEASE_DOMAIN_KEY_ID。发布任务验证标签指向 main 的提交，对通过构建和验证的两个领域 ZIP 使用 SDK 的 Ed25519 合同签名。签名步骤验证产出的公钥与已审批的公钥一致。
+
+Host 的领域 ZIP 和外部 L1 共享 ed25519-dalek 3.0.0 的严格验签，Cargo.lock 固定 curve25519-dalek 5.1.0。选型核对了上游严格验签接口、RustSec 公告及 Quarkslab 对早期 Dalek 实现的审查范围。兼容性分别由 RFC 8032 标准向量、Node SDK 生成的署名和现有 L1 夹具验证。 [上游验签接口](https://docs.rs/ed25519-dalek/3.0.0/ed25519_dalek/struct.VerifyingKey.html#method.verify_strict) [Quarkslab 审查范围](https://blog.quarkslab.com/security-audit-of-dalek-libraries.html)
 
 GitHub Actions 对最终 Host、Web、SDK、领域 ZIP 和 release-record.json 生成可验证证明。记录含源码 SHA、标签、Release URL、工作流身份、运行及重试编号和最终制品摘要。下载后用下面的命令核对归档和记录，将 TAG、SOURCE SHA 和 ASSET 替换为发行记录中的值。然后用记录的 SHA-256 核对每个下载文件。
 

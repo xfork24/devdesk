@@ -5,9 +5,12 @@ import argparse
 import gzip
 import hashlib
 import json
+import shutil
 from pathlib import Path
 import stat
+import subprocess
 import tarfile
+import tempfile
 import zipfile
 
 
@@ -25,13 +28,32 @@ def create(source: Path, output: Path) -> None:
             tar.add(source, arcname=source.name, filter=normalize)
 
 
-def contents(path: Path) -> dict:
+def unsigned_macos_digest(content) -> str:
+    with tempfile.TemporaryDirectory(prefix='devdesk-macos-repro-') as root:
+        binary = Path(root) / 'devdesk-host'
+        with binary.open('wb') as output:
+            shutil.copyfileobj(content, output)
+        binary.chmod(0o755)
+        subprocess.run(['codesign', '--verify', '--strict', binary], check=True)
+        subprocess.run(['codesign', '--remove-signature', binary], check=True)
+        with binary.open('rb') as source:
+            return hashlib.file_digest(source, 'sha256').hexdigest()
+
+
+def contents(path: Path, macos_code_signature: bool = False) -> dict:
     members = {}
+    host_binary = path.name.removesuffix('.tar.gz') + '/devdesk-host'
 
     def add(name, kind, executable, content=None):
         if name in members:
             raise ValueError(f'Duplicate release archive member: {name}')
-        members[name] = [kind, executable, hashlib.file_digest(content, 'sha256').hexdigest() if content else None]
+        digest = None
+        if content is not None:
+            if macos_code_signature and name == host_binary:
+                digest = unsigned_macos_digest(content)
+            else:
+                digest = hashlib.file_digest(content, 'sha256').hexdigest()
+        members[name] = [kind, executable, digest]
 
     if path.suffix == '.zip':
         with zipfile.ZipFile(path) as archive:
@@ -54,6 +76,8 @@ def contents(path: Path) -> dict:
                         add(member.name, 'file', bool(member.mode & 0o111), data)
                 else:
                     raise ValueError(f'Unsupported release member: {member.name}')
+    if macos_code_signature and members.get(host_binary, [None])[0] != 'file':
+        raise ValueError(f'{path}: missing macOS Host executable')
     return members
 
 
@@ -62,18 +86,31 @@ def main() -> None:
     parser.add_argument('operation', choices=['create', 'compare'])
     parser.add_argument('first', type=Path)
     parser.add_argument('second', type=Path)
+    parser.add_argument('--macos-code-signature', action='store_true',
+                        help='verify and remove the embedded code signature on temporary copies for comparison')
     args = parser.parse_args()
+    if args.macos_code_signature and (
+        args.operation != 'compare'
+        or not all(path.name.startswith('devdesk-core-host-') and path.name.endswith('-apple-darwin.tar.gz')
+                   for path in (args.first, args.second))
+    ):
+        parser.error('--macos-code-signature requires two macOS Host release archives')
     if args.operation == 'create':
         create(args.first, args.second)
         return
-    first, second = contents(args.first), contents(args.second)
+    first, second = (contents(path, args.macos_code_signature) for path in (args.first, args.second))
     if first != second:
         changed = sorted(name for name in first.keys() | second.keys() if first.get(name) != second.get(name))
         parser.exit(1, f'{args.first.name}: changed contents: {", ".join(changed)}\n')
     digest = hashlib.sha256(json.dumps(first, sort_keys=True).encode()).hexdigest()
     with args.first.open('rb') as left, args.second.open('rb') as right:
         identical = hashlib.file_digest(left, 'sha256').digest() == hashlib.file_digest(right, 'sha256').digest()
-    result = 'byte-identical' if identical else 'different archive encoding or metadata'
+    if identical:
+        result = 'byte-identical'
+    elif args.macos_code_signature:
+        result = 'identical after normalizing verified macOS code-signing and archive metadata'
+    else:
+        result = 'different archive encoding or metadata'
     print(f'{args.first.name}: {digest} ({result})')
 
 

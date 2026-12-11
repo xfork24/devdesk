@@ -40,7 +40,13 @@ jobs:
           ./scripts/release/package.sh host
           cargo clean --release -p devdesk-host
           DEVDESK_RELEASE_OUT="$RUNNER_TEMP/rebuilt-host" ./scripts/release/package.sh host
-          python3 scripts/release/archives.py compare dist/devdesk-core-host-*.tar.gz "$RUNNER_TEMP"/rebuilt-host/*.tar.gz
+          set -- dist/devdesk-core-host-*.tar.gz "$RUNNER_TEMP"/rebuilt-host/*.tar.gz
+          if [[ "$RUNNER_OS" == macOS ]]; then
+            python3 scripts/release/archives.py compare "$@" ||
+              python3 scripts/release/archives.py compare "$@" --macos-code-signature
+          else
+            python3 scripts/release/archives.py compare "$@"
+          fi
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: core-host-${{ matrix.os }}
@@ -109,6 +115,7 @@ jobs:
           python-version: "3.13.11"
       - name: Build the complete domain archive from the SDK artifact and domain directory alone
         run: |
+          (cd sdk-artifact && sha256sum --strict --check devdesk-domain-sdk-*.sha256)
           mkdir -p sdk/domain
           tar -C sdk/domain -xzf sdk-artifact/devdesk-domain-sdk-*.tar.gz --strip-components 1
           python3 -m pip install -r sdk/domain/requirements.txt

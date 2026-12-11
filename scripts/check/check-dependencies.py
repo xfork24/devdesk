@@ -44,15 +44,17 @@ def node_findings():
         ], ROOT / directory)
         counts = data['metadata']['vulnerabilities']
         lock = json.loads((ROOT / directory / 'package-lock.json').read_text())['packages']
+        findings = set()
         for vulnerability in data['vulnerabilities'].values():
             versions = {lock[node]['version'] for node in vulnerability['nodes']}
             for advisory in vulnerability['via']:
                 if isinstance(advisory, dict) and advisory['severity'] in ('high', 'critical'):
                     for version in versions:
-                        yield (directory, vulnerability['name'], version, str(advisory['source']))
+                        findings.add((directory, vulnerability['name'], version, str(advisory['source'])))
         print(f'{directory}: {counts}')
-        if status and not (counts['high'] or counts['critical']):
+        if (status or counts['high'] or counts['critical']) and not findings:
             raise SystemExit(f'npm audit failed without high/critical advisory data in {directory}')
+        yield from findings
 
 
 def python_findings():
