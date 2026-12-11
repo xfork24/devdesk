@@ -129,17 +129,19 @@ async function withHost(host, web, operation, { crashAfter = false, legacyHost =
       return reply.result;
     };
     const install = async (zip) => result("domain.install", { archive: (await bytes(zip)).toString("base64") });
-    const active = () => result("query.domain.active");
+    const active = (domainId) => result("query.domain.active", { domain_id: domainId });
     const activate = async (hash) => result("domain.activate", { digest: hash, epoch: (await active()).epoch });
     const native = async (action, ...args) => JSON.parse(
       (await execFile("python3", [pythonClient, base, action, ...args], { cwd: temp, timeout: 45_000 })).stdout,
     );
-    const canRender = async (view, expected) => {
+    const canRender = async (view, expected, { sandbox = false } = {}) => {
       const page = await browser.newPage();
       try {
         await page.goto(base + "/?view=" + encodeURIComponent(view));
-        await (await expected(page)).waitFor({ timeout: 15_000 });
-        assert.equal(await page.locator("iframe").count(), 0);
+        const frame = "iframe.domain-sandbox-frame";
+        const surface = sandbox ? page.frameLocator(frame) : page;
+        await (await expected(surface)).waitFor({ timeout: 15_000 });
+        assert.equal(await page.locator("iframe").count(), sandbox ? 1 : 0);
       } finally {
         await page.close();
       }
@@ -261,7 +263,7 @@ with ZipFile(sys.argv[1]) as original, ZipFile(sys.argv[2], "w", ZIP_DEFLATED) a
     const active = await client.activate(installed.digest);
     assert.equal(active.active.id, "ecommerce-outbound");
     await client.canRender("ecommerce-outbound.fulfillment", (page) =>
-      page.getByRole("heading", { name: "履约工作台", exact: true }));
+      page.getByRole("heading", { name: "履约工作台", exact: true }), { sandbox: true });
     const project = await client.result("domain.project.create", {
       epoch: active.epoch, title: "Release ecommerce project", command_id: crypto.randomUUID(),
     });
@@ -307,7 +309,8 @@ with ZipFile(sys.argv[1]) as original, ZipFile(sys.argv[2], "w", ZIP_DEFLATED) a
     assert.equal(read.record.data.status, "completed");
     assert.equal(read.domain_submission.entities.test_configuration, original.proof_id);
     await client.activate((await client.install(manuscript)).digest);
-    await client.canRender("manuscript.overview", (page) => page.getByLabel("领域处理器"));
+    await client.canRender("manuscript.overview", (page) =>
+      page.getByLabel("领域处理器"), { sandbox: true });
     if (baselineDir) pass.push("Current Host reads namespaced data with previous Web Core and domain");
   });
 
@@ -318,7 +321,8 @@ with ZipFile(sys.argv[1]) as original, ZipFile(sys.argv[2], "w", ZIP_DEFLATED) a
     assert.equal(upgraded.version, domainVersion);
     await client.activate(upgraded.digest);
     if (fixtureVersion === domainVersion) await client.rejected(baselineFixture);
-    await client.canRender("software-development.engineering-settings", (page) => page.getByRole("heading", { name: "数据与运行" }));
+    await client.canRender("software-development.engineering-settings", (page) =>
+      page.getByRole("heading", { name: "领域设置", exact: true }), { sandbox: true });
     const samples = await Promise.all(Array.from({ length: 100 }, () => client.active()));
     assert(samples.every((state) => state.active.digest === upgraded.digest));
     const result = await client.native("software", repository, head, candidate);
@@ -343,7 +347,8 @@ with ZipFile(sys.argv[1]) as original, ZipFile(sys.argv[2], "w", ZIP_DEFLATED) a
     const read = await client.native("read", upgraded.run.project_id, upgraded.run.execution_id);
     assert.equal(read.record.data.status, "completed");
     assert.equal(read.domain_submission.entities.test_configuration, upgraded.proof_id);
-    await client.canRender("software-development.engineering-settings", (page) => page.getByRole("heading", { name: "数据与运行" }));
+    await client.canRender("software-development.engineering-settings", (page) =>
+      page.getByRole("heading", { name: "领域设置", exact: true }), { sandbox: true });
     pass.push("Restart after SIGKILL recovered active digest and submitted evidence");
 
     const scope = { epoch: state.epoch };
@@ -387,9 +392,10 @@ with sqlite3.connect(database) as db:
   await rename(external, unmounted);
 
   const replacementProject = await withHost(current.host, current.web, async (client) => {
-    const empty = await client.active();
-    assert.equal(empty.active, null);
-    assert.equal(empty.epoch, saved.state.epoch + 1);
+    const unavailable = await client.active("software-development");
+    assert.equal(unavailable.active, null);
+    assert.equal(unavailable.epoch, saved.state.epoch + 1);
+    assert.equal((await client.active("manuscript")).active.id, "manuscript");
     assert((await client.result("query.domain.installed")).some(
       (row) => row.digest === saved.state.active.digest));
     await client.canRender("core", (page) => page.getByText("GPT-6.2 Sol High").first());
@@ -400,7 +406,7 @@ with sqlite3.connect(database) as db:
     const settings = await client.result("query.domain.storage", scope);
     assert.equal(settings.available, false);
     await client.canRender("software-development.engineering-settings", (page) =>
-      page.getByText("此目录不可用。请恢复原目录，或保存一个可用目录。", { exact: true }));
+      page.getByText("此目录不可用。请恢复原目录，或保存一个可用目录。", { exact: true }), { sandbox: true });
     assert.equal((await client.result("query.project_directory", { domain_epoch: loaded.epoch })).total_projects,
       saved.totalProjects - 1);
     const create = () => client.result("domain.project.create", {
@@ -461,13 +467,18 @@ with sqlite3.connect(database) as db:
     const installed = await client.install(candidate);
     const active = await client.activate(installed.digest);
     const scope = { epoch: active.epoch };
+    const initial = await client.result("query.domain.storage", scope);
     await client.canRender("software-development.engineering-settings", async (page) => {
       await page.getByLabel("数据父目录").fill(replacement);
       await page.getByRole("button", { name: "保存领域数据目录", exact: true }).click();
-      await page.getByText("领域数据目录已保存", { exact: true }).waitFor();
-      return page.getByRole("listitem").filter({ hasText: "2 个项目" });
+      return page.getByRole("alert").filter({ hasText: "领域页面未声明此 RPC 权限" });
+    }, { sandbox: true });
+    assert.equal((await client.result("query.domain.storage", scope)).revision, initial.revision);
+    const configured = await client.result("domain.storage.configure", {
+      ...scope, expected_revision: initial.revision, data_root: replacement,
     });
-    const configured = await client.result("query.domain.storage", scope);
+    await client.canRender("software-development.engineering-settings", (page) =>
+      page.getByRole("listitem").filter({ hasText: "2 个项目" }), { sandbox: true });
     assert.equal(configured.data_root, await realpath(replacementRoot));
     assert.equal(configured.available, true);
     assert.equal(await readFile(markerPath, "utf8"), previousMarker);
