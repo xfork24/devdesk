@@ -312,11 +312,12 @@ pub(super) fn workflow_observations(
         OR EXISTS(SELECT 1 FROM governance_records r
            LEFT JOIN governance_records w ON w.type='workflow_instance' AND w.id=CASE json_extract(r.data,'$.status')
                WHEN 'proposing' THEN json_extract(r.data,'$.proposal_execution_id')
+               WHEN 'delivering' THEN json_extract(r.data,'$.delivery_execution_id')
                WHEN 'verifying' THEN json_extract(r.data,'$.verification_execution_id')
                WHEN 'using' THEN json_extract(r.data,'$.use_execution_id')
                WHEN 'notifying' THEN json_extract(r.data,'$.feedback_execution_id') END
            WHERE r.type='workflow_improvement_request'
-             AND json_extract(r.data,'$.status') IN ('pending','proposing','verifying','using','notifying')
+             AND json_extract(r.data,'$.status') IN ('pending','proposing','delivering','verifying','using','notifying')
              AND (w.id IS NULL OR json_extract(w.data,'$.status') IN ('completed','failed','cancelled')))"), rusqlite::params![clock.wall_ms,clock.process_epoch,clock.monotonic_ms], |r|r.get(0)).map_err(storage)
 }
 

@@ -1,0 +1,19 @@
+{
+  "type": "spec",
+  "identity": "software-development.spec-platform-improvement",
+  "revision": 1,
+  "name": "Platform Improvement Evidence",
+  "scope": "global",
+  "data": {
+    "schema_version": 3,
+    "body": "结合确切运行失败或经验反馈，说明最小平台能力缺口、责任层、复现方式和预期结果。交付及制品采用以各自独立回执为准。",
+    "checks": [
+      {
+        "key": "scope",
+        "name": "故障、授权与回执",
+        "instructions": "核对来源和当前权限，保留原场景、独立保留任务、兼容与性能要求。",
+        "evidence_required": false
+      }
+    ]
+  }
+}
