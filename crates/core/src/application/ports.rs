@@ -337,6 +337,15 @@ pub trait DomainReader: Send + Sync {
         Ok(None)
     }
 
+    fn workflow_binding(
+        &self,
+        _project: &str,
+        _type_ref: &str,
+        _workflow_ref: &str,
+    ) -> Result<Option<crate::DomainWorkflowBinding>> {
+        Ok(None)
+    }
+
     /// Specification of one entity type declared by the active package of `project`.
     fn entity_type(&self, _project: &str, _type_ref: &str) -> Result<Option<DomainEntityTypeSpec>> {
         Ok(None)

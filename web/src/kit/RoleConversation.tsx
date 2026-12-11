@@ -254,7 +254,13 @@ export function RoleConversation({
           setImprovementRef(
             receipt.data?.enabled ? receipt.data.proposer_ref : "",
           );
-          setImprovementSubject(receipt.data?.skill ? "Skill" : "流程");
+          setImprovementSubject(
+            receipt.data?.platform
+              ? "平台能力"
+              : receipt.data?.skill
+                ? "Skill"
+                : "流程",
+          );
         }
       })
       .catch(() => {

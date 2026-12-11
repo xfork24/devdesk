@@ -61,7 +61,14 @@ impl Engine {
         let Some(project) = self.store.project_id() else {
             return Ok(());
         };
-        for phase in ["pending", "proposing", "verifying", "using", "notifying"] {
+        for phase in [
+            "pending",
+            "proposing",
+            "delivering",
+            "verifying",
+            "using",
+            "notifying",
+        ] {
             let Some(row) = self
                 .pending_runtime_records(REQUEST, phase)?
                 .into_iter()
@@ -109,6 +116,7 @@ impl Iteration<'_> {
         match phase {
             "pending" => Ok(()),
             "proposing" => self.receive_proposal(),
+            "delivering" => self.drive_platform_delivery(),
             "verifying" => self.verify_candidate(false),
             "using" => self.verify_candidate(true),
             "notifying" => self.receive_feedback(),
@@ -201,6 +209,27 @@ impl Iteration<'_> {
             output["agent_revision_id"] == self.policy.proposer_ref,
             "提案并非原授权 Agent 的产物",
         )?;
+        if let Some(target) = &self.policy.platform {
+            let (registration, registration_reads, registration_output) =
+                self.source_output(&run, "register", "result", "")?;
+            let registered = target.registered_work(&registration)?;
+            require(
+                registered["project"] == self.project()?,
+                "改进立项不属于当前项目",
+            )?;
+            let mut next = self.request.data.clone();
+            next["candidate"] = content;
+            next["proposal_output"] = output;
+            next["delivery_work"] = registered;
+            next["registration_receipt"] = registration_output;
+            next["status"] = json!("delivering");
+            return self.save(
+                next,
+                reads
+                    .merge(run_guards(&run))?
+                    .merge(registration_reads.versions().iter().cloned())?,
+            );
+        }
         let before = self.engine.store.configuration_snapshot()?;
         let scope = self.request.scope.clone();
         let identity = format!(
@@ -285,6 +314,76 @@ impl Iteration<'_> {
             reads.merge(run_guards(&run))?,
             None,
         )
+    }
+
+    fn drive_platform_delivery(&self) -> Result<()> {
+        let target = self
+            .policy
+            .platform
+            .as_ref()
+            .ok_or_else(|| err("storage", "改进请求缺少平台交付目标"))?;
+        let project = self.project()?;
+        let work = text(&self.request.data["delivery_work"], "id")?;
+        let Some(run) = self.run("delivery_execution_id")? else {
+            let catalog = self.engine.store.configuration_snapshot()?;
+            let selected = crate::standards::project_configuration(&catalog.state, project)
+                .ok_or_else(|| err("configuration_required", "缺少冻结的项目配置"))?;
+            require(
+                self.policy.selection_ref.as_deref() == Some(selected.id.as_str()),
+                "项目选择已改变，请重新授权平台交付",
+            )?;
+            let binding = target.binding(self.engine, project)?;
+            let owner =
+                crate::work_owners::WorkOwnerFacts::read(self.engine.store.as_ref(), &work)?;
+            let command = Command {
+                command_id: format!("improvement-delivery:{}", self.request.id),
+                target: Some(work),
+                expected_revision: Some(owner.owner.revision),
+                payload: json!({
+                    "workflow_ref":target.delivery_workflow_ref,
+                    "orchestration":{"mode":"rust"},
+                    "role_agent_bindings":selected.data["role_agent_bindings"],
+                }),
+            };
+            self.engine.start_platform_improvement_delivery(
+                &command,
+                ImprovementLaunch {
+                    selected: self.row.clone(),
+                    policy: self.policy_row.clone(),
+                    request: self.request.clone(),
+                    workflow_ref: target.delivery_workflow_ref.clone(),
+                    status: "delivering".into(),
+                    execution_field: "delivery_execution_id",
+                },
+                &binding,
+            )?;
+            return Ok(());
+        };
+        if run.instance.status != StepExecutionStatus::Completed {
+            return self.await_run(&run, "平台交付流程中止");
+        }
+        require(
+            run.instance.workflow_ref == target.delivery_workflow_ref
+                && run.instance.owner_id == work,
+            "交付回执与冻结工作不一致",
+        )?;
+        let source = run
+            .instance
+            .plan
+            .document
+            .outputs
+            .get("result")
+            .ok_or_else(|| err("output_missing", "平台交付缺少正式结果"))?;
+        let (result, reads, output) =
+            self.source_output(&run, &source.step, &source.port, &source.pointer)?;
+        let mut next = self.request.data.clone();
+        next["delivery_receipt"] = json!({
+            "work":next["delivery_work"],"workflow_ref":target.delivery_workflow_ref,
+            "registration":next["registration_receipt"],"delivery":output,"result":result,
+        });
+        next["outcome"] = json!("delivered");
+        next["status"] = json!("notifying");
+        self.save(next, reads.merge(run_guards(&run))?)
     }
 
     fn verify_candidate(&self, adopted_use: bool) -> Result<()> {
@@ -579,6 +678,7 @@ impl Iteration<'_> {
                 "request_id":self.request.id, "outcome":self.request.data["outcome"],
                 "adoption":self.request.data["adoption"], "use_receipt":self.request.data["use_receipt"],
                 "verification":self.request.data["verification"], "last_feedback":self.request.data["last_feedback"],
+                "delivery_receipt":self.request.data["delivery_receipt"],
             })), "feedback_execution_id", "notifying", 0, false, None);
         };
         if run.instance.status != StepExecutionStatus::Completed {
@@ -828,6 +928,7 @@ mod tests {
             enabled: true,
             baseline_ref: base.id.clone(),
             skill: None,
+            platform: None,
             selection_ref: None,
             proposer_ref: "agent:1".into(),
             proposal_workflow_ref: "propose:1".into(),

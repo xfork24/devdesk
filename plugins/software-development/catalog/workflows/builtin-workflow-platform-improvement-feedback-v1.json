@@ -1,0 +1,55 @@
+{
+  "type": "workflow",
+  "identity": "software-development.workflow-platform-improvement-feedback",
+  "revision": 1,
+  "name": "Platform Improvement Feedback",
+  "scope": "global",
+  "data": {
+    "schema_version": 6,
+    "stages": [
+      {
+        "key": "improvement",
+        "name": "Platform Improvement"
+      }
+    ],
+    "inputs": {
+      "feedback": {
+        "delivery_ref": "software-development.delivery-platform-improvement-feedback:1"
+      }
+    },
+    "steps": [
+      {
+        "stage": "improvement",
+        "harness_permission_ref": "builtin-permission-harness-read-only:2",
+        "sandbox_permission_ref": "builtin-permission-sandbox-read-only:1",
+        "budget": {
+          "max_turns": 5,
+          "timeout_seconds": 240,
+          "retry_limit": 1
+        },
+        "key": "acknowledge",
+        "name": "Acknowledge Platform Delivery",
+        "executor": {
+          "type": "agent",
+          "role_ref": "builtin-devdesk-role-administrator:1"
+        },
+        "inputs": {
+          "feedback": {
+            "type": "source",
+            "source": {
+              "step": "$input",
+              "port": "feedback",
+              "pointer": ""
+            }
+          }
+        },
+        "outputs": {
+          "receipt": {
+            "delivery_ref": "software-development.delivery-workflow-feedback-ack:1"
+          }
+        },
+        "task_instructions": "根据反馈里的立项、工程交付及实际回执核对实施结果。以 outputs.receipt 返回确切 request_id 和事实摘要。发布制品、候选验证及采用必须以其各自回执为准。"
+      }
+    ]
+  }
+}

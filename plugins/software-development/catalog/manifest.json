@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "bundle_version": "software-development-15",
+  "bundle_version": "software-development-16",
   "types": {
     "role": [
       "roles/builtin-role-analyst-v2.json",
@@ -61,7 +61,9 @@
       "workflows/builtin-workflow-improvement-feedback-v1.json",
       "workflows/builtin-workflow-feature-development-v17.json",
       "workflows/builtin-workflow-task-development-v14.json",
-      "workflows/software-development.repository-preflight-v1.json"
+      "workflows/software-development.repository-preflight-v1.json",
+      "workflows/builtin-workflow-platform-improvement-proposal-v1.json",
+      "workflows/builtin-workflow-platform-improvement-feedback-v1.json"
     ],
     "delivery_type": [
       "deliveries/builtin-delivery-test-method-candidate-v1.json",
@@ -93,7 +95,9 @@
       "deliveries/software-development.delivery-feature-request-v1.json",
       "deliveries/software-development.repository-revision-v1.json",
       "deliveries/software-development.test-configuration-v1.json",
-      "deliveries/builtin-delivery-product-acceptance-opinion-v1.json"
+      "deliveries/builtin-delivery-product-acceptance-opinion-v1.json",
+      "deliveries/builtin-delivery-platform-improvement-proposal-v1.json",
+      "deliveries/builtin-delivery-platform-improvement-feedback-v1.json"
     ],
     "capability": [
       "capabilities/builtin-capability-test-method-improvement-gpt-6-2-sol-codex-v1.json",

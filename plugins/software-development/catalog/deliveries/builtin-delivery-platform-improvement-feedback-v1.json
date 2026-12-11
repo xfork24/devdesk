@@ -1,0 +1,29 @@
+{
+  "type": "delivery_type",
+  "identity": "software-development.delivery-platform-improvement-feedback",
+  "revision": 1,
+  "name": "Platform Delivery Feedback",
+  "scope": "global",
+  "data": {
+    "format": "json",
+    "content_schema": {
+      "type": "object",
+      "required": [
+        "request_id",
+        "outcome",
+        "delivery_receipt"
+      ],
+      "properties": {
+        "request_id": {
+          "type": "string"
+        },
+        "outcome": {
+          "const": "delivered"
+        },
+        "delivery_receipt": {
+          "type": "object"
+        }
+      }
+    }
+  }
+}

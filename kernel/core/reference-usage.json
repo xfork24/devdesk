@@ -32,12 +32,32 @@
         "kind": "reference"
       }
     ],
+    "builtin-devdesk-skill-platform-improvement:1": [
+      {
+        "reference": "builtin-devdesk-capability-administrator:2",
+        "name": "DevDesk Manager · Platform Improvement",
+        "type": "capability",
+        "version": 2,
+        "scope": "global",
+        "path": "/skills/2",
+        "kind": "reference"
+      }
+    ],
     "builtin-devdesk-skill-workflow-smoke:1": [
       {
         "reference": "builtin-devdesk-capability-administrator:1",
         "name": "DevDesk Manager Capability",
         "type": "capability",
         "version": 1,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator:2",
+        "name": "DevDesk Manager · Platform Improvement",
+        "type": "capability",
+        "version": 2,
         "scope": "global",
         "path": "/skills/0",
         "kind": "reference"
@@ -49,6 +69,15 @@
         "name": "DevDesk Manager Capability",
         "type": "capability",
         "version": 1,
+        "scope": "global",
+        "path": "/spec_refs/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator:2",
+        "name": "DevDesk Manager · Platform Improvement",
+        "type": "capability",
+        "version": 2,
         "scope": "global",
         "path": "/spec_refs/0",
         "kind": "reference"
@@ -72,6 +101,15 @@
         "scope": "global",
         "path": "/skills/0",
         "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator:2",
+        "name": "DevDesk Manager · Platform Improvement",
+        "type": "capability",
+        "version": 2,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
       }
     ],
     "builtin-tool-codex-native:2": [
@@ -92,6 +130,15 @@
         "scope": "global",
         "path": "/tools/0",
         "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator:2",
+        "name": "DevDesk Manager · Platform Improvement",
+        "type": "capability",
+        "version": 2,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
       }
     ],
     "builtin-tool-configuration-catalog:2": [
@@ -100,6 +147,15 @@
         "name": "DevDesk Manager Capability",
         "type": "capability",
         "version": 1,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator:2",
+        "name": "DevDesk Manager · Platform Improvement",
+        "type": "capability",
+        "version": 2,
         "scope": "global",
         "path": "/tools/1",
         "kind": "reference"
@@ -122,6 +178,15 @@
         "name": "DevDesk Manager Capability",
         "type": "capability",
         "version": 1,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator:2",
+        "name": "DevDesk Manager · Platform Improvement",
+        "type": "capability",
+        "version": 2,
         "scope": "global",
         "path": "/tools/2",
         "kind": "reference"
@@ -158,8 +223,28 @@
     "builtin-tool-opencode-native:2": [],
     "builtin-tool-pi-native:2": [],
     "builtin-tool-project-artifact-read:2": [],
-    "builtin-tool-project-overview:2": [],
-    "builtin-tool-project-record-read:2": [],
+    "builtin-tool-project-overview:2": [
+      {
+        "reference": "builtin-devdesk-capability-administrator:2",
+        "name": "DevDesk Manager · Platform Improvement",
+        "type": "capability",
+        "version": 2,
+        "scope": "global",
+        "path": "/tools/5",
+        "kind": "reference"
+      }
+    ],
+    "builtin-tool-project-record-read:2": [
+      {
+        "reference": "builtin-devdesk-capability-administrator:2",
+        "name": "DevDesk Manager · Platform Improvement",
+        "type": "capability",
+        "version": 2,
+        "scope": "global",
+        "path": "/tools/6",
+        "kind": "reference"
+      }
+    ],
     "builtin-tool-project-records-list:2": [],
     "builtin-tool-project-resources:2": [],
     "builtin-tool-spec-lint:2": [
@@ -193,6 +278,15 @@
         "scope": "global",
         "path": "/tools/3",
         "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator:2",
+        "name": "DevDesk Manager · Platform Improvement",
+        "type": "capability",
+        "version": 2,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
       }
     ],
     "builtin-tool-workflow-materials-import:3": [],
@@ -211,6 +305,15 @@
         "name": "DevDesk Manager Capability",
         "type": "capability",
         "version": 1,
+        "scope": "global",
+        "path": "/tools/4",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator:2",
+        "name": "DevDesk Manager · Platform Improvement",
+        "type": "capability",
+        "version": 2,
         "scope": "global",
         "path": "/tools/4",
         "kind": "reference"

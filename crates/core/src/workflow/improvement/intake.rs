@@ -12,8 +12,11 @@ use std::collections::BTreeMap;
 
 #[path = "driving.rs"]
 mod driving;
+#[path = "platform.rs"]
+mod platform;
 #[path = "skill.rs"]
 mod skill;
+use platform::PlatformTarget;
 
 const POLICY: &str = "workflow_improvement_policy";
 const REQUEST: &str = "workflow_improvement_request";
@@ -36,6 +39,8 @@ pub(crate) struct ImprovementPolicy {
     failure_code: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     skill: Option<SkillTarget>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    platform: Option<PlatformTarget>,
     #[serde(default)]
     editable_fields: BTreeMap<String, Vec<Value>>,
     feedback_workflow_ref: Id,
@@ -80,7 +85,9 @@ impl ImprovementPolicy {
             .as_deref()
             .ok_or_else(|| err("configuration_required", "提案 Agent 缺少 Capability"))?;
         let capability = catalog.configuration(reference)?;
-        let asset = if self.skill.is_some() {
+        let asset = if self.platform.is_some() {
+            ImprovementAsset::Platform
+        } else if self.skill.is_some() {
             ImprovementAsset::Skill
         } else {
             ImprovementAsset::Workflow
@@ -101,7 +108,11 @@ impl ImprovementPolicy {
                     .is_some_and(|steps| steps.iter().any(|step| step["key"] == self.failure_step)),
             "改进策略必须绑定确切的基线步骤和失败代码",
         )?;
-        if self.skill.is_none() {
+        require(
+            self.platform.is_none() || self.skill.is_none(),
+            "一次改进只选择一种资产",
+        )?;
+        if self.skill.is_none() && self.platform.is_none() {
             require(
             !self.editable_fields.is_empty()
                 && self.editable_fields.len() <= 8
@@ -159,6 +170,13 @@ impl ImprovementPolicy {
             }),
             "改进流程必须独立并包含提案 Agent 的 Role",
         )?;
+        if let Some(platform) = &self.platform {
+            platform.validate(catalog, scope, proposal)?;
+            return require(
+                self.verification_cases.is_empty() && self.max_attempts == 1,
+                "平台制品验收由项目交付和发布门禁负责",
+            );
+        }
         require(
             (1..=3).contains(&self.max_attempts)
                 && (2..=4).contains(&self.verification_cases.len())
@@ -273,6 +291,10 @@ impl Engine {
         if policy.enabled {
             policy.validate(&snapshot.state, &scope)?;
             policy.require_improvement_capability(&snapshot.state)?;
+            if let Some(target) = &mut policy.platform {
+                target.package_digest = None;
+                target.package_digest = Some(target.binding(self, &project)?.digest);
+            }
             let current = crate::standards::project_configuration(&snapshot.state, &project)
                 .ok_or_else(|| err("work_configuration_required", "请先保存工作流选择"))?;
             require(
@@ -552,6 +574,15 @@ impl Engine {
             .role_ref
             .ok_or_else(|| err("configuration_required", "提案 Agent 缺少 Role"))?;
         let owner = crate::work_owners::WorkOwnerFacts::read(self.store.as_ref(), &project)?;
+        let mut bindings = if policy.platform.is_some() {
+            crate::standards::project_configuration(&snapshot.state, &project)
+                .and_then(|row| row.data["role_agent_bindings"].as_object())
+                .cloned()
+                .unwrap_or_default()
+        } else {
+            serde_json::Map::new()
+        };
+        bindings.insert(role, json!(policy.proposer_ref));
         let mut input = json!({"request_id":request.id, "baseline_ref":policy.baseline_ref,
             "origin":{"trigger":request.data["origin"], "last_feedback":request.data["last_feedback"]}, "editable_fields":fields});
         if let Some(target) = &policy.skill {
@@ -568,7 +599,7 @@ impl Engine {
             expected_revision: Some(owner.owner.revision),
             payload: json!({
                 "workflow_ref":policy.proposal_workflow_ref, "orchestration":{"mode":"rust"},
-                "role_agent_bindings":{(role):policy.proposer_ref},
+                "role_agent_bindings":bindings,
                 "role_runtime_bindings":{},
                 "inputs":{"request":input},
             }),

@@ -1,0 +1,86 @@
+{
+  "type": "workflow",
+  "identity": "software-development.workflow-platform-improvement-proposal",
+  "revision": 1,
+  "name": "Propose and Register Platform Improvement",
+  "scope": "global",
+  "data": {
+    "schema_version": 6,
+    "stages": [
+      {
+        "key": "improvement",
+        "name": "Platform Improvement"
+      }
+    ],
+    "inputs": {
+      "request": {
+        "delivery_ref": "software-development.delivery-workflow-feedback:1"
+      }
+    },
+    "steps": [
+      {
+        "stage": "improvement",
+        "harness_permission_ref": "builtin-permission-harness-read-only:2",
+        "sandbox_permission_ref": "builtin-permission-sandbox-read-only:1",
+        "budget": {
+          "max_turns": 5,
+          "timeout_seconds": 240,
+          "retry_limit": 1
+        },
+        "key": "propose",
+        "name": "Diagnose Platform Failure",
+        "executor": {
+          "type": "agent",
+          "role_ref": "builtin-devdesk-role-administrator:1"
+        },
+        "inputs": {
+          "request": {
+            "type": "source",
+            "source": {
+              "step": "$input",
+              "port": "request",
+              "pointer": ""
+            }
+          }
+        },
+        "outputs": {
+          "candidate": {
+            "delivery_ref": "software-development.delivery-platform-improvement-proposal:1"
+          }
+        },
+        "task_instructions": "阅读 request.origin 的真实失败或经验反馈。判明原因、归属层及最小改动范围。如能用现有配置或授权解决，解释后返回 needs_input，说明实测依据。若确认为平台能力缺口，输出 outputs.candidate，其中 diagnosis 说明已观察的缺口，layer 为责任层，items 只有一个对象，含 title、initial_requirement 及可选 summary。需求需列出原行为、预期、兼容要求及验收，并保留回执定位。项目固定立项类型、仓库及正式工程流程。"
+      },
+      {
+        "key": "register",
+        "name": "Register Authorized Improvement",
+        "stage": "improvement",
+        "dependencies": [
+          "propose"
+        ],
+        "executor": {
+          "type": "tool",
+          "tool_ref": "builtin-tool-entities-create:1",
+          "arguments": {
+            "type_ref": {
+              "type": "constant",
+              "value": "software-development.feature:1"
+            },
+            "items": {
+              "type": "source",
+              "source": {
+                "step": "propose",
+                "port": "candidate",
+                "pointer": "/items"
+              }
+            }
+          }
+        },
+        "outputs": {
+          "result": {
+            "delivery_ref": "software-development.delivery-task-creation-report:3"
+          }
+        }
+      }
+    ]
+  }
+}

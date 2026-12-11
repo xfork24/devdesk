@@ -18,6 +18,7 @@ pub struct SourceDefinition {
 pub enum ImprovementAsset {
     Workflow,
     Skill,
+    Platform,
 }
 
 /// A Capability declares which improvement protocol and asset types it offers.
@@ -515,17 +516,21 @@ mod envelope_tests {
     #[test]
     fn improvement_capability_supports_explicit_targets_and_legacy_capabilities() {
         assert!(improvement_capability(&json!({})).unwrap().is_none());
-        let data = json!({"improvement": {"schema_version": 1, "targets": ["workflow", "skill"]}});
+        let data = json!({"improvement": {"schema_version": 1, "targets": ["workflow", "skill", "platform"]}});
         assert_eq!(
             improvement_capability(&data).unwrap().unwrap().targets,
-            [ImprovementAsset::Workflow, ImprovementAsset::Skill]
+            [
+                ImprovementAsset::Workflow,
+                ImprovementAsset::Skill,
+                ImprovementAsset::Platform
+            ]
         );
         for invalid in [
             json!(null),
             json!({"schema_version": 2, "targets": ["skill"]}),
             json!({"schema_version": 1, "targets": []}),
             json!({"schema_version": 1, "targets": ["skill", "skill"]}),
-            json!({"schema_version": 1, "targets": ["platform"]}),
+            json!({"schema_version": 1, "targets": ["deployment"]}),
         ] {
             assert!(improvement_capability(&json!({"improvement": invalid})).is_err());
         }

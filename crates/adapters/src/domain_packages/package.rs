@@ -16,6 +16,44 @@ pub(super) struct Package {
 }
 
 impl Package {
+    pub(super) fn entity_workflow_binding(
+        &self,
+        owner_type: &str,
+        workflow_ref: &str,
+    ) -> Option<DomainWorkflowBinding> {
+        let binding = self
+            .entity_types
+            .get(owner_type)?
+            .workflows
+            .get(workflow_ref)?;
+        let outputs = binding
+            .outputs
+            .iter()
+            .map(|(port, target)| {
+                let entity = &self.entity_types[target];
+                (
+                    port.clone(),
+                    DomainOutputBinding {
+                        type_ref: target.clone(),
+                        schema: entity.schema.clone(),
+                        owner_relations: binding
+                            .owner_relations
+                            .get(port)
+                            .cloned()
+                            .unwrap_or_default(),
+                        indexes: entity.indexes.clone(),
+                    },
+                )
+            })
+            .collect();
+        Some(DomainWorkflowBinding {
+            digest: self.digest.clone(),
+            owner_type: owner_type.into(),
+            input: binding.input.clone(),
+            outputs,
+        })
+    }
+
     pub(super) fn execution_sources(&self) -> Result<Vec<ConfigurationRecord>> {
         let mut sources = self.sources.to_vec();
         sources.extend(extension_tools(&self.manifest.requires.extensions)?);

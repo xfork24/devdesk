@@ -1,0 +1,65 @@
+{
+  "type": "delivery_type",
+  "identity": "software-development.delivery-platform-improvement-proposal",
+  "revision": 1,
+  "name": "Platform Improvement Proposal",
+  "scope": "global",
+  "data": {
+    "format": "json",
+    "producer": {
+      "kind": "agent"
+    },
+    "content_schema": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "diagnosis",
+        "layer",
+        "items"
+      ],
+      "properties": {
+        "diagnosis": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4000
+        },
+        "layer": {
+          "enum": [
+            "L0",
+            "L1",
+            "L2"
+          ]
+        },
+        "items": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "title",
+              "initial_requirement"
+            ],
+            "properties": {
+              "title": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "initial_requirement": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 8192
+              },
+              "summary": {
+                "type": "string",
+                "maxLength": 4096
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

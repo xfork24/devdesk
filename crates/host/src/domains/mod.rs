@@ -50,6 +50,16 @@ impl DomainReader for ProjectReader {
         self.packages.resource(project, group, collection, key)
     }
 
+    fn workflow_binding(
+        &self,
+        project: &str,
+        type_ref: &str,
+        workflow_ref: &str,
+    ) -> devdesk_domain::Result<Option<devdesk_core::DomainWorkflowBinding>> {
+        self.packages
+            .workflow_binding(project, type_ref, workflow_ref)
+    }
+
     fn entity_type(
         &self,
         project: &str,

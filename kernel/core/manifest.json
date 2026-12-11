@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "bundle_version": "core-v6",
+  "bundle_version": "core-v7",
   "usage_index": "reference-usage.json",
   "types": {
     "role": [
@@ -8,7 +8,8 @@
     ],
     "skill": [
       "skills/builtin-skill-agent-improvement-v1.json",
-      "skills/builtin-devdesk-skill-workflow-smoke-v1.json"
+      "skills/builtin-devdesk-skill-workflow-smoke-v1.json",
+      "skills/builtin-devdesk-skill-platform-improvement-v1.json"
     ],
     "spec": [
       "specs/builtin-devdesk-spec-workflow-smoke-v1.json"
@@ -24,10 +25,12 @@
     ],
     "capability": [
       "capabilities/builtin-capability-agent-improvement-v1.json",
-      "capabilities/builtin-devdesk-capability-administrator-v1.json"
+      "capabilities/builtin-devdesk-capability-administrator-v1.json",
+      "capabilities/builtin-devdesk-capability-administrator-v2.json"
     ],
     "agent": [
-      "agents/builtin-devdesk-agent-administrator-v1.json"
+      "agents/builtin-devdesk-agent-administrator-v1.json",
+      "agents/builtin-devdesk-agent-administrator-v2.json"
     ],
     "model": [
       "models/builtin-model-gpt-6-2-sol-high-v1.json",

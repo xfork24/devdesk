@@ -76,6 +76,7 @@ const labels: Record<string, string> = {
 const improvementTargets = [
   { value: "workflow", label: "Workflow" },
   { value: "skill", label: "Skill" },
+  { value: "platform", label: "平台能力" },
 ] as const;
 function sourceIdentity(reference: string) {
   return reference.replace(/:[1-9]\d*$/, "");

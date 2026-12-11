@@ -78,6 +78,23 @@ impl Engine {
         self.start_workflow(command, &fingerprint, &context, None, Some(launch))
     }
 
+    pub(crate) fn start_platform_improvement_delivery(
+        &self,
+        command: &Command,
+        launch: ImprovementLaunch,
+        binding: &DomainWorkflowBinding,
+    ) -> Result<Value> {
+        let context = InvocationContext::workflow(
+            WorkflowActor::Coordinator {
+                source_id: launch.request.id.clone(),
+            },
+            self.store.project_id(),
+        );
+        let fingerprint =
+            configuration_hash(&("platform.improvement.delivery", command, binding, &context));
+        self.start_workflow(command, &fingerprint, &context, Some(binding), Some(launch))
+    }
+
     pub fn start_domain_workflow(
         &self,
         c: &Command,
@@ -231,10 +248,14 @@ impl Engine {
         commit.witness([version(&active)])?;
         if let Some(launch) = &improvement {
             require(
-                domain.is_none()
-                    && owner.id == owner.project
-                    && matches!(context.actor(), WorkflowActor::Coordinator { source_id } if source_id == &launch.request.id)
-                    && launch.request.scope == owner.scope
+                (if domain.is_some() {
+                    launch.execution_field == "delivery_execution_id"
+                        && launch.request.data["delivery_work"]["id"] == owner.id
+                        && launch.request.data["delivery_work"]["project"] == owner.project
+                } else {
+                    owner.id == owner.project
+                }) && matches!(context.actor(), WorkflowActor::Coordinator { source_id } if source_id == &launch.request.id)
+                    && launch.request.scope == Scope::project(&owner.project)
                     && c.payload["workflow_ref"]
                         .as_str()
                         .is_none_or(|r| r == launch.workflow_ref),

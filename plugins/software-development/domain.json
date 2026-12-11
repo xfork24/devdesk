@@ -1,6 +1,6 @@
 {
   "id": "software-development",
-  "version": "0.6.53",
+  "version": "0.6.54",
   "requires": {
     "rpc": [
       "context.update",
@@ -179,7 +179,11 @@
           "searches": {
             "rust_tests": {
               "glob": "*.rs",
-              "needles": ["#[test", "#[tokio::test", "#[async_std::test"]
+              "needles": [
+                "#[test",
+                "#[tokio::test",
+                "#[async_std::test"
+              ]
             }
           }
         },
