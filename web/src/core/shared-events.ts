@@ -77,6 +77,15 @@ function poolId() {
   return (pagePool = pool);
 }
 
+function resetFrame(path: string): EventFrame {
+  const project_id =
+    new URL(path, location.origin).searchParams.get("project_id") ?? "global";
+  return {
+    kind: "message",
+    data: JSON.stringify({ kind: "stream.reset", project_id }),
+  };
+}
+
 function deliver(path: string, frame: EventFrame) {
   const scope = scopes.get(path);
   if (!scope) return;
@@ -88,17 +97,11 @@ function deliver(path: string, frame: EventFrame) {
       frame,
     ];
   } else if (frame.kind === "message" && scope.initial[0]?.kind === "open") {
-    const project_id =
-      new URL(path, location.origin).searchParams.get("project_id") ?? "global";
     scope.initial = [
       ...scope.initial.filter(({ kind }) => kind !== "message"),
-      {
-        kind: "message",
-        data:
-          JSON.parse(frame.data!).kind === "stream.ready"
-            ? frame.data
-            : JSON.stringify({ kind: "stream.reset", project_id }),
-      },
+      JSON.parse(frame.data!).kind === "stream.ready"
+        ? frame
+        : resetFrame(path),
     ];
   }
   scope.subscriptions.forEach((source) => source.receive(frame));
@@ -223,4 +226,10 @@ window.addEventListener("pageshow", (event) => {
   if (!event.persisted || !scopes.size) return;
   if (local) startLocal();
   else connectWorker();
+});
+
+// A tab's reads can fail while its shared worker stays online and consumes
+// events. Re-read its scopes when the tab regains its network connection.
+window.addEventListener("online", () => {
+  for (const path of scopes.keys()) deliver(path, resetFrame(path));
 });

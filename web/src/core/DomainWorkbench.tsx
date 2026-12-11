@@ -339,7 +339,11 @@ export function AppRoot() {
         eventsRef.current = null;
       }
     };
+    const onOnline = () => {
+      if (visible()) void synchronize(true);
+    };
     void synchronize(false);
+    window.addEventListener("online", onOnline);
     document.addEventListener("visibilitychange", onVisibilityChange);
     window.addEventListener("popstate", readLocation);
     return () => {
@@ -347,6 +351,7 @@ export function AppRoot() {
       if (timer !== undefined) clearTimeout(timer);
       eventsRef.current?.close();
       eventsRef.current = null;
+      window.removeEventListener("online", onOnline);
       document.removeEventListener("visibilitychange", onVisibilityChange);
       window.removeEventListener("popstate", readLocation);
     };
