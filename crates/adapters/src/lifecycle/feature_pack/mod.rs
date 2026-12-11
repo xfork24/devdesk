@@ -122,6 +122,30 @@ fn readable_pack_path(root: &Path, feature: &str) -> Result<PathBuf> {
     Ok(current)
 }
 
+pub(super) fn verify_migration_packs(conn: &Connection, root: &Path) -> Result<()> {
+    require(
+        !(root.join(LEGACY_DIRECTORY).exists() && root.join(DIRECTORY).exists()),
+        "工作流归档同时存在 features 和 workflows 目录",
+    )?;
+    for (id, digest) in archives(conn)? {
+        let path = readable_pack_path(root, &id)?;
+        require(
+            digest_reader(&mut File::open(&path).map_err(storage)?)? == digest,
+            format!("工作项 {id} 的封存包摘要不符"),
+        )?;
+        let manifest = manifest(root, &id)?;
+        let hashes = serde_json::from_value(manifest["members"].clone()).map_err(storage)?;
+        verify_members(&path, &hashes)?;
+        with_database(root, &id, &digest, |db| {
+            let status: String = db
+                .query_row("PRAGMA integrity_check", [], |row| row.get(0))
+                .map_err(storage)?;
+            require(status == "ok", format!("工作项 {id} 的封存库不完整"))
+        })?;
+    }
+    Ok(())
+}
+
 fn feature_for(conn: &Connection, kind: &str, identity: &str) -> Result<Option<String>> {
     if conn
         .prepare_cached("SELECT 1 FROM sqlite_schema WHERE name='feature_pack_members'")

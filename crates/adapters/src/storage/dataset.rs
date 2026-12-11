@@ -116,7 +116,7 @@ pub(super) fn open_engineering_connection(
         .map_err(storage)?;
     require(
         matches!(version, 0 | PROJECT_SCHEMA_VERSION),
-        "数据集协议不兼容（当前需要 v65 项目库，请归档旧项目库后重建）",
+        "数据集协议不兼容（当前需要 v65 项目库。v64 请停机运行 storage migrate，更早版本请只读导出）",
     )?;
     if version != 0 {
         check_dataset_layout(&connection)?;

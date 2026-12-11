@@ -274,6 +274,9 @@ def deep_engineering_counts(root: Path) -> dict[str, int]:
             location = path.relative_to(root).as_posix()
             production = strip_cfg_test(path.read_text())
             sanitized = EXTERNAL_ACP_DISALLOWED.sub('"disallowedTools":[]', production)
+            if location == 'crates/adapters/src/storage/schema_migration/mod.rs':
+                # Name the retired file only to fail closed and route to archival export.
+                sanitized = re.sub(r'root\s*\.join\("engineering\.sqlite3"\)', '', sanitized, count=1)
             hits = len(DEEP_ENGINEERING_VOCABULARY.findall(sanitized))
             if hits:
                 counts[location] = hits

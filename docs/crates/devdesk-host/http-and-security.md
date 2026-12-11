@@ -50,14 +50,11 @@ devdesk-host sandbox-policy --print|--check|--install
 # macOS 钥匙串条目显式交互授权（支持 github、integration-secret:<UUID> 或模型凭据引用）
 devdesk-host --data PATH --authorize-credential REFERENCE
 
-# 离线存储维护与迁移子命令
+# 离线存储升级
+devdesk-host storage plan --data PATH
+devdesk-host storage migrate --data PATH
 devdesk-host storage upgrade-global --data PATH
-devdesk-host storage migrate --data PATH --project ID
-devdesk-host storage compact --data PATH --project ID
-devdesk-host storage archive --data PATH --project ID
-devdesk-host storage archive-feature --data PATH --project ID
-devdesk-host storage split-feature --data PATH --project ID
-devdesk-host storage rebuild-workflow-display --data PATH --project ID
+devdesk-host storage rollback --data PATH
 ```
 
 相关验证：`tests/entrypoints/http_contract.py`、`tests/entrypoints/event_tail_contract.py`、`tests/entrypoints/lifecycle_contract.py`。安全架构见[安全设计](../../design/security.md)。

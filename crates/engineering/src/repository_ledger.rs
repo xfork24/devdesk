@@ -17,7 +17,7 @@ const REVISION_RESOURCE: &str = "revision";
 pub(crate) const CONNECTION_DEDUP: &str = "connection";
 pub(crate) const ADMISSION_CONFLICT: &str = "原物理观察已保留，原业务接纳版本冲突";
 
-pub(crate) fn operation_value(op: &RepositoryOperation) -> Value {
+pub fn operation_value(op: &RepositoryOperation) -> Value {
     use RepositoryOperationStatus::*;
     let mut value = json!(op);
     let connect = matches!(op.action, RepositoryAction::Connect { .. });

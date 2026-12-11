@@ -538,6 +538,41 @@ pub(crate) fn project_storage_root(host: &Path, project: &str) -> Result<Option<
     }
 }
 
+/// Storage roots that the Host may scan for projects after opening the registry.
+pub(crate) fn migration_project_roots(host: &Path) -> Result<Vec<PathBuf>> {
+    let mut roots = Vec::new();
+    let parent = host.parent().unwrap_or(host);
+    for entry in fs::read_dir(parent).map_err(storage)? {
+        let entry = entry.map_err(storage)?;
+        if entry.file_type().map_err(storage)?.is_dir()
+            && entry.path().join(OWNER).try_exists().map_err(storage)?
+        {
+            validate_root(&entry.path(), entry.file_name().to_str())?;
+            roots.push(entry.path());
+        }
+    }
+    let Some((db, _, _)) = open_project_registry(host)? else {
+        return Ok(roots);
+    };
+    let mut query = db
+        .prepare("SELECT package_id,data_root FROM domain_storage WHERE data_root IS NOT NULL")
+        .map_err(storage)?;
+    let rows = query
+        .query_map([], |row| {
+            Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+        })
+        .map_err(storage)?;
+    for row in rows {
+        let (package, root) = row.map_err(storage)?;
+        let root = PathBuf::from(root);
+        validate_root(&root, Some(&package))?;
+        roots.push(root);
+    }
+    roots.sort();
+    roots.dedup();
+    Ok(roots)
+}
+
 pub(crate) fn externally_stored_projects(host: &Path) -> Result<Vec<Id>> {
     let Some((db, _, _)) = open_project_registry(host)? else {
         return Ok(Vec::new());

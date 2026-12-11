@@ -119,6 +119,10 @@
 | [src/storage/resource_commits/schema.rs](../../../crates/adapters/src/storage/resource_commits/schema.rs) | `table`、`owner_documents` |
 | [src/storage/resource_commits/write.rs](../../../crates/adapters/src/storage/resource_commits/write.rs) | `SqlWrite`、`ColumnSpecs`、`encode_column` |
 | [src/storage/resource_read_scope.rs](../../../crates/adapters/src/storage/resource_read_scope.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md) |
+| [src/storage/schema_migration/assets.rs](../../../crates/adapters/src/storage/schema_migration/assets.rs) | `Asset`、`mkdir`、`sync_dir` |
+| [src/storage/schema_migration/mod.rs](../../../crates/adapters/src/storage/schema_migration/mod.rs) | Explicit offline dataset upgrades. The journal is the commit decision for the whole set; each database replacement is atomic on its own filesystem. |
+| [src/storage/schema_migration/schema.rs](../../../crates/adapters/src/storage/schema_migration/schema.rs) | Compare the actual SQLite schema to the pinned source before changing it. |
+| [src/storage/schema_migration/tests.rs](../../../crates/adapters/src/storage/schema_migration/tests.rs) | `GLOBAL`、`PROJECT`、`fixture` |
 | [src/storage/sql_rows.rs](../../../crates/adapters/src/storage/sql_rows.rs) | `columns`、`load_table`、`load_table_filtered` |
 | [src/storage/sqlite_store.rs](../../../crates/adapters/src/storage/sqlite_store.rs) | `SqliteStore`、`drop`、`open` |
 | [src/storage/store_impls/catalog.rs](../../../crates/adapters/src/storage/store_impls/catalog.rs) | `work_configuration_view`、`standard_work_snapshot`、`encode_runtime_record` |

@@ -904,6 +904,14 @@ fn loose_paths(root: &Path) -> Result<Vec<PathBuf>> {
     Ok(paths)
 }
 
+pub(super) fn verify_migration_bodies(conn: &Connection) -> Result<()> {
+    let _scope = read_scope();
+    for body in referenced_bodies(conn)?.values() {
+        read(conn, body)?;
+    }
+    Ok(())
+}
+
 fn referenced_bodies(conn: &Connection) -> Result<BTreeMap<String, Body>> {
     referenced_bodies_from(conn, conn)
 }

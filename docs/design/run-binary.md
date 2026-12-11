@@ -85,28 +85,18 @@ JavaScript 领域 Worker 按包摘要和入口复用，每个进程一次处理�
 ### 目录布局与版本升级
 
 - **目录划分**：Core 数据位于 `<data>/core/`（含 `global.sqlite3`、`domain-packages.sqlite3` 与全局讨论库），各领域项目默认位于 `<data>/<domain-id>/projects/<project-id>/`（亦可在设置中配置外部领域存储父目录）。同一 Core 数据目录同一时刻仅允许一个 Host 独占打开。
-- **数据库基线要求**：生产数据集标记为 `devdesk-profile-runtime-v2`，基线为 **global `v25` / project `v65`**：
-  - 仍为 `v24` 的兼容全局库须先停止 Host，执行离线升级（会在数据集外自动创建备份）：
-    ```bash
-    ./devdesk-host storage upgrade-global --data /path/to/data
-    ```
-  - `v64` 及更早的项目库与全局讨论库不再原地兼容，须先完整归档旧目录，再使用空目录初始化新数据集。遇到版本不兼容报错时请保留原数据，切勿通过清空旧目录“修复”。
+- 生产数据集标记为 `devdesk-profile-runtime-v2`，当前写入基线为全局 v25、项目及全局讨论 v65。Host 启动前检查版本与未完成的切换清单。
 
-### 离线存储维护与证据导出
+### 离线存储升级
 
-停机后可使用 `devdesk-host storage` 子命令执行维护（全局讨论库的项目 ID 为 `00000000-0000-4000-8000-000000000000`）：
+停止 Host，以及任何打开了同一外部项目路径的其他 Host，执行以下命令。传给 `--data` 的路径与当前 Host 一致，指向包含 `core/` 的父目录。
 
 ```bash
-./devdesk-host storage upgrade-global --data /path/to/data
-./devdesk-host storage migrate --data /path/to/data --project <project-id>
-./devdesk-host storage compact --data /path/to/data --project <project-id>
-./devdesk-host storage archive --data /path/to/data --project <project-id>
-./devdesk-host storage archive-feature --data /path/to/data --project <project-id>
-./devdesk-host storage split-feature --data /path/to/data --project <project-id> --feature <feature-id>
-./devdesk-host storage rebuild-workflow-display --data /path/to/data --project <project-id>
+./devdesk-host storage plan --data /path/to/data
+./devdesk-host storage migrate --data /path/to/data
 ```
 
-分层存储机制（内容寻址 `payloads/`、冷历史 `history/`、不可变 `.pack`、7 天读缓存、投影重建与永久清理）详见[存储、并发与恢复](data-and-recovery.md)。如需按 SHA-256 导出并校验项目证据包，可在仓库根目录运行 `python3 tests/live/export_evidence.py --data /path/to/data --project <project-id> --output /tmp/devdesk-evidence`。
+`migrate` 支持同一数据集混合全局 v24/v25、项目及讨论 v64/v65。仅更新全局 v24 时可执行 `storage upgrade-global --data /path/to/data`。旧版项目和讨论的支持范围、备份位置、回退与历史只读导出见[存储、并发与恢复](data-and-recovery.md#离线存储升级与回退)。
 
 ### 优雅退出与开发态环境变量
 
