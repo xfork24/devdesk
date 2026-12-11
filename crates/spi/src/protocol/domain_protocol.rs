@@ -1,11 +1,20 @@
 //! What a domain package asks of the kernel, and what this Host answers.
 use crate::{handler_registry, rpc_contracts};
-use devdesk_domain::{Result, err};
+use devdesk_domain::{ImprovementCapability, Result, err};
 use serde::{Deserialize, Serialize};
-use std::{borrow::Cow, collections::BTreeMap};
+use std::{borrow::Cow, collections::BTreeMap, sync::OnceLock};
 
 pub const PACKAGE_FORMAT: u32 = 2;
 pub const DOMAIN_PROTOCOL: u32 = 3;
+
+/// The Host-wide improvement protocol descriptor for detailed capability catalogs.
+pub fn agent_improvement() -> &'static ImprovementCapability {
+    static DESCRIPTOR: OnceLock<ImprovementCapability> = OnceLock::new();
+    DESCRIPTOR.get_or_init(|| {
+        serde_json::from_str(include_str!("agent_improvement.json"))
+            .expect("validated Host agent improvement descriptor")
+    })
+}
 
 /// The kernel surface a package depends on. Its build tool derives the lists from the package.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
