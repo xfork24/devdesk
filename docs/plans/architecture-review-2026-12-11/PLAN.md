@@ -4,7 +4,7 @@
 
 ## 第一步先提交 RPC 清单修复
 
-`runtime.controller.finalize_replaced` 是 Host 调度器关闭已被替换的旧项目经理控制器时使用的内部提交标签。检查脚本扫描形似 RPC 的字符串，要求公开方法列入 `entries`，内部标签列入 `non_methods`。该标签尚未分类，因此清单检查失败。先提交最小修复，将其登记在 `non_methods`，用现有调度回归确认旧控制器能关闭，并核对公共路由未暴露该标签。清单转绿就可以独立合入这个 PR。见 [内部提交](../../../crates/core/src/workflow/controller_runtime.rs#L195)、[清单判定](../../../tests/entrypoints/rpc_contract_inventory.py#L34) 和 [现有调度回归](../../../crates/adapters/tests/orchestration.rs#L6202)。
+`runtime.controller.finalize_replaced` 是 Host 调度器关闭已被替换的旧项目经理控制器时使用的内部提交标签。检查脚本扫描形似 RPC 的字符串，要求公开方法列入 `entries`，内部标签列入 `non_methods`。该标签尚未分类，因此清单检查失败。先提交最小修复，将其登记在 `non_methods`，用现有调度回归确认旧控制器能关闭，并核对公共路由未暴露该标签。清单转绿就可以独立合入这个 PR。见 [内部提交](../../../crates/core/src/workflow/controller/controller_runtime.rs#L195)、[清单判定](../../../tests/entrypoints/rpc_contract_inventory.py#L34) 和 [现有调度回归](../../../crates/adapters/tests/orchestration.rs#L6202)。
 
 ## 第一批并行开工
 

@@ -9,34 +9,36 @@
 | 文件 | 阅读入口或源码职责 |
 |---|---|
 | [Cargo.toml](../../../crates/domain/Cargo.toml) | Crate 清单（纯领域依赖，无 I/O / 异步运行时） |
-| [src/agent_context.rs](../../../crates/domain/src/agent_context.rs) | [运行环境、会话、权限与接入](runtime-and-permissions.md) |
-| [src/agent_task.rs](../../../crates/domain/src/agent_task.rs) | [运行环境、会话、权限与接入](runtime-and-permissions.md) |
-| [src/agents.rs](../../../crates/domain/src/agents.rs) | [配置源、引用图与规范](configuration-and-sources.md) |
-| [src/artifact.rs](../../../crates/domain/src/artifact.rs) | [工作归属、产物与工程契约](work-and-materials.md) |
-| [src/configuration.rs](../../../crates/domain/src/configuration.rs) | [配置源、引用图与规范](configuration-and-sources.md) |
-| [src/configuration_graph.rs](../../../crates/domain/src/configuration_graph.rs) | [配置源、引用图与规范](configuration-and-sources.md) |
-| [src/configuration_usages.rs](../../../crates/domain/src/configuration_usages.rs) | [配置源、引用图与规范](configuration-and-sources.md)（精确修订的只读反向引用） |
-| [src/conversation.rs](../../../crates/domain/src/conversation.rs) | [运行环境、会话、权限与接入](runtime-and-permissions.md) |
-| [src/deliverable.rs](../../../crates/domain/src/deliverable.rs) | [工作归属、产物与工程契约](work-and-materials.md) |
-| [src/execution.rs](../../../crates/domain/src/execution.rs) | [运行环境、会话、权限与接入](runtime-and-permissions.md)（版本化运行定义与执行实例） |
-| [src/execution_recipe.rs](../../../crates/domain/src/execution_recipe.rs) | [运行环境、会话、权限与接入](runtime-and-permissions.md)（Harness/Sandbox 配方编译） |
-| [src/governance.rs](../../../crates/domain/src/governance.rs) | [配置源、引用图与规范](configuration-and-sources.md)（版本化配置治理与冻结工作流契约） |
-| [src/integrations.rs](../../../crates/domain/src/integrations.rs) | [运行环境、会话、权限与接入](runtime-and-permissions.md) |
+| [src/agent_context.rs](../../../crates/domain/src/agent_context.rs) | Versioned, read-only context access shared by every Agent identity. |
+| [src/agent_task.rs](../../../crates/domain/src/agent_task.rs) | Technical payload bounds shared by the canonical Workflow task renderer. |
+| [src/agents/agents.rs](../../../crates/domain/src/agents/agents.rs) | Agent identity/revisions are independent of runtime installation and model preferences. |
+| [src/agents/conversation.rs](../../../crates/domain/src/agents/conversation.rs) | Discussion is a persistent domain workflow, independent of engineering Attempts and Runs. |
+| [src/configuration/configuration.rs](../../../crates/domain/src/configuration/configuration.rs) | Independent configuration resources and explicit workflow specifications. |
+| [src/configuration/configuration_graph.rs](../../../crates/domain/src/configuration/configuration_graph.rs) | Typed source edges. Free text, literal inputs and example JSON never create dependencies. |
+| [src/configuration/configuration_usages.rs](../../../crates/domain/src/configuration/configuration_usages.rs) | Read-only reverse references derived from exact source revisions. |
+| [src/configuration/governance.rs](../../../crates/domain/src/configuration/governance.rs) | Versioned configuration and executable workflow contracts. No I/O. |
+| [src/configuration/source.rs](../../../crates/domain/src/configuration/source.rs) | Canonical source revisions and transient execution views. |
+| [src/configuration/standards.rs](../../../crates/domain/src/configuration/standards.rs) | Immutable normative source selections. Consumers and execution facts are not part of a Standard. |
+| [src/configuration/template_catalog.rs](../../../crates/domain/src/configuration/template_catalog.rs) | Directory membership is independent of immutable configuration and execution history. |
+| [src/delivery/artifact.rs](../../../crates/domain/src/delivery/artifact.rs) | Exact identity and immutable bytes for a prepared local file seal. |
+| [src/delivery/deliverable.rs](../../../crates/domain/src/delivery/deliverable.rs) | Reusable deliverable types and exact producer/consumer declarations. |
+| [src/delivery/spec_checks.rs](../../../crates/domain/src/delivery/spec_checks.rs) | Bounded structural checks and evidence locations. No environment or execution claims. |
+| [src/error/mod.rs](../../../crates/domain/src/error/mod.rs) | Domain errors and retry disposition shared by all execution layers. |
+| [src/execution/execution.rs](../../../crates/domain/src/execution/execution.rs) | Versioned runtime definitions and concrete execution instances. |
+| [src/execution/execution_recipe.rs](../../../crates/domain/src/execution/execution_recipe.rs) | Configurable immutable runtime inputs; labels never determine protocol compatibility. |
+| [src/execution/integrations.rs](../../../crates/domain/src/execution/integrations.rs) | Versioned integration contracts. No network, filesystem or provider calls. |
+| [src/execution/runtime.rs](../../../crates/domain/src/execution/runtime.rs) | Shared runtime identities. Registering an artifact does not certify authentication or execution. |
 | [src/lib.rs](../../../crates/domain/src/lib.rs) | [工作归属、产物与工程契约](work-and-materials.md)（`MaterialOwner`、`ProjectState`、`Error`、`valid_dag`） |
-| [src/model_provider.rs](../../../crates/domain/src/model_provider.rs) | [运行环境、会话、权限与接入](runtime-and-permissions.md) |
-| [src/orchestration.rs](../../../crates/domain/src/orchestration.rs) | [工作流结构、规则与编排](workflows-and-checks.md)（`PlatformPermission`、`WorkflowController`） |
-| [src/permission.rs](../../../crates/domain/src/permission.rs) | [运行环境、会话、权限与接入](runtime-and-permissions.md) |
-| [src/permission_profile.rs](../../../crates/domain/src/permission_profile.rs) | [运行环境、会话、权限与接入](runtime-and-permissions.md) |
-| [src/runtime.rs](../../../crates/domain/src/runtime.rs) | [运行环境、会话、权限与接入](runtime-and-permissions.md)（6 种 `HarnessProvider` 与 `HarnessTraits`） |
-| [src/source.rs](../../../crates/domain/src/source.rs) | [配置源、引用图与规范](configuration-and-sources.md) |
-| [src/spec_checks.rs](../../../crates/domain/src/spec_checks.rs) | [工作归属、产物与工程契约](work-and-materials.md) |
-| [src/standards.rs](../../../crates/domain/src/standards.rs) | [配置源、引用图与规范](configuration-and-sources.md)（`WorkReference`、`domain_entity_key`） |
-| [src/template_catalog.rs](../../../crates/domain/src/template_catalog.rs) | [配置源、引用图与规范](configuration-and-sources.md)（模板目录成员关系） |
+| [src/model_provider.rs](../../../crates/domain/src/model_provider.rs) | Model routing is independent of the Harness identity. No credentials or I/O live here. Provider rosters, endpoints and capacities are configuration instances resolved from state; this module only defines the concepts and the pure rules over supplied facts. |
+| [src/permission_profile.rs](../../../crates/domain/src/permission_profile.rs) | Versioned permission profiles and exact runtime bindings. |
+| [src/permissions/permission.rs](../../../crates/domain/src/permissions/permission.rs) | Versioned access policies. Container isolation and approval are separate concerns. |
+| [src/records/mod.rs](../../../crates/domain/src/records/mod.rs) | Project state and the records shared across configuration and runtime. |
+| [src/workflow/mod.rs](../../../crates/domain/src/workflow/mod.rs) | Configuration-owned work, independent of business stages and role names. |
+| [src/workflow/orchestration.rs](../../../crates/domain/src/workflow/orchestration.rs) | Harness orchestration authority and immutable execution decisions. |
 | [src/workflow/tests.rs](../../../crates/domain/src/workflow/tests.rs) | `workflow`、`arbitrary_business_steps_inherit_roles_without_named_actions`、`ports_dependencies_tasks_and_resource_ranges_are_real_constraints` |
-| [src/workflow.rs](../../../crates/domain/src/workflow.rs) | [工作流结构、规则与编排](workflows-and-checks.md) |
-| [src/workflow_change.rs](../../../crates/domain/src/workflow_change.rs) | [工作流结构、规则与编排](workflows-and-checks.md) |
-| [src/workflow_driver.rs](../../../crates/domain/src/workflow_driver.rs) | [工作流结构、规则与编排](workflows-and-checks.md)（驱动器数据策略） |
-| [src/workflow_failure.rs](../../../crates/domain/src/workflow_failure.rs) | [工作流结构、规则与编排](workflows-and-checks.md) |
-| [src/workflow_time.rs](../../../crates/domain/src/workflow_time.rs) | [工作流结构、规则与编排](workflows-and-checks.md) |
+| [src/workflow/workflow_change.rs](../../../crates/domain/src/workflow/workflow_change.rs) | Typed changes and impact analysis; no external actions or state mutations. |
+| [src/workflow/workflow_driver.rs](../../../crates/domain/src/workflow/workflow_driver.rs) | Data policies for the installed workflow scheduling primitive. |
+| [src/workflow/workflow_failure.rs](../../../crates/domain/src/workflow/workflow_failure.rs) | Failure facts describe a trusted boundary observation, never a model's retry suggestion. |
+| [src/workflow/workflow_time.rs](../../../crates/domain/src/workflow/workflow_time.rs) | Explicit v1 limits for logical execution wall time and Human waiting. Legacy activity time remains a separate budget. No clock or environment I/O. |
 
 <!-- crate-files:end -->

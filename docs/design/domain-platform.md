@@ -20,12 +20,12 @@ DevDesk 按 **L0 通用内核、L1 宿主能力扩展、L2 领域包**划分职�
 
 | 能力 | 对外用途 | 主要实现 |
 |---|---|---|
-| Host 接入与隔离 | HTTP、JSON-RPC、SSE、会话认证、项目作用域、领域代次及事件重连 | [Host 入口](../../crates/host/src/main.rs)、[RPC 分派](../../crates/host/src/workspace/rpc_dispatch.rs)、[会话准入](../../crates/host/src/sessions.rs)、[事件流](../../crates/host/src/event_hub.rs) |
+| Host 接入与隔离 | HTTP、JSON-RPC、SSE、会话认证、项目作用域、领域代次及事件重连 | [Host 入口](../../crates/host/src/main.rs)、[RPC 分派](../../crates/host/src/workspace/rpc_dispatch.rs)、[会话准入](../../crates/host/src/transport/sessions.rs)、[事件流](../../crates/host/src/transport/event_hub.rs) |
 | 项目、实体和配置 | 按领域 Schema 管理实体及关系，发布、预览、采用配置，启动时冻结配置闭包 | [实体用例](../../crates/core/src/entity/)、[配置用例](../../crates/core/src/configuration/)、[配置存储与投影](../../crates/adapters/src/configuration/) |
-| 工作流、材料和证据 | 编译 DAG，运行人工、Rust、Agent 三类驱动，管理派发、接纳、审批、重试、恢复与产物 | [纯规则和类型](../../crates/domain/src/workflow.rs)、[应用编排](../../crates/core/src/workflow/)、[平台操作](../../crates/core/src/platform/)、[后台调度](../../crates/host/src/workspace/scheduler.rs) |
+| 工作流、材料和证据 | 编译 DAG，运行人工、Rust、Agent 三类驱动，管理派发、接纳、审批、重试、恢复与产物 | [纯规则和类型](../../crates/domain/src/workflow/mod.rs)、[应用编排](../../crates/core/src/workflow/)、[平台操作](../../crates/core/src/platform/)、[后台调度](../../crates/host/src/workspace/scheduler.rs) |
 | Agent、运行环境和外部工具 | 管理会话与 Turn，解析模型和 Harness/Sandbox，冻结执行权限，编排 HTTP/MCP/OAuth 接入 | [会话用例](../../crates/core/src/session/)、[Harness 适配](../../crates/adapters/src/harness/)、[权限与凭据](../../crates/adapters/src/security/)、[外部集成](../../crates/adapters/src/integrations/) |
 | 持久化与恢复 | 按资源版本原子提交，重放原命令回执，封存产物，归档历史并迁移或恢复数据 | [SQLite 资源提交](../../crates/adapters/src/storage/resource_commits/)、[存储生命周期](../../crates/adapters/src/lifecycle/)、[数据库基线](../../sql/README.md) |
-| 扩展登记与领域运行 | 协商能力，装载 L1、安装和激活 L2，运行领域 Worker，提供 `domain.entities` 等受限输入和页面隔离 | [通用 SPI](../../crates/spi/src/domain_protocol.rs)、[扩展运行机制](../../crates/core/src/extension_spi/extension_spi.rs)、[领域包运行端](../../crates/adapters/src/domain_packages/)、[外部 L1 桥接](../../crates/adapters/src/extensions/external_extensions/)、[领域 SDK](../../sdk/domain/) |
+| 扩展登记与领域运行 | 协商能力，装载 L1、安装和激活 L2，运行领域 Worker，提供 `domain.entities` 等受限输入和页面隔离 | [通用 SPI](../../crates/spi/src/protocol/domain_protocol.rs)、[扩展运行机制](../../crates/core/src/extension_spi/extension_spi.rs)、[领域包运行端](../../crates/adapters/src/domain_packages/)、[外部 L1 桥接](../../crates/adapters/src/extensions/external_extensions/)、[领域 SDK](../../sdk/domain/) |
 | 共享 Web 平台 | 登录、领域与项目切换、页面装载、事件和查询缓存、通用工作流与配置界面 | [Web 外壳](../../web/src/core/)、[浏览器 SDK](../../web/src/sdk/)、[工作台组件库](../../web/src/kit/) |
 
 ### L1 宿主扩展能力
@@ -33,8 +33,8 @@ DevDesk 按 **L0 通用内核、L1 宿主能力扩展、L2 领域包**划分职�
 | 扩展组 | 暴露能力 | 主要实现 |
 |---|---|---|
 | `core.workspace/1` | `core.workspace.prepare`、`.write`、`.snapshot`、`.export` 四个处理器，另提供工作区租约和有界快照输入。 | [描述符、操作实现与工具定义](../../crates/adapters/src/extensions/core_workspace.rs) |
-| `engineering.git/1` | 工作区读取、快照、检查点、目标解析、候选提交、分支发布及 GitHub PR 操作。向领域 Worker 提供 `engineering.git.head`、`engineering.git.snapshot`，从 L2 回调分支命名和 PR 内容策略。 | [描述符与注册](../../crates/engineering/src/lib.rs#L78)、[操作计划](../../crates/engineering/src/platform_plan.rs)、[交付恢复](../../crates/engineering/src/delivery_recovery.rs)、[Git/GitHub 适配](../crates/devdesk-engineering-adapters/git-and-github.md) |
-| `engineering.tests/1` | `tests.run` 执行独立测试，`tests.project` 执行项目回归。提供工作流输入 `test_configuration`，接收测试发现钩子、报告器和测试编写指导。 | [测试扩展描述符](../../crates/engineering/src/lib.rs#L167)、[测试配置求解](../../crates/engineering/src/testing.rs)、[真实测试执行器](../../crates/engineering-adapters/src/tests.rs) |
+| `engineering.git/1` | 工作区读取、快照、检查点、目标解析、候选提交、分支发布及 GitHub PR 操作。向领域 Worker 提供 `engineering.git.head`、`engineering.git.snapshot`，从 L2 回调分支命名和 PR 内容策略。 | [描述符与注册](../../crates/engineering/src/lib.rs#L78)、[操作计划](../../crates/engineering/src/platform/platform_plan.rs)、[交付恢复](../../crates/engineering/src/delivery_recovery/recovery.rs)、[Git/GitHub 适配](../crates/devdesk-engineering-adapters/git-and-github.md) |
+| `engineering.tests/1` | `tests.run` 执行独立测试，`tests.project` 执行项目回归。提供工作流输入 `test_configuration`，接收测试发现钩子、报告器和测试编写指导。 | [测试扩展描述符](../../crates/engineering/src/lib.rs#L167)、[测试配置求解](../../crates/engineering/src/testing/mod.rs)、[真实测试执行器](../../crates/engineering-adapters/src/execution/command_tests.rs) |
 
 `engineering` 定义上述工程端口、操作计划、回执校验和恢复规则。`engineering-adapters` 提供真实的 Git、GitHub 和 Docker 测试实现，并将它们注入 Host 的扩展服务。L0 管理扩展注册、作用域与扩展账本。 [工程扩展手册](../crates/devdesk-engineering/overview.md) · [工程适配器手册](../crates/devdesk-engineering-adapters/overview.md) · [外部 L1 契约](../crates/devdesk-core/domain-protocol-and-extensions.md#5-外部-l1-扩展)
 

@@ -7,20 +7,20 @@
 | 文件 | 阅读入口或源码职责 |
 |---|---|
 | [Cargo.toml](../../../crates/engineering-adapters/Cargo.toml) | Crate 清单（依赖 `domain`/`core`/`engineering`/`adapters`，含 `test-fixtures` feature） |
-| [src/git.rs](../../../crates/engineering-adapters/src/git.rs) | [Git、工作树与 GitHub 交付](git-and-github.md)（`CliGit`、工作树快照、候选与推进） |
-| [src/git_delivery_projection.rs](../../../crates/engineering-adapters/src/git_delivery_projection.rs) | [Git、工作树与 GitHub 交付](git-and-github.md)（不改动源分支与主线的纯代码投影提交） |
-| [src/git_diff.rs](../../../crates/engineering-adapters/src/git_diff.rs) | [Git、工作树与 GitHub 交付](git-and-github.md)（有界已提交对象 diff 对比） |
-| [src/git_test_configuration.rs](../../../crates/engineering-adapters/src/git_test_configuration.rs) | [Git、工作树与 GitHub 交付](git-and-github.md)（从固定主线快照读取有界 manifest，不执行脚本） |
-| [src/git_workspace_continuation.rs](../../../crates/engineering-adapters/src/git_workspace_continuation.rs) | [Git、工作树与 GitHub 交付](git-and-github.md)（同执行工作区静止现场续跑与 checkpoint 交接） |
-| [src/github.rs](../../../crates/engineering-adapters/src/github.rs) | [Git、工作树与 GitHub 交付](git-and-github.md)（`GitHubPullRequests` 实现 `ports::PullRequests`） |
-| [src/github_auth.rs](../../../crates/engineering-adapters/src/github_auth.rs) | [Git、工作树与 GitHub 交付](git-and-github.md)（GitHub 凭据检查与脱敏命令准备） |
-| [src/github_delivery.rs](../../../crates/engineering-adapters/src/github_delivery.rs) | [Git、工作树与 GitHub 交付](git-and-github.md)（远端分支保护观察、CAS 推送与 marker PR 门禁） |
-| [src/github_publication.rs](../../../crates/engineering-adapters/src/github_publication.rs) | Rule and actor verification for remote GitHub publication writes. |
+| [src/execution/command_tests.rs](../../../crates/engineering-adapters/src/execution/command_tests.rs) | Credential-free, fixed-revision tests in owned Docker containers. Never infer test success from LLM output. |
+| [src/git/delivery_projection.rs](../../../crates/engineering-adapters/src/git/delivery_projection.rs) | Construct a code-only commit without checking out, editing, or advancing the source Feature, its Tasks, or main. No remote effect happens here. |
+| [src/git/diff.rs](../../../crates/engineering-adapters/src/git/diff.rs) | Compare committed Git objects, bounding patch expansion before reading blobs. Large objects remain addressable by their exact names and object identities. |
+| [src/git/mod.rs](../../../crates/engineering-adapters/src/git/mod.rs) | Coordinator-only Git operations. Candidate and advance identities survive lost DB receipts. |
+| [src/git/test_configuration.rs](../../../crates/engineering-adapters/src/git/test_configuration.rs) | Read bounded, tracked manifests from the selected mainline. Never execute project scripts here. |
+| [src/git/workspace_continuation.rs](../../../crates/engineering-adapters/src/git/workspace_continuation.rs) | A native writer may continue only the exact quiescent work recorded by the kernel for that execution, frozen input and permission scope. A stopped author needs a kernel-verified checkpoint to hand its work to a successor. |
+| [src/github/auth.rs](../../../crates/engineering-adapters/src/github/auth.rs) | `SavedCredential`、`GitHubAuthStatus`、`CheckedAuth` |
+| [src/github/delivery.rs](../../../crates/engineering-adapters/src/github/delivery.rs) | PR publication observes existing repository rules without installing policy. Unprotected targets use an exact remote CAS; protected targets use PR gates. |
+| [src/github/mod.rs](../../../crates/engineering-adapters/src/github/mod.rs) | GitHub PR publication and observed merges; existing rules are never changed or bypassed. |
+| [src/github/publication.rs](../../../crates/engineering-adapters/src/github/publication.rs) | Rule and actor verification for remote GitHub publication writes. |
 | [src/lib.rs](../../../crates/engineering-adapters/src/lib.rs) | [engineering-adapters 概览](overview.md)（`register()`、`execution_adapters(root)` 与扩展提供者注册） |
-| [src/storage_migration.rs](../../../crates/engineering-adapters/src/storage_migration.rs) | The v64 engineering rows and the v65 engineering extension use the same domain types. Keep the legacy encodings at this boundary. |
-| [src/tests.rs](../../../crates/engineering-adapters/src/tests.rs) | [受管 Docker 测试执行器（`src/tests.rs`）](test-runner.md)（**生产代码** `CommandTests` 实现 `ports::Tests`） |
-| [tests/command_tests.rs](../../../crates/engineering-adapters/tests/command_tests.rs) | [受管 Docker 测试执行器（`src/tests.rs`）](test-runner.md)（`CommandTests` 集成测试） |
-| [tests/configured_workflows.rs](../../../crates/engineering-adapters/tests/configured_workflows.rs) | [受管 Docker 测试执行器（`src/tests.rs`）](test-runner.md)（扩展组准入与配置工作流集成测试） |
+| [src/storage/migration.rs](../../../crates/engineering-adapters/src/storage/migration.rs) | The v64 engineering rows and the v65 engineering extension use the same domain types. Keep the legacy encodings at this boundary. |
+| [tests/command_tests.rs](../../../crates/engineering-adapters/tests/command_tests.rs) | [受管 Docker 测试执行器](test-runner.md)（`CommandTests` 集成测试） |
+| [tests/configured_workflows.rs](../../../crates/engineering-adapters/tests/configured_workflows.rs) | [受管 Docker 测试执行器](test-runner.md)（扩展组准入与配置工作流集成测试） |
 | [tests/delivery_acceptance.rs](../../../crates/engineering-adapters/tests/delivery_acceptance.rs) | [Git、工作树与 GitHub 交付](git-and-github.md)（本地 `CliGit` + `CommandTests` 端到端交付验收） |
 | [tests/git_resources.rs](../../../crates/engineering-adapters/tests/git_resources.rs) | [Git、工作树与 GitHub 交付](git-and-github.md)（Git 工作树、快照与 checkpoint 回归测试） |
 | [tests/github_resources.rs](../../../crates/engineering-adapters/tests/github_resources.rs) | [Git、工作树与 GitHub 交付](git-and-github.md)（PR marker 断线恢复集成测试） |

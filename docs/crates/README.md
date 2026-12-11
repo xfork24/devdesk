@@ -4,7 +4,7 @@
 
 ## 推荐阅读路径
 
-1. [仓库地图与 Workspace 总览](overview.md)。查看依赖图、构建期嵌入资产和发布配置。
+1. [仓库地图与 Workspace 总览](overview.md)。查看各 crate 的实际源码分组、依赖图、构建期嵌入资产和发布配置。
 2. [跨 Crate 端到端调用链](execution-flows.md)：沿 4 条核心主链路跟踪 HTTP 请求、Agent 派发、领域包激活与工程交付。
 3. 进入对应 Crate 的 `overview.md` 与专题文档；查具体文件职责时查看该 Crate 的 `files.md`。
 4. 修改或新增能力前对照[测试与扩展指南](testing-and-extension.md)与[Rust 开发规范](standards/rust.md)。
@@ -30,4 +30,4 @@
 - [系统架构设计](../design/README.md)（[分层设计](../design/layers.md)、[领域平台](../design/domain-platform.md)、[RPC 参考](../design/reference/rpc.md)、[工具参考](../design/reference/tools-and-primitives.md)）
 - [开发者上手指南](../onboard/README.md)
 
-> 源码链接配合符号名定位，不依赖行号作为稳定接口；修改文件增删后需同步刷新各 Crate 的 `files.md` 清单。
+> 源码链接与符号名配合使用。增删或移动 Rust 源码后，运行 `python3 scripts/check/check-docs.py --write` 刷新各 crate 的 `files.md`，再核对专题中的路径和测试入口。

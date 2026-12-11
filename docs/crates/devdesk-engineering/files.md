@@ -8,24 +8,25 @@
 |---|---|
 | [Cargo.toml](../../../crates/engineering/Cargo.toml) | Crate 清单（零 I/O 依赖：`devdesk-domain`、`devdesk-core`、`serde`、`serde_json`） |
 | [build.rs](../../../crates/engineering/build.rs) | `main`、`ENGINEERING_FILES`、`read_catalog` |
-| [src/candidate_test_evidence.rs](../../../crates/engineering/src/candidate_test_evidence.rs) | Read-only evidence for the advisory step already declared by a delivery plan. |
-| [src/delivery_recovery.rs](../../../crates/engineering/src/delivery_recovery.rs) | Recovery of frozen delivery actions under a new reconciliation authorization. |
+| [src/delivery_recovery/mod.rs](../../../crates/engineering/src/delivery_recovery/mod.rs) | Recovery and receipt reuse for engineering delivery operations. |
+| [src/delivery_recovery/publication_retry.rs](../../../crates/engineering/src/delivery_recovery/publication_retry.rs) | Explicit retries may adopt an already completed publication from their own exact lineage. Old cancellation and physical operation identities stay intact. |
+| [src/delivery_recovery/recovery.rs](../../../crates/engineering/src/delivery_recovery/recovery.rs) | Recovery of frozen delivery actions under a new reconciliation authorization. |
+| [src/extension/ports.rs](../../../crates/engineering/src/extension/ports.rs) | Software-engineering L1 execution ports (`Git`, `Tests`, `PullRequests`) and per-engine typed service bundle attached to `devdesk_core::Engine` / `ExecutionAdapters`. |
+| [src/extension/runtime_support.rs](../../../crates/engineering/src/extension/runtime_support.rs) | Shared imports and zero-cost `Engine`/`WorkflowCommit` wrappers for the software-engineering L1 engine extension. |
 | [src/lib.rs](../../../crates/engineering/src/lib.rs) | [engineering 概览](overview.md)（`ENGINEERING_GIT`、`ENGINEERING_TESTS`、`register()`、`git_connection()`） |
-| [src/platform_cleanup.rs](../../../crates/engineering/src/platform_cleanup.rs) | Test disposal has its own once-only grant. Missing acknowledgements use read-only inspection and never trigger another cleanup operation. |
-| [src/platform_delivery.rs](../../../crates/engineering/src/platform_delivery.rs) | Frozen source publication, PR preparation, observed merge and local sync. Every physical stage retains its own grant and raw observation. |
-| [src/platform_delivery_projection.rs](../../../crates/engineering/src/platform_delivery_projection.rs) | The source work retains validation materials. Only its reviewed code projection is published as a mainline PR, after all source gates have passed. |
-| [src/platform_plan.rs](../../../crates/engineering/src/platform_plan.rs) | Engineering platform tool planning, execution, reconciliation, validation, admission, unapplied-error verification, and controller recovery guidance. |
-| [src/platform_publish.rs](../../../crates/engineering/src/platform_publish.rs) | Each remote write has one durable grant. PR polling is read only; publishing a candidate never advances or merges the remote target branch. |
-| [src/ports.rs](../../../crates/engineering/src/ports.rs) | Software-engineering L1 execution ports (`Git`, `Tests`, `PullRequests`) and per-engine typed service bundle attached to `devdesk_core::Engine` / `ExecutionAdapters`. |
-| [src/publication_retry.rs](../../../crates/engineering/src/publication_retry.rs) | Explicit retries may adopt an already completed publication from their own exact lineage. Old cancellation and physical operation identities stay intact. |
-| [src/repository.rs](../../../crates/engineering/src/repository.rs) | Repository registrations and managed worktrees are engineering objects, not runtime installations. |
-| [src/repository_ledger.rs](../../../crates/engineering/src/repository_ledger.rs) | Engineering facts stored in the platform's extension ledger. |
-| [src/repository_runtime.rs](../../../crates/engineering/src/repository_runtime.rs) | Repository effects receive a once-only native grant. Their literal raw observations survive conflicts with the original admission versions. |
+| [src/platform/delivery/migration.rs](../../../crates/engineering/src/platform/delivery/migration.rs) | Human-requested transport migration keeps the logical work and its source evidence, while replacing the publication and every downstream decision. |
+| [src/platform/delivery/mod.rs](../../../crates/engineering/src/platform/delivery/mod.rs) | Frozen source publication, PR preparation, observed merge and local sync. Every physical stage retains its own grant and raw observation. |
+| [src/platform/delivery/projection.rs](../../../crates/engineering/src/platform/delivery/projection.rs) | The source work retains validation materials. Only its reviewed code projection is published as a mainline PR, after all source gates have passed. |
+| [src/platform/platform_cleanup.rs](../../../crates/engineering/src/platform/platform_cleanup.rs) | Test disposal has its own once-only grant. Missing acknowledgements use read-only inspection and never trigger another cleanup operation. |
+| [src/platform/platform_plan.rs](../../../crates/engineering/src/platform/platform_plan.rs) | Engineering platform tool planning, execution, reconciliation, validation, admission, unapplied-error verification, and controller recovery guidance. |
+| [src/platform/platform_publish.rs](../../../crates/engineering/src/platform/platform_publish.rs) | Each remote write has one durable grant. PR polling is read only; publishing a candidate never advances or merges the remote target branch. |
+| [src/repository/mod.rs](../../../crates/engineering/src/repository/mod.rs) | Repository registrations and managed worktrees are engineering objects, not runtime installations. |
+| [src/repository/repository_ledger.rs](../../../crates/engineering/src/repository/repository_ledger.rs) | Engineering facts stored in the platform's extension ledger. |
+| [src/repository/repository_runtime.rs](../../../crates/engineering/src/repository/repository_runtime.rs) | Repository effects receive a once-only native grant. Their literal raw observations survive conflicts with the original admission versions. |
 | [src/rpc_contracts.json](../../../crates/engineering/src/rpc_contracts.json) | src/rpc_contracts.json |
-| [src/runtime_support.rs](../../../crates/engineering/src/runtime_support.rs) | Shared imports and zero-cost `Engine`/`WorkflowCommit` wrappers for the software-engineering L1 engine extension. |
-| [src/testing.rs](../../../crates/engineering/src/testing.rs) | Frozen test commands are explicit engineering input, independent of a model's success claim. |
-| [src/workflow_delivery_migration.rs](../../../crates/engineering/src/workflow_delivery_migration.rs) | Human-requested transport migration keeps the logical work and its source evidence, while replacing the publication and every downstream decision. |
-| [src/workspace_continuation.rs](../../../crates/engineering/src/workspace_continuation.rs) | Preserve quiescent, uncommitted work between Turns of the same execution. |
-| [src/workspace_views.rs](../../../crates/engineering/src/workspace_views.rs) | Discussion and formal workflow workspace-view freezing for `engineering.git/1`. |
+| [src/testing/candidate_test_evidence.rs](../../../crates/engineering/src/testing/candidate_test_evidence.rs) | Read-only evidence for the advisory step already declared by a delivery plan. |
+| [src/testing/mod.rs](../../../crates/engineering/src/testing/mod.rs) | Frozen test commands are explicit engineering input, independent of a model's success claim. |
+| [src/workspace/workspace_continuation.rs](../../../crates/engineering/src/workspace/workspace_continuation.rs) | Preserve quiescent, uncommitted work between Turns of the same execution. |
+| [src/workspace/workspace_views.rs](../../../crates/engineering/src/workspace/workspace_views.rs) | Discussion and formal workflow workspace-view freezing for `engineering.git/1`. |
 
 <!-- crate-files:end -->

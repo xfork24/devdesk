@@ -6,14 +6,14 @@
 
 | 模块 | 关键类型与职责 |
 |---|---|
-| [source.rs](../../../crates/domain/src/source.rs) | `SourceDefinition`、精确修订引用与源类型枚举；根引用与 `data` 内容共同参与不可变配置身份与摘要计算 |
-| [configuration.rs](../../../crates/domain/src/configuration.rs) | `ConfigurationRecord` 与工作配置记录结构，承载配置版本、可见性范围与激活/退役状态 |
-| [configuration_graph.rs](../../../crates/domain/src/configuration_graph.rs) | 配置引用图与依赖闭合检查：验证源类型间允许的引用关系、缺失依赖检测与防循环校验 |
-| [configuration_usages.rs](../../../crates/domain/src/configuration_usages.rs) | 基于精确源修订派生的只读反向引用计算，支持删除/退役前的使用影响分析 |
-| [governance.rs](../../../crates/domain/src/governance.rs) | 版本化配置治理合同与可执行工作流冻结记录类型（无 I/O） |
-| [standards.rs](../../../crates/domain/src/standards.rs) | 规范（Standard）定义、覆盖规则、固定快照，以及领域工作引用 `WorkReference` 与规范化的 `domain_entity_key` 标识工具 |
-| [template_catalog.rs](../../../crates/domain/src/template_catalog.rs) | 模板目录成员关系与出厂目录视图模型；目录成员变更独立于已冻结的历史配置与执行记录 |
-| [agents.rs](../../../crates/domain/src/agents.rs) | `AgentProfile` 与 Agent / Role / Capability 的组合规则 |
+| [source.rs](../../../crates/domain/src/configuration/source.rs) | `SourceDefinition`、精确修订引用与源类型枚举；根引用与 `data` 内容共同参与不可变配置身份与摘要计算 |
+| [configuration.rs](../../../crates/domain/src/configuration/configuration.rs) | `ConfigurationRecord` 与工作配置记录结构，承载配置版本、可见性范围与激活/退役状态 |
+| [configuration_graph.rs](../../../crates/domain/src/configuration/configuration_graph.rs) | 配置引用图与依赖闭合检查：验证源类型间允许的引用关系、缺失依赖检测与防循环校验 |
+| [configuration_usages.rs](../../../crates/domain/src/configuration/configuration_usages.rs) | 基于精确源修订派生的只读反向引用计算，支持删除/退役前的使用影响分析 |
+| [governance.rs](../../../crates/domain/src/configuration/governance.rs) | 版本化配置治理合同与可执行工作流冻结记录类型（无 I/O） |
+| [standards.rs](../../../crates/domain/src/configuration/standards.rs) | 规范（Standard）定义、覆盖规则、固定快照，以及领域工作引用 `WorkReference` 与规范化的 `domain_entity_key` 标识工具 |
+| [template_catalog.rs](../../../crates/domain/src/configuration/template_catalog.rs) | 模板目录成员关系与出厂目录视图模型；目录成员变更独立于已冻结的历史配置与执行记录 |
+| [agents.rs](../../../crates/domain/src/agents/agents.rs) | `AgentProfile` 与 Agent / Role / Capability 的组合规则 |
 
 ## 组合与冻结不变量
 

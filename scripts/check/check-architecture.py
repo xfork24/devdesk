@@ -246,10 +246,10 @@ def extension_storage_errors(root: Path, production) -> list[str]:
 
 LOCK_OWNERS = (
     'crates/host/src/main.rs',
-    'crates/host/src/domain_sandbox.rs',
+    'crates/host/src/domains/sandbox.rs',
     'crates/adapters/src/domain_packages',
-    'crates/core/src/runtime_callbacks.rs',
-    'crates/core/src/session/conversation_runtime.rs',
+    'crates/core/src/runtime/runtime_callbacks.rs',
+    'crates/core/src/session/conversation/conversation_runtime.rs',
 )
 LOCK_METHODS = {'lock', 'read', 'write', 'try_lock', 'try_read', 'try_write'}
 

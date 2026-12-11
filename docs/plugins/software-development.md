@@ -235,10 +235,10 @@ Feature `v17` 与 Task `v14` 均在工作流中声明 `operation_evidence["git.d
 
 `plugins/software-development/web/src/` 下的主要领域组件：
 
-- **队列与范围**：`FeatureBranchQueue.tsx`（Feature 队列、前置依赖、永久删除）、`WorkflowScope.tsx`
+- **队列与范围**：`FeatureBranchQueue.tsx`（Feature 队列、前置依赖、永久删除）、`workflow/WorkflowScope.tsx`
 - **仓库与连接**：`GitHubConnection.tsx`、`RepositorySettings.tsx`、`ProjectSettings.tsx`、`ProjectIntegrationBindings.tsx`、`WorkStandard.tsx`
-- **执行监控与阅读**：`WorkflowExecutionDirectory.tsx`、`WorkflowExecutionRecords.tsx`、`WorkflowMaterials.tsx`、`WorkflowReadingPane.tsx`、`WorkflowContexts.tsx`、`useRetainedReading.ts`
-- **团队主管与人工审批**：`WorkflowTeamManager.tsx`、`WorkflowController.tsx`、`WorkflowControllerRecords.tsx`、`ManagerInteraction.tsx`、`ManagerDecisionHistory.tsx`、`ManagerDisclosure.tsx`、`RuntimeApproval.tsx`
+- **执行监控与阅读**位于 `workflow/records/`，流程材料位于 `workflow/materials/`。两者共享 `workflow/WorkflowReadingPane.tsx` 与 `workflow/useRetainedReading.ts`。
+- **团队主管与人工审批**位于 `workflow/manager/`，由 `WorkflowTeamManager.tsx` 和 `WorkflowController.tsx` 装配主管操作、审批与反馈。已记录的编排轮次由 `workflow/records/WorkflowControllerRecords.tsx` 展示。
 
 ---
 

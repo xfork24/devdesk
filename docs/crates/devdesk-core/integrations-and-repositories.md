@@ -2,7 +2,7 @@
 
 本专题说明 `devdesk-core` 如何编排外部 HTTP/MCP 工具接入、凭据候选更新、运行环境安装登记以及仓库异步操作。
 
-通用工具调用与凭据更新使用 `core` 的 `ToolExecutor`、`CredentialCandidates` 等端口。工程扩展在自己的 crate 声明 `Git`、`Tests`、`PullRequests`，并经 L0 扩展机制参加调度。 [通用外部接入](../devdesk-adapters/external-integrations.md) · [工程端口](../../../crates/engineering/src/ports.rs) · [工程执行适配器](../devdesk-engineering-adapters/overview.md)
+通用工具调用与凭据更新使用 `core` 的 `ToolExecutor`、`CredentialCandidates` 等端口。工程扩展在自己的 crate 声明 `Git`、`Tests`、`PullRequests`，并经 L0 扩展机制参加调度。 [通用外部接入](../devdesk-adapters/external-integrations.md) · [工程端口](../../../crates/engineering/src/extension/ports.rs) · [工程执行适配器](../devdesk-engineering-adapters/overview.md)
 
 ## 1. 外部集成与工具调用
 
@@ -15,11 +15,11 @@
 
 ## 2. 凭据更新与运行安装登记
 
-- **[credential_updates.rs](../../../crates/core/src/configuration/credential_updates.rs)**：管理凭据候选更新的应用身份与原子切换。新凭据先通过 `CredentialCandidates` 落入不可变候选引用，再提交权威绑定；既有运行会话继续沿用旧引用，不被热替换。
-- **[runtime_registry.rs](../../../crates/core/src/configuration/runtime_registry.rs)**：管理不可变运行环境安装（Harness/Sandbox 镜像与协议验证报告）的登记，带唯一身份与缺席守卫，供 `SessionResources` 在启动会话时核验复用。
+- **[credential_updates.rs](../../../crates/core/src/configuration/runtime/credential_updates.rs)**：管理凭据候选更新的应用身份与原子切换。新凭据先通过 `CredentialCandidates` 落入不可变候选引用，再提交权威绑定；既有运行会话继续沿用旧引用，不被热替换。
+- **[runtime_registry.rs](../../../crates/core/src/configuration/runtime/runtime_registry.rs)**：管理不可变运行环境安装（Harness/Sandbox 镜像与协议验证报告）的登记，带唯一身份与缺席守卫，供 `SessionResources` 在启动会话时核验复用。
 
 ## 3. 仓库操作准备、执行与投影
 
-- **[repository_runtime.rs](../../../crates/engineering/src/repository_runtime.rs)** 在后台 `Extensions` 阶段读取通用扩展账本中的仓库意图，调用工程适配器并持久化回执。
+- **[repository_runtime.rs](../../../crates/engineering/src/repository/repository_runtime.rs)** 在后台 `Extensions` 阶段读取通用扩展账本中的仓库意图，调用工程适配器并持久化回执。
 
 相关验证：[integration_operations.rs](../../../crates/adapters/tests/integration_operations.rs)、[tool_integrations.rs](../../../crates/adapters/tests/tool_integrations.rs)、[credential_updates.rs](../../../crates/adapters/tests/credential_updates.rs)、[runtime_registry.rs](../../../crates/adapters/tests/runtime_registry.rs)、[delivery_acceptance.rs](../../../crates/engineering-adapters/tests/delivery_acceptance.rs)。

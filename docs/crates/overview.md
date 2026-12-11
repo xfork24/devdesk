@@ -8,13 +8,27 @@ DevDesk 后端由单个 Cargo Workspace 组成（见根目录 [Cargo.toml](../..
 |---|---|---|---|---|
 | `devdesk-domain` | `crates/domain` | 0 | [lib.rs](../../crates/domain/src/lib.rs) | 纯领域类型、配置引用图、完成规则与失败语义；`#![forbid(unsafe_code)]`，零 I/O/时钟/环境访问 |
 | `devdesk-spi` | `crates/spi` | 1 | [lib.rs](../../crates/spi/src/lib.rs) | 领域协议、RPC 合同、通用扩展、处理器和驱动能力描述 |
-| `devdesk-core` | `crates/core` | 2 | [lib.rs](../../crates/core/src/lib.rs)、[ports.rs](../../crates/core/src/ports.rs) | `Engine`、端口、OCC 资源提交、工作流、经理用例与扩展注册 |
+| `devdesk-core` | `crates/core` | 2 | [lib.rs](../../crates/core/src/lib.rs)、[ports.rs](../../crates/core/src/application/ports.rs) | `Engine`、端口、OCC 资源提交、工作流、经理用例与扩展注册 |
 | `devdesk-engineering` | `crates/engineering` | 3 | [lib.rs](../../crates/engineering/src/lib.rs) | L1 工程端口、工具语义、操作计划、证据校验与恢复 |
 | `devdesk-adapters` | `crates/adapters` | 3 | [lib.rs](../../crates/adapters/src/lib.rs)、[build.rs](../../crates/adapters/build.rs) | SQLite、扩展账本、领域包加载、外部扩展桥接、凭据、权限与 Harness |
 | `devdesk-engineering-adapters` | `crates/engineering-adapters` | 4 | [lib.rs](../../crates/engineering-adapters/src/lib.rs) | L1 工程执行装配、`CliGit`、`CommandTests`、`GitHubPullRequests` |
 | `devdesk-host` | `crates/host` | 5 | [main.rs](../../crates/host/src/main.rs)、[workspace/mod.rs](../../crates/host/src/workspace/mod.rs) | CLI、HTTP/SSE、认证、数据集生命周期、领域管理、页面授权与调度 |
 
 > **关键边界澄清**：构造 `ports::ExecutionAdapters`（`RoutingHarness`、`CliGit`、`CommandTests`、`GitHubPullRequests`）的工厂函数 `execution_adapters(root)` 位于 [`devdesk_engineering_adapters::execution_adapters`](../../crates/engineering-adapters/src/lib.rs)，而非 `devdesk-adapters`；通用适配器与内核 Crate 保持零工程词汇污染（由 [check-architecture.py](../../scripts/check/check-architecture.py) 强制守卫）。
+
+## 源码模块目录
+
+下表的路径以各 crate 的 `src/` 为根。`lib.rs` 或 `main.rs` 汇总模块声明和公开入口。查找跨层业务场景时，可从[架构–功能地图](../plans/architecture-quality-governance/ARCHITECTURE-FUNCTION-MAP.md)反查调用链和验证入口。
+
+| Crate | 按职责定位 |
+|---|---|
+| `devdesk-domain` | `records/` 项目与材料归属，`error/` 错误契约，`configuration/` 配置源与引用，`workflow/` DAG、驱动和失败语义，`delivery/` 交付与检查，另有 `agents/`、`execution/`、`permissions/` |
+| `devdesk-spi` | `protocol/` 领域协商与 RPC，`extensions/` 扩展注册与驱动能力，`resources/` OCC 资源契约。RPC 数据清单位于 `src/rpc_contracts.json` |
+| `devdesk-core` | `application/` 端口与可信调用上下文，`runtime/` 执行协调，`workflow/` 按编排、执行、计划、证据、读取和恢复分组，`configuration/` 负责目录、采用、权限规则与运行配置 |
+| `devdesk-adapters` | `storage/` SQLite 与产物，`lifecycle/` 迁移与归档，`harness/` 协议与容器，`domain_packages/` 领域包运行，`extensions/` 扩展装配，`security/` 权限与凭据 |
+| `devdesk-engineering` | `extension/` 端口与装配支持，`platform/` 计划、发布和交付，`delivery_recovery/` 回执核对，另有 `repository/`、`testing/`、`workspace/` |
+| `devdesk-engineering-adapters` | `git/` 本地 Git，`github/` 远端认证、发布和交付，`execution/command_tests.rs` 生产测试执行器，`storage/` 工程存储迁移 |
+| `devdesk-host` | `transport/` 会话与事件，`domains/` 领域准入与沙箱，`lifecycle/` Host 生命周期，`workspace/` 路由与装配，`diagnostics/` 性能测试夹具 |
 
 ## Crate 依赖关系（DAG）
 
@@ -56,7 +70,7 @@ flowchart TD
 
 1. **出厂配置**。两个构建脚本分别使用 `schemas/` 中的 JSON Schema 校验与嵌入各自的目录。
    - `kernel/core/` 由 `adapters` 生成 `OUT_DIR/template_files.rs`（`TEMPLATE_FILES`），内核出厂目录由 `factory_bundle::initialize()` 装载。 [通用构建脚本](../../crates/adapters/build.rs) · [配置装载](../../crates/adapters/src/configuration/factory_bundle.rs)
-   - `kernel/engineering/` 由 `engineering` 生成 `OUT_DIR/engineering_files.rs`（`ENGINEERING_FILES`），随工程扩展注册。领域包声明相应扩展组后才装配该组工具。 [工程构建脚本](../../crates/engineering/build.rs) · [工程注册](../../crates/engineering/src/lib.rs#L1158)
+   - `kernel/engineering/` 由 `engineering` 生成 `OUT_DIR/engineering_files.rs`（`ENGINEERING_FILES`），随工程扩展注册。领域包声明相应扩展组后才装配该组工具。 [工程构建脚本](../../crates/engineering/build.rs) · [工程注册](../../crates/engineering/src/lib.rs#L1170)
 2. **适配器运行时脚本（[crates/adapters/runtime](../../crates/adapters/runtime)）**：共 4 份受管 Node/ESM 运行资产，与业务配置目录隔离：
    - [domain-worker.mjs](../../crates/adapters/runtime/domain-worker.mjs)：领域包只读沙箱引导进程，加载包入口并按名称执行 handler，将业务拒绝映射为 `domain_handler_rejected`。
    - [tool-worker.mjs](../../crates/adapters/runtime/tool-worker.mjs)：HTTP/OpenAPI/MCP 外部集成工具受管执行器，运行在调用方 Docker 沙箱内。

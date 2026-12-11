@@ -6,10 +6,10 @@
 
 | 专题 | 核心模块与内容 |
 |---|---|
-| [HTTP、认证、SSE 与 CLI 入口](http-and-security.md) | `main.rs`（HTTP 路由、来源与会话校验、CLI）、`domain_sandbox.rs`（能力桥授权）、`event_hub.rs`（事件流与浏览器连接预算） |
-| [工作区装配、生命周期与功能路由](workspace-and-lifecycle.md) | `workspace/`（项目装配、全局讨论与调度）、`lifecycle.rs`、`governance.rs`、`configuration_read.rs` 与其他功能模块 |
-| [领域包目录、模板编排与性能回归](domains-and-templates.md) | `domains.rs`（领域安装、启停、查询、事件与资源路由）、`templates.rs` 及测试与性能夹具 |
-| [后台调度与跨项目协调](background-scheduling.md) | `background.rs`（`Background` 调度循环、9 个 `SchedulingStage` 公平推进与停机排空） |
+| [HTTP、认证、SSE 与 CLI 入口](http-and-security.md) | `main.rs` 装配入口，`transport/` 管会话和事件，`domains/sandbox.rs` 发放能力桥授权 |
+| [工作区装配、生命周期与功能路由](workspace-and-lifecycle.md) | `workspace/` 路由项目和全局请求。`workspace/configuration/`、`workspace/records/`、`workspace/runtime/` 处理对应功能，`lifecycle/authority.rs` 管实例围栏和生命周期 |
+| [领域包目录、模板编排与性能回归](domains-and-templates.md) | `domains/` 负责领域安装、启停、查询和资源路由，`workspace/configuration/templates.rs` 编排模板，`diagnostics/` 保存性能夹具 |
+| [后台调度与跨项目协调](background-scheduling.md) | `workspace/scheduler.rs` 装配调度，`workspace/runtime/background.rs` 推进 9 个 `SchedulingStage` 并在停机时排空 |
 
 ## 架构不变量
 

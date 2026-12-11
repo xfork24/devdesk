@@ -6,7 +6,7 @@
 - 当前行为以源码、JSON Schema、SQLite 基线和发布 manifest 为准。使用专用测试数据目录；凭据、实际运行数据、日志和本地 `review/` 留在版本库外。
 - 文档入口按职责分布在七个目录：
   - [系统架构设计](docs/design/README.md)（`docs/design/`）：架构分层、配置、工作流、Agent 运行时、领域包平台、数据存储与恢复、安全、运行指南与协议参考。
-  - [Rust Crates 手册](docs/crates/README.md)（`docs/crates/`）：六个 workspace crate 的实现导读、跨 crate 调用链、测试与 Rust 规范。
+  - [Rust Crates 手册](docs/crates/README.md)（`docs/crates/`）：七个 workspace crate 的实现导读、跨 crate 调用链、测试与 Rust 规范。
   - [领域插件上手指南](docs/onboard/README.md)（`docs/onboard/`）：从初始化到构建、调试、发布的领域开发实战。
   - [内核目录与权限资产](docs/kernel/README.md)（`docs/kernel/`）：`kernel/core`、`kernel/engineering` 与 `permissions/backends/`。
   - [领域开发 SDK](docs/sdk/README.md)（`docs/sdk/`）：`@devdesk/domain-sdk`、内核 SDK 契约、CLI、Worker 运行时与前端构建工具链。
@@ -19,10 +19,11 @@
 | 位置 | 职责 |
 |---|---|
 | `crates/domain` | 纯业务类型、源合同、DAG、时间/失败语义与有界校验（`#![forbid(unsafe_code)]`，无 I/O、无时钟、无环境访问） |
+| `crates/spi` | 领域和扩展登记、能力协商、RPC 清单与资源并发契约，供内核和宿主扩展共享 |
 | `crates/core` | 配置编译、命令、查询、会话、调度、OCC 并发与领域/扩展注册表（`#![forbid(unsafe_code)]`）；通过 `ports.rs` 访问外部能力，裁定并提交权威终态 |
 | `crates/engineering` | 零 I/O 的工程扩展组描述符（`engineering.git/1`、`engineering.tests/1`）、平台处理器语义与 `.git` 保护路径声明 |
 | `crates/adapters` | SQLite 存储与分层归档、产物封存、Docker、六种 Harness 协议、凭据、权限后端、外部集成、经验投影及领域包运行端；`build.rs` 编译嵌入 `kernel/core` 与 `kernel/engineering` |
-| `crates/engineering-adapters` | 工程扩展实现：`CliGit`、`CommandTests`（`src/tests.rs` 为生产代码）、`GitHubPullRequests`、`CoreInputProvider`/`WorkspaceViewProvider` 及 `execution_adapters(root)` 装配入口 |
+| `crates/engineering-adapters` | 工程扩展实现：`CliGit`、`CommandTests`（生产执行器位于 `src/execution/command_tests.rs`）、`GitHubPullRequests`、`CoreInputProvider`/`WorkspaceViewProvider` 及 `execution_adapters(root)` 装配入口 |
 | `crates/host` | 唯一二进制 `devdesk-host`（`#![forbid(unsafe_code)]`）：15 条 HTTP/SSE 路由（13 个路径）、认证、项目作用域、领域代次、后台 9 阶段调度、CLI 子命令与端口装配 |
 | `web/src/core/` | Web Core 入口、登录/初始化、`/domain-events` 与代次同步、空领域工作台、领域管理及动态领域模块装载 |
 | `web/src/sdk/` | 浏览器运行时 `@devdesk/web-sdk`（编译至 `/assets/devdesk-ui.mjs`，`sdk: 1`）：React 共享实例、`DomainContext`、布局槽位、统一请求与 `QueryCache`；禁止依赖 `kit/` 和 `core/` |
@@ -35,7 +36,7 @@
 | `sdk/domain` | 领域开发 SDK（`@devdesk/domain-sdk` `0.6.0`）：`devdesk-domain` CLI、`usage-index`、Worker 引导模块、Vite/ESLint/TS 配置；发版时汇入 Host `capabilities --print` 快照、5 个 Schema、`kernel/` 与 Web `.d.ts` |
 | `schemas/`、`sql/` | 33 个离线 Draft 2020-12 JSON Schema 契约；SQLite 全局库（v25）与项目库（v65）结构及 v24→v25 迁移脚本 |
 
-内核编译期依赖严格遵循 `domain ← core ← engineering / adapters ← engineering-adapters ← host`（由 `scripts/check/check-architecture.sh` 守护，内核生产代码零领域包引用、零工程专有词泄漏）。Host 可独立于 Node、Web 产物与领域源码构建，并支持从空领域启动。
+内核编译期依赖严格遵循 `domain ← spi ← core ← engineering / adapters ← engineering-adapters ← host`（由 `scripts/check/check-architecture.sh` 守护，内核生产代码零领域包引用、零工程专有词泄漏）。Host 可独立于 Node、Web 产物与领域源码构建，并支持从空领域启动。
 
 前端通过 Rollup `output.paths` 将领域包的 `react`、`react-dom`、`react/jsx-runtime`、`@devdesk/web-sdk` 外部化到 `/assets/devdesk-ui.mjs`，将 `@devdesk/web-kit` 外部化到 `/assets/devdesk-kit.mjs`（不使用 HTML import map）。Web 边界由 `scripts/check/check-web-boundaries.mjs` 与 `sdk/domain/eslint.mjs` 守护（当前零越界）。部署时 Host 通过 `--web-dir` 提供独立 Web Core，领域页面和处理器按选定 ZIP 运行时装载。见 [制品依赖图](docs/design/domain-platform.md#构建与运行依赖)。
 
@@ -45,7 +46,7 @@
 - L0 持有领域中立的核心机制和权威状态。L1 通过公开 SPI 提供可复用宿主原语。L2 使用公开契约及显式声明的能力定义领域对象、规则、流程、处理器和界面。领域政策归 L2。缺少可复用宿主原语时扩展 L1，缺少通用语义或运行机制时扩展 L0。Host 负责装配，各层按版本契约独立演进，冻结历史沿用原依据。
 - 新增或变更公开能力时，明确所属层、标识、版本、输入输出、作用域、权限、适用环境及验证入口。有副作用的操作同时定义回执和核对语义。以现有发行快照和目标 Host 协商核对可用性，随能力目录的建设保持定义、实现和验证可相互追踪。
 - 隐式 DSL 是演进目标。业务人员通过自然语言沟通并确认可读的规则与例子，领域分析师 Agent 在后台维护可校验描述。第一版用公共抽象和有类型的关系描述业务，编译到现有领域包与运行契约。新的领域概念先核对能否用现有契约表达，再根据实际缺口扩展相应层及 DSL 映射。参见 [领域分析与分层演进](docs/design/domain-platform.md#领域分析与分层演进)。
-- 按独立功能定位或组织模块，把规则、入口和专属验证集中在主要模块子目录，通过公开契约与其他模块交互。随变更维护功能到层、模块、接口、状态权威和独立验收入口的映射。先从地图和现有入口限定影响范围，再确定必要的跨模块集成、回归、关键性能和兼容验证。参见 [层内模块与变更验收](docs/design/layers.md#层内模块与变更验收)。
+- 按独立功能定位或组织模块，把规则、入口和专属验证集中在主要模块子目录，通过公开契约与其他模块交互。随变更维护功能到层、模块、接口、状态权威和独立验收入口的映射。先从地图和现有入口限定影响范围，再确定必要的跨模块集成、回归、关键性能和兼容验证。参见 [层内模块与变更验收](docs/design/layers.md#层内模块与变更验收)和 [Rust workspace 模块入口](docs/plans/architecture-quality-governance/ARCHITECTURE-FUNCTION-MAP.md#rust-workspace-模块入口)。
 - 架构与模块度量、覆盖率及测试报告、Agent Teams 自动接入、递归自我改进（RSI）和多机协作的实施及验收状态以 [架构与模块质量治理计划](docs/plans/architecture-quality-governance/PLAN.md) 为准。
 
 ## 配置与执行
@@ -89,6 +90,6 @@ python3 scripts/check/check-docs.py
 - 正式制品通过 `./scripts/release/package.sh` 按 `host`、`web`、`sdk`、`software-development`、`ecommerce-outbound` 五个目标独立构建，产出及 `.sha256` 写入 `dist/`。
 - 浏览器与 HTTP 合同回归统一运行正式 `devdesk-host`、`web/dist/core` 与 `target/web/` 中的领域 ZIP；用例与夹具位于 `tests/`，生成物写入被忽略的 `target/web/`。跨端验收以正式制品为输入，见 [测试索引](tests/README.md)。
 - Rust 遵循 rustfmt、clippy `-D warnings` 与 [Rust 规范](docs/crates/standards/rust.md)；Web 遵循 ESLint（`--max-warnings 0`）、TypeScript strict、Prettier 与 [Web 构建与规范](docs/web/build-and-standards.md)。
-- 调整行为时同步更新 Schema 合同与对应文档；增删或移动 `crates/` 源码后运行 `python3 scripts/check/check-docs.py --write` 刷新 `docs/crates/devdesk-*/files.md` 索引。
+- 调整行为时同步更新 Schema 合同和对应文档。移动 Rust 文件时核对公开模块路径、`include_*`、架构守卫和源码指纹的引用。增删或移动 `crates/` 源码后运行 `python3 scripts/check/check-docs.py --write` 刷新 `docs/crates/devdesk-*/files.md` 索引。
 - 修改领域边界时核对架构守卫、Web 边界守卫及两个领域 ZIP 的独立构建与安装；修改 Harness 时按协议夹具、正式镜像、实际模型与交付分别记录验证结果，见 [测试与扩展](docs/crates/testing-and-extension.md)。
 - 默认回归使用隔离数据集和显式测试端口；真实模型与 GitHub 仅在已授权的专用账号、仓库与数据集中验收。验收报告须写明命令、制品版本、实际结果与未验证范围。

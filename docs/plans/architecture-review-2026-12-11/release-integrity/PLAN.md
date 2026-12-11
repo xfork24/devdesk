@@ -13,4 +13,4 @@
 
 - RPC 清单、文档链接、架构、Rust/Web 检查回绿。有效 PR 候选通过必过检查，管理员能核对失败检查阻止合入的远端证据；无管理员权限时仅保留核查记录和待启用状态。
 - 两个领域在只含 SDK 制品及各自目录的干净环境成功复建；安装时核对正确签名、未知/撤销/轮换后签名、归档内容变化的结果，Web 隔离策略和第三方安装合同均通过。发布证明可独立检查且关联最终归档。验签兼容用现有已签夹具及库的标准测试向量。
-- GitHub 编码、首次发布与丢回执恢复用夹具执行；专用仓库分别验证缺少 required check 或 review 的拒绝、经批准的正常合入、更新候选时停止以及重启核对，PR 回执可定位实际身份。参考 [发布流程](../../../../.github/workflows/domain-release.yml)、[工程交付适配器](../../../../crates/engineering-adapters/src/github_delivery.rs) 和 [签名合同](../../../../crates/adapters/src/domain_packages/signature.rs)。
+- GitHub 编码、首次发布与丢回执恢复用夹具执行；专用仓库分别验证缺少 required check 或 review 的拒绝、经批准的正常合入、更新候选时停止以及重启核对，PR 回执可定位实际身份。参考 [发布流程](../../../../.github/workflows/domain-release.yml)、[工程交付适配器](../../../../crates/engineering-adapters/src/github/delivery.rs) 和 [签名合同](../../../../crates/adapters/src/domain_packages/signature.rs)。

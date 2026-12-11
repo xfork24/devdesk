@@ -4,11 +4,17 @@
 //! This internal sub-crate sits directly above `devdesk-domain` with zero dependency
 //! on workflow orchestration, SQLite storage, or concrete host adapters, allowing
 //! `devdesk-core`, L1 extensions, and tooling to compile against a small stable SPI layer.
+#[path = "resources/concurrency.rs"]
 pub mod concurrency;
+#[path = "protocol/domain_protocol.rs"]
 pub mod domain_protocol;
+#[path = "extensions/driver_capabilities.rs"]
 pub mod driver_capabilities;
+#[path = "extensions/extensions.rs"]
 pub mod extensions;
+#[path = "extensions/handler_registry.rs"]
 pub mod handler_registry;
+#[path = "protocol/rpc_contracts.rs"]
 pub mod rpc_contracts;
 
 pub use concurrency::{

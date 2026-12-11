@@ -1,20 +1,20 @@
 # 领域包目录、模板编排与性能回归
 
-本专题深入介绍 `devdesk-host` 中体量最大的两个编排模块——[domains.rs](../../../crates/host/src/domains.rs)（1151 行）与 [templates.rs](../../../crates/host/src/templates.rs)（1035 行），以及内置的多库历史、实跑调度与性能基准夹具模块。
+Host 的领域请求从 [domains/mod.rs](../../../crates/host/src/domains/mod.rs) 进入，模板用例由 [workspace/configuration/templates.rs](../../../crates/host/src/workspace/configuration/templates.rs) 装配。多库历史与实跑夹具随各自模块保留，性能基准集中在 `diagnostics/`。
 
-## 1. 领域包目录、静态资源与 `ProjectReader`（[domains.rs](../../../crates/host/src/domains.rs)）
+## 1. 领域包目录、静态资源与 `ProjectReader`（[domains/mod.rs](../../../crates/host/src/domains/mod.rs)）
 
-`domains.rs` 是领域平台在 Host 层的总入口，面向客户端无关的领域协议提供 4 项核心能力：
+`domains/mod.rs` 是领域平台在 Host 层的总入口，向各类客户端提供以下能力。
 
 1. **RPC 路由拦截（`method` 与 `dispatch`）**。处理 `domain.*`、`query.domain.*`、`extension.external.*` 及已注册扩展拥有的 RPC。
    - 处理领域包的安装、激活、停用、卸载、项目绑定与外部存储迁移/删除（对除 `domain.project.remove` 外的项目级方法强制调用 `workspace.require_listed_project`）；
-   - 通过 `adopt_extension_tools` 装配项目的扩展工具。领域包运行端按 `requires.extensions` 从已注册扩展配置包中筛选工具。 [Host 装配](../../../crates/host/src/domains.rs#L60) · [领域包工具筛选](../../../crates/adapters/src/domain_packages/package.rs#L698)
+   - 通过 `adopt_extension_tools` 装配项目的扩展工具。领域包运行端按 `requires.extensions` 从已注册扩展配置包中筛选工具。 [Host 装配](../../../crates/host/src/domains/mod.rs#L60) · [领域包工具筛选](../../../crates/adapters/src/domain_packages/invocation.rs#L181)
    - 执行领域自定义只读查询，并把扩展注册的 RPC 分派给对应处理器。
 2. **`ProjectReader`（实现 `devdesk_core::ports::DomainReader`）**：供 `Engine` 与 `core::extensions` 回调，按项目冻结的领域包摘要定位归档、采集 `CoreInputProvider` 事实并在 `adapters::domain_packages::worker` 沙箱中执行绑定 hook（`worktree_branch`、`pull_request_creation`、`test_discovery`）或读取扩展资源（`reporters`、`authoring_guidance`）及实体 Schema。
 3. **代次事件流**。`GET /domain-events` 报告已启用领域的列表和目录时钟。项目流按目标领域的代次管理。
-4. **前端资源**。`GET /domain-assets/{domain_id}/{epoch}/{digest}/{*path}` 在核验领域与版本后为同源场景提供脚本和样式。默认隔离页面由 [domain_sandbox.rs](../../../crates/host/src/domain_sandbox.rs) 提供页面和受令牌约束的资产及能力桥授权。
+4. **前端资源**。`GET /domain-assets/{domain_id}/{epoch}/{digest}/{*path}` 在核验领域与版本后为同源场景提供脚本和样式。默认隔离页面由 [domains/sandbox.rs](../../../crates/host/src/domains/sandbox.rs) 提供页面和受令牌约束的资产及能力桥授权。
 
-## 2. 模板目录与重置作业编排（[templates.rs](../../../crates/host/src/templates.rs)）
+## 2. 模板目录与重置作业编排（[templates.rs](../../../crates/host/src/workspace/configuration/templates.rs)）
 
 `templates.rs` 编排内核出厂模板与领域包模板的目录读取、对比及全量重置：
 
@@ -27,11 +27,11 @@
 
 | 模块 | 用途与边界 |
 |---|---|
-| [history_tests.rs](../../../crates/host/src/history_tests.rs) | 验证全局库与多项目库物理隔离、合并历史查询与运营分页不重建聚合状态 |
-| [workflow_live.rs](../../../crates/host/src/workflow_live.rs) | 工作流实时调度与端到端状态流转验证 |
-| [active_frontend_performance.rs](../../../crates/host/src/active_frontend_performance.rs) | 本地 opt-in HTTP 回归夹具（真实资源提交与调度器，无模型 I/O），用于观测高并发读与事件尾流开销 |
-| [loading_performance.rs](../../../crates/host/src/loading_performance.rs) | 显式离线冷加载性能基准，仅接受已复制的兼容隔离数据集 |
-| [performance_history.rs](../../../crates/host/src/performance_history.rs) | 为性能基准生成带明确标签的类型化历史夹具（不伪造任何外部副作用或模型完成记录） |
-| [performance_repository.rs](../../../crates/host/src/performance_repository.rs) | 仅测试用的私有本地仓库种子构造器，基于真实 Git 回执初始化 |
+| [history_tests.rs](../../../crates/host/src/workspace/records/history_tests.rs) | 验证全局库与多项目库物理隔离、合并历史查询与运营分页不重建聚合状态 |
+| [workflow_live.rs](../../../crates/host/src/workspace/runtime/workflow_live.rs) | 工作流实时调度与端到端状态流转验证 |
+| [active_frontend_performance.rs](../../../crates/host/src/diagnostics/active_frontend_performance.rs) | 本地 opt-in HTTP 回归夹具（真实资源提交与调度器，无模型 I/O），用于观测高并发读与事件尾流开销 |
+| [loading_performance.rs](../../../crates/host/src/diagnostics/loading_performance.rs) | 显式离线冷加载性能基准，仅接受已复制的兼容隔离数据集 |
+| [performance_history.rs](../../../crates/host/src/diagnostics/performance_history.rs) | 为性能基准生成带明确标签的类型化历史夹具（不伪造任何外部副作用或模型完成记录） |
+| [performance_repository.rs](../../../crates/host/src/diagnostics/performance_repository.rs) | 仅测试用的私有本地仓库种子构造器，基于真实 Git 回执初始化 |
 
 相关验证：`tests/entrypoints/domain_packages.mjs`、`tests/entrypoints/domain_release.mjs` 与 `cargo test -p devdesk-host --locked`。

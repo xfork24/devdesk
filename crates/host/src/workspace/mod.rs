@@ -1,28 +1,28 @@
 #[cfg(test)]
 use crate::default_fixture::*;
-#[path = "../background.rs"]
+#[path = "runtime/background.rs"]
 mod background;
-#[path = "../configuration_read.rs"]
+#[path = "configuration/configuration_read.rs"]
 mod configuration_read;
-#[path = "../governance.rs"]
+#[path = "records/governance.rs"]
 mod governance;
 #[cfg(test)]
-#[path = "../history_tests.rs"]
+#[path = "records/history_tests.rs"]
 mod history_tests;
-#[path = "../integrations.rs"]
+#[path = "integrations/integrations.rs"]
 mod integrations;
-#[path = "../model_providers.rs"]
+#[path = "configuration/model_providers.rs"]
 mod model_providers;
-#[path = "../permission_resources.rs"]
+#[path = "configuration/permission_resources.rs"]
 mod permission_resources;
-#[path = "../runtime_reads.rs"]
+#[path = "runtime/runtime_reads.rs"]
 mod runtime_reads;
-#[path = "../runtime_setup.rs"]
+#[path = "runtime/runtime_setup.rs"]
 mod runtime_setup;
-#[path = "../templates.rs"]
+#[path = "configuration/templates.rs"]
 mod templates;
 #[cfg(all(test, feature = "builtin-engineering"))]
-#[path = "../workflow_live.rs"]
+#[path = "runtime/workflow_live.rs"]
 mod workflow_live;
 // Project selection pins every request to one Engine and therefore one database.
 use devdesk_adapters::*;

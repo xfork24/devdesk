@@ -1,6 +1,6 @@
 # HTTP、认证、SSE 与 CLI 入口
 
-[main.rs](../../../crates/host/src/main.rs) 是 `devdesk-host` 进程入口，负责解析命令行参数（离线运维子命令或常驻 HTTP 服务）、构建 Axum 路由、实施来源与令牌校验，并与 [event_hub.rs](../../../crates/host/src/event_hub.rs) 协作提供有界 SSE 事件推送。完整 RPC 参数见[RPC 参考](../../design/reference/rpc.md)。
+[main.rs](../../../crates/host/src/main.rs) 是 `devdesk-host` 进程入口，负责解析命令行参数（离线运维子命令或常驻 HTTP 服务）、构建 Axum 路由、实施来源与令牌校验，并与 [event_hub.rs](../../../crates/host/src/transport/event_hub.rs) 协作提供有界 SSE 事件推送。完整 RPC 参数见[RPC 参考](../../design/reference/rpc.md)。
 
 ## 1. HTTP 路由
 
@@ -25,14 +25,14 @@
 ## 2. 安全边界：Host / Origin / Cookie / Bearer 认证
 
 - **本地与远程监听规则**：默认仅监听 `127.0.0.1:4317`。当监听非回环地址或全网卡时，必须通过 `--public-url http(s)://主机:端口` 指定客户端连接地址（不允许包含路径、账号或查询参数），并配置环境变量 **`DEVDESK_ACCESS_TOKEN`**（32–512 位非空白 ASCII 字符）。
-- **请求鉴权**。受保护的浏览器路由核对 `Host`、`Origin` 和认证会话 Cookie。隔离 iframe 使用页面资产令牌。Web Core 持有独立的桥接凭证，Host 按包声明、领域代次和项目归属校验经桥接的请求。参见[领域页面授权代码](../../../crates/host/src/domain_sandbox.rs)。
+- **请求鉴权**。受保护的浏览器路由核对 `Host`、`Origin` 和认证会话 Cookie。隔离 iframe 使用页面资产令牌。Web Core 持有独立的桥接凭证，Host 按包声明、领域代次和项目归属校验经桥接的请求。参见[领域页面授权代码](../../../crates/host/src/domains/sandbox.rs)。
 - **受控诊断日志**：`rpc` 对存储错误（`storage` / `storage_busy`）、领域对象清除阻断（`domain.entity.purge`）与慢失败保留结构化诊断，同时不泄露凭据或请求正文。
 
 ## 3. 共享事件尾流与准入
 
-- `EventHub` 订阅存储提交提示，按作用域维护有界失效尾流。有界窗口以外的游标收到 `stream.reset`，随后从权威查询恢复。旧式精确历史回放共用有界的历史页与变更唤醒。见 [事件中心](../../../crates/host/src/event_hub.rs)。
+- `EventHub` 订阅存储提交提示，按作用域维护有界失效尾流。有界窗口以外的游标收到 `stream.reset`，随后从权威查询恢复。旧式精确历史回放共用有界的历史页与变更唤醒。见 [事件中心](../../../crates/host/src/transport/event_hub.rs)。
 - `ConfigurationClock` 通过 `watch` 广播配置目录时钟，工作台的目录通知及全局失效提示共享同一连接。
-- `EventAdmission` 分别限制浏览器 HTTP/1 连接池、认证会话、进程和精确回放。响应结束或客户端离开时释放已占用的额度。见 [事件准入](../../../crates/host/src/event_admission.rs)。
+- `EventAdmission` 分别限制浏览器 HTTP/1 连接池、认证会话、进程和精确回放。响应结束或客户端离开时释放已占用的额度。见 [事件准入](../../../crates/host/src/transport/event_admission.rs)。
 
 ## 4. 全部 CLI 子命令与启动选项
 

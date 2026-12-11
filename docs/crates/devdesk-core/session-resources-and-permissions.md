@@ -6,13 +6,13 @@
 
 | 阶段 | 核心模块 | 职责 |
 |---|---|---|
-| 命令与查询入口 | [conversations.rs](../../../crates/core/src/session/conversations.rs)、[session_commands.rs](../../../crates/core/src/session/session_commands.rs)、[conversation_submission.rs](../../../crates/core/src/session/conversation_submission.rs) | 有界对话查询分发；接收带身份与原版本守卫的会话建立与发言命令 |
-| 运行资源装配 | [session_assembly.rs](../../../crates/core/src/session/session_assembly.rs)、[formal_sessions.rs](../../../crates/core/src/session/formal_sessions.rs)、[resource_receipts.rs](../../../crates/core/src/resource_receipts.rs) | 经 `SessionResources` 解析并冻结本次会话采用的 Agent、Harness/Sandbox 安装、权限 Profile、连接与物化回执 |
-| 固定输入与准入 | [formal_inputs.rs](../../../crates/core/src/session/formal_inputs.rs)、[conversation_admission.rs](../../../crates/core/src/session/conversation_admission.rs) | 构造单轮不可变输入并校验并发与准入条件 |
-| 启动与轮询推进 | [conversation_start.rs](../../../crates/core/src/session/conversation_start.rs)、[conversation_runtime.rs](../../../crates/core/src/session/conversation_runtime.rs) | 通过 `ports::Harness` 推进会话启动、轮次派发、协议观察与终态判定 |
-| 观察、捕获与交互 | [conversation_observations.rs](../../../crates/core/src/session/conversation_observations.rs)、[conversation_captures.rs](../../../crates/core/src/session/conversation_captures.rs)、[interaction_delivery.rs](../../../crates/core/src/session/interaction_delivery.rs) | 落盘供应商消息/终态、生成对话捕获快照，以及把合法人工回答回传给挂起的 `PendingInteraction` |
-| 控制、回收与核对 | [conversation_controls.rs](../../../crates/core/src/session/conversation_controls.rs)、[conversation_workers.rs](../../../crates/core/src/session/conversation_workers.rs)、[worker_reconciliation.rs](../../../crates/core/src/session/worker_reconciliation.rs) | 取消轮次、核对 worker 停止证明与容器清理；结果不明时保留核对状态 |
-| 工作区续跑 | [workspace_continuation.rs](../../../crates/engineering/src/workspace_continuation.rs) | 在同一执行的不同轮次之间保留静止且未提交的工作区现场，确保续跑仅复用经内核核验的同一冻结输入与权限边界 |
+| 命令与查询入口 | [conversations.rs](../../../crates/core/src/session/conversation/conversations.rs)、[session_commands.rs](../../../crates/core/src/session/session_commands.rs)、[conversation_submission.rs](../../../crates/core/src/session/conversation/conversation_submission.rs) | 有界对话查询分发；接收带身份与原版本守卫的会话建立与发言命令 |
+| 运行资源装配 | [session_assembly.rs](../../../crates/core/src/session/session_assembly.rs)、[formal_sessions.rs](../../../crates/core/src/session/formal_sessions.rs)、[resource_receipts.rs](../../../crates/core/src/platform/resource_receipts.rs) | 经 `SessionResources` 解析并冻结本次会话采用的 Agent、Harness/Sandbox 安装、权限 Profile、连接与物化回执 |
+| 固定输入与准入 | [formal_inputs.rs](../../../crates/core/src/session/formal_inputs.rs)、[conversation_admission.rs](../../../crates/core/src/session/conversation/conversation_admission.rs) | 构造单轮不可变输入并校验并发与准入条件 |
+| 启动与轮询推进 | [conversation_start.rs](../../../crates/core/src/session/conversation/conversation_start.rs)、[conversation_runtime.rs](../../../crates/core/src/session/conversation/conversation_runtime.rs) | 通过 `ports::Harness` 推进会话启动、轮次派发、协议观察与终态判定 |
+| 观察、捕获与交互 | [conversation_observations.rs](../../../crates/core/src/session/conversation/conversation_observations.rs)、[conversation_captures.rs](../../../crates/core/src/session/conversation/conversation_captures.rs)、[interaction_delivery.rs](../../../crates/core/src/session/interaction_delivery.rs) | 落盘供应商消息/终态、生成对话捕获快照，以及把合法人工回答回传给挂起的 `PendingInteraction` |
+| 控制、回收与核对 | [conversation_controls.rs](../../../crates/core/src/session/conversation/conversation_controls.rs)、[conversation_workers.rs](../../../crates/core/src/session/conversation/conversation_workers.rs)、[worker_reconciliation.rs](../../../crates/core/src/session/worker_reconciliation.rs) | 取消轮次、核对 worker 停止证明与容器清理；结果不明时保留核对状态 |
+| 工作区续跑 | [workspace_continuation.rs](../../../crates/engineering/src/workspace/workspace_continuation.rs) | 在同一执行的不同轮次之间保留静止且未提交的工作区现场，确保续跑仅复用经内核核验的同一冻结输入与权限边界 |
 | 讨论提案 | [proposal_commands.rs](../../../crates/core/src/entity/proposal_commands.rs) | `native_proposal_command`：基于真实完成讨论与精确目标版本创建、修订、拒绝或采用提案，绝不赋予工作流或平台执行证明 |
 
 ## 2. 项目生命周期、归属与材料封存
@@ -25,6 +25,6 @@
 ## 3. 上下文工具与经验目录
 
 - **[agent_context.rs](../../../crates/core/src/session/agent_context.rs)** 与 **[native_context_calls.rs](../../../crates/core/src/session/native_context_calls.rs)**：暴露受控的上下文读取工具定义（`context_tool_definition`）与调用事实追踪（`ContextCallFacts`），经 `AgentContextReader` 端口按显式引用读取项目资料、经验或上游输出。
-- **[experience_directory.rs](../../../crates/core/src/entity/experience_directory.rs)** 与 **[manager_publication.rs](../../../crates/core/src/workflow/manager_publication.rs)**：维护跨库经验目录与共享目录投影；衍生索引支持后台修复，但不替代来源项目库的权威授权。
+- **[experience_directory.rs](../../../crates/core/src/entity/experience_directory.rs)** 与 **[manager_publication.rs](../../../crates/core/src/workflow/controller/manager_publication.rs)**：维护跨库经验目录与共享目录投影；衍生索引支持后台修复，但不替代来源项目库的权威授权。
 
 相关验证：[conversations.rs](../../../crates/adapters/tests/conversations.rs)、[project_reservations.rs](../../../crates/adapters/tests/project_reservations.rs)、[project_creation.rs](../../../crates/adapters/tests/project_creation.rs)、[experience_directory.rs](../../../crates/adapters/tests/experience_directory.rs)、[experience_imports.rs](../../../crates/adapters/tests/experience_imports.rs)。

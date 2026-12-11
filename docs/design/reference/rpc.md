@@ -27,7 +27,7 @@
 - **客户端订阅模式**。工作台通过 `GET /domain-events?tail=true` 跟踪领域变更及全局配置失效，通过 `GET /events?tail=true&configuration=true&project_id=ID&domain_epoch=EPOCH` 订阅目标领域项目。在同一项目和代次重连可用 `Last-Event-ID` 或 `cursor` 续接。`stream.ready` 带当前游标，窗口之外收到 `stream.reset` 后重新读取权威视图。
 - **首屏游标对齐**：`query.workspace`、`query.ui_bootstrap`、`query.execution_workspace` 与 `query.domain.entities` 均返回与数据同事务快照的 `event_cursor`，前端据此判定初次 `stream.ready` 是否已被当前读覆盖（并行首屏可取较小游标比对）。
 - **HTTP/1 四连接预算**：同一浏览器连接池的两个入口共用 4 槽。Web Core 提供 `browser_pool` 作为传输提示，缺少提示的旧客户端共用回退池。Host 根据收到的请求协议判定 HTTP/1，经 HTTP/2 代理转成 HTTP/1 的请求仍按 HTTP/1 保护。
-- **认证与进程配额**。每个有效会话最多 384 条事件流，所有会话共用进程的 512 条额度。目录和项目流均计入预算，旧式精确重放另有 16 槽。超配时浏览器收到 `stream-deferred` 后重连，协议客户端收到 HTTP 429 和 `Retry-After`。会话撤销或到期时关闭流，单条流最长 15 分钟。重连使用同一作用域的游标，关闭响应释放配额。见 [事件流准入](../../../crates/host/src/event_admission.rs)。
+- **认证与进程配额**。每个有效会话最多 384 条事件流，所有会话共用进程的 512 条额度。目录和项目流均计入预算，旧式精确重放另有 16 槽。超配时浏览器收到 `stream-deferred` 后重连，协议客户端收到 HTTP 429 和 `Retry-After`。会话撤销或到期时关闭流，单条流最长 15 分钟。重连使用同一作用域的游标，关闭响应释放配额。见 [事件流准入](../../../crates/host/src/transport/event_admission.rs)。
 - **旧式精确回放**。`GET /events` 省略 `tail` 仍从当前持久化历史按顺序读，继续支持 `Last-Event-ID`，包括有界尾窗之外的记录。读取共用按作用域的回放页及变更唤醒。长连接若超配或到期由客户端持最后处理的游标重连。旧 SDK 的停止支持时间尚未安排。
 - **内存缓冲硬上限**：事件中心强制三级上限——进程级总缓冲 **`16 MiB`**、单作用域缓冲 **`1 MiB`**、单条事件 **`64 KiB`**，防止慢消费或突发日志导致内存失控。
 - **配置变更通知**：`configuration.changed` 不带持久化事件 ID，不推进工程事件游标；Host 以 200 ms 间隔共享采样配置版本，仅版本实际变化时广播（含当前作用域 `project` 版本及各已打开项目的 `source_epochs`）。普通尾流事件仅作为失效提示，不等同于命令已提交。
@@ -82,13 +82,13 @@
 
 | 业务域 | 主要方法族 | 核心实现入口 |
 |---|---|---|
-| **查询与读模型** | `query.*`，覆盖工作台、领域、流程、会话、历史和设置 | [workspace](../../../crates/host/src/workspace/mod.rs)、[read_models.rs](../../../crates/core/src/read_models.rs)、[runtime_reads.rs](../../../crates/host/src/runtime_reads.rs) |
-| **工作流与编排** | `workflow.*`、`orchestration.*`、`manager.*`、`execution.*`、`interaction.*`、`work.*` | [workflow_controls.rs](../../../crates/core/src/workflow/workflow_controls.rs) |
-| **领域平台与外部扩展管理** | `domain.*`、`query.domain.*`、`entities.*`、`materials.*`、`extension.external.*` | [domains.rs](../../../crates/host/src/domains.rs) |
-| **配置源与目录** | `configuration.*`、`agent.*`、`tool.*`、`skill.*`、`standard.*`、`role.*`、`spec.*`、`capability.*`、`delivery_type.*`、`harness.*`、`model.*`、`model_catalog.*`、`model_provider.*`、`sandbox.*`、`models.*`、`snapshot.*`、`document.*` | [governance.rs](../../../crates/host/src/governance.rs)、[model_providers.rs](../../../crates/host/src/model_providers.rs) |
-| **运行时、权限与凭据** | `runtime.*`、`permission.*`、`credentials.*`、`codex.*`、`settings.*` | [runtime_setup.rs](../../../crates/host/src/runtime_setup.rs)、[permission_resources.rs](../../../crates/host/src/permission_resources.rs) |
-| **会话、提案与经验** | `proposal.*`、`session.*`、`conversation.*`、`experience.*`、`context.*` | [session_commands.rs](../../../crates/core/src/session/session_commands.rs)、[governance.rs](../../../crates/host/src/governance.rs) |
-| **通用外部接入与项目** | `integration.*`、`project.*` | [integrations.rs](../../../crates/host/src/integrations.rs)、[projects.rs](../../../crates/host/src/workspace/projects.rs) |
+| **查询与读模型** | `query.*`，覆盖工作台、领域、流程、会话、历史和设置 | [workspace](../../../crates/host/src/workspace/mod.rs)、[read_models.rs](../../../crates/core/src/entity/read_models.rs)、[runtime_reads.rs](../../../crates/host/src/workspace/runtime/runtime_reads.rs) |
+| **工作流与编排** | `workflow.*`、`orchestration.*`、`manager.*`、`execution.*`、`interaction.*`、`work.*` | [workflow_controls.rs](../../../crates/core/src/workflow/execution/workflow_controls.rs) |
+| **领域平台与外部扩展管理** | `domain.*`、`query.domain.*`、`entities.*`、`materials.*`、`extension.external.*` | [domains.rs](../../../crates/host/src/domains/mod.rs) |
+| **配置源与目录** | `configuration.*`、`agent.*`、`tool.*`、`skill.*`、`standard.*`、`role.*`、`spec.*`、`capability.*`、`delivery_type.*`、`harness.*`、`model.*`、`model_catalog.*`、`model_provider.*`、`sandbox.*`、`models.*`、`snapshot.*`、`document.*` | [governance.rs](../../../crates/host/src/workspace/records/governance.rs)、[model_providers.rs](../../../crates/host/src/workspace/configuration/model_providers.rs) |
+| **运行时、权限与凭据** | `runtime.*`、`permission.*`、`credentials.*`、`codex.*`、`settings.*` | [runtime_setup.rs](../../../crates/host/src/workspace/runtime/runtime_setup.rs)、[permission_resources.rs](../../../crates/host/src/workspace/configuration/permission_resources.rs) |
+| **会话、提案与经验** | `proposal.*`、`session.*`、`conversation.*`、`experience.*`、`context.*` | [session_commands.rs](../../../crates/core/src/session/session_commands.rs)、[governance.rs](../../../crates/host/src/workspace/records/governance.rs) |
+| **通用外部接入与项目** | `integration.*`、`project.*` | [integrations.rs](../../../crates/host/src/workspace/integrations/integrations.rs)、[projects.rs](../../../crates/host/src/workspace/projects.rs) |
 | **L1 工程操作** | `git.*`、`workspace.*`、`github.*`、`repository.*`、`tests.*`、工程专属查询与交付重发 | [工程 RPC 清单](../../../crates/engineering/src/rpc_contracts.json)、[工程适配器](../../crates/devdesk-engineering-adapters/overview.md) |
 
 ### 关键查询与会话契约要点

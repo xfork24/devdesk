@@ -3,8 +3,11 @@
 //! and Dockerized command test runners (P4 / M-3).
 pub mod git;
 pub mod github;
+#[path = "github/delivery.rs"]
 pub mod github_delivery;
+#[path = "storage/migration.rs"]
 mod storage_migration;
+#[path = "execution/command_tests.rs"]
 pub mod tests;
 
 pub use git::CliGit;

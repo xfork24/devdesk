@@ -3,20 +3,30 @@
 //! Registers engineering platform handlers, domain-neutral `ToolSemantics`, kernel inputs,
 //! extension hooks, and `.git` workspace metadata protection into `devdesk-core`'s dynamic
 //! platform registry (P4 / M-3).
+#[path = "testing/candidate_test_evidence.rs"]
 mod candidate_test_evidence;
 mod delivery_recovery;
+#[path = "platform/platform_cleanup.rs"]
 mod platform_cleanup;
+#[path = "platform/delivery/mod.rs"]
 mod platform_delivery;
+#[path = "platform/platform_plan.rs"]
 mod platform_plan;
+#[path = "platform/platform_publish.rs"]
 mod platform_publish;
+#[path = "extension/ports.rs"]
 pub mod ports;
-mod publication_retry;
 pub mod repository;
+#[path = "repository/repository_ledger.rs"]
 mod repository_ledger;
+#[path = "repository/repository_runtime.rs"]
 mod repository_runtime;
+#[path = "extension/runtime_support.rs"]
 mod runtime_support;
 pub mod testing;
+#[path = "workspace/workspace_continuation.rs"]
 mod workspace_continuation;
+#[path = "workspace/workspace_views.rs"]
 mod workspace_views;
 
 use devdesk_core::{

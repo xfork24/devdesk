@@ -12,4 +12,4 @@
 ## 验收
 
 - 双项目、多标签、iframe 正确接收失效通知，跨项目事件和审批材料不串，重连可重复且不会丢失已提交变化。覆盖超配、慢客户端、历史窗口之外补读、草稿保留和关闭后释放。
-- 指标从用户操作到正确内容及控件可用，分别记录测试驱动排队、Host 处理、事件传播和渲染；超时及未执行的计划动作计入样本。按现有合同报告分位数、资源、正确性、真实工作流吞吐和失败场景。见 [共享尾流](../../../../crates/host/src/event_hub.rs)、[既有诊断](../../workbench-storage-performance/VALIDATION.md)、[联合验收](../../integrated-workflow-performance-acceptance/PLAN.md)。
+- 指标从用户操作到正确内容及控件可用，分别记录测试驱动排队、Host 处理、事件传播和渲染；超时及未执行的计划动作计入样本。按现有合同报告分位数、资源、正确性、真实工作流吞吐和失败场景。见 [共享尾流](../../../../crates/host/src/transport/event_hub.rs)、[既有诊断](../../workbench-storage-performance/VALIDATION.md)、[联合验收](../../integrated-workflow-performance-acceptance/PLAN.md)。

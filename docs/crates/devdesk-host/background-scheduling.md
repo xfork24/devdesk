@@ -1,8 +1,8 @@
 # 后台调度与跨项目协调
 
-Host 通过 [workspace/mod.rs](../../../crates/host/src/workspace/mod.rs) 的 `Workspace::tick` 与 [background.rs](../../../crates/host/src/background.rs) 的 `Background` 持续驱动所有持久化的待执行意图，同时保障多项目之间的并发公平性、故障隔离与可验证的优雅停机。
+Host 通过 [workspace/mod.rs](../../../crates/host/src/workspace/mod.rs) 的 `Workspace::tick` 与 [background.rs](../../../crates/host/src/workspace/runtime/background.rs) 的 `Background` 持续驱动所有持久化的待执行意图，同时保障多项目之间的并发公平性、故障隔离与可验证的优雅停机。
 
-## 1. `Background` 调度循环（[background.rs](../../../crates/host/src/background.rs)）
+## 1. `Background` 调度循环（[background.rs](../../../crates/host/src/workspace/runtime/background.rs)）
 
 `Background` 是进程内的有界调度协调器，核心原语包括 `Wake`、`spawn`、`poll`、`stage_due`、`stage_finished` 与 `stop_and_drain`：
 
@@ -31,4 +31,4 @@ Host 通过 [workspace/mod.rs](../../../crates/host/src/workspace/mod.rs) 的 `W
 - **未知容量保守处理**：若某个项目的当前活跃运行计数读取失败，调度器绝不把未知计数当作 `0` 而超发任务，而是保守保留配额，避免压垮宿主机 Docker 资源。
 - **优雅停机协调**：收到停机信号后，先阻断新阶段入队，调用 `stop_and_drain` 等待已派发阶段收敛并汇总错误，再交给 `core::live_runs` 逐一核对所属容器停止证明，确保进程退出前没有失控的写进程残留。
 
-相关验证：[workspace/mod.rs](../../../crates/host/src/workspace/mod.rs) 内联单项目故障隔离回归测试、[workflow_live.rs](../../../crates/host/src/workflow_live.rs) 与 `tests/entrypoints/lifecycle_contract.py`。
+相关验证：[workspace/mod.rs](../../../crates/host/src/workspace/mod.rs) 内联单项目故障隔离回归测试、[workflow_live.rs](../../../crates/host/src/workspace/runtime/workflow_live.rs) 与 `tests/entrypoints/lifecycle_contract.py`。

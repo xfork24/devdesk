@@ -209,8 +209,8 @@ impl Engine {
                 outputs.push(chunk);
                 continue;
             }
-            if id.starts_with(crate::workflow_retry_drafts::ID_PREFIX) {
-                outputs.push(crate::workflow_retry_drafts::read(
+            if id.starts_with(crate::workflow_recovery::RETRY_DRAFT_ID_PREFIX) {
+                outputs.push(crate::workflow_recovery::read_retry_draft(
                     self, request, resources, &id, budget, &mut reads,
                 )?);
                 continue;

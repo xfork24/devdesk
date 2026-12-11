@@ -2,7 +2,7 @@
 
 本专题是 DevDesk “通用内核 + 领域包 + 可选扩展组”架构的核心实现层：内核本身不认识具体业务对象（如软件需求或电商订单），而是通过协议协商、通用实体存储、动态扩展注册表与适配器能力上报来安全组合各类领域。架构背景见[领域平台设计](../../design/domain-platform.md)。
 
-## 1. 领域包协议协商（[domain_protocol.rs](../../../crates/spi/src/domain_protocol.rs)）
+## 1. 领域包协议协商（[domain_protocol.rs](../../../crates/spi/src/protocol/domain_protocol.rs)）
 
 - **协议常量**：当前内核要求 `PACKAGE_FORMAT = 2` 与 `DOMAIN_PROTOCOL = 3`。
 - **`Requires`**：领域包在构建期由 SDK 自动推导并写入 manifest 的内核依赖清单，包括 `host`（最低 Host 语义版本）、`handlers`（所需平台处理器）、`extensions`（所需扩展组引用，如 `engineering.git/1`）与 `rpc`（前端所需 RPC 方法）。
@@ -19,7 +19,7 @@
 - **工作流与输出绑定**：`DomainWorkflowBinding`、`DomainOutputBinding` 与 `workflow_binding_key` 将工作流根实例及其输出锚定到具体领域实体，替代历史上硬编码的 Feature/Task 关系。
 - **有界查询契约**：`EntitySelection`、`EntityQuery`、`EntityFilter`、`EntityWindow`、`EntitySearch` 与 `entity_page` / `handler_entities` 提供带严格上限的分页读取（`MAX_ENTITY_PAGE = 100`、`MAX_ENTITY_ITEMS = 200`），配合 `adapters` 的 `domain_entity_page.rs` 在 SQL 层完成筛选排序。
 
-## 3. 动态平台注册表与工具语义（[handler_registry.rs](../../../crates/spi/src/handler_registry.rs)）
+## 3. 动态平台注册表与工具语义（[handler_registry.rs](../../../crates/spi/src/extensions/handler_registry.rs)）
 
 为彻底消除核心工作流引擎对工程工具名称字符串的硬编码，`handler_registry.rs` 提供进程级动态注册表 `PlatformRegistry`（默认仅含领域中立的 `KERNEL_HANDLERS`，如 `spec.lint`、`project.*`、`configuration.*`、`workflow.*`、`entities.create`）：
 
@@ -36,14 +36,14 @@
 
 ## 4. 扩展 Hook 与资源消费
 
-SPI 定义 `Hook` 与 `ProvidedInput`。工程扩展通过 L0 的 `DomainReader` 调用领域包绑定的钩子和资源。 [SPI 类型](../../../crates/spi/src/extensions.rs) · [领域读取端口](../../../crates/core/src/ports.rs) · [工程回调](../../../crates/engineering/src/runtime_support.rs)
+SPI 定义 `Hook` 与 `ProvidedInput`。工程扩展通过 L0 的 `DomainReader` 调用领域包绑定的钩子和资源。 [SPI 类型](../../../crates/spi/src/extensions/extensions.rs) · [领域读取端口](../../../crates/core/src/application/ports.rs) · [工程回调](../../../crates/engineering/src/extension/runtime_support.rs)
 
 - `worktree_branch`：调用绑定到 `worktree_branch` hook 的领域策略计算分支名，并校验归属不变与分支名安全（≤240 字符、不以 `-` 开头、无控制字符）。
 - `pull_request_creation`：调用 `pull_request_creation` hook 生成 PR 标题与正文，并校验原始 `ChangeRequestParams` marker 完整保留。
 - `project_test_discovery`：结合 `ports::Git::registered_revision` 与 `test_discovery` hook 发现固定修订上的测试入口，拒绝篡改原修订号。
 - `test_reporter` / `test_authoring_guidance`：读取领域包在 `reporters` 与 `authoring_guidance` 集合中发布的资源（对自检说明限制非空且 ≤8192 字节）。
 
-## 5. 适配器运行能力登记（[driver_capabilities.rs](../../../crates/spi/src/driver_capabilities.rs)）
+## 5. 适配器运行能力登记（[driver_capabilities.rs](../../../crates/spi/src/extensions/driver_capabilities.rs)）
 
 可执行协议事实由已安装的适配器在启动时通过 `install_driver_capabilities` 注册为 `DriverCapabilities`，绝不轻信配置源 JSON 的单方面声明；工作流与会话层通过 `driver_supports(provider, feature)` 查询真实驱动支持项。
 
@@ -59,4 +59,4 @@ SPI 定义 `Hook` 与 `ProvidedInput`。工程扩展通过 L0 的 `DomainReader`
 
 `host.state.get`、`put`、`delete` 和 `list` 回调使用当前调用的作用域与扩展命名空间。写入和删除核对 OCC 版本，单个状态值最多 256 KiB。`list` 支持 `prefix`，单次最多返回 7 条。每个扩展请求最多处理 64 次回调。在清单中声明 `core_inputs`、`workspace_leases`、`tick_stage` 或 `on_entity_purge` 可接入相应的宿主入口。工作区挂载须返回授权目录内的路径，可写挂载要求独占租约。项目作用域的处理器、动态 RPC 和生命周期钩子按项目绑定的领域包及其扩展依赖授权。[提供者桥接](../../../crates/adapters/src/extensions/external_extensions/providers.rs) · [外部 L1 验收用例](../../../crates/adapters/tests/wave2_wasm_and_external_l1.rs)
 
-相关验证：[domain_protocol.rs](../../../crates/spi/src/domain_protocol.rs) 内联测试、[entities_create.rs](../../../crates/adapters/tests/entities_create.rs)、[v65_entity_recovery.rs](../../../crates/adapters/tests/v65_entity_recovery.rs)、[configured_workflows.rs](../../../crates/engineering-adapters/tests/configured_workflows.rs)。
+相关验证：[domain_protocol.rs](../../../crates/spi/src/protocol/domain_protocol.rs) 内联测试、[entities_create.rs](../../../crates/adapters/tests/entities_create.rs)、[v65_entity_recovery.rs](../../../crates/adapters/tests/v65_entity_recovery.rs)、[configured_workflows.rs](../../../crates/engineering-adapters/tests/configured_workflows.rs)。

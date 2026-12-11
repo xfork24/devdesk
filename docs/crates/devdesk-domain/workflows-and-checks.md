@@ -6,12 +6,12 @@
 
 | 模块 | 关键类型与职责 |
 |---|---|
-| [workflow.rs](../../../crates/domain/src/workflow.rs) | `WorkflowDefinition`、`StepDefinition`、`StepExecutor`、`StepExecution`、`StepExecutionStatus`、`CompletionRule`、`WorkflowFacts`、`WORKFLOW_STEP_LIMIT` |
-| [workflow_change.rs](../../../crates/domain/src/workflow_change.rs) | 计划变更草案、预览差异与变更应用契约，保留原冻结计划与历史执行谱系 |
-| [workflow_driver.rs](../../../crates/domain/src/workflow_driver.rs) | 工作流驱动器的数据策略定义（面向确定性 Rust 驱动与受托 Harness 经理驱动） |
-| [workflow_failure.rs](../../../crates/domain/src/workflow_failure.rs) | `ExecutionFailureDisposition`、`ExecutionFailureKind`、`ExecutionFailureEffect`（`NotApplied` / `Applied` / `Unknown`）与失败分类语义 |
-| [workflow_time.rs](../../../crates/domain/src/workflow_time.rs) | 纯函数时间窗口与预算计算（由调用方注入时间戳，绝不读取系统时钟） |
-| [orchestration.rs](../../../crates/domain/src/orchestration.rs) | `PlatformPermission`、`WorkflowController`、控制者 epoch、`OrchestrationWakeup`、`OrchestrationLease` 与不可变执行决策 |
+| [workflow/mod.rs](../../../crates/domain/src/workflow/mod.rs) | `WorkflowDefinition`、`StepDefinition`、`StepExecutor`、`StepExecution`、`StepExecutionStatus`、`CompletionRule`、`WorkflowFacts`、`WORKFLOW_STEP_LIMIT` |
+| [workflow_change.rs](../../../crates/domain/src/workflow/workflow_change.rs) | 计划变更草案、预览差异与变更应用契约，保留原冻结计划与历史执行谱系 |
+| [workflow_driver.rs](../../../crates/domain/src/workflow/workflow_driver.rs) | 工作流驱动器的数据策略定义（面向确定性 Rust 驱动与受托 Harness 经理驱动） |
+| [workflow_failure.rs](../../../crates/domain/src/workflow/workflow_failure.rs) | `ExecutionFailureDisposition`、`ExecutionFailureKind`、`ExecutionFailureEffect`（`NotApplied` / `Applied` / `Unknown`）与失败分类语义 |
+| [workflow_time.rs](../../../crates/domain/src/workflow/workflow_time.rs) | 纯函数时间窗口与预算计算（由调用方注入时间戳，绝不读取系统时钟） |
+| [orchestration.rs](../../../crates/domain/src/workflow/orchestration.rs) | `PlatformPermission`、`WorkflowController`、控制者 epoch、`OrchestrationWakeup`、`OrchestrationLease` 与不可变执行决策 |
 
 ## 定义、执行器与完成求值
 
@@ -25,4 +25,4 @@
 - **`WorkflowController` 与 `PlatformPermission`**：声明控制者（经理或确定性驱动）持有的细粒度平台权限与代次（`epoch`）。旧代次控制者的迟到命令会被 `core` 拒绝；普通业务决策与人工门禁始终由真实 `Human` 签署，模型或驱动不可冒签。
 - **`ExecutionFailureEffect`**：强制把失败分成“确认未生效（`NotApplied`）”、“已生效（`Applied`）”与“结果未知（`Unknown`）”。`Unknown` 必须进入只读核对（reconciliation）流程，防止重复执行带外部副作用的步骤。
 
-相关验证：`crates/domain/src/workflow.rs` 内联纯规则测试、[configured_workflows.rs](../../../crates/engineering-adapters/tests/configured_workflows.rs)、[workflows.rs](../../../crates/adapters/tests/workflows.rs)。架构设计见[工作流设计](../../design/workflow.md)。
+相关验证：`crates/domain/src/workflow/mod.rs` 内联纯规则测试、[configured_workflows.rs](../../../crates/engineering-adapters/tests/configured_workflows.rs)、[workflows.rs](../../../crates/adapters/tests/workflows.rs)。架构设计见[工作流设计](../../design/workflow.md)。

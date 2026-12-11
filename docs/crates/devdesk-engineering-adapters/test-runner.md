@@ -1,6 +1,6 @@
-# 受管 Docker 测试执行器（`src/tests.rs`）
+# 受管 Docker 测试执行器
 
-> **重要提醒**：[`crates/engineering-adapters/src/tests.rs`](../../../crates/engineering-adapters/src/tests.rs) 是**生产代码**，而不是单元测试文件！它实现了 `devdesk_core::ports::Tests` 端口的生产执行器 `CommandTests`；切勿因文件名误判为测试模块而随意修改或忽略安全边界。
+生产执行器 `CommandTests` 位于 `src/execution/command_tests.rs`，实现 `devdesk_engineering::ports::Tests`。crate 继续导出 `CommandTests` 和原有的 `tests` 模块入口。 [生产实现](../../../crates/engineering-adapters/src/execution/command_tests.rs) · [工程端口](../../../crates/engineering/src/extension/ports.rs)
 
 ## 核心职责与隔离边界
 

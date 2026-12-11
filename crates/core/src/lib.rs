@@ -1,20 +1,21 @@
 //! Application use cases and ports. Adapters cannot advance domain state.
 #![forbid(unsafe_code)]
 pub use agent_context::context_tool_definition;
+#[path = "application/invocation.rs"]
 mod invocation;
 pub use invocation::InvocationContext;
-#[path = "configuration/catalog_sync.rs"]
+#[path = "configuration/catalog/catalog_sync.rs"]
 mod catalog_sync;
 pub use devdesk_spi::concurrency;
-#[path = "configuration/configuration_catalog.rs"]
+#[path = "configuration/catalog/configuration_catalog.rs"]
 mod configuration_catalog;
-#[path = "configuration/configuration_publication.rs"]
+#[path = "configuration/catalog/configuration_publication.rs"]
 mod configuration_publication;
 pub use configuration_publication::{
     ConfigurationPublication, configuration_transfer_witness, prepare_configuration_publication,
     validate_domain_configuration, with_ephemeral_domain_sources,
 };
-#[path = "configuration/credential_updates.rs"]
+#[path = "configuration/runtime/credential_updates.rs"]
 pub mod credential_updates;
 pub use devdesk_spi::domain_protocol;
 #[path = "integration/effect_reconciliation.rs"]
@@ -32,22 +33,23 @@ pub mod project_reservation;
 #[path = "session/provider_tools.rs"]
 mod provider_tools;
 pub use provider_tools::{ConversationRuntimeFacts, ProviderTurn};
-#[path = "session/conversation_captures.rs"]
+#[path = "session/conversation/conversation_captures.rs"]
 mod conversation_captures;
-#[path = "session/conversation_controls.rs"]
+#[path = "session/conversation/conversation_controls.rs"]
 mod conversation_controls;
-#[path = "session/conversation_observations.rs"]
+#[path = "session/conversation/conversation_observations.rs"]
 mod conversation_observations;
-#[path = "session/conversation_start.rs"]
+#[path = "session/conversation/conversation_start.rs"]
 mod conversation_start;
-#[path = "session/conversation_submission.rs"]
+#[path = "session/conversation/conversation_submission.rs"]
 mod conversation_submission;
-#[path = "session/conversation_workers.rs"]
+#[path = "session/conversation/conversation_workers.rs"]
 mod conversation_workers;
+#[path = "runtime/in_flight.rs"]
 mod in_flight;
 #[path = "session/interaction_delivery.rs"]
 mod interaction_delivery;
-#[path = "workflow/manager_publication.rs"]
+#[path = "workflow/controller/manager_publication.rs"]
 mod manager_publication;
 #[path = "entity/material_commands.rs"]
 mod material_commands;
@@ -55,6 +57,7 @@ mod material_commands;
 mod native_context_calls;
 #[path = "entity/proposal_commands.rs"]
 mod proposal_commands;
+#[path = "runtime/runtime_callbacks.rs"]
 mod runtime_callbacks;
 #[path = "entity/sealed_commands.rs"]
 mod sealed_commands;
@@ -67,11 +70,12 @@ mod workspace_commands;
 pub use conversation_captures::ConversationCaptureFacts;
 pub use conversation_start::{ConversationAuthority, ConversationStartSource};
 pub use native_context_calls::ContextCallFacts;
+#[path = "entity/read_models.rs"]
 pub mod read_models;
 pub use devdesk_spi::rpc_contracts;
-#[path = "configuration/runtime_registry.rs"]
+#[path = "configuration/runtime/runtime_registry.rs"]
 pub mod runtime_registry;
-#[path = "configuration/settings.rs"]
+#[path = "configuration/runtime/settings.rs"]
 pub mod settings;
 #[path = "integration/tool_calls.rs"]
 pub mod tool_calls;
@@ -79,26 +83,27 @@ pub mod tool_calls;
 mod tool_creation;
 pub use configuration_catalog::*;
 pub use tool_creation::PreparedConfiguredTool;
-#[path = "configuration/configuration_queries.rs"]
+#[path = "configuration/catalog/configuration_queries.rs"]
 mod configuration_queries;
 pub use configuration_queries::{
     configuration_index, configuration_records, configuration_reference_usages,
     configuration_selection_record, configuration_summary, project_configuration_context,
     summarize_configuration_result,
 };
-#[path = "configuration/default_permissions.rs"]
+#[path = "configuration/policy/default_permissions.rs"]
 mod default_permissions;
+#[path = "platform/resource_receipts.rs"]
 mod resource_receipts;
 #[path = "session/session_assembly.rs"]
 mod session_assembly;
 pub use default_permissions::template_permission_defaults;
-#[path = "configuration/builtin_defaults.rs"]
+#[path = "configuration/catalog/builtin_defaults.rs"]
 mod builtin_defaults;
-#[path = "configuration/configuration.rs"]
+#[path = "configuration/adoption/configuration.rs"]
 mod configuration;
-#[path = "configuration/configuration_changes.rs"]
+#[path = "configuration/adoption/configuration_changes.rs"]
 mod configuration_changes;
-#[path = "configuration/configuration_transfers.rs"]
+#[path = "configuration/adoption/configuration_transfers.rs"]
 mod configuration_transfers;
 pub use configuration_changes::{
     ConfigurationChangeSet, ConfigurationDiagnostic, ConfigurationOperation,
@@ -107,38 +112,38 @@ pub use configuration_changes::{
 };
 #[path = "session/agent_output.rs"]
 mod agent_output;
-#[path = "workflow/configured_runtime.rs"]
+#[path = "workflow/execution/configured_runtime.rs"]
 mod configured_runtime;
-#[path = "workflow/configured_workflows.rs"]
+#[path = "workflow/execution/configured_workflows.rs"]
 mod configured_workflows;
 #[cfg(test)]
-#[path = "workflow/controller_event_tests.rs"]
+#[path = "workflow/controller/controller_event_tests.rs"]
 mod controller_event_tests;
-#[path = "workflow/controller_events.rs"]
+#[path = "workflow/controller/controller_events.rs"]
 mod controller_events;
-#[path = "workflow/controller_interaction_reads.rs"]
+#[path = "workflow/controller/controller_interaction_reads.rs"]
 mod controller_interaction_reads;
-#[path = "workflow/controller_interactions.rs"]
+#[path = "workflow/controller/controller_interactions.rs"]
 mod controller_interactions;
-#[path = "workflow/controllers.rs"]
+#[path = "workflow/controller/controllers.rs"]
 mod controllers;
 pub use controller_events::append_workflow_events;
-#[path = "workflow/manager_workspace.rs"]
+#[path = "workflow/controller/manager_workspace.rs"]
 mod manager_workspace;
 pub use manager_workspace::{render_project_artifact, render_project_record};
-#[path = "configuration/spec_lint.rs"]
+#[path = "configuration/policy/spec_lint.rs"]
 mod spec_lint;
 pub use manager_workspace::{MANAGER_TOOLS, ManagerServices, read_project_knowledge};
-#[path = "workflow/controller_calls.rs"]
+#[path = "workflow/controller/controller_calls.rs"]
 mod controller_calls;
-#[path = "workflow/controller_lifecycle.rs"]
+#[path = "workflow/controller/controller_lifecycle.rs"]
 mod controller_lifecycle;
-#[path = "workflow/controller_runtime.rs"]
+#[path = "workflow/controller/controller_runtime.rs"]
 mod controller_runtime;
 #[cfg(test)]
 #[path = "entity/human_governance.rs"]
 mod human_governance;
-#[path = "workflow/orchestration.rs"]
+#[path = "workflow/controller/orchestration.rs"]
 mod orchestration;
 #[path = "platform/platform_facts.rs"]
 mod platform_facts;
@@ -156,24 +161,24 @@ mod platform_replies;
 mod platform_runtime;
 #[path = "platform/platform_tools.rs"]
 mod platform_tools;
-#[path = "configuration/project_standards.rs"]
+#[path = "configuration/adoption/project_standards.rs"]
 mod project_standards;
-#[path = "configuration/standards.rs"]
+#[path = "configuration/adoption/standards.rs"]
 mod standards;
-#[path = "workflow/workflow_driving.rs"]
+#[path = "workflow/execution/workflow_driving.rs"]
 mod workflow_driving;
-#[path = "workflow/workflow_segments.rs"]
+#[path = "workflow/execution/workflow_segments.rs"]
 mod workflow_segments;
 pub use controllers::CONTROL_TOOLS;
 pub use standards::{compare_work_standards, work_standard_choices, work_standard_selection};
 pub use workflow_readiness::{WorkflowActionEligibility, WorkflowStepActions};
-#[path = "workflow/workflow_change_commit.rs"]
+#[path = "workflow/planning/workflow_change_commit.rs"]
 mod workflow_change_commit;
-#[path = "workflow/workflow_change_preview.rs"]
+#[path = "workflow/planning/workflow_change_preview.rs"]
 mod workflow_change_preview;
-#[path = "workflow/workflow_review.rs"]
+#[path = "workflow/planning/workflow_review.rs"]
 mod workflow_review;
-#[path = "workflow/workflow_rework.rs"]
+#[path = "workflow/planning/workflow_rework.rs"]
 mod workflow_rework;
 pub use configured_runtime::task_input as render_source_task;
 pub use configured_runtime::{
@@ -215,7 +220,7 @@ pub mod extension_runtime {
     pub use crate::work_owners::WorkOwnerFacts;
     pub use crate::workflow_commits::{WorkflowCommit, WorkflowHeaderFacts};
     pub use crate::workflow_facts::{FactSelection, SelectedWorkflowFacts, public_binding};
-    pub use crate::workflow_reconciliation::interrupted_agent_retry_safe;
+    pub use crate::workflow_recovery::interrupted_agent_retry_safe;
     pub use crate::workflow_resources::{WorkflowResources, live_workflow_chain, version};
 }
 pub use devdesk_spi::handler_registry;
@@ -228,12 +233,13 @@ pub use handler_registry::{
 pub use platform_facts::EvidenceFact;
 pub use platform_preparation::PreparedConfiguredPlatform;
 pub use platform_tools::{PlatformToolRequest, platform_handlers};
+#[path = "application/command_catalog.rs"]
 mod command_catalog;
-#[path = "configuration/frozen_views.rs"]
+#[path = "configuration/adoption/frozen_views.rs"]
 pub mod frozen_views;
-#[path = "configuration/template_reset_jobs.rs"]
+#[path = "configuration/adoption/template_reset_jobs.rs"]
 pub mod template_reset_jobs;
-#[path = "configuration/templates.rs"]
+#[path = "configuration/adoption/templates.rs"]
 mod templates;
 pub use command_catalog::*;
 pub use templates::{ConfigurationBundle, install_configuration_bundle, read_configuration_bundle};
@@ -246,6 +252,7 @@ pub use domain_entities::{
     DomainOutputBinding, DomainRelation, DomainWorkflowBinding, EntityFilter, EntityIndexFilter,
     EntityQuery, EntitySearch, EntitySelection, handler_entities, index_entries,
 };
+#[path = "application/environment.rs"]
 mod environment;
 pub use configuration::{
     project_configuration_references, retired as configuration_retired,
@@ -260,9 +267,9 @@ pub use templates::{
     template_catalog_pristine, template_factory_counts, template_hard_reset_generation,
     update_factory_catalog,
 };
-#[path = "session/conversation_runtime.rs"]
+#[path = "session/conversation/conversation_runtime.rs"]
 mod conversation_runtime;
-#[path = "session/conversations.rs"]
+#[path = "session/conversation/conversations.rs"]
 mod conversations;
 #[path = "integration/integrations.rs"]
 mod integrations;
@@ -276,75 +283,69 @@ pub use orchestration::read_workflow_outputs;
 mod governance;
 #[path = "session/live_runs.rs"]
 mod live_runs;
-#[path = "configuration/permission_resources.rs"]
+#[path = "configuration/policy/permission_resources.rs"]
 mod permission_resources;
 pub use permission_resources::{
     apply_permission_bindings, insert_permission_profiles, permission_profile_export,
 };
-#[path = "configuration/permission_switch.rs"]
+#[path = "configuration/policy/permission_switch.rs"]
 mod permission_switch;
 pub use permission_switch::permission_switch_id;
+#[path = "runtime/bootstrap_recovery.rs"]
 mod bootstrap_recovery;
-#[path = "workflow/controller_definitions.rs"]
+#[path = "workflow/controller/controller_definitions.rs"]
 mod controller_definitions;
-#[path = "session/conversation_admission.rs"]
+#[path = "session/conversation/conversation_admission.rs"]
 mod conversation_admission;
 #[path = "session/formal_inputs.rs"]
 mod formal_inputs;
 #[path = "session/formal_sessions.rs"]
 mod formal_sessions;
-#[path = "workflow/operation_evidence.rs"]
+#[path = "workflow/evidence/operation_evidence.rs"]
 mod operation_evidence;
+#[path = "application/ports.rs"]
 pub mod ports;
 #[path = "session/worker_reconciliation.rs"]
 mod worker_reconciliation;
 #[path = "workflow/workflow_authorization.rs"]
 mod workflow_authorization;
-#[path = "workflow/workflow_budget.rs"]
+#[path = "workflow/execution/workflow_budget.rs"]
 mod workflow_budget;
-#[path = "workflow/workflow_children.rs"]
+#[path = "workflow/execution/workflow_children.rs"]
 mod workflow_children;
-#[path = "workflow/workflow_commits.rs"]
+#[path = "workflow/evidence/workflow_commits.rs"]
 mod workflow_commits;
-#[path = "workflow/workflow_control_reads.rs"]
+#[path = "workflow/reads/workflow_control_reads.rs"]
 mod workflow_control_reads;
-#[path = "workflow/workflow_controls.rs"]
+#[path = "workflow/execution/workflow_controls.rs"]
 mod workflow_controls;
-#[path = "workflow/workflow_detail.rs"]
+#[path = "workflow/reads/workflow_detail.rs"]
 mod workflow_detail;
-#[path = "workflow/workflow_dispatch.rs"]
+#[path = "workflow/execution/workflow_dispatch.rs"]
 mod workflow_dispatch;
-#[path = "workflow/workflow_evaluation.rs"]
+#[path = "workflow/execution/workflow_evaluation.rs"]
 mod workflow_evaluation;
-#[path = "workflow/workflow_execution_controls.rs"]
+#[path = "workflow/execution/workflow_execution_controls.rs"]
 mod workflow_execution_controls;
-#[path = "workflow/workflow_facts.rs"]
+#[path = "workflow/evidence/workflow_facts.rs"]
 mod workflow_facts;
-#[path = "workflow/workflow_material_inputs.rs"]
+#[path = "workflow/evidence/workflow_material_inputs.rs"]
 mod workflow_material_inputs;
-#[path = "workflow/workflow_observation_facts.rs"]
+#[path = "workflow/evidence/workflow_observation_facts.rs"]
 mod workflow_observation_facts;
-#[path = "workflow/workflow_outputs.rs"]
+#[path = "workflow/evidence/workflow_outputs.rs"]
 mod workflow_outputs;
-#[path = "workflow/workflow_readiness.rs"]
+#[path = "workflow/execution/workflow_readiness.rs"]
 mod workflow_readiness;
-#[path = "workflow/reconciliation/mod.rs"]
-mod workflow_reconciliation;
-#[path = "workflow/workflow_recovery.rs"]
+#[path = "workflow/recovery/mod.rs"]
 mod workflow_recovery;
-#[path = "workflow/workflow_repair_attempts.rs"]
-mod workflow_repair_attempts;
-#[path = "workflow/workflow_resources.rs"]
+#[path = "workflow/evidence/workflow_resources.rs"]
 mod workflow_resources;
-#[path = "workflow/workflow_retries.rs"]
-mod workflow_retries;
-#[path = "workflow/workflow_retry_drafts.rs"]
-mod workflow_retry_drafts;
-#[path = "workflow/workflow_rules.rs"]
+#[path = "workflow/planning/workflow_rules.rs"]
 mod workflow_rules;
-#[path = "workflow/workflow_runtime.rs"]
+#[path = "workflow/execution/workflow_runtime.rs"]
 mod workflow_runtime;
-#[path = "workflow/workflow_start.rs"]
+#[path = "workflow/execution/workflow_start.rs"]
 mod workflow_start;
 pub use workflow_runtime::{PreparedWorkflowIntent, WorkflowIntentFacts, WorkflowIntentPage};
 // Shared domain types and execution ports.

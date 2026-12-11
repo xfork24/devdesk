@@ -3,11 +3,16 @@
 #[cfg(test)]
 #[path = "../../../tests/support/defaults.rs"]
 mod default_fixture;
+#[path = "domains/sandbox.rs"]
 mod domain_sandbox;
 mod domains;
+#[path = "transport/event_admission.rs"]
 mod event_admission;
+#[path = "transport/event_hub.rs"]
 mod event_hub;
+#[path = "lifecycle/authority.rs"]
 mod lifecycle;
+#[path = "transport/sessions.rs"]
 mod sessions;
 #[cfg(test)]
 #[path = "../../../tests/support/runtime.rs"]
@@ -1313,8 +1318,10 @@ fn router(app: Arc<App>) -> Router {
 }
 
 #[cfg(all(test, feature = "builtin-engineering"))]
+#[path = "diagnostics/active_frontend_performance.rs"]
 mod active_frontend_performance;
 #[cfg(test)]
+#[path = "diagnostics/loading_performance.rs"]
 mod loading_performance;
 
 fn performance_logging() -> bool {

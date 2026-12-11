@@ -48,8 +48,8 @@ flowchart TD
 
 应用层定义端口，适配器依赖对应的应用层并实现端口。Host 在启动与项目装配时注入具体实现。
 
-- L0 的 `ProjectStore`、`ArtifactStore`、`Harness`、`SessionResources` 和 `ToolExecutor` 在 `core` 定义，生产实现主要在通用适配器。 [L0 端口](../../crates/core/src/ports.rs) · [通用适配器](../crates/devdesk-adapters/overview.md)
-- L1 的 `Git`、`Tests`、`PullRequests` 在 `engineering` 定义，由 `engineering-adapters` 实现。启用工程扩展时，Host 将这些实现作为 `EngineeringServices` 注入 L0 的通用扩展服务集合。 [工程端口](../../crates/engineering/src/ports.rs) · [装配工厂](../../crates/engineering-adapters/src/lib.rs#L401) · [Host 装配](../../crates/host/src/workspace/projects.rs#L69)
+- L0 的 `ProjectStore`、`ArtifactStore`、`Harness`、`SessionResources` 和 `ToolExecutor` 在 `core` 定义，生产实现主要在通用适配器。 [L0 端口](../../crates/core/src/application/ports.rs) · [通用适配器](../crates/devdesk-adapters/overview.md)
+- L1 的 `Git`、`Tests`、`PullRequests` 在 `engineering` 定义，由 `engineering-adapters` 实现。启用工程扩展时，Host 将这些实现作为 `EngineeringServices` 注入 L0 的通用扩展服务集合。 [工程端口](../../crates/engineering/src/extension/ports.rs) · [装配工厂](../../crates/engineering-adapters/src/lib.rs#L401) · [Host 装配](../../crates/host/src/workspace/projects.rs#L69)
 
 以派发一轮 Agent 执行为例：`core` 在事务中校验步骤依赖、额度与版本后，生成持久化的外部操作记录；`host` 后台调度读取待执行操作，经 `Harness::dispatch_turn` 进入 `RoutingHarness`；适配器将通用请求翻译为 Codex 的 `turn/start`、DSH 的 `session/prompt` 或 ACP 的协议帧；收到响应后，适配器将其规整为统一的 `ConversationObservation` 回传 `core`，再由 `core` 执行输出校验与状态提交。
 

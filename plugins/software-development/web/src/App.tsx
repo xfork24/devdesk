@@ -42,8 +42,8 @@ import {
   KernelConnection,
 } from "@devdesk/web-kit";
 
-import { WorkflowExecutionRecords } from "./WorkflowExecutionRecords";
-import { executionDirectoryParams } from "./workflow-record-data";
+import { WorkflowExecutionRecords } from "./workflow/records/WorkflowExecutionRecords";
+import { executionDirectoryParams } from "./workflow/records/workflow-record-data";
 
 import {
   FeatureBranchQueue,
@@ -80,9 +80,9 @@ import {
   Box,
   AlertTriangle,
 } from "lucide-react";
-import { WorkflowMaterials } from "./WorkflowMaterials";
-import { materialDirectoryParams } from "./workflow-material-data";
-import { WorkflowScope } from "./WorkflowScope";
+import { WorkflowMaterials } from "./workflow/materials/WorkflowMaterials";
+import { materialDirectoryParams } from "./workflow/materials/workflow-material-data";
+import { WorkflowScope } from "./workflow/WorkflowScope";
 import { GitHubConnection } from "./GitHubConnection";
 
 const { Page: ProjectSettings, preload: loadProjectSettings } = deferPage(() =>

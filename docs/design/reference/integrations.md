@@ -39,7 +39,7 @@
 | **MCP** | 固定协议版本 **`2025-11-25`** 与 **`2026-07-28`** 的 stdio / Streamable HTTP 工具发现与调用（由来源配置指定版本） | 工具目录变更须重新发现与发布；未开放服务端 sampling、elicitation、roots / resources / prompts 扩展 |
 | **OAuth 2.0** | 公共客户端 **Authorization Code + PKCE S256**（回调 `GET /oauth/integrations/callback`）、令牌刷新与撤销 | 账户或 scope 变更须重新授权；严禁盲目重放可能已消费的授权凭据 |
 
-所有外部 HTTP/MCP 调用都在独立受管 Docker 工具 Worker（[`tool-worker.mjs`](../../../crates/adapters/runtime/tool-worker.mjs)）中执行，受目标地址、解析后私网 IP 拦截与重定向策略约束（本机/内网目标必须显式允许）。详见[`integrations.rs`](../../../crates/domain/src/integrations.rs)与[外部接入手册](../../crates/devdesk-adapters/external-integrations.md)。
+所有外部 HTTP/MCP 调用都在独立受管 Docker 工具 Worker（[`tool-worker.mjs`](../../../crates/adapters/runtime/tool-worker.mjs)）中执行，受目标地址、解析后私网 IP 拦截与重定向策略约束（本机/内网目标必须显式允许）。详见[`integrations.rs`](../../../crates/domain/src/execution/integrations.rs)与[外部接入手册](../../crates/devdesk-adapters/external-integrations.md)。
 
 ### 领域包集成模板
 
