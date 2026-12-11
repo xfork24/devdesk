@@ -1179,7 +1179,7 @@ pub fn import_skill_zip(bytes: &[u8]) -> Result<Vec<SkillPackage>> {
                     .is_none_or(|mode| mode & 0o170000 != 0o120000),
             "包内路径或链接不合法",
         )?;
-        let name = file.name().to_owned();
+        let name = file.name().map_err(storage)?.into_owned();
         require(
             !name.contains('\\') && file.size() <= 1_048_576,
             "包文件不合法或过大",

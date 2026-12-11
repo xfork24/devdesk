@@ -3,7 +3,7 @@
 | 文件 | 数据库 | user_version |
 |---|---|---:|
 | `global/schema.sql` | `<data>/global.sqlite3`，共享源配置、安装与项目索引 | 25 |
-| `project/schema.sql` | `<data>/projects/<id>/project.sqlite3`，项目源选择、材料与执行事实 | 64 |
+| `project/schema.sql` | `<data>/projects/<id>/project.sqlite3`，项目源选择、材料与执行事实 | 65 |
 
 数据集标记为 `devdesk-profile-runtime-v2`。空库在事务中创建当前结构；清空后仅剩标记、锁及 Finder 元数据的目录可重新初始化。Host 启动时按当前版本检查已初始化的全局库。
 
@@ -16,6 +16,8 @@ global 24 使用 `devdesk-host storage upgrade-global --data PATH` 离线升级�
 project 60 的执行合同支持显式 time_limits v1 和步骤 time_budget 事实，显示行保存其下一期限提示。步骤物理权威仍是原实例的 steps JSON，没有拆分或双写另一套执行事实。project 59 及更旧版本在初始化写入前拒绝，不自动转换数据。
 
 project 61 将运行记录的长正文字段改为不可变对象引用。SQLite 保留查询和校验所需的字段。归档表按摘要定位包内偏移和长度。project 60 通过显式命令迁移，Host 启动保持原版本。
+
+project 65 的工程执行事实迁入通用扩展账本。当前项目和全局讨论库的版本均由 project/schema.sql 的 PRAGMA user_version 确定。
 
 project 64 移除内核 `features`、`tasks` 表及 `artifacts`/`documents`/`snapshots`/`sessions` 的 `feature_id`/`task_id` 专有列；内核工作流归属收敛为 `project` 与 `domain_entity` 两种，拒绝打开 v63 及更旧的项目库，不提供旧库迁移层。
 

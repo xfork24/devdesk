@@ -305,6 +305,7 @@ impl DomainPackages {
         if package.digest != digest {
             return Err(err("storage", "领域包内容与登记摘要不符"));
         }
+        self.release_trust.enforce(&package)?;
         let domain_id = package.manifest.id.clone();
         let slot = self.slot(&domain_id);
         // Fast epoch pre-check before spawning Docker worker or reopening projects.

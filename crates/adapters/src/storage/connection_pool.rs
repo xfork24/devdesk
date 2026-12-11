@@ -179,7 +179,7 @@ impl ConnectionPool {
 
     fn with_initial(
         path: &Path,
-        initial: ManagedConnection,
+        mut initial: ManagedConnection,
         readers: usize,
         read_only: bool,
         project_reads: bool,
@@ -435,7 +435,7 @@ impl ConnectionPool {
                         OpenFlags::SQLITE_OPEN_READ_WRITE
                     };
                     let opened = (|| {
-                        let conn =
+                        let mut conn =
                             Connection::open_with_flags(&self.0.path, flags).map_err(storage)?;
                         conn.execute_batch("PRAGMA foreign_keys=ON; PRAGMA busy_timeout=25;")
                             .map_err(storage)?;

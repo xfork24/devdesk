@@ -200,6 +200,7 @@ sys.exit(3)
     env = {**os.environ, 'PATH': str(root) + os.pathsep + os.environ['PATH'], 'DEVDESK_DOCKER_FIXTURE': str(root), 'DEVDESK_REAL_GIT': real_git, 'DEVDESK_GIT_SOURCE': str(source), 'DEVDESK_GIT_HEAD': head}
     env.pop('GH_TOKEN', None)
     env.pop('GITHUB_TOKEN', None)
+    env['DEVDESK_GITHUB_LOCAL_AUTH'] = 'cli'
     env.pop('DEVDESK_ENV_FILE', None)
     package_path = ROOT / 'tests/fixtures/domain-packages/software-development-current.zip'
     package_archive = base64.b64encode(package_path.read_bytes()).decode()

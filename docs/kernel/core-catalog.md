@@ -138,9 +138,9 @@ Host 在未激活任何领域 ZIP 时仍可工作，内置 1 套由 `builtin-dev
 | `builtin-permission-sandbox-full-access:2` | Sandbox Full Access | `sandbox` | `filesystem: full_access`、`network: enabled` |
 | `builtin-permission-sandbox-read-only:1` | Sandbox Read-Only | `sandbox` | `filesystem: read_only`、`network: enabled` |
 
-## 9. 工具定义（`tool`，47 条）
+## 9. 工具定义（`tool`，48 条）
 
-`kernel/core/tools/` 发布 6 条 `harness.native` 占位工具和 41 条通用 `platform` 平台工具。各平台工具的输入参数与详细语义请参见[工具与原语参考](../design/reference/tools-and-primitives.md)。
+`kernel/core/tools/` 发布 6 条 `harness.native` 占位工具和 42 条通用 `platform` 平台工具。各平台工具的输入参数与详细语义请参见[工具与原语参考](../design/reference/tools-and-primitives.md)。
 
 ### 9.1 Harness 原生工具（`implementation: "harness.native"`，6 条）
 
@@ -153,7 +153,7 @@ Host 在未激活任何领域 ZIP 时仍可工作，内置 1 套由 `builtin-dev
 | `builtin-tool-pi-native:2` | `pi.native` | `pi` |
 | `builtin-tool-zcode-native:2` | `zcode.native` | `zcode` |
 
-### 9.2 通用平台工具（`implementation: "platform"`，41 条）
+### 9.2 通用平台工具（`implementation: "platform"`，42 条）
 
 #### 配置目录与迁移（9 条）
 

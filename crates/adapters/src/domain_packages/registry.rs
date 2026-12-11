@@ -6,6 +6,7 @@ impl DomainPackages {
     }
 
     pub fn open(root: &Path, data_parent: &Path) -> Result<Self> {
+        let release_trust = release_trust::ReleaseTrust::load(root)?;
         let path = root.join("domain-packages.sqlite3");
         reject_symlink(&path)?;
         let db = Connection::open(path).map_err(storage)?;
@@ -127,6 +128,21 @@ impl DomainPackages {
                     if package.digest != installed_digest || package.manifest.id != domain_id {
                         return Err(err("storage", "活动领域包摘要与存储内容不符"));
                     }
+                    if let Err(error) = release_trust.enforce(&package) {
+                        fallback_occurred = true;
+                        clock_epoch = next_epoch(clock_epoch)?;
+                        db.execute(
+                            "DELETE FROM enabled_domains WHERE domain_id=?",
+                            [&domain_id],
+                        )
+                        .map_err(storage)?;
+                        eprintln!(
+                            "{}",
+                            json!({"type":"domain_startup_fallback","domain":domain_id,
+                            "epoch":clock_epoch,"reason":error.code})
+                        );
+                        continue;
+                    }
                     if let Err(error) =
                         storage::recover_configured_projects(&db, root, data_parent, &domain_id)
                     {
@@ -178,6 +194,7 @@ impl DomainPackages {
         Ok(Self {
             root: root.into(),
             data_parent: data_parent.into(),
+            release_trust,
             db: Mutex::new(db),
             clock: RwLock::new(ClockState {
                 epoch: clock_epoch,
@@ -315,7 +332,7 @@ impl DomainPackages {
         let package = Package::read(bytes, None)?;
         let db = self.db.lock().unwrap();
         let trusted = Self::trusted_keys_locked(&db)?;
-        Ok(package.permission_review(&trusted))
+        Ok(package.permission_review(self.release_trust.keys(&package.manifest.id, &trusted)))
     }
 
     pub fn install(&self, bytes: &[u8]) -> Result<Value> {
@@ -334,21 +351,13 @@ impl DomainPackages {
         let package = Package::read(bytes, None)?;
         let mut db = self.db.lock().unwrap();
         let trusted = Self::trusted_keys_locked(&db)?;
-        let review = package.permission_review(&trusted);
-        let sig_status = review["signature"]["status"].as_str().unwrap_or("unsigned");
+        let review =
+            package.permission_review(self.release_trust.keys(&package.manifest.id, &trusted));
+        self.release_trust.enforce(&package)?;
         if require_trusted_signature {
-            if sig_status == "unsigned" {
-                return Err(err(
-                    "domain_signature_required",
-                    "当前策略要求领域包必须携带受信任的 Ed25519 签名",
-                ));
-            }
-            if sig_status != "trusted" {
-                return Err(err(
-                    "domain_signature_untrusted",
-                    "领域包签名公钥不在受信任发布者列表中",
-                ));
-            }
+            release_trust::ReleaseTrust::require_trusted(
+                review["signature"]["status"].as_str().unwrap_or("unsigned"),
+            )?;
         }
         if let Some(expected_review) = approved_review_digest {
             let actual_review = review["review_digest"].as_str().unwrap_or("");

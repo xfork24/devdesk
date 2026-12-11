@@ -20,7 +20,7 @@ DevDesk 将“岗位职责”“模型与运行时”“流程规则”和“权
 
 | 目录来源 | 资产位置 | 职责与可见范围 |
 |---|---|---|
-| **内核核心目录** | [`kernel/core/manifest.json`](../../kernel/core/manifest.json) | 发布内置 Model、ModelProvider、ModelCatalog、Harness、Sandbox、PermissionProfile、41 个内核平台工具、6 个 Harness 原生工具组及空领域基础自检流程。对所有项目与空领域工作台可用 |
+| **内核核心目录** | [`kernel/core/manifest.json`](../../kernel/core/manifest.json) | 发布内置 Model、ModelProvider、ModelCatalog、Harness、Sandbox、PermissionProfile、42 个内核平台工具、6 个 Harness 原生工具组及空领域基础自检流程。对所有项目与空领域工作台可用 |
 | **工程扩展目录** | [`kernel/engineering/manifest.json`](../../kernel/engineering/manifest.json) | 发布 `engineering-` 前缀的 8 个工程扩展工具定义。仅当活动领域包在 `requires.extensions` 声明 `engineering.git/1` 或 `engineering.tests/1` 时，才对对应领域项目开放 |
 | **领域包目录** | 各领域 ZIP `configurations/`（如 [`plugins/software-development/catalog/manifest.json`](../../plugins/software-development/catalog/manifest.json)） | 发布领域专属的 Role、Capability、Agent、Workflow、Delivery、Spec、Standard、领域工具与默认绑定。领域激活后，项目创建前即可从配置目录读取；包内及领域内新建的 Role/配置按领域作用域展示 |
 

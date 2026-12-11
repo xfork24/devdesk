@@ -6,6 +6,7 @@ DevDesk 0.6.0 是一个领域中立的工作流与 Agent 协同平台。L0 Host 
 
 - **初次理解系统**：[系统总览](overview.md) → [分层与依赖](layers.md) → [领域中立数据模型](domain-model.md) → [配置生命周期](configuration.md) → [工作流执行模型](workflow.md)。
 - **理解 Agent 与工具协作**：[Agent 运行与通信](agent-runtime.md) → [工具与调用面](interfaces.md) → [权限与凭据](security.md)。
+| [发布与合入门禁](release-integrity.md) | 分支必过检查、可复建归档、官方签名和工程 PR 身份 |
 - **理解扩展与持久化**：[领域平台架构](domain-platform.md) → [存储、并发与恢复](data-and-recovery.md) → [质量与边界](quality-and-limits.md)。
 - **部署与运维**：直接查看[运行指南](run-binary.md)。
 
@@ -32,7 +33,7 @@ DevDesk 0.6.0 是一个领域中立的工作流与 Agent 协同平台。L0 Host 
 | 参考文档 | 内容范围 |
 |---|---|
 | [HTTP、RPC 与事件参考](reference/rpc.md) | HTTP 路由、SSE 流与连接配额、领域包接口、JSON-RPC 2.0 方法族、并发设置与错误码 |
-| [Agent 工具与 Host 调度原语](reference/tools-and-primitives.md) | 41 个内核平台工具、8 个工程扩展工具、领域/原生/外部/经验工具与 Host 内部 Rust 端口原语 |
+| [Agent 工具与 Host 调度原语](reference/tools-and-primitives.md) | 42 个内核平台工具、8 个工程扩展工具、领域/原生/外部/经验工具与 Host 内部 Rust 端口原语 |
 | [Harness、模型与外部接入](reference/integrations.md) | 6 种受管 Harness 协议与模型目录矩阵、Ollama 容器路由、HTTP/OpenAPI/MCP/OAuth 与 Skill 边界 |
 | [数据格式与契约](reference/contracts.md) | 33 份 JSON Schema 地图、根引用规范、输出与内容检查规则、五类版本轴区分 |
 

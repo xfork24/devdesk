@@ -1009,6 +1009,11 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         }
     };
     let access_token = connection_key(listen, public_url.is_some(), token)?;
+    if (!listen.is_loopback() || public_url.is_some())
+        && std::env::var_os("DEVDESK_GITHUB_LOCAL_AUTH").is_some_and(|value| !value.is_empty())
+    {
+        return Err("DEVDESK_GITHUB_LOCAL_AUTH 仅可用于本机回环监听".into());
+    }
     let startup = performance_logging().then(devdesk_adapters::performance::Trace::start);
     let base = option("--data");
     let require_startup_credentials = args.iter().any(|arg| arg == "--prepare-credentials");

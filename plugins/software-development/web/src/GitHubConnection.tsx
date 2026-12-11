@@ -9,7 +9,7 @@ import {
 
 type Connection = {
   revision: string;
-  source: "devdesk" | "file" | "environment" | "cli";
+  source: "devdesk" | "file" | "environment" | "cli" | "unconfigured";
   status:
     "connected" | "unconfigured" | "invalid" | "unavailable" | "unverified";
   login: string | null;
@@ -20,8 +20,9 @@ type Connection = {
 const sourceLabels = {
   devdesk: "DevDesk 系统凭据库",
   file: "开发测试 .env",
-  environment: "Host 环境变量",
-  cli: "GitHub CLI",
+  environment: "仅本机 · Host 环境变量",
+  cli: "仅本机 · GitHub CLI",
+  unconfigured: "",
 };
 
 const statusLabels = {

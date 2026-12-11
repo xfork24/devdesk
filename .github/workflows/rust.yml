@@ -4,6 +4,8 @@ on:
   push:
     branches: [main]
   pull_request:
+  merge_group:
+    types: [checks_requested]
 
 concurrency:
   group: rust-${{ github.ref }}
@@ -14,6 +16,7 @@ permissions:
 
 jobs:
   check:
+    name: Rust (${{ matrix.os }})
     strategy:
       fail-fast: false
       matrix:
@@ -21,17 +24,24 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
-          python-version: '3.13'
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: 24.22.0
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: '3.13.11'
           cache: pip
           cache-dependency-path: scripts/check/requirements.txt
+      - run: python3 tests/entrypoints/rpc_contract_inventory.py
+      - run: python3 scripts/check/check-docs.py
       - run: python3 -m pip install -r scripts/check/requirements.txt
-      - uses: actions-rust-lang/setup-rust-toolchain@v1
+      - uses: actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659 # v1.17.0
         with:
           cache: false
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           cache-bin: false
       - run: cargo fmt --all -- --check
@@ -42,10 +52,19 @@ jobs:
       - run: cargo build --bin devdesk-host --locked
       - run: node --test tests/entrypoints/domain_sdk.mjs tests/entrypoints/domain_worker.mjs
       - run: ./scripts/check/check-architecture.sh
-      - run: python3 scripts/check/check-docs.py
       - run: ./scripts/check/check-defaults.sh
       - run: ./scripts/check/check-permissions.sh
       - run: python3 tests/entrypoints/permission_schema.py
-      - run: python3 tests/entrypoints/rpc_contract_inventory.py
       - run: python3 tests/entrypoints/lifecycle_contract.py target/debug/devdesk-host
       - run: python3 tests/entrypoints/event_tail_contract.py target/debug/devdesk-host
+
+  required:
+    name: Required Rust matrix
+    if: ${{ always() }}
+    needs: check
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require success on all matrix runners
+        env:
+          RESULT: ${{ needs.check.result }}
+        run: test "$RESULT" = success

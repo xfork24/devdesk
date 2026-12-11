@@ -20,7 +20,7 @@ DevDesk 内部严格区分三个容易混淆的调用面：**面向客户端的�
 
 | 工具类别 | 声明与命名 | 执行位置与边界 |
 |---|---|---|
-| **内核与工程平台工具** | `kernel/core/tools/`（41 个）与 `kernel/engineering/tools/`（8 个），模型调用名为 `devdesk_<qualified_name>` | Host 进程内经 `core` 校验并执行；工程工具仅对声明对应扩展组的领域项目开放 |
+| **内核与工程平台工具** | `kernel/core/tools/`（42 个）与 `kernel/engineering/tools/`（8 个），模型调用名为 `devdesk_<qualified_name>` | Host 进程内经 `core` 校验并执行；工程工具仅对声明对应扩展组的领域项目开放 |
 | **领域工具** | 领域包发布的 `implementation: "domain"` 工具，调用名同为 `devdesk_<qualified_name>` | 经与平台只读工具相同的准入后，在受限 Docker 领域 Worker 中执行；在冻结工具锁中独立成类 |
 | **Harness 原生工具** | `harness.native` 能力组（6 个内置定义） | 由容器内模型程序原生执行（文件读写、Shell 等），受 Harness 与 Sandbox 双层权限后端强制限制 |
 | **外部接入工具** | 已发现并经项目绑定授权的 HTTP / OpenAPI / MCP 工具 | 由 Host 接入执行器拉起独立受管 Docker 工具 Worker 执行，使用绑定凭据与出站白名单 |

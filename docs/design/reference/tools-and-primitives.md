@@ -4,14 +4,14 @@
 
 ## 发布目录与授权层次
 
-- **内核目录**（[`kernel/core/manifest.json`](../../../kernel/core/manifest.json)）：发布 47 个 `builtin-` 工具定义，其中 **41 个**由内核平台处理器执行，**6 个**声明 6 种受管 Harness 的原生能力（`harness.native`）。
+- **内核目录**（[`kernel/core/manifest.json`](../../../kernel/core/manifest.json)）：发布 48 个 `builtin-` 工具定义，其中 **42 个**由内核平台处理器执行，**6 个**声明 6 种受管 Harness 的原生能力（`harness.native`）。
 - **工程扩展目录**（[`kernel/engineering/manifest.json`](../../../kernel/engineering/manifest.json)）：发布 **8 个** `engineering-` 工具定义，仅向在 `requires.extensions` 中声明 `engineering.git/1` 或 `engineering.tests/1` 的领域项目开放。
-- **内部工程处理器**：Host 注册的 53 个平台处理器中，除上述 41 + 8 个公开工具外，另有 **4 个内部工程处理器**（`workspace.snapshot`、`git.candidate`、`git.advance`、`git.publish`）专供内核内部调度使用，不作为普通工具直接发布。
+- **内部工程处理器**：Host 注册的 54 个平台处理器中，除上述 42 + 8 个公开工具外，另有 **4 个内部工程处理器**（`workspace.snapshot`、`git.candidate`、`git.advance`、`git.publish`）专供内核内部调度使用，不作为普通工具直接发布。
 - **领域工具**：由领域包发布（`implementation: "domain"`），名称位于包命名空间下，`handler` 指向包内注册的处理器，参数由处理器输入 Schema 定义（示例：[`software-development.detect-test-entry-v1.json`](../../../plugins/software-development/catalog/tools/software-development.detect-test-entry-v1.json)）。
 
 平台与领域工具暴露给模型的调用名为 `devdesk_` 前缀加点号转下划线后的 `qualified_name`（本文以 `qualified_name` 展示）。下表“Schema 必需字段”仅列出 JSON Schema 的 `required`，运行时还会强制核对项目作用域、会话/轮次身份、版本前置条件与权限锁。
 
-## 1. 内核平台工具（41 个）
+## 1. 内核平台工具（42 个）
 
 ### 项目读取与内容检查（6 个）
 
@@ -80,6 +80,7 @@
 | 工具 | 完整定义 | Schema 必需字段 |
 |---|---|---|
 | `entities.create` | [创建领域对象](../../../kernel/core/tools/builtin-tool-entities-create-v1.json) | `items`（单次 1–64 条，每条上限 16 KiB；关系中 `$owner` 指向当前归属对象，重放保持确定性 ID） |
+| `entities.patch` | [更新领域对象](../../../kernel/core/tools/builtin-tool-entities-patch-v1.json) | `items`（每项含 `id`、`expected_revision`、`set`） |
 | `materials.capture` | [封存输入材料](../../../kernel/core/tools/builtin-tool-materials-capture-v2.json) | 无（仍需运行上下文） |
 
 ## 2. 工程扩展工具（8 个）

@@ -23,11 +23,11 @@
 | `crates/engineering` | 零 I/O 的工程扩展组描述符（`engineering.git/1`、`engineering.tests/1`）、平台处理器语义与 `.git` 保护路径声明 |
 | `crates/adapters` | SQLite 存储与分层归档、产物封存、Docker、六种 Harness 协议、凭据、权限后端、外部集成、经验投影及领域包运行端；`build.rs` 编译嵌入 `kernel/core` 与 `kernel/engineering` |
 | `crates/engineering-adapters` | 工程扩展实现：`CliGit`、`CommandTests`（`src/tests.rs` 为生产代码）、`GitHubPullRequests`、`CoreInputProvider`/`WorkspaceViewProvider` 及 `execution_adapters(root)` 装配入口 |
-| `crates/host` | 唯一二进制 `devdesk-host`（`#![forbid(unsafe_code)]`）：11 条 HTTP/SSE 路由、认证、项目作用域、领域代次、后台 9 阶段调度、CLI 子命令与端口装配 |
+| `crates/host` | 唯一二进制 `devdesk-host`（`#![forbid(unsafe_code)]`）：13 条 HTTP/SSE 路由、认证、项目作用域、领域代次、后台 9 阶段调度、CLI 子命令与端口装配 |
 | `web/src/core/` | Web Core 入口、登录/初始化、`/domain-events` 与代次同步、空领域工作台、领域管理及动态领域模块装载 |
 | `web/src/sdk/` | 浏览器运行时 `@devdesk/web-sdk`（编译至 `/assets/devdesk-ui.mjs`，`sdk: 1`）：React 共享实例、`DomainContext`、布局槽位、统一请求与 `QueryCache`；禁止依赖 `kit/` 和 `core/` |
 | `web/src/kit/` | 可复用工作台组件库 `@devdesk/web-kit`（编译至 `/assets/devdesk-kit.mjs`，`kit: "0.6"`）：配置、工作流、角色讨论、运行设置、权限、集成与阅读器；禁止依赖 `core/` |
-| `kernel/core` | 随 Host 编译内嵌的核心目录（`core-v5`，15 类共 93 条源定义：默认配置、空领域管理员与自检流程、7 模型、6 Harness、1 Sandbox、15 Provider、5 Catalog、4 权限预设、47 工具） |
+| `kernel/core` | 随 Host 编译内嵌的核心目录（`core-v5`，15 类共 94 条源定义：默认配置、空领域管理员与自检流程、7 模型、6 Harness、1 Sandbox、15 Provider、5 Catalog、4 权限预设、48 工具） |
 | `kernel/engineering` | 随 Host 编译内嵌、按需门控的工程扩展工具目录（`engineering-v1`，8 条平台工具），仅向声明对应扩展组的领域包开放 |
 | `permissions/` | 8 个固定执行后端清单与 12 个不可变 SHA-256 资产（Docker seccomp/AppArmor、各 Harness 策略脚本），编译嵌入 Host |
 | `plugins/software-development` | 软件开发领域包（`0.6.50`，Engineering Standard v17，Feature v17 / Task v14，6 个处理器，3 个 Web 贡献），声明 `engineering.git/1`、`engineering.tests/1` 与 `domain.entity.purge` |

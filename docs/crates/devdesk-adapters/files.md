@@ -39,6 +39,7 @@
 | [src/domain_packages/package.rs](../../../crates/adapters/src/domain_packages/package.rs) | `Package`、`execution_sources`、`retains_active_contract` |
 | [src/domain_packages/project_scope.rs](../../../crates/adapters/src/domain_packages/project_scope.rs) | `projects`、`project_visibility`、`configuration_scope` |
 | [src/domain_packages/registry.rs](../../../crates/adapters/src/domain_packages/registry.rs) | `registry_exists`、`open`、`installed` |
+| [src/domain_packages/release_trust.rs](../../../crates/adapters/src/domain_packages/release_trust.rs) | Operator-provisioned publisher keys for specific domain IDs. |
 | [src/domain_packages/signature.rs](../../../crates/adapters/src/domain_packages/signature.rs) | Offline RFC 8032 Ed25519 signature verification for domain packages. |
 | [src/domain_packages/storage.rs](../../../crates/adapters/src/domain_packages/storage.rs) | [领域包管理与跨项目经验索引](domain-packages-and-experience.md)（可选外部项目存储绑定与恢复） |
 | [src/domain_packages/tests.rs](../../../crates/adapters/src/domain_packages/tests.rs) | `ENTRY`、`GIT`、`TESTS` |
