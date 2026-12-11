@@ -8,6 +8,7 @@
 - 实际 Host 的生命周期入口合同通过了公共 RPC 断言、并发初始化和重启核对。事件尾流、模板重置与数据集协议合同也通过。
 - 运行准备合同复验通过，临时将 HTTP 客户端等待预算提高到 120 秒并保持 Host 断言。复验覆盖显式 CLI 回退、开发 .env、克隆中断、保留工作副本及重试。提取后的 macOS Host 通过原始超时下的全套独立 HTTP 合同及系统代码签名核对。独立 Host 冒烟核对了真实领域安装、激活、新建项目和退出。
 - Rust 格式与全 workspace Clippy 通过。无默认特性的 Host Clippy 通过，纯内核 Host 测试通过 63 项，2 项标为 ignored。
+- Rust 全 workspace 回归执行完毕，原始运行有 926 项通过、41 项 ignored、2 项失败。工程工作流组 127 项全部通过。GraphQL 诊断失败来自修复前编译的测试程序，最终代码重编后工程适配器 25 项全部通过。管理器读取测试在并行执行时两次触发原有的 10 秒门槛，两次单测复跑及管理器组的 12 项串行复跑均在原时间限制下通过。全量命令的原始退出码为 101。
 - 文档与架构守卫、默认目录及权限守卫通过。当前项目库表更新为 v65，来源见 project/schema.sql。核心的 94 个配置源、48 个工具及 13 条路由均有源码派生检查。计划索引三处链接已修复。
 - 通过 GitHub 公开 API 检查 xfork24/devdesk 的 main。该分支的 protected 为 false，requirement contexts 为空，rules/branches/main 返回空数组。查询到的原 CI 矩阵为 Ubuntu 和 macOS 两个 Job。
 - 新工作流的 Rust 矩阵汇总、Web 和依赖审计都覆盖 PR、合并队列候选和 main 推送。所有仓库工作流的外部 Action 引用固定到经上游标签核对的完整 SHA。actionlint v1.7.11 通过。
