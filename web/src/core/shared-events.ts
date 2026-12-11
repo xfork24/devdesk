@@ -55,6 +55,7 @@ const scopes = new Map<string, Scope>();
 let worker: SharedWorker | undefined;
 let local: EventTransport | undefined;
 let heartbeat: ReturnType<typeof setInterval> | undefined;
+let fallbackRefresh: ReturnType<typeof setInterval> | undefined;
 let deadline: ReturnType<typeof setTimeout> | undefined;
 let ready = false;
 let lastReply = 0;
@@ -123,6 +124,18 @@ function startLocal() {
   for (const [path, scope] of scopes) {
     scope.close ??= local.subscribe(path, (frame) => deliver(path, frame));
   }
+  fallbackRefresh ??= setInterval(() => {
+    for (const [path, scope] of scopes) {
+      // HTTP/1 can rotate saturated streams out for several attempts. While
+      // this tab has no open source, use the ordinary sockets for scoped reads.
+      if (scope.initial[0]?.kind !== "open") deliver(path, resetFrame(path));
+    }
+  }, 2000);
+}
+
+function stopFallbackRefresh() {
+  clearInterval(fallbackRefresh);
+  fallbackRefresh = undefined;
 }
 
 function sync() {
@@ -177,7 +190,10 @@ function unsubscribe(source: Subscription) {
   scope.close?.();
   scopes.delete(source.url);
   if (scopes.size) sync();
-  else disconnectWorker();
+  else {
+    disconnectWorker();
+    stopFallbackRefresh();
+  }
 }
 
 export function sharedEvents(
@@ -198,7 +214,7 @@ export function sharedEvents(
   scope.subscriptions.add(source);
   queueMicrotask(() => initial.forEach((frame) => source.receive(frame)));
   if (local) {
-    scope.close ??= local.subscribe(path, (frame) => deliver(path, frame));
+    startLocal();
   } else if (!worker) {
     connectWorker();
   } else {
@@ -217,6 +233,7 @@ export function sharedEvents(
 
 window.addEventListener("pagehide", () => {
   disconnectWorker();
+  stopFallbackRefresh();
   for (const scope of scopes.values()) {
     scope.close?.();
     scope.close = undefined;
