@@ -846,3 +846,55 @@ test("电商表单在隔离页面中保存并通过项目事件刷新另一标�
     frame.getByRole("heading", { name: "履约设置", exact: true }),
   ).toBeVisible();
 });
+
+test("父桥的事件授权仅适用于租约绑定的项目范围与代次", async ({
+  page,
+  kernel,
+}) => {
+  const domain_id = "ecommerce-outbound";
+  const active = await kernel.rpc("query.domain.active", { domain_id });
+  const software = await kernel.rpc("query.domain.active", {
+    domain_id: "software-development",
+  });
+  const epoch = Number(active.result?.epoch);
+  const a = await kernel.rpc("domain.project.create", {
+    domain_id,
+    epoch,
+    command_id: crypto.randomUUID(),
+    title: "父桥授权项目",
+  });
+  const b = await kernel.rpc("domain.project.create", {
+    domain_id: "software-development",
+    epoch: software.result?.epoch,
+    command_id: crypto.randomUUID(),
+    title: "另一领域项目",
+  });
+  expect(a.error).toBeUndefined();
+  expect(b.error).toBeUndefined();
+  const digest = (active.result?.active as { digest: string }).digest;
+  const lease = await kernel.rpc("query.domain.sandbox", {
+    domain_id,
+    epoch,
+    digest,
+    contribution: "ecommerce-outbound.fulfillment",
+  });
+  expect(lease.error).toBeUndefined();
+  const bridge = String(lease.result?.bridge_token);
+  const opened = await page.request.get("/");
+  expect(opened.ok()).toBe(true);
+  const authorize = (project: unknown, generation: number) =>
+    page.request
+      .head(`/events?project_id=${project}&domain_epoch=${generation}`, {
+        headers: { "x-devdesk-domain-bridge": bridge },
+      })
+      .then((response) => response.status());
+
+  expect(await authorize(a.result?.id, epoch)).toBe(204);
+  expect(await authorize(b.result?.id, epoch)).toBe(403);
+  expect(await authorize(a.result?.id, epoch + 10)).toBe(403);
+  expect(
+    (await kernel.rpc("domain.sandbox.release", { bridge_token: bridge }))
+      .result?.released,
+  ).toBe(true);
+  expect(await authorize(a.result?.id, epoch)).toBe(403);
+});

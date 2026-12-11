@@ -314,6 +314,7 @@ export function DomainSandboxHost({
             let authorizedUntil = Date.now() + eventGrantMs;
             const authorized = () => Date.now() < authorizedUntil;
             let grant = 0;
+            let deferred = false;
             const renew = async () => {
               authorizedUntil = 0;
               const attempt = ++grant;
@@ -336,13 +337,16 @@ export function DomainSandboxHost({
               once: true,
             });
             source.onopen = () => {
+              deferred = false;
               if (!active()) return;
               if (authorized()) report("open");
               else void renew();
             };
             source.onerror = () => {
-              grant++;
-              authorizedUntil = 0;
+              if (!deferred) {
+                grant++;
+                authorizedUntil = 0;
+              }
               if (active()) report("error");
             };
             source.onmessage = (event) => {
@@ -357,7 +361,10 @@ export function DomainSandboxHost({
               report("message", JSON.stringify(value), event.lastEventId);
             };
             source.addEventListener("stream-deferred", () => {
-              if (active()) report("stream-deferred");
+              if (!active()) return;
+              deferred = true;
+              report("stream-deferred");
+              void renew();
             });
           });
         } else if (type === "close-events") {

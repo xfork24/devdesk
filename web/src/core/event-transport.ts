@@ -135,6 +135,12 @@ export class EventTransport {
       source.addEventListener("stream-deferred", () => {
         deferred = true;
         emit({ kind: "stream-deferred" });
+        // A tab can still use the ordinary HTTP slots while it waits for SSE.
+        // Treat a deferred stream as a hint to read the authoritative scope.
+        emit({
+          kind: "message",
+          data: JSON.stringify({ kind: "stream.reset", project_id: project }),
+        });
       });
       source.onerror = () => {
         opened = false;
