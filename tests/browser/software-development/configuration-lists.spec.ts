@@ -35,14 +35,23 @@ test.describe("隔离的角色目录", () => {
     const name = frame.getByLabel("Role 名称", { exact: true });
     await expect(name).toHaveValue("Requirements Analyst");
     await name.fill("Requirements Analyst browser revision");
-    const response = page.waitForResponse(
-      (reply) =>
-        reply.url().endsWith("/rpc") &&
-        reply.request().postDataJSON()?.method === "role.revise",
-    );
+    const saveResponse = (confirmed: boolean) =>
+      page.waitForResponse((reply) => {
+        if (!reply.url().endsWith("/rpc")) return false;
+        const request = reply.request().postDataJSON();
+        return (
+          request?.method === "role.revise" &&
+          request.operator_confirmed === confirmed
+        );
+      });
+    const challenge = saveResponse(false);
+    const response = saveResponse(true);
+    page.once("dialog", (dialog) => dialog.accept());
     await frame
       .getByRole("button", { name: "保存 Role 新版本", exact: true })
       .click();
+    const pending = await (await challenge).json();
+    expect(pending.error?.data?.code).toBe("operator_confirmation_required");
     const saved = await (await response).json();
     expect(saved.error, JSON.stringify(saved.error)).toBeUndefined();
     const { records } = await rpc(page, "query.configuration_records", {
