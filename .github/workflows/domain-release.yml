@@ -19,7 +19,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        os: [ubuntu-24.04, macos-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 35
     steps:
@@ -54,7 +54,7 @@ jobs:
           if-no-files-found: error
 
   domain-sdk:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     needs: core-host
     steps:
@@ -66,7 +66,7 @@ jobs:
           node-version: 24.22.0
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
-          name: core-host-ubuntu-latest
+          name: core-host-ubuntu-24.04
           path: dist
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
@@ -94,7 +94,7 @@ jobs:
       fail-fast: false
       matrix:
         domain: [software-development, ecommerce-outbound]
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     needs: domain-sdk
     steps:
@@ -131,7 +131,7 @@ jobs:
           if-no-files-found: error
 
   workbench:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 25
     needs: [core-host, domain-sdk, independent-build]
     steps:
@@ -145,7 +145,7 @@ jobs:
           cache-dependency-path: web/package-lock.json
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
-          name: core-host-ubuntu-latest
+          name: core-host-ubuntu-24.04
           path: dist
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
