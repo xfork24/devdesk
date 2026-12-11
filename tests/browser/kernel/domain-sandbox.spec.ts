@@ -673,6 +673,7 @@ test.describe("隔离讨论", () => {
 test("软件开发的隔离页面使用预期的浏览器与 RPC 权限", async ({
   page,
   context,
+  kernel,
 }) => {
   const response = page.waitForResponse((reply) =>
     new URL(reply.url()).pathname.startsWith("/domain-sandbox/"),
@@ -692,6 +693,9 @@ test("软件开发的隔离页面使用预期的浏览器与 RPC 权限", async 
   expect(outer?.headers()["content-security-policy"]).toContain(
     "frame-ancestors 'none'",
   );
+  expect(outer?.headers()["content-security-policy"]).toContain(
+    "connect-src 'self';",
+  );
   const frame = page.locator("iframe.domain-sandbox-frame");
   await expect(frame).toHaveAttribute(
     "sandbox",
@@ -710,7 +714,29 @@ test("软件开发的隔离页面使用预期的浏览器与 RPC 权限", async 
     .map(({ httpOnly, sameSite }) => ({ httpOnly, sameSite }));
   expect(sessionFlags).toEqual([{ httpOnly: true, sameSite: "Strict" }]);
 
-  const { methods } = (await (await capability).json()).result;
+  const { methods, bridge_token } = (await (await capability).json()).result;
+  expect(methods).toContain("workflow.step.approve");
+  const active = await kernel.rpc("query.domain.active");
+  const epoch = active.result?.epoch;
+  const project = await kernel.rpc("domain.project.create", {
+    epoch,
+    domain_id: "software-development",
+    title: "授权边界测试",
+    command_id: crypto.randomUUID(),
+  });
+  expect(project.result?.id).toBeTruthy();
+  const signing = await page.request.post("/rpc", {
+    data: {
+      jsonrpc: "2.0",
+      id: 1,
+      method: "workflow.step.approve",
+      domain_bridge: bridge_token,
+      params: { project_id: project.result?.id },
+    },
+  });
+  expect((await signing.json()).error?.data?.code).toBe(
+    "operator_confirmation_required",
+  );
   expect(methods).toEqual(
     expect.arrayContaining([
       "query.project_directory",

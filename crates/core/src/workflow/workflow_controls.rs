@@ -802,7 +802,7 @@ impl Engine {
         facts: &WorkflowFacts,
     ) -> Result<()> {
         require(
-            matches!(commit.context.actor(), WorkflowActor::Human),
+            commit.context.can_sign_human_decision(),
             "人工确认需要实际 Human 来源",
         )?;
         let execution = &resources.execution;
@@ -861,7 +861,7 @@ impl Engine {
                 }),
             "该确切执行与产物已有确认",
         )?;
-        commit.new_record(record("workflow_confirmation",execution.id.clone(),resources.record.scope.clone(),"人工确认".into(),1,None,json!({"execution_id":execution.id,"actor":commit.context.actor(),"input_digest":execution.input_digest,"outputs":execution.outputs,"reason":payload["reason"],"override_completion":!valid,"manual_approval":manual,"approval_basis":payload["approval_basis"],"exception_scope":payload["exception_scope"],"request_id":payload["request_id"]}),true),"workflow-confirmation")?;
+        commit.new_record(record("workflow_confirmation",execution.id.clone(),resources.record.scope.clone(),"人工确认".into(),1,None,json!({"execution_id":execution.id,"actor":commit.context.actor(),"operator":commit.context.operator_identity(),"input_digest":execution.input_digest,"outputs":execution.outputs,"reason":payload["reason"],"override_completion":!valid,"manual_approval":manual,"approval_basis":payload["approval_basis"],"exception_scope":payload["exception_scope"],"request_id":payload["request_id"]}),true),"workflow-confirmation")?;
         if payload["accept_result"] == true {
             let driver = one(
                 self.store.as_ref(),
@@ -914,7 +914,7 @@ impl Engine {
         context: &InvocationContext,
     ) -> Result<Value> {
         require(
-            matches!(context.actor(), WorkflowActor::Human),
+            context.can_sign_human_decision(),
             "只有实际人类可以签署决定",
         )?;
         let selected = one(
@@ -1027,7 +1027,7 @@ impl Engine {
         reason: &str,
     ) -> Result<Value> {
         require(
-            matches!(commit.context.actor(), WorkflowActor::Human),
+            commit.context.can_sign_human_decision(),
             "决定需要实际 Human 来源",
         )?;
         let root = WorkflowHeaderFacts::read(self, &pending.definition_id)?;
@@ -1128,7 +1128,7 @@ impl Engine {
                 self.close_execution_human_wait(commit, &resources)?;
             }
         }
-        let id=commit.new_record(record("workflow_human_decision",pending.id.clone(),pending.scope.clone(),reason.into(),1,None,json!({"approved":approved,"actor":commit.context.actor(),"plan_revision_id":pending.data["plan_revision_id"],"request":pending.data["request"],"reason":reason}),true),"workflow-human-decision")?;
+        let id=commit.new_record(record("workflow_human_decision",pending.id.clone(),pending.scope.clone(),reason.into(),1,None,json!({"approved":approved,"actor":commit.context.actor(),"operator":commit.context.operator_identity(),"plan_revision_id":pending.data["plan_revision_id"],"request":pending.data["request"],"reason":reason}),true),"workflow-human-decision")?;
         let result = json!({"id":pending.id,"status":if approved{"approved"}else{"rejected"},"decision_ref":id});
         let mut data = pending.data.clone();
         data["status"] = json!(if approved { "approved" } else { "rejected" });
@@ -1183,7 +1183,7 @@ impl Engine {
                 revision: row.revision,
                 value: Some(raw.clone()),
             };
-            let id=commit.new_record(record("workflow_human_decision",row.id.clone(),row.scope.clone(),reason.into(),1,None,json!({"approved":true,"actor":commit.context.actor(),"plan_revision_id":row.data["plan_revision_id"],"request":row.data["request"],"reason":reason,"source":"workflow_confirmation"}),true),&format!("workflow-human-decision:{}",row.id))?;
+            let id=commit.new_record(record("workflow_human_decision",row.id.clone(),row.scope.clone(),reason.into(),1,None,json!({"approved":true,"actor":commit.context.actor(),"operator":commit.context.operator_identity(),"plan_revision_id":row.data["plan_revision_id"],"request":row.data["request"],"reason":reason,"source":"workflow_confirmation"}),true),&format!("workflow-human-decision:{}",row.id))?;
             let mut data = row.data.clone();
             data["status"] = json!("approved");
             data["decision_ref"] = json!(id);

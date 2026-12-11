@@ -229,8 +229,28 @@ pub fn compose_execution_recipe(
         recipe.validate()?;
         return Ok(recipe);
     }
+    let canonical_dsh = provider == HarnessProvider::Dsh
+        && !i
+            .files
+            .iter()
+            .any(|file| file.path.starts_with("dsh-policy/"));
     let mut files = build.files;
     files.extend(i.files);
+    if canonical_dsh {
+        for (name, content) in [
+            (
+                "package.json",
+                crate::permissions::DSH_POLICY_PACKAGE.as_bytes(),
+            ),
+            ("tool-policy.mjs", crate::permissions::DSH_TOOL_POLICY),
+            ("bwrap-runner.sh", crate::permissions::DSH_RUNNER),
+        ] {
+            files.push(BuildInputFile {
+                path: format!("dsh-policy/{name}"),
+                content: std::str::from_utf8(content).map_err(crate::storage)?.into(),
+            });
+        }
+    }
     const ZCODE_INSTALLER: &str = "zcode/build-cli.sh";
     if i.zcode_cli_source.is_some() {
         files.push(BuildInputFile {

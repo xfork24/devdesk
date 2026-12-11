@@ -63,9 +63,10 @@ if command -v git >/dev/null 2>&1; then
     install -m 755 "$(command -v git)" /out/git.bin
 else
     cd "$(mktemp -d)"
-    apt-get -qq -o Acquire::Retries=0 -o Acquire::http::Timeout=20 \
+    sed -i 's|http://deb.debian.org|https://deb.debian.org|g' /etc/apt/sources.list.d/debian.sources
+    apt-get -qq -o Acquire::Retries=0 -o Acquire::https::Timeout=20 \
         -o APT::Sandbox::User=root -o Acquire::AllowInsecureRepositories=false update
-    apt-get -qq -o Acquire::Retries=0 -o Acquire::http::Timeout=20 \
+    apt-get -qq -o Acquire::Retries=0 -o Acquire::https::Timeout=20 \
         -o APT::Sandbox::User=root -o Acquire::AllowInsecureRepositories=false download git
     dpkg-deb --extract ./git_*.deb unpacked
     install -m 755 unpacked/usr/bin/git /out/git.bin

@@ -7,13 +7,14 @@ mod domain_sandbox;
 mod domains;
 mod event_hub;
 mod lifecycle;
+mod sessions;
 #[cfg(test)]
 #[path = "../../../tests/support/runtime.rs"]
 mod test_runtime;
 mod workspace;
 use axum::{
-    Json, Router,
-    extract::{DefaultBodyLimit, Path, Query, Request, State},
+    Extension, Json, Router,
+    extract::{ConnectInfo, DefaultBodyLimit, Path, Query, Request, State},
     http::{HeaderMap, HeaderValue, StatusCode, header},
     middleware::{self, Next},
     response::{
@@ -28,6 +29,7 @@ use futures_util::{StreamExt, stream};
 use serde_json::{Value, json};
 use std::{
     collections::{HashMap, VecDeque},
+    net::SocketAddr,
     path::PathBuf,
     sync::{
         Arc, RwLock,
@@ -38,10 +40,9 @@ use workspace::Workspace;
 struct App {
     lifecycle: lifecycle::Lifecycle,
     workspace: RwLock<Option<Arc<Workspace>>>,
-    cookie: String,
+    sessions: sessions::Sessions,
     authority: String,
     origin: String,
-    access_token: Option<String>,
     web_root: Option<PathBuf>,
     require_startup_credentials: bool,
     domain_epoch: tokio::sync::watch::Sender<u64>,
@@ -51,18 +52,6 @@ struct App {
     shutdown: tokio::sync::Notify,
 }
 impl App {
-    fn session_cookie(&self) -> HeaderValue {
-        HeaderValue::from_str(&format!(
-            "{}; HttpOnly; SameSite=Strict; Path=/{}",
-            self.cookie,
-            if self.origin.starts_with("https://") {
-                "; Secure"
-            } else {
-                ""
-            },
-        ))
-        .expect("generated session cookie")
-    }
     fn workspace(&self) -> devdesk_domain::Result<Arc<Workspace>> {
         self.workspace
             .read()
@@ -101,13 +90,14 @@ fn failure(e: Error) -> Value {
     }
     json!({"code": code, "message": e.message, "data": data})
 }
-async fn guard(State(app): State<Arc<App>>, request: Request, next: Next) -> Response {
+async fn guard(State(app): State<Arc<App>>, mut request: Request, next: Next) -> Response {
     let path = request.uri().path();
     let sandbox_frame = path.starts_with("/domain-sandbox/");
     let sandbox_asset = path.starts_with("/sandbox-assets/");
     if (sandbox_frame || sandbox_asset) && request.method() != axum::http::Method::GET {
         return StatusCode::METHOD_NOT_ALLOWED.into_response();
     }
+    let probe_frame = path == "/connection-probe.html";
     let discovery = path == "/connection" && request.method() == axum::http::Method::GET;
     let host = request
         .headers()
@@ -132,20 +122,21 @@ async fn guard(State(app): State<Arc<App>>, request: Request, next: Next) -> Res
         || path == "/shutdown"
         || path == "/capabilities"
         || path.starts_with("/artifacts/");
-    let authenticated = request
-        .headers()
-        .get(header::COOKIE)
-        .and_then(|v| v.to_str().ok())
-        .is_some_and(|v| v.split(';').any(|pair| pair.trim() == app.cookie));
-    if protected && !authenticated {
-        return (StatusCode::UNAUTHORIZED, "Local session required").into_response();
-    }
     let is_page = !protected
         && !sandbox_asset
         && !sandbox_frame
         && path != "/connection"
         && path != "/session"
         && !path.contains('.');
+    if protected {
+        let Some(lease) = app.sessions.lease(request.headers()) else {
+            return (StatusCode::UNAUTHORIZED, "Host session required").into_response();
+        };
+        if matches!(path, "/setup" | "/shutdown") && !lease.principal.operator {
+            return (StatusCode::FORBIDDEN, "Operator required").into_response();
+        }
+        request.extensions_mut().insert(lease);
+    }
     let mut response = app.browser_events.dispatch(request, next).await;
     response.headers_mut().insert(
         "x-content-type-options",
@@ -154,7 +145,11 @@ async fn guard(State(app): State<Arc<App>>, request: Request, next: Next) -> Res
     response
         .headers_mut()
         .insert("referrer-policy", HeaderValue::from_static("no-referrer"));
-    if (sandbox_frame || sandbox_asset)
+    if probe_frame {
+        response.headers_mut().insert(header::CONTENT_SECURITY_POLICY, HeaderValue::from_static(
+            "sandbox allow-scripts; default-src 'none'; script-src 'self'; connect-src http: https:; frame-ancestors 'self'; base-uri 'none'; form-action 'none'",
+        ));
+    } else if (sandbox_frame || sandbox_asset)
         && !response
             .headers()
             .contains_key(header::CONTENT_SECURITY_POLICY)
@@ -164,7 +159,7 @@ async fn guard(State(app): State<Arc<App>>, request: Request, next: Next) -> Res
             HeaderValue::from_static("sandbox; default-src 'none'; frame-ancestors 'none'"),
         );
     } else if !sandbox_frame && !sandbox_asset {
-        response.headers_mut().insert(header::CONTENT_SECURITY_POLICY, HeaderValue::from_static("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' http: https:; img-src 'self' data:; frame-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"));
+        response.headers_mut().insert(header::CONTENT_SECURITY_POLICY, HeaderValue::from_static("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; frame-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"));
     }
     if sandbox_asset {
         response.headers_mut().insert(
@@ -172,15 +167,10 @@ async fn guard(State(app): State<Arc<App>>, request: Request, next: Next) -> Res
             HeaderValue::from_static("cross-origin"),
         );
     }
-    if protected || is_page || sandbox_asset || sandbox_frame {
+    if protected || is_page || sandbox_asset || sandbox_frame || probe_frame {
         response
             .headers_mut()
             .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
-    }
-    if is_page && (app.access_token.is_none() || authenticated) {
-        response
-            .headers_mut()
-            .insert(header::SET_COOKIE, app.session_cookie());
     }
     response
 }
@@ -194,36 +184,52 @@ async fn connection(State(app): State<Arc<App>>) -> Response {
     };
     (
         status,
-        [(header::ACCESS_CONTROL_ALLOW_ORIGIN, "*"), (header::CACHE_CONTROL, "no-store")],
-        Json(json!({"product":"devdesk","protocol_version":1,"authentication_required":app.access_token.is_some()})),
-    ).into_response()
+        [
+            (header::ACCESS_CONTROL_ALLOW_ORIGIN, "*"),
+            (header::CACHE_CONTROL, "no-store"),
+        ],
+        Json(json!({"product":"devdesk","protocol_version":1,"authentication_required":true})),
+    )
+        .into_response()
 }
-async fn session(State(app): State<Arc<App>>, Json(body): Json<Value>) -> Response {
-    if let Some(expected) = &app.access_token {
-        let provided = body["access_token"].as_str().unwrap_or("");
-        let matches = provided.len() == expected.len()
-            && provided
-                .as_bytes()
-                .iter()
-                .zip(expected.as_bytes())
-                .fold(0u8, |difference, (a, b)| difference | (a ^ b))
-                == 0;
-        if !matches {
-            return (
-                StatusCode::UNAUTHORIZED,
-                Json(json!({"error":"authentication_required"})),
-            )
-                .into_response();
-        }
-    }
-    let mut response = Json(json!({"ok":true})).into_response();
-    response
-        .headers_mut()
-        .insert(header::SET_COOKIE, app.session_cookie());
+async fn session(
+    State(app): State<Arc<App>>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
+    Json(body): Json<Value>,
+) -> Response {
+    let token = body["access_token"].as_str().unwrap_or("");
+    let exchanged = app.sessions.exchange(token, peer.ip(), &headers);
+    let mut response = match exchanged {
+        Ok(cookie) => ([(header::SET_COOKIE, cookie)], Json(json!({"ok":true}))).into_response(),
+        Err(sessions::ExchangeError::Invalid) => (
+            StatusCode::UNAUTHORIZED,
+            Json(json!({"error":"authentication_required"})),
+        )
+            .into_response(),
+        Err(sessions::ExchangeError::Limited) => (
+            StatusCode::TOO_MANY_REQUESTS,
+            [(header::RETRY_AFTER, "60")],
+            Json(json!({"error":"authentication_rate_limited"})),
+        )
+            .into_response(),
+        Err(sessions::ExchangeError::Full) => StatusCode::SERVICE_UNAVAILABLE.into_response(),
+    };
     response
         .headers_mut()
         .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
     response
+}
+
+async fn revoke_session(State(app): State<Arc<App>>, headers: HeaderMap) -> Response {
+    (
+        StatusCode::NO_CONTENT,
+        [
+            (header::SET_COOKIE, app.sessions.revoke(&headers)),
+            (header::CACHE_CONTROL, HeaderValue::from_static("no-store")),
+        ],
+    )
+        .into_response()
 }
 
 fn connection_origin(value: &str) -> devdesk_domain::Result<String> {
@@ -351,6 +357,7 @@ impl Drop for ReadLifetime {
 }
 async fn rpc(
     State(app): State<Arc<App>>,
+    Extension(lease): Extension<sessions::Lease>,
     headers: HeaderMap,
     request: std::result::Result<Json<Value>, axum::extract::rejection::JsonRejection>,
 ) -> Response {
@@ -382,6 +389,7 @@ async fn rpc(
     let method = request["method"].as_str().unwrap().to_string();
     let mut params = request.get("params").cloned().unwrap_or(json!({}));
     let bridge_token = request.get("domain_bridge").cloned();
+    let operator_confirmed = request["operator_confirmed"] == true;
     let cancelled = Arc::new(AtomicBool::new(false));
     let _lifetime = ReadLifetime(cancelled.clone());
     let read = method.starts_with("query.")
@@ -398,12 +406,34 @@ async fn rpc(
             let claims = bridge_token.as_ref()
                 .map(|token| domain_sandbox::authorize_rpc(&app, token, &method, &mut params))
                 .transpose()?;
+            let invocation = if let Some(claims) = &claims {
+                if !lease.principal.operator && !domain_sandbox::client_read(&method) {
+                    return Err(err("permission_denied", "此会话仅支持读取"));
+                }
+                if devdesk_core::InvocationContext::requires_operator(&method) {
+                    if !lease.principal.operator {
+                        return Err(err("permission_denied", "此操作需要操作员授权"));
+                    }
+                    if !operator_confirmed {
+                        return Err(err("operator_confirmation_required", "请在工作台确认此操作"));
+                    }
+                    workspace::RequestOrigin::Operator(&lease.principal)
+                } else {
+                    workspace::RequestOrigin::DomainFrame(claims.domain_id())
+                }
+            } else if lease.principal.operator {
+                workspace::RequestOrigin::Operator(&lease.principal)
+            } else if domain_sandbox::client_read(&method) {
+                workspace::RequestOrigin::Client
+            } else {
+                return Err(err("permission_denied", "此操作需要操作员授权"));
+            };
             let mut outcome = if read && cancelled.load(Ordering::Relaxed) {
                 Err(devdesk_domain::err("cancelled", "读取已取消"))
             } else if domains::method(&method) {
-                domains::dispatch(&app, &method, params).map(|value| workspace::RpcOutcome { value, commit: None })
+                domains::dispatch(&app, &method, params, invocation).map(|value| workspace::RpcOutcome { value, commit: None })
             } else {
-                app.workspace().and_then(|w| w.dispatch_public_rpc(&method, params))
+                app.workspace().and_then(|w| w.dispatch_http_rpc(&method, params, invocation))
             }?;
             if let Some(claims) = claims {
                 claims.scope_response(&method, &mut outcome.value);
@@ -633,6 +663,7 @@ async fn artifact(
 }
 async fn events(
     State(app): State<Arc<App>>,
+    Extension(lease): Extension<sessions::Lease>,
     Query(p): Query<HashMap<String, String>>,
     headers: axum::http::HeaderMap,
 ) -> Response {
@@ -778,7 +809,7 @@ async fn events(
             }
         },
     );
-    Sse::new(stream.take_until(changed))
+    Sse::new(stream.take_until(changed).take_until(lease.ended()))
         .keep_alive(KeepAlive::default())
         .into_response()
 }
@@ -922,7 +953,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
     }
     if args.iter().any(|a| a == "--help") {
         println!(
-            "DevDesk {}\nUsage: devdesk-host [--data PATH | --setup] [--host IP] [--port 4317] [--public-url http(s)://HOST:PORT] [--web-dir DIR] [--prepare-credentials]\n       devdesk-host --data PATH --authorize-credential REFERENCE\n       devdesk-host sandbox-policy --print|--check|--install\nDefault data parent: ./data. Use --setup to choose a data parent in the Web setup page.\nDefault host: 127.0.0.1. Remote listening requires DEVDESK_ACCESS_TOKEN (32+ characters).\nWithout --web-dir the Host serves the client protocol only.\n--prepare-credentials requires startup credential checks to succeed before opening the workspace.",
+            "DevDesk {}\nUsage: devdesk-host [--data PATH | --setup] [--host IP] [--port 4317] [--public-url http(s)://HOST:PORT] [--web-dir DIR] [--bootstrap-file PATH] [--prepare-credentials]\n       devdesk-host --data PATH --authorize-credential REFERENCE\n       devdesk-host sandbox-policy --print|--check|--install\nDefault data parent: ./data. Use --setup to choose a data parent in the Web setup page.\nDefault host: 127.0.0.1. Remote listening requires DEVDESK_ACCESS_TOKEN (32+ characters).\nWithout --web-dir the Host serves the client protocol only.\n--prepare-credentials requires startup credential checks to succeed before opening the workspace.",
             env!("CARGO_PKG_VERSION")
         );
         return Ok(());
@@ -1045,13 +1076,37 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         .port_or_known_default()
         .expect("HTTP origin has a port");
     let web_root = option("--web-dir").map(std::fs::canonicalize).transpose()?;
+    let (operator_key, source) = if let Some(token) = access_token {
+        (token, "configured_token")
+    } else {
+        let path = option("--bootstrap-file")
+            .map(PathBuf::from)
+            .map_or_else(|| sessions::bootstrap_path(session_port), Ok)?;
+        let key = sessions::local_key(&path)?;
+        eprintln!("本机连接密钥文件 · {}", path.display());
+        (key, "local_bootstrap")
+    };
+    let sessions = sessions::Sessions::new(
+        session_port,
+        origin.starts_with("https://"),
+        operator_key,
+        std::env::var("DEVDESK_OPERATOR_ID").unwrap_or_else(|_| {
+            if source == "local_bootstrap" {
+                "local-owner"
+            } else {
+                "configured-operator"
+            }
+            .into()
+        }),
+        source,
+        std::env::var("DEVDESK_CLIENT_ACCESS_TOKEN").ok(),
+    )?;
     let app = Arc::new(App {
         lifecycle: lifecycle::Lifecycle::new(workspace.is_some()),
         workspace: RwLock::new(workspace),
-        cookie: format!("devdesk_session_{session_port}={}", uuid::Uuid::new_v4()),
+        sessions,
         authority: authority.clone(),
         origin: origin.clone(),
-        access_token,
         web_root,
         require_startup_credentials,
         domain_epoch: tokio::sync::watch::channel(0).0,
@@ -1060,6 +1115,10 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         stopping: AtomicBool::new(false),
         shutdown: tokio::sync::Notify::new(),
     });
+    devdesk_adapters::harness::register_control_plane(
+        listener.local_addr()?,
+        url::Url::parse(&origin)?,
+    )?;
     let router = router(app.clone());
     let task = tokio::spawn(scheduler_loop(app.clone()));
     let signal = termination_signal()?;
@@ -1069,7 +1128,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         std::env::consts::ARCH
     );
     let exit = app.clone();
-    axum::serve(listener, router)
+    axum::serve(listener, router.into_make_service_with_connect_info::<SocketAddr>())
         .with_graceful_shutdown(async move {
             let reason = tokio::select! {
                 reason=signal=>reason,
@@ -1169,7 +1228,12 @@ mod connection_tests {
 fn router(app: Arc<App>) -> Router {
     Router::new()
         .route("/connection", get(connection))
-        .route("/session", post(session).layer(DefaultBodyLimit::max(4096)))
+        .route(
+            "/session",
+            post(session)
+                .delete(revoke_session)
+                .layer(DefaultBodyLimit::max(4096)),
+        )
         .route(
             "/rpc",
             post(rpc).layer(DefaultBodyLimit::max(4 * 1024 * 1024)),

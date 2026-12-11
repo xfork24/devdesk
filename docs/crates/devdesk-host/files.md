@@ -27,6 +27,7 @@
 | [src/permission_resources.rs](../../../crates/host/src/permission_resources.rs) | [工作区装配、生命周期与功能路由](workspace-and-lifecycle.md) |
 | [src/runtime_reads.rs](../../../crates/host/src/runtime_reads.rs) | [工作区装配、生命周期与功能路由](workspace-and-lifecycle.md) |
 | [src/runtime_setup.rs](../../../crates/host/src/runtime_setup.rs) | [工作区装配、生命周期与功能路由](workspace-and-lifecycle.md) |
+| [src/sessions.rs](../../../crates/host/src/sessions.rs) | The control plane issues opaque, process-local leases after a credential exchange. |
 | [src/templates.rs](../../../crates/host/src/templates.rs) | [领域包目录、模板编排与性能回归](domains-and-templates.md)（模板目录与全量重置作业编排） |
 | [src/workflow_live.rs](../../../crates/host/src/workflow_live.rs) | [领域包目录、模板编排与性能回归](domains-and-templates.md)（工作流实时调度验证） |
 | [src/workspace/adapter_injection_tests.rs](../../../crates/host/src/workspace/adapter_injection_tests.rs) | `shutdown_during_tick_preserves_queued_work_and_cleans_up_the_started_writer`、`StopOnDispatch`、`open_session` |

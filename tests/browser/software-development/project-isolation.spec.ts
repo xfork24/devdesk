@@ -17,6 +17,7 @@ async function rpc(page: Page, method: string, params: object = {}) {
 test("两个前端独立显示项目仓库位置，刷新继续使用标签页 URL", async ({
   page,
   browser,
+  kernel,
 }) => {
   await page.goto("/");
   if ((await (await page.request.get("/capabilities")).json()).setup_required) {
@@ -61,6 +62,7 @@ test("两个前端独立显示项目仓库位置，刷新继续使用标签页 U
     ),
   );
   const other = await browser.newContext();
+  await kernel.authenticate(other);
   const opens: string[] = [];
   page.on("request", (request) => {
     if (request.url().endsWith("/rpc")) {

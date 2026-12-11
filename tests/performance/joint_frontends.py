@@ -26,6 +26,11 @@ import urllib.parse
 import urllib.request
 import uuid
 
+from pathlib import Path as _Path
+import sys as _sys
+_sys.path.insert(0, str(_Path(__file__).resolve().parents[1] / "support"))
+from host_session import session_body
+
 
 def stats(values):
     values = sorted(values)
@@ -305,7 +310,7 @@ def run(args):
         (output / 'fixture.json').write_text(json.dumps(fixture, indent=2))
         origin = fixture['origin']
         session = urllib.request.Request(
-            origin + "/session", data=b"{}", headers={"Content-Type": "application/json"}
+            origin + "/session", data=session_body(origin), headers={"Content-Type": "application/json"}
         )
         with urllib.request.urlopen(session, timeout=30) as response:
             cookie = response.headers['Set-Cookie'].split(';', 1)[0]

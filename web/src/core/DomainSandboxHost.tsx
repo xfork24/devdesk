@@ -59,7 +59,8 @@ async function bridgeRpc(
   method: string,
   params: Data,
   signal: AbortSignal,
-) {
+  operatorConfirmed = false,
+): Promise<Data> {
   if (!lease.methods.includes(method))
     throw new RpcError("permission_denied", "领域页面未声明此 RPC 权限");
   const response = await fetch("/rpc", {
@@ -72,11 +73,24 @@ async function bridgeRpc(
       method,
       params,
       domain_bridge: lease.bridge_token,
+      operator_confirmed: operatorConfirmed,
     }),
   });
   if (!response.ok)
     throw new RpcError("session_expired", "领域页面无法连接内核");
   const data = await response.json();
+  if (
+    data.error?.data?.code === "operator_confirmation_required" &&
+    !operatorConfirmed
+  ) {
+    signal.throwIfAborted();
+    const command = JSON.stringify(params, null, 2);
+    if (command.length > 8192)
+      throw new RpcError("invalid_params", "操作内容过长，请在受信工作区处理");
+    if (!window.confirm(`授权领域操作\n\n${method}\n${command}`))
+      throw new RpcError("permission_denied", "操作员取消授权");
+    return bridgeRpc(lease, method, params, signal, true);
+  }
   if (data.error)
     throw new RpcError(
       data.error.data?.code ?? "",

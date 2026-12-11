@@ -29,7 +29,7 @@ macOS 上请使用已签名的 `devdesk-host` 以直接访问 Keychain，签名�
 | **Core Host** | `devdesk-core-host-0.6.0-<target>.tar.gz` | JSON-RPC 2.0、清单格式 2、领域协议 3；SQLite 基线 global `v25` / project `v65`；支持 6 种受管 Harness |
 | **Web Core** | `devdesk-core-web-0.6.0.tar.gz` | `web.react` 渲染目标、Web SDK 主版本 `1`、Web Kit `0.6`；提供共享前端运行时 `/assets/devdesk-ui.mjs` 与 `/assets/devdesk-kit.mjs` |
 | **Domain SDK** | `@devdesk/domain-sdk` `0.6.0` | 领域开发 CLI、JSON Schema、Host 能力快照、Worker 引导与 Web `.d.ts`（供开发端构建领域 ZIP） |
-| **软件开发领域包** | `software-development-0.6.50.zip` | 清单格式 2，依赖 `engineering.git/1` 与 `engineering.tests/1`，提供 Feature、Task、独立测试与 PR 交付工作台 |
+| **软件开发领域包** | `software-development-0.6.51.zip` | 清单格式 2，依赖 `engineering.git/1` 与 `engineering.tests/1`，提供 Feature、Task、独立测试与 PR 交付工作台 |
 | **电商出库领域包** | `ecommerce-outbound-0.1.20.zip` | 清单格式 2，纯 L0 内核能力，提供订单录入、库房出库与物流配送工作台 |
 
 ### 导入与激活领域包
@@ -41,7 +41,7 @@ docker pull node@sha256:4660b1ca8b28d6d1906fd644abe34b2ed81d15434d26d845ef0aced3
 ```
 
 2. **导入与激活**：打开工作台「领域管理」页，支持多选批量导入领域 ZIP，审阅权限后安装并显式激活。同一 Host 支持多个领域并行启用，每个标签页独立选择领域和项目。未激活任何包时，空领域工作台提供管理员讨论、配置管理、历史记录与内置基础自检流程（无需模型凭据即可验证工作流引擎）。
-3. **非浏览器 API 客户端接入**：先调用 `POST /session` 建立会话，再通过 `query.domain.active` 读取已启用领域及目标领域的 `epoch` 与贡献目录，监听 `GET /domain-events` 跟踪代次切换；项目接口与事件流携带 `project_id` 与 `domain_epoch`，投影类贡献调用 `query.domain.contribution`，其他处理器调用 `query.domain.invoke`。
+3. **非浏览器 API 客户端接入**：先用连接密钥调用 `POST /session` 建立会话，再通过 `query.domain.active` 读取已启用领域及目标领域的 `epoch` 与贡献目录，监听 `GET /domain-events` 跟踪代次切换；项目接口与事件流携带 `project_id` 与 `domain_epoch`，投影类贡献调用 `query.domain.contribution`，其他处理器调用 `query.domain.invoke`。
 4. **外部领域目录缺失恢复**：若启动时原活动领域配置的外部存储目录不可用，Host 会安全回退至空领域；在「领域管理」激活该包后，前往「设置 → 数据与运行」重新指定有效目录即可按原项目 ID 接回并修复 Git 工作树路径。
 
 制品构建与运行依赖图见[领域平台架构](domain-platform.md#构建与运行依赖)，本地打包与验证流程见[开发者上手指南](../onboard/README.md)。
@@ -57,6 +57,20 @@ DevDesk 受管运行 **Codex (`0.167.0`)、DSH (`0.2.2-rc.1`)、Pi (`1.6.0`)、O
 5. **绑定岗位与权限核验**：为项目的编排角色和执行角色绑定对应 Agent，核对 Sandbox 与双层权限绑定，建议先通过一次角色讨论验证模型连通与工具授权后再启动正式工作流。
 
 发行构建在启动调度前会预检已保存的 GitHub Token 与模型凭据；若带 `--prepare-credentials` 启动，任何凭据预检失败都会在监听端口前立即退出。各 Harness 协议与模型连接矩阵见[接入参考](reference/integrations.md#harness-与模型服务)。
+
+### Docker 执行网络
+
+受管运行使用本机 Docker 的无网关隔离网络。每轮 worker 可到达冻结的模型源与本轮 MCP 桥。外层 Sandbox 白名单可另行列出确切 HTTPS 安装源。固定 Node 基础镜像运行转发器，比照这些目的主机和端口检查解析结果，向已核对的 IP 建连。转发器核对 TLS 客户端握手中的服务名，原客户端继续验证服务证书。私有 HTTP 模型与 MCP 保留原 Host 头，跨源重定向会被拒绝。运行容器只使用隔离网络的名称映射，连接控制面也不能通过转发器。Docker daemon 缺少隔离网桥能力或固定转发镜像时，Host 拒绝启动相应运行。
+
+| Harness | 外层模型及 MCP | 内层工具 |
+|---|---|---|
+| Codex | 官方 OAuth 与模型源 | 可禁网，外层继续服务模型 |
+| DSH | 冻结模型源 | 受限文件模式且限定原生工具时可禁网 |
+| Pi | 冻结模型源，工具走进程内扩展 | 沿用外层约束 |
+| OpenCode、MiniMax Code、ZCode | 冻结模型源与轮次 MCP 桥 | 沿用外层约束 |
+| Tests | 无网络 | 无网络 |
+
+工具层独立目标清单仍须对应原生可执行策略。当前后端拒绝该配置。固定镜像的安装发生在受信构建阶段。隔离 Git 草稿准备仅允许 Debian 的 HTTPS 包源，运行中的开放工具不继承该授权。
 
 ### 在 Docker 中识别执行容器
 
@@ -111,20 +125,27 @@ sudo ./devdesk-host sandbox-policy --install
 
 安装器仅加载 DevDesk 专用策略并校验资产权限。默认全权限配置（`docker-default-v1`）不要求安装该策略；缺少必需权限后端时须修复环境或显式调整权限配置，系统不会降级放行。
 
-## 远程连接
+## 本机与远程连接
 
-Host 默认仅绑定 loopback。开启远程监听前，必须设置环境变量 `DEVDESK_ACCESS_TOKEN`（32–512 个非空白 ASCII 字符），再指定监听地址：
+本机 Host 默认只监听 loopback。首次启动会生成用户私有的连接密钥，并在终端报告文件路径。默认路径是 `~/.devdesk-host-auth/<端口>.token`。Windows 使用 `%LOCALAPPDATA%/.devdesk-host-auth/<端口>.token`。可以用 `--bootstrap-file /绝对路径/host.token` 为固定部署选择独立的私有文件，文件及所在目录须位于容器挂载目录之外。在 Unix 上，Host 仅接受当前用户可访问的目录和文件。macOS 可将文件内容直接复制到剪贴板，再贴入「连接密钥」。
+
+### 远程连接
+
+现有部署可以立即设置显式 `DEVDESK_ACCESS_TOKEN`，本机监听也适用。远程监听必须由管理员配置 32–512 个非空白 ASCII 字符的高熵连接密钥。设置稳定的 `DEVDESK_OPERATOR_ID` 可区分不同部署的操作员。可用独立的 `DEVDESK_CLIENT_ACCESS_TOKEN` 向普通 API 客户端签发只读会话。
 
 ```bash
 export DEVDESK_ACCESS_TOKEN="<32-512位随机非空白ASCII密钥>"
+export DEVDESK_OPERATOR_ID="operations"
 ./devdesk-host --host 192.168.1.10 --port 4317 \
   --data "/完整路径/devdesk-data" \
   --web-dir ./devdesk-core-web-0.6.0
 ```
 
-- 经反向代理提供 HTTPS 时，必须传入 `--public-url https://desk.example` 并透传匹配的 `Host` 与 `Origin` 请求头。
-- 监听通配地址 `0.0.0.0` 或 `::` 时强制要求同时提供 `--public-url`。
-- 远端浏览器通过「连接内核」探测并输入同一连接密钥建立会话；密钥不进入 URL。所有数据、Docker 容器、Git 仓库与系统凭据均留在目标 Host 机器上。明文 HTTP 仅限可信内网或加密隧道。
+- 浏览器访问工作台后输入连接密钥。页面加载和跨源 `/connection` 探测都不签发会话。工作台在内存中保留本次显式输入，原标签页可在 Host 重启后重新交换。没有可用会话或内存凭证时重新登录。
+- CLI 用 `POST /session` 提交 `{"access_token":"…"}`，在后续请求中使用返回的 HttpOnly Cookie。通过 `DELETE /session` 撤销当前会话。会话最长有效 12 小时，Host 重启后重新登录。领域 SDK 的 `verify/dev` 支持默认本机凭证文件，也支持 `DEVDESK_VERIFY_BOOTSTRAP_FILE` 和显式的 `DEVDESK_VERIFY_ACCESS_TOKEN`。
+- 初始化、停机、凭据与配置写入、人工确认和批准需要操作员。隔离领域页只能发起声明过的请求，涉及操作员权力时由工作台展示确切请求并征得确认。新人工决定保存操作员标识及连接来源。
+- 经反向代理提供 HTTPS 时，通过 `--public-url https://desk.example` 指定有效源，代理透传匹配的 `Host` 与 `Origin`。Host 按直接 TCP 对端和全局预算限制失败交换，忽略请求提供的 `Forwarded` 与 `X-Forwarded-For`。代理前有多个客户端时，在代理层按真实来源限速。
+- 监听 `0.0.0.0` 或 `::` 要求指定 `--public-url`。远程浏览器通过「连接内核」探测后进入目标工作台，凭证通过目标工作台提交。明文 HTTP 仅限可信内网或加密隧道。
 
 ## 按症状排查
 

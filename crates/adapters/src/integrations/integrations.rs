@@ -428,16 +428,16 @@ impl NativeTools {
         if p.harness.policy.network == NetworkPermission::Disabled {
             p.sandbox.policy.network = NetworkPermission::Disabled;
         }
-        let network = p.sandbox.policy.network == NetworkPermission::Enabled;
-        if !matches!(&source.source,IntegrationSource::Mcp{transport,..}if transport=="stdio") {
+        let stdio = matches!(&source.source, IntegrationSource::Mcp { transport, .. } if transport == "stdio");
+        if stdio && binding.allowed_origins.is_empty() {
+            p.sandbox.policy.network = NetworkPermission::Disabled;
+        }
+        let network = p.sandbox.policy.network != NetworkPermission::Disabled;
+        if !stdio {
             require(network, "Permission 禁止远程工具网络")?;
         }
         let spec = ContainerSpec {
-            host_gateway: binding.allow_private_network
-                && binding.allowed_origins.iter().any(|s| {
-                    s.starts_with("http://host.docker.internal:")
-                        || s.starts_with("https://host.docker.internal:")
-                }),
+            host_gateway: false,
             permissions: Some(p.clone()),
             purpose: ContainerPurpose::Harness,
             project_id: operation(&format!("{id}:project")),
@@ -470,9 +470,35 @@ impl NativeTools {
             sensitive_output: action == "oauth",
             profile_target: None,
         };
-        let docker = DockerSandbox::new(&self.root)?;
-        let request = json!({"invocation_id":id,"action":action,"source":source.source,"binding":binding,"tool":tool,"arguments":arguments,"secret":if action=="oauth"{None}else{self.secret(binding,source,image,permissions)?}});
-        docker.create_for(&spec, Some(self.host_root()), project, "tool")?;
+        let mut endpoints = std::collections::BTreeMap::<String, String>::new();
+        let mut routes = Vec::new();
+        if network {
+            for endpoint in &binding.allowed_origins {
+                if let NetworkPermission::Allowlist { destinations } = &p.sandbox.policy.network
+                    && !destinations.iter().any(|target| {
+                        url::Url::parse(target)
+                            .is_ok_and(|url| url.origin().ascii_serialization() == *endpoint)
+                    })
+                {
+                    return Err(err("endpoint_denied", "服务端点不在冻结的外层出站清单中")
+                        .technical_not_applied());
+                }
+                let route =
+                    crate::harness::egress::Route::trusted(endpoint, binding.allow_private_network)
+                        .map_err(|error| {
+                            err("endpoint_denied", error.message).technical_not_applied()
+                        })?;
+                endpoints.insert(endpoint.clone(), route.host.clone());
+                routes.push(route);
+            }
+            if routes.is_empty() {
+                return Err(err("endpoint_denied", "远程工具未提供可执行的出站目标清单")
+                    .technical_not_applied());
+            }
+        }
+        let docker = DockerSandbox::for_dataset(&self.root, self.host_root())?;
+        let request = json!({"invocation_id":id,"action":action,"source":source.source,"binding":binding,"relay_routes":endpoints,"tool":tool,"arguments":arguments,"secret":if action=="oauth"{None}else{self.secret(binding,source,image,permissions)?}});
+        docker.create_for(&spec, Some(self.host_root()), project, "tool", &routes)?;
         let output = crate::process::capture_command_limited(
             docker.attach_command(&spec.operation_id)?,
             Duration::from_millis(binding.timeout_ms + 5000),
@@ -745,7 +771,15 @@ impl ports::ToolExecutor for NativeTools {
                 success: false,
                 content: vec![json!({"type":"text","text":e.message})],
                 structured_content: None,
-                remote_effect: "unknown".into(),
+                remote_effect: if e
+                    .execution_failure
+                    .as_ref()
+                    .is_some_and(|failure| failure.effect == ExecutionFailureEffect::NotApplied)
+                {
+                    "not_applied".into()
+                } else {
+                    "unknown".into()
+                },
                 error: Some(json!(e)),
                 origin: Origin::External,
             });

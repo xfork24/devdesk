@@ -1,0 +1,10 @@
+{
+  "type": "agent",
+  "identity": "software-development.agent-architect-dsh-deepseek-pro",
+  "revision": 8,
+  "name": "Software Architect · DSH · DeepSeek Pro",
+  "scope": "global",
+  "capability_ref": "software-development.capability-architect-dsh-deepseek-pro:7",
+  "role_ref": "software-development.role-architect:2",
+  "data": {}
+}

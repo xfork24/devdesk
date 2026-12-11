@@ -21,6 +21,7 @@ import { ActionButton } from "../sdk/ActionFeedback";
 import { WorkbenchLayout } from "../sdk/workbench-layout";
 import {
   KernelAuthentication,
+  exchangeKernelSession,
   KernelConnection,
 } from "../kit/KernelConnection";
 import type { DomainDestination, DomainRoute } from "../sdk/context";
@@ -108,6 +109,7 @@ export function AppRoot() {
   const [connectionError, setConnectionError] = useState("");
   const [streamGeneration, setStreamGeneration] = useState(0);
   const [auth, setAuth] = useState(false);
+  const connectionKey = useRef<string>(undefined);
   const [needsDataset, setNeedsDataset] = useState(false);
   const [lifecycle, setLifecycle] = useState<Lifecycle>();
   const lifecycleRef = useRef<Lifecycle | undefined>(undefined);
@@ -157,17 +159,16 @@ export function AppRoot() {
         let response = await fetch("/capabilities", {
           signal: deadline(),
         });
-        if (response.status === 401) {
-          const session = await fetch("/session", {
-            method: "POST",
-            headers: { "content-type": "application/json" },
-            body: "{}",
-            signal: deadline(),
-          });
-          if (!session.ok && session.status !== 401)
-            throw new Error(`无法恢复内核会话 · HTTP ${session.status}`);
+        if (response.status === 401 && connectionKey.current) {
+          const session = await exchangeKernelSession(
+            connectionKey.current,
+            deadline(),
+          );
           if (session.ok)
             response = await fetch("/capabilities", { signal: deadline() });
+          else if (session.status === 401 || session.status === 429)
+            connectionKey.current = undefined;
+          else throw new Error(`无法恢复内核会话 · HTTP ${session.status}`);
         }
         if (cancelled()) return;
         if (response.status === 401) {
@@ -510,13 +511,9 @@ export function AppRoot() {
   if (auth)
     return (
       <KernelAuthentication
-        authenticated={async () => {
-          try {
-            await refresh();
-          } catch (failure) {
-            if (!message(failure).startsWith("setup_required ·")) throw failure;
-            setNeedsDataset(true);
-          }
+        authenticated={async (token) => {
+          connectionKey.current = token;
+          await reload(false);
           setAuth(false);
         }}
       />

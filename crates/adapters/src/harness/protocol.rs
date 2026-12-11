@@ -69,7 +69,9 @@ pub(super) fn dynamic_tools(binding: &RuntimeBinding) -> Result<Vec<Value>> {
         .and_then(|a| a.integration_lock.as_ref())
     {
         dynamic.extend(lock.tools.iter().map(|t|json!({"type":"function","name":t.definition.qualified_name,"description":t.definition.description,"inputSchema":t.definition.input_schema})));
-        dynamic.extend(lock.unbound_tools.iter().map(|t|json!({"type":"function","name":t.data["qualified_name"],"description":t.name,"inputSchema":t.data["input_schema"]})));
+        if binding.installation.key.provider != HarnessProvider::Dsh {
+            dynamic.extend(lock.unbound_tools.iter().map(|t|json!({"type":"function","name":t.data["qualified_name"],"description":t.name,"inputSchema":t.data["input_schema"]})));
+        }
         // Domain tools are the package's own; they reach the provider like kernel tools.
         for tool in lock.platform_tools.iter().chain(&lock.domain_tools) {
             // Capability is the available catalog; the frozen step Profile is

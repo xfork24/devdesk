@@ -5,6 +5,8 @@ use std::time::Duration;
 
 pub(super) struct Setup {
     pub command: Vec<String>,
+    pub bridge_url: String,
+    pub bridge_address: std::net::IpAddr,
     pub servers: Vec<Value>,
     pub model: String,
     pub profile: Option<PathBuf>,
@@ -154,8 +156,9 @@ pub(super) fn prepare(
             .map(|name| format!("mcp__devdesk__{name}"))
             .collect::<Vec<_>>()
     });
+    let bridge_address = bridge::listen_address()?;
     let (bridge, url, token) = bridge::Bridge::start(
-        bridge::listen_address()?,
+        bridge_address,
         tools,
         provider,
         wakeup,
@@ -278,6 +281,8 @@ pub(super) fn prepare(
     };
     write_private(&config_path, &serde_json::to_vec(&config).map_err(storage)?)?;
     Ok(Setup {
+        bridge_url: url,
+        bridge_address,
         command,
         servers,
         model,

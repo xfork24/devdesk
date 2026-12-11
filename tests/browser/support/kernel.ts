@@ -1,4 +1,4 @@
-import { test as base } from "@playwright/test";
+import { type BrowserContext, test as base } from "@playwright/test";
 import { spawn } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { readFileSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -16,6 +16,7 @@ type Reply = {
 /** A case's own kernel: the formal Host on the formal Web Core, ready for requests. */
 export type Kernel = {
   origin: string;
+  authenticate: (context: BrowserContext) => Promise<void>;
   /** An RPC as the workbench sends it; a refusal comes back as `error`. */
   rpc: (method: string, params?: object) => Promise<Reply>;
   packageBytes: (archive: Buffer) => Buffer;
@@ -99,7 +100,8 @@ export const test = base.extend<Fixtures>({
   ) => {
     const directory = mkdtempSync(join(tmpdir(), "devdesk-browser-kernel-"));
     const kernelEnv = { ...process.env };
-    delete kernelEnv.DEVDESK_ACCESS_TOKEN;
+    const accessToken = randomUUID() + randomUUID();
+    kernelEnv.DEVDESK_ACCESS_TOKEN = accessToken;
     if (forceDomainIframe) kernelEnv.DEVDESK_FORCE_DOMAIN_IFRAME = "1";
     if (offlineDocker)
       kernelEnv.PATH = [directory, kernelEnv.PATH].join(delimiter);
@@ -139,7 +141,7 @@ export const test = base.extend<Fixtures>({
       const session = await fetch(`${origin}/session`, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: "{}",
+        body: JSON.stringify({ access_token: accessToken }),
       });
       if (!session.ok) throw new Error(`session: ${await session.text()}`);
       const cookie = session.headers.get("set-cookie")?.split(";")[0] ?? "";
@@ -197,7 +199,14 @@ export const test = base.extend<Fixtures>({
           mode: 0o700,
         });
       }
-      await use({ origin, rpc, packageBytes });
+      const authenticate = async (context: BrowserContext) => {
+        const response = await context.request.post(`${origin}/session`, {
+          data: { access_token: accessToken },
+        });
+        if (!response.ok())
+          throw new Error(`Browser login: HTTP ${response.status()}`);
+      };
+      await use({ origin, rpc, packageBytes, authenticate });
     } finally {
       if (child.exitCode === null)
         await new Promise<void>((done) => {
@@ -217,6 +226,10 @@ export const test = base.extend<Fixtures>({
     }
   },
   baseURL: async ({ kernel }, use) => use(kernel.origin),
+  context: async ({ context, kernel }, use) => {
+    await kernel.authenticate(context);
+    await use(context);
+  },
 });
 
 export { expect } from "@playwright/test";

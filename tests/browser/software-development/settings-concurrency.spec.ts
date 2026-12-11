@@ -23,6 +23,7 @@ async function settings(page: Page) {
 test("两个前端修改同一设置时拒绝过期版本并保留草稿", async ({
   page,
   browser,
+  kernel,
 }) => {
   await settings(page);
   const summary = (front: Page) =>
@@ -33,6 +34,7 @@ test("两个前端修改同一设置时拒绝过期版本并保留草稿", async
     "全局 32 个 Run · 单项目默认 8 个 Run",
   );
   const other = await browser.newContext();
+  await kernel.authenticate(other);
   try {
     const second = await other.newPage();
     await settings(second);
@@ -101,8 +103,10 @@ test("两个前端修改同一设置时拒绝过期版本并保留草稿", async
 test("凭据冲突保留密钥草稿、原始服务商修订和命令身份", async ({
   page,
   browser,
+  kernel,
 }) => {
   const other = await browser.newContext();
+  await kernel.authenticate(other);
   let version = 0;
   let statusReads = 0;
   const submissions: any[] = [];

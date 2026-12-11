@@ -1,5 +1,6 @@
 //! Docker resource service. Agents receive an isolated work directory, never the daemon socket.
 use super::*;
+use crate::harness::egress;
 use crate::process::{Output, capture, capture_split};
 use std::{sync::Mutex, time::Duration};
 use uuid::Uuid;
@@ -369,7 +370,8 @@ impl ContainerReceipt {
 pub struct DockerSandbox {
     root: PathBuf,
     user: String,
-    runtime_cache: Option<PathBuf>,
+    cache_root: Option<PathBuf>,
+    prepared_root: Option<(PathBuf, String)>,
     minimum_runtime_free_bytes: u64,
     dataset_root: Option<PathBuf>,
 }
@@ -423,24 +425,30 @@ impl DockerSandbox {
             "type=bind,source={},target=/out",
             temporary.path().display()
         );
-        let output = capture_split(
-            "docker",
-            &[
-                "run".into(),
-                "--rm".into(),
-                "--pull=never".into(),
-                "--user=0:0".into(),
-                "--cap-drop=ALL".into(),
-                "--security-opt=no-new-privileges".into(),
-                "--mount".into(),
-                mount,
-                "--entrypoint=/bin/sh".into(),
-                image_id.into(),
-                "-euc".into(),
-                script.into(),
-            ],
-            Duration::from_secs(90),
-        )?;
+        let operation = Uuid::new_v4();
+        let mut args = vec![
+            "run".into(),
+            "--rm".into(),
+            "--pull=never".into(),
+            "--user=0:0".into(),
+            "--cap-drop=ALL".into(),
+            "--security-opt=no-new-privileges".into(),
+            "--mount".into(),
+            mount,
+            "--entrypoint=/bin/sh".into(),
+        ];
+        let route = egress::Route::trusted("https://deb.debian.org", false)?;
+        let network = egress::Network::set_up(operation, &[route])?;
+        args.extend([
+            "--network".into(),
+            network.name.clone(),
+            "--dns=127.0.0.1".into(),
+        ]);
+        for host in &network.hosts {
+            args.extend(["--add-host".into(), host.clone()]);
+        }
+        args.extend([image_id.into(), "-euc".into(), script.into()]);
+        let output = capture_split("docker", &args, Duration::from_secs(90))?;
         if output.code != 0 || output.truncated {
             return Err(err(
                 "rebase_runtime_unavailable",
@@ -587,9 +595,15 @@ impl DockerSandbox {
         Ok(Self {
             root: fs::canonicalize(root).map_err(storage)?,
             user,
-            // Cross-project sharing is an explicit opt-in, independent of the
-            // Host's installation/image cache configuration.
-            runtime_cache: std::env::var_os("DEVDESK_SHARED_DEPENDENCY_CACHE").map(PathBuf::from),
+            cache_root: None,
+            prepared_root: match (
+                std::env::var_os("DEVDESK_PREPARED_DEPENDENCY_CACHE"),
+                std::env::var("DEVDESK_PREPARED_DEPENDENCY_CACHE_SHA256").ok(),
+            ) {
+                (None, None) => None,
+                (Some(path), Some(digest)) => Some((path.into(), digest)),
+                _ => return Err(err("invalid_params", "准备缓存需要路径和独立清单摘要")),
+            },
             dataset_root: None,
             minimum_runtime_free_bytes: match std::env::var("DEVDESK_RUNTIME_MIN_FREE_BYTES") {
                 Ok(value) => value
@@ -610,9 +624,6 @@ impl DockerSandbox {
     pub fn for_dataset(root: &Path, data: &Path) -> Result<Self> {
         let mut sandbox = Self::new(root)?;
         sandbox.dataset_root = Some(fs::canonicalize(data).map_err(storage)?);
-        if sandbox.runtime_cache.is_none() {
-            sandbox.runtime_cache = Some(crate::storage_maintenance::shared_runtime(data)?);
-        }
         Ok(sandbox)
     }
 
@@ -702,13 +713,33 @@ impl DockerSandbox {
         classify_dataset_container_list(result)
     }
     pub fn with_runtime_cache(mut self, directory: PathBuf) -> Self {
-        self.runtime_cache = Some(directory);
+        self.cache_root = Some(directory);
         self
     }
-    fn runtime_cache_directory(&self, project: &str) -> PathBuf {
-        self.runtime_cache
+
+    fn runtime_cache_directory(
+        &self,
+        project: &str,
+        purpose: ContainerPurpose,
+        image: &str,
+        state: &Path,
+        operation: Uuid,
+    ) -> PathBuf {
+        if purpose == ContainerPurpose::Tests {
+            return state
+                .join("dependency-cache")
+                .join(operation.simple().to_string());
+        }
+        let root = self
+            .cache_root
             .clone()
-            .unwrap_or_else(|| self.root.join("runtime-cache").join(project))
+            .unwrap_or_else(|| self.root.join("isolated-dependency-cache"));
+        let owner = devdesk_domain::configuration_hash(&(
+            self.dataset_root.as_deref().unwrap_or(&self.root),
+            project,
+            purpose,
+        ));
+        root.join(owner).join(image.trim_start_matches("sha256:"))
     }
     fn check_runtime_space(path: &Path, minimum: u64) -> Result<()> {
         let available = fs2::available_space(path).map_err(|e| {
@@ -854,6 +885,7 @@ impl DockerSandbox {
             self.dataset_root.as_deref(),
             Some(&spec.project_id),
             role,
+            &[],
         )
     }
 
@@ -863,6 +895,7 @@ impl DockerSandbox {
         dataset: Option<&Path>,
         project: Option<&str>,
         role: &str,
+        routes: &[egress::Route],
     ) -> Result<ContainerReceipt> {
         let _span = performance::Span::new("docker.create");
         let operation = Self::operation(&spec.operation_id)?;
@@ -878,7 +911,7 @@ impl DockerSandbox {
                 "冻结沙箱策略与容器规格不一致",
             )?;
             require(
-                spec.network == (p.sandbox.policy.network == NetworkPermission::Enabled),
+                spec.network == (p.sandbox.policy.network != NetworkPermission::Disabled),
                 "冻结网络与容器规格不一致",
             )?;
             require(
@@ -891,6 +924,11 @@ impl DockerSandbox {
         for id in [&spec.project_id, &spec.session_id] {
             require(uuid::Uuid::parse_str(id).is_ok(), "无效容器归属 ID")?;
         }
+        require(
+            routes.is_empty()
+                || spec.network && spec.purpose == ContainerPurpose::Harness && !spec.host_gateway,
+            "受控出站只用于受管 Harness，且不能挂入默认网关",
+        )?;
         let work = self.checked_path(&spec.workspace_dir)?;
         let state = self.checked_path(&spec.state)?;
         if spec.purpose == ContainerPurpose::Tests {
@@ -916,8 +954,7 @@ impl DockerSandbox {
             require(
                 spec.purpose == ContainerPurpose::Harness
                     && spec.nested_sandbox
-                    && fs::read(path).map_err(storage)?
-                        == include_bytes!("../../../../permissions/backends/dsh/bwrap-runner.sh"),
+                    && fs::read(path).map_err(storage)? == permissions::DSH_RUNNER,
                 "执行包装器不符合固定沙箱策略",
             )?;
         }
@@ -981,9 +1018,32 @@ impl DockerSandbox {
         }
         let environment = runtime_environment();
         identity["runtime_environment"] = json!(environment);
-        let runtime_cache = self.runtime_cache_directory(&spec.project_id);
+        let runtime_cache = self.runtime_cache_directory(
+            &spec.project_id,
+            spec.purpose,
+            &spec.image_id,
+            &state,
+            operation,
+        );
+        let prepared = self
+            .prepared_root
+            .as_ref()
+            .map(|(path, digest)| {
+                crate::storage_maintenance::prepared_dependencies(
+                    path,
+                    self.dataset_root.as_deref().unwrap_or(&self.root),
+                    digest,
+                )
+            })
+            .transpose()?;
+        if let Some(path) = &prepared {
+            identity["prepared_cache"] = json!(path);
+        }
         identity["minimum_runtime_free_bytes"] = json!(self.minimum_runtime_free_bytes);
         identity["runtime_cache"] = json!(runtime_cache);
+        if !routes.is_empty() {
+            identity["egress"] = json!(routes);
+        }
         let digest = format!(
             "{:x}",
             Sha256::digest(serde_json::to_vec(&identity).map_err(storage)?)
@@ -1049,8 +1109,7 @@ impl DockerSandbox {
                 )
             } else {
                 (
-                    include_bytes!("../../../../permissions/backends/dsh/tool-policy.mjs")
-                        .as_slice(),
+                    permissions::DSH_TOOL_POLICY,
                     "mjs",
                     "/run/devdesk/tool-policy.mjs",
                 )
@@ -1214,23 +1273,35 @@ impl DockerSandbox {
         let temporary = runtime.join("tmp");
         self.runtime_directory(&temporary)?;
         require(runtime_cache.is_absolute(), "运行时缓存必须使用绝对路径")?;
-        reject_symlink(&runtime_cache)?;
+        for directory in runtime_cache.ancestors() {
+            // Canonical roots may include a platform-managed path alias (e.g. /tmp).
+            if directory == self.dataset_root.as_deref().unwrap_or(&self.root) || directory == state
+            {
+                break;
+            }
+            reject_symlink(directory)?;
+        }
         self.runtime_directory(&runtime_cache)?;
         let cache = fs::canonicalize(&runtime_cache).map_err(storage)?;
+        let marker = cache.join(".last-used");
+        reject_symlink(&marker)?;
+        fs::write(marker, b"").map_err(storage)?;
         require(
-            !cache.starts_with(&work) && !work.starts_with(&cache) && !cache.starts_with(&state),
-            "运行时缓存必须位于源码和会话私有目录之外",
+            !cache.starts_with(&work)
+                && !work.starts_with(&cache)
+                && (spec.purpose == ContainerPurpose::Tests || !cache.starts_with(&state)),
+            "可写缓存不能覆盖工作区或 Harness 私有状态",
         )?;
         let downloads = cache.join("downloads");
-        let images = cache.join("images");
-        let installed = images.join(spec.image_id.trim_start_matches("sha256:"));
+        let installed = cache.join("installed");
         let cargo = runtime.join("cargo");
         self.runtime_directory(&cargo)?;
-        let cargo_registry = downloads.join("cargo/registry");
-        let cargo_git = downloads.join("cargo/git");
+        // Cache mounts are siblings under an unmounted owner directory. A
+        // previous worker cannot replace a host bind ancestor from inside downloads.
+        let cargo_registry = cache.join("cargo-registry");
+        let cargo_git = cache.join("cargo-git");
         for directory in [
             &downloads,
-            &images,
             &installed,
             &runtime.join("cache"),
             &runtime.join("shared"),
@@ -1271,6 +1342,22 @@ impl DockerSandbox {
             probe_args.extend(["--mount".into(), mount.clone()]);
             args.extend(["--mount".into(), mount]);
         }
+        if let Some(source) = &prepared {
+            let target = format!("{WORKSPACE_RUNTIME_DIRECTORY}/prepared");
+            let mount = format!(
+                "type=bind,source={},target={target},readonly",
+                source.display()
+            );
+            self.runtime_directory(&runtime.join("prepared"))?;
+            probe_args.extend(["--mount".into(), mount.clone()]);
+            args.extend([
+                "--mount".into(),
+                mount,
+                "--env".into(),
+                format!("DEVDESK_PREPARED_CACHE_DIR={target}"),
+            ]);
+        }
+
         // Test the real Docker mount and actual UID before starting any agent,
         // test, or provider. Host stat/permission bits alone are insufficient
         // for Docker Desktop shares, rootless daemons and mount quotas.
@@ -1318,6 +1405,7 @@ done"#;
                 args.extend(["--env".into(), format!("{name}=")]);
             }
         }
+        let mut network_index = None;
         args.extend([
             "--label".into(),
             format!("devdesk.root={}", self.root.display()),
@@ -1329,8 +1417,6 @@ done"#;
             format!("devdesk.project={}", spec.project_id),
             "--label".into(),
             format!("devdesk.session={}", spec.session_id),
-            "--network".into(),
-            if spec.network { "bridge" } else { "none" }.into(),
             "--mount".into(),
             format!(
                 "type=bind,source={},target=/work{}",
@@ -1341,6 +1427,16 @@ done"#;
             format!("type=bind,source={},target=/state", state.display()),
             "--workdir=/work".into(),
         ]);
+        if routes.is_empty() {
+            args.extend([
+                "--network".into(),
+                if spec.network { "bridge" } else { "none" }.into(),
+            ]);
+        } else {
+            // Docker's embedded DNS must not relay arbitrary worker queries.
+            args.extend(["--dns=127.0.0.1".into(), "--network".into(), String::new()]);
+            network_index = Some(args.len() - 1);
+        }
         require(
             !spec.writable || spec.writable_subdirectories.is_empty(),
             "完整写权限不应叠加子目录授权",
@@ -1479,12 +1575,6 @@ done"#;
             )?;
             let target = work.join(leaf);
             reject_symlink(&target)?;
-            if !target.exists() && spec.purpose == ContainerPurpose::Harness {
-                if matches!(leaf, ".mcp.json" | "zcode.json") {
-                    continue;
-                }
-                fs::create_dir(&target).map_err(storage)?;
-            }
             if target.exists() {
                 let hidden = state.join(format!("hidden-{}", leaf.trim_start_matches('.')));
                 reject_symlink(&hidden)?;
@@ -1558,12 +1648,25 @@ done"#;
                 self.minimum_runtime_free_bytes,
             ));
         }
+        let network = if let Some(index) = network_index {
+            let network = egress::Network::set_up(operation, routes)?;
+            args[index].clone_from(&network.name);
+            for host in &network.hosts {
+                args.insert(1, format!("--add-host={host}"));
+            }
+            Some(network)
+        } else {
+            None
+        };
         let output = capture_split("docker", &args, Duration::from_secs(30))?;
         // Even a create error may be an ambiguous receipt; inspect the stable operation.
         let receipt = self
             .inspect(&spec.operation_id)?
             .ok_or_else(|| create_failure(output.code, &output.stderr))?;
         require(receipt.specification_digest == digest, "容器规格核对失败")?;
+        if let Some(network) = network {
+            network.commit();
+        }
         Ok(receipt)
     }
     pub(crate) fn attach_command(&self, operation: &str) -> Result<std::process::Command> {
@@ -1622,32 +1725,35 @@ done"#;
             .ok_or_else(|| err("needs_reconciliation", "容器启动回执缺失"))
     }
     pub fn stop(&self, operation_id: &str) -> Result<()> {
-        let Some(receipt) = self.inspect(operation_id)? else {
-            return Ok(());
-        };
-        if receipt.running {
+        if let Some(receipt) = self.inspect(operation_id)?
+            && receipt.running
+        {
             let result = self.call(vec!["stop".into(), "--time".into(), "5".into(), receipt.id])?;
             if result.code != 0 {
                 daemon_info("{{.ServerVersion}}", Duration::from_secs(5))?;
             }
             require(result.code == 0, "容器停止失败")?;
         }
+        let remaining = self.inspect(operation_id)?;
         require(
-            self.inspect(operation_id)?.is_none_or(|r| !r.running),
+            remaining
+                .as_ref()
+                .is_none_or(|container| !container.running),
             "容器仍可能写入，不能释放写许可",
-        )
+        )?;
+        egress::cleanup(Self::operation(operation_id)?, remaining.is_none())
     }
     /// The caller must commit/export artifacts before requesting removal. Shared images are never removed.
     pub fn remove(&self, operation_id: &str) -> Result<()> {
-        let Some(receipt) = self.inspect(operation_id)? else {
-            return Ok(());
-        };
-        require(!receipt.running, "必须先证明容器停止，再清理资源")?;
-        let result = self.call(vec!["rm".into(), receipt.id])?;
-        require(
-            result.code == 0 && self.inspect(operation_id)?.is_none(),
-            "容器清理尚未确认",
-        )
+        if let Some(receipt) = self.inspect(operation_id)? {
+            require(!receipt.running, "必须先证明容器停止，再清理资源")?;
+            let result = self.call(vec!["rm".into(), receipt.id])?;
+            require(
+                result.code == 0 && self.inspect(operation_id)?.is_none(),
+                "容器清理尚未确认",
+            )?;
+        }
+        egress::cleanup(Self::operation(operation_id)?, true)
     }
 }
 

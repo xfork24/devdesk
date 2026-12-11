@@ -15,6 +15,8 @@ pub(crate) mod acp;
 pub(crate) mod acp_setup;
 mod bridge;
 mod contract;
+pub(crate) mod egress;
+pub use egress::register_control_plane;
 mod pi;
 mod protocol;
 mod routing;

@@ -1,6 +1,6 @@
 //! ACP v1 client. A native process and its bridge serve exactly one DevDesk Turn.
 use super::*;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 const STARTUP: Duration = Duration::from_secs(90);
 const MAX_ASSISTANT: usize = 1024 * 1024;
@@ -66,7 +66,25 @@ pub(super) fn attach(
     } else {
         "session/new"
     };
-    let response = wire.request_at_startup(method, params, STARTUP)?;
+    // CatalogNotReady acknowledges that OpenCode has not applied the
+    // session request. A bounded retry is safe before admitting any Turn.
+    let deadline = Instant::now() + STARTUP;
+    let mut delay = Duration::from_millis(250);
+    let mut retries = 0;
+    let response = loop {
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        match wire.request_at_startup(method, params.clone(), remaining) {
+            Err(error) if error.code == "provider_catalog_not_ready" => {
+                if retries == 8 || deadline.saturating_duration_since(Instant::now()) <= delay {
+                    return Err(error.technical_not_applied());
+                }
+                std::thread::sleep(delay);
+                delay = (delay * 2).min(Duration::from_secs(3));
+                retries += 1;
+            }
+            outcome => break outcome?,
+        }
+    };
     let session = match external {
         Some(expected) => {
             require(

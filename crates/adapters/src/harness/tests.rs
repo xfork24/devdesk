@@ -44,6 +44,23 @@ fn a_domain_tool_is_advertised_to_the_provider_like_a_kernel_tool() {
     let workflow_tools = pi::tool_definitions(&binding).unwrap();
     assert_eq!(workflow_tools.len(), 1);
     assert_eq!(workflow_tools[0]["name"], "devdesk_shop_order-validate");
+
+    let lock = binding
+        .agent_configuration
+        .as_mut()
+        .unwrap()
+        .integration_lock
+        .as_mut()
+        .unwrap();
+    let mut unbound = lock.domain_tools[0].clone();
+    unbound.data["qualified_name"] = json!("unbound_fixture");
+    lock.unbound_tools.push(unbound);
+    assert_eq!(
+        dynamic_tools(&binding).unwrap()[0]["name"],
+        "unbound_fixture"
+    );
+    binding.installation.key.provider = HarnessProvider::Dsh;
+    assert_eq!(dynamic_tools(&binding).unwrap(), workflow_tools);
 }
 
 #[cfg(test)]

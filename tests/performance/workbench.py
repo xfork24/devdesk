@@ -26,6 +26,11 @@ from pathlib import Path
 
 from joint_frontends import stats
 
+from pathlib import Path as _Path
+import sys as _sys
+_sys.path.insert(0, str(_Path(__file__).resolve().parents[1] / "support"))
+from host_session import session_body
+
 
 REPO = Path(__file__).resolve().parents[2]
 ORIGIN = re.compile(rb"http://127\.0\.0\.1:\d+")
@@ -187,7 +192,7 @@ def client(origin):
         urllib.request.ProxyHandler({}),
         urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()),
     )
-    request = urllib.request.Request(origin + "/session", data=b"{}",
+    request = urllib.request.Request(origin + "/session", data=session_body(origin),
                                      headers={"Content-Type": "application/json"})
     opener.open(request, timeout=15).close()
     return opener

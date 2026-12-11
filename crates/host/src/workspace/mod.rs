@@ -99,6 +99,7 @@ mod projects;
 mod pure_l0_host_tests;
 mod rpc_commands;
 mod rpc_dispatch;
+pub(crate) use rpc_dispatch::RequestOrigin;
 mod scheduler;
 #[cfg(test)]
 mod tests;

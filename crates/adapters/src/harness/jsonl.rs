@@ -729,6 +729,9 @@ impl JsonlProcess {
                 return Ok(frame.get("data").cloned().unwrap_or(Value::Null));
             }
             if !self.pi_rpc && frame["id"] == id && frame.get("method").is_none() {
+                if frame["error"]["data"]["errorName"] == "CatalogNotReady" {
+                    return Err(err("provider_catalog_not_ready", "运行时模型目录尚未就绪"));
+                }
                 if frame.get("error").is_some() {
                     return Err(err("provider_failure", "运行时拒绝请求，请核对协议与认证"));
                 }

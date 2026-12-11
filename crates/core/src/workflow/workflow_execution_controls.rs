@@ -689,7 +689,7 @@ impl Engine {
                 "提交人工审核".into(),
                 1,
                 None,
-                json!({"actor":commit.context.actor(),"instance_id":root.record.id,
+                json!({"actor":commit.context.actor(),"operator":commit.context.operator_identity(),"instance_id":root.record.id,
                     "execution_id":original.id,"input_digest":original.input_digest,
                     "plan_revision_id":original.plan_revision_id,
                     "failed_intent_id":source,"evidence":evidence}),

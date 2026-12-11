@@ -1,6 +1,6 @@
 {
   "id": "software-development",
-  "version": "0.6.50",
+  "version": "0.6.51",
   "requires": {
     "rpc": [
       "context.update",
@@ -256,6 +256,7 @@
     }
   ],
   "exclude": [
+    "catalog-history",
     "web",
     "build.py"
   ]

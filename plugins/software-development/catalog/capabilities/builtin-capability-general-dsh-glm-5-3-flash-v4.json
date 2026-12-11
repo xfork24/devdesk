@@ -1,0 +1,20 @@
+{
+  "type": "capability",
+  "identity": "software-development.capability-general-dsh-glm-5-3-flash",
+  "revision": 4,
+  "name": "General Engineering Capability · DSH · GLM 5.3 Flash",
+  "scope": "global",
+  "harness_ref": "builtin-harness-dsh-multi-provider:3",
+  "model_ref": "builtin-model-glm-5-3-flash:1",
+  "skills": [
+    "software-development.skill-engineering-context:4",
+    "software-development.skill-software-delivery:1"
+  ],
+  "tools": [
+    "builtin-tool-dsh-native:2"
+  ],
+  "data": {},
+  "spec_refs": [
+    "software-development.spec-platform-evidence:2"
+  ]
+}

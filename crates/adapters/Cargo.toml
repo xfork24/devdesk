@@ -17,6 +17,7 @@ sha2 = "0.10"
 fs2 = "0.4"
 flate2 = { version = "1", default-features = false, features = ["zlib-rs"] }
 uuid.workspace = true
+url = "2"
 jsonschema = { version = "0.61", default-features = false }
 serde_yaml = "0.9"
 zip = { version = "7", default-features = false, features = ["deflate"] }

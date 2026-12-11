@@ -6,6 +6,7 @@ impl Workspace {
         method: &str,
         params: Value,
         domain_epoch: Option<u64>,
+        origin: RequestOrigin<'_>,
     ) -> Result<Value> {
         if method == "query.ui_bootstrap" {
             return self.ui_bootstrap(&params, domain_epoch);
@@ -65,7 +66,7 @@ impl Workspace {
                 if let Some(value) = engine.replay_integration_operation(
                     method,
                     &command,
-                    &InvocationContext::human(engine.store.project_id()),
+                    &origin.context(engine.store.project_id())?,
                 )? {
                     return Ok(value);
                 }
@@ -99,7 +100,7 @@ impl Workspace {
             }
         }
         let params_for_sources = params.clone();
-        let mut result = self.dispatch_inner(method, params, domain_epoch)?;
+        let mut result = self.dispatch_inner_as(method, params, domain_epoch, origin)?;
         if template_catalog_query(method) {
             let global = self.global.configuration_snapshot()?.state.clone();
             let local = if params_for_sources["local"] == true
@@ -133,11 +134,21 @@ impl Workspace {
         }
         Ok(result)
     }
+    #[cfg(test)]
     pub(super) fn dispatch_inner(
         &self,
         method: &str,
         params: Value,
         domain_epoch: Option<u64>,
+    ) -> Result<Value> {
+        self.dispatch_inner_as(method, params, domain_epoch, RequestOrigin::Fixture)
+    }
+    fn dispatch_inner_as(
+        &self,
+        method: &str,
+        params: Value,
+        domain_epoch: Option<u64>,
+        origin: RequestOrigin<'_>,
     ) -> Result<Value> {
         if method == "query.discussion_agents" {
             let records = experience::discussion_catalog(
@@ -405,7 +416,9 @@ impl Workspace {
         if ["agent.create", "agent.revise"].contains(&method) {
             let c =
                 serde_json::from_value(params).map_err(|e| err("invalid_params", e.to_string()))?;
-            return self.configuration.execute(method, c);
+            return self
+                .configuration
+                .execute_in_context(method, c, &origin.context(None)?);
         }
         if devdesk_core::rpc_contracts::contract(method).is_none()
             && !devdesk_core::extension_owns_rpc(method)
@@ -556,7 +569,7 @@ impl Workspace {
                 e.adopt_domain_sources(&sources.records)?;
             }
         }
-        let result = e.execute(method, c)?;
+        let result = e.execute_in_context(method, c, &origin.context(e.store.project_id())?)?;
         self.global.publish_project(&e.store.project_metadata()?)?;
         Ok(result)
     }
