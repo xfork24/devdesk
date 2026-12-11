@@ -1,0 +1,31 @@
+{
+  "host": "http://127.0.0.1:56224",
+  "plan": "c41dbad6-b0bc-53c4-ce46-98ec33ec82a8",
+  "binding": {
+    "material_ref": "2b0e7370-cf6b-c88c-66fb-0143fb6db22d",
+    "type": "material"
+  },
+  "steps": [
+    {
+      "id": "239c14c8-1682-ed4e-328e-79ff767ce64d",
+      "step": "product_acceptance",
+      "status": "queued",
+      "reason": "",
+      "outputs": {}
+    },
+    {
+      "id": "e556ebce-2897-0270-89be-a4c599c3c5b0",
+      "step": "approval",
+      "status": "queued",
+      "reason": "",
+      "outputs": {}
+    },
+    {
+      "id": "08a33580-4be3-530d-adfc-cf5800919918",
+      "step": "merge",
+      "status": "queued",
+      "reason": "",
+      "outputs": {}
+    }
+  ]
+}

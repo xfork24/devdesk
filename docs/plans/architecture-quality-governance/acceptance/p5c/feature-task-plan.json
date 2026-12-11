@@ -1,0 +1,150 @@
+{
+  "content_hash": "0127d8b44180aa1cc4a8df58e80f28a7b2b8901b56deab7fb24143e368c06cd6",
+  "created_at": 1797007580341,
+  "data": {
+    "artifact_id": "c19cb791-c044-4342-ad3e-1063484df0f4",
+    "delivery_ref": "software-development.delivery-task-plan:4",
+    "execution_id": "fd0a5b94-b3af-b5fc-d92a-310f3ad7d4d4",
+    "input_digest": "237a69dad9572f1fbf0c1eb3364719f28b629175c57d69b7eb38f583a5dce5ec",
+    "input_manifest_ref": "workflow-inputs:fd0a5b94-b3af-b5fc-d92a-310f3ad7d4d4",
+    "port": "result",
+    "provenance": {
+      "kind": "agent",
+      "runtime_executions": [
+        {
+          "execution_id": "e85c3359-2bf7-b425-6387-d8f137191c44",
+          "image_digest": "sha256:3a329fe911b275af2f74571fae36a3aa62a908658a99c8d9cae6997beb3aa44b",
+          "operation_id": "da58d390-e5ab-a3c6-07a1-8d7343142e6b",
+          "protocol_artifact": "f3c47483-a84c-40fc-b638-9508e1e7a86f",
+          "scope": "Observed outer harness execution for this exact Turn; does not attest arbitrary nested or remote programs.",
+          "session_id": "c0889bb4-2082-247e-8910-45445ce99d5a",
+          "turn_id": "ae4d4134-da34-4e97-f0f4-9f734838c758",
+          "writer_revoked": true
+        }
+      ],
+      "spec_refs": [
+        "software-development.spec-task-plan:4"
+      ],
+      "turn_id": "ae4d4134-da34-4e97-f0f4-9f734838c758",
+      "value_digest": "43b2649f2eb3304a8cb258cf64d45da9b780ff4f33481558d702c87e6e8df371"
+    },
+    "spec_validation": {
+      "checker": "spec-primitives/v1",
+      "checks": [
+        {
+          "evidence_required": false,
+          "key": "check-scope-and-version",
+          "kind": "semantic",
+          "name": "范围与上游对齐",
+          "passed": null,
+          "spec_ref": "software-development.spec-task-plan:4",
+          "status": "requires_judgment"
+        },
+        {
+          "evidence_required": true,
+          "key": "check-content-and-interfaces",
+          "kind": "semantic",
+          "name": "任务拆分与依赖合理性",
+          "passed": null,
+          "spec_ref": "software-development.spec-task-plan:4",
+          "status": "requires_judgment"
+        },
+        {
+          "evidence_required": true,
+          "key": "check-regression-environment-readiness",
+          "kind": "semantic",
+          "name": "回归入口与运行环境就绪",
+          "passed": null,
+          "spec_ref": "software-development.spec-task-plan:4",
+          "status": "requires_judgment"
+        },
+        {
+          "evidence_required": false,
+          "key": "check-evidence-provenance",
+          "kind": "semantic",
+          "name": "规划依据合理性",
+          "passed": null,
+          "spec_ref": "software-development.spec-task-plan:4",
+          "status": "requires_judgment"
+        },
+        {
+          "evidence_required": true,
+          "key": "check-task-dependency-graph",
+          "kind": "machine",
+          "name": "任务依赖图结构（DAG）",
+          "passed": true,
+          "spec_ref": "software-development.spec-task-plan:4",
+          "status": "passed"
+        }
+      ],
+      "delivery_ref": "software-development.delivery-task-plan:4",
+      "format_schema_error": null,
+      "semantic_quality": "requires_judgment",
+      "spec_refs": [
+        "software-development.spec-task-plan:4"
+      ],
+      "structure_valid": true,
+      "value_digest": "43b2649f2eb3304a8cb258cf64d45da9b780ff4f33481558d702c87e6e8df371"
+    },
+    "value": {
+      "tasks": [
+        {
+          "acceptance": [
+            {
+              "condition": "基线 software-development.p5c-trial.inspect:1 与候选分别按原认证和数据条件执行一次 GET /capabilities?detail=1。基线发现原改进 RPC 且缺少描述符，候选仍发现同一 RPC 并返回整数版本 1 及所需目标。",
+              "id": "AC-1",
+              "independent_test": "独立验收方保留两个版本各一份原场景回执，逐份绑定 Host、提交或制品、请求条件、HTTP 状态、完整响应体及摘要和断言，关联原 verify 执行 93c3031b-addd-83af-cb7b-7b19c21ff1ee。隔离 node_test 对编译输入记录业务 Red/Green。",
+              "regression": "在冻结 Node 入口保留 discovery schema、handler 和 RPC 断言，并校验候选实际编译输入的整数版本、三个目标及唯一性。"
+            },
+            {
+              "condition": "独立保留用例覆盖两种制品各一次认证 HTTP 详情和一次 CLI --describe。候选两个入口的顶层描述符均为整数版本 1，发布无重复的 workflow、skill、platform，完整目标集合一致。",
+              "id": "AC-2",
+              "independent_test": "保存四组实际输出并纳入 AC-3 的两份回执。CLI 比对在候选副本仅移除新增顶层描述符后逐值比较。HTTP 详情逐路径比对，候选仅增加该顶层字段，/lifecycle/instance_id 按 AC-3 的已授权规则核验。核对既有 RPC 标识及全部既有发现字段。",
+              "regression": "专项核对共享详情装配、原 discovery 子对象与 RPC 结构、SDK 文档及发行脚本已有的原始 catalog.json 生成路径。"
+            },
+            {
+              "condition": "在基线和候选各执行一轮独立保留用例。每轮包含 AC-2 的两组，加一次认证默认 GET /capabilities、一次未认证默认 GET、一次未认证详情 GET。每轮五组，两轮共两份回执。",
+              "id": "AC-3",
+              "independent_test": "逐版本保存完整 HTTP 状态、原始响应体、CLI stdout 及摘要，记录 Host 制品摘要、地址、进程标识、认证方式和逐项断言。认证默认目录逐路径与基线比较，三条认证发现路径核对既有 RPC 标识。两条未认证路径各自断言状态、访问结果及响应契约与基线一致。仅 AC-2、AC-3 认证 HTTP 的 /lifecycle/instance_id 允许跨进程值不同。逐份断言其为规范连字符 UUID v4 字符串，且同一 Host 进程轻量和详情的实际值相等。两次 GET 后用该 Host 的操作员会话发送辅助 POST /setup，JSON 为 {}，断言 400、invalid_params，将返回的生命周期快照标识与两份 GET 逐值核对。每轮单独附录辅助请求，记录基线和候选实例标识的实际值。revision、status 及其他既有字段逐值核对。标识来源、类型或稳定性断言失败，或存在未经授权的字段差异时，保留实际输出并判该项失败。发生重启、生命周期转换或辅助快照不可用时保留实际观察并在同等条件重跑该轮。",
+              "regression": "专项核对默认 HTTP 与 CLI --print 走原轻量装配、两个 HTTP 路径继续经过现有 guard，并以冻结设计的「认证 HTTP 的实例标识核验」复核原始证据和字段差异。"
+            },
+            {
+              "condition": "基线和候选各一轮，认证、授权及既有改进 RPC 行为在等价身份、权限、初始数据和 RPC 输入下兼容。",
+              "id": "AC-4",
+              "independent_test": "对照 tests/entrypoints/http_contract.py 的会话与访问边界及 tests/live/p5a_improvement.py、p5b_skill_improvement.py、p5c_platform_improvement.py 的既有改进配置与读取场景，在隔离项目记录两轮输入、允许和拒绝条件、实际结果及逐项比对，随各版本保留回执归档时注明覆盖范围。",
+              "regression": "专项复核既有认证、授权及 RPC 登记和分派的调用路径。"
+            },
+            {
+              "condition": "详细目录新增读取无远程调用或持久化查询，轻量目录不执行新增描述符构建。基线轻量、候选轻量、基线详情、候选详情共四组各有实测记录。",
+              "id": "AC-5",
+              "independent_test": "在同环境、同数据、同认证、同负载和连接条件下，按适用项目标准采样，保存四组实际采样次数、请求条件、p95 毫秒和响应体字节数，按轻量与详情分别比较基线和候选。记录标准来源、口径与判定。若无法取得适用标准，保留实测并标记性能待定。",
+              "regression": "专项沿调用链核实轻量分支不触发描述符访问、解析或序列化，详情新增路径仅访问制品内存数据。"
+            },
+            {
+              "condition": "验收证据绑定基线和候选制品，交付、发布、采用和回退各有可独立查询的实际状态。",
+              "id": "AC-6",
+              "independent_test": "汇集 AC-1 两份原场景回执、AC-2/3 两份独立保留回执，以及 AC-4/5 的逐项对照和测量证据。",
+              "regression": "由验收负责人逐一核对四项活动的实际状态及对应制品、执行或依据。未执行或未观察到结果按事实记录。"
+            }
+          ],
+          "dependencies": [],
+          "dependency_reasons": [],
+          "instructions": "按冻结设计的「架构边界」「接口与数据」实施。SPI 编译嵌入单一描述符，复用 ImprovementCapability 和 ImprovementAsset，提供仅详情路径读取的访问器，保留 Capabilities 两个现有入口的签名。HTTP 通过现有会话和 workspace 检查且 detail=1 后，与完成现有注册的 CLI --describe 共用 Host 详情装配。在各自目录顶层加入 agent_improvement，与 discovery 同级。GET 默认分支和 CLI --print 继续走原轻量路径。文档注明顶层 JSON 路径及原始 SDK catalog.json 的读取方式。由一个任务交付共享数据和两个入口，独立测试和正式回归按下列职责分别执行。\n正式测试执行方使用冻结的 JavaScript node_test 配置，项目回归时限 60 秒。在 runtime.sandbox.image 对应的实际测试镜像记录镜像 ID 和活动领域包报告器摘要，预检 Node 版本、冻结提交的只读 /work、入口和 schema 可读性，以及 /run/devdesk/test-reporter.mjs 的非空测试报告。断网、无 Host gateway 或凭据，执行 node --test --test-reporter=/run/devdesk/test-reporter.mjs /work/tests/fixtures/p5c/capability-discovery-compatibility.test.mjs。该入口仅使用 Node 内置模块及工作区相对路径，无额外 npm 包或环境变量。需准备镜像时，由测试环境负责人在有网环境运行 python3 tests/entrypoints/prepare_project_test_runtime.py，使用 tests/fixtures/project-runtime/Dockerfile 的 node:24.13.0-bookworm-slim@sha256:4660b1ca8b28d6d1906fd644abe34b2ed81d15434d26d845ef0aced307cf4b6f，记录实际镜像 ID 并绑定测试运行。报告器来自活动领域包 runtime/node-reporter.mjs，基线文件 SHA-256 为 4da4a17d61d5f3aa2baced84a43a7fbcc719babb8fc8e8ee02fd6c22d22fdafb。独立 Node 测试按测试文件位置解析编译输入，用显式业务断言报告基线缺少描述符，再在候选验证内容。镜像、挂载、模块或报告器故障先按环境错误恢复。\n独立验收方在制品验证环境准备同源隔离数据、可执行 Host 路径和回环地址。基线按原 verify 核对制品摘要，候选绑定确切提交和 Host 制品摘要。需构建时，使用冻结 rust-toolchain.toml 的 1.99.1 与 Cargo.lock，在构建环境准备锁定依赖并运行 cargo build --release --locked -p devdesk-host，再按摘要交接二进制。预检 Web Core 和适用领域 ZIP、Python 客户端及每个复用场景所需的运行资源。通过现有 P5c Client 与 tests/support/host_session.py 按原场景取得会话，HTTP 服务与 CLI 使用同一二进制。目录采集复用原探针 GET 和 CLI 步骤，完整响应和 CLI stdout 原样留存，去除请求证据中的密钥和 Cookie。完整 live 流程的模型、仓库和凭据前置按适用场景由授权环境提供。测试使用有界超时及隔离临时目录，结束后清理子进程。",
+          "key": "host-agent-improvement-discovery",
+          "scope": "实现写入范围为 crates/spi/src/protocol/domain_protocol.rs、同目录新增的 agent_improvement.json、crates/host/src/main.rs、docs/sdk/kernel-sdk.md，以及现有项目回归 tests/fixtures/p5c/capability-discovery-compatibility.test.mjs。独立测试作者仅写 tests/.devdesk/<Task UUID>/，复用 tests/live/、tests/support/ 和 tests/entrypoints/ 中的现有入口。生命周期、认证授权、RPC、SDK 实现及 discovery 子对象 schema 均沿用基线。",
+          "title": "在 Host 的 HTTP 与 CLI 详细目录公开改进能力"
+        }
+      ]
+    }
+  },
+  "definition_id": "fd0a5b94-b3af-b5fc-d92a-310f3ad7d4d4",
+  "id": "8f78342e-8427-2efb-8421-f19d1a0107ad",
+  "immutable": true,
+  "input_ref": "devdesk-material-input:{\"source_id\":\"8f78342e-8427-2efb-8421-f19d1a0107ad\",\"pointer\":\"\",\"value_digest\":\"43b2649f2eb3304a8cb258cf64d45da9b780ff4f33481558d702c87e6e8df371\"}",
+  "name": "result",
+  "revision": 1,
+  "scope": "project:2ac47077-3dd4-46eb-9b96-4d164e88ae21",
+  "supersedes": null,
+  "type": "workflow_output",
+  "version": 1
+}

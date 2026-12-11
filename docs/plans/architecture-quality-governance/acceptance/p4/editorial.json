@@ -1,0 +1,74 @@
+{
+  "schema_version": 1,
+  "domain": {
+    "id": "editorial-review",
+    "version": "1.0.0",
+    "revision": 1,
+    "name": "稿件审阅"
+  },
+  "roles": {
+    "editor": "编辑核对稿件标题和资料，确认无误后批准。稿件可以引用一份前版稿件。"
+  },
+  "entities": {
+    "manuscript": {
+      "name": "稿件",
+      "fields": {
+        "title": "string"
+      },
+      "relations": {
+        "previous": {
+          "target": "manuscript",
+          "max": 1
+        }
+      },
+      "workflows": {
+        "approve": "manuscript"
+      }
+    }
+  },
+  "deliveries": {
+    "submitted-manuscript": {
+      "name": "待审稿件",
+      "fields": {
+        "title": "string"
+      },
+      "acceptance": "核对提交记录包含稿件标题。"
+    },
+    "review-receipt": {
+      "name": "审阅回执",
+      "fields": {
+        "inputs": "object",
+        "captured_at": "integer",
+        "operation_id": "string"
+      },
+      "producedBy": "capture",
+      "acceptance": "审阅回执须保留对应稿件标题、采集时间和操作标识。"
+    }
+  },
+  "workflows": {
+    "approve": {
+      "name": "稿件批准",
+      "inputs": {
+        "manuscript": "submitted-manuscript"
+      },
+      "steps": [
+        {
+          "id": "review",
+          "name": "核对标题并签核",
+          "operation": "capture",
+          "arguments": {
+            "title": {
+              "input": "manuscript",
+              "pointer": "/title"
+            }
+          },
+          "output": "review-receipt",
+          "approval": "human"
+        }
+      ]
+    }
+  },
+  "bindings": {
+    "capture": "builtin-tool-materials-capture:2"
+  }
+}

@@ -1,0 +1,26 @@
+{
+  "historical_baseline_lifecycle": {
+    "instance_id": "8bab4ebb-eb7e-493f-b9ec-2fffaee8e4b7",
+    "revision": 1,
+    "status": "ready"
+  },
+  "recovered_host_lifecycle": [
+    {
+      "instance_id": "3dac1d4b-f549-4082-92a0-f1af85780dc9",
+      "revision": 1,
+      "status": "ready"
+    },
+    {
+      "instance_id": "3dac1d4b-f549-4082-92a0-f1af85780dc9",
+      "revision": 1,
+      "status": "ready"
+    },
+    {
+      "instance_id": "3dac1d4b-f549-4082-92a0-f1af85780dc9",
+      "revision": 1,
+      "status": "ready"
+    }
+  ],
+  "prd_id": "0038df9c-3e7b-4d3f-bf2f-0abf82faa365",
+  "prd_sha256": "dd2c96790f551ad9e18ec01f50d9a7f78b739d1b6d29d66bd3992b4ca65bd05e"
+}

@@ -1,0 +1,77 @@
+{
+  "ancestor_instance_ids": [],
+  "content_hash": "57877dd9c002f809b54710799e22fcc2617f408995d15ce69ec354a070802630",
+  "created_at": 1797006655440,
+  "current": false,
+  "data": {
+    "actor": {
+      "controller_id": "5e0a50d5-321f-9ba3-65be-d42c4810929c",
+      "epoch": 1,
+      "kind": "controller",
+      "session_id": "e493d68b-c0f2-a2c5-14a4-76346a504417",
+      "turn_id": "82582b1f-174f-efe7-958a-1318d8a0d3ed"
+    },
+    "decision_ref": "7e1db823-7e80-92a5-2a2e-b742e9f3ba1d",
+    "plan_revision_id": "8e145346-d6ea-4a6b-9fa9-3d8bcd5329af",
+    "request": {
+      "arguments": {
+        "control_version": 1,
+        "execution_id": "d987a5ee-7106-31df-4dc1-116cc540bb75",
+        "expected_revision": 67,
+        "expected_step_revision": 5,
+        "input": "授权仅对 AC-2、AC-3 认证 HTTP 响应中的 lifecycle.instance_id 采用逐 Host 实例核验。基线与候选保留完整原始响应，分别验证该字段的类型、来源及同进程稳定性，允许不同 Host 进程生成不同值。其余既有 HTTP 字段逐值比较，CLI 详情兼容断言保持冻结口径。请在修订设计中记录本次人工决定及其适用范围。",
+        "instance_id": "8d688e6d-0e94-ff8f-0fd8-07e329c3ad34",
+        "plan_revision_id": "8e145346-d6ea-4a6b-9fa9-3d8bcd5329af",
+        "step": "design"
+      },
+      "control_version": 1,
+      "expected_revision": 67,
+      "instance_id": "8d688e6d-0e94-ff8f-0fd8-07e329c3ad34",
+      "interaction": {
+        "background": "认证 HTTP 的默认目录和详细目录都包含 lifecycle.instance_id。基线与候选 Host 各自生成实例标识，跨进程逐值相等会把预期行为判为回归。",
+        "completed_work": "初版设计已产出并完成独立评审。设计返工已定位到单一字段，当前执行等待决定。",
+        "evidence": [
+          {
+            "execution_id": "d987a5ee-7106-31df-4dc1-116cc540bb75",
+            "instance_id": "8d688e6d-0e94-ff8f-0fd8-07e329c3ad34",
+            "label": "当前设计返工执行",
+            "owner_id": "ab02df22-e629-5946-a704-123fbff6c3b8",
+            "purpose": "待确认的准确验收变更与等待输入状态",
+            "session_id": "9f3ec1e1-c8ee-3ef8-0e6b-346c7ea6d49d",
+            "turn_id": "8dc15846-b754-ce35-52af-7b101ead3624"
+          }
+        ],
+        "issues": "如继续要求不同 Host 进程生成相同标识，AC-2、AC-3 的认证 HTTP 比对仍受阻。",
+        "materials": [
+          {
+            "execution_id": "fdd0d399-abb5-0958-c0b2-6aae306e8e27",
+            "instance_id": "8d688e6d-0e94-ff8f-0fd8-07e329c3ad34",
+            "label": "冻结 PRD",
+            "output_id": "0038df9c-3e7b-4d3f-bf2f-0abf82faa365",
+            "owner_id": "ab02df22-e629-5946-a704-123fbff6c3b8",
+            "purpose": "核对 AC-2 和 AC-3 的原始验收标准",
+            "session_id": "cc73b2a4-a30f-ba32-d079-d30a55907e50",
+            "turn_id": "35c9db7f-22de-ac2c-b456-215139147262"
+          }
+        ],
+        "requested_action": "请确认是否授权仅对 lifecycle.instance_id 使用逐 Host 实例核验。",
+        "review_summary": "拟保留真实认证请求与完整原始响应。逐 Host 核验实例标识的类型、来源及同进程稳定性，其余既有 HTTP 字段逐值比较，CLI 详情沿用原有兼容规则。",
+        "title": "确认 AC-2、AC-3 的 Host 实例标识验收口径"
+      },
+      "operation": "workflow.step.input",
+      "plan_revision_id": "8e145346-d6ea-4a6b-9fa9-3d8bcd5329af",
+      "reason": "冻结 PRD 的验收条件受已核实的进程级实例标识生成行为影响。接受逐 Host 核验属于验收口径决定，只有已授权人工可以确认。"
+    },
+    "status": "approved"
+  },
+  "definition_id": "8d688e6d-0e94-ff8f-0fd8-07e329c3ad34",
+  "id": "04900143-d116-15c6-f88a-dbdb26671576",
+  "immutable": false,
+  "name": "冻结 PRD 的验收条件受已核实的进程级实例标识生成行为影响。接受逐 Host 核验属于验收口径决定，只有已授权人工可以确认。",
+  "revision": 2,
+  "scope": "project:2ac47077-3dd4-46eb-9b96-4d164e88ae21",
+  "signed_reason": "按用户本次设计门禁委托核对原始已签 PRD、恢复前 HTTP 原响应、同一恢复 Host 上三次真实认证请求及冻结源码的 Lifecycle::new。每个 Host 进程生成自己的实例标识，实例内保持稳定。仅对 AC-2/AC-3 该字段实施逐实例核验。状态、修订号和其余字段仍按入口逐值核对，完整原始响应和 CLI 约束均保留。",
+  "supersedes": null,
+  "type": "workflow_pending_decision",
+  "version": 1
+}

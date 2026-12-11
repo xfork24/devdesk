@@ -1,0 +1,210 @@
+{
+  "content_hash": "019ca5af82a595d4a9ffe89208a50b6e38bc425e094bb19c26e0089652b3656d",
+  "created_at": 1797009365215,
+  "data": {
+    "artifact_id": "b18f5af2-f3f5-7625-f33f-8e283f9b1420",
+    "delivery_ref": "software-development.delivery-review:5",
+    "execution_id": "b9c63585-8104-cfc9-05e4-aaf60b25333e",
+    "input_digest": "ea5b4de3ab1dd532439b98c99d1b7f41118a57c2010b2fcba542f7b7aac1248a",
+    "input_manifest_ref": "workflow-inputs:b9c63585-8104-cfc9-05e4-aaf60b25333e",
+    "port": "result",
+    "provenance": {
+      "kind": "agent",
+      "runtime_executions": [
+        {
+          "execution_id": "def64c7d-b288-c112-38c3-8524f2e21439",
+          "image_digest": "sha256:3a329fe911b275af2f74571fae36a3aa62a908658a99c8d9cae6997beb3aa44b",
+          "operation_id": "c389fcde-2c08-f1cb-0c30-3b340367ced7",
+          "protocol_artifact": "dc7088ca-5ebc-4b48-83cd-099aa6713f25",
+          "scope": "Observed outer harness execution for this exact Turn; does not attest arbitrary nested or remote programs.",
+          "session_id": "4ee8f868-03f7-7980-4f89-62547cb87045",
+          "turn_id": "037af39e-5633-96f1-961e-df814f947e08",
+          "writer_revoked": true
+        }
+      ],
+      "spec_refs": [
+        "software-development.spec-delivery-review:4"
+      ],
+      "turn_id": "037af39e-5633-96f1-961e-df814f947e08",
+      "value_digest": "c8965df01af2d8447d535c15b5ae27831a7d089fa9bdfff2e08502fffd0d7f59"
+    },
+    "spec_validation": {
+      "checker": "spec-primitives/v1",
+      "checks": [
+        {
+          "evidence_required": false,
+          "key": "check-review-findings-and-evidence",
+          "kind": "semantic",
+          "name": "评审结论与定位证据",
+          "passed": null,
+          "spec_ref": "software-development.spec-delivery-review:4",
+          "status": "requires_judgment"
+        },
+        {
+          "evidence_required": false,
+          "key": "check-review-author-and-provenance",
+          "kind": "semantic",
+          "name": "独立评审与来源归属",
+          "passed": null,
+          "spec_ref": "software-development.spec-delivery-review:4",
+          "status": "requires_judgment"
+        },
+        {
+          "evidence_required": false,
+          "key": "check-review-target-consistency",
+          "kind": "semantic",
+          "name": "评审对象与版本一致性",
+          "passed": null,
+          "spec_ref": "software-development.spec-delivery-review:4",
+          "status": "requires_judgment"
+        }
+      ],
+      "delivery_ref": "software-development.delivery-review:5",
+      "format_schema_error": null,
+      "semantic_quality": "requires_judgment",
+      "spec_refs": [
+        "software-development.spec-delivery-review:4"
+      ],
+      "structure_valid": true,
+      "value_digest": "c8965df01af2d8447d535c15b5ae27831a7d089fa9bdfff2e08502fffd0d7f59"
+    },
+    "value": {
+      "approve": false,
+      "checks": [
+        {
+          "evidence": "平台范围差异从 eb8e068936a8f37753698848efb1ed73a2cf6ee7 到 f7d974ada57ac27f6d42e3892ae56c995dfa7a52，实现增量从 Red 检查点 a5f1fd71b0f87b77309ef0160e5fb8922882a22f 到同一候选。只读工作区七个变更文件的内容摘要均与范围差异的候选 blob 相符（命令观察 f3fd68）。差异第 138–149 行新增正确的 SPI 清单项，冻结任务 /data/scope 未列入该生成文件。须经授权将该路径纳入任务后重新封存，或提交同时通过文档检查且符合现有写入范围的候选。候选上直接执行 python3 scripts/check/check-docs.py 退出 1，因容器缺少 git，未到达清单比较（1d818c）。只读选择同一脚本内置的源码归档分支后，117 份文档、清单及链接检查通过，退出 0（819177）。",
+          "key": "check-scope-and-version",
+          "locations": [
+            {
+              "locator": {
+                "pointer": "/data/scope",
+                "type": "json_pointer"
+              },
+              "source_ref": "execution-input:b9c63585-8104-cfc9-05e4-aaf60b25333e:task",
+              "value_digest": "d796eab02fa73b02f9a5e290de2cf0e3c0d3d2fe2a3d56bb207eab471c4a62e1"
+            },
+            {
+              "locator": {
+                "pointer": "/scope_changes/base_revision",
+                "type": "json_pointer"
+              },
+              "source_ref": "execution-input:b9c63585-8104-cfc9-05e4-aaf60b25333e:workspace",
+              "value_digest": "ed16c23eb1a4802223301300595a8fa4b0bddd362f20450e91079283aea92ec8"
+            },
+            {
+              "locator": {
+                "pointer": "/revision",
+                "type": "json_pointer"
+              },
+              "source_ref": "execution-input:b9c63585-8104-cfc9-05e4-aaf60b25333e:workspace",
+              "value_digest": "ed16c23eb1a4802223301300595a8fa4b0bddd362f20450e91079283aea92ec8"
+            },
+            {
+              "locator": {
+                "pointer": "/base_revision",
+                "type": "json_pointer"
+              },
+              "source_ref": "execution-input:b9c63585-8104-cfc9-05e4-aaf60b25333e:changes",
+              "value_digest": "cf8abf76c9271ffe0f59ae34c3e1f2a74ad00b3c6ec1521438473308f81914bb"
+            },
+            {
+              "locator": {
+                "end": 149,
+                "start": 138,
+                "type": "lines"
+              },
+              "source_ref": "execution-input:b9c63585-8104-cfc9-05e4-aaf60b25333e:diff",
+              "value_digest": "d16b992ff9949307e11c1dab9b0329663320645ebb57f5149b796cc558ba2907"
+            }
+          ],
+          "passed": false
+        },
+        {
+          "evidence": "认证 HTTP detail=1 与 CLI --describe 共用详情装配，在 discovery 同级返回编译嵌入的描述符，版本为整数 1，workflow、skill、platform 各一次。默认 HTTP 与 CLI --print 仍调用 Capabilities::current()，不触发描述符解析。详情新增路径只访问进程内数据。现有 workspace 检查、生命周期字段、目录装配和 RPC 契约得到保留。实际 Host 行为与性能仍由制品验收核验。",
+          "key": "check-content-and-interfaces",
+          "locations": [
+            {
+              "locator": {
+                "end": 22,
+                "start": 11,
+                "type": "lines"
+              },
+              "source_ref": "execution-input:b9c63585-8104-cfc9-05e4-aaf60b25333e:design",
+              "value_digest": "1b0e5f28376411799d0eaf3b450818505ded2891b0cfd90da4c92ea65609cafd"
+            },
+            {
+              "locator": {
+                "end": 99,
+                "start": 13,
+                "type": "lines"
+              },
+              "source_ref": "execution-input:b9c63585-8104-cfc9-05e4-aaf60b25333e:diff",
+              "value_digest": "d16b992ff9949307e11c1dab9b0329663320645ebb57f5149b796cc558ba2907"
+            },
+            {
+              "locator": {
+                "end": 137,
+                "start": 100,
+                "type": "lines"
+              },
+              "source_ref": "execution-input:b9c63585-8104-cfc9-05e4-aaf60b25333e:diff",
+              "value_digest": "d16b992ff9949307e11c1dab9b0329663320645ebb57f5149b796cc558ba2907"
+            }
+          ],
+          "passed": true
+        },
+        {
+          "evidence": "平台 Red 操作 cbb0289e-c326-8840-ab39-bcf8f1f17958 在 a5f1fd71b0f87b77309ef0160e5fb8922882a22f 因编译输入缺失触发业务断言，退出 1。Green 操作 5de36cd9-ca10-2934-63ac-85674c1d7b26 在 f7d974ada57ac27f6d42e3892ae56c995dfa7a52 退出 0，通过 1 项。两份 external 回执的配方摘要和用例快照一致，并与工作区用例 SHA-256 一致（命令观察 f7a882）。独立用例仅出现在任务范围累积差异，实现增量未修改该文件。",
+          "key": "check-evidence-provenance",
+          "locations": [
+            {
+              "locator": {
+                "pointer": "/execution",
+                "type": "json_pointer"
+              },
+              "source_ref": "execution-input:b9c63585-8104-cfc9-05e4-aaf60b25333e:red",
+              "value_digest": "762a94c66f199d2f169673d6f2d28e23782658e14b45988e9c348949855be34b"
+            },
+            {
+              "locator": {
+                "pointer": "/execution",
+                "type": "json_pointer"
+              },
+              "source_ref": "execution-input:b9c63585-8104-cfc9-05e4-aaf60b25333e:green",
+              "value_digest": "433e99f0601092348fe2855cd2aba9923e6414e265a7702d7d69e3fb88474999"
+            },
+            {
+              "locator": {
+                "pointer": "/diff",
+                "type": "json_pointer"
+              },
+              "source_ref": "execution-input:b9c63585-8104-cfc9-05e4-aaf60b25333e:changes",
+              "value_digest": "cf8abf76c9271ffe0f59ae34c3e1f2a74ad00b3c6ec1521438473308f81914bb"
+            },
+            {
+              "locator": {
+                "end": 198,
+                "start": 163,
+                "type": "lines"
+              },
+              "source_ref": "execution-input:b9c63585-8104-cfc9-05e4-aaf60b25333e:diff",
+              "value_digest": "d16b992ff9949307e11c1dab9b0329663320645ebb57f5149b796cc558ba2907"
+            }
+          ],
+          "passed": true
+        }
+      ],
+      "summary": "候选 f7d974ada57ac27f6d42e3892ae56c995dfa7a52 暂不放行。SPI 文件清单已修复，但生成文件 docs/crates/devdesk-spi/files.md 超出冻结的实现写入范围。HTTP 与 CLI 的详情实现符合设计，平台 Red/Green 有效。"
+    }
+  },
+  "definition_id": "b9c63585-8104-cfc9-05e4-aaf60b25333e",
+  "id": "285c8364-5536-952d-671f-fe8d97b895db",
+  "immutable": true,
+  "input_ref": "devdesk-material-input:{\"source_id\":\"285c8364-5536-952d-671f-fe8d97b895db\",\"pointer\":\"\",\"value_digest\":\"c8965df01af2d8447d535c15b5ae27831a7d089fa9bdfff2e08502fffd0d7f59\"}",
+  "name": "result",
+  "revision": 1,
+  "scope": "project:2ac47077-3dd4-46eb-9b96-4d164e88ae21",
+  "supersedes": null,
+  "type": "workflow_output",
+  "version": 1
+}

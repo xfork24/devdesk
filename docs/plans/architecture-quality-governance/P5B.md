@@ -1,5 +1,7 @@
 # P5b 测试工程师的 Skill 改进
 
+[原始验收方案与输入](acceptance/README.md)
+
 ## 实现
 
 软件开发包提供可选的测试工程师 Agent、提案与反馈 Workflow、Skill、Spec 和 Delivery。Agent 使用 L0 的自我改进 Capability 协议，默认绑定 Codex Harness 与 GPT‑6.2 Sol High。通过新的 Capability 修订切换 Model、Harness 和所需资源。这一试点选择一个确切的 Agent 作为项目测试工程师和提案者，对照期间两版保持同一 Model、Harness、权限和其他方法资源。 [角色 Capability](../../../plugins/software-development/catalog/capabilities/builtin-capability-test-method-improvement-gpt-6-2-sol-codex-v2.json) · [L0 配置](RSI.md#l0-自我改进-capability)

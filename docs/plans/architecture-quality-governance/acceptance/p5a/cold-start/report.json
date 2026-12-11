@@ -1,0 +1,17 @@
+{
+  "passed": true,
+  "project": "b5a81540-c378-49a9-9fdd-cd1e46d66453",
+  "agent": "software-development.agent-gpt-6-2-sol-team-manager:11",
+  "role": "software-development.role-team-manager:2",
+  "workflow_v1": "software-development.p5a.project-release:1",
+  "workflow_v2": "software-development.p5a.project-release:2",
+  "run_v1": "2e44b8a7-1254-9fb7-acf7-30fd60b41bb8",
+  "run_v2": "903fd82a-c7ec-4421-df3f-a13f65e72947",
+  "failed_step": "c5eea0aa-02e8-d6ba-2e93-99ce1e0078e4",
+  "native_sessions": [
+    "01a26534-77bd-7ab2-aa0c-5d7594b4b024",
+    "01a26536-0d48-7661-b44b-1d09d20a533b"
+  ],
+  "host_sha256": "0187a0462f4bd45723265531b4f58f1db148a352d35c409939d5d1361379f9a4",
+  "archive_sha256": "cb3dc5c9db4d6880da694ed03bb13dbc2b234f5e30adb007829cb4e7562100e6"
+}

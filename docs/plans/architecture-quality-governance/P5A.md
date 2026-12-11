@@ -1,5 +1,7 @@
 # P5a 团队主管生成与改进工作流
 
+[原始验收方案与输入](acceptance/README.md)
+
 ## 试点条件
 
 隔离项目安装从软件开发包抽取的最小包，复用团队主管 Role `software-development.role-team-manager:2`、Agent `software-development.agent-gpt-6-2-sol-team-manager:11`、Capability `software-development.capability-team-manager-gpt-6-2-sol-codex:8` 及其已有 Skill。真实 Codex Harness 执行主管会话。包中没有 Workflow 或 Standard 入口，项目启动前没有已选工作配置。主管获得验收要求、不可变 Spec、受托项目范围和现有工具契约，从空白定义初版。 [试点包构建](../../../tests/fixtures/p5a/build.mjs) · [验收入口](../../../tests/live/p5a_team_manager.py)

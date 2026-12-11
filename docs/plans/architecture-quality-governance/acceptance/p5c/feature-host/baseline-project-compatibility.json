@@ -1,0 +1,66 @@
+{
+  "installed_package": "f4f39114c2755d37f8905167e5f7b6c8c61e85d1132250ba86cfa91de98c3c3c",
+  "project_id": "052f4063-edb1-40b6-98ae-c6f4097dc3ac",
+  "empty": {
+    "revision": 0
+  },
+  "configured": {
+    "policy": {
+      "baseline_ref": "software-development.p5c-trial.inspect:1",
+      "editable_fields": {},
+      "enabled": true,
+      "failure_code": "domain_handler_rejected",
+      "failure_step": "verify",
+      "feedback_workflow_ref": "software-development.workflow-platform-improvement-feedback:1",
+      "max_attempts": 1,
+      "platform": {
+        "delivery_workflow_ref": "software-development.workflow-feature-development:17",
+        "entity_type_ref": "software-development.feature:1",
+        "package_digest": "f4f39114c2755d37f8905167e5f7b6c8c61e85d1132250ba86cfa91de98c3c3c"
+      },
+      "proposal_workflow_ref": "software-development.workflow-platform-improvement-proposal:1",
+      "proposer_ref": "builtin-devdesk-agent-administrator:2",
+      "required_skill_refs": [
+        "builtin-skill-agent-improvement:1",
+        "builtin-devdesk-skill-platform-improvement:1"
+      ],
+      "selection_ref": "052f4063-edb1-40b6-98ae-c6f4097dc3ac:1",
+      "verification_cases": []
+    },
+    "revision": 1
+  },
+  "readback": {
+    "data": {
+      "baseline_ref": "software-development.p5c-trial.inspect:1",
+      "editable_fields": {},
+      "enabled": true,
+      "failure_code": "domain_handler_rejected",
+      "failure_step": "verify",
+      "feedback_workflow_ref": "software-development.workflow-platform-improvement-feedback:1",
+      "max_attempts": 1,
+      "platform": {
+        "delivery_workflow_ref": "software-development.workflow-feature-development:17",
+        "entity_type_ref": "software-development.feature:1",
+        "package_digest": "f4f39114c2755d37f8905167e5f7b6c8c61e85d1132250ba86cfa91de98c3c3c"
+      },
+      "proposal_workflow_ref": "software-development.workflow-platform-improvement-proposal:1",
+      "proposer_ref": "builtin-devdesk-agent-administrator:2",
+      "required_skill_refs": [
+        "builtin-skill-agent-improvement:1",
+        "builtin-devdesk-skill-platform-improvement:1"
+      ],
+      "selection_ref": "052f4063-edb1-40b6-98ae-c6f4097dc3ac:1",
+      "verification_cases": []
+    },
+    "id": "workflow_improvement_policy:052f4063-edb1-40b6-98ae-c6f4097dc3ac",
+    "revision": 1
+  },
+  "stale_update": {
+    "method": "workflow.improvement.configure",
+    "code": "revision_conflict",
+    "message": "项目改进策略已变化"
+  },
+  "missing_request": {
+    "revision": 0
+  }
+}

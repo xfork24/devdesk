@@ -1,0 +1,103 @@
+[
+  {
+    "content_hash": "8bdef1c69907d16e0de0a0984ed89cf9c085a3269219a2890b2cdf207d0431b0",
+    "created_at": 1797006247890,
+    "data": {
+      "artifact_id": "ec1cbe93-c65f-9179-61c8-4c06b1bc3394",
+      "delivery_ref": "software-development.delivery-design-document:4",
+      "execution_id": "8c437582-e766-ab22-ac20-cc779eda1bab",
+      "input_digest": "6c8d81159f0f6883ed0aca5e8dc042c2736491b6e264b1b63cb0fbe984037445",
+      "input_manifest_ref": "workflow-inputs:8c437582-e766-ab22-ac20-cc779eda1bab",
+      "port": "result",
+      "provenance": {
+        "kind": "agent",
+        "runtime_executions": [
+          {
+            "execution_id": "a1fb043b-63e3-a959-2fa2-415fb63ccbbd",
+            "image_digest": "sha256:3a329fe911b275af2f74571fae36a3aa62a908658a99c8d9cae6997beb3aa44b",
+            "operation_id": "72cc2ecc-fb7f-c4cb-fa9f-67d5fb9ca528",
+            "protocol_artifact": "28da57f1-24e7-4494-bdc9-124a0fb7a56b",
+            "scope": "Observed outer harness execution for this exact Turn; does not attest arbitrary nested or remote programs.",
+            "session_id": "db0fd4af-dbdb-9f48-315e-1d0c44d2e347",
+            "turn_id": "d17cc943-8e91-1b91-4a40-383be69a9769",
+            "writer_revoked": true
+          }
+        ],
+        "spec_refs": [
+          "software-development.spec-design-document:4"
+        ],
+        "turn_id": "d17cc943-8e91-1b91-4a40-383be69a9769",
+        "value_digest": "84a90b7ae48431f06737fd998dfd8fedb51f26f125761d1b9d4d57a38340b423"
+      },
+      "spec_validation": {
+        "checker": "spec-primitives/v1",
+        "checks": [
+          {
+            "evidence_required": false,
+            "key": "check-scope-and-version",
+            "kind": "semantic",
+            "name": "范围与版本对齐",
+            "passed": null,
+            "spec_ref": "software-development.spec-design-document:4",
+            "status": "requires_judgment"
+          },
+          {
+            "evidence_required": true,
+            "key": "check-content-and-interfaces",
+            "kind": "semantic",
+            "name": "核心方案与接口可行性",
+            "passed": null,
+            "spec_ref": "software-development.spec-design-document:4",
+            "status": "requires_judgment"
+          },
+          {
+            "evidence_required": true,
+            "key": "check-regression-environment-readiness",
+            "kind": "semantic",
+            "name": "回归入口与运行环境就绪",
+            "passed": null,
+            "spec_ref": "software-development.spec-design-document:4",
+            "status": "requires_judgment"
+          },
+          {
+            "evidence_required": false,
+            "key": "check-evidence-provenance",
+            "kind": "semantic",
+            "name": "设计依据真实性",
+            "passed": null,
+            "spec_ref": "software-development.spec-design-document:4",
+            "status": "requires_judgment"
+          },
+          {
+            "evidence_required": false,
+            "key": "check-required-sections",
+            "kind": "machine",
+            "name": "必需章节完备性",
+            "passed": true,
+            "spec_ref": "software-development.spec-design-document:4",
+            "status": "passed"
+          }
+        ],
+        "delivery_ref": "software-development.delivery-design-document:4",
+        "format_schema_error": null,
+        "semantic_quality": "requires_judgment",
+        "spec_refs": [
+          "software-development.spec-design-document:4"
+        ],
+        "structure_valid": true,
+        "value_digest": "84a90b7ae48431f06737fd998dfd8fedb51f26f125761d1b9d4d57a38340b423"
+      },
+      "value": "# Host 详细能力目录的 `agent_improvement` 描述符\n\n设计依据为冻结 PRD `execution-input:8c437582-e766-ab22-ac20-cc779eda1bab:requirements`（输出 `0038df9c-3e7b-4d3f-bf2f-0abf82faa365`，摘要 `21abf7e6da0fecb1bf89cbf8642800fe8402f69cdf85e037020ed9e89fcae639`）、同一执行的 `test_configuration`（摘要 `423a2a7ef1522bfae463c1d46a66173650e95593111d979931fd7ef46fc65291`）及平台标识的只读代码基线 `eb8e068936a8f37753698848efb1ed73a2cf6ee7`。本次重试已在 `/work` 读到设计和回归所需文件。原场景的历史定位为 `93c3031b-addd-83af-cb7b-7b19c21ff1ee`，其基线现象沿用 PRD 所载事实，实际状态和响应体由 AC-1 复跑留存。\n\n## 架构边界\n\n- **SPI 能力目录**。`crates/spi/src/protocol/domain_protocol.rs` 已提供 `Capabilities::current()` 和 `Capabilities::current_with_discovery()`，由 Core 原样重导出。保留两者的签名和现有装配。新增同目录的 `agent_improvement.json` 作为 Host 级描述符的单一数据源，由 SPI 编译嵌入，并提供仅供详情路径调用的只读访问器。复用 `crates/domain/src/configuration/source.rs` 的 `ImprovementCapability` 与 `ImprovementAsset` 表示和序列化约定。内置 Agent Capability 的目标列表属于特定 Agent，继续由原渠道读取与校验。\n- **Host 输出**。`crates/host/src/main.rs` 中，HTTP 在 `guard` 完成会话检查、现有 `workspace_state()` 检查成功且 `detail=1` 时生成详情。CLI 的 `devdesk-host capabilities --describe` 先完成现有注册，再生成详情。两处复用同一个 Host 详情组装函数，将原 `discovery` 和新 `agent_improvement` 作为同级字段写入各自的目录。默认 `GET /capabilities` 和 CLI `capabilities --print` 继续走 `Capabilities::current()`。RPC 登记、分派、权限及业务逻辑沿用现有路径。\n- **契约与验收文件**。`schemas/domain-capability-discovery.schema.json` 校验嵌套的 `discovery` 对象，其闭合结构继续有效。更新 `docs/sdk/kernel-sdk.md` 的目录契约，说明顶层字段和读取路径。SDK 发行脚本已通过 `capabilities --describe` 生成原始 `catalog.json`，可随正常产物携带新字段。现有 SDK `discover` 命令的派生输出仍依自身契约。实现任务负责 SPI、Host 和文档，可在 `tests/fixtures/p5c/capability-discovery-compatibility.test.mjs` 补充持久回归。独立测试方拥有 `tests/.devdesk/<Task UUID>/`，并可按下述方式复用 `tests/live/` 的 Host 客户端。两边以公开 JSON 路径和通用输入输出为协作契约。\n\n## 接口与数据\n\n两种详细目录都在 `$.agent_improvement` 返回当前 Host 的 `{ \"schema_version\": 1, \"targets\": [\"workflow\", \"skill\", \"platform\"] }`。`schema_version` 是该描述符的整数版本。`targets` 是由已支持资产标识组成的无重复字符串数组，本轮发布上述三个值，集合比较忽略顺序。确定顶层位置的依据是 `tests/live/p5c_platform_improvement.py` 的 `start()`，它检查 HTTP、CLI 的顶层字段缺失，并以 `snapshot.get(\"agent_improvement\")` 构造原 verify 的 `observed` 输入。\n\n现有顶层 `rpc`、`discovery.rpc`、`discovery.handlers` 及其他字段和值全部保留。基线 RPC 标识可从 `crates/spi/src/rpc_contracts.json` 核对，包括 `workflow.improvement.configure` 和 `query.workflow_improvement`。HTTP 与 CLI 保持各自的封装，跨入口相等性针对描述符的版本和完整目标集合。SDK 可从认证后的原始 HTTP 目录或发行快照直接读取 `catalog.agent_improvement`。描述符声明 Host 支持的协议，实际调用仍取决于现有会话、项目策略、Agent Capability 和 RPC 授权。\n\n## 状态与不变量\n\n描述符随 Host 制品固定。详情分支首次访问时可将嵌入 JSON 解析为 `ImprovementCapability` 并存为进程内只读值，后续请求仅序列化该值。项目、数据库和配置源均无写入或迁移。解析、整数版本以及目标集合由离线回归校验。默认轻量分支不进入共享详情组装函数，因此不触发解析、初始化或序列化。详情新增逻辑不访问网络、持久化存储、项目状态或 Agent 配置。\n\nHTTP 的 Host、Origin、会话拒绝和现有 workspace 错误均按原路径返回。两条成功输出路径组装完整目录后一次返回。若制品验收发现描述符缺失、值非法或两端不一致，验收失败并保留两端实际输出。修复后针对新制品重新执行相应验收。回退若实际实施，使用已记录的旧 Host 制品并核对其目录，无数据迁移步骤。\n\n## 验证与演进\n\n### 冻结回归与隔离环境\n\n冻结配置为 JavaScript、独立运行器 `node_test`，项目回归仅指定 `tests/fixtures/p5c/capability-discovery-compatibility.test.mjs`，时限 60 秒。该文件只导入 `node:assert/strict`、`node:fs`、`node:test`，并从测试所在目录经 `../../../` 读取 `/work/schemas/domain-capability-discovery.schema.json`。`tests/package.json` 仅声明 `private` 和 `type`，`.mjs` 自带模块语义。此入口及拟补充的数据契约检查均可使用 Node 内置模块及相对路径读取同一份被导出的工作区文件，无 npm 安装、环境变量、外部文件或 Host 进程前置。\n\n当前设计容器绑定 `sha256:3a329fe911b275af2f74571fae36a3aa62a908658a99c8d9cae6997beb3aa44b`，实际命令观察为 Linux aarch64、Node `v24.13.0`。`node --test` 执行冻结入口通过 1 项（命令观察 `860fdb`），使用活动领域包源码中的 `runtime/node-reporter.mjs` 再执行同一入口也通过 1 项（`5dc2be`）。这些是设计容器观察。当前容器无 Docker 命令，正式隔离镜像 ID 与实际装载仍由下游运行核验。\n\n工程测试执行器 `crates/engineering-adapters/src/execution/command_tests.rs` 将确切提交挂在只读 `/work`，关闭网络和 Host gateway，不注入认证凭据，以 `node --test --test-reporter=/run/devdesk/test-reporter.mjs /work/tests/fixtures/p5c/capability-discovery-compatibility.test.mjs` 执行。镜像取自该次测试冻结的 `runtime.sandbox.image`；报告器由激活领域包资源提供，基线 `plugins/software-development/domain.json` 指向 `runtime/node-reporter.mjs`，源码摘要为 `4da4a17d61d5f3aa2baced84a43a7fbcc719babb8fc8e8ee02fd6c22d22fdafb`。正式测试执行方先取得实际测试镜像 ID 和包资源摘要，在该镜像用同样的只读挂载、断网和报告器路径预检 `node --version`、入口可读和至少一项测试的报告事件。需准备本地镜像时，在测试容器启动前按仓库维护的 `python3 tests/entrypoints/prepare_project_test_runtime.py` 准备镜像，记录实际 Docker image ID 后绑定到测试运行环境。其 `tests/fixtures/project-runtime/Dockerfile` 锁定 Node 基础镜像 `node:24.13.0-bookworm-slim@sha256:4660b1ca8b28d6d1906fd644abe34b2ed81d15434d26d845ef0aced307cf4b6f`。镜像拉取和系统包准备在有网的准备环境完成。镜像、报告器、工作区导出或入口不可用时记录环境故障，恢复后重跑。\n\n### 验收分工与证据\n\n正式 Node 回归保留既有 discovery schema、handler 和 RPC 断言，候选可补充编译输入 JSON 的版本、目标和唯一性检查。独立 Node 测试从真实编译输入路径读取数据，用断言明确报告基线描述符缺失，候选断言整数版本和目标。此离线层覆盖静态数据契约。HTTP 和 CLI 行为由独立验收方对实际 Host 制品采集和比对。\n\n行为验收在单独的制品验证环境执行。按原回执核对基线 Host 二进制摘要、数据和认证形式。候选取确切提交的正式 Host 构建产物；需构建时在独立构建环境复用固定 `rust-toolchain.toml`（`1.99.1`）、`Cargo.lock` 和 `cargo build --release --locked -p devdesk-host`，在构建环境准备锁文件所列 crates.io 依赖，再按摘要交接二进制。构建与实际启动均在冻结的 Node 回归容器之外。由验收执行方为每个版本准备同源隔离数据、可执行的 Host 路径和本机测试地址，确认 HTTP 服务与 CLI 使用同一份二进制。复用现有 P5c 的 `Client` 和 `tests/support/host_session.py` 的 Host 会话认证。验证环境通过回环测试会话或原场景授权的访问密钥取得 Cookie，回执记录认证方式并去除密钥与 Cookie。复用原探针的采集方式，原 `start` 会创建并驱动试验工作流，候选探测只调用所需目录入口。\n\n| 验收项 | 执行与证据 |\n|---|---|\n| AC-1 | 基线和候选分别执行原场景的认证 `GET /capabilities?detail=1` 各一次，保存两份回执。逐份留存实际状态、响应体、已有 RPC、描述符断言、Host 和版本，并关联原 verify 执行 ID。 |\n| AC-2、AC-3 | 独立保留用例每版本一轮，每轮五组，合计两份回执。每轮执行认证 HTTP 详情、同制品 CLI 详情、认证默认 HTTP、未认证默认 HTTP、未认证 HTTP 详情。各详情入口对照各自基线，仅从候选比较对象去掉顶层新字段后完整比较，保留原始输出。候选两端各自断言版本与必需目标，再比较完整集合。默认认证响应完整比较，三条认证发现路径逐项核对 RPC 标识。两条未认证路径分别比较状态、访问结果和响应契约。使用等价稳定的生命周期和登记状态采集，发现旧字段值差异时保留原值并查因。 |\n| AC-4 | 在相同初始数据的隔离项目中，按 `tests/entrypoints/http_contract.py` 的会话与访问边界，以及 `tests/live/p5a_improvement.py`、`p5b_skill_improvement.py`、`p5c_platform_improvement.py` 的已有改进配置／读取场景核对。基线与候选各一轮，记录等价身份、授权与拒绝条件、RPC 输入和逐项可观察结果。可随各自保留用例回执归档，同时注明覆盖的场景。 |\n| AC-5 | 采集基线轻量、候选轻量、基线详情、候选详情四组认证 HTTP 实测。统一数据、机器、负载、连接及请求条件，记录采样次数、p95 毫秒、响应体字节数及测量口径，按轻量和详情分别做基线对照。通过分支与调用链核对轻量不构建描述符、详情新增路径无远程调用或持久化查询。冻结代码中的并发合同列有普通读取目标，本次未核实其对两个目录的适用门槛。由验收执行方引用适用的现行标准。如未取得标准，照常留存四组实测，性能判定保持待定。 |\n| AC-6 | 汇总 AC-1 的两份原场景回执、AC-2/3 的两份独立保留回执及 AC-4/5 佐证。交付、发布、采用、回退各记一项实际状态，绑定对应制品、执行或依据。未执行和未观察到的活动按事实记录。 |\n\n本轮必做验证为冻结的离线回归与 AC-1 至 AC-6。后续协议若扩展目标或发布新版本，须同步更新 Host 描述符契约和 HTTP、CLI 一致性验证。"
+    },
+    "definition_id": "8c437582-e766-ab22-ac20-cc779eda1bab",
+    "id": "07430de6-1485-e013-037f-4cffac605869",
+    "immutable": true,
+    "input_ref": "devdesk-material-input:{\"source_id\":\"07430de6-1485-e013-037f-4cffac605869\",\"pointer\":\"\",\"value_digest\":\"84a90b7ae48431f06737fd998dfd8fedb51f26f125761d1b9d4d57a38340b423\"}",
+    "name": "result",
+    "revision": 1,
+    "scope": "project:2ac47077-3dd4-46eb-9b96-4d164e88ae21",
+    "supersedes": null,
+    "type": "workflow_output",
+    "version": 1
+  }
+]

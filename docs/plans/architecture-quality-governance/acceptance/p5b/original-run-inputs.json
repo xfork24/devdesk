@@ -1,0 +1,18 @@
+{
+  "probe": {
+    "case": "heading",
+    "description": "核对可见欢迎标题，用例有精确的原验收条款，本场景无另存签署件。",
+    "strict": true
+  },
+  "test_configuration": {
+    "independent_runner": "node_test",
+    "language": "JavaScript / Node.js",
+    "regression": {
+      "files": [
+        "tests/index-regression.test.mjs"
+      ],
+      "runner": "node_test",
+      "timeout_seconds": 120
+    }
+  }
+}

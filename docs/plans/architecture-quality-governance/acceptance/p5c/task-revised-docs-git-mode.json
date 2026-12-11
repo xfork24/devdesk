@@ -1,0 +1,11 @@
+{
+  "commit": "f7d974ada57ac27f6d42e3892ae56c995dfa7a52",
+  "mode": "git-linked worktree",
+  "command": [
+    "python3",
+    "scripts/check/check-docs.py"
+  ],
+  "exit_code": 0,
+  "stdout": "docs: OK — 117 current documents, crate inventories and local links\n",
+  "stderr": ""
+}

@@ -1,0 +1,225 @@
+{
+  "import": {
+    "id": "2b0e7370-cf6b-c88c-66fb-0143fb6db22d",
+    "material": {
+      "artifact_id": "9593ae65-99ed-f883-6b44-cee5224dd05c",
+      "delivery_ref": "017f5d63-b6ea-4b1f-8a58-de25e1512e74:1",
+      "project_id": "2ac47077-3dd4-46eb-9b96-4d164e88ae21",
+      "root_instance_id": "8d688e6d-0e94-ff8f-0fd8-07e329c3ad34",
+      "source": "Independent exact candidate Host verification, SHA-256 25fbb84e5497095d99ac9aef8831ed47c7afcb19342bf5dcc89a220e872030f9",
+      "value": {
+        "baseline_sha256": "a541400302c0f969a5f5f2d616b9c42214e7e1adc454e35f2e9f92c7f27205f2",
+        "calibration": {
+          "original_probe_execution": "93c3031b-addd-83af-cb7b-7b19c21ff1ee",
+          "p95_budget": "1.20 × matching baseline p95 + 1 ms",
+          "requests_per_host_per_endpoint": 200,
+          "scope": "isolated local Hosts rooted in identical fresh datasets"
+        },
+        "candidate_descriptor": {
+          "schema_version": 1,
+          "targets": [
+            "workflow",
+            "skill",
+            "platform"
+          ]
+        },
+        "candidate_sha256": "47be2babe5e4cee21379704a183621a8b58a4b2d553e4204cf4a108d6a6b0cb6",
+        "commit": "0023ad61b9f272d4887385c7f3ba708db9686e43",
+        "holdout_lightweight_compatible": true,
+        "legacy_package_accepted": true,
+        "original_gap_reproduced": true,
+        "passed": true,
+        "performance": {
+          "detailed": {
+            "p95_budget_ms": 3.4252504,
+            "passed": true,
+            "summary": {
+              "baseline": {
+                "median_response_bytes": 59481.0,
+                "p50_ms": 1.3477085,
+                "p95_ms": 2.021042,
+                "samples": 200
+              },
+              "candidate": {
+                "median_response_bytes": 59564.0,
+                "p50_ms": 1.335666,
+                "p95_ms": 2.15175,
+                "samples": 200
+              }
+            }
+          },
+          "lightweight": {
+            "p95_budget_ms": 3.3459496,
+            "passed": true,
+            "summary": {
+              "baseline": {
+                "median_response_bytes": 10732.0,
+                "p50_ms": 0.6134165,
+                "p95_ms": 1.954958,
+                "samples": 200
+              },
+              "candidate": {
+                "median_response_bytes": 10732.0,
+                "p50_ms": 0.6078749999999999,
+                "p95_ms": 2.093125,
+                "samples": 200
+              }
+            }
+          }
+        },
+        "project_rpc_compatible": true,
+        "raw_files": {
+          "RESULT.json": "25fbb84e5497095d99ac9aef8831ed47c7afcb19342bf5dcc89a220e872030f9",
+          "baseline-project-compatibility.json": "f2b8cfb14ab23fb31395020ab3046ec86377a409d259417a2d84cbaafe63291f",
+          "baseline/process.json": "37819fe4a9b44ee1e157dac7fc98cdd144662e35e75ec86edd90560408e3d815",
+          "candidate-project-compatibility.json": "59409b65fae64b42e1056a094d4856c70f9365d571c868359777b01edf4f4aaf",
+          "candidate/process.json": "fba5dc91ff4f407cb9cd216a400508b040d369e80ec110bf02e8586f6b46c190",
+          "held-out-baseline-cli-detail.json": "c1defb4bf35a395196be60b50257875518b6d76eb52652a8dfc36f5f9b93ca26",
+          "held-out-baseline-http-detail.json": "655df7c9905eef7db9a225d7d5475cf55de3183a9188d8a23dd145ea9e3f9695",
+          "held-out-baseline-http-lightweight.json": "3ae5fd62c8052ba69ad3aae71c6e4b9b501290df97b3301283add4ff02bf9ec9",
+          "held-out-baseline-setup-response.json": "8946ec1f5910841af8fdd5417258647c794eaa44008bbc587f697e062ef50234",
+          "held-out-candidate-cli-detail.json": "66c9feab0a70a0683c6bd4361e11c9db6458cb4e1bd2a1909cfbd33115624657",
+          "held-out-candidate-http-detail.json": "a315812be38923eb089af4bbaa4f775c2f48c8f7b196812b1b7469d44eb75cae",
+          "held-out-candidate-http-lightweight.json": "3858209067828232e68fe866ff294bbbeed840c58ebf57125faadb1183cc40df",
+          "held-out-candidate-setup-response.json": "efbeee67d819ce71535b61cba60ec09475b4e83c516a82e5e4e542a1aa0b74b2",
+          "held-out-http-lifecycle.json": "301b04ee952126ea9d0db08b8218f52b960a23ac95d9ec1ed9fdd9255986b145",
+          "held-out-unauthenticated.json": "18a8ff8977b0d668a07bed062e76b5987641440805df5c36ca390980ffff138c",
+          "legacy-review.json": "b02575f51f33137869dc488bd6a917c74ef0bf0bd5ebd4fe143d0a9cb10c9d0d",
+          "original-scene-baseline.json": "655df7c9905eef7db9a225d7d5475cf55de3183a9188d8a23dd145ea9e3f9695",
+          "original-scene-candidate.json": "a315812be38923eb089af4bbaa4f775c2f48c8f7b196812b1b7469d44eb75cae",
+          "unscoped-rpc.json": "fb66b922b926e72810f9f92b8f98b6667f391d0717c553cfe1fa18fce0d5599d"
+        },
+        "source_checks": {
+          "docs": "docs: OK — 117 current documents, crate inventories and local links",
+          "release_build": "cargo build --release --locked -p devdesk-host passed",
+          "rustfmt": "passed"
+        },
+        "state": {
+          "adoption": "pending human merge and isolated activation",
+          "candidate_built_and_tested": true,
+          "published_pr": "https://github.com/xfork24/devdesk/pull/3",
+          "rollback": "pending adoption"
+        },
+        "tree": "1c1aecd20be9567e07b4f2257a2989f8ea3d1f16"
+      },
+      "value_digest": "a422b948af09deeca4bcea29aad32c4281fd90ee1a0ce4afc37fa2423517bd4d"
+    }
+  },
+  "readback": {
+    "content_hash": "79766629e7b568e4e063a32aac6ae65ff79c768f4786bcfdd1d47eec7352b673",
+    "created_at": 1797010390719,
+    "data": {
+      "artifact_id": "9593ae65-99ed-f883-6b44-cee5224dd05c",
+      "delivery_ref": "017f5d63-b6ea-4b1f-8a58-de25e1512e74:1",
+      "project_id": "2ac47077-3dd4-46eb-9b96-4d164e88ae21",
+      "root_instance_id": "8d688e6d-0e94-ff8f-0fd8-07e329c3ad34",
+      "source": "Independent exact candidate Host verification, SHA-256 25fbb84e5497095d99ac9aef8831ed47c7afcb19342bf5dcc89a220e872030f9",
+      "value": {
+        "baseline_sha256": "a541400302c0f969a5f5f2d616b9c42214e7e1adc454e35f2e9f92c7f27205f2",
+        "calibration": {
+          "original_probe_execution": "93c3031b-addd-83af-cb7b-7b19c21ff1ee",
+          "p95_budget": "1.20 × matching baseline p95 + 1 ms",
+          "requests_per_host_per_endpoint": 200,
+          "scope": "isolated local Hosts rooted in identical fresh datasets"
+        },
+        "candidate_descriptor": {
+          "schema_version": 1,
+          "targets": [
+            "workflow",
+            "skill",
+            "platform"
+          ]
+        },
+        "candidate_sha256": "47be2babe5e4cee21379704a183621a8b58a4b2d553e4204cf4a108d6a6b0cb6",
+        "commit": "0023ad61b9f272d4887385c7f3ba708db9686e43",
+        "holdout_lightweight_compatible": true,
+        "legacy_package_accepted": true,
+        "original_gap_reproduced": true,
+        "passed": true,
+        "performance": {
+          "detailed": {
+            "p95_budget_ms": 3.4252504,
+            "passed": true,
+            "summary": {
+              "baseline": {
+                "median_response_bytes": 59481.0,
+                "p50_ms": 1.3477085,
+                "p95_ms": 2.021042,
+                "samples": 200
+              },
+              "candidate": {
+                "median_response_bytes": 59564.0,
+                "p50_ms": 1.335666,
+                "p95_ms": 2.15175,
+                "samples": 200
+              }
+            }
+          },
+          "lightweight": {
+            "p95_budget_ms": 3.3459496,
+            "passed": true,
+            "summary": {
+              "baseline": {
+                "median_response_bytes": 10732.0,
+                "p50_ms": 0.6134165,
+                "p95_ms": 1.954958,
+                "samples": 200
+              },
+              "candidate": {
+                "median_response_bytes": 10732.0,
+                "p50_ms": 0.6078749999999999,
+                "p95_ms": 2.093125,
+                "samples": 200
+              }
+            }
+          }
+        },
+        "project_rpc_compatible": true,
+        "raw_files": {
+          "RESULT.json": "25fbb84e5497095d99ac9aef8831ed47c7afcb19342bf5dcc89a220e872030f9",
+          "baseline-project-compatibility.json": "f2b8cfb14ab23fb31395020ab3046ec86377a409d259417a2d84cbaafe63291f",
+          "baseline/process.json": "37819fe4a9b44ee1e157dac7fc98cdd144662e35e75ec86edd90560408e3d815",
+          "candidate-project-compatibility.json": "59409b65fae64b42e1056a094d4856c70f9365d571c868359777b01edf4f4aaf",
+          "candidate/process.json": "fba5dc91ff4f407cb9cd216a400508b040d369e80ec110bf02e8586f6b46c190",
+          "held-out-baseline-cli-detail.json": "c1defb4bf35a395196be60b50257875518b6d76eb52652a8dfc36f5f9b93ca26",
+          "held-out-baseline-http-detail.json": "655df7c9905eef7db9a225d7d5475cf55de3183a9188d8a23dd145ea9e3f9695",
+          "held-out-baseline-http-lightweight.json": "3ae5fd62c8052ba69ad3aae71c6e4b9b501290df97b3301283add4ff02bf9ec9",
+          "held-out-baseline-setup-response.json": "8946ec1f5910841af8fdd5417258647c794eaa44008bbc587f697e062ef50234",
+          "held-out-candidate-cli-detail.json": "66c9feab0a70a0683c6bd4361e11c9db6458cb4e1bd2a1909cfbd33115624657",
+          "held-out-candidate-http-detail.json": "a315812be38923eb089af4bbaa4f775c2f48c8f7b196812b1b7469d44eb75cae",
+          "held-out-candidate-http-lightweight.json": "3858209067828232e68fe866ff294bbbeed840c58ebf57125faadb1183cc40df",
+          "held-out-candidate-setup-response.json": "efbeee67d819ce71535b61cba60ec09475b4e83c516a82e5e4e542a1aa0b74b2",
+          "held-out-http-lifecycle.json": "301b04ee952126ea9d0db08b8218f52b960a23ac95d9ec1ed9fdd9255986b145",
+          "held-out-unauthenticated.json": "18a8ff8977b0d668a07bed062e76b5987641440805df5c36ca390980ffff138c",
+          "legacy-review.json": "b02575f51f33137869dc488bd6a917c74ef0bf0bd5ebd4fe143d0a9cb10c9d0d",
+          "original-scene-baseline.json": "655df7c9905eef7db9a225d7d5475cf55de3183a9188d8a23dd145ea9e3f9695",
+          "original-scene-candidate.json": "a315812be38923eb089af4bbaa4f775c2f48c8f7b196812b1b7469d44eb75cae",
+          "unscoped-rpc.json": "fb66b922b926e72810f9f92b8f98b6667f391d0717c553cfe1fa18fce0d5599d"
+        },
+        "source_checks": {
+          "docs": "docs: OK — 117 current documents, crate inventories and local links",
+          "release_build": "cargo build --release --locked -p devdesk-host passed",
+          "rustfmt": "passed"
+        },
+        "state": {
+          "adoption": "pending human merge and isolated activation",
+          "candidate_built_and_tested": true,
+          "published_pr": "https://github.com/xfork24/devdesk/pull/3",
+          "rollback": "pending adoption"
+        },
+        "tree": "1c1aecd20be9567e07b4f2257a2989f8ea3d1f16"
+      },
+      "value_digest": "a422b948af09deeca4bcea29aad32c4281fd90ee1a0ce4afc37fa2423517bd4d"
+    },
+    "definition_id": "8d688e6d-0e94-ff8f-0fd8-07e329c3ad34",
+    "id": "2b0e7370-cf6b-c88c-66fb-0143fb6db22d",
+    "immutable": true,
+    "input_ref": "devdesk-material-input:{\"source_id\":\"2b0e7370-cf6b-c88c-66fb-0143fb6db22d\",\"pointer\":\"\",\"value_digest\":\"a422b948af09deeca4bcea29aad32c4281fd90ee1a0ce4afc37fa2423517bd4d\"}",
+    "name": "封存确切 Feature PR 候选的原场景、独立保留用例、兼容性和关键性能实测",
+    "revision": 1,
+    "scope": "project:2ac47077-3dd4-46eb-9b96-4d164e88ae21",
+    "supersedes": null,
+    "type": "typed_material",
+    "version": 1
+  }
+}

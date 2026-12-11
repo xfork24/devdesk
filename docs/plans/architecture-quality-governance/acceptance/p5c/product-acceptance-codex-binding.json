@@ -1,0 +1,67 @@
+{
+  "catalog_generation": 1,
+  "catalog_version": {
+    "global": 224,
+    "host": "cd6c1ea1-6669-4522-81ce-f358573593d3",
+    "project": 1147,
+    "project_sources": "7189b1af89623503b1f0862885674093c78838b277a93c3fe11dc37be7725596",
+    "source_epochs": {
+      "2ac47077-3dd4-46eb-9b96-4d164e88ae21": 1147
+    }
+  },
+  "records": [
+    {
+      "capability_ref": "software-development.capability-product-project-manager-codex-gpt-6-2-sol-high:1",
+      "content_hash": "841bdabca5c11cce293485af7e5efb9a8a77a7cc60a478f6bcdc0a64ea6298a0",
+      "created_at": 0,
+      "data": {},
+      "definition_id": "software-development.agent-product-project-manager-codex-gpt-6-2-sol-high",
+      "id": "software-development.agent-product-project-manager-codex-gpt-6-2-sol-high:1",
+      "immutable": true,
+      "name": "Project Manager · Codex · GPT-6.2 Sol High",
+      "revision": 1,
+      "role_ref": "software-development.role-product-project-manager:1",
+      "scope": "global",
+      "supersedes": null,
+      "template_source": {
+        "origin": "custom",
+        "template_key": null
+      },
+      "type": "agent",
+      "version": 1
+    },
+    {
+      "content_hash": "676d87d63c53d727a64372ec4952114714d8bbb38fac78af870a15a11233dec8",
+      "created_at": 0,
+      "data": {},
+      "definition_id": "software-development.capability-product-project-manager-codex-gpt-6-2-sol-high",
+      "harness_ref": "builtin-harness-codex-managed:2",
+      "id": "software-development.capability-product-project-manager-codex-gpt-6-2-sol-high:1",
+      "immutable": true,
+      "model_ref": "builtin-model-gpt-6-2-sol-high:1",
+      "name": "Product Project Management · Codex · GPT-6.2 Sol High",
+      "revision": 1,
+      "role_refs": [
+        "software-development.role-product-project-manager:1"
+      ],
+      "scope": "global",
+      "skills": [
+        "software-development.skill-engineering-context:4",
+        "software-development.skill-deliverable-validation:1"
+      ],
+      "spec_refs": [
+        "software-development.spec-product-acceptance-opinion:1"
+      ],
+      "supersedes": null,
+      "template_source": {
+        "origin": "custom",
+        "template_key": null
+      },
+      "tools": [
+        "builtin-tool-codex-native:2"
+      ],
+      "type": "capability",
+      "version": 1
+    }
+  ]
+}

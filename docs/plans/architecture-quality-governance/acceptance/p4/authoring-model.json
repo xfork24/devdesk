@@ -1,0 +1,1 @@
+{"schema_version": 1, "domain": {"id": "authoring-pilot", "version": "1.0.0", "revision": 1, "name": "Authoring pilot"}, "roles": {"manager": "Schedule review, then verify the reviewed material."}, "deliveries": {}, "bindings": {}}

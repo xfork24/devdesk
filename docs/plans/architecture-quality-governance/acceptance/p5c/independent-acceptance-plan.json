@@ -1,0 +1,11 @@
+{
+  "independent_acceptance_sha256": "c180bc20d83f50cd8d957464adbe1a02ed8864d3c95de5fdeab788757e2f4a44",
+  "frozen_after_requirements_review": true,
+  "previous_draft_sha256": "1c33450f5ba3bc634f79e402561f98462b27a38a5967f827757477c21f5a3d1d",
+  "host_support_fingerprint": "a541400302c0f969a5f5f2d616b9c42214e7e1adc454e35f2e9f92c7f27205f2",
+  "p95_budget": {
+    "baseline_ratio": 1.2,
+    "allowance_ms": 1.0,
+    "measured_per_endpoint": 200
+  }
+}

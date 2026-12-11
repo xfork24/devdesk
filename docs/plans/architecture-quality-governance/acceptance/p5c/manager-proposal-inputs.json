@@ -1,0 +1,26 @@
+{
+  "request": {
+    "baseline_ref": "software-development.p5c-trial.inspect:1",
+    "editable_fields": {},
+    "origin": {
+      "last_feedback": null,
+      "trigger": {
+        "execution_id": "93c3031b-addd-83af-cb7b-7b19c21ff1ee",
+        "failure": {
+          "code": "domain_handler_rejected",
+          "effect": "not_applied",
+          "kind": "business",
+          "message": "Authenticated GET /capabilities?detail=1 has no agent_improvement descriptor. External SDKs can discover improvement RPCs but cannot determine the Host's supported targets. The detailed catalog should advertise agent_improvement with schema_version 1 and targets including workflow, skill, and platform. Detailed CLI and HTTP surfaces should agree. Preserve the lightweight catalog and existing discovery fields. Evidence SHA-256: 70f7d8281c996878d0d29b50949ab626c9999eebb69cfb5c819e990df212ab0e",
+          "source_ref": "93c3031b-addd-83af-cb7b-7b19c21ff1ee"
+        },
+        "input_digest": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+        "instance_id": "72e55747-179a-a74e-66d7-cabe620ec46c",
+        "kind": "workflow_failure",
+        "plan_revision_id": "c8fd0c20-29dc-4898-9f5c-af4cd095253d",
+        "step": "verify",
+        "workflow_ref": "software-development.p5c-trial.inspect:1"
+      }
+    },
+    "request_id": "workflow_improvement_request:93c3031b-addd-83af-cb7b-7b19c21ff1ee"
+  }
+}

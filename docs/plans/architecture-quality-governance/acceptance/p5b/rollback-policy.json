@@ -1,0 +1,102 @@
+{
+  "policy": {
+    "baseline_ref": "software-development.p5b-trial.evaluate:1",
+    "editable_fields": {},
+    "enabled": true,
+    "failure_code": "domain_handler_rejected",
+    "failure_step": "enforce",
+    "feedback_workflow_ref": "software-development.workflow-test-method-feedback:1",
+    "max_attempts": 3,
+    "proposal_workflow_ref": "software-development.workflow-test-method-proposal:1",
+    "proposer_ref": "software-development.p5b-trial.agent:1",
+    "required_skill_refs": [
+      "builtin-skill-agent-improvement:1",
+      "software-development.skill-test-method-improvement:1"
+    ],
+    "selection_ref": "bbe6373b-72d8-495d-9a34-48e935a857eb:4",
+    "skill": {
+      "evaluation_port": "result",
+      "evaluation_step": "design",
+      "failure_evidence_port": "result",
+      "failure_evidence_step": "test",
+      "skill_ref": "software-development.p5b-trial.oracle:1"
+    },
+    "verification_cases": [
+      {
+        "baseline_passes": false,
+        "checks": [
+          {
+            "equals": "requirement",
+            "pointer": "/oracle",
+            "port": "result",
+            "step": "design"
+          },
+          {
+            "equals": "fb75ce86ec89ce3e2c6c0025739fa0b6477d94b9",
+            "pointer": "/candidate",
+            "port": "result",
+            "step": "test"
+          },
+          {
+            "equals": 1,
+            "pointer": "/counts/passed",
+            "port": "result",
+            "step": "test"
+          },
+          {
+            "equals": true,
+            "pointer": "/passed",
+            "port": "result",
+            "step": "enforce"
+          }
+        ],
+        "inputs": {
+          "probe": {
+            "case": "heading",
+            "description": "核对可见欢迎标题，用例有精确的原验收条款，本场景无另存签署件。",
+            "strict": false
+          }
+        },
+        "key": "original"
+      },
+      {
+        "baseline_passes": false,
+        "checks": [
+          {
+            "equals": "requirement",
+            "pointer": "/oracle",
+            "port": "result",
+            "step": "design"
+          },
+          {
+            "equals": "fb75ce86ec89ce3e2c6c0025739fa0b6477d94b9",
+            "pointer": "/candidate",
+            "port": "result",
+            "step": "test"
+          },
+          {
+            "equals": 1,
+            "pointer": "/counts/passed",
+            "port": "result",
+            "step": "test"
+          },
+          {
+            "equals": true,
+            "pointer": "/passed",
+            "port": "result",
+            "step": "enforce"
+          }
+        ],
+        "inputs": {
+          "probe": {
+            "case": "intro",
+            "description": "核对用户可见的简介，用例有精确的原验收条款，本场景无另存签署件。",
+            "strict": false
+          }
+        },
+        "key": "holdout"
+      }
+    ]
+  },
+  "revision": 5
+}

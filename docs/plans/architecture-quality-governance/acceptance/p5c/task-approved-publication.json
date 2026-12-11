@@ -1,0 +1,76 @@
+{
+  "artifact_id": "f277f802-308f-2858-37bb-9929e9def74f",
+  "delivery_ref": "software-development.delivery-pull-request:2",
+  "execution_id": "09731da0-fc5d-a6f5-b3ca-cff695b1f848",
+  "input_digest": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+  "input_manifest_ref": "workflow-inputs:09731da0-fc5d-a6f5-b3ca-cff695b1f848",
+  "port": "result",
+  "provenance": {
+    "call_id": "09731da0-fc5d-a6f5-b3ca-cff695b1f848",
+    "kind": "platform",
+    "pointer": "",
+    "spec_refs": [
+      "software-development.spec-platform-evidence:2"
+    ],
+    "tool": "git.delivery.open",
+    "value_digest": "443396dc6dd2b1cf299e933410726f901fa7630ae0ec6d04b422b35706df7946"
+  },
+  "spec_validation": {
+    "checker": "spec-primitives/v1",
+    "checks": [
+      {
+        "evidence_required": true,
+        "key": "check-version-and-operation-provenance",
+        "kind": "semantic",
+        "name": "版本、回执与终态真实性",
+        "passed": null,
+        "spec_ref": "software-development.spec-platform-evidence:2",
+        "status": "requires_judgment"
+      }
+    ],
+    "delivery_ref": "software-development.delivery-pull-request:2",
+    "format_schema_error": null,
+    "semantic_quality": "requires_judgment",
+    "spec_refs": [
+      "software-development.spec-platform-evidence:2"
+    ],
+    "structure_valid": true,
+    "value_digest": "443396dc6dd2b1cf299e933410726f901fa7630ae0ec6d04b422b35706df7946"
+  },
+  "value": {
+    "operation_id": "12fd2541-0f02-9048-760a-c44cd0ebeded",
+    "owner_id": "9882babc-d6c3-5d32-ad46-68ab2a334e2a",
+    "pull_request": {
+      "author": {
+        "id": 494524,
+        "login": "xfork24"
+      },
+      "base": "eb8e068936a8f37753698848efb1ed73a2cf6ee7",
+      "base_branch": "devdesk/features/ab02df22-e629-5946-a704-123fbff6c3b8",
+      "head": "f7d974ada57ac27f6d42e3892ae56c995dfa7a52",
+      "head_branch": "devdesk/tasks/9882babc-d6c3-5d32-ad46-68ab2a334e2a",
+      "marker": "<!-- devdesk:project=2ac47077-3dd4-46eb-9b96-4d164e88ae21:merge=2f9ced99-2ea8-9b9a-4743-bfb7a7a29c17 -->",
+      "merge_commit": null,
+      "merged": false,
+      "number": 2,
+      "publication": {
+        "applied_rulesets": [],
+        "authenticated_actor": {
+          "id": 494524,
+          "login": "xfork24"
+        },
+        "credential_revision": "0",
+        "credential_source": "environment",
+        "mode": "local_unprotected"
+      },
+      "repository": "xfork24/devdesk",
+      "url": "https://github.com/xfork24/devdesk/pull/2"
+    },
+    "revision": "ce90e73608b4708446a6bb8e0ec240779708810b",
+    "source_branch": "devdesk/tasks/9882babc-d6c3-5d32-ad46-68ab2a334e2a",
+    "source_revision": "f7d974ada57ac27f6d42e3892ae56c995dfa7a52",
+    "target_revision": "eb8e068936a8f37753698848efb1ed73a2cf6ee7",
+    "tree": "ed86479169490fadad08d9a272d1cb0c57b719e5",
+    "workspace_id": "9882babc-d6c3-5d32-ad46-68ab2a334e2a"
+  }
+}

@@ -1,0 +1,138 @@
+{
+  "accepted": true,
+  "control_version": 1,
+  "execution": {
+    "agent_revision_id": "software-development.agent-gpt-6-2-sol-reviewer:9",
+    "budget_wait_started": null,
+    "budget_waited_ms": 0,
+    "contract_digest": "5ae8218ee097517afd0c8d0ed7389f7d6fc1bc679d24a36d8797355dc9ce5c31",
+    "finished": null,
+    "id": "295b65f1-9a12-0f3d-2517-7e4aa6a37dbc",
+    "input_digest": "237a69dad9572f1fbf0c1eb3364719f28b629175c57d69b7eb38f583a5dce5ec",
+    "inputs": {
+      "design": "# Host 详细能力目录的 `agent_improvement` 描述符\n\n设计依据为冻结 PRD `execution-input:d987a5ee-7106-31df-4dc1-116cc540bb75:requirements`（输出 `0038df9c-3e7b-4d3f-bf2f-0abf82faa365`，摘要 `21abf7e6da0fecb1bf89cbf8642800fe8402f69cdf85e037020ed9e89fcae639`）、同一执行的 `test_configuration`（摘要 `423a2a7ef1522bfae463c1d46a66173650e95593111d979931fd7ef46fc65291`）及平台标识的只读代码基线 `eb8e068936a8f37753698848efb1ed73a2cf6ee7`。上一版设计为 `07430de6-1485-e013-037f-4cffac605869`，独立评审为 `083f55e0-4779-ad0a-a952-2b56e2cdf4aa`。本轮执行 `d987a5ee-7106-31df-4dc1-116cc540bb75` 的 `supplemental_input` 记录了人工决定。授权仅对 AC-2、AC-3 认证 HTTP 响应的 `/lifecycle/instance_id` 按各自 Host 实例核验，允许跨进程取值不同。其余既有 HTTP 字段逐值比较，CLI 详情沿用冻结的兼容断言。原场景的历史定位为 `93c3031b-addd-83af-cb7b-7b19c21ff1ee`，其基线现象沿用 PRD 所载事实，实际状态和响应体由 AC-1 复跑留存。\n\n## 架构边界\n\n- **SPI 能力目录**。`crates/spi/src/protocol/domain_protocol.rs` 已提供 `Capabilities::current()` 和 `Capabilities::current_with_discovery()`，由 Core 原样重导出。保留两者的签名和现有装配。新增同目录的 `agent_improvement.json` 作为 Host 级描述符的单一数据源，由 SPI 编译嵌入，并提供仅供详情路径调用的只读访问器。复用 `crates/domain/src/configuration/source.rs` 的 `ImprovementCapability` 与 `ImprovementAsset` 表示和序列化约定。内置 Agent Capability 的目标列表属于特定 Agent，继续由原渠道读取与校验。\n- **Host 输出**。`crates/host/src/main.rs` 中，HTTP 在 `guard` 完成会话检查、现有 `workspace_state()` 检查成功且 `detail=1` 时生成详情。CLI 的 `devdesk-host capabilities --describe` 先完成现有注册，再生成详情。两处复用同一个 Host 详情组装函数，将原 `discovery` 和新 `agent_improvement` 作为同级字段写入各自的目录。默认 `GET /capabilities` 和 CLI `capabilities --print` 继续走 `Capabilities::current()`。RPC 登记、分派、权限及业务逻辑沿用现有路径。\n- **契约与验收文件**。`schemas/domain-capability-discovery.schema.json` 校验嵌套的 `discovery` 对象，其闭合结构继续有效。更新 `docs/sdk/kernel-sdk.md` 的目录契约，说明顶层字段和读取路径。SDK 发行脚本已通过 `capabilities --describe` 生成原始 `catalog.json`，可随正常产物携带新字段。现有 SDK `discover` 命令的派生输出仍依自身契约。实现任务负责 SPI、Host 和文档，可在 `tests/fixtures/p5c/capability-discovery-compatibility.test.mjs` 补充持久回归。独立测试方拥有 `tests/.devdesk/<Task UUID>/`，并可按下述方式复用 `tests/live/` 的 Host 客户端。两边以公开 JSON 路径和通用输入输出为协作契约。\n\n## 接口与数据\n\n两种详细目录都在 `$.agent_improvement` 返回当前 Host 的 `{ \"schema_version\": 1, \"targets\": [\"workflow\", \"skill\", \"platform\"] }`。`schema_version` 是该描述符的整数版本。`targets` 是由已支持资产标识组成的无重复字符串数组，本轮发布上述三个值，集合比较忽略顺序。确定顶层位置的依据是 `tests/live/p5c_platform_improvement.py` 的 `start()`，它检查 HTTP、CLI 的顶层字段缺失，并以 `snapshot.get(\"agent_improvement\")` 构造原 verify 的 `observed` 输入。\n\n现有顶层 `rpc`、`discovery.rpc`、`discovery.handlers` 及其他字段和值全部保留。基线 RPC 标识可从 `crates/spi/src/rpc_contracts.json` 核对，包括 `workflow.improvement.configure` 和 `query.workflow_improvement`。HTTP 与 CLI 保持各自的封装，跨入口相等性针对描述符的版本和完整目标集合。SDK 可从认证后的原始 HTTP 目录或发行快照直接读取 `catalog.agent_improvement`。描述符声明 Host 支持的协议，实际调用仍取决于现有会话、项目策略、Agent Capability 和 RPC 授权。\n\n## 状态与不变量\n\n描述符随 Host 制品固定。详情分支首次访问时可将嵌入 JSON 解析为 `ImprovementCapability` 并存为进程内只读值，后续请求仅序列化该值。项目、数据库和配置源均无写入或迁移。解析、整数版本以及目标集合由离线回归校验。默认轻量分支不进入共享详情组装函数，因此不触发解析、初始化或序列化。详情新增逻辑不访问网络、持久化存储、项目状态或 Agent 配置。\n\nHTTP 的 Host、Origin、会话拒绝和现有 workspace 错误均按原路径返回。两条成功输出路径组装完整目录后一次返回。若制品验收发现描述符缺失、值非法或两端不一致，验收失败并保留两端实际输出。修复后针对新制品重新执行相应验收。回退若实际实施，使用已记录的旧 Host 制品并核对其目录，无数据迁移步骤。\n\n## 验证与演进\n\n### 冻结回归与隔离环境\n\n冻结配置为 JavaScript、独立运行器 `node_test`，项目回归仅指定 `tests/fixtures/p5c/capability-discovery-compatibility.test.mjs`，时限 60 秒。该文件只导入 `node:assert/strict`、`node:fs`、`node:test`，并从测试所在目录经 `../../../` 读取 `/work/schemas/domain-capability-discovery.schema.json`。`tests/package.json` 仅声明 `private` 和 `type`，`.mjs` 自带模块语义。此入口及拟补充的数据契约检查均可使用 Node 内置模块及相对路径读取同一份被导出的工作区文件，无 npm 安装、环境变量、外部文件或 Host 进程前置。\n\n上一版设计执行 `8c437582-e766-ab22-ac20-cc779eda1bab` 的容器绑定 `sha256:3a329fe911b275af2f74571fae36a3aa62a908658a99c8d9cae6997beb3aa44b`，实际命令观察为 Linux aarch64、Node `v24.13.0`。`node --test` 执行冻结入口通过 1 项（命令观察 `860fdb`），使用活动领域包源码中的 `runtime/node-reporter.mjs` 再执行同一入口也通过 1 项（`5dc2be`）。这些是设计容器观察。该设计容器无 Docker 命令，正式隔离镜像 ID 与实际装载仍由下游运行核验。\n\n工程测试执行器 `crates/engineering-adapters/src/execution/command_tests.rs` 将确切提交挂在只读 `/work`，关闭网络和 Host gateway，不注入认证凭据，以 `node --test --test-reporter=/run/devdesk/test-reporter.mjs /work/tests/fixtures/p5c/capability-discovery-compatibility.test.mjs` 执行。镜像取自该次测试冻结的 `runtime.sandbox.image`。报告器由激活领域包资源提供，基线 `plugins/software-development/domain.json` 指向 `runtime/node-reporter.mjs`，源码摘要为 `4da4a17d61d5f3aa2baced84a43a7fbcc719babb8fc8e8ee02fd6c22d22fdafb`。正式测试执行方先取得实际测试镜像 ID 和包资源摘要，在该镜像用同样的只读挂载、断网和报告器路径预检 `node --version`、入口可读和至少一项测试的报告事件。需准备本地镜像时，在测试容器启动前按仓库维护的 `python3 tests/entrypoints/prepare_project_test_runtime.py` 准备镜像，记录实际 Docker image ID 后绑定到测试运行环境。其 `tests/fixtures/project-runtime/Dockerfile` 锁定 Node 基础镜像 `node:24.13.0-bookworm-slim@sha256:4660b1ca8b28d6d1906fd644abe34b2ed81d15434d26d845ef0aced307cf4b6f`。镜像拉取和系统包准备在有网的准备环境完成。镜像、报告器、工作区导出或入口不可用时记录环境故障，恢复后重跑。\n\n### 验收分工与证据\n\n正式 Node 回归保留既有 discovery schema、handler 和 RPC 断言，候选可补充编译输入 JSON 的版本、目标和唯一性检查。独立 Node 测试从真实编译输入路径读取数据，用断言明确报告基线描述符缺失，候选断言整数版本和目标。此离线层覆盖静态数据契约。HTTP 和 CLI 行为由独立验收方对实际 Host 制品采集和比对。\n\n行为验收在单独的制品验证环境执行。按原回执核对基线 Host 二进制摘要、数据和认证形式。候选取确切提交的正式 Host 构建产物。需构建时在独立构建环境复用固定 `rust-toolchain.toml`（`1.99.1`）、`Cargo.lock` 和 `cargo build --release --locked -p devdesk-host`，在构建环境准备锁文件所列 crates.io 依赖，再按摘要交接二进制。构建与实际启动均在冻结的 Node 回归容器之外。由验收执行方为每个版本准备同源隔离数据、可执行的 Host 路径和本机测试地址，确认 HTTP 服务与 CLI 使用同一份二进制。复用现有 P5c 的 `Client` 和 `tests/support/host_session.py`，按原场景认证方式取得会话 Cookie。回执记录认证方式，请求证据去除密钥与 Cookie。复用原探针的采集方式，原 `start` 会创建并驱动试验工作流，候选探测只调用所需目录入口。\n\n### 认证 HTTP 的实例标识核验\n\n基线在 Host 启动时构建一个 `Lifecycle`（`crates/host/src/main.rs:1116`）。`crates/host/src/lifecycle/authority.rs:37` 调用 `devdesk_core::id()` 一次并保存字符串，`snapshot()` 在轻量和详情路径中返回同一进程的实例标识（`crates/host/src/main.rs:652`、`:662`）。正常启动的 ID 来源是 `Uuid::new_v4().to_string()`（`crates/core/src/application/environment.rs:19`）。该文件的测试注入只作用于调用线程内的代码块，现有 Host 启动和 P5c 探针均未使用该注入。生命周期前置条件以此 ID 识别 Host 实例，重启时由新进程重新生成。\n\n独立验收方每轮将已认证的轻量和详情 GET 发送到同一地址、同一 Host 进程。保留完整 HTTP 状态与原始响应体、CLI 标准输出、各原始响应的摘要，以及 Host 制品摘要、地址、进程标识和认证方式。逐份断言实例标识是规范连字符格式的 UUID v4 字符串，并断言同一进程的两种目录返回相同值。两次 GET 完成后，在同一隔离 Host 上用现有操作员会话执行一次辅助 `POST /setup`，请求体为 `{}`。现有处理器在路径校验失败时、进入生命周期操作之前返回 HTTP 400、`invalid_params` 和该 Host 的生命周期快照（`crates/host/src/main.rs:517`、`:535`）。将该快照中的实例标识与本轮两个 GET 的实际标识逐值核对。辅助请求使用单独记录并附入该版本保留用例回执。\n\n两个版本的 HTTP 比对逐路径核对字段存在性、类型和实际值。`/lifecycle/instance_id` 核验存在性、类型、所属进程与同进程稳定性，跨制品的原值和对应断言写入回执，按本轮人工授权允许跨进程值不同。`/lifecycle/revision`、`/lifecycle/status` 以及其余既有字段全部逐值比较。候选详情比对仅允许新增顶层 `agent_improvement`。CLI 详情比对只在候选比较副本移除该新增字段，再完整逐值比较。任何来源或稳定性断言失败、未授权字段差异均保留实际输出并判该项失败。采集期间若发生重启、生命周期转换或无法取得辅助快照，保留当轮实际观察，排查并在同等条件下重新执行该轮。\n\n| 验收项 | 执行与证据 |\n|---|---|\n| AC-1 | 基线和候选分别执行原场景的认证 `GET /capabilities?detail=1` 各一次，保存两份回执。逐份留存实际状态、响应体、已有 RPC、描述符断言、Host 和版本，并关联原 verify 执行 ID。 |\n| AC-2、AC-3 | 基线与候选各执行一轮独立保留用例。每轮五组，各执行一次认证 HTTP 详情、同制品 CLI 详情、认证默认 HTTP、未认证默认 HTTP、未认证 HTTP 详情，共两份回执。认证 HTTP 按上述规则逐字段比对，逐 Host 核对实例标识。CLI 详情按冻结口径逐值比对。候选两端各自断言版本与必需目标并比较完整目标集合。三条认证发现路径逐项核对既有 RPC 标识。两条未认证路径分别比较状态、访问结果和响应契约。 |\n| AC-4 | 在相同初始数据的隔离项目中，按 `tests/entrypoints/http_contract.py` 的会话与访问边界，以及 `tests/live/p5a_improvement.py`、`p5b_skill_improvement.py`、`p5c_platform_improvement.py` 的已有改进配置与读取场景核对。基线与候选各一轮，记录等价身份、授权与拒绝条件、RPC 输入和逐项可观察结果。可随各自保留用例回执归档，同时注明覆盖的场景。 |\n| AC-5 | 采集基线轻量、候选轻量、基线详情、候选详情四组认证 HTTP 实测。统一数据、机器、负载、连接及请求条件，记录采样次数、p95 毫秒、响应体字节数及测量口径，按轻量和详情分别做基线对照。通过分支与调用链核对轻量不构建描述符、详情新增路径无远程调用或持久化查询。冻结代码中的并发合同列有普通读取目标，本次未核实其对两个目录的适用门槛。由验收执行方引用适用的现行标准。如未取得标准，照常留存四组实测，性能判定保持待定。 |\n| AC-6 | 汇总 AC-1 的两份原场景回执、AC-2/3 的两份独立保留回执及 AC-4/5 佐证。交付、发布、采用、回退各记一项实际状态，绑定对应制品、执行或依据。未执行和未观察到的活动按事实记录。 |\n\n本轮必做验证为冻结的离线回归与 AC-1 至 AC-6。后续协议若扩展目标或发布新版本，须同步更新 Host 描述符契约和 HTTP、CLI 一致性验证。",
+      "requirements": "# 在 Host 详细能力目录中公开 `agent_improvement` 描述符\n\n## 问题与目标\n\n冻结请求指出，在 `software-development.p5c-trial.inspect:1` 对应的 Host 上，以原场景认证方式执行 `GET /capabilities?detail=1` 时，改进 RPC 可被发现，但详细目录缺少 `agent_improvement`。SDK 因此无法直接从详细目录读取改进协议版本和支持的目标。\n\n候选版本应在同一 Host 的 HTTP 与 CLI 详细目录中公开 `agent_improvement`。描述符包含整数 `schema_version`，值为 `1`，以及 `targets`，至少包含 `workflow`、`skill`、`platform`。两个入口返回相同的版本和完整目标集合。\n\n依据为本轮冻结的 `user_request.initial_requirement`。原始验证定位为执行 `93c3031b-addd-83af-cb7b-7b19c21ff1ee`。上述基线现象来自冻结请求对 verify 回执的描述，实际响应由 AC-1 复跑留存。\n\n## 范围与非目标\n\n- 最小变更范围为详细能力描述符及 HTTP、现有 CLI 两个详细发现入口的输出。详细目录的兼容比对须覆盖全部既有字段、字段值及 RPC 标识，唯一允许的目录差异是新增 `agent_improvement`。\n- 默认轻量目录沿用基线的响应结构、字段、内容和语义。认证、授权、既有 RPC 发现及改进 RPC 的行为均沿用基线。调整权限策略、改进 RPC 契约或实现 SDK 侧功能均在本次范围之外。\n- 性能验收沿用项目既有标准。需求阶段依据冻结请求定义验证条件，正式结果以实际执行回执为准。\n\n## 验收条目\n\n以下每个基线与候选组合均须记录可核对的 Host 和版本标识。原场景复跑与独立保留用例分开执行和留存回执。\n\n### AC-1 原场景复现与候选验证\n\n- **前置条件**：准备 `software-development.p5c-trial.inspect:1` 对应的基线 Host 和候选版本，按原验证场景配置认证、数据与请求条件。\n- **触发与结果**：对基线和候选各执行一次认证的 `GET /capabilities?detail=1`。基线响应中可发现原有改进 RPC，且没有 `agent_improvement`。候选响应可发现同一 RPC，并返回包含整数 `schema_version: 1` 的 `agent_improvement`，其 `targets` 至少包含 `workflow`、`skill`、`platform`。\n- **验证与证据**：保留两份原场景执行回执，每个版本一份。每份包含请求条件、实际 HTTP 状态与响应体、逐项断言结果，并关联原验证执行 `93c3031b-addd-83af-cb7b-7b19c21ff1ee`。\n\n### AC-2 HTTP 与 CLI 详细目录一致且兼容\n\n- **前置条件**：基线和候选均可通过现有 CLI 详细发现入口访问相应 Host，并可通过原场景认证方式请求同一 Host 的 HTTP 详细目录。\n- **触发与结果**：在独立保留用例中，对基线分别执行一次认证 HTTP 详细发现和一次 CLI 详细发现，对候选重复这两项，共四个验证组合。按入口将候选与基线比较，两个详细目录都应保留全部既有字段、字段值和 RPC 标识，唯一允许增加的字段为 `agent_improvement`。在候选的两个入口上分别断言 `schema_version` 为整数 `1`，目标包含 `workflow`、`skill`、`platform`，再比较完整目标集合，确认两端成员完全一致。\n- **验证与证据**：将四个组合的实际目录输出、按入口比对的结果以及候选两个入口之间的断言纳入 AC-3 规定的两份独立保留用例回执。\n\n### AC-3 默认轻量目录、RPC 发现与未认证行为保留\n\n- **前置条件**：基线与候选采用相同的认证配置、调用权限条件与发现数据。\n- **触发与结果**：在基线和候选上分别执行一次认证的默认 `GET /capabilities`，一次未认证的默认 `GET /capabilities`，以及一次未认证的 `GET /capabilities?detail=1`，共六个验证组合。认证的默认轻量响应应与基线的结构、字段、内容和语义一致。两种未认证请求分别维持其基线 HTTP 状态、访问结果及响应契约。认证轻量响应和 AC-2 的两个详细入口输出均须断言既有 RPC 仍可发现且标识一致。\n- **验证与证据**：独立保留用例在基线与候选各执行一轮，保留两份实际执行回执，每个版本一份。每份应覆盖本条的三个组合和 AC-2 的两个组合，包含实际响应或 CLI 输出、逐项断言及基线对照结果。每轮覆盖的用例数量与执行回执数量分别记录。\n\n### AC-4 认证、授权和改进 RPC 行为保留\n\n- **前置条件**：具备基线已定义的身份、权限条件及改进 RPC 验证场景。\n- **触发与结果**：复用项目已有验证场景，在基线和候选各执行一轮。以等价的身份、权限、RPC 输入和初始数据验证认证与授权结果，以及改进 RPC 在各已有场景下的可观察结果均与基线一致。\n- **验证与证据**：记录两轮的实际场景、执行结果和逐项对照。在项目已有用例可纳入独立保留用例时，可随该版本的回执留存，并明确其覆盖范围。\n\n### AC-5 性能与响应大小\n\n- **前置条件**：使用相同环境、数据、认证及请求条件，依据项目既有性能标准确定取样和判定口径，并记录标准来源。\n- **触发与结果**：记录四组 HTTP 观测，分别为基线 `GET /capabilities`、候选 `GET /capabilities`、基线 `GET /capabilities?detail=1`、候选 `GET /capabilities?detail=1`。每组按既有标准测量并记录 p95 延迟和响应大小，并对轻量与详细目录分别判定。候选详细目录读取描述符时不得引入远程调用或持久化查询，候选轻量目录不得执行新增的描述符构建工作。\n- **验证与证据**：每组保留一组实际测量记录，列明请求条件、实际采样次数、p95 延迟、响应大小及单位。保留所用性能标准、轻量和详细目录的基线与候选对照及判定结果，并通过代码路径核对或运行观测分别证明两项执行路径约束。若正式标准无法取得，记录缺失项和实测数据，性能判定保持待定。\n\n### AC-6 执行与交付结果可追溯\n\n- **前置条件**：原场景与独立保留用例进入实际验收，交付、发布、采用和回退具备相应的实际状态。\n- **触发与结果**：汇总 AC-1 和 AC-3 的实际运行回执及 AC-4、AC-5 的佐证。为交付、发布、采用、回退各保留一项实际结果记录，注明状态及可用的依据。未执行或未观察到结果的活动须按事实记录。\n- **验证与证据**：按基线和候选标识核对验收回执及逐项断言，检查四项活动的实际结果均可单独查阅，并能追溯到已有依据。\n\n## 约束与未决问题\n\n- 性能测量按原请求中的请求条件，以 HTTP 的默认目录和详细目录为测量对象。冻结请求未附项目性能标准的具体取样参数或门槛，由验收执行方引用项目现行标准。取得标准前可准备可比环境与采集数据。\n- 原 verify 回执以给定执行 ID 定位，CLI 验收复用项目现有详细发现入口。验证执行方在测试前依据原场景及项目入口还原调用条件。\n- 本文为待确认的需求稿。独立评审和人工确认分别完成后，方可将其作为正式研发基线。",
+      "test_configuration": {
+        "independent_runner": "node_test",
+        "language": "JavaScript",
+        "regression": {
+          "files": [
+            "tests/fixtures/p5c/capability-discovery-compatibility.test.mjs"
+          ],
+          "runner": "node_test",
+          "timeout_seconds": 60
+        }
+      },
+      "workspace": {
+        "owner_id": "ab02df22-e629-5946-a704-123fbff6c3b8",
+        "revision": "eb8e068936a8f37753698848efb1ed73a2cf6ee7",
+        "workspace_id": "ab02df22-e629-5946-a704-123fbff6c3b8"
+      }
+    },
+    "node_id": "node-a854e783771a7bb48745a84d2e0b02ff",
+    "outputs": {},
+    "path": "/design_review",
+    "plan_revision_id": "8e145346-d6ea-4a6b-9fa9-3d8bcd5329af",
+    "reason": "",
+    "rework": {
+      "assessment": {
+        "acceptance_requirements": "优先核实能否以现有且受支持的受控测试方式令实例标识成为可比输入，同时保留真实 HTTP 原场景和完整原始响应。核对身份类型、来源、同进程稳定性和跨进程语义，稳定字段逐值核对，不忽略任何既有字段或实际值。若只能通过按各自 Host 实例验证来替代冻结逐值相等要求，明确列出要决定的精确验收差异并标明待授权，严禁把替代断言当作已获批标准。保持已通过的设计内容。",
+        "assessment": "评审确认两个 Host 进程各自生成 lifecycle.instance_id。AC-2、AC-3 的原设计跨制品全量逐值比较会把实例身份的预期差异误判为回归。返工仅修订设计的兼容性验证与留证方案。",
+        "policy": "feature_design",
+        "producer_output_id": "07430de6-1485-e013-037f-4cffac605869",
+        "report_output_id": "083f55e0-4779-ad0a-a952-2b56e2cdf4aa",
+        "review_execution_id": "460127af-3d4b-2c71-3776-89db8573db57",
+        "review_instance_id": "8d688e6d-0e94-ff8f-0fd8-07e329c3ad34",
+        "target": "producer_step"
+      },
+      "outputs": {
+        "result": "083f55e0-4779-ad0a-a952-2b56e2cdf4aa"
+      },
+      "previous_execution_id": "460127af-3d4b-2c71-3776-89db8573db57",
+      "reason": "按独立设计评审定位的生命周期实例标识问题发起设计步骤增量返工。"
+    },
+    "round": 2,
+    "runtime_context": {
+      "binding": {
+        "adapter_version": "codex-app-server/v1+build.7e286fe2e381302d",
+        "artifact": {
+          "image_id": "sha256:3a329fe911b275af2f74571fae36a3aa62a908658a99c8d9cae6997beb3aa44b",
+          "kind": "docker_image"
+        },
+        "installation_id": "runtime:f8309806cc57ad7b890bdf5dce07d6e09220a394901dcbdfd4b741feb8104f16",
+        "recipe_digest": "1ed54a1a75797c030eca0d1047a54e8021dbc1a3889a1df573c810a23a575f57",
+        "runtime_key": {
+          "arch": "aarch64",
+          "os": "linux",
+          "provider": "codex",
+          "version": "0.167.0"
+        },
+        "session_id": "c8426540-3c32-621f-c63a-150d625c7235"
+      },
+      "human_exceptions": [],
+      "inputs": {
+        "design": {
+          "runtime_executions": [
+            {
+              "execution_id": "d2b6e902-c306-fdc8-d8cf-4c8dc3087bff",
+              "image_digest": "sha256:3a329fe911b275af2f74571fae36a3aa62a908658a99c8d9cae6997beb3aa44b",
+              "operation_id": "70de6a9b-d8ca-ebf1-4ebd-caa650b27a69",
+              "protocol_artifact": "3879c6bb-d023-4080-b053-7465ed122605",
+              "scope": "Observed outer harness execution for this exact Turn; does not attest arbitrary nested or remote programs.",
+              "session_id": "9f3ec1e1-c8ee-3ef8-0e6b-346c7ea6d49d",
+              "turn_id": "102f2107-1fa4-02af-9092-8a945269e500",
+              "writer_revoked": true
+            }
+          ],
+          "source_output_id": "77d73469-f662-16a8-a081-f817a19d120e"
+        },
+        "requirements": {
+          "runtime_executions": [
+            {
+              "execution_id": "6ad619ba-74ce-02ae-56d9-459702034e1b",
+              "image_digest": "sha256:3a329fe911b275af2f74571fae36a3aa62a908658a99c8d9cae6997beb3aa44b",
+              "operation_id": "58fa1a0e-53ef-c68b-88ef-aa177deafd11",
+              "protocol_artifact": "355b0ef5-787b-4ab0-a4e9-255ac789d6ee",
+              "scope": "Observed outer harness execution for this exact Turn; does not attest arbitrary nested or remote programs.",
+              "session_id": "cc73b2a4-a30f-ba32-d079-d30a55907e50",
+              "turn_id": "35c9db7f-22de-ac2c-b456-215139147262",
+              "writer_revoked": true
+            }
+          ],
+          "source_output_id": "0038df9c-3e7b-4d3f-bf2f-0abf82faa365"
+        }
+      },
+      "instructions": "binding is the kernel-frozen runtime selection for this Session, not a claim about arbitrary nested or remote commands. inputs contains kernel-observed outer harness execution facts bound to exact producer Turns and stop proofs. Use these image identities alongside the actual command logs and code snapshots; model-reported Node versions alone do not identify an image. Do not invent missing facts.",
+      "repair_history": [],
+      "repair_protocol": 1,
+      "review_human_input": true,
+      "technical_recovery": true,
+      "test_execution_policy": {
+        "instructions": "Read the repository's existing test instructions and reuse its maintained acceptance entry points before writing a new browser script. Keep formal project regression tests in the repository's normal test locations; they are different from the frozen independent workflow assertions, which the implementation must not modify. Unless the frozen plan assigns another authorized writer, the implementation role maintains formal project regression tests and reusable acceptance entry points; the independent test author stays within its declared validation directory. Independent tests run in a fresh isolated container with read-only source. A dependency installed in the authoring session's runtime directory is unavailable in the independent run. Use dependencies declared by the frozen recipe or files and built-ins available to that run, and write temporary files under the system temp directory. Diagnose dependency, import and startup faults before treating any Red as a business assertion. Browser and server checks must have bounded timeouts and close pages, browsers and child processes in finally blocks. Finish and close one browser run before starting another. Use actual project files or a correctly awaited local server. Verify libraries and fonts before launching. Preserve the actual command observation and source identity for review."
+      },
+      "workspace_policy": {
+        "cache_scope": "dataset-wide dependency downloads and fixed-image tools; active session installations are private",
+        "dependency_cache_directory": "/tmp/devdesk-runtime/shared",
+        "instructions": "Keep downloaded browsers, package installations, virtual environments, caches, model weights and build output outside /work, including evidence directories. Use DEVDESK_RUNTIME_DIR and the configured package-manager paths; for npm use npm install --prefix \"$DEVDESK_RUNTIME_DIR/node\" instead of installing into the source directory. Keep only project source, dependency manifests/lockfiles, tests and final acceptance reports/screenshots in /work. Do not copy installed dependencies into Git or evidence. Large intentional project assets must be explicitly declared in snapshot allowed_paths.",
+        "runtime_directory": "/tmp/devdesk-runtime",
+        "runtime_environment_variable": "DEVDESK_RUNTIME_DIR",
+        "source_directory": "/work"
+      }
+    },
+    "sequence": 2,
+    "session_id": "c8426540-3c32-621f-c63a-150d625c7235",
+    "started": 1797006931139,
+    "status": "running",
+    "step": "design_review",
+    "tool_call_id": null,
+    "turn_id": null,
+    "workflow_instance_id": "8d688e6d-0e94-ff8f-0fd8-07e329c3ad34",
+    "workflow_revision_id": "software-development.workflow-feature-development:17"
+  },
+  "human_decision_required": false,
+  "id": "8d688e6d-0e94-ff8f-0fd8-07e329c3ad34",
+  "input_origin": "platform_material",
+  "material_input_ref": "devdesk-material-input:{\"source_id\":\"5b26d283-b914-e3d4-700b-bca4ba9464e5\",\"pointer\":\"\",\"value_digest\":\"cfaa38016f4e424f0c9a757c387230cc244f8e82d9ef24a6f86585ad2cc1f993\"}",
+  "plan_revision_id": "8e145346-d6ea-4a6b-9fa9-3d8bcd5329af",
+  "revision": 76
+}

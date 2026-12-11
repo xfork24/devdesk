@@ -1,0 +1,237 @@
+{
+  "ancestor_instance_ids": [
+    "8d688e6d-0e94-ff8f-0fd8-07e329c3ad34"
+  ],
+  "content_hash": "078667757cc79f80b90f3e663fa79e0762f149b007f47c614bf1fecc220f1880",
+  "created_at": 1797009438710,
+  "current": true,
+  "data": {
+    "actor": {
+      "controller_id": "5e0a50d5-321f-9ba3-65be-d42c4810929c",
+      "epoch": 1,
+      "kind": "controller",
+      "session_id": "e493d68b-c0f2-a2c5-14a4-76346a504417",
+      "turn_id": "f8b5a293-1e4d-7eb2-481a-2ce11f53ff7a"
+    },
+    "plan_revision_id": "b9e285eb-5053-0647-3ad0-c005244e35ce",
+    "request": {
+      "arguments": {
+        "changeset": {
+          "operations": [
+            {
+              "step": {
+                "access": {
+                  "delivery_input_references": true,
+                  "read_only_paths": [
+                    "."
+                  ],
+                  "tool_refs": [
+                    "builtin-tool-workflow-outputs-read:3",
+                    "builtin-tool-spec-lint:2"
+                  ],
+                  "working_directory": null,
+                  "workspace_input": "workspace"
+                },
+                "allow_completion_override": false,
+                "budget": {
+                  "max_turns": 30,
+                  "retry_limit": 5,
+                  "timeout_seconds": 1800
+                },
+                "completion": {
+                  "op": "all",
+                  "rules": [
+                    {
+                      "op": "equals",
+                      "source": {
+                        "pointer": "/approve",
+                        "port": "result",
+                        "step": "review"
+                      },
+                      "value": true
+                    },
+                    {
+                      "author": "implementation",
+                      "op": "independent",
+                      "reviewer": "review"
+                    }
+                  ]
+                },
+                "condition": {
+                  "op": "always"
+                },
+                "confirmation": "automatic",
+                "dependencies": [
+                  "green"
+                ],
+                "executor": {
+                  "role_ref": "software-development.role-reviewer:2",
+                  "type": "agent"
+                },
+                "harness_permission_ref": "builtin-permission-harness-read-only:2",
+                "inputs": {
+                  "changes": {
+                    "source": {
+                      "pointer": "/changes",
+                      "port": "result",
+                      "step": "implementation_snapshot"
+                    },
+                    "type": "source"
+                  },
+                  "design": {
+                    "source": {
+                      "pointer": "",
+                      "port": "design",
+                      "step": "$input"
+                    },
+                    "type": "source"
+                  },
+                  "diff": {
+                    "source": {
+                      "pointer": "",
+                      "port": "scope_diff",
+                      "step": "implementation_snapshot"
+                    },
+                    "type": "source"
+                  },
+                  "green": {
+                    "source": {
+                      "pointer": "",
+                      "port": "result",
+                      "step": "green"
+                    },
+                    "type": "source"
+                  },
+                  "implementation": {
+                    "source": {
+                      "pointer": "",
+                      "port": "result",
+                      "step": "implementation"
+                    },
+                    "type": "source"
+                  },
+                  "red": {
+                    "source": {
+                      "pointer": "",
+                      "port": "result",
+                      "step": "red"
+                    },
+                    "type": "source"
+                  },
+                  "requirements": {
+                    "source": {
+                      "pointer": "",
+                      "port": "requirements",
+                      "step": "$input"
+                    },
+                    "type": "source"
+                  },
+                  "task": {
+                    "source": {
+                      "pointer": "",
+                      "port": "item",
+                      "step": "$input"
+                    },
+                    "type": "source"
+                  },
+                  "workspace": {
+                    "source": {
+                      "pointer": "",
+                      "port": "result",
+                      "step": "implementation_snapshot"
+                    },
+                    "type": "source"
+                  }
+                },
+                "key": "review",
+                "name": "Review Task Changes Independently",
+                "node_id": "node-da3415b7be13a0f2fdcdde8f9910e8ad",
+                "outputs": {
+                  "result": {
+                    "content_checks": true,
+                    "delivery_ref": "software-development.delivery-review:5",
+                    "required": true
+                  }
+                },
+                "required_skill_refs": [
+                  "software-development.skill-code-review:2"
+                ],
+                "sandbox_permission_ref": "builtin-permission-sandbox-read-only:1",
+                "spec_refs": [
+                  "software-development.spec-task-code-review:3"
+                ],
+                "stage": "acceptance",
+                "tags": [],
+                "task_instructions": "使用已绑定的冻结需求、设计、任务记录、工作区变更清单（changes）、差异（diff）及平台真实 Red/Green 测试回执，对照 Task Code Review Spec 完成独立只读代码评审。\n- 优先读取已绑定的输入材料，按 changes 差异清单定位未内联补丁的具体文件；确有原件缺失时再向团队经理请求确切材料。\n- 坚持「无阻断即放行」原则，聚焦核心 AC 达标、运行期/安全缺陷、接口兼容与独立测试真实性；仅记录有助于下游的结论与精确定位，不复制源码和日志全文。\n- 遵守只读与权限边界：不自行执行 Git、不替代平台测试回执、不代签人工确认。\n- 最终回复必须且只能是单个合法 JSON 对象，禁止在 JSON 外附加任何说明或 Markdown 代码围栏。\n复核独立制品预检报告：基线 eb8e068936a8f37753698848efb1ed73a2cf6ee7 检查退出 0，原任务候选 c1b51f7b54397fee11f79744d5d2cd9e036c50da 检查退出 1，诊断 docs/crates/devdesk-spi/files.md: file inventory is stale; run with --write。使用最新封存候选独立执行 python3 scripts/check/check-docs.py，记录退出码和识别到的候选，确认新增清单项、写入范围及冻结独立测试。文档清单检查失败时保留实际回执并按工程评审处理。\n依据新增的 scope_authorization 冻结输入独立核验人工签核的单文件写入补充范围；任务记录仍是原版，已签补充只覆盖 docs/crates/devdesk-spi/files.md。保留前次拒绝报告，核实候选仍为相同封存版本。明确分别记录完整 Git 文档检查和只读源码归档途径的结果，有运行环境限制时如实说明。"
+              },
+              "type": "upsert_step"
+            },
+            {
+              "binding": {
+                "material_ref": "960a9866-c1d2-a724-4ce6-de671d98068f",
+                "type": "material"
+              },
+              "input": "scope_authorization",
+              "node_id": "node-da3415b7be13a0f2fdcdde8f9910e8ad",
+              "type": "bind_input"
+            }
+          ],
+          "plan_revision_id": "b9e285eb-5053-0647-3ad0-c005244e35ce",
+          "reason": "把既有写范围签核材料纳入工程评审冻结输入，只重开评审及下游，保留已封存候选和原测试回执。"
+        },
+        "control_version": 6,
+        "expected_revision": 68,
+        "instance_id": "2f9ced99-2ea8-9b9a-4743-bfb7a7a29c17",
+        "plan_revision_id": "b9e285eb-5053-0647-3ad0-c005244e35ce",
+        "preview_hash": "f39d55c4461fc0e6456859cd09ef17597835d38fcde478f5d382ec6d2268dc9a"
+      },
+      "control_version": 6,
+      "expected_revision": 68,
+      "instance_id": "2f9ced99-2ea8-9b9a-4743-bfb7a7a29c17",
+      "interaction": {
+        "background": "新候选 f7d974ada57ac27f6d42e3892ae56c995dfa7a52 的 SPI 清单已修复。评审因冻结任务记录未列该路径而拒绝，原单文件签核原件已封存为材料 960a9866-c1d2-a724-4ce6-de671d98068f。",
+        "completed_work": "已核对现有签核、拒绝报告和计划影响范围。专项源码归档文档检查退出 0。完整 Git 模式检查因评审容器缺少 git 未完成。",
+        "evidence": [
+          {
+            "execution_id": "5de36cd9-ca10-2934-63ac-85674c1d7b26",
+            "instance_id": "2f9ced99-2ea8-9b9a-4743-bfb7a7a29c17",
+            "label": "候选 Green 回执",
+            "output_id": "78ad38c0-5600-e778-447a-372126a5eba8",
+            "owner_id": "9882babc-d6c3-5d32-ad46-68ab2a334e2a",
+            "purpose": "核对需保留的独立测试结果",
+            "session_id": null,
+            "turn_id": null
+          }
+        ],
+        "materials": [
+          {
+            "execution_id": "b9c63585-8104-cfc9-05e4-aaf60b25333e",
+            "instance_id": "2f9ced99-2ea8-9b9a-4743-bfb7a7a29c17",
+            "label": "候选独立评审的拒绝报告",
+            "output_id": "285c8364-5536-952d-671f-fe8d97b895db",
+            "owner_id": "9882babc-d6c3-5d32-ad46-68ab2a334e2a",
+            "purpose": "核对范围阻断及文档检查证据",
+            "session_id": "4ee8f868-03f7-7980-4f89-62547cb87045",
+            "turn_id": "037af39e-5633-96f1-961e-df814f947e08"
+          }
+        ],
+        "requested_action": "请授权将既有签核材料绑定到独立复评，不增加代码写入范围。",
+        "review_summary": "预演仅重开独立评审和下游步骤，保留候选、实现、快照和已通过的 Red/Green。复评将核对原签核授权范围和文档检查结果。",
+        "title": "将现有单文件签核绑定到独立复评"
+      },
+      "operation": "workflow.change.apply",
+      "plan_revision_id": "b9e285eb-5053-0647-3ad0-c005244e35ce",
+      "reason": "候选评审已结束并拒绝，平台只允许给等待输入的步骤转交材料。重开评审并绑定已签范围证据需要正式计划变更。"
+    },
+    "status": "pending"
+  },
+  "definition_id": "2f9ced99-2ea8-9b9a-4743-bfb7a7a29c17",
+  "id": "5f50093c-7a17-86b2-4e1d-42f24593941a",
+  "immutable": false,
+  "name": "候选评审已结束并拒绝，平台只允许给等待输入的步骤转交材料。重开评审并绑定已签范围证据需要正式计划变更。",
+  "revision": 1,
+  "scope": "project:2ac47077-3dd4-46eb-9b96-4d164e88ae21",
+  "supersedes": null,
+  "type": "workflow_pending_decision",
+  "version": 1
+}

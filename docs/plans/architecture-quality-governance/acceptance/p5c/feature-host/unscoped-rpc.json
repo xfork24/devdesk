@@ -1,0 +1,12 @@
+{
+  "query.workflow_improvement": {
+    "method": "query.workflow_improvement",
+    "code": "project_required",
+    "message": "请求需要明确的 project_id"
+  },
+  "workflow.improvement.configure": {
+    "method": "workflow.improvement.configure",
+    "code": "invalid_params",
+    "message": "missing field `command_id`"
+  }
+}

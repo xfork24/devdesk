@@ -1,0 +1,192 @@
+{
+  "artifact_id": "404c85d5-1bea-0287-958a-6aac85539672",
+  "delivery_ref": "software-development.delivery-independent-test-report:2",
+  "execution_id": "5de36cd9-ca10-2934-63ac-85674c1d7b26",
+  "input_digest": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+  "input_manifest_ref": "workflow-inputs:5de36cd9-ca10-2934-63ac-85674c1d7b26",
+  "port": "result",
+  "provenance": {
+    "call_id": "5de36cd9-ca10-2934-63ac-85674c1d7b26",
+    "kind": "platform",
+    "pointer": "",
+    "spec_refs": [
+      "software-development.spec-delivery-test-report:3"
+    ],
+    "tool": "tests.run",
+    "value_digest": "433e99f0601092348fe2855cd2aba9923e6414e265a7702d7d69e3fb88474999"
+  },
+  "spec_validation": {
+    "checker": "spec-primitives/v1",
+    "checks": [
+      {
+        "evidence_required": false,
+        "key": "check-test-execution-and-results",
+        "kind": "semantic",
+        "name": "测试执行与结果分类",
+        "passed": null,
+        "spec_ref": "software-development.spec-delivery-test-report:3",
+        "status": "requires_judgment"
+      },
+      {
+        "evidence_required": false,
+        "key": "check-test-run-receipt-provenance",
+        "kind": "semantic",
+        "name": "平台测试回执来源",
+        "passed": null,
+        "spec_ref": "software-development.spec-delivery-test-report:3",
+        "status": "requires_judgment"
+      },
+      {
+        "evidence_required": false,
+        "key": "check-test-report-consistency",
+        "kind": "semantic",
+        "name": "版本与阶段条件一致性",
+        "passed": null,
+        "spec_ref": "software-development.spec-delivery-test-report:3",
+        "status": "requires_judgment"
+      }
+    ],
+    "delivery_ref": "software-development.delivery-independent-test-report:2",
+    "format_schema_error": null,
+    "semantic_quality": "requires_judgment",
+    "spec_refs": [
+      "software-development.spec-delivery-test-report:3"
+    ],
+    "structure_valid": true,
+    "value_digest": "433e99f0601092348fe2855cd2aba9923e6414e265a7702d7d69e3fb88474999"
+  },
+  "value": {
+    "assertion_failed": false,
+    "candidate": "f7d974ada57ac27f6d42e3892ae56c995dfa7a52",
+    "container_id": "b269bd44d13aad5c9084cc2293832819e1690bd48db85130d545979196d88e69",
+    "counts": {
+      "cancelled": 0,
+      "failed": 0,
+      "passed": 1,
+      "skipped": 0,
+      "suites": 0,
+      "tests": 1,
+      "todo": 0,
+      "topLevel": 1
+    },
+    "environment": "5de36cd9-ca10-2934-63ac-85674c1d7b26",
+    "execution": {
+      "command": "[\"node\",\"--test\",\"--test-reporter=/run/devdesk/test-reporter.mjs\",\"/work/tests/.devdesk/9882babc-d6c3-5d32-ad46-68ab2a334e2a/agent-improvement-descriptor.test.mjs\"]",
+      "cwd": "/work",
+      "exit_code": 0,
+      "files": [
+        {
+          "content": "import assert from \"node:assert/strict\";\nimport { readFileSync } from \"node:fs\";\nimport test from \"node:test\";\n\ntest(\"the Host detail descriptor declares protocol version 1 and each supported target once\", () => {\n  const source = new URL(\n    \"../../../crates/spi/src/protocol/agent_improvement.json\",\n    import.meta.url,\n  );\n  let raw;\n  try {\n    raw = readFileSync(source, \"utf8\");\n  } catch (error) {\n    if (error.code !== \"ENOENT\") throw error;\n    assert.fail(\"Host detail catalog is missing its agent_improvement descriptor compile input\");\n  }\n\n  const descriptor = JSON.parse(raw);\n  assert.ok(\n    descriptor !== null && typeof descriptor === \"object\" && !Array.isArray(descriptor),\n    \"agent_improvement must be a JSON object\",\n  );\n  assert.equal(descriptor.schema_version, 1, \"schema_version must be the integer 1\");\n  assert.ok(Array.isArray(descriptor.targets), \"targets must be an array\");\n  assert.deepEqual(\n    descriptor.targets.toSorted(),\n    [\"platform\", \"skill\", \"workflow\"],\n    \"targets must contain platform, skill and workflow exactly once each\",\n  );\n});\n",
+          "path": "tests/.devdesk/9882babc-d6c3-5d32-ad46-68ab2a334e2a/agent-improvement-descriptor.test.mjs",
+          "sha256": "95faf0b5217f208ad89b4d36a727ebda5b4761c9082b9d76d859c50379fbdb1d"
+        }
+      ],
+      "finished_at": "unix_ms:1797009211592",
+      "recipe_digest": "e7e261b0909d0f7915b432cf78c978f10c1c80246467fa1a737c30ef24c55c65",
+      "started_at": "unix_ms:1797009211412",
+      "stderr": "",
+      "stdout": "{\"devdesk_test_report\":1,\"event\":\"summary\",\"counts\":{\"tests\":1,\"failed\":0,\"passed\":1,\"cancelled\":0,\"skipped\":0,\"todo\":0,\"topLevel\":1,\"suites\":0}}\n{\"devdesk_test_report\":1,\"event\":\"diagnostic\",\"source\":\"test:diagnostic\",\"diagnostic\":{\"nesting\":0,\"message\":\"tests 1\",\"level\":\"info\"}}\n{\"devdesk_test_report\":1,\"event\":\"diagnostic\",\"source\":\"test:diagnostic\",\"diagnostic\":{\"nesting\":0,\"message\":\"suites 0\",\"level\":\"info\"}}\n{\"devdesk_test_report\":1,\"event\":\"diagnostic\",\"source\":\"test:diagnostic\",\"diagnostic\":{\"nesting\":0,\"message\":\"pass 1\",\"level\":\"info\"}}\n{\"devdesk_test_report\":1,\"event\":\"diagnostic\",\"source\":\"test:diagnostic\",\"diagnostic\":{\"nesting\":0,\"message\":\"fail 0\",\"level\":\"info\"}}\n{\"devdesk_test_report\":1,\"event\":\"diagnostic\",\"source\":\"test:diagnostic\",\"diagnostic\":{\"nesting\":0,\"message\":\"cancelled 0\",\"level\":\"info\"}}\n{\"devdesk_test_report\":1,\"event\":\"diagnostic\",\"source\":\"test:diagnostic\",\"diagnostic\":{\"nesting\":0,\"message\":\"skipped 0\",\"level\":\"info\"}}\n{\"devdesk_test_report\":1,\"event\":\"diagnostic\",\"source\":\"test:diagnostic\",\"diagnostic\":{\"nesting\":0,\"message\":\"todo 0\",\"level\":\"info\"}}\n{\"devdesk_test_report\":1,\"event\":\"diagnostic\",\"source\":\"test:diagnostic\",\"diagnostic\":{\"nesting\":0,\"message\":\"duration_ms 82.97275\",\"level\":\"info\"}}\n{\"devdesk_test_report\":1,\"event\":\"summary\",\"counts\":{\"tests\":1,\"failed\":0,\"passed\":1,\"cancelled\":0,\"skipped\":0,\"todo\":0,\"topLevel\":1,\"suites\":0}}\n",
+      "termination": {
+        "cancelled": false,
+        "timed_out": false,
+        "writer_revoked": true
+      }
+    },
+    "exit_code": 0,
+    "expected_failure": false,
+    "failure_type": null,
+    "image_digest": "sha256:3a329fe911b275af2f74571fae36a3aa62a908658a99c8d9cae6997beb3aa44b",
+    "operation_id": "5de36cd9-ca10-2934-63ac-85674c1d7b26",
+    "origin": "external",
+    "permissions": {
+      "approval": "never",
+      "enforcement": {
+        "asset_digests": {},
+        "compiler_version": "isolated-tests/v2",
+        "harness_backend": "node-test",
+        "native_options": null,
+        "rules": {
+          "filesystem": "docker-read-only-export",
+          "network": "docker-none"
+        },
+        "sandbox_backend": "docker-default-v1"
+      },
+      "harness": {
+        "policy": {
+          "filesystem": {
+            "mode": "read_only"
+          },
+          "network": {
+            "mode": "disabled"
+          },
+          "tools": {
+            "mode": "all_available"
+          }
+        },
+        "reference": {
+          "revision_id": "system-isolated-tests-v2"
+        },
+        "sources": [
+          "isolated-tests:v2",
+          "execution_scope:fixed-read-only-export"
+        ]
+      },
+      "isolation": {
+        "backend": "docker-default-v1",
+        "credential_boundary": "credential-free",
+        "executable_tmp": false,
+        "nested_sandbox": false,
+        "protected_metadata": [
+          ".codex",
+          ".agents"
+        ],
+        "read_only_root": true
+      },
+      "limits": {
+        "cpus": 2,
+        "memory_mb": 1024,
+        "pids": 256,
+        "tmp_mb": 128
+      },
+      "sandbox": {
+        "policy": {
+          "filesystem": {
+            "mode": "read_only"
+          },
+          "network": {
+            "mode": "disabled"
+          },
+          "tools": {
+            "mode": "all_available"
+          }
+        },
+        "reference": {
+          "revision_id": "system-isolated-tests-v2"
+        },
+        "sources": [
+          "isolated-tests:v2",
+          "execution_scope:fixed-read-only-export"
+        ]
+      },
+      "scope": {
+        "read_only_paths": [
+          "."
+        ],
+        "work_type": "workflow",
+        "writable_paths": []
+      }
+    },
+    "recipe": {
+      "files": [
+        "tests/.devdesk/9882babc-d6c3-5d32-ad46-68ab2a334e2a/agent-improvement-descriptor.test.mjs"
+      ],
+      "image": "sha256:3a329fe911b275af2f74571fae36a3aa62a908658a99c8d9cae6997beb3aa44b",
+      "runner": "node_test",
+      "timeout_seconds": 60
+    },
+    "report": "{\"devdesk_test_report\":1,\"event\":\"summary\",\"counts\":{\"tests\":1,\"failed\":0,\"passed\":1,\"cancelled\":0,\"skipped\":0,\"todo\":0,\"topLevel\":1,\"suites\":0}}\n{\"devdesk_test_report\":1,\"event\":\"diagnostic\",\"source\":\"test:diagnostic\",\"diagnostic\":{\"nesting\":0,\"message\":\"tests 1\",\"level\":\"info\"}}\n{\"devdesk_test_report\":1,\"event\":\"diagnostic\",\"source\":\"test:diagnostic\",\"diagnostic\":{\"nesting\":0,\"message\":\"suites 0\",\"level\":\"info\"}}\n{\"devdesk_test_report\":1,\"event\":\"diagnostic\",\"source\":\"test:diagnostic\",\"diagnostic\":{\"nesting\":0,\"message\":\"pass 1\",\"level\":\"info\"}}\n{\"devdesk_test_report\":1,\"event\":\"diagnostic\",\"source\":\"test:diagnostic\",\"diagnostic\":{\"nesting\":0,\"message\":\"fail 0\",\"level\":\"info\"}}\n{\"devdesk_test_report\":1,\"event\":\"diagnostic\",\"source\":\"test:diagnostic\",\"diagnostic\":{\"nesting\":0,\"message\":\"cancelled 0\",\"level\":\"info\"}}\n{\"devdesk_test_report\":1,\"event\":\"diagnostic\",\"source\":\"test:diagnostic\",\"diagnostic\":{\"nesting\":0,\"message\":\"skipped 0\",\"level\":\"info\"}}\n{\"devdesk_test_report\":1,\"event\":\"diagnostic\",\"source\":\"test:diagnostic\",\"diagnostic\":{\"nesting\":0,\"message\":\"todo 0\",\"level\":\"info\"}}\n{\"devdesk_test_report\":1,\"event\":\"diagnostic\",\"source\":\"test:diagnostic\",\"diagnostic\":{\"nesting\":0,\"message\":\"duration_ms 82.97275\",\"level\":\"info\"}}\n{\"devdesk_test_report\":1,\"event\":\"summary\",\"counts\":{\"tests\":1,\"failed\":0,\"passed\":1,\"cancelled\":0,\"skipped\":0,\"todo\":0,\"topLevel\":1,\"suites\":0}}\n",
+    "report_sha256": "803e79e56bcd897528c8f200808705ef7d1861d23101c229c5777b4cafb36863",
+    "status": "succeeded",
+    "writer_revoked": true
+  }
+}

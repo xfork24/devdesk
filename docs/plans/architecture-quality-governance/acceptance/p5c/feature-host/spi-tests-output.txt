@@ -1,0 +1,60 @@
+   Compiling typenum v1.20.1
+   Compiling libc v0.2.191
+   Compiling smallvec v1.16.5
+   Compiling serde_core v1.0.230
+   Compiling syn v3.0.9
+   Compiling percent-encoding v2.3.2
+   Compiling serde_json v1.0.157
+   Compiling serde v1.0.230
+   Compiling form_urlencoded v1.2.3
+   Compiling memchr v2.8.3
+   Compiling generic-array v0.14.7
+   Compiling crypto-common v0.1.7
+   Compiling block-buffer v0.10.4
+   Compiling digest v0.10.7
+   Compiling synstructure v0.14.0
+   Compiling zerofrom-derive v0.1.8
+   Compiling yoke-derive v0.8.4
+   Compiling zerovec-derive v0.11.7
+   Compiling displaydoc v0.2.7
+   Compiling thiserror-impl v2.0.21
+   Compiling serde_derive v1.0.230
+   Compiling zerofrom v0.1.8
+   Compiling yoke v0.8.4
+   Compiling cpufeatures v0.2.17
+   Compiling sha2 v0.10.9
+   Compiling thiserror v2.0.21
+   Compiling zerovec v0.11.9
+   Compiling zerotrie v0.2.5
+   Compiling tinystr v0.8.5
+   Compiling potential_utf v0.1.6
+   Compiling icu_collections v2.4.0
+   Compiling icu_locale_core v2.4.0
+   Compiling icu_provider v2.4.0
+   Compiling icu_properties v2.4.0
+   Compiling icu_normalizer v2.4.0
+   Compiling idna_adapter v1.2.2
+   Compiling idna v1.1.0
+   Compiling url v2.5.9
+   Compiling devdesk-domain v0.6.0 (/Users/hengliu/.codex/worktrees/p5c-platform-improvement/devdesk/review/architecture-quality-governance/p5c/artifacts/feature-candidate-0023ad61/src/crates/domain)
+   Compiling devdesk-spi v0.6.0 (/Users/hengliu/.codex/worktrees/p5c-platform-improvement/devdesk/review/architecture-quality-governance/p5c/artifacts/feature-candidate-0023ad61/src/crates/spi)
+    Finished `release` profile [optimized] target(s) in 19.48s
+     Running unittests src/lib.rs (/Users/hengliu/workspace/devdesk/target/release/deps/devdesk_spi-5a717102f873df8a)
+
+running 7 tests
+test domain_protocol::tests::versions_compare_numerically_up_to_the_patch_component ... ok
+test concurrency::tests::deserialized_read_sets_must_still_pass_validation ... ok
+test concurrency::tests::unrelated_resources_keep_independent_versions_and_absence_guards ... ok
+test concurrency::tests::missing_write_guard_and_duplicate_assertions_are_rejected ... ok
+test handler_registry::tests::kernel_only_registry_has_no_extensions_and_accepts_dynamic_registration ... ok
+test rpc_contracts::tests::all_mutating_ingresses_declare_a_version_strategy ... ok
+test domain_protocol::tests::negotiation_names_what_the_host_lacks ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests devdesk_spi
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

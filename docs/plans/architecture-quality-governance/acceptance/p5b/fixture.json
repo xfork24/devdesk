@@ -1,0 +1,7 @@
+{
+  "source_commit": "fb319c0397699638c101d8ea335fb349ea2aec65",
+  "fixture_commit": "fb75ce86ec89ce3e2c6c0025739fa0b6477d94b9",
+  "mirror": "/Users/hengliu/workspace/devdesk/review/architecture-quality-governance/p5b/live-04/test-mirror.git",
+  "upstream": "xfork24/devdesk-project-2",
+  "fixture_repository": "devdesk-p5b-fixtures/local-oracle"
+}
