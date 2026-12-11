@@ -3,6 +3,7 @@ import { normalizeKernelAddress } from "../kit/kernel-address";
 import { ActionButton, ActionForm } from "../sdk/ActionFeedback";
 import { useActionFeedback } from "../sdk/action-feedback";
 import { FormEvent, useEffect, useRef, useState } from "react";
+import { exchangeKernelSession } from "./kernel-session";
 
 const addressKey = "devdesk:v1:kernel-address";
 
@@ -144,16 +145,6 @@ export function KernelConnection() {
       )}
     </section>
   );
-}
-
-export function exchangeKernelSession(token: string, signal: AbortSignal) {
-  return fetch("/session", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ access_token: token }),
-    redirect: "error",
-    signal,
-  });
 }
 
 export function KernelAuthentication({

@@ -75,7 +75,7 @@ def run():
                         value["data"] = json.loads(data) if data else None
 
             def connect(project=None, cursor=None, browser=False, domain=False, *,
-                        combo=False, historical=False, pool=None, expected=200):
+                        combo=False, historical=False, pool=None, expected=200, session_cookie=None):
                 if domain:
                     path = "/domain-events?tail=true" if combo else "/domain-events?"
                 else:
@@ -86,7 +86,7 @@ def run():
                     path += "&browser_pool=" + pool
                 if project:
                     path += "&project_id=" + project
-                headers = {"Cookie": cookie}
+                headers = {"Cookie": session_cookie or cookie}
                 if browser:
                     headers.update({"Accept": "text/event-stream", "Sec-Fetch-Mode": "cors"})
                 if cursor:
@@ -237,13 +237,26 @@ def run():
                 assert status == 429 and time.monotonic() < deadline
                 time.sleep(.05)
 
-            # All HTTP clients belong to the current authenticated Host
-            # session, irrespective of browser transport and browser hints.
+            # A session shares its budget across both endpoints. A separately
+            # authenticated session keeps its own budget and revocation scope.
             exhaust()
             time.sleep(.2)
             admitted = [connect(domain=index % 2 == 0, combo=True) for index in range(384)]
             refused = connect(domain=True, expected=429)
             assert json.load(refused)["budget"] == "session"
+            assert request("/capabilities")["protocol_version"] == 1
+            isolated_client = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+            login = urllib.request.Request(origin + "/session", session_body(origin),
+                                           {"Content-Type": "application/json"})
+            with isolated_client.open(login, timeout=5) as response:
+                second_cookie = response.headers["Set-Cookie"].split(";", 1)[0]
+            second_stream = connect(domain=True, session_cookie=second_cookie)
+            assert frame(second_stream)["event"] == "domain"
+            logout = urllib.request.Request(origin + "/session", headers={"Cookie": second_cookie},
+                                            method="DELETE")
+            with isolated_client.open(logout, timeout=5) as response:
+                assert response.status == 204
+            assert second_stream.read() == b""
             assert request("/capabilities")["protocol_version"] == 1
             close(admitted[0])
             time.sleep(.2)

@@ -991,13 +991,16 @@ pub(super) fn until_epoch_changes(
             updates.borrow_and_update();
             // The watch value belongs to the whole directory. A project is
             // pinned to its own domain, which can survive another activation.
-            let active = workspace.domain_packages().is_ok_and(|packages| {
-                let enabled = packages.enabled_domain_epochs();
-                if enabled.is_empty() {
-                    return packages.epoch() == epoch;
-                }
-                enabled.iter().any(|(_, generation)| *generation == epoch)
-            });
+            let active = workspace
+                .domain_packages()
+                .and_then(|packages| {
+                    let enabled = packages.enabled_domain_epochs()?;
+                    if enabled.is_empty() {
+                        return Ok(packages.epoch()? == epoch);
+                    }
+                    Ok(enabled.iter().any(|(_, generation)| *generation == epoch))
+                })
+                .unwrap_or(false);
             if !active || updates.changed().await.is_err() {
                 return;
             }

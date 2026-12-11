@@ -21,9 +21,9 @@ import { ActionButton } from "../sdk/ActionFeedback";
 import { WorkbenchLayout } from "../sdk/workbench-layout";
 import {
   KernelAuthentication,
-  exchangeKernelSession,
   KernelConnection,
 } from "../kit/KernelConnection";
+import { exchangeKernelSession } from "../kit/kernel-session";
 import type { DomainDestination, DomainRoute } from "../sdk/context";
 import { RpcError } from "../sdk/rpc-types";
 import { DomainManagementPage } from "./DomainManagementPage";

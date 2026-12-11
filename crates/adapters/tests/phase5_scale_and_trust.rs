@@ -405,14 +405,17 @@ fn node_sdk_ed25519_signature_verified_by_rust_host_with_permission_review_and_t
     assert!(packages.install(&signed_archive).is_ok());
     assert!(packages.install(&rotated_archive).is_ok());
     packages.activate_for_test(&rotated_archive).unwrap();
-    assert_eq!(packages.status()["targets"][0]["isolation"], "iframe");
+    assert_eq!(
+        packages.status().unwrap()["targets"][0]["isolation"],
+        "iframe"
+    );
     packages.activate_for_test(&signed_archive).unwrap();
-    assert_eq!(packages.status()["active"]["version"], "1.0.0");
+    assert_eq!(packages.status().unwrap()["active"]["version"], "1.0.0");
 
     drop(packages);
     set_policy(json!([rotated_key]));
     let packages = DomainPackages::open(temp.path(), temp.path()).unwrap();
-    assert!(packages.status()["active"].is_null());
+    assert!(packages.status().unwrap()["active"].is_null());
     assert!(
         packages
             .installed()
@@ -434,7 +437,7 @@ fn node_sdk_ed25519_signature_verified_by_rust_host_with_permission_review_and_t
         packages
             .activate(
                 installed["digest"].as_str().unwrap(),
-                packages.epoch(),
+                packages.epoch().unwrap(),
                 |_| Ok(()),
                 |_| Ok(())
             )
