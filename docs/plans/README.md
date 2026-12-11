@@ -7,9 +7,10 @@
 | 计划 | 报告与证据 | 状态与范围 |
 |---|---|---|
 | [2026-12-11 架构整改执行总览](architecture-review-2026-12-11/PLAN.md) | [26 条发现的复核](architecture-review-2026-12-11/REVIEW.md)与 5 份实施计划 | 待实施。总览列出首批并行任务、合入依赖与验收门槛 |
+| [浏览器事件与容量验收](architecture-review-2026-12-11/browser-capacity/PLAN.md) | [基线与验收记录](architecture-review-2026-12-11/browser-capacity/VALIDATION.md) | 共享订阅与事件预算已实施。正式 W1/W2 双层矩阵待独立负载环境 |
 | [平台安全加固、存储彻底泛化与生态工程化（P0 + P1）](platform-hardening-and-ecosystem/PLAN.md) | [执行记录](platform-hardening-and-ecosystem/EXECUTION.md) | Phase 1 实施中，通用扩展账本已接入 OCC、调度提示、归档与永久删除，工程存储切换与 v65 基线待完成。 |
 | [领域中立残留清零与规模演进计划](domain-agnostic-residual-cleanup/PLAN.md) | 源自 [执行后复审报告](domain-agnostic-platform/EXECUTION.md)，Wave 1 与 Wave 2 验收均已记入计划正文 | ✅ 全部完成（Wave 1 R1–R5 全部清零并锁定 `check-architecture.py` 0 hits；Wave 2 E1 进程内 `wasmi` 100 并发 WASM Worker、E2 `devdesk-spi` 子 crate 拆分、E3 签名外部进程 L1 扩展动态加载协议全部验收通过） |
-| [彻底领域无关化、多领域扩展与代码瘦身](domain-agnostic-platform/PLAN.md) | [执行后复审与验收报告](domain-agnostic-platform/EXECUTION.md) | ✅ 已完成（Phase 0 → Phase 5 全部验收通过并提交至 `main`，工程债务棘轮清零 0 files / 0 hits，纯 L0 `--no-default-features` 零工程依赖，20 并发领域 + 100 活跃前端与外部独立 SDK 闭环通过） |
+| [彻底领域无关化、多领域扩展与代码瘦身](domain-agnostic-platform/PLAN.md) | [执行后复审与验收报告](domain-agnostic-platform/EXECUTION.md) | ✅ 已完成（Phase 0 → Phase 5 全部验收通过并提交至 `main`，工程债务棘轮清零 0 files / 0 hits，纯 L0 `--no-default-features` 零工程依赖，20 并发领域、100 并发协议客户端与外部独立 SDK 闭环通过。正式浏览器容量见单 Host 并发合同） |
 | [双分支合入计划](arch-harness-merge/PLAN.md) | [合入执行报告](arch-harness-merge/EXECUTION.md)、[主线复验](arch-harness-merge/MAIN-FEATURE-ACCEPTANCE.md) | `arch-independency` 的 P0–P5 和 `harness-integration` 均已合入 `main`。初次合流对齐了 11 处交叠。 |
 | [架构独立性改造](arch-independency/PLAN.md) | [审阅报告](arch-independency/REPORT.md)、[审计清单](arch-independency/AUDIT.md)；[内核 SDK](../sdk/kernel-sdk.md)、[Web SDK](../sdk/web-tooling.md)；[执行报告](arch-independency/EXECUTION.md)、[进度总览](arch-independency/PROGRESS.md) | 内核改为领域无关，工程能力迁为内置扩展模块；用第二个领域 ecommerce-outbound（下单、库房操作、物流配送三个流程）验证抽象；消除内核、Web Core 与领域包之间的源码级耦合，建立版本协商、脚手架与构建独立；不做兼容层，移除单体测试模式；六个阶段交付（P0 守卫、P1 协议核心、P2 Web 与测试、P3 第二个领域、P4 工程迁移、P5 收尾）；与 Harness 扩展计划的十一处交叠见计划 0.5 节 |
 | [Harness 扩展共享地基](harness-shared-foundation/PLAN.md) | [批次 B 产品验收](harness-shared-foundation/EXECUTION.md#批次-b-产品验收) | 共享 ACP 和宿主 MCP 已接入。每个 worker 绑定唯一轮次，早到请求唤醒调度，终态撤销旧令牌 |

@@ -43,6 +43,7 @@ fn command(engine: &Engine, method: &str, target: Option<&str>, payload: Value) 
 fn seed_feature_entity(
     engine: &Engine,
     project: &str,
+    digest: &str,
     title: &str,
     initial_requirement: Option<&str>,
 ) -> Value {
@@ -53,7 +54,7 @@ fn seed_feature_entity(
     }
     engine
         .write_domain_entity(
-            "performance-fixture",
+            digest,
             &Default::default(),
             &Command {
                 command_id: id(),
@@ -70,9 +71,9 @@ fn seed_feature_entity(
         .unwrap()
 }
 
-fn start_feature_workflow(engine: &Engine, feature_id: &str) -> Value {
+fn start_feature_workflow(engine: &Engine, feature_id: &str, digest: &str) -> Value {
     let binding = devdesk_core::DomainWorkflowBinding {
-        digest: "performance-fixture".into(),
+        digest: digest.into(),
         owner_type: "software-development.feature:1".into(),
         input: "feature".into(),
         outputs: Default::default(),
@@ -167,22 +168,34 @@ fn active_frontend_server() {
     assert!([0, 1, 10].contains(&scale) && [2, 10].contains(&project_count));
     let step_count = 256;
     if !reopen {
+        let digest = if real_runtime {
+            workspace
+                .domain_packages()
+                .unwrap()
+                .activate_for_test(include_bytes!(
+                    "../../../tests/fixtures/domain-packages/software-development-current.zip"
+                ))
+                .unwrap()
+                .0
+        } else {
+            "performance-fixture".into()
+        };
         for project_index in 0..project_count {
             let project=workspace.dispatch("project.create",json!({"command_id":id(),"payload":{"title":format!("Local HTTP fixture {project_index}")}})).unwrap()["id"].as_str().unwrap().to_owned();
             let engine = workspace.project_engine(Some(&project)).unwrap();
             if real_runtime {
-                test_runtime::retired_configuration::install(&engine);
+                test_runtime::install_software_domain(&engine);
             }
             test_runtime::bind_default_permissions(&engine);
             let steps = if real_runtime {
-                repository::seed(&workspace, &root.canonicalize().unwrap(), &project);
+                repository::seed(&workspace, &project);
                 let image = std::env::var("DEVDESK_PERFORMANCE_TEST_IMAGE")
                     .expect("explicit pinned test image");
                 let mut steps = vec![
-                    json!({"key":"current","name":"Actual Git revision","stage":"work","executor":{"type":"tool","tool_ref":"builtin-tool-workspace-current:2"},"outputs":{"workspace":{"delivery_ref":"builtin-delivery-workspace-snapshot:3"}}}),
-                    json!({"key":"snapshot","name":"Actual frozen files","stage":"work","dependencies":["current"],"executor":{"type":"tool","tool_ref":"builtin-tool-workspace-snapshot:2","arguments":{"workspace":{"type":"source","source":{"step":"current","port":"workspace"}},"allowed_paths":{"type":"constant","value":["probe.test.mjs","note.txt"]},"include_diff":{"type":"constant","value":false}}},"outputs":{"workspace":{"delivery_ref":"builtin-delivery-workspace-snapshot:3"}}}),
+                    json!({"key":"current","name":"Actual Git revision","stage":"work","executor":{"type":"tool","tool_ref":"engineering-tool-workspace-current:2"},"outputs":{"workspace":{"delivery_ref":"software-development.delivery-workspace-snapshot:3"}}}),
+                    json!({"key":"snapshot","name":"Actual frozen files","stage":"work","dependencies":["current"],"executor":{"type":"tool","tool_ref":"engineering-tool-checkpoint:2","arguments":{"workspace":{"type":"source","source":{"step":"current","port":"workspace"}},"allowed_paths":{"type":"constant","value":["probe.test.mjs","note.txt"]},"include_diff":{"type":"constant","value":false}}},"outputs":{"workspace":{"delivery_ref":"software-development.delivery-code-checkpoint:2"}}}),
                 ];
-                steps.extend((0..step_count-2).map(|index|json!({"key":format!("docker-{index}"),"name":format!("Actual Docker test {index}"),"stage":"work","dependencies":[if index==0{"snapshot".into()}else{format!("docker-{}",index-1)}],"executor":{"type":"tool","tool_ref":"builtin-tool-tests-run:2","arguments":{"workspace":{"type":"source","source":{"step":"snapshot","port":"workspace"}},"recipe":{"type":"constant","value":{"runner":"node_test","files":["probe.test.mjs"],"image":image,"timeout_seconds":30}}}},"outputs":{"report":{"delivery_ref":"builtin-delivery-test-report:2"}},"completion":{"op":"equals","source":{"step":format!("docker-{index}"),"port":"report","pointer":"/status"},"value":"succeeded"}})));
+                steps.extend((0..step_count-2).map(|index|json!({"key":format!("docker-{index}"),"name":format!("Actual Docker test {index}"),"stage":"work","dependencies":[if index==0{"snapshot".into()}else{format!("docker-{}",index-1)}],"executor":{"type":"tool","tool_ref":"engineering-tool-tests-run:3","arguments":{"workspace":{"type":"source","source":{"step":"snapshot","port":"workspace"}},"recipe":{"type":"constant","value":{"runner":"node_test","files":["probe.test.mjs"],"image":image,"timeout_seconds":30}}}},"outputs":{"report":{"delivery_ref":"software-development.delivery-independent-test-report:2"}},"completion":{"op":"equals","source":{"step":format!("docker-{index}"),"port":"report","pointer":"/status"},"value":"succeeded"}})));
                 steps
             } else {
                 (0..step_count).map(|index|json!({"key":format!("step-{index}"),"name":format!("Control {index}"),"stage":"work","dependencies":if index==0{vec![]}else{vec![format!("step-{}",index-1)]},"executor":{"type":"control"}})).collect::<Vec<_>>()
@@ -222,13 +235,19 @@ fn active_frontend_server() {
                 let feature = seed_feature_entity(
                     &engine,
                     &project,
+                    &digest,
                     &format!("Control member {member}"),
                     Some("Explicit control-only HTTP regression fixture"),
                 );
                 if real_runtime && active {
-                    repository::feature(&engine, feature["id"].as_str().unwrap());
+                    repository::feature(
+                        &workspace,
+                        &engine,
+                        &project,
+                        feature["id"].as_str().unwrap(),
+                    );
                 }
-                let run = start_feature_workflow(&engine, feature["id"].as_str().unwrap());
+                let run = start_feature_workflow(&engine, feature["id"].as_str().unwrap(), &digest);
                 let header = engine
                     .store
                     .read_resources(&[ResourceKey::new("governance", run["id"].as_str().unwrap())])
@@ -248,6 +267,7 @@ fn active_frontend_server() {
                     let writer = seed_feature_entity(
                         &engine,
                         &project,
+                        &digest,
                         &format!("Independent editable load targets {member}"),
                         None,
                     );
@@ -258,8 +278,13 @@ fn active_frontend_server() {
                 }
             }
             if real_runtime && project_count == 10 {
-                let writer =
-                    seed_feature_entity(&engine, &project, "Independent D2 load targets", None);
+                let writer = seed_feature_entity(
+                    &engine,
+                    &project,
+                    &digest,
+                    "Independent D2 load targets",
+                    None,
+                );
                 d2_contexts.push(seed_contexts(&engine, &project, &writer["id"], 10));
             }
             if scale > 0 {
@@ -310,7 +335,7 @@ fn active_frontend_server() {
             require_startup_credentials: false,
             web_root: None,
             domain_epoch: tokio::sync::watch::channel(0).0,
-            browser_events: Default::default(),
+            event_admission: Default::default(),
             sandboxes: Default::default(),
             stopping: AtomicBool::new(false),
             shutdown: tokio::sync::Notify::new(),

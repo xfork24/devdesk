@@ -5,6 +5,7 @@
 mod default_fixture;
 mod domain_sandbox;
 mod domains;
+mod event_admission;
 mod event_hub;
 mod lifecycle;
 mod sessions;
@@ -23,7 +24,6 @@ use axum::{
     },
     routing::{get, post},
 };
-use devdesk_core::ResourceCommitStore;
 use devdesk_domain::{Error, HARNESS_PROVIDERS, err};
 use futures_util::{StreamExt, stream};
 use serde_json::{Value, json};
@@ -46,7 +46,7 @@ struct App {
     web_root: Option<PathBuf>,
     require_startup_credentials: bool,
     domain_epoch: tokio::sync::watch::Sender<u64>,
-    browser_events: event_hub::BrowserEventBudget,
+    event_admission: event_admission::EventAdmission,
     sandboxes: domain_sandbox::DomainSandbox,
     stopping: AtomicBool,
     shutdown: tokio::sync::Notify,
@@ -137,7 +137,7 @@ async fn guard(State(app): State<Arc<App>>, mut request: Request, next: Next) ->
         }
         request.extensions_mut().insert(lease);
     }
-    let mut response = app.browser_events.dispatch(request, next).await;
+    let mut response = app.event_admission.dispatch(request, next).await;
     response.headers_mut().insert(
         "x-content-type-options",
         HeaderValue::from_static("nosniff"),
@@ -661,9 +661,29 @@ async fn artifact(
         Err(e) => (StatusCode::NOT_FOUND, Json(failure(e))).into_response(),
     }
 }
+async fn authorize_event_bridge(
+    State(app): State<Arc<App>>,
+    Query(query): Query<HashMap<String, String>>,
+    headers: HeaderMap,
+) -> Response {
+    let token = headers
+        .get("x-devdesk-domain-bridge")
+        .and_then(|value| value.to_str().ok())
+        .unwrap_or_default();
+    let project = query.get("project_id").map(String::as_str);
+    let epoch = query
+        .get("domain_epoch")
+        .and_then(|value| value.parse().ok());
+    match domain_sandbox::authorize_events(&app, token, project, epoch).and_then(|_| {
+        app.workspace()?
+            .with_public_project(project, epoch, |_| Ok(()))
+    }) {
+        Ok(()) => StatusCode::NO_CONTENT.into_response(),
+        Err(error) => (StatusCode::FORBIDDEN, Json(failure(error))).into_response(),
+    }
+}
 async fn events(
     State(app): State<Arc<App>>,
-    Extension(lease): Extension<sessions::Lease>,
     Query(p): Query<HashMap<String, String>>,
     headers: axum::http::HeaderMap,
 ) -> Response {
@@ -682,6 +702,13 @@ async fn events(
         Err(error) => return (StatusCode::FORBIDDEN, Json(failure(error))).into_response(),
     };
     let pinned = workspace.with_public_project(project, epoch, |epoch| {
+        let epoch = if project.is_none() {
+            epoch
+                .map(|epoch| workspace.domain_packages()?.pin_domain_epoch(None, epoch))
+                .transpose()?
+        } else {
+            epoch
+        };
         let (scope, engine) = workspace.event_engine(project)?;
         Ok((scope, engine, epoch))
     });
@@ -689,129 +716,31 @@ async fn events(
         Ok(pinned) => pinned,
         Err(e) => return (StatusCode::CONFLICT, Json(failure(e))).into_response(),
     };
+    let changed = domains::until_epoch_changes(&app, workspace.clone(), epoch);
     let watch_app = app.clone();
     let changed = async move {
         if let Some(bridge) = sandbox {
             domain_sandbox::until_bridge_closes(watch_app, bridge).await;
         } else {
-            domains::until_epoch_changes(&watch_app, epoch).await;
+            changed.await;
         }
     };
-    let resume = headers
-        .get("last-event-id")
-        .and_then(|v| v.to_str().ok())
-        .and_then(|v| v.split_once(':'))
-        .filter(|(id, _)| *id == scope)
-        .and_then(|(_, n)| n.parse::<u64>().ok())
-        .or_else(|| p.get("cursor").and_then(|s| s.parse().ok()));
+    let resume = event_hub::resume_cursor(&headers, &p, &scope);
     let configuration_events =
         bridge.is_none() && p.get("configuration").is_some_and(|value| value == "true");
-    if p.get("tail").is_some_and(|value| value == "true") {
-        let tail = workspace.event_hub(&scope, engine).and_then(|hub| {
-            let clock = configuration_events
-                .then(|| workspace.event_configuration_clock(epoch))
-                .transpose()?;
-            Ok((hub, clock))
-        });
-        return match tail {
-            Ok((hub, clock)) => event_hub::events(app, hub, resume, clock, changed),
-            Err(e) => (StatusCode::CONFLICT, Json(failure(e))).into_response(),
-        };
+    let streams = workspace.event_hub(&scope, engine).and_then(|hub| {
+        let clock = configuration_events
+            .then(|| workspace.event_configuration_clock(epoch))
+            .transpose()?;
+        Ok((hub, clock))
+    });
+    match streams {
+        Ok((hub, clock)) if p.get("tail").is_some_and(|value| value == "true") => {
+            event_hub::events(app, hub, resume, clock, changed, false)
+        }
+        Ok((hub, clock)) => event_hub::replay(app, hub, resume.unwrap_or(0), clock, changed),
+        Err(e) => (StatusCode::CONFLICT, Json(failure(e))).into_response(),
     }
-    let cursor = resume.unwrap_or(0);
-    let notify = Arc::new(tokio::sync::Notify::new());
-    let listener: Arc<dyn Fn() + Send + Sync> = {
-        let notify = notify.clone();
-        Arc::new(move || notify.notify_one())
-    };
-    engine.store.subscribe_changes(Arc::downgrade(&listener));
-    if configuration_events && let Ok(workspace) = app.workspace() {
-        workspace
-            .global
-            .subscribe_changes(Arc::downgrade(&listener));
-        workspace.subscribe_configuration_changes(Arc::downgrade(&listener));
-    }
-    let stream = stream::unfold(
-        (
-            app,
-            engine,
-            scope,
-            cursor,
-            VecDeque::<Value>::new(),
-            notify,
-            listener,
-            None::<Value>,
-        ),
-        move |(app, engine, scope, mut cursor, mut queue, notify, listener, mut last_version)| async move {
-            loop {
-                if app.stopping.load(Ordering::Relaxed) {
-                    return None;
-                }
-                if let Some(mut value) = queue.pop_front() {
-                    value["project_id"] = json!(scope);
-                    let mut event = Event::default();
-                    if let Some(id) = value["id"].as_u64() {
-                        cursor = id;
-                        event = event.id(format!("{scope}:{cursor}"));
-                    }
-                    return Some((
-                        Ok::<_, std::convert::Infallible>(event.data(value.to_string())),
-                        (
-                            app,
-                            engine,
-                            scope,
-                            cursor,
-                            queue,
-                            notify,
-                            listener,
-                            last_version,
-                        ),
-                    ));
-                }
-                let read_engine = engine.clone();
-                let read_app = app.clone();
-                let read = tokio::task::spawn_blocking(move || -> devdesk_domain::Result<_> {
-                    let values = read_engine.store.events_after(cursor, 100)?;
-                    let version = if configuration_events {
-                        read_app
-                            .workspace()?
-                            .configuration_version(&read_engine, epoch)?
-                    } else {
-                        Value::Null
-                    };
-                    Ok((values, version))
-                })
-                .await;
-                if let Ok(Ok((values, version))) = read {
-                    if configuration_events && last_version.as_ref() != Some(&version) {
-                        queue.push_back(
-                            json!({"kind":"configuration.changed","configuration_version":version}),
-                        );
-                        last_version = Some(version.clone());
-                    }
-                    for value in values {
-                        let mut value = json!(value);
-                        if configuration_events {
-                            value["configuration_version"] = version.clone();
-                        }
-                        queue.push_back(value);
-                    }
-                    if !queue.is_empty() {
-                        continue;
-                    }
-                }
-                // Commit notifications provide low latency; the bounded retry repairs missed notifications.
-                tokio::select! {
-                    _=notify.notified()=>{},
-                    _=tokio::time::sleep(std::time::Duration::from_secs(1))=>{},
-                    _=app.shutdown.notified()=>{},
-                }
-            }
-        },
-    );
-    Sse::new(stream.take_until(changed).take_until(lease.ended()))
-        .keep_alive(KeepAlive::default())
-        .into_response()
 }
 async fn shutdown(State(app): State<Arc<App>>, Json(p): Json<Value>) -> Response {
     let ticket = match app.lifecycle.begin(false, &p) {
@@ -1145,7 +1074,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         web_root,
         require_startup_credentials,
         domain_epoch: tokio::sync::watch::channel(0).0,
-        browser_events: Default::default(),
+        event_admission: Default::default(),
         sandboxes: Default::default(),
         stopping: AtomicBool::new(false),
         shutdown: tokio::sync::Notify::new(),
@@ -1280,7 +1209,7 @@ fn router(app: Arc<App>) -> Router {
         .route("/setup", post(setup))
         .route("/shutdown", post(shutdown))
         .route("/capabilities", get(capabilities))
-        .route("/events", get(events))
+        .route("/events", get(events).head(authorize_event_bridge))
         .route("/domain-events", get(domains::events))
         .route(
             "/domain-assets/{domain_id}/{epoch}/{digest}/{*path}",

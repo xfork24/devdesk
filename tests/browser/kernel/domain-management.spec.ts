@@ -362,11 +362,12 @@ test("等待样式后挂载，跨领域刷新不重插样式，崩溃后可重�
 
 test("Core Pages 合并 200 毫秒内的资源刷新事件", async ({ page }) => {
   await page.addInitScript(() => {
+    Object.defineProperty(window, "SharedWorker", { value: undefined });
     const OriginalEventSource = window.EventSource;
     window.EventSource = class extends OriginalEventSource {
       constructor(url: string | URL, options?: EventSourceInit) {
         super(url, options);
-        if (String(url) === "/events?tail=true&configuration=true")
+        if (String(url).startsWith("/domain-events?tail=true"))
           Reflect.set(window, "configurationEventsForTest", this);
       }
     };
@@ -397,7 +398,10 @@ test("Core Pages 合并 200 毫秒内的资源刷新事件", async ({ page }) =>
     for (let count = 0; count < 8; count++) {
       source.dispatchEvent(
         new MessageEvent("message", {
-          data: JSON.stringify({ kind: "resource.changed" }),
+          data: JSON.stringify({
+            kind: "resource.changed",
+            project_id: "global",
+          }),
         }),
       );
     }

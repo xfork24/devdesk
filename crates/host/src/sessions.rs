@@ -28,6 +28,7 @@ pub(crate) struct Principal {
 
 #[derive(Clone)]
 pub(crate) struct Lease {
+    pub(crate) id: Uuid,
     pub(crate) principal: Principal,
     expires: Instant,
     revoked: watch::Receiver<bool>,
@@ -220,6 +221,7 @@ impl Sessions {
             token.clone(),
             Entry {
                 lease: Lease {
+                    id: Uuid::new_v4(),
                     principal,
                     expires: now + SESSION_LIFETIME,
                     revoked,

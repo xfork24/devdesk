@@ -1,14 +1,6 @@
 use super::*;
 
 impl Workspace {
-    pub(crate) fn subscribe_configuration_changes(
-        &self,
-        listener: std::sync::Weak<dyn Fn() + Send + Sync>,
-    ) {
-        for engine in self.opened.lock().unwrap().values() {
-            engine.store.subscribe_changes(listener.clone());
-        }
-    }
     pub(crate) fn invalidate_project_display_reads(&self, project: &str) -> Result<()> {
         self.runtime_reads.invalidate(Some(project))
     }

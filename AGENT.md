@@ -61,7 +61,7 @@
 - 项目库支持四种布局合同（`single-host-resource-v2`、`-cold-history`、`-feature-packs`、`-feature-projection`）与完整分层存储链路：`payloads/` 内容寻址外置正文、冷历史块归档（`history_archive`）、终态工作包（`feature_pack`）、7 天只读缓存（`feature_cache`）、一次性投影（`feature_projection`）以及永久清除（`domain.entity.purge`）。
 - 同一 Host 可同时启用多个领域。每个标签页独立选择领域与项目，也可打开空领域工作台。客户端按目标领域的 `epoch` / `domain_epoch` 访问，过期代次由 Host 拒绝。项目按领域 ID 归属并支持外部领域数据目录。
 - 普通读使用已提交快照或有界版本视图；业务写携带 `command_id` 与原版本，由 `resource_versions` 短事务原子核对并提交。SQLite 物理竞争允许有界重试，副作用重发必须先核对，编辑冲突保留草稿与原版本。
-- 浏览器 SSE 遵循每源 4 连接上限（超额返回 `stream-deferred`）与共享失效尾流。100 活跃前端容量目标与门禁见 [并发验收合同](docs/plans/single-host-concurrency/ACCEPTANCE.md)。
+- 浏览器共享失效尾流，HTTP/1 按浏览器连接池预留两条普通请求通道。Host 分别限制认证会话、进程和旧式精确回放。100 活跃前端容量目标与门禁见 [并发验收合同](docs/plans/single-host-concurrency/ACCEPTANCE.md)。
 
 ## 构建与验证
 

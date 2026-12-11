@@ -1,92 +1,36 @@
-//! Shared, bounded invalidation tails. Exact historical replay remains on the legacy stream.
+//! Shared, bounded invalidation tails and exact historical replay.
 use super::*;
-use axum::body::Body;
+use crate::event_admission::stream_metric;
 use devdesk_core::Engine;
 use std::{
-    sync::{Weak, atomic::AtomicUsize},
+    sync::{
+        Weak,
+        atomic::{AtomicU64, AtomicUsize},
+    },
     time::Duration,
 };
-use tokio::sync::{Notify, Semaphore, watch};
+use tokio::sync::{Notify, watch};
 
-// Chromium allows six HTTP/1 connections to one origin. Leave two slots free
-// for ordinary requests even when already-open tabs still run an older client.
-const BROWSER_STREAMS: usize = 4;
-const STREAM_RETRY: Duration = Duration::from_millis(1500);
-const CONTENTION_INTERVAL: Duration = Duration::from_secs(8);
-
-pub(super) struct BrowserEventBudget {
-    slots: Arc<Semaphore>,
-    waiting: Arc<AtomicBool>,
-}
-
-impl Default for BrowserEventBudget {
-    fn default() -> Self {
-        Self {
-            slots: Arc::new(Semaphore::new(BROWSER_STREAMS)),
-            waiting: Arc::new(AtomicBool::new(false)),
-        }
-    }
-}
-
-impl BrowserEventBudget {
-    pub(super) async fn dispatch(&self, request: Request, next: Next) -> Response {
-        let browser_sse = matches!(request.uri().path(), "/events" | "/domain-events")
-            && matches!(
-                request.version(),
-                axum::http::Version::HTTP_10 | axum::http::Version::HTTP_11
-            )
-            && request.headers().contains_key("sec-fetch-mode")
-            && request
-                .headers()
-                .get(header::ACCEPT)
-                .is_some_and(|value| value == "text/event-stream");
-        if !browser_sse {
-            return next.run(request).await;
-        }
-        let Ok(permit) = self.slots.clone().try_acquire_owned() else {
-            self.waiting.store(true, Ordering::Relaxed);
-            // An HTTP error would stop native EventSource reconnection. End a
-            // valid event stream instead so this tab can try again later.
-            return Sse::new(stream::iter([Ok::<_, std::convert::Infallible>(
-                Event::default()
-                    .event("stream-deferred")
-                    .data("")
-                    .retry(STREAM_RETRY),
-            )]))
-            .into_response();
-        };
-        let response = next.run(request).await;
-        if !response.status().is_success() {
-            return response;
-        }
-        let waiting = self.waiting.clone();
-        // Keep uninterrupted tails when demand fits the budget. Otherwise
-        // yield one slot per contention interval for another window or tab.
-        let yield_slot = async move {
-            loop {
-                tokio::time::sleep(CONTENTION_INTERVAL).await;
-                if waiting.swap(false, Ordering::Relaxed) {
-                    return;
-                }
-            }
-        };
-        response.map(|body| {
-            Body::from_stream(
-                body.into_data_stream()
-                    .take_until(yield_slot)
-                    .map(move |chunk| {
-                        let _held = &permit;
-                        chunk
-                    }),
-            )
-        })
-    }
+pub(super) fn resume_cursor(
+    headers: &HeaderMap,
+    query: &HashMap<String, String>,
+    scope: &str,
+) -> Option<u64> {
+    headers
+        .get("last-event-id")
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.split_once(':'))
+        .filter(|(id, _)| *id == scope)
+        .and_then(|(_, n)| n.parse::<u64>().ok())
+        .or_else(|| query.get("cursor").and_then(|s| s.parse().ok()))
 }
 
 const PROCESS_BYTES: usize = 16 * 1024 * 1024;
 const SCOPE_BYTES: usize = 1024 * 1024;
 const EVENT_BYTES: usize = 64 * 1024;
 const SCOPE_EVENTS: usize = 512;
+const REPLAY_ROWS: usize = 32;
+const REPLAY_CACHE_BYTES: usize = 256 * 1024;
 static RETAINED_BYTES: AtomicUsize = AtomicUsize::new(0);
 struct CachedEvent {
     id: u64,
@@ -189,6 +133,8 @@ impl Window {
         }
     }
 }
+type ReplayPage = Arc<Vec<devdesk_domain::Event>>;
+
 pub(crate) struct EventHub {
     scope: String,
     engine: Arc<Engine>,
@@ -196,15 +142,22 @@ pub(crate) struct EventHub {
     notify: Arc<Notify>,
     _listener: Arc<dyn Fn() + Send + Sync>,
     window: watch::Sender<Arc<Window>>,
+    replay_page: tokio::sync::Mutex<Option<(u64, u64, ReplayPage)>>,
+    changes: Arc<AtomicU64>,
     #[cfg(test)]
     reads: AtomicUsize,
 }
 impl EventHub {
     pub(crate) fn new(workspace: &Arc<Workspace>, engine: Arc<Engine>, scope: String) -> Arc<Self> {
         let notify = Arc::new(Notify::new());
+        let changes = Arc::new(AtomicU64::new(0));
         let listener: Arc<dyn Fn() + Send + Sync> = {
             let notify = notify.clone();
-            Arc::new(move || notify.notify_one())
+            let changes = changes.clone();
+            Arc::new(move || {
+                changes.fetch_add(1, Ordering::Release);
+                notify.notify_one();
+            })
         };
         engine.store.subscribe_changes(Arc::downgrade(&listener));
         let (window, _) = watch::channel(Arc::new(Window::default()));
@@ -215,11 +168,44 @@ impl EventHub {
             notify,
             _listener: listener,
             window,
+            replay_page: tokio::sync::Mutex::default(),
+            changes,
             #[cfg(test)]
             reads: AtomicUsize::new(0),
         });
         tokio::spawn(pump(Arc::downgrade(&hub)));
         hub
+    }
+
+    async fn history_after(&self, cursor: u64) -> devdesk_domain::Result<ReplayPage> {
+        let mut cache = self.replay_page.lock().await;
+        let generation = self.changes.load(Ordering::Acquire);
+        if let Some((base, cached_generation, page)) = &*cache
+            && *base == cursor
+            && *cached_generation == generation
+        {
+            return Ok(page.clone());
+        }
+        *cache = None;
+        let engine = self.engine.clone();
+        let page =
+            tokio::task::spawn_blocking(move || engine.store.events_after(cursor, REPLAY_ROWS))
+                .await
+                .map_err(|_| err("storage", "历史事件读取任务失败"))??;
+        let page = Arc::new(page);
+        // The exact store can contain oversized events. Deliver them to the
+        // older client, while limiting what is retained for subsequent clients.
+        if generation == self.changes.load(Ordering::Acquire)
+            && page.len() == REPLAY_ROWS
+            && page
+                .iter()
+                .map(|event| event.detail.len() + event.kind.len() + event.target.len())
+                .sum::<usize>()
+                <= REPLAY_CACHE_BYTES
+        {
+            *cache = Some((cursor, generation, page.clone()));
+        }
+        Ok(page)
     }
 }
 async fn pump(weak: Weak<EventHub>) {
@@ -273,6 +259,10 @@ async fn pump(weak: Weak<EventHub>) {
                         if hint.omitted {
                             next.omit(hint.event.id);
                         } else {
+                            if hint.event.kind == "domain.work.purged" {
+                                // A purge can delete rows already in the live replay window.
+                                next.omit(hint.event.id.saturating_sub(1));
+                            }
                             next.append(hint.event, &hub.scope);
                         }
                     }
@@ -318,22 +308,51 @@ struct ConfigurationSubscription {
     receiver: watch::Receiver<Option<Arc<Value>>>,
     last_version: Option<Arc<Value>>,
 }
+impl ConfigurationSubscription {
+    fn new(clock: Arc<ConfigurationClock>) -> Self {
+        Self {
+            receiver: clock.0.subscribe(),
+            _clock: clock,
+            last_version: None,
+        }
+    }
+}
+
+fn scoped_version(version: &Value, scope: &str) -> Value {
+    let mut value = version.clone();
+    value["project"] = json!(version["source_epochs"][scope].as_u64().unwrap_or(0));
+    value
+}
+
 fn payload(kind: &str, scope: &str, cursor: u64, version: Option<&Value>) -> String {
     let mut value = json!({"kind":kind,"project_id":scope,"cursor":cursor});
     if let Some(version) = version {
-        let mut version = version.clone();
-        version["project"] = json!(version["source_epochs"][scope].as_u64().unwrap_or(0));
-        value["configuration_version"] = version;
+        value["configuration_version"] = scoped_version(version, scope);
     }
     value.to_string()
 }
+
+async fn configuration_changed(configuration: &mut Option<ConfigurationSubscription>) {
+    match configuration {
+        Some(subscription) => {
+            let _ = subscription.receiver.changed().await;
+        }
+        None => std::future::pending().await,
+    }
+}
+
 pub(super) fn events(
     app: Arc<App>,
     hub: Arc<EventHub>,
     cursor: Option<u64>,
     configuration: Option<Arc<ConfigurationClock>>,
     domain_changed: impl Future<Output = ()> + Send + 'static,
+    directory: bool,
 ) -> Response {
+    if cursor.is_none() {
+        stream_metric("cursor", "tail", "missing");
+    }
+    let directory_updates = directory.then(|| (app.clone(), app.domain_epoch.subscribe(), true));
     let receiver = hub.window.subscribe();
     let subscriber = Subscriber {
         app,
@@ -341,17 +360,12 @@ pub(super) fn events(
         receiver,
         cursor,
         ready: false,
-        configuration: configuration.map(|clock| {
-            let receiver = clock.0.subscribe();
-            ConfigurationSubscription {
-                _clock: clock,
-                receiver,
-                last_version: None,
-            }
-        }),
+        configuration: configuration.map(ConfigurationSubscription::new),
     };
     let stream = stream::unfold(subscriber, |mut state| async move {
         loop {
+            let app = state.app.clone();
+            let stopping = app.shutdown.notified();
             if state.app.stopping.load(Ordering::Relaxed) {
                 return None;
             }
@@ -369,6 +383,14 @@ pub(super) fn events(
                 let current = *state.cursor.get_or_insert(window.cursor);
                 let mut event = None;
                 if current < window.floor || current > window.cursor {
+                    let reason = if current > window.cursor {
+                        "future"
+                    } else if state.ready {
+                        "consumer_lag"
+                    } else {
+                        "window_missed"
+                    };
+                    stream_metric("reset", "tail", reason);
                     state.cursor = Some(window.cursor);
                     state.ready = true;
                     event = Some(
@@ -415,15 +437,131 @@ pub(super) fn events(
             drop(window);
             tokio::select! {
                 changed = state.receiver.changed() => { if changed.is_err() { return None } },
-                _ = async {
-                    match &mut state.configuration {
-                        Some(subscription) => { let _ = subscription.receiver.changed().await; }
-                        None => std::future::pending().await,
+                _ = configuration_changed(&mut state.configuration) => {},
+                _ = stopping => {},
+            }
+        }
+    });
+    let directory = stream::unfold(directory_updates, |state| async move {
+        let (app, mut updates, first) = state?;
+        let shutdown_app = app.clone();
+        let stopping = shutdown_app.shutdown.notified();
+        if !first && !app.stopping.load(Ordering::Relaxed) {
+            tokio::select! {
+                result = updates.changed() => { result.ok()?; }
+                _ = stopping => {}
+            }
+        }
+        if app.stopping.load(Ordering::Relaxed) {
+            return None;
+        }
+        let epoch = *updates.borrow_and_update();
+        // A named frame without an SSE id leaves the project tail cursor intact.
+        let event = Event::default()
+            .event("domain")
+            .data(json!({"epoch":epoch}).to_string());
+        Some((Ok(event), Some((app, updates, false))))
+    });
+    Sse::new(stream::select(stream, directory).take_until(domain_changed))
+        .keep_alive(KeepAlive::default())
+        .into_response()
+}
+
+struct Replay {
+    app: Arc<App>,
+    hub: Arc<EventHub>,
+    changes: watch::Receiver<Arc<Window>>,
+    configuration: Option<ConfigurationSubscription>,
+    cursor: u64,
+    page: ReplayPage,
+    index: usize,
+}
+
+pub(super) fn replay(
+    app: Arc<App>,
+    hub: Arc<EventHub>,
+    cursor: u64,
+    configuration: Option<Arc<ConfigurationClock>>,
+    domain_changed: impl Future<Output = ()> + Send + 'static,
+) -> Response {
+    let state = Replay {
+        app,
+        changes: hub.window.subscribe(),
+        hub,
+        configuration: configuration.map(ConfigurationSubscription::new),
+        cursor,
+        page: Arc::default(),
+        index: 0,
+    };
+    let stream = stream::unfold(state, |mut state| async move {
+        loop {
+            let app = state.app.clone();
+            let stopping = app.shutdown.notified();
+            if state.app.stopping.load(Ordering::Relaxed) {
+                return None;
+            }
+            let subscription = state.configuration.as_mut();
+            let version = subscription
+                .and_then(|configuration| configuration.receiver.borrow_and_update().clone());
+            if let (Some(subscription), Some(version)) = (&mut state.configuration, &version)
+                && subscription
+                    .last_version
+                    .as_ref()
+                    .is_none_or(|last| !Arc::ptr_eq(last, version))
+            {
+                subscription.last_version = Some(version.clone());
+                let event = Event::default().data(
+                    json!({
+                        "kind": "configuration.changed",
+                        "project_id": state.hub.scope,
+                        "configuration_version": scoped_version(version, &state.hub.scope),
+                    })
+                    .to_string(),
+                );
+                return Some((Ok::<_, std::convert::Infallible>(event), state));
+            }
+            if state.configuration.is_some() && version.is_none() {
+                tokio::select! {
+                    _ = configuration_changed(&mut state.configuration) => {},
+                    _ = stopping => {},
+                }
+                continue;
+            }
+            if let Some(row) = state.page.get(state.index) {
+                let mut value = json!(row);
+                value["project_id"] = json!(state.hub.scope);
+                if let Some(version) = version {
+                    value["configuration_version"] = scoped_version(&version, &state.hub.scope);
+                }
+                state.cursor = row.id;
+                state.index += 1;
+                let event = Event::default()
+                    .id(format!("{}:{}", state.hub.scope, state.cursor))
+                    .data(value.to_string());
+                return Some((Ok(event), state));
+            }
+
+            state.changes.borrow_and_update();
+            match state.hub.history_after(state.cursor).await {
+                Ok(page) if !page.is_empty() => {
+                    state.page = page;
+                    state.index = 0;
+                    continue;
+                }
+                Ok(_) => state.page = Arc::default(),
+                Err(error) => {
+                    eprintln!("event history read failed: {}", error.code);
+                    tokio::select! {
+                        _ = tokio::time::sleep(Duration::from_secs(1)) => {},
+                        _ = stopping => {},
                     }
-                } => {},
-                _ = state.app.shutdown.notified() => {},
-                // No per-client SQL poll; this bound only ensures shutdown EOF.
-                _ = tokio::time::sleep(std::time::Duration::from_millis(100)) => {},
+                    continue;
+                }
+            }
+            tokio::select! {
+                result = state.changes.changed() => { result.ok()?; }
+                _ = configuration_changed(&mut state.configuration) => {},
+                _ = stopping => {},
             }
         }
     });

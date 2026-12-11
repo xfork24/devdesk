@@ -31,6 +31,7 @@ def run():
             command.chmod(0o700)
         environment = {**os.environ, "PATH": str(commands) + os.pathsep + os.environ["PATH"]}
         environment.pop("DEVDESK_ACCESS_TOKEN", None)
+        environment.pop("DEVDESK_PERF_LOG", None)
         child = subprocess.Popen([str(binary), "--data", str(root / "dataset"), "--port", "0"],
             cwd=root, env=environment, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
         streams = []
@@ -73,8 +74,16 @@ def run():
                         data = line[5:].strip()
                         value["data"] = json.loads(data) if data else None
 
-            def connect(project=None, cursor=None, browser=False, domain=False):
-                path = "/domain-events" if domain else "/events?tail=true&configuration=true"
+            def connect(project=None, cursor=None, browser=False, domain=False, *,
+                        combo=False, historical=False, pool=None, expected=200):
+                if domain:
+                    path = "/domain-events?tail=true" if combo else "/domain-events?"
+                else:
+                    path = "/events?configuration=true"
+                    if not historical:
+                        path += "&tail=true"
+                if pool:
+                    path += "&browser_pool=" + pool
                 if project:
                     path += "&project_id=" + project
                 headers = {"Cookie": cookie}
@@ -85,9 +94,21 @@ def run():
                 connection = http.client.HTTPConnection(origin.removeprefix("http://"), timeout=5)
                 connection.request("GET", path, headers=headers)
                 response = connection.getresponse()
-                assert response.status == 200
+                assert response.status == expected, (path, response.status, expected)
                 streams.append((connection, response))
                 return response
+
+            def close(response):
+                connection = next(conn for conn, item in streams if item is response)
+                response.close()
+                connection.close()
+                streams.remove((connection, response))
+
+            def exhaust():
+                for connection, response in streams:
+                    response.close()
+                    connection.close()
+                streams.clear()
 
             global_streams = [connect() for _ in range(100)]
             for response in global_streams:
@@ -176,17 +197,69 @@ def run():
                     break
                 assert resumed_browser["event"] == "stream-deferred" and time.monotonic() < deadline
                 time.sleep(.05)
+            # Another browser connection pool is independent of the old
+            # untagged clients. The HTTP/1 safety cap keeps applying within it.
+            pool = str(uuid.uuid4())
+            tagged = [connect(browser=True, pool=pool, domain=True, combo=True) for _ in range(4)]
+            for response in tagged:
+                kinds = set()
+                while kinds != {"domain", "stream.ready"}:
+                    message = frame(response)
+                    kinds.add(message.get("event") or message["data"]["kind"])
+            deferred = connect(browser=True, pool=pool, domain=True, combo=True)
+            assert frame(deferred)["event"] == "stream-deferred"
+            assert deferred.read() == b""
+            assert frame(connect(browser=True, pool=str(uuid.uuid4()), domain=True))["event"] == "domain"
+
+            # Exact replay of older commit content remains available outside
+            # the in-memory tail window and has a separate admission budget.
+            history = [connect(cursor=f"global:{cursor}", historical=True) for _ in range(16)]
+            for response in history:
+                assert frame(response)["data"]["kind"] == "configuration.changed"
+                exact = frame(response)
+                assert exact["id"] == f"global:{cursor + 1}", exact
+                assert exact["data"]["target"] == "global_concurrency", exact
+            refused = connect(historical=True, expected=429)
+            assert json.load(refused)["budget"] == "history"
+            assert refused.headers["Retry-After"] == "2"
+            close(history[0])
+            deadline = time.monotonic() + 3
+            while True:
+                request_path = "/events?configuration=true"
+                probe = http.client.HTTPConnection(origin.removeprefix("http://"), timeout=5)
+                probe.request("GET", request_path, headers={"Cookie": cookie})
+                reply = probe.getresponse()
+                status = reply.status
+                reply.close()
+                probe.close()
+                if status == 200:
+                    break
+                assert status == 429 and time.monotonic() < deadline
+                time.sleep(.05)
+
+            # All HTTP clients belong to the current authenticated Host
+            # session, irrespective of browser transport and browser hints.
+            exhaust()
+            time.sleep(.2)
+            admitted = [connect(domain=index % 2 == 0, combo=True) for index in range(384)]
+            refused = connect(domain=True, expected=429)
+            assert json.load(refused)["budget"] == "session"
+            assert request("/capabilities")["protocol_version"] == 1
+            close(admitted[0])
+            time.sleep(.2)
+            replacement = connect(domain=True, combo=True)
+            message = frame(replacement)
+            if message.get("event") != "domain":
+                assert message["data"]["kind"] == "stream.ready"
+                assert frame(replacement)["event"] == "domain"
             lifecycle = request("/capabilities")["lifecycle"]
             started = time.monotonic()
             request("/shutdown", {"command_id": "tail-shutdown", "instance_id": lifecycle["instance_id"], "expected_revision": lifecycle["revision"]})
             # Close client sockets so transport backpressure cannot retain them.
-            for connection, response in streams:
-                response.close()
-                connection.close()
-            streams.clear()
+            exhaust()
             assert child.wait(timeout=4) == 0
             print(json.dumps({"passed": True, "http_subscribers": 100, "burst_commits": 520,
-                "browser_stream_budget": 4,
+                "browser_stream_budget": 4, "history_stream_budget": 16, "session_stream_budget": 384,
                 "shutdown_ms": (time.monotonic() - started) * 1000,
                 "workflow_capacity_acceptance": False, "formal_capacity_acceptance": False}))
         finally:

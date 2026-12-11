@@ -251,6 +251,41 @@ fn operational_pages_do_not_restore_aggregate_history_and_preserve_exact_calls()
 }
 
 #[test]
+fn tool_call_history_does_not_publish_a_stale_project_catalog() {
+    let dir = tempfile::tempdir().unwrap();
+    let workspace =
+        Workspace::open_with_adapters(dir.path(), crate::test_runtime::adapters()).unwrap();
+    let project = workspace
+        .dispatch(
+            "project.create",
+            json!({"command_id":id(),"payload":{"title":"Tool history with a stale catalog"}}),
+        )
+        .unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let engine = workspace.project_engine(Some(&project)).unwrap();
+    add_history(&engine, "committed");
+    let catalog_revision = engine.store.catalog_revision().unwrap();
+    workspace
+        .dispatch(
+            "skill.create",
+            json!({"command_id":id(),"payload":{"name":"New global skill","data":{"body":"Published after the tool call"}}}),
+        )
+        .unwrap();
+
+    let result = workspace
+        .dispatch(
+            "query.tool_calls",
+            json!({"project_id":project,"id":"committed-call","limit":1}),
+        )
+        .unwrap();
+    assert_eq!(result["total"], 1);
+    assert_eq!(result["records"][0]["id"], "committed-call");
+    assert_eq!(engine.store.catalog_revision().unwrap(), catalog_revision);
+}
+
+#[test]
 fn immutable_catalog_copy_interleaves_with_a_local_source_publication() {
     use std::sync::atomic::{AtomicBool, Ordering};
     for incoming in [false, true] {

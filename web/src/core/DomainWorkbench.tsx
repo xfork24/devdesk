@@ -30,6 +30,7 @@ import { DomainManagementPage } from "./DomainManagementPage";
 import { DomainPageHost } from "./DomainPageHost";
 import { DomainSwitcher } from "./DomainSwitcher";
 import { PageBoundary } from "./PageBoundary";
+import { directoryEvents, sharedEvents } from "./shared-events";
 import { DatasetSetup, WorkflowLookup } from "./WorkbenchSetup";
 import {
   asDirectory,
@@ -263,7 +264,7 @@ export function AppRoot() {
       delay = Math.min(delay * 2, 5000);
     }
     function openEvents() {
-      const events = new EventSource("/domain-events");
+      const events = sharedEvents(directoryEvents);
       eventsRef.current = events;
       let deferred = false;
       let receivedDirectory = false;
@@ -339,7 +340,11 @@ export function AppRoot() {
         eventsRef.current = null;
       }
     };
+    const onOnline = () => {
+      if (visible()) void synchronize(true);
+    };
     void synchronize(false);
+    window.addEventListener("online", onOnline);
     document.addEventListener("visibilitychange", onVisibilityChange);
     window.addEventListener("popstate", readLocation);
     return () => {
@@ -347,6 +352,7 @@ export function AppRoot() {
       if (timer !== undefined) clearTimeout(timer);
       eventsRef.current?.close();
       eventsRef.current = null;
+      window.removeEventListener("online", onOnline);
       document.removeEventListener("visibilitychange", onVisibilityChange);
       window.removeEventListener("popstate", readLocation);
     };

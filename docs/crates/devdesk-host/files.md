@@ -14,7 +14,8 @@
 | [src/domains/engineering_tests.rs](../../../crates/host/src/domains/engineering_tests.rs) | `removed_project_only_ignores_parked_repository_connections`、`catalog_only_archive`、`global_commands_adopt_active_domain_sources_and_deactivation_hides_them` |
 | [src/domains/tests.rs](../../../crates/host/src/domains/tests.rs) | `multi_domain_archive`、`domain`、`four_domains_run_concurrently_with_hot_lifecycle_and_zero_global_pollution` |
 | [src/domains.rs](../../../crates/host/src/domains.rs) | [领域包目录、模板编排与性能回归](domains-and-templates.md)（`ProjectReader`、`domain.*`、`/domain-events`、`/domain-assets/`） |
-| [src/event_hub.rs](../../../crates/host/src/event_hub.rs) | [HTTP、认证、SSE 与 CLI 入口](http-and-security.md)（`EventHub`、`BrowserEventBudget` 4 流预算） |
+| [src/event_admission.rs](../../../crates/host/src/event_admission.rs) | Authenticated event admission and the independent HTTP/1 browser safeguard. |
+| [src/event_hub.rs](../../../crates/host/src/event_hub.rs) | [HTTP、认证、SSE 与 CLI 入口](http-and-security.md)（`EventHub`、`ConfigurationClock` 与精确回放） |
 | [src/governance.rs](../../../crates/host/src/governance.rs) | [工作区装配、生命周期与功能路由](workspace-and-lifecycle.md) |
 | [src/history_tests.rs](../../../crates/host/src/history_tests.rs) | [领域包目录、模板编排与性能回归](domains-and-templates.md)（多库历史隔离与运营分页回归测试） |
 | [src/integrations.rs](../../../crates/host/src/integrations.rs) | [工作区装配、生命周期与功能路由](workspace-and-lifecycle.md) |

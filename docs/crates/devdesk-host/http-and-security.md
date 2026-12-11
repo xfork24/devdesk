@@ -28,11 +28,11 @@
 - **请求鉴权**。受保护的浏览器路由核对 `Host`、`Origin` 和认证会话 Cookie。隔离 iframe 使用页面资产令牌。Web Core 持有独立的桥接凭证，Host 按包声明、领域代次和项目归属校验经桥接的请求。参见[领域页面授权代码](../../../crates/host/src/domain_sandbox.rs)。
 - **受控诊断日志**：`rpc` 对存储错误（`storage` / `storage_busy`）、领域对象清除阻断（`domain.entity.purge`）与慢失败保留结构化诊断，同时不泄露凭据或请求正文。
 
-## 3. `EventHub` 与 4 流浏览器预算（[event_hub.rs](../../../crates/host/src/event_hub.rs)）
+## 3. 共享事件尾流与准入
 
-- **`EventHub`**：订阅 `adapters::store_changes` 的提交提示，按作用域维护共享、有界的内存失效尾流；客户端游标过期或跨项目混用 `Last-Event-ID` 时返回 `reset` 提示前端重新查询。
-- **`ConfigurationClock`**：通过 `watch` 通道广播配置目录时钟变化。
-- **`BrowserEventBudget`**：由于 Chromium 对单源 HTTP/1.1 最多允许 6 条并发连接，中间件把浏览器发起的 `/events` 与 `/domain-events` SSE 连接限制在 **`BROWSER_STREAMS = 4`**，为普通 `/rpc` 请求预留至少 2 条连接槽位，避免多标签页占满连接池导致页面假死。
+- `EventHub` 订阅存储提交提示，按作用域维护有界失效尾流。有界窗口以外的游标收到 `stream.reset`，随后从权威查询恢复。旧式精确历史回放共用有界的历史页与变更唤醒。见 [事件中心](../../../crates/host/src/event_hub.rs)。
+- `ConfigurationClock` 通过 `watch` 广播配置目录时钟，工作台的目录通知及全局失效提示共享同一连接。
+- `EventAdmission` 分别限制浏览器 HTTP/1 连接池、认证会话、进程和精确回放。响应结束或客户端离开时释放已占用的额度。见 [事件准入](../../../crates/host/src/event_admission.rs)。
 
 ## 4. 全部 CLI 子命令与启动选项
 

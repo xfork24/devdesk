@@ -979,23 +979,36 @@ fn publish(app: &App, epoch: u64) {
 
 pub(super) fn until_epoch_changes(
     app: &App,
+    workspace: Arc<Workspace>,
     pinned: Option<u64>,
 ) -> impl Future<Output = ()> + use<> {
     let mut updates = app.domain_epoch.subscribe();
-    if let Some(epoch) = pinned {
-        publish(app, epoch);
-    }
     async move {
         let Some(epoch) = pinned else {
             return std::future::pending().await;
         };
-        let _ = updates.wait_for(|seen| *seen != epoch).await;
+        loop {
+            updates.borrow_and_update();
+            // The watch value belongs to the whole directory. A project is
+            // pinned to its own domain, which can survive another activation.
+            let active = workspace.domain_packages().is_ok_and(|packages| {
+                let enabled = packages.enabled_domain_epochs();
+                if enabled.is_empty() {
+                    return packages.epoch() == epoch;
+                }
+                enabled.iter().any(|(_, generation)| *generation == epoch)
+            });
+            if !active || updates.changed().await.is_err() {
+                return;
+            }
+        }
     }
 }
 
 pub(super) async fn events(
     State(app): State<Arc<App>>,
-    Extension(lease): Extension<sessions::Lease>,
+    Query(query): Query<HashMap<String, String>>,
+    headers: HeaderMap,
 ) -> Response {
     let load = app.clone();
     let current = tokio::task::spawn_blocking(move || {
@@ -1005,6 +1018,23 @@ pub(super) async fn events(
     .await;
     if let Ok(Ok(epoch)) = current {
         publish(&app, epoch);
+    }
+    if query.get("tail").is_some_and(|value| value == "true")
+        && let Ok(workspace) = app.workspace()
+    {
+        let result = (|| {
+            let (scope, engine) = workspace.event_engine(None)?;
+            let hub = workspace.event_hub(&scope, engine)?;
+            let clock = workspace.event_configuration_clock(None)?;
+            Ok((scope, hub, clock))
+        })();
+        return match result {
+            Ok((scope, hub, clock)) => {
+                let cursor = event_hub::resume_cursor(&headers, &query, &scope);
+                event_hub::events(app, hub, cursor, Some(clock), std::future::pending(), true)
+            }
+            Err(error) => (StatusCode::CONFLICT, Json(failure(error))).into_response(),
+        };
     }
     let rx = app.domain_epoch.subscribe();
     let updates = stream::unfold((app, rx, true), |(app, mut rx, first)| async move {
@@ -1033,7 +1063,7 @@ pub(super) async fn events(
             .data(payload.to_string());
         Some((Ok::<_, std::convert::Infallible>(event), (app, rx, false)))
     });
-    Sse::new(updates.take_until(lease.ended()))
+    Sse::new(updates)
         .keep_alive(KeepAlive::default())
         .into_response()
 }

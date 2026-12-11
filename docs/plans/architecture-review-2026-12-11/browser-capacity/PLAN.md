@@ -1,6 +1,6 @@
 # 浏览器事件与容量验收
 
-状态为待实施。对应 [审核复核](../REVIEW.md) 第 5、12、17 项。沿用 [单 Host 100 活跃前端验收合同](../../single-host-concurrency/ACCEPTANCE.md) 和 [工作台 P95 计划](../../workbench-latency-slo/PLAN.md)，本计划负责事件传输和发起正式联合验收。
+事件传输已实施，正式联合容量仍待独立环境。见 [验收记录](VALIDATION.md)。对应 [审核复核](../REVIEW.md) 第 5、12、17 项。沿用 [单 Host 100 活跃前端验收合同](../../single-host-concurrency/ACCEPTANCE.md) 和 [工作台 P95 计划](../../workbench-latency-slo/PLAN.md)，本计划负责事件传输和发起正式联合验收。
 
 ## 实施
 

@@ -81,16 +81,29 @@ test("frequent workflow events cannot starve a slower workspace response", async
   // UI scheduling regression only: SSE is faster than the controlled response delay.
   // Real project execution, Git and model behavior are verified separately.
   await page.addInitScript(() => {
+    Object.defineProperty(window, "SharedWorker", { value: undefined });
     Object.defineProperty(window, "EventSource", {
       value: class {
         onopen: (() => void) | null = null;
-        onmessage: (() => void) | null = null;
+        onmessage: ((event: { data: string }) => void) | null = null;
         onerror: (() => void) | null = null;
         timer: ReturnType<typeof setInterval>;
         constructor() {
           setTimeout(() => this.onopen?.(), 0);
-          this.timer = setInterval(() => this.onmessage?.(), 200);
+          this.timer = setInterval(
+            () =>
+              this.onmessage?.({
+                data: JSON.stringify({
+                  kind: "resource.changed",
+                  project_id:
+                    new URL(location.href).searchParams.get("project_id") ||
+                    "global",
+                }),
+              }),
+            200,
+          );
         }
+        addEventListener() {}
         close() {
           clearInterval(this.timer);
         }
@@ -124,6 +137,7 @@ test("resource preference events refresh the configuration shell without changin
   // Only the notification is controlled. Preference publication and both shell
   // queries use the real isolated HTTP/SQLite host.
   await page.addInitScript(() => {
+    Object.defineProperty(window, "SharedWorker", { value: undefined });
     Object.defineProperty(window, "EventSource", {
       value: class {
         onopen: (() => void) | null = null;
@@ -131,12 +145,18 @@ test("resource preference events refresh the configuration shell without changin
         onerror: (() => void) | null = null;
         listener = (event: Event) =>
           this.onmessage?.({
-            data: JSON.stringify((event as CustomEvent).detail),
+            data: JSON.stringify({
+              project_id:
+                new URL(location.href).searchParams.get("project_id") ||
+                "global",
+              ...(event as CustomEvent).detail,
+            }),
           });
         constructor() {
           window.addEventListener("test:kernel-event", this.listener);
           setTimeout(() => this.onopen?.(), 0);
         }
+        addEventListener() {}
         close() {
           window.removeEventListener("test:kernel-event", this.listener);
         }
