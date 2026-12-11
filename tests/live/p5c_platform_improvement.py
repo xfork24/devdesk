@@ -19,6 +19,7 @@ from workflow_observer import read_workflow_tree
 
 NS = "software-development.p5c-trial"
 WORKFLOW = NS + ".inspect:1"
+ENTITY = NS + ".probe:1"
 PROPOSER = "builtin-devdesk-agent-administrator:2"
 ROLE = "builtin-devdesk-role-administrator:1"
 DELIVERY = "software-development.workflow-feature-development:17"
@@ -35,9 +36,9 @@ def package(output, asset):
     method = NS + ".verify"
     documents = [
         source("delivery_type", NS + ".observation", 1, "Host Capability Observation",
-               {"format": "json", "content_schema": probe}),
+               {"format": "json", "content_schema": probe}, spec_refs=["software-development.spec-platform-improvement:1"]),
         source("delivery_type", NS + ".diagnostic", 1, "Host Capability Diagnostic",
-               {"format": "json", "content_schema": verdict}),
+               {"format": "json", "content_schema": verdict, "producer": {"kind": "platform", "tools": [method]}}, spec_refs=["software-development.spec-platform-improvement:1"]),
         source("tool", method, 1, "Verify actual Host capabilities",
                {"qualified_name": method, "implementation": "domain", "handler": method,
                 "input_schema": probe, "output_schema": verdict}),
@@ -81,6 +82,11 @@ def package(output, asset):
             save(file, document)
             catalog["types"][document["type"]].append(relative)
         save(path, catalog)
+        entity_path = folder / "entity-types/engineering.json"
+        entities = read(entity_path)
+        entities[ENTITY] = {"name": "Platform Capability Probe", "schema": probe,
+                            "workflows": {WORKFLOW: {"input": "probe", "outputs": {}}}}
+        save(entity_path, entities)
         subprocess.run(["node", str(cli), "check", str(folder), "--write"], env=env, check=True)
         subprocess.run(["node", str(cli), "build", str(folder), "--out", str(built), "--asset", f"{asset}:ui/web"], env=env, check=True)
     return built
@@ -141,15 +147,19 @@ def start(args):
         "verification_cases": [], "max_attempts": 1,
     })
     save(output / "policy.json", policy)
-    owner = client.rpc("query.workspace")["active_project"]
-    start = client.command("workflow.start", project, owner["revision"], {"work_configuration_ref": saved["id"],
-        "inputs": {"probe": {"http_sha256": hashlib.sha256(snapshot_bytes).hexdigest(), "observed": snapshot.get("agent_improvement")}}})
-    captured = client.wait(lambda: client.rpc("query.workflow_instance", {"id": start["id"]}),
+    scope = {"project_id": project, "epoch": active["epoch"]}
+    entity = client.rpc("domain.entity.put", {**scope, "entity_id": uuid4().hex, "type_ref": ENTITY,
+        "expected_revision": 0, "command_id": uuid4().hex,
+        "data": {"http_sha256": hashlib.sha256(snapshot_bytes).hexdigest(), "observed": snapshot.get("agent_improvement")}})
+    start = client.rpc("domain.workflow.start", {**scope, "entity_id": entity["id"],
+        "expected_revision": entity["revision"], "workflow_ref": WORKFLOW, "mode": "rust", "command_id": uuid4().hex})
+    execution = start["execution_id"]
+    captured = client.wait(lambda: client.rpc("query.workflow_instance", {"id": execution}),
                            lambda run: run["record"]["data"]["status"] == "failed", 180)
     failure = next(row for row in captured["record"]["data"]["steps"] if row["step"] == "verify")
-    context["failure_execution_id"] = start["id"]
+    context["failure_execution_id"] = execution
     context["request_id"] = "workflow_improvement_request:" + failure["id"]
-    capture_run(client, output / "baseline-failure", start["id"])
+    capture_run(client, output / "baseline-failure", execution)
     save(output / "context.json", context)
     print(json.dumps(context, ensure_ascii=False))
 

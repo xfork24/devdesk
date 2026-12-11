@@ -61,5 +61,8 @@
         }
       }
     }
-  }
+  },
+  "spec_refs": [
+    "software-development.spec-platform-improvement:1"
+  ]
 }

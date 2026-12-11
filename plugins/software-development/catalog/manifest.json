@@ -49,7 +49,8 @@
       "specs/builtin-spec-task-plan-v4.json",
       "specs/builtin-spec-test-design-v3.json",
       "specs/software-development.preflight-contract-v1.json",
-      "specs/builtin-spec-product-acceptance-opinion-v1.json"
+      "specs/builtin-spec-product-acceptance-opinion-v1.json",
+      "specs/builtin-spec-platform-improvement-v1.json"
     ],
     "standard": [
       "standards/builtin-standard-engineering-delivery-v17.json"
