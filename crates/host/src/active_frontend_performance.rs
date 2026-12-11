@@ -318,13 +318,14 @@ fn active_frontend_server() {
     tokio::runtime::Runtime::new().unwrap().block_on(async {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let address = listener.local_addr().unwrap();
+        let bootstrap = sessions::bootstrap_path(address.port()).unwrap();
         let app = Arc::new(App {
             lifecycle: lifecycle::Lifecycle::new(true),
             workspace: RwLock::new(Some(workspace)),
             sessions: sessions::Sessions::new(
                 address.port(),
                 false,
-                "fixture-token".repeat(3),
+                sessions::local_key(&bootstrap).unwrap(),
                 "fixture".into(),
                 "test_fixture",
                 None,

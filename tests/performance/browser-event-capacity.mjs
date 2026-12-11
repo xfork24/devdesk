@@ -42,6 +42,10 @@ const env = Object.fromEntries(
 env.PATH = commands + ":" + env.PATH;
 env.DEVDESK_PERF_LOG = "1";
 const accessToken = randomUUID();
+const bootstrapFile = join(fixture, "auth", "operator.token");
+const needsLocalKey = direct && variant !== "baseline";
+let operatorKey = accessToken;
+const tabsWithOperatorKey = new Set();
 if (!direct) env.DEVDESK_ACCESS_TOKEN = accessToken;
 const history = [];
 const requests = [];
@@ -172,6 +176,7 @@ async function startHost() {
       "--port",
       String(hostPort),
       ...(direct ? [] : ["--public-url", origin]),
+      ...(needsLocalKey ? ["--bootstrap-file", bootstrapFile] : []),
       "--web-dir",
       resolve(web),
     ],
@@ -182,7 +187,11 @@ async function startHost() {
   );
   for (let attempt = 0; attempt < 300; attempt++) {
     const response = await fetch(origin + "/connection").catch(() => undefined);
-    if (response?.ok) return;
+    if (response?.ok) {
+      if (needsLocalKey)
+        operatorKey = readFileSync(bootstrapFile, "utf8").trim();
+      return;
+    }
     assert.equal(host.exitCode, null, "isolated Host exited");
     await delay(75);
   }
@@ -205,7 +214,7 @@ async function rpcClient() {
   const session = await fetch(origin + "/session", {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ access_token: accessToken }),
+    body: JSON.stringify({ access_token: operatorKey }),
   });
   assert.equal(session.status, 200);
   const cookie = session.headers.get("set-cookie").split(";", 1)[0];
@@ -226,9 +235,16 @@ async function rpcClient() {
   };
 }
 
-async function ready(page, path, heading) {
+async function login(page) {
+  await page.getByLabel("连接密钥", { exact: true }).fill(operatorKey);
+  await page.getByRole("button", { name: "验证并连接", exact: true }).click();
+  tabsWithOperatorKey.add(page);
+}
+
+async function ready(page, path, heading, needsLogin = false) {
   const start = performance.now();
   await page.goto(origin + path, { waitUntil: "domcontentloaded" });
+  if (needsLogin) await login(page);
   const frame = page.frameLocator("iframe.domain-sandbox-frame");
   await frame.getByRole("heading", { name: heading, exact: true }).waitFor();
   actions.push({ action: "navigate", elapsed_ms: performance.now() - start });
@@ -328,11 +344,13 @@ try {
   browser = await chromium.launch({ channel: "chromium" });
   const first = await browser.newContext({ ignoreHTTPSErrors: true });
   const second = await browser.newContext({ ignoreHTTPSErrors: true });
-  for (const context of [first, second]) {
-    const session = await context.request.post(origin + "/session", {
-      data: { access_token: accessToken },
-    });
-    assert(session.ok());
+  if (!needsLocalKey) {
+    for (const context of [first, second]) {
+      const session = await context.request.post(origin + "/session", {
+        data: { access_token: operatorKey },
+      });
+      assert(session.ok());
+    }
   }
   if (variant === "fallback") {
     for (const context of [first, second])
@@ -355,16 +373,16 @@ try {
         /worker|content security policy/i.test(message.text())
       ) {
         browserErrors.push(
-          message.text().replaceAll(accessToken, "[redacted]"),
+          message.text().replaceAll(operatorKey, "[redacted]"),
         );
       }
     });
   }
-  const writer = await ready(pages[0], a.path, "订单列表");
+  const writer = await ready(pages[0], a.path, "订单列表", needsLocalKey);
   const observer = await ready(pages[1], a.path, "订单列表");
   const unrelated = await ready(pages[2], b.path, "订单列表");
   await ready(pages[3], software.path, "工作总览");
-  const independent = await ready(pages[4], a.path, "订单列表");
+  const independent = await ready(pages[4], a.path, "订单列表", needsLocalKey);
   for (let i = 0; i < 50 && variant === "candidate" && !direct; i++) {
     if (capture().filter(({ project }) => project === a.id).length === 2) break;
     await delay(200);
@@ -473,13 +491,10 @@ try {
     ]);
     if (await key.isVisible()) {
       assert(
-        !direct,
-        "loopback Host must restore the session without prompting",
+        !tabsWithOperatorKey.has(page),
+        "A tab holding the operator key must restore its session",
       );
-      await key.fill(accessToken);
-      await page
-        .getByRole("button", { name: "验证并连接", exact: true })
-        .click();
+      await login(page);
     }
     await page.waitForFunction(recovered, beforeRestart[index]);
   }
