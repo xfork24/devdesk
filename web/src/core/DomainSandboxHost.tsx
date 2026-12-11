@@ -350,13 +350,26 @@ export function DomainSandboxHost({
               if (active()) report("error");
             };
             source.onmessage = (event) => {
-              if (!active() || !authorized()) return;
+              if (!active()) return;
               const value = JSON.parse(event.data);
               if (
                 value.project_id !== project ||
                 value.kind === "configuration.changed"
               )
                 return;
+              if (!authorized()) {
+                // A content-free reset only requests a read. The iframe's
+                // RPC still needs an active lease and the original scope.
+                if (value.kind === "stream.reset")
+                  report(
+                    "message",
+                    JSON.stringify({
+                      kind: "stream.reset",
+                      project_id: project,
+                    }),
+                  );
+                return;
+              }
               delete value.configuration_version;
               report("message", JSON.stringify(value), event.lastEventId);
             };
@@ -364,7 +377,6 @@ export function DomainSandboxHost({
               if (!active()) return;
               deferred = true;
               report("stream-deferred");
-              void renew();
             });
           });
         } else if (type === "close-events") {
