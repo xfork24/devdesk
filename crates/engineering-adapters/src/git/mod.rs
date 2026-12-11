@@ -1,6 +1,6 @@
 //! Coordinator-only Git operations. Candidate and advance identities survive lost DB receipts.
 use super::*;
-use crate::process::{Output, capture_command};
+use crate::process::{Output, capture_command, capture_command_limited};
 use serde::Deserialize;
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -590,7 +590,7 @@ impl CliGit {
         input: Option<Vec<u8>>,
         timeout: Duration,
     ) -> Result<Output> {
-        self.git_with_credential(path, args, input, timeout, None)
+        self.git_with_credential(path, args, input, timeout, None, None)
     }
 
     fn git_with_credential(
@@ -600,6 +600,7 @@ impl CliGit {
         input: Option<Vec<u8>>,
         timeout: Duration,
         fixed: Option<(Option<&str>, &str)>,
+        export_limit: Option<usize>,
     ) -> Result<Output> {
         let mut command = Command::new("git");
         let use_github_auth = if let Some((token, source)) = fixed {
@@ -658,7 +659,12 @@ impl CliGit {
             ]);
         }
         command.arg("-C").arg(path).args(args);
-        capture_command(command, timeout, input).map_err(|mut error| {
+        let result = if let Some(limit) = export_limit {
+            capture_command_limited(command, timeout, input, limit)
+        } else {
+            capture_command(command, timeout, input)
+        };
+        result.map_err(|mut error| {
             error.message = format!(
                 "Git {}：{}",
                 args.first().copied().unwrap_or("操作"),
@@ -1590,7 +1596,6 @@ impl CliGit {
         }
         let staging = parent.join("export-staging");
         require(!staging.exists(), "存在未完成代码导出，请核对原操作")?;
-        fs::create_dir(&staging).map_err(storage)?;
         let listing = self.git(
             &repo,
             &["ls-tree", "-r", "-z", "--full-tree", revision],
@@ -1605,7 +1610,13 @@ impl CliGit {
             .split(|b| *b == 0)
             .filter(|v| !v.is_empty())
             .collect();
-        require(entries.len() <= 2000, "首版代码导出最多 2000 个文件")?;
+        const MAX_EXPORT_FILES: usize = 4096;
+        const MAX_EXPORT_BYTES: usize = 32 * 1024 * 1024;
+        require(
+            entries.len() <= MAX_EXPORT_FILES,
+            format!("代码导出最多 {MAX_EXPORT_FILES} 个文件"),
+        )?;
+        fs::create_dir(&staging).map_err(storage)?;
         let mut total = 0;
         let mut manifest = vec![];
         for entry in entries {
@@ -1625,10 +1636,17 @@ impl CliGit {
                     }),
                 "代码路径越界",
             )?;
-            let blob = self.git(&repo, &["cat-file", "blob", parts[2]], None)?;
+            let blob = self.git_with_credential(
+                &repo,
+                &["cat-file", "blob", parts[2]],
+                None,
+                Duration::from_secs(30),
+                None,
+                Some(MAX_EXPORT_BYTES - total),
+            )?;
             total += blob.stdout.len();
             require(
-                blob.code == 0 && !blob.truncated && total <= 32 * 1024 * 1024,
+                blob.code == 0 && !blob.truncated && total <= MAX_EXPORT_BYTES,
                 "代码文件或总量超过导出限制",
             )?;
             manifest.push((
@@ -1945,6 +1963,7 @@ impl CliGit {
                 publication
                     .as_ref()
                     .map(|(token, source)| (token.as_deref(), *source)),
+                None,
             );
             // Re-read even when the subprocess lost/failed its acknowledgement.
             let observed = self.remote_head(&repo, c, branch);

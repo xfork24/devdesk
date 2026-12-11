@@ -22,6 +22,17 @@ def main():
     tree = read_workflow_tree(client, root)
     manager = client.rpc("query.orchestration", {"root_instance_id": root})
     decisions = [row for row in manager["decisions"] if row["data"]["status"] == "pending"]
+    for identity in tree:
+        control = client.rpc("query.workflow_control", {"id": identity, "view": "summary", "limit": 64})
+        for gate in control.get("human_gates", {}).get("items", []):
+            if gate["human_satisfied"] or any(row["id"] == gate["execution_id"] for row in decisions):
+                continue
+            decisions.append({
+                "id": gate["execution_id"], "revision": gate["arguments"]["expected_step_revision"],
+                "definition_id": identity, "approval_source": "workflow_step", "current": True,
+                "data": {"status": "pending", "plan_revision_id": gate["plan_revision_id"],
+                         "request": {key: gate[key] for key in ("operation", "arguments", "interaction")}},
+            })
     if not args.request:
         print(json.dumps([{"id": row["id"], "instance": row["definition_id"],
                            "step": row["data"]["request"]["arguments"]["step"],
@@ -43,9 +54,11 @@ def main():
     if args.reason:
         if decision.get("approval_source") == "workflow_step":
             identity = decision["definition_id"]
-            row = client.rpc("query.workflow_instance", {"id": identity, "view": "status"})["record"]
-            receipt = client.command("workflow.step.confirm", identity, row["revision"],
-                                     {**request["arguments"], "accept_result": not args.reject, "reason": args.reason})
+            arguments = dict(request["arguments"])
+            expected = arguments.pop("expected_revision")
+            arguments.pop("instance_id")
+            receipt = client.command("workflow.step.confirm", identity, expected,
+                                     {**arguments, "accept_result": not args.reject, "reason": args.reason})
         else:
             receipt = client.command("workflow.decision.resolve", decision["id"], decision["revision"],
                                      {"approved": not args.reject, "reason": args.reason})

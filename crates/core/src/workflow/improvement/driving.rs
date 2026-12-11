@@ -65,6 +65,8 @@ impl Engine {
             "pending",
             "proposing",
             "delivering",
+            "awaiting_delivery_recovery",
+            "blocked",
             "verifying",
             "using",
             "notifying",
@@ -87,6 +89,13 @@ impl Engine {
                 policy_row,
                 policy,
             };
+            if phase == "blocked"
+                && !(iteration.policy.platform.is_some()
+                    && iteration.request.data["reason"] == "平台交付流程中止"
+                    && iteration.request.data["delivery_execution_id"].is_string())
+            {
+                continue;
+            }
             if let Err(error) = iteration.advance(phase)
                 && !error.retryable_conflict()
                 && !matches!(
@@ -117,6 +126,7 @@ impl Iteration<'_> {
             "pending" => Ok(()),
             "proposing" => self.receive_proposal(),
             "delivering" => self.drive_platform_delivery(),
+            "awaiting_delivery_recovery" | "blocked" => self.observe_platform_delivery_recovery(),
             "verifying" => self.verify_candidate(false),
             "using" => self.verify_candidate(true),
             "notifying" => self.receive_feedback(),
@@ -359,8 +369,14 @@ impl Iteration<'_> {
             )?;
             return Ok(());
         };
+        if run.instance.status == StepExecutionStatus::Failed {
+            let mut next = self.request.data.clone();
+            next["status"] = json!("awaiting_delivery_recovery");
+            next["reason"] = json!("等待原交付流程按正常机制恢复");
+            return self.save(next, ReadSet::new(run_guards(&run).to_vec())?);
+        }
         if run.instance.status != StepExecutionStatus::Completed {
-            return self.await_run(&run, "平台交付流程中止");
+            return self.await_run(&run, "平台交付流程已取消");
         }
         require(
             run.instance.workflow_ref == target.delivery_workflow_ref
@@ -384,6 +400,22 @@ impl Iteration<'_> {
         next["outcome"] = json!("delivered");
         next["status"] = json!("notifying");
         self.save(next, reads.merge(run_guards(&run))?)
+    }
+
+    fn observe_platform_delivery_recovery(&self) -> Result<()> {
+        let run = self
+            .run("delivery_execution_id")?
+            .ok_or_else(|| err("storage", "缺少待恢复的平台交付流程"))?;
+        if run.instance.status == StepExecutionStatus::Cancelled {
+            return self.finish_blocked("平台交付流程已取消");
+        }
+        if run.instance.status == StepExecutionStatus::Failed {
+            return Ok(());
+        }
+        let mut next = self.request.data.clone();
+        next["status"] = json!("delivering");
+        next["reason"] = Value::Null;
+        self.save(next, ReadSet::new(run_guards(&run).to_vec())?)
     }
 
     fn verify_candidate(&self, adopted_use: bool) -> Result<()> {

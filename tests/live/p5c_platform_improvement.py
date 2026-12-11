@@ -63,7 +63,7 @@ def package(output, asset):
             message = (
                 "Authenticated GET /capabilities?detail=1 has no agent_improvement descriptor. "
                 "External SDKs can discover improvement RPCs but cannot determine the Host's supported targets. "
-                "The detailed catalog should advertise a versioned target list including workflow, skill, and platform. "
+                "The detailed catalog should advertise agent_improvement with schema_version 1 and targets including workflow, skill, and platform. "
                 "Detailed CLI and HTTP surfaces should agree. Preserve the lightweight catalog and existing discovery fields."
             )
             stream.write(
@@ -147,8 +147,16 @@ def start(args):
         "verification_cases": [], "max_attempts": 1,
     })
     save(output / "policy.json", policy)
-    scope = {"project_id": project, "epoch": active["epoch"]}
-    entity = client.rpc("domain.entity.put", {**scope, "entity_id": uuid4().hex, "type_ref": ENTITY,
+    trigger(output, context, client)
+
+
+def trigger(output, context, client):
+    if "request_id" in context:
+        raise RuntimeError("This trial already has a platform improvement request")
+    snapshot_bytes = (output / "baseline-http-capabilities.json").read_bytes()
+    snapshot = json.loads(snapshot_bytes)
+    scope = {"project_id": context["project"], "epoch": context["domain_epoch"]}
+    entity = client.rpc("domain.entity.put", {**scope, "entity_id": str(uuid4()), "type_ref": ENTITY,
         "expected_revision": 0, "command_id": uuid4().hex,
         "data": {"http_sha256": hashlib.sha256(snapshot_bytes).hexdigest(), "observed": snapshot.get("agent_improvement")}})
     start = client.rpc("domain.workflow.start", {**scope, "entity_id": entity["id"],
@@ -186,7 +194,7 @@ def status(output):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("start", "status"))
+    parser.add_argument("action", choices=("start", "resume", "status"))
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--host", type=Path)
     parser.add_argument("--auth", type=Path, default=Path.home() / ".codex/auth.json")
@@ -196,5 +204,9 @@ if __name__ == "__main__":
     args = parser.parse_args()
     if args.action == "start":
         start(args)
+    elif args.action == "resume":
+        output = args.output.resolve()
+        context, client = connection(output)
+        trigger(output, context, client)
     else:
         status(args.output.resolve())

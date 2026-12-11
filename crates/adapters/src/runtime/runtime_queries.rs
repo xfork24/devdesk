@@ -313,12 +313,17 @@ pub(super) fn workflow_observations(
            LEFT JOIN governance_records w ON w.type='workflow_instance' AND w.id=CASE json_extract(r.data,'$.status')
                WHEN 'proposing' THEN json_extract(r.data,'$.proposal_execution_id')
                WHEN 'delivering' THEN json_extract(r.data,'$.delivery_execution_id')
+               WHEN 'awaiting_delivery_recovery' THEN json_extract(r.data,'$.delivery_execution_id')
+               WHEN 'blocked' THEN json_extract(r.data,'$.delivery_execution_id')
                WHEN 'verifying' THEN json_extract(r.data,'$.verification_execution_id')
                WHEN 'using' THEN json_extract(r.data,'$.use_execution_id')
                WHEN 'notifying' THEN json_extract(r.data,'$.feedback_execution_id') END
            WHERE r.type='workflow_improvement_request'
-             AND json_extract(r.data,'$.status') IN ('pending','proposing','delivering','verifying','using','notifying')
-             AND (w.id IS NULL OR json_extract(w.data,'$.status') IN ('completed','failed','cancelled')))"), rusqlite::params![clock.wall_ms,clock.process_epoch,clock.monotonic_ms], |r|r.get(0)).map_err(storage)
+             AND ((json_extract(r.data,'$.status') IN ('pending','proposing','delivering','verifying','using','notifying')
+               AND (w.id IS NULL OR json_extract(w.data,'$.status') IN ('completed','failed','cancelled')))
+               OR ((json_extract(r.data,'$.status')='awaiting_delivery_recovery'
+                 OR (json_extract(r.data,'$.status')='blocked' AND json_extract(r.data,'$.reason')='平台交付流程中止'))
+                 AND json_extract(w.data,'$.status') <> 'failed')))"), rusqlite::params![clock.wall_ms,clock.process_epoch,clock.monotonic_ms], |r|r.get(0)).map_err(storage)
 }
 
 pub(super) fn domain_workflow_running(conn: &Connection, project: &str) -> Result<bool> {
