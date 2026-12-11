@@ -41,9 +41,14 @@ pub fn model_profile_digest(
         HarnessProvider::Dsh => dsh_model_patch(connection, model)?,
         HarnessProvider::Pi => pi_model_patch(connection, model)?,
         HarnessProvider::Opencode | HarnessProvider::Mcode | HarnessProvider::Zcode => {
-            crate::harness::acp_setup::model_config(provider, connection, model)?
-                .0
-                .to_string()
+            crate::harness::acp_setup::model_config(
+                provider,
+                connection,
+                model,
+                &connection.worker_endpoint,
+            )?
+            .0
+            .to_string()
         }
         HarnessProvider::Codex => {
             return Err(err("invalid_configuration", "Codex 使用自身模型路由"));
@@ -53,6 +58,14 @@ pub fn model_profile_digest(
 }
 
 pub fn pi_model_patch(connection: &ModelConnection, model: &str) -> Result<String> {
+    pi_model_patch_at(connection, model, &connection.worker_endpoint)
+}
+
+pub(crate) fn pi_model_patch_at(
+    connection: &ModelConnection,
+    model: &str,
+    worker_endpoint: &str,
+) -> Result<String> {
     connection.validate(model, &Default::default())?;
     require(!connection.native, "pi 需要可核验的 Host 模型端点")?;
     let key = if connection.credential_account.is_empty() {
@@ -61,7 +74,7 @@ pub fn pi_model_patch(connection: &ModelConnection, model: &str) -> Result<Strin
         format!("${}", connection.api_key_env)
     };
     let mut route = json!({
-        "baseUrl": connection.worker_endpoint,
+        "baseUrl": worker_endpoint,
         "api": connection.protocol,
         "apiKey": key,
         "models": [{"id":model,"name":model,"contextWindow":connection.context_window,"maxTokens":connection.max_output_tokens}]
@@ -73,11 +86,19 @@ pub fn pi_model_patch(connection: &ModelConnection, model: &str) -> Result<Strin
 }
 
 pub fn dsh_model_patch(connection: &ModelConnection, model: &str) -> Result<String> {
+    dsh_model_patch_at(connection, model, &connection.worker_endpoint)
+}
+
+pub(crate) fn dsh_model_patch_at(
+    connection: &ModelConnection,
+    model: &str,
+    worker_endpoint: &str,
+) -> Result<String> {
     connection.validate(model, &Default::default())?;
     if connection.native {
         return Ok("\n- id: llm-pi-ai\n  disabled: true\n".into());
     }
-    let mut route = json!({"api":connection.protocol,"baseURL":connection.worker_endpoint,
+    let mut route = json!({"api":connection.protocol,"baseURL":worker_endpoint,
         "models":[{"id":model,"contextWindow":connection.context_window,"maxTokens":connection.max_output_tokens}]});
     if !connection.api_key_env.is_empty() {
         route["apiKeyEnv"] = json!(connection.api_key_env);

@@ -19,6 +19,7 @@ pub(crate) fn model_config(
     provider: HarnessProvider,
     connection: &ModelConnection,
     model: &str,
+    worker_endpoint: &str,
 ) -> Result<(Value, String)> {
     require(!connection.native, "ACP 需要冻结 Host 模型路由")?;
     match provider {
@@ -29,13 +30,13 @@ pub(crate) fn model_config(
                 _ => return Err(err("invalid_configuration", "OpenCode 模型协议未验证")),
             };
             let frozen = format!("devdesk/{model}");
-            let endpoint = connection.worker_endpoint.trim_end_matches('/');
+            let endpoint = worker_endpoint.trim_end_matches('/');
             // OpenCode's Anthropic package appends /messages to its base URL.
             let base_url =
                 if connection.protocol == "anthropic-messages" && !endpoint.ends_with("/v1") {
                     format!("{endpoint}/v1")
                 } else {
-                    connection.worker_endpoint.clone()
+                    worker_endpoint.to_owned()
                 };
             let mut provider_config = json!({
                 "package": package,
@@ -70,7 +71,7 @@ pub(crate) fn model_config(
             Ok((
                 json!({"defaultModel":frozen,
                 "custom_provider":{"devdesk":{"api":connection.protocol,"name":"DevDesk",
-                    "options":{"baseURL":connection.worker_endpoint,"apiKey":key},
+                    "options":{"baseURL":worker_endpoint,"apiKey":key},
                     "models":{(model):{"name":model,"contextWindow":connection.context_window,"maxTokens":connection.max_output_tokens}}}}}),
                 format!(
                     "m:custom_provider%3Adevdesk:{}:v:",
@@ -100,7 +101,7 @@ pub(crate) fn model_config(
                         "providerConfigRules":{"providerRules":[{"providerId":"devdesk","providerName":"DevDesk",
                             "enabled":true,"config":{"group":"standard-personal","visibility":"visible",
                             "personalModelIds":[model],"modelOrder":[model],"access":{"type":"api-key"},
-                            "api":{"type":"openai-chat-completions","baseUrl":connection.worker_endpoint,"headers":{}}}}]},
+                            "api":{"type":"openai-chat-completions","baseUrl":worker_endpoint,"headers":{}}}}]},
                         "modelConfigRules":{"providerModelRules":[],"manualProviderModelRules":[{
                             "providerId":"devdesk","modelId":model,"config":{"enabled":true,
                                 "properties":{"contextWindow":connection.context_window,
@@ -123,6 +124,7 @@ pub(crate) fn model_config(
 pub(super) struct Inputs<'a> {
     pub binding: &'a RuntimeBinding,
     pub connection: &'a ModelConnection,
+    pub worker_endpoint: &'a str,
     pub state: &'a Path,
     pub meta: &'a Path,
     pub operation: &'a str,
@@ -137,6 +139,7 @@ pub(super) fn prepare(
     let Inputs {
         binding,
         connection,
+        worker_endpoint,
         state,
         meta,
         operation,
@@ -166,7 +169,7 @@ pub(super) fn prepare(
     )?;
     secrets.push(token.clone());
     let authorization = format!("Bearer {token}");
-    let (mut config, model) = model_config(provider, connection, &binding.model)?;
+    let (mut config, model) = model_config(provider, connection, &binding.model, worker_endpoint)?;
     // Isolate executable configuration from the previous runtime process, and
     // keep provider history in the separately pinned session data directory.
     let component = format!("acp-{operation}");
@@ -390,9 +393,14 @@ mod tests {
         }))
         .unwrap();
         let base = |connection: &ModelConnection| {
-            model_config(HarnessProvider::Opencode, connection, "MiniMax-M3.1-Flash")
-                .unwrap()
-                .0["providers"]["devdesk"]["settings"]["baseURL"]
+            model_config(
+                HarnessProvider::Opencode,
+                connection,
+                "MiniMax-M3.1-Flash",
+                &connection.worker_endpoint,
+            )
+            .unwrap()
+            .0["providers"]["devdesk"]["settings"]["baseURL"]
                 .clone()
         };
         assert_eq!(base(&connection), "https://api.minimax.cn/anthropic/v1");

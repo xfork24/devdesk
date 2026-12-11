@@ -157,17 +157,17 @@ pub(crate) fn runtime_routes(
     Ok(routes)
 }
 
-pub(crate) fn model_worker_route(mut model: ModelConnection) -> Result<ModelConnection> {
+pub(crate) fn model_worker_endpoint(model: &ModelConnection) -> Result<String> {
     let route = Route::trusted(
         &model.worker_endpoint,
         model.kind == ProviderKind::LocalServer,
     )?;
-    let mut url = parse(&model.worker_endpoint)?;
-    if route.host != route.upstream {
-        url.set_host(Some(&route.host)).map_err(storage)?;
-        model.worker_endpoint = url.into();
+    if route.host == route.upstream {
+        return Ok(model.worker_endpoint.clone());
     }
-    Ok(model)
+    let mut url = parse(&model.worker_endpoint)?;
+    url.set_host(Some(&route.host)).map_err(storage)?;
+    Ok(url.into())
 }
 
 fn cli(args: &[String]) -> Result<Output> {
@@ -384,6 +384,30 @@ impl Drop for Network {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn runtime_profiles_route_model_ip_without_changing_frozen_connection() {
+        let endpoint = "http://172.17.0.1:11434/v1";
+        let model = "fixture-model";
+        let connection: ModelConnection = serde_json::from_value(json!({
+            "provider":"ollama","kind":"local_server","route":"ollama",
+            "protocol":"openai-completions","endpoint":endpoint,"worker_endpoint":endpoint,
+            "host_gateway":false,"api_key_env":"","context_window":32768,"max_output_tokens":4096,
+        }))
+        .unwrap();
+        let routed = model_worker_endpoint(&connection).unwrap();
+        assert_eq!(routed, "http://model-172-17-0-1.devdesk.internal:11434/v1");
+
+        let pi = crate::model_providers::pi_model_patch_at(&connection, model, &routed).unwrap();
+        let dsh = crate::model_providers::dsh_model_patch_at(&connection, model, &routed).unwrap();
+        assert!(pi.contains(&routed));
+        assert!(dsh.contains(&routed));
+        assert_eq!(connection.worker_endpoint, endpoint);
+        assert_eq!(
+            connection.output_budget(true, &BTreeMap::new()).unwrap(),
+            4096
+        );
+    }
 
     #[test]
     fn runtime_boundaries_only_admit_exact_destinations() {

@@ -295,15 +295,13 @@ impl RuntimeWorkers {
         } else {
             "/work".into()
         };
-        let frozen_model_connection = if provider.traits().host_model_route {
-            Some(crate::model_providers::binding_model_connection(binding)?)
+        let model_connection = if provider.traits().host_model_route {
+            let connection = crate::model_providers::binding_model_connection(binding)?;
+            let worker_endpoint = egress::model_worker_endpoint(&connection)?;
+            Some((connection, worker_endpoint))
         } else {
             None
         };
-        let model_connection = frozen_model_connection
-            .clone()
-            .map(egress::model_worker_route)
-            .transpose()?;
 
         if let Some(p) = &binding.permissions {
             permissions::validate_execution_permissions(p, provider)?;
@@ -403,7 +401,7 @@ impl RuntimeWorkers {
                 vec!["codex".into(), "app-server".into()]
             }
             HarnessProvider::Dsh => {
-                let connection = model_connection
+                let (connection, worker_endpoint) = model_connection
                     .as_ref()
                     .ok_or_else(|| err("invalid_configuration", "缺少 DSH 模型连接"))?;
                 env = provider_environment(&self.root, &meta, binding, connection, &mut secrets)?;
@@ -416,9 +414,10 @@ impl RuntimeWorkers {
                 }
                 let tools = serde_json::to_string(&dynamic_tools(binding)?).map_err(storage)?;
                 patch.push_str(&format!("\n- id: sdk-jsonrpc-server\n  disabled: true\n- id: devdesk-tool-boundary\n  config:\n    contextBridge: true\n    dynamicTools: {tools}\n"));
-                patch.push_str(&crate::model_providers::dsh_model_patch(
+                patch.push_str(&crate::model_providers::dsh_model_patch_at(
                     connection,
                     &binding.model,
+                    worker_endpoint,
                 )?);
                 write_private(&path, patch.as_bytes())?;
                 profile = Some(path);
@@ -436,14 +435,19 @@ impl RuntimeWorkers {
                     .as_ref()
                     .ok_or_else(|| err("policy_not_enforced", "pi 需要冻结权限"))?;
                 permissions::validate_execution_permissions(permissions, provider)?;
-                let connection = model_connection
+                let (connection, worker_endpoint) = model_connection
                     .as_ref()
                     .ok_or_else(|| err("invalid_configuration", "pi 缺少冻结模型连接"))?;
                 let home = state.join("pi");
                 private_dir(&home)?;
                 write_private(
                     &home.join("models.json"),
-                    crate::model_providers::pi_model_patch(connection, &binding.model)?.as_bytes(),
+                    crate::model_providers::pi_model_patch_at(
+                        connection,
+                        &binding.model,
+                        worker_endpoint,
+                    )?
+                    .as_bytes(),
                 )?;
                 write_private(
                     &home.join("settings.json"),
@@ -462,7 +466,7 @@ impl RuntimeWorkers {
                 pi::command(session_id, connection, &binding.model)
             }
             HarnessProvider::Opencode | HarnessProvider::Mcode | HarnessProvider::Zcode => {
-                let connection = model_connection
+                let (connection, worker_endpoint) = model_connection
                     .as_ref()
                     .ok_or_else(|| err("invalid_configuration", "缺少冻结 ACP 模型连接"))?;
                 let wakeups = self.wakeups.clone();
@@ -470,6 +474,7 @@ impl RuntimeWorkers {
                     acp_setup::Inputs {
                         binding,
                         connection,
+                        worker_endpoint,
                         state: &state,
                         meta: &meta,
                         operation: &r.execution.operation_id,
@@ -525,7 +530,7 @@ impl RuntimeWorkers {
         };
         let created = egress::runtime_routes(
             provider,
-            frozen_model_connection.as_ref(),
+            model_connection.as_ref().map(|(connection, _)| connection),
             acp_setup
                 .as_ref()
                 .map(|setup| (setup.bridge_url.as_str(), setup.bridge_address)),
@@ -649,6 +654,7 @@ impl RuntimeWorkers {
                     wire.rpc2();
                     let connection = model_connection
                         .as_ref()
+                        .map(|(connection, _)| connection)
                         .ok_or_else(|| err("invalid_configuration", "缺少模型连接"))?;
                     let parameters = binding.effective_model_parameters();
                     let max_tokens = connection.output_budget(
@@ -678,6 +684,7 @@ impl RuntimeWorkers {
                     session_id,
                     model_connection
                         .as_ref()
+                        .map(|(connection, _)| connection)
                         .ok_or_else(|| err("invalid_configuration", "pi 缺少模型连接"))?,
                     &binding.model,
                 ),
