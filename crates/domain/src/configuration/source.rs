@@ -13,6 +13,50 @@ pub struct SourceDefinition {
     pub data: Value,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ImprovementAsset {
+    Workflow,
+    Skill,
+}
+
+/// A Capability declares which improvement protocol and asset types it offers.
+/// Project policy still supplies the allowed target, evaluation and adoption authority.
+#[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct ImprovementCapability {
+    pub schema_version: u64,
+    pub targets: Vec<ImprovementAsset>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct CapabilityData {
+    improvement: Option<ImprovementCapability>,
+}
+
+pub fn improvement_capability(data: &Value) -> Result<Option<ImprovementCapability>> {
+    require(
+        data.get("improvement").is_none_or(Value::is_object),
+        "自我改进 Capability 声明必须是对象",
+    )?;
+    let body: CapabilityData = serde_json::from_value(data.clone())
+        .map_err(|error| err("invalid_source", error.to_string()))?;
+    if let Some(improvement) = &body.improvement {
+        require(
+            improvement.schema_version == 1
+                && !improvement.targets.is_empty()
+                && improvement
+                    .targets
+                    .iter()
+                    .enumerate()
+                    .all(|(index, target)| !improvement.targets[..index].contains(target)),
+            "自我改进 Capability 需要受支持的协议版本及不重复的改进对象",
+        )?;
+    }
+    Ok(body.improvement)
+}
+
 pub fn source_reference(identity: &str, revision: u64) -> Result<String> {
     require(
         !identity.is_empty()
@@ -135,10 +179,7 @@ pub fn validate_source_data(kind: &str, refs: &References, data: &Value) -> Resu
             reference_id(refs, "capability_ref")?;
         }
         "capability" => {
-            require(
-                data.as_object().is_some_and(|data| data.is_empty()),
-                "Capability data 必须为空对象；引用属于信封根级",
-            )?;
+            improvement_capability(data)?;
             reference_list(refs, "skills")?;
             reference_list(refs, "tools")?;
             reference_id(refs, "model_ref")?;
@@ -468,6 +509,25 @@ mod envelope_tests {
             let mut invalid = source.clone();
             invalid[key] = value;
             assert!(decode(invalid).is_err(), "accepted invalid {key}");
+        }
+    }
+
+    #[test]
+    fn improvement_capability_supports_explicit_targets_and_legacy_capabilities() {
+        assert!(improvement_capability(&json!({})).unwrap().is_none());
+        let data = json!({"improvement": {"schema_version": 1, "targets": ["workflow", "skill"]}});
+        assert_eq!(
+            improvement_capability(&data).unwrap().unwrap().targets,
+            [ImprovementAsset::Workflow, ImprovementAsset::Skill]
+        );
+        for invalid in [
+            json!(null),
+            json!({"schema_version": 2, "targets": ["skill"]}),
+            json!({"schema_version": 1, "targets": []}),
+            json!({"schema_version": 1, "targets": ["skill", "skill"]}),
+            json!({"schema_version": 1, "targets": ["platform"]}),
+        ] {
+            assert!(improvement_capability(&json!({"improvement": invalid})).is_err());
         }
     }
 

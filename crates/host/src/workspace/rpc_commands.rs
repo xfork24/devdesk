@@ -29,6 +29,7 @@ impl Workspace {
                 | "query.workflow_contexts"
                 | "query.workflow_materials"
                 | "query.workflow_executions"
+                | "query.workflow_improvement"
                 | "query.workflow_record"
         ) {
             let engine = self.project_engine(params["project_id"].as_str())?;
@@ -460,6 +461,7 @@ impl Workspace {
             && matches!(
                 method,
                 "project.configuration.update"
+                    | "workflow.improvement.configure"
                     | "workflow.start"
                     | "session.open"
                     | "conversation.send"

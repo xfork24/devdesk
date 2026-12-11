@@ -1,0 +1,46 @@
+{
+  "type": "delivery_type",
+  "identity": "software-development.delivery-test-method-candidate",
+  "revision": 1,
+  "name": "Test Method Candidate",
+  "scope": "global",
+  "spec_refs": [
+    "software-development.spec-test-method-improvement:1"
+  ],
+  "data": {
+    "format": "json",
+    "content_schema": {
+      "type": "object",
+      "properties": {
+        "baseline_ref": {
+          "type": "string"
+        },
+        "body": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32768
+        },
+        "diagnosis": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4000
+        },
+        "expected_behavior": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000
+        }
+      },
+      "required": [
+        "baseline_ref",
+        "body",
+        "diagnosis",
+        "expected_behavior"
+      ],
+      "additionalProperties": false
+    },
+    "producer": {
+      "kind": "agent"
+    }
+  }
+}

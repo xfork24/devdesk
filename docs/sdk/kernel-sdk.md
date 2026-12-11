@@ -51,7 +51,9 @@
 
 ## 3. `/capabilities` 能力快照与协商规则
 
-建立会话后，`GET /capabilities` 返回当前 Host 能力目录，包括已注册的外部扩展。发行脚本以 `devdesk-host capabilities --print` 生成 SDK 的离线 `catalog.json`，其中包含该二进制装配的内置能力。
+建立会话后，`GET /capabilities` 返回当前 Host 能力目录，包括已注册的外部扩展。命令 `devdesk-host capabilities --print` 输出同一基础能力集合。
+
+新发行 SDK 的离线快照由 `devdesk-host capabilities --describe` 生成，在线版本可从 `GET /capabilities?detail=1` 获取。在简版快照的基础上，两者都包含 [discovery v1](../../schemas/domain-capability-discovery.schema.json)。能力详情从当前登记的处理器和 RPC 契约导出。动态 RPC 缺少静态契约时，其访问类型、作用域和版本前置条件为 `null`。详情仅描述 Host 装配的能力。领域、项目和会话的实际调用仍依声明和权限判定。
 
 | 字段 | 当前 `0.6.0` 值 / 结构 | 说明 |
 |---|---|---|

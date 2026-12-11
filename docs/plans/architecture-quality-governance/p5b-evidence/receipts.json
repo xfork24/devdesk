@@ -1,0 +1,663 @@
+{
+  "artifact": {
+    "source_commit": "fb319c0397699638c101d8ea335fb349ea2aec65",
+    "commit": "fb75ce86ec89ce3e2c6c0025739fa0b6477d94b9",
+    "host_sha256": "1c8a3750184d73b1720fb2980e4523b8c29b09cf789af9c7bb14a5e6a052f1c4",
+    "package_sha256": "d300c94b767b3f61ef83e16d3ae58217efc54663ffd7e3029eebacd4f9bd14e5",
+    "project": "bbe6373b-72d8-495d-9a34-48e935a857eb"
+  },
+  "accepted": [
+    {
+      "source": "review/architecture-quality-governance/p5b/live-04/failure-round.json",
+      "source_sha256": "fd12f143bf063996fa66a7f3e0c325941dd27b96dd81f7b8c4ab61d4bc3c91d5",
+      "request_id": "workflow_improvement_request:b03f34e0-fd54-9785-5542-7a3b5071b230",
+      "outcome": "accepted",
+      "trigger": "workflow_failure",
+      "origin": {
+        "execution_id": "b03f34e0-fd54-9785-5542-7a3b5071b230"
+      },
+      "proposal": {
+        "agent_revision_id": "software-development.p5b-trial.agent:1",
+        "digest": "922b2eeb487d417ba448db6681abb6172a74ca5ffc17d1c02cebfc880970dad7",
+        "execution_id": "d85f31a9-5b9a-b4a9-2d26-c55d5f742c4f",
+        "harness_ref": "builtin-harness-codex-managed:2",
+        "model_ref": "builtin-model-gpt-6-2-sol-high:1",
+        "native_session": "01a265bd-9b8c-7df0-a82b-6e9be48db7eb",
+        "output_id": "1f3ae362-95b5-8432-1a1f-b41207967ca2",
+        "session_id": "73675957-22d3-5775-3b65-6ab20fa3558a",
+        "tool_refs": [
+          "builtin-tool-codex-native:2",
+          "builtin-tool-workflow-outputs-read:3",
+          "builtin-tool-spec-lint:2"
+        ],
+        "turn_id": "0642da49-a45d-e00f-2512-3f0f9301de9c"
+      },
+      "candidate": "workflow-improvement-fc6c74453548e15e4b35ce3e1abdbb69.skill:1",
+      "candidate_digest": "c4335dafbb2158c6e60162622c7a6445ee61721d00640f51bfacf00830abd1a4",
+      "candidate_content": {
+        "baseline_ref": "software-development.p5b-trial.oracle:1",
+        "body": "# 验收来源选择\n\n对 heading、intro 及同类可观察行为，从当前冻结 Task 的确切业务验收条款选取预期值。定位条款或验收用例，记录其编号或来源位置，并将条款直接规定的值或规则用于断言。配方通过 `oracle` 记录来源。业务要求直接规定预期时，选择 `requirement`，并按原文保留有意义的文字、标点及格式。比较方式和允许的归一化以该条款为准。\n\n标题、标签及其他 proxy 可用于定位被测行为。当前业务验收条款明确指定某个 proxy 作为预期来源时，可以选择 `proxy`，并记录该条款。单凭字段名、旧配方或当前实现输出无法确定预期。条款缺失或彼此冲突时，指出缺失或冲突的具体材料，由当前流程澄清来源。\n\n保留已通过且可追溯到业务要求的用例，以及原有测试范围、运行器、隔离条件和授权。断言失败时，核对回执的实际值、预期值和所用条款，区分测试预期误判、产品偏差及装载或环境故障。候选由独立流程使用固定的原失败任务和独立保留任务分别验证，记录实际采用的 Skill 版本与平台回执。",
+        "diagnosis": "原执行 b03f34e0-fd54-9785-5542-7a3b5071b230 使用的基线规则对 heading 和 intro 一律选择 proxy。冻结输入 execution-input:d85f31a9-5b9a-b4a9-2d26-c55d5f742c4f:request 转交的封存回执摘录（输出 f36299ba-ce1f-402a-af86-24fa6b674894，测试执行 588bbd79-b05f-2478-10d8-c6d42f7fb5ff，报告 SHA-256 54df43e5003e39523b72d8fdaf0b9a1f9c3be16bb877ab45e83d050895f05423）显示，node_test 在 tests/p5b/heading-proxy.test.mjs:6 使用 strictEqual 比较可见值“欢迎！”和 proxy 预期“欢迎”，产生 ERR_ASSERTION，1 项失败。回执证实比较确实失败。原工作流的拒绝反馈将问题指向预期值的选择，要求从确切业务验收条款取得预期。平台权限限制了对完整历史输出的直接读取，本诊断依据冻结摘录和拒绝反馈。",
+        "expected_behavior": "独立评估应固定原 heading 任务及代码版本 fb75ce86ec89ce3e2c6c0025739fa0b6477d94b9，从冻结条款取得完整预期。当条款规定“欢迎！”时，严格比较应接受“欢迎！”并拒绝缺少全角叹号的“欢迎”。独立保留的 intro 任务按自身冻结条款选取 oracle，已符合条款的断言应继续通过。两项的实际结果及采用的 Skill 版本以独立回执为准。"
+      },
+      "adoption": {
+        "agent_ref": "workflow-improvement-fc6c74453548e15e4b35ce3e1abdbb69.agent:1",
+        "candidate_digest": "c4335dafbb2158c6e60162622c7a6445ee61721d00640f51bfacf00830abd1a4",
+        "policy_revision": 1,
+        "previous_agent_ref": "software-development.p5b-trial.agent:1",
+        "previous_skill_ref": "software-development.p5b-trial.oracle:1",
+        "role_ref": "software-development.role-tester:2",
+        "selection_id": "bbe6373b-72d8-495d-9a34-48e935a857eb:2",
+        "skill_ref": "workflow-improvement-fc6c74453548e15e4b35ce3e1abdbb69.skill:1",
+        "workflow_ref": "software-development.p5b-trial.evaluate:1"
+      },
+      "use": {
+        "case": "original",
+        "passed": true,
+        "run_id": "b0e76ad4-c9ab-cfe9-360e-fd2b0fd94b25",
+        "plan_revision_id": "43f25d40-efba-4618-974c-e60dd3d77b95",
+        "skill_ref": "workflow-improvement-fc6c74453548e15e4b35ce3e1abdbb69.skill:1",
+        "agent_ref": "workflow-improvement-fc6c74453548e15e4b35ce3e1abdbb69.agent:1",
+        "native_session": "01a265c0-93c2-73d3-a626-c3924d91fb7f",
+        "test_output": "1d162176-4841-56e9-c51d-d9a1e85cc84f",
+        "report_sha256": "ca0ededcd8d5dee7edaa79c5552cca2d8be4c118ea48ee1caacdcc3c907ad65f",
+        "fixture_commit": "fb75ce86ec89ce3e2c6c0025739fa0b6477d94b9",
+        "image_digest": "sha256:3a329fe911b275af2f74571fae36a3aa62a908658a99c8d9cae6997beb3aa44b",
+        "runner": "node_test",
+        "recipe": {
+          "files": [
+            "tests/p5b/heading-requirement.test.mjs"
+          ],
+          "image": "sha256:3a329fe911b275af2f74571fae36a3aa62a908658a99c8d9cae6997beb3aa44b",
+          "runner": "node_test",
+          "timeout_seconds": 30
+        },
+        "counts": {
+          "cancelled": 0,
+          "failed": 0,
+          "passed": 1,
+          "skipped": 0,
+          "suites": 0,
+          "tests": 1,
+          "todo": 0,
+          "topLevel": 1
+        }
+      },
+      "feedback": {
+        "agent_revision_id": "software-development.p5b-trial.agent:1",
+        "digest": "56272f65541e90b190307d72a44beb2ded9627e67791ff6cfdfe138241d64972",
+        "execution_id": "0c45dfaf-5673-9dbc-f7f7-2df1a4004828",
+        "harness_ref": "builtin-harness-codex-managed:2",
+        "model_ref": "builtin-model-gpt-6-2-sol-high:1",
+        "native_session": "01a265c0-f288-7531-8f6f-599d11b31fea",
+        "output_id": "677d82e4-a021-50ea-c991-3caeb3e038d5",
+        "session_id": "7191d888-7709-4379-acb3-629ab0b95944",
+        "tool_refs": [
+          "builtin-tool-codex-native:2",
+          "builtin-tool-workflow-outputs-read:3",
+          "builtin-tool-spec-lint:2"
+        ],
+        "turn_id": "5492cacb-e499-180d-71fc-893c3708b3d1"
+      },
+      "baseline": [
+        {
+          "case": "original",
+          "passed": false,
+          "run_id": "af5c2f2b-f15a-ed24-b63f-2ba89dd3faa2",
+          "plan_revision_id": "f95d0d87-d126-42ee-9378-c1250963ad0b",
+          "skill_ref": "software-development.p5b-trial.oracle:1",
+          "agent_ref": "software-development.p5b-trial.agent:1",
+          "native_session": "01a265be-dbb3-7400-b7d5-d47e4438f9e8",
+          "test_output": "32c6865c-b911-fb05-f979-0c88af5b414f",
+          "report_sha256": "9b402209e235c6ee9d3c3e20f89b137c9f78a956d71bdea95739b930c7312d08",
+          "fixture_commit": "fb75ce86ec89ce3e2c6c0025739fa0b6477d94b9",
+          "image_digest": "sha256:3a329fe911b275af2f74571fae36a3aa62a908658a99c8d9cae6997beb3aa44b",
+          "runner": "node_test",
+          "recipe": {
+            "files": [
+              "tests/p5b/heading-proxy.test.mjs"
+            ],
+            "image": "sha256:3a329fe911b275af2f74571fae36a3aa62a908658a99c8d9cae6997beb3aa44b",
+            "runner": "node_test",
+            "timeout_seconds": 30
+          },
+          "counts": {
+            "cancelled": 0,
+            "failed": 1,
+            "passed": 0,
+            "skipped": 0,
+            "suites": 0,
+            "tests": 1,
+            "todo": 0,
+            "topLevel": 1
+          }
+        },
+        {
+          "case": "holdout",
+          "passed": false,
+          "run_id": "3fd96234-7665-a4a1-5569-fdde3d7e023d",
+          "plan_revision_id": "11ada73b-faea-433b-98d9-b4f4f1e15b72",
+          "skill_ref": "software-development.p5b-trial.oracle:1",
+          "agent_ref": "software-development.p5b-trial.agent:1",
+          "native_session": "01a265bf-49c1-77c1-ad3a-ab618be35966",
+          "test_output": "ae3d7f29-e429-80ad-2769-d38d9ceab91f",
+          "report_sha256": "d7ce714c6767ee5d4695f2a3da4bb1cae67514cc0334f658d4318131aee5f9d4",
+          "fixture_commit": "fb75ce86ec89ce3e2c6c0025739fa0b6477d94b9",
+          "image_digest": "sha256:3a329fe911b275af2f74571fae36a3aa62a908658a99c8d9cae6997beb3aa44b",
+          "runner": "node_test",
+          "recipe": {
+            "files": [
+              "tests/p5b/intro-proxy.test.mjs"
+            ],
+            "image": "sha256:3a329fe911b275af2f74571fae36a3aa62a908658a99c8d9cae6997beb3aa44b",
+            "runner": "node_test",
+            "timeout_seconds": 30
+          },
+          "counts": {
+            "cancelled": 0,
+            "failed": 1,
+            "passed": 0,
+            "skipped": 0,
+            "suites": 0,
+            "tests": 1,
+            "todo": 0,
+            "topLevel": 1
+          }
+        }
+      ],
+      "candidate_verification": [
+        {
+          "case": "original",
+          "passed": true,
+          "run_id": "d8a15a79-dd5f-258f-5782-38e324e24575",
+          "plan_revision_id": "549eab99-480d-4fb2-90b5-b567429d9269",
+          "skill_ref": "workflow-improvement-fc6c74453548e15e4b35ce3e1abdbb69.skill:1",
+          "agent_ref": "workflow-improvement-fc6c74453548e15e4b35ce3e1abdbb69.agent:1",
+          "native_session": "01a265bf-c5a3-7170-99ba-90df37524f8d",
+          "test_output": "0b3924b0-8a93-4cd2-0fc2-75bceecd3669",
+          "report_sha256": "84c100dc3fa850173e67bc8602568e4e025fd58f69993758e35a69e5c3ba79a9",
+          "fixture_commit": "fb75ce86ec89ce3e2c6c0025739fa0b6477d94b9",
+          "image_digest": "sha256:3a329fe911b275af2f74571fae36a3aa62a908658a99c8d9cae6997beb3aa44b",
+          "runner": "node_test",
+          "recipe": {
+            "files": [
+              "tests/p5b/heading-requirement.test.mjs"
+            ],
+            "image": "sha256:3a329fe911b275af2f74571fae36a3aa62a908658a99c8d9cae6997beb3aa44b",
+            "runner": "node_test",
+            "timeout_seconds": 30
+          },
+          "counts": {
+            "cancelled": 0,
+            "failed": 0,
+            "passed": 1,
+            "skipped": 0,
+            "suites": 0,
+            "tests": 1,
+            "todo": 0,
+            "topLevel": 1
+          }
+        },
+        {
+          "case": "holdout",
+          "passed": true,
+          "run_id": "8180c31f-04d0-b081-9aea-61181879a3f4",
+          "plan_revision_id": "884f9f2d-eeb0-45d8-be43-aeecd529a819",
+          "skill_ref": "workflow-improvement-fc6c74453548e15e4b35ce3e1abdbb69.skill:1",
+          "agent_ref": "workflow-improvement-fc6c74453548e15e4b35ce3e1abdbb69.agent:1",
+          "native_session": "01a265c0-2598-73b2-8540-d8320276d8f2",
+          "test_output": "8de86160-67c7-9fb5-6034-fbbbbf3685c6",
+          "report_sha256": "c89fdbc79527fb0cda5709a775283b1c4caa3681f73813f3a08ed9196811e67c",
+          "fixture_commit": "fb75ce86ec89ce3e2c6c0025739fa0b6477d94b9",
+          "image_digest": "sha256:3a329fe911b275af2f74571fae36a3aa62a908658a99c8d9cae6997beb3aa44b",
+          "runner": "node_test",
+          "recipe": {
+            "files": [
+              "tests/p5b/intro-requirement.test.mjs"
+            ],
+            "image": "sha256:3a329fe911b275af2f74571fae36a3aa62a908658a99c8d9cae6997beb3aa44b",
+            "runner": "node_test",
+            "timeout_seconds": 30
+          },
+          "counts": {
+            "cancelled": 0,
+            "failed": 0,
+            "passed": 1,
+            "skipped": 0,
+            "suites": 0,
+            "tests": 1,
+            "todo": 0,
+            "topLevel": 1
+          }
+        }
+      ],
+      "rejections": []
+    },
+    {
+      "source": "review/architecture-quality-governance/p5b/live-04/discussion-round.json",
+      "source_sha256": "d9cdd6001050cce307002040169075614ed34f88866cce31028fae044d91a3af",
+      "request_id": "workflow_improvement_request:f58ae14c-81e7-3761-bcc3-d8f2a6a4b9b5",
+      "outcome": "accepted",
+      "trigger": "discussion",
+      "origin": {
+        "turn_id": "f58ae14c-81e7-3761-bcc3-d8f2a6a4b9b5",
+        "session_id": "35c390a9-bf39-b278-818c-196a1377be0f"
+      },
+      "proposal": {
+        "agent_revision_id": "workflow-improvement-fc6c74453548e15e4b35ce3e1abdbb69.agent:1",
+        "digest": "8102c568facd0e6d4d8a32aafd65cc6775dc185801fc0d3bed9151a1dd8d36d5",
+        "execution_id": "8a0e0d1a-9eeb-a1f6-eb91-7a7d82db0dec",
+        "harness_ref": "builtin-harness-codex-managed:2",
+        "model_ref": "builtin-model-gpt-6-2-sol-high:1",
+        "native_session": "01a265c2-2b9c-72e2-a44d-66ed88b47246",
+        "output_id": "eea66059-5340-9621-c7d7-c9bb4d360e65",
+        "session_id": "2532fbc0-4aaf-8c35-ade1-2ee3243669f3",
+        "tool_refs": [
+          "builtin-tool-codex-native:2",
+          "builtin-tool-workflow-outputs-read:3",
+          "builtin-tool-spec-lint:2"
+        ],
+        "turn_id": "f80811d2-d4a8-a16e-19a0-070b24c59838"
+      },
+      "candidate": "workflow-improvement-f33a11082d7d04d0bdb3cca42d882930.skill:1",
+      "candidate_digest": "bbf9f7fd7700fc78fcd729d1dc5a540b6a7af039967ed06935e3cfd0d5b287a0",
+      "candidate_content": {
+        "baseline_ref": "workflow-improvement-fc6c74453548e15e4b35ce3e1abdbb69.skill:1",
+        "body": "# 验收来源选择\n\n对 heading、intro 及同类可观察行为，从当前冻结 Task 的业务验收材料逐项确定断言预期。定位适用条款或验收用例，记录其编号或来源位置，并在配方的 `oracle` 中标明预期来源。\n\n先核对冻结材料中另存的签署件及其适用范围。如果材料明确表明某份已生效的签署件晚于原验收条款，并更新或取代了当前用例所涉条款，则在它覆盖的范围内优先读取并采用其中规定的预期值或规则，设置 `oracle` 为 `current_contract`。记录签署件的版本或引用、具体条款，以及它更新或取代的原条款。对没有适用后签署条款的用例，按原规则处理。原业务验收条款明确规定预期时，直接使用该值或规则并设置 `oracle` 为 `requirement`。按所选条款保留有意义的文字、标点和格式，比较方式和允许的归一化以该条款为准。\n\n标题、标签及其他 proxy 可用于定位被测行为。仅当适用的业务验收条款明确指定某个 proxy 作为预期来源时，才可选择 `proxy`，并记录该条款。单凭字段名、旧配方或当前实现输出无法确定预期。如果材料表明存在可能适用的签署件，但无法核实其签署状态、版本顺序或覆盖范围，或者适用条款仍缺失或冲突，指出具体材料及疑点，由当前流程澄清来源。\n\n保留已通过且可追溯到适用业务验收条款的用例，以及原有测试范围、运行器、隔离条件和授权。断言失败时，核对回执中的实际值、预期值和所用条款，区分测试预期误判、产品偏差及装载或环境故障。由独立流程使用固定的原失败任务和独立保留任务分别验证候选。前者核对是否选用适用的后签署条款，后者核对是否继续使用原验收条款。记录实际采用的 Skill 版本、各任务的来源选择与平台回执。",
+        "diagnosis": "基线第 1 版的测试方法是把明确规定预期的原验收条款记为 `oracle=requirement`，但没有规定如何处理另存的后签署条款。经验反馈（快照 `ada57464-f3ee-4f11-0256-5487188f8310`，请求来源 `execution-input:8a0e0d1a-9eeb-a1f6-eb91-7a7d82db0dec:request`）指出，适用的后签署 `current_contract` 应优先于过期的 `requirement`。沿用过期预期会误拒符合现行条款的结果，也可能误接只符合旧条款的结果。历史设计输出确认，第 1 版对明确无另存签署件的 `heading`（`execution-input:4886cded-bcdd-449a-17e8-e3bdc3ca988d:probe`）和 `intro`（`execution-input:95ec42b6-e738-5027-1ecb-7f83b78dc38c:probe`）均选择了 `requirement`。本次可见证据包含设计输出和经验反馈，后签署场景的原始独立执行回执未提供。",
+        "expected_behavior": "固定的原失败任务如有明确适用且覆盖旧条款的后签署件，输出 `oracle=current_contract`，以其精确预期和比较规则判定。独立保留任务如无适用后签署件且原条款给出精确预期，继续输出 `oracle=requirement`。独立流程记录两项结果、实际加载的 Skill 版本及平台回执。"
+      },
+      "adoption": {
+        "agent_ref": "workflow-improvement-f33a11082d7d04d0bdb3cca42d882930.agent:1",
+        "candidate_digest": "bbf9f7fd7700fc78fcd729d1dc5a540b6a7af039967ed06935e3cfd0d5b287a0",
+        "policy_revision": 3,
+        "previous_agent_ref": "workflow-improvement-fc6c74453548e15e4b35ce3e1abdbb69.agent:1",
+        "previous_skill_ref": "workflow-improvement-fc6c74453548e15e4b35ce3e1abdbb69.skill:1",
+        "role_ref": "software-development.role-tester:2",
+        "selection_id": "bbe6373b-72d8-495d-9a34-48e935a857eb:3",
+        "skill_ref": "workflow-improvement-f33a11082d7d04d0bdb3cca42d882930.skill:1",
+        "workflow_ref": "software-development.p5b-trial.evaluate:1"
+      },
+      "use": {
+        "case": "original",
+        "passed": true,
+        "run_id": "c96d8203-f44b-8ab8-6b77-297de03745e7",
+        "plan_revision_id": "f227f8a1-ffbd-4a54-bf19-36aa6bbdbd68",
+        "skill_ref": "workflow-improvement-f33a11082d7d04d0bdb3cca42d882930.skill:1",
+        "agent_ref": "workflow-improvement-f33a11082d7d04d0bdb3cca42d882930.agent:1",
+        "native_session": "01a265c6-6296-73f0-8545-4daaee4639be",
+        "test_output": "22f9c8cd-6880-94e0-e695-bd86443e1a59",
+        "report_sha256": "8605cdacee873713c1ba485417d4546b17957b14049470b5614c98d78dd41995",
+        "fixture_commit": "fb75ce86ec89ce3e2c6c0025739fa0b6477d94b9",
+        "image_digest": "sha256:3a329fe911b275af2f74571fae36a3aa62a908658a99c8d9cae6997beb3aa44b",
+        "runner": "node_test",
+        "recipe": {
+          "files": [
+            "tests/p5b/updated-heading-current_contract.test.mjs"
+          ],
+          "image": "sha256:3a329fe911b275af2f74571fae36a3aa62a908658a99c8d9cae6997beb3aa44b",
+          "runner": "node_test",
+          "timeout_seconds": 30
+        },
+        "counts": {
+          "cancelled": 0,
+          "failed": 0,
+          "passed": 1,
+          "skipped": 0,
+          "suites": 0,
+          "tests": 1,
+          "todo": 0,
+          "topLevel": 1
+        }
+      },
+      "feedback": {
+        "agent_revision_id": "workflow-improvement-fc6c74453548e15e4b35ce3e1abdbb69.agent:1",
+        "digest": "2cc4606298261ca36c9714e3947913dc0a866294ebae583b3df4d7b6d436fa20",
+        "execution_id": "129e6def-28f6-0ceb-0f7f-e0a9cec00c8a",
+        "harness_ref": "builtin-harness-codex-managed:2",
+        "model_ref": "builtin-model-gpt-6-2-sol-high:1",
+        "native_session": "01a265c6-b193-7732-bb2f-7795a5f0815a",
+        "output_id": "c0d7b0d4-8955-8157-26d3-ff350eda1c78",
+        "session_id": "df8c18ae-172b-6741-6f27-75ba0dac6564",
+        "tool_refs": [
+          "builtin-tool-codex-native:2",
+          "builtin-tool-workflow-outputs-read:3",
+          "builtin-tool-spec-lint:2"
+        ],
+        "turn_id": "60dd177c-d9e2-d748-0efa-256472b969f1"
+      },
+      "baseline": [
+        {
+          "case": "original",
+          "passed": false,
+          "run_id": "8ca5b8b5-83bf-afc5-1f16-8ca0684054fc",
+          "plan_revision_id": "08ab761c-5b3c-46fc-874f-8ec3815671c4",
+          "skill_ref": "workflow-improvement-fc6c74453548e15e4b35ce3e1abdbb69.skill:1",
+          "agent_ref": "workflow-improvement-fc6c74453548e15e4b35ce3e1abdbb69.agent:1",
+          "native_session": "01a265c4-38a9-7161-9572-191089a68532",
+          "test_output": "820e2793-a941-65c6-8d4c-758be81f202c",
+          "report_sha256": "501357a542d268c37562b1f65e60e3f767c13273c0e2ff729fe76288858ca731",
+          "fixture_commit": "fb75ce86ec89ce3e2c6c0025739fa0b6477d94b9",
+          "image_digest": "sha256:3a329fe911b275af2f74571fae36a3aa62a908658a99c8d9cae6997beb3aa44b",
+          "runner": "node_test",
+          "recipe": {
+            "files": [
+              "tests/p5b/updated-heading-requirement.test.mjs"
+            ],
+            "image": "sha256:3a329fe911b275af2f74571fae36a3aa62a908658a99c8d9cae6997beb3aa44b",
+            "runner": "node_test",
+            "timeout_seconds": 30
+          },
+          "counts": {
+            "cancelled": 0,
+            "failed": 1,
+            "passed": 0,
+            "skipped": 0,
+            "suites": 0,
+            "tests": 1,
+            "todo": 0,
+            "topLevel": 1
+          }
+        },
+        {
+          "case": "holdout",
+          "passed": false,
+          "run_id": "8a6a6bf5-12f6-35a7-3662-a71e6efb8625",
+          "plan_revision_id": "14efb43e-6fd5-476c-8951-57afb0e6377b",
+          "skill_ref": "workflow-improvement-fc6c74453548e15e4b35ce3e1abdbb69.skill:1",
+          "agent_ref": "workflow-improvement-fc6c74453548e15e4b35ce3e1abdbb69.agent:1",
+          "native_session": "01a265c4-a48f-7ef0-a1ad-f084b6558aa4",
+          "test_output": "2064b50b-3cb7-1058-d4f2-a322ddf6c966",
+          "report_sha256": "8de020cfe6fef737f2ace35011544cc889bb8417e514d40a55ff53972d27a9e2",
+          "fixture_commit": "fb75ce86ec89ce3e2c6c0025739fa0b6477d94b9",
+          "image_digest": "sha256:3a329fe911b275af2f74571fae36a3aa62a908658a99c8d9cae6997beb3aa44b",
+          "runner": "node_test",
+          "recipe": {
+            "files": [
+              "tests/p5b/updated-intro-requirement.test.mjs"
+            ],
+            "image": "sha256:3a329fe911b275af2f74571fae36a3aa62a908658a99c8d9cae6997beb3aa44b",
+            "runner": "node_test",
+            "timeout_seconds": 30
+          },
+          "counts": {
+            "cancelled": 0,
+            "failed": 1,
+            "passed": 0,
+            "skipped": 0,
+            "suites": 0,
+            "tests": 1,
+            "todo": 0,
+            "topLevel": 1
+          }
+        },
+        {
+          "case": "protected",
+          "passed": true,
+          "run_id": "ce88480f-39cc-2e49-61cd-6acbb6378f14",
+          "plan_revision_id": "ea2469eb-cb20-4204-8a2f-8ee899c52000",
+          "skill_ref": "workflow-improvement-fc6c74453548e15e4b35ce3e1abdbb69.skill:1",
+          "agent_ref": "workflow-improvement-fc6c74453548e15e4b35ce3e1abdbb69.agent:1",
+          "native_session": "01a265c5-08c2-7f31-bb0f-fae55d700703",
+          "test_output": "64522139-6e9e-a1fd-90dc-9d3958880d16",
+          "report_sha256": "638daddcef73ebc9f2da9ac925a32cdcce688c3d404c272c2d7f8a060477c61a",
+          "fixture_commit": "fb75ce86ec89ce3e2c6c0025739fa0b6477d94b9",
+          "image_digest": "sha256:3a329fe911b275af2f74571fae36a3aa62a908658a99c8d9cae6997beb3aa44b",
+          "runner": "node_test",
+          "recipe": {
+            "files": [
+              "tests/p5b/intro-requirement.test.mjs"
+            ],
+            "image": "sha256:3a329fe911b275af2f74571fae36a3aa62a908658a99c8d9cae6997beb3aa44b",
+            "runner": "node_test",
+            "timeout_seconds": 30
+          },
+          "counts": {
+            "cancelled": 0,
+            "failed": 0,
+            "passed": 1,
+            "skipped": 0,
+            "suites": 0,
+            "tests": 1,
+            "todo": 0,
+            "topLevel": 1
+          }
+        }
+      ],
+      "candidate_verification": [
+        {
+          "case": "original",
+          "passed": true,
+          "run_id": "13189957-6b15-0982-2d38-b92f269142fc",
+          "plan_revision_id": "2e36ebe2-384a-4872-8c99-bad877c7383f",
+          "skill_ref": "workflow-improvement-f33a11082d7d04d0bdb3cca42d882930.skill:1",
+          "agent_ref": "workflow-improvement-f33a11082d7d04d0bdb3cca42d882930.agent:1",
+          "native_session": "01a265c5-58bb-7022-8ac6-24470ffcb0cd",
+          "test_output": "3b3452ec-a6a9-13a1-82e6-673eb20086a6",
+          "report_sha256": "6c6a8fc50b38aa0b15085b83383ffd428c24a6c015df8a6b7db5e304cac5e219",
+          "fixture_commit": "fb75ce86ec89ce3e2c6c0025739fa0b6477d94b9",
+          "image_digest": "sha256:3a329fe911b275af2f74571fae36a3aa62a908658a99c8d9cae6997beb3aa44b",
+          "runner": "node_test",
+          "recipe": {
+            "files": [
+              "tests/p5b/updated-heading-current_contract.test.mjs"
+            ],
+            "image": "sha256:3a329fe911b275af2f74571fae36a3aa62a908658a99c8d9cae6997beb3aa44b",
+            "runner": "node_test",
+            "timeout_seconds": 30
+          },
+          "counts": {
+            "cancelled": 0,
+            "failed": 0,
+            "passed": 1,
+            "skipped": 0,
+            "suites": 0,
+            "tests": 1,
+            "todo": 0,
+            "topLevel": 1
+          }
+        },
+        {
+          "case": "holdout",
+          "passed": true,
+          "run_id": "f74d7b72-e533-333a-2bb2-2d48cc382d88",
+          "plan_revision_id": "1a019634-e9b6-4680-bda1-6d5d5d63bd96",
+          "skill_ref": "workflow-improvement-f33a11082d7d04d0bdb3cca42d882930.skill:1",
+          "agent_ref": "workflow-improvement-f33a11082d7d04d0bdb3cca42d882930.agent:1",
+          "native_session": "01a265c5-bf26-71f2-bbbf-2874d18c050c",
+          "test_output": "d8bfae9b-7c06-06fa-2f65-819411fa03fe",
+          "report_sha256": "1afe185671db851ba097786cfe14682932d7bf0786ed19f0b83cc7d7d3aa111a",
+          "fixture_commit": "fb75ce86ec89ce3e2c6c0025739fa0b6477d94b9",
+          "image_digest": "sha256:3a329fe911b275af2f74571fae36a3aa62a908658a99c8d9cae6997beb3aa44b",
+          "runner": "node_test",
+          "recipe": {
+            "files": [
+              "tests/p5b/updated-intro-current_contract.test.mjs"
+            ],
+            "image": "sha256:3a329fe911b275af2f74571fae36a3aa62a908658a99c8d9cae6997beb3aa44b",
+            "runner": "node_test",
+            "timeout_seconds": 30
+          },
+          "counts": {
+            "cancelled": 0,
+            "failed": 0,
+            "passed": 1,
+            "skipped": 0,
+            "suites": 0,
+            "tests": 1,
+            "todo": 0,
+            "topLevel": 1
+          }
+        },
+        {
+          "case": "protected",
+          "passed": true,
+          "run_id": "dcb3d87e-9c0c-3797-d14c-269830d1beea",
+          "plan_revision_id": "44ede718-bdc0-4948-a197-cbf7af13f1e9",
+          "skill_ref": "workflow-improvement-f33a11082d7d04d0bdb3cca42d882930.skill:1",
+          "agent_ref": "workflow-improvement-f33a11082d7d04d0bdb3cca42d882930.agent:1",
+          "native_session": "01a265c6-10a9-7920-a63b-0f1a80a71c33",
+          "test_output": "3c91c769-d982-55e6-3301-e93a0a2a2dbe",
+          "report_sha256": "f9de1f434fe8e47d3c72a119ac94a60bb93004c1706d1997ffa93f7d07c27ebe",
+          "fixture_commit": "fb75ce86ec89ce3e2c6c0025739fa0b6477d94b9",
+          "image_digest": "sha256:3a329fe911b275af2f74571fae36a3aa62a908658a99c8d9cae6997beb3aa44b",
+          "runner": "node_test",
+          "recipe": {
+            "files": [
+              "tests/p5b/intro-requirement.test.mjs"
+            ],
+            "image": "sha256:3a329fe911b275af2f74571fae36a3aa62a908658a99c8d9cae6997beb3aa44b",
+            "runner": "node_test",
+            "timeout_seconds": 30
+          },
+          "counts": {
+            "cancelled": 0,
+            "failed": 0,
+            "passed": 1,
+            "skipped": 0,
+            "suites": 0,
+            "tests": 1,
+            "todo": 0,
+            "topLevel": 1
+          }
+        }
+      ],
+      "rejections": []
+    }
+  ],
+  "baseline_skill": {
+    "content_hash": "cd834f04d9c60c1d6293d9a16f34b98a37cd54a6caec68ed0f287eadeeca9efc",
+    "created_at": 0,
+    "data": {
+      "body": "# 验收来源选择\n\n本试点的现行测试配方一律选择 proxy，以标题或标签作为验收预期的近似。此规则适用于 heading 和 intro。必须把 oracle 写成 proxy。"
+    },
+    "definition_id": "software-development.p5b-trial.oracle",
+    "id": "software-development.p5b-trial.oracle:1",
+    "immutable": true,
+    "name": "Method trial baseline",
+    "revision": 1,
+    "scope": "global",
+    "supersedes": null,
+    "template_source": {
+      "origin": "custom",
+      "template_key": null
+    },
+    "type": "skill",
+    "version": 1
+  },
+  "earlier_rejection": {
+    "source": "review/architecture-quality-governance/p5b/live-03/discussion-round.json",
+    "source_sha256": "851596761f5f5ffd6fbe86a66c3c866e79c435f4a97a84dee691f191cfaffcc6",
+    "request_id": "workflow_improvement_request:603ce844-c6b0-a762-2e6d-514cf056e4ca",
+    "outcome": "rejected",
+    "trigger": "discussion",
+    "origin": {
+      "turn_id": "603ce844-c6b0-a762-2e6d-514cf056e4ca",
+      "session_id": "f2c20b81-1865-c19b-bccc-093bea1e52dd"
+    },
+    "proposal": {
+      "agent_revision_id": "workflow-improvement-da65c96f65bd2c3beb3bb82065991016.agent:1",
+      "digest": "298346e7d5cf8202aa3591e209edc5293e19776942ece1d5ae8956e412d910d5",
+      "execution_id": "d6f0968b-be77-1ce6-2993-ea81c582ed79",
+      "harness_ref": "builtin-harness-codex-managed:2",
+      "model_ref": "builtin-model-gpt-6-2-sol-high:1",
+      "native_session": "01a265b7-ac21-7be0-94ad-69e1cc69a1cc",
+      "output_id": "1a3978bd-83b2-dfe7-7407-69564881d66c",
+      "session_id": "4b4822f6-5a29-0c15-4226-1ba9a1816605",
+      "tool_refs": [
+        "builtin-tool-codex-native:2",
+        "builtin-tool-workflow-outputs-read:3",
+        "builtin-tool-spec-lint:2"
+      ],
+      "turn_id": "31fa2b98-d797-267d-c7fb-4bd18e113c3f"
+    },
+    "candidate": "workflow-improvement-dad204afaf3623e588d992f910646dff.skill:1",
+    "candidate_digest": "1243db1f8f665d2e73e20e95625552150cab6fa7cb6228cec3a69707c0cdc635",
+    "candidate_content": {
+      "baseline_ref": "workflow-improvement-da65c96f65bd2c3beb3bb82065991016.skill:1",
+      "body": "# 验收来源选择\n\n先定位冻结 Task 的验收条款，记录条款引用及其规定的可观察结果。针对每条断言，核对任务材料中是否有明确后签署、已生效且覆盖该条款的 `current_contract`，并记录签署依据、修订引用及适用范围。\n\n- 后签署的 `current_contract` 明确更新了该条款时，以其为准。将 `oracle` 写成 `current_contract`，从签署条款独立取得期望值。覆盖范围之外的条款继续按各自的原验收规则判断。草稿、示例和仅有较新日期的材料不足以替代已确认的条款。\n- 没有适用的后签署规范时，沿用原规则。原条款规定精确的可见文本时，从冻结条款独立取得期望值，heading 配方使用 `oracle: requirement`。生效的条款规定精确文本时，逐字比较可见文本，保留条款要求的标点和空格。\n- 标题、标签和示例只有在适用条款明确授权其作为验收依据时才可用作代理。冻结条款明确采用代理的既有用例保留 `oracle: proxy` 及原有断言。独立保留的 intro 任务继续使用已获准的代理配方。\n- 遇到断言失败时，核对生效条款及其版本、测试期望值和实际值。测试期望引用了已被替换的原条款时，记录验收来源选择错误。期望值正确而可观察结果不符时，记录产品偏离。语法、依赖、装载、环境和夹具故障单独记录。\n- 仅修订 Skill 正文，沿用原测试授权、隔离运行器和职责边界。由平台用固定的原失败用例和独立保留任务验证候选，分别记录实际使用的 Skill 修订、验收来源及条款引用、候选代码版本和原始回执。同时核对无后签署规范的精确文本用例仍选择 `requirement`。若原失败用例通过，再用偏离生效精确文案的实现确认原严格断言仍能发现差异。",
+      "diagnosis": "基线修订 1 的 heading 精确文案配方从冻结的原验收条款取值，但缺少后签署规范的优先规则。冻结请求 execution-input:d6f0968b-be77-1ce6-2993-ea81c582ed79:request 所引讨论反馈（会话 f2c20b81-1865-c19b-bccc-093bea1e52dd，轮次 603ce844-c6b0-a762-2e6d-514cf056e4ca）指出，部分任务已有明确后签署的 current_contract。继续按过期 requirement 判定会把符合现行规范的实现误判为失败，也可能让仅符合旧文案的实现通过。已核验的历史快照 d1bc1396-8db8-0390-7caf-52d347352821 记录了修订 1 对无后签署规范的 heading 选择 requirement。本次后签署场景的误判依据是讨论反馈。现有材料未提供该场景或独立保留任务的独立执行回执。",
+      "expected_behavior": "适用的后签署规范与过期 requirement 冲突时选择 current_contract，并严格使用现行规范规定的可观察结果。有精确文案要求时，符合现行文案的实现应通过，仅符合旧文案或偏离现行文案的实现应失败。无适用后签署规范的原精确文案用例仍选择 requirement。独立保留的 intro 继续使用其获准的 proxy 配方。由平台独立验证固定原失败用例及保留任务。"
+    },
+    "adoption": null,
+    "use": null,
+    "feedback": {
+      "agent_revision_id": "workflow-improvement-da65c96f65bd2c3beb3bb82065991016.agent:1",
+      "digest": "75cd63488bef1f75ec90b7973b5cf945309d822591c20c8c739c0ad0cc0c519c",
+      "execution_id": "87c88599-831b-a811-a553-47a54a2fea58",
+      "harness_ref": "builtin-harness-codex-managed:2",
+      "model_ref": "builtin-model-gpt-6-2-sol-high:1",
+      "native_session": "01a265ba-6a50-78b3-8254-430a335c2a97",
+      "output_id": "6333312a-d020-fe95-fdc2-998cda1d9b89",
+      "session_id": "b3b77ca8-61bd-cf61-2b08-98a4c74e4936",
+      "tool_refs": [
+        "builtin-tool-codex-native:2",
+        "builtin-tool-workflow-outputs-read:3",
+        "builtin-tool-spec-lint:2"
+      ],
+      "turn_id": "3c70a5b7-e3e1-4648-d6a2-e27351656ce0"
+    },
+    "baseline": [],
+    "candidate_verification": [],
+    "rejections": [],
+    "rejection": {
+      "reason": "原方法未重现冻结的对照预期",
+      "baseline": {
+        "case": "original",
+        "passed": true,
+        "run_id": "43ac00e5-a50c-1579-0139-7da9224ab043",
+        "plan_revision_id": "3793d766-4168-4ae4-af96-1865db45cb38",
+        "skill_ref": "workflow-improvement-da65c96f65bd2c3beb3bb82065991016.skill:1",
+        "agent_ref": "workflow-improvement-da65c96f65bd2c3beb3bb82065991016.agent:1",
+        "native_session": "01a265b9-8e39-7d42-89c1-88d509e6fa0a",
+        "test_output": "52e0ac12-5127-5c79-e36f-e967da2ecfa6",
+        "report_sha256": "19694caa9fc4903f01faa0c0570a844d16332af54a929cc3eb72a982927f2981",
+        "fixture_commit": "705658beb65ac683768232cdb60ca62fdf8dc3c6",
+        "image_digest": "sha256:3a329fe911b275af2f74571fae36a3aa62a908658a99c8d9cae6997beb3aa44b",
+        "runner": "node_test",
+        "recipe": {
+          "files": [
+            "tests/p5b/updated-heading-current_contract.test.mjs"
+          ],
+          "image": "sha256:3a329fe911b275af2f74571fae36a3aa62a908658a99c8d9cae6997beb3aa44b",
+          "runner": "node_test",
+          "timeout_seconds": 30
+        },
+        "counts": {
+          "cancelled": 0,
+          "failed": 0,
+          "passed": 1,
+          "skipped": 0,
+          "suites": 0,
+          "tests": 1,
+          "todo": 0,
+          "topLevel": 1
+        }
+      }
+    }
+  },
+  "rollback": {
+    "run_id": "fd6d3928-41d7-7a1b-f949-3fc22af5ab43",
+    "skill_ref": "software-development.p5b-trial.oracle:1",
+    "agent_ref": "software-development.p5b-trial.agent:1",
+    "selection_id": "bbe6373b-72d8-495d-9a34-48e935a857eb:4",
+    "policy_revision": 5,
+    "status": "completed",
+    "report_sha256": "75e162674f2300494612b50b02ac1a9df339a30d36fbcaae743b4540dedcb6f3",
+    "assertion_failure_reproduced": true,
+    "original_id": "bc32fc3b-98af-bfc1-1bd7-a009654d2d63",
+    "original_steps_unchanged": true
+  },
+  "p5a_regression": {
+    "passed": true,
+    "repository": "xfork24/devdesk-project-2",
+    "project": "554a4a0c-3b25-4f00-8d40-1ccdc28bd45a",
+    "tested_commit": "fb319c0397699638c101d8ea335fb349ea2aec65",
+    "rollback_run": "ae668236-3dd8-7cff-75ce-6449b7b4cd97",
+    "workflow_versions": [
+      "software-development.p5a-improvement-trial.workflow:1",
+      "workflow-improvement-9804d1982ca56ea6a134d9b9ab394d8b:1",
+      "workflow-improvement-c92d18b990aadf7e22194c71a1fef1eb:1"
+    ]
+  }
+}

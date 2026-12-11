@@ -1,0 +1,19 @@
+{
+  "type": "spec",
+  "identity": "software-development.spec-test-method-improvement",
+  "revision": 1,
+  "name": "Test Method Improvement Specification",
+  "scope": "global",
+  "data": {
+    "schema_version": 3,
+    "body": "候选须指出确切测试方法与发生的误判，说明修订依据及期望行为，保留适用于既有任务的规则。验证固定原失败和独立保留任务。",
+    "checks": [
+      {
+        "key": "method",
+        "name": "测试方法与反馈",
+        "instructions": "核对原运行证据及实际采用的 Skill 版本，保留独立验收结果。",
+        "evidence_required": false
+      }
+    ]
+  }
+}

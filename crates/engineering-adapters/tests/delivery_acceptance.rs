@@ -105,6 +105,30 @@ fn test_request(
         }),
     }
 }
+fn regression_request(context: &RepositoryContext, revision: &str, image: &str) -> TestRequest {
+    let mut request = test_request(context, revision, image, false);
+    let reporter = include_str!("../../../plugins/software-development/runtime/project-tests.py");
+    request.reporter = Some(TestReporter {
+        digest: format!("{:x}", Sha256::digest(reporter.as_bytes())),
+        content: reporter.into(),
+    });
+    let recipe = request.recipe.as_mut().unwrap();
+    recipe.runner = TestRunner::Command;
+    recipe.command = Some(TestCommand {
+        argv: [
+            "node",
+            "--test",
+            "--test-reporter=tap",
+            "tests/add.test.cjs",
+        ]
+        .map(str::to_owned)
+        .to_vec(),
+        cwd: ".".into(),
+        environment: Default::default(),
+    });
+    request
+}
+
 fn execute(tests: &CommandTests, request: &TestRequest) -> Value {
     let deadline = Instant::now() + Duration::from_secs(60);
     loop {
@@ -204,13 +228,48 @@ fn actual_docker_red_green_candidate_reports_and_git_diff_match_their_specs() {
     let green = execute(&tests, &green_request);
     assert_eq!(green["status"], "succeeded");
     assert_eq!(green["execution"]["exit_code"], 0);
+    let source_regression_request = regression_request(&context, &green_revision, &image);
+    let source_regression = execute(&tests, &source_regression_request);
     let candidate = adapter
         .candidate(&context, &green_revision, &base, &id())
         .unwrap();
+    assert_ne!(green_revision, candidate);
     let candidate_request = test_request(&context, &candidate, &image, false);
     let candidate_tests = execute(&tests, &candidate_request);
     assert_eq!(candidate_tests["status"], "succeeded");
     assert_eq!(candidate_tests["candidate"], candidate);
+    let merge_regression_request = regression_request(&context, &candidate, &image);
+    let merge_regression = execute(&tests, &merge_regression_request);
+    for (receipt, request) in [
+        (&source_regression, &source_regression_request),
+        (&merge_regression, &merge_regression_request),
+    ] {
+        assert_eq!(receipt["status"], "succeeded", "{receipt}");
+        assert_eq!(receipt["candidate"], request.candidate);
+        assert_eq!(receipt["operation_id"], request.operation_id);
+        assert_eq!(receipt["execution"]["exit_code"], 0);
+        assert_eq!(receipt["counts"]["tests"], 1);
+        assert_eq!(receipt["counts"]["passed"], 1);
+        assert!(
+            receipt["execution"]["stdout"]
+                .as_str()
+                .unwrap()
+                .contains("ok 1 - AC-1 adds values")
+        );
+        assert_eq!(receipt["writer_revoked"], true);
+    }
+    assert_ne!(
+        source_regression["operation_id"],
+        merge_regression["operation_id"]
+    );
+    assert_ne!(
+        source_regression["container_id"],
+        merge_regression["container_id"]
+    );
+    assert_eq!(
+        source_regression["execution"]["recipe_digest"],
+        merge_regression["execution"]["recipe_digest"]
+    );
     let state = engine.store.snapshot().unwrap();
     let validator = NativeTools::new(root).unwrap();
     let report: DeliveryTypeDefinition = state
@@ -227,11 +286,19 @@ fn actual_docker_red_green_candidate_reports_and_git_diff_match_their_specs() {
     validator
         .validate_arguments(doc.content_schema.as_ref().unwrap(), &test_doc)
         .unwrap();
-    let mut artifacts = vec![];
     for value in [&red, &green, &candidate_tests] {
         validator
             .validate_arguments(report.content_schema.as_ref().unwrap(), value)
             .unwrap();
+    }
+    let mut artifacts = vec![];
+    for value in [
+        &red,
+        &green,
+        &candidate_tests,
+        &source_regression,
+        &merge_regression,
+    ] {
         assert_eq!(value["origin"], "external");
         assert!(!value["execution"]["stdout"].as_str().unwrap().is_empty());
         let artifact = engine
@@ -283,7 +350,13 @@ fn actual_docker_red_green_candidate_reports_and_git_diff_match_their_specs() {
         tests.poll_test(&green_request).unwrap(),
         Some(green.clone())
     );
-    for request in [&red_request, &green_request, &candidate_request] {
+    for request in [
+        &red_request,
+        &green_request,
+        &candidate_request,
+        &source_regression_request,
+        &merge_regression_request,
+    ] {
         tests.cleanup_test(request).unwrap();
     }
     println!(
@@ -292,13 +365,13 @@ fn actual_docker_red_green_candidate_reports_and_git_diff_match_their_specs() {
             "image_id": image,
             "git": {"base": base, "source": green_revision, "candidate": candidate},
             "test_doc": test_doc,
-            "receipts": {"red": red, "green": green, "candidate": candidate_tests},
+            "receipts": {"red": red, "green": green, "candidate": candidate_tests, "source_regression": source_regression, "merge_regression": merge_regression},
             "test_report_artifacts": artifacts,
             "diff": patch,
             "diff_artifact": diff,
         })
     );
     println!(
-        "Actual Docker: Red assertion failure, Green and candidate pass; 3 Test Reports validated; independent Test Doc and fixed-object Diff validated and persisted; no remote publish."
+        "Actual Docker: Red assertion failure, Green and candidate pass; source and merge candidate regression executed; 3 Test Reports validated, 5 receipts persisted; independent Test Doc and fixed-object Diff validated and persisted; no remote publish."
     );
 }

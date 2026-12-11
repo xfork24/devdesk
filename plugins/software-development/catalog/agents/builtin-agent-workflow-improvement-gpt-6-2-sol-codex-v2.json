@@ -1,0 +1,10 @@
+{
+  "type": "agent",
+  "identity": "software-development.agent-workflow-improvement-gpt-6-2-sol-codex",
+  "revision": 2,
+  "name": "Team Manager · Workflow Improvement · Codex · GPT-6.2 Sol High",
+  "scope": "global",
+  "role_ref": "software-development.role-team-manager:2",
+  "capability_ref": "software-development.capability-workflow-improvement-gpt-6-2-sol-codex:2",
+  "data": {}
+}

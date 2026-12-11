@@ -30,6 +30,7 @@ impl Engine {
             .ok_or_else(|| err("invalid_params", "缺少会话目标"))?;
         let client = text(&c.payload, "client_message_id")?;
         let input = text(&c.payload, "input")?;
+        let improvement = c.payload["workflow_improvement"] == true;
         let keys = [
             ResourceKey::new("session", sid),
             ResourceKey::new("session_input_state", sid),
@@ -54,6 +55,7 @@ impl Engine {
             .as_ref()
             .ok_or_else(|| err("storage", "输入准入谓词缺失"))?;
         if state["configured"] == true || state["controller"] == true {
+            require(!improvement, "请从 Agent 经验打开改进 Agent 的普通会话")?;
             return self
                 .native_formal_conversation_submission(c, fingerprint, context, session, &rows)
                 .map(Some);
@@ -118,6 +120,17 @@ impl Engine {
                 "客户端消息 ID 被不同输入或经验引用复用",
             )?;
             let tid = text(&previous, "id")?;
+            let improvement_id = crate::workflow_improvement::discussion_request_id(&tid);
+            let request =
+                crate::platform_facts::one(self.store.as_ref(), "governance", &improvement_id)?;
+            require(
+                request.value.is_some() == improvement,
+                "客户端消息 ID 被不同反馈类型复用",
+            )?;
+            let mut response = json!({"id":tid,"operation_id":tid,"replayed":true});
+            if improvement {
+                response["workflow_improvement_id"] = json!(improvement_id);
+            }
             return self
                 .store
                 .commit_changes(&PreparedChangeSet {
@@ -131,7 +144,7 @@ impl Engine {
                         },
                     ])?,
                     changes: vec![provenance],
-                    result: json!({"id":tid,"operation_id":tid,"replayed":true}),
+                    result: response,
                     time: now() as i64,
                 })
                 .map(|r| Some(r.result));

@@ -26,6 +26,59 @@
     }
   },
   "$defs": {
+    "WorkflowImprovementPolicy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["enabled", "baseline_ref", "proposer_ref", "proposal_workflow_ref", "feedback_workflow_ref",
+        "required_skill_refs", "failure_step", "failure_code", "verification_cases", "max_attempts"],
+      "if": {"required": ["skill"]},
+      "then": {"properties": {"editable_fields": {"maxProperties": 0},
+        "verification_cases": {"items": {"required": ["baseline_passes"]}}}},
+      "else": {"required": ["editable_fields"], "properties": {"editable_fields": {"minProperties": 1}}},
+      "properties": {
+        "enabled": {"type": "boolean"},
+        "baseline_ref": {"type": "string"},
+        "selection_ref": {"type": ["string", "null"], "description": "The Host records the project selection at policy admission."},
+        "proposer_ref": {"type": "string"},
+        "proposal_workflow_ref": {"type": "string"},
+        "feedback_workflow_ref": {"type": "string"},
+        "required_skill_refs": {"type": "array", "minItems": 1, "items": {"type": "string"}},
+        "failure_step": {"type": "string"},
+        "failure_code": {"type": "string", "minLength": 1},
+        "skill": {
+          "type": "object", "additionalProperties": false,
+          "required": ["skill_ref", "evaluation_step", "evaluation_port", "failure_evidence_step", "failure_evidence_port"],
+          "properties": {"skill_ref": {"type": "string"}, "evaluation_step": {"type": "string"}, "evaluation_port": {"type": "string"},
+            "failure_evidence_step": {"type": "string"}, "failure_evidence_port": {"type": "string"}}
+        },
+        "editable_fields": {
+          "type": "object", "maxProperties": 8,
+          "propertyNames": {"pattern": "^/steps/[0-9]+/executor/arguments/[^/]+"},
+          "additionalProperties": {"type": "array", "minItems": 1, "maxItems": 4}
+        },
+        "verification_cases": {
+          "type": "array", "minItems": 2, "maxItems": 4,
+          "items": {
+            "type": "object", "additionalProperties": false,
+            "required": ["key", "inputs", "checks"],
+            "properties": {
+              "key": {"type": "string"},
+              "inputs": {"type": "object"},
+              "baseline_passes": {"type": "boolean"},
+              "checks": {
+                "type": "array", "minItems": 1, "maxItems": 8,
+                "items": {
+                  "type": "object", "additionalProperties": false,
+                  "required": ["step", "port", "pointer", "equals"],
+                  "properties": {"step": {"type": "string"}, "port": {"type": "string"}, "pointer": {"type": "string"}, "equals": {}}
+                }
+              }
+            }
+          }
+        },
+        "max_attempts": {"type": "integer", "minimum": 1, "maximum": 3}
+      }
+    },
     "Command": {
       "type": "object",
       "required": [
@@ -7782,6 +7835,57 @@
             "$ref": "#/$defs/DriverSelectRequest"
           }
         }
+      }
+    },
+    {
+      "if": {"properties": {"method": {"const": "workflow.improvement.configure"}}},
+      "then": {
+        "required": ["params"],
+        "properties": {
+          "params": {
+            "$ref": "#/$defs/Command",
+            "required": ["project_id", "target", "expected_revision", "payload"],
+            "properties": {
+              "project_id": {"type": "string"}, "target": {"type": "string"},
+              "expected_revision": {"type": "integer", "minimum": 0},
+              "payload": {"$ref": "#/$defs/WorkflowImprovementPolicy"}
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {"properties": {"method": {"const": "query.workflow_improvement"}}},
+      "then": {
+        "required": ["params"],
+        "properties": {"params": {"type": "object", "required": ["project_id"],
+          "properties": {"project_id": {"type": "string"}, "id": {"type": "string"}}}}
+      }
+    },
+    {
+      "if": {
+        "required": ["params"],
+        "properties": {
+          "method": {"const": "conversation.send"},
+          "params": {
+            "required": ["payload"],
+            "properties": {"payload": {"type": "object", "required": ["workflow_improvement"],
+              "properties": {"workflow_improvement": {"const": true}}}}
+          }
+        }
+      },
+      "then": {
+        "properties": {"params": {"properties": {"payload": {
+          "required": ["input", "client_message_id", "experience_refs"],
+          "properties": {
+            "input": {"type": "string", "minLength": 1, "maxLength": 65536},
+            "client_message_id": {"type": "string", "minLength": 1, "maxLength": 160},
+            "experience_refs": {"type": "array", "minItems": 1, "maxItems": 5, "items": {
+              "type": "object", "required": ["source_project_id", "snapshot_id"],
+              "properties": {"source_project_id": {"type": "string"}, "snapshot_id": {"type": "string"}, "excerpt": {"type": "string"}}
+            }}
+          }
+        }}}}
       }
     },
     {

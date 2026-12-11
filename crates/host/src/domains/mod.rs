@@ -26,6 +26,10 @@ impl DomainReader for ProjectReader {
         self.packages.extension_enabled(project, group)
     }
 
+    fn project_orchestrator_role(&self, project: &str) -> devdesk_domain::Result<Option<String>> {
+        self.packages.project_orchestrator_role(project)
+    }
+
     fn hook(
         &self,
         project: &str,

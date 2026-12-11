@@ -329,6 +329,8 @@ mod workflow_evaluation;
 mod workflow_execution_controls;
 #[path = "workflow/evidence/workflow_facts.rs"]
 mod workflow_facts;
+#[path = "workflow/improvement/intake.rs"]
+mod workflow_improvement;
 #[path = "workflow/evidence/workflow_material_inputs.rs"]
 mod workflow_material_inputs;
 #[path = "workflow/evidence/workflow_observation_facts.rs"]
@@ -583,6 +585,9 @@ impl Engine {
         let fingerprint = original_fingerprint
             .map(str::to_owned)
             .unwrap_or_else(|| command_fingerprint(method, &c));
+        if method == "workflow.improvement.configure" {
+            return self.configure_workflow_improvement(&c, &fingerprint, context);
+        }
         if let Some(result) = self.native_workspace_command(method, &c, &fingerprint, context)? {
             return Ok(result);
         }
@@ -853,6 +858,9 @@ impl Engine {
         }
         if method == "query.workflow_executions" {
             return self.workflow_executions(p);
+        }
+        if method == "query.workflow_improvement" {
+            return self.query_workflow_improvement(p);
         }
         if method == "query.workflow_record" {
             return self.workflow_record(p);

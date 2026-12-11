@@ -704,6 +704,25 @@ pub fn discussion_catalog(
     Ok(rows.into_values().collect())
 }
 impl devdesk_core::ports::AgentContextReader for Reader {
+    fn role_experience_reference(
+        &self,
+        project: &str,
+        role: &str,
+        snapshot: &str,
+    ) -> Result<Value> {
+        let detail = query_role(
+            &self.root,
+            Some(project),
+            None,
+            &json!({
+                "role_id":role,"source_project_id":project,"snapshot_id":snapshot,
+            }),
+        )?;
+        Ok(
+            json!({"entry":detail["entry"],"integrity":detail["integrity"],
+            "content_digest":configuration_hash(&detail)}),
+        )
+    }
     fn project_knowledge(
         &self,
         instance_id: &str,

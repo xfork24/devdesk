@@ -1,6 +1,6 @@
 # 通用内核目录清单（`kernel/core/`）
 
-`kernel/core/` 是 DevDesk 内核的出厂配置目录，当前清单为 `schema_version: 1`、`bundle_version: "core-v5"`，配套 `defaults.json` 与反向引用索引 `reference-usage.json`。全目录共涵盖 **15 个源分类、96 条源定义**，全部使用 `scope: "global"` 与 `builtin-` 标识前缀。
+`kernel/core/` 是 DevDesk 内核的出厂配置目录，当前清单为 `schema_version: 1`、`bundle_version: "core-v6"`，配套 `defaults.json` 与反向引用索引 `reference-usage.json`。全目录共涵盖 **15 个源分类、98 条源定义**，全部使用 `scope: "global"` 与 `builtin-` 标识前缀。
 
 ## 1. 出厂默认选择（`defaults.json`）
 
@@ -15,17 +15,17 @@
 | `sandbox_permission_ref` | `builtin-permission-sandbox-full-access:2` | 默认 Sandbox 权限预设 |
 | `authoring.execution_budget` | `{ "max_turns": 8, "timeout_seconds": 300, "retry_limit": 5 }` | 默认执行轮次、单次超时（秒）与重试上限 |
 
-## 2. 分类总览（15 类 / 96 条）
+## 2. 分类总览（15 类 / 98 条）
 
 | 源分类（`type`） | 数量 | 用途概述 |
 |---|---:|---|
 | `role` | 1 | 空领域内置管理员角色 |
-| `skill` | 1 | 基础流程验收技能 |
+| `skill` | 2 | 基础流程验收与基于证据的 Agent 自我改进 |
 | `spec` | 1 | 基础测试回执规范 |
 | `standard` | 1 | 基础维护标准 |
 | `workflow` | 1 | 空领域基础自检流程 |
 | `delivery_type` | 1 | 基础测试回执交付格式 |
-| `capability` | 1 | 管理员能力装配 |
+| `capability` | 2 | 管理员和 Agent 自我改进的能力装配 |
 | `agent` | 1 | 管理员 Agent 绑定 |
 | `model` | 7 | 内置预置模型定义 |
 | `harness` | 7 | 六种受管 Harness 与保留的 DSH 修订 |
@@ -34,7 +34,9 @@
 | `model_catalog` | 6 | 非 Codex Harness 的固定模型目录与保留修订 |
 | `permission_profile` | 4 | v2 不可变权限预设（Harness 2 条 + Sandbox 2 条） |
 | `tool` | 48 | 6 条 `harness.native` 原生工具 + 42 条通用 `platform` 平台工具 |
-| **合计** | **96** | |
+| **合计** | **98** | |
+
+`builtin-capability-agent-improvement:1` 预置 Codex Harness、GPT‑6.2 Sol High、通用改进 Skill 及证据读取工具，声明支持 Workflow 和 Skill 改进。项目可给指定 Agent 绑定此定义或派生配置，再显式启用改进策略。 [自我改进 Capability 配置](../design/configuration.md#agent-自我改进-capability)
 
 ## 3. 空领域管理员与基础自检套件（8 类，各 1 条）
 

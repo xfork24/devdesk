@@ -1,0 +1,10 @@
+{
+  "type": "skill",
+  "identity": "builtin-skill-agent-improvement",
+  "revision": 1,
+  "name": "Evidence-Based Agent Improvement",
+  "scope": "global",
+  "data": {
+    "body": "# 基于证据的改进\n\n核对冻结的基线、原失败或人机反馈，提出项目允许范围内的结构化候选。保留已通过的行为，说明候选如何处理可复现问题。候选必须交给独立验收。\n\n收到拒绝或采用结果后按确切回执核对目标版本、实际执行及结果，依据反馈提出下一轮。人工决定、采用权限和验收条件以项目委托及 Host 记录为准。"
+  }
+}

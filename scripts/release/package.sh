@@ -113,11 +113,12 @@ package_target() {
       web/node_modules/.bin/tsc -p web/tsconfig.sdk.json --outDir "$stage/$name/web"
       cp schemas/domain-package.schema.json schemas/domain-contributions.schema.json \
          schemas/domain-entity-types.schema.json schemas/domain-integration-templates.schema.json \
+         schemas/domain-capability-discovery.schema.json schemas/domain-model-v1.schema.json \
          schemas/template-manifest.schema.json \
          schemas/source-definition.schema.json "$stage/$name/schemas/"
       cp scripts/check/requirements.txt "$stage/$name/"
       cp -R kernel/core kernel/engineering "$stage/$name/kernel/"
-      "$host" capabilities --print > "$stage/$name/catalog.json"
+      "$host" capabilities --describe > "$stage/$name/catalog.json"
       artifact="$name.tar.gz"
       python3 scripts/release/archives.py create "$stage/$name" "$stage/$artifact"
       ;;

@@ -1,0 +1,19 @@
+{
+  "type": "delivery_type",
+  "identity": "software-development.delivery-workflow-improvement-result",
+  "revision": 1,
+  "name": "Workflow Improvement Result",
+  "scope": "global",
+  "spec_refs": ["software-development.spec-workflow-improvement:1"],
+  "data": {
+    "format": "json",
+    "content_schema": {
+      "type": "object",
+      "required": ["request_id", "outcome"],
+      "properties": {
+        "request_id": {"type": "string"},
+        "outcome": {"enum": ["accepted", "rejected", "adopted_use_failed"]}
+      }
+    }
+  }
+}

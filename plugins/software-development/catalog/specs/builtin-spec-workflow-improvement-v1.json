@@ -1,0 +1,23 @@
+{
+  "type": "spec",
+  "identity": "software-development.spec-workflow-improvement",
+  "revision": 1,
+  "name": "Workflow Improvement Candidate Specification",
+  "scope": "global",
+  "data": {
+    "schema_version": 3,
+    "body": "按本轮指定的来源回执和基线修订诊断流程问题。候选只改变改进策略允许的字段。异议、采用和回退分别由独立验收及项目授权处理。",
+    "checks": [
+      {
+        "key": "failure-evidence",
+        "name": "事实与归因",
+        "instructions": "定位来源回执和确切基线，说明改动如何处理已观察到的问题。"
+      },
+      {
+        "key": "candidate-scope",
+        "name": "授权范围",
+        "instructions": "逐项说明候选改动，保留原有权限、确认及保留案例的评价标准。"
+      }
+    ]
+  }
+}

@@ -9,6 +9,8 @@
 //   devdesk-domain sign <ZIP> --key <PEM> [--out F]   attach offline Ed25519 signature (domain.sig.json)
 //   devdesk-domain dev [DIR] [--url HOST] [--watch]   check + test + build (+ hot-reload to Host)
 //   devdesk-domain verify [DIR|ZIP] [--url HOST] [--public-key B64]  verify signature and/or Host capabilities
+//   devdesk-domain discover [--url HOST | --catalog FILE]  emit the public capability catalog as JSON
+//   devdesk-domain compile-model MODEL --out DIR    emit SDK input from a validated domain model
 //
 // Build independence: this command needs only the SDK artifact, the package directory, Node >= 24,
 // and Python (with jsonschema) for schema checks. It requires zero DevDesk kernel sources.
@@ -28,6 +30,8 @@ import path from "node:path";
 import process from "node:process";
 import { Failure, loadSdk, negotiate, readJson } from "../lib/sdk.mjs";
 import { assemble } from "../lib/package.mjs";
+import { discoverCapabilities } from "../lib/capability-discovery.mjs";
+import { compileDomainModel } from "../lib/domain-model.mjs";
 import {
   generateKeyPair,
   signEntries,
@@ -467,6 +471,18 @@ async function openHostSession(url) {
   return cookie;
 }
 
+async function hostCapabilities(url, detail = false) {
+  const cookie = await openHostSession(url);
+  const route = detail ? "/capabilities?detail=1" : "/capabilities";
+  const response = await fetch(new URL(route, url), {
+    headers: { cookie },
+    redirect: "error",
+    signal: AbortSignal.timeout(15_000),
+  });
+  if (!response.ok) throw new Failure(`Host 返回 HTTP ${response.status}`);
+  return response.json();
+}
+
 async function rpcCall(url, cookie, method, params = {}) {
   const response = await fetch(new URL("/rpc", url), {
     method: "POST",
@@ -647,6 +663,40 @@ try {
         }, 200);
       });
     }
+  } else if (command === "compile-model") {
+    const modelPath = positional();
+    const output = option("--out");
+    if (!modelPath || !output)
+      throw new Failure("compile-model 需要模型文件及 --out 新目录");
+    const sdk = loadSdk({ flag: option("--sdk") });
+    const model = readJson(modelPath);
+    const [problem] = schemaChecks(sdk, [{
+      schema: "domain-model-v1.schema.json",
+      instance: model,
+    }]);
+    if (problem) throw new Failure(problem);
+    const files = compileDomainModel(model, sdk);
+    mkdirSync(output);
+    for (const [file, data] of files) {
+      const destination = path.join(output, file);
+      mkdirSync(path.dirname(destination), { recursive: true });
+      writeFileSync(destination, `${JSON.stringify(data, null, 2)}\n`, { flag: "wx" });
+    }
+    console.log(`devdesk-domain: 生成 ${files.size} 个 SDK 输入文件`);
+  } else if (command === "discover") {
+    const sdk = loadSdk({ flag: option("--sdk") });
+    const url = option("--url");
+    const file = option("--catalog");
+    if (url && file) throw new Failure("discover 请选择 --url 或 --catalog");
+    const catalog = url ? await hostCapabilities(url, true) : file ? readJson(file) : sdk.catalog;
+    if (catalog.discovery !== undefined) {
+      const [problem] = schemaChecks(sdk, [{
+        schema: "domain-capability-discovery.schema.json",
+        instance: catalog.discovery,
+      }]);
+      if (problem) throw new Failure(problem);
+    }
+    console.log(JSON.stringify(discoverCapabilities(sdk, catalog), null, 2));
   } else if (command === "verify") {
     const target = path.resolve(positional() ?? ".");
     const url = option("--url");
@@ -670,14 +720,7 @@ try {
       const sdk = loadSdk({ flag: option("--sdk") });
       if (!url) throw new Failure("verify 目录需要 --url <host>");
       const { manifest } = assemble(target, sdk);
-      const cookie = await openHostSession(url);
-      const response = await fetch(new URL("/capabilities", url), {
-        headers: { cookie },
-        redirect: "error",
-        signal: AbortSignal.timeout(15_000),
-      });
-      if (!response.ok) throw new Failure(`Host 返回 HTTP ${response.status}`);
-      const catalog = await response.json();
+      const catalog = await hostCapabilities(url);
       if (
         catalog.package_format !== manifest.format ||
         catalog.domain_protocol !== manifest.domain_protocol
@@ -691,7 +734,7 @@ try {
     }
   } else {
     throw new Failure(
-      "用法：devdesk-domain init <id> [DIR] [--runtime mjs|wasm] | check [DIR] [--write] | test [DIR] | build [DIR] [--out FILE] | keygen | sign <ZIP> --key <PEM> | dev [DIR] [--url <host>] [--watch] | verify [DIR|ZIP] --url <host>",
+      "用法：devdesk-domain init <id> [DIR] [--runtime mjs|wasm] | check [DIR] [--write] | test [DIR] | build [DIR] [--out FILE] | keygen | sign <ZIP> --key <PEM> | dev [DIR] [--url <host>] [--watch] | verify [DIR|ZIP] --url <host> | discover [--url <host> | --catalog FILE] | compile-model MODEL --out DIR",
     );
   }
 } catch (error) {

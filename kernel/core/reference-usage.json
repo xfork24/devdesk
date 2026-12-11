@@ -63,7 +63,27 @@
         "kind": "reference"
       }
     ],
+    "builtin-skill-agent-improvement:1": [
+      {
+        "reference": "builtin-capability-agent-improvement:1",
+        "name": "Agent Improvement · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      }
+    ],
     "builtin-tool-codex-native:2": [
+      {
+        "reference": "builtin-capability-agent-improvement:1",
+        "name": "Agent Improvement · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
       {
         "reference": "builtin-devdesk-capability-administrator:1",
         "name": "DevDesk Manager Capability",
@@ -88,6 +108,15 @@
     "builtin-tool-configuration-change-apply:2": [],
     "builtin-tool-configuration-change-preview:2": [],
     "builtin-tool-configuration-read:2": [
+      {
+        "reference": "builtin-capability-agent-improvement:1",
+        "name": "Agent Improvement · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
       {
         "reference": "builtin-devdesk-capability-administrator:1",
         "name": "DevDesk Manager Capability",
@@ -133,7 +162,17 @@
     "builtin-tool-project-record-read:2": [],
     "builtin-tool-project-records-list:2": [],
     "builtin-tool-project-resources:2": [],
-    "builtin-tool-spec-lint:2": [],
+    "builtin-tool-spec-lint:2": [
+      {
+        "reference": "builtin-capability-agent-improvement:1",
+        "name": "Agent Improvement · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      }
+    ],
     "builtin-tool-workflow-cancel:3": [],
     "builtin-tool-workflow-change-apply:5": [],
     "builtin-tool-workflow-change-preview:4": [],
@@ -158,6 +197,15 @@
     ],
     "builtin-tool-workflow-materials-import:3": [],
     "builtin-tool-workflow-outputs-read:3": [
+      {
+        "reference": "builtin-capability-agent-improvement:1",
+        "name": "Agent Improvement · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
       {
         "reference": "builtin-devdesk-capability-administrator:1",
         "name": "DevDesk Manager Capability",

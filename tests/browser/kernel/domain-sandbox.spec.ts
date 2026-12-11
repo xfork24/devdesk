@@ -300,8 +300,8 @@ test("软件工作台列出全量出厂组合，角色讨论可选非默认 Agen
     .click();
 
   for (const [tab, count, name] of [
-    ["Capability", 184, "Product Project Management · OpenCode · DeepSeek Pro"],
-    ["Agent", 161, "Requirements Analyst · ZCode · GLM 5.3 Flash"],
+    ["Capability", 187, "Product Project Management · OpenCode · DeepSeek Pro"],
+    ["Agent", 163, "Requirements Analyst · ZCode · GLM 5.3 Flash"],
   ] as const) {
     await frame.getByRole("tab", { name: tab, exact: true }).click();
     const catalog = frame.getByRole("region", { name: `${tab} 管理` });

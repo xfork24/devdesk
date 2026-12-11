@@ -423,7 +423,7 @@ pub(super) fn value(conn: &Connection, key: &ResourceKey) -> Result<Option<Value
             let (plan,node,requirement):(String,String,String)=serde_json::from_str(&key.id).map_err(storage)?;
             Ok(load_table_filtered_params::<Value>(conn,"governance_records","id=(SELECT id FROM governance_records WHERE type='workflow_waiver' AND json_extract(data,'$.plan_revision_id')=?1 AND json_extract(data,'$.node_id')=?2 AND json_extract(data,'$.requirement')=?3 ORDER BY id LIMIT 1)",&[&plan,&node,&requirement])?.into_iter().next())
         }
-        "work_configuration_source"=>Ok(load_table_filtered_params::<Value>(conn,"governance_records","id=(SELECT id FROM governance_records WHERE type='work_configuration' AND definition_id=?1 ORDER BY version DESC LIMIT 1)",&[&key.id])?.into_iter().next()),
+        "work_configuration_source"=>Ok(load_table_filtered_params::<Value>(conn,"governance_records","id=(SELECT id FROM governance_records WHERE type='work_configuration' AND definition_id=?1 AND coalesce(json_extract(data,'$.execution_only'),0)=0 ORDER BY version DESC LIMIT 1)",&[&key.id])?.into_iter().next()),
         "platform_observation_head"=>{
             let (effect,phase):(String,String)=serde_json::from_str(&key.id).map_err(storage)?;
             Ok(load_table_filtered_params::<Value>(conn,"governance_records","id=(SELECT id FROM governance_records WHERE type='platform_effect_observation' AND definition_id=?1 AND json_extract(data,'$.phase')=?2 ORDER BY id LIMIT 1)",&[&effect,&phase])?.into_iter().next())

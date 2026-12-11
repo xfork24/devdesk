@@ -8,6 +8,7 @@ use crate::{
     platform_facts::{one, restored},
     work_owners::WorkOwnerFacts,
     workflow_commits::WorkflowCommit,
+    workflow_improvement::ImprovementLaunch,
     workflow_resources::version,
     *,
 };
@@ -59,7 +60,22 @@ impl Engine {
         fingerprint: &str,
         context: &InvocationContext,
     ) -> Result<Value> {
-        self.start_workflow(c, fingerprint, context, None)
+        self.start_workflow(c, fingerprint, context, None, None)
+    }
+
+    pub(crate) fn start_improvement_run(
+        &self,
+        command: &Command,
+        launch: ImprovementLaunch,
+    ) -> Result<Value> {
+        let context = InvocationContext::workflow(
+            WorkflowActor::Coordinator {
+                source_id: launch.request.id.clone(),
+            },
+            self.store.project_id(),
+        );
+        let fingerprint = configuration_hash(&("workflow.improvement.run", command, &context));
+        self.start_workflow(command, &fingerprint, &context, None, Some(launch))
     }
 
     pub fn start_domain_workflow(
@@ -83,7 +99,7 @@ impl Engine {
         // A neighboring start can publish its plan while this request is compiling.
         // Rebuild from the current catalog, retaining the original owner version and command ID.
         for attempt in 0..3 {
-            match self.start_workflow(c, fingerprint, &context, Some(binding)) {
+            match self.start_workflow(c, fingerprint, &context, Some(binding), None) {
                 Err(error)
                     if attempt < 2
                         && error.code == "revision_conflict"
@@ -173,6 +189,7 @@ impl Engine {
         fingerprint: &str,
         context: &InvocationContext,
         domain: Option<&DomainWorkflowBinding>,
+        improvement: Option<ImprovementLaunch>,
     ) -> Result<Value> {
         if let Some(receipt) = self.store.replay_commit(&c.command_id, fingerprint)? {
             return self.store.restore_runtime_record(&receipt.result);
@@ -212,7 +229,21 @@ impl Engine {
             "同一工作已有未结束根流程",
         )?;
         commit.witness([version(&active)])?;
-        if !matches!(context.actor(), WorkflowActor::Human) {
+        if let Some(launch) = &improvement {
+            require(
+                domain.is_none()
+                    && owner.id == owner.project
+                    && matches!(context.actor(), WorkflowActor::Coordinator { source_id } if source_id == &launch.request.id)
+                    && launch.request.scope == owner.scope
+                    && c.payload["workflow_ref"]
+                        .as_str()
+                        .is_none_or(|r| r == launch.workflow_ref),
+                "改进流程启动必须匹配冻结的项目和策略",
+            )?;
+            commit.witness([version(&launch.selected), version(&launch.policy)])?;
+            commit.coordinator_origin =
+                Some(json!({"kind":"workflow_improvement","request_id":launch.request.id}));
+        } else if !matches!(context.actor(), WorkflowActor::Human) {
             let WorkflowActor::Controller {
                 controller_id,
                 session_id,
@@ -309,8 +340,8 @@ impl Engine {
             }
         }
         // Domain starts use package bindings as defaults for roles the owner has not configured.
-        let mut domain_selection = domain.map(|_| c.payload.clone());
-        if let Some(selection) = &mut domain_selection {
+        let mut selection_override = domain.map(|_| c.payload.clone());
+        if let Some(selection) = &mut selection_override {
             if let Some(configured) = inherited
                 .as_ref()
                 .and_then(|row| row.data["role_agent_bindings"].as_object())
@@ -323,14 +354,25 @@ impl Engine {
             if pinned_domain_selection {
                 selection.as_object_mut().unwrap().remove("orchestration");
             }
+        } else if matches!(context.actor(), WorkflowActor::Controller { .. })
+            && inherited.is_none()
+            && c.payload.get("orchestration").is_none()
+        {
+            // A controller creating the first project run must be able to control it.
+            let mut selection = c.payload.clone();
+            selection["orchestration"] = json!({"mode":"agent"});
+            selection_override = Some(selection);
         }
-        let selection_payload = domain_selection.as_ref().unwrap_or(&c.payload);
-        let configuration = crate::standards::select_work_configuration_for(
+        let selection_payload = selection_override.as_ref().unwrap_or(&c.payload);
+        let instance_id =
+            stable_object_id(self.store.as_ref(), &c.command_id, "workflow-instance")?;
+        let configuration = crate::standards::select_work_configuration_for_run(
             &mut catalog,
             &work,
             &owner.scope,
             selection_payload,
             inherited.as_ref(),
+            improvement.as_ref().map(|_| instance_id.as_str()),
         )?;
         let selected =
             crate::standards::work_selection_state(&catalog, &configuration.data, &owner.scope)?;
@@ -341,6 +383,12 @@ impl Engine {
             &owner.scope,
         )?
         .clone();
+        if let Some(launch) = &improvement {
+            require(
+                workflow.id == launch.workflow_ref,
+                "实际启动版本不符，需重新评价或采用",
+            )?;
+        }
         let bindings = serde_json::from_value(configuration.data["role_agent_bindings"].clone())
             .map_err(|e| err("invalid_params", e.to_string()))?;
         let mut plan =
@@ -378,8 +426,6 @@ impl Engine {
         }
         self.fill_provided_inputs(&owner.project, &plan, &configuration, &mut inputs)?;
         self.validate_workflow_inputs(&catalog, &plan, &inputs)?;
-        let instance_id =
-            stable_object_id(self.store.as_ref(), &c.command_id, "workflow-instance")?;
         let steps = plan
             .document
             .steps
@@ -450,6 +496,14 @@ impl Engine {
             false,
         );
         row.id = instance_id;
+        if let Some(launch) = improvement {
+            let resource = launch.selected.resource.clone();
+            let admitted = launch.admitted(&row.id);
+            commit.change(ResourceChange {
+                resource,
+                value: self.store.encode_runtime_record(&admitted)?,
+            })?;
+        }
         for fact in [&frozen, &row] {
             let key = ResourceKey::new("governance", &fact.id);
             commit.witness([ResourceVersion {

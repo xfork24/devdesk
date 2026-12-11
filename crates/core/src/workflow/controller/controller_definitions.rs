@@ -10,6 +10,15 @@ use crate::{
     *,
 };
 
+impl Engine {
+    pub(crate) fn project_orchestrator_role(&self, project: &str) -> Result<Option<String>> {
+        match self.domain_reader.as_ref() {
+            Some(reader) => reader.project_orchestrator_role(project),
+            None => Ok(None),
+        }
+    }
+}
+
 fn frozen_manager_turn_timeout_seconds(
     catalog: &ProjectState,
     instance: &ConfiguredWorkflowInstance,
@@ -41,6 +50,7 @@ pub(crate) fn controller_definition(
     root: Option<(&str, &ConfiguredWorkflowInstance)>,
     workspace_only: bool,
     p: &Value,
+    domain_manager: Option<&str>,
 ) -> Result<WorkflowController> {
     require(
         p.get("policy").is_none(),
@@ -88,12 +98,17 @@ pub(crate) fn controller_definition(
                 .flatten()
         }))
         .or_else(|| config.and_then(|r| r.data["orchestrator_role_ref"].as_str()))
+        .or(domain_manager)
         .or_else(|| defaults["orchestrator_role_ref"].as_str())
         .ok_or_else(|| err("configuration_required", "项目需要明确编排 Role"))?;
     let role = if declared_role.is_some() {
         crate::configuration::declared_workflow_role(catalog, role, &Scope::project(project))?
     } else {
-        crate::configuration::team_manager_role(catalog, role)?
+        crate::configuration::team_manager_role_with_domain(
+            catalog,
+            role,
+            domain_manager.map(|manager| (project, manager)),
+        )?
     };
     let agent = p["agent_ref"]
         .as_str()
@@ -299,6 +314,8 @@ impl Engine {
             Some((&root.id, instance)),
             false,
             &json!({}),
+            self.project_orchestrator_role(&instance.project_id)?
+                .as_deref(),
         )?;
         let mut row = record(
             "workflow_controller",

@@ -92,6 +92,8 @@ DevDesk 内置**经验（Experience）子系统**，将已验证的讨论与执�
 - **讨论引用与固定**：在角色讨论中，用户可分页浏览（每页 10 条）、筛选、展开快照或追溯源会话，并将选中的经验引用固定在讨论上方随消息提交，供后续轮次持续引用。
 - **删除与恢复（`experience.delete` / `experience.restore`）**：删除操作通过提交删除记录将该快照从当前 Agent 的经验目录与检索结果中移除，同时完整保留来源会话、已封存快照证据与其他 Agent 的目录视图；需要时可通过 `experience.restore` 恢复目录可见性。
 
+P5a 项目可用经验引用发起工作流改进。人在已启用项目的角色讨论中选择经验，打开项目绑定的改进 Agent 后显式提交反馈。Host 一起保存原消息、经验来源和改进请求，再按项目策略运行候选、独立验证和采用。普通经验引用仍按原对话语义执行。未来的专职角色 RSI 将复用这类证据和反馈，改进其有版本的 Skill、指导或示例。 [P5a 项目接入与验收](../plans/architecture-quality-governance/P5A.md#devdesk-产品闭环试点)
+
 停止会话时，适配器必须返回 worker 已停止的证明；清理时须确认容器已移除。Host 重启后先核对残留容器与未决操作，再恢复调度。
 
 延伸阅读：[Harness 与协议实现](../crates/devdesk-adapters/harness-and-protocols.md) · [会话资源与权限](../crates/devdesk-core/session-resources-and-permissions.md) · [接入与模型矩阵](reference/integrations.md)。

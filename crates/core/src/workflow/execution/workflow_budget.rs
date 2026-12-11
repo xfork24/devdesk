@@ -382,6 +382,9 @@ impl Engine {
             next.paused = false;
         }
         commit.header(&root, &next)?;
+        if next.status == StepExecutionStatus::Failed && !next.paused && !next.cancel_requested {
+            self.prepare_improvement_failure(&root, &states, &mut commit)?;
+        }
         let fingerprint = configuration_hash(&(
             "workflow-header-observe/v1",
             &command,

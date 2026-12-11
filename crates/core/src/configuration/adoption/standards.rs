@@ -84,7 +84,11 @@ pub(crate) fn work_configuration<'a>(
     state
         .governance
         .iter()
-        .filter(|r| r.r#type == "work_configuration" && r.definition_id == owner)
+        .filter(|r| {
+            r.r#type == "work_configuration"
+                && r.definition_id == owner
+                && r.data["execution_only"] != true
+        })
         .max_by_key(|r| r.version)
 }
 
@@ -107,6 +111,17 @@ pub(crate) fn select_work_configuration_for(
     scope: &Scope,
     payload: &Value,
     inherited: Option<&ConfigurationRecord>,
+) -> Result<ConfigurationRecord> {
+    select_work_configuration_for_run(state, work, scope, payload, inherited, None)
+}
+
+pub(crate) fn select_work_configuration_for_run(
+    state: &mut ProjectState,
+    work: &WorkReference,
+    scope: &Scope,
+    payload: &Value,
+    inherited: Option<&ConfigurationRecord>,
+    execution_only: Option<&str>,
 ) -> Result<ConfigurationRecord> {
     let owner = work.id();
     let data = inherited.map(|r| &r.data).unwrap_or(&Value::Null);
@@ -216,7 +231,10 @@ pub(crate) fn select_work_configuration_for(
             "工作需要 Sandbox Profile",
         )?;
     }
-    let old = work_configuration(state, owner).cloned();
+    let old = execution_only
+        .is_none()
+        .then(|| work_configuration(state, owner).cloned())
+        .flatten();
     let orchestration = payload
         .get("orchestration")
         .or_else(|| data.get("orchestration"))
@@ -274,6 +292,9 @@ pub(crate) fn select_work_configuration_for(
     {
         return Ok(old.clone());
     }
+    if execution_only.is_some() {
+        selection["execution_only"] = json!(true);
+    }
     let mut row = record(
         "work_configuration",
         owner.into(),
@@ -284,7 +305,13 @@ pub(crate) fn select_work_configuration_for(
         selection,
         true,
     );
-    row.id = format!("work-configuration.{}:{}", owner, row.version);
+    row.id = match execution_only {
+        Some(run) => format!(
+            "work-configuration.{}.execution.{}:{}",
+            owner, run, row.version
+        ),
+        None => format!("work-configuration.{}:{}", owner, row.version),
+    };
     state.governance.push(row.clone());
     Ok(row)
 }

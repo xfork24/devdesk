@@ -1,0 +1,57 @@
+{
+  "type": "workflow",
+  "identity": "software-development.workflow-test-method-proposal",
+  "revision": 1,
+  "name": "Propose Test Method Improvement",
+  "scope": "global",
+  "data": {
+    "schema_version": 6,
+    "stages": [
+      {
+        "key": "improvement",
+        "name": "Test Method Improvement"
+      }
+    ],
+    "inputs": {
+      "request": {
+        "delivery_ref": "software-development.delivery-test-method-request:1"
+      }
+    },
+    "steps": [
+      {
+        "key": "propose",
+        "name": "Propose Test Method Improvement",
+        "stage": "improvement",
+        "executor": {
+          "type": "agent",
+          "role_ref": "software-development.role-tester:2"
+        },
+        "inputs": {
+          "request": {
+            "type": "source",
+            "source": {
+              "step": "$input",
+              "port": "request"
+            }
+          }
+        },
+        "outputs": {
+          "candidate": {
+            "delivery_ref": "software-development.delivery-test-method-candidate:1"
+          }
+        },
+        "task_instructions": "作为该测试工程师，阅读 request.origin 的实际失败回执或经验反馈及 skill_body，提出一份可以迁移到同类任务的完整 Skill 正文。保留通过的方法和原测试授权。以 outputs.candidate 返回 baseline_ref、body、diagnosis 和 expected_behavior。独立报告的拒绝作为新一轮依据。",
+        "spec_refs": [
+          "software-development.spec-test-method-improvement:1"
+        ],
+        "harness_permission_ref": "builtin-permission-harness-read-only:2",
+        "sandbox_permission_ref": "builtin-permission-sandbox-read-only:1",
+        "budget": {
+          "max_turns": 6,
+          "timeout_seconds": 300,
+          "retry_limit": 1
+        }
+      }
+    ]
+  }
+}

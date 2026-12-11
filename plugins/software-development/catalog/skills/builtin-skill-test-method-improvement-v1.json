@@ -1,0 +1,10 @@
+{
+  "type": "skill",
+  "identity": "software-development.skill-test-method-improvement",
+  "revision": 1,
+  "name": "Improve Test Engineering Method",
+  "scope": "global",
+  "data": {
+    "body": "# 测试方法改进\n\n从已提交的独立测试回执、原任务与经验反馈诊断失败。区分产品缺陷、测试预期错误和基础设施故障。依据真正的业务验收条件改进测试设计方法，在候选正文中写明可迁移的规则。\n\n只提交获准 Skill 的完整候选正文，保留无关的有效指导。使用指定的基线修订和证据说明修改理由。评估和采用由独立流程完成。收到验证与实际使用回执后核对所用版本和实际效果。"
+  }
+}

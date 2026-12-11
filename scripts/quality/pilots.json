@@ -1,0 +1,698 @@
+{
+  "scenarios": {
+    "workflow-recovery": {
+      "title": "工作流重试与恢复",
+      "modules": [
+        "L0-WORKFLOW",
+        "L0-STORE",
+        "L0-WEB",
+        "L1-GIT",
+        "L2-SOFTWARE-POLICY",
+        "L2-SOFTWARE-UI"
+      ],
+      "checks": [
+        "rust-orchestration",
+        "rust-commits",
+        "rust-engineering-retry",
+        "browser-recovery",
+        "release-handoffs"
+      ]
+    },
+    "configuration-freeze": {
+      "title": "配置采用与冻结",
+      "modules": [
+        "L0-CONFIG",
+        "L0-WORKFLOW",
+        "L0-STORE",
+        "L2-SOFTWARE-POLICY",
+        "L2-SOFTWARE-UI"
+      ],
+      "checks": [
+        "rust-freeze",
+        "release-http",
+        "browser-configuration",
+        "release-navigation"
+      ]
+    },
+    "core-workspace": {
+      "title": "纯 L0 通用工作区",
+      "modules": [
+        "L0-HOST",
+        "L0-DOMAINS",
+        "L0-WORKFLOW",
+        "L0-WEB",
+        "L1-WORKSPACE"
+      ],
+      "checks": [
+        "rust-pure-host",
+        "rust-workspace",
+        "pure-host-self-check",
+        "browser-workspace",
+        "p2-dependencies"
+      ]
+    },
+    "engineering-delivery": {
+      "title": "工程候选回归与合入",
+      "modules": [
+        "L0-WORKFLOW",
+        "L1-GIT",
+        "L1-TEST",
+        "L2-SOFTWARE-POLICY"
+      ],
+      "checks": [
+        "rust-engineering-candidate",
+        "docker-delivery",
+        "node-delivery",
+        "browser-delivery"
+      ]
+    }
+  },
+  "modules": {
+    "L0-HOST": {
+      "paths": [
+        "crates/host/src/main.rs",
+        "crates/host/src/transport",
+        "crates/host/src/lifecycle",
+        "crates/host/src/workspace/rpc_dispatch.rs",
+        "crates/host/src/workspace/scheduler.rs"
+      ],
+      "entry": [
+        "/capabilities",
+        "HTTP",
+        "SSE"
+      ],
+      "authority": "Host lifecycle, sessions and request admission",
+      "checks": [
+        "release-lifecycle"
+      ]
+    },
+    "L0-WORKFLOW": {
+      "paths": [
+        "crates/domain/src/workflow",
+        "crates/core/src/workflow"
+      ],
+      "entry": [
+        "workflow.step.retry",
+        "workflow.execution.reconcile",
+        "workflow.inspect",
+        "workflow.start",
+        "query.workflow_instance"
+      ],
+      "authority": "Runtime decisions, frozen execution inputs and admissible recovery",
+      "checks": [
+        "rust-orchestration"
+      ]
+    },
+    "L0-CONFIG": {
+      "paths": [
+        "crates/domain/src/configuration",
+        "crates/core/src/configuration",
+        "crates/adapters/src/configuration"
+      ],
+      "entry": [
+        "project.configuration.update",
+        "work.configuration.update",
+        "query.work_configuration"
+      ],
+      "authority": "Adopted configuration revisions and frozen history",
+      "checks": [
+        "rust-freeze"
+      ]
+    },
+    "L0-STORE": {
+      "paths": [
+        "crates/adapters/src/storage"
+      ],
+      "entry": [
+        "ResourceCommitStore",
+        "ReadSet"
+      ],
+      "authority": "Committed resource versions and durable idempotency receipts",
+      "checks": [
+        "rust-commits"
+      ]
+    },
+    "L0-DOMAINS": {
+      "paths": [
+        "crates/host/src/domains",
+        "crates/core/src/extension_spi",
+        "crates/adapters/src/domain_packages",
+        "crates/spi/src/",
+        "sdk/domain"
+      ],
+      "entry": [
+        "domain.install",
+        "domain.activate",
+        "/capabilities"
+      ],
+      "authority": "Domain package identity, admission and enabled capabilities",
+      "checks": [
+        "rust-pure-host"
+      ]
+    },
+    "L0-WEB": {
+      "paths": [
+        "web/src/core",
+        "web/src/kit",
+        "web/src/sdk"
+      ],
+      "entry": [
+        "WorkflowInstanceView",
+        "Web SDK",
+        "workbench"
+      ],
+      "authority": "Display derived from Host state and current scope",
+      "checks": [
+        "browser-workspace"
+      ]
+    },
+    "L1-WORKSPACE": {
+      "paths": [
+        "crates/adapters/src/extensions/core_workspace.rs"
+      ],
+      "entry": [
+        "core.workspace/1",
+        "core.workspace.prepare",
+        "core.workspace.snapshot"
+      ],
+      "authority": "Workspace leases and bounded snapshots",
+      "checks": [
+        "rust-workspace"
+      ]
+    },
+    "L1-GIT": {
+      "paths": [
+        "crates/engineering/src/delivery_recovery",
+        "crates/engineering/src/platform",
+        "crates/engineering/src/repository",
+        "crates/engineering/src/workspace",
+        "crates/engineering-adapters/src/git",
+        "crates/engineering-adapters/src/github"
+      ],
+      "entry": [
+        "engineering.git/1",
+        "git.delivery.open",
+        "git.delivery.merge"
+      ],
+      "authority": "Git revisions, workspaces, remote facts and effect reconciliation",
+      "checks": [
+        "rust-engineering-retry",
+        "rust-engineering-candidate"
+      ]
+    },
+    "L1-TEST": {
+      "paths": [
+        "crates/engineering/src/testing",
+        "crates/engineering-adapters/src/execution"
+      ],
+      "entry": [
+        "engineering.tests/1",
+        "tests.run",
+        "tests.project"
+      ],
+      "authority": "Revision-bound test receipts",
+      "checks": [
+        "docker-delivery"
+      ]
+    },
+    "L2-SOFTWARE-POLICY": {
+      "paths": [
+        "plugins/software-development/domain.json",
+        "plugins/software-development/runtime",
+        "plugins/software-development/catalog",
+        "plugins/software-development/entity-types"
+      ],
+      "entry": [
+        "operation_evidence",
+        "source_regression",
+        "merge_regression"
+      ],
+      "authority": "Software delivery workflows and acceptance policy",
+      "checks": [
+        "node-delivery"
+      ]
+    },
+    "L2-SOFTWARE-UI": {
+      "paths": [
+        "plugins/software-development/web",
+        "plugins/software-development/ui"
+      ],
+      "entry": [
+        "WorkflowController",
+        "WorkflowScope",
+        "workflow records",
+        "materials"
+      ],
+      "authority": "Software workbench interaction and display",
+      "checks": [
+        "browser-recovery"
+      ]
+    }
+  },
+  "steps": {
+    "rust-unit": {
+      "lane": "rust",
+      "command": [
+        "cargo",
+        "llvm-cov",
+        "--no-report",
+        "--locked",
+        "-p",
+        "devdesk-domain",
+        "-p",
+        "devdesk-spi",
+        "-p",
+        "devdesk-core",
+        "-p",
+        "devdesk-engineering",
+        "--lib"
+      ],
+      "evidence": "rust",
+      "minimum": 25
+    },
+    "rust-orchestration": {
+      "lane": "rust",
+      "command": [
+        "cargo",
+        "llvm-cov",
+        "--no-report",
+        "--locked",
+        "-p",
+        "devdesk-adapters",
+        "--features",
+        "test-fixtures",
+        "--test",
+        "orchestration",
+        "--",
+        "retry",
+        "retried",
+        "reconcil",
+        "recover",
+        "reassertion"
+      ],
+      "evidence": "rust",
+      "minimum": 13,
+      "scope": "Targeted workflow retry, unknown effects, execution recovery, and diagnostics; 13 tests on the initial baseline."
+    },
+    "rust-commits": {
+      "lane": "rust",
+      "command": [
+        "cargo",
+        "llvm-cov",
+        "--no-report",
+        "--locked",
+        "-p",
+        "devdesk-adapters",
+        "--test",
+        "resource_commits"
+      ],
+      "evidence": "rust",
+      "minimum": 10
+    },
+    "rust-freeze": {
+      "lane": "rust",
+      "command": [
+        "cargo",
+        "llvm-cov",
+        "--no-report",
+        "--locked",
+        "-p",
+        "devdesk-adapters",
+        "--features",
+        "test-fixtures",
+        "--test",
+        "standard_snapshots"
+      ],
+      "evidence": "rust",
+      "minimum": 8
+    },
+    "rust-workspace": {
+      "lane": "rust",
+      "command": [
+        "cargo",
+        "llvm-cov",
+        "--no-report",
+        "--locked",
+        "-p",
+        "devdesk-adapters",
+        "--features",
+        "test-fixtures",
+        "--test",
+        "phase4_l2_capabilities"
+      ],
+      "evidence": "rust",
+      "minimum": 1
+    },
+    "rust-pure-host": {
+      "lane": "rust",
+      "command": [
+        "cargo",
+        "llvm-cov",
+        "--no-report",
+        "--locked",
+        "-p",
+        "devdesk-host",
+        "--no-default-features",
+        "--bin",
+        "devdesk-host",
+        "--",
+        "pure_l0_host_runs_non_engineering_domain_and_gates_engineering_packages"
+      ],
+      "evidence": "rust",
+      "minimum": 1
+    },
+    "rust-engineering-retry": {
+      "lane": "rust",
+      "command": [
+        "cargo",
+        "llvm-cov",
+        "--no-report",
+        "--locked",
+        "-p",
+        "devdesk-engineering-adapters",
+        "--features",
+        "test-fixtures",
+        "--test",
+        "configured_workflows",
+        "--",
+        "retry"
+      ],
+      "evidence": "rust",
+      "minimum": 10
+    },
+    "rust-engineering-candidate": {
+      "lane": "rust",
+      "command": [
+        "cargo",
+        "llvm-cov",
+        "--no-report",
+        "--locked",
+        "-p",
+        "devdesk-engineering-adapters",
+        "--features",
+        "test-fixtures",
+        "--test",
+        "configured_workflows",
+        "--",
+        "candidate"
+      ],
+      "evidence": "rust",
+      "minimum": 4
+    },
+    "docker-delivery": {
+      "lane": "rust",
+      "command": [
+        "cargo",
+        "llvm-cov",
+        "--no-report",
+        "--locked",
+        "-p",
+        "devdesk-engineering-adapters",
+        "--features",
+        "test-fixtures",
+        "--test",
+        "delivery_acceptance",
+        "--",
+        "--ignored",
+        "--nocapture"
+      ],
+      "evidence": "rust",
+      "minimum": 1,
+      "docker": true,
+      "scope": "Pinned Docker, local Git and isolated project with actual source and merge candidate regression. Remote publish and Human merge decision are outside this fixture."
+    },
+    "rust-coverage": {
+      "lane": "rust",
+      "command": [
+        "cargo",
+        "llvm-cov",
+        "report",
+        "--lcov",
+        "--output-path",
+        "{out}/rust-coverage.lcov",
+        "--ignore-filename-regex",
+        "(^|/)(tests|examples|benches)/|/registry/|/build\\.rs$"
+      ],
+      "files": [
+        "rust-coverage.lcov"
+      ]
+    },
+    "build-artifacts": {
+      "lane": "artifacts",
+      "command": [
+        "{python}",
+        "scripts/quality/artifacts.py",
+        "{out}"
+      ],
+      "files": [
+        "artifacts/identity.json"
+      ]
+    },
+    "build-pure-host": {
+      "lane": "pure",
+      "command": [
+        "cargo",
+        "build",
+        "--locked",
+        "-p",
+        "devdesk-host",
+        "--no-default-features",
+        "--target-dir",
+        "{out}/pure-target"
+      ],
+      "files": [
+        "pure-target/debug/devdesk-host"
+      ]
+    },
+    "pure-host-self-check": {
+      "lane": "pure",
+      "command": [
+        "{python}",
+        "scripts/quality/pure_host.py",
+        "{out}/pure-target/debug/devdesk-host",
+        "{out}/pure-host.json"
+      ],
+      "files": [
+        "pure-host.json"
+      ],
+      "needs": [
+        "build-pure-host"
+      ]
+    },
+    "release-http": {
+      "lane": "web",
+      "command": [
+        "{python}",
+        "tests/entrypoints/http_contract.py",
+        "target/release/devdesk-host",
+        "--standalone"
+      ],
+      "needs": [
+        "build-artifacts"
+      ],
+      "scope": "Release standalone, new and historical workflow definitions, exact frozen reads"
+    },
+    "release-lifecycle": {
+      "lane": "web",
+      "command": [
+        "{python}",
+        "tests/entrypoints/lifecycle_contract.py",
+        "target/release/devdesk-host"
+      ],
+      "needs": [
+        "build-artifacts"
+      ]
+    },
+    "node-delivery": {
+      "lane": "web",
+      "command": [
+        "node",
+        "--test",
+        "tests/entrypoints/domain_delivery_evidence.mjs"
+      ],
+      "evidence": "node",
+      "minimum": 4
+    },
+    "browser-recovery": {
+      "lane": "web",
+      "command": [
+        "npm",
+        "--prefix",
+        "web",
+        "run",
+        "test:e2e",
+        "--",
+        "workflow-read-isolation.spec.ts",
+        "--grep",
+        "reconciliation shows|cancelled workflow|passing Red baseline|Agent 模式在经理页展示步骤人工确认",
+        "--reporter=json",
+        "--output",
+        "{out}/browser/browser-recovery"
+      ],
+      "evidence": "browser",
+      "minimum": 4,
+      "needs": [
+        "build-artifacts"
+      ]
+    },
+    "browser-configuration": {
+      "lane": "web",
+      "command": [
+        "npm",
+        "--prefix",
+        "web",
+        "run",
+        "test:e2e",
+        "--",
+        "configuration-loading.spec.ts",
+        "standard-selection-recovery.spec.ts",
+        "workflow-read-isolation.spec.ts",
+        "--grep",
+        "已有的历史规范修订|配置页保留未保存草稿|paused root manager",
+        "--reporter=json",
+        "--output",
+        "{out}/browser/browser-configuration"
+      ],
+      "evidence": "browser",
+      "minimum": 3,
+      "needs": [
+        "build-artifacts"
+      ]
+    },
+    "browser-workspace": {
+      "lane": "web",
+      "command": [
+        "npm",
+        "--prefix",
+        "web",
+        "run",
+        "test:e2e",
+        "--",
+        "core-workbench.spec.ts",
+        "--grep",
+        "管理员基础流程生成回执|可在编辑器和列表删除草稿",
+        "--reporter=json",
+        "--output",
+        "{out}/browser/browser-workspace"
+      ],
+      "evidence": "browser",
+      "minimum": 2,
+      "needs": [
+        "build-artifacts"
+      ]
+    },
+    "browser-delivery": {
+      "lane": "web",
+      "command": [
+        "npm",
+        "--prefix",
+        "web",
+        "run",
+        "test:e2e",
+        "--",
+        "workflow-read-isolation.spec.ts",
+        "--grep",
+        "original draft versions|经理待接纳产物与真正的人工确认分别展示|经理 PR 摘要仅链接 PR",
+        "--reporter=json",
+        "--output",
+        "{out}/browser/browser-delivery"
+      ],
+      "evidence": "browser",
+      "minimum": 3,
+      "needs": [
+        "build-artifacts"
+      ]
+    },
+    "web-coverage": {
+      "lane": "web",
+      "command": [
+        "node",
+        "scripts/quality/web-coverage.mjs",
+        "{out}"
+      ],
+      "files": [
+        "web-coverage.json"
+      ],
+      "needs": [
+        "browser-recovery",
+        "browser-configuration",
+        "browser-workspace",
+        "browser-delivery",
+        "node-delivery"
+      ]
+    },
+    "p2-dependencies": {
+      "lane": "p2",
+      "command": [
+        "{python}",
+        "scripts/quality/dependencies.py",
+        "{out}"
+      ],
+      "files": [
+        "dependencies.json"
+      ]
+    },
+    "release-handoffs": {
+      "lane": "perf",
+      "command": [
+        "{python}",
+        "tests/performance/workflow_handoffs.py",
+        "--host",
+        "target/release/devdesk-host",
+        "--web",
+        "web/dist/core",
+        "--output",
+        "{out}/handoffs",
+        "--runs",
+        "6",
+        "--steps",
+        "12"
+      ],
+      "files": [
+        "handoffs/summary.json"
+      ],
+      "needs": [
+        "build-artifacts"
+      ],
+      "scope": "Release, six isolated control workflows, durable acceptance to dispatch"
+    },
+    "release-navigation": {
+      "lane": "perf",
+      "command": [
+        "npm",
+        "--prefix",
+        "web",
+        "run",
+        "test:e2e",
+        "--",
+        "quality-navigation.spec.ts",
+        "--reporter=json",
+        "--output",
+        "{out}/navigation"
+      ],
+      "evidence": "browser",
+      "minimum": 1,
+      "files": [
+        "navigation.json"
+      ],
+      "needs": [
+        "build-artifacts"
+      ],
+      "scope": "Release Host and normal Web Core, 30 in-browser click-to-painted-ready samples per route"
+    },
+    "rust-production-coverage": {
+      "lane": "rust",
+      "command": [
+        "{python}",
+        "scripts/quality/rust-coverage.py",
+        "{out}"
+      ],
+      "needs": [
+        "rust-coverage"
+      ],
+      "files": [
+        "rust-production-coverage.json"
+      ]
+    }
+  }
+}

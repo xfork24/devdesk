@@ -1,12 +1,13 @@
 {
   "schema_version": 1,
-  "bundle_version": "core-v5",
+  "bundle_version": "core-v6",
   "usage_index": "reference-usage.json",
   "types": {
     "role": [
       "roles/builtin-devdesk-role-administrator-v1.json"
     ],
     "skill": [
+      "skills/builtin-skill-agent-improvement-v1.json",
       "skills/builtin-devdesk-skill-workflow-smoke-v1.json"
     ],
     "spec": [
@@ -22,6 +23,7 @@
       "deliveries/builtin-devdesk-delivery-workflow-smoke-v1.json"
     ],
     "capability": [
+      "capabilities/builtin-capability-agent-improvement-v1.json",
       "capabilities/builtin-devdesk-capability-administrator-v1.json"
     ],
     "agent": [

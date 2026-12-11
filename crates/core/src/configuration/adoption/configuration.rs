@@ -13,6 +13,24 @@ pub(crate) fn team_manager_role<'a>(
     s: &'a ProjectState,
     key: &str,
 ) -> Result<&'a ConfigurationRecord> {
+    team_manager_role_with_domain(s, key, None)
+}
+
+pub(crate) fn team_manager_role_with_domain<'a>(
+    s: &'a ProjectState,
+    key: &str,
+    domain: Option<(&str, &str)>,
+) -> Result<&'a ConfigurationRecord> {
+    if let Some((project, manager)) = domain {
+        let scope = Scope::project(project);
+        let role = declared_workflow_role(s, key, &scope)?;
+        let manager = declared_workflow_role(s, manager, &scope)?;
+        require(
+            role.definition_id == manager.definition_id,
+            "只有本领域声明的团队主管可以管理项目和编排流程",
+        )?;
+        return Ok(role);
+    }
     let role = role_record(s, key)?;
     let defaults = current_template_defaults(s)
         .ok_or_else(|| err("configuration_required", "团队主管角色未配置"))?;
@@ -437,4 +455,41 @@ pub(crate) fn validate_harness(
         catalog.validate()?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn project_domain_manager_requires_the_declared_and_visible_role() {
+        let mut state = ProjectState::default();
+        for (identity, scope) in [
+            ("domain-manager", Scope::project("pilot")),
+            ("other-manager", Scope::global()),
+        ] {
+            state.governance.push(crate::governance::record(
+                "role",
+                identity.into(),
+                scope,
+                identity.into(),
+                1,
+                None,
+                json!({"instructions":"Coordinate the pilot."}),
+                true,
+            ));
+        }
+
+        let manager = "domain-manager:1";
+        let declaration = Some(("pilot", manager));
+        assert_eq!(
+            team_manager_role_with_domain(&state, manager, declaration)
+                .unwrap()
+                .id,
+            manager
+        );
+        assert!(team_manager_role_with_domain(&state, "other-manager:1", declaration).is_err());
+        assert!(team_manager_role_with_domain(&state, manager, Some(("other", manager))).is_err());
+    }
 }

@@ -1913,6 +1913,24 @@
       ]
     },
     {
+      "method": "workflow.improvement.configure",
+      "access": "mutation",
+      "scope": "explicit",
+      "precondition": "resource_read_set",
+      "sites": [
+        "crates/core/src/workflow/improvement/intake.rs"
+      ]
+    },
+    {
+      "method": "query.workflow_improvement",
+      "access": "read",
+      "scope": "explicit",
+      "precondition": "none",
+      "sites": [
+        "crates/core/src/workflow/improvement/intake.rs"
+      ]
+    },
+    {
       "method": "query.workflow_executions",
       "access": "read",
       "scope": "explicit",

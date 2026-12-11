@@ -11,8 +11,8 @@ DevDesk 内核自身保持领域无关，具体业务模型、目录模板、确
 
 | 维度 | `software-development` | `ecommerce-outbound` |
 | --- | --- | --- |
-| 包版本（`domain.json`） | `0.6.51` | `0.1.20` |
-| 出厂目录版本（`bundle_version`） | `software-development-13` | `ecommerce-outbound-2` |
+| 包版本（`domain.json`） | `0.6.53` | `0.1.20` |
+| 出厂目录版本（`bundle_version`） | `software-development-15` | `ecommerce-outbound-2` |
 | 平台层级定位 | 采用 L1 工程能力的 L2 领域包 | 仅采用 L0 通用能力的 L2 领域包 |
 | 依赖扩展组（`requires.extensions`） | `engineering.git/1`、`engineering.tests/1` | 无 |
 | 隔离页面 RPC 示例（`requires.rpc`） | 项目配置、流程与角色讨论、Feature 永久清理及归档缓存 | 领域项目与实体、履约流程与角色讨论 |
@@ -44,7 +44,7 @@ DevDesk 内核自身保持领域无关，具体业务模型、目录模板、确
 仓库根目录的 `scripts/release/package.sh` 支持按插件目录名独立打包，并将带版本号的 `.zip` 与 `.sha256` 校验文件输出到 `dist/`（可通过 `DEVDESK_RELEASE_OUT` 指定目录）：
 
 ```bash
-# 打包软件开发领域插件 -> dist/software-development-0.6.51.zip
+# 打包软件开发领域插件 -> dist/software-development-0.6.53.zip
 ./scripts/release/package.sh software-development
 
 # 打包电商出库领域插件 -> dist/ecommerce-outbound-0.1.20.zip

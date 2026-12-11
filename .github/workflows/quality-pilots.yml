@@ -1,0 +1,75 @@
+name: quality-pilots
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  report:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      QUALITY_OUTPUT: review/quality-pilots
+      CARGO_BUILD_JOBS: "3"
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_PROFILE_TEST_DEBUG: "0"
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: 24.22.0
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: "3.13.11"
+      - uses: actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659 # v1.17.0
+        with:
+          components: llvm-tools-preview
+          cache: false
+      - name: Prepare tooling and credential-free test images
+        run: |
+          python3 -m pip install -r scripts/check/requirements.txt
+          npm --prefix web ci
+          npm --prefix web exec -- playwright install --with-deps chromium
+          cargo install cargo-llvm-cov --locked --version 0.6.21
+          python3 tests/entrypoints/prepare_domain_worker_runtime.py
+          python3 tests/entrypoints/prepare_project_test_runtime.py
+      - name: Build exact Release artifacts
+        run: python3 scripts/quality/run.py --output "$QUALITY_OUTPUT" --lane artifacts
+      - name: Install the named Linux sandbox policy
+        run: sudo ./target/release/devdesk-host sandbox-policy --install
+      - name: Run Rust tests, independent L0 acceptance and dependency checks
+        if: always()
+        run: python3 scripts/quality/run.py --output "$QUALITY_OUTPUT" --lane rust --lane pure --lane p2
+      - name: Run browser and worker coverage, integration and regression
+        if: always()
+        run: python3 scripts/quality/run.py --output "$QUALITY_OUTPUT" --lane web
+      - name: Run isolated release latency probes
+        if: always()
+        run: python3 scripts/quality/run.py --output "$QUALITY_OUTPUT" --lane perf
+      - name: Collate results for this candidate
+        if: always()
+        run: |
+          python3 scripts/quality/run.py --output "$QUALITY_OUTPUT" --report
+          cat "$QUALITY_OUTPUT/report.md" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: quality-pilots-${{ github.sha }}
+          path: |
+            review/quality-pilots/identity.json
+            review/quality-pilots/report.*
+            review/quality-pilots/steps/
+            review/quality-pilots/logs/
+            review/quality-pilots/*coverage.json
+            review/quality-pilots/platform-capabilities.json
+            review/quality-pilots/dependencies.json
+            review/quality-pilots/pure-host.json
+            review/quality-pilots/handoffs/summary.json
+            review/quality-pilots/navigation.json
+            review/quality-pilots/artifacts/identity.json

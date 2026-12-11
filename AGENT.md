@@ -28,12 +28,12 @@
 | `web/src/core/` | Web Core 入口、登录/初始化、`/domain-events` 与代次同步、空领域工作台、领域管理及动态领域模块装载 |
 | `web/src/sdk/` | 浏览器运行时 `@devdesk/web-sdk`（编译至 `/assets/devdesk-ui.mjs`，`sdk: 1`）：React 共享实例、`DomainContext`、布局槽位、统一请求与 `QueryCache`；禁止依赖 `kit/` 和 `core/` |
 | `web/src/kit/` | 可复用工作台组件库 `@devdesk/web-kit`（编译至 `/assets/devdesk-kit.mjs`，`kit: "0.6"`）：配置、工作流、角色讨论、运行设置、权限、集成与阅读器；禁止依赖 `core/` |
-| `kernel/core` | 随 Host 编译内嵌的核心目录（`core-v5`，15 类共 96 条源定义：默认配置、空领域管理员与自检流程、7 模型、7 Harness 修订、1 Sandbox、15 Provider、6 Catalog 修订、4 权限预设、48 工具） |
+| `kernel/core` | 随 Host 编译内嵌的核心目录（`core-v6`，15 类共 98 条源定义，包含默认配置、空领域管理员与自检流程、Agent 自我改进、7 模型、7 Harness 修订、1 Sandbox、15 Provider、6 Catalog 修订、4 权限预设、48 工具） |
 | `kernel/engineering` | 随 Host 编译内嵌、按需门控的工程扩展工具目录（`engineering-v1`，8 条平台工具），仅向声明对应扩展组的领域包开放 |
 | `permissions/` | 8 个固定执行后端清单与 12 个不可变 SHA-256 资产（Docker seccomp/AppArmor、各 Harness 策略脚本），编译嵌入 Host |
-| `plugins/software-development` | 软件开发领域包（`0.6.51`，Engineering Standard v17，Feature v17 / Task v14，6 个处理器，3 个 Web 贡献），声明 `engineering.git/1`、`engineering.tests/1` 与 `domain.entity.purge` |
+| `plugins/software-development` | 软件开发领域包（`0.6.53`，Engineering Standard v17，Feature v17 / Task v14，6 个处理器，3 个 Web 贡献），声明 `engineering.git/1`、`engineering.tests/1` 与 `domain.entity.purge` |
 | `plugins/ecommerce-outbound` | 电商出库领域包（`0.1.20`，Standard v3，下单/库房/配送 3 流程，13 个处理器，4 个 Web 贡献），纯通用内核能力、零工程扩展依赖 |
-| `sdk/domain` | 领域开发 SDK（`@devdesk/domain-sdk` `0.6.0`）：`devdesk-domain` CLI、`usage-index`、Worker 引导模块、Vite/ESLint/TS 配置；发版时汇入 Host `capabilities --print` 快照、5 个 Schema、`kernel/` 与 Web `.d.ts` |
+| `sdk/domain` | 领域开发 SDK（`@devdesk/domain-sdk` `0.6.0`）：`devdesk-domain` CLI、`usage-index`、Worker 引导模块、Vite/ESLint/TS 配置；发版时汇入 Host `capabilities --describe` 快照、SDK 契约 Schema、`kernel/` 与 Web `.d.ts` |
 | `schemas/`、`sql/` | 33 个离线 Draft 2020-12 JSON Schema 契约；SQLite 全局库（v25）与项目库（v65）结构及 v24→v25 迁移脚本 |
 
 内核编译期依赖严格遵循 `domain ← spi ← core ← engineering / adapters ← engineering-adapters ← host`（由 `scripts/check/check-architecture.sh` 守护，内核生产代码零领域包引用、零工程专有词泄漏）。Host 可独立于 Node、Web 产物与领域源码构建，并支持从空领域启动。
@@ -46,8 +46,10 @@
 - L0 持有领域中立的核心机制和权威状态。L1 通过公开 SPI 提供可复用宿主原语。L2 使用公开契约及显式声明的能力定义领域对象、规则、流程、处理器和界面。领域政策归 L2。缺少可复用宿主原语时扩展 L1，缺少通用语义或运行机制时扩展 L0。Host 负责装配，各层按版本契约独立演进，冻结历史沿用原依据。
 - 新增或变更公开能力时，明确所属层、标识、版本、输入输出、作用域、权限、适用环境及验证入口。有副作用的操作同时定义回执和核对语义。以现有发行快照和目标 Host 协商核对可用性，随能力目录的建设保持定义、实现和验证可相互追踪。
 - 隐式 DSL 是演进目标。业务人员通过自然语言沟通并确认可读的规则与例子，领域分析师 Agent 在后台维护可校验描述。第一版用公共抽象和有类型的关系描述业务，编译到现有领域包与运行契约。新的领域概念先核对能否用现有契约表达，再根据实际缺口扩展相应层及 DSL 映射。参见 [领域分析与分层演进](docs/design/domain-platform.md#领域分析与分层演进)。
+- RSI 先应用于 Agent。团队主管提出 Workflow 修订，专职角色提出 Skill 或工作指导修订，DevDesk Manager 为已证实的平台缺口提交 Feature/Task。计划先为指定 Agent 配齐 Model、Harness、证据读取及候选输出能力，再接入流程失败和从 Agent 经验发起的人机反馈。记录每轮确切候选、独立验证、正式采用及实际使用，把拒绝或后继结果送回负责的 Agent。Workflow 调度已授予的能力。权限、人工决定和历史冻结按各自契约执行。参见 [三类 Agent 的改进闭环](docs/plans/architecture-quality-governance/RSI.md)。
+- Agent 自我改进是 L0 的可配置 Capability。Capability 声明支持的改进对象，绑定 GPT‑6.2 Sol High 与 Codex 作为默认组合，可通过新修订替换 Model、Harness、Skill、Tool 与 Spec。领域包编排候选及反馈 Delivery，项目策略授权具体资产、独立验证及采用范围。按每轮冻结的实际绑定验收。
 - 按独立功能定位或组织模块，把规则、入口和专属验证集中在主要模块子目录，通过公开契约与其他模块交互。随变更维护功能到层、模块、接口、状态权威和独立验收入口的映射。先从地图和现有入口限定影响范围，再确定必要的跨模块集成、回归、关键性能和兼容验证。参见 [层内模块与变更验收](docs/design/layers.md#层内模块与变更验收)和 [Rust workspace 模块入口](docs/plans/architecture-quality-governance/ARCHITECTURE-FUNCTION-MAP.md#rust-workspace-模块入口)。
-- 架构与模块度量、覆盖率及测试报告、Agent Teams 自动接入、递归自我改进（RSI）和多机协作的实施及验收状态以 [架构与模块质量治理计划](docs/plans/architecture-quality-governance/PLAN.md) 为准。
+- 架构与模块度量、覆盖率及测试报告、Agent Teams 自动接入和递归自我改进（RSI）的实施及验收状态以 [架构与模块质量治理计划](docs/plans/architecture-quality-governance/PLAN.md) 为准。本轮部署边界为单 Host。
 
 ## 配置与执行
 

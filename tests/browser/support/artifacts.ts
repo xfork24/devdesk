@@ -3,6 +3,7 @@ import { fileURLToPath } from "node:url";
 
 // The formal artifacts, as a user runs them: the Host, Web Core and the software package.
 const repo = resolve(fileURLToPath(new URL("../..", import.meta.url)), "..");
+const coverageArtifacts = process.env.DEVDESK_QUALITY_COVERAGE;
 export const profile = process.env.DEVDESK_E2E_PROFILE ?? "debug";
 export const hostBinary = resolve(
   repo,
@@ -10,11 +11,12 @@ export const hostBinary = resolve(
   profile === "release" ? "release" : "debug",
   "devdesk-host",
 );
-export const coreWeb = resolve(repo, "web/dist/core");
-export const softwarePackage = resolve(
-  repo,
-  "target/web/software-development.zip",
-);
+export const coreWeb = coverageArtifacts
+  ? resolve(coverageArtifacts, "coverage/core")
+  : resolve(repo, "web/dist/core");
+export const softwarePackage = coverageArtifacts
+  ? resolve(coverageArtifacts, "coverage/software-development.zip")
+  : resolve(repo, "target/web/software-development.zip");
 export const ecommercePackage = resolve(
   repo,
   "target/web/ecommerce-outbound.zip",
