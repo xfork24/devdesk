@@ -44,7 +44,7 @@ sequenceDiagram
     Note over Core: 若 lifecycle.status === "initializing"，每 1000ms 轮询直至就绪
   else 就绪
     Core->>Host: 并行 RPC query.domain.active + query.domain.installed
-    Core->>Host: 打开 SSE GET /domain-events
+    Core->>Host: 订阅 GET /domain-events?tail=true
   end
 ```
 
@@ -60,14 +60,12 @@ sequenceDiagram
 ### Host 重启检测
 `AppRoot` 通过 `loadedHost` 引用记录上次成功加载时的 `capabilities.lifecycle.instance_id`。一旦检测到新的 `instance_id`，以 `replace = true` 强制刷新 `directory` 与 `packages`（忽略单调递增 `epoch` 防倒退保护），并在 `DomainPage` 上使用包含 `${lifecycle?.instance_id}:${directory.epoch}:${directory.active?.digest}:${contribution.id}` 的 React `key` 触发完整重挂载，确保旧 Host 的任何内存态不会残留。
 
-### `/domain-events` SSE、HTTP/1 预算与重连策略
-浏览器对同一源的 HTTP/1.1 并发连接数存在严格上限（通常为 6 条），内核为 SSE 预留了 **4 条并发流预算**，超额时会发送 `stream-deferred` 事件主动让渡连接给普通 RPC 请求：
+### 共享尾流、HTTP/1 预算与重连
 
-- **正常监听**：收到 `domain` 事件时将退避延迟重置为 `250ms`；若此前处于断线重连态（`reconnecting`），递增 **`streamGeneration`** 通知已挂载的领域页和核心页重建项目级 `/events` 流；若事件携带的 `epoch !== directoryEpoch.current`，立刻触发 `synchronize(true)` 拉取最新目录。
-- **连接让渡（`stream-deferred`）**：收到该事件后标记 `deferred = true`，`onerror` 不主动关闭，交由浏览器 `EventSource` 按服务端下发的 `retry` 间隔自动续连。
-- **断线指数退避**：非 `deferred` 断线时关闭旧流、置 `reconnecting = true`，按 **`250ms → 500ms → 1000ms → 2000ms → 4000ms → 5000ms`** 指数退避重试 `synchronize(true)`。
-- **标签页可见性管理（`visibilitychange`）**：页面切至后台（`hidden`）时暂停重试定时器并主动关闭 `/domain-events` 释放连接；重新可见时立即执行 `synchronize(true)` 并递增 `streamGeneration` 恢复实时推送。
-- **断连与切核**：当连接失败或内核退出时，页面始终提供 `<KernelConnection />` 允许用户切换内核地址或重试。
+- Web Core 和核心配置页共用 `/domain-events?tail=true`。项目页按项目、领域代次及配置订阅范围共享 `/events?tail=true`。同源标签页优先使用 SharedWorker 持有这些连接，浏览器禁用 SharedWorker 时各标签页仍在页内合并相同订阅。最后一个订阅关闭时断开相应连接。
+- iframe 通过父桥申请项目订阅。Host 核验租约、项目和代次，父桥只转发请求范围内的事件及游标。无项目订阅只接收领域目录变更提示。项目或代次切换关闭旧订阅。
+- 传输按作用域保存游标，重连时续接。超出尾窗后收到 `stream.reset`，前台重新读取权威视图。AppRoot 在真断线时重查会话及目录，从 250 ms 退避到 5 秒。HTTP/1 预算让渡时共享传输在 1.5 秒后重试。
+- 标签页隐藏时 AppRoot 暂停目录重试，并解除自己的目录订阅。页面恢复可见时重新检查会话及项目。其他订阅仍可维持共享连接。HTTP/1 连接池保留两条普通请求通道，认证与进程限制见 [RPC 协议参考](../design/reference/rpc.md#sse-事件流与连接配额)。
 
 ---
 

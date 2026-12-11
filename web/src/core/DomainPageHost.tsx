@@ -1,3 +1,4 @@
+import { projectEvents, sharedEvents } from "./shared-events";
 import {
   Suspense,
   useCallback,
@@ -229,16 +230,9 @@ function DomainPage({
     [domainId, epoch, lifetime],
   );
   const events = useCallback(
-    (projectId?: string) => {
-      const params = new URLSearchParams({
-        tail: "true",
-        configuration: "true",
-        domain_epoch: String(epoch),
-      });
-      if (projectId) params.set("project_id", projectId);
-      return new EventSource(`/events?${params}`);
-    },
-    [epoch],
+    (projectId?: string) =>
+      sharedEvents(projectEvents(projectId, epoch), lifetime.signal),
+    [epoch, lifetime],
   );
   const context = useMemo<DomainContext>(
     () => ({

@@ -14,17 +14,20 @@
 | `POST /shutdown` | 生命周期 | 请求 Host 优雅停机，须来自可信用户会话并核对 `instance_id` 与生命周期修订 |
 | `GET /capabilities` | 读取 | 返回 `package_format`、`domain_protocol`、`platform_handlers`、`core_inputs`、`extensions`、`rpc`、`worker` 沙箱边界及 Host `lifecycle` |
 | `GET /events` | 读取（SSE） | 订阅项目或配置事件流；需明确作用域与游标（领域项目须携带 `project_id` 与 `domain_epoch`） |
+| `HEAD /events` | 授权检查 | 父桥以 `x-devdesk-domain-bridge` 校验 iframe 租约、项目及代次；成功返回 204 |
 | `GET /artifacts/{id}` | 读取 | 读取封存产物正文；需明确 `project_id`（及适用时的 `domain_epoch`），强制校验 SHA-256，不接受宿主机路径 |
-| `GET /domain-events` | 读取（SSE） | 订阅领域目录变更。`domain` 事件含目录时钟 `epoch` 和各已启用领域的 `id`、`digest`、`version` 与 `epoch` |
+| `GET /domain-events` | 读取（SSE） | 订阅领域目录变更。默认 `domain` 带目录和各领域代次。加 `tail=true` 时，同一连接发送全局失效尾流及仅含 `epoch` 的 `domain` 通知 |
 | `GET /domain-assets/{domain_id}/{epoch}/{digest}/{*path}` | 读取 | 提供经授权的同源领域资源，校验会话与目标领域版本 |
 | `GET /domain-sandbox/{domain_id}/{epoch}/{digest}/{contribution}` | 读取 | 校验资产令牌与当前领域页面绑定，返回带独立 CSP 的 iframe 引导文档 |
 | `GET /sandbox-assets/{asset_token}/{*path}` | 读取 | 提供令牌允许的领域及共享静态资源，支持隔离 iframe 的不透明源 |
 
 ## SSE 事件流与连接配额
 
-- **客户端订阅模式**。工作台通过 `GET /domain-events` 跟踪已启用领域列表和目录时钟，通过 `GET /events?tail=true&configuration=true&project_id=ID&domain_epoch=EPOCH` 订阅目标领域项目。在同一作用域重连可用 `Last-Event-ID` 续接。 `stream.ready` 表示就绪，`stream.reset` 表示需要重新读取视图。
+- **客户端订阅模式**。工作台通过 `GET /domain-events?tail=true` 跟踪领域变更及全局配置失效，通过 `GET /events?tail=true&configuration=true&project_id=ID&domain_epoch=EPOCH` 订阅目标领域项目。在同一项目和代次重连可用 `Last-Event-ID` 或 `cursor` 续接。`stream.ready` 带当前游标，窗口之外收到 `stream.reset` 后重新读取权威视图。
 - **首屏游标对齐**：`query.workspace`、`query.ui_bootstrap`、`query.execution_workspace` 与 `query.domain.entities` 均返回与数据同事务快照的 `event_cursor`，前端据此判定初次 `stream.ready` 是否已被当前读覆盖（并行首屏可取较小游标比对）。
-- **HTTP/1 四连接预算**：单个浏览器的 `/domain-events` 与 `/events` 共享 **4 条**长期 SSE 连接配额；触及配额时 Host 发送 **`stream-deferred`** 并结束该流，浏览器随后退避重试，持续等待时活动流执行有界轮换（见 [`event_hub.rs`](../../../crates/host/src/event_hub.rs)）。
+- **HTTP/1 四连接预算**：同一浏览器连接池的两个入口共用 4 槽。Web Core 提供 `browser_pool` 作为传输提示，缺少提示的旧客户端共用回退池。Host 根据收到的请求协议判定 HTTP/1，经 HTTP/2 代理转成 HTTP/1 的请求仍按 HTTP/1 保护。
+- **认证与进程配额**。当前 Host 使用单一认证会话，事件流上限为每会话 384、每进程 512。受保护的目录和项目流均计入预算，旧式精确重放另有 16 槽。超配时浏览器收到 `stream-deferred` 后重连，协议客户端收到 HTTP 429 和 `Retry-After`。单次流最长 15 分钟，需用同一作用域的游标重连。关闭响应释放配额。见 [事件流准入](../../../crates/host/src/event_admission.rs)。
+- **旧式精确回放**。`GET /events` 省略 `tail` 仍从当前持久化历史按顺序读，继续支持 `Last-Event-ID`，包括有界尾窗之外的记录。读取共用按作用域的回放页及变更唤醒。长连接若超配或到期由客户端持最后处理的游标重连。旧 SDK 的停止支持时间尚未安排。
 - **内存缓冲硬上限**：事件中心强制三级上限——进程级总缓冲 **`16 MiB`**、单作用域缓冲 **`1 MiB`**、单条事件 **`64 KiB`**，防止慢消费或突发日志导致内存失控。
 - **配置变更通知**：`configuration.changed` 不带持久化事件 ID，不推进工程事件游标；Host 以 200 ms 间隔共享采样配置版本，仅版本实际变化时广播（含当前作用域 `project` 版本及各已打开项目的 `source_epochs`）。普通尾流事件仅作为失效提示，不等同于命令已提交。
 

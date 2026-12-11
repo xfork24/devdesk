@@ -5,6 +5,8 @@ import type { DomainRoute } from "../sdk/context";
 import { observeRuntimeEvent } from "../sdk/runtime-state";
 import { standaloneRequest as request } from "../sdk/workbench-request";
 
+import { projectEvents, sharedEvents } from "./shared-events";
+
 const workflowRef = "builtin-devdesk-workflow-smoke:1";
 const standardRef = "builtin-devdesk-standard-maintenance:1";
 
@@ -25,8 +27,7 @@ export function CoreSmokeWorkflow({
 
   useEffect(() => {
     if (!projectId || !instanceId) return;
-    const params = new URLSearchParams({ project_id: projectId, tail: "true" });
-    const events = new EventSource(`/events?${params}`);
+    const events = sharedEvents(projectEvents(projectId));
     events.onmessage = (event) => {
       try {
         observeRuntimeEvent(projectId, JSON.parse(event.data));

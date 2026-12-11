@@ -13,6 +13,7 @@ import { SidebarControls } from "../sdk/domain-sidebar";
 import { readSidebarMenu, type SidebarMenu } from "../sdk/sidebar-model";
 import { ExtensionNavigation } from "../sdk/workbench-layout";
 import { message, rpc } from "./workbench-domain";
+import { directoryEvents, projectEvents, sharedEvents } from "./shared-events";
 
 type Lease = {
   src: string;
@@ -169,14 +170,14 @@ export function DomainSandboxHost({
       const channel = new MessageChannel();
       const endpoint = channel.port1;
       const inFlight = new Map<number, AbortController>();
-      const streams = new Map<number, EventSource>();
+      const streams = new Map<number, AbortController>();
       const lifetime = new AbortController();
       reset.current = () => {
         lifetime.abort();
         endpoint.close();
         port.current = null;
         inFlight.forEach((controller) => controller.abort());
-        streams.forEach((source) => source.close());
+        streams.forEach((stream) => stream.abort());
       };
       port.current = endpoint;
       const post = (value: Data) => {
@@ -260,40 +261,102 @@ export function DomainSandboxHost({
             (typeof project !== "string" || !project)
           )
             return;
-          const query = new URLSearchParams({
-            tail: "true",
-            domain_epoch: String(epoch),
-            domain_bridge: lease.bridge_token,
-          });
-          if (project) query.set("project_id", project);
-          const source = new EventSource(
-            project ? `/events?${query}` : "/domain-events",
-          );
-          streams.set(id, source);
-          source.onopen = () => post({ type: "source", id, event: "open" });
-          source.onerror = () => post({ type: "source", id, event: "error" });
-          source.onmessage = (event) =>
-            post({
-              type: "source",
-              id,
-              event: "message",
-              data: event.data,
-              lastEventId: event.lastEventId,
-            });
-          source.addEventListener("stream-deferred", () =>
-            post({ type: "source", id, event: "stream-deferred" }),
-          );
-          if (!project)
+          const subscription = new AbortController();
+          const signal = AbortSignal.any([
+            subscription.signal,
+            lifetime.signal,
+          ]);
+          streams.set(id, subscription);
+          const report = (event: string, data?: string, lastEventId?: string) =>
+            post({ type: "source", id, event, data, lastEventId });
+          const path = project
+            ? projectEvents(project, epoch)
+            : directoryEvents;
+          if (!project) {
+            const source = sharedEvents(path, signal);
+            source.onopen = () => report("open");
+            source.onerror = () => report("error");
             source.addEventListener("domain", () =>
-              post({
-                type: "source",
-                id,
-                event: "message",
-                data: JSON.stringify({ kind: "resource.changed" }),
-              }),
+              report("message", JSON.stringify({ kind: "resource.changed" })),
             );
+            return;
+          }
+
+          // The Host validates the original bridge grant. Its token stays in
+          // the parent and never becomes the key for a shared transport.
+          const check = async () => {
+            try {
+              const query = new URLSearchParams({
+                project_id: project,
+                domain_epoch: String(epoch),
+              });
+              const response = await fetch(`/events?${query}`, {
+                method: "HEAD",
+                headers: { "x-devdesk-domain-bridge": lease.bridge_token },
+                signal: AbortSignal.any([signal, AbortSignal.timeout(5000)]),
+              });
+              return response.ok && !signal.aborted;
+            } catch {
+              return false;
+            }
+          };
+          void check().then((granted) => {
+            if (signal.aborted) return;
+            if (!granted) {
+              report("error");
+              return;
+            }
+            const selected = initial.current.project;
+            const active = () =>
+              !signal.aborted && initial.current.project === selected;
+            const source = sharedEvents(path, signal);
+            let authorized = true;
+            let grant = 0;
+            const renew = async () => {
+              authorized = false;
+              const attempt = ++grant;
+              const granted = await check();
+              if (!active() || attempt !== grant) return;
+              authorized = granted;
+              if (granted) {
+                report("open");
+                report(
+                  "message",
+                  JSON.stringify({ kind: "stream.reset", project_id: project }),
+                );
+              } else report("error");
+            };
+            const timer = setInterval(() => void renew(), 5 * 60_000);
+            signal.addEventListener("abort", () => clearInterval(timer), {
+              once: true,
+            });
+            source.onopen = () => {
+              if (!active()) return;
+              if (authorized) report("open");
+              else void renew();
+            };
+            source.onerror = () => {
+              grant++;
+              authorized = false;
+              if (active()) report("error");
+            };
+            source.onmessage = (event) => {
+              if (!active() || !authorized) return;
+              const value = JSON.parse(event.data);
+              if (
+                value.project_id !== project ||
+                value.kind === "configuration.changed"
+              )
+                return;
+              delete value.configuration_version;
+              report("message", JSON.stringify(value), event.lastEventId);
+            };
+            source.addEventListener("stream-deferred", () => {
+              if (active()) report("stream-deferred");
+            });
+          });
         } else if (type === "close-events") {
-          streams.get(id)?.close();
+          streams.get(id)?.abort();
           streams.delete(id);
         } else if (
           type === "select-project" &&

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { directoryEvents, sharedEvents } from "./shared-events";
 import { AgentCatalog } from "../kit/AgentCatalog";
 import { ConfigurationPage } from "../kit/ConfigurationPages";
 import { RoleConversation } from "../kit/RoleConversation";
@@ -86,14 +87,25 @@ function CoreConfiguration({
         },
       );
     load(streamGeneration > 0);
-    const events = new EventSource("/events?tail=true&configuration=true");
+    const events = sharedEvents(directoryEvents, controller.signal);
+    let disconnected = false;
+    events.onerror = () => {
+      disconnected = true;
+    };
     let refreshTimer: ReturnType<typeof setTimeout> | undefined;
     events.onmessage = (message) => {
       try {
         const value: Row = JSON.parse(message.data);
+        const recovered = value.kind === "stream.ready" && disconnected;
+        if (recovered) disconnected = false;
         if (
           refreshTimer === undefined &&
-          (value.kind === "resource.changed" ||
+          (recovered ||
+            [
+              "resource.changed",
+              "stream.reset",
+              "configuration.changed",
+            ].includes(value.kind) ||
             /^(project|settings)\./.test(value.kind || ""))
         ) {
           refreshTimer = setTimeout(() => {

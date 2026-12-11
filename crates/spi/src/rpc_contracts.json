@@ -2840,6 +2840,7 @@
   "non_methods": [
     "configuration.changed",
     "configuration.global.write",
+    "domain.work.purged",
     "context.revised",
     "decision.changed",
     "domain.entities",
@@ -2940,7 +2941,13 @@
       "method": "GET",
       "path": "/events",
       "access": "read",
-      "precondition": "none"
+      "precondition": "session"
+    },
+    {
+      "method": "HEAD",
+      "path": "/events",
+      "access": "read",
+      "precondition": "session_domain_bridge"
     },
     {
       "method": "GET",

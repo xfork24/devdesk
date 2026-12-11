@@ -29,6 +29,7 @@ import { DomainManagementPage } from "./DomainManagementPage";
 import { DomainPageHost } from "./DomainPageHost";
 import { DomainSwitcher } from "./DomainSwitcher";
 import { PageBoundary } from "./PageBoundary";
+import { directoryEvents, sharedEvents } from "./shared-events";
 import { DatasetSetup, WorkflowLookup } from "./WorkbenchSetup";
 import {
   asDirectory,
@@ -262,7 +263,7 @@ export function AppRoot() {
       delay = Math.min(delay * 2, 5000);
     }
     function openEvents() {
-      const events = new EventSource("/domain-events");
+      const events = sharedEvents(directoryEvents);
       eventsRef.current = events;
       let deferred = false;
       let receivedDirectory = false;

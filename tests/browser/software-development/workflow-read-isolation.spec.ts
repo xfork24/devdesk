@@ -432,6 +432,7 @@ test("continuous runtime events refresh the manager without starving or busy pol
   // Controlled transport, real page/hook/cache: notifications keep arriving
   // faster than the refresh interval, just like an active multi-step root.
   await page.addInitScript(() => {
+    Object.defineProperty(window, "SharedWorker", { value: undefined });
     class RuntimeEvents {
       onopen: (() => void) | null = null;
       onmessage: ((event: { data: string }) => void) | null = null;
@@ -444,6 +445,9 @@ test("continuous runtime events refresh the manager without starving or busy pol
             this.onmessage?.({
               data: JSON.stringify({
                 kind: "workflow.runtime",
+                project_id: new URL(location.href).searchParams.get(
+                  "project_id",
+                ),
                 detail: JSON.stringify({
                   instance_id: "read-instance",
                   root_instance_id: "read-instance",
@@ -453,6 +457,7 @@ test("continuous runtime events refresh the manager without starving or busy pol
           30,
         );
       }
+      addEventListener() {}
       close() {
         clearInterval(this.timer);
       }
@@ -533,6 +538,7 @@ test("another root's events do not reread the current Feature context workspace"
 }) => {
   const url = await fixture(page);
   await page.addInitScript(() => {
+    Object.defineProperty(window, "SharedWorker", { value: undefined });
     class ForeignEvents {
       onopen: (() => void) | null = null;
       onmessage: ((event: { data: string }) => void) | null = null;
@@ -542,6 +548,7 @@ test("another root's events do not reread the current Feature context workspace"
           this.onmessage?.({
             data: JSON.stringify({
               kind: "workflow.runtime",
+              project_id: new URL(location.href).searchParams.get("project_id"),
               detail: JSON.stringify({
                 instance_id: "another-root",
                 root_instance_id: "another-root",
@@ -551,6 +558,7 @@ test("another root's events do not reread the current Feature context workspace"
         });
         setTimeout(() => this.onopen?.(), 0);
       }
+      addEventListener() {}
       close() {}
     }
     Object.defineProperty(window, "EventSource", { value: ForeignEvents });
